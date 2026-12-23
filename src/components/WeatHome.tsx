@@ -6,11 +6,11 @@ import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassDialogContent } from '@/components/kit'
 import { notify } from '@/components/status'
 import { useNews } from '@/components/useNews'
-import { Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
+import { Facts, GearName, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
 import { PLACES } from '@/components/weatPlace'
 import type { PanelProps } from '@/components/WeatRoom'
 import type { WearPlace } from '@/weat/clothes'
-import { type GearKind, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
+import { type GearKind, gearIn, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
 import type { CookShows, StoreShows } from '@/weat/home'
 import { RECIPES } from '@/weat/recipes'
 import { NAME, NOTE, PANEL } from '@/weat/style'
@@ -29,7 +29,7 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   const [at, setAt] = useState<At | null>(null)
   const kind = at?.in === 'worn' ? own.worn[at.place] : undefined
   const stack: Stack | null = !at ? null : at.in === 'worn' ? (kind ? { kind, n: 1 } : null) : ((at.in === 'store' ? slots : own.pack)[at.i] ?? null)
-  const gear = stack && gearOf(stack.kind)
+  const gear = stack && gearIn(stack)
   const isFridge = fixture.does === 'fridge'
   const isIts = (k: GearKind) => gearOf(k).is === (isWardrobe ? 'clothing' : 'food')
   const keeps = (k: GearKind) => slots.length > 0 && isIts(k)
@@ -87,7 +87,7 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
         {at && stack && gear && (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className={NAME}>{gear.name}</span>
+              <GearName stack={stack} />
               <div className="flex gap-2">
                 {at.in === 'worn' && <GlassButton size="md" onClick={() => play.undress(at.place)}>脱下</GlassButton>}
                 {at.in === 'pack' && gear.is === 'clothing' && <GlassButton size="md" onClick={() => play.wear(at.i)}>穿上</GlassButton>}
@@ -111,7 +111,7 @@ const Do = ({ onDo, isOff, children }: { onDo: () => void; isOff?: boolean; chil
 
 /** The dishes there are, those there is enough for first; one picked shows what it takes and what it is good for. */
 export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
-  const { has = {}, made } = (shows as CookShows | undefined) ?? {}
+  const { has = {}, made, q } = (shows as CookShows | undefined) ?? {}
   const isReady = ({ needs }: (typeof RECIPES)[number]) => (Object.entries(needs) as [GearKind, number][]).every(([k, n]) => (has[k] ?? 0) >= n)
   // (In the order they were in as it was opened: none jumps away under the finger.)
   const [order, setOrder] = useState<readonly (typeof RECIPES)[number][] | null>(null)
@@ -120,7 +120,7 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
   }, [shows, order])
   const [id, setId] = useState<string | null>(null)
   const recipe = (order ?? []).find((r) => r.id === id) ?? order?.[0]
-  useNews(shows, () => made && notify(`已完成${gearOf(made).name}`))
+  useNews(shows, () => made && notify(`已完成${gearIn({ kind: made, q }).name}`))
   return (
     <GlassDialogContent className={PANEL}>
       <DialogHead title={fixture.name} />
