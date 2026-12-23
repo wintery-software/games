@@ -88,6 +88,8 @@ const SPILT_S = 24 * 3600
 const DROPS_MAX = 600
 const PICK_R = 1
 const PICK_AFTER_S = 1.5
+/** Come so near to where they last fell (m), a player has been back there: it is no longer marked. */
+const BACK_R = 5
 /** From one thing eaten or put to use to the next (s). */
 const USE_EVERY_S = 0.8
 /** Food gone bad gives so much less, and may poison one for so long (s). */
@@ -113,7 +115,7 @@ const WOUNDS: ReadonlySet<EffectKind> = new Set(['bleeding', 'fracture', 'infect
 /** Whose the first code stones are. */
 export const NOBODY = { id: 'nobody', name: '无名氏' }
 
-export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; spans?: Spans; stamina: Stamina; worn: Worn; /** Where they last fell; in a room, where one comes out of it. */ fellAt?: { x: number; z: number } | null; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** What they keep there; none: nothing yet. */ store?: HomeKept; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
+export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; spans?: Spans; stamina: Stamina; worn: Worn; /** Where they last fell, until they have been back; in a room, where one comes out of it. */ fellAt?: { x: number; z: number } | null; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** What they keep there; none: nothing yet. */ store?: HomeKept; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
 export type Here = Player & { inside: InRoom | null } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; at: number } | null; usedAt: number; sparedUntil: number; /** What of their stamina they were last told. */ toldStamina: number }
 /** Laid down: some of one thing, or coins. */
@@ -583,6 +585,8 @@ export class World {
     p.heardAt = this.time
     p.isMoved = true
     this.dirty.add(`player:${p.id}`)
+    const at = p.inside?.out ?? p
+    if (p.fellAt && Math.hypot(p.fellAt.x - at.x, p.fellAt.z - at.z) < BACK_R) (p.fellAt = null), this.ownNew(p)
     this.falls(p)
   }
   /** How far they have fallen, once they stand on something again: hurt by it, but not in water. */

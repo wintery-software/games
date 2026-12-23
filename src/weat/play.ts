@@ -1746,7 +1746,7 @@ export class Play {
     const at = this.room?.out ?? this.me
     return this.me && { x: at!.x, z: at!.z, facing: this.me.facing, turn: this.stage.turning.at }
   }
-  /** Where the player last fell; null: they have not yet. */
+  /** Where the player last fell; null: they have not, or have been back there since. */
   get fellAt() {
     return this.own.fellAt
   }

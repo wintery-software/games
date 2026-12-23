@@ -178,15 +178,32 @@ describe('fighting', () => {
       expect(lying(again)).toEqual(ALL)
       const q = again.join('a', '甲', w.leave('a'))
       expect(again.hello(q).drops.every((d) => d.of === p.id)).toBe(true)
-      // (And where it was, for the map, until they fall again.)
-      const { fellAt } = again.hello(q).own
-      expect(Math.hypot(fellAt!.x - X, fellAt!.z - Z)).toBeLessThan(1)
       for (const d of [...again.drops.values()]) Object.assign(q, { x: d.x, y: d.y, z: d.z, sparedUntil: Infinity }), run(again, 0.2)
       expect(again.drops.size).toBe(0)
       expect(q.coins).toBe(100)
       expect(q.pack.find((s) => s?.kind === 'bat')?.left).toBe(7)
       const gone = again.save()
       for (const key of Object.keys(kept).filter((k) => k.startsWith('drop:'))) expect(gone[key]).toBeNull()
+    })
+    test('is marked where it was, over a restart, until they have been back there', () => {
+      const w = locked()
+      put(w, X, Z)
+      fall(w)
+      const kept = structuredClone(w.save()) as Kept
+      const again = make(kept)
+      const q = again.join('a', '甲', w.leave('a'))
+      const { fellAt } = again.hello(q).own
+      expect(Math.hypot(fellAt!.x - X, fellAt!.z - Z)).toBeLessThan(1)
+      const comeTo = (x: number) => {
+        Object.assign(q, { x, y: again.grid.floorUnder(x, Z, 20), z: Z, budget: 9, sparedUntil: Infinity })
+        again.hear('a', { t: 'me', x: q.x, y: q.y, z: q.z, facing: 0, isMoving: false })
+      }
+      comeTo(X - 8)
+      expect(q.fellAt).toEqual(fellAt)
+      comeTo(X - 3)
+      expect(q.fellAt).toBeNull()
+      expect(again.drain().each.some((e) => e.to === 'a' && e.msg.t === 'own' && e.msg.fellAt === null)).toBe(true)
+      expect(make(structuredClone(again.save()) as Kept).join('a', '甲', again.leave('a')).fellAt).toBeNull()
     })
     test('leaves it for a day of the earth', () => {
       let now = NOON
