@@ -13,8 +13,8 @@ import { newVariant } from 'quickjs-emscripten-core'
 import wasm from '../node_modules/@jitl/quickjs-ng-wasmfile-release-sync/dist/emscripten-module.wasm'
 import { isUserId } from '../src/shared/codes'
 import { World, type Kept, type Player } from '../src/weat/game'
-import { pack } from '../src/weat/grid'
-import type { FromWorld, ToWorld } from '../src/weat/net'
+import { LAND_URL, landFrom } from '../src/weat/land'
+import type { ToWorld } from '../src/weat/net'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
@@ -31,25 +31,25 @@ const WEATHER_WAIT_MS = 8000
 /** The most keys one write to the storage takes. */
 const PUT_MAX = 128
 
-export class WeatArea extends DurableObject<object> {
+type Env = { ASSETS: Fetcher }
+
+export class WeatArea extends DurableObject<Env> {
   private world!: World
   private timer: ReturnType<typeof setInterval> | null = null
   private at = 0
   private savedAt = 0
   /** When the weather is next asked for. */
   private weatherAt = 0
-  /** Sockets whose first picture of the world is being packed: what is said to them meanwhile, in order. */
-  private waiting = new Map<WebSocket, FromWorld[]>()
   private heard = new Map<WebSocket, number>()
 
-  constructor(ctx: DurableObjectState, env: object) {
+  constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     void ctx.blockConcurrencyWhile(async () => {
       const sandbox = await Sandbox.make(newVariant(base, { wasmModule: wasm }))
       const kept = Object.fromEntries(await ctx.storage.list({ start: 'chunk:', end: 'player:' })) as Kept
       const meta = await ctx.storage.get('meta')
       Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), { meta, sheep: await ctx.storage.get('sheep') })
-      this.world = new World(sandbox, kept)
+      this.world = new World(sandbox, await landFrom(await env.ASSETS.fetch(`https://assets${LAND_URL}`)), kept)
       const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
       // (Of another place: asked for anew.)
       if (known?.place === PLACE.name) (this.world.weather = known.weather), (this.weatherAt = known.at + WEATHER_EVERY_MS)
@@ -70,15 +70,7 @@ export class WeatArea extends DurableObject<object> {
     const kept = this.world.players.has(id) ? null : await this.ctx.storage.get<Player>(`player:${id}`)
     this.ctx.acceptWebSocket(server, [id])
     const player = this.world.join(id, name, kept)
-    // The world as it is now; what happens while it is packed is told after it.
-    const hello = this.world.hello(player)
-    const cells = this.world.grid.cells.slice()
-    this.waiting.set(server, [])
-    void pack(cells).then((packed) => {
-      send(server, { ...hello, cells: packed })
-      for (const m of this.waiting.get(server) ?? []) send(server, m)
-      this.waiting.delete(server)
-    })
+    send(server, this.world.hello(player))
     this.begin()
     return new Response(null, { status: 101, webSocket: client })
   }
@@ -86,7 +78,7 @@ export class WeatArea extends DurableObject<object> {
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
     const n = (this.heard.get(ws) ?? 0) + 1
     this.heard.set(ws, n)
-    if (n > HEARD_A_S_MAX || typeof data !== 'string' || data.length > CODE_MAX * 4 || this.waiting.has(ws)) return
+    if (n > HEARD_A_S_MAX || typeof data !== 'string' || data.length > CODE_MAX * 4) return
     let m: ToWorld
     try {
       m = JSON.parse(data)
@@ -98,7 +90,6 @@ export class WeatArea extends DurableObject<object> {
 
   async webSocketClose(ws: WebSocket) {
     this.heard.delete(ws)
-    this.waiting.delete(ws)
     const id = this.ctx.getTags(ws)[0]
     // (Come back in another tab: still here.)
     if (this.ctx.getWebSockets(id).some((other) => other !== ws && other.readyState === WebSocket.OPEN)) return
@@ -133,16 +124,12 @@ export class WeatArea extends DurableObject<object> {
     for (const ws of this.ctx.getWebSockets()) {
       const id = this.ctx.getTags(ws)[0]
       const own = each.filter((e) => e.to === id).map((e) => e.msg)
-      const queue = this.waiting.get(ws)
-      if (queue) queue.push(all, ...own)
-      else {
-        try {
-          ws.send(text)
-        } catch {
-          // Closed already.
-        }
-        for (const m of own) send(ws, m)
+      try {
+        ws.send(text)
+      } catch {
+        // Closed already.
       }
+      for (const m of own) send(ws, m)
     }
     if (now - this.savedAt > SAVE_EVERY_MS) {
       this.savedAt = now

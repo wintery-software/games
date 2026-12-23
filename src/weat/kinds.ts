@@ -14,6 +14,13 @@ export const MATERIALS = {
   steel: { id: 9, name: '钢', hits: 5, tough: 8 },
   alloy: { id: 10, name: '古代合金', hits: 8, tough: 9.5 },
   crystal: { id: 11, name: '晶体', hits: 3, tough: 4 },
+  asphalt: { id: 12, name: '沥青', hits: 3, tough: 5 },
+  concrete: { id: 13, name: '混凝土', hits: 4, tough: 7 },
+  gravel: { id: 14, name: '碎石', hits: 1, tough: 2 },
+  plaster: { id: 15, name: '灰泥墙', hits: 2, tough: 4 },
+  panel: { id: 16, name: '金属板', hits: 3, tough: 6 },
+  tile: { id: 17, name: '屋瓦', hits: 2, tough: 4 },
+  window: { id: 18, name: '窗', hits: 1, tough: 1 },
 } as const
 export type Material = keyof typeof MATERIALS
 export const MATERIAL_KEYS = Object.keys(MATERIALS) as Material[]
@@ -47,12 +54,15 @@ export const PARTS = {
 export type Part = keyof typeof PARTS
 export const PART_KEYS = Object.keys(PARTS) as Part[]
 
-/** What grows: each is one cell to the world, however tall it stands. What it gives when cut. */
+/** What stands on the land and is not built: each is one cell to the world, however tall it stands. What it gives when cut. */
 export const GROWTHS = {
   tree: { id: 50, name: '树', hits: 3, gives: { wood: 4 }, tough: 2 },
   pine: { id: 51, name: '松树', hits: 3, gives: { wood: 4 }, tough: 2 },
   bush: { id: 52, name: '灌木', hits: 1, gives: { straw: 1 }, tough: 1 },
   wheat: { id: 53, name: '麦子', hits: 1, gives: { straw: 2 }, tough: 1 },
+  /** A parked car: drawn from its middle; the cells round that are `carBody`, and all of it goes at once. */
+  car: { id: 54, name: '汽车', hits: 5, gives: { iron: 6, glass: 2 }, tough: 5 },
+  carBody: { id: 55, name: '汽车', hits: 5, gives: { iron: 6, glass: 2 }, tough: 5 },
 } as const satisfies Record<string, { id: number; name: string; hits: number; gives: Partial<Record<Material, number>>; tough: number }>
 export type Growth = keyof typeof GROWTHS
 
@@ -63,7 +73,7 @@ export type Bag = Partial<Record<Material, number>>
 const BY_ID: (Kind | undefined)[] = []
 for (const [k, v] of [...Object.entries(MATERIALS), ...Object.entries(PARTS), ...Object.entries(GROWTHS)]) BY_ID[v.id] = k as Kind
 
-/** Which way a thing faces: 0 +z (to the lower left of the picture), 1 +x (lower right), 2 -z, 3 -x. */
+/** Which way a thing faces (a whole block of the land's own faces no way: it says which of a material's looks it has): 0 +z (to the lower left of the picture), 1 +x (lower right), 2 -z, 3 -x. */
 export type Facing = 0 | 1 | 2 | 3
 export const FACINGS: readonly [number, number][] = [
   [0, 1],
@@ -76,12 +86,28 @@ const isKeyOf = <T extends object>(o: T, k: unknown): k is keyof T => typeof k =
 export const isMaterial = (k: unknown): k is Material => isKeyOf(MATERIALS, k)
 export const isPart = (k: unknown): k is Part => isKeyOf(PARTS, k)
 export const isGrowth = (k: unknown): k is Growth => isKeyOf(GROWTHS, k)
+/** What grows, of those. */
+export const isPlant = (k: unknown) => isGrowth(k) && !isCar(k)
+/** A parked car, any cell of it. */
+export const isCar = (k: unknown) => k === 'car' || k === 'carBody'
 export const isShape = (k: unknown): k is Shape => isKeyOf(SHAPES, k)
 
 export const AIR = 0
-/** Dirt as the land has it: under grass, and ploughed. (Its facing says which; dug up and put down again, it is bare.) */
+/** Dirt as the land has it: under grass, ploughed, and under grass gone dry. (Its facing says which; dug up and put down again, it is bare.) */
 export const GRASS = 1 | (1 << 9)
 export const SOIL = 1 | (2 << 9)
+export const DRY_GRASS = 1 | (3 << 9)
+/**
+ * What the land's own things have besides, in the bits a player's never use: how tall a tree stands and how wide its
+ * crown is (m; 0: a small one), and which way a car faces, or where from a `carBody` the car's middle is.
+ */
+export const treeOf = (cell: number) => ({ h: cell >> 11, r: 0.8 + ((cell >> 6) & 7) * 0.8 })
+export const headingOf = (cell: number) => ((cell >> 11) * Math.PI) / 16
+export const lookOf = (cell: number) => (cell >> 6) & 31
+export const middleOf = (cell: number): [dx: number, dz: number] => ((cell & 63) === GROWTHS.carBody.id ? [((cell >> 6) & 7) - 3, ((cell >> 9) & 7) - 3] : [0, 0])
+/** A car's own reach from its middle (cells). */
+export const CAR_R = 3
+
 /** A cell's number, of what is in it. */
 export const cellOf = (kind: Kind, shape: Shape = 'block', facing: Facing = 0) => {
   const id = isMaterial(kind) ? MATERIALS[kind].id : isPart(kind) ? PARTS[kind].id : GROWTHS[kind].id
@@ -112,7 +138,13 @@ export function heightOf(cell: number) {
 /** A whole cube, which hides what is behind it. (Glass and crystals are seen through or round.) */
 export const isCube = (cell: number) => {
   const id = cell & 63
-  return id > 0 && id < 11 && id !== 7 && (cell >> 6 & 7) === 0
+  return id > 0 && id < 19 && id !== 7 && id !== 11 && ((cell >> 6) & 7) === 0
+}
+
+/** Half a cube of what the ground, or a wall, is made of: drawn as the cubes are. */
+export const isTiledSlab = (cell: number) => {
+  const id = cell & 63
+  return ((cell >> 6) & 7) === 1 && (id === 1 || id === 2 || (id > 11 && id < 19))
 }
 
 /** Adds `more` to a bag, `times` over (less than 0: takes it). */

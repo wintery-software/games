@@ -37,6 +37,8 @@ import type { Own } from '@/weat/net'
 import { causeText, type Fallen, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
+import { LAND_URL } from '@/weat/land'
+import { askSpot } from '@/weat/spot'
 import { loadSounds, playSound, setAround } from '@/weat/sound'
 import { STAMINA_MAX } from '@/weat/stamina'
 import { PLACE, SOURCE, WEATHER_KEYS, WEATHERS } from '@/weat/weather'
@@ -86,7 +88,7 @@ export default function Weat() {
   const heart = useRef<HTMLSpanElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ own: { bag: {}, bombs: 0, health: 100, heldBy: null }, isUp: true, isReady: false, count: 1, held: false, weather: null })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: { bag: {}, bombs: 0, health: 100, heldBy: null }, isUp: true, isReady: false, count: 1, held: false, weather: null })
   const [slots, setSlots] = useState(loadHotbar)
   const [at, setAt] = useState(0)
   const hand = slots[at]
@@ -96,9 +98,10 @@ export default function Weat() {
   const [isBagOpen, setIsBagOpen] = useState(false)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isWeatherOpen, setIsWeatherOpen] = useState(false)
+  const [isMapOpen, setIsMapOpen] = useState(false)
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
-  const isCovered = !!fallen || isBagOpen || isHelpOpen || isWeatherOpen || !!code
+  const isCovered = !!fallen || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -117,6 +120,7 @@ export default function Weat() {
           if (settingsNow().effects) playSound(name, far, k)
         },
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
+        moved: () => void dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' }),
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
@@ -131,7 +135,7 @@ export default function Weat() {
         },
         fell: (f) => {
           setFallen(f)
-          if (f) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setCode(null)
+          if (f) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setCode(null)
           // Back at the birthplace: out of the dark.
           if (!f) dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' })
         },
@@ -165,6 +169,19 @@ export default function Weat() {
   useEffect(() => {
     if (isCovered) play?.letGo()
   }, [play, isCovered])
+
+  // Into the world where they are on the earth: the first time by itself; later, from the menu.
+  const arrive = useCallback(
+    async (isAsked: boolean) => {
+      const spot = await askSpot()
+      if (typeof spot === 'string') return isAsked ? notify(spot === 'refused' ? '未获得定位权限，请在浏览器设置中允许' : '无法获取当前位置') : undefined
+      if (!play?.arrive(spot)) notify('当前位置不在地图范围内')
+    },
+    [play],
+  )
+  useEffect(() => {
+    if (play && shown.isReady && shown.isNew) void arrive(false)
+  }, [play, shown.isReady, shown.isNew, arrive])
 
   // The keyboard's own: what is in hand, and the bag, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
@@ -331,10 +348,16 @@ export default function Weat() {
         <>
           {pad.menu}
           <GlassMenuCheckboxItem value="autoJump" checked={settings.autoJump} onCheckedChange={(v) => change({ autoJump: v })}>
-            自动跳跃
+            自动攀爬
           </GlassMenuCheckboxItem>
+          <GlassMenuItem value="arrive" onSelect={() => void arrive(true)}>
+            前往当前位置
+          </GlassMenuItem>
           <GlassMenuItem value="weather" onSelect={() => setIsWeatherOpen(true)}>
             天气
+          </GlassMenuItem>
+          <GlassMenuItem value="map" onSelect={() => setIsMapOpen(true)}>
+            地图数据
           </GlassMenuItem>
           <GlassMenuItem value="help" onSelect={() => setIsHelpOpen(true)}>
             操作方式
@@ -432,6 +455,24 @@ export default function Weat() {
         </GlassDialogContent>
       </GlassDialog>
 
+      <GlassDialog open={isMapOpen} onOpenChange={setIsMapOpen}>
+        <GlassDialogContent className="w-[min(92vw,400px)]">
+          <GlassDialogTitle>地图数据</GlassDialogTitle>
+          <ul className="flex flex-col gap-2 text-[15px]">
+            {MAP_SOURCES.map(({ text, url }) => (
+              <li key={url}>
+                <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                  {text}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <GlassDialogFooter>
+            <GlassDialogClose>关闭</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
       {/* (Only the button ends it: nothing pressed in the fight closes it by chance.) */}
       <GlassDialog open={!!fallen} onOpenChange={() => {}}>
         {fallen && play && <Fell fallen={fallen} onRise={() => play.askRise()} />}
@@ -454,6 +495,13 @@ export default function Weat() {
     if (hand.what === 'block' && isMaterial(hand.kind)) setSlots(placeItem(slots, at, { ...hand, shape: s }))
   }
 }
+
+/** Whose the map is made of, as they ask to be named; and the map itself, open as theirs is. */
+const MAP_SOURCES = [
+  { text: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' },
+  { text: 'U.S. Geological Survey, National Geospatial Program', url: 'https://www.usgs.gov/programs/national-geospatial-program' },
+  { text: '本地图文件（ODbL）', url: LAND_URL },
+]
 
 const KEYS = [
   ['行走', 'W A S D 或方向键'],

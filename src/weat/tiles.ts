@@ -1,6 +1,7 @@
 // The land's own pictures: each side of each kind of cube a tile of TILE_PX pixels a side, drawn here in the
 // material's colours, with a normal map beside it for the lights to read its relief by. Colour only: no light, and
-// no shade, is drawn into a tile. A tile's alpha says how much of it glows (255: none), as the alloy's lines do.
+// no shade, is drawn into a tile. A tile's alpha says how much of it glows: 255, none; down to 128, a lamp behind it at
+// night; 0, all of it, always (the alloy's lines).
 
 import * as T from 'three'
 
@@ -9,13 +10,26 @@ import { hash, noise } from './land'
 
 export const TILE_PX = 32
 const VARIANTS = 4
-const TILES = ['grass', 'grassSide', 'dirt', 'soil', 'sand', 'stone', 'woodTop', 'woodSide', 'straw', 'brick', 'iron', 'steel', 'alloy'] as const
+const TILES = ['grass', 'grassSide', 'dirt', 'soil', 'sand', 'stone', 'woodTop', 'woodSide', 'straw', 'brick', 'iron', 'steel', 'alloy', 'dryGrass', 'dryGrassSide'] as const
+/** The materials a town is built of, each with four looks (its facing): the colours it is drawn in. */
+const LOOKS = {
+  asphalt: [['#54575c', '#4e5156', '#5a5d62'], ['#6e6f70', '#686969', '#757676'], ['#8a8882', '#84827c', '#918f89'], ['#4f93b5', '#4a8dae', '#569abc']],
+  concrete: [['#bdb9b0', '#b7b3a9', '#c3bfb6'], ['#a9a69f', '#a3a099', '#afaca5'], ['#d2cfc7', '#ccc9c1', '#d8d5cd'], ['#85837e', '#7f7d78', '#8b8984']],
+  gravel: [['#8f8a83', '#7d7871', '#a29d95', '#6f6a63'], ['#c2ab85', '#b59d77', '#cfb994', '#a88f69'], ['#b9b7b1', '#aeaca6', '#c5c3bd', '#a19f99'], ['#7a5b42', '#6b4e38', '#8a694e', '#5d432f']],
+  plaster: [['#ebe7dd', '#e6e2d7', '#f0ece3'], ['#d8c7a6', '#d2c09e', '#decdae'], ['#a7a39b', '#a19d95', '#ada9a1'], ['#8b5a44', '#85543f', '#926049']],
+  panel: [['#d9dcdc', '#d3d6d6', '#dfe2e2'], ['#8fa0ac', '#8999a5', '#96a7b3'], ['#4b5157', '#464b51', '#51575d'], ['#c4b596', '#beae8f', '#cabb9d']],
+  tile: [['#b5634a', '#a7573f', '#c27057'], ['#85786a', '#7a6e61', '#908374'], ['#565b61', '#4e5358', '#5f646a'], ['#a0764a', '#926a41', '#ad8355']],
+  window: [['#ebe7dd'], ['#d8c7a6'], ['#59646d'], ['#4b5157']],
+} as const
+type Look = keyof typeof LOOKS
+const isLook = (k: string | null): k is Look => !!k && Object.hasOwn(LOOKS, k)
 type Tile = (typeof TILES)[number]
 
 const rgb = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
 const tones = (...h: string[]) => h.map(rgb)
 const GRASS = tones('#5f9440', '#6b9f45', '#77a84b', '#548a3c', '#86b155')
 const DIRT = tones('#8a6442', '#7d5a3a', '#987250', '#6d4d32')
+const DRY = tones('#c2a55f', '#b5974f', '#cdb26c', '#a88d4a', '#d6bf80')
 const PATH = tones('#a98558', '#9d7a4f', '#b69466')
 const SOIL = tones('#80593a', '#6d4a30')
 const SAND = tones('#d3bc82', '#c7ad72', '#dfca95')
@@ -41,6 +55,43 @@ const courses = (x: number, y: number, seed: number, n: number, rows: number, to
   return { c: tone[Math.floor((own * 0.8 + speck * 0.2) * tone.length)], h: 1.4 + own * 0.5 + speck * 0.2 }
 }
 
+const GLASS = tones('#50697a', '#597384', '#475f6f')
+const LAMPLIGHT = 0.42
+/** One look of a town's material. */
+const drawLook = (kind: Look, look: number, x: number, y: number, s: number): Pixel => {
+  const tone = tones(...LOOKS[kind][look])
+  const speck = hash(x + s * 31 + look * 7, y + s * 17)
+  const any = tone[Math.floor(speck * tone.length)]
+  if (kind === 'asphalt') return { c: any, h: speck * (look === 3 ? 0.3 : 0.7) }
+  if (kind === 'gravel') {
+    const k = hash((x + (y >> 1)) >> 1, (y + s * 40 + look * 90) >> 1)
+    return { c: tone[Math.floor(k * tone.length)], h: k * 2.4 + speck * 0.4 }
+  }
+  if (kind === 'concrete') {
+    // (Pavement is cast in slabs; walls and kerbs, all of a piece.)
+    if (look === 0 && (x < 1 || y < 1)) return { c: rgb('#9a968d'), h: 0 }
+    return { c: tone[Math.floor((noise(x * 0.2 + s * 40, y * 0.2) * 0.7 + speck * 0.3) * tone.length)], h: 1 + speck * 0.35 }
+  }
+  if (kind === 'plaster') return { c: tone[Math.floor((noise(x * 0.3 + s * 40, y * 0.3 + look * 9) * 0.6 + speck * 0.4) * tone.length)], h: speck * 0.5 }
+  if (kind === 'panel') {
+    const seam = x % 8 < 1
+    return { c: seam ? tone[1] : tone[Math.floor(hash((x >> 3) + s * 5, look) * tone.length)], h: seam ? 0 : 1.1 }
+  }
+  if (kind === 'tile') {
+    const row = Math.floor(y / 6.4)
+    const u = (x + (row % 2) * 4) % 8
+    const v = y % 6.4
+    return { c: tone[Math.floor(hash(((x + (row % 2) * 4) >> 3) + s * 9, row + look * 5) * tone.length)], h: u < 1 ? 0 : 0.6 + (6.4 - v) * 0.3 }
+  }
+  // A window: glass in its frame, in a wall of the look's colour; the third and the fourth, glass from edge to edge.
+  const isWide = look > 1
+  const [edgeX, edgeY] = isWide ? [1, 2] : [5, 5]
+  if (x < edgeX || x > TILE_PX - 1 - edgeX || y < edgeY || y > TILE_PX - 1 - edgeY) return { c: tone[0], h: 1.6 }
+  const bar = isWide ? y === 11 : x === 15 || x === 16 || x === edgeX || y === edgeY || x === TILE_PX - 1 - edgeX || y === TILE_PX - 1 - edgeY
+  if (bar) return { c: rgb(isWide ? '#7f8a92' : '#f4f2ec'), h: 1.1 }
+  return { c: GLASS[Math.floor(noise(x * 0.12 + y * 0.12 + s * 5, s * 9) * 2.99)], h: 0.4, glow: s === 1 || (s === 2 && !isWide) ? LAMPLIGHT : 0 }
+}
+
 const DRAW: Record<Tile, (x: number, y: number, s: number) => Pixel> = {
   grass: (x, y, s) => {
     const k = noise(x * 0.22 + s * 40, y * 0.22) * 2.6 + hash(x + s * 91, y) * 2.2
@@ -51,6 +102,11 @@ const DRAW: Record<Tile, (x: number, y: number, s: number) => Pixel> = {
     const hang = 4 + hash(x + s * 57, 5) * 7
     return depth < hang ? { c: GRASS[Math.floor(hash(x, y + s * 9) * 3.6)], h: 1.6 } : DRAW.dirt(x, y, s)
   },
+  dryGrass: (x, y, s) => {
+    const k = noise(x * 0.22 + s * 40, y * 0.22) * 2.6 + hash(x + s * 91, y) * 2.2
+    return { c: DRY[Math.min(4, Math.floor(k))], h: hash(x + s * 91, y) * 0.9 }
+  },
+  dryGrassSide: (x, y, s) => (TILE_PX - 1 - y < 3 + hash(x + s * 57, 5) * 5 ? { c: DRY[Math.floor(hash(x, y + s * 9) * 3.6)], h: 1.6 } : DRAW.dirt(x, y, s)),
   dirt: (x, y, s) => {
     const k = noise(x * 0.3 + s * 40, y * 0.3 + 9)
     const pebble = noise(x * 0.5 + s * 11, y * 0.5 + 70) > 0.82
@@ -100,7 +156,10 @@ const DRAW: Record<Tile, (x: number, y: number, s: number) => Pixel> = {
 }
 DRAW.dirt = ((bare) => (x: number, y: number, s: number) => (s >= VARIANTS ? { c: PATH[Math.floor(noise(x * 0.3 + s * 40, y * 0.3) * 1.9 + hash(x, y + s) * 1.05)], h: noise(x * 0.3 + s * 40, y * 0.3) * 1.2 } : bare(x, y, s)))(DRAW.dirt)
 
-const COLUMNS = TILES.length + 1
+const LOOK_KEYS = Object.keys(LOOKS) as Look[]
+/** The paths' trodden dirt has a column of its own, after the others; the town's materials come after that. */
+const PATH_COLUMN = TILES.length
+const COLUMNS = PATH_COLUMN + 1 + LOOK_KEYS.length * 4
 const W = COLUMNS * TILE_PX
 const H = VARIANTS * TILE_PX
 
@@ -111,12 +170,11 @@ export function makeTiles() {
   const high = new Float32Array(TILE_PX * TILE_PX)
   for (let t = 0; t < COLUMNS; t++)
     for (let s = 0; s < VARIANTS; s++) {
-      // (The last column: the paths' trodden dirt.)
-      const tile = TILES[t] ?? 'dirt'
-      const seed = t < TILES.length ? s : s + VARIANTS
+      const look = t - PATH_COLUMN - 1
+      const draw = (x: number, y: number) => (look >= 0 ? drawLook(LOOK_KEYS[look >> 2], look & 3, x, y, s) : t === PATH_COLUMN ? DRAW.dirt(x, y, s + VARIANTS) : DRAW[TILES[t]](x, y, s))
       for (let y = 0; y < TILE_PX; y++)
         for (let x = 0; x < TILE_PX; x++) {
-          const p = DRAW[tile](x, y, seed)
+          const p = draw(x, y)
           high[y * TILE_PX + x] = p.h
           const i = ((s * TILE_PX + y) * W + t * TILE_PX + x) * 4
           color.set([...p.c, 255 - (p.glow ?? 0) * 255], i)
@@ -143,11 +201,16 @@ export function makeTiles() {
 export function tileOf(cell: number, isTop: boolean): number {
   const kind = kindOf(cell)
   const facing = (cell >> 9) & 3
+  if (isLook(kind)) {
+    // (The top of a wall with a window in it is a roof's edge.)
+    const [k, look] = kind === 'window' && isTop ? (['concrete', 2] as const) : ([kind, facing] as const)
+    return PATH_COLUMN + 1 + LOOK_KEYS.indexOf(k) * 4 + look
+  }
   let tile: Tile
-  if (kind === 'dirt') tile = facing === 1 ? (isTop ? 'grass' : 'grassSide') : facing === 2 && isTop ? 'soil' : 'dirt'
+  if (kind === 'dirt') tile = facing === 1 ? (isTop ? 'grass' : 'grassSide') : facing === 3 ? (isTop ? 'dryGrass' : 'dryGrassSide') : facing === 2 && isTop ? 'soil' : 'dirt'
   else if (kind === 'wood') tile = isTop ? 'woodTop' : 'woodSide'
   else tile = kind as Tile
-  if (tile === 'dirt' && isTop && facing === 0) return COLUMNS - 1
+  if (tile === 'dirt' && isTop && facing === 0) return PATH_COLUMN
   return TILES.indexOf(tile)
 }
 /** Where a tile lies in the picture: its lower left corner and its size. */

@@ -1,32 +1,37 @@
-// How a player walks: over the land and the machines on it, up half a cell in their stride, up a whole one with a jump
-// (made for them as they come to it, where they have it so), falling, and slowly through water. The page moves its own player with this; the server only checks where they say they are.
+// How a player walks, a person of a real one's size and strength (a cell is a metre): over the land and the machines on it,
+// up half a cell in their stride, up a whole one by climbing it (as they come to it, where they have it so), falling, and slowly through water. The page moves its own player with this; the server only checks where they say they are.
 
 import { SIZE, WATER_Y, type Grid } from './grid'
 
 export const PLAYER_R = 0.3
-export const PLAYER_H = 1.2
-/** Units a second. */
-export const WALK_V = 4.2
+export const PLAYER_H = 1.7
+/** Where their arms throw from, and the picture is centred. */
+export const CHEST_H = 1.1
+/** Units a second: a brisk walk. */
+export const WALK_V = 2
 /** How much faster one runs. */
-export const RUN_K = 1.5
-export const JUMP_V = 6.6
-export const GRAVITY = 18
+export const RUN_K = 2.7
+/** A jump on the spot: 0.6 m high. */
+export const JUMP_V = 3.43
+export const GRAVITY = 9.8
 const SWIM_K = 0.55
 /** How high a step is walked up, with no jump: a slab. */
 const STRIDE_UP = 0.51
-/** How high a jump is made for them: a cell, and out of the water onto its bank. */
-const AUTO_UP = 1.01
-const AUTO_UP_WET = 1.25
-/** The height such a jump rises to, whatever the gravity. */
-const AUTO_RISE = 1.21
-/** How long before the step it is made (s): over its edge as they come to it, not stopped against it. */
-const AUTO_AHEAD_S = 0.17
+/** How high one climbs: a cell, and out of the water onto its bank. */
+const CLIMB_UP = 1.01
+const CLIMB_UP_WET = 1.25
+/** The height a climb rises to, whatever the gravity. */
+const CLIMB_RISE = 1.21
+/** How long before the step it is begun (s): over its edge as they come to it, not stopped against it. */
+const CLIMB_AHEAD_S = 0.22
+/** How fast one falls at the most: the air holds them. */
+const FALL_V_MAX = 50
 /** A jump out of the water is stronger, to reach the bank. */
 const WET_JUMP_K = 1.12
 
-/** A fall of up to this many units does no harm; each more takes this much health, for gravity as it is. */
+/** A fall of up to this many units does no harm; each more takes this much health, for gravity as it is: one of 15 m ends a life. */
 const FALL_SAFE = 3
-const FALL_HARM = 10
+const FALL_HARM = 100 / 12
 /** What a fall of `h` units onto the ground takes. */
 export const fallHarm = (h: number, gravity: number) => Math.max(0, h * gravity - FALL_SAFE) * FALL_HARM
 /** Whether someone whose feet are at `y` is in the water: carried by it, and a fall ends softly. */
@@ -57,7 +62,7 @@ export function floorAt(grid: Grid, boxes: Boxes, x: number, z: number, from: nu
   return { y, on }
 }
 
-/** Moves a player on: (dx, dz) is the way they press (a length of 1 at most); `isAuto`: a step up is jumped for them. */
+/** Moves a player on: (dx, dz) is the way they press (a length of 1 at most); `isAuto`: a step up is climbed with no jump asked for. */
 export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto: boolean, dt: number, grid: Grid, boxes: Boxes, rules: { gravity: number; speed: number }) {
   const isWet = isWetAt(w.y)
   const v = WALK_V * rules.speed * (isWet ? SWIM_K : 1)
@@ -78,22 +83,19 @@ export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto:
     w.z = z
     return true
   }
-  const canJump = w.isGrounded || isWet
-  if (isJump && canJump) {
-    w.vy = JUMP_V * (isWet ? WET_JUMP_K : 1)
-    w.isGrounded = false
-  } else if (isAuto && canJump && w.vy <= 0 && (dx || dz)) {
-    const ahead = Math.max(0.1, v * AUTO_AHEAD_S)
+  if ((w.isGrounded || isWet) && (isJump || (isAuto && w.vy <= 0))) {
+    const ahead = Math.max(0.1, v * CLIMB_AHEAD_S)
     const [x, z] = [w.x + dx * ahead, w.z + dz * ahead]
-    if (isInside(x, z) && isBlockedAt(grid, boxes, x, w.y, z) && stepAt(x, z, STRIDE_UP) === null && stepAt(x, z, isWet ? AUTO_UP_WET : AUTO_UP) !== null) {
-      w.vy = Math.min(JUMP_V, Math.sqrt(2 * GRAVITY * rules.gravity * AUTO_RISE)) * (isWet ? WET_JUMP_K : 1)
+    const isStep = (dx || dz) && isInside(x, z) && isBlockedAt(grid, boxes, x, w.y, z) && stepAt(x, z, STRIDE_UP) === null && stepAt(x, z, isWet ? CLIMB_UP_WET : CLIMB_UP) !== null
+    if (isStep || isJump) {
+      w.vy = Math.max(isStep ? Math.sqrt(2 * GRAVITY * rules.gravity * CLIMB_RISE) : 0, isJump ? JUMP_V : 0) * (isWet ? WET_JUMP_K : 1)
       w.isGrounded = false
     }
   }
   const [mx, mz] = [dx * v * dt, dz * v * dt]
   if (dx || dz) if (!go(w.x + mx, w.z + mz)) if (!go(w.x + mx, w.z)) go(w.x, w.z + mz)
 
-  w.vy = Math.max(-20, w.vy - GRAVITY * rules.gravity * dt)
+  w.vy = Math.max(-FALL_V_MAX, w.vy - GRAVITY * rules.gravity * dt)
   const from = w.y
   let y = w.y + w.vy * dt
   if (w.vy > 0) {

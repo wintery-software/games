@@ -5,21 +5,24 @@
 import type { Cause, FromWorld, Life, News, Own, TabletInfo, ToWorld } from './net'
 import { DAY_S, isNight, NIGHT_S, OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
-import { FIRST_AREA, Grid, HEIGHT, type Hit, isInside, SIZE, unpack } from './grid'
+import { chunkOf, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, isInside, placeOf, SIZE, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
-import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, type Facing } from './kinds'
+import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, treeOf, type Facing, type Shape } from './kinds'
+import { LAND_URL, landFrom, type Land } from './land'
+import { type LatLon, toWorld } from './geo'
 import { canReach } from './reach'
+import { wayIn } from './spot'
 import { Stage, TO_CAMERA, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel } from './stage'
 import { tonesOf } from './model'
 import { canRun, rested, spend, type Stamina } from './stamina'
-import { floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { CHEST_H, floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { Link } from '@/shared/online'
 import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null }
+export type Shown = { /** Never here before. */ isNew: boolean; own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null }
 export type Hearing = {
   shown: (s: Partial<Shown>) => void
   opened: (o: Opened) => void
@@ -28,6 +31,8 @@ export type Hearing = {
   sound: (name: Sound, far: number, k?: number) => void
   /** What goes on round the player now. */
   around: (a: Around) => void
+  /** The player is somewhere else at once. */
+  moved: () => void
   /** The player is struck: how much health it took. */
   hurt: (damage: number) => void
   /** The player's stamina, as it changes. */
@@ -37,7 +42,7 @@ export type Hearing = {
 }
 export type Fallen = { id: string; cause: Cause; life: Life }
 
-type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; leap?: number; isMoving: boolean }
+type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; step: number; leap?: number; isMoving: boolean }
 type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement; redS: number; isDown: boolean }
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
@@ -64,16 +69,35 @@ const TAPPED_MS = 900
 const THROW_V = 15
 /** How far off thunder is for each second it is late (units; nearer than the real one, for so small a world). */
 const THUNDER_V = 40
+/** How far down the picture's line of sight is followed: from over the highest thing to the lowest, aslant. */
+const SIGHT = 170
+/** Squares farther than this from the player are forgotten, once so many are held; and a square asked for is asked for again after so long (ms). */
+const FORGET_FAR = 260
+const HELD_MAX = 700
+const ASK_AGAIN_MS = 4000
+const ASK_MAX = 64
 /** How fast a step up is risen to, and the pose of a jump taken (1/s). */
 const RISE_K = 14
 const LEAP_K = 18
-/** How fast the feet go, walking (rad of the stride a second); faster as one goes faster, to so many times that. */
-const STRIDE_V = 11
-const STRIDE_K_MAX = 1.6
+/** How long a step is (units): so much, and longer the faster one goes (for each unit a second). */
+const STEP_L = 0.43
+const STEP_K = 0.16
+
+/** The shapes with no front: a material's facing is its look (tiles.ts), the first as it is put down. */
+const UNTURNED: Shape[] = ['block', 'slab', 'pillar']
+/** Put down farther than this from where they were (units), a player comes out of the dark there. */
+const FAR_OFF = 20
 
 const toward = (a: number, b: number, k: number) => a + (b - a) * k
-/** How far the stride goes on in `dt` for one who went `went`. */
-const strideOf = (went: number, dt: number) => STRIDE_V * Math.min(STRIDE_K_MAX, Math.max(1, went / dt / WALK_V)) * dt
+/** One's step, and how far along the stride (rad; half a turn a step) one is, having gone `went` more in `dt`. */
+function stepOn(s: { stride: number; step: number }, went: number, dt: number) {
+  const v = went / Math.max(dt, 1e-3)
+  const step = STEP_L + STEP_K * Math.min(v, WALK_V * RUN_K)
+  s.stride += (went / step) * Math.PI
+  s.step = toward(s.step, v > 0.1 ? step : 0, 1 - Math.exp(-dt * STEP_EASE))
+}
+/** How soon the legs are in it, and at rest again (1/s). */
+const STEP_EASE = 14
 const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
 
 export class Play {
@@ -83,10 +107,16 @@ export class Play {
   isAutoJump = true
   /** What is in hand: what a tap on the world uses. */
   hand: Item = { what: 'pickaxe' }
-  private grid = new Grid()
+  private land: Land | null = null
+  private landing: Promise<Land>
+  private grid = new Grid(() => null)
+  /** The squares that are not as the land began: null until what they are now has come. When each was asked for (ms), and those to ask for. */
+  private changed = new Map<number, Uint8Array | null>()
+  private askedAt = new Map<number, number>()
+  private wanted = new Set<number>()
   private ears: Ears
   private link: Link<FromWorld, ToWorld>
-  private me: (Walker & { id: string; name: string; facing: number; stride: number; model: PersonModel | null }) | null = null
+  private me: (Walker & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
   private own: Own = { bag: {}, bombs: 0, health: 100, heldBy: null }
   private players = new Map<string, Person>()
   private sheep = new Map<string, SheepHere>()
@@ -123,6 +153,8 @@ export class Play {
   private fallen: (Partial<Fallen> & { s: number; isTold: boolean }) | null = null
   private losses: { x: number; y: number; z: number; s: number; word: HTMLElement }[] = []
   private seen = { x: 0, y: 0, z: 0 }
+  /** On a dev machine: somewhere else to look at, not where the player is. */
+  look: { x: number; z: number } | null = null
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -132,6 +164,7 @@ export class Play {
     area: string = FIRST_AREA,
   ) {
     this.stage = new Stage(canvas, this.grid)
+    this.landing = fetch(LAND_URL).then(landFrom)
     this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
     this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), (isUp) => hears.shown({ isUp }))
     addEventListener('keydown', this.onKey)
@@ -167,10 +200,17 @@ export class Play {
   private queue: FromWorld[] | null = null
   private async heard(m: FromWorld) {
     if (m.t === 'hello') {
-      // (What comes while the land is unpacked waits for it.)
+      // (What comes while the land is on its way waits for it.)
       this.queue = []
-      const cells = await unpack(m.cells)
-      this.hello(m, cells)
+      try {
+        this.land ??= await this.landing
+      } catch {
+        // (Asked for once more as the link is made again.)
+        this.landing = fetch(LAND_URL).then(landFrom)
+        return this.hears.said('地图加载失败，请检查网络')
+      }
+      if (m.land !== this.land.id) return this.hears.said('世界已更新，请刷新页面')
+      this.hello(m, this.land)
       const queue = this.queue ?? []
       this.queue = null
       for (const q of queue) this.take(q)
@@ -180,26 +220,35 @@ export class Play {
     else this.take(m)
   }
 
-  private hello(m: Extract<FromWorld, { t: 'hello' }>, cells: Uint16Array) {
+  private hello(m: Extract<FromWorld, { t: 'hello' }>, land: Land) {
     // Come back after the link dropped: all of it anew.
     for (const p of this.players.values()) this.stage.remove(p.model), p.label.remove()
     for (const s of this.sheep.values()) this.stage.remove(s.model)
     for (const id of [...this.tablets.keys()]) this.dropTablet(id)
     this.players.clear()
     this.sheep.clear()
-    this.grid = new Grid(cells)
-    this.stage.setGrid(this.grid)
+    this.changed = new Map(m.changed.map((c) => [c, null]))
+    this.askedAt.clear()
+    this.wanted.clear()
+    this.grid = new Grid((c) => {
+      if (!this.changed.has(c)) return land.chunk(c)
+      const packed = this.changed.get(c)
+      if (packed) return unpackChunk(packed)
+      this.wanted.add(c)
+      return null
+    })
+    this.stage.setGrid(this.grid, land)
     this.time = m.time
     this.getUp()
     this.setWeather(m.weather, true)
     const model = this.me?.model ?? this.stage.person(m.you.id)
-    this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, model }
+    this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, step: 0, model }
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
     this.own = m.own
     for (const p of m.players) this.addPlayer(p)
     for (const t of m.tablets) this.setTablet(t)
     for (const s of m.sheep) this.addSheep(...s)
-    this.hears.shown({ own: this.own, isReady: true, isUp: true, count: this.players.size + 1, held: !!this.own.heldBy })
+    this.hears.shown({ own: this.own, isNew: m.isNew, isReady: true, isUp: true, count: this.players.size + 1, held: !!this.own.heldBy })
   }
 
   private take(m: FromWorld) {
@@ -219,12 +268,17 @@ export class Play {
         const b = this.tablets.get(id)?.machine
         if (b) Object.assign(b, { tx: x, ty: y, tz: z })
       }
+    } else if (m.t === 'land') {
+      for (const [c, cells] of m.chunks) this.changed.set(c, fromText(cells)), this.askedAt.delete(c)
     } else if (m.t === 'own') {
       const { t: _t, ...own } = m
       this.own = own
       this.hears.shown({ own, held: !!own.heldBy })
     } else if (m.t === 'back') {
-      if (this.me) Object.assign(this.me, { x: m.x, y: m.y, z: m.z, vy: 0 })
+      if (this.me) {
+        if (Math.hypot(m.x - this.me.x, m.z - this.me.z) > FAR_OFF) this.hears.moved()
+        Object.assign(this.me, { x: m.x, y: m.y, z: m.z, vy: 0 })
+      }
       this.errand = null
     } else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fallen = { s: 0, isTold: false, ...this.fallen, cause: m.cause, life: m.life }
@@ -235,9 +289,16 @@ export class Play {
   private happened(n: News) {
     if (n.t === 'cells') {
       for (const [i, cell] of n.cells) {
-        const [x, z, y] = [Math.floor(i / (SIZE * HEIGHT)), Math.floor(i / HEIGHT) % SIZE, i % HEIGHT]
+        const [x, y, z] = placeOf(i)
+        const c = chunkOf(x, z)
+        // (Of a square not at hand, only that it has changed: what it is comes when it is asked for.)
+        if (!this.grid.has(c)) {
+          this.changed.set(c, null)
+          continue
+        }
         const was = this.grid.get(x, y, z)
         this.grid.set(x, y, z, cell)
+        this.changed.set(c, null)
         this.stage.touch(x, z)
         if (was && !cell && n.cells.length < 6) this.stage.effects.break(was, x + 0.5, y + 0.2, z + 0.5, 12), this.sound(`break-${stuffOf(was)}`, x, y, z)
         else if (cell && !isGrowth(kindOf(cell)) && (!was || isGrowth(kindOf(was)))) this.sound(`put-${stuffOf(cell)}`, x, y, z)
@@ -305,7 +366,7 @@ export class Play {
   private hurt(n: Extract<News, { t: 'hurt' }>) {
     this.stage.effects.wound(n.x, n.y, n.z, n.damage)
     // (From over their name.)
-    this.losses.push({ x: n.x, y: n.y + 1.95, z: n.z, s: 0, word: this.word(LOSS, `-${n.damage}`) })
+    this.losses.push({ x: n.x, y: n.y + PLAYER_H + 0.75, z: n.z, s: 0, word: this.word(LOSS, `-${n.damage}`) })
     setTimeout(() => this.sound('hurt', n.x, n.y, n.z), HURT_LATE_MS)
     const p = this.players.get(n.id)
     if (p) p.redS = RED_S
@@ -338,10 +399,10 @@ export class Play {
     return e
   }
   private addPlayer(p: { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; isDown: boolean }) {
-    this.players.set(p.id, { ...p, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(NAME, p.name) })
+    this.players.set(p.id, { ...p, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(NAME, p.name) })
   }
   private addSheep(id: string, x: number, y: number, z: number, facing: number) {
-    this.sheep.set(id, { x, y, z, tx: x, ty: y, tz: z, facing, tf: facing, stride: 0, isMoving: false, model: this.stage.sheep() })
+    this.sheep.set(id, { x, y, z, tx: x, ty: y, tz: z, facing, tf: facing, stride: 0, step: 0, isMoving: false, model: this.stage.sheep() })
   }
   private setTablet(t: TabletInfo) {
     const was = this.tablets.get(t.id)
@@ -382,6 +443,12 @@ export class Play {
   jump() {
     if (this.own.heldBy) this.link.send({ t: 'free' })
     else this.isJump = true
+  }
+  /** Into the world by a road near a place on the earth; whether that is on the map. */
+  arrive(spot: LatLon) {
+    const road = this.land && wayIn(this.land.roads, toWorld(spot), SIZE)
+    if (road !== null) this.link.send({ t: 'arrive', road })
+    return road !== null
   }
   open(id: string) {
     this.link.send({ t: 'open', id })
@@ -472,7 +539,7 @@ export class Play {
     const { o, d } = this.stage.ray(x, y)
     // A tree is as tall as it is drawn, though it is one cell to the world.
     let best: Aim | null = null
-    const hit = this.grid.hit(o.x, o.y, o.z, d.x, d.y, d.z, 90, this.treeUnder)
+    const hit = this.grid.hit(o.x, o.y, o.z, d.x, d.y, d.z, SIGHT, this.treeUnder)
     if (hit) best = { ...hit, cell: this.grid.get(hit.x, hit.y, hit.z) }
     for (const t of this.tablets.values()) {
       const m = t.machine
@@ -495,7 +562,17 @@ export class Play {
     return best
   }
   /** The foot of the tree that stands in this cell, if one does. */
-  private treeUnder = (x: number, y: number, z: number) => [y - 1, y - 2].find((q) => ['tree', 'pine'].includes(kindOf(this.grid.get(x, q, z)) ?? ''))
+  private treeUnder = (x: number, y: number, z: number) => {
+    // (Only near the player: no other is reached.)
+    if (!this.me || Math.abs(x - this.me.x) > 6 || Math.abs(z - this.me.z) > 6) return undefined
+    for (let q = y - 1; q >= Math.max(0, y - 12); q--) {
+      const cell = this.grid.get(x, q, z)
+      if (!cell) continue
+      const kind = kindOf(cell)
+      return (kind === 'tree' || kind === 'pine') && y - q < (treeOf(cell).h || 3) ? q : undefined
+    }
+    return undefined
+  }
   /**
    * What a point of the page means to what is in hand: what is under it; or, that being out of reach (the roof over a
    * player indoors), the first thing behind it with an open side in reach.
@@ -506,7 +583,7 @@ export class Play {
     const { o, d } = this.stage.ray(x, y)
     const aimOf = (h: Hit): Aim => ({ ...h, cell: this.grid.get(h.x, h.y, h.z), isBehind: true })
     const isMeant = (h: Hit) => heightOf(this.grid.get(h.x + h.nx, h.y + h.ny, h.z + h.nz)) < 1 && this.isNear(aimOf(h), hand)
-    const behind = this.grid.hit(o.x, o.y, o.z, d.x, d.y, d.z, 90, this.treeUnder, isMeant)
+    const behind = this.grid.hit(o.x, o.y, o.z, d.x, d.y, d.z, SIGHT, this.treeUnder, isMeant)
     return behind ? aimOf(behind) : first
   }
   /** Where an aim's cell is in the world: its corner. */
@@ -520,7 +597,7 @@ export class Play {
     const me = this.me!
     if (hand.what === 'bomb') {
       const p = this.throwAt(a)
-      return Math.hypot(me.x - p.x, me.y + 0.6 - p.y, me.z - p.z) < THROW_REACH
+      return Math.hypot(me.x - p.x, me.y + CHEST_H - p.y, me.z - p.z) < THROW_REACH
     }
     if (this.isStone(a)) return Math.hypot(me.x - a.x - 0.5, me.y + 0.1 - a.y, me.z - a.z - 0.5) < OPEN_REACH
     const p = hand.what === 'block' && !a.body ? this.besideOf(a) : this.placeOf(a)
@@ -595,7 +672,7 @@ export class Play {
     // Its face to the player.
     const [dx, dz] = [me.x - x - 0.5, me.z - z - 0.5]
     const facing = FACINGS.map(([fx, fz], i) => ({ i, k: fx * dx + fz * dz })).sort((p, q) => q.k - p.k)[0].i as Facing
-    return { x, y, z, cell: cellOf(kind, isMaterial(kind) ? shape : 'block', isMaterial(kind) && shape === 'block' ? 0 : facing) }
+    return { x, y, z, cell: cellOf(kind, isMaterial(kind) ? shape : 'block', isMaterial(kind) && UNTURNED.includes(shape) ? 0 : facing) }
   }
   /** What the server would say no to: taken, out of the world, someone or a machine there, or not enough to make it of. */
   private isRefused(p: { x: number; y: number; z: number; cell: number }, { kind }: Block) {
@@ -662,7 +739,8 @@ export class Play {
       this.fallen.isTold = true
       this.hears.fell({ id: me.id, cause: this.fallen.cause, life: this.fallen.life })
     }
-    const isStill = this.own.heldBy || isFallen
+    // (Nor before the ground under them has come.)
+    const isStill = this.own.heldBy || isFallen || ![-2, 2].every((d) => this.grid.isKnown(me.x + d, me.z + d) && this.grid.isKnown(me.x + d, me.z - d))
     let [sx, sy] = [this.way.x, this.way.y]
     const key = (...c: string[]) => (c.some((q) => this.keys.has(q)) ? 1 : 0)
     sx += key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
@@ -694,7 +772,7 @@ export class Play {
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
         const [x, y, z] = [me.x + on.dx, me.y + on.dy, me.z + on.dz]
-        if (!this.grid.isBlocked(x - 0.3, y + 0.05, z - 0.3, x + 0.3, y + 1.2, z + 0.3)) Object.assign(me, { x, y, z })
+        if (!this.grid.isBlocked(x - 0.3, y + 0.05, z - 0.3, x + 0.3, y + PLAYER_H, z + 0.3)) Object.assign(me, { x, y, z })
       }
       if (isBlockedAt(this.grid, boxes, me.x, me.y + 0.02, me.z)) this.pushOut(boxes)
       boxes = this.boxesNear(me.x, me.y, me.z)
@@ -712,7 +790,7 @@ export class Play {
     this.leap = toward(this.leap, me.isGrounded || isStill ? 0 : 1, 1 - Math.exp(-dt * LEAP_K))
     const went = Math.hypot(me.x - was.x, me.z - was.z)
     if (this.errand) this.errand.stuckS = went < WALK_V * dt * 0.2 ? this.errand.stuckS + dt : 0
-    if (isMoving) me.stride += strideOf(went, dt)
+    stepOn(me, isStill ? 0 : went, dt)
     // (Against a wall, no one runs.)
     this.tire(isRunning && went > WALK_V * dt * 0.1, dt)
     const white = this.stage.sky.white.value
@@ -730,11 +808,11 @@ export class Play {
     if (me.model) {
       me.model.position.set(me.x, me.y - this.rise, me.z)
       me.model.rotation.y = me.facing
-      this.stage.stride(me.model, me.stride, isMoving ? 1 : 0, this.leap)
+      this.stage.stride(me.model, me.stride, me.step, this.leap)
       this.redS = Math.max(0, this.redS - dt)
       this.stage.redden(me.model, this.redS > 0)
       me.model.visible = !isFallen
-      this.stage.shadeOf(me.model, !isFallen && this.isHidden(me))
+      this.stage.openTo(me.x, me.y, me.z, !isFallen && this.isHidden(me), this.grid.floorUnder(me.x, me.z, HEIGHT) > me.y + PLAYER_H)
     }
 
     // Everyone and everything else.
@@ -743,18 +821,18 @@ export class Play {
       const [fromX, fromY, fromZ] = [p.x, p.y, p.z]
       Object.assign(p, { x: toward(p.x, p.tx, near), y: toward(p.y, p.ty, near), z: toward(p.z, p.tz, near), facing: turnTo(p.facing, p.tf, near) })
       if (Math.hypot(p.tx - p.x, p.tz - p.z) > 6) Object.assign(p, { x: p.tx, y: p.ty, z: p.tz })
-      if (p.isMoving) p.stride += strideOf(Math.hypot(p.x - fromX, p.z - fromZ), dt)
+      stepOn(p, p.isMoving ? Math.min(Math.hypot(p.x - fromX, p.z - fromZ), WALK_V * RUN_K * 3 * dt) : 0, dt)
       p.model.position.set(p.x, p.y, p.z)
       p.model.rotation.y = p.facing
       const isUp = this.grid.floorUnder(p.x, p.z, p.y + 0.1) < p.y - 0.15 && Math.abs(p.ty - p.y) > 0.06
       p.leap = toward(p.leap ?? 0, isUp ? 1 : 0, 1 - Math.exp(-dt * LEAP_K))
-      this.stage.stride(p.model, p.stride, p.isMoving ? 1 : 0, p.leap)
+      this.stage.stride(p.model, p.stride, p.step, p.leap)
       if (!p.isDown) this.ears.walked(p, p.isMoving, isUp, (p.y - fromY) / dt, this.grid, white)
       p.redS = Math.max(0, p.redS - dt)
       this.stage.redden(p.model, p.redS > 0)
       p.model.visible = !p.isDown
       if (p.isDown) p.label.style.visibility = 'hidden'
-      else this.setWord(p.label, p.x, p.y + 1.45, p.z)
+      else this.setWord(p.label, p.x, p.y + PLAYER_H + 0.25, p.z)
     }
     for (const s of this.sheep.values()) {
       const slow = 1 - Math.exp(-dt * 8)
@@ -815,11 +893,29 @@ export class Play {
     const eye = 1 - Math.exp(-dt * 9)
     if (!isFallen && Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 12) Object.assign(this.seen, { x: me.x, y: me.y, z: me.z })
     if (!isFallen) this.seen = { x: toward(this.seen.x, me.x, eye), y: toward(this.seen.y, me.y, 1 - Math.exp(-dt * 5)), z: toward(this.seen.z, me.z, eye) }
-    this.stage.draw(this.seen.x, this.seen.y + 0.6, this.seen.z, this.day(), dt)
-    if (!this.isDrawn) {
+    if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
+    this.askLand(now)
+    this.stage.draw(this.seen.x, this.seen.y + CHEST_H, this.seen.z, this.day(), dt)
+    if (!this.isDrawn && this.stage.isWhole) {
       this.isDrawn = true
       dispatchEvent(new CustomEvent('scene-ready', { detail: this.canvas }))
     }
+  }
+
+  /** Asks for the squares missed, and forgets those far off. */
+  private askLand(now: number) {
+    const ask = [...this.wanted].filter((c) => now - (this.askedAt.get(c) ?? -Infinity) > ASK_AGAIN_MS).slice(0, ASK_MAX)
+    this.wanted.clear()
+    if (ask.length) this.link.send({ t: 'look', chunks: ask })
+    for (const c of ask) this.askedAt.set(c, now)
+    if (this.grid.held < HELD_MAX) return
+    const me = this.me!
+    this.grid.free((c) => {
+      const [x, z] = cornerOf(c)
+      const isFar = Math.hypot(x - me.x, z - me.z) > FORGET_FAR
+      if (isFar && this.changed.has(c)) this.changed.set(c, null)
+      return isFar
+    })
   }
 
   private tire(isRunning: boolean, dt: number) {
@@ -840,7 +936,7 @@ export class Play {
     const me = this.me!
     for (const b of boxes) {
       const m = this.tablets.get(b.id)!.machine!
-      if (!(b.x < me.x + 0.3 && b.x + 1 > me.x - 0.3 && b.z < me.z + 0.3 && b.z + 1 > me.z - 0.3 && b.y < me.y + 1.2 && b.y + b.h > me.y + 0.02)) continue
+      if (!(b.x < me.x + 0.3 && b.x + 1 > me.x - 0.3 && b.z < me.z + 0.3 && b.z + 1 > me.z - 0.3 && b.y < me.y + PLAYER_H && b.y + b.h > me.y + 0.02)) continue
       const [x, z] = [me.x + m.dx * 1.2, me.z + m.dz * 1.2]
       if (!isBlockedAt(this.grid, boxes, x, me.y + 0.02, z)) return Object.assign(me, { x, z })
       const top = floorAt(this.grid, boxes, me.x, me.z, me.y + 2.2).y
@@ -851,8 +947,7 @@ export class Play {
   /** Whether something of the land stands between the player and the camera. */
   private isHidden(me: Walker) {
     const d = TO_CAMERA
-    const hit = this.grid.hit(me.x + d.x * 0.6, me.y + 0.6 + d.y * 0.6, me.z + d.z * 0.6, d.x, d.y, d.z, 26, this.treeUnder)
-    return !!hit
+    return this.stage.isUnderCrown(me.x, me.y + CHEST_H, me.z) || !!this.grid.hit(me.x + d.x * 0.6, me.y + CHEST_H + d.y * 0.6, me.z + d.z * 0.6, d.x, d.y, d.z, 90)
   }
 
   private setWord(e: HTMLElement, x: number, y: number, z: number) {

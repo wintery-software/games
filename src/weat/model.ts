@@ -4,12 +4,12 @@
 import * as T from 'three'
 
 import type { Item } from './hotbar'
-import { cellOf, facingOf, isMaterial, isPart, kindOf, shapeOf, type Material, type Part } from './kinds'
+import { cellOf, facingOf, headingOf, isMaterial, isPart, isTiledSlab, kindOf, lookOf, shapeOf, treeOf, type Material, type Part } from './kinds'
 import { hash } from './land'
 
 const TAU = Math.PI * 2
 
-type ShapeName = 'box' | 'ball' | 'bit' | 'rock' | 'tube' | 'cone' | 'stump' | 'gem' | 'blade'
+type ShapeName = 'box' | 'ball' | 'bit' | 'rock' | 'tube' | 'cone' | 'stump' | 'gem' | 'blade' | 'clump' | 'flat'
 type Raw = { at: Float32Array; normal: Float32Array; n: number }
 const raw = (g: T.BufferGeometry): Raw => {
   const flat = g.index ? g.toNonIndexed() : g
@@ -28,6 +28,8 @@ const shapesOf = () =>
     cone: raw(new T.ConeGeometry(1, 1, 7)),
     stump: raw(new T.CylinderGeometry(0.7, 1, 1, 6)),
     gem: raw(new T.OctahedronGeometry(1, 0)),
+    clump: raw(new T.IcosahedronGeometry(1, 0)),
+    flat: raw(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
     blade: raw(new T.ConeGeometry(0.5, 1, 3, 1, true)),
   })
 
@@ -149,6 +151,13 @@ export const TONES: Record<Material, readonly [string, string, string]> = {
   steel: ['#6f7b86', '#3c444c', '#8a96a1'],
   alloy: ['#2c4a53', '#1f363d', '#3f6772'],
   crystal: ['#59c8d8', '#6d6876', '#a5f0f2'],
+  asphalt: ['#5b5e63', '#4b4e53', '#6a6d72'],
+  concrete: ['#b9b5ac', '#9d998f', '#cbc7be'],
+  gravel: ['#9b958b', '#7f7a71', '#b3ada2'],
+  plaster: ['#e6e1d6', '#c9c3b6', '#f1ede4'],
+  panel: ['#c3c9cd', '#9aa2a8', '#d6dbde'],
+  tile: ['#b5634a', '#8f4a36', '#c87a5f'],
+  window: ['#6d8ea3', '#d8d4ca', '#8fb0c2'],
 }
 
 // ── What stands in one cell: from its middle at the foot, (−½ to ½, 0 to 1, −½ to ½) ──
@@ -163,12 +172,20 @@ const SHAPED: Record<'slab' | 'pillar' | 'wall' | 'roof', (b: Builder, k: Materi
   },
   pillar: (b, k) => {
     const [a, dark, light] = TONES[k]
+    // (Of steel, a post.)
+    if (k === 'steel') return b.box(0.17, 1, 0.17, dark, 0, 0, 0, 0, 0)
     b.box(0.5, 0.12, 0.5, dark, 0, 0, 0)
     for (let i = 0; i < 4; i++) b.box(0.32 + (i % 2) * 0.02, 0.19, 0.32 + (i % 2) * 0.02, i % 2 ? light : a, 0, 0.12 + i * 0.19, 0, 0, 0.08)
     b.box(0.5, 0.12, 0.5, dark, 0, 0.88, 0)
   },
   wall: (b, k) => {
     const [a, dark, light] = TONES[k]
+    // (Of steel, a railing.)
+    if (k === 'steel') {
+      for (const y of [0.1, 0.9]) b.box(1, 0.06, 0.06, dark, 0, y, 0, 0, 0)
+      for (let i = 0; i < 5; i++) b.box(i % 4 ? 0.035 : 0.07, 1, i % 4 ? 0.035 : 0.07, dark, -0.48 + i * 0.24, 0, 0, 0, 0)
+      return
+    }
     b.box(0.96, 0.98, 0.18, dark, 0, 0, 0, 0, 0)
     for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) b.box(0.3, 0.215, 0.24, b.rnd() < 0.5 ? a : light, -0.335 + i * 0.335, 0.02 + j * 0.245, 0, 0, 0.08)
   },
@@ -314,32 +331,43 @@ const glass: Make = (b) => {
   for (let i = 0; i < 3; i++) b.part('box', '#d2f0f5', 0.44, 0.35 + i * 0.12, -0.1 + i * 0.12, 0.01, 0.05, 0.3, 0.8), b.part('box', '#d2f0f5', -0.1 + i * 0.12, 0.35 + i * 0.12, 0.44, 0.3, 0.05, 0.01, 0, 0, 0.8)
 }
 
-const tree: Make = (b) => {
-  b.part('stump', '#5e4430', 0, 0.6, 0, 0.19, 1.3, 0.19)
+/** A tree `h` high with a crown `r` wide to each side: its trunk, and clumps of leaves, rough with smaller ones. */
+const tree = (b: Builder, h: number, r: number) => {
   const leaves = b.pick(LEAVES)
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.26
-    const r = b.span(0.46, 0.62)
-    const [x, y, z] = [Math.cos(a) * 0.55 * (i ? 1 : 0), 1.95 + (i ? b.span(-0.25, 0.3) : 0.6), Math.sin(a) * 0.55 * (i ? 1 : 0)]
-    b.part('ball', leaves[0], x, y, z, r * 0.9)
-    for (let k = 0; k < 15; k++) {
-      const u = b.span(-0.6, 1)
+  const thick = Math.min(0.42, 0.07 + h * 0.025)
+  const crownH = Math.max(1.3, Math.min(h * 0.72, r * 2.1))
+  const middle = h - crownH / 2
+  b.part('stump', '#5e4430', 0, middle / 2, 0, thick, middle, thick)
+  const n = Math.round(Math.min(12, 5 + r * 1.6))
+  for (let i = 0; i < n; i++) {
+    // One in the middle at the top, the rest round it.
+    const a = i * 2.4
+    const far = i ? Math.sqrt(i / n) * 0.72 : 0
+    const s = b.span(0.42, 0.55)
+    const [x, y, z] = [Math.cos(a) * far * r, middle + (i ? b.span(-0.28, 0.2) : 0.2) * crownH, Math.sin(a) * far * r]
+    const [w, up] = [s * r, s * crownH * 0.62]
+    b.part('clump', leaves[0], x, y, z, w, up, w, b.rnd() * 3, b.rnd() * 3, 0, 0, 0.1)
+    for (let k = 0; k < 9 + r * 2; k++) {
+      const u = b.span(-0.5, 1)
       const t = b.rnd() * TAU
       const q = Math.sqrt(1 - u * u)
-      b.part('bit', b.pick(leaves), x + Math.cos(t) * q * r, y + u * r, z + Math.sin(t) * q * r, b.span(0.13, 0.23), undefined, undefined, b.rnd() * 3, b.rnd() * 3)
+      b.part('bit', b.pick(leaves), x + Math.cos(t) * q * w, y + u * up, z + Math.sin(t) * q * w, b.span(0.15, 0.24) * (0.75 + r * 0.24), undefined, undefined, b.rnd() * 3, b.rnd() * 3)
     }
   }
 }
-const pine: Make = (b) => {
+const pine = (b: Builder, h: number, r: number) => {
   const c = b.pick(['#2c5a41', '#33644a', '#27503d'])
-  b.part('stump', '#54392a', 0, 0.35, 0, 0.15, 0.8, 0.15)
-  for (let i = 0; i < 6; i++) {
-    const r = 0.92 - i * 0.14
-    const y = 0.8 + i * 0.44
-    b.part('cone', c, 0, y, 0, r * 0.86, 0.72, r * 0.86, 0, i)
-    for (let k = 0; k < 9 - i; k++) {
-      const t = (k / (9 - i)) * TAU + i
-      b.part('bit', c, Math.cos(t) * r * 0.78, y - 0.24, Math.sin(t) * r * 0.78, r * 0.24, 0.1, r * 0.24, 0, -t, -0.4, 0, 0.14)
+  b.part('stump', '#54392a', 0, h * 0.12, 0, 0.1 + h * 0.015, h * 0.26, 0.1 + h * 0.015)
+  const n = Math.round(Math.min(10, 4 + h * 0.5))
+  const each = (h * 0.86) / n
+  for (let i = 0; i < n; i++) {
+    const w = r * (1 - (i / n) * 0.86)
+    const y = h * 0.18 + i * each
+    b.part('cone', c, 0, y + each * 0.3, 0, w * 0.86, each * 1.7, w * 0.86, 0, i)
+    const m = Math.max(4, 10 - i)
+    for (let k = 0; k < m; k++) {
+      const t = (k / m) * TAU + i
+      b.part('bit', c, Math.cos(t) * w * 0.78, y - each * 0.35, Math.sin(t) * w * 0.78, w * 0.28, 0.12, w * 0.28, 0, -t, -0.4, 0, 0.14)
     }
   }
 }
@@ -360,24 +388,50 @@ const wheat: Make = (b) => {
       b.part('bit', '#e3c56c', x, h, z, 0.07, 0.13, 0.07)
     }
 }
-const GROWTH_MODELS: Record<string, Make> = { tree, pine, bush, wheat }
+const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058', '#f2f2ef', '#7a2a2c', '#2f4d78'] as const
+/** A car, its front to +z, 4.6 m long and 1.8 m wide, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
+const car = (b: Builder, look: number) => {
+  const c = CAR_COLOURS[look % 8]
+  const isTall = look >= 12
+  const [w, l, h] = isTall ? [1.86, 4.7, 1.72] : [1.8, 4.6, 1.44]
+  const glass = '#2b3840'
+  b.box(w, 0.42, l, c, 0, 0.3, 0, 0, 0)
+  b.box(w - 0.06, 0.18, l - 0.5, c, 0, 0.7, -0.05, 0, 0)
+  // The cabin: glass all round, and the roof on it.
+  const [from, to] = isTall ? [-2.2, 0.75] : [-1.65, 0.75]
+  const mid = (from + to) / 2
+  b.box(w - 0.22, h - 1.0, to - from, glass, 0, 0.86, mid, 0, 0)
+  b.box(w - 0.3, 0.09, to - from - 0.5, c, 0, h - 0.12, mid - 0.05, 0, 0)
+  b.part('box', glass, 0, (0.86 + h - 0.1) / 2, to + 0.12, w - 0.3, 0.07, (h - 0.9) * 1.25, 0.75, 0, 0, 0, 0)
+  for (const x of [-1, 1]) for (const z of [-0.12, -1.15]) if (z > from) b.box(0.05, h - 1.0, 0.08, c, x * (w / 2 - 0.1), 0.86, z, 0, 0)
+  for (const x of [-1, 1]) for (const z of [-1.4, 1.42]) b.tube('#1f2022', x * (w / 2 - 0.08), 0.33, z, 0.33, 0.2, 0, Math.PI / 2), b.tube('#9aa0a5', x * (w / 2 - 0.02), 0.33, z, 0.19, 0.12, 0, Math.PI / 2)
+  for (const x of [-1, 1]) b.box(0.36, 0.11, 0.05, '#eef3f5', x * 0.66, 0.56, l / 2, 0, 0), b.box(0.34, 0.12, 0.05, '#9c2320', x * 0.68, 0.6, -l / 2, 0, 0)
+  b.box(w - 0.7, 0.1, 0.05, '#23272b', 0, 0.42, l / 2, 0, 0)
+}
 
 /** Whether a cell is drawn by a model of its own, not as a cube of the land (chunk.ts). */
 export function hasModel(cell: number) {
   const kind = kindOf(cell)
-  return !!kind && (!isMaterial(kind) || shapeOf(cell) !== 'block' || kind === 'glass' || kind === 'crystal')
+  return !!kind && (!isMaterial(kind) || (shapeOf(cell) !== 'block' && !isTiledSlab(cell)) || kind === 'glass' || kind === 'crystal')
 }
 
 /** The model of what a cell holds, stood in the cell (from its corner). */
 export function buildCell(b: Builder, cell: number, x: number, y: number, z: number, o: { bare?: boolean } = {}) {
   const kind = kindOf(cell)
-  if (!kind) return
+  if (!kind || kind === 'carBody') return
+  if (kind === 'car') return b.in(x + 0.5, y, z + 0.5, headingOf(cell), () => car(b, lookOf(cell)))
+  if (kind === 'tree' || kind === 'pine') {
+    const { h, r } = treeOf(cell)
+    // (One with no size of its own is a young one.)
+    const [H, R] = h ? [h, r] : [b.span(2.4, 3.1), kind === 'tree' ? 1.05 : 0.92]
+    return b.in(x + 0.5, y, z + 0.5, b.rnd() * 6, () => (kind === 'tree' ? tree : pine)(b, H, R))
+  }
   const facing = facingOf(cell)
   b.in(x + 0.5, y, z + 0.5, (facing * Math.PI) / 2, () => {
     if (isPart(kind)) {
       PART_MODELS[kind](b)
       if (kind === 'propeller' && !o.bare) b.in(0, BLADES_Y, 0, 0.4, () => bladesModel(b))
-    } else if (!isMaterial(kind)) b.in(0, 0, 0, b.rnd() * 6, () => GROWTH_MODELS[kind](b), b.span(0.9, 1.15))
+    } else if (!isMaterial(kind)) b.in(0, 0, 0, b.rnd() * 6, () => (kind === 'bush' ? bush : wheat)(b), b.span(0.9, 1.15))
     else {
       const shape = shapeOf(cell)
       if (shape !== 'block') SHAPED[shape](b, kind)
@@ -434,28 +488,32 @@ const HAIR = ['#4a2f22', '#2d2527', '#c99a45', '#a8492c', '#d8d2c8', '#6b4a30']
 const CLOTH = ['#b5443c', '#3f6ea8', '#4f8a55', '#d19a3a', '#7d559c', '#d9cbb0', '#36808a']
 const TROUSERS = ['#4a4038', '#3a4458', '#6a5238']
 const idHash = (id: string) => [...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7)
-/** A person's parts, each to swing on its own: the body, and a leg and an arm (the right ones; the left are the same). */
 export function tonesOf(id: string) {
   const h = idHash(id)
   return [HAIR[h % HAIR.length], CLOTH[(h >> 4) % CLOTH.length], TROUSERS[(h >> 8) % TROUSERS.length], '#e8b990']
 }
+/** How high a person's hips are, and their shoulders. */
+export const LEG_H = 0.88
+export const SHOULDER_H = 1.38
+/** A person's parts, each to swing on its own: the body, and a leg and an arm (the right ones; the left are the same). */
 export function personModels(id: string) {
   const h = idHash(id)
   const [hair, cloth, trousers] = tonesOf(id)
   const body = new Builder(h)
-  body.box(0.34, 0.4, 0.22, cloth, 0, 0.38, 0)
-  body.box(0.36, 0.06, 0.24, '#4b3424', 0, 0.44, 0)
-  body.box(0.28, 0.28, 0.26, '#e8b990', 0, 0.79, 0, 0, 0)
-  body.box(0.32, 0.12, 0.3, hair, 0, 1.0, -0.01)
-  body.box(0.32, 0.22, 0.1, hair, 0, 0.82, -0.12)
-  if (h & 1) body.box(0.26, 0.3, 0.12, '#8b5f38', 0, 0.44, -0.17)
-  for (const s of [-1, 1]) body.box(0.04, 0.055, 0.01, '#241d22', s * 0.07, 0.91, 0.135, 0, 0)
+  body.box(0.38, 0.54, 0.22, cloth, 0, 0.88, 0)
+  body.box(0.39, 0.07, 0.23, '#4b3424', 0, 0.84, 0)
+  body.box(0.12, 0.06, 0.12, '#d9a57c', 0, 1.41, 0, 0, 0)
+  body.box(0.23, 0.24, 0.23, '#e8b990', 0, 1.45, 0, 0, 0)
+  body.box(0.27, 0.09, 0.27, hair, 0, 1.64, -0.01)
+  body.box(0.27, 0.2, 0.09, hair, 0, 1.47, -0.1)
+  if (h & 1) body.box(0.3, 0.42, 0.15, '#8b5f38', 0, 0.96, -0.18)
+  for (const s of [-1, 1]) body.box(0.035, 0.05, 0.01, '#241d22', s * 0.058, 1.55, 0.12, 0, 0)
   const leg = new Builder(h)
-  leg.box(0.13, 0.32, 0.15, trousers, 0, -0.34, 0)
-  leg.box(0.14, 0.09, 0.2, '#33281f', 0, -0.4, 0.03)
+  leg.box(0.16, 0.8, 0.18, trousers, 0, -0.78, 0)
+  leg.box(0.15, 0.1, 0.27, '#33281f', 0, -LEG_H, 0.04)
   const arm = new Builder(h)
-  arm.box(0.1, 0.3, 0.12, cloth, 0, -0.28, 0)
-  arm.box(0.09, 0.09, 0.1, '#e5b48c', 0, -0.37, 0)
+  arm.box(0.11, 0.54, 0.13, cloth, 0, -0.5, 0)
+  arm.box(0.09, 0.1, 0.1, '#e5b48c', 0, -0.6, 0)
   return { body: body.geometry(), leg: leg.geometry(), arm: arm.geometry() }
 }
 export function sheepModel() {

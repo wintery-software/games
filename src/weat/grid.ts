@@ -1,33 +1,73 @@
-// The land of one area, cell by cell: SIZE × SIZE across and HEIGHT up, each cell a cube of one unit (about as tall
-// as a person). x and z go across, y up. A cell's number is what is in it (kinds.ts).
+// The land of one area, cell by cell: SIZE × SIZE across and HEIGHT up, each cell a cube one metre wide. x and z go
+// across (east and south), y up. A cell's number is what is in it (kinds.ts). It is held in squares of CHUNK cells,
+// each made (land.ts) as something first looks at it: no one ever needs all of it at once.
 
 import { heightOf, isCube } from './kinds'
 
 /** The area every player comes into first, by its name in /api/weat/<area>. */
-export const FIRST_AREA = 'first'
-export const SIZE = 96
-export const HEIGHT = 24
+export const FIRST_AREA = 'city'
+export const SIZE = 1024
+export const HEIGHT = 64
 /** Where the water stands: whatever is dug lower fills with it. */
 export const WATER_Y = 6.55
-/** The area is kept and drawn in squares of this many cells. */
+/** The area is kept and drawn in squares of this many cells. (A power of two, as SIZE is.) */
 export const CHUNK = 16
 export const CHUNKS = SIZE / CHUNK
+/** The cells in one square. */
+export const CHUNK_CELLS = CHUNK * CHUNK * HEIGHT
 
 export const indexOf = (x: number, y: number, z: number) => (x * SIZE + z) * HEIGHT + y
+/** Where an index is: [x, y, z]. */
+export const placeOf = (i: number): [x: number, y: number, z: number] => [Math.floor(i / (SIZE * HEIGHT)), i % HEIGHT, Math.floor(i / HEIGHT) % SIZE]
+export const isInside = (x: number, y: number, z: number) => x >= 0 && x < SIZE && z >= 0 && z < SIZE && y >= 0 && y < HEIGHT
+export const chunkOf = (x: number, z: number) => (x >> 4) * CHUNKS + (z >> 4)
+/** The corner of a square. */
+export const cornerOf = (c: number): [x: number, z: number] => [Math.floor(c / CHUNKS) * CHUNK, (c % CHUNKS) * CHUNK]
+/** A cell's place in its own square's. */
+export const inChunk = (x: number, y: number, z: number) => ((x & 15) * CHUNK + (z & 15)) * HEIGHT + y
+
 /** A cell a ray has met, the side of it that it came in by, and how far along. */
 export type Hit = { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number }
-export const isInside = (x: number, y: number, z: number) => x >= 0 && x < SIZE && z >= 0 && z < SIZE && y >= 0 && y < HEIGHT
-export const chunkOf = (x: number, z: number) => Math.floor(x / CHUNK) * CHUNKS + Math.floor(z / CHUNK)
 
 export class Grid {
-  constructor(readonly cells: Uint16Array = new Uint16Array(SIZE * SIZE * HEIGHT)) {}
+  private chunks: (Uint16Array | null)[] = Array(CHUNKS * CHUNKS).fill(null)
 
-  /** What is in a cell; outside the area: rock below, nothing above. */
+  /** `make`: a square's cells as they are now; null while they are not known yet (nothing is in it, and no one gets in). */
+  constructor(private make: (c: number) => Uint16Array | null = () => new Uint16Array(CHUNK_CELLS)) {}
+
+  /** A square's own cells, made if they are not yet: inChunk says which is which. */
+  chunk(c: number) {
+    return (this.chunks[c] ??= this.make(c))
+  }
+  /** Whether a square has been made and not let go. */
+  has(c: number) {
+    return !!this.chunks[c]
+  }
+  /** Whether what is at (x, z) is known yet. */
+  isKnown(x: number, z: number) {
+    return isInside(Math.floor(x), 0, Math.floor(z)) && !!this.chunk(chunkOf(x, z))
+  }
+  /** Lets go of the squares `isDone` says it may (they are made again as they are next looked at). */
+  free(isDone: (c: number) => boolean) {
+    this.chunks.forEach((cells, c) => {
+      if (cells && isDone(c)) this.chunks[c] = null
+    })
+  }
+  /** How many squares are held. */
+  get held() {
+    return this.chunks.reduce((n, c) => n + (c ? 1 : 0), 0)
+  }
+
+  /** What is in a cell; outside the area, nothing. */
   get(x: number, y: number, z: number) {
-    return isInside(x, y, z) ? this.cells[indexOf(x, y, z)] : 0
+    if (!isInside(x, y, z)) return 0
+    const cells = this.chunk(chunkOf(x, z))
+    return cells ? cells[inChunk(x, y, z)] : 0
   }
   set(x: number, y: number, z: number, cell: number) {
-    if (isInside(x, y, z)) this.cells[indexOf(x, y, z)] = cell
+    if (!isInside(x, y, z)) return
+    const cells = this.chunk(chunkOf(x, z))
+    if (cells) cells[inChunk(x, y, z)] = cell
   }
 
   /** How high the highest thing in the column of (x, z) at or under `from` reaches, to stand on: 0 at the lowest. */
@@ -35,8 +75,11 @@ export class Grid {
     const cx = Math.floor(x)
     const cz = Math.floor(z)
     if (cx < 0 || cz < 0 || cx >= SIZE || cz >= SIZE) return 0
+    const cells = this.chunk(chunkOf(cx, cz))
+    if (!cells) return 0
+    const column = inChunk(cx, 0, cz)
     for (let y = Math.min(HEIGHT - 1, Math.floor(from + 1e-6)); y >= 0; y--) {
-      const h = heightOf(this.cells[indexOf(cx, y, cz)])
+      const h = heightOf(cells[column + y])
       if (h && y + h <= from + 1e-6) return y + h
     }
     return 0
@@ -47,11 +90,15 @@ export class Grid {
     const e = 1e-4
     if (x0 < 0 || z0 < 0 || x1 > SIZE || z1 > SIZE || y0 < 0) return true
     for (let x = Math.floor(x0 + e); x <= Math.floor(x1 - e); x++)
-      for (let z = Math.floor(z0 + e); z <= Math.floor(z1 - e); z++)
+      for (let z = Math.floor(z0 + e); z <= Math.floor(z1 - e); z++) {
+        const cells = this.chunk(chunkOf(x, z))
+        if (!cells) return true
+        const column = inChunk(x, 0, z)
         for (let y = Math.floor(y0 + e); y <= Math.min(HEIGHT - 1, Math.floor(y1 - e)); y++) {
-          const h = heightOf(this.cells[indexOf(x, y, z)])
+          const h = heightOf(cells[column + y])
           if (h && y0 + e < y + h) return true
         }
+      }
     return false
   }
 
@@ -103,21 +150,50 @@ export class Grid {
   }
 }
 
-// ── As it is sent ──
+// ── As it is kept and sent ──
+//
+// A square, packed: its columns one after another (z, then x), each the number of its runs from the ground up, and for
+// each run how many cells and what is in them (two bytes); 0 runs: the same as the column before it. What is over the
+// last run is air.
 
-const toBase64 = (b: Uint8Array) => {
-  let s = ''
-  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192))
-  return btoa(s)
+const EMPTY_COLUMN = 255
+
+export function packChunk(cells: Uint16Array): Uint8Array<ArrayBuffer> {
+  const out: number[] = []
+  let last = ''
+  for (let column = 0; column < CHUNK_CELLS; column += HEIGHT) {
+    const runs: number[] = []
+    let top = HEIGHT
+    while (top > 0 && !cells[column + top - 1]) top--
+    for (let y = 0; y < top; ) {
+      const cell = cells[column + y]
+      let n = 1
+      while (y + n < top && cells[column + y + n] === cell) n++
+      runs.push(n, cell & 255, cell >> 8)
+      y += n
+    }
+    const key = runs.join()
+    if (column && key === last) out.push(0)
+    else out.push(runs.length / 3 || EMPTY_COLUMN, ...runs)
+    last = key
+  }
+  return Uint8Array.from(out)
+}
+export function unpackChunk(b: Uint8Array): Uint16Array {
+  const cells = new Uint16Array(CHUNK_CELLS)
+  let i = 0
+  for (let column = 0; column < CHUNK_CELLS; column += HEIGHT) {
+    const n = b[i++]
+    if (n === 0) cells.copyWithin(column, column - HEIGHT, column)
+    else if (n !== EMPTY_COLUMN)
+      for (let r = 0, y = column; r < n; r++, i += 3) {
+        cells.fill(b[i + 1] | (b[i + 2] << 8), y, y + b[i])
+        y += b[i]
+      }
+  }
+  return cells
 }
 
-/** The cells packed (gzip) into text, and back. */
-export async function pack(cells: Uint16Array) {
-  const body = new Blob([cells as Uint16Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream('gzip'))
-  return toBase64(new Uint8Array(await new Response(body).arrayBuffer()))
-}
-export async function unpack(text: string) {
-  const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
-  const body = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
-  return new Uint16Array(await new Response(body).arrayBuffer())
-}
+/** Bytes as text, and back. */
+export const toText = (b: Uint8Array) => btoa(Array.from(b, (v) => String.fromCharCode(v)).join(''))
+export const fromText = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
