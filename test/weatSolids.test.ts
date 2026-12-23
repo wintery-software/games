@@ -8,7 +8,7 @@ import { expect, test } from 'vitest'
 import { CHUNKS, Grid, HEIGHT } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
 import { LAND_URL, readLand } from '@/weat/land'
-import { meets, solidsOf } from '@/weat/solids'
+import { meets, solidsOf, type Solid } from '@/weat/solids'
 import { survivorsLand } from '@/weat/shut'
 import { floorAt, isBlockedAt, PLAYER_R, walk, type Walker } from '@/weat/walk'
 
@@ -35,6 +35,26 @@ test('no one walks into the tower in the park, from any side, nor stands in one 
     for (let t = 0; t < 240; t++) walk(w, -Math.cos(a), -Math.sin(a), t % 40 === 0, true, 0.016, grid, [], RULES)
     expect(Math.hypot(w.x - TOWER.x, w.z - TOWER.z), `from ${i}`).toBeGreaterThan(2.1)
     expect(isBlockedAt(grid, [], w.x, w.y + 0.02, w.z)).toBe(false)
+  }
+})
+
+test('a wall at a slant is slid along, past where its pieces do not quite meet; and one that is faced holds', () => {
+  const [cos, sin] = [Math.cos(0.4), Math.sin(0.4)]
+  // (Two pieces of one wall, the first a centimetre nearer to who walks by it.)
+  const pieces = [0, 1].map((i): Solid => ({ x: 20 + cos * i * 8 + sin * 0.01 * (1 - i), z: 20 + sin * i * 8 - cos * 0.01 * (1 - i), y: 16, top: 18, cos, sin, w: 4, d: 0.1, under: [20, 15, 20] }))
+  const grid = new Grid(undefined, { at: () => pieces })
+  // (Of a tone: what stands about is only there with a cell of the drawn land under it.)
+  for (let x = 10; x < 40; x++) for (let z = 10; z < 40; z++) grid.set(x, 15, z, cellOf('dirt') | (1 << 11))
+  const go = (dx: number, dz: number, dt: number) => {
+    const w: Walker = { x: 27, y: 16, z: 22, vy: 0, isGrounded: true, on: null }
+    for (let t = 0; t < 8; t += dt) walk(w, dx, dz, false, false, dt, grid, [], RULES)
+    return w
+  }
+  for (const dt of [1 / 30, 1 / 60, 1 / 240]) {
+    // (Both ways of it into the wall.)
+    for (const turn of [0, 0.2, 0.4]) expect(go(-Math.cos(turn), Math.sin(turn), dt).x, `${turn} at ${dt}`).toBeLessThan(20)
+    const w = go(-sin, cos, dt)
+    expect(Math.hypot(w.x - 27, w.z - 22), `${dt}`).toBeLessThan(1)
   }
 })
 
