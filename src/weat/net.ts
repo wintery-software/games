@@ -1,6 +1,7 @@
 // What the page and the world on the server say to each other (worker/weat.ts), as JSON.
 
 import type { CarInfo } from './cars'
+import type { Channel } from './chat'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import type { EffectKind, Effects, Spans } from './effectKinds'
@@ -8,7 +9,10 @@ import type { GearKind, Pack } from './gear'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
+import type { Quality } from './quality'
 import type { RoomAt } from './rooms'
+import type { Rest } from './spots'
+import type { TeamNow } from './teams'
 import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
 
@@ -20,7 +24,7 @@ export type Life = { s: number; dug: number; put: number; felled: number; slain:
 export type ZombieInfoNow = { id: number; kind: ZombieKind; x: number; y: number; z: number; facing: number; health: number }
 export type DropKind = GearKind | 'coins'
 /** Something lying on the ground. `of`: whoever it was on as they fell. */
-export type Drop = { id: number; kind: DropKind; n: number; x: number; y: number; z: number; of?: string }
+export type Drop = { id: number; kind: DropKind; n: number; q?: Quality; x: number; y: number; z: number; of?: string }
 /** A code stone as everyone sees it: whose, whether its code runs, the rules it sets round it, and its machine. */
 export type TabletInfo = {
   id: string
@@ -33,6 +37,8 @@ export type TabletInfo = {
   speed: number
   body: { x: number; y: number; z: number; pieces: Piece[] } | null
 }
+
+export type Uses = { t: 'uses'; id: string; kind: GearKind; slot: number; s: number; goneS?: number }
 
 /** Something that happened, told to everyone, in order. */
 export type News =
@@ -63,6 +69,9 @@ export type News =
   /** A player swings what is in their hand; or has something else in it. */
   | { t: 'swing'; id: string; facing: number }
   | { t: 'holds'; id: string; kind: GearKind | null }
+  /** A player begins to eat, or put to use, what is in that place of their pack: it takes `s`, `goneS` of it gone already. And it is over: done, or broken off and nothing used up. */
+  | Uses
+  | { t: 'used'; id: string; isDone: boolean }
   /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill it, for so long. */
   | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][] }
   | { t: 'reloads'; id: string; s: number }
@@ -101,7 +110,7 @@ export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | nu
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[] }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[]; uses: Uses[] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
@@ -110,7 +119,7 @@ export type FromWorld =
   | { t: 'met'; entries: CodexEntry[] }
   | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
-  | { t: 'got'; coins?: number; kind?: GearKind; n?: number; x: number; y: number; z: number }
+  | { t: 'got'; coins?: number; kind?: GearKind; q?: Quality; n?: number; x: number; y: number; z: number }
   /** The player has fallen: how, and the life it ended. They are up again when they ask (`rise`). */
   | { t: 'fell'; cause: Cause; life: Life }
   /** The player is put back where the world has them. */
@@ -119,9 +128,15 @@ export type FromWorld =
   | ({ t: 'room'; x: number; y: number; z: number; facing: number } & Inside)
   /** What the thing they use in a room has to show (`act`), for its panel. */
   | { t: 'shows'; fixture: string; what: unknown }
+  /** The player lies down to sleep in that thing, or sits down on it; and is up again: slept until they were rested, or before. */
+  | { t: 'rests'; fixture: string; how: Rest }
+  | { t: 'gotUp'; isRested: boolean }
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
   | { t: 'no'; text: string }
+  /** Said by a player, or, with no `id`, told of them (`甲 加入队伍`); only those who hear it are sent it. */
+  | { t: 'chat'; channel: Channel; id: string | null; name: string; text: string }
+  | ({ t: 'team' } & TeamNow)
   /** A `ping` answered, with the time it was asked at. */
   | { t: 'pong'; at: number }
   | { t: 'error'; code: string }
@@ -138,6 +153,8 @@ export type DevAsk =
   | { do: 'blast'; r: number }
   /** To come under an effect for so long (s), or to be rid of it (null). */
   | { do: 'effect'; effect: EffectKind; s: number | null }
+  /** What is in hand made so good. */
+  | { do: 'quality'; q: Quality }
   /** A zombie of a kind, close by. */
   | { do: 'zombie'; kind: ZombieKind }
 
@@ -153,13 +170,16 @@ export type ToWorld =
   /** To come in at one of the roads' places (land.ts `roads`), and again there after each fall. */
   | { t: 'arrive'; road: number }
   | { t: 'rise' }
-  /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use; moved to another; or laid down. */
+  /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use, which takes its time, and that broken off; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
   /** The gun in hand fired that way; or filled from the pack. */
   | { t: 'shoot'; facing: number }
   | { t: 'reload' }
   | { t: 'hand'; slot: number }
   | { t: 'use'; slot: number }
+  | { t: 'useStop' }
+  /** To get up, from a sleep or a seat. */
+  | { t: 'getUp' }
   | { t: 'move'; from: number; to: number }
   | { t: 'discard'; slot: number }
   /** What is in a place of the pack put on; what is worn in a place taken off. */
@@ -176,6 +196,11 @@ export type ToWorld =
   | { t: 'run'; id: string; code: string }
   | { t: 'stop'; id: string }
   | { t: 'raze'; id: string }
+  | { t: 'chat'; channel: Channel; text: string }
+  /** To ask a player into one's team; to answer whoever has asked; to be out of it. */
+  | { t: 'invite'; id: string }
+  | { t: 'answer'; id: string; isYes: boolean }
+  | { t: 'quitTeam' }
   /** To be answered at once, for how long the way there and back takes: `at`, the page's own time (ms). Heard by worker/weat.ts, not by the world. */
   | { t: 'ping'; at: number }
   | ({ t: 'dev' } & DevAsk)

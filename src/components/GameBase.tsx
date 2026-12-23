@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
-import { ArrowLeft01Icon, Settings01Icon, Share03Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, Logout01Icon, MessageQuestionIcon, Settings01Icon, Share03Icon, UserIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { BarBack, BarEnd, BarMiddle, BarStart } from '@/components/Bar'
@@ -7,9 +7,12 @@ import { signOut, useAccount } from '@/components/account'
 import DevPanel from '@/components/DevPanel'
 import { GlassButton, followGlass, GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger, GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger, GlassToast, GlassToaster, GlassToastTitle } from '@/components/kit'
 import { useLandscapePhone, useNarrow } from '@/components/layout'
+import Rename from '@/components/Rename'
 import ReportProblem, { type ReportPlace, screenFacts } from '@/components/ReportProblem'
 import { watchGame } from '@/components/reportFacts'
 import { go, SCREENS, screenOf } from '@/components/nav'
+import SettingsPanel, { type SettingsSection } from '@/components/SettingsPanel'
+import { AccountSettings, SoundSettings } from '@/components/SettingsRows'
 import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
@@ -56,7 +59,7 @@ export type InGame = { quit: () => void; away: boolean }
  *
  * In the top bar, the same in every game: the way back (the bar's own with nothing in progress, `inGame`
  * null; else a menu to quit the game, or to step away from it; for a screen with `isBackInMenu`, nav.ts, none: 退出游戏 is in the settings menu); at the end the room's code to share (`room`, while others may still join),
- * then the settings menu: the player's settings every game shares (`music` for a game that has music),
+ * then the settings, a menu (or, for a game with many, given as `settings` in place of `menu`, a dialog in two panes): the player's settings every game shares (`music` for a game that has music),
  * then the game's own items (`menu`), then 遇到问题, a report of a problem met in the game (ReportProblem.tsx), sent
  * with what the page knows then and what the game adds (`report`), and last the account. `onCover` hears a menu open over the game, and close.
  *
@@ -75,7 +78,7 @@ export default function GameBase({
   room,
   music = false,
   menu,
-  isMenuBrief = false,
+  settings: sections,
   topLeft,
   top,
   topRight,
@@ -95,8 +98,8 @@ export default function GameBase({
   room?: Room | null
   music?: boolean
   menu?: ReactNode
-  /** The settings every game shares and the account are not in the menu: the game has them in a dialog of its own (SettingsRows.tsx). */
-  isMenuBrief?: boolean
+  /** The game's own settings, by kind: then there is no menu, but all of the settings in one dialog in two panes (SettingsPanel.tsx), with the sound before them and the account after them. */
+  settings?: SettingsSection[]
   footLift?: number
   footAlign?: 'center' | 'end' | 'under'
   /** The foot goes out of sight for a while, a scene being played out over the game; it keeps its place. */
@@ -161,7 +164,8 @@ export default function GameBase({
         {room && <RoomCode room={room} />}
         <SettingsMenu
           music={music}
-          isBrief={isMenuBrief}
+          sections={sections}
+          isClosed={isFootHidden}
           onCover={onCover}
           onQuit={isBackInMenu ? (inGame?.quit ?? (() => go(parent))) : undefined}
           report={report}
@@ -311,7 +315,8 @@ function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boole
  */
 function SettingsMenu({
   music,
-  isBrief,
+  sections,
+  isClosed,
   onCover,
   onQuit,
   report,
@@ -319,7 +324,9 @@ function SettingsMenu({
   children,
 }: {
   music: boolean
-  isBrief: boolean
+  sections?: SettingsSection[]
+  /** A scene is played out over the game: the dialog goes. */
+  isClosed: boolean
   onCover?: (open: boolean) => void
   /** The way out of a game whose bar has none. */
   onQuit?: () => void
@@ -330,66 +337,94 @@ function SettingsMenu({
   const [settings, change] = useSettings()
   const coarse = useCoarse()
   const { user } = useAccount()
+  const [renaming, setRenaming] = useState(false)
   const [reporting, setReporting] = useState(false)
   const sideways = useLandscapePhone()
+  const [isOpen, setIsOpen] = useState(false)
+  const cover = (is: boolean) => {
+    setIsOpen(is)
+    onCover?.(is)
+  }
+  useEffect(() => {
+    if (isClosed && isOpen) cover(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isClosed])
   return (
     <>
-      <GlassMenu onOpenChange={onCover}>
-        <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
-          <HugeiconsIcon icon={Settings01Icon} />
-        </GlassMenuTrigger>
-        {/* Held sideways, from the bottom of the bar's column (Bar.tsx), out to its right. */}
-        <GlassMenuContent side={sideways ? 'right' : 'bottom'} align="end">
-          {!isBrief && music && (
-            <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => change({ music: v })}>
-              音乐
-            </GlassMenuCheckboxItem>
-          )}
-          {!isBrief && (
+      {sections ? (
+        <>
+          <GlassButton size="lg" aria-label="设置" className="w-12 !px-0" onClick={() => cover(true)}>
+            <HugeiconsIcon icon={Settings01Icon} />
+          </GlassButton>
+          <SettingsPanel
+            open={isOpen}
+            onOpenChange={cover}
+            sections={[
+              { key: 'sound', name: '声音', icon: VolumeHighIcon, content: <SoundSettings hasMusic={music} /> },
+              ...sections,
+              ...(user ? [{ key: 'account', name: '账号', icon: UserIcon, content: <AccountSettings /> }] : []),
+            ]}
+            deeds={[
+              ...(user ? [{ key: 'report', name: '遇到问题', icon: MessageQuestionIcon, onSelect: () => setReporting(true) }] : []),
+              ...(onQuit ? [{ key: 'quit', name: '退出游戏', icon: Logout01Icon, isDestructive: true, onSelect: onQuit }] : []),
+            ]}
+          />
+        </>
+      ) : (
+        <GlassMenu onOpenChange={onCover}>
+          <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
+            <HugeiconsIcon icon={Settings01Icon} />
+          </GlassMenuTrigger>
+          {/* Held sideways, from the bottom of the bar's column (Bar.tsx), out to its right. */}
+          <GlassMenuContent side={sideways ? 'right' : 'bottom'} align="end">
+            {music && (
+              <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => change({ music: v })}>
+                音乐
+              </GlassMenuCheckboxItem>
+            )}
             <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => change({ effects: v })}>
               音效
             </GlassMenuCheckboxItem>
-          )}
-          {!isBrief && TILT_ENABLED && coarse && (
-            <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => change({ tilt: v })}>
-              重力感应
-            </GlassMenuCheckboxItem>
-          )}
-          {children && (
-            <>
-              {!isBrief && <GlassMenuSeparator />}
-              {children}
-            </>
-          )}
-          {onQuit && (
-            <>
-              <GlassMenuSeparator />
-              <GlassMenuItem value="quit" destructive onSelect={onQuit}>
-                退出游戏
-              </GlassMenuItem>
-            </>
-          )}
-          {user && (
-            <>
-              <GlassMenuSeparator />
-              <GlassMenuItem value="report" onSelect={() => setReporting(true)}>
-                遇到问题
-              </GlassMenuItem>
-            </>
-          )}
-          {user && !isBrief && (
-            <>
-              <GlassMenuSeparator />
-              <GlassMenuGroup>
-                <GlassMenuLabel>{user.name}</GlassMenuLabel>
-                <GlassMenuItem value="signOut" destructive onSelect={() => void signOut()}>
-                  退出登录
+            {TILT_ENABLED && coarse && (
+              <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => change({ tilt: v })}>
+                重力感应
+              </GlassMenuCheckboxItem>
+            )}
+            {children && (
+              <>
+                <GlassMenuSeparator />
+                {children}
+              </>
+            )}
+            {onQuit && (
+              <>
+                <GlassMenuSeparator />
+                <GlassMenuItem value="quit" destructive onSelect={onQuit}>
+                  退出游戏
                 </GlassMenuItem>
-              </GlassMenuGroup>
-            </>
-          )}
-        </GlassMenuContent>
-      </GlassMenu>
+              </>
+            )}
+            {user && (
+              <>
+                <GlassMenuSeparator />
+                <GlassMenuItem value="report" onSelect={() => setReporting(true)}>
+                  遇到问题
+                </GlassMenuItem>
+                <GlassMenuSeparator />
+                <GlassMenuGroup>
+                  <GlassMenuLabel>{user.name}</GlassMenuLabel>
+                  <GlassMenuItem value="rename" onSelect={() => setRenaming(true)}>
+                    修改昵称
+                  </GlassMenuItem>
+                  <GlassMenuItem value="signOut" destructive onSelect={() => void signOut()}>
+                    退出登录
+                  </GlassMenuItem>
+                </GlassMenuGroup>
+              </>
+            )}
+          </GlassMenuContent>
+        </GlassMenu>
+      )}
       {user && (
         <ReportProblem
           open={reporting}
@@ -400,6 +435,17 @@ function SettingsMenu({
             setReporting(false)
             onCover?.(false)
           }}
+        />
+      )}
+      {user && (
+        <Rename
+          open={renaming}
+          name={user.name}
+          onClose={() => {
+            setRenaming(false)
+            onCover?.(false)
+          }}
+          onOpen={() => onCover?.(true)}
         />
       )}
     </>

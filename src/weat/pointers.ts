@@ -205,7 +205,7 @@ export function layPointers(el: HTMLElement) {
 }
 export const cursorOf = (pointer: Pointer | null) => (pointer ? `var(--pointer-${pointer})` : '')
 
-/** While a thing is dragged over the page, the one pointer everywhere (global.css); null: no longer. */
+/** While a thing or the camera is dragged, the one pointer everywhere (global.css); null: no longer. */
 export function holdPointer(pointer: 'shut' | 'no' | null) {
   if (pointer) document.documentElement.dataset.held = pointer
   else delete document.documentElement.dataset.held

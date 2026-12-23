@@ -1,9 +1,10 @@
-import { type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
+import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
 import { SkullIcon } from '@hugeicons/core-free-icons'
 
 import { SIZE } from '@/weat/grid'
 import { fromMap, headingOnMap, nameTurn, NORTH_UP, northOnMap, STREET_NAMES, toMap } from '@/weat/map'
 import type { Play } from '@/weat/play'
+import { DRAG_RAD } from '@/weat/turning'
 
 // Weat's map on a canvas: the picture the game keeps of the area (weat/map.ts), with the player on it. The player's maps
 // (WeatMap.tsx) and the dev panel's (WeatDev.tsx) are drawn, dragged and zoomed by this.
@@ -131,10 +132,10 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     g.stroke()
   }
 
-  // Where they last fell; on the small map, off it, at the edge it is beyond.
+  // Where they last fell; on the small map, which is round, off it, at the rim, the way it lies.
   if (play.fellAt) {
     const [px, py] = at(play.fellAt.x, play.fellAt.z)
-    const over = isNamed ? 1 : Math.max(1, Math.abs(px) / (w / 2 - SKULL_PX / 2 - 2), Math.abs(py) / (h / 2 - SKULL_PX / 2 - 2))
+    const over = isNamed ? 1 : Math.max(1, Math.hypot(px, py) / (w / 2 - SKULL_PX / 2 - 2))
     g.save()
     g.translate(px / over, py / over)
     g.scale(SKULL_PX / 24, SKULL_PX / 24)
@@ -168,7 +169,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
 }
 
 /**
- * The map as a sheet, north up at first: dragged, turned, and zoomed by the wheel or by two fingers. `openScale`: how
+ * The map as a sheet, north up at first: dragged by a finger or the mouse's left or middle button, turned by its right one (as the camera is: play.ts), and zoomed by the wheel or by two fingers. `openScale`: how
  * large it is at first (none: as large as fills the canvas with the land, round its middle); `onTap`: a tap on the land, with where on the canvas it was. Gives what the canvas hears, the
  * way to a place, or (null) to the player, and what its buttons do (MapButtons).
  */
@@ -186,6 +187,8 @@ export function useMapSheet(
   const pointers = useMemo(() => new Map<number, { x: number; y: number }>(), [])
   /** Where the first finger came down, for as long as it may be a tap. */
   const tap = useRef<{ x: number; y: number } | null>(null)
+  /** The right button held: where it was last; it turns the map once it has gone farther than a click does. */
+  const right = useRef<{ x: number; y: number; isDrag: boolean } | null>(null)
 
   /** All of it in sight, however it is turned. */
   const leastFor = (w: number, h: number) => Math.min(w, h) / (SIZE * Math.SQRT2)
@@ -260,15 +263,22 @@ export function useMapSheet(
     },
     hears: {
       onPointerDown: (e: PointerEvent) => {
-        if (e.button) return
+        if (e.button > 2) return
         e.currentTarget.setPointerCapture(e.pointerId)
+        if (e.button === 2) return void (right.current = { ...pointOf(e), isDrag: false })
         // (Two fingers are never a tap.)
-        tap.current = pointers.size ? null : pointOf(e)
+        tap.current = pointers.size || e.button ? null : pointOf(e)
         pointers.set(e.pointerId, pointOf(e))
       },
       onPointerMove: (e: PointerEvent) => {
-        if (!pointers.has(e.pointerId)) return
         const to = pointOf(e)
+        const held = right.current
+        if (held) {
+          if (!held.isDrag && Math.hypot(to.x - held.x, to.y - held.y) < DRAG_FROM_PX) return
+          if (held.isDrag) turn.current += (held.x - to.x) * DRAG_RAD
+          return void (right.current = { ...to, isDrag: true })
+        }
+        if (!pointers.has(e.pointerId)) return
         if (tap.current && Math.hypot(to.x - tap.current.x, to.y - tap.current.y) < DRAG_FROM_PX) return
         tap.current = null
         const was = grip()
@@ -277,6 +287,7 @@ export function useMapSheet(
         move(was.x, was.y, is.x, is.y, was.far > 1 ? is.far / was.far : 1)
       },
       onPointerUp: (e: PointerEvent) => {
+        right.current = null
         pointers.delete(e.pointerId)
         const [at, v] = [tap.current, view.current]
         tap.current = null
@@ -286,9 +297,12 @@ export function useMapSheet(
         if (to.x >= 0 && to.x < SIZE && to.z >= 0 && to.z < SIZE) onTap(to, at.x, at.y, e.timeStamp)
       },
       onPointerCancel: (e: PointerEvent) => {
+        right.current = null
         pointers.delete(e.pointerId)
         tap.current = null
       },
+      // (The middle button scrolls nothing.)
+      onMouseDown: (e: MouseEvent) => e.button === 1 && e.preventDefault(),
     },
   }
 }
