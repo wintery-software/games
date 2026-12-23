@@ -1,5 +1,5 @@
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
-import { Cancel01Icon, Gps01Icon, Location01Icon, RotateCcwIcon, RotateCwIcon, TriangleIcon } from '@hugeicons/core-free-icons'
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowExpand01Icon, ArrowShrink02Icon, Cancel01Icon, Gps01Icon, Location01Icon, RotateCcwIcon, RotateCwIcon, TriangleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
@@ -11,7 +11,7 @@ import type { Play } from '@/weat/play'
 import { GROUND, LABEL, SMALL } from '@/weat/style'
 
 // Weat's map: a small one, round, always in the corner, of what is round the player; and the whole of it, opened from there,
-// to drag, to turn and to zoom. Both show the picture the game keeps of the area (weat/map.ts), and its places on it
+// to drag, to turn and to zoom, in a window or over all of the screen. Both show the picture the game keeps of the area (weat/map.ts), and its places on it
 // (weat/landmarks.ts), with their names on the whole one: the small one turned as the
 // camera is, with a compass that turns it back; the whole one with north up. In a room the small one shows the room.
 
@@ -43,7 +43,7 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
   useMap(play, canvas, next, null, 7)
   return (
     <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
-      <button type="button" aria-label="地图" aria-keyshortcuts="M" className={cn('block aspect-square w-full cursor-pointer rounded-full p-[3px]', GROUND)} onClick={onOpen}>
+      <button type="button" data-map="" aria-label="地图" aria-keyshortcuts="M" className={cn('block aspect-square w-full rounded-full p-[3px]', GROUND)} onClick={onOpen}>
         <canvas ref={canvas} className="block size-full rounded-full" />
       </button>
       {/* (A plate at the map's foot, over its rim, so that the two are one.) */}
@@ -104,12 +104,40 @@ function write(el: HTMLElement | null, text: string) {
   if (el && el.textContent !== text) el.textContent = text
 }
 
-/** The whole map, over all of the screen, with nothing round it. */
+/** Whether the whole map was last seen over all of the screen. */
+const FULL_KEY = 'games:weat-map-full'
+function keptFull() {
+  try {
+    return localStorage.getItem(FULL_KEY) === '1'
+  } catch {
+    // (No storage: as the first time.)
+    return false
+  }
+}
+
+/** The whole map, with no head: in a window, as the bag is, on a phone nearly all of the screen; or over all of the screen. `--edge-*`: how far from its edges what lies on it is. */
 export function WholeMap({ play }: { play: Play }) {
+  const [isFull, setIsFull] = useState(keptFull)
+  const onSize = () => {
+    setIsFull(!isFull)
+    try {
+      localStorage.setItem(FULL_KEY, isFull ? '0' : '1')
+    } catch {
+      // (No storage: not kept.)
+    }
+  }
   return (
-    <GlassDialogContent data-full-screen className="block h-dvh max-h-none w-screen max-w-none overflow-hidden rounded-none p-0 ring-0 sm:max-w-none landscape-phone:p-0">
+    <GlassDialogContent
+      data-full-screen={isFull ? '' : undefined}
+      className={cn(
+        'block max-h-none max-w-none overflow-hidden p-0 sm:max-w-none landscape-phone:p-0',
+        isFull
+          ? 'h-dvh w-screen rounded-none ring-0 [--edge-b:max(12px,env(safe-area-inset-bottom))] [--edge-l:max(12px,env(safe-area-inset-left))] [--edge-r:max(12px,env(safe-area-inset-right))] [--edge-t:max(12px,env(safe-area-inset-top))]'
+          : 'h-[min(82dvh,720px)] w-[min(94vw,960px)] [--edge-b:12px] [--edge-l:12px] [--edge-r:12px] [--edge-t:12px] landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:w-[calc(100vw-2*max(8px,env(safe-area-inset-left),env(safe-area-inset-right)))]',
+      )}
+    >
       <GlassDialogTitle className="sr-only">地图</GlassDialogTitle>
-      <Sheet play={play} />
+      <Sheet {...{ play, isFull, onSize }} />
     </GlassDialogContent>
   )
 }
@@ -140,7 +168,7 @@ export function Guide({ play, isHidden = false }: { play: Play; isHidden?: boole
 }
 
 /** The map itself: dragged, and zoomed by the wheel or by two fingers; the right button, or a finger held, marks a place, as a press on a place's icon does at its door, and the mark pressed is gone. */
-function Sheet({ play }: { play: Play }) {
+function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To all of the screen, or back to a window. */ onSize: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     play.isMapOpen = true
@@ -175,13 +203,18 @@ function Sheet({ play }: { play: Play }) {
 
   return (
     <>
-      <canvas ref={canvas} className="block size-full cursor-grab touch-none select-none active:cursor-grabbing" {...hears} />
-      {/* (On the same ground as the buttons that turn it: bare, as in other panels, it would be lost on the map.) */}
-      <GlassDialogClose data-head-close="" aria-label="关闭" className="absolute top-[max(12px,env(safe-area-inset-top))] right-[max(12px,env(safe-area-inset-right))] w-10 !px-0">
-        <HugeiconsIcon icon={Cancel01Icon} />
-      </GlassDialogClose>
-      <MapButtons {...buttons} className="right-[max(12px,env(safe-area-inset-right))] bottom-[max(12px,env(safe-area-inset-bottom))]" />
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className={cn('absolute bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))]', LABEL)}>
+      <canvas ref={canvas} className="block size-full touch-none select-none" {...hears} />
+      {/* (On the same ground as the buttons that turn it: bare, as in other panels, they would be lost on the map.) */}
+      <div className="absolute top-(--edge-t) right-(--edge-r) flex gap-2">
+        <GlassButton aria-label={isFull ? '缩小' : '放大'} className="w-10 !px-0" onClick={onSize}>
+          <HugeiconsIcon icon={isFull ? ArrowShrink02Icon : ArrowExpand01Icon} />
+        </GlassButton>
+        <GlassDialogClose data-head-close="" aria-label="关闭" className="w-10 !px-0">
+          <HugeiconsIcon icon={Cancel01Icon} />
+        </GlassDialogClose>
+      </div>
+      <MapButtons {...buttons} className="right-(--edge-r) bottom-(--edge-b)" />
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className={cn('absolute bottom-(--edge-b) left-(--edge-l)', LABEL)}>
         © OpenStreetMap contributors
       </a>
     </>
