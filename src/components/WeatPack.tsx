@@ -163,10 +163,9 @@ export function WornSlots({ worn, on, pictureOf, onPick }: { worn: Worn; on: Wea
   )
 }
 
-/** All that is carried, and what is worn: one picked shows what it is, and is used, moved or thrown away. */
+/** All that is carried, and what is worn: one picked shows what it is, and is used or thrown away; any is dragged from place to place. */
 export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf }) {
   const [at, setAt] = useState(own.hand)
-  const [isMoving, setIsMoving] = useState(false)
   /** What is worn there is picked, and nothing of the pack. */
   const [wornAt, setWornAt] = useState<WearPlace | null>(null)
   const on = wornAt && own.worn[wornAt] ? wornAt : null
@@ -176,9 +175,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
   const move = (from: number, to: number) => {
     play.moveGear(from, to)
     pickAt(to)
-    setIsMoving(false)
   }
-  const pick = (i: number) => (isMoving ? move(at, i) : pickAt(i))
   const { under, dragged } = usePackDrag(own.pack, pictureOf, move)
   /** The place the mouse was last moved over, until a number picks another. */
   const pointed = useRef<number | null>(null)
@@ -208,7 +205,6 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
       play.takeInHand(to)
       setWornAt(null)
       setAt(to)
-      setIsMoving(false)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
@@ -216,7 +212,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
   const slots = (from: number, to: number) => (
     <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className="grid h-auto w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
       {own.pack.slice(from, to).map((s, k) => (
-        <Slot key={from + k} stack={s} i={from + k} isOn={!on && from + k === at} isUnder={from + k === under} isNumbered={isNumbered && !from} pictureOf={pictureOf} onPick={() => pick(from + k)} />
+        <Slot key={from + k} stack={s} i={from + k} isOn={!on && from + k === at} isUnder={from + k === under} isNumbered={isNumbered && !from} pictureOf={pictureOf} onPick={() => pickAt(from + k)} />
       ))}
     </GlassButtonGroup>
   )
@@ -233,7 +229,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
           {slots(0, HAND_SLOTS)}
           <div className="flex flex-col gap-1">{[1, 2].map((row) => slots(row * HAND_SLOTS, (row + 1) * HAND_SLOTS))}</div>
         </div>
-        <WornSlots worn={own.worn} on={on} pictureOf={pictureOf} onPick={(place) => (setIsMoving(false), setWornAt(place))} />
+        <WornSlots worn={own.worn} on={on} pictureOf={pictureOf} onPick={setWornAt} />
       </div>
       <div className="flex min-h-30 flex-col gap-3 landscape-phone:min-h-20 landscape-phone:gap-2">
         {stack && gear && (
@@ -253,14 +249,9 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
                   )
                 )}
                 {!on && (
-                  <>
-                    <GlassButton size="md" aria-pressed={isMoving} className={cn(isMoving && CHOSEN)} onClick={() => setIsMoving(!isMoving)}>
-                      移动
-                    </GlassButton>
-                    <GlassButton size="md" className="text-destructive" onClick={() => (setIsMoving(false), play.discard(at))}>
-                      丢弃
-                    </GlassButton>
-                  </>
+                  <GlassButton size="md" className="text-destructive" onClick={() => play.discard(at)}>
+                    丢弃
+                  </GlassButton>
                 )}
               </div>
             </div>
