@@ -78,7 +78,7 @@ export function TeamPlates({ team, mates, id, onOpen, className }: { team: TeamN
   const others = team.members.filter((m) => m.id !== id)
   if (!others.length) return null
   return (
-    <ul aria-label="队伍" className={cn('pointer-events-none flex flex-col items-start gap-1.5', className)}>
+    <ul aria-label="队伍" data-team={others.length} className={cn('pointer-events-none flex flex-col items-start gap-1.5', className)}>
       {others.map((m) => (
         <li key={m.id}>
           <Plate name={m.name} mate={m.isHere ? mates.get(m.id) : undefined} isHere={m.isHere} onOpen={() => onOpen(m.id)} />

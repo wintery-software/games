@@ -180,7 +180,8 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, class
           </div>
         </form>
       ) : (
-        shown.length > 0 && <Lines lines={shown} className={cn(PANE, 'max-h-32 max-w-full flex-col-reverse overflow-hidden px-3 py-1.5 transition-opacity duration-500 landscape-phone:max-h-18', !isFresh && 'opacity-0')} />
+        // (Held sideways under a whole team's plates, as many whole lines, of 20 px, as there is room for between them and the stick.)
+        shown.length > 0 && <Lines lines={shown} className={cn(PANE, 'max-h-32 max-w-full flex-col-reverse overflow-hidden px-3 py-1.5 transition-opacity duration-500 landscape-phone:max-h-18 landscape-phone:[body:has([data-team="3"])_&]:max-h-[min(72px,calc(round(down,100dvh-318px,20px)+12px))]', !isFresh && 'opacity-0')} />
       )}
     </div>
   )
