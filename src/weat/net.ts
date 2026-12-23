@@ -58,7 +58,7 @@ export type Moves = {
 export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep'] }
+  | { t: 'hello'; you: PlayerInfo; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep'] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string][] }
@@ -71,6 +71,15 @@ export type FromWorld =
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
   | { t: 'no'; text: string }
   | { t: 'error'; code: string }
+
+/** What the dev panel asks: heard on a dev machine's server only (worker/weat.ts). */
+export type DevAsk =
+  /** To stand there, on top of whatever is there. */
+  | { do: 'go'; x: number; z: number }
+  /** To be well, with all there is to build with. */
+  | { do: 'fill' }
+  /** To be hurt by nothing, and to walk so many times as fast. */
+  | { do: 'be'; isSafe: boolean; speed: number }
 
 export type ToWorld =
   | { t: 'me'; x: number; y: number; z: number; facing: number; isMoving: boolean }
@@ -88,3 +97,4 @@ export type ToWorld =
   | { t: 'run'; id: string; code: string }
   | { t: 'stop'; id: string }
   | { t: 'raze'; id: string }
+  | ({ t: 'dev' } & DevAsk)

@@ -1,9 +1,4 @@
-// The world's day, its people's health, and how far they and its stones reach: the page and the server go by the same.
-
-/** A day and its night (s). */
-export const DAY_S = 540
-export const NIGHT_S = 180
-export const isNight = (time: number) => time % DAY_S > DAY_S - NIGHT_S
+// The world's people: their health, and how far they and its stones reach. The page and the server go by the same.
 
 export const HEALTH_MAX = 100
 /** How near a player comes to a code stone to open it. (How far their hands reach: reach.ts.) */
@@ -13,3 +8,5 @@ export const THROW_REACH = 7.5
 export const THROW_LIFT = 0.22
 /** How far a code stone's rules reach. */
 export const RULE_R = 8
+/** How many times as fast the dev panel lets one walk, at most. */
+export const PACE_MAX = 10
