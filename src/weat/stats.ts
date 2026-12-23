@@ -8,7 +8,7 @@ import { ATTRIBUTE_KINDS, ATTRIBUTES, gainOf, type Gains, type Points } from './
 import { carryOf, CLOTHES, coverOf, guardOf, paceOf, WEAR_PLACES, type Clothing, type Worn } from './clothes'
 import { HEALTH_MAX } from './day'
 import { EFFECT_KINDS, effectOf, type EffectKind, powerOf, type Effects, type Powers } from './effectKinds'
-import { kgOf, LIGHT_KG, paceWith, TIRED_K, TIRED_TIMES, type Pack } from './gear'
+import { HEAVY_KG, kgOf, LIGHT_KG, paceWith, TIRED_K, TIRED_TIMES, type Pack } from './gear'
 
 export type Self = { pack: Pack; worn: Worn; effects: Effects; /** How strong some of the effects are. */ powers?: Powers; points?: Points }
 type Under = Pick<Self, 'effects' | 'powers'>
@@ -43,6 +43,11 @@ type Eased = Under & Pick<Self, 'worn' | 'points'>
 const easeOf = (self: Eased) => carryOf(self.worn) + gainOf(self.points, 'load') + powerOf(self, 'hearty')
 /** So much is carried with ease (kg): with more, one goes slower. */
 export const loadMost = (self: Eased): Stat => ({ value: LIGHT_KG + easeOf(self), parts: [...pointsOn(self.points, 'load'), ...partsOf(self.worn, 'carryKg'), ...powerPart(self, 'hearty')] })
+/** How far what one carries is past what goes with ease: 0, not at all (to the 0.1 kg it is told in); 1, as far as it slows one. */
+export const overload = (self: Eased & Pick<Self, 'pack'>) => {
+  const over = +loadOf(self).toFixed(1) - loadMost(self).value
+  return over < 0.05 ? 0 : Math.min(1, over / (HEAVY_KG - LIGHT_KG))
+}
 /** How many times as fast as of oneself one goes. */
 export function pace(self: Eased & Pick<Self, 'pack'>): Stat {
   const slowed = paceWith(kgOf(self.pack), easeOf(self))

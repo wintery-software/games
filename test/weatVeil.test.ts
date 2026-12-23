@@ -1,8 +1,14 @@
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+
 import * as T from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { Grid, HEIGHT, SIZE } from '@/weat/grid'
+import { buildChunk } from '@/weat/chunk'
+import { chunkOf, Grid, HEIGHT, SIZE } from '@/weat/grid'
 import { cellOf, heightOf } from '@/weat/kinds'
+import { LAND_URL, readLand } from '@/weat/land'
+import { survivorsLand } from '@/weat/shut'
 import { buildingAt, isUnder, Veil, wayAt } from '@/weat/veil'
 import { WALK_V } from '@/weat/walk'
 
@@ -148,4 +154,17 @@ describe('what hides the player', () => {
     expect(built()[0].x).toBeGreaterThan(0.8)
     expect(heightOf(grid.get(112, GROUND_Y, 110))).toBe(1)
   })
+})
+
+it('tells what stands on a roof from the building, for it to go altogether as that is seen through', () => {
+  const land = survivorsLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
+  const grid = new Grid(land.chunk)
+  // (Over the flats by Coleman Avenue, with their rows of condensers.)
+  const c = chunkOf(560, 415)
+  const { land: drawn } = buildChunk(grid, c, land.linesOf(c), land.fineOf(c), { all: land.tones, trims: land.trims }, null, [], land.grimeOf!(c))
+  const [at, soil] = [drawn.getAttribute('position'), drawn.getAttribute('soil')]
+  const on = Array.from({ length: at.count }, (_, i) => i).filter((i) => soil.getZ(i) === 1)
+  expect(on.length).toBeGreaterThan(20 * 5)
+  expect(on.length).toBeLessThan(at.count / 2)
+  for (const i of on) expect(at.getY(i)).toBeGreaterThan(grid.floorUnder(at.getX(i), at.getZ(i), HEIGHT) - 0.8)
 })

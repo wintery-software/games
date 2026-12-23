@@ -20,7 +20,7 @@ import { powerBounds } from './affixes'
 import { Folk, packOf, type One } from './folk'
 import { type CodexEntry, meet, metBy } from './codex'
 import { newStore, type HomeKept } from './home'
-import { CAR_PART, HOLD_UP_R, inCar, sizeOf } from './cars'
+import { CAR_PART, HOLD_UP_R, inCar, outOfCar, sizeOf } from './cars'
 import { SEAT } from './carHarm'
 import { burnt, DRIVE_V, FILL_S, FILL_V, isAtPumps } from './driving'
 import { Horde, isZombieKind, MUZZLE_H, type Prey } from './horde'
@@ -44,6 +44,7 @@ import { effort, guard, healthMost, melee, might, reloading, rest, straying, swi
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { type Team, Teams } from './teams'
+import { hasWayOut, isShutIn, openNear, type Ways } from './wayOut'
 import { FAIR, type Weather } from './weather'
 import { dropOf, zombieOf } from './zombies'
 
@@ -150,6 +151,16 @@ const CAR_STILL_V = 1
 /** Out of one that goes faster than this (m/s), they are thrown down; and hurt so much for each m/s more. */
 const LEAP_V = 4
 const LEAP_HARM = 3
+/** Among cars: those so near a place count for the ways from it (m); how wide a way someone needs, half of it, a little more than they are; and what can be climbed and stepped down there. */
+const WAYS_R = 22
+const ROOM_R = PLAYER_R + 0.06
+const CLIMB = 1.05
+const CLIMBS = [0, 0.5, 1]
+const DROP_MOST = 1.2
+/** Whoever is so near a car's middle (m) is asked about so often, and freed after being shut in for so long (s). */
+const SHUT_R = 4.5
+const SHUT_EVERY_S = 0.5
+const SHUT_S = 3
 /** A running engine is heard so far off, and so much farther for each m/s (m), told of so often (s). */
 const ENGINE_R = 12
 const ENGINE_V_R = 1.4
@@ -239,6 +250,9 @@ export class World {
   private gone = new Set<string>()
   private scriptAt = 0
   private wasNight = false
+  /** Since when cars have shut someone in. */
+  private shutSince = new Map<string, number>()
+  private shutAskedAt = 0
   private boltAt = 0
   private ids = 1
 
@@ -471,9 +485,50 @@ export class World {
     return p
   }
   /** Where one stands who gets out of a car. */
-  private besideOf(c: Car) {
+  private besideOf(c: Car): Point {
+    const ways = this.waysBy(c)
     const beside = [1, -1].map((side) => inCar(c, SEAT.along, side * (sizeOf(c.look).w / 2 + PLAYER_R + 0.15))).map((at) => ({ ...at, y: this.grid.floorUnder(at.x, at.z, c.y + 1) }))
-    return beside.find((q) => !this.isIn(q.x, q.y, q.z)) ?? this.nearTo({ ...beside[0] })
+    return beside.find((q) => ways.isFree(q) && hasWayOut(q, ways)) ?? openNear({ x: c.x, y: c.y, z: c.z }, ways) ?? this.nearTo({ ...beside[0] })
+  }
+  /** How one walks among the cars around a place. */
+  private waysBy(p: Point): Ways {
+    const cars = [...this.traffic.all.values()].filter((c) => Math.hypot(c.x - p.x, c.z - p.z) < WAYS_R)
+    const isShut = (x: number, y: number, z: number) => this.grid.isBlocked(x - ROOM_R, y, z - ROOM_R, x + ROOM_R, y + PLAYER_H, z + ROOM_R)
+    const isInCar = (q: Point) => cars.some((c) => outOfCar(q, ROOM_R, PLAYER_H, c))
+    return {
+      stand: (x, z, y) => {
+        const floor = this.grid.floorUnder(x, z, y + CLIMB)
+        // (Before a kerb or a low wall it is the way up it that has to be free.)
+        return y - floor > DROP_MOST || CLIMBS.every((up) => isShut(x, floor + up, z)) ? null : { x, y: floor, z }
+      },
+      isInCar,
+      isFree: (q) => !isShut(q.x, q.y, q.z) && !isInCar(q),
+    }
+  }
+  /** Whoever has stood shut in by cars for a while is put at the nearest place they can walk away from. */
+  private freeShutIn() {
+    if (this.time < this.shutAskedAt) return
+    this.shutAskedAt = this.time + SHUT_EVERY_S
+    for (const p of this.everyone()) {
+      const isAmongCars = p.drives === null && p.under === null && !p.inside && [...this.traffic.all.values()].some((c) => Math.hypot(c.x - p.x, c.z - p.z) < SHUT_R)
+      const ways = isAmongCars && this.waysBy(p)
+      if (!ways || !isShutIn(p, ways)) {
+        this.shutSince.delete(p.id)
+        continue
+      }
+      const since = this.shutSince.get(p.id) ?? this.time
+      this.shutSince.set(p.id, since)
+      const at = this.time - since >= SHUT_S && openNear(p, ways)
+      if (at) this.shutSince.delete(p.id), this.putAt(p, at)
+    }
+    for (const id of this.shutSince.keys()) if (!this.someone(id)) this.shutSince.delete(id)
+  }
+  /** Stood somewhere else near by, on the land. */
+  private putAt(p: Here, at: Point) {
+    Object.assign(p, at, { fallFrom: at.y, isMoved: true, budget: BUDGET_MAX })
+    if (p.isFolk) return
+    this.dirty.add(`player:${p.id}`)
+    this.say(p.id, { t: 'back', ...at })
   }
   /** Whoever drove a car gets out of it, on their own side where there is room. */
   private getOut(c: Car, mood: One['mood'], by: string | null) {
@@ -821,10 +876,7 @@ export class World {
     if (!c) return
     this.traffic.leave(c)
     if (how === 'gone') return
-    const at = this.besideOf(c)
-    Object.assign(p, at, { fallFrom: at.y, isMoved: true, budget: BUDGET_MAX })
-    this.dirty.add(`player:${p.id}`)
-    this.say(p.id, { t: 'back', ...at })
+    this.putAt(p, this.besideOf(c))
     const v = Math.abs(c.v)
     if (how === 'leaps' && v > LEAP_V) this.ram(p, (v - LEAP_V) * LEAP_HARM, { x: Math.sin(c.facing) * c.v * 0.6, z: Math.cos(c.facing) * c.v * 0.6 }, 1 + v * 0.06)
   }
@@ -2035,7 +2087,7 @@ export class World {
       this.runs(p, dt)
     }
     if (this.rules.hasZombies) this.horde.tick(dt, night)
-    if (this.rules.hasCars) this.traffic.tick(dt, night), this.folk.tick(dt)
+    if (this.rules.hasCars) this.traffic.tick(dt, night), this.folk.tick(dt), this.freeShutIn()
     for (const { p } of this.folk.all.values()) if (p.reload && !p.isDown) this.reloaded(p)
     this.pickUp()
     this.teams.tick()

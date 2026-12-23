@@ -12,11 +12,11 @@ import { GearName } from '@/components/WeatGearName'
 import { Facts, Picture } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
 import { keepNoFocus, placeLook } from '@/components/weatPlace'
-import { gearIn, newStack, roomFor, type GearKind } from '@/weat/gear'
+import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { placeOfId } from '@/weat/rooms/all'
 import { shelfIn } from '@/weat/rooms/shops'
 import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, qualityOf, SHELF_NAMES, SHELVES, shelfOf, shopOf, soldNow, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
-import { NAME, NOTE, PANEL, PANEL_SMALL } from '@/weat/style'
+import { NAME, NOTE, PANEL, PANEL_SMALL, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
@@ -84,13 +84,13 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
             const isLeft = leftAt(shop, k, sold)
             const q = qualityOf(shop, k, sold.truck)
             return (
-              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col gap-0.5 !px-1 py-2', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
+              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col justify-start gap-0.5 !px-1 py-2', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
                 <Picture src={pictureOf(k)} className={cn('size-10', !isLeft && 'grayscale')} />
-                <span className="max-w-full truncate text-[13px] leading-4">
-                  {k === kind ? gearIn({ kind: k, q }).name : <GearName stack={{ kind: k, q }} />}
+                <span className={cn(WHOLE, 'max-w-full text-center text-[13px] leading-4')}>
+                  <GearName stack={{ kind: k, q }} isPlain={k === kind} />
                   {boxText(k)}
                 </span>
-                <span className="flex max-w-full items-center gap-1.5 text-[13px] leading-4 font-normal tabular-nums">
+                <span className="mt-auto flex max-w-full items-center gap-1.5 text-[13px] leading-4 font-normal tabular-nums">
                   <Coins n={priceAt(shop.kind, k, q)} />
                   <span className="opacity-70">{isLeft ? `余 ${isLeft}` : '售罄'}</span>
                 </span>

@@ -210,6 +210,11 @@ function DevPanel({ config }: { config: DevConfig }) {
       // The game's keys (arrows nudge the aim) stay off while a slider has them.
       onKeyDown={(e) => e.stopPropagation()}
       onKeyUp={(e) => e.stopPropagation()}
+      // A button or a switch pressed with the pointer does not keep them: the keys are the game's again at once.
+      onClick={(e) => {
+        const el = document.activeElement
+        if (e.detail && el instanceof HTMLElement && e.currentTarget.contains(el) && !el.matches('input:not([type=checkbox]), textarea, [role=slider], [aria-haspopup]')) el.blur()
+      }}
     >
       {/* The header is the handle: a tap opens or closes the panel, a drag moves it. touch-none keeps iOS from
           scrolling or zooming the page under the finger. */}

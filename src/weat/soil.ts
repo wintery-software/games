@@ -1,13 +1,13 @@
 // What dirt and fire have made of the ground (ruin.ts tells how much of either there is, at each corner of its cells): laid
 // over the colour of whatever lies there, in patches as fine as the picture's own dots.
 
-/** How much there is of each at a corner comes with it: `soil`, the dirt and the soot (0 to 1). */
-export const SOIL_VERTEX = 'attribute vec2 soil; varying vec2 vSoil;'
+/** How much there is of each at a corner comes with it: `soil`, the dirt and the soot (0 to 1); and whether it stands on the top of what is there (1: chunk.ts, for veil.ts). */
+export const SOIL_VERTEX = 'attribute vec3 soil; varying vec3 vSoil;'
 export const NOISE = `
 float soilHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float soilNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(soilHash(i), soilHash(i + vec2(1., 0.)), f.x), mix(soilHash(i + vec2(0., 1.)), soilHash(i + 1.), f.x), f.y); }
 `
-export const SOIL_PARS = `varying vec2 vSoil;${NOISE}`
+export const SOIL_PARS = `varying vec3 vSoil;${NOISE}`
 /** (Grass goes dry and yellow under dirt; soot has its edge torn, and thins out to grey beyond it.) */
 export const SOILED = `
 if (vSoil.x + vSoil.y > .004) {
