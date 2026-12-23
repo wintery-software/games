@@ -47,7 +47,7 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
         <canvas ref={canvas} className="block size-full rounded-full" />
       </button>
       {/* (A plate at the map's foot, over its rim, so that the two are one.) */}
-      <GlassCard className={cn('relative mx-auto -mt-1.5 w-fit flex-col gap-0 overflow-hidden rounded-lg p-0 text-[11px] leading-4 tabular-nums', GROUND)}>
+      <GlassCard className={cn('relative mx-auto -mt-1.5 w-fit min-w-14 flex-col gap-0 overflow-hidden rounded-lg p-0 text-[11px] leading-4 tabular-nums', GROUND)}>
         {/* (On one line under the large map, on two under a phone's, their points in line; held sideways, on the open map alone.) */}
         <p className="flex gap-x-2 px-3 pt-1 max-sm:flex-col max-sm:items-end landscape-phone:hidden">
           <span ref={lat} />
