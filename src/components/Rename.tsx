@@ -1,53 +1,61 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { revalidateLogic, useForm } from '@tanstack/react-form'
+import * as z from 'zod'
 
 import { ACCENT } from '@/components/accent'
 import { rename } from '@/components/account'
-import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle, GlassInput } from '@/components/kit'
+import { NAME_SCHEMA } from '@/components/accountForm'
+import { GlassButton, GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
+import TextEntry from '@/components/TextEntry'
+import { Field, FieldGroup } from '@/components/ui/field'
+import { NAME_MAX } from '@/shared/account'
+
+const SCHEMA = z.object({ name: NAME_SCHEMA })
 
 /** A new name for the account (worker/auth.ts says what will do). */
 export default function Rename({ open, name, onOpen, onClose }: { open: boolean; name: string; onOpen: () => void; onClose: () => void }) {
-  const [value, setValue] = useState(name)
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const form = useForm({
+    defaultValues: { name },
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: SCHEMA },
+    onSubmit: async ({ value, formApi }) => {
+      if (value.name.trim() === name || (await rename(value.name))) onClose()
+      else formApi.setErrorMap({ onDynamic: { fields: { name: { message: '修改失败' } } } })
+    },
+  })
   useEffect(() => {
     if (!open) return
-    setValue(name)
-    setFailed(false)
+    form.reset()
     onOpen()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
-  const save = async () => {
-    setBusy(true)
-    const isDone = await rename(value)
-    setBusy(false)
-    if (isDone) onClose()
-    else setFailed(true)
-  }
   return (
-    <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
-      <GlassDialogContent className="w-[min(92vw,380px)]">
+    <GlassDialog open={open} onOpenChange={(o) => !o && !form.state.isSubmitting && onClose()}>
+      <GlassDialogContent className="w-[min(92vw,380px)] !gap-6 !p-6 landscape-phone:!gap-4 landscape-phone:!p-4">
         <GlassDialogTitle>修改昵称</GlassDialogTitle>
-        {failed && <GlassDialogDescription className="text-red-600 dark:text-red-400">昵称需为 1 至 12 个字</GlassDialogDescription>}
         <form
+          noValidate
           onSubmit={(e) => {
             e.preventDefault()
-            void save()
+            void form.handleSubmit()
           }}
         >
-          <GlassInput size="lg" className="w-full" placeholder="昵称" maxLength={12} autoComplete="nickname" value={value} onValueChange={(v) => setValue(String(v ?? ''))} clearLabel="清除" />
+          <FieldGroup className="landscape-phone:gap-4">
+            <form.Field name="name">{(field) => <TextEntry field={field} label="昵称" maxLength={NAME_MAX} autoComplete="nickname" />}</form.Field>
+            <form.Subscribe selector={(s) => s.isSubmitting}>
+              {(busy) => (
+                <Field className="landscape-phone:flex-row">
+                  <GlassButton size="lg" material="tinted" type="submit" className={`shrink ${ACCENT}`} disabled={busy}>
+                    保存
+                  </GlassButton>
+                  <GlassButton size="lg" material="clear" type="button" className="shrink" onClick={onClose} disabled={busy}>
+                    取消
+                  </GlassButton>
+                </Field>
+              )}
+            </form.Subscribe>
+          </FieldGroup>
         </form>
-        <GlassDialogFooter>
-          <GlassDialogClose disabled={busy}>取消</GlassDialogClose>
-          <GlassButton
-            size="md"
-            material="tinted"
-            className={ACCENT}
-            disabled={busy || !value.trim() || value.trim() === name}
-            onClick={() => void save()}
-          >
-            保存
-          </GlassButton>
-        </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>
   )
