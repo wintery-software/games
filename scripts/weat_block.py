@@ -80,7 +80,7 @@ def strip(a, b, runs, deep=5.5):
         d = at
         for w, c, *of in r['foot'] or ():
             tone, over = [*of, None, None][:2]
-            foot.append((d, dict(r, bay=c[-1], awning=r['awning'] and c not in 'Gd-', wall=over or r['wall'], base=(c, tone or (r['base'] or (0, r['wall']))[1]))))
+            foot.append((d, dict(r, bay=c[-1], awning=r['awning'] and c[0] not in 'Gd-DS', wall=over or r['wall'], base=(c, tone or (r['base'] or (0, r['wall']))[1]))))
             d += r['w'] * k * w / sum(p[0] for p in r['foot'])
         if not r['foot']: foot.append((at, None))
         n = len(r['bays'])
@@ -97,9 +97,48 @@ FAWN, ORANGE, BLACK = 'brickFawn', 'brickOrange', 'charcoal'
 
 # The front of the first building, from left to right: where its people come in is the wide glass in its middle.
 FRONT_A, FRONT_B = (516.5, 501.7), (577, 501.5)
-FRONT_LIGHTS = [(1.0, '-'), *[(w, c, *of) for _ in range(4) for w, c, *of in ((1.95, 'g', BLACK, BLACK), (1.95, '-'))][:-1], (1.0, '-')]
+FRONT_LIGHTS = [(1.0, '-'), *[(w, c, *of) for _ in range(3) for w, c, *of in ((1.95, 'g', BLACK, BLACK), (1.95, '-'))], (1.95, 'Dw'), (1.0, '-')]
 FRONT_DOOR = [(1.2, '-'), (1.9, 'g', BLACK), (1.1, '-'), (1.4, 'g', BLACK), (2.6, 'Dg', BLACK), (1.4, 'g', BLACK), (1.4, '-'), (2.3, 'g', BLACK), (2.4, '-')]
-FRONT_SHOPS = [(3.75, c, ORANGE, 'dark') for c in ('rlw', 'rlw', 'Dlw', 'rlw')]
+FRONT_SHOPS = [(3.75, c, ORANGE, 'dark') for c in ('rlw',) * 4]
+
+# Its corner by the avenue: glass in small lights under a steel roof, the brick over it, and a way in round the corner.
+CORNER_E = [(0.9, '-', LIGHT, 'wallTaupe'), (2.3, 'gw', BLACK, 'wallTaupe'), (2.3, 'gw', BLACK, 'wallTaupe'), (1.0, '-', LIGHT, 'wallTaupe')]
+CORNER_N = [(1.0, '-', LIGHT, 'wallTaupe'), (1.1, 'g-', BLACK, 'wallTaupe'), (2.1, 'Dw', BLACK, 'wallTaupe'), (1.1, 'g-', BLACK, 'wallTaupe'), (0.5, '-', LIGHT, 'wallTaupe')]
+# The shops under the pool: a way in between the first and the second, and before the last.
+POOL_SHOPS = [(1, '-'), (4.3, 'r-'), (2, 'D-'), (1, '-'), (6, 'r-'), (0.9, '-'), (3.9, 'r-'), (2.2, 'D-'), (0.9, '-'), (6.6, 'r-'), (1.4, '-')]
+
+def canopy(a, b, d0, d1, y, out, thick, rods):
+    """A flat steel roof on the wall from `a` to `b`, from `d0` to `d1` along it, and the rods it hangs by, from its edge up to the wall."""
+    from weat_costco import boxes
+    l = math.dist(a, b)
+    ux, uz = (b[0] - a[0]) / l, (b[1] - a[1]) / l
+    at = lambda d, o=0.0: (a[0] + ux * d - uz * o, a[1] + uz * d + ux * o)
+    wide = (d1 - d0, out) if abs(ux) > abs(uz) else (out, d1 - d0)
+    def hang(fine, cells, model, high, tools):
+        from weat_town import column_under
+        under = column_under(cells, high, model['base'])
+        up = 0.9 * out
+        def place(d, u, v):
+            x, z = at(d + u, 0.05 + (out - 0.15) * (1 - v))
+            return x, model['base'] + y + thick + up * v, z
+        for d in rods: fine.slope(box(0, 0, 0.07, 1), lambda u, v, d=d: place(d, u, v), 'frame', under, out=(-uz, 1, ux), grid=4)
+    return [boxes((*at((d0 + d1) / 2, out / 2), y, *wide, thick, 'frame'), at=at((d0 + d1) / 2, 1), hangs=True), hang]
+
+def corner():
+    """What stands out from the corner by the avenue."""
+    from weat_costco import boxes, on_wall, words
+    E, N = ((577, 407.6), (577, 401)), ((577, 401), (571.2, 401.02))
+    after = [*canopy(*E, 0.5, 5.9, 2.85, 1.3, 0.2, (0.8, 5.5)), *canopy(*N, 0.9, 5.4, 2.85, 1.3, 0.2, (1.15, 5.1))]
+    grid = lambda w, n: unary_union([*[box(w * i / n - 0.035, 0.3, w * i / n + 0.035, 2.65) for i in range(1, n)], *[box(0, v - 0.03, w, v + 0.03) for v in (0.78, 1.25, 1.72, 2.19)]])
+    after += [on_wall(*E, 3.2, 0, grid(4.6, 4), 4.6, 'frame', -0.05)]
+    after += [on_wall(*N, d, 0, grid(1.1, 1), 1.1, 'frame', -0.05) for d in (1.55, 4.75)]
+    after += [words(*N, d, 1.45, 'ORLO', 0.15, 'gold', 0.2) for d in (1.55, 4.75)]
+    # The pale edge over its brick, and the lamps at the corner.
+    after += [on_wall(*w, l / 2, 2.98 - 0.16, box(0, 0, l, 0.3), l, 'white', 0.13) for w, l in ((E, 6.6), (N, 5.8))]
+    for x, z in ((577.1, 401.5), (576.5, 400.9)): after.append(boxes((x, z, 2, 0.2, 0.2, 0.42, 'frame'), (x, z, 2.08, 0.23, 0.23, 0.26, 'canvas'), at=(577.5, 400.5), hangs=True))
+    # Hoops for bicycles.
+    for x in (565.6, 566.2, 566.8, 567.4, 568, 568.6): after.append(boxes((x, 398.7, 0, 0.06, 0.06, 0.8, 'metal'), (x, 399.5, 0, 0.06, 0.06, 0.8, 'metal'), (x, 399.1, 0.76, 0.06, 0.86, 0.06, 'metal')))
+    return after
 
 def front():
     """What stands out from it: the roof over the way in with the building's name on it, the small ones beside it, the number and the lamps."""
@@ -108,18 +147,8 @@ def front():
     DOOR, LIGHTS = 18.97, 0.02
     at = lambda d, out=0.0: (a[0] + (b[0] - a[0]) * d / math.dist(a, b), a[1] + (b[1] - a[1]) * d / math.dist(a, b) + out)
     after = []
-    def roof(d0, d1, y, out, thick, rods):
-        x, z = at((d0 + d1) / 2, out / 2)
-        after.append(boxes((x, z, y, d1 - d0, out, thick, 'frame'), at=at((d0 + d1) / 2, 1), hangs=True))
-        # The rods it hangs by, from its edge up to the wall.
-        def hang(fine, cells, model, high, tools):
-            from weat_town import column_under
-            under = column_under(cells, high, model['base'])
-            up = 0.9 * out
-            for d in rods:
-                fine.slope(box(0, 0, 0.07, 1), lambda u, v, d=d: (at(d + u)[0], model['base'] + y + thick + up * v, at(d)[1] + 0.05 + (out - 0.15) * (1 - v)), 'frame', under, out=(0, 1, 1), grid=4)
-        after.append(hang)
-    for i in range(4): roof(LIGHTS + 0.8 + 3.9 * i, LIGHTS + 3.15 + 3.9 * i, 3.35, 1.1, 0.14, (LIGHTS + 0.95 + 3.9 * i, LIGHTS + 2.95 + 3.9 * i))
+    def roof(*of): after.extend(canopy(a, b, *of))
+    for i in range(3): roof(LIGHTS + 0.8 + 3.9 * i, LIGHTS + 3.15 + 3.9 * i, 3.35, 1.1, 0.14, (LIGHTS + 0.95 + 3.9 * i, LIGHTS + 2.95 + 3.9 * i))
     roof(DOOR + 1.0, DOOR + 3.2, 3.35, 1.1, 0.14, (DOOR + 1.15, DOOR + 3.0))
     roof(DOOR + 10.8, DOOR + 13.5, 3.35, 1.1, 0.14, (DOOR + 11, DOOR + 13.25))
     roof(DOOR + 3.7, DOOR + 10.1, 3.75, 1.6, 0.26, (DOOR + 3.95, DOOR + 9.8))
@@ -140,11 +169,84 @@ def front():
     after.append(boxes((521.4, 508.6, 0, 0.5, 0.5, 0.1, 'frame'), (521.4, 508.6, 0.1, 0.06, 0.06, 3.5, 'frame'), (521.76, 508.6, 0.9, 0.66, 0.06, 2.6, 'plum')))
     return after
 
+# Its stairs down to a door: the ground they are cut in, and row by row (cells, from and up to) how far down each is; the way up along them.
+STAIRS_DOWN = [
+    dict(shape=box(572.4, 443.7, 577, 447), up=(0, 1), rows=[((572, 446, 577, 447), 0.5), ((572, 444, 577, 446), 1)]),
+    dict(shape=unary_union([box(469.6, 498.4, 472, 501.9), box(470, 501.8, 472, 505)]), up=(0, 1), rows=[((470, 504, 472, 505), 0.5), ((470, 503, 472, 504), 1), ((470, 502, 472, 503), 1.5), ((470, 498, 472, 502), 2)]),
+]
+
+def stairwell(fine, cells, level, flat, model, stair, tools):
+    """Digs a stair down to a door at a building's foot: the walls beside it go down with it, and the door is at its bottom."""
+    from weat_fine import PIECES, SIDES
+    base, concrete = model['base'], fine.tones.cells['pale']
+    down = {(x, z): d for (x0, z0, x1, z1), d in stair['rows'] for x in range(x0, x1) for z in range(z0, z1)}
+    low = math.ceil(max(down.values()))
+    for (x, z), d in down.items():
+        y = base - d
+        f = math.floor(y)
+        c = cells[x, z]
+        c[base - low - 1:base + 4] = 0
+        c[base - low - 1:f] = concrete
+        if y > f: c[f] = concrete | 1 << 6
+        level[x, z] = y
+        if flat is not None: flat[x - 1:x + 2, z - 1:z + 2] = True
+        for y2 in range(2 * base - 2, 2 * base + 3): fine.tops.pop((x, z, y2), None)
+    fine.lay(stair['shape'], [('pale', stair['shape'].buffer(1))], {q: round(2 * (base - d)) for q, d in down.items()})
+    # The building's walls beside it.
+    for p in fine.pieces:
+        if p['y'] != base or p.get('is_hidden') or not any((x + SIDES[k][0], z + SIDES[k][1]) in down for x, z, k in p['columns']) and stair['shape'].distance(Point((p['a'][0] + p['b'][0]) / 2, (p['a'][1] + p['b'][1]) / 2)) > 0.1: continue
+        kind = PIECES[p['kind']]
+        assert kind in ('blank', 'door'), (kind, p['a'], p['b'])
+        p['y'], p['h'] = base - low, p['h'] + low
+        for x, z, _ in p['columns']:
+            c = cells[x, z, base - low:base]
+            c[(c > 0) & (c >> 11 == 0)] = concrete
+        if kind == 'blank': continue
+        for x, z, k in p['columns']:
+            if (x + SIDES[k][0], z + SIDES[k][1]) not in down: continue
+            for i in range(3): cells[x - SIDES[k][0] * i, z - SIDES[k][1] * i, base - low:base + 2] = 0
+            cells[x, z, base - low - 1] = concrete
+    # Where it is cut in the ground: a wall down, and a rail along its top.
+    for k, (dx, dz) in enumerate(SIDES):
+        beside = sorted((x + dx, z + dz) for x, z in down if (x + dx, z + dz) not in down and not model['high'].get((x + dx, z + dz)) and base - down[(x, z)] < level[x + dx, z + dz] - (0.6 if (dx, dz) == stair['up'] else 0))
+        while beside:
+            line = [beside.pop(0)]
+            while beside and beside[0] == (line[-1][0] + abs(dz), line[-1][1] + abs(dx)): line.append(beside.pop(0))
+            for q in line:
+                c = cells[q][base - low:base - 1]
+                c[:] = concrete
+            # (From the left to the right of who stands in it; the wall faces the other way than the side does.)
+            ends = [(line[0][0] + (dx < 0), line[0][1] + (dz < 0)), (line[-1][0] + (dx < 0 or dz != 0), line[-1][1] + (dz < 0 or dx != 0))]
+            a, b = ends if (ends[1][0] - ends[0][0]) * -dz + (ends[1][1] - ends[0][1]) * dx > 0 else ends[::-1]
+            # (By the building it goes on behind its wall.)
+            ux, uz = -dz, dx
+            into = lambda q: 0.4 if model['high'].get(q) else 0
+            first, last = (line[0], line[-1]) if ux + uz > 0 else (line[-1], line[0])
+            e, g = into((first[0] - ux, first[1] - uz)), into((last[0] + ux, last[1] + uz))
+            fine.pieces.append(dict(kind=0, tone=fine.tones['pale'], trim=fine.tones['frame'], flags=0, a=(a[0] - ux * e, a[1] - uz * e), b=(b[0] + ux * g, b[1] + uz * g), y=base - low, h=low, columns=[(*q, (k + 2) % 4) for q in line]))
+            l, x, z = len(line), (a[0] + b[0]) / 2 + dx * 0.12, (a[1] + b[1]) / 2 + dz * 0.12
+            s = (line[l // 2][0], base - 1, line[l // 2][1])
+            size = lambda along, thick: (along, thick) if dz else (thick, along)
+            fine.box(x, z, base, *size(l, 0.24), 0.14, 'pale', 0, s)
+            for y in (0.5, 0.92): fine.box(x, z, base + y, *size(l, 0.05), 0.05, 'frame', 0, s)
+            n = max(1, round(l / 1.3))
+            for i in range(n + 1):
+                o = (l - 0.06) * (i / n - 0.5)
+                fine.box(x + (o if dz else 0), z + (o if dx else 0), base + 0.14, 0.05, 0.05, 0.8, 'frame', 0, s)
+    # Its steps: three to each row.
+    ux, uz = stair['up']
+    for (x0, z0, x1, z1), d in stair['rows']:
+        ahead = down.get((x1 if ux else x0, z1 if uz else z0), 0)
+        for k in (1, 2):
+            w = 1 - k / 3
+            x, z = (x1 - w / 2, (z0 + z1) / 2) if ux else ((x0 + x1) / 2, z1 - w / 2)
+            fine.box(x, z, base - d, *((w, z1 - z0 - 0.02) if ux else (x1 - x0 - 0.02, w)), (d - ahead) * k / 3, 'pale', 0, (math.floor(x), math.ceil(base - d) - 1, math.floor(z)))
+
 def orlo():
     outline = [(469.7, 501.9), (469.4, 491.6), (469.4, 490.1), (468.7, 468.9), (498.6, 450.0), (517.0, 481.1), (516.7, 493.3), (516.5, 498.2), (516.5, 501.7), (577.0, 501.5), (577.0, 401.0), (543.3, 401.1), (522.5, 413.5), (532.7, 430.6), (548.5, 421.2), (556.7, 421.3), (557.1, 482.1), (528.1, 482.0), (528.1, 476.6), (533.9, 471.5), (506.0, 423.3), (451.5, 455.6), (451.5, 460.8), (449.6, 460.8), (449.6, 502.0)]
     podium = [(449.6, 502), (449.6, 460.8), (451.5, 460.8), (451.5, 455.6), (522.5, 413.5), (543.3, 401.1), (577, 401), (577, 501.5), (516.5, 501.7), (516.5, 498.2), (507.6, 498.2), (507.6, 501.8)]
     sixth = [
-        [(449, 491), (470.2, 491), (470.2, 502.5), (449, 502.5)],
+        [(449, 491), (469.6, 491), (469.6, 502.5), (449, 502.5)],
         [(490.6, 431.0), (505.8, 422.6), (511.6, 432.9), (503.9, 437.3), (496.0, 440.0)],
         [(522.1, 413.2), (531.7, 407.4), (536.8, 415.8), (527.4, 421.4)],
         [(568, 436), (577.6, 436), (577.6, 443.7), (568, 443.7)],
@@ -152,32 +254,36 @@ def orlo():
     ]
     G2 = ('l', GREY)
     strips = [
-        strip((577, 401), (543.3, 401.1), [run(5.8, 'gg', 'dark', base=('rr', LIGHT)), run(5, '-n', LIGHT), run(3.6, 'b', 'dark'), run(15.8, 'wwww', LIGHT, base=('wwww', LIGHT)), run(3.5, 'b', 'dark')]),
+        strip((577, 401), (543.3, 401.1), [run(5.8, 'gg', 'dark', base=('-', LIGHT), low=1, foot=CORNER_N, high=2), run(5, '-n', LIGHT), run(3.6, 'b', 'dark'), run(15.8, 'wwww', LIGHT, base=('wwww', LIGHT)), run(3.5, 'b', 'dark')]),
         strip((543.3, 401.1), (522.5, 413.5), [run(12.6, 'www', LIGHT, attic='dark', base=('lll', LIGHT)), run(10.9, 'www', LIGHT, base=('lll', LIGHT))]),
         strip((522.5, 413.5), (506, 423.3), [run(16, 'llll', 'charcoal')]),
         strip((506, 423.3), (451.5, 455.6), [run(15.7, 'wwww', RED, base=('llll', RED)), run(2, '-', 'dark'), run(3.8, '-n', 'dark'), run(3.6, 'b', 'dark'), run(15.8, 'wwww', BROWN, base=('llll', RED)), run(3.6, 'b', 'dark'), run(15.9, 'wwww', BROWN, attic='dark', base=('wwww', RED)), run(4.4, 'gg', 'dark', base=('rr', RED))]),
         strip((577, 501.5), (577, 401), [run(5.6, 'bn', 'dark', base=('rr', ORANGE), awning=True), run(19.2, 'wwwww', 'terracotta', base=('rrrrr', ORANGE), infill=True, awning=True), run(7.9, 'bw', 'dark', base=('--', 'dark'), foot=[(7.9, 'G')]),
             run(18.7, 'wwwww', GREY, attic='dark', base=('wwwww', GREY), awning=True, foot=[(0.9, '-'), (6.4, 'l'), (1, '-'), (2.6, 'l'), (1, '-'), (6.2, 'l'), (0.6, '-')]), run(5.8, '-n', 'rose'),
             run(20.2, 'wwwww', GREY, base=('wwwww', GREY), awning=True, foot=[(1.2, '-'), (6.4, 'l'), (1.2, '-'), (2.3, 'l'), (7.8, 'G'), (1.3, '-')]), run(3, 'b', 'dark', foot=[(3, 'l')]),
-            run(12, 'www', GREY, base=('www', GREY), foot=[(1.4, '-'), (5.7, 'd'), (1.2, '-'), (2.7, 'w'), (1, '-')], high=2), run(6.5, 'gb', 'dark', base=('Dr', LIGHT))]),
-        strip((449.6, 501.8), (577, 501.5), [run(20.2, 'bwwww', RED, base=('rrrrr', RED), awning=True), run(7.4, 'l', RED), run(31, 'rrrrrrrr', RED, awning=True), run(8.3, 'gg', 'dark', base=('gg', 'dark')), run(15.7, 'wwww', FAWN, foot=FRONT_LIGHTS, high=4), run(3, 'b', 'dark'), run(15.7, 'wwww', FAWN, attic='wallTaupe', foot=FRONT_DOOR, high=2), run(1.6, 'n', 'wallTaupe'), run(5.4, 'n-', 'terracotta'), run(3.7, 'w', 'dark'), run(15, 'wwwb', 'terracotta', infill=True, awning=True, foot=FRONT_SHOPS, high=3)]),
+            run(12, 'www', GREY, base=('www', GREY), foot=[(1.4, '-'), (5.7, 'd'), (1.2, '-'), (0.4, '-'), (2, 'Sw'), (1.3, '-')], high=2), run(6.5, 'gb', 'dark', base=('-', LIGHT), low=1, foot=CORNER_E, high=2)]),
+        strip((449.6, 501.8), (577, 501.5), [run(20.2, 'bwwww', RED, base=('rrrrr', RED), awning=True), run(7.4, '-', 'dark'), run(30.2, 'rrrrrrrr', RED, base=('r', RED), awning=True, foot=POOL_SHOPS, high=2), run(9.1, 'gg', 'dark', base=('gg', 'dark'), foot=[(0.4, '-'), (2, 'Dg'), (6.7, 'gg')]), run(15.7, 'wwww', FAWN, foot=FRONT_LIGHTS, high=4), run(3, 'b', 'dark'), run(15.7, 'wwww', FAWN, attic='wallTaupe', foot=FRONT_DOOR, high=2), run(1.9, 'n', 'wallTaupe', foot=[(1.9, 'D')]), run(5.1, 'n-', 'terracotta'), run(3.7, 'w', 'dark'), run(15, 'wwwb', 'terracotta', infill=True, awning=True, foot=FRONT_SHOPS, high=3)]),
         strip((449.6, 455.6), (449.6, 502), [run(6, 'gb', 'dark', base=('rr', RED)), run(19.2, 'wwwww', BROWN, base=('lllll', RED)), run(5.4, 'b', 'dark'), run(3.7, '-', BROWN), run(2.4, 'n', 'dark'), run(8.4, 'ww', RED, base=('ll', RED))]),
-        strip((469.4, 501.9), (468.7, 468.9), [run(9, 'bw', RED), run(3.6, 'b', 'dark'), run(19.2, 'wDwww', 'rust')], 2),
+        strip((469.4, 501.9), (468.7, 468.9), [run(9, 'bw', RED, foot=[(1.3, '-'), (1.6, 'S'), (6.1, '-')]), run(3.6, 'b', 'dark'), run(19.2, 'wwwww', 'rust')], 2),
         strip((468.7, 468.9), (498.6, 450), [run(1.6, '-', 'dark'), run(14, 'wwww', 'rust', attic='dark'), run(2, 'n', 'dark'), run(17.8, 'wwwww', 'rust')], 2),
-        strip((498.6, 450), (517, 481.1), [run(2.6, 'w', 'dark'), run(11, 'www', 'rust', attic='dark'), run(4.3, 'w', 'dark'), run(14.5, 'wDww', 'rust'), run(3.8, 'b', 'dark')], 2),
+        strip((498.6, 450), (517, 481.1), [run(2.6, 'w', 'dark'), run(11, 'www', 'rust', attic='dark'), run(4.3, 'w', 'dark'), run(14.5, 'wwww', 'rust'), run(3.8, 'b', 'dark')], 2),
         strip((516.8, 481.1), (516.5, 501.7), [run(20.6, 'wwwwb', FAWN)], 2),
-        strip((533.9, 471.5), (506, 423.3), [run(5, 'w', 'dark'), run(15.7, 'wwww', 'rust', attic='dark'), run(2.6, 'w', 'dark'), run(19, 'wwDww', 'rust'), run(5.7, 'b', 'dark'), run(10.9, 'www', RED)], 2),
-        strip((528.1, 482), (557.1, 482.1), [run(3.9, 'w', 'dark'), run(25.1, 'wwwDwww', 'stucco')], 2),
-        strip((557.1, 482.1), (556.7, 421.3), [run(14.6, 'wwww', 'stucco', attic='dark'), run(2, '-', 'dark'), run(15.7, 'wwDw', 'stucco'), run(5.5, 'b', 'dark'), run(15.7, 'wwww', 'stucco', attic='dark'), run(4, 'w', 'dark')], 2),
+        strip((533.9, 471.5), (506, 423.3), [run(5, 'w', 'dark'), run(15.7, 'wwww', 'rust', attic='dark'), run(2.6, 'w', 'dark'), run(19, 'wwwww', 'rust'), run(5.7, 'b', 'dark'), run(10.9, 'www', RED)], 2),
+        strip((528.1, 482), (557.1, 482.1), [run(3.9, 'w', 'dark'), run(25.1, 'wwwwwww', 'stucco')], 2),
+        strip((557.1, 482.1), (556.7, 421.3), [run(14.6, 'wwww', 'stucco', attic='dark'), run(2, '-', 'dark'), run(15.7, 'wwww', 'stucco'), run(5.5, 'b', 'dark'), run(15.7, 'wwww', 'stucco', attic='dark'), run(4, 'w', 'dark')], 2),
         strip((556.7, 421.3), (532.7, 430.6), [run(4, 'b', 'dark'), run(4.2, 'w', 'stucco'), run(18.4, 'wwwww', 'stucco')], 2),
         strip((532.7, 430.6), (522.5, 413.5), [run(19.9, 'wwwww', LIGHT)], 2),
+        # The two places where a stair goes down to a door.
+        strip((477.4, 498.4), (477.4, 501.8), [run(3.4, '-', RED)], 1),
+        strip((572.4, 443.7), (577, 443.7), [run(4.6, '-', GREY, foot=[(1.2, '-'), (1.6, 'S'), (1.8, '-')])], 1), strip((577, 450), (572.4, 450), [run(4.6, '-', GREY)], 1),
+        strip((572.4, 450), (572.4, 443.7), [run(6.3, '-', 'wallTaupe')], 1),
     ]
     paths = lambda pts, w: LineString(pts).buffer(w, join_style='round')
     court = Polygon([(469.6, 490), (468.7, 468.9), (498.6, 450), (517, 481.1), (516.7, 501.8), (469.6, 501.8)])
     round_pool = court.buffer(-1.4)
     garden = Polygon([(506, 423.3), (522.5, 413.5), (532.7, 430.6), (548.5, 421.2), (556.7, 421.3), (557.1, 482.1), (528.1, 482), (528.1, 476.6), (533.9, 471.5)])
     walk = [paths([(514.3, 419.4), (516.2, 425.5), (519.5, 430.4), (525.5, 434.2), (533, 437.5), (541.5, 440.8), (547, 446), (549.8, 453), (549.4, 460.5), (546.2, 467), (541, 472), (535, 474.8), (528, 476.6)], 1.15), Point(521.3, 429.8).buffer(3.4)]
-    roofs = {7: [
+    roofs = {0: [('plaza', box(440, 400, 590, 510))], 7: [
         ('deck', court.buffer(0.5)),
         ('bed', round_pool.difference(court.buffer(-3.4)).difference(box(470, 483, 520, 503))),
         ('deck', paths([(478, 466), (482, 470)], 1.4)),
@@ -194,13 +300,13 @@ def orlo():
     masses = [(podium, 7), (outline, 23), *[(p, 20) for p in sixth],
         ([(449.6, 487.4), (456.6, 487.4), (456.6, 491), (449.6, 491)], 26),
         ([(486.3, 435.1), (491.2, 432.2), (494.6, 438.0), (489.7, 440.9)], 26),
-        ([(566.2, 401), (571.2, 401), (571.2, 404.5), (566.2, 404.5)], 26),
+        ([(566.2, 401.034), (571.2, 401.019), (571.2, 404.5), (566.2, 404.5)], 26),
         ([(552.4, 495.2), (557.8, 495.2), (557.8, 501.6), (552.4, 501.6)], 26),
         ([(568, 443.7), (572.4, 443.7), (572.4, 450), (568, 450)], 26),
-        ([(572.4, 443.7), (577.6, 443.7), (577.6, 450), (572.4, 450)], 3)]
-    return dict(base=12, storeys=[0, 3, 7, 10, 13, 17, 20, 23], roof=23, masses=masses, strips=strips, roofs=roofs, style=run(1, 'w', 'dark') | dict(bay='w'), outline=Polygon(podium), after=front(), garage=dict(
-        room=Polygon([(452, 489), (452, 462), (506, 428), (524, 416.5), (545, 404), (561, 404), (574, 424), (574, 477), (559, 477), (559, 489)]), floors=[0, 3],
-        rows=[(495.5, 430.9, 561, 441.3, 0), (479, 449, 561, 459.4, 0), (452, 466.7, 553, 477.1, 0), (452, 484.4, 531, 489.4, 0), (516.8, 418, 545, 423.6, 0), (568.4, 433, 574, 443.8, 1), (568.4, 450.6, 574, 467.6, 1)],
+        ([(572.4, 443.7), (577.6, 443.7), (577.6, 450), (572.4, 450)], 0), ([(469.6, 498.4), (477.4, 498.4), (477.4, 502.6), (469.6, 502.6)], 0)]
+    return dict(base=12, storeys=[0, 3, 7, 10, 13, 17, 20, 23], roof=23, masses=masses, strips=strips, roofs=roofs, style=run(1, 'w', 'dark') | dict(bay='w'), outline=Polygon(podium), after=[*front(), *corner()], stairs=STAIRS_DOWN, garage=dict(
+        room=Polygon([(452, 489), (452, 462), (506, 428), (524, 416.5), (545, 404), (561, 404), (574, 424), (574, 440), (570.6, 440), (570.6, 451.6), (574, 451.6), (574, 477), (559, 477), (559, 489)]), floors=[0, 3],
+        rows=[(495.5, 430.9, 561, 441.3, 0), (479, 449, 561, 459.4, 0), (452, 466.7, 553, 477.1, 0), (452, 484.4, 531, 489.4, 0), (516.8, 418, 545, 423.6, 0), (568.4, 431, 574, 439.6, 1), (568.4, 452, 574, 467.6, 1)],
         ramp=((576, 472.7), (563, 472.7), 7.4, 0, 3), signs=[((577.1, 472.7), 2.98), ((577.1, 429.3), 2.98)]))
 
 def alba():
@@ -335,6 +441,9 @@ def region():
     if top[0][0] > top[-1][0]: top = top[::-1]
     return Polygon([(702, 608), (414, 608), (415.4, 575), (417.6, 545), (421, 520), (423, 500), (423.4, 484), (424.4, 470), (424, 460), (420, 463), (420, 424), (426.5, 418.5), (432, 411), (433, 398), (444.6, 398), (447, 401), *top, (702, 329)]).buffer(0)
 
+# What grows before the front of the first building, between the ways to its doors.
+FRONT_BEDS = [box(a, 502.4, b, 505.2) for a, b in ((450.5, 468.8), (473.6, 475.8), (478.2, 482.4), (485, 496.2), (498.9, 507), (518, 528.2), (531.2, 537.8))]
+
 def ground():
     """What lies where, each over those before it; and what is painted on it."""
     R = region()
@@ -356,6 +465,9 @@ def ground():
     layers += [('lawn', Polygon([(540, 395.6), (556, 387.6), (567.6, 383), (570.4, 383.4), (574.6, 390.6), (564, 394.8), (553, 395.4)]))]
     layers += [('bed', LineString([(515, 404.8), (559, 380.6)]).buffer(0.7, cap_style='flat')), ('bed', LineString([(455, 439.6), (478, 426.6)]).buffer(0.7, cap_style='flat'))]
     layers += [('plaza', unary_union([box(577.2, 474, 586.6, 505), box(560, 502, 586, 505.4)])), ('plaza', box(577, 404, 581, 470).intersection(R))]
+    layers += [('plaza', box(570.5, 396.5, 582, 425))]
+    # What grows before its front, and the ways through to its doors.
+    layers += [('bed', b) for b in FRONT_BEDS]
     layers += [('plaza', box(538.4, 501, 546.6, 511))] + [('mulch', box(x - 0.8, 505, x + 0.8, 506.6)) for x in (529.4, 536.4, 548.6, 557.2, 565.8, 574.4)]
     layers += [('bed', box(577.6, a, 580.4, b)) for a, b in ((429.6, 437), (439.4, 447), (450.4, 458), (460.4, 468.6), (417, 424.6))]
     layers += [('bed', box(583.6, a, 586.4, b)) for a, b in ((434, 440), (447, 453), (456, 462), (478, 484), (492, 498))]
@@ -453,6 +565,8 @@ def rows():
 PALMS = [(476, 482), (481, 498.4), (490, 498.4), (499, 498.4), (507, 495), (507, 486), (479, 490), (511, 478), (620, 543.6), (628, 541), (634, 552), (666, 541), (667, 551)]
 COURT_TREES = [(511, 424.4, 5), (516.6, 419.6, 4), (522, 438.6, 5), (527, 443, 4), (530.4, 451, 5), (532.6, 459, 4), (534.4, 466, 5), (553.6, 426, 5), (546, 426.4, 4), (538, 430, 4), (553.8, 434.6, 5), (554, 470, 5), (548, 476.6, 5), (540, 478.4, 4), (533, 479, 4), (521.3, 429.8, 4), (472, 472, 4), (478, 467.6, 4), (486, 462, 4), (494, 457, 4), (502, 462.6, 4), (508, 473, 4), (628, 474, 5), (635.4, 480, 4), (628, 496, 4), (635.6, 503, 5), (661.4, 474, 4), (669, 481, 5), (661.4, 497, 5), (669, 503, 4), (606.2, 534, 4), (606.2, 541, 4), (606.2, 548, 4), (613, 548.6, 4), (619, 548.6, 4), (670.6, 536, 4), (670.6, 556, 4), (640, 565.2, 4), (655, 565.2, 4)]
 CARS = [((476, 510.5), (506, 510.5), 5, 90), ((521, 510.5), (578, 510.5), 9, 90), ((448, 520.8), (506, 520.8), 9, 90), ((446, 585.3), (463, 585.3), 3, 90), ((487, 585.3), (546, 585.3), 9, 90), ((612, 433.4), (690, 433.4), 12, 90), ((593.2, 455), (593.2, 498), 7, 0), ((593.2, 536), (593.2, 572), 6, 0)]
+# Where in the row of chances the cars begin.
+CARS_FROM = 7111
 # On the roofs, the rows of what cools the rooms under them: from where to where.
 UNITS = {23: [(543.3, 412.5, 561.7, 412.5), (472.5, 453.3, 489.2, 447.5), (502.5, 444.2, 505, 451.7), (510.8, 461.7, 515, 465.8), (516.7, 470, 520, 475.8), (560.4, 425, 560.8, 430.8), (560.8, 435, 560.8, 451.7), (563.3, 462.5, 566, 462.5), (562.5, 470.8, 562.5, 484.2), (565.8, 484.2, 565.8, 490), (524.2, 493.3, 538.3, 493.3), (522.5, 486.7, 522.5, 491.7), (460.8, 478.3, 462, 486), (462, 464, 462, 474), (543, 407, 560, 407)],
     24: [(640, 579.2, 653, 579.2), (672.5, 570, 672.5, 576), (678.3, 516.7, 678.3, 530), (678.3, 541, 678.3, 576), (615, 462, 615, 505), (648.4, 468, 648.4, 508), (680, 460, 680, 500), (612, 520.4, 660, 520.4), (616, 456.6, 640, 456.6), (656, 456.6, 670, 456.6)], 21: [(608, 578, 630, 578), (610, 560, 620, 560)]}
@@ -662,12 +776,16 @@ def make(fine, cells, lines, meta, level, tools, town):
     for x, z in PALMS: stand(x, z, tree(9 + rng.uniform(-1, 1), 1.6, 0, 'palm'), True)
     for x, z, h in COURT_TREES: stand(x, z, tree(h, 1.6, 1), True)
     beds = {k for k, v in cover.items() if v == 'bed'}
+    # (Those of the front by a chance of their own: the rest of the block, the parked cars too, stays as it was.)
+    own = np.random.default_rng(12)
+    before = unary_union(FRONT_BEDS)
     for (x, z) in sorted(beds):
-        if rng.random() < 0.3: stand(x, z, cell('bush'))
+        if (own if before.contains(Point(x + 0.5, z + 0.5)) else rng).random() < 0.3: stand(x, z, cell('bush'))
     for x, z in np.argwhere(built):
         t = int(np.flatnonzero(cells[x, z])[-1])
         if cells[x, z, t] == tones.cells['bed'] and rng.random() < 0.34: cells[x, z, t + 1] = cell('bush')
-    # Cars along the kerbs.
+    # Cars along the kerbs: by chance from a place of their own on, so that they stay where they are when what grows changes.
+    rng = np.random.Generator(np.random.PCG64(11).advance(CARS_FROM))
     cars = 0
     for a, b, k, way in CARS:
         for i in range(k):
@@ -682,6 +800,8 @@ def make(fine, cells, lines, meta, level, tools, town):
         if y > level[x, z] + 1 or built[x, z]: continue
         cells[x, z, y:y + 5] = cell('steel', 0, 'pillar')
         cells[x, z, y + 5] = cell('lamp')
+    for m in models:
+        for stair in m.get('stairs', ()): stairwell(fine, cells, level, town.get('flat'), m, stair, tools)
     furniture(fine, [m['base'] for m in models])
     for m in models:
         cars += garage(fine, cells, m, rng, tools)

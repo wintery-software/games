@@ -1046,7 +1046,7 @@ def stairs(cells, m, floors, storey, rooms, x0, z0, nd, what, to_roof):
 # ── The file (src/weat/land.ts) ──
 
 # Lands a world may still be kept on: what its players made is carried over from them (src/weat/carry.ts).
-LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin', 'c499b5d18f8b.bin', 'ba9464432ff4.bin', 'f834b902785a.bin']
+LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin', 'c499b5d18f8b.bin', 'ba9464432ff4.bin', 'f834b902785a.bin', '93b3a84cb150.bin']
 
 def write(cells, lines, meta, fine):
     n = SIZE // CHUNK

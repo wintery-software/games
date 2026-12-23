@@ -316,13 +316,22 @@ def wall(fine, r, run, toned, ways):
             clear = upright(lambda u: low(u) + 0.15, lambda u: max(low(u) + 0.15, up(u) - 0.2))
             fine.slope(shapely.make_valid(band).intersection(clear), place(0.03), tone, under, out)
     turn = math.atan2(uz, ux)
-    mx, mz = at(l / 2)
+    # What of it stops who walks along it: a body right behind its face (its cells end up to half a metre behind it).
+    # (What lies on it is behind that body's face: else it catches the head of who goes up beside it.)
+    parts = [(0, min(l, middle - 2.55)), (max(0, middle + 2.55), l)] if is_portal else [(0, l)]
+    for p0, p1 in parts:
+        if p1 - p0 < 0.15 or deep < 0.5: continue
+        n = max(1, math.ceil((p1 - p0) / 2))
+        for i in range(n):
+            u0, u1 = p0 + (p1 - p0) * i / n, p0 + (p1 - p0) * (i + 1) / n
+            foot, head = min(low(u0), low(u1)), min(up(u0), up(u1)) - 0.1
+            if head - foot > 0.4 and (s := under(*at((u0 + u1) / 2))): fine.box(*at((u0 + u1) / 2, -0.11), foot, u1 - u0 - (0.06 if l > 0.3 else 0), 0.16, head - foot, 'underWall', turn, s)
     if other:
         # A thin kerb along the edge of what is higher, and a rail on it by a ramp.
         n = max(1, math.ceil(l / 1.5))
         for i in range(n):
             u = (i + 0.5) * l / n
-            x, z = at(u, -0.1)
+            x, z = at(u, -0.15)
             if s := under(*at(u)): fine.box(x, z, up(u) - 0.12, l / n + 0.02, 0.2, 0.3, 'underWall', turn, s)
         if deep > 1.2 and other['name'] == 'ramp': railing(fine, at, l, up, under, turn, 0.2)
     else:
@@ -330,7 +339,7 @@ def wall(fine, r, run, toned, ways):
         h = 0.95 if az < 805 else 0.35
         if low(l / 2) < high - 0.3:
             for i in range(n):
-                x, z = at((i + 0.5) * l / n, -0.15)
+                x, z = at((i + 0.5) * l / n, -0.21)
                 if s := under(*at((i + 0.5) * l / n)): fine.box(x, z, high - 0.05, l / n + 0.12, 0.3, h + 0.05, 'underWall', turn, s)
             if az < 805: fence(fine, at, l, high + h, under, turn)
             else: railing(fine, at, l, up, under, turn, h)
@@ -356,7 +365,8 @@ def railing(fine, at, l, up, under, turn, foot):
         if not s: continue
         y = up(u) + foot
         fine.box(*at(i * l / n, -0.12), y - 0.02, 0.07, 0.07, 0.95, 'metal', turn, s)
-        fine.box(x, z, y + 0.9, l / n + 0.02, 0.09, 0.07, 'metal', turn, s)
+        # (A little wider than its posts: who goes along it is not caught by them.)
+        fine.box(x, z, y + 0.9, l / n + 0.02, 0.12, 0.07, 'metal', turn, s)
         for v in (0.12, 0.27, 0.42, 0.57, 0.72): fine.box(x, z, y + v, l / n, 0.03, 0.035, 'joint', turn, s)
 
 def fence(fine, at, l, y, under, turn):
