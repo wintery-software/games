@@ -2,7 +2,9 @@
 // page and the server go by the same. Shelf lives are the real ones (USDA FoodKeeper), in days, in a room and in a
 // fridge: the world's days are the earth's own.
 
+import { CLOTHES, type Clothing } from './clothes'
 import type { EffectKind } from './effectKinds'
+import { food, GROCERIES } from './groceries'
 
 /** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once. */
 export type Weapon = { is: 'weapon'; name: string; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean }
@@ -10,9 +12,9 @@ export type Weapon = { is: 'weapon'; name: string; damage: number; reach: number
 type Remedy = { name: string; kg: number; health: number; stamina: number; gives?: Partial<Record<EffectKind, number>>; cures?: readonly EffectKind[]; stack: number }
 export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number }
 export type Medicine = Remedy & { is: 'medicine' }
+export type Gear = Weapon | Food | Medicine | Clothing
 
 const weapon = (name: string, damage: number, reach: number, arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', name, damage, reach, arcDeg, everyS, hits, kg, push, most, isSharp })
-const food = (name: string, kg: number, health: number, stamina: number, roomDays: number, fridgeDays: number, more: Partial<Remedy> = {}): Food => ({ is: 'food', name, kg, health, stamina, roomDays, fridgeDays, stack: 5, ...more })
 const medicine = (name: string, kg: number, health: number, more: Partial<Remedy> = {}): Medicine => ({ is: 'medicine', name, kg, health, stamina: 0, stack: 5, ...more })
 
 export const GEAR = {
@@ -46,14 +48,23 @@ export const GEAR = {
   painkiller: medicine('止痛药', 0.03, 0, { gives: { numb: 240 }, stack: 10 }),
   splint: medicine('夹板', 0.3, 0, { cures: ['fracture'] }),
   antibiotics: medicine('抗生素', 0.03, 0, { cures: ['infection'], stack: 10 }),
-} satisfies Record<string, Weapon | Food | Medicine>
+
+  ...GROCERIES,
+  ...CLOTHES,
+} satisfies Record<string, Gear>
 
 export type GearKind = keyof typeof GEAR
-export const gearOf = (kind: GearKind): Weapon | Food | Medicine => GEAR[kind]
+export const gearOf = (kind: GearKind): Gear => GEAR[kind]
 export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
 /** With nothing in hand, or no weapon. */
 export const FISTS: Weapon = weapon('拳头', 7, 1.1, 80, 0.5, Infinity, 0, 0.35, 1)
+
+/** How many of it go in one place. */
+export const stackOf = (kind: GearKind) => {
+  const gear = gearOf(kind)
+  return 'stack' in gear ? gear.stack : 1
+}
 
 /** Some of one thing: a weapon with how many hits it has left; food with when it goes bad (ms, as Date.now). */
 export type Stack = { kind: GearKind; n: number; left?: number; until?: number }
@@ -73,10 +84,12 @@ export const newPack = (now: number): Pack => [newStack('knife', now), ...Array<
 
 export const isSpoiled = (s: Stack, now: number) => s.until !== undefined && now > s.until
 
+/** How many of a kind there is room for. */
+export const roomFor = (pack: Pack, kind: GearKind) => pack.reduce((n, s) => n + (!s ? stackOf(kind) : s.kind === kind ? Math.max(0, stackOf(kind) - s.n) : 0), 0)
+
 /** Puts it in, on others of its kind first, then in the first empty place; how many of it there was no room for. */
 export function addTo(pack: Pack, stack: Stack): number {
-  const gear = gearOf(stack.kind)
-  const most = gear.is === 'weapon' ? 1 : gear.stack
+  const most = stackOf(stack.kind)
   let { n } = stack
   if (most > 1)
     for (const s of pack) {
@@ -99,9 +112,9 @@ export function addTo(pack: Pack, stack: Stack): number {
 export function move(pack: Pack, from: number, to: number) {
   const [a, b] = [pack[from], pack[to]]
   if (!a || from === to) return
-  const gear = gearOf(a.kind)
-  if (b?.kind === a.kind && gear.is !== 'weapon' && b.n < gear.stack) {
-    const n = Math.min(a.n, gear.stack - b.n)
+  const most = stackOf(a.kind)
+  if (b?.kind === a.kind && b.n < most) {
+    const n = Math.min(a.n, most - b.n)
     b.n += n
     a.n -= n
     if (a.until !== undefined) b.until = Math.min(b.until ?? Infinity, a.until)
@@ -122,7 +135,8 @@ export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? gearOf(s.ki
 const LIGHT_KG = 10
 export const HEAVY_KG = 30
 const HEAVY_PACE = 0.7
-export const paceWith = (kg: number) => 1 - (1 - HEAVY_PACE) * Math.min(1, Math.max(0, (kg - LIGHT_KG) / (HEAVY_KG - LIGHT_KG)))
+/** `more`: so much more goes with ease (kg), for what one wears. */
+export const paceWith = (kg: number, more = 0) => 1 - (1 - HEAVY_PACE) * Math.min(1, Math.max(0, (kg - more - LIGHT_KG) / (HEAVY_KG - LIGHT_KG)))
 
 /** What a swing takes of one's stamina. */
 export const swingCost = (w: Weapon) => 1 + w.kg * 1.6

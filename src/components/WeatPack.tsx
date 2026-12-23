@@ -4,7 +4,8 @@ import { cn } from 'cn'
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
 import { effectOf, EFFECT_KINDS, type EffectKind, type Effects } from '@/weat/effectKinds'
-import { type Food, gearOf, type GearKind, HAND_SLOTS, isSpoiled, kgOf, type Medicine, type Stack, type Weapon } from '@/weat/gear'
+import { WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
+import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, kgOf, type Stack } from '@/weat/gear'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 
@@ -30,9 +31,9 @@ export function useGearPictures(play: Play | null) {
     return pictures.get(kind)
   }
 }
-type PictureOf = (kind: GearKind) => string | undefined
+export type PictureOf = (kind: GearKind) => string | undefined
 
-const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
+export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
 
 /** One place of the pack: its thing, how many, and how worn. */
 function Slot({ stack, i, isOn, isNumbered, pictureOf, onPick }: { stack: Stack | null; i: number; isOn: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void }) {
@@ -64,21 +65,42 @@ export function PackBar({ own, isNumbered, pictureOf, onTake, className, end }: 
   )
 }
 
-/** All that is carried: one picked shows what it is, and is used, moved or thrown away. */
+/** What is worn, place by place: an empty one says which it is. */
+function WornSlots({ worn, on, pictureOf, onPick }: { worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick: (place: WearPlace) => void }) {
+  return (
+    <GlassButtonGroup size="lg" aria-label="穿戴" className="grid h-auto w-full shrink-0 grid-cols-6 gap-0 self-start overflow-hidden sm:grid-cols-2 landscape-phone:grid-cols-2">
+      {WEAR_PLACES.map((place) => {
+        const kind = worn[place]
+        return (
+          <GlassButtonGroupItem key={place} aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 rounded-xl !px-0', on === place && CHOSEN)} onClick={() => onPick(place)}>
+            {kind ? <Picture src={pictureOf(kind)} className="size-9" /> : <span className="text-[12px] font-normal">{WEAR_NAMES[place]}</span>}
+          </GlassButtonGroupItem>
+        )
+      })}
+    </GlassButtonGroup>
+  )
+}
+
+/** All that is carried, and what is worn: one picked shows what it is, and is used, moved or thrown away. */
 export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf }) {
   const [at, setAt] = useState(own.hand)
   const [isMoving, setIsMoving] = useState(false)
-  const stack = own.pack[at]
+  /** What is worn there is picked, and nothing of the pack. */
+  const [wornAt, setWornAt] = useState<WearPlace | null>(null)
+  const on = wornAt && own.worn[wornAt] ? wornAt : null
+  const stack: Stack | null = on ? { kind: own.worn[on]!, n: 1 } : own.pack[at]
   const gear = stack && gearOf(stack.kind)
   const moveTo = (to: number) => {
+    if (on) return pickAt(to)
     play.moveGear(at, to)
     setAt(to)
     setIsMoving(false)
   }
-  const pick = (i: number) => (isMoving ? moveTo(i) : setAt(i))
+  const pickAt = (i: number) => (setWornAt(null), setAt(i))
+  const pick = (i: number) => (isMoving ? moveTo(i) : pickAt(i))
   // A number puts the one picked at hand there.
   const put = useRef(moveTo)
-  put.current = (to) => (stack ? moveTo(to) : setAt(to))
+  put.current = (to) => (stack ? moveTo(to) : pickAt(to))
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
@@ -90,50 +112,54 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
   const slots = (from: number, to: number) => (
     <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className="grid h-auto w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
       {own.pack.slice(from, to).map((s, k) => (
-        <Slot key={from + k} stack={s} i={from + k} isOn={from + k === at} isNumbered={isNumbered && !from} pictureOf={pictureOf} onPick={() => pick(from + k)} />
+        <Slot key={from + k} stack={s} i={from + k} isOn={!on && from + k === at} isNumbered={isNumbered && !from} pictureOf={pictureOf} onPick={() => pick(from + k)} />
       ))}
     </GlassButtonGroup>
   )
   return (
-    <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
+    <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,680px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
       <div className="flex items-center gap-3">
         <GlassDialogTitle>背包</GlassDialogTitle>
         <span className="text-muted-foreground mr-auto text-[13px] tabular-nums">负重 {kgOf(own.pack).toFixed(1)} kg</span>
         <GlassDialogClose>关闭</GlassDialogClose>
       </div>
-      {slots(0, HAND_SLOTS)}
-      {[1, 2].map((row) => (
-        <div key={row} className={cn(row > 1 && '-mt-2')}>
-          {slots(row * HAND_SLOTS, (row + 1) * HAND_SLOTS)}
+      <div className="grid gap-3 sm:grid-cols-[1fr_6.5rem] landscape-phone:grid-cols-[1fr_6.5rem] landscape-phone:gap-2">
+        <div className="flex min-w-0 flex-col gap-3 landscape-phone:gap-2">
+          {slots(0, HAND_SLOTS)}
+          <div className="flex flex-col gap-1">{[1, 2].map((row) => slots(row * HAND_SLOTS, (row + 1) * HAND_SLOTS))}</div>
         </div>
-      ))}
+        <WornSlots worn={own.worn} on={on} pictureOf={pictureOf} onPick={(place) => (setIsMoving(false), setWornAt(place))} />
+      </div>
       <div className="flex min-h-30 flex-col gap-3 landscape-phone:min-h-20 landscape-phone:gap-2">
         {stack && gear && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="text-[17px] leading-6 font-semibold">{gear.name}</span>
               <div className="ml-auto flex gap-2">
-                {gear.is !== 'weapon' && (
-                  <GlassButton size="md" material="tinted" className={ACCENT} onClick={() => play.consume(at)}>
-                    使用
+                {on ? (
+                  <GlassButton size="md" onClick={() => play.undress(on)}>
+                    脱下
                   </GlassButton>
+                ) : (
+                  gear.is !== 'weapon' && (
+                    <GlassButton size="md" material="tinted" className={ACCENT} onClick={() => (gear.is === 'clothing' ? play.wear(at) : play.consume(at))}>
+                      {gear.is === 'clothing' ? '穿上' : '使用'}
+                    </GlassButton>
+                  )
                 )}
-                <GlassButton size="md" aria-pressed={isMoving} className={cn(isMoving && CHOSEN)} onClick={() => setIsMoving(!isMoving)}>
-                  移动
-                </GlassButton>
-                <GlassButton size="md" className="text-destructive" onClick={() => (setIsMoving(false), play.discard(at))}>
-                  丢弃
-                </GlassButton>
+                {!on && (
+                  <>
+                    <GlassButton size="md" aria-pressed={isMoving} className={cn(isMoving && CHOSEN)} onClick={() => setIsMoving(!isMoving)}>
+                      移动
+                    </GlassButton>
+                    <GlassButton size="md" className="text-destructive" onClick={() => (setIsMoving(false), play.discard(at))}>
+                      丢弃
+                    </GlassButton>
+                  </>
+                )}
               </div>
             </div>
-            <dl className="grid grid-cols-3 gap-x-4 gap-y-2 text-[15px] sm:grid-cols-4 landscape-phone:grid-cols-6">
-              {factsOf(stack, gear).map(([name, value]) => (
-                <div key={name} className="min-w-0">
-                  <dt className="text-muted-foreground text-[12px] leading-4">{name}</dt>
-                  <dd className="leading-5 tabular-nums">{value}</dd>
-                </div>
-              ))}
-            </dl>
+            <Facts stack={stack} />
           </>
         )}
       </div>
@@ -141,7 +167,29 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
   )
 }
 
-function factsOf(stack: Stack, gear: Weapon | Food | Medicine): [string, string][] {
+/** What a thing is good for, in numbers. */
+export function Facts({ stack }: { stack: Stack }) {
+  return (
+    <dl className="grid grid-cols-3 gap-x-4 gap-y-2 text-[15px] sm:grid-cols-4 landscape-phone:grid-cols-6">
+      {factsOf(stack, gearOf(stack.kind)).map(([name, value]) => (
+        <div key={name} className="min-w-0">
+          <dt className="text-muted-foreground text-[12px] leading-4">{name}</dt>
+          <dd className="leading-5 tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+const percentText = (share: number) => `${Math.round(share * 100)}%`
+const clothingFacts = (c: Clothing): [string, string][] => [
+  ['部位', WEAR_NAMES[c.place]],
+  ...(c.guard ? [['伤害减免', percentText(c.guard)] as [string, string]] : []),
+  ...(c.cover ? [['外伤防护', percentText(c.cover)] as [string, string]] : []),
+  ...(c.pace ? [['移动速度', `${c.pace > 0 ? '+' : '−'}${percentText(Math.abs(c.pace))}`] as [string, string]] : []),
+  ...(c.carryKg ? [['负重上限', `+${c.carryKg} kg`] as [string, string]] : []),
+]
+function factsOf(stack: Stack, gear: Gear): [string, string][] {
   const weight: [string, string] = ['重量', `${+(gear.kg * stack.n).toFixed(2)} kg`]
   if (gear.is === 'weapon')
     return [
@@ -153,6 +201,7 @@ function factsOf(stack: Stack, gear: Weapon | Food | Medicine): [string, string]
       ['击退', `${gear.push} m`],
       ['命中上限', `${gear.most}`],
     ]
+  if (gear.is === 'clothing') return [...clothingFacts(gear), weight]
   const gives = Object.entries(gear.gives ?? {}) as [EffectKind, number][]
   return [
     ...(gear.health ? [['血量', `+${gear.health}`] as [string, string]] : []),
