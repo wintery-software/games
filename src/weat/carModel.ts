@@ -4,7 +4,7 @@
 
 import type * as T from 'three'
 
-import { BODIES, CAR_L } from './cars'
+import { BODIES, isTallCar, sizeOf } from './cars'
 import { Builder, car } from './model'
 
 /** `lamps`: before and behind, lit by night; `brakes`: lit as it slows. */
@@ -40,11 +40,11 @@ function load(b: Builder, kind: number, y: number, z: number) {
 function build(look: number): Parts {
   const [body, lamps, brakes] = [new Builder(look + 11), new Builder(1), new Builder(1)]
   const kind = look % BODIES
-  const isTall = kind >= 12
+  const isTall = isTallCar(kind)
   car(body, kind)
   load(body, Math.floor(look / BODIES), isTall ? 1.69 : 1.41, isTall ? -0.75 : -0.5)
   // (Just over the unlit ones it is drawn with.)
-  const end = (isTall ? CAR_L : CAR_L - 0.1) / 2 + 0.03
+  const end = sizeOf(kind).l / 2 + 0.03
   for (const s of [-1, 1]) {
     lamps.part('box', '#fff3d0', s * 0.66, 0.615, end, 0.36, 0.12, 0.03, 0, 0, 0, 2.2, 0)
     lamps.part('box', '#c01c14', s * 0.68, 0.66, -end, 0.34, 0.1, 0.03, 0, 0, 0, 0.9, 0)

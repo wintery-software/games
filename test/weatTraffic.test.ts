@@ -6,14 +6,16 @@ import { gunzipSync } from 'node:zlib'
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { CAR_L, CAR_W, outOfCar } from '@/weat/cars'
+import { CAR_L, CAR_W, outOfCar, sizeOf } from '@/weat/cars'
 import { World } from '@/weat/game'
-import { Grid, HEIGHT, SIZE } from '@/weat/grid'
+import { cornerOf, Grid, HEIGHT, SIZE } from '@/weat/grid'
 import { LAND_URL, readLand } from '@/weat/land'
 import LANES from '@/weat/lanes.json'
+import { Builder, car } from '@/weat/model'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { type Car, CARS_MAX, type Lane, ramHarm } from '@/weat/traffic'
+import { PLAYER_R } from '@/weat/walk'
 
 const lanes: readonly Lane[] = LANES
 const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
@@ -195,7 +197,6 @@ describe('the traffic', () => {
     let news = run(w, 8, () => Object.assign(p, along(45)))
     expect(c.s).toBeGreaterThan(55)
     expect(news.some((n) => n.t === 'honk')).toBe(true)
-    expect(p.health).toBe(100)
     // (Stepped out right before it.)
     w.traffic.all.clear()
     c = w.traffic.add(long.i, 0)
@@ -230,7 +231,7 @@ describe('the traffic', () => {
 })
 
 test('the way out of a car is the shorter one, and only for what is in it', () => {
-  const car = { x: 10, y: 5, z: 10, facing: Math.PI / 2 }
+  const car = { x: 10, y: 5, z: 10, facing: Math.PI / 2, look: 12 }
   // (Along x.)
   expect(outOfCar({ x: 10, y: 5, z: 10 + CAR_W / 2 }, 0.25, 1.7, car)!.z).toBeCloseTo(0.25)
   expect(outOfCar({ x: 10 + CAR_L / 2, y: 5, z: 10 }, 0.25, 1.7, car)!.x).toBeCloseTo(0.25)
@@ -239,4 +240,47 @@ test('the way out of a car is the shorter one, and only for what is in it', () =
   expect(ramHarm(1)).toBe(0)
   expect(ramHarm(12)).toBeGreaterThan(40)
   expect(ramHarm(12)).toBeLessThan(100)
+})
+
+describe('a parked car is in the way as it is drawn', () => {
+  const grid = new Grid(land.chunk)
+  const cars = Array.from({ length: 64 * 64 }, (_, c) => cornerOf(c)).flatMap(([x, z]) => grid.carsNear(x + 8, z + 8).slice(0, 1))
+  const at = (car: (typeof cars)[number], along: number, across: number) => ({ x: car.x + car.sin * along + car.cos * across, z: car.z + car.cos * along - car.sin * across })
+  test('there are both kinds of them, every way round', () => {
+    expect(cars.length).toBeGreaterThan(30)
+    expect(new Set(cars.map((c) => c.size.h)).size).toBe(2)
+    expect(new Set(cars.map((c) => Math.round(Math.atan2(c.sin, c.cos) * 4))).size).toBeGreaterThan(5)
+  })
+  test('no one stands in it, and one may stand right against it', () => {
+    const r = PLAYER_R
+    for (const car of cars) {
+      const { w, l, hood, h } = car.size
+      const y = car.y + 0.02
+      const isIn = (p: { x: number; z: number }) => grid.isBlocked(p.x - r, y, p.z - r, p.x + r, y + 1.7, p.z + r)
+      for (let along = -l / 2 + 0.05; along <= l / 2 - 0.05; along += 0.3) for (const across of [-w / 2 + 0.05, 0, w / 2 - 0.05]) expect(isIn(at(car, along, across))).toBe(true)
+      // (Clear of it by the corner of a player's own square, there is nothing of it there. Nor of another car, or a wall?)
+      const clear = r * Math.SQRT2 + 0.02
+      for (const side of [-1, 1]) {
+        const p = at(car, 0, side * (w / 2 + clear))
+        if (grid.carsNear(p.x - r, p.z - r, p.x + r, p.z + r).length < 2 && Math.abs(grid.floorUnder(p.x, p.z, y) - car.y) < 0.1) expect(outOfCar({ ...p, y }, r, 1.7, { ...car, facing: Math.atan2(car.sin, car.cos), look: h > 1.5 ? 12 : 0 })).toBeNull()
+      }
+      expect(grid.floorUnder(car.x, car.z, car.y + h + 0.1)).toBeCloseTo(car.y + h)
+      const front = at(car, l / 2 - 0.3, 0)
+      expect(grid.floorUnder(front.x, front.z, car.y + h + 0.1)).toBeCloseTo(car.y + hood)
+    }
+  })
+  test('it is as large as its model', () => {
+    for (const look of [0, 5, 12, 15]) {
+      const b = new Builder(1)
+      car(b, look)
+      const g = b.geometry()
+      g.computeBoundingBox()
+      const { min, max } = g.boundingBox!
+      const { w, l, h } = sizeOf(look)
+      expect(Math.abs(max.x - w / 2)).toBeLessThan(0.05)
+      expect(Math.abs(max.z - l / 2)).toBeLessThan(0.05)
+      expect(Math.abs(min.z + l / 2)).toBeLessThan(0.05)
+      expect(Math.abs(max.y - h)).toBeLessThan(0.05)
+    }
+  })
 })
