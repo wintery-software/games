@@ -9,7 +9,7 @@ import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './d
 import { doingsOf, type Doing } from './doings'
 import type { WearPlace, Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
-import { EFFECT_KINDS, effectOf, isLame, isProof, restOf, type EffectKind } from './effectKinds'
+import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
 import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, move, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
