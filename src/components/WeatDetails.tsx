@@ -3,7 +3,10 @@
 import type { ReactNode } from 'react'
 import { cn } from 'cn'
 
+import { freePoints } from '@/weat/attributes'
+import type { Own } from '@/weat/net'
 import { STAMINA_MAX, type Stamina } from '@/weat/stamina'
+import { MARK, SMALL } from '@/weat/style'
 
 export type FactRow = readonly [name: string, value: string, className?: string]
 
@@ -21,6 +24,12 @@ export function StaminaText({ left, most }: Pick<Stamina, 'left' | 'most'>) {
       {worn > 0 && <span className="text-amber-400"> (−{worn})</span>}
     </>
   )
+}
+
+/** On the corner of a button (`relative`) that leads there: how many points there are to put on one's attributes; none: nothing. */
+export function FreePoints({ own, className = '-top-1 -right-1' }: { own: Pick<Own, 'xp' | 'points'>; className?: string }) {
+  const n = freePoints(own.xp, own.points)
+  return n > 0 && <span className={cn('absolute min-w-4 bg-sky-300 px-1 py-0.5 text-center text-sky-950', MARK, SMALL, className)}>{n}</span>
 }
 
 /** `value`: what it comes to, beside its name. */

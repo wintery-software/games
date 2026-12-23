@@ -5,7 +5,7 @@ import { cn } from 'cn'
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
-import { clockText, Details, type FactRow } from '@/components/WeatDetails'
+import { clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { affixName, affixText, isOfAffix, type AffixId } from '@/weat/affixes'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
@@ -330,8 +330,9 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
     <>
       <DialogHead title="背包">
         <span className={NOTE}>负重 {loadText(own)}</span>
-        <GlassButton size="md" onClick={onPlayer}>
+        <GlassButton size="md" className="relative" onClick={onPlayer}>
           人物
+          <FreePoints own={own} />
         </GlassButton>
         {drag.dragged}
       </DialogHead>
