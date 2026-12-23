@@ -1,6 +1,6 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { World } from '@/weat/game'
+import { type Kept, World } from '@/weat/game'
 import { countOf, load, newPack, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import { GUNS, type GunKind } from '@/weat/guns'
@@ -117,6 +117,20 @@ describe('filling it', () => {
     w.hear('a', { t: 'hand', slot: 1 })
     run(4)
     expect([p.pack[0]!.loaded, p.pack[5]!.n]).toEqual([0, 10])
+  })
+  test('left where one falls, it is as full as it was, after a restart too', () => {
+    const { w, p, run } = make('revolver', 4, 9)
+    Object.assign(p, { health: 0.5, effects: { bleeding: 60 } })
+    run(3)
+    expect(p.isDown).toBe(true)
+    const again = new World(sandbox, VILLAGE, structuredClone(w.save()) as Kept, seeded(), () => NOON, undefined, { isBuildable: false, hasZombies: false })
+    const q = again.join('b', '乙')
+    for (const d of [...again.drops.values()]) {
+      Object.assign(q, { x: d.x, y: d.y, z: d.z })
+      again.tick(0.1)
+    }
+    expect(q.pack.find((s) => s?.kind === 'revolver')?.loaded).toBe(4)
+    expect(countOf(q.pack, 'magnumRounds')).toBe(9)
   })
   test('comes from all the stacks there are', () => {
     const pack = newPack(NOON)
