@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
-import { TriangleIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, Gps01Icon, TriangleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassButton, GlassCard, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
+import { GlassButton, GlassCard, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
 import { useMap, useMapSheet } from '@/components/useWeatMap'
 import { cn } from '@/lib/utils'
 import { toLatLon } from '@/weat/geo'
@@ -63,17 +63,17 @@ function write(el: HTMLElement | null, text: string) {
 }
 
 /** The whole map, in a dialog. */
-export function WholeMap({ play }: { play: Play }) {
+export function WholeMap({ play, onClose }: { play: Play; onClose: () => void }) {
   return (
     <GlassDialogContent className="block h-[min(82dvh,860px)] max-h-none w-[min(94vw,1100px)] max-w-none gap-0 overflow-hidden bg-slate-950 p-0 sm:max-w-none landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:w-[calc(100vw-2*max(12px,env(safe-area-inset-left),env(safe-area-inset-right)))] landscape-phone:p-0">
       <GlassDialogTitle className="sr-only">地图</GlassDialogTitle>
-      <Sheet play={play} />
+      <Sheet play={play} onClose={onClose} />
     </GlassDialogContent>
   )
 }
 
 /** The map itself: dragged, and zoomed by the wheel or by two fingers. */
-function Sheet({ play }: { play: Play }) {
+function Sheet({ play, onClose }: { play: Play; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     play.isMapOpen = true
@@ -84,9 +84,11 @@ function Sheet({ play }: { play: Play }) {
   return (
     <>
       <canvas ref={canvas} className="block size-full cursor-grab touch-none select-none active:cursor-grabbing" {...hears} />
-      <GlassDialogClose className="absolute top-3 right-3">关闭</GlassDialogClose>
-      <GlassButton className="absolute right-3 bottom-3" onClick={() => goTo(null)}>
-        我的位置
+      <GlassButton aria-label="关闭" className="absolute top-3 right-3 w-10 rounded-full !px-0" onClick={onClose}>
+        <HugeiconsIcon icon={Cancel01Icon} />
+      </GlassButton>
+      <GlassButton aria-label="我的位置" className="absolute right-3 bottom-3 w-10 rounded-full !px-0" onClick={() => goTo(null)}>
+        <HugeiconsIcon icon={Gps01Icon} />
       </GlassButton>
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="absolute bottom-3 left-3 rounded-full bg-slate-950/70 px-2 py-1 text-[11px] leading-4 text-white">
         © OpenStreetMap contributors

@@ -519,7 +519,7 @@ function Game() {
         <EffectIcons effects={shown.own.effects} spans={shown.own.spans} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
       <GlassDialog open={isMapOpen} onOpenChange={setIsMapOpen}>
-        {play && <WholeMap play={play} />}
+        {play && <WholeMap play={play} onClose={() => setIsMapOpen(false)} />}
       </GlassDialog>
 
       <GlassDialog open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
