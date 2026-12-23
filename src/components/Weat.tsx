@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDoubleIcon, Backpack01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, Backpack01Icon, BookOpen01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -29,10 +29,12 @@ import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { Lessons } from '@/components/WeatLessons'
 import { Minimap, WholeMap } from '@/components/WeatMap'
+import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
 import { Details } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
+import { PlayerDialog } from '@/components/WeatPlayer'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { Readings, weatSettings } from '@/components/WeatSettings'
 import { WeatherNow } from '@/components/WeatWeather'
@@ -119,7 +121,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, menu: null, claims: null, shows: {} })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, menu: null, claims: null, shows: {} })
   const [slots, setSlots] = useState(loadHotbar)
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -130,6 +132,8 @@ function Game() {
   const [lastShape, setLastShape] = useState<Shape>('block')
   const shape = hand.what === 'block' && isMaterial(hand.kind) ? hand.shape : lastShape
   const [isBagOpen, setIsBagOpen] = useState(false)
+  const [isPlayerOpen, setIsPlayerOpen] = useState(false)
+  const [isCodexOpen, setIsCodexOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [code, setCode] = useState<Opened | null>(null)
@@ -143,7 +147,7 @@ function Game() {
   const { near } = shown
   const panel = near?.does ? PANELS[near.does] : undefined
   const isUsing = !!near && using === near.id && panel?.is === 'dialog'
-  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isMapOpen || isSettingsOpen || !!code
+  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -196,7 +200,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsMapOpen(false), setCode(null), setUsing(null)
+          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsMapOpen(false), setCode(null), setUsing(null)
         },
       },
       areaOf(),
@@ -235,23 +239,26 @@ function Game() {
     if (play && shown.isReady && shown.isNew) void askSpot().then((spot) => typeof spot !== 'string' && play.arrive(spot))
   }, [play, shown.isReady, shown.isNew])
 
-  // The keyboard's own: what is in hand, and the bag and the map, open or not. (Walking and jumping are the game's: play.ts.)
+  // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isPlayerOpen && !isCodexOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
       // (Over the open pack a number picks its place there too: WeatPack.tsx.)
       if (slot && !RULES.isBuildable) return isBagOpen ? undefined : play?.turnHand(+slot[1] - 1)
       if (slot) return setAt(+slot[1] - 1)
-      if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
-      else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
-      else if (e.code === 'KeyF' && !isBagOpen && !isMapOpen) play?.useNear()
+      const isInPanel = isBagOpen || isPlayerOpen || isCodexOpen
+      if (e.code === 'KeyB' && !isMapOpen && !isCodexOpen) setIsBagOpen(!isBagOpen), setIsPlayerOpen(false)
+      else if (e.code === 'KeyC' && !isMapOpen && !isCodexOpen && !RULES.isBuildable) setIsPlayerOpen(!isPlayerOpen), setIsBagOpen(false)
+      else if (e.code === 'KeyJ' && !RULES.isBuildable && !isMapOpen && (isCodexOpen || !isInPanel)) setIsCodexOpen(!isCodexOpen)
+      else if (e.code === 'KeyM' && !isInPanel) setIsMapOpen(!isMapOpen)
+      else if (e.code === 'KeyF' && !isInPanel && !isMapOpen) play?.useNear()
       else if (e.code === 'Escape') play?.closeMenu()
-      else if (e.code === 'KeyR' && !isBagOpen && !isMapOpen) play?.reload()
+      else if (e.code === 'KeyR' && !isInPanel && !isMapOpen) play?.reload()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [isBagOpen, isMapOpen, isCovered, setAt, play])
+  }, [isBagOpen, isPlayerOpen, isCodexOpen, isMapOpen, isCovered, setAt, play])
 
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
@@ -352,6 +359,16 @@ function Game() {
       <HugeiconsIcon icon={Backpack01Icon} />
     </GlassButton>
   )
+  const codexButton = shown.isReady && !RULES.isBuildable && (
+    <GlassButton size="lg" aria-label="图鉴" aria-keyshortcuts="J" className={ROUND} onClick={() => setIsCodexOpen(true)}>
+      <HugeiconsIcon icon={BookOpen01Icon} />
+    </GlassButton>
+  )
+  const playerButton = !RULES.isBuildable && (
+    <GlassButton size="lg" aria-label="人物" aria-keyshortcuts="C" className={ROUND} onClick={() => setIsPlayerOpen(true)}>
+      <HugeiconsIcon icon={UserIcon} />
+    </GlassButton>
+  )
   const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
   /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
   const bar = (className: string, isColumn = false) =>
@@ -395,12 +412,14 @@ function Game() {
       inGame={{ quit: () => go('/'), away: false }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       top={{ upright: state(true), sideways: state(false) }}
+      topRight={{ upright: codexButton, sideways: codexButton }}
       bottomLeft={pad.bottomLeft && { ...pad.bottomLeft, upright: <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> }}
       bottom={{
         upright: (
           <div className="flex items-end gap-2">
             {bar(isNarrow ? 'w-[calc(100vw-1.5rem)]' : 'w-108')}
             {!isNarrow && bagButton}
+            {!isNarrow && playerButton}
           </div>
         ),
         sideways: (
@@ -486,7 +505,7 @@ function Game() {
         <Minimap
           play={play}
           isHidden={isFalling}
-          className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 size-40 max-sm:size-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:size-24"
+          className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:w-24"
           onOpen={() => setIsMapOpen(true)}
           onNorth={() => play.faceNorth()}
         >
@@ -502,7 +521,13 @@ function Game() {
       </GlassDialog>
 
       <GlassDialog open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
-        {play && <PackDialog {...{ play, own: shown.own, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} />}
+        {play && <PackDialog {...{ play, own: shown.own, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => (setIsBagOpen(false), setIsPlayerOpen(true))} />}
+      </GlassDialog>
+      <GlassDialog open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
+        {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => (setIsPlayerOpen(false), setIsBagOpen(true))} />}
+      </GlassDialog>
+      <GlassDialog open={isCodexOpen} onOpenChange={setIsCodexOpen}>
+        {play && <CodexDialog {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
       </GlassDialog>
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">

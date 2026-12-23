@@ -8,10 +8,11 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent
 import { clockText, Details, type FactRow } from '@/components/WeatDetails'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
-import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, kgOf, type Stack } from '@/weat/gear'
+import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, type Stack } from '@/weat/gear'
 import { freshness } from '@/weat/home'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
+import { loadMost, loadOf } from '@/weat/stats'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -204,8 +205,8 @@ const BESIDE: readonly (readonly WearPlace[])[] = [
   ['head', 'body', 'legs'],
   ['back', 'vest', 'feet'],
 ]
-/** What is worn: the player's own figure in it, each place beside its part of the body; an empty one says which it is. `drag`: what is dragged from one, or over it. */
-export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: Play; worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick: (place: WearPlace) => void; drag?: { from: Place | null; under: Place | null } }) {
+/** What is worn: the player's own figure in it, each place beside its part of the body; an empty one says which it is. `drag`: what is dragged from one, or over it. Without `onPick` they only tell of themselves. */
+export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: Play; worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: { from: Place | null; under: Place | null } }) {
   const figure = useMemo(() => play.myPicture(), [play, WEAR_PLACES.map((place) => worn[place]).join()])
   const [left, right] = BESIDE.map((places, side) => (
     <div key={side} className="flex w-12 flex-col justify-between gap-2">
@@ -213,8 +214,8 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
         const kind = worn[place]
         return (
           <GlassButtonGroup key={place} size="lg" aria-label={WEAR_NAMES[place]} className="w-full overflow-hidden">
-            <Tip isTapped={false} side={side ? 'right' : 'left'} content={kind && <Details name={gearOf(kind).name} facts={factsOf({ kind, n: 1 })} />}>
-              <GlassButtonGroupItem data-place={place} aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 rounded-2xl !px-0', kind && 'touch-none', on === place && CHOSEN, drag?.under === place && UNDER)} onClick={() => onPick(place)}>
+            <Tip isTapped={!onPick} side={side ? 'right' : 'left'} content={kind && <Details name={gearOf(kind).name} facts={factsOf({ kind, n: 1 })} />}>
+              <GlassButtonGroupItem data-place={place} aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 rounded-2xl !px-0', kind && 'touch-none', on === place && CHOSEN, drag?.under === place && UNDER)} onClick={() => onPick?.(place)}>
                 {kind ? <Picture src={pictureOf(kind)} className={cn('size-9', drag?.from === place && 'opacity-30')} /> : <span className="text-[12px] font-normal">{WEAR_NAMES[place]}</span>}
               </GlassButtonGroupItem>
             </Tip>
@@ -232,7 +233,7 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
   )
 }
 
-type PackProps = { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf }
+type PackProps = { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf; onPlayer: () => void }
 /** The pack's dialog. What is in it (Pack) is there only while it is open: shut, it hears no key and no drag. */
 export const PackDialog = (props: PackProps) => (
   <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,680px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
@@ -240,7 +241,7 @@ export const PackDialog = (props: PackProps) => (
   </GlassDialogContent>
 )
 /** All that is carried, and what is worn: one picked shows what it is, and is used or thrown away; any is dragged from place to place. */
-function Pack({ own, play, isNumbered, pictureOf }: PackProps) {
+function Pack({ own, play, isNumbered, pictureOf, onPlayer }: PackProps) {
   const [at, setAt] = useState(Math.max(0, own.hand))
   /** What is worn there is picked, and nothing of the pack. */
   const [wornAt, setWornAt] = useState<WearPlace | null>(null)
@@ -304,7 +305,10 @@ function Pack({ own, play, isNumbered, pictureOf }: PackProps) {
   return (
     <>
       <DialogHead title="背包">
-        <span className="text-muted-foreground text-[13px] tabular-nums">负重 {kgOf(own.pack).toFixed(1)} kg</span>
+        <span className="text-muted-foreground text-[13px] tabular-nums">负重 {loadText(own)}</span>
+        <GlassButton size="md" onClick={onPlayer}>
+          人物
+        </GlassButton>
         {drag.dragged}
       </DialogHead>
       <div className="grid gap-3 sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem] landscape-phone:gap-2">
@@ -361,9 +365,11 @@ export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape
   )
 }
 
+/** What is carried, of what goes with ease. */
+export const loadText = (own: Own) => `${loadOf(own).toFixed(1)} / ${loadMost(own).value} kg`
 /** So many in a second, from how long one takes (s). */
-const rateText = (everyS: number) => `${+(1 / everyS).toFixed(2)} 次/s`
-const percentText = (share: number) => `${Math.round(share * 100)}%`
+export const rateText = (everyS: number) => `${+(1 / everyS).toFixed(2)} 次/s`
+export const percentText = (share: number) => `${Math.round(share * 100)}%`
 const clothingFacts = (c: Clothing): [string, string][] => [
   ['部位', WEAR_NAMES[c.place]],
   ...(c.guard ? [['伤害减免', percentText(c.guard)] as [string, string]] : []),
@@ -371,7 +377,9 @@ const clothingFacts = (c: Clothing): [string, string][] => [
   ...(c.pace ? [['移动速度', `${c.pace > 0 ? '+' : '−'}${percentText(Math.abs(c.pace))}`] as [string, string]] : []),
   ...(c.carryKg ? [['负重上限', `+${c.carryKg} kg`] as [string, string]] : []),
 ]
-function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
+/** So many are left of the most there can be; not told how many: a thing of its kind, no one's. */
+const leftText = (left: number | undefined, most: number) => (left === undefined ? `${most}` : `${left} / ${most}`)
+export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
   const gear: Gear = gearOf(stack.kind)
   const weight: [string, string] = ['重量', `${+(gear.kg * stack.n).toFixed(2)} kg`]
   if (gear.is === 'weapon')
@@ -379,7 +387,7 @@ function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] 
       ['伤害', `${gear.damage}`],
       ['攻击距离', `${gear.reach} m`],
       ['攻击速度', rateText(gear.everyS)],
-      ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
+      ['耐久度', leftText(stack.left, gear.hits)],
       weight,
       ['击退', `${gear.push} m`],
       ['同时命中', `${gear.most} 个`],
@@ -392,10 +400,10 @@ function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] 
       ['射程', `${gear.range} m`],
       ['射击速度', rateText(gear.everyS)],
       ['弹药', gearOf(gear.ammo).name],
-      ['装弹量', `${stack.loaded ?? 0} / ${gear.holds}`],
+      ['装弹量', leftText(stack.loaded, gear.holds)],
       ['装填', `${gear.reloadS} 秒`],
       ['声响范围', `${gear.heard} m`],
-      ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
+      ['耐久度', leftText(stack.left, gear.hits)],
       weight,
     ]
   const fresh = freshness(stack, now, isInFridge)
@@ -405,14 +413,15 @@ function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] 
     ...(gear.stamina ? [['体力', `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [['解除', gear.cures.map((k) => effectOf(k).name).join('、')] as [string, string]] : []),
     ...gives.map(([k, s]) => [effectOf(k).name, clockText(s)] as [string, string]),
-    ...(fresh ? [['保质期', lifeText(fresh.leftMs), fresh.isCold ? COLD_TEXT : undefined] as const] : []),
+    ...(fresh ? [['保质期', lifeText(fresh.leftMs), fresh.isCold ? COLD_TEXT : undefined] as const] : gear.is === 'food' ? [['保质期', longText(gear.roomDays * DAY_MS)] as const] : []),
     weight,
   ]
 }
-/** How long food has left, in the largest unit there is one of. */
-function lifeText(ms: number) {
-  if (ms <= 0) return '已变质'
-  if (ms >= DAY_MS) return `剩余 ${Math.round(ms / DAY_MS)} 天`
-  if (ms >= HOUR_MS) return `剩余 ${Math.round(ms / HOUR_MS)} 小时`
-  return `剩余 ${Math.ceil(ms / MINUTE_MS)} 分钟`
+/** How long food has left. */
+const lifeText = (ms: number) => (ms <= 0 ? '已变质' : `剩余 ${longText(ms)}`)
+/** So long, in the largest unit there is one of. */
+function longText(ms: number) {
+  if (ms >= DAY_MS) return `${Math.round(ms / DAY_MS)} 天`
+  if (ms >= HOUR_MS) return `${Math.round(ms / HOUR_MS)} 小时`
+  return `${Math.ceil(ms / MINUTE_MS)} 分钟`
 }

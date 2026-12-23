@@ -37,13 +37,13 @@ export function SoundSettings({ hasMusic }: { hasMusic: boolean }) {
   )
 }
 
-/** The account signed in, and the way out of it. */
+/** The account signed in: its name, and the way out of it. */
 export function AccountSettings() {
   const { user } = useAccount()
   if (!user) return null
   return (
     <SettingsRow name={user.name}>
-      <GlassButton className="text-red-600 dark:text-red-400" onClick={() => void signOut()}>
+      <GlassButton className="shrink-0 text-red-600 dark:text-red-400" onClick={() => void signOut()}>
         退出登录
       </GlassButton>
     </SettingsRow>

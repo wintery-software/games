@@ -7,7 +7,6 @@ import { signOut, useAccount } from '@/components/account'
 import DevPanel from '@/components/DevPanel'
 import { GlassButton, followGlass, GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger, GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger, GlassToast, GlassToaster, GlassToastTitle } from '@/components/kit'
 import { useLandscapePhone, useNarrow } from '@/components/layout'
-import Rename from '@/components/Rename'
 import ReportProblem, { type ReportPlace, screenFacts } from '@/components/ReportProblem'
 import { watchGame } from '@/components/reportFacts'
 import { go, SCREENS, screenOf } from '@/components/nav'
@@ -337,7 +336,6 @@ function SettingsMenu({
   const [settings, change] = useSettings()
   const coarse = useCoarse()
   const { user } = useAccount()
-  const [renaming, setRenaming] = useState(false)
   const [reporting, setReporting] = useState(false)
   const sideways = useLandscapePhone()
   const [isOpen, setIsOpen] = useState(false)
@@ -413,9 +411,6 @@ function SettingsMenu({
                 <GlassMenuSeparator />
                 <GlassMenuGroup>
                   <GlassMenuLabel>{user.name}</GlassMenuLabel>
-                  <GlassMenuItem value="rename" onSelect={() => setRenaming(true)}>
-                    修改昵称
-                  </GlassMenuItem>
                   <GlassMenuItem value="signOut" destructive onSelect={() => void signOut()}>
                     退出登录
                   </GlassMenuItem>
@@ -435,17 +430,6 @@ function SettingsMenu({
             setReporting(false)
             onCover?.(false)
           }}
-        />
-      )}
-      {user && (
-        <Rename
-          open={renaming}
-          name={user.name}
-          onClose={() => {
-            setRenaming(false)
-            onCover?.(false)
-          }}
-          onOpen={() => onCover?.(true)}
         />
       )}
     </>

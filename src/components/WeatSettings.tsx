@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { BookOpen01Icon, ComputerIcon, GameController03Icon, MapsIcon } from '@hugeicons/core-free-icons'
+import { ComputerIcon, GameController03Icon, MapsIcon, PlayCircleIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
 import { fpsNow } from '@/components/reportFacts'
@@ -35,7 +35,7 @@ export const weatSettings = ({ pad, lessons }: { pad?: ReactNode; lessons: React
       </div>
     ),
   },
-  { key: 'lessons', name: '操作方式', icon: BookOpen01Icon, content: lessons },
+  { key: 'lessons', name: '操作方式', icon: PlayCircleIcon, content: lessons },
   { key: 'map', name: '地图数据', icon: MapsIcon, content: <MapSources /> },
 ]
 
