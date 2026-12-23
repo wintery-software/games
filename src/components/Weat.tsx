@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, Backpack01Icon, BookOpen01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, Backpack01Icon, BarrelIcon, BookOpen01Icon, Car01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -66,6 +66,8 @@ import { weatTuning } from '@/weat/tuning'
 // itself uses what is in hand, one of the hotbar's nine; the stick, or the keyboard, walks.
 
 const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8, runPx: 48 }, buttons: RULES.isBuildable ? ['jump'] : ['attack', 'jump'], buttonLayout: 'row', leastHoldMs: LEAST_HOLD_MS }
+/** At the wheel of a car. */
+const DRIVING_PAD: PadLayout = { ...PAD, buttons: ['brake', 'getOut'] }
 /** Where a thumb calls the stick up: shares of the screen, from its lower left. */
 const ZONE_UPRIGHT = { w: 0.42, h: 0.28 }
 const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
@@ -128,7 +130,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, claims: null, shows: {}, team: NO_TEAM, others: [] })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, claims: null, shows: {}, team: NO_TEAM, others: [] })
   const [slots, setSlots] = useState(loadHotbar)
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -309,6 +311,8 @@ function Game() {
     (action, isDown) => {
       if (action === 'jump') return isDown ? play?.jump() : undefined
       if (action === 'attack') return play?.setAttack(isDown)
+      if (action === 'brake') return play?.setBrake(isDown)
+      if (action === 'getOut') return isDown ? play?.getOut() : undefined
       if (action === 'run') return play?.setRun(isDown)
       if (!(action in WAY)) return
       const way = action as Way
@@ -343,7 +347,7 @@ function Game() {
       ro.disconnect()
     }
   }, [sideways, isNarrow, shown.isReady])
-  const pad = usePad(PAD, onHold, zone)
+  const pad = usePad(shown.drives ? DRIVING_PAD : PAD, onHold, zone)
 
   // The world under a finger or the mouse.
   const pointOf = (e: React.PointerEvent) => {
@@ -428,6 +432,16 @@ function Game() {
             <div className={WORN} />
           </Meter>
         </div>
+        {shown.drives && (
+          <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
+            <Meter label="车况" icon={Car01Icon} className="text-slate-200" share={shown.drives.health} tipSide={isColumn ? 'left' : 'top'} details={<Details name="车况" facts={[['当前', percentOf(shown.drives.health)]]} />}>
+              <div className={cn(FILL, 'bg-slate-300 transition-[width] duration-150 ease-out')} />
+            </Meter>
+            <Meter label="油量" icon={BarrelIcon} className="text-sky-300" share={shown.drives.fuel} tipSide={isColumn ? 'left' : 'top'} details={<Details name="油量" facts={[['当前', percentOf(shown.drives.fuel)]]} />}>
+              <div className={cn(FILL, 'bg-sky-400 transition-[width] duration-500 ease-out')} />
+            </Meter>
+          </div>
+        )}
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
@@ -679,6 +693,8 @@ function Meter({ label, icon, iconRef, barRef, className, share = 1, details, ti
     </Tip>
   )
 }
+
+const percentOf = (share: number) => `${Math.ceil(share * 100)}%`
 
 /** How often the numbers of an open tip are read (ms). */
 const TIP_EVERY_MS = 200
