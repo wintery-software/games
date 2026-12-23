@@ -7,6 +7,7 @@
 
 import { CHUNK, CHUNK_CELLS, cornerOf, HEIGHT, inChunk, ROOMS_X, SIZE } from './grid'
 import { cellOf } from './kinds'
+import type { ZombieKind } from './zombies'
 
 /** From one room to the next, and how far in from its place's corner a room begins (cells). */
 const PITCH = 128
@@ -50,6 +51,8 @@ export type RoomPlan = {
   isSafe: boolean
   /** Each player has one of their own, alone in it. (Else whoever is in it is in the same one.) */
   isPrivate: boolean
+  /** So much health comes back to who is in it, in a second. */
+  heals?: number
   /** Its lamps: bright, warm, or hardly any. */
   light: 'bright' | 'warm' | 'dim'
 }
@@ -67,6 +70,8 @@ export type Place = {
   /** Of which kinds the ways in are: a door, unless told. */
   by?: ('door' | 'gate' | 'garage' | 'dock')[]
   doors?: { x: number; z: number; faces: Side; w: number }[]
+  /** The zombies in it, once someone comes in: so many, somewhere from the least to the most, and what share of them is of each kind. */
+  haunt?: { n: readonly [least: number, most: number]; kinds: Partial<Record<ZombieKind, number>> }
 }
 
 /** The room someone is in: which building's, and where it lies. */
@@ -113,6 +118,17 @@ export function fixtureNear(plan: RoomPlan, slot: number, at: { x: number; z: nu
   return best
 }
 
+/** Whether one may stand on a cell of a room: from its corner. */
+export const isFreeIn = (plan: RoomPlan, x: number, z: number) => x >= 0 && z >= 0 && x < plan.w && z < plan.d && !plan.walls.some((a) => isOver(a, x, z)) && !plan.fixtures.some((f) => !f.isFlat && isOver(f, x, z))
+const isOver = (a: Area, x: number, z: number) => x >= a.x && x < a.x + a.w && z >= a.z && z < a.z + a.d
+/** The free cells at least so far from the door. */
+export function cellsFarIn(plan: RoomPlan, far: number): [x: number, z: number][] {
+  const way = doorway(plan)
+  const cells: [number, number][] = []
+  for (let x = 0; x < plan.w; x++) for (let z = 0; z < plan.d; z++) if (isFreeIn(plan, x, z) && farFrom(way, x + 0.5, z + 0.5) >= far) cells.push([x, z])
+  return cells
+}
+
 const SOLID = cellOf('stone')
 /** A square of a room's as cells: only what is stood on and walked into, never drawn. */
 export function roomChunk(plan: RoomPlan, slot: number, c: number): Uint16Array {
@@ -120,11 +136,10 @@ export function roomChunk(plan: RoomPlan, slot: number, c: number): Uint16Array 
   const [x0, z0] = cornerOf(c)
   const o = originOf(slot)
   const way = doorway(plan)
-  const isOver = (a: Area, x: number, z: number) => x >= a.x && x < a.x + a.w && z >= a.z && z < a.z + a.d
   for (let dx = 0; dx < CHUNK; dx++)
     for (let dz = 0; dz < CHUNK; dz++) {
       const [x, z] = [x0 + dx - o.x, z0 + dz - o.z]
-      const isOpen = isOver(way, x, z) || (isOver({ x: 0, z: 0, w: plan.w, d: plan.d }, x, z) && !plan.walls.some((a) => isOver(a, x, z)) && !plan.fixtures.some((f) => !f.isFlat && isOver(f, x, z)))
+      const isOpen = isOver(way, x, z) || isFreeIn(plan, x, z)
       const column = inChunk(dx, 0, dz)
       cells.fill(SOLID, column, column + (isOpen ? FLOOR_Y : Math.min(HEIGHT, FLOOR_Y + TALL)))
     }

@@ -73,11 +73,6 @@ const table: Make = (b, w, d) => {
   b.box(0.5, 0.04, 0.5, STEEL_DARK, 0, 0, 0, 0, 0)
   for (const x of [-1, 1]) b.box(0.4, 0.44, 0.38, '#8c3a32', x * (w / 2 - 0.25), 0, d / 2 - 0.2, 0, 0)
 }
-const chair = (b: Builder) => {
-  b.box(0.44, 0.05, 0.44, BLUE, 0, 0.44, 0, 0, 0)
-  b.box(0.44, 0.45, 0.05, BLUE, 0, 0.5, -0.2, 0, 0)
-  for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(0.035, 0.44, 0.035, STEEL, x * 0.18, 0, z * 0.18, 0, 0)
-}
 const tyre = (b: Builder, x: number, y: number, z: number) => (b.tube('#1f2124', x, y + 0.11, z, 0.33, 0.22), b.tube('#3b3f44', x, y + 0.115, z, 0.17, 0.225))
 
 const MODELS: Record<string, Make> = {

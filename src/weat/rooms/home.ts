@@ -34,6 +34,7 @@ export const HOME: RoomPlan = {
   ],
   isSafe: true,
   isPrivate: true,
+  heals: 0.4,
   light: 'warm',
 }
 

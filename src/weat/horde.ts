@@ -194,6 +194,12 @@ export class Horde {
   clear(p: Point, r: number) {
     for (const z of [...this.all.values()]) if (Math.hypot(z.x - p.x, z.z - p.z) < r) this.drop(z)
   }
+  /** Those `isOne` says let go; who they were. */
+  clearIf(isOne: (z: Zombie) => boolean) {
+    const gone = [...this.all.values()].filter(isOne)
+    for (const z of gone) this.drop(z)
+    return gone
+  }
   /** A noise: those who hear it come to see. */
   noise(p: Point & { id: string }, r: number) {
     for (const z of this.all.values()) if (Math.hypot(z.x - p.x, z.z - p.z) < r) this.know(z, p.id)

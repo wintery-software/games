@@ -9,6 +9,7 @@ import type { Line } from './land'
 import { TONES } from './model'
 import STREETS from './streets.json'
 import { farTone } from './tiles'
+import { FIRST_WAY } from './turning'
 
 type Tone = readonly number[]
 const WATER: Tone = [47, 134, 168]
@@ -158,6 +159,8 @@ export class LandMap {
 const NORTH = turned(0, -1)
 /** How far the whole map is turned: north is up on it. */
 export const NORTH_UP = -Math.atan2(NORTH[0], -NORTH[1])
+/** How far the camera is turned (turning.ts) with north up in the picture. */
+export const NORTH_TURN = NORTH_UP - FIRST_WAY
 /** How far the small one is, the camera having been turned so far. */
 export const mapTurnOf = (cameraTurn: number) => Math.PI / 4 + cameraTurn
 /** So far along x and z, on a map turned so: right and down. And back. */

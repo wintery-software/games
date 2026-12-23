@@ -97,7 +97,7 @@ export default function Weat() {
   const heart = useRef<HTMLSpanElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, claims: null, shows: {} })
   const [slots, setSlots] = useState(loadHotbar)
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -345,7 +345,7 @@ export default function Weat() {
         ),
         sideways: (
           <>
-            {bar('w-24 grid-cols-2', true)}
+            {bar('w-26 grid-cols-2', true)}
             {!pad.isShown && (
               <div className="flex gap-2">
                 {!RULES.isBuildable && (
@@ -368,7 +368,8 @@ export default function Weat() {
             {pad.bottomRight?.upright}
           </div>
         ),
-        sideways: pad.bottomRight?.sideways,
+        // (Side by side, as wide as the hotbar over them: the column has no room for one over the other.)
+        sideways: pad.bottomRight && <div className="[&>div]:flex-row-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>,
       }}
       footAlign={isNarrow ? 'under' : 'end'}
       menu={
@@ -425,7 +426,7 @@ export default function Weat() {
       {play && shown.isReady && (
         <Minimap
           play={play}
-          className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 size-40 max-sm:size-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+96px+12px)] landscape-phone:size-24"
+          className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 size-40 max-sm:size-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:size-24"
           onOpen={() => setIsMapOpen(true)}
           onNorth={() => play.faceNorth()}
         />

@@ -33,7 +33,7 @@ export const SITES: readonly Site[] = [
   { id: 'att', room: 'office', name: 'AT&T', area: 'AT&T', haunt: some },
   { id: 'city-lights', room: 'office', name: 'City Lights Limousines', area: 'City Lights Limousines', haunt: few },
   { id: 'bank', room: 'bank', name: '美国银行', doors: [{ x: 598.5, z: 989, faces: 'north', w: 4 }], haunt: some },
-  { id: 'dental', room: 'clinic', name: 'Coleman 牙科诊所', doors: [{ x: 391.5, z: 510, faces: 'north', w: 3 }], haunt: few },
+  { id: 'dental', room: 'clinic', name: 'Coleman 牙科诊所', doors: [{ x: 408.9, z: 539.5, faces: 'east', w: 3.6 }], haunt: few },
   { id: 'si-bone', room: 'clinic', name: 'SI-BONE 医疗器械', doors: [{ x: 862.5, z: 917, faces: 'south', w: 4 }], haunt: some },
   { id: 'airfield', room: 'store', name: 'Airfield Supply', area: 'Airfield Supply Company', haunt: some },
 ]
