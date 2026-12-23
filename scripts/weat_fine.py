@@ -476,8 +476,9 @@ class Fine:
                     for c in convex(p):
                         at = [place(u, v) for u, v in c]
                         uv = [(u / step - i, v / step - k) for u, v in c]
-                        a, b, d = (np.array(q) for q in at[:3])
-                        if np.cross(b - a, d - a) @ np.array(out) < 0: at, uv = at[::-1], uv[::-1]
+                        # (By all its points: the first of them may lie on one line.)
+                        ring = np.array(at)
+                        if np.cross(ring, np.roll(ring, -1, 0)).sum(0) @ np.array(out) < 0: at, uv = at[::-1], uv[::-1]
                         mid = np.mean(at, 0)
                         cell = under(mid[0], mid[2])
                         if cell: self.slopes.append((self.tones[tone], at, uv, cell))

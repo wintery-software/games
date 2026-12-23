@@ -15,7 +15,7 @@ from shapely.ops import unary_union
 
 from weat_fine import CHUNK, HEIGHT, SIDES, STEP, convex, coverage, polygons
 
-FLOOR, ROOF = 12, 15
+FLOOR, ROOF, GROUND = 12, 15, 16
 # The way under the tracks, from side to side.
 WEST, EAST = 482, 487
 # The strip of red slabs down its middle.
@@ -51,20 +51,20 @@ def regions():
     put('bed', rest.intersection(box(490, 850, 495, 870)), level_at(14), 'mulch')
     put('bed', rest.intersection(box(495, 850, 498, 870)), level_at(15), 'mulch')
     # ── Between the tracks ──
-    far = [(449.6, 827.2), (450.4, 826.6), (452, 826.2), (454, 825.8), (458, 825.4), (460, 825.2), (464, 824.8), (468, 824.4), (472, 824.1), (476, 823.7), (480, 823.2), (484, 822.8), (488, 822.5), (492, 822.3), (498.5, 822.3)]
-    middle = [(453.5, 827.5), (456, 827.3), (460, 827), (464, 826.5), (470, 826), (476, 825.5), (480, 825.1), (487, 824.6), (490, 824.3), (498.5, 824.2)]
+    far = [(449.6, 827.2), (450.4, 826.6), (452, 826.2), (454, 825.8), (458, 825.4), (460, 825.2), (464, 824.8), (468, 824.4), (472, 824.1), (476, 823.7), (480, 823.2), (484, 822.8), (488, 822.5), (492, 822.3), (501, 822.3)]
+    middle = [(453.5, 827.5), (456, 827.3), (460, 827), (464, 826.5), (470, 826), (476, 825.5), (480, 825.1), (487, 824.6), (490, 824.3), (501, 824.2)]
     near = [(449.6, 829.2), (453, 829.2), (456, 829.1), (460, 828.8), (466, 828.6), (472, 828.3), (478, 827.8), (480, 827.6), (490, 827.6)]
-    put('stairs', Polygon([(490, 824.3), (498.5, 824.2), (498.5, 827.1), (490, 827.1)]), along((490, 12), (493, 13.5), (495, 14), (498.5, 16)), 'walk')
+    put('stairs', Polygon([(490, 824.3), (501, 824.2), (501, 827.1), (490, 827.1)]), along((490, 12), (493, 13.5), (495, 14), (501, 17)), 'walk')
     put('court', between([p for p in middle if 480 <= p[0] <= 490], [(480, 827.6), (490, 827.6)]), level_at(FLOOR), 'underFloor')
     put('ramp', between([p for p in middle if p[0] <= 480], [p for p in near if 453 <= p[0] <= 480]), along((453, 13.7), (456, 13.55), (480, FLOOR)), 'walk', True)
-    put('ramp', between(far, [(449.6, 829.2), (453, 829.2), *middle]), along((450, 13.7), (453, 13.75), (460, 14.2), (470, 15), (480, 15.6), (488, 15.85), (495, 16), (498.5, 16)), 'walk', True)
+    put('ramp', between(far, [(449.6, 829.2), (453, 829.2), *middle]), along((450, 13.7), (453, 13.75), (460, 14.2), (470, 15), (480, 15.6), (488, 15.9), (501, 17)), 'walk', True)
     # ── Brokaw Road's side ──
     upper = [(421, 796.6), (424, 797), (426, 797.4), (429, 797.4), (432, 796.9), (435, 796.4), (438, 795.9), (441, 795.4), (444, 794.8), (447, 794.4), (450, 794), (453, 793.7), (456, 793.4), (459, 793), (468, 792.7), (478, 792.4)]
     lower = [(421, 800), (429, 800), (432, 799.9), (435, 799.7), (438, 798.6), (441, 797.8), (444, 797.3), (447, 796.9), (450, 796.8), (453, 796.2), (456, 795.9), (465, 796), (474, 796.2), (478, 796.4)]
     put('court', Polygon([(478, 792.4), (485.8, 792.4), (487, 793.6), (487, 798), (478, 798)]), level_at(FLOOR), 'underFloor')
     put('ramp', between(upper, lower), along((421, 16), (426, 15.55), (429, 15.4), (438, 14.7), (447, 14), (456, 13.4), (468, 12.55), (478, FLOOR)), 'walk', True)
     bank = [(447, 796.9), (450, 798.7), (456, 798.6), (466, 798.4), (474, 798.2), (478, 798)]
-    for x0, x1, y in ((470, 478, 13.5), (458, 470, 14.5), (446, 458, 15)): put('cobbles', between([(447, 796.9), (478, 796)], bank).intersection(box(x0, 780, x1, 800)), level_at(y), 'roofTan')
+    for x0, x1, y in ((470, 478, 13.5), (458, 470, 14.5), (446, 458, 15)): put('cobbles', between([p for p in lower if p[0] >= 447], bank).intersection(box(x0, 780, x1, 800)), level_at(y), 'roofTan')
     # Each less those before it, on the grid its points are kept on.
     over = Polygon()
     for r in out:
@@ -73,6 +73,16 @@ def regions():
     # (It goes on under the platform's ramp.)
     under = shapely.difference(box(WEST, 798, EAST, 852.3), unary_union([r['shape'] for r in out if r['name'] == 'court']), grid_size=1 / STEP)
     return out, over, under
+
+def cleared():
+    """Where the ground beside it has no path of its own: all along it, but where its ways come up."""
+    _, pit, _ = regions()
+    return pit.buffer(2.5).difference(unary_union([box(499.5, 850, 506, 861), box(498, 820, 506, 829), box(412, 790, 422, 803)]))
+
+def round_it(new):
+    """The ground beside it is level: the lidar sees it slope down into the way, and it ends at a wall."""
+    s, c = coverage(regions()[1].buffer(8))
+    new[s] = np.where(c >= 0.5, np.maximum(new[s], GROUND), new[s])
 
 def make(fine, cells, lines, meta, level, tools):
     """Digs it and draws it. Gives back how high the ground's corners are where it slopes (and where it does not: nan)."""
@@ -121,6 +131,14 @@ def make(fine, cells, lines, meta, level, tools):
         if not c[ROOF] >> 11: c[ROOF] = concrete
     lamps = [(484, z) for z in range(800, 852, 4) if ways[484, z]]
     for x, z in lamps: cells[x, z, ROOF - 1] = tools['lamp']
+    # (The map's own walls and fences along it are told here.)
+    shapely.prepare(pit)
+    for x in range(x0, x1):
+        for z in range(z0, z1):
+            if owner[x, z] >= 0 or pit.distance(Point(x + 0.5, z + 0.5)) > 3: continue
+            y = math.ceil(ground[x, z])
+            c = cells[x, z, y:y + 3]
+            c[np.isin(c & 63, (tones.cells['wall'] & 63, tools['cell']('concrete') & 63, tools['cell']('steel') & 63)) & ((c >> 6 & 7) != 2)] = 0
     # (What is beside it is a wall: of concrete all the way down.)
     hidden = {}
     def face(x, z, y, inside):
@@ -363,7 +381,7 @@ def treads(fine, parts, top, owner):
         ys = {x: top[(x, row)] for x in range(math.floor(x0), math.ceil(x1)) if (x, row) in top and owner[x, row] == i}
         for x, y in ys.items():
             s = (x, math.ceil(y) - 1, row)
-            rise = ys.get(x + 1, 16) - y
+            rise = ys.get(x + 1, y) - y
             fine.box(x + 0.02, mid, y - 0.02, 0.07, z1 - z0 - 0.02, 0.035, 'trimYellow', 0, s)
             for k in range(1, 3 if rise > 0.1 else 1):
                 w = 1 - k / 3

@@ -68,6 +68,53 @@ export function buildingAt(topAt: (x: number, z: number) => number, x: number, z
   return { columns, foot: round.length ? round[round.length >> 1] : 0 }
 }
 
+/** How far under the ground a way made with the land has to be, to be seen into; and how far of it is, from the player (units). */
+const SUNK_H = 1.2
+const WAY_REACH = 36
+/** How far they go, and how far the camera turns, before it is found again. */
+const WAY_AGAIN = 5
+const WAY_TURN = Math.cos(0.12)
+
+/**
+ * The columns of a way under the ground (a passage, with its stairs and ramps) round one who stands in it at `foot`, and
+ * those toward the camera (`d`) that hide its floor: as far as one can walk with the ground, `ground` high, still well over it.
+ */
+export function wayAt(grid: Pick<Grid, 'get'>, me: { x: number; z: number }, foot: number, ground: number, d: { x: number; y: number; z: number }) {
+  const heightAt = (x: number, y: number, z: number) => {
+    const cell = grid.get(x, y, z)
+    return isGrowth(kindOf(cell)) ? 0 : heightOf(cell)
+  }
+  /** The floor in a column no more than a step from `y`, with room to stand on it. */
+  const floorAt = (x: number, z: number, y: number) => {
+    for (let f = Math.floor(y) + 1; f >= Math.floor(y) - 1; f--) {
+      const h = heightAt(x, f - 1, z)
+      if (!h || heightAt(x, f, z) || heightAt(x, f + 1, z)) continue
+      return Math.abs(f - 1 + h - y) <= 1 ? f - 1 + h : null
+    }
+    return null
+  }
+  const [x0, z0] = [Math.floor(me.x), Math.floor(me.z)]
+  const met = new Map([[x0 * SIZE + z0, foot]])
+  const columns = new Set<number>()
+  const flat = Math.hypot(d.x, d.z) || 1
+  for (const [i, y] of met) {
+    const [x, z] = [Math.floor(i / SIZE), i % SIZE]
+    const far = ((ground + 1 - y) * flat) / Math.max(0.2, d.y)
+    for (let s = 0; s <= far; s += 0.7) {
+      const [cx, cz] = [Math.floor(x + 0.5 + (d.x / flat) * s), Math.floor(z + 0.5 + (d.z / flat) * s)]
+      if (cx >= 0 && cz >= 0 && cx < SIZE && cz < SIZE) columns.add(cx * SIZE + cz)
+    }
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const [nx, nz] = [x + dx, z + dz]
+      const n = nx * SIZE + nz
+      if (nx < 0 || nz < 0 || nx >= SIZE || nz >= SIZE || met.has(n) || Math.hypot(nx - x0, nz - z0) > WAY_REACH) continue
+      const floor = floorAt(nx, nz, y)
+      if (floor !== null && floor <= ground - 0.75) met.set(n, floor)
+    }
+  }
+  return [...columns]
+}
+
 export class Veil {
   /** Which building stands in each column: 0, none; or its place in `built`. */
   private at = new Uint8Array(SPAN * SPAN)
@@ -95,6 +142,8 @@ export class Veil {
   private lookedAt = -1
   private foot = 0
   private isStale = true
+  /** Where the way under the ground that is seen into was found from; null while there is none. */
+  private way: { x: number; z: number; d: T.Vector3 } | null = null
   /** How many times the land has changed. */
   private landAt = 0
 
@@ -136,7 +185,7 @@ export class Veil {
         if (Math.abs(me.y - this.foot) > 0.9) this.isStale = true
         this.foot = me.y
       }
-      this.uniforms.veilStorey.value.set(this.foot, this.ceilingOver(me, grid))
+      this.uniforms.veilStorey.value.set(this.foot, this.ceilingOver(me, grid, this.isSunk(me, grid, ground)))
       if (this.time - this.lookedAt > LOOK_EVERY_S) {
         this.lookedAt = this.time
         this.look(me, this.toCamera, right, grid, topAt, crowns(), isMet, ground)
@@ -221,20 +270,28 @@ export class Veil {
     g.setAttribute('cap', new T.Float32BufferAttribute(cap, 1))
   }
 
-  private ceilingOver(me: Place, grid: Grid) {
+  /** Whether they are in a way under the ground that was made with the land, and not in a hole someone dug. */
+  private isSunk(me: Place, grid: Grid, ground: number) {
+    return ground - this.foot > SUNK_H && toneOf(grid.get(Math.floor(me.x), Math.ceil(this.foot) - 1, Math.floor(me.z))) > 0
+  }
+  /** (In a way under the ground, where it is open to the sky, what is behind them is all there.) */
+  private ceilingOver(me: Place, grid: Grid, isSunk: boolean) {
     const most = this.foot + STOREY_H
     for (let y = Math.floor(this.foot + PLAYER_H); y < Math.min(HEIGHT, most); y++) {
       const cell = grid.get(Math.floor(me.x), y, Math.floor(me.z))
       if (heightOf(cell) && !isGrowth(kindOf(cell))) return y
     }
-    return most
+    return isSunk ? HEIGHT : most
   }
 
   private look(me: Place, d: T.Vector3, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: Iterable<Crown>, isMet: (p: Place, d: Place) => boolean, ground: number) {
     // (From the bottom of a pit all the ground stands over them: it is no building, nor are the buildings on it one with it.)
     const least = Math.max(this.foot, ground) + LEAST_H
+    const isSunk = this.isSunk(me, grid, ground)
+    if (this.way && (!isSunk || Math.hypot(me.x - this.way.x, me.z - this.way.z) > WAY_AGAIN || this.way.d.dot(d) < WAY_TURN)) this.isStale = true
     const was = this.isStale ? { at: this.at.slice(), buildings: [...this.buildings] } : null
     if (was) this.at.fill(0), this.buildings.fill(null)
+    if (was) this.way = null
     this.isStale = false
     let isHidden = false
     const points = POINTS.map(([y, side]) => ({ x: me.x + right.x * side, y: me.y + y, z: me.z + right.z * side }))
@@ -246,6 +303,7 @@ export class Veil {
         const kind = kindOf(grid.get(x, y, z))
         if (isGrowth(kind) && !isCar(kind)) return false
         if (isMain) isHidden = true
+        if (isSunk && !isCar(kind)) this.seeWay(me, d, ground, grid, was)
         if (isCar(kind) || kind === 'dirt' || kind === 'sand' || topAt(x, z) < least) return false
         this.see(x, z, least, me, grid, topAt, was)
         return false
@@ -304,6 +362,18 @@ export class Veil {
     const { columns } = found
     // (What of it is lower than their feet hides nothing of them: it stays.)
     this.buildings[i] = { columns, foot: this.floorOf({ columns, foot: Math.max(found.foot, this.foot) }, grid), k: was?.buildings[was.at[slotOf(x, z)]]?.k ?? 0, seenAt: this.time }
+    this.fill(i, columns)
+  }
+  /** Sees into the way under the ground they are in: from its floor up before them, and from its ceiling up behind. */
+  private seeWay(me: Place, d: T.Vector3, ground: number, grid: Grid, was: { at: Uint8Array; buildings: (Building | null)[] } | null) {
+    const slot = slotOf(Math.floor(me.x), Math.floor(me.z))
+    const here = this.buildings[this.at[slot]]
+    if (here) return void (here.seenAt = this.time)
+    const i = this.buildings.indexOf(null, 1)
+    if (i < 0) return
+    this.way = { x: me.x, z: me.z, d: d.clone() }
+    const columns = wayAt(grid, me, this.foot, ground, d)
+    this.buildings[i] = { columns, foot: this.foot, k: was?.buildings[was.at[slot]]?.k ?? 0, seenAt: this.time }
     this.fill(i, columns)
   }
   private fill(i: number, columns: number[]) {
