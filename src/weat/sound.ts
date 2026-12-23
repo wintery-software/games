@@ -63,6 +63,8 @@ export const WAYS: Record<Sound, Way> = {
   strike: { gain: 0.5, heard: 18 },
   'swing-blade': { gain: 0.17, heard: 12 },
   'strike-blade': { gain: 0.36, heard: 18 },
+  'swing-fist': { gain: 0.15, heard: 10 },
+  'strike-fist': { gain: 0.42, heard: 16 },
   slain: { gain: 0.5, heard: 20 },
   spit: { gain: 0.3, heard: 20 },
   burst: { gain: 0.6, heard: 34 },
