@@ -1369,7 +1369,7 @@ export class Play {
   }
   /** The thing at a point of the page, or the door: not one seen from behind, through its wall, unless it is at hand. */
   private pick(x: number, y: number, slackPx = 0): Fixture | null {
-    const id = this.stage.thingAt(x, y, slackPx)
+    const id = this.stage.thingAt(x, y, slackPx, this.me ?? undefined)
     const thing = id && (this.room ? this.room.plan.fixtures : [...this.doorsNear, ...(this.near ? [this.near] : [])]).find((f) => f.id === id)
     if (!thing) return null
     const door = this.doorOf(thing)
@@ -1403,7 +1403,7 @@ export class Play {
   private thingOnPage(id: string) {
     const [, part, car] = CAR_PART.exec(id) ?? []
     const c = part && this.cars.get(+car)
-    if (!c) return this.stage.thingOnPage(id)
+    if (!c) return this.stage.thingOnPage(id, this.me ?? undefined)
     const { x, y, z, high } = partPlace(c, part as 'seat' | 'trunk')
     return { ...this.stage.toPage(x, y + high * 0.7, z), top: this.stage.toPage(x, y + high + 0.15, z).y }
   }

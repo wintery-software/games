@@ -223,8 +223,10 @@ const DOOR_T = 0.08
 /** From where one comes into a room back to its door (m). */
 const EXIT_BACK = 1.13
 const doorGeometry = ({ x, y, z, w, h, turn }: DoorAt) => new T.BoxGeometry(w, h, DOOR_T).rotateY(turn).translate(x, y + h / 2, z)
+/** A thing longer than that is named where one is at it, not at its middle (m). */
+const LONG = 3.2
 /** Something there is something to do with: its shape, for its outline, and where it is. `hung`: what of it hangs on a wall, seen only with that. */
-type Thing = { mesh: T.Mesh; box: T.Box3; hung?: { mesh: T.Mesh; side: Side } }
+type Thing = { mesh: T.Mesh; box: T.Box3; /** Of each of its pieces, where it is several. */ parts?: readonly T.Box3[]; hung?: { mesh: T.Mesh; side: Side } }
 
 export class Stage {
   readonly scene = new T.Scene()
@@ -645,8 +647,9 @@ export class Stage {
       g.boundingSphere = box.getBoundingSphere(new T.Sphere())
       return g
     }
-    for (const [id, { own, hung }] of parts) {
+    for (const [id, { own, parts: pieces, hung }] of parts) {
       const thing = this.addThing(id, partOf(all, own))
+      if (pieces.length > 1) thing.parts = pieces.map((points) => partOf(all, points).boundingBox!)
       if (!hung) continue
       const part = this.thingMesh(partOf(outer.find((w) => w.side === hung.side)!.mesh.geometry, hung.own))
       thing.mesh.add(part)
@@ -699,7 +702,7 @@ export class Stage {
     return thing
   }
   /** The thing there is something to do with at a point of the page; or, by a finger, that is not so fine, the nearest no farther off than `slackPx`. */
-  thingAt(px: number, py: number, slackPx = 0): string | null {
+  thingAt(px: number, py: number, slackPx = 0, by?: { x: number; z: number }): string | null {
     const { o, d } = this.ray(px, py)
     const ray = new T.Raycaster(o, d)
     ray.layers.set(THING_LAYER)
@@ -711,17 +714,20 @@ export class Stage {
     if (best || !slackPx) return best
     least = slackPx
     for (const id of this.things.keys()) {
-      const at = this.thingOnPage(id)!
+      const at = this.thingOnPage(id, by)!
       const far = Math.hypot(at.x - px, at.y - py)
       if (far < least) [best, least] = [id, far]
     }
     return best
   }
-  /** Where the middle of such a thing is on the page (px), and the top of it. */
-  thingOnPage(id: string) {
-    const box = this.things.get(id)?.box
-    if (!box) return null
-    const { x, y, z } = box.getCenter(new T.Vector3())
+  /** Where the middle of such a thing is on the page (px), and the top of it: of a long one, or one of several pieces, what of it is before who is at it (`by`). */
+  thingOnPage(id: string, by?: { x: number; z: number }) {
+    const thing = this.things.get(id)
+    if (!thing) return null
+    const far = (b: T.Box3) => (by ? Math.hypot(Math.max(b.min.x - by.x, 0, by.x - b.max.x), Math.max(b.min.z - by.z, 0, by.z - b.max.z)) : 0)
+    const box = thing.parts?.reduce((a, b) => (far(b) < far(a) ? b : a)) ?? thing.box
+    const { x: middleX, y, z: middleZ } = box.getCenter(new T.Vector3())
+    const [x, z] = by ? ([['x', middleX], ['z', middleZ]] as const).map(([k, middle]) => (box.max[k] - box.min[k] > LONG ? T.MathUtils.clamp(by[k], box.min[k], box.max[k]) : middle)) : [middleX, middleZ]
     return { ...this.toPage(x, y, z), top: this.toPage(x, box.max.y, z).y }
   }
   /** Where one stands in a bath, under its shower, and the way they face then; null: there is no such bath. */

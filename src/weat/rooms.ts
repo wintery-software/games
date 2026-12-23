@@ -35,8 +35,9 @@ const INWARD: Record<Side, [x: number, z: number]> = { north: [0, 1], east: [-1,
  * Something that stands in a room, over whole cells: from its north-west corner, `w` along x and `d` along z.
  * `faces`: the side of the room its front is toward. `isFlat`: walked over (a rug). `does`: what one near it may do with it: the
  * name of an act (roomActs.ts) and of its panel (components/WeatRoom.tsx); `name`: as the button and the panel call it.
+ * `parts`: what it is made of, where it is several pieces used as one (`wholeOf`); it stands where they do, not between them.
  */
-export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: string; does?: string; isFlat?: boolean }
+export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: string; does?: string; isFlat?: boolean; parts?: readonly Fixture[] }
 
 export type RoomPlan = {
   /** How it looks: a set of models (roomModel.ts). */
@@ -107,6 +108,18 @@ type Area = { x: number; z: number; w: number; d: number }
 /** How far (x, z) is from an area of cells: 0 in it. */
 const farFrom = (a: Area, x: number, z: number) => Math.hypot(Math.max(a.x - x, 0, x - a.x - a.w), Math.max(a.z - z, 0, z - a.z - a.d))
 
+/** Several pieces that do the same, as one thing: outlined, named and used together, each drawn as it is. */
+export function wholeOf(id: string, name: string, parts: readonly Fixture[]): Fixture {
+  const [x, z] = [Math.min(...parts.map((p) => p.x)), Math.min(...parts.map((p) => p.z))]
+  const [w, d] = [Math.max(...parts.map((p) => p.x + p.w)) - x, Math.max(...parts.map((p) => p.z + p.d)) - z]
+  return { ...parts[0], id, name, x, z, w, d, parts }
+}
+/** The pieces a thing stands there as: itself, if it is one. */
+export const partsOf = (f: Fixture): readonly Fixture[] => f.parts ?? [f]
+const farFromThing = (f: Fixture, x: number, z: number) => Math.min(...partsOf(f).map((p) => farFrom(p, x, z)))
+/** Of its pieces, the one nearest to (x, z). */
+const nearestPart = (f: Fixture, x: number, z: number) => partsOf(f).reduce((a, b) => (farFrom(b, x, z) < farFrom(a, x, z) ? b : a))
+
 /** Where one stands, come in, and the way they face. */
 export function entryOf(plan: RoomPlan, slot: number): Point & { facing: number } {
   const { x, z } = originOf(slot)
@@ -123,7 +136,8 @@ export function isLeaving(plan: RoomPlan, slot: number, at: { x: number; z: numb
   return farFrom(doorway(plan), at.x - x, at.z - z) < USE_R + slack
 }
 /** Whether someone stands before a thing's face, not at its side. */
-const isBefore = (f: Fixture, x: number, z: number) => {
+const isBefore = (f: Fixture, x: number, z: number): boolean => {
+  if (f.parts) return isBefore(nearestPart(f, x, z), x, z)
   const isAcross = f.faces === 'north' || f.faces === 'south'
   if (isAcross ? x < f.x || x > f.x + f.w : z < f.z || z > f.z + f.d) return false
   return { north: z <= f.z, south: z >= f.z + f.d, west: x <= f.x, east: x >= f.x + f.w }[f.faces]
@@ -149,15 +163,18 @@ function isCrossed(a: Area, from: { x: number; z: number }, to: { x: number; z: 
 export function isInReach(plan: RoomPlan, slot: number, at: { x: number; z: number }, f: Fixture, slack = 0) {
   const o = originOf(slot)
   const from = { x: at.x - o.x, z: at.z - o.z }
-  if (farFrom(f, from.x, from.z) >= USE_R + slack) return false
-  const to = nearestOf(f, from.x, from.z)
-  return ![...plan.walls, ...(plan.thinWalls ?? [])].some((wall) => isCrossed(wall, from, to))
+  return partsOf(f).some((part) => {
+    if (farFrom(part, from.x, from.z) >= USE_R + slack) return false
+    const to = nearestOf(part, from.x, from.z)
+    return ![...plan.walls, ...(plan.thinWalls ?? [])].some((wall) => isCrossed(wall, from, to))
+  })
 }
 /** The way to face from (x, z) to look at a thing: at what of it is nearest. */
 export function facingTo(f: Fixture, slot: number, at: { x: number; z: number }) {
   const o = originOf(slot)
   const [x, z] = [at.x - o.x, at.z - o.z]
-  const to = farFrom(f, x, z) ? nearestOf(f, x, z) : { x: f.x + f.w / 2, z: f.z + f.d / 2 }
+  const part = nearestPart(f, x, z)
+  const to = farFrom(part, x, z) ? nearestOf(part, x, z) : { x: part.x + part.w / 2, z: part.z + part.d / 2 }
   return Math.atan2(to.x - x, to.z - z)
 }
 /** How far who faces `facing` is turned from an area, 0 to 1 (a quarter turn, or more): from what of it is nearest and from what is most before them, half each. */
@@ -176,14 +193,15 @@ export function fixtureNear(plan: RoomPlan, slot: number, at: { x: number; z: nu
   let [best, least]: [Fixture | null, number] = [null, Infinity]
   for (const f of plan.fixtures) {
     if (!f.does || !isInReach(plan, slot, at, f)) continue
-    const rank = farFrom(f, x, z) - (isBefore(f, x, z) ? BEFORE : 0) + (at.facing === undefined ? 0 : UNFACED * turnedFrom(f, x, z, at.facing))
+    const { facing } = at
+    const rank = farFromThing(f, x, z) - (isBefore(f, x, z) ? BEFORE : 0) + (facing === undefined ? 0 : UNFACED * Math.min(...partsOf(f).filter((p) => farFrom(p, x, z) < USE_R).map((p) => turnedFrom(p, x, z, facing))))
     if (rank < least) [best, least] = [f, rank]
   }
   return best
 }
 
 /** Whether one may stand on a cell of a room: from its corner. */
-export const isFreeIn = (plan: RoomPlan, x: number, z: number) => x >= 0 && z >= 0 && x < plan.w && z < plan.d && !plan.walls.some((a) => isOver(a, x, z)) && !plan.fixtures.some((f) => !f.isFlat && isOver(f, x, z))
+export const isFreeIn = (plan: RoomPlan, x: number, z: number) => x >= 0 && z >= 0 && x < plan.w && z < plan.d && !plan.walls.some((a) => isOver(a, x, z)) && !plan.fixtures.some((f) => !f.isFlat && partsOf(f).some((p) => isOver(p, x, z)))
 const isOver = (a: Area, x: number, z: number) => x >= a.x && x < a.x + a.w && z >= a.z && z < a.z + a.d
 /** The free cells at least so far from the door. */
 export function cellsFarIn(plan: RoomPlan, far: number): [x: number, z: number][] {

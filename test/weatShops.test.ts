@@ -8,7 +8,7 @@ import { GEAR_KINDS, HAND_SLOTS, isGear, newStack, PACK_SLOTS, stackOf } from '@
 import { Grid } from '@/weat/grid'
 import { bareLand, LAND_URL, readLand } from '@/weat/land'
 import type { ActHost } from '@/weat/roomActs'
-import { USE_R } from '@/weat/rooms'
+import { fixtureNear, originOf, partsOf, USE_R } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { SHOP_PLACES, SHOP_ROOMS, shelfIn } from '@/weat/rooms/shops'
 import { shopAct } from '@/weat/shopActs'
@@ -125,7 +125,7 @@ describe('the shops inside', () => {
         }
     }
     plan.walls.forEach((a, i) => fill(`wall${i}`, a))
-    plan.fixtures.forEach((f) => fill(f.id, f))
+    plan.fixtures.flatMap(partsOf).forEach((f) => fill(f.id, f))
     expect(new Set(plan.fixtures.map((f) => f.id)).size).toBe(plan.fixtures.length)
     const { side, at: from, w } = plan.door
     const start = { north: [from, 0], south: [from, plan.d - 1], west: [0, from], east: [plan.w - 1, from] }[side]
@@ -135,7 +135,7 @@ describe('the shops inside', () => {
       const [x, z] = c.split(',').map(Number)
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < plan.w && z + dz < plan.d && !taken.has(`${x + dx},${z + dz}`)) seen.add(`${x + dx},${z + dz}`)
     }
-    for (const f of plan.fixtures.filter((g) => g.does)) {
+    for (const f of plan.fixtures.filter((g) => g.does).flatMap((g) => partsOf(g)[0])) {
       // (Before its front.)
       const [x, z] = { north: [f.x + f.w / 2, f.z - 0.5], south: [f.x + f.w / 2, f.z + f.d + 0.5], west: [f.x - 0.5, f.z + f.d / 2], east: [f.x + f.w + 0.5, f.z + f.d / 2] }[f.faces]
       expect(seen.has(`${Math.floor(x)},${Math.floor(z)}`), f.id).toBe(true)
@@ -145,8 +145,14 @@ describe('the shops inside', () => {
   test('a shelf shows what stands on it, and the shop has some of that', () => {
     for (const { id, kind } of SHOPS) {
       const plan = planOf(id)
-      for (const f of plan.fixtures.filter((g) => g.does === 'shop' && shelfIn(g.id))) expect(goodsOf(kind).some((k) => shelfOf(k) === shelfIn(f.id)), `${id} ${f.id}`).toBe(true)
+      for (const f of plan.fixtures.flatMap(partsOf).filter((g) => g.does === 'shop' && shelfIn(g.id))) expect(goodsOf(kind).some((k) => shelfOf(k) === shelfIn(f.id)), `${id} ${f.id}`).toBe(true)
     }
+  })
+  test('the gun shop’s counter is one thing, all along it, and opens at no shelf of its own', () => {
+    const o = originOf(0)
+    const near = Array.from({ length: 14 }, (_, i) => fixtureNear(SHOP_ROOMS.guns, 0, { x: o.x + 3.5 + i, z: o.z + 31.5, facing: Math.PI })?.id)
+    expect(new Set(near)).toEqual(new Set(['counter']))
+    expect(shelfIn('counter')).toBeNull()
   })
   test('each has a way in from the land, and room to stand before it', () => {
     const land = bareLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))

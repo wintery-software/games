@@ -1,6 +1,6 @@
 // The shops still open (shops.ts), inside: each boarded up and barred, with its shelves to buy from.
 
-import type { Fixture, Place, RoomPlan, Side } from '../rooms'
+import { wholeOf, type Fixture, type Place, type RoomPlan, type Side } from '../rooms'
 import { SHELF_NAMES, type Shelf } from '../shops'
 
 /** Something that only stands there. */
@@ -9,7 +9,7 @@ export const thing = (kind: string, id: string, x: number, z: number, w: number,
 export const shelf = (kind: string, of: Shelf, id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `${of}-${id}`, kind, x, z, w, d, faces, name: SHELF_NAMES[of], does: 'shop' })
 /** A till, behind its bars: all the shop has. */
 const till = (id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `till-${id}`, kind: 'till', x, z, w, d, faces, name: '收银台', does: 'shop' })
-/** What is on a shelf, by its id; null: a till. */
+/** What is on a shelf, by its id; null: a till, or a counter of several shelves (all of a shop's goods are to be had at each). */
 export const shelfIn = (id: string): Shelf | null => {
   const of = id.split('-')[0]
   return Object.hasOwn(SHELF_NAMES, of) ? (of as Shelf) : null
@@ -24,11 +24,9 @@ const STATION: RoomPlan = {
   door: { side: 'south', at: 5, w: 2 },
   walls: [],
   fixtures: [
-    shelf('cooler', 'drink', 'cold', 0, 0, 3, 1, 'south'),
-    shelf('cooler', 'fresh', 'cold', 3, 0, 2, 1, 'south'),
+    wholeOf('coolers', '冷柜', [shelf('cooler', 'drink', 'cold', 0, 0, 3, 1, 'south'), shelf('cooler', 'fresh', 'cold', 3, 0, 2, 1, 'south')]),
     thing('pumpDesk', 'one', 6, 0, 4, 1, 'south'),
-    shelf('shelf', 'food', 'one', 2, 2, 4, 1, 'south'),
-    shelf('shelf', 'food', 'two', 2, 4, 4, 1, 'south'),
+    wholeOf('food-shelves', SHELF_NAMES.food, [shelf('shelf', 'food', 'one', 2, 2, 4, 1, 'south'), shelf('shelf', 'food', 'two', 2, 4, 4, 1, 'south')]),
     till('one', 9, 2, 1, 3, 'west'),
     shelf('stand', 'medicine', 'stand', 0, 2, 1, 1, 'east'),
     thing('extinguishers', 'one', 0, 4, 1, 1, 'east'),
@@ -61,13 +59,15 @@ const GUNS: RoomPlan = {
     ...Array.from({ length: 10 }, (_, i) => thing('lanes', `${i * 2 + 1}`, i * 3, RANGE_D, 3, 1, 'south')),
     ...[3, 13].map((x) => thing('gunBench', `${x}`, x, 26, 5, 1, 'north')),
     thing('brass', 'one', 21, 26, 1, 1, 'north'),
-    // The counter, and the wall behind it.
-    ...[2, 5, 8, 11].map((x) => shelf('gunwall', 'gun', `wall${x}`, x, 28, 3, 1, 'south')),
-    shelf('gunwall', 'weapon', 'wall14', 14, 28, 3, 1, 'south'),
-    shelf('showcase', 'gun', 'case', 3, 30, 4, 1, 'south'),
-    shelf('showcase', 'gun', 'case7', 7, 30, 4, 1, 'south'),
-    shelf('showcase', 'ammo', 'case', 11, 30, 4, 1, 'south'),
-    till('one', 15, 30, 2, 1, 'south'),
+    // The counter, and the wall behind it: one thing to who buys there.
+    wholeOf('counter', '柜台', [
+      shelf('showcase', 'gun', 'case', 3, 30, 4, 1, 'south'),
+      shelf('showcase', 'gun', 'case7', 7, 30, 4, 1, 'south'),
+      shelf('showcase', 'ammo', 'case', 11, 30, 4, 1, 'south'),
+      till('one', 15, 30, 2, 1, 'south'),
+      ...[2, 5, 8, 11].map((x) => shelf('gunwall', 'gun', `wall${x}`, x, 28, 3, 1, 'south')),
+      shelf('gunwall', 'weapon', 'wall14', 14, 28, 3, 1, 'south'),
+    ]),
     // What else is sold, and what is mended.
     thing('gridwall', 'one', 18, 28, 3, 1, 'south'),
     thing('gridwall', 'two', 21, 28, 3, 1, 'south'),
