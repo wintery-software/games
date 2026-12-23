@@ -104,6 +104,9 @@ describe('up again near where one fell', () => {
     const door = put((x0 + x1) / 2, (z0 + z1) / 2)
     const doors = doorsOf(land, PLACES).filter((d) => d.place === 'costco')
     expect(Math.min(...doors.map((d) => far(d, door)))).toBeLessThan(2.5)
+    // (The door nearest to there is on a deck, eight metres up.)
+    const alba = put(626.6, 559.38)
+    expect(grid.floorUnder(alba.x, alba.z, HEIGHT)).toBeLessThan(16)
     // (Any roof, wall or car: within reach of it, one can stand on the ground.)
     const rnd = seeded(9)
     for (let i = 0; i < 30; i++) {

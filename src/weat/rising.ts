@@ -112,8 +112,8 @@ function drawn(grid: Grid, roads: Roads, zombies: readonly Flat[], at: Flat, rnd
 const NEAR_MAX = 90
 const AS_IS_R = 3
 const MARK_CELLS = 3000
-/** A place marked on the map, moved to where one can come: out of a building to its door, if it has a way in, else to the nearest open ground. In small steps: it may take a second in all. */
-export function* reachableNear(grid: Grid, roads: Roads, doorOf: (at: Flat) => Flat | null, at: Flat): Generator<void, Flat> {
+/** A place marked on the map, moved to where one can come: out of a building to its nearest door, if it has a way in, else to the nearest open ground. In small steps: it may take a second in all. */
+export function* reachableNear(grid: Grid, roads: Roads, doorsOf: (at: Flat) => Point[], at: Flat): Generator<void, Flat> {
   const seen = new Set<string>()
   function* stands(x: number, z: number) {
     yield
@@ -131,8 +131,8 @@ export function* reachableNear(grid: Grid, roads: Roads, doorOf: (at: Flat) => F
       }
     if (best) return Math.hypot(best.x - at.x, best.z - at.z) < AS_IS_R ? at : best
     if (r === 1) {
-      const door = doorOf(at)
-      if (door) return door
+      // (Not one on a terrace or a deck, with no way up to it.)
+      for (const door of doorsOf(at)) if (yield* wayOut(grid, roads, door, new Set(), MARK_CELLS)) return door
     }
   }
   return at

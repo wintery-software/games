@@ -637,7 +637,7 @@ export class World {
     if (at && (!isFiniteAll(at.x, at.z) || !isInside(Math.floor(at.x), 0, Math.floor(at.z)))) return
     p.mark = at && { x: round(at.x), z: round(at.z) }
     this.marking.delete(p.id)
-    if (p.mark && this.land.roads.length) this.marking.set(p.id, reachableNear(this.grid, this.land.roads, this.indoors.outNear, p.mark)), this.moveMark(p)
+    if (p.mark && this.land.roads.length) this.marking.set(p.id, reachableNear(this.grid, this.land.roads, this.indoors.outsNear, p.mark)), this.moveMark(p)
     this.dirty.add(`player:${p.id}`)
     this.ownNew(p)
   }

@@ -63,14 +63,14 @@ export class Indoors {
     this.doors = doorsOf(land, PLACES)
   }
 
-  /** Where one stands before the nearest way into the building over a point of the land; null: there is none with a room. */
-  outNear = (at: { x: number; z: number }): { x: number; z: number } | null => {
+  /** Where one stands before each way into the building over a point of the land, the nearest first; none: it has no room. */
+  outsNear = (at: { x: number; z: number }) => {
     const farOf = (p: { x: number; z: number }) => Math.hypot(p.x - at.x, p.z - at.z)
     const ways = this.doors.filter((d) => {
       const { area } = placeOfId(d.place)!
       return !!area && isInArea(area, at.x, at.z)
     })
-    return ways.flatMap((d) => outOf(this.host.grid(), d) ?? []).sort((a, b) => farOf(a) - farOf(b))[0] ?? null
+    return ways.flatMap((d) => outOf(this.host.grid(), d) ?? []).sort((a, b) => farOf(a) - farOf(b))
   }
 
   planFor = (p: Here): RoomPlan | null => (p.inside && !p.isDown ? planOf(p.inside.place) : null)
