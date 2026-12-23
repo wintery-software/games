@@ -22,6 +22,7 @@ import { bareLand, type Land } from './land'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
 import { canReach } from './reach'
+import { riseNear } from './rising'
 import type { Turn } from './sandbox'
 import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, type GroundReader, type Pit, type Scar } from './scar'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
@@ -386,7 +387,7 @@ export class World {
         }
     return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
   }
-  /** Where a player comes in, and is up again after a fall. */
+  /** Where a player comes in. */
   private homeOf({ home }: Pick<Here, 'home'>) {
     if (home === null) return this.birthplace()
     const [x, z] = [this.land.roads[home][0] + 0.5, this.land.roads[home][1] + 0.5]
@@ -903,8 +904,9 @@ export class World {
     if (by) by.life.felled++, this.dirty.add(`player:${by.id}`)
     this.say(p.id, { t: 'fell', cause, life: { ...p.life, s: Math.floor(p.life.s) } })
     this.spill(p)
-    // (Kept as they will be: gone now, they come back where they came in.)
-    Object.assign(p, this.homeOf(p), { health: HEALTH_MAX, isMoving: false, isRunning: false, isDown: true, life: newLife(), effects: {}, stamina: rested() })
+    // (Kept as they will be, and where they will be up again; fallen in a room, near its door.)
+    const place = riseNear(this.grid, this.land.roads, [...this.horde.all.values()], p.inside?.out ?? p, this.rnd) ?? this.homeOf(p)
+    Object.assign(p, place, { health: HEALTH_MAX, isMoving: false, isRunning: false, isDown: true, life: newLife(), effects: {}, stamina: rested() })
   }
   /** A car runs into them: thrown, they are farther on at once than they could walk. */
   private ram(p: Here, damage: number, push: { x: number; z: number }) {
@@ -914,7 +916,8 @@ export class World {
   }
   private rise(p: Here) {
     p.isDown = false
-    this.placeAt(p, this.homeOf(p))
+    // (Something may have gone off there since.)
+    this.placeAt(p, this.nearTo(p))
     p.sparedUntil = this.time + SPARED_S
     this.horde.clear(p, SPARED_R)
     this.tellStamina(p)
