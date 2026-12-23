@@ -28,7 +28,14 @@ const perSecond = (v: number) => `每秒 ${+v.toFixed(2)}`
 /** Better or worse than of itself. */
 const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')
 
-export function PlayerDialog({ own, play, stamina, pictureOf, onPack }: { own: Own; play: Play; stamina: RefObject<Stamina>; pictureOf: PictureOf; onPack: () => void }) {
+type PlayerProps = { own: Own; play: Play; stamina: RefObject<Stamina>; pictureOf: PictureOf; onPack: () => void }
+/** The player's dialog. What is in it is there only while it is open. */
+export const PlayerDialog = (props: PlayerProps) => (
+  <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,680px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
+    <Player {...props} />
+  </GlassDialogContent>
+)
+function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
   const [{ left, most, isTired }, setStamina] = useState(stamina.current)
   useEffect(() => {
     const timer = setInterval(() => setStamina({ ...stamina.current }), READ_EVERY_MS)
@@ -46,7 +53,7 @@ export function PlayerDialog({ own, play, stamina, pictureOf, onPack }: { own: O
     return k in own.effects && health ? [[name, `每秒 ${signed(health, `${Math.abs(health)}`)}`]] : []
   })
   return (
-    <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,680px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
+    <>
       <DialogHead title="人物">
         <GlassButton size="md" onClick={onPack}>
           背包
@@ -75,7 +82,7 @@ export function PlayerDialog({ own, play, stamina, pictureOf, onPack }: { own: O
           <InHand own={own} isTired={isTired} pictureOf={pictureOf} />
         </div>
       </div>
-    </GlassDialogContent>
+    </>
   )
 }
 
