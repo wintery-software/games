@@ -64,49 +64,55 @@ export const swingingOf = (kind: GearKind | null): Swinging => {
   if (!gear || gear.is !== 'weapon') return 'jab'
   return kind === 'ram' ? 'thrust' : gear.isSharp || gear.most > 1 ? 'across' : 'down'
 }
-/** A swing's poses: drawn back, through, and on past it. The heavier, the slower and the more of the body goes with it. `isBack`: the other way than the last. */
+/**
+ * A swing's poses: drawn back, through, and on past it. The arm and the wrist do it: the trunk goes with it only a little,
+ * a heavy one's a little more, and the feet stay. `isBack`: the other way than the last.
+ */
 function swingOf(how: Swinging, kg: number, isBack: boolean): Beat[] {
   const heavy = min(1, kg / 4)
   const back = { s: 0.06 + heavy * 0.09, k: 46 - heavy * 14 }
   const through = { s: 0.12 + heavy * 0.05, k: 44 - heavy * 12 }
   const on = { s: 0.1 + heavy * 0.12, k: 16 }
+  /** How far the trunk turns either way, and bends into it (rad). */
+  const turn = 0.05 + heavy * 0.13
+  const bend = 0.05 + heavy * 0.2
   if (how === 'jab') {
     // (Right, then left.)
     const [a, b] = isBack ? (['L', 'R'] as const) : (['R', 'L'] as const)
     const side = isBack ? -1 : 1
     const guard = { [`arm${b}`]: 0.75, [`elbow${b}`]: 1.9, [`out${b}`]: -0.1 }
     return [
-      { ...back, pose: { ...guard, [`arm${a}`]: 0.35, [`elbow${a}`]: 2.1, [`out${a}`]: 0.15, chestYaw: -0.45 * side, hipYaw: -0.12 * side, hipY: -0.04 } },
-      { ...through, k: 58, pose: { ...guard, [`arm${a}`]: 1.5, [`elbow${a}`]: 0.05, [`out${a}`]: -0.18, chestYaw: 0.6 * side, hipYaw: 0.2 * side, chestPitch: 0.16, hipZ: 0.09, hipY: -0.05 } },
-      { ...on, pose: { ...guard, [`arm${a}`]: 1, [`elbow${a}`]: 1.3, chestYaw: 0.15 * side } },
+      { ...back, pose: { ...guard, [`arm${a}`]: 0.35, [`elbow${a}`]: 2.1, [`out${a}`]: 0.15, chestYaw: -0.1 * side } },
+      { ...through, k: 58, pose: { ...guard, [`arm${a}`]: 1.5, [`elbow${a}`]: 0.05, [`out${a}`]: -0.18, chestYaw: 0.14 * side, chestPitch: 0.08, hipZ: 0.03 } },
+      { ...on, pose: { ...guard, [`arm${a}`]: 1, [`elbow${a}`]: 1.3, chestYaw: 0.04 * side } },
     ]
   }
   if (how === 'thrust')
     return [
-      { ...back, pose: { armR: 0.1, elbowR: 1.35, armL: 0.5, elbowL: 1.1, outL: -0.5, grip: 2.9, chestYaw: -0.4, chestPitch: 0.02, hipZ: -0.08, hipY: -0.06 } },
-      { ...through, pose: { armR: 1.25, elbowR: 0.25, armL: 1.4, elbowL: 0.1, outL: -0.5, grip: 2.95, chestYaw: 0.2, chestPitch: 0.38, hipZ: 0.17, hipY: -0.1 } },
-      { ...on, pose: { armR: 0.9, elbowR: 0.6, armL: 1, elbowL: 0.5, outL: -0.5, grip: 2.9, chestPitch: 0.2, hipZ: 0.08 } },
+      { ...back, pose: { armR: 0.1, elbowR: 1.35, armL: 0.5, elbowL: 1.1, outL: -0.5, grip: 2.9, chestYaw: -0.12, chestPitch: 0, hipZ: -0.05, hipY: -0.04 } },
+      { ...through, pose: { armR: 1.25, elbowR: 0.25, armL: 1.4, elbowL: 0.1, outL: -0.5, grip: 2.95, chestYaw: 0.06, chestPitch: 0.24, hipZ: 0.1, hipY: -0.06 } },
+      { ...on, pose: { armR: 0.9, elbowR: 0.6, armL: 1, elbowL: 0.5, outL: -0.5, grip: 2.9, chestPitch: 0.14, hipZ: 0.05 } },
     ]
   // (Both hands to what is heavy.)
-  const both = (armL: number, elbowL: number, outL: number): Pose => (kg > 0.9 ? { armL, elbowL, outL } : { armL: 0.3, elbowL: 0.9, outL: 0.25 })
+  const both = (armL: number, elbowL: number, outL: number): Pose => (kg > 0.9 ? { armL, elbowL, outL } : { armL: 0.2, elbowL: 0.6, outL: 0.18 })
   if (how === 'across') {
     if (isBack)
       return [
-        { ...back, pose: { armR: 1.35, outR: -0.95, elbowR: 1.1, grip: 2.2, ...both(1.2, 0.8, 0.1), chestYaw: 0.75, hipYaw: 0.2, hipY: -0.03 } },
-        { ...through, pose: { armR: 1.3, outR: 1.05, elbowR: 0.1, grip: GRIP_OUT, ...both(1.1, 0.5, -0.6), chestYaw: -0.6, hipYaw: -0.2, chestPitch: 0.16, hipZ: 0.07, hipY: -0.05 } },
-        { ...on, pose: { armR: 0.95, outR: 1.15, elbowR: 0.35, grip: 2.3, chestYaw: -0.7, hipYaw: -0.15, chestPitch: 0.1 } },
+        { ...back, pose: { armR: 1.35, outR: -1.05, elbowR: 1.2, grip: 2, ...both(1.2, 0.9, 0.3), chestYaw: turn } },
+        { ...through, pose: { armR: 1.3, outR: 0.75, elbowR: 0.1, grip: GRIP_OUT, ...both(1.15, 0.35, -0.8), chestYaw: -turn, chestPitch: bend } },
+        { ...on, pose: { armR: 0.95, outR: 1, elbowR: 0.45, grip: 2.2, chestYaw: -turn, chestPitch: bend * 0.6 } },
       ]
     return [
-      { ...back, pose: { armR: 1.75, outR: 1, elbowR: 1.15, grip: 1.9, ...both(1.5, 0.9, -0.75), chestYaw: -0.8, hipYaw: -0.2, chestPitch: -0.05, hipY: -0.03 } },
-      { ...through, pose: { armR: 1.25, outR: -0.6, elbowR: 0.12, grip: GRIP_OUT, ...both(1.1, 0.3, -0.1), chestYaw: 0.65, hipYaw: 0.25, chestPitch: 0.22, hipZ: 0.09, hipY: -0.06 } },
-      { ...on, pose: { armR: 0.85, outR: -0.85, elbowR: 0.5, grip: 2.3, chestYaw: 0.75, hipYaw: 0.15, chestPitch: 0.14 } },
+      { ...back, pose: { armR: 1.6, outR: 1.1, elbowR: 1.2, grip: 1.8, ...both(1.4, 0.7, -0.95), chestYaw: -turn } },
+      { ...through, pose: { armR: 1.25, outR: -0.75, elbowR: 0.12, grip: GRIP_OUT, ...both(1.1, 0.5, 0.15), chestYaw: turn, chestPitch: bend } },
+      { ...on, pose: { armR: 0.85, outR: -0.95, elbowR: 0.6, grip: 2.2, chestYaw: turn, chestPitch: bend * 0.6 } },
     ]
   }
   const aside = isBack ? -1 : 1
   return [
-    { ...back, pose: { armR: 2.75, outR: 0.12 * aside, elbowR: 1.25, grip: 1.7, ...both(2.6, 1.1, -0.35), chestYaw: -0.4 * aside, chestPitch: -0.18, headPitch: 0.1, hipY: 0.01, hipZ: -0.04 } },
-    { ...through, pose: { armR: 0.95, outR: -0.25 * aside, elbowR: 0.1, grip: GRIP_OUT, ...both(0.95, 0.2, -0.45), chestYaw: 0.35 * aside, chestPitch: 0.36 + heavy * 0.12, headPitch: -0.2, hipZ: 0.08, hipY: -0.07 - heavy * 0.05 } },
-    { ...on, pose: { armR: 0.55, outR: -0.35 * aside, elbowR: 0.3, grip: 2.2, chestYaw: 0.3 * aside, chestPitch: 0.24 + heavy * 0.14, hipY: -0.05 } },
+    { ...back, pose: { armR: 2.6, outR: 0.12 * aside, elbowR: 1.25, grip: 1.7, ...both(2.5, 1.1, -0.35), chestYaw: -turn * aside, chestPitch: -bend * 0.4 } },
+    { ...through, pose: { armR: 0.95, outR: -0.15 * aside, elbowR: 0.1, grip: GRIP_OUT, ...both(0.95, 0.2, -0.45), chestYaw: turn * aside, chestPitch: bend, hipY: -heavy * 0.05 } },
+    { ...on, pose: { armR: 0.55, outR: -0.25 * aside, elbowR: 0.3, grip: 2.2, chestYaw: turn * aside, chestPitch: bend * 0.8, hipY: -heavy * 0.04 } },
   ]
 }
 /** A gun held out, so its barrel is level: the hand turns as much back as the arm goes up. */
@@ -167,6 +173,12 @@ function blowOf(kind: ZombieKind, what: Blow, s: number): Beat[] {
 const TURN_K = 15
 const STRIKE_TURN_K = 34
 const CARRY_K = 15
+/** A swing goes to one side of where they face by the arms, the trunk and the head: how much of the way each; as far as this at most (rad), as soon as this (1/s). */
+export const SWING_SIDE = 0.9
+const SIDE_ARMS = 0.8
+const SIDE_CHEST = 0.2
+const SIDE_HEAD = 0.5
+const SIDE_K = 30
 /** How soon it is out of what it did (1/s). */
 const LET_GO_K = 9
 /** What is done to it: how it springs back (1/s), and how soon that dies away (of 1: not at all past its rest). */
@@ -230,6 +242,10 @@ export class Motion {
   private beat = -1
   private beatS = 0
   private swings = 0
+  /** The way of the swing under way; null: none. How far to the left of the front the arms are for it (rad), and how fast that goes. */
+  private way: number | null = null
+  private side = 0
+  private sideV = 0
   private hold: Hold = 'none'
   private carried: Carried = { ...HANGS }
   private carriedV: Carried = { armR: 0, outR: 0, elbowR: 0, grip: 0, armL: 0, outL: 0, elbowL: 0, swayR: 0, swayL: 0 }
@@ -256,9 +272,10 @@ export class Motion {
   holds(hold: Hold) {
     this.hold = hold
   }
-  /** What they hold swung. */
-  swing(how: Swinging, kg: number) {
+  /** What they hold swung, that way (rad, in the world). */
+  swing(how: Swinging, kg: number, way: number) {
     this.play(swingOf(how, kg, this.swings++ % 2 === 1))
+    this.way = way
   }
   /** The gun they hold out, and its kick; let down again after so long (s). */
   shoot(s: number, kick: number) {
@@ -283,6 +300,7 @@ export class Motion {
   stop() {
     this.beats = []
     this.beat = -1
+    this.way = null
     this.isIn.fill(0)
   }
   /** Struck, the way (x, z) goes in the world, so hard (1: a good blow). */
@@ -306,6 +324,7 @@ export class Motion {
   }
   private play(beats: Beat[]) {
     this.beats = beats
+    this.way = null
     this.beat = -1
     this.beatS = 0
     this.next()
@@ -314,7 +333,7 @@ export class Motion {
     this.beat++
     this.isIn.fill(0)
     const b = this.beats[this.beat]
-    if (!b) return (this.beat = -1)
+    if (!b) return (this.way = null), (this.beat = -1)
     this.isActing = true
     for (const n in b.pose) {
       const i = J[n as Joint]
@@ -339,13 +358,14 @@ export class Motion {
     const p = this.pose
     const facing = p[J.hipYaw] + p[J.chestYaw]
     this.doing(dt)
+    this.aside(dt)
     p[J.headYaw] -= (p[J.hipYaw] + p[J.chestYaw] - facing) * 0.8
     this.done(dt)
     if (isDead) this.fall(o.deadS!)
     this.hang(dt)
   }
   private turn(dt: number, o: Going) {
-    const k = this.beat >= 0 && !this.kind ? STRIKE_TURN_K : this.kind ? TURN_K * 0.7 : TURN_K
+    const k = this.beat >= 0 && !this.kind && this.way === null ? STRIKE_TURN_K : this.kind ? TURN_K * 0.7 : TURN_K
     const off = turnOf(this.yaw, o.facing)
     // (Drawn there as by a spring that does not swing: exact, however long the frame.)
     const e = exp(-k * dt)
@@ -568,6 +588,22 @@ export class Motion {
       pose[i] = mix(pose[i], act[i], part[i])
     }
     this.isActing = isSeen
+  }
+  /** A swing to one side of where they face. */
+  private aside(dt: number) {
+    const to = this.way === null ? 0 : clamp(turnOf(this.yaw, this.way), -SWING_SIDE, SWING_SIDE)
+    if (!to && abs(this.side) < 1e-4 && abs(this.sideV) < 1e-3) return
+    const k = this.way === null ? LET_GO_K : SIDE_K
+    const e = exp(-k * dt)
+    const off = this.side - to
+    const pull = this.sideV + k * off
+    this.side = to + (off + pull * dt) * e
+    this.sideV = (this.sideV - k * pull * dt) * e
+    const p = this.pose
+    p[J.outR] -= this.side * SIDE_ARMS
+    p[J.outL] += this.side * SIDE_ARMS
+    p[J.chestYaw] += this.side * SIDE_CHEST
+    p[J.headYaw] += this.side * SIDE_HEAD
   }
   /** What is done to it, over all. */
   private done(dt: number) {
