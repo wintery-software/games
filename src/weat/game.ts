@@ -12,6 +12,7 @@ import { groundOf } from './fine'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import { carry } from './carry'
+import { Chat } from './chat'
 import { CLOTHES, coverOf, guardOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
 import { type CodexEntry, meet, metBy } from './codex'
@@ -32,6 +33,7 @@ import { survivorsLand } from './shut'
 import { addStamina, canRun, rested, resumed, spend, strain, type Gait, type Stamina } from './stamina'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
+import { type Team, Teams } from './teams'
 import { FAIR, type Weather } from './weather'
 import { dropOf, zombieOf } from './zombies'
 
@@ -163,6 +165,8 @@ export class World {
   readonly horde: Horde
   readonly indoors: Indoors
   readonly traffic: Traffic
+  readonly teams: Teams
+  readonly chat: Chat<Here>
   drops = new Map<number, Lying>()
   private bombs: Bomb[] = []
   private shells: Shell[] = []
@@ -205,8 +209,8 @@ export class World {
       roads: land.roads,
       rnd,
       prey: () => this.standing().filter((p) => !this.indoors.planFor(p)?.isSafe).map(this.preyOf),
-      // (Not where it is safe, nor just up again.)
-      foes: (by) => this.standing().filter((p) => p.id !== by && !isProof(p.effects) && !this.indoors.planFor(p)?.isSafe),
+      // (Not where it is safe, nor just up again; nor one's own team.)
+      foes: (by) => this.standing().filter((p) => p.id !== by && !this.teams.isMate(by, p.id) && !isProof(p.effects) && !this.indoors.planFor(p)?.isSafe),
       strike: (id, by, damage, push) => this.struck(this.players.get(id)!, this.players.get(by)!, damage, push),
       // (What they wear takes off some of it.)
       hurt: (id, damage, cause) => { const p = this.players.get(id)!; this.hurt(p, damage * (1 - guardOf(p.worn)), cause) },
@@ -242,6 +246,15 @@ export class World {
       tellStamina: (p) => this.tellStamina(p),
       keep: (place) => this.dirty.add(`room:${place}`),
     })
+    this.teams = new Teams(Object.entries(kept ?? {}).flatMap(([key, value]) => (key.startsWith('team:') ? [value as Team] : [])), {
+      players: this.players,
+      time: () => this.time,
+      now: this.now,
+      newId: () => String(this.ids++),
+      say: (to, msg) => this.say(to, msg),
+      keep: (id) => this.dirty.add(`team:${id}`),
+    })
+    this.chat = new Chat<Here>({ players: this.players, isMate: this.teams.isMate, time: () => this.time, say: (to, msg) => this.say(to, msg) })
     for (const [key, value] of Object.entries(kept ?? {})) if (key.startsWith('room:')) this.indoors.states.set(key.slice(5), value as Record<string, unknown>)
     this.grid = new Grid((c) => {
       if (c >= CHUNKS * CHUNKS) return this.indoors.chunk(c)
@@ -322,6 +335,8 @@ export class World {
         if (p) kept[key] = structuredClone(this.playerKept(p))
       } else if (what === 'room') {
         kept[key] = structuredClone(this.indoors.states.get(id))
+      } else if (what === 'team') {
+        kept[key] = structuredClone(this.teams.all.get(id)) ?? null
       } else if (what === 'drop') {
         const d = this.drops.get(+id)
         kept[key] = d ? ({ x: d.x, y: d.y, z: d.z, stack: { ...d.stack }, until: d.until, of: d.of } satisfies LyingKept) : null
@@ -362,6 +377,7 @@ export class World {
       // (As the dev panel of a page just opened has them: one come back asks for its own again.)
       Object.assign(was, { isSafe: false, isTireless: false, pace: 1, isComing, isMoving: false, isRunning: false }, isComing && { sparedUntil: this.time + LOADING_MOST_S })
       if (was.isDown) this.rise(was)
+      this.teams.came(was)
       return was
     }
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
@@ -378,6 +394,7 @@ export class World {
     if (!isNew) this.indoors.back(p, kept?.inRoom)
     this.dirty.add(`player:${id}`)
     if (!isComing) this.news.push({ t: 'came', player: this.infoOf(p) })
+    this.teams.came(p)
     return p
   }
   /** Their page has loaded, or has had its time to: they are in the world from now on, as anyone; let be a while only the first time. */
@@ -395,6 +412,8 @@ export class World {
     this.players.delete(id)
     this.dirty.delete(`player:${id}`)
     this.news.push({ t: 'went', id })
+    this.teams.went(id)
+    this.chat.gone()
     const keep = this.playerKept(p)
     if (p.inside) this.indoors.gone(p, p.inside)
     return keep
@@ -507,6 +526,8 @@ export class World {
       return
     }
     if (m.t === 'rise') return p.isDown ? this.rise(p) : undefined
+    if (m.t === 'chat') return this.chat.hear(p, m.channel, m.text)
+    if (m.t === 'invite' || m.t === 'answer' || m.t === 'quitTeam') return this.teams.hear(p, m)
     if (p.isDown) return
     if (m.t === 'arrive') return this.arrive(p, m.road)
     // (Whatever else they do, they do in the world.)
@@ -1629,6 +1650,7 @@ export class World {
     if (this.rules.hasZombies) this.horde.tick(dt, night)
     if (this.rules.hasCars) this.traffic.tick(dt, night)
     this.pickUp()
+    this.teams.tick()
     for (const s of this.sheep) this.moveSheep(s, dt)
     for (const b of [...this.bombs]) {
       const floor = this.grid.floorUnder(b.x, b.z, b.y + 0.01)
