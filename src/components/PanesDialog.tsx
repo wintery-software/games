@@ -64,9 +64,10 @@ export function PanesDialog({ open, onOpenChange, title, note, sections, deeds =
     else return
     e.preventDefault()
   }
+  const isInPane = (e: KeyboardEvent) => !!pane.current?.contains(e.target as Node)
   const onPaneKey = (e: KeyboardEvent) => {
-    // (Left and right are a slider's own.)
-    if ((e.target as HTMLElement).matches(SLIDERS)) return
+    // (Left and right are a slider's own, and a field's; and of a dialog opened from the pane, whose keys come here too, all are its own.)
+    if (!isInPane(e) || (e.target as HTMLElement).matches(`${SLIDERS}, input, textarea`)) return
     const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
     if (by) step(pane.current!, by)
     else if (e.key === 'ArrowLeft') back()
@@ -76,7 +77,7 @@ export function PanesDialog({ open, onOpenChange, title, note, sections, deeds =
   /** Up and down go on from a slider too: taken before it has them, as it would change its value by them. */
   const onPaneKeyFirst = (e: KeyboardEvent) => {
     const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
-    if (!by || !(e.target as HTMLElement).matches(SLIDERS)) return
+    if (!by || !isInPane(e) || !(e.target as HTMLElement).matches(SLIDERS)) return
     step(pane.current!, by)
     e.preventDefault()
     e.stopPropagation()
