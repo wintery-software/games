@@ -8,7 +8,7 @@ import { GlassButton, GlassPopover, GlassPopoverContent, GlassPopoverTrigger } f
 import { EffectMarks } from '@/components/WeatEffects'
 import { keepNoFocus } from '@/components/weatPlace'
 import type { Mate } from '@/weat/net'
-import type { Play } from '@/weat/play'
+import type { Listed, Play } from '@/weat/play'
 import { healthMost } from '@/weat/stats'
 import { BAR, BODY, CONTROL, GROUND, NOTE, SMALL } from '@/weat/style'
 import { TEAM_MAX, type TeamNow } from '@/weat/teams'
@@ -20,10 +20,11 @@ import { TEAM_MAX, type TeamNow } from '@/weat/teams'
 /** The focus stays where it is. */
 const KEEP_FOCUS = () => undefined
 
-/** How many are in the world; pressed, who: to be asked into the team, or answered; and the way out of it. */
-export function Online({ play, count, team, others, isOpen, onOpenChange }: { play: Play; count: number; team: TeamNow; others: readonly { id: string; name: string }[]; isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
+/** How many are in the world; pressed, who, the player first and their team next: the others to be asked into it, or answered; and the way out of it. `id`: the player's own. */
+export function Online({ play, id, count, team, people, isOpen, onOpenChange }: { play: Play; id: string; count: number; team: TeamNow; people: readonly Listed[]; isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
   const { members, asked, invites } = team
-  const rest = others.filter((o) => !members.some((m) => m.id === o.id))
+  const isOurs = (o: Listed) => o.id === id || members.some((m) => m.id === o.id)
+  const listed = [...people.filter(isOurs), ...people.filter((o) => !isOurs(o))]
   const isFull = members.length >= TEAM_MAX
   return (
     <GlassPopover open={isOpen} onOpenChange={onOpenChange}>
@@ -37,11 +38,11 @@ export function Online({ play, count, team, others, isOpen, onOpenChange }: { pl
         {count}
       </GlassPopoverTrigger>
       {/* (The keys stay the player's: they walk on with it open.) */}
-      <GlassPopoverContent data-beside="" align="start" initialFocus={KEEP_FOCUS} finalFocus={KEEP_FOCUS} aria-label="在线玩家" onMouseDown={keepNoFocus} className="max-h-[min(24rem,calc(100dvh-5rem))] w-64 gap-3 overflow-y-auto overscroll-contain">
+      <GlassPopoverContent data-beside="" align="start" initialFocus={KEEP_FOCUS} finalFocus={KEEP_FOCUS} aria-label="在线玩家" onMouseDown={keepNoFocus} className="max-h-[min(24rem,calc(100dvh-5rem))] w-72 gap-3 overflow-y-auto overscroll-contain">
         <ul className="flex flex-col gap-2">
-          {rest.map((o) => (
-            <Person key={o.id} name={o.name}>
-              {invites.some((i) => i.id === o.id) ? (
+          {listed.map((o) => (
+            <Person key={o.id} {...o}>
+              {isOurs(o) ? null : invites.some((i) => i.id === o.id) ? (
                 <GlassButton material="tinted" className={ACCENT} onClick={() => play.answer(o.id, true)}>
                   接受邀请
                 </GlassButton>
@@ -52,7 +53,6 @@ export function Online({ play, count, team, others, isOpen, onOpenChange }: { pl
               )}
             </Person>
           ))}
-          {!rest.length && <li className={cn(BODY, 'text-muted-foreground')}>暂无其他玩家</li>}
         </ul>
         {members.length > 0 && (
           <GlassButton className="text-destructive w-full shrink-0" onClick={() => play.quitTeam()}>
@@ -64,10 +64,18 @@ export function Online({ play, count, team, others, isOpen, onOpenChange }: { pl
   )
 }
 
-function Person({ name, children }: { name: string; children: ReactNode }) {
+function Person({ name, level, city, children }: Listed & { children: ReactNode }) {
   return (
     <li className={cn(BODY, 'flex min-h-10 items-center justify-between gap-3')}>
-      <span className="min-w-0 truncate">{name}</span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="truncate leading-5">{name}</span>
+        {level && (
+          <span className={cn(NOTE, 'truncate')}>
+            等级 {level}
+            {city && ` · ${city}`}
+          </span>
+        )}
+      </span>
       {children}
     </li>
   )

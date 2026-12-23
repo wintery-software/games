@@ -1,32 +1,67 @@
 import { describe, expect, test } from 'vitest'
 import type { Worn } from '@/weat/clothes'
 import { newStack, type Pack } from '@/weat/gear'
-import { cover, guard, loadMost, loadOf, overload, pace, rest } from '@/weat/stats'
+import { MOST_MIN } from '@/weat/stamina'
+import { cover, guard, loadMost, loadOf, overload, pace, rest, stepEffort } from '@/weat/stats'
+import { RUN_K, WALK_V } from '@/weat/walk'
+import { zombieOf } from '@/weat/zombies'
 
 const NOON = Date.UTC(2026, 11, 21, 20)
-const self = (pack: Pack = [], worn: Worn = {}) => ({ pack, worn, effects: {} })
+const self = (pack: Pack = [], worn: Worn = {}) => ({ pack, worn, effects: {}, health: 100 })
 
 describe('what a survivor comes to', () => {
   test('of oneself, with nothing on and little carried, all is as it is', () => {
     const one = self([newStack('knife', NOON), null])
-    expect(pace(one)).toEqual({ value: 1, parts: [] })
+    expect(pace(one).value).toBeCloseTo(1, 3)
+    expect(pace(one).parts).toEqual([])
     expect(loadMost(one)).toEqual({ value: 10, parts: [] })
     expect(guard(one)).toEqual({ value: 0, parts: [] })
     expect(cover(one)).toEqual({ value: 0, parts: [] })
     expect(rest(one)).toEqual({ value: 1, parts: [] })
   })
-  test('over what goes with ease, the load slows, and a pack on the back makes up for it', () => {
+  test('a load slows one from the first of it on, and a pack on the back makes up for some of it', () => {
     const pack = [newStack('ram', NOON), newStack('shovel', NOON), newStack('shovel', NOON)]
     expect(loadOf({ pack })).toBeCloseTo(20.4)
     const slow = pace(self(pack))
-    expect(slow.value).toBeCloseTo(1 - 0.3 * (10.4 / 20))
+    expect(slow.value).toBeCloseTo(1 / (1 + 0.1 * 2.04 ** 1.5))
     expect(slow.parts).toEqual([['负重', slow.value - 1]])
-    expect(overload(self(pack))).toBeCloseTo(10.4 / 20)
+    expect(overload(self(pack))).toBeCloseTo(10.4 / 15)
     expect(overload(self(Array(5).fill(newStack('ram', NOON))))).toBe(1)
     const eased = self(pack, { back: 'hikingPack' })
     expect(loadMost(eased)).toEqual({ value: 22, parts: [['登山包', 12]] })
-    expect(pace(eased).value).toBe(1)
+    expect(pace(eased).value).toBeGreaterThan(slow.value)
+    expect(pace(eased).value).toBeLessThan(1)
+    const under = (kg: number) => pace({ ...self(), kg }).value
+    expect(under(5.3)).toBeCloseTo(0.963, 3)
+    expect(under(10)).toBeCloseTo(1 / 1.1)
+    for (let kg = 0; kg < 60; kg += 0.5) expect(under(kg) - under(kg + 0.5)).toSatisfy((by: number) => by > 0 && by < 0.01)
     expect(overload(eased)).toBe(0)
+  })
+  test('wounds and weariness slow one, never to a standstill; numbed, one feels no wounds', () => {
+    const one = { ...self(), kg: 10 }
+    const hurt = { ...one, health: 25 }
+    expect(pace(hurt).value / pace(one).value).toBeCloseTo(1 - 0.2 * 0.75 ** 2)
+    expect(pace(one, 20).value / pace(one).value).toBeCloseTo(1 - 0.15 * 0.8 ** 2)
+    expect(pace(hurt, 20).parts.map(([name]) => name)).toEqual(['负重', '血量', '体力'])
+    expect(pace({ ...hurt, effects: { numb: 9 } }).value).toBe(pace(one).value)
+    expect(pace({ ...self(), health: 1 }, 0).value).toBeGreaterThan(0.65)
+    // Worn all the way, but well and with a full load, one still outruns them all.
+    expect(pace(one, MOST_MIN).value * WALK_V * RUN_K).toBeGreaterThan(zombieOf('runner').v)
+    // (More health than there is of oneself is a share of that.)
+    expect(pace({ ...self(), points: { physique: 10 }, health: 130 }).value).toBe(1)
+  })
+  test('a step takes the more the more is carried, as much as ever under a usual load', () => {
+    const at = (kg: number) => stepEffort({ ...self(), kg }).value
+    expect(at(0)).toBeCloseTo(70 / 75)
+    expect(at(5)).toBe(1)
+    expect(at(20)).toBeCloseTo(1.2)
+    expect(stepEffort({ ...self(), kg: 20, effects: { tireless: 9 }, powers: { tireless: 0.3 } }).value).toBeCloseTo(1.2 * 0.7)
+  })
+  test('stamina comes back more slowly to who is hurt', () => {
+    const one = rest({ health: 25, effects: {} })
+    expect(one.value).toBeCloseTo(1 - 0.25 * 0.75 ** 2)
+    expect(one.parts).toEqual([['血量', one.value - 1]])
+    expect(rest({ health: 100, effects: {} }).value).toBe(1)
   })
   test('clothes add up in pace, and each keeps off its share of what the others let through', () => {
     const one = self([], { feet: 'sneakers', vest: 'stabVest', body: 'leatherJacket' })
@@ -35,7 +70,7 @@ describe('what a survivor comes to', () => {
     expect(guard(one).parts).toEqual([['皮夹克', 0.09], ['防刺背心', 0.16]])
   })
   test('stamina comes back as what one is under and where one is have it', () => {
-    const one = rest({ effects: { infection: null, energized: 30, fed: 10 } }, 3)
+    const one = rest({ health: 100, effects: { infection: null, energized: 30, fed: 10 } }, 3)
     expect(one.value).toBeCloseTo(3)
     expect(one.parts).toEqual([['感染', -0.5], ['精力充沛', 1], ['室内休息', 2]])
   })

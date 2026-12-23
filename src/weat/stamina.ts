@@ -9,8 +9,8 @@ export const MOST_MIN = 15
  * What running and walking use, and what comes back to who stands, in a second. Someone out for loot runs three quarters
  * of the time and fights every minute (as in the saves of real play): half an hour of it wears `most` all the way down.
  */
-const RUN_COST = 0.28
-const WALK_COST = 0.015
+export const RUN_COST = 0.28
+export const WALK_COST = 0.015
 export const REST_GAIN = 1.5
 /** Which numbers these are: one worn under others, before they were made what they are, begins rested. */
 const NUMBERS = 2

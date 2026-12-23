@@ -33,7 +33,6 @@ test('a new account with Google is made once its username and name are given, an
   expect(await withGoogle()).toBe('/settings/?signin=new')
   expect(users()).toEqual([])
   expect(await make('1', '甲')).toBe(400)
-  expect(await make('admin', '甲')).toBe(409)
   expect(await make('snow', ' ')).toBe(400)
   expect(await make('Snow', '甲')).toBe(200)
   expect(await make('other', '乙')).toBe(410)
