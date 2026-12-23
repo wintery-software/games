@@ -60,14 +60,14 @@ function AccountForm({ mode, busy, run, onBack, onCancel }: { mode: keyof typeof
           </form.Field>
           {mode !== 'dev' && <form.Field name="name">{(field) => <TextEntry field={field} label="昵称" maxLength={NAME_MAX} autoComplete="nickname" />}</form.Field>}
         </div>
-        <Field className="landscape-phone:flex-row">
-          <GlassButton size="lg" material="tinted" type="submit" className={`shrink ${ACCENT}`} disabled={busy}>
+        <Field className="landscape-phone:grid landscape-phone:auto-cols-fr landscape-phone:grid-flow-col">
+          <GlassButton size="lg" material="tinted" type="submit" className={ACCENT} disabled={busy}>
             {submit}
           </GlassButton>
-          <GlassButton size="lg" material="clear" type="button" className="shrink" onClick={onBack} disabled={busy}>
+          <GlassButton size="lg" material="clear" type="button" onClick={onBack} disabled={busy}>
             {back}
           </GlassButton>
-          <GlassButton size="lg" material="clear" type="button" className="shrink" onClick={onCancel} disabled={busy}>
+          <GlassButton size="lg" material="clear" type="button" onClick={onCancel} disabled={busy}>
             取消
           </GlassButton>
         </Field>
