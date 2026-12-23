@@ -16,9 +16,18 @@ import { RECIPES } from '@/weat/recipes'
 
 const PANEL = 'max-h-[82dvh] w-[min(94vw,680px)] overflow-y-auto max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3'
 
+/** What each keeps its things for, by its `does`, and what those are called. */
+const KEEPS: Record<string, { note: string; what: string }> = {
+  fridge: { note: '冷藏食物，延长保质期', what: '食物' },
+  cupboard: { note: '储存食物', what: '食物' },
+  dress: { note: '储存衣物', what: '衣物' },
+}
+/** The places in a row. */
+const ROW = 9
+
 type At = { in: 'store' | 'pack'; i: number } | { in: 'worn'; place: WearPlace }
 
-/** The cupboard, the fridge or the wardrobe beside the pack: one picked, or dragged, goes from the one to the other. (With the wardrobe, what is worn too; a changing room keeps nothing.) */
+/** The cupboard, the fridge or the wardrobe beside the pack: one picked, or dragged, goes from the one to the other. Of the pack only what is kept there is shown. (With the wardrobe, what is worn too; a changing room keeps nothing.) */
 export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: PanelProps) {
   const slots = (shows as StoreShows | undefined)?.slots ?? []
   const isWardrobe = fixture.does === 'dress'
@@ -26,7 +35,9 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   const kind = at?.in === 'worn' ? own.worn[at.place] : undefined
   const stack: Stack | null = !at ? null : at.in === 'worn' ? (kind ? { kind, n: 1 } : null) : ((at.in === 'store' ? slots : own.pack)[at.i] ?? null)
   const gear = stack && gearOf(stack.kind)
-  const keeps = (k: GearKind) => slots.length > 0 && gearOf(k).is === (isWardrobe ? 'clothing' : 'food')
+  const { note, what } = KEEPS[fixture.does!]
+  const isIts = (k: GearKind) => gearOf(k).is === (isWardrobe ? 'clothing' : 'food')
+  const keeps = (k: GearKind) => slots.length > 0 && isIts(k)
   const isKept = !!stack && keeps(stack.kind)
   const drag = usePackDrag(pictureOf, {
     kindAt: (place) => {
@@ -50,11 +61,17 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
       else play.wear(from)
     },
   })
-  const grid = (title: string, name: 'store' | 'pack', pack: Pack) => (
+  // What of the pack goes in here, then so many of its empty places as end the row, for what is taken out.
+  const places = (pack: Pack, isShown: (s: Stack | null) => boolean) => pack.flatMap((s, i) => (isShown(s) ? [i] : []))
+  const its = places(own.pack, (s) => !!s && isIts(s.kind))
+  const packPlaces = [...its, ...places(own.pack, (s) => !s).slice(0, ROW - (its.length % ROW))]
+  const grid = (title: string, name: 'store' | 'pack', pack: Pack, shown: number[], none: string) => (
     <section className="flex min-w-0 flex-col gap-1.5">
       {name === 'pack' && <h3 className="text-muted-foreground text-[13px] leading-4">{title}</h3>}
-      <GlassButtonGroup size="lg" aria-label={title} className="grid h-auto w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
-        {pack.map((s, i) => {
+      <GlassButtonGroup size="lg" aria-label={title} className="relative grid h-auto min-h-12 w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
+        {shown.every((i) => !pack[i]) && <span className="text-muted-foreground pointer-events-none absolute inset-0 z-10 grid place-items-center text-[14px]">{none}</span>}
+        {shown.map((i) => {
+          const s = pack[i]
           const place: Place = name === 'store' ? `store${i}` : i
           return <Slot key={i} {...{ stack: s, i, place, pictureOf }} isNumbered={false} isOn={!!s && at?.in === name && at.i === i} isDragged={drag.from === place} isUnder={drag.under === place} onPick={() => setAt({ in: name, i })} />
         })}
@@ -63,12 +80,12 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   )
   return (
     <GlassDialogContent className={PANEL}>
-      <DialogHead title={fixture.name} />
+      <DialogHead title={fixture.name} note={slots.length > 0 && <p className="text-muted-foreground text-[13px]">{note}</p>} />
       {drag.dragged}
       <div className={cn('grid gap-3 landscape-phone:gap-2', isWardrobe && 'sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem]')}>
         <div className="grid min-w-0 content-start gap-3 landscape-phone:gap-2">
-          {slots.length > 0 && grid(fixture.name ?? '', 'store', slots)}
-          {grid('背包', 'pack', own.pack)}
+          {slots.length > 0 && grid(fixture.name ?? '', 'store', slots, [...slots.keys()], '空')}
+          {grid('背包', 'pack', own.pack, packPlaces, `无${what}`)}
         </div>
         {isWardrobe && <WornSlots play={play} worn={own.worn} on={at?.in === 'worn' ? at.place : null} pictureOf={pictureOf} onPick={(place) => setAt({ in: 'worn', place })} drag={drag} />}
       </div>

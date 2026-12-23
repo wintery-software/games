@@ -360,7 +360,7 @@ function factsOf(stack: Stack, gear: Gear): [string, string][] {
     ...(gear.stamina ? [['体力', `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [['解除', gear.cures.map((k) => effectOf(k).name).join('、')] as [string, string]] : []),
     ...gives.map(([k, s]) => [effectOf(k).name, clockText(s)] as [string, string]),
-    ...(stack.until === undefined ? [] : [['保质期', lifeText(stack.until - Date.now())] as [string, string]]),
+    ...(stack.until === undefined ? [] : [['剩余保质期', lifeText(stack.until - Date.now())] as [string, string]]),
     weight,
   ]
 }
