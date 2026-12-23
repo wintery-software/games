@@ -679,7 +679,7 @@ const TOUCHES = [
 
 /** A meter's bar, as wide as the meter's `--left`. */
 const FILL = 'absolute inset-y-0 left-0 w-(--left) rounded-full'
-/** The end of the bar that is not to be had until one has slept: striped, a line where it begins; it draws back slowly after a sleep. */
+/** The end of the bar that is not to be had until one has rested: striped, a line where it begins; it draws back as one sleeps or sits. */
 const WORN =
   'absolute inset-y-0 right-0 w-(--worn,0%) bg-slate-700 bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-slate-400)_2px_4px)] shadow-[-1.5px_0_0_var(--color-slate-950)] transition-[width] duration-1000 ease-out'
 
@@ -711,7 +711,7 @@ function StaminaDetails({ now }: { now: RefObject<Stamina> }) {
     return () => clearInterval(timer)
   }, [now])
   const worn = STAMINA_MAX - Math.round(most)
-  return <Details name="体力" facts={[['当前', `${Math.round(left)} / ${STAMINA_MAX - worn}`], ...(worn ? [['损耗', `${worn}，睡眠后恢复`] as const] : [])]} />
+  return <Details name="体力" facts={[['当前', `${Math.round(left)} / ${STAMINA_MAX - worn}`], ...(worn ? [['损耗', `${worn}，休息后恢复`] as const] : [])]} />
 }
 
 function State({ icon, label, isUpright, children }: { icon: typeof FavouriteIcon; label: string; isUpright: boolean; children: ReactNode }) {
