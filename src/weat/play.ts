@@ -49,6 +49,7 @@ import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { raised, readS, type Told } from './rows'
 import { unpackScar, withPits, type Scar } from './scar'
+import { wayDowntown } from './downtown'
 import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
 import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
@@ -336,6 +337,8 @@ const SMOOTH_MOST_N = 40
 /** However little has come, no one waits longer than this once the world has answered (ms). */
 const LOAD_MOST_MS = 25_000
 const LAND_AGAIN_MS = 3000
+/** Nor for the server to put them where they come in (ms). */
+const PUT_MOST_MS = 3000
 
 type Speed = { vx: number; vy: number; vz: number }
 const STILL: Speed = { vx: 0, vy: 0, vz: 0 }
@@ -671,6 +674,8 @@ export class Play {
     else this.trouble = text
   }
   private queue: FromWorld[] | null = null
+  /** (ms.) */
+  private heldUntil = 0
   private async heard(m: FromWorld) {
     if (m.t === 'pong') {
       if (m.at === this.pingAt) this.pingAt = null
@@ -797,6 +802,7 @@ export class Play {
     this.turn(dt, now)
     this.smooth = { n: dt * 1000 < SMOOTH_MS ? this.smooth.n + 1 : 0, all: this.smooth.all + 1 }
     if (this.smooth.n < SMOOTH_N && this.smooth.all < SMOOTH_MOST_N) return
+    if (now < this.heldUntil) return
     this.isIn = true
     this.stage.isCovered = false
     this.link.send({ t: 'here' })
@@ -916,6 +922,7 @@ export class Play {
       if (this.wheel) Object.assign(this.wheel, { x: m.x, y: m.y, z: m.z, facing: m.facing, tilt: m.tilt, v: 0, floors: undefined })
     } else if (m.t === 'back') {
       this.passing = null
+      this.heldUntil = 0
       // (Out of a car, they stand beside it.)
       this.leaveWheel()
       if (this.me) {
@@ -2251,8 +2258,23 @@ export class Play {
   /** Into the world by a road near a place on the earth; whether that is on the map. */
   arrive(spot: LatLon) {
     const road = this.land && wayIn(this.land.roads, toWorld(spot), SIZE)
+    return this.comeInBy(road)
+  }
+  /** Whether the world has downtown (downtown.ts); and into it there, by any of its roads. */
+  get hasDowntown() {
+    return !!this.land && wayDowntown(this.land.roads) !== null
+  }
+  arriveDowntown() {
+    return this.comeInBy(this.land && wayDowntown(this.land.roads))
+  }
+  private comeInBy(road: number | null) {
+    this.hold(road === null ? 0 : PUT_MOST_MS)
     if (road !== null) this.link.send({ t: 'arrive', road })
     return road !== null
+  }
+  /** The loading screen stays for so long at most: where they come in is not known yet. */
+  hold(ms: number) {
+    this.heldUntil = performance.now() + ms
   }
   open(id: string) {
     this.link.send({ t: 'open', id })
