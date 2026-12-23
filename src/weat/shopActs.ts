@@ -2,7 +2,7 @@
 
 import { addTo, isGear, newStack, roomFor } from './gear'
 import type { Act } from './roomActs'
-import { BUY_MAX, leftAt, priceAt, shopOf, soldNow, type ShopShows, type Sold } from './shops'
+import { boxOf, BUY_MAX, leftAt, priceAt, shopOf, soldNow, type ShopShows, type Sold } from './shops'
 
 /** Bought all at once or not at all: there, paid for, and with room for all of it. Told what is on the shelves either way. */
 export const shopAct: Act = (p, { kind, n }, host) => {
@@ -16,12 +16,12 @@ export const shopAct: Act = (p, { kind, n }, host) => {
   const cost = priceAt(shop.kind, kind) * many
   if (leftAt(shop, kind, sold) < many) host.no('库存不足')
   else if (p.coins < cost) host.no('金币不足')
-  else if (roomFor(p.pack, kind) < many) host.no('背包空间不足')
+  else if (roomFor(p.pack, kind) < many * boxOf(kind)) host.no('背包空间不足')
   else {
     p.coins -= cost
     sold.n[kind] = (sold.n[kind] ?? 0) + many
     host.state.sold = sold
-    for (let i = 0; i < many; i++) addTo(p.pack, newStack(kind, host.now))
+    for (let i = 0; i < many; i++) addTo(p.pack, newStack(kind, host.now, boxOf(kind)))
     host.stateNew()
     host.packNew()
     host.ownNew()

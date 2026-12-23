@@ -102,9 +102,10 @@ const GUNS: RoomPlan = {
     { x: 9, z: 0, w: 1, d: 8 },
   ],
   fixtures: [
-    ...[11, 14].map((x) => shelf('gunwall', 'weapon', `wall${x}`, x, 0, 3, 1, 'south')),
+    ...[11, 14].map((x) => shelf('gunwall', 'gun', `wall${x}`, x, 0, 3, 1, 'south')),
     shelf('gunwall', 'weapon', 'wall17', 17, 0, 2, 1, 'south'),
-    ...[11, 14].map((x) => shelf('showcase', 'weapon', `case${x}`, x, 2, 3, 1, 'south')),
+    shelf('showcase', 'gun', 'case', 11, 2, 3, 1, 'south'),
+    shelf('showcase', 'ammo', 'case', 14, 2, 3, 1, 'south'),
     till('one', 17, 2, 2, 1, 'south'),
     shelf('stand', 'clothing', 'vests', 11, 6, 2, 1, 'south'),
     thing('safe', 'one', 19, 4, 1, 1, 'west'),

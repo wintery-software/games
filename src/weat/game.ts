@@ -7,11 +7,12 @@
 
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { EFFECT_KINDS, effectOf, give, isLame, restOf, type EffectKind, type Effects } from './effectKinds'
-import { addTo as addToPack, FISTS, GEAR_KINDS, gearOf, HAND_SLOTS, isSpoiled, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
+import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearOf, gunAt, HAND_SLOTS, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
 import { chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import { carry } from './carry'
 import { CLOTHES, coverOf, guardOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
+import { STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
 import { Horde, isZombieKind, type Prey } from './horde'
 import { Indoors, type InRoom, type KeptIn } from './indoors'
 import { bareLand, type Land } from './land'
@@ -104,7 +105,7 @@ export const NOBODY = { id: 'nobody', name: '无名氏' }
 
 export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; stamina: Stamina; worn: Worn; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
-export type Here = Player & { inside: InRoom | null } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; usedAt: number; sparedUntil: number; /** What of their stamina they were last told. */ toldStamina: number }
+export type Here = Player & { inside: InRoom | null } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; at: number } | null; usedAt: number; sparedUntil: number; /** What of their stamina they were last told. */ toldStamina: number }
 /** `by`: whoever threw it away and has not gone from it yet. */
 type Lying = Drop & { stack: Stack; until: number; from: number; by?: string }
 type Sheep = { id: string; x: number; y: number; z: number; facing: number; goal: { x: number; z: number } | null; restS: number; heldBy: string | null; backAt: number; isMoved: boolean }
@@ -312,7 +313,7 @@ export class World {
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
     const isNew = !kept
     const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
-    const p: Here = { inside: null, flat: kept?.flat ?? null, id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, usedAt: -99, sparedUntil: this.time + SPARED_S, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, stamina: kept?.stamina ?? rested(), worn: kept?.worn ?? {} }
+    const p: Here = { inside: null, flat: kept?.flat ?? null, id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, reload: null, usedAt: -99, sparedUntil: this.time + SPARED_S, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, stamina: kept?.stamina ?? rested(), worn: kept?.worn ?? {} }
     // (Built on since, or the land made again: as near to where they were as they can stand.)
     if (kept?.land !== this.land.id || this.isIn(p.x, p.y, p.z)) Object.assign(p, this.nearTo(p))
     p.fallFrom = p.y
@@ -429,6 +430,8 @@ export class World {
     if (m.t === 'me') return this.moved(p, m)
     if (m.t === 'arrive') return this.arrive(p, m.road)
     if (m.t === 'swing') return this.swing(p, m.facing)
+    if (m.t === 'shoot') return this.shoot(p, m.facing)
+    if (m.t === 'reload') return this.reload(p)
     if (m.t === 'hand') return this.takeInHand(p, m.slot)
     if (m.t === 'use') return this.use(p, m.slot)
     if (m.t === 'move') {
@@ -564,13 +567,46 @@ export class World {
     this.no(p, `${w.name}已损坏`)
     this.packNew(p)
   }
+  private shoot(p: Here, facing: number) {
+    const g = gunAt(p.pack, p.hand)
+    if (!g || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K) return
+    const stack = p.pack[p.hand]!
+    if (!stack.loaded) return this.reload(p)
+    p.swungAt = this.time
+    p.sparedUntil = 0
+    p.facing = facing
+    p.isMoved = true
+    stack.loaded--
+    const ends = this.horde.shoot(p, facing, g, p.isRunning ? STRAY_RUN : p.isMoving ? STRAY_WALK : 1)
+    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]) })
+    if (--stack.left! > 0) return this.ownNew(p)
+    p.pack[p.hand] = null
+    this.no(p, `${g.name}已损坏`)
+    this.packNew(p)
+  }
+  /** Begun; done once its time is up, if they still have it in hand (`live`). */
+  private reload(p: Here) {
+    const g = gunAt(p.pack, p.hand)
+    if (!g || p.reload || p.pack[p.hand]!.loaded! >= g.holds) return
+    if (!countOf(p.pack, g.ammo)) return this.no(p, `${gearOf(g.ammo).name}不足`)
+    p.reload = { slot: p.hand, at: this.time + g.reloadS }
+    this.news.push({ t: 'reloads', id: p.id, s: g.reloadS })
+  }
+  private reloaded(p: Here) {
+    const { slot, at } = p.reload!
+    if (slot !== p.hand || !gunAt(p.pack, slot)) return void (p.reload = null)
+    if (this.time < at) return
+    p.reload = null
+    load(p.pack, slot)
+    this.packNew(p)
+  }
   /** One of what is in a place of the pack, eaten or put to use. */
   private use(p: Here, slot: number) {
     const s = isSlot(slot) && p.pack[slot]
     if (!s || this.time - p.usedAt < USE_EVERY_S) return
     const gear = gearOf(s.kind)
     if (gear.is === 'clothing') return this.wear(p, slot)
-    if (gear.is === 'weapon') return
+    if (gear.is === 'weapon' || gear.is === 'gun' || gear.is === 'ammo') return
     const cures = (gear.cures ?? []).filter((k) => k in p.effects)
     // (Not wasted.)
     if (!cures.length && !gear.gives && !(gear.health && p.health < HEALTH_MAX) && !(gear.stamina && p.stamina.left < STAMINA_MAX)) return this.no(p, `无需使用${gear.name}`)
@@ -1354,6 +1390,7 @@ export class World {
         this.ownNew(p)
       }
       this.live(p, dt)
+      if (p.reload) this.reloaded(p)
     }
     if (this.rules.hasZombies) this.horde.tick(dt, night)
     this.pickUp()

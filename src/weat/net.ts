@@ -3,6 +3,7 @@
 import type { WearPlace, Worn } from './clothes'
 import type { EffectKind, Effects } from './effectKinds'
 import type { GearKind, Pack } from './gear'
+import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
 import type { RoomAt } from './rooms'
@@ -57,6 +58,9 @@ export type News =
   /** A player swings what is in their hand; or has something else in it. */
   | { t: 'swing'; id: string; facing: number }
   | { t: 'holds'; id: string; kind: GearKind | null }
+  /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill it, for so long. */
+  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][] }
+  | { t: 'reloads'; id: string; s: number }
   | { t: 'wears'; id: string; worn: Worn }
   /** A zombie comes; is gone (let go, far from all); begins its blow, which lands in `s`; is struck; dies. */
   | { t: 'zombie'; zombie: ZombieInfoNow }
@@ -130,6 +134,9 @@ export type ToWorld =
   | { t: 'rise' }
   /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
+  /** The gun in hand fired that way; or filled from the pack. */
+  | { t: 'shoot'; facing: number }
+  | { t: 'reload' }
   | { t: 'hand'; slot: number }
   | { t: 'use'; slot: number }
   | { t: 'move'; from: number; to: number }

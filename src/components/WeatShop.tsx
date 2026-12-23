@@ -10,7 +10,7 @@ import type { PanelProps } from '@/components/WeatRoom'
 import { gearOf, newStack, roomFor, type GearKind } from '@/weat/gear'
 import { placeOfId } from '@/weat/rooms/all'
 import { shelfIn } from '@/weat/rooms/shops'
-import { BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, SHELF_NAMES, SHELVES, shelfOf, shopOf, soldNow, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
+import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, SHELF_NAMES, SHELVES, shelfOf, shopOf, soldNow, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
@@ -24,6 +24,9 @@ const Coins = ({ n, className }: { n: number; className?: string }) => (
     {n}
   </span>
 )
+
+/** (What comes by the box: with how many in it.) */
+const nameOf = (k: GearKind) => (boxOf(k) > 1 ? `${gearOf(k).name} ×${boxOf(k)}` : gearOf(k).name)
 
 export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelProps) {
   const { shop: id, sold: told, bought } = (shows ?? {}) as Partial<ShopShows>
@@ -57,7 +60,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
   const kind = picked && here.includes(picked) ? picked : (here.find((k) => leftAt(shop, k, sold)) ?? here[0])
   const price = priceAt(shop.kind, kind)
   const left = leftAt(shop, kind, sold)
-  const most = Math.min(BUY_MAX, left, Math.floor(own.coins / price), roomFor(own.pack, kind))
+  const most = Math.min(BUY_MAX, left, Math.floor(own.coins / price), Math.floor(roomFor(own.pack, kind) / boxOf(kind)))
   const n = Math.max(1, Math.min(many, most))
   const lack = !left ? '售罄' : own.coins < price ? '金币不足' : !most ? '背包空间不足' : null
 
@@ -87,7 +90,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
             return (
               <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col gap-0.5 !px-1 py-2', k === kind && CHOSEN)} onClick={() => (setPicked(k), setMany(1))}>
                 <Picture src={pictureOf(k)} className={cn('size-10', !isLeft && 'grayscale')} />
-                <span className="max-w-full truncate text-[13px] leading-4">{gearOf(k).name}</span>
+                <span className="max-w-full truncate text-[13px] leading-4">{nameOf(k)}</span>
                 <span className="flex max-w-full items-center gap-1.5 text-[12px] leading-4 font-normal tabular-nums">
                   <Coins n={priceAt(shop.kind, k)} />
                   <span className="opacity-70">{isLeft ? `余 ${isLeft}` : '售罄'}</span>
@@ -98,7 +101,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
         </div>
         <div className="flex shrink-0 flex-col gap-3 sm:w-60 landscape-phone:w-60 landscape-phone:gap-2">
           <div className="flex items-baseline gap-3">
-            <span className="mr-auto text-[17px] leading-6 font-semibold">{gearOf(kind).name}</span>
+            <span className="mr-auto text-[17px] leading-6 font-semibold">{nameOf(kind)}</span>
             <span className="text-muted-foreground text-[13px] tabular-nums">库存 {left}</span>
           </div>
           <div className="min-h-0 sm:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">

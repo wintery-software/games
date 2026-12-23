@@ -3,6 +3,7 @@
 
 import { GEAR, type GearKind } from './gear'
 import { CLOTHES_MODELS, GROCERY_MODELS } from './groceryModel'
+import { AMMO_MODELS, GUN_MODELS } from './gunModel'
 import { Builder } from './model'
 
 const WOOD = '#a9773f'
@@ -97,6 +98,8 @@ const MODELS: Record<GearKind, (b: Builder) => void> = {
 
   ...GROCERY_MODELS,
   ...CLOTHES_MODELS,
+  ...GUN_MODELS,
+  ...AMMO_MODELS,
 }
 
 /** A thing by itself, for the hand and the ground. */
@@ -106,4 +109,4 @@ export function gearModel(kind: GearKind) {
   return b.geometry()
 }
 /** How long it is, and how far under the hand it begins: what its picture is taken by. */
-export const isLong = (kind: GearKind) => GEAR[kind].is === 'weapon'
+export const isLong = (kind: GearKind) => GEAR[kind].is === 'weapon' || GEAR[kind].is === 'gun'

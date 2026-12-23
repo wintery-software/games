@@ -7,7 +7,9 @@ import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
 import { effectOf, isLame, restOf } from './effectKinds'
-import { gearOf, HAND_SLOTS, kgOf, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import { gearOf, gunAt, HAND_SLOTS, kgOf, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import type { Gun } from './guns'
+import { MUZZLE_H } from './horde'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, CHUNKS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, ROOMS_X, SIZE, unpackChunk } from './grid'
@@ -48,6 +50,8 @@ export type Hearing = {
   hurt: (damage: number) => void
   /** The player's stamina, as it changes. */
   stamina: (s: Stamina) => void
+  /** The gun in hand is being filled, for so long (s); 0: it no longer is. */
+  reload: (s: number) => void
   /** The player has fallen, and seen it: how, and the life it ended; null as they are up again. */
   fell: (f: Fallen | null) => void
 }
@@ -56,7 +60,8 @@ export type Fallen = { id: string; cause: Cause; life: Life }
 type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; step: number; leap?: number; isMoving: boolean }
 type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement; redS: number; isDown: boolean; swing: Swing | null }
 /** A weapon on its way: how far through it is (s), and how long it takes; wide, or down from over the head. */
-type Swing = { age: number; s: number; isWide: boolean }
+/** `gun`: a shot from it, not a swing. */
+type Swing = { age: number; s: number; isWide: boolean; gun?: Gun }
 type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; blow: { what: string; age: number; s: number } | null; bar: HTMLElement | null; barS: number; t: number; /** Dead: for how long (s). */ deadS: number | null }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number }
 type SheepHere = Mover & { model: T.Mesh }
@@ -78,6 +83,10 @@ const LOSS_S = 1
 /** A swing's own motion takes so long at the most (s); how long one faces the way it went (ms); and how near the pointer a zombie is meant (px). */
 const SWING_S = 0.55
 const FACE_MS = 320
+/** A gun is held out so long after a shot (s); aimed with no pointer, at the nearest within so much of its range; and asked to be filled so often at most (ms). */
+const SHOT_S = 0.6
+const AIM_FAR = 0.7
+const RELOAD_ASK_MS = 600
 const MEANT_PX = 44
 /** With no way pointed, the nearest within so much more than the weapon's reach is struck at (m). */
 const MEANT_R = 1.6
@@ -464,7 +473,9 @@ export class Play {
     else if (n.t === 'swing') {
       const p = this.players.get(n.id)
       if (p) (p.tf = p.facing = n.facing), this.swept(p, p.model.userData.held, n.facing)
-    } else if (n.t === 'holds') {
+    } else if (n.t === 'shoots') this.shot(n)
+    else if (n.t === 'reloads') this.reloading(n)
+    else if (n.t === 'holds') {
       const p = this.players.get(n.id)
       if (p) this.stage.hold(p.model, n.kind)
     } else if (n.t === 'wears') {
@@ -782,6 +793,8 @@ export class Play {
   /** Another place of the pack in hand. */
   takeInHand(slot: number) {
     if (slot === this.own.hand || slot >= HAND_SLOTS) return
+    this.loadedAt = 0
+    this.hears.reload(0)
     this.own = { ...this.own, hand: slot }
     this.link.send({ t: 'hand', slot })
     if (this.me?.model) this.stage.hold(this.me.model, this.inHand)
@@ -1047,7 +1060,8 @@ export class Play {
     if (!me || this.fallen) return
     const { pack, hand } = this.own
     const gear = pack[hand] && gearOf(pack[hand].kind)
-    if (gear && gear.is !== 'weapon') return isFirst ? this.consume(hand) : undefined
+    if (gear?.is === 'gun') return this.shoot(now, point, gear)
+    if (gear && gear.is !== 'weapon' && gear.is !== 'ammo') return isFirst ? this.consume(hand) : undefined
     const w = weaponAt(pack, hand)
     if (now - this.swungAt < w.everyS * 1000 * (this.stamina.isTired ? TIRED_TIMES : 1)) return
     this.swungAt = now
@@ -1059,6 +1073,49 @@ export class Play {
     if (!this.being.isTireless) strain(this.stamina, swingCost(w)), this.hears.stamina(this.stamina)
     this.mySwing = this.swept(me, this.inHand, facing)
   }
+  private shoot(now: number, point: { x: number; y: number } | null, g: Gun) {
+    const me = this.me!
+    if (now < this.loadedAt || now - this.swungAt < g.everyS * 1000) return
+    const { pack, hand } = this.own
+    if (!pack[hand]!.loaded) return this.reload()
+    this.swungAt = now
+    const facing = this.wayTo(point, g.range * AIM_FAR) ?? me.facing
+    me.facing = facing
+    this.facedUntil = now + FACE_MS * 2
+    this.sendMe()
+    this.link.send({ t: 'shoot', facing: +facing.toFixed(4) })
+    this.mySwing = { age: 0, s: SHOT_S, isWide: false, gun: g }
+  }
+  /** When the gun in hand is filled again (ms), by this page's clock. */
+  private loadedAt = 0
+  private reloadAskedAt = -Infinity
+  /** The gun in hand filled from the pack. */
+  reload() {
+    const now = performance.now()
+    const g = gunAt(this.own.pack, this.own.hand)
+    if (!g || now < this.loadedAt || now - this.reloadAskedAt < RELOAD_ASK_MS || this.own.pack[this.own.hand]!.loaded! >= g.holds) return
+    this.reloadAskedAt = now
+    this.link.send({ t: 'reload' })
+  }
+  /** A shot, seen and heard: from the gun of whoever fired it to where each pellet ends. */
+  private shot(n: Extract<News, { t: 'shoots' }>) {
+    const isMe = n.id === this.me?.id
+    const p = isMe ? this.me! : this.players.get(n.id)
+    if (!p) return
+    const g = gearOf(n.kind) as Gun
+    if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).swing = { age: 0, s: SHOT_S, isWide: false, gun: g })
+    const out = g.isLong ? 1.15 : 0.8
+    this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
+    this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
+    if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 350))
+  }
+  private reloading(n: Extract<News, { t: 'reloads' }>) {
+    const isMe = n.id === this.me?.id
+    const p = isMe ? this.me! : this.players.get(n.id)
+    if (!p) return
+    this.sound('reload', p.x, p.y, p.z)
+    if (isMe) (this.loadedAt = performance.now() + n.s * 1000), this.hears.reload(n.s)
+  }
   /** The way to strike: at the zombie the pointer is on or by, or over the ground it is on; or, with no point, at the nearest in reach. */
   private wayTo(point: { x: number; y: number } | null, reach: number) {
     const me = this.me!
@@ -1066,7 +1123,7 @@ export class Play {
     let near = point ? MEANT_PX : reach + MEANT_R
     for (const z of this.zombies.values()) {
       const far = Math.hypot(z.x - me.x, z.z - me.z)
-      if (far > 12 || Math.abs(z.y - me.y) > 3) continue
+      if (far > Math.max(12, reach) || Math.abs(z.y - me.y) > 3) continue
       const p = point && this.stage.toPage(z.x, z.y + zombieOf(z.kind).h * 0.5, z.z)
       const off = p ? Math.hypot(p.x - point.x, p.y - point.y) : far
       if (off < near) (near = off), (best = z)
@@ -1439,6 +1496,7 @@ export class Play {
     if (!swing) return null
     swing.age += dt
     const k = Math.min(1, swing.age / swing.s)
+    if (swing.gun) return this.stage.aim(model, k, swing.gun.isLong), k < 1 ? swing : null
     model.rotation.y += this.stage.swing(model, k, swing.isWide)
     return k < 1 ? swing : null
   }

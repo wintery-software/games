@@ -3,6 +3,7 @@
 
 import type { EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
+import type { Gun } from './guns'
 import { heightOf } from './kinds'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
 import type { Cause, News, ZombieInfoNow } from './net'
@@ -63,6 +64,10 @@ const SEE_COS = -0.2
 const HEAR_WALK_R = 4.5
 const HEAR_RUN_R = 13
 const HEAR_BLOW_R = 9
+/** How high a gun is held; how far beside one a shot still strikes it; and how far over or under who fires (m). */
+export const MUZZLE_H = 1.2
+const AIM_HELP = 0.14
+const SHOT_RISE = 5
 /** How often one looks about (s), and how long it keeps after someone it has lost. */
 const LOOK_EVERY_S = 0.4
 const KEEP_S = 9
@@ -241,6 +246,44 @@ export class Horde {
     }
     this.noise(p, HEAR_BLOW_R)
     return struck.length
+  }
+  /** A gun fired by someone at `p` toward `facing`, straying `stray` times as far as it does: where each of its pellets ends. */
+  shoot(p: Point & { id: string }, facing: number, g: Gun, stray: number): Point[] {
+    const grid = this.host.grid()
+    const from = { x: p.x, y: p.y + MUZZLE_H, z: p.z }
+    const struck = new Map<Zombie, { damage: number; fx: number; fz: number }>()
+    const ends = Array.from({ length: g.pellets }, () => {
+      // (More of them near the middle than far out.)
+      const way = facing + (this.host.rnd() - this.host.rnd()) * stray * g.spreadDeg * (Math.PI / 180)
+      const [fx, fz] = [Math.sin(way), Math.cos(way)]
+      const inWay = [...this.all.values()]
+        .map((z) => ({ z, far: (z.x - p.x) * fx + (z.z - p.z) * fz, off: Math.abs((z.x - p.x) * fz - (z.z - p.z) * fx) }))
+        .filter(({ z, far, off }) => far > -R && far < g.range && off < R + AIM_HELP && Math.abs(z.y - p.y) < SHOT_RISE)
+        .sort((a, b) => a.far - b.far)
+      let left = g.through
+      for (const { z, far } of inWay) {
+        const at = { x: z.x, y: z.y + zombieOf(z.kind).h * 0.65, z: z.z }
+        if (!isOpen(grid, from, at)) break
+        const info = zombieOf(z.kind)
+        const isFront = Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3
+        const damage = g.damage * (0.85 + this.host.rnd() * 0.3) * (1 - Math.max(0, far / g.range - 0.5)) * (info.guard && isFront ? info.guard : 1)
+        const was = struck.get(z)
+        struck.set(z, { damage: (was?.damage ?? 0) + damage, fx, fz })
+        if (!--left) return at
+      }
+      let far = 0.5
+      while (far < g.range && isOpen(grid, from, { x: p.x + fx * far, y: from.y, z: p.z + fz * far })) far += 0.5
+      return { x: p.x + fx * far, y: from.y, z: p.z + fz * far }
+    })
+    for (const [z, { damage, fx, fz }] of struck) {
+      const { mass } = zombieOf(z.kind)
+      const push = (g.push * PUSH_FADE * Math.min(1, damage / (g.damage * g.pellets * 0.6))) / mass
+      Object.assign(z.push, { x: fx * push, z: fz * push })
+      z.stunS = Math.max(z.stunS, (0.12 + g.push * 0.2) / mass)
+      this.strike(z, damage, p.id)
+    }
+    this.noise(p, g.heard)
+    return ends
   }
   private strike(z: Zombie, damage: number, by: string | null) {
     z.health -= damage

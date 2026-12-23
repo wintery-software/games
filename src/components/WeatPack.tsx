@@ -38,12 +38,12 @@ export const Picture = ({ src, className }: { src?: string; className?: string }
 /** One place of the pack: its thing, how many, and how worn. */
 function Slot({ stack, i, isOn, isNumbered, pictureOf, onPick }: { stack: Stack | null; i: number; isOn: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void }) {
   const gear = stack && gearOf(stack.kind)
-  const wear = gear?.is === 'weapon' ? (stack!.left ?? gear.hits) / gear.hits : 1
+  const wear = gear?.is === 'weapon' || gear?.is === 'gun' ? (stack!.left ?? gear.hits) / gear.hits : 1
   return (
     <GlassButtonGroupItem aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 rounded-xl !px-0', isOn && CHOSEN)} onClick={onPick}>
       {stack && <Picture src={pictureOf(stack.kind)} className={cn('size-9', isSpoiled(stack, Date.now()) && 'grayscale')} />}
       {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
-      {stack && stack.n > 1 && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', COUNT, isOn && COUNT_CHOSEN)}>{stack.n}</span>}
+      {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', stack.loaded !== undefined && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
       {wear < 1 && (
         <span className="absolute inset-x-1.5 bottom-1 h-[3px] overflow-hidden rounded-full bg-slate-950/40">
           <span className={cn('block h-full rounded-full', wear < WORN ? 'bg-red-500' : 'bg-emerald-500')} style={{ width: `${wear * 100}%` }} />
@@ -141,7 +141,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
                     脱下
                   </GlassButton>
                 ) : (
-                  gear.is !== 'weapon' && (
+                  !['weapon', 'gun', 'ammo'].includes(gear.is) && (
                     <GlassButton size="md" material="tinted" className={ACCENT} onClick={() => (gear.is === 'clothing' ? play.wear(at) : play.consume(at))}>
                       {gear.is === 'clothing' ? '穿上' : '使用'}
                     </GlassButton>
@@ -202,6 +202,19 @@ function factsOf(stack: Stack, gear: Gear): [string, string][] {
       ['同时命中', `${gear.most} 个`],
     ]
   if (gear.is === 'clothing') return [...clothingFacts(gear), weight]
+  if (gear.is === 'ammo') return [weight]
+  if (gear.is === 'gun')
+    return [
+      ['伤害', gear.pellets > 1 ? `${gear.damage} × ${gear.pellets}` : `${gear.damage}`],
+      ['射程', `${gear.range} m`],
+      ['射击间隔', `${gear.everyS} 秒`],
+      ['弹药', gearOf(gear.ammo).name],
+      ['装弹量', `${stack.loaded ?? 0} / ${gear.holds}`],
+      ['装填', `${gear.reloadS} 秒`],
+      ['声响范围', `${gear.heard} m`],
+      ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
+      weight,
+    ]
   const gives = Object.entries(gear.gives ?? {}) as [EffectKind, number][]
   return [
     ...(gear.health ? [['血量', `+${gear.health}`] as [string, string]] : []),

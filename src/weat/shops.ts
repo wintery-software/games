@@ -8,9 +8,9 @@ import { hash } from './land'
 export const SHOP_KINDS = ['market', 'station', 'guns', 'clothes'] as const
 export type ShopKind = (typeof SHOP_KINDS)[number]
 /** The shelves a shop's goods stand on. */
-export const SHELVES = ['fresh', 'food', 'drink', 'medicine', 'weapon', 'clothing'] as const
+export const SHELVES = ['fresh', 'food', 'drink', 'medicine', 'gun', 'ammo', 'weapon', 'clothing'] as const
 export type Shelf = (typeof SHELVES)[number]
-export const SHELF_NAMES: Record<Shelf, string> = { fresh: '生鲜', food: '食品', drink: '饮料', medicine: '药品', weapon: '武器', clothing: '服装' }
+export const SHELF_NAMES: Record<Shelf, string> = { fresh: '生鲜', food: '食品', drink: '饮料', medicine: '药品', gun: '枪械', ammo: '弹药', weapon: '武器', clothing: '服装' }
 
 /** (`id`: the place's, rooms/shops.ts.) */
 export type Shop = { id: string; kind: ShopKind }
@@ -42,14 +42,20 @@ const PRICES: Partial<Record<GearKind, number>> = {
   bandage: 14, painkiller: 24, splint: 26, antibiotics: 60, firstAidKit: 85,
   knife: 18, kitchenKnife: 30, fryingPan: 45, wrench: 65, baton: 75, bat: 90, golfClub: 80, crowbar: 110, shovel: 120, machete: 190, fireAxe: 280, sledgehammer: 340, katana: 520,
   cap: 15, beanie: 18, bikeHelmet: 60, motorHelmet: 170, tee: 15, hoodie: 45, denimJacket: 90, leatherJacket: 220, stabVest: 320, jeans: 50, joggers: 45, workPants: 95, sneakers: 110, hikingBoots: 130, workBoots: 120, daypack: 90, hikingPack: 260,
+  rimfireRifle: 360, pistol: 420, revolver: 520, shotgun: 640, huntingRifle: 880,
+  rimfireRounds: 14, pistolRounds: 16, magnumRounds: 26, shells: 18, rifleRounds: 24,
 }
+
+/** What is sold by the box: how many in one, at its one price. */
+const BOX: Partial<Record<GearKind, number>> = { rimfireRounds: 25, pistolRounds: 10, magnumRounds: 10, shells: 5, rifleRounds: 5 }
+export const boxOf = (kind: GearKind) => BOX[kind] ?? 1
 
 /** What each kind of shop sells, how many times the market's price it asks, and how many times as much of each it has. */
 const TRADE: Record<ShopKind, { dear: number; plenty: number; sells: (kind: GearKind) => boolean }> = {
-  // (Anything there is.)
-  market: { dear: 1, plenty: 1, sells: () => true },
+  // (Anything there is, but guns.)
+  market: { dear: 1, plenty: 1, sells: (k) => !['gun', 'ammo'].includes(gearOf(k).is) },
   station: { dear: 1.4, plenty: 0.5, sells: (k) => ['drink', 'food'].includes(shelfOf(k)) && !['rice', 'pasta', 'cereal'].includes(k) || ['banana', 'apple', 'hotDogs', 'milk', 'bandage', 'painkiller', 'cap'].includes(k) },
-  guns: { dear: 0.85, plenty: 1.5, sells: (k) => (shelfOf(k) === 'weapon' && !['fryingPan', 'golfClub', 'wrench', 'kitchenKnife'].includes(k)) || k === 'stabVest' },
+  guns: { dear: 0.85, plenty: 1.5, sells: (k) => ['gun', 'ammo'].includes(shelfOf(k)) || (shelfOf(k) === 'weapon' && !['fryingPan', 'golfClub', 'wrench', 'kitchenKnife'].includes(k)) || k === 'stabVest' },
   clothes: { dear: 0.8, plenty: 1.5, sells: (k) => shelfOf(k) === 'clothing' && k !== 'stabVest' },
 }
 
@@ -85,7 +91,7 @@ export const leftAt = (shop: Shop, good: GearKind, sold: Sold) => Math.max(0, br
 
 /** The most of one thing bought at once. */
 export const BUY_MAX = 50
-/** What is asked at a shelf (the act `shop`): nothing, to see what is there; or to buy so many of a thing. */
+/** What is asked at a shelf (the act `shop`): nothing, to see what is there; or to buy so many of a thing (or boxes of it). */
 export type ShopAsk = { kind?: GearKind; n?: number }
 /** What a shelf shows; and what was just bought there, if that was what was asked. */
 export type ShopShows = { shop: string; sold: Sold; bought?: { kind: GearKind; n: number } }

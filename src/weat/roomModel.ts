@@ -5,6 +5,7 @@
 import { Builder } from './model'
 import { FLOOR_Y, type Fixture, originOf, type RoomPlan, type Side } from './rooms'
 import { HOME_LOOK } from './rooms/homeModel'
+import { SHOP_LOOKS } from './rooms/shopsModel'
 
 /** `floor` and `wall`: their colours, `trim`: of what runs along the walls' feet. */
 export type RoomLook = {
@@ -23,6 +24,7 @@ export type RoomLook = {
 
 export const LOOKS: Record<string, RoomLook> = {
   home: HOME_LOOK,
+  ...SHOP_LOOKS,
 }
 
 const SIDES: Side[] = ['north', 'east', 'south', 'west']

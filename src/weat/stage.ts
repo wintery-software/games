@@ -509,6 +509,20 @@ export class Stage {
     return at(0, isWide ? -0.75 : -0.3, isWide ? 0.7 : 0.35)
   }
 
+  /** Their arms holding a gun out, `k` from 0 to 1 after a shot: thrown up by it, level again, and let down. */
+  aim(p: PersonModel, k: number, isLong: boolean) {
+    const { arms, grip } = p.userData
+    const kick = Math.max(0, 1 - k / 0.25) * 0.28
+    const up = 1 - T.MathUtils.smoothstep(k, 0.75, 1)
+    const at = (rest: number, held: number) => T.MathUtils.lerp(rest, held, up)
+    arms[0].rotation.x = at(arms[0].rotation.x, -Math.PI / 2 - kick)
+    arms[0].rotation.z = at(0, 0.12)
+    arms[1].rotation.x = at(arms[1].rotation.x, -Math.PI / 2 - kick)
+    arms[1].rotation.z = at(0, isLong ? -0.5 : -0.3)
+    grip.rotation.x = at(GRIP_REST, Math.PI)
+    if (k >= 1) arms[0].rotation.z = arms[1].rotation.z = 0
+  }
+
   zombie(kind: ZombieKind, id: number): ZombieModel {
     const g = new T.Group() as ZombieModel
     const { body, leg, arm } = zombieParts(kind, id)
