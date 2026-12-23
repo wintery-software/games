@@ -234,7 +234,10 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
   if (fine && tones)
     for (const box of fine.boxes) {
       const [x, y, z] = box.under
-      if (toneOf(get(x0 + x, y, z0 + z))) drawBox(face, box, slope(x0 + x + 0.5, z0 + z + 0.5, y + 1) - (y + 1) + box.y, tones.all, x0, z0)
+      // (Gone with the ground an explosion took from under it: solids.ts has it so too.)
+      const under = getNow(x0 + x, y, z0 + z)
+      const top = y + heightOf(under)
+      if (toneOf(under)) drawBox(face, box, slope(x0 + x + 0.5, z0 + z + 0.5, top) - top + box.y, tones.all, x0, z0)
     }
   if (fine && tones) for (const p of fine.slopes) if (toneOf(get(x0 + p.under[0], p.under[1], z0 + p.under[2]))) drawSlope(face, p, tones.all, x0, z0)
   for (const l of lines) paint(b, l, x0, z0, get, slope, lowerBy)

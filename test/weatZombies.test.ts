@@ -144,6 +144,44 @@ describe('fighting', () => {
     expect(near.health).toBeLessThan(full)
     expect([far.health, back.health]).toEqual([full, full])
   })
+  test('a long weapon sweeps through all before one, each less than the one before; a short one strikes one', () => {
+    const w = locked()
+    const p = put(w, X, Z)
+    const full = zombieOf('brute').health
+    const lost = (kind: 'knife' | 'katana') => {
+      w.horde.clear(p, 999)
+      const ring = [0, -0.6, 0.6, -1.1, 1.1, Math.PI].map((a, i) => zombieAt(w, 'brute', X + Math.sin(a) * (1.2 + i * 0.05), Z + Math.cos(a) * (1.2 + i * 0.05)))
+      for (const z of ring) z.prey = 'a'
+      const n = w.horde.swing(p, 0, GEAR[kind], 1)
+      return { n, lost: ring.map((z) => full - z.health), ring }
+    }
+    const katana = lost('katana')
+    expect(katana.n).toBe(5)
+    expect(katana.lost[5]).toBe(0)
+    expect(Math.min(...katana.lost.slice(0, 5))).toBeGreaterThan(0)
+    expect(katana.lost[0]).toBeGreaterThan(katana.lost[4])
+    // Each is thrown its own way, from the one who swung.
+    expect(katana.ring[3].push.x).toBeLessThan(0)
+    expect(katana.ring[4].push.x).toBeGreaterThan(0)
+    const knife = lost('knife')
+    expect(knife.n).toBe(1)
+    expect(knife.lost[0]).toBeGreaterThan(0)
+  })
+  test('each weapon has its own time between swings, and no one swings sooner', () => {
+    for (const kind of ['knife', 'baton', 'bat', 'sledgehammer'] as const) {
+      const w = locked()
+      const p = put(w, X, Z)
+      w.horde.clear(p, 999)
+      Object.assign(p, { isTireless: true })
+      p.pack[0] = newStack(kind, NOON)
+      const { news } = run(w, 12, () => w.hear('a', { t: 'swing', facing: 0 }))
+      const swings = news.filter((n) => n.t === 'swing').length
+      expect(swings).toBeGreaterThan((12 / GEAR[kind].everyS) * 0.75)
+      expect(swings).toBeLessThan((12 / GEAR[kind].everyS) * 1.25)
+    }
+    const times = (['knife', 'baton', 'bat', 'fireAxe', 'sledgehammer', 'ram'] as const).map((k) => GEAR[k].everyS)
+    expect(times).toEqual([...times].sort((a, b) => a - b))
+  })
   test('it comes round a wall', () => {
     const w = locked()
     const p = put(w, X, Z)
@@ -214,6 +252,26 @@ describe('fighting', () => {
       expect(q.pack.find((s) => s?.kind === 'bat')?.left).toBe(7)
       const gone = again.save()
       for (const key of Object.keys(kept).filter((k) => k.startsWith('drop:'))) expect(gone[key]).toBeNull()
+    })
+    test('is marked where it was, over a restart, until they have been back there', () => {
+      const w = locked()
+      put(w, X, Z)
+      fall(w)
+      const kept = structuredClone(w.save()) as Kept
+      const again = make(kept)
+      const q = again.join('a', '甲', w.leave('a'))
+      const { fellAt } = again.hello(q).own
+      expect(Math.hypot(fellAt!.x - X, fellAt!.z - Z)).toBeLessThan(1)
+      const comeTo = (x: number) => {
+        Object.assign(q, { x, y: again.grid.floorUnder(x, Z, 20), z: Z, budget: 9, sparedUntil: Infinity })
+        again.hear('a', { t: 'me', x: q.x, y: q.y, z: q.z, facing: 0, isMoving: false })
+      }
+      comeTo(X - 8)
+      expect(q.fellAt).toEqual(fellAt)
+      comeTo(X - 3)
+      expect(q.fellAt).toBeNull()
+      expect(again.drain().each.some((e) => e.to === 'a' && e.msg.t === 'own' && e.msg.fellAt === null)).toBe(true)
+      expect(make(structuredClone(again.save()) as Kept).join('a', '甲', again.leave('a')).fellAt).toBeNull()
     })
     test('leaves it for a day of the earth', () => {
       let now = NOON
