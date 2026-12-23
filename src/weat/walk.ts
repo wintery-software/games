@@ -24,6 +24,8 @@ const CLIMB_UP_WET = 1.25
 const CLIMB_RISE = 1.21
 /** How long before the step it is begun (s): over its edge as they come to it, not stopped against it. */
 const CLIMB_AHEAD_S = 0.22
+/** How far before it at the least (units). */
+const CLIMB_NEAREST = 0.1
 /** How fast one falls at the most: the air holds them. */
 const FALL_V_MAX = 50
 /** A jump out of the water is stronger, to reach the bank. */
@@ -84,9 +86,13 @@ export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto:
     return true
   }
   if ((w.isGrounded || isWet) && (isJump || (isAuto && w.vy <= 0))) {
-    const ahead = Math.max(0.1, v * CLIMB_AHEAD_S)
-    const [x, z] = [w.x + dx * ahead, w.z + dz * ahead]
-    const isStep = (dx || dz) && isInside(x, z) && isBlockedAt(grid, boxes, x, w.y, z) && stepAt(x, z, STRIDE_UP) === null && stepAt(x, z, isWet ? CLIMB_UP_WET : CLIMB_UP) !== null
+    const isStepAt = (x: number, z: number) => isInside(x, z) && isBlockedAt(grid, boxes, x, w.y, z) && stepAt(x, z, STRIDE_UP) === null && stepAt(x, z, isWet ? CLIMB_UP_WET : CLIMB_UP) !== null
+    // (Along either wall too, as they slide where they press at a slant; and nearer, where a running step ahead is past
+    // the step and in the wall behind it: in a narrow pit it is one or the other.)
+    let isStep = false
+    if (dx || dz)
+      for (let ahead = Math.max(CLIMB_NEAREST, v * CLIMB_AHEAD_S); !isStep && ahead >= CLIMB_NEAREST; ahead = ahead > CLIMB_NEAREST ? Math.max(CLIMB_NEAREST, ahead / 2) : 0)
+        isStep = isStepAt(w.x + dx * ahead, w.z + dz * ahead) || isStepAt(w.x + dx * ahead, w.z) || isStepAt(w.x, w.z + dz * ahead)
     if (isStep || isJump) {
       w.vy = Math.max(isStep ? Math.sqrt(2 * GRAVITY * rules.gravity * CLIMB_RISE) : 0, isJump ? JUMP_V : 0) * (isWet ? WET_JUMP_K : 1)
       w.isGrounded = false

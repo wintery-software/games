@@ -10,6 +10,7 @@ import * as T from 'three'
 
 import { buildChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
 import { Effects } from './effects'
+import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
 import type { Item } from './hotbar'
@@ -134,6 +135,8 @@ export class Stage {
   private soft = { value: 0 }
   /** What hides the player, seen through; whether it is what is drawn now; and the player, seen or not. */
   private veil = new Veil(this.toCamera)
+  /** How high the ground is in the square asked for last. */
+  private ground = { c: -1, y: 0 }
   private isVeil = { value: 0 }
   private isRevealReady = false
   private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
@@ -262,6 +265,7 @@ export class Stage {
     this.tones = land.tones.length ? { all: land.tones, trims: land.trims } : null
     for (const c of [...this.chunks.keys()]) this.drop(c)
     this.stale.clear()
+    this.ground = { c: -1, y: 0 }
     this.viewed = ''
   }
   /** A cell changed: its square, and any other whose sides it opens or hides, are drawn again. */
@@ -271,6 +275,13 @@ export class Stage {
     for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < SIZE && z + dz < SIZE) this.stale.add(chunkOf(x + dx, z + dz))
     // (A piece of a wall lies over cells of more than one.)
     for (const dx of [-PIECE_REACH, 0, PIECE_REACH]) for (const dz of [-PIECE_REACH, 0, PIECE_REACH]) if (isInside(x + dx, 0, z + dz) && this.land?.isFine(chunkOf(x + dx, z + dz))) this.stale.add(chunkOf(x + dx, z + dz))
+  }
+  /** How high the ground is about a place, as the land was made. */
+  private groundAt(x: number, z: number) {
+    if (!this.land || !isInside(Math.floor(x), 0, Math.floor(z))) return 0
+    const c = chunkOf(x, z)
+    if (this.ground.c !== c) this.ground = { c, y: groundOf(this.land.fineOf(c)) }
+    return this.ground.y
   }
   /** How far out of the picture a square is (units), with all that stands on it and its shadow: 0, in it. */
   private outOf(c: number) {
@@ -594,7 +605,7 @@ export class Stage {
     this.survey()
     this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
     this.veil.uniforms.veilLeft.value = TUNED.veil
-    this.veil.move(dt, TUNED.veilSpeed, this.figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet)
+    this.veil.move(dt, TUNED.veilSpeed, this.figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, this.figure ? this.groundAt(this.figure.x, this.figure.z) : 0)
     this.light(day, sun.height)
     this.effects.move(dt)
     const half = { w: this.camera.right, h: this.camera.top }

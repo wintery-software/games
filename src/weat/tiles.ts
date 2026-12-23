@@ -171,6 +171,15 @@ const FINE: Record<FineTile, (x: number, y: number, s: number) => Pixel> = {
     return { c: grey((u % 8 < 1 ? 0.87 : 0.9) + hash((u >> 3) % 4 + s * 7, row) * 0.09), h: 1 }
   },
   slats: (x, y) => ({ c: grey(y % 4 < 1.5 ? 0.55 : 0.95), h: y % 4 < 1.5 ? 0 : 1.2 }),
+  // Metal sheet, folded; shingles, row over row; tiles of clay, round, one over another; and cells that take the sun.
+  ribs: (x, y, s) => ({ c: grey(0.9 + hash(x >> 2, s * 5) * 0.05 + noise(x * 0.2 + s * 40, y * 0.05) * 0.03), h: x % 8 < 2 ? 2 : 0.6 }),
+  shingle: (x, y, s) => {
+    const row = Math.floor(y / 4)
+    const tab = Math.floor((x + (row % 2) * 3 + (row % 3)) / 6)
+    return { c: grey(0.8 + hash(tab + s * 13, row + s * 29) * 0.17), h: 1.6 - (y % 4) * 0.4 }
+  },
+  clay: (x, y, s) => ({ c: grey(0.83 + hash((x >> 3) + s * 13, (y >> 3) + s * 29) * 0.15), h: Math.sin(((x % 8) / 8) * Math.PI) * 2.4 + (y % 8) * -0.15 }),
+  solar: (x, y, s) => (x % 16 < 1 || y % 16 < 1 ? { c: grey(0.98), h: 1.2 } : { c: [grey(0.4)[0] + Math.round(hash((x >> 4) + s * 7, (y >> 4) + s) * 10), 112, 134], h: 1 }),
   pane: (x, y, s) => ({ c: PANE[Math.floor(noise((x + y) * 0.09 + s * 5, s * 9) * 2.99)], h: 1, glow: s === 1 ? LAMPLIGHT : 0 }),
 }
 const PANE = tones('#4a5e6b', '#55697a', '#40525e')

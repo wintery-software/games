@@ -5,7 +5,7 @@
 import * as T from 'three'
 
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, type Grid } from './grid'
-import { drawBox, drawPiece, isWhole, slopeAt, topKey, type Face, type FineSquare, type Tone, type Trims } from './fine'
+import { drawBox, drawPiece, drawSlope, isWhole, slopeAt, topKey, type Face, type FineSquare, type Tone, type Trims } from './fine'
 import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, sinkOf, toneOf, treeOf } from './kinds'
 import { fbm, hash, noise, type Line } from './land'
 import { buildCell, Builder, hasModel } from './model'
@@ -86,7 +86,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
     }
   /** How high the ground is drawn at a place, where a cell's top is at `y`. */
   const slope = (x: number, z: number, y: number) => {
-    const at = slopeAt(fine, x - x0, z - z0)
+    const at = slopeAt(fine, x - x0, z - z0, y)
     return at !== null && Math.abs(at - y) <= SLOPE_MOST ? at : y
   }
   /** Where a thing's foot is drawn: on the slope of finely drawn ground, or on half a cube. */
@@ -101,7 +101,11 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
     if (!fine?.high || slopeAt(fine, x + 0.5 - x0, z + 0.5 - z0) === null || Math.abs(slopeAt(fine, x + 0.5 - x0, z + 0.5 - z0)! - y) > SLOPE_MOST) return false
     for (const top of [y, y - 0.5]) {
       const cell = get(bx, Math.ceil(top) - 1, bz)
-      if (toneOf(cell) && heightOf(cell) === top - Math.ceil(top) + 1 && (isCube(cell) || isTiledSlab(cell))) return true
+      if (!toneOf(cell) || heightOf(cell) !== top - Math.ceil(top) + 1 || !(isCube(cell) || isTiledSlab(cell))) continue
+      // (Only where the two are drawn at one height all along their edge.)
+      const [ex, ez] = [Math.max(x, bx), Math.max(z, bz)]
+      const far = x === bx ? [ex + 1, ez] : [ex, ez + 1]
+      return Math.abs(slope(ex, ez, y) - slope(ex, ez, top)) < 0.01 && Math.abs(slope(far[0], far[1], y) - slope(far[0], far[1], top)) < 0.01
     }
     return false
   }
@@ -141,7 +145,11 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
             if (!isTop) {
               if (covered && covered[column + y] & (1 << FILE_SIDE[s])) continue
               if (!isCube(above) && isGoingOn(x, y + high, z, x + side.n[0], z + side.n[2])) continue
-              face(side.at.flatMap((p) => [x + p[0], y + p[1] * high, z + p[2]]), side.n, tone, UV.flat(), variant, k)
+              // (From where the ground before it is drawn, up to where its own top is.)
+              const isOpenAbove = !above || hasModel(above)
+              const isFoot = !beside && toneOf(get(x + side.n[0], y - 1, z + side.n[2]))
+              const heightAt = (px: number, pz: number, up: number) => (up ? (isOpenAbove ? Math.max(y, slope(px, pz, y + high)) : y + high) : isFoot ? Math.min(y, slope(px, pz, y)) : y)
+              face(side.at.flatMap((p) => [x + p[0], heightAt(x + p[0], z + p[2], p[1]), z + p[2]]), side.n, tone, UV.flat(), variant, k)
               continue
             }
             const patches = fine?.tops.get(topKey(x, z, y + high))
@@ -191,7 +199,8 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
       const [x, y, z] = box.under
       if (toneOf(get(x0 + x, y, z0 + z))) drawBox(face, box, slope(x0 + x + 0.5, z0 + z + 0.5, y + 1) - (y + 1) + box.y, tones.all, x0, z0)
     }
-  for (const l of lines) paint(b, l, x0, z0, get)
+  if (fine && tones) for (const p of fine.slopes) if (toneOf(get(x0 + p.under[0], p.under[1], z0 + p.under[2]))) drawSlope(face, p, tones.all, x0, z0)
+  for (const l of lines) paint(b, l, x0, z0, get, slope)
   const land = new T.BufferGeometry()
   land.setAttribute('position', new T.BufferAttribute(room.at.slice(0, n * 12), 3))
   land.setAttribute('normal', new T.BufferAttribute(room.normal.slice(0, n * 12), 3, true))
@@ -218,14 +227,15 @@ function grow(b: Builder, x: number, y: number, z: number, isDry: boolean) {
 
 const PAINTS = { white: '#e4e4dc', yellow: '#e0ab35', blue: '#4d7fb8' }
 /** A line on the ground, so long as the ground it was painted on is there, and nothing stands on it. */
-function paint(b: Builder, l: Line, x0: number, z0: number, get: Grid['get']) {
+function paint(b: Builder, l: Line, x0: number, z0: number, get: Grid['get'], slope: (x: number, z: number, y: number) => number) {
   const [x, z] = [(l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2]
   const [X, Z] = [x0 + Math.min(CHUNK - 1, Math.floor(x)), z0 + Math.min(CHUNK - 1, Math.floor(z))]
   const under = Math.ceil(l.y) - 1
   if (under + (heightOf(get(X, under, Z)) || -1) !== l.y || heightOf(get(X, under + 1, Z))) return
   const far = Math.hypot(l.x1 - l.x0, l.z1 - l.z0)
   const way = Math.atan2(l.x1 - l.x0, l.z1 - l.z0)
-  if (l.kind === 'rail') b.part('box', '#8d8078', x0 + x, l.y + 0.16, z0 + z, l.w, 0.14, far, 0, way, 0, 0, 0)
-  else if (l.kind === 'sleeper') b.part('box', '#8b8378', x0 + x, l.y + 0.04, z0 + z, l.w, 0.12, far, 0, way)
-  else b.part('flat', PAINTS[l.kind], x0 + x, l.y + 0.012, z0 + z, l.w, 1, far, 0, way, 0, 0, 0.03)
+  const y = slope(x0 + x, z0 + z, l.y)
+  if (l.kind === 'rail') b.part('box', '#8d8078', x0 + x, y + 0.16, z0 + z, l.w, 0.14, far, 0, way, 0, 0, 0)
+  else if (l.kind === 'sleeper') b.part('box', '#8b8378', x0 + x, y + 0.04, z0 + z, l.w, 0.12, far, 0, way)
+  else b.part('flat', PAINTS[l.kind], x0 + x, y + 0.012, z0 + z, l.w, 1, far, 0, way, 0, 0, 0.03)
 }

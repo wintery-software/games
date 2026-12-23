@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Makes Weat's land: a square kilometre of a real town, a cell to a metre (src/weat/grid.ts), out of open data.
 
-  uv venv && uv pip install numpy scipy pillow shapely pyproj requests laspy lazrs
+  uv venv && uv pip install numpy scipy pillow shapely pyproj requests laspy lazrs rasterio contourpy
   python scripts/weat-map.py fetch <folder>   what is there, into a folder (some 750 MB)
   python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin and src/weat/land.json
-  python scripts/weat-map.py block <folder>   the same, only the part told by hand (weat_block.py) made anew
+  python scripts/weat-map.py block <folder>   the same, only what is drawn finely (weat_town.py, weat_block.py) made anew
   python scripts/weat-map.py names <folder>   the streets' names, for the player's map: src/weat/streets.json
   python scripts/weat-map.py places <folder>  what each place is called, for the dev panel: src/weat/places.json
 
 What it is made from:
   OpenStreetMap (ODbL), by the Overpass API: where the buildings, streets, paths, rails, lines and trees are.
   USGS 3DEP lidar, 2020 (public domain): how high the ground, the roofs and the trees are.
-  USDA NAIP aerial photographs, by USGS: where it is green where the map does not say.
+  USDA NAIP aerial photographs (public domain), by USGS and by Microsoft's Planetary Computer: what covers the ground and
+  the roofs where the map does not say.
 
 Where it lies is told by CENTRE and TURN_DEG, the same as in src/weat/geo.ts: metres of UTM zone 10 north, turned so
 that the town's streets go along x and z.
@@ -84,6 +85,43 @@ def fetch(folder):
     with cf.ThreadPoolExecutor(16) as pool:
         np.save(f'{folder}/lidar.npy', np.concatenate(list(pool.map(points, nodes)), 1))
 
+    fetch_air(folder, s, [lon0, lat0, lon1, lat1])
+
+# How many of the fine photograph's points lie in a metre, and of the roofs' heights.
+AIR = 2
+
+def fetch_air(folder, s, around):
+    """The newest photograph there is of each place, red, green, blue and near infrared, laid along x and z: air.npy."""
+    import rasterio
+    from rasterio.warp import reproject, Resampling
+    from rasterio.transform import Affine
+    r = s.post('https://planetarycomputer.microsoft.com/api/stac/v1/search', json={'collections': ['naip'], 'bbox': around, 'limit': 100})
+    r.raise_for_status()
+    out = np.zeros((4, SIZE * AIR, SIZE * AIR), np.uint8)
+    # From a point of the grid (z by row, x by column) to metres.
+    west, north = to_utm(0, 0)
+    grid = Affine(COS / AIR, -SIN / AIR, west, -SIN / AIR, -COS / AIR, north)
+    for item in sorted(r.json()['features'], key=lambda i: i['properties']['datetime'], reverse=True):
+        bare = ~out.any(0)
+        if not bare.any(): break
+        signed = s.get('https://planetarycomputer.microsoft.com/api/sas/v1/sign', params={'href': item['assets']['image']['href']})
+        signed.raise_for_status()
+        part = np.zeros_like(out)
+        with rasterio.open(signed.json()['href']) as d:
+            reproject(rasterio.band(d, (1, 2, 3, 4)), part, dst_transform=grid, dst_crs='EPSG:32610', dst_nodata=0, resampling=Resampling.bilinear)
+        out[:, bare] = part[:, bare]
+        print(item['id'], f'{bare.mean():.1%} bare before, {(~out.any(0)).mean():.1%} after')
+    np.save(f'{folder}/air.npy', out.transpose(2, 1, 0))
+
+def roofs(folder):
+    """How high the roofs are (y), at each point of a fine grid that the lidar has a roof's point in."""
+    X, Z, H, C = np.load(f'{folder}/lidar.npy')
+    q = (X >= 0) & (X < SIZE) & (Z >= 0) & (Z < SIZE) & (C == 6)
+    top = np.full((SIZE * AIR, SIZE * AIR), -np.inf, np.float32)
+    np.maximum.at(top, ((X[q] * AIR).astype(int), (Z[q] * AIR).astype(int)), H[q] - SEA_Y)
+    top[~np.isfinite(top)] = np.nan
+    return top
+
 # ── The cells (src/weat/kinds.ts) ──
 
 IDS = dict(dirt=1, sand=2, stone=3, wood=4, straw=5, brick=6, glass=7, iron=8, steel=9, alloy=10, crystal=11, asphalt=12, concrete=13, gravel=14, plaster=15, panel=16, tile=17, window=18, lamp=41, powder=42, tablet=43, tree=50, pine=51, bush=52, wheat=53, car=54, carBody=55, palm=56)
@@ -102,18 +140,20 @@ def tree_cell(h, r, kind='tree'):
 
 rng = np.random.default_rng(7)
 
-# ── Making ──
+# How wide a street's lanes are, and how many it has where that is not told.
+WIDE = {'primary': 3.4, 'secondary': 3.5, 'tertiary': 3.6, 'primary_link': 4.6, 'unclassified': 3.7, 'residential': 3.9}
+LANES = {'primary': 2, 'secondary': 2, 'tertiary': 2, 'primary_link': 1, 'unclassified': 2, 'residential': 2}
+def width_of(t):
+    k = t['highway']
+    if k == 'service': return {'parking_aisle': 6.2, 'driveway': 5.5, 'alley': 5, 'drive-through': 3.4}.get(t.get('service'), 6.4)
+    lanes = int(t.get('lanes') or (1 if t.get('oneway') == 'yes' and k != 'primary' else LANES[k]))
+    return max(4.6, lanes * WIDE[k] + (1.2 if k in ('primary', 'secondary', 'tertiary') else 0.6))
 
-def make(folder):
-    from PIL import Image, ImageDraw
+def read_map(folder):
+    """What OpenStreetMap has, in cells: its lines, its areas (each with its tags and its number), and its places."""
     from pyproj import Transformer
-    from scipy import ndimage as nd
-    from shapely import affinity
-    from shapely.geometry import LineString, Point, Polygon, MultiPolygon, box
-    from shapely.ops import linemerge, polygonize, unary_union
-    from shapely.strtree import STRtree
-
-    AREA = box(-MARGIN, -MARGIN, SIZE + MARGIN, SIZE + MARGIN)
+    from shapely.geometry import LineString, Polygon
+    from shapely.ops import polygonize, unary_union
     project = Transformer.from_crs(4326, 32610, always_xy=True)
     def at(p): return to_cells(*project.transform(p['lon'], p['lat']))
 
@@ -137,6 +177,20 @@ def make(folder):
                 outer = unary_union(list(polygonize(unary_union(parts['outer']))))
                 inner = unary_union(list(polygonize(unary_union(parts['inner'])))) if parts['inner'] else Polygon()
                 areas.append((t, outer.difference(inner), e['id']))
+    return ways, areas, nodes
+
+# ── Making ──
+
+def make(folder):
+    from PIL import Image, ImageDraw
+    from pyproj import Transformer
+    from scipy import ndimage as nd
+    from shapely import affinity
+    from shapely.geometry import LineString, Point, Polygon, MultiPolygon, box
+    from shapely.ops import linemerge, polygonize, unary_union
+    from shapely.strtree import STRtree
+
+    ways, areas, nodes = read_map(folder)
 
     def raster(g, least=0.5):
         """Which cells a shape covers, at least so much of: where it begins, and a grid of them. (By x, then z.)"""
@@ -223,13 +277,6 @@ def make(folder):
             if r: beds[r[0]] |= r[1]
     for t, g, _ in ways:
         if t.get('service') == 'parking_aisle' and not t.get('bridge') and not t.get('layer'): lay(g.buffer(8.4, cap_style='flat'), LOT, ~beds)
-    WIDE = {'primary': 3.4, 'secondary': 3.5, 'tertiary': 3.6, 'primary_link': 4.6, 'unclassified': 3.7, 'residential': 3.9}
-    LANES = {'primary': 2, 'secondary': 2, 'tertiary': 2, 'primary_link': 1, 'unclassified': 2, 'residential': 2}
-    def width_of(t):
-        k = t['highway']
-        if k == 'service': return {'parking_aisle': 6.2, 'driveway': 5.5, 'alley': 5, 'drive-through': 3.4}.get(t.get('service'), 6.4)
-        lanes = int(t.get('lanes') or (1 if t.get('oneway') == 'yes' and k != 'primary' else LANES[k]))
-        return max(4.6, lanes * WIDE[k] + (1.2 if k in ('primary', 'secondary', 'tertiary') else 0.6))
     for t, g, _ in ways:
         if t.get('aeroway') in ('taxiway', 'taxilane'): lay(g.buffer(9 if t['aeroway'] == 'taxiway' else 6), OLD)
         if t.get('aeroway') == 'runway': lay(g.buffer(23), OLD)
@@ -728,12 +775,18 @@ def make(folder):
     block(folder)
 
 def block(folder):
-    """The part told by hand (weat_block.py), laid into the land `make` left in the folder; and the land's file."""
+    """All that is drawn finer than its cells (weat_town.py, and the part told by hand, weat_block.py), laid into the land `make` left in the folder; and the land's file."""
     from scipy import ndimage as nd
-    import weat_block
+    import weat_block, weat_town
+    from weat_fine import Fine
     with open(f'{folder}/land.pickle', 'rb') as f: cells, lines, meta, level = pickle.load(f)
-    fine, _ = weat_block.make(cells, lines, meta, level, dict(nd=nd, cell=cell, tree=tree_cell, stairs=stairs, stone=STONE, floor=PALE, lamp=cell('lamp')))
-    write(cells, lines, {**meta, 'tones': fine.tones.list, 'trims': {k: fine.tones[k] for k in ('glass', 'coping', 'louvre', 'shutter', 'frame', 'metal', 'bronze')}}, fine.bytes())
+    tools = dict(nd=nd, cell=cell, tree=tree_cell, stairs=stairs, stone=STONE, floor=PALE, lamp=cell('lamp'))
+    fine = Fine(weat_block.tones_of(cell))
+    ways, areas, nodes = read_map(folder)
+    town = weat_town.make(fine, cells, lines, meta, level, tools, dict(ways=ways, areas=areas, nodes=nodes, width_of=width_of, WIDE=WIDE), np.load(f'{folder}/air.npy'), roofs(folder), weat_block.region())
+    weat_block.make(fine, cells, lines, meta, level, tools, town)
+    fine.corners = weat_town.slope_of(level, town['flat'], nd)
+    write(cells, lines, {**meta, 'tones': fine.tones.list, 'trims': {k: fine.tones[k] for k in ('glass', 'coping', 'louvre', 'shutter', 'frame', 'metal', 'bronze', 'bay')}}, fine.bytes())
 
 
 def mode_filter(a, nd):
@@ -992,7 +1045,7 @@ def stairs(cells, m, floors, storey, rooms, x0, z0, nd, what, to_roof):
 # ── The file (src/weat/land.ts) ──
 
 # Lands a world may still be kept on: what its players made is carried over from them (src/weat/carry.ts).
-LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin']
+LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin']
 
 def write(cells, lines, meta, fine):
     n = SIZE // CHUNK

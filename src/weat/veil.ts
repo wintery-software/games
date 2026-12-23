@@ -16,7 +16,7 @@ const REACH = SPAN / 2 - 8
 /** The most buildings and trees seen through at a time. */
 export const BUILDINGS_MAX = 7
 export const TREES_MAX = 4
-/** A building is what is joined to what hides the player and stands so far over their feet (units). */
+/** A building is what is joined to what hides the player and stands so far over their feet, or over the ground where they are in a pit (units). */
 const LEAST_H = 1.6
 /** How far toward the camera something may stand and still hide them. */
 const SIGHT = 110
@@ -29,6 +29,8 @@ const POINTS = [[PLAYER_H - 0.15, 0], [CHEST_H, 0], [0.6, 0], [CHEST_H, PLAYER_R
 
 /** Where a building is seen through from, over its foot, over the floor the player is on, and over the ceiling. */
 const CUT = { foot: 0.05, floor: 0.15, ceiling: 0.02, out: 0.6 }
+/** The same over the floor, of what stands on it (a car): all of it. */
+const THING_FLOOR = -0.01
 /** Whether a column, all of it, is before the player: `place` is anywhere in it. */
 const isBefore = (place: string) => `dot(floor(${place}) + .5 - veilMe.xz, normalize(veilWay.xz)) > .5`
 const CAP_COLOR = '#8b909a'
@@ -125,8 +127,8 @@ export class Veil {
     this.isStale = true
   }
 
-  /** `me`: the player's feet, null while there is no one to see; `topAt`: how high the land stands in a column, without its trees. */
-  move(dt: number, speed: number, me: (Place & { isGrounded: boolean }) | null, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: () => Iterable<Crown>, isMet: (p: Place, d: Place) => boolean) {
+  /** `me`: the player's feet, null while there is no one to see; `topAt`: how high the land stands in a column, without its trees; `ground`: how high the ground is where they are, whatever is dug there. */
+  move(dt: number, speed: number, me: (Place & { isGrounded: boolean }) | null, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: () => Iterable<Crown>, isMet: (p: Place, d: Place) => boolean, ground = 0) {
     this.time += dt
     if (me) {
       this.uniforms.veilMe.value.set(me.x, me.y + PLAYER_H / 2, me.z)
@@ -137,7 +139,7 @@ export class Veil {
       this.uniforms.veilStorey.value.set(this.foot, this.ceilingOver(me, grid))
       if (this.time - this.lookedAt > LOOK_EVERY_S) {
         this.lookedAt = this.time
-        this.look(me, this.toCamera, right, grid, topAt, crowns(), isMet)
+        this.look(me, this.toCamera, right, grid, topAt, crowns(), isMet, ground)
       }
     } else this.isHidden = false
     const ease = 1 - Math.exp(-dt * speed)
@@ -228,8 +230,9 @@ export class Veil {
     return most
   }
 
-  private look(me: Place, d: T.Vector3, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: Iterable<Crown>, isMet: (p: Place, d: Place) => boolean) {
-    const least = this.foot + LEAST_H
+  private look(me: Place, d: T.Vector3, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: Iterable<Crown>, isMet: (p: Place, d: Place) => boolean, ground: number) {
+    // (From the bottom of a pit all the ground stands over them: it is no building, nor are the buildings on it one with it.)
+    const least = Math.max(this.foot, ground) + LEAST_H
     const was = this.isStale ? { at: this.at.slice(), buildings: [...this.buildings] } : null
     if (was) this.at.fill(0), this.buildings.fill(null)
     this.isStale = false
@@ -354,7 +357,7 @@ export const veilIn = (hasTrees: boolean) => /* glsl */ `
   }`}
   if (i > 0) {
     vec3 b = veilBuilt[i];
-    bool isBefore = ${isBefore('of')} && vPlace.y > veilStorey.x + ${CUT.floor};
+    bool isBefore = ${isBefore('of')} && vPlace.y > veilStorey.x + ${hasTrees ? THING_FLOOR : CUT.floor};
     if (b.z > .5 ? isBefore || vPlace.y > veilStorey.y + ${CUT.ceiling} : vPlace.y > b.y + ${CUT.foot}) veiled = b.x * (1. - veilLeft * (b.z > .5 ? ${OVERHEAD_K} : 1.));
   }
   ${hasTrees ? `for (int j = 0; j < ${TREES_MAX}; j++) if (veilTreesK[j] > 0. && vPlace.y > veilTrees[j].z + .05 && distance(vStem + .5, veilTrees[j].xy) < .1) veiled = max(veiled, veilTreesK[j] * (1. - veilLeft));` : ''}
