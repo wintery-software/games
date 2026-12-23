@@ -37,7 +37,7 @@ const CAP_COLOR = '#8b909a'
 /** Which of the faces of what is cut are there: all; those of columns before the player; of those not before them; and between the two. */
 const CAP = { all: 0, before: 1, behind: 2, between: 3 }
 
-type Building = { columns: number[]; k: number; seenAt: number; foot: number }
+type Building = { columns: number[]; k: number; seenAt: number; foot: number; isWay?: boolean }
 type Tree = { crown: Crown; k: number; seenAt: number }
 type Place = { x: number; y: number; z: number }
 
@@ -122,7 +122,7 @@ export class Veil {
   private trees: (Tree | null)[] = Array(TREES_MAX).fill(null)
   readonly uniforms = {
     veilAt: { value: new T.DataTexture(this.at, SPAN, SPAN, T.RedFormat) },
-    /** Each building: how far it is seen through, how high its foot is, and whether the player is in it. */
+    /** Each building: how far it is seen through, how high its foot is, and whether the player is in it (2: in a way under the ground). */
     veilBuilt: { value: Array.from({ length: BUILDINGS_MAX + 1 }, () => new T.Vector3()) },
     /** Each tree: where, and how high its foot is; and how far it is seen through. */
     veilTrees: { value: Array.from({ length: TREES_MAX }, () => new T.Vector3()) },
@@ -202,7 +202,7 @@ export class Veil {
       if (!b) return
       if (!step(b)) this.drop(i)
       const isInside = !!me && this.at[slotOf(Math.floor(me.x), Math.floor(me.z))] === i
-      this.uniforms.veilBuilt.value[i].set(b.k, b.foot, isInside ? 1 : 0)
+      this.uniforms.veilBuilt.value[i].set(b.k, b.foot, isInside ? (b.isWay ? 2 : 1) : 0)
     })
     this.cap(grid, topAt)
     this.trees.forEach((t, i) => {
@@ -373,7 +373,7 @@ export class Veil {
     if (i < 0) return
     this.way = { x: me.x, z: me.z, d: d.clone() }
     const columns = wayAt(grid, me, this.foot, ground, d)
-    this.buildings[i] = { columns, foot: this.foot, k: was?.buildings[was.at[slot]]?.k ?? 0, seenAt: this.time }
+    this.buildings[i] = { columns, foot: this.foot, k: was?.buildings[was.at[slot]]?.k ?? 0, seenAt: this.time, isWay: true }
     this.fill(i, columns)
   }
   private fill(i: number, columns: number[]) {
@@ -400,6 +400,8 @@ export function isUnder({ at, r, up }: Crown, p: Place, d: Place) {
   return along > 0 && Math.hypot(dx - along * ax, dy - along * ay, dz - along * az) < r
 }
 
+/** How far in from the face of a way's wall its own cells are sure to be. */
+const WALL_IN = 0.6
 /** How far what stands out from a wall reaches from its cells. */
 const OUT = 1.45
 
@@ -424,6 +426,11 @@ export const veilIn = (hasTrees: boolean) => /* glsl */ `
     vec2 by = of + ${OUT} * vec2(cos(float(j) * .7854), sin(float(j) * .7854));
     int near = int(texture2D(veilAt, by / ${SPAN.toFixed(1)}).r * 255. + .5);
     if (near > 0 && vPlace.y > veilBuilt[near].y + ${CUT.out}) i = near, of = by;
+  }`}
+  ${hasTrees ? '' : `// (The walls of a way under the ground stand up to half a cell before their cells, over its floor: they are of the ground behind them.)
+  if (i > 0 && veilBuilt[i].z > 1.5 && abs(n.y) < .1) {
+    of = vPlace.xz - n.xz * ${WALL_IN};
+    i = int(texture2D(veilAt, of / ${SPAN.toFixed(1)}).r * 255. + .5);
   }`}
   if (i > 0) {
     vec3 b = veilBuilt[i];
