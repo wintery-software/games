@@ -99,7 +99,7 @@ const reload: Script = function* (t) {
   }
   yield 0.5
   yield* t.press('R', 'reload', () => t.fill(reloadS))
-  yield reloadS - 0.2
+  yield reloadS
   t.fill(null)
   t.put(0, thing('pistol', 1, holds))
   t.put(1, thing('pistolRounds', 30 - holds))

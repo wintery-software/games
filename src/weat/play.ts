@@ -23,7 +23,9 @@ import { Navigation, type Leading, type Word } from './navigation'
 import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, namePartsOf, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
+import { BULLET_ICON } from './bulletIcon'
 import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
+import { besideOf, sideOf, turnRound, type Side } from './filling'
 import type { Gun } from './guns'
 import { QUALITY_COLORS } from './quality'
 import { BOXES } from './loot'
@@ -112,8 +114,6 @@ export type Hearing = {
   hurt: (damage: number) => void
   /** The player's stamina, as it changes. */
   stamina: (s: Stamina) => void
-  /** The gun in hand is being filled, for so long (s); 0: it no longer is. */
-  reload: (s: number) => void
   /** The player has fallen, and seen it: how, and the life it ended; null as they are up again. */
   fell: (f: Fallen | null) => void
   /** The player falls: the world slows about them, until they are up again. */
@@ -128,6 +128,8 @@ type Under = { car: number; along: number; across: number }
 type Person = Mover & { id: string; holds: GearKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
+/** The player's gun being filled, in that place of the pack; `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
+type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; side: Side | null; round: number }
 type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
@@ -726,6 +728,7 @@ export class Play {
     // Come back after the link dropped: all of it anew.
     for (const id of [...this.uses.keys()]) this.over(id, false)
     this.uses.clear()
+    this.stopFilling()
     for (const p of this.players.values()) this.stage.remove(p.model), p.label.remove(), p.speech?.word.remove()
     for (const s of this.sheep.values()) this.stage.remove(s.model)
     for (const id of [...this.tablets.keys()]) this.dropTablet(id)
@@ -1166,7 +1169,7 @@ export class Play {
   /** The player is off their feet, and at nothing. */
   private floor(s: number) {
     this.downS = Math.max(this.downS, s)
-    if (this.loadedAt) (this.loadedAt = 0), this.hears.reload(0)
+    this.stopFilling()
   }
   private get isFloored() {
     return this.downS > 0 || !!this.under
@@ -1218,7 +1221,7 @@ export class Play {
     // Nothing is at hand any more, no door is asked of, no gun is being filled.
     this.leaveThings()
     this.hears.shown({ claims: null })
-    this.hears.reload(0)
+    this.stopFilling()
     this.sound('death', me.x, me.y, me.z)
     this.hears.falling(true)
   }
@@ -1668,6 +1671,7 @@ export class Play {
     this.resting = { thing, how, s: 0 }
     this.spot = { ...spot, isBack: how === 'sleep', k: 0, isIn: true }
     this.endBath()
+    this.stopFilling()
     this.errand = this.press = this.tapped = null
     if (me.model) this.stage.hold(me.model, this.myHand)
     this.setMenu(how === 'sleep' ? thing : null)
@@ -1853,6 +1857,7 @@ export class Play {
       this.wheel = { id: c.id, x, y, z, facing, tilt, v: 0, steer: 0 }
       this.isAttacking = this.isBraking = false
       this.errand = this.press = null
+      this.stopFilling()
       this.leaveThings()
       this.stage.setZoom(this.zoom * DRIVE_ZOOM)
     }
@@ -2154,8 +2159,7 @@ export class Play {
   /** Another place of the pack in hand. */
   takeInHand(slot: number) {
     if (slot === this.own.hand || slot >= HAND_SLOTS) return
-    this.loadedAt = 0
-    this.hears.reload(0)
+    this.stopFilling()
     this.own = { ...this.own, hand: slot }
     this.link.send({ t: 'hand', slot })
     if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
@@ -2190,7 +2194,7 @@ export class Play {
     this.sound(gear.is === 'food' ? 'eat' : 'treat', p.x, p.y, p.z)
     if (!isMe) return
     // (No gun is filled meanwhile.)
-    if (this.loadedAt > performance.now()) (this.loadedAt = 0), this.hears.reload(0)
+    this.stopFilling()
     this.hears.shown({ using: { slot, s, from: performance.now() - goneS * 1000 } })
   }
   private over(id: string, isDone: boolean) {
@@ -2220,6 +2224,7 @@ export class Play {
   /** Moved here at once, as the server will. */
   moveGear(from: number, to: number) {
     this.link.send({ t: 'move', from, to })
+    if (from !== to && [from, to].includes(this.own.hand)) this.stopFilling()
     const pack = structuredClone(this.own.pack)
     move(pack, from, to)
     this.own = { ...this.own, pack }
@@ -2655,13 +2660,48 @@ export class Play {
   private reloading(n: Extract<News, { t: 'reloads' }>) {
     const isMe = n.id === this.me?.id
     const p = isMe ? this.me! : this.players.get(n.id)
-    if (!p) return
+    // (Something else is in hand since they asked: the server will hear of it.)
+    if (!p || (isMe && n.slot !== this.own.hand)) return
     if ((isMe ? this.inHand : (p as Person).holds) === 'pistol') {
       this.sound('reload-pistol-drop', p.x, p.y, p.z)
       this.slides.set(n.id, this.time + slideIn(n.s))
     } else this.slides.delete(n.id), this.sound('reload', p.x, p.y, p.z)
     p.model?.userData.motion.reload(n.s)
-    if (isMe) (this.loadedAt = performance.now() + n.s * 1000), this.hears.reload(n.s)
+    if (isMe) this.fill(n.slot, n.s)
+  }
+  /** What is in hand being filled, or just filled. */
+  private filling: FillHere | null = null
+  private fill(slot: number, s: number) {
+    this.filling?.ring.remove()
+    this.loadedAt = performance.now() + s * 1000
+    const ring = this.word('')
+    ring.role = 'status'
+    ring.ariaLabel = '装填'
+    this.filling = { slot, kind: this.own.pack[slot]?.kind, ring, end: ringIn(ring, BULLET_ICON, s), overS: 0, side: null, round: 0 }
+  }
+  /** It is broken off, and its ring gone at once. */
+  private stopFilling() {
+    this.loadedAt = 0
+    if (this.filling?.end) this.me?.model?.userData.motion.stopReload()
+    this.filling?.ring.remove()
+    this.filling = null
+  }
+  /** Its ring kept beside the player, on the side they do not aim to. */
+  private fillOn(at: { x: number; y: number; z: number }, now: number, dt: number) {
+    const f = this.filling
+    if (!f) return
+    if (f.slot !== this.own.hand || f.kind !== this.own.pack[f.slot]?.kind) return this.stopFilling()
+    if (f.end && now >= this.loadedAt) f.end(true), (f.end = null)
+    if (!f.end && (f.overS += dt) > RING_OVER_S) return void (this.filling = null)
+    const body = this.stage.bodyOnPage(at)
+    const { facing } = this.me!
+    const point = this.press ?? this.hover
+    const to = point ?? this.stage.toPage(at.x + Math.sin(facing), at.y + PLAYER_H / 2, at.z + Math.cos(facing))
+    const wasSide = f.side
+    f.side = sideOf(to.x - body.x, to.y - body.y, wasSide)
+    f.round = turnRound(f.round, f.side, wasSide ? dt : Infinity)
+    const middle = besideOf(f.round, body)
+    this.putWord(f.ring, middle.x, middle.y + f.ring.offsetHeight / 2)
   }
   /** The zombie or the player the pointer is on or by; or, with no point, the nearest zombie in reach, or, with none, the nearest player. */
   private meant(point: { x: number; y: number } | null, reach: number, px = MEANT_PX) {
@@ -2963,6 +3003,7 @@ export class Play {
       if (this.body) middle = this.fallOn(me.model, this.body, dt)
       const { x, z } = me.model.position
       this.using(me.id, x, me.y + PLAYER_H + RING_UP - (me.model.userData.motion.rest?.k ?? 0) * SEATED_DOWN, z, dt)
+      this.fillOn({ x, y: me.y, z }, now, dt)
       // (In a wall that faces the camera, they are not seen through it; one that faces away stays open till the door in it is shut.)
       const isWalledIn = this.passing?.isInside && (this.passing.isWaiting || this.stage.isFaced(this.passing.passage.gate))
       this.stage.show(isWalledIn ? null : { model: me.model, x, y: me.y, z, isGrounded: me.isGrounded })
