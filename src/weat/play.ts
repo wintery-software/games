@@ -333,7 +333,10 @@ export class Play {
   /** In the air a frame ago. */
   private wasUp = false
   private way = { x: 0, y: 0 }
+  /** The keys held down, whatever lies over the world. */
   private keys = new Set<string>()
+  /** Something lies over the world (the bag, a dialog): no key moves them. */
+  private isCovered = false
   private isJump = false
   /** The stick is pushed right out. */
   private isPushed = false
@@ -1390,8 +1393,17 @@ export class Play {
     this.fingers = this.drag = null
     this.stage.turning.letGo()
   }
+  /** The page is left: which keys are let go of meanwhile, it does not hear. */
   letGo = () => {
     this.keys.clear()
+    this.letPointersGo()
+  }
+  /** Something comes over the world, or goes: a key held all the while moves them on after it, for the keyboard does not send it again. */
+  setCovered(isCovered: boolean) {
+    this.isCovered = isCovered
+    if (isCovered) this.letPointersGo()
+  }
+  private letPointersGo() {
     this.letCameraGo()
     this.press = this.click = null
     this.isAttacking = false
@@ -1814,7 +1826,7 @@ export class Play {
     const isKnown = [-2, 2].every((d) => this.grid.isKnown(me.x + d, me.z + d) && this.grid.isKnown(me.x + d, me.z - d))
     const isStill = !!this.own.heldBy || isFallen || !isKnown || !this.isIn
     let [sx, sy] = [this.way.x, this.way.y]
-    const key = (...c: string[]) => (c.some((q) => this.keys.has(q)) ? 1 : 0)
+    const key = (...c: string[]) => (!this.isCovered && c.some((q) => this.keys.has(q)) ? 1 : 0)
     sx += key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
     sy += key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown')
     // As pushed on the screen, over the ground.
