@@ -15,6 +15,8 @@ import { Effects } from './effects'
 import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
+import { footAt, type Foot } from './gait'
+import type { Pose } from './falling'
 import type { GearKind } from './gear'
 import type { DropKind } from './net'
 import { gearModel, isLong } from './gearModel'
@@ -94,6 +96,8 @@ const HAND_L = 0.6
 /** A crawler lies this far over, and this high. */
 const CRAWL_LEAN = 1.42
 const CRAWL_H = 0.16
+/** How high the middle of a body that lies is (units). */
+const BODY_T = 0.11
 const NEAR = 1
 const FAR = 380
 const CAMERA_FAR = 180
@@ -185,6 +189,7 @@ export class Stage {
   private isRevealReady = false
   private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
   private flat = new T.MeshBasicMaterial()
+  private foot: Foot = { z: 0, y: 0, down: 0 }
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
   private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: T.Vector3[]; crowns: Crown[] }>()
@@ -227,6 +232,9 @@ export class Stage {
   private base = { u: 0, v: 0 }
   private rest = { u: 0, v: 0 }
   private untune: () => void
+  /** How fast what is in the picture goes, times as fast as it does; and how much of the colour is gone, 0 to 1. */
+  pace = 1
+  drain = 0
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -270,7 +278,7 @@ export class Stage {
     this.figureTarget = target(T.UnsignedByteType)
     for (const l of [this.sun, this.air, ...this.lamps, ...this.beams]) l.layers.enable(VEIL_LAYER)
     this.sky.group.traverse((o) => o instanceof T.Light && o.layers.enable(VEIL_LAYER))
-    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, figure: { value: this.figureTarget.texture }, outline: { value: 0 }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
+    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, figure: { value: this.figureTarget.texture }, outline: { value: 0 }, drain: { value: 0 }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.untune = weatTuning.on((k) => {
       if (k === 'unitPx' || k === 'phoneUnitPx') this.fit()
@@ -573,7 +581,7 @@ export class Stage {
   shamble(z: ZombieModel, o: { at: number; step: number; isAfter: number; blow: number; what: string; down: number; t: number }) {
     const { kind, lean, legs, arms, body } = z.userData
     const mix = T.MathUtils.lerp
-    const s = Math.sin(o.at) * Math.asin(Math.min(0.75, o.step / 2 / LEG_H))
+    const s = -Math.cos(o.at) * Math.asin(Math.min(0.6, o.step / 2 / LEG_H))
     // (Up as it winds up, down hard at its end.)
     const lift = o.blow ? (o.blow < 0.7 ? o.blow / 0.7 : 1 - (o.blow - 0.7) / 0.3) : 0
     const sway = Math.sin(o.t * 1.7) * 0.06
@@ -589,9 +597,8 @@ export class Stage {
       if (o.down) lean.rotation.y = o.down * 2.6
       return
     }
-    legs[0].rotation.x = s
     // (One leg drags.)
-    legs[1].rotation.x = -s * (kind === 'runner' ? 1 : 0.6)
+    this.walkLegs(legs, o.at, o.step / z.scale.y, 1 - o.down, kind === 'runner' ? 1 : 0.15)
     const isRunning = kind === 'runner' && o.isAfter > 0.5
     const reach = isRunning ? -0.9 : -1.35
     const swing = isRunning ? s * 1.1 : 0
@@ -623,12 +630,50 @@ export class Stage {
   stride(p: PersonModel, at: number, step: number, leap = 0) {
     // In the air (`leap`, 0 to 1): one leg forward, one back, the arms thrown up.
     const mix = (a: number, b: number) => a + (b - a) * leap
-    const s = Math.sin(at) * Math.asin(Math.min(0.8, step / 2 / LEG_H))
-    p.userData.legs[0].rotation.x = mix(s, -0.95)
-    p.userData.legs[1].rotation.x = mix(-s, 0.6)
-    p.userData.arms[0].rotation.x = mix(-s, -2.1)
-    p.userData.arms[1].rotation.x = mix(s, -1.5)
-    p.userData.body.position.y = Math.abs(Math.cos(at)) * 0.05 * step * (1 - leap)
+    const s = -Math.cos(at) * Math.asin(Math.min(0.6, step / 2 / LEG_H))
+    const { legs, arms, body } = p.userData
+    this.walkLegs(legs, at, step, 1 - leap, 1)
+    legs[0].rotation.x += -0.95 * leap
+    legs[1].rotation.x += 0.6 * leap
+    arms[0].rotation.x = mix(-s, -2.1)
+    arms[1].rotation.x = mix(s, -1.5)
+    body.position.y = (1 - Math.abs(Math.cos(at))) * 0.03 * step * (1 - leap)
+  }
+  /** Legs from the hips to where each foot is (gait.ts), `k` (0 to 1) of it; `lift`: how high the left foot goes, of the right's. */
+  private walkLegs(legs: T.Object3D[], at: number, step: number, k: number, lift: number) {
+    legs.forEach((leg, i) => {
+      footAt(at, i ? 1 : 0, step, this.foot, i ? lift : 1)
+      const [z, h] = [this.foot.z * k, LEG_H - this.foot.y * k]
+      leg.rotation.x = -Math.atan2(z, h)
+      // (A leg has no knee: it is as long as it need be.)
+      leg.scale.y = Math.hypot(z, h) / LEG_H
+    })
+  }
+  /** As their body falls and lies, over what their limbs did (`stride`, `swing`); null: on their feet. */
+  lay(p: PersonModel, pose: Pose | null) {
+    const { legs, arms } = p.userData
+    p.rotation.order = 'YXZ'
+    if (!pose) {
+      p.rotation.x = 0
+      for (const m of [...legs, ...arms]) m.rotation.z = 0
+      return
+    }
+    const { down, limp, fling, rest, isForward } = pose
+    const mix = T.MathUtils.lerp
+    const side = isForward ? 1 : -1
+    p.rotation.y = pose.facing
+    p.rotation.x = side * down * (Math.PI / 2)
+    p.position.y += down * BODY_T
+    // The arms are left behind by the fall, before a body that falls back, over the head of one that falls on its face, and come down beside it; one knee is a little up.
+    arms.forEach((m, i) => {
+      const out = i ? 1 : -1
+      m.rotation.x = mix(m.rotation.x, isForward ? mix(-1.1 * fling, -2.75, rest) : mix(-1.5 * fling, -0.05, rest), limp)
+      m.rotation.z = mix(m.rotation.z, out * mix(0.35 * fling, isForward ? 0.35 : i ? 1.25 : 0.8, rest), limp)
+    })
+    legs.forEach((m, i) => {
+      m.rotation.x = mix(m.rotation.x, -side * mix((i ? 0.5 : 0.15) * fling, 0, rest), limp)
+      m.rotation.z = mix(m.rotation.z, (i ? 0.22 : -0.1) * fling, limp)
+    })
   }
   /** Red all over, or as they are. */
   redden(p: PersonModel | ZombieModel, isHurt: boolean) {
@@ -753,6 +798,14 @@ export class Stage {
     this.zoomTo = zoom
     this.zoomRestS = 0
   }
+  private putZoom(zoom: number) {
+    this.zoom = this.zoomTo = zoom
+    this.fit()
+  }
+  /** The zoom at which so much (units) takes such a share of the picture's shorter side. */
+  zoomFor(h: number, share: number) {
+    return (share * Math.min(this.css.w, this.css.h) * this.dpr) / this.scale / h / this.unitAt1
+  }
   /** The zoom at which a room takes most of the screen, whichever way it is turned. */
   zoomOf({ w, d, h }: RoomPlan) {
     const across = Math.hypot(w, d)
@@ -852,7 +905,7 @@ export class Stage {
     this.up.crossVectors(this.toCamera, this.right)
   }
 
-  /** Draws the world as it is now, looking at (x, y, z); `keys`: which way they turn it (turning.ts); `isMet`: whether something that moves is on the way from a point to the camera. */
+  /** Draws the world as it is now, `dt` s on (what is in it goes at its own `pace`), looking at (x, y, z); `keys`: which way they turn it (turning.ts); `isMet`: whether something that moves is on the way from a point to the camera. */
   draw(x: number, y: number, z: number, day: number, sun: { height: number; azimuth: number }, dt: number, keys = 0, isMet: (p: Point, d: Point) => boolean = () => false) {
     this.approach(dt)
     const isTurned = this.turning.step(dt, keys)
@@ -871,9 +924,10 @@ export class Stage {
     if (this.room) this.lightRoom(this.room)
     else this.light(day, sun.height)
     this.lightCars(this.room ? 1 : day)
-    this.effects.move(dt)
+    const slow = dt * this.pace
+    this.effects.move(slow)
     const half = { w: this.camera.right, h: this.camera.top }
-    this.sky.move(dt, this.look, half, this.unit, day)
+    this.sky.move(slow, this.look, half, this.unit, day)
     this.shake = Math.max(0, this.shake - dt * 1.6)
     const s = this.shake * this.shake * 0.5
     const at = this.look.clone().addScaledVector(this.right, (Math.random() - 0.5) * s).addScaledVector(this.up, (Math.random() - 0.5) * s)
@@ -892,16 +946,17 @@ export class Stage {
     const over = this.scale / this.dpr
     this.canvas.style.transform = `translate(${rest(U - u) - over}px, ${-rest(V - v) - over}px)`
     this.shine(at)
-    this.leaves.move(dt, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
+    this.leaves.move(slow, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
     const fog = this.post.uniforms
     fog.fog.value = this.room ? 0 : this.sky.now.fog
+    fog.drain.value = this.drain
     fog.eye.value.copy(this.camera.position)
     fog.across.value.copy(this.right).multiplyScalar(half.w)
     fog.up.value.copy(this.up).multiplyScalar(half.h)
-    fog.drift.value.addScaledVector(this.sky.now.wind, -dt * 0.25)
+    fog.drift.value.addScaledVector(this.sky.now.wind, -slow * 0.25)
     const wave = this.water.material.normalMap!
-    wave.offset.x += dt * 0.012
-    wave.offset.y += dt * 0.007
+    wave.offset.x += slow * 0.012
+    wave.offset.y += slow * 0.007
     this.gl.info.reset()
     // (By night nothing asks where the shadows are; but the map is there from the start.)
     this.gl.shadowMap.autoUpdate = this.sun.shadow.intensity > 0 || !this.sun.shadow.map
@@ -962,6 +1017,15 @@ export class Stage {
     shadow.camera.updateProjectionMatrix()
   }
 
+  /** As it was before a fall: at once at a zoom and turned an angle, with its colours, and nothing in the air. */
+  settle(zoom: number, turn: number) {
+    this.putZoom(zoom)
+    this.turning.put(turn)
+    this.orient()
+    this.shake = this.drain = 0
+    this.pace = 1
+    this.effects.clear()
+  }
   /** The ground jolts: `k` from 0 to 1. */
   jolt(k: number) {
     this.shake = Math.min(1, this.shake + k)
@@ -1082,8 +1146,8 @@ function waves() {
 
 /** Among leaves a line is drawn only where they stand so far before what is behind them (units): round a bough, not round each leaf. */
 const LEAF_LINE = 2.4
-/** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between. */
-const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure;uniform vec2 px,drift;uniform float fog,isLaid,outline;uniform vec3 fogColor,eye,across,up,toCamera;
+/** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; for one who has fallen, the colours gone (`drain`) and the edges dark; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between. */
+const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure;uniform vec2 px,drift;uniform float fog,isLaid,outline,drain;uniform vec3 fogColor,eye,across,up,toCamera;
 float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 const mat3 A=mat3(.4122,.2119,.0883,.5363,.6807,.2817,.0514,.1074,.6300),B=mat3(.2105,1.978,.0259,.7936,-2.4286,.7828,-.0041,.4506,-.8087);
@@ -1101,7 +1165,7 @@ c=here>${(FAR - NEAR - 1).toFixed(1)}?v.rgb*.5:mix(v.rgb,c,mix(v.a,1.,me*.7));}}
 if(outline>0.&&me<.5){float o=0.;for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++)if(i*i+j*j<=outline*outline+.5)o=max(o,g(vec2(i,j)));c=mix(c,vec3(.2,.65,.97),o);}
 if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-toCamera*(here+${NEAR.toFixed(1)});
 vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
-vec3 l=B*pow(max(A*c,0.),vec3(1./3.));float b=bayer(gl_FragCoord.xy);l.yz*=.93;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;
+vec3 l=B*pow(max(A*c,0.),vec3(1./3.));if(drain>0.){l.yz*=1.-.9*drain;l.x*=1.-drain*(.04+.45*smoothstep(.45,1.35,length(u*2.-1.)));}float b=bayer(gl_FragCoord.xy);l.yz*=.93;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;
 vec3 m=mat3(1.,1.,1.,.3963,-.1056,-.0894,.2158,-.0639,-1.2915)*l;m=m*m*m;
 c=mat3(4.0767,-1.2685,-.0042,-3.3077,2.6098,-.7034,.2309,-.3413,1.7076)*m;gl_FragColor=vec4(clamp(c,0.,1.),1.);
 #include <colorspace_fragment>

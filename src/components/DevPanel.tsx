@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
-import { fpsShown, setFpsShown } from '@/shared/devFps'
+import { devFps, fpsShown, setFpsShown } from '@/shared/devFps'
 import type { DevConfig, Tunable } from '@/shared/tunable'
 
 // The dev server's panel, the same for every game (GameBase puts it up), in shadcn/ui, as it is not a game's own
@@ -84,6 +84,8 @@ function DevPanel({ config }: { config: DevConfig }) {
   const [, setSaved] = useState(0)
   const [status, setStatus] = useState('')
   const [fps, setFps] = useState(fpsShown)
+  // Shown from the start if it was left on: a game whose picture goes through no `Post` (Weat, the Flash games) has nothing else to start it.
+  useEffect(() => devFps(), [])
   const { user: account } = useAccount()
   const user = without.includes('chips') ? null : account
   const [amount, setAmount] = useState('')

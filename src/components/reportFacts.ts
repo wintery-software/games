@@ -77,6 +77,14 @@ export function watchGame() {
   }
 }
 
+/** The pictures drawn a second, over the last second; null before there are two. */
+export function fpsNow(): number | null {
+  const last = frameTimes.length - 1
+  let i = last
+  while (i > 0 && frameTimes[last] - frameTimes[i - 1] <= 1000) i--
+  return i < last ? ((last - i) * 1000) / (frameTimes[last] - frameTimes[i]) : null
+}
+
 const quantile = (sorted: number[], q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
 const tenth = (ms: number) => Math.round(ms * 10) / 10
 

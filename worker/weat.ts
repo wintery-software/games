@@ -89,6 +89,7 @@ export class WeatArea extends DurableObject<Env> {
     } catch {
       return
     }
+    if (m?.t === 'ping') return Number.isFinite(m.at) ? send(ws, { t: 'pong', at: m.at }) : undefined
     const id = this.ctx.getTags(ws)[0]
     if (m?.t !== 'dev') this.world.hear(id, m)
     else if (this.env.DEV_ORIGINS) this.world.dev(id, m)

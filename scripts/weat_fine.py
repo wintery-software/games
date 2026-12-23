@@ -331,7 +331,9 @@ class Fine:
                 along = ((q - A) * U).sum(1)
                 off = np.abs(((q - A) * N).sum(1))
                 away = np.maximum(0, np.maximum(-along, along - L))
-                rate = np.hypot(off, away) + np.where(N @ np.array([dx, dz]) > 0.3, 0, 9)
+                faces = N @ np.array([dx, dz])
+                # (The side of a step in the cells, where a wall goes a little askew, is under that wall too.)
+                rate = np.hypot(off, away) + np.where(faces > 0.3, 0, np.where((faces > 1e-3) & (off < 1.2) & (away < 0.6), 1, 9))
                 for i, f in enumerate(storeys[:-1]):
                     y0, y1 = max(f, beside), min(storeys[i + 1], T[x, z])
                     if y0 >= y1: continue
@@ -341,7 +343,8 @@ class Fine:
         for j, w in enumerate(walls):
             for i, f in enumerate(storeys[:-1]):
                 y0, y1 = max(f, w['low']), min(storeys[i + 1], w['high'])
-                if model.get('is_lid') and f != storeys[-2]: continue
+                # (A lid's own edge, and what hangs down from it.)
+                if model.get('is_lid') and f < model.get('hangs', storeys[-2]): continue
                 if y0 >= y1 or not w['first'] <= i < w['last']: continue
                 kind, tone, flags, trim = self.look(w, i, y0, y1, model)
                 columns = sorted(bound.get((j, i), ()))
@@ -465,6 +468,7 @@ class Fine:
         it faces, `tile` how much of it a tile covers (0: a tile is stretched over each piece). It is cut up, and each
         piece is there only with the cell `under` its middle.
         """
+        if shape.is_empty: return
         step = tile or grid
         x0, y0, x1, y1 = shape.bounds
         i0, i1, k0, k1 = math.floor(x0 / step + 1e-6), math.ceil(x1 / step - 1e-6), math.floor(y0 / step + 1e-6), math.ceil(y1 / step - 1e-6)
@@ -475,8 +479,9 @@ class Fine:
                     for c in convex(p):
                         at = [place(u, v) for u, v in c]
                         uv = [(u / step - i, v / step - k) for u, v in c]
-                        a, b, d = (np.array(q) for q in at[:3])
-                        if np.cross(b - a, d - a) @ np.array(out) < 0: at, uv = at[::-1], uv[::-1]
+                        # (By all its points: the first of them may lie on one line.)
+                        ring = np.array(at)
+                        if np.cross(ring, np.roll(ring, -1, 0)).sum(0) @ np.array(out) < 0: at, uv = at[::-1], uv[::-1]
                         mid = np.mean(at, 0)
                         cell = under(mid[0], mid[2])
                         if cell: self.slopes.append((self.tones[tone], at, uv, cell))
@@ -504,10 +509,11 @@ class Fine:
             tops[of(x, z)].append(bytes(out))
         for p in self.pieces:
             home = of((p['a'][0] + p['b'][0]) / 2, (p['a'][1] + p['b'][1]) / 2)
+            # (A hidden one only covers the sides of its cells: what is seen there is told as slopes.)
             for c in {home, *(of(x, z) for x, z, _ in p['columns'])}:
                 x0, z0 = c // n * CHUNK, c % n * CHUNK
                 q = lambda v, o: round((v - o) * STEP)
-                out = struct.pack('<BBBBhhhhBBB', p['kind'] | (0 if c == home else 128), p['tone'], p['trim'], p['flags'], q(p['a'][0], x0), q(p['a'][1], z0), q(p['b'][0], x0), q(p['b'][1], z0), p['y'], p['h'], len(p['columns']))
+                out = struct.pack('<BBBBhhhhBBB', p['kind'] | (0 if c == home and not p.get('is_hidden') else 128), p['tone'], p['trim'], p['flags'], q(p['a'][0], x0), q(p['a'][1], z0), q(p['b'][0], x0), q(p['b'][1], z0), p['y'], p['h'], len(p['columns']))
                 for x, z, k in p['columns']: out += bytes([x - x0 + 64, z - z0 + 64, k])
                 pieces[c].append(out)
         for x, z, y, w, d, h, tone, turn, (ux, uy, uz) in self.boxes:

@@ -7,6 +7,10 @@ import { chunkOf, CHUNKS, HEIGHT, ROOMS_X } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
 import { entryOf, fixtureNear, FLOOR_Y, isFreeIn, originOf, ROOM_MAX, type RoomPlan } from '@/weat/rooms'
 import { PLACES, planOf, ROOMS } from '@/weat/rooms/all'
+import { SHOP_ROOMS } from '@/weat/rooms/shops'
+import { SHOP_LOOKS } from '@/weat/rooms/shopsModel'
+import { SITE_LOOKS } from '@/weat/rooms/siteModel'
+import { SITE_ROOMS } from '@/weat/rooms/sites'
 import { Sandbox } from '@/weat/sandbox'
 import { VILLAGE } from './weatVillage'
 
@@ -60,6 +64,13 @@ describe('every room', () => {
       const [kx, kz, dx, dz] = before[f.faces]
       expect(fixtureNear(ROOMS.home, 0, { x: o.x + f.x + f.w * kx + dx, z: o.z + f.z + f.d * kz + dz })?.id).toBe(f.id)
     }
+  })
+  test('no two kinds of room go by one name', () => {
+    const names = ['home', ...Object.keys(SHOP_ROOMS), ...Object.keys(SITE_ROOMS)]
+    expect(new Set(names).size).toBe(names.length)
+    const looks = ['home', ...Object.keys(SHOP_LOOKS), ...Object.keys(SITE_LOOKS)]
+    expect(new Set(looks).size).toBe(looks.length)
+    for (const { look } of Object.values(ROOMS)) expect(looks).toContain(look)
   })
   test('has a building, known by one name', () => {
     expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length)

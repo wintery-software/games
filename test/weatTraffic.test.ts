@@ -15,7 +15,7 @@ import { Builder, car } from '@/weat/model'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { type Car, CARS_MAX, type Lane, ramHarm } from '@/weat/traffic'
-import { PLAYER_R } from '@/weat/walk'
+import { freeNear, isBlockedAt, PLAYER_R, walk } from '@/weat/walk'
 
 const lanes: readonly Lane[] = LANES
 const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
@@ -194,6 +194,7 @@ describe('the traffic', () => {
     alone(w)
     const p = put(w, along(45).x, along(45).z)
     let c = w.traffic.add(long.i, 0)
+    c.temper = 'angry'
     let news = run(w, 8, () => Object.assign(p, along(45)))
     expect(c.s).toBeGreaterThan(55)
     expect(news.some((n) => n.t === 'honk')).toBe(true)
@@ -206,6 +207,28 @@ describe('the traffic', () => {
     const [harm] = news.flatMap((n) => (n.t === 'hurt' ? n.damage : []))
     expect(harm).toBeGreaterThan(20)
     expect(harm).toBeLessThan(90)
+  })
+  test('sounds its horn as its driver is: from far off and again and again, once now and then, or never', () => {
+    const times = { calm: [0, 0], plain: [0, 0], angry: [0, 0] }
+    for (const temper of ['calm', 'plain', 'angry'] as const)
+      for (let i = 0; i < 12; i++) {
+        const w = make()
+        alone(w)
+        const p = put(w, along(45).x, along(45).z)
+        p.sparedUntil = Infinity
+        const c = w.traffic.add(long.i, 0)
+        c.temper = temper
+        const news = run(w, 6, () => Object.assign(p, along(45)))
+        const n = news.filter((n) => n.t === 'honk' && n.id === c.id).length
+        times[temper][0] += n ? 1 : 0
+        times[temper][1] += n
+      }
+    expect(times.calm).toEqual([0, 0])
+    expect(times.angry[0]).toBe(12)
+    expect(times.angry[1]).toBeGreaterThan(20)
+    expect(times.plain[0]).toBeGreaterThan(0)
+    expect(times.plain[0]).toBeLessThan(12)
+    expect(times.plain[1]).toBe(times.plain[0])
   })
   test('does no harm to one who has just come in', () => {
     const w = make()
@@ -250,6 +273,25 @@ describe('a parked car is in the way as it is drawn', () => {
     expect(cars.length).toBeGreaterThan(30)
     expect(new Set(cars.map((c) => c.size.h)).size).toBe(2)
     expect(new Set(cars.map((c) => Math.round(Math.atan2(c.sin, c.cos) * 4))).size).toBeGreaterThan(5)
+  })
+  test('beside its kerb, on the road lower than its wheels, one is not in it, and walks on every way', () => {
+    // (Between two parked in a row, half down the kerb: where a player could not move. The next car is 0.87 m off.)
+    const from = { x: 527.058, y: 12.383, z: 509.744 }
+    expect(grid.carsNear(from.x - 0.25, from.z - 0.25, from.x + 0.25, from.z + 0.25).map((c) => c.y)).toEqual([12.5])
+    expect(isBlockedAt(grid, [], from.x, from.y, from.z)).toBe(false)
+    for (let k = 0; k < 16; k++) {
+      const w = { ...from, vy: 0, isGrounded: true, on: null }
+      for (let i = 0; i < 90; i++) walk(w, Math.sin((k * Math.PI) / 8), Math.cos((k * Math.PI) / 8), false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+      expect(Math.hypot(w.x - from.x, w.z - from.z), `${k}`).toBeGreaterThan(0.8)
+    }
+  })
+  test('someone in one is put beside it', () => {
+    for (const car of cars) {
+      const y = car.y + 0.02
+      const to = freeNear(grid, [], { ...at(car, 0, car.size.w / 2 - 0.2), y })
+      if (to) expect(isBlockedAt(grid, [], to.x, to.y, to.z)).toBe(false)
+      else expect(grid.carsNear(car.x, car.z).length).toBeGreaterThan(1)
+    }
   })
   test('no one stands in it, and one may stand right against it', () => {
     const r = PLAYER_R
