@@ -27,8 +27,14 @@ const isUnder = (e: Effects, what: 'isLame' | 'isNumb') => EFFECT_KINDS.some((k)
 export const isLame = (e: Effects) => isUnder(e, 'isLame') && !isUnder(e, 'isNumb')
 /** How many times as fast stamina comes back. */
 export const restOf = (e: Effects) => EFFECT_KINDS.reduce((v, k) => (k in e ? v * (effectOf(k).rest ?? 1) : v), 1)
+/** How long each was given for (s), last: what is left is shown as a share of it. (What is over may still stand here.) */
+export type Spans = Partial<Record<EffectKind, number>>
+
 /** Comes under one, for `s` seconds more or as long as it was already, whichever is longer. */
-export function give(e: Effects, k: EffectKind, s: number) {
+export function give(e: Effects, k: EffectKind, s: number, spans: Spans = {}) {
   if (e[k] === null) return
-  e[k] = effectOf(k).isLasting ? null : Math.max(e[k] ?? 0, s)
+  if (effectOf(k).isLasting) e[k] = null
+  else if (s > (e[k] ?? 0)) e[k] = spans[k] = s
 }
+/** What share of its time an effect with `left` seconds has left; null: it does not go by itself. */
+export const shareLeft = (left: number | null, span = 0) => (left === null ? null : left <= 0 ? 0 : left / Math.max(left, span))

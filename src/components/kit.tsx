@@ -72,6 +72,9 @@ export const GlassPopoverContent = either(GPopover.GlassPopoverContent, P.GlassP
 export const GlassPopoverTitle = either(GPopover.GlassPopoverTitle, P.GlassPopoverTitle, 'GlassPopoverTitle')
 export const GlassPopoverClose = either(GPopover.GlassPopoverClose, P.GlassPopoverClose, 'GlassPopoverClose')
 
+/** (The glass kit has no tooltip: shadcn's in both looks.) */
+export { Tip, TipGroup } from '@/components/plain'
+
 export const GlassDialog = either(GDialog.GlassDialog, P.GlassDialog, 'GlassDialog')
 export const GlassDialogContent = either(GDialog.GlassDialogContent, P.GlassDialogContent, 'GlassDialogContent')
 export const GlassDialogTitle = either(GDialog.GlassDialogTitle, P.GlassDialogTitle, 'GlassDialogTitle')
