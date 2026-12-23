@@ -1,7 +1,15 @@
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 
+import { Grid, HEIGHT } from '@/weat/grid'
+import { LAND_URL, readLand } from '@/weat/land'
+import { LANDMARKS } from '@/weat/landmarks'
 import { Roads, type Road, type Route } from '@/weat/roads'
 import ROADS from '@/weat/roads.json'
+import { withPits } from '@/weat/scar'
+import { survivorsLand } from '@/weat/shut'
+import { solidsOf } from '@/weat/solids'
 import { BLOCK, FLOOR, ground, whole } from './weatStreets'
 
 const told = (r: Route | null) => r?.steps.map((s) => `${s.turn}${s.name ? ` ${s.name}` : ''}`)
@@ -43,5 +51,21 @@ describe('the streets of the map', () => {
         expect(Math.hypot(a - x, b - z)).toBeLessThan(60)
       }
     }
+  })
+  const land = survivorsLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
+  const grid = new Grid((c) => withPits(land, c), solidsOf(land))
+  const roads = new Roads()
+  const from = { x: 387, z: 172, y: grid.floorUnder(387, 172, HEIGHT), facing: 1.2 }
+  const by = (id: string) => whole(roads.route(grid, from, LANDMARKS.find((l) => l.id === id)!.to))!
+  it('are clear, all of them, as the land was made', () => {
+    // (One that is not goes among SHUT in scripts/weat_roads.py: play.ts takes them all for clear where nothing has changed since.)
+    expect(roads.shutOn(grid)).toEqual([])
+  })
+  it('lead to the places there are', () => {
+    expect(by('mcdonalds').steps.map((s) => s.name).slice(0, 2)).toEqual(['West Brokaw Road', 'Coleman Avenue'])
+    for (const id of ['costco', 'costco-gas', 'orlo', 'alba', 'aid', 'coleman-guns']) expect(by(id).steps.at(-1)!.turn, id).toBe('arrive')
+  })
+  it('lead as near as a car gets to what is across the railway', () => {
+    for (const id of ['police', 'station']) expect(by(id).steps.at(-1)!.turn, id).toBe('walk')
   })
 })

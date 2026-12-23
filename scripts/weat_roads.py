@@ -23,6 +23,8 @@ SIGNED = {'motorway': 65, 'trunk': 45, **wl.SIGNED}
 # So near the land's edge they end (m); a piece shorter than this is none.
 EDGE = 4
 LEAST = 1.5
+# A street that goes by here is none: something of the land's own stands in it (test/weatRoads.test.ts finds them).
+SHUT = [(30.8, 480.3)]
 # Where a stretch ends and another begins is one crossing, however wide (m).
 CROSSING = 60
 
@@ -56,6 +58,7 @@ def ways_of(t):
     return ahead, back, WIDE[k], max(n, 1)
 
 def make(folders):
+    from shapely.geometry import LineString, Point
     ways, rules = read(folders)
     land = json.load(open(os.path.join(wm.ROOT, 'src/weat/land.json')))
     parts = {(0, 0), *((p['x'], p['z']) for p in land.get('parts', []))}
@@ -107,7 +110,7 @@ def make(folders):
             if len(best) < 2: continue
             isIn, isOut = best[0] > 0, best[-1] < m
             if isIn or isOut: at = cut(at, length(at) * best[0] / m, length(at) * best[-1] / m)
-            if length(at) < 0.3: continue
+            if length(at) < 0.3 or any(LineString(at).distance(Point(p)) < 1 for p in SHUT): continue
             all_.append(dict(at=at, w=k * w / 2, name=t.get('name') or None, v=min(17, mph * wl.MPH * wl.OF_SIGNED), link=i, way=id_, from_=None if isIn else from_, to=None if isOut else to))
     begins = defaultdict(list)
     for i, a in enumerate(all_):
@@ -130,7 +133,6 @@ def make(folders):
         # (At the land's edge there is only the way back.)
         if twin is not None and not [j for j in on if j != twin]: on = [twin]
         out.append(on)
-    from shapely.geometry import LineString
     rows = [{'at': [round(v, 1) for p in LineString(a['at']).simplify(0.05).coords for v in p], 'to': to, 'v': round(a['v'], 1), 'w': round(a['w'], 1), **({'name': a['name']} if a['name'] else {})} for a, to in zip(all_, out)]
     path = os.path.join(wm.ROOT, 'src/weat/roads.json')
     open(path, 'w').write('[\n' + ',\n'.join(json.dumps(r, separators=(',', ':'), ensure_ascii=False) for r in rows) + '\n]\n')

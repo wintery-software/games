@@ -181,8 +181,8 @@ export class Roads {
     this.times.clear()
   }
 
-  /** The way from a car to a place, a little at a time (each step short); null: there is none. `shunned`: where not to go again; `wrecks`: cars that stand about. */
-  *route(grid: Grid, from: Point & { y: number; facing: number }, to: Point, { shunned = [], wrecks = [] }: { shunned?: readonly Point[]; wrecks?: readonly CarInfo[] } = {}): Generator<void, Route | null> {
+  /** The way from a car to a place, a little at a time (each step short); null: there is none. `shunned`: where not to go again; `wrecks`: cars that stand about; `isAsMade`: whether nothing has changed there since the land was made, when all of its streets are clear, and are not looked at. */
+  *route(grid: Grid, from: Point & { y: number; facing: number }, to: Point, { shunned = [], wrecks = [], isAsMade = () => false }: { shunned?: readonly Point[]; wrecks?: readonly CarInfo[]; isAsMade?: (x: number, z: number) => boolean } = {}): Generator<void, Route | null> {
     const [ux, uz] = [Math.sin(from.facing), Math.cos(from.facing)]
     const out = yield* this.offRoad(grid, [{ ...from, s: 0 }], wrecks, to)
     const outs = (out.entries.length ? out.entries : this.straightTo(from, STREET_R)).map((e) => {
@@ -224,7 +224,7 @@ export class Roads {
       return by
     }
     for (const o of outs) {
-      const times = yield* this.timesOf(o.on, grid, shunned, wrecks)
+      const times = yield* this.timesOf(o.on, grid, shunned, wrecks, isAsMade)
       const [at, all] = [this.timeAt(times, o), times[times.length - 1]]
       for (const i of ins) if (i.on === o.on && i.at >= o.at) end(o.s + this.timeAt(times, i) - at + i.s, o, i, [])
       if (!ins.length) walk(o.on, times, o.s - at, o, [], o.at)
@@ -235,16 +235,16 @@ export class Roads {
       if (done.has(n)) continue
       done.add(n)
       const { s, out } = came.get(n)!
-      const times = yield* this.timesOf(n, grid, shunned, wrecks)
+      const times = yield* this.timesOf(n, grid, shunned, wrecks, isAsMade)
       for (const i of ins) if (i.on === n) end(s + this.timeAt(times, i) + i.s, out, i, pathTo(n))
       if (!ins.length) walk(n, times, s, out, pathTo(n))
       goOn(n, s + times[times.length - 1], n, out)
     }
     // (There are streets by it, but none of them led to from here.)
-    if (!best && ins.length) for (const [n, c] of came) if (done.has(n)) walk(n, yield* this.timesOf(n, grid, shunned, wrecks), c.s, c.out, pathTo(n))
+    if (!best && ins.length) for (const [n, c] of came) if (done.has(n)) walk(n, yield* this.timesOf(n, grid, shunned, wrecks, isAsMade), c.s, c.out, pathTo(n))
     if (!best && ins.length)
       for (const o of outs) {
-        const times = yield* this.timesOf(o.on, grid, shunned, wrecks)
+        const times = yield* this.timesOf(o.on, grid, shunned, wrecks, isAsMade)
         walk(o.on, times, o.s - this.timeAt(times, o), o, [], o.at)
       }
     if (out.straight && out.straight.s <= (best?.s ?? Infinity)) return this.told([{ line: [from, ...out.straight.path, to], name: null, way: null, isOff: true }], out.straight.s, 'arrive')
@@ -276,7 +276,7 @@ export class Roads {
   }
 
   /** What it takes along a stretch, to each of its places (s). */
-  private *timesOf(n: number, grid: Grid, shunned: readonly Point[], wrecks: readonly CarInfo[]): Generator<void, number[]> {
+  private *timesOf(n: number, grid: Grid, shunned: readonly Point[], wrecks: readonly CarInfo[], isAsMade: (x: number, z: number) => boolean): Generator<void, number[]> {
     const { dots, v, length } = this.stretches[n]
     let times = this.times.get(n)
     if (!times) {
@@ -286,6 +286,12 @@ export class Roads {
       let wasShut = false
       for (let i = 1; i < dots.length; i++) {
         const { x, z, ux, uz } = dots[i]
+        if (isAsMade(x, z)) {
+          times.push(times[i - 1] + each)
+          y = null
+          wasShut = false
+          continue
+        }
         y ??= grid.isKnown(x, z) ? grid.floorUnder(x, z, HEIGHT) : null
         let more = 0
         if (y !== null) {
@@ -308,6 +314,18 @@ export class Roads {
     const with_ = [...times]
     for (const p of shut) for (let i = Math.max(1, dots.findIndex((d) => far(d, p) < p.r)); i < with_.length; i++) with_[i] += p.r === SHUNNED_R ? SHUT_S * 2 : ASIDE_S
     return with_
+  }
+
+  /** Where no car gets by on any of the streets, on the ground as it is. */
+  shutOn(grid: Grid): Point[] {
+    this.forget()
+    return this.stretches.flatMap(({ dots, length, v }, n) => {
+      const work = this.timesOf(n, grid, [], [], () => false)
+      let is = work.next()
+      while (!is.done) is = work.next()
+      const times = is.value
+      return dots.filter((_, i) => i && times[i] - times[i - 1] > length / (dots.length - 1) / v + SHUT_S / 2).map(({ x, z }) => ({ x, z }))
+    })
   }
 
   /** From some places, over the ground, to the streets near by (and to `to`, if that is nearer than they are). */
