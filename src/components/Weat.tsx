@@ -106,9 +106,9 @@ const WHEEL_PX_MAX = 120
 /** Two fingers on a trackpad, told as a wheel with Ctrl, turn it so much less. */
 const PINCH_TIMES = 6
 
-/** The dev panel, a small button when shut: at the right, under the small map and what is under it, clear of what lies at the left. Open and held sideways it takes the screen's height. */
+/** The dev panel, a small button when shut: at the right, under the small map and what is under it, clear of what lies at the left; held sideways, at the foot beside the column, where, open, it takes the screen's height. */
 const DEV_AT =
-  '[--dev-top:calc(var(--bar)+244px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+196px)] landscape-phone:[--dev-top:calc(max(8px,env(safe-area-inset-top))+134px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
+  '[--dev-top:calc(var(--bar)+244px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+196px)] landscape-phone:[--dev-top:calc(100dvh-44px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
@@ -511,11 +511,11 @@ function Game() {
     shown.isReady && (
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-26')}>
         {!isColumn && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
-        <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
+        <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : `bottom-full mb-2 ${OVER_BAR}`)}>
           {handWord && <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handWord}</span>}
           {handName}
         </span>
-        <div ref={filling} role="status" aria-label="装填" className={cn(MARK, GROUND, 'pointer-events-none absolute h-1.5 w-24 overflow-hidden opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : 'bottom-full left-1/2 mb-9 -translate-x-1/2')}>
+        <div ref={filling} role="status" aria-label="装填" className={cn(MARK, GROUND, 'pointer-events-none absolute h-1.5 w-24 overflow-hidden opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : `bottom-full mb-9 ${OVER_BAR}`)}>
           <div className="h-full w-0 bg-sky-300" />
         </div>
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
@@ -781,6 +781,8 @@ function Game() {
   }
 }
 
+/** What is told over the hotbar for a moment: over its middle, or, on a phone held upright, before the pad's buttons, three of them with a gun. */
+const OVER_BAR = 'left-1/2 -translate-x-1/2 max-sm:right-[176px] max-sm:left-auto max-sm:translate-x-0'
 /** A meter's bar, as wide as the meter's `--left`. */
 const FILL = 'absolute inset-y-0 left-0 w-(--left)'
 /** The end of the bar that is not to be had until one has rested: striped, a line where it begins; it draws back as one sleeps or sits. */

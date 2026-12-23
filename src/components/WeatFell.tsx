@@ -60,12 +60,13 @@ function Word() {
     <div ref={box} aria-hidden className="flex items-start justify-center gap-[calc(var(--square)*3)] [--square:3px] sm:[--square:4px] landscape-phone:[--square:2px]">
       {WORDS.map(({ src, w, h, runs }, i) => (
         <span key={i} data-struck="" className="relative" style={{ width: squares(w), height: squares(h) } as CSSProperties}>
+          {/* (Each run over the dark line round the character, out of its red.) */}
+          <img src={src} alt="" draggable={false} className="relative block size-full max-w-none [image-rendering:pixelated]" />
           {runs.map(({ x, y, l, at, src }) => (
             <span key={x} className="absolute overflow-hidden" style={{ left: squares(x), top: squares(y), width: squares(3), height: squares(l) }}>
               <img data-run={`${l} ${at}`} src={src} alt="" draggable={false} className="block size-full max-w-none [image-rendering:pixelated]" />
             </span>
           ))}
-          <img src={src} alt="" draggable={false} className="relative block size-full max-w-none [image-rendering:pixelated]" />
         </span>
       ))}
     </div>
