@@ -10,3 +10,7 @@ export const THROW_LIFT = 0.22
 export const RULE_R = 8
 /** How many times as fast the dev panel lets one walk, at most. */
 export const PACE_MAX = 10
+
+/** What there is to do in the world: `isBuildable`, the land is dug, built on and blown up, and code runs its machines (off for now: the land stays as it was made); `hasZombies`. */
+export type Rules = { isBuildable: boolean; hasZombies: boolean }
+export const RULES: Rules = { isBuildable: false, hasZombies: true }

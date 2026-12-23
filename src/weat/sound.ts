@@ -44,6 +44,15 @@ export const WAYS: Record<Sound, Way> = {
   sheep: { gain: 0.26, heard: 16 },
   say: { gain: 0.3, heard: 16 },
   start: { gain: 0.4, heard: 14 },
+  swing: { gain: 0.16, heard: 12 },
+  strike: { gain: 0.5, heard: 18 },
+  slain: { gain: 0.5, heard: 20 },
+  spit: { gain: 0.3, heard: 20 },
+  burst: { gain: 0.6, heard: 34 },
+  pick: { gain: 0.3, heard: 8 },
+  coins: { gain: 0.25, heard: 8 },
+  eat: { gain: 0.3, heard: 8 },
+  treat: { gain: 0.3, heard: 8 },
   ...each('bird', Object.keys(BIRD_GAIN) as Bird[], (b) => ({ gain: BIRD_GAIN[b], heard: 40, sheet: BIRD_SHEET })),
 }
 
