@@ -6,7 +6,7 @@ import { type Kept, World } from '@/weat/game'
 import { chunkOf, CHUNKS, HEIGHT, ROOMS_X } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
 import { doingsOf } from '@/weat/doings'
-import { cellsFarIn, entryOf, exitOf, fixtureNear, FLOOR_Y, isFreeIn, isLeaving, originOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
+import { cellsFarIn, entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isFreeIn, isInReach, isLeaving, originOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
 import { PLACES, planOf, ROOMS } from '@/weat/rooms/all'
 import { SHOP_ROOMS } from '@/weat/rooms/shops'
 import { SHOP_LOOKS } from '@/weat/rooms/shopsModel'
@@ -65,7 +65,8 @@ describe('every room', () => {
     for (const f of plan.fixtures.filter((f) => f.does)) {
       expect(doingsOf(f, plan).length).toBeGreaterThan(0)
       const way = wayToThing(plan, slot, door, f)!
-      expect(fixtureNear(plan, slot, way.at(-1)!)?.id).toBe(f.id)
+      const end = way.at(-1)!
+      expect(fixtureNear(plan, slot, { ...end, facing: facingTo(f, slot, end) })?.id).toBe(f.id)
       let at: { x: number; z: number } = door
       for (const to of way) {
         for (let k = 0; k <= 1; k += 0.05) expect(isFreeIn(plan, Math.floor(at.x + (to.x - at.x) * k - o.x), Math.floor(at.z + (to.z - at.z) * k - o.z))).toBe(true)
@@ -80,6 +81,43 @@ describe('every room', () => {
       const [kx, kz, dx, dz] = before[f.faces]
       expect(fixtureNear(ROOMS.home, 0, { x: o.x + f.x + f.w * kx + dx, z: o.z + f.z + f.d * kz + dz })?.id).toBe(f.id)
     }
+  })
+  test.each(Object.entries(ROOMS))('in %s all there is something to do with is at hand from every side of it one can stand at, faced', (_, plan) => {
+    const o = originOf(0)
+    const cells = reached(plan)
+    for (const f of plan.fixtures.filter((f) => f.does)) {
+      let from = 0
+      const at = (x: number, z: number) => {
+        // (With room for who stands there.)
+        if ([-0.29, 0.29].some((dx) => [-0.29, 0.29].some((dz) => !cells.has(`${Math.floor(x + dx)},${Math.floor(z + dz)}`)))) return
+        const p = { x: o.x + x, z: o.z + z }
+        if (!isInReach(plan, 0, p, f)) return expect((plan.thinWalls ?? []).length, `${f.id} from ${x}, ${z}`).toBeGreaterThan(0)
+        from++
+        expect(fixtureNear(plan, 0, { ...p, facing: facingTo(f, 0, p) })?.id, `${f.id} from ${x}, ${z}`).toBe(f.id)
+      }
+      for (const off of [0.32, 0.6, 0.9]) {
+        for (let x = f.x + 0.1; x < f.x + f.w; x += 0.2) at(x, f.z - off), at(x, f.z + f.d + off)
+        for (let z = f.z + 0.1; z < f.z + f.d; z += 0.2) at(f.x - off, z), at(f.x + f.w + off, z)
+      }
+      expect(from, f.id).toBeGreaterThan(0)
+    }
+  })
+  test('at the side of the bed, before the wardrobe, it is the one they face', () => {
+    const o = originOf(0)
+    const p = { x: o.x + 6.65, z: o.z + 1.4 }
+    expect(fixtureNear(ROOMS.home, 0, { ...p, facing: Math.PI / 2 })?.id).toBe('bed')
+    expect(fixtureNear(ROOMS.home, 0, { ...p, facing: Math.PI / 4 })?.id).toBe('bed')
+    expect(fixtureNear(ROOMS.home, 0, { ...p, facing: Math.PI })?.id).toBe('wardrobe')
+  })
+  test('nothing is reached through a wall inside', () => {
+    const o = originOf(0)
+    const thing = (id: string) => ROOMS.home.fixtures.find((f) => f.id === id)!
+    const isAt = (id: string, x: number, z: number) => isInReach(ROOMS.home, 0, { x: o.x + x, z: o.z + z }, thing(id))
+    expect(isAt('basin', 7.5, 7.4)).toBe(true)
+    expect(isAt('basin', 7.5, 5.5)).toBe(false)
+    expect(isAt('wardrobe', 6.5, 1.4)).toBe(true)
+    expect(isAt('wardrobe', 4.8, 0.5)).toBe(false)
+    expect(isAt('bookcase', 6.4, 1.5)).toBe(false)
   })
   test('no two kinds of room go by one name', () => {
     const names = ['home', ...Object.keys(SHOP_ROOMS), ...Object.keys(SITE_ROOMS)]

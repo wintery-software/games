@@ -67,6 +67,8 @@ const COVER_R = 112
 const RAISED = Math.PI / 6
 /** From an item to where its own picture is taken from. */
 const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED), Math.cos(RAISED) * Math.SQRT1_2)
+/** Before its own picture is taken a zombie has gone so long, to stand as it does on its way (s). */
+const ZOMBIE_POSED_S = 1
 /** How much farther off the foot of what is in the picture may be, for each unit it is tall. */
 const RISES = 1 / Math.tan(RAISED)
 /** Squares only a turn of the camera would bring into the picture are drawn one in so many frames, while no other waits. */
@@ -1073,6 +1075,17 @@ export class Stage {
     const box = new T.Box3().setFromObject(mesh, true)
     const size = box.getSize(new T.Vector3())
     return this.pictureOf(mesh, box.getCenter(new T.Vector3()), Math.max(0.17, Math.max(Math.hypot(size.x, size.z) * 0.72, size.y) * 0.56), px)
+  }
+  /** The same of a zombie, as it comes for someone. */
+  zombiePicture(kind: ZombieKind, px = 72) {
+    const zombie = this.zombie(kind, 0)
+    for (let s = 0; s < ZOMBIE_POSED_S; s += 0.05) this.move(zombie, { facing: 0, vx: 0, vz: 0, vy: 0, stride: 0.9, step: 0.4, leap: 0, isAfter: 0.5 }, 0.05)
+    zombie.updateMatrixWorld(true)
+    const box = new T.Box3().setFromObject(zombie, true)
+    const size = box.getSize(new T.Vector3())
+    const picture = this.pictureOf(zombie, box.getCenter(new T.Vector3()), Math.max(Math.hypot(size.x, size.z) * 0.6, size.y) * 0.54, px, px, PERSON_VIEW)
+    this.remove(zombie)
+    return picture
   }
   /** A picture of a person by themselves, all of them, in what they have on. */
   personPicture(id: string, worn: Worn, w = 40, h = 80) {
