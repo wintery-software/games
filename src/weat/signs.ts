@@ -21,9 +21,8 @@ type Sign = {
   /** One after another, side by side; `isStacked`: each where its own `y` has it, in the middle. */
   lines: readonly Line[]
   isStacked?: boolean
-  /** Without light; and these of its first line's letters, by their places, have come off. */
+  /** Without light. */
   isDark?: boolean
-  lost?: readonly number[]
 }
 
 /** Those of the shops that are open: over their doors. */
@@ -45,7 +44,7 @@ export const SIGNS: Readonly<Record<string, Sign>> = {
 }
 /**
  * Those of the stores that are shut (`isShut`, rooms/shops.ts), with no light in them; each was left in its own way.
- * Costco was cleared and closed by the army, which says on the shutter where its goods are now. Marshalls burnt out.
+ * Costco was cleared and closed by the army, which says on the shutter where its goods are now.
  */
 export const SHUT_SIGNS: Readonly<Record<string, readonly Sign[]>> = {
   costco: [
@@ -64,20 +63,6 @@ export const SHUT_SIGNS: Readonly<Record<string, readonly Sign[]>> = {
         { text: 'SUPPLIES AT', high: 0.27, y: 0.52, thick: 0.2 },
         { text: 'ARMY AID STATION', high: 0.2, y: 0.17, thick: 0.2 },
       ],
-    },
-  ],
-  'coleman-clothes': [
-    {
-      wall: [[396.9, 509.7], [389.7, 509.6]],
-      along: 5.4,
-      w: 8,
-      h: 1.56,
-      y: 4.74,
-      board: '#57524b',
-      letters: '#2b3f63',
-      isDark: true,
-      lost: [3, 7],
-      lines: [{ text: 'Marshalls', high: 1.06, y: 0.25, thick: 0.17 }],
     },
   ],
 }
@@ -142,9 +127,9 @@ export function drawSign(model: Builder, sign: Sign, foot: number) {
     model.box(sign.w, sign.h, OUT + IN, sign.board, 0, 0, (OUT - IN) / 2, 0, 0)
     const lines = sign.lines.map((l) => ({ ...l, w: widthOf(l) }))
     let x = -lines.reduce((sum, l) => sum + l.w + LINE_GAP, -LINE_GAP) / 2
-    for (const [i, l] of lines.entries()) {
+    for (const l of lines) {
       if (sign.isStacked) x = -l.w / 2
-      const at = trianglesOf(l, i ? [] : sign.lost).flatMap(([u, v]) => [x + u, l.y + v, OUT + BEFORE])
+      const at = trianglesOf(l).flatMap(([u, v]) => [x + u, l.y + v, OUT + BEFORE])
       model.faces(sign.letters, at, at.map((_, i) => (i % 3 === 2 ? 1 : 0)), sign.isDark ? 0 : 1)
       x += l.w + LINE_GAP
     }
@@ -154,7 +139,7 @@ export function drawSign(model: Builder, sign: Sign, foot: number) {
 /** A line of letters on something, the middle of its foot at (x, y), just before `z`, toward +z. */
 export function write(model: Builder, letters: string, line: Omit<Line, 'y'>, x: number, y: number, z: number) {
   const from = x - widthOf({ ...line, y: 0 }) / 2
-  const at = trianglesOf({ ...line, y: 0 }, []).flatMap(([u, v]) => [from + u, y + v, z + BEFORE])
+  const at = trianglesOf({ ...line, y: 0 }).flatMap(([u, v]) => [from + u, y + v, z + BEFORE])
   model.faces(letters, at, at.map((_, i) => (i % 3 === 2 ? 1 : 0)))
 }
 
@@ -162,14 +147,14 @@ const stepOf = (c: string, thick: number) => (c === ' ' ? SPACE : GLYPHS[c][0] +
 /** How long a line of letters is (m). */
 export const widthOf = ({ text, high, thick }: Line) => ([...text].reduce((sum, c) => sum + stepOf(c, thick), 0) - LETTER_GAP) * high
 
-/** A line's letters as triangles, three corners each, from its left foot (m), turned to who reads them; all but the `lost`. */
-function trianglesOf({ text, high, thick, lean = 0 }: Line, lost: readonly number[] = []): Point[] {
+/** A line's letters as triangles, three corners each, from its left foot (m), turned to who reads them. */
+function trianglesOf({ text, high, thick, lean = 0 }: Line): Point[] {
   const all: Point[] = []
   const half = thick / 2
   let x = 0
-  for (const [i, c] of [...text].entries()) {
+  for (const c of text) {
     // (The strokes stay within the letter's own height.)
-    for (const line of c === ' ' || lost.includes(i) ? [] : GLYPHS[c][1]) stroke(line.map(([u, v]) => [x + half + u, half + v * (1 - thick)]), half, all)
+    for (const line of c === ' ' ? [] : GLYPHS[c][1]) stroke(line.map(([u, v]) => [x + half + u, half + v * (1 - thick)]), half, all)
     x += stepOf(c, thick)
   }
   return all.map(([u, v]) => [(u + v * lean) * high, v * high])
