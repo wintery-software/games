@@ -408,8 +408,11 @@ export function GlassDialog({ alert, ...props }: Any) {
   return <Dialog {...props} />
 }
 export function GlassDialogContent({ children, className = '', dim, tint, blur, optics, inline, ...rest }: Any) {
+  const popup = useRef<HTMLDivElement>(null)
+  // (One with a head and an X, DialogHead, has the focus itself as it opens, not its X.)
+  const isOnlyLookedAt = () => (popup.current?.querySelector('[data-head-close]') ? popup.current : true)
   return (
-    <DialogContent showCloseButton={false} className={cn(DIALOG, className)} {...rest}>
+    <DialogContent ref={popup} showCloseButton={false} initialFocus={isOnlyLookedAt} className={cn(DIALOG, className)} {...rest}>
       {children}
     </DialogContent>
   )
