@@ -11,7 +11,7 @@ export const MOST_MIN = 15
  */
 const RUN_COST = 0.28
 const WALK_COST = 0.015
-const REST_GAIN = 1.5
+export const REST_GAIN = 1.5
 /** Which numbers these are: one worn under others, before they were made what they are, begins rested. */
 const NUMBERS = 2
 /** The share of what is spent that `most` loses: of a fresh one, and of one worn all the way. */

@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { cn } from 'cn'
 
-import { ACCENT } from '@/components/accent'
+import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassDialogContent } from '@/components/kit'
 import { notify } from '@/components/status'
-import { CHOSEN, Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
+import { Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
 import type { WearPlace } from '@/weat/clothes'
 import { type GearKind, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'

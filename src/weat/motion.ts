@@ -81,10 +81,11 @@ function swingOf(how: Swinging, kg: number, isBack: boolean): Beat[] {
     const [a, b] = isBack ? (['L', 'R'] as const) : (['R', 'L'] as const)
     const side = isBack ? -1 : 1
     const guard = { [`arm${b}`]: 0.75, [`elbow${b}`]: 1.9, [`out${b}`]: -0.1 }
+    // (Out and back at once: the next is not long in coming.)
     return [
-      { ...back, pose: { ...guard, [`arm${a}`]: 0.35, [`elbow${a}`]: 2.1, [`out${a}`]: 0.15, chestYaw: -0.1 * side } },
-      { ...through, k: 58, pose: { ...guard, [`arm${a}`]: 1.5, [`elbow${a}`]: 0.05, [`out${a}`]: -0.18, chestYaw: 0.14 * side, chestPitch: 0.08, hipZ: 0.03 } },
-      { ...on, pose: { ...guard, [`arm${a}`]: 1, [`elbow${a}`]: 1.3, chestYaw: 0.04 * side } },
+      { s: 0.04, k: 60, pose: { ...guard, [`arm${a}`]: 0.5, [`elbow${a}`]: 2.1, [`out${a}`]: 0.12, chestYaw: -0.08 * side } },
+      { s: 0.085, k: 68, pose: { ...guard, [`arm${a}`]: 1.5, [`elbow${a}`]: 0.05, [`out${a}`]: -0.18, chestYaw: 0.14 * side, chestPitch: 0.07, hipZ: 0.03 } },
+      { s: 0.14, k: 30, pose: { ...guard, [`arm${a}`]: 0.75, [`elbow${a}`]: 1.8, [`out${a}`]: -0.05, chestYaw: 0 } },
     ]
   }
   if (how === 'thrust')
