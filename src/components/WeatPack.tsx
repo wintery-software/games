@@ -13,8 +13,8 @@ import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, type Stack } f
 import { freshness } from '@/weat/home'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
-import { BAR, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
 import { loadMost, loadOf } from '@/weat/stats'
+import { BAR, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.

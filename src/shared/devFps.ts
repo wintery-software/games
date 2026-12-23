@@ -21,6 +21,8 @@ const SAMPLE_INTERVAL_MS = 250
 /** The frames of the first WARMUP_MS after the bar comes up (or the page comes back into sight) are not counted: they are the page's loading, as a benchmark's warm-up is. */
 const WARMUP_MS = 3000
 const MAX_FRAMES = 4096
+/** The readout's words (slate-400); its figures are white. */
+const LABEL_COLOR = '#94a3b8'
 const SHOW_INTERVAL_MS = 1000
 
 /** Whether the frame rate is shown (the panel's switch; on until turned off). */
@@ -43,8 +45,8 @@ export function devFps(on = fpsShown()) {
   }
   if (box) return
   const el = (box = document.createElement('div'))
-  // (In the dev panel's own look, DevPanel.tsx: the two are read as one.)
-  el.className = 'shadcn dark fixed top-[calc(env(safe-area-inset-top)+4px)] left-1/2 z-[99999] -translate-x-1/2 rounded-lg border bg-card px-2 py-0.5 text-[13px] leading-4 font-medium whitespace-pre text-card-foreground tabular-nums pointer-events-none'
+  el.style.cssText =
+    'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 4px);transform:translateX(-50%);z-index:99999;pointer-events:none;font:600 12px ui-monospace,monospace;color:#fff;background:rgb(0 0 0 / .6);padding:2px 6px;border-radius:6px;white-space:pre'
   document.body.appendChild(el)
   // Each frame's time and the gap before it, over the last LOOKBACK_WINDOW_MS (a ring, never more than MAX_FRAMES of
   // them), and each second's frame rate over that time.
@@ -107,22 +109,22 @@ export function devFps(on = fpsShown()) {
       const avg = (gaps.length * 1000) / total
       const min = samples.length ? Math.min(...samples) : fps
       const max = samples.length ? Math.max(...samples) : fps
-      // Each figure after its label: the labels and dots muted.
+      // Each figure after its label: the figures white, the labels and dots muted.
       // Warming up, or not a whole SHOW_INTERVAL_MS counted since (too few frames to say): only this second's.
       const counted = (v: number) => (gaps.length && now - since >= WARMUP_MS + SHOW_INTERVAL_MS ? `${r(v)}` : '–')
       const parts: [string, string][] = [
-        ['帧率 ', `${r(fps)}`],
-        [' · 平均 ', counted(avg)],
-        [' · 最低 ', counted(min)],
-        [' · 最高 ', counted(max)],
-        [' · 1% 低帧 ', counted(low)],
+        ['fps ', `${r(fps)}`],
+        [' · avg ', counted(avg)],
+        [' · min ', counted(min)],
+        [' · max ', counted(max)],
+        [' · 1% low ', counted(low)],
       ]
-      if (OFF.size) parts.push([' · 已关闭 ', [...OFF].join(',')])
+      if (OFF.size) parts.push([' · off ', [...OFF].join(',')])
       el.replaceChildren(
         ...parts.flatMap(([words, figure]) => {
           const w = document.createElement('span')
           w.textContent = words
-          w.className = 'text-muted-foreground'
+          w.style.color = LABEL_COLOR
           const f = document.createElement('span')
           f.textContent = figure
           return [w, f]
