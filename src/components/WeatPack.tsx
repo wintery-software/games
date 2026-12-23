@@ -620,7 +620,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       ['射击速度', and(rateText(bare.everyS), 'quick')],
       ['弹药', gearOf(gear.ammo).name],
       ['装弹量', leftText(stack.loaded, gear.holds)],
-      ['装填', and(`${bare.reloadS} 秒`, 'deft')],
+      ['装填时间', and(`${bare.reloadS} 秒`, 'deft')],
       ['声响范围', and(`${bare.heard} m`, 'silent')],
       ['耐久度', leftText(stack.left, gear.hits)],
       weight,
@@ -630,7 +630,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
   // (What an affix gives is told with it.)
   const gives = (Object.entries(gear.gives ?? {}) as [EffectKind, number][]).filter(([k]) => !isOfAffix(k))
   return [
-    ['用时', `${takesOf(gear)} 秒`],
+    ['使用时间', `${takesOf(gear)} 秒`],
     ...(gear.health ? [['血量', `+${gear.health}`] as [string, string]] : []),
     ...(gear.stamina ? [['体力', `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [['解除', gear.cures.map((k) => effectOf(k).name).join('、')] as [string, string]] : []),
