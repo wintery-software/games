@@ -684,7 +684,10 @@ def make(folder):
     for (d_x, d_z), example in (((8, 3), 'scarecrow'), ((-9, 6), 'drone')):
         p = nearest(bx + d_x, bz + d_z, 2)
         if p: stone(p, example)
-    p = nearest(*fields[1][2], 5, 30) or fields[1][2]
+    # (The fort shoots at whoever comes near, and walks about: well away from where they come in.)
+    far = next(f[2] for f in fields if f[0] > 55)
+    p = nearest(*far, 5, 30) or far
+    print('fort', p)
     stone(p, 'fort')
     # Crystals, in open ground here and there: nothing in a town gives them.
     heaps = 0
