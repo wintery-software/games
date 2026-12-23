@@ -68,9 +68,9 @@ export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps)
                 const affix = affixes[i]
                 const isNext = i === affixes.length
                 return (
-                  <li key={affix ? `${i} ${affix.id} ${affix.by}` : i} className={cn(BODY, 'flex min-h-10 items-center gap-3', i === came.nth && affix?.id === came.affix?.id && 'animate-in duration-300 fade-in-0 zoom-in-95')}>
-                    <span className="mr-auto min-w-0 leading-5">{affix ? <AffixLine {...affix} is={is} /> : <span className={cn(!isNext && 'text-muted-foreground')}>随机词条</span>}</span>
-                    <span aria-label={`零件 ${parts}/${cost}`} className={cn('flex shrink-0 items-center gap-1.5 tabular-nums', parts < cost && 'text-destructive')}>
+                  <li key={affix ? `${i} ${affix.id} ${affix.by}` : i} className={cn(BODY, 'flex min-h-10 items-center gap-3 max-sm:gap-2', i === came.nth && affix?.id === came.affix?.id && 'animate-in duration-300 fade-in-0 zoom-in-95')}>
+                    <span className="mr-auto min-w-0 leading-5 text-balance">{affix ? <AffixLine {...affix} is={is} /> : <span className={cn(!isNext && 'text-muted-foreground')}>随机词条</span>}</span>
+                    <span aria-label={`零件 ${parts}/${cost}`} className={cn('flex shrink-0 items-center gap-1.5 tabular-nums max-sm:gap-1', parts < cost && 'text-destructive')}>
                       <Picture src={pictureOf('parts')} className="size-6" />
                       {parts}/{cost}
                     </span>
