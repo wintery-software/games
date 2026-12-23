@@ -1,13 +1,18 @@
 import type { ReactNode } from 'react'
-import { Cancel01Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, Cancel01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassDialogClose, GlassDialogTitle } from '@/components/kit'
+import { GlassButton, GlassDialogClose, GlassDialogTitle } from '@/components/kit'
 
-/** The head of a dialog that is only looked at and closed: its title, `note` under it, what else is told there, and an X, bare. */
-export function DialogHead({ title, note, children }: { title: ReactNode; note?: ReactNode; children?: ReactNode }) {
+/** The head of a dialog that is only looked at and closed: its title (`onBack`: before it, the way back to where it was come from), `note` under it, what else is told there, and an X, bare. */
+export function DialogHead({ title, note, onBack, children }: { title: ReactNode; note?: ReactNode; onBack?: () => void; children?: ReactNode }) {
   return (
     <div className="flex shrink-0 items-center gap-3">
+      {onBack && (
+        <GlassButton aria-label="返回" className="-my-2.5 -mr-2 -ml-3 w-10 shrink-0 !bg-transparent !px-0 hover:!bg-muted" onClick={onBack}>
+          <HugeiconsIcon icon={ArrowLeft01Icon} className="size-5" />
+        </GlassButton>
+      )}
       <div className="mr-auto flex min-w-0 flex-col gap-1">
         <GlassDialogTitle className="truncate">{title}</GlassDialogTitle>
         {note}
