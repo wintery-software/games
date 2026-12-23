@@ -163,11 +163,12 @@ const till: Make = (b, w, d) => {
   })
   box(b, 0.3, 0.12, 0.24, '#4c8a4a', w * 0.24, 1.01, d * 0.05)
 }
-/** A window boarded up: planks across it, not all straight, light between them. */
+/** A window boarded up: planks across it, not all straight, what is outside between them. */
 const boards: Make = (b, w, d) => {
   const z = -d / 2 + 0.08
   for (const s of [-1, 1]) box(b, 0.1, 2.25, 0.08, WOOD_DARK, s * (w / 2 - 0.12), 0.05, z)
-  box(b, w - 0.1, 1.7, 0.03, '#9fc4d4', 0, 0.35, z - 0.04)
+  box(b, w - 0.1, 1.7, 0.03, '#5d7280', 0, 0.35, z - 0.04)
+  b.pane(w - 0.1, 1.7, 0, 0.35, z - 0.02, 0.15)
   for (let i = 0; i < 7; i++) b.part('box', b.pick(PLANKS), b.span(-0.03, 0.03), 0.3 + i * 0.3, z + 0.07, w - b.span(0.08, 0.24), 0.22, 0.05, 0, 0, b.span(-0.05, 0.05))
   b.part('box', b.pick(PLANKS), 0, 1.25, z + 0.12, Math.hypot(w, 1.5) * 0.86, 0.2, 0.05, 0, 0, Math.atan2(1.5, w))
 }
