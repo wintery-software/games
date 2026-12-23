@@ -84,6 +84,16 @@ describe('an affix', () => {
     expect([Math.min(...bounds.quick!), Math.max(...bounds.quick!)]).toEqual([0.06, 0.12])
     expect([Math.min(...bounds.sturdy!), Math.max(...bounds.sturdy!)]).toEqual([0.3, 0.6])
   })
+  test('is as good on a weapon of any quality: a plain one may have the best, the best a plain one', () => {
+    const rnd = seeded()
+    const TIMES = 20000
+    for (const is of ['weapon', 'gun'] as const)
+      for (const q of QUALITIES) {
+        const many = QUALITIES.map(() => 0)
+        for (let i = 0; i < TIMES; i++) many[affixQuality(rollWeaponAffix(is, q, [], rnd))]++
+        for (const [i, share] of [0.468, 0.243, 0.169, 0.082, 0.037].entries()) expect(Math.abs(many[i] / TIMES - share), `${is} ${q}: ${i}`).toBeLessThan(0.015)
+      }
+  })
   test('is told apart in the pack', () => {
     const pack = empty()
     const dish = (by: number) => newStack('burger', NOW, 1, 0, [{ id: 'strong', by }])
