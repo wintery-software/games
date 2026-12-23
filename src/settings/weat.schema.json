@@ -62,7 +62,7 @@
       "type": "number",
       "minimum": -0.003,
       "maximum": 0.001,
-      "multipleOf": 0.00001
+      "multipleOf": 1e-05
     },
     "shadowNormalBias": {
       "description": "阴影 · 法线偏移（默认 0.05）",
@@ -70,6 +70,27 @@
       "minimum": 0,
       "maximum": 0.5,
       "multipleOf": 0.01
+    },
+    "leafSway": {
+      "description": "树叶 · 摇晃 · 幅度（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "leafFlutter": {
+      "description": "树叶 · 翻动 · 幅度（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "leafThrough": {
+      "description": "树叶 · 透光（默认 0.5）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "multipleOf": 0.05
     },
     "unitPx": {
       "description": "镜头 · 电脑 · 每米 (CSS px)（默认 34）",

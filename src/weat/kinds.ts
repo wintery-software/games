@@ -63,6 +63,7 @@ export const GROWTHS = {
   /** A parked car: drawn from its middle; the cells round that are `carBody`, and all of it goes at once. */
   car: { id: 54, name: '汽车', hits: 5, gives: { iron: 6, glass: 2 }, tough: 5 },
   carBody: { id: 55, name: '汽车', hits: 5, gives: { iron: 6, glass: 2 }, tough: 5 },
+  palm: { id: 56, name: '棕榈', hits: 3, gives: { wood: 4 }, tough: 2 },
 } as const satisfies Record<string, { id: number; name: string; hits: number; gives: Partial<Record<Material, number>>; tough: number }>
 export type Growth = keyof typeof GROWTHS
 
@@ -86,6 +87,8 @@ const isKeyOf = <T extends object>(o: T, k: unknown): k is keyof T => typeof k =
 export const isMaterial = (k: unknown): k is Material => isKeyOf(MATERIALS, k)
 export const isPart = (k: unknown): k is Part => isKeyOf(PARTS, k)
 export const isGrowth = (k: unknown): k is Growth => isKeyOf(GROWTHS, k)
+/** What stands on a trunk, its crown over it. */
+export const isTree = (k: unknown) => k === 'tree' || k === 'pine' || k === 'palm'
 /** What grows, of those. */
 export const isPlant = (k: unknown) => isGrowth(k) && !isCar(k)
 /** A parked car, any cell of it. */
@@ -97,11 +100,18 @@ export const AIR = 0
 export const GRASS = 1 | (1 << 9)
 export const SOIL = 1 | (2 << 9)
 export const DRY_GRASS = 1 | (3 << 9)
+export const isGrass = (cell: number) => plainOf(cell) === GRASS || plainOf(cell) === DRY_GRASS
 /**
  * What the land's own things have besides, in the bits a player's never use: how tall a tree stands and how wide its
  * crown is (m; 0: a small one), and which way a car faces, or where from a `carBody` the car's middle is.
  */
 export const treeOf = (cell: number) => ({ h: cell >> 11, r: 0.8 + ((cell >> 6) & 7) * 0.8 })
+/** Which of its looks a tree has: 0, an old one's thick crown; 1, a young street tree's, light and open. */
+export const growthOf = (cell: number) => (cell >> 9) & 3
+/** The colour a whole block of the land's own is in, where it is drawn finer (fine.ts): its place among the land's tones; 0, none, as of all a player puts down. */
+export const toneOf = (cell: number) => cell >> 11
+/** The same block without it. */
+export const plainOf = (cell: number) => cell & 0x7ff
 export const headingOf = (cell: number) => ((cell >> 11) * Math.PI) / 16
 export const lookOf = (cell: number) => (cell >> 6) & 31
 export const middleOf = (cell: number): [dx: number, dz: number] => ((cell & 63) === GROWTHS.carBody.id ? [((cell >> 6) & 7) - 3, ((cell >> 9) & 7) - 3] : [0, 0])
@@ -121,7 +131,7 @@ export const isCell = (cell: unknown): cell is number => typeof cell === 'number
 
 export const nameOf = (kind: Kind) => (isMaterial(kind) ? MATERIALS[kind].name : isPart(kind) ? PARTS[kind].name : GROWTHS[kind].name)
 /** The same of a cell: dirt by what is on it. */
-export const cellName = (cell: number) => (cell === GRASS || cell === DRY_GRASS ? '草地' : cell === SOIL ? '耕地' : nameOf(kindOf(cell)!))
+export const cellName = (cell: number) => (isGrass(cell) ? '草地' : plainOf(cell) === SOIL ? '耕地' : nameOf(kindOf(cell)!))
 /** What it takes to put one down. */
 export const costOf = (kind: Kind): Bag => (isMaterial(kind) ? { [kind]: 1 } : isPart(kind) ? PARTS[kind].cost : {})
 /** What digging one out gives. */

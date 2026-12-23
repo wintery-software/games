@@ -341,3 +341,22 @@ export const veilIn = (hasTrees: boolean) => /* glsl */ `
   ${hasTrees ? `for (int j = 0; j < ${TREES_MAX}; j++) if (veilTreesK[j] > 0. && vPlace.y > veilTrees[j].w + .05 && distance(vPlace.xz, veilTrees[j].xy) < veilTrees[j].z) veiled = max(veiled, veilTreesK[j] * (1. - veilLeft));` : ''}
   if ((veiled > 0.) != (isVeil > .5)) discard;
 }`
+/** The same for the leaves (foliage.ts), each asked once: by the tree it is on, all of it. Those not in what is drawn now are put out of the picture. */
+export const VEIL_LEAVES = {
+  pars: /* glsl */ `
+uniform sampler2D veilAt; uniform vec3 veilBuilt[${BUILDINGS_MAX + 1}], veilMe, veilWay; uniform vec4 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, veilLeft; uniform vec2 veilStorey;
+varying float vVeiled;`,
+  main: /* glsl */ `
+{
+  float veiled = 0.;
+  int i = int(texture2D(veilAt, root.xy / ${SPAN.toFixed(1)}).r * 255. + .5);
+  if (i > 0) {
+    vec3 b = veilBuilt[i];
+    bool isBefore = ${isBefore('root.xy')} && root.z > veilStorey.x + ${CUT.floor};
+    if (b.z > .5 ? isBefore || root.z > veilStorey.y - .5 : root.z > b.y + ${CUT.foot}) veiled = b.x * (1. - veilLeft * (b.z > .5 ? ${OVERHEAD_K} : 1.));
+  }
+  for (int j = 0; j < ${TREES_MAX}; j++) if (veilTreesK[j] > 0. && distance(root.xy, veilTrees[j].xy) < .1) veiled = max(veiled, veilTreesK[j] * (1. - veilLeft));
+  vVeiled = veiled;
+  if ((veiled > 0.) != (isVeil > .5)) gl_Position = vec4(2., 2., 2., 1.);
+}`,
+}

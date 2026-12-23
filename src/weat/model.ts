@@ -4,7 +4,8 @@
 import * as T from 'three'
 
 import type { Item } from './hotbar'
-import { cellOf, facingOf, headingOf, isMaterial, isPart, isTiledSlab, kindOf, lookOf, shapeOf, treeOf, type Material, type Part } from './kinds'
+import { cellOf, facingOf, growthOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, type Material, type Part } from './kinds'
+import { Foliage, rollOf, type Root, type Spray } from './foliage'
 import { hash } from './land'
 
 const TAU = Math.PI * 2
@@ -50,6 +51,7 @@ const turn = new T.Quaternion()
 const place = new T.Vector3()
 const size = new T.Vector3()
 const v = new T.Vector3()
+const turned = new T.Vector3()
 
 /** Gathers small shapes into one mesh. */
 export class Builder {
@@ -58,8 +60,13 @@ export class Builder {
   private color: number[] = []
   private stack = [new T.Matrix4()]
   private seed: number
+  /** The leaves of what is built, that are drawn apart (foliage.ts); and the tree those to come are on. */
+  readonly foliage: Foliage
+  private root: Root = { x: 0, y: 0, z: 0, tall: 1, turn: 0 }
 
-  constructor(seed = 1) {
+  /** `foliage`: where its leaves go, if they are to go with others'. */
+  constructor(seed = 1, foliage = new Foliage()) {
+    this.foliage = foliage
     this.seed = (Math.floor(seed * 2654435761) ^ 0x5bd1e995) >>> 0
   }
   get count() {
@@ -110,6 +117,20 @@ export class Builder {
     this.stack.pop()
   }
 
+  /** The leaves to come are on a tree `tall` high that stands here. */
+  rootHere(tall: number) {
+    v.set(0, 0, 0).applyMatrix4(this.stack.at(-1)!)
+    this.root = { x: v.x, y: v.y, z: v.z, tall, turn: this.rnd() }
+  }
+  /** A spray of leaves, its middle at (x, y, z), that faces `out` (foliage.ts); `up`: the way its picture's top points, any way if not said. */
+  spray(kind: Spray, c: string, x: number, y: number, z: number, size: number, out: readonly [number, number, number], loose: number, bough: number, up?: readonly [number, number, number]) {
+    const at = this.stack.at(-1)!
+    v.set(x, y, z).applyMatrix4(at)
+    place.set(...out).transformDirection(at)
+    const roll = up ? rollOf(place, turned.set(...up).transformDirection(at)) : this.rnd()
+    this.foliage.add(this.root, { kind, color: rgbOf(c), x: v.x, y: v.y, z: v.z, size, out: [place.x, place.y, place.z], roll, loose, bough })
+  }
+
   /** All of another's shapes, as they stand. */
   add(b: Builder) {
     for (const [mine, theirs] of [[this.at, b.at], [this.normal, b.normal], [this.color, b.color]]) for (let i = 0; i < theirs.length; i++) mine.push(theirs[i])
@@ -133,10 +154,10 @@ const DARK = '#3c444c'
 export const CYAN = '#46d3dd'
 const CYAN_GLOW = 1.1
 const LEAVES = [
-  ['#3d6b2f', '#4b7d37', '#5b8f3f'],
-  ['#4a7a2f', '#5d8f39', '#74a346'],
-  ['#2f5f3a', '#3b7043', '#4a824c'],
-  ['#7d8a35', '#95a040', '#66782e'],
+  ['#4f8a3a', '#5f9c43', '#73ad4c'],
+  ['#5f9639', '#74aa45', '#8abb54'],
+  ['#3f7a49', '#4d8c53', '#5f9d5e'],
+  ['#97a43f', '#adb84c', '#7f9238'],
 ]
 /** Each material's own colours: its face, a darker and a lighter of it. */
 export const TONES: Record<Material, readonly [string, string, string]> = {
@@ -331,53 +352,127 @@ const glass: Make = (b) => {
   for (let i = 0; i < 3; i++) b.part('box', '#d2f0f5', 0.44, 0.35 + i * 0.12, -0.1 + i * 0.12, 0.01, 0.05, 0.3, 0.8), b.part('box', '#d2f0f5', -0.1 + i * 0.12, 0.35 + i * 0.12, 0.44, 0.3, 0.05, 0.01, 0, 0, 0.8)
 }
 
-/** A tree `h` high with a crown `r` wide to each side: its trunk, and clumps of leaves, rough with smaller ones. */
-const tree = (b: Builder, h: number, r: number) => {
-  const leaves = b.pick(LEAVES)
-  const thick = Math.min(0.42, 0.07 + h * 0.025)
-  const crownH = Math.max(1.3, Math.min(h * 0.72, r * 2.1))
-  const middle = h - crownH / 2
-  b.part('stump', '#5e4430', 0, middle / 2, 0, thick, middle, thick)
-  const n = Math.round(Math.min(12, 5 + r * 1.6))
+type Species = { spray: Spray; leaves: readonly string[]; /** How far down the crown is widest (0, its foot; 1, its top), how much of it is leaves, and how high it is for its width. */ widest: number; dense: number; high: number }
+/** What a tree may be, by its look (kinds.ts growthOf): one of the old trees; a young one of a street's, thin and light; an evergreen; and one with red leaves. */
+const SPECIES: readonly (readonly Species[])[] = [
+  [
+    { spray: 'broad', leaves: LEAVES[0], widest: 0.42, dense: 1, high: 2.1 },
+    { spray: 'broad', leaves: LEAVES[1], widest: 0.36, dense: 0.95, high: 1.9 },
+    { spray: 'fine', leaves: LEAVES[2], widest: 0.45, dense: 1.05, high: 2.2 },
+    { spray: 'fine', leaves: LEAVES[3], widest: 0.5, dense: 0.85, high: 1.9 },
+  ],
+  [{ spray: 'broad', leaves: ['#6f9f42', '#86b552', '#9cc563'], widest: 0.4, dense: 0.62, high: 2.6 }],
+  [{ spray: 'fine', leaves: ['#3a6d3f', '#477d48', '#588d53'], widest: 0.4, dense: 1.25, high: 1.9 }],
+  [{ spray: 'broad', leaves: ['#7c2f3a', '#94404a', '#a9554f'], widest: 0.42, dense: 0.95, high: 2.1 }],
+]
+const BARK = '#64503e'
+
+/** A bough's leaves: sprays over a low dome `r` wide to each side and `up` high, its middle at (x, y, z), that face out from it, and up. `loose`: how freely it moves. */
+const leafy = (b: Builder, kind: Spray, leaves: readonly string[], x: number, y: number, z: number, r: number, up: number, size: number, dense: number, loose: number) => {
+  const bough = b.rnd()
+  // (Most of a bough's leaves are of one green, a little another's.)
+  const most = b.pick(leaves)
+  const n = Math.max(9, Math.round((dense * TAU * r * (r + up) * 0.66) / (size * size)))
   for (let i = 0; i < n; i++) {
-    // One in the middle at the top, the rest round it.
-    const a = i * 2.4
-    const far = i ? Math.sqrt(i / n) * 0.72 : 0
-    const s = b.span(0.42, 0.55)
-    const [x, y, z] = [Math.cos(a) * far * r, middle + (i ? b.span(-0.28, 0.2) : 0.2) * crownH, Math.sin(a) * far * r]
-    const [w, up] = [s * r, s * crownH * 0.62]
-    b.part('clump', leaves[0], x, y, z, w, up, w, b.rnd() * 3, b.rnd() * 3, 0, 0, 0.1)
-    for (let k = 0; k < 9 + r * 2; k++) {
-      const u = b.span(-0.5, 1)
-      const t = b.rnd() * TAU
-      const q = Math.sqrt(1 - u * u)
-      b.part('bit', b.pick(leaves), x + Math.cos(t) * q * w, y + u * up, z + Math.sin(t) * q * w, b.span(0.15, 0.24) * (0.75 + r * 0.24), undefined, undefined, b.rnd() * 3, b.rnd() * 3)
-    }
+    // (From the rim's underside to its top, each as much as there is of it.)
+    const u = b.span(-0.22, 1)
+    const q = Math.sqrt(1 - u * u)
+    const t = i * 2.4 + b.span(-0.5, 0.5)
+    const [c, s] = [Math.cos(t), Math.sin(t)]
+    const k = b.span(0.78, 1.02)
+    b.spray(kind, b.rnd() < 0.7 ? most : b.pick(leaves), x + c * q * r * k, y + u * up * k, z + s * q * r * k, size * b.span(0.82, 1.18), [c * q + b.span(-0.28, 0.28), u * 1.1 + 0.25 + b.span(-0.25, 0.25), s * q + b.span(-0.28, 0.28)], loose, bough)
   }
 }
+/** A tree `h` high with a crown `r` wide to each side: its trunk, that forks into limbs, and at the end of each a bough of leaves; they stand in tiers, one over another, with air between. */
+const tree = (b: Builder, h: number, r: number, look = 0) => {
+  const of = b.pick(SPECIES[look])
+  const thick = Math.min(0.42, 0.07 + h * 0.025)
+  const crownH = Math.max(1.3, Math.min(h * 0.74, r * of.high))
+  const foot = h - crownH
+  const tiers = Math.max(2, Math.min(6, Math.round(crownH / 1.5)))
+  const each = crownH / tiers
+  const size = Math.min(0.95, 0.52 + r * 0.09)
+  b.part('stump', BARK, 0, (foot + crownH * 0.25) / 2, 0, thick, foot + crownH * 0.25, thick)
+  b.beam([0, foot + crownH * 0.2, 0], [b.span(-0.1, 0.1) * r, h - each * 0.7, b.span(-0.1, 0.1) * r], thick * 0.7, BARK)
+  const bough = (x: number, y: number, z: number, wide: number, up: number) => {
+    const far = Math.hypot(x, z)
+    if (far > 0.3) b.beam([0, Math.max(foot * 0.8, y - far * 0.75), 0], [x * 0.9, y, z * 0.9], thick * 0.42, BARK)
+    leafy(b, of.spray, of.leaves, x, y, z, wide, up, size, of.dense, 0.35 + (0.65 * far) / r)
+  }
+  for (let i = 0; i < tiers; i++) {
+    const at = (i + 0.35) / tiers
+    const reach = r * Math.sqrt(Math.max(0.12, 1 - ((at - of.widest) / (at > of.widest ? 1.06 - of.widest : of.widest + 0.45)) ** 2))
+    const y = foot + crownH * at
+    if (i === tiers - 1) {
+      bough(b.span(-0.12, 0.12) * r, h - each * 0.72, b.span(-0.12, 0.12) * r, Math.max(0.5, reach * 0.8), each * 0.72)
+      continue
+    }
+    const n = Math.max(3, Math.round(2.6 + reach * 0.6))
+    const wide = Math.max(0.45, Math.min(reach * 0.62, 0.6 + reach * 0.34))
+    for (let k = 0; k < n; k++) {
+      const t = ((k + b.span(-0.22, 0.22)) / n) * TAU + i * 1.9
+      const far = Math.max(0, reach - wide) * b.span(0.86, 1.08)
+      const w = wide * b.span(0.84, 1.14)
+      bough(Math.cos(t) * far, y + b.span(-0.16, 0.16) * each, Math.sin(t) * far, w, Math.min(w * 0.6, each * 0.52))
+    }
+    if (reach > 2.2) bough(b.span(-0.2, 0.2), y + each * 0.25, b.span(-0.2, 0.2), reach * 0.5, each * 0.55)
+  }
+}
+/** A pine: whorls of branches that hang a little, the higher the shorter, with air between. */
 const pine = (b: Builder, h: number, r: number) => {
-  const c = b.pick(['#2c5a41', '#33644a', '#27503d'])
-  b.part('stump', '#54392a', 0, h * 0.12, 0, 0.1 + h * 0.015, h * 0.26, 0.1 + h * 0.015)
-  const n = Math.round(Math.min(10, 4 + h * 0.5))
-  const each = (h * 0.86) / n
+  const c = b.pick([['#2c5a41', '#356849', '#417652'], ['#33644a', '#3d7355', '#4a8060'], ['#27503d', '#305e47', '#3b6b52']])
+  const thick = 0.08 + h * 0.013
+  b.part('cone', '#54392a', 0, h * 0.48, 0, thick * 1.3, h * 0.96, thick * 1.3)
+  const n = Math.round(Math.max(4, Math.min(15, h * 0.95)))
+  const size = Math.min(1.15, 0.6 + r * 0.16)
   for (let i = 0; i < n; i++) {
-    const w = r * (1 - (i / n) * 0.86)
-    const y = h * 0.18 + i * each
-    b.part('cone', c, 0, y + each * 0.3, 0, w * 0.86, each * 1.7, w * 0.86, 0, i)
-    const m = Math.max(4, 10 - i)
+    const at = i / n
+    const reach = Math.max(0.3, r * (1 - at) ** 0.85)
+    const y = h * (0.16 + 0.8 * at)
+    const m = Math.max(4, Math.round(4 + reach * 2))
     for (let k = 0; k < m; k++) {
-      const t = (k / m) * TAU + i
-      b.part('bit', c, Math.cos(t) * w * 0.78, y - each * 0.35, Math.sin(t) * w * 0.78, w * 0.28, 0.12, w * 0.28, 0, -t, -0.4, 0, 0.14)
+      const t = ((k + b.span(-0.2, 0.2)) / m) * TAU + i * 1.3
+      const [x, z] = [Math.cos(t), Math.sin(t)]
+      const [far, bough] = [reach * b.span(0.85, 1.1), b.rnd()]
+      const steps = Math.max(1, Math.round((far / size) * 1.7))
+      for (let j = 0; j < steps; j++) {
+        const d = ((j + 0.65) / steps) * far
+        const aside = b.span(-0.16, 0.16) * d
+        b.spray('needles', b.pick(c), x * d - z * aside, y - d * 0.3 + b.span(-0.05, 0.05), z * d + x * aside, size * b.span(0.85, 1.15), [x * 0.5 + b.span(-0.25, 0.25), 0.9, z * 0.5 + b.span(-0.25, 0.25)], 0.25 + (0.6 * d) / Math.max(1, r), bough)
+      }
+    }
+  }
+  b.spray('needles', c[1], 0, h * 0.97, 0, size * 0.8, [0.7, 0.3, 0.6], 0.4, 0)
+  b.spray('needles', c[1], 0, h * 0.97, 0, size * 0.8, [-0.6, 0.3, 0.7], 0.4, 0)
+}
+/** A palm: a bare trunk, and long leaves that rise from its top and bend over, each of a few cards end to end. */
+const palm = (b: Builder, h: number, r: number) => {
+  const greens = ['#4f7f3a', '#5f8f43', '#6f9c4c']
+  const top = h - r * 0.55
+  for (let i = 0; i < 5; i++) b.part('stump', i % 2 ? '#8a7458' : '#7c684f', 0, (top * (i + 0.5)) / 5, 0, 0.21 - i * 0.012, top / 5 + 0.02, 0.21 - i * 0.012, 0, i)
+  b.part('clump', '#8b7a4c', 0, top + 0.05, 0, 0.27, 0.34, 0.27)
+  const n = 20
+  for (let i = 0; i < n; i++) {
+    const t = i * 2.4 + b.span(-0.2, 0.2)
+    const bough = b.rnd()
+    // The youngest stand up, the oldest hang.
+    let rise = 1.25 - (i / n) * 1.6
+    const l = r * 0.42
+    let [d, y] = [0.12, top + 0.15]
+    for (let j = 0; j < 4; j++) {
+      const [c, s] = [Math.cos(rise), Math.sin(rise)]
+      const [mx, my] = [d + (c * l) / 2, y + (s * l) / 2]
+      const [x, z] = [Math.cos(t), Math.sin(t)]
+      b.spray('frond', greens[i % 3], x * mx, my, z * mx, l * 1.04, [-x * s, c, -z * s], 0.15 + j * 0.28, bough, [x * c, s, z * c])
+      d += c * l
+      y += s * l
+      rise -= 0.52
     }
   }
 }
 const bush: Make = (b) => {
-  const leaves = b.pick(LEAVES)
-  for (let i = 0; i < 16; i++) {
-    const t = b.rnd() * TAU
-    const r = b.rnd() * 0.36
-    b.part('bit', b.pick(leaves), Math.cos(t) * r, b.span(0.08, 0.42), Math.sin(t) * r, b.span(0.12, 0.22), undefined, undefined, b.rnd() * 3, b.rnd() * 3)
-  }
+  const of = b.pick(SPECIES[0])
+  for (let i = 0; i < 3; i++) leafy(b, 'fine', of.leaves, Math.cos(i * 2.1) * 0.2, 0.2 + i * 0.05, Math.sin(i * 2.1) * 0.2, b.span(0.26, 0.34), b.span(0.24, 0.34), 0.36, 0.9, 0.35)
   if (b.rnd() < 0.5) for (let i = 0; i < 6; i++) b.part('bit', '#c9405a', b.span(-0.3, 0.3), b.span(0.3, 0.55), b.span(-0.3, 0.3), 0.05)
 }
 const wheat: Make = (b) => {
@@ -420,18 +515,21 @@ export function buildCell(b: Builder, cell: number, x: number, y: number, z: num
   const kind = kindOf(cell)
   if (!kind || kind === 'carBody') return
   if (kind === 'car') return b.in(x + 0.5, y, z + 0.5, headingOf(cell), () => car(b, lookOf(cell)))
-  if (kind === 'tree' || kind === 'pine') {
+  if (isTree(kind)) {
     const { h, r } = treeOf(cell)
     // (One with no size of its own is a young one.)
     const [H, R] = h ? [h, r] : [b.span(2.4, 3.1), kind === 'tree' ? 1.05 : 0.92]
-    return b.in(x + 0.5, y, z + 0.5, b.rnd() * 6, () => (kind === 'tree' ? tree : pine)(b, H, R))
+    return b.in(x + 0.5, y, z + 0.5, b.rnd() * 6, () => {
+      b.rootHere(H)
+      ;(kind === 'palm' ? palm : kind === 'pine' ? pine : tree)(b, H, R, growthOf(cell))
+    })
   }
   const facing = facingOf(cell)
   b.in(x + 0.5, y, z + 0.5, (facing * Math.PI) / 2, () => {
     if (isPart(kind)) {
       PART_MODELS[kind](b)
       if (kind === 'propeller' && !o.bare) b.in(0, BLADES_Y, 0, 0.4, () => bladesModel(b))
-    } else if (!isMaterial(kind)) b.in(0, 0, 0, b.rnd() * 6, () => (kind === 'bush' ? bush : wheat)(b), b.span(0.9, 1.15))
+    } else if (!isMaterial(kind)) b.in(0, 0, 0, b.rnd() * 6, () => (b.rootHere(1), (kind === 'bush' ? bush : wheat)(b)), b.span(0.9, 1.15))
     else {
       const shape = shapeOf(cell)
       if (shape !== 'block') SHAPED[shape](b, kind)
