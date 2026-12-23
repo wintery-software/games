@@ -11,6 +11,7 @@ import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { spotsOf } from '@/weat/spots'
 import { addStamina, canRun, DOZE_S, MOST_MIN, rested, resumed, SLEEP_S, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
+import { stepEffort } from '@/weat/stats'
 import { through, VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -378,30 +379,37 @@ describe('the bed', () => {
 
 describe('stamina worn down', () => {
   /** Minutes of a player out for loot: in each, so long running, walking, and standing to pick up; and so many swings at the end of the run. */
-  function live(minutes: number, runS: number, walkS: number, swings: number, weapon: 'knife' | 'bat', seen: (s: ReturnType<typeof rested>, minute: number) => void) {
+  function live(minutes: number, runS: number, walkS: number, swings: number, weapon: 'knife' | 'bat', seen: (s: ReturnType<typeof rested>, minute: number) => void, kg = 5) {
+    const { value } = stepEffort({ pack: [], kg, effects: {} })
     const s = rested()
     for (let i = 0; i < minutes * 600; i++) {
       const at = (i % 600) / 10
       let gait: Gait = at < runS ? 'run' : at < runS + walkS ? 'walk' : 'stand'
       if (gait === 'run' && !canRun(s)) gait = 'walk'
-      spend(s, gait, 0.1)
+      spend(s, gait, 0.1, 1, value)
       if (i % 600 >= runS * 10 - swings * 8 && i % 600 < runS * 10 && i % 8 === 0) strain(s, swingCost(GEAR[weapon]))
       seen(s, i / 600)
     }
   }
   /** When one is worn out (minutes). */
-  const wornOut = (...[runS, walkS, swings, weapon]: [number, number, number, 'knife' | 'bat']) => {
+  const wornOut = (...[runS, walkS, swings, weapon, kg]: [number, number, number, 'knife' | 'bat', number?]) => {
     let at = 0
     live(90, runS, walkS, swings, weapon, (s, minute) => {
       if (!at && s.most < MOST_MIN + 1) at = minute
       expect(s.left).toBeLessThanOrEqual(s.most)
       expect(s.most).toBeGreaterThanOrEqual(MOST_MIN)
-    })
+    }, kg)
     return at
   }
   test.each(['knife', 'bat'] as const)('running, fighting with a %s and picking up, one is worn out in about half an hour', (weapon) => {
     expect(wornOut(45, 5, 10, weapon)).toBeGreaterThan(25)
     expect(wornOut(45, 5, 10, weapon)).toBeLessThan(35)
+  })
+  test('with nothing on one it lasts a little longer, and with a heavy load not much less', () => {
+    const [light, laden] = [0, 20].map((kg) => wornOut(45, 5, 10, 'knife', kg))
+    expect(light).toBeGreaterThan(laden)
+    expect(light).toBeLessThan(35)
+    expect(laden).toBeGreaterThan(25)
   })
   test('a minute of it, never standing still, takes only a little', () => {
     let last = rested()

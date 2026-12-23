@@ -30,7 +30,8 @@ export const effectOf = (k: EffectKind): Effect => EFFECTS[k]
 export type Effects = Partial<Record<EffectKind, number | null>>
 
 const isUnder = (e: Effects, what: 'isLame' | 'isNumb' | 'isProof') => EFFECT_KINDS.some((k) => k in e && effectOf(k)[what])
-export const isLame = (e: Effects) => isUnder(e, 'isLame') && !isUnder(e, 'isNumb')
+export const isNumb = (e: Effects) => isUnder(e, 'isNumb')
+export const isLame = (e: Effects) => isUnder(e, 'isLame') && !isNumb(e)
 export const isProof = (e: Effects) => isUnder(e, 'isProof')
 /** How many times as fast stamina comes back. */
 export const restOf = (e: Effects) => EFFECT_KINDS.reduce((v, k) => (k in e ? v * (effectOf(k).rest ?? 1) : v), 1)

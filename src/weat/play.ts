@@ -54,7 +54,7 @@ import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
-import { effort, pace, rest, swinging } from './stats'
+import { effort, pace, rest, stepEffort, swinging } from './stats'
 import { Through } from './through'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
@@ -2792,7 +2792,7 @@ export class Play {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace(this.own).value * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace(this.own, this.stamina.left).value * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -3255,7 +3255,7 @@ export class Play {
     if (this.resting?.how === 'sleep') return sleepOn(this.stamina, this.resting.s, dt), this.hears.stamina(this.stamina)
     if (this.resting) sitOn(this.stamina, dt)
     if (this.being.isTireless) return
-    spend(this.stamina, gait, dt, rest(this.own, this.restsHere).value, effort(this.own).value)
+    spend(this.stamina, gait, dt, rest(this.own, this.restsHere).value, stepEffort(this.own).value)
     if (this.stamina.left !== was) this.hears.stamina(this.stamina)
   }
 

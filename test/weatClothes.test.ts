@@ -2,7 +2,7 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { carryOf, CLOTHES, coverOf, guardOf, paceOf, WEAR_PLACES } from '@/weat/clothes'
 import { type Player, World } from '@/weat/game'
-import { gearOf, HAND_SLOTS, isSpoiled, newStack, PACK_SLOTS, paceWith, roomFor, stackOf } from '@/weat/gear'
+import { gearOf, HAND_SLOTS, isSpoiled, newStack, PACK_SLOTS, roomFor, stackOf } from '@/weat/gear'
 import { GROCERIES } from '@/weat/groceries'
 import type { FromWorld } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
@@ -105,7 +105,7 @@ describe('clothes', () => {
   test('shoes are quicker, and a pack on the back carries more with ease', () => {
     expect(paceOf({})).toBe(1)
     expect(paceOf({ feet: 'sneakers' })).toBeGreaterThan(1)
-    expect(paceWith(20, carryOf({ back: 'hikingPack' }))).toBeGreaterThan(paceWith(20))
+    expect(carryOf({ back: 'hikingPack' })).toBeGreaterThan(carryOf({ back: 'daypack' }))
   })
 })
 

@@ -40,7 +40,7 @@ import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, p
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { survivorsLand } from './shut'
 import { addStamina, canRun, type Gait, isRested, rested, resumed, sitOn, sleepOn, spend, type Stamina, strain } from './stamina'
-import { effort, guard, healthMost, loadOf, melee, might, reloading, rest, straying, swinging } from './stats'
+import { effort, guard, healthMost, loadOf, melee, might, reloading, rest, stepEffort, straying, swinging } from './stats'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { type Team, Teams } from './teams'
@@ -1284,7 +1284,7 @@ export class World {
       sleepOn(p.stamina, resting.s, dt)
       resting.s += dt
       if (isRested(p.stamina)) this.arise(p, true)
-    } else if (!p.isTireless) spend(p.stamina, gait, dt, rest(p, plan?.rests).value, effort(p).value)
+    } else if (!p.isTireless) spend(p.stamina, gait, dt, rest(p, plan?.rests).value, stepEffort(p).value)
     if (Math.floor(this.time / STAMINA_EVERY_S) !== Math.floor((this.time - dt) / STAMINA_EVERY_S) && Math.abs(p.stamina.left - p.toldStamina) > 0.5) this.tellStamina(p)
     const most = healthMost(p).value
     const heals = (plan?.heals ?? 0) * (resting?.how === 'sit' ? SEAT_HEALS : 1)

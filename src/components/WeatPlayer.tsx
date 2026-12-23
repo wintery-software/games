@@ -16,8 +16,8 @@ import { FISTS, gunAt, LIGHT_KG, swingCost, weaponAt } from '@/weat/gear'
 import { STRAY_RUN, STRAY_WALK } from '@/weat/guns'
 import type { Mate, Own, Sheet } from '@/weat/net'
 import type { Play } from '@/weat/play'
-import { REST_GAIN, type Stamina } from '@/weat/stamina'
-import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, straying, swinging } from '@/weat/stats'
+import { REST_GAIN, RUN_COST, type Stamina, WALK_COST } from '@/weat/stamina'
+import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, stepEffort, straying, swinging } from '@/weat/stats'
 import { BAR, BODY, NAME, NOTE, PANEL } from '@/weat/style'
 import { RUN_K, WALK_V } from '@/weat/walk'
 
@@ -33,6 +33,9 @@ const signed = (v: number, text: string) => `${v > 0 ? '+' : '−'}${text}`
 const shares = (parts: readonly Part[]): FactRow[] => parts.map(([name, by]) => [name, signed(by, shareText(by))])
 /** Better or worse than of itself. */
 const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')
+
+/** (What one carries always slows one a little: only a pace under this is told as a bad one.) */
+const SLOW = 0.9
 
 type PlayerProps = { own: Own; play: Play; stamina: RefObject<Stamina>; pictureOf: PictureOf; onPack: () => void }
 type MateProps = { open: boolean; onOpenChange: (isOpen: boolean) => void; mate: Mate; name: string; play: Play; pictureOf: PictureOf }
@@ -73,7 +76,8 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
 function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?: Own; play: Play; stamina?: Stamina; pictureOf: PictureOf }) {
   const [chosen, setChosen] = useState<AttributeKind | null>(null)
   const load = loadMost(of)
-  const speed = pace(of)
+  const speed = pace(of, stamina?.left)
+  const step = stepEffort(of)
   const resting = own && rest(own, play.restsHere)
   const health = healthMost(of)
   const [kept, covered] = [guard(of), cover(of)]
@@ -98,12 +102,12 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
         </div>
         <Rows>
           <Row name="血量" value={`${of.health} / ${health.value}`} facts={[...(health.parts.length ? [['基础', `${HEALTH_MAX}`] as const] : []), ...health.parts.map(([name, by]) => [name, `+${by}`] as const), ...healthFacts(of.effects)]} />
-          {stamina && <Row name="体力" value={<StaminaText left={stamina.left} most={stamina.most} />} />}
+          {stamina && <Row name="体力" value={<StaminaText left={stamina.left} most={stamina.most} />} facts={[['行走', perSecond(-WALK_COST * step.value)], ['疾跑', perSecond(-RUN_COST * step.value)], ...shares(step.parts)]} />}
           <Row name="负重" value={<Load own={of} />} facts={[['基础', `${LIGHT_KG} kg`], ...load.parts.map(([name, kg]) => [name, `+${kg} kg`] as const)]} />
           <Row
             name="移动速度"
             value={percentText(speed.value)}
-            tone={toneOf(speed.value)}
+            tone={speed.value > SLOW && speed.value < 1 ? '' : toneOf(speed.value)}
             facts={[['行走', `${(WALK_V * speed.value).toFixed(1)} m/s`], isLame(of.effects) ? ['疾跑', '0 m/s', 'text-destructive'] : ['疾跑', `${(WALK_V * RUN_K * speed.value).toFixed(1)} m/s`], ...shares(speed.parts)]}
           />
           <Row name="伤害减免" value={percentText(kept.value)} facts={shares(kept.parts)} />

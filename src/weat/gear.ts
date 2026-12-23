@@ -196,12 +196,8 @@ export function takeOne(pack: Pack, at: number) {
 }
 
 export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? gearOf(s.kind).kg * s.n : 0), 0)
-/** Up to so much (kg) is carried with ease; with so much, one goes at the least of one's pace. */
+/** So much (kg) is carried with ease, of oneself. */
 export const LIGHT_KG = 10
-export const HEAVY_KG = 30
-const HEAVY_PACE = 0.7
-/** `more`: so much more goes with ease (kg), for what one wears. */
-export const paceWith = (kg: number, more = 0) => 1 - (1 - HEAVY_PACE) * Math.min(1, Math.max(0, (kg - more - LIGHT_KG) / (HEAVY_KG - LIGHT_KG)))
 
 /** How many of a kind are in the pack. */
 export const countOf = (pack: Pack, kind: GearKind) => pack.reduce((n, s) => n + (s?.kind === kind ? s.n : 0), 0)

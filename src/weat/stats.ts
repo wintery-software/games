@@ -7,10 +7,11 @@
 import { ATTRIBUTE_KINDS, ATTRIBUTES, gainOf, type Gains, type Points } from './attributes'
 import { carryOf, CLOTHES, coverOf, guardOf, paceOf, WEAR_PLACES, type Clothing, type Worn } from './clothes'
 import { HEALTH_MAX } from './day'
-import { EFFECT_KINDS, effectOf, type EffectKind, powerOf, type Effects, type Powers } from './effectKinds'
-import { HEAVY_KG, kgOf, LIGHT_KG, paceWith, TIRED_K, TIRED_TIMES, type Pack } from './gear'
+import { EFFECT_KINDS, effectOf, type EffectKind, isNumb, powerOf, type Effects, type Powers } from './effectKinds'
+import { kgOf, LIGHT_KG, TIRED_K, TIRED_TIMES, type Pack } from './gear'
+import { STAMINA_MAX } from './stamina'
 
-export type Self = { pack: Pack; /** All that is carried (kg), where the whole pack is not told: a mate's (net.ts). */ kg?: number; worn: Worn; effects: Effects; /** How strong some of the effects are. */ powers?: Powers; points?: Points }
+export type Self = { pack: Pack; /** All that is carried (kg), where the whole pack is not told: a mate's (net.ts). */ kg?: number; health: number; worn: Worn; effects: Effects; /** How strong some of the effects are. */ powers?: Powers; points?: Points }
 type Under = Pick<Self, 'effects' | 'powers'>
 /** One thing a number is made of, and what it does to it: kilograms, or a share more or less. */
 export type Part = readonly [name: string, by: number]
@@ -41,17 +42,40 @@ const powerPart = (self: Under, k: EffectKind, sign = 1): Part[] => (powerOf(sel
 export const loadOf = ({ pack, kg }: Pick<Self, 'pack' | 'kg'>) => kg ?? kgOf(pack)
 type Eased = Under & Pick<Self, 'worn' | 'points'>
 const easeOf = (self: Eased) => carryOf(self.worn) + gainOf(self.points, 'load') + powerOf(self, 'hearty')
-/** So much is carried with ease (kg): with more, one goes slower. */
+/** So much is carried with ease (kg): the more of it is, the slower one goes. */
 export const loadMost = (self: Eased): Stat => ({ value: LIGHT_KG + easeOf(self), parts: [...pointsOn(self.points, 'load'), ...partsOf(self.worn, 'carryKg'), ...powerPart(self, 'hearty')] })
-/** How far what one carries is past what goes with ease: 0, not at all (to the 0.1 kg it is told in); 1, as far as it slows one. */
+/** Under so many times what goes with ease, the quickest zombies are as fast as one runs. */
+const HEAVY_TIMES = 2.5
+/** How far what one carries is past what goes with ease: 0, not at all (to the 0.1 kg it is told in); 1, so far that it is `HEAVY_TIMES` as much. */
 export const overload = (self: Eased & Pick<Self, 'pack' | 'kg'>) => {
-  const over = +loadOf(self).toFixed(1) - loadMost(self).value
-  return over < 0.05 ? 0 : Math.min(1, over / (HEAVY_KG - LIGHT_KG))
+  const most = loadMost(self).value
+  const over = +loadOf(self).toFixed(1) - most
+  return over < 0.05 ? 0 : Math.min(1, over / (most * (HEAVY_TIMES - 1)))
 }
-/** How many times as fast as of oneself one goes. */
-export function pace(self: Eased & Pick<Self, 'pack' | 'kg'>): Stat {
-  const slowed = paceWith(loadOf(self), easeOf(self))
-  return { value: slowed * (paceOf(self.worn) + gainOf(self.points, 'pace')), parts: [...(slowed < 1 ? [['负重', slowed - 1] as const] : []), ...pointsOn(self.points, 'pace'), ...partsOf(self.worn, 'pace')] }
+
+// What one carries, one's health and one's stamina each slow one, from the first of it on and with no step anywhere.
+// (Soldiers with 21.6 kg on them sprint at 0.76 of their speed: Treloar & Billing 2011.)
+const LOAD_SLOWS = 0.1
+const LOAD_POWER = 1.5
+/** The most that wounds and weariness take of one's pace, and wounds of how fast stamina comes back: little at first, the more the less is left. */
+const HURT_SLOWS = 0.2
+const WEARY_SLOWS = 0.15
+const HURT_RESTS = 0.25
+const lack = (left: number, most: number) => (1 - Math.min(1, Math.max(0, left / most))) ** 2
+/** So many times as much a step takes, for all that is moved: one's own weight (kg) too. What one mostly carries is in what it takes (stamina.ts). */
+const BODY_KG = 70
+const USUAL_KG = 5
+/** (So little that it would be told as nothing is not told.) */
+const partOf = (name: string, times: number): Part[] => (Math.abs(times - 1) < 0.0005 ? [] : [[name, times - 1]])
+/** How many times as fast as of oneself one goes; `stamina`: so much of it is left. Numbed, one feels no wounds. */
+export function pace(self: Eased & Pick<Self, 'pack' | 'kg' | 'health'>, stamina = STAMINA_MAX): Stat {
+  const laden = 1 / (1 + LOAD_SLOWS * (loadOf(self) / loadMost(self).value) ** LOAD_POWER)
+  const hurt = isNumb(self.effects) ? 1 : 1 - HURT_SLOWS * lack(self.health, healthMost(self).value)
+  const weary = 1 - WEARY_SLOWS * lack(stamina, STAMINA_MAX)
+  return {
+    value: laden * hurt * weary * (paceOf(self.worn) + gainOf(self.points, 'pace')),
+    parts: [...partOf('负重', laden), ...partOf('血量', hurt), ...partOf('体力', weary), ...pointsOn(self.points, 'pace'), ...partsOf(self.worn, 'pace')],
+  }
 }
 /** The share of a blow, and of the wounds one would leave, that what is worn, and what one is under, keeps off. */
 export const guard = (self: Under & Pick<Self, 'worn'>): Stat => ({ value: 1 - (1 - guardOf(self.worn)) * (1 - powerOf(self, 'tough')), parts: [...partsOf(self.worn, 'guard'), ...powerPart(self, 'tough')] })
@@ -59,13 +83,20 @@ export const cover = ({ worn }: Pick<Self, 'worn'>): Stat => ({ value: coverOf(w
 /** How many times as hard as of oneself one strikes and shoots, for what one is under; and how many times as much stamina it all takes. */
 export const might = (self: Under): Stat => ({ value: 1 + powerOf(self, 'strong'), parts: powerPart(self, 'strong') })
 export const effort = (self: Under): Stat => ({ value: 1 - powerOf(self, 'tireless'), parts: powerPart(self, 'tireless', -1) })
+/** The same of a step, which takes the more the more one carries. */
+export function stepEffort(self: Under & Pick<Self, 'pack' | 'kg'>): Stat {
+  const { value, parts } = effort(self)
+  const laden = (BODY_KG + loadOf(self)) / (BODY_KG + USUAL_KG)
+  return { value: value * laden, parts: [...partOf('负重', laden), ...parts] }
+}
 /** How many times as fast as of itself stamina comes back; `here`: in the room one is in. */
-export function rest({ effects, points }: Pick<Self, 'effects' | 'points'>, here = 1): Stat {
+export function rest({ health, effects, points }: Pick<Self, 'health' | 'effects' | 'points'>, here = 1): Stat {
   const under = EFFECT_KINDS.flatMap((k): Part[] => (k in effects && effectOf(k).rest ? [[effectOf(k).name, effectOf(k).rest! - 1]] : []))
+  const hurt = 1 - HURT_RESTS * lack(health, healthMost({ points }).value)
   const more = under.reduce((v, [, by]) => v + Math.max(0, by), 1 + gainOf(points, 'rest'))
   return {
-    value: under.reduce((v, [, by]) => v * (1 + Math.min(0, by)), more) * here,
-    parts: [...pointsOn(points, 'rest'), ...under, ...(here === 1 ? [] : [['室内休息', here - 1] as const])],
+    value: under.reduce((v, [, by]) => v * (1 + Math.min(0, by)), more) * hurt * here,
+    parts: [...partOf('血量', hurt), ...pointsOn(points, 'rest'), ...under, ...(here === 1 ? [] : [['室内休息', here - 1] as const])],
   }
 }
 
