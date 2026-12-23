@@ -1,18 +1,19 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, test } from 'vitest'
-import { withAidStation } from '@/weat/aidStation'
 import { doorsOf } from '@/weat/doors'
 import { World } from '@/weat/game'
 import { Grid, HEIGHT, SIZE, WATER_Y } from '@/weat/grid'
-import { bareLand, LAND_URL, readLand } from '@/weat/land'
+import { LAND_URL, readLand } from '@/weat/land'
+import { parkPlanes } from '@/weat/parkPlanes'
 import { riseNear, RISE_R } from '@/weat/rising'
 import { PLACES, planOf } from '@/weat/rooms/all'
+import { survivorsLand } from '@/weat/shut'
 import { PLAYER_H, PLAYER_R } from '@/weat/walk'
 
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
-const made = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
-const land = withAidStation(bareLand(made))
+const made = parkPlanes(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
+const land = survivorsLand(made)
 const grid = new Grid(land.chunk)
 const isFree = (p: { x: number; y: number; z: number }) => !grid.isBlocked(p.x - PLAYER_R, p.y, p.z - PLAYER_R, p.x + PLAYER_R, p.y + PLAYER_H, p.z + PLAYER_R)
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)

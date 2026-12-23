@@ -64,6 +64,9 @@ export type GearKind = keyof typeof GEAR
 export const gearOf = (kind: GearKind): Gear => GEAR[kind]
 export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
+/** What cuts, and sounds of it. (An axe is sharp too, but it chops: it is heard as what is heavy is.) */
+const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
+export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
 /** With nothing in hand, or no weapon. */
 export const FISTS: Weapon = weapon('拳头', 7, 1.1, 80, 0.5, Infinity, 0, 0.35, 1)
 
@@ -166,7 +169,7 @@ export function load(pack: Pack, at: number) {
 }
 
 /** What a swing takes of one's stamina. */
-export const swingCost = (w: Weapon) => 0.6 + w.kg * 1.2
+export const swingCost = (w: Weapon) => 0.1 + w.kg * 0.3
 
 /** Tired out, one is so many times as slow to swing again. */
 export const TIRED_TIMES = 1.35

@@ -2,7 +2,7 @@
 // there and walk away from it to the streets, and none of the zombies is near, if there is such a place.
 
 import { HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
-import { heightOf } from './kinds'
+import { isMaterial, kindOf } from './kinds'
 import type { Point } from './script'
 import { floorAt, isBlockedAt } from './walk'
 
@@ -16,20 +16,21 @@ const QUIET_R = 25
 const TRIES = 300
 const GOOD_MAX = 6
 /** The way to the street is looked for over so many cells, at most; one climbs so high and drops so far on it (m), up or down the same. */
-const WAY_CELLS = 4000
+const WAY_CELLS = 600
 const CLIMB = 1.01
 /** The ground is level to so much round where they stand (m). */
 const LEVEL = 0.51
 
-/** The height of the ground at a cell's middle, if one can stand there under the open sky, on the ground itself (not on a roof, a car or a wall) and dry; else null. */
+/** The height of the ground at a cell's middle, if one can stand there under the open sky, on the ground itself (not on a roof, a car, a plane or a wall) and dry; else null. */
 function groundAt(grid: Grid, x: number, z: number): number | null {
   const y = grid.floorUnder(x, z, HEIGHT)
   if (y < WATER_Y || isBlockedAt(grid, [], x, y, z)) return null
   for (let dx = -1; dx <= 1; dx++)
     for (let dz = -1; dz <= 1; dz++) {
-      if (Math.abs(grid.floorUnder(x + dx, z + dz, HEIGHT) - y) > LEVEL) return null
-      // (Under a roof or a deck there is room; under the ground, none.)
-      for (let k = Math.ceil(y) - 2; k >= 0; k--) if (!heightOf(grid.get(Math.floor(x) + dx, k, Math.floor(z) + dz))) return null
+      const top = grid.floorUnder(x + dx, z + dz, HEIGHT)
+      if (Math.abs(top - y) > LEVEL) return null
+      // (Under a roof, a deck or a plane's wing there is room; the ground is solid all the way down.)
+      for (let k = Math.ceil(top) - 1; k >= 0; k--) if (!isMaterial(kindOf(grid.get(Math.floor(x) + dx, k, Math.floor(z) + dz)))) return null
     }
   return y
 }

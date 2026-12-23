@@ -73,7 +73,8 @@ export type Place = {
   area?: string
   /** Of which kinds the ways in are: a door, unless told. */
   by?: ('door' | 'gate' | 'garage' | 'dock')[]
-  doors?: { x: number; z: number; faces: Side; w: number }[]
+  /** `faces`: a side, or how far along x and along z of 1 m that way. */
+  doors?: { x: number; z: number; faces: Side | readonly [x: number, z: number]; w: number }[]
   /** The zombies in it, once someone comes in: so many, somewhere from the least to the most, and what share of them is of each kind. */
   haunt?: { n: readonly [least: number, most: number]; kinds: Partial<Record<ZombieKind, number>> }
 }
@@ -142,8 +143,8 @@ export function cellsFarIn(plan: RoomPlan, far: number): [x: number, z: number][
 }
 
 const SOLID = cellOf('stone')
-/** A square of a room's as cells: only what is stood on and walked into, never drawn. */
-export function roomChunk(plan: RoomPlan, slot: number, c: number): Uint16Array {
+/** A square of a room's as cells: only what is stood on and walked into, never drawn. `floor`: what it is of, for how a foot sounds on it. */
+export function roomChunk(plan: RoomPlan, slot: number, c: number, floor = SOLID): Uint16Array {
   const cells = new Uint16Array(CHUNK_CELLS)
   const [x0, z0] = cornerOf(c)
   const o = originOf(slot)
@@ -153,7 +154,7 @@ export function roomChunk(plan: RoomPlan, slot: number, c: number): Uint16Array 
       const [x, z] = [x0 + dx - o.x, z0 + dz - o.z]
       const isOpen = isOver(way, x, z) || isFreeIn(plan, x, z)
       const column = inChunk(dx, 0, dz)
-      cells.fill(SOLID, column, column + (isOpen ? FLOOR_Y : Math.min(HEIGHT, FLOOR_Y + TALL)))
+      cells.fill(floor, column, column + (isOpen ? FLOOR_Y : Math.min(HEIGHT, FLOOR_Y + TALL)))
     }
   return cells
 }
