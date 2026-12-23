@@ -16,22 +16,34 @@ export type Ground = Stuff | 'dry' | 'gravel' | 'asphalt' | 'wet' | 'snow' | 'wa
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'reload' | `reload-pistol${'' | '-drop'}` | `reload-${'rifle' | 'bolt'}${'' | '-out'}` | `horn-${Make}` | `horn-${Make}-long` | 'ram' | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | 'engine-start' | 'engine-stop' | 'tyre-burst' | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
+export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'reload' | `reload-pistol${'' | '-drop'}` | `reload-${'rifle' | 'bolt' | 'marksman' | 'heavy'}${'' | '-out'}` | `horn-${Make}` | `horn-${Make}-long` | 'ram' | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | 'gun-burst' | `bird-${Bird}` | 'engine-start' | 'engine-stop' | 'tyre-burst' | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
 /** What goes on all the time, each from 0 (not heard) to 1. */
 export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number; /** The lift one rides. */ lift: number }
 export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0, shower: 0, lift: 0 }
 
 /** A gun whose magazine is changed: the old one heard to go; and the next one put in and the slide or the bolt racked, and how long that is heard (s). */
 export type Change = { out: Sound; in: Sound; inS: number }
-const change = (of: 'rifle' | 'bolt', inS: number): Change => ({ out: `reload-${of}-out`, in: `reload-${of}`, inS })
+const change = (of: 'rifle' | 'bolt' | 'marksman' | 'heavy', inS: number): Change => ({ out: `reload-${of}-out`, in: `reload-${of}`, inS })
+const PISTOL_CHANGE: Change = { out: 'reload-pistol-drop', in: 'reload-pistol', inS: 0.78 }
 export const CHANGES = {
-  pistol: { out: 'reload-pistol-drop', in: 'reload-pistol', inS: 0.78 },
+  pistol: PISTOL_CHANGE,
+  p320: PISTOL_CHANGE,
+  p365: PISTOL_CHANGE,
+  pdp: PISTOL_CHANGE,
+  glock18: PISTOL_CHANGE,
+  staccato: PISTOL_CHANGE,
+  vector: change('rifle', 0.77),
   mp5: change('rifle', 0.77),
   ar15: change('rifle', 0.77),
   ddm4: change('rifle', 0.77),
   mcx: change('rifle', 0.77),
   ak47: change('rifle', 0.77),
   t3x: change('bolt', 0.99),
+  sr25: change('marksman', 0.9),
+  m14: change('marksman', 0.9),
+  svd: change('marksman', 0.9),
+  axmc: change('bolt', 0.99),
+  m82: change('heavy', 1.2),
 } satisfies Partial<Record<GunKind, Change>>
 export const changeOf = (kind: string | null | undefined): Change | undefined => (CHANGES as Record<string, Change>)[kind ?? '']
 /** How soon after it is racked it can be fired (s). */
