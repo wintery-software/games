@@ -40,6 +40,8 @@ export type DevConfig = {
   sections?: ReactNode
   /** What every game's panel has and this one has no use for: the account's chips, the shared rendering settings. */
   without?: readonly ('chips' | 'rendering')[]
+  /** Where it is until it is dragged, in a game that has something of its own at the top right: classes that set --dev-top, and its left or right. */
+  at?: string
 }
 
 /** A settings file as it is read: the settings it sets, and the schema it keeps to. */

@@ -27,6 +27,7 @@ import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
+import { Minimap, WholeMap } from '@/components/WeatMap'
 import WeatDev from '@/components/WeatDev'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
@@ -74,6 +75,9 @@ const WHEEL_PX_MAX = 120
 /** Two fingers on a trackpad, told as a wheel with Ctrl, turn it so much less. */
 const PINCH_TIMES = 6
 
+/** The dev panel, clear of the small map: at the left; on a phone held upright, under it. */
+const DEV_AT = '[--dev-top:calc(var(--bar)+12px)] left-2 max-sm:[--dev-top:calc(var(--bar)+144px)] landscape-phone:[--dev-top:8px] landscape-phone:left-[calc(var(--side)+8px)]'
+
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
 
@@ -102,9 +106,10 @@ export default function Weat() {
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isWeatherOpen, setIsWeatherOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
+  const [isSourcesOpen, setIsSourcesOpen] = useState(false)
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
-  const isCovered = !!fallen || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || !!code
+  const isCovered = !!fallen || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -138,7 +143,7 @@ export default function Weat() {
         },
         fell: (f) => {
           setFallen(f)
-          if (f) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setCode(null)
+          if (f) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setCode(null)
           // Back at the birthplace: out of the dark.
           if (!f) dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' })
         },
@@ -186,19 +191,20 @@ export default function Weat() {
     if (play && shown.isReady && shown.isNew) void arrive(false)
   }, [play, shown.isReady, shown.isNew, arrive])
 
-  // The keyboard's own: what is in hand, and the bag, open or not. (Walking and jumping are the game's: play.ts.)
+  // The keyboard's own: what is in hand, and the bag and the map, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
       if (slot) setAt(+slot[1] - 1)
-      else if (e.code === 'KeyB') setIsBagOpen(!isBagOpen)
+      else if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
+      else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [isBagOpen, isCovered])
+  }, [isBagOpen, isMapOpen, isCovered])
 
-  const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
+  const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
   // The pad.
   const ways = useRef(new Set<Way>())
@@ -359,7 +365,7 @@ export default function Weat() {
           <GlassMenuItem value="weather" onSelect={() => setIsWeatherOpen(true)}>
             天气
           </GlassMenuItem>
-          <GlassMenuItem value="map" onSelect={() => setIsMapOpen(true)}>
+          <GlassMenuItem value="map" onSelect={() => setIsSourcesOpen(true)}>
             地图数据
           </GlassMenuItem>
           <GlassMenuItem value="help" onSelect={() => setIsHelpOpen(true)}>
@@ -395,6 +401,18 @@ export default function Weat() {
           {pad.sidewaysStick}
         </div>
       )}
+
+      {/* Under the settings at the top right; held sideways, where there are none, in the corner by the column. */}
+      {play && shown.isReady && (
+        <Minimap
+          play={play}
+          className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 size-40 max-sm:size-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+96px+12px)] landscape-phone:size-24"
+          onOpen={() => setIsMapOpen(true)}
+        />
+      )}
+      <GlassDialog open={isMapOpen} onOpenChange={setIsMapOpen}>
+        {play && <WholeMap play={play} />}
+      </GlassDialog>
 
       <GlassDialog open={isBagOpen} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
@@ -458,7 +476,7 @@ export default function Weat() {
         </GlassDialogContent>
       </GlassDialog>
 
-      <GlassDialog open={isMapOpen} onOpenChange={setIsMapOpen}>
+      <GlassDialog open={isSourcesOpen} onOpenChange={setIsSourcesOpen}>
         <GlassDialogContent className="w-[min(92vw,400px)]">
           <GlassDialogTitle>地图数据</GlassDialogTitle>
           <ul className="flex flex-col gap-2 text-[15px]">
@@ -513,6 +531,7 @@ const KEYS = [
   ['选取道具', '1 至 9'],
   ['使用道具', '鼠标左键'],
   ['背包', 'B'],
+  ['地图', 'M'],
   ['缩放', '鼠标滚轮'],
   ['代码碑', '点按'],
 ] as const
@@ -522,6 +541,7 @@ const TOUCHES = [
   ['选取道具', '点按道具栏'],
   ['使用道具', '点按或按住画面'],
   ['缩放', '双指张开或捏合'],
+  ['地图', '点按右上角小地图'],
   ['代码碑', '点按'],
 ] as const
 
