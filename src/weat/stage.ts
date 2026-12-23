@@ -192,7 +192,9 @@ export class Stage {
     this.material = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
     this.thingsMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', true)
     this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
-    this.landMaterial.shadowSide = this.material.shadowSide = this.thingsMaterial.shadowSide = T.FrontSide
+    this.material.shadowSide = this.thingsMaterial.shadowSide = T.FrontSide
+    // (The far walls of a building too: no thread of sun gets through where two pieces of its near ones meet.)
+    this.landMaterial.shadowSide = T.DoubleSide
     this.leaves = new LeafMaterials({ white: this.sky.white, cover: this.sky.cover }, this.veil, this.isVeil, { pars: SNOW_PARS, lies: SNOW_LIES })
     this.legGeometry = this.geometryOf(legModel)
     this.bladesGeometry = this.geometryOf(bladesModel)
