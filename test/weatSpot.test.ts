@@ -4,13 +4,12 @@ import { askSpot, stepsToAllow } from '@/weat/spot'
 
 // What is made of each browser's answer when the page asks where the player is.
 
-const CODES = { PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }
 const browser = ({ code, state, isChrome = false, userAgent = '', maxTouchPoints = 0 }: { code?: number; state?: string; isChrome?: boolean; userAgent?: string; maxTouchPoints?: number }) =>
   vi.stubGlobal('navigator', {
     userAgent,
     maxTouchPoints,
     ...(isChrome && { userAgentData: {} }),
-    geolocation: { getCurrentPosition: (ok: (p: unknown) => void, no: (e: unknown) => void) => (code ? no({ code, ...CODES }) : ok({ coords: { latitude: 37, longitude: -121 } })) },
+    geolocation: { getCurrentPosition: (ok: (p: unknown) => void, no: (e: unknown) => void) => (code ? no({ code }) : ok({ coords: { latitude: 37, longitude: -121 } })) },
     permissions: state && { query: async () => ({ state }) },
   })
 afterEach(() => vi.unstubAllGlobals())
@@ -28,6 +27,17 @@ describe('where the player is', () => {
   ])('%s', async (_, of, is) => {
     browser(of)
     expect(await askSpot()).toEqual(is)
+  })
+  test('Chrome: the time is up while its question is still open, and then the answer comes', async () => {
+    browser({ isChrome: true, state: 'prompt' })
+    const answers = [3, 3, 1]
+    const states = ['prompt', 'prompt', 'denied']
+    Object.assign(navigator, {
+      geolocation: { getCurrentPosition: (_: unknown, no: (e: unknown) => void) => no({ code: answers.shift() }) },
+      permissions: { query: async () => ({ state: states.shift() }) },
+    })
+    expect(await askSpot()).toBe('refused')
+    expect(answers).toEqual([])
   })
   test('each browser has its own way to the setting', () => {
     const first = (o: Parameters<typeof browser>[0]) => (browser(o), stepsToAllow().join(' '))

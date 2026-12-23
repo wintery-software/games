@@ -10,22 +10,33 @@ const OLD_MS = 5 * 60_000
 type Asked = LatLon | 'refused' | 'unknown'
 
 /** The place now, from the browser, which asks the player the first time; 'refused' if they said no, now or before, 'unknown' if it cannot tell, or was only waved away. */
-export const askSpot = () =>
-  new Promise<Asked>((resolve) => {
-    if (!navigator.geolocation) return resolve('unknown')
+export async function askSpot(): Promise<Asked> {
+  if (!navigator.geolocation) return 'unknown'
+  const told = await new Promise<LatLon | number>((resolve) =>
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => resolve({ lat: coords.latitude, lon: coords.longitude }),
-      (e) => (e.code === e.PERMISSION_DENIED ? void isRefused().then((is) => resolve(is ? 'refused' : 'unknown')) : resolve('unknown')),
+      (e) => resolve(e.code),
       { enableHighAccuracy: true, maximumAge: OLD_MS, timeout: WAIT_MS },
-    )
-  })
+    ),
+  )
+  if (typeof told !== 'number') return told
+  if (told === DENIED) return (await isAnswered()) ? 'refused' : 'unknown'
+  // (Chrome's time runs while its question waits for an answer: it is still on the screen, and is heard on.)
+  if (told === TIMEOUT && !(await isAnswered())) return askSpot()
+  return 'unknown'
+}
+
+/** What a GeolocationPositionError's code says. */
+const DENIED = 1
+const TIMEOUT = 3
 
 const permission = () => navigator.permissions?.query({ name: 'geolocation' }).catch(() => undefined)
 
-/** Told that it may not: whether by the player's own no. Chrome says the same when its question is only shut, but may
- * then ask again ('prompt'). Safari's cannot be shut without an answer, and it and Firefox go on saying 'prompt' after a
- * no as well: there it is always one. A no to the whole browser, in the system's settings, is not told from one to the page. */
-async function isRefused() {
+/** With no place told: whether the player has answered the browser's question. Chrome says that it may not know when
+ * its question is only shut, too, but may then ask again ('prompt'). Safari's cannot be shut without an answer, and it and
+ * Firefox may go on saying 'prompt' after a no as well: there one is always taken to have been given. A no to the whole
+ * browser, in the system's settings, is not told from one to the page. */
+async function isAnswered() {
   // (Only Chrome and those made of it have it.)
   const isChrome = 'userAgentData' in navigator
   return !isChrome || (await permission())?.state !== 'prompt'
