@@ -1,9 +1,9 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { type Kept, World } from '@/weat/game'
-import { countOf, load, newPack, newStack } from '@/weat/gear'
+import { countOf, GEAR, load, newPack, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
-import { GUNS, type GunKind } from '@/weat/guns'
+import { type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
 import { slideIn } from '@/weat/hear'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
@@ -37,6 +37,16 @@ function make(kind: GunKind, loaded = GUNS[kind].holds, rounds = 0) {
   }
   return { w, p, news, no, run, zombie: (x: number, z: number, k: 'walker' | 'riot' = 'walker') => w.horde.add(k, x, w.grid.floorUnder(x, z, HEIGHT), z), shots: () => news.filter((n) => n.t === 'shoots').length }
 }
+
+test('a gun does far more than any blow; to a player no more than they can take of the smaller ones', () => {
+  const blows = Object.values(GEAR).flatMap((g) => (g.is === 'weapon' ? [g] : []))
+  const [hardest, blade] = [Math.max(...blows.map((g) => g.damage)), GEAR.katana.damage]
+  for (const [kind, g] of Object.entries(GUNS) as [GunKind, Gun][]) {
+    expect(g.damage * g.pellets, kind).toBeGreaterThan(kind === 'rimfireRifle' ? blade : hardest)
+    expect((g.damage * g.pellets) / g.everyS, kind).toBeGreaterThan(Math.max(...blows.map((b) => b.damage / b.everyS)) * 1.8)
+  }
+  expect(GUNS.pistol.damage * ON_PLAYERS * 3).toBeLessThan(100)
+})
 
 describe('a gun', () => {
   test('strikes whoever is that way, a round at a time, and no sooner than it can', () => {
