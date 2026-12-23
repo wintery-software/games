@@ -114,8 +114,11 @@ def ground(town, photo, nd):
     for t, g, _ in areas:
         if t.get('highway') in ('pedestrian', 'footway') and t.get('area') == 'yes' or t.get('area:highway') == 'footway': squares.append(g)
     for t, g, _ in ways:
-        if t.get('highway') in ('footway', 'pedestrian', 'steps', 'path', 'cycleway') and t.get('footway') not in ('crossing', 'access_aisle', 'traffic_island') and t.get('area') != 'yes' and not is_up(t) and not t.get('indoor'):
+        if t.get('highway') in ('footway', 'pedestrian', 'steps', 'path', 'cycleway') and t.get('footway') not in ('crossing', 'access_aisle', 'traffic_island') and t.get('area') != 'yes' and not is_up(t) and not t.get('tunnel') and not t.get('indoor'):
             (paths if t.get('surface') in ('gravel', 'ground', 'fine_gravel', 'dirt') else walks).append(g.buffer(2.2 if t['highway'] == 'pedestrian' else 1.0, cap_style='square'))
+    from weat_under import cleared
+    dug = cleared()
+    walks = [g.difference(dug) for g in walks]
     by = defaultdict(list)
     for t, g in roads:
         k = t['highway']
@@ -739,7 +742,7 @@ def lay_ground(fine, layers, paint, mine, wholes, skip=None):
     tiles = [(x, z, x + TILE, z + TILE) for x in range(0, SIZE, TILE) for z in range(0, SIZE, TILE)]
     cover = {}
     tops = fine.tops
-    with mp.get_context('fork').Pool(min(12, mp.cpu_count())) as pool:
+    with mp.get_context('fork').Pool(min(6, mp.cpu_count())) as pool:
         for t, c in pool.imap_unordered(_lay_one, tiles):
             for k, v in t.items(): tops[k] += v
             cover.update(c)
@@ -793,6 +796,7 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
         nonlocal clock
         print('town:', *a, f'{time.time() - clock:.1f} s'); clock = time.time()
     from weat_near import NEAR
+    from weat_under import round_it
     layers, about = ground(town, photo, nd)
     paint, left = painted(lines, level, about['platforms'], {**town, 'roads': about['roads']})
     # (Where it is told by hand, nothing else is painted.)
@@ -854,6 +858,7 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     new = np.where(weight > 0, np.round((level * (1 - weight) + target * weight) * 2) / 2, level)
     far = nd.distance_transform_edt(~skip)
     new[far < 3] = level[far < 3]
+    round_it(new)
     moved = int((new != level).sum())
     settle(cells, left, meta, level, new, skip)
     say('levelled', moved)

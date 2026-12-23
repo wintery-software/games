@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { Grid, HEIGHT } from '@/weat/grid'
+import { Grid, HEIGHT, SIZE } from '@/weat/grid'
 import { cellOf, heightOf } from '@/weat/kinds'
-import { buildingAt, isUnder, Veil } from '@/weat/veil'
+import { buildingAt, isUnder, Veil, wayAt } from '@/weat/veil'
 import { WALK_V } from '@/weat/walk'
 
 const GROUND_Y = 13
@@ -108,6 +108,38 @@ describe('what hides the player', () => {
     inPit(108.5, 108.5)
     expect(built()).toHaveLength(1)
     expect(built()[0].y).toBe(GROUND_Y)
+  })
+  it('is what is over a way under the ground, and before it: not a hole dug there', () => {
+    // From x 100 to 105 and z 96 to 140, four deep, with a roof on it but from z 120 to 126.
+    const paved = cellOf('concrete') | (1 << 11)
+    for (let x = 100; x < 105; x++)
+      for (let z = 96; z < 140; z++) {
+        grid.set(x, GROUND_Y - 5, z, paved)
+        for (let y = GROUND_Y - 4; y < (z >= 120 && z < 126 ? GROUND_Y : GROUND_Y - 1); y++) grid.set(x, y, z, 0)
+      }
+    const inWay = (x: number, z: number, s = 1) => {
+      for (let t = 0; t < s; t += 0.05) veil.move(0.05, 10, { x, y: GROUND_Y - 4, z, isGrounded: true }, right, grid, topAt, () => [], () => false, GROUND_Y)
+    }
+    inWay(102.5, 110.5)
+    expect(veil.isHidden).toBe(true)
+    const ways = () => built().filter((b) => b.z)
+    expect(ways()).toHaveLength(1)
+    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([GROUND_Y - 4, GROUND_Y - 1])
+    const columns = new Set(wayAt(grid, { x: 102.5, z: 110.5 }, GROUND_Y - 4, GROUND_Y, toCamera))
+    const has = (x: number, z: number) => columns.has(x * SIZE + z)
+    // All of it, and what is before it as far as it hides its floor; and nothing behind it.
+    expect([has(100, 96), has(104, 139), has(108, 114), has(98, 108), has(125, 125)]).toEqual([true, true, true, false, false])
+    // On along it, it stays open.
+    inWay(102.5, 118.5, 0.1)
+    expect(ways()[0].x).toBe(1)
+    // Under the open sky nothing behind them is cut.
+    inWay(102.5, 123.5)
+    expect(veil.uniforms.veilStorey.value.y).toBe(HEIGHT)
+    // (One dug by hand.)
+    for (let z = 96; z < 140; z++) for (let x = 100; x < 105; x++) grid.set(x, GROUND_Y - 5, z, cellOf('stone'))
+    veil.touch()
+    inWay(102.5, 110.5, 3)
+    expect(ways()).toHaveLength(0)
   })
   it('opens within a step or two', () => {
     stand(108.5, GROUND_Y, 108.5, 1.5 / WALK_V)

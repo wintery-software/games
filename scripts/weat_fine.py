@@ -468,6 +468,7 @@ class Fine:
         it faces, `tile` how much of it a tile covers (0: a tile is stretched over each piece). It is cut up, and each
         piece is there only with the cell `under` its middle.
         """
+        if shape.is_empty: return
         step = tile or grid
         x0, y0, x1, y1 = shape.bounds
         i0, i1, k0, k1 = math.floor(x0 / step + 1e-6), math.ceil(x1 / step - 1e-6), math.floor(y0 / step + 1e-6), math.ceil(y1 / step - 1e-6)
@@ -478,10 +479,10 @@ class Fine:
                     for c in convex(p):
                         at = [place(u, v) for u, v in c]
                         uv = [(u / step - i, v / step - k) for u, v in c]
+                        # (By all its points: the first of them may lie on one line.)
+                        ring = np.array(at)
+                        if np.cross(ring, np.roll(ring, -1, 0)).sum(0) @ np.array(out) < 0: at, uv = at[::-1], uv[::-1]
                         mid = np.mean(at, 0)
-                        # (Its first three corners may lie on one line: all of them say which way it faces.)
-                        faces = sum(np.cross(np.array(a) - mid, np.array(b) - mid) for a, b in zip(at, at[1:] + at[:1]))
-                        if faces @ np.array(out) < 0: at, uv = at[::-1], uv[::-1]
                         cell = under(mid[0], mid[2])
                         if cell: self.slopes.append((self.tones[tone], at, uv, cell))
 
@@ -508,10 +509,11 @@ class Fine:
             tops[of(x, z)].append(bytes(out))
         for p in self.pieces:
             home = of((p['a'][0] + p['b'][0]) / 2, (p['a'][1] + p['b'][1]) / 2)
+            # (A hidden one only covers the sides of its cells: what is seen there is told as slopes.)
             for c in {home, *(of(x, z) for x, z, _ in p['columns'])}:
                 x0, z0 = c // n * CHUNK, c % n * CHUNK
                 q = lambda v, o: round((v - o) * STEP)
-                out = struct.pack('<BBBBhhhhBBB', p['kind'] | (0 if c == home else 128), p['tone'], p['trim'], p['flags'], q(p['a'][0], x0), q(p['a'][1], z0), q(p['b'][0], x0), q(p['b'][1], z0), p['y'], p['h'], len(p['columns']))
+                out = struct.pack('<BBBBhhhhBBB', p['kind'] | (0 if c == home and not p.get('is_hidden') else 128), p['tone'], p['trim'], p['flags'], q(p['a'][0], x0), q(p['a'][1], z0), q(p['b'][0], x0), q(p['b'][1], z0), p['y'], p['h'], len(p['columns']))
                 for x, z, k in p['columns']: out += bytes([x - x0 + 64, z - z0 + 64, k])
                 pieces[c].append(out)
         for x, z, y, w, d, h, tone, turn, (ux, uy, uz) in self.boxes:
