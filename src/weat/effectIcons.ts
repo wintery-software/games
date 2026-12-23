@@ -1,35 +1,13 @@
-// What each of effectKinds.ts looks like: a picture of 18 by 18 squares, a letter to a square (INKS), `.` the ground,
+// What each of effectKinds.ts looks like: a picture of 18 by 18 squares, a letter to a square (pixels.ts), `.` the ground,
 // which is red under what does harm and green under what does good. A new effect gets its picture here, under its name;
 // until it has one an arrow stands for it, and test/weatEffects.test.ts says so.
 
 import { effectOf, type EffectKind } from './effectKinds'
+import { art, pictureOfSquares } from './pixels'
 
 export const ICON_SQUARES = 18
 
-const INKS: Record<string, string> = {
-  k: '#17111b',
-  h: '#3a3342',
-  w: '#f6efe0',
-  W: '#c4b69f',
-  p: '#ffb3a7',
-  r: '#ef4444',
-  R: '#a81c2b',
-  c: '#dcf5a6',
-  g: '#93cf52',
-  G: '#558f33',
-  l: '#fff3b0',
-  y: '#ffd13b',
-  Y: '#e2951c',
-  i: '#c9ecff',
-  b: '#5cb8f5',
-  B: '#2b78b8',
-  a: '#f2b377',
-  o: '#cf7a3c',
-  O: '#8f4a22',
-}
 const GROUND = { good: '#12452f', bad: '#4a1420' }
-
-const art = (text: string) => text.trim().split(/\s+/)
 
 export const ICONS: Record<string, string[]> = {
   bleeding: art(`
@@ -368,13 +346,7 @@ export function effectIcon(kind: EffectKind): string {
   const was = made.get(kind)
   if (was) return was
   const side = effectOf(kind).isGood ? 'good' : 'bad'
-  // (Each colour one path: a stretch of it along a row is one box.)
-  const paths = new Map<string, string>()
-  for (const [y, row] of (ICONS[kind] ?? ARROWS[side]).entries())
-    for (const { 0: run, index: x } of row.matchAll(/([^.])\1*/g)) paths.set(run[0], `${paths.get(run[0]) ?? ''}M${x} ${y}h${run.length}v1h-${run.length}z`)
-  const size = ICON_SQUARES
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><path fill="${GROUND[side]}" d="M0 0h${size}v${size}H0z"/>${[...paths].map(([ink, d]) => `<path fill="${INKS[ink]}" d="${d}"/>`).join('')}</svg>`
-  const url = `data:image/svg+xml,${encodeURIComponent(svg)}`
+  const url = pictureOfSquares(ICONS[kind] ?? ARROWS[side], GROUND[side])
   made.set(kind, url)
   return url
 }
