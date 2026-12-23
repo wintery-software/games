@@ -20,6 +20,7 @@ import { kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
 import { ARM_X, BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, LEG_H, LEG_X, personModels, sheepModel, SHOULDER_H } from './model'
 import { boundsOf, type Piece } from './machine'
+import { NORTH_TURN } from './map'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
@@ -117,7 +118,8 @@ export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
-  readonly turning = new Turning()
+  /** (The world is first seen with north up.) */
+  readonly turning = new Turning(NORTH_TURN)
   /** From what is looked at to the camera, and the picture's right and up, in the world, as it is turned now. */
   readonly toCamera = new T.Vector3()
   readonly right = new T.Vector3()

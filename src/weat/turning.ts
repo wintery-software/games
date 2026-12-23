@@ -1,6 +1,6 @@
 // How the camera turns about the player: by the keys, evenly; by a drag or two fingers, as far as they go; and by
-// itself, to a way asked for. Angles in radians: 0 is the way the world is first seen, and as it grows the picture
-// turns clockwise.
+// itself, to a way asked for. Angles in radians: 0 looks between the land's own x and z, and as it grows the
+// picture turns clockwise.
 
 /** Which way round the camera stands at 0, from +z toward +x. */
 export const FIRST_WAY = Math.PI / 4
@@ -17,15 +17,17 @@ const GLIDE_S = 0.3
 const GLIDE_EACH_S = 0.12
 
 export class Turning {
-  /** The angle now. */
-  at = 0
-  private to = 0
+  private to: number
   private v = 0
   /** Where it was when it was last taken hold of; null: not held. */
   private from: number | null = null
   private isHeld = false
   private glide: { from: number; to: number; s: number; for: number } | null = null
 
+  /** `at`: the angle now. */
+  constructor(public at = 0) {
+    this.to = at
+  }
   private take() {
     this.from ??= this.to
     this.glide = null
