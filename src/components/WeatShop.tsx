@@ -4,7 +4,8 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent } from '@/components/kit'
 import { CHOSEN, Facts, GearName, Picture } from '@/components/WeatPack'
 import { QUALITY_TEXT } from '@/components/weatQuality'
 import type { PanelProps } from '@/components/WeatRoom'
@@ -52,7 +53,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
     setMany(1)
   }, [bought])
 
-  if (!shop) return <GlassDialogContent className="w-[min(94vw,400px)]"><GlassDialogTitle>{fixture.name}</GlassDialogTitle></GlassDialogContent>
+  if (!shop) return <GlassDialogContent className="w-[min(94vw,400px)]"><DialogHead title={fixture.name} /></GlassDialogContent>
 
   const goods = goodsOf(shop.kind)
   const shelves = SHELVES.filter((s) => goods.some((k) => shelfOf(k) === s))
@@ -69,14 +70,9 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
 
   return (
     <GlassDialogContent className="flex h-[min(82dvh,620px)] w-[min(94vw,820px)] flex-col max-sm:px-3 sm:max-w-none landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
-      <div className="flex shrink-0 items-center gap-3">
-        <div className="mr-auto min-w-0">
-          <GlassDialogTitle className="truncate">{placeOfId(shop.id)?.name}</GlassDialogTitle>
-          <p className="text-muted-foreground text-[13px] tabular-nums">{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟后补货</p>
-        </div>
+      <DialogHead title={placeOfId(shop.id)?.name} note={<p className="text-muted-foreground text-[13px] tabular-nums">{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟后补货</p>}>
         <Coins n={own.coins} className="text-[15px] font-semibold" />
-        <GlassDialogClose>关闭</GlassDialogClose>
-      </div>
+      </DialogHead>
       {shelves.length > 1 && (
         <GlassButtonGroup size="md" aria-label="货架" className="flex w-full shrink-0">
           {shelves.map((s) => (

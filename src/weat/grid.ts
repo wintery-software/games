@@ -3,8 +3,9 @@
 // each made (land.ts) as something first looks at it: no one ever needs all of it at once.
 
 import { CAR_L, CAR_W, highOver, type ParkedCar, sizeOf } from './cars'
-import { GROWTHS, headingOf, heightOf, isCube, isPlaneCell, lookOf, sinkOf } from './kinds'
+import { GROWTHS, headingOf, heightOf, isCube, isPlaneCell, lookOf, sinkOf, toneOf } from './kinds'
 import { PARKED, planeOf, PLANES, spansOver, type PlaneKind } from './planes'
+import { isOver, meets, type Solid, type Solids } from './solids'
 
 /** The area every player comes into first, by its name in /api/weat/<area>. */
 export const FIRST_AREA = 'city'
@@ -41,6 +42,7 @@ const isCarCell = (cell: number) => (cell & 63) === CAR || (cell & 63) === CAR_B
 const CAR_FAR = Math.hypot(CAR_L, CAR_W) / 2
 /** Of what is asked whether something is in it, a place at least so often is looked at (m): each way of a player's own. */
 const LOOK_EVERY = 0.51
+const NO_SOLIDS: readonly Solid[] = []
 /** How far under the top of a plane one's feet may be and still be on it (m): its top is round, and its wings slope. */
 const SOFT = 0.04
 const PLANES_AT = PARKED.map(({ kind, x, z }) => ({ x: Math.floor(x), z: Math.floor(z), far: Math.hypot(PLANES[kind].l, PLANES[kind].span) / 2 }))
@@ -55,8 +57,8 @@ export class Grid {
   private cars = new WeakMap<Uint16Array, ParkedCar[]>()
   private chunks: (Uint16Array | null)[] = Array(CHUNKS * CHUNKS).fill(null)
 
-  /** `make`: a square's cells as they are now; null while they are not known yet (nothing is in it, and no one gets in). */
-  constructor(private make: (c: number) => Uint16Array | null = () => new Uint16Array(CHUNK_CELLS)) {}
+  /** `make`: a square's cells as they are now; null while they are not known yet (nothing is in it, and no one gets in). `solids`: what stands on them besides. */
+  constructor(private make: (c: number) => Uint16Array | null = () => new Uint16Array(CHUNK_CELLS), private solids: Solids | null = null) {}
 
   /** A square's own cells, made if they are not yet: inChunk says which is which. */
   chunk(c: number) {
@@ -120,6 +122,17 @@ export class Grid {
     return near
   }
 
+  /** What stands on the land over the cell of (x, z), of all that its own cell is still under. */
+  private solidsAt(x: number, z: number) {
+    const all = this.solids?.at(x, z)
+    return all?.length ? all.filter((s) => toneOf(this.get(...s.under))) : NO_SOLIDS
+  }
+  /** How high what stands on the land reaches in the box from (x0, z0) to (x1, z1), of what ends at or under `from`: 0, nothing does. (However thin, one stands on it.) */
+  solidUnder(x0: number, z0: number, x1: number, z1: number, from: number) {
+    let floor = 0
+    for (let x = Math.floor(x0); x <= Math.floor(x1); x++) for (let z = Math.floor(z0); z <= Math.floor(z1); z++) for (const s of this.solidsAt(x, z)) if (s.top <= from + 1e-6 && s.top > floor && meets(s, x0, z0, x1, z1)) floor = s.top
+    return floor
+  }
   /** The planes that reach into the box from (x0, z0) to (x1, z1), or nearly. */
   planesNear(x0: number, z0: number, x1 = x0, z1 = z0): ParkedPlane[] {
     const near: ParkedPlane[] = []
@@ -155,6 +168,7 @@ export class Grid {
       const h = highOver(car, x, z)
       for (const top of [car.y + h, car.y + Math.min(h, car.size.hood)]) if (h && top <= from + 1e-6) floor = Math.max(floor, top)
     }
+    for (const s of this.solidsAt(cx, cz)) if (s.top <= from + 1e-6 && isOver(s, x, z)) floor = Math.max(floor, s.top)
     for (const p of this.planesNear(x, z)) for (const [, to] of spansAt(p, x, z)) if (p.y + to <= from + 1e-6) floor = Math.max(floor, p.y + to)
     return floor
   }
@@ -172,6 +186,7 @@ export class Grid {
           const h = isShaped(cells[column + y]) ? 0 : heightOf(cells[column + y])
           if (h && y0 + e < y + h) return true
         }
+        for (const s of this.solidsAt(x, z)) if (y0 + e < s.top && y1 - e > s.y && meets(s, x0 + e, z0 + e, x1 - e, z1 - e)) return true
       }
     // (0: it is not over that place. Whoever stands lower than its wheels, beside its kerb, is not in it.)
     const isUnder = (h: number, y: number) => h > 0 && y0 + e < y + h

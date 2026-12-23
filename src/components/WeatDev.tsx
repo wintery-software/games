@@ -223,7 +223,7 @@ function MapSection({ play, state, act }: { play: Play; state: State; act: (what
     turn: 0,
     openScale: OPEN_SCALE,
     arrowPx: 8,
-    marks: [...state.others.map(({ x, z }) => ({ x, z, color: '#64748b' })), ...(state.look ? [{ ...state.look, color: '#f59e0b' }] : []), ...(place ? [{ ...place, color: '#ef4444' }] : [])],
+    marks: [...state.others.map(({ x, z }) => ({ x, z, color: '#64748b' })), ...(state.look ? [{ ...state.look, color: '#f59e0b' }] : []), ...(place ? [{ ...place, color: '#a855f7' }] : [])],
     onTap: (to, x, y, timeMs) => {
       const was = tapped.current
       const isDouble = timeMs - was.at < DOUBLE_TAP_MS && Math.hypot(x - was.x, y - was.y) < DOUBLE_TAP_PX
