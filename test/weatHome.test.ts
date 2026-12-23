@@ -6,7 +6,7 @@ import { DAY_MS, GEAR, gearOf, isSpoiled, newStack, stackOf, swingCost, type Foo
 import { gearModel } from '@/weat/gearModel'
 import { chilled, freshness, STORES, warmed, type CookShows, type StoreShows } from '@/weat/home'
 import { RECIPES } from '@/weat/recipes'
-import { FLOOR_Y, originOf, wayToThing } from '@/weat/rooms'
+import { entryOf, FLOOR_Y, originOf, wayToThing } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { spotsOf } from '@/weat/spots'
@@ -451,5 +451,44 @@ describe('stamina worn down', () => {
     w.hear('a', { t: 'rise' })
     expect(p.stamina).toEqual(rested())
     expect((w.save() as Kept)['player:a']).toMatchObject({ store: { cupboard: { 0: { kind: 'water' } } } })
+  })
+})
+
+describe('the lift down from a home', () => {
+  /** Someone (a), gone out of their home by its door, and another who stands by it. */
+  const down = () => {
+    const { w, p } = make()
+    const b = Object.assign(w.join('b', 'b'), { x: X + 1, z: Z })
+    b.y = w.grid.floorUnder(b.x, b.z, 40)
+    const entry = entryOf(planOf(HOME), p.inside!.slot)
+    Object.assign(p, { x: entry.x, y: entry.y, z: entry.z })
+    w.drain()
+    w.hear('a', { t: 'leave' })
+    expect(p.inside).toBe(null)
+    return { w, p, b }
+  }
+  const seen = (w: World) => w.drain().all.players.map(([id]) => id)
+  test('while they ride it no one sees or hurts them, nor do they do anything', () => {
+    const { w, p } = down()
+    const { health, x } = p
+    expect(seen(w)).not.toContain('a')
+    w.blast(p.x, p.y, p.z + 1, 3, null, { what: 'bomb', by: null })
+    w.hear('a', { t: 'swing', facing: 0 })
+    for (let i = 0; i < 60; i++) w.tick(0.05)
+    expect(p).toMatchObject({ health, x, swungAt: -99 })
+    expect(seen(w)).not.toContain('a')
+  })
+  test('out of it they are seen, and let be a while', () => {
+    const { w, p } = down()
+    w.drain()
+    w.hear('a', { t: 'here' })
+    expect(seen(w)).toContain('a')
+    expect(p.sparedUntil).toBeGreaterThan(w.time)
+    expect(p.rideUntil).toBe(0)
+  })
+  test('one whose page never says so is out of it by itself', () => {
+    const { w } = down()
+    for (let i = 0; i < 20 * 13; i++) w.tick(0.05)
+    expect(seen(w)).toContain('a')
   })
 })

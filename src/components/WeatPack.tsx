@@ -46,14 +46,6 @@ const DAY_MS = 86_400_000
 /** Pressed and moved so far, a thing is dragged. */
 const DRAG_PX = 6
 
-/** Each thing's picture, taken once by the stage. */
-export function useGearPictures(play: Play | null) {
-  const pictures = useMemo(() => new Map<GearKind, string>(), [play])
-  return (kind: GearKind) => {
-    if (!pictures.has(kind) && play) pictures.set(kind, play.stage.gearPicture(kind))
-    return pictures.get(kind)
-  }
-}
 export type PictureOf = (kind: GearKind) => string | undefined
 
 export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
@@ -124,10 +116,10 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
 }
 
 /** The nine things at hand, the one in hand lit; `end`, one more cell after them. The one in hand pressed again is put away (Play.pressHand). */
-export function PackBar({ own, using, isNumbered, pictureOf, onTake, tipSide, className, end }: { own: Own; using: Using | null; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; tipSide?: 'top' | 'left'; className?: string; end?: ReactNode }) {
+export function PackBar({ own, using, places = HAND_SLOTS, isNumbered, pictureOf, onTake, tipSide, className, end }: { own: Own; /** So many of them, from the first. */ places?: number; using: Using | null; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; tipSide?: 'top' | 'left'; className?: string; end?: ReactNode }) {
   return (
     <GlassButtonGroup size="lg" aria-label="道具栏" className={cn(PLACES, className)}>
-      {own.pack.slice(0, HAND_SLOTS).map((stack, i) => (
+      {own.pack.slice(0, places).map((stack, i) => (
         <Slot key={i} {...{ stack, i, isNumbered, using, pictureOf, tipSide }} isOn={i === own.hand} onPick={() => onTake(i)} />
       ))}
       {end}

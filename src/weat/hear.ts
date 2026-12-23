@@ -16,10 +16,10 @@ export type Ground = Stuff | 'dry' | 'gravel' | 'asphalt' | 'wet' | 'snow' | 'wa
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'reload' | 'car' | `horn-${Make}` | `horn-${Make}-long` | 'ram' | `gun-${GunKind}` | `bird-${Bird}`
+export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'reload' | `horn-${Make}` | `horn-${Make}-long` | 'ram' | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | 'engine-start' | 'engine-stop' | 'tyre-burst'
 /** What goes on all the time, each from 0 (not heard) to 1. */
-export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number }
-export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0, shower: 0 }
+export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number; /** The lift one rides. */ lift: number }
+export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0, shower: 0, lift: 0 }
 
 type Place = { x: number; y: number; z: number }
 type Walking = Place & { stride: number }
@@ -46,6 +46,7 @@ const WATER_FAR = 9
 const WIND_V = 9
 /** How often what is round the player is looked at (s). */
 const AROUND_EVERY_S = 0.25
+const RIDING_EVERY_S = 0.05
 /** What is round the player comes only once in some minutes, one thing at a time: a bird calls once, or a sheep near bleats, or the wind blows for so long (s); and then it is quiet for so long, somewhere between (s). Only the rain goes on as long as it falls. */
 const WIND_S = [8, 11] as const
 const QUIET_S = [180, 360] as const
@@ -133,8 +134,13 @@ export class Ears {
     if (v && !isUp && now.n !== was.n && !(now.isWet && now.n % 2)) this.sound(`${v > RUN_V ? 'run' : 'step'}-${groundAt(grid, w, white, rain)}`, x, y, z, STEP_K_MIN + Math.random() * (1 - STEP_K_MIN))
   }
 
-  /** The rest of it, about the player at `me`. */
-  turn(dt: number, me: Place, grid: Grid, machines: readonly MachineNear[], sheep: Iterable<Place>, air: Air) {
+  /** The rest of it, about the player at `me`; or, in a lift, which goes so loudly (0 to 1; null: they ride none), that alone. */
+  turn(dt: number, me: Place, grid: Grid, machines: readonly MachineNear[], sheep: Iterable<Place>, air: Air, lift: number | null = null) {
+    if (lift !== null) {
+      if ((this.lookS = Math.min(this.lookS, RIDING_EVERY_S) - dt) > 0) return
+      this.lookS = RIDING_EVERY_S
+      return this.around({ ...SILENT, lift })
+    }
     for (const m of machines) {
       if (!m.pieces.some((p) => kindOf(p[3]) === 'leg')) continue
       const n = Math.floor(m.far / LEG_PACE)
@@ -162,6 +168,7 @@ export class Ears {
       wheels: near('wheel'),
       propeller: near('propeller'),
       shower: air.shower ?? 0,
+      lift: 0,
     })
   }
 
