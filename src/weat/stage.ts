@@ -17,7 +17,7 @@ import type { Land } from './land'
 import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, LEG_H, personModels, sheepModel, SHOULDER_H } from './model'
 import { boundsOf, type Piece } from './machine'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
-import { makeTiles } from './tiles'
+import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { Turning } from './turning'
 import { weatTuning } from './tuning'
 
@@ -68,6 +68,29 @@ if (cutR > .1) {
   if (along > .5 && to.y > ${(-PERSON_H / 2 + 0.15).toFixed(2)} && length(off) < cutR) discard;
 }`
 
+/**
+ * A tile's colour or relief: the pixel of it that is met, or, by `soft`, the middle of the four round it that a small
+ * pixel of the picture covers. (A turn brings every pixel to another place among the tile's: they would sparkle.)
+ */
+const TILED = /* glsl */ `
+uniform float soft;
+vec4 tiled(sampler2D tiles, vec2 at) {
+  vec2 across = dFdx(at) * .5 * soft, up = dFdy(at) * .5 * soft;
+  vec4 one = texture2D(tiles, at);
+  if (soft < .01) return one;
+  const vec2 grid = vec2(${TILE_GRID.map((n) => n.toFixed(1)).join()}), edge = vec2(${(0.5 / TILE_PX).toFixed(6)});
+  vec2 tile = floor(at * grid), low = (tile + edge) / grid, high = (tile + 1. - edge) / grid;
+  vec4 sum = vec4(0.);
+  for (int i = 0; i < 4; i++) {
+    vec2 q = vec2(i < 2 ? -.75 : .75, i % 2 == 0 ? -.25 : .75) * (i < 2 ? vec2(1.) : vec2(.33, -1.));
+    sum += texture2D(tiles, clamp(at + across * q.x + up * q.y, low, high));
+  }
+  return vec4(sum.rgb * .25, one.a);
+}`
+/** How fast the tiles go soft as the camera turns, and crisp again after (1/s). */
+const SOFT_K = 24
+const CRISP_K = 9
+
 type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 export type PersonModel = T.Group & { userData: { body: T.Mesh; legs: T.Mesh[]; arms: T.Mesh[] } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
@@ -97,6 +120,7 @@ export class Stage {
   private glow = { value: 1 }
   /** How brightly the lamps behind the windows burn. */
   private night = { value: 0 }
+  private soft = { value: 0 }
   /** Where the player is (their middle), and how far round them what hides them is cut open. */
   private cut = { me: { value: new T.Vector3() }, r: { value: 0 }, to: 0 }
   private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; lamps: T.Vector3[]; crowns: Crown[] }>()
@@ -178,8 +202,9 @@ export class Stage {
   private glowing(m: T.MeshLambertMaterial, alpha: string, color: string) {
     const isLand = alpha.startsWith('sampled')
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, cutAt: this.cut.me, cutR: this.cut.r, toCamera: { value: this.toCamera } })
+      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft, cutAt: this.cut.me, cutR: this.cut.r, toCamera: { value: this.toCamera } })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
+      if (isLand) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${TILED}`).replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = tiled(map, vMapUv); diffuseColor *= sampledDiffuseColor;').replace('#include <normal_fragment_maps>', 'vec3 mapN = tiled(normalMap, vNormalMapUv).xyz * 2. - 1.; mapN.xy *= normalScale; normal = normalize(tbn * mapN);')
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night, cutR; uniform vec3 cutAt, toCamera;\n${SNOW_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${CUT_OPEN}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
     }
     m.customProgramCacheKey = () => alpha
@@ -507,6 +532,7 @@ export class Stage {
     this.approach(dt)
     const isTurned = this.turning.step(dt, keys)
     if (isTurned) this.orient()
+    this.soft.value += ((isTurned ? 1 : 0) - this.soft.value) * (1 - Math.exp(-dt * (isTurned ? SOFT_K : CRISP_K)))
     this.look.set(x, y, z)
     this.survey()
     this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)

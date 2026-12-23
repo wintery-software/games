@@ -163,6 +163,9 @@ const COLUMNS = PATH_COLUMN + 1 + LOOK_KEYS.length * 4
 const W = COLUMNS * TILE_PX
 const H = VARIANTS * TILE_PX
 
+/** How many tiles there are across that picture, and up it. */
+export const TILE_GRID = [COLUMNS, VARIANTS] as const
+
 /** The tiles in one picture, and their relief in another. */
 export function makeTiles() {
   const color = new Uint8Array(W * H * 4)

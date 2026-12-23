@@ -374,7 +374,7 @@ export default function Weat() {
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           // (The others move the camera as they are dragged: play.ts.)
-          if (e.button) return
+          if (e.button) return play?.dragFrom(...pointOf(e))
           ;(document.activeElement as HTMLElement | null)?.blur?.()
           play?.pointerDown(e.pointerId, ...pointOf(e), isTouch(e))
         }}

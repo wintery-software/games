@@ -594,6 +594,10 @@ export class Play {
     this.tapped = null
     if (!isTouch) this.act(performance.now())
   }
+  /** Another of the mouse's buttons than the left is pressed. */
+  dragFrom(x: number, y: number) {
+    this.drag = { x, y }
+  }
   /** `buttons`: the mouse's, held. */
   pointerMove(id: number, x: number, y: number, isTouch: boolean, buttons = 0) {
     if (!isTouch) {
