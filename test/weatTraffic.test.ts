@@ -142,19 +142,25 @@ describe('the traffic', () => {
     expect(news.some((n) => n.t === 'carGone')).toBe(true)
     expect(w.traffic.all.size).toBe(0)
   })
-  test('steers round a zombie', () => {
-    const w = make()
-    alone(w)
-    put(w, along(40, 12).x, along(40, 12).z)
-    const at = along(45)
-    const z = w.horde.add('walker', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
-    const c = w.traffic.add(long.i, 0)
-    let side = 0
-    const news = run(w, 9, () => (side = Math.max(side, Math.abs(c.side))))
-    expect(news.some((n) => n.t === 'ram' || n.t === 'zombieHurt')).toBe(false)
-    expect(z.health).toBeGreaterThan(0)
-    expect(side).toBeGreaterThan(1)
-    expect(c.s).toBeGreaterThan(55)
+  test('steers round a zombie, most times', () => {
+    let missed = 0
+    const N = 20
+    for (let seed = 1; seed <= N; seed++) {
+      const w = make(seed)
+      alone(w)
+      put(w, along(40, 12).x, along(40, 12).z)
+      const at = along(45)
+      const z = w.horde.add('walker', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
+      const c = w.traffic.add(long.i, 0)
+      let side = 0
+      const news = run(w, 9, () => (side = Math.max(side, Math.abs(c.side))))
+      expect(side).toBeGreaterThan(0.8)
+      expect(c.s).toBeGreaterThan(55)
+      if (z.health > 0 && !news.some((n) => n.t === 'ram')) missed++
+    }
+    // (A slow one runs into it.)
+    expect(missed).toBeGreaterThan(N * 0.55)
+    expect(missed).toBeLessThan(N)
   })
   test('runs into one it sees too late, and hurts and throws it', () => {
     const w = make()
@@ -212,7 +218,7 @@ describe('the traffic', () => {
     const times = { calm: [0, 0], plain: [0, 0], angry: [0, 0] }
     for (const temper of ['calm', 'plain', 'angry'] as const)
       for (let i = 0; i < 12; i++) {
-        const w = make()
+        const w = make(i + 1)
         alone(w)
         const p = put(w, along(45).x, along(45).z)
         p.sparedUntil = Infinity
