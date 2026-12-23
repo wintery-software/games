@@ -1,0 +1,84 @@
+import { useEffect, useRef } from 'react'
+import { ArrowTurnDownIcon, ArrowUp02Icon, ArrowUpLeft01Icon, ArrowUpRight01Icon, CornerUpLeftIcon, CornerUpRightIcon, Loading03Icon, Location01Icon, WalkingIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { cn } from 'cn'
+
+import type { Leading } from '@/weat/navigation'
+import type { Play } from '@/weat/play'
+import type { Turn } from '@/weat/roads'
+import { CONTROL, FIGURE, GROUND, NAME, NOTE, WHOLE } from '@/weat/style'
+
+// How a driver in Weat is led to the place they have marked (weat/navigation.ts): what to do next, in how far and into
+// which street; or that the way is being worked out, or ends there.
+
+const ICONS: Record<Turn, typeof ArrowUp02Icon> = {
+  left: CornerUpLeftIcon,
+  right: CornerUpRightIcon,
+  keepLeft: ArrowUpLeft01Icon,
+  keepRight: ArrowUpRight01Icon,
+  back: ArrowTurnDownIcon,
+  straight: ArrowUp02Icon,
+  arrive: Location01Icon,
+  walk: WalkingIcon,
+}
+const NAMES: Record<Turn, string> = { left: '左转', right: '右转', keepLeft: '靠左行驶', keepRight: '靠右行驶', back: '掉头', straight: '直行', arrive: '到达目的地', walk: '步行前往目的地' }
+/** Told to so many metres, from so far off on. */
+const STEPS = [
+  { from: 100, each: 10 },
+  { from: 0, each: 5 },
+] as const
+
+/** As a sign tells it: to ten metres, and to five when near. */
+export function farText(m: number) {
+  const { each } = STEPS.find((s) => m >= s.from) ?? STEPS[STEPS.length - 1]
+  return `${Math.round(m / each) * each} 米`
+}
+
+export function Navigator({ play, leads, className }: { play: Play; leads: Leading | null; className?: string }) {
+  const far = useRef<HTMLSpanElement>(null)
+  const isGoing = leads?.is === 'going'
+  // (With every picture: written to the words themselves.)
+  useEffect(() => {
+    if (!isGoing) return
+    let raf = 0
+    const turn = () => {
+      raf = requestAnimationFrame(turn)
+      const text = farText(play.leftToTurn)
+      if (far.current && far.current.textContent !== text) far.current.textContent = text
+    }
+    turn()
+    return () => cancelAnimationFrame(raf)
+  }, [play, isGoing])
+  if (!leads) return null
+  const plate = cn(CONTROL, GROUND, 'pointer-events-none flex w-fit items-center gap-3 py-2 pr-4 pl-3', className)
+  if (!isGoing) {
+    const isPlanning = leads.is === 'planning'
+    return (
+      <div role="status" className={cn(plate, NAME)}>
+        <HugeiconsIcon icon={isPlanning ? Loading03Icon : leads.is === 'walk' ? WalkingIcon : Location01Icon} className={cn('size-7 shrink-0 text-sky-300', isPlanning && 'animate-spin')} />
+        {isPlanning ? '正在规划路线' : leads.is === 'walk' ? '请步行前往目的地' : '已到达目的地'}
+      </div>
+    )
+  }
+  const { turn, name, then } = leads
+  return (
+    <div role="status" aria-label="导航" className={plate}>
+      <Sign turn={turn} className="size-9 text-sky-300" />
+      <div className="flex min-w-0 flex-col">
+        <span ref={far} className={FIGURE} />
+        <span className={cn(NAME, WHOLE, 'leading-5')}>{name ?? NAMES[turn]}</span>
+        {then && (
+          <span className={cn(NOTE, 'mt-1 flex items-center gap-1')}>
+            然后
+            <Sign turn={then} className="size-4" />
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** (Back is to the left, across the other side of the street.) */
+function Sign({ turn, className }: { turn: Turn; className?: string }) {
+  return <HugeiconsIcon icon={ICONS[turn]} aria-label={NAMES[turn]} className={cn('shrink-0', turn === 'back' && '-scale-x-100', className)} />
+}

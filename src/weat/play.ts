@@ -19,6 +19,7 @@ import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
+import { Navigation, type Leading, type Word } from './navigation'
 import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, namePartsOf, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
@@ -72,7 +73,7 @@ export type Opened = Extract<FromWorld, { t: 'code' }>
 /** A room, who in it is the player, and its zombies, for its map. */
 export type RoomNow = { plan: RoomPlan; slot: number; me: { x: number; z: number; facing: number }; zombies: { x: number; z: number }[] }
 /** What the controls show. */
-export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
+export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
 /** One in the list of who is in the world. */
 export type Listed = { id: string; name: string } & Partial<Profile>
 /** What the keys pressed in are its own, not the game's: but for a panel played beside (`data-beside`). */
@@ -91,6 +92,8 @@ export type Hearing = {
   sound: (name: Sound, far: number, k?: number) => void
   /** What goes on round the player now. */
   around: (a: Around) => void
+  /** Said by the voice that leads a driver. */
+  say: (words: Word[]) => void
   /** The engines that run about the player now, every frame. */
   engines: (running: readonly Engine[]) => void
   /** The player is somewhere else at once: it is dark (`isDark`; in so long, ms), until that is there to be seen; `isBack`: come back after the link dropped. */
@@ -406,6 +409,8 @@ export class Play {
   private menu: Fixture | null = null
   /** What stands on the page at a thing in the room, and where it was put last (px). */
   private pins = new Map<HTMLElement, { thing: string; x: number; y: number }>()
+  /** What leads them to the place marked while they drive. */
+  private navigation: Navigation
   private wayHeard: ((way: { x: number; y: number; far: number } | null) => void) | null = null
   private wayOut: HTMLElement | null = null
   /** What explosions have left on the squares' ground (scar.ts): of one that is not at hand, as it was last known. */
@@ -574,6 +579,7 @@ export class Play {
     this.models = this.stage.models()
     void this.stage.compile().catch(() => {}).then(() => (this.isCompiled = true))
     this.landing = this.askForLand()
+    this.navigation = new Navigation({ shown: (leads) => hears.shown({ leads }), say: hears.say })
     this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
     this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), (isUp) => {
       this.latencyMs = this.pingAt = null
@@ -733,6 +739,8 @@ export class Play {
       return null
     }, solidsOf(land))
     this.scars.clear()
+    this.navigation.stop()
+    this.navigation.roads.forget()
     this.stage.setGrid(this.grid, land, (c) => this.scars.get(c) ?? land.pitsOf?.(c) ?? null)
     this.stage.setEntrances(this.doors)
     this.later = []
@@ -970,6 +978,7 @@ export class Play {
   private setScar(c: number, scar?: string) {
     if (scar) this.scars.set(c, unpackScar(fromText(scar)))
     else this.scars.delete(c)
+    this.navigation.roads.forget()
     this.stage.touchSquare(c)
   }
 
@@ -985,6 +994,7 @@ export class Play {
         }
         const was = this.grid.get(x, y, z)
         this.grid.set(x, y, z, cell)
+        this.navigation.roads.forget()
         this.changed.set(c, null)
         this.stage.touch(x, z)
         this.map.touch(x, z)
@@ -2929,6 +2939,7 @@ export class Play {
     }
 
     if (!isStill) this.reachThings(now)
+    this.navigation.turn(now, dt, this.wheel, this.mark, this.driven)
     if (!isFallen) this.light()
     this.turnPointer()
 
@@ -3138,6 +3149,27 @@ export class Play {
     this.wayHeard = hear
     return () => void (this.wayHeard = null)
   }
+  /** The way they are led along, all that is left of it; null: none. */
+  get route() {
+    return this.navigation.line
+  }
+  /** Another with each other way. */
+  get routeIs() {
+    return this.navigation.version
+  }
+  /** How far it is to the next turn (m). */
+  get leftToTurn() {
+    return this.navigation.left
+  }
+  /** The cars that stand about: the way goes round them. */
+  private standing = () => [...this.cars.values()].filter((c) => c.id !== this.wheel?.id && (c.harm.isWreck || c.harm.driver === 'out' || c.harm.driver === 'dead') && Math.abs(c.v) < 0.5)
+  private isAsMade = (x: number, z: number) => {
+    const c = chunkOf(x, z)
+    return !this.changed.has(c) && !this.scars.has(c)
+  }
+  private get driven() {
+    return { grid: this.grid, wrecks: this.standing, isAsMade: this.isAsMade }
+  }
   private tellWay() {
     const { mark } = this
     const me = this.where()
@@ -3147,6 +3179,8 @@ export class Play {
     const [x, y] = [p.x - w / 2, p.y - h / 2]
     const [rx, ry] = isLandscapePhone() ? WAY_IN.sideways : h > w ? WAY_IN.upright : WAY_IN.wide
     const over = Math.max(1, Math.hypot(x / (w * rx), y / (h * ry)))
+    // (Led along the streets, only the place itself, once it is seen: not towards it over the houses.)
+    if (over > 1 && this.navigation.isOnTheWay) return this.wayHeard?.(null)
     this.wayHeard?.({ x: w / 2 + x / over, y: h / 2 + y / over, far: Math.hypot(mark.x - me.x, mark.z - me.z) })
   }
   /** Where the zombies near the player are. */
