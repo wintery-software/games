@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { toLatLon } from '@/weat/geo'
 import { mapTurnOf, northOnMap } from '@/weat/map'
 import type { Play } from '@/weat/play'
+import { CONTROL, GROUND, LABEL, SMALL } from '@/weat/style'
 
 // Weat's map: a small one, always in the corner, of what is round the player; and the whole of it, opened from there,
 // to drag, to turn and to zoom. Both show the picture the game keeps of the area (weat/map.ts): the small one turned as the
@@ -35,11 +36,11 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
   useMap(play, canvas, next, false, 7)
   return (
     <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
-      <GlassCard className="flex w-full flex-col gap-0 overflow-hidden rounded-2xl border-2 border-slate-950/70 bg-slate-950 p-0 text-white ring-0">
+      <GlassCard className={cn('flex w-full flex-col gap-0 overflow-hidden p-0', CONTROL, GROUND)}>
         <button type="button" aria-label="地图" aria-keyshortcuts="M" className="block aspect-square w-full cursor-pointer" onClick={onOpen}>
           <canvas ref={canvas} className="block size-full" />
         </button>
-        <div className="flex w-full flex-col items-center pt-1 font-mono text-[11px] leading-4 tabular-nums">
+        <div className="flex w-full flex-col items-center pt-1 text-[11px] leading-4 tabular-nums">
           {/* (On one line under the large map, on two under a phone's, their points in line.) */}
           <p className="flex gap-x-2 max-sm:flex-col max-sm:items-end landscape-phone:flex-col landscape-phone:items-end">
             <span ref={lat} />
@@ -51,7 +52,7 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
       {/* (Half off the map, so that a thumb finds the one or the other.) */}
       {onNorth && (
         <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
-          <GlassButton aria-label="转回正北" className="pointer-events-auto absolute bottom-1 -left-5 w-10 rounded-xl !px-0" onClick={onNorth}>
+          <GlassButton aria-label="转回正北" className="pointer-events-auto absolute bottom-1 -left-5 w-10 !px-0" onClick={onNorth}>
             <Needle needle={needle} />
           </GlassButton>
         </div>
@@ -63,7 +64,7 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
 /** Where north is: turned as the map is, by whoever draws it. */
 function Needle({ needle }: { needle: RefObject<HTMLSpanElement | null> }) {
   return (
-    <span ref={needle} className="flex size-full flex-col items-center gap-px pt-1 text-[12px] leading-none font-semibold">
+    <span ref={needle} className={cn('flex size-full flex-col items-center gap-px pt-1', SMALL)}>
       <HugeiconsIcon icon={TriangleIcon} className="!size-2.5 text-red-500 [&_path]:fill-current" />
       北
     </span>
@@ -73,7 +74,7 @@ function Needle({ needle }: { needle: RefObject<HTMLSpanElement | null> }) {
 /** What turns a map and brings it back, at its lower right: the same on the whole map and the dev panel's. */
 export function MapButtons({ needle, onTurn, onNorth, onPlayer, size = 'md', className }: ReturnType<typeof useMapSheet>['buttons'] & { size?: 'sm' | 'md'; className?: string }) {
   return (
-    <GlassButtonGroup orientation="vertical" size={size} aria-label="地图控制" className={cn('absolute overflow-hidden rounded-xl', className)}>
+    <GlassButtonGroup orientation="vertical" size={size} aria-label="地图控制" className={cn('absolute overflow-hidden', className)}>
       <GlassButtonGroupItem aria-label="向左旋转" aria-keyshortcuts="E" className="rounded-none" onClick={() => onTurn(-1)}>
         <HugeiconsIcon icon={RotateLeft01Icon} />
       </GlassButtonGroupItem>
@@ -97,7 +98,7 @@ function write(el: HTMLElement | null, text: string) {
 /** The whole map, over all of the screen, with nothing round it. */
 export function WholeMap({ play }: { play: Play }) {
   return (
-    <GlassDialogContent className="block h-dvh max-h-none w-screen max-w-none overflow-hidden rounded-none bg-slate-950 p-0 ring-0 sm:max-w-none landscape-phone:p-0">
+    <GlassDialogContent className="block h-dvh max-h-none w-screen max-w-none overflow-hidden rounded-none p-0 ring-0 sm:max-w-none landscape-phone:p-0">
       <GlassDialogTitle className="sr-only">地图</GlassDialogTitle>
       <Sheet play={play} />
     </GlassDialogContent>
@@ -129,11 +130,11 @@ function Sheet({ play }: { play: Play }) {
     <>
       <canvas ref={canvas} className="block size-full cursor-grab touch-none select-none active:cursor-grabbing" {...hears} />
       {/* (On the same ground as the buttons that turn it: bare, as in other panels, it would be lost on the map.) */}
-      <GlassDialogClose data-head-close="" aria-label="关闭" className="absolute top-[max(12px,env(safe-area-inset-top))] right-[max(12px,env(safe-area-inset-right))] w-10 rounded-xl !px-0">
+      <GlassDialogClose data-head-close="" aria-label="关闭" className="absolute top-[max(12px,env(safe-area-inset-top))] right-[max(12px,env(safe-area-inset-right))] w-10 !px-0">
         <HugeiconsIcon icon={Cancel01Icon} />
       </GlassDialogClose>
       <MapButtons {...buttons} className="right-[max(12px,env(safe-area-inset-right))] bottom-[max(12px,env(safe-area-inset-bottom))]" />
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="absolute bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] rounded-lg bg-slate-950/70 px-2 py-1 text-[11px] leading-4 text-white">
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className={cn('absolute bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))]', LABEL)}>
         © OpenStreetMap contributors
       </a>
     </>
