@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
-import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle, GlassInput } from '@/components/kit'
+import { GlassButton, GlassDialog, GlassDialogContent, GlassDialogTitle, GlassInput } from '@/components/kit'
 import { askToSignIn, createPasskey, createWithGoogle, signInAsDev, signInWithGoogle, signInWithPasskey, type Failure } from '@/components/account'
 import { ACCENT } from '@/components/accent'
 
@@ -17,7 +17,26 @@ const SAY: Record<Exclude<Failure, null>, string> = {
   taken: '此用户名已被使用',
 }
 
-/** The accent, as the site's action buttons. */
+/** One thing asked for: its name, its field, and a warning under it. All its text keeps to the dialog's size and left edge. */
+function Entry({ name, warning, value, onChange, ...rest }: { name: string; warning?: string; value: string; onChange: (value: string) => void; maxLength: number; autoComplete: string; autoFocus?: boolean }) {
+  const id = useId()
+  return (
+    <div className="flex min-w-0 flex-col gap-2 leading-5 landscape-phone:flex-1">
+      <label htmlFor={id} className="font-medium">
+        {name}
+      </label>
+      <GlassInput id={id} size="lg" className="w-full" clearable={false} aria-describedby={warning && `${id}-warning`} value={value} onValueChange={(v) => onChange(String(v ?? ''))} {...rest} />
+      {warning && (
+        <p id={`${id}-warning`} className="text-amber-700 dark:text-amber-400">
+          {warning}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** The buttons, all of one size, one under another. */
+const BUTTONS = 'flex flex-col gap-3'
 
 export default function SignIn({ open, google, dev, back, onSkip, onCancel }: { open: boolean; google: boolean; dev: boolean; back: string; onSkip?: () => void; onCancel: () => void }) {
   // The main choices, a new account (with a passkey, or with Google), or (a local server) by username alone.
@@ -40,6 +59,10 @@ export default function SignIn({ open, google, dev, back, onSkip, onCancel }: { 
     askToSignIn(location.pathname + location.search, () => {})
   }, [])
 
+  const turnTo = (m: typeof mode) => {
+    setMode(m)
+    setSaid(null)
+  }
   const run = async (f: () => Promise<Failure | 'ok'>) => {
     setBusy(true)
     setSaid(null)
@@ -48,48 +71,23 @@ export default function SignIn({ open, google, dev, back, onSkip, onCancel }: { 
     if (r && r !== 'ok') setSaid(SAY[r])
   }
 
+  const isMaking = mode === 'make' || mode === 'google'
+  const cancel = (
+    <GlassButton size="lg" material="clear" type="button" className="w-full shrink" onClick={onCancel} disabled={busy}>
+      取消
+    </GlassButton>
+  )
   return (
     <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onCancel()}>
-      <GlassDialogContent className="w-[min(92vw,380px)]">
-        <GlassDialogTitle>{mode === 'make' || mode === 'google' ? '创建账号' : mode === 'dev' ? 'dev' : '登录'}</GlassDialogTitle>
-        {said && <GlassDialogDescription className="text-red-600 dark:text-red-400">{said}</GlassDialogDescription>}
-        {mode === 'make' || mode === 'google' ? (
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void run(() => (mode === 'google' ? createWithGoogle : createPasskey)(username, name))
-            }}
-          >
-            <GlassInput size="lg" className="w-full" placeholder="用户名" maxLength={16} autoComplete="username" value={username} onValueChange={(v) => setUsername(String(v ?? ''))} clearLabel="清除" />
-            <p className="px-4 text-[15px] text-amber-700 dark:text-amber-400">用户名注册后不能修改</p>
-            <GlassInput size="lg" className="w-full" placeholder="昵称" maxLength={12} autoComplete="nickname" value={name} onValueChange={(v) => setName(String(v ?? ''))} clearLabel="清除" />
-            <GlassButton size="lg" material="tinted" type="submit" className={`w-full ${ACCENT}`} disabled={busy || !username.trim() || !name.trim()}>
-              {mode === 'google' ? '创建账号' : '创建通行密钥'}
-            </GlassButton>
-            <GlassButton size="lg" material="clear" type="button" className="w-full" onClick={() => setMode('main')} disabled={busy}>
-              已有账号
-            </GlassButton>
-          </form>
-        ) : mode === 'dev' ? (
-          // A local server: by username alone (worker/auth.ts).
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void run(() => signInAsDev(username))
-            }}
-          >
-            <GlassInput size="lg" className="w-full" placeholder="用户名" maxLength={16} autoComplete="username" autoFocus value={username} onValueChange={(v) => setUsername(String(v ?? ''))} clearLabel="清除" />
-            <GlassButton size="lg" material="tinted" type="submit" className={`w-full ${ACCENT}`} disabled={busy || !username.trim()}>
-              登录
-            </GlassButton>
-            <GlassButton size="lg" material="clear" type="button" className="w-full" onClick={() => setMode('main')} disabled={busy}>
-              返回
-            </GlassButton>
-          </form>
-        ) : (
-          <div className="flex flex-col gap-3">
+      <GlassDialogContent className={`w-[min(92vw,380px)] gap-4 !p-6 ${isMaking ? 'landscape-phone:w-[min(92vw,600px)]' : ''}`}>
+        <GlassDialogTitle>{isMaking ? '创建账号' : mode === 'dev' ? 'dev' : '登录'}</GlassDialogTitle>
+        {said && (
+          <p role="alert" className="leading-5 text-red-600 dark:text-red-400">
+            {said}
+          </p>
+        )}
+        {mode === 'main' ? (
+          <div className={BUTTONS}>
             <GlassButton size="lg" material="tinted" className={`w-full ${ACCENT}`} onClick={() => void run(signInWithPasskey)} disabled={busy}>
               使用通行密钥登录
             </GlassButton>
@@ -99,7 +97,7 @@ export default function SignIn({ open, google, dev, back, onSkip, onCancel }: { 
                 使用 Google 登录
               </GlassButton>
             )}
-            <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('make')} disabled={busy}>
+            <GlassButton size="lg" material="clear" className="w-full" onClick={() => turnTo('make')} disabled={busy}>
               创建账号
             </GlassButton>
             {onSkip && (
@@ -107,21 +105,38 @@ export default function SignIn({ open, google, dev, back, onSkip, onCancel }: { 
                 跳过登录
               </GlassButton>
             )}
-            {/* A local server's own way in, set apart from the player's (a line as the kit's menus draw one). */}
+            {/* A local server's own way in. */}
             {dev && (
-              <>
-                <div role="separator" className="my-1 h-px shrink-0 bg-current/15" />
-                <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('dev')} disabled={busy}>
-                  dev
-                </GlassButton>
-              </>
+              <GlassButton size="lg" material="clear" className="w-full" onClick={() => turnTo('dev')} disabled={busy}>
+                dev
+              </GlassButton>
             )}
+            {cancel}
           </div>
+        ) : (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              // (A local server: by username alone; worker/auth.ts.)
+              void run(() => (mode === 'dev' ? signInAsDev(username) : (mode === 'google' ? createWithGoogle : createPasskey)(username, name)))
+            }}
+          >
+            <div className="flex flex-col gap-4 landscape-phone:flex-row">
+              <Entry name="用户名" warning={isMaking ? '用户名注册后不能修改' : undefined} maxLength={16} autoComplete="username" autoFocus={mode === 'dev'} value={username} onChange={setUsername} />
+              {isMaking && <Entry name="昵称" maxLength={12} autoComplete="nickname" value={name} onChange={setName} />}
+            </div>
+            <div className={`${BUTTONS} landscape-phone:flex-row`}>
+              <GlassButton size="lg" material="tinted" type="submit" className={`w-full shrink ${ACCENT}`} disabled={busy || !username.trim() || (isMaking && !name.trim())}>
+                {mode === 'make' ? '创建通行密钥' : mode === 'google' ? '创建账号' : '登录'}
+              </GlassButton>
+              <GlassButton size="lg" material="clear" type="button" className="w-full shrink" onClick={() => turnTo('main')} disabled={busy}>
+                {isMaking ? '已有账号' : '返回'}
+              </GlassButton>
+              {cancel}
+            </div>
+          </form>
         )}
-        {/* As wide as the buttons above it (the footer reaches past the pane's padding). */}
-        <GlassDialogFooter className="!mx-0">
-          <GlassDialogClose disabled={busy}>取消</GlassDialogClose>
-        </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>
   )
