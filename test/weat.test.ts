@@ -892,40 +892,36 @@ describe('what is heard', () => {
     walker.goingS = 0
     expect(now({}, [walker]).wheels).toBe(0)
   })
-  /** An hour of it, a second at a time: what is round the player, and each bird that calls, and when (s). */
-  const hour = (over: Partial<typeof air>) => {
+  /** Ten hours of it, a second at a time: what is round the player, and each bird that calls, and when (s). */
+  const hours = (over: Partial<typeof air>) => {
     const arounds: Around[] = []
     const birds: { name: string; s: number }[] = []
     let s = 0
     const ears = new Ears((name) => name.startsWith('bird-') && birds.push({ name: name.slice(5), s }), (a) => arounds.push(a))
-    for (; s < 3600; s++) ears.turn(1, { x: 10, y: 8, z: 10 }, new Grid(), [], [], { ...air, ...over })
+    for (; s < 36_000; s++) ears.turn(1, { x: 10, y: 8, z: 10 }, new Grid(), [], [], { ...air, ...over })
     return { arounds, birds }
   }
-  test('the wind comes now and then; the rain goes on', () => {
-    const { arounds } = hour({ rain: 1, storm: 1 })
-    // How long each stretch is, heard or not (s), but the first and the last.
-    const stretches = arounds.map((a) => (a.wind ? '1' : '0')).join('').match(/1+|0+/g)!.slice(1, -1)
-    const [on, off] = ['1', '0'].map((k) => stretches.filter((t) => t[0] === k).map((t) => t.length))
-    expect(on.length).toBeGreaterThan(15)
-    expect(Math.max(...on)).toBeLessThanOrEqual(15)
-    expect(Math.min(...off)).toBeGreaterThanOrEqual(59)
-    expect(arounds.every((a) => a.rain === 1)).toBe(true)
+  test('the wind and the birds come once in some minutes, never two together; the rain goes on', () => {
+    const { arounds, birds } = hours({ windV: 6 })
+    const winds = arounds.flatMap((a, i) => (a.wind && !arounds[i - 1]?.wind ? [i] : []))
+    const all = [...winds, ...birds.map((b) => b.s)].sort((a, b) => a - b)
+    expect(all.length).toBeGreaterThan(80)
+    expect(all.length).toBeLessThan(205)
+    expect(all[0]).toBeGreaterThan(170)
+    for (let i = 1; i < all.length; i++) expect(all[i] - all[i - 1]).toBeGreaterThanOrEqual(178)
+    // The wind is not heard for long.
+    expect(arounds.filter((a) => a.wind).length).toBeLessThanOrEqual(winds.length * 12)
+    expect(hours({ rain: 1, storm: 1 }).arounds.every((a) => a.rain === 1)).toBe(true)
   })
-  test('birds call now and then: many kinds by day, owls alone by night, none at dusk or in the rain', () => {
-    const day = hour({}).birds
-    const night = hour({ day: 0 }).birds
-    for (const [birds, about, least] of [[day, DAY_BIRDS, 60], [night, NIGHT_BIRDS, 180]] as const) {
-      expect(birds.every((b) => (about as readonly string[]).includes(b.name))).toBe(true)
-      for (let i = 1; i < birds.length; i++) {
-        expect(birds[i].s - birds[i - 1].s).toBeGreaterThanOrEqual(least - 1)
-        expect(birds[i].name).not.toBe(birds[i - 1].name)
-      }
+  test('many kinds of bird by day, owls alone by night, none at dusk or in the rain', () => {
+    const day = hours({}).birds.map((b) => b.name)
+    const night = hours({ day: 0 }).birds.map((b) => b.name)
+    for (const [names, about] of [[day, DAY_BIRDS], [night, NIGHT_BIRDS]] as const) {
+      expect(new Set(names)).toEqual(new Set(about))
+      expect(names.some((n, i) => n === names[i - 1])).toBe(false)
     }
-    expect(day.length).toBeGreaterThan(20)
-    expect(new Set(day.map((b) => b.name)).size).toBeGreaterThan(4)
-    expect(night.length).toBeGreaterThan(6)
-    expect(hour({ day: 0.3 }).birds).toEqual([])
-    expect(hour({ rain: 1 }).birds).toEqual([])
+    expect(hours({ day: 0.3 }).birds).toEqual([])
+    expect(hours({ rain: 1 }).birds).toEqual([])
   })
 })
 

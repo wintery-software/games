@@ -76,12 +76,12 @@ const CLIPS = {
 /** The bomb's fuse: the one short recording, end over start, for as long as it burns. */
 const FUSE = { of: 'fuse/fuse_0', s: 2.2, overS: 0.14 }
 
-/** The birds, each heard only between two pitches (Hz), its own: what else was about where it was recorded is left out. */
+/** The birds, each heard only between two pitches (Hz), its own, and briefly: what else was about where it was recorded is left out. */
 const BIRDS = {
   // American crow, rock pigeon, Eurasian collared-dove, mourning dove.
-  'bird-crow': { band: [500, 5000], of: many('inat', '1029593@4.45-7', '1373620@4.4-6.5') },
-  'bird-pigeon': { band: [180, 1100], of: many('inat', '988543@0.85-4.5', '436410@11.45-16.7') },
-  'bird-collared-dove': { band: [350, 900], of: many('inat', '88197@2.75-6.05', '159841@49.2-51.85', '306643@1.35-3.95') },
+  'bird-crow': { band: [500, 5000], of: many('inat', '1029593@4.45-5.95', '1373620@4.4-5.85') },
+  'bird-pigeon': { band: [180, 1100], of: many('inat', '988543@0.85-3.1', '436410@11.45-14.1') },
+  'bird-collared-dove': { band: [350, 900], of: many('inat', '88197@2.75-4.35', '159841@49.2-51.85', '306643@1.35-3.95') },
   'bird-mourning-dove': { band: [350, 1100], of: many('inat', '743820@1.7-5.6', '6924@0.75-4.35') },
   // House finch, white-crowned sparrow, California scrub-jay; and a chaffinch in a wood at dawn.
   'bird-finch': { band: [1500, 5000], of: many('inat', '653017@18.3-21.45', '1918145@7-9.9') },
