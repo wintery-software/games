@@ -7,6 +7,7 @@ import { GlassButton, GlassButtonGroup, GlassDialogContent } from '@/components/
 import { notify } from '@/components/status'
 import { useNews } from '@/components/useNews'
 import { Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
+import { PLACES } from '@/components/weatPlace'
 import type { PanelProps } from '@/components/WeatRoom'
 import type { WearPlace } from '@/weat/clothes'
 import { type GearKind, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
@@ -62,7 +63,7 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   const grid = (title: string, name: 'store' | 'pack', pack: Pack, shown: number[]) => (
     <section className="flex min-w-0 flex-col gap-1.5">
       {name === 'pack' && <h3 className={NOTE}>{title}</h3>}
-      <GlassButtonGroup size="lg" aria-label={title} className="grid h-auto min-h-12 w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
+      <GlassButtonGroup size="lg" aria-label={title} className={cn(PLACES, 'h-auto min-h-12 w-full shrink-0')}>
         {shown.map((i) => {
           const s = pack[i]
           const place: Place = name === 'store' ? `store${i}` : i

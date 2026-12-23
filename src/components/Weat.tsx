@@ -35,7 +35,7 @@ import WeatDev from '@/components/WeatDev'
 import { Details } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
-import { keepNoFocus, placeLook } from '@/components/weatPlace'
+import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { PlayerDialog } from '@/components/WeatPlayer'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { WeatherNow } from '@/components/WeatWeather'
@@ -710,7 +710,7 @@ function Picture({ src, className = 'size-9' }: { src?: string; className?: stri
 /** The nine things at hand, the one in hand lit; `end`, one more cell after them. */
 function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className, end }: { slots: readonly Item[]; at: number; own: Own; pictureOf: (item: Item) => string | undefined; isNumbered: boolean; onTake: (slot: number) => void; className?: string; end?: ReactNode }) {
   return (
-    <GlassButtonGroup size="lg" aria-label="道具栏" className={cn('grid grid-cols-9 gap-0 overflow-hidden', className)}>
+    <GlassButtonGroup size="lg" aria-label="道具栏" className={cn(PLACES, className)}>
       {slots.map((item, i) => {
         const left = leftOf(item, own)
         return (
