@@ -54,6 +54,8 @@ const ROUND = [8, 6] as const
 export const CARS_MAX = 40
 const COME_EVERY_S = 0.9
 const APART = 13
+/** One comes only where it has so far to go (m). */
+const GO_ON = 20
 /** A place every so far along a lane (m), and how far ahead its way is known. */
 const DOT = 1
 const AHEAD = 62
@@ -151,6 +153,8 @@ export class Traffic {
         const lane = Math.floor(rnd() * this.lanes.length)
         const i = Math.floor(rnd() * this.dots[lane].length)
         const at = this.dots[lane][i]
+        // (Nor where it would leave the area at once.)
+        if (!this.lanes[lane].to.length && this.dots[lane].length - i < GO_ON) continue
         if (this.lanes[lane].isTurn || Math.hypot(at.x - p.x, at.z - p.z) > COME_R[1] || farOf(at) < COME_R[0]) continue
         found++
         if ([...this.all.values()].some((c) => Math.hypot(c.x - at.x, c.z - at.z) < APART)) continue
@@ -305,7 +309,8 @@ export class Traffic {
   /** Where it is by its way; whether it still has one. */
   private place(c: Car) {
     const at = (s: number) => {
-      const i = Math.max(1, c.way.findIndex((d) => d.at >= s))
+      const next = c.way.findIndex((d) => d.at >= s)
+      const i = next < 0 ? c.way.length - 1 : Math.max(1, next)
       const [a, b] = [c.way[i - 1], c.way[i]]
       const k = clamp((s - a.at) / (b.at - a.at || 1), 0, 1)
       return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }

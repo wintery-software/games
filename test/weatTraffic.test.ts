@@ -128,6 +128,18 @@ describe('the traffic', () => {
     expect(news.filter((t) => t.t === 'car').length).toBeGreaterThan(8)
     expect(news.filter((t) => t.t === 'carGone').length).toBeGreaterThan(4)
   })
+  test('leaves at the end of its road', () => {
+    const w = make()
+    alone(w)
+    const out = lanes.findIndex((l) => !l.to.length)
+    const [x, z] = lanes[out].at.slice(-2)
+    put(w, x, z).sparedUntil = Infinity
+    // (Even one put down at the very end of it.)
+    w.traffic.add(out, Math.floor(lengthOf(lanes[out])) - 1)
+    const news = run(w, 3)
+    expect(news.some((n) => n.t === 'carGone')).toBe(true)
+    expect(w.traffic.all.size).toBe(0)
+  })
   test('steers round a zombie', () => {
     const w = make()
     alone(w)
