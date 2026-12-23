@@ -104,6 +104,12 @@ test('what is written on the map lies over nothing else, however large it is and
       for (const s of streets) expect(Math.abs(s.turn)).toBeLessThanOrEqual(Math.PI / 2)
       expect(new Set(streets.map((s) => s.name)).size).toBeGreaterThan(scale > 0.5 ? 4 : 0)
     }
+  // Who stands beside a place hides nothing of its name: it goes to another side of the icon.
+  const aid = () => namesOn(all, 1.66, NORTH_UP, widthOf).places.find((p) => p.of.id === 'aid')!
+  const at = { x: aid().text!.x, y: aid().text!.y, r: 10 }
+  const { text, x, y } = namesOn(all, 1.66, NORTH_UP, widthOf, [at]).places.find((p) => p.of.id === 'aid')!
+  expect([x, y]).toEqual([aid().x, aid().y])
+  expect(Math.abs(text!.x - at.x) > text!.w / 2 + at.r || Math.abs(text!.y - at.y) > LINE_PX / 2 + at.r).toBe(true)
   // Larger, more of it; and all of the places in the end.
   const shown = [0.3, 0.92, 1.66, 6].map((scale) => namesOn(all, scale, NORTH_UP, widthOf).places.length)
   expect(shown).toEqual([...shown].sort((a, b) => a - b))
