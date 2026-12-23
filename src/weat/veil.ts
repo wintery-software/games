@@ -16,7 +16,7 @@ const REACH = SPAN / 2 - 8
 /** The most buildings and trees seen through at a time. */
 export const BUILDINGS_MAX = 7
 export const TREES_MAX = 4
-/** A building is what is joined to what hides the player and stands so far over their feet (units). */
+/** A building is what is joined to what hides the player and stands so far over their feet, or over the ground where they are in a pit (units). */
 const LEAST_H = 1.6
 /** How far toward the camera something may stand and still hide them. */
 const SIGHT = 110
@@ -127,8 +127,8 @@ export class Veil {
     this.isStale = true
   }
 
-  /** `me`: the player's feet, null while there is no one to see; `topAt`: how high the land stands in a column, without its trees. */
-  move(dt: number, speed: number, me: (Place & { isGrounded: boolean }) | null, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: () => Iterable<Crown>, isMet: (p: Place, d: Place) => boolean) {
+  /** `me`: the player's feet, null while there is no one to see; `topAt`: how high the land stands in a column, without its trees; `ground`: how high the ground is where they are, whatever is dug there. */
+  move(dt: number, speed: number, me: (Place & { isGrounded: boolean }) | null, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: () => Iterable<Crown>, isMet: (p: Place, d: Place) => boolean, ground = 0) {
     this.time += dt
     if (me) {
       this.uniforms.veilMe.value.set(me.x, me.y + PLAYER_H / 2, me.z)
@@ -139,7 +139,7 @@ export class Veil {
       this.uniforms.veilStorey.value.set(this.foot, this.ceilingOver(me, grid))
       if (this.time - this.lookedAt > LOOK_EVERY_S) {
         this.lookedAt = this.time
-        this.look(me, this.toCamera, right, grid, topAt, crowns(), isMet)
+        this.look(me, this.toCamera, right, grid, topAt, crowns(), isMet, ground)
       }
     } else this.isHidden = false
     const ease = 1 - Math.exp(-dt * speed)
@@ -230,8 +230,9 @@ export class Veil {
     return most
   }
 
-  private look(me: Place, d: T.Vector3, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: Iterable<Crown>, isMet: (p: Place, d: Place) => boolean) {
-    const least = this.foot + LEAST_H
+  private look(me: Place, d: T.Vector3, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: Iterable<Crown>, isMet: (p: Place, d: Place) => boolean, ground: number) {
+    // (From the bottom of a pit all the ground stands over them: it is no building, nor are the buildings on it one with it.)
+    const least = Math.max(this.foot, ground) + LEAST_H
     const was = this.isStale ? { at: this.at.slice(), buildings: [...this.buildings] } : null
     if (was) this.at.fill(0), this.buildings.fill(null)
     this.isStale = false

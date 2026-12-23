@@ -93,6 +93,22 @@ describe('what hides the player', () => {
     expect(built()).toHaveLength(0)
     expect(isUnder(crown, { x: 106, y: GROUND_Y, z: 106 }, toCamera)).toBe(false)
   })
+  it('is not the ground round a pit, nor a building past it that hides nothing', () => {
+    for (let x = 104; x < 107; x++) for (let z = 124; z < 127; z++) for (let y = GROUND_Y - 2; y < GROUND_Y; y++) grid.set(x, y, z, 0)
+    // (Paved, as what is dug through first may be.)
+    for (let x = 90; x < 150; x++) for (let z = 90; z < 150; z++) if (grid.get(x, GROUND_Y - 1, z)) grid.set(x, GROUND_Y - 1, z, cellOf('brick'))
+    const inPit = (x: number, z: number) => {
+      for (let t = 0; t < 1; t += 0.05) veil.move(0.05, 10, { x, y: GROUND_Y - 2, z, isGrounded: true }, right, grid, topAt, () => [], () => false, GROUND_Y)
+    }
+    inPit(106.5, 126.5)
+    expect(veil.isHidden).toBe(true)
+    expect(built()).toHaveLength(0)
+    // (One that does hide them is still seen through, and by itself.)
+    for (let y = GROUND_Y - 2; y < GROUND_Y; y++) grid.set(108, y, 108, 0)
+    inPit(108.5, 108.5)
+    expect(built()).toHaveLength(1)
+    expect(built()[0].y).toBe(GROUND_Y)
+  })
   it('opens within a step or two', () => {
     stand(108.5, GROUND_Y, 108.5, 1.5 / WALK_V)
     expect(built()[0].x).toBeGreaterThan(0.8)
