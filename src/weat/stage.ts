@@ -20,6 +20,8 @@ import { kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
 import { ARM_X, BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, LEG_H, LEG_X, personModels, sheepModel, SHOULDER_H } from './model'
 import { boundsOf, type Piece } from './machine'
+import { buildRoom, WALL_WAYS } from './roomModel'
+import type { RoomPlan, Side } from './rooms'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
@@ -68,6 +70,16 @@ const LOWEST_Y = 8
 const SUN_HIGH = 0.8
 const SUN_MORE_MAX = 1.15
 const LAMPS = 6
+/** The light in a room (rooms.ts): from over it, and from all round; its lamps', and what gives light of itself. */
+const ROOM_LIGHTS = {
+  bright: { sun: 2.1, sunColor: '#fff8ee', air: 1.9, airColor: '#f3f6fb', groundColor: '#a59c90', lamp: 8, glow: 1 },
+  warm: { sun: 1.5, sunColor: '#ffe2ba', air: 1.45, airColor: '#ffeeda', groundColor: '#9a8168', lamp: 12, glow: 1.2 },
+  dim: { sun: 0.42, sunColor: '#b7c4ee', air: 0.75, airColor: '#7f8db8', groundColor: '#3b3a4e', lamp: 7, glow: 1.6 },
+} as const
+const ROOM_LAMP_COLOR = '#ffd9a0'
+const LAMP_COLOR = '#ffab4f'
+const ROOM_LAMP_REACH = 7
+const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
 /** How the hand holds a thing as it hangs, and out along the arm at the end of a swing (rad); and how far down the arm the hand is. */
 const GRIP_REST = 1.25
 const GRIP_OUT = 2.55
@@ -135,7 +147,7 @@ export class Stage {
   private toSun = FROM_ABOVE.clone()
   private casts = { x: 0, z: 0 }
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
-  private lamps = Array.from({ length: LAMPS }, () => new T.PointLight('#ffab4f', 0, TUNED.lampReach, 1.6))
+  private lamps = Array.from({ length: LAMPS }, () => new T.PointLight(LAMP_COLOR, 0, TUNED.lampReach, 1.6))
   private landMaterial: T.MeshLambertMaterial
   private material: T.MeshLambertMaterial
   /** The same, for what stands on the land. */
@@ -162,6 +174,8 @@ export class Stage {
   /** Those the sky knows the height of. */
   private covered = new Set<number>()
   private inView: number[] = []
+  /** The room looked into, instead of the land. */
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][] } | null = null
   /** Those that would be, were the camera turned. */
   private round: number[] = []
   private frames = 0
@@ -371,7 +385,7 @@ export class Stage {
   }
   /** Whether all that is in the picture is drawn. */
   get isWhole() {
-    return this.inView.length > 0 && this.inView.every((c) => this.chunks.has(c) || this.outOf(c) > 0)
+    return !!this.room || this.inView.length > 0 && this.inView.every((c) => this.chunks.has(c) || this.outOf(c) > 0)
   }
   private put(c: number, model: ChunkModel) {
     this.drop(c)
@@ -390,6 +404,43 @@ export class Stage {
     for (const m of [was.land, was.things, was.leaves]) if (m) this.scene.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
     this.covered.delete(c)
+  }
+
+  /** A room to be looked into; null: the land again, which is kept as it was drawn. */
+  setRoom(room: { plan: RoomPlan; slot: number } | null) {
+    if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose())
+    this.room = null
+    this.sky.group.visible = this.water.visible = !room
+    for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
+    if (!room) return
+    const { inside, walls, lamps } = buildRoom(room.plan, room.slot)
+    const group = new T.Group()
+    const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
+    // (A wall not seen, being before what it is round, would leave its shadow behind.)
+    for (const { mesh } of outer) mesh.castShadow = false
+    group.add(this.mesh(inside.geometry()), ...outer.map((w) => w.mesh))
+    this.scene.add(group)
+    this.room = { light: room.plan.light, group, walls: outer, lamps }
+  }
+  private lightRoom({ light, walls, lamps }: NonNullable<Stage['room']>) {
+    for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * this.toCamera.x + WALL_WAYS[side][1] * this.toCamera.z > 0
+    const k = ROOM_LIGHTS[light]
+    this.toSun.copy(FROM_CEILING)
+    this.casts = { x: -FROM_CEILING.x / FROM_CEILING.y, z: -FROM_CEILING.z / FROM_CEILING.y }
+    this.sun.color.set(k.sunColor)
+    this.sun.intensity = k.sun
+    this.sun.shadow.intensity = 0.7
+    this.sun.shadow.radius = 1.5
+    this.air.color.set(k.airColor)
+    this.air.groundColor.set(k.groundColor)
+    this.air.intensity = k.air
+    this.glow.value = k.glow
+    this.night.value = 0
+    this.lamps.forEach((l, i) => {
+      l.intensity = lamps[i] ? k.lamp : 0
+      l.distance = ROOM_LAMP_REACH
+      if (lamps[i]) l.position.set(...lamps[i])
+    })
   }
 
   // ── What moves ──
@@ -726,12 +777,17 @@ export class Stage {
     if (isTurned) this.orient()
     this.soft.value += ((isTurned ? 1 : 0) - this.soft.value) * (1 - Math.exp(-dt * (isTurned ? SOFT_K : CRISP_K)))
     this.look.set(x, y, z)
-    this.turnSun(sun)
-    this.survey()
-    this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
+    if (!this.room) {
+      this.turnSun(sun)
+      this.survey()
+      this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
+    }
+    // (Nothing hides them in a room.)
+    const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
-    this.veil.move(dt, TUNED.veilSpeed, this.figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, this.figure ? this.groundAt(this.figure.x, this.figure.z) : 0)
-    this.light(day, sun.height)
+    this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
+    if (this.room) this.lightRoom(this.room)
+    else this.light(day, sun.height)
     this.effects.move(dt)
     const half = { w: this.camera.right, h: this.camera.top }
     this.sky.move(dt, this.look, half, this.unit, day)
@@ -755,7 +811,7 @@ export class Stage {
     this.shine(at)
     this.leaves.move(dt, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
     const fog = this.post.uniforms
-    fog.fog.value = this.sky.now.fog
+    fog.fog.value = this.room ? 0 : this.sky.now.fog
     fog.eye.value.copy(this.camera.position)
     fog.across.value.copy(this.right).multiplyScalar(half.w)
     fog.up.value.copy(this.up).multiplyScalar(half.h)

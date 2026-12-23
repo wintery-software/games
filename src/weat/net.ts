@@ -76,7 +76,7 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects }
+export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; /** The building they have their home in; null: none yet. */ flat: string | null }
 
 /** The room a player is in, and where on the land its door is; null: they are on the land. */
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
@@ -134,6 +134,8 @@ export type ToWorld =
   | { t: 'discard'; slot: number }
   /** In at the door they are at, or out of the room by its own. */
   | { t: 'enter' }
+  /** To live in the flats whose door they are at, and in. */
+  | { t: 'claim' }
   | { t: 'leave' }
   /** Something done with the thing in the room they are at (roomActs.ts). */
   | { t: 'act'; fixture: string; ask?: Record<string, unknown> }
