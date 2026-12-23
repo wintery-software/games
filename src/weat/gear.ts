@@ -68,7 +68,9 @@ export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
 const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
 export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
 /** With nothing in hand, or no weapon. */
-export const FISTS: Weapon = weapon('拳头', 7, 1.1, 80, 0.5, Infinity, 0, 0.35, 1)
+export const FISTS: Weapon = weapon('拳头', 7, 1.1, 80, 0.35, Infinity, 0, 0.35, 1)
+/** Whoever holds this strikes with their fists: it is no weapon, and no gun. */
+export const isFists = (kind: GearKind | null) => !kind || !['weapon', 'gun'].includes(gearOf(kind).is)
 
 /** How many of it go in one place. */
 export const stackOf = (kind: GearKind) => {

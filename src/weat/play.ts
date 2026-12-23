@@ -12,7 +12,7 @@ import { doorAt, doorsOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
-import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, move, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, move, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { bodyOf, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import type { Gun } from './guns'
@@ -999,6 +999,7 @@ export class Play {
     }
     const held: GearKind | null = n.by === this.me?.id ? this.inHand : n.by ? (this.players.get(n.by)?.model.userData.held ?? null) : null
     if (isBlade(held)) this.sound('strike-blade', z.x, z.y, z.z)
+    else if (n.by && isFists(held)) this.sound('strike-fist', z.x, z.y, z.z)
     else this.sound('strike', z.x, z.y, z.z, Math.min(1, 0.55 + n.damage / 90))
   }
   private addZombie(z: ZombieInfoNow) {
@@ -1580,6 +1581,7 @@ export class Play {
     const w = weaponAt([held && { kind: held, n: 1 }], 0)
     this.stage.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
     if (isBlade(held)) this.sound('swing-blade', p.x, p.y, p.z)
+    else if (isFists(held)) this.sound('swing-fist', p.x, p.y, p.z)
     else this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
     model?.userData.motion.swing(swingingOf(held), w.kg, facing)
   }

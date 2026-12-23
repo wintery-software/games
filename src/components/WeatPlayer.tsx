@@ -76,9 +76,9 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
               tone={toneOf(speed.value)}
               facts={[['行走', `${(WALK_V * speed.value).toFixed(1)} m/s`], ['疾跑', isLame(own.effects) ? '骨折，无法疾跑' : `${(WALK_V * RUN_K * speed.value).toFixed(1)} m/s`], ...shares(speed.parts)]}
             />
-            <Row name="体力恢复" value={percentText(resting.value)} tone={toneOf(resting.value)} facts={[['静止时', perSecond(REST_GAIN * resting.value)], ...shares(resting.parts)]} />
             <Row name="伤害减免" value={percentText(kept.value)} facts={shares(kept.parts)} />
             <Row name="外伤防护" value={percentText(covered.value)} facts={shares(covered.parts)} />
+            <Row name="体力恢复" value={percentText(resting.value)} tone={toneOf(resting.value)} facts={[['静止时', perSecond(REST_GAIN * resting.value)], ...shares(resting.parts)]} />
           </Rows>
           <InHand own={own} isTired={isTired} pictureOf={pictureOf} />
         </div>
