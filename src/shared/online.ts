@@ -2,7 +2,7 @@
 // WebSocket that comes back when it drops. Each game's room on the server is at /api/<game> (worker/index.ts).
 
 import { account } from '@/components/account'
-import { APP } from '@/config/app'
+import { PROTOCOL } from '@/config/protocol'
 import { linkBack, linkRefused } from '@/shared/newVersion'
 
 /** This player's id: their account's (the server knows it by the sign-in cookie, worker/auth.ts). */
@@ -104,7 +104,7 @@ export class Link<In extends { t: string }, Out> {
   }
 
   private open() {
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.api}/${this.code}/ws${this.query}${this.query ? '&' : '?'}protocol=${APP.protocol}`
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.api}/${this.code}/ws${this.query}${this.query ? '&' : '?'}protocol=${PROTOCOL}`
     const ws = new WebSocket(url)
     this.ws = ws
     let isUp = false

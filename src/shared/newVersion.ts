@@ -5,9 +5,9 @@
 // after a drop, as it does with every new version put up (online.ts). The player may then refresh (NewVersion.tsx), and
 // where a refresh spoils nothing the page does it by itself: the browser's own, so all of the page is new.
 //
-// A page whose protocol (`protocol`, src/config/app.ts) is no longer the server's is let in nowhere: it refreshes at once.
+// A page whose protocol (`protocol`, src/config/protocol.ts) is no longer the server's is let in nowhere: it refreshes at once.
 
-import { APP } from '@/config/app'
+import { PROTOCOL } from '@/config/protocol'
 
 /** How often it is asked for while the page is looked at, and, coming back to the page, no sooner than so long after the last time (ms). */
 const CHECK_EVERY_MS = 5 * 60_000
@@ -60,7 +60,7 @@ async function ask() {
     const { version, protocol } = (await answer.json()) as { version?: unknown; protocol?: unknown }
     if (typeof version !== 'string') return
     // (Known since the first of them, when there has been one more since.)
-    newer = version === OWN ? null : { version, at: newer?.at ?? Date.now(), isUnfit: protocol !== APP.protocol }
+    newer = version === OWN ? null : { version, at: newer?.at ?? Date.now(), isUnfit: protocol !== PROTOCOL }
     for (const fn of listeners) fn()
   } catch {
     // Off the network.

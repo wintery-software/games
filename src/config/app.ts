@@ -4,9 +4,7 @@
 //   "default": the kit (src/components/liquid-glass), as it always has.
 //   "3d": the scene's own renderer draws it, inside its picture (src/shared/glass3d.ts).
 //
-// `protocol`: the number of the language the pages and the server speak (the online rooms' and Weat's messages). One more
-// whenever a page of before would no longer be understood, or would not understand: such a page is let in no more
-// (worker/index.ts), and refreshes at once (src/shared/newVersion.ts). For any other change it stays as it is.
+// `protocol`: protocol.ts.
 //
 // On a dev build `?glass=default` (or `?glass=kit`) or `?glass=3d` overrides it for the tab (kept while it is open).
 
@@ -16,14 +14,13 @@ import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 export const GLASS_RENDERERS = ['default', '3d'] as const
 export type GlassRenderer = (typeof GLASS_RENDERERS)[number]
 
-export type AppConfig = { glassRenderer: GlassRenderer; protocol: number }
+export type AppConfig = { glassRenderer: GlassRenderer }
 
 const isRenderer = (v: unknown): v is GlassRenderer => (GLASS_RENDERERS as readonly unknown[]).includes(v)
 
-function check(c: { glassRenderer?: unknown; protocol?: unknown }): AppConfig {
+function check(c: { glassRenderer?: unknown }): AppConfig {
   if (!isRenderer(c.glassRenderer)) throw new Error(`app.json: glassRenderer must be one of ${GLASS_RENDERERS.join(', ')}`)
-  if (!Number.isInteger(c.protocol) || (c.protocol as number) < 1) throw new Error('app.json: protocol must be a whole number from 1')
-  return { glassRenderer: c.glassRenderer, protocol: c.protocol as number }
+  return { glassRenderer: c.glassRenderer }
 }
 
 export const APP: AppConfig = check(app)
