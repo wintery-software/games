@@ -8,6 +8,7 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from '@/component
 import { PAD_BUTTONS } from '@/components/Pad'
 import { useMap } from '@/components/useWeatMap'
 import { CHANNEL_COLOURS } from '@/components/WeatChat'
+import { useLandscapePhone } from '@/components/layout'
 import { Keyed } from '@/components/WeatKey'
 import { Needle } from '@/components/WeatMap'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
@@ -36,12 +37,13 @@ const IN_FRIDGE: GearKind[] = ['apple', 'water', 'sandwich', 'soda']
 /** As large as there is room for it. */
 export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boolean; pictureOf: PictureOf }) {
   const [lesson, setLesson] = useState(LESSONS[0])
+  const isSideways = useLandscapePhone()
   return (
     <div className="flex flex-1 flex-col gap-4 landscape-phone:grid landscape-phone:grid-cols-[1.2fr_1fr]">
       <div className="relative min-h-56 w-full flex-1 overflow-hidden rounded-2xl bg-secondary landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
-        <p className={cn(BODY, 'min-h-24 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? lesson.touch : <Keyed text={lesson.keys} />}</p>
+        <p className={cn(BODY, 'min-h-24 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? ((isSideways && lesson.sideways) || lesson.touch) : <Keyed text={lesson.keys} />}</p>
         <div role="group" aria-label="操作" className="grid grid-cols-6 gap-2 landscape-phone:mt-auto landscape-phone:grid-cols-4">
           {LESSONS.map((l) => (
             <GlassButton key={l.key} aria-pressed={l === lesson} className={cn('min-w-0 !px-1', l === lesson && CHOSEN)} onClick={() => setLesson(l)}>

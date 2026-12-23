@@ -39,7 +39,7 @@ import { Coins } from '@/components/WeatCoins'
 import { Details, FreePoints, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
-import { PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
+import { HandBar, PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { PlayerDialog } from '@/components/WeatPlayer'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
@@ -489,15 +489,19 @@ function Game() {
     </GlassButton>
   )
   const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
-  const coins = (className = 'relative') =>
+  const coins = () =>
     !RULES.isBuildable && (
       <Tip side="top" content={<Details name="金币" value={shown.own.coins} />}>
-        <div className={cn('flex items-center before:absolute before:inset-x-0 before:-inset-y-1.5', LABEL, className)}>
+        <div className={cn('flex items-center before:absolute before:inset-x-0 before:-inset-y-1.5', LABEL, 'relative')}>
           <Coins n={shown.own.coins} />
         </div>
       </Tip>
     )
-  /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
+  const packBar = (className: string, isColumn: boolean) => {
+    const props = { own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf, onTake: (i: number) => (i === at ? play?.pressHand() : setAt(i)) }
+    return isColumn ? <HandBar {...props} end={bagCell} /> : <PackBar {...props} className={className} tipSide="top" />
+  }
+  /** The meters and what is in hand, at the foot; held sideways, one under the other in a column, only what is in hand and the bag at once. */
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-26')}>
@@ -518,7 +522,7 @@ function Game() {
             <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
             <div className={WORN} />
           </Meter>
-          {!isColumn && coins()}
+          {coins()}
         </div>
         {shown.drives && (
           <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
@@ -533,8 +537,7 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          // (At the wheel, held sideways, there is no room for more than the bag: the car's own are there, and nothing in hand is used.)
-          <PackBar {...{ own: shown.own, using: shown.using, pictureOf: gearPictureOf }} {...(isColumn && shown.drives ? { places: 0, className: 'w-13 grid-cols-1 self-end' } : { className })} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
+          packBar(className, isColumn)
         )}
       </div>
     )
@@ -553,7 +556,8 @@ function Game() {
       }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       topLeft={{ upright: null, sideways: <div inert={isAway} className={cn(HIDING, 'mt-2')}>{chatButton}</div> }}
-      topRight={{ upright: codexButton, sideways: codexButton }}
+      // (Held sideways it is in the pack: the columns are for what a fight takes.)
+      topRight={{ upright: codexButton, sideways: null }}
       bottomLeft={{ upright: pad.bottomLeft ? <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> : !isNarrow && chatButton, sideways: null }}
       bottom={{
         upright: (
@@ -680,8 +684,6 @@ function Game() {
       {sideways && shown.isReady && !isAway && (
         <EffectIcons own={shown.own} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
-      {/* (Held sideways the column is full: at the foot beside it. Else after the meters.) */}
-      {sideways && shown.isReady && !isAway && coins('fixed right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] bottom-[max(8px,env(safe-area-inset-bottom))] z-10')}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
       {play && shown.isReady && (
         <Chat
@@ -705,7 +707,7 @@ function Game() {
       </GlassDialog>
 
       <GlassDialog open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
-        {play && <PackDialog {...{ play, own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => (setIsBagOpen(false), setIsPlayerOpen(true))} />}
+        {play && <PackDialog {...{ play, own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => (setIsBagOpen(false), setIsPlayerOpen(true))} onCodex={sideways ? () => (setIsBagOpen(false), setIsCodexOpen(true)) : undefined} />}
       </GlassDialog>
       <GlassDialog open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
         {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => (setIsPlayerOpen(false), setIsBagOpen(true))} />}
