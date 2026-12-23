@@ -34,6 +34,7 @@ import { Minimap, WholeMap } from '@/components/WeatMap'
 import WeatDev from '@/components/WeatDev'
 import { Details } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
+import Loading from '@/components/WeatLoading'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { ClaimDialog, PANELS, type PanelProps, UseButton } from '@/components/WeatRoom'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
@@ -151,7 +152,12 @@ function Game() {
     play.askThing(near.id)
     if (PANELS[near.does!]?.is === 'dialog') setUsing(near.id)
   }, [near, play])
-  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || isAdvancedOpen || !!code
+  /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
+  const [isLoading, setIsLoading] = useState(true)
+  const [isLoadingGone, setIsLoadingGone] = useState(false)
+  const [trouble, setTrouble] = useState<string | null>(null)
+  const loaded = useRef<HTMLDivElement>(null)
+  const isCovered = isLoading || isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || isAdvancedOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -170,7 +176,17 @@ function Game() {
           if (settingsNow().effects) playSound(name, far, k)
         },
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
-        moved: () => void dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' }),
+        moved: (isDark) => {
+          dark.current?.getAnimations().forEach((a) => a.cancel())
+          dark.current?.animate([{ opacity: 1 }, { opacity: isDark ? 1 : 0 }], { duration: isDark ? 0 : DAWN_MS, easing: 'ease-out', fill: 'forwards' })
+        },
+        // (With every frame: written to the bar itself.)
+        loading: (share, trouble) => {
+          loaded.current?.style.setProperty('translate', `${(share - 1) * 100}%`)
+          loaded.current?.setAttribute('aria-valuenow', `${Math.round(share * 100)}`)
+          setTrouble(trouble)
+        },
+        entered: () => setIsLoading(false),
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
@@ -195,10 +211,6 @@ function Game() {
         fell: (f) => {
           setFallen(f)
           setIsRising(false)
-          if (f) return
-          // Up again: out of the dark.
-          dark.current?.getAnimations().forEach((a) => a.cancel())
-          dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' })
         },
         falling: (is) => {
           setIsFalling(is)
@@ -396,7 +408,7 @@ function Game() {
       </div>
     )
   const state = (isUpright: boolean) =>
-    shown.isReady && (
+    shown.isReady && !isLoading && (
       <GlassCard inert={isFalling} className={cn(HIDING, 'w-fit items-center border-0 ring-0 bg-slate-950/60 text-[13px] font-medium text-white tabular-nums', isUpright ? 'flex-row gap-3 rounded-full px-3 py-1.5' : 'flex-col gap-2 rounded-2xl px-2 py-2')}>
         <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
         {!RULES.isBuildable && <State icon={Coins01Icon} label="金币" isUpright={isUpright}>{shown.own.coins}</State>}
@@ -501,6 +513,8 @@ function Game() {
           {pad.sidewaysStick}
         </div>
       )}
+
+      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (
