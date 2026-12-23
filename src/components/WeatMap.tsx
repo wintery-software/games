@@ -128,13 +128,9 @@ function Sheet({ play }: { play: Play }) {
   return (
     <>
       <canvas ref={canvas} className="block size-full cursor-grab touch-none select-none active:cursor-grabbing" {...hears} />
-      {/* (Bare, over any colour of the map: edged as the names on it are.) */}
-      <GlassDialogClose
-        data-head-close=""
-        aria-label="关闭"
-        className="absolute top-[max(8px,env(safe-area-inset-top))] right-[max(8px,env(safe-area-inset-right))] h-12 w-12 !bg-transparent !px-0 text-white [filter:drop-shadow(0_0_1.5px_#0f172a)_drop-shadow(0_0_1.5px_#0f172a)] focus-visible:!border-transparent focus-visible:!ring-0"
-      >
-        <HugeiconsIcon icon={Cancel01Icon} className="size-7" />
+      {/* (On the same ground as the buttons that turn it: bare, as in other panels, it would be lost on the map.) */}
+      <GlassDialogClose data-head-close="" aria-label="关闭" className="absolute top-[max(12px,env(safe-area-inset-top))] right-[max(12px,env(safe-area-inset-right))] w-10 rounded-xl !px-0">
+        <HugeiconsIcon icon={Cancel01Icon} />
       </GlassDialogClose>
       <MapButtons {...buttons} className="right-[max(12px,env(safe-area-inset-right))] bottom-[max(12px,env(safe-area-inset-bottom))]" />
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="absolute bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] rounded-lg bg-slate-950/70 px-2 py-1 text-[11px] leading-4 text-white">
