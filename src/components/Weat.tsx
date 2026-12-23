@@ -32,6 +32,7 @@ import { Lessons } from '@/components/WeatLessons'
 import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
+import { Navigator } from '@/components/WeatNavigation'
 import { Fell } from '@/components/WeatFell'
 import { Key } from '@/components/WeatKey'
 import { RefusedDialog } from '@/components/WeatRefused'
@@ -73,6 +74,7 @@ import { shadowsOf } from '@/weat/stage'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
 import { weatTuning } from '@/weat/tuning'
+import { hush, say } from '@/weat/voice'
 
 // Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
 // itself uses what is in hand, one of the hotbar's nine; the stick, or the keyboard, walks.
@@ -157,7 +159,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, leads: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
   const [slots, setSlots] = useState(() => readHotbar(localStorage.getItem(HOTBAR_KEY)))
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -222,6 +224,9 @@ function Game() {
           if (settingsNow().effects) playSound(name, far, k)
         },
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
+        say: (words) => {
+          if (settingsNow().effects) say(words)
+        },
         engines: (running) => playEngines(settingsNow().effects ? running : []),
         using: setUsing,
         moved: (isDark, { inMs = 0, isBack = false } = {}) => {
@@ -293,6 +298,7 @@ function Game() {
       release()
       setAround(SILENT)
       playEngines([])
+      hush()
       slowSounds(false)
       made.end()
     }
@@ -389,15 +395,16 @@ function Game() {
     }
   }, [isCovered, shown.isReady, setIsChatOpen])
 
-  // (The dev panel's frame rate: upright under the team's plates, which are 44 px one from the next; held sideways at the foot, where nothing of the game is.)
+  // (The dev panel's frame rate: upright under how a driver is led, 96 px at the most, and the team's plates, which are 44 px one from the next; held sideways at the foot, where nothing of the game is.)
   const plates = Math.max(0, shown.team.members.length - 1)
+  const isLed = !!shown.leads
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) return
     const { style } = document.documentElement
-    style.setProperty('--dev-fps-column-top', `calc(var(--bar) + ${plates ? 14 + 44 * plates : 60}px)`)
+    style.setProperty('--dev-fps-column-top', `calc(var(--bar) + ${Math.max(60, 14 + 44 * plates + (isLed ? 96 : 0))}px)`)
     if (sideways) style.setProperty('--dev-fps-line-top', 'calc(100dvh - 28px - env(safe-area-inset-bottom))')
     return () => ['--dev-fps-column-top', '--dev-fps-line-top'].forEach((name) => style.removeProperty(name))
-  }, [plates, sideways])
+  }, [plates, isLed, sideways])
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} onRefused={() => setIsRefused(true)} /> }), [play])
 
   /** Into the dark; over once it is. */
@@ -706,9 +713,16 @@ function Game() {
           <Readings play={play} className="landscape-phone:flex-col landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-phone:text-[11px]" />
         </div>
       )}
+      {/* How a driver is led: at the top, in the middle; on a phone held upright, in the corner, over the team. */}
+      {play && shown.leads && !isNarrow && (
+        <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+12px)] left-1/2 z-10 -translate-x-1/2 landscape-phone:top-[max(8px,env(safe-area-inset-top))]', HIDING)}>
+          <Navigator play={play} leads={shown.leads} />
+        </div>
+      )}
       {/* The team under it; held sideways, beside the column, over the stick. */}
       {play && shown.isReady && !isLoading && (
         <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+8px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[calc(var(--side)+8px)]', HIDING)}>
+          {isNarrow && <Navigator play={play} leads={shown.leads} className="mb-2 max-w-[calc(100vw-2*max(4vw,20px)-104px-44px)]" />}
           <TeamPlates team={shown.team} mates={shown.mates} id={play.myId} onOpen={(id) => (setMateAt(id), setIsMateOpen(true))} />
         </div>
       )}
