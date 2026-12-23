@@ -1,4 +1,4 @@
-// What a place on the land is called, for the dev panel alone (it is much more than the players' map needs): the building,
+// What a place on the land is called, for the dev panel and for the ways into its buildings (doors.ts): the building,
 // the park or the like it is in, and the street it is on. From the map it was made of, by scripts/weat-map.py.
 
 import PLACES from './places.json'
@@ -21,6 +21,14 @@ function farFrom(at: number[], x: number, z: number) {
   }
   return far
 }
+
+/** The least and the most x and z of the areas of that name; whether (x, z) is in one of them. */
+export function boundsOfArea(name: string): [x0: number, z0: number, x1: number, z1: number] | null {
+  const at = PLACES.areas.filter((a) => a.name === name).flatMap((a) => a.at)
+  const [xs, zs] = [0, 1].map((k) => at.filter((_, i) => i % 2 === k))
+  return at.length ? [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] : null
+}
+export const isInArea = (name: string, x: number, z: number) => PLACES.areas.some((a) => a.name === name && isWithin(a.at, x, z))
 
 /** The names of (x, z): null where the map has none. */
 export function namesAt(x: number, z: number): { area: string | null; street: string | null } {

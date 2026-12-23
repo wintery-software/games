@@ -4,7 +4,7 @@
 import type { EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
 import { heightOf } from './kinds'
-import { HEIGHT, isInside, type Grid } from './grid'
+import { HEIGHT, isSomewhere, type Grid } from './grid'
 import type { Cause, News, ZombieInfoNow } from './net'
 import { floorAt } from './walk'
 import { nextKind, zombieOf, ZOMBIE_KINDS, type ZombieKind } from './zombies'
@@ -117,7 +117,7 @@ class Field {
           const j = nx * FIELD_W + nz
           if (this.far[j] < Infinity) continue
           const [x, z] = [this.x0 + nx, this.z0 + nz]
-          if (!isInside(x, 0, z)) continue
+          if (!isSomewhere(x, z)) continue
           // They come from there to here: down to it at most so far, or up a step.
           const y = grid.floorUnder(x + 0.5, z + 0.5, this.floor[i] + DROP - 1)
           if (this.floor[i] - y > CLIMB || grid.isBlocked(x + 0.5 - R, y, z + 0.5 - R, x + 0.5 + R, y + 1.6, z + 0.5 + R)) continue
@@ -410,7 +410,7 @@ export class Horde {
     for (const [mx, mz] of [[dx, dz], [dx, 0], [0, dz]]) {
       if (!mx && !mz) continue
       const [x, k] = [z.x + mx, z.z + mz]
-      if (!isInside(Math.floor(x), 0, Math.floor(k))) continue
+      if (!isSomewhere(Math.floor(x), Math.floor(k))) continue
       let { y } = z
       if (grid.isBlocked(x - R, y, k - R, x + R, y + h, k + R)) {
         y = floorAt(grid, [], x, k, z.y + climb, R).y

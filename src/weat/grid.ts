@@ -13,6 +13,8 @@ export const WATER_Y = 6.55
 /** The area is kept and drawn in squares of this many cells. (A power of two, as SIZE is.) */
 export const CHUNK = 16
 export const CHUNKS = SIZE / CHUNK
+/** From here on, past the land's east edge, lie the rooms behind its doors (rooms.ts); between them and it there is nothing. */
+export const ROOMS_X = SIZE + 128
 /** The cells in one square. */
 export const CHUNK_CELLS = CHUNK * CHUNK * HEIGHT
 
@@ -20,6 +22,8 @@ export const indexOf = (x: number, y: number, z: number) => (x * SIZE + z) * HEI
 /** Where an index is: [x, y, z]. */
 export const placeOf = (i: number): [x: number, y: number, z: number] => [Math.floor(i / (SIZE * HEIGHT)), i % HEIGHT, Math.floor(i / HEIGHT) % SIZE]
 export const isInside = (x: number, y: number, z: number) => x >= 0 && x < SIZE && z >= 0 && z < SIZE && y >= 0 && y < HEIGHT
+/** Whether something may be at (x, z): on the land, or among the rooms. */
+export const isSomewhere = (x: number, z: number) => x >= 0 && (x < SIZE || x >= ROOMS_X) && z >= 0 && z < SIZE
 export const chunkOf = (x: number, z: number) => (x >> 4) * CHUNKS + (z >> 4)
 /** The corner of a square. */
 export const cornerOf = (c: number): [x: number, z: number] => [Math.floor(c / CHUNKS) * CHUNK, (c % CHUNKS) * CHUNK]
@@ -45,7 +49,7 @@ export class Grid {
   }
   /** Whether what is at (x, z) is known yet. */
   isKnown(x: number, z: number) {
-    return isInside(Math.floor(x), 0, Math.floor(z)) && !!this.chunk(chunkOf(x, z))
+    return isSomewhere(Math.floor(x), Math.floor(z)) && !!this.chunk(chunkOf(x, z))
   }
   /** Lets go of the squares `isDone` says it may (they are made again as they are next looked at). */
   free(isDone: (c: number) => boolean) {
@@ -60,7 +64,7 @@ export class Grid {
 
   /** What is in a cell; outside the area, nothing. */
   get(x: number, y: number, z: number) {
-    if (!isInside(x, y, z)) return 0
+    if (!isSomewhere(x, z) || y < 0 || y >= HEIGHT) return 0
     const cells = this.chunk(chunkOf(x, z))
     return cells ? cells[inChunk(x, y, z)] : 0
   }
@@ -74,7 +78,7 @@ export class Grid {
   floorUnder(x: number, z: number, from: number) {
     const cx = Math.floor(x)
     const cz = Math.floor(z)
-    if (cx < 0 || cz < 0 || cx >= SIZE || cz >= SIZE) return 0
+    if (!isSomewhere(cx, cz)) return 0
     const cells = this.chunk(chunkOf(cx, cz))
     if (!cells) return 0
     const column = inChunk(cx, 0, cz)
@@ -88,7 +92,7 @@ export class Grid {
   /** Whether anything solid is in the box from (x0, y0, z0) to (x1, y1, z1). The area's edge is a wall. */
   isBlocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
     const e = 1e-4
-    if (x0 < 0 || z0 < 0 || x1 > SIZE || z1 > SIZE || y0 < 0) return true
+    if (x0 < 0 || z0 < 0 || (x1 > SIZE && x0 < ROOMS_X) || z1 > SIZE || y0 < 0) return true
     for (let x = Math.floor(x0 + e); x <= Math.floor(x1 - e); x++)
       for (let z = Math.floor(z0 + e); z <= Math.floor(z1 - e); z++) {
         const cells = this.chunk(chunkOf(x, z))

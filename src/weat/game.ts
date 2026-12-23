@@ -344,6 +344,7 @@ export class World {
       land: this.land.id,
       changed: [...new Set([...this.packed.keys(), ...[...this.dirty].filter((k) => k.startsWith('chunk:')).map((k) => +k.slice(6))])],
       you: this.infoOf(p),
+      inside: null,
       isNew: p.isNew,
       own: this.ownOf(p),
       time: this.time,
