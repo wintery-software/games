@@ -5,7 +5,7 @@ import { cn } from 'cn'
 
 import { CHOSEN } from '@/components/accent'
 import { GlassButton } from '@/components/kit'
-import { useLandscapePhone, useNarrow } from '@/components/layout'
+import { useUprightPhone } from '@/components/layout'
 import { PanesDialog } from '@/components/PanesDialog'
 import { Details, type FactRow } from '@/components/WeatDetails'
 import { factsOf as effectFactsOf } from '@/components/WeatEffects'
@@ -80,7 +80,7 @@ function cellBeside(grid: HTMLElement, from: HTMLElement, key: string) {
 
 /** The kinds of a section, a cell each, and what is told of the one picked: beside them, or on a phone held upright under them. */
 function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: ReadonlySet<CodexEntry>; play: Play; pictureOf: PictureOf }) {
-  const isUnder = useNarrow() && !useLandscapePhone()
+  const isUnder = useUprightPhone()
   const entries = entriesOf(section)
   const kinds = shownOf(section, play, pictureOf)
   const [picked, setPicked] = useState<CodexEntry | null>(null)
