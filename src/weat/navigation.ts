@@ -213,7 +213,7 @@ export class Navigation {
     const soon = soonAt(car.v)
     if (i !== this.step) {
       this.step = i
-      this.ahead = step.turn === 'straight' ? null : (AHEADS.find((a) => a < this.left) ?? null)
+      this.ahead = step.turn === 'straight' || step.turn === 'walk' ? null : (AHEADS.find((a) => a < this.left) ?? null)
       this.isSoonDue = step.turn !== 'arrive' && step.turn !== 'walk'
     }
     const next = steps[i + 1]

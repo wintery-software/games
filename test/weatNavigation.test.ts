@@ -116,7 +116,7 @@ describe('leading a driver', () => {
 
 describe('the voice', () => {
   it('has a recording of all there is to say, every street with a name among it', () => {
-    const turns = ['left', 'right', 'keepLeft', 'keepRight', 'back', 'straight', 'walk'] as const
+    const turns = ['left', 'right', 'keepLeft', 'keepRight', 'back', 'straight', 'arrive', 'walk'] as const
     const words: Word[] = ['planning', 'start', 'ahead300', 'ahead200', 'ahead100', 'then', 'there', ...turns.map((t) => `turn-${t}` as const)]
     for (const w of words) expect(cutsOf([w]), `${w}`).toHaveLength(1)
     for (const { name } of ROADS as { name?: string }[]) if (name) expect(cutsOf([{ onto: name }]), name).toHaveLength(1)

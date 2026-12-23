@@ -48,6 +48,7 @@ PHRASES = {
     'turn-keepRight': '靠右行驶。',
     'turn-back': '请掉头。',
     'turn-straight': '直行。',
+    'turn-arrive': '到达目的地。',
     'turn-walk': '车辆无法继续前行，请步行前往目的地。',
 }
 

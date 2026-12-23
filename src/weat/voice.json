@@ -51,80 +51,84 @@
   14.68,
   0.62
  ],
- "turn-walk": [
+ "turn-arrive": [
   15.55,
+  0.84
+ ],
+ "turn-walk": [
+  16.64,
   3.36
  ],
  "onto Aviation Avenue": [
-  19.16,
+  20.25,
   1.86
  ],
  "onto Bellomy Street": [
-  21.27,
+  22.36,
   1.45
  ],
  "onto Benton Street": [
-  22.97,
+  24.06,
   1.35
  ],
  "onto Campbell Avenue": [
-  24.57,
+  25.66,
   1.64
  ],
  "onto Carl Street": [
-  26.46,
+  27.55,
   1.19
  ],
  "onto Champions Way": [
-  27.9,
+  28.99,
   1.41
  ],
  "onto Chastain Place": [
-  29.56,
+  30.65,
   1.54
  ],
  "onto Coleman Avenue": [
-  31.35,
+  32.44,
   1.55
  ],
  "onto Corcoran Drive": [
-  33.15,
+  34.24,
   1.58
  ],
  "onto El Camino Real": [
-  34.98,
+  36.07,
   1.74
  ],
  "onto Harrison Street": [
-  36.97,
+  38.06,
   1.62
  ],
  "onto Martin Avenue": [
-  38.84,
+  39.93,
   1.63
  ],
  "onto Palm Drive": [
-  40.72,
+  41.81,
   1.28
  ],
  "onto Railroad Avenue": [
-  42.25,
+  43.34,
   1.78
  ],
  "onto Rickabaugh Way": [
-  44.28,
+  45.37,
   1.37
  ],
  "onto The Alameda": [
-  45.9,
+  46.99,
   1.42
  ],
  "onto West Brokaw Road": [
-  47.57,
+  48.66,
   1.92
  ],
  "onto Wondo Way": [
-  49.74,
+  50.83,
   1.38
  ]
 }
