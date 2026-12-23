@@ -1,19 +1,21 @@
 import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
 import { Location01Icon, SkullIcon } from '@hugeicons/core-free-icons'
 
-import { colorOf, partsOf, pathOf } from '@/components/mapIcons'
+import { partsOf } from '@/components/mapIcons'
+import { drawBadge, drawPlayer, drawZombies, GROUND, INK, OWN } from '@/components/mapMarks'
+import { drawRoom } from '@/components/weatRoomMap'
 import { SIZE } from '@/weat/grid'
 import { type Landmark, landmarksOf } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
 import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, type Over, SMALL_BADGE_PX } from '@/weat/mapNames'
-import type { Play } from '@/weat/play'
+import type { Play, RoomNow } from '@/weat/play'
 import { DRAG_RAD } from '@/weat/turning'
 
 // Weat's map on a canvas: the picture the game keeps of the area (weat/map.ts), with the player on it. The player's maps
 // (WeatMap.tsx) and the dev panel's (WeatDev.tsx) are drawn, dragged and zoomed by this.
 
 /** The middle of what is shown, how large (CSS pixels to a metre), and how far it is turned (rad, the way a clock goes). */
-export type View = { x: number; z: number; scale: number; turn: number }
+export type View = { x: number; z: number; scale: number; turn: number; /** The room the player is in, to be drawn instead of the land: how much of it is seen is its own matter (weat/roomMap.ts). */ room?: RoomNow | null }
 
 const SCALE_MAX = 6
 /** A finger, or the mouse, is dragging once it has gone so far (px); until then it is a tap. */
@@ -32,9 +34,7 @@ const OVER_STEP_PX = 4
 /** So near the middle of a place's icon (px), it is pressed. */
 const BADGE_R_PX = 20
 const MARK_R_PX = 4
-/** A zombie, red; those within so far of the player are shown (m). */
-const ZOMBIE = '#ef4444'
-const ZOMBIE_R_PX = 3
+/** The zombies within so far of the player are shown (m). */
 const ZOMBIES_R = 100
 /** Where the player last fell: a white skull so large (drawn on a square of 24). */
 const SKULL_PX = 22
@@ -42,11 +42,6 @@ const [SKULL, ...SKULL_FACE] = partsOf(SkullIcon)
 /** The place marked: a pin so large, its point on the place. */
 export const PIN_PX = 26
 const [PIN, PIN_EYE] = partsOf(Location01Icon)
-
-/** The ground of all that lies over the map (style.ts), and what is on it; and the player's own things: the mark, their home. */
-const GROUND = '#171717'
-const INK = '#fff'
-const OWN = '#7dd3fc'
 
 export type Place = { x: number; z: number }
 /** A dot on the map. */
@@ -83,13 +78,15 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       const me = play.where()
       const view = w && h && me && now.current.next(dt, w, h)
       if (!view) return
-      const zombies = play.zombiesNear(ZOMBIES_R)
-      const is = [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const { room } = view
+      const zombies = room ? room.zombies : play.zombiesNear(ZOMBIES_R)
+      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const dpr = devicePixelRatio
       if (el.width !== Math.round(w * dpr)) el.width = Math.round(w * dpr)
       if (el.height !== Math.round(h * dpr)) el.height = Math.round(h * dpr)
+      if (room) return drawRoom(g, room, view.turn, w, dpr, arrowPx)
       if (play.flat !== flat) [landmarks, flat, laid] = [landmarksOf(play.flat), play.flat, '']
       if (names) {
         // What lies over the names, to a few pixels: they are laid out anew only once it has gone so far.
@@ -123,27 +120,6 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   g.restore()
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, view.turn)
 
-  /** A place's icon on its plate. */
-  const badge = (kind: Landmark['kind'], px: number, py: number, size: number) => {
-    const [half, isHome] = [size / 2, kind === 'home']
-    g.save()
-    g.translate(px, py)
-    g.beginPath()
-    g.roundRect(-half, -half, size, size, size / 3)
-    g.fillStyle = isHome ? OWN : (colorOf(kind) ?? GROUND)
-    g.fill()
-    g.lineWidth = 1
-    g.strokeStyle = isHome ? GROUND : 'rgb(255 255 255 / 0.5)'
-    g.stroke()
-    const icon = (size * 0.68) / 24
-    g.scale(icon, icon)
-    g.translate(-12, -12)
-    g.lineJoin = g.lineCap = 'round'
-    g.lineWidth = 2
-    g.strokeStyle = isHome ? GROUND : INK
-    g.stroke(pathOf(kind))
-    g.restore()
-  }
   if (names) {
     const [ox, oy] = at(0, 0)
     const isSeen = (x: number, y: number, r: number) => Math.abs(x + ox) < w / 2 + r && Math.abs(y + oy) < h / 2 + r
@@ -164,7 +140,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     }
     for (const { of, x, y, text } of names.places) {
       if (!isSeen(x, y, 200)) continue
-      badge(of.kind, x + ox, y + oy, BADGE_PX)
+      drawBadge(g, of.kind, [x + ox, y + oy], BADGE_PX)
       text?.lines.forEach((line, i) => write(line, text.x + ox, text.y + oy + (i - (text.lines.length - 1) / 2) * LINE_PX))
     }
   } else {
@@ -176,7 +152,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
       const over = Math.max(1, Math.hypot(px, py) / rim)
       if ((over > 1 && id !== play.flat) || there.some(([a, b]) => Math.hypot(px - a, py - b) < SMALL_BADGE_PX + 2)) continue
       there.push([px / over, py / over])
-      badge(kind, px / over, py / over, SMALL_BADGE_PX)
+      drawBadge(g, kind, [px / over, py / over], SMALL_BADGE_PX)
     }
   }
 
@@ -190,15 +166,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     g.stroke()
   }
 
-  g.lineWidth = 1
-  g.strokeStyle = '#450a0a'
-  g.fillStyle = ZOMBIE
-  for (const { x, z } of zombies) {
-    g.beginPath()
-    g.arc(...at(x, z), ZOMBIE_R_PX, 0, Math.PI * 2)
-    g.fill()
-    g.stroke()
-  }
+  drawZombies(g, zombies.map(({ x, z }) => at(x, z)))
 
   /** An icon of the kit (on a square of 24), filled and outlined; on the small map, which is round, off it, at the rim, the way it lies. */
   const sign = (px: number, py: number, size: number, shape: string, color: string, inside: () => void) => {
@@ -232,21 +200,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     })
   }
 
-  // The player, facing as they do.
-  g.translate(...at(me.x, me.z))
-  g.rotate(headingOnMap(me.facing, view.turn))
-  g.beginPath()
-  g.moveTo(0, -arrowPx)
-  g.lineTo(arrowPx * 0.75, arrowPx * 0.8)
-  g.lineTo(0, arrowPx * 0.42)
-  g.lineTo(-arrowPx * 0.75, arrowPx * 0.8)
-  g.closePath()
-  g.lineJoin = 'round'
-  g.lineWidth = 4
-  g.strokeStyle = '#fff'
-  g.stroke()
-  g.fillStyle = '#0284c7'
-  g.fill()
+  drawPlayer(g, at(me.x, me.z), headingOnMap(me.facing, view.turn), arrowPx)
 }
 
 /**

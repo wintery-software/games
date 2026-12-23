@@ -67,6 +67,8 @@ import { Link } from '@/shared/online'
 import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
+/** A room, who in it is the player, and its zombies, for its map. */
+export type RoomNow = { plan: RoomPlan; slot: number; me: { x: number; z: number; facing: number }; zombies: { x: number; z: number }[] }
 /** What the controls show. */
 export type Shown = { /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** The others in the world. */ others: { id: string; name: string }[] }
 export type Said = Omit<Extract<FromWorld, { t: 'chat' }>, 't'>
@@ -2998,6 +3000,14 @@ export class Play {
   where() {
     const at = this.room?.out ?? this.me
     return this.me && { x: at!.x, z: at!.z, facing: this.me.facing, turn: this.stage.turning.at }
+  }
+  /** The room the player is in, as it is now; null: they are out on the land. */
+  roomNow(): RoomNow | null {
+    const { room, me } = this
+    // (On the way in or out they are not in it, or not any more.)
+    if (!room || !me || me.x < ROOMS_X || slotAt(me.x, me.z) !== room.slot) return null
+    const zombies = [...this.zombies.values()].filter((z) => z.x >= ROOMS_X && slotAt(z.x, z.z) === room.slot).map(({ x, z }) => ({ x, z }))
+    return { plan: room.plan, slot: room.slot, me: { x: me.x, z: me.z, facing: me.facing }, zombies }
   }
   /** Where the player last fell; null: they have not, or have been back there since. */
   get fellAt() {
