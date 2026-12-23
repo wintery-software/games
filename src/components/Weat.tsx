@@ -29,6 +29,7 @@ import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { AdvancedSettings, Readings } from '@/components/WeatAdvanced'
+import { LessonsDialog } from '@/components/WeatLessons'
 import { Minimap, WholeMap } from '@/components/WeatMap'
 import WeatDev from '@/components/WeatDev'
 import { EffectIcons } from '@/components/WeatEffects'
@@ -548,20 +549,7 @@ function Game() {
       />
 
       <GlassDialog open={isHelpOpen} onOpenChange={setIsHelpOpen}>
-        <GlassDialogContent className="w-[min(92vw,400px)]">
-          <GlassDialogTitle>操作方式</GlassDialogTitle>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 text-[15px]">
-            {(pad.isShown ? TOUCHES : KEYS).map(([what, how]) => (
-              <div key={what} className="contents">
-                <dt className="text-muted-foreground">{what}</dt>
-                <dd>{how}</dd>
-              </div>
-            ))}
-          </dl>
-          <GlassDialogFooter>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
+        {play && <LessonsDialog play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} />}
       </GlassDialog>
 
       <GlassDialog open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
@@ -590,36 +578,6 @@ function Game() {
     if (hand.what === 'block' && isMaterial(hand.kind)) setSlots(placeItem(slots, at, { ...hand, shape: s }))
   }
 }
-
-const KEYS = [
-  ['行走', 'W A S D 或方向键'],
-  ['疾跑', '按住 Shift'],
-  ['跳跃', '空格'],
-  ['选取道具', '1 至 9'],
-  [RULES.isBuildable ? '使用道具' : '攻击或使用道具', '鼠标左键'],
-  ...(RULES.isBuildable ? [] : [['装填', 'R']]),
-  ['背包', 'B'],
-  ...(RULES.isBuildable ? [] : [['放入道具栏', '在背包中按 Ctrl + 1 至 9，或拖动']]),
-  ['使用室内物品', 'F'],
-  ['地图', 'M'],
-  ['缩放', '鼠标滚轮'],
-  ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
-  ['移动镜头', '按住鼠标右键拖动'],
-  ...(RULES.isBuildable ? [['代码碑', '点按']] : []),
-]
-const TOUCHES = [
-  ['行走', '左下角摇杆'],
-  ['疾跑', '摇杆推到边缘'],
-  ['选取道具', '点按道具栏'],
-  ...(RULES.isBuildable ? [] : [['移动道具', '在背包中拖动']]),
-  ...(RULES.isBuildable ? [['使用道具', '点按或按住画面']] : [['攻击或使用道具', '攻击按钮，或点按画面']]),
-  ...(RULES.isBuildable ? [] : [['装填', '点按手中的枪械']]),
-  ['缩放', '双指张开或捏合'],
-  ['旋转镜头', '双指转动'],
-  ['移动镜头', '双指同向拖动'],
-  ['地图', '点按右上角小地图'],
-  ...(RULES.isBuildable ? [['代码碑', '点按']] : []),
-]
 
 /** A meter's bar, as wide as the meter's `--left`. */
 const FILL = 'absolute inset-y-0 left-0 w-(--left) rounded-full'

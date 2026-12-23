@@ -1,0 +1,210 @@
+// How Weat is played, a lesson for each thing one does: what it says to one with a keyboard and a mouse, and to one
+// with a phone; the keys it shows; and what is done, over and over, on its little stage (lessonPlay.ts).
+
+import { gearOf } from './gear'
+import type { Gun } from './guns'
+import { type Script, thing } from './lessonPlay'
+import { NORTH_TURN } from './map'
+
+export type Lesson = {
+  key: string
+  title: string
+  keys: string
+  touch: string
+  /** The keys and the mouse's buttons, row by row as they lie; '': a gap as wide as a key. */
+  caps: string[][]
+  /** What of the screen is shown over the picture. */
+  has: ('bar' | 'bag' | 'stick' | 'jump' | 'attack' | 'map')[]
+  script: Script
+}
+
+/** Between one round of a lesson and the next (s). */
+const AGAIN_S = 1
+const SWING_WAIT_S = 0.75
+/** How far a drag goes, of the picture's width; and how far two fingers are from their middle. */
+const DRAG = 0.24
+const FINGERS = 0.1
+
+const move: Script = function* (t) {
+  t.place([-1, -1], [0, 1])
+  yield 0.5
+  for (const [cap, way] of [['W', [0, 1]], ['D', [1, 0]], ['S', [0, -1]], ['A', [-1, 0]]] as const) {
+    yield* t.go(way, 1, cap)
+    yield 0.12
+  }
+  yield 0.4
+  yield* t.go([1, 0], 0.65, 'D', true)
+  yield 0.3
+  yield* t.go([-1, 0], 0.65, 'A', true)
+  yield AGAIN_S
+}
+
+const jump: Script = function* (t) {
+  t.place([0, -0.4], [0, -1])
+  yield 0.6
+  for (let i = 0; i < 2; i++) {
+    yield* t.press('空格', 'jump', () => t.jump())
+    yield 1
+  }
+  yield 0.4
+}
+
+const attack: Script = function* (t) {
+  t.place([-1.5, 0], [1, 0])
+  t.carry({ 0: thing('bat') })
+  t.haunt([3, 0.6])
+  yield 0.5
+  if (!t.isTouch) yield* t.move(() => t.target, 0.7)
+  for (let i = 0; i < 2; i++) {
+    while (t.farOff > 1.7) {
+      if (!t.isTouch) yield* t.move(() => t.target, 0)
+      yield 0
+    }
+    yield* t.use(() => t.wield())
+    yield SWING_WAIT_S
+  }
+  yield AGAIN_S
+}
+
+const items: Script = function* (t) {
+  t.place([0, 0], [0, -1])
+  t.carry({ 0: thing('bat'), 1: thing('pistol', 1, 10), 2: thing('apple', 3), 3: thing('bandage', 2) })
+  yield 0.8
+  for (const slot of [1, 2]) {
+    yield* t.press(`${slot + 1}`, `${slot}`, () => t.take(slot))
+    yield 0.8
+  }
+  if (!t.isTouch) yield* t.move(t.middle, 0.5)
+  yield* t.use(() => t.put(2, thing('apple', 2)))
+  yield AGAIN_S
+}
+
+const reload: Script = function* (t) {
+  const { holds, reloadS } = gearOf('pistol') as Gun
+  t.place([-2, 0], [1, 0])
+  t.carry({ 0: thing('pistol', 1, 2), 1: thing('pistolRounds', 30) })
+  yield 0.6
+  if (!t.isTouch) yield* t.move(t.middle, 0.5)
+  for (let i = 0; i < 2; i++) {
+    yield* t.use(() => t.wield())
+    yield 0.45
+  }
+  yield 0.5
+  yield* t.press('R', '0', () => t.show({ fillS: reloadS }))
+  yield reloadS - 0.2
+  t.show({ fillS: null })
+  t.put(0, thing('pistol', 1, holds))
+  t.put(1, thing('pistolRounds', 30 - holds))
+  yield AGAIN_S
+}
+
+const pack: Script = function* (t) {
+  t.place([0, 0], [0, -1])
+  t.carry({ 0: thing('bat'), 10: thing('fireAxe'), 12: thing('bandage', 4), 15: thing('water', 2) })
+  yield 0.6
+  yield* t.press('B', 'bag', () => t.show({ panel: 'pack' }))
+  yield 0.5
+  // Dragged to its place.
+  yield* t.move('10', 0.5)
+  t.show({ held: ['左键'], dragged: 10 })
+  yield* t.move('1', 0.8, true)
+  t.swap(10, 1)
+  t.show({ held: [], dragged: null })
+  t.point([t.placeOf('1')], false)
+  yield 0.6
+  if (t.isTouch) {
+    yield* t.move('12', 0.5)
+    t.show({ dragged: 12 })
+    yield* t.move('2', 0.8, true)
+    t.swap(12, 2)
+    t.show({ dragged: null })
+    t.point([t.placeOf('2')], false)
+  } else {
+    yield* t.move('12', 0.5)
+    yield 0.2
+    yield* t.press(['Ctrl', '3'], '12', () => t.swap(12, 2))
+  }
+  yield AGAIN_S
+}
+
+const indoors: Script = function* (t) {
+  t.indoors(4.2, 2.6, 1.5, 1.5)
+  yield 0.6
+  yield* t.walkTo(1.5, 1.55)
+  yield* t.walkTo(1.5, 1.5)
+  t.show({ isNear: true })
+  yield 0.6
+  yield* t.press('F', 'use', () => t.show({ panel: 'store' }))
+  yield 1.8
+}
+
+const camera: Script = function* (t) {
+  t.place([0, 0], [0, -1])
+  yield 0.6
+  const { x, y, w } = t.size
+  const drag = w * DRAG
+  if (!t.isTouch) {
+    t.point([{ x, y }])
+    for (const zoom of [2, 1.1, 1.6]) {
+      t.show({ held: ['滚轮'] })
+      t.stage.setZoom(zoom)
+      yield 0.45
+      t.show({ held: [] })
+      yield 0.25
+    }
+    for (const [cap, way] of [['Q', 1], ['E', -1]] as const) {
+      t.show({ held: [cap] })
+      t.turnKeys = way
+      yield 0.7
+      t.turnKeys = 0
+      t.show({ held: [] })
+      yield 0.35
+    }
+    t.show({ held: ['右键'] })
+    yield* t.during(0.8, (k) => (t.point([{ x: x - drag * k, y }], true), t.lookAside(-drag * k)))
+    yield* t.during(0.8, (k) => (t.point([{ x: x - drag * (1 - k), y }], true), t.lookAside(-drag * (1 - k))))
+    t.show({ held: [] })
+    t.point([{ x, y }])
+    return yield AGAIN_S
+  }
+  /** Two fingers, so far from their middle, on a line turned so far (rad), their middle so far aside (px). */
+  const fingers = (far: number, turn = 0, aside = 0) => {
+    const [a, b] = [Math.cos(turn - 0.6) * far * w, Math.sin(turn - 0.6) * far * w]
+    t.point([{ x: x + aside + a, y: y + b }, { x: x + aside - a, y: y - b }], true)
+  }
+  yield* t.during(0.7, (k) => (fingers(FINGERS * (1 + k)), t.stage.setZoom(1.3 + 0.6 * k)))
+  yield* t.during(0.7, (k) => (fingers(FINGERS * (2 - k)), t.stage.setZoom(1.9 - 0.3 * k)))
+  yield 0.3
+  for (const [from, to] of [[0, 0.8], [0.8, 0]]) yield* t.during(0.8, (k) => (fingers(FINGERS * 1.4, from + (to - from) * k), t.turnTo(NORTH_TURN + from + (to - from) * k)))
+  yield 0.3
+  for (const [from, to] of [[0, -drag], [-drag, 0]]) yield* t.during(0.8, (k) => (fingers(FINGERS, 0, from + (to - from) * k), t.lookAside(from + (to - from) * k)))
+  t.point(null)
+  yield AGAIN_S
+}
+
+const map: Script = function* (t) {
+  t.place([0, 0], [0, -1])
+  yield 0.5
+  yield* t.press('M', 'map', () => t.show({ panel: 'map' }))
+  yield 1.5
+  yield* t.press('M', 'close', () => t.show({ panel: null }))
+  yield 0.4
+  // Turned away, and back to north by the compass.
+  yield* t.during(0.6, (k) => t.turnTo(NORTH_TURN + 1.1 * k))
+  yield 0.2
+  yield* t.move('compass', 0.6)
+  yield* t.click(() => t.faceNorth())
+  yield AGAIN_S
+}
+
+export const LESSONS: Lesson[] = [
+  { key: 'move', title: '行走', keys: '按 W A S D 或方向键行走，同时按住 Shift 疾跑。', touch: '推动左下角的摇杆行走，推到边缘疾跑。', caps: [['W', ''], ['Shift', 'A', 'S', 'D']], has: ['stick'], script: move },
+  { key: 'jump', title: '跳跃', keys: '按空格键跳跃。', touch: '点按跳跃按钮。', caps: [['空格']], has: ['jump', 'attack'], script: jump },
+  { key: 'attack', title: '攻击', keys: '将光标移向目标，点按鼠标左键攻击。', touch: '点按攻击按钮，或点按目标。', caps: [['左键']], has: ['jump', 'attack'], script: attack },
+  { key: 'items', title: '道具', keys: '按 1 至 9 选取道具，点按鼠标左键使用。', touch: '点按道具栏选取道具，点按攻击按钮使用。', caps: [['1', '2', '3', '左键']], has: ['bar', 'attack'], script: items },
+  { key: 'reload', title: '装填', keys: '按 R 装填手中的枪械。', touch: '点按道具栏中手持的枪械。', caps: [['左键', 'R']], has: ['bar', 'attack'], script: reload },
+  { key: 'pack', title: '背包', keys: '按 B 打开背包。拖动道具可移动位置；将光标移到道具上，按 Ctrl 和 1 至 9 可放入道具栏。', touch: '点按背包按钮打开背包，拖动道具可移动位置。', caps: [['B', '左键', 'Ctrl', '3']], has: ['bag'], script: pack },
+  { key: 'indoors', title: '室内', keys: '靠近室内物品时，按 F 使用。', touch: '靠近室内物品时，点按出现的按钮。', caps: [['F']], has: [], script: indoors },
+  { key: 'camera', title: '镜头', keys: '滚动鼠标滚轮缩放。按住 Q 或 E，或按住鼠标中键拖动，可旋转镜头。按住鼠标右键拖动，可移动镜头。', touch: '双指张开或捏合可缩放，转动可旋转镜头，同向拖动可移动镜头。', caps: [['滚轮', 'Q', 'E', '右键']], has: [], script: camera },
+  { key: 'map', title: '地图', keys: '按 M 打开地图。点按指南针，镜头转回正北。', touch: '点按小地图打开地图。点按指南针，镜头转回正北。', caps: [['M', '左键']], has: ['map'], script: map },
+]
