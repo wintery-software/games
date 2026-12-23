@@ -51,7 +51,8 @@ export class WeatArea extends DurableObject<Env> {
       Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), { meta, sheep: await ctx.storage.get('sheep') })
       const land = await landFrom(await env.ASSETS.fetch(`https://assets${LAND_URL}`))
       const last = (meta as { land?: string } | undefined)?.land
-      const was = last && last !== land.id ? await env.ASSETS.fetch(`https://assets/weat/${last}`).then(squaresFrom, () => undefined) : undefined
+      // (Not here any more: the world begins again.)
+      const was = last && last !== land.id ? await env.ASSETS.fetch(`https://assets/weat/${last}`).then(squaresFrom).catch(() => undefined) : undefined
       this.world = new World(sandbox, land, kept, undefined, undefined, was)
       const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
       // (Of another place: asked for anew.)
