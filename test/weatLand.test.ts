@@ -9,31 +9,37 @@ import { expect, test } from 'vitest'
 import { CHUNKS, Grid, HEIGHT, SIZE } from '@/weat/grid'
 import { kindOf } from '@/weat/kinds'
 import { LAND_URL, readLand } from '@/weat/land'
+import { solidsOf } from '@/weat/solids'
 import { floorAt, isBlockedAt } from '@/weat/walk'
 
 const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
 const CLIMB = 1.01
 const DROP = 3
 
-/** Everywhere one can stand, cell by cell, from a place: (x, z) and twice the height, as one number; `isIn`: only there. */
-function walked(grid: Grid, { x, z }: { x: number; z: number } = land.birthplace, climb = CLIMB, drop = DROP, isIn = (x: number, z: number) => x > 0 && z > 0 && x < SIZE && z < SIZE) {
+/** Everywhere one can stand, from a place, in steps of so much: the cells (x, z) and twice the height, as one number each; `isIn`: only there. */
+function walked(grid: Grid, { x, z }: { x: number; z: number } = land.birthplace, climb = CLIMB, drop = DROP, isIn = (x: number, z: number) => x > 0 && z > 0 && x < SIZE && z < SIZE, step = 1) {
+  const n = SIZE / step
+  const been = new Set<number>()
   const seen = new Set<number>()
-  const next: number[] = []
-  const come = (x: number, y: number, z: number) => {
-    const at = (x * SIZE + z) * HEIGHT * 2 + Math.round(y * 2)
-    if (!seen.has(at)) seen.add(at), next.push(at)
+  // (As high as one truly stands: a tread is less than half a cell.)
+  const next: [i: number, y: number, k: number][] = []
+  const come = (i: number, y: number, k: number) => {
+    const at = (i * n + k) * HEIGHT * 2 + Math.round(y * 2)
+    if (been.has(at)) return
+    been.add(at)
+    seen.add((Math.floor(i * step) * SIZE + Math.floor(k * step)) * HEIGHT * 2 + Math.round(y * 2))
+    next.push([i, y, k])
   }
-  come(Math.floor(x), grid.floorUnder(x, z, HEIGHT), Math.floor(z))
+  come(Math.floor(x / step), grid.floorUnder(x, z, HEIGHT), Math.floor(z / step))
   while (next.length) {
-    const at = next.pop()!
-    const [y, column] = [(at % (HEIGHT * 2)) / 2, Math.floor(at / HEIGHT / 2)]
-    const [x, z] = [Math.floor(column / SIZE) + 0.5, (column % SIZE) + 0.5]
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const [nx, nz] = [x + dx, z + dz]
+    const [i, y, k] = next.pop()!
+    const [x, z] = [(i + 0.5) * step, (k + 0.5) * step]
+    for (const [di, dk] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const [nx, nz] = [x + di * step, z + dk * step]
       if (!isIn(nx, nz)) continue
       const isUp = isBlockedAt(grid, [], nx, y, nz)
       const to = floorAt(grid, [], nx, nz, isUp ? y + climb : y).y
-      if (isUp ? to > y && !isBlockedAt(grid, [], nx, to, nz) && !isBlockedAt(grid, [], x, to, z) : y - to <= drop) come(nx - 0.5, to, nz - 0.5)
+      if (isUp ? to > y && !isBlockedAt(grid, [], nx, to, nz) && !isBlockedAt(grid, [], x, to, z) : y - to <= drop) come(i + di, to, k + dk)
     }
   }
   return seen
@@ -51,14 +57,17 @@ test('is whole, and all of it is reached on foot', () => {
 }, 30_000)
 
 test('has a way under the railway, walked by its stairs and by its ramps, with no jump or climb', () => {
-  const grid = new Grid(land.chunk)
+  const grid = new Grid(land.chunk, solidsOf(land))
   const [station, platform, road, under] = [[503.5, 853.5], [502.5, 825.5], [416.5, 797.5], [484.5, 840.5]]
   const isThere = (seen: Set<number>, [x, z]: number[], isDown = false) => [...seen].some((at) => Math.floor(at / HEIGHT / 2) === Math.floor(x) * SIZE + Math.floor(z) && (at % (HEIGHT * 2)) / 2 < 14 === isDown)
   // (Not over the tracks: nowhere between them but in it.)
   const isWay = (x: number, z: number) => x > 412 && x < 506 && ((z > 850 && z < 866) || (z > 821 && z < 830) || (z > 791 && z < 802) || (x > 482 && x < 487 && z > 790 && z < 866 && grid.floorUnder(x, z, 14) < 14))
   const isStair = (x: number, z: number) => x > 490 && x < 500 && ((z > 852 && z < 855.5) || (z > 824.3 && z < 827))
-  for (const isIn of [isWay, (x: number, z: number) => isWay(x, z) && !isStair(x, z)]) {
-    const seen = walked(grid, { x: station[0], z: station[1] }, 0.51, 0.51, isIn)
+  // (Across each of the two ramps, near its top.)
+  const isRamp = (x: number, z: number) => x > 494 && x < 498 && ((z > 856.5 && z < 866) || (z > 821 && z < 824.3))
+  for (const isShut of [isRamp, isStair]) {
+    const isIn = (x: number, z: number) => isWay(x, z) && !isShut(x, z)
+    const seen = walked(grid, { x: station[0], z: station[1] }, 0.51, 0.51, isIn, 0.25)
     for (const [place, isDown] of [[under, true], [platform, false], [road, false]] as const) expect([place, isThere(seen, place, isDown)]).toEqual([place, true])
   }
 })

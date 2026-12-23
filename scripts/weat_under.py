@@ -381,7 +381,8 @@ def treads(fine, parts, top, owner):
         for x, y in ys.items():
             s = (x, math.ceil(y) - 1, row)
             rise = ys.get(x + 1, y) - y
-            fine.box(x + 0.02, mid, y - 0.02, 0.07, z1 - z0 - 0.02, 0.035, 'trimYellow', 0, s)
+            # (Paint, not a box: a box on the edge would make the step too high for a stride.)
+            fine.slope(box(x, z0 + 0.01, x + 0.09, z1 - 0.01), lambda u, v, y=y: (u, y + 0.015, v), 'trimYellow', lambda X, Z, s=s: s, (0, 1, 0), grid=1)
             for k in range(1, 3 if rise > 0.1 else 1):
                 w = 1 - k / 3
                 fine.box(x + 1 - w / 2, mid, y, w, z1 - z0 - 0.02, rise * k / 3, 'walk', 0, s)
