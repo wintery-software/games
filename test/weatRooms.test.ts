@@ -140,7 +140,8 @@ describe('every room', () => {
   })
   test('has a building, known by one name', () => {
     expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length)
-    for (const p of PLACES) expect(ROOMS[p.room]).toBeDefined()
+    // (Of a store that is shut there is no room, and no way in.)
+    for (const p of PLACES) expect(!!planOf(p.id), p.id).toBe(!p.isShut)
   })
 })
 
