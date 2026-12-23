@@ -79,8 +79,6 @@ export const PUT = [
   { kind: 'barrier', x: 158.9, z: 590.9, turn: 2.36 }, { kind: 'barrier', x: 156.6, z: 588.7, turn: 2.3 }, { kind: 'barrier', x: 161.2, z: 593.2, turn: 2.42 },
   { kind: 'wire', x: 159.2, z: 588.4, turn: 2.36 }, { kind: 'wire', x: 161.6, z: 590.7, turn: 2.36 },
   { kind: 'sign', x: 162.4, z: 587.6, turn: 2.36 },
-  // Marshalls: what came down as it burnt.
-  { kind: 'rubble', x: 391.8, z: 507.6, turn: 0.1 }, { kind: 'bricks', x: 388.9, z: 507, turn: 0 }, { kind: 'ash', x: 392, z: 505.4, turn: 0 }, { kind: 'glass', x: 387, z: 507.8, turn: 0 },
 ] as const satisfies readonly { kind: StandKind | SpillKind; x: number; z: number; turn: number }[]
 
 /** Where a line was held across a street: its middle, and the way the street goes there (rad, from +z towards +x). `kind`: who held it. */
@@ -119,8 +117,6 @@ export const SHELLS = [
 export const BURNT = [
   { x: 572, z: 501.5, r: 12, from: 4, high: 16 }, { x: 611, z: 517, r: 13, from: 0, high: 15 }, { x: 604, z: 478, r: 11, from: 3, high: 12 }, { x: 505, z: 501.5, r: 10, from: 6, high: 10 },
   { x: 288, z: 905, r: 13, from: 0, high: 9 }, { x: 330, z: 920, r: 12, from: 0, high: 9 },
-  // Marshalls.
-  { x: 391.5, z: 509.6, r: 15, from: 0, high: 12 },
 ] as const
 
 /** What still burns so that its smoke is seen streets away: a wreck, a store, a roof. */
