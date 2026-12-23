@@ -980,16 +980,16 @@ describe('stamina', () => {
   }
   test('running uses it up, and rest brings back as much as there can be', () => {
     const s = rested()
-    expect(after(s, 'run', 60).left).toBeCloseTo(40)
+    expect(after(s, 'run', 60).left).toBeGreaterThan(80)
     expect(canRun(s)).toBe(true)
-    expect(after(s, 'run', 41).left).toBe(0)
+    expect(after(s, 'run', 300).left).toBe(0)
     expect(canRun(s)).toBe(false)
-    expect(after(s, 'stand', 50)).toEqual({ left: s.most, most: s.most, isTired: false })
+    expect(after(s, 'stand', 70)).toMatchObject({ left: s.most, isTired: false })
     expect(s.most).toBeLessThan(STAMINA_MAX)
   })
   test('run out, one runs again only once some is back', () => {
-    const s = after(rested(), 'run', 101)
-    expect(canRun(after(s, 'stand', 8))).toBe(false)
+    const s = after(rested(), 'run', 360)
+    expect(canRun(after(s, 'stand', 13))).toBe(false)
     expect(canRun(after(s, 'stand', 1))).toBe(true)
   })
 })

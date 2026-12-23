@@ -8,9 +8,9 @@
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { EFFECT_KINDS, effectOf, give, isLame, restOf, type EffectKind, type Effects, type Spans } from './effectKinds'
 import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearOf, gunAt, HAND_SLOTS, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
+import { groundOf } from './fine'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
-import { withAidStation } from './aidStation'
 import { carry } from './carry'
 import { CLOTHES, coverOf, guardOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
@@ -18,14 +18,15 @@ import { newStore, type HomeKept } from './home'
 import { Horde, isZombieKind, type Prey } from './horde'
 import { Indoors, type InRoom, type KeptIn } from './indoors'
 import { Traffic } from './traffic'
-import { bareLand, type Land } from './land'
+import type { Land } from './land'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
 import { canReach } from './reach'
 import type { Turn } from './sandbox'
 import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, type GroundReader, type Pit, type Scar } from './scar'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
-import { addStamina, canRun, rested, spend, strain, type Gait, type Stamina } from './stamina'
+import { survivorsLand } from './shut'
+import { addStamina, canRun, rested, resumed, spend, strain, type Gait, type Stamina } from './stamina'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { FAIR, type Weather } from './weather'
@@ -135,6 +136,7 @@ export type Kept = Record<string, unknown>
 
 /** How far off one is put who cannot stand where they were (cells). */
 const NEAR_MOST = 12
+const OUTDOORS_MOST = 90
 const newLife = (): Life => ({ s: 0, dug: 0, put: 0, felled: 0, slain: 0, coins: 0 })
 const round = (v: number) => Math.round(v * 100) / 100
 const isSlot = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < PACK_SLOTS
@@ -188,7 +190,7 @@ export class World {
     was?: (c: number) => Uint16Array,
     readonly rules: Rules = RULES,
   ) {
-    const land = (this.land = rules.isBuildable ? made : withAidStation(bareLand(made)))
+    const land = (this.land = rules.isBuildable ? made : survivorsLand(made))
     this.horde = new Horde({
       grid: () => this.grid,
       roads: land.roads,
@@ -344,14 +346,17 @@ export class World {
     const was = this.players.get(id)
     if (was) {
       was.isNew = false
+      // (As the dev panel of a page just opened has them: one come back asks for its own again.)
+      Object.assign(was, { isSafe: false, isTireless: false, pace: 1 })
       if (was.isDown) this.rise(was)
       return was
     }
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
     const isNew = !kept
     const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
-    const p: Here = { inside: null, flat: kept?.flat ?? null, store: kept?.store ?? newStore(), id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, reload: null, usedAt: -99, sparedUntil: this.time + SPARED_S, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, spans: kept?.spans ?? {}, stamina: { ...rested(), ...kept?.stamina }, worn: kept?.worn ?? {} }
+    const p: Here = { inside: null, flat: kept?.flat ?? null, store: kept?.store ?? newStore(), id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, reload: null, usedAt: -99, sparedUntil: this.time + SPARED_S, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, spans: kept?.spans ?? {}, stamina: resumed(kept?.stamina), worn: kept?.worn ?? {} }
     // (Built on since, or the land made again: as near to where they were as they can stand.)
+    if (kept && kept.land !== this.land.id) Object.assign(p, this.outdoors(p))
     if (kept?.land !== this.land.id || this.isIn(p.x, p.y, p.z)) Object.assign(p, this.nearTo(p))
     p.fallFrom = p.y
     this.players.set(id, p)
@@ -385,6 +390,21 @@ export class World {
           }
         }
     return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
+  }
+  /** For what was somewhere before the land was made again: there, or, where that is in a building now shut (shut.ts), the nearest place on the ground outside. */
+  private outdoors({ x, y, z }: Point): Point {
+    const isRoofed = (x: number, y: number, z: number) => this.grid.floorUnder(x, z, HEIGHT) > y + PLAYER_H
+    if (this.rules.isBuildable || !isRoofed(x, y, z)) return { x, y, z }
+    for (let r = 1; r <= OUTDOORS_MOST; r++)
+      for (let dx = -r; dx <= r; dx++)
+        for (let dz = -r; dz <= r; dz += Math.abs(dx) === r ? 1 : 2 * r) {
+          const [nx, nz] = [Math.floor(x) + dx + 0.5, Math.floor(z) + dz + 0.5]
+          if (nx < 1 || nz < 1 || nx > SIZE - 1 || nz > SIZE - 1) continue
+          const ground = groundOf(this.land.fineOf(chunkOf(nx, nz)))
+          const floor = this.grid.floorUnder(nx, nz, HEIGHT)
+          if (ground && Math.abs(floor - ground) < 1.5 && !this.isIn(nx, floor, nz)) return { x: nx, y: floor, z: nz }
+        }
+    return { x, y, z }
   }
   /** Where a player comes in, and is up again after a fall. */
   private homeOf({ home }: Pick<Here, 'home'>) {
@@ -719,7 +739,9 @@ export class World {
   }
   /** Something kept, on the ground again where it lay. */
   private relay(id: number, { stack, x, y, z, until, of }: LyingKept, isSameLand: boolean) {
-    this.drops.set(id, { id, kind: stack.kind, n: stack.n, x, y: isSameLand ? y : round(this.grid.floorUnder(x, z, y + 1)), z, stack, until, from: 0, of })
+    const at = isSameLand ? { x, y, z } : this.outdoors({ x, y, z })
+    this.drops.set(id, { id, kind: stack.kind, n: stack.n, x: round(at.x), y: isSameLand ? y : round(this.grid.floorUnder(at.x, at.z, at.y + 1)), z: round(at.z), stack, until, from: 0, of })
+    if (!isSameLand) this.dirty.add(`drop:${id}`)
   }
   /** All that is on someone who falls, what they wear too, on the ground round where they are (in a room, outside its door), for whoever comes for it; they have what one begins with. What they keep at home stays there. */
   private spill(p: Here) {

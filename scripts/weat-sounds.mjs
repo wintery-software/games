@@ -76,7 +76,6 @@ const CLIPS = {
   slain: many('mud', 'mud_03*.8', 'mud_05*.8', 'mud_04*.85'),
   spit: many('water', 'slime_04', 'slime_06'),
   burst: many('water', 'slime_09*.6', 'slime_13*.6'),
-  pick: many('sfx2', 'sfx100v2_items_01*.8', 'sfx100v2_items_02*.8'),
   coins: many('sfx', 'key_open_01*.8', 'key_open_02*.8'),
   eat: many('sfx', 'paper_01', 'paper_02'),
   treat: many('sfx', 'paper_03*.85', 'paper_04*.85'),
@@ -105,6 +104,9 @@ const LAYERED = {
   'step-wood': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_wood_00${i}`, 1], [`sfx2/sfx100v2_footstep_wood_0${(i % 4) + 1}*.9`, 0.35, 0.004]]),
   'step-metal': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_concrete_00${i}*.85`, 1], [`impact/impact_plate_light_00${i}*.7`, 0.4]]),
   'step-glass': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_concrete_00${i}*1.1`, 1], [`impact/impact_glass_light_00${i}*.7`, 0.2]]),
+
+  // A thing picked up: a dull knock, low and short. (The user's wish, 2026-12-22: many at once are never sharp.)
+  pick: [0, 1, 2, 3, 4].map((i) => [[`impact/impact_wood_medium_00${i}@0-.2`, 1], [`impact/impact_wood_heavy_00${i}@0-.2`, 0.45]]),
 
   // A blade: only the air it parts; and as it strikes, itself, the blow and the flesh. (The user's choice, 2026-12-22.)
   'swing-blade': ['1.25', '1.4', '1.1'].map((rate) => [[`sfx2/sfx100v2_air_03@0-.28*${rate}`, 1]]),
