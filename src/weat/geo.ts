@@ -23,9 +23,6 @@ const TO_LATITUDE = [2 * N - (2 / 3) * N ** 2 - 2 * N ** 3, (7 / 3) * N ** 2 - (
 const RAD = Math.PI / 180
 const [COS, SIN] = [Math.cos(TURN_DEG * RAD), Math.sin(TURN_DEG * RAD)]
 
-/** The camera's turn (turning.ts) at which the earth's north is straight up in the picture. */
-export const NORTH_TURN = TURN_DEG * RAD - Math.PI / 4
-
 export type LatLon = { lat: number; lon: number }
 
 /** So far east and so far south, along the world's x and z. */

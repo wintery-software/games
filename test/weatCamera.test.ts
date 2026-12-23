@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { Fingers } from '../src/weat/fingers'
-import { NORTH_TURN, turned } from '../src/weat/geo'
+import { turned } from '../src/weat/geo'
+import { NORTH_UP } from '../src/weat/map'
 import { Turning } from '../src/weat/turning'
 
 const DEG = Math.PI / 180
@@ -53,11 +54,10 @@ describe('the camera turning', () => {
     expect(t.at).toBeCloseTo(360 * DEG, 6)
     expect(most).toBeLessThan(2 * DEG)
   })
-  it('has the north up at NORTH_TURN', () => {
-    const way = Math.PI / 4 + NORTH_TURN
+  it('has the north up, facing it', () => {
     const [x, z] = turned(0, -1)
-    expect(-Math.sin(way)).toBeCloseTo(x, 9)
-    expect(-Math.cos(way)).toBeCloseTo(z, 9)
+    expect(-Math.sin(NORTH_UP)).toBeCloseTo(x, 9)
+    expect(-Math.cos(NORTH_UP)).toBeCloseTo(z, 9)
   })
 })
 

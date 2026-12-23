@@ -6,17 +6,19 @@ import type { Cause, DevAsk, FromWorld, Life, News, Own, TabletInfo, ToWorld } f
 import { OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { Fingers } from './fingers'
-import { chunkOf, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, isInside, placeOf, SIZE, unpackChunk } from './grid'
+import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, isInside, placeOf, SIZE, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
 import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, treeOf, type Facing, type Shape } from './kinds'
 import { LAND_URL, landFrom, type Land } from './land'
-import { type LatLon, NORTH_TURN, toLatLon, toWorld } from './geo'
+import { LandMap, NORTH_UP } from './map'
+import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel } from './stage'
 import { tonesOf } from './model'
 import { canRun, rested, spend, type Stamina } from './stamina'
 import { CHEST_H, floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { FIRST_WAY } from './turning'
 import { dayAt, minutesAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
@@ -79,6 +81,10 @@ const FORGET_FAR = 260
 const HELD_MAX = 700
 const ASK_AGAIN_MS = 4000
 const ASK_MAX = 64
+/** What has changed is asked for to be on the map, too, so far round the player (units), or everywhere while the whole map is open: so often (ms). The map is drawn for so long at most in a frame (ms). */
+const MAP_NEAR = 110
+const MAP_ASK_EVERY_MS = 250
+const MAP_DRAW_MS = 2
 /** How fast a step up is risen to, and the pose of a jump taken (1/s). */
 const RISE_K = 14
 const LEAP_K = 18
@@ -121,6 +127,12 @@ export class Play {
   private land: Land | null = null
   private landing: Promise<Land>
   private grid = new Grid(() => null)
+  /** The area from above, as it is known, on a canvas a pixel to a cell. */
+  readonly mapCanvas = document.createElement('canvas')
+  readonly map: LandMap
+  /** The whole of it is looked at. */
+  isMapOpen = false
+  private mapAskedAt = 0
   /** The squares that are not as the land began: null until what they are now has come. When each was asked for (ms), and those to ask for. */
   private changed = new Map<number, Uint8Array | null>()
   private askedAt = new Map<number, number>()
@@ -190,6 +202,9 @@ export class Play {
     area: string = FIRST_AREA,
   ) {
     this.stage = new Stage(canvas, this.grid)
+    this.mapCanvas.width = this.mapCanvas.height = SIZE
+    const sheet = this.mapCanvas.getContext('2d')!
+    this.map = new LandMap(this.cellsKnown, (c) => this.land?.linesOf(c) ?? [], (pixels, x, z) => sheet.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z))
     this.landing = fetch(LAND_URL).then(landFrom)
     this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
     this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), (isUp) => hears.shown({ isUp }))
@@ -264,6 +279,7 @@ export class Play {
       return null
     })
     this.stage.setGrid(this.grid, land)
+    this.map.touchAll(m.you.x, m.you.z)
     this.time = m.time
     this.aheadMs = m.now - Date.now()
     this.getUp()
@@ -297,7 +313,7 @@ export class Play {
         if (b) Object.assign(b, { tx: x, ty: y, tz: z })
       }
     } else if (m.t === 'land') {
-      for (const [c, cells] of m.chunks) this.changed.set(c, fromText(cells)), this.askedAt.delete(c)
+      for (const [c, cells] of m.chunks) this.changed.set(c, fromText(cells)), this.askedAt.delete(c), this.map.touchSquare(c)
     } else if (m.t === 'own') {
       const { t: _t, ...own } = m
       this.own = own
@@ -328,6 +344,7 @@ export class Play {
         this.grid.set(x, y, z, cell)
         this.changed.set(c, null)
         this.stage.touch(x, z)
+        this.map.touch(x, z)
         if (was && !cell && n.cells.length < 6) this.stage.effects.break(was, x + 0.5, y + 0.2, z + 0.5, 12), this.sound(`break-${stuffOf(was)}`, x, y, z)
         else if (cell && !isGrowth(kindOf(cell)) && (!was || isGrowth(kindOf(was)))) this.sound(`put-${stuffOf(cell)}`, x, y, z)
       }
@@ -540,7 +557,7 @@ export class Play {
   }
   /** Turns the camera until the earth's north is straight up. */
   faceNorth() {
-    this.stage.turning.face(NORTH_TURN)
+    this.stage.turning.face(NORTH_UP - FIRST_WAY)
   }
   /** Moves the camera to look elsewhere: the ground goes along with a drag so far (px). */
   private moveCamera(x: number, y: number) {
@@ -998,6 +1015,7 @@ export class Play {
     if (!isFallen && Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 12) Object.assign(this.seen, { x: me.x, y: me.y, z: me.z }), (this.aside = { x: 0, z: 0 })
     if (!isFallen) this.seen = { x: toward(this.seen.x, me.x, eye), y: toward(this.seen.y, me.y, 1 - Math.exp(-dt * 5)), z: toward(this.seen.z, me.z, eye) }
     if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
+    this.askForMap(now)
     this.askLand(now)
     // Moved aside, it comes back as they go on.
     if (isMoving || !me.isGrounded) this.isBack = true
@@ -1013,6 +1031,29 @@ export class Play {
     if (!this.isDrawn && this.stage.isWhole) {
       this.isDrawn = true
       dispatchEvent(new CustomEvent('scene-ready', { detail: this.canvas }))
+    }
+    if (this.isDrawn) this.map.renew(MAP_DRAW_MS)
+  }
+
+  /** Where the player is, the way they face, and how far the camera is turned; null before the world is there. */
+  where() {
+    return this.me && { x: this.me.x, z: this.me.z, facing: this.me.facing, turn: this.stage.turning.at }
+  }
+  /** A square as it is, as far as is known here; as the land began, while what it is now has not come. */
+  private cellsKnown = (c: number): Uint16Array => {
+    if (this.grid.has(c)) return this.grid.chunk(c)!
+    const packed = this.changed.get(c)
+    return packed ? unpackChunk(packed) : (this.land?.chunk(c) ?? new Uint16Array(CHUNK_CELLS))
+  }
+  /** What has changed and is not known, wanted for the map. */
+  private askForMap(now: number) {
+    if (now - this.mapAskedAt < MAP_ASK_EVERY_MS) return
+    this.mapAskedAt = now
+    const me = this.me!
+    for (const [c, packed] of this.changed) {
+      if (packed || this.grid.has(c)) continue
+      const [x, z] = cornerOf(c)
+      if (this.isMapOpen || Math.hypot(x + CHUNK / 2 - me.x, z + CHUNK / 2 - me.z) < MAP_NEAR) this.wanted.add(c)
     }
   }
 

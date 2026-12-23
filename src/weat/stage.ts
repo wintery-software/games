@@ -18,7 +18,7 @@ import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemMod
 import { boundsOf, type Piece } from './machine'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
-import { Turning } from './turning'
+import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
 
 const TUNED = weatTuning.values
@@ -42,8 +42,6 @@ const LEAVE = 56
 const CROWN_FAR = 34
 
 const RAISED = Math.PI / 6
-/** Which way round the camera stands before it is turned, from +z toward +x. */
-const FIRST_WAY = Math.PI / 4
 /** From an item to where its own picture is taken from. */
 const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED), Math.cos(RAISED) * Math.SQRT1_2)
 /** How much farther off the foot of what is in the picture may be, for each unit it is tall. */

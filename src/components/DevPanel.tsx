@@ -25,6 +25,8 @@ type Point = { x: number; y: number }
 // Where the panel was left on this device, once it has been dragged; until then it keeps its place under the
 // game bar on the right.
 const STORAGE_KEY = 'games:dev-panel'
+/** Where it is until it is dragged. */
+const AT = '[--dev-top:calc(env(safe-area-inset-top)+64px)] right-2'
 /** How far a press must move before it is a drag rather than a tap that opens or closes the panel. */
 const DRAG_PX = 4
 /** The gap kept between the panel and the edges of the screen (and its notch and home bar). */
@@ -67,7 +69,7 @@ const sameConfig = (a: DevConfig, b: DevConfig) => {
 export default memo(DevPanel, (a, b) => sameConfig(a.config, b.config))
 
 function DevPanel({ config }: { config: DevConfig }) {
-  const { tunables, actions = [], sections, without = [] } = config
+  const { tunables, actions = [], sections, without = [], at = AT } = config
   const [open, setOpen] = useState(false)
   const [values, setValues] = useState(() => read(tunables))
   const [, setSaved] = useState(0)
@@ -192,8 +194,8 @@ function DevPanel({ config }: { config: DevConfig }) {
       ref={panel}
       // shadcn/ui, dark: not a game's screen. Opaque, with no blur or shadow, and contained, so that what changes in it
       // is drawn again alone over the 3D scene.
-      className={`shadcn dark fixed z-[60] flex w-[min(320px,calc(100vw-16px))] flex-col rounded-xl border bg-card text-sm text-card-foreground [contain:layout_paint] ${pos ? '' : 'top-[calc(env(safe-area-inset-top)+64px)] right-2'}`}
-      style={pos ? place(pos) : { maxHeight: `calc(100dvh - env(safe-area-inset-top) - 64px - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }}
+      className={`shadcn dark fixed z-[60] flex w-[min(320px,calc(100vw-16px))] flex-col rounded-xl border bg-card text-sm text-card-foreground [contain:layout_paint] ${pos ? '' : `top-(--dev-top) ${at}`}`}
+      style={pos ? place(pos) : { maxHeight: `calc(100dvh - var(--dev-top) - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }}
       // The game's keys (arrows nudge the aim) stay off while a slider has them.
       onKeyDown={(e) => e.stopPropagation()}
       onKeyUp={(e) => e.stopPropagation()}

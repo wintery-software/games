@@ -9,7 +9,6 @@ import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PACE_MAX } from '@/weat/day'
 import { SIZE } from '@/weat/grid'
-import { drawMap } from '@/weat/map'
 import type { Play } from '@/weat/play'
 import { WEATHER_KEYS, WEATHERS, type WeatherKind } from '@/weat/weather'
 
@@ -154,12 +153,8 @@ function MapSection({ play, state, act }: { play: Play; state: State; act: (what
   const [use, setUse] = useState<'go' | 'look'>('go')
   const land = play.whole
   useEffect(() => {
-    let isGone = false
-    if (land) void drawMap(land, canvas.current!, () => isGone)
-    return () => {
-      isGone = true
-    }
-  }, [land])
+    canvas.current!.getContext('2d')!.drawImage(play.mapCanvas, 0, 0)
+  }, [play, play.map.version])
   const to = (x: number, z: number) => act(() => (use === 'go' ? play.ask({ do: 'go', x, z }) : (play.look = { x, z })))
   const dot = (key: string, at: { x: number; z: number }, className: string) => (
     <span key={key} className={`pointer-events-none absolute size-2.5 -translate-1/2 rounded-full border-2 border-white ${className}`} style={{ left: `${(at.x / SIZE) * 100}%`, top: `${(at.z / SIZE) * 100}%` }} />
@@ -191,7 +186,7 @@ function MapSection({ play, state, act }: { play: Play; state: State; act: (what
           to(x, z)
         }}
       >
-        <canvas ref={canvas} className="size-full" />
+        <canvas ref={canvas} width={SIZE} height={SIZE} className="size-full" />
         {state.others.map((p) => dot(p.id, p, 'bg-slate-500'))}
         {state.look && dot('look', state.look, 'bg-amber-500')}
         {dot('me', state.at, 'bg-sky-500')}

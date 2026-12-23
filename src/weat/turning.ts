@@ -2,6 +2,9 @@
 // itself, to a way asked for. Angles in radians: 0 is the way the world is first seen, and as it grows the picture
 // turns clockwise.
 
+/** Which way round the camera stands at 0, from +z toward +x. */
+export const FIRST_WAY = Math.PI / 4
+
 const QUARTER = Math.PI / 2
 /** How fast a key turns it (rad/s), how soon it is at that speed, and at rest (1/s), and how closely it follows what turns it (1/s). */
 const SPIN_V = 2.1
