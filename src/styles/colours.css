@@ -42,6 +42,7 @@
   --health-lost: var(--color-red-100);
   --stamina: var(--color-amber-400);
   --stamina-icon: var(--color-amber-300);
+  --experience: var(--color-sky-300);
   --vehicle: var(--color-slate-300);
   --fuel: var(--color-sky-400);
   --unworn: var(--color-emerald-500);
@@ -113,6 +114,7 @@
   --color-health-lost: var(--health-lost);
   --color-stamina: var(--stamina);
   --color-stamina-icon: var(--stamina-icon);
+  --color-experience: var(--experience);
   --color-vehicle: var(--vehicle);
   --color-fuel: var(--fuel);
   --color-unworn: var(--unworn);

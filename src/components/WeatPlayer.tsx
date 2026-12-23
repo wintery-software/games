@@ -86,7 +86,7 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
       <div className="flex flex-col items-center gap-3">
         {chosen ? <Attribute kind={chosen} {...{ of, own, play }} /> : <WornSlots play={play} of={'id' in of ? of.id : undefined} worn={of.worn} on={null} pictureOf={pictureOf} />}
         <EffectIcons own={of} className="w-48 justify-center" />
-        <Level {...{ of, own, play }} />
+        {own ? <Reset own={own} play={play} /> : <Level of={of} />}
       </div>
       <div className="flex min-w-0 flex-col gap-3 max-sm:gap-2 landscape-phone:gap-2">
         <div className="grid grid-cols-4 gap-2">
@@ -120,27 +120,32 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
   )
 }
 
-/** Their level, and how far they are to the next; at home, the way to have all their points back. */
-function Level({ of, own, play }: { of: Sheet; own?: Own; play: Play }) {
+/** Another's level, and how far they are to the next. (One's own is always on the screen: Weat.tsx.) */
+function Level({ of }: { of: Sheet }) {
   const { level, into, need } = levelOf(of.xp)
-  const cost = resetCost(of.points)
   return (
-    <>
-      <div className="flex w-48 flex-col gap-1.5">
-        <div className="flex items-baseline justify-between">
-          <span className={NAME}><span className={WORDS}>等级</span> {level}</span>
-          {need > 0 && <span className={cn(NOTE, VALUE)}>{into} / {need}</span>}
-        </div>
-        <div role="meter" aria-label="经验" aria-valuemin={0} aria-valuemax={need || 1} aria-valuenow={need ? into : 1} className={cn(BAR, 'h-1.5')}>
-          <div className="h-full bg-highlight" style={{ width: `${need ? (into / need) * 100 : 100}%` }} />
-        </div>
+    <div className="flex w-48 flex-col gap-1.5">
+      <div className="flex items-baseline justify-between">
+        <span className={NAME}><span className={WORDS}>等级</span> {level}</span>
+        {need > 0 && <span className={cn(NOTE, VALUE)}>{into} / {need}</span>}
       </div>
-      {own && play.isHome && cost > 0 && (
-        <GlassButton size="md" className="w-48 gap-2" disabled={own.coins < cost} onClick={() => play.resetPoints()}>
-          重置 <Coins n={cost} />
-        </GlassButton>
-      )}
-    </>
+      <div role="meter" aria-label="经验" aria-valuemin={0} aria-valuemax={need || 1} aria-valuenow={need ? into : 1} className={cn(BAR, 'h-1.5')}>
+        <div className="h-full bg-highlight" style={{ width: `${need ? (into / need) * 100 : 100}%` }} />
+      </div>
+    </div>
+  )
+}
+
+/** At home, the way to have all their points back. */
+function Reset({ own, play }: { own: Own; play: Play }) {
+  const cost = resetCost(own.points)
+  return (
+    play.isHome &&
+    cost > 0 && (
+      <GlassButton size="md" className="w-48 gap-2" disabled={own.coins < cost} onClick={() => play.resetPoints()}>
+        重置 <Coins n={cost} />
+      </GlassButton>
+    )
   )
 }
 
