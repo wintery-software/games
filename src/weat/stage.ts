@@ -34,6 +34,7 @@ import { buildRoom, WALL_WAYS } from './roomModel'
 import type { RoomPlan, Side } from './rooms'
 import { struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
+import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
@@ -308,6 +309,7 @@ export class Stage {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
+      if (isLand) (s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SOIL_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoil = soil;')), (s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SOIL_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SOILED}`))
       if (isLands && !isLand) for (const k of ['vertexShader', 'fragmentShader'] as const) s[k] = s[k].replace('#include <common>', `#include <common>\n${k === 'vertexShader' ? 'attribute vec2 stem;' : ''} varying vec2 vStem;`)
       if (isLands && !isLand) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStem = stem;')
       if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')
@@ -421,7 +423,7 @@ export class Stage {
     const isPut = (c: number) => {
       if ((this.chunks.has(c) && !this.stale.has(c)) || !isKnown(c)) return false
       this.stale.delete(c)
-      this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c), this.land?.fineOf(c), this.tones, this.land && { chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: this.scarOf }, this.land?.standsOf?.(c)))
+      this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c), this.land?.fineOf(c), this.tones, this.land && { chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: this.scarOf }, this.land?.standsOf?.(c), this.land?.grimeOf?.(c)))
       const fires = this.land?.firesOf?.(c)
       if (fires?.length) this.burning.set(c, fires)
       this.cover(c)

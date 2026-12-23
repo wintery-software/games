@@ -35,6 +35,7 @@ const STEEL = '#4b4d4f'
 const CHAR = '#2a2523'
 const RUST = ['#5e3a28', '#6f4630', '#4a3228'] as const
 const ASH = '#8b8781'
+const DUST = '#6a6255'
 /** The shut lid of its trunk and its hood are so thick. */
 const PANEL_T = 0.05
 const FLOOR_Y = 0.3
@@ -53,7 +54,8 @@ export function wreck(b: Builder, look: number, harm: Harm = {}) {
   const glass = { front: 0, back: 0, left: 0, right: 0, ...harm.glass }
   const { w, l, h, from: rear } = sizeOf(look)
   const isTall = isTallCar(look)
-  const paint = CAR_COLOURS[(look % BODIES) % CAR_COLOURS.length]
+  // (It has stood there since: dust, and what came down on it.)
+  const paint = mix(CAR_COLOURS[(look % BODIES) % CAR_COLOURS.length], DUST, b.span(0.3, 0.65))
   // (A burnt one is no one colour: bare steel gone to rust, char and ash.)
   const c = () => (isBurnt ? mix(b.pick(RUST), b.pick([CHAR, CHAR, ASH]), b.span(0.15, 0.75)) : mix(paint, CHAR, burnt))
   const [half, end] = [w / 2, l / 2]

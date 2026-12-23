@@ -22,7 +22,7 @@ const RUST = ['#6d4530', '#5a3a2a', '#7c5238'] as const
 const BRICK = ['#8a4a38', '#7a4031', '#9a5a45', '#9d978a', '#85807a'] as const
 const CLOTHES = ['#8a3f3c', '#3f5f86', '#d8d2c4', '#56704f', '#c79a4a', '#5b4a6e', '#2d3036'] as const
 const PAPER = ['#d9d5c8', '#cbc6b6', '#e4e0d4', '#b9b29f'] as const
-const BLOOD = ['#5a1512', '#4a100e', '#6b1b16'] as const
+const BLOOD = ['#40110f', '#360d0b', '#4c1613'] as const
 
 const wheel = (b: Builder, x: number, z: number, r = 0.5, wide = 0.32) => (b.part('tube', DARK, x, r, z, r, wide, r, 0, 0, Math.PI / 2), b.part('tube', OLIVE_DARK, x + Math.sign(x) * 0.03, r, z, r * 0.5, wide, r * 0.5, 0, 0, Math.PI / 2))
 
@@ -232,13 +232,13 @@ function strew(b: Builder, x: number, z: number, r: number, n: number, lie: Lie,
 }
 
 export const SPILLS = {
-  blood: { r: 1, lay: (b, x, z, turn, lie) => (stain(b, x, z, b.span(0.45, 0.95), 0.85, BLOOD, lie, 1.2, turn), strew(b, x, z, 1.6, 9, lie, (px, y, pz) => b.part('flat', b.pick(BLOOD), px, y + OVER, pz, 0.1, 1, 0.1, 0, b.rnd() * 3))) },
+  blood: { r: 1, lay: (b, x, z, turn, lie) => (stain(b, x, z, b.span(0.35, 0.75), 0.85, BLOOD, lie, 1.2, turn), strew(b, x, z, 1.6, 9, lie, (px, y, pz) => b.part('flat', b.pick(BLOOD), px, y + OVER, pz, 0.1, 1, 0.1, 0, b.rnd() * 3))) },
   /** Someone was dragged, or went on for a while. */
   trail: { r: 3, lay: (b, x, z, turn, lie) => { stain(b, x, z, 0.4, 0.7, BLOOD, lie); for (let i = 1; i < 9; i++) if (b.rnd() < 0.8) stain(b, x + Math.sin(turn + i * 0.08) * i * 0.5, z + Math.cos(turn + i * 0.08) * i * 0.5, 0.26, 0.6 - i * 0.04, BLOOD, lie, 1.8, turn) } },
   oil: { r: 1.2, lay: (b, x, z, turn, lie) => stain(b, x, z, b.span(0.5, 1.1), 0.7, ['#17181a', '#1e2022', '#131415'], lie, 1.3, turn) },
   scorch: { r: 3, lay: (b, x, z, turn, lie) => { stain(b, x, z, 2.9, 0.5, ['#26221f', '#2d2825', '#201d1b'], lie, 1.25, turn); strew(b, x, z, 2.8, 16, lie, (px, y, pz) => b.part('box', b.pick(['#8b8781', '#1c1a19', '#5a3a2a']), px, y + 0.03, pz, b.span(0.06, 0.2), 0.05, b.span(0.06, 0.16), 0, b.rnd() * 3)) } },
   glass: { r: 1.8, lay: (b, x, z, _turn, lie) => strew(b, x, z, 1.9, 34, lie, (px, y, pz) => b.part('box', b.pick(['#a9c0c8', '#c3d3d8', '#7f98a2']), px, y + 0.015, pz, b.span(0.05, 0.12), 0.02, b.span(0.05, 0.1), 0, b.rnd() * 3)) },
-  casings: { r: 1.5, lay: (b, x, z, _turn, lie) => strew(b, x, z, 1.4, 30, lie, (px, y, pz) => b.part('box', b.pick(['#c89a3e', '#b1852f', '#d8b050']), px, y + 0.03, pz, 0.055, 0.05, 0.13, 0, b.rnd() * 3)) },
+  casings: { r: 1.5, lay: (b, x, z, _turn, lie) => strew(b, x, z, 1.4, 30, lie, (px, y, pz) => b.part('box', b.pick(['#9c7a35', '#87682b', '#b08d43']), px, y + 0.03, pz, 0.055, 0.05, 0.13, 0, b.rnd() * 3)) },
   litter: { r: 3, lay: (b, x, z, _turn, lie) => strew(b, x, z, 3.2, 15, lie, (px, y, pz) => { const k = b.rnd(); if (k < 0.62) b.part('box', b.pick(PAPER), px, y + 0.02, pz, b.span(0.12, 0.26), 0.015, b.span(0.1, 0.22), b.span(-0.12, 0.12), b.rnd() * 3); else if (k < 0.85) b.part('box', b.pick(['#a33b30', '#3f6f9a', '#d8b050', '#4f8a55']), px, y + 0.045, pz, 0.08, 0.08, 0.15, 0, b.rnd() * 3); else b.part('box', '#a5855a', px, y + 0.05, pz, b.span(0.2, 0.42), 0.08, b.span(0.2, 0.36), 0, b.rnd() * 3) }) },
   bricks: { r: 2, lay: (b, x, z, _turn, lie) => strew(b, x, z, 2.3, 26, lie, (px, y, pz) => b.part('box', b.pick(BRICK), px, y + 0.05, pz, b.span(0.08, 0.3), b.span(0.06, 0.16), b.span(0.08, 0.24), b.span(-0.4, 0.4), b.rnd() * 3)) },
   ash: { r: 3, lay: (b, x, z, turn, lie) => stain(b, x, z, 2.6, 0.22, ['#8d8982', '#77736d', '#9b978f'], lie, 1, turn) },
