@@ -20,7 +20,7 @@ import { CUTS, WAYS } from '@/weat/sound'
 import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
 import { dayAt, isNight, minutesAt, moonlightAt, sunAt, sunlightAt, timeAt, wayToSun } from '@/weat/sun'
-import { CHEST_H, RUN_K, walk, WALK_V, type Walker } from '@/weat/walk'
+import { CHEST_H, PLAYER_R, RUN_K, walk, WALK_V, type Walker } from '@/weat/walk'
 import { sampleOf, weatherFrom } from '@/weat/weather'
 import { VILLAGE } from './weatVillage'
 
@@ -665,7 +665,7 @@ describe('walking', () => {
     const q = from()
     for (let i = 0; i < 60; i++) walk(q, 1, 0, false, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
     expect(q).toMatchObject({ y: 8, isGrounded: true })
-    expect(q.x).toBeLessThan(43.71)
+    expect(q.x).toBeLessThan(44 - PLAYER_R + 0.01)
     for (let i = 0; i < 60; i++) walk(q, 1, 0, i === 0, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
     expect(q.x).toBeGreaterThan(44)
     // A slab is walked up all the same.
@@ -691,7 +691,7 @@ describe('walking', () => {
     for (let i = 0; i < 80; i++) walk(p, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
     expect(p.y).toBeCloseTo(9)
     for (let i = 0; i < 200; i++) walk(p, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
-    expect(p.x).toBeLessThan(45.71)
+    expect(p.x).toBeLessThan(46 - PLAYER_R + 0.01)
     expect(p.y).toBeCloseTo(8)
     // A machine's cell is stood on.
     const box = [{ id: 'm', x: 42, y: 8, z: 44.5, h: 1 }]

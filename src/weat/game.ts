@@ -869,7 +869,7 @@ export class World {
     }
   }
   private isOccupied(x: number, y: number, z: number) {
-    return !!this.bodyAt(x + 0.01, y + 0.01, z + 0.01, x + 0.99, y + 0.99, z + 0.99) || this.standing().some((q) => Math.abs(q.x - x - 0.5) < 0.8 && Math.abs(q.z - z - 0.5) < 0.8 && q.y < y + 1 && q.y + PLAYER_H > y)
+    return !!this.bodyAt(x + 0.01, y + 0.01, z + 0.01, x + 0.99, y + 0.99, z + 0.99) || this.standing().some((q) => Math.abs(q.x - x - 0.5) < 0.5 + PLAYER_R && Math.abs(q.z - z - 0.5) < 0.5 + PLAYER_R && q.y < y + 1 && q.y + PLAYER_H > y)
   }
 
   /** Whatever holds this one lets it go. */
