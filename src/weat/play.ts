@@ -759,7 +759,7 @@ export class Play {
       this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
-      this.gain(m.coins ? this.word(COINS, `+${m.coins}`) : this.gearWord(GOT, { kind: m.kind!, q: m.q, n: m.n! }), m.x, m.y + (m.coins ? 2.3 : 1.3), m.z)
+      this.gain(m.coins ? this.word(COINS, `+${m.coins}`) : this.gearWord(GOT, { kind: m.kind!, q: m.q, n: m.n! }), m.x, m.y + (m.coins ? 2.9 : 1.3), m.z)
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {

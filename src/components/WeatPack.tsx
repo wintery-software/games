@@ -409,9 +409,9 @@ export const AffixLine = ({ id, by, is }: { id: AffixId; by?: number; is: Gear['
   </>
 )
 /** All of them (`by`: none told, between which bounds it may be). */
-export const AffixList = ({ affixes, is }: { affixes?: readonly { id: AffixId; by?: number }[]; is: Gear['is'] }) =>
+export const AffixList = ({ affixes, is, className }: { affixes?: readonly { id: AffixId; by?: number }[]; is: Gear['is']; className?: string }) =>
   !!affixes?.length && (
-    <ul aria-label="词条" className="grid gap-x-6 gap-y-1 text-[15px] leading-5 sm:grid-cols-2 landscape-phone:grid-cols-2">
+    <ul aria-label="词条" className={cn('grid gap-x-6 gap-y-1 text-[15px] leading-5 sm:grid-cols-2 landscape-phone:grid-cols-2', className)}>
       {affixes.map((a) => (
         <li key={a.id}>
           <AffixLine {...a} is={is} />

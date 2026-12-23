@@ -96,7 +96,7 @@ function InHand({ own, isTired, pictureOf }: { own: Own; isTired: boolean; pictu
     <div className="border-border flex flex-col gap-1.5 border-t pt-3 landscape-phone:pt-2">
       <div className={cn('flex h-8 items-center gap-2', NAME)}>
         {isArmed && <Picture src={pictureOf(pack[hand]!.kind)} className="size-8" />}
-        {isArmed ? <GearName stack={pack[hand]!} /> : name}
+        <span>{isArmed ? <GearName stack={pack[hand]!} /> : name}</span>
       </div>
       {gun ? (
         <Rows>
@@ -114,7 +114,7 @@ function InHand({ own, isTired, pictureOf }: { own: Own; isTired: boolean; pictu
           <Row name="体力消耗" value={`${+(swingCost(weapon) * eased.value).toFixed(2)}`} tone={toneOf(2 - eased.value)} facts={shares(eased.parts)} />
         </Rows>
       )}
-      {isArmed && <AffixList affixes={pack[hand]!.affixes} is={gun ? 'gun' : 'weapon'} />}
+      {isArmed && <AffixList affixes={pack[hand]!.affixes} is={gun ? 'gun' : 'weapon'} className="grid-cols-1!" />}
     </div>
   )
 }
