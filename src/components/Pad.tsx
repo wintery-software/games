@@ -45,7 +45,7 @@ export const PAD_BUTTONS: Record<ButtonAction, { label: string; icon: IconSvgEle
   guard: { label: '防御', icon: Shield01Icon },
   special: { label: '特殊武器', icon: Rocket02Icon },
   swap: { label: '切换武器', icon: ExchangeIcon },
-  reload: { label: '换弹', icon: ReloadIcon },
+  reload: { label: '装填', icon: ReloadIcon },
   interact: { label: '互动', icon: HandPointingRight01Icon },
   restart: { label: '重新开始', icon: RepeatIcon },
   jump: { label: '跳', icon: ArrowUpDoubleIcon },
