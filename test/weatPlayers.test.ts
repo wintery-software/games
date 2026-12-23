@@ -1,0 +1,173 @@
+import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
+import { beforeAll, describe, expect, test } from 'vitest'
+import { HEALTH_MAX, PROOF_S } from '@/weat/day'
+import { isProof } from '@/weat/effectKinds'
+import { type Here, World } from '@/weat/game'
+import { GEAR, newStack, type GearKind } from '@/weat/gear'
+import { HEIGHT } from '@/weat/grid'
+import type { FromWorld, News } from '@/weat/net'
+import { PLACES, planOf } from '@/weat/rooms/all'
+import { Sandbox } from '@/weat/sandbox'
+import { causeText } from '@/weat/play'
+import { VILLAGE } from './weatVillage'
+
+let sandbox: Sandbox
+beforeAll(async () => {
+  sandbox = await Sandbox.make(variant)
+})
+const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
+const [X, Z] = [47.5, 47.5]
+const make = () => new World(sandbox, VILLAGE, undefined, seeded(), () => 0, undefined, { isBuildable: false, hasZombies: false })
+/** Someone on the village's square, so far south of its middle, with that in hand. */
+function put(w: World, id: string, dz = 0, holds?: GearKind) {
+  const p = Object.assign(w.join(id, id), { x: X, z: Z + dz, y: w.grid.floorUnder(X, Z + dz, HEIGHT), facing: 0, sparedUntil: 0 })
+  if (holds) p.pack[0] = { ...newStack(holds, 0), ...(GEAR[holds].is === 'gun' && { loaded: 5 }) }
+  return p
+}
+function run(w: World, s: number) {
+  const [news, told]: [News[], { to: string; msg: FromWorld }[]] = [[], []]
+  for (let i = 0; i < Math.round(s * 10); i++) {
+    w.tick(0.1)
+    const d = w.drain()
+    news.push(...d.all.news)
+    told.push(...d.each)
+  }
+  return { news, told }
+}
+const swing = (w: World, id: string, facing = 0) => w.hear(id, { t: 'swing', facing })
+const shoot = (w: World, id: string, facing = 0) => w.hear(id, { t: 'shoot', facing })
+const fell = (w: World, p: Here) => ((p.health = 0.5), Object.assign(p.effects, { bleeding: 60 }), run(w, 3), expect(p.isDown).toBe(true))
+
+describe('player against player', () => {
+  test('a swing strikes whoever is before one and in reach, throws them back, and wears the weapon', () => {
+    const w = make()
+    const a = put(w, 'a', 0, 'bat')
+    const [b, far, back] = [put(w, 'b', 1.2), put(w, 'far', 5), put(w, 'back', -1.2)]
+    const left = a.pack[0]!.left!
+    swing(w, 'a')
+    const { news } = run(w, 0.1)
+    expect(HEALTH_MAX - b.health).toBeGreaterThan(GEAR.bat.damage * 0.8)
+    expect([a.health, far.health, back.health]).toEqual([HEALTH_MAX, HEALTH_MAX, HEALTH_MAX])
+    expect(a.pack[0]!.left).toBe(left - 1)
+    expect(news.find((n) => n.t === 'hurt')).toMatchObject({ id: 'b', by: 'a' })
+    expect(news.find((n) => n.t === 'thrown')).toMatchObject({ id: 'b', isLow: true, z: expect.any(Number) })
+  })
+  test('one sweep strikes zombies and players alike, no more than it can', () => {
+    const w = make()
+    put(w, 'a', 0, 'knife')
+    const b = put(w, 'b', 1.1)
+    const z = w.horde.add('brute', X, b.y, Z + 0.7)
+    const full = z.health
+    swing(w, 'a')
+    expect(z.health).toBeLessThan(full)
+    expect(b.health).toBe(HEALTH_MAX)
+    const w2 = make()
+    put(w2, 'a', 0, 'katana')
+    const b2 = put(w2, 'b', 1.1)
+    const z2 = w2.horde.add('brute', X, b2.y, Z + 0.7)
+    swing(w2, 'a')
+    expect(z2.health).toBeLessThan(full)
+    expect(b2.health).toBeLessThan(HEALTH_MAX)
+  })
+  test('a pistol’s shot strikes the first in its way, zombie or player', () => {
+    const w = make()
+    put(w, 'a', 0, 'pistol')
+    const [b, c] = [put(w, 'b', 3), put(w, 'c', 5)]
+    shoot(w, 'a')
+    expect(HEALTH_MAX - b.health).toBeGreaterThan(GEAR.pistol.damage * 0.8)
+    expect(c.health).toBe(HEALTH_MAX)
+    const was = b.health
+    const z = w.horde.add('brute', X, b.y, Z + 1.5)
+    const full = z.health
+    run(w, 1)
+    Object.assign(z, { x: X, z: Z + 1.5 })
+    shoot(w, 'a')
+    expect(z.health).toBeLessThan(full)
+    expect(b.health).toBe(was)
+  })
+  test('what they wear takes off some of it', () => {
+    const lost = (worn: Here['worn']) => {
+      const w = make()
+      put(w, 'a', 0, 'bat')
+      const b = put(w, 'b', 1.2)
+      b.worn = worn
+      swing(w, 'a')
+      return HEALTH_MAX - b.health
+    }
+    expect(lost({ body: 'hoodie' } as Here['worn'])).toBeLessThan(lost({}))
+  })
+  test('whoever is felled is told by whom and with what, and drops all they had', () => {
+    const w = make()
+    const a = put(w, 'a', 0, 'katana')
+    const b = put(w, 'b', 1.2)
+    Object.assign(b, { health: 5, coins: 70 })
+    swing(w, 'a')
+    const { news, told } = run(w, 0.1)
+    const cause = { what: 'player' as const, by: { id: 'a', name: 'a' }, gear: 'katana' as const }
+    expect(news.find((n) => n.t === 'died')).toMatchObject({ id: 'b', cause })
+    expect(told.find((t) => t.to === 'b' && t.msg.t === 'fell')!.msg).toMatchObject({ cause })
+    expect(b).toMatchObject({ isDown: true, coins: 0 })
+    expect(a.life.felled).toBe(1)
+    expect([...w.drops.values()].find((d) => d.kind === 'coins')).toMatchObject({ n: 70, of: 'b' })
+    expect(causeText(cause, 'b')).toBe('被a用武士刀击倒')
+    expect(causeText({ ...cause, gear: undefined }, 'b', 'a')).toBe('被您徒手击倒')
+  })
+  test('no one strikes another where it is safe; in a building left to the zombies they do', () => {
+    const lost = (isSafe: boolean) => {
+      const w = make()
+      const place = PLACES.find((p) => planOf(p.id).isSafe === isSafe && !planOf(p.id).isPrivate)!.id
+      const [a, b] = [put(w, 'a', 0, 'bat'), put(w, 'b', 1.2)]
+      for (const p of [a, b]) p.inside = { place, slot: 0, out: { x: X, y: p.y, z: Z, facing: 0 } }
+      swing(w, 'a')
+      return HEALTH_MAX - b.health
+    }
+    expect(lost(true)).toBe(0)
+    expect(lost(false)).toBeGreaterThan(0)
+  })
+})
+
+describe('up again after a fall', () => {
+  const risen = () => {
+    const w = make()
+    const [a, b] = [put(w, 'a', 0, 'bat'), put(w, 'b', 1.2)]
+    fell(w, b)
+    w.hear('b', { t: 'rise' })
+    // (Wherever that is.)
+    const beside = () => Object.assign(b, { x: X, z: Z + 1.2, y: a.y, fallFrom: a.y })
+    beside()
+    return { w, a, b, beside }
+  }
+  test('nothing hurts one for 5 seconds, then all does', () => {
+    const { w, b, beside } = risen()
+    expect(PROOF_S).toBe(5)
+    swing(w, 'a')
+    w.horde.add('walker', X, b.y, Z + 2)
+    run(w, 4.5)
+    expect(b.health).toBe(HEALTH_MAX)
+    expect(isProof(b.effects)).toBe(true)
+    run(w, 0.7)
+    expect(isProof(b.effects)).toBe(false)
+    beside()
+    b.health = HEALTH_MAX
+    w.horde.clear(b, 999)
+    swing(w, 'a')
+    expect(b.health).toBeLessThan(HEALTH_MAX)
+  })
+  test('whoever attacks has it no more', () => {
+    const { w, b } = risen()
+    swing(w, 'b', Math.PI)
+    expect(isProof(b.effects)).toBe(false)
+    swing(w, 'a')
+    expect(b.health).toBeLessThan(HEALTH_MAX)
+  })
+  test('who goes and comes back has none, from the first moment', () => {
+    const { w } = risen()
+    const kept = structuredClone(w.leave('b')!)
+    expect(kept.effects).toEqual({})
+    const again = w.join('b', 'b', kept)
+    expect(isProof(again.effects)).toBe(false)
+    expect(again.sparedUntil).toBeLessThanOrEqual(w.time)
+    swing(w, 'a')
+    expect(again.health).toBeLessThan(HEALTH_MAX)
+  })
+})

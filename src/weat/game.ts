@@ -5,8 +5,8 @@
 //
 // There is no owning anything: whoever stands near may take what lies there, and dig, blow up, or take over whatever is.
 
-import { HEALTH_MAX, OPEN_REACH, PACE_MAX, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
-import { EFFECT_KINDS, effectOf, give, isLame, restOf, type EffectKind, type Effects, type Spans } from './effectKinds'
+import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
+import { EFFECT_KINDS, effectOf, give, isLame, isProof, restOf, type EffectKind, type Effects, type Spans } from './effectKinds'
 import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearOf, gunAt, HAND_SLOTS, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
 import { groundOf } from './fine'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
@@ -80,9 +80,11 @@ const HELD_MAX = 400
 const BOLT_S = [6, 20]
 const BOLT_R = 26
 
-/** Just come, or up again, one is let be for so long (s), and none of them are so near (m). */
+/** Here for the first time, one is let be for so long (s); up again, for PROOF_S, and none of them are so near (m). Who comes back to the world is not. */
 const SPARED_S = 5
 const SPARED_R = 14
+/** A blow throws a player so fast for each metre it is to throw them (1/s): as the page slows them (play.ts THROWN_K). */
+const BLOW_V = 3.2
 /** How long a thing lies on the ground (s, the earth's own), and what was on someone who fell; the most that lie about; how near it is picked up (m), and how soon after it was laid down. */
 const DROP_S = 180
 const SPILT_S = 24 * 3600
@@ -140,6 +142,8 @@ const NEAR_MOST = 12
 const OUTDOORS_MOST = 90
 const newLife = (): Life => ({ s: 0, dug: 0, put: 0, felled: 0, slain: 0, coins: 0 })
 const round = (v: number) => Math.round(v * 100) / 100
+/** Never kept: who goes and comes back to the world has it no more. */
+const withoutProof = ({ proof: _, ...effects }: Effects): Effects => effects
 const isSlot = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < PACK_SLOTS
 const dropInfo = ({ id, kind, n, x, y, z, of }: Lying): Drop => ({ id, kind, n, x, y, z, of })
 const isFiniteAll = (...v: unknown[]) => v.every((x) => typeof x === 'number' && Number.isFinite(x))
@@ -197,6 +201,9 @@ export class World {
       roads: land.roads,
       rnd,
       prey: () => this.standing().filter((p) => !this.indoors.planFor(p)?.isSafe).map(this.preyOf),
+      // (Not where it is safe, nor just up again.)
+      foes: (by) => this.standing().filter((p) => p.id !== by && !isProof(p.effects) && !this.indoors.planFor(p)?.isSafe),
+      strike: (id, by, damage, push) => this.struck(this.players.get(id)!, this.players.get(by)!, damage, push),
       // (What they wear takes off some of it.)
       hurt: (id, damage, cause) => { const p = this.players.get(id)!; this.hurt(p, damage * (1 - guardOf(p.worn)), cause) },
       give: (id, effect, s) => { const p = this.players.get(id)!; if (!WOUNDS.has(effect) || rnd() >= coverOf(p.worn)) this.give(p, effect, s) },
@@ -324,7 +331,7 @@ export class World {
   playerKept(p: Here): Player {
     const inRoom = this.indoors.keptOf(p)
     const { x, y, z } = inRoom ? p.inside!.out : p
-    return { id: p.id, name: p.name, x, y, z, facing: p.facing, flat: p.flat, store: p.store, inRoom, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs, life: p.life, pack: p.pack, hand: p.hand, coins: p.coins, effects: p.effects, spans: p.spans, stamina: p.stamina, worn: p.worn, land: this.land.id }
+    return { id: p.id, name: p.name, x, y, z, facing: p.facing, flat: p.flat, store: p.store, inRoom, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs, life: p.life, pack: p.pack, hand: p.hand, coins: p.coins, effects: withoutProof(p.effects), spans: p.spans, stamina: p.stamina, worn: p.worn, land: this.land.id }
   }
 
   private revive(tablet: Tablet) {
@@ -355,7 +362,7 @@ export class World {
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
     const isNew = !kept
     const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
-    const p: Here = { inside: null, flat: kept?.flat ?? null, store: kept?.store ?? newStore(), id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, reload: null, usedAt: -99, sparedUntil: this.time + SPARED_S, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, spans: kept?.spans ?? {}, stamina: resumed(kept?.stamina), worn: kept?.worn ?? {} }
+    const p: Here = { inside: null, flat: kept?.flat ?? null, store: kept?.store ?? newStore(), id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, reload: null, usedAt: -99, sparedUntil: isNew ? this.time + SPARED_S : 0, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, spans: kept?.spans ?? {}, stamina: resumed(kept?.stamina), worn: kept?.worn ?? {} }
     // (Built on since, or the land made again: as near to where they were as they can stand.)
     if (kept && kept.land !== this.land.id) Object.assign(p, this.outdoors(p))
     if (kept?.land !== this.land.id || this.isIn(p.x, p.y, p.z)) Object.assign(p, this.nearTo(p))
@@ -617,13 +624,24 @@ export class World {
     p.hand = slot
     this.packNew(p)
   }
+  /** Whoever attacks is let be no more. */
+  private attacks(p: Here) {
+    p.sparedUntil = 0
+    if (isProof(p.effects)) (p.effects = withoutProof(p.effects)), this.ownNew(p)
+  }
+  /** Struck by another player's weapon, and thrown so far (m). */
+  private struck(p: Here, by: Here, damage: number, push: { x: number; z: number }) {
+    p.budget = Math.min(BUDGET_MAX * p.pace, p.budget + Math.hypot(push.x, push.z))
+    this.news.push({ t: 'thrown', id: p.id, x: round(push.x * BLOW_V), z: round(push.z * BLOW_V), isLow: true })
+    this.hurt(p, damage * (1 - guardOf(p.worn)), { what: 'player', by: { id: by.id, name: by.name }, gear: by.pack[by.hand]?.kind })
+  }
   private swing(p: Here, facing: number) {
     if (!isFiniteAll(facing)) return
     const w = weaponAt(p.pack, p.hand)
     const { isTired } = p.stamina
     if (this.time - p.swungAt < w.everyS * (isTired ? TIRED_TIMES : 1) * EARLY_K) return
     p.swungAt = this.time
-    p.sparedUntil = 0
+    this.attacks(p)
     p.facing = facing
     p.isMoved = true
     this.news.push({ t: 'swing', id: p.id, facing: round(facing) })
@@ -642,7 +660,7 @@ export class World {
     const stack = p.pack[p.hand]!
     if (!stack.loaded) return this.reload(p)
     p.swungAt = this.time
-    p.sparedUntil = 0
+    this.attacks(p)
     p.facing = facing
     p.isMoved = true
     stack.loaded--
@@ -804,7 +822,7 @@ export class World {
     if (stack) this.lay(stack, z.x, z.y, z.z)
   }
   private give(p: Here, effect: EffectKind, s: number) {
-    if (p.isSafe || p.isDown) return
+    if (p.isSafe || p.isDown || isProof(p.effects)) return
     give(p.effects, effect, s, p.spans)
     this.ownNew(p)
   }
@@ -922,9 +940,9 @@ export class World {
   }
 
   private hurt(p: Here, damage: number, cause: Cause) {
-    if (damage <= 0 || p.isSafe || p.isDown) return
+    if (damage <= 0 || p.isSafe || p.isDown || isProof(p.effects)) return
     const at = { x: round(p.x), y: round(p.y), z: round(p.z) }
-    this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.max(1, Math.min(damage, p.health))) })
+    this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.max(1, Math.min(damage, p.health))), ...(cause.what === 'player' && { by: cause.by!.id }) })
     p.health -= damage
     this.ownNew(p)
     p.isMoved = true
@@ -949,7 +967,8 @@ export class World {
     p.isDown = false
     // (Something may have gone off there since.)
     this.placeAt(p, this.nearTo(p))
-    p.sparedUntil = this.time + SPARED_S
+    p.sparedUntil = this.time + PROOF_S
+    give(p.effects, 'proof', PROOF_S, (p.spans ??= {}))
     this.horde.clear(p, SPARED_R)
     this.tellStamina(p)
     this.ownNew(p)
