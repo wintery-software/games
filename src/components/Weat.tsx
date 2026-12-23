@@ -321,11 +321,11 @@ export default function Weat() {
   )
   const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
   const useButton = near && <UseButton near={near} onUse={use} />
-  /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
+  /** The hotbar at the foot; held sideways, in two columns, the bag its last cell, and what the player is under beyond the small map. */
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
       <div ref={hotbar} className="relative flex flex-col gap-1.5">
-        <EffectChips effects={shown.own.effects} className={cn(isColumn && 'absolute top-0 right-full mr-2 w-max flex-col items-end')} />
+        <EffectChips effects={shown.own.effects} className={cn(isColumn && 'absolute top-0 right-full mr-33 w-max flex-col items-end')} />
         <span ref={name} className={cn('pointer-events-none absolute rounded-full bg-slate-950/60 px-2.5 py-1 text-[13px] leading-4 font-medium whitespace-nowrap text-white opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
           {handName}
         </span>

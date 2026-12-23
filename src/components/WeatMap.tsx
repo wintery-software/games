@@ -49,8 +49,7 @@ export function Minimap({ play, className, onOpen, onNorth }: { play: Play; clas
           </span>
         </GlassButton>
       )}
-      {/* (On one line under the large map, on two under a phone's; clear of the compass.) */}
-      <p className="pointer-events-none absolute top-full right-0 mt-1.5 flex max-w-[calc(100%-28px)] flex-wrap justify-end gap-x-1.5 rounded-lg bg-slate-950/70 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-white">
+      <p className="pointer-events-none absolute top-full right-0 mt-1.5 flex flex-col items-end rounded-lg bg-slate-950/70 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-white">
         <span ref={lat} />
         <span ref={lon} />
       </p>
