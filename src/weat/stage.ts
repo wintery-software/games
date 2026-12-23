@@ -1251,7 +1251,7 @@ export class Stage {
     zombie.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(zombie, true)
     const size = box.getSize(new T.Vector3())
-    const picture = this.pictureOf(zombie, box.getCenter(new T.Vector3()), Math.max(Math.hypot(size.x, size.z) * 0.6, size.y) * 0.54, px, px, PERSON_VIEW)
+    const [picture] = this.picturesOf([{ mesh: zombie, middle: box.getCenter(new T.Vector3()), r: Math.max(Math.hypot(size.x, size.z) * 0.6, size.y) * 0.54 }], px, px, PERSON_VIEW)
     this.remove(zombie)
     return picture
   }
