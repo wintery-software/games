@@ -18,8 +18,8 @@ export const headOf = ({ w }: { w: number }) => ({ x: w / 2 - 0.34, y: 1.95, z: 
 const RAIL = '#b9bfc1'
 const FOLDS = ['#dfe3d8', '#cfd6cc'] as const
 const BAND = '#7f9185'
-/** The curtain hangs from the rail to so far over the floor; so far apart are its folds while it is open, and each is so wide (m). */
-const FOOT_Y = 0.38
+/** The curtain hangs from the rail to just over the rim, so far over the floor; so far apart are its folds while it is open, and each is so wide (m). */
+const FOOT_Y = 0.57
 const GATHERED = 0.02
 const FOLD_W = 0.115
 const FOLDS_EACH = 25
@@ -52,7 +52,7 @@ export class BathModel {
     for (let i = 0; i < FOLDS_EACH * 2; i++) {
       const [t, z] = i % 2 ? [0.05, 0.03] : [0.09, 0]
       b.box(FOLD_W, rail.y - FOOT_Y, t, FOLDS[i % 2], 0, FOOT_Y, z, 0, 0)
-      b.box(FOLD_W + 0.004, 0.07, t + 0.006, BAND, 0, FOOT_Y + 0.24, z, 0, 0)
+      b.box(FOLD_W + 0.004, 0.07, t + 0.006, BAND, 0, FOOT_Y + 0.08, z, 0, 0)
     }
     this.curtain = mesh(b.geometry())
     const { position, normal } = this.curtain.geometry.attributes
