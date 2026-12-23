@@ -4,6 +4,7 @@ import type { EffectKind, Effects } from './effectKinds'
 import type { GearKind, Pack } from './gear'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
+import type { RoomAt } from './rooms'
 import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
 
@@ -77,8 +78,11 @@ export type Moves = {
 /** What a player has: only they are told. */
 export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects }
 
+/** The room a player is in, and where on the land its door is; null: they are on the land. */
+export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
+
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[] }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string][] }
@@ -90,6 +94,10 @@ export type FromWorld =
   | { t: 'fell'; cause: Cause; life: Life }
   /** The player is put back where the world has them. */
   | { t: 'back'; x: number; y: number; z: number }
+  /** The player is in a room now, or, null, out on the land again; and where. */
+  | ({ t: 'room'; x: number; y: number; z: number; facing: number } & Inside)
+  /** What the thing they use in a room has to show (`act`), for its panel. */
+  | { t: 'shows'; does: string; what: unknown }
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
   | { t: 'no'; text: string }
@@ -124,6 +132,11 @@ export type ToWorld =
   | { t: 'use'; slot: number }
   | { t: 'move'; from: number; to: number }
   | { t: 'discard'; slot: number }
+  /** In at the door they are at, or out of the room by its own. */
+  | { t: 'enter' }
+  | { t: 'leave' }
+  /** Something done with the thing in the room they are at (roomActs.ts). */
+  | { t: 'act'; fixture: string; ask?: Record<string, unknown> }
   | { t: 'open'; id: string }
   | { t: 'run'; id: string; code: string }
   | { t: 'stop'; id: string }
