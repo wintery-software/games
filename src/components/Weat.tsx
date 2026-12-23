@@ -612,8 +612,9 @@ const TOUCHES = [
 
 /** A meter's bar, as wide as the meter's `--left`. */
 const FILL = 'absolute inset-y-0 left-0 w-(--left) rounded-full'
-/** The end of the bar that is not to be had until one has slept. */
-const WORN = 'absolute inset-y-0 right-0 w-(--worn,0%) bg-slate-950/70 bg-[repeating-linear-gradient(135deg,transparent_0_3px,rgb(255_255_255/0.28)_3px_5px)]'
+/** The end of the bar that is not to be had until one has slept: striped, a line where it begins; it draws back slowly after a sleep. */
+const WORN =
+  'absolute inset-y-0 right-0 w-(--worn,0%) bg-slate-700 bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-slate-400)_2px_4px)] shadow-[-1.5px_0_0_var(--color-slate-950)] transition-[width] duration-1000 ease-out'
 
 /** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill. One that changes with every picture is written to by `barRef`. */
 function Meter({ label, icon, iconRef, barRef, className, share = 1, children }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className: string; share?: number; children: ReactNode }) {
