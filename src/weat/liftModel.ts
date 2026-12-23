@@ -78,7 +78,8 @@ export class Lift {
   constructor(near: number, far: number) {
     this.camera = new T.OrthographicCamera(-1, 1, 1, -1, near, far)
     this.camera.up.copy(this.up)
-    this.scene.background = new T.Color('#0d1015')
+    // (As round a room, which it goes over into.)
+    this.scene.background = new T.Color('#0f1d27')
     const sun = new T.DirectionalLight('#fff3df', 1.75)
     sun.position.set(0.7, 6, 1.6)
     sun.castShadow = true
