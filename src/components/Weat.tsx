@@ -821,7 +821,7 @@ function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen: Falle
           </h2>
           {!RULES.isBuildable && <WeatTip className="mt-1" />}
         </div>
-        <dl className={cn(COMING, 'flex flex-wrap justify-center gap-x-10 gap-y-3 delay-500')}>
+        <dl className={cn(COMING, 'flex justify-center gap-x-10 gap-y-3 delay-500 max-sm:grid max-sm:grid-cols-2')}>
           {rows.map(([what, n]) => (
             <div key={what}>
               <dt className="text-[13px] leading-4 text-foreground/80">{what}</dt>

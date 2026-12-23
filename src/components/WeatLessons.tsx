@@ -39,7 +39,7 @@ export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boo
       <div className="relative min-h-56 w-full flex-1 overflow-hidden rounded-2xl bg-secondary landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
-        <p className={cn(BODY, 'min-h-12 max-sm:min-h-18 landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? lesson.touch : lesson.keys}</p>
+        <p className={cn(BODY, 'min-h-24 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? lesson.touch : lesson.keys}</p>
         <div role="group" aria-label="操作" className="grid grid-cols-5 gap-2 landscape-phone:mt-auto">
           {LESSONS.map((l) => (
             <GlassButton key={l.key} aria-pressed={l === lesson} className={cn('min-w-0 !px-1', l === lesson && CHOSEN)} onClick={() => setLesson(l)}>
