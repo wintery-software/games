@@ -3,6 +3,9 @@
 // `glassRenderer`: who draws the glass of a control over a game's 3D scene.
 //   "default": the kit (src/components/liquid-glass), as it always has.
 //   "3d": the scene's own renderer draws it, inside its picture (src/shared/glass3d.ts).
+//
+// `protocol`: protocol.ts.
+//
 // On a dev build `?glass=default` (or `?glass=kit`) or `?glass=3d` overrides it for the tab (kept while it is open).
 
 import app from './app.json'

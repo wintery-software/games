@@ -439,6 +439,7 @@ export default function AnycubeWorkshopEditor() {
   return (
     <GameBase
       inGame={null}
+      refresh={{ isBusy: () => true }}
       statusBelow={barEdge}
       topLeft={{ upright: newButton, sideways: newButton }}
       top={{ upright: draftSelect, sideways: draftMenu }}

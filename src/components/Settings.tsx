@@ -87,9 +87,7 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
             <FieldSet>
               <FieldLegend>外观</FieldLegend>
               <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel htmlFor="settings-look">界面风格</FieldLabel>
-                </FieldContent>
+                <FieldLabel htmlFor="settings-look">界面风格</FieldLabel>
                 <Select items={LOOK_ITEMS} value={settings.look} onValueChange={(v) => v && change({ look: v as Look })}>
                   <SelectTrigger id="settings-look" className="w-28">
                     <SelectValue />
@@ -109,15 +107,11 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
               <FieldLegend>声音</FieldLegend>
               <FieldGroup>
                 <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldLabel htmlFor="settings-music">音乐</FieldLabel>
-                  </FieldContent>
+                  <FieldLabel htmlFor="settings-music">音乐</FieldLabel>
                   <PlainSwitch id="settings-music" checked={settings.music} onCheckedChange={(v) => change({ music: v })} />
                 </Field>
                 <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldLabel htmlFor="settings-effects">音效</FieldLabel>
-                  </FieldContent>
+                  <FieldLabel htmlFor="settings-effects">音效</FieldLabel>
                   <PlainSwitch id="settings-effects" checked={settings.effects} onCheckedChange={(v) => change({ effects: v })} />
                 </Field>
               </FieldGroup>
@@ -140,7 +134,7 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
                       <FieldDescription className="truncate">@{user.username}</FieldDescription>
                     </FieldContent>
                   </Field>
-                  <Field orientation="horizontal">
+                  <Field orientation="horizontal" className="has-[>[data-slot=field-content]]:items-center">
                     <FieldContent>
                       <FieldLabel>昵称</FieldLabel>
                       <FieldDescription className="truncate">{user.name}</FieldDescription>
@@ -151,9 +145,7 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
                   </Field>
                   {isAdmin && (
                     <Field orientation="horizontal">
-                      <FieldContent>
-                        <FieldLabel>管理后台</FieldLabel>
-                      </FieldContent>
+                      <FieldLabel>管理后台</FieldLabel>
                       <Button variant="outline" data-nav onClick={() => go('/admin/')}>
                         打开
                       </Button>

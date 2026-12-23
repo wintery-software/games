@@ -63,11 +63,13 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
   )
 }
 
-/** Where north is: turned as the map is, by whoever draws it. */
-function Needle({ needle }: { needle: RefObject<HTMLSpanElement | null> }) {
+/** Where north is: a point that goes round the word, turned as the map is by whoever draws it; the word stays upright. */
+export function Needle({ needle }: { needle: RefObject<HTMLSpanElement | null> }) {
   return (
-    <span ref={needle} className={cn('flex size-full flex-col items-center gap-px pt-1', SMALL)}>
-      <HugeiconsIcon icon={TriangleIcon} className="!size-2.5 text-red-500 [&_path]:fill-current" />
+    <span className={cn('relative flex size-full items-center justify-center', SMALL)}>
+      <span ref={needle} className="absolute inset-0 flex justify-center pt-0.5">
+        <HugeiconsIcon icon={TriangleIcon} className="!size-2.5 text-red-500 [&_path]:fill-current" />
+      </span>
       北
     </span>
   )

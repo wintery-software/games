@@ -7,6 +7,7 @@
 
 import { CHUNK, CHUNK_CELLS, cornerOf, HEIGHT, inChunk, ROOMS_X, SIZE } from './grid'
 import { cellOf } from './kinds'
+import type { GateKind } from './passage'
 import type { ZombieKind } from './zombies'
 
 /** From one room to the next, and how far in from its place's corner a room begins (cells). */
@@ -77,7 +78,7 @@ export type Place = {
   /** Of which kinds the ways in are: a door, unless told. */
   by?: ('door' | 'gate' | 'garage' | 'dock')[]
   /** `faces`: a side, or how far along x and along z of 1 m that way. */
-  doors?: { x: number; z: number; faces: Side | readonly [x: number, z: number]; w: number }[]
+  doors?: { x: number; z: number; faces: Side | readonly [x: number, z: number]; w: number; /** What opens in it: leaves, unless told. */ kind?: GateKind }[]
   /** The zombies in it, once someone comes in: so many, somewhere from the least to the most, and what share of them is of each kind. */
   haunt?: { n: readonly [least: number, most: number]; kinds: Partial<Record<ZombieKind, number>> }
 }

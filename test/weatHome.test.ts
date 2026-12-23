@@ -11,7 +11,7 @@ import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { spotsOf } from '@/weat/spots'
 import { addStamina, canRun, DOZE_S, MOST_MIN, rested, resumed, SLEEP_S, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
-import { VILLAGE } from './weatVillage'
+import { through, VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -27,12 +27,13 @@ const FITTING = PLACES.find((p) => !planOf(p.id).isPrivate && planOf(p.id).fixtu
 function make(place = HOME, kept?: Player) {
   let now = NOW
   const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => now, undefined, { isBuildable: false, hasZombies: false })
-  w.indoors.doors = [{ place, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2 }]
+  w.indoors.doors = [{ place, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull' }]
   const p = w.join('a', 'a', kept)
   if (!kept) {
     Object.assign(p, { x: X, z: Z - 2, y: w.grid.floorUnder(X, Z - 2, 40) })
     p.pack.fill(null)
     w.hear('a', { t: place === HOME ? 'claim' : 'enter' })
+    through(w, p)
   }
   w.drain()
   /** At the thing that does `what`, asking `ask` of it. */
@@ -464,6 +465,7 @@ describe('the lift down from a home', () => {
     Object.assign(p, { x: entry.x, y: entry.y, z: entry.z })
     w.drain()
     w.hear('a', { t: 'leave' })
+    through(w, p)
     expect(p.inside).toBe(null)
     return { w, p, b }
   }

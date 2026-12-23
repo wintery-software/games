@@ -37,3 +37,21 @@ test('the letters over a door shine with it, those over a shut one do not', () =
   expect(over(front).length).toBeGreaterThan(20)
   expect(entranceModel(land, []).model.count).toBe(0)
 })
+
+test('in every door hangs what opens in it: as large as its opening, at its own height', () => {
+  const { frames } = entranceModel(land, doors)
+  expect(frames).toHaveLength(doors.length)
+  const wide: unknown[] = []
+  for (const [i, f] of frames.entries()) {
+    const d = doors[i]
+    const name = `${d.place} ${d.x.toFixed(1)},${d.z.toFixed(1)}`
+    expect(Math.hypot(f.x - d.x, f.z - d.z), name).toBeLessThan(1.4)
+    if (d.y >= 0) expect(f.y - f.rise, name).toBe(d.y)
+    expect(f.w, name).toBeGreaterThan(0.7)
+    expect(f.h, name).toBeGreaterThan(1.8)
+    expect(Math.sin(f.turn) * d.nx + Math.cos(f.turn) * d.nz, name).toBeGreaterThan(0.95)
+    // (No leaf is as wide as a car.)
+    if (d.kind === 'pull' && f.w > 3) wide.push([name, f.w])
+  }
+  expect(wide).toEqual([])
+})
