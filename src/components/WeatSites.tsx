@@ -3,7 +3,8 @@ import { Coins01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
-import { GlassButton, GlassCard, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassCard, GlassDialogContent } from '@/components/kit'
 import { Picture } from '@/components/WeatPack'
 import type { Panel, PanelProps } from '@/components/WeatRoom'
 import { gearOf } from '@/weat/gear'
@@ -74,10 +75,9 @@ function TreatView({ own, ask }: PanelProps) {
   const bills = billsOf(own.effects, own.health)
   return (
     <GlassDialogContent className="w-[min(92vw,420px)] landscape-phone:max-h-[calc(100dvh-1rem)]">
-      <div className="flex items-center justify-between gap-3">
-        <GlassDialogTitle>治疗</GlassDialogTitle>
+      <DialogHead title="治疗">
         <Coins n={own.coins} />
-      </div>
+      </DialogHead>
       {bills.length ? (
         <ul className="flex flex-col gap-2">
           {bills.map(({ what, name, coins }) => (
@@ -93,9 +93,6 @@ function TreatView({ own, ask }: PanelProps) {
       ) : (
         <p className="text-muted-foreground text-[15px]">无需治疗</p>
       )}
-      <GlassDialogFooter>
-        <GlassDialogClose>关闭</GlassDialogClose>
-      </GlassDialogFooter>
     </GlassDialogContent>
   )
 }
