@@ -8,6 +8,7 @@ import type { Item } from './hotbar'
 import { cellOf, facingOf, growthOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, type Material, type Part } from './kinds'
 import { Foliage, rollOf, type Root, type Spray } from './foliage'
 import { hash } from './land'
+import { buildPlane } from './planeModel'
 
 const TAU = Math.PI * 2
 
@@ -97,6 +98,20 @@ export class Builder {
       this.normal.push(v.x, v.y, v.z)
       this.color.push(r * j, g * j, b * j, 1 - glow / 2.55)
       this.stem.push(this.isTree ? Math.floor(this.root.x) : -1, this.isTree ? Math.floor(this.root.z) : -1)
+    }
+  }
+  /** Faces of its own, three corners each, and which way each corner faces; in one colour. */
+  faces(c: string, at: readonly number[], normal: readonly number[]) {
+    m.copy(this.stack.at(-1)!)
+    n3.getNormalMatrix(m)
+    const [r, g, b] = rgbOf(c)
+    for (let i = 0; i < at.length; i += 3) {
+      v.fromArray(at as number[], i).applyMatrix4(m)
+      this.at.push(v.x, v.y, v.z)
+      v.fromArray(normal as number[], i).applyMatrix3(n3).normalize()
+      this.normal.push(v.x, v.y, v.z)
+      this.color.push(r, g, b, 1)
+      this.stem.push(-1, -1)
     }
   }
   /** A box standing on y. */
@@ -493,7 +508,7 @@ const wheat: Make = (b) => {
 }
 const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058', '#f2f2ef', '#7a2a2c', '#2f4d78'] as const
 /** A car, its front to +z, 4.6 m long and 1.8 m wide, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
-const car = (b: Builder, look: number) => {
+export const car = (b: Builder, look: number) => {
   const c = CAR_COLOURS[look % 8]
   const isTall = look >= 12
   const [w, l, h] = isTall ? [1.86, 4.7, 1.72] : [1.8, 4.6, 1.44]
@@ -521,8 +536,9 @@ export function hasModel(cell: number) {
 /** The model of what a cell holds, stood in the cell (from its corner). */
 export function buildCell(b: Builder, cell: number, x: number, y: number, z: number, o: { bare?: boolean } = {}) {
   const kind = kindOf(cell)
-  if (!kind || kind === 'carBody') return
+  if (!kind || kind === 'carBody' || kind === 'planeBody') return
   if (kind === 'car') return b.in(x + 0.5, y, z + 0.5, headingOf(cell), () => car(b, lookOf(cell)))
+  if (kind === 'plane') return b.in(x + 0.5, y, z + 0.5, headingOf(cell), () => buildPlane(b, cell))
   if (isTree(kind)) {
     const { h, r } = treeOf(cell)
     // (One with no size of its own is a young one.)

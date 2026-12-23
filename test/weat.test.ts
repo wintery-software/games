@@ -919,7 +919,8 @@ describe('what is heard', () => {
     now({}, [walker])
     expect(sounds.filter((s) => !s.startsWith('bird-'))).toEqual(['leg'])
     walker.goingS = 0
-    expect(now({}, [walker]).wheels).toBe(0)
+    walker.pieces.push([0, 1, 0, cellOf('propeller')])
+    expect(now({}, [walker])).toMatchObject({ wheels: 0, propeller: 0 })
   })
   /** Ten hours of it, a second at a time: what is round the player, and each bird that calls, and when (s). */
   const hours = (over: Partial<typeof air>) => {
@@ -941,6 +942,14 @@ describe('what is heard', () => {
     // The wind is not heard for long.
     expect(arounds.filter((a) => a.wind).length).toBeLessThanOrEqual(winds.length * 12)
     expect(hours({ rain: 1, storm: 1 }).arounds.every((a) => a.rain === 1)).toBe(true)
+  })
+  test('a flock near is no louder than the rest: one bleat, in its turn', () => {
+    const bleats: number[] = []
+    let s = 0
+    const ears = new Ears((name) => (name === 'sheep' || name.startsWith('bird-')) && bleats.push(s), () => {})
+    const flock = Array.from({ length: 12 }, (_, i) => ({ x: 8 + i / 2, y: 8, z: 12 }))
+    for (; s < 36_000; s++) ears.turn(1, { x: 10, y: 8, z: 10 }, new Grid(), [], flock, air)
+    for (let i = 1; i < bleats.length; i++) expect(bleats[i] - bleats[i - 1]).toBeGreaterThanOrEqual(178)
   })
   test('many kinds of bird by day, owls alone by night, none at dusk or in the rain', () => {
     const day = hours({}).birds.map((b) => b.name)

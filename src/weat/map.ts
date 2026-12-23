@@ -3,7 +3,7 @@
 // of it. It is kept square by square, each drawn again as it changes.
 
 import { CHUNK, CHUNKS, chunkOf, cornerOf, HEIGHT, inChunk, SIZE, WATER_Y } from './grid'
-import { isCar, isMaterial, isTree, kindOf, treeOf } from './kinds'
+import { isCar, isMaterial, isPlane, isTree, kindOf, treeOf } from './kinds'
 import { turned } from './geo'
 import type { Line } from './land'
 import { TONES } from './model'
@@ -15,6 +15,7 @@ type Tone = readonly number[]
 const WATER: Tone = [47, 134, 168]
 const LEAF: Tone = [75, 125, 55]
 const CAR: Tone = [214, 219, 222]
+const PLANE: Tone = [240, 242, 243]
 const OTHER: Tone = [111, 123, 134]
 const RAIL: Tone = [92, 80, 72]
 /** What stands so much over what is beside it (cells) has an edge there, so dark. */
@@ -29,6 +30,7 @@ function toneOf(cell: number, y: number): Tone {
   const kind = kindOf(cell)
   if (y < Math.floor(WATER_Y)) return WATER
   if (isCar(kind)) return CAR
+  if (isPlane(kind)) return PLANE
   return farTone(cell) ?? (isMaterial(kind) ? rgb(TONES[kind][0]) : OTHER)
 }
 
