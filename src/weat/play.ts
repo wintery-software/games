@@ -5,6 +5,7 @@
 import { keptAside } from './aside'
 import { type CarInfo, makeOf, outOfCar } from './cars'
 import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
+import type { Channel } from './chat'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { doingsOf, type Doing } from './doings'
 import type { WearPlace, Worn } from './clothes'
@@ -34,6 +35,7 @@ import { entryOf, facingTo, fixtureNear, FLOOR_Y, isInReach, isLeaving, roomChun
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { unpackScar, type Scar } from './scar'
 import { wayIn } from './spot'
+import { NO_TEAM, type TeamNow } from './teams'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
 import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
@@ -42,6 +44,7 @@ import { pace, rest } from './stats'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
+import { DRAG_RAD } from './turning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
 import { Link } from '@/shared/online'
@@ -49,11 +52,14 @@ import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; /** The thing in the room they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown> }
+export type Shown = { /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; /** The thing in the room they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** The others in the world. */ others: { id: string; name: string }[] }
+export type Said = Omit<Extract<FromWorld, { t: 'chat' }>, 't'>
 export type Hearing = {
   shown: (s: Partial<Shown>) => void
   opened: (o: Opened) => void
   said: (text: string) => void
+  /** A message in one of the channels, the player's own too. */
+  chat: (m: Said) => void
   /** One is heard, so far off (units), so hard (0 to 1). */
   sound: (name: Sound, far: number, k?: number) => void
   /** What goes on round the player now. */
@@ -197,10 +203,9 @@ const MAP_DRAW_MS = 2
 const RISE_K = 14
 const LEAP_K = 18
 
-/** The mouse's buttons that move the camera and turn it as they are dragged (`PointerEvent.buttons`), and how far a drag turns it (rad for each pixel). */
-const MOVE_BUTTON = 2
-const TURN_BUTTON = 4
-const DRAG_RAD = 0.005
+/** The mouse's buttons that turn the camera and move it as they are dragged, the right and the middle one (`PointerEvent.buttons`). */
+const TURN_BUTTON = 2
+const MOVE_BUTTON = 4
 /** A press that moves no farther than this is one on what is under it, not a drag (px): the mouse's, and a finger's; and a finger beside a thing by so much means it. */
 const CLICK_PX = 5
 const TAP_PX = 14
@@ -287,6 +292,7 @@ export class Play {
   private link: Link<FromWorld, ToWorld>
   private me: (Walker & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
   private own: Own = NOTHING
+  private team = NO_TEAM
   private codex: readonly CodexEntry[] = []
   private players = new Map<string, Person>()
   private sheep = new Map<string, SheepHere>()
@@ -334,7 +340,7 @@ export class Play {
   private press: { id: number; x: number; y: number; at: number; isHeld: boolean; isTouch: boolean; hand: Item; doneAt: number } | null = null
   /** Two fingers on the world; or the mouse dragging it: where it was last. */
   private fingers: Fingers | null = null
-  private drag: { x: number; y: number } | null = null
+  private drag: { x: number; y: number; isMove: boolean } | null = null
   /** A press on the world that is, unless it moves, one on the thing in the room under it. */
   private click: { x: number; y: number; isTouch: boolean } | null = null
   /** How far from the player the camera has been moved to look elsewhere; whether it is on its way back. */
@@ -508,7 +514,7 @@ export class Play {
     for (const c of m.cars) this.addCar(c)
     this.stage.hold(model, this.inHand)
     if (this.being.isSafe || this.being.isTireless || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
-    this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.players.size + 1, held: !!this.own.heldBy })
+    this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.players.size + 1, others: this.others(), held: !!this.own.heldBy })
   }
 
   private take(m: FromWorld) {
@@ -592,6 +598,13 @@ export class Play {
     else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life }
     else if (m.t === 'no') this.hears.said(m.text)
+    else if (m.t === 'chat') this.hears.chat(m)
+    else if (m.t === 'team') {
+      const { t: _t, ...team } = m
+      this.team = team
+      for (const id of this.players.keys()) this.nameMate(id)
+      this.hears.shown({ team })
+    }
     else if (m.t === 'error') this.hears.said('已在其他页面进入')
   }
 
@@ -643,11 +656,11 @@ export class Play {
       if (t) (t.bubble.textContent = n.text), (t.bubble.hidden = false), (t.bubbleS = BUBBLE_S), this.sound('say', t.machine?.x ?? t.x, t.machine?.y ?? t.y, t.machine?.z ?? t.z)
     } else if (n.t === 'came') {
       if (n.player.id !== this.me?.id && !this.players.has(n.player.id)) this.addPlayer(n.player), this.said(`${n.player.name} 进入世界`)
-      this.hears.shown({ count: this.players.size + 1 })
+      this.hears.shown({ count: this.players.size + 1, others: this.others() })
     } else if (n.t === 'went') {
       const p = this.players.get(n.id)
       if (p) this.stage.remove(p.model), p.label.remove(), this.players.delete(n.id)
-      this.hears.shown({ count: this.players.size + 1 })
+      this.hears.shown({ count: this.players.size + 1, others: this.others() })
     } else if (n.t === 'hurt') this.hurt(n)
     else if (n.t === 'swing') {
       const p = this.players.get(n.id)
@@ -1204,10 +1217,28 @@ export class Play {
     this.words.append(e)
     return e
   }
+  private others = () => [...this.players].map(([id, { name }]) => ({ id, name }))
+  /** A mate's name is in the team's colour. */
+  private nameMate(id: string) {
+    this.players.get(id)!.label.classList.toggle(MATE, this.team.members.some((m) => m.id === id))
+  }
+  say(channel: Channel, text: string) {
+    this.link.send({ t: 'chat', channel, text })
+  }
+  invite(id: string) {
+    this.link.send({ t: 'invite', id })
+  }
+  answer(id: string, isYes: boolean) {
+    this.link.send({ t: 'answer', id, isYes })
+  }
+  quitTeam() {
+    this.link.send({ t: 'quitTeam' })
+  }
   private addPlayer(p: PlayerInfo) {
     this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(LABEL, p.name) })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     if (Object.keys(p.worn).length) this.stage.dress(this.players.get(p.id)!.model, p.id, p.worn)
+    this.nameMate(p.id)
   }
   private addSheep(id: string, x: number, y: number, z: number, facing: number) {
     this.sheep.set(id, { x, y, z, tx: x, ty: y, tz: z, facing, tf: facing, leftS: 0, stride: 0, step: 0, isMoving: false, model: this.stage.sheep() })
@@ -1396,7 +1427,7 @@ export class Play {
   /** Another of the mouse's buttons than the left is pressed; `isRight`: the right one, that means the thing under it unless it is dragged. */
   dragFrom(x: number, y: number, isRight: boolean) {
     if (this.fallen) return
-    this.drag = { x, y }
+    this.drag = { x, y, isMove: !isRight }
     if (isRight) this.click = { x, y, isTouch: false }
   }
   /** `buttons`: the mouse's, held. */
@@ -1405,12 +1436,13 @@ export class Play {
       if (!isTouch) this.hover = { x, y }
       if (Math.hypot(x - this.click.x, y - this.click.y) <= (isTouch ? TAP_PX : CLICK_PX)) return
       this.click = null
-      if (this.drag) this.drag = { x, y }
+      if (this.drag) Object.assign(this.drag, { x, y })
     }
     if (!isTouch) {
-      if (this.drag && buttons & MOVE_BUTTON) this.moveCamera(x - this.drag.x, y - this.drag.y)
+      const isMove = !!(buttons & MOVE_BUTTON)
+      if (this.drag && isMove) this.moveCamera(x - this.drag.x, y - this.drag.y)
       else if (this.drag && buttons & TURN_BUTTON) this.stage.turning.by((this.drag.x - x) * DRAG_RAD)
-      if (buttons & (MOVE_BUTTON | TURN_BUTTON)) this.drag = { x, y }
+      if (buttons & (MOVE_BUTTON | TURN_BUTTON)) this.drag = { x, y, isMove }
       else if (this.drag) this.letCameraGo()
     }
     if (!isTouch) this.hover = { x, y }
@@ -1994,9 +2026,9 @@ export class Play {
     const room = fallen ? this.closeUp(fallen) : { x: 0, z: 0 }
     this.askForMap(now)
     this.askLand(now)
-    // Moved aside, it comes back as they go on.
+    // Moved aside, it comes back as they go on; turned the while, too.
     if (isMoving || !me.isGrounded) this.isBack = true
-    if (this.isBack && !this.drag && !this.fingers) {
+    if (this.isBack && !this.drag?.isMove && !this.fingers) {
       const left = Math.exp(-clockDt * BACK_K)
       for (const k of ['x', 'z'] as const) {
         const pull = this.asideV[k] + BACK_K * this.aside[k]
@@ -2279,6 +2311,7 @@ export function causeText({ what, by, kind, effect, gear }: Cause, id: string, m
 
 /** How far over a thing its name is (px); and in it the key that uses it, where there is a keyboard. */
 const NAME_OVER_PX = 6
+const MATE = '!text-sky-300'
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#450a0a]'

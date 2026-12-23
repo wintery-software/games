@@ -12,6 +12,7 @@ import { groundOf } from './fine'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import { carry } from './carry'
+import { Chat } from './chat'
 import { CLOTHES, coverOf, guardOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
 import { type CodexEntry, meet, metBy } from './codex'
@@ -24,7 +25,7 @@ import { solidsOf } from './solids'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
 import { canReach } from './reach'
-import { riseNear } from './rising'
+import { reachableNear, riseNear } from './rising'
 import type { Turn } from './sandbox'
 import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, type GroundReader, type Pit, type Scar } from './scar'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
@@ -32,6 +33,7 @@ import { survivorsLand } from './shut'
 import { addStamina, canRun, rested, resumed, spend, strain, type Gait, type Stamina } from './stamina'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
+import { type Team, Teams } from './teams'
 import { FAIR, type Weather } from './weather'
 import { dropOf, zombieOf } from './zombies'
 
@@ -95,6 +97,8 @@ const PICK_R = 1
 const PICK_AFTER_S = 1.5
 /** Come so near to where they last fell (m), a player has been back there: it is no longer marked. */
 const BACK_R = 5
+/** Where a marked place can be reached is looked for in so many small steps, at most, in a tick for each player (about 20 ms). */
+const MARK_STEPS = 600
 /** From one thing eaten or put to use to the next (s). */
 const USE_EVERY_S = 0.8
 /** Food gone bad gives so much less, and may poison one for so long (s). */
@@ -161,6 +165,8 @@ export class World {
   readonly horde: Horde
   readonly indoors: Indoors
   readonly traffic: Traffic
+  readonly teams: Teams
+  readonly chat: Chat<Here>
   drops = new Map<number, Lying>()
   private bombs: Bomb[] = []
   private shells: Shell[] = []
@@ -203,8 +209,8 @@ export class World {
       roads: land.roads,
       rnd,
       prey: () => this.standing().filter((p) => !this.indoors.planFor(p)?.isSafe).map(this.preyOf),
-      // (Not where it is safe, nor just up again.)
-      foes: (by) => this.standing().filter((p) => p.id !== by && !isProof(p.effects) && !this.indoors.planFor(p)?.isSafe),
+      // (Not where it is safe, nor just up again; nor one's own team.)
+      foes: (by) => this.standing().filter((p) => p.id !== by && !this.teams.isMate(by, p.id) && !isProof(p.effects) && !this.indoors.planFor(p)?.isSafe),
       strike: (id, by, damage, push) => this.struck(this.players.get(id)!, this.players.get(by)!, damage, push),
       // (What they wear takes off some of it.)
       hurt: (id, damage, cause) => { const p = this.players.get(id)!; this.hurt(p, damage * (1 - guardOf(p.worn)), cause) },
@@ -239,6 +245,15 @@ export class World {
       tellStamina: (p) => this.tellStamina(p),
       keep: (place) => this.dirty.add(`room:${place}`),
     })
+    this.teams = new Teams(Object.entries(kept ?? {}).flatMap(([key, value]) => (key.startsWith('team:') ? [value as Team] : [])), {
+      players: this.players,
+      time: () => this.time,
+      now: this.now,
+      newId: () => String(this.ids++),
+      say: (to, msg) => this.say(to, msg),
+      keep: (id) => this.dirty.add(`team:${id}`),
+    })
+    this.chat = new Chat<Here>({ players: this.players, isMate: this.teams.isMate, time: () => this.time, say: (to, msg) => this.say(to, msg) })
     for (const [key, value] of Object.entries(kept ?? {})) if (key.startsWith('room:')) this.indoors.states.set(key.slice(5), value as Record<string, unknown>)
     this.grid = new Grid((c) => {
       if (c >= CHUNKS * CHUNKS) return this.indoors.chunk(c)
@@ -319,6 +334,8 @@ export class World {
         if (p) kept[key] = structuredClone(this.playerKept(p))
       } else if (what === 'room') {
         kept[key] = structuredClone(this.indoors.states.get(id))
+      } else if (what === 'team') {
+        kept[key] = structuredClone(this.teams.all.get(id)) ?? null
       } else if (what === 'drop') {
         const d = this.drops.get(+id)
         kept[key] = d ? ({ x: d.x, y: d.y, z: d.z, stack: { ...d.stack }, until: d.until, of: d.of } satisfies LyingKept) : null
@@ -359,6 +376,7 @@ export class World {
       // (As the dev panel of a page just opened has them: one come back asks for its own again.)
       Object.assign(was, { isSafe: false, isTireless: false, pace: 1 })
       if (was.isDown) this.rise(was)
+      this.teams.came(was)
       return was
     }
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
@@ -375,6 +393,7 @@ export class World {
     if (!isNew) this.indoors.back(p, kept?.inRoom)
     this.dirty.add(`player:${id}`)
     this.news.push({ t: 'came', player: this.infoOf(p) })
+    this.teams.came(p)
     return p
   }
   /** What to keep of a player who goes. */
@@ -382,9 +401,12 @@ export class World {
     const p = this.players.get(id)
     if (!p) return null
     this.letGo(id)
+    this.marking.delete(id)
     this.players.delete(id)
     this.dirty.delete(`player:${id}`)
     this.news.push({ t: 'went', id })
+    this.teams.went(id)
+    this.chat.gone()
     const keep = this.playerKept(p)
     if (p.inside) this.indoors.gone(p, p.inside)
     return keep
@@ -497,6 +519,8 @@ export class World {
       return
     }
     if (m.t === 'rise') return p.isDown ? this.rise(p) : undefined
+    if (m.t === 'chat') return this.chat.hear(p, m.channel, m.text)
+    if (m.t === 'invite' || m.t === 'answer' || m.t === 'quitTeam') return this.teams.hear(p, m)
     if (p.isDown) return
     if (m.t === 'me') return this.moved(p, m)
     if (m.t === 'arrive') return this.arrive(p, m.road)
@@ -583,11 +607,29 @@ export class World {
     }
   }
 
+  /** Where each player's marked place can be reached, still looked for. */
+  private marking = new Map<string, ReturnType<typeof reachableNear>>()
   private mark(p: Here, at: { x: number; z: number } | null) {
     if (at && (!isFiniteAll(at.x, at.z) || !isInside(Math.floor(at.x), 0, Math.floor(at.z)))) return
     p.mark = at && { x: round(at.x), z: round(at.z) }
+    this.marking.delete(p.id)
+    if (p.mark && this.land.roads.length) this.marking.set(p.id, reachableNear(this.grid, this.land.roads, this.indoors.outNear, p.mark)), this.moveMark(p)
     this.dirty.add(`player:${p.id}`)
     this.ownNew(p)
+  }
+  /** A place marked in a building, or where one cannot stand, comes to its door or to the nearest ground there is a way to. */
+  private moveMark(p: Here) {
+    const steps = this.marking.get(p.id)
+    for (let n = 0; steps && p.mark && n < MARK_STEPS; n++) {
+      const { done, value } = steps.next()
+      if (!done) continue
+      this.marking.delete(p.id)
+      if (value === p.mark) return
+      p.mark = { x: round(value.x), z: round(value.z) }
+      this.dirty.add(`player:${p.id}`)
+      return this.ownNew(p)
+    }
+    if (!p.mark) this.marking.delete(p.id)
   }
   private moved(p: Here, m: Extract<ToWorld, { t: 'me' }>) {
     if (p.heldBy || !isFiniteAll(m.x, m.y, m.z, m.facing)) return
@@ -1611,6 +1653,7 @@ export class World {
     this.storm()
     for (const p of this.standing()) {
       p.life.s += dt
+      this.moveMark(p)
       const speed = Math.max(1, ...[...this.tablets.values()].filter((t) => t.speed !== 1 && Math.hypot(t.x - p.x, t.z - p.z) < RULE_R + 2).map((t) => t.speed))
       // (More than a run: what they stand on may carry them.)
       p.budget = Math.min(BUDGET_MAX * p.pace, p.budget + (WALK_V * RUN_K * speed * p.pace * 1.1 + FLY_V) * dt)
@@ -1625,6 +1668,7 @@ export class World {
     if (this.rules.hasZombies) this.horde.tick(dt, night)
     if (this.rules.hasCars) this.traffic.tick(dt, night)
     this.pickUp()
+    this.teams.tick()
     for (const s of this.sheep) this.moveSheep(s, dt)
     for (const b of [...this.bombs]) {
       const floor = this.grid.floorUnder(b.x, b.z, b.y + 0.01)
