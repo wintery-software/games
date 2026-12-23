@@ -54,6 +54,12 @@ export const WAYS: Record<Sound, Way> = {
   coins: { gain: 0.25, heard: 8 },
   eat: { gain: 0.3, heard: 8 },
   treat: { gain: 0.3, heard: 8 },
+  reload: { file: 'weat/reload.mp3', gain: 0.35, heard: 10 },
+  'gun-rimfireRifle': { file: 'weat/gun-rimfireRifle.mp3', gain: 0.35, heard: 45 },
+  'gun-pistol': { file: 'weat/gun-pistol.mp3', gain: 0.5, heard: 60 },
+  'gun-revolver': { file: 'weat/gun-revolver.mp3', gain: 0.6, heard: 65 },
+  'gun-shotgun': { file: 'weat/gun-shotgun.mp3', gain: 0.65, heard: 70 },
+  'gun-huntingRifle': { file: 'weat/gun-huntingRifle.mp3', gain: 0.65, heard: 80 },
   // (The cars': quiet, and one in some while at the most (play.ts).)
   car: { file: 'weat/car-pass.mp3', gain: 0.3, heard: 34 },
   horn: { file: 'weat/car-horn.mp3', gain: 0.22, heard: 44 },
