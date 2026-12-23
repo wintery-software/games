@@ -28,6 +28,18 @@ export function boundsOfArea(name: string): [x0: number, z0: number, x1: number,
   const [xs, zs] = [0, 1].map((k) => at.filter((_, i) => i % 2 === k))
   return at.length ? [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] : null
 }
+/** The middle of the smallest area of that name: the building, where its grounds go by the same. */
+export function middleOfArea(name: string): { x: number; z: number } | null {
+  const at = PLACES.areas.find((a) => a.name === name)?.at
+  if (!at) return null
+  let [size, x, z] = [0, 0, 0]
+  for (let i = 0, j = at.length - 2; i < at.length; j = i, i += 2) {
+    const cross = (at[j] * at[i + 1] - at[i] * at[j + 1]) / 2
+    ;(size += cross), (x += ((at[j] + at[i]) * cross) / 3), (z += ((at[j + 1] + at[i + 1]) * cross) / 3)
+  }
+  return { x: x / size, z: z / size }
+}
+export const STREETS: readonly { name: string; at: readonly number[] }[] = PLACES.streets
 export const isInArea = (name: string, x: number, z: number) => PLACES.areas.some((a) => a.name === name && isWithin(a.at, x, z))
 
 /** The names of (x, z): null where the map has none. */

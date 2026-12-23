@@ -1,0 +1,54 @@
+// What the player's map names: every building there is a room in, by the name it goes by (rooms/all.ts), and what else one
+// looks for in the town.
+
+import { middleOfArea } from './places'
+import type { Place } from './rooms'
+import { PLACES } from './rooms/all'
+
+/** What sort of place it is: each has an icon of its own (components/mapIcons.ts). */
+export type LandmarkKind = 'home' | 'flats' | 'market' | 'fuel' | 'guns' | 'clothes' | 'aid' | 'police' | 'station' | 'underpass' | 'food' | 'garage' | 'warehouse' | 'office' | 'bank' | 'clinic' | 'store'
+/** `x`, `z`: where it is shown; `to`: where one who goes there is sent (in a building, the world finds its door: rising.ts); `rank`: the less, the sooner it is shown; `name`: none where the map knows none. */
+export type Landmark = { id: string; kind: LandmarkKind; name?: string; x: number; z: number; to: { x: number; z: number }; rank: number }
+
+/** By the room behind its door: what it is, and its rank. One of a room not told here is a shop to search. */
+const KINDS: Record<string, [LandmarkKind, number]> = {
+  home: ['flats', 2],
+  market: ['market', 1],
+  station: ['fuel', 1],
+  guns: ['guns', 1],
+  clothes: ['clothes', 1],
+  aid: ['aid', 1],
+  police: ['police', 1],
+  restaurant: ['food', 3],
+  garage: ['garage', 3],
+  warehouse: ['warehouse', 3],
+  office: ['office', 3],
+  bank: ['bank', 3],
+  clinic: ['clinic', 3],
+}
+/** The flats' own way in, where it is not simply the door nearest to their middle: the leasing office's, on the street. */
+const WAYS_IN: Record<string, { x: number; z: number }> = { orlo: { x: 542.4, z: 503 } }
+
+function landmarkOf({ id, room, name, area, doors }: Place): Landmark {
+  const [kind, rank] = KINDS[room] ?? ['store', 3]
+  const at = (area && middleOfArea(area)) || doors![0]
+  const { x, z } = WAYS_IN[id] ?? doors?.[0] ?? at
+  return { id, kind, name, rank, x: at.x, z: at.z, to: { x, z } }
+}
+const landmark = (id: string, kind: LandmarkKind, rank: number, x: number, z: number, name?: string, to = { x, z }): Landmark => ({ id, kind, rank, x, z, to, name })
+
+/** The first ones are shown first, where there is no room for all. */
+export const LANDMARKS: readonly Landmark[] = [
+  ...PLACES.map(landmarkOf),
+  // (Its house, and the platform before that.)
+  landmark('station', 'station', 1, 549, 857, 'Santa Clara Caltrain Station', { x: 542.5, z: 848.5 }),
+  // (The way on foot under the railway, at both its ends: scripts/weat_under.py.)
+  landmark('underpass-east', 'underpass', 2, 423, 798.5),
+  landmark('underpass-west', 'underpass', 2, 456.5, 852.5),
+].sort((a, b) => a.rank - b.rank)
+
+/** As one player has them: the building they live in is their home, and comes before all. */
+export const landmarksOf = (flat: string | null): readonly Landmark[] => {
+  const home = LANDMARKS.find((l) => l.id === flat)
+  return home ? [{ ...home, kind: 'home', rank: 0 }, ...LANDMARKS.filter((l) => l !== home)] : LANDMARKS
+}
