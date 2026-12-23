@@ -14,6 +14,10 @@ export type Sharpness = (typeof SHARPNESSES)[number]
 export const SHADOWS = ['off', 'low', 'high'] as const
 export type Shadows = (typeof SHADOWS)[number]
 
+/** How Weat's food and medicine are used: begun by a press, or only for as long as it is held. */
+export const USE_BY = ['press', 'hold'] as const
+export type UseBy = (typeof USE_BY)[number]
+
 export type Settings = {
   look: Look
   music: boolean
@@ -36,6 +40,8 @@ export type Settings = {
   pad: PadStyle
   /** Weat: a step up is jumped for the player as they come to it. */
   autoJump: boolean
+  /** Weat: how food and medicine are used. */
+  useBy: UseBy
   /** Weat: the frame rate, and how long the way to the server and back takes, are shown on the screen. */
   isFpsShown: boolean
   isLatencyShown: boolean
@@ -56,7 +62,7 @@ const KEY = 'games:settings'
 const LOOK_KEY = 'games:look'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, isFpsShown: false, isLatencyShown: false, isPictureAuto: true, sharpness: 'medium', shadows: null }
+export const DEFAULTS: Settings = { look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, useBy: 'press', isFpsShown: false, isLatencyShown: false, isPictureAuto: true, sharpness: 'medium', shadows: null }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.
@@ -70,6 +76,7 @@ export function loadSettings(): Settings {
     if (!LOOKS.includes(s.look)) s.look = DEFAULTS.look
     for (const k of ['musicVolume', 'effectsVolume'] as const) if (!(s[k] >= 1 && s[k] <= 100)) s[k] = DEFAULTS[k]
     if (!PAD_STYLES.includes(s.pad)) s.pad = 'stick'
+    if (!USE_BY.includes(s.useBy)) s.useBy = DEFAULTS.useBy
     if (!SHARPNESSES.includes(s.sharpness)) s.sharpness = DEFAULTS.sharpness
     if (s.shadows && !SHADOWS.includes(s.shadows)) s.shadows = DEFAULTS.shadows
     return s
