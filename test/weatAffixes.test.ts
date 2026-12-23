@@ -42,7 +42,7 @@ describe('an affix', () => {
     expect(swingCost(weapon('easy', 0.2))).toBeCloseTo(swingCost(bat) * 0.8)
     expect(gun('steady', 0.4).spreadDeg).toBeCloseTo(pistol.spreadDeg * 0.6)
     expect(gun('deft', 0.2).reloadS).toBeCloseTo(pistol.reloadS * 0.8)
-    expect(gun('roomy', 0.4).holds).toBe(14)
+    expect(gun('roomy', 0.4).holds).toBe(21)
     expect(gun('silent', 0.5).heard).toBe(16)
     expect(affixText('sharp', 'weapon', 0.12)).toBe('伤害 +12%')
     expect(affixText('quick', 'gun')).toBe('射击速度 +6~12%')

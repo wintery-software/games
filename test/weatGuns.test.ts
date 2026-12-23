@@ -141,7 +141,7 @@ describe('filling it', () => {
     expect(p.pack[0]!.loaded).toBe(3)
     w.hear('a', { t: 'shoot', facing: 0 })
     run(0.4)
-    expect([p.pack[0]!.loaded, p.pack[5]!.n]).toEqual([10, 13])
+    expect([p.pack[0]!.loaded, p.pack[5]!.n]).toEqual([15, 8])
   })
   test('an empty one is filled as it is fired, or says what is wanting', () => {
     const { w, p, run, no, shots } = make('revolver', 0, 4)
