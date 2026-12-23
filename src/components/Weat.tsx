@@ -37,6 +37,8 @@ import { EffectIcons } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
+import { holdPreload } from '@/components/preload'
+import { prepareUiSound } from '@/components/uiSound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
@@ -51,7 +53,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { LAND_URL } from '@/weat/land'
 import { askSpot } from '@/weat/spot'
-import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
+import { fetchSounds, loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { weatTuning } from '@/weat/tuning'
 import { PLACE, SOURCE, WEATHERS } from '@/weat/weather'
@@ -182,7 +184,7 @@ function Game() {
           loaded.current?.setAttribute('aria-valuenow', `${Math.round(share * 100)}`)
           setTrouble(trouble)
         },
-        entered: () => setIsLoading(false),
+        entered: () => (setIsLoading(false), fetchSounds()),
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
@@ -222,11 +224,15 @@ function Game() {
     const ro = new ResizeObserver(fit)
     ro.observe(el)
     const unload = loadSounds()
+    // (Nor is anything of the other games' fetched, or made, while this one is played.)
+    const release = holdPreload()
+    prepareUiSound()
     made.start()
     setPlay(made)
     return () => {
       ro.disconnect()
       unload()
+      release()
       setAround(SILENT)
       slowSounds(false)
       made.end()
