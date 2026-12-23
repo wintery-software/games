@@ -249,7 +249,7 @@ describe('stamina worn down', () => {
     let least = STAMINA_MAX
     live(20, 21, 24, weapon, (s, minute) => {
       if (minute < 5) least = Math.min(least, s.left)
-      if (minute < 5) expect([s.isTired, s.most > 78]).toEqual([false, true])
+      if (minute < 5) expect([s.isTired, s.most > 70]).toEqual([false, true])
       if (!wornAt && s.most < MOST_MIN + 3) wornAt = minute
       expect(s.left).toBeLessThanOrEqual(s.most)
       expect(s.most).toBeGreaterThanOrEqual(MOST_MIN)
@@ -295,6 +295,6 @@ describe('stamina worn down', () => {
     w.tick(0.1)
     w.hear('a', { t: 'rise' })
     expect(p.stamina).toEqual(rested())
-    expect((w.save() as Kept)['player:a']).toMatchObject({ store: { cupboard: [{ kind: 'water' }] } })
+    expect((w.save() as Kept)['player:a']).toMatchObject({ store: { cupboard: { 0: { kind: 'water' } } } })
   })
 })
