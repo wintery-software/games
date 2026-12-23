@@ -316,6 +316,8 @@ export class Play {
   private zoomOut = 1
   /** A code stone too far off to open: walked to first. */
   private errand: { aim: Aim; hand: Item; stuckS: number } | null = null
+  /** How large the world is on the page (px): kept, for to ask the page while things on it change makes it lay itself out at once, for every word. */
+  private page = { w: 0, h: 0 }
   /** They are in the world, and see it; until then it is made ready (`load`). */
   isIn = false
   private landShare = 0
@@ -411,6 +413,7 @@ export class Play {
     this.words.replaceChildren()
   }
   resize(w: number, h: number) {
+    this.page = { w, h }
     this.stage.resize(w, h)
   }
 
@@ -1838,7 +1841,7 @@ export class Play {
   /** The camera as the fallen see it: in, and round, and the colours going; how far it looks aside to leave the words room (units over the ground). */
   private closeUp(f: Falling) {
     const { stage, before } = this
-    const [w, h] = [this.words.clientWidth, this.words.clientHeight]
+    const { w, h } = this.page
     stage.setZoom(before.zoom * Math.max(FALLEN_TIMES_MIN, stage.zoomFor(PLAYER_H, FALLEN_SHARE) / before.zoom) ** f.near)
     stage.turning.by(f.round - before.round)
     before.round = f.round
@@ -2048,7 +2051,7 @@ export class Play {
 
   private setWord(e: HTMLElement, x: number, y: number, z: number) {
     const p = this.stage.toPage(x, y, z)
-    e.style.visibility = p.x < -80 || p.y < -40 || p.x > this.words.clientWidth + 80 || p.y > this.words.clientHeight + 40 ? 'hidden' : 'visible'
+    e.style.visibility = p.x < -80 || p.y < -40 || p.x > this.page.w + 80 || p.y > this.page.h + 40 ? 'hidden' : 'visible'
     e.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`
   }
 

@@ -35,7 +35,7 @@ import WeatDev from '@/components/WeatDev'
 import { Details } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
-import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
+import { PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
 import { ClaimDialog, PANELS, type PanelProps, UseButton } from '@/components/WeatRoom'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
@@ -348,7 +348,7 @@ function Game() {
     return pictures.get(key)
   }
 
-  const gearPictureOf = useGearPictures(play)
+  const gearPictureOf: PictureOf = (kind) => play?.stage.gearPicture(kind)
 
   // What was just taken in hand, named for a moment.
   const name = useRef<HTMLSpanElement>(null)

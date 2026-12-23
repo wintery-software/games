@@ -29,14 +29,6 @@ const HOUR_MS = 3_600_000
 /** Pressed and moved so far, a thing is dragged. */
 const DRAG_PX = 6
 
-/** Each thing's picture, taken once by the stage. */
-export function useGearPictures(play: Play | null) {
-  const pictures = useMemo(() => new Map<GearKind, string>(), [play])
-  return (kind: GearKind) => {
-    if (!pictures.has(kind) && play) pictures.set(kind, play.stage.gearPicture(kind))
-    return pictures.get(kind)
-  }
-}
 export type PictureOf = (kind: GearKind) => string | undefined
 
 export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
