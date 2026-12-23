@@ -18,7 +18,7 @@ import type { Own } from '@/weat/net'
 import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
-import { loadMost, loadOf } from '@/weat/stats'
+import { loadMost, loadOf, overload } from '@/weat/stats'
 import { BAR, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
@@ -331,7 +331,9 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
   return (
     <>
       <DialogHead title="背包">
-        <span className={NOTE}>负重 {loadText(own)}</span>
+        <span className={NOTE}>
+          负重 <span className={loadTone(own)}>{loadText(own)}</span>
+        </span>
         <GlassButton size="md" className="relative" onClick={onPlayer}>
           人物
           <FreePoints own={own} />
@@ -418,6 +420,11 @@ const affixFacts = ({ kind, affixes = [] }: Stack): FactRow[] => affixes.map(({ 
 
 /** What is carried, of what goes with ease. */
 export const loadText = (own: Own) => `${loadOf(own).toFixed(1)} / ${loadMost(own).value} kg`
+/** Its colour, the more of a warning the more it is too much. */
+export const loadTone = (own: Own) => {
+  const over = overload(own)
+  return !over ? '' : over < 0.5 ? 'text-amber-600 dark:text-amber-400' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'
+}
 /** So many in a second, from how long one takes (s). */
 export const rateText = (everyS: number) => `${+(1 / everyS).toFixed(2)} 次/s`
 export const percentText = (share: number) => `${Math.round(share * 100)}%`
