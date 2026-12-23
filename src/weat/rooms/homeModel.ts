@@ -360,12 +360,10 @@ const FIXTURES: Record<string, Make> = {
     cushion(b, RUST, 0.04, 0.6, -0.38, 0.3, -0.7, 0.15)
   },
   chair: (b) => {
-    // A chair to put clothes on.
+    // A chair, a coat over its back.
     chair(b, 0, -0.2, -0.25, OAK)
     b.in(0, 0, -0.2, -0.25, () => {
       put(b, 0.44, 0.3, 0.07, '#7a8a78', 0, 0.62, -0.2)
-      put(b, 0.3, 0.09, 0.3, BLUE_DARK, 0.02, 0.48, 0.02, 0.2)
-      put(b, 0.27, 0.07, 0.26, LINEN, 0, 0.57, 0.02, -0.15)
     })
     for (const x of [-0.12, 0.04]) put(b, 0.1, 0.08, 0.26, '#8d6a48', x, 0, 0.24, 0.12)
   },

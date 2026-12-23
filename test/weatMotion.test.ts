@@ -49,6 +49,15 @@ describe('a body', () => {
     const frames = seen(null, 4, (t) => (t < 2 ? 0 : WALK_V), [...swings, [1.9, (m) => m.stop()], [2.2, (m) => m.pickUp()], [2.3, (m) => m.strike(0, -1, 1)], [2.4, (m) => m.reload(1)]])
     expect(most(frames)).toBeLessThan(0.75)
   })
+  test('sits down, lies down and eats with no jump, and gets up again', () => {
+    for (const seatH of [0.46, null]) {
+      const k = (t: number) => (t < 1 ? 0 : t < 3 ? Math.min(1, (t - 1) / 0.7) : Math.max(0, 1 - (t - 3) / 0.6))
+      const rest = Array.from({ length: 240 }, (_, i): [number, (m: Motion) => void] => [i * DT, (m) => void (m.rest = { seatH, k: k(i * DT) ** 2 * (3 - 2 * k(i * DT)) })])
+      const frames = seen(null, 4, () => 0, [...rest, [1.9, (m) => m.use(1, true)] as [number, (m: Motion) => void], [2.5, (m) => m.stopUse()] as [number, (m: Motion) => void]].sort((a, b) => a[0] - b[0]))
+      expect(most(frames)).toBeLessThan(0.75)
+      for (const f of frames) for (const q of f.bones) expect(Number.isFinite(q.x + q.y + q.z + q.w)).toBe(true)
+    }
+  })
   test.each(ZOMBIE_KINDS)('of a %s goes, strikes, is struck and falls with no jump', (kind) => {
     const frames = seen(kind, 5, (t) => (t < 2 ? 1.2 : 0), [[2, (m) => m.blow('strike', 0.5)], [2.2, (m) => m.strike(0, -1, 1)], [3, (m) => m.blow('strike', 0.5)], [3.2, (m) => m.strike(0, 1, 1)]], 3.2)
     for (const f of frames) for (const q of f.bones) expect(Number.isFinite(q.x + q.y + q.z + q.w)).toBe(true)
