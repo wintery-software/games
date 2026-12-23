@@ -16,10 +16,16 @@ export type Ground = Stuff | 'dry' | 'gravel' | 'asphalt' | 'wet' | 'snow' | 'wa
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'reload' | `horn-${Make}` | `horn-${Make}-long` | 'ram' | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | 'engine-start' | 'engine-stop' | 'tyre-burst' | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
+export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'reload' | `reload-pistol${'' | '-drop'}` | `horn-${Make}` | `horn-${Make}-long` | 'ram' | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | 'engine-start' | 'engine-stop' | 'tyre-burst' | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
 /** What goes on all the time, each from 0 (not heard) to 1. */
 export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number; /** The lift one rides. */ lift: number }
 export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0, shower: 0, lift: 0 }
+
+/** How long a pistol's next magazine and its slide are heard (s), and how soon after them it can be fired. */
+const SLIDE_S = 0.78
+const SLIDE_REST_S = 0.1
+/** For a pistol that is filled in `s`: how long after its magazine is dropped the next one is put in, so that the slide is heard to go home just before it can be fired. */
+export const slideIn = (s: number) => Math.max(0, s - SLIDE_S - SLIDE_REST_S)
 
 type Place = { x: number; y: number; z: number }
 type Walking = Place & { stride: number }
