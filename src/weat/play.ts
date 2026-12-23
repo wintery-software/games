@@ -256,6 +256,8 @@ export class Play {
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
   private isAttacking = false
   private swungAt = -Infinity
+  /** The swing the ground has jolted for (its `swungAt`). */
+  private joltedFor = -Infinity
   private facedUntil = 0
   private mySwing: Swing | null = null
   private time = 60
@@ -840,8 +842,12 @@ export class Play {
     z.redS = RED_S * 0.6
     z.barS = BAR_S
     this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
-    // (The player's own blows are counted.)
-    if (n.by === this.me?.id) this.gain(`${n.damage}`, BLOW, z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z), this.stage.jolt(0.1 + n.damage / 500)
+    // (The player's own blows are counted. A swing through several jolts the ground once.)
+    if (n.by === this.me?.id) {
+      this.gain(`${n.damage}`, BLOW, z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z)
+      if (this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500)
+      this.joltedFor = this.swungAt
+    }
     const held: GearKind | null = n.by === this.me?.id ? this.inHand : n.by ? (this.players.get(n.by)?.model.userData.held ?? null) : null
     if (isBlade(held)) this.sound('strike-blade', z.x, z.y, z.z)
     else this.sound('strike', z.x, z.y, z.z, Math.min(1, 0.55 + n.damage / 90))
