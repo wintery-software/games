@@ -1756,6 +1756,11 @@ export class Play {
     const at = this.room?.out ?? this.me
     return this.me && { x: at!.x, z: at!.z, facing: this.me.facing, turn: this.stage.turning.at }
   }
+  /** Where the zombies near the player are. */
+  zombiesNear(r: number) {
+    const at = this.where()
+    return at ? [...this.zombies.values()].filter((z) => Math.hypot(z.x - at.x, z.z - at.z) < r).map(({ x, z }) => ({ x, z })) : []
+  }
   /** A square as it is, as far as is known here; as the land began, while what it is now has not come. */
   private cellsKnown = (c: number): Uint16Array => {
     if (this.grid.has(c)) return this.grid.chunk(c)!
