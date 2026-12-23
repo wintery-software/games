@@ -130,9 +130,9 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, onTea
 
   const invite = team.invites[0]
   const shown = isOpen ? lines : lines.filter((l) => l.at > (last?.at ?? 0) - RECENT_MS)
-  // (Over the room where a thumb calls the stick up, whose touches the lines let through; opened, over the dev panel too.)
+  // (Over the room where a thumb calls the stick up, whose touches the lines let through.)
   return (
-    <div ref={box} inert={isHidden} className={cn('pointer-events-none fixed flex flex-col items-start gap-2 transition-opacity duration-500 ease-out inert:opacity-0', isOpen ? 'z-45' : 'z-30', className)}>
+    <div ref={box} inert={isHidden} className={cn('pointer-events-none fixed z-30 flex flex-col items-start gap-2 transition-opacity duration-500 ease-out inert:opacity-0', className)}>
       {invite && (
         <div role="alertdialog" aria-label="组队邀请" className={cn(PANE, 'pointer-events-auto flex max-w-full items-center gap-2 py-1.5 pr-1.5 pl-3')}>
           <span className="min-w-0 truncate">{invite.name}</span>
@@ -148,6 +148,7 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, onTea
       {isOpen ? (
         // (A press on anything of it but the field leaves the field its focus: losing it closes it.)
         <form
+          data-chat=""
           aria-label="聊天"
           onSubmit={send}
           onMouseDown={(e) => !(e.target as HTMLElement).closest('input') && e.preventDefault()}
