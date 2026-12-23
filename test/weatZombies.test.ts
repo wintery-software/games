@@ -178,6 +178,9 @@ describe('fighting', () => {
       expect(lying(again)).toEqual(ALL)
       const q = again.join('a', '甲', w.leave('a'))
       expect(again.hello(q).drops.every((d) => d.of === p.id)).toBe(true)
+      // (And where it was, for the map, until they fall again.)
+      const { fellAt } = again.hello(q).own
+      expect(Math.hypot(fellAt!.x - X, fellAt!.z - Z)).toBeLessThan(1)
       for (const d of [...again.drops.values()]) Object.assign(q, { x: d.x, y: d.y, z: d.z, sparedUntil: Infinity }), run(again, 0.2)
       expect(again.drops.size).toBe(0)
       expect(q.coins).toBe(100)

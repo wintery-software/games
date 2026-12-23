@@ -1,5 +1,5 @@
 import { type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
-import { Backpack01Icon } from '@hugeicons/core-free-icons'
+import { SkullIcon } from '@hugeicons/core-free-icons'
 
 import { SIZE } from '@/weat/grid'
 import { fromMap, headingOnMap, nameTurn, STREET_NAMES, toMap } from '@/weat/map'
@@ -26,10 +26,9 @@ const MARK_R_PX = 4
 const ZOMBIE = '#ef4444'
 const ZOMBIE_R_PX = 3
 const ZOMBIES_R = 100
-/** Where what they lost lies: a backpack on a dark tile, so large, the icon in it (drawn on a square of 24) so large. */
-const SPILT_PX = 20
-const SPILT_ICON_PX = 15
-const SPILT = '#fcd34d'
+/** Where the player last fell: a white skull so large (drawn on a square of 24). */
+const SKULL_PX = 22
+const [SKULL, ...SKULL_FACE] = SkullIcon.map(([, { d }]) => String(d))
 
 export type Place = { x: number; z: number }
 /** A dot on the map. */
@@ -56,7 +55,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       const view = w && h && me && now.current.next(dt, w, h)
       if (!view) return
       const zombies = play.zombiesNear(ZOMBIES_R)
-      const is = [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + play.spilt.map((s) => [s.x, s.z].join()).join() + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const is = [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.fellAt?.x},${play.fellAt?.z}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const dpr = devicePixelRatio
@@ -130,24 +129,22 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     g.stroke()
   }
 
-  // Where what they lost lies; on the small map, off it, at the edge it is beyond.
-  for (const { x, z } of play.spilt) {
-    const [px, py] = at(x, z)
-    const over = isNamed ? 1 : Math.max(1, Math.abs(px) / (w / 2 - SPILT_PX / 2 - 3), Math.abs(py) / (h / 2 - SPILT_PX / 2 - 3))
+  // Where they last fell; on the small map, off it, at the edge it is beyond.
+  if (play.fellAt) {
+    const [px, py] = at(play.fellAt.x, play.fellAt.z)
+    const over = isNamed ? 1 : Math.max(1, Math.abs(px) / (w / 2 - SKULL_PX / 2 - 2), Math.abs(py) / (h / 2 - SKULL_PX / 2 - 2))
     g.save()
     g.translate(px / over, py / over)
-    g.beginPath()
-    g.roundRect(-SPILT_PX / 2, -SPILT_PX / 2, SPILT_PX, SPILT_PX, 6)
-    g.fillStyle = '#0f172a'
-    g.fill()
-    g.lineWidth = 1.5
-    g.strokeStyle = SPILT
-    g.stroke()
-    g.scale(SPILT_ICON_PX / 24, SPILT_ICON_PX / 24)
+    g.scale(SKULL_PX / 24, SKULL_PX / 24)
     g.translate(-12, -12)
-    g.lineWidth = 2
     g.lineJoin = g.lineCap = 'round'
-    for (const [, { d }] of Backpack01Icon) g.stroke(new Path2D(String(d)))
+    g.strokeStyle = '#0f172a'
+    g.lineWidth = 4
+    g.stroke(new Path2D(SKULL))
+    g.fillStyle = '#fff'
+    g.fill(new Path2D(SKULL))
+    g.lineWidth = 2
+    for (const d of SKULL_FACE) g.stroke(new Path2D(d))
     g.restore()
   }
 
