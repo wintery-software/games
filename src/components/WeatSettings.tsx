@@ -7,6 +7,8 @@ import type { SettingsSection } from '@/components/SettingsPanel'
 import { SettingsChoice, SettingsGroup, SettingsSwitch } from '@/components/SettingsRows'
 import { useSettings } from '@/components/useSettings'
 import { MapSources } from '@/components/WeatSources'
+import { t } from '@/i18n'
+import { type Shadows, SHADOWS, type Sharpness, SHARPNESSES, USE_BY, type UseBy } from '@/shared/settings'
 import type { Play } from '@/weat/play'
 import type { PictureQuality } from '@/weat/autoPicture'
 import { LABEL } from '@/weat/style'
@@ -17,31 +19,17 @@ import { LABEL } from '@/weat/style'
 /** How often the figures are new (ms). */
 const READ_EVERY_MS = 1000
 
-const DISPLAY = [
-  { key: 'isFpsShown', name: '帧率' },
-  { key: 'isLatencyShown', name: '延迟' },
-] as const
-const SHARPNESS = [
-  { key: 'low', name: '低' },
-  { key: 'medium', name: '中' },
-  { key: 'high', name: '高' },
-] as const
-const SHADOW = [
-  { key: 'off', name: '关' },
-  { key: 'low', name: '低' },
-  { key: 'high', name: '高' },
-] as const
-const USE = [
-  { key: 'press', name: '单击' },
-  { key: 'hold', name: '长按' },
-] as const
+const DISPLAY = { isFpsShown: 'fps', isLatencyShown: 'latency' } as const
+/** What there is to pick from, each by its name. */
+const named = <K extends Named>(keys: readonly K[]) => keys.map((key) => ({ key, name: t(`weat.settings.${key as Named}`) }))
+type Named = Sharpness | Shadows | UseBy
 
 /** Weat's own settings, by kind. `picture`: how finely the world is drawn now; `pad`: how the pad's ways are held, where there is a pad; `lessons`: how it is played. */
 export const weatSettings = ({ picture, pad, lessons }: { picture: PictureQuality; pad?: ReactNode; lessons: ReactNode }): SettingsSection[] => [
-  { key: 'display', name: '显示', icon: ComputerIcon, content: <Display picture={picture} /> },
+  { key: 'display', name: t('weat.settings.display'), icon: ComputerIcon, content: <Display picture={picture} /> },
   {
     key: 'control',
-    name: '控制',
+    name: t('weat.settings.control'),
     icon: GameController03Icon,
     content: (
       <div>
@@ -50,8 +38,8 @@ export const weatSettings = ({ picture, pad, lessons }: { picture: PictureQualit
       </div>
     ),
   },
-  { key: 'lessons', name: '操作方式', icon: PlayCircleIcon, content: lessons },
-  { key: 'map', name: '地图数据', icon: MapsIcon, content: <MapSources /> },
+  { key: 'lessons', name: t('weat.settings.lessons'), icon: PlayCircleIcon, content: lessons },
+  { key: 'map', name: t('weat.settings.map'), icon: MapsIcon, content: <MapSources /> },
 ]
 
 function Display({ picture }: { picture: PictureQuality }) {
@@ -59,15 +47,15 @@ function Display({ picture }: { picture: PictureQuality }) {
   const isAuto = settings.isPictureAuto
   return (
     <div>
-      <SettingsGroup name="画质">
+      <SettingsGroup name={t('weat.settings.picture')}>
         {/* (Taken over, it is as the game had it: nothing changes until something is picked.) */}
-        <SettingsSwitch name="自动" isOn={isAuto} onChange={(on) => change(on ? { isPictureAuto: true } : { isPictureAuto: false, ...picture })} />
-        <SettingsChoice name="清晰度" options={SHARPNESS} disabled={isAuto} value={picture.sharpness} onChange={(sharpness) => change({ sharpness })} />
-        <SettingsChoice name="阴影" options={SHADOW} disabled={isAuto} value={picture.shadows} onChange={(shadows) => change({ shadows })} />
+        <SettingsSwitch name={t('weat.settings.auto')} isOn={isAuto} onChange={(on) => change(on ? { isPictureAuto: true } : { isPictureAuto: false, ...picture })} />
+        <SettingsChoice name={t('weat.settings.sharpness')} options={named(SHARPNESSES)} disabled={isAuto} value={picture.sharpness} onChange={(sharpness) => change({ sharpness })} />
+        <SettingsChoice name={t('weat.settings.shadows')} options={named(SHADOWS)} disabled={isAuto} value={picture.shadows} onChange={(shadows) => change({ shadows })} />
       </SettingsGroup>
-      <SettingsGroup name="性能">
-        {DISPLAY.map(({ key, name }) => (
-          <SettingsSwitch key={key} name={name} isOn={settings[key]} onChange={(v) => change({ [key]: v })} />
+      <SettingsGroup name={t('weat.settings.performance')}>
+        {(['isFpsShown', 'isLatencyShown'] as const).map((key) => (
+          <SettingsSwitch key={key} name={t(`weat.settings.${DISPLAY[key]}`)} isOn={settings[key]} onChange={(v) => change({ [key]: v })} />
         ))}
       </SettingsGroup>
     </div>
@@ -77,8 +65,8 @@ function Playing() {
   const [settings, change] = useSettings()
   return (
     <>
-      <SettingsSwitch name="自动攀爬" isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
-      <SettingsChoice name="使用道具" options={USE} value={settings.useBy} onChange={(useBy) => change({ useBy })} />
+      <SettingsSwitch name={t('weat.settings.autoClimb')} isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
+      <SettingsChoice name={t('weat.settings.use')} options={named(USE_BY)} value={settings.useBy} onChange={(useBy) => change({ useBy })} />
     </>
   )
 }
@@ -101,8 +89,8 @@ export function Readings({ play, className }: { play: Play; className?: string }
   if (!isShown) return null
   return (
     <div className={cn(LABEL, 'pointer-events-none flex gap-x-2 text-right', className)}>
-      {isFpsShown && <span aria-label="帧率">{figure(now.fps)} FPS</span>}
-      {isLatencyShown && <span aria-label="延迟">{figure(now.latencyMs)} ms</span>}
+      {isFpsShown && <span aria-label={t('weat.settings.fps')}>{figure(now.fps)} FPS</span>}
+      {isLatencyShown && <span aria-label={t('weat.settings.latency')}>{figure(now.latencyMs)} ms</span>}
     </div>
   )
 }

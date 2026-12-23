@@ -2,19 +2,10 @@
 // what the page knew then (the device, how smoothly it drew, the game and where in it the player was). Sent to
 // the worker (worker/reports.ts), kept in D1 and read on the reports screen (Reports.tsx).
 
-/** The kinds of problem a player picks from, by their key: each a button under the box, in this order. */
-export const REPORT_KINDS = {
-  lag: '游戏卡顿',
-  controls: '操作不灵敏',
-  picture: '画面异常',
-  sound: '声音异常',
-  connection: '连接中断',
-  progress: '进度丢失',
-} as const
+/** The kinds of problem a player picks from (`shared.report.kind` in i18n/): each a button under the box, in this order. */
+export const REPORT_KINDS = ['lag', 'controls', 'picture', 'sound', 'connection', 'progress'] as const
 
-export type ReportKind = keyof typeof REPORT_KINDS
-
-export const REPORT_KIND_KEYS = Object.keys(REPORT_KINDS) as ReportKind[]
+export type ReportKind = (typeof REPORT_KINDS)[number]
 
 /** The kinds every game offers; the others only a game that has them (`ReportPlace.kinds`). */
 export const COMMON_REPORT_KINDS: readonly ReportKind[] = ['lag', 'controls', 'picture', 'sound']
@@ -64,7 +55,7 @@ export type ReportRead = ReportSent & { id: number; user: { id: string; name: st
 /** The kinds sent, as kept: the known ones, each once, in their order. */
 export function kindsOf(raw: unknown): ReportKind[] {
   if (!Array.isArray(raw)) return []
-  return REPORT_KIND_KEYS.filter((k) => raw.includes(k))
+  return REPORT_KINDS.filter((k) => raw.includes(k))
 }
 
 /** The player's words as kept: no control characters but new lines, trimmed, at most REPORT_TEXT_MAX characters. */

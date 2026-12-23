@@ -30,6 +30,7 @@ import { GlassButton, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioG
 import { SettingsChoice } from '@/components/SettingsRows'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
+import { t } from '@/i18n'
 import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type PadStyle, type Stick, type Way, isRunAt, PAD_STYLES, pacedHold, WAYS, waysOf } from '@/shared/pad'
 
 // The pad a game is played with on a phone (shared/pad.ts): a stick under the left thumb and a round button
@@ -37,24 +38,24 @@ import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type Pa
 // game can have it: it asks for a layout and hears what is held (usePad). Neither ever takes the focus from
 // the game: some (a Flash game in Ruffle) hear the keyboard only while they have it.
 
-/** Each button's name (its accessible label) and icon. Another icon library changes only this. */
-export const PAD_BUTTONS: Record<ButtonAction, { label: string; icon: IconSvgElement }> = {
-  fire: { label: '射击', icon: BulletIcon },
-  attack: { label: '攻击', icon: PunchIcon },
-  skill: { label: '绝招', icon: FireIcon },
-  guard: { label: '防御', icon: Shield01Icon },
-  special: { label: '特殊武器', icon: Rocket02Icon },
-  swap: { label: '切换武器', icon: ExchangeIcon },
-  reload: { label: '装填', icon: ReloadIcon },
-  interact: { label: '互动', icon: HandPointingRight01Icon },
-  restart: { label: '重新开始', icon: RepeatIcon },
-  jump: { label: '跳', icon: ArrowUpDoubleIcon },
-  brake: { label: '刹车', icon: StopIcon },
-  getOut: { label: '下车', icon: Logout03Icon },
-  bomb: { label: '炸弹', icon: BombIcon },
-  pause: { label: '暂停', icon: PauseIcon },
-  confirm: { label: '确定', icon: Tick02Icon },
-  cancel: { label: '取消', icon: Cancel01Icon },
+/** Each button's icon (its name, its accessible label: `shared.pad.act`). Another icon library changes only this. */
+export const PAD_BUTTONS: Record<ButtonAction, IconSvgElement> = {
+  fire: BulletIcon,
+  attack: PunchIcon,
+  skill: FireIcon,
+  guard: Shield01Icon,
+  special: Rocket02Icon,
+  swap: ExchangeIcon,
+  reload: ReloadIcon,
+  interact: HandPointingRight01Icon,
+  restart: RepeatIcon,
+  jump: ArrowUpDoubleIcon,
+  brake: StopIcon,
+  getOut: Logout03Icon,
+  bomb: BombIcon,
+  pause: PauseIcon,
+  confirm: Tick02Icon,
+  cancel: Cancel01Icon,
 }
 
 /** The width of the ways' square: the stick's round, or the four arrows' cross (px). */
@@ -105,7 +106,6 @@ export function useKeyboardPlaying() {
 }
 
 const ARROW_ICONS: Record<Way, IconSvgElement> = { up: ArrowUp01Icon, right: ArrowRight01Icon, down: ArrowDown01Icon, left: ArrowLeft01Icon }
-const ARROW_LABELS: Record<Way, string> = { up: '上', right: '右', down: '下', left: '左' }
 /** A pad button or arrow while a finger holds it: the accent's fill (the stick's knob takes it too, while it holds a way). */
 const PRESSED = 'bg-sky-200 text-sky-950 hover:bg-sky-200 dark:bg-sky-300 dark:hover:bg-sky-300'
 
@@ -170,25 +170,24 @@ export function PadMenu() {
   const [settings, change] = useSettings()
   return (
     <GlassMenuGroup>
-      <GlassMenuLabel>方向</GlassMenuLabel>
+      <GlassMenuLabel>{t('shared.pad.way')}</GlassMenuLabel>
       <GlassMenuRadioGroup value={settings.pad} onValueChange={(v) => change({ pad: v as PadStyle })}>
         <GlassMenuRadioItem value="stick" closeOnSelect>
-          摇杆
+          {t('shared.pad.stick')}
         </GlassMenuRadioItem>
         <GlassMenuRadioItem value="arrows" closeOnSelect>
-          方向键
+          {t('shared.pad.arrows')}
         </GlassMenuRadioItem>
       </GlassMenuRadioGroup>
     </GlassMenuGroup>
   )
 }
 
-const STYLE_NAMES: Record<PadStyle, string> = { stick: '摇杆', arrows: '方向键' }
 /** The same as a row of a settings dialog (SettingsRows.tsx). */
 export function PadSetting() {
   const [settings, change] = useSettings()
   return (
-    <SettingsChoice name="方向" options={PAD_STYLES.map((key) => ({ key, name: STYLE_NAMES[key] }))} value={settings.pad} onChange={(pad) => change({ pad })} />
+    <SettingsChoice name={t('shared.pad.way')} options={PAD_STYLES.map((key) => ({ key, name: t(`shared.pad.${key}`) }))} value={settings.pad} onChange={(pad) => change({ pad })} />
   )
 }
 
@@ -296,7 +295,7 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
             key={w}
             size="md"
             tabIndex={-1}
-            aria-label={ARROW_LABELS[w]}
+            aria-label={t(`shared.pad.ways.${w}`)}
             aria-pressed={shown.includes(w)}
             className={`pointer-events-none absolute w-10 !px-0 ${shown.includes(w) ? PRESSED : ''}`}
             style={ARROW_AT[w]}
@@ -364,7 +363,7 @@ function PadButton({ action, onHold }: { action: ButtonAction; onHold: PadHold }
     <GlassButton
       size="lg"
       className={`w-12 touch-none !px-0 ${isPressed ? PRESSED : ''}`}
-      aria-label={PAD_BUTTONS[action].label}
+      aria-label={t(`shared.pad.act.${action}`)}
       aria-pressed={isPressed}
       onPointerDown={(e) => {
         // (Not taking the focus from the game.)
@@ -376,7 +375,7 @@ function PadButton({ action, onHold }: { action: ButtonAction; onHold: PadHold }
       onPointerCancel={() => set(false)}
       onLostPointerCapture={() => set(false)}
     >
-      <HugeiconsIcon icon={PAD_BUTTONS[action].icon} />
+      <HugeiconsIcon icon={PAD_BUTTONS[action]} />
     </GlassButton>
   )
 }

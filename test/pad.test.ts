@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest'
 
 import { PAD_BUTTONS } from '@/components/Pad'
 import { GAMES } from '@/flash/games'
+import { t } from '@/i18n'
 import { type Action, BUTTON_ACTIONS, isRunAt, pacedHold, type PadClock, STICK_DEFAULTS, waysOf } from '@/shared/pad'
 
 const STICK_4 = { ...STICK_DEFAULTS, ways: 4 } as const
@@ -13,7 +14,7 @@ const STICK_8 = { ...STICK_DEFAULTS, ways: 8 } as const
 describe('the pad', () => {
   test('every button action has a name and an icon', () => {
     expect(Object.keys(PAD_BUTTONS).sort()).toEqual([...BUTTON_ACTIONS].sort())
-    for (const a of BUTTON_ACTIONS) expect(PAD_BUTTONS[a].label, a).toMatch(/\S/)
+    for (const a of BUTTON_ACTIONS) expect(t(`shared.pad.act.${a}`), a).toMatch(/\S/)
   })
 
   test('the stick: nothing near the middle; four ways one at a time; eight, two together on the diagonals', () => {

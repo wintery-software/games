@@ -6,6 +6,8 @@ import { CHOSEN } from '@/components/accent'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, RangeSlider, Switch } from '@/components/kit'
 import Rename from '@/components/Rename'
 import { useSettings } from '@/components/useSettings'
+import { localeNow, localesNow, t } from '@/i18n'
+import { LOCALES } from '@/i18n/locales'
 
 // The rows a game's settings are made of (SettingsPanel.tsx), each its name and its control; and the settings every game
 // shares, the sound and the account.
@@ -76,10 +78,16 @@ export function SoundSettings() {
   const [settings, change] = useSettings()
   return (
     <div>
-      <SettingsSlider name="音效" value={settings.effects ? settings.effectsVolume : 0} onChange={(v) => change({ effects: v > 0, effectsVolume: v || 100 })} />
-      <SettingsSlider name="音乐" value={settings.music ? settings.musicVolume : 0} onChange={(v) => change({ music: v > 0, musicVolume: v || 100 })} />
+      <SettingsSlider name={t('shared.settings.effects')} value={settings.effects ? settings.effectsVolume : 0} onChange={(v) => change({ effects: v > 0, effectsVolume: v || 100 })} />
+      <SettingsSlider name={t('shared.settings.music')} value={settings.music ? settings.musicVolume : 0} onChange={(v) => change({ music: v > 0, musicVolume: v || 100 })} />
     </div>
   )
+}
+
+/** The language, of those the screen is written in, each by its own name. */
+export function LanguageSettings() {
+  const [, change] = useSettings()
+  return <SettingsChoice name={t('shared.settings.language')} options={localesNow().map((key) => ({ key, name: LOCALES[key] }))} value={localeNow()} onChange={(locale) => change({ locale })} />
 }
 
 /** The account signed in: its username, which stays; its nickname, which may be changed; and the way out of it. */
@@ -89,19 +97,19 @@ export function AccountSettings() {
   if (!user) return null
   return (
     <div>
-      <SettingsRow name="用户名">
+      <SettingsRow name={t('shared.account.username')}>
         <span className="text-muted-foreground min-w-0 truncate">@{user.username}</span>
       </SettingsRow>
-      <SettingsRow name="昵称">
+      <SettingsRow name={t('shared.account.name')}>
         <span className="flex min-w-0 items-center gap-3">
           <span className="text-muted-foreground min-w-0 truncate">{user.name}</span>
           <GlassButton className="shrink-0" onClick={() => setIsRenaming(true)}>
-            修改昵称
+            {t('shared.account.rename')}
           </GlassButton>
         </span>
       </SettingsRow>
       <GlassButton className="mt-3 text-red-600 dark:text-red-400" onClick={() => void signOut()}>
-        退出登录
+        {t('shared.account.signOut')}
       </GlassButton>
       {/* (In the dialog it is opened from, or a press on it would be one outside of that one, and close it.) */}
       <Rename open={isRenaming} name={user.name} onOpen={() => {}} onClose={() => setIsRenaming(false)} />

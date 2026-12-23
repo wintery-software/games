@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { cn } from 'cn'
 
 import { followGlass, GlassButton } from '@/components/kit'
+import { t } from '@/i18n'
 import { check, CHECK_LEAST_MS, type Count, countOn, FULL_COUNT, isCounting, isPutOff, newerNow, onNewer, putOff, refresh, refreshByItself } from '@/shared/newVersion'
 
 // There is a new version of the site (shared/newVersion.ts): the same on every screen, a button at the top in the
@@ -115,15 +116,15 @@ export default function NewVersion({ when, at, onShown }: { when: RefreshWhen; a
         onTransitionRun={(e) => followGlass(e.currentTarget)}
         className="pointer-events-auto flex gap-2 transition-[opacity,translate] duration-300 ease-out inert:pointer-events-none inert:-translate-y-3 inert:opacity-0"
       >
-        <GlassButton size={when.size ?? 'md'} material="clear" className={when.button} aria-label="有新版本，刷新" onClick={() => void refresh({ leave: when.leave })}>
+        <GlassButton size={when.size ?? 'md'} material="clear" className={when.button} aria-label={t('shared.version.refresh')} onClick={() => void refresh({ leave: when.leave })}>
           <span aria-hidden className="font-normal text-muted-foreground">
-            有新版本
+            {t('shared.version.isNew')}
           </span>
-          <span aria-hidden className="tabular-nums">{shown.leftS === null ? '刷新' : `${shown.leftS} 秒后刷新`}</span>
+          <span aria-hidden className="tabular-nums">{shown.leftS === null ? t('shared.do.refresh') : t('shared.version.refreshIn', { seconds: shown.leftS })}</span>
         </GlassButton>
         {when.hasLater !== false && (
-          <GlassButton size={when.size ?? 'md'} material="clear" className={when.button} aria-label="稍后刷新" onClick={() => (putOff(), setShown((was) => ({ ...was, is: false })))}>
-            稍后
+          <GlassButton size={when.size ?? 'md'} material="clear" className={when.button} aria-label={t('shared.version.refreshLater')} onClick={() => (putOff(), setShown((was) => ({ ...was, is: false })))}>
+            {t('shared.version.later')}
           </GlassButton>
         )}
       </div>

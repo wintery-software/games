@@ -1,6 +1,7 @@
 // Sharing a link to an online room or table.
 
 import { notify } from '@/components/status'
+import { t } from '@/i18n'
 
 /** The share sheet where there is one; else the link goes on the clipboard. */
 export async function share(url: string) {
@@ -25,5 +26,5 @@ export async function share(url: string) {
     document.execCommand('copy')
     t.remove()
   }
-  notify('链接已复制')
+  notify(t('shared.status.copied'))
 }

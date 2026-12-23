@@ -142,11 +142,11 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
               <span className="flex-1" />
               {has('bag') && !shown.panel && button('bag', Backpack01Icon)}
               {/* (The game's too are there only at the wheel.) */}
-              {has('car') && shown.isDriving && button('getOut', PAD_BUTTONS.getOut.icon)}
-              {has('car') && shown.isDriving && button('brake', PAD_BUTTONS.brake.icon)}
-              {has('jump') && button('jump', PAD_BUTTONS.jump.icon)}
-              {has('attack') && isGun && button('reload', PAD_BUTTONS.reload.icon)}
-              {has('attack') && button('attack', PAD_BUTTONS[isGun ? 'fire' : 'attack'].icon)}
+              {has('car') && shown.isDriving && button('getOut', PAD_BUTTONS.getOut)}
+              {has('car') && shown.isDriving && button('brake', PAD_BUTTONS.brake)}
+              {has('jump') && button('jump', PAD_BUTTONS.jump)}
+              {has('attack') && isGun && button('reload', PAD_BUTTONS.reload)}
+              {has('attack') && button('attack', PAD_BUTTONS[isGun ? 'fire' : 'attack'])}
             </div>
           )}
           {!isTouch && (

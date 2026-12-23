@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
-import { ArrowLeft01Icon, Logout01Icon, MessageQuestionIcon, Refresh01Icon, Settings01Icon, Share03Icon, UserIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, LanguageSquareIcon, Logout01Icon, MessageQuestionIcon, Refresh01Icon, Settings01Icon, Share03Icon, UserIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { BarBack, BarEnd, BarMiddle, BarStart } from '@/components/Bar'
@@ -14,11 +14,12 @@ import { go, held, SCREENS, screenOf } from '@/components/nav'
 import NewVersion, { type RefreshWhen } from '@/components/NewVersion'
 import RefreshDialog, { useRefreshPage } from '@/components/RefreshPage'
 import SettingsPanel, { type SettingsSection } from '@/components/SettingsPanel'
-import { AccountSettings, SoundSettings } from '@/components/SettingsRows'
+import { AccountSettings, LanguageSettings, SoundSettings } from '@/components/SettingsRows'
 import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
 import { TILT_ENABLED, useTilt } from '@/components/useTilt'
+import { localesNow, t } from '@/i18n'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import { renderingTuning } from '@/shared/rendering'
 import type { DevConfig } from '@/shared/tunable'
@@ -150,7 +151,7 @@ export default function GameBase({
   return (
     <>
       <div ref={barProbe} aria-hidden className="pointer-events-none invisible fixed top-[env(safe-area-inset-top,0px)] left-0 h-[calc(var(--bar)-env(safe-area-inset-top,0px))] w-0" />
-      <GlassToaster side="top" align="center" offset={at + (isNewVersionShown ? NEW_VERSION_H : 0)} maxVisible={1} labels={{ less: '收起', clear: '清除' }} gather={false} className="pointer-events-none">
+      <GlassToaster side="top" align="center" offset={at + (isNewVersionShown ? NEW_VERSION_H : 0)} maxVisible={1} labels={{ less: t('shared.do.collapse'), clear: t('shared.do.clear') }} gather={false} className="pointer-events-none">
         {() => (
           <GlassToast className="pointer-events-none [&>button[aria-label=Close]]:hidden">
             <GlassToastTitle />
@@ -293,10 +294,10 @@ function RoomCode({ room }: { room: Room }) {
   const narrow = useNarrow()
   const alone = sideways || (!!room.icon && narrow)
   return (
-    <GlassButton size="lg" material="clear" className={alone ? 'w-12 !px-0' : ''} icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${room.code}`} onClick={() => share(room.link)}>
+    <GlassButton size="lg" material="clear" className={alone ? 'w-12 !px-0' : ''} icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={t('shared.room.share', { code: room.code })} onClick={() => share(room.link)}>
       {!alone && (
         <>
-          <span className="font-normal text-slate-500 max-sm:hidden dark:text-slate-400">房间</span>
+          <span className="font-normal text-slate-500 max-sm:hidden dark:text-slate-400">{t('shared.room.name')}</span>
           <span className="font-mono text-[17px] tracking-[0.12em]">{room.code}</span>
         </>
       )}
@@ -309,14 +310,14 @@ function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boole
   const up = SCREENS[screenOf(location.pathname) ?? '/']?.parent ?? '/'
   return (
     <GlassDropdownMenu over="edge" onOpenChange={onCover}>
-      <GlassDropdownMenuTrigger className="h-12 w-12 px-0" aria-label="返回">
+      <GlassDropdownMenuTrigger className="h-12 w-12 px-0" aria-label={t('shared.do.back')}>
         <HugeiconsIcon icon={ArrowLeft01Icon} />
       </GlassDropdownMenuTrigger>
       {/* The harmless one first: it opens where the button was, under a second tap. */}
       <GlassDropdownMenuContent side="bottom" align="start">
-        {inGame.away && <GlassDropdownMenuItem onSelect={() => go(up)}>暂时离开</GlassDropdownMenuItem>}
+        {inGame.away && <GlassDropdownMenuItem onSelect={() => go(up)}>{t('shared.room.leave')}</GlassDropdownMenuItem>}
         <GlassDropdownMenuItem destructive onSelect={inGame.quit}>
-          退出游戏
+          {t('shared.do.quit')}
         </GlassDropdownMenuItem>
       </GlassDropdownMenuContent>
     </GlassDropdownMenu>
@@ -370,42 +371,43 @@ function SettingsMenu({
     <>
       {sections ? (
         <>
-          <GlassButton size="lg" aria-label="设置" className="w-12 !px-0" onClick={() => cover(true)}>
+          <GlassButton size="lg" aria-label={t('shared.settings.title')} className="w-12 !px-0" onClick={() => cover(true)}>
             <HugeiconsIcon icon={Settings01Icon} />
           </GlassButton>
           <SettingsPanel
             open={isOpen}
             onOpenChange={cover}
             sections={[
-              { key: 'sound', name: '声音', icon: VolumeHighIcon, content: <SoundSettings /> },
+              { key: 'sound', name: t('shared.settings.sound'), icon: VolumeHighIcon, content: <SoundSettings /> },
               ...sections,
-              ...(user ? [{ key: 'account', name: '账号', icon: UserIcon, content: <AccountSettings /> }] : []),
+              ...(localesNow().length > 1 ? [{ key: 'language', name: t('shared.settings.language'), icon: LanguageSquareIcon, content: <LanguageSettings /> }] : []),
+              ...(user ? [{ key: 'account', name: t('shared.settings.account'), icon: UserIcon, content: <AccountSettings /> }] : []),
             ]}
             deeds={[
-              ...(user ? [{ key: 'report', name: '遇到问题', icon: MessageQuestionIcon, onSelect: () => setReporting(true) }] : []),
-              ...(onRefresh ? [{ key: 'refresh', name: '刷新', icon: Refresh01Icon, onSelect: onRefresh }] : []),
-              ...(onQuit ? [{ key: 'quit', name: '退出游戏', icon: Logout01Icon, isDestructive: true, onSelect: onQuit }] : []),
+              ...(user ? [{ key: 'report', name: t('shared.report.title'), icon: MessageQuestionIcon, onSelect: () => setReporting(true) }] : []),
+              ...(onRefresh ? [{ key: 'refresh', name: t('shared.do.refresh'), icon: Refresh01Icon, onSelect: onRefresh }] : []),
+              ...(onQuit ? [{ key: 'quit', name: t('shared.do.quit'), icon: Logout01Icon, isDestructive: true, onSelect: onQuit }] : []),
             ]}
           />
         </>
       ) : (
         <GlassMenu onOpenChange={onCover}>
-          <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
+          <GlassMenuTrigger aria-label={t('shared.settings.title')} className="w-12 px-0">
             <HugeiconsIcon icon={Settings01Icon} />
           </GlassMenuTrigger>
           {/* Held sideways, from the bottom of the bar's column (Bar.tsx), out to its right. */}
           <GlassMenuContent side={sideways ? 'right' : 'bottom'} align="end">
             {music && (
               <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => change({ music: v })}>
-                音乐
+                {t('shared.settings.music')}
               </GlassMenuCheckboxItem>
             )}
             <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => change({ effects: v })}>
-              音效
+              {t('shared.settings.effects')}
             </GlassMenuCheckboxItem>
             {TILT_ENABLED && coarse && (
               <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => change({ tilt: v })}>
-                重力感应
+                {t('shared.settings.tilt')}
               </GlassMenuCheckboxItem>
             )}
             {children && (
@@ -418,19 +420,19 @@ function SettingsMenu({
               <>
                 <GlassMenuSeparator />
                 <GlassMenuItem value="quit" destructive onSelect={onQuit}>
-                  退出游戏
+                  {t('shared.do.quit')}
                 </GlassMenuItem>
               </>
             )}
             {(user || onRefresh) && <GlassMenuSeparator />}
             {user && (
               <GlassMenuItem value="report" onSelect={() => setReporting(true)}>
-                遇到问题
+                {t('shared.report.title')}
               </GlassMenuItem>
             )}
             {onRefresh && (
               <GlassMenuItem value="refresh" onSelect={onRefresh}>
-                刷新
+                {t('shared.do.refresh')}
               </GlassMenuItem>
             )}
             {user && (
@@ -439,10 +441,10 @@ function SettingsMenu({
                 <GlassMenuGroup>
                   <GlassMenuLabel>{user.name}</GlassMenuLabel>
                   <GlassMenuItem value="rename" onSelect={() => setRenaming(true)}>
-                    修改昵称
+                    {t('shared.account.rename')}
                   </GlassMenuItem>
                   <GlassMenuItem value="signOut" destructive onSelect={() => void signOut()}>
-                    退出登录
+                    {t('shared.account.signOut')}
                   </GlassMenuItem>
                 </GlassMenuGroup>
               </>

@@ -5,7 +5,8 @@ import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDi
 import { SCREENS, screenOf } from '@/components/nav'
 import { framesNow, reportFacts } from '@/components/reportFacts'
 import { notify } from '@/components/status'
-import { COMMON_REPORT_KINDS, REPORT_KIND_KEYS, REPORT_KINDS, REPORT_TEXT_MAX, type Frames, type ReportKind, type ReportSent } from '@/shared/report'
+import { t } from '@/i18n'
+import { COMMON_REPORT_KINDS, REPORT_KINDS, REPORT_TEXT_MAX, type Frames, type ReportKind, type ReportSent } from '@/shared/report'
 
 /**
  * What a game adds to a report of a problem met in it: the kinds of problem it has besides the common ones
@@ -25,7 +26,7 @@ export default function ReportProblem({ open, place, game, onOpen, onClose }: { 
   const [failed, setFailed] = useState(false)
   // As the game was drawn before the dialog came over it.
   const [frames, setFrames] = useState<Frames | null>(null)
-  const offered = REPORT_KIND_KEYS.filter((k) => COMMON_REPORT_KINDS.includes(k) || place?.kinds?.includes(k))
+  const offered = REPORT_KINDS.filter((k) => COMMON_REPORT_KINDS.includes(k) || place?.kinds?.includes(k))
   useEffect(() => {
     if (!open) return
     setFrames(framesNow())
@@ -52,7 +53,7 @@ export default function ReportProblem({ open, place, game, onOpen, onClose }: { 
       const res = await fetch('/api/reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       if (!res.ok) throw new Error(String(res.status))
       onClose()
-      notify('反馈已提交')
+      notify(t('shared.report.sent'))
     } catch {
       setFailed(true)
     } finally {
@@ -62,30 +63,30 @@ export default function ReportProblem({ open, place, game, onOpen, onClose }: { 
   return (
     <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
       <GlassDialogContent className="w-[min(92vw,420px)]">
-        <GlassDialogTitle>遇到问题</GlassDialogTitle>
-        {failed && <GlassDialogDescription className="text-red-600 dark:text-red-400">提交失败，请稍后重试</GlassDialogDescription>}
+        <GlassDialogTitle>{t('shared.report.title')}</GlassDialogTitle>
+        {failed && <GlassDialogDescription className="text-red-600 dark:text-red-400">{t('shared.report.failed')}</GlassDialogDescription>}
         <form
           onSubmit={(e) => {
             e.preventDefault()
             void send()
           }}
         >
-          <GlassInput size="lg" className="w-full" placeholder="描述问题" maxLength={REPORT_TEXT_MAX} value={text} onValueChange={(v) => setText(String(v ?? ''))} clearLabel="清除" />
+          <GlassInput size="lg" className="w-full" placeholder={t('shared.report.placeholder')} maxLength={REPORT_TEXT_MAX} value={text} onValueChange={(v) => setText(String(v ?? ''))} clearLabel={t('shared.do.clear')} />
         </form>
         <div className="flex flex-wrap gap-2">
           {offered.map((k) => {
             const isOn = kinds.includes(k)
             return (
               <GlassButton key={k} size="md" material={isOn ? 'tinted' : 'clear'} className={isOn ? ACCENT : ''} aria-pressed={isOn} onClick={() => toggle(k)}>
-                {REPORT_KINDS[k]}
+                {t(`shared.report.kind.${k}`)}
               </GlassButton>
             )
           })}
         </div>
         <GlassDialogFooter>
-          <GlassDialogClose disabled={busy}>取消</GlassDialogClose>
+          <GlassDialogClose disabled={busy}>{t('shared.do.cancel')}</GlassDialogClose>
           <GlassButton size="md" material="tinted" className={ACCENT} disabled={busy || (!kinds.length && !text.trim())} onClick={() => void send()}>
-            提交
+            {t('shared.report.send')}
           </GlassButton>
         </GlassDialogFooter>
       </GlassDialogContent>

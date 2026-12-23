@@ -4,6 +4,7 @@
 // to another screen is a button that calls `go`.
 
 import { GAMES as FLASH_GAMES, hrefOf, parentOf, SERIES as FLASH_SERIES, seriesHrefOf } from '@/flash/games'
+import type { Locale } from '@/i18n/locales'
 import { refreshByItself } from '@/shared/newVersion'
 
 /** The site's own icon. */
@@ -14,14 +15,14 @@ export const SITE_ICON = '/favicon.svg'
  * the screen its back button goes up to; whether it is a game (no menu glow), and one played signed out too
  * (`canPlaySignedOut`: the Flash games, which keep nothing on the site's side: their sign-in may be skipped); whether it is a menu deeper than the
  * rooms (`isMenu`: a Flash series', with the settings as a room has them); whether it has no back button, its
- * settings menu quitting it instead (`isBackInMenu`); its own icon in the browser's tab (`icon`: the site's, if not said); and the page's colour.
+ * settings menu quitting it instead (`isBackInMenu`); its own icon in the browser's tab (`icon`: the site's, if not said); the languages it is written in, with the shared parts on it (`locales`, i18n/: Chinese alone, if not said); and the page's colour.
  *
  * The colour is the page's own and the browser's round it: on an iPhone, an app on the home screen
  * draws nothing under the status bar, which takes the page's colour (WebKit bug 317153). So it is the
  * colour the screen's picture has at its top edge, and the two meet without a line: a menu's own top
  * (ConsoleMenu.tsx), the top of a game's scene as it is drawn.
  */
-export const SCREENS: Record<string, { title: string; name?: string; parent?: string; game?: boolean; canPlaySignedOut?: boolean; isMenu?: boolean; isBackInMenu?: boolean; icon?: string; color: string }> = {
+export const SCREENS: Record<string, { title: string; name?: string; parent?: string; game?: boolean; canPlaySignedOut?: boolean; isMenu?: boolean; isBackInMenu?: boolean; icon?: string; locales?: readonly Locale[]; color: string }> = {
   '/': { title: 'Games', color: '#040303' },
   '/billiards/': { title: '台球 · Games', name: '台球', parent: '/', color: '#040303' },
   '/cards/': { title: '棋牌 · Games', name: '棋牌', parent: '/', color: '#040303' },
