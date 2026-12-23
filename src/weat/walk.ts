@@ -3,7 +3,7 @@
 
 import { SIZE, WATER_Y, type Grid } from './grid'
 
-export const PLAYER_R = 0.3
+export const PLAYER_R = 0.25
 export const PLAYER_H = 1.7
 /** Where their arms throw from, and the picture is centred. */
 export const CHEST_H = 1.1

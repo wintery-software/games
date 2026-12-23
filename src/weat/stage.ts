@@ -15,7 +15,7 @@ import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, SIZE, WATER_Y, type Grid } fr
 import type { Item } from './hotbar'
 import { kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
-import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, LEG_H, personModels, sheepModel, SHOULDER_H } from './model'
+import { ARM_X, BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, LEG_H, LEG_X, personModels, sheepModel, SHOULDER_H } from './model'
 import { boundsOf, type Piece } from './machine'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
@@ -369,8 +369,8 @@ export class Stage {
       return m
     }
     g.userData.body = this.mesh(body)
-    g.userData.legs = [limb(leg, -0.095, LEG_H), limb(leg, 0.095, LEG_H)]
-    g.userData.arms = [limb(arm, -0.245, SHOULDER_H), limb(arm, 0.245, SHOULDER_H)]
+    g.userData.legs = [limb(leg, -LEG_X, LEG_H), limb(leg, LEG_X, LEG_H)]
+    g.userData.arms = [limb(arm, -ARM_X, SHOULDER_H), limb(arm, ARM_X, SHOULDER_H)]
     g.add(g.userData.body, ...g.userData.legs, ...g.userData.arms)
     this.scene.add(g)
     return g
