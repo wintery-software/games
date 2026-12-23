@@ -7,9 +7,10 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, 
 import { clockText, Details } from '@/components/WeatDetails'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
-import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, kgOf, type Stack } from '@/weat/gear'
+import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, type Stack } from '@/weat/gear'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
+import { loadMost, loadOf } from '@/weat/stats'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -165,8 +166,8 @@ const BESIDE: readonly (readonly WearPlace[])[] = [
   ['head', 'body', 'legs'],
   ['back', 'vest', 'feet'],
 ]
-/** What is worn: the player's own figure in it, each place beside its part of the body; an empty one says which it is. `drag`: what is dragged from one, or over it. */
-export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: Play; worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick: (place: WearPlace) => void; drag?: { from: Place | null; under: Place | null } }) {
+/** What is worn: the player's own figure in it, each place beside its part of the body; an empty one says which it is. `drag`: what is dragged from one, or over it. Without `onPick` they only tell of themselves. */
+export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: Play; worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: { from: Place | null; under: Place | null } }) {
   const figure = useMemo(() => play.myPicture(), [play, WEAR_PLACES.map((place) => worn[place]).join()])
   const [left, right] = BESIDE.map((places, side) => (
     <div key={side} className="flex w-12 flex-col justify-between gap-2">
@@ -174,8 +175,8 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
         const kind = worn[place]
         return (
           <GlassButtonGroup key={place} size="lg" aria-label={WEAR_NAMES[place]} className="w-full overflow-hidden">
-            <Tip isTapped={false} side={side ? 'right' : 'left'} content={kind && <Details name={gearOf(kind).name} facts={factsOf({ kind, n: 1 }, gearOf(kind))} />}>
-              <GlassButtonGroupItem data-place={place} aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 rounded-2xl !px-0', on === place && CHOSEN, drag?.under === place && UNDER)} onClick={() => onPick(place)}>
+            <Tip isTapped={!onPick} side={side ? 'right' : 'left'} content={kind && <Details name={gearOf(kind).name} facts={factsOf({ kind, n: 1 }, gearOf(kind))} />}>
+              <GlassButtonGroupItem data-place={place} aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 rounded-2xl !px-0', on === place && CHOSEN, drag?.under === place && UNDER)} onClick={() => onPick?.(place)}>
                 {kind ? <Picture src={pictureOf(kind)} className={cn('size-9', drag?.from === place && 'opacity-30')} /> : <span className="text-[12px] font-normal">{WEAR_NAMES[place]}</span>}
               </GlassButtonGroupItem>
             </Tip>
@@ -194,7 +195,7 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
 }
 
 /** All that is carried, and what is worn: one picked shows what it is, and is used or thrown away; any is dragged from place to place. */
-export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf }) {
+export function PackDialog({ own, play, isNumbered, pictureOf, onPlayer }: { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf; onPlayer: () => void }) {
   const [at, setAt] = useState(own.hand)
   /** What is worn there is picked, and nothing of the pack. */
   const [wornAt, setWornAt] = useState<WearPlace | null>(null)
@@ -259,7 +260,10 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
     <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,680px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
       <div className="flex items-center gap-3">
         <GlassDialogTitle>背包</GlassDialogTitle>
-        <span className="text-muted-foreground mr-auto text-[13px] tabular-nums">负重 {kgOf(own.pack).toFixed(1)} kg</span>
+        <span className="text-muted-foreground mr-auto text-[13px] tabular-nums">负重 {loadText(own)}</span>
+        <GlassButton size="md" onClick={onPlayer}>
+          人物
+        </GlassButton>
         <GlassDialogClose>关闭</GlassDialogClose>
         {drag.dragged}
       </div>
@@ -316,9 +320,11 @@ export function Facts({ stack, className = 'sm:grid-cols-4 landscape-phone:grid-
   )
 }
 
+/** What is carried, of what goes with ease. */
+export const loadText = (own: Own) => `${loadOf(own).toFixed(1)} / ${loadMost(own).value} kg`
 /** So many in a second, from how long one takes (s). */
-const rateText = (everyS: number) => `${+(1 / everyS).toFixed(2)} 次/s`
-const percentText = (share: number) => `${Math.round(share * 100)}%`
+export const rateText = (everyS: number) => `${+(1 / everyS).toFixed(2)} 次/s`
+export const percentText = (share: number) => `${Math.round(share * 100)}%`
 const clothingFacts = (c: Clothing): [string, string][] => [
   ['部位', WEAR_NAMES[c.place]],
   ...(c.guard ? [['伤害减免', percentText(c.guard)] as [string, string]] : []),
