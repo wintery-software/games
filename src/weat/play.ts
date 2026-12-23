@@ -567,13 +567,15 @@ export class Play {
       squares = this.stage.prepare(me.x, me.y + CHEST_H, me.z, this.sun())
       this.askLand(now)
     }
+    const compiled = this.stage.compiled
+    const isCompiled = this.isCompiled && compiled === 1
     const isLate = !!this.saidAt && performance.now() - this.saidAt > LOAD_MOST_MS
-    if (me && this.rehearsed < 1 && (isLate || (this.isCompiled && !this.models))) {
+    if (me && this.rehearsed < 1 && (isLate || (isCompiled && !this.models))) {
       this.rehearsal ??= this.stage.rehearse()
       for (const from = performance.now(); this.rehearsed < 1 && performance.now() - from < REHEARSE_MS; ) this.rehearsed = this.rehearsal.next().value ?? 1
       if (this.rehearsed === 1) this.map.renew(FIRST_MAP_MS)
     }
-    const share = LOADS.land * (this.land ? 1 : this.landShare * 0.95) + LOADS.squares * squares + LOADS.shaders * (this.isCompiled ? 1 : this.stage.compiled * 0.95) + LOADS.models * (this.models ? Math.min(1, this.modelsMade / MODELS_N) : 1) + LOADS.rehearsal * this.rehearsed
+    const share = LOADS.land * (this.land ? 1 : this.landShare * 0.95) + LOADS.squares * squares + LOADS.shaders * (isCompiled ? 1 : compiled * 0.95) + LOADS.models * (this.models ? Math.min(1, this.modelsMade / MODELS_N) : 1) + LOADS.rehearsal * this.rehearsed
     // (Put down somewhere else meanwhile, there is more to do; the bar only waits.)
     this.share = Math.max(this.share, share)
     this.hears.loading(this.share, this.trouble)

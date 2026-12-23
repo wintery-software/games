@@ -147,6 +147,15 @@ export type ZombieModel = T.Group & { userData: Figure }
 export type CarModel = T.Group & { userData: { lamps: T.Mesh; brakes: T.Mesh } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
+/** What a picture of a thing by itself is drawn on, and the thing in the light it is drawn in. */
+const pictureTarget = (w: number, h: number) => new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
+function pictureScene(o: T.Object3D) {
+  const scene = new T.Scene()
+  const sun = new T.DirectionalLight('#ffe9c4', 3.2)
+  sun.position.copy(FROM_ABOVE)
+  scene.add(o, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
+  return scene
+}
 /** A mesh, or points, or lines: what has a shape and a material. */
 const isDrawable = (o: T.Object3D): o is T.Mesh => 'geometry' in o && 'material' in o
 
@@ -984,14 +993,26 @@ export class Stage {
     things.material = this.thingsMaterial
     this.redden(hurt, true)
     const leaves = tree.foliage.geometry()
-    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, ...(leaves ? [this.leaves.mesh(leaves)] : []))
-    this.scene.add(this.samples)
+    const leafy = leaves && this.leaves.mesh(leaves)
+    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, ...(leafy ? [leafy] : []))
     this.effects.all(0, 0, 0)
-    // (A shader is of what it draws to, too: the picture's own, then the screen.)
+    // As they are for their shadows, and as the figure; and by themselves.
+    const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
+    const [apart, alone] = [new T.Group(), new T.Group()]
+    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), body(this.bodyShadow), new T.Mesh(things.geometry, this.flat), body(this.flat))
+    if (leafy?.customDepthMaterial) apart.add(new T.Mesh(leafy.geometry, leafy.customDepthMaterial))
+    alone.add(new T.Mesh(things.geometry, this.material), body(this.bodyMaterial))
+    // (A shader is of what it draws to, too: a picture of a thing, the world's own, then the screen.)
+    const target = pictureTarget(1, 1)
+    this.gl.setRenderTarget(target)
+    const all = [this.gl.compileAsync(pictureScene(alone), this.camera)]
+    this.scene.add(this.samples)
     this.gl.setRenderTarget(this.target)
-    const world = this.gl.compileAsync(this.scene, this.camera)
+    all.push(this.gl.compileAsync(this.scene, this.camera), this.gl.compileAsync(apart, this.camera, this.scene))
     this.gl.setRenderTarget(null)
-    await Promise.all([world, this.gl.compileAsync(this.quad, this.quadCamera)])
+    all.push(this.gl.compileAsync(this.quad, this.quadCamera))
+    await Promise.all(all)
+    target.dispose()
   }
   /** How much of what `compile` asked for is made (0 to 1). */
   get compiled() {
@@ -1168,11 +1189,8 @@ export class Stage {
   }
   /** `r`: half the height of what is seen; `h` and `w`: the picture's pixels. */
   private pictureOf(mesh: T.Object3D, middle: T.Vector3, r: number, h: number, w = h, view = ITEM_VIEW) {
-    const target = new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
-    const scene = new T.Scene()
-    const sun = new T.DirectionalLight('#ffe9c4', 3.2)
-    sun.position.copy(FROM_ABOVE)
-    scene.add(mesh, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
+    const target = pictureTarget(w, h)
+    const scene = pictureScene(mesh)
     const camera = new T.OrthographicCamera((-r * w) / h, (r * w) / h, r, -r, 0.1, 20)
     camera.position.copy(middle).addScaledVector(view, 8)
     camera.lookAt(middle)
