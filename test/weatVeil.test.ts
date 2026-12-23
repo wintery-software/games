@@ -149,6 +149,13 @@ describe('what hides the player', () => {
     inWay(102.5, 110.5, 3)
     expect(ways()).toHaveLength(0)
   })
+  it('is drawn with the squares of what is seen through alone, all of them', () => {
+    stand(108.5, GROUND_Y, 108.5, 3)
+    const seen = built().length
+    expect(seen).toBeGreaterThan(0)
+    for (let x = 110; x < 120; x++) for (let z = 110; z < 120; z++) expect(veil.isIn(chunkOf(x, z))).toBe(true)
+    expect(veil.isIn(chunkOf(180, 180))).toBe(false)
+  })
   it('opens within a step or two', () => {
     stand(108.5, GROUND_Y, 108.5, 1.5 / WALK_V)
     expect(built()[0].x).toBeGreaterThan(0.8)

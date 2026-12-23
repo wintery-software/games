@@ -109,7 +109,7 @@ describe('player against player', () => {
     expect(b).toMatchObject({ isDown: true, coins: 0 })
     expect(a.life.felled).toBe(1)
     expect([...w.drops.values()].find((d) => d.kind === 'coins')).toMatchObject({ n: 70, of: 'b' })
-    expect(causeText(cause, 'b')).toBe('被a用武士刀击倒')
+    expect(causeText(cause, 'b')).toBe('被 a 用武士刀击倒')
     expect(causeText({ ...cause, gear: undefined }, 'b', 'a')).toBe('被你徒手击倒')
   })
   test('what is no weapon strikes as bare hands do', () => {

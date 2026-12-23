@@ -1409,7 +1409,10 @@ export class Stage {
     outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
     covered.value = isOn ? TUNED.outlinePx : 0
     // (Hidden by the very wall whose door it is, the player is outlined with it.)
+    const others = isOn ? [...this.chunks].filter(([c]) => !this.veil.isIn(c)).flatMap(([, { land, things, leaves }]) => (leaves ? [land, things, leaves] : [land, things])) : []
+    for (const m of others) m.visible = false
     if (isOn || isHidden) this.drawApart(isOn, [...(isThing ? [THING_LAYER] : []), ...(isFigure || (!isThing && this.figure) ? [FIGURE_LAYER] : [])])
+    for (const m of others) m.visible = true
   }
   /** `outlined`: the layers of what is drawn round, seen through or not: a thing there is something to do with, whoever is the figure. */
   private drawApart(isOn: boolean, outlined: readonly number[]) {

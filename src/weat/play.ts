@@ -45,7 +45,7 @@ import type { Clear } from './roomView'
 import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
-import { raised, type Told } from './rows'
+import { raised, readS, type Told } from './rows'
 import { unpackScar, withPits, type Scar } from './scar'
 import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
@@ -157,6 +157,8 @@ const RED_S = 0.22
 /** Whom nothing hurts for now is seen and unseen in turn, each for so long (ms). */
 const BLINK_MS = 110
 const LOSS_S = 1
+/** How long any word told over the world takes to go, at its end (s). */
+const FADE_S = 0.33
 /** A word told among others: its size, and how far up out of their way it is. And how fast it goes there. */
 type Row = Pick<Told, 'w' | 'h' | 'up'>
 const ROW_UP_K = 14
@@ -513,7 +515,7 @@ export class Play {
   private isCatchingUp = false
   /** How fast the player goes now (m/s). */
   private going = { x: 0, z: 0 }
-  private losses: { x: number; y: number; z: number; s: number; word: HTMLElement; row?: Row }[] = []
+  private losses: { x: number; y: number; z: number; s: number; word: HTMLElement; row?: Row; lastsS: number }[] = []
   private seen = { x: 0, y: 0, z: 0 }
   /** What the camera looks at before it is moved aside: the player, or the room they are in. */
   private lookedAt = { x: 0, z: 0 }
@@ -1107,7 +1109,7 @@ export class Play {
     const p = this.players.get(id)
     if (p) {
       Object.assign(p, { isDown: true, tx: x, ty: y, tz: z, under: null, body: this.laid(this.bodyAt({ x, y, z, facing: p.facing }, cause, null), p.model) })
-      this.said(`${p.name}${causeText(cause, id, this.me?.id)}`)
+      this.said(`${p.name} ${causeText(cause, id, this.me?.id)}`)
     }
     const { me } = this
     if (id !== me?.id) return
@@ -1659,7 +1661,7 @@ export class Play {
   private hurt(n: Extract<News, { t: 'hurt' }>) {
     this.stage.effects.wound(n.x, n.y, n.z, n.damage)
     // (From over their name.)
-    this.losses.push({ x: n.x, y: n.y + PLAYER_H + 0.75, z: n.z, s: 0, word: this.word(LOSS, `-${n.damage}`) })
+    this.losses.push({ x: n.x, y: n.y + PLAYER_H + 0.75, z: n.z, s: 0, word: this.word(LOSS, `-${n.damage}`), lastsS: LOSS_S })
     if (!this.isCatchingUp) setTimeout(() => this.sound('hurt', n.x, n.y, n.z), HURT_LATE_MS)
     const p = this.players.get(n.id)
     // (Struck by a player: as a zombie is.)
@@ -1680,7 +1682,10 @@ export class Play {
   }
   /** So many of something to the player's good, up from there; in its quality's colour. */
   private gain(word: HTMLElement, x: number, y: number, z: number) {
-    this.losses.push({ x, y, z, s: 0, word, row: { w: word.offsetWidth, h: word.offsetHeight, up: null } })
+    this.losses.push({ x, y, z, s: 0, word, row: { w: word.offsetWidth, h: word.offsetHeight, up: null }, lastsS: LOSS_S })
+    // (The more to read, the longer all of them stay, but for one that is going already.)
+    const rows = this.losses.filter((l) => l.row)
+    for (const l of rows) if (l.lastsS - l.s > FADE_S) l.lastsS = Math.max(l.lastsS, readS(rows.length))
   }
   private zombieHurt(n: Extract<News, { t: 'zombieHurt' }>) {
     const z = this.zombies.get(n.id)
@@ -1697,7 +1702,7 @@ export class Play {
     this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
-      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`) })
+      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`), lastsS: LOSS_S })
       if (!isWound && this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500), (this.joltedFor = this.swungAt)
     }
     if (!isWound) this.landed(n.by, { x: z.x, y: z.y, z: z.z, damage: n.damage })
@@ -2910,13 +2915,13 @@ export class Play {
     const rows: { row: Row; x: number; y: number; word: HTMLElement }[] = []
     for (const l of [...this.losses]) {
       l.s += dt
-      const k = l.s / LOSS_S
+      const k = Math.min(1, l.s / LOSS_S)
       // Up fast, then slower, and gone.
       const y = l.y + 1.1 * (1 - (1 - k) ** 3)
       if (l.row) rows.push({ row: l.row, word: l.word, ...this.stage.toPage(l.x, y, l.z) })
       else this.setWord(l.word, l.x, y, l.z)
-      l.word.style.opacity = String(Math.min(1, (1 - k) * 3))
-      if (k >= 1) l.word.remove(), this.losses.splice(this.losses.indexOf(l), 1)
+      l.word.style.opacity = String(Math.min(1, (l.lastsS - l.s) / FADE_S))
+      if (l.s >= l.lastsS) l.word.remove(), this.losses.splice(this.losses.indexOf(l), 1)
     }
     // (Many picked up at once are told one over another.)
     raised(rows.map(({ row, x, y }) => ({ ...row, x, y }))).forEach((up, i) => {
@@ -3260,13 +3265,13 @@ const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
 export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, flat: null, xp: 0, points: {} }
 
-/** How `id` fell, after their name; `me`: the player at this page. */
+/** How `id` fell, after their name and a space (a player's name has one on each side of it, as in the chat); `me`: the player at this page. */
 export function causeText({ what, by, kind, effect, gear }: Cause, id: string, me?: string) {
   if (what === 'zombie') return kind ? `被${zombieOf(kind).name}${zombieOf(kind).burst ? '炸倒' : '击倒'}` : '被击倒'
   if (what === 'car') return '被汽车撞倒'
   if (what === 'carBlast') return '被爆炸的汽车炸倒'
   if (what === 'effect') return effect ? `因${effectOf(effect).name}倒下` : '倒下'
-  const whose = !by ? '' : by.id === id ? '自己' : by.id === me ? '你' : by.name
+  const whose = !by ? '' : by.id === id ? '自己' : by.id === me ? '你' : ` ${by.name} `
   if (what === 'player') return `被${whose}${gear ? `用${gearOf(gear).name}` : '徒手'}击倒`
   if (what === 'cannon') return `被${whose}的机器击倒`
   if (what === 'fall') return whose ? `被${whose}的机器从高处摔下` : '从高处坠落'
