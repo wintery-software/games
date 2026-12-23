@@ -1423,7 +1423,7 @@ export class Stage {
   /** The same of what a survivor carries. */
   gearPicture(kind: GearKind) {
     if (!this.gearPictures.size) this.takeGearPictures()
-    return this.gearPictures.get(kind)
+    return this.gearPictures.get(kind)!
   }
   /** Of all of it, at once: each read back from the graphics card by itself, as it is picked up, would hold up that frame. */
   private takeGearPictures() {

@@ -1889,7 +1889,7 @@ export class Play {
     if (!p?.model || !isRemedy(gear)) return
     this.over(id, false)
     const ring = this.word('')
-    this.uses.set(id, { kind, slot, ring, end: ringIn(ring, this.stage.gearPicture(kind)!, s, goneS), overS: 0 })
+    this.uses.set(id, { kind, slot, ring, end: ringIn(ring, this.stage.gearPicture(kind), s, goneS), overS: 0 })
     this.stage.hold(p.model, kind)
     p.model.userData.motion.use(s - goneS, isSwallowed(gear))
     this.sound(gear.is === 'food' ? 'eat' : 'treat', p.x, p.y, p.z)
