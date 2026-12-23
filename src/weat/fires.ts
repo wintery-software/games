@@ -12,19 +12,19 @@ const FIRES = [10, 6] as const
 const COLUMNS = [4, 3] as const
 const FLAMES_EACH = 3
 const PUFFS_EACH = 6
-const COLUMN_PUFFS = 30
+const COLUMN_PUFFS = 26
 /** How far one is seen (m): a fire, and a column, that leans in over the picture from outside it. */
 const FIRE_R = 60
 const COLUMN_R = 95
 /** How high a column goes (m), and how long its smoke takes (s). */
-const COLUMN_H = 46
-const COLUMN_S = 26
+const COLUMN_H = 26
+const COLUMN_S = 17
 const PUFF_S = 4.5
 /** How far the wind takes smoke, for how it blows. */
 const DRIFT = 0.55
 /** How much hides what is behind a puff, and what is left of that right before who is looked at. */
-const OPACITY = 0.62
-const OPACITY_HERE = 0.3
+const OPACITY = 0.55
+const OPACITY_HERE = 0.15
 
 /** A piece facing who looks, a little towards them, so that the ground does not cut it: its middle and size from its matrix. */
 const FACING = `
@@ -62,10 +62,13 @@ ${NOISE}
 void main() {
   vec2 p = vAt * 1.5 + vec2(vOwn.x * 57., vOwn.x * 23. - vOwn.y * 3.);
   float n = soilNoise(p) * .5 + soilNoise(p * 2.1 + 3.) * .3 + soilNoise(p * 4.6 + 9.) * .2;
-  float a = smoothstep(.95, .25, length(vAt) + (n - .5) * 1.5) * vOwn.z * ${OPACITY};
-  a *= mix(${OPACITY_HERE}, 1., smoothstep(2.5, 8., length(vView)));
-  if (a < .02) discard;
-  gl_FragColor = vec4(mix(vec3(.03, .028, .027), vec3(.13, .125, .12), clamp(n * .75 + vOwn.y * .45, 0., 1.)) * lit, a);
+  // (Torn at its edges, and more so the higher it is; lit from above on the side of each billow.)
+  float a = smoothstep(.02, .3, 1. - length(vAt) - (.62 - n) * (1.3 + vOwn.y * 1.2)) * vOwn.z * ${OPACITY};
+  a *= mix(${OPACITY_HERE}, 1., smoothstep(4., 13., length(vView)));
+  if (a < .03) discard;
+  float up = soilNoise(p * 2.1 + 3. + vec2(-.25, .5)) - soilNoise(p * 2.1 + 3.);
+  float pale = clamp(.25 + vOwn.y * .5 - up * 1.5 + vAt.y * .25, 0., 1.);
+  gl_FragColor = vec4(mix(vec3(.008, .0075, .007), vec3(.15, .145, .14), pale) * lit, a);
 }`
 
 type Shown = Fire & { far: number; phase: number }
@@ -140,9 +143,9 @@ export class Fires {
         const k = fract(t / life + i / puffs)
         const sway = Math.sin(t * 0.5 + own * 30 + k * 5) * 0.25
         // (It widens as it rises, and is thin at its end.)
-        const w = f.size * (f.isColumn ? 1.5 + k * 5.2 : 0.55 + k * 1.5) * (0.8 + own * 0.45)
+        const w = f.size * (f.isColumn ? 1.1 + k * 3.1 : 0.55 + k * 1.5) * (0.8 + own * 0.45)
         const drift = k ** 1.35 * high * DRIFT * 0.18
-        put(this.smoke, s++, f.x + wind.x * drift + (own - 0.5 + sway) * w * 0.55, f.y + f.size * 1.1 + k * high, f.z + wind.y * drift + (fract(own * 5.3) - 0.5 - sway) * w * 0.55, w, w, own, k, Math.min(1, k * 9) * Math.min(1, (1 - k) * 2.2))
+        put(this.smoke, s++, f.x + wind.x * drift + (own - 0.5 + sway) * w * 0.55, f.y + f.size * 1.1 + k * high, f.z + wind.y * drift + (fract(own * 5.3) - 0.5 - sway) * w * 0.55, w, w, own, k, Math.min(1, k * 9) * Math.min(1, (1 - k) * 1.5))
       }
     }
     this.flames.count = n

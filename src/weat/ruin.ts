@@ -660,19 +660,29 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   // ── Dirt and soot on the ground, and on the roofs ──
 
+  /** Those burnt where they were parked, of a square, under the open sky: what is under a roof leaves no mark on it. */
+  const burntIn = kept((c: number) => {
+    const [x0, z0] = cornerOf(c)
+    const { cells } = ground(c)
+    const all: { x: number; z: number; r: number; k: number }[] = []
+    for (let i = 0; i < cells.length; i++) {
+      if ((cells[i] & 63) !== CAR) continue
+      const [x, z] = [x0 + Math.floor(i / HEIGHT / CHUNK), z0 + (Math.floor(i / HEIGHT) % CHUNK)]
+      if (fateOf(x, z) !== 'wreck' || !isBurntAt(x, z)) continue
+      let up = i + 1
+      while (up % HEIGHT && !heightOf(cells[up])) up++
+      if (!(up % HEIGHT)) all.push({ x: x + 0.5, z: z + 0.5, r: 3.4, k: 0.8 })
+    }
+    return all
+  }, KEPT * 4)
   const grimeOf = kept((c: number): Grime => {
     const [x0, z0] = cornerOf(c)
     const grime = new Float32Array((CHUNK + 1) ** 2 * 2)
-    const { cells } = ground(c)
     const burnt: { x: number; z: number; r: number; k: number }[] = burnsNear(x0 + 8, z0 + 8).map((b) => ({ x: b.x, z: b.z, r: b.r * 1.15, k: 1 }))
     for (const s of SHELLS) if (Math.hypot(s.x - x0 - 8, s.z - z0 - 8) < 20) burnt.push({ x: s.x, z: s.z, r: s.r * 2.6, k: 0.75 })
     for (const s of COLUMNS) if (Math.hypot(s.x - x0 - 8, s.z - z0 - 8) < 24) burnt.push({ x: s.x, z: s.z, r: 9 * s.size, k: 1 })
     for (const w of wrecksNear(c)) if (isBurntAt(w.x, w.z)) burnt.push({ x: w.x + 0.5, z: w.z + 0.5, r: 5, k: 0.85 })
-    for (let i = 0; i < cells.length; i++) {
-      if ((cells[i] & 63) !== CAR) continue
-      const [x, z] = [x0 + Math.floor(i / HEIGHT / CHUNK), z0 + (Math.floor(i / HEIGHT) % CHUNK)]
-      if (fateOf(x, z) === 'wreck' && isBurntAt(x, z)) burnt.push({ x: x + 0.5, z: z + 0.5, r: 3.4, k: 0.8 })
-    }
+    burnt.push(...around(c).flatMap(burntIn))
     for (let i = 0; i <= CHUNK; i++)
       for (let k = 0; k <= CHUNK; k++) {
         const [x, z] = [x0 + i, z0 + k]
