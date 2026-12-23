@@ -300,7 +300,7 @@ function Pack({ own, play, isNumbered, pictureOf }: PackProps) {
   const slots = (from: number, to: number) => (
     <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className="grid h-auto w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
       {own.pack.slice(from, to).map((s, k) => (
-        <Slot key={from + k} stack={s} i={from + k} isOn={!on && from + k === at} drag={drag} isNumbered={isNumbered && !from} pictureOf={pictureOf} onPick={() => pickAt(from + k)} />
+        <Slot key={from + k} stack={s} i={from + k} isOn={!!s && !on && from + k === at} drag={drag} isNumbered={isNumbered && !from} pictureOf={pictureOf} onPick={() => pickAt(from + k)} />
       ))}
     </GlassButtonGroup>
   )
