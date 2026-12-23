@@ -53,6 +53,8 @@ export type RoomPlan = {
   isPrivate: boolean
   /** So much health comes back to who is in it, in a second. */
   heals?: number
+  /** Stamina comes back so many times as fast to who stands in it. */
+  rests?: number
   /** Its lamps: bright, warm, or hardly any. */
   light: 'bright' | 'warm' | 'dim'
 }

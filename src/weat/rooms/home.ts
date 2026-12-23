@@ -2,39 +2,52 @@
 
 import type { Place, RoomPlan } from '../rooms'
 
+// One large room, the kitchen along its north wall and the way out in the south; east of it the bedroom, and the bathroom
+// south of that. The walls between them are thin and share their cells with what stands against them (homeModel.ts
+// draws them): the column x = 5 and the row z = 6. They are open where a door is, at (5, 3) and (5, 7).
 export const HOME: RoomPlan = {
   look: 'home',
-  w: 11,
+  w: 10,
   d: 9,
   h: 2.7,
   door: { side: 'south', at: 3, w: 1 },
-  walls: [
-    // Between the living room and the bedroom, and round the bathroom; a gap for each door.
-    { x: 6, z: 0, w: 1, d: 1 },
-    { x: 6, z: 2, w: 1, d: 4 },
-    { x: 7, z: 5, w: 1, d: 1 },
-    { x: 9, z: 5, w: 2, d: 1 },
-    { x: 6, z: 6, w: 1, d: 3 },
-  ],
+  walls: [],
   fixtures: [
-    { id: 'fridge', kind: 'fridge', x: 0, z: 0, w: 1, d: 1, faces: 'south', name: '冰箱', does: 'fridge' },
-    { id: 'counter', kind: 'counter', x: 1, z: 0, w: 1, d: 1, faces: 'south' },
-    { id: 'stove', kind: 'stove', x: 2, z: 0, w: 1, d: 1, faces: 'south', name: '灶台', does: 'cook' },
-    { id: 'sink', kind: 'sink', x: 3, z: 0, w: 1, d: 1, faces: 'south' },
-    { id: 'cupboard', kind: 'cupboard', x: 4, z: 0, w: 1, d: 1, faces: 'south', name: '橱柜', does: 'cupboard' },
-    { id: 'table', kind: 'table', x: 1, z: 3, w: 2, d: 1, faces: 'south' },
-    { id: 'sofa', kind: 'sofa', x: 0, z: 5, w: 1, d: 2, faces: 'east' },
+    // The kitchen, and the table before it.
+    { id: 'cupboard', kind: 'cupboard', x: 0, z: 0, w: 1, d: 1, faces: 'south', name: '橱柜', does: 'cupboard' },
+    { id: 'fridge', kind: 'fridge', x: 1, z: 0, w: 1, d: 1, faces: 'south', name: '冰箱', does: 'fridge' },
+    { id: 'counter', kind: 'counter', x: 2, z: 0, w: 1, d: 1, faces: 'south' },
+    { id: 'stove', kind: 'stove', x: 3, z: 0, w: 1, d: 1, faces: 'south', name: '灶台', does: 'cook' },
+    { id: 'sink', kind: 'sink', x: 4, z: 0, w: 1, d: 1, faces: 'south' },
+    { id: 'water', kind: 'water', x: 5, z: 0, w: 1, d: 1, faces: 'south' },
+    { id: 'table', kind: 'table', x: 1, z: 3, w: 2, d: 2, faces: 'south' },
+    // The living room.
+    { id: 'bookcase', kind: 'bookcase', x: 5, z: 1, w: 1, d: 2, faces: 'west' },
+    { id: 'plant', kind: 'plant', x: 5, z: 4, w: 1, d: 1, faces: 'west' },
     { id: 'television', kind: 'television', x: 5, z: 5, w: 1, d: 2, faces: 'west' },
-    { id: 'rug', kind: 'rug', x: 2, z: 5, w: 2, d: 2, faces: 'south', isFlat: true },
-    { id: 'bed', kind: 'bed', x: 9, z: 1, w: 2, d: 2, faces: 'west', name: '床', does: 'sleep' },
-    { id: 'wardrobe', kind: 'wardrobe', x: 8, z: 4, w: 2, d: 1, faces: 'north', name: '衣柜', does: 'dress' },
-    { id: 'toilet', kind: 'toilet', x: 10, z: 8, w: 1, d: 1, faces: 'north' },
-    { id: 'basin', kind: 'basin', x: 10, z: 6, w: 1, d: 1, faces: 'west' },
-    { id: 'shower', kind: 'shower', x: 7, z: 8, w: 1, d: 1, faces: 'east' },
+    { id: 'sofa', kind: 'sofa', x: 0, z: 5, w: 1, d: 2, faces: 'east' },
+    { id: 'coffeeTable', kind: 'coffeeTable', x: 2, z: 5, w: 1, d: 2, faces: 'east' },
+    { id: 'lamp', kind: 'lamp', x: 0, z: 7, w: 1, d: 1, faces: 'east' },
+    { id: 'boxes', kind: 'boxes', x: 0, z: 8, w: 1, d: 1, faces: 'north' },
+    { id: 'armchair', kind: 'armchair', x: 1, z: 8, w: 1, d: 1, faces: 'north' },
+    { id: 'bench', kind: 'bench', x: 5, z: 8, w: 1, d: 1, faces: 'west' },
+    // The bedroom.
+    { id: 'wardrobe', kind: 'wardrobe', x: 6, z: 0, w: 1, d: 1, faces: 'south', name: '衣柜', does: 'dress' },
+    { id: 'bed', kind: 'bed', x: 7, z: 0, w: 2, d: 2, faces: 'south', name: '床', does: 'sleep' },
+    { id: 'nightstand', kind: 'nightstand', x: 9, z: 0, w: 1, d: 1, faces: 'south' },
+    { id: 'chair', kind: 'chair', x: 9, z: 3, w: 1, d: 1, faces: 'west' },
+    { id: 'dresser', kind: 'dresser', x: 8, z: 5, w: 2, d: 1, faces: 'north' },
+    // The bathroom.
+    { id: 'hamper', kind: 'hamper', x: 6, z: 6, w: 1, d: 1, faces: 'south' },
+    { id: 'basin', kind: 'basin', x: 7, z: 6, w: 1, d: 1, faces: 'south' },
+    { id: 'toilet', kind: 'toilet', x: 8, z: 6, w: 1, d: 1, faces: 'south' },
+    { id: 'towels', kind: 'towels', x: 9, z: 6, w: 1, d: 1, faces: 'south' },
+    { id: 'shower', kind: 'shower', x: 9, z: 7, w: 1, d: 2, faces: 'west' },
   ],
   isSafe: true,
   isPrivate: true,
   heals: 0.4,
+  rests: 3,
   light: 'warm',
 }
 

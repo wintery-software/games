@@ -1,12 +1,26 @@
 // What a player keeps at home (rooms/home.ts), and what is done there: what the page and the server both go by.
 
-import type { GearKind, Pack } from './gear'
+import { DAY_MS, gearOf, isSpoiled, type GearKind, type Pack, type Stack } from './gear'
 
 /** Where things are kept at home, by the fixture's `does`; and how many places each has. */
 export const STORES = { cupboard: 18, fridge: 18, dress: 18 } as const
 export type StoreKind = keyof typeof STORES
 /** Kept of a player, with the rest of them. */
 export type HomeKept = Record<StoreKind, Pack>
+const empty = (kind: StoreKind): Pack => Array<null>(STORES[kind]).fill(null)
+export const newStore = (): HomeKept => ({ cupboard: empty('cupboard'), fridge: empty('fridge'), dress: empty('dress') })
+
+/**
+ * Food put in the fridge, and taken out of it again: what share it has left of its life in the one is what it has left
+ * of its life in the other. What the cold keeps no longer than a room does goes on as it was, as does what is spoiled.
+ */
+export const chilled = (s: Stack, now: number) => elsewhere(s, now, 'roomDays', 'fridgeDays')
+export const warmed = (s: Stack, now: number) => elsewhere(s, now, 'fridgeDays', 'roomDays')
+function elsewhere(s: Stack, now: number, from: 'roomDays' | 'fridgeDays', to: 'roomDays' | 'fridgeDays'): Stack {
+  const gear = gearOf(s.kind)
+  if (gear.is !== 'food' || s.until === undefined || gear.fridgeDays <= gear.roomDays || isSpoiled(s, now)) return { ...s }
+  return { ...s, until: now + Math.min(1, (s.until - now) / (gear[from] * DAY_MS)) * gear[to] * DAY_MS }
+}
 
 /**
  * What each thing at home is asked (net.ts `act`'s `ask`; with none, only to show what it has), and what it then shows.

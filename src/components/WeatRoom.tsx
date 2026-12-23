@@ -3,6 +3,7 @@ import { HandPointingRight01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { CookDialog, Rest, StoreDialog } from '@/components/WeatHome'
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { ShopPanel } from '@/components/WeatShop'
@@ -33,6 +34,11 @@ export type Panel = { is: 'dialog' | 'beside'; View: (props: PanelProps) => Reac
 
 export const PANELS: Record<string, Panel> = {
   shop: { is: 'dialog', View: ShopPanel },
+  cupboard: { is: 'dialog', View: StoreDialog },
+  fridge: { is: 'dialog', View: StoreDialog },
+  dress: { is: 'dialog', View: StoreDialog },
+  cook: { is: 'dialog', View: CookDialog },
+  sleep: { is: 'beside', View: Rest },
 }
 
 /** Uses the thing one is at. */
@@ -56,7 +62,7 @@ export function ClaimDialog({ name, onClaim, onClose }: { name: string | null; o
         <p className="text-[15px] leading-6">认领后即为您唯一的家，可从任意公寓的入口或车库进入。</p>
         <GlassDialogFooter>
           <GlassDialogClose>取消</GlassDialogClose>
-          <GlassButton size="lg" material="tinted" className={ACCENT} onClick={onClaim}>
+          <GlassButton size="md" material="tinted" className={ACCENT} onClick={onClaim}>
             认领
           </GlassButton>
         </GlassDialogFooter>

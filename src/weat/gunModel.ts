@@ -1,5 +1,6 @@
 // The guns' models and their rounds' (guns.ts), of their real sizes (m), the small ones a little larger. A gun is held
-// as a weapon is (gearModel.ts): its barrel up from the hand, its sights to the back (−z), its butt and trigger below. (Lighter than they are, to be told from what is behind them.)
+// as a weapon is (gearModel.ts): its barrel up from the hand, its sights to the back (−z), its butt and trigger below. Their colours are
+// lighter than the real ones, to be told from what is behind them.
 
 import type { AmmoKind, GunKind } from './guns'
 import type { Builder } from './model'

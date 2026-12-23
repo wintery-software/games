@@ -24,7 +24,7 @@ import { PLACES, placeOfId, planOf } from './rooms/all'
 import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { tonesOf } from './model'
-import { canRun, rested, spend, strain, type Stamina } from './stamina'
+import { canRun, rested, spend, strain, type Gait, type Stamina } from './stamina'
 import { CHEST_H, floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
@@ -241,6 +241,8 @@ export class Play {
   private tapped: { frame: NonNullable<Parameters<Stage['frame']>[0]>; until: number } | null = null
   private hover: { x: number; y: number } | null = null
   private zoom = 1
+  /** The zoom out on the land, kept while in a room. */
+  private zoomOut = 1
   /** A code stone too far off to open: walked to first. */
   private errand: { aim: Aim; hand: Item; stuckS: number } | null = null
   private isDrawn = false
@@ -400,9 +402,9 @@ export class Play {
       if (this.me?.model) this.stage.hold(this.me.model, this.inHand)
       this.hears.shown({ own, held: !!own.heldBy })
     } else if (m.t === 'stamina') {
-      const { left, isTired } = m
+      const { left, most, isTired } = m
       const isOff = Math.abs(left - this.stamina.left) > STAMINA_OFF || isTired !== this.stamina.isTired
-      this.stamina = { ...this.stamina, left: isOff ? left : (left + this.stamina.left) / 2, isTired }
+      this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
       this.gain(m.coins ? `+${m.coins}` : `${gearOf(m.kind!).name}${m.n! > 1 ? ` ×${m.n}` : ''}`, m.coins ? COINS : GOT, m.x, m.y + (m.coins ? 2.3 : 1.3), m.z)
@@ -539,7 +541,12 @@ export class Play {
   /** In a room, or out on the land again (null). */
   private goIn(inside: Inside['room']) {
     const plan = inside && planOf(inside.place)
+    const wasIn = !!this.room
     this.room = inside && plan ? { ...inside, plan } : null
+    // A room is small: one comes nearer to it, and out on the land the zoom is what it was.
+    if (this.room && !wasIn) this.zoomOut = this.zoom
+    if (this.room) this.zoomTo(Math.max(this.zoomOut, this.stage.zoomOf(this.room.plan)))
+    else if (wasIn) this.zoomTo(this.zoomOut)
     this.grid.free((c) => c >= CHUNKS * CHUNKS)
     this.stage.setRoom(this.room)
     this.door = null
@@ -592,6 +599,10 @@ export class Play {
   claim() {
     this.sendMe()
     this.link.send({ t: 'claim' })
+  }
+  /** Out of the dark, as after a sleep. */
+  wake() {
+    this.hears.moved()
   }
   /** Asks something of a thing in the room (roomActs.ts). */
   askThing(fixture: string, ask?: Record<string, unknown>) {
@@ -1315,7 +1326,7 @@ export class Play {
     if (this.errand) this.errand.stuckS = went < WALK_V * dt * 0.2 ? this.errand.stuckS + dt : 0
     stepOn(me, isStill ? 0 : went, dt)
     // (Against a wall, no one runs.)
-    this.tire(isRunning && went > WALK_V * dt * 0.1, dt)
+    this.tire(!isMoving || went <= WALK_V * dt * 0.1 ? 'stand' : isRunning ? 'run' : 'walk', dt)
     const white = this.stage.sky.white.value
     // (Against a wall, the feet are still.)
     if (!isStill) this.ears.walked(me, went > WALK_V * dt * 0.1, !me.isGrounded, me.vy, this.grid, white)
@@ -1548,10 +1559,10 @@ export class Play {
     this.stage.redden(z.model, z.redS > 0)
   }
 
-  private tire(isRunning: boolean, dt: number) {
+  private tire(gait: Gait, dt: number) {
     const was = this.stamina.left
     if (this.being.isTireless) return
-    spend(this.stamina, isRunning, dt, restOf(this.own.effects))
+    spend(this.stamina, gait, dt, restOf(this.own.effects) * (this.room?.plan.rests ?? 1))
     if (this.stamina.left !== was) this.hears.stamina(this.stamina)
   }
 

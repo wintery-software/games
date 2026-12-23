@@ -13,6 +13,7 @@ import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGr
 import { carry } from './carry'
 import { CLOTHES, coverOf, guardOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
+import { newStore, type HomeKept } from './home'
 import { Horde, isZombieKind, type Prey } from './horde'
 import { Indoors, type InRoom, type KeptIn } from './indoors'
 import { bareLand, type Land } from './land'
@@ -21,7 +22,7 @@ import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInf
 import { canReach } from './reach'
 import type { Turn } from './sandbox'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
-import { addStamina, canRun, rested, spend, strain, STAMINA_MAX, type Stamina } from './stamina'
+import { addStamina, canRun, rested, spend, strain, type Gait, type Stamina } from './stamina'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { FAIR, type Weather } from './weather'
@@ -104,7 +105,7 @@ const WOUNDS: ReadonlySet<EffectKind> = new Set(['bleeding', 'fracture', 'infect
 /** Whose the first code stones are. */
 export const NOBODY = { id: 'nobody', name: '无名氏' }
 
-export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; stamina: Stamina; worn: Worn; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
+export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; stamina: Stamina; worn: Worn; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** What they keep there; none: nothing yet. */ store?: HomeKept; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
 export type Here = Player & { inside: InRoom | null } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; at: number } | null; usedAt: number; sparedUntil: number; /** What of their stamina they were last told. */ toldStamina: number }
 /** `by`: whoever threw it away and has not gone from it yet. */
@@ -285,7 +286,7 @@ export class World {
   playerKept(p: Here): Player {
     const inRoom = this.indoors.keptOf(p)
     const { x, y, z } = inRoom ? p.inside!.out : p
-    return { id: p.id, name: p.name, x, y, z, facing: p.facing, flat: p.flat, inRoom, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs, life: p.life, pack: p.pack, hand: p.hand, coins: p.coins, effects: p.effects, stamina: p.stamina, worn: p.worn, land: this.land.id }
+    return { id: p.id, name: p.name, x, y, z, facing: p.facing, flat: p.flat, store: p.store, inRoom, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs, life: p.life, pack: p.pack, hand: p.hand, coins: p.coins, effects: p.effects, stamina: p.stamina, worn: p.worn, land: this.land.id }
   }
 
   private revive(tablet: Tablet) {
@@ -314,7 +315,7 @@ export class World {
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
     const isNew = !kept
     const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
-    const p: Here = { inside: null, flat: kept?.flat ?? null, id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, reload: null, usedAt: -99, sparedUntil: this.time + SPARED_S, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, stamina: kept?.stamina ?? rested(), worn: kept?.worn ?? {} }
+    const p: Here = { inside: null, flat: kept?.flat ?? null, store: kept?.store ?? newStore(), id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, reload: null, usedAt: -99, sparedUntil: this.time + SPARED_S, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, stamina: { ...rested(), ...kept?.stamina }, worn: kept?.worn ?? {} }
     // (Built on since, or the land made again: as near to where they were as they can stand.)
     if (kept?.land !== this.land.id || this.isIn(p.x, p.y, p.z)) Object.assign(p, this.nearTo(p))
     p.fallFrom = p.y
@@ -613,7 +614,7 @@ export class World {
     if (gear.is === 'weapon' || gear.is === 'gun' || gear.is === 'ammo') return
     const cures = (gear.cures ?? []).filter((k) => k in p.effects)
     // (Not wasted.)
-    if (!cures.length && !gear.gives && !(gear.health && p.health < HEALTH_MAX) && !(gear.stamina && p.stamina.left < STAMINA_MAX)) return this.no(p, `无需使用${gear.name}`)
+    if (!cures.length && !gear.gives && !(gear.health && p.health < HEALTH_MAX) && !(gear.stamina && p.stamina.left < p.stamina.most)) return this.no(p, `无需使用${gear.name}`)
     p.usedAt = this.time
     const isBad = isSpoiled(s, this.now())
     const k = isBad ? SPOILED_K : 1
@@ -704,14 +705,17 @@ export class World {
   }
   private tellStamina(p: Here) {
     p.toldStamina = p.stamina.left
-    this.say(p.id, { t: 'stamina', left: round(p.stamina.left), isTired: p.stamina.isTired })
+    this.say(p.id, { t: 'stamina', left: round(p.stamina.left), most: round(p.stamina.most), isTired: p.stamina.isTired })
   }
   /** What a second does to someone: their stamina, and what they are under. */
   private live(p: Here, dt: number) {
-    if (this.time - p.heardAt > HEARD_S) p.isRunning = false
-    if (!p.isTireless) spend(p.stamina, p.isRunning, dt, restOf(p.effects))
+    const isHeard = this.time - p.heardAt <= HEARD_S
+    if (!isHeard) p.isRunning = false
+    const gait: Gait = p.isRunning ? 'run' : p.isMoving && isHeard ? 'walk' : 'stand'
+    const plan = this.indoors.planFor(p)
+    if (!p.isTireless) spend(p.stamina, gait, dt, restOf(p.effects) * (plan?.rests ?? 1))
     if (Math.floor(this.time / STAMINA_EVERY_S) !== Math.floor((this.time - dt) / STAMINA_EVERY_S) && Math.abs(p.stamina.left - p.toldStamina) > 0.5) this.tellStamina(p)
-    const heals = this.indoors.planFor(p)?.heals ?? 0
+    const heals = plan?.heals ?? 0
     if (heals && p.health < HEALTH_MAX) {
       const was = Math.ceil(p.health)
       p.health = Math.min(HEALTH_MAX, p.health + heals * dt)

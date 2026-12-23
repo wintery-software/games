@@ -152,7 +152,7 @@ const CLOTHES: RoomPlan = {
 export const SHOP_ROOMS: Record<string, RoomPlan> = { warehouse: WAREHOUSE, station: STATION, guns: GUNS, clothes: CLOTHES }
 export const SHOP_PLACES: Place[] = [
   { id: 'costco', room: 'warehouse', name: 'Costco', area: 'Costco' },
-  { id: 'costco-gas', room: 'station', name: 'Costco 加油站', doors: [{ x: 191.5, z: 655, faces: 'north', w: 3 }] },
+  { id: 'costco-gas', room: 'station', name: 'Costco 加油站', doors: [{ x: 192, z: 697.5, faces: 'east', w: 2 }] },
   { id: 'coleman-guns', room: 'guns', name: '枪店', doors: [{ x: 554.1, z: 332, faces: 'east', w: 3.3 }] },
   { id: 'coleman-clothes', room: 'clothes', name: '服装店', doors: [{ x: 391.5, z: 509.6, faces: 'north', w: 3.7 }] },
 ]

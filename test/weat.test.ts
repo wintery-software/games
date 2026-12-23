@@ -955,22 +955,23 @@ describe('what is heard', () => {
 })
 
 describe('stamina', () => {
-  const after = (s: ReturnType<typeof rested>, isRunning: boolean, seconds: number) => {
-    for (let i = 0; i < seconds * 50; i++) spend(s, isRunning, 0.02)
+  const after = (s: ReturnType<typeof rested>, gait: 'run' | 'stand', seconds: number) => {
+    for (let i = 0; i < seconds * 50; i++) spend(s, gait, 0.02)
     return s
   }
-  test('running uses it up, and rest brings it all back', () => {
+  test('running uses it up, and rest brings back as much as there can be', () => {
     const s = rested()
-    expect(after(s, true, 10).left).toBeCloseTo(60)
+    expect(after(s, 'run', 50).left).toBeCloseTo(40)
     expect(canRun(s)).toBe(true)
-    expect(after(s, true, 16).left).toBe(0)
+    expect(after(s, 'run', 34).left).toBe(0)
     expect(canRun(s)).toBe(false)
-    expect(after(s, false, 34)).toEqual({ left: STAMINA_MAX, isTired: false })
+    expect(after(s, 'stand', 50)).toEqual({ left: s.most, most: s.most, isTired: false })
+    expect(s.most).toBeLessThan(STAMINA_MAX)
   })
   test('run out, one runs again only once some is back', () => {
-    const s = after(rested(), true, 26)
-    expect(canRun(after(s, false, 6))).toBe(false)
-    expect(canRun(after(s, false, 1))).toBe(true)
+    const s = after(rested(), 'run', 84)
+    expect(canRun(after(s, 'stand', 9))).toBe(false)
+    expect(canRun(after(s, 'stand', 2))).toBe(true)
   })
 })
 

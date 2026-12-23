@@ -3,6 +3,7 @@
 // fridge: the world's days are the earth's own.
 
 import { CLOTHES, type Clothing } from './clothes'
+import { DISHES } from './dishes'
 import type { EffectKind } from './effectKinds'
 import { food, GROCERIES } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
@@ -51,6 +52,7 @@ export const GEAR = {
   antibiotics: medicine('抗生素', 0.03, 0, { cures: ['infection'], stack: 10 }),
 
   ...GROCERIES,
+  ...DISHES,
   ...CLOTHES,
   ...GUNS,
   ...AMMO,
@@ -75,7 +77,7 @@ export type Pack = (Stack | null)[]
 /** The first nine are at hand, on the keys 1 to 9. */
 export const PACK_SLOTS = 27
 export const HAND_SLOTS = 9
-const DAY_MS = 86_400_000
+export const DAY_MS = 86_400_000
 
 export const newStack = (kind: GearKind, now: number, n = 1): Stack => {
   const gear = gearOf(kind)
@@ -91,13 +93,14 @@ export const isSpoiled = (s: Stack, now: number) => s.until !== undefined && now
 /** How many of a kind there is room for. */
 export const roomFor = (pack: Pack, kind: GearKind) => pack.reduce((n, s) => n + (!s ? stackOf(kind) : s.kind === kind ? Math.max(0, stackOf(kind) - s.n) : 0), 0)
 
-/** Puts it in, on others of its kind first, then in the first empty place; how many of it there was no room for. */
-export function addTo(pack: Pack, stack: Stack): number {
+/** Puts it in, on others of its kind first, then in the first empty place; how many of it there was no room for. `now`: with it, what is good goes on nothing spoiled. */
+export function addTo(pack: Pack, stack: Stack, now?: number): number {
   const most = stackOf(stack.kind)
   let { n } = stack
   if (most > 1)
     for (const s of pack) {
       if (s?.kind !== stack.kind || s.n >= most || !n) continue
+      if (now !== undefined && isSpoiled(s, now) !== isSpoiled(stack, now)) continue
       const more = Math.min(n, most - s.n)
       s.n += more
       n -= more
@@ -161,7 +164,7 @@ export function load(pack: Pack, at: number) {
 }
 
 /** What a swing takes of one's stamina. */
-export const swingCost = (w: Weapon) => 1 + w.kg * 1.6
+export const swingCost = (w: Weapon) => 0.6 + w.kg * 1.2
 
 /** Tired out, one is so many times as slow to swing again. */
 export const TIRED_TIMES = 1.35
