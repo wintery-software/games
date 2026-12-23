@@ -4,7 +4,7 @@ import { DISHES } from '@/weat/dishes'
 import { type Kept, type Player, World } from '@/weat/game'
 import { DAY_MS, GEAR, gearOf, isSpoiled, newStack, stackOf, swingCost, type Food, type GearKind, type Stack } from '@/weat/gear'
 import { gearModel } from '@/weat/gearModel'
-import { chilled, STORES, warmed, type CookShows, type StoreShows } from '@/weat/home'
+import { chilled, freshness, STORES, warmed, type CookShows, type StoreShows } from '@/weat/home'
 import { RECIPES } from '@/weat/recipes'
 import { FLOOR_Y, originOf } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
@@ -106,6 +106,18 @@ describe('the cold', () => {
     }
     const potato = newStack('potato', NOW)
     expect(chilled(potato, NOW)).toEqual(potato)
+  })
+  test('is told of by the time left, there and out of it', () => {
+    const later = NOW + (roomDays * DAY_MS) / 2
+    const [out, cold] = [freshness(eggs, later, false)!, freshness(chilled(eggs, later), later, true)!]
+    expect(out.isCold).toBe(false)
+    expect(cold.isCold).toBe(true)
+    expect(out.share).toBeCloseTo(0.5)
+    expect(cold.share).toBeCloseTo(0.5)
+    expect(cold.leftMs / out.leftMs).toBeCloseTo(fridgeDays / roomDays, 3)
+    expect(freshness(newStack('potato', NOW), NOW, true)).toMatchObject({ share: 1, isCold: false })
+    expect(freshness(eggs, eggs.until! + 1, false)).toMatchObject({ leftMs: 0, share: 0 })
+    expect(freshness(newStack('knife', NOW), NOW, false)).toBeNull()
   })
 })
 
