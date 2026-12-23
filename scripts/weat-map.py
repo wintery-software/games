@@ -5,6 +5,7 @@
   python scripts/weat-map.py fetch <folder>   what is there, into a folder (some 750 MB)
   python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin and src/weat/land.json
   python scripts/weat-map.py names <folder>   the streets' names, for the player's map: src/weat/streets.json
+  python scripts/weat-map.py places <folder>  what each place is called, for the dev panel: src/weat/places.json
 
 What it is made from:
   OpenStreetMap (ODbL), by the Overpass API: where the buildings, streets, paths, rails, lines and trees are.
@@ -1071,8 +1072,44 @@ def names(folder):
     with open(os.path.join(ROOT, 'src/weat/streets.json'), 'w') as f:
         f.write('[\n' + ',\n'.join('  ' + json.dumps(s, ensure_ascii=False) for _, s in found) + '\n]\n')
 
+def places(folder):
+    """The streets' own lines, and round each named building, park and the like: x and z by turns, whole cells."""
+    from pyproj import Transformer
+    from shapely.geometry import LineString, MultiLineString, Polygon, box
+    from shapely.ops import linemerge, polygonize, unary_union
+    project = Transformer.from_crs(4326, 32610, always_xy=True)
+    cells = lambda geometry: [to_cells(*project.transform(p['lon'], p['lat'])) for p in geometry]
+    flat = lambda g: [round(v) for p in g.coords for v in p]
+    land = box(0, 0, SIZE, SIZE)
+    streets, areas = {}, []
+    for e in json.load(open(f'{folder}/osm.json'))['elements']:
+        t = e.get('tags') or {}
+        name = t.get('name')
+        if not name: continue
+        if e['type'] == 'way' and t.get('highway') not in (None, 'proposed', 'construction'):
+            streets.setdefault(name, []).append(LineString(cells(e['geometry'])))
+        elif any(k in t for k in ('building', 'leisure', 'amenity', 'shop', 'office', 'landuse')) and 'boundary' not in t:
+            if e['type'] == 'way': rings = [cells(e['geometry'])]
+            elif e['type'] == 'relation': rings = [list(g.exterior.coords) for g in polygonize(unary_union([LineString(cells(w['geometry'])) for w in e['members'] if w.get('role') == 'outer' and len(w.get('geometry') or []) > 1]))]
+            else: continue
+            for ring in rings:
+                if len(ring) < 4: continue
+                g = Polygon(ring).buffer(0)
+                if g.intersects(land): areas.append((g.area, name, max(getattr(g, 'geoms', [g]), key=lambda q: q.area).simplify(0.5).exterior))
+    # The smallest first: what is within another is what a place is called.
+    areas.sort(key=lambda a: a[0])
+    lines = []
+    for name, parts in sorted(streets.items()):
+        whole = unary_union(parts)
+        whole = (linemerge(whole) if isinstance(whole, MultiLineString) else whole).intersection(land)
+        for g in getattr(whole, 'geoms', [whole]):
+            if g.geom_type == 'LineString' and g.length > 1: lines.append((name, g.simplify(0.7)))
+    row = lambda name, g: '    ' + json.dumps({'name': name, 'at': flat(g)}, ensure_ascii=False, separators=(',', ':'))
+    with open(os.path.join(ROOT, 'src/weat/places.json'), 'w') as f:
+        f.write('{\n  "streets": [\n' + ',\n'.join(row(*l) for l in lines) + '\n  ],\n  "areas": [\n' + ',\n'.join(row(n, g) for _, n, g in areas) + '\n  ]\n}\n')
+
 
 if __name__ == '__main__':
-    DO = {'fetch': fetch, 'make': make, 'names': names}
+    DO = {'fetch': fetch, 'make': make, 'names': names, 'places': places}
     if len(sys.argv) != 3 or sys.argv[1] not in DO: sys.exit(__doc__)
     DO[sys.argv[1]](sys.argv[2])

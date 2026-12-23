@@ -120,6 +120,8 @@ export const facingOf = (cell: number) => ((cell >> 9) & 3) as Facing
 export const isCell = (cell: unknown): cell is number => typeof cell === 'number' && Number.isInteger(cell) && cell > 0 && cell < 1 << 11 && !!kindOf(cell) && ((cell >> 6) & 7) < SHAPE_KEYS.length
 
 export const nameOf = (kind: Kind) => (isMaterial(kind) ? MATERIALS[kind].name : isPart(kind) ? PARTS[kind].name : GROWTHS[kind].name)
+/** The same of a cell: dirt by what is on it. */
+export const cellName = (cell: number) => (cell === GRASS || cell === DRY_GRASS ? '草地' : cell === SOIL ? '耕地' : nameOf(kindOf(cell)!))
 /** What it takes to put one down. */
 export const costOf = (kind: Kind): Bag => (isMaterial(kind) ? { [kind]: 1 } : isPart(kind) ? PARTS[kind].cost : {})
 /** What digging one out gives. */

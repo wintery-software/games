@@ -2,10 +2,11 @@
 
 import { expect, test } from 'vitest'
 
-import { turned } from '@/weat/geo'
+import { altitudeOf, turned } from '@/weat/geo'
 import { CHUNK, CHUNK_CELLS, cornerOf, inChunk } from '@/weat/grid'
 import { cellOf, GRASS } from '@/weat/kinds'
 import { fromMap, headingOnMap, LandMap, mapTurnOf, nameTurn, NORTH_UP, northOnMap, STREET_NAMES, toMap } from '@/weat/map'
+import { namesAt } from '@/weat/places'
 
 /** A flat meadow, 9 deep, with `more` on it; and the map of it, as [red, green, blue] at a place. */
 function meadow(more: [x: number, y: number, z: number, cell: number][] = []) {
@@ -81,4 +82,13 @@ test('the arrow points where the player faces', () => {
 test("a street's name is never upside down", () => {
   expect(STREET_NAMES.length).toBeGreaterThan(10)
   for (const { along } of STREET_NAMES) for (let turn = -4; turn < 4; turn += 0.3) expect(Math.abs(nameTurn(along, turn))).toBeLessThanOrEqual(Math.PI / 2)
+})
+
+test('a place is told by the smallest named thing it is in, and the street by it', () => {
+  expect(namesAt(90, 660)).toMatchObject({ area: 'Costco' })
+  // (Within a larger one, that has a name too.)
+  expect(namesAt(780, 540).area).toBe('Parking Structure 4')
+  expect(namesAt(833, 344).street).toBe('Coleman Avenue')
+  expect(namesAt(560, 640).street).toBeNull()
+  expect(altitudeOf(13.5)).toBe(17.5)
 })

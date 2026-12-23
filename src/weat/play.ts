@@ -6,9 +6,9 @@ import type { Cause, DevAsk, FromWorld, Life, News, Own, TabletInfo, ToWorld } f
 import { OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { Fingers } from './fingers'
-import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, isInside, placeOf, SIZE, unpackChunk } from './grid'
+import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, SIZE, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
-import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, treeOf, type Facing, type Shape } from './kinds'
+import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, treeOf, type Facing, type Shape } from './kinds'
 import { LAND_URL, landFrom, type Land } from './land'
 import { LandMap, NORTH_UP } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
@@ -472,6 +472,24 @@ export class Play {
     }
   }
 
+  /** What the panel tells of a place on its map: as far as it is known here. */
+  placeAt(x: number, z: number) {
+    const [cx, cz] = [Math.floor(x), Math.floor(z)]
+    const c = chunkOf(cx, cz)
+    const isChanged = this.changed.has(c)
+    const isLoaded = this.grid.has(c)
+    const isKnown = isLoaded || !isChanged || !!this.changed.get(c)
+    // (What is not known is asked for.)
+    if (!isKnown) this.wanted.add(c)
+    const cells = this.cellsKnown(c)
+    const column = inChunk(cx, 0, cz)
+    let top = HEIGHT - 1
+    while (top > 0 && !cells[column + top]) top--
+    let y = top
+    while (y > 0 && !heightOf(cells[column + y])) y--
+    return { x: cx, z: cz, ...toLatLon(cx + 0.5, cz + 0.5), y: isGrowth(kindOf(cells[column + y])) ? y : y + heightOf(cells[column + y]), top: cells[column + top] ? cellName(cells[column + top]) : null, chunk: c, isDrawn: this.stage.isDrawn(c), isLoaded, isChanged, isKnown }
+  }
+
   private sound(name: Sound, x: number, y: number, z: number, k?: number) {
     if (this.me) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k)
   }
@@ -823,14 +841,14 @@ export class Play {
 
   // ── A frame ──
 
-  private boxesNear(x: number, y: number, z: number): Boxes {
+  private boxesNear(x: number, y: number, z: number, reach = 2.5): Boxes {
     const boxes: Boxes = []
     for (const t of this.tablets.values()) {
       const m = t.machine
       if (!m || Math.abs(m.x - x) > 14 || Math.abs(m.z - z) > 14) continue
       for (const [px, py, pz, cell] of m.pieces) {
         const b = { id: t.id, x: m.x + px, y: m.y + py, z: m.z + pz, h: heightOf(cell) || 1 }
-        if (Math.abs(b.x + 0.5 - x) < 2.5 && Math.abs(b.z + 0.5 - z) < 2.5 && Math.abs(b.y - y) < 3.5) boxes.push(b)
+        if (Math.abs(b.x + 0.5 - x) < reach && Math.abs(b.z + 0.5 - z) < reach && Math.abs(b.y - y) < reach + 1) boxes.push(b)
       }
     }
     return boxes
@@ -932,7 +950,7 @@ export class Play {
       this.redS = Math.max(0, this.redS - dt)
       this.stage.redden(me.model, this.redS > 0)
       me.model.visible = !isFallen
-      this.stage.openTo(me.x, me.y, me.z, !isFallen && this.isHidden(me), this.grid.floorUnder(me.x, me.z, HEIGHT) > me.y + PLAYER_H)
+      this.stage.show(isFallen ? null : { model: me.model, x: me.x, y: me.y, z: me.z, isGrounded: me.isGrounded })
     }
 
     // Everyone and everything else.
@@ -1027,7 +1045,7 @@ export class Play {
         this.asideV[k] = (this.asideV[k] - BACK_K * pull * dt) * left
       }
     }
-    this.stage.draw(this.seen.x + this.aside.x, this.seen.y + CHEST_H, this.seen.z + this.aside.z, day, dt, key('KeyQ') - key('KeyE'))
+    this.stage.draw(this.seen.x + this.aside.x, this.seen.y + CHEST_H, this.seen.z + this.aside.z, day, dt, key('KeyQ') - key('KeyE'), this.isMachineMet)
     if (!this.isDrawn && this.stage.isWhole) {
       this.isDrawn = true
       dispatchEvent(new CustomEvent('scene-ready', { detail: this.canvas }))
@@ -1098,10 +1116,14 @@ export class Play {
     }
   }
 
-  /** Whether something of the land stands between the player and the camera. */
-  private isHidden(me: Walker) {
-    const d = this.stage.toCamera
-    return this.stage.isUnderCrown(me.x, me.y + CHEST_H, me.z) || !!this.grid.hit(me.x + d.x * 0.6, me.y + CHEST_H + d.y * 0.6, me.z + d.z * 0.6, d.x, d.y, d.z, 90)
+  /** Whether a machine is on the way from a point near the player to the camera. */
+  private isMachineMet = (p: { x: number; y: number; z: number }, d: { x: number; y: number; z: number }) => {
+    const boxes = this.boxesNear(this.me!.x, this.me!.y + 2, this.me!.z, 8)
+    for (let s = 0.5; boxes.length && s < 12; s += 0.25) {
+      const [x, y, z] = [p.x + d.x * s, p.y + d.y * s, p.z + d.z * s]
+      if (boxes.some((b) => x > b.x && x < b.x + 1 && z > b.z && z < b.z + 1 && y > b.y && y < b.y + b.h)) return true
+    }
+    return false
   }
 
   private setWord(e: HTMLElement, x: number, y: number, z: number) {

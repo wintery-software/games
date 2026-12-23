@@ -168,6 +168,10 @@ export class Sky {
     const [x0, z0] = cornerOf(c)
     for (let x = x0; x < x0 + CHUNK; x++) for (let z = z0; z < z0 + CHUNK; z++) this.column(grid, x, z)
   }
+  /** How high the land stands in a column, without its trees (of a square that has come near). */
+  topAt(x: number, z: number) {
+    return this.tops[((z % COVER) * COVER + (x % COVER)) * 2 + 1] / 4
+  }
   column(grid: Grid, x: number, z: number) {
     let [top, tree] = [0, 0]
     for (let y = HEIGHT - 1; y >= 0 && !top; y--) {

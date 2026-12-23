@@ -20,6 +20,7 @@ import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
+import { Veil, veilIn, VEIL_PARS } from './veil'
 
 const TUNED = weatTuning.values
 
@@ -38,9 +39,6 @@ const BUILD_MS = 5
 /** Squares this far out of the picture (units) are drawn ahead, and those farther than that are let go. */
 const AHEAD = 10
 const LEAVE = 56
-/** No tree farther than this (units, along x or z) stands before anyone. */
-const CROWN_FAR = 34
-
 const RAISED = Math.PI / 6
 /** From an item to where its own picture is taken from. */
 const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED), Math.cos(RAISED) * Math.SQRT1_2)
@@ -55,16 +53,9 @@ const FAR = 380
 const CAMERA_FAR = 180
 const SUN_FAR = 170
 
-/** How tall a person is. */
-const PERSON_H = 1.7
-/** Away with what is nearer the camera than the player, close about the line from them to it: but not the ground they are on. */
-const CUT_OPEN = /* glsl */ `
-if (cutR > .1) {
-  vec3 to = vPlace - cutAt;
-  float along = dot(to, toCamera);
-  vec3 off = to - along * toCamera;
-  if (along > .5 && to.y > ${(-PERSON_H / 2 + 0.15).toFixed(2)} && length(off) < cutR) discard;
-}`
+/** What is drawn apart: the land, for what of it is seen through; and the player, for their outline. */
+const VEIL_LAYER = 1
+const FIGURE_LAYER = 2
 
 /**
  * A tile's colour or relief: the pixel of it that is met, or, by `soft`, the middle of the four round it that a small
@@ -89,6 +80,7 @@ vec4 tiled(sampler2D tiles, vec2 at) {
 const SOFT_K = 24
 const CRISP_K = 9
 
+type Point = { x: number; y: number; z: number }
 type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 export type PersonModel = T.Group & { userData: { body: T.Mesh; legs: T.Mesh[]; arms: T.Mesh[] } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
@@ -113,14 +105,22 @@ export class Stage {
   private lamps = Array.from({ length: LAMPS }, () => new T.PointLight('#ffab4f', 0, TUNED.lampReach, 1.6))
   private landMaterial: T.MeshLambertMaterial
   private material: T.MeshLambertMaterial
+  /** The same, for what stands on the land. */
+  private thingsMaterial: T.MeshLambertMaterial
   /** Someone just struck. */
   private hurtMaterial = new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 })
   private glow = { value: 1 }
   /** How brightly the lamps behind the windows burn. */
   private night = { value: 0 }
   private soft = { value: 0 }
-  /** Where the player is (their middle), and how far round them what hides them is cut open. */
-  private cut = { me: { value: new T.Vector3() }, r: { value: 0 }, to: 0 }
+  /** What hides the player, seen through; whether it is what is drawn now; and the player, seen or not. */
+  private veil = new Veil(this.toCamera)
+  private isVeil = { value: 0 }
+  private isRevealReady = false
+  private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
+  private flat = new T.MeshBasicMaterial()
+  private veilTarget: T.WebGLRenderTarget
+  private figureTarget: T.WebGLRenderTarget
   private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; lamps: T.Vector3[]; crowns: Crown[] }>()
   private stale = new Set<number>()
   private inView: number[] = []
@@ -166,10 +166,11 @@ export class Stage {
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = T.PCFShadowMap
     const tiles = makeTiles()
-    this.landMaterial = this.glowing(new T.MeshLambertMaterial({ map: tiles.color, normalMap: tiles.relief, normalScale: new T.Vector2(0.9, 0.9), vertexColors: true, color: new T.Color(TINT_MAX, TINT_MAX, TINT_MAX) }), 'sampledDiffuseColor.a', 'sampledDiffuseColor.rgb')
+    this.landMaterial = this.glowing(new T.MeshLambertMaterial({ map: tiles.color, normalMap: tiles.relief, normalScale: new T.Vector2(0.9, 0.9), vertexColors: true, color: new T.Color(TINT_MAX, TINT_MAX, TINT_MAX) }), 'sampledDiffuseColor.a', 'sampledDiffuseColor.rgb', true)
     this.material = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
+    this.thingsMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', true)
     this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
-    this.landMaterial.shadowSide = this.material.shadowSide = T.FrontSide
+    this.landMaterial.shadowSide = this.material.shadowSide = this.thingsMaterial.shadowSide = T.FrontSide
     this.legGeometry = this.geometryOf(legModel)
     this.bladesGeometry = this.geometryOf(bladesModel)
     this.effects = new Effects()
@@ -186,26 +187,32 @@ export class Stage {
     this.water.receiveShadow = true
     this.mark.visible = false
     this.mark.renderOrder = 9
-    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, this.water, this.mark, this.effects.group, this.sky.group)
+    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, this.water, this.mark, this.effects.group, this.sky.group, this.veil.caps)
 
-    this.target = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
-    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
+    const target = (type: T.TextureDataType) => new T.WebGLRenderTarget(2, 2, { type, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
+    this.target = target(T.HalfFloatType)
+    this.veilTarget = target(T.HalfFloatType)
+    this.figureTarget = target(T.UnsignedByteType)
+    for (const l of [this.sun, this.air, ...this.lamps]) l.layers.enable(VEIL_LAYER)
+    this.sky.group.traverse((o) => o instanceof T.Light && o.layers.enable(VEIL_LAYER))
+    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, figure: { value: this.figureTarget.texture }, outline: { value: 0 }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.untune = weatTuning.on((k) => {
       if (k === 'unitPx' || k === 'phoneUnitPx') this.fit()
     })
   }
 
-  /** A material that gives off its own colour where its alpha is under a half, and a lamp's light at night where it is under 1 (tiles.ts); that snow lies on; and that is cut open where it hides the player. */
-  private glowing(m: T.MeshLambertMaterial, alpha: string, color: string) {
+  /** A material that gives off its own colour where its alpha is under a half, and a lamp's light at night where it is under 1 (tiles.ts); that snow lies on; and, the land's, that is seen through where it hides the player. */
+  private glowing(m: T.MeshLambertMaterial, alpha: string, color: string, isLands = false) {
     const isLand = alpha.startsWith('sampled')
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft, cutAt: this.cut.me, cutR: this.cut.r, toCamera: { value: this.toCamera } })
+      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
+      if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')
       if (isLand) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${TILED}`).replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = tiled(map, vMapUv); diffuseColor *= sampledDiffuseColor;').replace('#include <normal_fragment_maps>', 'vec3 mapN = tiled(normalMap, vNormalMapUv).xyz * 2. - 1.; mapN.xy *= normalScale; normal = normalize(tbn * mapN);')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night, cutR; uniform vec3 cutAt, toCamera;\n${SNOW_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${CUT_OPEN}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night;\n${SNOW_PARS}\n${isLands ? VEIL_PARS : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${isLands ? veilIn(!isLand) : ''}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
     }
-    m.customProgramCacheKey = () => alpha
+    m.customProgramCacheKey = () => `${alpha} ${isLands}`
     return m
   }
 
@@ -232,6 +239,7 @@ export class Stage {
   }
   /** A cell changed: its square, and any other whose sides it opens or hides, are drawn again. */
   touch(x: number, z: number) {
+    this.veil.touch()
     this.sky.column(this.grid, x, z)
     for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < SIZE && z + dz < SIZE) this.stale.add(chunkOf(x + dx, z + dz))
   }
@@ -306,7 +314,9 @@ export class Stage {
     const land = new T.Mesh(model.land, this.landMaterial)
     land.castShadow = land.receiveShadow = true
     const things = this.mesh(model.things)
-    for (const m of [land, things]) m.matrixAutoUpdate = false
+    things.material = this.thingsMaterial
+    for (const m of [land, things]) (m.matrixAutoUpdate = false), m.layers.enable(VEIL_LAYER)
+    this.veil.touch()
     this.scene.add(land, things)
     this.chunks.set(c, { land, things, lamps: model.lamps, crowns: model.crowns })
   }
@@ -404,25 +414,16 @@ export class Stage {
     })
   }
 
-  /** Whether a tree's crown stands between the camera and a point. */
-  isUnderCrown(x: number, y: number, z: number) {
-    for (const { crowns } of this.chunks.values())
-      for (const { at, r, up } of crowns) {
-        const [dx, dz] = [at.x - x, at.z - z]
-        if (Math.abs(dx) > CROWN_FAR || Math.abs(dz) > CROWN_FAR) continue
-        // (As if the crown were a ball: heights by as much as it is taller than wide.)
-        const k = r / up
-        const [ax, ay, az] = [this.toCamera.x, this.toCamera.y * k, this.toCamera.z]
-        const dy = (at.y - y) * k
-        const along = (dx * ax + dy * ay + dz * az) / (ax * ax + ay * ay + az * az)
-        if (along > 0 && Math.hypot(dx - along * ax, dy - along * ay, dz - along * az) < r) return true
-      }
-    return false
+  /** The player, to be seen whatever stands before them; null: no one. */
+  show(figure: Stage['figure']) {
+    if (figure?.model !== this.figure?.model) {
+      this.figure?.model.traverse((o) => o.layers.disable(FIGURE_LAYER))
+      figure?.model.traverse((o) => o.layers.enable(FIGURE_LAYER))
+    }
+    this.figure = figure
   }
-  /** Opens what stands between the camera and the player, whose feet are at (x, y, z), or lets it close. */
-  openTo(x: number, y: number, z: number, isHidden: boolean, isIndoors: boolean) {
-    this.cut.me.value.set(x, y + PERSON_H / 2, z)
-    this.cut.to = !isHidden ? 0 : isIndoors ? TUNED.cutIndoorsR : TUNED.cutR
+  private *crowns() {
+    for (const { crowns } of this.chunks.values()) yield* crowns
   }
   /** A cell framed: the one to be dug, or the one something is about to be put in (`cell`: what), shown there. */
   frame(at: { x: number; y: number; z: number; look: 'here' | 'far' | 'no'; cell?: number; isBehind?: boolean } | null) {
@@ -453,7 +454,7 @@ export class Stage {
     const W = Math.ceil((this.css.w * this.dpr) / this.scale) + 2
     const H = Math.ceil((this.css.h * this.dpr) / this.scale) + 2
     this.gl.setSize(W, H, false)
-    this.target.setSize(W, H)
+    for (const t of [this.target, this.veilTarget, this.figureTarget]) t.setSize(W, H)
     this.post.uniforms.px.value.set(1 / W, 1 / H)
     this.canvas.style.width = `${(W * this.scale) / this.dpr}px`
     this.canvas.style.height = `${(H * this.scale) / this.dpr}px`
@@ -525,8 +526,8 @@ export class Stage {
     this.up.crossVectors(this.toCamera, this.right)
   }
 
-  /** Draws the world as it is now, looking at (x, y, z); `keys`: which way they turn it (turning.ts). */
-  draw(x: number, y: number, z: number, day: number, dt: number, keys = 0) {
+  /** Draws the world as it is now, looking at (x, y, z); `keys`: which way they turn it (turning.ts); `isMet`: whether something that moves is on the way from a point to the camera. */
+  draw(x: number, y: number, z: number, day: number, dt: number, keys = 0, isMet: (p: Point, d: Point) => boolean = () => false) {
     this.approach(dt)
     const isTurned = this.turning.step(dt, keys)
     if (isTurned) this.orient()
@@ -534,7 +535,8 @@ export class Stage {
     this.look.set(x, y, z)
     this.survey()
     this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
-    this.cut.r.value += (this.cut.to - this.cut.r.value) * (1 - Math.exp(-dt * TUNED.cutSpeed))
+    this.veil.uniforms.veilLeft.value = TUNED.veil
+    this.veil.move(dt, TUNED.veilSpeed, this.figure, this.right, this.grid, (x, z) => (this.chunks.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet)
     this.light(day)
     this.effects.move(dt)
     const half = { w: this.camera.right, h: this.camera.top }
@@ -569,8 +571,40 @@ export class Stage {
     this.gl.info.reset()
     this.gl.setRenderTarget(this.target)
     this.gl.render(this.scene, this.camera)
+    this.reveal()
     this.gl.setRenderTarget(null)
     this.gl.render(this.quad, this.quadCamera)
+  }
+
+  /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
+  private reveal() {
+    const { isLaid, outline } = this.post.uniforms
+    const isOn = this.veil.isOn
+    const isHidden = this.veil.isHidden && !!this.figure
+    isLaid.value = isOn ? 1 : 0
+    outline.value = isHidden ? TUNED.outlinePx : 0
+    // (The first time for nothing: its shaders are ready when something does.)
+    if (!isOn && !isHidden && this.isRevealReady) return
+    this.isRevealReady = !!this.figure
+    const { background } = this.scene
+    this.scene.background = null
+    this.gl.shadowMap.autoUpdate = false
+    this.gl.setClearColor('#000000', 0)
+    if (isOn) {
+      this.isVeil.value = 1
+      this.camera.layers.set(VEIL_LAYER)
+      this.gl.setRenderTarget(this.veilTarget)
+      this.gl.render(this.scene, this.camera)
+      this.isVeil.value = 0
+    }
+    this.scene.overrideMaterial = this.flat
+    this.camera.layers.set(FIGURE_LAYER)
+    this.gl.setRenderTarget(this.figureTarget)
+    if (this.figure) this.gl.render(this.scene, this.camera)
+    this.scene.overrideMaterial = null
+    this.camera.layers.set(0)
+    this.gl.shadowMap.autoUpdate = true
+    this.scene.background = background
   }
 
   /** The sun over what is looked at, moved by whole pixels of its shadow map, so the shadows' edges keep still. */
@@ -642,6 +676,10 @@ export class Stage {
   get triangles() {
     return this.gl.info.render.triangles
   }
+  /** Whether a square is among what is drawn. */
+  isDrawn(c: number) {
+    return this.chunks.has(c)
+  }
   /** For the dev panel: what the picture takes. */
   get load() {
     return { triangles: this.triangles, calls: this.gl.info.render.calls, squares: this.chunks.size }
@@ -653,6 +691,9 @@ export class Stage {
     this.scene.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.LineSegments) o.geometry.dispose()
     })
+    for (const t of [this.veilTarget, this.figureTarget]) t.dispose()
+    this.veil.caps.geometry.dispose()
+    this.veil.caps.material.dispose()
     this.landMaterial.map?.dispose()
     this.landMaterial.normalMap?.dispose()
     this.water.material.normalMap?.dispose()
@@ -677,15 +718,22 @@ function waves() {
   return t
 }
 
-/** The small picture, finished: fog, thickest low on the land and drifting with the wind; an ink line where a thing stands well in front of what is behind it, and few colours, dithered between. */
-const POST = `varying vec2 u;uniform sampler2D t,z;uniform vec2 px,drift;uniform float fog;uniform vec3 fogColor,eye,across,up,toCamera;
+/** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; an ink line where a thing stands well in front of what is behind it, and few colours, dithered between. */
+const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure;uniform vec2 px,drift;uniform float fog,isLaid,outline;uniform vec3 fogColor,eye,across,up,toCamera;
 float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 const mat3 A=mat3(.4122,.2119,.0883,.5363,.6807,.2817,.0514,.1074,.6300),B=mat3(.2105,1.978,.0259,.7936,-2.4286,.7828,-.0041,.4506,-.8087);
 float d(vec2 o){return texture2D(z,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
 float bayer(vec2 p){ivec2 i=ivec2(mod(p,4.));int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(m[i.y*4+i.x])+.5)/16.-.5;}
-void main(){vec3 c=texture2D(t,u).rgb;c=c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));
+float e(vec2 o){return texture2D(veilZ,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
+float g(vec2 o){return texture2D(figure,u+o*px).a;}
+vec3 low(vec3 c){return c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));}
+void main(){vec3 c=low(texture2D(t,u).rgb);
 float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(far-here>.8)c*=.5;
+float me=isLaid>0.||outline>0.?g(vec2(0.)):0.;
+if(isLaid>0.){vec4 v=texture2D(veil,u);float w=e(vec2(0.));if(v.a>0.&&w<here){v.rgb=low(v.rgb);if(max(max(e(vec2(1.,0.)),e(vec2(-1.,0.))),e(vec2(0.,1.)))-w>.8)v.rgb*=.5;
+c=here>${(FAR - NEAR - 1).toFixed(1)}?v.rgb*.5:mix(v.rgb,c,mix(v.a,1.,me*.7));}}
+if(outline>0.&&me<.5){float o=0.;for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++)if(i*i+j*j<=outline*outline+.5)o=max(o,g(vec2(i,j)));c=mix(c,vec3(.2,.65,.97),o);}
 if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-toCamera*(here+${NEAR.toFixed(1)});
 vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
 vec3 l=B*pow(max(A*c,0.),vec3(1./3.));float b=bayer(gl_FragCoord.xy);l.yz*=1.08;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;
