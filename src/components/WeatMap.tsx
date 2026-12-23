@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { TriangleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
@@ -18,8 +18,8 @@ const OPEN_SCALE = 0.5
 /** The player's latitude and longitude to so many digits: a cell, a metre, is told from the next. */
 const PLACE_DIGITS = 5
 
-/** What is round the player; pressed, the whole map opens. At its corner the compass: pressed, the camera turns back to north (`onNorth`; none, no compass). Under it, where the player is. */
-export function Minimap({ play, className, onOpen, onNorth }: { play: Play; className?: string; onOpen: () => void; onNorth?: () => void }) {
+/** What is round the player; pressed, the whole map opens. At its corner the compass: pressed, the camera turns back to north (`onNorth`; none, no compass). Under it, where the player is, and `children`. */
+export function Minimap({ play, className, onOpen, onNorth, children }: { play: Play; className?: string; onOpen: () => void; onNorth?: () => void; children?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const needle = useRef<HTMLSpanElement>(null)
   const [lat, lon] = [useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null)]
@@ -50,10 +50,13 @@ export function Minimap({ play, className, onOpen, onNorth }: { play: Play; clas
         </GlassButton>
       )}
       {/* (On one line under the large map, on two under a phone's; clear of the compass.) */}
-      <p className="pointer-events-none absolute top-full right-0 mt-1.5 flex max-w-[calc(100%-28px)] flex-wrap justify-end gap-x-1.5 rounded-lg bg-slate-950/70 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-white">
-        <span ref={lat} />
-        <span ref={lon} />
-      </p>
+      <div className="pointer-events-none absolute top-full right-0 mt-1.5 flex w-full flex-col items-end gap-1.5">
+        <p className="flex max-w-[calc(100%-28px)] flex-wrap justify-end gap-x-1.5 rounded-lg bg-slate-950/70 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-white">
+          <span ref={lat} />
+          <span ref={lon} />
+        </p>
+        {children}
+      </div>
     </div>
   )
 }
