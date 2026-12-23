@@ -20,7 +20,7 @@ TILES = ['smooth', 'lawn', 'grit', 'flags', 'bond', 'slats', 'pane']
 PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door']
 CODES = {'-': 'blank', 'w': 'window', 'n': 'narrow', 'g': 'glass', 'b': 'balcony', 'r': 'shop', 'l': 'louvre', 'd': 'garage', 'D': 'door'}
 SIDES = ((1, 0), (0, 1), (-1, 0), (0, -1))
-PARAPET, INFILL, BELT, GROUND, AWNING = 1, 2, 4, 8, 16
+PARAPET, INFILL, BELT, GROUND, AWNING, INNER_A, INNER_B = 1, 2, 4, 8, 16, 32, 64
 
 
 class Tones:
@@ -209,7 +209,7 @@ class Fine:
             mine = {(int(x + x0), int(z + z0)): 2 * (base + top) for x, z in np.argwhere(T == top)}
             if not mine: continue
             layers = [('roof', g.buffer(1)), *model['roofs'].get(top, [])]
-            for (x, z), name in self.lay(g, layers, mine).items():
+            for (x, z), name in self.lay(g.buffer(-0.012, join_style='mitre'), layers, mine).items():
                 # (Open where the stairs come out.)
                 if cells[x, z, base + top - 1]: cells[x, z, base + top - 1] = self.tones.cells[name]
         self.skin(cells, model, parts, T, x0, z0)
@@ -228,7 +228,20 @@ class Fine:
                     # (From the left to the right of whoever sees it from outside.)
                     c = list(ring.simplify(0.03).coords)
                     if ring.is_ccw != (i > 0): c = c[::-1]
-                    for a, b in zip(c, c[1:]): walls += self.stretch(a, b, top, top_at, model)
+                    ways = [((b[0] - a[0]) / math.dist(a, b), (b[1] - a[1]) / math.dist(a, b)) for a, b in zip(c, c[1:])]
+                    # (Where the wall turns towards who sees it, what stands along its top goes on round the corner.)
+                    turns = [-u[1] * v[0] + u[0] * v[1] > 0.2 for u, v in zip(ways, ways[1:] + ways[:1])]
+                    was = None
+                    for k, (a, b) in enumerate(zip(c, c[1:])):
+                        some = self.stretch(a, b, top, top_at, model)
+                        if not some: continue
+                        if turns[k - 1]: some[0]['corner'] = INNER_A
+                        if turns[k]: some[-1]['corner'] = some[-1].get('corner', 0) | INNER_B
+                        # (A short piece round a corner is of what is before it.)
+                        if was and math.dist(a, b) < 1.5:
+                            for w in some: w['style'] = w['style'] or was
+                        was = some[-1]['style']
+                        walls += some
         # Which of the cells' open sides each is over.
         A = np.array([w['a'] for w in walls]); B = np.array([w['b'] for w in walls])
         L = np.hypot(*(B - A).T)
@@ -258,13 +271,30 @@ class Fine:
                 if y0 >= y1: continue
                 kind, tone, flags, trim = self.look(w, i, y0, y1, model)
                 columns = sorted(bound.get((j, i), ()))
+                extra = []
                 if kind == 'door':
                     # A way in: through every cell of the wall there.
                     for x, z, k in columns:
                         for d in range(3):
+                            if d and not cells[x - SIDES[k][0] * d, z - SIDES[k][1] * d, base + y0]: break
                             X, Z = x - SIDES[k][0] * d, z - SIDES[k][1] * d
                             if (cells[X, Z, base + y0] & 63) == (self.tones.cells['wall'] & 63): cells[X, Z, base + y0:base + y0 + 2] = 0
-                self.pieces.append(dict(kind=PIECES.index(kind), tone=self.tones[tone], trim=self.tones[trim], flags=flags, a=w['a'], b=w['b'], y=base + y0, h=y1 - y0, columns=columns))
+                        if cells[x, z, base + y0]: continue
+                        cells[x, z, base + y0 - 1] = self.tones.cells['walk']
+                        # (The walls beside it reach a little out before the wall as it is drawn: their sides are not seen.)
+                        for q, (dx, dz) in enumerate(SIDES):
+                            if dx * SIDES[k][0] + dz * SIDES[k][1] == 0 and cells[x - dx, z - dz, base + y0] & 63 == self.tones.cells['wall'] & 63: extra.append((x - dx, z - dz, q))
+                self.pieces.append(dict(kind=PIECES.index(kind), tone=self.tones[tone], trim=self.tones[trim], flags=flags, a=w['a'], b=w['b'], y=base + y0, h=y1 - y0, columns=[*columns, *extra]))
+
+        # (What a way in was cut through is no longer another wall's.)
+        doors = {(x, z, p['y']): p for p in self.pieces if PIECES[p['kind']] == 'door' for x, z, _ in p['columns']}
+        for p in self.pieces:
+            if PIECES[p['kind']] == 'door': continue
+            whole = [c for c in p['columns'] if cells[c[0], c[1], p['y']:p['y'] + p['h']].all()]
+            for c in p['columns']:
+                near = [doors.get((c[0] + i, c[1] + j, p['y'])) for i in range(-2, 3) for j in range(-2, 3)]
+                if c not in whole: next((d for d in near if d), p)['columns'].append(c)
+            p['columns'] = whole
 
     def stretch(self, a, b, top, top_at, model):
         l = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -318,7 +348,7 @@ class Fine:
         is_base = i < n and s.get('base')
         code = s['base'][0] if is_base else s['bay']
         tone = s['base'][1] if is_base else s['attic'] if s.get('attic') and is_top and w['high'] - w['low'] > 3 else s['wall']
-        flags = (PARAPET if is_top else 0) | (GROUND if y0 == 0 else 0)
+        flags = (PARAPET | w.get('corner', 0) if is_top else 0) | (GROUND if y0 == 0 else 0)
         if s.get('infill') and not is_base and not is_top: flags |= INFILL
         if is_base and i == n - 1 and s.get('base'): flags |= BELT
         if is_base and s.get('awning') and i == 0: flags |= AWNING

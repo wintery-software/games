@@ -27,7 +27,7 @@ type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: her
 type Box = { x: number; z: number; y: number; w: number; d: number; h: number; tone: number; turn: number; under: [x: number, y: number, z: number] }
 export type FineSquare = { /** How high the ground is at its cells' corners (0: not known). */ high: Float32Array | null; tops: Map<number, Patch[]>; pieces: Piece[]; boxes: Box[] }
 
-const HAS = { parapet: 1, infill: 2, belt: 4, ground: 8, awning: 16 }
+const HAS = { parapet: 1, infill: 2, belt: 4, ground: 8, awning: 16, innerA: 32, innerB: 64 }
 const STEP = 80
 /** The sides of a cell in the file's order: +x, +z, -x, -z. */
 export const topKey = (x: number, z: number, y: number) => (((x & 15) << 4) | (z & 15)) * 256 + y * 2
@@ -99,6 +99,9 @@ const BACK = 0.16
 const FRAME = 0.09
 const PARAPET_H = 0.75
 
+/** How deep the sides of a way in go. */
+const DOOR_DEEP = 0.9
+
 /** Draws one piece of a wall, `x0` and `z0` being its square's corner. */
 export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: Trims, x0: number, z0: number) {
   const [wall, frame] = [tones[p.tone], tones[p.trim]]
@@ -165,6 +168,7 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
       side(u1, -0.1, 0, 0, p.h, -1, wall)
       front(u0, u1, 0, v0, -0.1, tones[p.trim], 0, 1.7)
       front(u0, u1, v1, p.h, -0.1, tones[p.trim], 0, 1.7)
+      lid(u0, u1, -0.14, -0.1, v0, tones[p.trim])
       pane(u0, u1, v0, v1, 0.13, lights(w), 0.36)
     } else {
       round(u0, u1, v0, v1, BACK)
@@ -173,7 +177,7 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
   } else if (kind === 'glass') {
     front(0, W, 0, 0.3, 0, wall)
     front(0, W, p.h - 0.35, p.h, 0, wall)
-    lid(0, W, -0.1, 0, 0.3, wall)
+    lid(0, W, -0.12, 0, 0.3, wall)
     pane(0, W, 0.3, p.h - 0.35, 0.1, Math.max(1, Math.round(W / 1.15)), 0.62)
   } else if (kind === 'balcony') {
     const [u0, u1] = [Math.min(0.35, W * 0.12), Math.max(W - 0.35, W * 0.88)]
@@ -204,11 +208,16 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     round(0.5, W - 0.5, 0, Math.min(p.h - 0.3, 2.9), 0.5)
     front(0.5, W - 0.5, 0, Math.min(p.h - 0.3, 2.9), -0.5, trims.shutter)
   } else {
-    // A way in: open, under a light over it.
-    const w = Math.min(1.9, W - 0.5)
-    const [u0, u1] = [(W - w) / 2, (W + w) / 2]
-    round(u0, u1, 0, 2.2, 0.3, trims.frame)
-    front(u0, u1, 2.02, 2.2, -0.1, trims.frame)
+    // A way in: glass from side to side and over it, and open in the middle, where its leaves have slid aside.
+    const [u0, u1] = [Math.min(0.4, W * 0.12), Math.max(W - 0.4, W * 0.88)]
+    const w = Math.min(1.5, (u1 - u0) * 0.6)
+    const [a, b, top] = [(W - w) / 2, (W + w) / 2, Math.min(2.1, p.h - 0.4)]
+    round(u0, u1, 0, p.h - 0.35, 0.2)
+    pane(u0, a, 0, top, 0.2, 1, 0, true)
+    pane(b, u1, 0, top, 0.2, 1, 0, true)
+    pane(u0, u1, top, p.h - 0.35, 0.2, lights(u1 - u0), 0, true)
+    side(a, -DOOR_DEEP, -0.2, 0, top, 1, trims.frame)
+    side(b, -DOOR_DEEP, -0.2, 0, top, -1, trims.frame)
   }
   if (has(HAS.belt)) block(0, W, p.h - 0.16, p.h + 0.1, 0, 0.1, trims.coping)
   if (has(HAS.awning)) {
@@ -216,11 +225,16 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     for (const u of [0.4, W - 0.45]) front(u, u + 0.05, p.h - 0.3, p.h + 0.25, 0.04, trims.bronze)
   }
   if (has(HAS.parapet)) {
+    // (Round a corner that turns to who sees it, on to the other wall's.)
     const t = 0.34
+    const [a, b] = [has(HAS.innerA) ? -t : 0, W + (has(HAS.innerB) ? t : 0)]
     front(0, W, p.h - 0.06, p.h + PARAPET_H, 0, wall)
-    face([...at(W, p.h, -t), ...at(0, p.h, -t), ...at(0, p.h + PARAPET_H, -t), ...at(W, p.h + PARAPET_H, -t)], [-nx, 0, -nz], tones[p.tone], FULL, 0, 1)
-    block(0, W, p.h + PARAPET_H, p.h + PARAPET_H + 0.1, -t - 0.05, 0.08, trims.coping)
-    face([...at(W, p.h + PARAPET_H, -t - 0.05), ...at(0, p.h + PARAPET_H, -t - 0.05), ...at(0, p.h + PARAPET_H + 0.1, -t - 0.05), ...at(W, p.h + PARAPET_H + 0.1, -t - 0.05)], [-nx, 0, -nz], trims.coping, FULL, 0, 1)
+    face([...at(b, p.h, -t), ...at(a, p.h, -t), ...at(a, p.h + PARAPET_H, -t), ...at(b, p.h + PARAPET_H, -t)], [-nx, 0, -nz], tones[p.tone], FULL, 0, 1)
+    lid(a, b, -t - 0.05, 0.08, p.h + PARAPET_H + 0.1, trims.coping)
+    front(0, W, p.h + PARAPET_H, p.h + PARAPET_H + 0.1, 0.08, trims.coping)
+    side(a, -t - 0.05, 0.08, p.h + PARAPET_H, p.h + PARAPET_H + 0.1, -1, trims.coping)
+    side(b, -t - 0.05, 0.08, p.h + PARAPET_H, p.h + PARAPET_H + 0.1, 1, trims.coping)
+    face([...at(b, p.h + PARAPET_H, -t - 0.05), ...at(a, p.h + PARAPET_H, -t - 0.05), ...at(a, p.h + PARAPET_H + 0.1, -t - 0.05), ...at(b, p.h + PARAPET_H + 0.1, -t - 0.05)], [-nx, 0, -nz], trims.coping, FULL, 0, 1)
   }
 }
 
