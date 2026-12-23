@@ -20,6 +20,7 @@ import { CHUNK, chunkOf, CHUNK_CELLS, CHUNKS, cornerOf, FIRST_AREA, fromText, Gr
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
 import { LAND_URL, landFrom, type Land } from './land'
+import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
@@ -116,8 +117,6 @@ const HELD_K = 0.6
 const WEDGED_S = 0.3
 /** The name of what lies there, the nearest of it, is shown so near (m). */
 const DROP_NAME_R = 5
-/** What was lost in one fall lies no farther apart than this (m). */
-const SPILT_R = 8
 /** The page's own count of stamina, off by more than this, is set to the server's at once. */
 const STAMINA_OFF = 6
 /** A fallen player is drawn so large: from head to foot, such a share of the picture's shorter side; but no less than so many times as large as before. */
@@ -244,7 +243,6 @@ export class Play {
   private zombies = new Map<number, ZombieHere>()
   private dead: ZombieHere[] = []
   private drops = new Map<number, DropHere>()
-  spilt: { x: number; z: number }[] = []
   private cars = new Map<number, CarHere>()
   /** How fast the player is thrown. */
   private thrown = { x: 0, z: 0 }
@@ -256,6 +254,8 @@ export class Play {
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
   private isAttacking = false
   private swungAt = -Infinity
+  /** The swing the ground has jolted for (its `swungAt`). */
+  private joltedFor = -Infinity
   private facedUntil = 0
   private mySwing: Swing | null = null
   private time = 60
@@ -428,7 +428,7 @@ export class Play {
       if (packed) return unpackChunk(packed)
       this.wanted.add(c)
       return null
-    })
+    }, solidsOf(land))
     this.scars.clear()
     this.stage.setGrid(this.grid, land, (c) => this.scars.get(c) ?? null)
     this.later = []
@@ -840,8 +840,12 @@ export class Play {
     z.redS = RED_S * 0.6
     z.barS = BAR_S
     this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
-    // (The player's own blows are counted.)
-    if (n.by === this.me?.id) this.gain(`${n.damage}`, BLOW, z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z), this.stage.jolt(0.1 + n.damage / 500)
+    // (The player's own blows are counted. A swing through several jolts the ground once.)
+    if (n.by === this.me?.id) {
+      this.gain(`${n.damage}`, BLOW, z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z)
+      if (this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500)
+      this.joltedFor = this.swungAt
+    }
     const held: GearKind | null = n.by === this.me?.id ? this.inHand : n.by ? (this.players.get(n.by)?.model.userData.held ?? null) : null
     if (isBlade(held)) this.sound('strike-blade', z.x, z.y, z.z)
     else this.sound('strike', z.x, z.y, z.z, Math.min(1, 0.55 + n.damage / 90))
@@ -866,7 +870,6 @@ export class Play {
     const hop = from && !this.isCatchingUp ? { x: from.x, y: from.y + CHEST_H, z: from.z, s: 0 } : null
     if (hop) model.position.set(hop.x, hop.y, hop.z)
     this.drops.set(d.id, { ...d, model, label, t: d.id, hop, lainS: hop ? 0 : Infinity })
-    if (d.of === this.me?.id) this.countSpilt()
   }
   private addCar(c: CarInfo) {
     if (this.cars.has(c.id)) return
@@ -894,12 +897,6 @@ export class Play {
     this.stage.remove(d.model)
     d.label.remove()
     this.drops.delete(id)
-    if (d.of) this.countSpilt()
-  }
-  /** Where what the player had on them as they fell still lies: a place for each fall. */
-  private countSpilt() {
-    this.spilt = []
-    for (const { of, x, z } of this.drops.values()) if (of === this.me?.id && !this.spilt.some((s) => Math.hypot(s.x - x, s.z - z) < SPILT_R)) this.spilt.push({ x, z })
   }
   private setWeather(weather: Weather, isNow: boolean) {
     this.weather = weather
@@ -1072,9 +1069,11 @@ export class Play {
     this.link.send({ t: 'wear', slot })
     if (this.me) this.sound('pick', this.me.x, this.me.y, this.me.z)
   }
-  undress(place: WearPlace) {
-    this.link.send({ t: 'undress', place })
+  undress(place: WearPlace, slot?: number) {
+    this.link.send({ t: 'undress', place, slot })
   }
+  /** The player's own figure in what they have on, for the pack. */
+  myPicture = () => (this.me ? this.stage.personPicture(this.me.id, this.own.worn) : undefined)
   /** What the player's own figure is drawn in. */
   private dressed = ''
   private dressMe(worn: Worn) {
@@ -1756,6 +1755,15 @@ export class Play {
     const at = this.room?.out ?? this.me
     return this.me && { x: at!.x, z: at!.z, facing: this.me.facing, turn: this.stage.turning.at }
   }
+  /** Where the player last fell; null: they have not, or have been back there since. */
+  get fellAt() {
+    return this.own.fellAt
+  }
+  /** Where the zombies near the player are. */
+  zombiesNear(r: number) {
+    const at = this.where()
+    return at ? [...this.zombies.values()].filter((z) => Math.hypot(z.x - at.x, z.z - at.z) < r).map(({ x, z }) => ({ x, z })) : []
+  }
   /** A square as it is, as far as is known here; as the land began, while what it is now has not come. */
   private cellsKnown = (c: number): Uint16Array => {
     if (this.grid.has(c)) return this.grid.chunk(c)!
@@ -1958,7 +1966,7 @@ export class Play {
 
 /** The land as it is played on. */
 const landed = () => fetch(LAND_URL).then(landFrom).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
-export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, flat: null }
+export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, fellAt: null, flat: null }
 
 /** How `id` fell, after their name; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {

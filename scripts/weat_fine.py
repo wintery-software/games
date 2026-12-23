@@ -489,7 +489,7 @@ class Fine:
     # ── What stands about ──
 
     def box(self, x, z, y, w, d, h, tone, turn=0.0, under=None):
-        """A box standing at a height, `w` across its turn and `d` along it; `under`: the cell it stands on."""
+        """A box standing at a height, `w` across its turn and `d` along it; `under`: the cell it stands on. (`y` is where its foot is: on half a cube, half a cube lower than on a whole one.)"""
         self.boxes.append((x, z, y, w, d, h, self.tones[tone], turn, under or (math.floor(x), math.ceil(y) - 1, math.floor(z))))
 
     # ── The file (src/weat/fine.ts) ──

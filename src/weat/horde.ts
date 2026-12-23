@@ -87,6 +87,9 @@ const CLIMB_S = 0.4
 const FALL_V = 7
 /** Struck from behind, unaware, it takes so many times the harm. */
 export const SNEAK_TIMES = 2
+/** A swing through several does each after the first so many times what it did the one before; the one it is meant for, ahead, comes first: one to the side counts as so much farther (m for each radian). */
+const SWEEP_K = 0.85
+const ASIDE_FAR = 0.6
 const PUSH_FADE = 7
 const APART = 0.55
 /** Farther than this from all, out of sight, it comes on so fast (m/s), so that no one waits a minute for the first. */
@@ -226,26 +229,32 @@ export class Horde {
   swing(p: Point & { id: string }, facing: number, w: Weapon, k: number): number {
     const grid = this.host.grid()
     const [fx, fz] = [Math.sin(facing), Math.cos(facing)]
-    const struck: { z: Zombie; far: number }[] = []
+    const struck: { z: Zombie; ux: number; uz: number; after: number }[] = []
     for (const z of this.all.values()) {
       const [dx, dz] = [z.x - p.x, z.z - p.z]
       const far = Math.hypot(dx, dz)
       if (far > w.reach + R || z.y - p.y > 1.7 || p.y - z.y > 1.3) continue
       // (One right against them is struck whichever way.)
-      if (far > 0.45 && (dx * fx + dz * fz) / far < Math.cos((w.arcDeg / 2) * (Math.PI / 180))) continue
+      const aside = far > 0.01 ? Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / far))) : 0
+      if (far > 0.45 && aside > (w.arcDeg / 2) * (Math.PI / 180)) continue
       if (!isOpen(grid, { x: p.x, y: p.y + 1.1, z: p.z }, { x: z.x, y: z.y + zombieOf(z.kind).h * 0.6, z: z.z })) continue
-      struck.push({ z, far })
+      // (Each is thrown back from them, not all one way.)
+      const [ux, uz] = far > 0.01 ? [dx / far, dz / far] : [fx, fz]
+      struck.push({ z, ux, uz, after: far + aside * ASIDE_FAR })
     }
-    struck.sort((a, b) => a.far - b.far).splice(w.most)
-    for (const { z } of struck) {
+    struck.sort((a, b) => a.after - b.after).splice(w.most)
+    for (const [i, { z, ux, uz }] of struck.entries()) {
+      // (One before it burst, and took it along.)
+      if (!this.all.has(z.id)) continue
+      const hard = k * SWEEP_K ** i
       const info = zombieOf(z.kind)
       // (Its front to them: how much of the blow its guard takes.)
-      const isFront = Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3
+      const isFront = Math.sin(z.facing) * ux + Math.cos(z.facing) * uz < -0.3
       const isUnaware = !z.prey
-      const damage = w.damage * k * (0.85 + this.host.rnd() * 0.3) * (isUnaware ? SNEAK_TIMES : 1) * (info.guard && isFront ? info.guard : 1)
-      const push = (w.push * k * PUSH_FADE) / info.mass
-      Object.assign(z.push, { x: fx * push, z: fz * push })
-      z.stunS = Math.max(z.stunS, (0.18 + w.push * 0.35) / info.mass)
+      const damage = w.damage * hard * (0.85 + this.host.rnd() * 0.3) * (isUnaware ? SNEAK_TIMES : 1) * (info.guard && isFront ? info.guard : 1)
+      const push = (w.push * hard * PUSH_FADE) / info.mass
+      Object.assign(z.push, { x: ux * push, z: uz * push })
+      z.stunS = Math.max(z.stunS, ((0.18 + w.push * 0.35) * SWEEP_K ** i) / info.mass)
       if (info.mass < 1.7 && z.blow?.what !== 'burst') z.blow = null
       this.strike(z, damage, p.id)
     }
