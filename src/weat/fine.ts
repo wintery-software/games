@@ -30,7 +30,7 @@ type Box = { x: number; z: number; y: number; w: number; d: number; h: number; t
 type Slope = { tone: number; under: [x: number, y: number, z: number]; at: number[]; uv: number[] }
 export type FineSquare = { /** How high the ground is at its cells' corners (0: not known). */ high: Float32Array | null; tops: Map<number, Patch[]>; pieces: Piece[]; boxes: Box[]; slopes: Slope[] }
 
-const HAS = { parapet: 1, infill: 2, belt: 4, ground: 8, awning: 16, innerA: 32, innerB: 64 }
+const HAS = { parapet: 1, infill: 2, belt: 4, ground: 8, awning: 16, innerA: 32, innerB: 64, solid: 128 }
 const STEP = 80
 /** The sides of a cell in the file's order: +x, +z, -x, -z. */
 export const topKey = (x: number, z: number, y: number) => (((x & 15) << 4) | (z & 15)) * 256 + y * 2
@@ -159,9 +159,16 @@ export const OVER_ROOF_H = PARAPET_H + COPING_H
 /** How deep the sides of a way in go. */
 const DOOR_DEEP = 0.9
 
+/** Whether a door is a single leaf of metal in the wall, not leaves of glass. */
+export const isSolid = (p: Piece) => p.kind === 'door' && (p.flags & HAS.solid) !== 0
+
 /** What of a way in is open, from its left foot (m): from and to, from how high and how high; null: it is none. */
 export function openingOf(p: Piece): { from: number; to: number; foot: number; top: number } | null {
   const W = Math.hypot(p.bx - p.ax, p.bz - p.az)
+  if (isSolid(p)) {
+    const w = Math.min(1.1, W - 0.3)
+    return { from: (W - w) / 2, to: (W + w) / 2, foot: 0, top: Math.min(2.1, p.h - 0.4) }
+  }
   if (p.kind === 'door') {
     const w = Math.min(1.5, (Math.max(W - 0.4, W * 0.88) - Math.min(0.4, W * 0.12)) * 0.6)
     return { from: (W - w) / 2, to: (W + w) / 2, foot: 0, top: Math.min(2.1, p.h - 0.4) }
@@ -389,6 +396,13 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     block(0, W, top, top + 0.3, 0, 0.16, trims.frame)
     if (p.isShut) front(0, W, 0, top, -0.3, trims.shutter)
     lid(0, W, p.isShut ? -0.3 : -1.2, 0.04, 0.01, trims.bay)
+  } else if (isSolid(p)) {
+    const { from: a, to: b, top } = openingOf(p)!
+    const deep = p.isShut ? 0.2 : DOOR_DEEP
+    round(a, b, 0, top, 0.2)
+    side(a, -deep, -0.2, 0, top, 1, trims.frame)
+    side(b, -deep, -0.2, 0, top, -1, trims.frame)
+    if (p.isShut) front(a, b, 0, top, -0.2, trims.coping), lid(a, b, -0.2, 0, 0.01, wall)
   } else {
     // A way in: glass from side to side and over it, and open in the middle, where its leaves have slid aside.
     const [u0, u1] = [Math.min(0.4, W * 0.12), Math.max(W - 0.4, W * 0.88)]
