@@ -131,10 +131,28 @@ export class Effects {
     l.position.set(...from)
     l.intensity = 26
   }
-  /** Someone fallen: they come apart, in what they wore (`tones`), and dust. */
-  fall(x: number, y: number, z: number, tones: string[]) {
-    for (let i = 0; i < 46; i++) this.chip(i % 5 ? tones[i % tones.length] : WOUND[i % 3], x + (Math.random() - 0.5) * 0.35, y + 0.1 + Math.random() * 1, z + (Math.random() - 0.5) * 0.35, 2.6, y)
-    for (let i = 0; i < 9; i++) this.puff(false, x, y + 0.4, z, 1.5, 0.2, 0.9)
+  /** The blow someone falls by. */
+  fall(x: number, y: number, z: number) {
+    for (let i = 0; i < 26; i++) this.chip(WOUND[i % 3], x + (Math.random() - 0.5) * 0.3, y + 0.8 + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.3, 2.4, y)
+  }
+  /** A body comes down, its middle here: a little dust, out from round it. */
+  thud(x: number, y: number, z: number) {
+    for (let i = 0; i < 12; i++) {
+      const a = ((i + Math.random()) / 12) * Math.PI * 2
+      const r = 0.55 + Math.random() * 0.25
+      this.puff(false, x + Math.cos(a) * r, y + 0.03, z + Math.sin(a) * r, 0.5, 0.035 + Math.random() * 0.035, 0.3 + Math.random() * 0.15, '#7d7364')
+    }
+  }
+  /** Nothing flies any more: it is somewhere else that is looked at. */
+  clear() {
+    this.bits.fill(null)
+    this.puffs.fill(null)
+    for (const x of [this.chips, this.smoke, this.fire]) for (let i = 0; i < x.count; i++) x.setMatrixAt(i, this.hidden)
+    for (const s of this.shells) this.group.remove(s.mesh)
+    this.shells = []
+    for (const s of this.sweeps) s.age = SWEEP_S
+    for (const t of this.traces) t.age = TRACE_S
+    for (const l of this.lights) l.intensity = 0
   }
   private chip(color: string, x: number, y: number, z: number, force: number, floor: number) {
     const i = this.nextBit

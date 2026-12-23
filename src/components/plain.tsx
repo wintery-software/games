@@ -362,6 +362,8 @@ export function GlassPopoverClose({ variant = 'quiet', className = '', ...rest }
 // ---- Tips: shadcn's tooltip, more about one control, under the mouse
 /** How long the mouse rests on a control before its tip shows (ms); on to its neighbour, the next shows at once. */
 const TIP_DELAY_MS = 150
+/** The popover's colours, for the tooltip's reversed ones: dark over a game, as all else there; its arrow (the one thing in it that has a side) too. */
+const TIP = 'bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/15 [&>[data-side]]:bg-popover [&>[data-side]]:fill-popover'
 /** Controls side by side whose tips take turns. */
 export const TipGroup = ({ children }: { children: ReactNode }) => <TooltipProvider delay={TIP_DELAY_MS}>{children}</TooltipProvider>
 
@@ -392,7 +394,7 @@ export function Tip({ content, children, side = 'top', isTapped = true }: { cont
         onClick={(e) => isTapped && (e.nativeEvent as PointerEvent).pointerType === 'touch' && setIsOpen(!wasOpen.current)}
       />
       {content && (
-        <TooltipContent side={side} sideOffset={8}>
+        <TooltipContent side={side} sideOffset={8} className={TIP}>
           {content}
         </TooltipContent>
       )}
@@ -406,8 +408,11 @@ export function GlassDialog({ alert, ...props }: Any) {
   return <Dialog {...props} />
 }
 export function GlassDialogContent({ children, className = '', dim, tint, blur, optics, inline, ...rest }: Any) {
+  const popup = useRef<HTMLDivElement>(null)
+  // (One with a head and an X, DialogHead, has the focus itself as it opens, not its X.)
+  const isOnlyLookedAt = () => (popup.current?.querySelector('[data-head-close]') ? popup.current : true)
   return (
-    <DialogContent showCloseButton={false} className={cn(DIALOG, className)} {...rest}>
+    <DialogContent ref={popup} showCloseButton={false} initialFocus={isOnlyLookedAt} className={cn(DIALOG, className)} {...rest}>
       {children}
     </DialogContent>
   )

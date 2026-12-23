@@ -5,8 +5,13 @@ import { doorAt, outOf, type Door } from '@/weat/doors'
 import { type Kept, World } from '@/weat/game'
 import { chunkOf, CHUNKS, HEIGHT, ROOMS_X } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
-import { entryOf, fixtureNear, FLOOR_Y, isFreeIn, originOf, ROOM_MAX, type RoomPlan } from '@/weat/rooms'
+import { doingsOf } from '@/weat/doings'
+import { entryOf, fixtureNear, FLOOR_Y, isFreeIn, originOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
 import { PLACES, planOf, ROOMS } from '@/weat/rooms/all'
+import { SHOP_ROOMS } from '@/weat/rooms/shops'
+import { SHOP_LOOKS } from '@/weat/rooms/shopsModel'
+import { SITE_LOOKS } from '@/weat/rooms/siteModel'
+import { SITE_ROOMS } from '@/weat/rooms/sites'
 import { Sandbox } from '@/weat/sandbox'
 import { VILLAGE } from './weatVillage'
 
@@ -53,6 +58,21 @@ describe('every room', () => {
       if (f.does) expect([...cells].some((c) => { const [x, z] = c.split(',').map(Number); const o = originOf(0); return fixtureNear(plan, 0, { x: o.x + x + 0.5, z: o.z + z + 0.5 })?.id === f.id })).toBe(true)
     }
   })
+  test.each(Object.entries(ROOMS))('in %s there is a way from the door to all there is something to do with, through nothing that stands there', (_, plan) => {
+    const slot = 2
+    const o = originOf(slot)
+    const door = entryOf(plan, slot)
+    for (const f of plan.fixtures.filter((f) => f.does)) {
+      expect(doingsOf(f, plan).length).toBeGreaterThan(0)
+      const way = wayToThing(plan, slot, door, f)!
+      expect(fixtureNear(plan, slot, way.at(-1)!)?.id).toBe(f.id)
+      let at: { x: number; z: number } = door
+      for (const to of way) {
+        for (let k = 0; k <= 1; k += 0.05) expect(isFreeIn(plan, Math.floor(at.x + (to.x - at.x) * k - o.x), Math.floor(at.z + (to.z - at.z) * k - o.z))).toBe(true)
+        at = to
+      }
+    }
+  })
   test('at home, what one stands before is what is at hand, whatever is beside one', () => {
     const o = originOf(0)
     const before = { north: [0.5, 0, 0, -0.5], south: [0.5, 1, 0, 0.5], west: [0, 0.5, -0.5, 0], east: [1, 0.5, 0.5, 0] }
@@ -60,6 +80,13 @@ describe('every room', () => {
       const [kx, kz, dx, dz] = before[f.faces]
       expect(fixtureNear(ROOMS.home, 0, { x: o.x + f.x + f.w * kx + dx, z: o.z + f.z + f.d * kz + dz })?.id).toBe(f.id)
     }
+  })
+  test('no two kinds of room go by one name', () => {
+    const names = ['home', ...Object.keys(SHOP_ROOMS), ...Object.keys(SITE_ROOMS)]
+    expect(new Set(names).size).toBe(names.length)
+    const looks = ['home', ...Object.keys(SHOP_LOOKS), ...Object.keys(SITE_LOOKS)]
+    expect(new Set(looks).size).toBe(looks.length)
+    for (const { look } of Object.values(ROOMS)) expect(looks).toContain(look)
   })
   test('has a building, known by one name', () => {
     expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length)

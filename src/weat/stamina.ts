@@ -5,10 +5,15 @@
 export const STAMINA_MAX = 100
 /** The least `most` is ever worn down to: tired out, one still walks, strikes, and runs a few steps. */
 export const MOST_MIN = 15
-/** What running and walking use, and what comes back to who stands, in a second. */
-const RUN_COST = 1
-const WALK_COST = 0.05
-const REST_GAIN = 2.4
+/**
+ * What running and walking use, and what comes back to who stands, in a second. Someone out for loot runs three quarters
+ * of the time and fights every minute (as in the saves of real play): half an hour of it wears `most` all the way down.
+ */
+const RUN_COST = 0.28
+const WALK_COST = 0.015
+const REST_GAIN = 1.5
+/** Which numbers these are: one worn under others, before they were made what they are, begins rested. */
+const NUMBERS = 2
 /** The share of what is spent that `most` loses: of a fresh one, and of one worn all the way. */
 const WEAR = [0.1, 0.4] as const
 /** Run out of it, one runs again only with so much back, or with this share of `most`: not a step at a time. */
@@ -18,9 +23,11 @@ const TIRED_SHARE = 0.6
 /** After a swing none comes back for so long (s): even a knife tires in the end. */
 const BREATH_S = 1.2
 
-export type Stamina = { left: number; /** As much as there can be for now. */ most: number; /** Run out, and not yet enough back to run. */ isTired: boolean; /** So long before it comes back (s). */ waitS?: number }
+export type Stamina = { left: number; /** As much as there can be for now. */ most: number; /** Run out, and not yet enough back to run. */ isTired: boolean; /** So long before it comes back (s). */ waitS?: number; /** `NUMBERS`, as it was kept. */ numbers?: number }
 export type Gait = 'stand' | 'walk' | 'run'
-export const rested = (): Stamina => ({ left: STAMINA_MAX, most: STAMINA_MAX, isTired: false })
+export const rested = (): Stamina => ({ left: STAMINA_MAX, most: STAMINA_MAX, isTired: false, numbers: NUMBERS })
+/** As it was kept. */
+export const resumed = (kept?: Stamina): Stamina => (kept?.numbers === NUMBERS ? { ...kept } : rested())
 
 export const canRun = (s: Stamina) => !s.isTired && s.left > 0
 

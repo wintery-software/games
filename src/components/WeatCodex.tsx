@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { cn } from 'cn'
 
-import { GlassButton, GlassDialogClose, GlassDialogContent, GlassDialogTitle, Tip } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassDialogContent, Tip } from '@/components/kit'
 import { Details, type FactRow } from '@/components/WeatDetails'
 import { factsOf as effectFactsOf } from '@/components/WeatEffects'
 import { factsOf as gearFactsOf, Picture, type PictureOf } from '@/components/WeatPack'
@@ -41,7 +42,7 @@ function zombieFactsOf({ health, damage, v, everyS, coins, gives, guard, spitR, 
 /** What is told of each kind of a section, and its picture. */
 function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { name: string; facts: () => readonly FactRow[]; picture: () => ReactNode }[] {
   if (section.of === 'zombie') return section.kinds.map((k) => ({ name: zombieOf(k).name, facts: () => zombieFactsOf(zombieOf(k)), picture: () => <Picture src={zombiePictureOf(play, k)} className="size-16" /> }))
-  if (section.of === 'gear') return section.kinds.map((k) => ({ name: gearOf(k).name, facts: () => gearFactsOf({ kind: k, n: 1 }, gearOf(k)), picture: () => <Picture src={pictureOf(k)} className="size-9" /> }))
+  if (section.of === 'gear') return section.kinds.map((k) => ({ name: gearOf(k).name, facts: () => gearFactsOf({ kind: k, n: 1 }), picture: () => <Picture src={pictureOf(k)} className="size-9" /> }))
   return section.kinds.map((k) => ({
     name: effectOf(k).name,
     facts: () => effectFactsOf(k),
@@ -60,11 +61,9 @@ export function CodexDialog({ codex, play, pictureOf }: { codex: readonly CodexE
   const countOf = (entries: readonly CodexEntry[]) => entries.filter((e) => met.has(e)).length
   return (
     <GlassDialogContent className="flex max-h-[78dvh] w-[min(94vw,680px)] flex-col gap-3 overflow-hidden max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
-      <div className="flex items-center gap-3">
-        <GlassDialogTitle>图鉴</GlassDialogTitle>
+      <DialogHead title="图鉴">
         <Count n={countOf(CODEX_ENTRIES)} of={CODEX_ENTRIES.length} />
-        <GlassDialogClose className="ml-auto">关闭</GlassDialogClose>
-      </div>
+      </DialogHead>
       <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-1">
         {CODEX.map((section) => {
           const entries = entriesOf(section)

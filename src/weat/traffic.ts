@@ -30,12 +30,18 @@ export type Car = CarInfo & {
   /** As fast as it means to go. */
   vTo: number
   thinkAt: number
+  temper: Temper
+  /** When it last had anything before it to sound its horn at; so many times it will sound its horn yet, and when next. */
+  mindedAt: number
+  honksLeft: number
   honkAt: number
   /** How long it has stood. */
   stuckS: number
   /** Whom it struck last, and when. */
   struck: Map<string | number, number>
 }
+/** How a driver is with the horn. */
+type Temper = keyof typeof TEMPERS
 type Host = {
   grid: () => Grid
   rnd: () => number
@@ -89,9 +95,23 @@ const PUSH_V = 2.2
 /** Stood behind another for so long, it is let through, if no one is near; or gone. */
 const JAM_S = 7
 const GONE_S = 25
-/** It is heard by whoever is before it, so far off (m), so often (s). */
-const HONK_R = 28
-const HONK_EVERY_S = 2.6
+/**
+ * The tempers of drivers, `share` of them each. Someone in the way so near (`r`, m) is honked at, so often (`chance`), so
+ * many times (`n`), each one held so often (`long`). `isWild`: at zombies and at a car before them too, and all over
+ * again after so long (`restS`).
+ */
+const TEMPERS = {
+  calm: { share: 0.35, r: 0, chance: 0, n: [0, 0], long: 0, isWild: false, restS: 0 },
+  plain: { share: 0.42, r: 20, chance: 0.45, n: [1, 1], long: 0.1, isWild: false, restS: 0 },
+  angry: { share: 0.23, r: 42, chance: 1, n: [2, 5], long: 0.5, isWild: true, restS: 7 },
+} as const
+/** From one press of the horn to the next (s), after a short one and a long one. */
+const PRESS_S = [0.7, 1.9] as const
+/** Nothing in its way for so long, and what comes next is something new (s). */
+const MIND_S = 4
+/** A driver minds a car before them that goes no faster than this (m/s), so near (m). */
+const CRAWL_V = 1.5
+const CRAWL_R = 8
 /** From this speed on, what it runs into is hurt; and again only after so long (s). */
 const HURT_V = 2.6
 const STRUCK_S = 0.8
@@ -112,6 +132,19 @@ function dotsOf({ at, v }: Lane) {
     for (let k = 1; k <= n; k++) dots.push({ x: x0 + ((x1 - x0) * k) / n, z: z0 + ((z1 - z0) * k) / n, v })
   }
   return dots
+}
+
+/** How far (x, z) is from the middle of the nearest lane there is (m). */
+export function farOfLane(x: number, z: number, lanes: readonly Lane[] = LANES) {
+  let least = Infinity
+  for (const { at } of lanes)
+    for (let i = 2; i < at.length; i += 2) {
+      const [ax, az] = [at[i - 2], at[i - 1]]
+      const [dx, dz] = [at[i] - ax, at[i + 1] - az]
+      const k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1)
+      least = Math.min(least, (ax + dx * k - x) ** 2 + (az + dz * k - z) ** 2)
+    }
+  return Math.sqrt(least)
 }
 
 export class Traffic {
@@ -182,13 +215,17 @@ export class Traffic {
     const { rnd } = this.host
     const way = this.dots[lane].slice(i).map((d, k) => ({ ...d, at: k * DOT }))
     const { x, z, v } = way[0]
-    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: this.host.grid().floorUnder(x, z, HEIGHT), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map() }
+    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: this.host.grid().floorUnder(x, z, HEIGHT), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map() }
     this.measure(c.way, 0)
     this.goOn(c)
     this.place(c)
     this.all.set(c.id, c)
     this.host.tell({ t: 'car', car: this.infoOf(c) })
     return c
+  }
+  private temper(): Temper {
+    let k = this.host.rnd()
+    return (Object.keys(TEMPERS) as Temper[]).find((t) => (k -= TEMPERS[t].share) < 0) ?? 'plain'
   }
   /** How far along each place of a way is, from the i-th on. */
   private measure(way: Dot[], i: number) {
@@ -254,8 +291,8 @@ export class Traffic {
         before.set(id, since)
         return this.time - since >= c.reactS
       })
-    const mob = noticed(found(zombies))
-    const walking = noticed(found(people))
+    const [allMob, allWalking] = [found(zombies), found(people)]
+    const [mob, walking] = [noticed(allMob), noticed(allWalking)]
     c.seen = before
     const isLetThrough = c.stuckS > JAM_S
     const cars = found([...this.all.values()].filter((o) => o !== c)).flatMap(({ it, ahead, off, way }) => {
@@ -316,11 +353,31 @@ export class Traffic {
     let v = Math.min(Math.max(through, stop(free.zombie)), free.car.v + stop(free.car.free), now.car.v + stop(now.car.free))
     for (const d of dots) v = Math.min(v, Math.sqrt(d.v * d.v + 2 * BEND_BRAKE * Math.max(0, d.at - c.s)))
     c.vTo = v
-    const { person } = freeOf(c.side)
-    if (person < HONK_R && c.v > 3 && this.time >= c.honkAt) {
-      c.honkAt = this.time + HONK_EVERY_S
-      this.host.tell({ t: 'honk', id: c.id })
+    // (An angry one sounds the horn as soon as anyone can be seen at all.)
+    const inWay = (all: { ahead: number; off: number }[]) => Math.min(...all.filter((p) => p.ahead > 0 && Math.abs(p.off - c.side) < CAR_W / 2 + BODY_R + ROOM).map((p) => p.ahead - CAR_L / 2))
+    const { isWild } = TEMPERS[c.temper]
+    const { car } = freeOf(c.side)
+    this.honk(c, Math.min(inWay(allWalking), isWild ? inWay(allMob) : Infinity, isWild && car.v < CRAWL_V && car.free < CRAWL_R ? car.free : Infinity))
+  }
+  /** Sounds its horn, or not, as its driver is, at what is before it so far off. */
+  private honk(c: Car, far: number) {
+    const { rnd } = this.host
+    const { r, chance, n, long, restS, isWild } = TEMPERS[c.temper]
+    if (far > r) {
+      c.honksLeft = 0
+      return
     }
+    // (Its mind is made up once about what it goes round, though that is out of its way for a moment.)
+    const isNew = this.time - c.mindedAt > MIND_S
+    c.mindedAt = this.time
+    if (!c.honksLeft && (isNew || (isWild && this.time >= c.honkAt + restS))) {
+      if (rnd() < chance) c.honksLeft = n[0] + Math.floor(rnd() * (n[1] - n[0] + 1))
+    }
+    if (!c.honksLeft || this.time < c.honkAt) return
+    const isLong = rnd() < long
+    c.honksLeft--
+    c.honkAt = this.time + PRESS_S[isLong ? 1 : 0] * (0.8 + rnd() * 0.5)
+    this.host.tell({ t: 'honk', id: c.id, isLong })
   }
 
   // ── On its way ──
