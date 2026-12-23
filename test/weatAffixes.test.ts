@@ -45,9 +45,9 @@ describe('an affix', () => {
     expect(gun('silent', 0.5).heard).toBe(16)
     expect(affixText('sharp', 'weapon', 0.12)).toBe('伤害 +12%')
     expect(affixText('quick', 'gun')).toBe('射击速度 +6~12%')
-    expect(affixText('strong', 'food', 0.15)).toBe('伤害 +15%，5 分钟')
-    expect(affixText('hearty', 'food', 7.5)).toBe('负重上限 +7.5 kg，8 分钟')
-    expect(affixText('refreshing', 'food', 0)).toBe('免疫中毒，5 分钟')
+    expect(affixText('strong', 'food', 0.15)).toBe('伤害 +15%，5\u00a0分钟')
+    expect(affixText('hearty', 'food', 7.5)).toBe('负重上限 +7.5\u00a0kg，8\u00a0分钟')
+    expect(affixText('refreshing', 'food', 0)).toBe('免疫中毒，5\u00a0分钟')
     expect(affixText('filling', 'food')).toBe('饱足时间 +50~100%')
   })
   test('is one a weapon may have, none twice, as many as its quality lets it', () => {
