@@ -50,21 +50,21 @@ function zombieFactsOf({ health, damage, v, everyS, coins, gives, guard, spitR, 
 }
 
 /** A thing in every quality of it met: once what is the same in all there are, then a row for each with what is its own, one under another. */
-function GradedFacts({ kind, met }: { kind: GearKind; met: readonly Quality[] }) {
+function GradedFacts({ kind, met, isInTwo }: { kind: GearKind; met: readonly Quality[]; isInTwo: boolean }) {
   const each = QUALITIES.map((q) => gearFactsOf({ kind, n: 1, q }))
   const valueIn = (q: Quality, name: string) => each[q].find(([n]) => n === name)?.[1]
   const isSame = ([name, value]: FactRow) => QUALITIES.every((q) => valueIn(q, name) === value)
   const own = each[0].filter((f) => !isSame(f)).map(([name]) => name)
   return (
     <>
-      <Details name={gearOf(kind).name} value={<Count n={met.length} of={QUALITIES.length} />} facts={each[0].filter(isSame)} />
+      <Details name={gearOf(kind).name} value={<Count n={met.length} of={QUALITIES.length} />} facts={each[0].filter(isSame)} isInTwo={isInTwo} />
       <AffixRule className="my-1.5" />
       <table className="text-left text-[13px] leading-5 whitespace-nowrap tabular-nums">
         <thead>
           <tr>
             <td />
             {own.map((name) => (
-              <th key={name} scope="col" className="text-muted-foreground pl-2.5 font-normal">
+              <th key={name} scope="col" className="text-muted-foreground pl-2 font-normal">
                 {name}
               </th>
             ))}
@@ -77,7 +77,7 @@ function GradedFacts({ kind, met }: { kind: GearKind; met: readonly Quality[] })
                 {qualityWord(gearOf(kind).is, q)}
               </th>
               {own.map((name) => (
-                <td key={name} className="pl-2.5">
+                <td key={name} className="pl-2">
                   {valueIn(q, name)}
                 </td>
               ))}
@@ -170,8 +170,8 @@ function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: 
         </div>
       </div>
       {at >= 0 && (
-        <div aria-live="polite" className={cn('shrink-0 overflow-y-auto overscroll-contain border-current/10', isUnder ? 'h-58 border-t pt-2' : 'w-58 border-l pl-5')}>
-          {kinds[at].graded ? <GradedFacts kind={kinds[at].graded} met={metOf[at]} /> : <Details name={kinds[at].name} facts={kinds[at].facts()} />}
+        <div aria-live="polite" className={cn('shrink-0 overflow-y-auto overscroll-contain border-current/10', isUnder ? 'h-64 border-t pt-2' : 'w-58 border-l pl-5')}>
+          {kinds[at].graded ? <GradedFacts kind={kinds[at].graded} met={metOf[at]} isInTwo={isUnder} /> : <Details name={kinds[at].name} facts={kinds[at].facts()} isInTwo={isUnder} />}
         </div>
       )}
     </div>
