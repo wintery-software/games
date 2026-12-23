@@ -5,10 +5,12 @@ import * as T from 'three'
 
 import type { Item } from './hotbar'
 import { cellOf, facingOf, growthOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, type Material, type Part } from './kinds'
-import { sizeOf } from './cars'
+import { BODIES, sizeOf } from './cars'
 import { Foliage, rollOf, type Root, type Spray } from './foliage'
 import { hash } from './land'
 import { buildPlane } from './planeModel'
+import { harmAt } from './ruin'
+import { wreck } from './wreckModel'
 
 const TAU = Math.PI * 2
 
@@ -506,7 +508,7 @@ const wheat: Make = (b) => {
       b.part('bit', '#e3c56c', x, h, z, 0.07, 0.13, 0.07)
     }
 }
-const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058', '#f2f2ef', '#7a2a2c', '#2f4d78'] as const
+export const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058', '#f2f2ef', '#7a2a2c', '#2f4d78'] as const
 /** A car, its front to +z, as large as cars.ts says, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
 export const car = (b: Builder, look: number) => {
   const c = CAR_COLOURS[look % 8]
@@ -536,7 +538,8 @@ export function hasModel(cell: number) {
 export function buildCell(b: Builder, cell: number, x: number, y: number, z: number, o: { bare?: boolean } = {}) {
   const kind = kindOf(cell)
   if (!kind || kind === 'carBody' || kind === 'planeBody') return
-  if (kind === 'car') return b.in(x + 0.5, y, z + 0.5, headingOf(cell), () => car(b, lookOf(cell)))
+  // (Of a parked one, the looks past the bodies there are, are the same bodies wrecked: ruin.ts.)
+  if (kind === 'car') return b.in(x + 0.5, y, z + 0.5, headingOf(cell), () => (lookOf(cell) < BODIES ? car(b, lookOf(cell)) : wreck(b, lookOf(cell) % BODIES, harmAt(x, z))))
   if (kind === 'plane') return b.in(x + 0.5, y, z + 0.5, headingOf(cell), () => buildPlane(b, cell))
   if (isTree(kind)) {
     const { h, r } = treeOf(cell)

@@ -8,6 +8,7 @@ import { Color } from 'three'
 import { CHUNK } from './grid'
 import { toneOf } from './kinds'
 import { hash } from './land'
+import type { WallHarm } from './ruin'
 
 /** The tiles it is laid with (tiles.ts), in the order the file knows them by. */
 export const FINE_TILES = ['smooth', 'lawn', 'grit', 'flags', 'bond', 'slats', 'pane', 'ribs', 'shingle', 'clay', 'solar'] as const
@@ -23,7 +24,7 @@ export const tonesFrom = (list: readonly [string, number][]): Tone[] => list.map
 type Patch = { tone: number; isPaint: boolean; at: number[] }
 const PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate', 'panel', 'open', 'ribbon', 'fins', 'dock', 'sash', 'hangar', 'blades'] as const
 /** A storey's height of one bay of a wall: from its left foot to its right one, as it is seen from outside. */
-type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[]; /** A way in that is shut (shut.ts). */ isShut?: boolean }
+type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[]; /** A way in that is shut (shut.ts). */ isShut?: boolean; /** What a war has done to it (ruin.ts). */ harm?: WallHarm }
 type Box = { x: number; z: number; y: number; w: number; d: number; h: number; tone: number; turn: number; under: [x: number, y: number, z: number] }
 /** A face that lies as it likes, a roof's slope or a wall under it: its corners (x, y, z, and where in its tile each is), and the cell it is there with. */
 type Slope = { tone: number; under: [x: number, y: number, z: number]; at: number[]; uv: number[] }
@@ -111,6 +112,30 @@ export function groundOf(square: FineSquare | null) {
 export type Face = (at: readonly number[], n: readonly [number, number, number], tone: Tone, uv: readonly number[], variant: number, k: number) => void
 
 const FULL = [0, 0, 1, 0, 1, 1, 0, 1]
+
+// ── What a war has done to a wall ──
+
+const plain = (c: string): Tone => ({ color: new Color(c).toArray() as [number, number, number], tile: 'smooth' })
+const SOOT = plain('#1d1a18')
+/** What is seen through a window with no glass in it, and through one that burnt out. */
+const HOLLOW = plain('#121417')
+const BURNT_OUT = plain('#0a0908')
+const PLANKS = ['#8f7048', '#a5845a', '#785b3a', '#97794f'].map(plain)
+const PLYWOOD = ['#a88d62', '#9a7f56'].map(plain)
+const SHOT = plain('#25221f')
+const CHIPPED = plain('#b9b2a4')
+const PAINTS = ['#b3261e', '#e6e2d8', '#1c1c1f'].map(plain)
+const sooty = new Map<Tone, Tone[]>()
+/** A tone with so much soot on it (0 to 1). */
+function sooted(t: Tone, k: number): Tone {
+  const step = Math.round(k * 6)
+  if (!step) return t
+  let all = sooty.get(t)
+  if (!all) sooty.set(t, (all = []))
+  return (all[step] ??= { tile: t.tile, color: t.color.map((v, i) => v + (SOOT.color[i] - v) * Math.min(0.94, (step / 6) * 1.05)) as [number, number, number] })
+}
+/** Letters as a spray can has them, on five rows of three (a space: two). */
+const LETTERS: Record<string, string> = { A: '010101111101101', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100', G: '011100101101011', H: '101101111101101', I: '111010010010111', K: '101101110101101', L: '100100100100111', N: '110101101101101', O: '010101101101010', P: '110101110100100', R: '110101110101101', S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010', '3': '110001010001110' }
 /** The names of the tones a wall's own parts are in, by their places in the land's. */
 export type Trims = { glass: Tone; coping: Tone; louvre: Tone; shutter: Tone; frame: Tone; metal: Tone; bronze: Tone; bay: Tone }
 
@@ -136,7 +161,9 @@ const DOOR_DEEP = 0.9
 
 /** Draws one piece of a wall, `x0` and `z0` being its square's corner. */
 export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: Trims, x0: number, z0: number) {
-  const [wall, frame] = [tones[p.tone], tones[p.trim]]
+  const { harm } = p
+  const soot = harm?.soot ?? 0
+  const [wall, frame] = [sooted(tones[p.tone], soot * 0.8), sooted(tones[p.trim], soot)]
   const W = Math.hypot(p.bx - p.ax, p.bz - p.az)
   const [ux, uz] = [(p.bx - p.ax) / W, (p.bz - p.az) / W]
   const [nx, nz] = [-uz, ux]
@@ -179,10 +206,46 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
   }
   /** Glass in its frame, in so many lights across, with a bar at so much of its height (0: none). */
   const pane = (u0: number, u1: number, v0: number, v1: number, back: number, across: number, bar: number, isLit = seed < 0.36) => {
+    if (harm?.isDark) isLit = false
+    if (harm && harm.glass !== 'whole' && u1 - u0 > 0.5) return ruined(harm, u0, u1, v0, v1, back)
     front(u0, u1, v0, v1, -back, frame)
     const w = (u1 - u0 - FRAME * (across + 1)) / across
     const parts = bar ? [[v0 + FRAME, v0 + (v1 - v0) * bar - FRAME / 2], [v0 + (v1 - v0) * bar + FRAME / 2, v1 - FRAME]] : [[v0 + FRAME, v1 - FRAME]]
     for (let i = 0; i < across; i++) for (const [a, b] of parts) front(u0 + FRAME + i * (w + FRAME), u0 + FRAME + i * (w + FRAME) + w, a, b, -back + 0.02, trims.glass, isLit ? 1 : [0, 2, 3][Math.floor(hash(i + Math.round(seed * 999), p.y) * 3)])
+  }
+  /** The same with its glass gone, or boards nailed over it. */
+  const ruined = ({ glass, seed: own }: WallHarm, u0: number, u1: number, v0: number, v1: number, back: number) => {
+    const h = (i: number) => hash(Math.round(own * 9973) + i, Math.round(u0 * 40) + i * 7)
+    front(u0, u1, v0, v1, -back, glass === 'burnt' ? BURNT_OUT : HOLLOW)
+    if (glass === 'burnt') {
+      // (The fire has blackened the wall over it.)
+      const top = Math.min(p.h - 0.02, v1 + 1.1)
+      for (const [k, a, b] of [[0.02, v1, v1 + (top - v1) * 0.45], [0.16, v1 + (top - v1) * 0.45, top]] as const) front(u0 + (u1 - u0) * k, u1 - (u1 - u0) * k, a, b, 0.012, SOOT)
+      return
+    }
+    // What of its frame still stands, and of its glass, in its corners.
+    for (const u of [u0, u1 - FRAME]) front(u, u + FRAME, v0, v1, -back + 0.015, frame)
+    front(u0, u1, v1 - FRAME, v1, -back + 0.015, frame)
+    const wide = u1 - u0
+    if (glass === 'broken') {
+      for (let i = 0; i < 4; i++) {
+        const [a, w, t] = [u0 + FRAME + h(i) * (wide - 0.5), 0.14 + h(i + 9) * 0.3, 0.1 + h(i + 5) * 0.38]
+        const isUp = h(i + 20) < 0.35
+        const [y0, y1] = isUp ? [v1 - FRAME, v1 - FRAME - t] : [v0, v0 + t]
+        const [lo, hi] = [Math.min(y0, y1), Math.max(y0, y1)]
+        const s = -back + 0.03
+        face([...at(a, lo, s), ...at(a + (isUp ? w * 0.4 : w), lo, s), ...at(a + (isUp ? w : w * 0.4), hi, s), ...at(a, hi, s)], [nx, 0, nz], trims.glass, FULL, 2, 1.3)
+      }
+      return
+    }
+    if (h(1) < 0.3) return front(u0 - 0.05, u1 + 0.05, v0 - 0.04, v1 + 0.04, 0.02, PLYWOOD[Math.floor(h(2) * 2)])
+    const n = Math.max(2, Math.round((v1 - v0) / 0.36))
+    for (let i = 0; i < n; i++) {
+      if (h(i + 30) < 0.14) continue
+      const [y, lean, o] = [v0 + ((i + 0.12) * (v1 - v0)) / n, (h(i + 3) - 0.5) * 0.24, 0.02 + (i % 2) * 0.012]
+      const [a, b, t] = [Math.max(0, u0 - 0.12), Math.min(W, u1 + 0.12), 0.24]
+      face([...at(a, y - lean / 2, o), ...at(b, y + lean / 2, o), ...at(b, y + lean / 2 + t, o), ...at(a, y - lean / 2 + t, o)], [nx, 0, nz], PLANKS[Math.floor(h(i + 12) * 4)], FULL, 0, 1)
+    }
   }
   const lights = (w: number) => Math.max(1, Math.round(w / 0.95))
 
@@ -322,6 +385,29 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     if (p.isShut) pane(a, b, 0, top, 0.24, 2, 0, false)
     side(a, p.isShut ? -0.24 : -DOOR_DEEP, -0.2, 0, top, 1, trims.frame)
     side(b, p.isShut ? -0.24 : -DOOR_DEEP, -0.2, 0, top, -1, trims.frame)
+  }
+  if (harm) {
+    const h = (i: number) => hash(Math.round(harm.seed * 9973) + i, i * 13 + 5)
+    // Shot at: the plaster is off round each hole.
+    for (let i = 0; i < harm.holes; i++) {
+      const [u, v, r] = [0.2 + h(i) * (W - 0.4), 0.5 + h(i + 40) * Math.min(2.2, p.h - 0.8), 0.05 + h(i + 80) * 0.05]
+      front(u - r * 1.7, u + r * 1.7, v - r * 1.4, v + r * 1.7, 0.01, CHIPPED)
+      front(u - r * 0.8, u + r * 0.8, v - r * 0.8, v + r * 0.8, 0.016, SHOT)
+    }
+    if (harm.text) {
+      const dab = Math.min(0.17, (W - 0.3) / (harm.text.length * 4))
+      const paint = PAINTS[Math.floor(h(7) * PAINTS.length)]
+      let u = (W - harm.text.length * 4 * dab) / 2
+      const top = Math.min(p.h - 0.4, 2.1)
+      for (const [i, c] of [...harm.text].entries()) {
+        const rows = LETTERS[c]
+        const off = (h(i + 60) - 0.5) * dab * 1.2
+        for (let k = 0; rows && k < 15; k++) if (rows[k] === '1') front(u + (k % 3) * dab, u + ((k % 3) + 1.02) * dab, top + off - (Math.floor(k / 3) + 1.02) * dab * 1.25, top + off - Math.floor(k / 3) * dab * 1.25, 0.02, paint)
+        // (It ran down here and there.)
+        if (rows && h(i + 70) < 0.4) front(u + dab * 1.2, u + dab * 1.5, top + off - dab * (7 + h(i) * 6), top + off - dab * 6, 0.02, paint)
+        u += c === ' ' ? dab * 2.4 : dab * 4
+      }
+    }
   }
   if (has(HAS.belt)) block(0, W, p.h - 0.16, p.h + 0.1, 0, 0.1, trims.coping)
   if (has(HAS.awning)) {

@@ -25,7 +25,7 @@ import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInf
 import { canReach } from './reach'
 import { riseNear } from './rising'
 import type { Turn } from './sandbox'
-import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, type GroundReader, type Pit, type Scar } from './scar'
+import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, withPits, type GroundReader, type Pit, type Scar } from './scar'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { survivorsLand } from './shut'
 import { addStamina, canRun, rested, resumed, spend, strain, type Gait, type Stamina } from './stamina'
@@ -237,7 +237,7 @@ export class World {
     this.grid = new Grid((c) => {
       if (c >= CHUNKS * CHUNKS) return this.indoors.chunk(c)
       const packed = this.packed.get(c)
-      return packed ? unpackChunk(packed) : land.chunk(c)
+      return packed ? unpackChunk(packed) : withPits(land, c)
     }, solidsOf(land))
     const meta = kept?.meta as { time: number; ids: number; land?: string; isLeft?: boolean } | undefined
     if (meta) (this.time = meta.time), (this.ids = meta.ids)
@@ -245,7 +245,7 @@ export class World {
     const own = rules.isBuildable || meta?.isLeft ? kept : undefined
     const isSame = own && meta?.land === land.id
     // (Of an earlier make of this land: what was made of it is carried over.)
-    const carried = own && meta && !isSame && was ? carry(own, was, land.chunk, land.id, NOBODY.id) : null
+    const carried = own && meta && !isSame && was ? carry(own, was, (c) => withPits(land, c), land.id, NOBODY.id) : null
     for (const [key, value] of Object.entries(own ?? {})) if (key.startsWith('scar:')) this.scars.set(+key.slice(5), unpackScar(value as Uint8Array))
     if (isSame) {
       for (const [key, value] of Object.entries(own)) if (key.startsWith('chunk:')) this.packed.set(+key.slice(6), value as Uint8Array)
@@ -989,14 +989,16 @@ export class World {
   }
 
   /** The ground as it is now, seen through its scars. */
-  private ground = () => groundReader({ chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: (c) => this.scars.get(c) ?? null, get: (x, y, z) => this.grid.get(x, y, z) })
+  private ground = () => groundReader({ chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: (c) => this.scars.get(c) ?? this.land.pitsOf?.(c) ?? null, get: (x, y, z) => this.grid.get(x, y, z) })
   /** An explosion's pit and dust left on the ground, for good. */
   private scar(x: number, y: number, z: number, pit: Pit) {
     // (A room's floor takes none.)
     if (!isInside(x, y, z)) return
     const ground = this.ground()
     const squares = squaresOf(x, z, pit).filter((c) => {
-      const s = this.scars.get(c) ?? newScar()
+      // (On top of a pit the land was made with.)
+      const pits = this.land.pitsOf?.(c)
+      const s = this.scars.get(c) ?? (pits ? { deep: pits.deep.slice(), dust: pits.dust.slice() } : newScar())
       if (!mark(s, c, ground, x, y, z, pit)) return false
       this.scars.set(c, s)
       return true

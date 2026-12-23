@@ -9,6 +9,8 @@ import { drawBox, drawPiece, drawSlope, isWhole, slopeAt, topKey, type Face, typ
 import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, sinkOf, toneOf, treeOf } from './kinds'
 import { fbm, hash, noise, type Line } from './land'
 import { buildCell, Builder, hasModel } from './model'
+import type { Stand } from './ruin'
+import { isSpill, lookOfStand, SPILLS } from './ruinModel'
 import { deepAt, dustAt, groundReader, markOn, type Made, type Scar } from './scar'
 import { fineTile, tileAt, tileOf, TILE_VARIANTS } from './tiles'
 
@@ -48,7 +50,7 @@ export type Tones = { all: readonly Tone[]; trims: Trims }
 /** (The ground slopes from one height to the next, so much at most.) */
 const SLOPE_MOST = 0.55
 
-export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], fine: FineSquare | null = null, tones: Tones | null = null, made: Omit<Made, 'get'> | null = null): ChunkModel {
+export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], fine: FineSquare | null = null, tones: Tones | null = null, made: Omit<Made, 'get'> | null = null, stands: readonly Stand[] = []): ChunkModel {
   const [x0, z0] = cornerOf(c)
   const cells = grid.chunk(c)!
   // (Within the square straight from its cells: it is asked for many thousand times.)
@@ -226,6 +228,25 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
       if (toneOf(under)) drawBox(face, box, slope(x0 + x + 0.5, z0 + z + 0.5, top) - top + box.y, tones.all, x0, z0)
     }
   if (fine && tones) for (const p of fine.slopes) if (toneOf(get(x0 + p.under[0], p.under[1], z0 + p.under[2]))) drawSlope(face, p, tones.all, x0, z0)
+  /** How high the ground is drawn at a place about the height `y`, for what lies on it; null: something stands there. */
+  const lieAt = (y: number) => (x: number, z: number) => {
+    const [i, k] = [Math.floor(x), Math.floor(z)]
+    if (!isInside(i, 0, k)) return null
+    let up = Math.min(HEIGHT - 2, Math.ceil(y) + 1)
+    while (up > 0 && !get(i, up, k)) up--
+    const cell = get(i, up, k)
+    const top = up + heightOf(cell)
+    return !toneOf(cell) || hasModel(cell) || Math.abs(top - y) > 1 ? null : slope(x, z, top)
+  }
+  for (const s of stands) {
+    const [i, j, k] = s.under
+    // (Gone with the ground under it, as solids.ts has it.)
+    if (!toneOf(getNow(i, j, k))) continue
+    const one = new Builder(s.seed, b.foliage)
+    if (isSpill(s.kind)) SPILLS[s.kind].lay(one, s.x, s.z, s.turn, lieAt(s.y))
+    else one.in(s.x, slope(s.x, s.z, s.y), s.z, s.turn, () => lookOfStand(s.kind as Exclude<Stand['kind'], keyof typeof SPILLS>).draw(one))
+    b.add(one)
+  }
   for (const l of lines) paint(b, l, x0, z0, get, slope, lowerBy)
   if (scar) strew(b, scar, x0, z0, (x, z) => { const was = ground?.at(x, z); return was ? was.length - 1 + heightOf(was[was.length - 1]) : null }, slope)
   const land = new T.BufferGeometry()
