@@ -7,6 +7,7 @@
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
+import { carry } from './carry'
 import type { Land } from './land'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Cause, DevAsk, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
@@ -121,6 +122,8 @@ export class World {
     private rnd: () => number = Math.random,
     /** The time on the earth (ms): what day and night go by. (`time` is the world's own, which stands still with no one there.) */
     private now: () => number = Date.now,
+    /** The squares of the land `kept` is of, where that is an earlier make of this one. */
+    was?: (c: number) => Uint16Array,
   ) {
     this.grid = new Grid((c) => {
       const packed = this.packed.get(c)
@@ -128,13 +131,20 @@ export class World {
     })
     const meta = kept?.meta as { time: number; ids: number; land?: string } | undefined
     if (meta) (this.time = meta.time), (this.ids = meta.ids)
-    if (kept && meta?.land === land.id) {
+    const isSame = kept && meta?.land === land.id
+    // (Of an earlier make of this land: what its players made is carried over.)
+    const carried = kept && meta && !isSame && was ? carry(kept, was, land.chunk, land.id, NOBODY.id) : null
+    if (isSame) {
       for (const [key, value] of Object.entries(kept)) if (key.startsWith('chunk:')) this.packed.set(+key.slice(6), value as Uint8Array)
       this.sheep = (kept.sheep as [number, number, number][]).map((s, i) => this.newSheep(i, ...s))
       for (const [key, value] of Object.entries(kept)) if (key.startsWith('tablet:')) this.revive(value as Tablet)
     } else {
       // (Of another land, what was kept is of no use here: it goes.)
-      for (const key of Object.keys(kept ?? {})) if (/^(chunk|tablet):/.test(key)) this.gone.add(key)
+      for (const key of Object.keys(kept ?? {})) if (/^(chunk|tablet):/.test(key) && !carried?.[key]) this.gone.add(key)
+      for (const [key, value] of Object.entries(carried ?? {})) {
+        if (key.startsWith('chunk:')) this.packed.set(+key.slice(6), value as Uint8Array), this.dirty.add(key)
+        else if (key.startsWith('tablet:')) this.revive(value as Tablet), this.dirty.add(key)
+      }
       this.sheep = land.sheep.map((s, i) => this.newSheep(i, s.x, this.grid.floorUnder(s.x, s.z, HEIGHT), s.z))
       for (const t of land.tablets) {
         const tablet = this.addTablet(t.x, t.y, t.z, NOBODY)

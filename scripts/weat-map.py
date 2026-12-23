@@ -4,6 +4,7 @@
   uv venv && uv pip install numpy scipy pillow shapely pyproj requests laspy lazrs
   python scripts/weat-map.py fetch <folder>   what is there, into a folder (some 750 MB)
   python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin and src/weat/land.json
+  python scripts/weat-map.py block <folder>   the same, only the part told by hand (weat_block.py) made anew
   python scripts/weat-map.py names <folder>   the streets' names, for the player's map: src/weat/streets.json
   python scripts/weat-map.py places <folder>  what each place is called, for the dev panel: src/weat/places.json
 
@@ -15,7 +16,7 @@ What it is made from:
 Where it lies is told by CENTRE and TURN_DEG, the same as in src/weat/geo.ts: metres of UTM zone 10 north, turned so
 that the town's streets go along x and z.
 """
-import gzip, hashlib, io, json, math, os, struct, sys
+import gzip, hashlib, io, json, math, os, pickle, struct, sys
 import numpy as np
 
 CENTRE = (594362, 4134887)
@@ -85,7 +86,7 @@ def fetch(folder):
 
 # ── The cells (src/weat/kinds.ts) ──
 
-IDS = dict(dirt=1, sand=2, stone=3, wood=4, straw=5, brick=6, glass=7, iron=8, steel=9, alloy=10, crystal=11, asphalt=12, concrete=13, gravel=14, plaster=15, panel=16, tile=17, window=18, lamp=41, powder=42, tablet=43, tree=50, pine=51, bush=52, wheat=53, car=54, carBody=55)
+IDS = dict(dirt=1, sand=2, stone=3, wood=4, straw=5, brick=6, glass=7, iron=8, steel=9, alloy=10, crystal=11, asphalt=12, concrete=13, gravel=14, plaster=15, panel=16, tile=17, window=18, lamp=41, powder=42, tablet=43, tree=50, pine=51, bush=52, wheat=53, car=54, carBody=55, palm=56)
 SHAPES = dict(block=0, slab=1, pillar=2, wall=3, roof=4)
 def cell(kind, look=0, shape='block'): return IDS[kind] | SHAPES[shape] << 6 | look << 9
 SLAB = 1 << 6
@@ -722,8 +723,17 @@ def make(folder):
             if cells[x - 1:x + 2, z - 1:z + 2, y:y + 3].any() or np.ptp(level[x - 1:x + 2, z - 1:z + 2]) > 0.5: continue
             ways_in.append([int(x), int(z)])
     print('ways in', len(ways_in), 'crystals', heaps, 'lines', len(lines))
-    np.save(f'{folder}/cells.npy', cells)
-    write(cells, lines, dict(birthplace=dict(x=bx + 0.5, z=bz + 0.5), pasture=pasture, sheep=sheep, tablets=tablets, roads=ways_in))
+    meta = dict(birthplace=dict(x=bx + 0.5, z=bz + 0.5), pasture=pasture, sheep=sheep, tablets=tablets, roads=ways_in)
+    with open(f'{folder}/land.pickle', 'wb') as f: pickle.dump((cells, lines, meta, level), f)
+    block(folder)
+
+def block(folder):
+    """The part told by hand (weat_block.py), laid into the land `make` left in the folder; and the land's file."""
+    from scipy import ndimage as nd
+    import weat_block
+    with open(f'{folder}/land.pickle', 'rb') as f: cells, lines, meta, level = pickle.load(f)
+    fine, _ = weat_block.make(cells, lines, meta, level, dict(nd=nd, cell=cell, tree=tree_cell, stairs=stairs, stone=STONE, floor=PALE, lamp=cell('lamp')))
+    write(cells, lines, {**meta, 'tones': fine.tones.list, 'trims': {k: fine.tones[k] for k in ('glass', 'coping', 'louvre', 'shutter', 'frame', 'metal', 'bronze')}}, fine.bytes())
 
 
 def mode_filter(a, nd):
@@ -981,7 +991,10 @@ def stairs(cells, m, floors, storey, rooms, x0, z0, nd, what, to_roof):
 
 # ── The file (src/weat/land.ts) ──
 
-def write(cells, lines, meta):
+# Lands a world may still be kept on: what its players made is carried over from them (src/weat/carry.ts).
+LANDS_BEFORE = ['0e12a83c3608.bin']
+
+def write(cells, lines, meta, fine):
     n = SIZE // CHUNK
     tops, packed, painted = bytearray(), [], []
     by = [bytearray() for _ in range(n * n)]
@@ -1002,7 +1015,7 @@ def write(cells, lines, meta):
                 key = c.tobytes()
                 for y in filled[-1:]:
                     v = int(c[y])
-                    top = max(top, h + (v >> 11 if v & 63 in (IDS['tree'], IDS['pine']) else 0))
+                    top = max(top, h + (v >> 11 if v & 63 in (IDS['tree'], IDS['pine'], IDS['palm']) else 0))
                 if key == last:
                     out.append(0)
                     continue
@@ -1017,13 +1030,13 @@ def write(cells, lines, meta):
         offsets = np.cumsum([0] + [len(b) for b in blobs]).astype('<u4').tobytes()
         return offsets + b''.join(blobs)
     text = json.dumps(meta, separators=(',', ':')).encode()
-    data = struct.pack('<I', len(text)) + text + bytes(tops) + part_of(packed) + part_of(painted)
+    data = struct.pack('<I', len(text)) + text + bytes(tops) + part_of(packed) + part_of(painted) + part_of(fine)
     small = gzip.compress(data, 9, mtime=0)
     name = f'{hashlib.sha256(data).hexdigest()[:12]}.bin'
     folder = os.path.join(ROOT, 'public/weat')
     os.makedirs(folder, exist_ok=True)
     for old in os.listdir(folder):
-        if old.endswith('.bin'): os.remove(os.path.join(folder, old))
+        if old.endswith('.bin') and old not in LANDS_BEFORE: os.remove(os.path.join(folder, old))
     open(os.path.join(folder, name), 'wb').write(small)
     json.dump({'file': name}, open(os.path.join(ROOT, 'src/weat/land.json'), 'w'))
     open(os.path.join(ROOT, 'src/weat/land.json'), 'a').write('\n')
@@ -1110,6 +1123,6 @@ def places(folder):
 
 
 if __name__ == '__main__':
-    DO = {'fetch': fetch, 'make': make, 'names': names, 'places': places}
+    DO = {'fetch': fetch, 'make': make, 'block': block, 'names': names, 'places': places}
     if len(sys.argv) != 3 or sys.argv[1] not in DO: sys.exit(__doc__)
     DO[sys.argv[1]](sys.argv[2])

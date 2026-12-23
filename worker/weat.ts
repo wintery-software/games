@@ -13,7 +13,7 @@ import { newVariant } from 'quickjs-emscripten-core'
 import wasm from '../node_modules/@jitl/quickjs-ng-wasmfile-release-sync/dist/emscripten-module.wasm'
 import { isUserId } from '../src/shared/codes'
 import { World, type Kept, type Player } from '../src/weat/game'
-import { LAND_URL, landFrom } from '../src/weat/land'
+import { LAND_URL, landFrom, squaresFrom } from '../src/weat/land'
 import type { ToWorld } from '../src/weat/net'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
@@ -49,7 +49,10 @@ export class WeatArea extends DurableObject<Env> {
       const kept = Object.fromEntries(await ctx.storage.list({ start: 'chunk:', end: 'player:' })) as Kept
       const meta = await ctx.storage.get('meta')
       Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), { meta, sheep: await ctx.storage.get('sheep') })
-      this.world = new World(sandbox, await landFrom(await env.ASSETS.fetch(`https://assets${LAND_URL}`)), kept)
+      const land = await landFrom(await env.ASSETS.fetch(`https://assets${LAND_URL}`))
+      const last = (meta as { land?: string } | undefined)?.land
+      const was = last && last !== land.id ? await env.ASSETS.fetch(`https://assets/weat/${last}`).then(squaresFrom, () => undefined) : undefined
+      this.world = new World(sandbox, land, kept, undefined, undefined, was)
       const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
       // (Of another place: asked for anew.)
       if (known?.place === PLACE.name) (this.world.weather = known.weather), (this.weatherAt = known.at + WEATHER_EVERY_MS)

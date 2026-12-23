@@ -562,6 +562,31 @@ describe('what players do', () => {
     expect(Math.hypot(again.x - VILLAGE.birthplace.x, again.z - VILLAGE.birthplace.z)).toBeLessThan(4)
     expect(again.bag).toEqual({ iron: 3 })
   })
+  test('what players made is carried over to another make of the same land, as high over its ground', () => {
+    const w = make()
+    put(w, 'a', 20.5, 50.5)
+    const ground = w.grid.floorUnder(50.5, 50.5, HEIGHT)
+    const other = w.grid.floorUnder(60.5, 50.5, HEIGHT)
+    for (const y of [0, 1, 2]) w.setCell(50, ground + y, 50, cellOf('brick'))
+    w.setCell(60, other - 1, 50, 0)
+    const kept = structuredClone(w.save())
+    // The same place, a cell higher all over.
+    const raised = (c: number) => {
+      const cells = VILLAGE.chunk(c)
+      const up = new Uint16Array(cells.length)
+      for (let i = 0; i < cells.length; i++) up[i] = i % HEIGHT ? cells[i - 1] : cells[i]
+      return up
+    }
+    const next = new World(sandbox, { ...VILLAGE, id: 'other', chunk: raised, tablets: [] }, kept, seeded(), () => NOON, VILLAGE.chunk)
+    for (const y of [0, 1, 2]) expect(next.grid.get(50, ground + 1 + y, 50)).toBe(cellOf('brick'))
+    expect(next.grid.get(60, other, 50)).toBe(0)
+    expect(next.grid.get(60, other - 1, 50)).not.toBe(0)
+    const again = next.save()
+    expect(again[`chunk:${chunkOf(50, 50)}`]).toBeInstanceOf(Uint8Array)
+    expect(again.meta).toMatchObject({ land: 'other' })
+    // (Kept once so, it is this land's own from then on.)
+    expect(new World(sandbox, { ...VILLAGE, id: 'other', chunk: raised }, structuredClone(again), seeded(), () => NOON).grid.get(50, ground + 1, 50)).toBe(cellOf('brick'))
+  })
   test('a car goes whole, whichever part of it is broken', () => {
     const w = make()
     const p = put(w, 'a', 47.5, 50.5)

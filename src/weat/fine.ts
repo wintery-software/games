@@ -1,0 +1,255 @@
+// What of the land is drawn finer than its cells, where it is told by hand (scripts/weat_block.py): the true edges of
+// what covers the ground and the roofs, the lines painted on it, its slope, the walls of its buildings with their
+// windows and balconies, and small things that stand about. All of it lies over the land's own cells, and each part
+// is there only while the cells it lies over are: they alone are walked on, dug and built against.
+
+import { Color } from 'three'
+
+import { CHUNK } from './grid'
+import { toneOf } from './kinds'
+import { hash } from './land'
+
+/** The tiles it is laid with (tiles.ts), in the order the file knows them by. */
+export const FINE_TILES = ['smooth', 'lawn', 'grit', 'flags', 'bond', 'slats', 'pane'] as const
+export type FineTile = (typeof FINE_TILES)[number]
+/** How much of a wall one tile covers (m); those not here are stretched over all of a face. */
+const TILE_M: Partial<Record<FineTile, number>> = { bond: 2, slats: 1 }
+
+/** A colour of the land's own, and the tile it is laid with. */
+export type Tone = { color: readonly [r: number, g: number, b: number]; tile: FineTile }
+export const tonesFrom = (list: readonly [string, number][]): Tone[] => list.map(([c, tile]) => ({ color: new Color(c).toArray() as [number, number, number], tile: FINE_TILES[tile] }))
+
+/** A piece of a cell's top, by its corners (x and z by turns, from the cell's own corner); or of what is painted on it. */
+type Patch = { tone: number; isPaint: boolean; at: number[] }
+const PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door'] as const
+/** A storey's height of one bay of a wall: from its left foot to its right one, as it is seen from outside. */
+type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[] }
+type Box = { x: number; z: number; y: number; w: number; d: number; h: number; tone: number; turn: number; under: [x: number, y: number, z: number] }
+export type FineSquare = { /** How high the ground is at its cells' corners (0: not known). */ high: Float32Array | null; tops: Map<number, Patch[]>; pieces: Piece[]; boxes: Box[] }
+
+const HAS = { parapet: 1, infill: 2, belt: 4, ground: 8, awning: 16, innerA: 32, innerB: 64 }
+const STEP = 80
+/** The sides of a cell in the file's order: +x, +z, -x, -z. */
+export const topKey = (x: number, z: number, y: number) => (((x & 15) << 4) | (z & 15)) * 256 + y * 2
+
+/** One square's, out of the file (scripts/weat_fine.py). */
+export function readFine(b: Uint8Array): FineSquare | null {
+  if (!b.length) return null
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength)
+  let i = 1
+  let high: Float32Array | null = null
+  if (b[0]) {
+    high = Float32Array.from({ length: (CHUNK + 1) ** 2 }, (_, j) => v.getUint16(i + j * 2, true) / 256)
+    i += (CHUNK + 1) ** 2 * 2
+  }
+  const count = () => v.getUint16((i += 2) - 2, true)
+  const tops = new Map<number, Patch[]>()
+  for (let n = count(); n > 0; n--) {
+    const [at, y2, many] = [b[i], b[i + 1], b[i + 2]]
+    i += 3
+    tops.set(at * 256 + y2, Array.from({ length: many }, () => {
+      const [tone, corners] = [b[i], b[i + 1] & 127]
+      const patch = { tone, isPaint: b[i + 1] > 127, at: Array.from({ length: corners * 2 }, (_, j) => b[i + 2 + j] / STEP - 1) }
+      i += 2 + corners * 2
+      return patch
+    }))
+  }
+  const pieces = Array.from({ length: count() }, (): Piece => {
+    const at = (j: number) => v.getInt16(i + 4 + j * 2, true) / STEP
+    const n = b[i + 14]
+    const piece = { kind: PIECES[b[i] & 127], isElsewhere: b[i] > 127, tone: b[i + 1], trim: b[i + 2], flags: b[i + 3], ax: at(0), az: at(1), bx: at(2), bz: at(3), y: b[i + 12], h: b[i + 13], over: Array.from({ length: n * 3 }, (_, j) => b[i + 15 + j] - (j % 3 < 2 ? 64 : 0)) }
+    i += 15 + n * 3
+    return piece
+  })
+  const boxes = Array.from({ length: count() }, (): Box => {
+    const box = { x: v.getInt16(i, true) / STEP, z: v.getInt16(i + 2, true) / STEP, y: v.getUint16(i + 4, true) / 256, w: b[i + 6] / 16, d: b[i + 7] / 16, h: b[i + 8] / 16, tone: b[i + 9], turn: (b[i + 10] / 256) * Math.PI, under: [b[i + 11], b[i + 12], b[i + 13]] as Box['under'] }
+    i += 14
+    return box
+  })
+  return { high, tops, pieces, boxes }
+}
+
+/** How high the ground is at a place in a square (from its corner), as it slopes; null where that is not known. */
+export function slopeAt(square: FineSquare | null, x: number, z: number): number | null {
+  if (!square?.high) return null
+  const [cx, cz] = [Math.max(0, Math.min(CHUNK, x)), Math.max(0, Math.min(CHUNK, z))]
+  const [i, k] = [Math.min(CHUNK - 1, Math.floor(cx)), Math.min(CHUNK - 1, Math.floor(cz))]
+  const at = (a: number, b: number) => square.high![(i + a) * (CHUNK + 1) + k + b]
+  const [a, b, c, d] = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)]
+  if (!a || !b || !c || !d) return null
+  const [u, w] = [cx - i, cz - k]
+  return (a * (1 - u) + b * u) * (1 - w) + (c * (1 - u) + d * u) * w
+}
+
+/** Draws a face: its four corners (from the lower left, round to the upper left), the way it faces, and where in its tile each corner is. */
+export type Face = (at: readonly number[], n: readonly [number, number, number], tone: Tone, uv: readonly number[], variant: number, k: number) => void
+
+const FULL = [0, 0, 1, 0, 1, 1, 0, 1]
+/** The names of the tones a wall's own parts are in, by their places in the land's. */
+export type Trims = { glass: Tone; coping: Tone; louvre: Tone; shutter: Tone; frame: Tone; metal: Tone; bronze: Tone }
+
+/** Whether the cells a piece covers are all the land's own still. */
+export const isWhole = (p: Piece, get: (x: number, y: number, z: number) => number, x0: number, z0: number) => {
+  for (let i = 0; i < p.over.length; i += 3) for (let y = p.y; y < p.y + p.h; y++) if (!toneOf(get(x0 + p.over[i], y, z0 + p.over[i + 1])) && p.kind !== 'door') return false
+  return true
+}
+
+/** How far a window stands back in its wall, and how thick a frame is (m). */
+const BACK = 0.16
+const FRAME = 0.09
+const PARAPET_H = 0.75
+const COPING_H = 0.1
+/** How far a finely drawn wall goes up over its roof. */
+export const OVER_ROOF_H = PARAPET_H + COPING_H
+
+/** How deep the sides of a way in go. */
+const DOOR_DEEP = 0.9
+
+/** Draws one piece of a wall, `x0` and `z0` being its square's corner. */
+export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: Trims, x0: number, z0: number) {
+  const [wall, frame] = [tones[p.tone], tones[p.trim]]
+  const W = Math.hypot(p.bx - p.ax, p.bz - p.az)
+  const [ux, uz] = [(p.bx - p.ax) / W, (p.bz - p.az) / W]
+  const [nx, nz] = [-uz, ux]
+  const [X, Z] = [x0 + p.ax, z0 + p.az]
+  const seed = hash(Math.round(X * 7 + p.bx * 3), Math.round(Z * 7) + p.y * 131)
+  const at = (u: number, v: number, o: number) => [X + ux * u + nx * o, p.y + v, Z + uz * u + nz * o]
+  const has = (flag: number) => (p.flags & flag) !== 0
+  const front = (u0: number, u1: number, v0: number, v1: number, o: number, t: Tone, variant = 0, k = 1) => {
+    if (u1 - u0 < 0.01 || v1 - v0 < 0.01) return
+    const m = TILE_M[t.tile]
+    if (!m) return face([...at(u0, v0, o), ...at(u1, v0, o), ...at(u1, v1, o), ...at(u0, v1, o)], [nx, 0, nz], t, FULL, variant, k)
+    for (let a = u0; a < u1 - 0.001; ) {
+      const b = Math.min(u1, (Math.floor(a / m + 0.001) + 1) * m)
+      for (let c = v0; c < v1 - 0.001; ) {
+        const d = Math.min(v1, (Math.floor((p.y + c) / m + 0.001) + 1) * m - p.y)
+        const [s0, s1] = [(a / m) % 1, (a / m) % 1 + (b - a) / m]
+        const [t0, t1] = [((p.y + c) / m) % 1, (((p.y + c) / m) % 1) + (d - c) / m]
+        face([...at(a, c, o), ...at(b, c, o), ...at(b, d, o), ...at(a, d, o)], [nx, 0, nz], t, [s0, t0, s1, t0, s1, t1, s0, t1], variant, k)
+        c = d
+      }
+      a = b
+    }
+  }
+  const lid = (u0: number, u1: number, o0: number, o1: number, v: number, t: Tone) => face([...at(u0, v, o1), ...at(u1, v, o1), ...at(u1, v, o0), ...at(u0, v, o0)], [0, 1, 0], t, FULL, 0, 1)
+  /** The side across a wall at `u`, to the right (1) or to the left (-1). */
+  const side = (u: number, o0: number, o1: number, v0: number, v1: number, way: 1 | -1, t: Tone) => {
+    const [a, b] = way > 0 ? [o1, o0] : [o0, o1]
+    face([...at(u, v0, a), ...at(u, v0, b), ...at(u, v1, b), ...at(u, v1, a)], [ux * way, 0, uz * way], t, FULL, 0, 1)
+  }
+  const block = (u0: number, u1: number, v0: number, v1: number, o0: number, o1: number, t: Tone) => (front(u0, u1, v0, v1, o1, t), lid(u0, u1, o0, o1, v1, t), side(u0, o0, o1, v0, v1, -1, t), side(u1, o0, o1, v0, v1, 1, t))
+  /** The wall round an opening, and the opening's own sides. */
+  const round = (u0: number, u1: number, v0: number, v1: number, back: number, t = wall) => {
+    front(0, u0, 0, p.h, 0, wall)
+    front(u1, W, 0, p.h, 0, wall)
+    front(u0, u1, 0, v0, 0, wall)
+    front(u0, u1, v1, p.h, 0, wall)
+    side(u0, -back, 0, v0, v1, 1, t)
+    side(u1, -back, 0, v0, v1, -1, t)
+    lid(u0, u1, -back, 0, Math.max(v0, 0.01), t)
+  }
+  /** Glass in its frame, in so many lights across, with a bar at so much of its height (0: none). */
+  const pane = (u0: number, u1: number, v0: number, v1: number, back: number, across: number, bar: number, isLit = seed < 0.36) => {
+    front(u0, u1, v0, v1, -back, frame)
+    const w = (u1 - u0 - FRAME * (across + 1)) / across
+    const parts = bar ? [[v0 + FRAME, v0 + (v1 - v0) * bar - FRAME / 2], [v0 + (v1 - v0) * bar + FRAME / 2, v1 - FRAME]] : [[v0 + FRAME, v1 - FRAME]]
+    for (let i = 0; i < across; i++) for (const [a, b] of parts) front(u0 + FRAME + i * (w + FRAME), u0 + FRAME + i * (w + FRAME) + w, a, b, -back + 0.02, trims.glass, isLit ? 1 : [0, 2, 3][Math.floor(hash(i + Math.round(seed * 999), p.y) * 3)])
+  }
+  const lights = (w: number) => Math.max(1, Math.round(w / 0.95))
+
+  const kind = p.kind
+  if (kind === 'blank') front(0, W, 0, p.h, 0, wall)
+  else if (kind === 'window' || kind === 'narrow') {
+    const w = kind === 'narrow' ? Math.min(0.95, W * 0.6) : Math.min(2.2, W * 0.62)
+    const [u0, u1] = [(W - w) / 2, (W + w) / 2]
+    const [v0, v1] = [p.h > 3 ? 1 : 0.75, p.h - 0.45]
+    if (has(HAS.infill)) {
+      // The windows of one bay, one over another, joined by a dark strip.
+      front(0, u0, 0, p.h, 0, wall)
+      front(u1, W, 0, p.h, 0, wall)
+      side(u0, -0.1, 0, 0, p.h, 1, wall)
+      side(u1, -0.1, 0, 0, p.h, -1, wall)
+      front(u0, u1, 0, v0, -0.1, tones[p.trim], 0, 1.7)
+      front(u0, u1, v1, p.h, -0.1, tones[p.trim], 0, 1.7)
+      lid(u0, u1, -0.14, -0.1, v0, tones[p.trim])
+      pane(u0, u1, v0, v1, 0.13, lights(w), 0.36)
+    } else {
+      round(u0, u1, v0, v1, BACK)
+      pane(u0, u1, v0, v1, BACK, lights(w), 0.36)
+    }
+  } else if (kind === 'glass') {
+    front(0, W, 0, 0.3, 0, wall)
+    front(0, W, p.h - 0.35, p.h, 0, wall)
+    lid(0, W, -0.12, 0, 0.3, wall)
+    pane(0, W, 0.3, p.h - 0.35, 0.1, Math.max(1, Math.round(W / 1.15)), 0.62)
+  } else if (kind === 'balcony') {
+    const [u0, u1] = [Math.min(0.35, W * 0.12), Math.max(W - 0.35, W * 0.88)]
+    round(u0, u1, 0, p.h - 0.5, 0.35)
+    pane(u0, u1, 0.05, p.h - 0.5, 0.35, lights(u1 - u0), 0)
+    if (!has(HAS.ground)) {
+      const [a, b, out] = [0.1, W - 0.1, 1.25]
+      block(a, b, -0.12, 0.1, -0.35, out, trims.frame)
+      // Its rail: a bar along the top and the bottom, and thin ones between.
+      for (const v of [0.18, 1.08]) {
+        block(a, b, v, v + 0.07, out - 0.07, out, trims.frame)
+        for (const u of [a, b - 0.06]) block(u, u + 0.06, v, v + 0.07, 0, out, trims.frame)
+      }
+      const n = Math.max(2, Math.round((b - a) / 0.3))
+      for (let i = 0; i <= n; i++) front(a + ((b - a - 0.05) * i) / n, a + ((b - a - 0.05) * i) / n + 0.05, 0.2, 1.1, out - 0.03, trims.frame)
+      for (let i = 1; i < 4; i++) for (const [u, way] of [[a, -1], [b, 1]] as const) side(u, (out * i) / 4, (out * i) / 4 + 0.05, 0.2, 1.1, way, trims.frame)
+    }
+  } else if (kind === 'shop') {
+    const [u0, u1] = [Math.min(0.45, W * 0.14), Math.max(W - 0.45, W * 0.86)]
+    const v0 = has(HAS.ground) ? 0.12 : 0.35
+    round(u0, u1, v0, p.h - 0.55, 0.22)
+    pane(u0, u1, v0, p.h - 0.55, 0.22, Math.max(2, Math.round((u1 - u0) / 1.05)), 0.72, seed < 0.7)
+  } else if (kind === 'louvre') {
+    const [u0, u1] = [Math.min(0.5, W * 0.16), Math.max(W - 0.5, W * 0.84)]
+    round(u0, u1, 0.9, p.h - 0.6, 0.14)
+    front(u0, u1, 0.9, p.h - 0.6, -0.14, trims.louvre)
+  } else if (kind === 'garage') {
+    round(0.5, W - 0.5, 0, Math.min(p.h - 0.3, 2.9), 0.5)
+    front(0.5, W - 0.5, 0, Math.min(p.h - 0.3, 2.9), -0.5, trims.shutter)
+  } else {
+    // A way in: glass from side to side and over it, and open in the middle, where its leaves have slid aside.
+    const [u0, u1] = [Math.min(0.4, W * 0.12), Math.max(W - 0.4, W * 0.88)]
+    const w = Math.min(1.5, (u1 - u0) * 0.6)
+    const [a, b, top] = [(W - w) / 2, (W + w) / 2, Math.min(2.1, p.h - 0.4)]
+    round(u0, u1, 0, p.h - 0.35, 0.2)
+    pane(u0, a, 0, top, 0.2, 1, 0, true)
+    pane(b, u1, 0, top, 0.2, 1, 0, true)
+    pane(u0, u1, top, p.h - 0.35, 0.2, lights(u1 - u0), 0, true)
+    side(a, -DOOR_DEEP, -0.2, 0, top, 1, trims.frame)
+    side(b, -DOOR_DEEP, -0.2, 0, top, -1, trims.frame)
+  }
+  if (has(HAS.belt)) block(0, W, p.h - 0.16, p.h + 0.1, 0, 0.1, trims.coping)
+  if (has(HAS.awning)) {
+    block(0.25, W - 0.25, p.h - 0.42, p.h - 0.3, 0, 1.3, trims.bronze)
+    for (const u of [0.4, W - 0.45]) front(u, u + 0.05, p.h - 0.3, p.h + 0.25, 0.04, trims.bronze)
+  }
+  if (has(HAS.parapet)) {
+    // (Round a corner that turns to who sees it, on to the other wall's.)
+    const t = 0.34
+    const [a, b] = [has(HAS.innerA) ? -t : 0, W + (has(HAS.innerB) ? t : 0)]
+    front(0, W, p.h - 0.06, p.h + PARAPET_H, 0, wall)
+    face([...at(b, p.h, -t), ...at(a, p.h, -t), ...at(a, p.h + PARAPET_H, -t), ...at(b, p.h + PARAPET_H, -t)], [-nx, 0, -nz], tones[p.tone], FULL, 0, 1)
+    lid(a, b, -t - 0.05, 0.08, p.h + PARAPET_H + COPING_H, trims.coping)
+    front(0, W, p.h + PARAPET_H, p.h + PARAPET_H + COPING_H, 0.08, trims.coping)
+    side(a, -t - 0.05, 0.08, p.h + PARAPET_H, p.h + PARAPET_H + COPING_H, -1, trims.coping)
+    side(b, -t - 0.05, 0.08, p.h + PARAPET_H, p.h + PARAPET_H + COPING_H, 1, trims.coping)
+    face([...at(b, p.h + PARAPET_H, -t - 0.05), ...at(a, p.h + PARAPET_H, -t - 0.05), ...at(a, p.h + PARAPET_H + COPING_H, -t - 0.05), ...at(b, p.h + PARAPET_H + COPING_H, -t - 0.05)], [-nx, 0, -nz], trims.coping, FULL, 0, 1)
+  }
+}
+
+/** Draws a box that stands about, `y` being where it stands. */
+export function drawBox(face: Face, b: Box, y: number, tones: readonly Tone[], x0: number, z0: number) {
+  const [c, s] = [Math.cos(b.turn), Math.sin(b.turn)]
+  const at = (u: number, v: number, o: number) => [x0 + b.x + c * u - s * o, y + v, z0 + b.z + s * u + c * o]
+  const t = tones[b.tone]
+  const [w, d] = [b.w / 2, b.d / 2]
+  face([...at(-w, 0, d), ...at(w, 0, d), ...at(w, b.h, d), ...at(-w, b.h, d)], [-s, 0, c], t, FULL, 0, 1)
+  face([...at(w, 0, -d), ...at(-w, 0, -d), ...at(-w, b.h, -d), ...at(w, b.h, -d)], [s, 0, -c], t, FULL, 0, 1)
+  face([...at(w, 0, d), ...at(w, 0, -d), ...at(w, b.h, -d), ...at(w, b.h, d)], [c, 0, s], t, FULL, 0, 1)
+  face([...at(-w, 0, -d), ...at(-w, 0, d), ...at(-w, b.h, d), ...at(-w, b.h, -d)], [-c, 0, -s], t, FULL, 0, 1)
+  face([...at(-w, b.h, d), ...at(w, b.h, d), ...at(w, b.h, -d), ...at(-w, b.h, -d)], [0, 1, 0], t, FULL, 0, 1)
+}
