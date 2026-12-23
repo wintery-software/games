@@ -45,7 +45,7 @@ export function devFps(on = fpsShown()) {
   const el = (box = document.createElement('div'))
   // (On a phone held upright a line of it is as wide as the screen, over the buttons at its corners: a column there, at the left, clear of the bar.)
   el.className =
-    'pointer-events-none fixed top-[calc(env(safe-area-inset-top)+4px)] left-1/2 z-[99999] flex -translate-x-1/2 rounded-[8px] bg-popover px-2 py-1 text-[11px] leading-4 font-medium whitespace-pre text-popover-foreground tabular-nums ring-1 ring-foreground/10 max-sm:portrait:top-[calc(var(--bar)+60px)] max-sm:portrait:left-[max(4vw,20px,env(safe-area-inset-left))] max-sm:portrait:translate-x-0 max-sm:portrait:flex-col'
+    'pointer-events-none fixed top-[calc(env(safe-area-inset-top)+4px)] left-1/2 z-[99999] flex -translate-x-1/2 rounded-[8px] bg-popover px-2 py-1 text-[13px] leading-4 font-medium whitespace-pre text-popover-foreground tabular-nums ring-1 ring-foreground/10 max-sm:portrait:top-[calc(var(--bar)+60px)] max-sm:portrait:left-[max(4vw,20px,env(safe-area-inset-left))] max-sm:portrait:translate-x-0 max-sm:portrait:flex-col'
   document.body.appendChild(el)
   // Each frame's time and the gap before it, over the last LOOKBACK_WINDOW_MS (a ring, never more than MAX_FRAMES of
   // them), and each second's frame rate over that time.
