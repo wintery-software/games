@@ -144,6 +144,8 @@
                 "interact",
                 "restart",
                 "jump",
+                "brake",
+                "getOut",
                 "bomb",
                 "pause",
                 "confirm",

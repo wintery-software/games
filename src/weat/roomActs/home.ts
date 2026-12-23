@@ -2,14 +2,18 @@
 
 import type { Player } from '../game'
 import { addTo, gearOf, isSpoiled, move as moveIn, newStack, type GearKind, type Pack, type Stack } from '../gear'
-import { chilled, newStore, warmed, type CookShows, type SleepShows, type StoreKind, type StoreShows } from '../home'
+import { chilled, newStore, warmed, type CookShows, type StoreKind, type StoreShows } from '../home'
+import { rollQuality, type Quality } from '../quality'
 import { INGREDIENTS, RECIPES } from '../recipes'
 import type { Act } from '../roomActs'
 import { planOf } from '../rooms/all'
-import { rested, STAMINA_MAX, strain } from '../stamina'
+import { isRested, strain } from '../stamina'
 
 /** What cooking takes of one's stamina. */
 const COOK_COST = 0.6
+/** How good a dish of the plainest things may be (quality.ts); and so much more for each step up of what goes in it, taken together. */
+const COOK_LUCK = 2
+const COOK_LUCK_MORE = 0.5
 
 /** What each store takes, in the words of a refusal. */
 const TAKES = { cupboard: ['food', '食物'], fridge: ['food', '食物'], dress: ['clothing', '衣物'] } as const
@@ -58,51 +62,54 @@ const store = (kind: StoreKind): Act => (p, { put, putAll, take, move, to }, hos
   host.show({ slots } satisfies StoreShows)
 }
 
-/** So much of each taken out of `packs`, what is soonest to spoil first, and nothing spoiled; whether there was enough. */
-function takeAll(packs: Pack[], needs: Partial<Record<GearKind, number>>, now: number) {
+/** So much of each taken out of `packs`, what is soonest to spoil first, and nothing spoiled; how good they were, taken together; null: there was not enough. */
+function takeAll(packs: Pack[], needs: Partial<Record<GearKind, number>>, now: number): number | null {
+  let [all, good] = [0, 0]
   for (const [kind, n] of Object.entries(needs)) {
     let left = n
-    const good = packs.flatMap((pack) => pack.flatMap((s, at) => (s?.kind === kind && !isSpoiled(s, now) ? [{ pack, at, s }] : [])))
-    for (const { pack, at, s } of good.sort((a, b) => (a.s.until ?? Infinity) - (b.s.until ?? Infinity))) {
+    const fit = packs.flatMap((pack) => pack.flatMap((s, at) => (s?.kind === kind && !isSpoiled(s, now) ? [{ pack, at, s }] : [])))
+    for (const { pack, at, s } of fit.sort((a, b) => (a.s.until ?? Infinity) - (b.s.until ?? Infinity))) {
       const used = Math.min(left, s.n)
       left -= used
+      all += used
+      good += used * (s.q ?? 0)
       pack[at] = s.n > used ? { ...s, n: s.n - used } : null
     }
-    if (left) return false
+    if (left) return null
   }
-  return true
+  return good / all
 }
 
 const cook: Act = (p, { make }, host) => {
   const all = () => [p.pack, storeOf(p).cupboard, storeOf(p).fridge]
-  const show = (made?: GearKind) => {
+  const show = (made?: GearKind, q?: Quality) => {
     const has: CookShows['has'] = {}
     for (const s of all().flat()) if (s && INGREDIENTS.has(s.kind) && !isSpoiled(s, host.now)) has[s.kind] = (has[s.kind] ?? 0) + s.n
-    host.show({ has, made } satisfies CookShows)
+    host.show({ has, made, q } satisfies CookShows)
   }
   const recipe = RECIPES.find((r) => r.id === make)
   if (!recipe) return show()
   // On copies, to be theirs only once all of it is done.
   const [pack, cupboard, fridge] = all().map((slots) => slots.map((s) => s && { ...s }))
-  if (!takeAll([pack, cupboard, fridge], recipe.needs, host.now)) host.no('食材不足')
-  else if (addTo(pack, newStack(recipe.makes, host.now, recipe.n), host.now)) host.no('背包已满')
+  const good = takeAll([pack, cupboard, fridge], recipe.needs, host.now)
+  if (good === null) return host.no('食材不足'), show()
+  const quality = rollQuality(COOK_LUCK + COOK_LUCK_MORE * good, host.rnd)
+  if (addTo(pack, newStack(recipe.makes, host.now, recipe.n, quality), host.now)) host.no('背包已满')
   else {
     p.pack = pack
     p.store = { ...storeOf(p), cupboard, fridge }
     strain(p.stamina, COOK_COST)
     host.tellStamina()
     host.packNew()
-    return show(recipe.makes)
+    return show(recipe.makes, quality)
   }
   show()
 }
 
 const sleep: Act = (p, _ask, host) => {
-  if (p.stamina.most >= STAMINA_MAX && p.stamina.left >= STAMINA_MAX) return host.no('体力充沛，无需休息')
-  p.stamina = rested()
-  host.tellStamina()
-  host.ownNew()
-  host.show({ isRested: true } satisfies SleepShows)
+  if (isRested(p.stamina)) return host.no('体力充沛，无需休息')
+  host.rest('sleep')
 }
+const sit: Act = (_p, _ask, host) => host.rest('sit')
 
-export const HOME_ACTS: Record<string, Act> = { cupboard: store('cupboard'), fridge: store('fridge'), dress: store('dress'), cook, sleep }
+export const HOME_ACTS: Record<string, Act> = { cupboard: store('cupboard'), fridge: store('fridge'), dress: store('dress'), cook, sleep, sit }

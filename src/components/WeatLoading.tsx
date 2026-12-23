@@ -1,6 +1,7 @@
 import { type Ref, useEffect, useRef } from 'react'
 
 import { cn } from 'cn'
+import { WeatTip } from '@/components/WeatTip'
 import { sceneReady } from '@/layouts/curtain'
 import { BAR, BODY, MARK } from '@/weat/style'
 
@@ -9,8 +10,8 @@ const GO_MS = 450
 
 /**
  * Weat's loading screen, in the place of the page's own (Layout.astro) from the moment the game is there, and as it
- * looks: the logo, and under it how much of the world is ready (`bar`: written to, many times a second), or what keeps
- * the player out (`trouble`). It is what the game shows first (`of`: its canvas), and goes once they are in the world.
+ * looks: the logo, and under it how much of the world is ready (`bar`: written to, many times a second), and a word on
+ * being human, another every few seconds, or what keeps the player out (`trouble`). It is what the game shows first (`of`: its canvas), and goes once they are in the world.
  */
 export default function Loading({ of, bar, trouble, isOver, onGone }: { of: () => Element; bar: Ref<HTMLDivElement>; trouble: string | null; isOver: boolean; onGone: () => void }) {
   const logo = useRef<HTMLImageElement>(null)
@@ -35,7 +36,10 @@ export default function Loading({ of, bar, trouble, isOver, onGone }: { of: () =
         <div className={cn(BAR, 'relative h-[3px] w-24')}>
           <div ref={bar} role="progressbar" aria-label="加载" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} className={cn(MARK, 'h-full -translate-x-full bg-sky-300 transition-[translate] duration-200 ease-out')} />
         </div>
-        {trouble && <p role="alert" className={cn(BODY, 'absolute top-full mt-4 whitespace-nowrap text-foreground')}>{trouble}</p>}
+        {/* (Off the column: the logo and the bar stay where the page's own have them.) */}
+        <div className="absolute top-full left-1/2 mt-6 w-[min(88vw,30rem)] -translate-x-1/2 text-center">
+          {trouble ? <p role="alert" className={cn(BODY, 'text-foreground')}>{trouble}</p> : <WeatTip />}
+        </div>
       </div>
     </div>
   )

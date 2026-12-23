@@ -18,8 +18,7 @@ export const ROOM_MAX = 96
 export const FLOOR_Y = 10
 /** How high what stands in a room is to who walks there: too high to climb. */
 const TALL = 3
-/** So near its door's cells one is on their way out, and so far in from it one stands, come in (cells). */
-const DOOR_NEAR = 0.3
+/** So far in from its door one stands, come in (cells). */
 const COME_IN = 1.5
 /** How near a thing in a room one comes to use it (cells, from its edge). */
 export const USE_R = 1.3
@@ -72,6 +71,7 @@ export type Place = {
   id: string
   /** The room: one of ROOMS (rooms/all.ts). */
   room: string
+  /** What it is called everywhere, on the map, at its door and in its panels: the real shop's own name, as on its sign. */
   name: string
   area?: string
   /** Of which kinds the ways in are: a door, unless told. */
@@ -109,10 +109,13 @@ export function entryOf(plan: RoomPlan, slot: number): Point & { facing: number 
   const [ix, iz] = INWARD[plan.door.side]
   return { x: x + way.x + way.w / 2 + ix * COME_IN, y: FLOOR_Y, z: z + way.z + way.d / 2 + iz * COME_IN, facing: Math.atan2(ix, iz) }
 }
-/** Whether someone in a room is on their way out of its door. */
+const FACING: Record<Side, Side> = { north: 'south', east: 'west', south: 'north', west: 'east' }
+/** The way out, as one more of the things in a room there is something to do with (doings.ts): for the page. */
+export const exitOf = (plan: RoomPlan): Fixture => ({ id: 'exit', kind: 'exit', ...doorway(plan), faces: FACING[plan.door.side], name: '出口', does: 'leave' })
+/** Whether the way out is at hand to someone in a room. */
 export function isLeaving(plan: RoomPlan, slot: number, at: { x: number; z: number }, slack = 0) {
   const { x, z } = originOf(slot)
-  return farFrom(doorway(plan), at.x - x, at.z - z) < DOOR_NEAR + slack
+  return farFrom(doorway(plan), at.x - x, at.z - z) < USE_R + slack
 }
 /** Whether someone stands before a thing's face, not at its side. */
 const isBefore = (f: Fixture, x: number, z: number) => {
@@ -243,11 +246,11 @@ export function roomChunk(plan: RoomPlan, slot: number, c: number, floor = SOLID
   const cells = new Uint16Array(CHUNK_CELLS)
   const [x0, z0] = cornerOf(c)
   const o = originOf(slot)
-  const way = doorway(plan)
   for (let dx = 0; dx < CHUNK; dx++)
     for (let dz = 0; dz < CHUNK; dz++) {
       const [x, z] = [x0 + dx - o.x, z0 + dz - o.z]
-      const isOpen = isOver(way, x, z) || isFreeIn(plan, x, z)
+      // (Its door is shut: one goes out by it, not through it.)
+      const isOpen = isFreeIn(plan, x, z)
       const column = inChunk(dx, 0, dz)
       cells.fill(floor, column, column + (isOpen ? FLOOR_Y : Math.min(HEIGHT, FLOOR_Y + TALL)))
     }
