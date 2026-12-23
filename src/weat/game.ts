@@ -16,7 +16,7 @@ import { carry } from './carry'
 import { Chat } from './chat'
 import { cityOf } from './cities'
 import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
-import type { GunKind } from './guns'
+import { ON_PLAYERS, type GunKind } from './guns'
 import { powerBounds } from './affixes'
 import { Folk, packOf, type One } from './folk'
 import { type CodexEntry, meet, metBy } from './codex'
@@ -1044,6 +1044,7 @@ export class World {
     this.news.push({ t: 'thrown', id: p.id, x: round(push.x * BLOW_V), z: round(push.z * BLOW_V), isLow: true })
     this.folk.struck(p.id, by.id, { x: push.x * BLOW_V, z: push.z * BLOW_V })
     const held = by.pack[by.hand]?.kind ?? null
+    if (!p.isFolk && gunAt(by.pack, by.hand)) damage *= ON_PLAYERS
     this.hurt(p, damage * (1 - guard(p).value), { what: 'player', by: { id: by.id, name: by.name }, gear: isFists(held) ? undefined : held! })
   }
   private swing(p: Here, facing: number) {

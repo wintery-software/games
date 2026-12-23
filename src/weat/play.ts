@@ -28,7 +28,7 @@ import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './fal
 import type { Gun } from './guns'
 import { QUALITY_COLORS } from './quality'
 import { BOXES } from './loot'
-import { Ears, stuffOf, type Around, type Sound } from './hear'
+import { Ears, slideIn, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
 import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isAmongRooms, isInside, placeOf, isLand, LAND_PARTS, PART_SIZE, partAt as landPartAt, SQUARES, unpackChunk } from './grid'
@@ -364,7 +364,7 @@ function drawnUnder(m: Mover, at: { x: number; y: number; z: number; facing: num
   if (at) Object.assign(m, at, { tx: at.x, ty: at.y, tz: at.z, tf: at.facing, leftS: 0 })
 }
 /** How hard a gun kicks (1: a rifle's kick). */
-const kickOf = (g: Gun) => Math.min(1.5, 0.4 + (g.damage * g.pellets) / 95)
+const kickOf = (g: Gun) => Math.min(1.5, 0.4 + (g.damage * g.pellets) / 235)
 /** How hard a blow of so much damage throws a body about (1: a good one). */
 const joltOf = (damage: number) => Math.min(1.5, 0.35 + damage / 45)
 
@@ -2705,13 +2705,29 @@ export class Play {
     const out = MUZZLE_OUT[g.isLong ? 'long' : 'short']
     this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
-    if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 350))
+    if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
+  }
+  /** The pistols whose next magazine is still to be heard put in, by whose, and when (`time`). */
+  private slides = new Map<string, number>()
+  /** Those that are due are heard, unless whoever it was has broken off. */
+  private slide() {
+    for (const [id, at] of this.slides) {
+      if (this.time < at) continue
+      this.slides.delete(id)
+      const isMe = id === this.me?.id
+      const p = isMe ? this.me! : this.players.get(id)
+      if (!p || (isMe ? this.fallen || performance.now() > this.loadedAt : (p as Person).isDown || (p as Person).holds !== 'pistol')) continue
+      this.sound('reload-pistol', p.x, p.y, p.z)
+    }
   }
   private reloading(n: Extract<News, { t: 'reloads' }>) {
     const isMe = n.id === this.me?.id
     const p = isMe ? this.me! : this.players.get(n.id)
     if (!p) return
-    this.sound('reload', p.x, p.y, p.z)
+    if ((isMe ? this.inHand : (p as Person).holds) === 'pistol') {
+      this.sound('reload-pistol-drop', p.x, p.y, p.z)
+      this.slides.set(n.id, this.time + slideIn(n.s))
+    } else this.slides.delete(n.id), this.sound('reload', p.x, p.y, p.z)
     p.model?.userData.motion.reload(n.s)
     if (isMe) (this.loadedAt = performance.now() + n.s * 1000), this.hears.reload(n.s)
   }
@@ -2866,6 +2882,7 @@ export class Play {
     this.stage.pace = clockDt ? dt / clockDt : 1
     this.time += dt
     while (this.fallen && this.later[0]?.at <= this.fallen.worldS) this.see(this.later.shift()!.m)
+    this.slide()
     // The machines first: what they do moves who stands on them.
     const k = 1 - Math.exp(-dt * 10)
     for (const t of this.tablets.values()) {
