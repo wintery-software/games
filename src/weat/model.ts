@@ -6,6 +6,7 @@ import * as T from 'three'
 import { CLOTHES, type WearPlace, type Worn } from './clothes'
 import type { Item } from './hotbar'
 import { cellOf, facingOf, growthOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, type Material, type Part } from './kinds'
+import { sizeOf } from './cars'
 import { Foliage, rollOf, type Root, type Spray } from './foliage'
 import { hash } from './land'
 import { buildPlane } from './planeModel'
@@ -507,16 +508,15 @@ const wheat: Make = (b) => {
     }
 }
 const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058', '#f2f2ef', '#7a2a2c', '#2f4d78'] as const
-/** A car, its front to +z, 4.6 m long and 1.8 m wide, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
+/** A car, its front to +z, as large as cars.ts says, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
 export const car = (b: Builder, look: number) => {
   const c = CAR_COLOURS[look % 8]
-  const isTall = look >= 12
-  const [w, l, h] = isTall ? [1.86, 4.7, 1.72] : [1.8, 4.6, 1.44]
+  const { w, l, h, from } = sizeOf(look)
   const glass = '#2b3840'
   b.box(w, 0.42, l, c, 0, 0.3, 0, 0, 0)
   b.box(w - 0.06, 0.18, l - 0.5, c, 0, 0.7, -0.05, 0, 0)
   // The cabin: glass all round, and the roof on it.
-  const [from, to] = isTall ? [-2.2, 0.75] : [-1.65, 0.75]
+  const to = 0.75
   const mid = (from + to) / 2
   b.box(w - 0.22, h - 1.0, to - from, glass, 0, 0.86, mid, 0, 0)
   b.box(w - 0.3, 0.09, to - from - 0.5, c, 0, h - 0.12, mid - 0.05, 0, 0)

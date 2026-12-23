@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
@@ -98,17 +98,20 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
   }
   const pickAt = (i: number) => (setWornAt(null), setAt(i))
   const pick = (i: number) => (isMoving ? moveTo(i) : pickAt(i))
-  // A number puts the one picked at hand there.
-  const put = useRef(moveTo)
-  put.current = (to) => (stack ? moveTo(to) : pickAt(to))
+  // A number takes its place in hand, as it does out of the pack, and picks it here; it never moves a thing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
-      if (slot && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) put.current(+slot[1] - 1)
+      if (!slot || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      const to = +slot[1] - 1
+      play.takeInHand(to)
+      setWornAt(null)
+      setAt(to)
+      setIsMoving(false)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [])
+  }, [play])
   const slots = (from: number, to: number) => (
     <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className="grid h-auto w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
       {own.pack.slice(from, to).map((s, k) => (

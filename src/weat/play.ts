@@ -98,6 +98,8 @@ const HELD_R = 0.75
 const HELD_K = 0.6
 /** The name of what lies there is shown so near (m). */
 const DROP_NAME_R = 5
+/** What was lost in one fall lies no farther apart than this (m). */
+const SPILT_R = 8
 /** The page's own count of stamina, off by more than this, is set to the server's at once. */
 const STAMINA_OFF = 6
 const FALLEN_S = 1.1
@@ -214,6 +216,7 @@ export class Play {
   private zombies = new Map<number, ZombieHere>()
   private dead: ZombieHere[] = []
   private drops = new Map<number, DropHere>()
+  spilt: { x: number; z: number }[] = []
   private cars = new Map<number, CarHere>()
   /** How fast the player is thrown. */
   private thrown = { x: 0, z: 0 }
@@ -683,12 +686,12 @@ export class Play {
   }
   private addDrop(d: Drop) {
     if (this.drops.has(d.id)) return
-    const gear = gearOf(d.kind)
-    const label = this.word(NAME, `${gear.name}${d.n > 1 ? ` ×${d.n}` : ''}`)
+    const label = this.word(NAME, `${d.kind === 'coins' ? '金币' : gearOf(d.kind).name}${d.n > 1 ? ` ×${d.n}` : ''}`)
     label.style.visibility = 'hidden'
     const model = this.stage.lying(d.kind)
     model.position.set(d.x, d.y + 0.05, d.z)
     this.drops.set(d.id, { ...d, model, label, t: d.id })
+    if (d.of === this.me?.id) this.countSpilt()
   }
   private addCar(c: CarInfo) {
     if (this.cars.has(c.id)) return
@@ -704,6 +707,17 @@ export class Play {
     this.stage.remove(d.model)
     d.label.remove()
     this.drops.delete(id)
+    if (d.of) this.countSpilt()
+  }
+  /** Where what the player had on them as they fell still lies: a place for each fall. */
+  private countSpilt() {
+    this.spilt = []
+    for (const d of this.drops.values()) {
+      if (d.of !== this.me?.id) continue
+      // (In a room: at the door it is behind.)
+      const { x, z } = (d.x >= ROOMS_X && this.doors.find((q) => q.place === PLACES[slotAt(d.x, d.z)]?.id)) || d
+      if (!this.spilt.some((s) => Math.hypot(s.x - x, s.z - z) < SPILT_R)) this.spilt.push({ x, z })
+    }
   }
   private setWeather(weather: Weather, isNow: boolean) {
     this.weather = weather
@@ -1533,8 +1547,11 @@ export class Play {
     const near = 1 - Math.exp(-dt * 10)
     for (const c of this.cars.values()) {
       // (Driven on between two words of the server, so it is not always behind where it is.)
-      c.tx += Math.sin(c.tf) * c.v * dt
-      c.tz += Math.cos(c.tf) * c.v * dt
+      const [onX, onZ] = [Math.sin(c.tf) * c.v * dt, Math.cos(c.tf) * c.v * dt]
+      c.tx += onX
+      c.tz += onZ
+      c.x += onX
+      c.z += onZ
       Object.assign(c, { x: toward(c.x, c.tx, near), y: toward(c.y, c.ty, near), z: toward(c.z, c.tz, near), facing: turnTo(c.facing, c.tf, near), tilt: toward(c.tilt, c.tt, near) })
       if (Math.hypot(c.tx - c.x, c.tz - c.z) > 8) Object.assign(c, { x: c.tx, y: c.ty, z: c.tz, facing: c.tf })
       c.brakeS = Math.max(0, c.brakeS - dt)
