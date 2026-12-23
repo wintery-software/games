@@ -9,6 +9,7 @@
 import * as T from 'three'
 
 import { carParts, isCarPart } from './carModel'
+import { BODIES, type ParkedCar } from './cars'
 import type { Worn } from './clothes'
 import type { Bathing } from './bathing'
 import { BathModel, headOf } from './bathModel'
@@ -33,8 +34,8 @@ import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
 import { buildRoom, WALL_WAYS } from './roomModel'
-import type { RoomPlan, Side } from './rooms'
-import { struckAt, type Fire } from './ruin'
+import type { Fixture, RoomPlan, Side } from './rooms'
+import { harmAt, struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
 import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
@@ -43,6 +44,7 @@ import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
 import { Veil, veilIn, VEIL_PARS } from './veil'
+import { wreck } from './wreckModel'
 import { buildOf, isShared, zombieGeometry } from './zombieModel'
 import { zombieOf, type ZombieKind } from './zombies'
 
@@ -157,6 +159,9 @@ export type ZombieModel = T.Group & { userData: Figure }
 export type CarModel = T.Group & { userData: { lamps: T.Mesh; brakes: T.Mesh } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
+/** Something there is something to do with: its shape, for its outline, and where it is. `hung`: what of it hangs on a wall, seen only with that. */
+type Thing = { mesh: T.Mesh; box: T.Box3; hung?: { mesh: T.Mesh; side: Side } }
+
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
@@ -217,7 +222,8 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; things: Map<string, { mesh: T.Mesh; box: T.Box3; /** What of it hangs on a wall, seen only with that. */ hung?: { mesh: T.Mesh; side: Side } }> } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; things: Map<string, Thing> } | null = null
+  private wreck: (Thing & { id: string }) | null = null
   /** Those that would be, were the camera turned. */
   private round: number[] = []
   private frames = 0
@@ -506,20 +512,40 @@ export class Stage {
     this.scene.add(group)
     this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors, baths, things }
   }
+  /** The wreck out on the land whose trunk is at hand (trunks.ts): the whole of it is outlined, its name is over the trunk; null: none. */
+  setWreck(at: { trunk: Fixture; car: ParkedCar } | null) {
+    if (this.wreck) this.scene.remove(this.wreck.mesh), this.wreck.mesh.geometry.dispose()
+    this.wreck = null
+    if (!at) return
+    const { trunk, car } = at
+    const [x, z] = [Math.floor(car.x), Math.floor(car.z)]
+    const b = new Builder()
+    b.in(car.x, car.y, car.z, Math.atan2(car.sin, car.cos), () => wreck(b, car.look % BODIES, harmAt(x, z)))
+    const mesh = new T.Mesh(b.geometry(), this.flat)
+    mesh.layers.set(THING_LAYER)
+    mesh.visible = false
+    this.scene.add(mesh)
+    this.wreck = { id: trunk.id, mesh, box: new T.Box3(new T.Vector3(trunk.x, car.y, trunk.z), new T.Vector3(trunk.x + trunk.w, car.y + car.size.hood, trunk.z + trunk.d)) }
+  }
+  /** The things there is something to do with: those of the room, or the one out on the land. */
+  private things(): Map<string, Thing> {
+    return this.room?.things ?? new Map(this.wreck ? [[this.wreck.id, this.wreck]] : [])
+  }
   /** The thing in the room, with something to do with it, at a point of the page; or, by a finger, that is not so fine, the nearest no farther off than `slackPx`. */
   thingAt(px: number, py: number, slackPx = 0): string | null {
-    if (!this.room) return null
+    const things = this.things()
+    if (!things.size) return null
     const { o, d } = this.ray(px, py)
     const ray = new T.Raycaster(o, d)
     ray.layers.set(THING_LAYER)
     let [best, least]: [string | null, number] = [null, Infinity]
-    for (const [id, { mesh, hung }] of this.room.things) {
+    for (const [id, { mesh, hung }] of things) {
       const far = ray.intersectObjects(hung?.mesh.visible ? [mesh, hung.mesh] : [mesh], false)[0]?.distance ?? Infinity
       if (far < least) [best, least] = [id, far]
     }
     if (best || !slackPx) return best
     least = slackPx
-    for (const id of this.room.things.keys()) {
+    for (const id of things.keys()) {
       const at = this.thingOnPage(id)!
       const far = Math.hypot(at.x - px, at.y - py)
       if (far < least) [best, least] = [id, far]
@@ -528,7 +554,7 @@ export class Stage {
   }
   /** Where the middle of a thing in the room is on the page (px), and the top of it. */
   thingOnPage(id: string) {
-    const box = this.room?.things.get(id)?.box
+    const box = this.things().get(id)?.box
     if (!box) return null
     const { x, y, z } = box.getCenter(new T.Vector3())
     return { ...this.toPage(x, y, z), top: this.toPage(x, box.max.y, z).y }
@@ -543,7 +569,7 @@ export class Stage {
   }
   /** The one thing in the room that is outlined. */
   outlineThing(id: string | null) {
-    for (const [k, { mesh }] of this.room?.things ?? []) mesh.visible = k === id
+    for (const [k, { mesh }] of this.things()) mesh.visible = k === id
   }
   /** Those of a room's outer walls that are seen from there, and what hangs on them. */
   private openTo({ walls, things }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
@@ -989,7 +1015,7 @@ export class Stage {
   private reveal() {
     const { isLaid, outline } = this.post.uniforms
     const isOn = this.veil.isOn
-    const isThing = !!this.room && [...this.room.things.values()].some((t) => t.mesh.visible)
+    const isThing = [...this.things().values()].some((t) => t.mesh.visible)
     const isHidden = isThing || (this.veil.isHidden && !!this.figure)
     isLaid.value = isOn ? 1 : 0
     outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
@@ -1009,6 +1035,8 @@ export class Stage {
     }
     this.scene.overrideMaterial = this.flat
     this.camera.layers.set(isThing ? THING_LAYER : FIGURE_LAYER)
+    // (Out on the land one who is hidden is outlined still.)
+    if (isThing && !this.room && this.veil.isHidden) this.camera.layers.enable(FIGURE_LAYER)
     this.gl.setRenderTarget(this.figureTarget)
     if (isThing || this.figure) this.gl.render(this.scene, this.camera)
     this.scene.overrideMaterial = null

@@ -43,7 +43,7 @@ const CAR = GROWTHS.car.id
 const CAR_BODY = GROWTHS.carBody.id
 const HEADINGS = 32
 /** Nothing in the way stands nearer to the middle of a lane than this (m): half a car, and room to steer. */
-const LANE_FREE = 1.8
+const LANE_FREE = 1.65
 /** Something right in a lane leaves another way by it, no farther to a side than this (m), as traffic.ts drives. */
 const SIDES = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.2, -3.2]
 const PASS_BY = 13
@@ -54,6 +54,8 @@ const PASS_SQUARE = 20
 const TURN_FREE = 7
 /** Before a door that leads somewhere so much is left open (m). */
 const DOOR_FREE = 5
+/** And no fire so near a way in that is shut (m). */
+const SHUT_FREE = 4
 /** Round where someone may come into the world (m). */
 const COME_IN_FREE = 2.2
 const STEP = 0.4
@@ -522,6 +524,13 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     return made
   }, 100)
 
+  /** By a way in, open or shut, nothing burns: a lit door is one that opens (the light by it is told apart from no other). */
+  const isByWayIn = (c: number, { x, z }: { x: number; z: number }) =>
+    doors.some((d) => Math.hypot(d.x - x, d.z - z) < DOOR_FREE + d.w / 2) ||
+    around(c).some((n) => {
+      const [x0, z0] = cornerOf(n)
+      return land.fineOf(n)?.pieces.some((p) => (p.kind === 'door' || p.kind === 'gate') && Math.hypot(x0 + (p.ax + p.bx) / 2 - x, z0 + (p.az + p.bz) / 2 - z) < SHUT_FREE + Math.hypot(p.bx - p.ax, p.bz - p.az) / 2)
+    })
   const make = kept((c: number): { stands: Stand[]; fires: Fire[] } => {
     const [x0, z0] = cornerOf(c)
     const rnd = rndOf(hash(c % CHUNKS + 300, Math.floor(c / CHUNKS) + 40) + 0.001)
@@ -646,7 +655,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       if (rnd() < (thick - 0.32) * (0.5 + k * 1.6)) put(rnd() < 0.85 ? 'litter' : 'ash', x, z)
     }
     if (rnd() < k * 0.3) put('dumpster', ...anywhere())
-    return { stands, fires }
+    return { stands, fires: fires.filter((f) => !isByWayIn(c, f)) }
   }, KEPT * 2)
 
   // ── Dirt and soot on the ground, and on the roofs ──

@@ -41,6 +41,7 @@ import { canRun, rested, spend, strain, type Gait, type Stamina } from './stamin
 import { pace, rest } from './stats'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
+import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
@@ -823,10 +824,10 @@ export class Play {
     this.setMenu(null)
   }
   /** Which thing is lit and named: the one whose menu is open, or they are on their way to, or point at; else the one at hand. */
-  private light(plan: RoomPlan) {
+  private light() {
     const { hover } = this
     const id = hover && !this.drag ? this.stage.thingAt(hover.x, hover.y) : null
-    this.pointed = plan.fixtures.find((f) => f.id === id) ?? null
+    this.pointed = this.thingOf(id)
     this.stage.canvas.style.cursor = this.pointed ? 'pointer' : ''
     const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
     this.setLit(this.bath ? null : this.menu ?? errand ?? this.pointed ?? this.near)
@@ -868,14 +869,16 @@ export class Play {
     Object.assign(pin, { x, y })
     e.style.transform = `translate(${x}px, ${y}px)`
   }
-  /** What there is to do with a thing in the room. */
+  /** The thing of that id: in the room, or out on the land the trunk at hand. */
+  private thingOf = (id: string | null) => (this.room ? this.room.plan.fixtures.find((f) => f.id === id) : this.near?.id === id ? this.near : null) ?? null
+  /** What there is to do with a thing. */
   doingsWith(thing: Fixture): readonly Doing[] {
-    return this.room ? doingsOf(thing, this.room.plan) : []
+    return doingsOf(thing, this.room?.plan)
   }
   /** The thing at hand put to use: what there is to do with it done, or its menu opened; with its menu open, the first of it. */
   useNear() {
     const thing = this.menu ?? this.near
-    if (!thing || !this.room || this.fallen) return
+    if (!thing || this.fallen) return
     const doings = this.doingsWith(thing)
     if (this.menu || doings.length === 1) this.do(thing, doings[0])
     else this.setMenu(thing)
@@ -883,8 +886,9 @@ export class Play {
   /** Something done with a thing in the room; from too far off, they walk to it first. */
   do(thing: Fixture, doing: Doing) {
     this.setMenu(null)
-    if (!this.room || !this.me || this.fallen) return
+    if (!this.me || this.fallen) return
     if (this.isAtHand(thing)) return this.doNow(thing, doing)
+    if (!this.room) return
     const way = wayToThing(this.room.plan, this.room.slot, this.me, thing)
     if (way) this.errand = { thing, doing, way, stuckS: 0 }
   }
@@ -898,7 +902,7 @@ export class Play {
   }
   private doNow(thing: Fixture, { ask }: Doing) {
     const me = this.me!
-    me.facing = facingTo(thing, this.room!.slot, me)
+    me.facing = this.room ? facingTo(thing, this.room.slot, me) : Math.atan2(thing.x + thing.w / 2 - me.x, thing.z + thing.d / 2 - me.z)
     this.used = { thing, pointed: this.pointed }
     this.setNear(thing)
     if (thing.does === 'bathe') return this.bathe(thing)
@@ -937,7 +941,7 @@ export class Play {
   /** A press on a point of the page that did not move: the menu of the thing there; on none, an open one is shut. */
   private pressThing({ x, y, isTouch }: { x: number; y: number; isTouch: boolean }) {
     const id = this.fallen ? null : this.stage.thingAt(x, y, isTouch ? THING_SLACK_PX : 0)
-    this.setMenu(this.room?.plan.fixtures.find((f) => f.id === id) ?? null)
+    this.setMenu(this.thingOf(id))
   }
   /** At a door, in it; at the way out, out of it; and what in the room is at hand. */
   private turnDoors(now: number) {
@@ -956,6 +960,7 @@ export class Play {
       if (this.wayOut) this.setWord(this.wayOut, x - Math.sin(facing) * 1.2, FLOOR_Y + 0.5, z - Math.cos(facing) * 1.2)
       return
     }
+    this.setTrunk(trunkNear(this.grid, me))
     const door = doorAt(this.doors, me)
     const place = door && placeOfId(door.place)!
     const isUnclaimed = !!place && planOf(place.id).isPrivate && !this.own.flat
@@ -963,6 +968,13 @@ export class Play {
     if (door?.place === this.door?.place) return
     this.door = door
     this.hears.shown({ claims: isUnclaimed ? place.name : null })
+  }
+  /** Out on the land, the wreck whose trunk is at hand. */
+  private setTrunk(at: ReturnType<typeof trunkNear>) {
+    if ((this.near?.id ?? null) === (at?.trunk.id ?? null)) return
+    this.setMenu(null)
+    this.stage.setWreck(at)
+    this.setNear(at?.trunk ?? null)
   }
   /** The flats they are at are their home from now on. */
   claim() {
@@ -1383,7 +1395,7 @@ export class Play {
       return
     }
     // On a thing in the room a finger presses that, unless one of them stands there; so does the mouse where none ever does. Beside an open menu a press only shuts it.
-    const isThing = !!this.room && (isTouch ? !(this.me && this.meant({ x, y }, 0)) : this.room.plan.isSafe) && !!this.stage.thingAt(x, y, isTouch ? THING_SLACK_PX : 0)
+    const isThing = (isTouch ? !(this.me && this.meant({ x, y }, 0)) : !!this.room?.plan.isSafe) && !!this.stage.thingAt(x, y, isTouch ? THING_SLACK_PX : 0)
     if (this.menu || isThing) return void (this.click = { x, y, isTouch })
     this.press = { id, x, y, at: performance.now(), isHeld: !isTouch, isTouch, hand: this.hand, doneAt: 0 }
     this.tapped = null
@@ -1885,7 +1897,7 @@ export class Play {
     }
 
     if (!isStill) this.turnDoors(now)
-    if (this.room && !isFallen) this.light(this.room.plan)
+    if (!isFallen) this.light()
 
     // Everyone and everything else.
     const near = 1 - Math.exp(-dt * 12)

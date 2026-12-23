@@ -44,6 +44,8 @@ const search: Act = (p, ask, host) => {
     if (n < s.n) got.push({ kind: s.kind, n: s.n - n })
     if (n) left.push({ ...s, n })
   }
+  // (Of those full again nothing is kept: there are many in the streets.)
+  for (const [id, one] of Object.entries(state)) if ((one as Opened).until <= host.now) delete state[id]
   state[fixture.id] = { left, until: opened?.until ?? host.now + REFILL_MS[0] + host.rnd() * (REFILL_MS[1] - REFILL_MS[0]) } satisfies Opened
   host.stateNew()
   if (coins) (p.coins += coins), (p.life.coins += coins)

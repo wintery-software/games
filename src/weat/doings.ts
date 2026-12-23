@@ -23,4 +23,4 @@ const DOINGS: Record<string, readonly Doing[]> = {
 /** (A shop's changing room keeps nothing.) */
 const CHANGE: readonly Doing[] = [{ name: '更衣' }]
 
-export const doingsOf = ({ does }: Fixture, plan: RoomPlan): readonly Doing[] => (does === 'dress' && !plan.isPrivate ? CHANGE : ((does && DOINGS[does]) || []))
+export const doingsOf = ({ does }: Fixture, plan?: RoomPlan): readonly Doing[] => (does === 'dress' && !plan?.isPrivate ? CHANGE : ((does && DOINGS[does]) || []))
