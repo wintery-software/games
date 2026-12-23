@@ -68,8 +68,8 @@ const glass = (w: number) => (b: Builder) => {
 }
 
 export const STATION_LOOK: RoomLook = {
-  floor: '#a5abad',
-  wall: '#e3e6e6',
+  floor: '#8d9395',
+  wall: '#c4c9ca',
   trim: RED,
   laid: 1,
   fixture: looksOf(STATION),

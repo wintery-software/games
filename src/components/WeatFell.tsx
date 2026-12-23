@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
@@ -6,11 +6,12 @@ import { GlassButton } from '@/components/kit'
 import { WeatTip } from '@/components/WeatTip'
 import { RULES } from '@/weat/day'
 import { DEATH_WORD } from '@/weat/deathWord'
+import { GHOST_ICON } from '@/weat/ghostIcon'
 import { pictureOfSquares } from '@/weat/pixels'
 import { causeText, type Fallen } from '@/weat/play'
 import { FIGURE } from '@/weat/style'
 
-// What a player sees once they have fallen: the word, brushed in blood that runs down from it, and what their life came to.
+// What a player sees once they have fallen: the word, a ghost over it, and what their life came to.
 
 const spanText = (s: number) => {
   const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60]
@@ -23,23 +24,12 @@ const COMING = 'transition-opacity duration-1000 ease-out starting:opacity-0'
 /** Words with no ground of their own, over a picture that may be light under them. */
 const EDGED = '[text-shadow:0_0_2px_rgb(0_0_0/0.8),0_1px_10px_rgb(0_0_0/0.8)]'
 
-/** The characters of the word are struck one after another (ms). */
-const STRUCK_EACH_MS = 260
-const STRUCK_MS = 240
-/** Where blood runs from each of them: the column it is in, how far down it goes (squares), and when it begins (ms after the last is struck). */
-const RUNS: readonly (readonly [x: number, l: number, at: number][])[] = [
-  [[11, 9, 500], [22, 14, 100], [38, 6, 1300]],
-  [[1, 7, 900], [24, 16, 300], [31, 9, 1700]],
-  [[5, 12, 700]],
-]
-/** It goes down so many squares in a second. */
-const RUN_V = 6
-const WORDS = DEATH_WORD.map((rows, i) => ({
-  src: pictureOfSquares(rows),
-  w: rows[0].length,
-  h: rows.length,
-  runs: RUNS[i].map(([x, l, at]) => ({ x, l, at, y: rows.findLastIndex((row) => /[xX]/.test(row[x])), src: pictureOfSquares([...Array<string>(l - 2).fill('xX.'), 'xxX', 'xXX']) })),
-}))
+/** The characters of the word hop in one after another (ms), and the ghost comes up from behind them; there it floats, one square up and down (ms). */
+const HOP_EACH_MS = 130
+const HOP_MS = 420
+const RISE_MS = 700
+const FLOAT_MS = 2400
+const WORDS = DEATH_WORD.map((rows) => ({ src: pictureOfSquares(rows), w: rows[0].length, h: rows.length }))
 /** So many squares of it, on the page. */
 const squares = (n: number) => `calc(var(--square) * ${n})`
 
@@ -48,27 +38,23 @@ function Word() {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    box.current!.querySelectorAll<HTMLElement>('[data-struck]').forEach((el, i) =>
-      el.animate([{ opacity: 0, scale: 1.9 }, { opacity: 1, scale: 1, offset: 0.75 }, { opacity: 1, scale: 1.06, offset: 0.85 }, { scale: 1 }], { duration: STRUCK_MS, delay: i * STRUCK_EACH_MS, easing: 'ease-in', fill: 'backwards' }),
+    box.current!.querySelectorAll('[data-hop]').forEach((el, i) =>
+      el.animate([{ opacity: 0, translate: `0 ${squares(5)}` }, { opacity: 1, translate: `0 ${squares(-2)}`, offset: 0.6 }, { translate: '0 0' }], { duration: HOP_MS, delay: i * HOP_EACH_MS, easing: 'ease-out', fill: 'backwards' }),
     )
-    box.current!.querySelectorAll<HTMLElement>('[data-run]').forEach((el) => {
-      const [l, at] = el.dataset.run!.split(' ').map(Number)
-      el.animate([{ translate: '0 -100%' }, { translate: '0 0' }], { duration: (l / RUN_V) * 1000, delay: WORDS.length * STRUCK_EACH_MS + at, easing: `steps(${l}, end)`, fill: 'backwards' })
-    })
+    const ghost = box.current!.querySelector('[data-ghost]')!
+    const delay = WORDS.length * HOP_EACH_MS + HOP_MS
+    ghost.animate([{ opacity: 0, translate: `0 ${squares(10)}` }, { opacity: 1, translate: '0 0' }], { duration: RISE_MS, delay, easing: 'ease-out', fill: 'backwards' })
+    ghost.animate([{ translate: '0 0' }, { translate: `0 ${squares(-1)}` }, { translate: '0 0' }], { duration: FLOAT_MS, delay: delay + RISE_MS, easing: 'steps(2, jump-none)', iterations: Infinity })
   }, [])
+  const picture = 'block max-w-none [image-rendering:pixelated]'
   return (
-    <div ref={box} aria-hidden className="flex items-start justify-center gap-[calc(var(--square)*3)] [--square:3px] sm:[--square:4px] landscape-phone:[--square:2px]">
-      {WORDS.map(({ src, w, h, runs }, i) => (
-        <span key={i} data-struck="" className="relative" style={{ width: squares(w), height: squares(h) } as CSSProperties}>
-          {/* (Each run over the dark line round the character, out of its red.) */}
-          <img src={src} alt="" draggable={false} className="relative block size-full max-w-none [image-rendering:pixelated]" />
-          {runs.map(({ x, y, l, at, src }) => (
-            <span key={x} className="absolute overflow-hidden" style={{ left: squares(x), top: squares(y), width: squares(3), height: squares(l) }}>
-              <img data-run={`${l} ${at}`} src={src} alt="" draggable={false} className="block size-full max-w-none [image-rendering:pixelated]" />
-            </span>
-          ))}
-        </span>
-      ))}
+    <div ref={box} aria-hidden className="flex flex-col items-center gap-[calc(var(--square)*2)] [--square:3px] sm:[--square:4px] landscape-phone:[--square:2px]">
+      <img data-ghost="" src={GHOST_ICON} alt="" draggable={false} className={picture} style={{ width: squares(16), height: squares(16) }} />
+      <div className="relative flex items-start gap-[calc(var(--square)*2)]">
+        {WORDS.map(({ src, w, h }, i) => (
+          <img key={i} data-hop="" src={src} alt="" draggable={false} className={picture} style={{ width: squares(w), height: squares(h) }} />
+        ))}
+      </div>
     </div>
   )
 }
@@ -85,13 +71,13 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
   return (
     <section aria-labelledby="weat-fell" className={cn('pointer-events-none fixed inset-0 z-10 transition-opacity duration-300', isRising && 'opacity-0')}>
       <div className={cn(COMING, 'absolute inset-0 bg-linear-to-b from-black/25 via-black/55 via-45% to-black/75 landscape-phone:bg-linear-to-r')} />
-      <div className={cn(EDGED, 'absolute inset-x-4 top-[40%] flex flex-col items-center gap-5 text-center text-foreground landscape-phone:inset-y-0 landscape-phone:right-[max(16px,env(safe-area-inset-right))] landscape-phone:left-[36%] landscape-phone:justify-center landscape-phone:gap-4')}>
+      <div className={cn(EDGED, 'absolute inset-x-4 top-[37%] flex flex-col items-center gap-5 text-center text-foreground landscape-phone:inset-y-0 landscape-phone:right-[max(16px,env(safe-area-inset-right))] landscape-phone:left-[36%] landscape-phone:justify-center landscape-phone:gap-4')}>
         <div>
           <h2 id="weat-fell" role="alert" className="sr-only">
             你死了
           </h2>
           <Word />
-          {!RULES.isBuildable && <WeatTip className={cn(COMING, 'mt-9 delay-700 landscape-phone:mt-5')} />}
+          {!RULES.isBuildable && <WeatTip className={cn(COMING, 'mt-4 delay-700 landscape-phone:mt-3')} />}
         </div>
         <dl className={cn(COMING, 'flex justify-center gap-x-10 gap-y-3 delay-1000 max-sm:grid max-sm:grid-cols-2')}>
           {rows.map(([what, n]) => (

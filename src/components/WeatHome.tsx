@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import { cn } from 'cn'
 
 import { ACCENT, CHOSEN } from '@/components/accent'
@@ -7,10 +7,10 @@ import { GlassButton, GlassButtonGroup, GlassDialogContent } from '@/components/
 import { notify } from '@/components/status'
 import { useNews } from '@/components/useNews'
 import { GearName } from '@/components/WeatGearName'
-import { AffixList, Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
+import { AffixList, AffixName, Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
 import { PLACES } from '@/components/weatPlace'
 import type { PanelProps } from '@/components/WeatRoom'
-import { affixFrom, affixName } from '@/weat/affixes'
+import { affixFrom } from '@/weat/affixes'
 import type { WearPlace } from '@/weat/clothes'
 import { type GearKind, gearIn, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
 import { isKeptIn, type CookShows, type StoreKind, type StoreShows } from '@/weat/home'
@@ -124,7 +124,7 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
   }, [shows, order])
   const [id, setId] = useState<string | null>(null)
   const recipe = (order ?? []).find((r) => r.id === id) ?? order?.[0]
-  useNews(shows, () => made && notify(`已完成${gearIn({ kind: made, q }).name}：${affixes.map((a) => affixName(a.id)).join('、')}`))
+  useNews(shows, () => made && notify(<>已完成<GearName stack={{ kind: made, q }} />：{affixes.map((a, i) => <Fragment key={a.id}>{i > 0 && '、'}<AffixName {...a} /></Fragment>)}</>))
   return (
     <GlassDialogContent className={PANEL}>
       <DialogHead title={fixture.name} />

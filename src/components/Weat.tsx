@@ -27,7 +27,7 @@ import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
 import { settingsNow, useSettings } from '@/components/useSettings'
-import { Chat, ChatButton, TeamDialog, useChat } from '@/components/WeatChat'
+import { Chat, ChatButton, useChat } from '@/components/WeatChat'
 import { Lessons } from '@/components/WeatLessons'
 import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
@@ -41,7 +41,8 @@ import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
 import { HandBar, PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
-import { PlayerDialog } from '@/components/WeatPlayer'
+import { MateDialog, PlayerDialog } from '@/components/WeatPlayer'
+import { Online, TeamPlates } from '@/components/WeatTeam'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { Readings, weatSettings } from '@/components/WeatSettings'
 import { WeatherNow } from '@/components/WeatWeather'
@@ -60,12 +61,13 @@ import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
-import { type Fallen, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
+import { type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, GROUND, LABEL, MARK } from '@/weat/style'
+import { AUTO_STEPS } from '@/weat/autoPicture'
 import { shadowsOf } from '@/weat/stage'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
@@ -152,7 +154,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, claims: null, shows: {}, team: NO_TEAM, others: [] })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], others: [] })
   const [slots, setSlots] = useState(() => readHotbar(localStorage.getItem(HOTBAR_KEY)))
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -167,7 +169,11 @@ function Game() {
   const [isCodexOpen, setIsCodexOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  const [isTeamOpen, setIsTeamOpen] = useState(false)
+  /** Who is in the world, to be asked into the team; and the one of it whose screen is open. */
+  const [isOnlineOpen, setIsOnlineOpen] = useState(false)
+  const [mateAt, setMateAt] = useState<string | null>(null)
+  const [isMateOpen, setIsMateOpen] = useState(false)
+  const mate = mateAt === null ? undefined : shown.mates.get(mateAt)
   const chat = useChat()
   const { setIsOpen: setIsChatOpen, hear: hearChat } = chat
   const isTouched = useCoarse()
@@ -191,7 +197,7 @@ function Game() {
   const [trouble, setTrouble] = useState<string | null>(null)
   const loaded = useRef<HTMLDivElement>(null)
   const isAway = isFalling || !!ride
-  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isTeamOpen || !!code
+  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || (isMateOpen && !!mate) || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -260,7 +266,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsMapOpen(false), setIsTeamOpen(false), setIsChatOpen(false), setCode(null), setUsing(null)
+          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsing(null)
         },
       },
       areaOf(),
@@ -308,7 +314,7 @@ function Game() {
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump])
-  useEffect(() => play?.stage.setPicture(settings.sharpness, shadowsOf(settings.shadows)), [play, settings.sharpness, settings.shadows])
+  useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {
     play?.setCovered(isCovered)
@@ -322,7 +328,7 @@ function Game() {
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isPlayerOpen && !isCodexOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isPlayerOpen && !isCodexOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.(NOT_PLAYED)))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
       // (Over the open pack a number picks its place there too: WeatPack.tsx.)
       // (Beside a thing's open menu a number picks of that.)
@@ -334,7 +340,7 @@ function Game() {
       else if (e.code === 'KeyC' && !isMapOpen && !isCodexOpen && !RULES.isBuildable) setIsPlayerOpen(!isPlayerOpen), setIsBagOpen(false)
       else if (e.code === 'KeyJ' && !RULES.isBuildable && !isMapOpen && (isCodexOpen || !isInPanel)) setIsCodexOpen(!isCodexOpen)
       else if (e.code === 'KeyM' && !isInPanel) setIsMapOpen(!isMapOpen)
-      else if (e.code === 'KeyT' && !isInPanel && !isMapOpen) setIsTeamOpen(true)
+      else if (e.code === 'KeyT' && !isInPanel && !isMapOpen) setIsOnlineOpen((was) => !was)
       else if (e.code === 'KeyF' && !isInPanel && !isMapOpen) play?.useNear()
       else if (e.code === 'Escape') play?.closeMenu()
       else if (e.code === 'KeyR' && !isInPanel && !isMapOpen) play?.reload()
@@ -351,7 +357,7 @@ function Game() {
       if (e.key === 'Tab') isTabbed.current = true
       if (e.key !== 'Enter' || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isCovered || !shown.isReady) return
       const el = e.target as HTMLElement | null
-      if (el?.closest?.('input, textarea, [role=dialog], [role=menu]') || (isTabbed.current && el?.closest?.('button, a'))) return
+      if (el?.closest?.(NOT_PLAYED) || (isTabbed.current && el?.closest?.('button, a'))) return
       e.preventDefault()
       setIsChatOpen(true)
     }
@@ -363,6 +369,15 @@ function Game() {
     }
   }, [isCovered, shown.isReady, setIsChatOpen])
 
+  // (The dev panel's frame rate: upright under the team's plates, which are 44 px one from the next; held sideways at the foot, where nothing of the game is.)
+  const plates = Math.max(0, shown.team.members.length - 1)
+  useEffect(() => {
+    if (!DEV_PANEL_ENABLED) return
+    const { style } = document.documentElement
+    style.setProperty('--dev-fps-column-top', `calc(var(--bar) + ${plates ? 14 + 44 * plates : 60}px)`)
+    if (sideways) style.setProperty('--dev-fps-line-top', 'calc(100dvh - 28px - env(safe-area-inset-bottom))')
+    return () => ['--dev-fps-column-top', '--dev-fps-line-top'].forEach((name) => style.removeProperty(name))
+  }, [plates, sideways])
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
   /** Into the dark; over once it is. */
@@ -603,7 +618,7 @@ function Game() {
       }}
       footAlign={isNarrow ? 'under' : 'end'}
       isFootHidden={isAway}
-      settings={play ? weatSettings({ pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
+      settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
       onCover={setIsSettingsOpen}
     >
       <div
@@ -662,11 +677,20 @@ function Game() {
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (
-        <Readings
-          play={play}
-          count={shown.isReady && !isLoading && !isAway ? shown.count : null}
-          className="fixed top-[calc(var(--bar)-48px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 flex h-12 items-center landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:h-auto"
-        />
+        <div className="pointer-events-none fixed top-[calc(var(--bar)-48px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 flex h-12 items-center gap-1.5 landscape-phone:gap-1 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-start">
+          {shown.isReady && !isLoading && (
+            <div inert={isAway} className={cn('pointer-events-auto', HIDING)}>
+              <Online {...{ play, count: shown.count, team: shown.team, others: shown.others }} isOpen={isOnlineOpen && !isAway} onOpenChange={setIsOnlineOpen} />
+            </div>
+          )}
+          <Readings play={play} className="landscape-phone:flex-col landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-phone:text-[11px]" />
+        </div>
+      )}
+      {/* The team under it; held sideways, beside the column, over the stick. */}
+      {play && shown.isReady && !isLoading && (
+        <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+8px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[calc(var(--side)+8px)]', HIDING)}>
+          <TeamPlates team={shown.team} mates={shown.mates} id={play.myId} onOpen={(id) => (setMateAt(id), setIsMateOpen(true))} />
+        </div>
       )}
       {/* Under the settings at the top right; held sideways, where there are none, in the corner by the column. */}
       {play && shown.isReady && (
@@ -689,7 +713,6 @@ function Game() {
         <Chat
           {...{ play, lines: chat.lines, isOpen: chat.isOpen, team: shown.team, isUp: shown.isUp }}
           onClose={() => setIsChatOpen(false)}
-          onTeam={() => setIsTeamOpen(true)}
           isHidden={isAway}
           className={cn(
             'left-[max(12px,env(safe-area-inset-left))] landscape-phone:left-[calc(var(--side)+8px)]',
@@ -699,9 +722,6 @@ function Game() {
           )}
         />
       )}
-      <GlassDialog open={isTeamOpen} onOpenChange={setIsTeamOpen}>
-        {play && <TeamDialog {...{ play, team: shown.team, others: shown.others }} />}
-      </GlassDialog>
       <GlassDialog open={isMapOpen} onOpenChange={setIsMapOpen}>
         {play && <WholeMap play={play} />}
       </GlassDialog>
@@ -712,6 +732,7 @@ function Game() {
       <GlassDialog open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
         {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => (setIsPlayerOpen(false), setIsBagOpen(true))} />}
       </GlassDialog>
+      {play && mate && <MateDialog open={isMateOpen} onOpenChange={setIsMateOpen} mate={mate} name={shown.team.members.find((m) => m.id === mateAt)?.name ?? ''} {...{ play, pictureOf: gearPictureOf }} />}
       {play && <CodexDialog open={isCodexOpen} onOpenChange={setIsCodexOpen} {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">

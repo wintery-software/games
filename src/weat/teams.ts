@@ -57,6 +57,8 @@ export class Teams {
     }
   }
 
+  /** The others of their team who are here. */
+  matesOf = (id: string) => (this.of.get(id)?.members ?? []).filter((m) => m.id !== id && m.goneAt === null).map((m) => m.id)
   /** Whether both are in one team; of one and the same, whether they have any. */
   isMate = (a: string, b: string) => {
     const team = this.of.get(a)

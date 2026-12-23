@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Add01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
@@ -27,8 +27,8 @@ const sweep = (left: number) => {
   return `conic-gradient(transparent ${gone}turn, ${EDGE} ${gone}turn ${gone + EDGE_TURNS}turn, ${SHADE} ${gone + EDGE_TURNS}turn)`
 }
 
-/** Those the player is under, each counted down here from what the server last said. */
-export function EffectIcons({ own: { effects, spans, powers }, tipSide = 'top', className }: { own: { effects: Effects; spans: Spans; powers: Powers }; tipSide?: 'top' | 'bottom'; className?: string }) {
+/** What one is under, and how long each still lasts, counted down here from what the server last said. */
+function useLeft(effects: Effects) {
   const kinds = EFFECT_KINDS.filter((k) => k in effects)
   const isTurning = kinds.some((k) => effects[k] !== null)
   const [gone, setGone] = useState(0)
@@ -39,38 +39,62 @@ export function EffectIcons({ own: { effects, spans, powers }, tipSide = 'top', 
     const timer = setInterval(() => setGone((performance.now() - from) / SECOND_MS), TURN_EVERY_MS)
     return () => clearInterval(timer)
   }, [effects, isTurning])
-  if (!kinds.length) return null
+  return kinds.map((kind) => ({ kind, left: effects[kind] === null ? null : Math.max(0, effects[kind]! - gone) }))
+}
+
+const COMES = 'animate-in duration-200 fade-in-0 zoom-in-75'
+/** Those the player is under. */
+export function EffectIcons({ own: { effects, spans, powers }, tipSide = 'top', className }: { own: { effects: Effects; spans: Spans; powers: Powers }; tipSide?: 'top' | 'bottom'; className?: string }) {
+  const under = useLeft(effects)
+  if (!under.length) return null
   return (
     <ul aria-label="状态" className={cn('flex flex-wrap', className)}>
-      {kinds.map((k) => {
-        const left = effects[k] === null ? null : Math.max(0, effects[k]! - gone)
-        return (
-          <li key={k} className="flex animate-in duration-200 fade-in-0 zoom-in-75">
-            <EffectIcon kind={k} left={left} span={spans[k]} power={powers[k]} side={tipSide} />
-          </li>
-        )
-      })}
+      {under.map(({ kind, left }) => (
+        <li key={kind} className={cn('flex', COMES)}>
+          <EffectIcon kind={kind} left={left} span={spans[kind]} power={powers[kind]} side={tipSide} />
+        </li>
+      ))}
     </ul>
+  )
+}
+/** The same of another, small, to be seen at a glance: on their plate (WeatTeam.tsx). What each does is told on their own screen. */
+export function EffectMarks({ of: { effects, spans }, className }: { of: { effects: Effects; spans: Spans }; className?: string }) {
+  const under = useLeft(effects)
+  if (!under.length) return null
+  return (
+    <span className={cn('flex flex-wrap gap-1', className)}>
+      {under.map(({ kind, left }) => (
+        <EffectPicture key={kind} kind={kind} left={left} span={spans[kind]} className={cn(MARK, 'size-4 ring-1', COMES)} />
+      ))}
+    </span>
+  )
+}
+/** Its picture, and the shade of what is left of its time; `children`: over it. */
+function EffectPicture({ kind, left, span, className, children }: { kind: EffectKind; left: number | null; span?: number; className?: string; children?: ReactNode }) {
+  const share = shareLeft(left, span)
+  return (
+    <span className={cn('relative block', effectOf(kind).isGood ? 'ring-emerald-400' : 'ring-red-400', className)}>
+      <img src={effectIcon(kind)} alt={effectOf(kind).name} draggable={false} className="pointer-events-none size-full rounded-[inherit]" />
+      {share !== null && <span className="absolute inset-0 rounded-[inherit]" style={{ background: sweep(share) }} />}
+      {children}
+    </span>
   )
 }
 
 function EffectIcon({ kind, left, span, power, side }: { kind: EffectKind; left: number | null; span?: number; power?: number; side: 'top' | 'bottom' }) {
-  const { name, isGood } = effectOf(kind)
-  const share = shareLeft(left, span)
+  const { name } = effectOf(kind)
   return (
     <Tip side={side} content={<Details name={name} facts={factsOf(kind, left, power)} />}>
       {/* (The button is larger than its picture, for a finger.) */}
       <GlassButton size="lg" aria-label={name} className="w-11 bg-transparent !px-0 hover:bg-transparent aria-expanded:bg-transparent">
-        <span className={cn('relative size-9 rounded-lg ring-[1.5px]', isGood ? 'ring-emerald-400' : 'ring-red-400')}>
-          <img src={effectIcon(kind)} alt="" draggable={false} className="pointer-events-none size-full rounded-[inherit]" />
-          {share !== null && <span className="absolute inset-0 rounded-[inherit]" style={{ background: sweep(share) }} />}
+        <EffectPicture kind={kind} left={left} span={span} className="size-9 rounded-lg ring-[1.5px]">
           {/* It does not go by itself: it must be treated. */}
-          {share === null && (
+          {left === null && (
             <span className={cn(MARK, 'absolute -right-1 -bottom-1 grid size-4 place-items-center bg-red-600 text-white')}>
               <HugeiconsIcon icon={Add01Icon} strokeWidth={4} className="size-3" />
             </span>
           )}
-        </span>
+        </EffectPicture>
       </GlassButton>
     </Tip>
   )
