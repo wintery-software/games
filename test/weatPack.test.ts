@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { addTo, HAND_SLOTS, newPack, newStack, PACK_SLOTS, type GearKind, type Pack } from '@/weat/gear'
-import { raised } from '@/weat/rows'
+import { raised, readS } from '@/weat/rows'
 
 const NOW = Date.UTC(2026, 11, 23, 20)
 const empty = (): Pack => Array(PACK_SLOTS).fill(null)
@@ -49,4 +49,8 @@ describe('words told in one place', () => {
     expect(160 - coinsUp).toBeLessThan(180 - riceUp - 15)
   })
   test('those far apart stay where they are', () => expect(raised([word(100, 200), word(300, 200), word(100, 100)])).toEqual([0, 0, 0]))
+  test('the more there are, the longer they stay, up to a point', () => {
+    expect([1, 2, 6].map(readS)).toEqual([1, 1.5, 3.5])
+    expect(readS(40)).toBe(readS(10))
+  })
 })

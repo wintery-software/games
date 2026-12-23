@@ -255,7 +255,8 @@ describe('a driver held up at gunpoint', () => {
     expect(angry.did.ram).toBeGreaterThan(2)
     expect(angry.did.fight).toBeGreaterThan(2)
     expect(angry.outs).toContain('fights')
-  })
+    // (48 worlds made: near the usual limit on a busy machine.)
+  }, 90_000)
   test('one whose tyre is flat sits there, or gets out: it neither goes at anyone nor away', () => {
     const { did, outs } = held('plain', 20, (c, w) => w.traffic['flatten'](c, 0))
     expect(did.ram + did.bolt).toBe(0)

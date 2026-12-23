@@ -15,7 +15,7 @@ import type { WearPlace } from '@/weat/clothes'
 import { type GearKind, gearIn, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
 import { isKeptIn, type CookShows, type StoreKind, type StoreShows } from '@/weat/home'
 import { RECIPES } from '@/weat/recipes'
-import { NAME, NOTE, PANEL } from '@/weat/style'
+import { NAME, NOTE, PANEL, WHOLE } from '@/weat/style'
 
 // The panels of the things at home (weat/home.ts): where things are kept, the stove and the bed.
 
@@ -131,9 +131,9 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
       <div className="grid gap-4 sm:grid-cols-[1fr_1fr] landscape-phone:grid-cols-[1fr_1fr] landscape-phone:gap-3">
         <div role="group" aria-label="菜品" className="grid max-h-[34dvh] auto-rows-min grid-cols-2 gap-2 overflow-y-auto sm:max-h-[56dvh] sm:grid-cols-1 landscape-phone:max-h-[calc(100dvh-6.5rem)] landscape-phone:grid-cols-1">
           {(order ?? []).map((r) => (
-            <GlassButton key={r.id} size="lg" aria-pressed={r === recipe} className={cn('min-w-0 shrink-0 justify-start gap-2 !pr-3 !pl-1.5', r === recipe && CHOSEN)} onClick={() => setId(r.id)}>
+            <GlassButton key={r.id} size="lg" aria-pressed={r === recipe} className={cn('!h-auto min-h-12 min-w-0 shrink-0 justify-start gap-2 py-1 !pr-3 !pl-1.5', r === recipe && CHOSEN)} onClick={() => setId(r.id)}>
               <Picture src={pictureOf(r.makes)} className={cn('size-9', !isReady(r) && 'grayscale')} />
-              <span className="truncate">{gearOf(r.makes).name}</span>
+              <span className={cn(WHOLE, 'text-left leading-5')}>{gearOf(r.makes).name}</span>
             </GlassButton>
           ))}
         </div>
