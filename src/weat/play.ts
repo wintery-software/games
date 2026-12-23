@@ -1117,6 +1117,8 @@ export class Play {
     this.shows = {}
     this.wayOut?.remove()
     this.wayOut = this.room && this.word(LABEL, '出口')
+    // (It has no place before they can move: in a lift, only after the ride.)
+    if (this.wayOut) this.wayOut.style.visibility = 'hidden'
     this.leaveThings()
     this.hears.shown({ claims: null, shows: this.shows })
   }
