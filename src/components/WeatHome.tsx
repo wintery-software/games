@@ -5,6 +5,7 @@ import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassDialogContent } from '@/components/kit'
 import { notify } from '@/components/status'
+import { useNews } from '@/components/useNews'
 import { Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
 import type { WearPlace } from '@/weat/clothes'
@@ -118,9 +119,7 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
   }, [shows, order])
   const [id, setId] = useState<string | null>(null)
   const recipe = (order ?? []).find((r) => r.id === id) ?? order?.[0]
-  useEffect(() => {
-    if (made) notify(`已完成${gearOf(made).name}`)
-  }, [shows])
+  useNews(shows, () => made && notify(`已完成${gearOf(made).name}`))
   return (
     <GlassDialogContent className={PANEL}>
       <DialogHead title={fixture.name} />
@@ -161,8 +160,6 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
 /** The bed: slept in at once, and up again. */
 export function Rest({ shows, play }: PanelProps) {
   const isRested = !!(shows as SleepShows | undefined)?.isRested
-  useEffect(() => {
-    if (isRested) play.wake(), notify('体力已完全恢复')
-  }, [shows, isRested, play])
+  useNews(shows, () => isRested && (play.wake(), notify('体力已完全恢复')))
   return null
 }
