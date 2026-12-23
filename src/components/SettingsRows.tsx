@@ -1,7 +1,9 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
+import { cn } from 'cn'
 
 import { signOut, useAccount } from '@/components/account'
-import { GlassButton, RangeSlider, Switch } from '@/components/kit'
+import { CHOSEN } from '@/components/accent'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, RangeSlider, Switch } from '@/components/kit'
 import Rename from '@/components/Rename'
 import { useSettings } from '@/components/useSettings'
 
@@ -25,6 +27,34 @@ export function SettingsSwitch({ name, isOn, onChange }: { name: string; isOn: b
       {name}
       <Switch label={name} checked={isOn} onChange={onChange} />
     </label>
+  )
+}
+
+/** A row with one of a few to pick, all of them seen. */
+export function SettingsChoice<K extends string>({ name, options, value, onChange }: { name: string; options: readonly { key: K; name: string }[]; value: K; onChange: (value: K) => void }) {
+  return (
+    <SettingsRow name={name}>
+      <GlassButtonGroup aria-label={name}>
+        {options.map(({ key, name }) => (
+          <GlassButtonGroupItem key={key} aria-pressed={key === value} className={cn('px-4', key === value && CHOSEN)} onClick={() => onChange(key)}>
+            {name}
+          </GlassButtonGroupItem>
+        ))}
+      </GlassButtonGroup>
+    </SettingsRow>
+  )
+}
+
+/** Rows that belong together, under a name, where a kind has more than one such group. */
+export function SettingsGroup({ name, children }: { name: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="not-first:mt-6">
+      <h3 id={id} className="text-[13px] leading-5 font-medium text-muted-foreground">
+        {name}
+      </h3>
+      {children}
+    </section>
   )
 }
 

@@ -66,6 +66,7 @@ import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, GROUND, LABEL, MARK } from '@/weat/style'
+import { shadowsOf } from '@/weat/stage'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
 import { weatTuning } from '@/weat/tuning'
@@ -305,6 +306,7 @@ function Game() {
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump])
+  useEffect(() => play?.stage.setPicture(settings.sharpness, shadowsOf(settings.shadows)), [play, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {
     play?.setCovered(isCovered)
