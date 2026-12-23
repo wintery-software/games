@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react'
+import { ChevronUp, RotateCcw, SquareTerminal } from 'lucide-react'
 
 import { changeChips, readChips, resetClaims, useAccount } from '@/components/account'
 import { CLAIMS } from '@/cards/chips'
@@ -122,7 +122,8 @@ function DevPanel({ config }: { config: DevConfig }) {
       removeEventListener('orientationchange', fit)
     }
   }, [])
-  useLayoutEffect(() => setPos(keep), [open])
+  // Open, it may have to move to be on the screen; shut, it is back where it was put.
+  useLayoutEffect(() => setPos(keep(stored())), [open])
   // The chips where they are now (at a table, the seat's), and the fewest the game being played needs, each time the
   // panel opens.
   useEffect(() => {
@@ -205,7 +206,8 @@ function DevPanel({ config }: { config: DevConfig }) {
       ref={panel}
       // shadcn/ui, dark: not a game's screen. Opaque, with no blur or shadow, and contained, so that what changes in it
       // is drawn again alone over the 3D scene.
-      className={`shadcn dark fixed z-40 flex w-[min(320px,calc(100vw-16px))] flex-col rounded-xl border bg-card text-sm text-card-foreground [contain:layout_paint] ${pos ? '' : `top-(--dev-top) ${at}`}`}
+      data-open={open || undefined}
+      className={`shadcn dark fixed z-40 flex ${open ? 'w-[min(320px,calc(100vw-16px))]' : ''} flex-col rounded-xl border bg-card text-sm text-card-foreground [contain:layout_paint] ${pos ? '' : `top-(--dev-top) ${at}`}`}
       style={pos ? place(pos) : { maxHeight: `calc(100dvh - var(--dev-top) - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }}
       // The game's keys (arrows nudge the aim) stay off while a slider has them.
       onKeyDown={(e) => e.stopPropagation()}
@@ -216,12 +218,15 @@ function DevPanel({ config }: { config: DevConfig }) {
         if (e.detail && el instanceof HTMLElement && e.currentTarget.contains(el) && !el.matches('input:not([type=checkbox]), textarea, [role=slider], [aria-haspopup]')) el.blur()
       }}
     >
-      {/* The header is the handle: a tap opens or closes the panel, a drag moves it. touch-none keeps iOS from
+      {/* Shut, it is this alone: a small button. The header is the handle: a tap opens or closes the panel, a drag moves it. touch-none keeps iOS from
           scrolling or zooming the page under the finger. */}
       <Button
         ref={header}
         variant="ghost"
-        className="h-auto w-full shrink-0 cursor-grab touch-none justify-between rounded-xl px-3 py-2 active:cursor-grabbing"
+        size={open ? 'default' : 'icon-lg'}
+        aria-label={`开发者面板${unsaved.length ? `，未保存 ${unsaved.length} 项` : ''}`}
+        aria-expanded={open}
+        className={`shrink-0 cursor-grab touch-none rounded-xl active:cursor-grabbing ${open ? 'h-auto w-full justify-between px-3 py-2' : 'relative'}`}
         onPointerDown={press}
         onPointerMove={move}
         onPointerUp={release}
@@ -231,11 +236,20 @@ function DevPanel({ config }: { config: DevConfig }) {
           else setOpen(!open)
         }}
       >
-        <span>
-          开发者面板
-          {unsaved.length ? <span className="text-muted-foreground"> · 未保存 {unsaved.length} 项</span> : null}
-        </span>
-        {open ? <ChevronUp /> : <ChevronDown />}
+        {open ? (
+          <>
+            <span>
+              开发者面板
+              {unsaved.length ? <span className="text-muted-foreground"> · 未保存 {unsaved.length} 项</span> : null}
+            </span>
+            <ChevronUp />
+          </>
+        ) : (
+          <>
+            <SquareTerminal />
+            {unsaved.length > 0 && <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />}
+          </>
+        )}
       </Button>
       {open && (
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-3 pb-3">

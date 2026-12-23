@@ -5,14 +5,15 @@ import { cn } from 'cn'
 
 import { fpsNow } from '@/components/reportFacts'
 import type { SettingsSection } from '@/components/SettingsPanel'
-import { SettingsSwitch } from '@/components/SettingsRows'
+import { SettingsChoice, SettingsGroup, SettingsSwitch } from '@/components/SettingsRows'
 import { useSettings } from '@/components/useSettings'
 import { MapSources } from '@/components/WeatSources'
 import type { Play } from '@/weat/play'
+import { shadowsOf } from '@/weat/stage'
 import { LABEL } from '@/weat/style'
 
 // Weat's own settings (GameBase shows them in its panel), and the corner of the screen: how many are in the world, and what
-// 显示 puts there, the frame rate and the latency.
+// 显示 puts there, the frame rate and the latency; and how finely the picture is drawn.
 
 /** How often the figures are new (ms). */
 const READ_EVERY_MS = 1000
@@ -20,6 +21,16 @@ const READ_EVERY_MS = 1000
 const DISPLAY = [
   { key: 'isFpsShown', name: '帧率' },
   { key: 'isLatencyShown', name: '延迟' },
+] as const
+const SHARPNESS = [
+  { key: 'low', name: '低' },
+  { key: 'medium', name: '中' },
+  { key: 'high', name: '高' },
+] as const
+const SHADOW = [
+  { key: 'off', name: '关' },
+  { key: 'low', name: '低' },
+  { key: 'high', name: '高' },
 ] as const
 
 /** Weat's own settings, by kind. `pad`: how the pad's ways are held, where there is a pad; `lessons`: how it is played. */
@@ -44,9 +55,15 @@ function Display() {
   const [settings, change] = useSettings()
   return (
     <div>
-      {DISPLAY.map(({ key, name }) => (
-        <SettingsSwitch key={key} name={name} isOn={settings[key]} onChange={(v) => change({ [key]: v })} />
-      ))}
+      <SettingsGroup name="画质">
+        <SettingsChoice name="清晰度" options={SHARPNESS} value={settings.sharpness} onChange={(sharpness) => change({ sharpness })} />
+        <SettingsChoice name="阴影" options={SHADOW} value={shadowsOf(settings.shadows)} onChange={(shadows) => change({ shadows })} />
+      </SettingsGroup>
+      <SettingsGroup name="性能">
+        {DISPLAY.map(({ key, name }) => (
+          <SettingsSwitch key={key} name={name} isOn={settings[key]} onChange={(v) => change({ [key]: v })} />
+        ))}
+      </SettingsGroup>
     </div>
   )
 }

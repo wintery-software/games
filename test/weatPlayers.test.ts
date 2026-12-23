@@ -8,7 +8,7 @@ import { HEIGHT } from '@/weat/grid'
 import type { FromWorld, News } from '@/weat/net'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
-import { causeText } from '@/weat/play'
+import { causeText, deathText } from '@/weat/play'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -109,8 +109,9 @@ describe('player against player', () => {
     expect(b).toMatchObject({ isDown: true, coins: 0 })
     expect(a.life.felled).toBe(1)
     expect([...w.drops.values()].find((d) => d.kind === 'coins')).toMatchObject({ n: 70, of: 'b' })
-    expect(causeText(cause, 'b')).toBe('被 a 用武士刀击倒')
-    expect(causeText({ ...cause, gear: undefined }, 'b', 'a')).toBe('被你徒手击倒')
+    expect(causeText(cause, 'b')).toBe('a')
+    expect(deathText('b', cause, 'b')).toBe('b 被 a 击倒')
+    expect(deathText('b', cause, 'b', 'a')).toBe('b 被你击倒')
   })
   test('what is no weapon strikes as bare hands do', () => {
     const w = make()

@@ -19,6 +19,8 @@ import { GROUND, LABEL, SMALL } from '@/weat/style'
 const SMALL_SCALE = 1.1
 /** The player's latitude and longitude to so many digits. */
 const PLACE_DIGITS = 4
+/** North is up, near enough: the cosine of a degree or so. */
+const NORTH_COS = 0.9998
 /** So near the middle of the pin (px), it is the pin that is pressed. */
 const PIN_R_PX = 22
 
@@ -26,11 +28,13 @@ const PIN_R_PX = 22
 export function Minimap({ play, className, isHidden = false, onOpen, onNorth, children }: { play: Play; className?: string; /** Out of sight for a while. */ isHidden?: boolean; onOpen: () => void; onNorth?: () => void; children?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const needle = useRef<HTMLSpanElement>(null)
+  const compass = useRef<HTMLDivElement>(null)
   const [lat, lon] = [useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null)]
   const next = () => {
     const { x, z, turn: cameraTurn } = play.where()!
     const turn = mapTurnOf(cameraTurn)
     if (needle.current) needle.current.style.rotate = `${northOnMap(turn).toFixed(3)}rad`
+    compass.current?.toggleAttribute('data-north', Math.cos(northOnMap(turn)) > NORTH_COS)
     const at = toLatLon(x, z)
     write(lat.current, at.lat.toFixed(PLACE_DIGITS))
     write(lon.current, at.lon.toFixed(PLACE_DIGITS))
@@ -43,9 +47,9 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
         <canvas ref={canvas} className="block size-full rounded-full" />
       </button>
       {/* (A plate at the map's foot, over its rim, so that the two are one.) */}
-      <GlassCard className={cn('relative mx-auto -mt-1.5 w-fit flex-col gap-0 overflow-hidden rounded-lg p-0 text-[11px] leading-4 tabular-nums', GROUND)}>
-        {/* (On one line under the large map, on two under a phone's, their points in line.) */}
-        <p className="flex gap-x-2 px-3 pt-1 max-sm:flex-col max-sm:items-end landscape-phone:flex-col landscape-phone:items-end">
+      <GlassCard className={cn('relative mx-auto -mt-1.5 w-fit min-w-14 flex-col gap-0 overflow-hidden rounded-lg p-0 text-[11px] leading-4 tabular-nums', GROUND)}>
+        {/* (On one line under the large map, on two under a phone's, their points in line; held sideways, on the open map alone.) */}
+        <p className="flex gap-x-2 px-3 pt-1 max-sm:flex-col max-sm:items-end landscape-phone:hidden">
           <span ref={lat} />
           <span ref={lon} />
         </p>
@@ -53,8 +57,9 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
       </GlassCard>
       {/* (Outside the rim, touching it: what shows on the rim is not under it, and it is clear of the plate.) */}
       {onNorth && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
-          <GlassButton aria-label="转回正北" className="pointer-events-auto absolute top-[58%] -left-9 w-10 !px-0" onClick={onNorth}>
+        <div ref={compass} className="group/compass pointer-events-none absolute inset-x-0 top-0 aspect-square">
+          {/* (On a phone held sideways only while there is something for it to do.) */}
+          <GlassButton aria-label="转回正北" className="landscape-phone:group-data-north/compass:invisible pointer-events-auto absolute top-[58%] -left-9 w-10 !px-0" onClick={onNorth}>
             <Needle needle={needle} />
           </GlassButton>
         </div>

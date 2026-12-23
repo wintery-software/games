@@ -7,14 +7,14 @@ import { GlassButton, GlassDialogContent } from '@/components/kit'
 import { notify } from '@/components/status'
 import { useNews } from '@/components/useNews'
 import { GearName } from '@/components/WeatGearName'
-import { AffixLine, AffixList, FactGrid, factsOf, gainsOf, Picture } from '@/components/WeatPack'
+import { AffixLine, FactGrid, factsOf, gainsOf, Picture } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
-import { affixesMost, openTo } from '@/weat/affixes'
+import { affixesMost } from '@/weat/affixes'
 import { AFFIX_COST, canForge, lookOf, partsIn, scrapOf, type ForgeAsk, type ForgeShows } from '@/weat/forge'
 import { gearOf } from '@/weat/gear'
 import { BODY, NAME, NOTE, PANEL, WHOLE } from '@/weat/style'
 
-/** The workbench at home (weat/forge.ts): the weapons in the pack, and of one picked its numbers, with how much of each its affixes have done, and its affixes, those it has and those there is room for, each with what it costs in parts of those there are; and all it may yet be given. */
+/** The workbench at home (weat/forge.ts): the weapons in the pack, and of one picked its numbers, with how much of each its affixes have done, and its affixes, those it has and those there is room for, each with what it costs in parts of those there are. What may come of one is not told (the user's choice, 2026-12-23): it is there to be found out. */
 export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps) {
   const came = (shows ?? {}) as ForgeShows
   const slots = own.pack.flatMap((s, i) => (canForge(s) ? [i] : []))
@@ -30,7 +30,6 @@ export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps)
   const { is } = stack ? gearOf(stack.kind) : { is: 'weapon' as const }
   const affixes = stack?.affixes ?? []
   const asks = (what: Pick<ForgeAsk, 'do'> & { nth?: number }) => (setScraps(null), ask({ slot, look, ...what }))
-  const may = stack ? openTo(is as 'weapon' | 'gun', stack.q ?? 0, affixes) : []
   const isSure = scraps === `${slot} ${look}`
   return (
     <GlassDialogContent className={PANEL}>
@@ -82,12 +81,6 @@ export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps)
                 )
               })}
             </ol>
-            {!!may.length && (
-              <div className="border-border flex flex-col gap-1.5 border-t pt-3 landscape-phone:pt-2">
-                <span className={NOTE}>可得词条</span>
-                <AffixList affixes={may.map((id) => ({ id }))} is={is} className="grid-cols-1!" />
-              </div>
-            )}
           </div>
         </div>
       )}

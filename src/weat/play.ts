@@ -1109,7 +1109,7 @@ export class Play {
     const p = this.players.get(id)
     if (p) {
       Object.assign(p, { isDown: true, tx: x, ty: y, tz: z, under: null, body: this.laid(this.bodyAt({ x, y, z, facing: p.facing }, cause, null), p.model) })
-      this.said(`${p.name} ${causeText(cause, id, this.me?.id)}`)
+      this.said(deathText(p.name, cause, id, this.me?.id))
     }
     const { me } = this
     if (id !== me?.id) return
@@ -3266,18 +3266,22 @@ const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
 export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, flat: null, xp: 0, points: {} }
 
-/** How `id` fell, after their name and a space (a player's name has one on each side of it, as in the chat); `me`: the player at this page. */
-export function causeText({ what, by, kind, effect, gear }: Cause, id: string, me?: string) {
-  if (what === 'zombie') return kind ? `被${zombieOf(kind).name}${zombieOf(kind).burst ? '炸倒' : '击倒'}` : '被击倒'
-  if (what === 'car') return '被汽车撞倒'
-  if (what === 'carBlast') return '被爆炸的汽车炸倒'
-  if (what === 'effect') return effect ? `因${effectOf(effect).name}倒下` : '倒下'
-  const whose = !by ? '' : by.id === id ? '自己' : by.id === me ? '你' : ` ${by.name} `
-  if (what === 'player') return `被${whose}${gear ? `用${gearOf(gear).name}` : '徒手'}击倒`
-  if (what === 'cannon') return `被${whose}的机器击倒`
-  if (what === 'fall') return whose ? `被${whose}的机器从高处摔下` : '从高处坠落'
-  if (what === 'powder') return whose ? `被${whose}引爆的火药桶炸倒` : '被火药桶炸倒'
-  return whose ? `被${whose}的炸弹炸倒` : '被炸弹炸倒'
+/** What `id` fell to, by its name alone; `me`: the player at this page. */
+export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {
+  if (what === 'zombie') return kind ? zombieOf(kind).name : '丧尸'
+  if (what === 'car' || what === 'carBlast') return '汽车'
+  if (what === 'effect') return effect ? effectOf(effect).name : '伤势'
+  if (by) return by.id === id ? '自己' : by.id === me ? '你' : by.name
+  return what === 'cannon' ? '机器' : what === 'fall' ? '坠落' : what === 'powder' ? '火药桶' : '炸弹'
+}
+/** The same as a line of what happened to `name`. */
+export function deathText(name: string, cause: Cause, id: string, me?: string) {
+  const { what, by } = cause
+  if (what === 'effect') return `${name} 因${causeText(cause, id, me)}倒下`
+  if (what === 'fall' && !by) return `${name} 从高处坠落`
+  // (A name of a player's own stands apart, as the one before it does.)
+  const isNamed = by && by.id !== id && by.id !== me
+  return isNamed ? `${name} 被 ${by.name} 击倒` : `${name} 被${causeText(cause, id, me)}击倒`
 }
 
 /** How far over a thing its name is (px); and in it the key that uses it, where there is a keyboard. */

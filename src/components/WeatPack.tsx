@@ -1,4 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { HandGripIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { createPortal } from 'react-dom'
 import { cn } from 'cn'
 
@@ -53,8 +55,8 @@ export type PictureOf = (kind: GearKind) => string | undefined
 
 export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', EDGE, className)} />
 
-/** Round a thing being eaten or put to use, for as long as it takes. */
-function UseRing({ using: { s, from } }: { using: Using }) {
+/** Round a thing being eaten or put to use, or a box being searched, for as long as it takes. */
+export function UseRing({ using: { s, from }, className }: { using: Pick<Using, 's' | 'from'>; className?: string }) {
   const arc = useRef<SVGCircleElement>(null)
   useEffect(() => {
     const going = goRound(arc.current!, s, (performance.now() - from) / SECOND_MS)
@@ -62,7 +64,7 @@ function UseRing({ using: { s, from } }: { using: Using }) {
   }, [s, from])
   const circle = { cx: 20, cy: 20, r: RING.r, strokeWidth: RING.width, fill: 'none', pathLength: 1 }
   return (
-    <svg viewBox={RING.viewBox} aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 !size-10 max-w-full -translate-1/2 -rotate-90">
+    <svg viewBox={RING.viewBox} aria-hidden className={cn('pointer-events-none absolute top-1/2 left-1/2 !size-10 max-w-full -translate-1/2 -rotate-90', className)}>
       <circle {...circle} className="stroke-slate-950/25" />
       <circle ref={arc} {...circle} className="stroke-sky-500 [stroke-dasharray:1]" />
     </svg>
@@ -96,7 +98,7 @@ function barOf(stack: Stack, now: number, isInFridge: boolean): { share: number;
 }
 
 /** One place of the pack: its thing, how many, how worn or how fresh, and how far through using it one is. `drag`: what is dragged from it, or over it. All else of it is in its tip. */
-export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNumbered, using, pictureOf, onPick, tipSide }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; drag?: Drag; isInFridge?: boolean; isNumbered: boolean; using?: Using | null; pictureOf: PictureOf; onPick: () => void; tipSide?: 'top' | 'left' }) {
+export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNumbered, using, pictureOf, onPick, tipSide, empty }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; drag?: Drag; isInFridge?: boolean; isNumbered: boolean; using?: Using | null; pictureOf: PictureOf; onPick: () => void; tipSide?: 'top' | 'left'; /** Shown where there is nothing. */ empty?: ReactNode }) {
   const gear = stack && gearIn(stack)
   const now = useFoodClock(stack)
   const bar = stack && barOf(stack, now, isInFridge)
@@ -105,6 +107,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
       <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
         {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset max-sm:inset-x-px', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', drag?.from === place && 'opacity-30')} />}
+        {!stack && empty}
         {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5', COUNT, isOn && COUNT_CHOSEN)}>{i + 1}</span>}
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
         {using?.slot === i && <UseRing using={using} />}
@@ -118,15 +121,37 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
   )
 }
 
-/** The nine things at hand, the one in hand lit; `end`, one more cell after them. The one in hand pressed again is put away (Play.pressHand). */
-export function PackBar({ own, using, places = HAND_SLOTS, isNumbered, pictureOf, onTake, tipSide, className, end }: { own: Own; /** So many of them, from the first. */ places?: number; using: Using | null; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; tipSide?: 'top' | 'left'; className?: string; end?: ReactNode }) {
+type BarProps = { own: Own; using: Using | null; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void }
+/** The nine things at hand, the one in hand lit. That pressed again is put away (Play.pressHand). */
+export function PackBar({ own, using, isNumbered, pictureOf, onTake, tipSide, className }: BarProps & { tipSide?: 'top' | 'left'; className?: string }) {
   return (
     <GlassButtonGroup size="lg" aria-label="道具栏" className={cn(PLACES, className)}>
-      {own.pack.slice(0, places).map((stack, i) => (
+      {own.pack.slice(0, HAND_SLOTS).map((stack, i) => (
         <Slot key={i} {...{ stack, i, isNumbered, using, pictureOf, tipSide }} isOn={i === own.hand} onPick={() => onTake(i)} />
       ))}
-      {end}
     </GlassButtonGroup>
+  )
+}
+
+/** Where there is no room for the nine: only what is in hand, which, pressed, opens them beside it until one is taken or something else is pressed; and `end`, a cell after it. */
+export function HandBar({ end, onTake, ...bar }: BarProps & { end: ReactNode }) {
+  const [isOpen, setIsOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!isOpen) return
+    const onDown = (e: PointerEvent) => !box.current!.contains(e.target as Node) && setIsOpen(false)
+    addEventListener('pointerdown', onDown, true)
+    return () => removeEventListener('pointerdown', onDown, true)
+  }, [isOpen])
+  const { own, using, pictureOf } = bar
+  return (
+    <div ref={box} className="relative">
+      {isOpen && <PackBar {...bar} className="absolute right-full bottom-0 mr-2 w-42 grid-cols-3" tipSide="left" onTake={(i) => (onTake(i), setIsOpen(false))} />}
+      <GlassButtonGroup size="lg" aria-label="手中道具" className={cn(PLACES, 'w-26 grid-cols-2')}>
+        <Slot stack={own.pack[own.hand] ?? null} i={own.hand} isOn={isOpen} isNumbered={false} using={using} pictureOf={pictureOf} onPick={() => setIsOpen(!isOpen)} tipSide="left" empty={<HugeiconsIcon icon={HandGripIcon} />} />
+        {end}
+      </GlassButtonGroup>
+    </div>
   )
 }
 
@@ -259,7 +284,7 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
   )
 }
 
-type PackProps = { own: Own; using: Using | null; play: Play; isNumbered: boolean; pictureOf: PictureOf; onPlayer: () => void }
+type PackProps = { own: Own; using: Using | null; play: Play; isNumbered: boolean; pictureOf: PictureOf; onPlayer: () => void; /** Where the codex has no button of its own. */ onCodex?: () => void }
 /** The pack's dialog. What is in it (Pack) is there only while it is open: shut, it hears no key and no drag. */
 export const PackDialog = (props: PackProps) => (
   <GlassDialogContent className={PANEL}>
@@ -267,7 +292,7 @@ export const PackDialog = (props: PackProps) => (
   </GlassDialogContent>
 )
 /** All that is carried, and what is worn: one picked shows what it is, and is used or thrown away; any is dragged from place to place. */
-function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) {
+function Pack({ own, using, play, isNumbered, pictureOf, onPlayer, onCodex }: PackProps) {
   const [at, setAt] = useState(Math.max(0, own.hand))
   /** What is worn there is picked, and nothing of the pack. */
   const [wornAt, setWornAt] = useState<WearPlace | null>(null)
@@ -332,8 +357,13 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
     <>
       <DialogHead title="背包">
         <span className={NOTE}>
-          负重 <span className={loadTone(own)}>{loadText(own)}</span>
+          负重 <Load own={own} />
         </span>
+        {onCodex && (
+          <GlassButton size="md" onClick={onCodex}>
+            图鉴
+          </GlassButton>
+        )}
         <GlassButton size="md" className="relative" onClick={onPlayer}>
           人物
           <FreePoints own={own} />
@@ -426,12 +456,14 @@ export const AffixList = ({ affixes, is, className }: { affixes?: readonly { id:
   )
 const affixFacts = ({ kind, affixes = [] }: Stack): FactRow[] => affixes.map(({ id, by }) => [affixName(id), affixText(id, gearOf(kind).is, by)])
 
-/** What is carried, of what goes with ease. */
-export const loadText = (own: Own) => `${loadOf(own).toFixed(1)} / ${loadMost(own).value} kg`
-/** Its colour, the more of a warning the more it is too much. */
-export const loadTone = (own: Own) => {
+/** What is carried, of what goes with ease: the first alone in a colour, the more of a warning the more it is too much. */
+export function Load({ own }: { own: Own }) {
   const over = overload(own)
-  return !over ? '' : over < 0.5 ? 'text-amber-600 dark:text-amber-400' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'
+  return (
+    <>
+      <span className={!over ? '' : over < 0.5 ? 'text-amber-600 dark:text-amber-400' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'}>{loadOf(own).toFixed(1)}</span> / {loadMost(own).value} kg
+    </>
+  )
 }
 /** So many in a second, from how long one takes (s). */
 export const rateText = (everyS: number) => `${+(1 / everyS).toFixed(2)} 次/s`

@@ -11,9 +11,11 @@ import { DRAG_RAD } from './turning'
 export type Lesson = {
   key: string
   title: string
-  /** How it is done: one thing a line. */
+  /** How it is done: one thing a line; each key in square brackets (components/WeatKey.tsx). */
   keys: string
   touch: string
+  /** The same on a phone held sideways, where that is otherwise. */
+  sideways?: string
   /** The keys and the mouse's buttons, row by row as they lie; '': a gap as wide as a key. */
   caps: string[][]
   /** What of the screen is shown over the picture. */
@@ -96,7 +98,7 @@ const reload: Script = function* (t) {
     yield 0.45
   }
   yield 0.5
-  yield* t.press('R', '0', () => t.fill(reloadS))
+  yield* t.press('R', 'reload', () => t.fill(reloadS))
   yield reloadS - 0.2
   t.fill(null)
   t.put(0, thing('pistol', 1, holds))
@@ -277,15 +279,15 @@ const chat: Script = function* (t) {
 }
 
 export const LESSONS: Lesson[] = [
-  { key: 'move', title: '行走', keys: '按 W A S D 或方向键行走\n按住 Shift 疾跑', touch: '推动左下角的摇杆行走\n推到边缘疾跑', caps: [['W', ''], ['Shift', 'A', 'S', 'D']], has: ['stick'], script: move },
-  { key: 'jump', title: '跳跃', keys: '按空格键跳跃', touch: '点按跳跃按钮', caps: [['空格']], has: ['jump', 'attack'], script: jump },
-  { key: 'attack', title: '攻击', keys: '将光标移向目标\n点按鼠标左键攻击', touch: '点按攻击按钮或目标', caps: [['左键']], has: ['jump', 'attack'], script: attack },
-  { key: 'items', title: '道具', keys: '按 1 至 9 选取道具\n再按一次收起\n点按鼠标左键使用', touch: '点按道具栏选取道具\n再点按一次收起\n点按攻击按钮使用', caps: [['1', '2', '3', '左键']], has: ['bar', 'attack'], script: items },
-  { key: 'reload', title: '装填', keys: '按 R 装填手中的枪械', touch: '点按道具栏中手持的枪械', caps: [['左键', 'R']], has: ['bar', 'attack'], script: reload },
-  { key: 'pack', title: '背包', keys: '按 B 打开背包\n拖动道具可移动位置\n按 Ctrl + 1 至 9 将光标所指道具放入道具栏\n按 C 打开人物、按 J 打开图鉴', touch: '点按背包按钮打开背包\n拖动道具可移动位置\n在背包中点按“人物”打开人物\n点按书本按钮打开图鉴', caps: [['B', '左键', 'Ctrl', '3']], has: ['bag'], script: pack },
-  { key: 'indoors', title: '室内', keys: '靠近门或室内物品后按 F\n也可用鼠标右键点按', touch: '点按门或室内物品', caps: [['F']], has: [], script: indoors },
-  { key: 'drive', title: '驾驶', keys: '靠近空车后按 F 上车，再按一次下车\n按 W 前进，按 S 减速或倒车\n按 A 或 D 转向\n按空格键刹车', touch: '靠近空车后点按车身上车\n向行驶方向推动摇杆\n按住刹车按钮刹车\n点按下车按钮下车', caps: [['W', ''], ['F', '空格', 'A', 'S', 'D']], has: ['stick', 'car'], script: driving },
-  { key: 'camera', title: '镜头', keys: '滚动鼠标滚轮缩放\n按住 Q 或 E 旋转镜头\n按住鼠标右键拖动旋转镜头\n按住鼠标中键拖动移动镜头', touch: '双指张开或捏合缩放\n双指转动旋转镜头\n双指同向拖动移动镜头', caps: [['滚轮', 'Q', 'E', '右键', '中键']], has: [], script: camera },
-  { key: 'map', title: '地图', keys: '按 M 打开地图\n点按地点图标或用鼠标右键放置标记\n点按标记将其删除\n点按指南针使镜头转回正北', touch: '点按小地图打开地图\n点按地点图标或长按地图放置标记\n点按标记将其删除\n点按指南针使镜头转回正北', caps: [['M', '左键']], has: ['map'], script: map },
-  { key: 'chat', title: '聊天', keys: '按回车键打开聊天\n再按一次发送\n按 Tab 键切换队伍、附近、本地频道\n按 T 打开队伍', touch: '点按聊天按钮打开聊天\n频道分为队伍、附近和本地\n点按“组队”打开队伍', caps: [['回车', 'Tab']], has: ['chat'], script: chat },
+  { key: 'move', title: '行走', keys: '按 [W] [A] [S] [D] 或 [↑] [←] [↓] [→] 行走\n按住 [Shift] 疾跑', touch: '推动左下角的摇杆行走\n推到边缘疾跑', caps: [['W', ''], ['Shift', 'A', 'S', 'D']], has: ['stick'], script: move },
+  { key: 'jump', title: '跳跃', keys: '按 [空格] 跳跃', touch: '点按跳跃按钮', caps: [['空格']], has: ['jump', 'attack'], script: jump },
+  { key: 'attack', title: '攻击', keys: '将光标移向目标\n点按 [鼠标左键] 攻击', touch: '点按攻击按钮或目标', caps: [['左键']], has: ['jump', 'attack'], script: attack },
+  { key: 'items', title: '道具', keys: '按 [1] 至 [9] 选取道具\n再按一次收起\n点按 [鼠标左键] 使用', touch: '点按道具栏选取道具\n再点按一次收起\n点按攻击按钮使用', sideways: '点按手中道具展开道具栏并选取\n再选取一次收起\n点按攻击按钮使用', caps: [['1', '2', '3', '左键']], has: ['bar', 'attack'], script: items },
+  { key: 'reload', title: '枪械', keys: '将光标移向目标\n点按 [鼠标左键] 射击\n按 [R] 装填', touch: '点按射击按钮向最近的目标射击\n点按目标可指定射击方向\n点按装填按钮装填', caps: [['左键', 'R']], has: ['bar', 'attack'], script: reload },
+  { key: 'pack', title: '背包', keys: '按 [B] 打开背包\n拖动道具可移动位置\n按 [Ctrl] + [1] 至 [9] 将光标所指道具放入道具栏\n按 [C] 打开人物、按 [J] 打开图鉴', touch: '点按背包按钮打开背包\n拖动道具可移动位置\n在背包中点按“人物”打开人物\n点按书本按钮打开图鉴', sideways: '点按背包按钮打开背包\n拖动道具可移动位置\n在背包中点按“人物”或“图鉴”将其打开', caps: [['B', '左键', 'Ctrl', '3']], has: ['bag'], script: pack },
+  { key: 'indoors', title: '室内', keys: '靠近门或室内物品后按 [F]\n也可用 [鼠标右键] 点按', touch: '点按门或室内物品', caps: [['F']], has: [], script: indoors },
+  { key: 'drive', title: '驾驶', keys: '靠近空车后按 [F] 上车，再按一次下车\n按 [W] 前进，按 [S] 减速或倒车\n按 [A] 或 [D] 转向\n按 [空格] 刹车', touch: '靠近空车后点按车身上车\n向行驶方向推动摇杆\n按住刹车按钮刹车\n点按下车按钮下车', caps: [['W', ''], ['F', '空格', 'A', 'S', 'D']], has: ['stick', 'car'], script: driving },
+  { key: 'camera', title: '镜头', keys: '滚动 [鼠标滚轮] 缩放\n按住 [Q] 或 [E] 旋转镜头\n按住 [鼠标右键] 拖动旋转镜头\n按住 [鼠标中键] 拖动移动镜头', touch: '双指张开或捏合缩放\n双指转动旋转镜头\n双指同向拖动移动镜头', caps: [['滚轮', 'Q', 'E', '右键', '中键']], has: [], script: camera },
+  { key: 'map', title: '地图', keys: '按 [M] 打开地图\n点按地点图标或用 [鼠标右键] 放置标记\n点按标记将其删除\n点按指南针使镜头转回正北', touch: '点按小地图打开地图\n点按地点图标或长按地图放置标记\n点按标记将其删除\n点按指南针使镜头转回正北', caps: [['M', '左键']], has: ['map'], script: map },
+  { key: 'chat', title: '聊天', keys: '按 [回车] 打开聊天\n再按一次发送\n按 [Tab] 切换队伍、附近、本地频道\n按 [T] 打开队伍', touch: '点按聊天按钮打开聊天\n频道分为队伍、附近和本地\n点按“组队”打开队伍', caps: [['回车', 'Tab']], has: ['chat'], script: chat },
 ]

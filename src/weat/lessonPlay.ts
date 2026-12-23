@@ -46,7 +46,7 @@ const FOLLOW_K = 6
 export type Way = readonly [right: number, up: number]
 /** A place of the picture: by the name of what is there (`data-place`), or a point of the world. */
 export type Spot = string | { x: number; y: number; z: number }
-export type Control = 'jump' | 'attack' | 'bag' | 'chat' | 'brake' | 'getOut'
+export type Control = 'jump' | 'attack' | 'reload' | 'bag' | 'chat' | 'brake' | 'getOut'
 
 /** What the page shows over the picture. */
 export type LessonShown = {
@@ -370,7 +370,7 @@ export class LessonPlay {
   /** A key pressed; by touch, a button of the screen, or (`spot`) something else on it, tapped. */
   *press(cap: string | string[], spot: string, does: () => void) {
     if (this.isTouch) yield* this.move(spot, 0.45)
-    const button = this.isTouch && (['jump', 'attack', 'bag', 'chat', 'getOut'] as string[]).includes(spot) ? (spot as Control) : null
+    const button = this.isTouch && (['jump', 'attack', 'reload', 'bag', 'chat', 'getOut'] as string[]).includes(spot) ? (spot as Control) : null
     this.point(this.points, this.isTouch)
     this.show({ held: [cap].flat(), pressed: button })
     yield 0.12
