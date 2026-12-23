@@ -60,6 +60,8 @@ export type Hearing = {
   loading: (share: number, trouble: string | null) => void
   /** They are in the world, and see it. */
   entered: () => void
+  /** The page is of another land than the server's: only a refresh gets them in. */
+  outdated: () => void
   /** A thing in the room is put to use, by its id. */
   using: (thing: string) => void
   /** The player is struck: how much health it took. */
@@ -87,6 +89,11 @@ type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: nu
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
 type BombHere = { model: T.Mesh; at: number; x: number; y: number; z: number; /** Where it is thrown from, how long it flies and has flown (s). */ from: [number, number, number]; flightS: number; flownS: number }
 type Aim = { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number; body?: string; cell: number; /** Seen through what is before it. */ isBehind?: boolean }
+
+/** One who has struck, been struck, or had one of them after them is fighting, for so long after (ms). */
+const FIGHT_MS = 10_000
+/** The camera as it was, kept in the tab over a refresh. */
+const VIEW_KEPT = 'games:weat-view'
 
 /** A `ping` unanswered for so long is asked again (ms). */
 const PING_LOST_MS = 5000
@@ -316,6 +323,8 @@ export class Play {
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
   private isAttacking = false
   private swungAt = -Infinity
+  /** When they were last struck, or had one of them near and after them (ms). */
+  private beset = -Infinity
   /** The swing the ground has jolted for (its `swungAt`). */
   private joltedFor = -Infinity
   private facedUntil = 0
@@ -432,6 +441,29 @@ export class Play {
     this.link.send({ t: 'ping', at: now })
   }
 
+  /** In a fight, or fallen in one: not to be disturbed. */
+  get isFighting() {
+    return !!this.fallen || performance.now() - Math.max(this.swungAt, this.beset) < FIGHT_MS
+  }
+  /** The page is about to be refreshed: out of the world, which keeps their place; the picture stays as it is, and the camera is as it was when they are back. */
+  leave() {
+    cancelAnimationFrame(this.raf)
+    this.link.close()
+    try {
+      sessionStorage.setItem(VIEW_KEPT, JSON.stringify({ zoom: this.room ? this.zoomOut : this.zoom, turn: this.stage.turning.at }))
+    } catch {}
+  }
+  /** The camera as it was before a refresh. */
+  private viewAgain() {
+    try {
+      const { zoom, turn } = JSON.parse(sessionStorage.getItem(VIEW_KEPT) ?? '{}')
+      sessionStorage.removeItem(VIEW_KEPT)
+      if (!Number.isFinite(zoom) || !Number.isFinite(turn)) return
+      this.zoomTo(zoom)
+      this.stage.settle(this.zoom, turn)
+    } catch {}
+  }
+
   start() {
     this.last = performance.now()
     const turn = (now: number) => {
@@ -489,7 +521,7 @@ export class Play {
         }
       }
       if (this.isEnded) return
-      if (m.land !== this.land.id) return this.fail('世界已更新，请刷新页面')
+      if (m.land !== this.land.id) return this.hears.outdated(), this.fail('世界已更新，请刷新页面')
       this.hello(m, this.land)
       const queue = this.queue ?? []
       this.queue = null
@@ -528,6 +560,7 @@ export class Play {
     this.stage.setGrid(this.grid, land, (c) => this.scars.get(c) ?? null)
     this.later = []
     this.getUp()
+    if (!this.me) this.viewAgain()
     this.goIn(m.inside)
     this.map.touchAll(m.you.x, m.you.z)
     this.time = m.time
@@ -1064,7 +1097,7 @@ export class Play {
     if (who) for (const z of this.zombies.values()) if (Math.hypot(z.x - who.x, z.z - who.z) < near) (from = z), (near = Math.hypot(z.x - who.x, z.z - who.z))
     if (who) this.thrownBack(who.model, from ?? { x: who.x + Math.sin(who.facing), z: who.z + Math.cos(who.facing) }, who, joltOf(n.damage * 1.6))
     if (p) p.redS = RED_S
-    else if (n.id === this.me?.id) (this.redS = RED_S), this.stage.jolt(0.2 + n.damage / 200), this.hears.hurt(n.damage)
+    else if (n.id === this.me?.id) (this.redS = RED_S), (this.beset = performance.now()), this.stage.jolt(0.2 + n.damage / 200), this.hears.hurt(n.damage)
   }
   /** Someone struck from there: how their body takes it. */
   private thrownBack(model: PersonModel | ZombieModel | null, from: { x: number; z: number }, at: { x: number; z: number }, k: number) {
@@ -2162,6 +2195,7 @@ export class Play {
       stepOn(z, Math.min(Math.hypot(z.x - fromX, z.z - fromZ), 6 * dt), dt)
       const isAfter = z.blowS > 0 || people.some((p) => { const [dx, dz] = [p.x - z.x, p.z - z.z]; const far = Math.hypot(dx, dz); return far < AFTER_R && dx * Math.sin(z.facing) + dz * Math.cos(z.facing) > far * 0.6 })
       z.isAfter = toward(z.isAfter, isAfter ? 1 : 0, 1 - Math.exp(-dt * 6))
+      if (isAfter && this.me && Math.hypot(this.me.x - z.x, this.me.z - z.z) < AFTER_R) this.beset = performance.now()
       z.blowS -= dt
       this.poseZombie(z, speedOf(z, fromX, fromY, fromZ, dt), dt)
       z.barS -= dt

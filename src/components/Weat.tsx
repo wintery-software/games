@@ -39,6 +39,7 @@ import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
+import { refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { HEALTH_MAX, RULES } from '@/weat/day'
 import { gearOf } from '@/weat/gear'
@@ -175,6 +176,8 @@ function Game() {
         moved: (isDark) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
           dark.current?.animate([{ opacity: 1 }, { opacity: isDark ? 1 : 0 }], { duration: isDark ? 0 : DAWN_MS, easing: 'ease-out', fill: 'forwards' })
+          // (A new version: in the dark they are in anyway, through a door or up again.)
+          if (isDark) refreshByItself({ leave: () => made.leave() })
         },
         // (With every frame: written to the bar itself.)
         loading: (share, trouble) => {
@@ -183,6 +186,7 @@ function Game() {
           setTrouble(trouble)
         },
         entered: () => setIsLoading(false),
+        outdated: () => refreshByItself({ isNeeded: true }),
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
@@ -278,10 +282,16 @@ function Game() {
 
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
+  /** Into the dark; over once it is. */
+  const dusk = () => dark.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUSK_MS, easing: 'ease-in-out', fill: 'forwards' }).finished
   const rise = () => {
     setIsRising(true)
-    const dusk = dark.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUSK_MS, easing: 'ease-in-out', fill: 'forwards' })
-    void dusk?.finished.then(() => play?.askRise(), () => {})
+    void dusk()?.then(() => play?.askRise(), () => {})
+  }
+  /** Out of the world, for the page to be refreshed. */
+  const leave = async () => {
+    await dusk()?.catch(() => {})
+    play?.leave()
   }
 
   // The pad.
@@ -410,6 +420,9 @@ function Game() {
     <GameBase
       dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
+      refresh={{ isBusy: () => !play || isLoading || play.isFighting, isEndless: true, leave }}
+      // (Held upright, in the middle of what the small map leaves.)
+      refreshClass="max-sm:pr-[calc(max(4vw,20px,env(safe-area-inset-right))+104px)] landscape-phone:pr-0"
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       top={{ upright: state(true), sideways: state(false) }}
       bottomLeft={pad.bottomLeft && { ...pad.bottomLeft, upright: <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> }}
