@@ -6,7 +6,7 @@ import { nextTip } from '@/weat/tips'
 /** How long each is shown (ms). */
 const TIP_MS = 3000
 
-/** A word on being human (tips.ts), and every three seconds another: the last goes, then the next comes, in the same place. For the screens on which one only waits; `isOne`: for a short one, the same to its end. */
+/** A word on being human (tips.ts), and every three seconds another: the last goes, then the next comes, in the same place. The first is there at once. For the screens on which one only waits; `isOne`: for a short one, the same to its end. */
 export function WeatTip({ className, isOne = false }: { className?: string; isOne?: boolean }) {
   const [[now, was], setTips] = useState<string[]>(() => [nextTip()])
   useEffect(() => {
@@ -21,7 +21,7 @@ export function WeatTip({ className, isOne = false }: { className?: string; isOn
           {was}
         </span>
       )}
-      <span key={now} className="transition-opacity delay-200 duration-500 ease-out starting:opacity-0">
+      <span key={now} className={cn(was && 'transition-opacity delay-200 duration-500 ease-out starting:opacity-0')}>
         {now}
       </span>
     </p>
