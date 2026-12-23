@@ -266,7 +266,7 @@ function MapSection({ play, state, act }: { play: Play; state: State; act: (what
       </div>
       {/* (Lower on a phone held sideways, to leave the panel something to be scrolled by.) */}
       <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-muted landscape-phone:aspect-video">
-        <canvas ref={canvas} aria-label="地图" className="block size-full cursor-crosshair touch-none active:cursor-grabbing" {...hears} />
+        <canvas ref={canvas} aria-label="地图" className="block size-full touch-none" {...hears} />
         <MapButtons {...buttons} size="sm" className="right-2 bottom-2" />
       </div>
       {place && (

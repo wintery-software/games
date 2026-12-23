@@ -9,6 +9,7 @@ import { type Landmark, landmarksOf } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
 import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, type Over, SMALL_BADGE_PX } from '@/weat/mapNames'
 import type { Play, RoomNow } from '@/weat/play'
+import { holdPointer } from '@/weat/pointers'
 import { DRAG_RAD } from '@/weat/turning'
 
 // Weat's map on a canvas: the picture the game keeps of the area (weat/map.ts), with the player on it. The player's maps
@@ -225,7 +226,8 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
 
 /**
  * The map as a sheet, north up at first: dragged by a finger or the mouse's left or middle button, turned by its right one
- * (as the camera is: play.ts), and zoomed by the wheel or by two fingers. `openScale`: how large it is at first (none: as
+ * (as the camera is: play.ts), and zoomed by the wheel or by two fingers. The mouse's pointer is the plain one over it, and
+ * the shut hand only while it is dragged. `openScale`: how large it is at first (none: as
  * large as fills the canvas with the land, round its middle); `onTap`: a tap on the land, with where on the canvas it was;
  * `onHold`: a finger held there, or the mouse's right button clicked. Gives what the canvas hears, what
  * is at a point of it, the way to a place, or (null) to the player, and what its buttons do (MapButtons).
@@ -248,6 +250,14 @@ export function useMapSheet(
   const hold = useRef(0)
   const letGo = () => clearTimeout(hold.current)
   useEffect(() => letGo, [])
+  /** Whether the mouse drags it, moving it or turning it. */
+  const isDragged = useRef(false)
+  const drag = (is: boolean) => {
+    if (isDragged.current === is) return
+    isDragged.current = is
+    holdPointer(is ? 'shut' : null)
+  }
+  useEffect(() => () => drag(false), [])
   /** The right button held: where it was last; it turns the map once it has gone farther than a click does. */
   const right = useRef<{ x: number; y: number; isDrag: boolean } | null>(null)
 
@@ -371,18 +381,21 @@ export function useMapSheet(
         if (held) {
           if (!held.isDrag && Math.hypot(to.x - held.x, to.y - held.y) < DRAG_FROM_PX) return
           if (held.isDrag) turn.current += (held.x - to.x) * DRAG_RAD
+          drag(e.pointerType === 'mouse')
           return void (right.current = { ...to, isDrag: true })
         }
         if (!pointers.has(e.pointerId)) return
         if (tap.current && Math.hypot(to.x - tap.current.x, to.y - tap.current.y) < DRAG_FROM_PX) return
         tap.current = null
         letGo()
+        drag(e.pointerType === 'mouse')
         const was = grip()
         pointers.set(e.pointerId, to)
         const is = grip()
         move(was.x, was.y, is.x, is.y, was.far > 1 ? is.far / was.far : 1)
       },
       onPointerUp: (e: PointerEvent) => {
+        drag(false)
         const click = right.current
         right.current = null
         if (click) return click.isDrag ? undefined : holdAt(click)
@@ -394,6 +407,7 @@ export function useMapSheet(
         if (to) onTap?.(to, at.x, at.y, e.timeStamp)
       },
       onPointerCancel: (e: PointerEvent) => {
+        drag(false)
         right.current = null
         pointers.delete(e.pointerId)
         letGo()
