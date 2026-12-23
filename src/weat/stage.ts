@@ -100,6 +100,8 @@ const CRAWL_LEAN = 1.42
 const CRAWL_H = 0.16
 /** How high the middle of a body that lies is (units). */
 const BODY_T = 0.11
+/** The outline of a thing in a room, in small pixels. */
+const THING_OUTLINE_PX = 1
 const NEAR = 1
 const FAR = 380
 const CAMERA_FAR = 180
@@ -112,6 +114,8 @@ const BEAM_REACH = 22
 const BEAM_RAD = 0.48
 const BEAM = 150
 const FIGURE_LAYER = 2
+/** The things in a room there is something to do with, each by itself: never drawn but for its outline, and met by the pointer. */
+const THING_LAYER = 3
 
 /**
  * A tile's colour or relief: the pixel of it that is met, or, by `soft`, the middle of the four round it that a small
@@ -200,7 +204,7 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][] } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; things: Map<string, { mesh: T.Mesh; box: T.Box3 }> } | null = null
   /** Those that would be, were the camera turned. */
   private round: number[] = []
   private frames = 0
@@ -448,14 +452,59 @@ export class Stage {
     this.sky.group.visible = this.water.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
-    const { inside, walls, lamps } = buildRoom(room.plan, room.slot)
+    const { inside, walls, lamps, things: parts } = buildRoom(room.plan, room.slot)
     const group = new T.Group()
     const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
     for (const { mesh } of outer) mesh.castShadow = false
-    group.add(this.mesh(inside.geometry()), ...outer.map((w) => w.mesh))
+    const all = inside.geometry()
+    const things = new Map([...parts].map(([id, [from, to]]) => {
+      const g = new T.BufferGeometry()
+      g.setAttribute('position', all.attributes.position)
+      g.setDrawRange(from, to - from)
+      const box = new T.Box3()
+      for (let i = from; i < to; i++) box.expandByPoint(new T.Vector3().fromBufferAttribute(all.attributes.position, i))
+      g.boundingBox = box
+      g.boundingSphere = box.getBoundingSphere(new T.Sphere())
+      const mesh = new T.Mesh(g, this.flat)
+      mesh.layers.set(THING_LAYER)
+      mesh.visible = false
+      return [id, { mesh, box }] as const
+    }))
+    group.add(this.mesh(all), ...outer.map((w) => w.mesh), ...[...things.values()].map((t) => t.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, lamps }
+    this.room = { light: room.plan.light, group, walls: outer, lamps, things }
+  }
+  /** The thing in the room, with something to do with it, at a point of the page; or, by a finger, that is not so fine, the nearest no farther off than `slackPx`. */
+  thingAt(px: number, py: number, slackPx = 0): string | null {
+    if (!this.room) return null
+    const { o, d } = this.ray(px, py)
+    const ray = new T.Raycaster(o, d)
+    ray.layers.set(THING_LAYER)
+    let [best, least]: [string | null, number] = [null, Infinity]
+    for (const [id, { mesh }] of this.room.things) {
+      const far = ray.intersectObject(mesh, false)[0]?.distance ?? Infinity
+      if (far < least) [best, least] = [id, far]
+    }
+    if (best || !slackPx) return best
+    least = slackPx
+    for (const id of this.room.things.keys()) {
+      const at = this.thingOnPage(id)!
+      const far = Math.hypot(at.x - px, at.y - py)
+      if (far < least) [best, least] = [id, far]
+    }
+    return best
+  }
+  /** Where the middle of a thing in the room is on the page (px), and the top of it. */
+  thingOnPage(id: string) {
+    const box = this.room?.things.get(id)?.box
+    if (!box) return null
+    const { x, y, z } = box.getCenter(new T.Vector3())
+    return { ...this.toPage(x, y, z), top: this.toPage(x, box.max.y, z).y }
+  }
+  /** The one thing in the room that is outlined. */
+  outlineThing(id: string | null) {
+    for (const [k, { mesh }] of this.room?.things ?? []) mesh.visible = k === id
   }
   private lightRoom({ light, walls, lamps }: NonNullable<Stage['room']>) {
     for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * this.toCamera.x + WALL_WAYS[side][1] * this.toCamera.z > 0
@@ -973,9 +1022,10 @@ export class Stage {
   private reveal() {
     const { isLaid, outline } = this.post.uniforms
     const isOn = this.veil.isOn
-    const isHidden = this.veil.isHidden && !!this.figure
+    const isThing = !!this.room && [...this.room.things.values()].some((t) => t.mesh.visible)
+    const isHidden = isThing || (this.veil.isHidden && !!this.figure)
     isLaid.value = isOn ? 1 : 0
-    outline.value = isHidden ? TUNED.outlinePx : 0
+    outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
     // (The first time for nothing: its shaders are ready when something does.)
     if (!isOn && !isHidden && this.isRevealReady) return
     this.isRevealReady = !!this.figure
@@ -991,9 +1041,9 @@ export class Stage {
       this.isVeil.value = 0
     }
     this.scene.overrideMaterial = this.flat
-    this.camera.layers.set(FIGURE_LAYER)
+    this.camera.layers.set(isThing ? THING_LAYER : FIGURE_LAYER)
     this.gl.setRenderTarget(this.figureTarget)
-    if (this.figure) this.gl.render(this.scene, this.camera)
+    if (isThing || this.figure) this.gl.render(this.scene, this.camera)
     this.scene.overrideMaterial = null
     this.camera.layers.set(0)
     this.scene.background = background

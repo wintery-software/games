@@ -6,6 +6,7 @@ import { keptAside } from './aside'
 import { type CarInfo, makeOf, outOfCar } from './cars'
 import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
+import { doingsOf, type Doing } from './doings'
 import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, restOf, type EffectKind } from './effectKinds'
@@ -26,7 +27,7 @@ import { LandMap, NORTH_TURN } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { LOOKS } from './roomModel'
-import { entryOf, fixtureNear, FLOOR_Y, isLeaving, originOf, roomChunk, slotAt, type Fixture, type RoomPlan } from './rooms'
+import { entryOf, fixtureNear, FLOOR_Y, isLeaving, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { unpackScar, type Scar } from './scar'
 import { wayIn } from './spot'
@@ -43,7 +44,7 @@ import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { /** Never here before. */ isNew: boolean; own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; /** The thing in the room they may use now. */ near: Fixture | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown> }
+export type Shown = { /** Never here before. */ isNew: boolean; own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; /** The thing in the room they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown> }
 export type Hearing = {
   shown: (s: Partial<Shown>) => void
   opened: (o: Opened) => void
@@ -54,6 +55,8 @@ export type Hearing = {
   around: (a: Around) => void
   /** The player is somewhere else at once. */
   moved: () => void
+  /** A thing in the room is put to use, by its id. */
+  using: (thing: string) => void
   /** The player is struck: how much health it took. */
   hurt: (damage: number) => void
   /** The player's stamina, as it changes. */
@@ -140,8 +143,6 @@ const HOP_G = 12
 const HOP_K = 4.5
 /** At a door that has not let them through, it is asked again after so long (ms). */
 const KNOCK_EVERY_MS = 1500
-/** How high the name of a thing in a room is over the floor (m). */
-const LABEL_H = 1.9
 /** Neither day birds nor owls are heard in a room: the light between day and night (hear.ts). */
 const INDOOR_DAY = 0.45
 /** Thrown by a car, one slows so soon (1/s), is off the ground so fast (m/s), and has no way of their own while faster than this (m/s). */
@@ -190,6 +191,14 @@ const LEAP_K = 18
 const MOVE_BUTTON = 2
 const TURN_BUTTON = 4
 const DRAG_RAD = 0.005
+/** A press that moves no farther than this is one on what is under it, not a drag (px): the mouse's, and a finger's; and a finger beside a thing by so much means it. */
+const CLICK_PX = 5
+const TAP_PX = 14
+const THING_SLACK_PX = 26
+/** A thing's menu and its panel keep so far in from the edges of the screen (px). */
+const PIN_IN_PX = 10
+/** A point on the way to a thing is come to within this (m). */
+const CAME_R = 0.25
 /** How soon the camera, moved aside, is back at the player once they go on (1/s): a spring that does not swing. */
 const BACK_K = 9
 
@@ -223,7 +232,14 @@ export class Play {
   private doors: Door[] = []
   private room: (NonNullable<Inside['room']> & { plan: RoomPlan }) | null = null
   private near: Fixture | null = null
-  private nearLabel: HTMLElement | null = null
+  /** The one under the mouse, whether near or not; the one that is lit and named, and its name; and the one whose menu is open. */
+  private pointed: Fixture | null = null
+  private lit: Fixture | null = null
+  private litName: HTMLElement | null = null
+  private litKey: HTMLElement | null = null
+  private menu: Fixture | null = null
+  /** What stands on the page at a thing in the room, and where it was put last (px). */
+  private pins = new Map<HTMLElement, { thing: string; x: number; y: number }>()
   private wayOut: HTMLElement | null = null
   /** The door they are at, and when it was last asked to let them through (ms): not again and again while they stand in it. */
   private door: Door | null = null
@@ -282,6 +298,8 @@ export class Play {
   /** Two fingers on the world; or the mouse dragging it: where it was last. */
   private fingers: Fingers | null = null
   private drag: { x: number; y: number } | null = null
+  /** A press on the world that is, unless it moves, one on the thing in the room under it. */
+  private click: { x: number; y: number; isTouch: boolean } | null = null
   /** How far from the player the camera has been moved to look elsewhere; whether it is on its way back. */
   private aside = { x: 0, z: 0 }
   private isBack = false
@@ -292,8 +310,8 @@ export class Play {
   private zoom = 1
   /** The zoom out on the land, kept while in a room. */
   private zoomOut = 1
-  /** A code stone too far off to open: walked to first. */
-  private errand: { aim: Aim; hand: Item; stuckS: number } | null = null
+  /** A code stone too far off to open, or a thing in the room something is to be done with: walked to first. */
+  private errand: { aim: Aim; hand: Item; stuckS: number } | { thing: Fixture; doing: Doing; way: { x: number; z: number }[]; stuckS: number } | null = null
   private isDrawn = false
   private redS = 0
   /** Fallen: seen as falling.ts says, until they are up again; from what zoom, and turned how far. */
@@ -683,7 +701,7 @@ export class Play {
     this.errand = this.press = this.fingers = this.drag = null
     this.isBack = true
     // Nothing is at hand any more, no door is asked of, no gun is being filled.
-    this.setNear(null)
+    this.leaveThings()
     this.door = null
     this.hears.shown({ claims: null })
     this.hears.reload(0)
@@ -732,7 +750,7 @@ export class Play {
     this.shows = {}
     this.wayOut?.remove()
     this.wayOut = this.room && this.word(NAME, '出口')
-    this.setNear(null)
+    this.leaveThings()
     this.hears.shown({ claims: null, shows: this.shows })
   }
   private roomSquare(c: number) {
@@ -742,9 +760,100 @@ export class Play {
   private setNear(near: Fixture | null) {
     if (this.near === near) return
     this.near = near
-    this.nearLabel?.remove()
-    this.nearLabel = near?.name ? this.word(NAME, near.name) : null
     this.hears.shown({ near })
+  }
+  private leaveThings() {
+    this.setNear(null)
+    this.setMenu(null)
+    this.setLit(null)
+    this.pointed = this.click = null
+    this.stage.canvas.style.cursor = ''
+  }
+  private setMenu(menu: Fixture | null) {
+    if (this.menu === menu) return
+    this.menu = menu
+    this.hears.shown({ menu })
+  }
+  closeMenu() {
+    this.setMenu(null)
+  }
+  /** Which thing is lit and named: the one whose menu is open, or they are on their way to, or point at; else the one at hand. */
+  private light(plan: RoomPlan) {
+    const { hover } = this
+    const id = hover && !this.drag ? this.stage.thingAt(hover.x, hover.y) : null
+    this.pointed = plan.fixtures.find((f) => f.id === id) ?? null
+    this.stage.canvas.style.cursor = this.pointed ? 'pointer' : ''
+    const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
+    this.setLit(this.menu ?? errand ?? this.pointed ?? this.near)
+    const at = this.lit && this.stage.thingOnPage(this.lit.id)
+    if (at && this.litName) this.putWord(this.litName, at.x, at.top - NAME_OVER_PX)
+    if (this.litKey) this.litKey.hidden = this.lit !== this.near || !!this.menu
+    for (const [e, pin] of this.pins) this.putPin(e, pin)
+  }
+  private setLit(lit: Fixture | null) {
+    if (this.lit === lit) return
+    this.lit = lit
+    this.stage.outlineThing(lit?.id ?? null)
+    this.litName?.remove()
+    this.litName = this.litKey = null
+    if (!lit?.name) return
+    this.litName = this.word(NAME, lit.name)
+    this.litKey = document.createElement('kbd')
+    this.litKey.className = KEY
+    this.litKey.textContent = 'F'
+    this.litName.append(this.litKey)
+  }
+  /** Keeps something of the page at the middle of a thing in the room, all of it on the screen; until the answer is called. */
+  pin(e: HTMLElement, thing: string) {
+    const pin = { thing, x: 0, y: 0 }
+    this.pins.set(e, pin)
+    this.putPin(e, pin)
+    return () => void this.pins.delete(e)
+  }
+  private putPin(e: HTMLElement, pin: { thing: string; x: number; y: number }) {
+    const at = this.stage.thingOnPage(pin.thing)
+    if (!at) return
+    const { clientWidth, clientHeight } = this.words
+    // (How far what is in it reaches from it, each way.)
+    const parts = [...e.children].map((c) => c.getBoundingClientRect())
+    const reach = (k: 'left' | 'top' | 'right' | 'bottom', from: number) => Math.max(0, ...parts.map((p) => (k === 'left' || k === 'top' ? from - p[k] : p[k] - from)))
+    const keep = (v: number, low: number, high: number, size: number) => Math.max(low + PIN_IN_PX, Math.min(size - high - PIN_IN_PX, v))
+    const x = keep(at.x, reach('left', pin.x), reach('right', pin.x), clientWidth)
+    const y = keep(at.y, reach('top', pin.y), reach('bottom', pin.y), clientHeight)
+    Object.assign(pin, { x, y })
+    e.style.transform = `translate(${x}px, ${y}px)`
+  }
+  /** What there is to do with a thing in the room. */
+  doingsWith(thing: Fixture): readonly Doing[] {
+    return this.room ? doingsOf(thing, this.room.plan) : []
+  }
+  /** The thing at hand put to use: what there is to do with it done, or its menu opened; with its menu open, the first of it. */
+  useNear() {
+    const thing = this.menu ?? this.near
+    if (!thing || !this.room || this.fallen) return
+    const doings = this.doingsWith(thing)
+    if (this.menu || doings.length === 1) this.do(thing, doings[0])
+    else this.setMenu(thing)
+  }
+  /** Something done with a thing in the room; from too far off, they walk to it first. */
+  do(thing: Fixture, doing: Doing) {
+    this.setMenu(null)
+    if (!this.room || !this.me || this.fallen) return
+    if (this.near?.id === thing.id) return this.doNow(thing, doing)
+    const way = wayToThing(this.room.plan, this.room.slot, this.me, thing)
+    if (way) this.errand = { thing, doing, way, stuckS: 0 }
+  }
+  private doNow(thing: Fixture, { ask }: Doing) {
+    const me = this.me!
+    const o = originOf(this.room!.slot)
+    me.facing = Math.atan2(o.x + thing.x + thing.w / 2 - me.x, o.z + thing.z + thing.d / 2 - me.z)
+    this.askThing(thing.id, ask)
+    this.hears.using(thing.id)
+  }
+  /** A press on a point of the page that did not move: the menu of the thing there; on none, an open one is shut. */
+  private pressThing({ x, y, isTouch }: { x: number; y: number; isTouch: boolean }) {
+    const id = this.fallen ? null : this.stage.thingAt(x, y, isTouch ? THING_SLACK_PX : 0)
+    this.setMenu(this.room?.plan.fixtures.find((f) => f.id === id) ?? null)
   }
   /** At a door, in it; at the way out, out of it; and what in the room is at hand. */
   private turnDoors(now: number) {
@@ -759,8 +868,6 @@ export class Play {
       const { plan, slot } = this.room
       if (isLeaving(plan, slot, me)) knock('leave')
       this.setNear(fixtureNear(plan, slot, me))
-      const o = originOf(slot)
-      if (this.near && this.nearLabel) this.setWord(this.nearLabel, o.x + this.near.x + this.near.w / 2, FLOOR_Y + LABEL_H, o.z + this.near.z + this.near.d / 2)
       const { x, z, facing } = entryOf(plan, slot)
       if (this.wayOut) this.setWord(this.wayOut, x - Math.sin(facing) * 1.2, FLOOR_Y + 0.5, z - Math.cos(facing) * 1.2)
       return
@@ -1137,9 +1244,10 @@ export class Play {
   letGo = () => {
     this.keys.clear()
     this.letCameraGo()
-    this.press = null
+    this.press = this.click = null
     this.isAttacking = false
     this.pointers.clear()
+    this.setMenu(null)
   }
 
   private onKey = (e: KeyboardEvent) => {
@@ -1164,19 +1272,30 @@ export class Play {
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()]
       this.fingers = new Fingers(a, b)
-      this.press = null
+      this.press = this.click = null
       return
     }
+    // On a thing in the room a finger presses that, unless one of them stands there; so does the mouse where none ever does. Beside an open menu a press only shuts it.
+    const isThing = !!this.room && (isTouch ? !(this.me && this.meant({ x, y }, 0)) : this.room.plan.isSafe) && !!this.stage.thingAt(x, y, isTouch ? THING_SLACK_PX : 0)
+    if (this.menu || isThing) return void (this.click = { x, y, isTouch })
     this.press = { id, x, y, at: performance.now(), isHeld: !isTouch, isTouch, hand: this.hand, doneAt: 0 }
     this.tapped = null
     if (!isTouch) this.act(performance.now())
   }
-  /** Another of the mouse's buttons than the left is pressed. */
-  dragFrom(x: number, y: number) {
-    if (!this.fallen) this.drag = { x, y }
+  /** Another of the mouse's buttons than the left is pressed; `isRight`: the right one, that means the thing under it unless it is dragged. */
+  dragFrom(x: number, y: number, isRight: boolean) {
+    if (this.fallen) return
+    this.drag = { x, y }
+    if (isRight) this.click = { x, y, isTouch: false }
   }
   /** `buttons`: the mouse's, held. */
   pointerMove(id: number, x: number, y: number, isTouch: boolean, buttons = 0) {
+    if (this.click) {
+      if (!isTouch) this.hover = { x, y }
+      if (Math.hypot(x - this.click.x, y - this.click.y) <= (isTouch ? TAP_PX : CLICK_PX)) return
+      this.click = null
+      if (this.drag) this.drag = { x, y }
+    }
     if (!isTouch) {
       if (this.drag && buttons & MOVE_BUTTON) this.moveCamera(x - this.drag.x, y - this.drag.y)
       else if (this.drag && buttons & TURN_BUTTON) this.stage.turning.by((this.drag.x - x) * DRAG_RAD)
@@ -1198,6 +1317,10 @@ export class Play {
   pointerUp(id: number, isCancelled = false) {
     this.pointers.delete(id)
     if (this.drag || (this.fingers && this.pointers.size < 2)) this.letCameraGo()
+    if (this.click) {
+      if (!isCancelled) this.pressThing(this.click)
+      this.click = null
+    }
     if (this.press?.id !== id) return
     if (isCancelled) return void (this.press = null)
     // A finger puts or throws a thing where it is lifted, having seen it there; it digs as it rests.
@@ -1367,8 +1490,8 @@ export class Play {
     this.sound('reload', p.x, p.y, p.z)
     if (isMe) (this.loadedAt = performance.now() + n.s * 1000), this.hears.reload(n.s)
   }
-  /** The way to strike: at the zombie the pointer is on or by, or over the ground it is on; or, with no point, at the nearest in reach. */
-  private wayTo(point: { x: number; y: number } | null, reach: number) {
+  /** The zombie the pointer is on or by; or, with no point, the nearest in reach. */
+  private meant(point: { x: number; y: number } | null, reach: number) {
     const me = this.me!
     let best: ZombieHere | null = null
     let near = point ? MEANT_PX : reach + MEANT_R
@@ -1379,6 +1502,12 @@ export class Play {
       const off = p ? Math.hypot(p.x - point.x, p.y - point.y) : far
       if (off < near) (near = off), (best = z)
     }
+    return best
+  }
+  /** The way to strike: at the zombie the pointer is on or by, or over the ground it is on; or, with no point, at the nearest in reach. */
+  private wayTo(point: { x: number; y: number } | null, reach: number) {
+    const me = this.me!
+    const best = this.meant(point, reach)
     if (best) return Math.atan2(best.x - me.x, best.z - me.z)
     if (!point) return null
     const { o, d } = this.stage.ray(point.x, point.y)
@@ -1531,15 +1660,27 @@ export class Play {
     if (push > 1) (dx /= push), (dz /= push)
     if (this.errand && !push) {
       const e = this.errand
-      const p = this.placeOf(e.aim)
-      const [ex, ez] = [p.x + 0.5 - me.x, p.z + 0.5 - me.z]
-      const far = Math.hypot(ex, ez)
-      if (this.isNear(e.aim, e.hand)) {
-        this.errand = null
-        this.use(e.aim, e.hand, true)
-      } else if (far < 0.4 || e.stuckS > STUCK_S) this.errand = null
-      else [dx, dz] = [ex / far, ez / far]
+      if ('thing' in e) {
+        while (e.way.length && Math.hypot(e.way[0].x - me.x, e.way[0].z - me.z) < CAME_R) e.way.shift()
+        if (this.near?.id === e.thing.id && e.way.length < 2) (this.errand = null), this.doNow(e.thing, e.doing)
+        else if (!e.way.length || e.stuckS > STUCK_S) this.errand = null
+        else {
+          const [ex, ez] = [e.way[0].x - me.x, e.way[0].z - me.z]
+          const far = Math.hypot(ex, ez)
+          ;[dx, dz] = [ex / far, ez / far]
+        }
+      } else {
+        const p = this.placeOf(e.aim)
+        const [ex, ez] = [p.x + 0.5 - me.x, p.z + 0.5 - me.z]
+        const far = Math.hypot(ex, ez)
+        if (this.isNear(e.aim, e.hand)) {
+          this.errand = null
+          this.use(e.aim, e.hand, true)
+        } else if (far < 0.4 || e.stuckS > STUCK_S) this.errand = null
+        else [dx, dz] = [ex / far, ez / far]
+      }
     }
+    if (push) this.setMenu(null)
     if (Math.hypot(this.thrown.x, this.thrown.z) > THROWN_V_MIN) (dx = 0), (dz = 0)
     const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
@@ -1614,6 +1755,7 @@ export class Play {
     }
 
     if (!isStill) this.turnDoors(now)
+    if (this.room && !isFallen) this.light(this.room.plan)
 
     // Everyone and everything else.
     const near = 1 - Math.exp(-dt * 12)
@@ -1949,6 +2091,11 @@ export class Play {
 
   private setWord(e: HTMLElement, x: number, y: number, z: number) {
     const p = this.stage.toPage(x, y, z)
+    this.putWord(e, p.x, p.y)
+  }
+  /** At a point of the page: over it. */
+  private putWord(e: HTMLElement, x: number, y: number) {
+    const p = { x, y }
     e.style.visibility = p.x < -80 || p.y < -40 || p.x > this.words.clientWidth + 80 || p.y > this.words.clientHeight + 40 ? 'hidden' : 'visible'
     e.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`
   }
@@ -1976,6 +2123,9 @@ export function causeText({ what, by, kind, effect }: Cause, id: string, me?: st
   return whose ? `被${whose}的炸弹炸倒` : '被炸弹炸倒'
 }
 
+/** How far over a thing its name is (px); and in it the key that uses it, where there is a keyboard. */
+const NAME_OVER_PX = 6
+const KEY = 'ml-1.5 hidden rounded-[4px] bg-white/25 px-1 font-sans text-[11px] font-semibold group-data-keyed/words:inline-block'
 const NAME = 'rounded-full bg-slate-950/55 px-2 py-0.5 text-[12px] leading-4 text-white'
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#450a0a]'
