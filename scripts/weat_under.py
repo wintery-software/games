@@ -294,8 +294,7 @@ def wall(fine, r, run, toned, ways):
     place = lambda o: lambda u, v: (at(u, o)[0], v, at(u, o)[1])
     out = (nx, 0, nz)
     # Where the way under the tracks comes out through it.
-    is_portal = r['name'] == 'court' and abs(ux) > 0.9 and min(at(0)[0], at(l)[0]) < WEST + 0.1 and max(at(0)[0], at(l)[0]) > EAST - 0.1
-    if r['name'] == 'court' and abs(ux) > 0.9 and any(ways[int(at(u, -0.8)[0]), int(at(u, -0.8)[1])] for u in np.linspace(0.1, l - 0.1, 5)): is_portal = True
+    is_portal = r['name'] == 'court' and abs(ux) > 0.9 and any(ways[int(at(u, -0.8)[0]), int(at(u, -0.8)[1])] for u in np.linspace(0.1, l - 0.1, 9))
     middle = ((WEST + EAST) / 2 - ax) / ux if abs(ux) > 0.5 else 0
     if is_portal:
         hole = arch(middle, 2.5, 13.6, 14.85)
