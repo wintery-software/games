@@ -2,6 +2,7 @@
 // round its place in the pack (components/WeatPack.tsx).
 
 import { cn } from 'cn'
+import { GROUND } from './style'
 
 /** The ring in its own box: what is gone of the time lies over the whole of it. (`pathLength` 1: a share is a length.) */
 export const RING = { viewBox: '0 0 40 40', r: 17.5, width: 3.5 }
@@ -19,7 +20,7 @@ export function goRound(arc: SVGCircleElement, s: number, goneS = 0) {
 /** One over someone, round a picture of what they use, put in `e`; and what ends it: closed as it is done, or broken off. */
 export function ringIn(e: HTMLElement, picture: string, s: number, goneS = 0) {
   const box = document.createElement('div')
-  box.className = 'relative grid size-10 place-items-center rounded-full bg-slate-950/60'
+  box.className = `relative grid size-10 place-items-center rounded-full ${GROUND}`
   const img = document.createElement('img')
   img.src = picture
   img.alt = ''

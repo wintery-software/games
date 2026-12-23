@@ -8,6 +8,7 @@ import { clockText, Details, type FactRow } from '@/components/WeatDetails'
 import { effectIcon } from '@/weat/effectIcons'
 import { effectOf, EFFECT_KINDS, shareLeft, type EffectKind, type Effects, type Spans } from '@/weat/effectKinds'
 import { GEAR_KINDS, gearOf } from '@/weat/gear'
+import { MARK } from '@/weat/style'
 
 // What the player is under, on the screen: a picture for each (weat/effectIcons.ts), what is left of its time a shade
 // over it that a hand sweeps away clockwise, as over a skill that is not ready; all else is in its tip.
@@ -58,13 +59,13 @@ function EffectIcon({ kind, left, span, side }: { kind: EffectKind; left: number
   return (
     <Tip side={side} content={<Details name={name} facts={factsOf(kind, left)} />}>
       {/* (The button is larger than its picture, for a finger.) */}
-      <GlassButton size="lg" aria-label={name} className="w-11 rounded-xl bg-transparent !px-0 hover:bg-transparent aria-expanded:bg-transparent">
+      <GlassButton size="lg" aria-label={name} className="w-11 bg-transparent !px-0 hover:bg-transparent aria-expanded:bg-transparent">
         <span className={cn('relative size-9 rounded-lg ring-[1.5px]', isGood ? 'ring-emerald-400' : 'ring-red-400')}>
           <img src={effectIcon(kind)} alt="" draggable={false} className="pointer-events-none size-full rounded-[inherit]" />
           {share !== null && <span className="absolute inset-0 rounded-[inherit]" style={{ background: sweep(share) }} />}
           {/* It does not go by itself: it must be treated. */}
           {share === null && (
-            <span className="absolute -right-1.5 -bottom-1.5 grid size-4 place-items-center rounded-full bg-red-600 text-white">
+            <span className={cn(MARK, 'absolute -right-1 -bottom-1 grid size-4 place-items-center bg-red-600 text-white')}>
               <HugeiconsIcon icon={Add01Icon} strokeWidth={4} className="size-3" />
             </span>
           )}
