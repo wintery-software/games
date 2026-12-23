@@ -66,7 +66,7 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
         {shown.map((i) => {
           const s = pack[i]
           const place: Place = name === 'store' ? `store${i}` : i
-          return <Slot key={i} {...{ stack: s, i, place, pictureOf }} isNumbered={false} isOn={!!s && at?.in === name && at.i === i} isDragged={drag.from === place} isUnder={drag.under === place} isInFridge={isFridge && name === 'store'} onPick={() => setAt({ in: name, i })} />
+          return <Slot key={i} {...{ stack: s, i, place, pictureOf }} isNumbered={false} isOn={!!s && at?.in === name && at.i === i} drag={drag} isInFridge={isFridge && name === 'store'} onPick={() => setAt({ in: name, i })} />
         })}
       </GlassButtonGroup>
     </section>
