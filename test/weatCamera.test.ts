@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+
+import { Fingers } from '../src/weat/fingers'
+import { turned } from '../src/weat/geo'
+import { NORTH_UP } from '../src/weat/map'
+import { Turning } from '../src/weat/turning'
+
+const DEG = Math.PI / 180
+const run = (t: Turning, s: number, keys = 0) => {
+  for (let i = 0; i < s * 60; i++) t.step(1 / 60, keys)
+}
+
+describe('the camera turning', () => {
+  it('turns as long as a key is held, and stays where it is let go', () => {
+    const t = new Turning()
+    run(t, 0.5, 1)
+    run(t, 0.5)
+    const at = t.at
+    expect(at).toBeGreaterThan(40 * DEG)
+    run(t, 1)
+    expect(t.at).toBe(at)
+  })
+  it('goes as far as it is dragged', () => {
+    const t = new Turning()
+    t.by(1)
+    run(t, 1)
+    t.letGo()
+    run(t, 1)
+    expect(t.at).toBeCloseTo(1, 3)
+  })
+  it('settles on a quarter turn it is let go near, but not on the one it has just left', () => {
+    const t = new Turning()
+    t.by(88 * DEG)
+    t.letGo()
+    run(t, 1)
+    expect(t.at).toBeCloseTo(90 * DEG, 6)
+    t.by(2 * DEG)
+    t.letGo()
+    run(t, 1)
+    expect(t.at).toBeCloseTo(92 * DEG, 6)
+  })
+  it('faces a way the short way round, with no jump', () => {
+    const t = new Turning()
+    t.by(350 * DEG)
+    t.letGo()
+    run(t, 1)
+    t.face(0)
+    let most = 0
+    for (let i = 0; i < 90; i++) {
+      const was = t.at
+      t.step(1 / 60, 0)
+      most = Math.max(most, Math.abs(t.at - was))
+    }
+    expect(t.at).toBeCloseTo(360 * DEG, 6)
+    expect(most).toBeLessThan(2 * DEG)
+  })
+  it('has the north up, facing it', () => {
+    const [x, z] = turned(0, -1)
+    expect(-Math.sin(NORTH_UP)).toBeCloseTo(x, 9)
+    expect(-Math.cos(NORTH_UP)).toBeCloseTo(z, 9)
+  })
+})
+
+describe('two fingers', () => {
+  /** Two fingers `far` apart, lying `way` round (rad), about (x, y). */
+  const at = (far: number, way: number, x = 200, y = 400) => [-1, 1].map((k) => ({ x: x + (k * far * Math.cos(way)) / 2, y: y + (k * far * Math.sin(way)) / 2 })) as [{ x: number; y: number }, { x: number; y: number }]
+  const go = (path: (k: number) => ReturnType<typeof at>) => {
+    const f = new Fingers(...path(0))
+    const sum = { zoom: 1, turn: 0, x: 0, y: 0 }
+    for (let i = 1; i <= 40; i++) {
+      const did = f.move(...path(i / 40))
+      sum.zoom *= did.zoom
+      sum.turn += did.turn
+      sum.x += did.x
+      sum.y += did.y
+    }
+    return sum
+  }
+  it('zoom, and do nothing else, though they go round a little', () => {
+    const did = go((k) => at(120 + 120 * k, 0.1 * k, 200 + 8 * k))
+    expect(did.zoom).toBeGreaterThan(1.7)
+    expect(did).toMatchObject({ turn: 0, x: 0, y: 0 })
+  })
+  it('turn, and do nothing else, though they come a little apart', () => {
+    const did = go((k) => at(200 + 12 * k, 1.2 * k))
+    expect(did.turn).toBeGreaterThan(1)
+    expect(did).toMatchObject({ zoom: 1, x: 0, y: 0 })
+  })
+  it('move, and do nothing else', () => {
+    const did = go((k) => at(160 + 5 * k, 0.05 * k, 200 + 90 * k, 400 - 60 * k))
+    expect(did.x).toBeGreaterThan(70)
+    expect(did.y).toBeLessThan(-45)
+    expect(did).toMatchObject({ zoom: 1, turn: 0 })
+  })
+  it('turn the short way over the half turn', () => {
+    expect(go((k) => at(200, Math.PI - 0.5 + k)).turn).toBeCloseTo(1, 0)
+  })
+})

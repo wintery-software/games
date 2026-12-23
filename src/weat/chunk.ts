@@ -10,12 +10,13 @@ import { fbm, hash, noise, type Line } from './land'
 import { buildCell, Builder, hasModel } from './model'
 import { tileAt, tileOf, TILE_VARIANTS } from './tiles'
 
-/** The sides the camera or the sun can see: up, to its lower right, to its lower left, and the sun's own. */
+/** The sides that can be seen: up, and the four round. (Never the one below.) */
 const SIDES = [
   { n: [0, 1, 0], at: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]] },
   { n: [1, 0, 0], at: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
   { n: [0, 0, 1], at: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
   { n: [-1, 0, 0], at: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
+  { n: [0, 0, -1], at: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
 ] as const
 const UV = [[0, 0], [1, 0], [1, 1], [0, 1]]
 /** The land's colours are kept over this, to go a little over 1 (the material's own colour puts it back: stage.ts). */
@@ -70,7 +71,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = []): 
         }
         const high = isTiledSlab(cell) ? 0.5 : 1
         const above = get(x, y + 1, z)
-        for (let s = 0; s < 4; s++) {
+        for (let s = 0; s < SIDES.length; s++) {
           const side = SIDES[s]
           const beside = s ? get(x + side.n[0], y, z + side.n[2]) : above
           if (s || high === 1 ? isCube(beside) || ((!s || high < 1) && isTiledSlab(beside)) : false) continue

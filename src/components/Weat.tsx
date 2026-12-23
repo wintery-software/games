@@ -378,12 +378,13 @@ export default function Weat() {
         ref={box}
         className="fixed inset-0 touch-none overflow-hidden bg-[#0f1720] select-none"
         onPointerDown={(e) => {
-          if (e.button) return
           e.currentTarget.setPointerCapture(e.pointerId)
+          // (The others move the camera as they are dragged: play.ts.)
+          if (e.button) return play?.dragFrom(...pointOf(e))
           ;(document.activeElement as HTMLElement | null)?.blur?.()
           play?.pointerDown(e.pointerId, ...pointOf(e), isTouch(e))
         }}
-        onPointerMove={(e) => play?.pointerMove(e.pointerId, ...pointOf(e), isTouch(e))}
+        onPointerMove={(e) => play?.pointerMove(e.pointerId, ...pointOf(e), isTouch(e), e.buttons)}
         onPointerUp={(e) => play?.pointerUp(e.pointerId)}
         onPointerCancel={(e) => play?.pointerUp(e.pointerId, true)}
         onPointerLeave={() => play?.pointerOut()}
@@ -408,6 +409,7 @@ export default function Weat() {
           play={play}
           className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 size-40 max-sm:size-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+96px+12px)] landscape-phone:size-24"
           onOpen={() => setIsMapOpen(true)}
+          onNorth={() => play.faceNorth()}
         />
       )}
       <GlassDialog open={isMapOpen} onOpenChange={setIsMapOpen}>
@@ -533,6 +535,8 @@ const KEYS = [
   ['背包', 'B'],
   ['地图', 'M'],
   ['缩放', '鼠标滚轮'],
+  ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
+  ['移动镜头', '按住鼠标右键拖动'],
   ['代码碑', '点按'],
 ] as const
 const TOUCHES = [
@@ -541,6 +545,8 @@ const TOUCHES = [
   ['选取道具', '点按道具栏'],
   ['使用道具', '点按或按住画面'],
   ['缩放', '双指张开或捏合'],
+  ['旋转镜头', '双指转动'],
+  ['移动镜头', '双指同向拖动'],
   ['地图', '点按右上角小地图'],
   ['代码碑', '点按'],
 ] as const
