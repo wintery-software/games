@@ -372,14 +372,13 @@ export default function Weat() {
         ref={box}
         className="fixed inset-0 touch-none overflow-hidden bg-[#0f1720] select-none"
         onPointerDown={(e) => {
-          // (The right button turns the camera as it is dragged: play.ts.)
-          if (e.button === 2) e.currentTarget.setPointerCapture(e.pointerId)
-          if (e.button) return
           e.currentTarget.setPointerCapture(e.pointerId)
+          // (The others move the camera as they are dragged: play.ts.)
+          if (e.button) return
           ;(document.activeElement as HTMLElement | null)?.blur?.()
           play?.pointerDown(e.pointerId, ...pointOf(e), isTouch(e))
         }}
-        onPointerMove={(e) => play?.pointerMove(e.pointerId, ...pointOf(e), isTouch(e), !isTouch(e) && !!(e.buttons & 2))}
+        onPointerMove={(e) => play?.pointerMove(e.pointerId, ...pointOf(e), isTouch(e), e.buttons)}
         onPointerUp={(e) => play?.pointerUp(e.pointerId)}
         onPointerCancel={(e) => play?.pointerUp(e.pointerId, true)}
         onPointerLeave={() => play?.pointerOut()}
@@ -516,7 +515,8 @@ const KEYS = [
   ['使用道具', '鼠标左键'],
   ['背包', 'B'],
   ['缩放', '鼠标滚轮'],
-  ['旋转镜头', '按住 Q 或 E，或按住右键拖动'],
+  ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
+  ['移动镜头', '按住鼠标右键拖动'],
   ['代码碑', '点按'],
 ] as const
 const TOUCHES = [
@@ -526,6 +526,7 @@ const TOUCHES = [
   ['使用道具', '点按或按住画面'],
   ['缩放', '双指张开或捏合'],
   ['旋转镜头', '双指转动'],
+  ['移动镜头', '双指同向拖动'],
   ['代码碑', '点按'],
 ] as const
 

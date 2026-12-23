@@ -564,6 +564,11 @@ export class Stage {
     this.shake = Math.min(1, this.shake + k)
   }
 
+  /** How far over level ground so much of the page is (px, right and down). */
+  overGround(x: number, y: number) {
+    const [across, near] = [x, y / Math.sin(RAISED)].map((v) => (v * this.dpr) / this.scale / this.unit)
+    return { x: this.right.x * across - this.right.z * near, z: this.right.z * across + this.right.x * near }
+  }
   /** Where a point of the world is on the page (px from the canvas's box). */
   toPage(x: number, y: number, z: number) {
     const v = new T.Vector3(x, y, z).project(this.camera)

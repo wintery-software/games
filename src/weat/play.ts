@@ -5,6 +5,7 @@
 import type { Cause, DevAsk, FromWorld, Life, News, Own, TabletInfo, ToWorld } from './net'
 import { OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
+import { Fingers } from './fingers'
 import { chunkOf, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, isInside, placeOf, SIZE, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
 import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, treeOf, type Facing, type Shape } from './kinds'
@@ -85,13 +86,13 @@ const LEAP_K = 18
 const STEP_L = 0.43
 const STEP_K = 0.16
 
-/** How far a drag of the right button turns the camera (rad for each pixel). */
+/** The mouse's buttons that move the camera and turn it as they are dragged (`PointerEvent.buttons`), and how far a drag turns it (rad for each pixel). */
+const MOVE_BUTTON = 2
+const TURN_BUTTON = 4
 const DRAG_RAD = 0.005
-/** How far two fingers go round (px, each along its way) before they turn the camera, and before they do once they zoom; and how much nearer or farther apart they come before they zoom, once they turn it (a share). */
-const TWIST_PX = 14
-const TWIST_ZOOMING_PX = 24
-const ZOOMING_SHARE = 0.05
-const ZOOM_TURNING_SHARE = 0.12
+/** How far from the player the camera may be moved (units), and how soon it is back at them once they go on (1/s): a spring that does not swing. */
+const ASIDE_MAX = 90
+const BACK_K = 9
 
 /** The shapes with no front: a material's facing is its look (tiles.ts), the first as it is put down. */
 const UNTURNED: Shape[] = ['block', 'slab', 'pillar']
@@ -152,10 +153,13 @@ export class Play {
   private leap = 0
   private pointers = new Map<number, { x: number; y: number }>()
   private press: { id: number; x: number; y: number; at: number; isHeld: boolean; isTouch: boolean; hand: Item; doneAt: number } | null = null
-  /** Two fingers: how far apart they were and at what zoom, which way they lay last, how far round they have gone since, and what they do. */
-  private pinch: { far: number; zoom: number; way: number; gone: number; isTurning: boolean; isZooming: boolean } | null = null
-  /** Where the mouse was last, its right button held. */
-  private dragX: number | null = null
+  /** Two fingers on the world; or the mouse dragging it: where it was last. */
+  private fingers: Fingers | null = null
+  private drag: { x: number; y: number } | null = null
+  /** How far from the player the camera has been moved to look elsewhere; whether it is on its way back. */
+  private aside = { x: 0, z: 0 }
+  private isBack = false
+  private asideV = { x: 0, z: 0 }
   /** What a finger's tap has just done, still framed. */
   private tapped: { frame: NonNullable<Parameters<Stage['frame']>[0]>; until: number } | null = null
   private hover: { x: number; y: number } | null = null
@@ -538,10 +542,25 @@ export class Play {
   faceNorth() {
     this.stage.turning.face(NORTH_TURN)
   }
+  /** Moves the camera to look elsewhere: the ground goes along with a drag so far (px). */
+  private moveCamera(x: number, y: number) {
+    if (!x && !y) return
+    const by = this.stage.overGround(x, y)
+    this.aside = { x: this.aside.x - by.x, z: this.aside.z - by.z }
+    const k = Math.min(1, ASIDE_MAX / Math.hypot(this.aside.x, this.aside.z))
+    // (Nor off the edge of the land.)
+    const keep = (v: number, from: number) => Math.max(0, Math.min(SIZE, from + v * k)) - from
+    this.aside = { x: keep(this.aside.x, this.seen.x), z: keep(this.aside.z, this.seen.z) }
+    this.isBack = false
+    this.asideV = { x: 0, z: 0 }
+  }
+  private letCameraGo() {
+    this.fingers = this.drag = null
+    this.stage.turning.letGo()
+  }
   letGo = () => {
     this.keys.clear()
-    this.pinch = this.dragX = null
-    this.stage.turning.letGo()
+    this.letCameraGo()
     this.press = null
     this.pointers.clear()
   }
@@ -566,9 +585,8 @@ export class Play {
   pointerDown(id: number, x: number, y: number, isTouch: boolean) {
     this.pointers.set(id, { x, y })
     if (this.pointers.size === 2) {
-      // Two fingers: nearer or farther, and round.
       const [a, b] = [...this.pointers.values()]
-      this.pinch = { far: Math.hypot(a.x - b.x, a.y - b.y), zoom: this.zoom, way: Math.atan2(b.y - a.y, b.x - a.x), gone: 0, isTurning: false, isZooming: false }
+      this.fingers = new Fingers(a, b)
       this.press = null
       return
     }
@@ -576,37 +594,29 @@ export class Play {
     this.tapped = null
     if (!isTouch) this.act(performance.now())
   }
-  /** `isDrag`: the mouse's right button is held, which turns the camera. */
-  pointerMove(id: number, x: number, y: number, isTouch: boolean, isDrag = false) {
-    if (isDrag && this.dragX !== null) this.stage.turning.by((this.dragX - x) * DRAG_RAD)
-    if (!isDrag && this.dragX !== null) this.stage.turning.letGo()
-    this.dragX = isDrag ? x : null
+  /** `buttons`: the mouse's, held. */
+  pointerMove(id: number, x: number, y: number, isTouch: boolean, buttons = 0) {
+    if (!isTouch) {
+      if (this.drag && buttons & MOVE_BUTTON) this.moveCamera(x - this.drag.x, y - this.drag.y)
+      else if (this.drag && buttons & TURN_BUTTON) this.stage.turning.by((this.drag.x - x) * DRAG_RAD)
+      if (buttons & (MOVE_BUTTON | TURN_BUTTON)) this.drag = { x, y }
+      else if (this.drag) this.letCameraGo()
+    }
     if (!isTouch) this.hover = { x, y }
     const p = this.pointers.get(id)
     if (p) Object.assign(p, { x, y })
-    if (this.pinch && this.pointers.size === 2) {
-      return this.pinched(this.pinch)
+    if (this.fingers && this.pointers.size === 2) {
+      const [a, b] = [...this.pointers.values()]
+      const did = this.fingers.move(a, b)
+      if (did.zoom !== 1) this.zoomBy(did.zoom)
+      if (did.turn) this.stage.turning.by(did.turn)
+      return this.moveCamera(did.x, did.y)
     }
     if (this.press?.id === id) Object.assign(this.press, { x, y })
   }
-  private pinched(p: NonNullable<Play['pinch']>) {
-    const [a, b] = [...this.pointers.values()]
-    const far = Math.hypot(a.x - b.x, a.y - b.y)
-    const way = Math.atan2(b.y - a.y, b.x - a.x)
-    const more = Math.atan2(Math.sin(way - p.way), Math.cos(way - p.way))
-    p.way = way
-    p.gone += more
-    if (p.isTurning) this.stage.turning.by(more)
-    else if (Math.abs(p.gone) * (far / 2) > (p.isZooming ? TWIST_ZOOMING_PX : TWIST_PX)) p.isTurning = true
-    // (Turning, they do not keep just as far apart: that is no zoom yet.)
-    const share = Math.abs(Math.log(far / p.far))
-    if (!p.isZooming && share > (p.isTurning ? ZOOM_TURNING_SHARE : ZOOMING_SHARE)) Object.assign(p, { isZooming: true, far, zoom: this.zoom })
-    if (p.isZooming) this.zoomTo((p.zoom * far) / p.far)
-  }
   pointerUp(id: number, isCancelled = false) {
     this.pointers.delete(id)
-    if (this.pointers.size < 2 && this.pinch) (this.pinch = null), this.stage.turning.letGo()
-    if (this.dragX !== null) (this.dragX = null), this.stage.turning.letGo()
+    if (this.drag || (this.fingers && this.pointers.size < 2)) this.letCameraGo()
     if (this.press?.id !== id) return
     if (isCancelled) return void (this.press = null)
     // A finger puts or throws a thing where it is lifted, having seen it there; it digs as it rests.
@@ -981,11 +991,21 @@ export class Play {
 
     // The camera follows them, evenly.
     const eye = 1 - Math.exp(-dt * weatTuning.values.follow)
-    if (!isFallen && Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 12) Object.assign(this.seen, { x: me.x, y: me.y, z: me.z })
+    if (!isFallen && Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 12) Object.assign(this.seen, { x: me.x, y: me.y, z: me.z }), (this.aside = { x: 0, z: 0 })
     if (!isFallen) this.seen = { x: toward(this.seen.x, me.x, eye), y: toward(this.seen.y, me.y, 1 - Math.exp(-dt * 5)), z: toward(this.seen.z, me.z, eye) }
     if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
     this.askLand(now)
-    this.stage.draw(this.seen.x, this.seen.y + CHEST_H, this.seen.z, day, dt, key('KeyQ') - key('KeyE'))
+    // Moved aside, it comes back as they go on.
+    if (isMoving || !me.isGrounded) this.isBack = true
+    if (this.isBack && !this.drag && !this.fingers) {
+      const left = Math.exp(-dt * BACK_K)
+      for (const k of ['x', 'z'] as const) {
+        const pull = this.asideV[k] + BACK_K * this.aside[k]
+        this.aside[k] = (this.aside[k] + pull * dt) * left
+        this.asideV[k] = (this.asideV[k] - BACK_K * pull * dt) * left
+      }
+    }
+    this.stage.draw(this.seen.x + this.aside.x, this.seen.y + CHEST_H, this.seen.z + this.aside.z, day, dt, key('KeyQ') - key('KeyE'))
     if (!this.isDrawn && this.stage.isWhole) {
       this.isDrawn = true
       dispatchEvent(new CustomEvent('scene-ready', { detail: this.canvas }))
