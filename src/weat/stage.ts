@@ -23,6 +23,7 @@ import { gearModel, isLong } from './gearModel'
 import type { Item } from './hotbar'
 import { kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
+import { Mirror } from './mirror'
 import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel } from './model'
 import { holdOf, Motion, type Going } from './motion'
 import { boundsOf, type Piece } from './machine'
@@ -208,9 +209,9 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[] } | null = null
   /** What there is something to do with now, by its id: of the room, or the doors near on the land. */
-  private things = new Map<string, { mesh: T.Mesh; box: T.Box3 }>()
+  private things = new Map<string, { mesh: T.Mesh; box: T.Box3; /** What of it hangs on a wall, seen only with that. */ hung?: { mesh: T.Mesh; side: Side } }>()
   /** Those that would be, were the camera turned. */
   private round: number[] = []
   private frames = 0
@@ -455,48 +456,61 @@ export class Stage {
 
   /** A room to be looked into; null: the land again, which is kept as it was drawn. */
   setRoom(room: { plan: RoomPlan; slot: number } | null) {
-    if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose())
+    if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose()), this.room.mirrors.forEach((m) => m.end())
     this.room = null
     this.setDoors([])
     this.sky.group.visible = this.water.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
-    const { inside, walls, lamps, things: parts } = buildRoom(room.plan, room.slot)
+    const { inside, walls, lamps, mirrors: hung, things: parts } = buildRoom(room.plan, room.slot)
     const group = new T.Group()
     const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
     for (const { mesh } of outer) mesh.castShadow = false
     const all = inside.geometry()
-    for (const [id, [from, to]] of parts) {
+    const partOf = (whole: T.BufferGeometry, [from, to]: readonly [number, number]) => {
       const g = new T.BufferGeometry()
-      g.setAttribute('position', all.attributes.position)
+      g.setAttribute('position', whole.attributes.position)
       g.setDrawRange(from, to - from)
       const box = new T.Box3()
-      for (let i = from; i < to; i++) box.expandByPoint(new T.Vector3().fromBufferAttribute(all.attributes.position, i))
+      for (let i = from; i < to; i++) box.expandByPoint(new T.Vector3().fromBufferAttribute(whole.attributes.position, i))
       g.boundingBox = box
       g.boundingSphere = box.getBoundingSphere(new T.Sphere())
-      this.addThing(id, g)
+      return g
+    }
+    for (const [id, { own, hung }] of parts) {
+      const thing = this.addThing(id, partOf(all, own))
+      if (!hung) continue
+      const part = this.thingMesh(partOf(outer.find((w) => w.side === hung.side)!.mesh.geometry, hung.own))
+      thing.mesh.add(part)
+      thing.hung = { mesh: part, side: hung.side }
     }
     const { x, y, z, facing } = entryOf(room.plan, room.slot)
     // (In the wall itself, which may not be seen: its outline is.)
     this.addThing('exit', doorGeometry({ x: x - Math.sin(facing) * EXIT_BACK, y, z: z - Math.cos(facing) * EXIT_BACK, w: room.plan.door.w, h: DOOR_H, turn: facing }))
-    group.add(this.mesh(all), ...outer.map((w) => w.mesh))
+    const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
+    group.add(this.mesh(all), ...mirrors.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, lamps }
+    this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors }
   }
   /** The doors on the land there is something to do with now, in place of all there was. */
   setDoors(doors: readonly ({ id: string } & DoorAt)[]) {
-    for (const { mesh } of this.things.values()) this.scene.remove(mesh), mesh.geometry.dispose()
+    for (const { mesh, hung } of this.things.values()) this.scene.remove(mesh), mesh.geometry.dispose(), hung?.mesh.geometry.dispose()
     this.things.clear()
     for (const d of doors) this.addThing(d.id, doorGeometry(d))
   }
-  private addThing(id: string, g: T.BufferGeometry) {
-    if (!g.boundingBox) g.computeBoundingBox()
+  private thingMesh(g: T.BufferGeometry) {
     const mesh = new T.Mesh(g, this.flat)
     mesh.layers.set(THING_LAYER)
-    mesh.visible = false
-    this.scene.add(mesh)
-    this.things.set(id, { mesh, box: g.boundingBox! })
+    return mesh
+  }
+  private addThing(id: string, g: T.BufferGeometry) {
+    if (!g.boundingBox) g.computeBoundingBox()
+    const thing: { mesh: T.Mesh; box: T.Box3; hung?: { mesh: T.Mesh; side: Side } } = { mesh: this.thingMesh(g), box: g.boundingBox! }
+    thing.mesh.visible = false
+    this.scene.add(thing.mesh)
+    this.things.set(id, thing)
+    return thing
   }
   /** The thing there is something to do with at a point of the page; or, by a finger, that is not so fine, the nearest no farther off than `slackPx`. */
   thingAt(px: number, py: number, slackPx = 0): string | null {
@@ -504,8 +518,8 @@ export class Stage {
     const ray = new T.Raycaster(o, d)
     ray.layers.set(THING_LAYER)
     let [best, least]: [string | null, number] = [null, Infinity]
-    for (const [id, { mesh }] of this.things) {
-      const far = ray.intersectObject(mesh, false)[0]?.distance ?? Infinity
+    for (const [id, { mesh, hung }] of this.things) {
+      const far = ray.intersectObjects(hung?.mesh.visible ? [mesh, hung.mesh] : [mesh], false)[0]?.distance ?? Infinity
       if (far < least) [best, least] = [id, far]
     }
     if (best || !slackPx) return best
@@ -528,8 +542,12 @@ export class Stage {
   outlineThing(id: string | null) {
     for (const [k, { mesh }] of this.things) mesh.visible = k === id
   }
-  private lightRoom({ light, walls, lamps }: NonNullable<Stage['room']>) {
-    for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * this.toCamera.x + WALL_WAYS[side][1] * this.toCamera.z > 0
+  /** Those of a room's outer walls that are seen from there, and what hangs on them. */
+  private openTo({ walls }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
+    for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * toCamera.x + WALL_WAYS[side][1] * toCamera.z > 0
+    for (const { hung } of this.things.values()) if (hung) hung.mesh.visible = walls.find((w) => w.side === hung.side)!.mesh.visible
+  }
+  private lightRoom({ light, lamps }: NonNullable<Stage['room']>) {
     const k = ROOM_LIGHTS[light]
     this.toSun.copy(FROM_CEILING)
     this.casts = { x: -FROM_CEILING.x / FROM_CEILING.y, z: -FROM_CEILING.z / FROM_CEILING.y }
@@ -930,11 +948,25 @@ export class Stage {
     this.gl.info.reset()
     // (By night nothing asks where the shadows are; but the map is there from the start.)
     this.gl.shadowMap.autoUpdate = this.sun.shadow.intensity > 0 || !this.sun.shadow.map
+    if (this.room) this.mirrored(this.room, dt)
     this.gl.setRenderTarget(this.target)
     this.gl.render(this.scene, this.camera)
     this.reveal()
     this.gl.setRenderTarget(null)
     this.gl.render(this.quad, this.quadCamera)
+  }
+
+  /** What the mirrors in the picture show; and the walls as the camera itself sees them. */
+  private mirrored(room: NonNullable<Stage['room']>, dt: number) {
+    const view = { eye: this.camera.position, right: this.right, up: this.up, toCamera: this.toCamera, w: this.camera.right, h: this.camera.top, unit: this.unit }
+    for (const m of room.mirrors) {
+      if (!m.turn(dt, view, this.figure)) continue
+      this.openTo(room, m.toCamera)
+      m.draw(this.gl, this.scene)
+      // (The shadows are the same for all who look.)
+      this.gl.shadowMap.autoUpdate = false
+    }
+    this.openTo(room, this.toCamera)
   }
 
   /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */

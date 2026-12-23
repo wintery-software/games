@@ -40,13 +40,13 @@ const store = (kind: StoreKind): Act => (p, { put, putAll, take, move, to }, hos
   const [is, what] = TAKES[kind]
   const isIn = (pack: Pack, at: unknown): at is number => Number.isInteger(at) && !!pack[at as number]
   if (isIn(p.pack, put)) {
-    if (gearOf(p.pack[put]!.kind).is !== is) host.no(`${name}只能存放${what}`)
+    if (gearOf(p.pack[put]!.kind).is !== is) host.no(`${name}仅可存放${what}`)
     else if (carryOver(p.pack, put, slots, host.now, isCold ? chilled : as, to)) host.packNew()
     else host.no(`${name}已满`)
   } else if (putAll === true) {
     const all = p.pack.flatMap((s, i) => (s && gearOf(s.kind).is === is ? [i] : []))
     if (all.filter((i) => carryOver(p.pack, i, slots, host.now, isCold ? chilled : as)).length) host.packNew()
-    if (!all.length) host.no(`背包中没有${what}`)
+    if (!all.length) host.no(`背包内无${what}`)
     else if (all.some((i) => p.pack[i])) host.no(`${name}已满`)
   } else if (isIn(slots, take)) {
     if (carryOver(slots, take, p.pack, host.now, isCold ? warmed : as, to)) host.packNew()
