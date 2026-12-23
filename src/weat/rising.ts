@@ -40,14 +40,13 @@ function groundAt(grid: Grid, x: number, z: number): number | null {
   return y
 }
 
-/** Whether one gets from there to the nearest of the `roads` on foot. */
-function isWayOut(grid: Grid, roads: readonly (readonly [number, number])[], from: Point) {
+/** Whether one gets from there to the nearest of the `roads` on foot. `seen`: the cells already found to have no way there; those looked at are added. */
+function isWayOut(grid: Grid, roads: readonly (readonly [number, number])[], from: Point, seen = new Set<string>(), cells = WAY_CELLS) {
   let to = roads[0]
   const farOf = (x: number, z: number, [rx, rz] = to) => Math.hypot(rx + 0.5 - x, rz + 0.5 - z)
   for (const road of roads) if (farOf(from.x, from.z, road) < farOf(from.x, from.z)) to = road
   // (The cells nearest to it first, by whole metres.)
   const open: Point[][] = []
-  const seen = new Set<string>()
   const come = (p: Point) => {
     const key = `${p.x},${p.y},${p.z}`
     if (seen.has(key)) return
@@ -55,7 +54,7 @@ function isWayOut(grid: Grid, roads: readonly (readonly [number, number])[], fro
     ;(open[Math.floor(farOf(p.x, p.z))] ??= []).push(p)
   }
   come(from)
-  for (let n = 0; n < WAY_CELLS; n++) {
+  for (let n = 0; n < cells; n++) {
     const p = open.find((ring) => ring?.length)?.pop()
     if (!p) return false
     if (farOf(p.x, p.z) < 1) return true
@@ -96,4 +95,33 @@ function drawn(grid: Grid, roads: readonly (readonly [number, number])[], zombie
     if (!best || quiet > best.quiet) best = { p: { x, y, z }, quiet }
   }
   return best?.p ?? null
+}
+
+/** How far about a place marked on the map somewhere to stand is looked for (m); so near it (m), the mark can stay as it is; and over so many cells the way there is. */
+const NEAR_MAX = 90
+const AS_IS_R = 3
+const MARK_CELLS = 3000
+/** A place marked on the map, moved to where one can come: out of a building to its door, if it has a way in, else to the nearest open ground. */
+export function reachableNear(grid: Grid, roads: readonly (readonly [number, number])[], doorOf: (at: Flat) => Flat | null, at: Flat): Flat {
+  const seen = new Set<string>()
+  const stands = (x: number, z: number) => {
+    const y = isInside(Math.floor(x), 0, Math.floor(z)) ? groundAt(grid, x, z) : null
+    return y !== null && isWayOut(grid, roads, { x, y, z }, seen, MARK_CELLS)
+  }
+  const [x0, z0] = [Math.floor(at.x) + 0.5, Math.floor(at.z) + 0.5]
+  for (let r = 0; r <= NEAR_MAX; r++) {
+    let best: Flat | null = null
+    for (let dx = -r; dx <= r; dx++)
+      for (let dz = -r; dz <= r; dz += Math.abs(dx) === r ? 1 : 2 * r) {
+        const p = { x: x0 + dx, z: z0 + dz }
+        if ((!best || Math.hypot(dx, dz) < Math.hypot(best.x - x0, best.z - z0)) && stands(p.x, p.z)) best = p
+        if (!r) break
+      }
+    if (best) return Math.hypot(best.x - at.x, best.z - at.z) < AS_IS_R ? at : best
+    if (r === 1) {
+      const door = doorOf(at)
+      if (door) return door
+    }
+  }
+  return at
 }
