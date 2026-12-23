@@ -5,6 +5,7 @@ import { doorsOf } from '@/weat/doors'
 import { World } from '@/weat/game'
 import { Grid, HEIGHT, SIZE, WATER_Y } from '@/weat/grid'
 import { LAND_URL, readLand } from '@/weat/land'
+import { LANDMARKS } from '@/weat/landmarks'
 import { parkPlanes } from '@/weat/parkPlanes'
 import { groundAt, riseNear, RISE_R } from '@/weat/rising'
 import { boundsOfArea } from '@/weat/places'
@@ -92,6 +93,21 @@ describe('up again near where one fell', () => {
     expect(far(p, door)).toBeLessThanOrEqual(RISE_R + 2)
     expect(isFree(p)).toBe(true)
   })
+  test("every place the map names has a way to it: its door's, where there is a room behind it", () => {
+    const doors = doorsOf(land, PLACES)
+    const w = make()
+    const p = w.join('a', '甲')
+    const bad: string[] = []
+    for (const { id, to } of LANDMARKS) {
+      w.hear('a', { t: 'mark', at: to })
+      for (let i = 0; i < 80; i++) w.tick(0.01)
+      const at = p.mark!
+      const own = doors.filter((d) => d.place === id)
+      const near = own.length ? Math.min(...own.map((d) => far(d, at))) : far(to, at)
+      if (near > 5) bad.push(`${id} ${near}`)
+    }
+    expect(bad).toEqual([])
+  }, 60_000)
   test('a place marked on the map comes to where one can: to the door of a building with a room, else to the ground nearest', () => {
     const w = make()
     const p = w.join('a', '甲')

@@ -14,7 +14,7 @@ import { BODIES, LOADS, type ParkedCar } from './cars'
 import type { Worn } from './clothes'
 import type { Bathing } from './bathing'
 import { BathModel, headOf } from './bathModel'
-import { buildingChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
+import { buildingChunk, isCovered, TINT_MAX, type ChunkModel, type Crown, type Lamp, type Tones } from './chunk'
 import type { Door } from './doors'
 import { Effects } from './effects'
 import { Entrances } from './entrances'
@@ -46,6 +46,7 @@ import { entryOf, type Fixture, type RoomPlan, type Side } from './rooms'
 import { harmAt, struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
 import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
+import { lightOf, type SignalLight } from './signals'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
@@ -127,6 +128,9 @@ const FIRE_NIGHT = 1.5
 const FIRE_DAY = 0.5
 const CHOOSE_EVERY_S = 0.4
 const ROOM_LAMP_REACH = 7
+/** A thing's picture is so large (px); so many are taken side by side. */
+const PICTURE_PX = 44
+const PICTURES_ACROSS = 16
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
 /** How high the middle of a body that lies is (units). */
 const BODY_T = 0.11
@@ -173,6 +177,8 @@ const SOFT_K = 24
 const CRISP_K = 9
 
 type Point = { x: number; y: number; z: number }
+/** What a picture is taken of: its middle, and half the height of what is seen. */
+type Sitter = { mesh: T.Object3D; middle: T.Vector3; r: number }
 type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 /** Someone's body, on its bones: what the right is of comes first of its legs and arms. `grip`: what the right hand holds, turned about it. */
 type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion }
@@ -184,11 +190,11 @@ export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** What a picture of a thing by itself is drawn on, and the thing in the light it is drawn in. */
 const pictureTarget = (w: number, h: number) => new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
-function pictureScene(o: T.Object3D) {
+function pictureScene(...o: T.Object3D[]) {
   const scene = new T.Scene()
   const sun = new T.DirectionalLight('#ffe9c4', 3.2)
   sun.position.copy(FROM_ABOVE)
-  scene.add(o, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
+  scene.add(...o, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
   return scene
 }
 /** A mesh, or points, or lines: what has a shape and a material. */
@@ -265,7 +271,7 @@ export class Stage {
   private flat = new T.MeshBasicMaterial()
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
-  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: T.Vector3[]; crowns: Crown[] }>()
+  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[] }>()
   private stale = new Set<number>()
   /** Those the sky knows the height of. */
   private covered = new Set<number>()
@@ -298,6 +304,7 @@ export class Stage {
   private sheepGeometry = sheepModel()
   private bombGeometry = bombModel()
   private gear = new Map<DropKind, T.BufferGeometry>()
+  private gearPictures = new Map<GearKind, string>()
   private legGeometry: T.BufferGeometry
   private bladesGeometry: T.BufferGeometry
   /** The canvas's size on the page, a small pixel's in the screen's, and small pixels to a unit. */
@@ -557,15 +564,32 @@ export class Stage {
     const leaves = model.leaves && this.leaves.mesh(model.leaves)
     for (const m of [land, things, leaves]) if (m) (m.matrixAutoUpdate = false), m.layers.enable(VEIL_LAYER), this.scene.add(m)
     this.veil.touch()
-    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns })
+    const signals = model.signals.map(({ crossing, way, lit }) => {
+      const burning = (light: SignalLight) => {
+        const m = new T.Mesh(lit[light], this.material)
+        m.visible = m.matrixAutoUpdate = false
+        this.scene.add(m)
+        return m
+      }
+      return { crossing, way, lit: { red: burning('red'), yellow: burning('yellow'), green: burning('green') } }
+    })
+    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns, signals })
   }
   private drop(c: number) {
     const was = this.chunks.get(c)
     if (!was) return
-    for (const m of [was.land, was.things, was.leaves]) if (m) this.scene.remove(m), m.geometry.dispose()
+    for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit))]) if (m) this.scene.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
     this.burning.delete(c)
     this.covered.delete(c)
+  }
+
+  /** The traffic lights change, as they are at a time (ms). */
+  turnSignals(ms: number) {
+    for (const { signals } of this.chunks.values()) for (const { crossing, way, lit } of signals) {
+      const now = lightOf(crossing, way, ms)
+      for (const light of ['red', 'yellow', 'green'] as const) lit[light].visible = !this.room && light === now
+    }
   }
 
   /** A room to be looked into; null: the land again, which is kept as it was drawn. */
@@ -1045,8 +1069,9 @@ export class Stage {
     ;(this.post.uniforms.fogColor.value as T.Color).copy(mix('#1d2740', '#aebfcb').multiplyScalar(1 - 0.45 * Math.max(rain, storm)))
     this.glow.value = 1.7 - 0.85 * day
     this.night.value = TUNED.windows * (1 - day)
-    // The nearest lamps give their light; the rest only glow.
-    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day }))
+    const isUnder = isCovered(this.grid, Math.floor(this.look.x), this.look.y, Math.floor(this.look.z))
+    // The nearest lamps give their light; the rest only glow. (Not those under a roof, but for one who is under it too: they would light the top of it.)
+    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).filter((l) => !l.isIndoors || isUnder).map(({ at: p }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day }))
     // (Fires too: theirs is seen by day as well, a little.)
     const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day) }))
     const near = [...lamps, ...fires].sort((a, b) => a.far - b.far)
@@ -1313,7 +1338,7 @@ export class Stage {
     this.samples.traverse((o) => o instanceof T.SkinnedMesh && o.skeleton.dispose())
     this.samples.clear()
     // (Those by themselves, in a light of their own, too.)
-    this.gearPicture('bat')
+    this.takeGearPictures()
     this.personPicture('', {})
   }
   /** These, in sight or not, drawn as they are, through the veil and as the figure; and nothing else. */
@@ -1419,15 +1444,26 @@ export class Stage {
   }
 
   /** A picture of an item by itself, for the hotbar and the bag. */
-  picture(item: Item, px = 44) {
+  picture(item: Item) {
     const { r, y } = item.what === 'pickaxe' ? { r: 0.8, y: 0.5 } : item.what === 'bomb' ? { r: 0.5, y: 0.36 } : item.kind === 'tablet' ? { r: 1.12, y: 0.8 } : { r: 0.88, y: item.shape === 'slab' ? 0.3 : 0.5 }
     const mesh = new T.Mesh(itemModel(item), this.material)
-    const picture = this.pictureOf(mesh, new T.Vector3(0, y, 0), r, px)
+    const [picture] = this.picturesOf([{ mesh, middle: new T.Vector3(0, y, 0), r }])
     mesh.geometry.dispose()
     return picture
   }
-  /** The same of what a survivor carries: a weapon across it, from the lower left. */
-  gearPicture(kind: GearKind, px = 44) {
+  /** The same of what a survivor carries. */
+  gearPicture(kind: GearKind) {
+    if (!this.gearPictures.size) this.takeGearPictures()
+    return this.gearPictures.get(kind)!
+  }
+  /** Of all of it, at once: each read back from the graphics card by itself, as it is picked up, would hold up that frame. */
+  private takeGearPictures() {
+    if (this.gearPictures.size) return
+    const pictures = this.picturesOf(GEAR_KINDS.map((kind) => this.posed(kind)))
+    GEAR_KINDS.forEach((kind, i) => this.gearPictures.set(kind, pictures[i]))
+  }
+  /** As it is pictured: a weapon across it, from the lower left. */
+  private posed(kind: GearKind): Sitter {
     const mesh = new T.Mesh(this.gearGeometry(kind), this.material)
     // (Its flat side to the eye, then leaning in the picture's own plane.)
     const turn = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), isLong(kind) ? -Math.PI / 4 : Math.PI / 8)
@@ -1436,7 +1472,7 @@ export class Stage {
     mesh.updateMatrixWorld()
     const box = new T.Box3().setFromObject(mesh, true)
     const size = box.getSize(new T.Vector3())
-    return this.pictureOf(mesh, box.getCenter(new T.Vector3()), Math.max(0.17, Math.max(Math.hypot(size.x, size.z) * 0.72, size.y) * 0.56), px)
+    return { mesh, middle: box.getCenter(new T.Vector3()), r: Math.max(0.17, Math.max(Math.hypot(size.x, size.z) * 0.72, size.y) * 0.56) }
   }
   /** The same of a zombie, as it comes for someone. */
   zombiePicture(kind: ZombieKind, px = 72) {
@@ -1445,7 +1481,7 @@ export class Stage {
     zombie.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(zombie, true)
     const size = box.getSize(new T.Vector3())
-    const picture = this.pictureOf(zombie, box.getCenter(new T.Vector3()), Math.max(Math.hypot(size.x, size.z) * 0.6, size.y) * 0.54, px, px, PERSON_VIEW)
+    const [picture] = this.picturesOf([{ mesh: zombie, middle: box.getCenter(new T.Vector3()), r: Math.max(Math.hypot(size.x, size.z) * 0.6, size.y) * 0.54 }], px, px, PERSON_VIEW)
     this.remove(zombie)
     return picture
   }
@@ -1456,36 +1492,51 @@ export class Stage {
     p.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(p, true)
     const size = box.getSize(new T.Vector3())
-    const picture = this.pictureOf(p, box.getCenter(new T.Vector3()), Math.max(size.y * 0.53, ((Math.hypot(size.x, size.z) / 2) * h) / w), h, w, PERSON_VIEW)
+    const [picture] = this.picturesOf([{ mesh: p, middle: box.getCenter(new T.Vector3()), r: Math.max(size.y * 0.53, ((Math.hypot(size.x, size.z) / 2) * h) / w) }], w, h, PERSON_VIEW)
     this.remove(p)
     return picture
   }
-  /** `r`: half the height of what is seen; `h` and `w`: the picture's pixels. */
-  private pictureOf(mesh: T.Object3D, middle: T.Vector3, r: number, h: number, w = h, view = ITEM_VIEW) {
-    const target = pictureTarget(w, h)
-    const scene = pictureScene(mesh)
-    const camera = new T.OrthographicCamera((-r * w) / h, (r * w) / h, r, -r, 0.1, 20)
-    camera.position.copy(middle).addScaledVector(view, 8)
-    camera.lookAt(middle)
+  /** `w` and `h`: each picture's pixels. */
+  private picturesOf(sitters: Sitter[], w = PICTURE_PX, h = w, view = ITEM_VIEW) {
+    const [across, down] = [Math.min(sitters.length, PICTURES_ACROSS), Math.ceil(sitters.length / PICTURES_ACROSS)]
+    const target = pictureTarget(across * w, down * h)
+    const scene = pictureScene()
     const clear = this.gl.getClearColor(new T.Color())
     const alpha = this.gl.getClearAlpha()
     this.gl.setClearColor('#000000', 0)
-    this.gl.setRenderTarget(target)
-    this.gl.clear()
-    this.gl.render(scene, camera)
-    const data = new Uint8Array(w * h * 4)
-    this.gl.readRenderTargetPixels(target, 0, 0, w, h, data)
+    target.scissorTest = true
+    const cornerAt = (i: number) => [(i % PICTURES_ACROSS) * w, Math.floor(i / PICTURES_ACROSS) * h] as const
+    sitters.forEach(({ mesh, middle, r }, i) => {
+      const camera = new T.OrthographicCamera((-r * w) / h, (r * w) / h, r, -r, 0.1, 20)
+      camera.position.copy(middle).addScaledVector(view, 8)
+      camera.lookAt(middle)
+      target.viewport.set(...cornerAt(i), w, h)
+      target.scissor.set(...cornerAt(i), w, h)
+      this.gl.setRenderTarget(target)
+      scene.add(mesh)
+      this.gl.render(scene, camera)
+      scene.remove(mesh)
+    })
+    const data = new Uint8Array(target.width * target.height * 4)
+    this.gl.readRenderTargetPixels(target, 0, 0, target.width, target.height, data)
     this.gl.setRenderTarget(null)
     this.gl.setClearColor(clear, alpha)
     target.dispose()
     const c = document.createElement('canvas')
     c.width = w
     c.height = h
-    const g = c.getContext('2d')!
+    const g = c.getContext('2d', { willReadFrequently: true })!
     const image = g.createImageData(w, h)
-    for (let y = 0; y < h; y++) image.data.set(data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4)
-    g.putImageData(image, 0, 0)
-    return c.toDataURL()
+    return sitters.map((_, i) => {
+      const [x0, y0] = cornerAt(i)
+      // (Read from the foot up.)
+      for (let y = 0; y < h; y++) {
+        const from = ((y0 + h - 1 - y) * target.width + x0) * 4
+        image.data.set(data.subarray(from, from + w * 4), y * w * 4)
+      }
+      g.putImageData(image, 0, 0)
+      return c.toDataURL()
+    })
   }
 
   get triangles() {

@@ -50,6 +50,20 @@
       "maximum": 40,
       "multipleOf": 1
     },
+    "doorDay": {
+      "description": "灯光 · 入口 · 白天亮度（默认 60）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 200,
+      "multipleOf": 1
+    },
+    "doorNight": {
+      "description": "灯光 · 入口 · 夜间亮度（默认 16）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 80,
+      "multipleOf": 1
+    },
     "windows": {
       "description": "灯光 · 窗内灯光 · 亮度（默认 3.4）",
       "type": "number",

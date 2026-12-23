@@ -65,9 +65,9 @@ export function strain(s: Stamina, n: number) {
   take(s, n)
   s.waitS = BREATH_S
 }
-/** `dt` seconds on, at a gait; `rest`: how many times as fast it comes back. */
-export function spend(s: Stamina, gait: Gait, dt: number, rest = 1) {
-  if (gait !== 'stand') return take(s, (gait === 'run' ? RUN_COST : WALK_COST) * dt)
+/** `dt` seconds on, at a gait; `rest`: how many times as fast it comes back; `effort`: how many times as much a step takes. */
+export function spend(s: Stamina, gait: Gait, dt: number, rest = 1, effort = 1) {
+  if (gait !== 'stand') return take(s, (gait === 'run' ? RUN_COST : WALK_COST) * dt * effort)
   if (s.waitS && (s.waitS -= dt) > 0) return
   delete s.waitS
   addStamina(s, REST_GAIN * rest * dt)

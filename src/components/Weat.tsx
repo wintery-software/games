@@ -37,7 +37,7 @@ import { WeatTip } from '@/components/WeatTip'
 import { Details, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
-import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
+import { PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { PlayerDialog } from '@/components/WeatPlayer'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
@@ -60,7 +60,7 @@ import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
-import { fetchSounds, loadSounds, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, FIGURE, GROUND, LABEL, MARK } from '@/weat/style'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
@@ -201,6 +201,7 @@ function Game() {
           if (settingsNow().effects) playSound(name, far, k)
         },
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
+        engines: (running) => playEngines(settingsNow().effects ? running : []),
         using: setUsing,
         moved: (isDark, inMs = 0) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
@@ -263,6 +264,7 @@ function Game() {
       unload()
       release()
       setAround(SILENT)
+      playEngines([])
       slowSounds(false)
       made.end()
     }
@@ -407,7 +409,7 @@ function Game() {
     return pictures.get(key)
   }
 
-  const gearPictureOf = useGearPictures(play)
+  const gearPictureOf: PictureOf = (kind) => play?.stage.gearPicture(kind)
 
   // What was just taken in hand, named for a moment.
   const name = useRef<HTMLSpanElement>(null)
@@ -431,8 +433,8 @@ function Game() {
     </GlassButton>
   )
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
-  const chatButton = shown.isReady && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
-  const codexButton = shown.isReady && !RULES.isBuildable && (
+  const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
+  const codexButton = shown.isReady && !isLoading && !RULES.isBuildable && (
     <GlassButton size="lg" aria-label="图鉴" aria-keyshortcuts="J" inert={isAway} className={cn(ROUND, HIDING)} onClick={() => setIsCodexOpen(true)}>
       <HugeiconsIcon icon={BookOpen01Icon} />
     </GlassButton>
@@ -446,8 +448,8 @@ function Game() {
   /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
-      <div ref={hotbar} className="relative flex flex-col gap-1.5">
-        {!isColumn && <EffectIcons effects={shown.own.effects} spans={shown.own.spans} className="-my-1.5 -ml-1" />}
+      <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-26')}>
+        {!isColumn && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
           {handWord && <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handWord}</span>}
           {handName}
@@ -478,7 +480,8 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          <PackBar {...{ own: shown.own, using: shown.using, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
+          // (At the wheel, held sideways, there is no room for more than the bag: the car's own are there, and nothing in hand is used.)
+          <PackBar {...{ own: shown.own, using: shown.using, pictureOf: gearPictureOf }} {...(isColumn && shown.drives ? { places: 0, className: 'w-13 grid-cols-1 self-end' } : { className })} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
         )}
       </div>
     )
@@ -579,7 +582,7 @@ function Game() {
         )}
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
-      {play && shown.isReady && <Guide play={play} isHidden={isFalling} />}
+      {play && shown.isReady && <Guide play={play} isHidden={isAway} />}
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
@@ -618,7 +621,7 @@ function Game() {
       )}
       {/* (Held sideways, beside the small map; else over the meters.) */}
       {sideways && shown.isReady && !isAway && (
-        <EffectIcons effects={shown.own.effects} spans={shown.own.spans} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
+        <EffectIcons own={shown.own} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
       {play && shown.isReady && (
@@ -831,7 +834,7 @@ function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen: Falle
           </h2>
           {!RULES.isBuildable && <WeatTip className="mt-1" />}
         </div>
-        <dl className={cn(COMING, 'flex flex-wrap justify-center gap-x-10 gap-y-3 delay-500')}>
+        <dl className={cn(COMING, 'flex justify-center gap-x-10 gap-y-3 delay-500 max-sm:grid max-sm:grid-cols-2')}>
           {rows.map(([what, n]) => (
             <div key={what}>
               <dt className="text-[13px] leading-4 text-foreground/80">{what}</dt>

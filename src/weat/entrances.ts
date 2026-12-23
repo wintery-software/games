@@ -10,6 +10,7 @@ import { CHUNK, CHUNKS, Grid, HEIGHT } from './grid'
 import type { Land } from './land'
 import { Gate, type Frame, type GateLook } from './gateModel'
 import { Builder } from './model'
+import { drawSign, SIGNS } from './signs'
 import { weatTuning } from './tuning'
 
 const TUNED = weatTuning.values
@@ -117,6 +118,7 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
       frames.push({ x: d.x + d.nx * out, y, z: d.z + d.nz * out, turn: Math.atan2(d.nx, d.nz), w: half * 2, h: OPEN_H, rise: 0, kind: d.kind })
     }
     shine(d, y, squares)
+    if (d.place in SIGNS) drawSign(model, SIGNS[d.place], y)
     shines.push({ x: d.x, y, z: d.z, nx: d.nx, nz: d.nz, w: d.w })
   }
 
