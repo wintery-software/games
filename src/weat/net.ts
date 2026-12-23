@@ -7,6 +7,7 @@ import type { GearKind, Pack } from './gear'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
+import type { Quality } from './quality'
 import type { RoomAt } from './rooms'
 import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
@@ -19,7 +20,7 @@ export type Life = { s: number; dug: number; put: number; felled: number; slain:
 export type ZombieInfoNow = { id: number; kind: ZombieKind; x: number; y: number; z: number; facing: number; health: number }
 export type DropKind = GearKind | 'coins'
 /** Something lying on the ground. `of`: whoever it was on as they fell. */
-export type Drop = { id: number; kind: DropKind; n: number; x: number; y: number; z: number; of?: string }
+export type Drop = { id: number; kind: DropKind; n: number; q?: Quality; x: number; y: number; z: number; of?: string }
 /** A code stone as everyone sees it: whose, whether its code runs, the rules it sets round it, and its machine. */
 export type TabletInfo = {
   id: string
@@ -107,7 +108,7 @@ export type FromWorld =
   | ({ t: 'own' } & Own)
   | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
-  | { t: 'got'; coins?: number; kind?: GearKind; n?: number; x: number; y: number; z: number }
+  | { t: 'got'; coins?: number; kind?: GearKind; q?: Quality; n?: number; x: number; y: number; z: number }
   /** The player has fallen: how, and the life it ended. They are up again when they ask (`rise`). */
   | { t: 'fell'; cause: Cause; life: Life }
   /** The player is put back where the world has them. */
@@ -135,6 +136,8 @@ export type DevAsk =
   | { do: 'blast'; r: number }
   /** To come under an effect for so long (s), or to be rid of it (null). */
   | { do: 'effect'; effect: EffectKind; s: number | null }
+  /** What is in hand made so good. */
+  | { do: 'quality'; q: Quality }
   /** A zombie of a kind, close by. */
   | { do: 'zombie'; kind: ZombieKind }
 

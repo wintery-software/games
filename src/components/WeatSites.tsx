@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { Coins01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassCard, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { Picture } from '@/components/WeatPack'
+import { QUALITY_TEXT } from '@/components/weatQuality'
 import type { Panel, PanelProps } from '@/components/WeatRoom'
-import { gearOf } from '@/weat/gear'
+import { gearIn } from '@/weat/gear'
 import { billsOf } from '@/weat/medical'
 import type { SearchShown } from '@/weat/siteActs'
 
@@ -55,10 +57,10 @@ function SearchView({ fixture, shows, ask, pictureOf }: PanelProps) {
       {(now?.is === 'empty' || (now?.is === 'found' && !now.got.length && !now.coins && !now.isLeft)) && <span className="text-muted-foreground">空</span>}
       {now?.is === 'found' && (
         <>
-          {now.got.map(({ kind, n }, i) => (
+          {now.got.map(({ kind, n, q }, i) => (
             <span key={i} className="flex items-center gap-2">
               <Picture src={pictureOf(kind)} className="size-6" />
-              <span className="min-w-0 flex-1 truncate">{gearOf(kind).name}</span>
+              <span className={cn('min-w-0 flex-1 truncate', QUALITY_TEXT[q ?? 0])}>{gearIn({ kind, q }).name}</span>
               <span className="tabular-nums">×{n}</span>
             </span>
           ))}

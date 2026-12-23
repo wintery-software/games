@@ -9,10 +9,11 @@ import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, restOf, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
-import { gearOf, gunAt, HAND_SLOTS, isBlade, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import { gearIn, gearOf, gunAt, HAND_SLOTS, isBlade, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { bodyOf, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import type { Gun } from './guns'
+import { QUALITY_COLORS, type Quality } from './quality'
 import { MUZZLE_H } from './horde'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { Fingers } from './fingers'
@@ -516,7 +517,7 @@ export class Play {
       this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
-      this.gain(m.coins ? `+${m.coins}` : `${gearOf(m.kind!).name}${m.n! > 1 ? ` ×${m.n}` : ''}`, m.coins ? COINS : GOT, m.x, m.y + (m.coins ? 2.3 : 1.3), m.z)
+      this.gain(m.coins ? `+${m.coins}` : `${gearIn({ kind: m.kind!, q: m.q }).name}${m.n! > 1 ? ` ×${m.n}` : ''}`, m.coins ? COINS : GOT, m.x, m.y + (m.coins ? 2.3 : 1.3), m.z, m.q)
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
     } else if (m.t === 'back') {
       if (this.me) {
@@ -830,9 +831,11 @@ export class Play {
     if (p) p.redS = RED_S
     else if (n.id === this.me?.id) (this.redS = RED_S), this.stage.jolt(0.2 + n.damage / 200), this.hears.hurt(n.damage)
   }
-  /** So many of something to the player's good, up from there. */
-  private gain(text: string, className: string, x: number, y: number, z: number) {
-    this.losses.push({ x, y, z, s: 0, word: this.word(className, text) })
+  /** So many of something to the player's good, up from there; in its quality's colour. */
+  private gain(text: string, className: string, x: number, y: number, z: number, q: Quality = 0) {
+    const word = this.word(className, text)
+    word.style.color = QUALITY_COLORS[q] ?? ''
+    this.losses.push({ x, y, z, s: 0, word })
   }
   private zombieHurt(n: Extract<News, { t: 'zombieHurt' }>) {
     const z = this.zombies.get(n.id)
@@ -863,9 +866,10 @@ export class Play {
   }
   private addDrop(d: Drop) {
     if (this.drops.has(d.id)) return
-    const label = this.word(NAME, `${d.kind === 'coins' ? '金币' : gearOf(d.kind).name}${d.n > 1 ? ` ×${d.n}` : ''}`)
+    const label = this.word(NAME, `${d.kind === 'coins' ? '金币' : gearIn({ kind: d.kind, q: d.q }).name}${d.n > 1 ? ` ×${d.n}` : ''}`)
     label.style.visibility = 'hidden'
-    const model = this.stage.lying(d.kind)
+    label.style.color = QUALITY_COLORS[d.q ?? 0] ?? ''
+    const model = this.stage.lying(d.kind, d.q)
     model.position.set(d.x, d.y + 0.05, d.z)
     // What someone had on them, as they fall.
     const from = [...(this.fallen && this.body ? [{ ...this.me!, body: this.body }] : []), ...this.players.values()].find((p) => p.body && p.body.s < SPILL_S && Math.hypot(p.x - d.x, p.z - d.z) < SPILL_R)
@@ -1323,7 +1327,7 @@ export class Play {
     const { me } = this
     if (!me || this.fallen) return
     const { pack, hand } = this.own
-    const gear = pack[hand] && gearOf(pack[hand].kind)
+    const gear = pack[hand] && gearIn(pack[hand])
     if (gear?.is === 'gun') return this.shoot(now, point, gear)
     if (gear && gear.is !== 'weapon' && gear.is !== 'ammo') return isFirst ? this.consume(hand) : undefined
     const w = weaponAt(pack, hand)

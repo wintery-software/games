@@ -27,6 +27,7 @@ import { ARM_X, BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, 
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { buildRoom, WALL_WAYS } from './roomModel'
+import { QUALITY_COLORS, type Quality } from './quality'
 import type { RoomPlan, Side } from './rooms'
 import type { Scar } from './scar'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
@@ -619,14 +620,20 @@ export class Stage {
     const fat = 1 + swell * 0.35 + (swell ? Math.sin(o.t * 40) * 0.03 : 0)
     body.scale.set(fat, 1, fat)
   }
-  /** A thing lying on the ground. */
-  lying(kind: DropKind) {
+  /** A thing lying on the ground; one better than plain in a ring of its quality's colour, a mark laid over the world as a name is. */
+  lying(kind: DropKind, q: Quality = 0) {
     const g = new T.Group()
     const m = this.mesh(this.gearGeometry(kind))
     if (isLong(kind)) (m.rotation.z = Math.PI / 2 - 0.08), m.position.set(0.3, 0.06, 0)
     g.add(m)
+    if (q) g.add(new T.Mesh(new T.RingGeometry(0.34, 0.42, 28).rotateX(-Math.PI / 2), this.ringOf(q)))
     this.scene.add(g)
     return g
+  }
+  private rings = new Map<Quality, T.MeshBasicMaterial>()
+  private ringOf(q: Quality) {
+    if (!this.rings.has(q)) this.rings.set(q, new T.MeshBasicMaterial({ color: QUALITY_COLORS[q]!, toneMapped: false }))
+    return this.rings.get(q)!
   }
   /** Its limbs as it walks: `at` is how far along its stride it is (rad), `step` how long each step is (0: it stands). */
   stride(p: PersonModel, at: number, step: number, leap = 0) {

@@ -7,6 +7,7 @@ import { DISHES } from './dishes'
 import type { EffectKind } from './effectKinds'
 import { food, GROCERIES } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
+import { graded, QUALITIES, type Quality } from './quality'
 
 /** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. */
 export type Weapon = { is: 'weapon'; name: string; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean }
@@ -64,6 +65,17 @@ export type GearKind = keyof typeof GEAR
 export const gearOf = (kind: GearKind): Gear => GEAR[kind]
 export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
+/** Weapons, guns and food are of one quality or another (quality.ts); water is water. */
+export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food'].includes(gearOf(kind).is) && kind !== 'water'
+const gradedAll = new Map<string, Gear>()
+/** Some of a thing as it is, by its quality: its name, and all it does. */
+export function gearIn({ kind, q = 0 }: Pick<Stack, 'kind' | 'q'>): Gear {
+  if (!q || !QUALITIES.includes(q)) return gearOf(kind)
+  const key = `${kind}/${q}`
+  if (!gradedAll.has(key)) gradedAll.set(key, graded(gearOf(kind), q))
+  return gradedAll.get(key)!
+}
+
 /** What cuts, and sounds of it. (An axe is sharp too, but it chops: it is heard as what is heavy is.) */
 const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
 export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
@@ -76,35 +88,37 @@ export const stackOf = (kind: GearKind) => {
   return 'stack' in gear ? gear.stack : 1
 }
 
-/** Some of one thing: a weapon with how many hits it has left, a gun with how many shots and how many rounds in it; food with when it goes bad (ms, as Date.now). */
-export type Stack = { kind: GearKind; n: number; left?: number; loaded?: number; until?: number }
+/** Some of one thing: a weapon with how many hits it has left (none told: it is never worn), a gun with how many shots and how many rounds in it; food with when it goes bad (ms, as Date.now). `q`: its quality; none: the plainest. */
+export type Stack = { kind: GearKind; n: number; q?: Quality; left?: number; loaded?: number; until?: number }
 export type Pack = (Stack | null)[]
 /** The first nine are at hand, on the keys 1 to 9. */
 export const PACK_SLOTS = 27
 export const HAND_SLOTS = 9
 export const DAY_MS = 86_400_000
 
-export const newStack = (kind: GearKind, now: number, n = 1): Stack => {
-  const gear = gearOf(kind)
-  if (gear.is === 'weapon') return { kind, n: 1, left: gear.hits }
-  if (gear.is === 'gun') return { kind, n: 1, left: gear.hits, loaded: 0 }
-  return gear.is === 'food' ? { kind, n, until: now + gear.roomDays * DAY_MS } : { kind, n }
+export const newStack = (kind: GearKind, now: number, n = 1, quality: Quality = 0): Stack => {
+  const what = { kind, ...(quality && isGraded(kind) && { q: quality }) }
+  const gear = gearIn(what)
+  if (gear.is === 'weapon' || gear.is === 'gun') return { ...what, n: 1, ...(gear.hits < Infinity && { left: gear.hits }), ...(gear.is === 'gun' && { loaded: 0 }) }
+  return gear.is === 'food' ? { ...what, n, until: now + gear.roomDays * DAY_MS } : { ...what, n }
 }
 /** What a survivor begins with. */
 export const newPack = (now: number): Pack => [newStack('knife', now), ...Array<null>(PACK_SLOTS - 1).fill(null)]
 
 export const isSpoiled = (s: Stack, now: number) => s.until !== undefined && now > s.until
 
-/** How many of a kind there is room for. */
-export const roomFor = (pack: Pack, kind: GearKind) => pack.reduce((n, s) => n + (!s ? stackOf(kind) : s.kind === kind ? Math.max(0, stackOf(kind) - s.n) : 0), 0)
+/** Whether two go in one place: of one kind, and as good as each other. */
+const isAlike = (a: Pick<Stack, 'kind' | 'q'>, b: Pick<Stack, 'kind' | 'q'>) => a.kind === b.kind && (a.q ?? 0) === (b.q ?? 0)
+/** How many of a kind, of that quality, there is room for. */
+export const roomFor = (pack: Pack, kind: GearKind, q: Quality = 0) => pack.reduce((n, s) => n + (!s ? stackOf(kind) : isAlike(s, { kind, q }) ? Math.max(0, stackOf(kind) - s.n) : 0), 0)
 
-/** Puts it in, on others of its kind first, then in the first empty place; how many of it there was no room for. `now`: with it, what is good goes on nothing spoiled. */
+/** Puts it in, on others like it first, then in the first empty place; how many of it there was no room for. `now`: with it, what is good goes on nothing spoiled. */
 export function addTo(pack: Pack, stack: Stack, now?: number): number {
   const most = stackOf(stack.kind)
   let { n } = stack
   if (most > 1)
     for (const s of pack) {
-      if (s?.kind !== stack.kind || s.n >= most || !n) continue
+      if (!s || !isAlike(s, stack) || s.n >= most || !n) continue
       if (now !== undefined && isSpoiled(s, now) !== isSpoiled(stack, now)) continue
       const more = Math.min(n, most - s.n)
       s.n += more
@@ -120,12 +134,12 @@ export function addTo(pack: Pack, stack: Stack, now?: number): number {
   }
   return 0
 }
-/** From one place to another: onto others of its kind, as many as go; or the two change places. */
+/** From one place to another: onto others like it, as many as go; or the two change places. */
 export function move(pack: Pack, from: number, to: number) {
   const [a, b] = [pack[from], pack[to]]
   if (!a || from === to) return
   const most = stackOf(a.kind)
-  if (b?.kind === a.kind && b.n < most) {
+  if (b && isAlike(a, b) && b.n < most) {
     const n = Math.min(a.n, most - b.n)
     b.n += n
     a.n -= n
@@ -154,7 +168,7 @@ export const paceWith = (kg: number, more = 0) => 1 - (1 - HEAVY_PACE) * Math.mi
 export const countOf = (pack: Pack, kind: GearKind) => pack.reduce((n, s) => n + (s?.kind === kind ? s.n : 0), 0)
 /** The gun in a place of the pack, or null. */
 export const gunAt = (pack: Pack, at: number): Gun | null => {
-  const gear = pack[at] && gearOf(pack[at].kind)
+  const gear = pack[at] && gearIn(pack[at])
   return gear?.is === 'gun' ? gear : null
 }
 /** The gun in a place of the pack filled from the rest of it, as far as it goes. */
@@ -176,6 +190,6 @@ export const TIRED_TIMES = 1.35
 
 /** The weapon in a place of the pack; anything else there is in the way of no one's fists. */
 export const weaponAt = (pack: Pack, at: number): Weapon => {
-  const gear = pack[at] && gearOf(pack[at].kind)
+  const gear = pack[at] && gearIn(pack[at])
   return gear?.is === 'weapon' ? gear : FISTS
 }

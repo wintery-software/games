@@ -7,9 +7,10 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, 
 import { clockText, Details } from '@/components/WeatDetails'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
-import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, kgOf, type Stack } from '@/weat/gear'
+import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isSpoiled, kgOf, type Stack } from '@/weat/gear'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
+import { QUALITY_CELL, QUALITY_TEXT } from '@/components/weatQuality'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -42,12 +43,13 @@ export const Picture = ({ src, className }: { src?: string; className?: string }
 
 /** One place of the pack: its thing, how many, and how worn. `isDragged`: its thing is away, dragged; `isUnder`: one dragged is over it. All else of it is in its tip (`isTapped`: a finger's tap shows it). */
 export function Slot({ stack, i, isOn, isDragged = false, isUnder = false, isNumbered, pictureOf, onPick, tipSide, isTapped = false }: { stack: Stack | null; i: number; isOn: boolean; isDragged?: boolean; isUnder?: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void; tipSide?: 'top' | 'left'; isTapped?: boolean }) {
-  const gear = stack && gearOf(stack.kind)
-  const wear = gear?.is === 'weapon' || gear?.is === 'gun' ? (stack!.left ?? gear.hits) / gear.hits : 1
+  const gear = stack && gearIn(stack)
+  const wear = (gear?.is === 'weapon' || gear?.is === 'gun') && stack!.left !== undefined ? stack!.left / gear.hits : 1
   return (
-    <Tip side={tipSide} isTapped={isTapped} content={gear && <Details name={gear.name} facts={factsOf(stack!, gear)} />}>
+    <Tip side={tipSide} isTapped={isTapped} content={gear && <Details name={gear.name} tone={QUALITY_TEXT[stack!.q ?? 0]} facts={factsOf(stack!, gear)} />}>
       <GlassButtonGroupItem data-place={i} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 rounded-xl !px-0', isOn && CHOSEN, isUnder && UNDER)} onClick={onPick}>
-        {stack && <Picture src={pictureOf(stack.kind)} className={cn('size-9', isSpoiled(stack, Date.now()) && 'grayscale', isDragged && 'opacity-30')} />}
+        {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
+        {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, Date.now()) && 'grayscale', isDragged && 'opacity-30')} />}
         {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', stack.loaded !== undefined && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
         {wear < 1 && (
@@ -200,7 +202,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
   const [wornAt, setWornAt] = useState<WearPlace | null>(null)
   const on = wornAt && own.worn[wornAt] ? wornAt : null
   const stack: Stack | null = on ? { kind: own.worn[on]!, n: 1 } : own.pack[at]
-  const gear = stack && gearOf(stack.kind)
+  const gear = stack && gearIn(stack)
   const pickAt = (i: number) => (setWornAt(null), setAt(i))
   const move = (from: Place, to: number | WearPlace) => {
     if (typeof from === 'number') {
@@ -274,7 +276,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
         {stack && gear && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="text-[17px] leading-6 font-semibold">{gear.name}</span>
+              <GearName stack={stack} />
               <div className="ml-auto flex gap-2">
                 {on ? (
                   <GlassButton size="md" onClick={() => play.undress(on)}>
@@ -302,11 +304,14 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
   )
 }
 
+/** Its name, in its quality's colour. */
+export const GearName = ({ stack, name = gearIn(stack).name, className }: { stack: Pick<Stack, 'kind' | 'q'>; name?: string; className?: string }) => <span className={cn('text-[17px] leading-6 font-semibold', QUALITY_TEXT[stack.q ?? 0], className)}>{name}</span>
+
 /** What a thing is good for, in numbers. */
 export function Facts({ stack, className = 'sm:grid-cols-4 landscape-phone:grid-cols-7' }: { stack: Stack; className?: string }) {
   return (
     <dl className={cn('grid grid-cols-3 gap-x-4 gap-y-2 text-[15px]', className)}>
-      {factsOf(stack, gearOf(stack.kind)).map(([name, value]) => (
+      {factsOf(stack, gearIn(stack)).map(([name, value]) => (
         <div key={name} className="min-w-0">
           <dt className="text-muted-foreground text-[12px] leading-4">{name}</dt>
           <dd className="leading-5 tabular-nums">{value}</dd>
@@ -316,6 +321,8 @@ export function Facts({ stack, className = 'sm:grid-cols-4 landscape-phone:grid-
   )
 }
 
+/** How many hits or shots it has left, of all it had. */
+const wearText = ({ left }: Stack, hits: number) => (hits === Infinity ? '永不损坏' : `${left ?? hits} / ${hits}`)
 /** So many in a second, from how long one takes (s). */
 const rateText = (everyS: number) => `${+(1 / everyS).toFixed(2)} 次/s`
 const percentText = (share: number) => `${Math.round(share * 100)}%`
@@ -333,7 +340,7 @@ function factsOf(stack: Stack, gear: Gear): [string, string][] {
       ['伤害', `${gear.damage}`],
       ['攻击距离', `${gear.reach} m`],
       ['攻击速度', rateText(gear.everyS)],
-      ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
+      ['耐久度', wearText(stack, gear.hits)],
       weight,
       ['击退', `${gear.push} m`],
       ['同时命中', `${gear.most} 个`],
@@ -349,7 +356,7 @@ function factsOf(stack: Stack, gear: Gear): [string, string][] {
       ['装弹量', `${stack.loaded ?? 0} / ${gear.holds}`],
       ['装填', `${gear.reloadS} 秒`],
       ['声响范围', `${gear.heard} m`],
-      ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
+      ['耐久度', wearText(stack, gear.hits)],
       weight,
     ]
   const gives = Object.entries(gear.gives ?? {}) as [EffectKind, number][]
