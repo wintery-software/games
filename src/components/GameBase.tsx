@@ -324,8 +324,8 @@ function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boole
 }
 
 /**
- * The settings menu: the player's settings every game shares, then the game's own (`children`), then 刷新 (where the site
- * runs as an app, RefreshPage.tsx), 遇到问题 (only one signed in may report a problem, worker/reports.ts) and the account's.
+ * The settings menu: the player's settings every game shares, then the game's own (`children`), then 遇到问题 (only
+ * one signed in may report a problem, worker/reports.ts), 刷新 (where the site runs as an app, RefreshPage.tsx) and the account's.
  */
 function SettingsMenu({
   music,
@@ -414,14 +414,6 @@ function SettingsMenu({
                 {children}
               </>
             )}
-            {onRefresh && (
-              <>
-                <GlassMenuSeparator />
-                <GlassMenuItem value="refresh" onSelect={onRefresh}>
-                  刷新
-                </GlassMenuItem>
-              </>
-            )}
             {onQuit && (
               <>
                 <GlassMenuSeparator />
@@ -430,12 +422,19 @@ function SettingsMenu({
                 </GlassMenuItem>
               </>
             )}
+            {(user || onRefresh) && <GlassMenuSeparator />}
+            {user && (
+              <GlassMenuItem value="report" onSelect={() => setReporting(true)}>
+                遇到问题
+              </GlassMenuItem>
+            )}
+            {onRefresh && (
+              <GlassMenuItem value="refresh" onSelect={onRefresh}>
+                刷新
+              </GlassMenuItem>
+            )}
             {user && (
               <>
-                <GlassMenuSeparator />
-                <GlassMenuItem value="report" onSelect={() => setReporting(true)}>
-                  遇到问题
-                </GlassMenuItem>
                 <GlassMenuSeparator />
                 <GlassMenuGroup>
                   <GlassMenuLabel>{user.name}</GlassMenuLabel>
