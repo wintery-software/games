@@ -6,9 +6,9 @@ The lanes the cars of Weat drive (src/weat/traffic.ts), out of OpenStreetMap: sr
 
 Each street's lanes lie where they are painted (weat-map.py), one after another where it goes on, and joined by a curve
 where they turn into another. A lane that leads nowhere but to a street's end is left out: those that are left all lead
-on, or out of the area.
+on, or out of the area. Where cars are parked in a lane, it goes by them.
 """
-import importlib, json, math, os, sys
+import gzip, importlib, json, math, os, struct, sys
 from collections import defaultdict
 sys.path.insert(0, os.path.dirname(__file__))
 wm = importlib.import_module('weat-map')
@@ -21,6 +21,61 @@ SIGNED = {'primary': 40, 'secondary': 30, 'tertiary': 25, 'unclassified': 25, 'r
 MPH = 0.44704
 # A turn is driven so that it presses no harder than this (m/s²).
 PRESS = 4.2
+
+# How far a lane keeps from the middle of a parked car (m), and over how many metres it moves aside.
+PARKED = 2.05
+ASIDE = 9
+
+def parked():
+    """The middles of the cars parked on the land as it is (public/weat)."""
+    land = json.load(open(os.path.join(wm.ROOT, 'src/weat/land.json')))['file']
+    b = gzip.open(os.path.join(wm.ROOT, 'public/weat', land)).read()
+    n = 64 * 64
+    at = 4 + struct.unpack_from('<I', b)[0] + n
+    ends = struct.unpack_from(f'<{n + 1}I', b, at)
+    at += 4 * (n + 1)
+    cars = []
+    for c in range(n):
+        i = at + ends[c]
+        here = []
+        for column in range(256):
+            runs = b[i]; i += 1
+            if runs == 255: here = []
+            elif runs:
+                here = []
+                for _ in range(runs):
+                    here.append((b[i + 1] | b[i + 2] << 8) & 63); i += 3
+            if 54 in here: cars.append((c // 64 * 16 + column // 16 + 0.5, c % 64 * 16 + column % 16 + 0.5))
+    return cars
+
+def past(line, cars):
+    """The lane, moved aside where cars are parked in it; its ends stay."""
+    l = length(line)
+    n = max(2, math.ceil(l))
+    dots = [along(line, l * k / n) for k in range(n + 1)]
+    need = [0.0] * (n + 1)
+    for k, (x, z) in enumerate(dots):
+        (ax, az), (bx, bz) = dots[max(0, k - 1)], dots[min(n, k + 1)]
+        d = math.hypot(bx - ax, bz - az) or 1
+        ux, uz = (bx - ax) / d, (bz - az) / d
+        for cx, cz in cars:
+            if abs(cx - x) > 6 or abs(cz - z) > 6: continue
+            ahead, right = (cx - x) * ux + (cz - z) * uz, (cz - z) * ux - (cx - x) * uz
+            if abs(ahead) > 4.8 or abs(right) >= PARKED: continue
+            by = right - PARKED if right > 0 else right + PARKED
+            if abs(by) > abs(need[k]): need[k] = by
+    if not any(need): return line
+    sign = 1 if sum(need) > 0 else -1
+    most = [max((sign * need[j] * (1 - abs(j - k) / ASIDE) for j in range(max(0, k - ASIDE), min(n, k + ASIDE) + 1)), default=0) for k in range(n + 1)]
+    wide = [max(most[k], max((sign * need[j] for j in range(max(0, k - 2), min(n, k + 2) + 1)), default=0)) for k in range(n + 1)]
+    even = [sum(wide[max(0, k - 2):k + 3]) / len(wide[max(0, k - 2):k + 3]) for k in range(n + 1)]
+    out = []
+    for k, (x, z) in enumerate(dots):
+        (ax, az), (bx, bz) = dots[max(0, k - 1)], dots[min(n, k + 1)]
+        d = math.hypot(bx - ax, bz - az) or 1
+        by = sign * even[k] * min(1, k / ASIDE, (n - k) / ASIDE)
+        out.append((x - (bz - az) / d * by, z + (bx - ax) / d * by))
+    return out
 
 def lanes_of(t):
     """How far to the right of the street's middle each lane is: those along it, and those against it (their own right)."""
@@ -176,14 +231,19 @@ def make(folder):
         alive -= gone
     order = {i: n for n, i in enumerate(sorted(alive))}
     from shapely.geometry import LineString
+    cars = parked()
+    moved = 0
     for i in sorted(alive):
         a = lanes[i]
-        at = LineString(a['at']).simplify(0.05).coords
+        line = past(a['at'], cars)
+        moved += line is not a['at']
+        at = LineString(line).simplify(0.05).coords
         one = dict(at=[round(v, 1) for p in at for v in p], to=[order[j] for j in a['to'] if j in alive], v=round(a['v'], 1))
         if a.get('isTurn'): one['isTurn'] = 1
         out.append(one)
     path = os.path.join(wm.ROOT, 'src/weat/lanes.json')
     open(path, 'w').write('[\n' + ',\n'.join(json.dumps(o, separators=(',', ':')) for o in out) + '\n]\n')
+    print(len(cars), 'parked cars,', moved, 'lanes go by them')
     print(len(out), 'lanes,', round(sum(length(lanes[i]['at']) for i in alive)), 'm,', os.path.getsize(path), 'bytes')
     names = defaultdict(float)
     for i in alive: names[lanes[i].get('name')] += length(lanes[i]['at'])
