@@ -1,8 +1,12 @@
-import type { ReactNode } from 'react'
+import { type KeyboardEvent, type ReactNode, useState } from 'react'
+import { Apple01Icon, BaseballBatIcon, BulletIcon, FirstAidKitIcon, GunIcon, HeartPulseIcon, NutIcon, SkullIcon, TShirtIcon } from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
-import { DialogHead } from '@/components/DialogHead'
-import { GlassButton, GlassDialogContent, Tip } from '@/components/kit'
+import { CHOSEN } from '@/components/accent'
+import { GlassButton } from '@/components/kit'
+import { useLandscapePhone, useNarrow } from '@/components/layout'
+import { PanesDialog } from '@/components/PanesDialog'
 import { Details, type FactRow } from '@/components/WeatDetails'
 import { factsOf as effectFactsOf } from '@/components/WeatEffects'
 import { factsOf as gearFactsOf, Picture, type PictureOf } from '@/components/WeatPack'
@@ -11,11 +15,11 @@ import { effectIcon } from '@/weat/effectIcons'
 import { effectOf } from '@/weat/effectKinds'
 import { gearOf } from '@/weat/gear'
 import type { Play } from '@/weat/play'
-import { BODY, NOTE, PANEL } from '@/weat/style'
+import { NOTE } from '@/weat/style'
 import { type ZombieInfo, type ZombieKind, zombieOf } from '@/weat/zombies'
 
-// The codex (weat/codex.ts) on the screen: every kind there is, a picture each, told of in its tip; of one not met
-// there is only a question mark.
+// The codex (weat/codex.ts) on the screen: its sections at the left, every kind of the one chosen at the
+// right, a picture each, and what is told of the one picked; of one not met there is only a question mark.
 
 const zombiePictures = new WeakMap<Play, Map<ZombieKind, string>>()
 /** Each zombie's picture, taken once by the stage. */
@@ -52,49 +56,102 @@ function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { nam
 }
 
 const Count = ({ n, of }: { n: number; of: number }) => (
-  <span className={cn(NOTE, 'font-normal')}>
+  // (In the colour of what it is in: the row chosen is light.)
+  <span className={cn(NOTE, 'font-normal text-current opacity-65')}>
     {n} / {of}
   </span>
 )
 
-export function CodexDialog({ codex, play, pictureOf }: { codex: readonly CodexEntry[]; play: Play; pictureOf: PictureOf }) {
-  const met = new Set(codex)
-  const countOf = (entries: readonly CodexEntry[]) => entries.filter((e) => met.has(e)).length
+/** The cell the arrow key `key` goes to from `from`, in the grid as it lies; null: none that way. */
+function cellBeside(grid: HTMLElement, from: HTMLElement, key: string) {
+  const at = from.getBoundingClientRect()
+  let nearest: HTMLElement | null = null
+  let least = Infinity
+  for (const cell of grid.querySelectorAll<HTMLElement>('button:not(:disabled)')) {
+    const to = cell.getBoundingClientRect()
+    const [x, y] = [to.left - at.left, to.top - at.top]
+    const isThatWay = key === 'ArrowLeft' ? x < -1 && Math.abs(y) < 1 : key === 'ArrowRight' ? x > 1 && Math.abs(y) < 1 : key === 'ArrowUp' ? y < -1 : y > 1
+    // (Up and down, the nearest row first, then the nearest in it.)
+    const far = Math.abs(y) * 100 + Math.abs(x)
+    if (isThatWay && far < least) (nearest = cell), (least = far)
+  }
+  return nearest
+}
+
+/** The kinds of a section, a cell each, and what is told of the one picked: beside them, or on a phone held upright under them. */
+function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: ReadonlySet<CodexEntry>; play: Play; pictureOf: PictureOf }) {
+  const isUnder = useNarrow() && !useLandscapePhone()
+  const entries = entriesOf(section)
+  const kinds = shownOf(section, play, pictureOf)
+  const [picked, setPicked] = useState<CodexEntry | null>(null)
+  const at = picked ? entries.indexOf(picked) : entries.findIndex((e) => met.has(e))
+  const isLarge = section.of === 'zombie'
+  const height = isLarge ? '!h-18' : 'h-12'
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!e.key.startsWith('Arrow')) return
+    const to = cellBeside(e.currentTarget, e.target as HTMLElement, e.key)
+    // (From the first of a row, left goes on to the sections.)
+    if (!to && e.key === 'ArrowLeft') return
+    e.preventDefault()
+    e.stopPropagation()
+    to?.focus()
+  }
   return (
-    <GlassDialogContent className={cn(PANEL, 'flex flex-col gap-3 overflow-hidden')}>
-      <DialogHead title="图鉴">
-        <Count n={countOf(CODEX_ENTRIES)} of={CODEX_ENTRIES.length} />
-      </DialogHead>
-      <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-1">
-        {CODEX.map((section) => {
-          const entries = entriesOf(section)
-          const isLarge = section.of === 'zombie'
-          const height = isLarge ? '!h-18' : 'h-12'
-          return (
-            <section key={section.name} aria-label={section.name} className="flex flex-col gap-2">
-              <h3 className={cn(BODY, 'flex items-baseline gap-2 font-semibold')}>
-                {section.name}
-                <Count n={countOf(entries)} of={entries.length} />
-              </h3>
-              <div className={cn('grid gap-2', isLarge ? 'grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(3rem,1fr))]')}>
-                {shownOf(section, play, pictureOf).map(({ name, facts, picture }, i) =>
-                  met.has(entries[i]) ? (
-                    <Tip key={entries[i]} content={<Details name={name} facts={facts()} />}>
-                      <GlassButton size="lg" aria-label={name} className={cn('w-full min-w-0 !px-0', height)}>
-                        {picture()}
-                      </GlassButton>
-                    </Tip>
-                  ) : (
-                    <GlassButton key={entries[i]} size="lg" disabled aria-label="未解锁" className={cn('w-full min-w-0 !px-0 text-[20px] font-semibold', height)}>
-                      ?
-                    </GlassButton>
-                  ),
-                )}
-              </div>
-            </section>
-          )
-        })}
+    <div className={cn('flex min-h-0 flex-1 gap-5', isUnder && 'flex-col gap-3')}>
+      <div className="-m-1 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-1">
+        <div onKeyDown={onKey} className={cn('grid gap-2', isLarge ? 'grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(3rem,1fr))]')}>
+          {kinds.map(({ name, picture }, i) =>
+            met.has(entries[i]) ? (
+              <GlassButton
+                key={entries[i]}
+                size="lg"
+                aria-label={name}
+                aria-pressed={i === at}
+                className={cn('w-full min-w-0 !px-0', height, i === at && CHOSEN)}
+                onFocus={() => setPicked(entries[i])}
+                onClick={() => setPicked(entries[i])}
+              >
+                {picture()}
+              </GlassButton>
+            ) : (
+              <GlassButton key={entries[i]} size="lg" disabled aria-label="未解锁" className={cn('w-full min-w-0 !px-0 text-[20px] font-semibold', height)}>
+                ?
+              </GlassButton>
+            ),
+          )}
+        </div>
       </div>
-    </GlassDialogContent>
+      {at >= 0 && (
+        <div aria-live="polite" className={cn('shrink-0 overflow-y-auto overscroll-contain border-current/10', isUnder ? 'h-58 border-t pt-2' : 'w-52 border-l pl-5 landscape-phone:w-48')}>
+          <Details name={kinds[at].name} facts={kinds[at].facts()} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+const ICONS: Record<CodexSection['key'], IconSvgElement> = {
+  zombie: SkullIcon,
+  weapon: BaseballBatIcon,
+  gun: GunIcon,
+  ammo: BulletIcon,
+  medicine: FirstAidKitIcon,
+  food: Apple01Icon,
+  clothing: TShirtIcon,
+  material: NutIcon,
+  effect: HeartPulseIcon,
+}
+
+export function CodexDialog({ open, onOpenChange, codex, play, pictureOf }: { open: boolean; onOpenChange: (open: boolean) => void; codex: readonly CodexEntry[]; play: Play; pictureOf: PictureOf }) {
+  const met = new Set(codex)
+  const count = (entries: readonly CodexEntry[]) => <Count n={entries.filter((e) => met.has(e)).length} of={entries.length} />
+  return (
+    <PanesDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="图鉴"
+      note={count(CODEX_ENTRIES)}
+      sections={CODEX.map((section) => ({ key: section.key, name: section.name, icon: ICONS[section.key], note: count(entriesOf(section)), isFilled: true, content: <Kinds {...{ section, met, play, pictureOf }} /> }))}
+    />
   )
 }
