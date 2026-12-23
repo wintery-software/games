@@ -98,9 +98,9 @@ def screen(x0, z0, x1, z1, y, h=2.2, tone='screen'):
 def umbrellas(spots, tone='canvas'):
     """Where one sits in the shade: a table under a square of canvas."""
     def lay(fine, cells, model, high, tools):
-        y = model['base']
         for i, (x, z) in enumerate(spots):
-            at = (math.floor(x), y - 1, math.floor(z))
+            at = (math.floor(x), model['base'] - 1, math.floor(z))
+            y = at[1] + (0.5 if (cells[at[0], at[2], at[1]] >> 6) & 7 == 1 else 1)
             turn = (i * 37 % 90) * math.pi / 180
             fine.box(x, z, y, 0.07, 0.07, 2.5, 'metal', 0, at)
             fine.box(x, z, y + 0.7, 0.95, 0.95, 0.06, 'timber', turn, at)

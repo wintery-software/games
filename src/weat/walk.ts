@@ -56,6 +56,9 @@ export function floorAt(grid: Grid, boxes: Boxes, x: number, z: number, from: nu
   let y = 0
   let on: string | null = null
   for (const cx of [x - r, x + r]) for (const cz of [z - r, z + r]) y = Math.max(y, grid.floorUnder(cx, cz, from))
+  // (By all of them: what is in their way by its edge is under them by it.)
+  const wide = Math.max(r, PLAYER_R)
+  y = Math.max(y, grid.solidUnder(x - wide, z - wide, x + wide, z + wide, from))
   for (const b of boxes)
     if (b.x < x + r && b.x + 1 > x - r && b.z < z + r && b.z + 1 > z - r && b.y + b.h <= from + 0.05 && b.y + b.h > y) {
       y = b.y + b.h
