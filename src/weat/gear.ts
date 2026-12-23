@@ -189,6 +189,22 @@ export function move(pack: Pack, from: number, to: number) {
   pack[from] = b
   pack[to] = a
 }
+/** The moves, one after another, by which several things picked go together to where one of them (`from`) is let go of: that one goes there, and the others, in their order, to the empty places after it, or else to those before it; what finds none stays. */
+export function movesTogether(pack: Pack, picked: readonly number[], from: number, to: number): { from: number; to: number }[] {
+  const after = structuredClone(pack)
+  const moves: { from: number; to: number }[] = []
+  const go = (from: number, to: number) => (move(after, from, to), moves.push({ from, to }))
+  go(from, to)
+  let last = to
+  for (const at of picked.filter((i) => i !== from).sort((a, b) => a - b)) {
+    let next = after.findIndex((s, i) => !s && i > last)
+    if (next < 0) next = after.findLastIndex((s, i) => !s && i < to)
+    if (next < 0) break
+    go(at, next)
+    last = Math.max(last, next)
+  }
+  return moves
+}
 /** One of it gone. */
 export function takeOne(pack: Pack, at: number) {
   const s = pack[at]

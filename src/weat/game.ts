@@ -132,6 +132,8 @@ const SPOILED_CHANCE = 0.5
 const SPOILED_S = 25
 /** A swing may come so much sooner than its time: the page's clock is not the server's. */
 const EARLY_K = 0.85
+/** A shot may come so much sooner than that (s), for the world goes by in steps and two sent apart may be heard at once; the next then waits as much longer. */
+const SHOT_EARLY_S = 0.15
 const STAMINA_EVERY_S = 1
 /** Not heard of for so long (s), one no longer runs. */
 const HEARD_S = 0.5
@@ -1070,10 +1072,10 @@ export class World {
   }
   private shoot(p: Here, facing: number, aim?: CarAim) {
     const g = gunAt(p.pack, p.hand)
-    if (!g || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K) return
+    if (!g || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K - SHOT_EARLY_S) return
     const stack = p.pack[p.hand]!
     if (!stack.loaded && !p.hasEndlessRounds) return this.reload(p)
-    p.swungAt = this.time
+    p.swungAt = Math.max(this.time, p.swungAt + g.everyS * EARLY_K)
     this.stopUse(p)
     this.attacks(p)
     p.facing = facing
