@@ -165,7 +165,7 @@ const WIND_FULL = 8
 /** Gusts, as waves that go over the land with the wind: each so many radians a unit, along x and z. */
 const GUSTS = [[0.11, 0.05], [-0.06, 0.13], [0.21, -0.17]] as const
 /** How fast a tree sways, a bough, and a leaf (rad/s): two to each, that are never long together. */
-const BEATS = [1.35, 2.1, 2.9, 4.3, 8.7, 12.1] as const
+const BEATS = [1.35, 2.1, 2.6, 3.7, 5.1, 7.4] as const
 
 export class Wind {
   readonly uniforms = {
@@ -176,6 +176,9 @@ export class Wind {
     /** How far everything is moved, and leaves turned, of what is usual. */
     windSway: { value: 1 },
     windFlutter: { value: 1 },
+    /** The picture's right and up in the world, and its small pixels to a unit. */
+    picture: { value: [new T.Vector3(1, 0, 0), new T.Vector3(0, 1, 0)] },
+    pictureUnit: { value: 22 },
   }
   /** `wind`: m/s along x and z, that changes smoothly. (Each wave goes on from where it was, however the wind turns: nothing jumps.) */
   move(dt: number, wind: T.Vector2, sway: number, flutter: number) {
@@ -196,7 +199,7 @@ export class Wind {
 /** `place`: where a corner of a spray is now, and `lies`, `lieAcross`, `lieUp`: the way its card lies; `still`, where the corner would be with no wind. */
 const SPRAY_PARS = /* glsl */ `
 attribute vec4 spot, root, facing, tint, sway;
-uniform vec3 windWay, windGusts; uniform float windBeats[${BEATS.length}], windSway, windFlutter;
+uniform vec3 windWay, windGusts; uniform float windBeats[${BEATS.length}], windSway, windFlutter, pictureUnit; uniform vec3 picture[2];
 varying vec2 vSpray;
 vec3 lies, lieAcross, lieUp, still, place;
 void grow(vec2 corner) {
@@ -210,7 +213,12 @@ void grow(vec2 corner) {
   // The tree leans with it, and swings back; its boughs go up and down and to the sides, the freer their ends the more; its leaves turn.
   vec3 by = (along * (.8 + .75 * beat.x) + aside * .3 * beat.y) * force * high * high * min(root.w, 16.) * .035;
   by += (along * (.5 + .6 * beat.y) + aside * .5 * beat.z + vec3(0., .55 * beat.z - .2, 0.)) * force * sway.w * .3;
-  vec2 turned = vec2(sin(windBeats[4] + (sway.z + sway.y) * TURN), sin(windBeats[5] + (sway.z * 3. + sway.x) * TURN)) * min(.6, (.1 + .5 * windWay.z) * gust * windFlutter);
+  // By whole pixels of the picture: a spray keeps its look as it goes, and does not shimmer.
+  for (int i = 0; i < 2; i++) {
+    float at = dot(by, picture[i]) * pictureUnit;
+    by += picture[i] * (floor(at + .5) - at) / pictureUnit;
+  }
+  vec2 turned = vec2(sin(windBeats[4] + (sway.z + sway.y) * TURN), sin(windBeats[5] + (sway.z * 3. + sway.x) * TURN)) * min(.6, .5 * windWay.z * gust * windFlutter);
   vec3 out0 = normalize(facing.xyz);
   vec3 a = normalize(cross(abs(out0.y) < ${STEEP} ? vec3(0., 1., 0.) : vec3(1., 0., 0.), out0)), b = cross(out0, a);
   float c = cos(facing.w * TURN), s = sin(facing.w * TURN);
@@ -265,8 +273,12 @@ export class LeafMaterials {
     m.castShadow = m.receiveShadow = true
     return m
   }
-  /** `toSun`: the way to what casts the shadows now. */
-  move(dt: number, wind: T.Vector2, toSun: T.Vector3, k: { sway: number; flutter: number; through: number }) {
+  /** `toSun`: the way to what casts the shadows now; `picture`: its right, its up, and its small pixels to a unit. */
+  move(dt: number, wind: T.Vector2, toSun: T.Vector3, picture: { right: T.Vector3; up: T.Vector3; unit: number }, k: { sway: number; flutter: number; through: number }) {
+    const { uniforms } = this.wind
+    uniforms.picture.value[0].copy(picture.right)
+    uniforms.picture.value[1].copy(picture.up)
+    uniforms.pictureUnit.value = picture.unit
     this.wind.move(dt, wind, k.sway, k.flutter)
     this.through.value = k.through
     this.toSun.value.copy(toSun).normalize()

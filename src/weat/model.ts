@@ -372,15 +372,16 @@ const leafy = (b: Builder, kind: Spray, leaves: readonly string[], x: number, y:
   const bough = b.rnd()
   // (Most of a bough's leaves are of one green, a little another's.)
   const most = b.pick(leaves)
-  const n = Math.max(9, Math.round((dense * TAU * r * (r + up) * 0.66) / (size * size)))
+  const n = Math.max(12, Math.round((dense * TAU * r * (r + up) * (r < 1 ? 0.95 : 0.7)) / (size * size)))
   for (let i = 0; i < n; i++) {
     // (From the rim's underside to its top, each as much as there is of it.)
     const u = b.span(-0.22, 1)
     const q = Math.sqrt(1 - u * u)
     const t = i * 2.4 + b.span(-0.5, 0.5)
     const [c, s] = [Math.cos(t), Math.sin(t)]
-    const k = b.span(0.78, 1.02)
-    b.spray(kind, b.rnd() < 0.7 ? most : b.pick(leaves), x + c * q * r * k, y + u * up * k, z + s * q * r * k, size * b.span(0.82, 1.18), [c * q + b.span(-0.28, 0.28), u * 1.1 + 0.25 + b.span(-0.25, 0.25), s * q + b.span(-0.28, 0.28)], loose, bough)
+    // (A few inside, too: one sees into it.)
+    const k = i % 4 ? b.span(0.8, 1.02) : b.span(0.35, 0.75)
+    b.spray(kind, b.rnd() < 0.7 ? most : b.pick(leaves), x + c * q * r * k, y + u * up * k, z + s * q * r * k, size * b.span(0.82, 1.18), [c * q + b.span(-0.4, 0.4), u + 0.2 + b.span(-0.25, 0.25), s * q + b.span(-0.4, 0.4)], loose, bough)
   }
 }
 /** A tree `h` high with a crown `r` wide to each side: its trunk, that forks into limbs, and at the end of each a bough of leaves; they stand in tiers, one over another, with air between. */

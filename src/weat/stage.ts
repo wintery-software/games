@@ -607,7 +607,7 @@ export class Stage {
     const over = this.scale / this.dpr
     this.canvas.style.transform = `translate(${rest(U - u) - over}px, ${-rest(V - v) - over}px)`
     this.shine(at)
-    this.leaves.move(dt, this.sky.now.wind, this.toSun, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
+    this.leaves.move(dt, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
     const fog = this.post.uniforms
     fog.fog.value = this.sky.now.fog
     fog.eye.value.copy(this.camera.position)
