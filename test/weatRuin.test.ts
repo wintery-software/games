@@ -17,7 +17,7 @@ import LANES from '@/weat/lanes.json'
 import { PLACES } from '@/weat/rooms/all'
 import { struckAt } from '@/weat/ruin'
 import { isSpill } from '@/weat/ruinModel'
-import { LEFT_ALONE, LINES, SHELLS, WALLS_ALONE } from '@/weat/ruinPlaces'
+import { LEFT_ALONE, LINES, PUT, SHELLS, WALLS_ALONE, WALLS_TOLD } from '@/weat/ruinPlaces'
 import { Sandbox } from '@/weat/sandbox'
 import { withPits } from '@/weat/scar'
 import { shutLand, survivorsLand } from '@/weat/shut'
@@ -79,14 +79,15 @@ test('what is told to be left alone is, and what stands is on the ground', () =>
   for (const c of squares)
     for (const s of standsOf(c)) {
       expect(chunkOf(s.x, s.z)).toBe(c)
-      expect(isIn(LEFT_ALONE, s.x, s.z), `${s.kind} ${s.x} ${s.z}`).toBe(false)
+      // (What is put there by hand is meant to be.)
+      if (!PUT.some((p) => p.x === s.x && p.z === s.z)) expect(isIn(LEFT_ALONE, s.x, s.z), `${s.kind} ${s.x} ${s.z}`).toBe(false)
       if (!isSpill(s.kind)) expect(Math.abs(new Grid(made.chunk).floorUnder(s.x, s.z, HEIGHT) - s.y), `${s.kind} ${s.x} ${s.z}`).toBeLessThan(1.6)
     }
   for (const c of squares) {
     const [x0, z0] = cornerOf(c)
     for (const p of land.fineOf(c)?.pieces ?? []) {
       const [x, z] = [x0 + (p.ax + p.bx) / 2, z0 + (p.az + p.bz) / 2]
-      if (!p.harm || p.y > 14) continue
+      if (!p.harm || p.y > 14 || isIn(WALLS_TOLD.map((w) => w.at), x, z)) continue
       if (isIn(WALLS_ALONE, x, z) || doors.some((d) => Math.abs(d.y - p.y) < 2 && Math.hypot(d.x - x, d.z - z) < d.w / 2 + 2)) expect([x, z, p.harm.soot, p.harm.glass]).toEqual([x, z, 0, 'whole'])
     }
   }

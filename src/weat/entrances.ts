@@ -10,7 +10,7 @@ import { CHUNK, CHUNKS, Grid, HEIGHT } from './grid'
 import type { Land } from './land'
 import { Gate, type Frame, type GateLook } from './gateModel'
 import { Builder } from './model'
-import { drawSign, SIGNS } from './signs'
+import { drawSign, SHUT_SIGNS, SIGNS } from './signs'
 import { weatTuning } from './tuning'
 
 const TUNED = weatTuning.values
@@ -170,6 +170,18 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
   return { model, shines, frames }
 }
 
+/** The signs on the stores that are shut, unlit. */
+export function drawShutSigns(model: Builder, land: Land) {
+  const grid = new Grid(land.chunk)
+  for (const sign of Object.values(SHUT_SIGNS).flat()) {
+    const [[ax, az], [bx, bz]] = sign.wall
+    const long = Math.hypot(bx - ax, bz - az)
+    const [ux, uz] = [(bx - ax) / long, (bz - az) / long]
+    // (Over the ground before the wall.)
+    drawSign(model, sign, grid.floorUnder(ax + ux * sign.along - uz * 1.7, az + uz * sign.along + ux * 1.7, HEIGHT))
+  }
+}
+
 /** So many doors, the nearest, light the ground before them; one is chosen no farther off than this, and grows dim toward it and toward the next to be chosen (m). */
 const LIGHTS = 3
 const LIGHTS_ON_PHONE = 2
@@ -195,6 +207,7 @@ export class Entrances {
     if (this.mesh) this.group.remove(this.mesh)
     for (const g of this.gates) this.group.remove(g.group), g.end()
     const { model, shines, frames } = entranceModel(land, doors)
+    drawShutSigns(model, land)
     const hex = ({ color }: Tone) => `#${new T.Color().fromArray(color).getHexString()}`
     const look: GateLook = { frame: hex(land.trims.frame), slat: hex(land.trims.shutter), glass: GLASS }
     this.gates = frames.map((f) => new Gate(f, f.isSolid ? { ...look, boards: hex(land.trims.coping) } : look, (g) => {

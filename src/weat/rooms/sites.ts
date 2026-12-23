@@ -6,6 +6,7 @@ import { AID_DOORS } from '../aidStation'
 import { boxOf, type BoxKind } from '../loot'
 import type { Fixture, Place, RoomPlan, Side } from '../rooms'
 import type { ZombieKind } from '../zombies'
+import { shelf, thing } from './shops'
 
 /** How many zombies are in a room as it fills, from and to; and of which kinds, by shares. */
 type Haunt = { n: readonly [number, number]; kinds: Partial<Record<ZombieKind, number>> }
@@ -51,15 +52,20 @@ const ruin = (plan: Pick<RoomPlan, 'w' | 'd' | 'door' | 'walls' | 'fixtures' | '
 
 export const SITE_ROOMS: Record<string, RoomPlan> = {
   aid: {
-    look: 'aid', w: 14, d: 8, h: 2.8, isSafe: true, isPrivate: false, light: 'bright',
+    look: 'aid', w: 25, d: 8, h: 2.8, isSafe: true, isPrivate: false, light: 'bright',
     door: { side: 'south', at: 6, w: 2 },
-    walls: [],
+    walls: [wall(14, 0, 1, 5)],
     fixtures: [
       { ...stand('doctor', 5, 2, 4, 1), name: '军医', does: 'treat' },
       stand('supplies', 5, 0, 4, 1),
       ...[0, 3, 11].map((x) => stand('cot', x, 0, 1, 2)),
       ...[0, 2, 11, 13].map((x) => stand('cot', x, 5, 1, 2, 'north')),
       stand('drip', 1, 0, 1, 1), stand('drip', 12, 0, 1, 1),
+      // The tent beside it: what the army took over from the stores that shut, given out for coins.
+      shelf('stores', 'food', 'one', 15, 0, 3, 1, 'south'), shelf('stores', 'medicine', 'one', 18, 0, 2, 1, 'south'), shelf('stores', 'drink', 'one', 20, 0, 2, 1, 'south'), shelf('cooler', 'fresh', 'one', 22, 0, 3, 1, 'south'),
+      shelf('rail', 'clothing', 'one', 16, 3, 3, 1, 'south'), shelf('folded', 'clothing', 'two', 20, 3, 2, 1, 'south'), shelf('shoes', 'clothing', 'three', 24, 2, 1, 3, 'west'),
+      { ...thing('issue', 'one', 16, 6, 4, 1, 'south'), name: '物资供应处', does: 'shop' },
+      { ...thing('fitting', 'one', 23, 6, 2, 2, 'west'), name: '更衣处', does: 'dress' }, thing('mirror', 'one', 24, 5, 1, 1, 'west'),
     ],
   },
   // The desk one comes to; behind it the officers' room, evidence and equipment, and at the back the cells and lockers.

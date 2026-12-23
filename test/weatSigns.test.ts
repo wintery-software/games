@@ -11,7 +11,7 @@ import { LAND_URL, readLand } from '@/weat/land'
 import { Builder } from '@/weat/model'
 import { PLACES } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
-import { drawSign, GLYPHS, SIGNS, widthOf } from '@/weat/signs'
+import { drawSign, GLYPHS, SHUT_SIGNS, SIGNS, widthOf } from '@/weat/signs'
 
 const land = survivorsLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
 const doors = doorsOf(land, PLACES)
@@ -44,5 +44,19 @@ test.each(Object.entries(SIGNS))('%s: its sign is over its door, on its wall, wi
     if (color.getW(i) === 1) continue
     expect(at.getY(i)).toBeGreaterThan(10 + sign.y)
     expect(at.getY(i)).toBeLessThan(10 + sign.y + sign.h)
+  }
+})
+
+test.each(Object.entries(SHUT_SIGNS))('%s is shut: no way in, what is written on it is legible and unlit', (id, signs) => {
+  expect(PLACES.find((p) => p.id === id)!.isShut).toBe(true)
+  expect(doors.filter((d) => d.place === id)).toEqual([])
+  for (const sign of signs) {
+    for (const l of sign.lines) for (const c of l.text) expect(c === ' ' || c in GLYPHS, c).toBe(true)
+    const wide = sign.lines.map((l) => widthOf(l) + 0.2)
+    expect(sign.isStacked ? Math.max(...wide) : wide.reduce((a, b) => a + b)).toBeLessThan(sign.w)
+    const model = new Builder(1)
+    drawSign(model, sign, 10)
+    const color = model.geometry().getAttribute('color')
+    for (let i = 0; i < color.count; i++) expect(color.getW(i)).toBe(1)
   }
 })

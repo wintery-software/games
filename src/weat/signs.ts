@@ -1,4 +1,5 @@
-// The signs over the ways in of shops the land has no letters for: a board on the wall with the shop's name on it, lit.
+// The signs over the ways in of shops the land has no letters for: a board on the wall with the shop's name on it, lit;
+// and what hangs unlit on the stores that are shut.
 // They are drawn with the lit ways in (entrances.ts), so the land is not made anew for one. A sign the land has of its
 // own (weat_block.py, weat_costco.py) is lit by entrances.ts.
 
@@ -17,10 +18,15 @@ type Sign = {
   y: number
   board: string
   letters: string
-  /** One after another, side by side. */
+  /** One after another, side by side; `isStacked`: each where its own `y` has it, in the middle. */
   lines: readonly Line[]
+  isStacked?: boolean
+  /** Without light; and these of its first line's letters, by their places, have come off. */
+  isDark?: boolean
+  lost?: readonly number[]
 }
 
+/** Those of the shops that are open: over their doors. */
 export const SIGNS: Readonly<Record<string, Sign>> = {
   'coleman-guns': {
     wall: [[553.2, 343.5], [554.7, 323.8]],
@@ -36,16 +42,44 @@ export const SIGNS: Readonly<Record<string, Sign>> = {
       { text: 'INDOOR RANGE', high: 0.5, y: 0.15, thick: 0.2 },
     ],
   },
-  'coleman-clothes': {
-    wall: [[396.9, 509.7], [389.7, 509.6]],
-    along: 5.4,
-    w: 8,
-    h: 1.56,
-    y: 4.74,
-    board: '#e9e7e0',
-    letters: '#2f74e8',
-    lines: [{ text: 'Marshalls', high: 1.06, y: 0.25, thick: 0.17 }],
-  },
+}
+/**
+ * Those of the stores that are shut (`isShut`, rooms/shops.ts), with no light in them; each was left in its own way.
+ * Costco was cleared and closed by the army, which says on the shutter where its goods are now. Marshalls burnt out.
+ */
+export const SHUT_SIGNS: Readonly<Record<string, readonly Sign[]>> = {
+  costco: [
+    {
+      wall: [[156.38, 596.2], [152.7, 592.52]],
+      along: 2.6,
+      w: 3.7,
+      h: 1.62,
+      y: 0.85,
+      board: '#d9d6cb',
+      letters: '#2a2c2e',
+      isStacked: true,
+      isDark: true,
+      lines: [
+        { text: 'CLOSED', high: 0.56, y: 0.92, thick: 0.22 },
+        { text: 'SUPPLIES AT', high: 0.27, y: 0.52, thick: 0.2 },
+        { text: 'ARMY AID STATION', high: 0.2, y: 0.17, thick: 0.2 },
+      ],
+    },
+  ],
+  'coleman-clothes': [
+    {
+      wall: [[396.9, 509.7], [389.7, 509.6]],
+      along: 5.4,
+      w: 8,
+      h: 1.56,
+      y: 4.74,
+      board: '#57524b',
+      letters: '#2b3f63',
+      isDark: true,
+      lost: [3, 7],
+      lines: [{ text: 'Marshalls', high: 1.06, y: 0.25, thick: 0.17 }],
+    },
+  ],
 }
 
 /** A line's gap to the next, and a letter's (of its height), and a space. */
@@ -62,14 +96,21 @@ const S = (w: number, h: number): Point[] => [[w, h * 0.8], [w * 0.76, h], [w * 
 /** Each letter as strokes in a frame 1 high: how wide it is, and its lines (as in weat_costco.py, and small ones). */
 export const GLYPHS: Readonly<Record<string, readonly [number, readonly (readonly Point[])[]]>> = {
   A: [0.72, [[[0, 0], [0, 0.8], [0.18, 1], [0.54, 1], [0.72, 0.8], [0.72, 0]], [[0, 0.4], [0.72, 0.4]]]],
+  C: [0.68, [[[0.68, 0.74], [0.68, 0.82], [0.5, 1], [0.18, 1], [0, 0.82], [0, 0.18], [0.18, 0], [0.5, 0], [0.68, 0.18], [0.68, 0.26]]]],
   D: [0.7, [[[0, 0.5], [0, 1], [0.48, 1], [0.7, 0.8], [0.7, 0.2], [0.48, 0], [0, 0], [0, 0.5]]]],
   E: [0.6, [[[0.6, 1], [0, 1], [0, 0], [0.6, 0]], [[0, 0.5], [0.52, 0.5]]]],
   G: [0.7, [[[0.7, 0.76], [0.7, 0.82], [0.52, 1], [0.18, 1], [0, 0.82], [0, 0.18], [0.18, 0], [0.52, 0], [0.7, 0.18], [0.7, 0.46], [0.4, 0.46]]]],
   I: [0, [[[0, 0], [0, 1]]]],
+  L: [0.56, [[[0, 1], [0, 0], [0.56, 0]]]],
   M: [0.92, [[[0, 0], [0, 1], [0.46, 0.3], [0.92, 1], [0.92, 0]]]],
   N: [0.72, [[[0, 0], [0, 1], [0.72, 0], [0.72, 1]]]],
   O: [0.72, [[[0.36, 1], [0.18, 1], [0, 0.82], [0, 0.18], [0.18, 0], [0.54, 0], [0.72, 0.18], [0.72, 0.82], [0.54, 1], [0.36, 1]]]],
+  P: [0.66, [[[0, 0], [0, 1], [0.48, 1], [0.66, 0.84], [0.66, 0.58], [0.48, 0.42], [0, 0.42]]]],
   R: [0.68, [[[0, 0], [0, 1], [0.5, 1], [0.68, 0.84], [0.68, 0.6], [0.5, 0.44], [0, 0.44]], [[0.34, 0.44], [0.68, 0]]]],
+  S: [0.66, [S(0.66, 1)]],
+  T: [0.7, [[[0, 1], [0.7, 1]], [[0.35, 1], [0.35, 0]]]],
+  U: [0.7, [[[0, 1], [0, 0.18], [0.18, 0], [0.52, 0], [0.7, 0.18], [0.7, 1]]]],
+  Y: [0.72, [[[0, 1], [0.36, 0.5], [0.72, 1]], [[0.36, 0.5], [0.36, 0]]]],
   a: [0.54, [[[0.06, 0.68], [0.4, 0.68], [0.54, 0.54], [0.54, 0]], [[0.54, 0.38], [0.14, 0.38], [0, 0.27], [0, 0.11], [0.14, 0], [0.54, 0]]]],
   d: [0.54, [[[0.54, 1], [0.54, 0], [0.14, 0], [0, 0.14], [0, 0.54], [0.14, 0.68], [0.54, 0.68]]]],
   e: [0.54, [[[0, 0.36], [0.54, 0.36], [0.54, 0.54], [0.4, 0.68], [0.14, 0.68], [0, 0.54], [0, 0.14], [0.14, 0], [0.5, 0]]]],
@@ -90,9 +131,10 @@ export function drawSign(model: Builder, sign: Sign, foot: number) {
     model.box(sign.w, sign.h, OUT + IN, sign.board, 0, 0, (OUT - IN) / 2, 0, 0)
     const lines = sign.lines.map((l) => ({ ...l, w: widthOf(l) }))
     let x = -lines.reduce((sum, l) => sum + l.w + LINE_GAP, -LINE_GAP) / 2
-    for (const l of lines) {
-      const at = trianglesOf(l).flatMap(([u, v]) => [x + u, l.y + v, OUT + BEFORE])
-      model.faces(sign.letters, at, at.map((_, i) => (i % 3 === 2 ? 1 : 0)), 1)
+    for (const [i, l] of lines.entries()) {
+      if (sign.isStacked) x = -l.w / 2
+      const at = trianglesOf(l, i ? [] : sign.lost).flatMap(([u, v]) => [x + u, l.y + v, OUT + BEFORE])
+      model.faces(sign.letters, at, at.map((_, i) => (i % 3 === 2 ? 1 : 0)), sign.isDark ? 0 : 1)
       x += l.w + LINE_GAP
     }
   })
@@ -102,14 +144,14 @@ const stepOf = (c: string, thick: number) => (c === ' ' ? SPACE : GLYPHS[c][0] +
 /** How long a line of letters is (m). */
 export const widthOf = ({ text, high, thick }: Line) => ([...text].reduce((sum, c) => sum + stepOf(c, thick), 0) - LETTER_GAP) * high
 
-/** A line's letters as triangles, three corners each, from its left foot (m), turned to who reads them. */
-function trianglesOf({ text, high, thick, lean = 0 }: Line): Point[] {
+/** A line's letters as triangles, three corners each, from its left foot (m), turned to who reads them; all but the `lost`. */
+function trianglesOf({ text, high, thick, lean = 0 }: Line, lost: readonly number[] = []): Point[] {
   const all: Point[] = []
   const half = thick / 2
   let x = 0
-  for (const c of text) {
+  for (const [i, c] of [...text].entries()) {
     // (The strokes stay within the letter's own height.)
-    for (const line of c === ' ' ? [] : GLYPHS[c][1]) stroke(line.map(([u, v]) => [x + half + u, half + v * (1 - thick)]), half, all)
+    for (const line of c === ' ' || lost.includes(i) ? [] : GLYPHS[c][1]) stroke(line.map(([u, v]) => [x + half + u, half + v * (1 - thick)]), half, all)
     x += stepOf(c, thick)
   }
   return all.map(([u, v]) => [(u + v * lean) * high, v * high])

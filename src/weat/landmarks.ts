@@ -7,17 +7,15 @@ import type { Place } from './rooms'
 import { PLACES } from './rooms/all'
 
 /** What sort of place it is: each has an icon of its own (components/mapIcons.ts). */
-export type LandmarkKind = 'home' | 'flats' | 'market' | 'fuel' | 'guns' | 'clothes' | 'aid' | 'police' | 'station' | 'underpass' | 'food' | 'garage' | 'warehouse' | 'office' | 'bank' | 'clinic' | 'store'
+export type LandmarkKind = 'home' | 'flats' | 'fuel' | 'guns' | 'aid' | 'police' | 'station' | 'underpass' | 'food' | 'garage' | 'warehouse' | 'office' | 'bank' | 'clinic' | 'store' | 'shut'
 /** `x`, `z`: where it is shown; `to`: where one who goes there is sent (in a building, the world finds its door: rising.ts); `rank`: the less, the sooner it is shown; `name`: none where the map knows none. */
 export type Landmark = { id: string; kind: LandmarkKind; name?: string; x: number; z: number; to: { x: number; z: number }; rank: number }
 
 /** By the room behind its door: what it is, and its rank. One of a room not told here is a shop to search. */
 const KINDS: Record<string, [LandmarkKind, number]> = {
   home: ['flats', 2],
-  market: ['market', 1],
   station: ['fuel', 1],
   guns: ['guns', 1],
-  clothes: ['clothes', 1],
   aid: ['aid', 1],
   police: ['police', 1],
   restaurant: ['food', 3],
@@ -36,8 +34,8 @@ function behind({ x, z, faces }: NonNullable<Place['doors']>[number]) {
   const [nx, nz] = typeof faces === 'string' ? FACES[faces] : faces
   return { x: x - nx * IN, z: z - nz * IN }
 }
-function landmarkOf({ id, room, name, area, doors }: Place): Landmark {
-  const [kind, rank] = KINDS[room] ?? ['store', 3]
+function landmarkOf({ id, room, name, area, doors, isShut }: Place): Landmark {
+  const [kind, rank]: [LandmarkKind, number] = isShut ? ['shut', 2] : (KINDS[room ?? ''] ?? ['store', 3])
   const at = (area && middleOfArea(area)) || behind(doors![0])
   const { x, z } = WAYS_IN[id] ?? doors?.[0] ?? at
   return { id, kind, name, rank, x: at.x, z: at.z, to: { x, z } }

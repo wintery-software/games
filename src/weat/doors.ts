@@ -22,6 +22,7 @@ const LEVEL = 1.6
 
 export function doorsOf(land: Land, places: readonly Place[]): Door[] {
   return places.flatMap((place) => {
+    if (place.isShut) return []
     const told = (place.doors ?? []).map(({ x, z, faces, w, kind = 'pull' }): Door => {
       const [nx, nz] = typeof faces === 'string' ? FACES[faces] : faces
       return { place: place.id, kind, x, z, y: -1, nx, nz, w }

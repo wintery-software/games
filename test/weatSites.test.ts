@@ -14,7 +14,7 @@ import { billsOf, treat } from '@/weat/medical'
 import type { ActHost } from '@/weat/roomActs'
 import { ROOM_ACTS } from '@/weat/roomActs'
 import { entryOf, FLOOR_Y, fixtureNear, originOf, ROOM_MAX, roomChunk, type RoomPlan } from '@/weat/rooms'
-import { ROOMS } from '@/weat/rooms/all'
+import { planOf } from '@/weat/rooms/all'
 import { SITE_ROOMS, SITES } from '@/weat/rooms/sites'
 import type { SearchShown } from '@/weat/siteActs'
 
@@ -25,7 +25,7 @@ describe('the places left behind', () => {
   const land = withAidStation(bareLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))))
   const grid = new Grid((c) => land.chunk(c))
   test.each(SITES.map((s) => [s.name, s] as const))('%s has a way in from the street', (_, site) => {
-    expect(ROOMS[site.room]).toBeDefined()
+    expect(planOf(site.id)).toBeDefined()
     const doors = doorsOf(land, [site])
     expect(doors.length).toBeGreaterThan(0)
     expect(doors.some((d) => outOf(grid, d))).toBe(true)

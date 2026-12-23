@@ -1,6 +1,8 @@
 // Where the war went over the area, told by hand: how badly each part of it was struck, where soldiers and police held a
 // line, and what is to be left as it is. All else that lies about follows from these, by chance (ruin.ts).
 
+import type { SpillKind, StandKind } from './ruinModel'
+
 /** Struck so badly (`k`, 0 to 1) at its middle, and less and less to `r` from it (m). */
 export const STRUCK = [
   // The police station, the way into it, and what it was held for.
@@ -37,7 +39,7 @@ export const LEFT_ALONE = [
   [480, 790, 489, 860],
   [455, 850, 504, 867],
   [447, 820, 504, 832],
-  [418, 790, 490, 803],
+  [411, 778, 490, 803],
   [536, 500, 549, 512],
   [147, 587, 168, 608],
   [164, 628, 171, 662],
@@ -49,6 +51,23 @@ export const WALLS_ALONE = [
   [145, 580, 168, 612],
   [160, 628, 168, 662],
 ] as const
+
+/** What has become of these walls, told by hand: x and z, from and to; their glass, and what is sprayed on those with room for it. */
+export const WALLS_TOLD = [
+  // Costco's tire shop: its windows boarded up in good time.
+  { at: [160, 632, 168, 641], glass: 'boarded' },
+  { at: [160, 641, 168, 645.5], glass: 'boarded', text: 'NO TIRES' },
+] as const satisfies readonly { at: readonly [number, number, number, number]; glass: 'boarded' | 'broken'; text?: string }[]
+
+/** What was put before a store as it was shut, piece by piece: `turn` as `LINES` has it. */
+export const PUT = [
+  // Costco: a line of concrete before its shutter, wire before that, and what its people loaded last left at the side.
+  { kind: 'barrier', x: 158.9, z: 590.9, turn: 2.36 }, { kind: 'barrier', x: 156.6, z: 588.7, turn: 2.3 }, { kind: 'barrier', x: 161.2, z: 593.2, turn: 2.42 },
+  { kind: 'wire', x: 159.2, z: 588.4, turn: 2.36 }, { kind: 'wire', x: 161.6, z: 590.7, turn: 2.36 },
+  { kind: 'sign', x: 162.4, z: 587.6, turn: 2.36 },
+  // Marshalls: what came down as it burnt.
+  { kind: 'rubble', x: 391.8, z: 507.6, turn: 0.1 }, { kind: 'bricks', x: 388.9, z: 507, turn: 0 }, { kind: 'ash', x: 392, z: 505.4, turn: 0 }, { kind: 'glass', x: 387, z: 507.8, turn: 0 },
+] as const satisfies readonly { kind: StandKind | SpillKind; x: number; z: number; turn: number }[]
 
 /** Where a line was held across a street: its middle, and the way the street goes there (rad, from +z towards +x). `kind`: who held it. */
 export const LINES = [
@@ -78,6 +97,8 @@ export const SHELLS = [
 export const BURNT = [
   { x: 572, z: 501.5, r: 12, from: 4, high: 16 }, { x: 611, z: 517, r: 13, from: 0, high: 15 }, { x: 604, z: 478, r: 11, from: 3, high: 12 }, { x: 505, z: 501.5, r: 10, from: 6, high: 10 },
   { x: 288, z: 905, r: 13, from: 0, high: 9 }, { x: 330, z: 920, r: 12, from: 0, high: 9 },
+  // Marshalls.
+  { x: 391.5, z: 509.6, r: 15, from: 0, high: 12 },
 ] as const
 
 /** What still burns so that its smoke is seen streets away: a wreck, a store, a roof. */

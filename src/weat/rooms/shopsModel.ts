@@ -17,9 +17,10 @@ const WOOD_DARK = '#7a5636'
 const PLANKS = ['#b08552', '#9c7345', '#c0955f'] as const
 const CARTON = ['#b98d5c', '#a97e4f', '#c79d6c'] as const
 const SACK = ['#a89468', '#9a8659', '#b5a277'] as const
-const ORANGE = '#d9762e'
 const BLUE = '#2f5f96'
 const PAPER = '#efece2'
+const OLIVE = '#666b45'
+const OLIVE_DARK = '#474c31'
 const PALE_LIGHT = '#eef8ff'
 
 /** A box standing on y, its colour just as told. */
@@ -55,9 +56,6 @@ const bottles = (tones: readonly string[], caps: readonly string[]): Good => (b,
     box(b, 0.12, 0.27, 0.12, c, x + s * 0.08, y, z)
     box(b, 0.055, 0.09, 0.055, b.pick(caps), x + s * 0.08, y + 0.27, z)
   }
-}
-const heap = (tones: readonly string[], r: number): Good => (b, x, y, z) => {
-  for (let i = 0; i < 3; i++) b.part('clump', b.pick(tones), x + (i - 1) * r * 1.3, y + r * 0.9, z + b.span(-0.05, 0.05), r)
 }
 const long = (c: string, head: string): Good => (b, x, y, z) => {
   b.beam([x, y, z + 0.1], [x, y + 0.72, z - 0.06], 0.045, c)
@@ -123,7 +121,6 @@ const stock = (b: Builder, of: Shelf, w: number, y: number, z: number, full: num
 
 // ── What stands in more than one of the shops ──
 
-const FACES = ['#c2352b', '#2f6fae', '#4c8a4a', '#e2b23a']
 type Make = (b: Builder, w: number, d: number, of: Shelf | null) => void
 
 /** Doors of glass, with what is cold behind them, lit. */
@@ -204,149 +201,6 @@ const stand: Make = (b, w, d, of) => {
 }
 
 const SHARED: Record<string, Make> = { cooler, till, boards, sandbags, barricade, stand }
-
-// ── The warehouse ──
-
-/** Steel racks, blue posts and orange beams: goods to take below, cartons on pallets above; the same from either side. */
-const rack: Make = (b, w, d, of) => {
-  const bays = Math.max(1, Math.round(w / 2.4))
-  for (let i = 0; i <= bays; i++) for (const s of [-1, 1]) box(b, 0.09, 2.9, 0.09, BLUE, -w / 2 + 0.06 + ((w - 0.12) * i) / bays, 0, s * (d / 2 - 0.08))
-  for (const x of [-w / 2 + 0.06, w / 2 - 0.06]) b.beam([x, 0.3, -(d / 2 - 0.08)], [x, 2.6, d / 2 - 0.08], 0.05, BLUE)
-  for (const [i, y] of [0.14, 0.95, 1.8].entries()) {
-    for (const s of [-1, 1]) box(b, w - 0.1, 0.1, 0.07, ORANGE, 0, y - 0.06, s * (d / 2 - 0.07))
-    box(b, w - 0.14, 0.035, d - 0.16, i ? '#9aa2a8' : WOOD, 0, y, 0)
-    if (i < 2) for (const s of [-1, 1]) b.in(0, y + 0.035, 0, s > 0 ? 0 : Math.PI, () => {
-      stock(b, of ?? 'food', w - 0.4, 0, d / 2 - 0.29, 0.85, 0.66, 1.35)
-      row(b, w - 0.4, 1.3, 0.8, (x) => b.box(1.05, b.span(0.3, 0.6), 0.4, b.pick(CARTON), x, 0, d / 2 - 0.72))
-    })
-    else row(b, w - 0.4, 1.15, 0.75, (x) => {
-      const h = b.span(0.45, 0.95)
-      box(b, 1, 0.09, d * 0.72, WOOD_DARK, x, y + 0.035, 0)
-      for (const q of [-1, 1]) b.box(0.95, h * b.span(0.85, 1), d * 0.33, b.pick(CARTON), x, y + 0.125, q * d * 0.175)
-      b.box(0.97, 0.1, d * 0.7, b.pick(FACES), x, y + 0.125 + h * 0.4, 0)
-    })
-  }
-}
-const pallet = (b: Builder, w: number, d: number) => {
-  for (const x of [-1, 0, 1]) box(b, 0.1, 0.09, d, WOOD_DARK, x * (w / 2 - 0.05), 0, 0)
-  for (let i = 0; i < 6; i++) b.box(w, 0.035, d / 7.5, b.pick(PLANKS), 0, 0.09, -d / 2 + d / 15 + (i * (d - d / 7.5)) / 5)
-}
-const PRODUCE: readonly Good[] = [heap(['#c43b34', '#b5342c', '#d6574a'], 0.09), heap(['#e8852a', '#f09a3c'], 0.095), heap(['#7fb04a', '#8fc257', '#a4cf6c'], 0.12), heap(['#cf3d2c', '#e0523e'], 0.085), heap(['#b08a52', '#9c7843'], 0.1), heap(['#e8c33a', '#f0d158'], 0.09)]
-const WAREHOUSE: Record<string, Make> = {
-  rack,
-  bin: (b, w, d) => {
-    b.in(0, 0, 0, 0, () => pallet(b, w * 0.94, d * 0.94))
-    // (Four crates of a kind each, each its own.)
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const [x, z] = [sx * w * 0.235, sz * d * 0.235]
-      const each = b.pick(PRODUCE)
-      box(b, w * 0.44, 0.5, d * 0.44, b.pick(CARTON), x, 0.125, z)
-      box(b, w * 0.46, 0.07, d * 0.46, '#4c8a4a', x, 0.58, z)
-      for (const k of [-1, 1]) each(b, x, 0.63, z + k * 0.17)
-    }
-  },
-  pallet: (b, w, d) => {
-    pallet(b, w * 0.94, d * 0.94)
-    const c = b.pick(['#8cc4e0', '#e9e2d0', '#b98d5c'])
-    for (let up = 0; up < 3; up++) for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) if (up < 2 || b.rnd() < 0.5) b.box(w * 0.29, 0.36, d * 0.29, c, (i - 1) * w * 0.3, 0.13 + up * 0.37, (k - 1) * d * 0.3)
-    if (c === '#8cc4e0') for (const y of [0.28, 0.65]) box(b, w * 0.91, 0.09, d * 0.91, '#f1f2ee', 0, y, 0)
-  },
-  tires: (b, w, d) => {
-    for (const s of [-1, 1]) for (let i = 0, n = 4 + Math.floor(b.rnd() * 3); i < n; i++) {
-      const x = s * w * 0.24
-      b.tube(BLACK, x, 0.13 + i * 0.235, 0, Math.min(0.42, d * 0.42), 0.21)
-      if (i === n - 1) b.tube(STEEL, x, 0.14 + i * 0.235, 0, 0.2, 0.212)
-    }
-    box(b, w * 0.9, 0.04, 0.05, ORANGE, 0, 1.75, -d / 2 + 0.05)
-    for (const s of [-1, 1]) box(b, 0.05, 1.8, 0.05, STEEL_DARK, s * w * 0.45, 0, -d / 2 + 0.05)
-  },
-  // (A car up on it, its nose along x, a wheel off.)
-  lift: (b, w, d) => {
-    const [UP, L] = [1.05, Math.min(3.8, w - 0.2)]
-    for (const s of [-1, 1]) {
-      box(b, 0.24, 2.5, 0.2, '#c2352b', 0, 0, s * (d / 2 - 0.1))
-      box(b, 0.5, 0.08, 0.24, '#7d2a24', 0, 0, s * (d / 2 - 0.12))
-      for (const x of [-0.75, 0.75]) b.beam([0, UP - 0.05, s * (d / 2 - 0.18)], [x, UP - 0.05, s * 0.45], 0.09, STEEL_DARK)
-    }
-    box(b, 0.16, 0.12, d - 0.1, '#c2352b', 0, 2.5, 0)
-    box(b, L, 0.42, 1.45, '#c9cdd0', 0, UP, 0)
-    box(b, L * 0.52, 0.42, 1.3, '#3f5563', -L * 0.04, UP + 0.42, 0)
-    box(b, L * 0.46, 0.06, 1.24, '#c9cdd0', -L * 0.04, UP + 0.84, 0)
-    for (const s of [-1, 1]) {
-      box(b, 0.07, 0.42, 1.32, '#c9cdd0', s * L * 0.1 - L * 0.04, UP + 0.42, 0)
-      box(b, 0.05, 0.12, 0.3, '#f2e8c4', L / 2, UP + 0.2, s * 0.5)
-      box(b, 0.05, 0.12, 0.26, '#b5342c', -L / 2, UP + 0.2, s * 0.52)
-      for (const x of [-L * 0.31, L * 0.31]) {
-        const isOff = s > 0 && x > 0
-        b.part('tube', isOff ? STEEL_DARK : BLACK, x, UP, s * 0.68, isOff ? 0.14 : 0.32, isOff ? 0.12 : 0.2, isOff ? 0.14 : 0.32, Math.PI / 2)
-        if (!isOff) b.part('tube', STEEL, x, UP, s * 0.7, 0.17, 0.2, 0.17, Math.PI / 2)
-      }
-    }
-    b.tube(BLACK, L * 0.36, 0.11, 0.55, 0.32, 0.2)
-    b.tube(STEEL, L * 0.36, 0.12, 0.55, 0.16, 0.202)
-  },
-  carts: (b, w, d) => row(b, w - 0.4, 0.5, 1, (x) => {
-    // (Pushed one into another, along x.)
-    const D = d * 0.62
-    for (const s of [-1, 1]) {
-      for (const y of [0.5, 0.72, 0.94]) box(b, 0.62, 0.03, 0.03, STEEL, x, y, s * D * 0.5)
-      box(b, 0.7, 0.04, 0.04, STEEL_DARK, x, 0.16, s * D * 0.42)
-      box(b, 0.09, 0.12, 0.05, BLACK, x + 0.25, 0.02, s * D * 0.42)
-    }
-    for (const y of [0.5, 0.94]) box(b, 0.03, 0.03, D, STEEL, x + 0.31, y, 0)
-    box(b, 0.62, 0.02, D, STEEL_DARK, x, 0.48, 0)
-    box(b, 0.05, 0.05, D * 1.05, '#c2352b', x - 0.31, 1, 0)
-    for (const s of [-1, 1]) b.beam([x - 0.31, 1, s * D * 0.46], [x - 0.2, 0.18, s * D * 0.42], 0.035, STEEL_DARK)
-  }),
-  // (A table with its four seats on arms.)
-  bench: (b, w, d) => {
-    b.tube(STEEL_DARK, 0, 0.36, 0, 0.07, 0.72)
-    box(b, w * 0.5, 0.07, d * 0.5, '#e9e6de', 0, 0.72, 0)
-    box(b, w * 0.52, 0.035, d * 0.52, '#c2352b', 0, 0.71, 0)
-    for (let i = 0; i < 4; i++) b.in(0, 0, 0, (i * Math.PI) / 2, () => {
-      box(b, 0.07, 0.07, w * 0.3, STEEL_DARK, 0, 0.2, w * 0.2)
-      b.tube(STEEL_DARK, 0, 0.32, w * 0.36, 0.05, 0.28)
-      b.tube('#c2352b', 0, 0.47, w * 0.36, 0.2, 0.06)
-    })
-    if (b.rnd() < 0.7) b.tube(PAPER, 0.15, 0.88, 0.1, 0.06, 0.18)
-  },
-  grill: (b, w, d) => {
-    box(b, w, 0.95, d * 0.7, STEEL, 0, 0, d * 0.1)
-    box(b, w, 0.06, d * 0.8, '#d6dbde', 0, 0.95, d * 0.08)
-    box(b, w, 0.28, 0.03, '#c2352b', 0, 0.55, d * 0.46)
-    // Sausages on their rollers, under a hood of glass; a tower of cups; the till.
-    b.in(-w * 0.28, 1.01, 0, 0, () => {
-      box(b, 1, 0.1, 0.5, STEEL_DARK, 0, 0, 0)
-      for (let i = 0; i < 5; i++) b.part('tube', b.pick(['#a8483a', '#b8533c']), 0, 0.14, -0.18 + i * 0.09, 0.04, 0.8, 0.04, 0, 0, Math.PI / 2)
-      box(b, 1, 0.03, 0.5, STEEL, 0, 0.42, 0)
-      for (const s of [-1, 1]) box(b, 0.03, 0.42, 0.5, STEEL, s * 0.48, 0, 0)
-    })
-    for (let i = 0; i < 4; i++) b.tube(i % 2 ? PAPER : '#c2352b', w * 0.02 + (i % 2) * 0.2, 1.15, -0.1 + Math.floor(i / 2) * 0.2, 0.07, 0.28)
-    b.in(w * 0.27, 1.01, 0, 0, () => {
-      box(b, 0.7, 0.8, 0.4, '#3c444c', 0, 0, -0.05)
-      for (const [i, c] of FACES.entries()) box(b, 0.13, 0.2, 0.04, c, -0.24 + i * 0.16, 0.5, 0.16)
-      box(b, 0.64, 0.05, 0.2, STEEL, 0, 0.05, 0.2)
-    })
-    for (const s of [-1, 1]) box(b, 0.07, 2.2, 0.07, STEEL_DARK, s * (w / 2 - 0.05), 0, -d * 0.4)
-    for (let i = 0; i < 5; i++) light(b, w / 5 - 0.12, 0.36, 0.05, ['#f0c987', '#e8a87a', '#f3dfb0'][i % 3], -w / 2 + (w * (i + 0.5)) / 5, 1.85, -d * 0.4, 0.8)
-  },
-  generator: (b, w, d) => {
-    box(b, w * 0.8, 0.1, d * 0.62, BLACK, 0, 0.05, 0)
-    box(b, w * 0.5, 0.62, d * 0.44, '#d9a532', -w * 0.1, 0.18, 0)
-    box(b, w * 0.24, 0.5, d * 0.4, '#3c444c', w * 0.25, 0.18, 0)
-    for (let i = 0; i < 4; i++) box(b, w * 0.2, 0.03, d * 0.42, STEEL_DARK, w * 0.25, 0.26 + i * 0.1, 0)
-    b.part('tube', STEEL_DARK, w * 0.24, 0.92, -d * 0.12, 0.05, 0.5, 0.05)
-    for (const s of [-1, 1]) {
-      b.beam([-w * 0.4, 0.15, s * d * 0.3], [-w * 0.4, 0.92, s * d * 0.3], 0.05, BLACK)
-      b.beam([w * 0.4, 0.15, s * d * 0.3], [w * 0.4, 0.92, s * d * 0.3], 0.05, BLACK)
-      b.beam([-w * 0.4, 0.92, s * d * 0.3], [w * 0.4, 0.92, s * d * 0.3], 0.05, BLACK)
-    }
-    light(b, 0.07, 0.07, 0.03, '#66e08a', -w * 0.25, 0.6, d * 0.23, 2)
-    // Its cans of petrol, and its lead.
-    for (const x of [-0.3, 0.1]) box(b, 0.3, 0.38, 0.16, '#b5342c', x, 0, d * 0.42)
-    b.beam([w * 0.3, 0.03, d * 0.2], [w * 0.48, 0.03, d * 0.46], 0.05, ORANGE)
-  },
-}
 
 // ── The petrol station's shop ──
 
@@ -485,12 +339,43 @@ const GUNS: Record<string, Make> = {
   },
 }
 
-// ── The clothes shop ──
+// ── What the army gives out, in its tent ──
 
 /** Of a place, some of the clothes there are. */
 const clothesOf = (...places: Clothing['place'][]) => (Object.keys(CLOTHES) as ClothingKind[]).filter((k) => places.includes(CLOTHES[k].place))
 const [TOPS, TROUSERS, SHOES, HATS] = [clothesOf('body'), clothesOf('legs'), clothesOf('feet'), clothesOf('head')]
-const CLOTHES_SHOP: Record<string, Make> = {
+const RELIEF: Record<string, Make> = {
+  // (Field shelves, their goods in rows on them, and what is still packed below.)
+  stores: (b, w, d, of) => {
+    for (const x of [-1, 1]) for (const z of [-1, 1]) box(b, 0.05, 1.85, 0.05, OLIVE_DARK, x * (w / 2 - 0.05), 0, z * (d / 2 - 0.12))
+    for (const [i, y] of [0.12, 0.72, 1.28].entries()) {
+      box(b, w - 0.06, 0.04, d - 0.2, OLIVE, 0, y, 0)
+      if (i) stock(b, of ?? 'food', w - 0.2, y + 0.04, 0.1, 0.8, 0.34)
+      else row(b, w - 0.1, 0.62, 0.9, (x) => (b.box(0.54, b.span(0.34, 0.48), 0.6, b.pick([...CARTON, OLIVE]), x, y + 0.04, 0)))
+    }
+    box(b, w - 0.04, 0.05, d - 0.18, OLIVE, 0, 1.83, 0)
+  },
+  // (A folding table under a blanket, the list and the money box on it, and who keeps them.)
+  issue: (b, w, d) => {
+    box(b, w - 0.1, 0.05, d - 0.3, OLIVE_DARK, 0, 0.78, 0.08)
+    box(b, w - 0.12, 0.5, 0.03, OLIVE, 0, 0.3, d / 2 - 0.08)
+    for (const x of [-1, 1]) box(b, 0.06, 0.78, d - 0.4, STEEL_DARK, x * (w / 2 - 0.2), 0, 0.08)
+    b.box(0.34, 0.03, 0.44, PAPER, -0.5, 0.83, 0.12, 0.1, 0)
+    b.box(0.36, 0.16, 0.26, '#4c6a4e', -1.3, 0.83, 0.08, -0.1, 0)
+    for (let i = 0; i < 3; i++) b.box(0.32, 0.09, 0.26, b.pick(CLOTH), 1.3, 0.83 + i * 0.09, 0.1)
+    b.tube(STEEL, 0.75, 0.93, 0.1, 0.09, 0.2)
+    light(b, 0.1, 0.1, 0.1, '#fff0cc', 0.75, 0.88, 0.1, 1.4)
+    b.in(0.1, 0, -d / 2 + 0.14, 0, () => {
+      for (const x of [-0.08, 0.08]) box(b, 0.14, 0.88, 0.16, OLIVE_DARK, x, 0, 0)
+      box(b, 0.36, 0.6, 0.22, OLIVE, 0, 0.8, 0)
+      box(b, 0.38, 0.42, 0.26, '#4a5136', 0, 0.94, 0)
+      for (const s of [-1, 1]) (b.beam([s * 0.22, 1.36, 0], [s * 0.2, 1, 0.16], 0.1, OLIVE), box(b, 0.08, 0.08, 0.1, '#c98f68', s * 0.2, 0.94, 0.2))
+      box(b, 0.11, 0.07, 0.11, '#c98f68', 0, 1.4, 0)
+      box(b, 0.17, 0.2, 0.18, '#d09a74', 0, 1.46, 0.01)
+      box(b, 0.24, 0.1, 0.26, OLIVE_DARK, 0, 1.62, 0)
+      box(b, 0.26, 0.04, 0.3, OLIVE_DARK, 0, 1.6, 0.02)
+    })
+  },
   // (What hangs on it is seen from its side: sleeve to sleeve.)
   rail: (b, w, d) => {
     for (const s of [-1, 1]) {
@@ -541,66 +426,24 @@ const CLOTHES_SHOP: Record<string, Make> = {
     b.part('box', '#e2f0f5', 0.06, 1.2, z + 0.052, 0.07, 1, 0.02, -0.1, 0, 0.35)
     for (const s of [-1, 1]) b.beam([s * w * 0.3, 0.02, z + 0.3], [s * w * 0.3, 0.6, z], 0.05, WOOD_DARK)
   },
-  mannequin: (b, w) => {
-    const top = CLOTHES[b.pick(TOPS)]
-    const legs = CLOTHES[b.pick(TROUSERS)]
-    const skin = '#e4d9c6'
-    b.tube(STEEL_DARK, 0, 0.03, 0, w * 0.36, 0.06)
-    for (const s of [-1, 1]) {
-      box(b, 0.14, 0.8, 0.17, legs.tone, s * 0.085, 0.08, 0)
-      b.beam([s * 0.21, 1.4, 0], [s * 0.3, 0.88, 0.05], 0.1, top.tone)
-      b.part('ball', skin, s * 0.31, 0.84, 0.05, 0.055)
-    }
-    box(b, 0.36, 0.56, 0.21, top.tone, 0, 0.88, 0)
-    box(b, 0.04, 0.5, 0.215, top.trim, 0, 0.92, 0)
-    box(b, 0.37, 0.05, 0.22, legs.trim, 0, 0.86, 0)
-    b.tube(skin, 0, 1.48, 0, 0.05, 0.1)
-    b.part('ball', skin, 0, 1.63, 0, 0.11, 0.14, 0.12)
-  },
 }
 
 /** Each kind's model; one there is none for stands as a plain crate. */
 const looksOf = (own: Record<string, Make>) => (b: Builder, f: Fixture, w: number, d: number) => (own[f.kind] ?? SHARED[f.kind] ?? ((c: Builder) => c.box(w * 0.8, 0.8, d * 0.8, CARTON[0], 0, 0, 0)))(b, w, d, shelfIn(f.id))
 
+/** What the army's tent has of theirs (sites.ts). */
+export const reliefFixture = looksOf(RELIEF)
+export const isRelief = (kind: string) => kind in RELIEF || kind === 'cooler'
+
 /** A line painted on the floor, from (x, z), so long. */
 const line = (b: Builder, c: string, x: number, z: number, w: number, d: number) => b.part('flat', c, x + w / 2, 0.012, z + d / 2, w, 1, d, 0, 0, 0, 0, 0)
-/** Marks set aslant between two lines: keep clear. */
-function hatched(b: Builder, x: number, z: number, w: number, d: number) {
-  for (const k of [0, d - 0.1]) line(b, '#e2b23a', x, z + k, w, 0.1)
-  for (let i = 0; i < w - d * 0.5; i += 0.6) b.part('flat', '#e2b23a', x + d * 0.35 + i, 0.011, z + d / 2, 0.12, 1, d * 1.05, 0, 0.6, 0, 0, 0)
-}
 /** A board of a shop's colours, with nothing on it, on two chains. */
 const board = (b: Builder, c: string, trim: string, x: number, y: number, z: number, w: number) => {
   box(b, w, 0.4, 0.05, c, x, y, z)
   box(b, w, 0.07, 0.06, trim, x, y, z)
 }
 
-export const SHOP_LOOKS: Record<'market' | 'station' | 'guns' | 'clothes', RoomLook> = {
-  market: {
-    floor: '#b3aea4',
-    wall: '#c9ced1',
-    trim: '#7b858d',
-    laid: 2,
-    fixture: looksOf(WAREHOUSE),
-    more: (b, { w, d }) => {
-      // The aisles' edges; before the tyres and the tills; and stripes along the walls' foot, as warehouses have.
-      for (const x of [3.6, 11.3, 13.6, 21.3, 23.6, 31.3]) line(b, '#e2b23a', x, 3.5, 0.1, 11)
-      hatched(b, 31.8, 9.4, 4.8, 1.2)
-      for (const x of [9.2, 13.2, 25.2, 29.2]) if (x < 30) line(b, '#d6dbde', x, 20, 0.08, 3)
-      hatched(b, 17, d - 2.6, 4, 0.9)
-      // (High on the back wall, over the cold rooms.)
-      for (const [x, c] of [[8, '#4c8a4a'], [24, BLUE], [34, '#4c8a4a']] as const) board(b, c, PAPER, x, 3.1, 0.12, 4)
-      board(b, '#c2352b', PAPER, w - 2.4, 3.1, 0.12, 0.8)
-    },
-    lamps: [
-      [7, 4.6, 7],
-      [18, 4.6, 7],
-      [28, 4.6, 7],
-      [9, 4.6, 19],
-      [19, 4.6, 21],
-      [32, 4.6, 20],
-    ],
-  },
+export const SHOP_LOOKS: Record<'station' | 'guns', RoomLook> = {
   station: {
     floor: '#d5d0c4',
     wall: '#dfe3e2',
@@ -641,25 +484,6 @@ export const SHOP_LOOKS: Record<'market' | 'station' | 'guns' | 'clothes', RoomL
       [12.5, 2.7, 3.6],
       [17, 2.7, 4],
       [15, 2.7, 9],
-    ],
-  },
-  clothes: {
-    floor: '#c8a67a',
-    wall: '#efe9dd',
-    trim: '#5b5048',
-    laid: 'boards',
-    fixture: looksOf(CLOTHES_SHOP),
-    more: (b) => {
-      box(b, 4.4, 0.02, 4.4, '#7d8f9b', 8, 0, 5)
-      box(b, 4, 0.022, 4, '#93a5b0', 8, 0, 5)
-      board(b, '#5b5048', '#d9b37a', 8, 2.7, 10.9, 4)
-    },
-    lamps: [
-      [3, 2.9, 3.6],
-      [8, 2.9, 5],
-      [13, 2.9, 3.6],
-      [2.6, 2.9, 8.4],
-      [12.5, 2.9, 8.6],
     ],
   },
 }
