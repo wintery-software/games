@@ -16,6 +16,7 @@ import { effectOf } from '@/weat/effectKinds'
 import { gearOf } from '@/weat/gear'
 import type { Play } from '@/weat/play'
 import { NOTE } from '@/weat/style'
+import { UNKNOWN_ICON } from '@/weat/unknownIcon'
 import { type ZombieInfo, type ZombieKind, zombieOf } from '@/weat/zombies'
 
 // The codex (weat/codex.ts) on the screen: its sections at the left, every kind of the one chosen at the
@@ -114,8 +115,8 @@ function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: 
                 {picture()}
               </GlassButton>
             ) : (
-              <GlassButton key={entries[i]} size="lg" disabled aria-label="未解锁" className={cn('w-full min-w-0 !px-0 text-[20px] font-semibold', height)}>
-                ?
+              <GlassButton key={entries[i]} size="lg" disabled aria-label="未解锁" className={cn('w-full min-w-0 !px-0', height)}>
+                <Picture src={UNKNOWN_ICON} className={isLarge ? 'size-12' : 'size-8'} />
               </GlassButton>
             ),
           )}
