@@ -1,4 +1,5 @@
-// The land as survivors have it (day.ts RULES): no code stones, an aid station in the park, and its buildings shut. Only
+// The land as survivors have it (day.ts RULES): no code stones, an aid station in the park, its buildings shut, and
+// all of it as a war has left it (ruin.ts). Only
 // a way in with a room behind it (doors.ts) stands open, and leads there; no one walks about inside a building on the
 // land itself. The page and the server alike lay this over the land's file.
 
@@ -8,6 +9,7 @@ import { chunkOf, CHUNKS, cornerOf, inChunk } from './grid'
 import { cellOf } from './kinds'
 import { bareLand, type Land } from './land'
 import { PLACES } from './rooms/all'
+import { withRuin } from './ruin'
 
 /** A door of the map this near the middle of a room's own way in (m, besides half its width) is that way in. */
 const SAME = 0.6
@@ -75,5 +77,6 @@ export function shutLand(land: Land, open: readonly Door[]): Land {
 
 export function survivorsLand(made: Land): Land {
   const land = withAidStation(bareLand(made))
-  return shutLand(land, doorsOf(land, PLACES))
+  const doors = doorsOf(land, PLACES)
+  return withRuin(shutLand(land, doors), doors)
 }
