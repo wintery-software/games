@@ -6,7 +6,7 @@ import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
 import { clockText, Details, type FactRow } from '@/components/WeatDetails'
-import { keepNoFocus, placeLook } from '@/components/weatPlace'
+import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, type Stack, takesOf } from '@/weat/gear'
@@ -122,7 +122,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
 /** The nine things at hand, the one in hand lit; `end`, one more cell after them. The one in hand pressed again is put away (Play.pressHand). */
 export function PackBar({ own, using, isNumbered, pictureOf, onTake, tipSide, className, end }: { own: Own; using: Using | null; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; tipSide?: 'top' | 'left'; className?: string; end?: ReactNode }) {
   return (
-    <GlassButtonGroup size="lg" aria-label="道具栏" className={cn('grid grid-cols-9 gap-0 overflow-hidden', className)}>
+    <GlassButtonGroup size="lg" aria-label="道具栏" className={cn(PLACES, className)}>
       {own.pack.slice(0, HAND_SLOTS).map((stack, i) => (
         <Slot key={i} {...{ stack, i, isNumbered, using, pictureOf, tipSide }} isOn={i === own.hand} onPick={() => onTake(i)} />
       ))}
@@ -318,7 +318,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
     return () => removeEventListener('keydown', onKey)
   }, [play])
   const slots = (from: number, to: number) => (
-    <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className="grid h-auto w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
+    <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className={cn(PLACES, 'h-auto w-full shrink-0')}>
       {own.pack.slice(from, to).map((s, k) => (
         <Slot key={from + k} stack={s} i={from + k} isOn={!!s && !on && from + k === at} drag={drag} isNumbered={isNumbered && !from} using={using} pictureOf={pictureOf} onPick={() => pickAt(from + k)} />
       ))}
