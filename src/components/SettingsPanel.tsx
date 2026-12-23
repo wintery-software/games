@@ -3,7 +3,7 @@ import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
-import { ACCENT } from '@/components/accent'
+import { CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
 import { useLandscapePhone, useNarrow } from '@/components/layout'
@@ -17,7 +17,6 @@ export type SettingsSection = { key: string; name: string; icon: IconSvgElement;
 /** Something done from the settings, under the kinds of them: the dialog closes for it. */
 export type SettingsDeed = { key: string; name: string; icon: IconSvgElement; isDestructive?: boolean; onSelect: () => void }
 
-const CHOSEN = `${ACCENT} hover:bg-sky-200 dark:hover:bg-sky-300`
 const FIELDS = 'button:not(:disabled), a[href], [role=switch], select'
 const INSIDE = 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6 landscape-phone:px-5 landscape-phone:pb-4'
 
@@ -70,7 +69,7 @@ export default function SettingsPanel({ open, onOpenChange, sections, deeds = []
     e.preventDefault()
   }
 
-  const item = 'w-full justify-start gap-3 rounded-xl !px-3 text-[15px]'
+  const item = 'w-full justify-start gap-3 rounded-2xl !px-3 text-[15px]'
   const kinds = (
     <nav ref={list} aria-label="设置" onKeyDown={onListKey} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-3 pb-3">
       <GlassButtonGroup orientation="vertical" size={isOnePane ? 'lg' : 'md'} className="w-full !bg-transparent">

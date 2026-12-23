@@ -1,8 +1,10 @@
 import { CloudFogIcon, CloudIcon, CloudLightningIcon, CloudRainIcon, CloudSnowIcon, Moon02Icon, MoonCloudIcon, Sun03Icon, SunCloudIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { cn } from 'cn'
 
 import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/kit'
 import { isNight } from '@/weat/sun'
+import { LABEL } from '@/weat/style'
 import { PLACE, SOURCE, type Weather, WEATHERS } from '@/weat/weather'
 
 // The world's weather now, under the small map; pressed, where it is the weather of, and whose data it is (their
@@ -17,7 +19,7 @@ export function WeatherNow({ weather: { kind, temperature } }: { weather: Weathe
       {/* (Small, as the coordinates over it; a finger has the room round it too.) */}
       <GlassPopoverTrigger
         aria-label={`天气：${WEATHERS[kind]} ${temperature}°C`}
-        className="pointer-events-auto relative !h-6 !min-w-0 gap-1 rounded-lg border-0 !bg-slate-950/70 !px-1.5 text-[12px] leading-4 font-medium text-white tabular-nums before:absolute before:-inset-x-3 before:-top-1 before:-bottom-4 [&_svg]:!size-4"
+        className={cn(LABEL, 'pointer-events-auto relative !h-6 !min-w-0 gap-1 border-0 !bg-popover py-0 before:absolute before:-inset-x-3 before:-top-1 before:-bottom-4 [&_svg]:!size-4')}
       >
         <HugeiconsIcon icon={(isNight(Date.now()) ? NIGHT_ICONS : ICONS)[kind]} />
         {temperature}°C

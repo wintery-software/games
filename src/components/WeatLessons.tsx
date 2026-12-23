@@ -1,28 +1,29 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Backpack01Icon, Cursor01Icon, Touch05Icon, TriangleIcon } from '@hugeicons/core-free-icons'
+import { Backpack01Icon, Cancel01Icon, Cursor01Icon, Touch05Icon, TriangleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
-import { ACCENT } from '@/components/accent'
+import { ACCENT, CHOSEN } from '@/components/accent'
 import { GlassButton, GlassButtonGroup } from '@/components/kit'
 import { PAD_BUTTONS } from '@/components/Pad'
 import { useMap } from '@/components/useWeatMap'
-import { CHOSEN, PackBar, type PictureOf, Slot } from '@/components/WeatPack'
+import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
 import { type GearKind, HAND_SLOTS, type Stack } from '@/weat/gear'
 import type { Land } from '@/weat/land'
 import { type Control, LESSON_REST, LessonPlay, type LessonShown, thing } from '@/weat/lessonPlay'
 import { type Lesson, LESSONS } from '@/weat/lessons'
 import { mapTurnOf, NORTH_UP, northOnMap } from '@/weat/map'
 import { NOTHING, type Play } from '@/weat/play'
+import { BAR, BODY, CONTROL, GROUND, KEY, LABEL, NAME, SMALL } from '@/weat/style'
 
 // How Weat is played: a small stage where the thing chosen is done over and over (weat/lessons.ts), as anycube's lessons
 // are, with the keys, the mouse or the finger that does it shown over it. Its controls are pictures of the game's.
 
 /** What a keyboard's or the mouse's button looks like, and one held; a control of the screen, and one under the finger. */
-const CAP = 'flex h-7 min-w-7 items-center justify-center rounded-md bg-slate-950/70 px-1.5 text-[13px] leading-none font-medium text-white'
-const CAP_HELD = 'translate-y-px bg-sky-300 text-sky-950'
-const BUTTON = 'flex size-11 items-center justify-center rounded-full bg-secondary text-secondary-foreground transition-transform duration-100 [&_svg]:size-5'
-const BUTTON_PRESSED = 'scale-90 bg-sky-200 text-sky-950 dark:bg-sky-300'
+const CAP = cn(LABEL, 'flex h-7 min-w-7 items-center justify-center px-1.5 py-0')
+const CAP_HELD = `translate-y-px ${ACCENT}`
+const BUTTON = `flex size-11 items-center justify-center ${CONTROL} bg-secondary text-secondary-foreground transition-transform duration-100 [&_svg]:size-5`
+const BUTTON_PRESSED = `scale-90 ${ACCENT}`
 const STICK_PX = 20
 const SMALL_MAP_SCALE = 1.1
 const OPEN_MAP_SCALE = 0.7
@@ -33,10 +34,10 @@ export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boo
   const [lesson, setLesson] = useState(LESSONS[0])
   return (
     <div className="flex flex-1 flex-col gap-4 landscape-phone:grid landscape-phone:grid-cols-[1.2fr_1fr]">
-      <div className="relative min-h-56 w-full flex-1 overflow-hidden rounded-2xl bg-slate-900 landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
+      <div className="relative min-h-56 w-full flex-1 overflow-hidden rounded-2xl bg-secondary landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
-        <p className="min-h-12 text-[15px] leading-6 max-sm:min-h-18 landscape-phone:min-h-0 landscape-phone:text-[14px] landscape-phone:leading-5">{isTouch ? lesson.touch : lesson.keys}</p>
+        <p className={cn(BODY, 'min-h-12 max-sm:min-h-18 landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? lesson.touch : lesson.keys}</p>
         <div role="group" aria-label="操作" className="grid grid-cols-3 gap-2 landscape-phone:mt-auto">
           {LESSONS.map((l) => (
             <GlassButton key={l.key} aria-pressed={l === lesson} className={cn('min-w-0 !px-2', l === lesson && CHOSEN)} onClick={() => setLesson(l)}>
@@ -118,7 +119,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
         )}
         {shown.panel === 'store' && (
           <Panel>
-            <span className="text-[15px] leading-5 font-semibold">冰箱</span>
+            <span className={NAME}>冰箱</span>
             {slots([...IN_FRIDGE.map((k) => thing(k)), ...Array<null>(HAND_SLOTS - IN_FRIDGE.length).fill(null)], HAND_SLOTS)}
           </Panel>
         )}
@@ -148,7 +149,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
           {has('bar') && (
             <div className="relative w-full">
               {shown.fillS !== null && (
-                <div className="absolute bottom-full left-1/2 mb-24 h-1.5 w-24 -translate-x-1/2 overflow-hidden rounded-full bg-slate-950/60">
+                <div className={cn(BAR, 'absolute bottom-full left-1/2 mb-24 h-1.5 w-24 -translate-x-1/2 bg-popover')}>
                   <Fill s={shown.fillS} />
                 </div>
               )}
@@ -175,7 +176,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
 }
 
 /** One of the game's panels, come up over the picture. */
-const Panel = ({ children }: { children: ReactNode }) => <div className="animate-in fade-in zoom-in-95 absolute inset-x-2 top-1/2 flex -translate-y-[62%] flex-col gap-2 rounded-2xl bg-popover p-2 text-popover-foreground shadow-lg duration-150">{children}</div>
+const Panel = ({ children }: { children: ReactNode }) => <div className={cn(GROUND, 'animate-in fade-in zoom-in-95 absolute inset-x-2 top-1/2 flex -translate-y-[62%] flex-col gap-2 rounded-3xl p-2 shadow-lg duration-150')}>{children}</div>
 
 function Stick({ at }: { at: LessonShown['stick'] }) {
   return (
@@ -188,20 +189,20 @@ function Stick({ at }: { at: LessonShown['stick'] }) {
 
 /** A thing of the room by its name, or what there is to do with it round it, as in the game (WeatRoom.tsx, ThingMenu). */
 function Thing({ name, x, y, top, doings, isKeyed }: NonNullable<LessonShown['thing']> & { isKeyed: boolean }) {
-  const key = (look: string) => isKeyed && <kbd className={cn('rounded-[4px] px-1 font-sans text-[11px] font-semibold', look)}>F</kbd>
+  const key = isKeyed && <kbd className={KEY}>F</kbd>
   return (
     <>
       <span data-place="thing" className="absolute" style={{ left: x, top: y }} />
       {!doings && (
-        <span className="absolute flex -translate-x-1/2 -translate-y-full items-center gap-1.5 rounded-full bg-slate-950/55 px-2 py-0.5 text-[12px] leading-4 text-white" style={{ left: x, top: top - 6 }}>
+        <span className={cn(LABEL, 'absolute flex -translate-x-1/2 -translate-y-full items-center gap-1.5')} style={{ left: x, top: top - 6 }}>
           {name}
-          {key('bg-white/25')}
+          {key}
         </span>
       )}
       {doings?.map((doing, i) => (
-        <span key={doing} data-place={i ? undefined : 'doing'} className={cn('animate-in fade-in zoom-in-75 absolute flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap shadow-lg duration-200', i ? 'bg-secondary text-secondary-foreground' : ACCENT)} style={{ left: x, top: i ? y + 26 : y - 62 }}>
+        <span key={doing} data-place={i ? undefined : 'doing'} className={cn(CONTROL, 'animate-in fade-in zoom-in-75 absolute flex h-9 -translate-x-1/2 items-center gap-1.5 px-3.5 text-[13px] font-medium whitespace-nowrap shadow-lg duration-200', i ? 'bg-secondary text-secondary-foreground' : ACCENT)} style={{ left: x, top: i ? y + 26 : y - 62 }}>
           {doing}
-          {!i && key('bg-sky-950/15')}
+          {!i && key}
         </span>
       ))}
     </>
@@ -212,7 +213,7 @@ function Thing({ name, x, y, top, doings, isKeyed }: NonNullable<LessonShown['th
 function Fill({ s }: { s: number }) {
   const bar = useRef<HTMLDivElement>(null)
   useEffect(() => void bar.current?.animate([{ width: '0%' }, { width: '100%' }], { duration: s * 1000, fill: 'forwards' }), [s])
-  return <div ref={bar} className="h-full w-0 rounded-full bg-sky-300" />
+  return <div ref={bar} className="h-full w-0 bg-sky-300" />
 }
 
 /** The small map in its corner, turned as the lesson's camera is; `isOpen`, all of the picture. */
@@ -230,12 +231,12 @@ function SmallMap({ play, turnOf, isOpen }: { play: Play; turnOf: () => number; 
   useMap(play, canvas, next, false, 8)
   return (
     <div className={cn('absolute z-10 transition-[top,right,width,height] duration-250 ease-out', isOpen ? 'top-0 right-0 size-full' : 'top-2 right-2 size-24')}>
-      <canvas ref={canvas} data-place="map" className={cn('block size-full bg-slate-950', !isOpen && 'rounded-xl border-2 border-slate-950/70')} />
-      <span data-place="close" className={cn('absolute top-2 right-2 rounded-lg bg-secondary px-3 py-1.5 text-[13px] leading-5 font-medium text-secondary-foreground', !isOpen && 'opacity-0')}>
-        关闭
+      <canvas ref={canvas} data-place="map" className={cn('block size-full bg-popover', !isOpen && `${CONTROL} ring-1 ring-foreground/10`)} />
+      <span data-place="close" className={cn(CONTROL, 'absolute top-2 right-2 flex size-9 items-center justify-center bg-secondary text-secondary-foreground', !isOpen && 'opacity-0')}>
+        <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
       </span>
-      <span data-place="compass" className={cn('absolute -bottom-3 -left-3 flex size-9 items-center justify-center rounded-full bg-secondary text-secondary-foreground transition-opacity', isOpen && 'opacity-0')}>
-        <span ref={needle} className="flex flex-col items-center gap-px text-[11px] leading-none font-semibold">
+      <span data-place="compass" className={cn(CONTROL, 'absolute -bottom-3 -left-3 flex size-9 items-center justify-center bg-secondary text-secondary-foreground transition-opacity', isOpen && 'opacity-0')}>
+        <span ref={needle} className={cn(SMALL, 'flex flex-col items-center gap-px')}>
           <HugeiconsIcon icon={TriangleIcon} className="size-2.5 text-red-500 [&_path]:fill-current" />北
         </span>
       </span>
