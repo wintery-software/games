@@ -159,7 +159,6 @@ describe('the traffic', () => {
       if (z.health > 0 && !news.some((n) => n.t === 'ram')) missed++
     }
     // (A slow one runs into it.)
-    console.log('missed', missed)
     expect(missed).toBeGreaterThan(N * 0.55)
     expect(missed).toBeLessThan(N)
   })
