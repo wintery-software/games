@@ -29,7 +29,7 @@ import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, CHUNKS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, ROOMS_X, SIZE, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
-import { LAND_URL, landFrom, type Land } from './land'
+import { counted, LAND_URL, landFrom, type Land } from './land'
 import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
@@ -73,8 +73,12 @@ export type Hearing = {
   sound: (name: Sound, far: number, k?: number) => void
   /** What goes on round the player now. */
   around: (a: Around) => void
-  /** The player is somewhere else at once. */
-  moved: () => void
+  /** The player is somewhere else at once: it is dark (`isDark`), until that is there to be seen. */
+  moved: (isDark: boolean) => void
+  /** Before they are in the world: how much of what they will see is there (0 to 1), and what has gone wrong, if anything has. */
+  loading: (share: number, trouble: string | null) => void
+  /** They are in the world, and see it. */
+  entered: () => void
   /** A thing in the room is put to use, by its id. */
   using: (thing: string) => void
   /** The player is struck: how much health it took. */
@@ -266,8 +270,27 @@ const BACK_K = 9
 
 /** The shapes with no front: a material's facing is its look (tiles.ts), the first as it is put down. */
 const UNTURNED: Shape[] = ['block', 'slab', 'pillar']
-/** Put down farther than this from where they were (units), a player comes out of the dark there. */
+/** Put down farther than this from where they were (units), a player comes out of the dark there: once it is there to be seen, or after so long (ms). */
 const FAR_OFF = 20
+const DARK_MOST_MS = 6000
+
+/**
+ * What each part of the loading is of all of it, about as long as each takes: the land's file, the squares round the
+ * player, the shaders and the models, and the first pictures drawn, unseen.
+ */
+const LOADS = { land: 0.3, squares: 0.25, shaders: 0.15, models: 0.05, rehearsal: 0.2 }
+/** How long the models are made for in a frame (ms), so many of them; how long all is drawn for, unseen; and the map near the player, before it is seen. */
+const MODELS_MS = 6
+const MODELS_N = 192
+const REHEARSE_MS = 12
+const FIRST_MAP_MS = 40
+/** The player is let in once so many pictures one after another each took no longer than this (ms), or after so many. */
+const SMOOTH_MS = 40
+const SMOOTH_N = 3
+const SMOOTH_MOST_N = 40
+/** However little has come, no one waits longer than this once the world has answered (ms). */
+const LOAD_MOST_MS = 25_000
+const LAND_AGAIN_MS = 3000
 
 type Speed = { vx: number; vy: number; vz: number }
 const STILL: Speed = { vx: 0, vy: 0, vz: 0 }
@@ -427,7 +450,21 @@ export class Play {
   private bath: { id: string; bathing: Bathing; x: number; z: number; went: { x: number; z: number } } | null = null
   /** A code stone too far off to open, or a thing in the room something is to be done with: walked to first. */
   private errand: { aim: Aim; hand: Item; stuckS: number } | { thing: Fixture; doing: Doing; way: { x: number; z: number }[]; stuckS: number } | null = null
-  private isDrawn = false
+  /** They are in the world, and see it; until then it is made ready (`load`). */
+  isIn = false
+  private landShare = 0
+  private isCompiled = false
+  private models: Iterator<void> | null
+  private modelsMade = 0
+  private rehearsal: Iterator<number, void> | null = null
+  /** How much of it is done (0 to 1). */
+  private rehearsed = 0
+  private saidAt = 0
+  private smooth = { n: 0, all: 0 }
+  private trouble: string | null = null
+  private share = 0
+  /** Since when it is dark, somewhere else (ms); null: it is not. */
+  private darkAt: number | null = null
   private redS = 0
   /** Fallen: seen as falling.ts says, until they are up again; from what zoom, and turned how far. */
   private fallen: Falling | null = null
@@ -456,7 +493,7 @@ export class Play {
   private being = { isSafe: false, isTireless: false, speed: 1 }
 
   constructor(
-    private canvas: HTMLCanvasElement,
+    canvas: HTMLCanvasElement,
     /** Over the canvas: names, and what is said. */
     private words: HTMLElement,
     private hears: Hearing,
@@ -466,7 +503,10 @@ export class Play {
     this.mapCanvas.width = this.mapCanvas.height = SIZE
     const sheet = this.mapCanvas.getContext('2d')!
     this.map = new LandMap(this.cellsKnown, (c) => this.land?.linesOf(c) ?? [], (pixels, x, z) => sheet.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z))
-    this.landing = landed()
+    this.stage.isCovered = true
+    this.models = this.stage.models()
+    void this.stage.compile().catch(() => {}).then(() => (this.isCompiled = true))
+    this.landing = this.askForLand()
     this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
     this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), (isUp) => {
       this.latencyMs = this.pingAt = null
@@ -491,11 +531,13 @@ export class Play {
       this.raf = requestAnimationFrame(turn)
       const dt = Math.min(0.1, (now - this.last) / 1000)
       this.last = now
-      if (this.me && !this.paused) this.turn(dt, now)
+      if (!this.isIn) this.load(dt, now)
+      else if (this.me && !this.paused) this.turn(dt, now)
     }
     this.raf = requestAnimationFrame(turn)
   }
   end() {
+    this.isEnded = true
     cancelAnimationFrame(this.raf)
     removeEventListener('keydown', this.onKey)
     removeEventListener('keyup', this.onKey)
@@ -510,6 +552,13 @@ export class Play {
 
   // ── What the server says ──
 
+  private isEnded = false
+  private askForLand = () => landed((share) => (this.landShare = share))
+  /** What keeps them out: in the place of the world, if they are not in it yet. */
+  private fail(text: string) {
+    if (this.isIn) this.hears.said(text)
+    else this.trouble = text
+  }
   private queue: FromWorld[] | null = null
   private async heard(m: FromWorld) {
     if (m.t === 'pong') {
@@ -520,14 +569,20 @@ export class Play {
     if (m.t === 'hello') {
       // (What comes while the land is on its way waits for it.)
       this.queue = []
-      try {
-        this.land ??= await this.landing
-      } catch {
-        // (Asked for once more as the link is made again.)
-        this.landing = landed()
-        return this.hears.said('地图加载失败，请检查网络')
+      while (!this.land) {
+        const { landing } = this
+        try {
+          this.land = await landing
+          this.trouble = null
+        } catch {
+          this.trouble = '地图加载失败，请检查网络'
+          await new Promise((r) => setTimeout(r, LAND_AGAIN_MS))
+          if (this.isEnded) return
+          if (this.landing === landing) this.landing = this.askForLand()
+        }
       }
-      if (m.land !== this.land.id) return this.hears.said('世界已更新，请刷新页面')
+      if (this.isEnded) return
+      if (m.land !== this.land.id) return this.fail('世界已更新，请刷新页面')
       this.hello(m, this.land)
       const queue = this.queue ?? []
       this.queue = null
@@ -567,6 +622,7 @@ export class Play {
     }, solidsOf(land))
     this.scars.clear()
     this.stage.setGrid(this.grid, land, (c) => this.scars.get(c) ?? land.pitsOf?.(c) ?? null)
+    this.stage.setEntrances(this.doors)
     this.later = []
     this.getUp()
     this.goIn(m.inside)
@@ -590,6 +646,51 @@ export class Play {
     for (const u of m.uses) this.begun(u)
     if (this.being.isSafe || this.being.isTireless || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
     this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.countPlayers(), others: this.others(), held: !!this.own.heldBy })
+    this.saidAt ||= performance.now()
+    // (Come back, the land is drawn anew.)
+    if (this.isIn) this.link.send({ t: 'here' }), this.cover()
+  }
+
+  // ── Before they are in it ──
+
+  /** A frame of the loading: what is round the player is drawn, and all else that will be needed at once made, for as long as a frame has; and with all of it there, they are in the world. */
+  private load(dt: number, now: number) {
+    const { me } = this
+    for (const from = performance.now(); this.models && performance.now() - from < MODELS_MS; this.modelsMade++) if (this.models.next().done) this.models = null
+    let squares = 0
+    if (me) {
+      this.seen = { x: me.x, y: me.y, z: me.z }
+      squares = this.stage.prepare(me.x, me.y + CHEST_H, me.z, this.sun())
+      this.askLand(now)
+    }
+    const compiled = this.stage.compiled
+    const isCompiled = this.isCompiled && compiled === 1
+    const isLate = !!this.saidAt && performance.now() - this.saidAt > LOAD_MOST_MS
+    if (me && this.rehearsed < 1 && (isLate || (isCompiled && !this.models))) {
+      this.rehearsal ??= this.stage.rehearse()
+      for (const from = performance.now(); this.rehearsed < 1 && performance.now() - from < REHEARSE_MS; ) this.rehearsed = this.rehearsal.next().value ?? 1
+      if (this.rehearsed === 1) this.map.renew(FIRST_MAP_MS)
+    }
+    const share = LOADS.land * (this.land ? 1 : this.landShare * 0.95) + LOADS.squares * squares + LOADS.shaders * (isCompiled ? 1 : compiled * 0.95) + LOADS.models * (this.models ? Math.min(1, this.modelsMade / MODELS_N) : 1) + LOADS.rehearsal * this.rehearsed
+    // (Put down somewhere else meanwhile, there is more to do; the bar only waits.)
+    this.share = Math.max(this.share, share)
+    this.hears.loading(this.share, this.trouble)
+    if (!me || this.rehearsed < 1 || (squares < 1 && !isLate)) return
+    this.turn(dt, now)
+    this.smooth = { n: dt * 1000 < SMOOTH_MS ? this.smooth.n + 1 : 0, all: this.smooth.all + 1 }
+    if (this.smooth.n < SMOOTH_N && this.smooth.all < SMOOTH_MOST_N) return
+    this.isIn = true
+    this.stage.isCovered = false
+    this.link.send({ t: 'here' })
+    this.hears.loading(1, null)
+    this.hears.entered()
+  }
+  /** They are somewhere else: dark, until that is there to be seen. */
+  private cover() {
+    if (!this.isIn) return
+    this.darkAt = performance.now()
+    this.stage.isCovered = true
+    this.hears.moved(true)
   }
 
   private take(m: FromWorld) {
@@ -665,7 +766,7 @@ export class Play {
       // (Out of a car, they stand beside it.)
       this.leaveWheel()
       if (this.me) {
-        if (Math.hypot(m.x - this.me.x, m.z - this.me.z) > FAR_OFF) this.hears.moved()
+        if (Math.hypot(m.x - this.me.x, m.z - this.me.z) > FAR_OFF) this.cover()
         Object.assign(this.me, { x: m.x, y: m.y, z: m.z, vy: 0 })
       }
       this.errand = null
@@ -674,7 +775,7 @@ export class Play {
       this.getUp()
       this.leaveWheel()
       this.goIn(m.room)
-      this.hears.moved()
+      this.cover()
       if (this.me) Object.assign(this.me, { x: m.x, y: m.y, z: m.z, facing: m.facing, vy: 0 })
       this.errand = null
     } else if (m.t === 'rests') this.settleIn(m.fixture, m.how)
@@ -685,6 +786,7 @@ export class Play {
     else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life }
     else if (m.t === 'no') this.hears.said(m.text)
+    else if (m.t === 'error') this.fail('已在其他页面进入')
     else if (m.t === 'chat') this.hears.chat(m)
     else if (m.t === 'team') {
       const { t: _t, ...team } = m
@@ -692,7 +794,6 @@ export class Play {
       for (const id of this.players.keys()) this.nameMate(id)
       this.hears.shown({ team })
     }
-    else if (m.t === 'error') this.hears.said('已在其他页面进入')
   }
 
   private setScar(c: number, scar?: string) {
@@ -1299,6 +1400,7 @@ export class Play {
     this.stage.settle(this.before.zoom, this.before.turn)
     if (this.me?.model) this.stage.lay(this.me.model, null), this.me.model.userData.motion.stand()
     this.hears.fell(null)
+    this.cover()
     this.hears.falling(false)
     this.hears.stamina((this.stamina = rested()))
   }
@@ -1594,7 +1696,7 @@ export class Play {
   }
 
   private sound(name: Sound, x: number, y: number, z: number, k?: number) {
-    if (this.me && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k)
+    if (this.me && this.isIn && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k)
   }
 
   private word(className: string, text = '') {
@@ -2314,7 +2416,7 @@ export class Play {
     if (fallen && !fallen.isTold && fallen.s > TOLD_S && this.fellBy) (fallen.isTold = true), this.hears.fell({ id: me.id, ...this.fellBy })
     // (Nor before the ground under them has come.)
     const isKnown = [-2, 2].every((d) => this.grid.isKnown(me.x + d, me.z + d) && this.grid.isKnown(me.x + d, me.z - d))
-    const isStill = !!this.own.heldBy || isFallen || !isKnown || !!this.under || !!this.wheel || !!this.resting
+    const isStill = !!this.own.heldBy || isFallen || !isKnown || !this.isIn || !!this.under || !!this.wheel || !!this.resting
     this.downS = Math.max(0, this.downS - dt)
     let [sx, sy] = [this.way.x, this.way.y]
     const key = (...c: string[]) => (!this.isCovered && c.some((q) => this.keys.has(q)) ? 1 : 0)
@@ -2543,7 +2645,7 @@ export class Play {
     this.stage.frame(isStill || !RULES.isBuildable ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })
     const day = dayAt(this.now)
     const machines = [...this.tablets.values()].flatMap((t) => t.machine ?? [])
-    this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { ...air, shower: this.bath?.bathing.water })
+    if (this.isIn) this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { ...air, shower: this.bath?.bathing.water })
 
     // The camera follows them, evenly.
     const eye = 1 - Math.exp(-clockDt * weatTuning.values.follow)
@@ -2564,13 +2666,15 @@ export class Play {
         this.asideV[k] = (this.asideV[k] - BACK_K * pull * clockDt) * left
       }
     }
-    this.stage.draw(this.seen.x + this.aside.x + room.x, this.seen.y + CHEST_H, this.seen.z + this.aside.z + room.z, day, sunAt(Math.floor(this.now / SUN_EVERY_MS) * SUN_EVERY_MS), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
-    if (!this.isDrawn && this.stage.isWhole) {
-      this.isDrawn = true
-      dispatchEvent(new CustomEvent('scene-ready', { detail: this.canvas }))
+    this.stage.draw(this.seen.x + this.aside.x + room.x, this.seen.y + CHEST_H, this.seen.z + this.aside.z + room.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
+    if (this.darkAt !== null && (this.stage.isWhole || performance.now() - this.darkAt > DARK_MOST_MS)) {
+      this.darkAt = null
+      this.stage.isCovered = false
+      this.hears.moved(false)
     }
-    if (this.isDrawn) this.map.renew(MAP_DRAW_MS)
+    if (this.stage.isResting) this.map.renew(MAP_DRAW_MS)
   }
+  private sun = () => sunAt(Math.floor(this.now / SUN_EVERY_MS) * SUN_EVERY_MS)
 
   /** The camera as the fallen see it: in, and round, and the colours going; how far it looks aside to leave the words room (units over the ground). */
   private closeUp(f: Falling) {
@@ -2807,8 +2911,8 @@ export class Play {
 
 const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 
-/** The land as it is played on. */
-const landed = () => fetch(LAND_URL).then(landFrom).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
+/** The land as it is played on; `hears`: how much of its file has come (0 to 1). */
+const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
 export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, fellAt: null, flat: null }
 
 /** How `id` fell, after their name; `me`: the player at this page. */
@@ -2817,7 +2921,7 @@ export function causeText({ what, by, kind, effect, gear }: Cause, id: string, m
   if (what === 'car') return '被汽车撞倒'
   if (what === 'carBlast') return '被爆炸的汽车炸倒'
   if (what === 'effect') return effect ? `因${effectOf(effect).name}倒下` : '倒下'
-  const whose = !by ? '' : by.id === id ? '自己' : by.id === me ? '您' : by.name
+  const whose = !by ? '' : by.id === id ? '自己' : by.id === me ? '你' : by.name
   if (what === 'player') return `被${whose}${gear ? `用${gearOf(gear).name}` : '徒手'}击倒`
   if (what === 'cannon') return `被${whose}的机器击倒`
   if (what === 'fall') return whose ? `被${whose}的机器从高处摔下` : '从高处坠落'

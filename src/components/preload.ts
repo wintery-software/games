@@ -9,6 +9,21 @@ const idle = () => new Promise<void>((r) => ('requestIdleCallback' in window ? r
 
 let started = false
 
+let holds = 0
+let release: (() => void)[] = []
+/** Fetches nothing more until the answer is called: a game that needs every moment is played. */
+export function holdPreload() {
+  holds++
+  let isHeld = true
+  return () => {
+    if (!isHeld) return
+    isHeld = false
+    if (--holds) return
+    for (const r of release) r()
+    release = []
+  }
+}
+
 /** Fetches what every screen needs, in the background (once). `code`: the screens' own code, first. */
 export async function preloadAll(code: (() => Promise<unknown>)[]) {
   if (started) return
@@ -22,7 +37,10 @@ export async function preloadAll(code: (() => Promise<unknown>)[]) {
     () => import('@/cards/art').then((m) => m.courtsLoaded()),
   ]
   for (const step of steps) {
-    await idle()
+    do {
+      while (holds) await new Promise<void>((r) => release.push(r))
+      await idle()
+    } while (holds)
     await step().catch(() => {})
   }
 }

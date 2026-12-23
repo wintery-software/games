@@ -5,6 +5,7 @@
 // Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
+import { bytes } from '@/layouts/files'
 import { MAKES, type Make } from './cars'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
 import sheet from './sounds.json'
@@ -140,8 +141,7 @@ export function pickupIn(now: number) {
 function fetched(c: AudioContext, file: string) {
   let is = asked.get(file)
   if (!is) {
-    is = fetch(`/sounds/${file}`)
-      .then((r) => r.arrayBuffer())
+    is = bytes(`/sounds/${file}`)
       .then((b) => c.decodeAudioData(b))
       .then((b) => (buffers.set(file, b), b))
       .catch(() => (asked.delete(file), null))
@@ -184,6 +184,10 @@ export function slowSounds(is: boolean) {
   for (const [source, rate] of playing) source.playbackRate.setTargetAtTime(rate * (is ? SLOW_RATE : 1), now, s)
 }
 
+/** Fetches them all, that they are there once there is sound to play. */
+export const fetchSounds = () => {
+  for (const w of Object.values(WAYS)) void bytes(`/sounds/${fileOf(w)}`).catch(() => {})
+}
 /** Loads them once there is sound to play; returns what stops waiting for it. */
 export const loadSounds = () =>
   onAudio((c) => {

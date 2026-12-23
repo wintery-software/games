@@ -75,7 +75,7 @@ export class WeatArea extends DurableObject<Env> {
     }
     const kept = this.world.players.has(id) ? null : await this.ctx.storage.get<Player>(`player:${id}`)
     this.ctx.acceptWebSocket(server, [id])
-    const player = this.world.join(id, name, kept)
+    const player = this.world.join(id, name, kept, true)
     send(server, this.world.hello(player))
     this.begin()
     return new Response(null, { status: 101, webSocket: client })

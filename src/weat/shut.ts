@@ -44,10 +44,23 @@ export function shutLand(land: Land, open: readonly Door[]): Land {
     for (const p of fineOf(c)?.pieces ?? []) {
       if (p.kind !== 'door' && p.kind !== 'gate') continue
       const high = p.kind === 'gate' ? Math.min(GATE_H, p.h) : DOOR_H
+      const w = Math.hypot(p.bx - p.ax, p.bz - p.az)
+      const [ux, uz] = [(p.bx - p.ax) / w, (p.bz - p.az) / w]
+      /** Whether a column lies behind the way in: not out before the wall's face, nor, of one come to along the wall, past the way's ends. */
+      const isBehind = (x: number, z: number, isAside: boolean) => {
+        const [dx, dz] = [x + 0.5 - x0 - p.ax, z + 0.5 - z0 - p.az]
+        const along = dx * ux + dz * uz
+        return dz * ux - dx * uz + (Math.abs(ux) + Math.abs(uz)) / 2 < 0.3 && (!isAside || (along > 0 && along < w))
+      }
       for (let i = 0; i < p.over.length; i += 3) {
         const [dx, dz] = SIDES[p.over[i + 2]]
         // (Of one that is open the first step in is left, and what is behind it is dark.)
-        for (let deep = p.isShut ? 0 : 1; deep < DEEP; deep++) ways.push({ x: x0 + p.over[i] - dx * deep, z: z0 + p.over[i + 1] - dz * deep, y: p.y, high, deep, isShut: !!p.isShut })
+        for (let deep = p.isShut ? 0 : 1; deep < DEEP; deep++) {
+          const [x, z] = [x0 + p.over[i] - dx * deep, z0 + p.over[i + 1] - dz * deep]
+          // (By a corner, or along a wall at a slant, a step in by the grid may come out in the open again.)
+          if (deep && !isBehind(x, z, Math.abs(dx * ux + dz * uz) > 0.9)) continue
+          ways.push({ x, z, y: p.y, high, deep, isShut: !!p.isShut })
+        }
       }
     }
     return ways
