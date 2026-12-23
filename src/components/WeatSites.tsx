@@ -1,38 +1,40 @@
 import { useEffect, useRef, useState } from 'react'
+import { Search01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassCard, GlassDialogContent } from '@/components/kit'
 import { Coins } from '@/components/WeatCoins'
-import { Picture } from '@/components/WeatPack'
+import { Picture, UseRing } from '@/components/WeatPack'
 import { GearName } from '@/components/WeatGearName'
 import type { Panel, PanelProps } from '@/components/WeatRoom'
 import { billsOf } from '@/weat/medical'
 import type { SearchShown } from '@/weat/siteActs'
-import { BAR, CONTROL, GROUND, PANEL_SMALL, WHOLE } from '@/weat/style'
+import { CONTROL, GROUND, PANEL_SMALL, WHOLE } from '@/weat/style'
 
-// What is done in the places left behind (weat/siteActs.ts), on the screen: a box searched, beside the controls, while
-// the world goes on; and the doctor's bill at the aid station.
+// What is done in the places left behind (weat/siteActs.ts), on the screen: a box searched, at the box, while the world
+// goes on; and the doctor's bill at the aid station.
 
 const SECOND_MS = 1000
 /** What came of a search is told for so long (ms). */
 const TOLD_MS = 4000
 
-/** How far a search is; over, it asks for what is in the box. */
+/** How far a search is: a ring that goes round, on the thing itself; over, it asks for what is in the box. */
 function Searching({ s, onDone }: { s: number; onDone: () => void }) {
-  const bar = useRef<HTMLSpanElement>(null)
+  const [from] = useState(() => performance.now())
   const done = useRef(onDone)
   done.current = onDone
   useEffect(() => {
-    bar.current?.animate([{ scale: '0 1' }, { scale: '1 1' }], { duration: s * SECOND_MS, fill: 'forwards' })
     const timer = setTimeout(() => done.current(), s * SECOND_MS)
     return () => clearTimeout(timer)
   }, [s])
   return (
-    <span role="progressbar" aria-label="搜索" className={cn(BAR, 'my-1.5 block h-1.5')}>
-      <span ref={bar} className="block h-full origin-left scale-x-0 bg-sky-300" />
-    </span>
+    <div role="progressbar" aria-label="搜索" className={cn(GROUND, 'absolute grid size-12 -translate-1/2 place-items-center rounded-full')}>
+      <HugeiconsIcon icon={Search01Icon} className="size-5" />
+      <UseRing using={{ s, from }} className="!size-12 [&>:first-child]:stroke-foreground/15 [&>:last-child]:stroke-sky-300" />
+    </div>
   )
 }
 
@@ -51,15 +53,15 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
     return () => clearTimeout(timer)
   }, [now])
   if (!now) return null
+  if (now.is === 'begun') return <Searching key={begun.current} s={now.s} onDone={() => ask({ isDone: true })} />
   return (
     <GlassCard
-      className={cn(CONTROL, GROUND, 'flex flex-col gap-1 !p-3 text-[15px] leading-5 transition-[opacity,visibility] duration-500 ease-out', now.is === 'begun' ? 'w-48' : 'w-fit max-w-56', told === now && 'invisible opacity-0')}
+      className={cn(CONTROL, GROUND, 'absolute left-[max(48px,calc(var(--name,0px)+12px))] flex w-max max-w-56 -translate-y-1/2 flex-col gap-1 !p-3 text-[15px] leading-5 transition-[opacity,visibility] duration-500 ease-out', told === now && 'invisible opacity-0')}
       aria-live="polite"
     >
-      {now?.is === 'begun' && <Searching key={begun.current} s={now.s} onDone={() => ask({ isDone: true })} />}
-      {now?.is === 'stopped' && <span className="text-destructive">搜索中断</span>}
-      {(now?.is === 'empty' || (now?.is === 'found' && !now.got.length && !now.coins && !now.isLeft)) && <span className="text-muted-foreground">空</span>}
-      {now?.is === 'found' && (
+      {now.is === 'stopped' && <span className="text-destructive">搜索中断</span>}
+      {(now.is === 'empty' || (now.is === 'found' && !now.got.length && !now.coins && !now.isLeft)) && <span className="text-muted-foreground">空</span>}
+      {now.is === 'found' && (
         <>
           {now.got.map(({ kind, n, q }, i) => (
             <span key={i} className="flex items-center gap-2">

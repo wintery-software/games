@@ -638,9 +638,7 @@ function Game() {
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
         <AtThing key={near!.id} play={play} thing={near!.id}>
-          <div className="absolute left-[max(48px,calc(var(--name,0px)+12px))] w-max -translate-y-1/2">
-            <panel.View {...panelProps} />
-          </div>
+          <panel.View {...panelProps} />
         </AtThing>
       )}
       {pad.sidewaysStick && sideways && (
