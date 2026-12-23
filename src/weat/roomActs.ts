@@ -14,7 +14,7 @@ export type ActHost = {
   time: number
   now: number
   rnd: () => number
-  place: Place
+  place: Pick<Place, 'id'>
   fixture: Fixture
   /** Their pack or what is in hand is another; their health, coins, effects or what they own is. */
   packNew: () => void

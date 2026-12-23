@@ -22,6 +22,7 @@ const DOINGS: Record<string, readonly Doing[]> = {
   shop: [{ name: '购物' }],
   search: [{ name: '搜索' }],
   treat: [{ name: '治疗' }],
+  drive: [{ name: '驾驶' }],
 }
 /** (A shop's changing room keeps nothing.) */
 const CHANGE: readonly Doing[] = [{ name: '更衣' }]
