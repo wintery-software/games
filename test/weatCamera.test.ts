@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { keptAside } from '../src/weat/aside'
 import { Fingers } from '../src/weat/fingers'
 import { turned } from '../src/weat/geo'
-import { SIZE } from '../src/weat/grid'
+import { PART_SIZE } from '../src/weat/grid'
 import { NORTH_TURN, NORTH_UP } from '../src/weat/map'
 import { entryOf, FLOOR_Y, originOf } from '../src/weat/rooms'
 import { lookInto, middleFor, sizeOfRoom } from '../src/weat/roomView'
@@ -110,7 +110,7 @@ describe('two fingers', () => {
 describe('the camera moved aside', () => {
   it('goes no farther than the edge of the land', () => {
     expect(keptAside({ x: 5, z: -7 }, { x: 500, z: 500 }, null)).toEqual({ x: 5, z: -7 })
-    expect(keptAside({ x: 40, z: -40 }, { x: SIZE - 10, z: 10 }, null)).toEqual({ x: 10, z: -10 })
+    expect(keptAside({ x: 40, z: -40 }, { x: PART_SIZE - 10, z: 10 }, null)).toEqual({ x: 10, z: -10 })
   })
   it.each(Object.entries(ROOMS))('stays by the player in the room %s, and within its walls', (_, plan) => {
     const room = { plan, slot: 3 }

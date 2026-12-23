@@ -5,7 +5,7 @@ import * as T from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { buildChunk } from '@/weat/chunk'
-import { chunkOf, Grid, HEIGHT, SIZE } from '@/weat/grid'
+import { chunkOf, columnOf, Grid, HEIGHT } from '@/weat/grid'
 import { cellOf, heightOf } from '@/weat/kinds'
 import { LAND_URL, readLand } from '@/weat/land'
 import { survivorsLand } from '@/weat/shut'
@@ -134,7 +134,7 @@ describe('what hides the player', () => {
     const way = wayAt(grid, { x: 102.5, z: 110.5 }, GROUND_Y - 4, GROUND_Y, toCamera)
     expect([way.low, way.open.length]).toEqual([GROUND_Y - 4, 5 * 6])
     const columns = new Set(way.columns)
-    const has = (x: number, z: number) => columns.has(x * SIZE + z)
+    const has = (x: number, z: number) => columns.has(columnOf(x, z))
     // All of it, and what is before it as far as it hides its floor; and nothing behind it.
     expect([has(100, 96), has(104, 139), has(108, 114), has(98, 108), has(125, 125)]).toEqual([true, true, true, false, false])
     // On along it, it stays open.

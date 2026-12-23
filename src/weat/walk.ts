@@ -1,7 +1,7 @@
 // How a player walks, a person of a real one's size and strength (a cell is a metre): over the land and the machines on it,
 // up half a cell in their stride, up a whole one by climbing it (as they come to it, where they have it so), falling, and slowly through water. The page moves its own player with this; the server only checks where they say they are.
 
-import { ROOMS_X, SIZE, WATER_Y, type Grid } from './grid'
+import { isSomewhere, type Grid } from './grid'
 
 export const PLAYER_R = 0.25
 export const PLAYER_H = 1.7
@@ -42,7 +42,7 @@ const FALL_HARM = 100 / 12
 /** What a fall of `h` units onto the ground takes. */
 export const fallHarm = (h: number, gravity: number) => Math.max(0, h * gravity - FALL_SAFE) * FALL_HARM
 /** Whether someone whose feet are at `y` is in the water: carried by it, and a fall ends softly. */
-export const isWetAt = (y: number) => y < WATER_Y - 0.5
+export const isWetAt = (grid: Grid, y: number) => y < grid.waterY - 0.5
 
 export type Walker = { x: number; y: number; z: number; vy: number; isGrounded: boolean; /** The machine stood on. */ on: string | null }
 /** The machines' cells near, as they stand now: each a box one unit wide. */
@@ -87,9 +87,9 @@ export function freeNear(grid: Grid, boxes: Boxes, { x, y, z }: { x: number; y: 
 
 /** Moves a player on: (dx, dz) is the way they press (a length of 1 at most); `isAuto`: a step up is climbed with no jump asked for. */
 export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto: boolean, dt: number, grid: Grid, boxes: Boxes, rules: { gravity: number; speed: number }) {
-  const isWet = isWetAt(w.y)
+  const isWet = isWetAt(grid, w.y)
   const v = WALK_V * rules.speed * (isWet ? SWIM_K : 1)
-  const isInside = (x: number, z: number) => x - PLAYER_R >= 0 && z - PLAYER_R >= 0 && (x + PLAYER_R <= SIZE || x - PLAYER_R >= ROOMS_X) && z + PLAYER_R <= SIZE
+  const isInside = (x: number, z: number) => [-PLAYER_R, PLAYER_R].every((dx) => [-PLAYER_R, PLAYER_R].every((dz) => isSomewhere(x + dx, z + dz)))
   /** The top of what is in the way at (x, z), if it is at most `most` up and there is room on it and to rise to it. */
   const stepAt = (x: number, z: number, most: number) => {
     const up = floorAt(grid, boxes, x, z, w.y + most, PLAYER_R).y
@@ -149,7 +149,7 @@ export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto:
     w.on = null
   } else {
     const floor = floorAt(grid, boxes, w.x, w.z, from + 0.05)
-    const low = Math.max(floor.y, WATER_Y - 0.75)
+    const low = Math.max(floor.y, grid.waterY - 0.75)
     w.on = null
     if (y <= low) {
       y = Math.max(low, Math.min(from, low + 0.05))

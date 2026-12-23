@@ -318,13 +318,13 @@ def station(p, base, about):
         small += [(x, z + d, 0, 0.2, 0.2, 1.15, RED) for x in (183.2, 199.0) for d in (-0.42, 0.42)]
     # The lamps let into it.
     lamps = [(x, z, 3.97, 0.5, 0.5, 0.05, 'white') for x in (186, 191, 196) for z in (656, 662.4, 666, 672.4, 676.4, 682.4, 686.6, 692)]
-    # South of it: the small house where its machines are, vents, and what keeps cars off where tankers fill it.
+    # South of it: its keepers' booth, glass all round, vents, and what keeps cars off where tankers fill it.
     # (Its floor is as high as the ground before its door: one walks straight in.)
     low = math.ceil(float(np.median(about['level'][192:195, 696:699])))
     corners = [(186, 696), (192, 696), (192, 699), (186, 699)]
     wall = lambda a, b, *foot: strip(a, b, [run(sum(w for w, _ in foot), '-', 'wallWhite', foot=foot)], 2)
     house = dict(base=low, storeys=[0], roof=3, masses=[(box(186, 696, 192, 699), 3)], strips=[
-        wall((186, 699), (192, 699), (6, '-')), wall((192, 696), (186, 696), (1, '-'), (4, 'r'), (1, '-')), wall((192, 699), (192, 696), (0.5, '-'), (2, 'D'), (0.5, '-')), wall((186, 696), (186, 699), (3, '-'))],
+        wall((186, 699), (192, 699), (3, 'w'), (3, 'w')), wall((192, 696), (186, 696), (1, '-'), (4, 'r'), (1, '-')), wall((192, 699), (192, 696), (0.5, '-'), (2, 'D'), (0.5, '-')), wall((186, 696), (186, 699), (3, 'w'))],
         roofs={}, style=PLAIN('wallWhite'), plain='roof', is_hall=True, no_stairs=True, has_parapet=False, after=[
         *skirt(corners), *[band(b, a, 2.55, 0.36, RED, out=0.06) for a, b in zip(corners, corners[1:] + corners[:1])],
         boxes((187.6, 700.4, 0, 1.6, 0.9, 1.5, RED), (201.6, 697.4, 0, 2.6, 1.7, 1.3, 'grey'), *[(196.6 + i * 0.35, 699.6, 0, 0.09, 0.09, 4.2, 'metal') for i in range(3)]),

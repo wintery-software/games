@@ -14,7 +14,9 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-SIZE, HEIGHT, CHUNK = 1024, 64, 16
+from weat_part import SIZE
+
+HEIGHT, CHUNK = 64, 16
 # Points are kept in steps of 1/80 m.
 STEP = 80
 TILES = ['smooth', 'lawn', 'grit', 'flags', 'bond', 'slats', 'pane', 'ribs', 'shingle', 'clay', 'solar']
@@ -75,6 +77,8 @@ def joined(parts):
 def coverage(g, K=8, size=SIZE):
     """How much of each cell a shape covers, on a grid `size` wide: where it begins, and a grid of it."""
     from PIL import Image, ImageDraw
+    g = g.intersection(box(0, 0, size, size))
+    if g.is_empty: return (slice(0, 1), slice(0, 1)), np.zeros((1, 1), np.float32)
     x0, z0, x1, z1 = g.bounds
     x0, z0, x1, z1 = max(0, int(x0) - 1), max(0, int(z0) - 1), min(size, int(x1) + 2), min(size, int(z1) + 2)
     im = Image.new('L', ((x1 - x0) * K, (z1 - z0) * K))
@@ -254,7 +258,7 @@ class Fine:
         for x, z in np.argwhere(m):
             c = cells[x + x0, z + z0]
             if is_lid: c[base + T[x, z] - 1] = self.tones.cells[plain]; continue
-            c[:base - 4], c[base - 4:base] = tools['stone'], tools['floor']
+            c[:max(0, base - 4)], c[max(0, base - 4):base] = tools['stone'], tools['floor']
             t = T[x, z]
             for f in floors:
                 if 0 < f < t: c[base + f - 1] = tools['floor']

@@ -1,18 +1,16 @@
 // What stands about on the land and is drawn as it lies (src/weat/solids.ts): it is in the way as it is drawn, and shuts no one in.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 
 import { expect, test } from 'vitest'
 
-import { CHUNKS, Grid, HEIGHT } from '@/weat/grid'
+import { Grid, HEIGHT, LAND_FROM, LAND_TO } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
-import { LAND_URL, readLand } from '@/weat/land'
 import { meets, solidsOf, type Solid } from '@/weat/solids'
 import { survivorsLand } from '@/weat/shut'
 import { floorAt, isBlockedAt, PLAYER_R, walk, type Walker } from '@/weat/walk'
+import { wholeLand } from './weatWholeLand'
 
-const land = survivorsLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
+const land = survivorsLand(await wholeLand())
 const solids = solidsOf(land)
 const gridOf = () => new Grid(land.chunk, solids)
 const RULES = { gravity: 1, speed: 1 }
@@ -81,8 +79,8 @@ test('nothing of what stands about is sunk in the ground', () => {
   const grid = gridOf()
   const seen = new Set<object>()
   const sunk: string[] = []
-  for (let x = 0; x < CHUNKS * 16; x++)
-    for (let z = 0; z < CHUNKS * 16; z++)
+  for (let x = LAND_FROM[0]; x < LAND_TO[0]; x++)
+    for (let z = LAND_FROM[1]; z < LAND_TO[1]; z++)
       for (const s of solids.at(x, z)) {
         if (seen.has(s)) continue
         seen.add(s)

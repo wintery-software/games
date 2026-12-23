@@ -6,7 +6,7 @@
 
 import * as T from 'three'
 
-import { CHUNK, cornerOf, HEIGHT, SIZE, WATER_Y, type Grid } from './grid'
+import { CHUNK, cornerOf, HEIGHT, LAND_PARTS, PART_SIZE, type Grid } from './grid'
 import { heightOf, isPlant, kindOf, treeOf } from './kinds'
 import { FAIR, type Weather } from './weather'
 
@@ -42,9 +42,10 @@ vec3 landing(float n){
   vec2 s = vec2(hash(seed.xy + n * .137), hash(seed.yx + n * .311)) * size;
   vec2 p = mod(s - at, size) - size * .5 + at;
   vec2 q = origin + across * p.x + away * p.y;
-  float isIn = step(0., q.x) * step(0., q.y) * step(q.x, ${SIZE.toFixed(1)}) * step(q.y, ${SIZE.toFixed(1)});
-  seen = isIn;
-  return vec3(q.x, max(texture2D(cover, q / ${COVER.toFixed(1)}).r * ${COVER_H}, ${WATER_Y}), q.y);
+  // (Over the land alone.)
+  seen = ${LAND_PARTS.map(([x, z]) => `step(${x.toFixed(1)}, q.x) * step(${z.toFixed(1)}, q.y) * step(q.x, ${(x + PART_SIZE).toFixed(1)}) * step(q.y, ${(z + PART_SIZE).toFixed(1)})`).join(' + ')};
+  seen = min(seen, 1.);
+  return vec3(q.x, texture2D(cover, q / ${COVER.toFixed(1)}).r * ${COVER_H}, q.y);
 }
 `
 const RAIN = /* glsl */ `${SEEDS}
@@ -183,7 +184,7 @@ export class Sky {
   }
   /** How high the land stands in a column, without its trees (of a square that has come near). */
   topAt(x: number, z: number) {
-    return this.tops[((z % COVER) * COVER + (x % COVER)) * 2 + 1] / 4
+    return this.tops[((z & (COVER - 1)) * COVER + (x & (COVER - 1))) * 2 + 1] / 4
   }
   column(grid: Grid, x: number, z: number) {
     let [top, tree] = [0, 0]
@@ -194,7 +195,7 @@ export class Sky {
       if (isPlant(kindOf(cell))) tree ||= y + (treeOf(cell).h || TREE_H)
       else top = y + h
     }
-    this.tops.set([Math.min(COVER_H, Math.max(top, tree)) * 4, Math.min(COVER_H, top) * 4], ((z % COVER) * COVER + (x % COVER)) * 2)
+    this.tops.set([Math.min(COVER_H, Math.max(top, tree)) * 4, Math.min(COVER_H, top) * 4], ((z & (COVER - 1)) * COVER + (x & (COVER - 1))) * 2)
     this.cover.value.needsUpdate = true
   }
 

@@ -1,24 +1,22 @@
 // The cars people flee in, on the land itself: along its real streets, round whoever is in their way.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
 import { CAR_L, CAR_W, outOfCar, sizeOf } from '@/weat/cars'
 import { World } from '@/weat/game'
-import { cornerOf, Grid, HEIGHT, SIZE } from '@/weat/grid'
-import { LAND_URL, readLand } from '@/weat/land'
+import { cornerOf, Grid, HEIGHT, isInside } from '@/weat/grid'
 import LANES from '@/weat/lanes.json'
 import { Builder, car } from '@/weat/model'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { type Car, CARS_MAX, type Lane, ramHarm } from '@/weat/traffic'
 import { freeNear, isBlockedAt, PLAYER_R, walk } from '@/weat/walk'
+import { wholeLand } from './weatWholeLand'
 
 const lanes: readonly Lane[] = LANES
-const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
+const land = await wholeLand()
 const NOON = Date.UTC(2026, 11, 21, 20)
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 let sandbox: Sandbox
@@ -64,7 +62,7 @@ describe('the lanes', () => {
     for (const { at, to } of lanes) {
       const [x, z] = at.slice(-2)
       if (to.length) for (const j of to) expect(Math.hypot(lanes[j].at[0] - x, lanes[j].at[1] - z)).toBeLessThan(0.6)
-      else expect(Math.min(x, z, SIZE - x, SIZE - z)).toBeLessThan(8)
+      else expect([[8, 0], [-8, 0], [0, 8], [0, -8]].some(([dx, dz]) => !isInside(x + dx, 0, z + dz))).toBe(true)
     }
   })
   test('none has a step in it, and all that stands in one is driven round', () => {

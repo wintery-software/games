@@ -5,7 +5,9 @@
   python scripts/weat-map.py fetch <folder>   what is there, into a folder (some 750 MB)
   python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin and src/weat/land.json
   python scripts/weat-map.py block <folder>   the same, only what is drawn finely (weat_town.py, weat_block.py) made anew
-  python scripts/weat-map.py places <folder>  what each place is called, for the maps: src/weat/places.json
+  python scripts/weat-map.py places <folder…> what each place is called, for the maps: src/weat/places.json
+
+The land is several such squares side by side: WEAT_PART says which (weat_part.py), each with a folder of its own.
 
 What it is made from:
   OpenStreetMap (ODbL), by the Overpass API: where the buildings, streets, paths, rails, lines and trees are.
@@ -19,10 +21,15 @@ that the town's streets go along x and z.
 import gzip, hashlib, io, json, math, os, pickle, struct, sys
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(__file__))
+from weat_part import IS_FIRST, PAD, PART, PART_SIZE, SIZE
+
 CENTRE = (594362, 4134887)
 TURN_DEG = 31.88
 COS, SIN = math.cos(math.radians(TURN_DEG)), math.sin(math.radians(TURN_DEG))
-SIZE, HEIGHT, CHUNK = 1024, 64, 16
+HEIGHT, CHUNK = 64, 16
+# Where a part's own first cell lies from the first part's middle.
+FROM = tuple(PART_SIZE / 2 - p + PAD for p in PART)
 # The height above the sea (m) that is y = 8 here.
 SEA_Y = 12 - 8
 ROOT = os.path.join(os.path.dirname(__file__), '..')
@@ -30,9 +37,9 @@ MARGIN = 48
 
 def to_cells(east, north):
     e, n = east - CENTRE[0], north - CENTRE[1]
-    return e * COS - n * SIN + SIZE / 2, -e * SIN - n * COS + SIZE / 2
+    return e * COS - n * SIN + FROM[0], -e * SIN - n * COS + FROM[1]
 def to_utm(x, z):
-    a, b = x - SIZE / 2, z - SIZE / 2
+    a, b = x - FROM[0], z - FROM[1]
     return CENTRE[0] + a * COS - b * SIN, CENTRE[1] - a * SIN - b * COS
 
 # ── Fetching ──
@@ -142,13 +149,32 @@ rng = np.random.default_rng(7)
 # How wide a street's lanes are, and how many it has where that is not told.
 WIDE = {'primary': 3.4, 'secondary': 3.5, 'tertiary': 3.6, 'primary_link': 4.6, 'unclassified': 3.7, 'residential': 3.9}
 LANES = {'primary': 2, 'secondary': 2, 'tertiary': 2, 'primary_link': 1, 'unclassified': 2, 'residential': 2}
+# (And those the first part of the land has none of.)
+WIDE_FAR = {'motorway': 3.65, 'trunk': 3.6, 'motorway_link': 4.6, 'trunk_link': 4.6, 'secondary_link': 4.6, 'tertiary_link': 4.6}
+LANES_FAR = {'motorway': 3, 'trunk': 2, 'motorway_link': 1, 'trunk_link': 1, 'secondary_link': 1, 'tertiary_link': 1}
+if not IS_FIRST: WIDE, LANES = WIDE | WIDE_FAR, LANES | LANES_FAR
+BIG = ('primary', 'secondary', 'tertiary', 'trunk', 'motorway')
 def width_of(t):
     k = t['highway']
     if k == 'service': return {'parking_aisle': 6.2, 'driveway': 5.5, 'alley': 5, 'drive-through': 3.4}.get(t.get('service'), 6.4)
-    lanes = int(t.get('lanes') or (1 if t.get('oneway') == 'yes' and k != 'primary' else LANES[k]))
-    return max(4.6, lanes * WIDE[k] + (1.2 if k in ('primary', 'secondary', 'tertiary') else 0.6))
+    lanes = int(t.get('lanes') or (1 if t.get('oneway') == 'yes' and k not in ('primary', 'trunk', 'motorway') else LANES[k]))
+    return max(4.6, lanes * WIDE[k] + (4 if k == 'motorway' else 1.2 if k in BIG else 0.6))
 
-def read_map(folder):
+def elements(folders):
+    """What OpenStreetMap has in one part of the land, or in several: each thing once."""
+    all_ = {}
+    for folder in folders:
+        for e in json.load(open(f'{folder}/osm.json'))['elements']: all_.setdefault((e['type'], e['id']), e)
+    return all_.values()
+
+def whole_land():
+    """All that is made of the land, from the first part's corner."""
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+    corners = [(0, 0), *((p['x'], p['z']) for p in json.load(open(os.path.join(ROOT, 'src/weat/land.json')))['parts'])]
+    return unary_union([box(x, z, x + PART_SIZE, z + PART_SIZE) for x, z in corners])
+
+def read_map(*folders):
     """What OpenStreetMap has, in cells: its lines, its areas (each with its tags and its number), and its places."""
     from pyproj import Transformer
     from shapely.geometry import LineString, Polygon
@@ -158,7 +184,7 @@ def read_map(folder):
 
     # ── What the map has ──
     ways, areas, nodes = [], [], []
-    for e in json.load(open(f'{folder}/osm.json'))['elements']:
+    for e in elements(folders):
         t = e.get('tags')
         if not t: continue
         if e['type'] == 'node': nodes.append((t, at(e)))
@@ -286,7 +312,7 @@ def make(folder):
     for t, g, _ in ways:
         if t.get('highway') in ('footway', 'pedestrian', 'steps', 'path', 'cycleway') and t.get('footway') not in ('crossing', 'access_aisle') and t.get('area') != 'yes' and not is_up(t):
             lay(g.buffer(2.2 if t['highway'] == 'pedestrian' else 1.1), PATH if t.get('surface') in ('gravel', 'ground', 'fine_gravel', 'dirt') else PAVED)
-    order = ['service', 'residential', 'unclassified', 'primary_link', 'tertiary', 'secondary', 'primary']
+    order = ['service', 'residential', 'unclassified', 'tertiary_link', 'secondary_link', 'primary_link', 'trunk_link', 'motorway_link', 'tertiary', 'secondary', 'primary', 'trunk', 'motorway']
     street = np.zeros((SIZE, SIZE), bool)
     for t, g, _ in sorted(roads, key=lambda r: order.index(r[0]['highway'])):
         if is_up(t) or t.get('tunnel'): continue
@@ -297,7 +323,7 @@ def make(folder):
     for t, g, _ in areas:
         if t.get('area:highway') == 'traffic_island': lay(g, PALE)
     rails = [(t, g) for t, g, _ in ways if t.get('railway') == 'rail']
-    lay(unary_union([g for _, g in rails]).buffer(2.3), BALLAST, ~street)
+    lay(unary_union([g for t, g in rails if not t.get('bridge')]).buffer(2.3), BALLAST, ~street)
     for t, g, _ in areas:
         if t.get('railway') == 'platform': lay(g, PALE)
 
@@ -315,6 +341,8 @@ def make(folder):
             patch = parts[at] == i
             rim = nd.binary_dilation(patch) & ~patch
             if rim.any(): level[at][patch] = np.median(level[at][rim] * 2).round() / 2
+    # (The deepest of the ways under the rails lie lower than there are cells.)
+    level = np.maximum(level, 1)
     platforms = []
     for t, g, _ in areas:
         if t.get('railway') == 'platform':
@@ -420,6 +448,12 @@ def make(folder):
         if t.get('highway') == 'footway' and is_up(t):
             r = raster(g.buffer(1.5, cap_style='flat'))
             if r: deck[r[0]] |= r[1]
+    # (The railway's own bridges, of concrete.)
+    railway = np.zeros_like(deck)
+    for t, g in rails:
+        r = t.get('bridge') and raster(g.buffer(2.9, cap_style='flat'))
+        if r: railway[r[0]] |= r[1]
+    deck |= railway
     dz = nd.gaussian_filter(filled(np.where(np.isfinite(deck_z), deck_z, np.where(deck, np.nan, np.nan))), 1.5)
     measured = nd.binary_dilation(np.isfinite(deck_z), iterations=3)
     deck &= measured
@@ -430,8 +464,9 @@ def make(folder):
         d = deck_level[x, z]
         if d - level[x, z] < 0.6: continue
         f = int(d)
-        cells[x, z, f - 1] = ROAD
-        if d - f >= 0.5: cells[x, z, f] = ROAD | SLAB
+        top = WALL if railway[x, z] else ROAD
+        cells[x, z, f - 1] = top
+        if d - f >= 0.5: cells[x, z, f] = top | SLAB
         if f - 2 > level[x, z]: cells[x, z, f - 2] = WALL
         if rim[x, z] and not beside[x, z]: cells[x, z, int(np.ceil(d))] = WALL
         # Its piers.
@@ -497,7 +532,7 @@ def make(folder):
                 for e in (-0.14, 0.14): along(beside_of(g, d + e), 0.12, 'yellow', None, keep_off)
             elif middle is not None and n_ % 2 and j == middle + 1: along(beside_of(g, d), 0.12, 'yellow', None, keep_off)
             else: along(beside_of(g, d), 0.12, 'white', (3, 6), keep_off)
-        if k in ('primary', 'secondary', 'tertiary') and n_ > 1:
+        if k in BIG and n_ > 1:
             for sgn in (-1, 1): along(beside_of(g, sgn * (n_ / 2 * w - 0.1)), 0.12, 'white' if not one or sgn > 0 else 'yellow', None, keep_off)
     for t, g in crossing:
         k = t.get('crossing:markings', 'lines')
@@ -692,67 +727,71 @@ def make(folder):
     print('lamps', lamps)
 
     # ── Where players come in, and what is there for them ──
-    # (The middle of the park in the middle of it.)
-    park = max((g for t, g, _ in areas if t.get('leisure') == 'park' and g.distance(Point(SIZE / 2, SIZE / 2)) < 60), key=lambda g: g.area)
-    birth = park.centroid.coords[0]
-    def dry(x, z, r): 
-        a = level[x - r:x + r + 1, z - r:z + r + 1]
-        y = math.ceil(level[x, z])
-        return is_open(x, z, r) and np.ptp(a) <= 0.5 and not cells[x - r:x + r + 1, z - r:z + r + 1, y:y + 4].any() and np.isin(cover[x - r:x + r + 1, z - r:z + r + 1], GREENS).all()
-    def nearest(x, z, r, far=60):
-        best = None
-        for i in range(max(r, x - far), min(SIZE - r - 1, x + far + 1)):
-            for k in range(max(r, z - far), min(SIZE - r - 1, z + far + 1)):
-                d = math.hypot(i - x, k - z)
-                if d <= far and (best is None or d < best[0]) and dry(i, k, r): best = (d, i, k)
-        return best and best[1:]
-    bx, bz = nearest(int(birth[0]), int(birth[1]), 2)
-    print('birthplace', bx, bz, 'level', level[bx, bz])
-    open_ = nd.binary_erosion(np.isin(cover, GREENS) & ~built & (cells[xs, zs, np.ceil(level).astype(int)] == 0), np.ones((3, 3)), iterations=6)
-    lab, k = nd.label(open_)
-    sizes = nd.sum(open_, lab, range(1, k + 1))
-    fields = []
-    for j in np.argsort(-sizes)[:12]:
-        c = np.argwhere(lab == j + 1)
-        near_ = c[np.argmin(np.hypot(c[:, 0] - bx, c[:, 1] - bz))]
-        fields.append((float(np.hypot(near_[0] - bx, near_[1] - bz)), int(sizes[j]), tuple(map(int, near_))))
-    fields.sort()
-    print('fields', fields[:8])
-    tablets, first = [], []
-    def stone(p, example):
-        x, z = p
-        y = math.ceil(level[x, z])
-        cells[x, z, y] = cell('tablet')
-        tablets.append(dict(x=int(x), y=int(y), z=int(z), example=example))
-    px, pz = fields[0][2]
-    pasture = dict(x=int(px - 5), z=int(pz - 5), w=10, d=10)
-    sheep = []
-    for _ in range(400):
-        x, z = int(px + rng.integers(-9, 10)), int(pz + rng.integers(-9, 10))
-        if 2 < x < SIZE - 2 and 2 < z < SIZE - 2 and not built[x, z] and not cells[x, z, math.ceil(level[x, z])] and cover[x, z] in GREENS and len(sheep) < 12: sheep.append(dict(x=x + 0.5, z=z + 0.5))
-    for (d_x, d_z), example in (((8, 3), 'scarecrow'), ((-9, 6), 'drone')):
-        p = nearest(bx + d_x, bz + d_z, 2)
-        if p: stone(p, example)
-    # (The fort shoots at whoever comes near, and walks about: well away from where they come in.)
-    far = next(f[2] for f in fields if f[0] > 55)
-    p = nearest(*far, 5, 30) or far
-    print('fort', p)
-    stone(p, 'fort')
-    # Crystals, in open ground here and there: nothing in a town gives them.
-    heaps = 0
-    spots = np.argwhere(open_ | ((cover == BALLAST) & ~nd.binary_dilation(street, iterations=3)))
-    rng.shuffle(spots)
-    chosen = []
-    for x, z in spots:
-        if heaps >= 60: break
-        if any(math.hypot(x - a, z - b) < 55 for a, b in chosen) or math.hypot(x - bx, z - bz) < 14: continue
-        if cover[x, z] == BALLAST and unary_union([g for _, g in rails]).distance(Point(x, z)) < 3: continue
-        chosen.append((x, z)); heaps += 1
-        for _ in range(4):
-            i, k = x + int(rng.integers(-1, 2)), z + int(rng.integers(-1, 2))
-            if not (0 <= i < SIZE and 0 <= k < SIZE): continue
-            y = math.ceil(level[i, k])
-            if not cells[i, k, y]: cells[i, k, y] = cell('crystal', int(rng.integers(0, 4)))
+    meta = dict(birthplace=None, pasture=None, sheep=[], tablets=[])
+    if IS_FIRST:
+        # (The middle of the park in the middle of it.)
+        park = max((g for t, g, _ in areas if t.get('leisure') == 'park' and g.distance(Point(SIZE / 2, SIZE / 2)) < 60), key=lambda g: g.area)
+        birth = park.centroid.coords[0]
+        def dry(x, z, r): 
+            a = level[x - r:x + r + 1, z - r:z + r + 1]
+            y = math.ceil(level[x, z])
+            return is_open(x, z, r) and np.ptp(a) <= 0.5 and not cells[x - r:x + r + 1, z - r:z + r + 1, y:y + 4].any() and np.isin(cover[x - r:x + r + 1, z - r:z + r + 1], GREENS).all()
+        def nearest(x, z, r, far=60):
+            best = None
+            for i in range(max(r, x - far), min(SIZE - r - 1, x + far + 1)):
+                for k in range(max(r, z - far), min(SIZE - r - 1, z + far + 1)):
+                    d = math.hypot(i - x, k - z)
+                    if d <= far and (best is None or d < best[0]) and dry(i, k, r): best = (d, i, k)
+            return best and best[1:]
+        bx, bz = nearest(int(birth[0]), int(birth[1]), 2)
+        print('birthplace', bx, bz, 'level', level[bx, bz])
+        open_ = nd.binary_erosion(np.isin(cover, GREENS) & ~built & (cells[xs, zs, np.ceil(level).astype(int)] == 0), np.ones((3, 3)), iterations=6)
+        lab, k = nd.label(open_)
+        sizes = nd.sum(open_, lab, range(1, k + 1))
+        fields = []
+        for j in np.argsort(-sizes)[:12]:
+            c = np.argwhere(lab == j + 1)
+            near_ = c[np.argmin(np.hypot(c[:, 0] - bx, c[:, 1] - bz))]
+            fields.append((float(np.hypot(near_[0] - bx, near_[1] - bz)), int(sizes[j]), tuple(map(int, near_))))
+        fields.sort()
+        print('fields', fields[:8])
+        tablets, first = [], []
+        def stone(p, example):
+            x, z = p
+            y = math.ceil(level[x, z])
+            cells[x, z, y] = cell('tablet')
+            tablets.append(dict(x=int(x), y=int(y), z=int(z), example=example))
+        px, pz = fields[0][2]
+        pasture = dict(x=int(px - 5), z=int(pz - 5), w=10, d=10)
+        sheep = []
+        for _ in range(400):
+            x, z = int(px + rng.integers(-9, 10)), int(pz + rng.integers(-9, 10))
+            if 2 < x < SIZE - 2 and 2 < z < SIZE - 2 and not built[x, z] and not cells[x, z, math.ceil(level[x, z])] and cover[x, z] in GREENS and len(sheep) < 12: sheep.append(dict(x=x + 0.5, z=z + 0.5))
+        for (d_x, d_z), example in (((8, 3), 'scarecrow'), ((-9, 6), 'drone')):
+            p = nearest(bx + d_x, bz + d_z, 2)
+            if p: stone(p, example)
+        # (The fort shoots at whoever comes near, and walks about: well away from where they come in.)
+        far = next(f[2] for f in fields if f[0] > 55)
+        p = nearest(*far, 5, 30) or far
+        print('fort', p)
+        stone(p, 'fort')
+        # Crystals, in open ground here and there: nothing in a town gives them.
+        heaps = 0
+        spots = np.argwhere(open_ | ((cover == BALLAST) & ~nd.binary_dilation(street, iterations=3)))
+        rng.shuffle(spots)
+        chosen = []
+        for x, z in spots:
+            if heaps >= 60: break
+            if any(math.hypot(x - a, z - b) < 55 for a, b in chosen) or math.hypot(x - bx, z - bz) < 14: continue
+            if cover[x, z] == BALLAST and unary_union([g for _, g in rails]).distance(Point(x, z)) < 3: continue
+            chosen.append((x, z)); heaps += 1
+            for _ in range(4):
+                i, k = x + int(rng.integers(-1, 2)), z + int(rng.integers(-1, 2))
+                if not (0 <= i < SIZE and 0 <= k < SIZE): continue
+                y = math.ceil(level[i, k])
+                if not cells[i, k, y]: cells[i, k, y] = cell('crystal', int(rng.integers(0, 4)))
+        meta = dict(birthplace=dict(x=bx + 0.5, z=bz + 0.5), pasture=pasture, sheep=sheep, tablets=tablets)
+        print('crystals', heaps)
     # Where one who is near by comes in: on the pavements of its public streets, or at their side.
     ways_in = []
     for t, g, _ in ways:
@@ -768,23 +807,26 @@ def make(folder):
             y = math.ceil(level[x, z])
             if cells[x - 1:x + 2, z - 1:z + 2, y:y + 3].any() or np.ptp(level[x - 1:x + 2, z - 1:z + 2]) > 0.5: continue
             ways_in.append([int(x), int(z)])
-    print('ways in', len(ways_in), 'crystals', heaps, 'lines', len(lines))
-    meta = dict(birthplace=dict(x=bx + 0.5, z=bz + 0.5), pasture=pasture, sheep=sheep, tablets=tablets, roads=ways_in)
+    print('ways in', len(ways_in), 'lines', len(lines))
+    meta['roads'] = ways_in
     with open(f'{folder}/land.pickle', 'wb') as f: pickle.dump((cells, lines, meta, level), f)
     block(folder)
 
 def block(folder):
     """All that is drawn finer than its cells (weat_town.py, and the part told by hand, weat_block.py), laid into the land `make` left in the folder; and the land's file."""
     from scipy import ndimage as nd
+    from shapely.geometry import box
     import weat_block, weat_town, weat_under
     from weat_fine import Fine
     with open(f'{folder}/land.pickle', 'rb') as f: cells, lines, meta, level = pickle.load(f)
     tools = dict(nd=nd, cell=cell, tree=tree_cell, stairs=stairs, stone=STONE, floor=PALE, lamp=cell('lamp'), tube=cell('lamp', 0, 'slab'))
     fine = Fine(weat_block.tones_of(cell))
     ways, areas, nodes = read_map(folder)
-    town = weat_town.make(fine, cells, lines, meta, level, tools, dict(ways=ways, areas=areas, nodes=nodes, width_of=width_of, WIDE=WIDE), np.load(f'{folder}/air.npy'), roofs(folder), weat_block.region())
-    weat_block.make(fine, cells, lines, meta, level, tools, town)
-    corners = weat_under.make(fine, cells, lines, meta, level, tools)
+    town = weat_town.make(fine, cells, lines, meta, level, tools, dict(ways=ways, areas=areas, nodes=nodes, width_of=width_of, WIDE=WIDE), np.load(f'{folder}/air.npy'), roofs(folder), weat_block.region() if IS_FIRST else box(0, 0, 0.1, 0.1))
+    corners = {}
+    if IS_FIRST:
+        weat_block.make(fine, cells, lines, meta, level, tools, town)
+        corners = weat_under.make(fine, cells, lines, meta, level, tools)
     fine.corners = weat_town.slope_of(level, town['flat'], nd)
     for (x, z), y in corners.items(): fine.corners[x, z] = y
     write(cells, lines, {**meta, 'tones': fine.tones.list, 'trims': {k: fine.tones[k] for k in ('glass', 'coping', 'louvre', 'shutter', 'frame', 'metal', 'bronze', 'bay')}}, fine.bytes())
@@ -1046,10 +1088,26 @@ def stairs(cells, m, floors, storey, rooms, x0, z0, nd, what, to_roof):
 # ── The file (src/weat/land.ts) ──
 
 # Lands a world may still be kept on: what its players made is carried over from them (src/weat/carry.ts).
-LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin', 'c499b5d18f8b.bin', 'ba9464432ff4.bin', 'f834b902785a.bin', '93b3a84cb150.bin', '6571f6351631.bin']
+LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin', 'c499b5d18f8b.bin', 'ba9464432ff4.bin', 'f834b902785a.bin', '93b3a84cb150.bin', '6571f6351631.bin', '36dd4f383c06.bin']
+
+def cropped(cells, lines, meta, fine):
+    """A part without the margin it was made with."""
+    from weat_town import whole_cars
+    n, m, p = SIZE // CHUNK, PART_SIZE // CHUNK, PAD // CHUNK
+    # (A car that stands across an edge is in neither.)
+    for x, z, y in np.argwhere((cells & 63) == 54):
+        if min(x, z) < PAD + 3 or max(x, z) >= SIZE - PAD - 3: cells[x, z, y] = 0
+    whole_cars(cells)
+    cells = cells[PAD:SIZE - PAD, PAD:SIZE - PAD]
+    is_in = lambda x, z: 0 <= x < PART_SIZE and 0 <= z < PART_SIZE
+    lines = [(x - PAD, z - PAD, a - PAD, b - PAD, c - PAD, d - PAD, *more) for x, z, a, b, c, d, *more in lines if is_in(x - PAD, z - PAD)]
+    meta = {**meta, 'roads': [[x - PAD, z - PAD] for x, z in meta['roads'] if is_in(x - PAD, z - PAD)]}
+    fine = [fine[(i + p) * n + k + p] for i in range(m) for k in range(m)]
+    return cells, lines, meta, fine
 
 def write(cells, lines, meta, fine):
-    n = SIZE // CHUNK
+    if not IS_FIRST: cells, lines, meta, fine = cropped(cells, lines, meta, fine)
+    n = PART_SIZE // CHUNK
     tops, packed, painted = bytearray(), [], []
     by = [bytearray() for _ in range(n * n)]
     for X, Z, a, b, c, d, y, w, kind in lines:
@@ -1089,16 +1147,24 @@ def write(cells, lines, meta, fine):
     name = f'{hashlib.sha256(data).hexdigest()[:12]}.bin'
     folder = os.path.join(ROOT, 'public/weat')
     os.makedirs(folder, exist_ok=True)
-    for old in os.listdir(folder):
-        if old.endswith('.bin') and old not in LANDS_BEFORE: os.remove(os.path.join(folder, old))
+    # (The first is the land's own file; the others are its parts.)
+    told = os.path.join(ROOT, 'src/weat/land.json')
+    land = json.load(open(told))
+    parts = [p for p in land.get('parts', []) if (p['x'], p['z']) != PART]
+    if IS_FIRST: land['file'] = name
+    else: parts.append(dict(x=PART[0], z=PART[1], file=name, roads=[[x + PART[0], z + PART[1]] for x, z in meta['roads']]))
+    parts.sort(key=lambda p: (-p['x'], -p['z']))
+    used = {land['file'], *(p['file'] for p in parts), *LANDS_BEFORE}
     open(os.path.join(folder, name), 'wb').write(small)
-    json.dump({'file': name}, open(os.path.join(ROOT, 'src/weat/land.json'), 'w'))
-    open(os.path.join(ROOT, 'src/weat/land.json'), 'a').write('\n')
+    for old in os.listdir(folder):
+        if old.endswith('.bin') and old not in used: os.remove(os.path.join(folder, old))
+    row = lambda v: json.dumps(v, separators=(',', ':'))
+    open(told, 'w').write('{\n  "file": ' + row(land['file']) + ',\n  "parts": [\n' + ',\n'.join('    ' + row(p) for p in parts) + '\n  ]\n}\n')
     print(name, f'{len(data) / 1e6:.1f} MB, {len(small) / 1e6:.2f} MB zipped')
 
 # ── What its places are called (src/weat/places.ts) ──
 
-def places(folder):
+def places(*folders):
     """The streets' own lines, and round each named building, park and the like: x and z by turns, whole cells."""
     from pyproj import Transformer
     from shapely.geometry import LineString, MultiLineString, Polygon, box
@@ -1106,9 +1172,9 @@ def places(folder):
     project = Transformer.from_crs(4326, 32610, always_xy=True)
     cells = lambda geometry: [to_cells(*project.transform(p['lon'], p['lat'])) for p in geometry]
     flat = lambda g: [round(v) for p in g.coords for v in p]
-    land = box(0, 0, SIZE, SIZE)
+    land = whole_land()
     streets, areas = {}, []
-    for e in json.load(open(f'{folder}/osm.json'))['elements']:
+    for e in elements(folders):
         t = e.get('tags') or {}
         name = t.get('name')
         if not name: continue
@@ -1137,5 +1203,5 @@ def places(folder):
 
 if __name__ == '__main__':
     DO = {'fetch': fetch, 'make': make, 'block': block, 'places': places}
-    if len(sys.argv) != 3 or sys.argv[1] not in DO: sys.exit(__doc__)
-    DO[sys.argv[1]](sys.argv[2])
+    if len(sys.argv) < 3 or sys.argv[1] not in DO: sys.exit(__doc__)
+    DO[sys.argv[1]](*sys.argv[2:])

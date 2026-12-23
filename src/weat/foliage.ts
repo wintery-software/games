@@ -102,6 +102,7 @@ export type SprayAt = { kind: Spray; color: readonly [number, number, number]; x
 
 const across = new T.Vector3()
 /** How far a card that faces `out` is turned about that for its picture's top to point `up` (0 to 1): as `grow` below turns it. */
+const fract = (v: number) => v - Math.floor(v)
 export function rollOf(out: T.Vector3, up: T.Vector3) {
   across.set(0, Math.abs(out.y) < STEEP ? 1 : 0, 0)
   if (!across.y) across.x = 1
@@ -131,7 +132,7 @@ export class Foliage {
     this.root.push(on.x, on.z, on.y, on.tall)
     this.out.push((a / l) * 127, (b / l) * 127, (c / l) * 127, s.roll * 127)
     this.tint.push(s.color[0] * 255, s.color[1] * 255, s.color[2] * 255, SPRAYS[s.kind])
-    this.sway.push(on.turn * 255, s.bough * 255, ((s.x * 7.3 + s.z * 3.1 + s.y * 5.7) % 1) * 255, s.loose * 255)
+    this.sway.push(on.turn * 255, s.bough * 255, fract(s.x * 7.3 + s.z * 3.1 + s.y * 5.7) * 255, s.loose * 255)
   }
   /** All of them; null where there are none. */
   geometry() {

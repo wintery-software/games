@@ -2,11 +2,13 @@
 // corner. Made from fixed numbers, the same every time. (It was the world's first; the world's own now is a file.)
 
 import type { Player, World } from '@/weat/game'
-import { Grid, WATER_Y } from '@/weat/grid'
+import { Grid } from '@/weat/grid'
 import { cellOf, GRASS, kindOf, SOIL, type Facing, type Material } from '@/weat/kinds'
 import { fbm, hash, noise, type FirstTablet, type Land } from '@/weat/land'
 
 const SIDE = 96
+/** Where its river stands. */
+export const VILLAGE_WATER_Y = 6.55
 const HIGH = 24
 
 /** Where a player comes into the world: the village's square. */
@@ -157,9 +159,9 @@ function makeVillage() {
   {
     const z0 = 48
     let x0 = 60
-    while (topOf(x0, z0 + 1) > WATER_Y + 1) x0++
+    while (topOf(x0, z0 + 1) > VILLAGE_WATER_Y + 1) x0++
     let x1 = x0
-    while (topOf(x1, z0 + 1) <= WATER_Y + 1 || topOf(x1 + 1, z0 + 1) <= WATER_Y + 1) x1++
+    while (topOf(x1, z0 + 1) <= VILLAGE_WATER_Y + 1 || topOf(x1 + 1, z0 + 1) <= VILLAGE_WATER_Y + 1) x1++
     for (let x = x0 - 1; x <= x1; x++)
       for (let z = z0; z < z0 + 3; z++) {
         for (let y = 8; y < 14; y++) grid.set(x, y, z, 0)
@@ -221,7 +223,7 @@ function makeVillage() {
     for (let i = 0; i < n; i++) {
       const X = Math.round(x + (rnd() - 0.5) * 3)
       const Z = Math.round(z + (rnd() - 0.5) * 3)
-      if (X < 1 || Z < 1 || X > SIDE - 2 || Z > SIDE - 2 || isTaken(X, Z) || topOf(X, Z) < WATER_Y) continue
+      if (X < 1 || Z < 1 || X > SIDE - 2 || Z > SIDE - 2 || isTaken(X, Z) || topOf(X, Z) < VILLAGE_WATER_Y) continue
       let y = topOf(X, Z)
       while (grid.get(X, y, Z)) y++
       if (y - topOf(X, Z) < 3) grid.set(X, y, Z, what())
@@ -268,13 +270,14 @@ function makeVillage() {
     const [cx, cz] = sheep.length < 8 ? [58, 72] : [22, 64]
     const x = Math.round(cx + (rnd() - 0.5) * 12)
     const z = Math.round(cz + (rnd() - 0.5) * 10)
-    if (x > 0 && z > 0 && x < SIDE && z < SIDE && topOf(x, z) > WATER_Y && !grid.get(x, topOf(x, z), z) && kindOf(grid.get(x, topOf(x, z) - 1, z)) === 'dirt') sheep.push({ x: x + 0.5, z: z + 0.5 })
+    if (x > 0 && z > 0 && x < SIDE && z < SIDE && topOf(x, z) > VILLAGE_WATER_Y && !grid.get(x, topOf(x, z), z) && kindOf(grid.get(x, topOf(x, z) - 1, z)) === 'dirt') sheep.push({ x: x + 0.5, z: z + 0.5 })
   }
   return { grid, tablets, sheep }
 }
 
 const made = makeVillage()
 export const VILLAGE: Land = {
+  waterY: VILLAGE_WATER_Y,
   id: 'village',
   birthplace: BIRTHPLACE,
   pasture: { x: 52, z: 67, w: 12, d: 10 },

@@ -1,19 +1,17 @@
 // The traffic lights (signals.ts): those the map has and no others, each on its corner, and never green both ways.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 
 import { expect, test } from 'vitest'
 
-import { chunkOf, CHUNKS } from '@/weat/grid'
-import { LAND_URL, readLand } from '@/weat/land'
+import { chunkOf, PART_SQUARES } from '@/weat/grid'
 import LANES from '@/weat/lanes.json'
 import { armOf, lightOf, SIGNALS, SIGNALS_BEFORE } from '@/weat/signals'
 import { survivorsLand } from '@/weat/shut'
 import { isOver, solidsOf } from '@/weat/solids'
+import { wholeLand } from './weatWholeLand'
 
-const land = survivorsLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
-const stands = Array.from({ length: CHUNKS * CHUNKS }, (_, c) => land.standsOf!(c)).flat()
+const land = survivorsLand(await wholeLand())
+const stands = Array.from({ length: PART_SQUARES }, (_, c) => land.standsOf!(c)).flat()
 
 test('stands only where the map has one, upright, each once', () => {
   const all = stands.filter((s) => s.kind === 'signal')

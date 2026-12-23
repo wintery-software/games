@@ -1,7 +1,5 @@
 // The trunks of the wrecks in the streets (trunks.ts): one walks up to them and searches them, on the land itself.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, expect, test } from 'vitest'
@@ -9,14 +7,14 @@ import { beforeAll, expect, test } from 'vitest'
 import { BODIES, type ParkedCar } from '@/weat/cars'
 import { World } from '@/weat/game'
 import { HEIGHT } from '@/weat/grid'
-import { LAND_URL, readLand } from '@/weat/land'
 import { boxOf } from '@/weat/loot'
 import { Sandbox } from '@/weat/sandbox'
 import type { SearchShown } from '@/weat/siteActs'
 import { trunkNear, trunksPlace } from '@/weat/trunks'
 import { isBlockedAt } from '@/weat/walk'
+import { wholeLand } from './weatWholeLand'
 
-const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
+const land = await wholeLand()
 const NOON = Date.UTC(2026, 11, 21, 20)
 let sandbox: Sandbox
 beforeAll(async () => {

@@ -5,7 +5,7 @@
 // Rooms lie in the same coordinates as the land, past its east edge, each in a place of its own (`slot`): so walking,
 // blows, zombies and things on the ground go on in them as they do outside.
 
-import { CHUNK, CHUNK_CELLS, cornerOf, HEIGHT, inChunk, ROOMS_X, SIZE } from './grid'
+import { CHUNK, CHUNK_CELLS, cornerOf, HEIGHT, inChunk, ROOMS_D, ROOMS_X } from './grid'
 import { cellOf } from './kinds'
 import type { GateKind } from './passage'
 import type { ZombieKind } from './zombies'
@@ -93,8 +93,8 @@ type Point = { x: number; y: number; z: number }
 // ── Where a room lies ──
 
 /** The north-west corner of a room, inside its walls. */
-export const originOf = (slot: number) => ({ x: ROOMS_X + Math.floor(slot / (SIZE / PITCH)) * PITCH + IN, z: (slot % (SIZE / PITCH)) * PITCH + IN })
-export const slotAt = (x: number, z: number) => Math.floor((x - ROOMS_X) / PITCH) * (SIZE / PITCH) + Math.floor(z / PITCH)
+export const originOf = (slot: number) => ({ x: ROOMS_X + Math.floor(slot / (ROOMS_D / PITCH)) * PITCH + IN, z: (slot % (ROOMS_D / PITCH)) * PITCH + IN })
+export const slotAt = (x: number, z: number) => Math.floor((x - ROOMS_X) / PITCH) * (ROOMS_D / PITCH) + Math.floor(z / PITCH)
 
 /** The door's cells, one deep in the wall: from the room's corner. */
 function doorway({ w, d, door }: RoomPlan) {

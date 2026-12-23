@@ -10,7 +10,7 @@ import { EFFECT_KINDS, effectOf, give, isLame, isProof, type EffectKind, type Ef
 import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type Pack, type Stack } from './gear'
 import { freePoints, isAttribute, POINTS_MAX, resetCost, XP_MAX, xpAt, type Points } from './attributes'
 import { groundOf } from './fine'
-import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
+import { CHUNK, chunkOf, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, isLand, packChunk, SQUARES, toText, unpackChunk } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import { carry } from './carry'
 import { Chat } from './chat'
@@ -196,6 +196,15 @@ export type Runner = { start(id: string, code: string, view: View): Turn; step(i
 
 /** What is kept of a world, by key; a square's cells packed, and only of one that is not as the land began. */
 export type Kept = Record<string, unknown>
+/** Where what is kept of a world is on the land: what lies about, and, where it `isCarried` over to another make of the land, its squares. */
+export const placesOf = (kept: Kept, isCarried: boolean) =>
+  Object.entries(kept).flatMap(([key, value]) => {
+    const [what, id] = key.split(':')
+    if (what === 'drop' || what === 'tablet') return [value as { x: number; z: number }]
+    if (!isCarried || (what !== 'chunk' && what !== 'scar') || +id >= SQUARES) return []
+    const [x, z] = cornerOf(+id)
+    return [{ x, z }]
+  })
 
 /** How far off one is put who cannot stand where they were (cells). */
 const NEAR_MOST = 12
@@ -342,10 +351,11 @@ export class World {
     this.chat = new Chat<Here>({ players: this.players, isMate: this.teams.isMate, time: () => this.time, say: (to, msg) => this.say(to, msg) })
     for (const [key, value] of Object.entries(kept ?? {})) if (key.startsWith('room:')) this.indoors.states.set(key.slice(5), value as Record<string, unknown>)
     this.grid = new Grid((c) => {
-      if (c >= CHUNKS * CHUNKS) return this.indoors.chunk(c)
+      if (c >= SQUARES) return this.indoors.chunk(c)
+      if (land.parts?.isReady(c) === false) return null
       const packed = this.packed.get(c)
       return packed ? unpackChunk(packed) : withPits(land, c)
-    }, solidsOf(land))
+    }, solidsOf(land), land.waterY)
     const meta = kept?.meta as { time: number; ids: number; land?: string; isLeft?: boolean } | undefined
     if (meta) (this.time = meta.time), (this.ids = meta.ids)
     // (Of what was made of the land while players could, nothing is left once they no longer can: only what has happened to it since.)
@@ -587,7 +597,7 @@ export class World {
       for (let dx = -r; dx <= r; dx++)
         for (let dz = -r; dz <= r; dz += Math.abs(dx) === r ? 1 : 2 * r) {
           const [nx, nz] = [Math.floor(x) + dx + 0.5, Math.floor(z) + dz + 0.5]
-          if (nx < 1 || nz < 1 || nx > SIZE - 1 || nz > SIZE - 1) continue
+          if (![-1, 1].every((d) => isLand(nx + d, nz) && isLand(nx, nz + d))) continue
           const ground = groundOf(this.land.fineOf(chunkOf(nx, nz)))
           const floor = this.grid.floorUnder(nx, nz, HEIGHT)
           if (ground && Math.abs(floor - ground) < 1.5 && !this.isIn(nx, floor, nz)) return { x: nx, y: floor, z: nz }
@@ -598,6 +608,8 @@ export class World {
   private homeOf({ home }: Pick<Here, 'home'>) {
     if (home === null) return this.birthplace()
     const [x, z] = [this.land.roads[home][0] + 0.5, this.land.roads[home][1] + 0.5]
+    // (Far off by now, and no longer here.)
+    if (!this.grid.isKnown(x, z)) return this.birthplace()
     return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
   }
   private arrive(p: Here, road: number) {
@@ -674,12 +686,23 @@ export class World {
   }
   private near = (p: Player, x: number, y: number, z: number, reach: number) => Math.hypot(p.x - x, p.y + CHEST_H - y, p.z - z) <= reach
 
+  /** Where on the land the players are; one in a room, where its door is: the parts of the land about them are to be here (land.ts Parts). */
+  whereabouts(): { x: number; z: number }[] {
+    return [...this.players.values()].map((p) => p.inside?.out ?? p)
+  }
+  /** Where a player's word may have them put, that has to be here first; null: nowhere. */
+  leadsTo(m: ToWorld): { x: number; z: number } | null {
+    if (m?.t === 'dev' && m.do === 'go') return m
+    const road = m?.t === 'arrive' ? this.land.roads[m.road] : undefined
+    return road ? { x: road[0], z: road[1] } : null
+  }
+
   /** A player's word. */
   hear(id: string, m: ToWorld) {
     const p = this.players.get(id)
     if (!p || !m || typeof m !== 'object') return
     if (m.t === 'look') {
-      if (Array.isArray(m.chunks)) this.looks.push({ to: id, chunks: m.chunks.slice(0, LOOK_MAX).filter((c) => Number.isInteger(c) && c >= 0 && c < CHUNKS * CHUNKS) })
+      if (Array.isArray(m.chunks)) this.looks.push({ to: id, chunks: m.chunks.slice(0, LOOK_MAX).filter((c) => Number.isInteger(c) && c >= 0 && c < SQUARES) })
       return
     }
     if (m.t === 'rise') return p.isDown ? this.rise(p) : undefined
@@ -947,7 +970,7 @@ export class World {
     const boxes: Boxes = []
     for (const { id, body: b } of this.tablets.values()) if (b && Math.hypot(b.x - p.x, b.z - p.z) < BODY_FAR) for (const [x, y, z, cell] of b.pieces) boxes.push({ id, x: b.x + x, y: b.y + y, z: b.z + z, h: heightOf(cell) || 1 })
     const floor = floorAt(this.grid, boxes, p.x, p.z, p.y + 0.05)
-    const isWet = isWetAt(p.y)
+    const isWet = isWetAt(this.grid, p.y)
     // (A machine going down is a little ahead of who rides it.)
     if (!isWet && floor.y < p.y - (floor.on ? RIDE_LAG : 0.1)) return
     const [high, by] = [p.fallFrom - floor.y, p.droppedBy]
@@ -1716,7 +1739,7 @@ export class World {
         const far0 = Math.hypot(dx + (b.x0 + b.x1 - 1) / 2, dz + (b.z0 + b.z1 - 1) / 2) - (dx + dz) * 0.05
         if (best && far0 >= best.far) continue
         const y = standingY(this.grid, pieces, x, z, t.y + 3)
-        const far = far0 + Math.abs(y + b.y0 - t.y) * 1.5 + (y + b.y0 < WATER_Y ? 20 : 0)
+        const far = far0 + Math.abs(y + b.y0 - t.y) * 1.5 + (y + b.y0 < this.grid.waterY ? 20 : 0)
         if (best && far >= best.far) continue
         if (y + b.y1 > HEIGHT || !isClear(this.grid, pieces, x, y, z)) continue
         const box = [x + b.x0, y + b.y0, z + b.z0, x + b.x1, y + b.y1, z + b.z1] as const
@@ -2014,7 +2037,7 @@ export class World {
       const x = pasture.x + this.rnd() * pasture.w
       const z = pasture.z + this.rnd() * pasture.d
       const y = this.grid.floorUnder(x, z, HEIGHT)
-      if (y < WATER_Y) return
+      if (y < this.grid.waterY) return
       Object.assign(s, { backAt: 0, x, y, z, goal: null })
       this.news.push({ t: 'sheep', id: s.id, isHere: true, x: round(x), y: round(y), z: round(z) })
       return
@@ -2035,7 +2058,7 @@ export class World {
     const far = Math.hypot(dx, dz)
     const [x, z] = [s.x + (dx / far) * 0.9 * dt, s.z + (dz / far) * 0.9 * dt]
     const y = this.grid.floorUnder(x, z, s.y + 1.01)
-    if (far < 0.15 || y < WATER_Y || s.y - y > 1.1 || this.grid.isBlocked(x - 0.3, y, z - 0.3, x + 0.3, y + 0.7, z + 0.3)) {
+    if (far < 0.15 || y < this.grid.waterY || s.y - y > 1.1 || this.grid.isBlocked(x - 0.3, y, z - 0.3, x + 0.3, y + 0.7, z + 0.3)) {
       s.goal = null
       s.restS = 1 + this.rnd() * 5
       return
@@ -2056,7 +2079,8 @@ export class World {
     if (this.weather.kind !== 'storm' || this.time < this.boltAt || !this.players.size) return
     this.boltAt = this.time + BOLT_S[0] + this.rnd() * (BOLT_S[1] - BOLT_S[0])
     const p = [...this.players.values()][Math.floor(this.rnd() * this.players.size)]
-    const [x, z] = [p.x, p.z].map((v) => Math.min(SIZE - 1, Math.max(1, v + (this.rnd() - 0.5) * 2 * BOLT_R)))
+    const [x, z] = [p.x, p.z].map((v) => v + (this.rnd() - 0.5) * 2 * BOLT_R)
+    if (!isLand(x, z)) return
     this.news.push({ t: 'bolt', x: round(x), y: round(this.grid.floorUnder(x, z, HEIGHT)), z: round(z) })
   }
 

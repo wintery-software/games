@@ -1,30 +1,29 @@
 // The buildings of the land as survivors have it (shut.ts): walked on foot, no way leads into one; the ways in that have
 // a room behind them are come to all the same.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 
 import { expect, test } from 'vitest'
 
 import { doorsOf, outOf } from '@/weat/doors'
 import { type Runner, World } from '@/weat/game'
 import { newStack } from '@/weat/gear'
-import { Grid, HEIGHT, SIZE } from '@/weat/grid'
-import { LAND_URL, readLand } from '@/weat/land'
+import { Grid, HEIGHT, isLand, LAND_FROM, LAND_TO } from '@/weat/grid'
 import { PLACES } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
 import { floorAt, isBlockedAt } from '@/weat/walk'
+import { wholeLand } from './weatWholeLand'
 
-const made = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
+const made = await wholeLand()
 const land = survivorsLand(made)
 /** Under a canopy, a bridge or the edge of a roof one may still go: no more of it from one place in the open than this (cells). */
 const CANOPY_MOST = 400
 
 test('no one gets into a building on the land itself, and every door with a room behind it is come to', () => {
   const grid = new Grid(land.chunk, solidsOf(land))
-  const keyOf = (x: number, y: number, z: number) => (x * SIZE + z) * HEIGHT * 2 + Math.round(y * 2)
-  const placeOf = (at: number): [x: number, y: number, z: number] => [Math.floor(at / HEIGHT / 2 / SIZE) + 0.5, (at % (HEIGHT * 2)) / 2, (Math.floor(at / HEIGHT / 2) % SIZE) + 0.5]
+  const deep = LAND_TO[1] - LAND_FROM[1]
+  const keyOf = (x: number, y: number, z: number) => ((x - LAND_FROM[0]) * deep + z - LAND_FROM[1]) * HEIGHT * 2 + Math.round(y * 2)
+  const placeOf = (at: number): [x: number, y: number, z: number] => [Math.floor(at / HEIGHT / 2 / deep) + LAND_FROM[0] + 0.5, (at % (HEIGHT * 2)) / 2, (Math.floor(at / HEIGHT / 2) % deep) + LAND_FROM[1] + 0.5]
   /** Each place come to, and the last in the open on the way there (its own, in the open). */
   const seen = new Map<number, number>()
   const next: number[] = []
@@ -41,7 +40,7 @@ test('no one gets into a building on the land itself, and every door with a room
     const [x, y, z] = placeOf(at)
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const [nx, nz] = [x + dx, z + dz]
-      if (nx < 0 || nz < 0 || nx > SIZE || nz > SIZE) continue
+      if (!isLand(nx, nz)) continue
       const isUp = isBlockedAt(grid, [], nx, y, nz)
       const to = floorAt(grid, [], nx, nz, isUp ? y + 1.01 : y).y
       if (!isUp || (to > y && !isBlockedAt(grid, [], nx, to, nz) && !isBlockedAt(grid, [], x, to, z))) come(nx, to, nz, at)
@@ -53,7 +52,7 @@ test('no one gets into a building on the land itself, and every door with a room
 
   const isThere = (p: { x: number; y: number; z: number }) => [0, 0.5, -0.5, 1, -1].some((d) => seen.has(keyOf(Math.floor(p.x), p.y + d, Math.floor(p.z))))
   for (const place of PLACES.filter((p) => !p.isShut)) expect([place.id, doorsOf(land, [place]).some((d) => ((out) => out && isThere(out))(outOf(grid, d)))]).toEqual([place.id, true])
-}, 30_000)
+}, 300_000)
 
 test('who, and what, was in a building before they were shut is outside it, on the ground', () => {
   const now = Date.UTC(2026, 11, 22, 20)

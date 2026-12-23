@@ -2,7 +2,7 @@ import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo,
 import { Location01Icon, SkullIcon } from '@hugeicons/core-free-icons'
 
 import { colorOf, partsOf, pathOf } from '@/components/mapIcons'
-import { SIZE } from '@/weat/grid'
+import { isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
 import { type Landmark, landmarksOf } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
 import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, type Over, SMALL_BADGE_PX } from '@/weat/mapNames'
@@ -119,7 +119,10 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   // (Its cells are seen once they are large enough to be.)
   g.imageSmoothingEnabled = view.scale * dpr < 3
   g.imageSmoothingQuality = 'high'
-  g.drawImage(play.mapCanvas, -view.x, -view.z)
+  for (const { x, z, canvas, picture } of play.mapSheets) {
+    if (picture) g.drawImage(picture, x - view.x, z - view.z, PART_SIZE, PART_SIZE)
+    if (canvas.width) g.drawImage(canvas, x - view.x, z - view.z)
+  }
   g.restore()
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, view.turn)
 
@@ -278,14 +281,14 @@ export function useMapSheet(
   const right = useRef<{ x: number; y: number; isDrag: boolean } | null>(null)
 
   /** All of it in sight, however it is turned. */
-  const leastFor = (w: number, h: number) => Math.min(w, h) / (SIZE * Math.SQRT2)
+  const leastFor = (w: number, h: number) => Math.min(w, h) / Math.hypot(LAND_TO[0] - LAND_FROM[0], LAND_TO[1] - LAND_FROM[1])
   const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
   useMap(
     play,
     canvas,
     (dt, w, h) => {
       const me = play.where()!
-      const v = (view.current ??= { x: me.x, z: me.z, scale: openScale ?? Math.hypot(w, h) / SIZE, turn: NORTH_UP })
+      const v = (view.current ??= { x: me.x, z: me.z, scale: openScale ?? Math.hypot(w, h) / PART_SIZE, turn: NORTH_UP })
       turn.current += spin.current * TURN_V * dt
       const left = turn.current - v.turn
       v.turn = Math.abs(left) < 1e-3 ? turn.current : v.turn + left * (1 - Math.exp(-dt * GLIDE_K))
@@ -313,7 +316,7 @@ export function useMapSheet(
     const scale = clamp(v.scale * times, leastFor(el.clientWidth, el.clientHeight), SCALE_MAX)
     const [ax, az] = landAt(v, el, x, y)
     const [bx, bz] = landAt(v, el, toX, toY, scale)
-    view.current = { x: clamp(v.x + ax - bx, 0, SIZE), z: clamp(v.z + az - bz, 0, SIZE), scale, turn: v.turn }
+    view.current = { x: clamp(v.x + ax - bx, LAND_FROM[0], LAND_TO[0]), z: clamp(v.z + az - bz, LAND_FROM[1], LAND_TO[1]), scale, turn: v.turn }
   }
   const pointOf = (e: { clientX: number; clientY: number }) => {
     const r = canvas.current!.getBoundingClientRect()
@@ -325,7 +328,7 @@ export function useMapSheet(
     if (!v) return null
     const [dx, dz] = landAt(v, canvas.current!, x, y)
     const to = { x: v.x + dx, z: v.z + dz }
-    return to.x >= 0 && to.x < SIZE && to.z >= 0 && to.z < SIZE ? to : null
+    return isLand(to.x, to.z) ? to : null
   }
   /** The finger, or the button, has been held there: no tap any more. */
   const holdAt = (at: { x: number; y: number }) => {

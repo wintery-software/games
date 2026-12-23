@@ -29,10 +29,10 @@ import { MUZZLE_H } from './horde'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
 import { Fingers } from './fingers'
-import { CHUNK, chunkOf, CHUNK_CELLS, CHUNKS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, ROOMS_X, SIZE, unpackChunk } from './grid'
+import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, isLand, LAND_PARTS, PART_SIZE, partAt as landPartAt, ROOMS_X, SQUARES, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
-import { counted, LAND_URL, landFrom, type Land } from './land'
+import { counted, LAND_URL, landFrom, PICTURES, type Land } from './land'
 import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
 import { upClear } from './names'
@@ -355,11 +355,13 @@ export class Play {
   land: Land | null = null
   private landing: Promise<Land>
   private grid = new Grid(() => null)
-  /** The area from above, as it is known, on a canvas a pixel to a cell. */
-  readonly mapCanvas = document.createElement('canvas')
+  /** The area from above, as it is known, each part of the land on a canvas a pixel to a cell; under it, once it has come, the part's picture as it was made. */
+  readonly mapSheets = LAND_PARTS.map(([x, z]) => ({ x, z, canvas: document.createElement('canvas'), picture: null as HTMLImageElement | null }))
   readonly map: LandMap
   /** The whole of it is looked at. */
   isMapOpen = false
+  /** Where on the land they were last. */
+  private outside: { x: number; z: number } | null = null
   private mapAskedAt = 0
   /** The squares that are not as the land began: null until what they are now has come. When each was asked for (ms), and those to ask for. */
   private changed = new Map<number, Uint8Array | null>()
@@ -540,9 +542,18 @@ export class Play {
     area: string = FIRST_AREA,
   ) {
     this.stage = new Stage(canvas, this.grid)
-    this.mapCanvas.width = this.mapCanvas.height = SIZE
-    const sheet = this.mapCanvas.getContext('2d')!
-    this.map = new LandMap(this.cellsKnown, (c) => this.land?.linesOf(c) ?? [], (pixels, x, z) => sheet.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z))
+    // (A part's canvas takes its room only once something is drawn on it.)
+    for (const { canvas } of this.mapSheets) canvas.width = canvas.height = 0
+    this.map = new LandMap(this.cellsKnown, (c) => this.land?.linesOf(c) ?? [], (pixels, part, x, z) => {
+      const { canvas } = this.mapSheets[part]
+      if (!canvas.width) canvas.width = canvas.height = PART_SIZE
+      canvas.getContext('2d')!.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z)
+    })
+    this.mapSheets.forEach((sheet, i) => {
+      const picture = new Image()
+      picture.onload = () => ((sheet.picture = picture), this.map.version++)
+      picture.src = PICTURES[i]
+    })
     this.stage.isCovered = true
     this.models = this.stage.models()
     void this.stage.compile().catch(() => {}).then(() => (this.isCompiled = true))
@@ -677,7 +688,8 @@ export class Play {
     this.doors = doorsOf(land, PLACES)
     this.doorThings = this.doors.map(doorThing)
     this.grid = new Grid((c) => {
-      if (c >= CHUNKS * CHUNKS) return this.roomSquare(c)
+      if (c >= SQUARES) return this.roomSquare(c)
+      if (land.parts?.isReady(c) === false) return null
       if (!this.changed.has(c)) return withPits(land, c)
       const packed = this.changed.get(c)
       if (packed) return unpackChunk(packed)
@@ -1182,7 +1194,7 @@ export class Play {
     if (this.room && !wasIn) this.zoomOut = this.zoom
     if (this.room) this.fitRoom()
     else if (wasIn) this.zoomTo(this.zoomOut)
-    this.grid.free((c) => c >= CHUNKS * CHUNKS)
+    this.grid.free((c) => c >= SQUARES)
     this.endBath()
     this.stage.setRoom(this.room)
     for (const g of this.throughs) if (g.door === 'room') this.throughs.delete(g)
@@ -1930,10 +1942,11 @@ export class Play {
     const c = chunkOf(cx, cz)
     const isChanged = this.changed.has(c)
     const isLoaded = this.grid.has(c)
-    const isKnown = isLoaded || !isChanged || !!this.changed.get(c)
+    const known = this.cellsKnown(c)
+    const isKnown = !!known && (isLoaded || !isChanged || !!this.changed.get(c))
     // (What is not known is asked for.)
-    if (!isKnown) this.wanted.add(c)
-    const cells = this.cellsKnown(c)
+    if (known && !isKnown) this.wanted.add(c)
+    const cells = known ?? new Uint16Array(CHUNK_CELLS)
     const column = inChunk(cx, 0, cz)
     let top = HEIGHT - 1
     while (top > 0 && !cells[column + top]) top--
@@ -2156,7 +2169,7 @@ export class Play {
   }
   /** Into the world by a road near a place on the earth; whether that is on the map. */
   arrive(spot: LatLon) {
-    const road = this.land && wayIn(this.land.roads, toWorld(spot), SIZE)
+    const road = this.land && wayIn(this.land.roads, toWorld(spot))
     if (road !== null) this.link.send({ t: 'arrive', road })
     return road !== null
   }
@@ -2965,7 +2978,7 @@ export class Play {
     }
     this.stage.turnSignals(Date.now() + this.aheadMs)
     this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
-    if (this.darkAt !== null && (this.stage.isWhole || performance.now() - this.darkAt > DARK_MOST_MS)) {
+    if (this.darkAt !== null && (this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z)))) {
       this.darkAt = null
       this.stage.isCovered = false
       this.hears.moved(false)
@@ -3037,10 +3050,11 @@ export class Play {
     return at ? [...this.zombies.values()].filter((z) => Math.hypot(z.x - at.x, z.z - at.z) < r).map(({ x, z }) => ({ x, z })) : []
   }
   /** A square as it is, as far as is known here; as the land began, while what it is now has not come. */
-  private cellsKnown = (c: number): Uint16Array => {
+  private cellsKnown = (c: number): Uint16Array | null => {
     if (this.grid.has(c)) return this.grid.chunk(c)!
+    if (!this.land || this.land.parts?.isReady(c) === false) return null
     const packed = this.changed.get(c)
-    return packed ? unpackChunk(packed) : (this.land?.chunk(c) ?? new Uint16Array(CHUNK_CELLS))
+    return packed ? unpackChunk(packed) : this.land.chunk(c)
   }
   /** What has changed and is not known, wanted for the map. */
   private askForMap(now: number) {
@@ -3054,8 +3068,20 @@ export class Play {
     }
   }
 
+  /** The parts of the land about the player come, and others go; in a room, those about the door they went in by stay. */
+  private askParts() {
+    const { me, land, look } = this
+    if (!me || !land?.parts) return
+    if (isLand(me.x, me.z)) this.outside = { x: me.x, z: me.z }
+    land.parts.tend([me, this.outside ?? me, look ?? me], (part) => {
+      if (this.land !== land) return
+      this.map.touchNew(me.x, me.z)
+      if (this.doors.some((d) => landPartAt(d.x, d.z) === part)) this.stage.setEntrances(this.doors)
+    })
+  }
   /** Asks for the squares missed, and forgets those far off. */
   private askLand(now: number) {
+    this.askParts()
     const ask = [...this.wanted].filter((c) => now - (this.askedAt.get(c) ?? -Infinity) > ASK_AGAIN_MS).slice(0, ASK_MAX)
     this.wanted.clear()
     if (ask.length) this.link.send({ t: 'look', chunks: ask })
@@ -3263,7 +3289,7 @@ export class Play {
 const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 
 /** The land as it is played on; `hears`: how much of its file has come (0 to 1). */
-const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
+const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears), (url) => fetch(url))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
 export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, flat: null, xp: 0, points: {} }
 
 /** What `id` fell to, by its name alone; `me`: the player at this page. */

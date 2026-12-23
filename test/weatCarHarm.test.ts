@@ -1,7 +1,5 @@
 // What becomes of a car that is shot at, struck and blown up.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
@@ -13,14 +11,14 @@ import { World } from '@/weat/game'
 import type { GearKind } from '@/weat/gear'
 import { GUNS, type GunKind } from '@/weat/guns'
 import { HEIGHT } from '@/weat/grid'
-import { LAND_URL, readLand } from '@/weat/land'
 import LANES from '@/weat/lanes.json'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import type { Car, Lane, Temper } from '@/weat/traffic'
+import { wholeLand } from './weatWholeLand'
 
 const lanes: readonly Lane[] = LANES
-const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
+const land = await wholeLand()
 const seeded = (seed: number) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 let sandbox: Sandbox
 beforeAll(async () => {

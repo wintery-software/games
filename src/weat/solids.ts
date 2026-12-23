@@ -1,7 +1,7 @@
 // What stands about on the land and is drawn as it lies, at whatever slant (fine.ts, its boxes: benches, posts, rails, the
 // planks of the tower in the park): in the way as it is drawn, and stood on. The land's cells know nothing of it.
 
-import { CHUNK, CHUNKS, chunkOf, cornerOf } from './grid'
+import { CHUNK, chunkOf, cornerOf, isLand, squaresRound } from './grid'
 import type { Land } from './land'
 import type { Stand } from './ruin'
 import { isSpill, lookOfStand } from './ruinModel'
@@ -70,18 +70,15 @@ export function solidsOf(land: Land): Solids {
     const [x0, z0] = cornerOf(c)
     const cells = new Map<number, Solid[]>()
     // (What stands on a square beside it may reach over it.)
-    for (let i = Math.floor(c / CHUNKS) - 1; i <= Math.floor(c / CHUNKS) + 1; i++)
-      for (let k = (c % CHUNKS) - 1; k <= (c % CHUNKS) + 1; k++) {
-        if (i < 0 || k < 0 || i >= CHUNKS || k >= CHUNKS) continue
-        for (const s of ownOf(i * CHUNKS + k)) {
-          const [rx, rz] = [s.w * Math.abs(s.cos) + s.d * Math.abs(s.sin), s.w * Math.abs(s.sin) + s.d * Math.abs(s.cos)]
-          for (let x = Math.max(x0, Math.floor(s.x - rx)); x <= Math.min(x0 + CHUNK - 1, Math.floor(s.x + rx)); x++)
-            for (let z = Math.max(z0, Math.floor(s.z - rz)); z <= Math.min(z0 + CHUNK - 1, Math.floor(s.z + rz)); z++) {
-              if (!meets(s, x, z, x + 1, z + 1)) continue
-              const at = (x - x0) * CHUNK + z - z0
-              cells.set(at, [...(cells.get(at) ?? []), s])
-            }
-        }
+    for (const near of squaresRound(c))
+      for (const s of ownOf(near)) {
+        const [rx, rz] = [s.w * Math.abs(s.cos) + s.d * Math.abs(s.sin), s.w * Math.abs(s.sin) + s.d * Math.abs(s.cos)]
+        for (let x = Math.max(x0, Math.floor(s.x - rx)); x <= Math.min(x0 + CHUNK - 1, Math.floor(s.x + rx)); x++)
+          for (let z = Math.max(z0, Math.floor(s.z - rz)); z <= Math.min(z0 + CHUNK - 1, Math.floor(s.z + rz)); z++) {
+            if (!meets(s, x, z, x + 1, z + 1)) continue
+            const at = (x - x0) * CHUNK + z - z0
+            cells.set(at, [...(cells.get(at) ?? []), s])
+          }
       }
     const square = cells.size ? cells : null
     squares.set(c, square)
@@ -89,7 +86,7 @@ export function solidsOf(land: Land): Solids {
   }
   const solids: Solids = {
     at: (x, z) => {
-      if (x < 0 || z < 0 || x >= CHUNKS * CHUNK || z >= CHUNKS * CHUNK) return NONE
+      if (!isLand(x, z)) return NONE
       return squareOf(chunkOf(x, z))?.get((x & (CHUNK - 1)) * CHUNK + (z & (CHUNK - 1))) ?? NONE
     },
   }

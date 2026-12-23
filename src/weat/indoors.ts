@@ -3,7 +3,7 @@
 
 import { doorAt, doorsOf, outOf, type Door } from './doors'
 import type { Here } from './game'
-import { CHUNK, CHUNKS, cornerOf, ROOMS_X, type Grid } from './grid'
+import { CHUNK, cornerOf, ROOMS_X, SQUARES, type Grid } from './grid'
 import type { Horde } from './horde'
 import type { Land } from './land'
 import type { FromWorld, Inside, News } from './net'
@@ -225,7 +225,7 @@ export class Indoors {
     this.asleep.set(place, zombies.map((q) => ({ kind: q.kind, x: q.x - x, z: q.z - z })))
     // (What was laid down in a room of one's own is not for the next to have it.)
     if (planOf(place).isPrivate) for (const d of this.host.drops.values()) if (d.x >= ROOMS_X && slotAt(d.x, d.z) === slot) d.until = 0
-    this.host.grid().free((c) => c >= CHUNKS * CHUNKS && slotAt(cornerOf(c)[0], cornerOf(c)[1]) === slot)
+    this.host.grid().free((c) => c >= SQUARES && slotAt(cornerOf(c)[0], cornerOf(c)[1]) === slot)
   }
   private wake({ id, haunt }: Place, plan: RoomPlan, slot: number) {
     if (!haunt) return

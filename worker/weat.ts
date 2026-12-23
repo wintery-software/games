@@ -12,9 +12,10 @@ import { newVariant } from 'quickjs-emscripten-core'
 
 import wasm from '../node_modules/@jitl/quickjs-ng-wasmfile-release-sync/dist/emscripten-module.wasm'
 import { isUserId } from '../src/shared/codes'
-import { World, type Kept, type Player } from '../src/weat/game'
-import { LAND_URL, landFrom, squaresFrom } from '../src/weat/land'
+import { placesOf, World, type Kept, type Player } from '../src/weat/game'
+import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
+import { isLand } from '../src/weat/grid'
 import type { ToWorld } from '../src/weat/net'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
@@ -36,6 +37,7 @@ type Env = { ASSETS: Fetcher; /** Set on a dev machine alone (auth.ts). */ DEV_O
 
 export class WeatArea extends DurableObject<Env> {
   private world!: World
+  private land!: Land
   private timer: ReturnType<typeof setInterval> | null = null
   private at = 0
   private savedAt = 0
@@ -50,11 +52,13 @@ export class WeatArea extends DurableObject<Env> {
       const kept = Object.fromEntries(await ctx.storage.list({ start: 'chunk:', end: 'player:' })) as Kept
       const meta = await ctx.storage.get('meta')
       Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'scar:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'room:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'team:' })), { meta, sheep: await ctx.storage.get('sheep') })
-      const land = await landFrom(await env.ASSETS.fetch(`https://assets${LAND_URL}`))
+      const ask = (url: string) => env.ASSETS.fetch(`https://assets${url}`)
+      const land = (this.land = await landFrom(await ask(LAND_URL), ask))
       const last = (meta as { land?: string } | undefined)?.land
       // (Not here any more: the world begins again.)
-      // (Its file, whatever was laid over it: ruin.ts.)
-      const was = last && last !== `${land.id}+${RUIN}` ? await env.ASSETS.fetch(`https://assets/weat/${last.split('+')[0]}`).then(squaresFrom).catch(() => undefined) : undefined
+      const was = last && last !== `${land.id}+${RUIN}` ? await squaresOfLand(last, ask).catch(() => undefined) : undefined
+      // (What is carried over from the land it was, and what lies about, is put down on the parts it is on.)
+      await land.parts?.round(placesOf(kept, !!was))
       this.world = new World(sandbox, land, kept, undefined, undefined, was)
       const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
       // (Of another place: asked for anew.)
@@ -74,6 +78,7 @@ export class WeatArea extends DurableObject<Env> {
       old.close(4000, 'replaced')
     }
     const kept = this.world.players.has(id) ? null : await this.ctx.storage.get<Player>(`player:${id}`)
+    if (kept) await this.land.parts?.round([kept])
     this.ctx.acceptWebSocket(server, [id])
     const player = this.world.join(id, name, kept, true)
     send(server, this.world.hello(player))
@@ -93,6 +98,8 @@ export class WeatArea extends DurableObject<Env> {
     }
     if (m?.t === 'ping') return Number.isFinite(m.at) ? send(ws, { t: 'pong', at: m.at }) : undefined
     const id = this.ctx.getTags(ws)[0]
+    const to = this.world.leadsTo(m)
+    if (to && isLand(to.x, to.z)) await this.land.parts?.round([to]).catch((e) => console.warn('land:', e))
     if (m?.t !== 'dev') this.world.hear(id, m)
     else if (this.env.DEV_ORIGINS) this.world.dev(id, m)
   }
@@ -128,6 +135,7 @@ export class WeatArea extends DurableObject<Env> {
     const dt = Math.min(0.3, (now - this.at) / 1000)
     this.at = now
     if (now >= this.weatherAt) void this.askWeather(now)
+    this.land.parts?.tend(this.world.whereabouts())
     this.world.tick(dt)
     // (What has marked the land for good is kept at once.)
     if (this.world.isMarked) {

@@ -4,7 +4,7 @@ import { HEALTH_MAX } from '@/weat/day'
 import { doorAt, outOf, type Door } from '@/weat/doors'
 import { newStack, type Pack } from '@/weat/gear'
 import { type Kept, World } from '@/weat/game'
-import { chunkOf, CHUNKS, HEIGHT, ROOMS_X } from '@/weat/grid'
+import { chunkOf, SQUARES, HEIGHT, ROOMS_X } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
 import { doingsOf } from '@/weat/doings'
 import { cellsFarIn, entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isFreeIn, isInReach, isLeaving, originOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
@@ -271,7 +271,7 @@ describe('in and out', () => {
     expect(w.grid.chunk(chunkOf(x, z))).toBeNull()
     expect(w.grid.isBlocked(x, FLOOR_Y, z, x + 0.5, FLOOR_Y + 1, z + 0.5)).toBe(true)
     expect(w.grid.isBlocked(1023.9, 20, 5, 1024.2, 21, 5.5)).toBe(true)
-    expect(chunkOf(x, z)).toBeGreaterThan(CHUNKS * CHUNKS)
+    expect(chunkOf(x, z)).toBeGreaterThan(SQUARES)
   })
   test('one comes out before the door, facing away from it', () => {
     const w = make()

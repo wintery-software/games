@@ -5,7 +5,7 @@
 
 import { withAidStation } from './aidStation'
 import { doorsOf, type Door } from './doors'
-import { chunkOf, CHUNKS, cornerOf, inChunk } from './grid'
+import { CHUNK, chunkOf, cornerOf, inChunk, isLand } from './grid'
 import { cellOf } from './kinds'
 import { bareLand, type Land } from './land'
 import { PLACES } from './rooms/all'
@@ -78,10 +78,11 @@ export function shutLand(land: Land, open: readonly Door[]): Land {
     fineOf,
     chunk: (c) => {
       const cells = land.chunk(c)
-      const [i, k] = [Math.floor(c / CHUNKS), c % CHUNKS]
+      const [x0, z0] = cornerOf(c)
       for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        if (i + a < 0 || k + b < 0 || i + a >= CHUNKS || k + b >= CHUNKS) continue
-        for (const { x, z, y, high, deep, isShut } of waysOf((i + a) * CHUNKS + k + b)) {
+        const [x1, z1] = [x0 + a * CHUNK, z0 + b * CHUNK]
+        if (!isLand(x1, z1)) continue
+        for (const { x, z, y, high, deep, isShut } of waysOf(chunkOf(x1, z1))) {
           if (chunkOf(x, z) !== c) continue
           const at = inChunk(x, y, z)
           // (Only what was cut out of the wall: farther in than its first cell, the wall goes on over it.)

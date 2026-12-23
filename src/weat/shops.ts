@@ -17,12 +17,12 @@ export const SHELF_NAMES: Record<Shelf, string> = { fresh: '生鲜', food: '食�
 export type Shop = { id: string; kind: ShopKind }
 /**
  * The large stores are shut (rooms/shops.ts): what they had, the army gives out at its aid station, for coins. Costco's
- * petrol station is where it really is. There is no gun shop on this square kilometre: it is in a shop that stands empty.
+ * petrol station and the gun shop are where they really are.
  */
 export const SHOPS: readonly Shop[] = [
   { id: 'aid', kind: 'relief' },
   { id: 'costco-gas', kind: 'station' },
-  { id: 'coleman-guns', kind: 'guns' },
+  { id: 'reeds', kind: 'guns' },
 ]
 export const shopOf = (id: unknown) => SHOPS.find((s) => s.id === id)
 

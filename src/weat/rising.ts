@@ -2,7 +2,7 @@
 // there and walk away from it to the streets, but are not on one, where the cars stop for no one; and none of the zombies
 // is near, if there is such a place.
 
-import { HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
+import { HEIGHT, isInside, isLand, type Grid } from './grid'
 import { isMaterial, kindOf } from './kinds'
 import type { Point } from './script'
 import { farOfLane } from './traffic'
@@ -30,8 +30,9 @@ type Roads = readonly (readonly [number, number])[]
 
 /** The height of the ground at a cell's middle, if one can stand there under the open sky, on the ground itself (not on a roof, a car, a plane or a wall) and dry; else null. */
 export function groundAt(grid: Grid, x: number, z: number): number | null {
+  if (!grid.isKnown(x, z)) return null
   const y = grid.floorUnder(x, z, HEIGHT)
-  if (y < WATER_Y || isBlockedAt(grid, [], x, y, z)) return null
+  if (y < grid.waterY || isBlockedAt(grid, [], x, y, z)) return null
   for (let dx = -1; dx <= 1; dx++)
     for (let dz = -1; dz <= 1; dz++) {
       const top = grid.floorUnder(x + dx, z + dz, HEIGHT)
@@ -97,7 +98,7 @@ function drawn(grid: Grid, roads: Roads, zombies: readonly Flat[], at: Flat, rnd
     // (Anywhere in the circle as likely as anywhere else.)
     const [far, way] = [RISE_R * Math.sqrt(rnd()), rnd() * Math.PI * 2]
     const [x, z] = [Math.floor(at.x + Math.cos(way) * far) + 0.5, Math.floor(at.z + Math.sin(way) * far) + 0.5]
-    if (Math.hypot(x - at.x, z - at.z) > RISE_R || Math.min(x, z) < EDGE || Math.max(x, z) > SIZE - EDGE) continue
+    if (Math.hypot(x - at.x, z - at.z) > RISE_R || [-EDGE, EDGE].some((by) => !isLand(x + by, z) || !isLand(x, z + by))) continue
     const y = groundAt(grid, x, z)
     if (y === null || !isFit({ x, y, z }) || !isWayOut(grid, roads, { x, y, z })) continue
     good++

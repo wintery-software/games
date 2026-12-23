@@ -1,7 +1,7 @@
 // A machine: what a code stone's code built, one body of cells that moves without turning. It is held together: a
 // piece cut off from the rest falls from it. Legs and wheels walk it over the ground, propellers fly it.
 
-import { Grid, SIZE } from './grid'
+import { Grid, isLand } from './grid'
 import { addTo, cellOf, costOf, isMaterial, isPart, isPlant, isShape, kindOf, type Bag, type Facing, type Part } from './kinds'
 import type { PieceAsk } from './script'
 
@@ -98,7 +98,7 @@ export function isClear(grid: Grid, pieces: readonly Piece[], x: number, y: numb
   const e = 1e-3
   for (const [px, py, pz] of pieces) {
     const [x0, y0, z0] = [x + px, y + py, z + pz]
-    if (x0 < 0 || z0 < 0 || x0 + 1 > SIZE || z0 + 1 > SIZE || y0 < 0) return false
+    if (!isLand(x0, z0) || !isLand(x0 + 1 - e, z0 + 1 - e) || y0 < 0) return false
     for (let i = Math.floor(x0 + e); i <= Math.floor(x0 + 1 - e); i++)
       for (let k = Math.floor(z0 + e); k <= Math.floor(z0 + 1 - e); k++)
         for (let j = Math.floor(y0 + e); j <= Math.floor(y0 + 1 - e); j++) {

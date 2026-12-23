@@ -1,10 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 import { describe, expect, test } from 'vitest'
 import { doorsOf } from '@/weat/doors'
 import { World } from '@/weat/game'
-import { Grid, HEIGHT, SIZE, WATER_Y } from '@/weat/grid'
-import { LAND_URL, readLand } from '@/weat/land'
+import { Grid, HEIGHT, PART_SIZE } from '@/weat/grid'
 import { LANDMARKS } from '@/weat/landmarks'
 import { parkPlanes } from '@/weat/parkPlanes'
 import { groundAt, riseNear, RISE_R } from '@/weat/rising'
@@ -15,9 +12,10 @@ import { solidsOf } from '@/weat/solids'
 import { farOfLane } from '@/weat/traffic'
 import { PLAYER_H, PLAYER_R } from '@/weat/walk'
 import { through } from './weatVillage'
+import { wholeLand } from './weatWholeLand'
 
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
-const made = parkPlanes(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
+const made = parkPlanes(await wholeLand())
 const land = survivorsLand(made)
 const grid = new Grid(land.chunk, solidsOf(land))
 const isFree = (p: { x: number; y: number; z: number }) => !grid.isBlocked(p.x - PLAYER_R, p.y, p.z - PLAYER_R, p.x + PLAYER_R, p.y + PLAYER_H, p.z + PLAYER_R)
@@ -28,13 +26,13 @@ describe('up again near where one fell', () => {
     const rnd = seeded()
     for (let i = 0; i < 80; i++) {
       // (The corners and edges of the land too, and the middle of a building.)
-      const at = i < 4 ? { x: i & 1 ? 2 : SIZE - 2, z: i & 2 ? 2 : SIZE - 2 } : { x: rnd() * SIZE, z: rnd() * SIZE }
+      const at = i < 4 ? { x: i & 1 ? 2 : PART_SIZE - 2, z: i & 2 ? 2 : PART_SIZE - 2 } : { x: rnd() * PART_SIZE, z: rnd() * PART_SIZE }
       const p = riseNear(grid, land.roads, [], at, rnd)!
       expect(p, `${at.x}, ${at.z}`).not.toBeNull()
       expect(far(p, at)).toBeLessThanOrEqual(RISE_R)
       expect(isFree(p)).toBe(true)
       expect(p.y).toBe(grid.floorUnder(p.x, p.z, HEIGHT))
-      expect(p.y).toBeGreaterThanOrEqual(WATER_Y)
+      expect(p.y).toBeGreaterThan(0)
       expect(farOfLane(p.x, p.z)).toBeGreaterThanOrEqual(5)
     }
     const { birthplace } = land
@@ -128,7 +126,7 @@ describe('up again near where one fell', () => {
     // (Any roof, wall or car: within reach of it, one can stand on the ground.)
     const rnd = seeded(9)
     for (let i = 0; i < 30; i++) {
-      const at = put(20 + rnd() * (SIZE - 40), 20 + rnd() * (SIZE - 40))
+      const at = put(20 + rnd() * (PART_SIZE - 40), 20 + rnd() * (PART_SIZE - 40))
       let isNear = false
       for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) isNear ||= Math.hypot(dx, dz) < 4 && groundAt(grid, Math.floor(at.x) + dx + 0.5, Math.floor(at.z) + dz + 0.5) !== null
       expect(isNear, `${at.x}, ${at.z}`).toBe(true)

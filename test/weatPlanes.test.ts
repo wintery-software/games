@@ -1,28 +1,26 @@
 // The planes that stand at the airfield (planes.ts), on the land itself: on open ground, off the streets, and in no one's way.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { expect, test } from 'vitest'
 
-import { chunkOf, Grid, HEIGHT, inChunk, SIZE } from '@/weat/grid'
+import { chunkOf, Grid, HEIGHT, inChunk, PART_SIZE } from '@/weat/grid'
 import { headingOf, heightOf, hitsOf, isPlane, isPlant, kindOf } from '@/weat/kinds'
-import { LAND_URL, readLand } from '@/weat/land'
 import LANES from '@/weat/lanes.json'
 import { Builder, buildCell } from '@/weat/model'
 import { overOf, parkPlanes } from '@/weat/parkPlanes'
 import { PARKED, planeOf, PLANES, spansOver, type PlaneKind } from '@/weat/planes'
 import { floorAt, isBlockedAt } from '@/weat/walk'
+import { wholeLand } from './weatWholeLand'
 
-const bare = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
+const bare = await wholeLand()
 const land = parkPlanes(bare)
 const grid = new Grid(land.chunk)
 const before = new Grid(bare.chunk)
 
 /** The cells of all planes. */
 const cells: { x: number; y: number; z: number; cell: number }[] = []
-for (const c of new Set(PARKED.flatMap(({ x, z }) => [-16, 0, 16].flatMap((dx) => [-16, 0, 16].map((dz) => [x + dx, z + dz] as const))).filter(([x, z]) => x >= 0 && z >= 0 && x < SIZE && z < SIZE).map(([x, z]) => chunkOf(Math.floor(x), Math.floor(z))))) {
+for (const c of new Set(PARKED.flatMap(({ x, z }) => [-16, 0, 16].flatMap((dx) => [-16, 0, 16].map((dz) => [x + dx, z + dz] as const))).filter(([x, z]) => x >= 0 && z >= 0 && x < PART_SIZE && z < PART_SIZE).map(([x, z]) => chunkOf(Math.floor(x), Math.floor(z))))) {
   const [x0, z0] = [Math.floor(c / 64) * 16, (c % 64) * 16]
   const here = land.chunk(c)
   for (let x = x0; x < x0 + 16; x++) for (let z = z0; z < z0 + 16; z++) for (let y = 0; y < HEIGHT; y++) if (isPlane(kindOf(here[inChunk(x, y, z)]))) cells.push({ x, y, z, cell: here[inChunk(x, y, z)] })
@@ -53,8 +51,8 @@ test('nothing of the land is lost, and all of a plane is under the top of its sq
 })
 
 test('none stands in another, on a street, or where someone comes in', () => {
-  const at = new Set(cells.map(({ x, z }) => x * SIZE + z))
-  for (const [x, z] of land.roads) expect(at.has(x * SIZE + z)).toBe(false)
+  const at = new Set(cells.map(({ x, z }) => x * PART_SIZE + z))
+  for (const [x, z] of land.roads) expect(at.has(x * PART_SIZE + z)).toBe(false)
   for (const lane of LANES) for (let i = 0; i < lane.at.length; i += 2) for (const { x, z } of cells) if (Math.abs(x - lane.at[i]) < 3 && Math.abs(z - lane.at[i + 1]) < 3) throw new Error(`a plane at ${x} ${z} is on a street`)
   // (By their outlines, seen from above.)
   const over = PARKED.map((p) => {
@@ -78,7 +76,7 @@ test('they are walked round and not through, and shut no one in or out', () => {
         if (nx < Math.max(0, x0) || nx > x1 || nz < z0 || nz > z1) continue
         const isUp = isBlockedAt(g, [], nx, y, nz)
         const to = floorAt(g, [], nx, nz, isUp ? y + 1.01 : y).y
-        const key = (Math.floor(nx) * SIZE + Math.floor(nz)) * 128 + to * 2
+        const key = (Math.floor(nx) * PART_SIZE + Math.floor(nz)) * 128 + to * 2
         if (seen.has(key) || y - to > 3 || (isUp && (to <= y || isBlockedAt(g, [], nx, to, nz)))) continue
         seen.add(key)
         next.push([nx, to, nz])
@@ -88,9 +86,9 @@ test('they are walked round and not through, and shut no one in or out', () => {
   }
   const was = stood(before)
   const now = stood(grid)
-  const taken = new Set(cells.map(({ x, z }) => x * SIZE + z))
+  const taken = new Set(cells.map(({ x, z }) => x * PART_SIZE + z))
   // (Nor is where a plane itself is now.)
-  const isIn = (key: number) => isBlockedAt(grid, [], Math.floor(key / 128 / SIZE) + 0.5, (key % 128) / 2, (Math.floor(key / 128) % SIZE) + 0.5)
+  const isIn = (key: number) => isBlockedAt(grid, [], Math.floor(key / 128 / PART_SIZE) + 0.5, (key % 128) / 2, (Math.floor(key / 128) % PART_SIZE) + 0.5)
   const lost = [...was].filter((key) => !now.has(key) && !taken.has(Math.floor(key / 128)) && !isIn(key))
   // (But for a corner here and there between a wing and a body.)
   expect(was.size).toBeGreaterThan(20_000)

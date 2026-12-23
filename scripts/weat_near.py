@@ -9,6 +9,8 @@ from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
+from weat_part import IS_FIRST
+
 from weat_fine import polygons
 from weat_block import park, run, strip
 from weat_costco import COSTCO
@@ -354,3 +356,5 @@ NEAR = dict(
     paint=COSTCO['paint'](), bare=COSTCO['bare'](),
     gone=(),
 )
+# (All of it is told by hand, and lies in the first part.)
+if not IS_FIRST: NEAR = dict(kinds={}, tones={}, tiles={}, models={}, ground=[], paint=[], bare=Polygon(), gone=())

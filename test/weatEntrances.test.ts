@@ -1,20 +1,18 @@
 // The ways in that are lit (entrances.ts): every one that leads somewhere, and what stands over it; no other.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 
 import { expect, test } from 'vitest'
 
 import { doorAt, doorsOf, outOf } from '@/weat/doors'
 import { entranceModel } from '@/weat/entrances'
 import { Grid, HEIGHT } from '@/weat/grid'
-import { LAND_URL, readLand } from '@/weat/land'
 import { PLACES } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
 import { floorAt, walk, type Walker } from '@/weat/walk'
+import { wholeLand } from './weatWholeLand'
 
-const land = survivorsLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
+const land = survivorsLand(await wholeLand())
 const doors = doorsOf(land, PLACES)
 
 /** The middles of what shines of a model, side by side (x, y, z). */

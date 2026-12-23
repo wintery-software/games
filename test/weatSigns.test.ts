@@ -1,19 +1,17 @@
 // The signs drawn over shops' ways in (signs.ts): each over a door of its shop, on the wall the land has there.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 
 import { expect, test } from 'vitest'
 
 import { doorsOf } from '@/weat/doors'
 import { chunkOf, cornerOf } from '@/weat/grid'
-import { LAND_URL, readLand } from '@/weat/land'
 import { Builder } from '@/weat/model'
 import { PLACES } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
 import { drawSign, GLYPHS, SHUT_SIGNS, SIGNS, widthOf } from '@/weat/signs'
+import { wholeLand } from './weatWholeLand'
 
-const land = survivorsLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
+const land = survivorsLand(await wholeLand())
 const doors = doorsOf(land, PLACES)
 
 test.each(Object.entries(SIGNS))('%s: its sign is over its door, on its wall, with its name on it', (id, sign) => {

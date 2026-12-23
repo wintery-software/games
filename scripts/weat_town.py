@@ -122,14 +122,14 @@ def ground(town, photo, nd):
     by = defaultdict(list)
     for t, g in roads:
         k = t['highway']
-        by['lane' if k == 'service' else 'road' if k in ('primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link') else 'street'].append(g.buffer(width_of(t) / 2, cap_style='flat' if k == 'service' else 'round', quad_segs=5))
+        by['lane' if k == 'service' else 'street' if k in ('unclassified', 'residential') else 'road'].append(g.buffer(width_of(t) / 2, cap_style='flat' if k == 'service' else 'round', quad_segs=5))
     # (Corners as wide as what turns round them.)
     round_ = lambda g, r: g.buffer(r, quad_segs=5).buffer(-r, quad_segs=5).simplify(0.04)
     service = all_of(by['lane'])
     street = round_(all_of([*by['street'], *by['road']]), 3)
     turns = round_(unary_union([service, street]), 2.4).difference(street)
     asphalt = unary_union([lot, turns, street]).buffer(0.05, join_style='mitre').buffer(-0.05, join_style='mitre').simplify(0.05)
-    ballast = all_of([g for t, g, _ in ways if t.get('railway') == 'rail']).buffer(2.4)
+    ballast = all_of([g for t, g, _ in ways if t.get('railway') == 'rail' and not t.get('bridge')]).buffer(2.4)
     put('ballast', ballast)
     put('path', all_of(paths))
     put('lot', lot); put('lot', turns)
@@ -888,7 +888,7 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
         v = tones.cells[cover.get((x, z), 'apron')]
         f = y2 // 2
         c = cells[x, z]
-        c[:f - 4], c[f - 4:f - 1] = tools['stone'], cell('dirt')
+        c[:max(0, f - 4)], c[max(0, f - 4):f - 1] = tools['stone'], cell('dirt')
         c[f - 1] = v
         if y2 % 2: c[f] = v | 1 << 6
     # The bridge's own top, its walls and its piers.

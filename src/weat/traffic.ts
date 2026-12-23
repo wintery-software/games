@@ -248,11 +248,26 @@ function dotsOf({ at, v }: Lane) {
   return dots
 }
 
+/** From where to where each lane goes: most are nowhere near a place, and need not be looked at. */
+const boxes = new WeakMap<readonly Lane[], (readonly [x0: number, z0: number, x1: number, z1: number])[]>()
+function boxesOf(lanes: readonly Lane[]) {
+  const known = boxes.get(lanes)
+  if (known) return known
+  const all = lanes.map(({ at }) => {
+    const [xs, zs] = [at.filter((_, i) => !(i & 1)), at.filter((_, i) => i & 1)]
+    return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] as const
+  })
+  boxes.set(lanes, all)
+  return all
+}
+const farOfBox = (x: number, z: number, [x0, z0, x1, z1]: readonly [number, number, number, number]) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))
+
 /** How far (x, z) is from the middle of the nearest lane there is (m). */
 export function farOfLane(x: number, z: number, lanes: readonly Lane[] = LANES) {
   let least = Infinity
-  for (const { at } of lanes)
-    for (let i = 2; i < at.length; i += 2) {
+  const near = boxesOf(lanes)
+  for (const [n, { at }] of lanes.entries())
+    if (farOfBox(x, z, near[n]) ** 2 < least) for (let i = 2; i < at.length; i += 2) {
       const [ax, az] = [at[i - 2], at[i - 1]]
       const [dx, dz] = [at[i] - ax, at[i + 1] - az]
       const k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1)
@@ -315,9 +330,10 @@ export class Traffic {
       for (const c of this.all.values()) if (c.harm.driver === 'in' && !c.harm.flat && Math.hypot(c.x - p.x, c.z - p.z) < GO_R) n++
       if (n >= ROUND[night ? 1 : 0]) continue
       // Any place on a lane out of sight; of a few, the one that leads nearest to them.
+      const about = boxesOf(this.lanes).flatMap((box, lane) => (farOfBox(p.x, p.z, box) < COME_R[1] ? [lane] : []))
       let best: { lane: number; i: number; near: number } | null = null
-      for (let tries = 0, found = 0; tries < 400 && found < 4; tries++) {
-        const lane = Math.floor(rnd() * this.lanes.length)
+      for (let tries = 0, found = 0; about.length && tries < 400 && found < 4; tries++) {
+        const lane = about[Math.floor(rnd() * about.length)]
         const i = Math.floor(rnd() * this.dots[lane].length)
         const at = this.dots[lane][i]
         // (Nor where it would leave the area at once.)

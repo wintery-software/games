@@ -16,6 +16,8 @@ import shapely.affinity
 from shapely.geometry import Point, Polygon, box
 from shapely.ops import unary_union
 
+from weat_part import IS_FIRST
+
 from weat_fine import CHUNK, HEIGHT, SIDES, STEP, convex, coverage, polygons
 
 FLOOR, ROOF, GROUND = 12, 15, 16
@@ -86,11 +88,13 @@ def regions():
 
 def cleared():
     """Where the ground beside it has no path of its own: all along it, but where its ways come up."""
+    if not IS_FIRST: return Polygon()
     _, pit, _ = regions()
     return pit.buffer(2.5).difference(unary_union([box(499.5, 850, 506, 861), box(498, 820, 506, 829), box(412, 780, 421.5, 803)]))
 
 def round_it(new):
     """The ground beside it is level: the lidar sees it slope down into the way, and it ends at a wall."""
+    if not IS_FIRST: return
     s, c = coverage(regions()[1].buffer(8))
     new[s] = np.where(c >= 0.5, np.maximum(new[s], GROUND), new[s])
 

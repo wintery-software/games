@@ -1,19 +1,17 @@
 // What of the land is drawn finer than its cells (src/weat/fine.ts, made by scripts/weat_town.py and weat_block.py): its file read, and
 // a wall drawn only while the cells it covers are the land's own.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 
 import { expect, test } from 'vitest'
 
 import { isWhole } from '@/weat/fine'
-import { CHUNKS, cornerOf, Grid } from '@/weat/grid'
-import { LAND_URL, readLand } from '@/weat/land'
+import { PART_SQUARES, cornerOf, Grid } from '@/weat/grid'
+import { wholeLand } from './weatWholeLand'
 
-const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
+const land = await wholeLand()
 const grid = new Grid(land.chunk)
 const get = (x: number, y: number, z: number) => grid.get(x, y, z)
-const squares = Array.from({ length: CHUNKS * CHUNKS }, (_, c) => ({ c, fine: land.fineOf(c) })).filter((s) => s.fine)
+const squares = Array.from({ length: PART_SQUARES }, (_, c) => ({ c, fine: land.fineOf(c) })).filter((s) => s.fine)
 
 test('is read whole, and all it names is there', () => {
   expect(squares.length).toBeGreaterThan(50)

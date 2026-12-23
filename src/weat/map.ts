@@ -1,8 +1,9 @@
 // The player's map (components/WeatMap.tsx), and the dev panel's: the whole area seen from straight above, a pixel to a
 // cell, as it is now, or as it was last known to be: what players have built and dug is on it, once the page has heard
-// of it. It is kept square by square, each drawn again as it changes.
+// of it. It is kept square by square, each drawn again as it changes; under those not here yet lies a picture of the
+// part of the land they are in, as it was made (scripts/weat-pictures.mjs).
 
-import { CHUNK, CHUNKS, chunkOf, cornerOf, HEIGHT, inChunk, SIZE, WATER_Y } from './grid'
+import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, LAND_PARTS, PART_SIZE, partAt, SQUARES, squaresRound } from './grid'
 import { isCar, isMaterial, isPlane, isTree, kindOf, treeOf } from './kinds'
 import { turned } from './geo'
 import type { Line } from './land'
@@ -11,7 +12,6 @@ import { farTone } from './tiles'
 import { FIRST_WAY } from './turning'
 
 type Tone = readonly number[]
-const WATER: Tone = [47, 134, 168]
 const LEAF: Tone = [75, 125, 55]
 const CAR: Tone = [214, 219, 222]
 const PLANE: Tone = [240, 242, 243]
@@ -25,9 +25,8 @@ const TREE_R = 8
 
 const rgb = (h: string): Tone => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
 
-function toneOf(cell: number, y: number): Tone {
+function toneOf(cell: number): Tone {
   const kind = kindOf(cell)
-  if (y < Math.floor(WATER_Y)) return WATER
   if (isCar(kind)) return CAR
   if (isPlane(kind)) return PLANE
   return farTone(cell) ?? (isMaterial(kind) ? rgb(TONES[kind][0]) : OTHER)
@@ -35,38 +34,34 @@ function toneOf(cell: number, y: number): Tone {
 
 type Tree = { x: number; z: number; /** How wide, and how high its top is. */ r: number; top: number }
 
-/** The squares round one, and itself. */
-const round = (c: number) => {
-  const [i, k] = [Math.floor(c / CHUNKS), c % CHUNKS]
-  const all: number[] = []
-  for (let a = Math.max(0, i - 1); a <= Math.min(CHUNKS - 1, i + 1); a++) for (let b = Math.max(0, k - 1); b <= Math.min(CHUNKS - 1, k + 1); b++) all.push(a * CHUNKS + b)
-  return all
-}
-
 export class LandMap {
   /** One more with each square drawn: whoever shows the map draws it again. */
   version = 0
-  private tones = new Uint8Array(SIZE * SIZE * 3)
-  private heights = new Uint8Array(SIZE * SIZE)
-  private trees: (Tree[] | null)[] = Array(CHUNKS * CHUNKS).fill(null)
+  /** Of each part of the land, once a square of it has been read. */
+  private parts: ({ tones: Uint8Array; heights: Uint8Array } | null)[] = LAND_PARTS.map(() => null)
+  private trees: (Tree[] | null)[] = Array(SQUARES).fill(null)
   private stale = new Set<number>()
   private pixels = new Uint8ClampedArray(CHUNK * CHUNK * 4)
 
-  /** `cellsOf`: a square's cells as they are known. `put`: a square's picture (red, green, blue, alpha; by z, then x), to go at (x, z). */
+  /** `cellsOf`: a square's cells as they are known; null: not at all. `put`: a square's picture (red, green, blue, alpha; by z, then x), to go at (x, z) of a part of the land. */
   constructor(
-    private cellsOf: (c: number) => Uint16Array,
+    private cellsOf: (c: number) => Uint16Array | null,
     private linesOf: (c: number) => Line[],
-    private put: (pixels: Uint8ClampedArray<ArrayBuffer>, x: number, z: number) => void,
+    private put: (pixels: Uint8ClampedArray<ArrayBuffer>, part: number, x: number, z: number) => void,
   ) {}
 
   /** All of it anew, from (x, z) outward. */
   touchAll(x: number, z: number) {
+    this.trees.fill(null)
+    this.touchNew(x, z)
+  }
+  /** What has not been read yet, from (x, z) outward. */
+  touchNew(x: number, z: number) {
     const far = (c: number) => {
       const [cx, cz] = cornerOf(c)
       return Math.hypot(cx + CHUNK / 2 - x, cz + CHUNK / 2 - z)
     }
-    this.stale = new Set(Array.from({ length: CHUNKS * CHUNKS }, (_, c) => [c, far(c)] as const).sort((a, b) => a[1] - b[1]).map(([c]) => c))
-    this.trees.fill(null)
+    this.stale = new Set([...this.stale, ...this.trees.flatMap((t, c) => (t ? [] : [c]))].map((c) => [c, far(c)] as const).sort((a, b) => a[1] - b[1]).map(([c]) => c))
   }
   /** What is at (x, z) has changed. */
   touch(x: number, z: number) {
@@ -81,21 +76,29 @@ export class LandMap {
     const until = performance.now() + most
     for (const c of this.stale) {
       this.stale.delete(c)
-      this.read(c)
+      if (!this.read(c)) continue
       // (A square's edges and its trees' shade are its neighbours' too: it is drawn once they are all known.)
-      for (const near of round(c)) if (round(near).every((q) => this.trees[q])) this.draw(near)
+      for (const near of squaresRound(c)) if (squaresRound(near).every((q) => this.trees[q])) this.draw(near)
       if (performance.now() > until) return
     }
   }
 
+  private at(x: number, z: number) {
+    const part = partAt(x, z)
+    return { part, i: part < 0 ? 0 : (z - LAND_PARTS[part][1]) * PART_SIZE + x - LAND_PARTS[part][0] }
+  }
+  /** Whether there was anything to read. */
   private read(c: number) {
     const cells = this.cellsOf(c)
+    if (!cells) return false
     const [x0, z0] = cornerOf(c)
+    const { part, i } = this.at(x0, z0)
+    const { tones, heights } = (this.parts[part] ??= { tones: new Uint8Array(PART_SIZE * PART_SIZE * 3), heights: new Uint8Array(PART_SIZE * PART_SIZE) })
     const trees: Tree[] = []
     for (let x = 0; x < CHUNK; x++)
       for (let z = 0; z < CHUNK; z++) {
         const column = inChunk(x, 0, z)
-        let tone = WATER
+        let tone = OTHER
         let y = HEIGHT - 1
         for (; y >= 0; y--) {
           const cell = cells[column + y]
@@ -106,20 +109,27 @@ export class LandMap {
             trees.push({ x: x0 + x + 0.5, z: z0 + z + 0.5, r: h ? r : 1, top: y + (h || 3) })
             continue
           }
-          tone = toneOf(cell, y)
+          tone = toneOf(cell)
           break
         }
-        const at = (z0 + z) * SIZE + x0 + x
-        this.tones.set(tone, at * 3)
-        this.heights[at] = Math.max(y, 0)
+        const at = i + z * PART_SIZE + x
+        tones.set(tone, at * 3)
+        heights[at] = Math.max(y, 0)
       }
     this.trees[c] = trees
+    return true
   }
 
   private draw(c: number) {
     const [x0, z0] = cornerOf(c)
-    const { pixels, heights, tones } = this
-    const heightAt = (x: number, z: number) => (x < 0 || z < 0 || x >= SIZE || z >= SIZE ? HEIGHT : heights[z * SIZE + x])
+    const { pixels } = this
+    const { part, i: first } = this.at(x0, z0)
+    const { tones, heights } = this.parts[part]!
+    const heightAt = (x: number, z: number) => {
+      if (x >= x0 && z >= z0 && x < x0 + CHUNK && z < z0 + CHUNK) return heights[first + (z - z0) * PART_SIZE + x - x0]
+      const { part, i } = this.at(x, z)
+      return part < 0 ? HEIGHT : this.parts[part]!.heights[i]
+    }
     const mix = (x: number, z: number, tone: Tone, k: number) => {
       const i = (z * CHUNK + x) * 4
       for (let q = 0; q < 3; q++) pixels[i + q] += (tone[q] - pixels[i + q]) * k
@@ -127,7 +137,7 @@ export class LandMap {
     for (let z = 0; z < CHUNK; z++)
       for (let x = 0; x < CHUNK; x++) {
         const [wx, wz] = [x0 + x, z0 + z]
-        const at = (wz * SIZE + wx) * 3
+        const at = (first + z * PART_SIZE + x) * 3
         const low = heightAt(wx, wz) - EDGE_H
         const k = heightAt(wx - 1, wz) <= low || heightAt(wx + 1, wz) <= low || heightAt(wx, wz - 1) <= low || heightAt(wx, wz + 1) <= low ? EDGE : 1
         const i = (z * CHUNK + x) * 4
@@ -135,7 +145,7 @@ export class LandMap {
         pixels[i + 3] = 255
       }
     for (const l of this.linesOf(c)) if (l.kind === 'rail') mix(Math.min(CHUNK - 1, Math.floor((l.x0 + l.x1) / 2)), Math.min(CHUNK - 1, Math.floor((l.z0 + l.z1) / 2)), RAIL, 0.7)
-    for (const near of round(c))
+    for (const near of squaresRound(c))
       for (const t of this.trees[near]!) {
         if (t.x + TREE_R < x0 || t.x - TREE_R > x0 + CHUNK || t.z + TREE_R < z0 || t.z - TREE_R > z0 + CHUNK) continue
         for (let z = Math.max(0, Math.floor(t.z - t.r - z0)); z < Math.min(CHUNK, t.z + t.r - z0); z++)
@@ -147,7 +157,7 @@ export class LandMap {
             if (far > t.r - 1 && t.r > 1.5) for (let q = 0; q < 3; q++) pixels[(z * CHUNK + x) * 4 + q] *= 0.86
           }
       }
-    this.put(pixels as Uint8ClampedArray<ArrayBuffer>, x0, z0)
+    this.put(pixels as Uint8ClampedArray<ArrayBuffer>, part, x0 - LAND_PARTS[part][0], z0 - LAND_PARTS[part][1])
     this.version++
   }
 }

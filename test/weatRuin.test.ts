@@ -10,7 +10,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { BODIES } from '@/weat/cars'
 import { doorsOf } from '@/weat/doors'
 import { World } from '@/weat/game'
-import { chunkOf, CHUNKS, cornerOf, Grid, HEIGHT } from '@/weat/grid'
+import { chunkOf, PART_SQUARES, cornerOf, Grid, HEIGHT } from '@/weat/grid'
 import { GROWTHS, lookOf } from '@/weat/kinds'
 import { LAND_URL, readLand } from '@/weat/land'
 import LANES from '@/weat/lanes.json'
@@ -29,7 +29,7 @@ const file = new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))
 const made = readLand(file)
 const land = survivorsLand(made)
 const lanes: readonly Lane[] = LANES
-const squares = Array.from({ length: CHUNKS * CHUNKS }, (_, c) => c)
+const squares = Array.from({ length: PART_SQUARES }, (_, c) => c)
 const doors = doorsOf(made, PLACES)
 const standsOf = land.standsOf!
 const isIn = (boxes: readonly (readonly number[])[], x: number, z: number) => boxes.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1)

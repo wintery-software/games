@@ -22,7 +22,7 @@ import { Entrances } from './entrances'
 import { Fires } from './fires'
 import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
-import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
+import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Grid } from './grid'
 import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
 import type { Pose } from './falling'
 import { GEAR_KINDS, type GearKind } from './gear'
@@ -312,7 +312,6 @@ export class Stage {
   private land: Land | null = null
   private scarOf: (c: number) => Scar | null = () => null
   private tones: Tones | null = null
-  private water: T.Mesh<T.PlaneGeometry, T.MeshPhongMaterial>
   private mark = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1.03, 1, 1.03).translate(0, 0.025, 0)), new T.LineBasicMaterial({ color: '#e0f2fe' }))
   private markMaterials = { here: this.mark.material, far: new T.LineBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.35 }), no: new T.LineBasicMaterial({ color: '#f87171' }) }
   /** What is about to be put down, seen through. */
@@ -387,13 +386,9 @@ export class Stage {
     this.fires = new Fires(isCoarse)
     this.sun.shadow.mapSize.setScalar(SHADOW_MAP[shadowsOf(null)])
     this.sun.shadow.camera.near = 0
-    this.water = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), new T.MeshPhongMaterial({ color: '#2f86a8', transparent: true, opacity: 0.8, normalMap: waves(), shininess: 60, specular: '#2c464e' }))
-    this.water.rotation.x = -Math.PI / 2
-    this.water.position.set(SIZE / 2, WATER_Y, SIZE / 2)
-    this.water.receiveShadow = true
     this.mark.visible = false
     this.mark.renderOrder = 9
-    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.water, this.mark, this.effects.group, this.fires.group, this.entrances.group, this.sky.group, this.veil.caps)
+    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.mark, this.effects.group, this.fires.group, this.entrances.group, this.sky.group, this.veil.caps)
 
     const target = (type: T.TextureDataType) => new T.WebGLRenderTarget(2, 2, { type, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
     this.target = target(T.HalfFloatType)
@@ -469,7 +464,7 @@ export class Stage {
   touch(x: number, z: number) {
     this.veil.touch()
     this.sky.column(this.grid, x, z)
-    for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < SIZE && z + dz < SIZE) this.stale.add(chunkOf(x + dx, z + dz))
+    for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (isLand(x + dx, z + dz)) this.stale.add(chunkOf(x + dx, z + dz))
     // (A piece of a wall lies over cells of more than one.)
     for (const dx of [-PIECE_REACH, 0, PIECE_REACH]) for (const dz of [-PIECE_REACH, 0, PIECE_REACH]) if (isInside(x + dx, 0, z + dz) && this.land?.isFine(chunkOf(x + dx, z + dz))) this.stale.add(chunkOf(x + dx, z + dz))
   }
@@ -514,10 +509,8 @@ export class Stage {
     this.viewed = at
     this.inView = []
     this.round = []
-    const r = Math.ceil((Math.max(this.camera.right, this.camera.top * 2) * 1.5 + HEIGHT * 2) / CHUNK)
-    const [X, Z] = [Math.floor(this.look.x / CHUNK), Math.floor(this.look.z / CHUNK)]
-    for (let x = Math.max(0, X - r); x <= Math.min(CHUNKS - 1, X + r); x++) for (let z = Math.max(0, Z - r); z <= Math.min(CHUNKS - 1, Z + r); z++) {
-      const c = x * CHUNKS + z
+    const r = Math.max(this.camera.right, this.camera.top * 2) * 1.5 + HEIGHT * 2 + CHUNK
+    for (const c of squaresIn(this.look.x - r, this.look.z - r, this.look.x + r, this.look.z + r)) {
       if (this.outOf(c) < AHEAD) this.inView.push(c)
       else if (this.outOfRound(c) < ROUND_AHEAD) this.round.push(c)
     }
@@ -538,7 +531,7 @@ export class Stage {
   private isWanting = (c: number) => {
     if (this.chunks.has(c) && !this.stale.has(c)) return false
     const [x, z] = cornerOf(c)
-    return [[8, 8], [-1, 8], [CHUNK, 8], [8, -1], [8, CHUNK]].every(([dx, dz]) => x + dx < 0 || z + dz < 0 || x + dx >= SIZE || z + dz >= SIZE || this.grid.isKnown(x + dx, z + dz))
+    return [[8, 8], [-1, 8], [CHUNK, 8], [8, -1], [8, CHUNK]].every(([dx, dz]) => !isLand(x + dx, z + dz) || this.grid.isKnown(x + dx, z + dz))
   }
   /** Draws the squares come into view, and those that have changed, the nearest first: for so long at most, a part of one if there is no time for more. */
   private renew() {
@@ -625,7 +618,7 @@ export class Stage {
     this.setWreck(null)
     this.setDoors([])
     this.sky.hide(!!room)
-    this.fires.group.visible = this.water.visible = !room
+    this.fires.group.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
     const { inside, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
@@ -1235,9 +1228,6 @@ export class Stage {
     fog.across.value.copy(this.right).multiplyScalar(half.w)
     fog.up.value.copy(this.up).multiplyScalar(half.h)
     fog.drift.value.addScaledVector(this.sky.now.wind, -slow * 0.25)
-    const wave = this.water.material.normalMap!
-    wave.offset.x += slow * 0.012
-    wave.offset.y += slow * 0.007
     this.gl.info.reset()
     // (By night nothing asks where the shadows are; but the map is there from the start.)
     this.gl.shadowMap.autoUpdate = this.sun.shadow.intensity > 0 || !this.sun.shadow.map
@@ -1648,26 +1638,10 @@ export class Stage {
     this.fires.end()
     this.landMaterial.map?.dispose()
     this.landMaterial.normalMap?.dispose()
-    this.water.material.normalMap?.dispose()
     this.target.dispose()
     this.gl.dispose()
     this.gl.forceContextLoss()
   }
-}
-
-/** The water's waves, as a normal map. */
-function waves() {
-  const S = 128
-  const TAU = Math.PI * 2
-  const data = new Uint8Array(S * S * 4)
-  const high = (a: number, b: number) => Math.sin((a / S) * TAU * 5 + 2 * Math.sin((b / S) * TAU * 3)) + 0.7 * Math.sin(((a * 9 + b * 14) / S) * TAU + 1.5 * Math.sin((a / S) * TAU * 4)) + 0.5 * Math.sin(((a * 17 - b * 19) / S) * TAU)
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) data.set([128 + (high(i - 1, j) - high(i + 1, j)) * 20, 128 + (high(i, j - 1) - high(i, j + 1)) * 20, 230, 255], (j * S + i) * 4)
-  const t = new T.DataTexture(data, S, S)
-  t.wrapS = t.wrapT = T.RepeatWrapping
-  t.repeat.setScalar(SIZE / 7)
-  t.magFilter = T.LinearFilter
-  t.needsUpdate = true
-  return t
 }
 
 /** Among leaves a line is drawn only where they stand so far before what is behind them (units): round a bough, not round each leaf. */

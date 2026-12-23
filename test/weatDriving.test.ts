@@ -1,7 +1,5 @@
 // A car a player takes: getting in and out, how it drives, what it burns, and what it does to whoever is in its way.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
@@ -11,14 +9,14 @@ import { inCar, ofCar, outOfCar, sizeOf } from '@/weat/cars'
 import { burnt, crashCost, drive, DRIVE_V, FILL_S, isAtPumps, powerOf, type Driven, type Wheel } from '@/weat/driving'
 import { World } from '@/weat/game'
 import { HEIGHT } from '@/weat/grid'
-import { LAND_URL, readLand } from '@/weat/land'
 import LANES from '@/weat/lanes.json'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import type { Car, Lane } from '@/weat/traffic'
+import { wholeLand } from './weatWholeLand'
 
 const lanes: readonly Lane[] = LANES
-const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
+const land = await wholeLand()
 const seeded = (seed: number) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 let sandbox: Sandbox
 beforeAll(async () => {

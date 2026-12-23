@@ -6,7 +6,7 @@ import * as T from 'three'
 
 import type { Door } from './doors'
 import { drawBox, drawPiece, drawSlope, type Face, type FineSquare, isSolid, openingOf, type Tone } from './fine'
-import { CHUNK, CHUNKS, Grid, HEIGHT } from './grid'
+import { CHUNK, cornerOf, Grid, HEIGHT, squaresIn } from './grid'
 import type { Land } from './land'
 import { Gate, type Frame, type GateLook } from './gateModel'
 import { Builder } from './model'
@@ -48,12 +48,11 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
   /** The squares round a door, each with its corner. */
   const squaresAt = ({ x, z }: Door) => {
     const all: { fine: FineSquare; x0: number; z0: number }[] = []
-    const [cx, cz] = [Math.floor(x / CHUNK), Math.floor(z / CHUNK)]
-    for (let i = Math.max(0, cx - 1); i <= Math.min(CHUNKS - 1, cx + 1); i++)
-      for (let k = Math.max(0, cz - 1); k <= Math.min(CHUNKS - 1, cz + 1); k++) {
-        const fine = fineOf(i * CHUNKS + k)
-        if (fine) all.push({ fine, x0: i * CHUNK, z0: k * CHUNK })
-      }
+    for (const c of squaresIn(x - CHUNK, z - CHUNK, x + CHUNK, z + CHUNK)) {
+      const fine = fineOf(c)
+      const [x0, z0] = cornerOf(c)
+      if (fine) all.push({ fine, x0, z0 })
+    }
     return all
   }
   const quad = (c: string, glow: number, at: readonly number[], n: readonly number[]) => {

@@ -2,9 +2,9 @@
 // streets go along its cells: every cell has a latitude and a longitude of its own, one metre in it is one there, and
 // another area made the same way joins on edge to edge. (scripts/weat-map.py makes the land by the same numbers.)
 
-import { SIZE } from './grid'
+import { PART_SIZE } from './grid'
 
-/** The middle of the area, in UTM metres; and how far x is turned from the east toward the south (z, from the south toward the west). */
+/** The middle of the land's first part, in UTM metres; and how far x is turned from the east toward the south (z, from the south toward the west). */
 const CENTRE = { east: 594_362, north: 4_134_887 }
 const TURN_DEG = 31.88
 const ZONE_LONGITUDE = -123
@@ -30,7 +30,7 @@ export type LatLon = { lat: number; lon: number }
 /** So far east and so far south, along the world's x and z. */
 export const turned = (east: number, south: number): [x: number, z: number] => [east * COS + south * SIN, south * COS - east * SIN]
 
-/** A place on the earth, in the area's own metres: outside it, less than 0 or more than SIZE. */
+/** A place on the earth, in the area's own metres, whether there is land or not. */
 export function toWorld({ lat, lon }: LatLon): { x: number; z: number } {
   const [p, l] = [lat * RAD, (lon - ZONE_LONGITUDE) * RAD]
   const t = Math.sinh(Math.atanh(Math.sin(p)) - E * Math.atanh(E * Math.sin(p)))
@@ -43,12 +43,12 @@ export function toWorld({ lat, lon }: LatLon): { x: number; z: number } {
     east += a * Math.cos(k * xi) * Math.sinh(k * eta)
   })
   const [x, z] = turned(EAST_0 + SCALE * RADIUS * east - CENTRE.east, CENTRE.north - SCALE * RADIUS * north)
-  return { x: x + SIZE / 2, z: z + SIZE / 2 }
+  return { x: x + PART_SIZE / 2, z: z + PART_SIZE / 2 }
 }
 
 /** A place in the area, on the earth. */
 export function toLatLon(x: number, z: number): LatLon {
-  const [dx, dz] = [x - SIZE / 2, z - SIZE / 2]
+  const [dx, dz] = [x - PART_SIZE / 2, z - PART_SIZE / 2]
   const xi = (CENTRE.north - dx * SIN - dz * COS) / (SCALE * RADIUS)
   const eta = (CENTRE.east + dx * COS - dz * SIN - EAST_0) / (SCALE * RADIUS)
   let [a, b] = [xi, eta]
@@ -66,4 +66,4 @@ export function toLatLon(x: number, z: number): LatLon {
 export const altitudeOf = (y: number) => y - SEA_Y
 
 /** The middle of the area: whose weather it has. */
-export const MIDDLE: LatLon = toLatLon(SIZE / 2, SIZE / 2)
+export const MIDDLE: LatLon = toLatLon(PART_SIZE / 2, PART_SIZE / 2)

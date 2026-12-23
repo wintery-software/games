@@ -4,7 +4,7 @@
 
 import * as T from 'three'
 
-import { chunkOf, type Grid, HEIGHT, SIZE } from './grid'
+import { chunkOf, columnAt, columnOf, type Grid, HEIGHT, isSomewhere } from './grid'
 import type { Crown } from './chunk'
 import { OVER_ROOF_H } from './fine'
 import { heightOf, isCar, isGrowth, isPlane, kindOf, toneOf } from './kinds'
@@ -49,11 +49,11 @@ type Place = { x: number; y: number; z: number }
 export function buildingAt(topAt: (x: number, z: number) => number, x: number, z: number, least: number, middle: { x: number; z: number }) {
   const columns: number[] = []
   const round: number[] = []
-  const met = new Set([x * SIZE + z])
-  const next = [x * SIZE + z]
+  const met = new Set([columnOf(x, z)])
+  const next = [columnOf(x, z)]
   while (next.length) {
     const i = next.pop()!
-    const [cx, cz] = [Math.floor(i / SIZE), i % SIZE]
+    const [cx, cz] = columnAt(i)
     const top = topAt(cx, cz)
     if (top < least) {
       round.push(top)
@@ -62,8 +62,8 @@ export function buildingAt(topAt: (x: number, z: number) => number, x: number, z
     columns.push(i)
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const [nx, nz] = [cx + dx, cz + dz]
-      const n = nx * SIZE + nz
-      if (nx < 0 || nz < 0 || nx >= SIZE || nz >= SIZE || Math.abs(nx - middle.x) > REACH || Math.abs(nz - middle.z) > REACH || met.has(n)) continue
+      const n = columnOf(nx, nz)
+      if (!isSomewhere(nx, nz) || Math.abs(nx - middle.x) > REACH || Math.abs(nz - middle.z) > REACH || met.has(n)) continue
       met.add(n)
       next.push(n)
     }
@@ -77,8 +77,10 @@ const REACH_OVER = 8
 /** The land's squares that what stands in, or reaches over, these columns is drawn with. */
 export function squaresOf(columns: readonly number[]) {
   const all = new Set<number>()
-  const within = (n: number) => Math.max(0, Math.min(SIZE - 1, n))
-  for (const c of columns) for (const dx of [-REACH_OVER, REACH_OVER]) for (const dz of [-REACH_OVER, REACH_OVER]) all.add(chunkOf(within(Math.floor(c / SIZE) + dx), within((c % SIZE) + dz)))
+  for (const c of columns) {
+    const [x, z] = columnAt(c)
+    for (const dx of [-REACH_OVER, REACH_OVER]) for (const dz of [-REACH_OVER, REACH_OVER]) if (isSomewhere(x + dx, z + dz)) all.add(chunkOf(x + dx, z + dz))
+  }
   return all
 }
 
@@ -109,25 +111,29 @@ export function wayAt(grid: Pick<Grid, 'get'>, me: { x: number; z: number }, foo
     return null
   }
   const [x0, z0] = [Math.floor(me.x), Math.floor(me.z)]
-  const met = new Map([[x0 * SIZE + z0, foot]])
+  const met = new Map([[columnOf(x0, z0), foot]])
   const columns = new Set<number>()
   const flat = Math.hypot(d.x, d.z) || 1
   for (const [i, y] of met) {
-    const [x, z] = [Math.floor(i / SIZE), i % SIZE]
+    const [x, z] = columnAt(i)
     const far = ((ground + 1 - y) * flat) / Math.max(0.2, d.y)
     for (let s = 0; s <= far; s += 0.7) {
       const [cx, cz] = [Math.floor(x + 0.5 + (d.x / flat) * s), Math.floor(z + 0.5 + (d.z / flat) * s)]
-      if (cx >= 0 && cz >= 0 && cx < SIZE && cz < SIZE) columns.add(cx * SIZE + cz)
+      if (isSomewhere(cx, cz)) columns.add(columnOf(cx, cz))
     }
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const [nx, nz] = [x + dx, z + dz]
-      const n = nx * SIZE + nz
-      if (nx < 0 || nz < 0 || nx >= SIZE || nz >= SIZE || met.has(n) || Math.hypot(nx - x0, nz - z0) > WAY_REACH) continue
+      const n = columnOf(nx, nz)
+      if (!isSomewhere(nx, nz) || met.has(n) || Math.hypot(nx - x0, nz - z0) > WAY_REACH) continue
       const floor = floorAt(nx, nz, y)
       if (floor !== null && floor <= ground - 0.75) met.set(n, floor)
     }
   }
-  const open = [...met].filter(([i]) => ![0, 1, 2, 3, 4].some((up) => heightAt(Math.floor(i / SIZE), Math.floor(ground) - up, i % SIZE) && Math.floor(ground) - up > met.get(i)!)).map(([i]) => i)
+  const isOpen = ([i, y]: [number, number]) => {
+    const [x, z] = columnAt(i)
+    return ![0, 1, 2, 3, 4].some((up) => heightAt(x, Math.floor(ground) - up, z) && Math.floor(ground) - up > y)
+  }
+  const open = [...met].filter(isOpen).map(([i]) => i)
   return { columns: [...columns], open, low: Math.min(...met.values()) }
 }
 
@@ -286,7 +292,7 @@ export class Veil {
       const isInside = veilBuilt.value[i].z > 0
       const cuts = isInside ? [[floor + CUT.floor, CAP.before], [ceiling + CUT.ceiling, CAP.behind]] : [[b.foot + CUT.foot, CAP.all]]
       for (const c of b.columns) {
-        const [x, z] = [Math.floor(c / SIZE), c % SIZE]
+        const [x, z] = columnAt(c)
         // (Under all of a way: where the land has no face, between a wall and the cells behind it, it is of what is cut.)
         if (b.low !== undefined) face([x, b.low - 0.5, z, x, b.low - 0.5, z + 1, x + 1, b.low - 0.5, z, x + 1, b.low - 0.5, z + 1], 0, 1, 0, CAP.all)
         for (const [y, which] of cuts) {
@@ -372,7 +378,7 @@ export class Veil {
     was?.buildings.forEach((b) => {
       if (!b || !b.k || this.buildings.some((n) => n?.seenAt === this.time && n.columns.includes(b.columns[0]))) return
       const i = this.buildings.indexOf(null, 1)
-      if (i < 0 || b.columns.some((c) => this.at[slotOf(Math.floor(c / SIZE), c % SIZE)])) return
+      if (i < 0 || b.columns.some((c) => this.at[slotOf(...columnAt(c))])) return
       this.buildings[i] = b
       this.fill(i, b.columns)
     })
@@ -383,7 +389,7 @@ export class Veil {
   private floorOf({ columns, foot }: { columns: number[]; foot: number }, grid: Grid) {
     const floors: number[] = []
     for (let i = 0; i < columns.length; i += Math.ceil(columns.length / 60)) {
-      const [x, z] = [Math.floor(columns[i] / SIZE), columns[i] % SIZE]
+      const [x, z] = columnAt(columns[i])
       for (let y = Math.max(1, Math.floor(foot) - 1); y < foot + 6; y++) {
         const h = heightOf(grid.get(x, y - 1, z))
         if (!h || heightOf(grid.get(x, y, z)) || heightOf(grid.get(x, y + 1, z))) continue
@@ -415,13 +421,13 @@ export class Veil {
     this.way = { x: me.x, z: me.z, d: d.clone() }
     const { columns, open, low } = wayAt(grid, me, this.foot, ground, d)
     this.open.fill(0)
-    for (const c of open) this.open[slotOf(Math.floor(c / SIZE), c % SIZE)] = 255
+    for (const c of open) this.open[slotOf(...columnAt(c))] = 255
     this.uniforms.veilOpen.value.needsUpdate = true
     this.buildings[i] = { columns, foot: ground, k: was?.buildings[was.at[slot]]?.k ?? 0, seenAt: this.time, low }
     this.fill(i, columns)
   }
   private fill(i: number, columns: number[]) {
-    for (const c of columns) this.at[slotOf(Math.floor(c / SIZE), c % SIZE)] = i
+    for (const c of columns) this.at[slotOf(...columnAt(c))] = i
     this.uniforms.veilAt.value.needsUpdate = true
   }
   private drop(i: number) {
@@ -430,7 +436,7 @@ export class Veil {
   }
 }
 
-const slotOf = (x: number, z: number) => (z % SPAN) * SPAN + (x % SPAN)
+const slotOf = (x: number, z: number) => (z & (SPAN - 1)) * SPAN + (x & (SPAN - 1))
 
 /** Whether a tree's crown is met on the way from a point to the camera. */
 export function isUnder({ at, r, up }: Crown, p: Place, d: Place) {

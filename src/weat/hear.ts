@@ -4,7 +4,7 @@
 
 import type { Make } from './cars'
 import type { GunKind } from './guns'
-import { HEIGHT, WATER_Y, type Grid } from './grid'
+import { HEIGHT, type Grid } from './grid'
 import { DRY_GRASS, isGrass, kindOf, plainOf, type Kind } from './kinds'
 import type { Piece } from './machine'
 import { isWetAt } from './walk'
@@ -76,7 +76,7 @@ const isHard = (g: Ground) => g === 'stone' || g === 'asphalt'
 
 /** What someone standing at `p` stands on. `white`: how much of the ground is under snow; `rain`: how hard it falls, 0 to 1. */
 export function groundAt(grid: Grid, p: Place, white: number, rain = 0): Ground {
-  if (isWetAt(p.y)) return 'water'
+  if (isWetAt(grid, p.y)) return 'water'
   // (Through a bush, or wheat.)
   const amid = grid.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z))
   if (amid && stuffOf(amid) === 'plant') return 'plant'
@@ -94,11 +94,12 @@ export function groundAt(grid: Grid, p: Place, white: number, rain = 0): Ground 
 
 /** How near water is, 0 (none in earshot) to 1 (beside it). */
 export function waterNear(grid: Grid, p: Place) {
+  if (!grid.waterY) return 0
   let far = WATER_FAR
   for (let dx = -WATER_FAR; dx <= WATER_FAR; dx += 1.5)
     for (let dz = -WATER_FAR; dz <= WATER_FAR; dz += 1.5) {
       const d = Math.hypot(dx, dz)
-      if (d < far && p.x + dx >= 0 && p.z + dz >= 0 && grid.isKnown(p.x + dx, p.z + dz) && grid.floorUnder(p.x + dx, p.z + dz, HEIGHT) < WATER_Y) far = d
+      if (d < far && grid.isKnown(p.x + dx, p.z + dz) && grid.floorUnder(p.x + dx, p.z + dz, HEIGHT) < grid.waterY) far = d
     }
   return 1 - far / WATER_FAR
 }
@@ -124,7 +125,7 @@ export class Ears {
   walked(w: Walking, v: number, isUp: boolean, vy: number, grid: Grid, white: number, rain: number) {
     const was = this.feet.get(w)
     // One foot falls each half of a stride; in water, every other one is heard.
-    const now = { n: Math.floor(w.stride / Math.PI), isUp, isWet: isWetAt(w.y), vy }
+    const now = { n: Math.floor(w.stride / Math.PI), isUp, isWet: isWetAt(grid, w.y), vy }
     this.feet.set(w, now)
     if (!was) return
     const { x, y, z } = w

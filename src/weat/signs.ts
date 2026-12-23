@@ -28,9 +28,9 @@ type Sign = {
 
 /** Those of the shops that are open: over their doors. */
 export const SIGNS: Readonly<Record<string, Sign>> = {
-  'coleman-guns': {
-    wall: [[553.2, 343.5], [554.7, 323.8]],
-    along: 11.7,
+  reeds: {
+    wall: [[-2191.3, -738], [-2204.1, -729.9]],
+    along: 7.6,
     w: 11.6,
     h: 1.04,
     y: 2.72,

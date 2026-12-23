@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { HEALTH_MAX, type Rules, THROW_REACH } from '@/weat/day'
 import { World, type Kept } from '@/weat/game'
 import { MIDDLE, toLatLon, toWorld } from '@/weat/geo'
-import { chunkOf, fromText, Grid, HEIGHT, packChunk, SIZE, toText, unpackChunk, WATER_Y } from '@/weat/grid'
+import { chunkOf, fromText, Grid, HEIGHT, packChunk, PART_SIZE, toText, unpackChunk } from '@/weat/grid'
 import { DAY_BIRDS, Ears, groundAt, NIGHT_BIRDS, stuffOf, waterNear, type Around } from '@/weat/hear'
 import { HOTBAR_DEFAULT, HOTBAR_SLOTS, itemName, keyOf, placeItem, readHotbar, type Item } from '@/weat/hotbar'
 import { cellOf, countOf, DRY_GRASS, GRASS, kindOf, MATERIAL_KEYS, sinkOf, SOIL } from '@/weat/kinds'
@@ -22,7 +22,7 @@ import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
 import { dayAt, isNight, minutesAt, moonlightAt, sunAt, sunlightAt, timeAt, wayToSun } from '@/weat/sun'
 import { CHEST_H, PLAYER_R, RUN_K, walk, WALK_V, type Walker } from '@/weat/walk'
 import { sampleOf, weatherFrom } from '@/weat/weather'
-import { VILLAGE } from './weatVillage'
+import { VILLAGE, VILLAGE_WATER_Y } from './weatVillage'
 
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -74,7 +74,7 @@ describe('the land', () => {
     const grid = new Grid(VILLAGE.chunk)
     expect(grid.held).toBe(0)
     // (In the middle of a square: near its edge, a car of the next may reach in.)
-    expect(grid.floorUnder(40.5, 40.5, HEIGHT)).toBeGreaterThan(WATER_Y)
+    expect(grid.floorUnder(40.5, 40.5, HEIGHT)).toBeGreaterThan(VILLAGE_WATER_Y)
     expect(grid.held).toBe(1)
     grid.free(() => true)
     expect(grid.held).toBe(0)
@@ -313,7 +313,7 @@ describe('what players do', () => {
     w.hear('a', { t: 'dev', do: 'go', x: 80.5, z: 40.5 })
     w.hear('a', { t: 'dev', do: 'fill' })
     expect({ x: p.x, bag: p.bag }).toEqual(was)
-    for (const [x, z] of [[-1, 5], [5, 1e6], [NaN, 5]]) w.dev('a', { do: 'go', x, z })
+    for (const [x, z] of [[5, -1], [5, 1e6], [NaN, 5]]) w.dev('a', { do: 'go', x, z })
     expect(p.x).toBe(60)
     w.dev('a', { do: 'go', x: 80.5, z: 40.5 })
     expect([p.x, p.z, p.y]).toEqual([80.5, 40.5, w.grid.floorUnder(80.5, 40.5, HEIGHT)])
@@ -344,7 +344,7 @@ describe('what players do', () => {
       const pond = (w: World) => {
         for (let y = 3; y < HEIGHT; y++) for (const x of [46, 47, 48]) for (const z of [51, 52, 53]) w.grid.set(x, y, z, 0)
       }
-      expect(harm(fall(10, { before: pond, onto: WATER_Y - 0.75 }))).toEqual([])
+      expect(harm(fall(10, { before: pond, onto: VILLAGE_WATER_Y - 0.75 }))).toEqual([])
       expect(harm(fall(10, { before: (w) => void Object.assign([...w.tablets.values()][0], { x: 50, z: 52, gravity: 0.3 }) }))).toEqual([])
     })
     test('is the doing of whoever has the machine that dropped them', () => {
@@ -451,10 +451,10 @@ describe('what players do', () => {
   })
   test('the way in is not at the door, but not far; off the map there is none', () => {
     const roads: [number, number][] = [[100, 100], [130, 100], [160, 100], [400, 400]]
-    const drawn = new Set(Array.from({ length: 50 }, (_, i) => wayIn(roads, { x: 100, z: 100 }, SIZE, () => i / 50)))
+    const drawn = new Set(Array.from({ length: 50 }, (_, i) => wayIn(roads, { x: 100, z: 100 }, () => i / 50)))
     expect(drawn).toEqual(new Set([1, 2]))
-    expect(wayIn(roads, { x: 600, z: 600 }, SIZE, () => 0)).toBe(3)
-    for (const [x, z] of [[-1, 50], [50, SIZE], [NaN, 5]]) expect(wayIn(roads, { x, z }, SIZE)).toBeNull()
+    expect(wayIn(roads, { x: 600, z: 600 }, () => 0)).toBe(3)
+    for (const [x, z] of [[50, -1], [50, PART_SIZE], [NaN, 5]]) expect(wayIn(roads, { x, z })).toBeNull()
   })
 
   test('a stone is taken over by whoever writes over it, its machine with it', () => {
@@ -726,7 +726,7 @@ describe('walking', () => {
     // Out of deep water onto its bank.
     for (let x = 40; x < 44; x++) for (let z = 40; z < 50; z++) for (let y = 4; y < 9; y++) grid.set(x, y, z, 0)
     for (let z = 40; z < 50; z++) grid.set(44, 6, z, cellOf('stone')), grid.set(44, 7, z, 0), grid.set(44, 8, z, 0), grid.set(45, 6, z, cellOf('stone')), grid.set(45, 7, z, 0), grid.set(45, 8, z, 0)
-    const s: Walker = { x: 42.5, y: WATER_Y - 0.75, z: 45, vy: 0, isGrounded: true, on: null }
+    const s: Walker = { x: 42.5, y: VILLAGE_WATER_Y - 0.75, z: 45, vy: 0, isGrounded: true, on: null }
     for (let i = 0; i < 140; i++) walk(s, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
     expect(s.x).toBeGreaterThan(44)
     expect(s.y).toBeGreaterThanOrEqual(7)
@@ -770,7 +770,7 @@ describe('walking', () => {
     expect(p.y).toBeCloseTo(9)
   })
   test('is inside the area', () => {
-    expect(SIZE % 16).toBe(0)
+    expect(PART_SIZE % 16).toBe(0)
   })
 })
 
@@ -848,7 +848,7 @@ describe('the hotbar', () => {
 describe('what is heard', () => {
   /** Flat grass, its top at 8, with a pond (its bed at 4) from x = 20. */
   const flat = () => {
-    const grid = new Grid()
+    const grid = new Grid(undefined, null, VILLAGE_WATER_Y)
     for (let x = 0; x < 40; x++) for (let z = 0; z < 40; z++) for (let y = 0; y < (x < 20 ? 8 : 4); y++) grid.set(x, y, z, GRASS)
     return grid
   }
@@ -1018,7 +1018,7 @@ describe('shadows', () => {
     expect(Math.hypot(x, y, z)).toBeCloseTo(1)
     expect(y).toBeCloseTo(0.5)
     const north = toWorld({ lat: MIDDLE.lat + 0.001, lon: MIDDLE.lon })
-    const [dx, dz] = [north.x - SIZE / 2, north.z - SIZE / 2]
+    const [dx, dz] = [north.x - PART_SIZE / 2, north.z - PART_SIZE / 2]
     expect((-x * dx - z * dz) / Math.hypot(x, z) / Math.hypot(dx, dz)).toBeCloseTo(1, 3)
   })
   test('are the sun’s alone: it gives no light once it has set, and the moon none before', () => {

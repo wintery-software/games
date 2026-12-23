@@ -1,5 +1,6 @@
-// The land of one area, cell by cell: SIZE × SIZE across and HEIGHT up, each cell a cube one metre wide. x and z go
-// across (east and south), y up. A cell's number is what is in it (kinds.ts). It is held in squares of CHUNK cells,
+// The land of one area, cell by cell: some parts of PART_SIZE × PART_SIZE cells side by side (LAND_PARTS), HEIGHT up,
+// each cell a cube one metre wide. x and z go across (east and south) from the first part's corner, so that what lies
+// north or west of it is less than 0; y goes up. A cell's number is what is in it (kinds.ts). It is held in squares of CHUNK cells,
 // each made (land.ts) as something first looks at it: no one ever needs all of it at once.
 
 import { CAR_L, CAR_W, highOver, type ParkedCar, sizeOf } from './cars'
@@ -9,29 +10,80 @@ import { isOver, meets, type Solid, type Solids } from './solids'
 
 /** The area every player comes into first, by its name in /api/weat/<area>. */
 export const FIRST_AREA = 'city'
-export const SIZE = 1024
+/** How large a part of the land is, each a file of its own (land.ts, by scripts/weat-map.py). */
+export const PART_SIZE = 1024
 export const HEIGHT = 64
-/** Where the water stands: whatever is dug lower fills with it. */
-export const WATER_Y = 6.55
-/** The area is kept and drawn in squares of this many cells. (A power of two, as SIZE is.) */
+/** Which parts there are, each by its corner (multiples of PART_STEP). They need not touch. A new one goes last: the squares are numbered by them, and kept by their numbers. */
+export const LAND_PARTS: readonly (readonly [x: number, z: number])[] = [[0, 0], [-1024, 0], [-1024, -1024], [-2048, -1024], [-3072, -1024]]
+export const PART_STEP = 256
+/** From where to where any of it lies. */
+export const LAND_FROM = [0, 1].map((i) => Math.min(...LAND_PARTS.map((p) => p[i])))
+export const LAND_TO = [0, 1].map((i) => Math.max(...LAND_PARTS.map((p) => p[i])) + PART_SIZE)
+/** The area is kept and drawn in squares of this many cells, each with a number: those of the first part, then those of the next; from SQUARES on, those among the rooms. */
 export const CHUNK = 16
-export const CHUNKS = SIZE / CHUNK
+const PART_CHUNKS = PART_SIZE / CHUNK
+export const PART_SQUARES = PART_CHUNKS ** 2
+export const SQUARES = LAND_PARTS.length * PART_SQUARES
 /** From here on, past the land's east edge, lie the rooms behind its doors (rooms.ts); between them and it there is nothing. */
-export const ROOMS_X = SIZE + 128
+export const ROOMS_X = PART_SIZE + 128
+/** And so far they go from north to south, from 0. */
+export const ROOMS_D = PART_SIZE
 /** The cells in one square. */
 export const CHUNK_CELLS = CHUNK * CHUNK * HEIGHT
 
-export const indexOf = (x: number, y: number, z: number) => (x * SIZE + z) * HEIGHT + y
+const FAR = 2 ** 15
+/** A column of cells by one number, and which it is. */
+export const columnOf = (x: number, z: number) => (x + FAR) * 2 * FAR + z + FAR
+export const columnAt = (i: number): [x: number, z: number] => [Math.floor(i / (2 * FAR)) - FAR, (i % (2 * FAR)) - FAR]
+export const indexOf = (x: number, y: number, z: number) => columnOf(x, z) * HEIGHT + y
 /** Where an index is: [x, y, z]. */
-export const placeOf = (i: number): [x: number, y: number, z: number] => [Math.floor(i / (SIZE * HEIGHT)), i % HEIGHT, Math.floor(i / HEIGHT) % SIZE]
-export const isInside = (x: number, y: number, z: number) => x >= 0 && x < SIZE && z >= 0 && z < SIZE && y >= 0 && y < HEIGHT
+export const placeOf = (i: number): [x: number, y: number, z: number] => {
+  const [x, z] = columnAt(Math.floor(i / HEIGHT))
+  return [x, i % HEIGHT, z]
+}
+
+const [FIRST_X, FIRST_Z] = LAND_FROM
+const [STEPS_X, STEPS_Z] = LAND_TO.map((v, i) => (v - LAND_FROM[i]) / PART_STEP)
+const PART_AT = Int8Array.from({ length: STEPS_X * STEPS_Z }, (_, n) => {
+  const [x, z] = [FIRST_X + Math.floor(n / STEPS_Z) * PART_STEP, FIRST_Z + (n % STEPS_Z) * PART_STEP]
+  return LAND_PARTS.findIndex(([x0, z0]) => x >= x0 && z >= z0 && x < x0 + PART_SIZE && z < z0 + PART_SIZE)
+})
+/** Which part (x, z) lies in, by its place among LAND_PARTS; -1: there is no land. */
+export function partAt(x: number, z: number) {
+  const [i, k] = [Math.floor((x - FIRST_X) / PART_STEP), Math.floor((z - FIRST_Z) / PART_STEP)]
+  return i >= 0 && k >= 0 && i < STEPS_X && k < STEPS_Z ? PART_AT[i * STEPS_Z + k] : -1
+}
+/** Whether there is land at (x, z). */
+export const isLand = (x: number, z: number) => partAt(x, z) >= 0
+export const isInside = (x: number, y: number, z: number) => y >= 0 && y < HEIGHT && isLand(x, z)
+const isAmongRooms = (x: number, z: number) => x >= ROOMS_X && z >= 0 && z < ROOMS_D
 /** Whether something may be at (x, z): on the land, or among the rooms. */
-export const isSomewhere = (x: number, z: number) => x >= 0 && (x < SIZE || x >= ROOMS_X) && z >= 0 && z < SIZE
-export const chunkOf = (x: number, z: number) => (x >> 4) * CHUNKS + (z >> 4)
+export const isSomewhere = (x: number, z: number) => isLand(x, z) || isAmongRooms(x, z)
+/** The square of a place that is somewhere. */
+export function chunkOf(x: number, z: number) {
+  const part = partAt(x, z)
+  const [x0, z0] = part < 0 ? [ROOMS_X, 0] : LAND_PARTS[part]
+  return (part < 0 ? SQUARES : part * PART_SQUARES) + Math.floor((x - x0) / CHUNK) * PART_CHUNKS + Math.floor((z - z0) / CHUNK)
+}
 /** The corner of a square. */
-export const cornerOf = (c: number): [x: number, z: number] => [Math.floor(c / CHUNKS) * CHUNK, (c % CHUNKS) * CHUNK]
+export function cornerOf(c: number): [x: number, z: number] {
+  const [x, z] = c < SQUARES ? LAND_PARTS[Math.floor(c / PART_SQUARES)] : [ROOMS_X, 0]
+  const n = c < SQUARES ? c % PART_SQUARES : c - SQUARES
+  return [x + Math.floor(n / PART_CHUNKS) * CHUNK, z + (n % PART_CHUNKS) * CHUNK]
+}
+/** The land's squares that reach into the box from (x0, z0) to (x1, z1). */
+export function squaresIn(x0: number, z0: number, x1: number, z1: number) {
+  const all: number[] = []
+  for (let x = Math.floor(x0 / CHUNK) * CHUNK; x <= x1; x += CHUNK) for (let z = Math.floor(z0 / CHUNK) * CHUNK; z <= z1; z += CHUNK) if (isLand(x, z)) all.push(chunkOf(x, z))
+  return all
+}
+/** A square of the land and those round it, `r` each way. */
+export function squaresRound(c: number, r = 1) {
+  const [x, z] = cornerOf(c)
+  return squaresIn(x - r * CHUNK, z - r * CHUNK, x + r * CHUNK, z + r * CHUNK)
+}
 /** A cell's place in its own square's. */
-export const inChunk = (x: number, y: number, z: number) => ((x & 15) * CHUNK + (z & 15)) * HEIGHT + y
+export const inChunk = (x: number, y: number, z: number) => ((Math.floor(x) & 15) * CHUNK + (Math.floor(z) & 15)) * HEIGHT + y
 
 /** A cell a ray has met, the side of it that it came in by, and how far along. */
 export type Hit = { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number }
@@ -55,10 +107,10 @@ const spansAt = (p: ParkedPlane, x: number, z: number) => spansOver(p.kind, (x -
 export class Grid {
   /** The cars parked in a square, by its cells. A car is in the way as it stands and is drawn, not as the cells it is held in; so is a plane. */
   private cars = new WeakMap<Uint16Array, ParkedCar[]>()
-  private chunks: (Uint16Array | null)[] = Array(CHUNKS * CHUNKS).fill(null)
+  private chunks: (Uint16Array | null)[] = Array(SQUARES).fill(null)
 
-  /** `make`: a square's cells as they are now; null while they are not known yet (nothing is in it, and no one gets in). `solids`: what stands on them besides. */
-  constructor(private make: (c: number) => Uint16Array | null = () => new Uint16Array(CHUNK_CELLS), private solids: Solids | null = null) {}
+  /** `make`: a square's cells as they are now; null while they are not known yet (nothing is in it, and no one gets in). `solids`: what stands on them besides. `waterY`: where water stands on it: whatever is dug lower fills with it (0: it has none). */
+  constructor(private make: (c: number) => Uint16Array | null = () => new Uint16Array(CHUNK_CELLS), private solids: Solids | null = null, readonly waterY = 0) {}
 
   /** A square's own cells, made if they are not yet: inChunk says which is which. */
   chunk(c: number) {
@@ -116,9 +168,9 @@ export class Grid {
   /** The parked cars that reach into the box from (x0, z0) to (x1, z1), or nearly. */
   carsNear(x0: number, z0: number, x1 = x0, z1 = z0): ParkedCar[] {
     const near: ParkedCar[] = []
-    for (let i = Math.max(0, Math.floor((x0 - CAR_FAR) / CHUNK)); i <= Math.min(CHUNKS - 1, Math.floor((x1 + CAR_FAR) / CHUNK)); i++)
-      for (let k = Math.max(0, Math.floor((z0 - CAR_FAR) / CHUNK)); k <= Math.min(CHUNKS - 1, Math.floor((z1 + CAR_FAR) / CHUNK)); k++)
-        for (const car of this.carsOf(i * CHUNKS + k)) if (car.x > x0 - CAR_FAR && car.x < x1 + CAR_FAR && car.z > z0 - CAR_FAR && car.z < z1 + CAR_FAR) near.push(car)
+    for (let x = Math.floor((x0 - CAR_FAR) / CHUNK) * CHUNK; x <= x1 + CAR_FAR; x += CHUNK)
+      for (let z = Math.floor((z0 - CAR_FAR) / CHUNK) * CHUNK; z <= z1 + CAR_FAR; z += CHUNK)
+        if (isLand(x, z)) for (const car of this.carsOf(chunkOf(x, z))) if (car.x > x0 - CAR_FAR && car.x < x1 + CAR_FAR && car.z > z0 - CAR_FAR && car.z < z1 + CAR_FAR) near.push(car)
     return near
   }
 
@@ -176,10 +228,10 @@ export class Grid {
   /** Whether anything solid is in the box from (x0, y0, z0) to (x1, y1, z1). The area's edge is a wall. */
   isBlocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
     const e = 1e-4
-    if (x0 < 0 || z0 < 0 || (x1 > SIZE && x0 < ROOMS_X) || z1 > SIZE || y0 < 0) return true
+    if (y0 < 0) return true
     for (let x = Math.floor(x0 + e); x <= Math.floor(x1 - e); x++)
       for (let z = Math.floor(z0 + e); z <= Math.floor(z1 - e); z++) {
-        const cells = this.chunk(chunkOf(x, z))
+        const cells = isSomewhere(x, z) && this.chunk(chunkOf(x, z))
         if (!cells) return true
         const column = inChunk(x, 0, z)
         for (let y = Math.floor(y0 + e); y <= Math.min(HEIGHT - 1, Math.floor(y1 - e)); y++) {

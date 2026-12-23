@@ -6,7 +6,7 @@
 // However many explosions there are, there is no more to keep, and no pit is deeper than PIT_MOST.
 
 import { slopeAt, type FineSquare } from './fine'
-import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, WATER_Y } from './grid'
+import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside } from './grid'
 import { cellOf, heightOf, isCar, isMaterial, isPlant, isTree, kindOf, toneOf } from './kinds'
 import { noise, type Land } from './land'
 
@@ -17,8 +17,8 @@ export const SIDE_N = CHUNK * POINTS + 1
 const PARTS = 64
 /** The deepest a pit is ever, in all (m). */
 export const PIT_MOST = 1.25
-/** Over the water, so that no pit fills. */
-const PIT_LOWEST_Y = WATER_Y + 0.2
+/** No pit goes through what the land lies on. */
+const PIT_LOWEST_Y = 0.5
 /** How much deeper more explosions make a pit than one does. */
 const AGAIN_TIMES = 1.6
 /** How high the earth is thrown up round a pit, for its depth; how wide that is, and how far the dust goes, for its radius. */

@@ -2,22 +2,23 @@
 """
 The lanes the cars of Weat drive (src/weat/traffic.ts), out of OpenStreetMap: src/weat/lanes.json.
 
-  python scripts/weat_lanes.py <folder>   (that weat-map.py fetched into)
+  python scripts/weat_lanes.py <folder…>   (those that weat-map.py fetched into, of every part of the land)
 
 Each street's lanes lie where they are painted (weat-map.py), one after another where it goes on, and joined by a curve
 where they turn into another. A lane that leads nowhere but to a street's end is left out: those that are left all lead
-on, or out of the area. Where cars are parked in a lane, it goes by them.
+on, or out of the land. Where cars are parked in a lane, it goes by them.
 """
 import gzip, importlib, json, math, os, struct, sys
 from collections import defaultdict
 sys.path.insert(0, os.path.dirname(__file__))
 wm = importlib.import_module('weat-map')
-SIZE = wm.SIZE
-KINDS = {**wm.WIDE, 'secondary_link': 4.6}
+KINDS = {**wm.WIDE, **wm.WIDE_FAR}
+LANES = {**wm.LANES, **wm.LANES_FAR}
+wm.WIDE, wm.LANES = KINDS, LANES
 # How far from the area's edge they begin and end (m), and how fast they are driven (m/s): so much of what the signs allow.
 EDGE = 4
 OF_SIGNED = 0.72
-SIGNED = {'primary': 40, 'secondary': 30, 'tertiary': 25, 'unclassified': 25, 'residential': 20}
+SIGNED = {'motorway': 65, 'trunk': 45, 'primary': 40, 'secondary': 30, 'tertiary': 25, 'unclassified': 25, 'residential': 20}
 MPH = 0.44704
 # A turn is driven so that it presses no harder than this (m/s²).
 PRESS = 4.2
@@ -28,8 +29,11 @@ ASIDE = 9
 
 def parked():
     """The middles of the cars parked on the land as it is (public/weat)."""
-    land = json.load(open(os.path.join(wm.ROOT, 'src/weat/land.json')))['file']
-    b = gzip.open(os.path.join(wm.ROOT, 'public/weat', land)).read()
+    land = json.load(open(os.path.join(wm.ROOT, 'src/weat/land.json')))
+    return [car for part in [dict(x=0, z=0, file=land['file']), *land['parts']] for car in parked_in(**part)]
+
+def parked_in(x, z, file, roads=None):
+    b = gzip.open(os.path.join(wm.ROOT, 'public/weat', file)).read()
     n = 64 * 64
     at = 4 + struct.unpack_from('<I', b)[0] + n
     ends = struct.unpack_from(f'<{n + 1}I', b, at)
@@ -45,7 +49,7 @@ def parked():
                 here = []
                 for _ in range(runs):
                     here.append((b[i + 1] | b[i + 2] << 8) & 63); i += 3
-            if 54 in here: cars.append((c // 64 * 16 + column // 16 + 0.5, c % 64 * 16 + column % 16 + 0.5))
+            if 54 in here: cars.append((x + c // 64 * 16 + column // 16 + 0.5, z + c % 64 * 16 + column % 16 + 0.5))
     return cars
 
 def past(line, cars):
@@ -54,6 +58,8 @@ def past(line, cars):
     n = max(2, math.ceil(l))
     dots = [along(line, l * k / n) for k in range(n + 1)]
     need = [0.0] * (n + 1)
+    (x0, x1), (z0, z1) = ((min(v) - 6, max(v) + 6) for v in zip(*line))
+    cars = [c for c in cars if x0 < c[0] < x1 and z0 < c[1] < z1]
     for k, (x, z) in enumerate(dots):
         (ax, az), (bx, bz) = dots[max(0, k - 1)], dots[min(n, k + 1)]
         d = math.hypot(bx - ax, bz - az) or 1
@@ -82,7 +88,7 @@ def lanes_of(t):
     k = t['highway']
     w = KINDS[k]
     one = t.get('oneway') == 'yes'
-    n = int(t.get('lanes') or (1 if one and k != 'primary' else wm.LANES.get(k, 1)))
+    n = int(t.get('lanes') or (1 if one and k not in ('primary', 'trunk', 'motorway') else LANES.get(k, 1)))
     at = [(i + 0.5 - n / 2) * w for i in range(n)]
     if one: return at, []
     ahead = int(t.get('lanes:forward') or (n - int(t['lanes:backward']) if t.get('lanes:backward') else n // 2)) if n > 1 else 1
@@ -135,8 +141,10 @@ def curve(a, da, b, db):
         out.append(tuple(sum(k * p[j] for k, p in zip(q, (a, c, d, b))) for j in (0, 1)))
     return out
 
-def make(folder):
-    ways, _, _ = wm.read_map(folder)
+def make(*folders):
+    from shapely.geometry import Point
+    from shapely.prepared import prep
+    ways, _, _ = wm.read_map(*folders)
     key = lambda p: (round(p[0], 2), round(p[1], 2))
     roads = [(t, list(g.coords)) for t, g, _ in ways if t.get('highway') in KINDS and not t.get('tunnel')]
     met = defaultdict(int)
@@ -162,7 +170,7 @@ def make(folder):
             u, q = links[j]
             other = way_at(q, key(q[-1]) == node)
             s = abs(math.sin(turn_of(mine, other)))
-            if s > 0.4: most = max(most, wm.width_of({**u, 'highway': 'primary_link' if u['highway'] == 'secondary_link' else u['highway']}) / 2 + 3)
+            if s > 0.4: most = max(most, wm.width_of(u) / 2 + 3)
         return most
     lanes, starts, stops = [], defaultdict(list), defaultdict(list)
     for i, (t, p) in enumerate(links):
@@ -209,7 +217,8 @@ def make(folder):
                 a['to'].append(len(lanes))
                 lanes.append(dict(at=at, to=[j], v=v, isTurn=True))
     # Only what is in the area: a lane that comes in from beyond it begins at its edge.
-    inside = lambda p: EDGE < p[0] < SIZE - EDGE and EDGE < p[1] < SIZE - EDGE
+    land = prep(wm.whole_land().buffer(-EDGE, join_style='mitre'))
+    inside = lambda p: land.contains(Point(p))
     out = []
     for i, a in enumerate(lanes):
         l = length(a['at'])
@@ -217,7 +226,11 @@ def make(folder):
         dots = [along(a['at'], l * k / n) for k in range(n + 1)]
         run = [k for k, p in enumerate(dots) if inside(p)]
         if not run: a['at'] = None; continue
-        # (None of them comes in and goes out twice.)
+        # (Of one that comes in and goes out more than once, the longest of it.)
+        runs, begin = [], 0
+        for k in range(1, len(run) + 1):
+            if k == len(run) or run[k] != run[k - 1] + 1: runs.append(run[begin:k]); begin = k
+        run = max(runs, key=len)
         a['isIn'], a['isOut'] = run[0] > 0, run[-1] < n
         if a['isIn'] or a['isOut']: a['at'] = cut(a['at'], l * run[0] / n, l * run[-1] / n)
         if a['isOut']: a['to'] = []
@@ -250,5 +263,5 @@ def make(folder):
     print({k: round(v) for k, v in names.items()})
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2: sys.exit(__doc__)
-    make(sys.argv[1])
+    if len(sys.argv) < 2: sys.exit(__doc__)
+    make(*sys.argv[1:])

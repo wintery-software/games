@@ -1,7 +1,7 @@
 // The ways into the buildings that have a room behind them (rooms.ts), as the land is drawn: found anew in each make of
 // it, so a building drawn again keeps its room.
 
-import { CHUNK, CHUNKS, cornerOf, type Grid, HEIGHT } from './grid'
+import { cornerOf, type Grid, HEIGHT, squaresIn } from './grid'
 import type { Land } from './land'
 import { boundsOfArea, isInArea } from './places'
 import type { GateKind } from './passage'
@@ -30,19 +30,17 @@ export function doorsOf(land: Land, places: readonly Place[]): Door[] {
     const bounds = place.area && boundsOfArea(place.area)
     if (!bounds) return told
     const by: string[] = place.by ?? ['door']
-    const [x0, z0, x1, z1] = bounds.map((v, i) => Math.min(CHUNKS - 1, Math.max(0, Math.floor((v + (i < 2 ? -1 : 1)) / CHUNK))))
-    for (let cx = x0; cx <= x1; cx++)
-      for (let cz = z0; cz <= z1; cz++) {
-        const c = cx * CHUNKS + cz
-        const [ox, oz] = cornerOf(c)
-        for (const p of land.fineOf(c)?.pieces ?? []) {
-          if (p.isElsewhere || !by.includes(p.kind)) continue
-          const w = Math.hypot(p.bx - p.ax, p.bz - p.az)
-          const [nx, nz] = [-(p.bz - p.az) / w, (p.bx - p.ax) / w]
-          const [x, z] = [ox + (p.ax + p.bx) / 2, oz + (p.az + p.bz) / 2]
-          if (isInArea(place.area!, x - nx, z - nz)) told.push({ place: place.id, kind: p.kind === 'door' ? 'pull' : 'shutter', x, y: p.y, z, nx, nz, w, h: p.h })
-        }
+    const [x0, z0, x1, z1] = bounds
+    for (const c of squaresIn(x0 - 1, z0 - 1, x1 + 1, z1 + 1)) {
+      const [ox, oz] = cornerOf(c)
+      for (const p of land.fineOf(c)?.pieces ?? []) {
+        if (p.isElsewhere || !by.includes(p.kind)) continue
+        const w = Math.hypot(p.bx - p.ax, p.bz - p.az)
+        const [nx, nz] = [-(p.bz - p.az) / w, (p.bx - p.ax) / w]
+        const [x, z] = [ox + (p.ax + p.bx) / 2, oz + (p.az + p.bz) / 2]
+        if (isInArea(place.area!, x - nx, z - nz)) told.push({ place: place.id, kind: p.kind === 'door' ? 'pull' : 'shutter', x, y: p.y, z, nx, nz, w, h: p.h })
       }
+    }
     return told
   })
 }

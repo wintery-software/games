@@ -2,7 +2,7 @@
 // ground as it did over the old, and what they dug out of the ground, or of what is there still, is dug again.
 
 import type { Kept, Tablet } from './game'
-import { CHUNK, CHUNK_CELLS, chunkOf, cornerOf, Grid, HEIGHT, packChunk, SIZE, unpackChunk } from './grid'
+import { CHUNK, CHUNK_CELLS, chunkOf, columnAt, columnOf, cornerOf, Grid, HEIGHT, isLand, packChunk, unpackChunk } from './grid'
 import { isMaterial, kindOf } from './kinds'
 
 type Cells = (c: number) => Uint16Array
@@ -22,7 +22,7 @@ export function carry(kept: Kept, was: Cells, is: Cells, id: string, nobody: str
   // (As the ground lies before anything is dug of it: the next cell down of a hole is as far off as its first.)
   const found = new Map<number, number>()
   const shiftAt = (x: number, z: number) => {
-    const column = x * SIZE + z
+    const column = columnOf(x, z)
     const d = found.get(column) ?? groundAt(now, x, z) - groundAt(old, x, z)
     found.set(column, d)
     return Math.abs(d) > SHIFT_MOST ? 0 : d
@@ -30,7 +30,7 @@ export function carry(kept: Kept, was: Cells, is: Cells, id: string, nobody: str
   const puts = new Map<number, [y: number, cell: number][]>()
   const changed = new Set<number>()
   const set = (x: number, y: number, z: number, cell: number) => {
-    if (y < 0 || y >= HEIGHT) return
+    if (y < 0 || y >= HEIGHT || !isLand(x, z)) return
     now.set(x, y, z, cell)
     changed.add(chunkOf(x, z))
   }
@@ -43,7 +43,7 @@ export function carry(kept: Kept, was: Cells, is: Cells, id: string, nobody: str
       if (before[i] === after[i]) continue
       const [x, y, z] = [x0 + Math.floor(i / HEIGHT / CHUNK), i % HEIGHT, z0 + (Math.floor(i / HEIGHT) % CHUNK)]
       if (after[i]) {
-        const column = x * SIZE + z
+        const column = columnOf(x, z)
         puts.set(column, [...(puts.get(column) ?? []), [y, after[i]]])
       } else {
         const to = y + shiftAt(x, z)
@@ -57,18 +57,24 @@ export function carry(kept: Kept, was: Cells, is: Cells, id: string, nobody: str
     if (shifts.has(first)) continue
     const all = [first]
     const seen = new Set(all)
-    for (const at of all) for (const by of [1, -1, SIZE, -SIZE]) if (puts.has(at + by) && !seen.has(at + by)) seen.add(at + by), all.push(at + by)
-    const each = all.map((at) => shiftAt(Math.floor(at / SIZE), at % SIZE)).sort((a, b) => a - b)
+    for (const at of all) {
+      const [x, z] = columnAt(at)
+      for (const next of [columnOf(x + 1, z), columnOf(x - 1, z), columnOf(x, z + 1), columnOf(x, z - 1)]) if (puts.has(next) && !seen.has(next)) seen.add(next), all.push(next)
+    }
+    const each = all.map((at) => shiftAt(...columnAt(at))).sort((a, b) => a - b)
     for (const at of all) shifts.set(at, each[each.length >> 1])
   }
-  for (const [at, cells] of puts) for (const [y, cell] of cells) set(Math.floor(at / SIZE), y + shifts.get(at)!, at % SIZE, cell)
+  for (const [at, cells] of puts) {
+    const [x, z] = columnAt(at)
+    for (const [y, cell] of cells) set(x, y + shifts.get(at)!, z, cell)
+  }
 
   const carried: Kept = { meta: { ...(kept.meta as object), land: id } }
   for (const c of changed) carried[`chunk:${c}`] = packChunk(now.chunk(c)!)
   for (const [key, value] of Object.entries(kept)) {
     if (!key.startsWith('tablet:') || (value as Tablet).ownerId === nobody) continue
     const t = structuredClone(value as Tablet)
-    const by = shifts.get(t.x * SIZE + t.z) ?? shiftAt(t.x, t.z)
+    const by = shifts.get(columnOf(t.x, t.z)) ?? shiftAt(t.x, t.z)
     t.y += by
     if (t.body) t.body.y += by
     carried[key] = t
