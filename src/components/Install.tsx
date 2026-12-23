@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { AddSquareIcon, Download04Icon, Menu01Icon, MoreHorizontalIcon, Share03Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-
+import { isInstalled } from '@/components/installed'
 import { GlassButton, GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/kit'
 
 // Putting the site on the home screen as an app of its own (public/manifest.webmanifest, sw.js).
@@ -34,7 +34,7 @@ type Way = 'ask' | 'iphone' | 'ipad' | 'mac' | 'chrome-ios'
  * Sonoma or later, which has "Add to Dock".
  */
 function wayHere(): { way: Way; safari: number } | null {
-  if (matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || (navigator as { standalone?: boolean }).standalone) return null
+  if (isInstalled()) return null
   if (offer()) return { way: 'ask', safari: 0 }
   const ua = navigator.userAgent
   if (/CriOS\//.test(ua) && /iPhone|iPad|iPod/.test(ua)) return { way: 'chrome-ios', safari: 0 }

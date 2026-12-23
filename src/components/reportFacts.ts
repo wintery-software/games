@@ -2,6 +2,7 @@
 // when it is sent. How smoothly the page drew, how the player has been playing and the page's last errors are
 // watched while a game is shown (`watchGame`, GameBase), so that they tell of the game, not of the report's dialog.
 
+import { isInstalled } from '@/components/installed'
 import { glassOn } from '@/components/look'
 import { isLandscapePhone } from '@/components/layout'
 import { settingsNow } from '@/components/useSettings'
@@ -139,7 +140,7 @@ async function device() {
     viewport: { w: innerWidth, h: innerHeight },
     orientation: screen.orientation?.type ?? null,
     isLandscapePhone: isLandscapePhone(),
-    isInstalled: matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    isInstalled: isInstalled(),
     touchPoints: navigator.maxTouchPoints,
     pointer: matchMedia('(pointer: coarse)').matches ? 'coarse' : 'fine',
     canHover: matchMedia('(hover: hover)').matches,

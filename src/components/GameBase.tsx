@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
-import { ArrowLeft01Icon, Logout01Icon, MessageQuestionIcon, Settings01Icon, Share03Icon, UserIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, Logout01Icon, MessageQuestionIcon, Refresh01Icon, Settings01Icon, Share03Icon, UserIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { BarBack, BarEnd, BarMiddle, BarStart } from '@/components/Bar'
@@ -12,6 +12,7 @@ import ReportProblem, { type ReportPlace, screenFacts } from '@/components/Repor
 import { watchGame } from '@/components/reportFacts'
 import { go, held, SCREENS, screenOf } from '@/components/nav'
 import NewVersion, { type RefreshWhen } from '@/components/NewVersion'
+import RefreshDialog, { useRefreshPage } from '@/components/RefreshPage'
 import SettingsPanel, { type SettingsSection } from '@/components/SettingsPanel'
 import { AccountSettings, SoundSettings } from '@/components/SettingsRows'
 import { share } from '@/components/share'
@@ -145,6 +146,7 @@ export default function GameBase({
     if (statusBelow?.current) ro.observe(statusBelow.current)
     return () => ro.disconnect()
   }, [statusBelow])
+  const refreshWhen = refresh ?? { isBusy: () => !!held() || (!!inGame && !inGame.away) }
   return (
     <>
       <div ref={barProbe} aria-hidden className="pointer-events-none invisible fixed top-[env(safe-area-inset-top,0px)] left-0 h-[calc(var(--bar)-env(safe-area-inset-top,0px))] w-0" />
@@ -156,7 +158,7 @@ export default function GameBase({
         )}
       </GlassToaster>
       {children}
-      <NewVersion when={refresh ?? { isBusy: () => !!held() || (!!inGame && !inGame.away) }} at={at} onShown={setIsNewVersionShown} />
+      <NewVersion when={refreshWhen} at={at} onShown={setIsNewVersionShown} />
       {topLeft && <BarStart>{form(topLeft)}</BarStart>}
       {top && <BarMiddle>{form(top)}</BarMiddle>}
       {(bottomLeft || bottom || bottomRight) &&
@@ -179,6 +181,7 @@ export default function GameBase({
           isClosed={isFootHidden}
           onCover={onCover}
           onQuit={isBackInMenu ? (inGame?.quit ?? (() => go(parent))) : undefined}
+          refresh={refreshWhen}
           report={report}
           game={() => ({ ...screenFacts(screenOf(location.pathname) ?? location.pathname), room: room?.code ?? null, isInGame: !!inGame, url: location.pathname + location.search, sinceLoadS: Math.round(performance.now() / 1000) })}
         >
@@ -322,7 +325,7 @@ function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boole
 
 /**
  * The settings menu: the player's settings every game shares, then the game's own (`children`), then 遇到问题 (only
- * one signed in may report a problem, worker/reports.ts) and the account's.
+ * one signed in may report a problem, worker/reports.ts), 刷新 (where the site runs as an app, RefreshPage.tsx) and the account's.
  */
 function SettingsMenu({
   music,
@@ -330,6 +333,7 @@ function SettingsMenu({
   isClosed,
   onCover,
   onQuit,
+  refresh,
   report,
   game,
   children,
@@ -341,6 +345,7 @@ function SettingsMenu({
   onCover?: (open: boolean) => void
   /** The way out of a game whose bar has none. */
   onQuit?: () => void
+  refresh: RefreshWhen
   report?: ReportPlace
   game: () => Record<string, unknown>
   children?: ReactNode
@@ -350,6 +355,7 @@ function SettingsMenu({
   const { user } = useAccount()
   const [renaming, setRenaming] = useState(false)
   const [reporting, setReporting] = useState(false)
+  const { ask: onRefresh, dialog: refreshDialog } = useRefreshPage(refresh)
   const sideways = useLandscapePhone()
   const [isOpen, setIsOpen] = useState(false)
   const cover = (is: boolean) => {
@@ -377,6 +383,7 @@ function SettingsMenu({
             ]}
             deeds={[
               ...(user ? [{ key: 'report', name: '遇到问题', icon: MessageQuestionIcon, onSelect: () => setReporting(true) }] : []),
+              ...(onRefresh ? [{ key: 'refresh', name: '刷新', icon: Refresh01Icon, onSelect: onRefresh }] : []),
               ...(onQuit ? [{ key: 'quit', name: '退出游戏', icon: Logout01Icon, isDestructive: true, onSelect: onQuit }] : []),
             ]}
           />
@@ -415,12 +422,19 @@ function SettingsMenu({
                 </GlassMenuItem>
               </>
             )}
+            {(user || onRefresh) && <GlassMenuSeparator />}
+            {user && (
+              <GlassMenuItem value="report" onSelect={() => setReporting(true)}>
+                遇到问题
+              </GlassMenuItem>
+            )}
+            {onRefresh && (
+              <GlassMenuItem value="refresh" onSelect={onRefresh}>
+                刷新
+              </GlassMenuItem>
+            )}
             {user && (
               <>
-                <GlassMenuSeparator />
-                <GlassMenuItem value="report" onSelect={() => setReporting(true)}>
-                  遇到问题
-                </GlassMenuItem>
                 <GlassMenuSeparator />
                 <GlassMenuGroup>
                   <GlassMenuLabel>{user.name}</GlassMenuLabel>
@@ -436,6 +450,7 @@ function SettingsMenu({
           </GlassMenuContent>
         </GlassMenu>
       )}
+      <RefreshDialog {...refreshDialog} onCover={onCover} />
       {user && (
         <ReportProblem
           open={reporting}
