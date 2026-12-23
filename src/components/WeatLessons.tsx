@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { ArrowExpand01Icon, Backpack01Icon, BubbleChatIcon, Cancel01Icon, Cursor01Icon, Touch05Icon } from '@hugeicons/core-free-icons'
+import { ArrowExpand01Icon, BubbleChatIcon, Cancel01Icon, Cursor01Icon, Touch05Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -12,6 +12,7 @@ import { useLandscapePhone } from '@/components/layout'
 import { useSettings } from '@/components/useSettings'
 import { Keyed } from '@/components/WeatKey'
 import { Needle } from '@/components/WeatMap'
+import { MenuPicture } from '@/components/WeatMenu'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
 import { CHANNEL_NAMES, CHANNELS } from '@/weat/chat'
 import { type GearKind, gunAt, HAND_SLOTS, type Stack } from '@/weat/gear'
@@ -140,7 +141,11 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
               {has('chat') && shown.chat === null && button('chat', BubbleChatIcon)}
               {has('stick') && <Stick at={shown.stick} />}
               <span className="flex-1" />
-              {has('bag') && !shown.panel && button('bag', Backpack01Icon)}
+              {has('bag') && !shown.panel && (
+                <span data-place="bag" className={cn(BUTTON, shown.pressed === 'bag' && BUTTON_PRESSED)}>
+                  <MenuPicture of="pack" />
+                </span>
+              )}
               {/* (The game's too are there only at the wheel.) */}
               {has('car') && shown.isDriving && button('getOut', PAD_BUTTONS.getOut.icon)}
               {has('car') && shown.isDriving && button('brake', PAD_BUTTONS.brake.icon)}
