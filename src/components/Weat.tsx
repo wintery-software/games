@@ -202,9 +202,9 @@ function Game() {
         },
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
         using: setUsing,
-        moved: (isDark) => {
+        moved: (isDark, inMs = 0) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
-          dark.current?.animate([{ opacity: 1 }, { opacity: isDark ? 1 : 0 }], { duration: isDark ? 0 : DAWN_MS, easing: 'ease-out', fill: 'forwards' })
+          dark.current?.animate([{ opacity: isDark && inMs ? 0 : 1 }, { opacity: isDark ? 1 : 0 }], { duration: isDark ? inMs : DAWN_MS, easing: isDark ? 'ease-in' : 'ease-out', fill: 'forwards' })
         },
         // (With every frame: written to the bar itself.)
         loading: (share, trouble) => {

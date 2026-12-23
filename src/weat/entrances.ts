@@ -8,6 +8,7 @@ import type { Door } from './doors'
 import { drawBox, drawPiece, drawSlope, type Face, type FineSquare, openingOf, type Tone } from './fine'
 import { CHUNK, CHUNKS, Grid, HEIGHT } from './grid'
 import type { Land } from './land'
+import { Gate, type Frame, type GateLook } from './gateModel'
 import { Builder } from './model'
 import { weatTuning } from './tuning'
 
@@ -21,9 +22,11 @@ const GATE_D = 0.95
 const HALL_LEAST_D = 0.26
 /** Where a hall's own sides begin, behind the glass of its leaves. */
 const SIDE_D = 0.18
-/** How high what is seen of a hall is where no way in is drawn, or a shutter has gone up. */
+/** How high what is seen of a hall is where no way in is drawn. */
 const OPEN_H = 2.1
-const SHUTTER_UP = 1.9
+/** How far behind the wall's face what opens in it stands: a door's leaves, and a shutter (m). */
+const LEAVES_D = 0.2
+const SHUTTER_D: Partial<Record<Piece['kind'], number>> = { gate: 0.3, garage: 0.3, dock: 0.2 }
 /** Laid so far over what it lights (m). */
 const OVER = 0.012
 /** The land's tones that letters over a door are in (weat_block.py, weat_costco.py), and what they shine in. */
@@ -35,8 +38,8 @@ const [WALL, FLOOR, LAMP, GLASS] = ['#ffc27a', '#c98f58', '#fff3d6', '#ffd292']
 /** Where a door's light comes from: over the middle of its foot, the way it faces, and how wide it is. */
 export type Shine = { x: number; y: number; z: number; nx: number; nz: number; w: number }
 
-/** What is lit of the land's doors, as one model, and where their light falls from. */
-export function entranceModel(land: Land, doors: readonly Door[]): { model: Builder; shines: Shine[] } {
+/** What is lit of the land's doors, as one model, where their light falls from, and what opens in each. */
+export function entranceModel(land: Land, doors: readonly Door[]): { model: Builder; shines: Shine[]; frames: Frame[] } {
   const model = new Builder(7)
   const grid = new Grid(land.chunk)
   const known = new Map<number, FineSquare | null>()
@@ -57,6 +60,7 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
     model.faces(c, [0, 1, 2, 0, 2, 3].flatMap(corner), [0, 1, 2, 3, 4, 5].flatMap(() => n), glow)
   }
   const shines: Shine[] = []
+  const frames: Frame[] = []
 
   for (const d of doors) {
     const squares = squaresAt(d)
@@ -77,31 +81,25 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
       const n = [-vz, 0, vx]
       const at = (u: number, v: number, o: number) => [x0 + p.ax + vx * u + n[0] * o, p.y + v, z0 + p.az + vz * u + n[2] * o]
       const front = (c: string, glow: number, a: number, b: number, v0: number, v1: number, o: number) => quad(c, glow, [...at(a, v0, o), ...at(b, v0, o), ...at(b, v1, o), ...at(a, v1, o)], n)
-      if (p.kind === 'garage' || p.kind === 'dock') {
-        // (Its shutter stands half up.)
-        const o = (p.kind === 'garage' ? -0.3 : -0.2) + OVER
-        const up = Math.min(top - 0.2, foot + SHUTTER_UP)
-        front(WALL, 1, from, to, foot, up, o)
-        front(LAMP, 1.8, from + 0.3, to - 0.3, up - 0.3, up - 0.16, o + OVER)
-        front('#5b5e62', 0, from, to, up, up + 0.14, o + OVER)
-      } else {
-        const isGate = p.kind === 'gate'
-        const deep = -clear(at, from, to, top, isGate ? GATE_D : HALL_D)
-        const k = isGate ? 0.75 : 1
-        front(WALL, k, from, to, 0, top, deep)
-        const lamps = isGate ? Math.max(1, Math.round((to - from) / 2.6)) : 1
-        const each = (to - from) / lamps
-        for (let i = 0; i < lamps; i++) front(LAMP, 2, from + each * (i + 0.2), from + each * (i + 0.8), top - 0.3, top - 0.16, deep + OVER)
-        quad(FLOOR, k * 0.5, [...at(from, 0.03, -0.05), ...at(to, 0.03, -0.05), ...at(to, 0.03, deep), ...at(from, 0.03, deep)], [0, 1, 0])
-        for (const [u, way] of [[from + OVER, 1], [to - OVER, -1]] as const) {
-          const [a, b] = way > 0 ? [-SIDE_D, deep] : [deep, -SIDE_D]
-          quad(WALL, k * 0.7, [...at(u, 0, a), ...at(u, 0, b), ...at(u, top, b), ...at(u, top, a)], [vx * way, 0, vz * way])
-        }
-        if (!isGate) {
-          // The glass round it, and beside it where the same glass goes on.
-          const meets = (q: Piece, qx: number, qz: number) => [[q.ax, q.az, p.bx, p.bz], [q.bx, q.bz, p.ax, p.az]].some(([a, b, c, e]) => Math.hypot(qx + a - x0 - c, qz + b - z0 - e) < 0.15)
-          for (const s of squares) for (const q of s.fine.pieces) if (!q.isElsewhere && (q === p || (q.kind === 'glass' && q.y === p.y && meets(q, s.x0, s.z0)))) drawPiece((c, m, t, _, variant) => t === land.trims.glass && quad(GLASS, 0.55 + variant * 0.09, c.map((v, i) => v + m[i % 3] * OVER), m), q, land.tones, land.trims, s.x0, s.z0)
-        }
+      const back = SHUTTER_D[p.kind] ?? LEAVES_D
+      const [x, , z] = at((from + to) / 2, 0, -back)
+      frames.push({ x, y: p.y + foot, z, turn: Math.atan2(n[0], n[2]), w: to - from, h: top - foot, rise: foot, kind: d.kind })
+      const isGate = p.kind !== 'door'
+      const deep = -Math.max(back + 0.04, clear(at, from, to, top, isGate ? GATE_D : HALL_D))
+      const k = isGate ? 0.75 : 1
+      front(WALL, k, from, to, foot, top, deep)
+      const lamps = isGate ? Math.max(1, Math.round((to - from) / 2.6)) : 1
+      const each = (to - from) / lamps
+      for (let i = 0; i < lamps; i++) front(LAMP, 2, from + each * (i + 0.2), from + each * (i + 0.8), top - 0.3, top - 0.16, deep + OVER)
+      quad(FLOOR, k * 0.5, [...at(from, foot + 0.03, -0.05), ...at(to, foot + 0.03, -0.05), ...at(to, foot + 0.03, deep), ...at(from, foot + 0.03, deep)], [0, 1, 0])
+      for (const [u, way] of [[from + OVER, 1], [to - OVER, -1]] as const) {
+        const [a, b] = way > 0 ? [-SIDE_D, deep] : [deep, -SIDE_D]
+        quad(WALL, k * 0.7, [...at(u, foot, a), ...at(u, foot, b), ...at(u, top, b), ...at(u, top, a)], [vx * way, 0, vz * way])
+      }
+      if (!isGate) {
+        // The glass round it, and beside it where the same glass goes on.
+        const meets = (q: Piece, qx: number, qz: number) => [[q.ax, q.az, p.bx, p.bz], [q.bx, q.bz, p.ax, p.az]].some(([a, b, c, e]) => Math.hypot(qx + a - x0 - c, qz + b - z0 - e) < 0.15)
+        for (const s of squares) for (const q of s.fine.pieces) if (!q.isElsewhere && (q === p || (q.kind === 'glass' && q.y === p.y && meets(q, s.x0, s.z0)))) drawPiece((c, m, t, _, variant) => t === land.trims.glass && quad(GLASS, 0.55 + variant * 0.09, c.map((v, i) => v + m[i % 3] * OVER), m), q, land.tones, land.trims, s.x0, s.z0)
       }
     } else {
       // No way in is drawn there: one in the wall's face, in a frame.
@@ -113,6 +111,8 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
       front('#303338', 0, -half - 0.1, half + 0.1, 0, OPEN_H + 0.1, 0)
       front(WALL, 1, -half, half, 0.02, OPEN_H, OVER)
       front(LAMP, 2, -half * 0.6, half * 0.6, OPEN_H - 0.3, OPEN_H - 0.16, OVER * 2)
+      const out = face + 0.05
+      frames.push({ x: d.x + d.nx * out, y, z: d.z + d.nz * out, turn: Math.atan2(d.nx, d.nz), w: half * 2, h: OPEN_H, rise: 0, kind: d.kind })
     }
     shine(d, y, squares)
     shines.push({ x: d.x, y, z: d.z, nx: d.nx, nz: d.nz, w: d.w })
@@ -163,7 +163,7 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
       for (const p of all) p.draw((at, n) => quad(SIGN_TONES[p.hex], 1, at.map((v, i) => v + n[i % 3] * OVER), n))
     }
   }
-  return { model, shines }
+  return { model, shines, frames }
 }
 
 /** So many doors, the nearest, light the ground before them; one is chosen no farther off than this, and grows dim toward it and toward the next to be chosen (m). */
@@ -179,6 +179,8 @@ export class Entrances {
   readonly lights: T.SpotLight[]
   private mesh: T.Mesh | null = null
   private shines: Shine[] = []
+  /** What opens in each door, as in the list of them. */
+  gates: Gate[] = []
 
   constructor(isPhone: boolean) {
     this.lights = Array.from({ length: isPhone ? LIGHTS_ON_PHONE : LIGHTS }, () => new T.SpotLight('#ffb45e', 0, REACH, 0.9, 1, 1.2))
@@ -187,7 +189,17 @@ export class Entrances {
   set(land: Land, doors: readonly Door[], material: T.Material, layer: number) {
     this.mesh?.geometry.dispose()
     if (this.mesh) this.group.remove(this.mesh)
-    const { model, shines } = entranceModel(land, doors)
+    for (const g of this.gates) this.group.remove(g.group), g.end()
+    const { model, shines, frames } = entranceModel(land, doors)
+    const hex = ({ color }: Tone) => `#${new T.Color().fromArray(color).getHexString()}`
+    const look: GateLook = { frame: hex(land.trims.frame), slat: hex(land.trims.shutter), glass: GLASS }
+    this.gates = frames.map((f) => new Gate(f, look, (g) => {
+      const mesh = new T.Mesh(g, material)
+      mesh.castShadow = mesh.receiveShadow = true
+      mesh.layers.enable(layer)
+      return mesh
+    }))
+    this.group.add(...this.gates.map((g) => g.group))
     this.shines = shines
     this.mesh = new T.Mesh(model.geometry(), material)
     this.mesh.layers.enable(layer)
@@ -196,6 +208,7 @@ export class Entrances {
   /** As bright as it is (`day`, 1 by day, 0 by night) before the doors nearest to what is looked at; null: no land is seen. */
   light(day: number | null, look: { x: number; z: number }) {
     if (this.mesh) this.mesh.visible = day !== null
+    for (const g of this.gates) g.group.visible = day !== null
     const near = day === null ? [] : this.shines.map((s) => ({ s, far: Math.hypot(s.x - look.x, s.z - look.z) })).sort((a, b) => a.far - b.far)
     const end = Math.min(SEEN, near[this.lights.length]?.far ?? SEEN)
     this.lights.forEach((l, i) => {

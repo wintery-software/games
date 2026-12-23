@@ -464,7 +464,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     return fine.pieces.map((p) => {
       if (p.isElsewhere || p.kind === 'open') return p
       const isWayIn = p.kind === 'door' || p.kind === 'gate'
-      if (isWayIn && !p.isShut) return p
+      if (p.isWayIn || (isWayIn && !p.isShut)) return p
       const [x, z] = [x0 + (p.ax + p.bx) / 2, z0 + (p.az + p.bz) / 2]
       const wide = Math.hypot(p.bx - p.ax, p.bz - p.az)
       const seed = hash(Math.round(x * 8), Math.round(z * 8) + p.y * 57)

@@ -24,7 +24,7 @@ export const tonesFrom = (list: readonly [string, number][]): Tone[] => list.map
 type Patch = { tone: number; isPaint: boolean; at: number[] }
 const PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate', 'panel', 'open', 'ribbon', 'fins', 'dock', 'sash', 'hangar', 'blades'] as const
 /** A storey's height of one bay of a wall: from its left foot to its right one, as it is seen from outside. */
-type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[]; /** A way in that is shut (shut.ts). */ isShut?: boolean; /** What a war has done to it (ruin.ts). */ harm?: WallHarm }
+type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[]; /** A way in that is shut (shut.ts). */ isShut?: boolean; /** A garage or a dock that leads somewhere (shut.ts): its shutter goes up (gateModel.ts), and is not drawn here. */ isWayIn?: boolean; /** What a war has done to it (ruin.ts). */ harm?: WallHarm }
 type Box = { x: number; z: number; y: number; w: number; d: number; h: number; tone: number; turn: number; under: [x: number, y: number, z: number] }
 /** A face that lies as it likes, a roof's slope or a wall under it: its corners (x, y, z, and where in its tile each is), and the cell it is there with. */
 type Slope = { tone: number; under: [x: number, y: number, z: number]; at: number[]; uv: number[] }
@@ -299,7 +299,7 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     // Where lorries are unloaded: a shutter as high over the ground as their floors, and what they back against.
     const { from: a, to: b, top } = openingOf(p)!
     round(a, b, 1.1, top, 0.2)
-    front(a, b, 1.1, top, -0.2, trims.shutter)
+    if (!p.isWayIn) front(a, b, 1.1, top, -0.2, trims.shutter)
     block(a - 0.35, a, 1.1, top + 0.3, 0, 0.3, trims.louvre)
     block(b, b + 0.35, 1.1, top + 0.3, 0, 0.3, trims.louvre)
     block(a - 0.35, b + 0.35, top, top + 0.35, 0, 0.3, trims.louvre)
@@ -378,7 +378,7 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     // A shutter, as high as it may be.
     const { top } = openingOf(p)!
     round(0.1, W - 0.1, 0, top, 0.3)
-    front(0.1, W - 0.1, 0, top, -0.3, trims.shutter)
+    if (!p.isWayIn) front(0.1, W - 0.1, 0, top, -0.3, trims.shutter)
     block(0, W, top, top + 0.25, 0, 0.12, trims.frame)
   } else if (kind === 'gate') {
     // A way in for cars, open all across, a beam over it.

@@ -31,8 +31,9 @@ const ROOM_LEAST_S = 0.5
 /** No one is in it before it is so far open (0 to 1): slower they set out, if need be. */
 const PASSABLE: Record<GateKind, number> = { pull: 0.5, shutter: 0.7 }
 const MOST_S = 1.3
-/** Out of it, they are clear of its leaves this far before it (m). */
-const CLEAR = 1
+/** They are clear of its leaves this far before it, and of where it shuts this far beyond it (m). */
+const CLEAR = 0.98
+const PAST = 0.35
 
 const STEPS = 12
 const smooth = (k: number) => {
@@ -43,6 +44,8 @@ const smooth = (k: number) => {
 export class Passage {
   /** How long it takes, from the first step to the last (s). */
   readonly s: number
+  /** How long it is till they are somewhere else, or may do as they like again: in by it, it has shut behind them (s). */
+  readonly takes: number
   /** Points of their way, evenly far along it, and how long it is (m). */
   private points: At[]
   private far = 0
@@ -86,7 +89,11 @@ export class Passage {
       while (isTooSoon() && s < MOST_S) this.startS = (s = min(MOST_S, s + 0.05)) - this.endS
     }
     this.s = s
-    this.shutsAt = way === 'out' ? this.s * max(0.5, 1 - (hypot(to.x - x, to.z - z) - CLEAR) / max(0.1, this.far)) : way === 'arrive' ? this.s * 0.6 : this.s
+    // (It shuts as soon as they are clear of it.)
+    const clear = this.isRest ? CLEAR : PAST
+    this.shutsAt = s
+    for (let t = s; t > 0 && this.beyond(t) >= clear; t -= 0.02) this.shutsAt = t
+    this.takes = this.isRest ? s : max(s, this.shutsAt + SHUT_S[kind])
   }
   get isRest() {
     return this.way === 'out' || this.way === 'arrive'
@@ -108,6 +115,12 @@ export class Passage {
     const [a, b] = [points[i], points[i + 1]]
     return { x: a.x + (b.x - a.x) * (k - i), z: a.z + (b.z - a.z) * (k - i), facing: atan2(b.x - a.x, b.z - a.z) }
   }
+  /** How far they are past the gate after so long, the way they go (m; less than 0 before it). */
+  beyond(t: number) {
+    const { x, z } = this.at(t)
+    const { gate, way } = this
+    return ((x - gate.x) * gate.nx + (z - gate.z) * gate.nz) * (way === 'in' || way === 'arrive' ? -1 : 1)
+  }
   /** How far it is open after so long, 0 to 1. */
   open(t: number) {
     const { kind } = this.gate
@@ -117,7 +130,7 @@ export class Passage {
     return this.shutsAt
   }
   /** It is shut again, and they are through. */
-  isOver = (t: number) => t >= max(this.s, this.shutsAt + SHUT_S[this.gate.kind])
+  isOver = (t: number) => t >= max(this.takes, this.shutsAt + SHUT_S[this.gate.kind])
 }
 
 export const gateOf = ({ x, z, nx, nz, kind }: Door): Gate => ({ x, z, nx, nz, kind })

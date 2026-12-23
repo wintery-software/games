@@ -122,7 +122,7 @@ export class Indoors {
     if (!door) return
     const plan = planOf(door.place)
     if (plan.isPrivate && !p.flat) return this.host.no(p, '尚未认领住所')
-    this.pass(p, 'in', goIn(gateOf(door), p).s, this.guard(p), this.doors.indexOf(door))
+    this.pass(p, 'in', goIn(gateOf(door), p).takes, this.guard(p), this.doors.indexOf(door))
   }
   /** Whether nothing harms them on a way they begin now. */
   private guard(p: Here) {
@@ -134,7 +134,10 @@ export class Indoors {
   }
   private pass(p: Here, way: Way, s: number, isGuarded: boolean, door?: number) {
     p.passing = { way, until: this.host.time() + s, isGuarded, door }
-    this.host.tell({ t: 'passes', id: p.id, way, ...(way === 'leave' ? { slot: p.inside!.slot } : { door }), from: [round(p.x), round(p.z)] })
+    this.tell(p, way, door)
+  }
+  private tell(p: Here, way: Way, door?: number) {
+    this.host.tell({ t: 'passes', id: p.id, way, ...(p.inside ? { slot: p.inside.slot } : { door }), from: [round(p.x), round(p.z)] })
   }
   /** On with whoever is on their way through a door. */
   turn(p: Here) {
@@ -153,6 +156,7 @@ export class Indoors {
       if (!d) return
       this.put(p, d.place, outOf(this.host.grid(), d) ?? { x: p.x, y: p.y, z: p.z, facing: Math.atan2(d.nx, d.nz) }, undefined, door)
       p.passing = { way: 'arrive', until: time + ARRIVE_MOST_S, isGuarded }
+      this.tell(p, 'arrive')
     } else if (way === 'leave') this.putOut(p, isGuarded)
     else if (way === 'away') this.alight(p, { isGuarded, door })
     if (!isGuarded) p.sparedUntil = Math.min(p.sparedUntil, time)
@@ -194,7 +198,7 @@ export class Indoors {
     const { place, slot } = p.inside
     const plan = planOf(place)
     if (!isLeaving(plan, slot, p, SLACK)) return
-    this.pass(p, 'leave', leaveRoom(roomGate(plan, slot), p).s, this.guard(p))
+    this.pass(p, 'leave', leaveRoom(roomGate(plan, slot), p).takes, this.guard(p))
   }
   private putOut(p: Here, isGuarded: boolean) {
     const { place, out, door } = p.inside!
@@ -209,7 +213,7 @@ export class Indoors {
     p.passing = null
     p.isMoved = true
     const d = this.doors[door ?? -1]
-    if (d) this.pass(p, 'out', comeOut(gateOf(d), p).s, isGuarded, door)
+    if (d) this.pass(p, 'out', comeOut(gateOf(d), p).takes, isGuarded, door)
     if (isGuarded) p.sparedUntil = (p.passing as Passing | null ?? { until: this.host.time() }).until + COME_SPARED_S
   }
   /** They are in it no more, however they went. */

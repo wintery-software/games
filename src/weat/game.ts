@@ -1321,6 +1321,7 @@ export class World {
   private isFloored = (p: Here) => p.under !== null || this.time < p.flooredUntil
   /** A car runs into them: thrown, they are farther on at once than they could walk; and off their feet for `downS`. */
   private ram(p: Here, damage: number, push: { x: number; z: number }, downS: number, cause: Cause = { what: 'car', by: null }) {
+    if (isGuarded(p)) return
     p.budget = BUDGET_MAX * p.pace
     if (downS) p.reload = null
     if (downS) p.flooredUntil = Math.max(p.flooredUntil, this.time + downS)
@@ -1331,7 +1332,7 @@ export class World {
   /** Dragged under a car from now on, or let go of (null) and down for `s` more; whether they are. */
   private pin(id: string, car: number | null, s: number) {
     const p = this.someone(id)
-    if (!p || p.isDown || (car !== null && (p.isSafe || p.heldBy))) return false
+    if (!p || p.isDown || (car !== null && (p.isSafe || p.heldBy || isGuarded(p)))) return false
     p.under = car
     p.flooredUntil = this.time + s
     p.budget = BUDGET_MAX * p.pace

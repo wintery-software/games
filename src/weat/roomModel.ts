@@ -5,6 +5,8 @@
 import type { BathPlace } from './bathModel'
 import type { MirrorPlan } from './mirror'
 import { Builder } from './model'
+import type { Frame } from './gateModel'
+import { roomGate } from './passage'
 import { FLOOR_Y, type Fixture, originOf, type RoomPlan, type Side } from './rooms'
 import { TURN } from './spots'
 import { HOME_LOOK } from './rooms/homeModel'
@@ -43,11 +45,14 @@ const WALL_T = 0.16
 const INNER_H = 1.15
 export const DOOR_H = 2.1
 const BOARD_W = 0.25
-const DOOR = '#7a5638'
+export const DOOR = '#7a5638'
+/** How far behind the wall's face its door hangs; and how deep what is seen beyond it is (m). */
+const DOOR_BACK = 0.06
+const HALL_D = 1.1
 const MAT = '#4b5563'
 
 /** A room's parts: what is always seen, and each outer wall, seen only from inside. */
-export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][]; mirrors: MirrorPlan[]; baths: BathPlace[]; /** Of what there is something to do with, by its id: which points of `inside` are its own, from one to before another; and of a wall, where a part of it hangs there. */ things: Map<string, { own: Points; hung?: { side: Side; own: Points } }> }
+export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][]; mirrors: MirrorPlan[]; baths: BathPlace[]; /** What its door hangs in. */ door: Frame; /** Of what there is something to do with, by its id: which points of `inside` are its own, from one to before another; and of a wall, where a part of it hangs there. */ things: Map<string, { own: Points; hung?: { side: Side; own: Points } }> }
 type Points = readonly [from: number, to: number]
 
 export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
@@ -115,21 +120,26 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
         run(door.at + door.w, long, 0, H)
         run(door.at, door.at + door.w, DOOR_H, H - DOOR_H)
         const at = flip * (door.at + door.w / 2 - long / 2)
-        b.box(door.w, DOOR_H, 0.06, DOOR, at, 0, -WALL_T + 0.03, 0, 0)
+        // (What is beyond its door: the end of a hall.)
+        b.box(door.w + 0.3, DOOR_H + 0.15, 0.05, look.wall, at, 0, -WALL_T - HALL_D, 0, 0)
+        for (const s of [-1, 1]) b.box(0.05, DOOR_H + 0.15, HALL_D, look.wall, at + s * (door.w / 2 + 0.12), 0, -WALL_T - HALL_D / 2, 0, 0)
         for (const s of [-1, 1]) b.box(0.07, DOOR_H + 0.07, WALL_T + 0.04, look.trim, at + s * (door.w / 2 + 0.035), 0, -WALL_T / 2, 0, 0)
         b.box(door.w + 0.14, 0.07, WALL_T + 0.04, look.trim, at, DOOR_H, -WALL_T / 2, 0, 0)
-        b.part('ball', '#d6b25e', at + door.w * 0.38, 1, -WALL_T + 0.1, 0.045)
       })
     })
   }
-  // The mat before the way out: seen when its wall is not.
+  // The mat before the way out, and the floor beyond it: seen when its wall is not.
   from(inside, () => {
     const isAcross = door.side === 'north' || door.side === 'south'
     const mid = door.at + door.w / 2
     const [x, z] = isAcross ? [mid, door.side === 'north' ? 0.4 : D - 0.4] : [door.side === 'west' ? 0.4 : W - 0.4, mid]
     inside.box(isAcross ? door.w * 0.85 : 0.55, 0.025, isAcross ? 0.55 : door.w * 0.85, MAT, x, 0, z, 0, 0)
+    const beyond = (long: number) => (door.side === 'north' || door.side === 'west' ? -1 : 1) * (WALL_T + HALL_D / 2) + (door.side === 'south' || door.side === 'east' ? long : 0)
+    inside.box(isAcross ? door.w + 0.2 : HALL_D, 0.06, isAcross ? HALL_D : door.w + 0.2, look.trim, isAcross ? mid : beyond(W), -0.065, isAcross ? beyond(D) : mid, 0, 0)
   })
-  return { inside, walls, things, baths, lamps: (look.lamps ?? []).map(([x, y, z]) => [ox + x, FLOOR_Y + y, oz + z]), mirrors: (look.mirrors ?? []).map((m) => ({ ...m, x: ox + m.x, y: FLOOR_Y + m.y, z: oz + m.z, by: { ...m.by, x: ox + m.by.x, z: oz + m.by.z } })) }
+  const { x: gx, z: gz, nx, nz } = roomGate(plan, slot)
+  const frame: Frame = { x: gx + nx * DOOR_BACK, y: FLOOR_Y, z: gz + nz * DOOR_BACK, turn: Math.atan2(-nx, -nz), w: door.w, h: DOOR_H, rise: 0, kind: 'pull' }
+  return { inside, walls, things, baths, door: frame, lamps: (look.lamps ?? []).map(([x, y, z]) => [ox + x, FLOOR_Y + y, oz + z]), mirrors: (look.mirrors ?? []).map((m) => ({ ...m, x: ox + m.x, y: FLOOR_Y + m.y, z: oz + m.z, by: { ...m.by, x: ox + m.by.x, z: oz + m.by.z } })) }
 }
 
 /** The way each outer wall looks: into the room. */
