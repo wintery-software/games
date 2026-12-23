@@ -127,7 +127,7 @@ export function drawSign(model: Builder, sign: Sign, foot: number) {
     model.box(sign.w, sign.h, OUT + IN, sign.board, 0, 0, (OUT - IN) / 2, 0, 0)
     const lines = sign.lines.map((l) => ({ ...l, w: widthOf(l) }))
     let x = -lines.reduce((sum, l) => sum + l.w + LINE_GAP, -LINE_GAP) / 2
-    for (const [i, l] of lines.entries()) {
+    for (const l of lines) {
       if (sign.isStacked) x = -l.w / 2
       const at = trianglesOf(l).flatMap(([u, v]) => [x + u, l.y + v, OUT + BEFORE])
       model.faces(sign.letters, at, at.map((_, i) => (i % 3 === 2 ? 1 : 0)), sign.isDark ? 0 : 1)
