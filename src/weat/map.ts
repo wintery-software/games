@@ -3,7 +3,7 @@
 // of it. It is kept square by square, each drawn again as it changes.
 
 import { CHUNK, CHUNKS, chunkOf, cornerOf, HEIGHT, inChunk, SIZE, WATER_Y } from './grid'
-import { isCar, isMaterial, kindOf, treeOf } from './kinds'
+import { isCar, isMaterial, isTree, kindOf, treeOf } from './kinds'
 import { turned } from './geo'
 import type { Line } from './land'
 import { TONES } from './model'
@@ -99,7 +99,7 @@ export class LandMap {
           const cell = cells[column + y]
           if (!cell) continue
           const kind = kindOf(cell)
-          if (kind === 'tree' || kind === 'pine') {
+          if (isTree(kind)) {
             const { h, r } = treeOf(cell)
             trees.push({ x: x0 + x + 0.5, z: z0 + z + 0.5, r: h ? r : 1, top: y + (h || 3) })
             continue

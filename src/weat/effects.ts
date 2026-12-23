@@ -4,7 +4,7 @@
 import * as T from 'three'
 
 import { TONES } from './model'
-import { isMaterial, kindOf } from './kinds'
+import { isMaterial, isTree, kindOf } from './kinds'
 
 const CHIPS = 420
 const PUFFS = 220
@@ -52,7 +52,7 @@ export class Effects {
   /** `n` chips of what `cell` is, flying from about (x, y, z). */
   break(cell: number, x: number, y: number, z: number, n: number, force = 2.4) {
     const kind = kindOf(cell)
-    const tones = isMaterial(kind) ? TONES[kind] : kind === 'tree' || kind === 'pine' || kind === 'bush' ? ['#4b7d37', '#5e4430', '#74a346'] : kind === 'wheat' ? TONES.straw : TONES.steel
+    const tones = isMaterial(kind) ? TONES[kind] : isTree(kind) || kind === 'bush' ? ['#4b7d37', '#5e4430', '#74a346'] : kind === 'wheat' ? TONES.straw : TONES.steel
     for (let i = 0; i < n; i++) this.chip(tones[i % 3], x + (Math.random() - 0.5) * 0.8, y + Math.random() * 0.8, z + (Math.random() - 0.5) * 0.8, force, y - 0.4)
   }
   /** Someone struck: red bits off them, more for more health lost. */

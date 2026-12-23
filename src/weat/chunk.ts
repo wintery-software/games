@@ -1,11 +1,11 @@
 // The land as it is drawn, a square of it (grid.ts, CHUNK) at a time: its cubes' open sides in one mesh, with the
 // tiles on them, and everything that has a model of its own, with the grass, the flowers and the lines painted on the
-// ground, in another.
+// ground, in another. The leaves are a third (foliage.ts).
 
 import * as T from 'three'
 
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, type Grid } from './grid'
-import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, kindOf, sinkOf, treeOf } from './kinds'
+import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, sinkOf, treeOf } from './kinds'
 import { fbm, hash, noise, type Line } from './land'
 import { buildCell, Builder, hasModel } from './model'
 import { tileAt, tileOf, TILE_VARIANTS } from './tiles'
@@ -22,7 +22,7 @@ const UV = [[0, 0], [1, 0], [1, 1], [0, 1]]
 /** The land's colours are kept over this, to go a little over 1 (the material's own colour puts it back: stage.ts). */
 export const TINT_MAX = 1.5
 
-export type ChunkModel = { land: T.BufferGeometry; things: T.BufferGeometry; /** The lamps in it, and the trees' crowns: each its middle, and how far it reaches round and up. */ lamps: T.Vector3[]; crowns: Crown[] }
+export type ChunkModel = { land: T.BufferGeometry; things: T.BufferGeometry; /** The leaves of its trees and bushes (foliage.ts); null: it has none. */ leaves: T.BufferGeometry | null; /** The lamps in it, and the trees' crowns: each its middle, and how far it reaches round and up. */ lamps: T.Vector3[]; crowns: Crown[] }
 export type Crown = { at: T.Vector3; r: number; up: number }
 
 /** Room for one square's sides, used again for each, and made larger as one needs it. */
@@ -57,13 +57,13 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = []): 
         const cell = cells[column + y]
         if (!cell) continue
         if (hasModel(cell)) {
-          const one = new Builder(hash(x * 97 + y, z * 89) + 0.001)
+          const one = new Builder(hash(x * 97 + y, z * 89) + 0.001, b.foliage)
           const foot = y - sinkOf(cell, (down) => (y < down ? 0 : cells[column + y - down]))
           buildCell(one, cell, x, foot, z)
           b.add(one)
           const kind = kindOf(cell)
           if (kind === 'lamp') lamps.push(new T.Vector3(x + 0.5, foot + 0.5, z + 0.5))
-          if (kind === 'tree' || kind === 'pine') {
+          if (isTree(kind)) {
             const { h, r } = treeOf(cell)
             const tall = h || 3
             crowns.push({ at: new T.Vector3(x + 0.5, foot + tall * CROWN_AT, z + 0.5), r: h ? r : 1, up: tall * (1 - CROWN_AT) })
@@ -115,7 +115,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = []): 
   const index = n * 4 > 65535 ? new Uint32Array(n * 6) : new Uint16Array(n * 6)
   for (let i = 0; i < n; i++) index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6)
   land.setIndex(new T.BufferAttribute(index, 1))
-  return { land, things: b.geometry(), lamps, crowns }
+  return { land, things: b.geometry(), leaves: b.foliage.geometry(), lamps, crowns }
 }
 
 const GREENS = ['#6b9f45', '#7fb050', '#548a3c', '#8fbb5c']

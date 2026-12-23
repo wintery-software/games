@@ -25,8 +25,6 @@ const LOOK_EVERY_S = 0.08
 const STOREY_H = 3.5
 /** Where on the player it is asked whether something hides them: how high, and how far to the right. */
 const POINTS = [[PLAYER_H - 0.15, 0], [CHEST_H, 0], [0.6, 0], [CHEST_H, PLAYER_R], [CHEST_H, -PLAYER_R]] as const
-/** A crown is a little wider than the ball it is taken for. */
-const CROWN_K = 1.25
 
 /** Where a building is seen through from, over its foot, over the floor the player is on, and over the ceiling. */
 const CUT = { foot: 0.05, floor: 0.15, ceiling: 0.02 }
@@ -76,8 +74,8 @@ export class Veil {
     veilAt: { value: new T.DataTexture(this.at, SPAN, SPAN, T.RedFormat) },
     /** Each building: how far it is seen through, how high its foot is, and whether the player is in it. */
     veilBuilt: { value: Array.from({ length: BUILDINGS_MAX + 1 }, () => new T.Vector3()) },
-    /** Each tree: where, how far round, and how high its foot is; and how far it is seen through. */
-    veilTrees: { value: Array.from({ length: TREES_MAX }, () => new T.Vector4()) },
+    /** Each tree: where, and how high its foot is; and how far it is seen through. */
+    veilTrees: { value: Array.from({ length: TREES_MAX }, () => new T.Vector3()) },
     veilTreesK: { value: Array<number>(TREES_MAX).fill(0) },
     /** The player's middle; and how high the floor they are on is, and the ceiling over it. */
     veilMe: { value: new T.Vector3() },
@@ -159,8 +157,8 @@ export class Veil {
       if (!t) return
       if (!step(t)) this.trees[i] = null
       this.uniforms.veilTreesK.value[i] = t.k
-      const { at, r, up } = t.crown
-      this.uniforms.veilTrees.value[i].set(at.x, at.z, r * CROWN_K, at.y - up * 1.5)
+      const { at, up } = t.crown
+      this.uniforms.veilTrees.value[i].set(at.x, at.z, at.y - up * 1.5)
     })
   }
 
@@ -327,8 +325,9 @@ const OVERHEAD_K = 0.45
  * (`isVeil`), over which the finished picture lays it (stage.ts).
  */
 export const VEIL_PARS = /* glsl */ `
-uniform sampler2D veilAt; uniform vec3 veilBuilt[${BUILDINGS_MAX + 1}], veilMe, veilWay; uniform vec4 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, veilLeft; uniform vec2 veilStorey;
+uniform sampler2D veilAt; uniform vec3 veilBuilt[${BUILDINGS_MAX + 1}], veilMe, veilWay; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, veilLeft; uniform vec2 veilStorey;
 float veiled = 0.;`
+/** `hasTrees`: a tree's trunk and limbs are in it, each point with the cell its tree is in (`vStem`): of a tree, all is seen through or nothing. */
 export const veilIn = (hasTrees: boolean) => /* glsl */ `
 {
   vec3 n = normalize((vec4(vNormal, 0.) * viewMatrix).xyz);
@@ -338,6 +337,25 @@ export const veilIn = (hasTrees: boolean) => /* glsl */ `
     bool isBefore = ${isBefore('vPlace.xz - n.xz * .02')} && vPlace.y > veilStorey.x + ${CUT.floor};
     if (b.z > .5 ? isBefore || vPlace.y > veilStorey.y + ${CUT.ceiling} : vPlace.y > b.y + ${CUT.foot}) veiled = b.x * (1. - veilLeft * (b.z > .5 ? ${OVERHEAD_K} : 1.));
   }
-  ${hasTrees ? `for (int j = 0; j < ${TREES_MAX}; j++) if (veilTreesK[j] > 0. && vPlace.y > veilTrees[j].w + .05 && distance(vPlace.xz, veilTrees[j].xy) < veilTrees[j].z) veiled = max(veiled, veilTreesK[j] * (1. - veilLeft));` : ''}
+  ${hasTrees ? `for (int j = 0; j < ${TREES_MAX}; j++) if (veilTreesK[j] > 0. && vPlace.y > veilTrees[j].z + .05 && distance(vStem + .5, veilTrees[j].xy) < .1) veiled = max(veiled, veilTreesK[j] * (1. - veilLeft));` : ''}
   if ((veiled > 0.) != (isVeil > .5)) discard;
 }`
+/** The same for the leaves (foliage.ts), each asked once: by the tree it is on, all of it. Those not in what is drawn now are put out of the picture. */
+export const VEIL_LEAVES = {
+  pars: /* glsl */ `
+uniform sampler2D veilAt; uniform vec3 veilBuilt[${BUILDINGS_MAX + 1}], veilMe, veilWay; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, veilLeft; uniform vec2 veilStorey;
+varying float vVeiled;`,
+  main: /* glsl */ `
+{
+  float veiled = 0.;
+  int i = int(texture2D(veilAt, root.xy / ${SPAN.toFixed(1)}).r * 255. + .5);
+  if (i > 0) {
+    vec3 b = veilBuilt[i];
+    bool isBefore = ${isBefore('root.xy')} && root.z > veilStorey.x + ${CUT.floor};
+    if (b.z > .5 ? isBefore || root.z > veilStorey.y - .5 : root.z > b.y + ${CUT.foot}) veiled = b.x * (1. - veilLeft * (b.z > .5 ? ${OVERHEAD_K} : 1.));
+  }
+  for (int j = 0; j < ${TREES_MAX}; j++) if (veilTreesK[j] > 0. && distance(root.xy, veilTrees[j].xy) < .1) veiled = max(veiled, veilTreesK[j] * (1. - veilLeft));
+  vVeiled = veiled;
+  if ((veiled > 0.) != (isVeil > .5)) gl_Position = vec4(2., 2., 2., 1.);
+}`,
+}

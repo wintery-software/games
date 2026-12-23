@@ -10,6 +10,7 @@ import * as T from 'three'
 
 import { buildChunk, TINT_MAX, type ChunkModel, type Crown } from './chunk'
 import { Effects } from './effects'
+import { LeafMaterials } from './foliage'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, SIZE, WATER_Y, type Grid } from './grid'
 import type { Item } from './hotbar'
 import { kindOf, sinkOf } from './kinds'
@@ -124,6 +125,7 @@ export class Stage {
   private thingsMaterial: T.MeshLambertMaterial
   /** Someone just struck. */
   private hurtMaterial = new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 })
+  private leaves: LeafMaterials
   private glow = { value: 1 }
   /** How brightly the lamps behind the windows burn. */
   private night = { value: 0 }
@@ -136,7 +138,7 @@ export class Stage {
   private flat = new T.MeshBasicMaterial()
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
-  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; lamps: T.Vector3[]; crowns: Crown[] }>()
+  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: T.Vector3[]; crowns: Crown[] }>()
   private stale = new Set<number>()
   /** Those the sky knows the height of. */
   private covered = new Set<number>()
@@ -188,6 +190,7 @@ export class Stage {
     this.thingsMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', true)
     this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
     this.landMaterial.shadowSide = this.material.shadowSide = this.thingsMaterial.shadowSide = T.FrontSide
+    this.leaves = new LeafMaterials({ white: this.sky.white, cover: this.sky.cover }, this.veil, this.isVeil, { pars: SNOW_PARS, lies: SNOW_LIES })
     this.legGeometry = this.geometryOf(legModel)
     this.bladesGeometry = this.geometryOf(bladesModel)
     this.effects = new Effects()
@@ -224,6 +227,8 @@ export class Stage {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
+      if (isLands && !isLand) for (const k of ['vertexShader', 'fragmentShader'] as const) s[k] = s[k].replace('#include <common>', `#include <common>\n${k === 'vertexShader' ? 'attribute vec2 stem;' : ''} varying vec2 vStem;`)
+      if (isLands && !isLand) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStem = stem;')
       if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')
       if (isLand) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${TILED}`).replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = tiled(map, vMapUv); diffuseColor *= sampledDiffuseColor;').replace('#include <normal_fragment_maps>', 'vec3 mapN = tiled(normalMap, vNormalMapUv).xyz * 2. - 1.; mapN.xy *= normalScale; normal = normalize(tbn * mapN);')
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night;\n${SNOW_PARS}\n${isLands ? VEIL_PARS : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${isLands ? veilIn(!isLand) : ''}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
@@ -340,15 +345,15 @@ export class Stage {
     land.castShadow = land.receiveShadow = true
     const things = this.mesh(model.things)
     things.material = this.thingsMaterial
-    for (const m of [land, things]) (m.matrixAutoUpdate = false), m.layers.enable(VEIL_LAYER)
+    const leaves = model.leaves && this.leaves.mesh(model.leaves)
+    for (const m of [land, things, leaves]) if (m) (m.matrixAutoUpdate = false), m.layers.enable(VEIL_LAYER), this.scene.add(m)
     this.veil.touch()
-    this.scene.add(land, things)
-    this.chunks.set(c, { land, things, lamps: model.lamps, crowns: model.crowns })
+    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns })
   }
   private drop(c: number) {
     const was = this.chunks.get(c)
     if (!was) return
-    for (const m of [was.land, was.things]) this.scene.remove(m), m.geometry.dispose()
+    for (const m of [was.land, was.things, was.leaves]) if (m) this.scene.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
     this.covered.delete(c)
   }
@@ -604,6 +609,7 @@ export class Stage {
     const over = this.scale / this.dpr
     this.canvas.style.transform = `translate(${rest(U - u) - over}px, ${-rest(V - v) - over}px)`
     this.shine(at)
+    this.leaves.move(dt, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
     const fog = this.post.uniforms
     fog.fog.value = this.sky.now.fog
     fog.eye.value.copy(this.camera.position)
@@ -750,6 +756,7 @@ export class Stage {
     for (const t of [this.veilTarget, this.figureTarget]) t.dispose()
     this.veil.caps.geometry.dispose()
     this.veil.caps.material.dispose()
+    this.leaves.end()
     this.landMaterial.map?.dispose()
     this.landMaterial.normalMap?.dispose()
     this.water.material.normalMap?.dispose()
@@ -774,6 +781,8 @@ function waves() {
   return t
 }
 
+/** Among leaves a line is drawn only where they stand so far before what is behind them (units): round a bough, not round each leaf. */
+const LEAF_LINE = 2.4
 /** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; an ink line where a thing stands well in front of what is behind it, and few colours, dithered between. */
 const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure;uniform vec2 px,drift;uniform float fog,isLaid,outline;uniform vec3 fogColor,eye,across,up,toCamera;
 float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
@@ -784,8 +793,8 @@ float bayer(vec2 p){ivec2 i=ivec2(mod(p,4.));int m[16]=int[16](0,8,2,10,12,4,14,
 float e(vec2 o){return texture2D(veilZ,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
 float g(vec2 o){return texture2D(figure,u+o*px).a;}
 vec3 low(vec3 c){return c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));}
-void main(){vec3 c=low(texture2D(t,u).rgb);
-float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(far-here>.8)c*=.5;
+void main(){vec4 seen=texture2D(t,u);vec3 c=low(seen.rgb);
+float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(far-here>(seen.a<.6?${LEAF_LINE}:.8))c*=.5;
 float me=isLaid>0.||outline>0.?g(vec2(0.)):0.;
 if(isLaid>0.){vec4 v=texture2D(veil,u);float w=e(vec2(0.));if(v.a>0.&&w<here){v.rgb=low(v.rgb);if(max(max(e(vec2(1.,0.)),e(vec2(-1.,0.))),e(vec2(0.,1.)))-w>.8)v.rgb*=.5;
 c=here>${(FAR - NEAR - 1).toFixed(1)}?v.rgb*.5:mix(v.rgb,c,mix(v.a,1.,me*.7));}}

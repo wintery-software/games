@@ -18,6 +18,10 @@ const KNOBS = {
 
   shadowSoft: { group: '阴影', label: '阴天 · 边缘柔化 (m)', value: 0.6, min: 0, max: 3, step: 0.05 },
 
+  leafSway: { group: '树叶', label: '摇晃 · 幅度', value: 1, min: 0, max: 3, step: 0.05 },
+  leafFlutter: { group: '树叶', label: '翻动 · 幅度', value: 1, min: 0, max: 3, step: 0.05 },
+  leafThrough: { group: '树叶', label: '透光', value: 0.5, min: 0, max: 1, step: 0.05 },
+
   unitPx: { group: '镜头', label: '电脑 · 每米 (CSS px)', value: 34, min: 12, max: 80, step: 1 },
   phoneUnitPx: { group: '镜头', label: '手机 · 每米 (CSS px)', value: 26, min: 12, max: 80, step: 1 },
   follow: { group: '镜头', label: '跟随速度 (1/s)', value: 9, min: 1, max: 30, step: 0.5 },

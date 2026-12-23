@@ -78,6 +78,27 @@
       "maximum": 3,
       "multipleOf": 0.05
     },
+    "leafSway": {
+      "description": "树叶 · 摇晃 · 幅度（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "leafFlutter": {
+      "description": "树叶 · 翻动 · 幅度（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "leafThrough": {
+      "description": "树叶 · 透光（默认 0.5）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "multipleOf": 0.05
+    },
     "unitPx": {
       "description": "镜头 · 电脑 · 每米 (CSS px)（默认 34）",
       "type": "number",
