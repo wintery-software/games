@@ -17,12 +17,14 @@ const spanText = (s: number) => {
   const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60]
   return h ? `${h} 小时 ${m} 分` : m ? `${m} 分 ${s % 60} 秒` : `${s} 秒`
 }
-/** Its button is not there until so long after the rest (ms): a key or a tap of the fight's is not taken for it. */
+/** In two beats, each there at once, in one picture, with no motion (as in GTA: the user's wish, 2026-12-23): the word, its ghost and the dark behind; then, so long after (ms), all that is told under them. */
+const TOLD_MS = 800
+/** The button is not there until so long after the word (ms): a key or a tap of the fight's is not taken for it. */
 const FELL_DEAD_MS = 1300
 /** Words with no ground of their own, over a picture that may be light under them. */
 const EDGED = '[--edge:color-mix(in_oklab,var(--scrim)_80%,transparent)] [text-shadow:0_0_2px_var(--edge),0_1px_10px_var(--edge)]'
 
-/** All of it is there at once, in one picture, with no motion: the word, its ghost, the words under them and the dark behind (as in GTA: the user's wish, 2026-12-23). The ghost floats only after a while, one square up and down (ms). */
+/** The ghost floats only after a while, one square up and down (ms). */
 const FLOAT_AFTER_MS = 1000
 const FLOAT_MS = 2400
 const WORDS = DEATH_WORD.map((rows) => ({ src: pictureOfSquares(rows), w: rows[0].length, h: rows.length }))
@@ -51,11 +53,14 @@ function Word() {
 
 /** A life ended: how, what it came to, and a word on being human. Once the fall is over, straight over the picture of it, which leaves the room (`closeUp` in play.ts): below the one who fell, or, on a phone held sideways, to their right. */
 export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen: Fallen; isRising: boolean; onRise: () => void }) {
+  const [isTold, setIsTold] = useState(false)
   const [isReady, setIsReady] = useState(false)
   useEffect(() => {
-    const t = setTimeout(() => setIsReady(true), FELL_DEAD_MS)
-    return () => clearTimeout(t)
+    const timers = [setTimeout(() => setIsTold(true), TOLD_MS), setTimeout(() => setIsReady(true), FELL_DEAD_MS)]
+    return () => timers.forEach(clearTimeout)
   }, [])
+  // (Their room is kept for them: nothing moves as they come.)
+  const told = !isTold && 'invisible'
   const lived = [['死因', causeText(cause, id)], ['存活', spanText(life.s)]]
   const rows = [...lived, ...(RULES.isBuildable ? [['挖掘', life.dug], ['放置', life.put], ['击倒', life.felled]] : [['击杀', life.slain], ['获得金币', life.coins]])]
   return (
@@ -67,9 +72,9 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
             你死了
           </h2>
           <Word />
-          {!RULES.isBuildable && <WeatTip className="mt-4 landscape-phone:mt-3" />}
+          {!RULES.isBuildable && <WeatTip key={`${isTold}`} className={cn('mt-4 landscape-phone:mt-3', told)} />}
         </div>
-        <dl className="flex justify-center gap-x-10 gap-y-3 max-sm:grid max-sm:grid-cols-2">
+        <dl className={cn('flex justify-center gap-x-10 gap-y-3 max-sm:grid max-sm:grid-cols-2', told)}>
           {rows.map(([what, n]) => (
             <div key={what}>
               <dt className="text-[13px] leading-4 text-foreground/80">{what}</dt>
