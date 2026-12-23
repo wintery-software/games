@@ -20,9 +20,9 @@ const KNOBS = {
   phoneUnitPx: { group: '镜头', label: '手机 · 每米 (CSS px)', value: 26, min: 12, max: 80, step: 1 },
   follow: { group: '镜头', label: '跟随速度 (1/s)', value: 9, min: 1, max: 30, step: 0.5 },
 
-  cutR: { group: '遮挡剖开', label: '室外 · 半径 (m)', value: 4.6, min: 0, max: 16, step: 0.1 },
-  cutIndoorsR: { group: '遮挡剖开', label: '室内 · 半径 (m)', value: 8, min: 0, max: 24, step: 0.1 },
-  cutSpeed: { group: '遮挡剖开', label: '开合速度 (1/s)', value: 9, min: 1, max: 30, step: 0.5 },
+  veil: { group: '遮挡', label: '前景 · 不透明度', value: 0.25, min: 0, max: 1, step: 0.01 },
+  veilSpeed: { group: '遮挡', label: '前景 · 变化速度 (1/s)', value: 10, min: 1, max: 30, step: 0.5 },
+  outlinePx: { group: '遮挡', label: '人物描边 · 粗细 (像素)', value: 1, min: 0, max: 3, step: 1 },
 } satisfies Record<string, Knob>
 
 /** Weat's settings, for its stage and the dev panel. */

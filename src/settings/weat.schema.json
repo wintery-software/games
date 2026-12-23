@@ -92,26 +92,26 @@
       "maximum": 30,
       "multipleOf": 0.5
     },
-    "cutR": {
-      "description": "遮挡剖开 · 室外 · 半径 (m)（默认 4.6）",
+    "veil": {
+      "description": "遮挡 · 前景 · 不透明度（默认 0.25）",
       "type": "number",
       "minimum": 0,
-      "maximum": 16,
-      "multipleOf": 0.1
+      "maximum": 1,
+      "multipleOf": 0.01
     },
-    "cutIndoorsR": {
-      "description": "遮挡剖开 · 室内 · 半径 (m)（默认 8）",
-      "type": "number",
-      "minimum": 0,
-      "maximum": 24,
-      "multipleOf": 0.1
-    },
-    "cutSpeed": {
-      "description": "遮挡剖开 · 开合速度 (1/s)（默认 9）",
+    "veilSpeed": {
+      "description": "遮挡 · 前景 · 变化速度 (1/s)（默认 10）",
       "type": "number",
       "minimum": 1,
       "maximum": 30,
       "multipleOf": 0.5
+    },
+    "outlinePx": {
+      "description": "遮挡 · 人物描边 · 粗细 (像素)（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 1
     }
   },
   "required": [
