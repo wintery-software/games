@@ -65,6 +65,8 @@ const ringAt = (i: number, n: number) => {
 /** What there is to do with a thing, in a ring round it. `isKeyed`: with the key that does the first of it. */
 export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture; isKeyed: boolean }) {
   const doings = play.doingsWith(thing)
+  /** (A tap that opened the menu ends in a click on whatever has come under the finger: only what is pressed anew is meant.) */
+  const isPressed = useRef(false)
   return (
     <AtThing play={play} thing={thing.id}>
       {doings.map((doing, i) => {
@@ -79,7 +81,8 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
               className={`${i ? '' : ACCENT} pointer-events-auto rounded-full shadow-lg transition-[opacity,scale] duration-200 ease-out starting:scale-75 starting:opacity-0 motion-reduce:transition-none`}
               style={{ transitionDelay: `${i * RING_EACH_MS}ms` }}
               aria-keyshortcuts={i ? undefined : 'F'}
-              onClick={() => play.do(thing, doing)}
+              onPointerDown={() => void (isPressed.current = true)}
+              onClick={(e) => (isPressed.current || !e.detail) && play.do(thing, doing)}
             >
               {doing.name}
               {!i && isKeyed && <kbd className="rounded-[4px] bg-sky-950/15 px-1 font-sans text-[12px]">F</kbd>}
