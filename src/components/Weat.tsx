@@ -32,6 +32,8 @@ import { Lessons } from '@/components/WeatLessons'
 import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
+import { Fell } from '@/components/WeatFell'
+import { Key } from '@/components/WeatKey'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
 import { Details, FreePoints, StaminaText } from '@/components/WeatDetails'
@@ -58,12 +60,12 @@ import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
-import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
+import { type Fallen, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
-import { BAR, FIGURE, GROUND, LABEL, MARK } from '@/weat/style'
+import { BAR, GROUND, LABEL, MARK } from '@/weat/style'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
 import { weatTuning } from '@/weat/tuning'
@@ -298,7 +300,7 @@ function Game() {
 
   useReconnecting(!shown.isUp)
   useEffect(() => {
-    if (shown.held) notify('按跳跃挣脱', 4000)
+    if (shown.held) notify(isTouched ? '点按跳跃按钮挣脱' : <>按 <Key>空格</Key> 挣脱</>, 4000)
   }, [shown.held])
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump }, RULES.isBuildable && { hand })
@@ -844,54 +846,6 @@ function Thing({ name, note, isOn, isLacked, picture, onPick }: { name: string; 
         {note && <span className="max-w-full truncate text-[12px] font-normal tabular-nums opacity-70">{note}</span>}
       </span>
     </GlassButton>
-  )
-}
-
-const spanText = (s: number) => {
-  const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60]
-  return h ? `${h} 小时 ${m} 分` : m ? `${m} 分 ${s % 60} 秒` : `${s} 秒`
-}
-/** Its button comes last, and is dead until then (ms): a key or a tap of the fight's is not taken for it. */
-const FELL_DEAD_MS = 1300
-/** Its parts come one after the other, slowly, and go all at once. */
-const COMING = 'transition-opacity duration-1000 ease-out starting:opacity-0'
-/** Words with no ground of their own, over a picture that may be light under them. */
-const EDGED = '[text-shadow:0_0_2px_rgb(0_0_0/0.8),0_1px_10px_rgb(0_0_0/0.8)]'
-
-/** A life ended: how, what it came to, and a word on being human. Once the fall is over, straight over the picture of it, which leaves the room (`closeUp` in play.ts): below the one who fell, or, on a phone held sideways, to their right. */
-function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen: Fallen; isRising: boolean; onRise: () => void }) {
-  const [isReady, setIsReady] = useState(false)
-  useEffect(() => {
-    const t = setTimeout(() => setIsReady(true), FELL_DEAD_MS)
-    return () => clearTimeout(t)
-  }, [])
-  const lived = [['死因', causeText(cause, id)], ['存活', spanText(life.s)]]
-  const rows = [...lived, ...(RULES.isBuildable ? [['挖掘', life.dug], ['放置', life.put], ['击倒', life.felled]] : [['击杀', life.slain], ['获得金币', life.coins]])]
-  return (
-    <section aria-labelledby="weat-fell" className={cn('pointer-events-none fixed inset-0 z-10 transition-opacity duration-300', isRising && 'opacity-0')}>
-      <div className={cn(COMING, 'absolute inset-0 bg-linear-to-b from-black/25 via-black/55 via-45% to-black/75 landscape-phone:bg-linear-to-r')} />
-      <div className={cn(EDGED, 'absolute inset-x-4 top-[44%] flex flex-col items-center gap-5 text-center text-foreground landscape-phone:inset-y-0 landscape-phone:right-[max(16px,env(safe-area-inset-right))] landscape-phone:left-[36%] landscape-phone:justify-center landscape-phone:gap-4')}>
-        <div className={COMING}>
-          <h2 id="weat-fell" role="alert" className="text-[56px] leading-tight font-bold tracking-[0.12em] text-red-500 indent-[0.12em] sm:text-[80px] landscape-phone:text-[56px]">
-            你死了
-          </h2>
-          {!RULES.isBuildable && <WeatTip className="mt-1" />}
-        </div>
-        <dl className={cn(COMING, 'flex justify-center gap-x-10 gap-y-3 delay-500 max-sm:grid max-sm:grid-cols-2')}>
-          {rows.map(([what, n]) => (
-            <div key={what}>
-              <dt className="text-[13px] leading-4 text-foreground/80">{what}</dt>
-              <dd className={FIGURE}>{n}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className={cn(COMING, 'mt-2 delay-1000 [text-shadow:none] landscape-phone:mt-0')}>
-          <GlassButton size="lg" material="tinted" className={cn('w-44', ACCENT, isReady && !isRising && 'pointer-events-auto')} disabled={!isReady || isRising} onClick={onRise}>
-            重生
-          </GlassButton>
-        </div>
-      </div>
-    </section>
   )
 }
 
