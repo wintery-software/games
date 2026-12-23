@@ -78,12 +78,13 @@ class Fine:
 
     # ── Surfaces ──
 
-    def lay(self, domain, layers, mine, paint=()):
+    def lay(self, domain, layers, mine, paint=(), under=None):
         """
         Lays shapes, each over those before it, on the cells of `mine` (a set of (x, z) -> twice the height of their
         tops): what each cell is mostly of is given back, and those of more than one are drawn as the shapes are. What
-        lies over the edge of `mine` is drawn with the cell beside it.
+        lies over the edge of `mine` is drawn with the cell beside it. Each goes on a little `under` what stands there.
         """
+        if under is not None: layers = [(name, g.union(g.buffer(0.1).intersection(under))) for name, g in layers]
         left = domain
         parts = defaultdict(list)
         for name, g in reversed(layers):
@@ -208,8 +209,11 @@ class Fine:
         for top, g in parts.items():
             mine = {(int(x + x0), int(z + z0)): 2 * (base + top) for x, z in np.argwhere(T == top)}
             if not mine: continue
+            # (A little under the walls that stand on it, and a little short of its own edge: no gap is seen by either.)
+            lower = unary_union([h for t, h in parts.items() if t < top])
+            domain = g.buffer(0.06, join_style='mitre').intersection(whole.buffer(-0.012, join_style='mitre')).difference(lower.buffer(0.012, join_style='mitre'))
             layers = [('roof', g.buffer(1)), *model['roofs'].get(top, [])]
-            for (x, z), name in self.lay(g.buffer(-0.012, join_style='mitre'), layers, mine).items():
+            for (x, z), name in self.lay(domain, layers, mine, under=domain.difference(g)).items():
                 # (Open where the stairs come out.)
                 if cells[x, z, base + top - 1]: cells[x, z, base + top - 1] = self.tones.cells[name]
         self.skin(cells, model, parts, T, x0, z0)
@@ -275,11 +279,12 @@ class Fine:
                 if kind == 'door':
                     # A way in: through every cell of the wall there.
                     for x, z, k in columns:
+                        is_wall = cells[x, z, base + y0] & 63 == self.tones.cells['wall'] & 63
                         for d in range(3):
                             if d and not cells[x - SIDES[k][0] * d, z - SIDES[k][1] * d, base + y0]: break
                             X, Z = x - SIDES[k][0] * d, z - SIDES[k][1] * d
                             if (cells[X, Z, base + y0] & 63) == (self.tones.cells['wall'] & 63): cells[X, Z, base + y0:base + y0 + 2] = 0
-                        if cells[x, z, base + y0]: continue
+                        if not is_wall: continue
                         cells[x, z, base + y0 - 1] = self.tones.cells['walk']
                         # (The walls beside it reach a little out before the wall as it is drawn: their sides are not seen.)
                         for q, (dx, dz) in enumerate(SIDES):

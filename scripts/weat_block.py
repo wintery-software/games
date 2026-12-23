@@ -464,7 +464,7 @@ def make(cells, lines, meta, level, tools):
     # (To the edge of its last cells.)
     land = unary_union([shapely_box(x, z) for x, z in np.argwhere(mine & ~nd.binary_erosion(mine, iterations=3))] + [R])
     layers[0] = ('walk', land)
-    cover = fine.lay(land.difference(unary_union(whole)), layers, at, paint)
+    cover = fine.lay(land.difference(unary_union(whole).buffer(-0.06, join_style='mitre')), layers, at, paint, unary_union(whole))
     for (x, z), y2 in at.items():
         v = tones.cells[cover.get((x, z), 'walk')]
         f = y2 // 2
