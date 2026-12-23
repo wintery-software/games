@@ -8,7 +8,7 @@ import type { Horde } from './horde'
 import type { Land } from './land'
 import type { FromWorld, Inside } from './net'
 import { ROOM_ACTS } from './roomActs'
-import { cellsFarIn, entryOf, fixtureNear, FLOOR_Y, isLeaving, originOf, roomChunk, slotAt, type Place, type RoomAt, type RoomPlan } from './rooms'
+import { cellsFarIn, entryOf, FLOOR_Y, isInReach, isLeaving, originOf, roomChunk, slotAt, type Place, type RoomAt, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { pick, type ZombieKind } from './zombies'
 
@@ -18,7 +18,7 @@ export type KeptIn = { place: string; x: number; y: number; z: number }
 
 /** The page may be so far from where the server has it (m). */
 const SLACK = 1
-/** Come in or out, one is let be for so long (s). */
+/** Come in or out by the door, one is let be by the zombies for so long (s). */
 const COME_SPARED_S = 3
 /** Down from a home one rides the lift (ride.ts), until the page says they are out of it, or for so long at the most (s). */
 const RIDE_MOST_S = 12
@@ -118,7 +118,7 @@ export class Indoors {
     const isKeptGood = at && !this.host.grid().isBlocked(x + at.x - 0.2, FLOOR_Y, z + at.z - 0.2, x + at.x + 0.2, FLOOR_Y + 1.7, z + at.z + 0.2)
     if (!this.othersIn(slot, p)) this.wake(placeOfId(place)!, plan, slot)
     this.host.place(p, isKeptGood ? { x: x + at.x, y: FLOOR_Y, z: z + at.z, facing: p.facing } : entry, { place, slot, out })
-    p.sparedUntil = this.host.time() + COME_SPARED_S
+    if (!at) p.sparedUntil = this.host.time() + COME_SPARED_S
   }
   /** Out by the door, to where they came in from. */
   leave(p: Here) {
@@ -167,7 +167,7 @@ export class Indoors {
   act(p: Here, id: unknown, ask: unknown) {
     const plan = this.planFor(p)
     const fixture = plan?.fixtures.find((f) => f.id === id)
-    if (!plan || !fixture?.does || !fixtureNear({ ...plan, fixtures: [fixture] }, p.inside!.slot, p, SLACK)) return
+    if (!plan || !fixture?.does || !isInReach(plan, p.inside!.slot, p, fixture, SLACK)) return
     const place = placeOfId(p.inside!.place)!
     const { host } = this
     const state = this.states.get(place.id) ?? {}

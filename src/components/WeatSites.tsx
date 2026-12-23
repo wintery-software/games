@@ -1,27 +1,21 @@
 import { useEffect, useRef } from 'react'
-import { Coins01Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassCard, GlassDialogContent } from '@/components/kit'
+import { Coins } from '@/components/WeatCoins'
 import { Picture } from '@/components/WeatPack'
 import type { Panel, PanelProps } from '@/components/WeatRoom'
 import { gearOf } from '@/weat/gear'
 import { billsOf } from '@/weat/medical'
 import type { SearchShown } from '@/weat/siteActs'
+import { BAR, CONTROL, GROUND, PANEL_SMALL } from '@/weat/style'
 
 // What is done in the places left behind (weat/siteActs.ts), on the screen: a box searched, beside the controls, while
 // the world goes on; and the doctor's bill at the aid station.
 
 const SECOND_MS = 1000
-
-const Coins = ({ n }: { n: number }) => (
-  <span className="flex shrink-0 items-center gap-1 tabular-nums">
-    <HugeiconsIcon icon={Coins01Icon} className="size-4" aria-label="金币" />
-    {n}
-  </span>
-)
 
 /** How far a search is; over, it asks for what is in the box. */
 function Searching({ s, onDone }: { s: number; onDone: () => void }) {
@@ -34,8 +28,8 @@ function Searching({ s, onDone }: { s: number; onDone: () => void }) {
     return () => clearTimeout(timer)
   }, [s])
   return (
-    <span role="progressbar" aria-label="搜索" className="bg-foreground/15 my-1.5 block h-1.5 overflow-hidden rounded-full">
-      <span ref={bar} className="block h-full origin-left scale-x-0 rounded-full bg-sky-400" />
+    <span role="progressbar" aria-label="搜索" className={cn(BAR, 'my-1.5 block h-1.5')}>
+      <span ref={bar} className="block h-full origin-left scale-x-0 bg-sky-300" />
     </span>
   )
 }
@@ -50,7 +44,7 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
   if (last.current !== now) (last.current = now), begun.current++
   if (!now) return null
   return (
-    <GlassCard className="flex w-48 flex-col gap-1 !rounded-2xl !p-3 text-[14px] leading-5" aria-live="polite">
+    <GlassCard className={cn(CONTROL, GROUND, 'flex w-48 flex-col gap-1 !p-3 text-[15px] leading-5')} aria-live="polite">
       {now?.is === 'begun' && <Searching key={begun.current} s={now.s} onDone={() => ask({ isDone: true })} />}
       {now?.is === 'stopped' && <span className="text-destructive">搜索中断</span>}
       {(now?.is === 'empty' || (now?.is === 'found' && !now.got.length && !now.coins && !now.isLeft)) && <span className="text-muted-foreground">空</span>}
@@ -74,7 +68,7 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
 function TreatView({ own, ask }: PanelProps) {
   const bills = billsOf(own.effects, own.health)
   return (
-    <GlassDialogContent className="w-[min(92vw,420px)] landscape-phone:max-h-[calc(100dvh-1rem)]">
+    <GlassDialogContent className={PANEL_SMALL}>
       <DialogHead title="治疗">
         <Coins n={own.coins} />
       </DialogHead>

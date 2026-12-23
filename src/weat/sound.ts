@@ -101,6 +101,7 @@ const LOOPS: Record<keyof Around, { file: string; gain: number; turnS: number; r
   wind: { file: 'weat/wind.mp3', gain: 0.22, turnS: 2, at: sheet.loops.wind },
   water: { file: 'weat/water.mp3', gain: 0.2, turnS: 0.6, at: sheet.loops.water },
   wheels: { file: 'weat/wheels.mp3', gain: 0.4, turnS: 0.2, at: sheet.loops.wheels },
+  shower: { file: 'weat/shower.mp3', gain: 0.3, turnS: 0.25, at: [0.5, 5.3] },
   // (A small propeller's, slowed to a big one's.)
   propeller: { file: 'weat/propeller.mp3', gain: 0.35, turnS: 0.3, rate: 0.55, at: sheet.loops.propeller },
   lift: { file: 'weat/lift.mp3', gain: 0.3, turnS: 0.12, at: [0.5, 11] },
