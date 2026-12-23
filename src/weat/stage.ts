@@ -118,6 +118,8 @@ const LAMP_COLOR = '#ffab4f'
 /** A fire's light for a lamp's, by night and by day; and how often the nearest are chosen (s). */
 const FIRE_NIGHT = 1.5
 const FIRE_DAY = 0.5
+/** Lamps so far over or under what is looked at give it no light (units). */
+const LAMP_FLOORS_H = 10
 const CHOOSE_EVERY_S = 0.4
 const ROOM_LAMP_REACH = 7
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
@@ -974,8 +976,8 @@ export class Stage {
     ;(this.post.uniforms.fogColor.value as T.Color).copy(mix('#1d2740', '#aebfcb').multiplyScalar(1 - 0.45 * Math.max(rain, storm)))
     this.glow.value = 1.7 - 0.85 * day
     this.night.value = TUNED.windows * (1 - day)
-    // The nearest lamps give their light; the rest only glow.
-    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day }))
+    // The nearest lamps give their light; the rest only glow. (Not those floors away: under a roof, they would light the top of it.)
+    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).filter((p) => Math.abs(p.y - this.look.y) < LAMP_FLOORS_H).map((p) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day }))
     // (Fires too: theirs is seen by day as well, a little.)
     const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day) }))
     const near = [...lamps, ...fires].sort((a, b) => a.far - b.far)
