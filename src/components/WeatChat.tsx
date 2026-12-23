@@ -4,7 +4,8 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle, GlassInput } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, GlassDialogFooter, GlassInput } from '@/components/kit'
 import { notify } from '@/components/status'
 import { type Channel, CHANNEL_NAMES, CHANNELS, CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, isChannel, Pace, TOO_OFTEN } from '@/weat/chat'
 import type { Play, Said } from '@/weat/play'
@@ -204,10 +205,7 @@ export function TeamDialog({ play, team, others }: { play: Play; team: TeamNow; 
   const isFull = members.length >= TEAM_MAX
   return (
     <GlassDialogContent className="flex max-h-[82dvh] w-[min(92vw,400px)] flex-col landscape-phone:max-h-[calc(100dvh-1rem)]">
-      <div className="flex items-center justify-between gap-3">
-        <GlassDialogTitle>队伍</GlassDialogTitle>
-        <GlassDialogClose>关闭</GlassDialogClose>
-      </div>
+      <DialogHead title="队伍" />
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain">
         {members.length > 0 && (
           <People title={`队员 ${members.length} / ${TEAM_MAX}`}>
