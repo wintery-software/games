@@ -23,7 +23,7 @@ export const AID_ID = 'aid'
 export const SITES: readonly Site[] = [
   { id: AID_ID, room: 'aid', name: '军方临时救护站', doors: AID_DOORS.map(({ x, z }) => ({ x, z, faces: 'south', w: 2 })) },
   { id: 'police', room: 'police', name: 'Santa Clara Police Department', area: 'Santa Clara Police Department', haunt: officers },
-  { id: 'mcdonalds', room: 'restaurant', name: 'McDonald’s', area: "McDonald's", haunt: some },
+  { id: 'mcdonalds', room: 'mcdonalds', name: 'McDonald’s', area: "McDonald's", haunt: some },
   { id: 'fiorillos', room: 'restaurant', name: 'Fiorillo’s', area: 'Fiorillo’s', haunt: some },
   { id: 'cramers', room: 'restaurant', name: 'Cramer’s Bagels', doors: [{ x: 579, z: 946, faces: 'east', w: 4 }], haunt: few },
   { id: 'german-auto', room: 'garage', name: 'German Auto Body', area: 'German Auto Body', by: ['door', 'garage', 'gate'], haunt: some },
@@ -102,6 +102,25 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
       box('evidence', 33, 11, 2, 1), box('evidence', 40, 11, 2, 1), box('evidence', 34, 17, 2, 1, 'north'), stand('evidenceTable', 40, 14, 2, 1), flat('papers', 35, 14, 1, 1),
       // The gym.
       stand('dumbbells', 43, 20, 1, 5, 'west'), stand('squatRack', 33, 19, 3, 2), stand('punchBag', 41, 26, 1, 1), stand('weightBench', 39, 21, 1, 2), stand('weightBench', 41, 21, 1, 2), box('locker', 33, 27, 2, 1, 'north'), box('locker', 36, 27, 2, 1, 'north'), box('medicine', 39, 27, 1, 1, 'north'),
+    ],
+  }),
+  // As the chain builds them now, in the long house it has here: tables, booths and screens to order at along the
+  // windows, the counter under its boards, and behind it the line, the fryers, and the window cars drive up to.
+  mcdonalds: ruin({
+    look: 'mcdonalds', w: 28, d: 14,
+    door: { side: 'south', at: 13, w: 2 },
+    walls: [wall(5, 0, 1, 6), wall(0, 6, 2, 1), wall(4, 6, 4, 1), wall(20, 6, 8, 1), wall(23, 0, 1, 3), wall(23, 5, 1, 1)],
+    fixtures: [
+      // The kitchen.
+      box('kitchen', 7, 0, 3, 1), box('kitchen', 11, 0, 3, 1), stand('shakes', 15, 0, 1, 1), stand('drinkTower', 16, 0, 2, 1), stand('driveCounter', 19, 0, 3, 1), stand('bunRack', 6, 3, 1, 1), stand('prepLine', 9, 3, 7, 1),
+      stand('orderCounter', 8, 6, 8, 1), box('till', 16, 6, 2, 1), flat('menuBoards', 9, 5, 7, 1), flat('stain', 18, 3, 2, 1),
+      // The store and the cold room.
+      box('coldRoom', 24, 0, 3, 1), box('shelf', 27, 2, 1, 2, 'west'), stand('cartons', 24, 5, 3, 1, 'north'),
+      stand('stall', 0, 0, 2, 2), stand('stall', 2, 0, 2, 2), stand('basins', 4, 3, 1, 2, 'west'),
+      // Where one eats.
+      ...[7, 9, 11].map((z) => stand('booth', 0, z, 2, 2, 'east')), ...[9, 11].map((z) => stand('booth', 26, z, 2, 2, 'west')), stand('highTable', 5, 9, 4, 2),
+      ...[4, 8, 18, 22].map((x) => stand('cafeTable', x, 13, 2, 1)), stand('kiosks', 16, 9, 4, 1), stand('beverages', 21, 7, 4, 1), stand('bins', 26, 7, 1, 1), stand('cafeTable', 22, 10, 2, 1), stand('tableDown', 10, 11, 2, 1), stand('chairDown', 20, 11, 1, 1),
+      flat('papers', 12, 8, 1, 1), flat('stain', 3, 12, 2, 1), flat('spill', 23, 8, 2, 1),
     ],
   }),
   restaurant: ruin({

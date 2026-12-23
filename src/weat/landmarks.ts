@@ -19,6 +19,7 @@ const KINDS: Record<string, [LandmarkKind, number]> = {
   aid: ['aid', 1],
   police: ['police', 1],
   restaurant: ['food', 3],
+  mcdonalds: ['food', 3],
   garage: ['garage', 3],
   warehouse: ['warehouse', 3],
   office: ['office', 3],

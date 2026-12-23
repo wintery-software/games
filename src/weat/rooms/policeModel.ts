@@ -6,6 +6,7 @@ import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
 import type { RoomPlan } from '../rooms'
 import { write } from '../signs'
+import { laidIn, square } from './floors'
 
 const STEEL = '#8b959d'
 const STEEL_DARK = '#454d55'
@@ -393,30 +394,25 @@ export const POLICE: Record<string, Make> = {
 const SLATE = ['#474c4e', '#52585a', '#3f4446', '#5a5c58']
 const CARPET = '#5b6470'
 const TILE = '#9b9a92'
-/** Each room's floor: x and z, from and to; its colour, and how unlike one square is to the next. */
-const ZONES = [
-  { at: [13, 0, 31, 10], c: CARPET, by: 0 }, { at: [0, 11, 12, 18], c: CARPET, by: 0 }, { at: [13, 11, 31, 18], c: '#8d8a80', by: 0 },
+const REST = laidIn([
+  { at: [13, 18, 31, 28], c: null },
+  { at: [13, 0, 31, 10], c: CARPET }, { at: [0, 11, 12, 18], c: CARPET }, { at: [13, 11, 31, 18], c: '#8d8a80' },
   { at: [1, 20, 11, 27], c: '#b9b3a4', by: 0.03 }, { at: [0, 19, 12, 28], c: '#6f8fa6', by: 0.03 },
-  { at: [32, 0, 44, 10], c: '#6e6f6d', by: 0 }, { at: [32, 19, 44, 28], c: '#232528', by: 0.06 },
-] as const
+  { at: [32, 0, 44, 10], c: '#6e6f6d' }, { at: [32, 19, 44, 28], c: '#232528', by: 0.06 },
+], { c: TILE, by: 0.035 })
 /** The rooms' floors: slate laid aslant in the lobby within a border of squares, carpet, vinyl with a blue edge, rubber. */
-export const floors = (b: Builder, { w: W, d: D }: RoomPlan) => {
-  const flat = (c: string, x: number, z: number, side: number, by: number, turn = 0) => b.part('flat', c, x, 0, z, side, 1, side, 0, turn, 0, 0, by)
-  for (let x = 0; x < W; x++)
-    for (let z = 0; z < D; z++) {
-      if (x > 12 && x < 31 && z > 17) continue
-      const zone = ZONES.find(({ at }) => x >= at[0] && z >= at[1] && x < at[2] && z < at[3])
-      flat(zone?.c ?? TILE, x + 0.5, z + 0.5, 1, zone?.by ?? 0.035)
-    }
+export const floors = (b: Builder, plan: RoomPlan) => {
+  const { d: D } = plan
+  REST(b, plan)
   b.part('flat', SLATE[0], 22, -0.005, 23, 18, 1, 10, 0, 0, 0, 0, 0)
-  for (let x = 13; x < 31; x += 0.5) for (const z of [18, 18.5, 19, D - 0.5]) flat(b.pick(SLATE), x + 0.25, z + 0.25, 0.48, 0.05)
-  for (let z = 19.5; z < D - 0.5; z += 0.5) for (const x of [13, 30.5]) flat(b.pick(SLATE), x + 0.25, z + 0.25, 0.48, 0.05)
+  for (let x = 13; x < 31; x += 0.5) for (const z of [18, 18.5, 19, D - 0.5]) square(b, b.pick(SLATE), x + 0.25, z + 0.25, 0.48, 0.05)
+  for (let z = 19.5; z < D - 0.5; z += 0.5) for (const x of [13, 30.5]) square(b, b.pick(SLATE), x + 0.25, z + 0.25, 0.48, 0.05)
   const step = 0.72
   for (let i = 0; i < 48; i++)
     for (let k = 0; k < 24; k++) {
       const [x, z] = [13.9 + (i * step) / 2, 19.9 + (k - (i % 2) / 2) * step]
       if (x > 30.1 || z < 19.85 || z > D - 0.85) continue
-      flat(b.pick(SLATE), x, z, step / Math.SQRT2 - 0.02, 0.05, Math.PI / 4)
+      square(b, b.pick(SLATE), x, z, step / Math.SQRT2 - 0.02, 0.05, Math.PI / 4)
     }
 }
 /** Cherry to the hip along the lobby's inner walls: both sides of the arch, and those across. */
