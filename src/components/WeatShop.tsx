@@ -6,6 +6,7 @@ import { cn } from 'cn'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent } from '@/components/kit'
+import { useNews } from '@/components/useNews'
 import { Facts, Picture } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
 import { gearOf, newStack, roomFor, type GearKind } from '@/weat/gear'
@@ -45,11 +46,11 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
     const timer = setInterval(() => setNow(Date.now()), LOOK_AGAIN_MS)
     return () => clearInterval(timer)
   }, [])
-  useEffect(() => {
+  useNews(shows, () => {
     if (!bought) return
     play.heardCoins()
     setMany(1)
-  }, [bought])
+  })
 
   if (!shop) return <GlassDialogContent className="w-[min(94vw,400px)]"><DialogHead title={fixture.name} /></GlassDialogContent>
 
