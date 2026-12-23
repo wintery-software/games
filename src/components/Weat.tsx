@@ -4,6 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
+import { DialogHead } from '@/components/DialogHead'
 import GameBase from '@/components/GameBase'
 import {
   GlassButton,
@@ -11,7 +12,6 @@ import {
   GlassButtonGroupItem,
   GlassCard,
   GlassDialog,
-  GlassDialogClose,
   GlassDialogContent,
   GlassDialogDescription,
   GlassDialogFooter,
@@ -256,7 +256,8 @@ function Game() {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
       // (Over the open pack a number picks its place there too: WeatPack.tsx.)
-      if (slot) return isBagOpen && !RULES.isBuildable ? undefined : setAt(+slot[1] - 1)
+      if (slot && !RULES.isBuildable) return isBagOpen ? undefined : play?.turnHand(+slot[1] - 1)
+      if (slot) return setAt(+slot[1] - 1)
       if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
       else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
       else if (e.code === 'KeyF' && !isBagOpen && !isMapOpen) use()
@@ -391,7 +392,7 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.reload() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
+          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
         )}
       </div>
     )
@@ -532,10 +533,7 @@ function Game() {
       </GlassDialog>
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
-          <div className="flex items-center justify-between">
-            <GlassDialogTitle>背包</GlassDialogTitle>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </div>
+          <DialogHead title="背包" />
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, isNumbered: !pad.isShown }} onTake={setAt} className="w-full shrink-0" />
           <div className="flex flex-wrap gap-2" role="group" aria-label="形状">
             {SHAPE_KEYS.map((s) => (
@@ -572,7 +570,7 @@ function Game() {
 
       <GlassDialog open={isHelpOpen} onOpenChange={setIsHelpOpen}>
         <GlassDialogContent className="w-[min(92vw,400px)]">
-          <GlassDialogTitle>操作方式</GlassDialogTitle>
+          <DialogHead title="操作方式" />
           <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 text-[15px]">
             {(pad.isShown ? TOUCHES : KEYS).map(([what, how]) => (
               <div key={what} className="contents">
@@ -581,15 +579,12 @@ function Game() {
               </div>
             ))}
           </dl>
-          <GlassDialogFooter>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
 
       <GlassDialog open={isWeatherOpen} onOpenChange={setIsWeatherOpen}>
         <GlassDialogContent className="w-[min(92vw,400px)]">
-          <GlassDialogTitle>{PLACE.name}</GlassDialogTitle>
+          <DialogHead title={PLACE.name} />
           {shown.weather && (
             <p className="text-[28px] leading-9 font-semibold tabular-nums">
               {WEATHERS[shown.weather.kind]} {shown.weather.temperature}°C
@@ -598,15 +593,12 @@ function Game() {
           <a href={SOURCE.url} target="_blank" rel="noreferrer" className="text-muted-foreground w-fit text-[13px] underline underline-offset-2">
             {SOURCE.text}
           </a>
-          <GlassDialogFooter>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
 
       <GlassDialog open={isSourcesOpen} onOpenChange={setIsSourcesOpen}>
         <GlassDialogContent className="w-[min(92vw,400px)]">
-          <GlassDialogTitle>地图数据</GlassDialogTitle>
+          <DialogHead title="地图数据" />
           <ul className="flex flex-col gap-2 text-[15px]">
             {MAP_SOURCES.map(({ text, url }) => (
               <li key={url}>
@@ -616,9 +608,6 @@ function Game() {
               </li>
             ))}
           </ul>
-          <GlassDialogFooter>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
 
@@ -661,6 +650,7 @@ const KEYS = [
   ['疾跑', '按住 Shift'],
   ['跳跃', '空格'],
   ['选取道具', '1 至 9'],
+  ...(RULES.isBuildable ? [] : [['收起道具', '再按一次当前数字']]),
   [RULES.isBuildable ? '使用道具' : '攻击或使用道具', '鼠标左键'],
   ...(RULES.isBuildable ? [] : [['装填', 'R']]),
   ['背包', 'B'],
@@ -676,6 +666,7 @@ const TOUCHES = [
   ['行走', '左下角摇杆'],
   ['疾跑', '摇杆推到边缘'],
   ['选取道具', '点按道具栏'],
+  ...(RULES.isBuildable ? [] : [['收起道具', '再点按一次']]),
   ...(RULES.isBuildable ? [] : [['移动道具', '在背包中拖动']]),
   ...(RULES.isBuildable ? [['使用道具', '点按或按住画面']] : [['攻击或使用道具', '攻击按钮，或点按画面']]),
   ...(RULES.isBuildable ? [] : [['装填', '点按手中的枪械']]),
@@ -843,12 +834,14 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
   const example = EXAMPLE_OPTIONS.find((o) => EXAMPLES[o.value].code === text)?.value ?? null
   return (
     <GlassDialogContent className="flex w-[min(94vw,720px)] flex-col sm:max-w-none">
-      <div>
-        <GlassDialogTitle>代码碑</GlassDialogTitle>
-        <GlassDialogDescription>
-          {code.owner}，{code.isOn ? '运行中' : '已停止'}
-        </GlassDialogDescription>
-      </div>
+      <DialogHead
+        title="代码碑"
+        note={
+          <GlassDialogDescription>
+            {code.owner}，{code.isOn ? '运行中' : '已停止'}
+          </GlassDialogDescription>
+        }
+      />
       <div className="flex flex-wrap items-end gap-2">
         <GlassSelect label="" className="min-w-28 flex-1 [&_[data-slot=select-trigger]]:h-12" placeholder="示例" options={EXAMPLE_OPTIONS} value={example as string} onValueChange={(v) => void (v && write(EXAMPLES[v as Example].code))} />
         <GlassButton
@@ -905,7 +898,6 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
         >
           拆除
         </GlassButton>
-        <GlassDialogClose>关闭</GlassDialogClose>
         <GlassButton disabled={!code.isOn || isBusy} onClick={() => (setIsBusy(true), play.stop(code.id))}>
           停止
         </GlassButton>

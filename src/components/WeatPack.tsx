@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle, Tip } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
 import { clockText, Details } from '@/components/WeatDetails'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
@@ -40,12 +41,12 @@ export type PictureOf = (kind: GearKind) => string | undefined
 
 export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
 
-/** One place of the pack: its thing, how many, and how worn. `isDragged`: its thing is away, dragged; `isUnder`: one dragged is over it. All else of it is in its tip (`isTapped`: a finger's tap shows it). */
-export function Slot({ stack, i, place = i, isOn, isDragged = false, isUnder = false, isNumbered, pictureOf, onPick, tipSide, isTapped = false }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; isDragged?: boolean; isUnder?: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void; tipSide?: 'top' | 'left'; isTapped?: boolean }) {
+/** One place of the pack: its thing, how many, and how worn. `isDragged`: its thing is away, dragged; `isUnder`: one dragged is over it. All else of it is in its tip. */
+export function Slot({ stack, i, place = i, isOn, isDragged = false, isUnder = false, isNumbered, pictureOf, onPick, tipSide }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; isDragged?: boolean; isUnder?: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void; tipSide?: 'top' | 'left' }) {
   const gear = stack && gearOf(stack.kind)
   const wear = gear?.is === 'weapon' || gear?.is === 'gun' ? (stack!.left ?? gear.hits) / gear.hits : 1
   return (
-    <Tip side={tipSide} isTapped={isTapped} content={gear && <Details name={gear.name} facts={factsOf(stack!, gear)} />}>
+    <Tip side={tipSide} isTapped={false} content={gear && <Details name={gear.name} facts={factsOf(stack!, gear)} />}>
       <GlassButtonGroupItem data-place={place} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 rounded-xl !px-0', stack && 'touch-none', isOn && CHOSEN, isUnder && UNDER)} onClick={onPick}>
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('size-9', isSpoiled(stack, Date.now()) && 'grayscale', isDragged && 'opacity-30')} />}
         {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
@@ -60,12 +61,12 @@ export function Slot({ stack, i, place = i, isOn, isDragged = false, isUnder = f
   )
 }
 
-/** The nine things at hand, the one in hand lit; `end`, one more cell after them. A finger's tap takes one in hand, and on the one in hand tells of it (a gun is filled by it instead). */
+/** The nine things at hand, the one in hand lit; `end`, one more cell after them. The one in hand pressed again is put away (Play.pressHand). */
 export function PackBar({ own, isNumbered, pictureOf, onTake, tipSide, className, end }: { own: Own; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; tipSide?: 'top' | 'left'; className?: string; end?: ReactNode }) {
   return (
     <GlassButtonGroup size="lg" aria-label="道具栏" className={cn('grid grid-cols-9 gap-0 overflow-hidden', className)}>
       {own.pack.slice(0, HAND_SLOTS).map((stack, i) => (
-        <Slot key={i} {...{ stack, i, isNumbered, pictureOf, tipSide }} isOn={i === own.hand} isTapped={i === own.hand && !(stack && gearOf(stack.kind).is === 'gun')} onPick={() => onTake(i)} />
+        <Slot key={i} {...{ stack, i, isNumbered, pictureOf, tipSide }} isOn={i === own.hand} onPick={() => onTake(i)} />
       ))}
       {end}
     </GlassButtonGroup>
@@ -198,7 +199,7 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
 
 /** All that is carried, and what is worn: one picked shows what it is, and is used or thrown away; any is dragged from place to place. */
 export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf }) {
-  const [at, setAt] = useState(own.hand)
+  const [at, setAt] = useState(Math.max(0, own.hand))
   /** What is worn there is picked, and nothing of the pack. */
   const [wornAt, setWornAt] = useState<WearPlace | null>(null)
   const on = wornAt && own.worn[wornAt] ? wornAt : null
@@ -260,12 +261,10 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
   )
   return (
     <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,680px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
-      <div className="flex items-center gap-3">
-        <GlassDialogTitle>背包</GlassDialogTitle>
-        <span className="text-muted-foreground mr-auto text-[13px] tabular-nums">负重 {kgOf(own.pack).toFixed(1)} kg</span>
-        <GlassDialogClose>关闭</GlassDialogClose>
+      <DialogHead title="背包">
+        <span className="text-muted-foreground text-[13px] tabular-nums">负重 {kgOf(own.pack).toFixed(1)} kg</span>
         {drag.dragged}
-      </div>
+      </DialogHead>
       <div className="grid gap-3 sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem] landscape-phone:gap-2">
         <div className="flex min-w-0 flex-col gap-3 landscape-phone:gap-2">
           {slots(0, HAND_SLOTS)}
