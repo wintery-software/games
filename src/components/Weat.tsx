@@ -36,12 +36,15 @@ import WeatDev from '@/components/WeatDev'
 import { WeatTip } from '@/components/WeatTip'
 import { Details, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
+import Loading from '@/components/WeatLoading'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { PlayerDialog } from '@/components/WeatPlayer'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { Readings, weatSettings } from '@/components/WeatSettings'
 import { WeatherNow } from '@/components/WeatWeather'
+import { holdPreload } from '@/components/preload'
+import { prepareUiSound } from '@/components/uiSound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
@@ -49,14 +52,14 @@ import { HEALTH_MAX, RULES } from '@/weat/day'
 import { gearIn } from '@/weat/gear'
 import { QUALITY_COLORS } from '@/weat/quality'
 import { FIRST_AREA } from '@/weat/grid'
-import { type Item, itemName, keepHotbar, keyOf, loadHotbar, placeItem } from '@/weat/hotbar'
+import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
 import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
-import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
+import { fetchSounds, loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
 import { BAR, FIGURE, GROUND, LABEL, MARK } from '@/weat/style'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
@@ -131,7 +134,7 @@ function Game() {
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
   const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, claims: null, shows: {}, team: NO_TEAM, others: [] })
-  const [slots, setSlots] = useState(loadHotbar)
+  const [slots, setSlots] = useState(() => readHotbar(localStorage.getItem(HOTBAR_KEY)))
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
   /** Of the nine, the one in hand. */
@@ -160,7 +163,12 @@ function Game() {
   const { near } = shown
   const panel = near?.does ? PANELS[near.does] : undefined
   const isUsing = !!near && using === near.id && panel?.is === 'dialog'
-  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isTeamOpen || !!code
+  /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
+  const [isLoading, setIsLoading] = useState(true)
+  const [isLoadingGone, setIsLoadingGone] = useState(false)
+  const [trouble, setTrouble] = useState<string | null>(null)
+  const loaded = useRef<HTMLDivElement>(null)
+  const isCovered = isLoading || isFalling || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isTeamOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -181,7 +189,17 @@ function Game() {
         },
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
         using: setUsing,
-        moved: () => void dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' }),
+        moved: (isDark) => {
+          dark.current?.getAnimations().forEach((a) => a.cancel())
+          dark.current?.animate([{ opacity: 1 }, { opacity: isDark ? 1 : 0 }], { duration: isDark ? 0 : DAWN_MS, easing: 'ease-out', fill: 'forwards' })
+        },
+        // (With every frame: written to the bar itself.)
+        loading: (share, trouble) => {
+          loaded.current?.style.setProperty('translate', `${(share - 1) * 100}%`)
+          loaded.current?.setAttribute('aria-valuenow', `${Math.round(share * 100)}`)
+          setTrouble(trouble)
+        },
+        entered: () => (setIsLoading(false), fetchSounds()),
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
@@ -206,10 +224,6 @@ function Game() {
         fell: (f) => {
           setFallen(f)
           setIsRising(false)
-          if (f) return
-          // Up again: out of the dark.
-          dark.current?.getAnimations().forEach((a) => a.cancel())
-          dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' })
         },
         falling: (is) => {
           setIsFalling(is)
@@ -225,11 +239,15 @@ function Game() {
     const ro = new ResizeObserver(fit)
     ro.observe(el)
     const unload = loadSounds()
+    // (Nor is anything of the other games' fetched, or made, while this one is played.)
+    const release = holdPreload()
+    prepareUiSound()
     made.start()
     setPlay(made)
     return () => {
       ro.disconnect()
       unload()
+      release()
       setAround(SILENT)
       slowSounds(false)
       made.end()
@@ -243,7 +261,7 @@ function Game() {
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump])
-  useEffect(() => keepHotbar(slots), [slots])
+  useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {
     play?.setCovered(isCovered)
   }, [play, isCovered])
@@ -450,7 +468,7 @@ function Game() {
       </div>
     )
   const state = (isUpright: boolean) =>
-    shown.isReady && (
+    shown.isReady && !isLoading && (
       <GlassCard inert={isFalling} className={cn(LABEL, HIDING, 'w-fit items-center', isUpright ? 'flex-row gap-3 px-2.5 py-1.5' : 'flex-col gap-2 px-2 py-2')}>
         <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
         {!RULES.isBuildable && <State icon={Coins01Icon} label="金币" isUpright={isUpright}>{shown.own.coins}</State>}
@@ -554,6 +572,8 @@ function Game() {
           {pad.sidewaysStick}
         </div>
       )}
+
+      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (

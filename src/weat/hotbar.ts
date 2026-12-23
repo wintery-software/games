@@ -25,7 +25,7 @@ export function placeItem(slots: readonly Item[], at: number, item: Item): Item[
   return next
 }
 
-const HOTBAR_KEY = 'games:weat-hotbar'
+export const HOTBAR_KEY = 'games:weat-hotbar'
 
 const isItem = (i: unknown): i is Item => {
   if (!i || typeof i !== 'object') return false
@@ -42,5 +42,3 @@ export function readHotbar(kept: string | null): Item[] {
   }
   return [...HOTBAR_DEFAULT]
 }
-export const loadHotbar = () => readHotbar(localStorage.getItem(HOTBAR_KEY))
-export const keepHotbar = (slots: readonly Item[]) => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots))
