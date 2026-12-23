@@ -8,7 +8,7 @@ import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInf
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
-import { effectOf, isLame, restOf } from './effectKinds'
+import { EFFECT_KINDS, effectOf, isLame, restOf, type EffectKind } from './effectKinds'
 import { gearOf, gunAt, HAND_SLOTS, isBlade, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import type { Gun } from './guns'
 import { MUZZLE_H } from './horde'
@@ -777,6 +777,10 @@ export class Play {
     if (what.do === 'go') this.look = null
     this.link.send({ t: 'dev', ...what })
   }
+  /** Under these and no others, those new for so long (s). */
+  setEffects(kinds: readonly EffectKind[], s: number) {
+    for (const effect of EFFECT_KINDS) if (kinds.includes(effect) !== effect in this.own.effects) this.ask({ do: 'effect', effect, s: kinds.includes(effect) ? s : null })
+  }
   setTireless(isTireless: boolean) {
     this.ask({ do: 'be', ...this.being, isTireless })
     if (isTireless) this.hears.stamina((this.stamina = rested()))
@@ -797,6 +801,7 @@ export class Play {
       weather: this.tried ?? this.weather?.kind ?? null,
       isWeatherTried: !!this.tried,
       look: this.look,
+      effects: Object.keys(this.own.effects),
       ...this.being,
       ...this.stage.load,
     }
@@ -1752,7 +1757,7 @@ export class Play {
 
 /** The land as it is played on. */
 const landed = () => fetch(LAND_URL).then(landFrom).then((land) => (RULES.isBuildable ? land : withAidStation(bareLand(land))))
-export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, worn: {}, flat: null }
+export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, flat: null }
 
 /** How `id` fell, after their name; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {

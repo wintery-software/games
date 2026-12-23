@@ -3,15 +3,16 @@ import { createPortal } from 'react-dom'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
-import { effectOf, EFFECT_KINDS, type EffectKind, type Effects } from '@/weat/effectKinds'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle, Tip } from '@/components/kit'
+import { clockText, Details } from '@/components/WeatDetails'
+import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, kgOf, type Stack } from '@/weat/gear'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 
-// What a survivor carries, on the screen: the nine things at hand (PackBar), all of the pack (PackDialog), and what
-// they are under (EffectChips). What each thing is and does is weat/gear.ts's.
+// What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
+// What each thing is and does is weat/gear.ts's.
 
 /** The one chosen among several, under the mouse too. */
 export const CHOSEN = `${ACCENT} hover:bg-sky-200 dark:hover:bg-sky-300`
@@ -22,7 +23,6 @@ const COUNT_CHOSEN = '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-we
 const WORN = 0.25
 const DAY_MS = 86_400_000
 const HOUR_MS = 3_600_000
-const SECOND_MS = 1000
 /** Pressed and moved so far, a thing is dragged. */
 const DRAG_PX = 6
 
@@ -38,30 +38,32 @@ export type PictureOf = (kind: GearKind) => string | undefined
 
 export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
 
-/** One place of the pack: its thing, how many, and how worn. `isDragged`: its thing is away, dragged; `isUnder`: one dragged is over it. */
-export function Slot({ stack, i, isOn, isDragged = false, isUnder = false, isNumbered, pictureOf, onPick }: { stack: Stack | null; i: number; isOn: boolean; isDragged?: boolean; isUnder?: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void }) {
+/** One place of the pack: its thing, how many, and how worn. `isDragged`: its thing is away, dragged; `isUnder`: one dragged is over it. All else of it is in its tip (`isTapped`: a finger's tap shows it). */
+export function Slot({ stack, i, isOn, isDragged = false, isUnder = false, isNumbered, pictureOf, onPick, tipSide, isTapped = false }: { stack: Stack | null; i: number; isOn: boolean; isDragged?: boolean; isUnder?: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void; tipSide?: 'top' | 'left'; isTapped?: boolean }) {
   const gear = stack && gearOf(stack.kind)
   const wear = gear?.is === 'weapon' || gear?.is === 'gun' ? (stack!.left ?? gear.hits) / gear.hits : 1
   return (
-    <GlassButtonGroupItem data-place={i} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 rounded-xl !px-0', isOn && CHOSEN, isUnder && 'ring-2 ring-sky-300 ring-inset dark:ring-sky-300')} onClick={onPick}>
-      {stack && <Picture src={pictureOf(stack.kind)} className={cn('size-9', isSpoiled(stack, Date.now()) && 'grayscale', isDragged && 'opacity-30')} />}
-      {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
-      {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', stack.loaded !== undefined && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
-      {wear < 1 && (
-        <span className="absolute inset-x-1.5 bottom-1 h-[3px] overflow-hidden rounded-full bg-slate-950/40">
-          <span className={cn('block h-full rounded-full', wear < WORN ? 'bg-red-500' : 'bg-emerald-500')} style={{ width: `${wear * 100}%` }} />
-        </span>
-      )}
-    </GlassButtonGroupItem>
+    <Tip side={tipSide} isTapped={isTapped} content={gear && <Details name={gear.name} facts={factsOf(stack!, gear)} />}>
+      <GlassButtonGroupItem data-place={i} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 rounded-xl !px-0', isOn && CHOSEN, isUnder && 'ring-2 ring-sky-300 ring-inset dark:ring-sky-300')} onClick={onPick}>
+        {stack && <Picture src={pictureOf(stack.kind)} className={cn('size-9', isSpoiled(stack, Date.now()) && 'grayscale', isDragged && 'opacity-30')} />}
+        {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
+        {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', stack.loaded !== undefined && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
+        {wear < 1 && (
+          <span className="absolute inset-x-1.5 bottom-1 h-[3px] overflow-hidden rounded-full bg-slate-950/40">
+            <span className={cn('block h-full rounded-full', wear < WORN ? 'bg-red-500' : 'bg-emerald-500')} style={{ width: `${wear * 100}%` }} />
+          </span>
+        )}
+      </GlassButtonGroupItem>
+    </Tip>
   )
 }
 
-/** The nine things at hand, the one in hand lit; `end`, one more cell after them. */
-export function PackBar({ own, isNumbered, pictureOf, onTake, className, end }: { own: Own; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; className?: string; end?: ReactNode }) {
+/** The nine things at hand, the one in hand lit; `end`, one more cell after them. A finger's tap takes one in hand, and on the one in hand tells of it (a gun is filled by it instead). */
+export function PackBar({ own, isNumbered, pictureOf, onTake, tipSide, className, end }: { own: Own; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; tipSide?: 'top' | 'left'; className?: string; end?: ReactNode }) {
   return (
     <GlassButtonGroup size="lg" aria-label="道具栏" className={cn('grid grid-cols-9 gap-0 overflow-hidden', className)}>
       {own.pack.slice(0, HAND_SLOTS).map((stack, i) => (
-        <Slot key={i} {...{ stack, i, isNumbered, pictureOf }} isOn={i === own.hand} onPick={() => onTake(i)} />
+        <Slot key={i} {...{ stack, i, isNumbered, pictureOf, tipSide }} isOn={i === own.hand} isTapped={i === own.hand && !(stack && gearOf(stack.kind).is === 'gun')} onPick={() => onTake(i)} />
       ))}
       {end}
     </GlassButtonGroup>
@@ -154,9 +156,11 @@ export function WornSlots({ worn, on, pictureOf, onPick }: { worn: Worn; on: Wea
       {WEAR_PLACES.map((place) => {
         const kind = worn[place]
         return (
-          <GlassButtonGroupItem key={place} aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 rounded-xl !px-0', on === place && CHOSEN)} onClick={() => onPick(place)}>
-            {kind ? <Picture src={pictureOf(kind)} className="size-9" /> : <span className="text-[12px] font-normal">{WEAR_NAMES[place]}</span>}
-          </GlassButtonGroupItem>
+          <Tip key={place} isTapped={false} content={kind && <Details name={gearOf(kind).name} facts={factsOf({ kind, n: 1 }, gearOf(kind))} />}>
+            <GlassButtonGroupItem aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 rounded-xl !px-0', on === place && CHOSEN)} onClick={() => onPick(place)}>
+              {kind ? <Picture src={pictureOf(kind)} className="size-9" /> : <span className="text-[12px] font-normal">{WEAR_NAMES[place]}</span>}
+            </GlassButtonGroupItem>
+          </Tip>
         )
       })}
     </GlassButtonGroup>
@@ -277,6 +281,8 @@ export function Facts({ stack, className = 'sm:grid-cols-4 landscape-phone:grid-
   )
 }
 
+/** So many in a second, from how long one takes (s). */
+const rateText = (everyS: number) => `${+(1 / everyS).toFixed(2)} 次/s`
 const percentText = (share: number) => `${Math.round(share * 100)}%`
 const clothingFacts = (c: Clothing): [string, string][] => [
   ['部位', WEAR_NAMES[c.place]],
@@ -291,7 +297,7 @@ function factsOf(stack: Stack, gear: Gear): [string, string][] {
     return [
       ['伤害', `${gear.damage}`],
       ['攻击距离', `${gear.reach} m`],
-      ['攻击间隔', `${gear.everyS} 秒`],
+      ['攻击速度', rateText(gear.everyS)],
       ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
       weight,
       ['击退', `${gear.push} m`],
@@ -303,7 +309,7 @@ function factsOf(stack: Stack, gear: Gear): [string, string][] {
     return [
       ['伤害', gear.pellets > 1 ? `${gear.damage} × ${gear.pellets}` : `${gear.damage}`],
       ['射程', `${gear.range} m`],
-      ['射击间隔', `${gear.everyS} 秒`],
+      ['射击速度', rateText(gear.everyS)],
       ['弹药', gearOf(gear.ammo).name],
       ['装弹量', `${stack.loaded ?? 0} / ${gear.holds}`],
       ['装填', `${gear.reloadS} 秒`],
@@ -323,28 +329,3 @@ function factsOf(stack: Stack, gear: Gear): [string, string][] {
 }
 /** How long food has left, in the largest whole unit. */
 const lifeText = (ms: number) => (ms <= 0 ? '已变质' : ms > 2 * DAY_MS ? `${Math.floor(ms / DAY_MS)} 天` : ms > HOUR_MS ? `${Math.floor(ms / HOUR_MS)} 小时` : '不足 1 小时')
-const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-
-/** What the player is under, each with how long it has left, counted down here from what the server last said. */
-export function EffectChips({ effects, className }: { effects: Effects; className?: string }) {
-  const kinds = EFFECT_KINDS.filter((k) => k in effects)
-  const [gone, setGone] = useState(0)
-  useEffect(() => {
-    setGone(0)
-    if (!kinds.length) return
-    const from = Date.now()
-    const timer = setInterval(() => setGone((Date.now() - from) / SECOND_MS), SECOND_MS)
-    return () => clearInterval(timer)
-  }, [effects])
-  if (!kinds.length) return null
-  return (
-    <ul aria-label="状态" className={cn('flex flex-wrap gap-1', className)}>
-      {kinds.map((k) => (
-        <li key={k} className={cn('rounded-full bg-slate-950/60 px-2 py-0.5 text-[12px] leading-4 font-medium whitespace-nowrap tabular-nums', effectOf(k).isGood ? 'text-emerald-300' : 'text-red-300')}>
-          {effectOf(k).name}
-          {effects[k] !== null && ` ${clockText(Math.max(0, effects[k]! - gone))}`}
-        </li>
-      ))}
-    </ul>
-  )
-}
