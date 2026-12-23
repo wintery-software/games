@@ -169,12 +169,6 @@ export type ZombieModel = T.Group & { userData: Figure }
 export type CarModel = T.Group & { userData: { lamps: T.Mesh; brakes: T.Mesh } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
-/** A door, by the middle of its foot, so wide and so high, facing `turn` (rad). */
-export type DoorAt = { x: number; y: number; z: number; w: number; h: number; turn: number }
-const DOOR_T = 0.08
-/** From where one comes into a room back to its door (m). */
-const EXIT_BACK = 1.13
-const doorGeometry = ({ x, y, z, w, h, turn }: DoorAt) => new T.BoxGeometry(w, h, DOOR_T).rotateY(turn).translate(x, y + h / 2, z)
 /** What a picture of a thing by itself is drawn on, and the thing in the light it is drawn in. */
 const pictureTarget = (w: number, h: number) => new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
 function pictureScene(o: T.Object3D) {
@@ -186,6 +180,12 @@ function pictureScene(o: T.Object3D) {
 }
 /** A mesh, or points, or lines: what has a shape and a material. */
 const isDrawable = (o: T.Object3D): o is T.Mesh => 'geometry' in o && 'material' in o
+/** A door, by the middle of its foot, so wide and so high, facing `turn` (rad). */
+export type DoorAt = { x: number; y: number; z: number; w: number; h: number; turn: number }
+const DOOR_T = 0.08
+/** From where one comes into a room back to its door (m). */
+const EXIT_BACK = 1.13
+const doorGeometry = ({ x, y, z, w, h, turn }: DoorAt) => new T.BoxGeometry(w, h, DOOR_T).rotateY(turn).translate(x, y + h / 2, z)
 
 export class Stage {
   readonly scene = new T.Scene()
@@ -1061,6 +1061,19 @@ export class Stage {
     if (ride) this.drawLift(ride)
   }
 
+  /** What the mirrors in the picture show; and the walls as the camera itself sees them. */
+  private mirrored(room: NonNullable<Stage['room']>, dt: number) {
+    const view = { eye: this.camera.position, right: this.right, up: this.up, toCamera: this.toCamera, w: this.camera.right, h: this.camera.top, unit: this.unit }
+    for (const m of room.mirrors) {
+      if (!m.turn(dt, view, this.figure, this.bath?.bathing.steam)) continue
+      this.openTo(room, m.toCamera)
+      m.draw(this.gl, this.scene)
+      // (The shadows are the same for all who look.)
+      this.gl.shadowMap.autoUpdate = false
+    }
+    this.openTo(room, this.toCamera)
+  }
+
   // ── The lift ──
 
   /** Someone gets into the lift, as they are; from then on it is what is seen, as far as the ride says. */
@@ -1214,21 +1227,8 @@ export class Stage {
     this.gl.shadowMap.autoUpdate = true
     this.gl.setRenderTarget(this.target)
     this.gl.render(this.scene, this.camera)
-    this.drawApart(true, false, true)
+    this.drawApart(true, [FIGURE_LAYER])
     for (const [o, isVisible, isCulled, mask] of were) (o.visible = isVisible), (o.frustumCulled = isCulled), (o.layers.mask = mask)
-  }
-
-  /** What the mirrors in the picture show; and the walls as the camera itself sees them. */
-  private mirrored(room: NonNullable<Stage['room']>, dt: number) {
-    const view = { eye: this.camera.position, right: this.right, up: this.up, toCamera: this.toCamera, w: this.camera.right, h: this.camera.top, unit: this.unit }
-    for (const m of room.mirrors) {
-      if (!m.turn(dt, view, this.figure, this.bath?.bathing.steam)) continue
-      this.openTo(room, m.toCamera)
-      m.draw(this.gl, this.scene)
-      // (The shadows are the same for all who look.)
-      this.gl.shadowMap.autoUpdate = false
-    }
-    this.openTo(room, this.toCamera)
   }
 
   /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
@@ -1236,15 +1236,15 @@ export class Stage {
     const { isLaid, outline } = this.post.uniforms
     const isOn = this.veil.isOn
     const isThing = [...this.things.values()].some((t) => t.mesh.visible)
-    // (Hidden by the very wall whose door it is, the player is outlined with it.)
-    const isFigure = !!this.figure && (!isThing || (!this.room && (isOn || this.veil.isHidden)))
+    const isFigure = !this.room && !!this.figure && (isOn || this.veil.isHidden)
     const isHidden = isThing || (this.veil.isHidden && !!this.figure)
     isLaid.value = isOn ? 1 : 0
     outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
-    if (isOn || isHidden) this.drawApart(isOn, isThing, isFigure)
+    // (Hidden by the very wall whose door it is, the player is outlined with it.)
+    if (isOn || isHidden) this.drawApart(isOn, [...(isThing ? [THING_LAYER] : []), ...(isFigure || (!isThing && this.figure) ? [FIGURE_LAYER] : [])])
   }
-  /** What is drawn round: a thing (`isThing`), whoever is the figure (`isFigure`), or both. */
-  private drawApart(isOn: boolean, isThing: boolean, isFigure: boolean) {
+  /** `outlined`: the layers of what is drawn round: a thing there is something to do with, whoever is the figure. */
+  private drawApart(isOn: boolean, outlined: readonly number[]) {
     const { background } = this.scene
     this.scene.background = null
     this.gl.shadowMap.autoUpdate = false
@@ -1257,10 +1257,10 @@ export class Stage {
       this.isVeil.value = 0
     }
     this.scene.overrideMaterial = this.flat
-    this.camera.layers.set(isThing ? THING_LAYER : FIGURE_LAYER)
-    if (isFigure) this.camera.layers.enable(FIGURE_LAYER)
+    this.camera.layers.disableAll()
+    for (const layer of outlined) this.camera.layers.enable(layer)
     this.gl.setRenderTarget(this.figureTarget)
-    if (isThing || isFigure) this.gl.render(this.scene, this.camera)
+    if (outlined.length) this.gl.render(this.scene, this.camera)
     this.scene.overrideMaterial = null
     this.camera.layers.set(0)
     this.scene.background = background

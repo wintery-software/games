@@ -2623,7 +2623,7 @@ export function causeText({ what, by, kind, effect, gear }: Cause, id: string, m
   if (what === 'zombie') return kind ? `被${zombieOf(kind).name}${zombieOf(kind).burst ? '炸倒' : '击倒'}` : '被击倒'
   if (what === 'car') return '被汽车撞倒'
   if (what === 'effect') return effect ? `因${effectOf(effect).name}倒下` : '倒下'
-  const whose = !by ? '' : by.id === id ? '自己' : by.id === me ? '您' : by.name
+  const whose = !by ? '' : by.id === id ? '自己' : by.id === me ? '你' : by.name
   if (what === 'player') return `被${whose}${gear ? `用${gearOf(gear).name}` : '徒手'}击倒`
   if (what === 'cannon') return `被${whose}的机器击倒`
   if (what === 'fall') return whose ? `被${whose}的机器从高处摔下` : '从高处坠落'
