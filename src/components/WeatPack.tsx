@@ -12,6 +12,7 @@ import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, type Stack } f
 import { freshness } from '@/weat/home'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
+import { holdPointer } from '@/weat/pointers'
 import { loadMost, loadOf } from '@/weat/stats'
 import { BAR, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
 
@@ -84,7 +85,7 @@ export function Slot({ stack, i, place = i, isOn, isDragged = false, isUnder = f
   const bar = stack && barOf(stack, now, isInFridge)
   return (
     <Tip side={tipSide} isTapped={false} content={gear && <Details name={gear.name} facts={factsOf(stack!, now, isInFridge)} />}>
-      <GlassButtonGroupItem data-place={place} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', isOn && CHOSEN, isUnder && UNDER)} onClick={onPick}>
+      <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', isOn && CHOSEN, isUnder && UNDER)} onClick={onPick}>
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('size-9', isSpoiled(stack, now) && 'grayscale', isDragged && 'opacity-30')} />}
         {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5 opacity-70')}>{i + 1}</span>}
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
@@ -147,6 +148,7 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
       press = null
       setFrom(null)
       setUnder(null)
+      holdPointer(null)
     }
     const onDown = (e: PointerEvent) => {
       if (press) return
@@ -161,7 +163,10 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
         press.isDrag = hasDragged = true
         setFrom(press.place)
       }
-      setUnder(goalAt(e, press.place))
+      const to = goalAt(e, press.place)
+      const over = placeOf(document.elementFromPoint(e.clientX, e.clientY))
+      setUnder(to)
+      holdPointer(to === null && over !== null && over !== press.place ? 'no' : 'shut')
       follow(e)
     }
     const onUp = (e: PointerEvent) => {
@@ -189,6 +194,7 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
       removeEventListener('pointerup', onUp, true)
       removeEventListener('pointercancel', onCancel, true)
       removeEventListener('click', onClick, true)
+      holdPointer(null)
     }
   }, [])
   const kind = from === null ? undefined : has.kindAt(from)
@@ -216,7 +222,7 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
         return (
           <GlassButtonGroup key={place} size="lg" aria-label={WEAR_NAMES[place]} className="w-full overflow-hidden">
             <Tip isTapped={!onPick} side={side ? 'right' : 'left'} content={kind && <Details name={gearOf(kind).name} facts={factsOf({ kind, n: 1 })} />}>
-              <GlassButtonGroupItem data-place={place} aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 !px-0', kind && 'touch-none', on === place && CHOSEN, drag?.under === place && UNDER)} onClick={() => onPick?.(place)}>
+              <GlassButtonGroupItem data-place={place} data-has={kind ? '' : undefined} aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 !px-0', kind && 'touch-none', on === place && CHOSEN, drag?.under === place && UNDER)} onClick={() => onPick?.(place)}>
                 {kind ? <Picture src={pictureOf(kind)} className={cn('size-9', drag?.from === place && 'opacity-30')} /> : <span className="text-[13px] font-normal">{WEAR_NAMES[place]}</span>}
               </GlassButtonGroupItem>
             </Tip>

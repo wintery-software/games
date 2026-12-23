@@ -47,6 +47,7 @@ import { FIRST_AREA } from '@/weat/grid'
 import { type Item, itemName, keepHotbar, keyOf, loadHotbar, placeItem } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
+import { layPointers, watchDisabled } from '@/weat/pointers'
 import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
@@ -105,8 +106,14 @@ function Game() {
   // Always plain: the picture under the controls moves with every step.
   useForcedLook('plain')
   useLayoutEffect(() => {
-    document.documentElement.classList.add('weat')
-    return () => document.documentElement.classList.remove('weat')
+    const root = document.documentElement
+    root.classList.add('weat')
+    layPointers(root)
+    const unwatch = watchDisabled()
+    return () => {
+      root.classList.remove('weat')
+      unwatch()
+    }
   }, [])
   const sideways = useLandscapePhone()
   const isNarrow = useNarrow() && !sideways
