@@ -65,7 +65,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
   const lack = !left ? '售罄' : own.coins < price ? '金币不足' : !most ? '背包已满' : null
 
   return (
-    <GlassDialogContent className={cn(PANEL, 'flex h-[min(82dvh,620px)] w-[min(94vw,820px)] flex-col landscape-phone:h-[calc(100dvh-1rem)]')}>
+    <GlassDialogContent className={cn(PANEL, 'flex h-[min(82dvh,620px)] w-[min(94vw,920px)] flex-col landscape-phone:h-[calc(100dvh-1rem)]')}>
       <DialogHead title={placeOfId(shop.id)?.name} note={<p className={NOTE}><span className={VALUE}>{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟</span>后补货</p>}>
         <Coins n={own.coins} className="text-[15px] font-semibold" />
       </DialogHead>
@@ -79,18 +79,18 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
         </GlassButtonGroup>
       )}
       <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row landscape-phone:flex-row">
-        <div role="group" aria-label={SHELF_NAMES[at]} className="grid min-h-0 flex-1 auto-rows-min grid-cols-3 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-4 landscape-phone:grid-cols-4">
+        <div role="group" aria-label={SHELF_NAMES[at]} className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-3 landscape-phone:grid-cols-3">
           {here.map((k) => {
             const isLeft = leftAt(shop, k, sold)
             const q = qualityOf(shop, k, sold.truck)
             return (
-              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col justify-start gap-0.5 !px-1 py-2', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
+              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col justify-start gap-1 !px-2 py-2.5', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
                 <Picture src={pictureOf(k)} className={cn('size-10', !isLeft && 'grayscale')} />
                 <span className={cn(WHOLE, 'max-w-full text-center text-[13px] leading-4')}>
                   <GearName stack={{ kind: k, q }} isPlain={k === kind} />
                   {boxText(k)}
                 </span>
-                <span className="mt-auto flex max-w-full flex-wrap items-center justify-center gap-x-1.5 text-[13px] leading-4 font-normal tabular-nums">
+                <span className="mt-auto flex max-w-full flex-wrap items-center justify-center gap-x-3 text-[13px] leading-4 font-normal tabular-nums">
                   <Coins n={priceAt(shop.kind, k, q)} />
                   {/* (In the colour of what it is on: the one chosen is light.) */}
                   {isLeft ? (
@@ -106,13 +106,10 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
           })}
         </div>
         <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-72 landscape-phone:gap-2">
-          <div className="flex items-baseline gap-3">
-            <span className={cn(NAME, 'mr-auto')}>
-              <GearName stack={{ kind, q: quality }} />
-              {boxText(kind)}
-            </span>
-            <span className={NOTE}>{left ? <>剩余 <span className={VALUE}>{left}</span></> : <span className="text-destructive">售罄</span>}</span>
-          </div>
+          <span className={NAME}>
+            <GearName stack={{ kind, q: quality }} />
+            {boxText(kind)}
+          </span>
           <div className="min-h-0 sm:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
             <Facts stack={newStack(kind, now, 1, quality)} className="sm:grid-cols-2 landscape-phone:grid-cols-3" />
           </div>
