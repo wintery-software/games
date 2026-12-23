@@ -1,12 +1,13 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
 import { effectOf, EFFECT_KINDS, type EffectKind, type Effects } from '@/weat/effectKinds'
-import { type Food, gearOf, type GearKind, HAND_SLOTS, isSpoiled, kgOf, type Medicine, type Stack, type Weapon } from '@/weat/gear'
+import { type Food, gearOf, type GearKind, HAND_SLOTS, isSpoiled, kgOf, type Medicine, type Stack, takesOf, type Weapon } from '@/weat/gear'
 import type { Own } from '@/weat/net'
-import type { Play } from '@/weat/play'
+import type { Play, Using } from '@/weat/play'
+import { goRound, RING } from '@/weat/ring'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar), all of the pack (PackDialog), and what
 // they are under (EffectChips). What each thing is and does is weat/gear.ts's.
@@ -34,8 +35,24 @@ type PictureOf = (kind: GearKind) => string | undefined
 
 const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
 
-/** One place of the pack: its thing, how many, and how worn. */
-function Slot({ stack, i, isOn, isNumbered, pictureOf, onPick }: { stack: Stack | null; i: number; isOn: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void }) {
+/** Round a thing being eaten or put to use, for as long as it takes. */
+function UseRing({ using: { s, from } }: { using: Using }) {
+  const arc = useRef<SVGCircleElement>(null)
+  useEffect(() => {
+    const going = goRound(arc.current!, s, (performance.now() - from) / SECOND_MS)
+    return () => going.cancel()
+  }, [s, from])
+  const circle = { cx: 20, cy: 20, r: RING.r, strokeWidth: RING.width, fill: 'none', pathLength: 1 }
+  return (
+    <svg viewBox={RING.viewBox} aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 !size-10 max-w-full -translate-1/2 -rotate-90">
+      <circle {...circle} className="stroke-slate-950/25" />
+      <circle ref={arc} {...circle} className="stroke-sky-500 [stroke-dasharray:1]" />
+    </svg>
+  )
+}
+
+/** One place of the pack: its thing, how many, how worn, and how far through using it one is. */
+function Slot({ stack, i, isOn, isNumbered, using, pictureOf, onPick }: { using: Using | null; stack: Stack | null; i: number; isOn: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void }) {
   const gear = stack && gearOf(stack.kind)
   const wear = gear?.is === 'weapon' ? (stack!.left ?? gear.hits) / gear.hits : 1
   return (
@@ -43,6 +60,7 @@ function Slot({ stack, i, isOn, isNumbered, pictureOf, onPick }: { stack: Stack 
       {stack && <Picture src={pictureOf(stack.kind)} className={cn('size-9', isSpoiled(stack, Date.now()) && 'grayscale')} />}
       {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
       {stack && stack.n > 1 && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', COUNT, isOn && COUNT_CHOSEN)}>{stack.n}</span>}
+      {using?.slot === i && <UseRing using={using} />}
       {wear < 1 && (
         <span className="absolute inset-x-1.5 bottom-1 h-[3px] overflow-hidden rounded-full bg-slate-950/40">
           <span className={cn('block h-full rounded-full', wear < WORN ? 'bg-red-500' : 'bg-emerald-500')} style={{ width: `${wear * 100}%` }} />
@@ -53,11 +71,11 @@ function Slot({ stack, i, isOn, isNumbered, pictureOf, onPick }: { stack: Stack 
 }
 
 /** The nine things at hand, the one in hand lit; `end`, one more cell after them. */
-export function PackBar({ own, isNumbered, pictureOf, onTake, className, end }: { own: Own; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; className?: string; end?: ReactNode }) {
+export function PackBar({ own, using, isNumbered, pictureOf, onTake, className, end }: { own: Own; using: Using | null; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; className?: string; end?: ReactNode }) {
   return (
     <GlassButtonGroup size="lg" aria-label="道具栏" className={cn('grid grid-cols-9 gap-0 overflow-hidden', className)}>
       {own.pack.slice(0, HAND_SLOTS).map((stack, i) => (
-        <Slot key={i} {...{ stack, i, isNumbered, pictureOf }} isOn={i === own.hand} onPick={() => onTake(i)} />
+        <Slot key={i} {...{ stack, i, isNumbered, using, pictureOf }} isOn={i === own.hand} onPick={() => onTake(i)} />
       ))}
       {end}
     </GlassButtonGroup>
@@ -65,7 +83,7 @@ export function PackBar({ own, isNumbered, pictureOf, onTake, className, end }: 
 }
 
 /** All that is carried: one picked shows what it is, and is used, moved or thrown away. */
-export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf }) {
+export function PackDialog({ own, using, play, isNumbered, pictureOf }: { own: Own; using: Using | null; play: Play; isNumbered: boolean; pictureOf: PictureOf }) {
   const [at, setAt] = useState(own.hand)
   const [isMoving, setIsMoving] = useState(false)
   const stack = own.pack[at]
@@ -92,7 +110,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
   const slots = (from: number, to: number) => (
     <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className="grid h-auto w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
       {own.pack.slice(from, to).map((s, k) => (
-        <Slot key={from + k} stack={s} i={from + k} isOn={from + k === at} isNumbered={isNumbered && !from} pictureOf={pictureOf} onPick={() => pick(from + k)} />
+        <Slot key={from + k} stack={s} i={from + k} isOn={from + k === at} isNumbered={isNumbered && !from} using={using} pictureOf={pictureOf} onPick={() => pick(from + k)} />
       ))}
     </GlassButtonGroup>
   )
@@ -116,8 +134,8 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
               <span className="text-[17px] leading-6 font-semibold">{gear.name}</span>
               <div className="ml-auto flex gap-2">
                 {gear.is !== 'weapon' && (
-                  <GlassButton size="md" material="tinted" className={ACCENT} onClick={() => play.consume(at)}>
-                    使用
+                  <GlassButton size="md" material="tinted" className={ACCENT} onClick={() => (using?.slot === at ? play.stopConsuming() : play.consume(at))}>
+                    {using?.slot === at ? '取消' : '使用'}
                   </GlassButton>
                 )}
                 <GlassButton size="md" aria-pressed={isMoving} className={cn(isMoving && CHOSEN)} onClick={() => setIsMoving(!isMoving)}>
@@ -157,6 +175,7 @@ function factsOf(stack: Stack, gear: Weapon | Food | Medicine): [string, string]
     ]
   const gives = Object.entries(gear.gives ?? {}) as [EffectKind, number][]
   return [
+    ['用时', `${takesOf(gear)} 秒`],
     ...(gear.health ? [['血量', `+${gear.health}`] as [string, string]] : []),
     ...(gear.stamina ? [['体力', `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [['解除', gear.cures.map((k) => effectOf(k).name).join('、')] as [string, string]] : []),

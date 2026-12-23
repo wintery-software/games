@@ -97,7 +97,7 @@ export default function Weat() {
   const heart = useRef<HTMLSpanElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, using: null })
   const [slots, setSlots] = useState(loadHotbar)
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -317,7 +317,7 @@ export default function Weat() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
+          <PackBar {...{ own: shown.own, using: shown.using, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         )}
       </div>
     )
@@ -436,7 +436,7 @@ export default function Weat() {
       </GlassDialog>
 
       <GlassDialog open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
-        {play && <PackDialog {...{ play, own: shown.own, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} />}
+        {play && <PackDialog {...{ play, own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} />}
       </GlassDialog>
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">

@@ -7,7 +7,7 @@
 
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { EFFECT_KINDS, effectOf, give, isLame, restOf, type EffectKind, type Effects } from './effectKinds'
-import { addTo as addToPack, FISTS, GEAR_KINDS, gearOf, HAND_SLOTS, isSpoiled, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
+import { addTo as addToPack, FISTS, GEAR_KINDS, gearOf, HAND_SLOTS, isSpoiled, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import { carry } from './carry'
@@ -15,7 +15,7 @@ import { Horde, isZombieKind, type Prey } from './horde'
 import { Traffic } from './traffic'
 import { bareLand, type Land } from './land'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
-import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
+import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld, Uses } from './net'
 import { canReach } from './reach'
 import type { Turn } from './sandbox'
 import { burstPitOf, deepAt, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, type GroundReader, type Pit, type Scar } from './scar'
@@ -81,8 +81,8 @@ const SPILT_S = 24 * 3600
 const DROPS_MAX = 600
 const PICK_R = 1
 const PICK_AFTER_S = 1.5
-/** From one thing eaten or put to use to the next (s). */
-const USE_EVERY_S = 0.8
+/** From one thing begun to be eaten or put to use to the next (s). */
+const USE_EVERY_S = 0.3
 /** Food gone bad gives so much less, and may poison one for so long (s). */
 const SPOILED_K = 0.4
 const SPOILED_CHANCE = 0.5
@@ -107,6 +107,8 @@ export const NOBODY = { id: 'nobody', name: '无名氏' }
 export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; stamina: Stamina; /** The land they were in: it may have been made again since. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
 type Here = Player & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; usedAt: number; sparedUntil: number; /** What of their stamina they were last told. */ toldStamina: number }
+/** What someone is eating or putting to use, from where in their pack; begun, and done (s). */
+type Use = { slot: number; stack: Stack; from: number; at: number }
 /** Laid down: some of one thing, or coins. */
 type Laid = Stack | { kind: 'coins'; n: number }
 /** `until`: when it is gone (ms, as `now`). `by`: whoever threw it away and has not gone from it yet. */
@@ -138,6 +140,8 @@ export class World {
   weather: Weather = FAIR
   grid: Grid
   players = new Map<string, Here>()
+  /** Who is eating or putting something to use. */
+  private uses = new Map<string, Use>()
   sheep: Sheep[] = []
   tablets = new Map<string, Live>()
   readonly land: Land
@@ -333,6 +337,7 @@ export class World {
     if (!p) return null
     this.letGo(id)
     this.players.delete(id)
+    this.uses.delete(id)
     this.dirty.delete(`player:${id}`)
     this.news.push({ t: 'went', id })
     return this.playerKept(p)
@@ -400,6 +405,7 @@ export class World {
       zombies: [...this.horde.all.values()].map(this.horde.infoOf),
       drops: [...this.drops.values()].map(dropInfo),
       cars: [...this.traffic.all.values()].map(this.traffic.infoOf),
+      uses: [...this.uses].map(([id, u]) => this.usesOf(id, u)),
     }
   }
 
@@ -430,6 +436,7 @@ export class World {
     if (m.t === 'swing') return this.swing(p, m.facing)
     if (m.t === 'hand') return this.takeInHand(p, m.slot)
     if (m.t === 'use') return this.use(p, m.slot)
+    if (m.t === 'useStop') return this.stopUse(p)
     if (m.t === 'move') {
       if (![m.from, m.to].every(isSlot)) return
       move(p.pack, m.from, m.to)
@@ -504,7 +511,7 @@ export class World {
     p.z = m.z
     p.facing = m.facing
     p.isMoving = !!m.isMoving
-    p.isRunning = p.isMoving && !!m.isRunning && canRun(p.stamina) && !isLame(p.effects)
+    p.isRunning = p.isMoving && !!m.isRunning && canRun(p.stamina) && !isLame(p.effects) && !this.uses.has(p.id)
     p.heardAt = this.time
     p.isMoved = true
     this.dirty.add(`player:${p.id}`)
@@ -538,6 +545,7 @@ export class World {
   }
   private takeInHand(p: Here, slot: number) {
     if (!isSlot(slot) || slot >= HAND_SLOTS) return
+    if (slot !== p.hand) this.stopUse(p)
     p.hand = slot
     this.packNew(p)
   }
@@ -547,6 +555,7 @@ export class World {
     const { isTired } = p.stamina
     if (this.time - p.swungAt < w.everyS * (isTired ? TIRED_TIMES : 1) * EARLY_K) return
     p.swungAt = this.time
+    this.stopUse(p)
     p.sparedUntil = 0
     p.facing = facing
     p.isMoved = true
@@ -560,16 +569,35 @@ export class World {
     this.no(p, `${w.name}已损坏`)
     this.packNew(p)
   }
-  /** One of what is in a place of the pack, eaten or put to use. */
+  /** One of what is in a place of the pack, begun to be eaten or put to use: it takes its time, and only then does it do anything or is it gone. A blow, a swing or something else taken in hand breaks it off. */
   private use(p: Here, slot: number) {
     const s = isSlot(slot) && p.pack[slot]
-    if (!s || this.time - p.usedAt < USE_EVERY_S) return
+    if (!s || this.uses.get(p.id)?.stack === s || this.time - p.usedAt < USE_EVERY_S) return
     const gear = gearOf(s.kind)
     if (gear.is === 'weapon') return
     const cures = (gear.cures ?? []).filter((k) => k in p.effects)
     // (Not wasted.)
     if (!cures.length && !gear.gives && !(gear.health && p.health < HEALTH_MAX) && !(gear.stamina && p.stamina.left < STAMINA_MAX)) return this.no(p, `无需使用${gear.name}`)
+    this.stopUse(p)
     p.usedAt = this.time
+    p.isRunning = false
+    const use = { slot, stack: s, from: this.time, at: this.time + takesOf(gear) }
+    this.uses.set(p.id, use)
+    this.news.push(this.usesOf(p.id, use))
+  }
+  private usesOf = (id: string, u: Use): Uses => ({ t: 'uses', id, kind: u.stack.kind, slot: u.slot, s: round(u.at - u.from), goneS: round(this.time - u.from) })
+  private stopUse(p: Here, isDone = false) {
+    if (this.uses.delete(p.id)) this.news.push({ t: 'used', id: p.id, isDone })
+  }
+  /** Goes on with it; done, it does what it does. (Moved, thrown away or gone, there is nothing to go on with.) */
+  private useOn(p: Here) {
+    const u = this.uses.get(p.id)
+    if (!u) return
+    const { slot, stack: s } = u
+    const gear = gearOf(s.kind)
+    if (p.pack[slot] !== s || gear.is === 'weapon') return this.stopUse(p)
+    if (this.time < u.at) return
+    const cures = (gear.cures ?? []).filter((k) => k in p.effects)
     const isBad = isSpoiled(s, this.now())
     const k = isBad ? SPOILED_K : 1
     p.health = Math.min(HEALTH_MAX, p.health + gear.health * k)
@@ -582,6 +610,7 @@ export class World {
     p.isMoved = true
     this.tellStamina(p)
     this.packNew(p)
+    this.stopUse(p, true)
   }
   private discard(p: Here, slot: number) {
     const s = isSlot(slot) && p.pack[slot]
@@ -672,6 +701,7 @@ export class World {
   }
   /** What a second does to someone: their stamina, and what they are under. */
   private live(p: Here, dt: number) {
+    this.useOn(p)
     if (this.time - p.heardAt > HEARD_S) p.isRunning = false
     if (!p.isTireless) spend(p.stamina, p.isRunning, dt, restOf(p.effects))
     if (Math.floor(this.time / STAMINA_EVERY_S) !== Math.floor((this.time - dt) / STAMINA_EVERY_S) && Math.abs(p.stamina.left - p.toldStamina) > 0.5) this.tellStamina(p)
@@ -774,6 +804,8 @@ export class World {
     const at = { x: round(p.x), y: round(p.y), z: round(p.z) }
     this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.max(1, Math.min(damage, p.health))) })
     p.health -= damage
+    // (Bleeding, one can still put on a bandage.)
+    if (cause.what !== 'effect' || p.health <= 0) this.stopUse(p)
     this.ownNew(p)
     p.isMoved = true
     if (p.health > 0) return

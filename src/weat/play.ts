@@ -3,10 +3,10 @@
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
 import { type CarInfo, outOfCar } from './cars'
-import type { Cause, DevAsk, Drop, FromWorld, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
+import type { Cause, DevAsk, Drop, FromWorld, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { effectOf, isLame, restOf } from './effectKinds'
-import { gearOf, HAND_SLOTS, kgOf, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import { gearOf, HAND_SLOTS, isSwallowed, kgOf, paceWith, swingCost, TIRED_TIMES, USING_PACE, weaponAt, type GearKind } from './gear'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, SIZE, unpackChunk } from './grid'
@@ -16,6 +16,7 @@ import { bareLand, LAND_URL, landFrom, type Land } from './land'
 import { LandMap, NORTH_TURN } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
+import { ringIn } from './ring'
 import { unpackScar, type Scar } from './scar'
 import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
@@ -31,7 +32,9 @@ import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { /** Never here before. */ isNew: boolean; own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null }
+export type Shown = { /** Never here before. */ isNew: boolean; own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null }
+/** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
+export type Using = { slot: number; s: number; from: number }
 export type Hearing = {
   shown: (s: Partial<Shown>) => void
   opened: (o: Opened) => void
@@ -52,9 +55,11 @@ export type Hearing = {
 export type Fallen = { id: string; cause: Cause; life: Life }
 
 type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; step: number; leap?: number; isMoving: boolean }
-type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement; redS: number; isDown: boolean; swing: Swing | null }
+type Person = Mover & { holds: GearKind | null; name: string; health: number; model: PersonModel; label: HTMLElement; redS: number; isDown: boolean; swing: Swing | null }
 /** A weapon on its way: how far through it is (s), and how long it takes; wide, or down from over the head. */
 type Swing = { age: number; s: number; isWide: boolean }
+/** `t`: since when they are at it (s); `up`, 0 to 1, how far their arms are raised to it; `end`: ends its ring, and is null once it is over and the arms come down. */
+type UseHere = { kind: GearKind; slot: number; t: number; up: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null }
 type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; blow: { what: string; age: number; s: number } | null; bar: HTMLElement | null; barS: number; t: number; /** Dead: for how long (s). */ deadS: number | null }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
@@ -98,6 +103,10 @@ const SPILT_R = 8
 /** The page's own count of stamina, off by more than this, is set to the server's at once. */
 const STAMINA_OFF = 6
 const FALLEN_S = 1.1
+/** How soon arms are raised to eat, and come down (1/s); and how high over a head the ring is (m): over the name, where there is one. */
+const USE_EASE = 14
+const RING_UP = 0.3
+const RING_OVER_NAME = 0.72
 /** Thrown by a car, one slows so soon (1/s), is off the ground so fast (m/s), and has no way of their own while faster than this (m/s). */
 const THROWN_K = 3.2
 const THROWN_UP_V = 2.6
@@ -194,6 +203,10 @@ export class Play {
   private tablets = new Map<string, TabletHere>()
   private bombs = new Map<string, BombHere>()
   private zombies = new Map<number, ZombieHere>()
+  /** Who is eating or putting something to use, the player too. */
+  private uses = new Map<string, UseHere>()
+  /** The pictures in their rings, each taken once. */
+  private pictures = new Map<GearKind, string>()
   private dead: ZombieHere[] = []
   private drops = new Map<number, DropHere>()
   spilt: { x: number; z: number }[] = []
@@ -325,6 +338,8 @@ export class Play {
 
   private hello(m: Extract<FromWorld, { t: 'hello' }>, land: Land) {
     // Come back after the link dropped: all of it anew.
+    for (const id of [...this.uses.keys()]) this.over(id, false)
+    this.uses.clear()
     for (const p of this.players.values()) this.stage.remove(p.model), p.label.remove()
     for (const s of this.sheep.values()) this.stage.remove(s.model)
     for (const id of [...this.tablets.keys()]) this.dropTablet(id)
@@ -363,6 +378,7 @@ export class Play {
     for (const d of m.drops) this.addDrop(d)
     for (const c of m.cars) this.addCar(c)
     this.stage.hold(model, this.inHand)
+    for (const u of m.uses) this.begun(u)
     if (this.being.isSafe || this.being.isTireless || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
     this.hears.shown({ own: this.own, isNew: m.isNew, isReady: true, isUp: true, count: this.players.size + 1, held: !!this.own.heldBy })
   }
@@ -402,7 +418,7 @@ export class Play {
     } else if (m.t === 'own') {
       const { t: _t, ...own } = m
       this.own = own
-      if (this.me?.model) this.stage.hold(this.me.model, this.inHand)
+      if (this.me?.model) this.stage.hold(this.me.model, this.usedBy(this.me.id) ?? this.inHand)
       this.hears.shown({ own, held: !!own.heldBy })
     } else if (m.t === 'stamina') {
       const { left, isTired } = m
@@ -475,6 +491,7 @@ export class Play {
       this.hears.shown({ count: this.players.size + 1 })
     } else if (n.t === 'went') {
       const p = this.players.get(n.id)
+      this.over(n.id, false)
       if (p) this.stage.remove(p.model), p.label.remove(), this.players.delete(n.id)
       this.hears.shown({ count: this.players.size + 1 })
     } else if (n.t === 'hurt') this.hurt(n)
@@ -483,8 +500,10 @@ export class Play {
       if (p) (p.tf = p.facing = n.facing), this.swept(p, p.model.userData.held, n.facing)
     } else if (n.t === 'holds') {
       const p = this.players.get(n.id)
-      if (p) this.stage.hold(p.model, n.kind)
-    } else if (n.t === 'zombie') this.addZombie(n.zombie)
+      if (p) (p.holds = n.kind), this.stage.hold(p.model, this.usedBy(n.id) ?? n.kind)
+    } else if (n.t === 'uses') this.begun(n)
+    else if (n.t === 'used') this.over(n.id, n.isDone)
+    else if (n.t === 'zombie') this.addZombie(n.zombie)
     else if (n.t === 'zombieGone') {
       const z = this.zombies.get(n.id)
       if (z) this.stage.remove(z.model), z.bar?.remove(), this.zombies.delete(n.id)
@@ -749,15 +768,61 @@ export class Play {
     if (slot === this.own.hand || slot >= HAND_SLOTS) return
     this.own = { ...this.own, hand: slot }
     this.link.send({ t: 'hand', slot })
-    if (this.me?.model) this.stage.hold(this.me.model, this.inHand)
+    if (this.me?.model) this.stage.hold(this.me.model, this.usedBy(this.me.id) ?? this.inHand)
     this.hears.shown({ own: this.own })
   }
-  /** One of what is in a place of the pack, eaten or put to use. */
+  /** One of what is in a place of the pack, begun to be eaten or put to use. */
   consume(slot: number) {
     const kind = this.own.pack[slot]?.kind
     if (!kind || !this.me) return
+    const use = this.uses.get(this.me.id)
+    if (use?.end && use.slot === slot) return
     this.link.send({ t: 'use', slot })
-    this.sound(gearOf(kind).is === 'food' ? 'eat' : 'treat', this.me.x, this.me.y, this.me.z)
+  }
+  /** And broken off. */
+  stopConsuming() {
+    this.link.send({ t: 'useStop' })
+  }
+  private begun({ id, kind, slot, s, goneS = 0 }: Uses) {
+    const isMe = id === this.me?.id
+    const p = isMe ? this.me : this.players.get(id)
+    const gear = gearOf(kind)
+    if (!p?.model || gear.is === 'weapon') return
+    this.over(id, false)
+    const ring = this.word('')
+    const picture = this.pictures.get(kind) ?? this.stage.gearPicture(kind)
+    this.pictures.set(kind, picture)
+    this.uses.set(id, { kind, slot, t: goneS, up: 0, ring, end: ringIn(ring, picture, s, goneS) })
+    this.stage.hold(p.model, kind)
+    this.sound(gear.is === 'food' ? 'eat' : 'treat', p.x, p.y, p.z)
+    if (isMe) this.hears.shown({ using: { slot, s, from: performance.now() - goneS * 1000 } })
+  }
+  private over(id: string, isDone: boolean) {
+    const u = this.uses.get(id)
+    if (!u?.end) return
+    u.end(isDone)
+    u.end = null
+    const p = this.players.get(id)
+    if (p) this.stage.hold(p.model, p.holds)
+    if (id !== this.me?.id) return
+    if (this.me.model) this.stage.hold(this.me.model, this.inHand)
+    this.hears.shown({ using: null })
+  }
+  /** What someone is eating or putting to use: it is in their hand meanwhile. */
+  private usedBy(id: string) {
+    const u = this.uses.get(id)
+    return u?.end ? u.kind : null
+  }
+  /** Someone's arms and ring, on by `dt`. */
+  private using(id: string, model: PersonModel, x: number, y: number, z: number, over: number, dt: number) {
+    const u = this.uses.get(id)
+    if (!u) return
+    u.t += dt
+    u.up = toward(u.up, u.end ? 1 : 0, 1 - Math.exp(-dt * USE_EASE))
+    const gear = gearOf(u.kind)
+    if (!u.end && u.up < 0.02) this.uses.delete(id), (u.up = 0)
+    if (gear.is !== 'weapon') this.stage.use(model, u.up, u.t, isSwallowed(gear))
+    this.setWord(u.ring, x, y + PLAYER_H + over, z)
   }
   moveGear(from: number, to: number) {
     this.link.send({ t: 'move', from, to })
@@ -989,7 +1054,7 @@ export class Play {
   }
   // ── A weapon ──
 
-  /** What is in hand put to use: a weapon swung at a point of the page (null: at whatever is nearest), over and over while it is held; food eaten, once a press. */
+  /** What is in hand put to use: a weapon swung at a point of the page (null: at whatever is nearest), over and over while it is held; food begun to be eaten, once a press. */
   private wield(now: number, point: { x: number; y: number } | null, isFirst: boolean) {
     const { me } = this
     if (!me || this.fallen) return
@@ -1178,12 +1243,12 @@ export class Play {
     if (Math.hypot(this.thrown.x, this.thrown.z) > THROWN_V_MIN) (dx = 0), (dz = 0)
     const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
-    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && canRun(this.stamina) && !isLame(this.own.effects)
+    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && canRun(this.stamina) && !isLame(this.own.effects) && !this.usedBy(me.id)
     if (!isStill) {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * paceWith(kgOf(this.own.pack)) * (this.isBeset(me) ? HELD_K : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * paceWith(kgOf(this.own.pack)) * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -1228,6 +1293,7 @@ export class Play {
       me.model.position.set(me.x, me.y - this.rise, me.z)
       me.model.rotation.y = me.facing
       this.stage.stride(me.model, me.stride, me.step, this.leap)
+      this.using(me.id, me.model, me.x, me.y, me.z, RING_UP, dt)
       this.mySwing = this.swinging(me.model, this.mySwing, dt)
       this.redS = Math.max(0, this.redS - dt)
       this.stage.redden(me.model, this.redS > 0)
@@ -1247,6 +1313,7 @@ export class Play {
       const isUp = this.grid.floorUnder(p.x, p.z, p.y + 0.1) < p.y - 0.15 && Math.abs(p.ty - p.y) > 0.06
       p.leap = toward(p.leap ?? 0, isUp ? 1 : 0, 1 - Math.exp(-dt * LEAP_K))
       this.stage.stride(p.model, p.stride, p.step, p.leap)
+      this.using(p.id, p.model, p.x, p.y, p.z, RING_OVER_NAME, dt)
       p.swing = this.swinging(p.model, p.swing, dt)
       if (!p.isDown) this.ears.walked(p, p.isMoving, isUp, (p.y - fromY) / dt, this.grid, white)
       p.redS = Math.max(0, p.redS - dt)

@@ -467,6 +467,23 @@ export class Stage {
     return at(0, isWide ? -0.75 : -0.3, isWide ? 0.7 : 0.35)
   }
 
+  /** Their arms as they eat (`isSwallowed`: what is in hand goes to the mouth) or put something on themselves: `k`, 0 to 1, how far they are raised to it; `t`, since when (s). */
+  use(p: PersonModel, k: number, t: number, isSwallowed: boolean) {
+    const { arms, grip } = p.userData
+    const to = (m: T.Object3D, x: number, z: number) => {
+      m.rotation.x = T.MathUtils.lerp(m.rotation.x, x, k)
+      m.rotation.z = z * k
+    }
+    if (isSwallowed) {
+      // (A bite, or a mouthful, and down a little from it.)
+      to(arms[0], -2.05 + Math.sin(t * 7) * 0.13, 0.5)
+      grip.rotation.x = T.MathUtils.lerp(GRIP_REST, 1.9, k)
+      return
+    }
+    to(arms[0], -1.05 + Math.sin(t * 5) * 0.2, 0.5)
+    to(arms[1], -0.95 - Math.sin(t * 5 + 0.6) * 0.2, -0.5)
+  }
+
   zombie(kind: ZombieKind, id: number): ZombieModel {
     const g = new T.Group() as ZombieModel
     const { body, leg, arm } = zombieParts(kind, id)
