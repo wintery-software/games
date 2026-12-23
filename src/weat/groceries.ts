@@ -13,8 +13,8 @@ const COLD = 2 / 24
 const RAW: More = { gives: { poison: 40 } }
 const HALF_RAW: More = { gives: { poison: 15 } }
 
-export const GROCERIES = {
-  // To be eaten as it is.
+/** To be eaten as it is. */
+const READY = {
   milk: food('牛奶', 1, 10, 22, COLD, 7, { takesS: 5 }),
   orangeJuice: food('橙汁', 1, 8, 26, COLD, 14, { takesS: 5, gives: { energized: 60 } }),
   coldBrew: food('罐装咖啡', 0.33, 0, 20, 270, 270, { takesS: 3.5, gives: { energized: 240 } }),
@@ -31,7 +31,9 @@ export const GROCERIES = {
   soupCan: food('浓汤罐头', 0.4, 16, 22, 730, 730, { takesS: 7, gives: { fed: 90 } }),
   hotDogs: food('热狗肠', 0.4, 14, 20, COLD, 14, { takesS: 5, gives: { fed: 60 } }),
   duckNeck: food('鸭脖', 0.25, 12, 18, 1, 7, { takesS: 6, gives: { energized: 90 } }),
-  // To be cooked.
+} satisfies Record<string, Food>
+/** To be cooked. */
+export const TO_COOK = {
   eggs: food('鸡蛋', 0.06, 4, 6, COLD, 35, { takesS: 2, ...HALF_RAW, stack: 12 }),
   potato: food('土豆', 0.25, 2, 6, 45, 14, { takesS: 6, ...HALF_RAW }),
   onion: food('洋葱', 0.2, 2, 4, 30, 60, { takesS: 6 }),
@@ -44,3 +46,4 @@ export const GROCERIES = {
   bacon: food('培根', 0.35, 6, 10, COLD, 7, { takesS: 5, ...RAW }),
   frozenPizza: food('冷冻披萨', 0.6, 6, 10, COLD, 3, { takesS: 9, ...HALF_RAW }),
 } satisfies Record<string, Food>
+export const GROCERIES = { ...READY, ...TO_COOK }
