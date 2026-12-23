@@ -20,7 +20,10 @@ const LEVEL = 1.6
 
 export function doorsOf(land: Land, places: readonly Place[]): Door[] {
   return places.flatMap((place) => {
-    const told = (place.doors ?? []).map(({ x, z, faces, w }): Door => ({ place: place.id, x, z, y: -1, nx: FACES[faces][0], nz: FACES[faces][1], w }))
+    const told = (place.doors ?? []).map(({ x, z, faces, w }): Door => {
+      const [nx, nz] = typeof faces === 'string' ? FACES[faces] : faces
+      return { place: place.id, x, z, y: -1, nx, nz, w }
+    })
     const bounds = place.area && boundsOfArea(place.area)
     if (!bounds) return told
     const by: string[] = place.by ?? ['door']

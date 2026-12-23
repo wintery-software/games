@@ -74,6 +74,9 @@ export const isRemedy = (gear: Gear): gear is Food | Medicine => gear.is === 'fo
 /** It goes to the mouth. */
 export const isSwallowed = (gear: Food | Medicine) => gear.is === 'food' || !!gear.isSwallowed
 
+/** What cuts, and sounds of it. (An axe is sharp too, but it chops: it is heard as what is heavy is.) */
+const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
+export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
 /** With nothing in hand, or no weapon. */
 export const FISTS: Weapon = weapon('拳头', 7, 1.1, 80, 0.5, Infinity, 0, 0.35, 1)
 

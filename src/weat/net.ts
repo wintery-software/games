@@ -2,7 +2,7 @@
 
 import type { CarInfo } from './cars'
 import type { WearPlace, Worn } from './clothes'
-import type { EffectKind, Effects } from './effectKinds'
+import type { EffectKind, Effects, Spans } from './effectKinds'
 import type { GearKind, Pack } from './gear'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
@@ -99,7 +99,7 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; worn: Worn; /** The building they have their home in; null: none yet. */ flat: string | null }
+export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; spans: Spans; worn: Worn; /** The building they have their home in; null: none yet. */ flat: string | null }
 
 /** The room a player is in, and where on the land its door is; null: they are on the land. */
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
@@ -136,6 +136,8 @@ export type DevAsk =
   | { do: 'be'; isSafe: boolean; isTireless?: boolean; speed: number }
   /** An explosion a few steps ahead, of such a reach. */
   | { do: 'blast'; r: number }
+  /** To come under an effect for so long (s), or to be rid of it (null). */
+  | { do: 'effect'; effect: EffectKind; s: number | null }
   /** A zombie of a kind, close by. */
   | { do: 'zombie'; kind: ZombieKind }
 
