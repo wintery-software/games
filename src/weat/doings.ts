@@ -14,6 +14,8 @@ const DOINGS: Record<string, readonly Doing[]> = {
   dress: [{ name: '打开' }, { name: '存入全部衣物', ask: { putAll: true } }],
   cook: [{ name: '烹饪' }],
   sleep: [{ name: '睡觉' }],
+  // (Only to be seen: the page does it by itself, bathing.ts.)
+  bathe: [{ name: '洗澡' }],
   shop: [{ name: '购物' }],
   search: [{ name: '搜索' }],
   treat: [{ name: '治疗' }],

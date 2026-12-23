@@ -1,0 +1,23 @@
+import type { MouseEvent } from 'react'
+import { cn } from 'cn'
+
+import { CHOSEN } from '@/components/accent'
+
+// A place for a thing, in the pack, a store, a shop or on the body: a little lighter (`--lit`) under the mouse, where
+// the keys have come to, and where what is dragged would go; never a ring.
+
+const PLACE = '[--lit:color-mix(in_oklch,var(--secondary),var(--foreground)_10%)] focus-visible:border-transparent focus-visible:bg-(--lit) focus-visible:ring-0 dark:focus-visible:bg-(--lit)'
+const PLACE_CHOSEN = `${CHOSEN} [--lit:var(--color-sky-300)] hover:text-sky-950 dark:[--lit:var(--color-sky-200)] dark:hover:text-sky-950`
+const HOVER = 'hover:bg-(--lit) dark:hover:bg-(--lit)'
+const UNDER = 'bg-(--lit) hover:bg-(--lit) dark:bg-(--lit) dark:hover:bg-(--lit)'
+
+/** How a place looks. `drag`: a thing is dragged, and would go here, or not; the mouse lights none then. */
+export const placeLook = (isOn: boolean, drag: 'here' | 'elsewhere' | null = null) => cn(PLACE, isOn && PLACE_CHOSEN, !drag && HOVER, drag === 'here' && UNDER)
+
+/** The mouse leaves no focus on a place, which the next key pressed would show there. */
+export function keepNoFocus(e: MouseEvent<HTMLElement>) {
+  e.preventDefault()
+  const dialog = e.currentTarget.closest<HTMLElement>('[role=dialog]')
+  if (dialog) dialog.focus({ preventScroll: true })
+  else (document.activeElement as HTMLElement | null)?.blur()
+}
