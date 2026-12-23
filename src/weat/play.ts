@@ -359,7 +359,7 @@ function drawnUnder(m: Mover, at: { x: number; y: number; z: number; facing: num
   if (at) Object.assign(m, at, { tx: at.x, ty: at.y, tz: at.z, tf: at.facing, leftS: 0 })
 }
 /** How hard a gun kicks (1: a rifle's kick). */
-const kickOf = (g: Gun) => Math.min(1.5, 0.4 + (g.damage * g.pellets) / 95)
+const kickOf = (g: Gun) => Math.min(1.5, 0.4 + (g.damage * g.pellets) / 235)
 /** How hard a blow of so much damage throws a body about (1: a good one). */
 const joltOf = (damage: number) => Math.min(1.5, 0.35 + damage / 45)
 
@@ -2637,7 +2637,7 @@ export class Play {
     const out = g.isLong ? 1.15 : 0.8
     this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
-    if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 350))
+    if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
   }
   /** The pistols whose next magazine is still to be heard put in, by whose, and when (`time`). */
   private slides = new Map<string, number>()
