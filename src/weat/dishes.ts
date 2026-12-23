@@ -15,7 +15,7 @@ export const DISHES = {
   friedPotatoes: dish('香煎土豆', 0.5, 14, 28, 4, 150),
   grilledCheese: dish('烤奶酪三明治', 0.3, 18, 26, 3, 120),
   tomatoPasta: dish('番茄意面', 0.4, 14, 26, 4, 150, 90),
-  tunaPasta: dish('金枪鱼意面', 0.4, 18, 28, 3, 180, 60),
+  tunaPasta: dish('金枪鱼意面', 0.3, 18, 28, 3, 180, 60),
   bolognese: dish('肉酱意面', 0.5, 24, 34, 3, 240, 90),
   friedRice: dish('蛋炒饭', 0.4, 18, 28, 3, 180, 60),
   chickenRice: dish('鸡肉饭', 0.45, 22, 30, 3, 210, 90),
