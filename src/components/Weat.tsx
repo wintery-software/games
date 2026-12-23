@@ -1,9 +1,10 @@
-import { type CSSProperties, type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpDoubleIcon, Backpack01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
+import { DialogHead } from '@/components/DialogHead'
 import GameBase from '@/components/GameBase'
 import {
   GlassButton,
@@ -11,7 +12,6 @@ import {
   GlassButtonGroupItem,
   GlassCard,
   GlassDialog,
-  GlassDialogClose,
   GlassDialogContent,
   GlassDialogDescription,
   GlassDialogFooter,
@@ -20,6 +20,7 @@ import {
   GlassMenuItem,
   GlassSelect,
   GlassTextarea,
+  Tip,
   TipGroup,
 } from '@/components/kit'
 import { useLandscapePhone, useNarrow } from '@/components/layout'
@@ -32,6 +33,7 @@ import { AdvancedSettings, Readings } from '@/components/WeatAdvanced'
 import { LessonsDialog } from '@/components/WeatLessons'
 import { Minimap, WholeMap } from '@/components/WeatMap'
 import WeatDev from '@/components/WeatDev'
+import { Details } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { ClaimDialog, PANELS, type PanelProps, UseButton } from '@/components/WeatRoom'
@@ -50,7 +52,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
 import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
-import { STAMINA_MAX } from '@/weat/stamina'
+import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { weatTuning } from '@/weat/tuning'
 
 // Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
@@ -114,6 +116,8 @@ function Game() {
   const heart = useRef<HTMLSpanElement>(null)
   const filling = useRef<HTMLDivElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
+  /** As last heard, for its tip. */
+  const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
   const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, claims: null, shows: {} })
   const [slots, setSlots] = useState(loadHotbar)
@@ -171,7 +175,8 @@ function Game() {
           heart.current?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: BEAT_MS, easing: 'ease-out' })
         },
         // (Many times a second: written to the bar itself.)
-        stamina: ({ left, most, isTired }) => {
+        stamina: (now) => {
+          const { left, most, isTired } = (staminaNow.current = now)
           const share = `${(left / STAMINA_MAX) * 100}`
           stamina.current?.style.setProperty('--left', `${share}%`)
           stamina.current?.style.setProperty('--worn', `${100 - (most / STAMINA_MAX) * 100}%`)
@@ -364,11 +369,11 @@ function Game() {
         )}
         {isColumn && useButton && <div className="absolute right-full bottom-0 mr-2">{useButton}</div>}
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
-          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX}>
+          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" facts={[['当前', `${shown.own.health} / ${HEALTH_MAX}`]]} />}>
             <div className={cn(FILL, 'bg-red-100 transition-[width] delay-300 duration-500 ease-out')} />
             <div className={cn(FILL, 'bg-red-500 transition-[width] duration-150 ease-out')} />
           </Meter>
-          <Meter label="体力" icon={FlashIcon} barRef={stamina} className="text-amber-300">
+          <Meter label="体力" icon={FlashIcon} barRef={stamina} className="text-amber-300" tipSide={isColumn ? 'left' : 'top'} details={<StaminaDetails now={staminaNow} />}>
             <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
             <div className={WORN} />
           </Meter>
@@ -510,10 +515,7 @@ function Game() {
       </GlassDialog>
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
-          <div className="flex items-center justify-between">
-            <GlassDialogTitle>背包</GlassDialogTitle>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </div>
+          <DialogHead title="背包" />
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, isNumbered: !pad.isShown }} onTake={setAt} className="w-full shrink-0" />
           <div className="flex flex-wrap gap-2" role="group" aria-label="形状">
             {SHAPE_KEYS.map((s) => (
@@ -585,19 +587,35 @@ const FILL = 'absolute inset-y-0 left-0 w-(--left) rounded-full'
 const WORN =
   'absolute inset-y-0 right-0 w-(--worn,0%) bg-slate-700 bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-slate-400)_2px_4px)] shadow-[-1.5px_0_0_var(--color-slate-950)] transition-[width] duration-1000 ease-out'
 
-/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill. One that changes with every picture is written to by `barRef`. */
-function Meter({ label, icon, iconRef, barRef, className, share = 1, children }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className: string; share?: number; children: ReactNode }) {
+/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill. One that changes with every picture is written to by `barRef`. `details`: its tip. */
+function Meter({ label, icon, iconRef, barRef, className, share = 1, details, tipSide, children }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className: string; share?: number; details: ReactNode; tipSide: 'top' | 'left'; children: ReactNode }) {
   const percent = Math.max(0, Math.min(1, share)) * 100
   return (
-    <div className={cn('flex flex-1 items-center gap-1.5 rounded-full bg-slate-950/60 p-1 pr-1.5', className)}>
-      <span ref={iconRef}>
-        <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" />
-      </span>
-      <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className="group relative h-2 flex-1 overflow-hidden rounded-full bg-white/15" style={{ '--left': `${percent}%` } as CSSProperties}>
-        {children}
+    <Tip side={tipSide} content={details}>
+      {/* (Taller to a finger than it looks.) */}
+      <div className={cn('relative flex flex-1 items-center gap-1.5 rounded-full bg-slate-950/60 p-1 pr-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', className)}>
+        <span ref={iconRef}>
+          <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" />
+        </span>
+        <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className="group relative h-2 flex-1 overflow-hidden rounded-full bg-white/15" style={{ '--left': `${percent}%` } as CSSProperties}>
+          {children}
+        </div>
       </div>
-    </div>
+    </Tip>
   )
+}
+
+/** How often the numbers of an open tip are read (ms). */
+const TIP_EVERY_MS = 200
+/** Stamina in numbers: what there is of what there can be, and what only a bed gives back. */
+function StaminaDetails({ now }: { now: RefObject<Stamina> }) {
+  const [{ left, most }, setShown] = useState(now.current)
+  useEffect(() => {
+    const timer = setInterval(() => setShown({ ...now.current }), TIP_EVERY_MS)
+    return () => clearInterval(timer)
+  }, [now])
+  const worn = STAMINA_MAX - Math.round(most)
+  return <Details name="体力" facts={[['当前', `${Math.round(left)} / ${STAMINA_MAX - worn}`], ...(worn ? [['损耗', `${worn}，睡眠后恢复`] as const] : [])]} />
 }
 
 function State({ icon, label, isUpright, children }: { icon: typeof FavouriteIcon; label: string; isUpright: boolean; children: ReactNode }) {
@@ -720,12 +738,14 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
   const example = EXAMPLE_OPTIONS.find((o) => EXAMPLES[o.value].code === text)?.value ?? null
   return (
     <GlassDialogContent className="flex w-[min(94vw,720px)] flex-col sm:max-w-none">
-      <div>
-        <GlassDialogTitle>代码碑</GlassDialogTitle>
-        <GlassDialogDescription>
-          {code.owner}，{code.isOn ? '运行中' : '已停止'}
-        </GlassDialogDescription>
-      </div>
+      <DialogHead
+        title="代码碑"
+        note={
+          <GlassDialogDescription>
+            {code.owner}，{code.isOn ? '运行中' : '已停止'}
+          </GlassDialogDescription>
+        }
+      />
       <div className="flex flex-wrap items-end gap-2">
         <GlassSelect label="" className="min-w-28 flex-1 [&_[data-slot=select-trigger]]:h-12" placeholder="示例" options={EXAMPLE_OPTIONS} value={example as string} onValueChange={(v) => void (v && write(EXAMPLES[v as Example].code))} />
         <GlassButton
@@ -782,7 +802,6 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
         >
           拆除
         </GlassButton>
-        <GlassDialogClose>关闭</GlassDialogClose>
         <GlassButton disabled={!code.isOn || isBusy} onClick={() => (setIsBusy(true), play.stop(code.id))}>
           停止
         </GlassButton>

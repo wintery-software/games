@@ -94,7 +94,7 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; spans: Spans; worn: Worn; /** The building they have their home in; null: none yet. */ flat: string | null }
+export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; spans: Spans; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null }
 
 /** The room a player is in, and where on the land its door is; null: they are on the land. */
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
@@ -161,7 +161,7 @@ export type ToWorld =
   | { t: 'discard'; slot: number }
   /** What is in a place of the pack put on; what is worn in a place taken off. */
   | { t: 'wear'; slot: number }
-  | { t: 'undress'; place: WearPlace }
+  | { t: 'undress'; place: WearPlace; /** Where in the pack it goes; none, or taken: the first empty place. */ slot?: number }
   /** In at the door they are at, or out of the room by its own. */
   | { t: 'enter' }
   /** To live in the flats whose door they are at, and in. */

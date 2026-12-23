@@ -8,7 +8,7 @@ import type { EffectKind } from './effectKinds'
 import { food, GROCERIES } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
 
-/** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once. */
+/** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. */
 export type Weapon = { is: 'weapon'; name: string; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean }
 /** `gives`: an effect, for so long (s). `cures`: those it ends. */
 type Remedy = { name: string; kg: number; health: number; stamina: number; gives?: Partial<Record<EffectKind, number>>; cures?: readonly EffectKind[]; stack: number }
@@ -26,14 +26,14 @@ export const GEAR = {
   baton: weapon('警棍', 20, 1.55, 90, 0.52, 220, 0.6, 0.6, 1),
   stunBaton: weapon('电击棍', 27, 1.5, 80, 0.6, 130, 0.7, 1.4, 1),
   wrench: weapon('扳手', 24, 1.35, 80, 0.68, 240, 1.4, 0.6, 1),
-  bat: weapon('棒球棍', 27, 1.75, 110, 0.78, 110, 0.95, 1.2, 2),
-  crowbar: weapon('撬棍', 28, 1.65, 80, 0.82, 260, 1.8, 0.8, 1),
-  golfClub: weapon('高尔夫球杆', 28, 1.95, 120, 0.92, 45, 0.5, 0.9, 2),
-  shovel: weapon('铁铲', 31, 1.95, 110, 1, 150, 2.2, 1.3, 2),
-  machete: weapon('砍刀', 33, 1.65, 100, 0.62, 120, 0.6, 0.35, 2, true),
-  katana: weapon('武士刀', 44, 1.95, 130, 0.7, 70, 1.2, 0.35, 3, true),
-  fireAxe: weapon('消防斧', 50, 1.75, 90, 1.15, 130, 2.7, 1, 2, true),
-  sledgehammer: weapon('大锤', 64, 1.75, 100, 1.55, 180, 5, 2, 3),
+  bat: weapon('棒球棍', 27, 1.75, 130, 0.78, 110, 0.95, 1.2, 4),
+  crowbar: weapon('撬棍', 28, 1.65, 100, 0.82, 260, 1.8, 0.8, 2),
+  golfClub: weapon('高尔夫球杆', 28, 1.95, 140, 0.92, 45, 0.5, 0.9, 4),
+  shovel: weapon('铁铲', 31, 1.95, 130, 1, 150, 2.2, 1.3, 5),
+  machete: weapon('砍刀', 33, 1.65, 110, 0.62, 120, 0.6, 0.35, 3, true),
+  katana: weapon('武士刀', 44, 1.95, 150, 0.7, 70, 1.2, 0.35, 6, true),
+  fireAxe: weapon('消防斧', 50, 1.75, 120, 1.15, 130, 2.7, 1, 4, true),
+  sledgehammer: weapon('大锤', 64, 1.75, 120, 1.55, 180, 5, 2, 5),
   ram: weapon('破门锤', 78, 1.5, 70, 2.1, 260, 16, 3, 3),
 
   water: food('瓶装水', 0.5, 0, 22, 730, 730, { cures: ['poison'] }),
@@ -169,7 +169,7 @@ export function load(pack: Pack, at: number) {
 }
 
 /** What a swing takes of one's stamina. */
-export const swingCost = (w: Weapon) => 0.6 + w.kg * 1.2
+export const swingCost = (w: Weapon) => 0.1 + w.kg * 0.3
 
 /** Tired out, one is so many times as slow to swing again. */
 export const TIRED_TIMES = 1.35

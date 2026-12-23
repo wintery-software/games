@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
+import { keptAside } from '../src/weat/aside'
 import { Fingers } from '../src/weat/fingers'
 import { turned } from '../src/weat/geo'
+import { SIZE } from '../src/weat/grid'
 import { NORTH_TURN, NORTH_UP } from '../src/weat/map'
+import { entryOf } from '../src/weat/rooms'
+import { ROOMS } from '../src/weat/rooms/all'
 import { Turning } from '../src/weat/turning'
 
 const DEG = Math.PI / 180
@@ -99,5 +103,25 @@ describe('two fingers', () => {
   })
   it('turn the short way over the half turn', () => {
     expect(go((k) => at(200, Math.PI - 0.5 + k)).turn).toBeCloseTo(1, 0)
+  })
+})
+
+describe('the camera moved aside', () => {
+  it('goes no farther than the edge of the land', () => {
+    expect(keptAside({ x: 5, z: -7 }, { x: 500, z: 500 }, null)).toEqual({ x: 5, z: -7 })
+    expect(keptAside({ x: 40, z: -40 }, { x: SIZE - 10, z: 10 }, null)).toEqual({ x: 10, z: -10 })
+  })
+  it.each(Object.entries(ROOMS))('stays by the player in the room %s, and within its walls', (_, plan) => {
+    const room = { plan, slot: 3 }
+    const at = entryOf(plan, room.slot)
+    for (const [x, z] of [[0.05, 0], [-0.05, 0.05], [0, -0.05]]) {
+      const by = keptAside({ x, z }, at, room)
+      expect(Math.hypot(by.x - x, by.z - z)).toBeLessThan(1e-6)
+    }
+    for (const [x, z] of [[80, 0], [-80, 0], [0, 80], [0, -80]]) {
+      const by = keptAside({ x, z }, at, room)
+      expect(Math.abs(by.x)).toBeLessThanOrEqual(plan.w)
+      expect(Math.abs(by.z)).toBeLessThanOrEqual(plan.d)
+    }
   })
 })

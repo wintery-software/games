@@ -31,8 +31,8 @@ export type Car = CarInfo & {
   vTo: number
   thinkAt: number
   temper: Temper
-  /** What it has before it is one it has made up its mind about; so many times it will sound its horn yet, and when next. */
-  isMinding: boolean
+  /** When it last had anything before it to sound its horn at; so many times it will sound its horn yet, and when next. */
+  mindedAt: number
   honksLeft: number
   honkAt: number
   /** How long it has stood. */
@@ -107,6 +107,8 @@ const TEMPERS = {
 } as const
 /** From one press of the horn to the next (s), after a short one and a long one. */
 const PRESS_S = [0.7, 1.9] as const
+/** Nothing in its way for so long, and what comes next is something new (s). */
+const MIND_S = 4
 /** A driver minds a car before them that goes no faster than this (m/s), so near (m). */
 const CRAWL_V = 1.5
 const CRAWL_R = 8
@@ -200,7 +202,7 @@ export class Traffic {
     const { rnd } = this.host
     const way = this.dots[lane].slice(i).map((d, k) => ({ ...d, at: k * DOT }))
     const { x, z, v } = way[0]
-    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: this.host.grid().floorUnder(x, z, HEIGHT), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: this.temper(), isMinding: false, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map() }
+    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: this.host.grid().floorUnder(x, z, HEIGHT), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map() }
     this.measure(c.way, 0)
     this.goOn(c)
     this.place(c)
@@ -349,12 +351,13 @@ export class Traffic {
     const { rnd } = this.host
     const { r, chance, n, long, restS, isWild } = TEMPERS[c.temper]
     if (far > r) {
-      c.isMinding = false
       c.honksLeft = 0
       return
     }
-    if (!c.honksLeft && (!c.isMinding || (isWild && this.time >= c.honkAt + restS))) {
-      c.isMinding = true
+    // (Its mind is made up once about what it goes round, though that is out of its way for a moment.)
+    const isNew = this.time - c.mindedAt > MIND_S
+    c.mindedAt = this.time
+    if (!c.honksLeft && (isNew || (isWild && this.time >= c.honkAt + restS))) {
       if (rnd() < chance) c.honksLeft = n[0] + Math.floor(rnd() * (n[1] - n[0] + 1))
     }
     if (!c.honksLeft || this.time < c.honkAt) return

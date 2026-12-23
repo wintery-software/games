@@ -135,9 +135,13 @@ export class Effects {
   fall(x: number, y: number, z: number) {
     for (let i = 0; i < 26; i++) this.chip(WOUND[i % 3], x + (Math.random() - 0.5) * 0.3, y + 0.8 + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.3, 2.4, y)
   }
-  /** A body comes down, its middle here: dust from under it. */
+  /** A body comes down, its middle here: a little dust, out from round it. */
   thud(x: number, y: number, z: number) {
-    for (let i = 0; i < 14; i++) this.puff(false, x + (Math.random() - 0.5) * 0.9, y + 0.06, z + (Math.random() - 0.5) * 0.9, 1.1, 0.1 + Math.random() * 0.08, 0.7 + Math.random() * 0.3)
+    for (let i = 0; i < 12; i++) {
+      const a = ((i + Math.random()) / 12) * Math.PI * 2
+      const r = 0.55 + Math.random() * 0.25
+      this.puff(false, x + Math.cos(a) * r, y + 0.03, z + Math.sin(a) * r, 0.5, 0.035 + Math.random() * 0.035, 0.3 + Math.random() * 0.15)
+    }
   }
   /** Nothing flies any more: it is somewhere else that is looked at. */
   clear() {

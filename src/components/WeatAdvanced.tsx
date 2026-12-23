@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { cn } from 'cn'
 
-import { GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle, Switch } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassDialogContent, Switch } from '@/components/kit'
 import { fpsNow } from '@/components/reportFacts'
 import { useSettings } from '@/components/useSettings'
 import { MapSources } from '@/components/WeatSources'
@@ -22,7 +23,7 @@ export function AdvancedSettings() {
   const [settings, change] = useSettings()
   return (
     <GlassDialogContent className="w-[min(92vw,400px)]">
-      <GlassDialogTitle>高级设置</GlassDialogTitle>
+      <DialogHead title="高级设置" />
       <div role="group" aria-labelledby="weat-advanced-display">
         <h3 id="weat-advanced-display" className="text-muted-foreground text-[13px] font-medium">
           显示
@@ -40,9 +41,6 @@ export function AdvancedSettings() {
         </h3>
         <MapSources />
       </div>
-      <GlassDialogFooter>
-        <GlassDialogClose>关闭</GlassDialogClose>
-      </GlassDialogFooter>
     </GlassDialogContent>
   )
 }

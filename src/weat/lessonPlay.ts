@@ -12,12 +12,13 @@ import { NORTH_TURN } from './map'
 import { FIRST_WAY } from './turning'
 import { FLOOR_Y, originOf } from './rooms'
 import { HOME } from './rooms/home'
+import { solidsOf } from './solids'
 import { type PersonModel, Stage, type ZombieModel } from './stage'
 import { GRAVITY, JUMP_V, RUN_K, WALK_V } from './walk'
 import { zombieOf } from './zombies'
 
-/** Where on the land it is played: a level lawn, a little off the birthplace (units). */
-const SPOT = { x: -15, z: 13 }
+/** Where on the land it is played: level and open, bushes and trees behind (units, from the birthplace). */
+const SPOT = { x: 46, z: -28 }
 const ZOOM = 1.6
 const DAY = { height: 46, azimuth: 205 }
 const CHEST_H = 1
@@ -105,7 +106,7 @@ export class LessonPlay {
     readonly isTouch: boolean,
     private page: LessonPage,
   ) {
-    this.grid = new Grid((c) => land.chunk(c))
+    this.grid = new Grid((c) => land.chunk(c), solidsOf(land))
     this.stage = new Stage(canvas, this.grid)
     this.stage.setGrid(this.grid, land)
     this.home = { x: land.birthplace.x + SPOT.x, z: land.birthplace.z + SPOT.z }

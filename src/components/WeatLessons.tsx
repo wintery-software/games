@@ -3,7 +3,8 @@ import { Backpack01Icon, Cursor01Icon, HandPointingRight01Icon, Touch05Icon, Tri
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
-import { GlassButton, GlassButtonGroup, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassButtonGroup, GlassDialogContent, GlassDialogDescription } from '@/components/kit'
 import { PAD_BUTTONS } from '@/components/Pad'
 import { useMap } from '@/components/useWeatMap'
 import { CHOSEN, PackBar, type PictureOf, Slot } from '@/components/WeatPack'
@@ -31,8 +32,8 @@ export function LessonsDialog({ play, isTouch, pictureOf }: { play: Play; isTouc
   const [lesson, setLesson] = useState(LESSONS[0])
   return (
     <GlassDialogContent className="w-[min(92vw,480px)] sm:max-w-none landscape-phone:w-[min(92vw,720px)]">
-      <GlassDialogTitle className="sr-only">操作方式</GlassDialogTitle>
-      <div className="flex flex-col gap-4 landscape-phone:grid landscape-phone:h-[min(82dvh,340px)] landscape-phone:grid-cols-[1.15fr_1fr]">
+      <DialogHead title="操作方式" />
+      <div className="flex flex-col gap-4 landscape-phone:grid landscape-phone:h-[min(72dvh,320px)] landscape-phone:grid-cols-[1.15fr_1fr]">
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-slate-900 landscape-phone:aspect-auto landscape-phone:h-full">
           {play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}
         </div>
@@ -46,9 +47,6 @@ export function LessonsDialog({ play, isTouch, pictureOf }: { play: Play; isTouc
               </GlassButton>
             ))}
           </div>
-          <GlassDialogFooter>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </GlassDialogFooter>
         </div>
       </div>
     </GlassDialogContent>
