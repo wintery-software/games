@@ -9,10 +9,11 @@ import { clockText, Details, type FactRow } from '@/components/WeatDetails'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
-import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, type Stack } from '@/weat/gear'
+import { type Gear, gearOf, type GearKind, HAND_SLOTS, isSpoiled, type Stack, takesOf } from '@/weat/gear'
 import { freshness } from '@/weat/home'
 import type { Own } from '@/weat/net'
-import type { Play } from '@/weat/play'
+import type { Play, Using } from '@/weat/play'
+import { goRound, RING } from '@/weat/ring'
 import { loadMost, loadOf } from '@/weat/stats'
 import { BAR, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
 
@@ -37,6 +38,7 @@ const COLD_BAR = 'bg-sky-400'
 const LOOK_AGAIN_MS = 30_000
 const MINUTE_MS = 60_000
 const HOUR_MS = 3_600_000
+const SECOND_MS = 1000
 const DAY_MS = 86_400_000
 /** Pressed and moved so far, a thing is dragged. */
 const DRAG_PX = 6
@@ -52,6 +54,22 @@ export function useGearPictures(play: Play | null) {
 export type PictureOf = (kind: GearKind) => string | undefined
 
 export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
+
+/** Round a thing being eaten or put to use, for as long as it takes. */
+function UseRing({ using: { s, from } }: { using: Using }) {
+  const arc = useRef<SVGCircleElement>(null)
+  useEffect(() => {
+    const going = goRound(arc.current!, s, (performance.now() - from) / SECOND_MS)
+    return () => going.cancel()
+  }, [s, from])
+  const circle = { cx: 20, cy: 20, r: RING.r, strokeWidth: RING.width, fill: 'none', pathLength: 1 }
+  return (
+    <svg viewBox={RING.viewBox} aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 !size-10 max-w-full -translate-1/2 -rotate-90">
+      <circle {...circle} className="stroke-slate-950/25" />
+      <circle ref={arc} {...circle} className="stroke-sky-500 [stroke-dasharray:1]" />
+    </svg>
+  )
+}
 
 /** The time now, while food is shown, whose time runs out. */
 function useFoodClock(stack: Stack | null) {
@@ -79,8 +97,8 @@ function barOf(stack: Stack, now: number, isInFridge: boolean): { share: number;
   return share < FRESH ? { share, colour: share < WORN ? 'bg-red-500' : share < STALE ? 'bg-amber-400' : 'bg-emerald-500' } : null
 }
 
-/** One place of the pack: its thing, how many, and how worn or how fresh. `drag`: what is dragged from it, or over it. All else of it is in its tip. */
-export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNumbered, pictureOf, onPick, tipSide }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; drag?: Drag; isInFridge?: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void; tipSide?: 'top' | 'left' }) {
+/** One place of the pack: its thing, how many, how worn or how fresh, and how far through using it one is. `drag`: what is dragged from it, or over it. All else of it is in its tip. */
+export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNumbered, using, pictureOf, onPick, tipSide }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; drag?: Drag; isInFridge?: boolean; isNumbered: boolean; using?: Using | null; pictureOf: PictureOf; onPick: () => void; tipSide?: 'top' | 'left' }) {
   const gear = stack && gearOf(stack.kind)
   const now = useFoodClock(stack)
   const bar = stack && barOf(stack, now, isInFridge)
@@ -90,6 +108,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('size-9', isSpoiled(stack, now) && 'grayscale', drag?.from === place && 'opacity-30')} />}
         {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5 opacity-70')}>{i + 1}</span>}
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
+        {using?.slot === i && <UseRing using={using} />}
         {bar && (
           <span className={cn(BAR, 'absolute inset-x-1.5 bottom-1 h-[3px]', isOn && 'bg-slate-950/40')}>
             <span className={cn('block h-full', bar.colour, isOn && bar.colour === COLD_BAR && 'bg-sky-700')} style={{ width: `${bar.share * 100}%` }} />
@@ -101,11 +120,11 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
 }
 
 /** The nine things at hand, the one in hand lit; `end`, one more cell after them. The one in hand pressed again is put away (Play.pressHand). */
-export function PackBar({ own, isNumbered, pictureOf, onTake, tipSide, className, end }: { own: Own; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; tipSide?: 'top' | 'left'; className?: string; end?: ReactNode }) {
+export function PackBar({ own, using, isNumbered, pictureOf, onTake, tipSide, className, end }: { own: Own; using: Using | null; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; tipSide?: 'top' | 'left'; className?: string; end?: ReactNode }) {
   return (
     <GlassButtonGroup size="lg" aria-label="道具栏" className={cn(PLACES, className)}>
       {own.pack.slice(0, HAND_SLOTS).map((stack, i) => (
-        <Slot key={i} {...{ stack, i, isNumbered, pictureOf, tipSide }} isOn={i === own.hand} onPick={() => onTake(i)} />
+        <Slot key={i} {...{ stack, i, isNumbered, using, pictureOf, tipSide }} isOn={i === own.hand} onPick={() => onTake(i)} />
       ))}
       {end}
     </GlassButtonGroup>
@@ -236,7 +255,7 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
   )
 }
 
-type PackProps = { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf; onPlayer: () => void }
+type PackProps = { own: Own; using: Using | null; play: Play; isNumbered: boolean; pictureOf: PictureOf; onPlayer: () => void }
 /** The pack's dialog. What is in it (Pack) is there only while it is open: shut, it hears no key and no drag. */
 export const PackDialog = (props: PackProps) => (
   <GlassDialogContent className={PANEL}>
@@ -244,7 +263,7 @@ export const PackDialog = (props: PackProps) => (
   </GlassDialogContent>
 )
 /** All that is carried, and what is worn: one picked shows what it is, and is used or thrown away; any is dragged from place to place. */
-function Pack({ own, play, isNumbered, pictureOf, onPlayer }: PackProps) {
+function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) {
   const [at, setAt] = useState(Math.max(0, own.hand))
   /** What is worn there is picked, and nothing of the pack. */
   const [wornAt, setWornAt] = useState<WearPlace | null>(null)
@@ -301,7 +320,7 @@ function Pack({ own, play, isNumbered, pictureOf, onPlayer }: PackProps) {
   const slots = (from: number, to: number) => (
     <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className={cn(PLACES, 'h-auto w-full shrink-0')}>
       {own.pack.slice(from, to).map((s, k) => (
-        <Slot key={from + k} stack={s} i={from + k} isOn={!!s && !on && from + k === at} drag={drag} isNumbered={isNumbered && !from} pictureOf={pictureOf} onPick={() => pickAt(from + k)} />
+        <Slot key={from + k} stack={s} i={from + k} isOn={!!s && !on && from + k === at} drag={drag} isNumbered={isNumbered && !from} using={using} pictureOf={pictureOf} onPick={() => pickAt(from + k)} />
       ))}
     </GlassButtonGroup>
   )
@@ -333,8 +352,8 @@ function Pack({ own, play, isNumbered, pictureOf, onPlayer }: PackProps) {
                   </GlassButton>
                 ) : (
                   !['weapon', 'gun', 'ammo'].includes(gear.is) && (
-                    <GlassButton size="md" material="tinted" className={ACCENT} onClick={() => (gear.is === 'clothing' ? play.wear(at) : play.consume(at))}>
-                      {gear.is === 'clothing' ? '穿上' : '使用'}
+                    <GlassButton size="md" material="tinted" className={ACCENT} onClick={() => (gear.is === 'clothing' ? play.wear(at) : using?.slot === at ? play.stopConsuming() : play.consume(at))}>
+                      {gear.is === 'clothing' ? '穿上' : using?.slot === at ? '取消' : '使用'}
                     </GlassButton>
                   )
                 )}
@@ -412,6 +431,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
   const fresh = freshness(stack, now, isInFridge)
   const gives = Object.entries(gear.gives ?? {}) as [EffectKind, number][]
   return [
+    ['用时', `${takesOf(gear)} 秒`],
     ...(gear.health ? [['血量', `+${gear.health}`] as [string, string]] : []),
     ...(gear.stamina ? [['体力', `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [['解除', gear.cures.map((k) => effectOf(k).name).join('、')] as [string, string]] : []),

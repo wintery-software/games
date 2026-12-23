@@ -1,19 +1,17 @@
 import { type ReactNode, useEffect, useState } from 'react'
+import { ComputerIcon, GameController03Icon, MapsIcon, PlayCircleIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
-import { useAccount } from '@/components/account'
-import { DialogHead } from '@/components/DialogHead'
-import { GlassDialogContent } from '@/components/kit'
 import { fpsNow } from '@/components/reportFacts'
-import { AccountSettings, SettingsGroup, SettingsSwitch, SoundSettings } from '@/components/SettingsRows'
+import type { SettingsSection } from '@/components/SettingsPanel'
+import { SettingsSwitch } from '@/components/SettingsRows'
 import { useSettings } from '@/components/useSettings'
 import { MapSources } from '@/components/WeatSources'
 import type { Play } from '@/weat/play'
-import { LABEL, PANEL_SMALL } from '@/weat/style'
+import { LABEL } from '@/weat/style'
 
-// Weat's advanced settings, a dialog opened from the settings menu, with all there is to set, so that the menu is short;
-// and what its 显示 group puts on the screen: the frame rate and the latency, small, in the corner. The account and the
-// map's credits are in it too.
+// Weat's own settings (GameBase shows them in its panel), and what 显示 puts on the screen: the frame rate and the latency,
+// small, in the corner.
 
 /** How often the figures are new (ms). */
 const READ_EVERY_MS = 1000
@@ -23,35 +21,37 @@ const DISPLAY = [
   { key: 'isLatencyShown', name: '延迟' },
 ] as const
 
-/** `pad`: how the pad's ways are held, where there is a pad. */
-export function AdvancedSettings({ pad }: { pad?: ReactNode }) {
-  const [settings, change] = useSettings()
-  const { user } = useAccount()
-  return (
-    <GlassDialogContent className={PANEL_SMALL}>
-      <DialogHead title="高级设置" />
-      <SettingsGroup name="声音">
-        <SoundSettings hasMusic={false} />
-      </SettingsGroup>
-      <SettingsGroup name="控制">
+/** Weat's own settings, by kind. `pad`: how the pad's ways are held, where there is a pad; `lessons`: how it is played. */
+export const weatSettings = ({ pad, lessons }: { pad?: ReactNode; lessons: ReactNode }): SettingsSection[] => [
+  { key: 'display', name: '显示', icon: ComputerIcon, content: <Display /> },
+  {
+    key: 'control',
+    name: '控制',
+    icon: GameController03Icon,
+    content: (
+      <div>
         {pad}
-        <SettingsSwitch name="自动攀爬" isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
-      </SettingsGroup>
-      <SettingsGroup name="显示">
-        {DISPLAY.map(({ key, name }) => (
-          <SettingsSwitch key={key} name={name} isOn={settings[key]} onChange={(v) => change({ [key]: v })} />
-        ))}
-      </SettingsGroup>
-      {user && (
-        <SettingsGroup name="账号">
-          <AccountSettings />
-        </SettingsGroup>
-      )}
-      <SettingsGroup name="地图数据">
-        <MapSources />
-      </SettingsGroup>
-    </GlassDialogContent>
+        <Climbing />
+      </div>
+    ),
+  },
+  { key: 'lessons', name: '操作方式', icon: PlayCircleIcon, content: lessons },
+  { key: 'map', name: '地图数据', icon: MapsIcon, content: <MapSources /> },
+]
+
+function Display() {
+  const [settings, change] = useSettings()
+  return (
+    <div>
+      {DISPLAY.map(({ key, name }) => (
+        <SettingsSwitch key={key} name={name} isOn={settings[key]} onChange={(v) => change({ [key]: v })} />
+      ))}
+    </div>
   )
+}
+function Climbing() {
+  const [settings, change] = useSettings()
+  return <SettingsSwitch name="自动攀爬" isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
 }
 
 /** The figures the player has asked to see; none asked for, nothing. */

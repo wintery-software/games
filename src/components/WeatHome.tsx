@@ -11,7 +11,7 @@ import { PLACES } from '@/components/weatPlace'
 import type { PanelProps } from '@/components/WeatRoom'
 import type { WearPlace } from '@/weat/clothes'
 import { type GearKind, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
-import type { CookShows, SleepShows, StoreShows } from '@/weat/home'
+import type { CookShows, StoreShows } from '@/weat/home'
 import { RECIPES } from '@/weat/recipes'
 import { NAME, NOTE, PANEL } from '@/weat/style'
 
@@ -156,11 +156,4 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
       </div>
     </GlassDialogContent>
   )
-}
-
-/** The bed: slept in at once, and up again. */
-export function Rest({ shows, play }: PanelProps) {
-  const isRested = !!(shows as SleepShows | undefined)?.isRested
-  useNews(shows, () => isRested && (play.wake(), notify('体力已完全恢复')))
-  return null
 }
