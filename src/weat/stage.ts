@@ -24,6 +24,7 @@ import { gearModel, isLong } from './gearModel'
 import type { Item } from './hotbar'
 import { cellOf, kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
+import { Mirror } from './mirror'
 import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel } from './model'
 import { holdOf, Motion, type Going } from './motion'
 import { boundsOf, type Piece } from './machine'
@@ -151,6 +152,18 @@ export type ZombieModel = T.Group & { userData: Figure }
 export type CarModel = T.Group & { userData: { lamps: T.Mesh; brakes: T.Mesh } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
+/** What a picture of a thing by itself is drawn on, and the thing in the light it is drawn in. */
+const pictureTarget = (w: number, h: number) => new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
+function pictureScene(...o: T.Object3D[]) {
+  const scene = new T.Scene()
+  const sun = new T.DirectionalLight('#ffe9c4', 3.2)
+  sun.position.copy(FROM_ABOVE)
+  scene.add(...o, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
+  return scene
+}
+/** A mesh, or points, or lines: what has a shape and a material. */
+const isDrawable = (o: T.Object3D): o is T.Mesh => 'geometry' in o && 'material' in o
+
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
@@ -206,7 +219,7 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; things: Map<string, { mesh: T.Mesh; box: T.Box3 }> } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; things: Map<string, { mesh: T.Mesh; box: T.Box3; /** What of it hangs on a wall, seen only with that. */ hung?: { mesh: T.Mesh; side: Side } }> } | null = null
   /** Those that would be, were the camera turned, or moved a little. */
   private round: number[] = []
   /** The square being drawn, a little of it at a time. */
@@ -479,34 +492,42 @@ export class Stage {
 
   /** A room to be looked into; null: the land again, which is kept as it was drawn. */
   setRoom(room: { plan: RoomPlan; slot: number } | null) {
-    if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose())
+    if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose()), this.room.mirrors.forEach((m) => m.end())
     this.room = null
     this.sky.hide(!!room)
     this.water.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
-    const { inside, walls, lamps, things: parts } = buildRoom(room.plan, room.slot)
+    const { inside, walls, lamps, mirrors: hung, things: parts } = buildRoom(room.plan, room.slot)
     const group = new T.Group()
     const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
     for (const { mesh } of outer) mesh.castShadow = false
     const all = inside.geometry()
-    const things = new Map([...parts].map(([id, [from, to]]) => {
+    const partOf = (whole: T.BufferGeometry, [from, to]: readonly [number, number]) => {
       const g = new T.BufferGeometry()
-      g.setAttribute('position', all.attributes.position)
+      g.setAttribute('position', whole.attributes.position)
       g.setDrawRange(from, to - from)
       const box = new T.Box3()
-      for (let i = from; i < to; i++) box.expandByPoint(new T.Vector3().fromBufferAttribute(all.attributes.position, i))
+      for (let i = from; i < to; i++) box.expandByPoint(new T.Vector3().fromBufferAttribute(whole.attributes.position, i))
       g.boundingBox = box
       g.boundingSphere = box.getBoundingSphere(new T.Sphere())
       const mesh = new T.Mesh(g, this.flat)
       mesh.layers.set(THING_LAYER)
+      return { mesh, box }
+    }
+    const things = new Map([...parts].map(([id, { own, hung }]) => {
+      const { mesh, box } = partOf(all, own)
       mesh.visible = false
-      return [id, { mesh, box }] as const
+      if (!hung) return [id, { mesh, box }] as const
+      const part = partOf(outer.find((w) => w.side === hung.side)!.mesh.geometry, hung.own).mesh
+      mesh.add(part)
+      return [id, { mesh, box, hung: { mesh: part, side: hung.side } }] as const
     }))
-    group.add(this.mesh(all), ...outer.map((w) => w.mesh), ...[...things.values()].map((t) => t.mesh))
+    const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
+    group.add(this.mesh(all), ...mirrors.map((m) => m.group), ...outer.map((w) => w.mesh), ...[...things.values()].map((t) => t.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, lamps, things }
+    this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors, things }
   }
   /** The thing in the room, with something to do with it, at a point of the page; or, by a finger, that is not so fine, the nearest no farther off than `slackPx`. */
   thingAt(px: number, py: number, slackPx = 0): string | null {
@@ -515,8 +536,8 @@ export class Stage {
     const ray = new T.Raycaster(o, d)
     ray.layers.set(THING_LAYER)
     let [best, least]: [string | null, number] = [null, Infinity]
-    for (const [id, { mesh }] of this.room.things) {
-      const far = ray.intersectObject(mesh, false)[0]?.distance ?? Infinity
+    for (const [id, { mesh, hung }] of this.room.things) {
+      const far = ray.intersectObjects(hung?.mesh.visible ? [mesh, hung.mesh] : [mesh], false)[0]?.distance ?? Infinity
       if (far < least) [best, least] = [id, far]
     }
     if (best || !slackPx) return best
@@ -539,8 +560,12 @@ export class Stage {
   outlineThing(id: string | null) {
     for (const [k, { mesh }] of this.room?.things ?? []) mesh.visible = k === id
   }
-  private lightRoom({ light, walls, lamps }: NonNullable<Stage['room']>) {
-    for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * this.toCamera.x + WALL_WAYS[side][1] * this.toCamera.z > 0
+  /** Those of a room's outer walls that are seen from there, and what hangs on them. */
+  private openTo({ walls, things }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
+    for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * toCamera.x + WALL_WAYS[side][1] * toCamera.z > 0
+    for (const { hung } of things.values()) if (hung) hung.mesh.visible = walls.find((w) => w.side === hung.side)!.mesh.visible
+  }
+  private lightRoom({ light, lamps }: NonNullable<Stage['room']>) {
     const k = ROOM_LIGHTS[light]
     this.toSun.copy(FROM_CEILING)
     this.casts = { x: -FROM_CEILING.x / FROM_CEILING.y, z: -FROM_CEILING.z / FROM_CEILING.y }
@@ -941,11 +966,25 @@ export class Stage {
     this.gl.info.reset()
     // (By night nothing asks where the shadows are; but the map is there from the start.)
     this.gl.shadowMap.autoUpdate = this.sun.shadow.intensity > 0 || !this.sun.shadow.map
+    if (this.room) this.mirrored(this.room, dt)
     this.gl.setRenderTarget(this.target)
     this.gl.render(this.scene, this.camera)
     this.reveal()
     this.gl.setRenderTarget(null)
     this.gl.render(this.quad, this.quadCamera)
+  }
+
+  /** What the mirrors in the picture show; and the walls as the camera itself sees them. */
+  private mirrored(room: NonNullable<Stage['room']>, dt: number) {
+    const view = { eye: this.camera.position, right: this.right, up: this.up, toCamera: this.toCamera, w: this.camera.right, h: this.camera.top, unit: this.unit }
+    for (const m of room.mirrors) {
+      if (!m.turn(dt, view, this.figure)) continue
+      this.openTo(room, m.toCamera)
+      m.draw(this.gl, this.scene)
+      // (The shadows are the same for all who look.)
+      this.gl.shadowMap.autoUpdate = false
+    }
+    this.openTo(room, this.toCamera)
   }
 
   // ── Before it is seen ──
@@ -960,14 +999,26 @@ export class Stage {
     things.material = this.thingsMaterial
     this.redden(hurt, true)
     const leaves = tree.foliage.geometry()
-    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, ...(leaves ? [this.leaves.mesh(leaves)] : []))
-    this.scene.add(this.samples)
+    const leafy = leaves && this.leaves.mesh(leaves)
+    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, ...(leafy ? [leafy] : []))
     this.effects.all(0, 0, 0)
-    // (A shader is of what it draws to, too: the picture's own, then the screen.)
+    // As they are for their shadows, and as the figure; and by themselves.
+    const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
+    const [apart, alone] = [new T.Group(), new T.Group()]
+    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), body(this.bodyShadow), new T.Mesh(things.geometry, this.flat), body(this.flat))
+    if (leafy?.customDepthMaterial) apart.add(new T.Mesh(leafy.geometry, leafy.customDepthMaterial))
+    alone.add(new T.Mesh(things.geometry, this.material), body(this.bodyMaterial))
+    // (A shader is of what it draws to, too: a picture of a thing, the world's own, then the screen.)
+    const target = pictureTarget(1, 1)
+    this.gl.setRenderTarget(target)
+    const all = [this.gl.compileAsync(pictureScene(alone), this.camera)]
+    this.scene.add(this.samples)
     this.gl.setRenderTarget(this.target)
-    const world = this.gl.compileAsync(this.scene, this.camera)
+    all.push(this.gl.compileAsync(this.scene, this.camera), this.gl.compileAsync(apart, this.camera, this.scene))
     this.gl.setRenderTarget(null)
-    await Promise.all([world, this.gl.compileAsync(this.quad, this.quadCamera)])
+    all.push(this.gl.compileAsync(this.quad, this.quadCamera))
+    await Promise.all(all)
+    target.dispose()
   }
   /** How much of what `compile` asked for is made (0 to 1). */
   get compiled() {
@@ -985,26 +1036,25 @@ export class Stage {
     }
     for (const kind of [...GEAR_KINDS, 'coins'] as const) yield put(this.gearGeometry(kind))
   }
-  /** Draws all there is once, in sight or not, every way it is ever drawn: the graphics card has it all from then on. */
-  rehearse() {
+  /** Draws all there is once, in sight or not, every way it is ever drawn, so that the graphics card has it all from then on: with each step those of one kind, and how many steps of all are done by then (0 to 1). */
+  *rehearse() {
     const { scene } = this
     this.samples.position.copy(this.look)
     this.samples.traverse((o) => (o.layers.enable(VEIL_LAYER), o.layers.enable(FIGURE_LAYER)))
-    const [hidden, culled]: T.Object3D[][] = [[], []]
+    // (What is drawn with one shader, whichever thing it is of.)
+    const kinds = new Map<string, T.Mesh[]>()
     scene.traverse((o) => {
-      if (!o.visible) hidden.push(o)
-      if (o.frustumCulled) culled.push(o)
+      if (!isDrawable(o)) return
+      const key = [o.material].flat().map((m) => m.uuid).join() + [o.type, !!o.customDepthMaterial, o.castShadow, Object.keys(o.geometry.attributes)].join()
+      kinds.set(key, [...(kinds.get(key) ?? []), o])
     })
-    for (const o of hidden) o.visible = true
-    for (const o of culled) o.frustumCulled = false
-    this.gl.shadowMap.autoUpdate = true
-    this.gl.setRenderTarget(this.target)
-    this.gl.render(scene, this.camera)
-    this.drawApart(true, false, true)
+    let done = 0
+    for (const some of kinds.values()) {
+      this.drawOnly(new Set(some))
+      yield ++done / (kinds.size + 1)
+    }
     this.gl.setRenderTarget(null)
     this.gl.render(this.quad, this.quadCamera)
-    for (const o of hidden) o.visible = false
-    for (const o of culled) o.frustumCulled = true
     this.effects.clear()
     scene.remove(this.samples)
     this.samples.traverse((o) => o instanceof T.SkinnedMesh && o.skeleton.dispose())
@@ -1012,6 +1062,21 @@ export class Stage {
     // (Those by themselves, in a light of their own, too.)
     this.takeGearPictures()
     this.personPicture('', {})
+  }
+  /** These, in sight or not, drawn as they are, through the veil and as the figure; and nothing else. */
+  private drawOnly(some: ReadonlySet<T.Object3D>) {
+    const were: [T.Object3D, boolean, boolean, number][] = []
+    this.scene.traverse((o) => {
+      were.push([o, o.visible, o.frustumCulled, o.layers.mask])
+      o.visible = true
+      o.frustumCulled = false
+      if (isDrawable(o) && !some.has(o)) o.layers.disableAll()
+    })
+    this.gl.shadowMap.autoUpdate = true
+    this.gl.setRenderTarget(this.target)
+    this.gl.render(this.scene, this.camera)
+    this.drawApart(true, false, true)
+    for (const [o, isVisible, isCulled, mask] of were) (o.visible = isVisible), (o.frustumCulled = isCulled), (o.layers.mask = mask)
   }
 
   /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
@@ -1142,11 +1207,8 @@ export class Stage {
   /** `w` and `h`: each picture's pixels. */
   private picturesOf(sitters: Sitter[], w = PICTURE_PX, h = w, view = ITEM_VIEW) {
     const [across, down] = [Math.min(sitters.length, PICTURES_ACROSS), Math.ceil(sitters.length / PICTURES_ACROSS)]
-    const target = new T.WebGLRenderTarget(across * w, down * h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
-    const scene = new T.Scene()
-    const sun = new T.DirectionalLight('#ffe9c4', 3.2)
-    sun.position.copy(FROM_ABOVE)
-    scene.add(sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
+    const target = pictureTarget(across * w, down * h)
+    const scene = pictureScene()
     const clear = this.gl.getClearColor(new T.Color())
     const alpha = this.gl.getClearAlpha()
     this.gl.setClearColor('#000000', 0)

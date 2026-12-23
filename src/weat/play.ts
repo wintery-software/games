@@ -12,7 +12,7 @@ import { doorAt, doorsOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, restOf, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
-import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { bodyOf, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import type { Gun } from './guns'
@@ -218,10 +218,11 @@ const DARK_MOST_MS = 6000
  * What each part of the loading is of all of it, about as long as each takes: the land's file, the squares round the
  * player, the shaders and the models, and the first pictures drawn, unseen.
  */
-const LOADS = { land: 0.35, squares: 0.4, shaders: 0.15, models: 0.05 }
-/** How long the models are made for in a frame (ms), so many of them; and the map near the player, before it is seen. */
+const LOADS = { land: 0.3, squares: 0.25, shaders: 0.15, models: 0.05, rehearsal: 0.2 }
+/** How long the models are made for in a frame (ms), so many of them; how long all is drawn for, unseen; and the map near the player, before it is seen. */
 const MODELS_MS = 6
 const MODELS_N = 192
+const REHEARSE_MS = 12
 const FIRST_MAP_MS = 40
 /** The player is let in once so many pictures one after another each took no longer than this (ms), or after so many. */
 const SMOOTH_MS = 40
@@ -263,7 +264,7 @@ export class Play {
   isAutoJump = true
   /** What is in hand: what a tap on the world uses. */
   hand: Item = { what: 'pickaxe' }
-  private land: Land | null = null
+  land: Land | null = null
   private landing: Promise<Land>
   private grid = new Grid(() => null)
   /** The area from above, as it is known, on a canvas a pixel to a cell. */
@@ -367,7 +368,9 @@ export class Play {
   private isCompiled = false
   private models: Iterator<void> | null
   private modelsMade = 0
-  private isRehearsed = false
+  private rehearsal: Iterator<number, void> | null = null
+  /** How much of it is done (0 to 1). */
+  private rehearsed = 0
   private saidAt = 0
   private smooth = { n: 0, all: 0 }
   private trouble: string | null = null
@@ -567,18 +570,19 @@ export class Play {
       squares = this.stage.prepare(me.x, me.y + CHEST_H, me.z, this.sun())
       this.askLand(now)
     }
-    const share = LOADS.land * (this.land ? 1 : this.landShare * 0.95) + LOADS.squares * squares + LOADS.shaders * (this.isCompiled ? 1 : this.stage.compiled * 0.95) + LOADS.models * (this.models ? Math.min(1, this.modelsMade / MODELS_N) : 1)
+    const compiled = this.stage.compiled
+    const isCompiled = this.isCompiled && compiled === 1
+    const isLate = !!this.saidAt && performance.now() - this.saidAt > LOAD_MOST_MS
+    if (me && this.rehearsed < 1 && (isLate || (isCompiled && !this.models))) {
+      this.rehearsal ??= this.stage.rehearse()
+      for (const from = performance.now(); this.rehearsed < 1 && performance.now() - from < REHEARSE_MS; ) this.rehearsed = this.rehearsal.next().value ?? 1
+      if (this.rehearsed === 1) this.map.renew(FIRST_MAP_MS)
+    }
+    const share = LOADS.land * (this.land ? 1 : this.landShare * 0.95) + LOADS.squares * squares + LOADS.shaders * (isCompiled ? 1 : compiled * 0.95) + LOADS.models * (this.models ? Math.min(1, this.modelsMade / MODELS_N) : 1) + LOADS.rehearsal * this.rehearsed
     // (Put down somewhere else meanwhile, there is more to do; the bar only waits.)
     this.share = Math.max(this.share, share)
     this.hears.loading(this.share, this.trouble)
-    const isLate = !!this.saidAt && performance.now() - this.saidAt > LOAD_MOST_MS
-    if (!me || !(isLate || (squares === 1 && this.isCompiled && !this.models))) return
-    if (!this.isRehearsed) {
-      this.isRehearsed = true
-      this.stage.rehearse()
-      this.map.renew(FIRST_MAP_MS)
-      return
-    }
+    if (!me || this.rehearsed < 1 || (squares < 1 && !isLate)) return
     this.turn(dt, now)
     this.smooth = { n: dt * 1000 < SMOOTH_MS ? this.smooth.n + 1 : 0, all: this.smooth.all + 1 }
     if (this.smooth.n < SMOOTH_N && this.smooth.all < SMOOTH_MOST_N) return
@@ -1098,6 +1102,7 @@ export class Play {
     }
     const held: GearKind | null = n.by === this.me?.id ? this.inHand : n.by ? (this.players.get(n.by)?.model.userData.held ?? null) : null
     if (isBlade(held)) this.sound('strike-blade', z.x, z.y, z.z)
+    else if (n.by && isFists(held)) this.sound('strike-fist', z.x, z.y, z.z)
     else this.sound('strike', z.x, z.y, z.z, Math.min(1, 0.55 + n.damage / 90))
   }
   private addZombie(z: ZombieInfoNow) {
@@ -1679,6 +1684,7 @@ export class Play {
     const w = weaponAt([held && { kind: held, n: 1 }], 0)
     this.stage.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
     if (isBlade(held)) this.sound('swing-blade', p.x, p.y, p.z)
+    else if (isFists(held)) this.sound('swing-fist', p.x, p.y, p.z)
     else this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
     model?.userData.motion.swing(swingingOf(held), w.kg, facing)
   }

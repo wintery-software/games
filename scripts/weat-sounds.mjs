@@ -17,6 +17,9 @@
 //   material/  "100 CC0 metal and wood SFX", https://opengameart.org/content/100-cc0-metal-and-wood-sfx
 //   water/     "40 CC0 water / splash / slime SFX", https://opengameart.org/content/40-cc0-water-splash-slime-sfx
 //   mud/       "25 CC0 mud SFX", https://opengameart.org/content/25-cc0-mud-sfx
+//   punch/     "Punch" (a punching bag's), https://opengameart.org/content/punch
+//   swishes/   "Swishes Sound Pack", https://opengameart.org/content/swishes-sound-pack
+//   cloth/     Kenney's "RPG Audio", https://kenney.nl/assets/rpg-audio
 //   fuse/      "Simple Fuse Sound", https://opengameart.org/content/simple-fuse-sound
 //   inat/      iNaturalist's, by number (only those given to the public, CC0): https://static.inaturalist.org/sounds/<number>.<wav, m4a, mp3 or mpga>
 //   bsb/       BigSoundBank's, by number: https://bigsoundbank.com/UPLOAD/mp3/<number>.mp3
@@ -115,6 +118,15 @@ const LAYERED = {
     [['rpg/blade_02@0-.3*.9', 0.45], ['thwack/thwack-10@0-.3*.85', 0.8, 0.015], ['meat/rippingintomeat_0@14.84-15.06*1.1', 0.7, 0.03]],
     [['rpg/blade_03@0-.3*.9', 0.45], ['thwack/thwack-06@0-.3*.8', 0.8, 0.015], ['meat/rippingintomeat_0@1.84-2.06*1.1', 0.7, 0.03]],
   ],
+
+  // A fist: the air and the sleeve; and as it lands, a dull, solid blow, with nothing sharp over it. (2026-12-22.)
+  'swing-fist': [
+    [['swishes/swish-10*.8', 1], ['swishes/swish-4*.75', 0.3], ['sfx2/sfx100v2_air_03@0-.13*.55', 0.4], ['cloth/cloth4@0.02-0.2', 0.5]],
+    [['swishes/swish-11*.75', 1], ['swishes/swish-9*.8', 0.3], ['sfx2/sfx100v2_air_03@0-.13*.6', 0.4], ['cloth/cloth2@0-0.16', 0.45]],
+    [['swishes/swish-12*.7', 1], ['swishes/swish-7*.8', 0.3], ['sfx2/sfx100v2_air_03@0-.13*.5', 0.4], ['cloth/cloth4@0.02-0.2*1.15', 0.5]],
+    [['swishes/swish-13*.7', 1], ['swishes/swish-3*.85', 0.3], ['sfx2/sfx100v2_air_03@0-.13*.58', 0.4], ['cloth/cloth2@0-0.16*1.12', 0.45]],
+  ],
+  'strike-fist': ['01', '03', '04', '05'].map((n, i) => [[`punch/qubodupPunch${n}@0-.24*${[1, 1.05, 0.95, 1][i]}`, 1], [`thwack/thwack-06@0-.2*${[0.8, 0.75, 0.85, 0.7][i]}`, 0.45, 0.004]]),
 }
 /** The bomb's fuse: the one short recording, end over start, for as long as it burns. */
 const FUSE = { of: 'fuse/fuse_0', s: 2.2, overS: 0.14 }
@@ -198,8 +210,8 @@ function loudOf(a) {
   for (let i = 0; i < a.length; i += w) loud = Math.max(loud, rms(a, i, Math.min(a.length, i + w * 5)))
   return loud
 }
-/** More than one at once (LAYERED). Of some, other pitches are kept (Hz): a blade's highs, and none of what is picked up. */
-const LAYERED_BAND = { 'swing-blade': [60, 6500], 'strike-blade': [60, 6500], pick: [50, 700] }
+/** More than one at once (LAYERED). Of some, other pitches are kept (Hz): a blade's highs, and none of what is picked up or of a fist. */
+const LAYERED_BAND = { 'swing-blade': [60, 6500], 'strike-blade': [60, 6500], pick: [50, 700], 'swing-fist': [120, 2600], 'strike-fist': [50, 2200] }
 function layered(name, layers) {
   const parts = layers.map(([spec, k, late = 0]) => ({ a: clip(spec, isSwelling(name, spec), LAYERED_BAND[name], false), k, at: Math.round(late * RATE) }))
   const all = new Float32Array(Math.max(...parts.map((p) => p.at + p.a.length)))
