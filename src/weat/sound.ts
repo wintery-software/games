@@ -1,12 +1,13 @@
 // Plays the world's sounds, quieter the farther off they are, and what goes on round the player (rain, wind,
 // water, machines), each going round and turned up and down as told. All are real recordings: some the other games
 // already have, the rest cut by scripts/weat-sounds.mjs, which names their sources (the cars' by
-// scripts/weat-car-sounds.mjs); the rain is "Rain (loopable)" by
+// scripts/weat-car-sounds.mjs, an engine's by scripts/weat-engine-sounds.mjs); the rain is "Rain (loopable)" by
 // Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
 import { bytes } from '@/layouts/files'
 import { MAKES, type Make } from './cars'
+import { ENGINE_LOOPS, engineAt } from './engine'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
 import sheet from './sounds.json'
 
@@ -80,8 +81,10 @@ export const WAYS: Record<Sound, Way> = {
   'gun-revolver': { file: 'weat/gun-revolver.mp3', gain: 0.6, heard: 65 },
   'gun-shotgun': { file: 'weat/gun-shotgun.mp3', gain: 0.65, heard: 70 },
   'gun-huntingRifle': { file: 'weat/gun-huntingRifle.mp3', gain: 0.65, heard: 80 },
-  // (The cars': quiet, and one in some while at the most (play.ts).)
-  car: { file: 'weat/car-pass.mp3', gain: 0.3, heard: 34 },
+  // (Those of a car someone drives: scripts/weat-engine-sounds.mjs. As it goes, it is `playEngines`.)
+  'engine-start': { file: 'weat/engine-start.mp3', gain: 0.3, heard: 24 },
+  'engine-stop': { file: 'weat/engine-stop.mp3', gain: 0.26, heard: 20 },
+  'tyre-burst': { file: 'weat/tyre-burst.mp3', gain: 0.6, heard: 36 },
   ...each('horn', [...MAKES], (m) => HORNS[m].short),
   ...(Object.fromEntries(MAKES.map((m) => [`horn-${m}-long`, HORNS[m].long])) as Record<`horn-${Make}-long`, Way>),
   ram: { file: 'anycube/impact.mp3', gain: 0.5, heard: 30, rate: 0.75 },
@@ -257,5 +260,64 @@ export function setAround(a: Around) {
       })
     }
     loops.get(name)?.gain.setTargetAtTime(l.gain * k ** 0.8, c.currentTime, l.turnS)
+  }
+}
+
+/** An engine running: whose (its car's id), how fast it goes (m/s), whether it is given gas, and how far off (m). */
+export type Engine = { id: number; v: number; isPulling: boolean; far: number }
+const ENGINE_GAIN = 0.2
+const ENGINE_FAR = 40
+/** So many are heard at once, the nearest. */
+const ENGINES_MAX = 3
+/** How soon it turns faster or slower, and is louder or quieter; and how soon one is gone that runs no more (s). */
+const ENGINE_TURNS_S = 0.12
+const ENGINE_GONE_S = 0.08
+/** One that stands is first heard so late (s): it may have only now been started, and that is a sound of its own. */
+const ENGINE_CATCHES_S = 0.7
+type Part = { source: AudioBufferSourceNode; gain: GainNode }
+const PARTS = ['idle', 'run'] as const
+const engines = new Map<number, { c: AudioContext; from: number; idle: Part; run: Part }>()
+
+/** The engines that run now, told every frame: each new one begins, one no more among them ends. */
+export function playEngines(running: readonly Engine[]) {
+  const c = audio()
+  const heard = c?.state === 'running' ? running.filter((e) => e.far < ENGINE_FAR).sort((a, b) => a.far - b.far).slice(0, ENGINES_MAX) : []
+  for (const [id, is] of engines) {
+    if (is.c === c && heard.some((e) => e.id === id)) continue
+    engines.delete(id)
+    if (is.c.state === 'closed') continue
+    for (const part of PARTS) is[part].gain.gain.setTargetAtTime(0, is.c.currentTime, ENGINE_GONE_S), is[part].source.stop(is.c.currentTime + ENGINE_GONE_S * 6)
+  }
+  if (!c || !heard.length) return
+  const now = c.currentTime
+  for (const { id, v, isPulling, far } of heard) {
+    const at = engineAt(v, isPulling)
+    let is = engines.get(id)
+    if (!is) {
+      const part = (name: (typeof PARTS)[number]): Part | null => {
+        const { file, at: [loopStart, loopEnd] } = ENGINE_LOOPS[name]
+        const buffer = buffers.get(file)
+        if (!buffer) return void fetched(c, file), null
+        const source = c.createBufferSource()
+        Object.assign(source, { buffer, loop: true, loopStart, loopEnd })
+        begin(source, at[name].rate)
+        const gain = c.createGain()
+        gain.gain.value = 0
+        source.connect(gain).connect(chainOf(c).out)
+        return { source, gain }
+      }
+      const [idle, run] = PARTS.map(part)
+      if (!idle || !run) continue
+      for (const [i, { source }] of [idle, run].entries()) source.start(0, ENGINE_LOOPS[PARTS[i]].at[0])
+      is = { c, from: Math.abs(v) < 1 ? now + ENGINE_CATCHES_S : now, idle, run }
+      engines.set(id, is)
+    }
+    if (now < is.from) continue
+    for (const part of PARTS) {
+      const { source, gain } = is[part]
+      playing.set(source, at[part].rate)
+      source.playbackRate.setTargetAtTime(at[part].rate * (isSlow ? SLOW_RATE : 1), now, ENGINE_TURNS_S)
+      gain.gain.setTargetAtTime(ENGINE_GAIN * at[part].k * (1 - far / ENGINE_FAR) ** 1.6, now, ENGINE_TURNS_S)
+    }
   }
 }

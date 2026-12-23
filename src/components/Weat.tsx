@@ -60,7 +60,7 @@ import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
-import { fetchSounds, loadSounds, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, FIGURE, GROUND, LABEL, MARK } from '@/weat/style'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
@@ -198,6 +198,7 @@ function Game() {
           if (settingsNow().effects) playSound(name, far, k)
         },
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
+        engines: (running) => playEngines(settingsNow().effects ? running : []),
         using: setUsing,
         moved: (isDark) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
@@ -259,6 +260,7 @@ function Game() {
       unload()
       release()
       setAround(SILENT)
+      playEngines([])
       slowSounds(false)
       made.end()
     }
@@ -442,7 +444,7 @@ function Game() {
   /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
-      <div ref={hotbar} className="relative flex flex-col gap-1.5">
+      <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-26')}>
         {!isColumn && <EffectIcons effects={shown.own.effects} spans={shown.own.spans} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
           {handWord && <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handWord}</span>}
@@ -474,7 +476,8 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          <PackBar {...{ own: shown.own, using: shown.using, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
+          // (At the wheel, held sideways, there is no room for more than the bag: the car's own are there, and nothing in hand is used.)
+          <PackBar {...{ own: shown.own, using: shown.using, pictureOf: gearPictureOf }} {...(isColumn && shown.drives ? { places: 0, className: 'w-13 grid-cols-1 self-end' } : { className })} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
         )}
       </div>
     )
