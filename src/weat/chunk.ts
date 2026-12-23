@@ -86,7 +86,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
     }
   /** How high the ground is drawn at a place, where a cell's top is at `y`. */
   const slope = (x: number, z: number, y: number) => {
-    const at = slopeAt(fine, x - x0, z - z0)
+    const at = slopeAt(fine, x - x0, z - z0, y)
     return at !== null && Math.abs(at - y) <= SLOPE_MOST ? at : y
   }
   /** Where a thing's foot is drawn: on the slope of finely drawn ground, or on half a cube. */
@@ -145,7 +145,11 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
             if (!isTop) {
               if (covered && covered[column + y] & (1 << FILE_SIDE[s])) continue
               if (!isCube(above) && isGoingOn(x, y + high, z, x + side.n[0], z + side.n[2])) continue
-              face(side.at.flatMap((p) => [x + p[0], y + p[1] * high, z + p[2]]), side.n, tone, UV.flat(), variant, k)
+              // (From where the ground before it is drawn, up to where its own top is.)
+              const isOpenAbove = !above || hasModel(above)
+              const isFoot = !beside && toneOf(get(x + side.n[0], y - 1, z + side.n[2]))
+              const heightAt = (px: number, pz: number, up: number) => (up ? (isOpenAbove ? Math.max(y, slope(px, pz, y + high)) : y + high) : isFoot ? Math.min(y, slope(px, pz, y)) : y)
+              face(side.at.flatMap((p) => [x + p[0], heightAt(x + p[0], z + p[2], p[1]), z + p[2]]), side.n, tone, UV.flat(), variant, k)
               continue
             }
             const patches = fine?.tops.get(topKey(x, z, y + high))

@@ -81,16 +81,24 @@ export function readFine(b: Uint8Array): FineSquare | null {
   return { high, tops, pieces, boxes, slopes }
 }
 
-/** How high the ground is at a place in a square (from its corner), as it slopes; null where that is not known. */
-export function slopeAt(square: FineSquare | null, x: number, z: number): number | null {
+/**
+ * How high the ground is at a place in a square (from its corner), as it slopes; null where that is not known. On the
+ * edge of a cell only that edge's own ends count, so that the cells on both its sides, of another square too, say the same.
+ * A corner that is not known (beside what is flat) is `y` high, if that is told.
+ */
+export function slopeAt(square: FineSquare | null, x: number, z: number, y = 0): number | null {
   if (!square?.high) return null
   const [cx, cz] = [Math.max(0, Math.min(CHUNK, x)), Math.max(0, Math.min(CHUNK, z))]
   const [i, k] = [Math.min(CHUNK - 1, Math.floor(cx)), Math.min(CHUNK - 1, Math.floor(cz))]
-  const at = (a: number, b: number) => square.high![(i + a) * (CHUNK + 1) + k + b]
-  const [a, b, c, d] = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)]
-  if (!a || !b || !c || !d) return null
   const [u, w] = [cx - i, cz - k]
-  return (a * (1 - u) + b * u) * (1 - w) + (c * (1 - u) + d * u) * w
+  let sum = 0
+  for (const [a, b, share] of [[0, 0, (1 - u) * (1 - w)], [1, 0, u * (1 - w)], [0, 1, (1 - u) * w], [1, 1, u * w]]) {
+    if (share < 1e-6) continue
+    const corner = square.high[(i + a) * (CHUNK + 1) + k + b] || y
+    if (!corner) return null
+    sum += corner * share
+  }
+  return sum
 }
 
 /** Draws a face: its four corners (from the lower left, round to the upper left), the way it faces, and where in its tile each corner is. */
@@ -342,9 +350,13 @@ export function drawBox(face: Face, b: Box, y: number, tones: readonly Tone[], x
 export function drawSlope(face: Face, p: Slope, tones: readonly Tone[], x0: number, z0: number) {
   const m = p.at.length / 3
   const at = (i: number) => [x0 + p.at[i * 3], p.at[i * 3 + 1], z0 + p.at[i * 3 + 2]] as const
-  const [a, b, c] = [at(0), at(1), at(2)]
-  const [u, v] = [b.map((x, i) => x - a[i]), c.map((x, i) => x - a[i])]
-  const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+  // (By all its points: any three of them may lie on one line.)
+  const n = [0, 0, 0]
+  for (let i = 0; i < m; i++) {
+    const [a, b] = [at(i), at((i + 1) % m)]
+    for (let j = 0; j < 3; j++) n[j] += (a[(j + 1) % 3] - b[(j + 1) % 3]) * (a[(j + 2) % 3] + b[(j + 2) % 3])
+  }
+  const a = at(0)
   const l = Math.hypot(...n) || 1
   const variant = Math.floor(hash(Math.round(a[0] * 9), Math.round(a[2] * 9 + a[1])) * 4)
   for (let i = 1; i < m - 1; i += 2) {

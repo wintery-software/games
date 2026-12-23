@@ -915,4 +915,8 @@ def slope_of(level, flat, nd):
     import warnings
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        return np.nanmean(np.stack([P[:-1, :-1], P[1:, :-1], P[:-1, 1:], P[1:, 1:]]), 0)
+        high = np.nanmean(np.stack([P[:-1, :-1], P[1:, :-1], P[:-1, 1:], P[1:, 1:]]), 0)
+    # (No corner of what is flat slopes away with the ground beside it.)
+    F = np.pad(flat, 1)
+    high[F[:-1, :-1] | F[1:, :-1] | F[:-1, 1:] | F[1:, 1:]] = np.nan
+    return high
