@@ -3,7 +3,7 @@
 
 import * as T from 'three'
 
-import { GEAR, GEAR_KINDS, type GearKind } from './gear'
+import { GEAR, type GearKind } from './gear'
 import { gearModel, isLong } from './gearModel'
 import { pictureScene } from './pictureScene'
 
@@ -74,17 +74,12 @@ export function picturesOf(gl: T.WebGLRenderer, sitters: Sitter[], w = PICTURE_P
   })
 }
 
-let taken: Record<GearKind, string> | null = null
-/** Of all that is carried, where there is no world to take them in: once for the page. */
-export function gearPictures(): Record<GearKind, string> {
-  if (taken) return taken
-  const gl = new T.WebGLRenderer({ antialias: true, alpha: true })
-  const material = new T.MeshLambertMaterial({ vertexColors: true })
-  const sitters = GEAR_KINDS.map((kind) => posed(kind, new T.Mesh(gearModel(kind, true), material)))
+let own: { gl: T.WebGLRenderer; material: T.Material } | null = null
+/** Of things, where there is no world to take them in: with one renderer, kept for as long as the page is. */
+export function gearPictures(kinds: readonly GearKind[]): string[] {
+  const { gl, material } = (own ??= { gl: new T.WebGLRenderer({ antialias: true, alpha: true }), material: new T.MeshLambertMaterial({ vertexColors: true }) })
+  const sitters = kinds.map((kind) => posed(kind, new T.Mesh(gearModel(kind, true), material)))
   const all = picturesOf(gl, sitters, PICTURE_PX * 2)
   for (const { mesh } of sitters) (mesh as T.Mesh).geometry.dispose()
-  material.dispose()
-  gl.dispose()
-  gl.forceContextLoss()
-  return (taken = Object.fromEntries(GEAR_KINDS.map((kind, i) => [kind, all[i]])) as Record<GearKind, string>)
+  return all
 }

@@ -4,6 +4,10 @@ import { Pencil } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import * as z from 'zod'
 
+import { sendAdmin, unlessAsked } from '@/components/AuditReason'
+import { PageActions } from '@/components/AdminShell'
+import { AskedPages, useAskedPages } from '@/components/Pages'
+import { type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { type ChartConfig, ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -12,10 +16,12 @@ import { ItemGroup } from '@/components/ui/item'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DraftActions, useDraft, useLive, WithDraft } from '@/components/WeatAdminDraft'
-import { daysShown, dayText, dayTick, Figure, Figures, Part, type Range, Row, useNow, ValueButton } from '@/components/WeatAdminParts'
+import { dayText, dayTick, Figure, Figures, Part, type Range, Row, told, useDates, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { comes } from '@/components/WeatAlliance'
-import { type AllianceDay, type AllianceNow, type AlliancePlayer, GOAL_IDS, type GoalId, type GoalPoints, MODEL_MOST, NO_POINTS, stageAt, stageItem, stagesOf } from '@/weat/alliance'
+import type { Paged } from '@/shared/paging'
+import { timeText } from '@/shared/timeRange'
+import { type AllianceDay, type AllianceNow, type AlliancePlayer, GOAL_IDS, type GoalId, type GoalPoints, MODEL_MOST, NO_POINTS, PLAYERS_PAGE, stageAt, stageItem, stagesOf } from '@/weat/alliance'
 import { type AllianceItem, EVERYWHERE } from '@/weat/economy'
 import { fieldOf, GOAL_NAMES } from '@/weat/economyFields'
 import { dateAt } from '@/weat/sun'
@@ -35,20 +41,25 @@ const RATES = {
 const COLOURS: Record<GoalId, string> = { power: 'var(--goal-power)', comms: 'var(--goal-comms)', network: 'var(--goal-network)', training: 'var(--goal-training)' }
 const CONFIG = Object.fromEntries(GOAL_IDS.map((goal) => [goal, { label: GOAL_NAMES[goal], color: COLOURS[goal] }])) satisfies ChartConfig
 
-const told = (n: number) => n.toLocaleString('zh-CN')
+/** (Kept by the day, for good.) */
+const TIME: TimeOffer = { first: '30d', finest: '1d' }
 const sum = (points: GoalPoints) => GOAL_IDS.reduce((n, goal) => n + points[goal], 0)
 
 export const WeatAdminAlliance = ({ isOpen }: { isOpen: boolean }) => <WithDraft>{() => <Alliance isOpen={isOpen} />}</WithDraft>
 function Alliance({ isOpen }: { isOpen: boolean }) {
   const { at } = useLive()
-  const today = dateAt(useNow())
+  const now = useNow()
+  const today = dateAt(now)
+  const time = timeText(useTimeRange(TIME)!)
+  const dates = useDates(TIME, now)
+  const players = useAskedPages<Paged<AlliancePlayer>>('players', `/api/weat/alliance/players?time=${time}`, PLAYERS_PAGE, isOpen)
   const [kept, setKept] = useState<AllianceNow | 'failed' | null>(null)
   const load = useCallback(async () => {
-    const res = await fetch('/api/weat/alliance', { cache: 'no-store' }).catch(() => null)
+    const res = await fetch(`/api/weat/alliance?time=${time}`, { cache: 'no-store' }).catch(() => null)
     const got = res?.ok ? ((await res.json()) as AllianceNow) : null
     // (Once there, it stays as it was when it cannot be asked for.)
     setKept((was) => got ?? (was && was !== 'failed' ? was : 'failed'))
-  }, [])
+  }, [time])
   // (With each look at the shops.)
   useEffect(() => {
     if (isOpen) void load()
@@ -57,10 +68,15 @@ function Alliance({ isOpen }: { isOpen: boolean }) {
   if (kept === 'failed') return <NotLoaded onAgain={() => void load()} />
   return (
     <>
+      <PageActions>
+        <TimeRangePicker offer={TIME} />
+      </PageActions>
       <DraftActions />
       <Figures>
         <Figure name="累计贡献">{told(sum(kept.points))}</Figure>
-        <Figure name="今日贡献">{told(sum(kept.days.find((d) => d.day === today) ?? NO_POINTS))}</Figure>
+        <Figure name="时段内贡献" note={dates.includes(today) && `今日 ${told(sum(kept.days.find((d) => d.day === today) ?? NO_POINTS))}`}>
+          {told(kept.days.filter((d) => dates.includes(d.day)).reduce((n, d) => n + sum(d), 0))}
+        </Figure>
         <Figure name="参与玩家">{told(kept.count)}</Figure>
         <Figure name="模型名称">
           <span className="flex items-center gap-1 text-base wrap-anywhere sm:text-lg">
@@ -75,8 +91,8 @@ function Alliance({ isOpen }: { isOpen: boolean }) {
         ))}
       </div>
       <div className="grid items-start gap-4 lg:gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Part name="近 14 日贡献">
-          <DaysChart days={kept.days} today={today} />
+        <Part name="每日贡献">
+          <DaysChart days={kept.days} dates={dates} />
         </Part>
         <Part name="贡献规则">
           <ItemGroup className="gap-0">
@@ -89,7 +105,9 @@ function Alliance({ isOpen }: { isOpen: boolean }) {
         </Part>
       </div>
       <Part name="玩家贡献">
-        <Players players={kept.players} />
+        <AskedPages of={players} none="暂无贡献">
+          {(rows) => <Players players={rows} />}
+        </AskedPages>
       </Part>
     </>
   )
@@ -134,8 +152,8 @@ function GoalPart({ goal, points }: { goal: GoalId; points: number }) {
 }
 
 /** What was added each day, to each goal. */
-function DaysChart({ days, today }: { days: readonly AllianceDay[]; today: string }) {
-  const shown = useMemo(() => daysShown(today).map((day) => days.find((d) => d.day === day) ?? { day, ...NO_POINTS }), [days, today])
+function DaysChart({ days, dates }: { days: readonly AllianceDay[]; dates: readonly string[] }) {
+  const shown = useMemo(() => dates.map((day) => days.find((d) => d.day === day) ?? { day, ...NO_POINTS }), [days, dates])
   if (!shown.some(sum)) return <p className="flex h-24 items-center justify-center text-sm text-muted-foreground">暂无贡献</p>
   return (
     <ChartContainer config={CONFIG} className="aspect-auto h-64 w-full">
@@ -154,7 +172,6 @@ function DaysChart({ days, today }: { days: readonly AllianceDay[]; today: strin
 }
 
 function Players({ players }: { players: readonly AlliancePlayer[] }) {
-  if (!players.length) return <p className="py-6 text-center text-muted-foreground">暂无贡献</p>
   return (
     <Table>
       <TableHeader>
@@ -165,7 +182,7 @@ function Players({ players }: { players: readonly AlliancePlayer[] }) {
               {GOAL_NAMES[goal]}
             </TableHead>
           ))}
-          <TableHead className="text-right">今日</TableHead>
+          <TableHead className="text-right">时段内</TableHead>
           <TableHead className="pr-0 text-right">累计</TableHead>
         </TableRow>
       </TableHeader>
@@ -180,7 +197,7 @@ function Players({ players }: { players: readonly AlliancePlayer[] }) {
                 {told(p[goal])}
               </TableCell>
             ))}
-            <TableCell className="text-right tabular-nums">{told(p.today)}</TableCell>
+            <TableCell className="text-right tabular-nums">{told(p.lately)}</TableCell>
             <TableCell className="pr-0 text-right font-medium tabular-nums">{told(sum(p))}</TableCell>
           </TableRow>
         ))}
@@ -195,7 +212,7 @@ const MODEL_SCHEMA = z.object({ model: z.string().trim().min(1, '请输入名称
 function ModelButton({ model, onSaved }: { model: string; onSaved: () => Promise<void> }) {
   const [isOpen, setIsOpen] = useState(false)
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover open={isOpen} onOpenChange={unlessAsked(setIsOpen)}>
       <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label="修改模型名称" />}>
         <Pencil />
       </PopoverTrigger>
@@ -213,7 +230,8 @@ function ModelForm({ model: was, onDone }: { model: string; onDone: () => Promis
     validators: { onChange: MODEL_SCHEMA },
     onSubmit: async ({ value }) => {
       setTrouble('')
-      const res = await fetch('/api/weat/alliance', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: value.model.trim(), was }) }).catch(() => null)
+      const res = await sendAdmin('/api/weat/alliance', { model: value.model.trim(), was }, { method: 'PUT' })
+      if (res === undefined) return
       if (!res?.ok) return setTrouble(res?.status === 409 ? '名称已在其他页面修改' : '保存失败')
       await onDone()
     },
