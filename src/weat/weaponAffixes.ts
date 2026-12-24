@@ -53,9 +53,10 @@ const isGun = (_: GearKind, g: Armed) => g.is === 'gun'
 const isMelee = (_: GearKind, g: Armed) => g.is === 'weapon'
 const isLong = (_: GearKind, g: Armed) => g.is === 'gun' && g.isLong
 const isFed = (feed: Gun['feed']) => (_: GearKind, g: Armed) => g.is === 'gun' && g.feed === feed
-const isSelfLoading = (_: GearKind, g: Armed) => g.is === 'gun' && g.feed === 'magazine' && !g.isManual
+const isSelfLoading = (_: GearKind, g: Armed) => g.is === 'gun' && !g.isManual && g.feed !== 'cylinder'
+const isFast = (kind: GearKind, g: Armed) => isSelfLoading(kind, g) && isFed('magazine')(kind, g)
 const isManual = (_: GearKind, g: Armed) => g.is === 'gun' && !!g.isManual
-const isCarbine = (kind: GearKind, g: Armed) => isSelfLoading(kind, g) && isLong(kind, g)
+const isCarbine = (kind: GearKind, g: Armed) => isFast(kind, g) && isLong(kind, g)
 const isShotgun = (_: GearKind, g: Armed) => g.is === 'gun' && g.ammo === 'shells'
 /** What shoots far enough to look so far. */
 const SCOPE_RANGE = 25
@@ -73,7 +74,7 @@ const isShafted = (kind: GearKind, g: Armed) => g.is === 'weapon' && !isBlade(ki
 const PARTS = {
   // ── Guns ──
   extendedMagazine: { category: 'feed', fits: isFed('magazine'), effects: [['holds', 0.2, 0.4], ['kg', 0.1, 0.05]] },
-  drum: { category: 'feed', fits: (kind, g) => isSelfLoading(kind, g) && gun(g).through < LARGE_THROUGH, effects: [['holds', 0.6, 1], ['kg', 0.35, 0.2], ['spread', 0.25, 0.15], ['reload', 0.25, 0.15]] },
+  drum: { category: 'feed', fits: (kind, g) => isFast(kind, g) && gun(g).through < LARGE_THROUGH, effects: [['holds', 0.6, 1], ['kg', 0.35, 0.2], ['spread', 0.25, 0.15], ['reload', 0.25, 0.15]] },
   quickMagazine: { category: 'feed', fits: isFed('magazine'), effects: [['reload', -0.15, -0.3]] },
   coupledMagazines: { category: 'feed', fits: isCarbine, effects: [['reload', -0.25, -0.4], ['kg', 0.2, 0.1]] },
   bigCylinder: { category: 'feed', fits: isFed('cylinder'), effects: [['holds', 0.17, 0.34], ['kg', 0.12, 0.06]] },
@@ -82,6 +83,7 @@ const PARTS = {
   shellCarrier: { category: 'feed', fits: isFed('tube'), effects: [['reload', -0.2, -0.35], ['kg', 0.08, 0.04]] },
   deepMagazine: { category: 'feed', fits: isFed('internal'), effects: [['holds', 0.2, 0.6], ['kg', 0.12, 0.06]] },
   stripperClip: { category: 'feed', fits: isFed('internal'), effects: [['reload', -0.2, -0.35]] },
+  clipPouch: { category: 'feed', fits: isFed('clip'), effects: [['reload', -0.2, -0.35], ['kg', 0.06, 0.03]] },
 
   hotLoad: { category: 'round', fits: isGun, effects: [['damage', 0.1, 0.18], ['push', 0.15, 0.3], ['spread', 0.2, 0.1], ['hits', -0.2, -0.1]] },
   hollowPoint: { category: 'round', fits: isBulletGun, effects: [['damage', 0.06, 0.12], ['rending', 0.1, 0.2], ['range', -0.2, -0.1]] },

@@ -6,7 +6,7 @@ import { HEALTH_MAX } from '@/weat/day'
 import { doorsOf, outOf } from '@/weat/doors'
 import { effectOf, type Effects } from '@/weat/effectKinds'
 import type { Player } from '@/weat/game'
-import { GEAR, isGear, newPack, newStack, PACK_SLOTS } from '@/weat/gear'
+import { GEAR, gearOf, isGear, newPack, newStack, PACK_SLOTS } from '@/weat/gear'
 import { Grid } from '@/weat/grid'
 import { bareLand, LAND_URL, readLand } from '@/weat/land'
 import { BOXES, boxOf, lootOf, REFILL_MS, type BoxKind } from '@/weat/loot'
@@ -15,6 +15,7 @@ import type { ActHost } from '@/weat/roomActs'
 import { ROOM_ACTS } from '@/weat/roomActs'
 import { entryOf, FLOOR_Y, fixtureNear, originOf, partsOf, ROOM_MAX, roomChunk, type RoomPlan } from '@/weat/rooms'
 import { planOf } from '@/weat/rooms/all'
+import { LANDMARKS } from '@/weat/landmarks'
 import { SITE_ROOMS, SITES } from '@/weat/rooms/sites'
 import type { SearchShown } from '@/weat/siteActs'
 import './weatEconomy'
@@ -25,11 +26,17 @@ const NOW = Date.UTC(2026, 11, 23)
 describe('the places left behind', () => {
   const land = withAidStation(bareLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))))
   const grid = new Grid((c) => land.chunk(c))
-  test.each(SITES.map((s) => [s.id, s] as const))('%s has a way in from the street', (_, site) => {
+  test.each(SITES.filter((s) => !s.isShut).map((s) => [s.id, s] as const))('%s has a way in from the street', (_, site) => {
     expect(planOf(site.id)).toBeDefined()
     const doors = doorsOf(land, [site])
     expect(doors.length).toBeGreaterThan(0)
     expect(doors.some((d) => outOf(grid, d))).toBe(true)
+  })
+  test('one that is no more has no name, no mark on the map and no way in', () => {
+    const shut = SITES.filter((s) => s.isShut)
+    expect(shut.map((s) => s.id)).toEqual(['lexus', 'att', 'si-bone'])
+    expect(doorsOf(land, shut)).toEqual([])
+    for (const { id, name } of shut) expect([name, LANDMARKS.some((l) => l.id === id)]).toEqual([undefined, false])
   })
   test('the aid station is near where one comes into the world, and there is one of it', () => {
     const [door, ...more] = doorsOf(land, [SITES[0]])
@@ -124,6 +131,16 @@ describe('searching', () => {
           if (s.left !== undefined) expect(s.left).toBeGreaterThan(0)
           if (s.until !== undefined) expect(s.until).toBeGreaterThan(NOW)
         }
+  })
+  test('an old gun is in some cars, never in a till or on a shelf, and always well worn', () => {
+    const rnd = seeded(4)
+    const guns = (kind: BoxKind) => Array.from({ length: 6000 }, () => lootOf(kind, NOW, rnd)).flat().filter((s) => (gearOf(s.kind) as { isOld?: boolean }).isOld)
+    const found = guns('carTrunk')
+    expect(new Set(found.map((s) => s.kind)).size).toBe(5)
+    for (const s of found) expect(s.left! / newStack(s.kind, NOW, 1, s.q).left!, s.kind).toBeLessThan(0.66)
+    // (A rare find: hardly one in twenty cars has one.)
+    expect(found.length / 6000).toBeLessThan(1 / 20)
+    for (const kind of ['till', 'shelf', 'desk'] as const) expect(guns(kind)).toEqual([])
   })
 })
 

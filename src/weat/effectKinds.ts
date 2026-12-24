@@ -3,8 +3,8 @@
 
 import type { Key } from '../i18n/keys'
 
-/** `health`: what it gives or takes in a second, and `least`, under which it takes no more; `rest`: how many times as fast stamina comes back; `isLame`: no running; `isNumb`: one runs all the same; `isLasting`: it does not go by itself; `isMedical`: only a doctor ends it (medical.ts), or its own time; `isProof`: nothing hurts one, until one attacks; `keepsOff`: those one does not come under meanwhile; `power`: what it does more or less of, by as much as it was given with (`Powers`): a share, or kilograms. */
-export type Effect = { isGood: boolean; health?: number; least?: number; rest?: number; isLame?: boolean; isNumb?: boolean; isLasting?: boolean; isMedical?: boolean; isProof?: boolean; keepsOff?: readonly string[]; power?: { of: Key; sign: '+' | '−'; unit: '%' | ' kg' } }
+/** `health`: what it gives or takes in a second, and `least`, under which it takes no more; `rest`: how many times as fast stamina comes back; `isLame`: no running; `isNumb`: one runs all the same; `isLasting`: it does not go by itself; `isMedical`: only a doctor ends it (medical.ts), or its own time; `isProof`: nothing hurts one, until one attacks; `keepsOff`: those one does not come under meanwhile; `everyS`: what it takes is taken as blows, one so often (s), which clothes soften; `pace`: so many times as fast one goes; `isCaught`: no running, numb or not; `isThere`: it is of the place one is in, and goes as one leaves it; `power`: what it does more or less of, by as much as it was given with (`Powers`): a share, or kilograms. */
+export type Effect = { isGood: boolean; health?: number; least?: number; rest?: number; isLame?: boolean; isNumb?: boolean; isLasting?: boolean; isMedical?: boolean; isProof?: boolean; isCaught?: boolean; isThere?: boolean; everyS?: number; pace?: number; keepsOff?: readonly string[]; power?: { of: Key; sign: '+' | '−'; unit: '%' | ' kg' } }
 
 export const EFFECTS = {
   bleeding: { isGood: false, health: -0.6 },
@@ -13,6 +13,8 @@ export const EFFECTS = {
   infection: { isGood: false, health: -0.2, least: 25, rest: 0.5, isLasting: true },
   trauma: { isGood: false, rest: 0.6, isMedical: true },
   virus: { isGood: false, health: -0.12, least: 40, rest: 0.7, isLasting: true, isMedical: true },
+  /** In razor wire (ruinModel.ts `isWire`): through a roll of it in about two seconds. */
+  wire: { isGood: false, health: -6, everyS: 0.75, pace: 0.35, isCaught: true, isThere: true, isLasting: true },
   energized: { isGood: true, rest: 2 },
   numb: { isGood: true, isNumb: true },
   proof: { isGood: true, isProof: true },
@@ -31,10 +33,15 @@ export const effectOf = (k: EffectKind): Effect => EFFECTS[k]
 /** Those one is under, each with how long it has left (s); null: until it is cured. */
 export type Effects = Partial<Record<EffectKind, number | null>>
 
-const isUnder = (e: Effects, what: 'isLame' | 'isNumb' | 'isProof') => EFFECT_KINDS.some((k) => k in e && effectOf(k)[what])
+const isUnder = (e: Effects, what: 'isLame' | 'isNumb' | 'isProof' | 'isCaught') => EFFECT_KINDS.some((k) => k in e && effectOf(k)[what])
 export const isNumb = (e: Effects) => isUnder(e, 'isNumb')
-export const isLame = (e: Effects) => isUnder(e, 'isLame') && !isNumb(e)
+export const isLame = (e: Effects) => isUnder(e, 'isCaught') || (isUnder(e, 'isLame') && !isNumb(e))
 export const isProof = (e: Effects) => isUnder(e, 'isProof')
+/** What one is under, in wire or out of it as they are now: a page knows that before the world has told it. */
+export const withWire = ({ wire: _, ...effects }: Effects, isIn: boolean): Effects => (isIn ? { ...effects, wire: null } : effects)
+/** What one bite of what bites takes, at each of its times (s); whether one falls between two moments of a clock. */
+export const biteOf = ({ health = 0, everyS = 0 }: Effect) => -health * everyS
+export const isBiteDue = ({ everyS = 1 }: Effect, time: number, dt: number) => Math.floor(time / everyS) !== Math.floor((time - dt) / everyS)
 /** How many times as fast stamina comes back. */
 export const restOf = (e: Effects) => EFFECT_KINDS.reduce((v, k) => (k in e ? v * (effectOf(k).rest ?? 1) : v), 1)
 /** How long each was given for (s), last: what is left is shown as a share of it. (What is over may still stand here.) */

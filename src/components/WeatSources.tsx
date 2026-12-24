@@ -6,6 +6,7 @@ const mapSources = () => [
   // (As each writes it itself.)
   { text: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' },
   { text: 'U.S. Geological Survey, National Geospatial Program', url: 'https://www.usgs.gov/programs/national-geospatial-program' },
+  { text: 'Overture Maps Foundation, Esri Community Maps contributors, Microsoft', url: 'https://docs.overturemaps.org/attribution/' },
   ...LAND_URLS.map((url, i) => ({ text: t('weat.settings.landFile', { n: i + 1 }), url })),
 ]
 
