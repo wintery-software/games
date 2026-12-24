@@ -4,7 +4,7 @@ import { ItemGroup } from '@/components/ui/item'
 import { DraftActions, useDraft, WithDraft } from '@/components/WeatAdminDraft'
 import { Money, Part, type Range, Row, Tells, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { t, textOf } from '@/i18n'
-import { EVERYWHERE, type Fee, FEES, type Pay, PAYS } from '@/weat/economy'
+import { EVERYWHERE, type Fee, FEES, feeOf, type Pay, payOf, PAYS } from '@/weat/economy'
 import { fieldOf } from '@/weat/economyFields'
 import { errandSaid, GIVER_IDS, offersOf, roundOf } from '@/weat/errands'
 import { placeName } from '@/weat/say'
@@ -35,7 +35,9 @@ const RANGES: Record<Pay | Fee, Range> = {
 /** What some of them come to, for so much of what they are paid or charged for. */
 const EXAMPLES: Partial<Record<Pay | Fee, readonly [name: string, times: number]>> = {
   'pay/kill': ['4 台智械', 4],
+  'pay/scout': ['实际报酬', 1],
   'pay/scoutMetre': ['500 米', 500],
+  'pay/carry': ['实际报酬', 1],
   'pay/carryMetre': ['500 米', 500],
   'pay/crate': [`每半小时上限 ${CRATES_MOST} 箱`, CRATES_MOST],
   'fee/health': ['50 点血量', 50],
@@ -44,10 +46,11 @@ const EXAMPLES: Partial<Record<Pay | Fee, readonly [name: string, times: number]
 
 export const WeatAdminRates = () => <WithDraft>{() => <Rates />}</WithDraft>
 function Rates() {
-  const { at } = useDraft()
+  useDraft()
+  const comesTo = (item: Pay | Fee) => ((PAYS as readonly string[]).includes(item) ? payOf(item as Pay) : feeOf(item as Fee))
   const tellsOf = (item: Pay | Fee): ReactNode => {
     const [name, times] = EXAMPLES[item] ?? []
-    return name && <Tells name={name}><Money n={Math.round((at(EVERYWHERE, item) ?? 0) * times!)} /></Tells>
+    return name && <Tells name={name}><Money n={Math.round(comesTo(item) * times!)} /></Tells>
   }
   const listOf = (items: readonly (Pay | Fee)[]) => (
     <ItemGroup className="gap-0">

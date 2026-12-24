@@ -7,6 +7,7 @@ import { type Said, textOf } from '@/i18n'
 import type { Say } from '@/i18n/keys'
 import type { Player } from '@/weat/game'
 import { DAY_MS, GEAR_KINDS, gearOf, HAND_SLOTS, isGear, isSupply, newStack, PACK_SLOTS, stackOf } from '@/weat/gear'
+import { priceRateOf } from '@/weat/priceRates'
 import { QUALITIES } from '@/weat/quality'
 import { Grid } from '@/weat/grid'
 import { bareLand, LAND_URL, readLand } from '@/weat/land'
@@ -117,11 +118,11 @@ describe('buying', () => {
     const { p, ask, no } = at()
     p.coins = 1e6
     const price = priceAt(AID, good)
-    setEconomy({ ...ECONOMY, '': { ...ECONOMY[''], [good]: price + 5 } })
+    setEconomy({ ...ECONOMY, '': { ...ECONOMY[''], [good]: ECONOMY[''][good] * 2 } })
     ask({ kind: good, n: 1, price })
     expect([no, p.coins]).toEqual([['价格已更新'], 1e6])
-    ask({ kind: good, n: 1, price: price + 5 })
-    expect(p.coins).toBe(1e6 - price - 5)
+    ask({ kind: good, n: 1, price: price * 2 })
+    expect(p.coins).toBe(1e6 - price * 2)
   })
   test('what has no price is not sold; a shop’s own goes before the one everywhere', () => {
     const { [good]: price, ...others } = ECONOMY['']
@@ -132,7 +133,7 @@ describe('buying', () => {
     ask({ kind: good, n: 1, price: 0 })
     expect(p.coins).toBe(1e6)
     setEconomy({ ...ECONOMY, 'costco-gas': { ...ECONOMY['costco-gas'], water: 99 } })
-    expect([priceAt(STATION, 'water'), priceAt(AID, 'water'), price > 0]).toEqual([99, ECONOMY[''].water, true])
+    expect([priceAt(STATION, 'water'), priceAt(AID, 'water'), price > 0]).toEqual([99 * priceRateOf('water'), ECONOMY[''].water * priceRateOf('water'), true])
   })
   test('rounds come by the box', () => {
     let now = NOW
@@ -211,7 +212,7 @@ describe('selling', () => {
         for (const q of QUALITIES) expect(offerFor(shop, newStack(k, NOW, 10, q), 10, NOW), `${k} at ${shop.id}`).toBeLessThan(least(k, q) * 10)
     // (Nor with prices that would have it so.)
     setEconomy({ ...ECONOMY, aid: { ...ECONOMY.aid, water: 1, 'shop/buyRate': 1, 'shop/cash': 1000 } })
-    expect(offerFor(AID, newStack('water', NOW, 10), 10, NOW)).toBe(10)
+    expect(offerFor(AID, newStack('water', NOW, 10), 10, NOW)).toBe(10 * priceRateOf('water'))
   })
   test('each shop takes what it sells, the army all that is worth anything; no one what everyone begins with', () => {
     const gives = (shop: (typeof SHOPS)[number], k: (typeof GEAR_KINDS)[number]) => offerFor(shop, newStack(k, NOW, 5), 5, NOW)
