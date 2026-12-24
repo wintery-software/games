@@ -1441,9 +1441,8 @@ export class World {
     const gear = gearIn(s)
     if (gear.is === 'clothing') return this.wear(p, slot)
     if (!isRemedy(gear)) return
-    const cures = (gear.cures ?? []).filter((k) => k in p.effects)
-    // (Not wasted.)
-    if (!cures.length && !gear.gives && !(gear.health && p.health < healthMost(p).value) && !(gear.stamina && p.stamina.left < p.stamina.most)) return this.no(p, 'weat.no.noNeed', { thing: [`weat.gear.${s.kind}`] })
+    // (Medicine is not wasted; one eats and drinks as one likes.)
+    if (gear.is === 'medicine' && !gear.gives && !gear.cures?.some((k) => k in p.effects) && !(gear.health && p.health < healthMost(p).value)) return this.no(p, 'weat.no.noNeed', { thing: [`weat.gear.${s.kind}`] })
     this.stopUse(p)
     p.reload = null
     p.usedAt = this.time
