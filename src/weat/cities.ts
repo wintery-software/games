@@ -13,7 +13,7 @@ const LINES = (CITIES.lines as [of: number[], points: number[]][]).map(([of, ste
   return { of, points }
 })
 
-/** The city there, by its own name (what it is called here: say.ts `cityName`), x and z in the world; null where the land is no city's. */
+/** The city there, by its own name, the same in every language, x and z in the world; null where the land is no city's. */
 export function cityOf(x: number, z: number): string | null {
   const { lat, lon } = toLatLon(x, z)
   const [y0, x0] = [lat * UNIT, lon * UNIT]
