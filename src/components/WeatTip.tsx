@@ -24,7 +24,7 @@ async function askTips() {
   hasAsked = true
 }
 
-/** A line of the survival guide (tips.ts) after 「你知道吗：」, and every three seconds another: the last goes, then the next comes, in the same place. For the screens on which one only waits; `isOne`: for a short one, the same to its end. */
+/** A line of the survival guide (tips.ts) after 「你知道吗：」, and every three seconds another: the last goes, then the next comes, in the same place. The first is there at once. For the screens on which one only waits; `isOne`: for a short one, the same to its end. */
 export function WeatTip({ className, isOne = false }: { className?: string; isOne?: boolean }) {
   const [[now, was], setShown] = useState<(string | undefined)[]>(() => [hasAsked ? nextTip() : undefined])
   useEffect(() => {
@@ -45,7 +45,7 @@ export function WeatTip({ className, isOne = false }: { className?: string; isOn
         </span>
       )}
       {now && (
-        <span key={now} className={cn(LINE, 'transition-opacity delay-200 duration-500 ease-out starting:opacity-0')}>
+        <span key={now} className={cn(LINE, was && 'transition-opacity delay-200 duration-500 ease-out starting:opacity-0')}>
           <Lead />
           {now}
         </span>

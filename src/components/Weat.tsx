@@ -52,11 +52,13 @@ import { holdPreload } from '@/components/preload'
 import { prepareUiSound } from '@/components/uiSound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
+import { keepPage } from '@/shared/keepPage'
 import { refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { gunAt, namePartsOf } from '@/weat/gear'
 import { healthMost } from '@/weat/stats'
+import { levelOf } from '@/weat/attributes'
 import { QUALITY_COLORS } from '@/weat/quality'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
@@ -68,7 +70,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
-import { BAR, GROUND, LABEL, MARK } from '@/weat/style'
+import { BAR, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import { shadowsOf } from '@/weat/stage'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
@@ -154,7 +156,6 @@ function Game() {
   const red = useRef<HTMLDivElement>(null)
   const dark = useRef<HTMLDivElement>(null)
   const heart = useRef<HTMLSpanElement>(null)
-  const filling = useRef<HTMLDivElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
@@ -262,13 +263,6 @@ function Game() {
           stamina.current?.toggleAttribute('data-tired', isTired)
           stamina.current?.setAttribute('aria-valuenow', `${Math.round(+share)}`)
         },
-        reload: (s) => {
-          const el = filling.current
-          el?.getAnimations({ subtree: true }).forEach((a) => a.cancel())
-          if (!s || !el) return
-          el.animate([{ opacity: 1 }, { opacity: 1 }], { duration: s * 1000 })
-          el.firstElementChild!.animate([{ width: '0%' }, { width: '100%' }], { duration: s * 1000 })
-        },
         fell: (f) => {
           setFallen(f)
           setIsRising(false)
@@ -350,6 +344,9 @@ function Game() {
     play.hold(ASK_MOST_MS)
     void ask()
   }, [play, ask, shown.isReady, shown.isNew])
+
+  // In the world, the page is not left by a key pressed by accident.
+  useEffect(() => (isLoading ? undefined : keepPage()), [isLoading])
 
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
@@ -552,9 +549,6 @@ function Game() {
           {handWord && <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handWord}</span>}
           {handName}
         </span>
-        <div ref={filling} role="status" aria-label="装填" className={cn(MARK, GROUND, 'pointer-events-none absolute h-1.5 w-24 overflow-hidden opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : `bottom-full mb-9 ${OVER_BAR}`)}>
-          <div className="h-full w-0 bg-sky-300" />
-        </div>
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
           <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / healthMost(shown.own).value} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" value={`${shown.own.health} / ${healthMost(shown.own).value}`} facts={healthFacts(shown.own.effects)} />}>
             <div className={cn(FILL, 'bg-red-100 transition-[width] delay-300 duration-500 ease-out')} />
@@ -564,8 +558,10 @@ function Game() {
             <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
             <div className={WORN} />
           </Meter>
-          {coins()}
+          {!isColumn && coins()}
         </div>
+        {!RULES.isBuildable && <Experience xp={shown.own.xp} tipSide={isColumn ? 'left' : 'top'} />}
+        {isColumn && coins()}
         {shown.drives && (
           <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
             <Meter label="车况" share={shown.drives.health} tipSide={isColumn ? 'left' : 'top'} details={<Details name="车况" facts={[['当前', percentOf(shown.drives.health)]]} />}>
@@ -706,11 +702,11 @@ function Game() {
       {play && (
         <div className="pointer-events-none fixed top-[calc(var(--bar)-48px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 flex h-12 items-center gap-1.5 landscape-phone:gap-1 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-start">
           {shown.isReady && !isLoading && (
-            <div inert={isAway} className={cn('pointer-events-auto', HIDING)}>
+            <div inert={isAway} className={cn('pointer-events-auto flex', HIDING)}>
               <Online {...{ play, count: shown.count, team: shown.team, people: shown.people, id: play.myId }} isOpen={isOnlineOpen && !isAway} onOpenChange={setIsOnlineOpen} />
             </div>
           )}
-          <Readings play={play} className="landscape-phone:flex-col landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-phone:text-[11px]" />
+          <Readings play={play} className="landscape-phone:flex-col" />
         </div>
       )}
       {/* How a driver is led: at the top, in the middle; on a phone held upright, in the corner, over the team. */}
@@ -843,21 +839,33 @@ const FILL = 'absolute inset-y-0 left-0 w-(--left)'
 const WORN =
   'absolute inset-y-0 right-0 w-(--worn,0%) bg-neutral-800 bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--color-amber-400)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
-/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon`: what tells which it is, else its name does. One that changes with every picture is written to by `barRef`. `details`: its tip. */
-function Meter({ label, icon, iconRef, barRef, className, share = 1, details, tipSide, children }: { label: string; icon?: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className?: string; share?: number; details: ReactNode; tipSide: 'top' | 'left'; children: ReactNode }) {
+/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon`: what tells which it is, else `title`, or its name, does. One that changes with every picture is written to by `barRef`. `details`: its tip. */
+function Meter({ label, title = label, icon, iconRef, barRef, className, share = 1, details, tipSide, children }: { label: string; title?: ReactNode; icon?: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className?: string; share?: number; details: ReactNode; tipSide: 'top' | 'left'; children: ReactNode }) {
   const percent = Math.max(0, Math.min(1, share)) * 100
   return (
     <Tip side={tipSide} content={details}>
       {/* (Taller to a finger than it looks.) */}
       <div className={cn('relative flex flex-1 items-center gap-1.5 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND, className)}>
-        <span ref={iconRef} className="text-[13px] leading-[14px] font-medium">
-          {icon ? <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" /> : label}
+        <span ref={iconRef} className="text-[13px] leading-[14px] font-medium whitespace-nowrap tabular-nums">
+          {icon ? <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" /> : title}
         </span>
         <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className={cn(BAR, 'group relative h-2 flex-1')} style={{ '--left': `${percent}%` } as CSSProperties}>
           {children}
         </div>
       </div>
     </Tip>
+  )
+}
+
+/** The player's level, and how far they are to the next: at the last there is none, and it is full. */
+function Experience({ xp, tipSide }: { xp: number; tipSide: 'top' | 'left' }) {
+  const { level, into, need } = levelOf(xp)
+  const title = <><span className="text-muted-foreground">等级</span> {level}</>
+  return (
+    <Meter label="经验" title={title} share={need ? into / need : 1} tipSide={tipSide} details={<Details name="经验" value={need ? `${into} / ${need}` : '满级'} />}>
+      {/* (A new level begins empty.) */}
+      <div key={level} className={cn(FILL, 'bg-experience transition-[width] duration-500 ease-out starting:w-0')} />
+    </Meter>
   )
 }
 

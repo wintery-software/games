@@ -5,7 +5,7 @@ import { type Kept, World } from '@/weat/game'
 import { countOf, GEAR, load, newPack, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import { BURST, type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
-import { CHANGES, changeOf, slideIn } from '@/weat/hear'
+import { CHANGES, fillingOf, slideIn } from '@/weat/hear'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { boxOf, goodsOf, LACKS, priceAt } from '@/weat/shops'
@@ -51,14 +51,14 @@ test('a gun does far more than any blow; to a player no more than they can take 
   expect(GUNS.pistol.damage * ON_PLAYERS * 3).toBeLessThan(100)
 })
 
-test('each gun is sold, and what it fires, and has a sound of its own; a long one that is changed a magazine is heard so', () => {
+test('each gun is sold, and what it fires, and has a sound of its own; what is heard as it is filled, is there', () => {
   const sold = goodsOf('guns')
   for (const [kind, g] of Object.entries(GUNS) as [GunKind, Gun][]) {
     expect(sold, kind).toEqual(expect.arrayContaining([kind, g.ammo]))
     expect(boxOf(g.ammo), kind).toBeGreaterThan(1)
     expect(priceAt('guns', kind), kind).toBeGreaterThan(priceAt('guns', g.ammo) * 10)
-    const { in: put, out } = changeOf(kind) ?? { in: 'reload' as const, out: 'reload' as const }
-    for (const sound of [`gun-${kind}` as const, put, out]) expect(existsSync(`public/sounds/${WAYS[sound].file}`), sound).toBe(true)
+    const { in: put, out, each } = CHANGES[kind]
+    for (const sound of [`gun-${kind}` as const, put, ...(out ? [out] : []), ...(each?.of ?? [])]) expect(existsSync(`public/sounds/${WAYS[sound].file}`), sound).toBe(true)
   }
   for (const [kind, c] of Object.entries(CHANGES)) expect(slideIn(GUNS[kind as GunKind].reloadS, c), kind).toBeGreaterThan(0.4)
 })
@@ -204,6 +204,19 @@ describe('filling it', () => {
     run(4)
     expect([p.pack[0]!.loaded, p.pack[5]!.n]).toEqual([0, 10])
   })
+  test('is given up too for the same one in hand again, or for another gun put in its place', () => {
+    const { w, p, run } = make('shotgun', 0, 10)
+    w.hear('a', { t: 'reload' })
+    w.hear('a', { t: 'hand', slot: 1 })
+    w.hear('a', { t: 'hand', slot: 0 })
+    run(4)
+    expect(p.pack[0]!.loaded).toBe(0)
+    p.pack[1] = { ...p.pack[0]! }
+    w.hear('a', { t: 'reload' })
+    w.hear('a', { t: 'move', from: 1, to: 0 })
+    run(4)
+    expect([p.pack[0]!.loaded, p.pack[1]!.loaded]).toEqual([0, 0])
+  })
   test('put away, there is nothing in hand, and nothing is fired', () => {
     const { w, p, run } = make('revolver', 4, 9)
     w.hear('a', { t: 'hand', slot: -1 })
@@ -267,4 +280,20 @@ test("a pistol's slide is heard to go home just before it can be fired, and its 
   // (As quick as an affix and the attribute make it, too.)
   expect(slideIn(reloadS * 0.7)).toBeCloseTo(0.31)
   expect(slideIn(0.5)).toBe(0)
+})
+
+test('a gun filled round by round is heard to be: one after another, all before it is shut, fewer where there is less time', () => {
+  const heard = (kind: GunKind, k = 1) => fillingOf(CHANGES[kind], GUNS[kind].reloadS * k)
+  expect(heard('revolver').map((f) => f.sound)).toEqual(['reload-cylinder-out', ...[1, 2, 3, 2, 1, 3].map((n) => `reload-cylinder-${n}`), 'reload-cylinder'])
+  expect(heard('shotgun')).toHaveLength(GUNS.shotgun.holds + 1)
+  expect(heard('huntingRifle')).toHaveLength(GUNS.huntingRifle.holds + 2)
+  for (const kind of Object.keys(CHANGES) as GunKind[])
+    for (const k of [1, 0.7, 0.56]) {
+      const all = heard(kind, k)
+      const rounds = all.filter((f) => CHANGES[kind].each?.of.includes(f.sound))
+      expect(all.map((f) => f.at), kind).toEqual(all.map((f) => f.at).sort((a, b) => a - b))
+      for (const [i, f] of rounds.entries()) if (i) expect(f.at - rounds[i - 1].at, kind).toBeGreaterThan(0.24)
+      expect(all.at(-1)!.sound).toBe(CHANGES[kind].in)
+    }
+  expect(heard('revolver', 0.56).length).toBeLessThan(heard('revolver').length)
 })

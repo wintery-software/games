@@ -10,13 +10,14 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent
 import { useSettings } from '@/components/useSettings'
 import { AffixRule, clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
-import { affixName, affixQuality, affixText, isOfAffix, type AffixId } from '@/weat/affixes'
+import { affixCategory, affixName, affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { GearName } from '@/components/WeatGearName'
 import { QUALITY_CELL, QUALITY_TEXT } from '@/components/weatQuality'
-import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, takesOf, type Weapon } from '@/weat/gear'
-import { gainOf } from '@/weat/gains'
+import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, swingCost, takesOf, type Weapon } from '@/weat/gear'
+import { gainOf, toldOf, type Told } from '@/weat/gains'
+import type { StatId } from '@/weat/weaponAffixes'
 import type { Gun } from '@/weat/guns'
 import { freshness } from '@/weat/home'
 import type { Own, Sheet } from '@/weat/net'
@@ -24,7 +25,7 @@ import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
 import { loadMost, loadOf, overload } from '@/weat/stats'
-import { BAR, KEY, MARK, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
+import { BAR, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -169,6 +170,8 @@ const placeOf = (at: Element | null): Place | null => {
   return place === undefined ? null : /^\d+$/.test(place) ? +place : (place as Place)
 }
 export const kindAt = ({ pack, worn }: Own, place: Place): GearKind | undefined => (typeof place === 'number' ? pack[place]?.kind : worn[place as WearPlace])
+/** Whether this point of the page is outside of the open pack. */
+const isOutside = (e: PointerEvent) => document.elementFromPoint(e.clientX, e.clientY)?.closest('[role=dialog]') === null
 /** Where what is taken from one place goes when let go of over another; null: nowhere. Clothes let go of on the figure go where they are worn. */
 export function goalOf(own: Own, from: Place, over: Place | null): Goal | null {
   if (over === null || over === from) return null
@@ -178,9 +181,10 @@ export function goalOf(own: Own, from: Place, over: Place | null): Goal | null {
 }
 
 /** The things of the open pack and what is worn, dragged from place to place by the mouse or a finger: `from`, the place of the one dragged; `under`, where it would go; `dragged`, its picture, to be drawn. `has`: what is in a place, and where it goes. */
-export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) => GearKind | undefined; goalOf: (from: Place, over: Place | null) => Goal | null; onDrop: (from: Place, to: Goal) => void; /** How many go with the one dragged from there, itself too. */ countAt?: (from: Place) => number }) {
+export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) => GearKind | undefined; goalOf: (from: Place, over: Place | null) => Goal | null; onDrop: (from: Place, to: Goal) => void; /** How many go with the one dragged from there, itself too. */ countAt?: (from: Place) => number; /** Let go of outside of the pack, where that throws it away. */ onOut?: (from: Place) => void }) {
   const [from, setFrom] = useState<Place | null>(null)
   const [under, setUnder] = useState<Place | null>(null)
+  const [isOut, setIsOut] = useState(false)
   const picture = useRef<HTMLDivElement>(null)
   const now = useRef(has)
   now.current = has
@@ -195,6 +199,7 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
       press = null
       setFrom(null)
       setUnder(null)
+      setIsOut(false)
       holdPointer(null)
     }
     const onDown = (e: PointerEvent) => {
@@ -213,6 +218,7 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
       const to = goalAt(e, press.place)
       const over = placeOf(document.elementFromPoint(e.clientX, e.clientY))
       setUnder(to)
+      setIsOut(!!now.current.onOut && isOutside(e))
       holdPointer(to === null && over !== null && over !== press.place ? 'no' : 'shut')
       follow(e)
     }
@@ -220,10 +226,18 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
       if (e.pointerId !== press?.id) return
       const to = press.isDrag ? goalAt(e, press.place) : null
       if (to !== null) now.current.onDrop(press.place, to)
+      else if (press.isDrag && isOutside(e)) now.current.onOut?.(press.place)
       end()
     }
     const onCancel = (e: PointerEvent) => void (e.pointerId === press?.id && end())
-    // (The click that ends a drag picks nothing.)
+    // Escape leaves all as it was, and the pack open.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !press?.isDrag) return
+      e.stopPropagation()
+      e.preventDefault()
+      end()
+    }
+    // (The click that ends a drag picks nothing, nor shuts the pack where it is outside of it.)
     const onClick = (e: globalThis.MouseEvent) => {
       if (!hasDragged) return
       hasDragged = false
@@ -235,12 +249,14 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
     addEventListener('pointerup', onUp, true)
     addEventListener('pointercancel', onCancel, true)
     addEventListener('click', onClick, true)
+    addEventListener('keydown', onKey, true)
     return () => {
       removeEventListener('pointerdown', onDown, true)
       removeEventListener('pointermove', onMove, true)
       removeEventListener('pointerup', onUp, true)
       removeEventListener('pointercancel', onCancel, true)
       removeEventListener('click', onClick, true)
+      removeEventListener('keydown', onKey, true)
       holdPointer(null)
     }
   }, [])
@@ -250,6 +266,8 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
     <div ref={picture} aria-hidden className="pointer-events-none fixed top-0 left-0 z-[100]">
       {kind && <Picture src={pictureOf(kind)} className="size-12 -translate-x-1/2 -translate-y-1/2" />}
       {n > 1 && <span className={cn(MARK, ACCENT, SMALL, 'absolute top-2 left-2 px-1 py-0.5')}>{n}</span>}
+      {/* (Over it, for a finger hides what is under.) */}
+      {isOut && <span className={cn(LABEL, 'absolute -top-7 left-0 -translate-x-1/2 -translate-y-full text-destructive')}>丢弃</span>}
     </div>,
     document.body,
   )
@@ -341,7 +359,18 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer, onCodex }: Pa
     const isTaken = there && !(isClothing(there.kind) && CLOTHES[there.kind].place === from)
     pickAt(isTaken ? Math.max(0, placeFor(own.pack, own.worn[from as WearPlace]!)) : to)
   }
-  const drag = usePackDrag(pictureOf, { kindAt: (place) => kindAt(own, place), goalOf: (from, over) => (typeof over === 'number' && goesWith(from)?.includes(over) ? null : goalOf(own, from, over)), onDrop: move, countAt: (from) => goesWith(from)?.length ?? 1 })
+  /** Dragged out of the pack. What is worn is taken off for it, if there is an empty place. */
+  const throwOut = (from: Place) => {
+    if (typeof from === 'number') {
+      const thrown = goesWith(from) ?? [from]
+      for (const i of thrown) play.discard(i)
+      return setPicked(picked.filter((i) => !thrown.includes(i)))
+    }
+    const free = own.pack.indexOf(null)
+    play.undress(from as WearPlace, free < 0 ? undefined : free)
+    if (free >= 0) play.discard(free)
+  }
+  const drag = usePackDrag(pictureOf, { kindAt: (place) => kindAt(own, place), goalOf: (from, over) => (typeof over === 'number' && goesWith(from)?.includes(over) ? null : goalOf(own, from, over)), onDrop: move, countAt: (from) => goesWith(from)?.length ?? 1, onOut: throwOut })
   const dragged: Drag = { from: drag.from, under: drag.under, others: (drag.from !== null && goesWith(drag.from)) || undefined }
   /** The place the mouse was last moved over, until a number picks another. */
   const pointed = useRef<Place | null>(null)
@@ -518,53 +547,66 @@ export const FactGrid = ({ facts, className }: { facts: readonly FactRow[]; clas
 )
 
 /** What a thing is good for, in numbers. */
-export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape-phone:grid-cols-7' }: { stack: Stack; isInFridge?: boolean; className?: string }) {
+export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape-phone:grid-cols-6' }: { stack: Stack; isInFridge?: boolean; className?: string }) {
   const now = useFoodClock(stack)
   return (
     <div className="flex flex-col gap-3 landscape-phone:gap-2">
       <FactGrid facts={factsOf(stack, now, isInFridge)} className={className} />
-      <AffixList affixes={stack.affixes} is={gearOf(stack.kind).is} stack={stack} />
+      <AffixList affixes={stack.affixes} stack={stack} />
     </div>
   )
 }
 
+/** What is no good of all an affix does. */
+const WORSE = 'text-destructive'
 /** How much affixes add, or take off, after what they do it to. */
-const Gain = ({ children }: { children: string }) => children && <> <span className="whitespace-nowrap">({children})</span></>
+const Gain = ({ gain, isWorse }: Pick<Told, 'gain' | 'isWorse'>) => gain && <> <span className={cn('whitespace-nowrap', isWorse && WORSE)}>({gain})</span></>
 /** A number, with what is told of it: its sign, its bounds, its unit. */
 const NUMBER = /([+−]?\d[\d.~]*(?:%|°|\u00a0(?:秒|kg|分钟))?)/
 
+type OfAffix = { id: AffixId; by?: number; stack?: Stack }
 /** An affix's name, in the colour of how good it is (`by`: none told, in none). */
-export const AffixName = ({ id, by }: { id: AffixId; by?: number }) => <span className={cn('font-medium whitespace-nowrap', by !== undefined && QUALITY_TEXT[affixQuality({ id, by })])}>{affixName(id)}</span>
-/** What one does, the numbers alone in full colour (the user's choice, 2026-12-23); and, of a thing that has it (`stack`), how much that comes to. */
-const AffixDoes = ({ id, by, is, stack }: { id: AffixId; by?: number; is: Gear['is']; stack?: Stack }) => (
-  <span className="break-keep tabular-nums">
-    {affixText(id, is, by)
-      .split(NUMBER)
-      .map((part, i) => part && <span key={i} className={i % 2 ? 'whitespace-nowrap' : 'text-muted-foreground'}>{part}</span>)}
-    {stack && by !== undefined && <Gain>{gainOf(stack, id, [{ id, by }])}</Gain>}
+export const AffixName = ({ id, by }: Omit<OfAffix, 'stack'>) => <span className={cn('font-medium whitespace-nowrap', by !== undefined && QUALITY_TEXT[affixQuality({ id, by })])}>{affixName(id)}</span>
+/** All one does, one thing after another, the numbers alone in full colour (the user's choice, 2026-12-23), or in red where it is for the worse; and, of a thing that has it (`stack`), how much each comes to. */
+export const AffixDoes = ({ id, by, stack, className = 'flex-wrap gap-x-3' }: OfAffix & { className?: string }) => (
+  <span className={cn('flex tabular-nums', className)}>
+    {toldOf(id, by, stack).map(({ text, gain, isWorse }) => (
+      <span key={text} className="break-keep">
+        {text.split(NUMBER).map((part, i) => part && <span key={i} className={cn(i % 2 ? 'whitespace-nowrap' : 'text-muted-foreground', i % 2 && isWorse && WORSE)}>{part}</span>)}
+        <Gain gain={gain} isWorse={isWorse} />
+      </span>
+    ))}
   </span>
 )
-/** One of a thing's affixes in words: its name, and what it does. */
-export const AffixLine = (of: { id: AffixId; by?: number; is: Gear['is']; stack?: Stack }) => (
-  <>
-    <AffixName id={of.id} by={of.by} /> <AffixDoes {...of} />
-  </>
+/** Its name, and what of a weapon it makes better. */
+export const AffixTitle = ({ id, by }: Omit<OfAffix, 'stack'>) => (
+  <span className="flex flex-wrap items-baseline gap-x-2">
+    <AffixName id={id} by={by} />
+    <span className={cn(NOTE, 'whitespace-nowrap empty:hidden')}>{affixCategory(id)}</span>
+  </span>
+)
+/** One of a thing's affixes in words: what it is, and what it does. */
+const AffixLine = (of: OfAffix) => (
+  <span className={cn('flex', affixCategory(of.id) ? 'flex-col' : 'flex-wrap gap-x-1.5')}>
+    <AffixTitle {...of} />
+    <AffixDoes {...of} />
+  </span>
 )
 /** All of them, a line between them and the thing's own numbers over them (`by`: none told, between which bounds it may be). */
-export const AffixList = ({ affixes, is, stack, className }: { affixes?: readonly { id: AffixId; by?: number }[]; is: Gear['is']; stack?: Stack; className?: string }) =>
+export const AffixList = ({ affixes, stack, className }: { affixes?: readonly { id: AffixId; by?: number }[]; stack?: Stack; className?: string }) =>
   !!affixes?.length && (
     <>
       <AffixRule />
-      <ul aria-label="词条" className={cn('grid gap-x-6 gap-y-1 text-[15px] leading-5 sm:grid-cols-2 landscape-phone:grid-cols-2', className)}>
+      <ul aria-label="词条" className={cn('grid gap-x-6 gap-y-2 text-[15px] leading-5 sm:grid-cols-2 landscape-phone:grid-cols-2', className)}>
         {affixes.map((a) => (
           <li key={a.id}>
-            <AffixLine {...a} is={is} stack={stack} />
+            <AffixLine {...a} stack={stack} />
           </li>
         ))}
       </ul>
     </>
   )
-const affixFacts = (stack: Stack): FactRow[] => (stack.affixes ?? []).map((a) => [affixName(a.id), <AffixDoes {...a} is={gearOf(stack.kind).is} stack={stack} />, undefined, <AffixName {...a} />])
+const affixFacts = (stack: Stack): FactRow[] => (stack.affixes ?? []).map((a) => [affixName(a.id), <AffixDoes {...a} stack={stack} className="flex-col" />, undefined, <AffixName {...a} />])
 
 /** What is carried, of what goes with ease: the first alone in a colour, the more of a warning the more it is too much. */
 export function Load({ own }: { own: Sheet }) {
@@ -591,22 +633,23 @@ const leftText = (left: number | undefined, most: number) => (most === Infinity 
 export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
   const gear: Gear = gearIn(stack)
   const plain = { kind: stack.kind, q: stack.q }
-  const and = (value: string, id: AffixId) => (
+  const and = (value: string, stat: StatId) => (
     <>
       <span className="whitespace-nowrap">{value}</span>
-      <Gain>{gainOf(stack, id)}</Gain>
+      <Gain {...gainOf(stack, stat)} />
     </>
   )
   const weight: [string, string] = ['重量', `${+(gear.kg * stack.n).toFixed(3)} kg`]
   if (gear.is === 'weapon') {
     const bare = gearIn(plain) as Weapon
     return [
-      ['伤害', and(`${bare.damage}`, 'sharp')],
-      ['攻击距离', and(`${bare.reach} m`, 'long')],
-      ['攻击速度', and(rateText(bare.everyS), 'quick')],
+      ['伤害', and(`${bare.damage}`, 'damage')],
+      ['攻击距离', and(`${bare.reach} m`, 'reach')],
+      ['攻击速度', and(rateText(bare.everyS), 'rate')],
       ['耐久度', leftText(stack.left, gear.hits)],
-      weight,
-      ['击退', `${gear.push} m`],
+      ['重量', and(`${bare.kg} kg`, 'kg')],
+      ['击退', and(`${bare.push} m`, 'push')],
+      ['体力消耗', and(`${+swingCost(bare).toFixed(2)}`, 'effort')],
       ['同时命中', `${gear.most} 个`],
     ]
   }
@@ -615,15 +658,18 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
   if (gear.is === 'gun') {
     const bare = gearIn(plain) as Gun
     return [
-      ['伤害', and(bare.pellets > 1 ? `${bare.damage} × ${bare.pellets}` : `${bare.damage}`, 'sharp')],
-      ['射程', `${gear.range} m`],
-      ['射击速度', and(rateText(bare.everyS), 'quick')],
+      ['伤害', and(bare.pellets > 1 ? `${bare.damage} × ${bare.pellets}` : `${bare.damage}`, 'damage')],
+      ['射程', and(`${bare.range} m`, 'range')],
+      ['射击速度', and(rateText(bare.everyS), 'rate')],
       ['弹药', gearOf(gear.ammo).name],
       ['装弹量', leftText(stack.loaded, gear.holds)],
-      ['装填', and(`${bare.reloadS} 秒`, 'deft')],
-      ['声响范围', and(`${bare.heard} m`, 'silent')],
+      ['装填时间', and(`${bare.reloadS} 秒`, 'reload')],
+      ['散布', and(`${bare.spreadDeg}°`, 'spread')],
+      ['声响范围', and(`${bare.heard} m`, 'heard')],
       ['耐久度', leftText(stack.left, gear.hits)],
-      weight,
+      ['重量', and(`${bare.kg} kg`, 'kg')],
+      ['击退', and(`${bare.push} m`, 'push')],
+      ['穿透', and(`${bare.through} 个`, 'through')],
       ...(gear.bursts ? [['炸膛几率', `${+(gear.bursts * 100).toFixed(1)}%`] as const] : []),
     ]
   }
