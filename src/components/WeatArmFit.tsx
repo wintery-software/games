@@ -137,10 +137,10 @@ const Qualities = ({ name, value, isOff, onValue }: { name: string; value: Quali
 )
 
 /** In the order they are told; a chance only where there is any. */
-const TOLD: readonly StatId[] = ['damage', 'rate', 'range', 'reach', 'spread', 'reload', 'holds', 'through', 'critical', 'rending', 'stunning', 'push', 'effort', 'kg', 'hits', 'heard', 'moreXp']
-const GUN_ONLY: readonly StatId[] = ['range', 'spread', 'reload', 'holds', 'through', 'heard']
+const TOLD: readonly StatId[] = ['damage', 'rate', 'range', 'reach', 'spread', 'recoil', 'reload', 'holds', 'through', 'critical', 'rending', 'stunning', 'push', 'effort', 'kg', 'hits', 'heard', 'moreXp']
+const GUN_ONLY: readonly StatId[] = ['range', 'spread', 'recoil', 'reload', 'holds', 'through', 'heard']
 const MELEE_ONLY: readonly StatId[] = ['reach', 'stunning', 'effort']
-const UNITS: Partial<Record<StatId, string>> = { range: '米', reach: '米', push: '米', heard: '米', reload: '秒', holds: '发', kg: '千克', spread: '度' }
+const UNITS: Partial<Record<StatId, string>> = { range: '米', reach: '米', push: '米', heard: '米', reload: '秒', holds: '发', kg: '千克', spread: '度', recoil: '焦耳' }
 function toldOf(g: Armed, stat: StatId): string {
   const { is, of } = statOf(stat)
   const v = of(g)

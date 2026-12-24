@@ -2,7 +2,7 @@
 // this, frame by frame; the server checks where it says it is, and does the rest (game.ts).
 
 import { bikeOf, groundShare, RIDES, rideShare } from './bikes'
-import { CAR_HEALTH, healthOf, type CarHarm } from './carHarm'
+import { CAR_HEALTH, driveHealth, healthOf, type CarHarm } from './carHarm'
 import { axleOf, deepIn, sizeOf, type CarInfo } from './cars'
 import { HEIGHT, isInside, type Grid } from './grid'
 import { isGrass, kindOf } from './kinds'
@@ -50,14 +50,14 @@ export const isAtPumps = ({ x, z }: { x: number; z: number }) => x > PUMPS.x0 &&
 /** How much of its speed so much health leaves it, of so much when nothing ails it. */
 export const weakness = (health: number, full = CAR_HEALTH) => (health < full * WEAK.badly ? WEAK.badlyV : health < full * WEAK.hurt ? WEAK.hurtV : 1)
 /** How much of its speed it still has in it. */
-export function powerOf(harm: CarHarm, fuel: number, full = CAR_HEALTH) {
+export function powerOf(harm: CarHarm, fuel: number, look: number) {
   if (fuel <= 0 || harm.burnS || harm.isWreck || !harm.health) return 0
-  return weakness(harm.health, full) * (harm.flat ? WEAK.flat : 1)
+  return weakness(driveHealth(look, harm), healthOf(look)) * (harm.flat ? WEAK.flat : 1)
 }
 /** The same of one on two wheels: that, and how much whoever rides it gets out of it (bikes.ts `rideShare`). */
 export function ridePowerOf(look: number, harm: CarHarm, left: number, legs: number, isTired: boolean) {
   const bike = bikeOf(look)
-  return bike ? powerOf(harm, 1, healthOf(look)) * rideShare(bike, legs, left, isTired) : powerOf(harm, left)
+  return bike ? powerOf(harm, 1, look) * rideShare(bike, legs, left, isTired) : powerOf(harm, left, look)
 }
 /** Slower than `from` nothing comes of running into something (m/s); faster, it costs a car `each` for the square of all past `off`. Faster than `shatterV`, its window there breaks, and whoever is in it is hurt, `harm` for each m/s past `harmOff`. */
 const CRASH = numbers('crash', { from: [0, 30], off: [0, 30], each: [0, 30], shatterV: [0, 45], harmOff: [0, 45], harm: [0, 50] })
