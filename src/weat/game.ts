@@ -41,6 +41,7 @@ import { quitWork } from './workActs'
 import { type Errand, type ErrandsTaken, renewErrand } from './errands'
 import { newStore, type HomeKept } from './home'
 import { CAR_PART, HOLD_UP_R, inCar, outOfCar, sizeOf } from './cars'
+import { TAXI_XP } from './driverless'
 import { SEAT } from './carHarm'
 import { burnt, DRIVE_V, FILL_S, FILL_V, isAtPumps } from './driving'
 import { Horde, isRobotKind, type Prey, type Robot } from './horde'
@@ -390,6 +391,7 @@ export class World {
     })
     this.traffic = new Traffic({
       grid: () => this.grid,
+      hasTaxis: () => this.rules.hasRobots === true,
       rnd,
       // (Cars are on the roads by the time one whose page is loading is here.)
       people: () => [...this.everyone(), ...[...this.players.values()].filter((p) => this.isAway(p) && !p.isDown)].map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, isFolk: p.isFolk, isSpared: this.isAway(p) || !!p.passing || this.time < p.sparedUntil, isLying: this.time < p.flooredUntil, isUnder: p.under !== null, isDriving: p.drives !== null })),
@@ -402,6 +404,8 @@ export class World {
       pin: (who, car, s) => ('kind' in who ? (this.horde.all.has(who.id) && this.horde.pin(who, car, s), true) : this.pin(who.id, car, s)),
       drag: (who, to, facing, damage, by) => ('kind' in who ? this.horde.drag(who, to, facing, damage, by) : this.drag(who.id, to, this.isOwnMate(who.id, by) ? 0 : damage, by)),
       blow: (x, y, z, by) => this.blast(x, y, z, CAR_BLAST_R, by, { what: 'carBlast', by: null }, { force: CAR_BLAST_FORCE }),
+      // (Parts, as a robot that carries nothing else.)
+      leaves: ({ x, y, z }, by) => { this.learn(this.players.get(by), TAXI_XP); const zone = zoneAt(x, z); for (const stack of dropsOf('charger', this.now(), rnd, zone ? this.levelIn(zone) : 1)) this.lay(stack, x, y, z) },
       out: (c, mood, by) => this.getOut(c, mood, by),
       tell: (news) => this.news.push(news),
     })
@@ -1072,7 +1076,8 @@ export class World {
     } else if (m.do === 'level' && Number.isInteger(m.level)) {
       Object.assign(p, { xp: xpAt(m.level), points: {}, health: Math.min(p.health, HEALTH_MAX), isMoved: true })
       this.ownNew(p)
-    } else if (m.do === 'robot' && isRobotKind(m.kind)) {
+    } else if (m.do === 'taxi') this.traffic.callTaxi(p)
+    else if (m.do === 'robot' && isRobotKind(m.kind)) {
       const [x, z] = [p.x + Math.sin(p.facing) * 7, p.z + Math.cos(p.facing) * 7]
       if (isInside(Math.floor(x), 0, Math.floor(z))) {
         // (Its zone does not count it.)
@@ -1607,6 +1612,12 @@ export class World {
     p.errand = null
     this.mark(p, null)
   }
+  /** So much experience more. */
+  private learn(p: Here | undefined, xp: number) {
+    if (!p) return
+    p.xp = Math.min(XP_MAX, p.xp + xp)
+    this.ownNew(p)
+  }
   /** A robot is dead: what it is worth to whoever did it, with so much more experience, and what it had on it on the ground. */
   private slain(z: Robot, by: string | null, moreXp = 0) {
     const p = by && this.players.get(by)
@@ -1615,7 +1626,7 @@ export class World {
       this.killed = { day, n: this.killed.day === day ? this.killed.n + 1 : 1 }
       this.dirty.add('killed')
       const share = shareOf(levelOf(p.xp).level, z.level)
-      p.xp = Math.min(XP_MAX, p.xp + Math.max(1, Math.round(robotOf(z.kind, z.level).xp * share * (1 + moreXp))))
+      this.learn(p, Math.max(1, Math.round(robotOf(z.kind, z.level).xp * share * (1 + moreXp))))
       if (z.zone && share >= COUNTS_FROM) this.zones.count(z.zone, p.id)
       p.life.slain++
       this.ownNew(p)

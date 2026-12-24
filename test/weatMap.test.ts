@@ -134,7 +134,7 @@ test('what is written on the map lies over nothing else, however large it is and
 test('on the map are the places of use and those of a name anyone knows, and no small business besides', () => {
   const named = placesOnMap('orlo').flatMap((l) => l.name ?? [])
   const known = ['ALBA Apartments', 'Bank of America', 'Costco', 'Costco Gasoline', "McDonald's", 'ORLO Apartments', 'Reeds Indoor Shooting Range'] as const
-  expect(named.sort()).toEqual([...known.map(nameOf), 'Saint James Park 军方临时救护站', 'Santa Clara Caltrain Station', 'Santa Clara Police Department', '军方临时救护站'].sort())
+  expect(named.sort()).toEqual([...known.map(nameOf), 'Saint James Park 联盟救护站', 'Santa Clara Caltrain Station', 'Santa Clara Police Department', '联盟救护站'].sort())
 })
 
 test('who has no home yet sees one wherever they may have one; who has, theirs alone', () => {

@@ -10,11 +10,11 @@ import { bake } from '@/weat/carBake'
 import { designOf } from '@/weat/carDesigns'
 import { carParts, harmedParts } from '@/weat/carModel'
 import skins from '@/weat/carSkins.json'
-import { BODIES, sizeOf } from '@/weat/cars'
+import { BODIES, isTaxi, sizeOf, TAXI } from '@/weat/cars'
 import { Builder, car } from '@/weat/model'
 import { type Harm, harmFrom, wreck } from '@/weat/wreckModel'
 
-const FINE = Array.from({ length: BODIES }, (_, i) => i).filter(designOf)
+const FINE = [...Array.from({ length: BODIES }, (_, i) => i).filter(designOf), TAXI]
 const trianglesOf = (g: { attributes: { position?: { count: number } } }) => g.attributes.position!.count / 3
 const boxOf = (f: (b: Builder) => void) => {
   const b = new Builder(3)
@@ -45,15 +45,17 @@ describe.each(FINE)('the finely made car %i', (look) => {
   })
   test('it takes far fewer triangles than those before it', () => {
     const { body, lamps, brakes } = carParts(look)
-    expect(trianglesOf(body)).toBeLessThan(200)
+    // (A taxi of the machines has on it what it sees with, and is always as finely drawn as a player's.)
+    const more = isTaxi(look) ? 170 : 0
+    expect(trianglesOf(body)).toBeLessThan(200 + more)
     expect(trianglesOf(lamps) + trianglesOf(brakes)).toBeLessThan(48)
-    const driven = harmedParts(look, 1, { ...unharmed(), driver: 'player', who: 'a' })
+    const driven = harmedParts(look, 1, { ...unharmed(), driver: isTaxi(look) ? 'machine' : 'player', who: 'a' })
     expect(trianglesOf(driven.body)).toBeLessThan(816)
     expect(driven.glass).not.toBeNull()
     // (Left by who drove it, it is one of the many again.)
     const left = harmedParts(look, 1, { ...unharmed(), driver: 'out' })
     expect(left.glass).toBeNull()
-    expect(trianglesOf(left.body)).toBeLessThan(260)
+    expect(trianglesOf(left.body)).toBeLessThan(260 + more)
     let sum = 0
     for (let i = 0; i < 100; i++) {
       const b = new Builder(i + 1)

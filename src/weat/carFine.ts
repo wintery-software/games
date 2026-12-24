@@ -89,7 +89,7 @@ function glaze(m: CarMaker, { edge, on, out }: Pane, gone: number) {
 export function fineWheel(b: Builder, d: CarDesign, isBare: boolean, isBurnt: boolean) {
   const m = new CarMaker(b)
   const [s, y, z, out, n] = [1, WHEEL_R, 0, 0.21, 28]
-  const metal = isBurnt ? '#5b524b' : ALLOY
+  const metal = isBurnt ? '#5b524b' : (d.alloy ?? ALLOY)
   if (isBare) {
     m.turned(isBurnt ? '#4a413b' : '#74797d', s, 0.215, z, [[out - 0.03, 0.215], [out - 0.03, 0.18]], n)
     m.turned(DARK, s, 0.215, z, [[out - 0.05, 0.19], [out - 0.06, 0]], n)
