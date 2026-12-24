@@ -3,7 +3,7 @@
 
 import { cn } from 'cn'
 
-import { discPath, ringPath, SQUARE_PX } from '@/shared/squares'
+import { discPath, ringPath, slashPath, SQUARE_PX } from '@/shared/squares'
 
 const D = 40
 const N = D / SQUARE_PX
@@ -21,23 +21,39 @@ export function goRound(arc: SVGCircleElement, s: number, goneS = 0) {
   return going
 }
 
-/** One over someone, round a picture of what they use, put in `e`; and what ends it: closed as it is done, or broken off. */
-export function ringIn(e: HTMLElement, picture: string, s: number, goneS = 0) {
+const make = (tag: string, on: Element, all: Record<string, string | number>) => {
+  const made = document.createElementNS(SVG, tag)
+  for (const [k, v] of Object.entries(all)) made.setAttribute(k, `${v}`)
+  on.append(made)
+  return made
+}
+/** A dark disc with a picture on it, put in `e`. */
+function discIn(e: HTMLElement, picture: string) {
   const box = document.createElement('div')
   box.className = 'relative grid size-10 place-items-center'
   const img = document.createElement('img')
   img.src = picture
   img.alt = ''
   img.className = 'relative size-6 object-contain [image-rendering:pixelated]'
-  const make = (tag: string, on: Element, all: Record<string, string | number>) => {
-    const made = document.createElementNS(SVG, tag)
-    for (const [k, v] of Object.entries(all)) made.setAttribute(k, `${v}`)
-    on.append(made)
-    return made
-  }
   const ground = make('svg', box, { viewBox: RING.viewBox, class: 'absolute inset-0' })
   make('path', ground, { d: discPath(N), transform: RING.toBox, class: 'fill-popover' })
   box.append(img)
+  e.append(box)
+  return box
+}
+/** `e` gone, with the last of what was in it. */
+const goneBy = (e: HTMLElement, box: HTMLElement, last: Keyframe[]) => void box.animate(last, { duration: GONE_MS, easing: 'ease-out', fill: 'forwards' }).finished.then(() => e.remove(), () => e.remove())
+
+/** A picture of what there is none of, in a red ring with a stroke through it, put in `e`; and what ends it. */
+export function noneIn(e: HTMLElement, picture: string) {
+  const box = discIn(e, picture)
+  const svg = make('svg', box, { viewBox: RING.viewBox, class: 'absolute inset-0' })
+  make('path', svg, { d: RING.squares + slashPath(N), transform: RING.toBox, class: 'fill-danger' })
+  return () => goneBy(e, box, [{ opacity: 1 }, { opacity: 0 }])
+}
+/** One over someone, round a picture of what they use, put in `e`; and what ends it: closed as it is done, or broken off. */
+export function ringIn(e: HTMLElement, picture: string, s: number, goneS = 0) {
+  const box = discIn(e, picture)
   const svg = make('svg', box, { viewBox: RING.viewBox, class: 'absolute inset-0 -rotate-90' })
   const id = `ring-${++rings}`
   make('path', make('clipPath', svg, { id }), { d: RING.squares, transform: RING.toBox })
@@ -45,7 +61,6 @@ export function ringIn(e: HTMLElement, picture: string, s: number, goneS = 0) {
   const circle = (className: string) => make('circle', seen, { cx: D / 2, cy: D / 2, r: RING.r, 'stroke-width': RING.width, fill: 'none', pathLength: 1, class: className }) as SVGCircleElement
   circle('stroke-foreground/20')
   const arc = circle('stroke-highlight [stroke-dasharray:1]')
-  e.append(box)
   const going = goRound(arc, s, goneS)
   return (isDone: boolean) => {
     if (isDone) going.finish()
@@ -54,6 +69,6 @@ export function ringIn(e: HTMLElement, picture: string, s: number, goneS = 0) {
     const last = isDone
       ? [{ opacity: 1, scale: 1 }, { opacity: 1, scale: 1.15, offset: 0.4 }, { opacity: 0, scale: 1.2 }]
       : [{ opacity: 1, translate: '0' }, { opacity: 1, translate: '-4px', offset: 0.2 }, { opacity: 1, translate: '4px', offset: 0.5 }, { opacity: 0, translate: '0' }]
-    void box.animate(last, { duration: GONE_MS, easing: 'ease-out', fill: 'forwards' }).finished.then(() => e.remove(), () => e.remove())
+    goneBy(e, box, last)
   }
 }
