@@ -127,6 +127,9 @@ function Tools() {
       <Button variant="outline" onClick={() => go('/cards/gandengyan/manager/')}>
         卡牌管理器
       </Button>
+      <Button variant="outline" onClick={() => go('/weat/admin/')}>
+        Weat 后台
+      </Button>
     </div>
   )
 }

@@ -47,8 +47,8 @@ type Host = {
   horde: () => Horde
   levelIn: (zone: ZoneId) => number
   players: Map<string, Here>
-  /** What lies on the ground, each until when. */
-  drops: Map<number, { x: number; z: number; until: number }>
+  /** What lies on the ground, each since when. */
+  drops: Map<number, { x: number; z: number; laidAt: number }>
   time: () => number
   now: () => number
   rnd: () => number
@@ -226,7 +226,7 @@ export class Indoors {
     const zombies = this.host.horde().clearIf((q) => isAmongRooms(q.x, q.z) && slotAt(q.x, q.z) === slot)
     this.asleep.set(place, zombies.map((q) => ({ kind: q.kind, level: q.level, zone: q.zone, x: q.x - x, z: q.z - z })))
     // (What was laid down in a room of one's own is not for the next to have it.)
-    if (planOf(place).isPrivate) for (const d of this.host.drops.values()) if (isAmongRooms(d.x, d.z) && slotAt(d.x, d.z) === slot) d.until = 0
+    if (planOf(place).isPrivate) for (const d of this.host.drops.values()) if (isAmongRooms(d.x, d.z) && slotAt(d.x, d.z) === slot) d.laidAt = 0
     this.host.grid().free((c) => c >= SQUARES && slotAt(cornerOf(c)[0], cornerOf(c)[1]) === slot)
   }
   private wake({ id, haunt }: Place, plan: RoomPlan, slot: number, zone: ZoneId | null) {
