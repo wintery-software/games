@@ -98,14 +98,16 @@ function carIn(c: Driven, look: number, others: Iterable<CarInfo>) {
 /** A stick pushed so far off the way it goes (rad) backs it up; otherwise its wheels are turned so much for each radian off. */
 const STICK_BACK = 2.2
 const STICK_STEER = 1.8
+/** The same while the camera follows the car: a stick held aside is its wheel held aside, not a way it comes to. */
+export const STICK_STEER_HELD = 0.8
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 /** What a stick asks of it, that says which way to go over the ground, pushed so far (0 to 1). */
-export function stickWheel({ facing }: Driven, x: number, z: number, push: number): Omit<Wheel, 'isBraking'> {
+export function stickWheel({ facing }: Driven, x: number, z: number, push: number, much = STICK_STEER): Omit<Wheel, 'isBraking'> {
   const off = turned(Math.atan2(x, z) - facing)
   // (Backing up, its back goes that way.)
   const isBack = Math.abs(off) > STICK_BACK
   const steer = isBack ? -turned(off + Math.PI) : off
-  return { gas: Math.min(1, push) * (isBack ? -1 : 1), steer: clamp(steer * STICK_STEER, -1, 1) }
+  return { gas: Math.min(1, push) * (isBack ? -1 : 1), steer: clamp(steer * much, -1, 1) }
 }
 
 /** Drives it on: how hard it ran into something (m/s; 0: it did not), and into which car, if one. */

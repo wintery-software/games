@@ -1701,7 +1701,7 @@ export class World {
     const by = cause.by && cause.by.id !== p.id && this.players.get(cause.by.id)
     this.staff.fell(p.id)
     if (by && !p.isFolk) by.life.felled++, this.dirty.add(`player:${by.id}`)
-    this.say(p.id, { t: 'fell', cause, life: { ...p.life, s: Math.floor(p.life.s) } })
+    const life = { ...p.life, s: Math.floor(p.life.s) }
     this.alight(p, 'stands')
     this.setDown(p)
     this.spill(p)
@@ -1713,6 +1713,8 @@ export class World {
     // (Kept as they will be, and where they will be up again; fallen in a room, near its door.)
     const place = riseNear(this.grid, this.land.roads, [...this.horde.all.values()], from, this.rnd) ?? this.homeOf(p)
     Object.assign(p, place, { health: healthMost(p).value, isMoving: false, isRunning: false, isDown: true, under: null, flooredUntil: 0, life: newLife(), effects: {}, stamina: rested() })
+    // (They stay down, and out of all harm, until their page has the place and asks: `rise`.)
+    this.say(p.id, { t: 'fell', cause, life, at: { x: round(p.x), y: round(p.y), z: round(p.z) } })
   }
   private isFloored = (p: Here) => p.under !== null || this.time < p.flooredUntil
   /** A car runs into them: thrown, they are farther on at once than they could walk; and off their feet for `downS`. */
