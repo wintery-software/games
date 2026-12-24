@@ -362,8 +362,8 @@ function Game() {
     if (shown.held) notify(isTouched ? t('weat.hud.heldTouch') : <Keyed text={t('weat.hud.held')} />, 4000)
   }, [shown.held])
   useEffect(() => {
-    if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold' }, RULES.isBuildable && { hand })
-  }, [play, hand, settings.autoJump, settings.useBy])
+    if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold', isFollowing: settings.camera === 'following' }, RULES.isBuildable && { hand })
+  }, [play, hand, settings.autoJump, settings.useBy, settings.camera])
   useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {

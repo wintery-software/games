@@ -19,6 +19,10 @@ export type Shadows = (typeof SHADOWS)[number]
 export const USE_BY = ['press', 'hold'] as const
 export type UseBy = (typeof USE_BY)[number]
 
+/** Weat's camera: it stays as the player turned it, or turns until the way they go is straight up. */
+export const CAMERAS = ['fixed', 'following'] as const
+export type Camera = (typeof CAMERAS)[number]
+
 export type Settings = {
   /** The language of the screens written in more than one (i18n/); null: the browser's. */
   locale: Locale | null
@@ -45,6 +49,8 @@ export type Settings = {
   autoJump: boolean
   /** Weat: how food and medicine are used. */
   useBy: UseBy
+  /** Weat: how the camera turns. */
+  camera: Camera
   /** Weat: the frame rate, and how long the way to the server and back takes, are shown on the screen. */
   isFpsShown: boolean
   isLatencyShown: boolean
@@ -65,7 +71,7 @@ const KEY = 'games:settings'
 const LOOK_KEY = 'games:look'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { locale: null, look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, useBy: 'press', isFpsShown: false, isLatencyShown: false, isPictureAuto: true, sharpness: 'medium', shadows: null }
+export const DEFAULTS: Settings = { locale: null, look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, useBy: 'press', camera: 'fixed', isFpsShown: false, isLatencyShown: false, isPictureAuto: true, sharpness: 'medium', shadows: null }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.
@@ -81,6 +87,7 @@ export function loadSettings(): Settings {
     for (const k of ['musicVolume', 'effectsVolume'] as const) if (!(s[k] >= 1 && s[k] <= 100)) s[k] = DEFAULTS[k]
     if (!PAD_STYLES.includes(s.pad)) s.pad = 'stick'
     if (!USE_BY.includes(s.useBy)) s.useBy = DEFAULTS.useBy
+    if (!CAMERAS.includes(s.camera)) s.camera = DEFAULTS.camera
     if (!SHARPNESSES.includes(s.sharpness)) s.sharpness = DEFAULTS.sharpness
     if (s.shadows && !SHADOWS.includes(s.shadows)) s.shadows = DEFAULTS.shadows
     return s
