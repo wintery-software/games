@@ -58,7 +58,7 @@ test('a change and its row are made together, or neither is', async () => {
 
 test('a change to the database itself is written down too, and is not how the server makes one', async () => {
   await expect(rename('X').run()).rejects.toThrow('audited')
-  db.exec("INSERT INTO weat_alliance (id, model) VALUES (1, 'Y')")
+  db.exec("UPDATE weat_alliance SET model = 'Y'")
   expect(db.prepare('SELECT actor, source, reason, after FROM audit_log ORDER BY id DESC LIMIT 1').get()).toMatchObject({ actor: SYSTEM_ID, source: 'direct', reason: '直接更改数据库', after: 'Y' })
 })
 

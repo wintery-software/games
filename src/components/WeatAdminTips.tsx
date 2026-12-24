@@ -19,7 +19,7 @@ import { type Kept, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdm
 import { type Translating, WeatAdminTranslation } from '@/components/WeatAdminTranslation'
 import { ALL_LOCALES, type Locale, LOCALES, SOURCE_LOCALE } from '@/i18n/locales'
 import { PLACE_NAMES, type Place } from '@/weat/auditText'
-import { type EditedTips, isSameTip, isTip, OTHER_LOCALES, type OtherLocale, PAGE_TIPS, pageTipOf, type Role, type Said, type SourceTip, TIP_MAX, TIPS_MAX } from '@/weat/tips'
+import { type EditedTips, isSameTip, isTip, OTHER_LOCALES, type OtherLocale, PAGE_TIPS, pageTipOf, type Said, type SourceTip, TIP_MAX, TIPS_MAX } from '@/weat/tips'
 
 // The survival guide's lines on Weat's admin page (WeatAdmin.tsx), and what those who serve mutter to themselves: a list to look through, in one language at a time, each
 // changed in a dialog of its own. What is changed, in any language, is of one draft, and kept all at once.

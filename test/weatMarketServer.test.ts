@@ -105,8 +105,9 @@ it('keeps nothing of a price that is as by default, unless a person holds it the
   expect(await read()).toEqual({ changed: 0, waiting: 0 })
   expect((await call(winter, { act: 'follow', item: 'soda' })).status).toBe(200)
   expect(kept()).toEqual([])
-  await changeEconomy(env.DB, winter.id, true, [{ place: '', item: 'soda', value: 10, was: 7 }])
-  await changeEconomy(env.DB, winter.id, true, [{ place: '', item: 'soda', value: 7, was: 10 }])
+  const act = { ...(await systemAct({}, 'system', '测试')), actor: winter.id }
+  await changeEconomy(env.DB, act, true, [{ place: '', item: 'soda', value: 10, was: 7 }])
+  await changeEconomy(env.DB, act, true, [{ place: '', item: 'soda', value: 7, was: 10 }])
   // (Back at it, it follows again.)
   expect([kept(), (await row('soda')).isHeld]).toEqual([[], false])
 })
