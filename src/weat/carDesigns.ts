@@ -20,6 +20,8 @@ export type CarDesign = {
   side: readonly Flat[]
   nose: readonly Flat[]
   tail: readonly Flat[]
+  /** How high its sides have their one bend as the game draws it (0: its sill, to 1), if not about their middle. */
+  bendsAt?: number
   /** The corners of its cabin: the foot of its front window and the head, the head of its back window and the foot. */
   cabin: readonly [Flat, Flat, Flat, Flat]
   /** The edge of its roof, from the front back. */
@@ -42,8 +44,8 @@ export type CarDesign = {
   lamp: Patch
   tailLamp: Patch
   /** Lines of light in them. */
-  lampLines: readonly (Patch & { c: string })[]
-  tailLines: readonly (Patch & { c: string })[]
+  lampLines: readonly Trim[]
+  tailLines: readonly Trim[]
   trims: readonly Trim[]
   plateY: number
   exhausts: readonly number[]
@@ -178,49 +180,50 @@ const UTILITY: CarDesign = {
   rail: PLASTIC,
 }
 
-/** An electric saloon, as half the streets here have: a closed nose, a cabin far forward under one arch of glass, flush handles, covered wheels. */
+/** An electric saloon, as half the streets here have: one arch from its low, closed nose over a roof of glass to a short, high tail with a lip; slim lamps, flush handles. */
 const ELECTRIC: CarDesign = {
   look: 6,
-  plan: [[0, 2.3], [0.36, 2.27], [0.62, 2.175], [0.79, 2.02], [0.865, 1.82], [0.89, 1.55], [0.9, 1.2], [0.9, 0.4], [0.9, -1.2], [0.892, -1.75], [0.855, -2.02], [0.76, -2.18], [0.58, -2.265], [0.3, -2.298], [0, -2.3]],
-  top: [[-2.3, 1.005], [-2.05, 1.01], [-1.7, 0.99], [-0.4, 0.935], [1.08, 0.885], [1.6, 0.835], [2.0, 0.745], [2.3, 0.615]],
-  side: [[0, 0.07], [0.12, 0.025], [0.3, 0.008], [0.55, 0], [0.78, 0.004], [0.9, 0.035], [1, 0.1]],
-  nose: [[0, 0.15], [0.18, 0.04], [0.42, 0], [0.62, 0.012], [0.82, 0.07], [0.94, 0.15], [1, 0.23]],
-  tail: [[0, 0.13], [0.2, 0.03], [0.42, 0], [0.62, 0.035], [0.9, 0.05], [0.97, 0.03], [1, 0.05]],
-  cabin: [[1.08, 0.87], [0.18, 1.355], [-0.95, 1.35], [-1.74, 0.985]],
-  roof: [[0.18, 1.355], [-0.12, 1.39], [-0.55, 1.392], [-0.95, 1.35]],
-  cabinW: [0.775, 0.56],
-  roofUp: 0.045,
+  plan: [[0, 2.3], [0.3, 2.28], [0.55, 2.2], [0.73, 2.06], [0.83, 1.87], [0.875, 1.62], [0.9, 1.25], [0.9, 0.4], [0.9, -1.25], [0.885, -1.68], [0.845, -1.96], [0.755, -2.14], [0.57, -2.245], [0.3, -2.29], [0, -2.3]],
+  top: [[-2.3, 1.07], [-2.08, 1.08], [-1.8, 1.07], [-1.3, 1.03], [-0.4, 0.97], [0.6, 0.94], [1.1, 0.92], [1.5, 0.885], [1.85, 0.82], [2.1, 0.755], [2.3, 0.69]],
+  side: [[0, 0.07], [0.1, 0.035], [0.24, 0.022], [0.42, 0.012], [0.62, 0], [0.76, 0.004], [0.88, 0.035], [1, 0.1]],
+  nose: [[0, 0.1], [0.14, 0.02], [0.3, 0.012], [0.55, 0], [0.72, 0.01], [0.88, 0.07], [1, 0.17]],
+  tail: [[0, 0.16], [0.18, 0.06], [0.38, 0], [0.55, 0.01], [0.68, 0.04], [0.85, 0.1], [0.95, 0.085], [1, 0.1]],
+  bendsAt: 0.7,
+  cabin: [[1.08, 0.93], [0.2, 1.345], [-1.28, 1.325], [-1.88, 1.075]],
+  roof: [[0.2, 1.345], [-0.05, 1.385], [-0.42, 1.4], [-0.78, 1.395], [-1.05, 1.368], [-1.28, 1.325]],
+  cabinW: [0.785, 0.555],
+  roofUp: 0.04,
   crown: 0.04,
-  doorsAt: [[0.8, -0.3], [-0.3, -1.03]],
-  handleY: 0.77,
+  doorsAt: [[0.84, -0.3], [-0.3, -1.05]],
+  handleY: 0.835,
   handle: 'flush',
   windows: [
-    { edge: [[0.82, 0.945], [0.12, 1.318], [-0.27, 1.348], [-0.27, 0.955]], door: 0 },
-    { edge: [[-0.35, 0.955], [-0.35, 1.348], [-0.86, 1.305], [-1.32, 1.075], [-1.26, 0.985]], door: 1 },
+    { edge: [[0.83, 0.985], [0.5, 1.165], [0.2, 1.293], [-0.02, 1.345], [-0.27, 1.366], [-0.27, 1.0]], door: 0 },
+    { edge: [[-0.36, 1.003], [-0.36, 1.37], [-0.75, 1.362], [-1.05, 1.325], [-1.3, 1.235], [-1.5, 1.155], [-1.42, 1.105], [-1.15, 1.055]], door: 1 },
   ],
-  posts: [-0.31],
-  spokes: { many: 5, w: 0.11, isTwin: false },
-  lamp: { u: [0.46, 1.08], low: [0.565, 0.64], high: [0.62, 0.725] },
-  tailLamp: { u: [4.98, 5.56], low: [0.745, 0.76], high: [0.875, 0.87] },
+  posts: [-0.315],
+  spokes: { many: 5, w: 0.06, isTwin: true },
+  lamp: { u: [0.47, 1.14], low: [0.61, 0.735], high: [0.665, 0.8] },
+  tailLamp: { u: [4.93, 5.52], low: [0.86, 0.83], high: [0.975, 0.965] },
   lampLines: [
-    { c: WHITE, u: [0.48, 1.04], low: [0.6, 0.692], high: [0.618, 0.714] },
-    { c: '#59636a', u: [0.6, 0.9], low: [0.592, 0.632], high: [0.606, 0.668] },
+    // (Dark, all but a line of light along its foot.)
+    { c: '#2b3338', u: [0.47, 1.14], low: [0.61, 0.735], high: [0.665, 0.8] },
+    { c: WHITE, u: [0.48, 1.1], low: [0.612, 0.735], high: [0.634, 0.757], off: 0.022 },
   ],
   tailLines: [
-    { c: RED, u: [5.0, 5.08], low: [0.755, 0.755], high: [0.865, 0.865] },
-    { c: RED, u: [5.0, 5.52], low: [0.84, 0.838], high: [0.865, 0.86] },
-    { c: '#d9dee0', u: [5.3, 5.5], low: [0.77, 0.775], high: [0.8, 0.805] },
+    { c: DARK, u: [4.93, 5.1], low: [0.88, 0.86], high: [0.965, 0.975] },
+    { c: '#e0483c', u: [5.1, 5.5], low: [0.93, 0.925], high: [0.965, 0.955] },
+    { c: RED, u: [5.1, 5.16], low: [0.865, 0.865], high: [0.965, 0.965] },
+    { c: RED, u: [5.1, 5.34], low: [0.865, 0.855], high: [0.888, 0.875] },
   ],
   trims: [
-    // Only a low slit for air, and its dark foot.
-    { c: DARK, u: [0, 0.5], low: [0.265, 0.275], high: [0.355, 0.34] },
-    { c: PLASTIC, u: [0, 0.66], low: [0.205, 0.21], high: [0.25, 0.255] },
-    { c: DARK, u: [0.76, 0.86], low: [0.36, 0.36], high: [0.46, 0.47] },
-    { c: PLASTIC, u: [5.0, 5.95], low: [0.21, 0.21], high: [0.4, 0.42] },
-    { c: RED, u: [5.04, 5.18], low: [0.45, 0.45], high: [0.475, 0.475] },
-    { c: PLASTIC, u: [1.75, 4.05], low: [0.205, 0.205], high: [0.235, 0.235] },
+    // Only a low slit for air, and the dark foot of its tail.
+    { c: DARK, u: [0, 0.56], low: [0.262, 0.285], high: [0.325, 0.31] },
+    { c: PLASTIC, u: [5.0, 5.95], low: [0.21, 0.21], high: [0.34, 0.4] },
+    { c: RED, u: [5.2, 5.4], low: [0.4, 0.41], high: [0.42, 0.43] },
+    { c: PLASTIC, u: [1.75, 4.05], low: [0.2, 0.2], high: [0.222, 0.222] },
   ],
-  plateY: 0.62,
+  plateY: 0.7,
   exhausts: [],
   loadAt: [1.42, -0.42],
   isHatch: false,
