@@ -95,9 +95,15 @@ export class Navigation {
 
   constructor(
     private hears: Hears,
-    readonly roads = new Roads(),
+    private own?: Roads,
     private workMs = WORK_MS,
   ) {}
+  /** The streets: a whole city's, made out as the first way is asked for. */
+  private get roads() {
+    return (this.own ??= new Roads())
+  }
+  /** What lies on the streets has changed. */
+  forget = () => this.own?.forget()
 
   /** The way that is left, from where they are; null: none is led along. */
   get line(): Point[] | null {

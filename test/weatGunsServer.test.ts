@@ -2,7 +2,7 @@
 
 import { beforeEach, expect, it } from 'vitest'
 
-import { d1, migrated } from './d1'
+import { d1, migrated, WHY } from './d1'
 
 import type { User } from '../worker/auth'
 import { gunEditsKept, handleWeatGuns } from '../worker/weatGuns'
@@ -17,7 +17,7 @@ beforeEach(() => {
   env = { DB: d1(migrated()), DEV_ORIGINS: 'http://localhost:4321', WEAT_AREAS: { getByName: (name: string) => ({ gunsEdited: async () => void told.push(name) }) } } as unknown as Env
 })
 const call = async (user: User, method: string, body?: unknown) => {
-  const r = (await handleWeatGuns(new Request('http://x/api/weat/guns', { method, body: body === undefined ? undefined : JSON.stringify(body) }), env, user))!
+  const r = (await handleWeatGuns(new Request('http://x/api/weat/guns', { method, headers: WHY, body: body === undefined ? undefined : JSON.stringify(body) }), env, user))!
   return { status: r.status, json: (await r.json().catch(() => null)) as unknown }
 }
 

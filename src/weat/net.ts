@@ -18,6 +18,7 @@ import type { Look } from './look'
 import type { Economy } from './economy'
 import type { ShopNames } from './shopNames'
 import type { GunEdits } from './gunEdits'
+import type { NumberEdits } from './numbers'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
@@ -83,7 +84,7 @@ export type News =
   /** A player, oneself too, is of another level now, can have more or less health, or is in another city. */
   | { t: 'profile'; id: string; profile: Profile }
   /** A player lost so much health, here (`by`: struck by that player); and, with none left, fell here. */
-  | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number; by?: string }
+  | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number; by?: string; is?: 'critical' }
   | { t: 'died'; id: string; x: number; y: number; z: number; cause: Cause }
   /** They are up again, where they came in; `isFirst`: or in the world for the first time. */
   | { t: 'rose'; id: string; x: number; y: number; z: number; isFirst?: boolean }
@@ -95,7 +96,7 @@ export type News =
   | { t: 'bolt'; x: number; y: number; z: number }
   /** A player swings what is in their hand; or has something else in it. */
   | { t: 'swing'; id: string; facing: number; /** Coming down from a jump. */ isLeap?: true }
-  /** What came of such a one: it struck something, or its swinger staggers (LEAP_STAGGER_S). */
+  /** What came of such a one: it struck something, or its swinger staggers (`SWING.leapStaggerS`). */
   | { t: 'leapt'; id: string; facing: number; isHit: boolean }
   | { t: 'holds'; id: string; kind: HeldKind | null }
   /** A player begins to eat, or put to use, what is in that place of their pack: it takes `s`, `goneS` of it gone already. And it is over: done, or broken off and nothing used up. */
@@ -106,6 +107,8 @@ export type News =
   | { t: 'reloads'; id: string; slot: number; s: number; /** So many rounds go in; and whether there was none in it. */ n: number; isEmpty?: true }
   /** The guns' numbers have been edited (gunEdits.ts). */
   | { t: 'guns'; guns: GunEdits }
+  /** The numbers the functions go by have been edited (numbers.ts). */
+  | { t: 'numbers'; numbers: NumberEdits }
   /** A price has changed, or a shop's terms (economy.ts): all of them, as they are now. */
   | { t: 'economy'; economy: Economy }
   /** How far the alliance's goals have come (alliance.ts), and what the model is called. */
@@ -174,7 +177,7 @@ export type Mate = Sheet & { id: string }
 export type Inside = { room: (RoomAt & { out: { x: number; z: number }; /** Of its range, the papers that are not as they were at first. */ papers?: PaperInfo[] }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; robots: RobotInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits; /** What all costs (economy.ts). */ economy: Economy; /** How far the alliance's goals have come. */ goals: Goals; /** What the shops are called that were given a name (shopNames.ts). */ shopNames: ShopNames }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; robots: RobotInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits; /** The numbers the functions go by, as edited (numbers.ts). */ numbers?: NumberEdits; /** What all costs (economy.ts). */ economy: Economy; /** How far the alliance's goals have come. */ goals: Goals; /** What the shops are called that were given a name (shopNames.ts). */ shopNames: ShopNames }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }

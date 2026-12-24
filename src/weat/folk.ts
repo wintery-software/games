@@ -8,7 +8,7 @@ import { addTo, gunAt, countOf, newStack, weaponAt, PACK_SLOTS, type GearKind, t
 import type { Gun } from './guns'
 import { HEIGHT, type Grid } from './grid'
 import { isOpen } from './shot'
-import { PLAYER_H, PLAYER_R, RUN_K, WALK_V, walk, type Walker } from './walk'
+import { PLAYER_H, PLAYER_R, WALK, walk, type Walker } from './walk'
 import { pick } from './robots'
 
 type Point = { x: number; y: number; z: number }
@@ -129,10 +129,10 @@ export class Folk {
       const grid = this.host.grid()
       const sin = run ? Math.sin(run.way) : 0
       const cos = run ? Math.cos(run.way) : 0
-      walk(o.walker, sin, cos, false, !!run, dt, grid, [], { gravity: 1, speed: run ? RUN_K * run.k : 1 })
+      walk(o.walker, sin, cos, false, !!run, dt, grid, [], { gravity: 1, speed: run ? WALK.runTimes * run.k : 1 })
       if (o.push.x || o.push.z) {
         const v = Math.hypot(o.push.x, o.push.z)
-        walk(o.walker, o.push.x / v, o.push.z / v, false, false, dt, grid, [], { gravity: 0, speed: v / WALK_V })
+        walk(o.walker, o.push.x / v, o.push.z / v, false, false, dt, grid, [], { gravity: 0, speed: v / WALK.v })
         const left = Math.exp(-dt * o.fade)
         o.push = v < 0.3 ? { x: 0, z: 0 } : { x: o.push.x * left, z: o.push.z * left }
       }
@@ -141,7 +141,7 @@ export class Folk {
           const out = Math.abs(c.x - p.x) < 4 && Math.abs(c.z - p.z) < 4 && outOfCar(o.walker, PLAYER_R, PLAYER_H, c)
           if (!out) continue
           const far = Math.hypot(out.x, out.z)
-          walk(o.walker, out.x / far, out.z / far, false, false, dt, grid, [], { gravity: 0, speed: far / dt / WALK_V })
+          walk(o.walker, out.x / far, out.z / far, false, false, dt, grid, [], { gravity: 0, speed: far / dt / WALK.v })
         }
       const went = Math.hypot(o.walker.x - x, o.walker.z - z)
       if (run) p.facing = run.way

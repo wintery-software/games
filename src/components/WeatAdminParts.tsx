@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { cn } from 'cn'
-import { RotateCcw, TriangleAlert } from 'lucide-react'
+import { RotateCcw, TriangleAlert, Undo2 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import * as z from 'zod'
 
+import { useIsPageOpen } from '@/components/AdminShell'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,24 +15,27 @@ import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/
 import { Item, ItemActions, ItemContent, ItemTitle } from '@/components/ui/item'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
-import { type AdminShop, useDraft } from '@/components/WeatAdminDraft'
+import { type TimeOffer, useTimeRange } from '@/components/TimeRangePicker'
+import { type AdminShop, type Edit, useDraft } from '@/components/WeatAdminDraft'
+import { datesIn } from '@/shared/timeRange'
 import { COIN_ICON } from '@/weat/coinIcon'
-import { type EconomyItem, hourOf } from '@/weat/economy'
+import { economyDefault, type EconomyItem, hourOf } from '@/weat/economy'
 import { economyTextOf, economyValueFrom, fieldOf } from '@/weat/economyFields'
 import { hoursFrom, isOpenAt, isSuspended, piecesOf } from '@/weat/hours'
 import type { Level } from '@/weat/performance'
-import { type Day, noTrade } from '@/weat/shopBooks'
+import { BOOKS_KEPT_DAYS, type Day, noTrade } from '@/weat/shopBooks'
 import { dateAt, minutesAt } from '@/weat/sun'
 
 // What the pages of Weat's admin screen (WeatAdmin.tsx) are made of: figures, charts of days, a shop's day, and a
 // number told as a value and changed in a popover.
 
 export const Coin = () => <img src={COIN_ICON} alt="" draggable={false} className="pointer-events-none size-4 shrink-0 [image-rendering:pixelated]" />
+export const told = (n: number) => (+n.toFixed(2)).toLocaleString('zh-CN')
 /** So many coins, or whatever a number of the economy is told in. */
 export const Money = ({ n, className }: { n: number; className?: string }) => (
   <span className={cn('inline-flex items-center gap-1 whitespace-nowrap tabular-nums', className)} aria-label={`${n} 金币`}>
     <Coin />
-    {(+n.toFixed(2)).toLocaleString('zh-CN')}
+    {told(n)}
   </span>
 )
 export function Value({ item, value }: { item: EconomyItem; value: number }) {
@@ -45,13 +49,16 @@ export function Value({ item, value }: { item: EconomyItem; value: number }) {
   )
 }
 
-/** The time, as it goes on. */
+/** The time, as it goes on while its page is shown. */
 export function useNow(everyMs = 10_000) {
   const [now, setNow] = useState(Date.now)
+  const isOpen = useIsPageOpen()
   useEffect(() => {
+    if (!isOpen) return
+    setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), everyMs)
     return () => clearInterval(timer)
-  }, [everyMs])
+  }, [everyMs, isOpen])
   return now
 }
 
@@ -92,24 +99,24 @@ export const Part = ({ name, action, className, children }: { name: ReactNode; a
 
 // ── What was traded ──
 
-const SHOWN_DAYS = 14
+/** The books of the shops are kept by the day. */
+export const TRADE_TIME: TimeOffer = { first: '30d', finest: '1d', keptDays: BOOKS_KEPT_DAYS }
+/** The days shown of a page that goes by days, today by the clocks there the last there may be. */
+export function useDates(offer: TimeOffer, now: number): readonly string[] {
+  const range = useTimeRange(offer)!
+  const text = datesIn(range, now, dateAt, offer.keptDays).join()
+  return useMemo(() => (text ? text.split(',') : []), [text])
+}
 const TRADE_CONFIG = { earned: { label: '营业额', color: 'var(--chosen)' }, paid: { label: '收购支出', color: 'var(--muted-foreground)' } } satisfies ChartConfig
-export const tradeOn = (shops: readonly AdminShop[], date: string): Day =>
-  shops.reduce((sum, { books }) => {
-    const day = books[date]
-    return day ? { ...sum, earned: sum.earned + day.earned, paid: sum.paid + day.paid } : sum
-  }, noTrade())
-const dayBefore = (date: string, days: number) => new Date(Date.parse(`${date}T00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
+export const tradeOn = (shops: readonly AdminShop[], dates: readonly string[]): Day =>
+  shops.flatMap(({ books }) => dates.map((date) => books[date])).reduce((sum: Day, day) => (day ? { ...sum, earned: sum.earned + day.earned, paid: sum.paid + day.paid } : sum), noTrade())
 export const dayText = (date: string) => `${+date.slice(5, 7)} 月 ${+date.slice(8)} 日`
 
-/** The days a chart of days shows, today the last. */
-export const daysShown = (today: string) => Array.from({ length: SHOWN_DAYS }, (_, i) => dayBefore(today, SHOWN_DAYS - 1 - i))
 export const dayTick = (date: string) => `${+date.slice(5, 7)}/${+date.slice(8)}`
 
 /** What shops took in and paid out, day by day. */
-export function TradeChart({ shops, now }: { shops: readonly AdminShop[]; now: number }) {
-  const today = dateAt(now)
-  const days = useMemo(() => daysShown(today).map((date) => ({ date, ...tradeOn(shops, date) })), [shops, today])
+export function TradeChart({ shops, dates }: { shops: readonly AdminShop[]; dates: readonly string[] }) {
+  const days = useMemo(() => dates.map((date) => ({ date, ...tradeOn(shops, [date]) })), [shops, dates])
   if (!days.some((d) => d.earned || d.paid)) return <p className="flex h-24 items-center justify-center text-sm text-muted-foreground">暂无交易</p>
   return (
     <ChartContainer config={TRADE_CONFIG} className="aspect-auto h-52 w-full">
@@ -210,32 +217,51 @@ export function NumberEntry({ place, item, name }: { place: string; item: Econom
 
 /** What a slider goes over: the numbers that make sense, not all that may be. (As they are kept.) */
 export type Range = { from: number; to: number; step: number }
-export const Changed = () => <span className="size-1.5 shrink-0 rounded-full bg-chosen" role="img" aria-label="已修改" />
+export const Changed = ({ edit }: { edit: Edit }) => edit && <span className={cn('size-1.5 shrink-0 rounded-full', edit === 'unsaved' ? 'bg-unsaved' : 'bg-edited')} role="img" aria-label={edit === 'unsaved' ? '未保存' : '已修改'} />
+/** Under what is being changed: back to what is kept, and to what it is by default. (`was`, `preset`: either, in words; null: it is that already.) */
+export function Backs({ was, preset, onUndo, onRestore }: { was: string | null; preset: string | null; onUndo: () => void; onRestore: () => void }) {
+  const backs = [
+    { name: '撤销', to: was, Icon: Undo2, onGo: onUndo },
+    { name: '恢复默认', to: preset, Icon: RotateCcw, onGo: onRestore },
+  ].filter(({ to }) => to !== null)
+  return (
+    backs.length > 0 && (
+      <div className="flex flex-wrap gap-2">
+        {backs.map(({ name, to, Icon, onGo }) => (
+          <Button key={name} type="button" variant="secondary" size="sm" className="min-w-0 flex-1" onClick={onGo}>
+            <Icon />
+            {name}
+            {to && <span className="min-w-0 truncate font-normal text-muted-foreground tabular-nums">{to}</span>}
+          </Button>
+        ))}
+      </div>
+    )
+  )
+}
+/** The same of a number of the economy. */
+export function DraftBacks({ place, item }: { place: string; item: EconomyItem }) {
+  const { at, was, set } = useDraft()
+  const [value, kept, preset] = [at(place, item), was(place, item), economyDefault(place, item)]
+  const told = (v: number | null) => (v === null ? '' : economyTextOf(item, v))
+  return <Backs was={value === kept || kept === preset ? null : told(kept)} preset={value === preset ? null : told(preset)} onUndo={() => set(place, item, kept)} onRestore={() => set(place, item, preset)} />
+}
 
 /**
  * A number of the economy, told as a value; pressed, it is changed beside it: with a slider over `range`, by typing it, and back to
- * what it was. `tells`: what it comes to in the game. `shown`: what is told in its place where it is not set. `steps`: other ways to change it, under it.
+ * what it was, or is by default. `tells`: what it comes to in the game. `shown`: what is told in its place where it is not set. `steps`: other ways to change it, under it.
  */
 export function ValueButton({ place, item, name, range, shown, steps, tells, children }: { place: string; item: EconomyItem; name: string; range?: Range; shown?: ReactNode; steps?: ReactNode; tells?: ReactNode; children?: ReactNode }) {
-  const { at, was, set, isChanged } = useDraft()
+  const { at, was, set, editOf } = useDraft()
   const [value, before] = [at(place, item), was(place, item)]
   const most = Math.max(range?.to ?? 0, before ?? 0)
   return (
     <Popover>
       <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums max-sm:px-2 sm:min-w-16" aria-label={`${name}：修改`} />}>
-        {isChanged(place, item) && <Changed />}
+        <Changed edit={editOf(place, item)} />
         {value === null ? (shown ?? '未设定') : <Value {...{ item, value }} />}
       </PopoverTrigger>
       <PopoverContent align="end" className="shadcn">
-        <div className="flex min-h-6 items-center justify-between gap-3">
-          <PopoverTitle>{name}</PopoverTitle>
-          {isChanged(place, item) && (
-            <Button variant="ghost" size="sm" className="-my-1 -mr-2 text-muted-foreground" onClick={() => set(place, item, before)}>
-              <RotateCcw />
-              {before === null ? '还原' : economyTextOf(item, before)}
-            </Button>
-          )}
-        </div>
+        <PopoverTitle>{name}</PopoverTitle>
         {children}
         {value !== null && (
           <>
@@ -245,6 +271,7 @@ export function ValueButton({ place, item, name, range, shown, steps, tells, chi
           </>
         )}
         {tells}
+        <DraftBacks {...{ place, item }} />
       </PopoverContent>
     </Popover>
   )

@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 @import "./colours.css";
 @import "./pixel.css";
+@import "./pixelFonts.css";
+@import "./pixelText.css";
 
 @theme {
   --font-sans: "Geist", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;

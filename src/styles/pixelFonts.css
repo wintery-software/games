@@ -1,0 +1,98 @@
+/* Written by scripts/pixel-fonts.mjs: Fusion Pixel (SIL Open Font License: fonts/pixel/OFL.txt). How it is used: pixelText.css. */
+@font-face { font-family: "Pixel 12 latin"; font-display: block; src: url("./fonts/pixel/12-latin.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 10 latin"; font-display: block; src: url("./fonts/pixel/10-latin.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 8 latin"; font-display: block; src: url("./fonts/pixel/8-latin.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 12 zh-CN"; font-display: block; src: url("./fonts/pixel/12-zh-CN.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 10 zh-CN"; font-display: block; src: url("./fonts/pixel/10-zh-CN.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 8 zh-CN"; font-display: block; src: url("./fonts/pixel/8-zh-CN.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 12 zh-TW"; font-display: block; src: url("./fonts/pixel/12-zh-TW.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 10 zh-TW"; font-display: block; src: url("./fonts/pixel/10-zh-TW.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 8 zh-TW"; font-display: block; src: url("./fonts/pixel/8-zh-TW.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 12 ja"; font-display: block; src: url("./fonts/pixel/12-ja.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 10 ja"; font-display: block; src: url("./fonts/pixel/10-ja.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 8 ja"; font-display: block; src: url("./fonts/pixel/8-ja.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 12 ko"; font-display: block; src: url("./fonts/pixel/12-ko.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 10 ko"; font-display: block; src: url("./fonts/pixel/10-ko.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 8 ko"; font-display: block; src: url("./fonts/pixel/8-ko.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 12 common"; font-display: block; src: url("./fonts/pixel/12-common.woff2") format("woff2"); }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-0.woff2") format("woff2"); unicode-range: U+0-33FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-3400.woff2") format("woff2"); unicode-range: U+3400-35FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-3600.woff2") format("woff2"); unicode-range: U+3600-37FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-3800.woff2") format("woff2"); unicode-range: U+3800-39FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-3a00.woff2") format("woff2"); unicode-range: U+3A00-3BFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-3c00.woff2") format("woff2"); unicode-range: U+3C00-3DFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-3e00.woff2") format("woff2"); unicode-range: U+3E00-3FFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-4000.woff2") format("woff2"); unicode-range: U+4000-41FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-4200.woff2") format("woff2"); unicode-range: U+4200-43FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-4400.woff2") format("woff2"); unicode-range: U+4400-45FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-4600.woff2") format("woff2"); unicode-range: U+4600-47FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-4800.woff2") format("woff2"); unicode-range: U+4800-49FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-4a00.woff2") format("woff2"); unicode-range: U+4A00-4BFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-4c00.woff2") format("woff2"); unicode-range: U+4C00-4DFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-4e00.woff2") format("woff2"); unicode-range: U+4E00-4FFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-5000.woff2") format("woff2"); unicode-range: U+5000-51FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-5200.woff2") format("woff2"); unicode-range: U+5200-53FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-5400.woff2") format("woff2"); unicode-range: U+5400-55FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-5600.woff2") format("woff2"); unicode-range: U+5600-57FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-5800.woff2") format("woff2"); unicode-range: U+5800-59FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-5a00.woff2") format("woff2"); unicode-range: U+5A00-5BFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-5c00.woff2") format("woff2"); unicode-range: U+5C00-5DFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-5e00.woff2") format("woff2"); unicode-range: U+5E00-5FFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-6000.woff2") format("woff2"); unicode-range: U+6000-61FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-6200.woff2") format("woff2"); unicode-range: U+6200-63FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-6400.woff2") format("woff2"); unicode-range: U+6400-65FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-6600.woff2") format("woff2"); unicode-range: U+6600-67FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-6800.woff2") format("woff2"); unicode-range: U+6800-69FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-6a00.woff2") format("woff2"); unicode-range: U+6A00-6BFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-6c00.woff2") format("woff2"); unicode-range: U+6C00-6DFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-6e00.woff2") format("woff2"); unicode-range: U+6E00-6FFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-7000.woff2") format("woff2"); unicode-range: U+7000-71FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-7200.woff2") format("woff2"); unicode-range: U+7200-73FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-7400.woff2") format("woff2"); unicode-range: U+7400-75FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-7600.woff2") format("woff2"); unicode-range: U+7600-77FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-7800.woff2") format("woff2"); unicode-range: U+7800-79FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-7a00.woff2") format("woff2"); unicode-range: U+7A00-7BFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-7c00.woff2") format("woff2"); unicode-range: U+7C00-7DFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-7e00.woff2") format("woff2"); unicode-range: U+7E00-7FFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-8000.woff2") format("woff2"); unicode-range: U+8000-81FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-8200.woff2") format("woff2"); unicode-range: U+8200-83FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-8400.woff2") format("woff2"); unicode-range: U+8400-85FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-8600.woff2") format("woff2"); unicode-range: U+8600-87FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-8800.woff2") format("woff2"); unicode-range: U+8800-89FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-8a00.woff2") format("woff2"); unicode-range: U+8A00-8BFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-8c00.woff2") format("woff2"); unicode-range: U+8C00-8DFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-8e00.woff2") format("woff2"); unicode-range: U+8E00-8FFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-9000.woff2") format("woff2"); unicode-range: U+9000-91FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-9200.woff2") format("woff2"); unicode-range: U+9200-93FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-9400.woff2") format("woff2"); unicode-range: U+9400-95FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-9600.woff2") format("woff2"); unicode-range: U+9600-97FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-9800.woff2") format("woff2"); unicode-range: U+9800-99FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-9a00.woff2") format("woff2"); unicode-range: U+9A00-9BFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-9c00.woff2") format("woff2"); unicode-range: U+9C00-9DFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-9e00.woff2") format("woff2"); unicode-range: U+9E00-9FFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-a600.woff2") format("woff2"); unicode-range: U+A600-A7FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-ac00.woff2") format("woff2"); unicode-range: U+AC00-ADFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-ae00.woff2") format("woff2"); unicode-range: U+AE00-AFFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-b000.woff2") format("woff2"); unicode-range: U+B000-B1FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-b200.woff2") format("woff2"); unicode-range: U+B200-B3FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-b400.woff2") format("woff2"); unicode-range: U+B400-B5FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-b600.woff2") format("woff2"); unicode-range: U+B600-B7FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-b800.woff2") format("woff2"); unicode-range: U+B800-B9FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-ba00.woff2") format("woff2"); unicode-range: U+BA00-BBFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-bc00.woff2") format("woff2"); unicode-range: U+BC00-BDFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-be00.woff2") format("woff2"); unicode-range: U+BE00-BFFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-c000.woff2") format("woff2"); unicode-range: U+C000-C1FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-c200.woff2") format("woff2"); unicode-range: U+C200-C3FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-c400.woff2") format("woff2"); unicode-range: U+C400-C5FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-c600.woff2") format("woff2"); unicode-range: U+C600-C7FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-c800.woff2") format("woff2"); unicode-range: U+C800-C9FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-ca00.woff2") format("woff2"); unicode-range: U+CA00-CBFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-cc00.woff2") format("woff2"); unicode-range: U+CC00-CDFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-ce00.woff2") format("woff2"); unicode-range: U+CE00-CFFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-d000.woff2") format("woff2"); unicode-range: U+D000-D1FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-d200.woff2") format("woff2"); unicode-range: U+D200-D3FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-d400.woff2") format("woff2"); unicode-range: U+D400-D5FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-d600.woff2") format("woff2"); unicode-range: U+D600-D7FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-f800.woff2") format("woff2"); unicode-range: U+F800-F9FF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-fa00.woff2") format("woff2"); unicode-range: U+FA00-FBFF; }
+@font-face { font-family: "Pixel 12"; font-display: block; src: url("./fonts/pixel/12-fe00.woff2") format("woff2"); unicode-range: U+FE00-FFFF; }

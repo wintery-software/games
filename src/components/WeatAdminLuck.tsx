@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { ArrowDown, ArrowUp, CalendarClock, CloudSun, Clock, Dices, Ellipsis, type LucideIcon, PartyPopper, Pencil, Pin, Plus, SquareFunction, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarClock, CloudSun, Clock, Dices, Ellipsis, type LucideIcon, PartyPopper, Pencil, Pin, Plus, RotateCcw, SquareFunction, Trash2 } from 'lucide-react'
 import { cn } from 'cn'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { PageActions } from '@/components/AdminShell'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,10 +16,12 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { LuckChart, type LuckNews } from '@/components/WeatAdminLuckChart'
 import { LuckRuleDialog } from '@/components/WeatAdminLuckRule'
 import { LuckTry } from '@/components/WeatAdminLuckTry'
-import { Row } from '@/components/WeatAdminParts'
+import { editOfValue } from '@/components/WeatAdminDraft'
+import { Backs, Changed, Row } from '@/components/WeatAdminParts'
 import { PercentRange, PercentSlider } from '@/components/WeatAdminPercent'
 import { NotAdmin, NotLoaded, type Trouble, useAskBeforeLeaving } from '@/components/WeatAdminSection'
-import { luckBy, type LuckPolicy, type LuckRule, type LuckSet, type LuckStep, PERCENT_MOST, type RuleKind } from '@/weat/luck'
+import { isSame } from '@/shared/same'
+import { FIRST_POLICY, luckBy, type LuckPolicy, type LuckRule, type LuckSet, type LuckStep, PERCENT_MOST, type RuleKind } from '@/weat/luck'
 import { givesText, hasRoom, JOIN_NAMES, KIND_NAMES, percentText, ruleName, whenText } from '@/weat/luckPolicy'
 
 // Weat's luck on its admin page (WeatAdmin.tsx): what it is and will be, the rules it goes by, one after another, or the
@@ -33,7 +36,7 @@ const HEARD_EVERY_MS = 60_000
 const ICONS: Record<RuleKind, LucideIcon> = { fixed: Pin, festival: PartyPopper, weather: CloudSun, hours: Clock, random: Dices, formula: SquareFunction, event: CalendarClock }
 const KINDS = Object.keys(KIND_NAMES) as RuleKind[]
 
-const askLuck = async (init?: RequestInit) => fetch('/api/weat/luck', { cache: 'no-store', ...init }).catch(() => null)
+const askLuck = async () => fetch('/api/weat/luck', { cache: 'no-store' }).catch(() => null)
 
 export function WeatAdminLuck({ isOpen }: { isOpen: boolean }) {
   const [kept, setKept] = useState<Kept | 'failed' | null>(null)
@@ -71,7 +74,8 @@ function LuckForm({ kept, isOpen, onStale }: { kept: Kept; isOpen: boolean; onSt
     onSubmit: async ({ value, formApi }) => {
       setTrouble(null)
       const set: LuckSet = value.isManual ? value.manual / 100 : null
-      const res = await askLuck({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set, policy: value.policy, version }) })
+      const res = await sendAdmin('/api/weat/luck', { set, policy: value.policy, version }, { method: 'PUT' })
+      if (res === undefined) return
       if (!res?.ok) return setTrouble(res?.status === 409 ? 'stale' : 'failed')
       const now = (await res.json()) as Kept
       setVersion(now.version)
@@ -115,7 +119,10 @@ function LuckForm({ kept, isOpen, onStale }: { kept: Kept; isOpen: boolean; onSt
               <div className="flex min-w-0 flex-col gap-4 lg:gap-6">
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-sm font-normal text-muted-foreground">{isKept ? '当前运气' : '保存后的运气'}</CardTitle>
+                    <CardTitle className="flex items-center gap-2 text-sm font-normal text-muted-foreground">
+                      {isKept ? '当前运气' : '保存后的运气'}
+                      <Changed edit={editOfValue(isManual ? manual : null, base.isManual ? base.manual : null, null)} />
+                    </CardTitle>
                     <div className="flex items-baseline gap-3">
                       <span className="text-4xl font-semibold tabular-nums">{percentText(luck * 100)}</span>
                       {!isKept && (
@@ -136,7 +143,7 @@ function LuckForm({ kept, isOpen, onStale }: { kept: Kept; isOpen: boolean; onSt
                     <LuckChart policy={policy} news={heard} manual={isManual ? manual : null} />
                   </CardContent>
                 </Card>
-                <Rules policy={policy} news={heard} steps={made.steps} sum={made.sum} isIdle={isManual} onPolicy={(to) => form.setFieldValue('policy', to)} />
+                <Rules policy={policy} kept={base.policy} news={heard} steps={made.steps} sum={made.sum} isIdle={isManual} onPolicy={(to) => form.setFieldValue('policy', to)} />
               </div>
               <LuckTry luck={luck} />
             </div>
@@ -148,9 +155,15 @@ function LuckForm({ kept, isOpen, onStale }: { kept: Kept; isOpen: boolean; onSt
 }
 
 /** `isIdle`: luck is set by hand, and does not go by them. */
-function Rules({ policy, news, steps, sum, isIdle, onPolicy }: { policy: LuckPolicy; news: LuckNews; steps: LuckStep[]; sum: number; isIdle: boolean; onPolicy: (policy: LuckPolicy) => void }) {
+function Rules({ policy, kept, news, steps, sum, isIdle, onPolicy }: { policy: LuckPolicy; kept: LuckPolicy; news: LuckNews; steps: LuckStep[]; sum: number; isIdle: boolean; onPolicy: (policy: LuckPolicy) => void }) {
   const [edited, setEdited] = useState<{ kind: RuleKind; rule: LuckRule | null } | null>(null)
   const { rules, low, high } = policy
+  const [keptBounds, firstBounds] = [kept, FIRST_POLICY].map((p) => ({ low: p.low, high: p.high }))
+  const editOfRule = (rule: LuckRule) => {
+    const [before, first] = [kept, FIRST_POLICY].map((p) => p.rules.find((r) => r.id === rule.id))
+    return editOfValue(rule, before, first)
+  }
+  const boundsText = (b: { low: number; high: number }) => `${percentText(b.low)} 至 ${percentText(b.high)}`
   const setRules = (to: LuckRule[]) => onPolicy({ ...policy, rules: to })
   const moved = (i: number, by: number) => {
     const to = [...rules]
@@ -160,9 +173,18 @@ function Rules({ policy, news, steps, sum, isIdle, onPolicy }: { policy: LuckPol
   return (
     <Card>
       <CardHeader>
-        <CardTitle>策略</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          策略
+          <Changed edit={editOfValue(policy, kept, FIRST_POLICY)} />
+        </CardTitle>
         {isIdle && <p className="text-sm text-muted-foreground">手动设定期间不生效</p>}
-        <CardAction>
+        <CardAction className="flex gap-2">
+          {editOfValue(policy, policy, FIRST_POLICY) && (
+            <Button type="button" variant="ghost" onClick={() => onPolicy(FIRST_POLICY)}>
+              <RotateCcw data-icon="inline-start" />
+              恢复默认
+            </Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button type="button" variant="outline" disabled={!hasRoom(rules)} />}>
               <Plus data-icon="inline-start" />
@@ -195,7 +217,10 @@ function Rules({ policy, news, steps, sum, isIdle, onPolicy }: { policy: LuckPol
                     <Icon className={cn(step.gave === null && 'text-muted-foreground')} />
                   </ItemMedia>
                   <ItemContent className="min-w-0">
-                    <ItemTitle>{name}</ItemTitle>
+                    <ItemTitle>
+                      <Changed edit={editOfRule(rule)} />
+                      {name}
+                    </ItemTitle>
                     <ItemDescription className={cn('line-clamp-none', rule.kind === 'formula' && 'font-mono wrap-anywhere')}>{whenText(rule)}</ItemDescription>
                     <ItemDescription className="empty:hidden">{[givesText(rule), rule.join !== 'add' && JOIN_NAMES[rule.join]].filter(Boolean).join(' · ')}</ItemDescription>
                     {step.isOld && <p className="text-sm text-destructive">{step.gave === null ? '当前无法得出数值' : `当前无法得出数值，采用上一个有效值 ${percentText(step.gave)}`}</p>}
@@ -236,11 +261,18 @@ function Rules({ policy, news, steps, sum, isIdle, onPolicy }: { policy: LuckPol
           <Row name="上下限">
             <Popover>
               <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums" aria-label="运气上下限：修改" />}>
-                {percentText(low)} 至 {percentText(high)}
+                <Changed edit={editOfValue({ low, high }, keptBounds, firstBounds)} />
+                {boundsText({ low, high })}
               </PopoverTrigger>
               <PopoverContent align="end" className="shadcn w-80">
                 <PopoverTitle>运气上下限</PopoverTitle>
                 <PercentRange label="运气上下限" {...{ low, high }} most={PERCENT_MOST} onValue={(a, b) => onPolicy({ ...policy, low: a, high: b })} />
+                <Backs
+                  was={isSame({ low, high }, keptBounds) || isSame(keptBounds, firstBounds) ? null : boundsText(keptBounds)}
+                  preset={isSame({ low, high }, firstBounds) ? null : boundsText(firstBounds)}
+                  onUndo={() => onPolicy({ ...policy, ...keptBounds })}
+                  onRestore={() => onPolicy({ ...policy, ...firstBounds })}
+                />
               </PopoverContent>
             </Popover>
           </Row>

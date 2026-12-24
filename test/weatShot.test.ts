@@ -2,7 +2,7 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { World } from '@/weat/game'
 import { newStack } from '@/weat/gear'
-import { GUNS, STRAY_RUN, STRAY_WALK, type GunKind } from '@/weat/guns'
+import { GUNS, SHOT, type GunKind } from '@/weat/guns'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { carInWay, MUZZLE_H, wayOfShot, wayToCar } from '@/weat/shot'
@@ -72,7 +72,7 @@ describe('where a shot is shown to go', () => {
     let seed = 5
     const { p, fire } = make('shotgun', () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32)
     let widest = 0
-    for (const [how, times] of [[{ isMoving: false, isRunning: false }, 1], [{ isMoving: true, isRunning: false }, STRAY_WALK], [{ isMoving: true, isRunning: true }, STRAY_RUN]] as const) {
+    for (const [how, times] of [[{ isMoving: false, isRunning: false }, 1], [{ isMoving: true, isRunning: false }, SHOT.strayWalk], [{ isMoving: true, isRunning: true }, SHOT.strayRun]] as const) {
       expect(strayNow(p, how)).toBeCloseTo(times)
       p.pack[0]!.loaded = 5
       p.swungAt = -Infinity

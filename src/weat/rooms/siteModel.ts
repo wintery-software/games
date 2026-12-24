@@ -1,11 +1,14 @@
 // What stands in the rooms of the places left behind (rooms/sites.ts): each a model of its real size (m), its foot on
 // the floor under its middle and its front to +z, `w` wide and `d` deep.
 
+import { drawEyes } from '../figure'
 import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
 import { isFreeIn, type RoomPlan } from '../rooms'
 import { ALLIANCE_LOOK } from './allianceModel'
 import { wreck } from '../wreckModel'
+import { BANK_LOOK, isOfBank } from './bankModel'
+import { ESCAPE_LOOK, isOfEscape } from './escapeModel'
 import { floors, POLICE, POLICE_HUNG, wainscot } from './policeModel'
 import { isMcdonalds, MCDONALDS_LOOK } from './mcdonaldsModel'
 import { isRelief, reliefFixture } from './shopsModel'
@@ -80,6 +83,18 @@ const table: Make = (b, w, d) => {
 }
 const tyre = (b: Builder, x: number, y: number, z: number) => (b.tube('#1f2124', x, y + 0.11, z, 0.33, 0.22), b.tube('#3b3f44', x, y + 0.115, z, 0.17, 0.225))
 
+/** The army's doctor. `head`: as the clerk's (stationModel.ts). */
+export const doctor = (b: Builder, head = b, isShut = false) => {
+  for (const x of [-0.08, 0.08]) b.box(0.14, 0.88, 0.16, OLIVE, x, 0, 0, 0, 0)
+  b.box(0.34, 0.6, 0.22, '#eceeea', 0, 0.8, 0, 0, 0)
+  for (const s of [-1, 1]) (b.beam([s * 0.21, 1.36, 0], [s * 0.2, 1, 0.16], 0.1, '#eceeea'), b.box(0.08, 0.08, 0.1, '#d9a57c', s * 0.2, 0.94, 0.2, 0, 0))
+  b.box(0.11, 0.07, 0.11, '#d9a57c', 0, 1.4, 0, 0, 0)
+  head.box(0.17, 0.2, 0.18, '#e0ae88', 0, 1.46, 0.01, 0, 0)
+  head.box(0.175, 0.08, 0.02, '#9fc4cf', 0, 1.48, 0.105, 0, 0)
+  head.box(0.2, 0.08, 0.22, '#4d5a38', 0, 1.63, 0, 0, 0)
+  drawEyes(head, isShut, 1.575)
+  b.beam([-0.09, 1.38, 0.115], [0.02, 1.16, 0.12], 0.02, DARK)
+}
 const MODELS: Record<string, Make> = {
   // ── What is searched (loot.ts) ──
   till: (b, w, d) => {
@@ -224,16 +239,7 @@ const MODELS: Record<string, Make> = {
     b.box(0.34, 0.24, 0.2, OLIVE, 0.6, 0.79, 0.05, -0.2, 0)
     b.box(0.16, 0.05, 0.01, WHITE, 0.58, 0.89, 0.157, -0.2, 0)
     b.box(0.05, 0.16, 0.01, WHITE, 0.58, 0.835, 0.157, -0.2, 0)
-    b.in(w / 2 - 0.4, 0, 0.1, 0, () => {
-      for (const x of [-0.08, 0.08]) b.box(0.14, 0.88, 0.16, OLIVE, x, 0, 0, 0, 0)
-      b.box(0.34, 0.6, 0.22, '#eceeea', 0, 0.8, 0, 0, 0)
-      for (const s of [-1, 1]) (b.beam([s * 0.21, 1.36, 0], [s * 0.2, 1, 0.16], 0.1, '#eceeea'), b.box(0.08, 0.08, 0.1, '#d9a57c', s * 0.2, 0.94, 0.2, 0, 0))
-      b.box(0.11, 0.07, 0.11, '#d9a57c', 0, 1.4, 0, 0, 0)
-      b.box(0.17, 0.2, 0.18, '#e0ae88', 0, 1.46, 0.01, 0, 0)
-      b.box(0.175, 0.08, 0.02, '#9fc4cf', 0, 1.48, 0.105, 0, 0)
-      b.box(0.2, 0.08, 0.22, '#4d5a38', 0, 1.63, 0, 0, 0)
-      b.beam([-0.09, 1.38, 0.115], [0.02, 1.16, 0.12], 0.02, DARK)
-    })
+    b.in(w / 2 - 0.4, 0, 0.1, 0, () => doctor(b))
   },
   papers: (b) => {
     for (let i = 0; i < 9; i++) b.box(0.2, 0.005, 0.28, b.rnd() < 0.8 ? WHITE : '#d8cfa6', b.span(-0.42, 0.42), 0.002 + i * 0.004, b.span(-0.4, 0.4), b.span(0, 6), 0.03)
@@ -280,7 +286,8 @@ export const SITE_LOOKS: Record<string, RoomLook> = {
   garage: left({ floor: '#8b8c89', wall: '#b9bcb8', trim: '#3f6a94', laid: 'plain', lamps: [[5, 2.7, 6], [15, 2.6, 2.5]] }),
   warehouse: left({ floor: '#92928c', wall: '#a9afb0', trim: '#c7962f', laid: 'plain', lamps: [[12, 3.4, 5], [4, 3.4, 13], [21, 3.4, 12]] }),
   office: left({ floor: '#7f8a93', wall: '#d3d1c7', trim: '#6b6f70', laid: 1, lamps: [[4, 2.6, 4], [13, 2.6, 2.5], [9, 2.6, 8.5]] }),
-  bank: left({ floor: '#b5aa95', wall: '#d5cdb9', trim: '#6b4a30', laid: 1, lamps: [[8, 2.6, 7.5], [9, 2.6, 1.5]] }),
+  bank: { ...BANK_LOOK, fixture: (b, f, w, d) => (isOfBank(f.kind) ? BANK_LOOK.fixture : fixture)(b, f, w, d), more: litter },
+  escape: { ...ESCAPE_LOOK, fixture: (b, f, w, d) => (isOfEscape(f.kind) ? ESCAPE_LOOK.fixture : fixture)(b, f, w, d), more: litter },
   clinic: left({ floor: '#b3bfbf', wall: '#d5ddda', trim: '#4a8c90', laid: 0.5, lamps: [[7, 2.6, 7], [3, 2.6, 2]] }),
   store: left({ floor: '#b1ada2', wall: '#cbc7b8', trim: '#6d6a60', laid: 0.5, lamps: [[8, 2.6, 7], [7, 2.6, 1]] }),
 }

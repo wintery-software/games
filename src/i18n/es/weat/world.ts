@@ -49,12 +49,12 @@ export default {
     enter: 'Continuar',
     plan: 'Mapa de Downtown San José',
     steps: {
-      ios: 'Ajustes › Apps › {app} › Localización',
+      ios: 'Ajustes > Apps > {app} > Localización',
       safari: 'Safari',
-      firefox: 'Ajustes › Privacidad y seguridad › Ubicación',
-      android: 'Más › Controles del sitio › Permisos › Ubicación',
-      chrome: 'Ver información del sitio › Configuración del sitio › Ubicación',
-      mac: 'Safari › Ajustes › Sitios web › Localización',
+      firefox: 'Ajustes > Privacidad y seguridad > Ubicación',
+      android: 'Más > Controles del sitio > Permisos > Ubicación',
+      chrome: 'Ver información del sitio > Configuración del sitio > Ubicación',
+      mac: 'Safari > Ajustes > Sitios web > Localización',
     },
   },
   way: {

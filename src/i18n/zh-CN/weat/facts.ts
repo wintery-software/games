@@ -97,7 +97,7 @@ export default {
     changes: '{stat} <v>{by}</v>',
     strong: '伤害 <v>+{n}</v>，<v>{minutes} 分钟</v>',
     tough: '伤害减免 <v>+{n}</v>，<v>{minutes} 分钟</v>',
-    tireless: '体力消耗 <v>−{n}</v>，<v>{minutes} 分钟</v>',
+    tireless: '体力消耗 <v>-{n}</v>，<v>{minutes} 分钟</v>',
     filling: '饱足时间 <v>+{n}</v>',
     refreshing: '免疫中毒，<v>{minutes} 分钟</v>',
     hearty: '负重上限 <v>+{n} kg</v>，<v>{minutes} 分钟</v>',
