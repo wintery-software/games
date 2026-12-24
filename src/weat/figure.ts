@@ -53,11 +53,11 @@ export class Body {
     if (!b) this.on.set(name, (b = new Builder(this.seed + this.on.size)))
     return b
   }
-  /** The same on the bone of either side: `make` builds it from where the bone turns. */
-  both(name: 'arm' | 'fore' | 'leg' | 'shin' | 'foot', make: (b: Builder) => void) {
+  /** The same on the bone of either side: `make` builds it from where the bone turns; `side`: 1 on the left, −1 on the right. */
+  both(name: 'arm' | 'fore' | 'leg' | 'shin' | 'foot', make: (b: Builder, side: number) => void) {
     for (const bone of [`${name}R`, `${name}L`] as const) {
       const b = this.bone(bone)
-      b.in(...placeOf(bone, this.build), 0, () => make(b))
+      b.in(...placeOf(bone, this.build), 0, () => make(b, bone.endsWith('R') ? -1 : 1))
     }
   }
   geometry() {

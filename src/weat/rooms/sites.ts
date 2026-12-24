@@ -5,7 +5,8 @@
 import { aidDoorOf } from '../aidStation'
 import { nameOf } from '../brands'
 import { boxOf, type BoxKind } from '../loot'
-import type { Fixture, Place, RoomPlan, Side } from '../rooms'
+import { wholeOf, type Fixture, type Place, type RoomPlan, type Side } from '../rooms'
+import { SHELF_NAMES } from '../shops'
 import type { ZombieKind } from '../zombies'
 import { crates, errandBoard, pallet, shelf, thing } from './shops'
 
@@ -60,12 +61,13 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
     fixtures: [
       { ...stand('doctor', 5, 2, 4, 1), name: '军医', does: 'treat' },
       stand('supplies', 5, 0, 4, 1),
-      ...[0, 3, 11].map((x) => stand('cot', x, 0, 1, 2)),
+      { ...stand('surgery', 11, 0, 1, 2), name: '手术台', does: 'surgery' },
+      ...[0, 3, 13].map((x) => stand('cot', x, 0, 1, 2)),
       ...[0, 2, 11, 13].map((x) => stand('cot', x, 5, 1, 2, 'north')),
       stand('drip', 1, 0, 1, 1), stand('drip', 12, 0, 1, 1), errandBoard(13, 2, 'west'), crates(9, 7, 2, 1, 'north'),
       // Past the partition: what the army took over from the stores that shut, given out for coins.
-      shelf('stores', 'food', 'one', 15, 0, 3, 1, 'south'), shelf('stores', 'medicine', 'one', 18, 0, 2, 1, 'south'), shelf('stores', 'drink', 'one', 20, 0, 2, 1, 'south'), shelf('cooler', 'fresh', 'one', 22, 0, 3, 1, 'south'),
-      shelf('rail', 'clothing', 'one', 16, 3, 3, 1, 'south'), shelf('folded', 'clothing', 'two', 20, 3, 2, 1, 'south'), shelf('shoes', 'clothing', 'three', 24, 2, 1, 3, 'west'),
+      wholeOf('stores', '货架', [shelf('stores', 'food', 'one', 15, 0, 3, 1, 'south'), shelf('stores', 'medicine', 'one', 18, 0, 2, 1, 'south'), shelf('stores', 'drink', 'one', 20, 0, 2, 1, 'south'), shelf('cooler', 'fresh', 'one', 22, 0, 3, 1, 'south')]),
+      wholeOf('clothing-all', SHELF_NAMES.clothing, [shelf('rail', 'clothing', 'one', 16, 3, 3, 1, 'south'), shelf('folded', 'clothing', 'two', 20, 3, 2, 1, 'south'), shelf('shoes', 'clothing', 'three', 24, 2, 1, 3, 'west')]),
       { ...thing('issue', 'one', 16, 6, 4, 1, 'south'), name: '物资供应处', does: 'shop' },
       { ...thing('fitting', 'one', 23, 6, 2, 2, 'west'), name: '更衣处', does: 'dress' }, thing('mirror', 'one', 24, 5, 1, 1, 'west'), pallet(21, 7, 1, 1, 'north'),
     ],

@@ -280,7 +280,7 @@ const BESIDE: readonly (readonly WearPlace[])[] = [
 ]
 /** What is worn: the player's own figure in it, each place beside its part of the body; an empty one says which it is. `drag`: what is dragged from one, or over it. Without `onPick` they only tell of themselves. */
 export function WornSlots({ play, of, worn, on, pictureOf, onPick, drag }: { play: Play; /** Whose; none: the player's own. */ of?: string; worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: Drag }) {
-  const figure = useMemo(() => play.figureIn(worn, of), [play, of, WEAR_PLACES.map((place) => worn[place]).join()])
+  const figure = useMemo(() => play.figureIn(worn, of), [play, of, play.genderOf(of), WEAR_PLACES.map((place) => worn[place]).join()])
   const [left, right] = BESIDE.map((places, side) => (
     <div key={side} className="flex w-12 flex-col justify-between gap-2">
       {places.map((place) => {

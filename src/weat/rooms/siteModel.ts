@@ -201,6 +201,22 @@ const MODELS: Record<string, Make> = {
     b.box(0.34, 0.05, 0.05, STEEL, 0, 1.78, 0, 0, 0)
     for (const x of [-0.12, 0.12]) b.box(0.11, 0.2, 0.04, '#cfe3e6', x, 1.55, 0, 0, 0)
   },
+  surgery: (b, w, d) => {
+    // On a pillar, its top in three parts; a sheet over it, what is needed on a stand at its head, and the lamp on its arm.
+    b.box(0.46, 0.05, 0.9, STEEL_DARK, 0, 0, 0, 0, 0)
+    b.box(0.24, 0.62, 0.34, STEEL, 0, 0.05, 0, 0, 0)
+    b.box(w - 0.3, 0.06, d - 0.16, STEEL, 0, 0.67, 0.02, 0, 0)
+    for (const [z, l] of [[-0.62, 0.5], [0, 0.66], [0.63, 0.5]]) b.box(w - 0.34, 0.1, l, '#2f4f52', 0, 0.73, z + 0.02, 0, 0)
+    b.box(w - 0.32, 0.03, 1.1, '#9cc3bd', 0, 0.83, 0.28, 0, 0.02)
+    b.box(0.4, 0.05, 0.26, WHITE, 0, 0.83, -0.7, 0, 0)
+    b.box(0.05, 2.1, 0.05, STEEL, -0.42, 0, -0.9, 0, 0)
+    b.beam([-0.42, 2.05, -0.9], [0, 2.05, -0.62], 0.045, STEEL)
+    b.part('tube', '#d9dcd6', 0, 1.98, -0.58, 0.2, 0.08, 0.2, 0.25)
+    b.part('tube', '#fff6dc', 0, 1.935, -0.57, 0.16, 0.03, 0.16, 0.25, 0, 0, 1.4, 0)
+    b.box(0.03, 0.92, 0.03, STEEL, 0.4, 0, -0.86, 0, 0)
+    b.box(0.3, 0.03, 0.24, STEEL, 0.33, 0.92, -0.84, 0, 0)
+    for (let i = 0; i < 4; i++) b.box(0.014, 0.012, 0.15, STEEL_DARK, 0.24 + i * 0.055, 0.95, -0.84, 0.06, 0)
+  },
   supplies: (b, w, d) => shelves(b, w, d, 1.6, 4, OLIVE, 0.8, (x, y, z) => (b.rnd() < 0.5 ? b.box(0.2, 0.2, 0.24, b.pick(['#e8e6dd', '#4d5a38', '#e8e6dd']), x, y, z) : b.tube('#b9d9de', x, y + 0.09, z, 0.05, 0.18))),
   doctor: (b, w, d) => {
     // A folding table with a cloth, instruments and a kit; and the army's doctor at its end.
