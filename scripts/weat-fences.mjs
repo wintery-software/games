@@ -127,7 +127,7 @@ const topAt = (x, z) => {
 const around = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4) * ABOUT, Math.sin((i * Math.PI) / 4) * ABOUT])
 /** How high the highest thing there is, that is no post: over what is hollow, a way under the ground, too. */
 const overAt = (x, z) => (columnAt(x, z)?.findLastIndex((cell) => cell && isMaterial(kindOf(cell)) && kindOf(cell) !== 'steel') ?? -1) + 1
-const isRoof = (x, z) => topAt(x, z) - Math.min(...around.map(([dx, dz]) => overAt(x + dx, z + dz) || Infinity)) > ROOF_LEAST
+const isRoof = (x, z) => overAt(x, z) - Math.min(...around.map(([dx, dz]) => overAt(x + dx, z + dz) || Infinity)) > ROOF_LEAST
 /** Whether what is there is the open land's, and not a house's own floor. */
 function isOutside(x, z) {
   const [column, y] = [columnAt(x, z), topAt(x, z) - 1]
