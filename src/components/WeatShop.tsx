@@ -65,7 +65,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
   const lack = !left ? '售罄' : own.coins < price ? '金币不足' : !most ? '背包已满' : null
 
   return (
-    <GlassDialogContent className={cn(PANEL, 'flex h-[min(82dvh,620px)] w-[min(94vw,920px)] flex-col landscape-phone:h-[calc(100dvh-1rem)]')}>
+    <GlassDialogContent className={cn(PANEL, 'flex h-[min(88dvh,760px)] w-[min(94vw,920px)] flex-col sm:h-[min(82dvh,620px)] landscape-phone:h-[calc(100dvh-1rem)]')}>
       <DialogHead title={placeOfId(shop.id)?.name} note={<p className={NOTE}><span className={VALUE}>{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟</span>后补货</p>}>
         <Coins n={own.coins} className="text-[15px] font-semibold" />
       </DialogHead>
