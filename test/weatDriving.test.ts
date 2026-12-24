@@ -51,7 +51,7 @@ function ride(w: World, c: Car, s: number, wheel: Wheel | ((d: Driven) => Wheel)
   const own: FromWorld[] = []
   const d: Driven = { x: c.x, y: c.y, z: c.z, facing: c.facing, tilt: c.tilt, v: c.v, steer: 0 }
   for (let i = 0; i < s * 20; i++) {
-    const hit = drive(d, c.look, typeof wheel === 'function' ? wheel(d) : wheel, powerOf(c.harm, c.fuel), 0.05, w.grid, [...w.traffic.all.values()].filter((o) => o !== c))
+    const hit = drive(d, c.look, typeof wheel === 'function' ? wheel(d) : wheel, powerOf(c.harm, c.fuel, c.look), 0.05, w.grid, [...w.traffic.all.values()].filter((o) => o !== c))
     w.hear('a', { t: 'drive', x: d.x, y: d.y, z: d.z, facing: d.facing, tilt: d.tilt, v: d.v, ...(hit.v && { hit }) })
     each?.(d)
     if (i % 2) continue
@@ -219,11 +219,11 @@ describe('how it drives', () => {
   })
   test('one with little health left, or a flat, goes slower; with no fuel, or alight, not at all', () => {
     const whole = unharmed()
-    expect(powerOf(whole, 0.5)).toBe(1)
-    expect(powerOf({ ...whole, health: CAR_HEALTH * 0.1 }, 0.5)).toBeLessThan(0.6)
-    expect(powerOf({ ...whole, flat: 1 }, 0.5)).toBeLessThan(0.6)
-    expect(powerOf(whole, 0)).toBe(0)
-    expect(powerOf({ ...whole, burnS: 2 }, 0.5)).toBe(0)
+    expect(powerOf(whole, 0.5, 0)).toBe(1)
+    expect(powerOf({ ...whole, health: CAR_HEALTH * 0.1 }, 0.5, 0)).toBeLessThan(0.6)
+    expect(powerOf({ ...whole, flat: 1 }, 0.5, 0)).toBeLessThan(0.6)
+    expect(powerOf(whole, 0, 0)).toBe(0)
+    expect(powerOf({ ...whole, burnS: 2 }, 0.5, 0)).toBe(0)
   })
   test('it stops at a house, and is the worse for it', () => {
     const { w, c, p } = scene()

@@ -10,12 +10,12 @@ import { lacking, machineOf, NO_ROOM, NOBODY_NAME, SHEEP_NAME, STOPPED, tooLong,
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { allianceChanges, type Contribution, contributionKey, dailyMost, type Gave, gaveMore, GOAL_IDS, type GoalId, type GoalPoints, type Goals, nearR, NO_POINTS, stageAt, stageSaid } from './alliance'
 import { EFFECT_KINDS, effectOf, give, isBiteDue, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans, withWeakness } from './effectKinds'
-import { addTo as addToPack, countOf, FISTS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, SPOILED, SWING, swingCost, takeOne, takesOf, weaponAt, type GearKind, type Pack, type Stack } from './gear'
+import { addTo as addToPack, countOf, FISTS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, SPOILED, STACK_N, SWING, swingCost, takeOne, takesOf, weaponAt, type GearKind, type Pack, type Stack } from './gear'
 import { isGender, type Gender } from './gender'
 import { lookFrom, type Look } from './look'
 import { freePoints, isAttribute, levelOf, POINTS_MAX, resetCost, xpAt, xpMost, type Points } from './attributes'
 import { groundOf } from './fine'
-import { bestKit, FILL_N, packWith } from './bestKit'
+import { bestKit, packWith } from './bestKit'
 import { CHUNK, chunkOf, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, isLand, packChunk, SQUARES, toText, unpackChunk } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import { carry } from './carry'
@@ -29,7 +29,7 @@ import type { Books, ShopNow } from './shopBooks'
 import type { ShopNames } from './shopNames'
 import { leftAt, type Shop, SHOPS, type Stock, stockNow } from './shops'
 import { setGunEdits, type GunEdits } from './gunEdits'
-import { type GunKind, SHOT } from './guns'
+import { GUNS, type GunKind, SHOT } from './guns'
 import { powerBounds } from './affixes'
 import { farFromBase, isInBase } from './allianceBase'
 import { Guards, SHELTER_LOST_S } from './allianceGuards'
@@ -1266,7 +1266,7 @@ export class World {
       this.letGo(p.id)
       this.placeAt(p, { x: m.x, z: m.z, y: this.grid.floorUnder(m.x, m.z, HEIGHT) })
     } else if (m.do === 'fill') {
-      for (const k of MATERIAL_KEYS) p.bag[k] = Math.max(p.bag[k] ?? 0, FILL_N)
+      for (const k of MATERIAL_KEYS) p.bag[k] = Math.max(p.bag[k] ?? 0, STACK_N)
       this.makeWhole(p)
       Object.assign(p, { bombs: BOMBS_MAX, isMoved: true })
       if (!this.rules.isBuildable) {
@@ -1614,7 +1614,7 @@ export class World {
       if (papers.length) this.news.push({ t: 'papers', slot: p.inside!.slot, papers })
     }
     this.staff.heard(p)
-    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]), ...(g.feed === 'clip' && !stack.loaded && { isClipOut: true }) })
+    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]), ...(g.recoil !== GUNS[stack.kind as GunKind].recoil && { recoil: round(g.recoil) }), ...(g.feed === 'clip' && !stack.loaded && { isClipOut: true }) })
     if (stack.left === undefined || --stack.left > 0) return this.ownNew(p)
     p.pack[p.hand] = null
     this.no(p, 'weat.no.broken', { thing: [`weat.gear.${stack.kind}`] })

@@ -151,7 +151,7 @@ test('no one gets into it, and shots destroy it: it burns, blows up, and none co
     if (c.harm.burnS || c.harm.isWreck) return
     const far = Math.hypot(c.x - p.x, c.z - p.z)
     const at = { x: p.x, y: p.y + 1.2, z: p.z }
-    w.traffic.inWay(at, (c.x - p.x) / far, (c.z - p.z) / far, 0, 50)?.hit(100, p.id)
+    w.traffic.inWay(at, (c.x - p.x) / far, (c.z - p.z) / far, 0, 50)?.hit(100, p.id, 0)
     shots++
   })
   expect(shots).toBeGreaterThan(8)
