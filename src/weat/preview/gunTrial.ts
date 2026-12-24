@@ -1,19 +1,20 @@
 // A gun tried on the lane: in the hands of one who stands at its beginning, against a board or zombies of a kind, so far
 // off; and what its shots have done.
 
-import { newStack } from '../gear'
+import { gunAt, newStack } from '../gear'
 import type { GunEdits } from '../gunEdits'
-import { type Gun, type GunKind, GUNS } from '../guns'
+import type { GunKind } from '../guns'
 import type { Zombie } from '../horde'
 import { cellOf } from '../kinds'
 import type { News } from '../net'
 import { MUZZLE_H } from '../shot'
 import type { ZombieKind } from '../zombies'
 import { GROUND_Y, LANE } from './ground'
+import { heldStack, type Scope } from './held'
 import { ALONG, LocalWorld } from './local'
 
 /** `many`: one behind another. `isComing`: they come for whoever fires; else they stand. */
-export type Trial = { gun: GunKind; target: 'board' | ZombieKind; far: number; many: number; isComing: boolean }
+export type Trial = { gun: GunKind; scope: Scope; target: 'board' | ZombieKind; far: number; many: number; isComing: boolean }
 /** Where a shot went through the plane of the board: to the right of its middle, as who fires sees it, and over the ground (m). */
 export type Hole = readonly [across: number, high: number]
 export type Tally = { fired: number; hit: number; damage: number; killed: number; /** Rounds, and seconds from the first of them, for the last kill. */ last: { rounds: number; s: number } | null; holes: readonly Hole[] }
@@ -52,13 +53,13 @@ export class GunTrial {
     this.local.heard = this.heard
   }
 
-  /** What is tried from now on; anything but the gun changed, all anew. */
+  /** What is tried from now on; anything but the gun and what is on it changed, all anew. */
   set(trial: Trial) {
     const { world, me } = this.local
     const was = this.trial
     this.trial = trial
-    if (was?.gun !== trial.gun) {
-      me.pack[0] = { ...newStack(trial.gun, 0), loaded: GUNS[trial.gun].holds }
+    if (was?.gun !== trial.gun || was.scope !== trial.scope) {
+      me.pack[0] = heldStack(trial.gun, trial.scope)
       Object.assign(me, { hand: 0, reload: null, isOwnNew: true })
     }
     if (was && was.target === trial.target && was.far === trial.far && was.many === trial.many && was.isComing === trial.isComing) return this.clear()
@@ -77,8 +78,8 @@ export class GunTrial {
   setGuns(edits: GunEdits) {
     this.local.world.setGuns(edits)
     // (What it holds may be less now.)
-    const gun = this.local.me.pack[0]
-    if (gun) (gun.loaded = GUNS[gun.kind as GunKind].holds), (this.local.me.isOwnNew = true)
+    const { me } = this.local
+    if (me.pack[0]) (me.pack[0].loaded = gunAt(me.pack, 0)!.holds), (me.isOwnNew = true)
     this.clear()
   }
   /** All as it was at first. */
@@ -99,7 +100,7 @@ export class GunTrial {
     const { trial } = this
     if (!trial) return
     // (Neither its rounds nor the gun itself come to an end.)
-    const g: Gun = GUNS[trial.gun]
+    const g = gunAt(me.pack, 0)!
     me.pack[0]!.left = g.hits
     me.xp = 0
     me.pack[1] = newStack(g.ammo, 0, Math.max(ROUNDS_N, g.holds))
