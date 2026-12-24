@@ -472,7 +472,8 @@ export class LessonPlay {
     this.last = performance.now()
     const turn = (now: number) => {
       this.raf = requestAnimationFrame(turn)
-      this.dt = Math.min(FRAME_S_MAX, (now - this.last) / 1000)
+      // (The first picture's time may be before `last`: it is when that picture was begun, and making the stage took a part of it. Back in time the zoom runs away, and the page with it.)
+      this.dt = Math.min(FRAME_S_MAX, Math.max(0, now - this.last) / 1000)
       this.last = now
       this.frame(this.dt)
     }
