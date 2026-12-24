@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { askToSignIn, useAccount } from '@/components/account'
-import { go } from '@/components/nav'
+import { go, screenOf } from '@/components/nav'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { WeatAdminGuns } from '@/components/WeatAdminGuns'
@@ -15,6 +15,13 @@ import type { GunEdits } from '@/weat/gunEdits'
 // each thing edited (worker/weatEdits.ts), under its tab: the survival guide's lines, and the guns' numbers.
 
 const TABS = ['tips', 'guns'] as const
+
+/** The game, as it was left for this page (its area too), if it was. */
+const toGame = () => {
+  const { from } = (history.state ?? {}) as { from?: string }
+  go(from && screenOf(new URL(from, location.href).pathname) === '/weat/' ? from : '/weat/')
+}
+
 /** The tab the address names (`#guns`). */
 const tabNow = () => TABS.find((t) => `#${t}` === location.hash) ?? 'tips'
 
@@ -45,20 +52,25 @@ export default function WeatAdmin() {
               history.replaceState(history.state, '', `#${to}`)
             }}
           >
-            <TabsList>
-              <TabsTrigger value="tips" className="px-3">
-                提示文案
-              </TabsTrigger>
-              <TabsTrigger value="guns" className="px-3">
-                枪械
-              </TabsTrigger>
-            </TabsList>
+            <div className="flex items-center justify-between gap-3">
+              <TabsList>
+                <TabsTrigger value="tips" className="px-3">
+                  提示文案
+                </TabsTrigger>
+                <TabsTrigger value="guns" className="px-3">
+                  枪械
+                </TabsTrigger>
+              </TabsList>
+              <Button variant="outline" onClick={toGame}>
+                返回游戏
+              </Button>
+            </div>
             {/* (Kept as the other is looked at: what is typed there and not kept yet stays.) */}
             <TabsContent value="tips" keepMounted>
               <Section<string[]> what="tips">{(kept, onStale) => <WeatAdminTips {...{ kept, onStale }} />}</Section>
             </TabsContent>
             <TabsContent value="guns" keepMounted>
-              <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale }} />}</Section>
+              <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale }} isOpen={tab === 'guns'} />}</Section>
             </TabsContent>
           </Tabs>
         )}

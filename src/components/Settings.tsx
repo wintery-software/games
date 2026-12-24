@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 
 import { askToSignIn, signOut, useAccount } from '@/components/account'
 import { Front } from '@/components/Bar'
@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch as PlainSwitch } from '@/components/ui/switch'
 import Rename from '@/components/Rename'
 import { useInstalled } from '@/components/installed'
+import { useIsAdmin } from '@/components/useIsAdmin'
 import { useScene } from '@/components/Scenes'
 import { useNav } from '@/components/useNav'
 import { useSettings } from '@/components/useSettings'
@@ -38,25 +39,6 @@ function Row({ name, label, children }: { name: ReactNode; label?: boolean; chil
       <span className="flex shrink-0 items-center gap-2">{children}</span>
     </Box>
   )
-}
-
-/** Whether the account signed in is an admin (worker/admin.ts): asked when it signs in. */
-function useIsAdmin() {
-  const id = useAccount().user?.id
-  const [isAdmin, setAdmin] = useState(false)
-  useEffect(() => {
-    setAdmin(false)
-    if (!id) return
-    let live = true
-    void fetch('/api/admin', { cache: 'no-store' })
-      .then((r) => (r.ok ? (r.json() as Promise<{ isAdmin: boolean }>) : null))
-      .then((me) => live && setAdmin(!!me?.isAdmin))
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [id])
-  return isAdmin
 }
 
 const LOOK_ITEMS = (['plain', 'glass'] as const).map((l) => ({ value: l, label: LOOK_NAME[l] }))

@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, FavouriteIcon, FlashIcon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, DashboardSquare01Icon, FavouriteIcon, FlashIcon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -26,6 +26,7 @@ import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
+import { useIsAdmin } from '@/components/useIsAdmin'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { Chat, ChatButton, useChat } from '@/components/WeatChat'
 import { Lessons } from '@/components/WeatLessons'
@@ -37,6 +38,7 @@ import { Fell } from '@/components/WeatFell'
 import { Key } from '@/components/WeatKey'
 import { GenderDialog } from '@/components/WeatGender'
 import { RefusedDialog } from '@/components/WeatRefused'
+import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
 import { Menu, type MenuEntry } from '@/components/WeatMenu'
@@ -70,11 +72,11 @@ import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
-import { type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
+import { type Fallen, NOT_PLAYED, NOTHING, type Opened, PAPER_PIN, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, GROUND, LABEL, VALUE } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import { shadowsOf } from '@/weat/stage'
@@ -169,7 +171,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, surgery: null, near: null, menu: null, drives: null, leads: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
+  const [shown, setShown] = useState<Shown>({ isNew: false, paper: null, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, surgery: null, near: null, menu: null, drives: null, leads: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
   const [slots, setSlots] = useState(() => readHotbar(localStorage.getItem(HOTBAR_KEY)))
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -235,9 +237,10 @@ function Game() {
         },
         said: (text) => notify(text),
         chat: hearChat,
-        sound: (name, far, k) => {
-          if (settingsNow().effects) playSound(name, far, k)
+        sound: (name, far, k, zone) => {
+          if (settingsNow().effects) playSound(name, far, k, zone)
         },
+        acoustics: setAcoustics,
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
         say: (words) => {
           if (settingsNow().effects) say(words)
@@ -306,6 +309,7 @@ function Game() {
       release()
       setAround(SILENT)
       playEngines([])
+      setAcoustics(null)
       hush()
       slowSounds(false)
       made.end()
@@ -409,6 +413,7 @@ function Game() {
   // (The dev panel's frame rate: upright under how a driver is led, 96 px at the most, and the team's plates, which are 44 px one from the next; held sideways over the menu at the foot.)
   const plates = Math.max(0, shown.team.members.length - 1)
   const isLed = !!shown.leads
+  const isAdmin = useIsAdmin()
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) return
     const { style } = document.documentElement
@@ -640,6 +645,8 @@ function Game() {
       footAlign={isTight ? 'under' : 'end'}
       isFootHidden={isAway}
       settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
+      // (There on a test server only: WeatAdmin.tsx.)
+      deeds={DEV_PANEL_ENABLED && isAdmin ? [{ key: 'admin', name: '管理员后台', icon: DashboardSquare01Icon, onSelect: () => go('/weat/admin/') }] : []}
       settingsOpen={{ is: isSettingsOpen, onChange: setIsSettingsOpen }}
       onCover={setIsBaseCovering}
     >
@@ -692,6 +699,11 @@ function Game() {
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
         <AtThing key={near!.id} play={play} thing={near!.id}>
           <panel.View {...panelProps} />
+        </AtThing>
+      )}
+      {play && shown.paper && !isAway && (
+        <AtThing play={play} thing={PAPER_PIN}>
+          <PaperCard paper={shown.paper} />
         </AtThing>
       )}
       {pad.sidewaysStick && sideways && (

@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
+import { askToSignIn, signOut } from '@/components/account'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 
@@ -32,7 +33,15 @@ export function Section<T>({ what, children }: { what: What; children: (kept: Ke
         </Button>
       </div>
     )
-  if (!kept.canEdit) return <p className="py-3 text-muted-foreground">此账号不是管理员</p>
+  if (!kept.canEdit)
+    return (
+      <div className="flex flex-col items-start gap-3 py-3">
+        <p className="text-muted-foreground">此账号不是管理员</p>
+        <Button variant="outline" onClick={() => void signOut().then(() => askToSignIn('/weat/admin/', () => {}))}>
+          更换账号
+        </Button>
+      </div>
+    )
   return <div key={loads}>{children(kept, () => void load())}</div>
 }
 

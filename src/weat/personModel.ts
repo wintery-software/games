@@ -2,6 +2,7 @@
 
 import { CLOTHES, type WearPlace, type Worn } from './clothes'
 import { ANKLE_H, Body, FOREARM_L, THIGH_L, UPPER_ARM_L } from './figure'
+import { isStaff, staffGeometry } from './staffModel'
 import type { Gender } from './gender'
 import { genderOf, idHash, tonesOf, type Builder } from './model'
 
@@ -30,6 +31,7 @@ function longHair(head: Builder, hair: string, h: number, isCovered: boolean) {
 }
 
 export function personGeometry(id: string, worn: Worn = {}, gender: Gender = genderOf(id)) {
+  if (isStaff(id)) return staffGeometry(id)
   const h = idHash(id)
   const [hair, ownCloth, ownTrousers] = tonesOf(id)
   const on = (place: WearPlace) => (worn[place] ? CLOTHES[worn[place]] : null)

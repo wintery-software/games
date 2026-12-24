@@ -17,6 +17,7 @@ import type { Bag } from './kinds'
 import type { Piece } from './machine'
 import type { Way } from './passage'
 import type { Quality } from './quality'
+import type { PaperInfo } from './range'
 import type { RoomAt } from './rooms'
 import type { Rest } from './spots'
 import type { TeamNow } from './teams'
@@ -107,6 +108,11 @@ export type News =
   /** (`is`: struck twice as hard; or it only bleeds, from a blow before. `isStunned`: it stands still for a moment.) */
   | { t: 'zombieHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true }
   | { t: 'zombieDied'; id: number; by: string | null }
+  /** The papers of a range (range.ts) that are now otherwise: in the room at that place. */
+  | { t: 'papers'; slot: number; papers: PaperInfo[] }
+  /** One who works in a room holds their gun on someone, for so long (s); or says something to them (staff.ts). */
+  | { t: 'aims'; id: string; s: number }
+  | { t: 'says'; id: string; what: 'putAway' | 'thanks' | 'getOut' }
   /** The zones (zones.ts) that are up now, all of them. */
   | { t: 'rises'; rises: Rises }
   | { t: 'spit'; from: [number, number, number]; to: [number, number, number]; s: number }
@@ -145,7 +151,7 @@ export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' |
 export type Mate = Sheet & { id: string }
 
 /** The room a player is in, and where on the land its door is; null: they are on the land. */
-export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
+export type Inside = { room: (RoomAt & { out: { x: number; z: number }; /** Of its range, the papers that are not as they were at first. */ papers?: PaperInfo[] }) | null }
 
 export type FromWorld =
   | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits }
@@ -227,7 +233,7 @@ export type ToWorld =
   /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use, which takes its time, and that broken off; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
   /** The gun in hand fired that way; or filled from the pack. */
-  | { t: 'shoot'; facing: number; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim }
+  | { t: 'shoot'; facing: number; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim; /** On a range: up by so much for each metre. */ rise?: number }
   | { t: 'reload' }
   /** The gun in hand held on whoever drives a car, from now on; or on no one (null). */
   | { t: 'aim'; car: number | null }

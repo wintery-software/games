@@ -6,6 +6,7 @@ import { doneOf, errandName, type Errand, type ErrandsTaken, isDue, nextRoundAt,
 import type { Pack } from './gear'
 import { isKeptIn, type StoreKind } from './home'
 import { SURGERY_COINS } from './medical'
+import { FARS_M } from './range'
 import type { Fixture, RoomPlan } from './rooms'
 import { CRATES_MOST, isWorkLeft, movedNow, PAY_CRATE, type Work } from './work'
 
@@ -35,6 +36,7 @@ const DOINGS: Record<string, readonly Doing[]> = {
   treat: [{ name: '治疗' }],
   surgery: [{ name: '性别重置手术', price: SURGERY_COINS }],
   drive: [{ name: '驾驶' }],
+  lane: [{ name: '更换靶纸' }, ...FARS_M.map((far) => ({ name: `${far} 米`, ask: { far } }))],
 }
 /** (A shop's changing room keeps nothing.) */
 const CHANGE: readonly Doing[] = [{ name: '更衣' }]

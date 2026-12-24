@@ -128,7 +128,7 @@ function Tools() {
         卡牌管理器
       </Button>
       <Button variant="outline" onClick={() => go('/weat/admin/')}>
-        Weat 后台
+        Weat 管理员后台
       </Button>
     </div>
   )

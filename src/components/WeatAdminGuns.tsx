@@ -1,13 +1,15 @@
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { RotateCcw } from 'lucide-react'
 import * as z from 'zod'
 
+import { Front } from '@/components/Bar'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type Kept, SectionHead, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
+import { WeatGunView } from '@/components/WeatGunView'
 import { GUN_DEFAULTS, GUN_FIELD_GROUPS, GUN_FIELD_KEYS, GUN_FIELDS, GUN_KINDS, type GunEdits, type GunFieldKey, gunEditsOf, gunNumberFrom, gunTextOf } from '@/weat/gunEdits'
 import { GUNS, type GunKind } from '@/weat/guns'
 
@@ -29,7 +31,8 @@ const boundsText = (field: GunFieldKey) => {
 const SCHEMA = z.object({ guns: z.object(eachGun((k) => z.object(eachField((f) => z.string().refine((text) => gunNumberFrom(k, f, text) !== null, boundsText(f)))))) })
 
 /** The guns' numbers, all in one form: one gun is shown at a time, and all are kept together. */
-export function WeatAdminGuns({ kept, onStale }: { kept: Kept<GunEdits>; onStale: () => void }) {
+export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>; onStale: () => void; /** Its tab is the one shown. */ isOpen: boolean }) {
+  const isFront = useContext(Front)
   const fields = useRef<HTMLDivElement>(null)
   const [kind, setKind] = useState<GunKind>(GUN_KINDS[0])
   const { keep, trouble, isEverKept } = useKeeping('guns', kept.version)
@@ -93,56 +96,60 @@ export function WeatAdminGuns({ kept, onStale }: { kept: Kept<GunEdits>; onStale
                     </Button>
                   ))}
                 </div>
-                <div key={kind} ref={fields} className="flex min-w-0 flex-1 flex-col gap-6">
+                <div className="flex min-w-0 flex-1 flex-col gap-4">
                   <div className="flex min-h-8 items-center justify-end gap-2">
                     <h3 className="mr-auto font-medium max-sm:sr-only">{GUNS[kind].name}</h3>
                     <Button type="button" variant="outline" disabled={!edited.includes(kind)} onClick={() => toDefault(kind)}>
                       恢复默认
                     </Button>
                   </div>
-                  {GUN_FIELD_GROUPS.map((group) => (
-                    <FieldSet key={group.name}>
-                      <FieldLegend variant="label">{group.name}</FieldLegend>
-                      <FieldGroup className="grid grid-cols-2 items-start gap-x-3 gap-y-4">
-                        {(Object.keys(group.fields) as GunFieldKey[]).map((f) => (
-                          <form.Field key={f} name={`guns.${kind}.${f}`}>
-                            {(field) => {
-                              const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                              const id = `weat-gun-${f}`
-                              const was = DEFAULT_TEXTS[kind][f]
-                              return (
-                                <Field data-invalid={isInvalid} className="gap-1.5">
-                                  <FieldLabel htmlFor={id}>{GUN_FIELDS[f].name}</FieldLabel>
-                                  <InputGroup>
-                                    <InputGroupInput
-                                      id={id}
-                                      name={field.name}
-                                      inputMode="decimal"
-                                      autoComplete="off"
-                                      aria-invalid={isInvalid}
-                                      value={field.state.value}
-                                      onBlur={field.handleBlur}
-                                      onChange={(e) => field.handleChange(e.target.value)}
-                                    />
-                                    <InputGroupAddon align="inline-end">
-                                      {GUN_FIELDS[f].unit && <InputGroupText>{GUN_FIELDS[f].unit}</InputGroupText>}
-                                      {gunNumberFrom(kind, f, field.state.value) !== GUN_DEFAULTS[kind][f] && (
-                                        <InputGroupButton size="xs" className="font-mono" aria-label={`${GUN_FIELDS[f].name}恢复默认值 ${was}`} onClick={() => field.handleChange(was)}>
-                                          <RotateCcw />
-                                          {was}
-                                        </InputGroupButton>
-                                      )}
-                                    </InputGroupAddon>
-                                  </InputGroup>
-                                  {isInvalid && <FieldError errors={field.state.meta.errors} />}
-                                </Field>
-                              )
-                            }}
-                          </form.Field>
-                        ))}
-                      </FieldGroup>
-                    </FieldSet>
-                  ))}
+                  {/* (The page is kept while the game is played: nothing of the graphics card's is.) */}
+                  {isFront && isOpen && <WeatGunView kind={kind} />}
+                  <div key={kind} ref={fields} className="mt-2 flex flex-col gap-6">
+                    {GUN_FIELD_GROUPS.map((group) => (
+                      <FieldSet key={group.name}>
+                        <FieldLegend variant="label">{group.name}</FieldLegend>
+                        <FieldGroup className="grid grid-cols-2 items-start gap-x-3 gap-y-4">
+                          {(Object.keys(group.fields) as GunFieldKey[]).map((f) => (
+                            <form.Field key={f} name={`guns.${kind}.${f}`}>
+                              {(field) => {
+                                const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                                const id = `weat-gun-${f}`
+                                const was = DEFAULT_TEXTS[kind][f]
+                                return (
+                                  <Field data-invalid={isInvalid} className="gap-1.5">
+                                    <FieldLabel htmlFor={id}>{GUN_FIELDS[f].name}</FieldLabel>
+                                    <InputGroup>
+                                      <InputGroupInput
+                                        id={id}
+                                        name={field.name}
+                                        inputMode="decimal"
+                                        autoComplete="off"
+                                        aria-invalid={isInvalid}
+                                        value={field.state.value}
+                                        onBlur={field.handleBlur}
+                                        onChange={(e) => field.handleChange(e.target.value)}
+                                      />
+                                      <InputGroupAddon align="inline-end">
+                                        {GUN_FIELDS[f].unit && <InputGroupText>{GUN_FIELDS[f].unit}</InputGroupText>}
+                                        {gunNumberFrom(kind, f, field.state.value) !== GUN_DEFAULTS[kind][f] && (
+                                          <InputGroupButton size="xs" className="font-mono" aria-label={`${GUN_FIELDS[f].name}恢复默认值 ${was}`} onClick={() => field.handleChange(was)}>
+                                            <RotateCcw />
+                                            {was}
+                                          </InputGroupButton>
+                                        )}
+                                      </InputGroupAddon>
+                                    </InputGroup>
+                                    {isInvalid && <FieldError errors={field.state.meta.errors} />}
+                                  </Field>
+                                )
+                              }}
+                            </form.Field>
+                          ))}
+                        </FieldGroup>
+                      </FieldSet>
+                    ))}
+                  </div>
                 </div>
               </div>
             </>
