@@ -30,6 +30,7 @@ export const GUN_FIELD_GROUPS = [
       pellets: own('pellets', { name: '弹丸数', min: 1, max: 30, isWhole: true }),
       through: own('through', { name: '贯穿目标数', min: 1, max: 50, isWhole: true }),
       push: own('push', { name: '击退', min: 0, max: 20 }),
+      recoil: own('recoil', { name: '后坐力', unit: '焦耳', min: 0, max: 500 }),
     },
   },
   {

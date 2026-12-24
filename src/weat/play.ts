@@ -71,6 +71,7 @@ import { LandMap, NORTH_TURN } from './map'
 import { upClear } from './names'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
+import { climbOf, shakeOf } from './recoil'
 import { clearOf, NAME_UP_PX, Overhead, OVERHEAD_R } from './overhead'
 import { homeFloorOf, Ride } from './ride'
 import { Film, turnFor, type Shot } from './replay'
@@ -554,8 +555,6 @@ function glide(m: Mover, dt: number) {
 function drawnUnder(m: Mover, at: { x: number; y: number; z: number; facing: number } | null) {
   if (at) Object.assign(m, at, { tx: at.x, ty: at.y, tz: at.z, tf: at.facing, leftS: 0 })
 }
-/** How hard a gun kicks (1: a rifle's kick). */
-const kickOf = (g: Gun) => Math.min(1.5, 0.4 + (g.damage * g.pellets) / 235)
 /** How hard a blow of so much damage throws a body about (1: a good one). */
 const joltOf = (damage: number) => Math.min(1.5, 0.35 + damage / 45)
 
@@ -3802,7 +3801,7 @@ export class Play {
     this.facedUntil = now + FACE_MS * 2
     this.sendMe()
     this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(isHeld && { isHeld }), ...(aim ? { aim } : rise && { rise: +rise.toFixed(4) }) })
-    me.model?.userData.motion.shoot(SHOT_S, kickOf(g))
+    me.model?.userData.motion.shoot(SHOT_S, climbOf(g))
   }
   /** What a gun is fired at with no point, nor anyone near; null: the way they face. */
   mainAim: { x: number; z: number } | null = null
@@ -3969,7 +3968,7 @@ export class Play {
     const p = isMe ? this.me! : this.players.get(n.id)
     if (!p) return
     const g = gearOf(n.kind) as Gun
-    if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, kickOf(g))
+    if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, climbOf(g))
     // (Held against a wall, its muzzle is no farther out than that.)
     const out = Math.min(muzzleOf(n.kind, g.isLong), ...n.ends.map(([x, , z]) => Math.hypot(x - p.x, z - p.z)))
     this.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends, MUZZLE_V[n.kind])
@@ -3981,7 +3980,7 @@ export class Play {
     this.acts.set(n.id, { kind: n.kind, isFired: true, due: was?.isFired && sounds.cycle ? [...was.due, ...due] : due })
     this.bullets(n, { x: p.x + Math.sin(n.facing) * out, y: p.y + MUZZLE_H, z: p.z + Math.cos(n.facing) * out }, isMe)
     if (n.isClipOut) this.sound('clip-ping', p.x, p.y, p.z, 1, n.id, p, CLIP_OUT_S)
-    if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
+    if (isMe) this.stage.recoil(n.facing, shakeOf(g))
   }
   /** How the ground is now: how much of it is white, and how hard it rains. */
   private underfoot = { white: 0, rain: 0 }
