@@ -43,6 +43,8 @@ export class GunTrial {
   /** What the shot about to be told of has done; and of the kill to come, its rounds, and when the first was fired. */
   private done = { struck: 0, killed: 0 }
   private toward = NOT_BEGUN
+  /** So many stand there as the next shot is fired. */
+  private standing = 0
 
   constructor(private onTally: (t: Tally) => void, rnd?: () => number) {
     this.local = new LocalWorld(rnd)
@@ -135,15 +137,19 @@ export class GunTrial {
         t = { ...t, damage: t.damage + n.damage }
       } else if (n.t === 'zombieDied' && n.by === me.id) {
         this.done.killed++
+        this.standing--
       } else if (n.t === 'shoots' && n.id === me.id) {
         const { struck, killed } = this.done
         this.done = { struck: 0, killed: 0 }
+        // (One at nobody, as the next is still to come, tells nothing of the gun.)
+        if (this.boardX === null && this.standing + killed <= 0) continue
         const { rounds, from } = (this.toward = this.toward.rounds ? { ...this.toward, rounds: this.toward.rounds + 1 } : { rounds: 1, from: world.time })
         const holes = this.boardX === null ? [] : n.ends.flatMap(([x, y, z]): Hole[] => (Math.abs(x - this.boardX!) < 0.2 ? [[z - LANE.z, y - GROUND_Y]] : []))
         t = { ...t, fired: t.fired + 1, hit: t.hit + (struck || holes.length ? 1 : 0), killed: t.killed + killed, holes: [...t.holes, ...holes].slice(-HOLES_MOST), ...(killed && { last: { rounds, s: world.time - from } }) }
         if (killed) this.toward = NOT_BEGUN
       }
     }
+    this.standing = this.places.filter((p) => p.zombie && world.horde.all.has(p.zombie.id)).length
     if (t !== this.tally) this.onTally((this.tally = t))
   }
 }

@@ -57,7 +57,7 @@ const useEdits = () => {
 const NO_EDITS: GunEdits = {}
 /** (With all of the game's code.) */
 const WeatGunTrial = lazy(() => import('@/components/WeatGunTrial'))
-const PICTURE = 'relative h-56 shrink-0 max-@2xl:sticky max-@2xl:top-0 max-@2xl:z-10 @2xl:h-80 landscape-phone:h-44 landscape-phone:@2xl:h-44'
+const PICTURE = 'relative h-56 bg-background @max-2xl:sticky @max-2xl:top-0 @max-2xl:z-10 @2xl:h-80 landscape-phone:h-44 landscape-phone:@2xl:h-44'
 const FORM = 'weat-guns'
 
 /** The guns' numbers, all in one form: one gun is shown at a time, and all are kept together. */

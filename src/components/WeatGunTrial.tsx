@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { cn } from 'cn'
 import { Crosshair, House, Repeat, RotateCw, Volume2, VolumeX } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -115,13 +116,20 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
                 </>
               )}
             </dl>
-            {set.target === 'board' && <Target holes={tally.holes} spreadM={2 * far * Math.tan((spread * Math.PI) / 180)} />}
+            {set.target === 'board' && <Target className={isWhole || !isAtTarget ? 'left-1/2 -translate-x-1/2' : 'right-2'} holes={tally.holes} spreadM={2 * far * Math.tan((spread * Math.PI) / 180)} />}
           </WeatPreview>
         )}
-        <ToggleGroup value={[isModel ? 'model' : 'trial']} onValueChange={([v]) => v && setIsModel(v === 'model')} spacing={0} variant="outline" size="sm" aria-label="预览内容" className="absolute right-2 bottom-2 bg-background/75">
-          <ToggleGroupItem value="trial">试射</ToggleGroupItem>
-          <ToggleGroupItem value="model">模型</ToggleGroupItem>
-        </ToggleGroup>
+        <div className="absolute right-2 bottom-2 flex gap-2">
+          {!isModel && (
+            <Toggle size="sm" variant="outline" className="bg-background/75" pressed={isLoud} onPressedChange={setIsLoud} aria-label="声音" title="声音">
+              {isLoud ? <Volume2 /> : <VolumeX />}
+            </Toggle>
+          )}
+          <ToggleGroup value={[isModel ? 'model' : 'trial']} onValueChange={([v]) => v && setIsModel(v === 'model')} spacing={0} variant="outline" size="sm" aria-label="预览内容" className="bg-background/75">
+            <ToggleGroupItem value="trial">试射</ToggleGroupItem>
+            <ToggleGroupItem value="model">模型</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
         {!isModel && !isWhole && (
           <ToggleGroup value={[isAtTarget ? 'target' : 'gun']} onValueChange={([v]) => v && setIsAtTarget(v === 'target')} spacing={0} variant="outline" size="sm" aria-label="镜头" className="absolute bottom-2 left-2 bg-background/75">
             <ToggleGroupItem value="gun">枪手</ToggleGroupItem>
@@ -160,9 +168,6 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
             <Button type="button" variant="ghost" size="icon" className="ml-auto" disabled={!play} aria-label="归位" title="归位" onClick={() => trial.again()}>
               <House />
             </Button>
-            <Toggle pressed={isLoud} onPressedChange={setIsLoud} aria-label="声音" title="声音">
-              {isLoud ? <Volume2 /> : <VolumeX />}
-            </Toggle>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -201,6 +206,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
       </Card>
       <Part
         name="对比"
+        className="@max-2xl:order-1"
         action={
           <Select items={againsts} value={against} onValueChange={(to) => to && setAgainst(to as typeof against)}>
             <SelectTrigger aria-label="对比对象" className="min-w-32">
@@ -239,11 +245,14 @@ const Told = ({ name, value }: { name: ReactNode; value: ReactNode }) => (
   </div>
 )
 
+const SEEN_H = 1.9
 /** The board as who fires sees it, with where each shot went, a figure as tall and as wide as one is to a shot, and how far shots may stray. */
-function Target({ holes, spreadM }: { holes: Tally['holes']; spreadM: number }) {
-  const { w, h } = BOARD
+function Target({ holes, spreadM, className }: { holes: Tally['holes']; spreadM: number; className: string }) {
+  // (No more of the board than there is something on.)
+  const h = Math.min(BOARD.h, Math.max(SEEN_H, AIM_H + spreadM / 2 + 0.1))
+  const w = Math.min(BOARD.w, h * 1.3)
   return (
-    <figure className="pointer-events-none absolute top-2 right-2 w-32 rounded-lg bg-background/75 p-1.5 text-xs">
+    <figure className={cn('pointer-events-none absolute top-2 w-32 rounded-lg bg-background/75 p-1.5 text-xs landscape-phone:w-24', className)}>
       <svg viewBox={`${-w / 2} ${-h} ${w} ${h}`} className="block w-full overflow-hidden rounded-sm bg-foreground/10" role="img" aria-label={`弹着点 ${holes.length} 处`}>
         <g className="fill-foreground/25">
           <rect x={-0.2} y={-0.85} width={0.4} height={0.85} />
@@ -252,10 +261,10 @@ function Target({ holes, spreadM }: { holes: Tally['holes']; spreadM: number }) 
         </g>
         <circle cx={0} cy={-AIM_H} r={spreadM / 2} fill="none" className="stroke-muted-foreground" strokeWidth={0.03} strokeDasharray="0.12 0.1" />
         {holes.map(([across, high], i) => (
-          <circle key={i} cx={across} cy={-high} r={0.055} className="fill-chosen" />
+          <circle key={i} cx={across} cy={-high} r={0.045} className="fill-chosen" />
         ))}
       </svg>
-      <figcaption className="mt-1 flex justify-between gap-2">
+      <figcaption className="mt-1 flex flex-wrap justify-between gap-x-2">
         <span className="text-muted-foreground">散布直径</span>
         <span>
           <span className="font-mono">{fixed(spreadM, 2)}</span> 米
