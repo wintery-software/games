@@ -16,7 +16,6 @@ export default {
     onlyClothes: '{store} only holds clothes',
     noFood: 'No food in your backpack',
     noClothes: 'No clothes in your backpack',
-    rested: 'You are already rested',
     broken: '{thing} broke',
     tableTaken: 'The operating table is in use',
     staffRefuses: 'The clerk refuses to serve you',

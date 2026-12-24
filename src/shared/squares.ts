@@ -43,3 +43,10 @@ export function ringPath(n: number, thick: number) {
   }
   return path
 }
+
+/** A stroke across that disc from its upper left to its lower right, three squares of each row. */
+export function slashPath(n: number) {
+  let path = ''
+  for (let y = 0; y < n; y++) if (Math.SQRT2 * Math.abs(y + 0.5 - n / 2) < n / 2 - 1) path += `M${y - 1} ${y}h3v1h-3z`
+  return path
+}
