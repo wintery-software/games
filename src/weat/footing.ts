@@ -8,6 +8,7 @@ import { isCube, isTiledSlab, toneOf } from './kinds'
 import type { Land } from './land'
 import { hasModel } from './model'
 import { deepAt, type Scar } from './scar'
+import { PLAYER_R } from './walk'
 
 type Place = { x: number; y: number; z: number }
 /** What moves over the land, and how high it is drawn now (not told: not drawn yet). */
@@ -53,9 +54,8 @@ export class Footing {
     this.kept.set(c, slopes)
     return slopes
   }
-  /** The ground nearest to a height: where the cells have it (`top`), and where it is drawn (`at`); null: none near. */
-  under(x: number, y: number, z: number): { top: number; at: number } | null {
-    const [i, k] = [Math.floor(x), Math.floor(z)]
+  /** The top of the ground's cells nearest to a height; null: none near. */
+  private topNear(i: number, y: number, k: number) {
     if (!isLand(i, k)) return null
     let top: number | null = null
     let above = this.grid.get(i, Math.min(HEIGHT - 1, Math.ceil(y + UP)), k)
@@ -67,6 +67,12 @@ export class Footing {
       const here = up + (isTiledSlab(cell) ? 0.5 : 1)
       if (here <= y + UP && here >= y - DOWN && (top === null || Math.abs(here - y) < Math.abs(top - y))) top = here
     }
+    return top
+  }
+  /** The ground nearest to a height: where the cells have it (`top`), and where it is drawn (`at`); null: none near. */
+  under(x: number, y: number, z: number): { top: number; at: number } | null {
+    const [i, k] = [Math.floor(x), Math.floor(z)]
+    const top = this.topNear(i, y, k)
     if (top === null) return null
     const c = chunkOf(i, k)
     const [x0, z0] = cornerOf(c)
@@ -87,7 +93,7 @@ export class Footing {
   stand(p: Stood, dt: number, isUp?: boolean) {
     const on = this.under(p.x, p.y, p.z)
     const isOnThing = !!on && Math.abs(this.grid.solidUnder(p.x - 0.2, p.z - 0.2, p.x + 0.2, p.z + 0.2, p.y + 0.05) - p.y) < 0.06
-    const isHeld = !!on && !isUp && !isOnThing && Math.abs(p.y - on.at) < (isUp === false ? HELD_BY_SURELY : HELD_BY)
+    const isHeld = !!on && !isUp && !isOnThing && (Math.abs(p.y - on.at) < (isUp === false ? HELD_BY_SURELY : HELD_BY) || this.isStepping(p, on.at))
     const lift = on ? on.at - on.top : 0
     const was = p.drawnY
     if (was === undefined || Math.abs(was - p.y) > FAR) p.drawnY = isHeld ? on.at : p.y + lift
@@ -95,6 +101,16 @@ export class Footing {
     else p.drawnY = p.y + this.eased(p, lift, dt)
     this.lifts.set(p, p.drawnY - p.y)
     return p.drawnY
+  }
+  /** Whether they are up on the next step of a steep slope already, with their middle not over it yet. */
+  private isStepping(p: Stood, at: number) {
+    if (p.y < at) return false
+    for (const dx of [-PLAYER_R, PLAYER_R])
+      for (const dz of [-PLAYER_R, PLAYER_R]) {
+        const top = this.topNear(Math.floor(p.x + dx), p.y, Math.floor(p.z + dz))
+        if (top !== null && p.y <= top + 0.06) return true
+      }
+    return false
   }
   /** How much higher than they are those in the air, or on something, are drawn: as much as they were on the ground, and less and less. */
   private lifts = new WeakMap<Stood, number>()
