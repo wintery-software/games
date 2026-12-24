@@ -7,10 +7,12 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { WeatAdminMarket } from '@/components/WeatAdminMarket'
 import { NotAdmin, NotLoaded, SectionHead, type Trouble, useAskBeforeLeaving } from '@/components/WeatAdminSection'
 import { type EconomyChange, economyFrom, type EconomyItem, type EconomyKept, EVERYWHERE, setEconomy } from '@/weat/economy'
 import { ECONOMY_PLACES, economyTextOf, economyValueFrom, fieldOf, isTerm, itemsAt } from '@/weat/economyFields'
 import type { GearKind } from '@/weat/gear'
+import { FOLLOWED } from '@/weat/market'
 import { gearName, kindName, placeName } from '@/weat/say'
 import { boxOf, SHELVES, shelfOf, shopOf, usualPriceAt } from '@/weat/shops'
 
@@ -21,9 +23,12 @@ type Key = `${string}/${EconomyItem}`
 type Texts = Record<Key, string>
 const keyOf = (place: string, item: EconomyItem): Key => `${place}/${item}`
 const ALL = ECONOMY_PLACES.flatMap((place) => itemsAt(place).map((item) => ({ place, item, key: keyOf(place, item) })))
-const HERE = Object.fromEntries(ECONOMY_PLACES.map((place) => [place, ALL.filter((a) => a.place === place)]))
+/** Beside the places: which of the prices follow the real ones (WeatAdminMarket.tsx). */
+const MARKET = 'market'
+const PANES = [...ECONOMY_PLACES, MARKET]
+const HERE = Object.fromEntries(PANES.map((place) => [place, ALL.filter((a) => a.place === place)]))
 
-const whereName = (place: string) => (place === EVERYWHERE ? '通用价格' : placeName(place))
+const whereName = (pane: string) => (pane === MARKET ? '实际物价' : pane === EVERYWHERE ? '通用价格' : placeName(pane))
 const nameOf = (item: EconomyItem) => (isTerm(item) ? fieldOf(item).name! : gearName(item) + (boxOf(item) > 1 ? ` ×${boxOf(item)}` : ''))
 /** What is set in a place, in groups: a shop's terms, then what it sells, by the shelves. */
 const groupsAt = (place: string) =>
@@ -45,6 +50,7 @@ export function WeatAdminEconomy() {
   const [kept, setKept] = useState<{ values: Values; canEdit: boolean } | 'failed' | null>(null)
   // (Loaded again, the form is made anew.)
   const [loads, setLoads] = useState(0)
+  const [pane, setPane] = useState(EVERYWHERE)
   const load = useCallback(async () => {
     const res = await fetch('/api/weat/economy', { cache: 'no-store' }).catch(() => null)
     if (!res?.ok) return setKept('failed')
@@ -57,12 +63,11 @@ export function WeatAdminEconomy() {
   useEffect(() => void load(), [load])
   if (!kept) return null
   if (kept === 'failed') return <NotLoaded onAgain={() => void load()} />
-  return kept.canEdit ? <EconomyForm key={loads} values={kept.values} onStale={() => void load()} /> : <NotAdmin />
+  return kept.canEdit ? <EconomyForm key={loads} values={kept.values} {...{ pane, setPane }} onStale={() => void load()} /> : <NotAdmin />
 }
 
-function EconomyForm({ values, onStale }: { values: Values; onStale: () => void }) {
+function EconomyForm({ values, pane, setPane, onStale }: { values: Values; pane: string; setPane: (pane: string) => void; onStale: () => void }) {
   const fields = useRef<HTMLDivElement>(null)
-  const [place, setPlace] = useState(EVERYWHERE)
   const [trouble, setTrouble] = useState<Trouble>(null)
   /** As they are on the server. */
   const [now, setNow] = useState(values)
@@ -76,7 +81,7 @@ function EconomyForm({ values, onStale }: { values: Values; onStale: () => void 
     onSubmitInvalid: ({ value }) => {
       // (What is wrong may be of a place that is not shown.)
       const wrong = changesIn(value.texts).filter((c) => c.value === undefined)
-      if (!wrong.some((c) => c.place === place)) setPlace(wrong[0]?.place ?? place)
+      if (!wrong.some((c) => c.place === pane)) setPane(wrong[0]?.place ?? pane)
       setTimeout(() => fields.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus())
     },
     onSubmit: async ({ value, formApi }) => {
@@ -93,7 +98,7 @@ function EconomyForm({ values, onStale }: { values: Values; onStale: () => void 
     },
   })
   useAskBeforeLeaving(form)
-  const shop = shopOf(place)
+  const shop = shopOf(pane)
   return (
     <form
       noValidate
@@ -108,18 +113,18 @@ function EconomyForm({ values, onStale }: { values: Values; onStale: () => void 
           const mark = (p: string) => changes.some((c) => c.place === p) && <span className="my-auto ml-auto size-1.5 shrink-0 rounded-full bg-primary" role="img" aria-label="已修改" />
           return (
             <>
-              <SectionHead name="价格" count={HERE[place].length} {...{ trouble, onStale }}>
+              <SectionHead name="价格" count={pane === MARKET ? Object.keys(FOLLOWED).length : HERE[pane].length} {...{ trouble, onStale }}>
                 <Button type="submit" disabled={isBusy || isKept}>
                   保存
                 </Button>
               </SectionHead>
               <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
-                <Select items={ECONOMY_PLACES.map((p) => ({ value: p, label: whereName(p) }))} value={place} onValueChange={(p) => p !== null && setPlace(p)}>
+                <Select items={PANES.map((p) => ({ value: p, label: whereName(p) }))} value={pane} onValueChange={(p) => p !== null && setPane(p)}>
                   <SelectTrigger aria-label="适用范围" className="w-full sm:hidden">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {ECONOMY_PLACES.map((p) => (
+                    {PANES.map((p) => (
                       <SelectItem key={p} value={p}>
                         {whereName(p)}
                         {mark(p)}
@@ -127,16 +132,17 @@ function EconomyForm({ values, onStale }: { values: Values; onStale: () => void 
                     ))}
                   </SelectContent>
                 </Select>
-                <div className="hidden w-56 shrink-0 flex-col gap-0.5 self-start sm:flex">
-                  {ECONOMY_PLACES.map((p) => (
-                    <Button key={p} type="button" variant={p === place ? 'secondary' : 'ghost'} aria-pressed={p === place} className="w-full justify-start" onClick={() => setPlace(p)}>
+                <div className="hidden w-56 shrink-0 flex-col gap-0.5 self-start sm:sticky sm:top-15 sm:flex">
+                  {PANES.map((p) => (
+                    <Button key={p} type="button" variant={p === pane ? 'secondary' : 'ghost'} aria-pressed={p === pane} className="w-full justify-start" onClick={() => setPane(p)}>
                       <span className="truncate">{whereName(p)}</span>
                       {mark(p)}
                     </Button>
                   ))}
                 </div>
-                <div key={place} ref={fields} className="flex min-w-0 flex-1 flex-col gap-6">
-                  {groupsAt(place).map((group) => (
+                <div key={pane} ref={fields} className="flex min-w-0 flex-1 flex-col gap-6">
+                  {pane === MARKET && <WeatAdminMarket onTaken={() => isKept && onStale()} />}
+                  {groupsAt(pane).map((group) => (
                     <FieldSet key={group.name}>
                       <FieldLegend variant="label">{group.name}</FieldLegend>
                       <FieldGroup className="grid grid-cols-2 items-start gap-x-3 gap-y-4">

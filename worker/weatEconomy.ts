@@ -45,12 +45,24 @@ const MAY = `SELECT 1 FROM asked WHERE NOT EXISTS (
     OR (json ->> 'by' = '${SYSTEM_ID}' AND e.is_held)
     OR (NOT json ->> 'isAll' AND s.owner_id IS NOT json ->> 'by'))`
 
-/** Makes all of the changes, or none; whether they were. `isAll`: whoever makes them may set any, not only what is their shop's. */
-export async function changeEconomy(db: D1Database, by: string, isAll: boolean, changes: readonly EconomyChange[]): Promise<boolean> {
+/**
+ * Makes all of the changes, or none; whether they were. `isAll`: whoever makes them may set any, not only what is their
+ * shop's. `isHeld`: they are then not for `system` to change. `why`: what the log tells before them. `also`: what else is
+ * so once they are made, in the same transaction, given the query that finds something only if they are, and its argument.
+ */
+export async function changeEconomy(
+  db: D1Database,
+  by: string,
+  isAll: boolean,
+  changes: readonly EconomyChange[],
+  { isHeld = by !== SYSTEM_ID, why = '', also }: { isHeld?: boolean; why?: string; also?: (isMade: string, asked: string) => D1PreparedStatement } = {},
+): Promise<boolean> {
   const asked = JSON.stringify({ by, isAll, changes })
   const at = Date.now()
-  const [, { results }] = await db.batch([
-    logIf(db, { by, task: 'economy', detail: told(changes), at }, `WITH ${ASKED} ${MAY}`, asked),
+  const isMade = `WITH ${ASKED} ${MAY}`
+  const done = await db.batch([
+    logIf(db, { by, task: 'economy', detail: why + told(changes), at }, isMade, asked),
+    ...(also ? [also(isMade, asked)] : []),
     db
       .prepare(
         `WITH ${ASKED}
@@ -59,9 +71,9 @@ export async function changeEconomy(db: D1Database, by: string, isAll: boolean, 
          ON CONFLICT (place, item) DO UPDATE SET value = excluded.value, is_held = excluded.is_held, set_by = excluded.set_by, set_at = excluded.set_at
          RETURNING item`,
       )
-      .bind(asked, by === SYSTEM_ID ? 0 : 1, by, at),
+      .bind(asked, isHeld ? 1 : 0, by, at),
   ])
-  return results.length > 0
+  return done.at(-1)!.results.length > 0
 }
 
 const CHANGES_MOST = 1000
@@ -73,9 +85,12 @@ function changesOf(v: unknown): EconomyChange[] | null {
   return new Set(changes.map((c) => `${c.place}/${c.item}`)).size === changes.length ? changes : null
 }
 
-type Env = AdminEnv & { WEAT_AREAS: DurableObjectNamespace<WeatArea> }
+export type EconomyEnv = AdminEnv & { WEAT_AREAS: DurableObjectNamespace<WeatArea> }
+/** The world hears of what was changed. (Changed it is, whatever comes of this.) */
+export const tellEconomy = (env: EconomyEnv) => env.WEAT_AREAS.getByName(FIRST_AREA).economyChanged().catch((e) => console.warn('economy:', e))
+
 /** The answer to `request`, or null if it is not about this. */
-export async function handleWeatEconomy(request: Request, env: Env, by: User | typeof SYSTEM_ID): Promise<Response | null> {
+export async function handleWeatEconomy(request: Request, env: EconomyEnv, by: User | typeof SYSTEM_ID): Promise<Response | null> {
   if (new URL(request.url).pathname !== '/api/weat/economy') return null
   const isAll = by === SYSTEM_ID || (await isAdmin(env, by))
   if (request.method === 'GET') {
@@ -93,7 +108,6 @@ export async function handleWeatEconomy(request: Request, env: Env, by: User | t
     if (!changes.every((c) => fieldOf(c.item as EconomyItem).mayOwn && results.some((s) => s.id === c.place))) return Response.json({ error: 'owner' }, { status: 403 })
   }
   if (!(await changeEconomy(env.DB, id, isAll, changes))) return Response.json({ error: 'changed' }, { status: 409 })
-  // (Made they are, whatever comes of this.)
-  await env.WEAT_AREAS.getByName(FIRST_AREA).economyChanged().catch((e) => console.warn('economy:', e))
+  await tellEconomy(env)
   return Response.json({ ok: true })
 }

@@ -9,6 +9,7 @@ export const TASKS = {
   guns: '编辑枪械',
   luck: '设定运气',
   economy: '调整价格',
+  market: '跟随物价',
   gift: '赠送物品',
 } as const
 export type Task = keyof typeof TASKS
