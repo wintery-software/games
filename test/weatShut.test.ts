@@ -5,6 +5,7 @@
 import { expect, test } from 'vitest'
 
 import { doorsOf, outOf } from '@/weat/doors'
+import { wayDowntown } from '@/weat/downtown'
 import { type Runner, World } from '@/weat/game'
 import { newStack } from '@/weat/gear'
 import { Grid, HEIGHT, isLand, LAND_FROM, LAND_TO } from '@/weat/grid'
@@ -37,6 +38,9 @@ test('no one gets into a building on the land itself, and every door with a room
   }
   const { x, z } = land.birthplace
   come(x, grid.floorUnder(x, z, HEIGHT), z)
+  // (Downtown there is no way to from there: one comes in at its streets.)
+  const [dx, dz] = land.roads[wayDowntown(land.roads)!]
+  come(dx + 0.5, grid.floorUnder(dx + 0.5, dz + 0.5, HEIGHT), dz + 0.5)
   while (next.length) {
     const at = next.pop()!
     const [x, y, z] = placeOf(at)

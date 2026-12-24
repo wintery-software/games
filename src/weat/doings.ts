@@ -24,6 +24,8 @@ const DOINGS: Record<string, readonly Doing[]> = {
   // (Only to be seen: the page does it by itself, bathing.ts.)
   bathe: [{ name: '洗澡' }],
   shop: [{ name: '购物' }],
+  // (What there is on it is each player's own: `errandDoings`.)
+  errand: [{ name: '查看' }],
   search: [{ name: '搜索' }],
   treat: [{ name: '治疗' }],
   drive: [{ name: '驾驶' }],

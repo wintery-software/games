@@ -41,12 +41,12 @@ const SUPPLIES: Goods = [['bandage', 3], ['painkiller', 2], ['splint', 2], ['ant
 const ARMS: Goods = [['pistolRounds', 20], ['shells', 10], ['magnumRounds', 12], ['baton', 1], ['bat', 1], ['crowbar', 1], ['wrench', 1]]
 
 const NEAR_GATEWAY: readonly SpotId[] = ['mcdonalds', 'caltrain', 'bank', 'att', 'costco', 'lexus', 'police']
-/** The boards, each by its place (rooms/all.ts): what is asked for there, where one is sent, and to which others things are taken. */
+/** The boards, each by its place (rooms/all.ts): what is asked for there, where one is sent, and to which others things are taken. (Downtown there is no way from to any other: grid.ts `isJoined`.) */
 const BOARDS: Record<string, { goods: Goods; spots: readonly SpotId[]; to: readonly string[] }> = {
   aid: { goods: SUPPLIES, spots: NEAR_GATEWAY, to: ['costco-gas', 'reeds'] },
   'costco-gas': { goods: SUPPLIES, spots: NEAR_GATEWAY, to: ['aid', 'reeds'] },
   reeds: { goods: ARMS, spots: [], to: ['aid', 'costco-gas'] },
-  'aid-downtown': { goods: SUPPLIES, spots: ['postOffice', 'pedro', 'cityHall', 'cathedral', 'deAnza', 'plaza'], to: ['aid', 'costco-gas'] },
+  'aid-downtown': { goods: SUPPLIES, spots: ['postOffice', 'pedro', 'cityHall', 'cathedral', 'deAnza', 'plaza'], to: [] },
 }
 export const BOARD_IDS = Object.keys(BOARDS)
 export const boardAt = (id: string): At => placeOfId(id)!.doors![0]
@@ -88,17 +88,19 @@ function payOf(board: string, task: Task) {
 }
 const seedOf = (text: string) => [...text].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 11)
 
-/** What a board has for a player in a half hour: something to gather, somewhere to go, something to take elsewhere. */
+/** What a board has for a player in a half hour: something to gather, somewhere to go, something to take elsewhere; or, with nowhere to take it, somewhere else to go. */
 export function offersOf(board: string, player: string, round: number): Offer[] {
   const { goods, spots, to } = BOARDS[board]
   const seed = seedOf(`${board}/${player}`)
   const draw = <T,>(all: readonly T[], i: number) => all[Math.min(all.length - 1, Math.floor(hash(seed + i, round) * all.length))]
   const [kind, n] = draw(goods, 1)
   const spot = spots.length ? draw(spots, 2) : null
+  const isClear = hash(seed + 3, round) < 0.5
+  const sent = (spot: SpotId, isClear: boolean): Task => (isClear ? { is: 'clear', spot, n: CLEAR_N } : { is: 'scout', spot, n: 1 })
   const tasks: Task[] = [
     { is: 'gather', kind, n },
-    ...(spot ? [hash(seed + 3, round) < 0.5 ? ({ is: 'clear', spot, n: CLEAR_N } as const) : ({ is: 'scout', spot, n: 1 } as const)] : []),
-    { is: 'carry', to: draw(to, 4), n: 1 },
+    ...(spot ? [sent(spot, isClear)] : []),
+    to.length ? { is: 'carry', to: draw(to, 4), n: 1 } : sent(draw(spots.filter((s) => s !== spot), 4), !isClear),
   ]
   return tasks.map((task, i) => ({ ...task, id: `${round}/${board}/${i}`, board, pay: payOf(board, task) }))
 }

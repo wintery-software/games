@@ -4,7 +4,7 @@ import { afterKill, afterWay, errandAct, wayBack } from '@/weat/errandActs'
 import { BOARD_IDS, boardAt, doneOf, type Errand, ERRANDS_EVERY_MS, ERRANDS_MOST, endOf, offersOf, openOffers, roundOf, spotOf, SPOTS, type SpotId } from '@/weat/errands'
 import { World, type Player } from '@/weat/game'
 import { type GearKind, newStack, PACK_SLOTS } from '@/weat/gear'
-import { Grid, HEIGHT } from '@/weat/grid'
+import { Grid, HEIGHT, isJoined } from '@/weat/grid'
 import { Indoors } from '@/weat/indoors'
 import { parkPlanes } from '@/weat/parkPlanes'
 import { reachableNear } from '@/weat/rising'
@@ -52,6 +52,13 @@ describe('what a board has', () => {
       expect(o.pay, o.kind).toBeLessThan(cheapest * o.n)
     }
   })
+})
+
+test('no one is sent where there is no way to', () => {
+  for (const o of EVERY.flat()) {
+    if (o.is === 'gather') continue
+    expect(isJoined(boardAt(o.board), o.is === 'carry' ? boardAt(o.to) : spotOf(o.spot)), o.id).toBe(true)
+  }
 })
 
 describe('at the board', () => {
