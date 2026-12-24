@@ -147,7 +147,7 @@ const UserTable = ({ users }: { users: readonly UserRow[] }) => (
     </TableHeader>
     <TableBody>
       {users.map((u) => (
-        <TableRow key={u.id} className={cn(STACKED, 'cursor-pointer align-middle max-md:gap-y-1')} onClick={() => openPage(`users/${u.id}`)}>
+        <TableRow key={u.id} data-pressable="" className={cn(STACKED, 'align-middle max-md:gap-y-1')} onClick={() => openPage(`users/${u.id}`)}>
           <TableCell className="pl-0 max-md:mr-auto max-md:min-w-0">
             <button type="button" className="flex max-w-60 min-w-0 flex-col rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
               <span className="max-w-full truncate font-medium">{u.name}</span>

@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { Edit } from '@/components/WeatAdminDraft'
 import { Backs, Changed, Part } from '@/components/WeatAdminParts'
 import { type Kept, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
-import { type Translating, WeatAdminTranslation } from '@/components/WeatAdminTranslation'
+import { type Translating, TRANSLATION_STATES, TranslationBadge, type TranslationState, WeatAdminTranslation } from '@/components/WeatAdminTranslation'
 import { ALL_LOCALES, type Locale, LOCALES, SOURCE_LOCALE } from '@/i18n/locales'
 import { PLACE_NAMES, type Place } from '@/weat/auditText'
 import { type EditedTips, isSameTip, isTip, OTHER_LOCALES, type OtherLocale, PAGE_TIPS, pageTipOf, type Said, type SourceTip, TIP_MAX, TIPS_MAX } from '@/weat/tips'
@@ -66,17 +66,13 @@ const afterKeeping = (rows: Rows, sent: Rows): Rows =>
     })
   })
 
-type State = 'said' | 'waiting' | 'failed' | 'alone'
 /** What another language has is its own, or translated from the Chinese. */
 type Origin = 'own' | 'synced'
-type Shown = State | Origin | 'all' | 'gone'
+type Shown = TranslationState | Origin | 'all' | 'gone'
 const SHOWS: Record<'source' | 'other', readonly { value: Shown; label: string }[]> = {
   source: [
     { value: 'all', label: '全部状态' },
-    { value: 'said', label: '已翻译' },
-    { value: 'waiting', label: '待翻译' },
-    { value: 'failed', label: '翻译失败' },
-    { value: 'alone', label: '仅中文' },
+    ...(Object.keys(TRANSLATION_STATES) as TranslationState[]).map((value) => ({ value, label: TRANSLATION_STATES[value] })),
     { value: 'gone', label: '已删除' },
   ],
   other: [
@@ -89,12 +85,6 @@ const PLACE_ITEMS = (Object.keys(PLACE_NAMES) as Place[]).map((value) => ({ valu
 const SHOWN_PLACES: { value: Place | 'all'; label: string }[] = [{ value: 'all', label: '全部位置' }, ...PLACE_ITEMS]
 const placeOf = ({ by }: SourceTip): Place => by ?? 'tip'
 const LANGUAGES = ALL_LOCALES.map((l) => ({ value: l, label: LOCALES[l] }))
-
-function StateBadge({ state }: { state: State }) {
-  if (state === 'said') return <span className="text-muted-foreground">已翻译</span>
-  if (state === 'alone') return <Badge variant="outline">仅中文</Badge>
-  return <Badge variant={state === 'failed' ? 'destructive' : 'secondary'}>{state === 'failed' ? '翻译失败' : '待翻译'}</Badge>
-}
 
 /** `onStale`: loads them again. */
 export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<EditedTips>; onStale: () => void; translating: Translating }) {
@@ -114,10 +104,10 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
   const { now } = translating
   const troubles = useMemo(() => new Map(now?.waiting.map((w) => [w.text, w.trouble])), [now])
   const isSource = locale === SOURCE_LOCALE
-  const stateOf = ({ text, isSynced }: SourceTip): State => (!isSynced ? 'alone' : now?.said[text] ? 'said' : troubles.get(text) ? 'failed' : 'waiting')
+  const stateOf = ({ text, isSynced }: SourceTip): TranslationState => (!isSynced ? 'alone' : now?.said[text] ? 'said' : troubles.get(text) ? 'failed' : 'waiting')
   const typed = words.trim().toLowerCase()
   const isFound = (...texts: (string | undefined)[]) => !typed || texts.some((text) => text?.toLowerCase().includes(typed))
-  const isAsked = (is: State | Origin, ...texts: (string | undefined)[]) => (show === 'all' || show === is) && isFound(...texts)
+  const isAsked = (is: TranslationState | Origin, ...texts: (string | undefined)[]) => (show === 'all' || show === is) && isFound(...texts)
   const isPlaced = (row: Row) => place === 'all' || place === placeOf(row)
   const written = rows[locale].filter((row) => isPlaced(row) && (show === 'gone' ? row.isGone && isFound(row.text) : (!row.isGone || row.was) && isAsked(isSource ? stateOf(row) : 'own', row.text)))
   const synced = isSource ? [] : here(rows[SOURCE_LOCALE]).filter((row) => row.isSynced && isPlaced(row) && isAsked('synced', row.text, now?.said[row.text]?.[locale]))
@@ -257,9 +247,9 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
                             <button type="button" lang={locale} className="min-w-0 flex-1 rounded-md py-1.5 text-left wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`${row.text}：修改`} onClick={() => open(row)}>
                               {row.text}
                               {row.by && <span className="block text-xs text-muted-foreground">{PLACE_NAMES[row.by]}</span>}
-                              {isSource && state !== 'said' && (
+                              {isSource && (
                                 <span className="mt-1 block sm:hidden">
-                                  <StateBadge state={state} />
+                                  <TranslationBadge state={state} />
                                 </span>
                               )}
                             </button>
@@ -275,7 +265,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
                       ) : isSource ? (
                         <>
                           <TableCell className="max-sm:hidden">
-                            <StateBadge state={state} />
+                            <TranslationBadge state={state} />
                           </TableCell>
                           <TableCell className="pr-0! text-right">
                             <Switch aria-label={`同步至其他语言：${row.text}`} checked={row.isSynced} onCheckedChange={(to) => change(row.id, { isSynced: to })} />
@@ -295,7 +285,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
                     <TableRow key={row.id}>
                       <TableCell className="w-full pl-0! whitespace-normal">
                         <span lang={locale} className="block wrap-anywhere">
-                          {said ?? <StateBadge state={stateOf(row)} />}
+                          {said ?? <TranslationBadge state={stateOf(row)} />}
                         </span>
                         <span className="mt-0.5 block text-xs wrap-anywhere text-muted-foreground">
                           <span className="sm:hidden">同步自中文：</span>
@@ -304,7 +294,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
                         </span>
                       </TableCell>
                       <TableCell className="pr-0! text-right max-sm:hidden">
-                        <Badge variant="secondary">同步自中文</Badge>
+                        <Badge variant="outline">同步自中文</Badge>
                       </TableCell>
                     </TableRow>
                   )

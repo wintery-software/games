@@ -175,10 +175,10 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; look: Look | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; /** What they have added to the alliance's goals. */ gave?: Gave; effects: Effects; /** What they are operated on for: till then they do nothing. */ surgery: Operation | null; spans: Spans; powers: Powers; worn: Worn; wornLeft?: WornLeft; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
+export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; look: Look | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; /** What they have added to the alliance's goals. */ gave?: Gave; effects: Effects; /** What they are operated on for: till then they do nothing. */ surgery: Operation | null; spans: Spans; powers: Powers; /** The dev panel's: nothing they carry weighs on them. */ hasEndlessLoad?: boolean; worn: Worn; wornLeft?: WornLeft; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
 
 /** What a player's own screen tells of how they are (components/WeatPlayer.tsx). */
-export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'wornLeft' | 'xp' | 'points'> & { kg?: number }
+export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'hasEndlessLoad' | 'worn' | 'wornLeft' | 'xp' | 'points'> & { kg?: number }
 /** The same of a mate: of their pack only what is in their hand, and what all of it weighs. */
 export type Mate = Sheet & { id: string }
 
@@ -237,8 +237,8 @@ export type DevAsk =
   | { do: 'go'; x: number; z: number }
   /** To be well, with all there is to build with; or, where nothing is built, with the best of each sort of gear (bestKit.ts). */
   | { do: 'fill' }
-  /** To be hurt by nothing, never tired, never short of rounds, and to walk so many times as fast. */
-  | { do: 'be'; isSafe: boolean; isTireless?: boolean; hasEndlessRounds?: boolean; speed: number }
+  /** To be hurt by nothing, never tired, never short of rounds, weighed down by nothing, and to walk so many times as fast. */
+  | { do: 'be'; isSafe: boolean; isTireless?: boolean; hasEndlessRounds?: boolean; hasEndlessLoad?: boolean; speed: number }
   /** An explosion a few steps ahead, of such a reach. */
   | { do: 'blast'; r: number }
   /** To come under an effect for so long (s), or to be rid of it (null). */
