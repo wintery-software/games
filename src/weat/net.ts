@@ -30,6 +30,7 @@ import type { PaperInfo } from './range'
 import type { RoomAt } from './rooms'
 import type { Rest } from './spots'
 import type { TalkKey } from './talk'
+import type { FriendAct, FriendNo, FriendsNow, Whom } from '../shared/friends'
 import type { TeamNow } from './teams'
 import type { Weather } from './weather'
 import type { RobotKind } from './robots'
@@ -211,6 +212,9 @@ export type FromWorld =
   /** Told in a channel, by no one. */
   | { t: 'note'; channel: Channel; said: Said }
   | ({ t: 'team' } & TeamNow)
+  /** The player's friends, as they now are; and what became of asking one (`ask`: as the page numbered it). */
+  | ({ t: 'friends' } & FriendsNow)
+  | { t: 'befriended'; ask: number; no: FriendNo | null }
   /** One of the player's team is so now: told as it changes, and as either comes into the team. */
   | ({ t: 'mate' } & Mate)
   /** A `ping` answered, with the time it was asked at. */
@@ -308,6 +312,9 @@ export type ToWorld =
   | { t: 'invite'; id: string }
   | { t: 'answer'; id: string; isYes: boolean }
   | { t: 'quitTeam' }
+  /** To ask one to be friends, numbered by the page; what else is done with a friend, or with one who has asked or been asked. Heard by worker/weat.ts, not by the world. */
+  | { t: 'befriend'; ask: number; whom: Whom }
+  | { t: 'friend'; id: string; act: FriendAct }
   /** To be answered at once, for how long the way there and back takes: `at`, the page's own time (ms). Heard by worker/weat.ts, not by the world. */
   | { t: 'ping'; at: number }
   | ({ t: 'dev' } & DevAsk)

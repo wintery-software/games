@@ -1,86 +1,34 @@
-import type { ReactNode } from 'react'
 import { UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
 import { Icon } from '@/components/Icon'
-import { ACCENT } from '@/components/accent'
-import { DialogHead } from '@/components/DialogHead'
-import { GlassButton, GlassDialog, GlassDialogContent } from '@/components/kit'
+import { GlassButton } from '@/components/kit'
 import { EffectMarks } from '@/components/WeatEffects'
 import { keepNoFocus } from '@/components/weatPlace'
 import { t } from '@/i18n'
 import type { Mate } from '@/weat/net'
-import type { Listed, Play } from '@/weat/play'
 import { healthMost } from '@/weat/stats'
-import { BAR, BODY, CORNER, FULL, GROUND, LABEL, NOTE, SMALL, VALUE } from '@/weat/style'
-import { TEAM_MAX, type TeamNow } from '@/weat/teams'
+import { BAR, CORNER, FULL, GROUND, LABEL, NOTE, SMALL } from '@/weat/style'
+import type { TeamNow } from '@/weat/teams'
 
 // The player's team in Weat (weat/teams.ts), in the corner at the top left: under how many are in the world, one plate
 // for each of the others, with their health and what they are under; pressed, how they are, as on one's own screen
-// (WeatPlayer.tsx). Who is in the world, to be asked into it, opens from their number.
+// (WeatPlayer.tsx). Who is in the world, to be asked into it, opens from their number (WeatSocial.tsx).
 
-/** How many are in the world; pressed, who, the player first and their team next: the others to be asked into it, or answered; and the way out of it. `id`: the player's own. */
-export function Online({ play, id, count, team, people, isOpen, onOpenChange }: { play: Play; id: string; count: number; team: TeamNow; people: readonly Listed[]; isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
-  const { members, asked, invites } = team
-  const isOurs = (o: Listed) => o.id === id || members.some((m) => m.id === o.id)
-  const listed = [...people.filter(isOurs), ...people.filter((o) => !isOurs(o))]
-  const isFull = members.length >= TEAM_MAX
+/** How many are in the world; pressed, who (WeatSocial.tsx). */
+export function Online({ count, isOpen, onPress }: { count: number; isOpen: boolean; onPress: () => void }) {
   return (
-    <>
-      <GlassButton
-        aria-label={t('weat.team.online', { n: count })}
-        aria-keyshortcuts="T"
-        aria-expanded={isOpen}
-        onClick={() => onOpenChange(!isOpen)}
-        onMouseDown={keepNoFocus}
-        className={cn(LABEL, CORNER, "relative !h-6 !min-w-0 gap-1 !border-0 !px-2 before:absolute before:-inset-2.5 before:content-[''] landscape-phone:!h-5 landscape-phone:!px-1.5")}
-      >
-        <Icon icon={UserMultipleIcon} className="size-3.5" />
-        {count}
-      </GlassButton>
-      <GlassDialog data-window="online" open={isOpen} onOpenChange={onOpenChange}>
-        <GlassDialogContent className="max-h-[min(28rem,calc(100dvh-5rem))] w-[min(92vw,340px)] gap-4">
-          <DialogHead title={t('weat.team.players')} />
-          <ul className="flex flex-col gap-2">
-            {listed.map((o) => (
-              <Person key={o.id} {...o}>
-                {isOurs(o) ? null : invites.some((i) => i.id === o.id) ? (
-                  <GlassButton material="tinted" className={ACCENT} onClick={() => play.answer(o.id, true)}>
-                    {t('weat.team.accept')}
-                  </GlassButton>
-                ) : (
-                  <GlassButton disabled={isFull || asked.includes(o.id)} onClick={() => play.invite(o.id)}>
-                    {t(asked.includes(o.id) ? 'weat.team.invited' : 'weat.team.invite')}
-                  </GlassButton>
-                )}
-              </Person>
-            ))}
-          </ul>
-          {members.length > 0 && (
-            <GlassButton className="text-destructive w-full shrink-0" onClick={() => play.quitTeam()}>
-              {t('weat.team.leave')}
-            </GlassButton>
-          )}
-        </GlassDialogContent>
-      </GlassDialog>
-    </>
-  )
-}
-
-function Person({ name, level, city, children }: Listed & { children: ReactNode }) {
-  return (
-    <li className={cn(BODY, 'flex min-h-10 items-center justify-between gap-3')}>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate leading-5">{name}</span>
-        {level && (
-          <span className={cn(NOTE, 'truncate')}>
-            {t.rich('weat.player.levelNow', { n: level })}
-            {city && <> · <span className={VALUE}>{city}</span></>}
-          </span>
-        )}
-      </span>
-      {children}
-    </li>
+    <GlassButton
+      aria-label={t('weat.team.online', { n: count })}
+      aria-keyshortcuts="T"
+      aria-expanded={isOpen}
+      onClick={onPress}
+      onMouseDown={keepNoFocus}
+      className={cn(LABEL, CORNER, "relative !h-6 !min-w-0 gap-1 !border-0 !px-2 before:absolute before:-inset-2.5 before:content-[''] landscape-phone:!h-5 landscape-phone:!px-1.5")}
+    >
+      <Icon icon={UserMultipleIcon} className="size-3.5" />
+      {count}
+    </GlassButton>
   )
 }
 
