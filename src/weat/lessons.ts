@@ -265,17 +265,19 @@ const camera: Script = function* (t) {
 }
 
 const map: Script = function* (t) {
-  t.place([0, 0], [0, -1])
+  t.place([0, 0], [1, 0])
   yield 0.5
   yield* t.press('M', 'map', () => t.show({ panel: 'map' }))
   yield 1.5
   yield* t.press('M', 'close', () => t.show({ panel: null }))
   yield 0.4
-  // Turned away, and back to north by the compass.
+  // Turned away, and by the compass back to north; and once more, to the way they face.
   yield* t.during(0.6, (k) => t.turnTo(NORTH_TURN + 0.7 * k))
   yield 0.2
   yield* t.move('compass', 0.6)
   yield* t.click(() => t.faceNorth())
+  yield 1
+  yield* t.click(() => t.faceForward())
   yield AGAIN_S
 }
 

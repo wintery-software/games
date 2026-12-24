@@ -23,7 +23,7 @@ function walker() {
       way = turning.at + following.wayOf(rad)
       turning.lead = following.lead(DT, isHeld || turning.isTaken, rad, null)
       turning.step(DT, keys)
-      following.went(turning.led)
+      following.went(turning.led, turning.glided)
       const v = turning.led / DT
       seen.fastest = Math.max(seen.fastest, Math.abs(v) / DEG)
       seen.jump = Math.max(seen.jump, Math.abs(v - seen.v) / DEG)
@@ -114,6 +114,35 @@ describe('the camera after one who walks', () => {
     w.following.isOn = false
     expect(w.go(5, RIGHT)).toBe(RIGHT)
     expect(w.at()).toBe(0)
+  })
+  it('is told to follow no more, and one who holds a key goes on as they went, until they push anew', () => {
+    const w = walker()
+    expect(w.go(4, RIGHT)).toBeCloseTo(RIGHT, 0)
+    w.following.isOn = false
+    expect(Math.abs(w.go(1, RIGHT) - RIGHT)).toBeLessThan(1)
+    w.go(DT, null)
+    expect(Math.abs(w.go(1, RIGHT) - 2 * RIGHT)).toBeLessThan(1.5)
+  })
+  it('turns back to north, and one who holds a key goes straight on the while', () => {
+    const w = walker()
+    w.go(4, RIGHT)
+    w.following.isOn = false
+    w.turning.face(0)
+    for (let i = 0; i < 60; i++) expect(Math.abs(w.go(DT, RIGHT) - RIGHT)).toBeLessThan(3)
+    expect(w.at()).toBeCloseTo(0, 6)
+    expect(w.go(1, RIGHT)).toBeCloseTo(RIGHT, 6)
+  })
+  it('has a stick mean what it says again as it moves, with no jump, once it follows no more', () => {
+    const w = walker()
+    w.go(4, RIGHT)
+    w.following.isOn = false
+    let was = w.go(DT, RIGHT)
+    for (let i = 0; i < 90; i++) {
+      const is = w.go(DT, Math.min(-50, -90 + i * 2))
+      expect(Math.abs(is - was)).toBeLessThan(10)
+      was = is
+    }
+    expect(Math.abs(was - w.at() + 50)).toBeLessThan(1)
   })
   it('goes to a way asked for from as fast as it turns', () => {
     const w = walker()
