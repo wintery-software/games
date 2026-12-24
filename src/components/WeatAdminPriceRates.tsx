@@ -12,7 +12,6 @@ import { RATE_NAMES } from '@/weat/economyFields'
 import { GIVER_IDS, offersOf, roundOf } from '@/weat/errands'
 import { GEAR_KINDS, type GearKind } from '@/weat/gear'
 import { classOf, type PriceClass } from '@/weat/priceRates'
-import { gearName } from '@/weat/say'
 import { askedFor, worthOf } from '@/weat/shops'
 import { cratePay, CRATES_MOST } from '@/weat/work'
 
@@ -44,7 +43,7 @@ function PriceRates() {
     <>
       <DraftActions />
       <Figures>
-        <Figure name={NEEDS.map(gearName).join('、')}>
+        <Figure name="水、罐头与绷带">
           <Money n={NEEDS.reduce((sum, k) => sum + askedFor(worthOf(k)), 0)} />
         </Figure>
         <Figure name="每半小时搬运报酬上限">
