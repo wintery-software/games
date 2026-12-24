@@ -192,3 +192,11 @@ export const northOnMap = (turn: number) => turn - NORTH_UP
 
 /** How far a street's name is turned on a map turned so: along its street, and never upside down. */
 export const nameTurn = (along: number, turn: number) => Math.atan(Math.tan(along + turn))
+
+/** The line that tells how large a map is: 1, 2 or 5 metres long, or ten times that, and so on; as long as it may be within `mostPx`, but never less than a metre. */
+export function scaleLine(pxPerMetre: number, mostPx: number) {
+  const most = Math.max(1, mostPx / pxPerMetre)
+  const ten = 10 ** Math.floor(Math.log10(most))
+  const metres = ten * (most >= 5 * ten ? 5 : most >= 2 * ten ? 2 : 1)
+  return { metres, px: metres * pxPerMetre }
+}

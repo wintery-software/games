@@ -181,6 +181,8 @@ export type Hearing = {
   falling: (isFalling: boolean) => void
   /** What the camera keeps straight up from now on, on foot or at the wheel: by the compass, or as they turned it by hand. */
   camera: (mode: keyof Cameras, camera: Camera) => void
+  /** They zoom. */
+  zoomed: () => void
 }
 /** The camera on foot, and at the wheel. */
 export type Cameras = Record<'walking' | 'driving', Camera>
@@ -2922,6 +2924,7 @@ export class Play {
   /** Nearer (over 1) or farther, times what it is. */
   zoomBy(k: number) {
     this.zoomTo(this.zoom * k)
+    this.hears.zoomed()
   }
   /** (All of one's home is seen, though it be from farther off.) */
   private get leastZoom() {

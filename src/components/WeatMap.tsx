@@ -7,6 +7,7 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, 
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
 import { PIN_PX, useMap, useMapSheet } from '@/components/useWeatMap'
 import { keepNoFocus } from '@/components/weatPlace'
+import { Scale } from '@/components/WeatScale'
 import { t } from '@/i18n'
 import type { Camera } from '@/shared/settings'
 import { SQUARE_PX } from '@/shared/squares'
@@ -201,13 +202,15 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
     play.isMapOpen = true
     return () => void (play.isMapOpen = false)
   }, [play])
-  const { spin, hears, buttons, pointOn, landmarkAt } = useMapSheet(play, canvas, {
+  const zoomed = useRef<() => void>(null)
+  const { spin, hears, buttons, pxPerMetre, pointOn, landmarkAt } = useMapSheet(play, canvas, {
     onTap: (_, x, y) => {
       if (isPin(x, y)) return play.setMark(null)
       const place = landmarkAt(x, y)
       if (place) play.setMark(place.to)
     },
     onHold: (to, x, y) => play.setMark(isPin(x, y) ? null : to),
+    onZoom: () => zoomed.current?.(),
     isPressable: (x, y) => isPin(x, y) || !!landmarkAt(x, y),
   })
   const isPin = (x: number, y: number) => {
@@ -252,9 +255,12 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
         </GlassDialogClose>
       </div>
       <MapButtons {...buttons} className="right-(--edge-r) bottom-(--edge-b)" />
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className={cn('absolute bottom-(--edge-b) left-(--edge-l)', LABEL)}>
-        © OpenStreetMap contributors
-      </a>
+      <div className="pointer-events-none absolute bottom-(--edge-b) left-(--edge-l) flex flex-col items-start gap-2">
+        <Scale zoomed={zoomed} pxPerMetre={pxPerMetre} />
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className={cn('pointer-events-auto', LABEL)}>
+          © OpenStreetMap contributors
+        </a>
+      </div>
     </>
   )
 }
