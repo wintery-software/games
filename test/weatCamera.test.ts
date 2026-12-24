@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { keptAside } from '../src/weat/aside'
+import { CORDON_SIDES, placeBy } from '../src/weat/cordon'
 import { VIEW_ENDS } from '../src/weat/economy'
 import { fieldOf } from '../src/weat/economyFields'
 import { Fingers } from '../src/weat/fingers'
 import { turned } from '../src/weat/geo'
-import { PART_SIZE } from '../src/weat/grid'
 import { NORTH_TURN, NORTH_UP } from '../src/weat/map'
 import { entryOf, FLOOR_Y, originOf } from '../src/weat/rooms'
 import { lookInto, middleFor, sizeOfRoom } from '../src/weat/roomView'
@@ -111,9 +111,15 @@ describe('two fingers', () => {
 })
 
 describe('the camera moved aside', () => {
-  it('goes no farther than the edge of the land', () => {
+  it('goes no farther than the wall round the land', () => {
     expect(keptAside({ x: 5, z: -7 }, { x: 500, z: 500 }, null)).toEqual({ x: 5, z: -7 })
-    expect(keptAside({ x: 40, z: -40 }, { x: PART_SIZE - 10, z: 10 }, null)).toEqual({ x: 10, z: -10 })
+    for (const side of CORDON_SIDES) {
+      const from = placeBy(side, side.l / 2, 10)
+      const [out, back] = [placeBy(side, side.l / 2, -40), placeBy(side, side.l / 2, 30)]
+      const by = keptAside({ x: out.x - from.x, z: out.z - from.z }, from, null)
+      expect(Math.hypot(by.x, by.z)).toBeCloseTo(10, 6)
+      expect(keptAside({ x: back.x - from.x, z: back.z - from.z }, from, null)).toEqual({ x: back.x - from.x, z: back.z - from.z })
+    }
   })
   it.each(Object.entries(ROOMS))('stays by the player in the room %s, and within its walls', (_, plan) => {
     const room = { plan, slot: 3 }

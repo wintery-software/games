@@ -96,9 +96,21 @@ function tent(b: Builder) {
   b.box(1.5, 0.05, 1.5, '#d8d4c6', 0, ridge - 0.02, 0), b.box(0.9, 0.06, 0.28, '#a3322a', 0, ridge + 0.01, 0), b.box(0.28, 0.06, 0.9, '#a3322a', 0, ridge + 0.01, 0)
 }
 
+/** On the wall round the land (cordonLand.ts), every so far: what one of the machines' guns stands on, so high (m). */
+export const PYLON_H = 3.5
+function pylon(b: Builder) {
+  const [dark, plate, lit] = ['#22262b', '#3a4047', '#ff3a24']
+  b.box(1.5, 0.7, 1.5, CONCRETE[1], 0, -0.4, 0, 0, 0), b.box(1.15, PYLON_H - 0.6, 1.15, plate, 0, 0.3, 0, 0, 0)
+  for (const x of [-0.55, 0.55]) for (const z of [-0.55, 0.55]) b.box(0.2, PYLON_H - 0.5, 0.2, dark, x, 0.3, z, 0, 0)
+  for (const [x, z] of [[0.59, 0], [-0.59, 0], [0, 0.59], [0, -0.59]]) b.part('box', lit, x, 1.75, z, x ? 0.04 : 0.1, 1.9, z ? 0.04 : 0.1, 0, 0, 0, 1.7, 0)
+  b.box(1.45, 0.2, 1.45, dark, 0, PYLON_H - 0.2, 0, 0, 0)
+}
+
 export const STANDS = {
   // (What the alliance has built.)
   ...BASE_STANDS,
+  /** (What The Creator has.) */
+  pylon: { w: 1.5, d: 1.5, solids: [[0, 0, 1.4, 1.4, PYLON_H]], draw: pylon },
   /** A traffic barrier of concrete. */
   barrier: { w: 3, d: 0.6, solids: [[0, 0, 3, 0.6, 0.82]], draw: (b) => {
     const c = b.pick(CONCRETE)

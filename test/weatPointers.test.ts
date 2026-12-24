@@ -24,6 +24,17 @@ describe("Weat's pointers", () => {
   })
 })
 
+// The class alone names pictures that are not there: a page without them shows the browser's arrow.
+describe('the class `weat`', () => {
+  const files = readdirSync('src/components').filter((f) => f.endsWith('.tsx'))
+  const givers = files.filter((f) => /className=(?:"|\{cn\(')weat[ "']|classList\.add\('weat'\)/.test(readFileSync(join('src/components', f), 'utf8')))
+
+  it('is given by the game and by its previews', () => expect(givers).toEqual(expect.arrayContaining(['Weat.tsx', 'WeatAdminPreview.tsx', 'WeatPreview.tsx'])))
+  it.each(givers)('%s: brings the pointers with it', (file) => {
+    expect(readFileSync(join('src/components', file), 'utf8')).toMatch(/^ {2}useWeatPointers\(\)$/m)
+  })
+})
+
 // What is pressed is a control, or says that it is pressed (`data-pressable`): by that alone global.css gives it the hand.
 describe('the hand', () => {
   const COMPONENTS = 'src/components'

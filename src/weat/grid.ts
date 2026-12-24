@@ -155,6 +155,10 @@ export class Grid {
   isKnown(x: number, z: number) {
     return isSomewhere(Math.floor(x), Math.floor(z)) && !!this.chunk(chunkOf(x, z))
   }
+  /** Whether anyone, or any car, gets to (x, z): on the land, as far as it is open, or among the rooms. */
+  isOpen(x: number, z: number) {
+    return isAmongRooms(x, z) || (isLand(x, z) && this.solids?.isOpen?.(x, z) !== false)
+  }
   /** Lets go of the squares `isDone` says it may (they are made again as they are next looked at). */
   free(isDone: (c: number) => boolean) {
     this.chunks.forEach((cells, c) => {

@@ -57,6 +57,8 @@ type Beat = { s: number; k: number; thrust: number; power: number }
 function beatsOf(what: Blow, s: number): Beat[] {
   const wind = max(0.05, s - LAND_S)
   if (what === 'call') return [{ s: s + 0.9, k: 8, thrust: 0, power: 1 }]
+  if (what === 'aim') return [{ s: s + 0.6, k: 7, thrust: 0, power: 1 }]
+  if (what === 'shot') return [{ s: 0.045, k: 70, thrust: -1, power: 1 }, { s: 0.7, k: 24, thrust: 0, power: 1 }]
   if (what === 'burst') return [{ s: s + 0.2, k: 4.5, thrust: 0, power: 1 }]
   return [{ s: wind, k: 13, thrust: -1, power: what === 'spray' ? 1 : 0 }, { s: THROUGH_S, k: 34, thrust: 1, power: what === 'spray' ? 1 : 0 }]
 }
@@ -68,9 +70,9 @@ const SPRING_DAMP = 0.42
 const LOOSE_K = 11
 const LOOSE_DAMP = 0.22
 /** How far a blow swings each: the light ones, and what hangs in the air, far. */
-const SWAYS: Record<OwnShape, number> = { courier: 1.3, hound: 1, charger: 0.4, sprayer: 1.7, patrol: 0.55, demolisher: 0.12 }
+const SWAYS: Record<OwnShape, number> = { courier: 1.3, hound: 1, charger: 0.4, sprayer: 1.7, patrol: 0.55, sentry: 0.08, demolisher: 0.12 }
 /** What turns on each by itself, rotors, a saw, a lamp: how fast (rad/s), and how much faster as it gives power. */
-const SPINS: Record<OwnShape, readonly [number, number]> = { courier: [16, 0], hound: [0, 0], charger: [0, 0], sprayer: [34, 8], patrol: [3.2, 12], demolisher: [0, 0] }
+const SPINS: Record<OwnShape, readonly [number, number]> = { courier: [16, 0], hound: [0, 0], charger: [0, 0], sprayer: [34, 8], patrol: [3.2, 12], sentry: [2.2, 11], demolisher: [0, 0] }
 /** A hound's step: how long (units), and longer the faster it goes; and how much of its stride a foot is down, walking and running. */
 const PACE_L = 0.34
 const PACE_K = 0.1
@@ -324,6 +326,19 @@ const BENDS: Record<OwnShape, (m: RobotMotion, b: Record<string, Bone>) => void>
     b.head.position.y = 1.04 + 0.05 * m.power.at
     b.lamp.rotation.y = m.spun
     b.horns.scale.setScalar(1 + 0.22 * m.power.at + sin(m.t * 31) * 0.03 * m.power.at)
+  },
+
+  sentry(m, b) {
+    const { t, seed, out } = m
+    // (It stands bolted down: dead, its guns hang.)
+    const on = m.power.at
+    b.base.rotation.set(0, 0, 0)
+    b.base.position.set(0, 0, 0)
+    // (It looks along the wall and back, until it has someone.)
+    b.turret.rotation.set(rock(m.pitch.at), sin(t * 0.45 + seed * 9) * 0.75 * (1 - max(m.after, on)) * (1 - out), rock(m.roll.at))
+    b.guns.rotation.x = mix(0.04 + sin(t * 0.7 + seed * 5) * 0.05, 0.2, max(m.after * 0.7, on)) * (1 - out) + out * 0.62
+    b.barrels.position.z = 0.16 + m.thrust.at * 0.11
+    b.lamp.rotation.y = m.spun
   },
 
   demolisher(m, b) {
