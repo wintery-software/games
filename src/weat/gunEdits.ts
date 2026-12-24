@@ -16,7 +16,7 @@ type GunField = Of & { read: (k: GunKind) => number; write: (k: GunKind, v: numb
 type Numbers = { [K in keyof Gun]-?: NonNullable<Gun[K]> extends number ? K : never }[keyof Gun]
 const own = (key: Numbers, of: Of): GunField => ({ ...of, read: (k) => (GUNS[k] as Gun)[key] ?? 0, write: (k, v) => void ((GUNS[k] as Gun)[key] = v) })
 /** How often it is among what a kind of box holds, against all else in it. */
-const inBox = (box: 'locker' | 'evidence' | 'equipment', name: string): GunField => {
+const inBox = (box: 'locker' | 'evidence' | 'equipment' | 'trunk' | 'carTrunk', name: string): GunField => {
   const shares: Partial<Record<GunKind, number>> = BOXES[box].shares
   return { name: `${name}权重`, min: 0, max: 100, read: (k) => shares[k] ?? 0, write: (k, v) => void (shares[k] = v) }
 }
@@ -52,6 +52,8 @@ export const GUN_FIELD_GROUPS = [
       locker: inBox('locker', '储物柜'),
       evidence: inBox('evidence', '证物柜'),
       equipment: inBox('equipment', '警用装备柜'),
+      trunk: inBox('trunk', '停放车辆后备箱'),
+      carTrunk: inBox('carTrunk', '逃难车辆后备箱'),
     },
   },
 ] as const satisfies readonly { name: string; fields: Record<string, GunField> }[]

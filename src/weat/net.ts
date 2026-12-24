@@ -9,7 +9,7 @@ import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import type { EffectKind, Effects, Powers, Spans } from './effectKinds'
 import type { Errand, ErrandsTaken } from './errands'
-import type { Work } from './work'
+import type { Working } from './work'
 import type { GearKind, Pack } from './gear'
 import type { Gender } from './gender'
 import type { Economy } from './economy'
@@ -93,8 +93,8 @@ export type News =
   /** A player begins to eat, or put to use, what is in that place of their pack: it takes `s`, `goneS` of it gone already. And it is over: done, or broken off and nothing used up. */
   | Uses
   | { t: 'used'; id: string; isDone: boolean }
-  /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill the one in that place of their pack, for so long. */
-  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][] }
+  /** A player fires their gun: where each of its pellets ends (x, y, z), and whether its clip flies out, empty (`isClipOut`); or begins to fill the one in that place of their pack, for so long. */
+  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][]; isClipOut?: true }
   | { t: 'reloads'; id: string; slot: number; s: number }
   /** The guns' numbers have been edited (gunEdits.ts). */
   | { t: 'guns'; guns: GunEdits }
@@ -147,7 +147,7 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; /** What they have moved in a half hour (work.ts), and whether they have a crate in their hands. */ work?: Work; isLoaded: boolean; effects: Effects; spans: Spans; powers: Powers; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
+export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; effects: Effects; spans: Spans; powers: Powers; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
 
 /** What a player's own screen tells of how they are (components/WeatPlayer.tsx). */
 export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'xp' | 'points'> & { kg?: number }
@@ -224,6 +224,8 @@ export type ToWorld =
   | { t: 'look'; chunks: number[] }
   /** A place marked on their map, instead of the one before; null: none. */
   | { t: 'mark'; at: { x: number; z: number } | null }
+  /** The errand they are on, or their work, given up. */
+  | { t: 'quit'; what: 'errand' | 'work' }
   | { t: 'dig'; x: number; y: number; z: number; body?: string }
   | { t: 'put'; x: number; y: number; z: number; cell: number }
   /** A bomb thrown at a point. */

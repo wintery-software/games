@@ -1,18 +1,26 @@
 // What is told over the world, and at the way into it.
 
 export default {
-  /** What is asked at the boards of errands (errands.ts). */
+  /** What is asked for by those who work at the places still open (errands.ts). */
   errand: {
     gather: '搜集 {thing} ×{n}',
     clear: '清剿 {place}',
     scout: '侦察 {place}',
     carry: '送货 {place}',
     back: '返回 {place}',
-    soFar: '{errand} · {done} / {n}',
+    /** How many are to be killed. */
+    zombies: '僵尸 ×{n}',
+    take: '接受',
     handIn: '交付',
     quit: '放弃',
     renewed: '{n} 分钟后更新',
   },
+  /** The crates to be moved (work.ts). */
+  work: { name: '搬运货箱至托盘', crates: '货箱 ×{n}', each: '每箱' },
+  /** What is said by whoever gives them out: there is something to do, or they wait for it, or there is nothing. */
+  talk: { asks: '此处需要你的协助', waits: '等待你的消息', none: '目前没有需要协助的事' },
+  /** All the player is on. */
+  journal: { title: '任务日志', none: '暂无任务', goal: '目的地', progress: '进度', pay: '报酬', mark: '标记目的地' },
   world: {
     came: '{name} 进入世界',
     rested: '体力已完全恢复',
