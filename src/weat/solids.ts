@@ -1,6 +1,7 @@
 // What stands about on the land and is drawn as it lies, at whatever slant (fine.ts, its boxes: benches, posts, rails, the
 // planks of the tower in the park): in the way as it is drawn, and stood on. The land's cells know nothing of it.
 
+import { solidsOfStretch } from './fenceModel'
 import { CHUNK, chunkOf, cornerOf, isLand, squaresRound } from './grid'
 import type { Land } from './land'
 import type { Stand } from './ruin'
@@ -20,8 +21,11 @@ const TOWER_FULL = [0, Math.PI / 4].map((turn) => solidOf(TOWER.x, TOWER.z, TOWE
 
 /** What is in the way of something a war has left there (ruin.ts). */
 const solidsOfStand = (s: Stand): Solid[] => {
-  if (isSpill(s.kind)) return []
   const [sin, cos] = [Math.sin(s.turn), Math.cos(s.turn)]
+  if (s.stretch) {
+    return solidsOfStretch(s.kind, s.stretch).map(({ x, w, d, y, h }) => solidOf(s.x + x * cos, s.z - x * sin, s.y + y, w, d, h, -s.turn, s.under))
+  }
+  if (isSpill(s.kind)) return []
   const { solids = [], isWire } = lookOfStand(s.kind)
   return solids.map(([u, v, w, d, h, y = 0]) => ({ ...solidOf(s.x + u * cos + v * sin, s.z - u * sin + v * cos, s.y + y, w, d, h, -s.turn, s.under), ...(isWire && { isWire }) }))
 }

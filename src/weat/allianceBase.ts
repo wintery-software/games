@@ -4,15 +4,16 @@
 // it lies over the land, for the page and the server alike; how it looks: allianceBaseModel.ts; who keeps it, and what
 // holds within its fences: allianceGuards.ts.
 
-import { COMMAND, CONTAINER, FENCE_L } from './allianceBaseModel'
+import { COMMAND, CONTAINER } from './allianceBaseModel'
+import { heightsOf, stretchesAlong } from './fences'
 import { topKey } from './fine'
 import { CHUNK, chunkOf, cornerOf, inChunk } from './grid'
 import { cellOf, heightOf, isMaterial, kindOf, SHAPES, shapeOf } from './kinds'
 import type { Land } from './land'
-import type { Stand } from './ruin'
+import type { LeftStand, Stand } from './ruin'
 import { groundIn } from './scar'
 
-type Kind = Stand['kind']
+type Kind = LeftStand['kind']
 type Span = readonly [x0: number, z0: number, x1: number, z1: number]
 
 // ── What is fenced in ──
@@ -29,7 +30,7 @@ export const GATES = [
   { of: PARK, side: 'north', at: 514, w: 7 },
   { of: PARK, side: 'south', at: 452.5, w: 7 },
   { of: PARK, side: 'south', at: 552.5, w: 7 },
-  { of: PARK, side: 'west', at: 535, w: 7 },
+  { of: PARK, side: 'west', at: 534, w: 7 },
   { of: CAMP, side: 'north', at: 503, w: 9 },
 ] as const satisfies readonly { of: Span; side: 'north' | 'south' | 'west'; at: number; w: number }[]
 
@@ -78,33 +79,28 @@ const PUT: readonly (readonly [kind: Kind, x: number, z: number, turn?: number])
   ['truck', 536, 652, 0], ['truck', 541, 652, 0], ['truck', 546, 652, 0], ['humvee', 552, 651.5, NORTH], ['humvee', 557, 651.5, NORTH], ['light', 530, 645, 0],
   ['barracks', 530, 674, NORTH], ['barracks', 539, 674, NORTH], ['barracks', 548, 674, NORTH], ['barracks', 557, 674, NORTH], ['light', 524, 666, 0], ['stores', 521, 672, EAST], ['crates', 563, 669, 0.2],
   // The park: its gates kept, and a few of the aid station's things by it.
-  ['sandbags', 509, 527.6, 0], ['sandbags', 519, 527.6, 0], ['sandbags', 443.6, 530.6, EAST], ['sandbags', 443.6, 539.6, EAST],
+  ['sandbags', 509, 527.6, 0], ['sandbags', 519, 527.6, 0], ['sandbags', 443.6, 529.4, EAST], ['sandbags', 443.6, 539.6, EAST],
   ['sandbags', 547.6, 571.4, 0], ['sandbags', 457.4, 571.4, 0], ['light', 519.4, 529.6, WEST], ['light', 557.4, 570, NORTH],
   ['stores', 493.6, 556.4, EAST], ['barracks', 520, 557.5, 0], ['humvee', 529, 558, 0.15], ['crates', 514.4, 560.6, 0.3], ['flag', 494, 562, 0],
 ]
 
-/** The fences: a piece from each post to the next, round what they close in, but for the ways in. */
-function fences(): (readonly [kind: Kind, x: number, z: number, turn: number])[] {
-  const all: (readonly [Kind, number, number, number])[] = []
-  for (const [of, kind] of [[PARK, 'fenceLow'], [CAMP, 'fence']] as const) {
-    const [x0, z0, x1, z1] = of
-    // (Each side from its left end to its right one, as it is seen from within: its back is to the outside.)
-    for (const [side, from, to, at, turn] of [['north', x0, x1, z0, 0], ['south', x0, x1, z1, NORTH], ['west', z0, z1, x0, EAST], ['east', z0, z1, x1, WEST]] as const) {
-      const gaps = GATES.filter((g) => g.of === of && g.side === side).map((g) => [g.at - g.w / 2, g.at + g.w / 2] as const).sort((a, b) => a[0] - b[0])
-      const ends = [from, ...gaps.flat(), to]
-      for (let i = 0; i < ends.length; i += 2) {
-        // (Whole pieces: the last of a run laps over the one before it.)
-        const [a, b] = [ends[i], ends[i + 1]]
-        const n = Math.ceil((b - a) / FENCE_L - 0.05)
-        for (let k = 0; k < n; k++) {
-          const u = a + FENCE_L / 2 + (k * (b - a - FENCE_L)) / Math.max(1, n - 1)
-          all.push(side === 'north' || side === 'south' ? [kind, u, at, turn] : [kind, at, u, turn])
-        }
-      }
-    }
+/** The fences' lines: round what they close in, the outside to the left, broken at the ways in. */
+export const FENCE_LINES = ([['parkFence', PARK], ['campFence', CAMP]] as const).flatMap(([kind, of]) => {
+  const [x0, z0, x1, z1] = of
+  const corners = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as const
+  const lines: [number, number][][] = [[]]
+  for (const [i, side] of (['north', 'east', 'south', 'west'] as const).entries()) {
+    const [a, b] = [corners[i], corners[(i + 1) % 4]]
+    const far = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const at = (u: number): [number, number] => [a[0] + ((b[0] - a[0]) * u) / far, a[1] + ((b[1] - a[1]) * u) / far]
+    const along = (g: (typeof GATES)[number]) => Math.abs(g.at - (side === 'north' || side === 'south' ? a[0] : a[1]))
+    lines.at(-1)!.push([...a])
+    for (const g of GATES.filter((g) => g.of === of && g.side === side).sort((p, q) => along(p) - along(q))) lines.at(-1)!.push(at(along(g) - g.w / 2)), lines.push([at(along(g) + g.w / 2)])
   }
-  return all
-}
+  // (The last goes on into the first.)
+  lines[0] = [...lines.pop()!, ...lines[0]]
+  return lines.map((line) => [kind, line] as const)
+})
 
 // ── Its ways ──
 
@@ -125,10 +121,16 @@ const BLOCK = cellOf('plaster') | (1 << TONE_BITS)
 
 /** The land with the combat centre on it. */
 export function withAllianceBase(land: Land): Land {
-  type Laid = { stands: (readonly [Kind, number, number, number])[]; blocks: (typeof BLOCKS)[number][]; ways: (typeof LAID)[number][] }
+  type Laid = { stands: (readonly [Kind, number, number, number])[]; isFenced?: true; blocks: (typeof BLOCKS)[number][]; ways: (typeof LAID)[number][] }
   const at = new Map<number, Laid>()
   const laidIn = (c: number) => at.get(c) ?? at.set(c, { stands: [], blocks: [], ways: [] }).get(c)!
-  for (const [kind, x, z, turn = 0] of [...PUT, ...fences()]) laidIn(chunkOf(x, z)).stands.push([kind, x, z, turn])
+  for (const [kind, x, z, turn = 0] of PUT) laidIn(chunkOf(x, z)).stands.push([kind, x, z, turn])
+  for (const [, line] of FENCE_LINES)
+    for (let i = 1; i < line.length; i++) {
+      const [[ax, az], [bx, bz]] = [line[i - 1], line[i]]
+      const n = Math.ceil(Math.hypot(bx - ax, bz - az))
+      for (let k = 0; k <= n; k++) laidIn(chunkOf(Math.floor(ax + ((bx - ax) * k) / n), Math.floor(az + ((bz - az) * k) / n))).isFenced = true
+    }
   for (const [k, all] of [['blocks', BLOCKS], ['ways', LAID]] as const)
     for (const one of all) for (let x = Math.floor(one[0] / CHUNK) * CHUNK; x < one[2]; x += CHUNK) for (let z = Math.floor(one[1] / CHUNK) * CHUNK; z < one[3]; z += CHUNK) (laidIn(chunkOf(x, z))[k] as unknown[]).push(one)
 
@@ -143,51 +145,55 @@ export function withAllianceBase(land: Land): Land {
         if (n) each(x, z, n)
       }
   }
+  const chunk = (c: number) => {
+    const cells = land.chunk(c)
+    const laid = at.get(c)
+    if (!laid || (!laid.blocks.length && !laid.ways.length)) return cells
+    const before = cells.slice()
+    for (const way of laid.ways)
+      cellsIn(c, way, before, (x, z, n) => {
+        const i = inChunk(x, n - 1, z)
+        // (Not over a street or its walk; and whatever grew on it is gone.)
+        if (kindOf(before[i]) !== 'dirt') return
+        cells[i] = cellOf('gravel') | (SHAPES[shapeOf(before[i])].id << 6) | (way[4] << TONE_BITS)
+        if (cells[i + 1] && !isMaterial(kindOf(cells[i + 1]))) cells[i + 1] = 0
+      })
+    for (const block of laid.blocks) cellsIn(c, block, before, (x, z, n) => cells.fill(BLOCK, inChunk(x, n, z), inChunk(x, n, z) + block[4]))
+    return cells
+  }
+  // (Whatever the ground was told finer than by its cells, under a way, is under it.)
+  const fineOf = (c: number) => {
+    const fine = land.fineOf(c)
+    const ways = at.get(c)?.ways
+    if (!fine || !ways?.length) return fine
+    const [tops, before] = [new Map(fine.tops), land.chunk(c)]
+    for (const way of ways)
+      cellsIn(c, way, before, (x, z, n) => {
+        if (kindOf(before[inChunk(x, n - 1, z)]) === 'dirt') for (const y of [n - 0.5, n]) tops.delete(topKey(x, z, y))
+      })
+    return { ...fine, tops }
+  }
+  const heightAt = heightsOf({ chunk, fineOf })
   const stands = new Map<number, Stand[]>()
   const standsOf = (c: number) => {
     const known = stands.get(c)
     if (known) return known
     const cells = land.chunk(c)
-    const made = laidIn(c).stands.map(([kind, x, z, turn], i): Stand => {
+    const made: Stand[] = laidIn(c).stands.map(([kind, x, z, turn], i) => {
       const [cx, cz] = [Math.floor(x), Math.floor(z)]
       const y = Math.max(1, groundOf(cells, c, cx, cz)) - 1
       return { kind, x, y: y + heightOf(cells[inChunk(cx, y, cz)]), z, turn, seed: ((c * 31 + i * 17) % 997) / 997 + 0.001, under: [cx, y, cz] }
     })
+    if (laidIn(c).isFenced) made.push(...FENCE_LINES.flatMap(([kind, line]) => stretchesAlong(kind, line, heightAt, (x, z) => chunkOf(x, z) === c)))
     stands.set(c, made)
     return made
   }
   return {
     ...land,
-    chunk: (c) => {
-      const cells = land.chunk(c)
-      const laid = at.get(c)
-      if (!laid || (!laid.blocks.length && !laid.ways.length)) return cells
-      const before = cells.slice()
-      for (const way of laid.ways)
-        cellsIn(c, way, before, (x, z, n) => {
-          const i = inChunk(x, n - 1, z)
-          // (Not over a street or its walk; and whatever grew on it is gone.)
-          if (kindOf(before[i]) !== 'dirt') return
-          cells[i] = cellOf('gravel') | (SHAPES[shapeOf(before[i])].id << 6) | (way[4] << TONE_BITS)
-          if (cells[i + 1] && !isMaterial(kindOf(cells[i + 1]))) cells[i + 1] = 0
-        })
-      for (const block of laid.blocks) cellsIn(c, block, before, (x, z, n) => cells.fill(BLOCK, inChunk(x, n, z), inChunk(x, n, z) + block[4]))
-      return cells
-    },
-    // (Whatever the ground was told finer than by its cells, under a way, is under it.)
-    fineOf: (c) => {
-      const fine = land.fineOf(c)
-      const ways = at.get(c)?.ways
-      if (!fine || !ways?.length) return fine
-      const [tops, before] = [new Map(fine.tops), land.chunk(c)]
-      for (const way of ways)
-        cellsIn(c, way, before, (x, z, n) => {
-          if (kindOf(before[inChunk(x, n - 1, z)]) === 'dirt') for (const y of [n - 0.5, n]) tops.delete(topKey(x, z, y))
-        })
-      return { ...fine, tops }
-    },
-    topOf: (c) => land.topOf(c) + Math.max(0, ...(at.get(c)?.stands ?? []).map(([kind]) => TALL[kind] ?? 3)),
-    wideOf: (c) => Math.max(land.wideOf?.(c) ?? 0, ...(at.get(c)?.stands ?? []).map(([kind]) => WIDE[kind] ?? 0)),
+    chunk,
+    fineOf,
+    topOf: (c) => land.topOf(c) + Math.max(0, at.get(c)?.isFenced ? 3 : 0, ...(at.get(c)?.stands ?? []).map(([kind]) => TALL[kind] ?? 3)),
+    wideOf: (c) => Math.max(land.wideOf?.(c) ?? 0, at.get(c)?.isFenced ? 2 : 0, ...(at.get(c)?.stands ?? []).map(([kind]) => WIDE[kind] ?? 0)),
     standsOf: (c) => (at.has(c) ? [...(land.standsOf?.(c) ?? []), ...standsOf(c)] : (land.standsOf?.(c) ?? [])),
   }
 }

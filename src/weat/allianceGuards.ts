@@ -31,7 +31,7 @@ export const POSTS: readonly Post[] = [
   { at: [547.6, 569.8], faces: SOUTH },
   { round: [[505, 610], [505, 632], [524, 633], [566, 634], [566, 662], [506, 662]] },
   { round: [[490, 664], [454, 664], [454, 610], [490, 610]] },
-  { round: [[514, 534], [540, 540], [560, 556], [539, 566], [512, 565], [484, 566], [456, 560], [456, 536], [484, 536]] },
+  { round: [[514, 534], [540, 540], [560, 556], [539, 566], [512, 565], [484, 566], [456, 560], [456, 534], [476, 528.5], [500, 528.5]] },
 ]
 
 type One = { p: Here; post: Post; /** On a round: which place is next, and since when they get no nearer to it. */ next: number; stuckS: number; restsUntil: number; looksUntil: number; looks: number; aimsUntil: number; strikeAt: number; lookAt: number; target: number | null; walker: Walker }

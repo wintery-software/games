@@ -273,6 +273,12 @@ export class Grid {
     return false
   }
 
+  /** Whether anything that stands on the land is in the box from (x0, y0, z0) to (x1, y1, z1), whatever its cells have: what lies between two of them, as a fence does. Wire stops none on foot. */
+  isCrossed(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+    for (let x = Math.floor(x0); x <= Math.floor(x1); x++) for (let z = Math.floor(z0); z <= Math.floor(z1); z++) for (const s of this.solidsAt(x, z)) if (!s.isWire && y0 < s.top && y1 > s.y && meets(s, x0, z0, x1, z1)) return true
+    return false
+  }
+
   /** Whether a face of a cube there is hidden by a cube against it. */
   isHidden(x: number, y: number, z: number) {
     return isCube(this.get(x, y, z))

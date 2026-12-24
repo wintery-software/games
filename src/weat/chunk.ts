@@ -4,6 +4,7 @@
 
 import * as T from 'three'
 
+import { drawStretch } from './fenceModel'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, type Grid } from './grid'
 import { drawBox, drawPiece, drawSlope, isWhole, slopeAt, topKey, type Face, type FineSquare, type Patch, type Tone, type Trims } from './fine'
 import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, sinkOf, toneOf, treeOf } from './kinds'
@@ -374,11 +375,13 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
     // (Gone with the ground under it, as solids.ts has it.)
     if (!toneOf(getNow(i, j, k))) continue
     const one = new Builder(s.seed, b.foliage)
-    if (isSpill(s.kind)) SPILLS[s.kind].lay(one, s.x, s.z, s.turn, lieAt(s.y))
+    // (At its own height, told as finely: either side of a post it is the same.)
+    if (s.stretch) one.in(s.x, s.y, s.z, s.turn, () => drawStretch(one, s.kind, s.stretch))
+    else if (isSpill(s.kind)) SPILLS[s.kind].lay(one, s.x, s.z, s.turn, lieAt(s.y))
     else {
       const [of, long, y] = [s.signal === undefined ? null : SIGNALS[s.signal], s.signal === undefined ? undefined : armOf(SIGNALS[s.signal]).long, slope(s.x, s.z, s.y)]
-      one.in(s.x, y, s.z, s.turn, () => lookOfStand(s.kind as Exclude<Stand['kind'], keyof typeof SPILLS>).draw(one, long))
-      const { lamp } = lookOfStand(s.kind as Exclude<Stand['kind'], keyof typeof SPILLS>)
+      const { draw, lamp } = lookOfStand(s.kind)
+      one.in(s.x, y, s.z, s.turn, () => draw(one, long))
       if (lamp) {
         const [sin, cos] = [Math.sin(s.turn), Math.cos(s.turn)]
         lamps.push({ at: new T.Vector3(s.x + lamp[0] * cos + lamp[2] * sin, y + lamp[1], s.z - lamp[0] * sin + lamp[2] * cos), isIndoors: false })

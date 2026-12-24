@@ -6,6 +6,7 @@
 import { withAidStation } from './aidStation'
 import { withAllianceBase } from './allianceBase'
 import { doorsOf, type Door } from './doors'
+import { withFences } from './fences'
 import { CHUNK, chunkOf, cornerOf, inChunk, isLand } from './grid'
 import { cellOf } from './kinds'
 import { bareLand, type Land } from './land'
@@ -102,5 +103,6 @@ export function shutLand(land: Land, open: readonly Door[]): Land {
 export function survivorsLand(made: Land): Land {
   const land = withAllianceBase(withAidStation(unlettered(bareLand(made))))
   const doors = doorsOf(land, PLACES)
-  return withRuin(shutLand(land, doors), doors)
+  // (Last of all: until then the land's cells tell of its fences, and nothing is left lying across one.)
+  return withFences(withRuin(shutLand(land, doors), doors))
 }

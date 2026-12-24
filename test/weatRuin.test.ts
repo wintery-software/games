@@ -80,7 +80,7 @@ test('what is told to be left alone is, and what stands is on the ground', () =>
       expect(chunkOf(s.x, s.z)).toBe(c)
       // (What is put there by hand is meant to be.)
       if (!built(c).some((b) => b.x === s.x && b.z === s.z) && !PUT.some((p) => p.x === s.x && p.z === s.z)) expect(isIn(LEFT_ALONE, s.x, s.z), `${s.kind} ${s.x} ${s.z}`).toBe(false)
-      if (!isSpill(s.kind)) expect(Math.abs(new Grid(made.chunk).floorUnder(s.x, s.z, HEIGHT) - s.y), `${s.kind} ${s.x} ${s.z}`).toBeLessThan(1.6)
+      if (s.stretch || !isSpill(s.kind)) expect(Math.abs(new Grid(made.chunk).floorUnder(s.x, s.z, HEIGHT) - s.y), `${s.kind} ${s.x} ${s.z}`).toBeLessThan(1.6)
     }
   for (const c of squares) {
     const [x0, z0] = cornerOf(c)

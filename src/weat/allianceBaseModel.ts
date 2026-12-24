@@ -21,27 +21,6 @@ const emblem = (b: Builder, s: number, x: number, y: number, z: number) => {
   box(b, s * 0.36, s * 0.36, 0.03, PALE, x, y - s * 0.18, z + 0.035)
 }
 
-// ── The fence ──
-
-/** From one post to the next (m). */
-export const FENCE_L = 3.2
-const post = (b: Builder, x: number, h: number) => box(b, 0.12, h, 0.12, STEEL_DARK, x, -0.3, 0)
-/** Round the camp: closed as high as the chest, bars over that, and wire on arms that lean out (−z). */
-function fence(b: Builder) {
-  post(b, -FENCE_L / 2, 2.7)
-  box(b, FENCE_L, 1.55, 0.05, b.pick(['#4a5a48', '#475645', '#4e5e4b']), 0, -0.25, 0)
-  for (const y of [1.3, 2.25]) box(b, FENCE_L, 0.07, 0.08, STEEL, 0, y, 0)
-  for (let i = 1; i < 6; i++) box(b, 0.05, 0.9, 0.05, STEEL, -FENCE_L / 2 + (i * FENCE_L) / 6, 1.36, 0)
-  b.beam([-FENCE_L / 2, 2.36, 0], [-FENCE_L / 2, 2.78, -0.4], 0.07, STEEL_DARK)
-  for (const k of [0.45, 1]) b.beam([-FENCE_L / 2, 2.36 + 0.42 * k, -0.4 * k], [FENCE_L / 2, 2.36 + 0.42 * k, -0.4 * k], 0.045, '#a3a9ac')
-}
-/** Round the park: bars alone, one sees through. */
-function fenceLow(b: Builder) {
-  post(b, -FENCE_L / 2, 2.2)
-  for (const y of [0.2, 1.6]) box(b, FENCE_L, 0.07, 0.07, STEEL_DARK, 0, y, 0)
-  for (let i = 1; i < 8; i++) box(b, 0.05, 1.75, 0.05, STEEL_DARK, -FENCE_L / 2 + (i * FENCE_L) / 8, 0.1, 0)
-}
-
 // ── The gate, and those who keep it ──
 
 function gatePost(b: Builder) {
@@ -265,8 +244,6 @@ function stores(b: Builder) {
 const wallsOf = (w: number, d: number, h: number) => [-1, 1].flatMap((s) => [[(s * w) / 2, 0, 0.3, d, h], [0, (s * d) / 2, w, 0.3, h]] as const)
 
 export const BASE_STANDS = {
-  fence: { w: FENCE_L, d: 0.2, solids: [[0, 0, FENCE_L, 0.2, 2.8, -0.3]], draw: fence },
-  fenceLow: { w: FENCE_L, d: 0.2, solids: [[0, 0, FENCE_L, 0.2, 2.2, -0.3]], draw: fenceLow },
   gatePost: { w: 0.6, d: 0.6, solids: [[0, 0, 0.6, 0.6, 3]], lamp: [0, 3.4, 0], draw: gatePost },
   gate: { w: GATE_L, d: 0.2, solids: [[0, 0, GATE_L, 0.2, 2.3]], draw: gate },
   boom: { w: 0.6, d: 0.6, solids: [[0, 0, 0.42, 0.42, 1.05]], draw: boom },
