@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { errandDoings } from '@/weat/doings'
+import { errandDoings, workDoings } from '@/weat/doings'
 import { afterKill, afterWay, errandAct, wayBack } from '@/weat/errandActs'
 import { BOARD_IDS, boardAt, doneOf, type Errand, ERRANDS_EVERY_MS, ERRANDS_MOST, endOf, offersOf, openOffers, roundOf, spotOf, SPOTS, type SpotId } from '@/weat/errands'
 import { World, type Player } from '@/weat/game'
@@ -8,11 +8,12 @@ import { Grid, HEIGHT, isJoined } from '@/weat/grid'
 import { Indoors } from '@/weat/indoors'
 import { parkPlanes } from '@/weat/parkPlanes'
 import { reachableNear } from '@/weat/rising'
-import type { ActHost } from '@/weat/roomActs'
+import { ROOM_ACTS, type ActHost } from '@/weat/roomActs'
 import { placeOfId, planOf } from '@/weat/rooms/all'
 import { boxOf, goodsOf, priceAt, SHOPS } from '@/weat/shops'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
+import { CRATE_COST, CRATES_MOST, PAY_CRATE } from '@/weat/work'
 import { VILLAGE } from './weatVillage'
 import { wholeLand } from './weatWholeLand'
 
@@ -154,6 +155,52 @@ describe('out on one', () => {
       w.blast(p.x, p.y, p.z + 1, 3, null, { what: 'bomb', by: null })
       expect(p.isDown).toBe(true)
       expect(!!p.errand).toBe(is === 'gather')
+    }
+  })
+})
+
+describe('crates to be moved', () => {
+  const act = (p: Player, does: 'haul' | 'stow', now = NOW) => {
+    const spent: number[] = []
+    ROOM_ACTS[does](p, {}, { now, packNew: () => {}, strain: (n: number) => spent.push(n), earn: (n: number) => void (p.coins += n) } as unknown as ActHost)
+    return spent
+  }
+  test('one at a time, each paid for where it is wanted, so many in a half hour', () => {
+    const { p } = at()
+    act(p, 'stow')
+    expect(p.coins).toBe(0)
+    for (let i = 0; i < CRATES_MOST + 3; i++) act(p, 'haul'), act(p, 'stow')
+    expect(p.coins).toBe(CRATES_MOST * PAY_CRATE)
+    expect(p.isLoaded).toBe(false)
+    expect(workDoings('haul', p as never, NOW)[0].isOff).toBe(true)
+    expect(act(p, 'haul', NOW + ERRANDS_EVERY_MS)).toEqual([CRATE_COST])
+    act(p, 'stow', NOW + ERRANDS_EVERY_MS)
+    expect(p.coins).toBe((CRATES_MOST + 1) * PAY_CRATE)
+  })
+  test('put back, it is paid for no more', () => {
+    const { p } = at()
+    act(p, 'haul'), act(p, 'haul'), act(p, 'stow')
+    expect(p.coins).toBe(0)
+  })
+  test('bring in less than the least of the errands taken would', () => {
+    const errands = EVERY.map((offers) => offers.reduce((sum, o) => sum + o.pay, 0))
+    expect(CRATES_MOST * PAY_CRATE).toBeLessThan(errands.reduce((a, b) => a + b, 0) / errands.length)
+  })
+  test('is put down for anything else done with one’s hands, and is seen meanwhile', () => {
+    const w = new World({} as never, VILLAGE, undefined, () => 0.5, () => NOW, undefined, { isBuildable: false, hasZombies: false })
+    const p = w.join('a', 'a')
+    p.isLoaded = true
+    expect(w.infoOf(p).holds).toBe('crate')
+    w.hear('a', { t: 'me', x: p.x, y: p.y, z: p.z, facing: 0, isMoving: true, isRunning: true })
+    expect([p.isLoaded, p.isRunning]).toEqual([true, false])
+    w.hear('a', { t: 'hand', slot: 1 })
+    expect(p.isLoaded).toBe(false)
+  })
+  test('stand wherever there is a board but the gun shop’s, and where they go, away from them', () => {
+    for (const id of BOARD_IDS.filter((b) => b !== 'reeds')) {
+      const { fixtures } = planOf(id)
+      const [from, to] = (['haul', 'stow'] as const).map((does) => fixtures.find((f) => f.does === does)!)
+      expect(Math.hypot(from.x - to.x, from.z - to.z), id).toBeGreaterThan(8)
     }
   })
 })

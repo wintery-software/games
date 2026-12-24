@@ -1,6 +1,7 @@
 // What more than one of the shops still open has in it (shops.ts): goods, small and plain, and what they stand on.
 
 import { type Clothing, CLOTHES } from '../clothes'
+import { CRATE, crate } from '../gearModel'
 import { CLOTHES_MODELS } from '../groceryModel'
 import { GUN_MODELS } from '../gunModel'
 import type { Builder } from '../model'
@@ -217,7 +218,20 @@ const errandBoard: Make = (b, w, d) => {
       b.part('box', (n + i) % 2 ? '#c2352b' : BLUE, x, y + h - 0.03, z + 0.05, 0.04, 0.04, 0.03)
     })
 }
-const SHARED: Record<string, Make> = { cooler, till, boards, sandbags, barricade, stand, errandBoard }
+/** Slats on their blocks, to stand goods on: how high. */
+const slats = (b: Builder, w: number, d: number) => {
+  for (const s of [-1, 0, 1]) box(b, w * 0.92, 0.09, 0.09, WOOD_DARK, 0, 0, s * (d / 2 - 0.1))
+  row(b, w - 0.04, 0.2, 1, (x) => box(b, 0.15, 0.03, d * 0.94, b.pick(PLANKS), x, 0.09, 0))
+  return 0.12
+}
+/** Crates one on another, as many as go there, `up` high; not all straight. */
+const stacked = (b: Builder, w: number, d: number, y: number, up: number, isLoose: number) => {
+  const deep = Math.max(1, Math.floor((d - 0.04) / (CRATE.d + 0.04)))
+  for (let l = 0; l < up; l++) for (let j = 0; j < deep; j++) row(b, w - 0.04, CRATE.w + 0.04, l === up - 1 ? 1 - isLoose : 1, (x) => b.in(x, y + l * CRATE.h, (j - (deep - 1) / 2) * (CRATE.d + 0.04), b.span(-0.05, 0.05), () => crate(b, b.pick(['#b98d5b', '#c19764', '#ad8252']))))
+}
+const crates: Make = (b, w, d) => stacked(b, w, d, slats(b, w, d), 3, 0.4)
+const pallet: Make = (b, w, d) => stacked(b, w, d, slats(b, w, d), 1, 0.5)
+const SHARED: Record<string, Make> = { cooler, till, boards, sandbags, barricade, stand, errandBoard, crates, pallet }
 
 /** A long gun, lying along x, its muzzle toward +x. */
 export const rifle = (b: Builder, x: number, y: number, z: number, isWooden: boolean) => {

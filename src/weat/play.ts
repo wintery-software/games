@@ -9,11 +9,12 @@ import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { CAR_HEALTH, spotOf } from './carHarm'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import { drive, DRIVE_ZOOM, powerOf, stickWheel, type Driven, type Wheel } from './driving'
-import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, Mate, News, Own, PlayerInfo, Profile, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
+import { LOADED_PACE } from './work'
+import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, News, Own, PlayerInfo, Profile, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
-import { doingsOf, errandDoings, type Doing } from './doings'
+import { doingsOf, errandDoings, workDoings, type Doing } from './doings'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
@@ -128,7 +129,7 @@ export type Fallen = { id: string; cause: Cause; life: Life }
 type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; leftS: number; stride: number; step: number; leap?: number; isMoving: boolean; under?: Under | null }
 /** Dragged along under a car, there in it. */
 type Under = { car: number; along: number; across: number }
-type Person = Mover & { id: string; holds: GearKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
+type Person = Mover & { id: string; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
 /** The player's gun being filled, in that place of the pack; `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
@@ -1077,7 +1078,7 @@ export class Play {
     } else if (n.t === 'hurt') this.hurt(n)
     else if (n.t === 'swing') {
       const p = this.players.get(n.id)
-      if (p) (p.proofS = 0), this.swept(p, p.model, p.model.userData.held, n.facing)
+      if (p) (p.proofS = 0), this.swept(p, p.model, strikesWith(p.model), n.facing)
     } else if (n.t === 'shoots') this.shotDue(n)
     else if (n.t === 'reloads') this.reloading(n)
     else if (n.t === 'holds') {
@@ -1458,6 +1459,7 @@ export class Play {
   doingsWith(thing: Fixture): readonly Doing[] {
     if (this.resting?.thing.id === thing.id) return [GET_UP[this.resting.how]]
     if (thing.does === 'errand' && this.room) return errandDoings(this.room.place, this.myId, this.own, Date.now() + this.aheadMs)
+    if (thing.does === 'haul' || thing.does === 'stow') return workDoings(thing.does, this.own, Date.now() + this.aheadMs)
     return doingsOf(thing, this.room?.plan, this.own.pack)
   }
   /** The thing at hand put to use: what there is to do with it done, or its menu opened; with its menu open, the first of it. */
@@ -1466,8 +1468,8 @@ export class Play {
     const thing = this.menu ?? this.resting?.thing ?? this.near
     if (!thing || this.fallen || this.isFloored || this.isAway) return
     const doings = this.doingsWith(thing)
-    // (What is paid for is seen before it is taken.)
-    if (this.menu || (doings.length === 1 && !doings[0].isOff && !doings[0].coins)) this.do(thing, doings[0])
+    // (What an errand pays is seen before it is taken.)
+    if (this.menu || (doings.length === 1 && !doings[0].isOff && thing.does !== 'errand')) this.do(thing, doings[0])
     else this.setMenu(thing)
   }
   /** The menu that is open: of what there is to do, that at its place `i`. Whether there was one open. */
@@ -1824,7 +1826,8 @@ export class Play {
   }
   /** The sound of a blow that lands, by what whoever struck has in hand. */
   private landed(by: string | null, { x, y, z, damage }: { x: number; y: number; z: number; damage: number }) {
-    const held: GearKind | null = by === this.me?.id ? this.inHand : by ? (this.players.get(by)?.model.userData.held ?? null) : null
+    const other = by && this.players.get(by)
+    const held = by === this.me?.id ? this.inHand : other ? strikesWith(other.model) : null
     if (isBlade(held)) this.sound('strike-blade', x, y, z)
     else if (by && isFists(held)) this.sound('strike-fist', x, y, z)
     else this.sound('strike', x, y, z, Math.min(1, 0.55 + damage / 90))
@@ -2314,7 +2317,8 @@ export class Play {
     return this.own.pack[this.own.hand]?.kind ?? null
   }
   /** What is in the player's hand now, as it is seen. */
-  private get myHand(): GearKind | null {
+  private get myHand(): HeldKind | null {
+    if (this.own.isLoaded) return 'crate'
     return (this.me && this.usedBy(this.me.id)) ?? (this.resting ? null : this.inHand)
   }
   jump() {
@@ -3055,14 +3059,14 @@ export class Play {
     const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
     if (this.bath && (isMoving || this.isJump || this.isAttacking)) this.bath.bathing.leave()
-    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && canRun(this.stamina) && !isLame(this.own.effects) && !this.usedBy(me.id)
+    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && canRun(this.stamina) && !isLame(this.own.effects) && !this.own.isLoaded && !this.usedBy(me.id)
     this.turnDoors(dt)
     if (this.passing) this.passOn(this.passing, dt)
     if (!isStill) {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace(this.own, this.stamina.left).value * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace(this.own, this.stamina.left).value * (this.own.isLoaded ? LOADED_PACE : 1) * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -3649,7 +3653,9 @@ const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 
 /** The land as it is played on; `hears`: how much of its file has come (0 to 1). */
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears), (url) => fetch(url))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
-export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, flat: null, xp: 0, points: {} }
+/** What someone is seen to strike with. */
+const strikesWith = ({ userData: { held } }: PersonModel): GearKind | null => (held === 'crate' ? null : held)
+export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, isLoaded: false, flat: null, xp: 0, points: {} }
 
 /** What `id` fell to, by its name alone; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {

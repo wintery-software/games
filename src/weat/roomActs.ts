@@ -8,6 +8,7 @@ import type { Fixture, Place } from './rooms'
 import { shopAct } from './shopActs'
 import type { Rest } from './spots'
 import { SITE_ACTS } from './siteActs'
+import { haulAct, stowAct } from './workActs'
 
 /** What an act may do in the world. What it changes of the player, it says it has (`packNew`, `ownNew`). */
 export type ActHost = {
@@ -24,6 +25,8 @@ export type ActHost = {
   earn: (coins: number) => void
   mark: (at: { x: number; z: number } | null) => void
   tellStamina: () => void
+  /** So much of their stamina is spent at once. */
+  strain: (n: number) => void
   /** They lie down in it to sleep, until they are rested or do anything else; or sit down on it, until they get up. */
   rest: (how: Rest) => void
   /** To this player alone: a refusal in words; or what the thing has to show, for its panel (components/WeatRoom.tsx). */
@@ -40,5 +43,7 @@ export const ROOM_ACTS: Record<string, Act> = {
   ...SITE_ACTS,
   shop: shopAct,
   errand: errandAct,
+  haul: haulAct,
+  stow: stowAct,
   ...HOME_ACTS,
 }

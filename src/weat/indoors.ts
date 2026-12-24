@@ -60,6 +60,7 @@ type Host = {
   earn: (p: Here, coins: number) => void
   mark: (p: Here, at: { x: number; z: number } | null) => void
   tellStamina: (p: Here) => void
+  strain: (p: Here, n: number) => void
   rest: (p: Here, fixture: string, how: Rest) => void
   /** What is kept of a room has changed. */
   keep: (place: string) => void
@@ -277,6 +278,7 @@ export class Indoors {
       earn: (coins) => host.earn(p, coins),
       mark: (at) => host.mark(p, at),
       tellStamina: () => host.tellStamina(p),
+      strain: (n) => host.strain(p, n),
       rest: (how) => host.rest(p, fixture.id, how),
       no: (text) => host.no(p, text),
       show: (what) => host.say(p, { t: 'shows', fixture: fixture.id, what }),

@@ -6,6 +6,7 @@ import { doneOf, errandName, type Errand, type ErrandsTaken, isDue, nextRoundAt,
 import type { Pack } from './gear'
 import { isKeptIn, type StoreKind } from './home'
 import type { Fixture, RoomPlan } from './rooms'
+import { CRATES_MOST, isWorkLeft, movedNow, PAY_CRATE, type Work } from './work'
 
 /** `ask`: what is asked of the thing's act; nothing: what it does by itself. `isOff`: there is nothing to do it with now. `coins`: what it brings in. */
 export type Doing = { name: string; ask?: Record<string, unknown>; isOff?: boolean; coins?: number }
@@ -26,6 +27,9 @@ const DOINGS: Record<string, readonly Doing[]> = {
   shop: [{ name: '购物' }],
   // (What there is on it is each player's own: `errandDoings`.)
   errand: [{ name: '查看' }],
+  // (And these are as much of it as they have done: `workDoings`.)
+  haul: [{ name: '搬起' }],
+  stow: [{ name: '放置' }],
   search: [{ name: '搜索' }],
   treat: [{ name: '治疗' }],
   drive: [{ name: '驾驶' }],
@@ -42,6 +46,7 @@ export function doingsOf({ does }: Fixture, plan?: RoomPlan, pack?: Pack): reado
 }
 
 const MINUTE_MS = 60_000
+const renewed = (now: number): Doing => ({ name: `${Math.ceil((nextRoundAt(now) - now) / MINUTE_MS)} 分钟后更新`, isOff: true })
 /** At a board of errands (errands.ts), by its place's id: those to be taken, or what may be done about the one `player` is on. */
 export function errandDoings(board: string, player: string, { errand, errandsTaken, pack }: { errand: Errand | null; errandsTaken?: ErrandsTaken; pack: Pack }, now: number): readonly Doing[] {
   if (errand) {
@@ -52,5 +57,12 @@ export function errandDoings(board: string, player: string, { errand, errandsTak
   }
   const offers = openOffers(board, player, errandsTaken, roundOf(now))
   if (offers.length) return offers.map((o) => ({ name: errandName(o), ask: { take: o.id }, coins: o.pay }))
-  return [{ name: `${Math.ceil((nextRoundAt(now) - now) / MINUTE_MS)} 分钟后更新`, isOff: true }]
+  return [renewed(now)]
+}
+/** At the crates to be moved (work.ts), and where they are wanted. */
+export function workDoings(does: 'haul' | 'stow', { work, isLoaded }: { work?: Work; isLoaded: boolean }, now: number): readonly Doing[] {
+  if (does === 'haul' && isLoaded) return [{ name: '放回' }]
+  if (!isLoaded && !isWorkLeft(work, now)) return [renewed(now)]
+  if (does === 'haul') return [{ name: `搬起 · ${movedNow(work, now)} / ${CRATES_MOST}`, coins: PAY_CRATE }]
+  return [{ name: '放置', coins: PAY_CRATE, isOff: !isLoaded }]
 }
