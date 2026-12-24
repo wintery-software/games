@@ -228,6 +228,7 @@ export default {
     infection: '感染症',
     trauma: '内臓損傷',
     virus: 'ゾンビウイルス',
+    wire: '有刺鉄線による切り傷',
     energized: '活力',
     numb: '鎮痛',
     proof: '無敵',

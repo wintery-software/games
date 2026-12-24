@@ -228,6 +228,7 @@ export default {
     infection: '感染',
     trauma: '內傷',
     virus: '屍毒',
+    wire: '鐵絲網割傷',
     energized: '精力充沛',
     numb: '鎮痛',
     proof: '無敵',

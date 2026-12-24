@@ -228,6 +228,7 @@ export default {
     infection: '감염',
     trauma: '내상',
     virus: '좀비 바이러스',
+    wire: '철조망 자상',
     energized: '활력',
     numb: '진통',
     proof: '무적',
