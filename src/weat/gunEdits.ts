@@ -4,12 +4,12 @@
 // not as it was is kept (worker/weatGuns.ts): a gun, or a number, new in the code is there to edit by itself.
 
 import { forgetGear, type GearKind } from './gear'
-import { GUNS, type Gun, type GunBox, type GunKind } from './guns'
+import { GUNS, type Gun, type GunBox, type GunKind, RANGE_CAP } from './guns'
 import { BOXES } from './loot'
 import { LACKS, lackOf } from './shops'
 
-/** `isShare`: kept as a share of 1, and told in hundredths. `isRate`: kept as the seconds between one and the next, and told as how many a minute. `isSwitch`: on (1) or off (0). */
-type Of = { name: string; unit?: string; min: number; max: number; isWhole?: boolean; isShare?: boolean; isRate?: boolean; isSwitch?: boolean }
+/** `isShare`: kept as a share of 1, and told in hundredths. `isRate`: kept as the seconds between one and the next, and told as how many a minute. `isSwitch`: on (1) or off (0). `cap`: the game goes no further, whatever is set. */
+type Of = { name: string; unit?: string; min: number; max: number; isWhole?: boolean; isShare?: boolean; isRate?: boolean; isSwitch?: boolean; cap?: number }
 type GunField = Of & { read: (k: GunKind) => number; write: (k: GunKind, v: number) => void }
 
 /** The guns' own numbers. */
@@ -38,7 +38,7 @@ export const GUN_FIELD_GROUPS = [
       spreadDeg: own('spreadDeg', { name: '散布', unit: '度', min: 0, max: 45 }),
       airMiss: own('airMiss', { name: '空中未命中率', isShare: true, unit: '%', min: 0, max: 1 }),
       range: own('range', { name: '机械瞄具射程', unit: '米', min: 1, max: 5000 }),
-      rangeMost: own('rangeMost', { name: '最大射程', unit: '米', min: 1, max: 5000 }),
+      rangeMost: own('rangeMost', { name: '最大射程', unit: '米', min: 1, max: 5000, cap: RANGE_CAP }),
     },
   },
   {

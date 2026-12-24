@@ -307,11 +307,13 @@ export class Veil {
     this.caps.receiveShadow = true
     this.caps.material.onBeforeCompile = (s) => {
       grained(s, grain, lamps)
-      Object.assign(s.uniforms, { veilMe: this.uniforms.veilMe, veilWay: { value: toCamera } })
+      const { veilMe, wayZ, wayK, veilLeft } = this.uniforms
+      Object.assign(s.uniforms, { veilMe, wayZ, wayK, veilLeft, veilWay: { value: toCamera } })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cap; varying float vCap; varying vec3 vPlace, vOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCap = cap; vPlace = transformed; vOut = normal;')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 veilMe, veilWay; varying float vCap; varying vec3 vPlace, vOut;').replace(
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${WAY_PARS}\nuniform vec3 veilMe, veilWay; varying float vCap; varying vec3 vPlace, vOut;`).replace(
         '#include <color_fragment>',
-        `if (vCap > .5) {
+        `if (beforeWay() > 0.) discard;
+        if (vCap > .5) {
           vec2 n = vOut.xz * .02;
           if ((${isBefore('vPlace.xz + n')}) == (vCap > 1.5 && vCap < 2.5) || vCap > 2.5 && ${isBefore('vPlace.xz - n')}) discard;
         }`,

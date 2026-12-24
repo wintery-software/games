@@ -260,14 +260,15 @@ textarea.pixel-field {
 /* A critical blow (src/weat/play.ts): its number leaps out and settles, and sparks fly where it struck, eight pictures
    baked by vfx/weat/spark.py. */
 .critical-number {
-  animation: critical-number 0.3s ease-out;
+  animation: critical-number 0.3s step-end;
 }
 @keyframes critical-number {
-  from {
-    transform: scale(0.8);
+  /* (From one of the letters' sizes to another, as their squares are whole: styles/pixelText.css.) */
+  10% {
+    font-size: var(--leap-size);
   }
-  30% {
-    transform: scale(1.6);
+  50% {
+    font-size: var(--large-size);
   }
 }
 .critical-spark {

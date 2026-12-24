@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { keptAside } from '../src/weat/aside'
+import { VIEW_ENDS } from '../src/weat/economy'
+import { fieldOf } from '../src/weat/economyFields'
 import { Fingers } from '../src/weat/fingers'
 import { turned } from '../src/weat/geo'
 import { PART_SIZE } from '../src/weat/grid'
@@ -9,6 +11,7 @@ import { entryOf, FLOOR_Y, originOf } from '../src/weat/rooms'
 import { lookInto, middleFor, sizeOfRoom } from '../src/weat/roomView'
 import { ROOMS } from '../src/weat/rooms/all'
 import { Turning } from '../src/weat/turning'
+import { seenFrom, shownIn } from '../src/weat/zoom'
 
 const DEG = Math.PI / 180
 const run = (t: Turning, s: number, keys = 0) => {
@@ -161,5 +164,20 @@ describe('a room looked into', () => {
     expect(middleFor(100, 0, 100, -10, 10)).toBe(90)
     // (The same from either side of just as large.)
     expect(middleFor(3, 0, 20, -4, 16)).toBeCloseTo(middleFor(18, 0, 20.000001, -4, 16.000001))
+  })
+})
+
+describe('how much of the world is seen', () => {
+  it('is so much from the foot of the picture to its head, whatever its size', () => {
+    const farthest = seenFrom('view/farthest')
+    for (const [w, h] of [[1920, 1080], [2230, 1650], [852, 393]]) expect(shownIn({ w, h }, farthest).high).toBeCloseTo(farthest, 6)
+  })
+  it('is more on a phone held upright, and at the wheel', () => {
+    expect(shownIn({ w: 393, h: 852 }, 15).high).toBeCloseTo((15 * 852) / 393 / 1.5, 6)
+    expect(shownIn({ w: 1920, h: 1080 }, 15, true).high).toBeCloseTo(15 / 0.7, 6)
+  })
+  it('is never set to more from the nearest than from the farthest', () => {
+    const [nearest, farthest] = VIEW_ENDS.map(fieldOf)
+    expect(nearest.max).toBeLessThanOrEqual(farthest.min)
   })
 })
