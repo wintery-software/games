@@ -4,12 +4,13 @@ import { Check, ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react'
 import * as z from 'zod'
 
 import { openPage, PageActions } from '@/components/AdminShell'
-import { Badge } from '@/components/ui/badge'
+import { StateBadge, type Standing } from '@/components/StateBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { VerdictButton } from '@/components/VerdictButton'
 import { CheckMap, type Layer } from '@/components/WeatAdminMapView'
 import { Tells } from '@/components/WeatAdminParts'
 import { type Kept, Section, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
@@ -24,7 +25,8 @@ import BY_PART from '@/weat/mapChecks.json'
 const CHECKS = Object.values(BY_PART).flat() as unknown as readonly MapCheck[]
 
 const STATE_NAMES: Record<CheckState, string> = { open: '待判定', coming: '待加入地图', going: '待从地图撤销', in: '已在地图中', out: '不采纳' }
-const STATE_DOTS: Record<CheckState, string> = { open: 'bg-warning', coming: 'bg-chosen', going: 'bg-chosen', in: 'bg-good', out: 'bg-muted-foreground' }
+/** (On the map each is in the like colour: WeatAdminMapView.tsx.) */
+const STANDINGS: Record<CheckState, Standing> = { open: 'waiting', coming: 'going', going: 'going', in: 'done', out: 'failed' }
 /** What is looked through at once. */
 const GROUPS = [
   { id: 'open', name: '待判定', of: ['open'] },
@@ -216,20 +218,17 @@ function Verdicting({ check, verdict, state, onDecide, onDone }: { check: MapChe
   }
   return (
     <div className="flex flex-col gap-3">
-      <Badge variant="outline">
-        <span aria-hidden className={`size-1.5 rounded-full ${STATE_DOTS[state]}`} />
-        {STATE_NAMES[state]}
-      </Badge>
+      <StateBadge is={STANDINGS[state]}>{STATE_NAMES[state]}</StateBadge>
       {asksHeight && <HeightEntry value={typeof verdict === 'number' ? verdict : null} onValue={onDecide} />}
       <div className="grid grid-cols-2 gap-2">
-        <Button variant={is === 'yes' ? 'default' : 'outline'} aria-pressed={is === 'yes'} disabled={asksHeight && is !== 'yes'} onClick={() => (asksHeight ? onDone() : decide('yes'))}>
+        <VerdictButton is="yes" isChosen={is === 'yes'} disabled={asksHeight && is !== 'yes'} onClick={() => (asksHeight ? onDone() : decide('yes'))}>
           <Check data-icon="inline-start" />
           采纳
-        </Button>
-        <Button variant={is === 'no' ? 'default' : 'outline'} aria-pressed={is === 'no'} onClick={() => decide('no')}>
+        </VerdictButton>
+        <VerdictButton is="no" isChosen={is === 'no'} onClick={() => decide('no')}>
           <X data-icon="inline-start" />
           不采纳
-        </Button>
+        </VerdictButton>
       </div>
     </div>
   )

@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import { sendAdmin } from '@/components/AuditReason'
 import { PageTurner, usePages } from '@/components/Pages'
-import { Badge } from '@/components/ui/badge'
+import { StateBadge, type Standing } from '@/components/StateBadge'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -61,6 +61,12 @@ function Countdown({ at, behind }: { at: number; behind: Translating['behind'] }
 const atText = (at: number) => new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 const wentText = ({ done, failed }: Run) => (done || failed ? [done && `完成 ${done} 条`, failed && `失败 ${failed} 条`].filter(Boolean).join('，') : '无待翻译文本')
 
+export type TranslationState = 'said' | 'waiting' | 'failed' | 'alone'
+export const TRANSLATION_STATES: Record<TranslationState, string> = { said: '已翻译', waiting: '待翻译', failed: '翻译失败', alone: '仅中文' }
+const STANDINGS: Record<TranslationState, Standing> = { said: 'done', waiting: 'waiting', failed: 'failed', alone: 'none' }
+/** How a text stands with its translation. */
+export const TranslationBadge = ({ state }: { state: TranslationState }) => <StateBadge is={STANDINGS[state]}>{TRANSLATION_STATES[state]}</StateBadge>
+
 /** One of the two numbers it begins with. */
 const Big = ({ name, children }: { name: string; children: ReactNode }) => (
   <div className="min-w-0">
@@ -116,7 +122,7 @@ export function WeatAdminTranslation({ now, hasFailed, ask, behind }: Translatin
                 {text}
                 {trouble && <span className="block text-destructive">{trouble}</span>}
               </span>
-              {trouble && <Badge variant="destructive">失败</Badge>}
+              <TranslationBadge state={trouble ? 'failed' : 'waiting'} />
             </li>
           ))}
         </ul>

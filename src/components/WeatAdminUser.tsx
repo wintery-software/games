@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react'
 
 import { PageActions } from '@/components/AdminShell'
 import { AskedPages, useAskedPages } from '@/components/Pages'
+import { StateBadge } from '@/components/StateBadge'
 import { ALL_TIME, type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -69,7 +70,7 @@ export function OneUser({ id, isOpen }: { id: string; isOpen: boolean }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="min-w-0 truncate text-xl font-semibold">{user.name}</h2>
         <span className="font-mono text-muted-foreground">@{user.username}</span>
-        {isSelf && <Badge variant="secondary">当前账号</Badge>}
+        {isSelf && <Badge variant="outline">当前账号</Badge>}
         <Standings of={{ ban: user.ban, mute: user.mute, isOnline, isNew: !player }} />
       </div>
       <Tabs value={tab} onValueChange={(to) => setTab(to as string)} className="min-w-0 gap-4">
@@ -215,9 +216,9 @@ function State({ player: p, isOnline, isDown }: { player: Player; isOnline: bool
             {effects.length ? (
               <span className="flex flex-wrap justify-end gap-1.5">
                 {effects.map((k) => (
-                  <Badge key={k} variant={effectOf(k).isGood ? 'secondary' : 'destructive'}>
+                  <StateBadge key={k} is={effectOf(k).isGood ? 'done' : 'failed'}>
                     {effectName(k)}
-                  </Badge>
+                  </StateBadge>
                 ))}
               </span>
             ) : (

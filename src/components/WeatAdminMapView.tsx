@@ -28,7 +28,7 @@ function pictureOf(src: string, onCome: () => void) {
   return null
 }
 
-const COLOURS: Record<CheckState, string> = { open: 'warning', coming: 'chosen', going: 'chosen', in: 'good', out: 'muted-foreground' }
+const COLOURS: Record<CheckState, string> = { open: 'warning', coming: 'chosen', going: 'chosen', in: 'good', out: 'danger' }
 /** The middle of what is shown, and how large (CSS pixels to a metre). */
 type View = { x: number; z: number; scale: number }
 /** Each part's own picture is shown from so many pixels of the screen to a metre on. */

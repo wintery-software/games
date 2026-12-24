@@ -22,6 +22,31 @@
   --chosen-lit: var(--color-sky-200);
 }
 
+/* How a thing stands (components/StateBadge.tsx): its words, and thinned, their ground. */
+:root {
+  --state-done: var(--color-emerald-800);
+  --state-going: var(--color-sky-800);
+  --state-waiting: var(--color-amber-800);
+  --state-failed: var(--color-red-800);
+  --state-none: var(--color-neutral-600);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --state-done: var(--color-emerald-400);
+    --state-going: var(--color-sky-300);
+    --state-waiting: var(--color-amber-400);
+    --state-failed: var(--color-red-400);
+    --state-none: var(--color-neutral-400);
+  }
+}
+.dark {
+  --state-done: var(--color-emerald-400);
+  --state-going: var(--color-sky-300);
+  --state-waiting: var(--color-amber-400);
+  --state-failed: var(--color-red-400);
+  --state-none: var(--color-neutral-400);
+}
+
 /* Weat's own: its page is always dark. */
 :root {
   /* Told apart from the rest: how far something is, where to go, what may be had. */
@@ -124,6 +149,11 @@
   --color-chosen-lit: var(--chosen-lit);
   --color-chosen-foreground: var(--chosen-foreground);
   --color-chosen-destructive: var(--chosen-destructive);
+  --color-state-done: var(--state-done);
+  --color-state-going: var(--state-going);
+  --color-state-waiting: var(--state-waiting);
+  --color-state-failed: var(--state-failed);
+  --color-state-none: var(--state-none);
   --color-highlight: var(--highlight);
   --color-good: var(--good);
   --color-warning: var(--warning);

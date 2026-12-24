@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { cn } from 'cn'
 
 import { when } from '@/components/Reports'
-import { Badge } from '@/components/ui/badge'
+import { StateBadge } from '@/components/StateBadge'
 import { placeName } from '@/weat/say'
 import type { UserRow } from '@/weat/users'
 import { zoneAt, zoneOf } from '@/weat/zones'
@@ -31,12 +30,9 @@ type Standing = Pick<UserRow, 'ban' | 'mute'> & { isOnline: boolean; isNew: bool
 export const standingOf = ({ ban, mute, now }: UserRow): Standing => ({ ban, mute, isOnline: !!now?.isOnline, isNew: !now })
 export const Standings = ({ of: { ban, mute, isOnline, isNew } }: { of: Standing }) => (
   <span className="inline-flex flex-wrap items-center gap-1.5">
-    <Badge variant="outline">
-      <span aria-hidden className={cn('size-1.5 rounded-full', isOnline ? 'bg-good' : 'bg-muted-foreground')} />
-      {isOnline ? '在线' : isNew ? '未进入游戏' : '离线'}
-    </Badge>
-    {ban && <Badge variant="destructive">已封禁</Badge>}
-    {mute && <Badge variant="secondary">已禁言</Badge>}
+    {isOnline ? <StateBadge is="done">在线</StateBadge> : <StateBadge is="none">{isNew ? '未进入游戏' : '离线'}</StateBadge>}
+    {ban && <StateBadge is="failed">已封禁</StateBadge>}
+    {mute && <StateBadge is="waiting">已禁言</StateBadge>}
   </span>
 )
 /** Where one is: the place they are in, and the zone it lies in. */
