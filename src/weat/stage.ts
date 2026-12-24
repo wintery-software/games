@@ -64,6 +64,7 @@ import { QUALITY_COLORS, type Quality } from './quality'
 import { entryOf, FLOOR_Y, originOf, type Fixture, type RoomPlan, type Side } from './rooms'
 import { lookInto, sizeOfRoom, type Clear } from './roomView'
 import { harmAt, struckAt, type Fire } from './ruin'
+import { Thrown } from './recoil'
 import type { Scar } from './scar'
 import type { Shelter } from './shelter'
 import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
@@ -429,6 +430,9 @@ export class Stage {
   private zoomRestS = 0
   private look = new T.Vector3()
   private shake = 0
+  /** How far recoil has thrown the picture (shares of its height); and how far the picture drawn is off by all that shakes it (the world's units). */
+  private thrown = new Thrown()
+  private off = { right: 0, up: 0 }
   /** Where the camera's whole pixels are counted from, across and up (small pixels), and what the canvas was moved by. */
   private base = { u: 0, v: 0 }
   private rest = { u: 0, v: 0 }
@@ -1549,7 +1553,9 @@ export class Stage {
     this.sky.move(slow, this.look, half, this.unit, day)
     this.shake = Math.max(0, this.shake - dt * 1.6)
     const s = this.shake * this.shake * 0.5
-    const at = this.look.clone().addScaledVector(this.right, (Math.random() - 0.5) * s).addScaledVector(this.up, (Math.random() - 0.5) * s)
+    this.thrown.step(dt)
+    this.off = { right: (Math.random() - 0.5) * s + this.thrown.right * half.h * 2, up: (Math.random() - 0.5) * s + this.thrown.up * half.h * 2 }
+    const at = this.look.clone().addScaledVector(this.right, this.off.right).addScaledVector(this.up, this.off.up)
     // Whole pixels for the camera; what is left over, for the canvas.
     const [u, v] = [at.dot(this.right) * this.unit, at.dot(this.up) * this.unit]
     // (As it turns, what it turns about keeps its place among the pixels.)
@@ -1900,6 +1906,7 @@ export class Stage {
     this.raised = raised
     this.orient()
     this.shake = 0
+    this.thrown.stop()
     this.effects.clear()
     this.risings.clear()
   }
@@ -1919,6 +1926,11 @@ export class Stage {
   jolt(k: number) {
     this.shake = Math.min(1, this.shake + k)
   }
+  /** The player's own shot, that way (rad, in the world): the picture is thrown back from it as far as `by` (a share of its height). */
+  recoil(facing: number, by: number) {
+    const way = new T.Vector3(Math.sin(facing), 0, Math.cos(facing))
+    this.thrown.kick(way.dot(this.right), way.dot(this.up), by)
+  }
 
   /** How far over level ground so much of the page is (px, right and down). */
   overGround(x: number, y: number) {
@@ -1935,9 +1947,9 @@ export class Stage {
     const at = this.toPage(x, y + PLAYER_H / 2, z)
     return { ...at, head: at.y - this.toPage(x, y + PLAYER_H, z).y, metre: this.toPage(x + this.right.x, y + PLAYER_H / 2, z + this.right.z).x - at.x }
   }
-  /** The line of sight through a point of the page: from where it comes over the world, and its way. */
+  /** The line of sight through a point of the page: from where it comes over the world, and its way. (What shakes the picture moves nothing that is aimed at.) */
   ray(px: number, py: number) {
-    const o = new T.Vector3((px / this.css.w) * 2 - 1, 1 - (py / this.css.h) * 2, 0).unproject(this.camera)
+    const o = new T.Vector3((px / this.css.w) * 2 - 1, 1 - (py / this.css.h) * 2, 0).unproject(this.camera).addScaledVector(this.right, -this.off.right).addScaledVector(this.up, -this.off.up)
     const d = this.toCamera.clone().negate()
     return { o: o.addScaledVector(d, (HEIGHT + 4 - o.y) / d.y), d }
   }
