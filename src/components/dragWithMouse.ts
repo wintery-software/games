@@ -23,7 +23,7 @@ function follow(el: HTMLElement, fromX: number, fromY: number, type: string, val
   const { left, top, width, height } = el.getBoundingClientRect()
   const copy = el.cloneNode(true) as HTMLElement
   copy.inert = true
-  Object.assign(copy.style, { position: 'fixed', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, margin: '0', zIndex: '50', opacity: '0.8', pointerEvents: 'none', transition: 'none' })
+  Object.assign(copy.style, { position: 'fixed', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, margin: '0', zIndex: '50', backgroundColor: 'var(--popover)', pointerEvents: 'none', transition: 'none' })
   // (Beside the thing's own screen, so that it looks the same and nothing it scrolls in cuts it off.)
   ;(el.closest('.shadcn') ?? document.body).append(copy)
   root.toggleAttribute('data-dragging', true)
