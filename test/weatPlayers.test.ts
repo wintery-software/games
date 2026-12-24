@@ -5,7 +5,7 @@ import { cityOf } from '@/weat/cities'
 import { HEALTH_MAX, PROOF_S } from '@/weat/day'
 import { isProof } from '@/weat/effectKinds'
 import { type Here, World } from '@/weat/game'
-import { GEAR, newStack, type GearKind } from '@/weat/gear'
+import { GEAR, newStack, stackOf, type GearKind } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import { SHOT } from '@/weat/guns'
 import type { FromWorld, News } from '@/weat/net'
@@ -92,7 +92,7 @@ describe('player against player', () => {
     const w = make()
     const a = put(w, 'a')
     a.pack.fill(newStack('bat', 0))
-    const most = GEAR.bandage.stack
+    const most = stackOf('bandage')
     a.pack[1] = newStack('bandage', 0, most - 2)
     w.drain()
     const lay = (kind: GearKind, n?: number) => (w as unknown as { lay: (stack: unknown, x: number, y: number, z: number) => { id: number } }).lay(kind === 'bandage' ? newStack(kind, 0, n) : { kind: 'coins', n: 3 }, X, a.y, Z).id

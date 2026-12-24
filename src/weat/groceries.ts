@@ -4,8 +4,8 @@
 
 import type { Food } from './gear'
 
-type More = Partial<Pick<Food, 'gives' | 'cures' | 'stack' | 'takesS' | 'isDrink'>>
-export const food = (kg: number, health: number, stamina: number, roomDays: number, fridgeDays: number, more: More = {}): Food => ({ is: 'food', kg, health, stamina, roomDays, fridgeDays, stack: 5, ...more })
+type More = Partial<Pick<Food, 'gives' | 'cures' | 'takesS' | 'isDrink'>>
+export const food = (kg: number, health: number, stamina: number, roomDays: number, fridgeDays: number, more: More = {}): Food => ({ is: 'food', kg, health, stamina, roomDays, fridgeDays, ...more })
 
 /** Two hours: what must be kept cold lasts no longer in a room. */
 const COLD = 2 / 24
@@ -23,7 +23,7 @@ const READY = {
   tomato: food(0.15, 5, 6, 5, 7, { takesS: 3.5 }),
   cheese: food(0.25, 12, 18, COLD * 2, 180, { takesS: 5 }),
   peanutButter: food(0.45, 12, 34, 270, 270, { takesS: 7, gives: { fed: 90 } }),
-  chocolate: food(0.1, 5, 24, 540, 540, { takesS: 3.5, gives: { energized: 60 }, stack: 10 }),
+  chocolate: food(0.1, 5, 24, 540, 540, { takesS: 3.5, gives: { energized: 60 } }),
   cookies: food(0.3, 6, 18, 60, 60, { takesS: 5 }),
   cereal: food(0.4, 8, 22, 240, 240, { takesS: 6, gives: { fed: 60 } }),
   tunaCan: food(0.15, 14, 18, 1095, 1095, { takesS: 5.5, gives: { fed: 60 } }),
@@ -33,7 +33,7 @@ const READY = {
 } satisfies Record<string, Food>
 /** To be cooked. */
 export const TO_COOK = {
-  eggs: food(0.06, 4, 6, COLD, 35, { takesS: 2, ...RAW, stack: 12 }),
+  eggs: food(0.06, 4, 6, COLD, 35, { takesS: 2, ...RAW }),
   potato: food(0.25, 2, 6, 45, 14, { takesS: 6, ...RAW }),
   onion: food(0.2, 2, 4, 30, 60, { takesS: 6 }),
   rice: food(0.5, 0, 4, 730, 730, { takesS: 8 }),

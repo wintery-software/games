@@ -16,9 +16,9 @@ import type { Player } from './game'
 
 export type Whole = Pick<Player, 'pack' | 'worn' | 'wornLeft' | 'store' | 'coins' | 'effects' | 'powers' | 'health' | 'stamina' | 'xp' | 'points' | 'bench' | 'codex'>
 
-/** As many of it as go in one place, new, and a gun loaded. */
+/** As many of it as go in one place (or as there were, if more), new, and a gun loaded. */
 function full(s: Stack, now: number): Stack {
-  const stack = newStack(s.kind, now, stackOf(s.kind), s.q, s.affixes)
+  const stack = newStack(s.kind, now, Math.max(s.n, stackOf(s.kind)), s.q, s.affixes)
   const gear = gearIn(stack)
   return gear.is === 'gun' ? { ...stack, loaded: gear.holds } : stack
 }
