@@ -60,6 +60,7 @@ import { JournalDialog, TasksNow } from '@/components/WeatTasks'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { TakesTime } from '@/components/WeatSites'
 import { StopUsing, useStopByMouse } from '@/components/WeatStop'
+import { Scale } from '@/components/WeatScale'
 import { Readings, weatSettings } from '@/components/WeatSettings'
 import { EndLifeDialog, SystemMenu } from '@/components/WeatSystemMenu'
 import { WeatherNow } from '@/components/WeatWeather'
@@ -211,6 +212,7 @@ function Game() {
   const dark = useRef<HTMLDivElement>(null)
   const heart = useRef<HTMLImageElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
+  const zoomed = useRef<() => void>(null)
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
@@ -368,6 +370,7 @@ function Game() {
           if (is) closeAll()
         },
         camera: (mode, camera) => changeSettings({ [`${mode}Camera`]: camera }),
+        zoomed: () => zoomed.current?.(),
       },
       areaOf(),
     )
@@ -686,6 +689,8 @@ function Game() {
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
   const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => (entry === 'settings' && pad.isShown ? setIsMenuOpen : OPENS[entry])((was) => !was)} />
+  /** Over what is at the lower right, however the screen is held. */
+  const scale = play && <Scale zoomed={zoomed} pxPerMetre={() => play.stage.pxPerMetre} className="!absolute right-0 bottom-full mb-2" />
   const propsOf = (fixture: Fixture): PanelProps => ({ fixture, own: shown.own, play: play!, shows: shown.shows[fixture.id], ask: (what) => play!.askThing(fixture.id, what), onClose: () => setUsed(null), pictureOf: gearPictureOf })
   const coins = () =>
     !RULES.isBuildable && (
@@ -779,7 +784,8 @@ function Game() {
       }}
       bottomRight={{
         upright: (
-          <div className="flex flex-col items-end gap-3">
+          <div className="relative flex flex-col items-end gap-3">
+            {scale}
             {pad.bottomRight?.upright}
             {!isTight && (
               <div className="flex gap-2">
@@ -790,7 +796,8 @@ function Game() {
           </div>
         ),
         sideways: (
-          <div className="!pointer-events-none flex items-end gap-8 *:pointer-events-auto max-[720px]:gap-4">
+          <div className="!pointer-events-none relative flex items-end gap-8 *:pointer-events-auto max-[720px]:gap-4">
+            {scale}
             {menu}
             {/* (Two side by side, as wide as what is over them, a third over the first; the menu well clear of them.) */}
             {pad.bottomRight ? (
