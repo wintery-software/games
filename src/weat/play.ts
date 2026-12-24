@@ -63,7 +63,7 @@ import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { homeFloorOf, Ride } from './ride'
 import { Film, turnFor, type Shot } from './replay'
-import { ringIn } from './ring'
+import { noneIn, ringIn } from './ring'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
 import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
@@ -90,7 +90,7 @@ import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { DRAG_RAD, FIRST_WAY } from './turning'
-import { effectName, folkName, hoursAtDoor, namePartsOf, thingName, zombieName } from './say'
+import { effectName, folkName, gearName, hoursAtDoor, namePartsOf, thingName, zombieName } from './say'
 import { SHOPS } from './shops'
 import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
@@ -196,8 +196,8 @@ type Settled = Spot & { isBack: boolean; k: number; isIn: boolean }
 type Person = Mover & { id: string; worn: Worn; gender?: Gender; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
-/** The player's gun being filled, in that place of the pack; `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
-type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; side: Side | null; round: number }
+/** The player's gun being filled, or with nothing left to fill it (`isNone`), in that place of the pack, `until` then (ms); `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
+type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; until: number; isNone: boolean; side: Side | null; round: number }
 type ZombieHere = Mover & { id: number; kind: ZombieKind; level: number; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level, and while it is being hurt how much health it has. */ bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number; /** Who has it now, when it sets out for them (ms), and, once it has, from where. */ taken?: { by: string; at: number; from?: T.Vector3 }; /** They stand by it with no room for it, and have been shown. */ isRefused?: boolean }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
@@ -339,6 +339,8 @@ const ON_IT_R = 4
 const RING_UP = 0.3
 const RING_OVER_NAME = 0.72
 const RING_OVER_S = 0.6
+/** That there is nothing left to fill a gun with is shown for so long after it was last tried (ms). */
+const NONE_MS = 1200
 /** How large it is, and how far from it what stands beside it (px). */
 const RING_PX = 40
 const BY_RING_PX = 10
@@ -445,8 +447,8 @@ const CAME_R = 0.25
 /** How soon the camera, moved aside, is back at the player once they go on (1/s): a spring that does not swing. */
 const BACK_K = 9
 /** So long after a blow or a shot, or after the mouse has moved with a gun in hand, they still aim (ms): the camera that follows them keeps still. */
-const AIMS_MS = 1500
-const AIMS_MOVED_MS = 1000
+const AIMS_MS = 600
+const AIMS_MOVED_MS = 250
 /** Turned so far by hand (rad), the camera is theirs; and so near north it is at north. */
 const BY_HAND = (2 * Math.PI) / 180
 const AT_NORTH = Math.PI / 180
@@ -1102,7 +1104,7 @@ export class Play {
       if (this.rehearsed === 1) this.map.renew(FIRST_MAP_MS)
     }
     const share = LOADS.land * (this.land ? 1 : this.landShare * 0.95) + LOADS.squares * squares + LOADS.shaders * (isCompiled ? 1 : compiled * 0.95) + LOADS.models * (this.models ? Math.min(1, this.modelsMade / MODELS_N) : 1) + LOADS.rehearsal * this.rehearsed
-    // (Put down somewhere else meanwhile, there is more to do; the bar only waits.)
+    // (Put down somewhere else meanwhile, there is more to do; the logo only waits, as full as it is.)
     this.share = Math.max(this.share, share)
     this.hears.loading(this.share, this.trouble)
     if (!me || this.rehearsed < 1 || (squares < 1 && !isLate)) return
@@ -2865,6 +2867,10 @@ export class Play {
   discard(slot: number) {
     this.link.send({ t: 'discard', slot })
   }
+  /** What is in hand, all of it. (Not while a crate is in their hands, nor lying down.) */
+  discardHand() {
+    if (this.inHand && !this.own.isLoaded && (!this.resting || this.resting.how === 'sit')) this.discard(this.own.hand)
+  }
   /** What is in a place of the pack put on; what is worn in a place taken off. */
   wear(slot: number) {
     this.link.send({ t: 'wear', slot })
@@ -2952,10 +2958,14 @@ export class Play {
   zoomBy(k: number) {
     this.zoomTo(this.zoom * k)
   }
+  /** (All of one's home is seen, though it be from farther off.) */
+  private get leastZoom() {
+    return this.room?.plan.isPrivate ? Math.min(ZOOM_MIN, this.stage.zoomOf(this.room.plan, this.clear)) : ZOOM_MIN
+  }
   private zoomTo(zoom: number) {
     // (Fallen, the camera is not theirs.)
     if (this.fallen) return
-    this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom))
+    this.zoom = Math.max(this.leastZoom, Math.min(ZOOM_MAX, zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
   /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
@@ -3059,8 +3069,8 @@ export class Play {
     const isDown = e.type === 'keydown'
     if (isDown && (e.ctrlKey || e.metaKey || e.altKey || !isPlayed(e) || this.isKeyTaken(e.code))) return
     const key = e.code
-    // (From a sleep, at any key; F is the menu's: useNear.)
-    if (isDown && !e.repeat && key !== 'KeyF' && (this.resting?.how === 'sleep' || GO_KEYS.includes(key)) && this.rouse() && key === 'Space') return e.preventDefault()
+    // (From a sleep, at any key; F is the menu's: useNear. G does no more than that then.)
+    if (isDown && !e.repeat && key !== 'KeyF' && (this.resting?.how === 'sleep' || GO_KEYS.includes(key)) && this.rouse() && ['Space', 'KeyG'].includes(key)) return e.preventDefault()
     if (GO_KEYS.includes(key) && key !== 'Space') {
       if (isDown) this.keys.add(key), (this.errand = null), (this.isPointing &&= e.repeat)
       else this.keys.delete(key)
@@ -3267,11 +3277,14 @@ export class Play {
     // (At the wheel they have no hand free for a weapon.)
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
     const gear = pack[hand] && gearIn(pack[hand])
-    if (gear?.is === 'gun') return this.shoot(now, point, gear, isFirst)
+    const isUsing = !!this.usedBy(me.id)
+    if (gear?.is === 'gun') return isUsing ? undefined : this.shoot(now, point, gear, isFirst)
     if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') {
       // (Pressed again while something is eaten, it neither breaks that off nor begins another.)
-      return isFirst && (this.isHeldToUse || !this.usedBy(me.id)) ? this.consumeHeld(hand, now) : undefined
+      return isFirst && (this.isHeldToUse || !isUsing) ? this.consumeHeld(hand, now) : undefined
     }
+    // (Nor is a weapon used while something is eaten: their hands are full.)
+    if (isUsing) return
     const w = weaponAt(pack, hand)
     if (now - this.swungAt < (w.everyS * 1000) / swinging(this.own, this.stamina.isTired).value) return
     this.swungAt = now
@@ -3444,7 +3457,9 @@ export class Play {
   reload() {
     const now = performance.now()
     const g = gunAt(this.own.pack, this.own.hand)
-    if (!g || this.wheel || now < this.loadedAt || now - this.reloadAskedAt < RELOAD_ASK_MS || this.own.pack[this.own.hand]!.loaded! >= g.holds) return
+    if (!g || this.wheel || now < this.loadedAt || this.own.pack[this.own.hand]!.loaded! >= g.holds) return
+    if (!this.being.hasEndlessRounds && !countOf(this.own.pack, g.ammo)) return this.showNone(g, now)
+    if (now - this.reloadAskedAt < RELOAD_ASK_MS) return
     this.reloadAskedAt = now
     this.link.send({ t: 'reload' })
   }
@@ -3466,7 +3481,8 @@ export class Play {
     if (!p) return
     const g = gearOf(n.kind) as Gun
     if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, kickOf(g))
-    const out = muzzleOf(n.kind, g.isLong)
+    // (Held against a wall, its muzzle is no farther out than that.)
+    const out = Math.min(muzzleOf(n.kind, g.isLong), ...n.ends.map(([x, , z]) => Math.hypot(x - p.x, z - p.z)))
     this.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z, 1, n.id)
     const sounds = GUN_SOUNDS[n.kind]
@@ -3548,12 +3564,21 @@ export class Play {
   /** What is in hand being filled, or just filled. */
   private fillRing: FillHere | null = null
   private beginFilling(slot: number, s: number) {
-    this.fillRing?.ring.remove()
     this.loadedAt = performance.now() + s * 1000
+    this.showFilling(slot, this.loadedAt, t('weat.hud.reloading'), (ring) => ringIn(ring, BULLET_ICON, s))
+  }
+  /** There is nothing left to fill what is in hand with. */
+  private showNone(g: Gun, now: number) {
+    const f = this.fillRing
+    if (f?.isNone && f.end) f.until = now + NONE_MS
+    else this.showFilling(this.own.hand, now + NONE_MS, t('weat.no.ammo', { ammo: gearName(g.ammo) }), (ring) => noneIn(ring, BULLET_ICON), true)
+  }
+  private showFilling(slot: number, until: number, label: string, drawnIn: (ring: HTMLElement) => FillHere['end'], isNone = false) {
+    this.fillRing?.ring.remove()
     const ring = this.word('')
     ring.role = 'status'
-    ring.ariaLabel = t('weat.hud.reloading')
-    this.fillRing = { slot, kind: this.own.pack[slot]?.kind, ring, end: ringIn(ring, BULLET_ICON, s), overS: 0, side: null, round: 0 }
+    ring.ariaLabel = label
+    this.fillRing = { slot, kind: this.own.pack[slot]?.kind, ring, end: drawnIn(ring), until, isNone, overS: 0, side: null, round: 0 }
   }
   /** It is broken off, and its ring gone at once. */
   private stopFilling() {
@@ -3567,7 +3592,7 @@ export class Play {
     const f = this.fillRing
     if (!f) return
     if (f.slot !== this.own.hand || f.kind !== this.own.pack[f.slot]?.kind) return this.stopFilling()
-    if (f.end && now >= this.loadedAt) f.end(true), (f.end = null)
+    if (f.end && now >= f.until) f.end(true), (f.end = null)
     if (!f.end && (f.overS += dt) > RING_OVER_S) return void (this.fillRing = null)
     const body = this.stage.bodyOnPage(at)
     const { facing } = this.me!
@@ -3773,6 +3798,7 @@ export class Play {
     const push = Math.hypot(sx, sy)
     // (Less what the camera has turned for it already, if it follows them.)
     const pushWay = push ? Math.atan2(-sx, sy) : null
+    this.following.went(this.stage.turning.led, this.stage.turning.glided)
     const goes = this.following.wayOf(this.wheel ? null : pushWay)
     if (!this.wheel && push && goes !== pushWay) [sx, sy] = [-Math.sin(goes) * push, Math.cos(goes) * push]
     let [dx, dz] = [sx * rightX + sy * rightZ, sx * rightZ - sy * rightX]
@@ -4092,7 +4118,6 @@ export class Play {
   /** How the camera is to turn after them, `push` being the way they are pushed and go on foot; null: not at all. */
   private leadCamera(dt: number, now: number, push: number | null) {
     const { following, wheel, stage, aside } = this
-    following.went(stage.turning.led, stage.turning.glided)
     const isAside = !this.isBack && Math.hypot(aside.x, aside.z) > 1
     const isHeld = stage.turning.isTaken || !!this.drag || !!this.fingers || isAside || this.aims(now)
     // (A room is seen whole, whichever way round; and the fallen have a camera of their own.)
