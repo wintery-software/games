@@ -16,7 +16,9 @@ import { placesOf, World, type Kept, type Player } from '../src/weat/game'
 import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
 import { isLand } from '../src/weat/grid'
+import { type Gift, giveTo } from '../src/weat/gifts'
 import type { ToWorld } from '../src/weat/net'
+import { renewAffixes } from '../src/weat/oldAffixes'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
@@ -79,6 +81,28 @@ export class WeatArea extends DurableObject<Env> {
     }
   }
 
+  /**
+   * Gives a player things (weatGifts.ts), here or not, once for each `run`: its name is kept in the same write as they
+   * are. 'ok', also if they were given before; or why none was: 'room', no room for all; 'down', they have fallen;
+   * 'stranger', they were never here.
+   */
+  async give(run: string, id: string, gifts: Gift[]): Promise<'ok' | 'room' | 'down' | 'stranger'> {
+    const key = `run:${run}`
+    if (await this.ctx.storage.get(key)) return 'ok'
+    const done = { [key]: { to: id, at: Date.now() } }
+    if (this.world.players.has(id)) {
+      const result = this.world.giveGifts(id, gifts)
+      if (result === 'ok') await this.save(done)
+      return result
+    }
+    const kept = await this.ctx.storage.get<Player>(`player:${id}`)
+    if (!kept) return 'stranger'
+    renewAffixes(kept)
+    if (!giveTo(kept, gifts, Date.now())) return 'room'
+    await this.ctx.storage.put({ ...done, [`player:${id}`]: kept })
+    return 'ok'
+  }
+
   async fetch(request: Request) {
     const id = request.headers.get('X-User-Id') ?? ''
     const name = decodeURIComponent(request.headers.get('X-User-Name') ?? '')
@@ -90,8 +114,10 @@ export class WeatArea extends DurableObject<Env> {
       send(old, { t: 'error', code: 'replaced' })
       old.close(4000, 'replaced')
     }
+    const was = this.world.players.has(id) ? null : await this.ctx.storage.get<Player>(`player:${id}`)
+    if (was) await this.land.parts?.round([was])
+    // (Read again: something may have been given to them while the land was fetched.)
     const kept = this.world.players.has(id) ? null : await this.ctx.storage.get<Player>(`player:${id}`)
-    if (kept) await this.land.parts?.round([kept])
     this.ctx.acceptWebSocket(server, [id])
     const player = this.world.join(id, name, kept, true)
     send(server, this.world.hello(player))

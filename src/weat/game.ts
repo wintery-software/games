@@ -19,6 +19,7 @@ import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { setGunEdits, type GunEdits } from './gunEdits'
 import { BURST, ON_PLAYERS, type Gun, type GunKind } from './guns'
 import { powerBounds } from './affixes'
+import { type Gift, giveTo } from './gifts'
 import { renewAffixes } from './oldAffixes'
 import { Folk, packOf, type One } from './folk'
 import { type CodexEntry, meet, metBy } from './codex'
@@ -860,6 +861,16 @@ export class World {
     this.news.push({ t: 'guns', guns })
     // (What they carry may weigh more or less.)
     for (const p of this.players.values()) this.ownNew(p)
+  }
+
+  /** Gives one who is here things (worker/weat.ts, give). */
+  giveGifts(id: string, gifts: readonly Gift[]): 'ok' | 'room' | 'down' {
+    const p = this.players.get(id)!
+    if (p.isDown) return 'down'
+    if (!giveTo(p, gifts, this.now())) return 'room'
+    this.packNew(p)
+    for (const { kind, n, q } of gifts) this.say(id, { t: 'got', kind, n, q, x: round(p.x), y: round(p.y), z: round(p.z) })
+    return 'ok'
   }
 
   /** What the dev panel asks (net.ts DevAsk). On a dev machine only: whoever calls this sees to that. */

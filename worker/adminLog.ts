@@ -1,0 +1,20 @@
+// The log of what admins (admin.ts) and the site itself (system.ts) have done, read on the admin screen (AdminLog.tsx).
+// What is changed in the database is written down in the same transaction as the change.
+
+import { LOG_PAGE, type LogEntry, type Task } from '../src/shared/adminLog'
+
+/** `by`: the account. `detail`: to what, in words. `at`: when (ms). */
+export type Done = { by: string; task: Task; detail: string; at: number }
+
+/** Writes it down if `isSo`, a query, finds anything, which it does only while the change is still to be made: for a batch with the change, before it. */
+export const logIf = (db: D1Database, { by, task, detail, at }: Done, isSo: string, ...args: unknown[]) =>
+  db.prepare(`INSERT INTO admin_log (user_id, task, detail, result, created_at) SELECT ?, ?, ?, 'ok', ? WHERE EXISTS (${isSo})`).bind(by, task, detail, at, ...args)
+
+/** The log, newest first, LOG_PAGE at a time, from before that entry on. */
+export async function readLog(db: D1Database, before: number): Promise<LogEntry[]> {
+  const { results } = await db
+    .prepare('SELECT l.id, l.user_id, u.username, u.name, l.task, l.detail, l.result, l.created_at FROM admin_log l LEFT JOIN users u ON u.id = l.user_id WHERE l.id < ? ORDER BY l.id DESC LIMIT ?')
+    .bind(before, LOG_PAGE)
+    .all<{ id: number; user_id: string; username: string | null; name: string | null; task: Task; detail: string; result: string | null; created_at: number }>()
+  return results.map((r) => ({ id: r.id, user: { id: r.user_id, username: r.username, name: r.name }, task: r.task, detail: r.detail, result: r.result, createdAt: r.created_at }))
+}

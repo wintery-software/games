@@ -9,6 +9,7 @@
 //   POST /api/reports/:id          { isDone }: { ok }; 403 for anyone but an admin
 
 import { kindsOf, type Network, REPORT_BYTES_MAX, REPORTS_PAGE, REPORTS_A_DAY_MAX, textOf, type ReportFacts, type ReportRead } from '../src/shared/report'
+import { logIf } from './adminLog'
 import { isAdmin, type AdminEnv } from './admin'
 import type { User } from './auth'
 
@@ -92,8 +93,12 @@ export async function handleReports(request: Request, env: AdminEnv, user: User)
   if (id !== null && request.method === 'POST') {
     const { isDone } = ((await request.json().catch(() => null)) ?? {}) as { isDone?: unknown }
     if (typeof isDone !== 'boolean') return Response.json({ error: 'isDone' }, { status: 400 })
-    const r = await env.DB.prepare('UPDATE reports SET is_done = ? WHERE id = ? RETURNING id').bind(isDone ? 1 : 0, id).first()
-    if (!r) return new Response('Not found', { status: 404 })
+    const is = isDone ? 1 : 0
+    const [, { results }] = await env.DB.batch([
+      logIf(env.DB, { by: user.id, task: isDone ? 'reportDone' : 'reportOpen', detail: `反馈 ${id}`, at: Date.now() }, 'SELECT 1 FROM reports WHERE id = ? AND is_done <> ?', id, is),
+      env.DB.prepare('UPDATE reports SET is_done = ? WHERE id = ? RETURNING id').bind(is, id),
+    ])
+    if (!results.length) return new Response('Not found', { status: 404 })
     return Response.json({ ok: true })
   }
   return new Response('Not found', { status: 404 })

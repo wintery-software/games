@@ -31,10 +31,12 @@ import { handleWorkshop } from './workshop'
 import { WeatArea } from './weat'
 import { handleWeatGuns } from './weatGuns'
 import { handleWeatTips } from './weatTips'
+import { handleWeatGifts } from './weatGifts'
+import type { SystemEnv } from './system'
 
 export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable, WeatArea }
 
-interface Env extends AdminEnv {
+interface Env extends AdminEnv, SystemEnv {
   ASSETS: Fetcher
   EIGHT_BALL_ROOMS: DurableObjectNamespace<EightBallRoom>
   BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>
@@ -70,6 +72,9 @@ export default {
     }
     // A page that no longer speaks the server's language is let into no room (it refreshes: src/shared/newVersion.ts). One of before this was asked speaks the first.
     if (url.pathname.endsWith('/ws') && Number(url.searchParams.get('protocol') ?? 1) !== PROTOCOL) return new Response('Refresh the page', { status: 426 })
+    // What a script gives a player in Weat: by its key, signed in as no one (weatGifts.ts).
+    const gifts = await handleWeatGifts(request, env)
+    if (gifts) return gifts
     // Everything here is for players signed in.
     const user = await userOf(request, env)
     if (!user) return new Response('Signed out', { status: 401 })
