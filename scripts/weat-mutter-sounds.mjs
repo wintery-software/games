@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // What those one talks to in Weat mutter (src/weat/mutter.ts), cut from free recordings into public/sounds/weat: no
-// words, and no human voice. mutter.mp3 holds the syllables one after another, src/weat/mutter.json where each lies and
+// words, and no human voice. npc-talk-gurgle.mp3 holds the syllables one after another, src/weat/mutter.json where each lies and
 // how its kind is spoken.
 //
 //   node scripts/weat-mutter-sounds.mjs <folder of recordings> [<folder for every kind>]
@@ -100,6 +100,6 @@ for (const [name, { hz, filter, pieces, way }] of Object.entries(KINDS)) {
   }
   console.log(name, cuts.length, `${(n / RATE).toFixed(1)} s`)
   const root = new URL('..', import.meta.url).pathname
-  if (name === CHOSEN) save(join(root, 'public/sounds/weat/mutter.mp3'), join(root, 'src/weat/mutter.json'))
+  if (name === CHOSEN) save(join(root, 'public/sounds/weat/npc/npc-talk-gurgle.mp3'), join(root, 'src/weat/mutter.json'))
   if (all) mkdirSync(all, { recursive: true }), save(join(all, `${name}.mp3`), join(all, `${name}.json`))
 }

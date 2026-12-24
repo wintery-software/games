@@ -14,7 +14,7 @@ export type Voice = { high: number; pace: number; lilt: number; mouth: number }
 export type Syllable = { cut: number; at: number; s: number; from: number; to: number; k: number; open: number; shut: number }
 
 const WAY = KIND.way
-export const MUTTER = { file: 'weat/mutter.mp3', cuts: KIND.cuts }
+export const MUTTER = { file: 'weat/npc/npc-talk-gurgle.mp3', cuts: KIND.cuts }
 
 /** Those who always serve at one place, by it: a woman of some age, an old man, a young man. */
 const VOICES: Record<string, Voice> = {
