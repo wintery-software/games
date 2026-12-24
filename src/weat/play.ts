@@ -269,7 +269,7 @@ const ON_CAR_R = 2.7
 const CORDON_SAID_M = 14
 const CORDON_SAID_AGAIN_S = 60
 /** The guns on the wall round the land sound, and their bullets fly, as this one's. */
-const SENTRY_SOUND: GunKind = 'ak47'
+const SENTRY_SOUND = 'ak47'
 /** It stops and backs with a sound of its own that goes on for so long (ms): not begun again before. */
 const BACKED_MS = 1800
 /** A gun's step is told to be heard so much before its time (s): two frames of a screen that draws sixty a second. */
