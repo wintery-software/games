@@ -69,8 +69,10 @@ const added = (all: Map<string, Issue>, one: Issue) => {
   if (!was) return void all.set(one.id, one)
   Object.assign(was, { n: was.n + one.n, lostMs: was.lostMs + one.lostMs, mostMs: Math.max(was.mostMs, one.mostMs), took: [...was.took, ...one.took].slice(-TOOK_TOLD), firstAt: Math.min(was.firstAt, one.firstAt), lastAt: Math.max(was.lastAt, one.lastAt), stack: was.stack || one.stack })
 }
+/** What a stall counts for at the most (ms): one much longer is the whole machine's standing still, not the code's. */
+const STALL_COUNTS_MS = 2000
 /** What it cost the players, about (ms). */
-export const badness = ({ kind, n, lostMs }: Issue) => (kind === 'stall' ? lostMs : n * ERROR_MS)
+export const badness = ({ kind, n, lostMs }: Issue) => (kind === 'stall' ? Math.min(lostMs, n * STALL_COUNTS_MS) : n * ERROR_MS)
 
 /** (A message's name is whatever the page said it was.) */
 const placeSaid = (where: string) => where.split(' ').slice(0, 2).map((w) => (/^[a-zA-Z]{1,20}$/.test(w) ? w : TAKEN_OUT)).join(' ')
