@@ -39,6 +39,9 @@ export function voiceOf(id: string, isWoman = false): Voice {
   return { high: low + (high - low) * share(0), pace: 0.9 + share(6) * 0.24, lilt: 0.8 + share(12) * 0.4 }
 }
 
+/** Whether that is a woman's voice. */
+export const isWomans = ({ high }: Voice) => high >= WOMAN[0]
+
 /** What is said with no text to go by is so many syllables long, by its tone; and nothing is shorter or longer than so many. */
 const LENGTH: Record<Mood, number> = { greets: 4, asks: 6, refuses: 3, thanks: 4, grumbles: 6 }
 const LEAST = 2

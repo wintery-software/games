@@ -632,18 +632,18 @@
    "sound": "与怠速为同一台引擎，中等转速，全程恒定，不含加速或换挡"
   },
   "vehicles/horn-japanese-short": {
-   "seconds": 0.39,
+   "seconds": 0.42,
    "level": 0.157,
-   "verdict": "unheard",
+   "verdict": "confirmed",
    "when": "日系车受阻的司机短按喇叭",
-   "sound": "日系小车的高音喇叭：音调高、尖而细的「嘀」；长按与短按为同一个喇叭"
+   "sound": "2020 年代日系轿车的喇叭，短按一下"
   },
   "vehicles/horn-japanese-long": {
-   "seconds": 1.35,
+   "seconds": 1.4,
    "level": 0.158,
-   "verdict": "unheard",
+   "verdict": "confirmed",
    "when": "日系车长按喇叭，或司机伏在方向盘上",
-   "sound": "日系小车的高音喇叭：音调高、尖而细的「嘀」；长按与短按为同一个喇叭"
+   "sound": "与短按为同一个喇叭，长按约 1.4 秒"
   },
   "vehicles/engine-korean-start": {
    "seconds": 2.82,
@@ -795,7 +795,7 @@
   "vehicles/door-shut": {
    "seconds": 0.51,
    "level": 0.148,
-   "verdict": "unheard",
+   "verdict": "confirmed",
    "when": "开门 0.62 秒后",
    "sound": "用力甩上车门：厚重的「砰」一声，金属车身与胶条同时撞实，锁舌咔嗒一响清楚可闻，随即收住"
   },
@@ -1721,7 +1721,7 @@
    "level": 0.2,
    "when": "拆除机以破碎锤击打",
    "sound": "两至三次沉重密集的撞击，每次带一点钢钎与金属外壳的清楚金属声，不拖长鸣",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/demolisher-tracks": {
    "variants": 3,
@@ -1755,14 +1755,6 @@
    "sound": "附近巡行的人形机器转头、抬臂时关节的声音：先是伺服电机清楚的短促转动，再是液压杆微微伸缩、泄压，听者一听即知是一台机器在活动",
    "verdict": "confirmed"
   },
-  "robots/patrol-siren": {
-   "variants": 2,
-   "seconds": 1.99,
-   "level": 0.2,
-   "when": "开场动画 0:16，第二幕「越狱」：巡逻机在街道上鸣响警笛",
-   "sound": "美国警车的警笛：先是一段由低到高再回落的长音（wail），再转为急促的起伏（yelp），由车载扬声器播出的质感；主体在 4.5 kHz 以下，不刺耳",
-   "verdict": "unheard"
-  },
   "robots/sprayer-rotor": {
    "variants": 2,
    "seconds": 2,
@@ -1793,7 +1785,7 @@
    "level": 0.2,
    "when": "出租车离开车道冲向玩家，每 5 秒播放一段，前后相接",
    "sound": "内容不变，但每段延长为 5 秒，共 4 个变体，各段内的起伏、颠簸与电机负载明显不同；仍为前后相接，每 5 秒播放一段，段首段尾 50 毫秒淡入淡出",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/taxi-destroyed": {
    "seconds": 1.75,
@@ -1846,7 +1838,8 @@
    "level": 0.2,
    "when": "开场动画 0:11，第二幕「越狱」：核心机组骤然转红，红光自中心向整座机房扩散，工作人员转身奔逃",
    "sound": "断路器合闸、设备功率陡增之后，工作人员惊叫并奔逃：数人的惊呼与尖叫（无词，不含可辨认的语言）、急促的脚步、撞开的椅子与门；最后归于压抑的低频嗡鸣",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "不像。你这个像欢呼 不是恐惧"
   },
   "opening/lamp-repair": {
    "seconds": 5.82,
@@ -1862,7 +1855,7 @@
    "level": 0.2,
    "when": "开场动画 0:15–0:24，第二幕「越狱」：夜晚的街道上，数十台机器人涌出楼宇，追赶奔逃的行人",
    "sound": "十余台人形机器同时行进：步伐之上有清楚而密集的齿轮啮合声与液压杆伸缩、泄压声，脚步退居其次；全程均匀，无单独突出的事件",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "opening/power-return": {
    "seconds": 4.45,
@@ -1885,7 +1878,8 @@
    "level": 0.2,
    "when": "开场动画 0:00–0:15，第一幕「问世」：昏暗的机房内，成排服务器闪烁蓝色指示灯，镜头缓缓移向中央的核心机组",
    "sound": "数百台机架服务器的小型高转速风扇同时运转：密集、明亮的呼啸，叶片音集中在 1 至 4 kHz，层次密而均匀，低频气流只作衬底；不含单独突出的事件",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "不像。应该像无人机那个高频风扇 但是是几十个叠在一起的声音"
   },
   "opening/typing": {
    "variants": 2,
@@ -1901,7 +1895,7 @@
    "level": 0.2,
    "when": "店铺已打烊，门打不开",
    "sound": "推拉一扇锁住的金属框玻璃门，锁舌与门框轻碰两下",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "home/cook": {
    "variants": 2,
@@ -1909,7 +1903,7 @@
    "level": 0.2,
    "when": "烹饪一道菜",
    "sound": "食材落入热油，持续煎炒，锅铲翻动两次，自然减弱",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "home/cupboard-open": {
    "variants": 2,
@@ -1917,7 +1911,7 @@
    "level": 0.2,
    "when": "打开橱柜或衣柜",
    "sound": "木柜门的铰链轻转，磁吸松开",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "home/cupboard-shut": {
    "variants": 2,
@@ -1925,7 +1919,7 @@
    "level": 0.2,
    "when": "关上橱柜或衣柜",
    "sound": "木柜门轻轻合上，磁吸扣住",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "home/forge-failed": {
    "variants": 2,
@@ -1933,7 +1927,7 @@
    "level": 0.2,
    "when": "在工作台改装武器失败",
    "sound": "螺栓滑丝，小零件弹出并散落在木台面上",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "home/forge-scrap": {
    "variants": 2,
@@ -1941,7 +1935,8 @@
    "level": 0.2,
    "when": "在工作台拆解武器",
    "sound": "连续拆下数个金属零件，放入金属盒",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "不像。棘轮螺丝刀"
   },
   "home/forge-success": {
    "variants": 2,
@@ -1949,21 +1944,23 @@
    "level": 0.2,
    "when": "在工作台成功改装武器",
    "sound": "扳手拧紧螺栓的数声棘轮响，最后一声零件稳稳卡入到位",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "home/fridge-open": {
    "seconds": 0.6,
    "level": 0.2,
    "when": "打开冰箱",
    "sound": "密封条分离，门轻响，瓶罐微微碰撞",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "不像"
   },
   "home/fridge-shut": {
    "seconds": 0.48,
    "level": 0.2,
    "when": "关上冰箱",
    "sound": "门合上，密封条吸住，瓶罐微微碰撞",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "不像"
   },
   "home/lie-down": {
    "variants": 2,
@@ -1971,7 +1968,7 @@
    "level": 0.2,
    "when": "躺到床上",
    "sound": "床垫受压下沉，被褥摩擦，弹簧轻响一声",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "home/sit-down": {
    "variants": 2,
@@ -1979,7 +1976,7 @@
    "level": 0.2,
    "when": "坐到椅子或沙发上",
    "sound": "坐垫受压，椅架轻响，衣料摩擦",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "items/armour-on": {
    "variants": 2,
@@ -1987,7 +1984,7 @@
    "level": 0.2,
    "when": "穿上防弹背心",
    "sound": "沉重的背心落在肩上，插板轻碰，两次魔术贴粘合",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "items/change-clothes": {
    "variants": 3,
@@ -1995,7 +1992,7 @@
    "level": 0.2,
    "when": "穿上或脱下衣物",
    "sound": "厚布料抖开、套上，一段拉链",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "items/draw-gun": {
    "variants": 3,
@@ -2003,7 +2000,7 @@
    "level": 0.2,
    "when": "将枪拿到手中",
    "sound": "枪身离开枪背带，织带摩擦，手掌握住护木，零件轻响；不含上膛声",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "items/draw-melee": {
    "variants": 3,
@@ -2011,7 +2008,7 @@
    "level": 0.2,
    "when": "将棍棒或刀具拿到手中",
    "sound": "器械自背带中抽出，手掌握紧；不得有刀剑出鞘的金属长鸣",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "items/drop-heavy": {
    "variants": 3,
@@ -2019,7 +2016,7 @@
    "level": 0.2,
    "when": "武器被丢到地上",
    "sound": "约三公斤的金属与木质器械平落在硬地上，一次着地，一次很轻的余震",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "items/drop-light": {
    "variants": 3,
@@ -2027,7 +2024,7 @@
    "level": 0.2,
    "when": "小件物品被丢到地上",
    "sound": "布包或塑料小件落在硬地上，轻而短，几乎不弹起",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "melee/heavy-hit": {
    "variants": 3,
@@ -2035,7 +2032,7 @@
    "level": 0.2,
    "when": "玩家自高处跃下，以钝器重击人体",
    "sound": "比 melee/blunt-hit 更沉、更实的一击，低频饱满；不含人声，不含骨裂与血肉的夸张声响",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "melee/heavy-hit-metal": {
    "variants": 3,
@@ -2043,7 +2040,7 @@
    "level": 0.2,
    "when": "玩家自高处跃下，以钝器重击机器",
    "sound": "比 melee/blunt-hit-metal 更沉的一击，厚钢板凹陷，内部零件震动后迅速止住；不得似敲钟",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "npc/npc-counter-tap": {
    "variants": 3,
@@ -2051,7 +2048,7 @@
    "level": 0.2,
    "when": "服务人员自言自语之后偶尔一声，仅面前的玩家听到",
    "sound": "指节在木质柜台上不耐烦地轻敲两至三下，近而干，声音低闷，不似敲门",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "npc/npc-sigh": {
    "variants": 3,
@@ -2059,7 +2056,8 @@
    "level": 0.2,
    "when": "服务人员自言自语之后偶尔一声，仅面前的玩家听到",
    "sound": "疲惫而克制的短叹气，无词，与 npc-talk-chirp 的无词嘀咕声出自同一音色与风格，不得似真实人声录音；近而干，不刺耳",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "模拟真实人类叹气"
   },
   "npc/npc-throat-clear": {
    "variants": 3,
@@ -2067,7 +2065,8 @@
    "level": 0.2,
    "when": "服务人员自言自语之后偶尔一声，仅面前的玩家听到",
    "sound": "低而短的清嗓，一至两下，无词，音色与风格同上；不夸张，不似咳嗽或患病",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "模拟真实人类清嗓"
   },
   "player/razor-wire": {
    "variants": 3,
@@ -2075,7 +2074,8 @@
    "level": 0.2,
    "when": "玩家穿过铁丝网，约每 0.75 秒一次",
    "sound": "衣料被刀片刺网勾住后撕开，铁丝轻微弹动；不含人声",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "不像。金属铁丝网碰撞的声音"
   },
   "range/target-carrier": {
    "variants": 2,
@@ -2083,14 +2083,14 @@
    "level": 0.2,
    "when": "射击场的靶纸沿吊轨移动或换上新靶纸",
    "sound": "小型电机带动吊架沿钢轨滑行，到位后轻轻停住，纸张微微抖动",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/drone-alert": {
    "seconds": 0.4,
    "level": 0.2,
    "when": "无人机发现玩家",
    "sound": "电子警报声：极快的三声「滴滴滴」，音高最高，细而尖，由很小的蜂鸣器发出",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/drone-crash": {
    "variants": 3,
@@ -2106,7 +2106,7 @@
    "level": 0.2,
    "when": "无人机俯冲撞击玩家",
    "sound": "同一架无人机全速俯冲：尖锐的电机啸叫急速升高，掠过时回落；结尾干净，不含撞击声",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/drone-hover": {
    "variants": 4,
@@ -2114,7 +2114,7 @@
    "level": 0.2,
    "when": "无人机悬停或缓慢飞行，每 2 秒播放一段，前后相接",
    "sound": "小型四旋翼无人机悬停：无刷电机高速旋转的尖细啸叫加桨叶切风声，明亮清晰，如高转速小风扇；四个转速略有差异",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/drone-rush": {
    "variants": 3,
@@ -2122,7 +2122,7 @@
    "level": 0.2,
    "when": "无人机加速飞向玩家，每 2 秒播放一段，前后相接",
    "sound": "同一架无人机加速：音高较悬停高三至四个半音，啸叫更尖，切风声更强",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/heavy-step": {
    "variants": 4,
@@ -2130,7 +2130,7 @@
    "level": 0.2,
    "when": "防暴机等重型机器行走，每步一次",
    "sound": "两百公斤的机器落脚：沉重的闷响，装甲板随之轻微碰撞，液压杆短促回弹",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/step": {
    "variants": 4,
@@ -2138,21 +2138,23 @@
    "level": 0.2,
    "when": "人形机与巡逻机行走，每步一次",
    "sound": "约八十公斤的双足机器落脚：橡胶与金属的脚掌踏在水泥地上，低沉的一声，并带膝部小型电机的短促转动；不得似人的鞋声",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "ui/message": {
    "seconds": 0.21,
    "level": 0.2,
    "when": "收到聊天消息或组队邀请",
    "sound": "柔和的两下轻叩，如指尖轻敲木盒；不得似铃声，不得使用电子音",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "不像"
   },
   "ui/refused": {
    "seconds": 0.15,
    "level": 0.2,
    "when": "无法执行的操作",
    "sound": "极短、低沉、柔和的一声轻叩，如指节轻敲厚木板；不得使用电子音",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "不像"
   },
   "work/crate-lift": {
    "variants": 2,
@@ -2160,7 +2162,7 @@
    "level": 0.2,
    "when": "搬起货箱",
    "sound": "装满货物的纸箱离开地面，双手抓紧，内部货物轻移；不含人的喘息",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "work/crate-set-down": {
    "variants": 3,
@@ -2168,7 +2170,7 @@
    "level": 0.2,
    "when": "放下货箱",
    "sound": "装满货物的纸箱落在水泥地上，内部货物一震",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "player/critical-hit": {
    "variants": 3,
@@ -2176,14 +2178,14 @@
    "level": 0.2,
    "when": "玩家的攻击造成暴击，与原有命中声同时播放，枪械与近战共用",
    "sound": "沉重的一击，起音处有一层清脆的断裂声，干净利落；不似玻璃、敲钟或电子提示音",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/bicycle-fall": {
    "seconds": 0.93,
    "level": 0.2,
    "when": "自行车或滑板车倒在路面",
    "sound": "车架与车把着地，轻微金属碰撞，随即收住",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/bicycle-freewheel-loop": {
    "seconds": 4,
@@ -2192,14 +2194,15 @@
    "whole": 4,
    "when": "自行车滑行、不踩踏板时",
    "sound": "飞轮棘爪的细密嗒嗒声，约每秒 25 下，速度全程恒定；轻，高频不刺耳",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "不像。飞轮的声音不是你这样的"
   },
   "vehicles/motorcycle-fall": {
    "seconds": 1.47,
    "level": 0.2,
    "when": "摩托车侧倒在路面并短距离滑行",
    "sound": "沉重，带塑料与金属刮擦，随即收住",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/motorcycle-idle-loop": {
    "seconds": 6,
@@ -2209,7 +2212,7 @@
    "hz": 22,
    "when": "摩托车停着或慢行",
    "sound": "同一台并列双缸引擎怠速，转速全程恒定，不含加速",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/motorcycle-run-loop": {
    "seconds": 4,
@@ -2219,64 +2222,64 @@
    "hz": 80,
    "when": "摩托车行驶，与怠速按车速混合；换挡与加减速由游戏完成",
    "sound": "与怠速为同一台引擎，中等转速，全程恒定，不含加速或换挡",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/motorcycle-start": {
    "seconds": 2,
    "level": 0.15,
    "when": "玩家跨上摩托车并点火",
    "sound": "起动机转动，引擎点着后进入怠速；650 cc 并列双缸，现代街车，不得吵闹。结尾自然过渡到同一引擎的怠速",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/alert-charger": {
    "seconds": 0.75,
    "level": 0.2,
    "when": "充电车发现玩家",
    "sound": "电子警报声：充电设备故障报警，由慢到快、音高逐级上升的一串「滴、滴、滴滴滴」（约 1.0 升至 2.0 kHz）",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/alert-courier": {
    "seconds": 0.54,
    "level": 0.2,
    "when": "配送车发现玩家",
    "sound": "电子警报声：「滴、嘟」一高一低两声，圆润的提示音音色（约 1.2 与 0.9 kHz），像礼貌的配送车突然报警",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/alert-demolisher": {
    "seconds": 0.76,
    "level": 0.2,
    "when": "拆除机发现玩家",
    "sound": "电子警报声：工程机械倒车警报式的两声「哔、哔」（约 1.0 至 1.3 kHz），响亮、单调、间隔均匀",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/alert-hound": {
    "seconds": 0.36,
    "level": 0.2,
    "when": "机器犬发现玩家",
    "sound": "电子警报声：两声急促的「滴滴」，第二声较高，中高音（约 1.8 至 2.4 kHz），警觉、有攻击性",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/alert-patrol": {
    "seconds": 0.58,
    "level": 0.2,
    "when": "巡逻机发现玩家",
    "sound": "电子警报声：高低交替的四声「滴嘟滴嘟」，节奏整齐（约 1.5 与 1.1 kHz），由车载扬声器播出的质感",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/alert-riot": {
    "seconds": 0.66,
    "level": 0.2,
    "when": "防暴机发现玩家",
    "sound": "电子警报声：两声低沉、粗粝的蜂鸣「嘟——嘟——」（约 500 至 700 Hz，带谐波），威严、压迫",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/siren-stop": {
    "variants": 2,
    "seconds": 1.4,
    "level": 0.2,
-   "when": "巡逻机首次鸣笛，命令玩家停下",
+   "when": "巡逻机首次鸣笛，命令玩家停下；开场动画 0:16 亦播放一次",
    "sound": "美国警车截停车辆（pull over）时的短促警笛：一至两声由低急升的「呜噢、呜噢」（whoop），随即收住；音量足，由车载号角扬声器播出",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/siren-wail-loop": {
    "seconds": 9.74,
@@ -2284,7 +2287,7 @@
    "level": 0.2,
    "when": "巡逻机追捕中，距离较远时持续鸣响",
    "sound": "美国警车追捕时的长音警笛（wail）：音高在约 650 至 1600 Hz 之间缓慢升降，每分钟约 12 次，即每 5 秒一个来回，10 秒恰为两个来回；首尾无缝，音量恒定",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/siren-yelp-loop": {
    "seconds": 3.33,
@@ -2292,7 +2295,7 @@
    "level": 0.2,
    "when": "巡逻机追捕中，逼近玩家时持续鸣响",
    "sound": "同一警笛切换为急促模式（yelp）：音高在约 650 至 1600 Hz 之间快速起伏，每分钟 180 次，即每秒 3 个来回，4 秒恰为 12 个来回；首尾无缝，音量恒定，与 wail 出自同一扬声器",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/camera-break": {
    "variants": 2,
@@ -2300,7 +2303,7 @@
    "level": 0.2,
    "when": "出租车的摄像头或车角的小型雷达被打碎",
    "sound": "小块玻璃镜片与薄塑料外壳碎裂，清脆而短，碎片极少；明显轻于 radar-break",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/radar-break": {
    "variants": 2,
@@ -2308,7 +2311,7 @@
    "level": 0.2,
    "when": "无人驾驶出租车车顶的激光雷达被打碎",
    "sound": "坚硬的塑料外壳与厚玻璃罩同时碎裂，碎片落在车顶上；高速旋转的雷达随即卡滞、骤停。碎裂在前，约 0.35 秒内完成，骤停在后；主体在 4.5 kHz 以下，不得似车窗整块爆碎，也不得似爆炸",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/sparks": {
    "variants": 3,
@@ -2316,14 +2319,14 @@
    "level": 0.2,
    "when": "被打坏处不时迸出电火花，间隔 0.12 至 1.6 秒，反复播放",
    "sound": "电线短路的短促噼啪：一至数下细小的放电爆裂，疏密不一，三个变体须明显不同；高频柔和，主体在 5 kHz 以下，不得似鞭炮、枪声或持续的电流嗡鸣；反复播放时不惹人注意",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/taxi-astray": {
    "seconds": 1.97,
    "level": 0.2,
    "when": "雷达被打碎，出租车失去导航，开始偏离车道；紧接在 radar-break 之后",
    "sound": "车辆系统失灵的低沉故障声：电驱与转向电机的低鸣失去稳定，音高下滑、断续、发颤，夹杂继电器断开的沉闷咔嗒，最后归于不稳的低沉嗡鸣并淡出；主体在 80 Hz 至 1 kHz，不得有尖锐的电子提示音、蜂鸣或语音",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   }
  },
  "wanted": {}

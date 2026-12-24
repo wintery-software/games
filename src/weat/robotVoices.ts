@@ -6,7 +6,7 @@
 import type { Blow } from './motion'
 import type { RobotKind } from './robots'
 
-export type RobotSound = `robot-${'idle' | 'alert' | 'attack' | 'hurt' | 'death' | 'run' | 'spray' | 'siren' | 'vent' | 'burst' | 'hammer' | 'step' | 'heavy-step'}` | `alert-${Exclude<RobotKind, 'humanoid' | 'sprayer' | 'sentry'>}` | 'siren-stop' | `drone-${'alert' | 'dive' | 'crash'}`
+export type RobotSound = `robot-${'idle' | 'alert' | 'attack' | 'hurt' | 'death' | 'run' | 'spray' | 'vent' | 'burst' | 'hammer' | 'step' | 'heavy-step'}` | `alert-${Exclude<RobotKind, 'humanoid' | 'sprayer' | 'sentry'>}` | 'siren-stop' | `drone-${'alert' | 'dive' | 'crash'}`
 /** What goes on for as long as one does. */
 export type RobotGoing = `robot-${'roll' | 'rotor' | 'tracks' | 'run'}` | `siren-${'wail' | 'yelp'}` | `drone-${'hover' | 'rush'}`
 

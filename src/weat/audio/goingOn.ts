@@ -85,7 +85,8 @@ export function setAround({ from, ...all }: Around) {
     const path = arounds.get(name)
     if (path && at) path.at = at
     turnLoop(c, name, name, k, () => {
-      const out = strips[LOOPS[name].kind].into
+      const { kind, isBright } = LOOPS[name]
+      const out = strips[kind][isBright ? 'bright' : 'into']
       path?.end()
       arounds.delete(name)
       if (!at) return out
