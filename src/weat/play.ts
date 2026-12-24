@@ -11,10 +11,10 @@ import { BACK_FROM, goneFar, pushOf, within } from './farLook'
 import { dailyMost, type Goals, NO_POINTS, poweredAt, stageAt } from './alliance'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
-import { CAR_HEALTH, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
+import { EYE_MEANT, healthOf, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
 import type { Server } from './bust'
-import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
+import { CAR_L, CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
 import type { As, Look } from './look'
 import { isIdle, LOADED_PACE, nextOf } from './work'
@@ -98,6 +98,7 @@ import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { GROUND, KEY, LABEL, NO_OFFER, OFFER, REACH } from './style'
 import { rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
+import { eyesOf, isGone, lossOf, meantHigh } from './taxiEyes'
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
@@ -232,7 +233,7 @@ type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; until: num
 type RobotHere = Mover & { id: number; kind: RobotKind; level: number; health: number; /** Its siren is on. */ isCalling?: boolean; model: RobotModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level and its health; `barS`: hurt just now, and told from farther off. */ bar: Overhead | null; barS: number; /** Dead: for how long (s). */ deadS: number | null }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number; isDown?: boolean } | null; /** How long it has lain (s). */ lainS: number; /** Who has it now, when it sets out for them (ms), and, once it has, from where. */ taken?: { by: string; at: number; from?: T.Vector3 }; /** They stand by it with no room for it, and have been shown. */ isRefused?: boolean }
 /** `t…`: where it is by the last word of the server, driven on since. */
-type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; /** A taxi of the machines that goes for someone now: heard to, for as long. */ isCharging?: boolean; /** When it was last heard to stop and back. */ backedAt?: number; bar: Overhead | null; barS: number; fumeS: number }
+type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; /** A taxi of the machines that goes for someone now: heard to, for as long. */ isCharging?: boolean; /** When it was last heard to stop and back. */ backedAt?: number; bar: Overhead | null; barS: number; fumeS: number; /** Until sparks come next out of what it saw with (s). */ sparkS: number }
 /** A level and health over someone, there on the page (px). */
 type ToldHere = { bar: Overhead; x: number; y: number; far: number; isFirst: boolean }
 type SheepHere = Mover & { model: T.Mesh }
@@ -302,6 +303,8 @@ const STRUCK_R = 3
 const RED_S = 0.22
 /** Whom nothing hurts for now is seen and unseen in turn, each for so long (ms). */
 const LOSS_S = 1
+/** Where something a taxi saw with was shot off, sparks come out again and again, so long after one another (s). */
+const SPARKS_S = [0.12, 1.5] as const
 /** How long the sparks of a critical blow are seen (s): their film (styles/pixel.css), and a little more. */
 const SPARK_S = 0.42
 /** How long any word told over the world takes to go, at its end (s). */
@@ -2776,7 +2779,7 @@ export class Play {
   }
   private addCar(c: CarInfo) {
     if (this.cars.has(c.id)) return
-    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), bar: null, barS: 0, fumeS: 0 })
+    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), bar: null, barS: 0, fumeS: 0, sparkS: 0 })
     this.stage.harmCar(this.cars.get(c.id)!.model, c.look, c.id, c.harm)
   }
   /** A car struck: what of it is broken by that is seen and heard. */
@@ -2792,6 +2795,15 @@ export class Play {
     if (harm.isWreck || this.isCatchingUp) return void (c.barS = 0)
     if (harm.health < was.health) c.barS = BAR_S
     const { effects } = this
+    const off = eyesOf(c.look).filter((_, i) => isGone((harm.eyes ?? 0) & ~(was.eyes ?? 0), i))
+    for (const e of off) {
+      const at = inCar(c, e.along, e.across)
+      this.spark(at.x, c.y + e.high, at.z)
+      effects.shatter(at.x, c.y + e.high, at.z)
+      effects.sparks(at.x, c.y + e.high, at.z, 90)
+      for (let i = 0; i < 3; i++) effects.fume(at.x, c.y + e.high, at.z, 0.6, 0.6)
+    }
+    if (off.length) this.sound('car-glass-break', x, y, z)
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'car-hit', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y, c.z, 1, `${c.id}`, c), this.sound('car-door-shut', c.x, c.y, c.z, 1, `${c.id}`, c, DOOR_SHUTS_MS / 1000)
@@ -2826,7 +2838,7 @@ export class Play {
   }
   private tellWheel() {
     const c = this.wheel && this.cars.get(this.wheel.id)
-    if (c) this.hears.shown({ drives: { health: c.harm.health / CAR_HEALTH, fuel: this.fuel, panes: PANES.map((_, i) => paneOf(c.harm, i)) } })
+    if (c) this.hears.shown({ drives: { health: c.harm.health / healthOf(c.look), fuel: this.fuel, panes: PANES.map((_, i) => paneOf(c.harm, i)) } })
   }
   getOut() {
     this.link.send({ t: 'alight' })
@@ -2877,7 +2889,7 @@ export class Play {
   /** What hangs over a car, and goes up from it, for the state it is in. */
   private turnHarm(c: CarHere, dt: number) {
     const { harm } = c
-    const lost = 1 - harm.health / CAR_HEALTH
+    const lost = 1 - harm.health / healthOf(c.look)
     this.stage.burnCar(c.model, harm.isWreck ? 0.35 : harm.burnS ? 1 : null)
     if (!harm.isWreck && lost > FUMES_AT && (c.fumeS -= dt) < 0) {
       const k = (lost - FUMES_AT) / (1 - FUMES_AT)
@@ -2885,10 +2897,18 @@ export class Play {
       const at = inCar(c, 1.6, 0)
       this.effects.fume(at.x, c.y + 0.95, at.z, k)
     }
+    if (harm.eyes && !harm.isWreck && (c.sparkS -= dt) < 0) {
+      c.sparkS = SPARKS_S[0] + (SPARKS_S[1] - SPARKS_S[0]) * Math.random() ** 2
+      const off = eyesOf(c.look).filter((_, i) => isGone(harm.eyes!, i))
+      const e = off[Math.floor(Math.random() * off.length)]
+      const at = inCar(c, e.along, e.across)
+      this.effects.sparks(at.x, c.y + e.high - e.h / 2, at.z, 10)
+      if (e === eyesOf(c.look)[0]) this.effects.fume(at.x, c.y + e.high, at.z, 0.4, 0.5)
+    }
     if ((c.barS -= dt) > 0) {
       c.bar ??= new Overhead(this.word(''))
       c.bar.tell({ health: 1 - lost })
-      this.setWord(c.bar.at, c.x, c.y + sizeOf(c.look).h + 0.3, c.z)
+      this.setWord(c.bar.at, c.x, c.y + Math.max(sizeOf(c.look).h, ...eyesOf(c.look).map((e) => e.high + e.h)) + 0.3, c.z)
     } else if (c.bar) c.bar.remove(), (c.bar = null)
   }
   /** A taxi of the machines is about something else: heard once; and as long as it goes for someone (turnRows). */
@@ -2899,7 +2919,7 @@ export class Play {
     const now = performance.now()
     if (does === 'charges' || (does === 'backs' && now - (c.backedAt ?? -Infinity) < BACKED_MS)) return
     if (does === 'backs') c.backedAt = now
-    this.sound(({ locks: 'taxi-lock', backs: 'taxi-reverse', rests: 'taxi-rest' } as const)[does], c.x, c.y, c.z, 1, `${id}`, c)
+    this.sound(({ locks: 'taxi-lock', backs: 'taxi-reverse', rests: 'taxi-rest', lost: 'taxi-rest' } as const)[does], c.x, c.y, c.z, 1, `${id}`, c)
   }
   /** What goes on piece by piece about the player: robots' feet, wheels, tracks, rotors and sirens, and taxis that go for someone. */
   private turnRows() {
@@ -3817,7 +3837,7 @@ export class Play {
     const me = this.me!
     const paper = this.aimAtPaper(point)
     if (paper) return { aim: null, ...wayToPaper({ x: me.x, y: me.y + MUZZLE_H, z: me.z }, paper) }
-    const aim = this.carAt(point)
+    const aim = this.carAt(point) ?? (point || this.far ? null : this.taxiNear(this.reachOf(g, point)))
     if (aim) return { aim, ...wayToCar(me, this.cars.get(aim.car)!, aim) }
     const to = this.placeMeant(point, this.reachOf(g, point), point || !this.far ? MEANT_PX : FAR_MEANT_PX)
     if (!to) return { aim, facing: this.ahead, rise: 0 }
@@ -3835,7 +3855,7 @@ export class Play {
     if (this.far && !this.isMouse) return null
     if (this.hover) return this.pointer === 'sight' ? this.hover : undefined
     // (With no mouse: whom the button would strike, if there is anyone.)
-    return !this.isMouse && (this.isAtRange || this.meant(null, this.reachOf(g, null))) ? null : undefined
+    return !this.isMouse && (this.isAtRange || this.meant(null, this.reachOf(g, null)) || this.taxiNear(this.reachOf(g, null))) ? null : undefined
   }
   /** How far a shot strays now to either side (rad), as it is shown. */
   private strays = 0
@@ -3855,7 +3875,7 @@ export class Play {
     this.strays = this.strays ? toward(this.strays, strays, 1 - Math.exp(-dt * STRAY_K)) : strays
 
     const cars = [...this.cars.values()]
-    const carIn: Parameters<typeof wayOfShot>[6] = (from, x, z, up, range) => carInWay(cars, from, x, z, up, range)?.at ?? null
+    const carIn = (from: Point, x: number, z: number, up: number, range: number) => carInWay(cars, from, x, z, up, range)?.at ?? null
     const targets = this.targets()
     const out = muzzleOf(stack!.kind as GunKind, g.isLong)
     const muzzle = (way: number, end: { x: number; z: number }) => {
@@ -3870,7 +3890,7 @@ export class Play {
     // (A sheet it goes through is where it is seen to end.)
     const paper = shot && isAtRange ? this.paperInWay({ x: me.x, y: me.y + MUZZLE_H, z: me.z }, shot.end) : null
     if (shot && paper) shot.end = paper
-    if (shot && shot.struck.length < g.through) marks.push({ at: shot.end, isFoe: !!paper })
+    if (shot && shot.struck.length < g.through) marks.push({ at: shot.end, isFoe: !!paper || shot.car?.part === 'eye' })
     // (Down, or up, to whoever stands lower or higher; and no farther than whoever stops it.)
     const first = shot?.struck[0]?.target ?? ways[STRAY_WAYS >> 1].struck[0]?.target
     const slope = first ? (first.at.y + first.h * 0.65 - me.y - MUZZLE_H) / Math.max(out, Math.hypot(first.at.x - me.x, first.at.z - me.z)) : rise
@@ -4120,10 +4140,23 @@ export class Play {
     let best: (CarAim & { far: number }) | null = null
     for (const c of this.cars.values()) {
       if (c.harm.isWreck) continue
-      const at = spotOf(c.look, { ...ofCar(c, o), high: o.y - c.y }, { ...ofCar({ x: 0, z: 0, facing: c.facing }, d), high: d.y })
+      const at = spotOf(c.look, { ...ofCar(c, o), high: o.y - c.y }, { ...ofCar({ x: 0, z: 0, facing: c.facing }, d), high: d.y }, c.harm.eyes, this.isMouse ? EYE_MEANT.mouse : EYE_MEANT.finger)
       if (at && at.far < (best?.far ?? Infinity)) best = { car: c.id, ...at }
     }
     return best && { car: best.car, along: +best.along.toFixed(2), across: +best.across.toFixed(2), high: +best.high.toFixed(2) }
+  }
+  /** With nothing pointed at: the nearest taxi of the machines in reach, if no robot nor player is nearer, at what it finds its way by, or, that shot off, its middle. */
+  private taxiNear(reach: number): CarAim | null {
+    if (this.room || !this.canStrike) return null
+    const me = this.me!
+    const farOf = (p: { x: number; z: number }) => Math.hypot(p.x - me.x, p.z - me.z)
+    let near: CarHere | null = null
+    for (const c of this.cars.values()) if (c.harm.driver === 'machine' && !c.harm.isWreck && !c.harm.burnS && Math.abs(c.y - me.y) < 3 && farOf(c) < (near ? farOf(near) : reach)) near = c
+    if (!near) return null
+    const foe = this.meant(null, reach)
+    if (foe && farOf(foe) < farOf(near)) return null
+    const [e] = eyesOf(near.look)
+    return lossOf(near.look, near.harm.eyes) ? { car: near.id, along: 0, across: 0, high: 0.75 } : { car: near.id, along: e.along, across: e.across, high: meantHigh(e) }
   }
   /** The way to strike: at what the pointer is on or by (`meant`), or over the ground it is on; or, with no point, at the nearest in reach. */
   private wayTo(point: { x: number; y: number } | null, reach: number) {
@@ -4133,9 +4166,10 @@ export class Play {
   }
   private placeMeant(point: { x: number; y: number } | null, reach: number, px = MEANT_PX): Point | null {
     const me = this.me!
+    const isNear = !point && !this.far
     // (Looking far off with no pointer, the middle of the picture is it.)
     point ??= this.far && { x: this.page.w / 2, y: this.page.h / 2 }
-    const aim = this.carAt(point)
+    const aim = isNear ? this.taxiNear(reach + CAR_L / 2) : this.carAt(point)
     if (aim) return { y: me.y, ...inCar(this.cars.get(aim.car)!, aim.along, aim.across) }
     const best = this.meant(point, reach, px)
     if (best || !point) return best
