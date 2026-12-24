@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { gearName, namePartsOf, stackName } from '@/weat/say'
 import { World } from '@/weat/game'
 import { nameOf } from '@/weat/brands'
-import { addTo, GEAR_KINDS, gearIn, gearOf, isGraded, move, newStack, type Food, type Pack, PACK_SLOTS, roomFor, type Weapon } from '@/weat/gear'
+import { addTo, GEAR_KINDS, gearIn, gearOf, isGraded, move, newStack, type Food, type Pack, PACK_SLOTS, roomFor, STACK_N, type Weapon } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import { lootOf } from '@/weat/loot'
 import type { News } from '@/weat/net'
@@ -86,7 +86,7 @@ describe('in the pack', () => {
     move(pack, 0, 1)
     expect(pack.slice(0, 2).map((s) => [s!.n, s!.q ?? 0])).toEqual([[4, 2], [2, 0]])
     const full = Array.from({ length: PACK_SLOTS }, () => newStack('bat', NOW)) as Pack
-    full[0] = newStack('jerky', NOW, 4, 2)
+    full[0] = newStack('jerky', NOW, STACK_N - 6, 2)
     expect([roomFor(full, 'jerky', 2), roomFor(full, 'jerky')]).toEqual([6, 0])
   })
 })
