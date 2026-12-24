@@ -35,6 +35,9 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Weat's version number is counted from the history (scripts/weat-version.mjs).
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 26

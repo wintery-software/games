@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { askToSignIn, signOut } from '@/components/account'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
@@ -7,7 +8,7 @@ import { FieldError } from '@/components/ui/field'
 // What the sections of Weat's admin page (WeatAdmin.tsx) share: each edits one value the server keeps whole
 // (worker/weatEdits.ts), in one form, kept all at once.
 
-type What = 'tips' | 'guns'
+type What = 'tips' | 'guns' | 'functions'
 /** What came between an edit and its being kept. */
 export type Trouble = 'stale' | 'failed' | null
 /** The value as the server has it; null while it was never edited. */
@@ -56,7 +57,8 @@ export function useKeeping(what: What, from: number) {
   /** Whether it is kept. */
   const keep = async (value: unknown) => {
     setTrouble(null)
-    const res = await fetch(`/api/weat/${what}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [what]: value, version: version.current }) }).catch(() => null)
+    const res = await sendAdmin(`/api/weat/${what}`, { [what]: value, version: version.current }, { method: 'PUT' })
+    if (res === undefined) return false
     if (!res?.ok) return setTrouble(res?.status === 409 ? 'stale' : 'failed'), false
     version.current = ((await res.json()) as { version: number }).version
     return true

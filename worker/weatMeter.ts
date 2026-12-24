@@ -9,14 +9,12 @@
 // `process.memoryUsage()` is all zeros in the runtime. Cloudflare tells it by its analytics (cloudflareUsage.ts), a local
 // server by its inspector.
 
-import { type Counts, emptySample, everyStep, EVENTS_MOST, merged, type PerformanceEvent, pointOf, type Range, RANGES, type Sample, STALL_MS, type Took, type WorldPerformance } from '../src/weat/performance'
+import { DAY_MS, stretchOf, type TimeRange } from '../src/shared/timeRange'
+import { type Counts, emptySample, everyStep, EVENTS_MOST, merged, type PerformanceEvent, HOUR_MS, HOURS_KEPT_DAYS, LIVE, MINUTE_MS, MINUTES_KEPT_DAYS, pointOf, type Sample, stepOf, STALL_MS, type Took, type WorldPerformance } from '../src/weat/performance'
 
-const SAMPLE_MS = 5000
-const RECENT_MOST = RANGES.live.spanMs / SAMPLE_MS
-const MINUTE_MS = 60_000
-const HOUR_MS = 60 * MINUTE_MS
-const DAY_MS = 24 * HOUR_MS
-const KEPT_MS = { [MINUTE_MS]: 2 * DAY_MS, [HOUR_MS]: 90 * DAY_MS }
+const SAMPLE_MS = LIVE.stepMs
+const RECENT_MOST = LIVE.spanMs / SAMPLE_MS
+const KEPT_MS = { [MINUTE_MS]: MINUTES_KEPT_DAYS * DAY_MS, [HOUR_MS]: HOURS_KEPT_DAYS * DAY_MS }
 /** The most events kept of a sample, whatever goes wrong in it, and of what an error says. */
 const NOTED_MOST = 10
 const TEXT_MOST = 300
@@ -174,28 +172,33 @@ export class Meter {
 
   // ── Telling it ──
 
-  async tell(range: Range): Promise<Omit<WorldPerformance, 'parts'>> {
+  /** `range`: null: the last minutes, as finely as is known. */
+  async tell(range: TimeRange | null): Promise<Omit<WorldPerformance, 'parts'>> {
     const now = Date.now()
-    const { spanMs, stepMs } = RANGES[range]
-    const from = now - spanMs
+    const { from, to } = range ? stretchOf(range, now) : { from: now - LIVE.spanMs, to: now }
+    const stepMs = range ? stepOf({ from, to }, now) : LIVE.stepMs
+    const isThen = (s: Sample) => s.at >= from && s.at < to
     let samples = this.recent.filter((s) => s.at >= from)
-    if (range !== 'live') {
-      const hours = range === 'month' ? this.read(HOUR_MS, from) : []
-      samples = [...hours, ...this.read(MINUTE_MS, hours.length ? this.lastHour() + HOUR_MS : from), ...this.minute]
+    if (range) {
+      const hours = stepMs >= HOUR_MS ? this.read(HOUR_MS, from) : []
+      samples = [...hours, ...this.read(MINUTE_MS, hours.length ? this.lastHour() + HOUR_MS : from), ...this.minute].filter(isThen)
     }
     const all = merged(samples)
     const isRunning = this.lastAt !== null
     return {
       now,
+      from,
+      to,
+      stepMs,
       startedAt: this.startedAt,
       isRunning,
       counts: this.watched.counts(),
       heap: isRunning ? (this.recent.findLast((s) => s.heap !== null)?.heap ?? null) : await this.heap(),
       size: this.watched.sql.databaseSize,
-      points: (range === 'live' ? samples : everyStep(samples, stepMs)).map(pointOf),
+      points: (range ? everyStep(samples, stepMs) : samples).map(pointOf),
       all: pointOf(all),
       // (Those of now too, that no sample is closed with yet.)
-      events: [...all.events, ...this.open.events].slice(-EVENTS_MOST),
+      events: [...all.events, ...this.open.events].filter((e) => e.at >= from && e.at <= to).slice(-EVENTS_MOST),
     }
   }
 }

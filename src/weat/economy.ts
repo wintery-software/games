@@ -62,6 +62,17 @@ export function economyFrom(rows: readonly EconomyRow[]): Economy {
 
 let now: Economy = {}
 export const setEconomy = (economy: Economy) => void (now = economy)
+/** What comes of `fn` were these numbers otherwise; after it they are as they were. (It may wait for nothing.) */
+export function withEconomy<T>(others: Record<string, Partial<Record<EconomyItem, number>>>, fn: () => T): T {
+  const was = now
+  now = { ...was }
+  for (const [place, items] of Object.entries(others)) now[place] = { ...was[place], ...items }
+  try {
+    return fn()
+  } finally {
+    now = was
+  }
+}
 export const valueOf = (item: EconomyItem, place = EVERYWHERE): number | undefined => now[place]?.[item]
 export const rateOf = (rate: Rate) => valueOf(rate) ?? 1
 /** Those that are a share of something else, which has its own rate. */

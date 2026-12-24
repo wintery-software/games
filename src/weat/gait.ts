@@ -2,14 +2,13 @@
 // it is while the body goes on over it, and comes down as a half of the stride is up (`at` a whole number of π): then its
 // step is heard (hear.ts). No part of it stops or starts dead.
 
-import { RUN_K, WALK_V } from './walk'
+import { WALK } from './walk'
 
 const { exp, floor, max, min, PI } = Math
 
 /** How long a step is (units): so much, and longer the faster one goes (for each unit a second). Walking, two steps a second; running, under three. */
 const STEP_L = 0.52
 const STEP_K = 0.265
-const RUN_V = WALK_V * RUN_K
 /** How soon the legs are in it, and at rest again (1/s). */
 const STEP_EASE = 14
 /** Off from rest, the first foot comes down after so much of a step. */
@@ -22,10 +21,10 @@ const LIFT_RUN = 0.3
 
 export type Stride = { /** How far along it one is (rad; half a turn a step). */ stride: number; /** How long a step is now; 0: one stands. */ step: number }
 
-export const stepOf = (v: number) => STEP_L + STEP_K * min(v, RUN_V)
+export const stepOf = (v: number) => STEP_L + STEP_K * min(v, WALK.v * WALK.runTimes)
 /** From one's step: 0 walking, to 1 running. */
 export const runOf = (step: number) => {
-  const k = max(0, min(1, ((step - STEP_L) / STEP_K / WALK_V - 1.1) / 1.1))
+  const k = max(0, min(1, ((step - STEP_L) / STEP_K / WALK.v - 1.1) / 1.1))
   return k * k * (3 - 2 * k)
 }
 

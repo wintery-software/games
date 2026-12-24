@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from 'vitest'
 import { MAKES } from '@/weat/cars'
-import { DRIVE_V } from '@/weat/driving'
+import { DRIVE } from '@/weat/driving'
 import { Engine, ENGINES, Motor, SHIFT_S } from '@/weat/engine'
 
 describe.each(MAKES)('the engine of a car, %s', (make) => {
@@ -12,7 +12,7 @@ describe.each(MAKES)('the engine of a car, %s', (make) => {
 
   test('turns both its recordings alike, neither much faster nor slower than it was recorded where it is heard', () => {
     const e = new Engine(kind)
-    for (let v = 0, now = 0; v <= DRIVE_V; v += 0.02, now += 0.02) {
+    for (let v = 0, now = 0; v <= DRIVE.v; v += 0.02, now += 0.02) {
       const at = e.at(v, true, now)
       expect(at.idle.rate * kind.idle.hz).toBeCloseTo(hz(at))
       for (const { rate, k } of [at.idle, at.run]) if (k > 0.25) expect(rate > 0.45 && rate < 2, `${rate} at ${v}`).toBe(true)
@@ -22,7 +22,7 @@ describe.each(MAKES)('the engine of a car, %s', (make) => {
     const e = new Engine(kind)
     let was = e.at(0, true, 0)
     let n = 0
-    for (let v = 0.02, now = 0.02; v <= DRIVE_V; v += 0.02, now += 0.02) {
+    for (let v = 0.02, now = 0.02; v <= DRIVE.v; v += 0.02, now += 0.02) {
       const at = e.at(v, true, now)
       if (at.gear > was.gear) n++, expect(hz(at)).toBeLessThan(hz(was) * 0.85), expect(loud(at)).toBeLessThan(loud(was))
       else expect(hz(at)).toBeGreaterThanOrEqual(hz(was))

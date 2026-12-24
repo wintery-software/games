@@ -1317,16 +1317,28 @@ def places(*folders):
 
 
 def fences(*folders):
-    """Where its fences and walls go, as they are mapped, and as far as the land has them (scripts/weat-fences.mjs)."""
+    """Where its fences and walls go: all along the lines they are mapped as, but for where a way is mapped through one, a house stands on it, or the station's ways are dug, which have their own (scripts/weat-fences.mjs)."""
     import subprocess
-    from shapely.geometry import MultiLineString
-    from shapely.ops import linemerge
+    import weat_under
+    from shapely.geometry import MultiLineString, box
+    from shapely.ops import linemerge, unary_union
     land = whole_land()
+    WIDE.update({k: v for k, v in WIDE_FAR.items() if k not in WIDE}), LANES.update({k: v for k, v in LANES_FAR.items() if k not in LANES})
     ways, _, nodes = read_map(*folders, as_mapped=True)
+    _, areas, _ = read_map(*folders)
+    _, pit, _ = weat_under.regions()
+    taken = unary_union([pit.buffer(3), box(417, 786, 423, 804), *(g.buffer(-0.2) for t, g, _ in areas if t.get('building', 'no') not in ('no', 'roof', 'carport') and g.intersects(land))])
+    # (By car one needs the street's room, however it slants; on foot, so much.)
+    through = [(g, width_of(t) / 2 + 0.3 if t['highway'] in LANES or t['highway'] == 'service' else None) for t, g, _ in ways if t.get('highway') and t['highway'] not in ('proposed', 'construction', 'corridor', 'elevator') and t.get('footway') != 'access_aisle' and t.get('access') != 'no' and t.get('bridge', 'no') == 'no' and t.get('tunnel', 'no') == 'no' and not t.get('indoor') and g.intersects(land)]
+    each = lambda g: [p for p in getattr(g, 'geoms', [g]) if p.geom_type == 'LineString' and p.length > 0]
     lines = {}
     for what, kinds in (('fence', ('fence',)), ('wall', ('wall', 'retaining_wall'))):
-        whole = linemerge(MultiLineString([list(g.coords) for t, g, _ in ways if t.get('barrier') in kinds and g.intersects(land)]))
-        lines[what] = [[[round(v, 2) for v in p] for p in g.simplify(0.12).coords] for g in getattr(whole, 'geoms', [whole])]
+        lines[what] = []
+        for line in each(linemerge(MultiLineString([list(g.coords) for t, g, _ in ways if t.get('barrier') in kinds and g.intersects(land)]))):
+            open_ = [part for g, r in through if g.crosses(line) for part in each(line.intersection(g.buffer(r, cap_style='flat') if r else g.intersection(line).buffer(1.5))) if part.distance(g.intersection(line)) < 0.01]
+            left = line.difference(taken).difference(unary_union([p.buffer(0.01) for p in open_]))
+            left = linemerge(left) if left.geom_type == 'MultiLineString' else left
+            lines[what] += [[[round(v, 2) for v in p] for p in g.simplify(0.12).coords] for g in each(left)]
     lines['gates'] = [[round(p[0], 2), round(p[1], 2)] for t, p in nodes if t.get('barrier') in ('gate', 'swing_gate', 'lift_gate', 'entrance')]
     subprocess.run(['node', os.path.join(ROOT, 'scripts/weat-fences.mjs')], input=json.dumps(lines), text=True, check=True)
 
