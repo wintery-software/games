@@ -76,10 +76,10 @@
   /* The map: the player, the way they are led, a room's plan, the dev panel's dots, and each trade's icon. */
   --map-player: #0284c7;
   --map-route-edge: #075985;
-  --map-wall: #d4d4d4;
-  --map-floor: #404040;
-  --map-thing: #6b6b6b;
-  --map-used: #a3a3a3;
+  --map-wall: #f6efe0;
+  --map-floor: #3a3342;
+  --map-thing: #5d5468;
+  --map-used: #978ba2;
   --map-other: #64748b;
   --map-look: #f59e0b;
   --map-place: #a855f7;

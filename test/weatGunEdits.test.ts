@@ -22,16 +22,16 @@ describe('the numbers of the guns', () => {
       }
   })
   it('are read from what is typed, a share from hundredths, and from nothing else', () => {
-    expect([gunNumberFrom('pistol', 'damage', ' 95.5 '), gunNumberFrom('pistol', 'bursts', '2.5'), gunNumberFrom('pistol', 'everyS', '.2')]).toEqual([95.5, 0.025, 0.2])
-    for (const [f, text] of [['damage', ''], ['damage', '0'], ['damage', '1e3'], ['damage', '-5'], ['damage', '九'], ['holds', '1.5'], ['bursts', '101']] as const) expect(gunNumberFrom('pistol', f, text), text).toBe(null)
+    expect([gunNumberFrom('pistol', 'damage', ' 95.5 '), gunNumberFrom('pistol', 'lack', '2.5'), gunNumberFrom('pistol', 'everyS', '.2')]).toEqual([95.5, 0.025, 0.2])
+    for (const [f, text] of [['damage', ''], ['damage', '0'], ['damage', '1e3'], ['damage', '-5'], ['damage', '九'], ['holds', '1.5'], ['lack', '101']] as const) expect(gunNumberFrom('pistol', f, text), text).toBe(null)
   })
   it('once edited hold in the hand, in the shop and in the boxes, whatever the quality; and are as they were again', () => {
     const was = structuredClone(GUNS)
     const [plain, best] = [gun('pistol').damage, gun('pistol', 4).damage]
     const price = priceAt('guns', 'pistol')
     const shares = structuredClone(BOXES.evidence.shares)
-    setGunEdits({ pistol: { damage: 200, holds: 40, price: 5, kg: 2, evidence: 9, bursts: 0.5 } })
-    expect([gun('pistol').damage, gun('pistol', 4).damage, gun('pistol').holds, gun('pistol').bursts]).toEqual([200, 360, 40, 0.5])
+    setGunEdits({ pistol: { damage: 200, holds: 40, price: 5, kg: 2, evidence: 9 } })
+    expect([gun('pistol').damage, gun('pistol', 4).damage, gun('pistol').holds]).toEqual([200, 360, 40])
     expect([priceAt('guns', 'pistol'), kgOf([newStack('pistol', 0)] as Pack), (BOXES.evidence.shares as Record<string, number>).pistol]).toEqual([5, 2, 9])
     expect(GUNS.revolver).toMatchObject(was.revolver)
     setGunEdits({ revolver: { damage: 1 } })

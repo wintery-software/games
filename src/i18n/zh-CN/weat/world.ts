@@ -43,6 +43,8 @@ export default {
     held: '按 [空格] 挣脱',
     heldTouch: '点按跳跃按钮挣脱',
   },
+  /** The whole map, and what turns it. */
+  map: { controls: '地图控制', turnLeft: '向左旋转', turnRight: '向右旋转', north: '转回正北', me: '我的位置', larger: '放大', smaller: '缩小' },
   /** For one who does not let the page know where they are. */
   refused: {
     title: '未获得定位权限',
@@ -65,7 +67,6 @@ export default {
   way: {
     title: '导航',
     turn: { left: '左转', right: '右转', keepLeft: '靠左行驶', keepRight: '靠右行驶', back: '掉头', straight: '直行', arrive: '到达目的地', walk: '步行前往目的地' },
-    metres: '{n} 米',
     planning: '正在规划路线',
     none: '无可用路线',
     walk: '请步行前往目的地',

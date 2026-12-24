@@ -20,7 +20,7 @@ import type { Play } from '@/weat/play'
 import { REST_GAIN, RUN_COST, type Stamina, WALK_COST } from '@/weat/stamina'
 import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, stepEffort, straying, swinging } from '@/weat/stats'
 import { attributeName } from '@/weat/say'
-import { BAR, BODY, NAME, NOTE, PANEL, VALUE, WORDS } from '@/weat/style'
+import { BAR, BETTER, BODY, NAME, NOTE, PANEL, VALUE, WORDS, WORSE } from '@/weat/style'
 import { RUN_K, WALK_V } from '@/weat/walk'
 
 // The player themselves, or one of their team, on the screen: the figure in what it wears, and every number that goes for them now, each with
@@ -34,7 +34,7 @@ const shareText = (share: number) => `${+(Math.abs(share) * 100).toFixed(1)}%`
 const signed = (v: number, text: string) => `${v > 0 ? '+' : '−'}${text}`
 const shares = (parts: readonly Part[]): FactRow[] => parts.map(([name, by]) => [textOf([name]), signed(by, shareText(by))])
 /** Better or worse than of itself. */
-const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? 'text-good' : 'text-destructive')
+const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? BETTER : WORSE)
 
 /** (What one carries always slows one a little: only a pace under this is told as a bad one.) */
 const SLOW = 0.9
@@ -91,11 +91,11 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
         {own ? <Reset own={own} play={play} /> : <Level of={of} />}
       </div>
       <div className="flex min-w-0 flex-col gap-3 max-sm:gap-2 landscape-phone:gap-2">
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-5 gap-2 max-sm:gap-1.5">
           {ATTRIBUTE_KINDS.map((kind) => {
             const isOn = kind === chosen
             return (
-              <GlassButton key={kind} size="lg" aria-pressed={isOn} className={cn('w-full min-w-0 gap-1.5 !px-0 tabular-nums', isOn && CHOSEN)} onClick={() => setChosen(isOn ? null : kind)}>
+              <GlassButton key={kind} size="lg" aria-pressed={isOn} className={cn('w-full min-w-0 gap-1.5 !px-0 tabular-nums max-sm:gap-1', isOn && CHOSEN)} onClick={() => setChosen(isOn ? null : kind)}>
                 <span className={cn(NOTE, isOn && 'text-current')}>{attributeName(kind)}</span>
                 <span className={cn(!isOn && own && canImprove(own, kind) && 'text-highlight')}>{of.points[kind] ?? 0}</span>
               </GlassButton>
@@ -161,6 +161,7 @@ const GAINS: Record<keyof Gains, readonly [name: Key, text: (v: number) => strin
   rest: ['weat.fact.rest', shareText],
   stray: ['weat.fact.rangedSpread', shareText],
   reload: ['weat.fact.reloadTime', shareText],
+  craft: ['weat.fact.forgeChance', shareText],
 }
 const canImprove = ({ xp, points }: Own, kind: AttributeKind) => freePoints(xp, points) > 0 && (points[kind] ?? 0) < POINTS_MAX
 /** The attribute chosen, in the figure's place, so the numbers it changes stay in sight: what its points do, what one more would, and that one put on it. */

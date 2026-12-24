@@ -35,6 +35,7 @@ export default {
     held: 'Press [Space] to break free',
     heldTouch: 'Tap the jump button to break free',
   },
+  map: { controls: 'Map controls', turnLeft: 'Turn left', turnRight: 'Turn right', north: 'Face north', me: 'My location', larger: 'Enlarge', smaller: 'Shrink' },
   refused: {
     title: 'Location Not Allowed',
     text: 'You will appear somewhere in Downtown San José',
@@ -54,7 +55,6 @@ export default {
   way: {
     title: 'Directions',
     turn: { left: 'Turn left', right: 'Turn right', keepLeft: 'Keep left', keepRight: 'Keep right', back: 'Make a U-turn', straight: 'Go straight', arrive: 'Arrive', walk: 'Walk to the destination' },
-    metres: '{n} m',
     planning: 'Finding a route',
     none: 'No route found',
     walk: 'Walk to the destination',

@@ -4,6 +4,7 @@ export default {
   no: {
     coins: '金币不足',
     parts: '零件不足',
+    chanceNew: '成功概率已变化',
     ingredients: '食材不足',
     stock: '库存不足',
     shopCoins: '商店金币不足',
@@ -18,7 +19,9 @@ export default {
     noClothes: '背包内无衣物',
     rested: '体力充沛，无需休息',
     broken: '{thing}已损坏',
-    burst: '{thing}炸膛',
+    tableTaken: '手术台使用中',
+    staffRefuses: '店员拒绝交易',
+    noStaff: '店内无人',
     ammo: '{ammo}不足',
     noNeed: '无需使用{thing}',
     noHome: '尚未认领住所',

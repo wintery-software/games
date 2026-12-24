@@ -13,6 +13,12 @@ export default {
     fists: '拳头',
     emptyHanded: '空手',
   },
+  /** Asked before one first comes into the world. */
+  gender: { title: '选择性别', text: '进入后仅可通过手术更改', gender: '性别', female: '女', male: '男', enter: '进入', done: '性别重置手术已完成' },
+  /** The world's own people, by whom they are (say.ts `folkName`). */
+  folk: { staff: '店员', driver: '司机' },
+  /** What those who work in a shop say (staff.ts). */
+  staff: { putAway: '请立即收起枪械', thanks: '谢谢配合', getOut: '请立即离开' },
   team: {
     title: '队伍',
     online: '在线人数 {n}',

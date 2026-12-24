@@ -17,6 +17,7 @@ export default {
   press: '单击',
   hold: '长按',
   lessons: '操作方式',
+  admin: '管理员后台',
   map: '地图数据',
   landFile: '本地图文件 {n}（ODbL）',
 } as const

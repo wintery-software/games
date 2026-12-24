@@ -115,6 +115,9 @@ describe('player against player', () => {
     expect(causeText(cause, 'b')).toBe('a')
     expect(deathText('b', cause, 'b')).toBe('b 被 a 击倒')
     expect(deathText('b', cause, 'b', 'a')).toBe('b 被你击倒')
+    // (The world's own people have no names but what they are.)
+    const clerk = { what: 'player', by: { id: 'staff reeds 1-0', name: '' } } as const
+    expect([causeText(clerk, 'b'), deathText('b', clerk, 'b')]).toEqual(['店员', 'b 被店员击倒'])
   })
   test('what is no weapon strikes as bare hands do', () => {
     const w = make()

@@ -67,7 +67,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
       </section>
       {/* (In a tab of its own: the game goes on.) */}
       <Button variant="secondary" size="sm" className="self-start" onClick={() => window.open('/weat/admin/', '_blank')}>
-        打开 Weat 后台
+        打开管理员后台
         <ExternalLink />
       </Button>
       <Separator />

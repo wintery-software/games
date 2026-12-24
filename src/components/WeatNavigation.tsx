@@ -32,7 +32,7 @@ const STEPS = [
 /** As a sign tells it: to ten metres, and to five when near. */
 export function farText(m: number) {
   const { each } = STEPS.find((s) => m >= s.from) ?? STEPS[STEPS.length - 1]
-  return t('weat.way.metres', { n: Math.round(m / each) * each })
+  return t('weat.unit.metres', { n: Math.round(m / each) * each })
 }
 
 export function Navigator({ play, leads, className }: { play: Play; leads: Leading | null; className?: string }) {

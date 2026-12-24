@@ -15,7 +15,7 @@ export default {
   version: { isNew: 'New version', refresh: 'New version available, refresh', refreshIn: 'Refreshing in {seconds} s', later: 'Later', refreshLater: 'Refresh later', ask: 'Refresh during the game?' },
   account: {
     username: 'Username',
-    name: 'Display name',
+    name: 'Name',
     rename: 'Change Name',
     renameFailed: 'Could not change the name',
     signOut: 'Sign Out',

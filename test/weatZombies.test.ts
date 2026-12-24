@@ -45,7 +45,7 @@ const zombieAt = (w: World, kind: (typeof ZOMBIE_KINDS)[number], x: number, z: n
 const [X, Z] = [47.5, 47.5]
 
 describe('one whose page is still loading', () => {
-  const beside = (w: World, x: number, isComing: boolean) => Object.assign(w.join('b', '乙', null, isComing), { x, z: Z, y: w.grid.floorUnder(x, Z, HEIGHT) })
+  const beside = (w: World, x: number, isComing: boolean) => Object.assign(w.join('b', '乙', null, isComing), { gender: 'female' as const, x, z: Z, y: w.grid.floorUnder(x, Z, HEIGHT) })
   test('is met by no one while it does; and by all, a while after it has', () => {
     const w = make(undefined, LOCKED)
     const p = beside(w, X, true)
@@ -68,7 +68,7 @@ describe('one whose page is still loading', () => {
       const w = make(undefined, LOCKED)
       const kept = structuredClone(w.playerKept(beside(w, X, false)))
       w.leave('b')
-      const p = Object.assign(w.join('b', '乙', kept, true), { x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT) })
+      const p = Object.assign(w.join('b', '乙', kept, true), { gender: 'female' as const, x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT) })
       until(w)
       w.horde.all.clear()
       zombieAt(w, 'runner', X + 3, Z)

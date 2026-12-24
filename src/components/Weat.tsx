@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, FavouriteIcon, FlashIcon, PunchIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, DashboardSquare01Icon, FavouriteIcon, FlashIcon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -26,6 +26,7 @@ import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
+import { useIsAdmin } from '@/components/useIsAdmin'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { Chat, ChatButton, useChat } from '@/components/WeatChat'
 import { Lessons } from '@/components/WeatLessons'
@@ -35,7 +36,9 @@ import WeatDev from '@/components/WeatDev'
 import { Navigator } from '@/components/WeatNavigation'
 import { Fell } from '@/components/WeatFell'
 import { Keyed } from '@/components/WeatKey'
+import { GenderDialog } from '@/components/WeatGender'
 import { RefusedDialog } from '@/components/WeatRefused'
+import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
 import { Menu, type MenuEntry } from '@/components/WeatMenu'
@@ -49,6 +52,7 @@ import { MateDialog, PlayerDialog } from '@/components/WeatPlayer'
 import { Online, TeamPlates } from '@/components/WeatTeam'
 import { ErrandNow } from '@/components/WeatErrand'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
+import { TakesTime } from '@/components/WeatSites'
 import { Readings, weatSettings } from '@/components/WeatSettings'
 import { WeatherNow } from '@/components/WeatWeather'
 import { holdPreload } from '@/components/preload'
@@ -61,6 +65,7 @@ import { refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { gunAt } from '@/weat/gear'
+import { SURGERY_S } from '@/weat/medical'
 import { namePartsOf } from '@/weat/say'
 import { healthMost } from '@/weat/stats'
 import { levelOf } from '@/weat/attributes'
@@ -69,11 +74,11 @@ import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
-import { type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown, type Trouble } from '@/weat/play'
+import { type Fallen, NOT_PLAYED, NOTHING, type Opened, PAPER_PIN, Play, type Shown, type Trouble } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import { shadowsOf } from '@/weat/stage'
@@ -168,7 +173,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, leads: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
+  const [shown, setShown] = useState<Shown>({ isNew: false, paper: null, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, surgery: null, near: null, menu: null, drives: null, leads: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
   const [slots, setSlots] = useState(() => readHotbar(localStorage.getItem(HOTBAR_KEY)))
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -215,8 +220,10 @@ function Game() {
   const loaded = useRef<HTMLDivElement>(null)
   /** Told that they come in downtown, for they will not tell where they are. */
   const [isRefused, setIsRefused] = useState(false)
+  /** Before they are in the world for the first time; and, new here, before they are asked where they are. */
+  const isChoosing = shown.isReady && !shown.own.gender
   const isAway = isFalling || !!ride
-  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isBaseCovering || (isMateOpen && !!mate) || !!code || isRefused
+  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isBaseCovering || (isMateOpen && !!mate) || !!code || isChoosing || isRefused
 
   useEffect(() => {
     const made = new Play(
@@ -232,9 +239,10 @@ function Game() {
         },
         said: (text) => notify(text),
         chat: hearChat,
-        sound: (name, far, k) => {
-          if (settingsNow().effects) playSound(name, far, k)
+        sound: (name, far, k, zone) => {
+          if (settingsNow().effects) playSound(name, far, k, zone)
         },
+        acoustics: setAcoustics,
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
         say: (words) => {
           if (settingsNow().effects) say(words)
@@ -303,6 +311,7 @@ function Game() {
       release()
       setAround(SILENT)
       playEngines([])
+      setAcoustics(null)
       hush()
       slowSounds(false)
       made.end()
@@ -350,11 +359,11 @@ function Game() {
     play!.arrive(spot)
   }, [play])
   useEffect(() => {
-    if (!play || !shown.isReady || !(shown.isNew || isAsking())) return
+    if (!play || !shown.isReady || isChoosing || !(shown.isNew || isAsking())) return
     setAsking(true)
     play.hold(ASK_MOST_MS)
     void ask()
-  }, [play, ask, shown.isReady, shown.isNew])
+  }, [play, ask, shown.isReady, shown.isNew, isChoosing])
 
   // In the world, the page is not left by a key pressed by accident.
   useEffect(() => (isLoading ? undefined : keepPage()), [isLoading])
@@ -406,6 +415,7 @@ function Game() {
   // (The dev panel's frame rate: upright under how a driver is led, 96 px at the most, and the team's plates, which are 44 px one from the next; held sideways over the menu at the foot.)
   const plates = Math.max(0, shown.team.members.length - 1)
   const isLed = !!shown.leads
+  const isAdmin = useIsAdmin()
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) return
     const { style } = document.documentElement
@@ -637,6 +647,8 @@ function Game() {
       footAlign={isTight ? 'under' : 'end'}
       isFootHidden={isAway}
       settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
+      // (There on a test server only: WeatAdmin.tsx.)
+      deeds={DEV_PANEL_ENABLED && isAdmin ? [{ key: 'admin', name: t('weat.settings.admin'), icon: DashboardSquare01Icon, onSelect: () => go('/weat/admin/') }] : []}
       settingsOpen={{ is: isSettingsOpen, onChange: setIsSettingsOpen }}
       onCover={setIsBaseCovering}
     >
@@ -677,13 +689,23 @@ function Game() {
       {/* What of the page is clear, for a room to lie in: beside the small map, or, upright, under it. */}
       <div
         ref={clear}
-        className="pointer-events-none invisible fixed top-[calc(var(--bar)+8px)] right-[calc(max(4vw,20px,env(safe-area-inset-right))+204px)] bottom-[calc(var(--foot,0px)+8px)] left-[max(12px,env(safe-area-inset-left))] portrait:top-[calc(var(--bar)+156px)] portrait:right-3 portrait:max-sm:top-[calc(var(--bar)+128px)] portrait:max-sm:right-2 portrait:max-sm:left-2 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+44px)] landscape-phone:bottom-2 landscape-phone:left-[calc(var(--side)+8px)]"
+        className="pointer-events-none invisible fixed top-[calc(var(--bar)+8px)] right-[calc(max(4vw,20px,env(safe-area-inset-right))+204px)] bottom-[calc(var(--foot,0px)+8px)] left-[max(12px,env(safe-area-inset-left))] portrait:top-[calc(var(--bar)+156px)] portrait:right-3 portrait:max-sm:top-[calc(var(--bar)+128px)] portrait:max-sm:right-2 portrait:max-sm:left-2 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+112px+28px)] landscape-phone:bottom-2 landscape-phone:left-[calc(var(--side)+8px)]"
       />
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
+      {play && shown.surgery && (
+        <AtThing play={play} thing={shown.surgery.thing}>
+          <TakesTime name={t('weat.site.surgery')} icon={HospitalBed01Icon} s={SURGERY_S} from={shown.surgery.from} />
+        </AtThing>
+      )}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
         <AtThing key={near!.id} play={play} thing={near!.id}>
           <panel.View {...panelProps} />
+        </AtThing>
+      )}
+      {play && shown.paper && !isAway && (
+        <AtThing play={play} thing={PAPER_PIN}>
+          <PaperCard paper={shown.paper} />
         </AtThing>
       )}
       {pad.sidewaysStick && sideways && (
@@ -724,7 +746,7 @@ function Game() {
         <Minimap
           play={play}
           isHidden={isAway}
-          className="fixed top-[calc(var(--bar)-48px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:w-24"
+          className="fixed top-[calc(var(--bar)-48px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-31 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:w-28"
           onOpen={() => setIsMapOpen(true)}
           onNorth={() => play.faceNorth()}
         >
@@ -733,7 +755,7 @@ function Game() {
       )}
       {/* (Held sideways, beside the small map; else over the meters.) */}
       {sideways && shown.isReady && !isAway && (
-        <EffectIcons own={shown.own} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
+        <EffectIcons own={shown.own} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+112px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
       {play && shown.isReady && (
@@ -798,6 +820,17 @@ function Game() {
         onClose={() => setShown((was) => ({ ...was, claims: null }))}
       />
 
+      {play && (
+        <GenderDialog
+          open={isChoosing}
+          play={play}
+          onChoose={(gender) => {
+            // (Held at once: with the word of it back from the server they would be in the world.)
+            if (shown.isNew || isAsking()) play.hold(ASK_MOST_MS)
+            play.chooseGender(gender)
+          }}
+        />
+      )}
       <RefusedDialog
         open={isRefused}
         onAllowed={ask}

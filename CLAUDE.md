@@ -103,7 +103,7 @@ What Weat and the shared parts on its screen say is in `src/i18n`, in every lang
 - Call `t` while drawing, never at the top of a module: a table there keeps ids, and its names are messages keyed by them.
 - The server sends keys and values, never text.
 - English is short, natural and written, in sentence case; titles and buttons in title case. Real names (shops, makers of guns) stay as they are.
-- `test/i18n.test.ts` fails on a message a language lacks, and on text in the code. Its `NOT_YET` list holds the files still to be done; nothing is added to it.
+- `test/i18n.test.ts` fails on a message a language lacks, and on text in the code.
 
 ## Versions
 

@@ -6,6 +6,7 @@ import { errandAct } from './errandActs'
 import type { Player } from './game'
 import { HOME_ACTS } from './roomActs/home'
 import type { Fixture, Place } from './rooms'
+import { FARS_M, type Paper } from './range'
 import { shopAct } from './shopActs'
 import type { Rest } from './spots'
 import { SITE_ACTS } from './siteActs'
@@ -17,6 +18,8 @@ export type ActHost = {
   time: number
   now: number
   rnd: () => number
+  /** How lucky all are now (luck.ts). */
+  luck: number
   place: Pick<Place, 'id'>
   fixture: Fixture
   /** Their pack or what is in hand is another; their health, coins, effects or what they own is. */
@@ -33,6 +36,8 @@ export type ActHost = {
   /** To this player alone: a refusal in words; or what the thing has to show, for its panel (components/WeatRoom.tsx). */
   no: Say
   show: (what: unknown) => void
+  /** The paper of the lane they are at (range.ts): sent so far off, or a new one there. */
+  paper: (to: Partial<Paper>) => void
   /** What is kept of this room, for everyone (a shelf half taken): an object, told that it is changed by `stateNew`. */
   state: Record<string, unknown>
   stateNew: () => void
@@ -43,6 +48,7 @@ export type Act = (p: Player, ask: Record<string, unknown>, host: ActHost) => vo
 export const ROOM_ACTS: Record<string, Act> = {
   ...SITE_ACTS,
   shop: shopAct,
+  lane: (_, { far }, host) => host.paper(far === undefined ? { holes: [] } : FARS_M.some((m) => m === far) ? { far: far as number } : {}),
   errand: errandAct,
   haul: haulAct,
   stow: stowAct,

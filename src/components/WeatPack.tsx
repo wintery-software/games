@@ -16,7 +16,8 @@ import type { EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { GearName, QualityMark } from '@/components/WeatGearName'
 import { QUALITY_TEXT } from '@/components/weatQuality'
-import { type Gear, gearIn, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, swingCost, takesOf, type Weapon } from '@/weat/gear'
+import { partsGive } from '@/weat/forge'
+import { type Gear, gearIn, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, stackKg, swingCost, takesOf, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf, type Told } from '@/weat/gains'
 import type { StatId } from '@/weat/weaponAffixes'
 import type { Gun } from '@/weat/guns'
@@ -27,7 +28,7 @@ import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
 import { affixName, categoryName, effectName, gearName, wearName } from '@/weat/say'
 import { loadMost, loadOf, overload } from '@/weat/stats'
-import { BAR, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL, WORDS } from '@/weat/style'
+import { BAR, BETTER, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL, WORDS, WORSE } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -282,7 +283,7 @@ const BESIDE: readonly (readonly WearPlace[])[] = [
 ]
 /** What is worn: the player's own figure in it, each place beside its part of the body; an empty one says which it is. `drag`: what is dragged from one, or over it. Without `onPick` they only tell of themselves. */
 export function WornSlots({ play, of, worn, on, pictureOf, onPick, drag }: { play: Play; /** Whose; none: the player's own. */ of?: string; worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: Drag }) {
-  const figure = useMemo(() => play.figureIn(worn, of), [play, of, WEAR_PLACES.map((place) => worn[place]).join()])
+  const figure = useMemo(() => play.figureIn(worn, of), [play, of, play.genderOf(of), WEAR_PLACES.map((place) => worn[place]).join()])
   const [left, right] = BESIDE.map((places, side) => (
     <div key={side} className="flex w-12 flex-col justify-between gap-2">
       {places.map((place) => {
@@ -495,7 +496,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
                 )}
               </div>
             </div>
-            {stack ? <Facts stack={stack} /> : <FactGrid facts={[[t('weat.fact.weight'), `${+many.reduce((kg, i) => kg + gearIn(own.pack[i]!).kg * own.pack[i]!.n, 0).toFixed(3)} kg`]]} />}
+            {stack ? <Facts stack={stack} /> : <FactGrid facts={[[t('weat.fact.weight'), `${+many.reduce((kg, i) => kg + stackKg(own.pack[i]!), 0).toFixed(3)} kg`]]} />}
           </>
         )}
       </div>
@@ -554,22 +555,20 @@ export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape
   )
 }
 
-/** What is no good of all an affix does. */
-const WORSE = 'text-destructive'
 /** How much affixes add, or take off, after what they do it to. */
-const Gain = ({ gain, isWorse }: Pick<Told, 'gain' | 'isWorse'>) => gain && <> <span className={cn('whitespace-nowrap', isWorse && WORSE)}>({gain})</span></>
-const VALUE = (inside: ReactNode) => <span className="whitespace-nowrap text-foreground">{inside}</span>
+const Gain = ({ gain, isWorse }: Pick<Told, 'gain' | 'isWorse'>) => gain && <> <span className={cn('whitespace-nowrap', isWorse ? WORSE : BETTER)}>({gain})</span></>
+const BETTER_VALUE = (inside: ReactNode) => <span className={cn('whitespace-nowrap', BETTER)}>{inside}</span>
 const WORSE_VALUE = (inside: ReactNode) => <span className={cn('whitespace-nowrap', WORSE)}>{inside}</span>
 
 type OfAffix = { id: AffixId; by?: number; stack?: Stack }
 /** An affix's name, in the colour of how good it is (`by`: none told, in none). */
 export const AffixName = ({ id, by }: Omit<OfAffix, 'stack'>) => <span className={cn('font-medium whitespace-nowrap', by !== undefined && QUALITY_TEXT[affixQuality({ id, by })])}>{affixName(id)}</span>
-/** All one does, one thing after another, the numbers alone in full colour (the user's choice, 2026-12-23), or in red where it is for the worse; and, of a thing that has it (`stack`), how much each comes to. */
+/** All one does, one thing after another, the numbers alone in a colour, green, or red where it is for the worse (the user's choice, 2026-12-23); and, of a thing that has it (`stack`), how much each comes to. */
 export const AffixDoes = ({ id, by, stack, className = 'flex-wrap gap-x-3' }: OfAffix & { className?: string }) => (
   <span className={cn('flex tabular-nums', className)}>
     {toldOf(id, by, stack).map(({ does, gain, isWorse }, i) => (
       <span key={i} className="break-keep">
-        <span className="text-muted-foreground">{richOf(does, isWorse ? WORSE_VALUE : VALUE)}</span>
+        <span className="text-muted-foreground">{richOf(does, isWorse ? WORSE_VALUE : BETTER_VALUE)}</span>
         <Gain gain={gain} isWorse={isWorse} />
       </span>
     ))}
@@ -659,7 +658,8 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
     ]
   }
   if (gear.is === 'clothing') return [...clothingFacts(gear), weight]
-  if (gear.is === 'ammo' || gear.is === 'material') return [weight]
+  if (gear.is === 'material') return [[t('weat.fact.forgeChance'), `+${percentText(partsGive(stack.q ?? 0))}`], weight]
+  if (gear.is === 'ammo') return [weight]
   if (gear.is === 'gun') {
     const bare = gearIn(plain) as Gun
     return [
@@ -673,9 +673,9 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       [t('weat.fact.heard'), and(`${bare.heard} m`, 'heard')],
       [t('weat.fact.durability'), leftText(stack.left, gear.hits)],
       [t('weat.fact.weight'), and(`${bare.kg} kg`, 'kg')],
+      ...(stack.loaded ? [[t('weat.fact.weightLoaded'), `${+stackKg(stack).toFixed(2)} kg`] as const] : []),
       [t('weat.fact.push'), and(`${bare.push} m`, 'push')],
       [t('weat.fact.through'), and(t('weat.unit.targets', { n: bare.through }), 'through')],
-      ...(gear.bursts ? [[t('weat.fact.burstChance'), `${+(gear.bursts * 100).toFixed(1)}%`] as const] : []),
     ]
   }
   const fresh = freshness(stack, now, isInFridge)

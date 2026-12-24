@@ -20,7 +20,12 @@ export default {
   cook: { cook: 'Cook', dishes: 'Dishes', ingredients: 'Ingredients', made: '{dish} is ready: {affixes}' },
   forge: {
     parts: 'Parts',
-    partsNow: 'Parts <v>{n}</v>',
+    level: '{thing} Level {n}',
+    improve: 'Improve',
+    luck: 'Luck',
+    chance: 'Chance of success {chance}',
+    addFailed: 'Upgrade failed',
+    resetFailed: 'Reroll failed',
     partsMore: 'Parts +{n}',
     partsHave: 'Parts {n}/{cost}',
     noWeapons: 'No weapons in your backpack',
@@ -47,6 +52,7 @@ export default {
     nothingToSell: 'Nothing in your backpack can be sold here',
     coins: 'Shop coins <v>{n}</v>',
   },
-  site: { searching: 'Searching', broken: 'Search interrupted', empty: 'Nothing found', treatment: 'Treatment', treat: 'Treat', treatFor: 'Treat {what}', wounds: 'Wounds', noTreatment: 'No treatment needed' },
+  paper: 'Target: {far} m, {n, plural, one {# hit} other {# hits}}',
+  site: { searching: 'Searching', broken: 'Search interrupted', empty: 'Nothing found', treatment: 'Treatment', surgery: 'Surgery', treat: 'Treat', treatFor: 'Treat {what}', wounds: 'Wounds', noTreatment: 'No treatment needed' },
   claim: { title: 'Claim an Apartment', text: 'It becomes your only home.<br></br>Enter through any apartment entrance or garage.', claim: 'Claim' },
 }

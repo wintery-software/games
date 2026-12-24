@@ -99,7 +99,7 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
               onClick={(e) => (isPressed.current || !e.detail) && play.do(thing, doing)}
             >
               {doingName(doing)}
-              {!!doing.coins && <Coins n={doing.coins} />}
+              {!!(doing.coins ?? doing.price) && <Coins n={(doing.coins ?? doing.price)!} />}
               {isKeyed && <kbd className={KEY}>{i ? i + 1 : 'F'}</kbd>}
             </GlassButton>
           </div>

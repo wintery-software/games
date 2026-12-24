@@ -10,6 +10,9 @@ export default {
     fists: 'Fists',
     emptyHanded: 'Empty-Handed',
   },
+  gender: { title: 'Choose Your Gender', text: 'Once you enter, only surgery can change it', gender: 'Gender', female: 'Female', male: 'Male', enter: 'Enter', done: 'Gender reassignment surgery complete' },
+  folk: { staff: 'Shop Clerk', driver: 'Driver' },
+  staff: { putAway: 'Put your gun away, now', thanks: 'Thank you', getOut: 'Get out, now' },
   team: {
     title: 'Team',
     online: '{n} online',

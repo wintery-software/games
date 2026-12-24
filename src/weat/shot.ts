@@ -3,10 +3,10 @@
 
 import { CAR_L, inCar, ofCar } from './cars'
 import { strikeOf, type Struck } from './carHarm'
-import type { Grid } from './grid'
 import type { Gun } from './guns'
 import { heightOf } from './kinds'
 import type { CarAim } from './net'
+import type { Sight } from './sight'
 
 type Point = { x: number; y: number; z: number }
 type CarThere = Point & { facing: number; look: number }
@@ -23,12 +23,12 @@ const SHOT_RISE = 5
 /** The wall a shot ends at is looked for so finely (m). */
 const LOOK_EVERY = 0.1
 
-function isSolid(grid: Grid, x: number, y: number, z: number) {
+function isSolid(grid: Sight, x: number, y: number, z: number) {
   const h = heightOf(grid.get(Math.floor(x), Math.floor(y), Math.floor(z)))
   return !!h && y < Math.floor(y) + h
 }
 /** Whether there is nothing solid between two points. */
-export function isOpen(grid: Grid, a: Point, b: Point) {
+export function isOpen(grid: Sight, a: Point, b: Point) {
   const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 0.4)
   for (let i = 1; i < n; i++) if (isSolid(grid, a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false
   return true
@@ -56,7 +56,7 @@ export function wayToCar(p: Point, car: CarThere, { along, across, high }: Omit<
  * One shot, or one pellet of it, from someone at `p` toward `facing`, and up by `rise` for each metre: those it strikes,
  * one after another, and how far off; the car it ends at, if it does; and where it ends.
  */
-export function wayOfShot<T extends Target, C extends { far: number }>(grid: Grid, p: Point, facing: number, rise: number, g: Pick<Gun, 'range' | 'through'>, targets: readonly T[], carIn: (from: Point, x: number, z: number, rise: number, range: number) => C | null): { struck: { target: T; far: number }[]; car: C | null; end: Point } {
+export function wayOfShot<T extends Target, C extends { far: number }>(grid: Sight, p: Point, facing: number, rise: number, g: Pick<Gun, 'range' | 'through'>, targets: readonly T[], carIn: (from: Point, x: number, z: number, rise: number, range: number) => C | null): { struck: { target: T; far: number }[]; car: C | null; end: Point } {
   const from = { x: p.x, y: p.y + MUZZLE_H, z: p.z }
   const [fx, fz] = [Math.sin(facing), Math.cos(facing)]
   const car = carIn(from, fx, fz, rise, g.range)
@@ -73,7 +73,9 @@ export function wayOfShot<T extends Target, C extends { far: number }>(grid: Gri
   }
   const at = (far: number) => ({ x: p.x + fx * far, y: from.y + rise * far, z: p.z + fz * far })
   if (car && isOpen(grid, from, at(car.far))) return { struck, car, end: at(car.far) }
+  // (Fired downward, it comes to the ground.)
+  const most = rise < 0 ? Math.min(g.range, MUZZLE_H / -rise) : g.range
   let far = LOOK_EVERY
-  while (far < g.range && !isSolid(grid, p.x + fx * far, from.y, p.z + fz * far)) far += LOOK_EVERY
-  return { struck, car: null, end: { ...at(Math.min(far, g.range)), y: from.y } }
+  while (far < most && !isSolid(grid, p.x + fx * far, from.y, p.z + fz * far)) far += LOOK_EVERY
+  return { struck, car: null, end: at(Math.min(far, most)) }
 }

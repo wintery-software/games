@@ -2,6 +2,7 @@ export default {
   no: {
     coins: 'Not enough coins',
     parts: 'Not enough parts',
+    chanceNew: 'The chance of success has changed',
     ingredients: 'Not enough ingredients',
     stock: 'Not enough in stock',
     shopCoins: 'The shop is short of coins',
@@ -16,7 +17,9 @@ export default {
     noClothes: 'No clothes in your backpack',
     rested: 'You are already rested',
     broken: '{thing} broke',
-    burst: '{thing} blew up in your hands',
+    tableTaken: 'The operating table is in use',
+    staffRefuses: 'The clerk refuses to serve you',
+    noStaff: 'No one is here to serve you',
     ammo: 'Not enough {ammo}',
     noNeed: 'No need for {thing}',
     noHome: 'You have no home yet',

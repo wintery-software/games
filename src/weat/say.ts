@@ -37,6 +37,11 @@ export function placeName(id: string): string {
 export const doingName = ({ name, values }: Doing) => textOf([name, values])
 /** The places on the map of one who lives there, by the names they have in the player's language where they have none of their own. */
 export const placesOnMap = (flat: string | null): readonly Landmark[] => landmarksOf(flat).map((l) => ({ ...l, name: l.name ?? (placeName(l.id) || undefined) }))
+/** One of the world's own people, by their id (game.ts `newFolk`); null: a player. */
+export function folkName(id: string): string | null {
+  const of = /^(staff|driver) /.exec(id)?.[1] as 'staff' | 'driver' | undefined
+  return of ? t(`weat.folk.${of}`) : null
+}
 /** What a thing in a room, or a door, is called. */
 export const thingName = ({ name, place }: Pick<Fixture, 'name' | 'place'>) => (place ? placeName(place) : name ? textOf([name]) : '')
 

@@ -5,16 +5,17 @@ import { richOf, textOf } from '@/i18n'
 import { affixName } from '@/weat/say'
 import { affixCategory, affixesMost, affixFrom, affixQuality, BLEED_HARM, BLEED_S, rollFoodAffixes, rollWeaponAffix, type Affix } from '@/weat/affixes'
 import { type Effects, give, type Powers } from '@/weat/effectKinds'
-import { AFFIX_COST, lookOf, partsIn, scrapOf, type ForgeShows } from '@/weat/forge'
+import { AFFIX_COST, BENCH_MOST, benchCost, chanceOf, lookOf, partsFor, partsIn, scrapOf, type ForgeShows } from '@/weat/forge'
 import { type Player, World } from '@/weat/game'
 import { addTo, GEAR_KINDS, gearIn, gearOf, kgOf, newStack, PACK_SLOTS, swingCost, type Food, type Pack, type Stack, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf } from '@/weat/gains'
 import { HEIGHT } from '@/weat/grid'
-import type { Gun } from '@/weat/guns'
+import { GUNS, type Gun } from '@/weat/guns'
 import type { CookShows } from '@/weat/home'
 import type { FromWorld, News } from '@/weat/net'
 import { renewAffixes } from '@/weat/oldAffixes'
-import { QUALITIES } from '@/weat/quality'
+import { isLuckSet, luckAt } from '@/weat/luck'
+import { QUALITIES, type Quality } from '@/weat/quality'
 import { INGREDIENTS, RECIPES } from '@/weat/recipes'
 import { FLOOR_Y, originOf } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
@@ -48,20 +49,20 @@ describe('an affix', () => {
     expect(weapon('rustproof', 0.5).hits).toBe(bat.hits * 1.5)
     expect(swingCost(weapon('dampedGrip', -0.3))).toBeCloseTo(swingCost(bat) - 0.12)
     // The drum: at its best and at its worst.
-    expect(gun('drum', 1)).toMatchObject({ holds: 30, kg: 0.9, spreadDeg: 3.45, reloadS: 1.96 })
-    expect(gun('drum', 0.6)).toMatchObject({ holds: 24, kg: 1.01, spreadDeg: 3.75 })
+    expect(gun('drum', 1)).toMatchObject({ holds: 30, kg: 0.8, spreadDeg: 3.45, reloadS: 1.96 })
+    expect(gun('drum', 0.6)).toMatchObject({ holds: 24, kg: 0.9, spreadDeg: 3.75 })
     expect(gun('suppressor', -0.5).heard).toBe(pistol.heard / 2)
     expect((gearIn(withOne('ak47', 'piercing', 0.2)) as Gun).through).toBe(3)
     // What it does to the weight is in what one carries.
-    expect(kgOf([withOne('ak47', 'drum', 0.6)])).toBeCloseTo(3.6 * 1.35)
+    expect(kgOf([withOne('ak47', 'drum', 0.6)])).toBeCloseTo(GUNS.ak47.kg * 1.35)
   })
   test('is told as what each thing it does comes to, and whether that is for the worse', () => {
     const told = (kind: Stack['kind'], id: Affix['id'], by: number, q?: Stack['q']) => toldOf(id, by, withOne(kind, id, by, q)).map((t) => `${words(t)}${t.gain && ` (${t.gain})`}${t.isWorse ? ' !' : ''}`)
-    expect(told('ar15', 'drum', 1)).toEqual(['装弹量 +100% (+30)', '重量 +20% (+0.58) !', '散布 +15% (+0.21°) !', '装填时间 +15% (+0.3) !'])
+    expect(told('ar15', 'drum', 1)).toEqual(['装弹量 +100% (+30)', '重量 +20% (+0.65) !', '散布 +15% (+0.21°) !', '装填时间 +15% (+0.3) !'])
     expect(told('shotgun', 'hotLoad', 0.18)[0]).toBe('伤害 +18% (+6\u00a0×\u00a08)')
-    expect(told('pistol', 'matchTrigger', 0.12)).toEqual(['射击速度 +12% (+0.4)', '暴击几率 +6%'])
+    expect(told('pistol', 'matchTrigger', 0.12)).toEqual(['射速 +12% (+0.4)', '暴击几率 +6%'])
     expect(told('ak47', 'piercing', 0.1)).toEqual(['射程 +10% (+3)', '穿透 +1', '击退 −30% (−0.27) !'])
-    expect(told('pistol', 'redDot', -0.15)).toEqual(['显示弹道', '散布 −15% (−0.45°)', '射击速度 +6% (+0.2)'])
+    expect(told('pistol', 'redDot', -0.15)).toEqual(['显示弹道', '散布 −15% (−0.45°)', '射速 +6% (+0.2)'])
     // What is never worn is not worn the sooner.
     expect(told('katana', 'honedEdge', 0.15, 3)).toHaveLength(2)
     expect(told('katana', 'honedEdge', 0.15, 4)).toEqual(['伤害 +15% (+12)'])
@@ -266,62 +267,161 @@ function atHome(rnd = seeded()) {
 
 describe('the workbench', () => {
   const at = (p: Player, slot = 0) => ({ slot, look: lookOf(p.pack[slot]!) })
+  const seen = { bench: 1, luck: luckAt(NOW) }
+  /** One more affix, or its `nth` made another, with parts of that quality, at the chance there is. */
+  const add = (p: Player, parts: Quality = 0) => ({ ...at(p), do: 'add', parts, chance: chanceOf(p.pack[0]!.affixes?.length ?? 0, { points: p.points, bench: p.bench ?? 1, parts, luck: seen.luck }) })
+  const reset = (p: Player, nth: number) => ({ ...add(p), do: 'reset', nth, chance: chanceOf(nth, { points: p.points, bench: p.bench ?? 1, parts: 0, luck: seen.luck }) })
+  /** All goes well: the chance is always met. */
+  const lucky = () => {
+    const rnd = seeded()
+    return () => rnd() * 0.05
+  }
   test('gives a weapon one affix after another, each for its parts, and makes one of them another', () => {
-    const { p, ask } = atHome()
+    const { p, ask } = atHome(lucky())
     p.pack[0] = { ...newStack('bat', NOW, 1, 2), left: 88 }
     p.pack[1] = newStack('parts', NOW, 100)
     let parts = 100
+    expect(ask('forge').shows).toEqual(seen)
     for (const [i, cost] of AFFIX_COST.slice(0, 3).entries()) {
-      const asked = { ...at(p), do: 'add' }
+      const asked = add(p)
       const came = ask('forge', asked).shows as ForgeShows
       expect(p.pack[0]!.affixes).toHaveLength(i + 1)
       expect(p.pack[0]!.affixes![i]).toEqual(came.affix)
       expect(partsIn(p.pack)).toBe((parts -= cost))
       // The same press come twice does it once.
-      expect(ask('forge', asked).shows).toEqual({})
+      expect(ask('forge', asked).shows).toEqual(seen)
       expect(partsIn(p.pack)).toBe(parts)
     }
     // As worn as it was: half of what it lasts.
     expect(p.pack[0]!.left! / (gearIn(p.pack[0]!) as Weapon).hits).toBeCloseTo(0.5, 1)
     // No more than its quality lets it have.
-    expect(ask('forge', { ...at(p), do: 'add' }).shows).toEqual({})
+    expect(ask('forge', add(p)).shows).toEqual(seen)
     const [a, b, c] = p.pack[0]!.affixes!
-    expect(ask('forge', { ...at(p), do: 'reset', nth: 1 }).shows).toMatchObject({ nth: 1 })
+    expect(ask('forge', reset(p, 1)).shows).toMatchObject({ nth: 1 })
     expect(partsIn(p.pack)).toBe((parts -= 10))
     const now = p.pack[0]!.affixes!
     expect([now[0], now[2]]).toEqual([a, c])
     expect(now[1]).not.toBe(b)
     expect(new Set(now.map((o) => o.id)).size).toBe(3)
   })
+  test('where it fails, takes the parts and nothing else', () => {
+    const { p, ask } = atHome(() => 0.999)
+    p.pack[0] = newStack('bat', NOW, 1, 2, [{ id: 'spikedGuard', by: 0.2 }])
+    p.pack[1] = newStack('parts', NOW, 100)
+    const was = structuredClone(p.pack[0])
+    expect(ask('forge', add(p)).shows).toEqual({ ...seen, hasFailed: true, nth: 1 })
+    expect(ask('forge', reset(p, 0)).shows).toEqual({ ...seen, hasFailed: true, nth: 0 })
+    expect(p.pack[0]).toEqual(was)
+    expect(partsIn(p.pack)).toBe(100 - 10 - 5)
+  })
+  test('succeeds as often as it says', () => {
+    const { p, ask } = atHome()
+    const TIMES = 3000
+    let n = 0
+    let chance = 0
+    for (let i = 0; i < TIMES; i++) {
+      p.pack[0] = newStack('bat', NOW, 1, 4, [{ id: 'spikedGuard', by: 0.2 }])
+      p.pack[1] = newStack('parts', NOW, 10)
+      const asked = add(p)
+      chance = asked.chance
+      if (!(ask('forge', asked).shows as ForgeShows).hasFailed) n++
+    }
+    expect(Math.abs(n / TIMES - chance)).toBeLessThan(0.03)
+  })
+  test('is likelier to succeed the more craft, the better the bench and the parts, and the more luck there is', () => {
+    const plain = { bench: 1, parts: 0 as Quality, luck: 0 }
+    expect([0, 1, 2, 3, 4].map((nth) => chanceOf(nth, plain))).toEqual([0.9, 0.75, 0.6, 0.45, 0.3])
+    expect(chanceOf(4, { ...plain, points: { craft: 10 } })).toBe(0.5)
+    expect([1, 2, 3, 4, 5].map((bench) => chanceOf(4, { ...plain, bench }))).toEqual([0.3, 0.35, 0.4, 0.45, 0.5])
+    expect(QUALITIES.map((parts) => chanceOf(4, { ...plain, parts }))).toEqual([0.3, 0.35, 0.4, 0.45, 0.55])
+    expect([-0.5, -0.1, 0.1].map((luck) => chanceOf(4, { ...plain, luck }))).toEqual([0.05, 0.2, 0.4])
+    expect(chanceOf(0, { ...plain, bench: 5 })).toBe(1)
+  })
+  test('goes by the luck there is then, and never at another chance than was seen', () => {
+    const { w, p, ask } = atHome(lucky())
+    p.pack[0] = newStack('bat', NOW)
+    p.pack[1] = newStack('parts', NOW, 100)
+    const asked = add(p)
+    w.luckSet = 0.5
+    expect(ask('forge', asked)).toEqual({ no: ['成功概率已变化'], shows: { bench: 1, luck: 0.5 } })
+    expect(partsIn(p.pack)).toBe(100)
+    expect(ask('forge', { ...asked, chance: 1 }).shows).toMatchObject({ nth: 0, luck: 0.5 })
+  })
+  test('uses the parts of the quality asked for, and no others', () => {
+    const { p, ask } = atHome(lucky())
+    p.pack[0] = newStack('bat', NOW, 1, 1)
+    p.pack[1] = newStack('parts', NOW, 100)
+    p.pack[2] = newStack('parts', NOW, 6, 3)
+    expect(partsFor(p.pack, 5)).toBe(0)
+    ask('forge', add(p, 3))
+    expect([partsIn(p.pack, 0), partsIn(p.pack, 3)]).toEqual([100, 1])
+    expect(ask('forge', add(p, 3)).no).toEqual(['零件不足'])
+  })
+  test('is itself made better for parts, the plainest first, as far as it goes, and stays so', () => {
+    const { w, p, ask } = atHome()
+    p.pack[0] = newStack('parts', NOW, 30, 2)
+    p.pack[1] = newStack('parts', NOW, 15)
+    expect(ask('forge', { do: 'bench', bench: 1 }).shows).toEqual({ ...seen, bench: 2 })
+    expect([partsIn(p.pack, 0), partsIn(p.pack, 2)]).toEqual([0, 25])
+    // The same press come twice does it once; the next takes more than there is.
+    expect(ask('forge', { do: 'bench', bench: 1 })).toEqual({ no: [], shows: { ...seen, bench: 2 } })
+    expect(ask('forge', { do: 'bench', bench: 2 }).no).toEqual(['零件不足'])
+    for (let bench = 2; bench < BENCH_MOST; bench++) {
+      p.pack[0] = newStack('parts', NOW, benchCost(bench)!)
+      ask('forge', { do: 'bench', bench })
+    }
+    expect(p.bench).toBe(BENCH_MOST)
+    p.pack[0] = newStack('parts', NOW, 100)
+    ask('forge', { do: 'bench', bench: BENCH_MOST })
+    expect([p.bench, partsIn(p.pack, 0)]).toEqual([BENCH_MOST, 100])
+    expect(w.join('b', 'b', { ...structuredClone(w.leave('a')!), id: 'b' }).bench).toBe(BENCH_MOST)
+  })
   test('does nothing without the parts, or to what is no weapon', () => {
     const { p, ask } = atHome()
     p.pack[0] = newStack('bat', NOW)
     p.pack[1] = newStack('parts', NOW, 4)
     p.pack[2] = newStack('apple', NOW)
-    expect(ask('forge', { ...at(p), do: 'add' }).no).toEqual(['零件不足'])
-    for (const asked of [{ ...at(p, 1), do: 'scrap' }, { ...at(p, 2), do: 'add' }, { ...at(p), do: 'reset', nth: 0 }, { ...at(p), do: 'melt' }, { slot: 'x', do: 'add' }, { slot: 0, look: 'other', do: 'scrap' }]) expect(ask('forge', asked)).toEqual({ no: [], shows: {} })
+    expect(ask('forge', add(p)).no).toEqual(['零件不足'])
+    for (const asked of [{ ...at(p, 1), do: 'scrap' }, { ...add(p), ...at(p, 2) }, reset(p, 0), { ...at(p), do: 'melt' }, { ...add(p), parts: 7 }, { slot: 'x', do: 'add' }, { slot: 0, look: 'other', do: 'scrap' }]) expect(ask('forge', asked)).toEqual({ no: [], shows: seen })
     expect(p.pack.slice(0, 3).map((s) => [s?.kind, s?.n, s?.affixes])).toEqual([['bat', 1, undefined], ['parts', 4, undefined], ['apple', 1, undefined]])
   })
   test('gives back what a gun no longer holds', () => {
     const { p, ask } = atHome()
     p.pack[0] = { ...newStack('ar15', NOW, 1, 0, [{ id: 'drum', by: 1 }]), loaded: 60 }
     p.pack[1] = newStack('parts', NOW, 100)
-    while (p.pack[0]!.affixes![0].id === 'drum') ask('forge', { ...at(p), do: 'reset', nth: 0 })
+    while (p.pack[0]!.affixes![0].id === 'drum') ask('forge', reset(p, 0))
     const { holds } = gearIn(p.pack[0]!) as Gun
     expect(p.pack[0]!.loaded).toBe(holds)
     expect(p.pack.find((s) => s?.kind === 'carbineRounds')!.n).toBe(60 - holds)
   })
-  test('takes a weapon apart: the better, the more parts; what was loaded comes back', () => {
+  test('takes a weapon apart: the better, the more parts, and as good as it was; what was loaded comes back', () => {
     const { p, ask } = atHome()
     p.pack[0] = { ...newStack('pistol', NOW, 1, 3), loaded: 7 }
     expect(QUALITIES.map((q) => scrapOf(newStack('bat', NOW, 1, q)))).toEqual([2, 5, 10, 20, 40])
-    expect(ask('forge', { ...at(p), do: 'scrap' }).shows).toEqual({ parts: 20 })
-    expect(p.pack.filter(Boolean)).toEqual([{ kind: 'parts', n: 20 }, { kind: 'pistolRounds', n: 7 }])
+    expect(ask('forge', { ...at(p), do: 'scrap' }).shows).toEqual({ ...seen, parts: 20, q: 3 })
+    expect(p.pack.filter(Boolean)).toEqual([{ kind: 'parts', n: 20, q: 3 }, { kind: 'pistolRounds', n: 7 }])
     // With no room for both, nothing is taken apart.
     p.pack.fill(newStack('bat', NOW))
     p.pack[3] = { ...newStack('pistol', NOW), loaded: 1 }
     expect(ask('forge', { ...at(p, 3), do: 'scrap' }).no).toEqual(['背包已满'])
     expect(p.pack[3]?.kind).toBe('pistol')
+  })
+})
+
+describe('luck', () => {
+  test('goes by itself, a little either way, another every few hours; or stays as it is set', () => {
+    const all = Array.from({ length: 1000 }, (_, i) => luckAt(NOW + i * 6 * 3600_000))
+    expect(Math.min(...all)).toBe(-0.1)
+    expect(Math.max(...all)).toBe(0.1)
+    expect(Math.abs(all.reduce((a, b) => a + b, 0) / all.length)).toBeLessThan(0.01)
+    for (const v of all) expect(isLuckSet(v)).toBe(true)
+    expect(luckAt(NOW, 0.25)).toBe(0.25)
+    expect(luckAt(NOW, 0)).toBe(0)
+    for (const v of [0.51, -0.6, 0.123, '0.1', undefined, NaN]) expect(isLuckSet(v), `${v}`).toBe(false)
+  })
+  test('is kept by the world as it was set', () => {
+    const made = (kept?: Record<string, unknown>) => new World(sandbox, VILLAGE, kept, seeded(), () => NOW, undefined, { isBuildable: false, hasZombies: false })
+    expect([made().luck, made({ luck: 0.2 }).luck, made({ luck: 7 }).luck]).toEqual([luckAt(NOW), 0.2, luckAt(NOW)])
   })
 })
 

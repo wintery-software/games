@@ -17,6 +17,7 @@ export default {
   press: 'Press',
   hold: 'Hold',
   lessons: 'How to Play',
+  admin: 'Admin',
   map: 'Map Data',
   landFile: 'Map file {n} (ODbL)',
 }

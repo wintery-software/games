@@ -11,7 +11,7 @@ import { CHANNEL_COLOURS } from '@/components/WeatChat'
 import { useLandscapePhone } from '@/components/layout'
 import { useSettings } from '@/components/useSettings'
 import { Keyed } from '@/components/WeatKey'
-import { Needle } from '@/components/WeatMap'
+import { Compass, type TurnCompass } from '@/components/WeatCompass'
 import { MenuPicture } from '@/components/WeatMenu'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
 import { t } from '@/i18n'
@@ -53,7 +53,7 @@ export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boo
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
         <p className={cn(BODY, 'min-h-36 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? text : <Keyed text={text} />}</p>
-        <div role="group" aria-label={t('weat.lesson.how')} className="grid grid-cols-6 gap-2 landscape-phone:mt-auto landscape-phone:grid-cols-4">
+        <div role="group" aria-label={t('weat.lesson.how')} className="grid grid-cols-6 gap-2 max-sm:[&:lang(en)]:grid-cols-4 landscape-phone:mt-auto landscape-phone:grid-cols-4 landscape-phone:[&:lang(en)]:grid-cols-3">
           {LESSONS.map((l) => (
             <GlassButton key={l.key} aria-pressed={l === at} className={cn('min-w-0 !px-1', l === at && CHOSEN)} onClick={() => setAt(l)}>
               {t(`weat.lesson.${l.key}.title`)}
@@ -271,27 +271,27 @@ function FillRing({ s, x, y }: NonNullable<LessonShown['fill']>) {
 /** The small map in its corner, turned as the lesson's camera is; `isOpen`, all of the picture. */
 function SmallMap({ play, turnOf, isOpen }: { play: Play; turnOf: () => number; isOpen: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const needle = useRef<HTMLSpanElement>(null)
+  const needle = useRef<TurnCompass>(null)
   const open = useRef(isOpen)
   open.current = isOpen
   const next = () => {
     const { x, z } = play.where()!
     const turn = mapTurnOf(turnOf())
-    if (needle.current) needle.current.style.rotate = `${northOnMap(turn).toFixed(3)}rad`
-    return { x, z, scale: open.current ? OPEN_MAP_SCALE : SMALL_MAP_SCALE, turn: open.current ? NORTH_UP : turn }
+    needle.current?.(northOnMap(turn))
+    return { x, z, scale: open.current ? OPEN_MAP_SCALE : SMALL_MAP_SCALE, turn: open.current ? NORTH_UP : turn, isWhole: open.current }
   }
   useMap(play, canvas, next, null, 8)
   return (
     <div className={cn('absolute z-10 transition-[top,right,width,height] duration-250 ease-out', isOpen ? 'top-3 right-3 size-[calc(100%-24px)]' : 'top-2 right-2 size-24')}>
-      <canvas ref={canvas} data-place="map" className={cn('block size-full bg-popover ring-1 ring-foreground/10', CONTROL)} />
+      <canvas ref={canvas} data-place="map" className={cn('block size-full [image-rendering:pixelated]', isOpen && `bg-popover ring-1 ring-foreground/10 ${CONTROL}`)} />
       <span className={cn(CONTROL, 'absolute top-2 right-13 flex size-9 items-center justify-center bg-secondary text-secondary-foreground', !isOpen && 'opacity-0')}>
         <HugeiconsIcon icon={ArrowExpand01Icon} className="size-5" />
       </span>
       <span data-place="close" className={cn(CONTROL, 'absolute top-2 right-2 flex size-9 items-center justify-center bg-secondary text-secondary-foreground', !isOpen && 'opacity-0')}>
         <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
       </span>
-      <span data-place="compass" className={cn(CONTROL, 'absolute -bottom-3 -left-3 flex size-9 items-center justify-center bg-secondary text-secondary-foreground transition-opacity', isOpen && 'opacity-0')}>
-        <Needle needle={needle} />
+      <span data-place="compass" className={cn('absolute top-[85.4%] left-[14.6%] -translate-x-1/2 -translate-y-1/2 transition-opacity', isOpen && 'opacity-0')}>
+        <Compass needle={needle} square={1.5} />
       </span>
     </div>
   )

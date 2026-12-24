@@ -158,7 +158,7 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, class
           {shown.length > 0 && <Lines lines={shown} className="max-h-40 flex-col-reverse overflow-y-auto overscroll-contain px-1 landscape-phone:max-h-20" />}
           <div className="flex flex-col gap-2 landscape-phone:flex-row">
             <div className="flex items-center gap-2">
-              <GlassButtonGroup aria-label={t('weat.chat.channels')} className="grid min-w-36 flex-1 grid-cols-3">
+              <GlassButtonGroup aria-label={t('weat.chat.channels')} className="grid min-w-36 flex-1 grid-cols-3 [&:lang(en)]:min-w-44">
                 {CHANNELS.map((c) => (
                   <GlassButtonGroupItem key={c} tabIndex={-1} aria-pressed={c === channel} disabled={!open.includes(c)} className={cn('w-full', c === channel ? CHOSEN : CHANNEL_COLOURS[c])} onClick={() => choose(c)}>
                     {t(`weat.chat.channel.${c}`)}

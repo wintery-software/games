@@ -7,10 +7,11 @@ export default {
     damage: '伤害',
     reach: '攻击距离',
     attackSpeed: '攻击速度',
-    fireRate: '射击速度',
+    fireRate: '射速',
     range: '射程',
     durability: '耐久度',
     weight: '重量',
+    weightLoaded: '含弹重量',
     push: '击退',
     most: '同时命中',
     ammo: '弹药',
@@ -56,10 +57,11 @@ export default {
     // What the parts put on a weapon change besides.
     criticalChance: '暴击几率',
     bleedChance: '流血几率',
-    burstChance: '炸膛几率',
     stunChance: '停顿几率',
     killXp: '击杀经验',
     through: '穿透',
+    /** How often an affix succeeds at the workbench. */
+    forgeChance: '强化成功率',
     coins: '金币',
   },
   unit: {
@@ -69,6 +71,9 @@ export default {
     hours: '{n} 小时',
     days: '{n} 天',
     targets: '{n} 个',
+    metres: '{n} 米',
+    /** Holes in a paper at the range. */
+    hits: '{n} 发',
     hoursAndMinutes: '{hours} 小时 {minutes} 分',
     minutesAndSeconds: '{minutes} 分 {seconds} 秒',
     left: '剩余 <v>{time}</v>',

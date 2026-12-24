@@ -23,8 +23,14 @@ export default {
   cook: { cook: '烹饪', dishes: '菜品', ingredients: '食材', made: '已完成{dish}：{affixes}' },
   forge: {
     parts: '零件',
-    /** How many one has. */
-    partsNow: '零件 <v>{n}</v>',
+    /** A thing made better by levels: the workbench. */
+    level: '{thing} {n} 级',
+    improve: '升级',
+    /** What adds to the chance, besides one's craft, the bench and the parts. */
+    luck: '运气',
+    chance: '成功概率 {chance}',
+    addFailed: '强化失败',
+    resetFailed: '重置失败',
     partsMore: '零件 +{n}',
     partsHave: '零件 {n}/{cost}',
     noWeapons: '背包内无武器',
@@ -51,6 +57,8 @@ export default {
     nothingToSell: '背包内无可出售的物品',
     coins: '商店金币 <v>{n}</v>',
   },
-  site: { searching: '搜索', broken: '搜索中断', empty: '未找到物品', treatment: '治疗', treat: '治疗', treatFor: '治疗{what}', wounds: '外伤', noTreatment: '无需治疗' },
+  /** The paper of a lane at the range, read out. */
+  paper: '靶纸：{far} 米，命中 {n} 发',
+  site: { searching: '搜索', broken: '搜索中断', empty: '未找到物品', treatment: '治疗', surgery: '手术', treat: '治疗', treatFor: '治疗{what}', wounds: '外伤', noTreatment: '无需治疗' },
   claim: { title: '认领公寓', text: '认领后即为你唯一的家<br></br>可从任意公寓的入口或车库进入', claim: '认领' },
 } as const
