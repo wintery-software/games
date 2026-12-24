@@ -40,7 +40,7 @@ import { afterKill, afterWay, wayBack } from './errandActs'
 import { quitWork } from './workActs'
 import { type Errand, type ErrandsTaken, renewErrand } from './errands'
 import { newStore, type HomeKept } from './home'
-import { CAR_PART, HOLD_UP_R, inCar, outOfCar, sizeOf } from './cars'
+import { CAR_PART, HOLD_UP_R, inCar, outOfCar, sizeOf, TAXI, TWO_SEATER } from './cars'
 import { TAXI_XP } from './driverless'
 import { SEAT } from './carHarm'
 import { burnt, DRIVE_V, FILL_S, FILL_V, isAtPumps } from './driving'
@@ -1076,7 +1076,7 @@ export class World {
     } else if (m.do === 'level' && Number.isInteger(m.level)) {
       Object.assign(p, { xp: xpAt(m.level), points: {}, health: Math.min(p.health, HEALTH_MAX), isMoved: true })
       this.ownNew(p)
-    } else if (m.do === 'taxi') this.traffic.callTaxi(p)
+    } else if (m.do === 'taxi') this.traffic.callTaxi(p, m.isGolden ? TWO_SEATER : TAXI)
     else if (m.do === 'robot' && isRobotKind(m.kind)) {
       const [x, z] = [p.x + Math.sin(p.facing) * 7, p.z + Math.cos(p.facing) * 7]
       if (isInside(Math.floor(x), 0, Math.floor(z))) {

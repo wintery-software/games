@@ -7,14 +7,14 @@ import { describe, expect, test } from 'vitest'
 
 import { unharmed } from '@/weat/carHarm'
 import { bake } from '@/weat/carBake'
-import { designOf } from '@/weat/carDesigns'
 import { carParts, harmedParts } from '@/weat/carModel'
 import skins from '@/weat/carSkins.json'
-import { BODIES, isTaxi, sizeOf, TAXI } from '@/weat/cars'
+import { designOf } from '@/weat/carDesigns'
+import { BODIES, isTaxi, sizeOf, TAXIS } from '@/weat/cars'
 import { Builder, car } from '@/weat/model'
 import { type Harm, harmFrom, wreck } from '@/weat/wreckModel'
 
-const FINE = [...Array.from({ length: BODIES }, (_, i) => i).filter(designOf), TAXI]
+const FINE = [...Array.from({ length: BODIES }, (_, i) => i), ...TAXIS]
 const trianglesOf = (g: { attributes: { position?: { count: number } } }) => g.attributes.position!.count / 3
 const boxOf = (f: (b: Builder) => void) => {
   const b = new Builder(3)
@@ -66,7 +66,7 @@ describe.each(FINE)('the finely made car %i', (look) => {
   })
   test('each harm shows', () => {
     const { at: plain, skin: plainSkin } = boxOf((b) => wreck(b, look, { dust: 0 }))
-    const harms: Harm[] = [{ front: 0.6 }, { back: 0.6 }, { left: 0.7 }, { right: 0.7 }, { glass: { front: 0.3 } }, { glass: { front: 1 } }, { glass: { left: 0.3 } }, { glass: { right: 1 } }, { tyres: [0.8, 0, 0, 0] }, { tyres: [1, 1, 1, 1] }, { doors: [0.9, 0, 0, 0] }, { doors: [0, 0, 0, 0.9] }, { hood: 1 }, { trunk: 1 }, { burnt: 1 }]
+    const harms: Harm[] = [{ front: 0.6 }, { back: 0.6 }, { left: 0.7 }, { right: 0.7 }, { glass: { front: 0.3 } }, { glass: { front: 1 } }, { glass: { left: 0.3 } }, { glass: { right: 1 } }, { tyres: [0.8, 0, 0, 0] }, { tyres: [1, 1, 1, 1] }, { doors: [0.9, 0, 0, 0] }, { doors: designOf(look).doorsAt.length > 1 ? [0, 0, 0, 0.9] : [0, 0.9, 0, 0] }, { hood: 1 }, { trunk: 1 }, { burnt: 1 }]
     for (const harm of harms) {
       const { at, skin } = boxOf((b) => wreck(b, look, { dust: 0, ...harm }))
       expect(at.every(Number.isFinite)).toBe(true)

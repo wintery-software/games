@@ -222,8 +222,8 @@ export type DevAsk =
   | { do: 'level'; level: number }
   /** A robot of a kind, close by. */
   | { do: 'robot'; kind: RobotKind }
-  /** A taxi that drives itself, on a lane near by. */
-  | { do: 'taxi' }
+  /** A taxi that drives itself, on a lane near by: the tall one, or the golden one for two. */
+  | { do: 'taxi'; isGolden?: boolean }
 
 export type CarAim = { car: number; along: number; across: number; high: number }
 

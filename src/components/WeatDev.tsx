@@ -170,6 +170,9 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
               <Button variant="secondary" size="sm" onClick={() => play.ask({ do: 'taxi' })}>
                 无人驾驶出租车
               </Button>
+              <Button variant="secondary" size="sm" onClick={() => play.ask({ do: 'taxi', isGolden: true })}>
+                双座无人驾驶出租车
+              </Button>
             </div>
           </section>
         </>
