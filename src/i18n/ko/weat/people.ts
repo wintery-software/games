@@ -52,7 +52,6 @@ export default {
     fell: '{name} 님이 추락해 사망했습니다',
     byPlayer: '{by} 님이 {name} 님을 처치했습니다',
     byThing: '{name} 님 사망, 원인: {by}',
-    byYou: '{name} 님을 처치했습니다',
     bySelf: '{name} 님이 스스로 쓰러졌습니다',
   },
 }
