@@ -24,6 +24,7 @@ const KINDS: Record<string, [LandmarkKind, number]> = {
   warehouse: ['warehouse', 3],
   office: ['office', 3],
   bank: ['bank', 3],
+  escape: ['bank', 3],
   clinic: ['clinic', 3],
 }
 /** Of these there is always a mark: one lives there, buys, is treated or finds the best there is. */

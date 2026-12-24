@@ -35,11 +35,15 @@ export const SITES: readonly Site[] = [
   gone('joseph-george'),
   gone('att'),
   gone('city-lights'),
-  { id: 'bank', room: 'bank', name: nameOf('Bank of America'), doors: [{ x: 598.5, z: 989, faces: 'north', w: 4 }], isKnown: true, haunt: some },
+  { id: 'bank', room: 'bank', name: nameOf('Bank of America'), doors: [{ x: 598.27, z: 989, faces: 'north', w: 3.6 }], isKnown: true, haunt: some },
   gone('dental'),
   gone('si-bone'),
   gone('airfield'),
   { id: 'aid-downtown', room: 'aid', doors: [{ ...aidDoorOf('aid-downtown'), faces: 'south', w: 2 }] },
+  // (The first two are where the real one has its branches, 99 East San Fernando and 55 West Santa Clara Street; the third is in a front that was let to nobody.)
+  { id: 'escape-san-fernando', room: 'escape', name: nameOf('Chase'), doors: [{ x: 5243.64, z: 173.54, faces: [0.44, -0.9], w: 4.2 }], isKnown: true, haunt: some },
+  { id: 'escape-santa-clara', room: 'escape', name: nameOf('Chase'), doors: [{ x: 4920.77, z: 324.11, faces: [0.89, 0.45], w: 3.2 }], isKnown: true, haunt: some },
+  { id: 'escape-coleman', room: 'escape', name: nameOf('Chase'), doors: [{ x: 391.49, z: 509.61, faces: 'north', w: 3.6 }], isKnown: true, haunt: few },
 ]
 
 // ── The rooms ──
@@ -170,13 +174,46 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
       box('shelf', 15, 7, 1, 2, 'west'), flat('papers', 8, 3, 1, 1), flat('papers', 4, 8, 1, 1),
     ],
   }),
+  // As such a bank is fitted out now: the counter behind its clear plates right across from the way in, a high table to
+  // write at, machines and armchairs to one side, rooms of glass to the other. Behind the counter, the manager and the vault.
   bank: ruin({
-    look: 'bank', w: 16, d: 11,
-    door: { side: 'south', at: 7, w: 2 },
-    walls: [wall(0, 3, 2, 1), wall(4, 3, 12, 1)],
+    look: 'bank', w: 30, d: 16,
+    door: { side: 'south', at: 14, w: 2 },
+    walls: [wall(7, 0, 1, 2), wall(7, 4, 1, 2), wall(6, 6, 2, 1), wall(21, 0, 1, 2), wall(21, 4, 1, 3), wall(20, 4, 1, 1), wall(22, 6, 8, 1), wall(21, 11, 1, 1)],
     fixtures: [
-      ...[5, 8, 11].map((x) => box('till', x, 5, 1, 1)), stand('counter', 6, 5, 2, 1), stand('counter', 9, 5, 2, 1), stand('counter', 12, 5, 2, 1),
-      box('desk', 6, 0, 2, 1), box('locker', 10, 0, 2, 1), box('evidence', 14, 0, 2, 1), stand('barrier', 4, 8, 2, 1), stand('plant', 15, 10, 1, 1), box('desk', 0, 7, 1, 2, 'east'), flat('papers', 9, 8, 1, 1),
+      // The counter, and behind it.
+      box('till', 8, 4, 2, 1), stand('tellerShut', 10, 4, 2, 1), box('till', 12, 4, 2, 1), stand('tellerShut', 14, 4, 2, 1), box('till', 16, 4, 2, 1), flat('gate', 18, 4, 2, 1),
+      stand('backCounter', 9, 0, 6, 1), box('locker', 16, 0, 2, 1), flat('notes', 14, 2, 2, 1),
+      // The vault.
+      stand('vaultDoor', 19, 1, 2, 1), box('deposit', 23, 0, 4, 1), box('deposit', 29, 1, 1, 4, 'west'), box('safe', 27, 0, 2, 1), stand('vaultTable', 24, 3, 3, 1), stand('cart', 23, 5, 2, 1, 'north'), flat('notes', 26, 4, 2, 2), flat('notes', 22, 2, 1, 2),
+      // The manager's.
+      stand('glassFront', 0, 6, 4, 1), stand('credenza', 0, 0, 4, 1), stand('deskChair', 3, 1, 1, 1), box('desk', 2, 2, 3, 1), stand('guestChair', 2, 4, 1, 1, 'north'), stand('chairDown', 5, 4, 1, 1), stand('pot', 6, 0, 1, 1), flat('papers', 5, 2, 1, 1),
+      // The hall.
+      stand('rails', 8, 7, 7, 1), stand('railDown', 16, 7, 1, 1), stand('highTable', 10, 9, 4, 2),
+      stand('machines', 7, 12, 5, 1), flat('notes', 9, 13, 2, 2), stand('welcome', 17, 11, 2, 1), stand('bags', 17, 15, 3, 1, 'north'), stand('barrier', 11, 15, 2, 1),
+      flat('rug', 1, 9, 5, 4), stand('armchair', 1, 9, 1, 1, 'east'), stand('armchair', 1, 11, 1, 1, 'east'), stand('armchair', 5, 9, 1, 1, 'west'), stand('loungeTable', 3, 10, 1, 1), stand('armchair', 4, 12, 1, 1, 'north'), stand('pot', 0, 7, 1, 1), stand('pot', 20, 15, 1, 1), flat('papers', 16, 9, 1, 1), flat('stain', 18, 13, 2, 1),
+      // The rooms of glass.
+      stand('glassFront', 21, 7, 1, 2, 'west'), stand('meeting', 23, 8, 4, 2), stand('pot', 29, 7, 1, 1), flat('papers', 28, 9, 1, 1),
+      stand('glassFront', 22, 11, 8, 1), stand('glassFront', 21, 14, 1, 2, 'west'), box('desk', 26, 12, 1, 3, 'west'), stand('deskChair', 27, 13, 1, 1, 'west'), stand('guestChair', 24, 13, 1, 1, 'east'), stand('guestChair', 24, 15, 1, 1, 'north'), stand('credenza', 29, 12, 1, 4, 'west'),
+    ],
+  }),
+  // Three of these, all alike, as such branches are: machines at one's elbow come in, bankers in their stalls past them,
+  // the round door of the vault right ahead, the counter under its blue band, and armchairs before it.
+  escape: ruin({
+    look: 'escape', w: 25, d: 14,
+    door: { side: 'south', at: 5, w: 2 },
+    walls: [wall(7, 0, 1, 4), wall(8, 3, 2, 1), wall(13, 3, 2, 1), wall(15, 0, 1, 4)],
+    fixtures: [
+      // The counter, and behind it.
+      box('till', 18, 4, 2, 1), stand('tellerShut', 20, 4, 2, 1), box('till', 22, 4, 2, 1), stand('counterEnd', 24, 4, 1, 1), flat('band', 18, 4, 7, 1), stand('backCounter', 17, 0, 5, 1), stand('cart', 23, 0, 2, 1), flat('notes', 20, 2, 2, 1),
+      // The vault.
+      flat('vaultRing', 10, 3, 3, 1), stand('vaultDoor', 13, 4, 2, 2), box('deposit', 8, 0, 5, 1), box('safe', 13, 0, 2, 1), flat('notes', 10, 1, 3, 2), flat('notes', 11, 5, 1, 1),
+      // The bankers' stalls.
+      box('desk', 1, 1, 2, 1), stand('deskChair', 1, 0, 1, 1), stand('guestChair', 1, 2, 1, 1, 'north'), stand('podWall', 0, 3, 4, 1), box('desk', 1, 5, 2, 1), stand('deskChair', 2, 4, 1, 1), stand('chairDown', 3, 6, 1, 1), stand('podWall', 0, 7, 4, 1), flat('papers', 3, 1, 1, 1), flat('papers', 4, 5, 1, 1),
+      // The hall.
+      stand('machines', 0, 9, 1, 4, 'east'), flat('notes', 1, 11, 2, 2), stand('greeter', 9, 9, 3, 2), stand('slipDesk', 8, 6, 2, 1), stand('rates', 14, 8, 1, 1), stand('rails', 17, 6, 5, 1), stand('railDown', 23, 6, 1, 1),
+      flat('rug', 16, 8, 7, 5), stand('ovalTable', 18, 10, 3, 1), stand('clubChair', 17, 9, 1, 1, 'east'), stand('clubChair', 19, 8, 1, 1), stand('clubChair', 21, 9, 1, 1, 'west'), stand('clubChair', 18, 12, 1, 1, 'north'), stand('chairOver', 21, 12, 1, 1),
+      stand('planter', 24, 8, 1, 3, 'west'), stand('planter', 13, 13, 3, 1, 'north'), stand('barrier', 8, 13, 2, 1, 'north'), flat('stain', 12, 7, 2, 1), flat('papers', 15, 11, 1, 1),
     ],
   }),
   clinic: ruin({

@@ -272,7 +272,7 @@ export default {
   /** What stands in the rooms and in the streets. */
   thing: {
     clerk: '店员', crates: '货箱', pallet: '托盘',
-    till: '收银台', shelf: '货架', coldRoom: '冷柜', kitchen: '厨台', crate: '货箱', tools: '工具柜', desk: '办公桌', medicine: '药柜', locker: '储物柜', evidence: '证物柜', equipment: '警用装备柜', trunk: '后备箱', carTrunk: '后备箱',
+    till: '收银台', shelf: '货架', coldRoom: '冷柜', kitchen: '厨台', crate: '货箱', tools: '工具柜', desk: '办公桌', medicine: '药柜', locker: '储物柜', evidence: '证物柜', deposit: '保管箱', safe: '保险柜', equipment: '警用装备柜', trunk: '后备箱', carTrunk: '后备箱',
     cupboard: '橱柜', fridge: '冰箱', stove: '灶台', diningChair: '餐椅', workbench: '工作台', sofa: '沙发', wardrobe: '衣柜', bed: '床', chair: '椅子', bathtub: '浴缸',
     doctor: '军医', surgery: '手术台', lane: '靶位', counter: '柜台', coolers: '冷柜', supplies: '物资供应处', fittingRoom: '更衣处', exit: '出口', car: '汽车', coins: '金币',
   },
