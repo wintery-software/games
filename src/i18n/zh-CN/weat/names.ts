@@ -235,6 +235,7 @@ export default {
     infection: '感染',
     trauma: '内伤',
     virus: '尸毒',
+    wire: '铁丝网割伤',
     energized: '精力充沛',
     numb: '镇痛',
     proof: '无敌',
