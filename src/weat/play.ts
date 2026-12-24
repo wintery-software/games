@@ -473,7 +473,7 @@ const FORGET_FAR = 260
 const HELD_MAX = 700
 const ASK_AGAIN_MS = 4000
 const ASK_MAX = 64
-/** What has changed is asked for to be on the map, too, so far round the player (units), or everywhere while the whole map is open: so often (ms). The map is drawn for so long at most in a frame (ms). */
+/** What has changed is asked for to be on the map, too, so far round the player (units), or as far as the small map is seen, or everywhere while the whole map is open: so often (ms). The map is drawn for so long at most in a frame (ms). */
 const MAP_NEAR = 110
 const MAP_ASK_EVERY_MS = 250
 /** The sun moves on in the picture so often (ms). */
@@ -597,6 +597,8 @@ export class Play {
   goals: Goals = { points: NO_POINTS, model: '' }
   /** The whole of it is looked at. */
   isMapOpen = false
+  /** So far round the player the small map is seen (m). */
+  mapSeenR = 0
   /** Where on the land they were last. */
   private outside: { x: number; z: number } | null = null
   private mapAskedAt = 0
@@ -4976,7 +4978,7 @@ export class Play {
     for (const [c, packed] of this.changed) {
       if (packed || this.grid.has(c)) continue
       const [x, z] = cornerOf(c)
-      if (this.isMapOpen || Math.hypot(x + CHUNK / 2 - me.x, z + CHUNK / 2 - me.z) < MAP_NEAR) this.wanted.add(c)
+      if (this.isMapOpen || Math.hypot(x + CHUNK / 2 - me.x, z + CHUNK / 2 - me.z) < Math.max(MAP_NEAR, this.mapSeenR)) this.wanted.add(c)
     }
   }
 
