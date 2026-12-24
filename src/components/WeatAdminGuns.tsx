@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useRef, useState } from 'react'
+import { lazy, Suspense, useContext, useMemo, useRef, useState } from 'react'
 import { cn } from 'cn'
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { ChevronRight } from 'lucide-react'
@@ -9,7 +9,8 @@ import { Front } from '@/components/Bar'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SelectGroups } from '@/components/SelectGroups'
 import { askAssets, soundsListed } from '@/components/WeatAdminAssets'
 import { type Kept, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
 import { editOfAll, editOfValue } from '@/components/WeatAdminDraft'
@@ -23,7 +24,7 @@ import type { GunKind } from '@/weat/guns'
 import { GUN_SOUNDS } from '@/weat/gunSounds'
 import { type Fit, fitFor, fitted, isGunKind, MELEE_KINDS, PLAIN } from '@/weat/preview/held'
 import type { Quality } from '@/weat/quality'
-import { gearName } from '@/weat/say'
+import { gearGrouped, gearName } from '@/weat/say'
 
 /** Each gun's numbers, as they are typed. */
 type Texts = Record<GunKind, Record<GunFieldKey, string>>
@@ -77,17 +78,15 @@ const NO_EDITS: GunEdits = {}
 const WeatArmTrial = lazy(() => import('@/components/WeatArmTrial'))
 const PICTURE = 'relative h-56 shrink-0 bg-background @max-2xl:sticky @max-2xl:top-0 @max-2xl:z-10 @2xl:h-80 landscape-phone:h-44 landscape-phone:@2xl:h-44'
 const FORM = 'weat-guns'
-const KINDS: readonly { name: string; kinds: readonly GearKind[] }[] = [
-  { name: '枪械', kinds: GUN_KINDS },
-  { name: '近战武器', kinds: MELEE_KINDS },
-]
-const KIND_ITEMS = KINDS.flatMap(({ kinds }) => kinds.map((k) => ({ value: k, label: gearName(k) })))
+const ARM_KINDS: readonly GearKind[] = [...GUN_KINDS, ...MELEE_KINDS]
 
 /** All weapons, one shown at a time, each to be tried in the game itself with any parts; and the guns' numbers, all in one form and kept together. */
 export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>; onStale: () => void; /** Its tab is the one shown. */ isOpen: boolean }) {
   const isFront = useContext(Front)
   const fields = useRef<HTMLDivElement>(null)
-  const [kind, setKind] = useState<GearKind>(GUN_KINDS[0])
+  const groups = useMemo(() => gearGrouped(ARM_KINDS), [])
+  const items = useMemo(() => groups.map(({ name, kinds }) => ({ name, items: kinds.map((k) => ({ value: k, label: gearName(k) })) })), [groups])
+  const [kind, setKind] = useState<GearKind>(groups[0].kinds[0])
   const [fit, setFit] = useState<Fit>(PLAIN)
   const [partsQ, setPartsQ] = useState<Quality>(4)
   const [opened, setOpened] = useState<readonly string[]>([])
@@ -101,7 +100,7 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
     validators: { onDynamic: SCHEMA },
     onSubmitInvalid: ({ value }) => {
       // (What is wrong may be on a gun that is not shown.)
-      if (!isGunKind(kind) || isRight(kind, value.guns[kind])) setKind(GUN_KINDS.find((k) => !isRight(k, value.guns[k])) ?? GUN_KINDS[0])
+      if (!isGunKind(kind) || isRight(kind, value.guns[kind])) setKind(groups.flatMap((g) => g.kinds).filter(isGunKind).find((k) => !isRight(k, value.guns[k])) ?? kind)
       setTimeout(() => fields.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus())
     },
     onSubmit: async ({ value, formApi }) => {
@@ -148,26 +147,16 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
               </PageActions>
               <TroubleNote {...{ trouble, onStale }} />
               <div className="flex flex-col gap-4 @2xl:grid @2xl:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] @2xl:gap-x-6 @5xl:grid-cols-[12.5rem_minmax(0,11fr)_minmax(0,9fr)]">
-                <Select items={KIND_ITEMS} value={kind} onValueChange={(k) => k && setKind(k)}>
+                <Select items={items.flatMap((g) => g.items)} value={kind} onValueChange={(k) => k && setKind(k)}>
                   <SelectTrigger aria-label="武器" className="w-full @2xl:col-span-2 @5xl:hidden">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {KINDS.map(({ name, kinds }) => (
-                      <SelectGroup key={name}>
-                        <SelectLabel>{name}</SelectLabel>
-                        {kinds.map((k) => (
-                          <SelectItem key={k} value={k}>
-                            {gearName(k)}
-                            {mark(k)}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    ))}
+                    <SelectGroups groups={items} mark={mark} />
                   </SelectContent>
                 </Select>
                 <div className="hidden flex-col gap-0.5 self-start @5xl:flex">
-                  {KINDS.map(({ name, kinds }) => (
+                  {groups.map(({ name, kinds }) => (
                     <div key={name} role="group" aria-label={name} className="mb-3 flex flex-col gap-0.5">
                       <span className="px-3 py-1 text-xs text-muted-foreground">{name}</span>
                       {kinds.map((k) => (

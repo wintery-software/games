@@ -6,11 +6,12 @@ import { when } from '@/components/Reports'
 import { ALL_TIME, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ACTIONS, AUDIT_PAGE, type AuditAsked, type AuditChoice, type AuditChoices, type AuditEntry, type AuditFilter, SOURCES, TASK_NAMES } from '@/shared/audit'
 import type { Paged } from '@/shared/paging'
 import { type TimeRange, timeText } from '@/shared/timeRange'
+import { named } from '@/weat/say'
 import { attributeText, objectText, typeText, valueText } from '@/weat/auditText'
 
 // The audit log (worker/audit.ts), newest first, on the admin screens: what was changed at once stands together, with who
@@ -56,6 +57,10 @@ function Filter({ of, name, label, chosen, time, onChoose }: (typeof FILTERS)[nu
     return () => void (isWanted = false)
   }, [isOpen, of, chosen, time])
   const now = chosen[of]
+  // (The versions are the newest first, as they come; the objects are under their types.)
+  const inOrder = of === 'version' ? (choices ?? []) : named(choices ?? [], (c) => label(c, chosen))
+  const byType = Map.groupBy(inOrder, (c) => (of === 'object' && !chosen.type ? typeText(c.type) : undefined))
+  const listed = named([...byType], ([type]) => type ?? '')
   const choose = (to: AuditChoice | null) => (setIsOpen(false), onChoose(to))
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -72,10 +77,14 @@ function Filter({ of, name, label, chosen, time, onChoose }: (typeof FILTERS)[nu
             <CommandItem value="*" keywords={['全部']} data-checked={!now} onSelect={() => choose(null)}>
               全部
             </CommandItem>
-            {choices?.map((c) => (
-              <CommandItem key={c.value} value={c.value} keywords={[label(c, chosen)]} data-checked={c.value === now?.value} onSelect={() => choose(c)}>
-                <span className="truncate">{label(c, chosen)}</span>
-              </CommandItem>
+            {listed.map(([type, all]) => (
+              <CommandGroup key={type} heading={type} className="p-0">
+                {all.map((c) => (
+                  <CommandItem key={c.value} value={c.value} keywords={[label(c, chosen)]} data-checked={c.value === now?.value} onSelect={() => choose(c)}>
+                    <span className="truncate">{label(c, chosen)}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
             ))}
           </CommandList>
         </Command>

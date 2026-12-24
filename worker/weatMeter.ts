@@ -30,6 +30,8 @@ const nothing = (): Required<Took> => ({ world: 0, save: 0, send: 0, hear: 0, la
 export type Watched = {
   sql: Sql
   counts: () => Counts
+  /** The parts of the land with players on them. */
+  parts: () => number[]
   /** On a local server: the clock goes on, and these can be asked for. */
   local: { db: D1Database; /** The address of its inspector, if it is known (DEV_INSPECTOR). */ inspector?: string } | null
 }
@@ -125,7 +127,10 @@ export class Meter {
     this.note({ at: Date.now(), kind: 'error', where, text: String(e).slice(0, TEXT_MOST), ...(stack && { stack }) })
   }
   private note(event: PerformanceEvent) {
-    if (this.open.events.length < NOTED_MOST) this.open.events.push(event)
+    if (this.open.events.length >= NOTED_MOST) return
+    // (The world is only being made as it begins.)
+    const parts = event.kind === 'start' ? [] : this.watched.parts()
+    this.open.events.push(parts.length ? { ...event, parts } : event)
   }
 
   // ── Keeping it ──
@@ -190,7 +195,7 @@ export class Meter {
     return [...this.read(MINUTE_MS, from - MINUTE_MS), ...this.minute, this.open].flatMap((s) => s.events).filter((e) => e.at >= from)
   }
   /** `range`: null: the last minutes, as finely as is known. */
-  async tell(range: TimeRange | null): Promise<Omit<WorldPerformance, 'parts'>> {
+  async tell(range: TimeRange | null): Promise<Omit<WorldPerformance, 'parts' | 'rises'>> {
     const now = Date.now()
     const { from, to } = range ? stretchOf(range, now) : { from: now - LIVE.spanMs, to: now }
     const stepMs = range ? stepOf({ from, to }, now) : LIVE.stepMs

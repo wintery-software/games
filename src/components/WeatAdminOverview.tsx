@@ -9,7 +9,7 @@ import { useLive, WithDraft } from '@/components/WeatAdminDraft'
 import { DayBar, Figure, Figures, Money, Part, ShopState, told, TRADE_TIME, TradeChart, tradeOn, useDates, useNow } from '@/components/WeatAdminParts'
 import type { AuditEntry } from '@/shared/audit'
 import type { Paged } from '@/shared/paging'
-import { hoursAtDoor, placeName } from '@/weat/say'
+import { hoursAtDoor, named, placeName } from '@/weat/say'
 import { isOpenAt } from '@/weat/hours'
 import { SHOPS } from '@/weat/shops'
 import { dateAt, weekdayAt } from '@/weat/sun'
@@ -58,7 +58,7 @@ function Overview({ isOpen }: { isOpen: boolean }) {
         </Part>
         <Part name="商家" action={<More to="shops" />}>
           <ul className="-my-2 flex flex-col divide-y">
-            {shops.map((s) => (
+            {named(shops, (s) => placeName(s.id)).map((s) => (
               <li key={s.id}>
                 <button type="button" className="flex w-full flex-col gap-2 rounded-lg py-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => openPage(`shops/${s.id}`)}>
                   <span className="flex w-full items-center gap-2">

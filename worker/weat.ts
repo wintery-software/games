@@ -25,7 +25,7 @@ import { Pace } from '../src/weat/chat'
 import { FIRST_POLICY } from '../src/weat/luck'
 import { giverAt } from '../src/weat/errands'
 import type { Stretch, TimeRange } from '../src/shared/timeRange'
-import { FIRST_AREA, isLand, LAND_PARTS, PART_SIZE } from '../src/weat/grid'
+import { FIRST_AREA, isLand, LAND_PARTS } from '../src/weat/grid'
 import type { GearKind } from '../src/weat/gear'
 import { type Change, changeHeld, COINS_MOST, heldOf, type Result } from '../src/weat/changes'
 import type { PutOut, ToWorld } from '../src/weat/net'
@@ -94,7 +94,7 @@ export class WeatArea extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    this.meter = new Meter({ sql: ctx.storage.sql, counts: () => this.world.counts(), local: env.DEV_ORIGINS ? { db: env.DB, inspector: env.DEV_INSPECTOR } : null })
+    this.meter = new Meter({ sql: ctx.storage.sql, counts: () => this.world.counts(), parts: () => this.world.partsPlayed(), local: env.DEV_ORIGINS ? { db: env.DB, inspector: env.DEV_INSPECTOR } : null })
     void weatVersion(env).then((v) => v && this.meter.runs(v.commit))
     const load = async () => {
       const sandbox = await Sandbox.make(newVariant(base, { wasmModule: wasm }))
@@ -561,12 +561,12 @@ export class WeatArea extends DurableObject<Env> {
   /** How the server does (weatPerformance.ts). */
   async performance(range: TimeRange | null): Promise<WorldPerformance> {
     const { parts } = this.land
-    const at = [...this.world.players.values()].map((p) => p.inside?.out ?? p)
-    const isIn = (n: number, from: number) => n >= from && n < from + PART_SIZE
+    const counts = this.world.countsByPart()
     return {
       ...(await this.meter.tell(range)),
       // (A land without parts is all here.)
-      parts: LAND_PARTS.map(([x, z], i) => ({ x, z, isHere: parts?.isHere(i) ?? true, players: at.filter((p) => isIn(p.x, x) && isIn(p.z, z)).length })),
+      parts: LAND_PARTS.map(([x, z], i) => ({ x, z, isHere: parts?.isHere(i) ?? true, ...counts[i] })),
+      rises: this.world.zones.now,
     }
   }
 

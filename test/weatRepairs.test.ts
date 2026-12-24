@@ -40,6 +40,8 @@ test('one kind of trouble is one issue, the worst first', () => {
     ['world-message ignore-no', 1, 0],
     ['stall-unknown', 1, 300],
   ])
+  // (Where players were then is for the admin page alone.)
+  expect(JSON.stringify(issuesOf(events.map((e) => ({ ...e, parts: [4321] })), []))).not.toContain('4321')
   expect(issues[0]).toMatchObject({ mostMs: 900, firstAt: 10_000, lastAt: 20_000, took: [{ ms: 700 }, { ms: 900 }] })
   expect(issues[1].stack).toBe('World.hear (index.js:1:2)')
   expect(issues[2].text).toBe("TypeError: x of '‹…›'")

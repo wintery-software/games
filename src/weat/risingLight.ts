@@ -1,8 +1,8 @@
 // The light on who gets up again, seen by all about them: it comes down from above as a thread, opens into a pillar as the
-// blow in its sound is heard (`player/respawn`), stands about them while the sound does, and goes up from the ground; on the
-// ground a rose window's tracery spreads out under them, a ring before it. The pillar is a film and the rose a picture, both
-// made beforehand (vfx/weat/rise.py) and in one file (rise.webp); which frame is shown, how far out the ring is and how
-// bright they are lit by it follow from the light's age alone. All of them are one draw, of which there is none while there is none.
+// blow in its sound is heard (`player/respawn`), stands about them while the sound does, and goes up from the ground; the
+// ground about their feet is bright with it, most in the middle, with no edge. The pillar is a film and the light on the ground
+// a picture, both made beforehand (vfx/weat/rise.py) and in one file (rise.webp); which frame is shown, how bright the ground
+// is and how bright they are lit by it follow from the light's age alone. All of them are one draw, of which there is none while there is none.
 
 import * as T from 'three'
 
@@ -12,24 +12,28 @@ import told from './riseFrames.json'
 /** So many at once; a new one takes the place of the oldest. */
 const MOST = 6
 /** All of it is over by then (s); the pillar's film is a little shorter. */
-export const RISING_LIGHT_S = 3.4
+export const RISING_LIGHT_S = 3
 /** When it meets the ground (s): the sound's blow. */
 export const STRIKES_S = told.strikesS
-/** The rose on the ground: how large it comes to be (m), how fast, and how fast it is drawn (1/s); when it begins to go (s). */
-const ROSE_R = 2.5
-const ROSE_K = 4.6
-const ROSE_GOES_S = 1.5
-/** The ring before it, how far it gets (m), and how fast. */
-const RING_R = 4.6
-const RING_K = 2.5
+/** The light on the ground: how far it reaches (m), how much of that at once and how fast it gets the rest (1/s); how much brighter it is as it strikes, and how fast that is over (1/s); when it begins to go (s). */
+const POOL_R = 3
+const POOL_AT_ONCE = 0.55
+const POOL_OPENS_K = 7
+const POOL_STRUCK = 0.25
+const POOL_STRUCK_K = 4
+const POOL_GOES_S = 1.2
 /** The pillar's half behind who stands in it is as it is; so much of the one before them is seen, for them to be seen too. */
 const BEFORE = 0.3
 /** The pillar is bent round them, so far from its middle (m), in so many pieces. */
 const BENT_R = 0.95
 const PIECES = 8
-/** What is met by the ground is moved towards who looks by so much (m), for a kerb not to cut it. */
+/** The pillar's foot comes out of the light on the ground over so much of its height (m): its round end is not seen. */
+const FOOT_H = 0.35
+/** What is met by the ground is moved towards who looks by so much (m), for a kerb not to cut it; but not about their feet (from, to: shares of POOL_R), which stand in it. */
 const GROUND_PULL = 0.3
-const LIGHT_COLOR = new T.Color('#ffe3a6')
+const FEET = [0.2, 0.5] as const
+/** (Nearly white: the picture has few steps of colour, and more of it would lie on the ground as a coloured round.) */
+const LIGHT_COLOR = new T.Color('#fff0d4')
 const LIGHT_K = 18
 const LIGHT_UP = 2.1
 
@@ -43,7 +47,7 @@ varying vec2 vAt; varying float vPart, vAge;
 void main() {
   vAt = position.xy; vPart = part; vAge = foot.w;
   vec3 p = foot.xyz, before = normalize(vec3(toCamera.x, 0., toCamera.z));
-  if (part > 1.5) p += vec3(vAt.x, 0., vAt.y) * ${RING_R.toFixed(2)} + toCamera * ${GROUND_PULL.toFixed(2)};
+  if (part > 1.5) p += vec3(vAt.x, 0., vAt.y) * ${POOL_R.toFixed(2)} + toCamera * mix(.02, ${GROUND_PULL.toFixed(2)}, smoothstep(${FEET[0].toFixed(2)}, ${FEET[1].toFixed(2)}, max(abs(vAt.x), abs(vAt.y))));
   else {
     float x = vAt.x * ${(told.wide / 2).toFixed(3)};
     p += right * x + before * (part > .5 ? 1. : -1.) * sqrt(max(0., ${(BENT_R * BENT_R).toFixed(4)} - x * x));
@@ -60,36 +64,31 @@ float picture(float n, vec2 at) {
 }
 void main() {
   float v;
+  vec3 c;
   if (vPart > 1.5) {
-    float r = length(vAt) * ${RING_R.toFixed(2)}, since = vAge - ${STRIKES_S.toFixed(3)};
+    float since = vAge - ${STRIKES_S.toFixed(3)};
     if (since < 0.) discard;
-    float goes = 1. - smoothstep(${ROSE_GOES_S.toFixed(2)}, ${RISING_LIGHT_S.toFixed(2)}, vAge);
-    // The rose, as it is drawn from its middle outwards, turning a little, slower and slower.
-    float drawn = 1. - exp(-since * ${ROSE_K.toFixed(2)}), large = ${ROSE_R.toFixed(2)} * (.35 + .65 * drawn);
-    float turn = .5 * drawn + .06 * vAge;
-    vec2 q = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * vAt * ${RING_R.toFixed(2)} / large;
-    float line = abs(q.x) < 1. && abs(q.y) < 1. ? texture2D(film, vec2((q.x * .5 + .5) * ${(told.rose / told.w).toFixed(8)}, (q.y * .5 + .5) * ${(told.rose / told.h).toFixed(8)})).r : 0.;
-    v = line * line * goes * goes * (.85 + 1.1 * exp(-since * 5.));
-    // The ring before it, thinner and paler the farther it is; and the light that lies about them.
-    float out_ = ${RING_R.toFixed(2)} * (1. - exp(-since * ${RING_K.toFixed(2)})), d = r - out_ * .96;
-    v += exp(-pow(d / (d > 0. ? .07 : .07 + .3 * out_ / ${RING_R.toFixed(2)}), 2.)) * .95 * exp(-since * 2.1);
-    v += .3 * exp(-r * r / 1.6) * goes * goes;
-    v *= smoothstep(1., .93, length(vAt));
+    vec2 q = vAt / (1. - ${(1 - POOL_AT_ONCE).toFixed(2)} * exp(-since * ${POOL_OPENS_K.toFixed(1)}));
+    if (max(abs(q.x), abs(q.y)) > .96) discard;
+    v = texture2D(film, (q * .5 + .5) * vec2(${(told.pool / told.w).toFixed(8)}, ${(told.pool / told.h).toFixed(8)})).r;
+    v *= v * (1. + ${POOL_STRUCK.toFixed(2)} * exp(-since * ${POOL_STRUCK_K.toFixed(1)})) * (1. - exp(-since * 40.)) * (1. - smoothstep(${POOL_GOES_S.toFixed(2)}, ${RISING_LIGHT_S.toFixed(2)}, vAge));
+    // (Nearly of one colour, and down to nothing: neither a rim of gold nor an edge.)
+    c = mix(vec3(1., .92, .76), vec3(1., .97, .89), smoothstep(0., .7, v));
   } else {
     float n = vAge * ${told.fps.toFixed(1)};
     if (n >= ${(FRAMES - 1).toFixed(1)}) discard;
     vec2 at = clamp(vAt * .5 + .5, .01, .99);
     at.y = clamp(vAt.y * .5 + .5, .002, .998);
     v = mix(picture(floor(n), at), picture(floor(n) + 1., at), fract(n));
-    v *= v * (vPart > .5 ? ${BEFORE.toFixed(2)} : 1.);
+    v *= v * (vPart > .5 ? ${BEFORE.toFixed(2)} : 1.) * smoothstep(0., ${(FOOT_H / told.high).toFixed(4)}, vAt.y * .5 + .5);
+    if (v < .012) discard;
+    // From a deep gold where there is little of it to nearly white.
+    c = mix(vec3(1., .62, .24), vec3(1., .85, .54), smoothstep(.04, .34, v));
+    c = mix(c, vec3(1., .97, .88), smoothstep(.3, .85, v));
   }
-  if (v < .012) discard;
-  // From a deep gold where there is little of it to nearly white.
-  vec3 c = mix(vec3(1., .62, .24), vec3(1., .85, .54), smoothstep(.04, .34, v));
-  c = mix(c, vec3(1., .97, .88), smoothstep(.3, .85, v));
   // (By day it takes something from what is behind it, or it would not be seen before what is pale.)
   float a = min(1., v) * mix(.15, .7, day);
-  gl_FragColor = vec4(c * v * mix(.95, 1.35, day), a);
+  gl_FragColor = vec4(c * v * mix(.95, vPart > 1.5 ? 1. : 1.35, day), a);
 }`
 
 /** How brightly one shines who has just got up again: at once as the light meets them, then softly, as if breathing, for as long as nothing hurts them. `s`: since they got up; `left`: how much of it is left, once something does. */
@@ -125,9 +124,12 @@ export class RisingLights {
     this.film = new T.TextureLoader().load(film, done, undefined, done)
     Object.assign(this.film, { format: T.RedFormat, colorSpace: T.NoColorSpace, minFilter: T.LinearFilter, magFilter: T.LinearFilter, generateMipmaps: false })
     const g = new T.InstancedBufferGeometry()
+    // (Its rows are for the light on the ground: where the feet are, and where they no longer are.)
+    const rows = [-1, -FEET[1], -FEET[0], FEET[0], FEET[1], 1]
+    const n = rows.length
     const at = Array.from({ length: PIECES + 1 }, (_, i) => (i / PIECES) * 2 - 1)
-    g.setAttribute('position', new T.Float32BufferAttribute(at.flatMap((x) => [x, -1, 0, x, 1, 0]), 3))
-    g.setIndex(at.slice(1).flatMap((_, i) => [0, 2, 3, 0, 3, 1].map((k) => i * 2 + k)))
+    g.setAttribute('position', new T.Float32BufferAttribute(at.flatMap((x) => rows.flatMap((y) => [x, y, 0])), 3))
+    g.setIndex(at.slice(1).flatMap((_, i) => rows.slice(1).flatMap((_, j) => [0, n, n + 1, 0, n + 1, 1].map((k) => i * n + j + k))))
     g.setAttribute('part', new T.InstancedBufferAttribute(new Float32Array(MOST * 3).map((_, i) => [2, 0, 1][i % 3]), 1))
     g.setAttribute('foot', (this.foot = new T.InstancedBufferAttribute(new Float32Array(MOST * 12), 4).setUsage(T.DynamicDrawUsage)))
     // (Its alpha is less where it is, for the finished picture to draw no line there round what is behind it: stage.ts.)
