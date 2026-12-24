@@ -123,7 +123,7 @@ export function LandNow({ now, part, onPart }: { now: Performance; part: number 
           <LandView
             {...{ paint, goal }}
             label="地图块"
-            className="h-[50dvh] rounded-xl ring-1 ring-border lg:h-[36rem] landscape-phone:h-[calc(100dvh-8rem)]"
+            className="h-[50dvh] rounded-xl ring-1 ring-border lg:h-[36rem] xl:h-[38rem] landscape-phone:h-[calc(100dvh-8rem)]"
             onPress={(x, z) => {
               const to = partAt(x, z)
               onPart(to < 0 || to === part ? null : to)
@@ -198,7 +198,7 @@ function PartFacts({ now, part, onClose }: { now: Performance; part: number; onC
   const middle = toLatLon(x + HALF, z + HALF)
   const events = now.events.filter((e) => e.parts?.includes(part))
   return (
-    <div className="flex flex-col gap-3 lg:max-h-[36rem] lg:overflow-y-auto lg:pr-1">
+    <div className="flex flex-col gap-3 lg:max-h-[36rem] xl:max-h-[38rem] lg:overflow-y-auto lg:pr-1">
       <div className="flex items-center gap-2">
         <h2 className="font-semibold tabular-nums">{partName(part)}</h2>
         <Badge variant="outline">
