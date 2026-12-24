@@ -252,8 +252,13 @@ export function WindowRoot({ name, open = false, onOpenChange, children, ...rest
   )
 }
 
+/**
+ * No motion as it comes and goes: a window is there at once, and gone at once. And no `duration-*` here without a
+ * `transition-*` of its own: alone it makes every property take that long, the place too, which then begins anew at every
+ * move of a drag and trails far behind the pointer.
+ */
 const LOOK =
-  'group/window fixed top-0 left-0 isolate grid w-full max-w-[calc(100%-2rem)] gap-6 rounded-[min(var(--radius-4xl),24px)] bg-popover p-6 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/5 duration-100 outline-none sm:max-w-md dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:animate-none'
+  'group/window fixed top-0 left-0 isolate grid w-full max-w-[calc(100%-2rem)] gap-6 rounded-[min(var(--radius-4xl),24px)] bg-popover p-6 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/5 transition-none outline-none sm:max-w-md dark:ring-foreground/10'
 /** Upright, over the stick and the player, who is seen under it; sideways, at the right, beside the stick. */
 const DOCKED = {
   top: '!top-[max(8px,env(safe-area-inset-top))] !left-2 !w-[calc(100vw-1rem)] !max-w-none !max-h-[56dvh]',
