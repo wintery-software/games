@@ -14,7 +14,7 @@ import type { Own } from '@/weat/net'
 import type { Play, TimedThing } from '@/weat/play'
 import type { Fixture } from '@/weat/rooms'
 import { doingName, placeName, thingName } from '@/weat/say'
-import { KEY, PANEL_SMALL, VALUE } from '@/weat/style'
+import { KEY, PANEL_SMALL, REACH, VALUE } from '@/weat/style'
 
 // What there is to do with the things in the rooms behind the map's doors (weat/rooms.ts), on the screen: the menu
 // round a thing, and its panel. Each kind of room has its panels in a file of its own.
@@ -72,7 +72,7 @@ const ringAt = (i: number, n: number) => {
 }
 
 /** Small, its words as large as the thing's name, so that little of the room is behind it; a finger finds it 8 px round it too (48 px high). */
-export const FINGER = "relative pointer-coarse:before:absolute pointer-coarse:before:-inset-2 pointer-coarse:before:content-['']"
+export const FINGER = `relative ${REACH}`
 
 /** What there is to do with a thing, in a ring round it. `isKeyed`: with the key that does each (a number does the first too). */
 export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture; isKeyed: boolean }) {

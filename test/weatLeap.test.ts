@@ -1,13 +1,13 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { World } from '@/weat/game'
-import { GEAR, LEAP_COST, LEAP_STAGGER_S, newStack, swingCost, type GearKind, type Weapon } from '@/weat/gear'
+import { GEAR, newStack, SWING, swingCost, type GearKind, type Weapon } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
-import { asideOf, GUNS, mostAside, STRAY_RUN } from '@/weat/guns'
+import { asideOf, GUNS, mostAside, SHOT } from '@/weat/guns'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { STRUCK_R } from '@/weat/shot'
-import { FALLS_V, GRAVITY, JUMP_V } from '@/weat/walk'
+import { FALLS_V, GRAVITY, WALK } from '@/weat/walk'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -51,21 +51,21 @@ describe('a blow struck coming down from a jump', () => {
       expect(rising.harm).toBeCloseTo(plain.harm)
       expect(falling.harm / plain.harm).toBeCloseTo(1 + w.leap)
       expect(plain.spent).toBeCloseTo(swingCost(w))
-      expect(falling.spent).toBeCloseTo(swingCost(w) * LEAP_COST)
+      expect(falling.spent).toBeCloseTo(swingCost(w) * SWING.leapCost)
       expect(falling.news.find((n) => n.t === 'leapt')).toMatchObject({ id: 'a', isHit: true })
       expect(plain.news.some((n) => n.t === 'leapt')).toBe(false)
     }
     expect([GEAR.knife.leap, GEAR.shovel.leap > 0.5, GEAR.sledgehammer.leap > GEAR.shovel.leap]).toEqual([0.5, true, true])
   })
   test('is one, and a shot in the air is wide, from the moment the page has it so, whenever it last told where they were', () => {
-    const up = (s: number) => JUMP_V * s - (GRAVITY * s * s) / 2
+    const up = (s: number) => WALK.jumpV * s - (GRAVITY * s * s) / 2
     const seen = (s: number, last: number) => {
       const { p, at } = make('knife')
       for (let t = last % 0.1; t < s; t += 0.1) at(up(t))
       at(up(s))
       return p.air
     }
-    const [falls, down] = [(JUMP_V + FALLS_V) / GRAVITY, (2 * JUMP_V) / GRAVITY]
+    const [falls, down] = [(WALK.jumpV + FALLS_V) / GRAVITY, (2 * WALK.jumpV) / GRAVITY]
     for (let last = 0; last < 0.1; last += 0.01) {
       expect(seen(1 / 60, last)).toBe('rises')
       for (const s of [falls, down - 0.01]) expect(seen(s, last), `${s} ${last}`).toBe('falls')
@@ -83,7 +83,7 @@ describe('a blow struck coming down from a jump', () => {
       const again = (s: number) => (w.tick(s), w.hear('a', { t: 'swing', facing: 0 }), p.swungAt)
       const first = p.swungAt
       expect(again(GEAR.knife.everyS) > first).toBe(!isLeap)
-      expect(again(LEAP_STAGGER_S) > first).toBe(true)
+      expect(again(SWING.leapStaggerS) > first).toBe(true)
     }
   })
 })
@@ -93,7 +93,7 @@ describe('a shot fired in the air', () => {
     let seed = 7
     const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
     const N = 20_000
-    for (const [kind, stray] of [['pistol', 1], ['pistol', STRAY_RUN], ['shotgun', 1], ['m14', 1], ['glock18', STRAY_RUN]] as const)
+    for (const [kind, stray] of [['pistol', 1], ['pistol', SHOT.strayRun], ['shotgun', 1], ['m14', 1], ['glock18', SHOT.strayRun]] as const)
       for (const far of [1.5, 6, 20, 45]) {
         const missed = (isInAir: boolean) => {
           let n = 0

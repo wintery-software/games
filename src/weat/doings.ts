@@ -43,16 +43,22 @@ const TALK: Doing = { name: 'weat.do.talk', ask: { talks: true } }
 const PUT_BACK: readonly Doing[] = [{ name: 'weat.do.putBack' }]
 /** (A shop's changing room keeps nothing.) */
 const CHANGE: readonly Doing[] = [{ name: 'weat.do.change' }]
+const EMPTIED: readonly Doing[] = [{ name: 'weat.do.emptied', isOff: true }]
 
 /** What of what a player has tells what they may do. */
 type Has = { pack: Pack; coins: number; gender?: Gender | null } & Pick<Working, 'isLoaded'>
-/** `plan`: the room the thing is in; none: out on the land, where the doors are. `own`: what the player has with them. */
-export function doingsOf({ does, giver }: Fixture, plan?: RoomPlan, own?: Has): readonly Doing[] {
+/** `plan`: the room the thing is in; none: out on the land, where the doors are. `own`: what the player has with them. `isShut`: nothing is to be had of it now: a box found empty, a shop that is shut. */
+export function doingsOf({ does, giver }: Pick<Fixture, 'does' | 'giver'>, plan?: RoomPlan, own?: Has, isShut = false): readonly Doing[] {
+  if (does === 'search' && isShut) return EMPTIED
   if (does === 'dress' && !plan?.isPrivate) return CHANGE
   if (does === 'haul' && own?.isLoaded) return PUT_BACK
   const doings = [...((does && DOINGS[does]) || []).map(({ price, ...doing }): Doing => (price ? { ...doing, price: feeOf(price) } : doing)), ...(giver ? [TALK] : [])]
-  if (!own) return doings
-  const { pack, coins, gender } = own
-  if (does === 'surgery' && gender) doings[0].waitMin = waitFor(otherGender(gender))
-  return doings.map((doing) => (coins < (doing.price ?? 0) || (doing.ask?.putAll && !pack.some((s) => s && isKeptIn(does as StoreKind, s.kind))) ? { ...doing, isOff: true } : doing))
+  if (does === 'surgery' && own?.gender) doings[0].waitMin = waitFor(otherGender(own.gender))
+  const isOff = ({ price, ask }: Doing) => isShut || (!!own && (own.coins < (price ?? 0) || (!!ask?.putAll && !own.pack.some((s) => s && isKeptIn(does as StoreKind, s.kind)))))
+  return doings.map((doing) => (isOff(doing) ? { ...doing, isOff: true } : doing))
+}
+/** What of it a thing's name tells beside it, and F does: what can be done now; there being nothing, the first of it, which cannot. */
+export function offeredOf(doings: readonly Doing[]): readonly Doing[] {
+  const can = doings.filter((d) => !d.isOff)
+  return can.length ? can : doings.slice(0, 1)
 }

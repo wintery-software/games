@@ -42,6 +42,8 @@ export function placeName(id: string): string {
 }
 /** What may be done at a thing (doings.ts). */
 export const doingName = ({ name, values }: Doing) => textOf([name, values])
+/** Several of them, in a row; of many, the first. */
+export const doingNames = (doings: readonly Doing[]) => [...doings.slice(0, doings.length > 3 ? 1 : 3).map(doingName), ...(doings.length > 3 ? ['…'] : [])].join(' / ')
 /** The places on the map of one who lives there, by the names they have in the player's language where they have none of their own. */
 export const placesOnMap = (flat: string | null): readonly Landmark[] => landmarksOf(flat).map((l) => ({ ...l, name: givenName(l.id) ?? l.name ?? (placeName(l.id) || undefined) }))
 /** One of the world's own people, by their id (game.ts `newFolk`); null: a player. */

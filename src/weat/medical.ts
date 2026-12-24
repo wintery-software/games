@@ -3,9 +3,10 @@
 // hours: it is paid for as it begins, nothing breaks it off, and it goes on while the patient is away.
 
 import type { Points } from './attributes'
-import { type Fee, FEES, feeOf, waitOf } from './economy'
+import { type Fee, FEES, feeOf } from './economy'
 import { EFFECT_KINDS, effectOf, type EffectKind, type Effects } from './effectKinds'
 import type { Gender } from './gender'
+import { numbersAt } from './numbers'
 import { healthMost } from './stats'
 
 export type Treatment = EffectKind | 'wounds'
@@ -24,16 +25,17 @@ export function billsOf({ effects, health, points }: Patient): Bill[] {
   return bills
 }
 
-/** How long anything but surgery takes (s). */
-export const TREAT_S = 5
-
+/** How long anything but surgery takes (s); and how long each hour of surgery is waited for (min). */
+export const TREATMENT = { treatS: 5, hourMin: 1 }
 /** What is surgery, by what it is for, a gender being the one it gives; and how long it takes in a hospital (h). */
-const SURGERY_H = { fracture: 2, trauma: 3, hemorrhage: 4, nerveDamage: 4, female: 6, male: 9 } as const satisfies Partial<Record<EffectKind | Gender, number>>
+const SURGERY_H = { fracture: 2, trauma: 3, hemorrhage: 4, nerveDamage: 4, female: 6, male: 9 } satisfies Partial<Record<EffectKind | Gender, number>>
 export type Surgery = keyof typeof SURGERY_H
-export const isSurgery = (what: unknown): what is Surgery => typeof what === 'string' && Object.hasOwn(SURGERY_H, what)
+export const SURGERIES = Object.keys(SURGERY_H) as Surgery[]
+export const isSurgery = (what: unknown): what is Surgery => SURGERIES.includes(what as Surgery)
+numbersAt('treatment', { treatS: [TREATMENT, 'treatS', 1, 60], hourMin: [TREATMENT, 'hourMin', 0.1, 60], ...Object.fromEntries(SURGERIES.map((what) => [what, [SURGERY_H, what, 0.5, 24] as const])) })
 export const hoursOf = (what: Surgery) => SURGERY_H[what]
 /** How long it is waited for (min). */
-export const waitFor = (what: Surgery) => hoursOf(what) * waitOf('wait/surgery')
+export const waitFor = (what: Surgery) => hoursOf(what) * TREATMENT.hourMin
 const isGiven = (what: Surgery): what is Gender => what === 'female' || what === 'male'
 /** What someone is under the knife for, and from when until when, whether they are here or not (the earth's ms). */
 export type Operation = { what: Surgery; from: number; until: number }

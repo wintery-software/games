@@ -11,7 +11,7 @@ import { gunAt, newStack, type Stack } from './gear'
 import { HEIGHT, type Grid } from './grid'
 import type { News } from './net'
 import { isOpen, MUZZLE_H } from './shot'
-import { WALK_V, walk, type Walker } from './walk'
+import { WALK, walk, type Walker } from './walk'
 
 type Spot = readonly [x: number, z: number]
 type Point = { x: number; y: number; z: number }
@@ -177,7 +177,7 @@ export class Guards {
       Object.assign(walker, { x: p.x, z: p.z })
       walk(walker, dx / far, dz / far, false, false, dt, this.host.grid(), [], { gravity: 1, speed: STROLL_K })
       const left = Math.hypot(to[0] - walker.x, to[1] - walker.z)
-      o.stuckS = far - left > WALK_V * STROLL_K * dt * 0.3 ? 0 : o.stuckS + dt
+      o.stuckS = far - left > WALK.v * STROLL_K * dt * 0.3 ? 0 : o.stuckS + dt
       Object.assign(p, { x: walker.x, y: walker.y, z: walker.z, fallFrom: walker.y, isMoved: true })
     }
     if (p.isMoving === !!to) return

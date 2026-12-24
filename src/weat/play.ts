@@ -22,7 +22,7 @@ import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Ma
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
-import { doingsOf, type Doing } from './doings'
+import { doingsOf, offeredOf, type Doing } from './doings'
 import { giverOf, isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
@@ -35,7 +35,7 @@ import { lengthOf, voiceOf, type Mood } from './mutter'
 import { isInBase } from './allianceBase'
 import { isStaff, isTied } from './staffModel'
 import { Navigation, type Leading, type Word } from './navigation'
-import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, LEAP_COST, LEAP_STAGGER_S, move, placeFor, stackOf, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
+import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, placeFor, stackOf, SWING, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { BULLET_ICON } from './bulletIcon'
@@ -47,6 +47,7 @@ import { setEconomy } from './economy'
 import { isOpenAt } from './hours'
 import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
+import { setNumbers } from './numbers'
 import { mostAside, type Gun, type GunKind, MUZZLE_V } from './guns'
 import { CUES, heardAt, LEAVE_S, OPENING_SOUNDS, tracksAt } from './opening'
 import { OpeningScene } from './openingScene'
@@ -78,7 +79,7 @@ import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, t
 import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, healsIn, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
-import { isSurgery, TREAT_S, type Treatment } from './medical'
+import { isSurgery, TREATMENT, type Treatment } from './medical'
 import type { SearchShown } from './siteActs'
 import { raised, readS, type Told } from './rows'
 import { unpackScar, withPits, type Scar } from './scar'
@@ -87,20 +88,20 @@ import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
 import { sightIn } from './sight'
 import { SwingDoors } from './swing'
-import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type RobotModel } from './stage'
+import { FARTHEST, NEAREST, shadowsOf, Stage, type CarModel, type MachineModel, type PersonModel, type RobotModel } from './stage'
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
-import { GROUND, KEY, LABEL } from './style'
+import { GROUND, KEY, LABEL, NO_OFFER, OFFER, REACH } from './style'
 import { rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
-import { CHEST_H, FALLS_V, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, SWIM_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { CHEST_H, FALLS_V, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, SWIM_K, WALK, walk, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { DRAG_RAD, FIRST_WAY } from './turning'
-import { causeText, folkName, gearName, hoursAtDoor, namePartsOf, thingName } from './say'
+import { causeText, doingNames, folkName, gearName, hoursAtDoor, namePartsOf, thingName } from './say'
 import { SHOPS } from './shops'
 import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
@@ -604,10 +605,12 @@ export class Play {
   private used: { thing: Fixture; pointed: Fixture | null } | null = null
   private lit: Fixture | null = null
   private litName: HTMLElement | null = null
+  /** What there is to do with it, after its name; and what that says. */
+  private litOffer: HTMLElement | null = null
+  private litSays = ''
   /** Which shops are shut, as their doors are lit; and when that was last looked at (the earth's ms). */
   private doorsNow = ''
   private shopsAt = 0
-  private litKey: HTMLElement | null = null
   private menu: Fixture | null = null
   /** What stands on the page at a thing in the room, and where it was put last (px). */
   private pins = new Map<HTMLElement, { thing: string; x: number; y: number }>()
@@ -762,6 +765,8 @@ export class Play {
   private claimAt: Fixture | null = null
   /** Whether a window has this key for itself now. */
   isKeyTaken: (code: string) => boolean = () => false
+  /** The window of the thing they put to use is open (`opened`): F shuts it. */
+  isAtWindow = false
   /** The bath they are in: how far from where they stand they are drawn (units), and how fast they go there. */
   private bath: { id: string; bathing: Bathing; x: number; z: number; went: { x: number; z: number } } | null = null
   /** A code stone too far off to open, or a thing in the room something is to be done with: walked to first. */
@@ -1119,6 +1124,7 @@ export class Play {
     this.myProfile = m.you.profile
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
     setGunEdits(m.guns)
+    setNumbers(m.numbers ?? {})
     setEconomy(m.economy)
     setShopNames(m.shopNames ?? {})
     this.turnShops()
@@ -1494,6 +1500,7 @@ export class Play {
     } else if (n.t === 'talks') this.talks(n)
     else if (n.t === 'papers') n.slot === this.room?.slot && this.setPapers(n.papers)
     else if (n.t === 'guns') setGunEdits(n.guns)
+    else if (n.t === 'numbers') setNumbers(n.numbers)
     else if (n.t === 'economy') setEconomy(n.economy), this.turnShops(), this.turnLamps()
     else if (n.t === 'goals') (this.goals = n.goals), this.turnLamps(), this.hears.shown({ own: this.own })
     else if (n.t === 'shopNames') setShopNames(n.names), this.turnShops()
@@ -1880,9 +1887,9 @@ export class Play {
     this.pointed = hover && this.isPointing && !this.drag ? this.pick(hover.x, hover.y) : null
     const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
     this.setLit(this.bath || this.isAway || this.isLying ? null : (this.menu ?? errand ?? this.pointed ?? (this.resting ? null : this.near)))
+    this.sayOffer()
     const at = this.lit && this.thingOnPage(this.lit.id)
     if (at && this.litName) this.putWord(this.litName, at.x, at.top - NAME_OVER_PX)
-    if (this.litKey) this.litKey.hidden = this.lit !== this.near || !!this.menu || this.isKeyTaken('KeyF')
     if (this.wayOut && this.lit?.does === 'leave') this.wayOut.style.visibility = 'hidden'
     for (const [e, pin] of this.pins) this.putPin(e, pin)
     this.tellWay()
@@ -1936,15 +1943,31 @@ export class Play {
     this.lit = lit
     this.stage.outlineThing(lit?.id ?? null)
     this.litName?.remove()
-    this.litName = this.litKey = null
+    this.litName = this.litOffer = null
+    this.litSays = ''
     if (!lit?.name && !lit?.place) return
-    this.litName = this.word(LABEL, thingName(lit))
+    this.litName = this.word(PRESSED_LABEL, thingName(lit))
+    // (On a touch screen it is pressed itself, and not the world under it.)
+    this.litName.onpointerdown = (e) => e.stopPropagation()
+    this.litName.onclick = () => this.menu || this.useThing(lit)
+    this.litName.append((this.litOffer = document.createElement('span')))
     const hours = lit.does === 'enter' ? hoursAtDoor(lit.place, this.earthNow) : null
-    this.litKey = document.createElement('kbd')
-    this.litKey.className = KEY_OF_NAME
-    this.litKey.textContent = 'F'
-    this.litName.append(this.litKey)
     if (hours) this.litName.append(Object.assign(document.createElement('div'), { className: 'text-[12px] font-normal text-muted-foreground', textContent: hours }))
+  }
+  /** After the name of the thing that is lit, what there is to do with it, as its menu has it, and the key that does it: not while that menu or its window is open, or the key is another window's. */
+  private sayOffer() {
+    const { lit, litOffer } = this
+    if (!lit || !litOffer) return
+    const isElsewhere = !!this.menu || (this.isAtWindow && this.opened?.id === lit.id) || this.isKeyTaken('KeyF')
+    const offered = isElsewhere ? [] : offeredOf(this.doingsWith(lit))
+    const canDo = offered.length > 0 && !offered[0].isOff
+    const isKeyed = canDo && lit === this.near
+    const says = `${doingNames(offered)}|${canDo}|${isKeyed}`
+    if (says === this.litSays) return
+    this.litSays = says
+    litOffer.className = canDo ? OFFER : NO_OFFER
+    litOffer.hidden = !offered.length
+    litOffer.replaceChildren(doingNames(offered), ...(isKeyed ? [Object.assign(document.createElement('kbd'), { className: KEY_OF_NAME, textContent: 'F' })] : []))
   }
   /** The lit ways in, as they are now: one into a shop that is shut is dark. */
   private lightDoors() {
@@ -1982,13 +2005,19 @@ export class Play {
     this.ringPin = e
     return () => void (this.ringPin === e && (this.ringPin = null))
   }
+  /** Of what they lie on that is of no other use (a bed they come to in): where they lie. */
+  private restOnPage(id: string) {
+    if (this.resting?.thing.id !== id || !this.spot || !this.me) return null
+    const at = this.stage.toPage(this.spot.x, this.me.y + this.spot.h, this.spot.z)
+    return { ...at, top: at.y }
+  }
   /** Where a thing is on the page (px), and the top of it: one in the room, or a part of a car. */
   private thingOnPage(id: string) {
     const sheet = id === PAPER_PIN && this.lane !== null && this.stage.paperOf(this.lane)
     if (sheet) return { ...this.stage.toPage(sheet.x, sheet.y, sheet.z), top: this.stage.toPage(sheet.x, sheet.y + PAPER.h / 2, sheet.z).y }
     const [, part, car] = CAR_PART.exec(id) ?? []
     const c = part && this.cars.get(+car)
-    if (!c) return this.stage.thingOnPage(id, this.me ?? undefined)
+    if (!c) return this.stage.thingOnPage(id, this.me ?? undefined) ?? this.restOnPage(id)
     const { x, y, z, high } = partPlace(c, part as 'seat' | 'trunk')
     return { ...this.stage.toPage(x, y + high * 0.7, z), top: this.stage.toPage(x, y + high + 0.15, z).y }
   }
@@ -2028,17 +2057,33 @@ export class Play {
   /** What there is to do with a thing. */
   doingsWith(thing: Fixture): readonly Doing[] {
     if (this.resting?.thing.id === thing.id) return [GET_UP[this.resting.how]]
-    return doingsOf(thing, this.room?.plan, this.own)
+    // (Already being searched.)
+    if (isGoing(this.timed) && this.timed.thing === thing.id) return []
+    return doingsOf(thing, this.room?.plan, this.own, this.isShut(thing))
   }
-  /** The thing at hand put to use: what there is to do with it done, or its menu opened; with its menu open, the first of it. */
+  /** Whether nothing is to be had of it now: a box they found empty, not yet full again; or a door that is shut. */
+  private isShut({ id, does, place }: Fixture) {
+    if (does === 'enter') return !isOpenAt(place!, this.earthNow)
+    const shows = does === 'search' ? (this.shows[id] as SearchShown | undefined) : undefined
+    return !!shows && 'until' in shows && this.earthNow < shows.until!
+  }
+  /** The thing at hand put to use; or they get out of the car. */
   useNear() {
     if (this.wheel) return this.getOut()
     const thing = this.menu ?? this.resting?.thing ?? this.near
-    if (!thing || this.fallen || this.isFloored || this.isAway) return
+    if (thing) this.useThing(thing)
+  }
+  /** What its name offers is done, or, of several, picked from its menu; with its menu open, the first of it. */
+  private useThing(thing: Fixture) {
+    if (this.fallen || this.isFloored || this.isAway) return
     const doings = this.doingsWith(thing)
+    if (!doings.length) return
+    if (this.menu) return this.do(thing, doings[0])
+    const [first, ...more] = offeredOf(doings)
+    if (first.isOff && !first.price) return
     // (What is paid for is seen before it is taken.)
-    if (this.menu || (doings.length === 1 && !doings[0].isOff && !doings[0].price)) this.do(thing, doings[0])
-    else this.setMenu(thing)
+    if (more.length || first.price) this.setMenu(thing)
+    else this.do(thing, first)
   }
   /** The menu that is open: of what there is to do, that at its place `i`. Whether there was one open. */
   pickDoing(i: number) {
@@ -2246,7 +2291,7 @@ export class Play {
   }
   private pressThing({ x, y, isTouch }: { x: number; y: number; isTouch: boolean }) {
     const thing = this.fallen || this.isAway ? null : this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
-    if (thing?.does === 'enter' || thing?.does === 'leave') return this.do(thing, this.doingsWith(thing)[0])
+    if (thing?.does === 'enter' || thing?.does === 'leave') return this.useThing(thing)
     this.setMenu(thing ?? (!this.room && !this.fallen && !this.menu && this.isOnCar(x, y) ? this.near : null))
   }
   /** What is at hand: in the room; or out on the land a door, a car no one is in, or a wreck's trunk. */
@@ -2389,7 +2434,7 @@ export class Play {
   treat(thing: string, what: Treatment) {
     this.askThing(thing, { what })
     if (isSurgery(what)) return
-    this.beginTimed({ thing, does: 'treat', what, s: TREAT_S, from: performance.now() }, () => {
+    this.beginTimed({ thing, does: 'treat', what, s: TREATMENT.treatS, from: performance.now() }, () => {
       this.askThing(thing, { what, isDone: true })
       this.endTimed(true)
     })
@@ -3179,12 +3224,13 @@ export class Play {
   }
   /** (All of one's home is seen, though it be from farther off.) */
   private get leastZoom() {
-    return this.room?.plan.isPrivate ? Math.min(ZOOM_MIN, this.stage.zoomOf(this.room.plan, this.clear)) : ZOOM_MIN
+    const least = this.stage.zoomSeeing(FARTHEST)
+    return this.room?.plan.isPrivate ? Math.min(least, this.stage.zoomOf(this.room.plan, this.clear)) : least
   }
   private zoomTo(zoom: number) {
     // (Fallen, the camera is not theirs.)
     if (this.fallen) return
-    this.zoom = Math.max(this.leastZoom, Math.min(ZOOM_MAX, zoom))
+    this.zoom = Math.max(this.leastZoom, Math.min(this.stage.zoomSeeing(NEAREST), zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
   /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
@@ -3516,7 +3562,7 @@ export class Play {
     this.sendMe()
     this.link.send({ t: 'swing', facing: +facing.toFixed(3) })
     const isLeap = this.air === 'falls'
-    if (!this.being.isTireless) strain(this.stamina, swingCost(w) * (isLeap ? LEAP_COST : 1) * effort(this.own).value), this.hears.stamina(this.stamina)
+    if (!this.being.isTireless) strain(this.stamina, swingCost(w) * (isLeap ? SWING.leapCost : 1) * effort(this.own).value), this.hears.stamina(this.stamina)
     this.swept(me, me.model, this.inHand, facing, isLeap)
   }
   private get hasGun() {
@@ -3903,7 +3949,7 @@ export class Play {
     const [x, z] = [Math.sin(facing), Math.cos(facing)]
     if (isHit) return this.effects.thud(p.x + x, this.grid.floorUnder(p.x, p.z, p.y + 0.1), p.z + z, LEAP_DUST), void (isMe && this.stage.jolt(LEAP_JOLT))
     p.model?.userData.motion.strike(x, z, STUMBLE)
-    if (isMe) this.staggersUntil = performance.now() + LEAP_STAGGER_S * 1000
+    if (isMe) this.staggersUntil = performance.now() + SWING.leapStaggerS * 1000
   }
 
   private use(a: Aim, hand: Item, isFirst: boolean) {
@@ -4090,7 +4136,7 @@ export class Play {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * this.paceBy(this.slowing).value
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? WALK.runTimes : 1) * this.being.speed * this.paceBy(this.slowing).value
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -4103,7 +4149,7 @@ export class Play {
       const steps = Math.max(1, Math.ceil((dt / 0.02) * this.being.speed))
       for (let i = 0; i < steps; i++) walk(me, dx, dz, this.isJump && i === 0, this.isAutoJump, dt / steps, this.grid, boxes, rules)
       this.shoved(dt, boxes)
-      const isWedged = isMoving && Math.hypot(me.x - was.x, me.z - was.z) < WALK_V * dt * 0.1 && isBlockedAt(this.grid, boxes, me.x, me.y + 0.02, me.z)
+      const isWedged = isMoving && Math.hypot(me.x - was.x, me.z - was.z) < WALK.v * dt * 0.1 && isBlockedAt(this.grid, boxes, me.x, me.y + 0.02, me.z)
       this.wedgedS = isWedged ? this.wedgedS + dt : 0
       if (this.wedgedS > WEDGED_S) Object.assign(me, freeNear(this.grid, boxes, me)), (this.wedgedS = 0)
       if (now < this.facedUntil) {
@@ -4136,17 +4182,17 @@ export class Play {
     this.leap = toward(this.leap, me.isGrounded || isStill ? 0 : 1, 1 - Math.exp(-dt * LEAP_K))
     const went = Math.hypot(me.x - was.x, me.z - was.z)
     if (!isFallen && dt) this.going = { x: (me.x - was.x) / dt, z: (me.z - was.z) / dt }
-    if (this.errand) this.errand.stuckS = went < WALK_V * dt * 0.2 ? this.errand.stuckS + dt : 0
+    if (this.errand) this.errand.stuckS = went < WALK.v * dt * 0.2 ? this.errand.stuckS + dt : 0
     const drawn = this.bath?.went ?? { x: 0, z: 0 }
     stepOn(me, isStill && !isPassing ? 0 : went + Math.hypot(drawn.x, drawn.z) * dt, dt)
     // (Against a wall, no one runs.)
-    this.tire(!isMoving || went <= WALK_V * dt * 0.1 ? 'stand' : isRunning ? 'run' : 'walk', dt)
+    this.tire(!isMoving || went <= WALK.v * dt * 0.1 ? 'stand' : isRunning ? 'run' : 'walk', dt)
     const white = this.stage.sky.white.value
     const { rain, snow, storm, wind } = this.stage.sky.now
     const air = this.room ? { day: INDOOR_DAY, rain: 0, snow: 0, storm: 0, white: 0, windV: 0 } : { day: dayAt(this.now), rain, snow, storm, white, windV: wind.length() }
     // (Against a wall, the feet are still.)
     this.underfoot = air
-    if (!isStill || isPassing) this.ears.walked(me, went > WALK_V * dt * 0.1 ? went / dt : 0, !me.isGrounded, me.vy, this.grid, air.white, air.rain)
+    if (!isStill || isPassing) this.ears.walked(me, went > WALK.v * dt * 0.1 ? went / dt : 0, !me.isGrounded, me.vy, this.grid, air.white, air.rain)
 
     // (Where they land is told at once: a fall ends there.)
     const isLanded = this.wasUp && me.isGrounded
@@ -4205,7 +4251,7 @@ export class Play {
         const { facing, ...at } = p.passing.at
         Object.assign(p, at, { facing: turnTo(p.facing, facing, near) })
       }
-      stepOn(p, p.isMoving || p.passing ? Math.min(Math.hypot(p.x - fromX, p.z - fromZ), WALK_V * RUN_K * 3 * dt) : 0, dt)
+      stepOn(p, p.isMoving || p.passing ? Math.min(Math.hypot(p.x - fromX, p.z - fromZ), WALK.v * WALK.runTimes * 3 * dt) : 0, dt)
       if (p.under) drawnUnder(p, this.dragged(p.under, p.model, dt))
       p.model.position.set(p.x, p.under ? p.y : this.standOf(p, dt), p.z)
       const isUp = this.grid.floorUnder(p.x, p.z, p.y + 0.1) < p.y - 0.15 && Math.abs(p.ty - p.y) > 0.06
@@ -4360,7 +4406,7 @@ export class Play {
     this.stage.turnSignals(this.earthNow)
     const spin = isFallen ? 0 : key('KeyQ') - key('KeyE')
     if (spin) this.turnedByHand(BY_HAND * 2)
-    this.stage.turning.lead = this.leadCamera(clockDt, now, went >= WALK_V * dt * 0.1 && !isStill && !isPassing ? pushWay : null)
+    this.stage.turning.lead = this.leadCamera(clockDt, now, went >= WALK.v * dt * 0.1 && !isStill && !isPassing ? pushWay : null)
     const wasSeenAgain = this.isSeenAgain
     if (!fallen || !wasSeenAgain || !this.seeAgain(fallen, clockDt, day)) {
       // (Over just now: the camera is where it would have been.)
@@ -4967,6 +5013,7 @@ const MATE = '!text-channel-team'
 const OUTLINE_R = 10
 const CAR_OUTLINE_R = 20
 const DARK_DAY = 0.3
+const PRESSED_LABEL = `${LABEL} ${REACH} pointer-events-auto group-data-keyed/words:pointer-events-none`
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--harm-edge)]'

@@ -50,7 +50,7 @@ function handPath(turn: number, from: number, to: number, thick: number) {
   for (let r = from; r <= to; r += 0.5) squares.add(`M${Math.round(MIDDLE + x * r - thick / 2)} ${Math.round(MIDDLE + y * r - thick / 2)}h${thick}v${thick}h${-thick}z`)
   return [...squares].join('')
 }
-const MARKS = Array.from({ length: 12 }, (_, i) => handPath(i / 12, i % 3 ? 29 : 26, 30, 2)).join('')
+const MARKS = Array.from({ length: 12 }, (_, i) => i % 3 ? handPath(i / 12, 29.5, 29.5, 2) : handPath(i / 12, 26, 30, 2)).join('')
 const FACE = { disc: discPath(CLOCK_N), ring: ringPath(CLOCK_N, 3), pin: discPath(CLOCK_N, MIDDLE - 3) }
 /** The clock on the wall, `h` hours after it stood at twelve. */
 const Clock = ({ h }: { h: number }) => (
@@ -76,8 +76,9 @@ export function Surgery({ of, now, onQuit }: { of: Operation | null; now: () => 
   }, [!of, !shown])
   if (!shown) return null
   const { what, from, until } = shown
-  const share = of && until > from ? Math.min(1, Math.max(0, (now() - from) / (until - from))) : 1
-  const left = of ? Math.max(0, Math.ceil((until - now()) / 1000)) : 0
+  // (The page's clock may be a little off the server's.)
+  const leftMs = of ? Math.min(until - from, Math.max(0, until - now())) : 0
+  const share = 1 - leftMs / (until - from)
   const hours = hoursOf(what)
   const name = t(`weat.surgery.${what}`)
   return (
@@ -103,7 +104,7 @@ export function Surgery({ of, now, onQuit }: { of: Operation | null; now: () => 
           </Trace>
         </div>
       </div>
-      <p className={cn(NAME, WORDS)}>{richOf(['weat.unit.left', { time: clockText(left) }], (time) => <span className="tabular-nums text-foreground">{time}</span>)}</p>
+      <p className={cn(NAME, WORDS)}>{richOf(['weat.unit.left', { time: clockText(Math.ceil(leftMs / 1000)) }], (time) => <span className="tabular-nums text-foreground">{time}</span>)}</p>
       <WeatTip className="px-6" />
       <GlassButton size="md" onClick={onQuit}>
         {t('shared.do.quit')}

@@ -14,7 +14,7 @@ export type Work = { round: number; n: number }
 /** What tells how far they are with it: `job`, the place whose crates they have taken on to move. */
 export type Working = { job: string | null; work?: Work; isLoaded: boolean }
 
-export const cratePay = () => payOf('pay/crate')
+export const cratePay = () => Math.round(payOf('pay/crate'))
 export const CRATES_MOST = 10
 /** What each takes of one's stamina; and with one in hand, no one runs, and one walks so much more slowly. */
 export const CRATE_COST = 3
