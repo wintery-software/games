@@ -8,7 +8,7 @@
 import { said, type Key, type SaidArgs } from '../i18n/keys'
 import { lacking, machineOf, NO_ROOM, NOBODY_NAME, SHEEP_NAME, STOPPED, tooLong, tooMany } from './stoneWords'
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
-import { EFFECT_KINDS, effectOf, give, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans } from './effectKinds'
+import { biteOf, EFFECT_KINDS, effectOf, give, isBiteDue, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans } from './effectKinds'
 import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type Pack, type Stack } from './gear'
 import { isGender, otherGender, type Gender } from './gender'
 import { freePoints, isAttribute, levelOf, POINTS_MAX, resetCost, XP_MAX, xpAt, type Points } from './attributes'
@@ -64,7 +64,7 @@ import { addStamina, canRun, type Gait, isRested, rested, resumed, sitOn, sleepO
 import { effort, guard, healthMost, loadOf, melee, might, reloading, rest, stepEffort, strayNow, swinging } from './stats'
 import { MUZZLE_H, wayToCar } from './shot'
 import { isNight } from './sun'
-import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
+import { CHEST_H, fallHarm, floorAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { type Team, Teams } from './teams'
 import { hasWayOut, isShutIn, openNear, type Ways } from './wayOut'
 import { FAIR, type Weather } from './weather'
@@ -815,9 +815,9 @@ export class World {
     }
   }
 
-  private isIn(x: number, y: number, z: number, slack = 0) {
+  private isIn(x: number, y: number, z: number, slack = 0, isOnFoot = false) {
     const r = PLAYER_R - slack
-    return this.grid.isBlocked(x - r, y + slack, z - r, x + r, y + PLAYER_H - slack, z + r)
+    return this.grid.isBlocked(x - r, y + slack, z - r, x + r, y + PLAYER_H - slack, z + r, isOnFoot)
   }
   private say(to: string, msg: FromWorld) {
     this.toEach.push({ to, msg })
@@ -1134,7 +1134,7 @@ export class World {
   private moved(p: Here, m: Extract<ToWorld, { t: 'me' }>) {
     if (p.heldBy || p.under !== null || p.drives !== null || !isFiniteAll(m.x, m.y, m.z, m.facing)) return
     const far = Math.hypot(m.x - p.x, m.z - p.z)
-    if (far > p.budget || m.y - p.y > 6 || this.isIn(m.x, m.y, m.z, 0.12)) return this.say(p.id, { t: 'back', x: p.x, y: p.y, z: p.z })
+    if (far > p.budget || m.y - p.y > 6 || this.isIn(m.x, m.y, m.z, 0.12, true)) return this.say(p.id, { t: 'back', x: p.x, y: p.y, z: p.z })
     p.budget -= far
     p.x = m.x
     p.y = m.y
@@ -1248,7 +1248,7 @@ export class World {
       if (papers.length) this.news.push({ t: 'papers', slot: p.inside!.slot, papers })
     }
     this.staff.heard(p)
-    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]) })
+    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]), ...(g.feed === 'clip' && !stack.loaded && { isClipOut: true }) })
     if (stack.left === undefined || --stack.left > 0) return this.ownNew(p)
     p.pack[p.hand] = null
     this.no(p, 'weat.no.broken', { thing: [`weat.gear.${stack.kind}`] })
@@ -1576,10 +1576,19 @@ export class World {
       p.health = Math.min(most, p.health + heals * dt)
       if (Math.ceil(p.health) !== was) this.ownNew(p), (p.isMoved = true)
     }
+    const isCaught = p.drives === null && p.under === null && isInWire(this.grid, p)
+    if (isCaught && !('wire' in p.effects)) this.give(p, 'wire', 0)
+    else if (!isCaught && 'wire' in p.effects) delete p.effects.wire, this.ownNew(p)
     for (const k of EFFECT_KINDS) {
       const left = p.effects[k]
       if (left === undefined) continue
-      const { health = 0, least = 0 } = effectOf(k)
+      const effect = effectOf(k)
+      if (effect.everyS) {
+        if (isBiteDue(effect, this.time, dt)) this.hurt(p, biteOf(effect) * (1 - guard(p).value), { what: 'effect', effect: k, by: null })
+        if (p.isDown) return
+        continue
+      }
+      const { health = 0, least = 0 } = effect
       const was = Math.ceil(p.health)
       if (health > 0) p.health = Math.min(most, p.health + health * dt)
       else if (health && p.health > least && !p.isSafe) p.health = p.health + health * dt

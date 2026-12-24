@@ -13,7 +13,7 @@ import { MapButtons } from '@/components/WeatMap'
 import { t } from '@/i18n'
 import { LEVEL_MAX } from '@/weat/attributes'
 import { PACE_MAX, RULES } from '@/weat/day'
-import { EFFECT_KINDS, type EffectKind } from '@/weat/effectKinds'
+import { EFFECT_KINDS, effectOf, type EffectKind } from '@/weat/effectKinds'
 import { altitudeOf } from '@/weat/geo'
 import { nameIfListed } from '@/weat/brands'
 import { namesAt } from '@/weat/places'
@@ -127,7 +127,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
       <section className="flex flex-col gap-3">
         <h2 className="font-medium">增益与减益</h2>
         <ToggleGroup multiple aria-label="增益与减益" variant="outline" size="sm" className="flex-wrap" value={state.effects} onValueChange={(on) => act(() => play.setEffects(on as EffectKind[], EFFECT_TRY_S))}>
-          {EFFECT_KINDS.map((k) => (
+          {EFFECT_KINDS.filter((k) => !effectOf(k).isThere).map((k) => (
             <ToggleGroupItem key={k} value={k}>
               {effectName(k)}
             </ToggleGroupItem>

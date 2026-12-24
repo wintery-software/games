@@ -21,6 +21,8 @@ const many: Haunt = { n: [4, 6], kinds: { ...USUAL, bloater: 10, brute: 4 } }
 const officers: Haunt = { n: [7, 9], kinds: { walker: 45, riot: 32, runner: 14, crawler: 10 } }
 
 export const AID_ID = 'aid'
+/** One there was, and is no more (the user, 2026-12-24: no one went to it): a building like any other, without a name or a way in. It keeps its number in the list of places, by which the rooms after it are known. */
+const gone = (id: string): Site => ({ id, room: null, isShut: true })
 export const SITES: readonly Site[] = [
   { id: AID_ID, room: 'aid', doors: [{ ...aidDoorOf('aid'), faces: 'south', w: 2 }] },
   { id: 'police', room: 'police', name: 'Santa Clara Police Department', area: 'Santa Clara Police Department', haunt: officers },
@@ -29,14 +31,14 @@ export const SITES: readonly Site[] = [
   { id: 'cramers', room: 'restaurant', name: nameOf("Cramer's Bagels"), doors: [{ x: 579, z: 946, faces: 'east', w: 4 }], haunt: few },
   { id: 'german-auto', room: 'garage', name: nameOf('German Auto Body'), area: 'German Auto Body', by: ['door', 'garage', 'gate'], haunt: some },
   { id: 'collision', room: 'garage', name: nameOf('101 Collision Center'), area: '101 Collision Center', by: ['door', 'garage', 'gate'], haunt: some },
-  { id: 'lexus', room: 'garage', name: nameOf('Lexus of Stevens Creek'), area: 'Lexus of Stevens Creek', by: ['door', 'garage', 'gate'], isKnown: true, haunt: many },
+  gone('lexus'),
   { id: 'masco', room: 'garage', name: nameOf('Masco Sweepers'), area: 'Masco Sweepers', by: ['door', 'garage', 'gate'], haunt: few },
   { id: 'joseph-george', room: 'warehouse', name: nameOf('Joseph George Distributor'), area: 'Joseph George Distributor', by: ['door', 'garage', 'dock', 'gate'], haunt: many },
-  { id: 'att', room: 'office', name: nameOf('AT&T'), area: 'AT&T', isKnown: true, haunt: some },
+  gone('att'),
   { id: 'city-lights', room: 'office', name: nameOf('City Lights Limousines'), area: 'City Lights Limousines', haunt: few },
   { id: 'bank', room: 'bank', name: nameOf('Bank of America'), doors: [{ x: 598.5, z: 989, faces: 'north', w: 4 }], isKnown: true, haunt: some },
   { id: 'dental', room: 'clinic', name: nameOf('Coleman Family Dental'), doors: [{ x: 391.5, z: 509.6, faces: 'north', w: 3.6 }], haunt: few },
-  { id: 'si-bone', room: 'clinic', name: nameOf('SI-BONE'), doors: [{ x: 862.5, z: 917, faces: 'south', w: 4 }], haunt: some },
+  gone('si-bone'),
   { id: 'airfield', room: 'store', name: nameOf('Airfield Supply Company'), area: 'Airfield Supply Company', haunt: some },
   { id: 'aid-downtown', room: 'aid', doors: [{ ...aidDoorOf('aid-downtown'), faces: 'south', w: 2 }] },
 ]
