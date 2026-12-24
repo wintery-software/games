@@ -83,6 +83,7 @@ import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
 import { isHard, type Rises } from './zones'
+import { newCode } from '@/shared/codes'
 import { Link } from '@/shared/online'
 import type * as T from 'three'
 
@@ -109,7 +110,7 @@ type Speech = { word: HTMLElement; leftS: number; row: Row }
 /** A line of the chat: what someone said, or what befell the team. */
 export type ChatLine = Omit<Extract<FromWorld, { t: 'chat' }>, 't'> | Omit<Extract<FromWorld, { t: 'note' }>, 't'>
 /** What keeps the player out of the world. */
-export type Trouble = 'weat.world.landFailed' | 'weat.world.outdated' | 'weat.world.elsewhere'
+export type Trouble = 'weat.world.landFailed' | 'weat.world.outdated'
 /** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
 export type Using = { slot: number; s: number; from: number }
 export type Hearing = {
@@ -137,6 +138,8 @@ export type Hearing = {
   entered: () => void
   /** The page is of another land than the server's: only a refresh gets them in. */
   outdated: () => void
+  /** The player is on another page now, and this one stands still (`is`), until they are back on it. */
+  replaced: (is: boolean) => void
   /** They ride a lift: it is all that is seen (`on`), goes (`out`), and they are out of it (null). */
   riding: (ride: 'on' | 'out' | null) => void
   /** A thing is put to use; null: they are away from the one whose window is open. */
@@ -180,6 +183,8 @@ const NOWHERE_S = 4
 const FIGHT_MS = 10_000
 /** The camera as it was, kept in the tab over a refresh. */
 const VIEW_KEPT = 'games:weat-view'
+/** Which page this is, kept in the tab over a refresh. */
+const PAGE_KEPT = 'games:weat-page'
 /** The step of the picture left to the game (autoPicture.ts), kept for the next time on this device. */
 const PICTURE_KEY = 'games:weat-picture'
 
@@ -675,10 +680,18 @@ export class Play {
     this.landing = this.askForLand()
     this.navigation = new Navigation({ shown: (leads) => hears.shown({ leads }), say: hears.say })
     this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
-    this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), (isUp) => {
-      this.latencyMs = this.pingAt = null
-      hears.shown({ isUp })
-    })
+    this.comeBack()
+    this.link = new Link<FromWorld, ToWorld>(
+      '/api/weat',
+      area,
+      (m) => void this.heard(m),
+      (isUp) => {
+        this.latencyMs = this.pingAt = null
+        hears.shown({ isUp })
+      },
+      () => `?page=${this.pageId}${this.isHad ? '&back=1' : ''}`,
+    )
+    addEventListener('pagehide', this.keepPage)
     this.endLocale = onLocale(this.reword)
     addEventListener('keydown', this.onKey)
     addEventListener('keyup', this.onKey)
@@ -716,6 +729,33 @@ export class Play {
     } catch {}
   }
 
+  // ── One page at a time (worker/weatPages.ts) ──
+
+  /** Which page this is, for the server to tell it from the player's others. */
+  private pageId: string = newCode() + newCode()
+  /** The player has been on this page: its link comes back only if they are on no other since. */
+  private isHad = false
+  private isReplaced = false
+  /** Refreshed: the same page still. */
+  private comeBack() {
+    try {
+      const kept = sessionStorage.getItem(PAGE_KEPT)
+      sessionStorage.removeItem(PAGE_KEPT)
+      const [how] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+      if (kept && how?.type === 'reload') (this.pageId = kept), (this.isHad = true)
+    } catch {}
+  }
+  private keepPage = () => {
+    try {
+      if (this.isHad && !this.isReplaced) sessionStorage.setItem(PAGE_KEPT, this.pageId)
+    } catch {}
+  }
+  /** Here again, from wherever the player is now. */
+  takeOver() {
+    this.isHad = false
+    this.link.again()
+  }
+
   start() {
     this.last = performance.now()
     const turn = (now: number) => {
@@ -723,6 +763,7 @@ export class Play {
       const s = (now - this.last) / 1000
       const dt = Math.min(0.1, s)
       this.last = now
+      if (this.isReplaced) return
       if (!this.isIn) this.load(dt, now)
       else if (this.me && !this.paused) {
         this.turn(dt, now)
@@ -742,6 +783,7 @@ export class Play {
     removeEventListener('keydown', this.onKey)
     removeEventListener('keyup', this.onKey)
     removeEventListener('blur', this.letGo)
+    removeEventListener('pagehide', this.keepPage)
     this.link.close()
     this.stage.end()
     this.words.replaceChildren()
@@ -760,6 +802,8 @@ export class Play {
   resize(w: number, h: number) {
     this.page = { w, h }
     this.stage.resize(w, h)
+    // (Its canvas is empty at another size.)
+    if (this.isReplaced && this.isIn) this.turn(0.001, performance.now()), this.hears.replaced(true)
   }
 
   // ── What the server says ──
@@ -774,7 +818,16 @@ export class Play {
   private queue: FromWorld[] | null = null
   /** (ms.) */
   private heldUntil = 0
+  /** How many times they have been let in, or taken from here. */
+  private greeted = 0
   private async heard(m: FromWorld) {
+    if (m.t === 'error') {
+      this.greeted++
+      this.queue = null
+      this.isReplaced = true
+      this.letGo()
+      return this.hears.replaced(true)
+    }
     if (m.t === 'pong') {
       if (m.at === this.pingAt) this.pingAt = null
       this.latencyMs = performance.now() - m.at
@@ -783,6 +836,8 @@ export class Play {
     if (m.t === 'hello') {
       // (What comes while the land is on its way waits for it.)
       this.queue = []
+      this.isHad = true
+      const greeted = ++this.greeted
       while (!this.land) {
         const { landing } = this
         try {
@@ -791,11 +846,12 @@ export class Play {
         } catch {
           this.trouble = 'weat.world.landFailed'
           await new Promise((r) => setTimeout(r, LAND_AGAIN_MS))
-          if (this.isEnded) return
+          if (this.isEnded || this.greeted !== greeted) return
           if (this.landing === landing) this.landing = this.askForLand()
         }
       }
-      if (this.isEnded) return
+      if (this.isEnded || this.greeted !== greeted) return
+      if (this.isReplaced) (this.isReplaced = false), this.hears.replaced(false)
       if (m.land !== this.land.id) return this.hears.outdated(), this.fail('weat.world.outdated')
       this.hello(m, this.land)
       const queue = this.queue ?? []
@@ -1061,7 +1117,6 @@ export class Play {
     else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life }
     else if (m.t === 'no') this.hears.said(textOf(m.said))
-    else if (m.t === 'error') this.fail('weat.world.elsewhere')
     else if (m.t === 'chat') {
       this.hears.chat(m)
       this.speak(m.id, m.text)

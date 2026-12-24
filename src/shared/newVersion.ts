@@ -111,8 +111,13 @@ export const isPutOff = () => isLater
 // ── Refreshing ──
 
 const spoiled = new Set<() => boolean>()
-/** While `fn` says so, there is something in the page that would be lost: it does not refresh by itself, whatever screen is up. */
-export const keepPageWhile = (fn: () => boolean) => void spoiled.add(fn)
+/** While `fn` says so, there is something in the page that would be lost: it does not refresh by itself, whatever screen is up. Undone by what it returns. */
+export function keepPageWhile(fn: () => boolean) {
+  spoiled.add(fn)
+  return () => {
+    spoiled.delete(fn)
+  }
+}
 
 /** What the player is writing would be lost. */
 const isWriting = () => !!document.activeElement?.matches('input, textarea, [contenteditable]')

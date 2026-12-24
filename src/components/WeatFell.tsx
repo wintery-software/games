@@ -11,7 +11,7 @@ import { DEATH_WORD } from '@/weat/deathWord'
 import { GHOST_ICON } from '@/weat/ghostIcon'
 import { pictureOfSquares } from '@/weat/pixels'
 import { causeText, type Fallen } from '@/weat/play'
-import { FIGURE } from '@/weat/style'
+import { EDGED, FIGURE } from '@/weat/style'
 
 // What a player sees once they have fallen: the word, a ghost over it, and what their life came to.
 
@@ -23,8 +23,6 @@ const spanText = (s: number) => {
 const TOLD_MS = 800
 /** The button is not there until so long after the word (ms): a key or a tap of the fight's is not taken for it. */
 const FELL_DEAD_MS = 1300
-/** Words with no ground of their own, over a picture that may be light under them. */
-const EDGED = '[--edge:color-mix(in_oklab,var(--scrim)_80%,transparent)] [text-shadow:0_0_2px_var(--edge),0_1px_10px_var(--edge)]'
 
 /** The ghost floats only after a while, one square up and down (ms). */
 const FLOAT_AFTER_MS = 1000

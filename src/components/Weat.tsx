@@ -40,6 +40,7 @@ import { Fell } from '@/components/WeatFell'
 import { Keyed } from '@/components/WeatKey'
 import { GenderDialog } from '@/components/WeatGender'
 import { RefusedDialog } from '@/components/WeatRefused'
+import { Replaced } from '@/components/WeatReplaced'
 import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
@@ -63,7 +64,7 @@ import { t } from '@/i18n'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { keepPage } from '@/shared/keepPage'
-import { refreshByItself } from '@/shared/newVersion'
+import { keepPageWhile, newerNow, refresh, refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { gunAt } from '@/weat/gear'
@@ -242,13 +243,17 @@ function Game() {
   const [isRefused, setIsRefused] = useState(false)
   /** Before they are in the world for the first time; and, new here, before they are asked where they are. */
   const isChoosing = shown.isReady && !shown.own.gender
-  const isAway = isFalling || !!ride
+  /** On another device or page now: this one stands still. */
+  const [isReplaced, setIsReplaced] = useState(false)
+  const isAway = isFalling || !!ride || isReplaced
   // (Windows cover nothing: the game goes on beside them.)
   const windows = useWindows()!
   const isBlocked = !!useOfWindows((all) => all.isBlocked)
   const isCovered = isLoading || isAway || isBlocked
 
   useEffect(() => {
+    const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null))
+    const silence = () => (setAround(SILENT), playEngines([]), setAcoustics(null), hush(), slowSounds(false))
     const made = new Play(
       canvas.current!,
       words.current!,
@@ -286,6 +291,13 @@ function Game() {
         },
         entered: () => (setIsLoading(false), fetchSounds()),
         outdated: () => refreshByItself({ isNeeded: true }),
+        replaced: (is) => {
+          setIsReplaced(is)
+          if (!is) return
+          closeAll()
+          setIsSettingsOpen(false)
+          silence()
+        },
         riding: (ride) => {
           setRide(ride)
           // (The ride is a loading too: refreshed in place of it.)
@@ -312,7 +324,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null)
+          if (is) closeAll()
         },
       },
       areaOf(),
@@ -332,11 +344,7 @@ function Game() {
       ro.disconnect()
       unload()
       release()
-      setAround(SILENT)
-      playEngines([])
-      setAcoustics(null)
-      hush()
-      slowSounds(false)
+      silence()
       made.end()
     }
   }, [])
@@ -424,7 +432,9 @@ function Game() {
   }, [play, ask, shown.isReady, shown.isNew, isChoosing])
 
   // In the world, the page is not left by a key pressed by accident.
-  useEffect(() => (isLoading ? undefined : keepPage()), [isLoading])
+  useEffect(() => (isLoading || isReplaced ? undefined : keepPage()), [isLoading, isReplaced])
+  // (Refreshed by itself, it would take them from where they play now.)
+  useEffect(() => (isReplaced ? keepPageWhile(() => true) : undefined), [isReplaced])
 
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
@@ -656,7 +666,7 @@ function Game() {
       dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
       refresh={{
-        isBusy: () => !play || isLoading || play.isBusy,
+        isBusy: () => !play || isLoading || isReplaced || play.isBusy,
         isEndless: true,
         leave,
         // (Held upright, in the middle of what the small map leaves.)
@@ -923,7 +933,7 @@ function Game() {
 
       {play && (
         <GenderDialog
-          open={isChoosing}
+          open={isChoosing && !isReplaced}
           play={play}
           onChoose={(gender) => {
             // (Held at once: with the word of it back from the server they would be in the world.)
@@ -933,7 +943,7 @@ function Game() {
         />
       )}
       <RefusedDialog
-        open={isRefused}
+        open={isRefused && !isReplaced}
         onAllowed={ask}
         onEnter={() => {
           setAsking(false)
@@ -942,7 +952,8 @@ function Game() {
         }}
       />
 
-      {fallen && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
+      {fallen && !isReplaced && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
+      {isReplaced && <Replaced isLoading={isLoading} onEnter={() => (newerNow() ? void refresh({ leave: () => play!.leave() }) : play!.takeOver())} />}
 
       <GlassDialog open={!!code} onOpenChange={(on) => !on && setCode(null)}>
         {code && play && <CodeStone key={code.id} code={code} play={play} onClose={() => setCode(null)} />}
