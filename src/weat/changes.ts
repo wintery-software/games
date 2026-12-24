@@ -1,6 +1,7 @@
-// What an admin changes of a player (worker/weatUsers.ts), there or not: things and coins given or taken back, and where
-// they are. All of a change is made, or none of it.
+// What an admin changes of a player (worker/weatUsers.ts), or a script (worker/weatGifts.ts), there or not: things and coins
+// given or taken back, and where they are. All of a change is made, or none of it.
 
+import { ATTRIBUTE_KINDS, levelOf, type Points } from './attributes'
 import { WEAR_PLACES, type WearPlace, type Worn } from './clothes'
 import { giverAt, GIVER_IDS } from './errands'
 import { isGear, PACK_SLOTS, type GearKind, type Pack } from './gear'
@@ -10,12 +11,13 @@ import { isQuality, type Quality } from './quality'
 import { isSteady, zoneAt } from './zones'
 
 export type Where = 'pack' | 'worn' | StoreKind
-/** `take`: so many out of that place, if it is still that which is there. `move`: before the door of one of SAFE_PLACES; null: the nearest place they can walk away from. */
+/** `take`: so many out of that place, if it is still that which is there. `move`: before the door of one of SAFE_PLACES; null: the nearest place they can walk away from. `full`: everything of theirs at its most (whole.ts): a script's alone, never an admin's. */
 export type Change =
   | { do: 'give'; gifts: Gift[] }
   | { do: 'take'; from: Where; slot: number | WearPlace; kind: GearKind; q: Quality; n: number }
   | { do: 'coins'; n: number }
   | { do: 'move'; to: string | null }
+  | { do: 'full' }
 /** Why it was not made (RESULTS, src/shared/audit.ts). */
 export type Result = 'ok' | 'room' | 'down' | 'stranger' | 'gone' | 'coins' | 'away'
 
@@ -29,7 +31,7 @@ export const SAFE_PLACES = GIVER_IDS.filter((id) => {
   return !!zone && isSteady(zone)
 })
 
-/** What is asked for, or null if it is none. */
+/** What an admin asks for, or null if it is none. */
 export function changeOf(v: unknown): Change | null {
   const { do: what, gifts, from, slot, kind, q = 0, n, to } = (v ?? {}) as Record<string, unknown>
   const isMany = Number.isSafeInteger(n) && n !== 0 && Math.abs(n as number) <= COINS_MOST
@@ -47,7 +49,7 @@ export function changeOf(v: unknown): Change | null {
 
 type Owner = { pack: Pack; worn?: Worn; store?: HomeKept; coins?: number }
 /** Changes what they have. */
-export function changeHeld(p: Owner & Parameters<typeof giveTo>[0], change: Exclude<Change, { do: 'move' }>, now: number): Result {
+export function changeHeld(p: Owner & Parameters<typeof giveTo>[0], change: Exclude<Change, { do: 'move' | 'full' }>, now: number): Result {
   if (change.do === 'give') return giveTo(p, change.gifts, now) ? 'ok' : 'room'
   if (change.do === 'coins') {
     const coins = (p.coins ?? 0) + change.n
@@ -69,9 +71,10 @@ export function changeHeld(p: Owner & Parameters<typeof giveTo>[0], change: Excl
   return 'ok'
 }
 
-/** What a change is of, as the audit log has it (worker/audit.ts): how many coins, how many of each thing in each place (`pack/beans`, `worn/vest`; `@2`: of that quality), and where they are. */
-export function heldOf({ coins = 0, pack, worn = {}, store, inRoom, x, z }: Owner & { inRoom?: { place: string } | null; x: number; z: number }): Record<string, string | number> {
-  const held: Record<string, string | number> = { coins, position: inRoom?.place ?? `${Math.round(x)}, ${Math.round(z)}` }
+/** What a change is of, as the audit log has it (worker/audit.ts): how many coins, how many of each thing in each place (`pack/beans`, `worn/vest`; `@2`: of that quality), where they are, and how far they have come. */
+export function heldOf({ coins = 0, pack, worn = {}, store, inRoom, x, z, xp = 0, points, bench = 1, codex = [] }: Owner & { inRoom?: { place: string } | null; x: number; z: number; xp?: number; points?: Points; bench?: number; codex?: readonly unknown[] }): Record<string, string | number> {
+  const held: Record<string, string | number> = { coins, position: inRoom?.place ?? `${Math.round(x)}, ${Math.round(z)}`, level: levelOf(xp).level, bench, codex: codex.length }
+  for (const k of ATTRIBUTE_KINDS) held[`attribute/${k}`] = points?.[k] ?? 0
   const has = (where: Where, kind: GearKind, n: number, q: Quality = 0) => {
     const key = `${where}/${kind}${q ? `@${q}` : ''}`
     held[key] = ((held[key] as number | undefined) ?? 0) + n
