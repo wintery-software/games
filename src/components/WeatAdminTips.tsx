@@ -16,15 +16,15 @@ import { Changed, Part } from '@/components/WeatAdminParts'
 import { type Kept, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
 import { type Translating, WeatAdminTranslation } from '@/components/WeatAdminTranslation'
 import { ALL_LOCALES, type Locale, LOCALES, SOURCE_LOCALE } from '@/i18n/locales'
-import { type EditedTips, isTip, OTHER_LOCALES, type OtherLocale, PAGE_TIPS, type Said, type SourceTip, TIP_MAX, TIPS_MAX } from '@/weat/tips'
+import { type EditedTips, isTip, OTHER_LOCALES, type OtherLocale, PAGE_TIPS, type Role, type Said, type SourceTip, TIP_MAX, TIPS_MAX, withGrumbles } from '@/weat/tips'
 
-// The survival guide's lines on Weat's admin page (WeatAdmin.tsx): a list to look through, in one language at a time, each
+// The survival guide's lines on Weat's admin page (WeatAdmin.tsx), and what those who serve mutter to themselves: a list to look through, in one language at a time, each
 // changed in a dialog of its own. What is changed, in any language, is of one draft, and kept all at once.
 
 /** A line in the draft. `was`: as it is kept; null: not there yet. `isGone`: taken out, in sight until that is kept. */
 type Row = SourceTip & { id: number; was: SourceTip | null; isGone: boolean }
 type Rows = Record<Locale, readonly Row[]>
-const isSame = (a: SourceTip, b: SourceTip) => a.text === b.text && a.isSynced === b.isSynced
+const isSame = (a: SourceTip, b: SourceTip) => a.text === b.text && a.isSynced === b.isSynced && a.by === b.by
 const isChanged = (row: Row) => row.isGone || !row.was || !isSame(row, row.was)
 const here = (rows: readonly Row[]) => rows.filter((row) => !row.isGone)
 
@@ -36,7 +36,7 @@ const rowsOf = (tips: EditedTips): Rows => {
   return each((l) => rows(l === SOURCE_LOCALE ? tips.source : (tips.own[l] ?? []).map((text) => ({ text, isSynced: false }))))
 }
 const tipsIn = (rows: Rows): EditedTips => ({
-  source: here(rows[SOURCE_LOCALE]).map(({ text, isSynced }) => ({ text, isSynced })),
+  source: here(rows[SOURCE_LOCALE]).map(({ text, isSynced, by }) => ({ text, isSynced, by })),
   own: Object.fromEntries(OTHER_LOCALES.map((l) => [l, here(rows[l]).map((row) => row.text)])),
 })
 /** All as it is kept, what is not kept yet left out. */
@@ -51,7 +51,7 @@ const afterKeeping = (rows: Rows, sent: Rows): Rows =>
     return rows[l].flatMap((row) => {
       const as = kept.get(row.id)
       if (!as) return row
-      return as.isGone ? [] : { ...row, was: { text: as.text, isSynced: as.isSynced } }
+      return as.isGone ? [] : { ...row, was: { text: as.text, isSynced: as.isSynced, by: as.by } }
     })
   })
 
@@ -73,6 +73,12 @@ const SHOWS: Record<'source' | 'other', readonly { value: Shown; label: string }
     { value: 'own', label: '仅此语言' },
   ],
 }
+/** Where a line is told: as one waits, or by whom. */
+type Place = 'tip' | Role
+const PLACES: Record<Place, string> = { tip: '加载提示', clerk: '店员', guns: '枪店店员', soldier: '物资供应处士兵', doctor: '医生', power: '电力工程师', comms: '通信工程师', network: '网络工程师', training: '模型训练工程师' }
+const PLACE_ITEMS = (Object.keys(PLACES) as Place[]).map((value) => ({ value, label: PLACES[value] }))
+const SHOWN_PLACES: { value: Place | 'all'; label: string }[] = [{ value: 'all', label: '全部位置' }, ...PLACE_ITEMS]
+const placeOf = ({ by }: SourceTip): Place => by ?? 'tip'
 const LANGUAGES = ALL_LOCALES.map((l) => ({ value: l, label: LOCALES[l] }))
 
 function StateBadge({ state }: { state: State }) {
@@ -84,11 +90,12 @@ function StateBadge({ state }: { state: State }) {
 /** `onStale`: loads them again. */
 export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<EditedTips>; onStale: () => void; translating: Translating }) {
   const { keep, trouble } = useKeeping('tips', kept.version)
-  const [rows, setRows] = useState<Rows>(() => rowsOf(kept.value ?? PAGE_TIPS))
+  const [rows, setRows] = useState<Rows>(() => rowsOf(withGrumbles(kept.value ?? PAGE_TIPS)))
   const [isBusy, setIsBusy] = useState(false)
   const [locale, setLocale] = useState<Locale>(SOURCE_LOCALE)
   const [words, setWords] = useState('')
   const [show, setShow] = useState<Shown>('all')
+  const [place, setPlace] = useState<Place | 'all'>('all')
   /** The line in the dialog; null: a new one. (It stays there while that closes.) */
   const [edited, setEdited] = useState<Row | null>(null)
   const [isEditing, setIsEditing] = useState(false)
@@ -101,8 +108,9 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
   const stateOf = ({ text, isSynced }: SourceTip): State => (!isSynced ? 'alone' : now?.said[text] ? 'said' : troubles.get(text) ? 'failed' : 'waiting')
   const typed = words.trim().toLowerCase()
   const isAsked = (is: State | Origin, ...texts: (string | undefined)[]) => (show === 'all' || show === is) && (!typed || texts.some((text) => text?.toLowerCase().includes(typed)))
-  const written = rows[locale].filter((row) => isAsked(isSource ? stateOf(row) : 'own', row.text))
-  const synced = isSource ? [] : here(rows[SOURCE_LOCALE]).filter((row) => row.isSynced && isAsked('synced', row.text, now?.said[row.text]?.[locale]))
+  const isPlaced = (row: Row) => place === 'all' || place === placeOf(row)
+  const written = rows[locale].filter((row) => isPlaced(row) && isAsked(isSource ? stateOf(row) : 'own', row.text))
+  const synced = isSource ? [] : here(rows[SOURCE_LOCALE]).filter((row) => row.isSynced && isPlaced(row) && isAsked('synced', row.text, now?.said[row.text]?.[locale]))
   const count = here(rows[locale]).length + (isSource ? 0 : here(rows[SOURCE_LOCALE]).filter((row) => row.isSynced).length)
 
   const change = (id: number, to: Partial<Row>) => setRows((all) => ({ ...all, [locale]: all[locale].map((row) => (row.id === id ? { ...row, ...to } : row)) }))
@@ -192,6 +200,18 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
                 <Search />
               </InputGroupAddon>
             </InputGroup>
+            <Select items={SHOWN_PLACES} value={place} onValueChange={(v) => v && setPlace(v)}>
+              <SelectTrigger aria-label="位置">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="shadcn" align="end">
+                {SHOWN_PLACES.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Select items={shows} value={show} onValueChange={(v) => v && setShow(v)}>
               <SelectTrigger aria-label={isSource ? '状态' : '来源'}>
                 <SelectValue />
@@ -228,6 +248,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
                           ) : (
                             <button type="button" lang={locale} className="min-w-0 flex-1 rounded-md py-1.5 text-left wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`${row.text}：修改`} onClick={() => open(row)}>
                               {row.text}
+                              {row.by && <span className="block text-xs text-muted-foreground">{PLACES[row.by]}</span>}
                               {isSource && state !== 'said' && (
                                 <span className="mt-1 block sm:hidden">
                                   <StateBadge state={state} />
@@ -271,6 +292,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
                         <span className="mt-0.5 block text-xs wrap-anywhere text-muted-foreground">
                           <span className="sm:hidden">同步自中文：</span>
                           {row.text}
+                          {row.by && ` · ${PLACES[row.by]}`}
                         </span>
                       </TableCell>
                       <TableCell className="pr-0! text-right max-sm:hidden">
@@ -294,6 +316,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
             key={edited?.id ?? 'new'}
             locale={locale}
             tip={edited}
+            place={place === 'all' ? 'tip' : place}
             said={edited?.isSynced ? now?.said[edited.text] : undefined}
             others={here(rows[locale]).filter((row) => row.id !== edited?.id).map((row) => row.text)}
             onDone={(tip) => {
@@ -318,17 +341,18 @@ const schemaOf = (locale: Locale, others: readonly string[]) =>
       .refine((text) => !text || text.length > TIP_MAX[locale] || isTip(text, locale), '不能换行')
       .refine((text) => !others.includes(text), '与已有文案重复'),
     isSynced: z.boolean(),
+    place: z.custom<Place>(),
   })
 
-/** One line: its text, whether it is synced if it is Chinese, and what it is in the other languages, which is not changed here. */
-function TipForm({ locale, tip, said, others, onDone, onRemove }: { locale: Locale; tip: SourceTip | null; said?: Said; others: readonly string[]; onDone: (tip: SourceTip) => void; onRemove?: () => void }) {
+/** One line: its text, where it is told and whether it is synced if it is Chinese, and what it is in the other languages, which is not changed here. */
+function TipForm({ locale, tip, place, said, others, onDone, onRemove }: { locale: Locale; tip: SourceTip | null; /** A new one's. */ place: Place; said?: Said; others: readonly string[]; onDone: (tip: SourceTip) => void; onRemove?: () => void }) {
   const id = useId()
   const own = useRef<HTMLFormElement>(null)
   const isSource = locale === SOURCE_LOCALE
   const form = useForm({
-    defaultValues: { text: tip?.text ?? '', isSynced: tip?.isSynced ?? isSource },
+    defaultValues: { text: tip?.text ?? '', isSynced: tip?.isSynced ?? isSource, place: !isSource ? 'tip' : tip ? placeOf(tip) : place },
     validators: { onSubmit: schemaOf(locale, others) },
-    onSubmit: ({ value }) => onDone({ text: value.text.trim(), isSynced: value.isSynced }),
+    onSubmit: ({ value }) => onDone({ text: value.text.trim(), isSynced: value.isSynced, by: value.place === 'tip' ? undefined : value.place }),
   })
   // (A line is never of two: Enter is done, but for the one that ends a word being composed.)
   const onKeyDown = (e: KeyboardEvent) => {
@@ -366,6 +390,29 @@ function TipForm({ locale, tip, said, others, onDone, onRemove }: { locale: Loca
             )
           }}
         </form.Field>
+        {isSource && (
+          <form.Field name="place">
+            {(field) => (
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor={`${id}-place`} className="flex-1">
+                  位置
+                </FieldLabel>
+                <Select items={PLACE_ITEMS} value={field.state.value} onValueChange={(v) => v && field.handleChange(v)}>
+                  <SelectTrigger id={`${id}-place`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="shadcn" align="end">
+                    {PLACE_ITEMS.map(({ value, label }) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
+          </form.Field>
+        )}
         {isSource && (
           <form.Field name="isSynced">
             {(field) => (

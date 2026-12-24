@@ -63,7 +63,7 @@ function Tips() {
 const contentOf = (untranslated: number, ready: number): readonly AdminPage[] => [
   { id: 'alliance', name: '联盟目标', icon: Goal, isWide: true, View: WeatAdminAlliance },
   { id: 'guns', name: '枪械', icon: Crosshair, isWide: true, View: Guns },
-  { id: 'tips', name: '提示文案', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
+  { id: 'tips', name: '提示与牢骚', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },
   { id: 'camera', name: '镜头', icon: Video, isWide: true, View: WeatAdminCamera },
   { id: 'assets', name: '素材管理', icon: Palette, isWide: true, badge: ready > 0 && <span aria-label={`待确认 ${ready} 项`}>{ready}</span>, View: WeatAdminAssets },

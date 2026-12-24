@@ -24,6 +24,8 @@ const keyOf = (place: string, item: EconomyItem): Key => `${place}/${item}`
 export type Edit = 'unsaved' | 'edited' | null
 /** That of a value, as it now is on the page, as it is kept, and by default. */
 export const editOfValue = (now: unknown, kept: unknown, preset: unknown): Edit => (!isSame(now, kept) ? 'unsaved' : !isSame(kept, preset) ? 'edited' : null)
+/** That of several together: whichever is told first. */
+export const editOfAll = (edits: readonly Edit[]): Edit => (edits.includes('unsaved') ? 'unsaved' : edits.includes('edited') ? 'edited' : null)
 export type Draft = {
   /** As it is in the draft; null: not set. */
   at: (place: string, item: EconomyItem) => number | null
