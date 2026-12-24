@@ -246,21 +246,25 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     return [...near]
   }
   const farOfLane = (x: number, z: number) => waysNear(x, z, 6).reduce((far, w) => Math.min(far, farFromLine(x, z, w)), 6)
-  /** Every lane, a place each metre with the way it goes there; and which come through each square. */
-  const lanes = (LANES as { at: number[] }[]).map(({ at }) => {
-    const all: { x: number; z: number; wx: number; wz: number }[] = []
+  /** A lane, a place each metre with the way it goes there; and which come through each square. (Of a whole city's they would be too many to keep.) */
+  type LaneDot = { x: number; z: number; wx: number; wz: number }
+  function* dotsOf(l: number): Generator<LaneDot> {
+    const { at } = (LANES as { at: number[] }[])[l]
     for (let i = 2; i < at.length; i += 2) {
       const [dx, dz] = [at[i] - at[i - 2], at[i + 1] - at[i - 1]]
       const long = Math.hypot(dx, dz) || 1
-      for (let s = 0; s < long; s++) all.push({ x: at[i - 2] + (dx * s) / long, z: at[i - 1] + (dz * s) / long, wx: dx / long, wz: dz / long })
+      for (let s = 0; s < long; s++) yield { x: at[i - 2] + (dx * s) / long, z: at[i - 1] + (dz * s) / long, wx: dx / long, wz: dz / long }
     }
-    return all
-  })
+  }
+  const lane = kept((l: number) => [...dotsOf(l)], KEPT * 4)
   const lanesIn = new Map<number, Set<number>>()
-  lanes.forEach((dots, l) => {
-    for (const { x, z } of dots) {
+  LANES.forEach((_, l) => {
+    let last = -1
+    for (const { x, z } of dotsOf(l)) {
       if (!isInside(Math.floor(x), 0, Math.floor(z))) continue
       const c = chunkOf(x, z)
+      if (c === last) continue
+      last = c
       if (!lanesIn.has(c)) lanesIn.set(c, new Set())
       lanesIn.get(c)!.add(l)
     }
@@ -271,9 +275,9 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     for (const c of squaresIn(x - by, z - by, x + by, z + by)) for (const l of lanesIn.get(c) ?? []) near.add(l)
     // (Those parked beside it as well.)
     const rects = [...all, ...parkedNear(x, z)].filter((r) => Math.hypot(r.x - x, r.z - z) < by + 10)
-    const taken: { dots: (typeof lanes)[number]; side: number }[] = []
+    const taken: { dots: LaneDot[]; side: number }[] = []
     for (const l of near) {
-      const dots = lanes[l].filter((d) => Math.abs(d.x - x) < by && Math.abs(d.z - z) < by)
+      const dots = lane(l).filter((d) => Math.abs(d.x - x) < by && Math.abs(d.z - z) < by)
       // (What is nowhere near this one is nothing to it.)
       const inWay = rects.filter((r) => dots.some((d) => Math.hypot(d.x - r.x, d.z - r.z) < 9))
       const side = !inWay.length ? 0 : SIDES.find((s) =>

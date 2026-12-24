@@ -20,6 +20,8 @@ export const LAND_URLS = FILES.map((file) => `/weat/${file}`)
 export const LAND_ID = FILES.join()
 /** A picture of each from above, as the map shows it (scripts/weat-pictures.mjs). */
 export const PICTURES = FILES.map((file) => `/weat/${file.replace('.bin', '.webp')}`)
+/** And one of all of it, from LAND_FROM to LAND_TO, a quarter as fine. */
+export const WHOLE_PICTURE = `/weat/${FILE.whole}`
 
 /** A code stone the land begins with, already running one of the examples (script.ts). */
 export type FirstTablet = { x: number; y: number; z: number; example: keyof typeof EXAMPLES }
@@ -225,10 +227,11 @@ export function counted(answer: Response, hears: (share: number) => void) {
   let n = 0
   return new Response(answer.body.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform: (part, to) => (hears(Math.min(1, (n += part.length) / all)), to.enqueue(part)) })))
 }
-/** The squares of an earlier make of the land, `id` being what it was called: those of the parts it had. */
-export async function squaresOfLand(id: string, ask: (url: string) => Promise<Response>): Promise<Land['chunk']> {
+/** The squares of an earlier make of the land, `id` being what it was called: those of its parts that any of these `squares` is in, the only ones asked for. */
+export async function squaresOfLand(id: string, squares: readonly number[], ask: (url: string) => Promise<Response>): Promise<Land['chunk']> {
+  const wanted = new Set(squares.map((c) => Math.floor(c / PART_SQUARES)))
   // (Whatever was laid over its files goes by a name of its own: ruin.ts.)
-  const parts = await Promise.all(id.split('+')[0].split(',').map(async (file) => openLand(await unzipped(await ask(`/weat/${file}`))).part()))
+  const parts = await Promise.all(id.split('+')[0].split(',').map(async (file, i) => (wanted.has(i) ? openLand(await unzipped(await ask(`/weat/${file}`))).part() : null)))
   return (c) => {
     const cells = parts[Math.floor(c / PART_SQUARES)]
     return cells ? unpackChunk(cells(c % PART_SQUARES)) : new Uint16Array(CHUNK_CELLS)

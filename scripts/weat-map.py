@@ -2,9 +2,10 @@
 """Makes Weat's land: a square kilometre of a real town, a cell to a metre (src/weat/grid.ts), out of open data.
 
   uv venv && uv pip install numpy scipy pillow shapely pyproj requests laspy lazrs rasterio contourpy duckdb
-  python scripts/weat-map.py fetch <folder>   what is there, into a folder (some 750 MB)
+  python scripts/weat-map.py fetch <folder>   what is there, into a folder (some 750 MB); what the folder has already is not asked for again
   python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin and src/weat/land.json
   python scripts/weat-map.py block <folder>   the same, only what is drawn finely (weat_town.py, weat_block.py) made anew
+  python scripts/weat-map.py checks <folder>    what there is to look through of it on Weat's admin page: src/weat/mapChecks.json (`make` does this too)
   python scripts/weat-map.py calibrate <folder> what the map has wrong there: scripts/weat-calibrated.json (weat_calibrate.py)
   python scripts/weat-map.py places <folder…> what each place is called, for the maps: src/weat/places.json
 
@@ -27,7 +28,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
 from weat_corrections import corrected, raised
-from weat_part import IS_FIRST, PAD, PART, PART_SIZE, risen, SEA_Y, SIZE
+from weat_part import IS_FIRST, PAD, PART, PART_SIZE, risen, sea_at, SIZE
 from weat_fine import ease, ramp
 
 CENTRE = (594362, 4134887)
@@ -52,8 +53,18 @@ def fetch(folder):
     import concurrent.futures as cf
     import laspy, requests
     from pyproj import Transformer
+    from requests.adapters import HTTPAdapter, Retry
     s = requests.Session()
     s.headers['User-Agent'] = 'voxel-map-maker/1.0'
+    s.mount('https://', HTTPAdapter(pool_maxsize=16, max_retries=Retry(6, backoff_factor=4, status_forcelist=(429, 500, 502, 503, 504), allowed_methods=None)))
+    os.makedirs(folder, exist_ok=True)
+    lacks = lambda name: not os.path.exists(f'{folder}/{name}')
+    def keep(name, write):
+        # (Whole or not at all: one broken off is asked for again.)
+        ext = os.path.splitext(name)[1]
+        write(f'{folder}/coming{ext}')
+        os.replace(f'{folder}/coming{ext}', f'{folder}/{name}')
+    def keep_bytes(name, b): keep(name, lambda path: open(path, 'wb').write(b))
     back = Transformer.from_crs(32610, 4326, always_xy=True)
     ends = [to_utm(x, z) for x in (-MARGIN, SIZE + MARGIN) for z in (-MARGIN, SIZE + MARGIN)]
     west, east = (round(f(e for e, _ in ends)) for f in (min, max))
@@ -61,43 +72,47 @@ def fetch(folder):
     corners = [back.transform(x, y) for x in (west, east) for y in (south, north)]
     lon0, lon1 = min(c[0] for c in corners), max(c[0] for c in corners)
     lat0, lat1 = min(c[1] for c in corners), max(c[1] for c in corners)
-    r = s.post('https://overpass-api.de/api/interpreter', data={'data': f'[out:json][timeout:120];nwr({lat0},{lon0},{lat1},{lon1});out geom;'})
-    r.raise_for_status()
-    open(f'{folder}/osm.json', 'wb').write(r.content)
+    if lacks('osm.json'):
+        r = s.post('https://overpass-api.de/api/interpreter', data={'data': f'[out:json][timeout:120];nwr({lat0},{lon0},{lat1},{lon1});out geom;'})
+        r.raise_for_status()
+        if 'remark' in r.json(): raise SystemExit(f"overpass: {r.json()['remark']}")
+        keep_bytes('osm.json', r.content)
     w, h = east - west, north - south
-    r = s.get('https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage', params={'bbox': f'{west},{south},{east},{north}', 'bboxSR': 32610, 'imageSR': 32610, 'size': f'{w},{h}', 'format': 'tiff', 'f': 'image'})
-    r.raise_for_status()
-    open(f'{folder}/naip.tif', 'wb').write(r.content)
+    if lacks('naip.tif'):
+        r = s.get('https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage', params={'bbox': f'{west},{south},{east},{north}', 'bboxSR': 32610, 'imageSR': 32610, 'size': f'{w},{h}', 'format': 'tiff', 'f': 'image'})
+        r.raise_for_status()
+        keep_bytes('naip.tif', r.content)
     json.dump([west, north], open(f'{folder}/naip.json', 'w'))
     # The lidar: an octree of files (Entwine), of which those that meet the area are read.
-    base = 'https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_SantaClaraCounty_2020/'
-    b = s.get(base + 'ept.json').json()['bounds']
-    side = b[3] - b[0]
-    to_web = Transformer.from_crs(32610, 3857, always_xy=True)
-    from_web = Transformer.from_crs(3857, 32610, always_xy=True)
-    web = [to_web.transform(x, y) for x in (west, east) for y in (south, north)]
-    x0, x1 = min(p[0] for p in web), max(p[0] for p in web)
-    y0, y1 = min(p[1] for p in web), max(p[1] for p in web)
-    nodes = []
-    def walk(key):
-        for k, n in s.get(f'{base}ept-hierarchy/{key}.json').json().items():
-            d, x, y, _ = map(int, k.split('-'))
-            w = side / 2 ** d
-            if b[0] + x * w > x1 or b[0] + (x + 1) * w < x0 or b[1] + y * w > y1 or b[1] + (y + 1) * w < y0: continue
-            if n == -1 and k != key: walk(k)
-            elif n > 0: nodes.append(k)
-    walk('0-0-0-0')
-    def points(k):
-        l = laspy.read(io.BytesIO(s.get(f'{base}ept-data/{k}.laz', timeout=90).content))
-        x, z = to_cells(*from_web.transform(np.array(l.x), np.array(l.y)))
-        q = (x > -MARGIN) & (x < SIZE + MARGIN) & (z > -MARGIN) & (z < SIZE + MARGIN)
-        return np.stack([x[q], z[q], np.array(l.z)[q], np.array(l.classification)[q]]).astype(np.float32)
-    with cf.ThreadPoolExecutor(16) as pool:
-        np.save(f'{folder}/lidar.npy', np.concatenate(list(pool.map(points, nodes)), 1))
+    if lacks('lidar.npy'):
+        base = 'https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_SantaClaraCounty_2020/'
+        b = s.get(base + 'ept.json').json()['bounds']
+        side = b[3] - b[0]
+        to_web = Transformer.from_crs(32610, 3857, always_xy=True)
+        from_web = Transformer.from_crs(3857, 32610, always_xy=True)
+        web = [to_web.transform(x, y) for x in (west, east) for y in (south, north)]
+        x0, x1 = min(p[0] for p in web), max(p[0] for p in web)
+        y0, y1 = min(p[1] for p in web), max(p[1] for p in web)
+        nodes = []
+        def walk(key):
+            for k, n in s.get(f'{base}ept-hierarchy/{key}.json').json().items():
+                d, x, y, _ = map(int, k.split('-'))
+                w = side / 2 ** d
+                if b[0] + x * w > x1 or b[0] + (x + 1) * w < x0 or b[1] + y * w > y1 or b[1] + (y + 1) * w < y0: continue
+                if n == -1 and k != key: walk(k)
+                elif n > 0: nodes.append(k)
+        walk('0-0-0-0')
+        def points(k):
+            l = laspy.read(io.BytesIO(s.get(f'{base}ept-data/{k}.laz', timeout=90).content))
+            x, z = to_cells(*from_web.transform(np.array(l.x), np.array(l.y)))
+            q = (x > -MARGIN) & (x < SIZE + MARGIN) & (z > -MARGIN) & (z < SIZE + MARGIN)
+            return np.stack([x[q], z[q], np.array(l.z)[q], np.array(l.classification)[q]]).astype(np.float32)
+        with cf.ThreadPoolExecutor(16) as pool:
+            keep('lidar.npy', lambda path: np.save(path, np.concatenate(list(pool.map(points, nodes)), 1)))
 
-    fetch_air(folder, s, [lon0, lat0, lon1, lat1])
-    fetch_air(folder, s, [lon0, lat0, lon1, lat1], LIDAR_YEAR, 'air-then')
-    fetch_others(folder, s, [lon0, lat0, lon1, lat1])
+    if lacks('air.npy'): fetch_air(folder, s, [lon0, lat0, lon1, lat1])
+    if lacks('air-then.npy'): fetch_air(folder, s, [lon0, lat0, lon1, lat1], LIDAR_YEAR, 'air-then')
+    if lacks('overture.json'): fetch_others(folder, s, [lon0, lat0, lon1, lat1])
 
 # How many of the fine photograph's points lie in a metre, and of the roofs' heights.
 AIR = 2
@@ -146,12 +161,32 @@ def fetch_air(folder, s, around, year=None, name='air'):
         print(item['id'], f'{bare.mean():.1%} bare before, {(~out.any(0)).mean():.1%} after')
     np.save(f'{folder}/{name}.npy', out.transpose(2, 1, 0))
 
-def roofs(folder):
+def measured(folder, areas):
+    """The lidar's points, each at its height on the land (y); a building's roof all from the same y = 0, that of its middle, so that a level one stays level."""
+    from PIL import Image, ImageDraw
+    X, Z, H, C = np.load(f'{folder}/lidar.npy', mmap_mode='r')
+    q = (X >= 0) & (X < SIZE) & (Z >= 0) & (Z < SIZE)
+    X, Z, H, C = X[q], Z[q], H[q], C[q]
+    sea = sea_at(X, Z)
+    if np.ptp(sea) > 0:
+        im = Image.new('F', (SIZE * AIR, SIZE * AIR), float('nan'))
+        d = ImageDraw.Draw(im)
+        for t, g, _ in areas:
+            if t.get('building') in (None, 'no') or g.is_empty: continue
+            at = float(sea_at(g.centroid.x, g.centroid.y))
+            for p in getattr(g, 'geoms', [g]):
+                if p.geom_type == 'Polygon': d.polygon([(x * AIR, z * AIR) for x, z in p.buffer(1).exterior.coords], fill=at)
+        roof = C == 6
+        own = np.asarray(im)[(Z[roof] * AIR).astype(int), (X[roof] * AIR).astype(int)]
+        sea[roof] = np.where(np.isnan(own), sea[roof], own)
+    return X, Z, risen(H - sea).astype(np.float32), C
+
+def roofs(folder, areas):
     """How high the roofs are (y), at each point of a fine grid that the lidar has a roof's point in."""
-    X, Z, H, C = np.load(f'{folder}/lidar.npy')
-    q = (X >= 0) & (X < SIZE) & (Z >= 0) & (Z < SIZE) & (C == 6)
+    X, Z, H, C = measured(folder, areas)
+    q = C == 6
     top = np.full((SIZE * AIR, SIZE * AIR), -np.inf, np.float32)
-    np.maximum.at(top, ((X[q] * AIR).astype(int), (Z[q] * AIR).astype(int)), risen(H[q] - SEA_Y))
+    np.maximum.at(top, ((X[q] * AIR).astype(int), (Z[q] * AIR).astype(int)), H[q])
     top[~np.isfinite(top)] = np.nan
     return top
 
@@ -262,6 +297,46 @@ def calibrate(folder):
         f.write('{\n' + ',\n'.join(f' {row(p)}: {{\n' + ',\n'.join(f'  {row(k)}: ' + (row(v) if isinstance(v, dict) else '[\n' + ',\n'.join('   ' + row(q) for q in v) + '\n  ]') for k, v in d.items()) + '\n }' for p, d in sorted(told.items())) + '\n}\n')
     print('calibrated', PART, 'kept', len(kept), {k: len(v) for k, v in found.items()})
 
+# ── What there is to look through ──
+
+def checks(folder):
+    """All that the land has otherwise than OpenStreetMap, or might, each with its shape: src/weat/mapChecks.json; and the
+    photographs to hold it against, of then and of now: public/weat/air. Weat's admin page shows them (WeatAdminMap.tsx)."""
+    from PIL import Image
+    from shapely import affinity
+    from shapely.geometry import Polygon
+    from weat_calibrate import is_built
+    from weat_corrections import FOUND, is_wanted
+    _, areas, _ = read_map(folder, as_mapped=True)
+    mapped = {str(i): max(getattr(g, 'geoms', [g]), key=lambda p: p.area) for t, g, i in areas if is_built(t) and not g.is_empty}
+    there = lambda g: affinity.translate(g, PART[0] - PAD, PART[1] - PAD)
+    ring = lambda g: [[round(x, 1), round(z, 1)] for x, z in g.simplify(0.1).exterior.coords[:-1]]
+    out = []
+    for name, f in FOUND.items():
+        v, was = f['value'], None
+        if f['what'] in ('new', 'joined'): g = Polygon(v['shape'])
+        else:
+            g = mapped.get(name.split('/')[1])
+            if g is None: continue
+            g = there(g)
+            if f['what'] == 'moved': g, was = affinity.translate(g, *v), g
+        at = g.representative_point()
+        if not (PART[0] <= at.x < PART[0] + PART_SIZE and PART[1] <= at.y < PART[1] + PART_SIZE): continue
+        high = max(q['high'] for q in v) if f['what'] == 'height' and v else v.get('high') if f['what'] == 'new' else f.get('high')
+        more = dict(was=was and ring(was), high=high or f.get('high'), by=f.get('by'), isByHand=f['isByHand'] or None, isSure=f['isSure'] or None, isIn=is_wanted(name, f) or None)
+        out.append(dict(id=name, x=round(at.x, 1), z=round(at.y, 1), area=round(g.area), shape=ring(g), **{k: q for k, q in more.items() if q is not None}))
+    path = f'{ROOT}/src/weat/mapChecks.json'
+    told = json.load(open(path)) if os.path.exists(path) else {}
+    told[','.join(map(str, PART))] = sorted(out, key=lambda q: (q['z'] // 60, q['x']))
+    row = lambda v: json.dumps(v, separators=(',', ':'), ensure_ascii=False)
+    with open(path, 'w') as f: f.write('{\n' + ',\n'.join(f' {row(p)}: [\n' + ',\n'.join('  ' + row(q) for q in l) + '\n ]' for p, l in sorted(told.items())) + '\n}\n')
+    os.makedirs(f'{ROOT}/public/weat/air', exist_ok=True)
+    for year, name in (('2020', 'air-then'), ('2024', 'air')):
+        a = np.load(f'{folder}/{name}.npy', mmap_mode='r')
+        q = slice(PAD * AIR, (PAD + PART_SIZE) * AIR)
+        Image.fromarray(np.ascontiguousarray(a[q, q, :3].transpose(1, 0, 2))).save(f'{ROOT}/public/weat/air/{PART[0]}_{PART[1]}-{year}.webp', quality=70, method=6)
+    print('checks', PART, len(out), sum('isIn' in q for q in out), 'in the land')
+
 # ── Making ──
 
 def make(folder):
@@ -293,9 +368,7 @@ def make(folder):
         return (slice(x0, x1), slice(z0, z1)), a >= least
 
     # ── How high it is ──
-    X, Z, H, C = np.load(f'{folder}/lidar.npy')
-    q = (X >= 0) & (X < SIZE) & (Z >= 0) & (Z < SIZE)
-    X, Z, H, C = X[q], Z[q], risen(H[q] - SEA_Y), C[q]
+    X, Z, H, C = measured(folder, areas)
     I = X.astype(np.int64) * SIZE + Z.astype(np.int64)
     def mean_of(m):
         n = np.bincount(I[m], minlength=SIZE * SIZE)
@@ -403,13 +476,14 @@ def make(folder):
             if rim.any() and not ((r < h).mean() > 0.12 and (r > h).mean() > 0.12): level[at][patch] = np.median(level[at][rim] * 2).round() / 2
     # (The deepest of the ways under the rails lie lower than there are cells.)
     level = np.maximum(level, 1)
-    # (Beside a part made before this one, its ground goes on from that one's: WEAT_EAST is the folder of the part to the east.)
-    if os.environ.get('WEAT_EAST'):
-        with open(f"{os.environ['WEAT_EAST']}/land.pickle", 'rb') as f: east = pickle.load(f)[3]
-        edge = SIZE - PAD
-        by = np.zeros(SIZE)
-        by[PAD:edge] = east[0] - level[edge - 1, PAD:edge]
-        for i in range(24): level[edge - 1 - i] = np.round((level[edge - 1 - i] + by * (1 - i / 24)) * 2) / 2
+    # (Beside the first part, which has no margin, the ground goes on from that one's: WEAT_FIRST is its folder.)
+    if PART in ((-1024, 0), (0, 1024)):
+        with open(f"{os.environ['WEAT_FIRST']}/land.pickle", 'rb') as f: first = pickle.load(f)[3]
+        # (A view of the ground from that edge on.)
+        own, theirs = (level[PAD:SIZE - PAD][::-1], first) if PART[0] else (level[PAD:SIZE - PAD, PAD:SIZE - PAD].T, first.T[::-1])
+        if PART[0]: own = own[:, PAD:SIZE - PAD]
+        by = theirs[0] - own[0]
+        for i in range(24): own[i] = np.round((own[i] + by * (1 - i / 24)) * 2) / 2
     platforms = []
     for t, g, _ in areas:
         if t.get('railway') == 'platform':
@@ -916,6 +990,7 @@ def make(folder):
     meta['streets'] = street & ~deck
     with open(f'{folder}/land.pickle', 'wb') as f: pickle.dump((cells, lines, meta, level), f)
     block(folder)
+    checks(folder)
 
 def block(folder):
     """All that is drawn finer than its cells (weat_town.py, and the part told by hand, weat_block.py), laid into the land `make` left in the folder; and the land's file."""
@@ -927,7 +1002,7 @@ def block(folder):
     tools = dict(nd=nd, cell=cell, tree=tree_cell, stairs=stairs, stone=STONE, floor=PALE, lamp=cell('lamp'), tube=cell('lamp', 0, 'slab'))
     fine = Fine(weat_block.tones_of(cell))
     ways, areas, nodes = read_map(folder)
-    town = weat_town.make(fine, cells, lines, meta, level, tools, dict(ways=ways, areas=areas, nodes=nodes, width_of=width_of, WIDE=WIDE), np.load(f'{folder}/air.npy'), raised(roofs(folder), areas, level), weat_block.region() if IS_FIRST else box(0, 0, 0.1, 0.1))
+    town = weat_town.make(fine, cells, lines, meta, level, tools, dict(ways=ways, areas=areas, nodes=nodes, width_of=width_of, WIDE=WIDE), np.load(f'{folder}/air.npy'), raised(roofs(folder, areas), areas, level), weat_block.region() if IS_FIRST else box(0, 0, 0.1, 0.1))
     corners = {}
     if IS_FIRST:
         weat_block.make(fine, cells, lines, meta, level, tools, town)
@@ -1266,7 +1341,7 @@ def write(cells, lines, meta, fine):
     for old in os.listdir(folder):
         if old.endswith('.bin') and old not in used: os.remove(os.path.join(folder, old))
     row = lambda v: json.dumps(v, separators=(',', ':'))
-    open(told, 'w').write('{\n  "file": ' + row(land['file']) + ',\n  "parts": [\n' + ',\n'.join('    ' + row(p) for p in parts) + '\n  ]\n}\n')
+    open(told, 'w').write('{\n  "file": ' + row(land['file']) + (f',\n  "whole": {row(land["whole"])}' if 'whole' in land else '') + ',\n  "parts": [\n' + ',\n'.join('    ' + row(p) for p in parts) + '\n  ]\n}\n')
     print(name, f'{len(data) / 1e6:.1f} MB, {len(small) / 1e6:.2f} MB zipped')
 
 # ── What its places are called (src/weat/places.ts) ──
@@ -1316,6 +1391,6 @@ def places(*folders):
 
 
 if __name__ == '__main__':
-    DO = {'fetch': fetch, 'calibrate': calibrate, 'make': make, 'block': block, 'places': places}
+    DO = {'fetch': fetch, 'calibrate': calibrate, 'checks': checks, 'make': make, 'block': block, 'places': places}
     if len(sys.argv) < 3 or sys.argv[1] not in DO: sys.exit(__doc__)
     DO[sys.argv[1]](*sys.argv[2:])

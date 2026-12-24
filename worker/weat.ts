@@ -12,7 +12,7 @@ import { newVariant } from 'quickjs-emscripten-core'
 
 import wasm from '../node_modules/@jitl/quickjs-ng-wasmfile-release-sync/dist/emscripten-module.wasm'
 import { isUserId } from '../src/shared/codes'
-import { placesOf, World, type Kept, type Player } from '../src/weat/game'
+import { placesOf, squaresKept, World, type Kept, type Player } from '../src/weat/game'
 import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
 import { isLand } from '../src/weat/grid'
@@ -71,7 +71,7 @@ export class WeatArea extends DurableObject<Env> {
       const land = (this.land = await landFrom(await ask(LAND_URL), ask))
       const last = (meta as { land?: string } | undefined)?.land
       // (Not here any more: the world begins again.)
-      const was = last && last !== `${land.id}+${RUIN}` ? await squaresOfLand(last, ask).catch(() => undefined) : undefined
+      const was = last && last !== `${land.id}+${RUIN}` ? await squaresOfLand(last, squaresKept(kept), ask).catch(() => undefined) : undefined
       // (What is carried over from the land it was, and what lies about, is put down on the parts it is on.)
       await land.parts?.round(placesOf(kept, !!was))
       this.world = new World(sandbox, land, kept, undefined, undefined, was)

@@ -246,6 +246,9 @@ export const placesOf = (kept: Kept, isCarried: boolean) =>
     return [{ x, z }]
   })
 
+/** The squares of the land that `placesOf` are in. */
+export const squaresKept = (kept: Kept) => placesOf(kept, true).flatMap(({ x, z }) => (isLand(x, z) ? [chunkOf(x, z)] : []))
+
 /** How far off one is put who cannot stand where they were (cells). */
 const NEAR_MOST = 12
 const OUTDOORS_MOST = 90

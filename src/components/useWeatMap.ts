@@ -49,6 +49,8 @@ const ROBOTS_R = 100
 /** The player's arrow, half its size, and where they last fell, all of it (px). */
 const ARROW_R_PX = 11
 const SKULL_PX = SKULL.length * SQUARE_PX
+/** Each part's own picture is shown from so many pixels of the screen to a metre on: before that, the one of all the land is as fine. */
+const OWN_PICTURES_FROM = 0.3
 /** The way they are led along: so wide, with a darker rim so wide on each side (px). */
 const ROUTE_PX = 5
 const ROUTE_RIM_PX = 1.5
@@ -122,16 +124,22 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
 }
 
 /** The land, and the way they are led along, on a canvas whose middle is its zero. */
-function drawLand(g: CanvasRenderingContext2D, play: Play, view: View, isSmooth: boolean) {
+function drawLand(g: CanvasRenderingContext2D, play: Play, view: View, dpr: number, isSmooth: boolean) {
   g.save()
   g.rotate(view.turn)
   g.scale(view.scale, view.scale)
   g.imageSmoothingEnabled = isSmooth
   g.imageSmoothingQuality = 'high'
-  for (const { x, z, canvas, picture } of play.mapSheets) {
+  // (From farther off the one picture of all the land does; nearer, each part's own, of those in sight.)
+  const whole = play.wholePicture
+  if (whole) g.drawImage(whole, LAND_FROM[0] - view.x, LAND_FROM[1] - view.z, LAND_TO[0] - LAND_FROM[0], LAND_TO[1] - LAND_FROM[1])
+  const far = Math.hypot(g.canvas.width, g.canvas.height) / 2 / (view.scale * dpr) + PART_SIZE * Math.SQRT1_2
+  play.mapSheets.forEach(({ x, z, canvas }, i) => {
+    if (Math.hypot(x + PART_SIZE / 2 - view.x, z + PART_SIZE / 2 - view.z) > far) return
+    const picture = view.scale * dpr > OWN_PICTURES_FROM ? play.partPicture(i) : null
     if (picture) g.drawImage(picture, x - view.x, z - view.z, PART_SIZE, PART_SIZE)
     if (canvas.width) g.drawImage(canvas, x - view.x, z - view.z)
-  }
+  })
   g.restore()
 }
 
@@ -155,7 +163,7 @@ function drawSmall(g: CanvasRenderingContext2D, play: Play, view: View, me: { x:
   const map = new SmallMap(g, size)
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, view.turn)
   map.begin()
-  drawLand(g, play, view, true)
+  drawLand(g, play, view, 1 / SQUARE_PX, true)
   map.dim()
   drawRoute(g, play, at)
   // Those near by, the first in rank where two would lie over each other; the player's home always, if only the way it lies.
@@ -180,7 +188,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   g.clearRect(0, 0, w, h)
   g.translate(w / 2, h / 2)
   // (Its cells are seen once they are large enough to be.)
-  drawLand(g, play, view, view.scale * dpr < 3)
+  drawLand(g, play, view, dpr, view.scale * dpr < 3)
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, view.turn)
 
   drawRoute(g, play, at)
