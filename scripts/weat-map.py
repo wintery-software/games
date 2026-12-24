@@ -1286,7 +1286,7 @@ def stairs(cells, m, floors, storey, rooms, x0, z0, nd, what, to_roof):
 # ── The file (src/weat/land.ts) ──
 
 # Lands a world may still be kept on: what its players made is carried over from them (src/weat/carry.ts).
-LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin', 'c499b5d18f8b.bin', 'ba9464432ff4.bin', 'f834b902785a.bin', '93b3a84cb150.bin', '6571f6351631.bin', '36dd4f383c06.bin']
+LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin', 'c499b5d18f8b.bin', 'ba9464432ff4.bin', 'f834b902785a.bin', '93b3a84cb150.bin', '6571f6351631.bin', '36dd4f383c06.bin', '9195c693ed20.bin']
 
 def cropped(cells, lines, meta, fine):
     """A part without the margin it was made with."""
