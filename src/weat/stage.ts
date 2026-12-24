@@ -18,6 +18,7 @@ import type { Bathing } from './bathing'
 import { BathModel, headOf } from './bathModel'
 import { buildingChunk, isCovered, TINT_MAX, type ChunkModel, type Crown, type Lamp, type Tones } from './chunk'
 import type { Door } from './doors'
+import { AimLine } from './aimLine'
 import { Effects } from './effects'
 import { Entrances } from './entrances'
 import { Fires } from './fires'
@@ -55,6 +56,7 @@ import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
+import { PLAYER_H } from './walk'
 import { ROOF_SINKS, ROOF_SINKS_PARS, Veil, veilIn, VEIL_PARS } from './veil'
 import { wreck } from './wreckModel'
 import { buildOf, isShared, LOOKS, zombieGeometry } from './zombieModel'
@@ -229,6 +231,8 @@ type Thing = { mesh: T.Mesh; box: T.Box3; hung?: { mesh: T.Mesh; side: Side } }
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
+  /** Where a shot of the player's own would go. */
+  readonly aimLine = new AimLine()
   /** The ways in that lead somewhere, lit. */
   private entrances: Entrances
   /** What burns, of the squares drawn and of those farther off; those near are chosen anew so often. */
@@ -393,7 +397,7 @@ export class Stage {
     this.sun.shadow.camera.near = 0
     this.mark.visible = false
     this.mark.renderOrder = 9
-    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.mark, this.effects.group, this.fires.group, this.entrances.group, this.sky.group, this.veil.caps)
+    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.mark, this.aimLine.group, this.effects.group, this.fires.group, this.entrances.group, this.sky.group, this.veil.caps)
 
     const target = (type: T.TextureDataType) => new T.WebGLRenderTarget(2, 2, { type, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
     this.target = target(T.HalfFloatType)
@@ -1223,6 +1227,7 @@ export class Stage {
     const rest = (k: number) => Math.round(k * this.scale) / this.dpr
     const over = this.scale / this.dpr
     this.canvas.style.transform = `translate(${rest(U - u) - over}px, ${-rest(V - v) - over}px)`
+    this.aimLine.move(dt, this.right, this.up, this.unit, this.room ? 1 : day)
     this.shine(at)
     this.leaves.move(slow, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
     const fog = this.post.uniforms
@@ -1510,6 +1515,11 @@ export class Stage {
     const v = new T.Vector3(x, y, z).project(this.camera)
     return { x: (v.x * 0.5 + 0.5) * this.css.w, y: (0.5 - v.y * 0.5) * this.css.h }
   }
+  /** One who stands there, on the page: their middle, how far over it their head is, and how long a metre is (px). */
+  bodyOnPage({ x, y, z }: Point) {
+    const at = this.toPage(x, y + PLAYER_H / 2, z)
+    return { ...at, head: at.y - this.toPage(x, y + PLAYER_H, z).y, metre: this.toPage(x + this.right.x, y + PLAYER_H / 2, z + this.right.z).x - at.x }
+  }
   /** The line of sight through a point of the page: from where it comes over the world, and its way. */
   ray(px: number, py: number) {
     const o = new T.Vector3((px / this.css.w) * 2 - 1, 1 - (py / this.css.h) * 2, 0).unproject(this.camera)
@@ -1636,6 +1646,7 @@ export class Stage {
     for (const m of [this.flat, ...Object.values(this.flats)]) m.dispose()
     this.veil.caps.geometry.dispose()
     this.veil.caps.material.dispose()
+    this.aimLine.dispose()
     this.leaves.end()
     this.lift.end()
     this.liftTarget.dispose()

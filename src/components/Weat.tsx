@@ -53,6 +53,7 @@ import { holdPreload } from '@/components/preload'
 import { prepareUiSound } from '@/components/uiSound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
+import { keepPage } from '@/shared/keepPage'
 import { refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
@@ -69,7 +70,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
-import { BAR, GROUND, LABEL, MARK, VALUE } from '@/weat/style'
+import { BAR, GROUND, LABEL, VALUE } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import { shadowsOf } from '@/weat/stage'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
@@ -155,7 +156,6 @@ function Game() {
   const red = useRef<HTMLDivElement>(null)
   const dark = useRef<HTMLDivElement>(null)
   const heart = useRef<HTMLSpanElement>(null)
-  const filling = useRef<HTMLDivElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
@@ -263,13 +263,6 @@ function Game() {
           stamina.current?.toggleAttribute('data-tired', isTired)
           stamina.current?.setAttribute('aria-valuenow', `${Math.round(+share)}`)
         },
-        reload: (s) => {
-          const el = filling.current
-          el?.getAnimations({ subtree: true }).forEach((a) => a.cancel())
-          if (!s || !el) return
-          el.animate([{ opacity: 1 }, { opacity: 1 }], { duration: s * 1000 })
-          el.firstElementChild!.animate([{ width: '0%' }, { width: '100%' }], { duration: s * 1000 })
-        },
         fell: (f) => {
           setFallen(f)
           setIsRising(false)
@@ -351,6 +344,9 @@ function Game() {
     play.hold(ASK_MOST_MS)
     void ask()
   }, [play, ask, shown.isReady, shown.isNew])
+
+  // In the world, the page is not left by a key pressed by accident.
+  useEffect(() => (isLoading ? undefined : keepPage()), [isLoading])
 
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
@@ -553,9 +549,6 @@ function Game() {
           {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
           {handName}
         </span>
-        <div ref={filling} role="status" aria-label="装填" className={cn(MARK, GROUND, 'pointer-events-none absolute h-1.5 w-24 overflow-hidden opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : `bottom-full mb-9 ${OVER_BAR}`)}>
-          <div className="h-full w-0 bg-highlight" />
-        </div>
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
           <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-destructive" share={shown.own.health / healthMost(shown.own).value} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" value={`${shown.own.health} / ${healthMost(shown.own).value}`} facts={healthFacts(shown.own.effects)} />}>
             <div className={cn(FILL, 'bg-health-lost transition-[width] delay-300 duration-500 ease-out')} />

@@ -234,7 +234,7 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
           <Row name="体力消耗" value={`${+(swingCost(weapon) * eased.value).toFixed(2)}`} tone={toneOf(2 - eased.value)} facts={shares(eased.parts)} />
         </Rows>
       )}
-      {isArmed && <AffixList affixes={pack[hand]!.affixes} is={gun ? 'gun' : 'weapon'} stack={pack[hand]!} className="grid-cols-1!" />}
+      {isArmed && <AffixList affixes={pack[hand]!.affixes} stack={pack[hand]!} className="grid-cols-1!" />}
     </div>
   )
 }
