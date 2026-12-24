@@ -22,12 +22,13 @@ export default {
   /** What the alliance asks of everyone together (alliance.ts): each goal, and its stages. */
   alliance: {
     title: '联盟目标',
-    goal: { power: '恢复供电', comms: '恢复通信', training: '训练模型' },
+    goal: { power: '恢复供电', comms: '恢复通信', network: '恢复网络', training: '训练模型' },
     stage: '阶段 <v>{stage} / {n}</v>',
     /** What the next stage brings: the zones lit, how far one is heard, how far the model is. */
     lights: '点亮路灯',
     chat: '附近频道距离',
     metres: '{n} 米',
+    most: '每日贡献上限',
     model: '模型',
     train: '训练阶段',
     step: { '1': '数据采集', '2': '数据清洗', '3': '预训练', '4': '微调', '5': '评估' },
@@ -36,8 +37,8 @@ export default {
     today: '今日贡献',
     points: '贡献 +{n}',
     /** In the city's channel. */
-    done: { power: '供电第 {stage} 阶段已完成，路灯已点亮：{zones}', comms: '通信第 {stage} 阶段已完成，附近频道距离增至 {metres} 米', training: '{model} 已完成{step}' },
-    new: { target: '联盟公告：“{goal}”的目标已调整', points: '联盟公告：任务贡献已调整', daily: '联盟公告：每日贡献上限调整为 {n}', comms: '联盟公告：通信每阶段的附近频道距离调整为 {n} 米', model: '联盟公告：模型更名为 {name}' },
+    done: { power: '供电第 {stage} 阶段已完成，路灯已点亮：{zones}', comms: '通信第 {stage} 阶段已完成，附近频道距离增至 {metres} 米', network: '网络第 {stage} 阶段已完成，每日贡献上限增至 {n}', training: '{model} 已完成{step}' },
+    new: { target: '联盟公告：“{goal}”的目标已调整', points: '联盟公告：任务贡献已调整', daily: '联盟公告：每日贡献上限调整为 {n}', comms: '联盟公告：通信每阶段的附近频道距离调整为 {n} 米', network: '联盟公告：网络每阶段增加的每日贡献上限调整为 {n}', model: '联盟公告：模型更名为 {name}' },
   },
   /** All the player is on. */
   journal: { title: '任务日志', none: '暂无任务', goal: '目的地', progress: '进度', pay: '报酬', mark: '标记目的地' },

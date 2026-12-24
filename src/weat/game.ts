@@ -8,7 +8,7 @@
 import { said, type Key, type Said, type SaidArgs } from '../i18n/keys'
 import { lacking, machineOf, NO_ROOM, NOBODY_NAME, SHEEP_NAME, STOPPED, tooLong, tooMany } from './stoneWords'
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
-import { allianceChanges, type Contribution, contributionKey, type Gave, gaveMore, GOAL_IDS, type GoalId, type GoalPoints, type Goals, nearR, NO_POINTS, stageAt, stageSaid } from './alliance'
+import { allianceChanges, type Contribution, contributionKey, dailyMost, type Gave, gaveMore, GOAL_IDS, type GoalId, type GoalPoints, type Goals, nearR, NO_POINTS, stageAt, stageSaid } from './alliance'
 import { biteOf, EFFECT_KINDS, effectOf, give, isBiteDue, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans } from './effectKinds'
 import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type GearKind, type Pack, type Stack } from './gear'
 import { isGender, otherGender, type Gender } from './gender'
@@ -460,6 +460,7 @@ export class World {
       ownNew: (p) => this.ownNew(p),
       earn: (p, coins) => this.earn(p, coins),
       contribute: (p, goal, points) => this.contribute(p, goal, points),
+      dailyMost: () => this.dailyMost,
       mark: (p, at) => this.mark(p, at),
       tellStamina: (p) => this.tellStamina(p),
       strain: (p, n) => {
@@ -1031,6 +1032,9 @@ export class World {
     if (JSON.stringify(this.goals) !== was) this.news.push({ t: 'goals', goals: this.goals })
     this.stagesNew()
   }
+  private get dailyMost() {
+    return dailyMost(this.stages?.network ?? 0)
+  }
   /** Tells everyone of each stage that has been done since the last time. */
   private stagesNew() {
     const { goalPoints: points, stages: was } = this
@@ -1191,6 +1195,7 @@ export class World {
       ownNew: () => this.ownNew(p),
       earn: (coins) => this.earn(p, coins),
       contribute: (goal, points) => this.contribute(p, goal, points),
+      dailyMost: this.dailyMost,
       mark: (at) => this.mark(p, at),
       tellStamina: () => this.tellStamina(p),
       strain: () => {},

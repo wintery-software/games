@@ -8,7 +8,7 @@ import { onLocale, t, textOf } from '@/i18n'
 import { keptAside } from './aside'
 import { groundOf } from './fine'
 import { BACK_FROM, goneFar, pushOf, within } from './farLook'
-import { type Goals, NO_POINTS, poweredAt, stageAt } from './alliance'
+import { dailyMost, type Goals, NO_POINTS, poweredAt, stageAt } from './alliance'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { CAR_HEALTH, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
@@ -1814,6 +1814,10 @@ export class Play {
   }
   /** What the shops' doors and signs are drawn by: whether each is open, and the name it was given. */
   /** The street lamps burn where there is power again. */
+  /** How many points one may add to the alliance's goals in a day now. */
+  get dailyMost() {
+    return dailyMost(stageAt('network', this.goals.points.network).stage)
+  }
   private turnLamps() {
     this.stage.powered = poweredAt(stageAt('power', this.goals.points.power).stage)
   }

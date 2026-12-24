@@ -20,7 +20,7 @@ function takeOut(pack: Pack, kind: GearKind, n: number, now: number) {
 /** `take`: one of those asked for there, by its id; `isDone`: theirs handed in. (To an engineer, what they may add that day at the most.) */
 export const errandAct: Act = (p, { take, isDone }, host) => {
   const giver = giverOf(host.place.id, host.fixture)
-  const left = host.fixture.engineer ? leftToday(p.gave, host.now) : Infinity
+  const left = host.fixture.engineer ? leftToday(p.gave, host.now, host.dailyMost) : Infinity
   const { errand } = p
   if (errand) {
     if (isDone !== true || !isDue(errand, giver, p.pack, host.now)) return

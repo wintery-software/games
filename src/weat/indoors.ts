@@ -71,6 +71,7 @@ type Host = {
   ownNew: (p: Here) => void
   earn: (p: Here, coins: number) => void
   contribute: (p: Here, goal: GoalId, points: number) => void
+  dailyMost: () => number
   mark: (p: Here, at: { x: number; z: number } | null) => void
   tellStamina: (p: Here) => void
   strain: (p: Here, n: number) => void
@@ -319,6 +320,7 @@ export class Indoors {
       ownNew: () => (settled(), host.ownNew(p)),
       earn: (coins) => host.earn(p, coins),
       contribute: (goal, points) => host.contribute(p, goal, points),
+      dailyMost: host.dailyMost(),
       mark: (at) => host.mark(p, at),
       tellStamina: () => host.tellStamina(p),
       strain: (n) => host.strain(p, n),
@@ -334,7 +336,7 @@ export class Indoors {
   /** Whoever is there says something to them, if anyone is: heard by all in the room. `isTold`: it is there to be read, too. */
   private talks(p: Here, fixture: Fixture, place: Pick<Place, 'id'>, mood: Mood, isTold = false) {
     if (!fixture.giver || !p.inside) return
-    const said = isTold && mood !== 'refuses' ? talkSaid(giverOf(place.id, fixture), p.id, { ...p, errand: p.errand ?? null, job: p.job ?? null }, this.host.now()) : undefined
+    const said = isTold && mood !== 'refuses' ? talkSaid(giverOf(place.id, fixture), p.id, { ...p, errand: p.errand ?? null, job: p.job ?? null }, this.host.now(), this.host.dailyMost()) : undefined
     this.host.tell({ t: 'talks', slot: p.inside.slot, fixture: fixture.id, to: p.id, mood: mood === 'greets' && said === 'weat.talk.asks' ? 'asks' : mood, said })
   }
 }

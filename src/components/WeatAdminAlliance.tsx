@@ -30,8 +30,9 @@ const RATES = {
   'alliance/scout': { from: 0, to: 100, step: 1 },
   'alliance/dailyMost': { from: 0, to: 1000, step: 10 },
   'alliance/chatMetres': { from: 0, to: 1000, step: 50 },
+  'alliance/networkMost': { from: 0, to: 200, step: 5 },
 } satisfies Partial<Record<AllianceItem, Range>>
-const COLOURS: Record<GoalId, string> = { power: 'var(--goal-power)', comms: 'var(--goal-comms)', training: 'var(--goal-training)' }
+const COLOURS: Record<GoalId, string> = { power: 'var(--goal-power)', comms: 'var(--goal-comms)', network: 'var(--goal-network)', training: 'var(--goal-training)' }
 const CONFIG = Object.fromEntries(GOAL_IDS.map((goal) => [goal, { label: GOAL_NAMES[goal], color: COLOURS[goal] }])) satisfies ChartConfig
 
 const told = (n: number) => n.toLocaleString('zh-CN')
@@ -68,7 +69,7 @@ function Alliance({ isOpen }: { isOpen: boolean }) {
           </span>
         </Figure>
       </Figures>
-      <div className="grid items-start gap-4 lg:gap-6 xl:grid-cols-3">
+      <div className="grid items-start gap-4 md:grid-cols-2 lg:gap-6 2xl:grid-cols-4">
         {GOAL_IDS.map((goal) => (
           <GoalPart key={goal} goal={goal} points={kept.points[goal]} />
         ))}
@@ -122,7 +123,7 @@ function GoalPart({ goal, points }: { goal: GoalId; points: number }) {
           const [what, to] = comes(goal, i)
           const name = `第 ${i + 1} 阶段`
           return (
-            <Row key={i} name={name} tells={<span className="text-sm text-muted-foreground">{goal === 'comms' ? `${what} ${to}` : to}</span>}>
+            <Row key={i} name={name} tells={<span className="text-sm text-muted-foreground">{goal === 'comms' || goal === 'network' ? `${what} ${to}` : to}</span>}>
               <ValueButton place={EVERYWHERE} item={stageItem(goal, i + 1)} name={`${GOAL_NAMES[goal]}${name}`} range={STAGE_RANGE} />
             </Row>
           )

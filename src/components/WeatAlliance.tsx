@@ -15,6 +15,7 @@ export function comes(goal: GoalId, stage: number): readonly [what: string, to: 
   const next = Math.min(stage + 1, GOALS[goal])
   if (goal === 'power') return [t('weat.alliance.lights'), POWERED[next - 1].map((id) => zoneOf(id).name).join(' / ')]
   if (goal === 'comms') return [t('weat.alliance.chat'), t('weat.alliance.metres', { n: nearR(next) })]
+  if (goal === 'network') return [t('weat.alliance.most'), `${dailyMost(next)}`]
   return [t('weat.alliance.train'), t(`weat.alliance.step.${STEPS[next - 1]}`)]
 }
 
@@ -49,7 +50,7 @@ export function Goal({ goal, own, play }: { goal: GoalId; own: Own; play: Play }
             <dd className={cn(VALUE, WHOLE)}>{play.goals.model}</dd>
           </>
         )}
-        {(!isFinished || goal === 'comms') && (
+        {(!isFinished || goal === 'comms' || goal === 'network') && (
           <>
             <dt>{what}</dt>
             <dd className={cn(VALUE, WHOLE)}>{to}</dd>
@@ -63,11 +64,11 @@ export function Goal({ goal, own, play }: { goal: GoalId; own: Own; play: Play }
 }
 
 /** How much of what they may add in a day they have added. */
-export const Today = ({ own, now }: { own: Own; now: number }) => (
+export const Today = ({ own, play, now }: { own: Own; play: Play; now: number }) => (
   <span className={cn(BODY, WORDS, 'shrink-0 whitespace-nowrap tabular-nums')}>
     {t('weat.alliance.today')}{' '}
     <span className={VALUE}>
-      {todayOf(own.gave, now)} / {dailyMost()}
+      {todayOf(own.gave, now)} / {play.dailyMost}
     </span>
   </span>
 )
@@ -81,7 +82,7 @@ export function Goals({ own, play, now }: { own: Own; play: Play; now: number })
     <section aria-label={t('weat.alliance.title')} className="border-border flex flex-col gap-4 border-t pt-4">
       <div className="flex items-baseline justify-between gap-3">
         <h3 className={NAME}>{t('weat.alliance.title')}</h3>
-        <Today own={own} now={now} />
+        <Today own={own} play={play} now={now} />
       </div>
       {GOAL_IDS.map((goal) => (
         <Goal key={goal} goal={goal} own={own} play={play} />

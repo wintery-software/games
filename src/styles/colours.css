@@ -64,8 +64,9 @@
   --word-edge: #0f172a;
 
   /* The alliance's goals, each by itself in a chart. */
-  --goal-power: #e76624;
+  --goal-power: #d28e05;
   --goal-comms: #338ced;
+  --goal-network: #e76624;
   --goal-training: #00a888;
 
   --channel-team: var(--color-sky-300);

@@ -19,7 +19,7 @@ export const DAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周
 const hours = (day: number): EconomyField => ({ name: DAY_NAMES[day], unit: '', min: 0, max: hoursNumber({ from: 24 * 60 - 1, to: 24 * 60 }), isWhole: true, isHours: true, mayOwn: true })
 const points = (name: string, most = 100_000): EconomyField => ({ name, unit: '点', min: 1, max: most, isWhole: true })
 /** What the alliance's goals are called on the admin page. */
-export const GOAL_NAMES = { power: '供电', comms: '通信', training: '训练' } as const
+export const GOAL_NAMES = { power: '供电', comms: '通信', network: '网络', training: '训练' } as const
 const FIELDS: Record<Term | Hour | Pay | Fee | AllianceItem, EconomyField> = {
   'shop/priceRate': { name: '售价系数', unit: '倍', min: 0.01, max: 100, mayOwn: true },
   'shop/stockRate': { name: '进货系数', unit: '倍', min: 0, max: 100 },
@@ -45,12 +45,13 @@ const FIELDS: Record<Term | Hour | Pay | Fee | AllianceItem, EconomyField> = {
   'fee/health': coins('恢复 1 点血量'),
   'fee/surgery': coins('性别重置手术'),
   'fee/point': coins('重置 1 点属性'),
-  ...(Object.fromEntries(GOAL_IDS.flatMap((goal) => Array.from({ length: GOALS[goal] }, (_, i) => [stageItem(goal, i + 1), points(`${GOAL_NAMES[goal]}：第 ${i + 1} 阶段`)]))) as Record<Exclude<AllianceItem, 'alliance/gather' | 'alliance/clear' | 'alliance/scout' | 'alliance/dailyMost' | 'alliance/chatMetres'>, EconomyField>),
+  ...(Object.fromEntries(GOAL_IDS.flatMap((goal) => Array.from({ length: GOALS[goal] }, (_, i) => [stageItem(goal, i + 1), points(`${GOAL_NAMES[goal]}：第 ${i + 1} 阶段`)]))) as Record<Exclude<AllianceItem, 'alliance/gather' | 'alliance/clear' | 'alliance/scout' | 'alliance/dailyMost' | 'alliance/chatMetres' | 'alliance/networkMost'>, EconomyField>),
   'alliance/gather': points('交付物资', 1000),
   'alliance/clear': points('清剿', 1000),
   'alliance/scout': points('侦察', 1000),
   'alliance/dailyMost': points('每人每日贡献上限'),
   'alliance/chatMetres': { name: '通信每阶段增加的附近频道距离', unit: '米', min: 0, max: 5000, isWhole: true },
+  'alliance/networkMost': { name: '网络每阶段增加的每日贡献上限', unit: '点', min: 0, max: 100_000, isWhole: true },
 }
 
 /** Everywhere there is something to set, and what there. (What no shop sells has its price too: so much is it worth to one that takes it.) */

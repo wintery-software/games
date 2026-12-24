@@ -30,6 +30,8 @@ export type ActHost = {
   earn: (coins: number) => void
   /** They have added so many points to one of the alliance's goals (alliance.ts). */
   contribute: (goal: GoalId, points: number) => void
+  /** How many points one may add in a day now (alliance.ts). */
+  dailyMost: number
   mark: (at: { x: number; z: number } | null) => void
   tellStamina: () => void
   /** So much of their stamina is spent at once. */

@@ -1,5 +1,5 @@
 // What stands in the alliance's command tent (rooms/sites.ts `alliance`): each a model of its real size (m), its foot on
-// the floor under its middle and its front to +z, `w` wide and `d` deep. And its three engineers, before what is theirs.
+// the floor under its middle and its front to +z, `w` wide and `d` deep. And its four engineers, before what is theirs.
 
 import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
@@ -51,7 +51,7 @@ const person = (b: Builder, { skin, hair, top, trousers, boots, more }: Looks) =
 }
 
 export const ALLIANCE: Record<string, Make> = {
-  // ── The three of them ──
+  // ── The four of them ──
   // In a helmet and a bright vest, with the readings on a board.
   'engineer-power': (b) =>
     person(b, { skin: '#c98f66', hair: '#241d1a', top: '#3c4a5a', trousers: '#4d4634', boots: '#7a5b3a', more: (b) => {
@@ -76,6 +76,18 @@ export const ALLIANCE: Record<string, Make> = {
       box(b, 0.05, 0.03, 0.012, CYAN, -0.09, 1.31, 0.107)
       box(b, 0.075, 0.2, 0.05, DARK, -0.115, 1.06, 0.3)
       box(b, 0.014, 0.18, 0.014, DARK, -0.14, 1.26, 0.3)
+    } }),
+  // A cap, short sleeves over long ones, a coil of cable at the shoulder and a tester in the hands.
+  'engineer-network': (b) =>
+    person(b, { skin: '#a8734d', hair: '#1c1815', top: '#2f4a63', trousers: '#3b3f45', boots: '#4a3b2c', more: (b) => {
+      box(b, 0.2, 0.08, 0.22, '#8c3f34', 0, 1.65, 0)
+      box(b, 0.17, 0.02, 0.12, '#8c3f34', 0, 1.65, 0.15)
+      box(b, 0.36, 0.2, 0.225, '#46688a', 0, 1.2, 0)
+      box(b, 0.34, 0.05, 0.22, '#2a221b', 0, 0.96, 0)
+      const round = (i: number) => [0.08 + Math.cos((i * Math.PI) / 4) * 0.1, 1.22 + Math.sin((i * Math.PI) / 4) * 0.13, 0.13] as const
+      for (let i = 0; i < 8; i++) b.beam([...round(i)], [...round(i + 1)], 0.035, CABLES[2])
+      box(b, 0.2, 0.05, 0.15, '#d9b23a', 0, 1.1, 0.32)
+      lit(b, 0.12, 0.05, CYAN, 0, 1.15, 0.4)
     } }),
   // Glasses, a grey jumper under a pale coat, and a computer on the arm.
   'engineer-training': (b) =>
@@ -168,6 +180,25 @@ export const ALLIANCE: Record<string, Make> = {
     box(b, 0.5, 0.02, 0.36, '#6f8a4a', -0.02, 0.874, 1.06)
     for (const [x, z, c] of [[0.1, 1.05, CYAN], [-0.1, 1.12, CYAN], [2.45, -0.5, RED], [2.3, 0.3, RED], [-1.55, -1.1, RED], [1.0, -1.15, RED], [-0.8, 0.7, CYAN]] as const) (b.part('cone', c, x, 0.99, z, 0.045, 0.2, 0.045, 0, 0, 0, 0.3, 0))
     b.part('box', PAPER, -2.3, 0.88, 1.02, 0.5, 0.012, 0.34, 0, 0.2), box(b, 0.3, 0.05, 0.2, DARK, 2.2, 0.87, 1.04, -0.3)
+  },
+  // ── What links it to the network ──
+  // Switches in an open frame, and beside them a dish on its three legs.
+  uplink: (b, w, d) => {
+    const at = -w / 2 + 0.55
+    for (const s of [-1, 1]) box(b, 0.06, 1.8, 0.5, STEEL_DARK, at + s * 0.42, 0, -0.1)
+    for (let n = 0; n < 7; n++) {
+      const y = 0.16 + n * 0.23
+      box(b, 0.78, 0.17, 0.46, n % 3 === 1 ? '#3d5a74' : '#2b3138', at, y, -0.1)
+      for (let k = 0; k < 8; k++) lit(b, 0.04, 0.03, b.rnd() < 0.75 ? GREEN : AMBER, at - 0.31 + k * 0.088, y + 0.11, 0.137, 1)
+      if (n < 6) b.beam([at - 0.3 + n * 0.1, y + 0.04, 0.14], [at - 0.2 + n * 0.08, y + 0.27, 0.14], 0.025, b.pick(CABLES))
+    }
+    const [x, y] = [w / 2 - 0.85, 1.35]
+    for (const [dx, dz] of [[-0.45, 0.25], [0.45, 0.25], [0, -0.35]]) b.beam([x, y - 0.3, -0.05], [x + dx, 0, dz * d], 0.05, STEEL)
+    b.part('tube', '#c9cec9', x, y, 0, 1.25, 0.05, 1.25, 1.15)
+    b.part('tube', '#aab1ae', x, y + 0.02, 0.05, 0.95, 0.02, 0.95, 1.15)
+    b.beam([x, y - 0.5, 0.18], [x, y + 0.12, 0.45], 0.035, STEEL_DARK)
+    box(b, 0.12, 0.12, 0.12, DARK, x, y + 0.08, 0.42)
+    b.beam([x, y - 0.35, -0.05], [at + 0.4, 0.05, -0.1], 0.04, CABLES[0])
   },
   mapBoard: (b, w, d) => {
     for (const x of [-1, 1]) (b.beam([x * (w / 2 - 0.25), 0, d / 2 - 0.15], [x * (w / 2 - 0.3), 2, -0.1], 0.06, WOOD_DARK), b.beam([x * (w / 2 - 0.25), 0, -d / 2 + 0.1], [x * (w / 2 - 0.3), 1.8, -0.1], 0.05, WOOD_DARK))

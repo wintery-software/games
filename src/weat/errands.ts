@@ -59,6 +59,7 @@ export const GIVER_IDS = Object.keys(GIVERS)
 const ENGINEERS: Record<GoalId, Giver> = {
   power: { goods: [['cable', 3], ['battery', 2]], spots: NEAR_GATEWAY, to: [] },
   comms: { goods: [['circuitBoard', 2], ['cable', 3]], spots: NEAR_GATEWAY, to: [] },
+  network: { goods: [['circuitBoard', 3], ['cable', 4]], spots: NEAR_GATEWAY, to: [] },
   training: { goods: [['gpu', 1], ['circuitBoard', 2]], spots: NEAR_GATEWAY, to: [] },
 }
 /** The place someone who gives them is at. */

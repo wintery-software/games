@@ -1,11 +1,11 @@
-// What the alliance asks of everyone together (the user, 2026-12-24): to bring back the power and the links, and to train an
-// open model to stand against The Creator. Three engineers give out the errands of it (errands.ts), which bring in no
+// What the alliance asks of everyone together (the user, 2026-12-24): to bring back the power, the links and the network, and to
+// train an open model to stand against The Creator. Four engineers give out the errands of it (errands.ts), which bring in no
 // coins but points for their goal; a goal has stages, each of so many points from all players together. How many, and
 // how many a player may add in a day, is in the database with the economy's numbers (economy.ts); so is what each has
 // added (worker/weatAlliance.ts), and the server and every page are told how far it has come.
 //
 // What each stage does: the street lamps of some more zones burn by night (POWERED); what is said near by is heard
-// farther off (`nearR`); and the model has come one step further, which is only told.
+// farther off (`nearR`); each player may add more in a day (`dailyMost`); and the model has come one step further, which is only told.
 
 import { said, type Said } from '../i18n/keys'
 import { type AllianceItem, type Economy, EVERYWHERE, valueOf } from './economy'
@@ -14,7 +14,7 @@ import { dateAt } from './sun'
 import { type ZoneId, zoneOf } from './zones'
 
 /** Each goal, and how many stages it has. */
-export const GOALS = { power: 5, comms: 4, training: 5 } as const
+export const GOALS = { power: 5, comms: 4, network: 4, training: 5 } as const
 export type GoalId = keyof typeof GOALS
 export const GOAL_IDS = Object.keys(GOALS) as GoalId[]
 export const isGoal = (id: string): id is GoalId => Object.hasOwn(GOALS, id)
@@ -22,7 +22,7 @@ export const isGoal = (id: string): id is GoalId => Object.hasOwn(GOALS, id)
 export type GoalPoints = Record<GoalId, number>
 /** How far it all has come: the points of each goal; and what the model is called. */
 export type Goals = { points: GoalPoints; model: string }
-export const NO_POINTS: GoalPoints = { power: 0, comms: 0, training: 0 }
+export const NO_POINTS: GoalPoints = { power: 0, comms: 0, network: 0, training: 0 }
 
 export const stageItem = (goal: GoalId, stage: number) => `alliance/${goal}/${stage}` as AllianceItem
 /** So many points each stage of a goal takes. (Not told of yet, none is ever done.) */
@@ -58,9 +58,11 @@ export type ByGoal = Partial<GoalPoints>
 /** What a player has added: on that day (by the clocks there), and in all. */
 export type Gave = { day: string; today: ByGoal; all: ByGoal }
 const sum = (by: ByGoal) => GOAL_IDS.reduce((n, goal) => n + (by[goal] ?? 0), 0)
-export const dailyMost = () => valueOf('alliance/dailyMost') ?? 0
+/** How many points one may add in a day, with so many stages of the network. */
+export const dailyMost = (stage: number) => (valueOf('alliance/dailyMost') ?? 0) + stage * (valueOf('alliance/networkMost') ?? 0)
 export const todayOf = (gave: Gave | undefined, now: number) => (gave?.day === dateAt(now) ? sum(gave.today) : 0)
-export const leftToday = (gave: Gave | undefined, now: number) => Math.max(0, dailyMost() - todayOf(gave, now))
+/** `most`: as many as they may (`dailyMost`). */
+export const leftToday = (gave: Gave | undefined, now: number, most: number) => Math.max(0, most - todayOf(gave, now))
 export function gaveMore(gave: Gave | undefined, goal: GoalId, points: number, now: number): Gave {
   const day = dateAt(now)
   const [today, all] = [gave?.day === day ? gave.today : {}, gave?.all ?? {}]
@@ -88,6 +90,7 @@ export const STEPS = ['1', '2', '3', '4', '5'] as const
 export function stageSaid(goal: GoalId, stage: number, model: string): Said {
   if (goal === 'power') return said('weat.alliance.done.power', { stage, zones: POWERED[stage - 1].map((id) => zoneOf(id).name).join(' / ') })
   if (goal === 'comms') return said('weat.alliance.done.comms', { stage, metres: nearR(stage) })
+  if (goal === 'network') return said('weat.alliance.done.network', { stage, n: dailyMost(stage) })
   return said('weat.alliance.done.training', { model, step: said(`weat.alliance.step.${STEPS[stage - 1]}`) })
 }
 /** What an admin has changed of it, from one economy to the next. */
@@ -98,6 +101,7 @@ export function allianceChanges(was: Economy, now: Economy): Said[] {
     ...GOAL_IDS.filter((goal) => stagesOf(goal).some((_, i) => isNew(stageItem(goal, i + 1)))).map((goal) => said('weat.alliance.new.target', { goal: said(`weat.alliance.goal.${goal}`) })),
     ...((['alliance/gather', 'alliance/clear', 'alliance/scout'] as const).some(isNew) ? [said('weat.alliance.new.points')] : []),
     ...(isNew('alliance/dailyMost') ? [said('weat.alliance.new.daily', { n: b['alliance/dailyMost'] })] : []),
+    ...(isNew('alliance/networkMost') ? [said('weat.alliance.new.network', { n: b['alliance/networkMost'] })] : []),
     ...(isNew('alliance/chatMetres') ? [said('weat.alliance.new.comms', { n: b['alliance/chatMetres'] })] : []),
   ]
 }

@@ -19,7 +19,7 @@ import { VILLAGE } from './weatVillage'
 
 const NOW = Date.UTC(2026, 11, 24, 20)
 const DAY = 24 * 3600_000
-const NONE = { power: 0, comms: 0, training: 0 }
+const NONE = { power: 0, comms: 0, network: 0, training: 0 }
 const EVERY = GOAL_IDS.flatMap((goal) => ['a', 'b', 'c', 'd'].flatMap((id) => [0, 1, 2, 3, 4, 5].flatMap((i) => offersOf(giverOf(ALLIANCE_ID, { engineer: goal }), id, roundOf(NOW) + i))))
 
 describe('how far a goal is', () => {
@@ -64,7 +64,7 @@ function withEngineer(goal: (typeof GOAL_IDS)[number] = 'power', kept?: Record<s
   w.setEconomy(ECONOMY)
   const p = w.join('a', 'A')
   const no: string[] = []
-  const host = () => ({ now: time.now, place: placeOfId(ALLIANCE_ID)!, fixture: { engineer: goal }, no: (t: string) => no.push(t), mark: () => {}, earn: (n: number) => (p.coins += n), packNew: () => {}, ownNew: () => {}, contribute: (g: typeof goal, n: number) => (w as unknown as { contribute: (...a: unknown[]) => void }).contribute(p, g, n) }) as never
+  const host = () => ({ now: time.now, place: placeOfId(ALLIANCE_ID)!, fixture: { engineer: goal }, no: (t: string) => no.push(t), mark: () => {}, earn: (n: number) => (p.coins += n), packNew: () => {}, ownNew: () => {}, dailyMost: (w as unknown as { dailyMost: number }).dailyMost, contribute: (g: typeof goal, n: number) => (w as unknown as { contribute: (...a: unknown[]) => void }).contribute(p, g, n) }) as never
   const giver = giverOf(ALLIANCE_ID, { engineer: goal })
   return { w, p, no, time, giver, ask: (what: Record<string, unknown>) => errandAct(p, what, host()) }
 }
@@ -86,11 +86,11 @@ describe('with an engineer', () => {
   test('so much a day, whatever the goals, and again the next', () => {
     const time = { now: NOW }
     const { p, no, giver, ask } = withEngineer('comms', undefined, time)
-    p.gave = { day: dateAt(NOW), today: { power: dailyMost() - 1 }, all: { power: 500 } }
+    p.gave = { day: dateAt(NOW), today: { power: dailyMost(0) - 1 }, all: { power: 500 } }
     const scout = { ...EVERY.find((o) => o.is === 'scout' && o.giver === giver)! } as Errand
     p.errand = { ...scout, done: scout.n }
     ask({ isDone: true })
-    expect(p.gave.today).toEqual({ power: dailyMost() - 1, comms: 1 })
+    expect(p.gave.today).toEqual({ power: dailyMost(0) - 1, comms: 1 })
     const [offer] = openOffers(giver, p.id, p.errandsTaken, roundOf(NOW))
     ask({ take: offer.id })
     expect([p.errand, no]).toEqual([null, ['weat.no.gaveAll']])
@@ -101,6 +101,18 @@ describe('with an engineer', () => {
     time.now += DAY
     ask({ isDone: true })
     expect(p.gave).toEqual({ day: dateAt(NOW + DAY), today: { comms: scout.points }, all: { power: 500, comms: 1 + scout.points! } })
+  })
+  test('may have more added in a day with each stage of the network', () => {
+    const { w, p, giver, ask } = withEngineer('network')
+    p.gave = { day: dateAt(NOW), today: { power: dailyMost(0) }, all: { power: 500 } }
+    const scout = EVERY.find((o) => o.is === 'scout' && o.giver === giver)! as Errand
+    p.errand = { ...scout, done: scout.n }
+    ask({ isDone: true })
+    expect(p.errand).toBeTruthy()
+    w.setGoals({ points: { ...NONE, network: stagesOf('network')[0] }, model: 'M' })
+    expect(dailyMost(1)).toBeGreaterThan(dailyMost(0))
+    ask({ isDone: true })
+    expect([p.errand, p.gave.today.network]).toEqual([null, scout.points])
   })
   test('the way there leads to the centre', () => {
     const { p, giver } = withEngineer()

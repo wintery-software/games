@@ -24,6 +24,7 @@ const VOICES: Record<string, Voice> = {
   // (The alliance's engineers: alliance.ts.)
   power: { high: 0.92, pace: 0.96, lilt: 0.9 },
   comms: { high: 1.52, pace: 1.12, lilt: 1.1 },
+  network: { high: 1, pace: 1.14, lilt: 1.12 },
   training: { high: 1.14, pace: 1.06, lilt: 0.95 },
 }
 /** Of anyone else a man's voice is somewhere in here, and a woman's. */

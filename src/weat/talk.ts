@@ -10,16 +10,16 @@ export type TalkKey = 'weat.talk.asks' | 'weat.talk.waits' | 'weat.talk.none' | 
 type Talker = Pick<Own, 'errand' | 'errandsTaken' | 'job' | 'work' | 'gave'>
 
 /** Whether they have added all they may to the alliance's goals that day, and it is one of its engineers. */
-const isOver = (giver: string, { gave }: Talker, now: number) => isGoal(giver) && !leftToday(gave, now)
-/** What there is to take now, of who gives them out there (errands.ts `giverOf`). */
-export function askedAt(giver: string, id: string, p: Talker, now: number) {
+const isOver = (giver: string, { gave }: Talker, now: number, most: number) => isGoal(giver) && !leftToday(gave, now, most)
+/** What there is to take now, of who gives them out there (errands.ts `giverOf`); `most`: so many points one may add in a day (alliance.ts `dailyMost`). */
+export function askedAt(giver: string, id: string, p: Talker, now: number, most: number) {
   const { errand, errandsTaken, job, work } = p
-  const offers = errand || isOver(giver, p, now) ? [] : openOffers(giver, id, errandsTaken, roundOf(now))
+  const offers = errand || isOver(giver, p, now, most) ? [] : openOffers(giver, id, errandsTaken, roundOf(now))
   const isWork = !job && !isGoal(giver) && hasWork(giver) && isWorkLeft(work, now)
   return { offers, isWork, isAsked: isWork || offers.length > 0 }
 }
 /** They ask for something; or wait for what the player is on; or there is nothing. */
-export function talkSaid(giver: string, id: string, p: Talker, now: number): TalkKey {
-  if (askedAt(giver, id, p, now).isAsked) return 'weat.talk.asks'
-  return isOver(giver, p, now) ? 'weat.talk.gaveAll' : p.errand || p.job ? 'weat.talk.waits' : 'weat.talk.none'
+export function talkSaid(giver: string, id: string, p: Talker, now: number, most: number): TalkKey {
+  if (askedAt(giver, id, p, now, most).isAsked) return 'weat.talk.asks'
+  return isOver(giver, p, now, most) ? 'weat.talk.gaveAll' : p.errand || p.job ? 'weat.talk.waits' : 'weat.talk.none'
 }

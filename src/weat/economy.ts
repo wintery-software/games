@@ -16,12 +16,13 @@ export type Pay = (typeof PAYS)[number]
 /** What a doctor asks (medical.ts), for each effect they treat, for each point of health, and for the surgery; and what it takes to have a point back of those put on an attribute (attributes.ts). */
 export const FEES = ['fee/bleeding', 'fee/poison', 'fee/infection', 'fee/fracture', 'fee/trauma', 'fee/nerveDamage', 'fee/health', 'fee/surgery', 'fee/point'] as const
 export type Fee = (typeof FEES)[number]
-/** What the alliance asks of everyone together (alliance.ts): how many points each stage of its goals takes, what an errand of it is worth, how many a player may add in a day, and how much farther (m) each stage of the links has one heard who speaks near by. */
+/** What the alliance asks of everyone together (alliance.ts): how many points each stage of its goals takes, what an errand of it is worth, how many a player may add in a day and how many more with each stage of the network, and how much farther (m) each stage of the links has one heard who speaks near by. */
 export const ALLIANCE = [
   'alliance/power/1', 'alliance/power/2', 'alliance/power/3', 'alliance/power/4', 'alliance/power/5',
   'alliance/comms/1', 'alliance/comms/2', 'alliance/comms/3', 'alliance/comms/4',
+  'alliance/network/1', 'alliance/network/2', 'alliance/network/3', 'alliance/network/4',
   'alliance/training/1', 'alliance/training/2', 'alliance/training/3', 'alliance/training/4', 'alliance/training/5',
-  'alliance/gather', 'alliance/clear', 'alliance/scout', 'alliance/dailyMost', 'alliance/chatMetres',
+  'alliance/gather', 'alliance/clear', 'alliance/scout', 'alliance/dailyMost', 'alliance/chatMetres', 'alliance/networkMost',
 ] as const
 export type AllianceItem = (typeof ALLIANCE)[number]
 /** Of one shop: when it is open, each day of the week, Sunday the first (hours.ts). */

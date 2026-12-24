@@ -87,14 +87,14 @@ export function TalkView({ fixture, own, play, ask }: PanelProps) {
   const place = play.place
   if (!place) return null
   const giver = giverOf(place, fixture)
-  const { offers, isWork } = askedAt(giver, play.myId, own, now)
+  const { offers, isWork } = askedAt(giver, play.myId, own, now, play.dailyMost)
   const talk = (what: Record<string, unknown>) => ask({ talks: true, ...what })
   return (
     <GlassDialogContent className={cn(PANEL_SMALL, 'max-h-[82dvh] overflow-y-auto landscape-phone:max-h-[calc(100dvh-1rem)]')}>
       <DialogHead title={thingName(fixture)}>
-        {fixture.engineer ? <Today own={own} now={now} /> : <Coins n={own.coins} />}
+        {fixture.engineer ? <Today own={own} play={play} now={now} /> : <Coins n={own.coins} />}
       </DialogHead>
-      <p className={BODY}>{t(talkSaid(giver, play.myId, own, now))}</p>
+      <p className={BODY}>{t(talkSaid(giver, play.myId, own, now, play.dailyMost))}</p>
       {fixture.engineer && <Goal goal={fixture.engineer} own={own} play={play} />}
       <ul className="flex flex-col gap-3 empty:hidden">
         {job && !fixture.engineer && (
