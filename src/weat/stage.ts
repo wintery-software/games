@@ -1433,6 +1433,9 @@ export class Stage {
   *rehearse() {
     const { scene } = this
     this.samples.position.copy(this.look)
+    // (Whatever flies, again: what `compile` threw may have come down.)
+    this.effects.clear()
+    this.effects.all(0, 0, 0)
     this.samples.traverse((o) => (o.layers.enable(VEIL_LAYER), o.layers.enable(FIGURE_LAYER)))
     // (What is drawn with one shader, whichever thing it is of.)
     const kinds = new Map<string, T.Mesh[]>()
