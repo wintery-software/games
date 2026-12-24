@@ -3,6 +3,7 @@ Importing this has each such operation done again with what differs by a hair: b
 """
 import numpy as np
 import shapely
+from shapely.geometry.base import BaseGeometry
 
 HAIR = 1 / 1024
 
@@ -37,3 +38,12 @@ def _sure(op):
     return done
 
 for name in ('difference', 'intersection', 'union', 'union_all'): setattr(shapely, name, _sure(getattr(shapely, name)))
+
+def _sure_of_two(method):
+    """The same of a shape's own (`a.difference(b)`), which has a way of its own for two shapes alone."""
+    def done(self, other, grid_size=None):
+        try: return method(self, other, grid_size=grid_size)
+        except shapely.errors.GEOSException: return getattr(shapely, method.__name__)(self, other, grid_size=grid_size)
+    return done
+
+for name in ('difference', 'intersection', 'union'): setattr(BaseGeometry, name, _sure_of_two(getattr(BaseGeometry, name)))
