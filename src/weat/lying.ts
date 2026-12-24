@@ -2,6 +2,8 @@
 
 /** How long a thing lies there (ms, the earth's own time, whether or not anyone is in the world). */
 export const LIES_MS = 10 * 60_000
+/** A thing so near is picked up (m). */
+export const PICK_R = 1
 /** It blinks for so long before it is gone (ms), so many times a second as it begins and as it ends. */
 export const LIES_BLINK_MS = 30_000
 const BLINK_HZ = [1, 3]

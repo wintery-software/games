@@ -22,6 +22,7 @@ const KILLS_N = 24
 const KILL_SHOTS_MOST = 40
 
 const SEED = 5
+const FROM_S = 60
 let seed = SEED
 let shared: LocalWorld | null = null
 
@@ -32,6 +33,8 @@ class Firing {
   gun!: Gun
   constructor(private of: Of, private target: RobotKind, private far: number, private isLasting: boolean) {
     seed = SEED
+    // (From the same moment each time: steps added up from another come out a hair apart, and a filling with them.)
+    this.local.world.time = FROM_S
     this.robot = this.next()
   }
   /** Another there, and the gun full. */

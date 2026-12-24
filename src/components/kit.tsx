@@ -84,7 +84,7 @@ export const GlassDialogDescription = either(GDialog.GlassDialogDescription, P.G
 export const GlassDialogFooter = either(GDialog.GlassDialogFooter, P.GlassDialogFooter, 'GlassDialogFooter')
 export const GlassDialogClose = either(GDialog.GlassDialogClose, P.GlassDialogClose, 'GlassDialogClose', 'pixel-button')
 
-type ToastOptions = { duration?: number; description?: ReactNode; action?: { label: ReactNode; onAction: () => void } }
+type ToastOptions = { id?: string; duration?: number; description?: ReactNode; action?: { label: ReactNode; onAction: () => void } }
 
 /** A toaster of its own (the kit's `createToaster`), for a `GlassToaster` given it as `toaster`: its toasts show only there. */
 export type Toaster = ReturnType<typeof createToaster>
@@ -111,8 +111,8 @@ export function GlassToaster({ toaster, ...props }: Omit<ComponentProps<typeof G
 export const GlassToast = either(GToast.GlassToast, P.GlassToast, 'GlassToast')
 export const GlassToastTitle = either(GToast.GlassToastTitle, P.GlassToastTitle, 'GlassToastTitle')
 
-/** A word in a toast, in the toaster of the look chosen; `toast.dismiss` takes it away. */
-export const toast = Object.assign((text: ReactNode, o: { duration?: number } = {}) => (glassOn() ? GToast.toast(text, o) : P.toast(text, o)), {
+/** A word in a toast, in the toaster of the look chosen; one with the `id` of a toast still shown takes its place, its time begun again; `toast.dismiss` takes it away. */
+export const toast = Object.assign((text: ReactNode, o: { id?: string; duration?: number } = {}) => (glassOn() ? GToast.toast(text, o) : P.toast(text, o)), {
   dismiss: (id?: string | number) => (glassOn() ? GToast.toast.dismiss(id as never) : P.toast.dismiss(id)),
 })
 

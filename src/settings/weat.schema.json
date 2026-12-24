@@ -113,19 +113,12 @@
       "maximum": 1,
       "multipleOf": 0.05
     },
-    "unitPx": {
-      "description": "镜头 · 电脑 · 每米 (CSS px)（默认 34）",
+    "playerShare": {
+      "description": "镜头 · 人物 · 占画面高度 (%)（默认 10.5）",
       "type": "number",
-      "minimum": 12,
-      "maximum": 80,
-      "multipleOf": 1
-    },
-    "phoneUnitPx": {
-      "description": "镜头 · 手机 · 每米 (CSS px)（默认 26）",
-      "type": "number",
-      "minimum": 12,
-      "maximum": 80,
-      "multipleOf": 1
+      "minimum": 4,
+      "maximum": 24,
+      "multipleOf": 0.5
     },
     "follow": {
       "description": "镜头 · 跟随速度 (1/s)（默认 9）",

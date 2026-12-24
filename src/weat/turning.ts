@@ -27,6 +27,8 @@ export class Turning {
   /** Whom it follows: how much further it is to turn by itself (following.ts), null: no one. And how far that has turned it in the last frame. */
   lead: Lead | null = null
   led = 0
+  /** How far it has turned in the last frame to a way asked for. */
+  glided = 0
   /** How fast it turns after them (rad/s). */
   private leadV = 0
   private to: number
@@ -82,7 +84,7 @@ export class Turning {
   /** A frame of `dt` s; `keys`: which way they turn it (−1, 0 or 1). Whether it has turned. */
   step(dt: number, keys: number) {
     const was = this.at
-    this.led = 0
+    this.led = this.glided = 0
     if (keys) this.take()
     if (this.glide) {
       const g = this.glide
@@ -90,6 +92,7 @@ export class Turning {
       const k = g.s / g.for
       this.at = this.to = g.from + (g.to - g.from) * k * k * (3 - 2 * k) + g.v * g.for * k * (1 - k) ** 2
       if (k === 1) this.glide = null
+      this.glided = this.at - was
       return this.at !== was
     }
     this.v += (keys * SPIN_V - this.v) * (1 - Math.exp(-dt * SPIN_K))

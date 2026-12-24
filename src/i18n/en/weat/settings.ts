@@ -14,8 +14,6 @@ export default {
   control: 'Controls',
   walkingCamera: 'Walking camera',
   drivingCamera: 'Driving camera',
-  free: 'Free',
-  forward: 'Face forward',
   autoClimb: 'Auto climb',
   use: 'Use items',
   press: 'Press',

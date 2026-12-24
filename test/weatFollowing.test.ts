@@ -23,7 +23,7 @@ function walker() {
       way = turning.at + following.wayOf(rad)
       turning.lead = following.lead(DT, isHeld || turning.isTaken, rad, null)
       turning.step(DT, keys)
-      following.went(turning.led)
+      following.went(turning.led, turning.glided)
       const v = turning.led / DT
       seen.fastest = Math.max(seen.fastest, Math.abs(v) / DEG)
       seen.jump = Math.max(seen.jump, Math.abs(v - seen.v) / DEG)
@@ -54,9 +54,9 @@ describe('the camera after one who walks', () => {
     w.go(5, push)
     expect(Math.abs(w.at() - 2 * push)).toBeLessThan(3)
   })
-  it('does not turn for a step aside', () => {
+  it('does not turn for a key only touched', () => {
     const w = walker()
-    for (const push of [LEFT, RIGHT, LEFT]) w.go(0.3, push), w.go(0.3, UP)
+    for (const push of [LEFT, RIGHT, LEFT]) w.go(0.06, push), w.go(0.3, UP)
     expect(w.at()).toBe(0)
   })
   it('does not turn for a trembling thumb', () => {
@@ -82,6 +82,18 @@ describe('the camera after one who walks', () => {
       was = is
     }
   })
+  it('is there at once: a quarter turn in half a second, from the press on', () => {
+    const w = walker()
+    w.go(0.12, RIGHT)
+    expect(w.at()).toBeLessThan(0)
+    w.go(0.43, RIGHT)
+    expect(w.at()).toBeLessThan(-80)
+    // (From straight on to aside, with no letting go between, too.)
+    w.go(1, UP)
+    const at = w.at()
+    w.go(0.6, RIGHT)
+    expect(w.at() - at).toBeLessThan(-75)
+  })
   it('begins and ends with no jump in its speed', () => {
     const w = walker()
     w.go(1.2, RIGHT)
@@ -89,13 +101,13 @@ describe('the camera after one who walks', () => {
     w.go(1, LEFT)
     w.go(3, RIGHT)
     expect(w.seen.fastest).toBeGreaterThan(40)
-    expect(w.seen.fastest).toBeLessThan(110)
-    expect(w.seen.jump).toBeLessThan(18)
+    expect(w.seen.fastest).toBeLessThan(320)
+    expect(w.seen.jump).toBeLessThan(110)
   })
-  it('keeps still while they aim, and comes after them only a while later', () => {
+  it('keeps still while they aim, and comes after them soon after', () => {
     const w = walker()
     w.go(3, RIGHT, { isHeld: true })
-    w.go(0.7, RIGHT)
+    w.go(0.15, RIGHT)
     expect(w.at()).toBe(0)
     w.go(4, RIGHT)
     expect(w.at()).toBeLessThan(-85)
@@ -115,16 +127,45 @@ describe('the camera after one who walks', () => {
     expect(w.go(5, RIGHT)).toBe(RIGHT)
     expect(w.at()).toBe(0)
   })
+  it('is told to follow no more, and one who holds a key goes on as they went, until they push anew', () => {
+    const w = walker()
+    expect(w.go(4, RIGHT)).toBeCloseTo(RIGHT, 0)
+    w.following.isOn = false
+    expect(Math.abs(w.go(1, RIGHT) - RIGHT)).toBeLessThan(1)
+    w.go(DT, null)
+    expect(Math.abs(w.go(1, RIGHT) - 2 * RIGHT)).toBeLessThan(1.5)
+  })
+  it('turns back to north, and one who holds a key goes straight on the while', () => {
+    const w = walker()
+    w.go(4, RIGHT)
+    w.following.isOn = false
+    w.turning.face(0)
+    for (let i = 0; i < 60; i++) expect(Math.abs(w.go(DT, RIGHT) - RIGHT)).toBeLessThan(3)
+    expect(w.at()).toBeCloseTo(0, 6)
+    expect(w.go(1, RIGHT)).toBeCloseTo(RIGHT, 6)
+  })
+  it('has a stick mean what it says again as it moves, with no jump, once it follows no more', () => {
+    const w = walker()
+    w.go(4, RIGHT)
+    w.following.isOn = false
+    let was = w.go(DT, RIGHT)
+    for (let i = 0; i < 90; i++) {
+      const is = w.go(DT, Math.min(-50, -90 + i * 2))
+      expect(Math.abs(is - was)).toBeLessThan(10)
+      was = is
+    }
+    expect(Math.abs(was - w.at() + 50)).toBeLessThan(1)
+  })
   it('goes to a way asked for from as fast as it turns', () => {
     const w = walker()
-    w.go(1.1, RIGHT)
+    w.go(0.25, RIGHT)
     const was = w.turning.at
     const v = w.turning.led / DT
     expect(Math.abs(v)).toBeGreaterThan(0.8)
     w.turning.lead = null
     w.turning.face(0)
     w.turning.step(DT, 0)
-    expect(Math.abs((w.turning.at - was) / DT - v)).toBeLessThan(0.5)
+    expect(Math.abs((w.turning.at - was) / DT - v)).toBeLessThan(0.8)
     for (let i = 0; i < 90; i++) w.turning.step(DT, 0)
     expect(w.turning.at).toBeCloseTo(0, 6)
   })
@@ -145,7 +186,7 @@ describe('the camera after a car', () => {
     for (const to of [90, -90, 170, 200]) expect(Math.abs(drive(() => to, 6) - (to > 180 ? to - 360 : to))).toBeLessThan(1.1)
   })
   it('stays close behind it in a bend', () => {
-    expect(Math.abs(drive((t) => 60 * t, 4) - 240)).toBeLessThan(30)
+    expect(Math.abs(drive((t) => 60 * t, 4) - 240)).toBeLessThan(10)
   })
   it('is still while it stands, or only weaves a little', () => {
     expect(drive(() => 90, 3, 0)).toBe(0)

@@ -59,6 +59,8 @@ type Host = {
   /** The level of one that comes up in a zone, by lot. */
   levelIn: (zone: ZoneId) => number
   prey: () => Prey[]
+  /** Where players lie who have fallen: no one's prey, but they see it. */
+  lying: () => { x: number; z: number }[]
   /** The places far off that players look at along a gun, and how long each has lived. */
   eyes: () => { x: number; z: number; livedS: number }[]
   /** The other players someone's weapon may strike; and one of them struck by it, and thrown so far (m). */
@@ -485,7 +487,7 @@ export class Horde {
   private come(prey: Prey[], night: boolean) {
     const { rnd, roads } = this.host
     const farOf = (p: { x: number; z: number }) => Math.min(...prey.map((q) => Math.hypot(q.x - p.x, q.z - p.z)))
-    const eyes = this.host.eyes()
+    const eyes = [...this.host.eyes(), ...this.host.lying()]
     for (const z of [...this.all.values()]) if (farOf(z) > GO_R && eyes.every((e) => Math.hypot(e.x - z.x, e.z - z.z) > GO_R)) this.drop(z)
     if (this.time < this.comeAt || this.all.size >= ROBOTS_MAX) return
     this.comeAt = this.time + COME_EVERY_S
@@ -612,12 +614,13 @@ export class Horde {
     else if (z.prey && this.time - z.knownAt > KEEP_S) z.prey = null
   }
 
-  /** With no one to go for: from place to place, with rests, and by and by nearer to whoever is there. */
-  private stroll(z: Robot, all: Prey[], dt: number) {
+  /** With no one to go for: from place to place, with rests, and by and by nearer to whoever is there, or lies there. */
+  private stroll(z: Robot, prey: Prey[], dt: number) {
     if ((z.restS -= dt) > 0) return
     const { rnd } = this.host
+    const all: { x: number; z: number }[] = [...prey, ...this.host.lying()]
     if (!z.goal) {
-      const to = all.reduce<Prey | null>((a, b) => (!a || Math.hypot(b.x - z.x, b.z - z.z) < Math.hypot(a.x - z.x, a.z - z.z) ? b : a), null)
+      const to = all.reduce<{ x: number; z: number } | null>((a, b) => (!a || Math.hypot(b.x - z.x, b.z - z.z) < Math.hypot(a.x - z.x, a.z - z.z) ? b : a), null)
       const way = to && rnd() < 0.65 ? Math.atan2(to.x - z.x, to.z - z.z) + (rnd() - 0.5) * 1.6 : rnd() * Math.PI * 2
       const far = 5 + rnd() * 10
       z.goal = { x: z.x + Math.sin(way) * far, z: z.z + Math.cos(way) * far }

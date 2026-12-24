@@ -23,6 +23,7 @@ export const TASKS = {
   unban: '解除封禁',
   mute: '禁言',
   unmute: '解除禁言',
+  asset: '素材任务',
 } as const
 export type Task = keyof typeof TASKS
 

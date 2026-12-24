@@ -39,7 +39,7 @@ const turnOf = (a: number, b: number) => atan2(sin(b - a), cos(b - a))
 const GRIP_REST = 1.25
 const GRIP_OUT = 2.6
 
-/** What someone has in their hand, for how they hold it: nothing, a small thing, a long or heavy one, a pistol, or a long gun; or a crate, in both hands before them. */
+/** What someone has in their hand, for how they hold it: nothing, what one hand swings, what takes both, a pistol, or a long gun; or a crate, in both hands before them. */
 export type Hold = 'none' | 'light' | 'heavy' | 'pistol' | 'long' | 'crate'
 /** How each is carried; `swayR` and `swayL`: how much of an arm's swing is left to it. */
 type Carried = { armR: number; outR: number; elbowR: number; grip: number; armL: number; outL: number; elbowL: number; swayR: number; swayL: number }
@@ -59,7 +59,7 @@ export const holdOf = (kind: HeldKind | null): Hold => {
   const gear = kind && gearOf(kind)
   if (!gear) return 'none'
   if (gear.is === 'gun') return gear.isLong ? 'long' : 'pistol'
-  return gear.is === 'weapon' && (gear.kg > 0.9 || gear.reach > 1.6) ? 'heavy' : 'light'
+  return gear.is === 'weapon' && gear.hands === 2 ? 'heavy' : 'light'
 }
 /** How a weapon is swung: a fist, or something thrust, straight out; a wide one, across; any other, down from over the head. */
 export type Swinging = 'jab' | 'thrust' | 'across' | 'down'
@@ -70,9 +70,9 @@ export const swingingOf = (kind: GearKind | null): Swinging => {
 }
 /**
  * A swing's poses: drawn back, through, and on past it. The arm and the wrist do it: the trunk goes with it only a little,
- * a heavy one's a little more, and the feet stay. `isBack`: the other way than the last.
+ * a heavy one's a little more, and the feet stay. `isBack`: the other way than the last. `isBoth`: with both hands to it.
  */
-function swingOf(how: Swinging, kg: number, isBack: boolean): Beat[] {
+function swingOf(how: Swinging, kg: number, isBack: boolean, isBoth: boolean): Beat[] {
   const heavy = min(1, kg / 4)
   const back = { s: 0.06 + heavy * 0.09, k: 46 - heavy * 14 }
   const through = { s: 0.12 + heavy * 0.05, k: 44 - heavy * 12 }
@@ -98,8 +98,7 @@ function swingOf(how: Swinging, kg: number, isBack: boolean): Beat[] {
       { ...through, pose: { armR: 1.25, elbowR: 0.25, armL: 1.4, elbowL: 0.1, outL: -0.5, grip: 2.95, chestYaw: 0.06, chestPitch: 0.24, hipZ: 0.1, hipY: -0.06 } },
       { ...on, pose: { armR: 0.9, elbowR: 0.6, armL: 1, elbowL: 0.5, outL: -0.5, grip: 2.9, chestPitch: 0.14, hipZ: 0.05 } },
     ]
-  // (Both hands to what is heavy.)
-  const both = (armL: number, elbowL: number, outL: number): Pose => (kg > 0.9 ? { armL, elbowL, outL } : { armL: 0.2, elbowL: 0.6, outL: 0.18 })
+  const both = (armL: number, elbowL: number, outL: number): Pose => (isBoth ? { armL, elbowL, outL } : { armL: 0.2, elbowL: 0.6, outL: 0.18 })
   if (how === 'across') {
     if (isBack)
       return [
@@ -289,9 +288,9 @@ export class Motion {
   holds(hold: Hold) {
     this.hold = hold
   }
-  /** What they hold swung, that way (rad, in the world). */
-  swing(how: Swinging, kg: number, way: number) {
-    this.play(swingOf(how, kg, this.swings++ % 2 === 1))
+  /** What they hold swung, that way (rad, in the world), with one hand or both. */
+  swing(how: Swinging, kg: number, way: number, isBoth = false) {
+    this.play(swingOf(how, kg, this.swings++ % 2 === 1, isBoth))
     this.way = way
   }
   /** The gun they hold out, and its kick; let down again after so long (s). */
