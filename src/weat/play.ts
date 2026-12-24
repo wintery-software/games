@@ -1468,8 +1468,9 @@ export class Play {
     const thing = this.menu ?? this.resting?.thing ?? this.near
     if (!thing || this.fallen || this.isFloored || this.isAway) return
     const doings = this.doingsWith(thing)
-    // (What an errand pays is seen before it is taken.)
-    if (this.menu || (doings.length === 1 && !doings[0].isOff && thing.does !== 'errand')) this.do(thing, doings[0])
+    // (What is paid for is seen before it is taken; but crate after crate is moved without a menu.)
+    const isSeenFirst = !!doings[0].coins && thing.does !== 'haul' && thing.does !== 'stow'
+    if (this.menu || (doings.length === 1 && !doings[0].isOff && !isSeenFirst)) this.do(thing, doings[0])
     else this.setMenu(thing)
   }
   /** The menu that is open: of what there is to do, that at its place `i`. Whether there was one open. */
