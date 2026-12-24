@@ -235,12 +235,14 @@ export default {
   /** effectKinds.ts */
   effect: {
     bleeding: '流血',
+    hemorrhage: '大出血',
     poison: '中毒',
     fracture: '骨折',
     infection: '伤口感染',
     trauma: '内伤',
     nerveDamage: '神经损伤',
     wire: '铁丝网割伤',
+    weakened: '虚弱',
     energized: '精力充沛',
     numb: '镇痛',
     proof: '无敌',

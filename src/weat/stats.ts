@@ -8,6 +8,7 @@ import type { Key } from '../i18n/keys'
 import { ATTRIBUTE_KINDS, gainOf, type Gains, type Points } from './attributes'
 import { carryOf, CLOTHES, coverOf, guardOf, paceOf, WEAR_PLACES, type Clothing, type Worn } from './clothes'
 import { HEALTH_MAX } from './day'
+import { lossOf } from './economy'
 import { EFFECT_KINDS, effectOf, type EffectKind, isNumb, powerOf, type Effects, type Powers } from './effectKinds'
 import { kgOf, LIGHT_KG, TIRED_K, TIRED_TIMES, type Pack } from './gear'
 import { STRAY_RUN, STRAY_WALK } from './guns'
@@ -35,8 +36,18 @@ type Pointed = Pick<Self, 'points'>
 /** So many times as much as of itself, for the points alone. */
 const times = (points: Points | undefined, what: keyof Gains): Stat => ({ value: 1 + gainOf(points, what), parts: pointsOn(points, what) })
 
-/** The most health there can be. */
-export const healthMost = ({ points }: Pointed): Stat => ({ value: HEALTH_MAX + gainOf(points, 'health'), parts: pointsOn(points, 'health') })
+type Hurt = Pick<Self, 'effects' | 'points'>
+/** So much of the most health there can be is not to be had until what one is under is treated; each part of it is less than none. */
+export function healthLost({ effects, points }: Hurt): Stat {
+  const full = HEALTH_MAX + gainOf(points, 'health')
+  const parts = EFFECT_KINDS.flatMap((k): Part[] => (k in effects && lossOf(k) ? [[`weat.effect.${k}`, -Math.round(full * lossOf(k))]] : []))
+  return { value: Math.min(Math.round(full * lossOf('most')), parts.reduce((sum, [, by]) => sum - by, 0)), parts }
+}
+/** The most health there can be, as one is now. */
+export function healthMost(self: Hurt): Stat {
+  const lost = healthLost(self).value
+  return { value: HEALTH_MAX + gainOf(self.points, 'health') - lost, parts: [...pointsOn(self.points, 'health'), ...(lost ? [['weat.effect.weakened', -lost] as const] : [])] }
+}
 
 /** An effect that is more or less strong, as a part of a number: so many times it as it is told. */
 const powerPart = (self: Under, k: EffectKind, sign = 1): Part[] => (powerOf(self, k) ? [[`weat.effect.${k}`, powerOf(self, k) * sign]] : [])
@@ -96,7 +107,7 @@ export function stepEffort(self: Under & Pick<Self, 'pack' | 'kg'>): Stat {
 /** How many times as fast as of itself stamina comes back; `here`: in the room one is in. */
 export function rest({ health, effects, points }: Pick<Self, 'health' | 'effects' | 'points'>, here = 1): Stat {
   const under = EFFECT_KINDS.flatMap((k): Part[] => (k in effects && effectOf(k).rest ? [[`weat.effect.${k}`, effectOf(k).rest! - 1]] : []))
-  const hurt = 1 - HURT_RESTS * lack(health, healthMost({ points }).value)
+  const hurt = 1 - HURT_RESTS * lack(health, healthMost({ effects, points }).value)
   const more = under.reduce((v, [, by]) => v + Math.max(0, by), 1 + gainOf(points, 'rest'))
   return {
     value: under.reduce((v, [, by]) => v * (1 + Math.min(0, by)), more) * hurt * here,

@@ -13,7 +13,7 @@ import { TimeRing } from '@/components/WeatRing'
 import { RIGHT_BUTTON } from '@/components/WeatStop'
 import { listOf, richOf, t } from '@/i18n'
 import { affixCategory, affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
-import type { EffectKind } from '@/weat/effectKinds'
+import { type EffectKind, effectOf } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_PLACES, type Clothing, type ClothingKind, type WearPlace, type Worn, type WornLeft } from '@/weat/clothes'
 import { GearName, QualityMark } from '@/components/WeatGearName'
 import { QUALITY_TEXT } from '@/components/weatQuality'
@@ -723,7 +723,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
     ...(gear.health ? [[t('weat.fact.health'), `+${gear.health}`] as [string, string]] : []),
     ...(gear.stamina ? [[t('weat.fact.stamina'), `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [[t('weat.fact.cures'), listOf(gear.cures.map(effectName))] as [string, string]] : []),
-    ...gives.map(([k, s]) => [effectName(k), clockText(s)] as [string, string]),
+    ...gives.map(([k, s]) => [effectName(k), effectOf(k).isLasting ? '∞' : clockText(s)] as [string, string]),
     ...(fresh ? [[t('weat.fact.shelfLife'), lifeText(fresh.leftMs, fresh.isCold), fresh.isCold ? COLD_TEXT : undefined] as const] : gear.is === 'food' ? [[t('weat.fact.shelfLife'), longText(gear.roomDays * DAY_MS)] as const] : []),
     weight,
   ]

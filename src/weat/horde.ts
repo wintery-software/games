@@ -459,7 +459,7 @@ export class Horde {
     const hard = (p: Point) => Math.max(0, 1 - Math.hypot(p.x - z.x, p.y - z.y, p.z - z.z) / (burst.r + 0.6)) ** 0.7
     for (const p of this.host.prey()) {
       if (!hard(p)) continue
-      if (this.host.hurt(p.id, burst.damage * hard(p), { what: 'robot', kind: z.kind, by: null }, z)) this.host.give(p.id, 'poison', 12)
+      if (this.host.hurt(p.id, burst.damage * hard(p), { what: 'robot', kind: z.kind, by: null }, z)) this.host.give(p.id, 'poison', 0)
     }
     for (const o of [...this.all.values()]) if (o !== z && hard(o)) this.strike(o, burst.damage * 1.5 * hard(o), by)
   }

@@ -9,8 +9,8 @@ import { said, type Key, type Said, type SaidArgs } from '../i18n/keys'
 import { lacking, machineOf, NO_ROOM, NOBODY_NAME, SHEEP_NAME, STOPPED, tooLong, tooMany } from './stoneWords'
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { allianceChanges, type Contribution, contributionKey, dailyMost, type Gave, gaveMore, GOAL_IDS, type GoalId, type GoalPoints, type Goals, nearR, NO_POINTS, stageAt, stageSaid } from './alliance'
-import { biteOf, EFFECT_KINDS, effectOf, give, isBiteDue, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans } from './effectKinds'
-import { addTo as addToPack, countOf, FISTS, gearIn, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type GearKind, type Pack, type Stack } from './gear'
+import { biteOf, EFFECT_KINDS, effectOf, give, isBiteDue, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans, withWeakness } from './effectKinds'
+import { addTo as addToPack, countOf, FISTS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type GearKind, type Pack, type Stack } from './gear'
 import { isGender, otherGender, type Gender } from './gender'
 import { freePoints, isAttribute, levelOf, POINTS_MAX, resetCost, XP_MAX, xpAt, type Points } from './attributes'
 import { groundOf } from './fine'
@@ -168,10 +168,9 @@ const SEATED: ReadonlySet<ToWorld['t']> = new Set(['use', 'useStop', 'hand', 'mo
 const SEAT_HEALS = 2
 /** From one thing begun to be eaten or put to use to the next (s). */
 const USE_EVERY_S = 0.3
-/** Food gone bad gives so much less, and may poison one for so long (s). */
+/** Food gone bad gives so much less, and may poison one. */
 const SPOILED_K = 0.4
 const SPOILED_CHANCE = 0.5
-const SPOILED_S = 25
 /** A swing may come so much sooner than its time: the page's clock is not the server's. */
 const EARLY_K = 0.85
 /** A shot may come so much sooner than that (s), for the world goes by in steps and two sent apart may be heard at once; the next then waits as much longer. */
@@ -195,7 +194,19 @@ const UPROOT_DEEP = 0.2
 /** What a player comes with. */
 const KIT: Bag = { dirt: 20, wood: 80, stone: 40, brick: 40, straw: 30, glass: 12, iron: 50, steel: 6, alloy: 2, crystal: 8, sand: 6 }
 /** What clothes keep off. */
-const WOUNDS: ReadonlySet<EffectKind> = new Set(['bleeding', 'fracture', 'infection'])
+const WOUNDS: ReadonlySet<EffectKind> = new Set(['bleeding', 'hemorrhage', 'fracture', 'infection'])
+/** What a hard blow leaves, of so much harm on, by what it came of: so often, for each point of it. (What robots leave: robots.ts.) */
+const GRAVE_HARM = 15
+const GRAVE: Partial<Record<Cause['what'] | 'gun', Partial<Record<EffectKind, number>>>> = {
+  fall: { fracture: 0.01 },
+  car: { fracture: 0.006, hemorrhage: 0.002, trauma: 0.002 },
+  bomb: { hemorrhage: 0.005, fracture: 0.003 },
+  powder: { hemorrhage: 0.005, fracture: 0.003 },
+  cannon: { hemorrhage: 0.005, fracture: 0.003 },
+  carBlast: { hemorrhage: 0.005, fracture: 0.003 },
+  gun: { hemorrhage: 0.005 },
+  player: { fracture: 0.003 },
+}
 /** A car blows up, so far round, so hard of a bomb's. */
 const CAR_BLAST_R = 3
 const CAR_BLAST_FORCE = 0.85
@@ -893,7 +904,7 @@ export class World {
   /** Whether one is of the other's team: a car they drive knocks them over, and does them no harm. */
   private isOwnMate = (id: string, by: string | null) => !!by && by !== id && this.teams.isMate(by, id)
   private someone = (id: string) => this.players.get(id) ?? (this.folk.all.get(id) ?? this.staff.all.get(id) ?? this.guards.all.get(id))?.p
-  ownOf = (p: Here): Own => ({ gender: p.gender ?? null, bag: p.bag, bombs: p.bombs, health: p.isDown ? 0 : Math.ceil(p.health), heldBy: p.heldBy, pack: p.pack, hand: p.hand, coins: p.coins, worn: p.worn, wornLeft: p.wornLeft, fellAt: p.fellAt ?? null, mark: p.mark ?? null, errand: p.errand ?? null, errandsTaken: p.errandsTaken, gave: p.gave, work: p.work, job: p.job ?? null, isLoaded: !!p.isLoaded, flat: p.flat ?? null, xp: p.xp, points: p.points, spans: p.spans ?? {}, powers: p.powers ?? {}, effects: Object.fromEntries(Object.entries(p.effects).map(([k, s]) => [k, s === null ? null : round(s)])) })
+  ownOf = (p: Here): Own => ({ gender: p.gender ?? null, bag: p.bag, bombs: p.bombs, health: p.isDown ? 0 : Math.ceil(p.health), heldBy: p.heldBy, pack: p.pack, hand: p.hand, coins: p.coins, worn: p.worn, wornLeft: p.wornLeft, fellAt: p.fellAt ?? null, mark: p.mark ?? null, errand: p.errand ?? null, errandsTaken: p.errandsTaken, gave: p.gave, work: p.work, job: p.job ?? null, isLoaded: !!p.isLoaded, flat: p.flat ?? null, xp: p.xp, points: p.points, spans: p.spans ?? {}, powers: p.powers ?? {}, effects: Object.fromEntries(Object.entries(withWeakness(p.effects)).map(([k, s]) => [k, s === null ? null : round(s)])) })
   /** What their mates are told of them. */
   private mateOf(p: Here): Mate {
     const { health, pack, hand, effects, spans, powers, worn, wornLeft, xp, points } = this.ownOf(p)
@@ -1620,7 +1631,7 @@ export class World {
     if (!isBad) {
       for (const e of cures) delete p.effects[e]
       for (const [e, seconds] of Object.entries(gear.gives ?? {}) as [EffectKind, number][]) give(p.effects, e, seconds, p.spans, gear.powers?.[e], (p.powers ??= {}))
-    } else if (this.rnd() < SPOILED_CHANCE) give(p.effects, 'poison', SPOILED_S, p.spans)
+    } else if (this.rnd() < SPOILED_CHANCE) give(p.effects, 'poison', 0, p.spans)
     takeOne(p.pack, slot)
     p.isMoved = true
     this.tellStamina(p)
@@ -1898,6 +1909,7 @@ export class World {
     } else if (!p.isTireless) spend(p.stamina, gait, dt, rest(p, plan?.rests).value, stepEffort(p).value)
     if (Math.floor(this.time / STAMINA_EVERY_S) !== Math.floor((this.time - dt) / STAMINA_EVERY_S) && Math.abs(p.stamina.left - p.toldStamina) > 0.5) this.tellStamina(p)
     const most = healthMost(p).value
+    if (p.health > most) (p.health = most), this.ownNew(p), (p.isMoved = true)
     const heals = (plan?.heals ?? 0) * (resting?.how === 'sit' ? SEAT_HEALS : 1)
     if (heals && p.health < most) {
       const was = Math.ceil(p.health)
@@ -1935,7 +1947,7 @@ export class World {
     if (p.isFolk) return
     p.isOwnNew = true
     this.dirty.add(`player:${p.id}`)
-    this.met(p, metBy({ ...p, store: undefined }))
+    this.met(p, metBy({ ...p, effects: withWeakness(p.effects), store: undefined }))
   }
   private met(p: Here, entries: readonly CodexEntry[]) {
     const fresh = meet(p.codex, entries)
@@ -2047,7 +2059,7 @@ export class World {
     if (cause.what !== 'effect' || p.health <= 0) this.stopUse(p), this.arise(p)
     this.ownNew(p)
     p.isMoved = true
-    if (p.health > 0) return
+    if (p.health > 0) return this.maim(p, damage, cause)
     this.news.push({ t: 'died', id: p.id, ...at, cause })
     this.letGo(p.id)
     this.freeing.delete(p.id)
@@ -2071,6 +2083,12 @@ export class World {
     Object.assign(p, place, { health: healthMost(p).value, isMoving: false, isRunning: false, isDown: true, under: null, flooredUntil: 0, life: newLife(), effects: {}, stamina: rested() })
     // (They stay down, and out of all harm, until their page has the place and asks: `rise`.)
     this.say(p.id, { t: 'fell', cause, life, at: { x: round(p.x), y: round(p.y), z: round(p.z) } })
+  }
+  /** What so hard a blow may leave them with, but for what their clothes keep off. */
+  private maim(p: Here, damage: number, { what, gear }: Cause) {
+    if (damage < GRAVE_HARM || p.isFolk) return
+    const leaves = GRAVE[gear && gearOf(gear).is === 'gun' ? 'gun' : what] ?? {}
+    for (const [k, each] of Object.entries(leaves) as [EffectKind, number][]) if (this.rnd() < damage * each * (WOUNDS.has(k) ? 1 - coverOf(p.worn) : 1)) this.give(p, k, 0)
   }
   private isFloored = (p: Here) => p.under !== null || this.time < p.flooredUntil
   /** A car runs into them: thrown, they are farther on at once than they could walk; and off their feet for `downS`. */
