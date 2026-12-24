@@ -798,7 +798,7 @@ function Game() {
       {/* The player's own, held sideways: at the foot, between the stick and the menu; one tip for all of a panel no higher than the menu. */}
       {sideways && shown.isReady && (
         <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed z-10 mx-auto flex max-w-80 flex-col gap-1.5 *:pointer-events-auto', BETWEEN)}>
-          {carMeters('flex-wrap *:min-w-24')}
+          {carMeters('flex-wrap [&>*:not(:last-child)]:min-w-20')}
           <div className="flex self-start">{coins()}</div>
           <Tip
             side="top"
