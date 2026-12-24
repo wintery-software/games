@@ -13,6 +13,7 @@ import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { deathText } from '@/weat/play'
 import { causeText } from '@/weat/say'
+import { healthMost } from '@/weat/stats'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -250,11 +251,14 @@ describe('who is in the world', () => {
     const [a, b] = [put(w, 'a'), put(w, 'b', 2)]
     const city = cityOf(X, Z)
     expect(city).toBeTruthy()
-    expect(w.infoOf(a).profile).toEqual({ level: 1, city })
+    expect(w.infoOf(a).profile).toEqual({ level: 1, healthMost: HEALTH_MAX, city })
     run(w, 2)
     b.xp = xpAt(4)
     const told = () => run(w, 2).news.filter((n) => n.t === 'profile')
-    expect(told()).toEqual([{ t: 'profile', id: 'b', profile: { level: 4, city } }])
+    expect(told()).toEqual([{ t: 'profile', id: 'b', profile: { level: 4, healthMost: HEALTH_MAX, city } }])
     expect(told()).toEqual([])
+    // (And of how much health they can have, which is told over their head.)
+    b.points = { physique: 1 }
+    expect(told()).toEqual([{ t: 'profile', id: 'b', profile: { level: 4, healthMost: healthMost(b).value, city } }])
   })
 })

@@ -847,16 +847,16 @@ export class World {
     return r ? { on: { fixture: r.fixture, how: r.how } } : {}
   }
   /** (In a room, the city is that of its door.) */
-  private profileOf({ xp, inside, x, z }: Here): Profile {
+  private profileOf({ xp, points, inside, x, z }: Here): Profile {
     const at = inside?.out ?? { x, z }
-    return { level: levelOf(xp).level, city: cityOf(at.x, at.z) }
+    return { level: levelOf(xp).level, healthMost: healthMost({ points }).value, city: cityOf(at.x, at.z) }
   }
   private tellProfiles() {
     if (this.time < this.profileAt) return
     this.profileAt = this.time + PROFILE_EVERY_S
     for (const p of this.players.values()) {
       const [was, profile] = [this.profiles.get(p.id), this.profileOf(p)]
-      if (was?.level === profile.level && was.city === profile.city) continue
+      if (was?.level === profile.level && was.healthMost === profile.healthMost && was.city === profile.city) continue
       this.profiles.set(p.id, profile)
       this.news.push({ t: 'profile', id: p.id, profile })
     }
@@ -1002,7 +1002,7 @@ export class World {
     if (!LOADED_MAY.has(m.t)) this.setDown(p)
     if (m.t === 'quit') return this.quit(p, m.what)
     if (m.t === 'swing') return this.swing(p, m.facing)
-    if (m.t === 'shoot') return this.shoot(p, m.facing, m.aim, m.rise)
+    if (m.t === 'shoot') return this.shoot(p, m.facing, m.aim, m.rise, m.isHeld)
     if (m.t === 'eye') return void (p.eye = m.at && isFiniteAll(m.at.x, m.at.z) ? { x: m.at.x, z: m.at.z } : null)
     if (m.t === 'reload') return this.reload(p)
     if (m.t === 'aim') return void (p.aimsAt = typeof m.car === 'number' ? m.car : null)
@@ -1516,9 +1516,10 @@ export class World {
     this.no(p, 'weat.no.broken', { thing: [`weat.gear.${stack.kind}`] })
     this.packNew(p)
   }
-  private shoot(p: Here, facing: number, aim?: CarAim, rise?: number) {
+  /** `isHeld`: the trigger is still held from the shot before, and fires an automatic one only. */
+  private shoot(p: Here, facing: number, aim?: CarAim, rise?: number, isHeld?: boolean) {
     const g = gunAt(p.pack, p.hand)
-    if (!g || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K - SHOT_EARLY_S) return
+    if (!g || (isHeld && !g.isAutomatic) || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K - SHOT_EARLY_S) return
     const stack = p.pack[p.hand]!
     if (!stack.loaded && !p.hasEndlessRounds) return this.reload(p)
     p.swungAt = Math.max(this.time, p.swungAt + g.everyS * EARLY_K)
