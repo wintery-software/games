@@ -89,9 +89,9 @@ export class Effects {
   }
   /** One done for: what comes loose of it, sparks, and a breath of smoke; `h`: how tall it is, standing on `y`. */
   wreck(x: number, y: number, z: number, h: number, shell: readonly string[]) {
-    for (let i = 0; i < 10 + h * 7; i++) this.chip(shell[i % shell.length], x + (Math.random() - 0.5) * 0.4, y + h * (0.3 + Math.random() * 0.5), z + (Math.random() - 0.5) * 0.4, 2.6, y)
+    for (let i = 0; i < 6 + h * 6; i++) this.chip(shell[i % shell.length], x + (Math.random() - 0.5) * 0.4, y + h * (0.3 + Math.random() * 0.5), z + (Math.random() - 0.5) * 0.4, 2.6, y)
     this.sparks(x, y + h * 0.6, z, 90)
-    for (let i = 0; i < 3; i++) this.fume(x, y + h * 0.6, z, 0.5)
+    for (let i = 0; i < 3; i++) this.fume(x, y + h * 0.6, z, 0.5, 0.6)
   }
   /** A charger's batteries gone up: a burst of white fire, one cell after another about it, and the thick pale smoke they give. */
   burst(x: number, y: number, z: number, r: number) {
@@ -147,9 +147,9 @@ export class Effects {
     for (let i = 0; i < 26; i++) this.chip(PANE[i % 3], x + (Math.random() - 0.5) * 0.7, y + (Math.random() - 0.5) * 0.3, z + (Math.random() - 0.5) * 0.7, 1.5, y - 1)
   }
   /** Smoke from under a hood: thicker and darker, `k` (0 to 1). */
-  fume(x: number, y: number, z: number, k: number) {
+  fume(x: number, y: number, z: number, k: number, size = 1) {
     const g = 0.42 - 0.34 * k
-    this.puff(false, x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5, 0.5, 0.14 + 0.16 * k + Math.random() * 0.1, 1 + Math.random() * 0.8, `#${this.color.setRGB(g, g, g).getHexString()}`)
+    this.puff(false, x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5, 0.5, size * (0.14 + 0.16 * k + Math.random() * 0.1), 1 + Math.random() * 0.8, `#${this.color.setRGB(g, g, g).getHexString()}`)
   }
   /** A gun fired: fire at its muzzle, with its light, and a streak to where each pellet ends, and dust there. */
   shot(from: [number, number, number], ends: [number, number, number][]) {

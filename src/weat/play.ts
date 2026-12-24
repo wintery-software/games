@@ -4412,7 +4412,7 @@ export class Play {
       const sunk = Math.max(0, z.deadS! - DEAD_S) / SINK_S
       // (Smoke, thinner and thinner, from where it was hit.)
       const { h } = robotOf(z.kind, z.level)
-      if (z.model.visible && z.deadS! < SMOKES_S && Math.random() < dt * 5 * (1 - z.deadS! / SMOKES_S)) this.effects.fume(z.x, z.y + 0.35, z.z, 0.35)
+      if (z.model.visible && z.deadS! < SMOKES_S && Math.random() < dt * 5 * (1 - z.deadS! / SMOKES_S)) this.effects.fume(z.x, z.y + 0.35, z.z, 0.6, 0.45)
       z.model.position.y -= sunk * Math.max(0.6, h * 0.75)
       if (sunk < 1) continue
       this.stage.remove(z.model)
