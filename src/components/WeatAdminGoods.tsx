@@ -101,6 +101,8 @@ const NONE = <p className="py-6 text-center text-sm text-muted-foreground">无�
 
 /** A price is changed by so much at a press. */
 const STEPS = [-0.1, 0.1]
+/** (In whole coins, but for what costs only a few.) */
+const stepped = (price: number, by: number) => Math.max(0.01, +(price * (1 + by)).toFixed(price < 10 ? 2 : 0))
 function PriceSteps({ place, kind }: { place: string; kind: GearKind }) {
   const { at, set } = useDraft()
   const price = at(place, kind)
@@ -108,7 +110,7 @@ function PriceSteps({ place, kind }: { place: string; kind: GearKind }) {
     price !== null && (
       <div className="grid grid-cols-2 gap-2">
         {STEPS.map((by) => (
-          <Button key={by} variant="secondary" size="sm" onClick={() => set(place, kind, Math.max(0.01, +(price * (1 + by)).toFixed(2)))}>
+          <Button key={by} variant="secondary" size="sm" onClick={() => set(place, kind, stepped(price, by))}>
             {by < 0 ? '−' : '+'}
             {Math.abs(by * 100)}%
           </Button>
