@@ -17,7 +17,6 @@ export default {
     onlyClothes: '{store}: solo admite ropa',
     noFood: 'No hay comida en la mochila',
     noClothes: 'No hay ropa en la mochila',
-    rested: 'No necesitas descansar',
     broken: 'Objeto roto: {thing}',
     tableTaken: 'La mesa de operaciones está ocupada',
     staffRefuses: 'El personal se niega a atenderte',
