@@ -8,6 +8,7 @@ import { DISHES } from './dishes'
 import type { EffectKind, Powers } from './effectKinds'
 import { food, GROCERIES, TO_COOK } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
+import { numbers, numbersAt, onNumbers, presetOf } from './numbers'
 import { graded, QUALITIES, type Quality } from './quality'
 
 /** `damage`: to health, of 100. `reach` (m, from the middle of whoever swings it to the skin of whom it strikes) and `arcDeg`: what a swing covers. `hands`: how many hold it as it is swung. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. `leap`: so much more it does struck with coming down from a jump (a share), a long or heavy one the most. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a robot bleeding, or standing; `moreXp`, so much more experience a kill with it brings; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
@@ -31,25 +32,25 @@ const STEP = 0.3
 export const reachOf = (hands: 1 | 2, past: number) => Math.round((ARM[hands] + STEP + past) * 20) / 20
 
 /** `held`: by how many hands, and how much of it is out past the hand that leads (m): its real length, which its model has too (gearModel.ts; the smallest are a little larger there, and count as they are seen). */
-const weapon = (damage: number, held: readonly [hands: 1 | 2, past: number], arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false, leap = 0.5): Weapon => ({ is: 'weapon', damage, reach: reachOf(...held), hands: held[0], arcDeg, everyS, hits, kg, push, most, isSharp, leap })
+const weapon = <K extends string>(kind: `weapon-${K}` extends Parameters<typeof presetOf>[0] ? K : never, [hands, past]: readonly [hands: 1 | 2, past: number], isSharp = false): Weapon => ({ is: 'weapon', reach: reachOf(hands, past), hands, isSharp, ...presetOf(`weapon-${kind}` as 'weapon-knife') })
 const medicine = (kg: number, health: number, more: Partial<Medicine> = {}): Medicine => ({ is: 'medicine', kg, health, stamina: 0, stack: 5, ...more })
 
 export const GEAR = {
-  knife: weapon(15, [1, 0.32], 70, 0.42, 160, 0.15, 0.25, 1, true),
-  kitchenKnife: weapon(19, [1, 0.37], 70, 0.48, 90, 0.25, 0.25, 1, true),
-  fryingPan: weapon(21, [1, 0.44], 90, 0.72, 140, 1.6, 0.9, 1),
-  baton: weapon(20, [1, 0.49], 90, 0.52, 220, 0.6, 0.6, 1),
-  stunBaton: weapon(27, [1, 0.4], 80, 0.6, 130, 0.7, 1.4, 1),
-  wrench: weapon(24, [1, 0.41], 80, 0.68, 240, 1.4, 0.6, 1),
-  bat: weapon(27, [2, 0.73], 130, 0.78, 110, 0.95, 1.2, 4),
-  crowbar: weapon(28, [2, 0.72], 100, 0.82, 260, 1.8, 0.8, 2),
-  golfClub: weapon(28, [2, 0.96], 140, 0.92, 45, 0.5, 0.9, 4, false, 0.75),
-  shovel: weapon(31, [2, 1.22], 130, 1, 150, 2.2, 1.3, 5, false, 0.75),
-  machete: weapon(33, [1, 0.54], 110, 0.62, 120, 0.6, 0.35, 3, true),
-  katana: weapon(44, [2, 0.91], 150, 0.7, 70, 1.2, 0.35, 6, true),
-  fireAxe: weapon(50, [2, 0.74], 120, 1.15, 130, 2.7, 1, 4, true, 0.75),
-  sledgehammer: weapon(64, [2, 0.74], 120, 1.55, 180, 5, 2, 5, false, 1),
-  ram: weapon(78, [2, 0.5], 70, 2.1, 260, 16, 3, 3, false, 1),
+  knife: weapon('knife', [1, 0.32], true),
+  kitchenKnife: weapon('kitchenKnife', [1, 0.37], true),
+  fryingPan: weapon('fryingPan', [1, 0.44]),
+  baton: weapon('baton', [1, 0.49]),
+  stunBaton: weapon('stunBaton', [1, 0.4]),
+  wrench: weapon('wrench', [1, 0.41]),
+  bat: weapon('bat', [2, 0.73]),
+  crowbar: weapon('crowbar', [2, 0.72]),
+  golfClub: weapon('golfClub', [2, 0.96]),
+  shovel: weapon('shovel', [2, 1.22]),
+  machete: weapon('machete', [1, 0.54], true),
+  katana: weapon('katana', [2, 0.91], true),
+  fireAxe: weapon('fireAxe', [2, 0.74], true),
+  sledgehammer: weapon('sledgehammer', [2, 0.74]),
+  ram: weapon('ram', [2, 0.5]),
 
   water: food(0.5, 0, 22, 730, 730, { takesS: 3, isDrink: true, cures: ['poison'] }),
   soda: food(0.36, 0, 18, 270, 270, { takesS: 3.5, isDrink: true, gives: { energized: 45 } }),
@@ -85,6 +86,12 @@ export type GearKind = keyof typeof GEAR
 export const gearOf = (kind: GearKind): Gear => GEAR[kind]
 export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
+/** The weapons one swings. (The guns' numbers are edited by themselves: gunEdits.ts.) */
+export const WEAPON_KINDS = GEAR_KINDS.filter((k) => GEAR[k].is === 'weapon')
+for (const kind of WEAPON_KINDS) {
+  const is: Gear = GEAR[kind]
+  numbersAt(`weapon-${kind}`, { damage: [is, 'damage', 0, 1000], everyS: [is, 'everyS', 0.15, 10], arcDeg: [is, 'arcDeg', 10, 360], most: [is, 'most', 1, 20, 'whole'], push: [is, 'push', 0, 20], kg: [is, 'kg', 0.01, 100], hits: [is, 'hits', 1, 100_000, 'whole'], leap: [is, 'leap', 0, 10] })
+}
 /** Weapons, guns, food and parts are of one quality or another (quality.ts); water is water. */
 export const isSupply = (gear: Gear) => gear.is === 'material' && !!gear.isSupply
 export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food', 'material'].includes(gearOf(kind).is) && kind !== 'water' && !isSupply(gearOf(kind))
@@ -95,6 +102,7 @@ export function forgetGear() {
   gradedAll.clear()
   affixedAll = new WeakMap()
 }
+onNumbers(forgetGear)
 /** Some of a thing as it is, by its quality and its affixes: all it does. */
 export function gearIn({ kind, q, affixes }: Pick<Stack, 'kind' | 'q' | 'affixes'>): Gear {
   if (!affixes?.length) return gradedIn(kind, q)
@@ -122,7 +130,7 @@ export const isSwallowed = (gear: Food | Medicine) => gear.is === 'food' || !!ge
 const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
 export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
 /** With nothing in hand, or no weapon. */
-export const FISTS: Weapon = weapon(7, [1, 0.06], 80, 0.35, Infinity, 0, 0.35, 1)
+export const FISTS: Weapon = { is: 'weapon', damage: 7, reach: reachOf(1, 0.06), hands: 1, arcDeg: 80, everyS: 0.35, hits: Infinity, kg: 0, push: 0.35, most: 1, isSharp: false, leap: 0.5 }
 /** Whoever holds this strikes with their fists: it is no weapon, and no gun. */
 export const isFists = (kind: GearKind | null) => !kind || !['weapon', 'gun'].includes(gearOf(kind).is)
 
@@ -239,8 +247,8 @@ export function stackKg(s: Stack) {
   return gear.kg * s.n + (gear.is === 'gun' ? AMMO[gear.ammo].kg * (s.loaded ?? 0) : 0)
 }
 export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? stackKg(s) : 0), 0)
-/** So much (kg) is carried with ease, of oneself. */
-export const LIGHT_KG = 10
+/** So much is carried with ease, of oneself (kg). What one carries slows one from the first of it on: `slows` of one's pace at as much as goes with ease, and more by `power`; `heavyTimes` as much as that is all too much (stats.ts). */
+export const LOAD = numbers('load', { lightKg: [1, 60], slows: [0, 1], power: [0.5, 4], heavyTimes: [1.1, 6] })
 
 /** How many of a kind are in the pack. */
 export const countOf = (pack: Pack, kind: GearKind) => pack.reduce((n, s) => n + (s?.kind === kind ? s.n : 0), 0)
@@ -260,19 +268,18 @@ export function load(pack: Pack, at: number) {
     }
 }
 
-/** What a swing takes of one's stamina. */
-export const swingCost = (w: Weapon) => (0.1 + w.kg * 0.3) * (1 - (w.easy ?? 0))
-/** Struck with coming down from a jump, it takes so many times as much; and whoever strikes nothing neither strikes nor walks for so long (s). */
-export const LEAP_COST = 3
-export const LEAP_STAGGER_S = 0.6
-
-/** Tired out, one is so many times as slow to swing again. */
-export const TIRED_TIMES = 1.35
-/** And strikes with so much of a weapon's force. */
-export const TIRED_K = 0.55
+/** What a swing takes of one's stamina: so much, and so much more for each kilogram. Tired out, one is `tiredTimes` as slow to swing again, and strikes with so much of a weapon's force (`tiredForce`). Struck with coming down from a jump, it takes `leapCost` times as much; and whoever strikes nothing neither strikes nor walks for `leapStaggerS`. */
+export const SWING = numbers(
+  'swing',
+  { least: [0, 5], eachKg: [0, 5], tiredTimes: [1, 5], tiredForce: [0.05, 1], leapCost: [0, 20], leapStaggerS: [0, 5] },
+)
+export const swingCost = (w: Weapon) => (SWING.least + w.kg * SWING.eachKg) * (1 - (w.easy ?? 0))
 
 /** The weapon in a place of the pack; anything else there is in the way of no one's fists. */
 export const weaponAt = (pack: Pack, at: number): Weapon => {
   const gear = pack[at] && gearIn(pack[at])
   return gear?.is === 'weapon' ? gear : FISTS
 }
+
+/** Food gone bad gives so much less, and may poison one. */
+export const SPOILED = numbers('spoiled', { gives: [0, 1], chance: [0, 1] })

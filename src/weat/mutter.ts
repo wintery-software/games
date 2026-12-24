@@ -6,8 +6,8 @@
 import { idHash } from './model'
 import KIND from './mutter.json'
 
-/** In what tone something is said: to who comes; asking something of them; turning them away; and once something is settled. */
-export type Mood = 'greets' | 'asks' | 'refuses' | 'thanks'
+/** In what tone something is said: to who comes; asking something of them; turning them away; once something is settled; and to themselves. */
+export type Mood = 'greets' | 'asks' | 'refuses' | 'thanks' | 'grumbles'
 /** `high`: how high, to a man's of 1; `pace`: how fast; `lilt`: how far it goes up and down. */
 export type Voice = { high: number; pace: number; lilt: number }
 /** One syllable: which of the recording's; when, and for how long (s); how fast it is played as it begins and ends; and how loud (0 to 1). */
@@ -40,7 +40,7 @@ export function voiceOf(id: string, isWoman = false): Voice {
 }
 
 /** What is said with no text to go by is so many syllables long, by its tone; and nothing is shorter or longer than so many. */
-const LENGTH: Record<Mood, number> = { greets: 4, asks: 6, refuses: 3, thanks: 4 }
+const LENGTH: Record<Mood, number> = { greets: 4, asks: 6, refuses: 3, thanks: 4, grumbles: 6 }
 const LEAST = 2
 const MOST = 11
 /** A Chinese character, a kana or a hangul is a syllable; of the letters of others so many are. */
@@ -66,6 +66,8 @@ const TONES: Record<Mood, Tone> = {
   refuses: { high: (t) => 0.92 - 0.12 * t, glides: () => 0.88, k: 1, pace: 0.86 },
   // High and light, down at the end.
   thanks: { high: (t) => 1.16 - 0.16 * t, glides: (t) => (t < 0.5 ? 1.08 : 0.92), k: 0.85, pace: 1.08 },
+  // Low and flat, under the breath.
+  grumbles: { high: (t) => 0.95 - 0.06 * t, glides: (_, isLast) => (isLast ? 0.86 : 0.97), k: 0.65, pace: 0.92 },
 }
 /** No two syllables are quite as high or as loud. */
 const STRAY = { high: 0.04, k: 0.18 }

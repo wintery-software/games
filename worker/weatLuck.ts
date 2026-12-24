@@ -1,6 +1,6 @@
 // The luck there is in Weat's world (src/weat/luck.ts), as set on its admin page (WeatAdminLuck.tsx), on a local server
 // only (DEV_ORIGINS), by its admins (admin.ts): the rules it goes by, or one it stays at. The world itself keeps them
-// (weat.ts), and they hold at once for everyone there. What it changes to by its rules is in the log too, as done by
+// (weat.ts), and they hold at once for everyone there. What it changes to by its rules is in the audit log too, as done by
 // the site itself (weat.ts, `tellLuck`).
 //
 //   GET /api/weat/luck    { set, policy, version, now, last, facts, forecast, canEdit }: what it is set to, null while it
@@ -12,19 +12,17 @@
 // `?area=`: of another area than the one all play in.
 
 import { FIRST_AREA } from '../src/weat/grid'
-import { isLuckSet, type LuckFacts, type LuckLast, type LuckMade, type LuckPolicy, type LuckSet } from '../src/weat/luck'
-import { givesText, JOIN_NAMES, percentText, policyFrom, ruleName, whenText } from '../src/weat/luckPolicy'
+import { FIRST_POLICY, isLuckSet, type LuckFacts, type LuckLast, type LuckMade, type LuckPolicy, type LuckRule, type LuckSet } from '../src/weat/luck'
+import { policyFrom, ruleName } from '../src/weat/luckPolicy'
 import { type Forecast, FORECAST_URL, forecastFrom } from '../src/weat/weather'
-import { logged } from './adminLog'
 import { isAdmin, type AdminEnv } from './admin'
+import { type Act, actOf, type Entry, entriesBetween, noReason } from './audit'
 import type { User } from './auth'
 
 export type LuckNow = { set: LuckSet; policy: LuckPolicy; version: number; now: number; last: LuckLast; facts: LuckFacts }
 export type LuckAsk = Pick<LuckNow, 'set' | 'policy' | 'version'>
 /** An area of the world, as far as luck goes. */
-export type LuckArea = { luck(): Promise<LuckNow>; setLuck(ask: LuckAsk): Promise<LuckNow | null> }
-
-class Stale extends Error {}
+export type LuckArea = { luck(): Promise<LuckNow>; setLuck(ask: LuckAsk, act: Act): Promise<LuckNow | null> }
 
 const FORECAST_EVERY_MS = 3600_000
 const FORECAST_WAIT_MS = 5000
@@ -42,18 +40,32 @@ async function forecastNow(): Promise<Forecast> {
   return forecast.hours
 }
 
-/** What it was set to, in words. */
-const told = ({ set, policy }: LuckAsk) =>
-  set !== null
-    ? `手动 ${percentText(set * 100)}`
-    : [...policy.rules.filter((r) => r.isOn).map((r) => `${ruleName(r)}（${[r.kind !== 'fixed' && whenText(r), givesText(r), r.join !== 'add' && JOIN_NAMES[r.join]].filter(Boolean).join('，')}）`), `范围 ${percentText(policy.low)} 至 ${percentText(policy.high)}`].join('；')
-
-const inArea = (name: string | undefined) => (!name || name === FIRST_AREA ? '' : `（${name}）`)
-/** What it changed to by itself, and by which rules, in words. */
-export function changeTold(was: number | undefined, now: number, { rules }: LuckPolicy, { steps }: LuckMade, area: string | undefined) {
-  const by = steps.flatMap((s, i) => (s.by ? [ruleName(rules[i])] : []))
-  return `${was === undefined ? '' : `${percentText(was * 100)} → `}${percentText(now * 100)}${by.length ? `：${by.join('、')}` : ''}${inArea(area)}`
+const percentOf = (luck: number | null | undefined) => (luck === null || luck === undefined ? null : Math.round(luck * 1000) / 10)
+/** What of a rule may be another, and which it is in order. */
+const fieldsOf = ({ id: _, ...rule }: LuckRule, i: number) => ({ order: i + 1, ...Object.fromEntries(Object.entries(rule).map(([k, v]) => [k, Array.isArray(v) ? JSON.stringify(v) : typeof v === 'boolean' ? +v : v])) }) as Record<string, string | number>
+/** What differs between two settings: of all, and of each rule (`id/name`). In percent. */
+function between(was: Pick<LuckAsk, 'set' | 'policy'>, now: Pick<LuckAsk, 'set' | 'policy'>): Entry[] {
+  const all = ({ set, policy: { low, high } }: Pick<LuckAsk, 'set' | 'policy'>) => ({ set: percentOf(set), low, high })
+  const at = (rules: readonly LuckRule[], id: string) => rules.findIndex((r) => r.id === id)
+  const [old, rules] = [was.policy.rules, now.policy.rules]
+  return [
+    ...entriesBetween('luck', '', all(was), all(now)),
+    ...[...rules, ...old.filter((r) => at(rules, r.id) < 0)].flatMap((rule) => {
+      const [i, j] = [at(old, rule.id), at(rules, rule.id)]
+      return entriesBetween('luck', `${rule.id}/${ruleName(rule)}`, i < 0 ? {} : fieldsOf(old[i], i), j < 0 ? {} : fieldsOf(rules[j], j))
+    }),
+  ]
 }
+/** What an admin has set anew, for the audit log; what is as by default again, as restored. */
+export function luckEntries(was: Pick<LuckAsk, 'set' | 'policy'>, now: Pick<LuckAsk, 'set' | 'policy'>): Entry[] {
+  const first = { set: null, policy: FIRST_POLICY }
+  const isChanged = new Set(between(first, now).map((e) => `${e.object}/${e.attribute}`))
+  const isPreset = (e: Entry) => !isChanged.has(`${e.object}/${e.attribute}`) && (e.after !== null || e.attribute === 'set')
+  return between(was, now).map((e) => (isPreset(e) ? { ...e, action: 'restore' } : e))
+}
+/** What it has changed to by itself, and by which rules. */
+export const luckNowEntry = (was: number | undefined, now: number): Entry => ({ action: 'update', type: 'luck', object: '', attribute: 'now', before: percentOf(was), after: percentOf(now) })
+export const luckReason = ({ rules }: LuckPolicy, { steps }: LuckMade) => steps.flatMap((s, i) => (s.by ? [ruleName(rules[i])] : [])).join('、') || '无生效规则'
 
 /** Luck's answer to `request`, or null if it is not its own. */
 export async function handleWeatLuck(request: Request, env: AdminEnv, user: User, areaOf: (name: string) => LuckArea): Promise<Response | null> {
@@ -72,21 +84,8 @@ export async function handleWeatLuck(request: Request, env: AdminEnv, user: User
   const policy = policyFrom(sent.policy)
   if (!isLuckSet(sent.set) || !policy || !Number.isInteger(sent.version)) return Response.json({ error: 'luck' }, { status: 400 })
   const ask = { set: sent.set, policy, version: sent.version as number }
-  const area = areaOf(name)
-  const stale = () => Response.json({ error: 'stale' }, { status: 409 })
-  if ((await area.luck()).version !== ask.version) return stale()
-  const detail = told(ask) + inArea(name)
-  try {
-    return Response.json(
-      await logged(env.DB, { by: user.id, task: 'luck', detail, at: Date.now() }, async () => {
-        const now = await area.setLuck(ask)
-        // (Set by another in between: it stays in the log as begun.)
-        if (!now) throw new Stale()
-        return now
-      }),
-    )
-  } catch (e) {
-    if (e instanceof Stale) return stale()
-    throw e
-  }
+  const act = await actOf(request, env, user)
+  if (!act) return noReason()
+  const now = await areaOf(name).setLuck(ask, act)
+  return now ? Response.json(now) : Response.json({ error: 'stale' }, { status: 409 })
 }

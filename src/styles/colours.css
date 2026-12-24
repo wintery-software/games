@@ -32,6 +32,9 @@
   --danger: var(--color-red-500);
   --struck: var(--color-red-700);
   --untreated: var(--color-red-600);
+  /* Of what admins set: not as it is by default; and not kept yet. */
+  --edited: var(--color-sky-300);
+  --unsaved: var(--color-amber-400);
 
   /* What lies over the picture to darken it; and what is behind it before there is one. */
   --shade: var(--color-slate-950);
@@ -46,6 +49,8 @@
   /* Lines of a chart, told apart on a dark ground by whatever eyes (no state: those are good, warning and danger). */
   --series-1: var(--color-sky-500);
   --series-2: var(--color-violet-500);
+  --series-3: var(--color-amber-500);
+  --series-4: var(--color-emerald-500);
 
   /* Bars. */
   --health-lost: var(--color-red-100);
@@ -122,6 +127,8 @@
   --color-highlight: var(--highlight);
   --color-good: var(--good);
   --color-warning: var(--warning);
+  --color-edited: var(--edited);
+  --color-unsaved: var(--unsaved);
   --color-danger: var(--danger);
   --color-struck: var(--struck);
   --color-untreated: var(--untreated);

@@ -4,7 +4,7 @@ import { echoOf } from '@/weat/echo'
 import { entryOf, isFreeIn, originOf, wayToThing, roomZoneAt } from '@/weat/rooms'
 import { SHOP_ROOMS } from '@/weat/rooms/shops'
 import { SwingDoor, SwingDoors } from '@/weat/swing'
-import { RUN_K, WALK_V } from '@/weat/walk'
+import { WALK } from '@/weat/walk'
 
 const PLAN = SHOP_ROOMS.guns
 const O = originOf(3)
@@ -31,7 +31,7 @@ describe('a door that swings', () => {
   }
   test('is pushed open by who walks or runs against it, from either side, and shuts by itself behind them', () => {
     for (const [z, to] of [[34, 28], [28, 34]])
-      for (const v of [WALK_V, WALK_V * RUN_K]) {
+      for (const v of [WALK.v, WALK.v * WALK.runTimes]) {
         const { least, heard, at } = goThrough(new SwingDoor(SHOP), z, to, v)
         expect(least).toBeGreaterThan(0.15)
         expect(heard).toEqual(['opens', 'shuts'])
@@ -55,7 +55,7 @@ describe('a door that swings', () => {
   test('its leaves never jump', () => {
     const door = new SwingDoor(SHOP)
     let was = 0
-    for (let z = 34; z > 28; z -= WALK_V * RUN_K * DT) door.step(DT, [{ x: SHOP.x + 1.3, z }]), expect(Math.abs(door.at - was)).toBeLessThan(0.13), (was = door.at)
+    for (let z = 34; z > 28; z -= WALK.v * WALK.runTimes * DT) door.step(DT, [{ x: SHOP.x + 1.3, z }]), expect(Math.abs(door.at - was)).toBeLessThan(0.13), (was = door.at)
   })
 })
 
@@ -83,9 +83,9 @@ describe('the small room between the shop and the range', () => {
     let z = 33
     let x = 26
     for (let t = 0; t < 8; t += DT) {
-      if (z > 29.5) z -= WALK_V * DT
-      else if (x < 28) x += WALK_V * DT
-      else z -= WALK_V * DT
+      if (z > 29.5) z -= WALK.v * DT
+      else if (x < 28) x += WALK.v * DT
+      else z -= WALK.v * DT
       doors.step(DT, [{ x: O.x + x, z: O.z + z }])
       both = Math.max(both, Math.min(...doors.doors.map((d) => Math.abs(d.at))))
     }

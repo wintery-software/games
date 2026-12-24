@@ -16,8 +16,11 @@ export type Change =
   | { do: 'take'; from: Where; slot: number | WearPlace; kind: GearKind; q: Quality; n: number }
   | { do: 'coins'; n: number }
   | { do: 'move'; to: string | null }
-/** Why it was not made (RESULTS, src/shared/adminLog.ts). */
+/** Why it was not made (RESULTS, src/shared/audit.ts). */
 export type Result = 'ok' | 'room' | 'down' | 'stranger' | 'gone' | 'coins' | 'away'
+
+/** What names one change, asked for again until it is known to be made. */
+export const isRun = (run: unknown): run is string => typeof run === 'string' && /^[\w:.-]{1,80}$/.test(run)
 
 export const COINS_MOST = 1_000_000
 /** Where no robots grow strong, and someone is always there. */
@@ -64,4 +67,16 @@ export function changeHeld(p: Owner & Parameters<typeof giveTo>[0], change: Excl
   if (!places || s?.kind !== kind || (s.q ?? 0) !== q || s.n < n) return 'gone'
   places[slot as number] = n < s.n ? { ...s, n: s.n - n } : null
   return 'ok'
+}
+
+/** What a change is of, as the audit log has it (worker/audit.ts): how many coins, how many of each thing in each place (`pack/beans`, `worn/vest`; `@2`: of that quality), and where they are. */
+export function heldOf({ coins = 0, pack, worn = {}, store, inRoom, x, z }: Owner & { inRoom?: { place: string } | null; x: number; z: number }): Record<string, string | number> {
+  const held: Record<string, string | number> = { coins, position: inRoom?.place ?? `${Math.round(x)}, ${Math.round(z)}` }
+  const has = (where: Where, kind: GearKind, n: number, q: Quality = 0) => {
+    const key = `${where}/${kind}${q ? `@${q}` : ''}`
+    held[key] = ((held[key] as number | undefined) ?? 0) + n
+  }
+  for (const [where, places] of Object.entries({ pack, ...store }) as [Where, Pack][]) for (const s of places) if (s) has(where, s.kind, s.n, s.q)
+  for (const kind of Object.values(worn)) if (kind) has('worn', kind, 1)
+  return held
 }

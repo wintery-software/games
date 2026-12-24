@@ -14,7 +14,8 @@ import type { HeldKind } from './net'
 import { BLACKOUT_S, BLACKOUT_V, darkAt, DIP_S, ESCAPE_S, eyeAt, type Eye, LEAVE_S, mix, OPENING_S, RANKS_OFF_S, RANKS_S, RANKS_V, RELIT_S, RELIT_V, type Scene, sceneAt, type SceneKey, SCENES, SCREEN_ASPECT, UPRIGHT_K, WIDE_K_MAX } from './opening'
 import { buildCamp, buildCellar, buildHall, BULB, CORE, goneAt, type Hall, SEAT_H, SEATS } from './openingSets'
 import type { RobotKind } from './robots'
-import type { CarModel, PersonModel, Power, RobotModel, SetLight, Stage } from './stage'
+import type { Power } from './power'
+import type { CarModel, PersonModel, RobotModel, SetLight, Stage } from './stage'
 import { CHEST_H } from './walk'
 import { FAIR } from './weather'
 
@@ -340,7 +341,7 @@ export class OpeningScene {
     for (const a of this.actors) a.turn(stage, s, dt, floor)
     if (this.car) {
       const x = CAR.x + Math.max(0, s - CAR.from) * CAR.v
-      stage.putCar(this.car, { x, y: this.groundAt(x, CAR.z), z: CAR.z, facing: EAST, tilt: 0 }, false)
+      stage.putCar(this.car, { x, y: this.groundAt(x, CAR.z), z: CAR.z, facing: EAST, tilt: 0 }, { v: s > CAR.from ? CAR.v : 0 }, dt)
       this.car.visible = s > CAR.from
     }
     if (scene.set) this.lightSet(scene.set, s, eye)

@@ -4,6 +4,7 @@
 // set it, whatever they say. Both are set on the admin page (WeatAdminLuck.tsx; worker/weatLuck.ts), which reckons what
 // is to come with the same code as the server.
 
+import DEFAULTS from './luck.json'
 import { FESTIVAL_KEYS, isFestival, type Festival } from './festivals'
 import { formulaOf, type Formula, type Values } from './formula'
 import { hash } from './land'
@@ -40,8 +41,8 @@ export type LuckRule = { [K in RuleKind]: RuleOf<K> }[RuleKind]
 /** The rules, in order, and the bounds of what comes of them all. */
 export type LuckPolicy = { rules: LuckRule[]; low: number; high: number }
 
-/** What it goes by until it is first set: a little either way, another every few hours. */
-export const FIRST_POLICY: LuckPolicy = { rules: [{ id: 'first', name: '', isOn: true, join: 'add', kind: 'random', low: -10, high: 10, hours: 6, seed: 77 }], low: -PERCENT_MOST, high: PERCENT_MOST }
+/** What it goes by unless it is set otherwise: a little either way, another every few hours. */
+export const FIRST_POLICY = DEFAULTS as LuckPolicy
 
 /** What is so at a time (ms) that rules go by. */
 export type LuckFacts = { at: number; weather: Weather; online: number; killsToday: number }
