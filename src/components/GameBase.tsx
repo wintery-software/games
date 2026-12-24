@@ -63,7 +63,7 @@ export type InGame = { quit: () => void; away: boolean }
  *
  * In the top bar, the same in every game: the way back (the bar's own with nothing in progress, `inGame`
  * null; else a menu to quit the game, or to step away from it; for a screen with `isBackInMenu`, nav.ts, none: 退出游戏 is in the settings menu); at the end the room's code to share (`room`, while others may still join),
- * then the settings, a menu (or, for a game with many, given as `settings` in place of `menu`, a dialog in two panes): the player's settings every game shares (`music` for a game that has music),
+ * then the settings, a menu (or, for a game with many, given as `settings` in place of `menu`, a dialog in two panes, which a game with a menu of its own opens from there, by `settingsOpen`): the player's settings every game shares (`music` for a game that has music),
  * then the game's own items (`menu`), then 遇到问题, a report of a problem met in the game (ReportProblem.tsx), sent
  * with what the page knows then and what the game adds (`report`), and last the account. `onCover` hears a menu open over the game, and close.
  *
@@ -87,6 +87,7 @@ export default function GameBase({
   music = false,
   menu,
   settings: sections,
+  settingsOpen,
   topLeft,
   top,
   topRight,
@@ -109,6 +110,8 @@ export default function GameBase({
   menu?: ReactNode
   /** The game's own settings, by kind: then there is no menu, but all of the settings in one dialog in two panes (SettingsPanel.tsx), with the sound before them and the account after them. */
   settings?: SettingsSection[]
+  /** With `settings`, for a game whose own menu leads to them: whether they are open. The bar has no button for them then. */
+  settingsOpen?: { is: boolean; onChange: (is: boolean) => void }
   footLift?: number
   footAlign?: 'center' | 'end' | 'under'
   /** The foot goes out of sight for a while, a scene being played out over the game; it keeps its place. */
@@ -178,6 +181,7 @@ export default function GameBase({
         <SettingsMenu
           music={music}
           sections={sections}
+          own={settingsOpen}
           isClosed={isFootHidden}
           onCover={onCover}
           onQuit={isBackInMenu ? (inGame?.quit ?? (() => go(parent))) : undefined}
@@ -296,7 +300,7 @@ function RoomCode({ room }: { room: Room }) {
     <GlassButton size="lg" material="clear" className={alone ? 'w-12 !px-0' : ''} icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${room.code}`} onClick={() => share(room.link)}>
       {!alone && (
         <>
-          <span className="font-normal text-slate-500 max-sm:hidden dark:text-slate-400">房间</span>
+          <span className="font-normal text-muted-foreground max-sm:hidden">房间</span>
           <span className="font-mono text-[17px] tracking-[0.12em]">{room.code}</span>
         </>
       )}
@@ -330,6 +334,7 @@ function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boole
 function SettingsMenu({
   music,
   sections,
+  own,
   isClosed,
   onCover,
   onQuit,
@@ -340,6 +345,7 @@ function SettingsMenu({
 }: {
   music: boolean
   sections?: SettingsSection[]
+  own?: { is: boolean; onChange: (is: boolean) => void }
   /** A scene is played out over the game: the dialog goes. */
   isClosed: boolean
   onCover?: (open: boolean) => void
@@ -357,9 +363,11 @@ function SettingsMenu({
   const [reporting, setReporting] = useState(false)
   const { ask: onRefresh, dialog: refreshDialog } = useRefreshPage(refresh)
   const sideways = useLandscapePhone()
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpenHere, setIsOpenHere] = useState(false)
+  const isOpen = own ? own.is : isOpenHere
   const cover = (is: boolean) => {
-    setIsOpen(is)
+    if (own) own.onChange(is)
+    else setIsOpenHere(is)
     onCover?.(is)
   }
   useEffect(() => {
@@ -370,9 +378,11 @@ function SettingsMenu({
     <>
       {sections ? (
         <>
-          <GlassButton size="lg" aria-label="设置" className="w-12 !px-0" onClick={() => cover(true)}>
-            <HugeiconsIcon icon={Settings01Icon} />
-          </GlassButton>
+          {!own && (
+            <GlassButton size="lg" aria-label="设置" className="w-12 !px-0" onClick={() => cover(true)}>
+              <HugeiconsIcon icon={Settings01Icon} />
+            </GlassButton>
+          )}
           <SettingsPanel
             open={isOpen}
             onOpenChange={cover}

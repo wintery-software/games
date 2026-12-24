@@ -17,7 +17,14 @@
 // To close: in a panel DialogHead's X, bare, with no ring; over a map, a button as the others there.
 // Text. One face, its numbers `tabular-nums`; one of the sizes below. Buttons in a panel are words alone; over the
 // world, an icon alone. Icons are Hugeicons as they come, their line and size not set. As few words as will do.
-// Colour. CHOSEN (accent.ts) for the one picked, ACCENT for the one to press, red for harm and what cannot be had.
+// Colour. Every colour is a variable of styles/colours.css or shadcn's, named by what it means; none is written out, nor
+// Tailwind's own by its shade, in a class, a style or a canvas (the user's rule, 2026-12-23; test/interfaceColours.test.ts):
+// a new one gets its variable there. CHOSEN (accent.ts) for the one picked, ACCENT for the one to press, `destructive`
+// for harm and what cannot be had.
+// Values. A value put into words is in the default text colour (VALUE), its unit too, and the words round it are muted
+// (WORDS, or NOTE for a small line): in 等级 4 the 4 alone stands out. One whose colour means something keeps it (how good a
+// thing is, a warning, what a bed gives back); on the accent's ground all is in the accent's text; and a sentence told
+// whole, as a toast is, is in the default colour.
 
 export const CONTROL = 'rounded-2xl'
 export const GROUND = 'bg-popover text-popover-foreground ring-1 ring-foreground/10'
@@ -35,11 +42,15 @@ export const BAR = `overflow-hidden ${MARK} bg-foreground/15`
 /** The key that does a thing, after its name. */
 export const KEY = `${MARK} bg-current/15 px-1 font-sans text-[11px] leading-4 font-semibold`
 
+/** A value in words, and the words round one. */
+export const VALUE = 'text-foreground'
+export const WORDS = 'text-muted-foreground'
+
 /** What a panel comes to, in a number; the name of the thing picked; what is read; what is told beside it; a count on a picture. (A panel's title is the kit's.) */
 export const FIGURE = 'text-[20px] leading-7 font-semibold whitespace-nowrap tabular-nums'
 export const NAME = 'text-[15px] leading-6 font-semibold'
 export const BODY = 'text-[15px] leading-6'
-export const NOTE = 'text-[13px] leading-4 text-muted-foreground tabular-nums'
+export const NOTE = `text-[13px] leading-4 ${WORDS} tabular-nums`
 /** A thing's name where there may be little room for it: all of it, on as many lines as it takes, broken between its words. */
 export const WHOLE = 'min-w-0 break-keep wrap-anywhere whitespace-normal'
 export const SMALL = 'text-[11px] leading-none font-semibold tabular-nums'

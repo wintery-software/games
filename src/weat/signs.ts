@@ -1,22 +1,30 @@
 // The signs over the ways in of shops the land has no letters for: a board on the wall with the shop's name on it, lit;
-// and what hangs unlit on the stores that are shut.
-// They are drawn with the lit ways in (entrances.ts), so the land is not made anew for one. A sign the land has of its
-// own (weat_block.py, weat_costco.py) is lit by entrances.ts.
+// what hangs unlit on the stores that are shut; and the letters on the land's buildings themselves. Each says what the
+// business is called in brands.ts: the land's file has the real names on its walls (weat_block.py, weat_costco.py), which
+// are taken off it (`unlettered`).
+// They are drawn with the lit ways in (entrances.ts), so the land is not made anew for one.
 
+import { Color } from 'three'
+
+import { nameOf } from './brands'
+import type { FineSquare } from './fine'
+import { CHUNK, cornerOf } from './grid'
+import type { Land } from './land'
 import type { Builder } from './model'
 
 type Point = readonly [number, number]
 /** A line of letters: how high its capitals are and how far its foot is over the board's (m), how thick its strokes are and how far they lean (of its height). */
-type Line = { text: string; high: number; y: number; thick: number; lean?: number }
+type Line = { text: string; high: number; y: number; thick: number; lean?: number; /** Of a colour of its own. */ letters?: string }
 type Sign = {
   /** The wall it is on, from its left end to its right as seen from outside (x, z), and how far along it the board's middle is (m). */
   wall: readonly [Point, Point]
   along: number
-  /** The board: how wide and high, and how high over the way in's foot (m). */
+  /** The board: how wide and high, and how high over the way in's foot (m); its letters are no wider than it. Without a colour there is none, and the letters stand so far out from the wall by themselves. */
   w: number
   h: number
   y: number
-  board: string
+  board?: string
+  out?: number
   letters: string
   /** One after another, side by side; `isStacked`: each where its own `y` has it, in the middle. */
   lines: readonly Line[]
@@ -25,6 +33,9 @@ type Sign = {
   isDark?: boolean
 }
 
+/** A name's first word, and the rest of it in capitals. */
+const inTwo = (name: string) => [name.split(' ')[0], name.split(' ').slice(1).join(' ').toUpperCase()]
+const RANGE = inTwo(nameOf('Reeds Indoor Shooting Range'))
 /** Those of the shops that are open: over their doors. */
 export const SIGNS: Readonly<Record<string, Sign>> = {
   reeds: {
@@ -36,9 +47,9 @@ export const SIGNS: Readonly<Record<string, Sign>> = {
     board: '#1d2023',
     letters: '#fff1da',
     lines: [
-      { text: 'Reed’s', high: 0.74, y: 0.15, thick: 0.2, lean: 0.2 },
+      { text: RANGE[0], high: 0.74, y: 0.15, thick: 0.2, lean: 0.2 },
       { text: '⌖', high: 0.74, y: 0.15, thick: 0.13 },
-      { text: 'INDOOR RANGE', high: 0.5, y: 0.15, thick: 0.2 },
+      { text: RANGE[1], high: 0.5, y: 0.15, thick: 0.2 },
     ],
   },
 }
@@ -67,12 +78,80 @@ export const SHUT_SIGNS: Readonly<Record<string, readonly Sign[]>> = {
   ],
 }
 
+// ── The letters on the land's buildings ──
+
+/** Costco's: slate and orange, not its own two colours, nor the three lines before its second word. */
+const [COSTGO, SECOND] = ['#c8662a', '#34495a']
+const STORE = nameOf('Costco').toUpperCase()
+const PUMPS = nameOf('Costco Gasoline').toUpperCase().split(' ')
+const HOUSE = nameOf('ORLO Apartments').split(' ')[0]
+const [LEAN, THICK] = [0.16, 0.23]
+/** The four sides of the roof over the pumps, each from its left end as it is seen from outside. */
+const ROOF: readonly Point[] = [[199.94, 693.46], [200.66, 655.29], [182.75, 655.05], [182.09, 693.16]]
+/** `foot`: how high what its `y` is told from is (y). */
+export const WALL_SIGNS: readonly (Sign & { foot: number })[] = [
+  ...([[13.4, 13.2, STORE, COSTGO], [29.6, 19.2, 'WHOLESALE', SECOND]] as const).map(([along, w, text, letters]) => ({ wall: [[118, 594.9], [41.9, 594.3]] as const, along, foot: 14, y: 6, w, h: 1.9, out: 0.14, letters, isDark: true, lines: [{ text, high: 1.9, y: 0, thick: THICK, lean: LEAN }] })),
+  ...([[[[159.7, 599.9], [149.6, 589.7]], 7.17, 4.05, 1.8], [[[152.1, 693.8], [152.7, 659]], 17, 5.4, 1.9]] as const).map(([wall, along, y, high]) => ({
+    wall, along, foot: 14, y, w: 12.4, h: high * 1.6, out: 0.14, letters: COSTGO, isStacked: true, isDark: true,
+    lines: [{ text: STORE, high, y: high * 0.58, thick: THICK, lean: LEAN }, { text: 'WHOLESALE', high: high * 0.42, y: 0, thick: 0.24, lean: LEAN, letters: SECOND }],
+  })),
+  ...ROOF.flatMap((a, i) => {
+    const b = ROOF[(i + 1) % ROOF.length]
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1])
+    return (long > 30 ? [0.2, 0.8] : [0.5]).map((k) => ({
+      wall: [a, b] as const, along: long * k, foot: 14, y: 4.23, w: 13, h: 0.72, out: 0.07, letters: COSTGO, isDark: true,
+      lines: PUMPS.map((text, j) => ({ text, high: 0.72, y: 0, thick: j ? 0.24 : THICK, lean: LEAN, ...(j ? { letters: SECOND } : {}) })),
+    }))
+  }),
+  // The flats' in brass: standing on the roof over the way in, a darker one behind it; and small beside the corner's doors.
+  ...([['#7d5a24', 0.98, true], ['#ffc247', 1.12, false]] as const).map(([letters, out, isDark]) => ({ wall: [[516.5, 501.7], [577, 501.5]] as const, along: 24.87, foot: 12, y: 4.01, w: 4.6, h: 1.45, out, letters, isDark, lines: [{ text: HOUSE, high: 1.45, y: 0, thick: 0.24 }] })),
+  ...[1.55, 4.75].map((along) => ({ wall: [[577, 401], [571.2, 401.02]] as const, along, foot: 12, y: 1.45, w: 1.4, h: 0.15, out: 0.14, letters: '#dba63f', isDark: true, lines: [{ text: HOUSE, high: 0.15, y: 0, thick: 0.2 }] })),
+]
+/** Where the land's file has letters of a real name: from and to (x, y, z), the middle of each piece of them. */
+const LETTERED = [
+  [76, 19.6, 594, 112, 22, 595.2],
+  [150, 17.9, 590, 159, 21, 599],
+  [152.3, 19.2, 670, 152.8, 22.4, 683],
+  [181.5, 18.15, 654.5, 201.2, 19, 694],
+  [539, 16, 502.4, 544, 17.5, 502.9],
+  [571.5, 13.4, 400.8, 576, 13.7, 401],
+] as const
+const LETTER_TONES = ['#cf2a3c', '#2563a6', '#dba63f', '#7d5a24']
+
+/** The land without them. */
+export function unlettered(land: Land): Land {
+  const tones = new Set(land.tones.flatMap(({ color }, i) => (LETTER_TONES.includes(`#${new Color().fromArray(color).getHexString()}`) ? [i] : [])))
+  const known = new Map<number, FineSquare | null>()
+  return {
+    ...land,
+    fineOf: (c) => {
+      const [x0, z0] = cornerOf(c)
+      const here = LETTERED.filter(([ax, , az, bx, , bz]) => ax < x0 + CHUNK + 1 && bx > x0 - 1 && az < z0 + CHUNK + 1 && bz > z0 - 1)
+      if (!here.length) return land.fineOf(c)
+      if (!known.has(c)) {
+        const fine = land.fineOf(c)
+        const isLetter = ({ tone, at }: FineSquare['slopes'][number]) => {
+          if (!tones.has(tone)) return false
+          const [x, y, z] = [x0, 0, z0].map((from, j) => from + at.reduce((sum, v, i) => sum + (i % 3 === j ? v : 0), 0) / (at.length / 3))
+          return here.some(([ax, ay, az, bx, by, bz]) => x > ax && x < bx && y > ay && y < by && z > az && z < bz)
+        }
+        // (Not kept while its part of the land has not come.)
+        if (!fine) return fine
+        known.set(c, { ...fine, slopes: fine.slopes.filter((s) => !isLetter(s)) })
+      }
+      return known.get(c)!
+    },
+  }
+}
+
 /** A line's gap to the next, and a letter's (of its height), and a space. */
 const LINE_GAP = 0.42
 const LETTER_GAP = 0.14
 const SPACE = 0.5
 /** How far the board stands out of the wall and goes into it, and its letters before it (m). */
 const [OUT, IN, BEFORE] = [0.18, 0.12, 0.03]
+/** Clear at either end of a board (m). */
+const EDGE = 0.2
 /** Strokes that meet at a sharper turn than this (the cosine) have their corner cut off. */
 const SHARP = -0.2
 
@@ -81,29 +160,57 @@ const S = (w: number, h: number): Point[] => [[w, h * 0.8], [w * 0.76, h], [w * 
 /** Each letter as strokes in a frame 1 high: how wide it is, and its lines (as in weat_costco.py, and small ones). */
 export const GLYPHS: Readonly<Record<string, readonly [number, readonly (readonly Point[])[]]>> = {
   A: [0.72, [[[0, 0], [0, 0.8], [0.18, 1], [0.54, 1], [0.72, 0.8], [0.72, 0]], [[0, 0.4], [0.72, 0.4]]]],
+  B: [0.68, [[[0, 0], [0, 1], [0.48, 1], [0.64, 0.86], [0.64, 0.66], [0.48, 0.52], [0, 0.52]], [[0.48, 0.52], [0.68, 0.38], [0.68, 0.14], [0.5, 0], [0, 0]]]],
   C: [0.68, [[[0.68, 0.74], [0.68, 0.82], [0.5, 1], [0.18, 1], [0, 0.82], [0, 0.18], [0.18, 0], [0.5, 0], [0.68, 0.18], [0.68, 0.26]]]],
   D: [0.7, [[[0, 0.5], [0, 1], [0.48, 1], [0.7, 0.8], [0.7, 0.2], [0.48, 0], [0, 0], [0, 0.5]]]],
   E: [0.6, [[[0.6, 1], [0, 1], [0, 0], [0.6, 0]], [[0, 0.5], [0.52, 0.5]]]],
-  G: [0.7, [[[0.7, 0.76], [0.7, 0.82], [0.52, 1], [0.18, 1], [0, 0.82], [0, 0.18], [0.18, 0], [0.52, 0], [0.7, 0.18], [0.7, 0.46], [0.4, 0.46]]]],
+  F: [0.58, [[[0.58, 1], [0, 1], [0, 0]], [[0, 0.5], [0.5, 0.5]]]],
+  G: [0.7, [[[0.7, 0.82], [0.52, 1], [0.18, 1], [0, 0.82], [0, 0.18], [0.18, 0], [0.52, 0], [0.7, 0.18], [0.7, 0.42], [0.4, 0.42]]]],
   H: [0.7, [[[0, 0], [0, 1]], [[0.7, 0], [0.7, 1]], [[0, 0.5], [0.7, 0.5]]]],
   I: [0, [[[0, 0], [0, 1]]]],
+  J: [0.56, [[[0.56, 1], [0.56, 0.18], [0.38, 0], [0.18, 0], [0, 0.18], [0, 0.26]]]],
+  K: [0.68, [[[0, 0], [0, 1]], [[0.66, 1], [0, 0.4]], [[0.22, 0.6], [0.68, 0]]]],
   L: [0.56, [[[0, 1], [0, 0], [0.56, 0]]]],
   M: [0.92, [[[0, 0], [0, 1], [0.46, 0.3], [0.92, 1], [0.92, 0]]]],
   N: [0.72, [[[0, 0], [0, 1], [0.72, 0], [0.72, 1]]]],
   O: [0.72, [[[0.36, 1], [0.18, 1], [0, 0.82], [0, 0.18], [0.18, 0], [0.54, 0], [0.72, 0.18], [0.72, 0.82], [0.54, 1], [0.36, 1]]]],
   P: [0.66, [[[0, 0], [0, 1], [0.48, 1], [0.66, 0.84], [0.66, 0.58], [0.48, 0.42], [0, 0.42]]]],
+  Q: [0.72, [[[0.36, 1], [0.18, 1], [0, 0.82], [0, 0.18], [0.18, 0], [0.54, 0], [0.72, 0.18], [0.72, 0.82], [0.54, 1], [0.36, 1]], [[0.44, 0.3], [0.76, 0]]]],
   R: [0.68, [[[0, 0], [0, 1], [0.5, 1], [0.68, 0.84], [0.68, 0.6], [0.5, 0.44], [0, 0.44]], [[0.34, 0.44], [0.68, 0]]]],
   S: [0.66, [S(0.66, 1)]],
   T: [0.7, [[[0, 1], [0.7, 1]], [[0.35, 1], [0.35, 0]]]],
   U: [0.7, [[[0, 1], [0, 0.18], [0.18, 0], [0.52, 0], [0.7, 0.18], [0.7, 1]]]],
+  V: [0.74, [[[0, 1], [0.37, 0], [0.74, 1]]]],
+  W: [0.94, [[[0, 1], [0.22, 0], [0.47, 0.8], [0.72, 0], [0.94, 1]]]],
+  X: [0.7, [[[0, 0], [0.7, 1]], [[0, 1], [0.7, 0]]]],
   Y: [0.72, [[[0, 1], [0.36, 0.5], [0.72, 1]], [[0.36, 0.5], [0.36, 0]]]],
+  Z: [0.66, [[[0, 1], [0.66, 1], [0, 0], [0.66, 0]]]],
   a: [0.54, [[[0.06, 0.68], [0.4, 0.68], [0.54, 0.54], [0.54, 0]], [[0.54, 0.38], [0.14, 0.38], [0, 0.27], [0, 0.11], [0.14, 0], [0.54, 0]]]],
+  b: [0.54, [[[0, 1], [0, 0], [0.4, 0], [0.54, 0.14], [0.54, 0.54], [0.4, 0.68], [0, 0.68]]]],
+  c: [0.5, [[[0.5, 0.68], [0.14, 0.68], [0, 0.54], [0, 0.14], [0.14, 0], [0.5, 0]]]],
   d: [0.54, [[[0.54, 1], [0.54, 0], [0.14, 0], [0, 0.14], [0, 0.54], [0.14, 0.68], [0.54, 0.68]]]],
   e: [0.54, [[[0, 0.36], [0.54, 0.36], [0.54, 0.54], [0.4, 0.68], [0.14, 0.68], [0, 0.54], [0, 0.14], [0.14, 0], [0.5, 0]]]],
+  f: [0.36, [[[0.36, 1], [0.24, 1], [0.12, 0.88], [0.12, 0]], [[0, 0.68], [0.34, 0.68]]]],
+  g: [0.54, [[[0.54, 0], [0.14, 0], [0, 0.14], [0, 0.54], [0.14, 0.68], [0.54, 0.68], [0.54, -0.12], [0.4, -0.26], [0.06, -0.26]]]],
   h: [0.52, [[[0, 0], [0, 1]], [[0, 0.68], [0.38, 0.68], [0.52, 0.54], [0.52, 0]]]],
+  i: [0, [[[0, 0], [0, 0.6]], [[0, 0.97], [0, 1]]]],
+  j: [0.2, [[[0.2, 0.6], [0.2, -0.14], [0.08, -0.26], [0, -0.26]], [[0.2, 0.97], [0.2, 1]]]],
+  k: [0.5, [[[0, 0], [0, 1]], [[0.48, 0.68], [0, 0.26]], [[0.16, 0.4], [0.5, 0]]]],
   l: [0, [[[0, 0], [0, 1]]]],
+  m: [0.84, [[[0, 0], [0, 0.68], [0.3, 0.68], [0.42, 0.56], [0.42, 0]], [[0.42, 0.56], [0.54, 0.68], [0.72, 0.68], [0.84, 0.56], [0.84, 0]]]],
+  n: [0.52, [[[0, 0], [0, 0.68], [0.38, 0.68], [0.52, 0.54], [0.52, 0]]]],
+  o: [0.54, [[[0.27, 0.68], [0.14, 0.68], [0, 0.54], [0, 0.14], [0.14, 0], [0.4, 0], [0.54, 0.14], [0.54, 0.54], [0.4, 0.68], [0.27, 0.68]]]],
+  p: [0.54, [[[0, -0.26], [0, 0.68], [0.4, 0.68], [0.54, 0.54], [0.54, 0.14], [0.4, 0], [0, 0]]]],
+  q: [0.54, [[[0.54, -0.26], [0.54, 0.68], [0.14, 0.68], [0, 0.54], [0, 0.14], [0.14, 0], [0.54, 0]]]],
   r: [0.34, [[[0, 0], [0, 0.68], [0.34, 0.68]]]],
   s: [0.5, [S(0.5, 0.68)]],
+  t: [0.36, [[[0.12, 0.95], [0.12, 0.12], [0.22, 0], [0.36, 0]], [[0, 0.68], [0.36, 0.68]]]],
+  u: [0.52, [[[0, 0.68], [0, 0.14], [0.14, 0], [0.52, 0], [0.52, 0.68]]]],
+  v: [0.54, [[[0, 0.68], [0.27, 0], [0.54, 0.68]]]],
+  w: [0.8, [[[0, 0.68], [0.2, 0], [0.4, 0.56], [0.6, 0], [0.8, 0.68]]]],
+  x: [0.52, [[[0, 0], [0.52, 0.68]], [[0, 0.68], [0.52, 0]]]],
+  y: [0.52, [[[0, 0.68], [0.26, 0.02]], [[0.52, 0.68], [0.16, -0.26], [0.02, -0.26]]]],
+  z: [0.5, [[[0, 0.68], [0.5, 0.68], [0, 0], [0.5, 0]]]],
   0: [0.64, [[[0.18, 0], [0, 0.18], [0, 0.82], [0.18, 1], [0.46, 1], [0.64, 0.82], [0.64, 0.18], [0.46, 0], [0.18, 0]]]],
   1: [0.24, [[[0, 0.8], [0.24, 1], [0.24, 0]]]],
   2: [0.62, [[[0, 0.8], [0.18, 1], [0.44, 1], [0.62, 0.82], [0.62, 0.62], [0, 0], [0.62, 0]]]],
@@ -114,6 +221,8 @@ export const GLYPHS: Readonly<Record<string, readonly [number, readonly (readonl
   7: [0.6, [[[0, 1], [0.6, 1], [0.18, 0]]]],
   8: [0.62, [[[0.18, 0.54], [0.03, 0.68], [0.03, 0.86], [0.18, 1], [0.44, 1], [0.59, 0.86], [0.59, 0.68], [0.44, 0.54], [0.18, 0.54], [0, 0.36], [0, 0.18], [0.18, 0], [0.44, 0], [0.62, 0.18], [0.62, 0.36], [0.44, 0.54]]]],
   9: [0.62, [[[0.06, 0], [0.38, 0.14], [0.62, 0.5], [0.62, 0.82], [0.44, 1], [0.18, 1], [0, 0.82], [0, 0.62], [0.18, 0.45], [0.56, 0.5]]]],
+  '&': [0.72, [[[0.72, 0], [0.12, 0.74], [0.12, 0.88], [0.24, 1], [0.38, 1], [0.48, 0.88], [0.48, 0.76], [0, 0.32], [0, 0.14], [0.14, 0], [0.44, 0], [0.72, 0.36]]]],
+  '-': [0.36, [[[0, 0.44], [0.36, 0.44]]]],
   '’': [0.06, [[[0.06, 1], [0, 0.74]]]],
   '⌖': [1, [RING, [[0.5, 1], [0.5, 0.62]], [[0.5, 0.38], [0.5, 0]], [[0, 0.5], [0.38, 0.5]], [[0.62, 0.5], [1, 0.5]]]],
 }
@@ -124,14 +233,16 @@ export function drawSign(model: Builder, sign: Sign, foot: number) {
   const long = Math.hypot(bx - ax, bz - az)
   const [ux, uz] = [(bx - ax) / long, (bz - az) / long]
   model.in(ax + ux * sign.along, foot + sign.y, az + uz * sign.along, Math.atan2(-uz, ux), () => {
-    model.box(sign.w, sign.h, OUT + IN, sign.board, 0, 0, (OUT - IN) / 2, 0, 0)
-    const lines = sign.lines.map((l) => ({ ...l, w: widthOf(l) }))
-    let x = -lines.reduce((sum, l) => sum + l.w + LINE_GAP, -LINE_GAP) / 2
-    for (const l of lines) {
-      if (sign.isStacked) x = -l.w / 2
-      const at = trianglesOf(l).flatMap(([u, v]) => [x + u, l.y + v, OUT + BEFORE])
-      model.faces(sign.letters, at, at.map((_, i) => (i % 3 === 2 ? 1 : 0)), sign.isDark ? 0 : 1)
-      x += l.w + LINE_GAP
+    if (sign.board) model.box(sign.w, sign.h, OUT + IN, sign.board, 0, 0, (OUT - IN) / 2, 0, 0)
+    const wide = sign.lines.map((l) => widthOf(l) + LINE_GAP)
+    // (A name longer than there is room for is written narrower.)
+    const k = Math.min(1, (sign.w - EDGE * 2) / ((sign.isStacked ? Math.max(...wide) : wide.reduce((a, b) => a + b)) - LINE_GAP))
+    let x = (LINE_GAP - wide.reduce((a, b) => a + b)) / 2
+    for (const [i, l] of sign.lines.entries()) {
+      if (sign.isStacked) x = (LINE_GAP - wide[i]) / 2
+      const at = trianglesOf(l).flatMap(([u, v]) => [(x + u) * k, l.y + v, sign.board ? OUT + BEFORE : sign.out!])
+      model.faces(l.letters ?? sign.letters, at, at.map((_, j) => (j % 3 === 2 ? 1 : 0)), sign.isDark ? 0 : 1)
+      x += wide[i]
     }
   })
 }

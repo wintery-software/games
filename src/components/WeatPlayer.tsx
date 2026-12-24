@@ -18,7 +18,7 @@ import type { Mate, Own, Sheet } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { REST_GAIN, RUN_COST, type Stamina, WALK_COST } from '@/weat/stamina'
 import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, stepEffort, straying, swinging } from '@/weat/stats'
-import { BAR, BODY, NAME, NOTE, PANEL } from '@/weat/style'
+import { BAR, BODY, NAME, NOTE, PANEL, VALUE, WORDS } from '@/weat/style'
 import { RUN_K, WALK_V } from '@/weat/walk'
 
 // The player themselves, or one of their team, on the screen: the figure in what it wears, and every number that goes for them now, each with
@@ -32,7 +32,7 @@ const shareText = (share: number) => `${+(Math.abs(share) * 100).toFixed(1)}%`
 const signed = (v: number, text: string) => `${v > 0 ? '+' : '−'}${text}`
 const shares = (parts: readonly Part[]): FactRow[] => parts.map(([name, by]) => [name, signed(by, shareText(by))])
 /** Better or worse than of itself. */
-const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')
+const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? 'text-good' : 'text-destructive')
 
 /** (What one carries always slows one a little: only a pace under this is told as a bad one.) */
 const SLOW = 0.9
@@ -95,7 +95,7 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
             return (
               <GlassButton key={kind} size="lg" aria-pressed={isOn} className={cn('w-full min-w-0 gap-1.5 !px-0 tabular-nums', isOn && CHOSEN)} onClick={() => setChosen(isOn ? null : kind)}>
                 <span className={cn(NOTE, isOn && 'text-current')}>{ATTRIBUTES[kind].name}</span>
-                <span className={cn(!isOn && own && canImprove(own, kind) && 'text-sky-300')}>{of.points[kind] ?? 0}</span>
+                <span className={cn(!isOn && own && canImprove(own, kind) && 'text-highlight')}>{of.points[kind] ?? 0}</span>
               </GlassButton>
             )
           })}
@@ -126,11 +126,11 @@ function Level({ of }: { of: Sheet }) {
   return (
     <div className="flex w-48 flex-col gap-1.5">
       <div className="flex items-baseline justify-between">
-        <span className={NAME}>等级 {level}</span>
-        {need > 0 && <span className={NOTE}>{into} / {need}</span>}
+        <span className={NAME}><span className={WORDS}>等级</span> {level}</span>
+        {need > 0 && <span className={cn(NOTE, VALUE)}>{into} / {need}</span>}
       </div>
       <div role="meter" aria-label="经验" aria-valuemin={0} aria-valuemax={need || 1} aria-valuenow={need ? into : 1} className={cn(BAR, 'h-1.5')}>
-        <div className="h-full bg-sky-300" style={{ width: `${need ? (into / need) * 100 : 100}%` }} />
+        <div className="h-full bg-highlight" style={{ width: `${need ? (into / need) * 100 : 100}%` }} />
       </div>
     </div>
   )
@@ -180,7 +180,7 @@ function Attribute({ kind, of, own, play }: { kind: AttributeKind; of: Sheet; ow
               <dt className={NOTE}>{title}</dt>
               <dd>
                 {signed(by, text(Math.abs(by * n)))}
-                {canAdd && <span className="text-sky-300"> → {signed(by, text(Math.abs(by * (n + 1))))}</span>}
+                {canAdd && <span className="text-highlight"> → {signed(by, text(Math.abs(by * (n + 1))))}</span>}
               </dd>
             </div>
           )

@@ -1,5 +1,6 @@
 // The shops still open (shops.ts), inside: each boarded up and barred, with its shelves to buy from.
 
+import { nameOf } from '../brands'
 import type { Fixture, Place, RoomPlan, Side } from '../rooms'
 import { SHELF_NAMES, type Shelf } from '../shops'
 
@@ -9,6 +10,11 @@ export const thing = (kind: string, id: string, x: number, z: number, w: number,
 export const shelf = (kind: string, of: Shelf, id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `${of}-${id}`, kind, x, z, w, d, faces, name: SHELF_NAMES[of], does: 'shop' })
 /** A till, behind its bars: all the shop has. */
 const till = (id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `till-${id}`, kind: 'till', x, z, w, d, faces, name: '收银台', does: 'shop' })
+/** Where what is asked for is written up (errands.ts). */
+export const errandBoard = (x: number, z: number, faces: 'east' | 'west'): Fixture => ({ id: 'errands', kind: 'errandBoard', x, z, w: 1, d: 2, faces, name: '差事', does: 'errand' })
+/** What is to be moved (work.ts), and where to. */
+export const crates = (x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: 'crates', kind: 'crates', x, z, w, d, faces, name: '待搬货箱', does: 'haul' })
+export const pallet = (x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: 'pallet', kind: 'pallet', x, z, w, d, faces, name: '货位', does: 'stow' })
 /** What is on a shelf, by its id; null: a till. */
 export const shelfIn = (id: string): Shelf | null => {
   const of = id.split('-')[0]
@@ -32,6 +38,9 @@ const STATION: RoomPlan = {
     till('one', 9, 2, 1, 3, 'west'),
     shelf('stand', 'medicine', 'stand', 0, 2, 1, 1, 'east'),
     thing('extinguishers', 'one', 0, 4, 1, 1, 'east'),
+    errandBoard(0, 5, 'east'),
+    crates(8, 7, 2, 1, 'north'),
+    pallet(0, 3, 1, 1, 'east'),
     thing('cones', 'one', 10, 7, 1, 1, 'north'),
     thing('sandbags', 'south', 0, 7, 3, 1, 'north'),
   ],
@@ -78,6 +87,7 @@ const GUNS: RoomPlan = {
     thing('workbench', 'one', 0, 33, 1, 3, 'east'),
     thing('boards', 'south', 11, 37, 2, 1, 'north'),
     thing('boards', 'south2', 16, 37, 2, 1, 'north'),
+    errandBoard(29, 28, 'west'),
     thing('sandbags', 'door', 29, 34, 1, 2, 'west'),
   ],
   isSafe: true,
@@ -89,9 +99,9 @@ export const SHOP_ROOMS: Record<string, RoomPlan> = { station: STATION, guns: GU
 // (Each is where it really is: Reed’s Indoor Range at 1100 Duane Avenue. The large stores no longer trade: signs.ts
 // SHUT_SIGNS.)
 export const SHOP_PLACES: Place[] = [
-  { id: 'costco', room: null, name: 'Costco', area: 'Costco', isKnown: true, isShut: true, doors: [{ x: 154.4, z: 594.5, faces: [Math.SQRT1_2, -Math.SQRT1_2], w: 5.2 }] },
-  { id: 'costco-gas', room: 'station', name: 'Costco Gasoline', doors: [{ x: 192, z: 697.5, faces: 'east', w: 2 }] },
-  { id: 'reeds', room: 'guns', name: 'Reed’s Indoor Range', doors: [{ x: -2197.7, z: -734, faces: [-0.535, -0.845], w: 3.3 }] },
+  { id: 'costco', room: null, name: nameOf('Costco'), area: 'Costco', isKnown: true, isShut: true, doors: [{ x: 154.4, z: 594.5, faces: [Math.SQRT1_2, -Math.SQRT1_2], w: 5.2 }] },
+  { id: 'costco-gas', room: 'station', name: nameOf('Costco Gasoline'), doors: [{ x: 192, z: 697.5, faces: 'east', w: 2 }] },
+  { id: 'reeds', room: 'guns', name: nameOf('Reeds Indoor Shooting Range'), doors: [{ x: -2197.7, z: -734, faces: [-0.535, -0.845], w: 3.3 }] },
   // (Nothing: a place in this list that was given up, kept so that those after it keep theirs, and what lies in their rooms.)
   { id: 'none', room: null, name: '', isShut: true },
 ]

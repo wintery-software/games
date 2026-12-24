@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { ArrowExpand01Icon, Backpack01Icon, BubbleChatIcon, Cancel01Icon, Cursor01Icon, Touch05Icon } from '@hugeicons/core-free-icons'
+import { ArrowExpand01Icon, BubbleChatIcon, Cancel01Icon, Cursor01Icon, Touch05Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -12,6 +12,7 @@ import { useLandscapePhone } from '@/components/layout'
 import { useSettings } from '@/components/useSettings'
 import { Keyed } from '@/components/WeatKey'
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
+import { MenuPicture } from '@/components/WeatMenu'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
 import { CHANNEL_NAMES, CHANNELS } from '@/weat/chat'
 import { type GearKind, gunAt, HAND_SLOTS, type Stack } from '@/weat/gear'
@@ -143,7 +144,11 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
               {has('chat') && shown.chat === null && button('chat', BubbleChatIcon)}
               {has('stick') && <Stick at={shown.stick} />}
               <span className="flex-1" />
-              {has('bag') && !shown.panel && button('bag', Backpack01Icon)}
+              {has('bag') && !shown.panel && (
+                <span data-place="bag" className={cn(BUTTON, shown.pressed === 'bag' && BUTTON_PRESSED)}>
+                  <MenuPicture of="pack" />
+                </span>
+              )}
               {/* (The game's too are there only at the wheel.) */}
               {has('car') && shown.isDriving && button('getOut', PAD_BUTTONS.getOut.icon)}
               {has('car') && shown.isDriving && button('brake', PAD_BUTTONS.brake.icon)}
@@ -172,14 +177,14 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
           )}
         </div>
         {pointers.map((p, i) => (
-          <div key={i} ref={p} className="group absolute top-0 left-0 text-white opacity-0 drop-shadow-md">
+          <div key={i} ref={p} className="group absolute top-0 left-0 text-foreground opacity-0 drop-shadow-md">
             {dragged && !i && <img src={pictureOf(dragged.kind)} alt="" className="absolute size-9 max-w-none -translate-1/2 [image-rendering:pixelated]" />}
-            <span className="absolute hidden size-9 -translate-1/2 rounded-full border-2 border-white bg-white/40 group-data-two:block" />
+            <span className="absolute hidden size-9 -translate-1/2 rounded-full border-2 border-foreground bg-foreground/40 group-data-two:block" />
             {!i && (
               <HugeiconsIcon
                 icon={isTouch ? Touch05Icon : Cursor01Icon}
                 size={isTouch ? 38 : 26}
-                className={cn('absolute transition-transform duration-100 group-data-down:scale-85 group-data-two:hidden', isTouch ? '-top-0.5 -left-3.5 origin-top' : '-top-1 -left-1 origin-top-left [&_path]:fill-white [&_path]:stroke-slate-950')}
+                className={cn('absolute transition-transform duration-100 group-data-down:scale-85 group-data-two:hidden', isTouch ? '-top-0.5 -left-3.5 origin-top' : '-top-1 -left-1 origin-top-left [&_path]:fill-foreground [&_path]:stroke-shade')}
               />
             )}
           </div>
@@ -194,9 +199,9 @@ const Panel = ({ children }: { children: ReactNode }) => <div className={cn(GROU
 
 function Stick({ at }: { at: LessonShown['stick'] }) {
   return (
-    <span className="relative size-20 rounded-full bg-slate-950/40">
-      <span className={cn('absolute top-1/2 left-1/2 size-9 -translate-1/2 rounded-full bg-secondary transition-[translate] duration-150', at && 'bg-sky-200 dark:bg-sky-300')} style={at ? { translate: `calc(-50% + ${at[0] * STICK_PX}px) calc(-50% - ${at[1] * STICK_PX}px)` } : undefined} />
-      {at && <HugeiconsIcon icon={Touch05Icon} size={38} className="absolute top-1/2 left-1/2 text-white drop-shadow-md transition-[translate] duration-150" style={{ translate: `calc(-14px + ${at[0] * STICK_PX}px) ${-at[1] * STICK_PX}px` }} />}
+    <span className="relative size-20 rounded-full bg-shade/40">
+      <span className={cn('absolute top-1/2 left-1/2 size-9 -translate-1/2 rounded-full bg-secondary transition-[translate] duration-150', at && 'bg-chosen')} style={at ? { translate: `calc(-50% + ${at[0] * STICK_PX}px) calc(-50% - ${at[1] * STICK_PX}px)` } : undefined} />
+      {at && <HugeiconsIcon icon={Touch05Icon} size={38} className="absolute top-1/2 left-1/2 text-foreground drop-shadow-md transition-[translate] duration-150" style={{ translate: `calc(-14px + ${at[0] * STICK_PX}px) ${-at[1] * STICK_PX}px` }} />}
     </span>
   )
 }

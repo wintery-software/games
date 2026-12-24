@@ -151,7 +151,7 @@ export function Guide({ play, isHidden = false }: { play: Play; isHidden?: boole
     <div inert={isHidden} className="pointer-events-none fixed inset-0 overflow-hidden transition-opacity duration-500 ease-out inert:opacity-0">
       <div ref={at} style={{ visibility: 'hidden' }} className="absolute top-0 left-0 flex flex-col items-center gap-1 will-change-transform">
         <span ref={far} className={LABEL} />
-        <HugeiconsIcon icon={Location01Icon} className="text-popover size-8 [&_path:first-child]:fill-sky-300 [&_path:last-child]:fill-current" />
+        <HugeiconsIcon icon={Location01Icon} className="text-popover size-8 [&_path:first-child]:fill-highlight [&_path:last-child]:fill-current" />
       </div>
     </div>
   )

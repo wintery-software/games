@@ -1,3 +1,4 @@
+import { colourOf } from '@/components/colours'
 import { colorOf } from '@/components/mapIcons'
 import { rimSquares, RIM_T } from '@/weat/compass'
 import type { LandmarkKind } from '@/weat/landmarks'
@@ -9,8 +10,6 @@ import { inkOf, LINE, paintSquares } from '@/weat/pixels'
 
 /** How large a square is on the page (px). */
 export const SQUARE_PX = 2
-/** The way out of a room, as its sign is. */
-const EXIT = '#15803d'
 /** The land is so much darker, for what lies on it to be seen. */
 const DIM = 0.16
 /** The compass and the weather lie on the rim, at the lower left and the lower right, each so far round (px): what matters is not under them. */
@@ -99,7 +98,7 @@ export class SmallMap {
     g.fillStyle = inkOf(LINE)!
     g.fillRect(left + 1, top, side - 2, side)
     g.fillRect(left, top + 1, side, side - 2)
-    g.fillStyle = kind === 'exit' ? EXIT : (colorOf(kind) ?? inkOf('h')!)
+    g.fillStyle = kind === 'exit' ? colourOf('map-exit') : (colorOf(kind) ?? inkOf('h')!)
     g.fillRect(left + 1, top + 1, side - 2, side - 2)
     paintSquares(g, rows, left + PLATE_T, top + PLATE_T)
     g.restore()

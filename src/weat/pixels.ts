@@ -22,6 +22,8 @@ const INKS: Record<string, string> = {
   O: '#8f4a22',
   n: '#8d97b5',
   N: '#5f6887',
+  s: '#a3afbd',
+  S: '#66717f',
 }
 /** The colour a letter stands for; null: none. */
 export const inkOf = (letter: string | undefined): string | null => (letter && INKS[letter]) || null
