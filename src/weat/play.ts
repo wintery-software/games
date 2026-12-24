@@ -219,12 +219,11 @@ const FACE_MAX_MS = 900
 /** A gun is held out so long after a shot (s); aimed with no pointer, at the nearest within so much of its range; and asked to be filled so often at most (ms). */
 const SHOT_S = 0.6
 /** Shots of one gun that come at once: the least from one to the next (ms), so much of the time it takes between them, and none later than so long (ms). */
-const SHOTS_APART_MS = 72
+const SHOTS_APART_MS = 44
 const SHOTS_APART_K = 0.9
 const SHOT_LATE_MS = 160
-/** A gun that bursts does so this far before whoever holds it (m), and kicks so hard. */
-const BURST_OUT = 0.55
-const BURST_KICK = 3
+/** A shot fired within so long of when it was due is counted from then (ms). */
+const SHOT_DUE_MS = 40
 const AIM_FAR = 0.7
 const RELOAD_ASK_MS = 600
 /** How far a shot may stray is shown by so many ways it may go, side by side; and as that changes, so soon (1/s). One who stands turns to where they aim this fast (1/s). */
@@ -2775,7 +2774,9 @@ export class Play {
     if (now < this.loadedAt || now - this.swungAt < g.everyS * 1000) return
     const { pack, hand } = this.own
     if (!pack[hand]!.loaded && !this.being.hasEndlessRounds) return this.reload()
-    this.swungAt = now
+    // (A picture late is made up for by the next: a fast gun keeps its rate whatever the screen's.)
+    const due = this.swungAt + g.everyS * 1000
+    this.swungAt = now - due < SHOT_DUE_MS ? due : now
     const { facing, rise, aim } = this.aimWithGun(point, g)
     me.facing = facing
     this.swungTo = null
@@ -2938,12 +2939,6 @@ export class Play {
     this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
-    if (!n.isBurst) return
-    const [x, y, z] = [p.x + Math.sin(n.facing) * BURST_OUT, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * BURST_OUT]
-    this.stage.effects.burstOf(x, y, z)
-    this.sound('gun-burst', x, y, z)
-    p.model?.userData.motion.shoot(SHOT_S, BURST_KICK)
-    if (isMe) this.stage.jolt(0.6)
   }
   /** The guns that are being filled: by whose, which, and what is still to be heard of it, and when (`time`). */
   private fillings = new Map<string, { kind: string; due: { sound: Sound; at: number }[] }>()

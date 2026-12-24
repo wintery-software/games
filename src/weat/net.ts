@@ -92,7 +92,7 @@ export type News =
   | Uses
   | { t: 'used'; id: string; isDone: boolean }
   /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill the one in that place of their pack, for so long. */
-  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][]; /** It burst in the hand (guns.ts `BURST`). */ isBurst?: true }
+  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][] }
   | { t: 'reloads'; id: string; slot: number; s: number }
   /** The guns' numbers have been edited (gunEdits.ts). */
   | { t: 'guns'; guns: GunEdits }
