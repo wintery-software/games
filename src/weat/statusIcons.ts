@@ -1,3 +1,4 @@
+import type { PaneState } from './carHarm'
 import { art, pictureOfSquares } from './pixels'
 
 // What tells one meter from another (Weat.tsx), of 16 by 16 squares, a px each, as the coin's beside them: a line round
@@ -38,23 +39,6 @@ export const STATUS_ART = {
     ...OYO..........
     ...OO...........
     ................`),
-  car: art(`
-    ................
-    ................
-    ....SSSSSSS.....
-    ...SwwwwwwsS....
-    ..SwiiiSiiisS...
-    ..SwiiiSiiiisS..
-    .SwiiiiSiiiiisS.
-    SwwwwwwwwwwwwwsS
-    SssssssssssssslS
-    SrsNNNssssNNNslS
-    SsNhhhNssNhhhNsS
-    SSNhwhNSSNhwhNSS
-    ..NhhhN..NhhhN..
-    ...NNN....NNN...
-    ................
-    ................`),
   fuel: art(`
     .BBBBBBBB.......
     .BiibbbbB.......
@@ -74,3 +58,25 @@ export const STATUS_ART = {
     BBBBBBBBBB......`),
 }
 export const STATUS_ICONS = Object.fromEntries(Object.entries(STATUS_ART).map(([k, rows]) => [k, pictureOfSquares(rows)])) as Record<keyof typeof STATUS_ART, string>
+
+/** A car from above, its front up; 1 to 4: its windows, as PANES go. */
+const CAR_ART = art(`
+    ....SSSSSSSS....
+    ...SwwwwwwssS...
+    ..SwwwwwwwsssS..
+    ..SwwwwwwwsssS..
+    ..SwSSSSSSSSsS..
+    ..SS11111111SS..
+    .SSwS111111SsSS.
+    ..S33SSSSSS44S..
+    ..S33wwwwws44S..
+    ..S33wwwwws44S..
+    ..S33wwwwws44S..
+    ..S33SSSSSS44S..
+    ..SwS222222SsS..
+    ..SS22222222SS..
+    ..SwwwwwwwsssS..
+    ...SSSSSSSSSS...`)
+const PANE_INKS: Record<PaneState, string> = { whole: 'b', cracked: 'y', broken: 'r' }
+/** The car's picture, each window in the colour of how it is. */
+export const carIcon = (panes: readonly PaneState[]) => pictureOfSquares(CAR_ART.map((row) => row.replace(/\d/g, (n) => PANE_INKS[panes[+n - 1]])))

@@ -70,7 +70,7 @@ import { gunAt } from '@/weat/gear'
 import { SURGERY_S } from '@/weat/medical'
 import { namePartsOf } from '@/weat/say'
 import { healthMost } from '@/weat/stats'
-import { STATUS_ICONS } from '@/weat/statusIcons'
+import { carIcon, STATUS_ICONS } from '@/weat/statusIcons'
 import { levelOf } from '@/weat/attributes'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
@@ -615,13 +615,10 @@ function Game() {
   const carMeters = (className?: string) =>
     shown.drives && (
       <div className={cn('flex gap-1.5', className)}>
-        <Meter label={t('weat.hud.meters.car')} icon={STATUS_ICONS.car} share={shown.drives.health} details={<Details name={t('weat.hud.meters.car')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.health)]]} />}>
-          <div className={cn(FILL, 'bg-vehicle transition-[width] duration-150 ease-out')} />
-        </Meter>
+        <CarMeter {...shown.drives} />
         <Meter label={t('weat.hud.meters.fuel')} icon={STATUS_ICONS.fuel} share={shown.drives.fuel} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
           <div className={cn(FILL, 'bg-fuel transition-[width] duration-500 ease-out')} />
         </Meter>
-        <CarWindows panes={shown.drives.panes} />
       </div>
     )
   /** The nine at hand, and, but for a phone held sideways (`isColumn`: its column holds only them, three by three), the meters over them. */
@@ -800,7 +797,7 @@ function Game() {
       {/* The player's own, held sideways: at the foot, between the stick and the menu; one tip for all of a panel no higher than the menu. */}
       {sideways && shown.isReady && (
         <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed z-10 mx-auto flex max-w-80 flex-col gap-1.5 *:pointer-events-auto', BETWEEN)}>
-          {carMeters('flex-wrap [&>*:not(:last-child)]:min-w-20')}
+          {carMeters('flex-wrap *:min-w-24')}
           <div className="flex self-start">{coins()}</div>
           <Tip
             side="top"
@@ -979,14 +976,14 @@ const FILL = 'absolute inset-y-0 left-0 w-(--left)'
 const WORN =
   'absolute inset-y-0 right-0 w-(--worn,0%) bg-secondary bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--stamina)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
-/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon`: the picture that tells which it is (weat/statusIcons.ts). One that changes with every picture is written to by `barRef`. `details`: its tip. `isBare`: on a panel that has the ground and the tip for it. */
-function Meter({ label, icon, iconRef, barRef, barClassName, share = 1, details, isBare, children }: { label: string; icon?: string; iconRef?: Ref<HTMLImageElement>; barRef?: Ref<HTMLDivElement>; barClassName?: string; share?: number; details: ReactNode; isBare?: boolean; children: ReactNode }) {
+/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon`: the picture that tells which it is (weat/statusIcons.ts), with `iconLabel` where it tells more than that. One that changes with every picture is written to by `barRef`. `details`: its tip. `isBare`: on a panel that has the ground and the tip for it. */
+function Meter({ label, icon, iconLabel = '', iconRef, barRef, barClassName, share = 1, details, isBare, children }: { label: string; icon?: string; iconLabel?: string; iconRef?: Ref<HTMLImageElement>; barRef?: Ref<HTMLDivElement>; barClassName?: string; share?: number; details: ReactNode; isBare?: boolean; children: ReactNode }) {
   const percent = Math.max(0, Math.min(1, share)) * 100
   const meter = (
     // (Taller to a finger than it looks.)
     <div className={cn('relative flex items-center gap-1.5', !isBare && ['flex-1 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND])}>
       {/* (A px of the picture to a px of the screen; the plate no higher for it than the number beside it.) */}
-      {icon && <img ref={iconRef} src={icon} alt="" draggable={false} className={cn('pointer-events-none size-4 [image-rendering:pixelated]', !isBare && '-my-px')} />}
+      {icon && <img ref={iconRef} src={icon} alt={iconLabel} draggable={false} className={cn('pointer-events-none size-4 [image-rendering:pixelated]', !isBare && '-my-px')} />}
       <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className={cn(BAR, 'group relative h-2 flex-1', barClassName)} style={{ '--left': `${percent}%` } as CSSProperties}>
         {children}
       </div>
@@ -995,24 +992,27 @@ function Meter({ label, icon, iconRef, barRef, barClassName, share = 1, details,
   return isBare ? meter : <Tip side="top" content={details}>{meter}</Tip>
 }
 
-/** The edge of the car, from above, that each window is (as PANES go). */
-const PANE_EDGES: readonly Record<PaneState, string>[] = [
-  { whole: 'border-t-vehicle', cracked: 'border-t-warning', broken: 'border-t-danger' },
-  { whole: 'border-b-vehicle', cracked: 'border-b-warning', broken: 'border-b-danger' },
-  { whole: 'border-l-vehicle', cracked: 'border-l-warning', broken: 'border-l-danger' },
-  { whole: 'border-r-vehicle', cracked: 'border-r-warning', broken: 'border-r-danger' },
-]
 const PANE_TEXT: Record<PaneState, string> = { whole: '', cracked: 'text-warning', broken: 'text-danger' }
-/** The windows of the car one drives, seen from above, its front up: through a broken one, who is in it is struck. */
-function CarWindows({ panes }: { panes: readonly PaneState[] }) {
-  const facts = panes.map((state, i) => [t(`weat.hud.windows.sides.${PANES[i]}`), t(`weat.hud.windows.states.${state}`), PANE_TEXT[state]] as const)
+/** How the car one drives is: its health, told by the car seen from above, each of its windows in the colour of how it is: through a broken one, who is in it is struck. */
+function CarMeter({ health, panes }: { health: number; panes: readonly PaneState[] }) {
+  const looks = panes.join()
+  const icon = useMemo(() => carIcon(looks.split(',') as PaneState[]), [looks])
+  const windows = panes.map((state, i) => [t(`weat.hud.windows.sides.${PANES[i]}`), t(`weat.hud.windows.states.${state}`), PANE_TEXT[state]] as const)
   return (
-    <Tip side="top" content={<Details name={t('weat.hud.windows.name')} facts={facts} />}>
-      <div className={cn('relative flex items-center justify-center gap-1.5 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND)}>
-        <span className="text-[13px] leading-[14px] font-medium whitespace-nowrap">{t('weat.hud.windows.name')}</span>
-        <div role="img" aria-label={facts.map(([side, state]) => `${side} ${state}`).join(', ')} className={cn('h-3.5 w-3 rounded-[3px] border-[3px]', panes.map((state, i) => PANE_EDGES[i][state]))} />
-      </div>
-    </Tip>
+    <Meter
+      label={t('weat.hud.meters.car')}
+      icon={icon}
+      iconLabel={`${t('weat.hud.windows.name')}: ${windows.map(([side, state]) => `${side} ${state}`).join(', ')}`}
+      share={health}
+      details={
+        <div className="space-y-2">
+          <Details name={t('weat.hud.meters.car')} facts={[[t('weat.hud.meters.now'), percentOf(health)]]} />
+          <Details name={t('weat.hud.windows.name')} facts={windows} />
+        </div>
+      }
+    >
+      <div className={cn(FILL, 'bg-vehicle transition-[width] duration-150 ease-out')} />
+    </Meter>
   )
 }
 
