@@ -57,7 +57,7 @@ const horn = (make: Make, how: 'short' | 'long'): Way => ({ file: `vehicles/horn
 const OPENING_FILES: Record<string, string> = { repair: 'lamp-repair', power: 'power-return' }
 
 /** Each gun's shot: how loud, and how far off it is heard (m). */
-const SHOTS: Record<GunKind, readonly [gain: number, heard: number]> = { rimfireRifle: [0.35, 45], pistol: [0.5, 60], revolver: [0.6, 65], shotgun: [0.65, 70], huntingRifle: [0.65, 80], t3x: [0.62, 80], ar15: [0.42, 72], ddm4: [0.42, 72], ak47: [0.48, 76], mcx: [0.31, 40], mp5: [0.37, 50], p320: [0.5, 60], pdp: [0.5, 60], glock18: [0.32, 58], staccato: [0.48, 60], vector: [0.33, 55], sr25: [0.6, 78], m14: [0.48, 80], svd: [0.62, 80], axmc: [0.7, 90], m82: [0.8, 100], garand: [0.68, 80], mosin: [0.74, 82], kar98k: [0.7, 80], sks: [0.75, 76], m1911: [0.62, 60] }
+const SHOTS: Record<GunKind, readonly [gain: number, heard: number]> = { rimfireRifle: [0.35, 45], pistol: [0.5, 60], revolver: [0.6, 65], shotgun: [0.65, 70], huntingRifle: [0.65, 80], t3x: [0.62, 80], ar15: [0.42, 72], ddm4: [0.42, 72], ak47: [0.48, 76], mcx: [0.31, 40], mp5: [0.37, 50], p320: [0.5, 60], pdp: [0.5, 60], glock18: [0.32, 58], staccato: [0.48, 60], vector: [0.33, 55], sr25: [0.6, 78], m14: [0.48, 80], svd: [0.62, 80], axmc: [0.7, 90], m82: [0.8, 100], garand: [0.68, 80] }
 
 /** Each heard once. */
 export const WAYS: Record<Sound, SoundWay> = {

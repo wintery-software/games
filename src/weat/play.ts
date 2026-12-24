@@ -4,7 +4,7 @@
 
 import { acousticsOf, veilBetween, type Acoustics } from './acoustics'
 import type { Point } from './aimLine'
-import { onLocale, t, textOf } from '@/i18n'
+import { type Key, onLocale, t, textOf } from '@/i18n'
 import { keptAside } from './aside'
 import { groundOf } from './fine'
 import { BACK_FROM, goneFar, pushOf, within } from './farLook'
@@ -15,6 +15,7 @@ import { CAR_HEALTH, isDriven, paneOf, PANES, spotOf, type PaneState } from './c
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
+import type { As, Look } from './look'
 import { isIdle, LOADED_PACE, nextOf } from './work'
 import type { Camera } from '../shared/settings'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, News, Own, PlayerInfo, Profile, PutOut, RestsOn, TabletInfo, ToWorld, Uses, RobotInfoNow } from './net'
@@ -26,7 +27,7 @@ import { giverOf, isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
-import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind, withWire } from './effectKinds'
+import { EFFECT_KINDS, effectOf, isProof, type EffectKind, withWire } from './effectKinds'
 import { type Driven as DrivenHere, Footing, type Stood } from './footing'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
@@ -75,7 +76,7 @@ import { shineOn, type Shine } from './risingLight'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
 import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
-import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
+import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, healsIn, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { SURGERY_S } from './medical'
@@ -91,11 +92,11 @@ import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel,
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { GROUND, KEY, LABEL } from './style'
-import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
+import { rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
-import { effort, pace, rest, stepEffort, strayNow, swinging } from './stats'
+import { effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
-import { CHEST_H, FALLS_V, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { CHEST_H, FALLS_V, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, SWIM_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
@@ -216,7 +217,7 @@ type Mover = Stood & { x: number; y: number; z: number; tx: number; ty: number; 
 type Under = { car: number; along: number; across: number }
 /** Where someone sits or lies: `isBack`, on their back; how far they are in it, 0 to 1, and whether they stay. */
 type Settled = Spot & { isBack: boolean; k: number; isIn: boolean }
-type Person = Mover & { id: string; worn: Worn; gender?: Gender; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; /** Shining, just up again. */ shine?: Shine | null; model: PersonModel; /** Their name; and under it, near, their level and their health. */ label: HTMLElement; bar: Overhead | null; isMate: boolean; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
+type Person = Mover & { id: string; worn: Worn; gender?: Gender; look?: Look; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; /** Shining, just up again. */ shine?: Shine | null; model: PersonModel; /** Their name; and under it, near, their level and their health. */ label: HTMLElement; bar: Overhead | null; isMate: boolean; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: Ring['end'] | null; overS: number }
 /** The player's gun being filled, or with nothing left to fill it (`isNone`), in that place of the pack, `until` then (ms); `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
@@ -351,6 +352,8 @@ const AFTER_R = 12
 /** So near one of them, one gets on so much more slowly. */
 const HELD_R = 0.75
 const HELD_K = 0.6
+/** What one does that slows one, by its name. */
+const [CRATE, USING] = ['weat.fact.crate', 'weat.fact.using'] as const
 /** So long in something solid, with no step getting out of it, they are put beside it (s). */
 const WEDGED_S = 0.3
 /** The name of what lies there, the nearest of it, is shown so near (m). */
@@ -788,7 +791,6 @@ export class Play {
   /** It is to be shown before they choose who they are: the page's, for one who has not seen it. */
   isOpeningDue = false
   /** What goes on being heard of it. */
-  private openingHeard: Partial<Around> | null = null
   /** The lift they ride, since when (ms), and how many pictures of what is at its other end were drawn unseen, one after another each in good time, and in all. */
   private lift: { ride: Ride; at: number; smooth: number; all: number } | null = null
   /** They are on their way through a door; and the doors that anyone has opened, till they are shut again. */
@@ -1177,7 +1179,7 @@ export class Play {
     this.smooth = { n: dt * 1000 < SMOOTH_MS ? this.smooth.n + 1 : 0, all: this.smooth.all + 1 }
     if (this.smooth.n < SMOOTH_N && this.smooth.all < SMOOTH_MOST_N) return
     // (Nor before they have chosen who they are.)
-    if (now < this.heldUntil || !this.own.gender) return
+    if (now < this.heldUntil || !this.own.gender || !this.own.look) return
     this.isIn = true
     this.stage.isCovered = false
     this.link.send({ t: 'here' })
@@ -1215,8 +1217,8 @@ export class Play {
     }
     if (opening.isOver) return this.endOpening()
     if (opening.leaving && !wasLeaving) this.hushOpening()
-    const heard = heardAt(opening.s)
-    if (heard !== this.openingHeard) this.hears.around({ ...SILENT, ...(this.openingHeard = heard) })
+    // (Told every time: what goes on begins only once its recording is there.)
+    this.hears.around(opening.leaving ? SILENT : { ...SILENT, ...heardAt(opening.s) })
     this.look = opening.place
     this.seen = { ...this.look, y: 0 }
     // (Heard from the middle of the picture, and each so far into it.)
@@ -1233,7 +1235,7 @@ export class Play {
     this.hears.around(SILENT)
   }
   private endOpening() {
-    this.opening = this.openingHeard = this.look = null
+    this.opening = this.look = null
     this.hushOpening()
     this.hears.rows([])
     if (this.tried) this.showWeather(sampleOf(this.tried), true)
@@ -1260,7 +1262,7 @@ export class Play {
     const me = this.me!
     this.letPointersGo()
     this.lift = { ride: new Ride(isUp, homeFloorOf(me.id), (name) => this.hears.sound(name, null)), at: performance.now(), smooth: 0, all: 0 }
-    this.stage.board(this.lift.ride, { id: me.id, worn: this.own.worn, gender: this.own.gender ?? undefined, held: this.inHand })
+    this.stage.board(this.lift.ride, { id: me.id, worn: this.own.worn, gender: this.own.gender, look: this.own.look, held: this.inHand })
     this.hears.riding('on')
   }
   /** Out of the lift: they are in the world again. */
@@ -1518,10 +1520,10 @@ export class Play {
       const dressed = p && !p.body && p.redS <= 0 && wearSound(p.worn, n.worn)
       if (dressed) this.sound(dressed, p.x, p.y, p.z)
       if (p?.body) p.wornNext = n.worn
-      else if (p) this.stage.dress(p.model, n.id, (p.worn = n.worn), p.gender)
+      else if (p) this.stage.dress(p.model, n.id, (p.worn = n.worn), p)
     } else if (n.t === 'gender') {
       const p = this.players.get(n.id)
-      if (p) (p.gender = n.gender), this.stage.dress(p.model, n.id, p.worn, n.gender)
+      if (p) (p.gender = n.gender), this.stage.dress(p.model, n.id, p.worn, p)
       else if (n.id === this.me?.id) this.said(t('weat.gender.done'))
     } else if (n.t === 'settles') {
       const p = this.players.get(n.id)
@@ -1588,7 +1590,7 @@ export class Play {
     else if (n.t === 'died') this.died(n)
     else if (n.t === 'rose') {
       const p = this.players.get(n.id)
-      if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p.gender), (p.wornNext = null)
+      if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p), (p.wornNext = null)
       if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z }), this.shineOver(p, n)
       else if (this.me?.id === n.id) {
         Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
@@ -2974,7 +2976,7 @@ export class Play {
     this.link.send({ t: 'quitTeam' })
   }
   private addPlayer(p: PlayerInfo) {
-    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id, p.worn, p.gender, !p.isFolk), label: this.word(`${LABEL} empty:hidden`, p.isFolk ? '' : p.name), bar: null, isMate: false })
+    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id, p.worn, p, !p.isFolk), label: this.word(`${LABEL} empty:hidden`, p.isFolk ? '' : p.name), bar: null, isMate: false })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     this.nameMate(p.id)
   }
@@ -3157,23 +3159,24 @@ export class Play {
     this.link.send({ t: 'resetPoints' })
   }
   /** A player's figure in that: their own, or another's. */
-  figureIn = (worn: Worn, id = this.me?.id) => (id === undefined ? undefined : this.stage.personPicture(id, worn, this.genderOf(id)))
+  figureIn = (worn: Worn, id = this.me?.id) => (id === undefined ? undefined : this.stage.personPicture(id, worn, this.asOf(id)))
+  private asOf = (id: string): As | undefined => (id === this.me?.id ? this.own : this.players.get(id))
   /** (Undefined: one who has not chosen.) */
   genderOf = (id = this.me?.id) => (id === this.me?.id ? (this.own.gender ?? undefined) : this.players.get(id!)?.gender)
-  /** The player as they would be, to choose by; `w` and `h`: its pixels. */
-  figureAs = (gender: Gender, w: number, h: number) => (this.me ? this.stage.personPicture(this.me.id, this.own.worn, gender, w, h) : undefined)
+  /** The player as they would be, to choose by, in what they came in; `w` and `h`: its pixels. */
+  figureAs = (as: As, w: number, h: number, isBack = false) => (this.me ? this.stage.personPicture(this.me.id, {}, as, w, h, isBack) : undefined)
   /** Chosen once, before they are in the world. */
-  chooseGender(gender: Gender) {
-    this.link.send({ t: 'gender', gender })
+  chooseLook(gender: Gender, look: Look) {
+    this.link.send({ t: 'character', gender, look })
   }
   /** What the player's own figure is drawn in. */
   private dressed = ''
-  private dressMe({ worn, gender }: Own) {
+  private dressMe({ worn, gender, look }: Own) {
     const { me } = this
-    const as = JSON.stringify([worn, gender])
+    const as = JSON.stringify([worn, gender, look])
     if (!me?.model || as === this.dressed) return
     this.dressed = as
-    this.stage.dress(me.model, me.id, worn, gender ?? undefined)
+    this.stage.dress(me.model, me.id, worn, { gender, look })
   }
   private get inHand(): GearKind | null {
     return this.own.pack[this.own.hand]?.kind ?? null
@@ -4139,16 +4142,14 @@ export class Play {
     const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
     if (this.bath && (isMoving || this.isJump || this.isAttacking)) this.bath.bathing.leave()
-    // (What the world says of it comes too late for who runs into it.)
-    const effects = withWire(this.own.effects, isInWire(this.grid, me))
-    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && canRun(this.stamina) && !isLame(effects) && !this.own.isLoaded && !this.usedBy(me.id)
+    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && !this.stopsRunning.length
     this.turnDoors(dt)
     if (this.passing) this.passOn(this.passing, dt)
     if (!isStill) {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace({ ...this.own, effects }, this.stamina.left).value * (this.own.isLoaded ? LOADED_PACE : 1) * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * this.paceBy(this.slowing).value
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -4899,6 +4900,33 @@ export class Play {
     this.stage.redden(z.model, z.redS > 0, 0, isOut(z.deadS))
   }
 
+  /** What slows the player for the moment, by what they do and what is by them; swimming, which `walk` sees to, apart. */
+  private get slowing(): Part[] {
+    const { me, own } = this
+    return [
+      ...(own.isLoaded ? [[CRATE, LOADED_PACE - 1] as const] : []),
+      ...(me && this.usedBy(me.id) ? [[USING, USING_PACE - 1] as const] : []),
+      ...(me && this.isBeset(me) ? [['weat.fact.beset', HELD_K - 1] as const] : []),
+    ]
+  }
+  /** (What the world says of the wire comes too late for who runs into it.) */
+  private get effectsHere() {
+    return withWire(this.own.effects, !!this.me && isInWire(this.grid, this.me))
+  }
+  /** What keeps the player from running now; nothing: they may. */
+  get stopsRunning(): Key[] {
+    return [...runStops(this.effectsHere, this.stamina), ...(this.own.isLoaded ? [CRATE] : []), ...(this.me && this.usedBy(this.me.id) ? [USING] : [])]
+  }
+  /** How many times as fast as of themselves they go now. */
+  get paceNow(): Stat {
+    const isWet = !!this.me && isWetAt(this.grid, this.me.y)
+    return this.paceBy(isWet ? [...this.slowing, ['weat.fact.swimming', SWIM_K - 1]] : this.slowing)
+  }
+  private paceBy = (now: Part[]) => pace({ ...this.own, effects: this.effectsHere }, this.stamina.left, now)
+  /** So much health comes back to them in a second now, or goes. */
+  get healingNow(): Stat {
+    return healing({ ...this.own, effects: this.effectsHere }, healsIn(this.room?.plan, this.resting?.how))
+  }
   /** How many times as fast stamina comes back where the player is. */
   get restsHere() {
     return this.room?.plan.rests ?? 1
@@ -4977,7 +5005,7 @@ export class Play {
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears), (url) => fetch(url))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
 /** What someone is seen to strike with. */
 const strikesWith = ({ userData: { held } }: PersonModel): GearKind | null => (held === 'crate' ? null : held)
-export const NOTHING: Own = { gender: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, job: null, isLoaded: false, flat: null, xp: 0, points: {} }
+export const NOTHING: Own = { gender: null, look: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, job: null, isLoaded: false, flat: null, xp: 0, points: {} }
 
 /** The same as a line of what happened to `name`. */
 export function deathText(name: string, cause: Cause, id: string, me?: string) {

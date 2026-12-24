@@ -37,7 +37,7 @@ import type { Pose } from './falling'
 import { GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
 import { gearModel, isGun, isLong } from './gearModel'
-import type { Gender } from './gender'
+import type { As } from './look'
 import type { Item } from './hotbar'
 import { cellOf, kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
@@ -1037,10 +1037,10 @@ export class Stage {
     return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL], bend: () => motion.bend(bones, grip) }
   }
   /** Someone; `isPlayer`: what they have in hand is made in full. */
-  person(id: string, worn?: Worn, gender?: Gender, isPlayer = false): PersonModel {
+  person(id: string, worn?: Worn, as?: As, isPlayer = false): PersonModel {
     const g = new T.Group() as PersonModel
     const [grip, load] = [new T.Group(), new T.Group()]
-    g.userData = { ...this.body(personGeometry(id, worn, gender), new Motion(null, idHash(id) % 997), grip), grip, load, held: null, isPlayer }
+    g.userData = { ...this.body(personGeometry(id, worn, as), new Motion(null, idHash(id) % 997), grip), grip, load, held: null, isPlayer }
     grip.position.set(0, -FOREARM_L, 0.02)
     g.userData.bones.foreR.add(grip)
     load.position.copy(LOAD_AT)
@@ -1050,9 +1050,9 @@ export class Stage {
     return g
   }
   /** Someone in what they have on now, and as they look now. */
-  dress(p: PersonModel, id: string, worn: Worn, gender?: Gender) {
+  dress(p: PersonModel, id: string, worn: Worn, as?: As) {
     p.userData.mesh.geometry.dispose()
-    p.userData.mesh.geometry = personGeometry(id, worn, gender)
+    p.userData.mesh.geometry = personGeometry(id, worn, as)
   }
   /** What is in someone's hand; null: nothing. */
   hold(p: PersonModel, kind: HeldKind | null) {
@@ -1587,9 +1587,9 @@ export class Stage {
   // ── The lift ──
 
   /** Someone gets into the lift, as they are; from then on it is what is seen, as far as the ride says. */
-  board(ride: Ride, { id, worn, gender, held }: Boarding) {
+  board(ride: Ride, { id, worn, held, ...as }: Boarding) {
     this.leaveLift()
-    const p = this.person(id, worn, gender)
+    const p = this.person(id, worn, as)
     this.hold(p, held)
     this.lift.take(p)
     this.liftTarget.setSize(this.target.width, this.target.height)
@@ -1942,9 +1942,10 @@ export class Stage {
     this.remove(robot)
     return picture
   }
-  /** A picture of a person by themselves, all of them, in what they have on. */
-  personPicture(id: string, worn: Worn, gender?: Gender, w = 40, h = 80) {
-    const p = this.person(id, worn, gender)
+  /** A picture of a person by themselves, all of them, in what they have on; `isBack`: from behind. */
+  personPicture(id: string, worn: Worn, as?: As, w = 40, h = 80, isBack = false) {
+    const p = this.person(id, worn, as)
+    if (isBack) p.rotation.y = Math.PI
     p.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(p, true)
     const size = box.getSize(new T.Vector3())
