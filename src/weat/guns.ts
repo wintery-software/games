@@ -59,7 +59,8 @@ export const GUNS = {
   vector: gun('heavyPistolRounds', { kg: 3.47, damage: 92, range: 25, spreadDeg: 2.4, everyS: 0.05, holds: 30, reloadS: 1.7, push: 0.45, hits: 1100, heard: 32 }),
   // (A marksman's: a rifle's round, one after another, through more than one.)
   sr25: gun('rifleRounds', { kg: 4.8, damage: 235, range: 48, spreadDeg: 0.5, everyS: 0.36, holds: 20, reloadS: 2, through: 2, push: 1, hits: 1100, heard: 50 }),
-  m14: gun('rifleRounds', { kg: 4.1, damage: 225, range: 42, spreadDeg: 1, everyS: 0.32, holds: 20, reloadS: 2.4, through: 2, push: 1.1, hits: 1300, heard: 52 }),
+  // (The old soldiers' rifle in a chassis of aluminium: heavy, but it strays half as far as in its old stock of wood.)
+  m14: gun('rifleRounds', { kg: 5.1, damage: 225, range: 42, spreadDeg: 0.5, everyS: 0.32, holds: 20, reloadS: 2.4, through: 2, push: 1.1, hits: 1300, heard: 52 }),
   svd: gun('longRifleRounds', { kg: 4.3, damage: 260, range: 46, spreadDeg: 0.8, everyS: 0.42, holds: 10, reloadS: 2.2, through: 3, push: 1.2, hits: 1500, heard: 52 }),
   // (A sniper's. The one is all but never wide, its bolt worked by hand; the other goes through nearly anything, as heavy as it is loud.)
   axmc: gun('sniperRounds', { kg: 7.4, damage: 520, range: 60, spreadDeg: 0.15, everyS: 1.2, holds: 10, reloadS: 2.6, through: 5, push: 2, hits: 900, heard: 60, isManual: true }),
