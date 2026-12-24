@@ -1213,6 +1213,7 @@ export class Play {
     this.hears.rows([])
     this.hears.acoustics(null)
     this.hears.hush()
+    this.hears.breakOff(/./, LEAVE_S)
     this.hears.openingShown(true)
     return true
   }
@@ -1879,7 +1880,7 @@ export class Play {
   }
   private mutter(who: string, { x, y, z }: Place, mood: Mood, text: string | undefined, isToMe: boolean) {
     const { me, room } = this
-    if (!me || !room || !this.isIn || this.isCatchingUp) return
+    if (!me || !room || !this.isIn || this.isCatchingUp || this.opening) return
     this.hears.mutter(who, { voice: voiceOf(who, isStaff(who) && isTied(who)), mood, n: lengthOf(mood, text), at: { x, y, z }, isToMe, zone: roomZoneAt(room.plan, room.slot, { x, z }) })
   }
   /** Which thing is lit and named: the one whose menu is open, or they are on their way to, or point at; else the one at hand. */
