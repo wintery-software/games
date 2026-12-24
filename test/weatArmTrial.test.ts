@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, test } from 'vitest'
 
 import { doorsOf } from '@/weat/doors'
+import { chunkOf, cornerOf } from '@/weat/grid'
 import { setGunEdits } from '@/weat/gunEdits'
 import { affixAt } from '@/weat/affixes'
 import { GEAR, type GearKind } from '@/weat/gear'
 import { GUNS, mostOf } from '@/weat/guns'
 import { QUALITIES, type Quality } from '@/weat/quality'
 import { PLACES } from '@/weat/rooms/all'
-import { GROUND, LANE } from '@/weat/preview/ground'
+import { GROUND, LANE, MARKS } from '@/weat/preview/ground'
 import { farOf, type Fit, fitFor, fitted, MELEE_KINDS, numbersOf, type Of, partsFor, PLAIN } from '@/weat/preview/held'
 import { type Tally, ArmTrial, NO_TALLY, type Trial } from '@/weat/preview/armTrial'
 import { ALONG } from '@/weat/preview/local'
@@ -36,6 +37,17 @@ test('who fires has all that is chosen before one is in the world, so that the p
 
 test('the lane has no door of the real land by it', () => {
   for (const d of doorsOf(GROUND, PLACES)) expect(d.x > LANE.x - 40 && d.x < LANE.x + LANE.long + 40 && Math.abs(d.z - LANE.z) < 30, d.place).toBe(false)
+})
+
+test('how far it is is painted on the lane every ten metres up to a hundred, and every fifty from there on', () => {
+  expect(MARKS).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900])
+  const squares = Array.from({ length: LANE.long + 1 }, (_, x) => [-16, 0].map((dz) => chunkOf(LANE.x + x, LANE.z + dz))).flat()
+  const lines = [...new Set(squares)].flatMap((c) => GROUND.linesOf(c).map((l) => ({ ...l, x: cornerOf(c)[0] + (l.x0 + l.x1) / 2 - LANE.x, z: cornerOf(c)[1] + (l.z0 + l.z1) / 2 - LANE.z })))
+  // Lines across it at them, and each number between its line and the one before, on the near side.
+  expect([...new Set(lines.filter((l) => l.x0 === l.x1).map((l) => l.x))].sort((a, b) => a - b)).toEqual([0, ...MARKS])
+  const digits = lines.filter((l) => l.x0 !== l.x1)
+  for (const { x, z } of digits) expect(MARKS.some((far) => x < far && x > far - 6) && z > 1 && z < 4.5, `${x}, ${z}`).toBe(true)
+  for (const far of MARKS) expect(digits.some((l) => l.x < far && l.x > far - 6), `${far}`).toBe(true)
 })
 
 describe('a gun tried', () => {

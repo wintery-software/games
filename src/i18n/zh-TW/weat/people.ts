@@ -2,7 +2,6 @@ export default {
   player: {
     title: '人物',
     levelNow: '等級 <v>{n}</v>',
-    levelMost: '滿級',
     xp: '經驗',
     pointsFree: '可用屬性點',
     improve: '提升',
@@ -52,7 +51,6 @@ export default {
     fell: '{name} 從高處墜落',
     byPlayer: '{name} 被 {by} 擊倒',
     byThing: '{name} 被{by}擊倒',
-    byYou: '{name} 被你擊倒',
     bySelf: '{name} 被自己擊倒',
   },
 }

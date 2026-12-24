@@ -258,9 +258,12 @@ export default {
     patrol: '巡逻机',
     riot: '防暴机',
     demolisher: '拆除机',
+    sentry: '哨戒炮',
   },
   /** The taxis that drive themselves (cars.ts). */
   taxi: { driverless: '无人驾驶出租车', twoSeater: '双座无人驾驶出租车' },
+  /** What they see with (taxiEyes.ts). */
+  taxiEye: { radar: '激光雷达', camera: '摄像头' },
   /** attributes.ts */
   attribute: {
     strength: '力量',
@@ -274,6 +277,8 @@ export default {
   wear: { head: '头部', body: '上身', vest: '护甲', legs: '下身', feet: '足部', back: '背部' },
   /** What a thing is: the shelves of a shop, and the sections of the codex. */
   kind: { fresh: '生鲜', food: '食品', drink: '饮料', medicine: '药品', gun: '枪械', ammo: '弹药', weapon: '武器', clothing: '服装', material: '材料', robot: '智械', effect: '状态' },
+  /** What the weapons are listed under, by sort (gearGroups.ts). */
+  gearGroup: { pistol: '手枪', submachineGun: '冲锋枪', shotgun: '霰弹枪', rifle: '步枪', huntingRifle: '猎枪', marksmanRifle: '精确射手步枪', sniperRifle: '狙击枪', blade: '近战利器', blunt: '近战钝器' },
   /** What stands in the rooms and in the streets. */
   thing: {
     clerk: '店员', crates: '货箱', pallet: '托盘',

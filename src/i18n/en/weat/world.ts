@@ -36,6 +36,7 @@ export default {
   world: {
     came: '{name} joined the world',
     rested: 'Stamina fully restored',
+    cordon: 'The Creator’s cordon ahead. Its guns fire on anyone who comes near',
     levelUp: 'Level {n}',
     coins: 'Coins{times}',
     landFailed: 'Could not load the map. Check your connection',
@@ -53,6 +54,7 @@ export default {
     attack: 'Attack',
     jump: 'Jump',
     map: 'Map',
+    kills: 'Kill Feed',
     loading: 'Loading',
     weather: 'Weather: {kind}, {temperature}°C',
     didYouKnow: 'Did you know? ',
@@ -62,7 +64,7 @@ export default {
   menu: { resume: 'Return to Game', keys: 'How to Play', unstick: 'Get Unstuck', endLife: 'Kill Character', endLifeAsk: 'Kill Your Character?', endLifeText: 'You will lose every item, all clothing and all coins you carry' },
   camera: { north: 'Face North', forward: 'Face Forward', free: 'Free Look' },
   soundKind: { guns: 'Guns', people: 'People', machines: 'Machines', cars: 'Vehicles', surroundings: 'Surroundings', talk: 'Dialogue', page: 'Interface' },
-  map: { controls: 'Map controls', turnLeft: 'Turn left', turnRight: 'Turn right', north: 'Face north', me: 'My location', larger: 'Enlarge', smaller: 'Shrink', move: 'Move window' },
+  map: { controls: 'Map controls', turnLeft: 'Turn left', turnRight: 'Turn right', north: 'Face north', me: 'My location', larger: 'Enlarge', smaller: 'Shrink', move: 'Move window', zoom: 'Minimap zoom' },
   replaced: { title: 'Signed in Elsewhere', enter: 'Play Here' },
   putOut: { kicked: 'Removed by an Admin', banned: 'Account Banned', reason: 'Reason', until: 'Until', forGood: 'Permanent', leave: 'Leave Game' },
   refused: {

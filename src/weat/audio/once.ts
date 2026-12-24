@@ -157,7 +157,7 @@ function start(desk: Desk, { name, at, how: { k = 1, zone = null, who = '', of, 
   const { lateMs, k: many } = way.isPickup ? pickupIn(now) : { lateMs: 0, k: 1 }
   const isOwn = !at || far < OWN_R
   const strip = strips[way.kind]
-  const inZone = way.isClear ? null : zoneOut(desk, zone, way.kind)
+  const inZone = way.isClear ? null : zoneOut(desk, zone, way.kind, way.isBright)
   const isEchoed = !!inZone && isEchoing(zone)
   const { louder, rings } = isEchoed ? name.startsWith('gun-') ? RINGS.shot : RINGS.other : RINGS.none
   const full = way.gain * recording.k * k * many
@@ -181,7 +181,7 @@ function start(desk: Desk, { name, at, how: { k = 1, zone = null, who = '', of, 
   const rate = (way.rate ?? 1) * (1 + (Math.random() * 2 - 1) * (way.stray ?? STRAY))
   if (way.isClear) source.playbackRate.value = rate * clearPaceNow()
   else begin(source, rate)
-  const out = way.isClear ? strip.clear : (inZone ?? strip.into)
+  const out = way.isClear ? strip.clear : (inZone ?? strip[way.isBright ? 'bright' : 'into'])
   const path = isOwn ? null : new Path(c, out, { at: of ?? at, loud: own, heard: way.heard, isFading: true, veil })
   const gain = path?.into ?? c.createGain()
   if (!path) (gain.gain.value = own), gain.connect(out)

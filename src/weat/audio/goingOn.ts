@@ -141,11 +141,11 @@ export function setRows(all: readonly RowHeard[]) {
   for (const id of rows.keys()) if (!heard.some((r) => r.id === id)) endRow(c, id)
   looked++
   for (const [i, { id, name, at }] of heard.entries()) {
-    const { kind, file, gain, heard: most, everyS } = ROWS[name]
+    const { kind, file, gain, heard: most, everyS, isBright } = ROWS[name]
     const recording = loopRecording(c, file)
     if (!recording) continue
     let is = rows.get(id)
-    if (!is) rows.set(id, (is = { path: new Path(c, strips[kind].into, { at, loud: gain * recording.k, heard: most, isFading: true, veil: veilOf(at), mayDull: true }), next: 0, pieces: [] }))
+    if (!is) rows.set(id, (is = { path: new Path(c, strips[kind][isBright ? 'bright' : 'into'], { at, loud: gain * recording.k, heard: most, isFading: true, veil: veilOf(at), mayDull: true }), next: 0, pieces: [] }))
     if (i === looked % heard.length) is.path.veil = veilOf(at)
     is.path.at = at
     is.path.turn(TURNS_S)

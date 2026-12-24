@@ -250,8 +250,11 @@ export default {
     patrol: 'Patrol Unit',
     riot: 'Riot Unit',
     demolisher: 'Demolisher',
+    sentry: 'Sentry Gun',
   },
   taxi: { driverless: 'Driverless Taxi', twoSeater: 'Two-Seat Driverless Taxi' },
+  /** What they see with (taxiEyes.ts). */
+  taxiEye: { radar: 'Lidar', camera: 'Cameras' },
   attribute: {
     strength: 'Strength',
     agility: 'Agility',
@@ -262,6 +265,7 @@ export default {
   weather: { clear: 'Clear', cloudy: 'Partly cloudy', overcast: 'Overcast', fog: 'Fog', rain: 'Rain', snow: 'Snow', storm: 'Thunderstorm' },
   wear: { head: 'Head', body: 'Body', vest: 'Vest', legs: 'Legs', feet: 'Feet', back: 'Back' },
   kind: { fresh: 'Fresh', food: 'Food', drink: 'Drinks', medicine: 'Medicine', gun: 'Guns', ammo: 'Ammo', weapon: 'Weapons', clothing: 'Clothing', material: 'Materials', robot: 'Robots', effect: 'Effects' },
+  gearGroup: { pistol: 'Pistols', submachineGun: 'Submachine Guns', shotgun: 'Shotguns', rifle: 'Rifles', huntingRifle: 'Hunting Rifles', marksmanRifle: 'Marksman Rifles', sniperRifle: 'Sniper Rifles', blade: 'Bladed Weapons', blunt: 'Blunt Weapons' },
   thing: {
     clerk: 'Clerk', crates: 'Crates', pallet: 'Pallet',
     till: 'Register', shelf: 'Shelf', coldRoom: 'Cooler', kitchen: 'Kitchen Counter', crate: 'Crate', tools: 'Tool Cabinet', desk: 'Desk', medicine: 'Medicine Cabinet', locker: 'Locker', evidence: 'Evidence Locker', deposit: 'Safe Deposit Boxes', safe: 'Safe', equipment: 'Police Gear Locker', trunk: 'Trunk', carTrunk: 'Trunk',

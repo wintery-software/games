@@ -10,6 +10,8 @@ import { SOUND_KINDS, type SoundKind } from '@/shared/settings'
 const SOFT_HZ = 4500
 /** What a sound passes on its way with nothing to dull it (Hz). */
 const CLEAR_HZ = SOFT_HZ * 2
+/** What is bright by nature is not softened, and passes this (Hz): the whine of a drone's motors, and what beeps. */
+const BRIGHT_HZ = 14000
 /** For one who has fallen the world sounds as slow as it looks: so much lower, dull above so much (Hz), and quieter (what is clear, only a little lower); how soon, and how soon it is as it was (s). */
 const SLOW_RATE = 0.5
 const SLOW_HZ = 480
@@ -28,8 +30,10 @@ const MOST = 0.98
 /** What comes may be so many times as loud as the top. */
 const ROOM = 4
 
-/** `into`: the world's; `clear`: what is heard as it is, whatever the world does; `level`: as loud as the player has it. */
-type Strip = { into: AudioNode; clear: AudioNode; dull: BiquadFilterNode; far: GainNode; level: GainNode }
+/** What the world does to what passes; with nothing to dull it, up to `clearHz` is heard. */
+type Air = { clearHz: number; dull: BiquadFilterNode; far: GainNode }
+/** `into`: the world's; `bright`: the world's too, not softened; `clear`: what is heard as it is, whatever the world does; `level`: as loud as the player has it. */
+type Strip = { into: AudioNode; bright: AudioNode; clear: AudioNode; airs: readonly Air[]; level: GainNode }
 export type Desk = { c: AudioContext; loud: GainNode; strips: Record<SoundKind, Strip> }
 let desk: Desk | null = null
 /** What has to be forgotten or stopped with the context, or as the page is put away. */
@@ -44,7 +48,7 @@ let isAway = false
 let volume = 1
 const levels = Object.fromEntries(SOUND_KINDS.map((kind) => [kind, 1])) as Record<SoundKind, number>
 
-const dullHz = () => (isSlow ? SLOW_HZ : isInCar ? IN_CAR_HZ : CLEAR_HZ)
+const dullHz = (clearHz: number) => (isSlow ? SLOW_HZ : isInCar ? IN_CAR_HZ : clearHz)
 /** What bends down the top of what is too loud, and leaves all else as it is. */
 function bend() {
   const n = 2 ** 14 + 1
@@ -54,19 +58,25 @@ function bend() {
     return over <= 0 ? v : Math.sign(v) * (BENDS_FROM + (MOST - BENDS_FROM) * Math.tanh(over / (MOST - BENDS_FROM)))
   })
 }
-function strip(c: AudioContext, kind: SoundKind, out: AudioNode): Strip {
+function airOf(c: AudioContext, clearHz: number, out: AudioNode): Air {
   const dull = c.createBiquadFilter()
   dull.type = 'lowpass'
-  dull.frequency.value = dullHz()
+  dull.frequency.value = dullHz(clearHz)
   const far = c.createGain()
   far.gain.value = isSlow ? SLOW_GAIN : 1
+  dull.connect(far).connect(out)
+  return { clearHz, dull, far }
+}
+function strip(c: AudioContext, kind: SoundKind, out: AudioNode): Strip {
   const soft = c.createBiquadFilter()
   soft.type = 'lowpass'
   soft.frequency.value = SOFT_HZ
   const level = c.createGain()
   level.gain.value = levels[kind]
-  dull.connect(far).connect(soft).connect(c.createDynamicsCompressor()).connect(level).connect(out)
-  return { into: dull, clear: soft, dull, far, level }
+  const evened = c.createDynamicsCompressor()
+  soft.connect(evened).connect(level).connect(out)
+  const [world, bright] = [airOf(c, CLEAR_HZ, soft), airOf(c, BRIGHT_HZ, evened)]
+  return { into: world.dull, bright: bright.dull, clear: soft, airs: [world, bright], level }
 }
 /** The desk of this context, made as it is first asked for. */
 export function deskOf(c: AudioContext): Desk {
@@ -130,12 +140,13 @@ export function turnRate(c: AudioContext, source: AudioBufferSourceNode, rate: n
 export const paceNow = () => (isSlow ? SLOW_RATE : 1)
 export const clearPaceNow = () => (isSlow ? CLEAR_RATE : 1)
 
+const airsOf = (now: Desk | null) => Object.values(now?.strips ?? {}).flatMap((s) => s.airs)
 /** The player gets into a car, or out of it. */
 export function hearFromCar(is: boolean) {
   if (is === isInCar) return
   isInCar = is
   const now = heard()
-  for (const { dull } of Object.values(now?.strips ?? {})) dull.frequency.setTargetAtTime(dullHz(), now!.c.currentTime, IN_CAR_S)
+  for (const { clearHz, dull } of airsOf(now)) dull.frequency.setTargetAtTime(dullHz(clearHz), now!.c.currentTime, IN_CAR_S)
 }
 /** The world slows about the player, and all of its sounds with it, those that play too; or is as it was. Whether that is new. */
 export function slowWorld(is: boolean) {
@@ -144,8 +155,8 @@ export function slowWorld(is: boolean) {
   const now = heard()
   if (!now) return true
   const [at, s] = [now.c.currentTime, is ? SLOWS_S : WAKES_S]
-  for (const { dull, far } of Object.values(now.strips)) {
-    dull.frequency.setTargetAtTime(dullHz(), at, s)
+  for (const { clearHz, dull, far } of airsOf(now)) {
+    dull.frequency.setTargetAtTime(dullHz(clearHz), at, s)
     far.gain.setTargetAtTime(is ? SLOW_GAIN : 1, at, s)
   }
   for (const [source, rate] of playing) source.playbackRate.setTargetAtTime(rate * paceNow(), at, s)

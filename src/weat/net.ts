@@ -23,6 +23,7 @@ import type { NumberEdits } from './numbers'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
+import type { Blow } from './motion'
 import type { Mood } from './mutter'
 import type { Way } from './passage'
 import type { Quality } from './quality'
@@ -42,7 +43,9 @@ export type RestsOn = { fixture: string; how: Rest }
 export type Profile = { level: number; healthMost: number; city: string | null }
 export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: HeldKind | null; worn: Worn; /** None: one who chose none (look.ts genderOf, lookOf). */ gender?: Gender; look?: Look; /** One of those out of a car (folk.ts), no player. */ isFolk?: true; /** None: they are on their feet. */ on?: RestsOn; /** (Of a player only.) */ profile?: Profile }
 /** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a robot, of which kind; another player, with what in hand (none: bare hands); a car, or one that blew up; or what they were under (effectKinds.ts). */
-export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'robot' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: RobotKind; gear?: GearKind; effect?: EffectKind }
+export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'robot' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: RobotKind; gear?: GearKind; effect?: EffectKind; /** The last of it was a critical blow. */ is?: 'critical' }
+/** The same without whose doing it was: how a robot was killed. (`player`: by one's own hand.) */
+export type Means = Omit<Cause, 'by'>
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many robots, and what those brought in. */
 export type Life = { s: number; dug: number; put: number; felled: number; slain: number; coins: number }
 export type RobotInfoNow = { id: number; kind: RobotKind; level: number; x: number; y: number; z: number; facing: number; health: number; /** Its siren is on (`robotCalls`). */ isCalling?: true }
@@ -125,12 +128,14 @@ export type News =
   /** A robot comes; is gone (let go, far from all); begins its blow, which lands in `s`; is struck; dies. */
   | { t: 'robot'; robot: RobotInfoNow }
   | { t: 'robotGone'; id: number }
-  | { t: 'robotBlow'; id: number; what: 'strike' | 'spray' | 'burst' | 'call'; s: number }
+  | { t: 'robotBlow'; id: number; what: Blow; s: number }
+  /** A gun of the wall's has fired one shot, which ends there. */
+  | { t: 'robotShot'; id: number; to: [number, number, number] }
   /** Its siren is on, for as long as it is after someone; or off. */
   | { t: 'robotCalls'; id: number; is: boolean }
   /** (`is`: struck twice as hard; or it only bleeds, from a blow before. `isStunned`: it stands still for a moment.) */
   | { t: 'robotHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true; isLeap?: true }
-  | { t: 'robotDied'; id: number; by: string | null }
+  | { t: 'robotDied'; id: number; by: string | null; /** Of one someone killed: how. */ means?: Means }
   /** The papers of a range (range.ts) that are now otherwise: in the room at that place. */
   | { t: 'papers'; slot: number; papers: PaperInfo[] }
   /** One who works in a room holds their gun on someone, for so long (s); or says something to them (staff.ts). */
@@ -247,10 +252,11 @@ export type DevAsk =
   /** A taxi that drives itself, on a lane near by: the tall one, or the golden one for two. */
   | { do: 'taxi'; isGolden?: boolean }
 
-export type CarAim = { car: number; along: number; across: number; high: number }
+export type CarAim = { car: number; along: number; across: number; high: number; /** How far aside of it the barrel points as it goes off (rad), and up, for each metre. */ aside?: number; lift?: number }
 
 export type ToWorld =
-  | { t: 'me'; x: number; y: number; z: number; facing: number; isMoving: boolean; isRunning?: boolean }
+  /** `v`: how fast they go over the ground, evened (m/s). */
+  | { t: 'me'; x: number; y: number; z: number; facing: number; isMoving: boolean; isRunning?: boolean; v?: number }
   /** To see squares, those that have changed. */
   | { t: 'look'; chunks: number[] }
   /** A place marked on their map, instead of the one before; null: none. */
@@ -276,7 +282,7 @@ export type ToWorld =
   /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use, which takes its time, and that broken off; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
   /** The gun in hand fired that way; or filled from the pack. */
-  | { t: 'shoot'; facing: number; /** The trigger is still held from the shot before. */ isHeld?: true; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim; /** On a range, or looking far off along it: up by so much for each metre. */ rise?: number }
+  | { t: 'shoot'; facing: number; /** The trigger is still held from the shot before. */ isHeld?: true; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim; /** Up by so much for each metre. */ rise?: number }
   /** Where they look along the gun in hand, far off: what is there is to be here; null: no longer. */
   | { t: 'eye'; at: { x: number; z: number } | null }
   | { t: 'reload' }

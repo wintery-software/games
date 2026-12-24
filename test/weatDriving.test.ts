@@ -9,13 +9,13 @@ import { inCar, ofCar, outOfCar, sizeOf } from '@/weat/cars'
 import { burnt, crashCost, drive, DRIVE, filled, isAtPumps, powerOf, type Driven, type Wheel } from '@/weat/driving'
 import { World } from '@/weat/game'
 import { HEIGHT } from '@/weat/grid'
-import LANES from '@/weat/lanes.json'
+import { OPEN_LANES } from '@/weat/openLanes'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import type { Car, Lane } from '@/weat/traffic'
 import { isInFirstPart, wholeLand } from './weatWholeLand'
 
-const lanes: readonly Lane[] = LANES
+const lanes: readonly Lane[] = OPEN_LANES
 const land = await wholeLand()
 const seeded = (seed: number) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 let sandbox: Sandbox
@@ -25,7 +25,8 @@ beforeAll(async () => {
 const long = lanes
   .map((l, i) => ({ i, l, far: Math.hypot(l.at.at(-2)! - l.at[0], l.at.at(-1)! - l.at[1]) }))
   .filter(({ l }) => !l.isTurn && l.at.length === 4 && isInFirstPart(l))
-  .sort((a, b) => b.far - a.far)[0]
+  // (By the longest there is too much at the kerb.)
+  .sort((a, b) => b.far - a.far)[1]
 const GAS: Wheel = { gas: 1, steer: 0, isBraking: false }
 const REST: Wheel = { gas: 0, steer: 0, isBraking: false }
 
@@ -50,7 +51,7 @@ function ride(w: World, c: Car, s: number, wheel: Wheel | ((d: Driven) => Wheel)
   const own: FromWorld[] = []
   const d: Driven = { x: c.x, y: c.y, z: c.z, facing: c.facing, tilt: c.tilt, v: c.v, steer: 0 }
   for (let i = 0; i < s * 20; i++) {
-    const hit = drive(d, c.look, typeof wheel === 'function' ? wheel(d) : wheel, powerOf(c.harm, c.fuel), 0.05, w.grid, [...w.traffic.all.values()].filter((o) => o !== c))
+    const hit = drive(d, c.look, typeof wheel === 'function' ? wheel(d) : wheel, powerOf(c.harm, c.fuel, c.look), 0.05, w.grid, [...w.traffic.all.values()].filter((o) => o !== c))
     w.hear('a', { t: 'drive', x: d.x, y: d.y, z: d.z, facing: d.facing, tilt: d.tilt, v: d.v, ...(hit.v && { hit }) })
     each?.(d)
     if (i % 2) continue
@@ -218,11 +219,11 @@ describe('how it drives', () => {
   })
   test('one with little health left, or a flat, goes slower; with no fuel, or alight, not at all', () => {
     const whole = unharmed()
-    expect(powerOf(whole, 0.5)).toBe(1)
-    expect(powerOf({ ...whole, health: CAR_HEALTH * 0.1 }, 0.5)).toBeLessThan(0.6)
-    expect(powerOf({ ...whole, flat: 1 }, 0.5)).toBeLessThan(0.6)
-    expect(powerOf(whole, 0)).toBe(0)
-    expect(powerOf({ ...whole, burnS: 2 }, 0.5)).toBe(0)
+    expect(powerOf(whole, 0.5, 0)).toBe(1)
+    expect(powerOf({ ...whole, health: CAR_HEALTH * 0.1 }, 0.5, 0)).toBeLessThan(0.6)
+    expect(powerOf({ ...whole, flat: 1 }, 0.5, 0)).toBeLessThan(0.6)
+    expect(powerOf(whole, 0, 0)).toBe(0)
+    expect(powerOf({ ...whole, burnS: 2 }, 0.5, 0)).toBe(0)
   })
   test('it stops at a house, and is the worse for it', () => {
     const { w, c, p } = scene()

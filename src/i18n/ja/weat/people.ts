@@ -2,7 +2,6 @@ export default {
   player: {
     title: 'キャラクター',
     levelNow: 'レベル <v>{n}</v>',
-    levelMost: '最大レベル',
     xp: '経験値',
     pointsFree: '残りポイント',
     improve: '上げる',
@@ -52,7 +51,6 @@ export default {
     fell: '{name} が転落しました',
     byPlayer: '{name} が {by} に倒されました',
     byThing: '{name} が{by}に倒されました',
-    byYou: '{name} を倒しました',
     bySelf: '{name} が自滅しました',
   },
 }

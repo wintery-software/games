@@ -1,9 +1,9 @@
 // A car a player drives: how it pulls, brakes and turns, what stops it, and what it burns. The page moves its own with
 // this, frame by frame; the server checks where it says it is, and does the rest (game.ts).
 
-import { CAR_HEALTH, type CarHarm } from './carHarm'
+import { CAR_HEALTH, driveHealth, healthOf, type CarHarm } from './carHarm'
 import { AXLE, deepIn, sizeOf, type CarInfo } from './cars'
-import { HEIGHT, isInside, type Grid } from './grid'
+import { HEIGHT, type Grid } from './grid'
 import { numbers } from './numbers'
 
 /** `v`: how fast it goes, backwards under 0 (m/s); `steer`: how far its front wheels are turned, to its left (rad). */
@@ -44,9 +44,9 @@ export const isAtPumps = ({ x, z }: { x: number; z: number }) => x > PUMPS.x0 &&
 /** How much of its speed so much health leaves it. */
 export const weakness = (health: number) => (health < CAR_HEALTH * WEAK.badly ? WEAK.badlyV : health < CAR_HEALTH * WEAK.hurt ? WEAK.hurtV : 1)
 /** How much of its speed it still has in it. */
-export function powerOf(harm: CarHarm, fuel: number) {
+export function powerOf(harm: CarHarm, fuel: number, look: number) {
   if (fuel <= 0 || harm.burnS || harm.isWreck || !harm.health) return 0
-  return weakness(harm.health) * (harm.flat ? WEAK.flat : 1)
+  return weakness((driveHealth(look, harm) / healthOf(look)) * CAR_HEALTH) * (harm.flat ? WEAK.flat : 1)
 }
 /** Slower than `from` nothing comes of running into something (m/s); faster, it costs a car `each` for the square of all past `off`. Faster than `shatterV`, its window there breaks, and whoever is in it is hurt, `harm` for each m/s past `harmOff`. */
 const CRASH = numbers('crash', { from: [0, 30], off: [0, 30], each: [0, 30], shatterV: [0, 45], harmOff: [0, 45], harm: [0, 50] })
@@ -78,7 +78,7 @@ function blockedAt(c: Driven, [front, back]: Floors, look: number, grid: Grid) {
     const y = (front + back) / 2 + ((front - back) / (AXLE * 2)) * along + KERB + (i % 6 ? 0 : NOSE_UP)
     for (const across of i % 6 ? [-halfW, halfW] : [-halfW, 0, halfW]) {
       const [x, z] = [c.x + sin * along + cos * across, c.z + cos * along - sin * across]
-      if (!isInside(Math.floor(x), 0, Math.floor(z)) || grid.isBlocked(x - TRY_R, y, z - TRY_R, x + TRY_R, y + BODY_H - KERB - (i % 6 ? 0 : NOSE_UP), z + TRY_R)) n++
+      if (!grid.isOpen(x, z) || grid.isBlocked(x - TRY_R, y, z - TRY_R, x + TRY_R, y + BODY_H - KERB - (i % 6 ? 0 : NOSE_UP), z + TRY_R)) n++
     }
   }
   return n

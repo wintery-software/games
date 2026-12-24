@@ -1,5 +1,6 @@
 // The planes that stand at the airfield by the town: where each is, and what kind, as they stood in an aerial photograph
-// of 2024 (USDA NAIP, in the public domain), and what of it is where. They are put on the land as it is opened
+// of 2024 (USDA NAIP, in the public domain), and what of it is where; but for those on whose place the wall round the
+// land (cordon.ts) stands now. They are put on the land as it is opened
 // (parkPlanes.ts); each is drawn from its middle, by planeModel.ts, and is in the way as it is drawn (grid.ts).
 
 import { GROWTHS } from './kinds'
@@ -38,19 +39,14 @@ export const PARKED: readonly Parked[] = [
   ...parked('large', [
     [614.8, 31.2, 102, -60],
     [597.6, 87.9, -20, 97, 'blue'],
-    [891.4, 77.2, 95, 25],
   ]),
   ...parked('middling', [
-    [559.4, 80.1, 20, -75],
-    [574.2, 83.2, -20, 72, 'red'],
-    [736.2, 64.2, -18, 75, 'blue'],
     [714.1, 95.7, -10, 67],
     [761.9, 109.2, -19, 80],
     [663.4, 192.4, 36, 53, 'blue'],
     [374.4, 12.6, 22, -85, 'red'],
   ]),
   ...parked('light', [
-    [608, 65.8, 48, 18, 'blue'],
     [584.3, 91, -8, 50],
     [736.7, 107.6, -14, 52],
     [405.5, 10.5, -10, 70, 'dark'],

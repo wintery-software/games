@@ -5,7 +5,6 @@ export default {
     title: '人物',
     /** On the bar, by itself. */
     levelNow: '等级 <v>{n}</v>',
-    levelMost: '满级',
     xp: '经验',
     pointsFree: '可用属性点',
     improve: '提升',
@@ -93,7 +92,7 @@ export default {
     fell: '{name} 从高处坠落',
     byPlayer: '{name} 被 {by} 击倒',
     byThing: '{name} 被{by}击倒',
-    byYou: '{name} 被你击倒',
+    byWith: '{by} 使用{how}击倒 {name}',
     bySelf: '{name} 被自己击倒',
   },
 } as const

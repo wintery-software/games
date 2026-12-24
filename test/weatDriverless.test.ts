@@ -4,18 +4,18 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, expect, test } from 'vitest'
 
-import { CAR_HEALTH, isDriven } from '@/weat/carHarm'
+import { healthOf, isDriven } from '@/weat/carHarm'
 import { BODIES, isElectric, isTaxi, LOADS, partAt, TAXI, TAXIS, TWO_SEATER } from '@/weat/cars'
 import { TAXI_XP, WARN_S } from '@/weat/driverless'
 import { World } from '@/weat/game'
 import { HEIGHT } from '@/weat/grid'
-import LANES from '@/weat/lanes.json'
+import { OPEN_LANES } from '@/weat/openLanes'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import type { Car, Lane } from '@/weat/traffic'
 import { isInFirstPart, wholeLand } from './weatWholeLand'
 
-const lanes: readonly Lane[] = LANES
+const lanes: readonly Lane[] = OPEN_LANES
 const land = await wholeLand()
 const NOON = Date.UTC(2026, 11, 21, 20)
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
@@ -43,7 +43,8 @@ const lengthOf = ({ at }: Lane) => at.reduce((far, _, i) => (i < 2 || i & 1 ? fa
 const long = lanes
   .map((l, i) => ({ i, l, far: Math.hypot(l.at.at(-2)! - l.at[0], l.at.at(-1)! - l.at[1]) }))
   .filter(({ far, l }) => !l.isTurn && far > lengthOf(l) * 0.9998 && isInFirstPart(l))
-  .sort((a, b) => b.far - a.far)[0]
+  // (By the longest there is too much at the kerb.)
+  .sort((a, b) => b.far - a.far)[1]
 const along = (s: number, side = 0) => {
   const [x0, z0, x1, z1] = [long.l.at[0], long.l.at[1], long.l.at.at(-2)!, long.l.at.at(-1)!]
   const [dx, dz] = [(x1 - x0) / long.far, (z1 - z0) / long.far]
@@ -150,11 +151,11 @@ test('no one gets into it, and shots destroy it: it burns, blows up, and none co
     if (c.harm.burnS || c.harm.isWreck) return
     const far = Math.hypot(c.x - p.x, c.z - p.z)
     const at = { x: p.x, y: p.y + 1.2, z: p.z }
-    w.traffic.inWay(at, (c.x - p.x) / far, (c.z - p.z) / far, 0, 50)?.hit(100, p.id)
+    w.traffic.inWay(at, (c.x - p.x) / far, (c.z - p.z) / far, 0, 50)?.hit(100, p.id, 0)
     shots++
   })
-  expect(shots).toBeGreaterThan(8)
-  expect(shots).toBeLessThan(20)
+  expect(shots).toBeGreaterThan(healthOf(c.look) / 100)
+  expect(shots).toBeLessThan((healthOf(c.look) / 100) * 3)
   expect(c.harm.isWreck).toBe(true)
   expect(p.xp).toBe(TAXI_XP)
   expect(p.codex.filter((e) => e.startsWith('robot:'))).toEqual(['robot:driverless'])
@@ -167,7 +168,7 @@ test('the codex has each for whoever destroys it, the golden one by itself, and 
   for (const [look, by, met] of [[TWO_SEATER, 'a', ['robot:twoSeater']], [TAXI, null, []]] as const) {
     const { w, c, p } = meeting(33, 0, 3, look)
     p.isSafe = true
-    w.traffic.wear(c, CAR_HEALTH, c, by)
+    w.traffic.wear(c, healthOf(look), c, by)
     run(w, 6)
     expect(c.harm.isWreck).toBe(true)
     expect(p.codex.filter((e) => e.startsWith('robot:'))).toEqual(met)
@@ -180,7 +181,7 @@ test('one who shoots at it from afar has it after them', () => {
   expect(c.hunt.who).toBeNull()
   w.traffic.wear(c, 20, c, p.id)
   expect(c.hunt.who).toBe(p.id)
-  expect(c.harm.health).toBeLessThan(CAR_HEALTH - 20)
+  expect(c.harm.health).toBe(healthOf(c.look) - 20)
 })
 test('it pushes the other machines aside and does them no harm', () => {
   const { w, c } = meeting(33)
@@ -189,7 +190,7 @@ test('it pushes the other machines aside and does them no harm', () => {
   const { health } = z
   run(w, 6, () => (z.health = Math.min(z.health, health)))
   expect(z.health).toBe(health)
-  expect(c.harm.health).toBeGreaterThan(CAR_HEALTH * 0.8)
+  expect(c.harm.health).toBeGreaterThan(healthOf(c.look) * 0.8)
 })
 test('they come where there are machines, one at a time; else never', () => {
   for (const hasRobots of [true, false]) {
@@ -211,7 +212,7 @@ test('destroyed by a player it leaves parts, more often than not; by itself, not
   const left = (by: string | null) =>
     [1, 2, 3, 4, 5, 6, 7, 8].filter((seed) => {
       const { w, c } = meeting(60, 0, seed)
-      w.traffic.wear(c, CAR_HEALTH, c, by)
+      w.traffic.wear(c, healthOf(c.look), c, by)
       run(w, 6)
       expect(c.harm.isWreck).toBe(true)
       return [...w.drops.values()].some((d) => d.kind === 'parts')

@@ -145,9 +145,19 @@ export class Grid {
   has(c: number) {
     return !!this.chunks[c]
   }
+  /** How many squares of a part (LAND_PARTS) it holds now. */
+  heldIn(part: number) {
+    let n = 0
+    for (let c = part * PART_SQUARES; c < (part + 1) * PART_SQUARES; c++) if (this.chunks[c]) n++
+    return n
+  }
   /** Whether what is at (x, z) is known yet. */
   isKnown(x: number, z: number) {
     return isSomewhere(Math.floor(x), Math.floor(z)) && !!this.chunk(chunkOf(x, z))
+  }
+  /** Whether anyone, or any car, gets to (x, z): on the land, as far as it is open, or among the rooms. */
+  isOpen(x: number, z: number) {
+    return isAmongRooms(x, z) || (isLand(x, z) && this.solids?.isOpen?.(x, z) !== false)
   }
   /** Lets go of the squares `isDone` says it may (they are made again as they are next looked at). */
   free(isDone: (c: number) => boolean) {
