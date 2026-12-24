@@ -17,7 +17,7 @@ import { EVERYWHERE, sellsOf } from '@/weat/economy'
 import { GEAR_KINDS, type GearKind } from '@/weat/gear'
 import { FOLLOWED } from '@/weat/market'
 import { gearName, kindName, placeName } from '@/weat/say'
-import { boxOf, leftAt, priceAt, type Shelf, SHELVES, shelfOf, type Shop, SHOPS, STOCK_MOST, usualPriceAt } from '@/weat/shops'
+import { askedFor, boxOf, leftAt, priceAt, type Shelf, SHELVES, shelfOf, type Shop, SHOPS, STOCK_MOST, usualPriceAt, worthOf } from '@/weat/shops'
 import { dateAt } from '@/weat/sun'
 
 // The things there are to buy, on Weat's admin page (WeatAdmin.tsx): in one shop, what it sells, for how much, and how much of
@@ -140,6 +140,7 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
           <TableHeader>
             <TableRow>
               <TableHead className="pl-0!">名称</TableHead>
+              <TableHead className="text-right">基准价</TableHead>
               <TableHead className="text-right">售价</TableHead>
               <TableHead className="text-right">库存</TableHead>
               <TableHead className="text-right max-md:hidden">今日售出</TableHead>
@@ -166,13 +167,14 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
                     />
                   </TableCell>
                   <TableCell className="text-right">
-                    <ValueButton place={shop.id} item={k} name={gearName(k)} steps={<PriceSteps place={shop.id} kind={k} />} shown={usual ? <Money n={usual} className="font-normal text-muted-foreground" /> : undefined} tells={isOn && <Tells name="游戏内售价">{<Money n={priceAt(shop, k)} />}</Tells>}>
+                    <ValueButton place={shop.id} item={k} name={gearName(k)} steps={<PriceSteps place={shop.id} kind={k} />} shown={usual ? <Money n={usual} className="font-normal text-muted-foreground" /> : undefined} tells={isOn && <Tells name="售价">{<Money n={priceAt(shop, k)} />}</Tells>}>
                       <label className="flex items-center justify-between gap-3">
-                        使用通用售价
+                        使用通用基准价
                         <Switch checked={own === null} disabled={!usual && own === null} onCheckedChange={(isUsual) => set(shop.id, k, isUsual ? null : (was(shop.id, k) ?? Math.max(0.01, +usual.toFixed(2))))} />
                       </label>
                     </ValueButton>
                   </TableCell>
+                  <TableCell className="text-right">{isOn && <Money n={priceAt(shop, k)} className="align-middle" />}</TableCell>
                   <TableCell className="text-right">{was(shop.id, sellsOf(k)) === 1 ? <StockButton shop={shop.id} kind={k} n={leftAt(live.stock, k)} /> : <span className="px-3 text-muted-foreground">0</span>}</TableCell>
                   <TableCell className="text-right tabular-nums max-md:hidden">{sold[k] ?? 0}</TableCell>
                   <TableCell className="pr-0! text-right">
@@ -279,7 +281,7 @@ function AllGoods() {
   return (
     <>
       <DraftActions />
-      <Part name="商品通用价格">
+      <Part name="商品通用基准价">
         {filters}
         {goods.length ? (
           <Table className="max-sm:[&_:is(td,th)]:px-1">
@@ -288,7 +290,8 @@ function AllGoods() {
                 <TableHead className="pl-0!">名称</TableHead>
                 <TableHead className="max-md:hidden">类别</TableHead>
                 <TableHead className="max-md:hidden">在售商家</TableHead>
-                <TableHead className="pr-0! text-right">价格</TableHead>
+                <TableHead className="text-right">基准价</TableHead>
+                <TableHead className="pr-0! text-right">售价</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -309,8 +312,10 @@ function AllGoods() {
                     />
                   </TableCell>
                   <TableCell className="text-muted-foreground max-md:hidden">{kindName(shelfOf(k))}</TableCell>
-                  <TableCell className="max-md:hidden">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</TableCell>
-                  <TableCell className="pr-0! text-right">
+                  <TableCell className="max-md:hidden">
+                    <div className="max-lg:w-56 max-lg:whitespace-normal">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</div>
+                  </TableCell>
+                  <TableCell className="text-right">
                     <ValueButton
                       place={EVERYWHERE}
                       item={k}
@@ -323,6 +328,7 @@ function AllGoods() {
                       ))}
                     />
                   </TableCell>
+                  <TableCell className="pr-0! text-right">{worthOf(k) > 0 && <Money n={askedFor(worthOf(k) * boxOf(k))} className="align-middle" />}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

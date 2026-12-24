@@ -85,7 +85,7 @@ function Market() {
               <TableHead className="pl-0!">商品</TableHead>
               <TableHead className="max-md:text-right">物价指数</TableHead>
               <TableHead className="text-right max-md:hidden">月份</TableHead>
-              <TableHead className="text-right">价格</TableHead>
+              <TableHead className="text-right">基准价</TableHead>
               <TableHead className="pr-0! text-right">跟随</TableHead>
             </TableRow>
           </TableHeader>
