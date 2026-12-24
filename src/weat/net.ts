@@ -14,6 +14,7 @@ import type { Errand, ErrandsTaken } from './errands'
 import type { Working } from './work'
 import type { GearKind, Pack } from './gear'
 import type { Gender } from './gender'
+import type { Look } from './look'
 import type { Economy } from './economy'
 import type { ShopNames } from './shopNames'
 import type { GunEdits } from './gunEdits'
@@ -36,7 +37,7 @@ import type { Rises } from './zones'
 export type RestsOn = { fixture: string; how: Rest }
 /** What everyone is told of a player: in the list of who is in the world, and over their head. `healthMost`: how much health they can have; `city`: where they are (cities.ts); null: in none. */
 export type Profile = { level: number; healthMost: number; city: string | null }
-export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: HeldKind | null; worn: Worn; /** None: one who chose none (model.ts genderOf). */ gender?: Gender; /** One of those out of a car (folk.ts), no player. */ isFolk?: true; /** None: they are on their feet. */ on?: RestsOn; /** (Of a player only.) */ profile?: Profile }
+export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: HeldKind | null; worn: Worn; /** None: one who chose none (look.ts genderOf, lookOf). */ gender?: Gender; look?: Look; /** One of those out of a car (folk.ts), no player. */ isFolk?: true; /** None: they are on their feet. */ on?: RestsOn; /** (Of a player only.) */ profile?: Profile }
 /** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a robot, of which kind; another player, with what in hand (none: bare hands); a car, or one that blew up; or what they were under (effectKinds.ts). */
 export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'robot' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: RobotKind; gear?: GearKind; effect?: EffectKind }
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many robots, and what those brought in. */
@@ -93,7 +94,9 @@ export type News =
   /** Lightning comes down here. */
   | { t: 'bolt'; x: number; y: number; z: number }
   /** A player swings what is in their hand; or has something else in it. */
-  | { t: 'swing'; id: string; facing: number }
+  | { t: 'swing'; id: string; facing: number; /** Coming down from a jump. */ isLeap?: true }
+  /** What came of such a one: it struck something, or its swinger staggers (LEAP_STAGGER_S). */
+  | { t: 'leapt'; id: string; facing: number; isHit: boolean }
   | { t: 'holds'; id: string; kind: HeldKind | null }
   /** A player begins to eat, or put to use, what is in that place of their pack: it takes `s`, `goneS` of it gone already. And it is over: done, or broken off and nothing used up. */
   | Uses
@@ -119,7 +122,7 @@ export type News =
   | { t: 'robotGone'; id: number }
   | { t: 'robotBlow'; id: number; what: 'strike' | 'spray' | 'burst' | 'call'; s: number }
   /** (`is`: struck twice as hard; or it only bleeds, from a blow before. `isStunned`: it stands still for a moment.) */
-  | { t: 'robotHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true }
+  | { t: 'robotHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true; isLeap?: true }
   | { t: 'robotDied'; id: number; by: string | null }
   /** The papers of a range (range.ts) that are now otherwise: in the room at that place. */
   | { t: 'papers'; slot: number; papers: PaperInfo[] }
@@ -160,7 +163,7 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; /** What they have added to the alliance's goals. */ gave?: Gave; effects: Effects; spans: Spans; powers: Powers; worn: Worn; wornLeft?: WornLeft; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
+export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; look: Look | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; /** What they have added to the alliance's goals. */ gave?: Gave; effects: Effects; spans: Spans; powers: Powers; worn: Worn; wornLeft?: WornLeft; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
 
 /** What a player's own screen tells of how they are (components/WeatPlayer.tsx). */
 export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'wornLeft' | 'xp' | 'points'> & { kg?: number }
@@ -256,8 +259,8 @@ export type ToWorld =
   | { t: 'unstick' }
   /** To end their own life: as any other death. */
   | { t: 'endLife' }
-  /** The gender one is, chosen once (gender.ts). */
-  | { t: 'gender'; gender: Gender }
+  /** Who one is, chosen once (gender.ts, look.ts); the gender of one who has theirs already stays. */
+  | { t: 'character'; gender: Gender; look: Look }
   /** The page has loaded what is round the player: they are in the world from now on. */
   | { t: 'here' }
   /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use, which takes its time, and that broken off; moved to another; or laid down. */

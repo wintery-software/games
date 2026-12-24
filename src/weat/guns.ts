@@ -12,9 +12,10 @@
  * `hits`: how many shots it lasts. `heard`: how far off a shot is (m).
  * `feed`: how it is filled: by magazines that come off it, unless told; a clip goes in whole, and flies out with the last round. `isManual`: worked by hand for each round. `isAutomatic`: fires for as long as it is held; any other, a round for each pull, `everyS` being as fast as a finger can.
  * `isOld`: from a war long over: where one is found, it is well worn (loot.ts).
+ * `airMiss`: so much more of its shots miss, fired by one who has jumped and is not down yet (a share; `asideOf`).
  * `critical`, `rending` and `moreXp`: as a weapon's (gear.ts).
  */
-export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
+export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
 export type Ammo = { is: 'ammo'; kg: number; stack: number }
 
 const ammo = (kg: number, stack: number): Ammo => ({ is: 'ammo', kg, stack })
@@ -30,13 +31,12 @@ export const AMMO = {
   heavyPistolRounds: ammo(0.021, 100),
   longRifleRounds: ammo(0.023, 40),
   springfieldRounds: ammo(0.027, 40),
-  mauserRounds: ammo(0.0265, 40),
   sniperRounds: ammo(0.045, 30),
   heavyRounds: ammo(0.115, 20),
 } satisfies Record<string, Ammo>
 export type AmmoKind = keyof typeof AMMO
 
-const gun = (ammo: AmmoKind, o: Omit<Gun, 'is' | 'ammo' | 'pellets' | 'through' | 'isLong' | 'feed'> & Partial<Pick<Gun, 'pellets' | 'through' | 'isLong' | 'feed'>>): Gun => ({ is: 'gun', ammo, pellets: 1, through: 1, isLong: true, feed: 'magazine', ...o })
+const gun = (ammo: AmmoKind, o: Omit<Gun, 'is' | 'ammo' | 'pellets' | 'through' | 'airMiss' | 'isLong' | 'feed'> & Partial<Pick<Gun, 'pellets' | 'through' | 'airMiss' | 'isLong' | 'feed'>>): Gun => ({ is: 'gun', ammo, pellets: 1, through: 1, airMiss: 0.5, isLong: true, feed: 'magazine', ...o })
 export const GUNS = {
   rimfireRifle: gun('rimfireRounds', { kg: 2.22, damage: 45, range: 70, rangeMost: 135, spreadDeg: 0.45, everyS: 0.16, holds: 10, reloadS: 2.2, push: 0.2, hits: 900, heard: 18 }),
   pistol: gun('pistolRounds', { kg: 0.67, damage: 80, range: 50, rangeMost: 50, spreadDeg: 1.5, everyS: 0.15, holds: 15, reloadS: 1.7, push: 0.4, hits: 700, heard: 32, isLong: false }),
@@ -70,18 +70,14 @@ export const GUNS = {
   // (A sniper's. The one is all but never wide, its bolt worked by hand; the other goes through nearly anything, as heavy as it is loud.)
   axmc: gun('sniperRounds', { kg: 7.4, damage: 520, range: 500, rangeMost: 1500, spreadDeg: 0.07, everyS: 2.4, holds: 10, reloadS: 2.6, through: 5, push: 2, hits: 900, heard: 60, isManual: true }),
   m82: gun('heavyRounds', { kg: 14.8, damage: 850, range: 500, rangeMost: 1800, spreadDeg: 0.11, everyS: 0.6, holds: 10, reloadS: 3.4, through: 8, push: 3, hits: 800, heard: 80 }),
-  // (The old soldiers': plain, heavy and sound; each holds little, and is filled from clips.)
+  // (The old soldiers': plain, heavy and sound; filled from a clip of eight that it flings out with its last.)
   garand: gun('springfieldRounds', { kg: 4.31, damage: 240, range: 400, rangeMost: 600, spreadDeg: 0.17, everyS: 0.2, holds: 8, reloadS: 1.9, through: 2, push: 1.2, hits: 1200, heard: 52, feed: 'clip', isOld: true }),
-  mosin: gun('longRifleRounds', { kg: 4, damage: 300, range: 500, rangeMost: 850, spreadDeg: 0.15, everyS: 3, holds: 5, reloadS: 3, through: 3, push: 1.3, hits: 1500, heard: 54, feed: 'internal', isManual: true, isOld: true }),
-  kar98k: gun('mauserRounds', { kg: 3.9, damage: 290, range: 500, rangeMost: 1000, spreadDeg: 0.11, everyS: 2.4, holds: 5, reloadS: 2.2, through: 3, push: 1.2, hits: 1200, heard: 52, feed: 'internal', isManual: true, isOld: true }),
-  sks: gun('shortRifleRounds', { kg: 3.85, damage: 165, range: 400, rangeMost: 400, spreadDeg: 0.26, everyS: 0.18, holds: 10, reloadS: 2.6, through: 2, push: 0.9, hits: 1200, heard: 46, feed: 'internal', isOld: true }),
-  m1911: gun('heavyPistolRounds', { kg: 1.11, damage: 105, range: 50, rangeMost: 50, spreadDeg: 1.5, everyS: 0.17, holds: 7, reloadS: 1.7, push: 0.6, hits: 900, heard: 32, isLong: false, isOld: true }),
 } satisfies Record<string, Gun>
 export type GunKind = keyof typeof GUNS
 /** How fast the real one's bullet leaves its muzzle (m/s), with the round it is most sold with: how fast it is seen to go. */
 export const MUZZLE_V: Record<GunKind, number> = {
-  rimfireRifle: 375, pistol: 365, p320: 360, pdp: 355, glock18: 375, staccato: 370, mp5: 400, vector: 280, m1911: 255, revolver: 435, shotgun: 400,
-  ar15: 960, ddm4: 950, mcx: 310, ak47: 715, sks: 735, huntingRifle: 820, t3x: 810, sr25: 785, m14: 850, svd: 830, axmc: 880, m82: 850, garand: 850, mosin: 865, kar98k: 760,
+  rimfireRifle: 375, pistol: 365, p320: 360, pdp: 355, glock18: 375, staccato: 370, mp5: 400, vector: 280, revolver: 435, shotgun: 400,
+  ar15: 960, ddm4: 950, mcx: 310, ak47: 715, huntingRifle: 820, t3x: 810, sr25: 785, m14: 850, svd: 830, axmc: 880, m82: 850, garand: 850,
 }
 
 /** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. */
@@ -101,3 +97,23 @@ export const leftOnPlayers = (far: number) => Math.min(1, PLAYERS_FAR / Math.max
 /** So many times as far a shot strays from someone walking, and running. */
 export const STRAY_WALK = 1.8
 export const STRAY_RUN = 3.5
+
+type Strays = Pick<Gun, 'spreadDeg' | 'airMiss'>
+/** A shot that misses only for being fired in the air goes so far aside (degrees): past whoever is aimed at from about a metre off on. */
+const WIDE_DEG = [20, 32] as const
+const RAD = Math.PI / 180
+/** How far aside a shot may go at the most (rad): `stray` times as far as the gun's own; or, fired in the air, wide. */
+export const mostAside = (g: Strays, stray: number, isInAir: boolean) => Math.max(g.spreadDeg * stray, isInAir && g.airMiss ? WIDE_DEG[1] : 0) * RAD
+/**
+ * How far aside one shot goes (rad), more of them near the middle than far out. In the air each goes as the one that is
+ * `airMiss` of all shots farther out does from the ground, and those there is none for go wide: so, however far off
+ * whoever is aimed at stands, `airMiss` more of all shots miss, till all do.
+ */
+export function asideOf(g: Strays, stray: number, isInAir: boolean, rnd: () => number) {
+  const off = rnd() - rnd()
+  const most = g.spreadDeg * stray * RAD
+  if (!isInAir || !g.airMiss) return off * most
+  const share = 1 - (1 - Math.abs(off)) ** 2 + g.airMiss
+  const far = share < 1 ? most * (1 - Math.sqrt(1 - share)) : Math.max(most, (WIDE_DEG[0] + ((WIDE_DEG[1] - WIDE_DEG[0]) * (share - 1)) / g.airMiss) * RAD)
+  return off < 0 ? -far : far
+}

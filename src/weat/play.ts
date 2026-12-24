@@ -4,7 +4,7 @@
 
 import { acousticsOf, veilBetween, type Acoustics } from './acoustics'
 import type { Point } from './aimLine'
-import { onLocale, t, textOf } from '@/i18n'
+import { type Key, onLocale, t, textOf } from '@/i18n'
 import { keptAside } from './aside'
 import { groundOf } from './fine'
 import { BACK_FROM, goneFar, pushOf, within } from './farLook'
@@ -15,6 +15,7 @@ import { CAR_HEALTH, isDriven, paneOf, PANES, spotOf, type PaneState } from './c
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
+import type { As, Look } from './look'
 import { isIdle, LOADED_PACE, nextOf } from './work'
 import type { Camera } from '../shared/settings'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, News, Own, PlayerInfo, Profile, PutOut, RestsOn, TabletInfo, ToWorld, Uses, RobotInfoNow } from './net'
@@ -26,7 +27,7 @@ import { giverOf, isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
-import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind, withWire } from './effectKinds'
+import { EFFECT_KINDS, effectOf, isProof, type EffectKind, withWire } from './effectKinds'
 import { type Driven as DrivenHere, Footing, type Stood } from './footing'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
@@ -34,7 +35,7 @@ import { lengthOf, voiceOf, type Mood } from './mutter'
 import { isInBase } from './allianceBase'
 import { isStaff, isTied } from './staffModel'
 import { Navigation, type Leading, type Word } from './navigation'
-import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, placeFor, stackOf, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
+import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, LEAP_COST, LEAP_STAGGER_S, move, placeFor, stackOf, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { BULLET_ICON } from './bulletIcon'
@@ -46,7 +47,7 @@ import { setEconomy } from './economy'
 import { isOpenAt } from './hours'
 import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
-import { type Gun, type GunKind, MUZZLE_V } from './guns'
+import { mostAside, type Gun, type GunKind, MUZZLE_V } from './guns'
 import { CUES, heardAt, LEAVE_S, OPENING_SOUNDS, tracksAt } from './opening'
 import { OpeningScene } from './openingScene'
 import { Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
@@ -68,11 +69,13 @@ import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { clearOf, NAME_UP_PX, Overhead, OVERHEAD_R } from './overhead'
 import { homeFloorOf, Ride } from './ride'
+import { Film, turnFor, type Shot } from './replay'
 import { isGoing, type Ring, RING_GONE_MS, ringIn, type Timed } from './ring'
+import { shineOn, type Shine } from './risingLight'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
 import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
-import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
+import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, healsIn, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { SURGERY_S } from './medical'
@@ -88,11 +91,11 @@ import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel,
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { GROUND, KEY, LABEL } from './style'
-import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
+import { rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
-import { effort, pace, rest, stepEffort, strayNow, swinging } from './stats'
+import { effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
-import { CHEST_H, floorAt, freeNear, isBlockedAt, isInWire, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { CHEST_H, FALLS_V, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, SWIM_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
@@ -193,6 +196,8 @@ export type Hearing = {
   stamina: (s: Stamina) => void
   /** The player has fallen, and seen it: how, and the life it ended; null as they are up again. */
   fell: (f: Fallen | null) => void
+  /** How they fell is being seen again, or no more. */
+  replaying: (is: boolean) => void
   /** The player falls: the world slows about them, until they are up again. */
   falling: (isFalling: boolean) => void
   /** What the camera keeps straight up from now on, on foot or at the wheel: by the compass, or as they turned it by hand. */
@@ -202,7 +207,8 @@ export type Hearing = {
 }
 /** The camera on foot, and at the wheel. */
 export type Cameras = Record<'walking' | 'driving', Camera>
-export type Fallen = { id: string; cause: Cause; life: Life }
+/** `isKept`: how it went is there to be seen again. */
+export type Fallen = { id: string; cause: Cause; life: Life; isKept: boolean }
 
 /** `t…`: where they are by the last word of the server, and how long they still take to get there (s). */
 type Mover = Stood & { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; leftS: number; stride: number; step: number; leap?: number; isMoving: boolean; under?: Under | null }
@@ -210,7 +216,7 @@ type Mover = Stood & { x: number; y: number; z: number; tx: number; ty: number; 
 type Under = { car: number; along: number; across: number }
 /** Where someone sits or lies: `isBack`, on their back; how far they are in it, 0 to 1, and whether they stay. */
 type Settled = Spot & { isBack: boolean; k: number; isIn: boolean }
-type Person = Mover & { id: string; worn: Worn; gender?: Gender; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; /** Their name; and under it, near, their level and their health. */ label: HTMLElement; bar: Overhead | null; isMate: boolean; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
+type Person = Mover & { id: string; worn: Worn; gender?: Gender; look?: Look; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; /** Shining, just up again. */ shine?: Shine | null; model: PersonModel; /** Their name; and under it, near, their level and their health. */ label: HTMLElement; bar: Overhead | null; isMate: boolean; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: Ring['end'] | null; overS: number }
 /** The player's gun being filled, or with nothing left to fill it (`isNone`), in that place of the pack, `until` then (ms); `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
@@ -287,7 +293,6 @@ const STRUCK_R = 3
 /** How long someone struck is red (s), and the number of what they lost is shown. */
 const RED_S = 0.22
 /** Whom nothing hurts for now is seen and unseen in turn, each for so long (ms). */
-const BLINK_MS = 110
 const LOSS_S = 1
 /** How long any word told over the world takes to go, at its end (s). */
 const FADE_S = 0.33
@@ -346,6 +351,8 @@ const AFTER_R = 12
 /** So near one of them, one gets on so much more slowly. */
 const HELD_R = 0.75
 const HELD_K = 0.6
+/** What one does that slows one, by its name. */
+const [CRATE, USING] = ['weat.fact.crate', 'weat.fact.using'] as const
 /** So long in something solid, with no step getting out of it, they are put beside it (s). */
 const WEDGED_S = 0.3
 /** The name of what lies there, the nearest of it, is shown so near (m). */
@@ -387,6 +394,19 @@ const WAY_IN_ROOM_PX = { sides: 32, top: 72, foot: 24 }
 /** The picture makes room for the words by such a share of its height, or, on a phone held sideways, of its width. */
 const FALLEN_UP = 0.27
 const FALLEN_LEFT = 0.32
+/** Where the words begin (of the picture's height: WeatFell.tsx); the largest of the shots needs so much over them (of its shorter side). */
+const WORDS_TOP = 0.37
+const WORDS_ROOM = 0.6
+/** How much of the colour stays gone while the fall is seen again. */
+const SEEN_AGAIN_DRAIN = 0.55
+/** One who stands less than this beside the line to the camera is before what it shows (m). */
+const OTHER_SIDE = 0.75
+/** Seen again in a room, it is from no lower than this (rad). */
+const ROOM_RAISED_MIN = Math.PI / 6
+/** Whether a camera sees them is looked at from so far before them, step by step, and so far to either side of them (m). */
+const SIGHT_FROM = 1.5
+const SIGHT_STEP = 0.6
+const SIGHT_SIDE = 0.9
 /** A room moves so fast to what is clear of the page as that changes (1/s). */
 const CLEAR_K = 8
 /** Someone who falls goes on as they went, so much of their speed; and from one of them so near (m), or from what threw them faster than this (m/s). */
@@ -414,6 +434,10 @@ const INDOOR_DAY = 0.45
 /** Thrown by a car, one slows so soon (1/s), is off the ground so fast (m/s), and has no way of their own while faster than this (m/s). */
 const THROWN_K = 3.2
 const THROWN_UP_V = 2.6
+/** A blow coming down from a jump: so many times a body's dust where it strikes, and so hard a jolt; and how hard one stumbles whose blow struck nothing. */
+const LEAP_DUST = 2.2
+const LEAP_JOLT = 0.3
+const STUMBLE = 0.6
 const THROWN_V_MIN = 1.5
 /** A car slower than it was by this much (m/s) between two words of the server brakes: its lamps are lit so long (s). */
 const BRAKE_V = 0.25
@@ -602,7 +626,7 @@ export class Play {
   private ears: Ears
   private voices: RobotVoices
   private link: ReturnType<Host['link']>
-  private me: (Walker & Stood & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
+  private me: (Walker & Stood & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null; shine?: Shine | null }) | null = null
   private own: Own = NOTHING
   private team = NO_TEAM
   private mates: ReadonlyMap<string, Mate> = new Map()
@@ -639,6 +663,8 @@ export class Play {
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
   private isAttacking = false
   private swungAt = -Infinity
+  /** A blow on the way down from a jump struck nothing: until when they stagger (ms). */
+  private staggersUntil = -Infinity
   /** The trigger pulled, and not fired yet: when (ms), and at what point of the page (null: at the nearest). */
   private pull: { at: number; point: { x: number; y: number } | null } | null = null
   /** Food and medicine are used only for as long as what began it is held (the settings). */
@@ -762,7 +788,6 @@ export class Play {
   /** It is to be shown before they choose who they are: the page's, for one who has not seen it. */
   isOpeningDue = false
   /** What goes on being heard of it. */
-  private openingHeard: Partial<Around> | null = null
   /** The lift they ride, since when (ms), and how many pictures of what is at its other end were drawn unseen, one after another each in good time, and in all. */
   private lift: { ride: Ride; at: number; smooth: number; all: number } | null = null
   /** They are on their way through a door; and the doors that anyone has opened, till they are shut again. */
@@ -772,6 +797,17 @@ export class Play {
   /** Fallen: seen as falling.ts says, until they are up again; from what zoom, and turned how far. */
   private fallen: Falling | null = null
   private before = { zoom: 1, turn: 0, round: 0 }
+  /** What went on about the player, kept to be seen again once they have fallen; and how far round the camera has gone in the shot it is at, and which way round each is taken. */
+  private film = new Film()
+  private shotRound = 0
+  private shotTurns = new Map<Shot, number>()
+  /** What flies about, kept with it. */
+  private readonly effects: Stage['effects']
+  /** What the server has let go of since and the film still shows, unseen but in it. */
+  private kept = new Set<T.Object3D>()
+  /** The fall is seen again now, once through; with what the player held as that began. */
+  private isSeenAgain = false
+  private heldBefore: HeldKind | null = null
   private body: Body | null = null
   private fellBy: (Pick<Fallen, 'cause' | 'life'> & { at?: { x: number; y: number; z: number } }) | null = null
   /** On their way up again, behind the loading screen: since when (ms), and whether the server has been asked for it, and has them up. Until then they are down in the world, where nothing harms them. */
@@ -808,6 +844,7 @@ export class Play {
     private host?: Host,
   ) {
     this.stage = new Stage(canvas, this.grid)
+    this.effects = this.film.through(this.stage.effects)
     // (A part's canvas takes its room only once something is drawn on it.)
     for (const { canvas } of this.mapSheets) canvas.width = canvas.height = 0
     this.map = new LandMap(this.cellsKnown, (c) => this.land?.linesOf(c) ?? [], (pixels, part, x, z) => {
@@ -1139,7 +1176,7 @@ export class Play {
     this.smooth = { n: dt * 1000 < SMOOTH_MS ? this.smooth.n + 1 : 0, all: this.smooth.all + 1 }
     if (this.smooth.n < SMOOTH_N && this.smooth.all < SMOOTH_MOST_N) return
     // (Nor before they have chosen who they are.)
-    if (now < this.heldUntil || !this.own.gender) return
+    if (now < this.heldUntil || !this.own.gender || !this.own.look) return
     this.isIn = true
     this.stage.isCovered = false
     this.link.send({ t: 'here' })
@@ -1177,8 +1214,8 @@ export class Play {
     }
     if (opening.isOver) return this.endOpening()
     if (opening.leaving && !wasLeaving) this.hushOpening()
-    const heard = heardAt(opening.s)
-    if (heard !== this.openingHeard) this.hears.around({ ...SILENT, ...(this.openingHeard = heard) })
+    // (Told every time: what goes on begins only once its recording is there.)
+    this.hears.around(opening.leaving ? SILENT : { ...SILENT, ...heardAt(opening.s) })
     this.look = opening.place
     this.seen = { ...this.look, y: 0 }
     // (Heard from the middle of the picture, and each so far into it.)
@@ -1195,7 +1232,7 @@ export class Play {
     this.hears.around(SILENT)
   }
   private endOpening() {
-    this.opening = this.openingHeard = this.look = null
+    this.opening = this.look = null
     this.hushOpening()
     this.hears.rows([])
     if (this.tried) this.showWeather(sampleOf(this.tried), true)
@@ -1211,6 +1248,7 @@ export class Play {
   /** They are somewhere else: dark, until that is there to be seen. */
   private cover(isBack = false) {
     if (!this.isIn) return
+    this.forget()
     this.darkAt = performance.now()
     this.stage.isCovered = true
     this.hears.moved(true, { isBack })
@@ -1221,7 +1259,7 @@ export class Play {
     const me = this.me!
     this.letPointersGo()
     this.lift = { ride: new Ride(isUp, homeFloorOf(me.id), (name) => this.hears.sound(name, null)), at: performance.now(), smooth: 0, all: 0 }
-    this.stage.board(this.lift.ride, { id: me.id, worn: this.own.worn, gender: this.own.gender ?? undefined, held: this.inHand })
+    this.stage.board(this.lift.ride, { id: me.id, worn: this.own.worn, gender: this.own.gender, look: this.own.look, held: this.inHand })
     this.hears.riding('on')
   }
   /** Out of the lift: they are in the world again. */
@@ -1400,17 +1438,17 @@ export class Play {
         this.changed.set(c, null)
         this.stage.touch(x, z)
         this.map.touch(x, z)
-        if (was && !cell && n.cells.length < 6) this.stage.effects.break(was, x + 0.5, y + 0.2, z + 0.5, 12), this.sound(`break-${stuffOf(was)}`, x, y, z)
+        if (was && !cell && n.cells.length < 6) this.effects.break(was, x + 0.5, y + 0.2, z + 0.5, 12), this.sound(`break-${stuffOf(was)}`, x, y, z)
         else if (cell && !isGrowth(kindOf(cell)) && (!was || isGrowth(kindOf(was)))) this.sound(`put-${stuffOf(cell)}`, x, y, z)
       }
     } else if (n.t === 'scars') {
       // (Asked for again with its cells, once it is let go of; or now, if it is not at hand.)
       for (const [c, scar] of n.scars) this.changed.set(c, null), this.setScar(c, scar)
     } else if (n.t === 'struck') {
-      this.stage.effects.break(n.cell, n.x + 0.5, n.y + 0.4, n.z + 0.5, 5, 1.7)
+      this.effects.break(n.cell, n.x + 0.5, n.y + 0.4, n.z + 0.5, 5, 1.7)
       this.sound(`hit-${stuffOf(n.cell)}`, n.x, n.y, n.z)
     } else if (n.t === 'blast') {
-      this.stage.effects.blast(n.x, n.y, n.z, n.r)
+      this.effects.blast(n.x, n.y, n.z, n.r)
       const far = this.me ? Math.hypot(this.me.x - n.x, this.me.z - n.z) : 99
       if (far < 18) this.stage.jolt((n.r / 3.4) * (1 - far / 18))
       this.sound('blast', n.x, n.y, n.z)
@@ -1420,7 +1458,7 @@ export class Play {
       this.bombs.set(n.id, { model, at: this.time + n.fuse, x: n.x, y: n.y, z: n.z, from: n.from, flightS: Math.hypot(n.x - n.from[0], n.y - n.from[1], n.z - n.from[2]) / THROW_V, flownS: 0 })
       this.sound('fuse', n.x, n.y, n.z)
     } else if (n.t === 'shell') {
-      this.stage.effects.shell(n.from, n.to, n.s)
+      this.effects.shell(n.from, n.to, n.s)
       this.sound('shot', ...n.from)
     } else if (n.t === 'say') {
       const t = this.tablets.get(n.id)
@@ -1431,7 +1469,7 @@ export class Play {
     } else if (n.t === 'went') {
       const p = this.players.get(n.id)
       this.over(n.id, false)
-      if (p) this.stage.remove(p.model), p.label.remove(), p.bar?.remove(), p.speech?.word.remove(), this.players.delete(n.id)
+      if (p) this.takeOff(p.model), p.label.remove(), p.bar?.remove(), p.speech?.word.remove(), this.players.delete(n.id)
       this.hears.shown({ count: this.countPlayers(), people: this.people() })
     } else if (n.t === 'profile') {
       const p = this.players.get(n.id)
@@ -1441,8 +1479,9 @@ export class Play {
     } else if (n.t === 'hurt') this.hurt(n)
     else if (n.t === 'swing') {
       const p = this.players.get(n.id)
-      if (p) (p.proofS = 0), this.swept(p, p.model, strikesWith(p.model), n.facing)
-    } else if (n.t === 'shoots') this.shotDue(n)
+      if (p) (p.proofS = 0), this.swept(p, p.model, strikesWith(p.model), n.facing, n.isLeap)
+    } else if (n.t === 'leapt') this.leapt(n)
+    else if (n.t === 'shoots') this.shotDue(n)
     else if (n.t === 'reloads') this.reloading(n)
     else if (n.t === 'aims') this.players.get(n.id)?.model.userData.motion.shoot(n.s, 0)
     else if (n.t === 'says') {
@@ -1461,10 +1500,10 @@ export class Play {
     } else if (n.t === 'wears') {
       const p = this.players.get(n.id)
       if (p?.body) p.wornNext = n.worn
-      else if (p) this.stage.dress(p.model, n.id, (p.worn = n.worn), p.gender)
+      else if (p) this.stage.dress(p.model, n.id, (p.worn = n.worn), p)
     } else if (n.t === 'gender') {
       const p = this.players.get(n.id)
-      if (p) (p.gender = n.gender), this.stage.dress(p.model, n.id, p.worn, n.gender)
+      if (p) (p.gender = n.gender), this.stage.dress(p.model, n.id, p.worn, p)
       else if (n.id === this.me?.id) this.said(t('weat.gender.done'))
     } else if (n.t === 'settles') {
       const p = this.players.get(n.id)
@@ -1493,11 +1532,11 @@ export class Play {
       if (by) this.thrownBack(z.model, by, z, 1)
       this.dead.push(z)
       const { h, burst } = robotOf(z.kind, z.level)
-      if (!burst) this.stage.effects.wreck(z.x, z.y, z.z, h, chipsOf(z.kind, z.id, z.level)), this.sound('robot-death', z.x, z.y, z.z, 1, `${z.id}`)
+      if (!burst) this.effects.wreck(z.x, z.y, z.z, h, chipsOf(z.kind, z.id, z.level)), this.sound('robot-death', z.x, z.y, z.z, 1, `${z.id}`)
     } else if (n.t === 'rises') this.rises = n.rises
-    else if (n.t === 'spray') this.stage.effects.spray(n.from, n.to, n.s), this.sound('robot-spray', ...n.from)
+    else if (n.t === 'spray') this.effects.spray(n.from, n.to, n.s), this.sound('robot-spray', ...n.from)
     else if (n.t === 'burst') {
-      this.stage.effects.burst(n.x, n.y, n.z, n.r)
+      this.effects.burst(n.x, n.y, n.z, n.r)
       const far = this.me ? Math.hypot(this.me.x - n.x, this.me.z - n.z) : 99
       if (far < 14) this.stage.jolt(0.7 * (1 - far / 14))
       this.sound('robot-burst', n.x, n.y, n.z)
@@ -1525,13 +1564,11 @@ export class Play {
     else if (n.t === 'died') this.died(n)
     else if (n.t === 'rose') {
       const p = this.players.get(n.id)
-      if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p.gender), (p.wornNext = null)
-      if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z })
+      if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p), (p.wornNext = null)
+      if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z }), this.shineOver(p, n)
       else if (this.me?.id === n.id) {
         Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
         if (this.gettingUp) this.gettingUp.isUp = true
-        // (Heard by them alone.)
-        this.sound('rise', n.x, n.y, n.z)
       }
     } else if (n.t === 'weather') this.setWeather(n.weather, false)
     else if (n.t === 'bolt') this.bolt(n.x, n.y, n.z)
@@ -1543,7 +1580,7 @@ export class Play {
     else if (n.t === 'sheep') {
       const s = this.sheep.get(n.id)
       if (n.isHere && !s) this.addSheep(n.id, n.x, n.y, n.z, 0)
-      else if (!n.isHere && s) this.stage.remove(s.model), this.sheep.delete(n.id), this.sound('sheep', n.x, n.y, n.z)
+      else if (!n.isHere && s) this.takeOff(s.model), this.sheep.delete(n.id), this.sound('sheep', n.x, n.y, n.z)
     }
   }
   /** One run into: thrown, and off their feet for a while. */
@@ -1597,12 +1634,12 @@ export class Play {
     if (!motion.lands()) return
     const { x, y, z } = model.position
     const way = motion.yaw + (motion.lying.isOnFace ? 0 : Math.PI)
-    this.stage.effects.thud(x + Math.sin(way) * PLAYER_H * 0.5, y, z + Math.cos(way) * PLAYER_H * 0.5)
+    this.effects.thud(x + Math.sin(way) * PLAYER_H * 0.5, y, z + Math.cos(way) * PLAYER_H * 0.5)
     this.sound('fall', x, y, z, 0.6)
   }
   /** Someone falls, driven from what did it. */
   private died({ id, x, y, z, cause }: Extract<News, { t: 'died' }>) {
-    this.stage.effects.fall(x, y, z)
+    this.effects.fall(x, y, z)
     const p = this.players.get(id)
     if (p) {
       Object.assign(p, { isDown: true, tx: x, ty: y, tz: z, under: null, body: this.laid(this.bodyAt({ x, y, z, facing: p.facing }, cause, null), p.model) })
@@ -1619,6 +1656,8 @@ export class Play {
     if (!v) this.thrown = { x: this.going.x * FALLEN_KEEP, z: this.going.z * FALLEN_KEEP }
     this.body = this.laid(this.bodyAt(me, cause, v > FELLED_V ? this.thrown : null), me.model)
     this.fallen = new Falling()
+    this.film.falls()
+    this.shotTurns.clear()
     this.before = { zoom: this.zoom, turn: this.stage.turning.goal, round: 0 }
     this.later = []
     this.errand = this.press = this.fingers = this.drag = null
@@ -1662,7 +1701,7 @@ export class Play {
     const way = b.isLaid ? motion.yaw + (motion.lying.isOnFace ? 0 : Math.PI) : pose.facing + (b.isForward ? 0 : Math.PI)
     const far = Math.sin((b.isLaid ? motion.lying.over : pose.down) * (Math.PI / 2)) * PLAYER_H * 0.5
     const middle = { x: Math.sin(way) * far, z: Math.cos(way) * far }
-    if (!b.isLaid && lands(b)) this.stage.effects.thud(x + middle.x, y, z + middle.z), this.sound('fall', x, y, z)
+    if (!b.isLaid && lands(b)) this.effects.thud(x + middle.x, y, z + middle.z), this.sound('fall', x, y, z)
     return middle
   }
 
@@ -2367,6 +2406,7 @@ export class Play {
     this.losses = []
     this.thrown = { x: 0, z: 0 }
     this.stage.settle(this.before.zoom, this.before.turn)
+    this.forget()
     if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
     if (this.me?.model) this.stage.lay(this.me.model, null), this.me.model.userData.motion.stand()
     this.hears.fell(null)
@@ -2400,10 +2440,25 @@ export class Play {
     // (For the server to know of one who came back meanwhile.)
     this.link.send({ t: 'here' })
     this.hears.rising(false)
+    if (this.me) this.shineOver(this.me, this.me)
     return true
   }
+  /** The light on someone who gets up again, and its sound, for all about them: from when it is seen, not from when it was. */
+  private shineOver(who: { shine?: Shine | null }, { x, y, z }: Point) {
+    if (this.isCatchingUp) return
+    who.shine = { s: 0, left: 1 }
+    if (!this.isSeenAgain) this.stage.risings.add(x, y, z)
+    this.sound('rise', x, y, z)
+  }
+  /** How brightly they shine now. */
+  private shineOf(who: { shine?: Shine | null }, isProof: boolean, dt: number) {
+    if (!who.shine) return 0
+    const k = shineOn(who.shine, isProof, dt)
+    if (who.shine.left < 0.02) who.shine = null
+    return k
+  }
   private hurt(n: Extract<News, { t: 'hurt' }>) {
-    this.stage.effects.wound(n.x, n.y, n.z, n.damage)
+    this.effects.wound(n.x, n.y, n.z, n.damage)
     // (From over their name.)
     this.losses.push({ x: n.x, y: n.y + PLAYER_H + 0.75, z: n.z, s: 0, word: this.word(LOSS, `-${n.damage}`), lastsS: LOSS_S })
     if (!this.isCatchingUp) setTimeout(() => this.sound('hurt', n.x, n.y, n.z), HURT_LATE_MS)
@@ -2446,10 +2501,10 @@ export class Play {
     z.health = n.health
     z.redS = RED_S * 0.6
     z.barS = BAR_S
-    this.stage.effects.dent(z.x, z.y + h * 0.6, z.z, n.damage, chipsOf(z.kind, z.id, z.level))
+    this.effects.dent(z.x, z.y + h * 0.6, z.z, n.damage, chipsOf(z.kind, z.id, z.level))
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
-      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`), lastsS: LOSS_S })
+      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : n.isLeap ? LEAPT : BLOW, `${n.damage}`), lastsS: LOSS_S })
       if (!isWound && this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500), (this.joltedFor = this.swungAt)
     }
     if (!isWound && n.health > 0) this.voices.hurt(z)
@@ -2469,7 +2524,7 @@ export class Play {
     this.robots.set(z.id, { ...z, tx: z.x, ty: z.y, tz: z.z, tf: z.facing, leftS: 0, stride: z.id, step: 0, isMoving: false, model: this.stage.robot(z.kind, z.id, z.level), redS: 0, isAfter: 0, blowS: 0, bar: null, barS: 0, deadS: null })
   }
   private robotGone(z: RobotHere) {
-    this.stage.remove(z.model)
+    this.takeOff(z.model)
     z.bar?.remove()
     this.robots.delete(z.id)
     this.voices.gone(z.id)
@@ -2518,7 +2573,7 @@ export class Play {
     else if (this.wheel?.id === id) this.leaveWheel()
     if (harm.isWreck || this.isCatchingUp) return void (c.barS = 0)
     if (harm.health < was.health) c.barS = BAR_S
-    const { effects } = this.stage
+    const { effects } = this
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'car-hit', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y, c.z, 1, `${c.id}`, c), setTimeout(() => this.sound('car-door-shut', c.x, c.y, c.z, 1, `${c.id}`, c), DOOR_SHUTS_MS)
@@ -2610,7 +2665,7 @@ export class Play {
       const k = (lost - FUMES_AT) / (1 - FUMES_AT)
       c.fumeS = 0.22 - 0.14 * k
       const at = inCar(c, 1.6, 0)
-      this.stage.effects.fume(at.x, c.y + 0.95, at.z, k)
+      this.effects.fume(at.x, c.y + 0.95, at.z, k)
     }
     if ((c.barS -= dt) > 0) {
       c.bar ??= new Overhead(this.word(''))
@@ -2648,7 +2703,7 @@ export class Play {
   }
   private carGone(id: number) {
     const c = this.cars.get(id)
-    if (c) c.bar?.remove(), this.stage.remove(c.model), this.cars.delete(id)
+    if (c) c.bar?.remove(), this.takeOff(c.model), this.cars.delete(id)
     if (this.wheel?.id === id) this.leaveWheel()
   }
   /** It is gone from there; `by`: to whoever has it now, those of a heap one just after another, each with its sound. */
@@ -2662,7 +2717,7 @@ export class Play {
       if (by === this.me?.id) this.sound(d.kind === 'coins' ? 'coins' : 'pick', d.x, d.y, d.z)
       return
     }
-    this.stage.remove(d.model)
+    this.takeOff(d.model)
     d.label.remove()
     this.drops.delete(id)
   }
@@ -2853,7 +2908,7 @@ export class Play {
     this.link.send({ t: 'quitTeam' })
   }
   private addPlayer(p: PlayerInfo) {
-    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id, p.worn, p.gender, !p.isFolk), label: this.word(`${LABEL} empty:hidden`, p.isFolk ? '' : p.name), bar: null, isMate: false })
+    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id, p.worn, p, !p.isFolk), label: this.word(`${LABEL} empty:hidden`, p.isFolk ? '' : p.name), bar: null, isMate: false })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     this.nameMate(p.id)
   }
@@ -2870,7 +2925,7 @@ export class Play {
       const left = new Set((t.body?.pieces ?? []).map((p) => p.join()))
       const m = here.machine
       let n = 0
-      if (t.body) for (const p of m.pieces) if (!left.has(p.join()) && n++ < 12) this.stage.effects.break(p[3], m.x + p[0] + 0.5, m.y + p[1] + 0.5, m.z + p[2] + 0.5, 6)
+      if (t.body) for (const p of m.pieces) if (!left.has(p.join()) && n++ < 12) this.effects.break(p[3], m.x + p[0] + 0.5, m.y + p[1] + 0.5, m.z + p[2] + 0.5, 6)
       this.stage.remove(m.model)
       here.machine = t.body && { ...m, pieces: t.body.pieces, model: this.stage.machine(t.body.pieces), tx: t.body.x, ty: t.body.y, tz: t.body.z }
     } else if (!here.machine && t.body) here.machine = { x: t.body.x, y: t.body.y, z: t.body.z, tx: t.body.x, ty: t.body.y, tz: t.body.z, dx: 0, dy: 0, dz: 0, far: 0, goingS: 0, pieces: t.body.pieces, model: this.stage.machine(t.body.pieces) }
@@ -3037,23 +3092,24 @@ export class Play {
     this.link.send({ t: 'resetPoints' })
   }
   /** A player's figure in that: their own, or another's. */
-  figureIn = (worn: Worn, id = this.me?.id) => (id === undefined ? undefined : this.stage.personPicture(id, worn, this.genderOf(id)))
+  figureIn = (worn: Worn, id = this.me?.id) => (id === undefined ? undefined : this.stage.personPicture(id, worn, this.asOf(id)))
+  private asOf = (id: string): As | undefined => (id === this.me?.id ? this.own : this.players.get(id))
   /** (Undefined: one who has not chosen.) */
   genderOf = (id = this.me?.id) => (id === this.me?.id ? (this.own.gender ?? undefined) : this.players.get(id!)?.gender)
-  /** The player as they would be, to choose by; `w` and `h`: its pixels. */
-  figureAs = (gender: Gender, w: number, h: number) => (this.me ? this.stage.personPicture(this.me.id, this.own.worn, gender, w, h) : undefined)
+  /** The player as they would be, to choose by, in what they came in; `w` and `h`: its pixels. */
+  figureAs = (as: As, w: number, h: number, isBack = false) => (this.me ? this.stage.personPicture(this.me.id, {}, as, w, h, isBack) : undefined)
   /** Chosen once, before they are in the world. */
-  chooseGender(gender: Gender) {
-    this.link.send({ t: 'gender', gender })
+  chooseLook(gender: Gender, look: Look) {
+    this.link.send({ t: 'character', gender, look })
   }
   /** What the player's own figure is drawn in. */
   private dressed = ''
-  private dressMe({ worn, gender }: Own) {
+  private dressMe({ worn, gender, look }: Own) {
     const { me } = this
-    const as = JSON.stringify([worn, gender])
+    const as = JSON.stringify([worn, gender, look])
     if (!me?.model || as === this.dressed) return
     this.dressed = as
-    this.stage.dress(me.model, me.id, worn, gender ?? undefined)
+    this.stage.dress(me.model, me.id, worn, { gender, look })
   }
   private get inHand(): GearKind | null {
     return this.own.pack[this.own.hand]?.kind ?? null
@@ -3066,7 +3122,7 @@ export class Play {
   jump() {
     if (this.rouse()) return
     if (this.own.heldBy) this.link.send({ t: 'free' })
-    else if (!this.isFloored && !this.wheel) this.isJump = true
+    else if (!this.isFloored && !this.wheel && performance.now() >= this.staggersUntil) this.isJump = true
   }
   /** The button that stops the car they drive, held or let go. */
   setBrake(isDown: boolean) {
@@ -3427,7 +3483,7 @@ export class Play {
     if ((this.resting || this.useHeld) && !isFirst) return
     if (!this.isDining && this.rouse()) return
     const { me } = this
-    if (!me || this.fallen || this.isFloored || this.isAway) return
+    if (!me || this.fallen || this.isFloored || this.isAway || now < this.staggersUntil) return
     const { pack, hand } = this.own
     // (At the wheel they have no hand free for a weapon.)
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
@@ -3450,8 +3506,9 @@ export class Play {
     this.facedUntil = now + Math.min(FACE_MAX_MS, Math.max(FACE_MS, w.everyS * 1000 + 80))
     this.sendMe()
     this.link.send({ t: 'swing', facing: +facing.toFixed(3) })
-    if (!this.being.isTireless) strain(this.stamina, swingCost(w) * effort(this.own).value), this.hears.stamina(this.stamina)
-    this.swept(me, me.model, this.inHand, facing)
+    const isLeap = this.air === 'falls'
+    if (!this.being.isTireless) strain(this.stamina, swingCost(w) * (isLeap ? LEAP_COST : 1) * effort(this.own).value), this.hears.stamina(this.stamina)
+    this.swept(me, me.model, this.inHand, facing, isLeap)
   }
   private get hasGun() {
     return !!gunAt(this.own.pack, this.own.hand)
@@ -3523,7 +3580,7 @@ export class Play {
     const reach = isAtRange ? Math.max(RANGE_M, g.range) : g.range
     if (point && !this.wasMoving && now >= this.facedUntil) me.facing = turnTo(me.facing, facing, 1 - Math.exp(-dt * AIM_TURN_K))
     if (!hasSight(stack!.affixes)) return (this.strays = 0), this.stage.aimLine.show(null)
-    const strays = g.spreadDeg * strayNow(this.own, { isMoving: this.wasMoving, isRunning: this.wasRunning }) * (Math.PI / 180)
+    const strays = mostAside(g, strayNow(this.own, { isMoving: this.wasMoving, isRunning: this.wasRunning }), !!this.air)
     this.strays = this.strays ? toward(this.strays, strays, 1 - Math.exp(-dt * STRAY_K)) : strays
 
     const cars = [...this.cars.values()]
@@ -3646,7 +3703,7 @@ export class Play {
     if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, kickOf(g))
     // (Held against a wall, its muzzle is no farther out than that.)
     const out = Math.min(muzzleOf(n.kind, g.isLong), ...n.ends.map(([x, , z]) => Math.hypot(x - p.x, z - p.z)))
-    this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends, MUZZLE_V[n.kind])
+    this.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends, MUZZLE_V[n.kind])
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z, 1, n.id)
     const sounds = GUN_SOUNDS[n.kind]
     const due = firedOf(sounds, g.everyS, actLong).map((d) => ({ ...d, at: this.time + d.at }))
@@ -3814,14 +3871,30 @@ export class Play {
     return { x: o.x + d.x * t, y: me.y + this.farUp, z: o.z + d.z * t }
   }
   /** A swing begun, seen and heard. */
-  private swept(p: { x: number; y: number; z: number }, model: PersonModel | null, held: GearKind | null, facing: number) {
+  private swept(p: { x: number; y: number; z: number }, model: PersonModel | null, held: GearKind | null, facing: number, isLeap = false) {
     // (What another's has besides is not told: it is seen to go as far as a plain one.)
     const w = p === this.me ? weaponAt(this.own.pack, this.own.hand) : weaponAt([held && { kind: held, n: 1 }], 0)
-    this.stage.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
+    this.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
     if (isBlade(held)) this.sound('swing-blade', p.x, p.y, p.z)
     else if (isFists(held)) this.sound('swing-fist', p.x, p.y, p.z)
     else this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
-    model?.userData.motion.swing(swingingOf(held), w.kg, facing, w.hands === 2)
+    const how = swingingOf(held)
+    model?.userData.motion.swing(isLeap && how === 'across' ? 'down' : how, w.kg, facing, w.hands === 2)
+  }
+  /** Whether the player has jumped and is not down yet, as the world has it (game.ts `falls`). */
+  private get air() {
+    const me = this.me!
+    return me.isGrounded || !this.isAloft || isWetAt(this.grid, me.y) ? null : me.vy < -FALLS_V ? 'falls' : 'rises'
+  }
+  /** What came of a blow on the way down from a jump: the ground gives where it struck; or they stumble on after it. */
+  private leapt({ id, facing, isHit }: Extract<News, { t: 'leapt' }>) {
+    const isMe = id === this.me?.id
+    const p = isMe ? this.me : this.players.get(id)
+    if (!p) return
+    const [x, z] = [Math.sin(facing), Math.cos(facing)]
+    if (isHit) return this.effects.thud(p.x + x, this.grid.floorUnder(p.x, p.z, p.y + 0.1), p.z + z, LEAP_DUST), void (isMe && this.stage.jolt(LEAP_JOLT))
+    p.model?.userData.motion.strike(x, z, STUMBLE)
+    if (isMe) this.staggersUntil = performance.now() + LEAP_STAGGER_S * 1000
   }
 
   private use(a: Aim, hand: Item, isFirst: boolean) {
@@ -3947,7 +4020,7 @@ export class Play {
 
     const { fallen } = this
     const isFallen = !!fallen
-    if (fallen && !fallen.isTold && fallen.s > TOLD_S && this.fellBy) (fallen.isTold = true), this.hears.fell({ id: me.id, cause: this.fellBy.cause, life: this.fellBy.life })
+    if (fallen && !fallen.isTold && fallen.s > TOLD_S && this.fellBy) (fallen.isTold = true), this.hears.fell({ id: me.id, cause: this.fellBy.cause, life: this.fellBy.life, isKept: this.film.isKept })
     // (Nor before the ground under them has come.)
     const isKnown = [-2, 2].every((d) => this.grid.isKnown(me.x + d, me.z + d) && this.grid.isKnown(me.x + d, me.z - d))
     const isStill = !!this.own.heldBy || isFallen || !isKnown || !this.isIn || this.isAway || !!this.under || !!this.wheel || !!this.resting
@@ -3997,20 +4070,18 @@ export class Play {
     }
     if (push) this.setMenu(null), (this.used = null)
     const pushed = { x: dx, z: dz }
-    if (this.wheel || this.isFloored || Math.hypot(this.thrown.x, this.thrown.z) > THROWN_V_MIN) (dx = 0), (dz = 0)
+    if (this.wheel || this.isFloored || Math.hypot(this.thrown.x, this.thrown.z) > THROWN_V_MIN || (me.isGrounded && now < this.staggersUntil)) (dx = 0), (dz = 0)
     const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
     if (this.bath && (isMoving || this.isJump || this.isAttacking)) this.bath.bathing.leave()
-    // (What the world says of it comes too late for who runs into it.)
-    const effects = withWire(this.own.effects, isInWire(this.grid, me))
-    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && canRun(this.stamina) && !isLame(effects) && !this.own.isLoaded && !this.usedBy(me.id)
+    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && !this.stopsRunning.length
     this.turnDoors(dt)
     if (this.passing) this.passOn(this.passing, dt)
     if (!isStill) {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace({ ...this.own, effects }, this.stamina.left).value * (this.own.isLoaded ? LOADED_PACE : 1) * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * this.paceBy(this.slowing).value
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -4092,8 +4163,8 @@ export class Play {
       if (this.bath) this.turnBath(this.bath, dt)
       this.comeDown(me.model)
       this.redS = Math.max(0, this.redS - clockDt)
-      this.stage.redden(me.model, this.redS > 0)
-      me.model.visible = !this.wheel && !this.passing?.isHidden && !(isProof(this.own.effects) && isBlink(now))
+      this.stage.redden(me.model, this.redS > 0, this.shineOf(me, isProof(this.own.effects), dt))
+      me.model.visible = !this.wheel && !this.passing?.isHidden
       if (this.body) middle = this.fallOn(me.model, this.body, dt)
       const { x, z } = me.model.position
       this.using(me.id, x, me.y - this.rise + PLAYER_H + RING_UP - (me.model.userData.motion.rest?.k ?? 0) * SEATED_DOWN, z, dt)
@@ -4136,10 +4207,10 @@ export class Play {
       this.comeDown(p.model)
       if (!p.isDown && !p.model.userData.motion.isFloored) this.ears.walked(p, p.isMoving || p.passing ? Math.hypot(p.x - fromX, p.z - fromZ) / dt : 0, isUp, (p.y - fromY) / dt, this.grid, air.white, air.rain)
       p.redS = Math.max(0, p.redS - dt)
-      this.stage.redden(p.model, p.redS > 0)
+      this.stage.redden(p.model, p.redS > 0, this.shineOf(p, p.proofS > 0, dt))
       p.proofS = Math.max(0, p.proofS - dt)
       if (p.body) this.fallOn(p.model, p.body, dt)
-      p.model.visible = (!p.isDown && !p.passing?.isHidden && !(p.proofS && isBlink(now))) || !!p.body
+      p.model.visible = (!p.isDown && !p.passing?.isHidden) || !!p.body
       // (At a wheel, they are seen in the car: carModel.ts.)
       const car = this.carOf(id)
       if (car) p.model.visible = false
@@ -4200,7 +4271,7 @@ export class Play {
     for (const [id, b] of this.bombs) {
       const left = b.at - this.time
       if (left < 0) {
-        this.stage.remove(b.model)
+        this.takeOff(b.model)
         this.bombs.delete(id)
         continue
       }
@@ -4261,7 +4332,7 @@ export class Play {
     const low = this.body ? poseOf(this.body).down * (CHEST_H - 0.3) : 0
     this.seen = { x: toward(this.seen.x, me.x + middle.x, eye), y: toward(this.seen.y, me.y - (this.wheel ? 0 : this.rise) - low, 1 - Math.exp(-clockDt * 5)), z: toward(this.seen.z, me.z + middle.z, eye) }
     if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
-    const by = fallen ? this.closeUp(fallen) : { x: 0, z: 0 }
+    let by = fallen && !this.isSeenAgain ? this.closeUp(fallen) : { x: 0, z: 0 }
     this.lookedAt = this.middleAt(clockDt, fallen?.near ?? 0)
     this.askForMap(now)
     this.askLand(now)
@@ -4281,7 +4352,13 @@ export class Play {
     const spin = isFallen ? 0 : key('KeyQ') - key('KeyE')
     if (spin) this.turnedByHand(BY_HAND * 2)
     this.stage.turning.lead = this.leadCamera(clockDt, now, went >= WALK_V * dt * 0.1 && !isStill && !isPassing ? pushWay : null)
-    this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, spin, this.isMachineMet)
+    const wasSeenAgain = this.isSeenAgain
+    if (!fallen || !wasSeenAgain || !this.seeAgain(fallen, clockDt, day)) {
+      // (Over just now: the camera is where it would have been.)
+      if (fallen && wasSeenAgain) by = this.closeUp(fallen)
+      if (me.model && this.darkAt === null && !this.lift) this.film.write(dt, this.moving(), me, { x: me.x + middle.x, y: me.y - this.rise - low + CHEST_H, z: me.z + middle.z }, me.model.userData.held)
+      this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, spin)
+    }
     const isRoundAsked = !!this.gettingUp && performance.now() - this.gettingUp.from < RISE_ROUND_MOST_MS
     const isThere = this.darkAt === null || (isRoundAsked ? this.stage.isWholeRound : this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z)))
     if (this.gettingUp) this.hears.loading(Math.min((performance.now() - this.gettingUp.from) / RISE_LEAST_MS, isThere ? 1 : RISE_WAITS_AT), null)
@@ -4375,22 +4452,111 @@ export class Play {
   /** The camera as the fallen see it: in, and round, and the colours going, then off a little, and what goes on there now; how far it looks aside to leave the words room (units over the ground). */
   private closeUp(f: Falling) {
     const { stage, before } = this
-    stage.setZoom(before.zoom * Math.max(FALLEN_TIMES_MIN, stage.zoomFor(PLAYER_H, FALLEN_SHARE) / before.zoom) ** f.close)
+    stage.setZoom(this.closeZoom(f))
     stage.turning.by(f.round - before.round)
     before.round = f.round
     stage.drain = f.drain
     return this.besideWords(f.aside)
+  }
+  private closeZoom(f: Falling) {
+    const { zoom } = this.before
+    return zoom * Math.max(FALLEN_TIMES_MIN, this.stage.zoomFor(PLAYER_H, FALLEN_SHARE) / zoom) ** f.close
   }
   /** How far the camera looks aside to leave the words room, `k` of the way (units over the ground). */
   private besideWords(k: number) {
     const { w, h } = this.page
     return isLandscapePhone() ? this.stage.overGround(w * FALLEN_LEFT * k, 0) : this.stage.overGround(0, h * FALLEN_UP * k)
   }
+  /** So much smaller one is shown who has only the room over the words, where that is little. */
+  private besideWordsK() {
+    const { w, h } = this.page
+    return isLandscapePhone() ? 1 : Math.min(1, (h * WORDS_TOP) / (Math.min(w, h) * WORDS_ROOM))
+  }
   /** All that moves and stands about by itself. */
   private *moving() {
     if (this.me?.model) yield this.me.model
     for (const all of [this.players, this.robots, this.cars, this.drops, this.sheep, this.bombs]) for (const { model } of all.values()) yield model
     for (const z of this.dead) yield z.model
+    yield* this.kept
+  }
+  /** Off the land, `model`; but not from the film of the fall that shows it, as long as that is kept. */
+  private takeOff(model: T.Object3D) {
+    if (!this.fallen || !this.film.shows(model)) return this.stage.remove(model)
+    this.stage.remove(model, true)
+    this.kept.add(model)
+  }
+  /** Nothing of a fall is to be seen again. */
+  private forget() {
+    this.film.clear()
+    this.replaying(false)
+    for (const m of this.kept) this.stage.remove(m)
+    this.kept.clear()
+  }
+  private replaying(is: boolean) {
+    if (is === this.isSeenAgain) return
+    this.isSeenAgain = is
+    // (What is over people and things is over where they are now.)
+    this.words.style.visibility = is ? 'hidden' : ''
+    this.hears.replaying(is)
+  }
+  /** The fallen player asks to see how they fell: once, from each side; and then what goes on there now again. */
+  replay() {
+    const model = this.me?.model
+    if (!model || !this.fallen?.isTold || !this.film.isKept || this.isSeenAgain) return
+    this.heldBefore = model.userData.held
+    this.film.rewind()
+    this.replaying(true)
+  }
+  /** Behind the words: how they fell, from one side after another (replay.ts), `dt` s of the clock on; false: that is over, and the picture is of now again. */
+  private seeAgain(f: Falling, dt: number, day: number) {
+    const { stage, film } = this
+    const model = this.me!.model!
+    const seen = film.play(dt)
+    if (!seen) {
+      this.replaying(false)
+      stage.hold(model, this.heldBefore)
+      stage.cut(this.closeZoom(f), this.before.turn + f.round)
+      this.before.round = f.round
+      return false
+    }
+    const { shot, isNew, round, pace, me, look, held } = seen
+    if (isNew) {
+      if (!this.shotTurns.has(shot)) this.shotTurns.set(shot, this.room ? this.before.turn + shot.turn : turnFor(this.before.turn + shot.turn, (turn) => this.sightFrom(look, turn, shot.raised, film.others(model))))
+      // (The walls of a room are open to a camera that looks down into it.)
+      stage.cut(stage.zoomFor(PLAYER_H, shot.share * this.besideWordsK()), this.shotTurns.get(shot)!, this.room ? Math.max(ROOM_RAISED_MIN, shot.raised) : shot.raised)
+      this.shotRound = 0
+    }
+    stage.turning.by(round - this.shotRound)
+    this.shotRound = round
+    // (The colours come back a little: it is there to be seen.)
+    stage.drain = f.drain * SEEN_AGAIN_DRAIN
+    stage.pace = pace
+    stage.hold(model, held)
+    stage.show({ model, ...me, isGrounded: true })
+    const by = this.besideWords(1)
+    const back = film.pose(this.moving())
+    stage.draw(look.x + by.x, look.y, look.z + by.z, day, this.sun(), dt)
+    back()
+    return true
+  }
+  /** How far there is nothing between a point and a camera turned and raised so (m), neither of the land nor of the `others` who stood about; Infinity: nothing at all. */
+  private sightFrom(at: { x: number; y: number; z: number }, turn: number, raised: number, others: { x: number; y: number; z: number }[]) {
+    const way = FIRST_WAY + turn
+    const [dx, dy, dz] = [Math.sin(way) * Math.cos(raised), Math.sin(raised), Math.cos(way) * Math.cos(raised)]
+    let near = Infinity
+    for (const o of others) {
+      const [x, z] = [o.x - at.x, o.z - at.z]
+      const [on, aside] = [x * Math.sin(way) + z * Math.cos(way), Math.abs(x * Math.cos(way) - z * Math.sin(way))]
+      // (Whoever stands before them, unless the camera looks down over their head.)
+      if (on > 0 && aside < OTHER_SIDE && at.y + Math.tan(raised) * on < o.y + PLAYER_H) near = Math.min(near, on)
+    }
+    if (near < SIGHT_FROM) return near
+    for (let far = SIGHT_FROM; at.y + dy * far < HEIGHT; far += SIGHT_STEP)
+      for (const side of [0, SIGHT_SIDE, -SIGHT_SIDE]) {
+        const [x, y, z] = [at.x + dx * far + Math.cos(way) * side, at.y + dy * far, at.z + dz * far - Math.sin(way) * side]
+        if (this.grid.isKnown(x, z) && this.grid.isBlocked(x - 0.1, y, z - 0.1, x + 0.1, y + 0.2, z + 0.1)) return Math.min(near, far)
+      }
+    return near
   }
   /** Where the player is, the way they face, and how far the camera is turned; null before the world is there. */
   where() {
@@ -4651,19 +4817,46 @@ export class Play {
       const sunk = Math.max(0, z.deadS! - DEAD_S) / SINK_S
       // (Smoke, thinner and thinner, from where it was hit.)
       const { h } = robotOf(z.kind, z.level)
-      if (z.model.visible && z.deadS! < SMOKES_S && Math.random() < dt * 5 * (1 - z.deadS! / SMOKES_S)) this.stage.effects.fume(z.x, z.y + 0.35, z.z, 0.6, 0.45)
+      if (z.model.visible && z.deadS! < SMOKES_S && Math.random() < dt * 5 * (1 - z.deadS! / SMOKES_S)) this.effects.fume(z.x, z.y + 0.35, z.z, 0.6, 0.45)
       z.model.position.y -= sunk * Math.max(0.6, h * 0.75)
       if (sunk < 1) continue
-      this.stage.remove(z.model)
+      this.takeOff(z.model)
       this.dead.splice(this.dead.indexOf(z), 1)
     }
   }
   private poseRobot(z: RobotHere, v: Speed, dt: number) {
     z.model.position.set(z.x, z.under ? z.y : this.standOf(z, dt), z.z)
     this.stage.move(z.model, { facing: z.facing, ...v, stride: z.stride, step: z.step, leap: 0, isAfter: z.isAfter, deadS: z.deadS }, dt)
-    this.stage.redden(z.model, z.redS > 0, isOut(z.deadS))
+    this.stage.redden(z.model, z.redS > 0, 0, isOut(z.deadS))
   }
 
+  /** What slows the player for the moment, by what they do and what is by them; swimming, which `walk` sees to, apart. */
+  private get slowing(): Part[] {
+    const { me, own } = this
+    return [
+      ...(own.isLoaded ? [[CRATE, LOADED_PACE - 1] as const] : []),
+      ...(me && this.usedBy(me.id) ? [[USING, USING_PACE - 1] as const] : []),
+      ...(me && this.isBeset(me) ? [['weat.fact.beset', HELD_K - 1] as const] : []),
+    ]
+  }
+  /** (What the world says of the wire comes too late for who runs into it.) */
+  private get effectsHere() {
+    return withWire(this.own.effects, !!this.me && isInWire(this.grid, this.me))
+  }
+  /** What keeps the player from running now; nothing: they may. */
+  get stopsRunning(): Key[] {
+    return [...runStops(this.effectsHere, this.stamina), ...(this.own.isLoaded ? [CRATE] : []), ...(this.me && this.usedBy(this.me.id) ? [USING] : [])]
+  }
+  /** How many times as fast as of themselves they go now. */
+  get paceNow(): Stat {
+    const isWet = !!this.me && isWetAt(this.grid, this.me.y)
+    return this.paceBy(isWet ? [...this.slowing, ['weat.fact.swimming', SWIM_K - 1]] : this.slowing)
+  }
+  private paceBy = (now: Part[]) => pace({ ...this.own, effects: this.effectsHere }, this.stamina.left, now)
+  /** So much health comes back to them in a second now, or goes. */
+  get healingNow(): Stat {
+    return healing({ ...this.own, effects: this.effectsHere }, healsIn(this.room?.plan, this.resting?.how))
+  }
   /** How many times as fast stamina comes back where the player is. */
   get restsHere() {
     return this.room?.plan.rests ?? 1
@@ -4703,16 +4896,6 @@ export class Play {
     }
   }
 
-  /** Whether a machine is on the way from a point near the player to the camera. */
-  private isMachineMet = (p: { x: number; y: number; z: number }, d: { x: number; y: number; z: number }) => {
-    const boxes = this.boxesNear(this.me!.x, this.me!.y + 2, this.me!.z, 8)
-    for (let s = 0.5; boxes.length && s < 12; s += 0.25) {
-      const [x, y, z] = [p.x + d.x * s, p.y + d.y * s, p.z + d.z * s]
-      if (boxes.some((b) => x > b.x && x < b.x + 1 && z > b.z && z < b.z + 1 && y > b.y && y < b.y + b.h)) return true
-    }
-    return false
-  }
-
   /** The name of what lies on the ground, over all that is said of the thing at hand where they would meet. */
   private nameDrop(d: DropHere) {
     const { x, y } = this.stage.toPage(d.x, d.y + 0.75, d.z)
@@ -4748,13 +4931,11 @@ export class Play {
   }
 }
 
-const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
-
 /** The land as it is played on; `hears`: how much of its file has come (0 to 1). */
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears), (url) => fetch(url))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
 /** What someone is seen to strike with. */
 const strikesWith = ({ userData: { held } }: PersonModel): GearKind | null => (held === 'crate' ? null : held)
-export const NOTHING: Own = { gender: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, job: null, isLoaded: false, flat: null, xp: 0, points: {} }
+export const NOTHING: Own = { gender: null, look: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, job: null, isLoaded: false, flat: null, xp: 0, points: {} }
 
 /** The same as a line of what happened to `name`. */
 export function deathText(name: string, cause: Cause, id: string, me?: string) {
@@ -4790,6 +4971,8 @@ const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground [p
 const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
 /** And one that did twice the harm; and what a wound goes on doing. */
 const CRITICAL = 'text-[26px] font-bold leading-none tabular-nums text-critical [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--critical-edge)]'
+/** One struck coming down from a jump. */
+const LEAPT = 'text-[24px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
 const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--harm-edge)]'
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--coins-edge)]'
 const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'

@@ -5,7 +5,7 @@
 import * as T from 'three'
 
 import type { GearKind } from './gear'
-import type { Gender } from './gender'
+import type { As } from './look'
 import type { Worn } from './clothes'
 import { Builder } from './model'
 import { FLOOR_H, HOME_FLOORS, type Ride } from './ride'
@@ -263,4 +263,4 @@ function glowing(m: T.MeshLambertMaterial) {
   m.customProgramCacheKey = () => 'lift'
   return m
 }
-export type Boarding = { id: string; worn: Worn; gender?: Gender; held: GearKind | null }
+export type Boarding = As & { id: string; worn: Worn; held: GearKind | null }
