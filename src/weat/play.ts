@@ -26,6 +26,8 @@ import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind, withWire } fr
 import { type Driven as DrivenHere, Footing, type Stood } from './footing'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
+import { lengthOf, voiceOf, type Mood } from './mutter'
+import { isStaff, isTied } from './staffModel'
 import { Navigation, type Leading, type Word } from './navigation'
 import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
@@ -40,7 +42,7 @@ import { setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { changeOf, CLIP_OUT_S, Ears, fillingOf, groundAt, stuffOf, type Around, type Sound } from './hear'
-import type { Engine } from './sound'
+import type { Muttered, Running } from './sound'
 import { ROLL_V, TYRES_FAR, tyresOf, type Tyres } from './tyres'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
@@ -134,6 +136,10 @@ export type Hearing = {
   /** One is heard, so far off (units), so hard (0 to 1). */
   /** `zone`: of the room they are in, where it is. */
   sound: (name: Sound, far: number, k?: number, zone?: RoomZoneId | null) => void
+  /** Someone who is no player says something: who, so far off, and how (sound.ts `mutter`). */
+  mutter: (who: string, how: Muttered) => void
+  /** They say no more; none: no one does. */
+  hush: (who?: string) => void
   /** How each zone of the room they are in is heard now, every frame, and which echo; null: it has none, or they are in none. */
   acoustics: (now: { heard: Acoustics; echoes: ReadonlyMap<RoomZoneId, Size> } | null) => void
   /** What goes on round the player now. */
@@ -141,7 +147,7 @@ export type Hearing = {
   /** Said by the voice that leads a driver. */
   say: (words: Word[]) => void
   /** The engines that run about the player now, every frame. */
-  engines: (running: readonly Engine[]) => void
+  engines: (running: readonly Running[]) => void
   /** What the tyres of the cars near do now, every frame. */
   tyres: (now: Tyres) => void
   /** The player is somewhere else at once: it is dark (`isDark`; in so long, ms), until that is there to be seen; `isBack`: come back after the link dropped. */
@@ -204,6 +210,9 @@ const PICTURE_KEY = 'games:weat-picture'
 const AHEAD_S = 0.42
 /** It runs into something so hard (m/s) that it is told; and so many of these are a whole jolt. */
 const CRASH_V = 2.5
+/** A car's door is shut again so long after it is opened; and one with an empty tank is heard to be tried so often at the most (ms). */
+const DOOR_SHUTS_MS = 620
+const CRANK_EVERY_MS = 4500
 const CRASH_JOLT_V = 18
 /** Someone run into slows it so. */
 const RAM_K = 0.82
@@ -587,6 +596,12 @@ export class Play {
   /** How far the server's clock is ahead of this device's (ms). */
   private aheadMs = 0
   private raf = 0
+  /**
+   * Whether each picture is drawn after the page's own is done, not before it, and seen with the next: while a window is
+   * dragged. What the page moves is then on the screen a picture sooner, and as many pictures of the game are drawn.
+   */
+  isDrawnAfterPage = false
+  private afterPage = new MessageChannel()
   private last = 0
   private sentAt = 0
   private wasMoving = false
@@ -647,6 +662,8 @@ export class Play {
   private besideK = 0
   /** The thing whose window was opened last, and is used for as long as they stay by it (`isInUse`). */
   private opened: Fixture | null = null
+  /** Who of those who are no players last said something to them (`voiceOf`), until they are gone from them. */
+  private talking: string | null = null
   /** The door they are asked at whether to live there. */
   private claimAt: Fixture | null = null
   /** Whether a window has this key for itself now. */
@@ -787,8 +804,25 @@ export class Play {
 
   start() {
     this.last = performance.now()
+    /** The picture put off till after the page's own; null: none is. */
+    let due: number | null = null
     const turn = (now: number) => {
       this.raf = requestAnimationFrame(turn)
+      if (this.isDrawnAfterPage && !this.isEnded) {
+        due = now
+        this.afterPage.port2.postMessage(null)
+        return
+      }
+      due = null
+      step(now)
+    }
+    this.afterPage.port1.onmessage = () => {
+      if (due === null || this.isEnded) return
+      const now = due
+      due = null
+      step(now)
+    }
+    const step = (now: number) => {
       const s = (now - this.last) / 1000
       const dt = Math.min(0.1, s)
       this.last = now
@@ -806,6 +840,7 @@ export class Play {
   }
   end() {
     this.isEnded = true
+    this.afterPage.port1.close()
     this.endLocale()
     cancelAnimationFrame(this.raf)
     this.keysAt.removeEventListener('keydown', this.onKey as EventListener)
@@ -1227,7 +1262,11 @@ export class Play {
     } else if (n.t === 'shoots') this.shotDue(n)
     else if (n.t === 'reloads') this.reloading(n)
     else if (n.t === 'aims') this.players.get(n.id)?.model.userData.motion.shoot(n.s, 0)
-    else if (n.t === 'says') this.speak(n.id, t(`weat.staff.${n.what}`))
+    else if (n.t === 'says') {
+      const [text, p] = [t(`weat.staff.${n.what}`), this.players.get(n.id)]
+      this.speak(n.id, text)
+      if (p) this.mutter(n.id, p, n.what === 'thanks' ? 'thanks' : 'refuses', text, true)
+    } else if (n.t === 'talks') this.talks(n)
     else if (n.t === 'papers') n.slot === this.room?.slot && this.setPapers(n.papers)
     else if (n.t === 'guns') setGunEdits(n.guns)
     else if (n.t === 'economy') setEconomy(n.economy), this.turnShops()
@@ -1459,6 +1498,7 @@ export class Play {
     this.leaveSpot()
     const plan = inside && planOf(inside.place)
     const wasIn = !!this.room
+    this.hears.hush()
     this.room = inside && plan ? { ...inside, plan: { ...plan, fixtures: [...plan.fixtures, exitOf(plan)] } } : null
     this.swings = this.room && new SwingDoors(this.room.plan, this.room.slot)
     this.echoes = new Map((this.room?.plan.zones ?? []).filter((z) => z.echoes).map((z) => [z.id, { w: z.at.w, d: z.at.d, h: this.room!.plan.h }]))
@@ -1577,6 +1617,33 @@ export class Play {
     if (!this.opened) return
     this.opened = null
     this.hears.using(null)
+    this.hushTalk()
+  }
+  /** The window of whoever they talk to is shut, or they are gone from them: they are told no more. */
+  hushTalk() {
+    if (this.talking) this.hears.hush(this.talking)
+    this.talking = null
+  }
+  /** One who may be talked to says something to someone in the room: whoever of its staff is nearest to them, or the one who always stands there. */
+  private talks({ slot, fixture, to, mood, said }: Extract<News, { t: 'talks' }>) {
+    const { room } = this
+    const thing = room?.slot === slot && room.plan.fixtures.find((f) => f.id === fixture)
+    if (!thing) return
+    const { x, z } = originOf(slot)
+    const at = { x: x + thing.x + thing.w / 2, z: z + thing.z + thing.d / 2 }
+    const isToMe = to === this.me?.id
+    const them = (isToMe ? this.me : this.players.get(to)) ?? at
+    const [near] = room.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => Math.hypot(a.x - them.x, a.z - them.z) - Math.hypot(b.x - them.x, b.z - them.z)) : []
+    const who = near?.id ?? room.place
+    // (No one is left to say it.)
+    if (room.plan.staff && !near) return
+    if (isToMe) this.talking = who
+    this.mutter(who, near ?? at, mood, said && t(said), isToMe)
+  }
+  private mutter(who: string, { x, z }: { x: number; z: number }, mood: Mood, text: string | undefined, isToMe: boolean) {
+    const { me, room } = this
+    if (!me || !room || !this.isIn || this.isCatchingUp) return
+    this.hears.mutter(who, { voice: voiceOf(who, isStaff(who) && isTied(who)), mood, n: lengthOf(mood, text), far: Math.hypot(me.x - x, me.z - z), isToMe, zone: roomZoneAt(room.plan, room.slot, { x, z }) })
   }
   /** Which thing is lit and named: the one whose menu is open, or they are on their way to, or point at; else the one at hand. */
   private light() {
@@ -2212,8 +2279,8 @@ export class Play {
     const { effects } = this
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('break-glass', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'hit-metal', x, y, z)
-    if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('put-metal', c.x, c.y + 1, c.z)
-    if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? 'engine-start' : 'engine-stop', c.x, c.y + 1, c.z)
+    if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y + 1, c.z), setTimeout(() => this.sound('car-door-shut', c.x, c.y + 1, c.z), DOOR_SHUTS_MS)
+    if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y + 1, c.z)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
   }
   // ── At the wheel ──
@@ -2260,11 +2327,15 @@ export class Play {
   }
   /** Whether they give gas at the wheel: the engine sounds of it. */
   private isPulling = false
+  /** When it last was tried to start without fuel (ms). */
+  private crankedAt = -Infinity
   private driveOn(dt: number, now: number, x: number, z: number, isKnown: boolean) {
     const d = this.wheel!
     const c = this.cars.get(d.id)!
     const wheel = this.steered(d, x, z)
     this.isPulling = !!wheel.gas && !wheel.isBraking && wheel.gas * d.v >= 0
+    // (With nothing in its tank it only tries to start.)
+    if (wheel.gas && !d.v && this.fuel <= 0 && !c.harm.burnS && !isElectric(c.look) && now - this.crankedAt > CRANK_EVERY_MS) (this.crankedAt = now), this.sound('car-no-fuel', d.x, d.y + 0.6, d.z)
     // (Not on before the ground there has come.)
     const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
     const { y, facing, tilt, v } = d
@@ -4048,7 +4119,7 @@ export class Play {
       this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
     }
-    this.hears.engines([...this.cars.values()].filter((c) => this.isRunning(c) && !isElectric(c.look)).map((c) => ({ id: c.id, v: c.v, isPulling: c.id === this.wheel?.id && this.isPulling, far: Math.hypot(c.x - me.x, c.z - me.z) })))
+    this.hears.engines([...this.cars.values()].filter(this.isRunning).map((c) => ({ id: c.id, look: c.look, v: c.v, isPulling: c.id === this.wheel?.id ? this.isPulling : c.brakeS <= 0 && Math.abs(c.v) > 1, far: Math.hypot(c.x - me.x, c.z - me.z) })))
     this.hears.tyres(tyresOf([...this.cars.values()].map((c) => ({ ...c, far: Math.hypot(c.x - me.x, c.z - me.z) })).filter((c) => Math.abs(c.v) > ROLL_V[0] && c.far < TYRES_FAR).map((c) => ({
       v: c.v,
       far: c.far,

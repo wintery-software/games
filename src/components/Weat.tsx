@@ -82,7 +82,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { STILL } from '@/weat/tyres'
-import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setTyres, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, hearFromCar, hushMutter, loadSounds, mutter, playEngines, playSound, setAcoustics, setAround, setTyres, setVolume, slowSounds } from '@/weat/sound'
 import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, CONTROL, FIGURE, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
@@ -246,6 +246,9 @@ function Game() {
   const [trouble, setTrouble] = useState<Trouble | null>(null)
   const loaded = useRef<HTMLDivElement>(null)
   /** Told that they come in downtown, for they will not tell where they are. */
+  useEffect(() => {
+    if (!isUsing) play?.hushTalk()
+  }, [play, isUsing])
   const [isRefused, setIsRefused] = useState(false)
   /** Before they are in the world for the first time; and, new here, before they are asked where they are. */
   const isChoosing = shown.isReady && !shown.own.gender
@@ -272,6 +275,10 @@ function Game() {
         sound: (name, far, k, zone) => {
           if (settingsNow().effects) playSound(name, far, k, zone)
         },
+        mutter: (who, how) => {
+          if (settingsNow().effects) mutter(who, how)
+        },
+        hush: hushMutter,
         acoustics: setAcoustics,
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
         say: (words) => {
@@ -354,6 +361,9 @@ function Game() {
     }
   }, [])
 
+  const isInCar = !!shown.drives
+  useEffect(() => (hearFromCar(isInCar), () => hearFromCar(false)), [isInCar])
+
   useEffect(() => {
     if (!play) return
     const el = clear.current!
@@ -386,6 +396,7 @@ function Game() {
     if (!play) return
     play.isKeyTaken = windows.takes
     windows.onEscape = () => play.closeMenu()
+    windows.onDrag = (is) => void (play.isDrawnAfterPage = is)
   }, [play, windows])
   // On a phone the player is seen beside the window.
   const dock = useDock()

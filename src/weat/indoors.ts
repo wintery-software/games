@@ -8,6 +8,7 @@ import { CHUNK, cornerOf, isAmongRooms, SQUARES, type Grid } from './grid'
 import type { From, Horde } from './horde'
 import { isOpenAt } from './hours'
 import type { Land } from './land'
+import type { Mood } from './mutter'
 import type { FromWorld, Inside, News } from './net'
 import { comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { isInArea } from './places'
@@ -16,6 +17,7 @@ import type { Paper, PaperInfo } from './range'
 import { cellsFarIn, entryOf, FLOOR_Y, isInUse, isLeaving, originOf, roomChunk, slotAt, type Fixture, type Place, type RoomAt, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import type { Rest } from './spots'
+import { talkSaid } from './talk'
 import { trunkNear, trunksPlace } from './trunks'
 import { pick, type ZombieKind } from './zombies'
 import { zoneAt, type ZoneId } from './zones'
@@ -287,13 +289,22 @@ export class Indoors {
     const { fixture, place } = at
     const { host } = this
     const refused = fixture.does === 'shop' && host.refuses(p)
-    if (refused) return host.no(p, refused)
+    if (refused) {
+      if (refused === 'weat.no.staffRefuses') this.talks(p, fixture, place, 'refuses')
+      return host.no(p, refused)
+    }
     // (Whoever is still in as it shuts is served no more; what is of the talk, or their own work, goes on.)
-    if (SERVED.has(fixture.does ?? '') && (ask as { talks?: unknown } | null)?.talks !== true && !isOpenAt(place.id, host.now())) return host.no(p, 'weat.no.closed')
+    if (SERVED.has(fixture.does ?? '') && (ask as { talks?: unknown } | null)?.talks !== true && !isOpenAt(place.id, host.now())) {
+      this.talks(p, fixture, place, 'refuses')
+      return host.no(p, 'weat.no.closed')
+    }
     const state = this.states.get(place.id) ?? {}
     this.states.set(place.id, state)
     const asked = ask && typeof ask === 'object' ? (ask as Record<string, unknown>) : {}
     const does = fixture.giver && asked.talks === true ? 'talk' : fixture.does
+    // (What they say to it: to one who comes, asked for nothing yet; that it will not be; or that it is settled.)
+    let mood: Mood | null = ask === undefined || (does === 'talk' && Object.keys(asked).length === 1) ? 'greets' : null
+    const settled = () => void (mood ??= 'thanks')
     if (does) ROOM_ACTS[does]?.(p, asked, {
       time: host.time(),
       now: host.now(),
@@ -301,18 +312,25 @@ export class Indoors {
       luck: host.luck(),
       place,
       fixture,
-      packNew: () => host.packNew(p),
-      ownNew: () => host.ownNew(p),
+      packNew: () => (settled(), host.packNew(p)),
+      ownNew: () => (settled(), host.ownNew(p)),
       earn: (coins) => host.earn(p, coins),
       mark: (at) => host.mark(p, at),
       tellStamina: () => host.tellStamina(p),
       strain: (n) => host.strain(p, n),
       rest: (how) => host.rest(p, fixture.id, how),
-      no: (key, ...values) => host.no(p, key, ...values),
+      no: (key, ...values) => ((mood = 'refuses'), host.no(p, key, ...values)),
       show: (what) => host.say(p, { t: 'shows', fixture: fixture.id, what }),
       paper: (to) => host.paper(p, to),
       state,
       stateNew: () => host.keep(place.id),
     })
+    if (mood) this.talks(p, fixture, place, mood, does === 'talk')
+  }
+  /** Whoever is there says something to them, if anyone is: heard by all in the room. `isTold`: it is there to be read, too. */
+  private talks(p: Here, fixture: Fixture, place: Pick<Place, 'id'>, mood: Mood, isTold = false) {
+    if (!fixture.giver || !p.inside) return
+    const said = isTold && mood !== 'refuses' ? talkSaid(place.id, p.id, { ...p, errand: p.errand ?? null, job: p.job ?? null }, this.host.now()) : undefined
+    this.host.tell({ t: 'talks', slot: p.inside.slot, fixture: fixture.id, to: p.id, mood: mood === 'greets' && said === 'weat.talk.asks' ? 'asks' : mood, said })
   }
 }
