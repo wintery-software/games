@@ -7,8 +7,9 @@ import { GlassButton, GlassButtonGroup, GlassDialogContent } from '@/components/
 import { notify } from '@/components/status'
 import { useNews } from '@/components/useNews'
 import { GearName } from '@/components/WeatGearName'
-import { AffixList, AffixName, Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, wornStack, type Goal, type Place } from '@/components/WeatPack'
+import { AffixList, AffixName, Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WeightSwitch, WornSlots, wornStack, type Goal, type Place } from '@/components/WeatPack'
 import { PLACES } from '@/components/weatPlace'
+import { useSettings } from '@/components/useSettings'
 import type { PanelProps } from '@/components/WeatRoom'
 import { t } from '@/i18n'
 import { affixFrom } from '@/weat/affixes'
@@ -29,6 +30,7 @@ type At = { in: 'store' | 'pack'; i: number } | { in: 'worn'; place: WearPlace }
 /** The cupboard, the fridge or the wardrobe beside the pack: one picked, or dragged, goes from the one to the other. Of the pack only what is kept there is shown. (With the wardrobe, what is worn too; a changing room keeps nothing.) */
 export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: PanelProps) {
   const slots = (shows as StoreShows | undefined)?.slots ?? []
+  const [{ isWeightShown }] = useSettings()
   const isWardrobe = fixture.does === 'dress'
   const [at, setAt] = useState<At | null>(null)
   const kind = at?.in === 'worn' ? own.worn[at.place] : undefined
@@ -75,21 +77,23 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
         {shown.map((i) => {
           const s = pack[i]
           const place: Place = name === 'store' ? `store${i}` : i
-          return <Slot key={i} {...{ stack: s, i, place, pictureOf }} isNumbered={false} isOn={!!s && at?.in === name && at.i === i} drag={drag} isInFridge={isFridge && name === 'store'} onPick={() => setAt({ in: name, i })} />
+          return <Slot key={i} {...{ stack: s, i, place, pictureOf }} isNumbered={false} isWeighed={isWeightShown} isOn={!!s && at?.in === name && at.i === i} drag={drag} isInFridge={isFridge && name === 'store'} onPick={() => setAt({ in: name, i })} />
         })}
       </GlassButtonGroup>
     </section>
   )
   return (
     <GlassDialogContent className={PANEL}>
-      <DialogHead title={thingName(fixture)} />
+      <DialogHead title={thingName(fixture)}>
+        <WeightSwitch />
+      </DialogHead>
       {drag.dragged}
       <div className={cn('grid gap-3 landscape-phone:gap-2', isWardrobe && 'sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem]')}>
         <div className="grid min-w-0 content-start gap-3 landscape-phone:gap-2">
           {slots.length > 0 && grid(thingName(fixture), 'store', slots, [...slots.keys()])}
           {grid(t('weat.pack.title'), 'pack', own.pack, packPlaces)}
         </div>
-        {isWardrobe && <WornSlots play={play} worn={own.worn} left={own.wornLeft} on={at?.in === 'worn' ? at.place : null} pictureOf={pictureOf} onPick={(place) => setAt({ in: 'worn', place })} drag={drag} />}
+        {isWardrobe && <WornSlots play={play} worn={own.worn} left={own.wornLeft} on={at?.in === 'worn' ? at.place : null} isWeighed={isWeightShown} pictureOf={pictureOf} onPick={(place) => setAt({ in: 'worn', place })} drag={drag} />}
       </div>
       <div className="flex min-h-28 flex-col gap-3 landscape-phone:min-h-16 landscape-phone:gap-2">
         {at && stack && gear && (

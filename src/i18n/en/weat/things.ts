@@ -6,6 +6,7 @@ export default {
     empty: 'Empty',
     wornThere: '{place}: {thing}',
     load: '<w>Load </w><v>{load}</v>',
+    showWeight: 'Show Weight',
     picked: '<v>{n, plural, one {# item} other {# items}}</v> selected',
     use: 'Use',
     stop: 'Cancel',
