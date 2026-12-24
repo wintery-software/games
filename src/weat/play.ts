@@ -110,6 +110,7 @@ import { RobotVoices } from './robotVoices'
 import { isHard, type Rises } from './zones'
 import { newCode } from '@/shared/codes'
 import { Link } from '@/shared/online'
+import { wholePixel } from '@/shared/pixelText'
 import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
@@ -2038,7 +2039,7 @@ export class Play {
     const x = keep(at.x, left + reach('left', pin.x), right + reach('right', pin.x), clientWidth)
     const y = keep(at.y, top + reach('top', pin.y), bottom + reach('bottom', pin.y), clientHeight)
     Object.assign(pin, { x, y })
-    e.style.transform = `translate(${x}px, ${y}px)`
+    e.style.transform = `translate(${wholePixel(x)}px, ${wholePixel(y)}px)`
   }
   /** What there is to do with a thing. */
   doingsWith(thing: Fixture): readonly Doing[] {
@@ -3094,7 +3095,7 @@ export class Play {
     const off = RING_PX / 2 + BY_RING_PX
     const isRight = x + off + e.offsetWidth + PIN_IN_PX <= this.page.w
     e.style.visibility = 'visible'
-    e.style.transform = `translate(${(isRight ? x + off : x - off - e.offsetWidth).toFixed(1)}px, ${(y - RING_PX / 2 - e.offsetHeight / 2).toFixed(1)}px)`
+    e.style.transform = `translate(${wholePixel(isRight ? x + off : x - off - e.offsetWidth)}px, ${wholePixel(y - RING_PX / 2 - e.offsetHeight / 2)}px)`
   }
   /** Moved here at once, as the server will. */
   moveGear(from: number, to: number) {
@@ -4958,7 +4959,7 @@ export class Play {
   /** At a point of the page: over it. */
   private putWord(e: HTMLElement, x: number, y: number) {
     e.style.visibility = x < -80 || y < -40 || x > this.page.w + 80 || y > this.page.h + 40 ? 'hidden' : 'visible'
-    e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`
+    e.style.transform = `translate(${wholePixel(x)}px, ${wholePixel(y)}px) translate(-50%, -100%)`
   }
 
   /** Where the player is, for a report of a problem. */
@@ -4999,20 +5000,20 @@ const DARK_DAY = 0.3
 const PRESSED_LABEL = `${LABEL} ${REACH} pointer-events-auto group-data-keyed/words:pointer-events-none`
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
-const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--harm-edge)]'
+const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger pixel-outline [--outline:var(--harm-edge)]'
 /** What a player says: over them, with a point to it, and no longer than four lines (all of it is in the chat). */
 const SPEECH = `z-10 w-max max-w-60 !whitespace-normal ${GROUND} pixel-tail px-3 py-1.5 text-[15px] leading-5`
 const SPEECH_TEXT = 'line-clamp-4 wrap-anywhere'
 const BUBBLE = `max-w-60 !whitespace-normal ${GROUND} px-3 py-1.5 text-[15px] leading-5 w-max`
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
-const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--word-edge)]'
+const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground pixel-outline [--outline:var(--word-edge)]'
 const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
 /** And one that did twice the harm; and what a wound goes on doing. */
-const CRITICAL = 'text-[26px] font-bold leading-none tabular-nums text-critical [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--critical-edge)]'
+const CRITICAL = 'text-[26px] font-bold leading-none tabular-nums text-critical pixel-outline [--outline:var(--critical-edge)]'
 /** One struck coming down from a jump. */
-const LEAPT = 'text-[24px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
-const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--harm-edge)]'
-const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--coins-edge)]'
-const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
-const GOT = 'text-[15px] font-semibold leading-none text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
-const FULL = 'text-[15px] font-semibold leading-none text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
+const LEAPT = 'text-[24px] font-bold leading-none tabular-nums text-highlight pixel-outline [--outline:var(--word-edge)]'
+const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound pixel-outline [--outline:var(--harm-edge)]'
+const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins pixel-outline [--outline:var(--coins-edge)]'
+const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight pixel-outline [--outline:var(--word-edge)]'
+const GOT = 'text-[15px] font-semibold leading-none text-foreground pixel-outline [--outline:var(--word-edge)]'
+const FULL = 'text-[15px] font-semibold leading-none text-danger pixel-outline [--outline:var(--word-edge)]'

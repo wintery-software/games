@@ -162,7 +162,7 @@ function Buying({ shop, stock, kind, own, now, isAsked, bought, onBuy }: { shop:
         <GearName stack={{ kind, q: quality }} />
         {boxText(kind)}
       </span>
-      <div className="min-h-0 @xl:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
+      <div className="min-h-0 @xl:flex-1 @xl:overflow-y-auto landscape-phone:flex-1 landscape-phone:overflow-y-auto">
         <Facts stack={newStack(kind, now, 1, quality)} className="@xl:grid-cols-2 landscape-phone:grid-cols-3" />
       </div>
       <div className="flex items-center gap-2">

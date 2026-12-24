@@ -1,0 +1,117 @@
+/* Weat's letters, in squares as all of its interface is (the user's choice, 2026-12-24): Fusion Pixel, drawn for 12, 10
+   and 8 squares to a line (pixelFonts.css, made by scripts/pixel-fonts.mjs), the 12 wherever there is room.
+
+   A square of a letter is a whole number of the screen's own pixels, or it is blurred: so a size is one of a few, which
+   follow from the screen (src/shared/pixelText.ts writes them on <html>), never a number of one's own. What a screen
+   asks for by Tailwind's usual classes, those listed here alone (test/pixelText.test.ts), comes out as one of five:
+     large, 20 px and over: a dialog's title, a figure;   read, 14 to 18 px: what is read;   note, 12 and 13 px;
+     tiny, 10 and 11 px: a count on a picture;   key, a <kbd>.
+   There is one weight. What stands out does so by its colour or its size.
+   The dev panel, shadcn/ui's, keeps its own (`.weat .shadcn`). In no layer, so that it wins over the classes' own. */
+
+:root {
+  --pixel-rest: "Pixel 12 latin", "Pixel 12 common", "Pixel 12", var(--font-sans);
+  --pixel-12: var(--pixel-rest);
+  --pixel-10: "Pixel 10 latin", var(--pixel-12);
+  --pixel-8: "Pixel 8 latin", var(--pixel-12);
+}
+:root:lang(zh-CN) {
+  --pixel-12: "Pixel 12 zh-CN", var(--pixel-rest);
+  --pixel-10: "Pixel 10 zh-CN", "Pixel 10 latin", var(--pixel-12);
+  --pixel-8: "Pixel 8 zh-CN", "Pixel 8 latin", var(--pixel-12);
+}
+:root:lang(zh-TW) {
+  --pixel-12: "Pixel 12 zh-TW", var(--pixel-rest);
+  --pixel-10: "Pixel 10 zh-TW", "Pixel 10 latin", var(--pixel-12);
+  --pixel-8: "Pixel 8 zh-TW", "Pixel 8 latin", var(--pixel-12);
+}
+:root:lang(ja) {
+  --pixel-12: "Pixel 12 ja", var(--pixel-rest);
+  --pixel-10: "Pixel 10 ja", "Pixel 10 latin", var(--pixel-12);
+  --pixel-8: "Pixel 8 ja", "Pixel 8 latin", var(--pixel-12);
+}
+:root:lang(ko) {
+  --pixel-12: "Pixel 12 ko", var(--pixel-rest);
+  --pixel-10: "Pixel 10 ko", "Pixel 10 latin", var(--pixel-12);
+  --pixel-8: "Pixel 8 ko", "Pixel 8 latin", var(--pixel-12);
+}
+
+:root.weat body {
+  font-family: var(--read-font);
+  font-size: var(--read-size);
+  font-synthesis: none;
+}
+:root.weat :not(:root.weat .shadcn, :root.weat .shadcn *) {
+  letter-spacing: 0;
+  &:is(.font-mono, .font-num, .font-heading) {
+    font-family: inherit;
+  }
+  &:is(.text-\[14px\], .text-\[15px\], .text-\[16px\], .text-\[17px\], .text-\[18px\], .text-sm, .text-base, .text-lg),
+  &:is([data-slot='input'], textarea, [data-title]) {
+    font-family: var(--read-font);
+    font-size: var(--read-size);
+  }
+  &:is(.text-\[12px\], .text-\[13px\], .text-xs) {
+    font-family: var(--note-font);
+    font-size: var(--note-size);
+  }
+  /* (On more than one line, they are not to touch.) */
+  &:is(.text-\[12px\], .text-\[13px\]).leading-4:not(.whitespace-nowrap) {
+    line-height: max(16px, var(--note-size) * 1.25);
+  }
+  &:is(.text-\[10px\], .text-\[11px\]) {
+    font-family: var(--tiny-font);
+    font-size: var(--tiny-size);
+  }
+  @media (orientation: landscape) and (max-height: 540px) {
+    &.landscape-phone\:text-\[11px\] {
+      font-family: var(--tiny-font);
+      font-size: var(--tiny-size);
+    }
+  }
+  &:is(.text-\[20px\], .text-\[22px\], .text-\[24px\], .text-\[26px\], .text-xl, .text-2xl, [data-slot='dialog-title']) {
+    font-family: var(--large-font);
+    font-size: var(--large-size);
+  }
+  /* (Of the largest, where the screen is small.) */
+  @media (width < 40rem) {
+    &.max-sm\:text-\[17px\] {
+      font-family: var(--read-font);
+      font-size: var(--read-size);
+    }
+  }
+  @media (orientation: landscape) and (max-height: 540px) {
+    &.landscape-phone\:text-\[16px\] {
+      font-family: var(--read-font);
+      font-size: var(--read-size);
+    }
+  }
+  &[data-slot='dialog-title'] {
+    line-height: 28px;
+  }
+  /* (One too long for its place at that size: shared/pixelText.ts.) */
+  &[data-slot='dialog-title'][data-long] {
+    font-family: var(--read-font);
+    font-size: var(--read-size);
+  }
+  &:is(kbd),
+  &.pixel-narrow:not(:lang(zh, ja, ko)) {
+    font-family: var(--key-font);
+    font-size: var(--key-size);
+  }
+}
+/* The dev panel, in the page's own letters. */
+:root.weat .shadcn {
+  font-family: var(--font-sans);
+  font-synthesis: weight style small-caps;
+}
+
+/* Words over the world or a picture: a line a square wide round each letter, in `--outline`. (In whole squares, which a stroke is not.) */
+.pixel-outline {
+  --in: calc(-1 * var(--letter-square, 1px));
+  --out: var(--letter-square, 1px);
+  text-shadow:
+    var(--in) var(--in) var(--outline), 0 var(--in) var(--outline), var(--out) var(--in) var(--outline),
+    var(--in) 0 var(--outline), var(--out) 0 var(--outline),
+    var(--in) var(--out) var(--outline), 0 var(--out) var(--outline), var(--out) var(--out) var(--outline);
+}

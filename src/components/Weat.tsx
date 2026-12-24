@@ -73,6 +73,7 @@ import type { DevConfig } from '@/shared/tunable'
 import { keepPage } from '@/shared/keepPage'
 import { isPostponed, keepPageWhile, newerNow, onNewer, refresh, refreshByItself } from '@/shared/newVersion'
 import { type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
+import { writeInPixels } from '@/shared/pixelText'
 import { RULES } from '@/weat/day'
 import { gunAt } from '@/weat/gear'
 import { namePartsOf } from '@/weat/say'
@@ -201,7 +202,9 @@ function Game() {
     root.classList.add('weat')
     layPointers(root)
     const unwatch = watchDisabled()
+    const undoText = writeInPixels()
     return () => {
+      undoText()
       root.classList.remove('weat')
       unwatch()
       holdPointer(null)
@@ -914,7 +917,7 @@ function Game() {
         {/* Struck: red comes in from the edges; near the end of one's health it stays. */}
         <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isAway && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
         <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
-        <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isAway} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
+        <div ref={words} data-moving="" data-keyed={pad.isShown ? undefined : ''} inert={isAway} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
         {/* Asleep: slowly darker, never all black. */}
         <div className={cn('pointer-events-none absolute inset-0 bg-shade transition-opacity ease-in-out', shown.isAsleep ? 'opacity-80 duration-[4000ms]' : 'opacity-0 duration-700')} />
         {/* (Under the lift, whose foot is no lower than this on any screen.) */}
@@ -1259,7 +1262,7 @@ function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className }: { 
           <GlassButtonGroupItem key={i} aria-label={itemName(item)} aria-pressed={i === at} aria-keyshortcuts={`${i + 1}`} className={cn('relative w-full min-w-0', placeLook(i === at))} onMouseDown={keepNoFocus} onClick={() => onTake(i)}>
             <Picture src={pictureOf(item)} className={cn('size-9 max-w-full object-contain', left === 0 && 'grayscale')} />
             {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
-            {left !== null && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', i === at ? '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--chosen)]' : COUNT, i !== at && left === 0 && 'text-destructive')}>{left}</span>}
+            {left !== null && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', i === at ? 'pixel-outline [--outline:var(--chosen)]' : COUNT, i !== at && left === 0 && 'text-destructive')}>{left}</span>}
           </GlassButtonGroupItem>
         )
       })}
@@ -1267,7 +1270,7 @@ function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className }: { 
   )
 }
 /** A count lies over its thing's picture: edged, to be read on any. */
-const COUNT = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--secondary)]'
+const COUNT = 'pixel-outline [--outline:var(--secondary)]'
 
 function Things({ title, children }: { title: string; children: ReactNode }) {
   return (
