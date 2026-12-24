@@ -6,7 +6,7 @@ import { cellOf, GRASS } from '../kinds'
 import type { Land } from '../land'
 
 /** Where the lane begins, its middle, and how long it is (m): on a part of the land, by whose places it is told where things are, clear of its doors. */
-export const LANE = { x: 4640, z: 160.5, long: 900 }
+export const LANE = { x: 4640, z: 250.5, long: 900 }
 /** How high the ground lies. */
 export const GROUND_Y = 8
 const LANE_R = 4
