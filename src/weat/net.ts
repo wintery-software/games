@@ -32,7 +32,7 @@ export type Life = { s: number; dug: number; put: number; felled: number; slain:
 export type ZombieInfoNow = { id: number; kind: ZombieKind; x: number; y: number; z: number; facing: number; health: number }
 export type DropKind = GearKind | 'coins'
 /** Something lying on the ground. `of`: whoever it was on as they fell. */
-export type Drop = { id: number; kind: DropKind; n: number; q?: Quality; x: number; y: number; z: number; of?: string }
+export type Drop = { id: number; kind: DropKind; n: number; q?: Quality; x: number; y: number; z: number; of?: string; /** When it is gone (ms, the earth's own). */ goesAt: number }
 /** A code stone as everyone sees it: whose, whether its code runs, the rules it sets round it, and its machine. */
 export type TabletInfo = {
   id: string
@@ -84,9 +84,9 @@ export type News =
   /** A player begins to eat, or put to use, what is in that place of their pack: it takes `s`, `goneS` of it gone already. And it is over: done, or broken off and nothing used up. */
   | Uses
   | { t: 'used'; id: string; isDone: boolean }
-  /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill it, for so long. */
-  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][] }
-  | { t: 'reloads'; id: string; s: number }
+  /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill the one in that place of their pack, for so long. */
+  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][]; /** It burst in the hand (guns.ts `BURST`). */ isBurst?: true }
+  | { t: 'reloads'; id: string; slot: number; s: number }
   | { t: 'wears'; id: string; worn: Worn }
   /** Someone lies down on that thing of the room they are in, or sits down on it; or, null, is up again. */
   | { t: 'settles'; id: string; on: RestsOn | null }
@@ -102,7 +102,7 @@ export type News =
   | { t: 'spit'; from: [number, number, number]; to: [number, number, number]; s: number }
   | { t: 'burst'; x: number; y: number; z: number; r: number }
   | { t: 'drop'; drop: Drop }
-  | { t: 'dropGone'; id: number }
+  | { t: 'dropGone'; id: number; /** Someone has it now. */ isTaken?: true }
   /** A car comes along a road; is gone, far from all; sounds its horn; runs into someone or something here, so fast. */
   | { t: 'car'; car: CarInfo }
   | { t: 'carGone'; id: number }

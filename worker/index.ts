@@ -7,7 +7,8 @@
 //   GET  /api/<game>/:code/ws    joins it over a WebSocket
 //   GET  /api/<game>/:code       answers { back }: whether this player should go back in
 //
-// The shared world (worker/weat.ts) has areas instead of rooms, at /api/weat/<area>/ws.
+// The shared world (worker/weat.ts) has areas instead of rooms, at /api/weat/<area>/ws; the lines told in it while one
+// waits are at /api/weat/tips (worker/weatTips.ts).
 //
 // The player is the one signed in (the cookie).
 //
@@ -28,6 +29,7 @@ import { handleReports } from './reports'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
 import { WeatArea } from './weat'
+import { handleWeatTips } from './weatTips'
 
 export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable, WeatArea }
 
@@ -110,6 +112,9 @@ export default {
       await env.DB.prepare('UPDATE users SET claims = 0 WHERE id = ?').bind(user.id).run()
       return Response.json({ user: { ...user, claims: 0 } })
     }
+    // The survival guide's lines in Weat (weatTips.ts).
+    const tips = await handleWeatTips(request, env, user)
+    if (tips) return tips
     // The shared world's areas (weat.ts): one for now. (On a local server, others too, to try things in.)
     const area = url.pathname.match(/^\/api\/weat\/([a-z0-9-]{1,24})\/ws$/)
     if (area) {

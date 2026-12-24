@@ -6,9 +6,9 @@ import { ofCar, sizeOf } from './cars'
 import type { EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
 import type { Gun } from './guns'
-import { heightOf } from './kinds'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
 import type { Cause, News, ZombieInfoNow } from './net'
+import { isOpen, wayOfShot } from './shot'
 import { floorAt, PLAYER_H } from './walk'
 import { nextKind, zombieOf, ZOMBIE_KINDS, type ZombieKind } from './zombies'
 
@@ -41,7 +41,7 @@ export type Zombie = Point & {
   stuckS: number
   isMoved: boolean
   /** Bleeding, for so long yet (s), felt next in so long, from whose weapon, and what more that brings in. */
-  bleeds?: { s: number; nextS: number; by: string; bounty?: number }
+  bleeds?: { s: number; nextS: number; by: string; moreXp?: number }
 }
 /** What a blow or a shot may strike: a zombie, or a player (`id`); and how tall it is. */
 type Body = { at: Point; h: number } & ({ zombie: Zombie } | { zombie: null; id: string })
@@ -59,7 +59,7 @@ type Host = {
   give: (id: string, effect: EffectKind, s: number) => void
   tell: (news: News) => void
   /** One is dead: by whom (null: no one's doing); it brings in so much more (a share). */
-  slain: (z: Zombie, by: string | null, bounty: number) => void
+  slain: (z: Zombie, by: string | null, moreXp: number) => void
   /** One burst there, so far round. */
   burst: (x: number, y: number, z: number, r: number) => void
 }
@@ -82,10 +82,6 @@ const SEE_COS = -0.2
 const HEAR_WALK_R = 4.5
 const HEAR_RUN_R = 13
 const HEAR_BLOW_R = 9
-/** How high a gun is held; how far beside one a shot still strikes it; and how far over or under who fires (m). */
-export const MUZZLE_H = 1.2
-const AIM_HELP = 0.14
-const SHOT_RISE = 5
 /** How often one looks about (s), and how long it keeps after someone it has lost. */
 const LOOK_EVERY_S = 0.4
 const KEEP_S = 9
@@ -190,18 +186,6 @@ class Field {
   }
 }
 
-/** Whether there is nothing solid between two points. */
-export function isOpen(grid: Grid, a: Point, b: Point) {
-  const far = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
-  const n = Math.ceil(far / 0.4)
-  for (let i = 1; i < n; i++) {
-    const [x, y, z] = [a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, a.z + ((b.z - a.z) * i) / n]
-    const h = heightOf(grid.get(Math.floor(x), Math.floor(y), Math.floor(z)))
-    if (h && y < Math.floor(y) + h) return false
-  }
-  return true
-}
-
 const climbOf = (z: Zombie) => (z.kind === 'crawler' ? CRAWL_CLIMB : CLIMB)
 const round = (v: number) => Math.round(v * 100) / 100
 
@@ -293,8 +277,8 @@ export class Horde {
       const isStunned = this.happens(w.stunning)
       if (isStunned) z.stunS = Math.max(z.stunS, STUN_S)
       if ((info.mass < 1.7 || isStunned) && z.blow?.what !== 'burst') z.blow = null
-      if (this.happens(w.rending)) z.bleeds = { s: BLEED_S, nextS: BLEED_EVERY_S, by: p.id, bounty: w.bounty }
-      this.strike(z, damage, p.id, { bounty: w.bounty, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }) })
+      if (this.happens(w.rending)) z.bleeds = { s: BLEED_S, nextS: BLEED_EVERY_S, by: p.id, moreXp: w.moreXp }
+      this.strike(z, damage, p.id, { moreXp: w.moreXp, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }) })
     }
     this.noise(p, HEAR_BLOW_R)
     return struck.length
@@ -302,7 +286,6 @@ export class Horde {
   /** A gun fired by someone at `p` toward `facing`, and up by `rise` for each metre, straying `stray` times as far as it does: where each of its pellets ends. */
   shoot(p: Point & { id: string }, facing: number, g: Gun, stray: number, rise = 0): Point[] {
     const grid = this.host.grid()
-    const from = { x: p.x, y: p.y + MUZZLE_H, z: p.z }
     const bodies = this.bodiesFor(p.id)
     const struck = new Map<Body, { damage: number; fx: number; fz: number }>()
     const ends = Array.from({ length: g.pellets }, () => {
@@ -310,30 +293,16 @@ export class Horde {
       const way = facing + (this.host.rnd() - this.host.rnd()) * stray * g.spreadDeg * (Math.PI / 180)
       const [fx, fz] = [Math.sin(way), Math.cos(way)]
       const up = rise + ((this.host.rnd() - this.host.rnd()) * stray * g.spreadDeg * (Math.PI / 180)) / 2
-      const car = this.host.car(from, fx, fz, up, g.range)
-      const inWay = bodies
-        .map((body) => ({ body, far: (body.at.x - p.x) * fx + (body.at.z - p.z) * fz, off: Math.abs((body.at.x - p.x) * fz - (body.at.z - p.z) * fx) }))
-        .filter(({ body, far, off }) => far > -R && far < Math.min(g.range, car?.far ?? Infinity) && off < R + AIM_HELP && Math.abs(body.at.y - p.y) < SHOT_RISE)
-        .sort((a, b) => a.far - b.far)
-      let left = g.through
-      for (const { body, far } of inWay) {
-        const at = { x: body.at.x, y: body.at.y + body.h * 0.65, z: body.at.z }
-        if (!isOpen(grid, from, at)) break
+      const shot = wayOfShot(grid, p, way, up, g, bodies, this.host.car)
+      for (const { target: body, far } of shot.struck) {
         const z = body.zombie
         const guard = z && Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3 ? (zombieOf(z.kind).guard ?? 1) : 1
         const damage = g.damage * (0.85 + this.host.rnd() * 0.3) * (1 - Math.max(0, far / g.range - 0.5)) * guard
         const was = struck.get(body)
         struck.set(body, { damage: (was?.damage ?? 0) + damage, fx, fz })
-        if (!--left) return at
       }
-      const at = (far: number) => ({ x: p.x + fx * far, y: from.y + up * far, z: p.z + fz * far })
-      if (car && isOpen(grid, from, at(car.far))) {
-        car.hit(g.damage * (0.85 + this.host.rnd() * 0.3) * (1 - Math.max(0, car.far / g.range - 0.5)), p.id)
-        return at(car.far)
-      }
-      let far = 0.5
-      while (far < g.range && isOpen(grid, from, { ...at(far), y: from.y })) far += 0.5
-      return { ...at(far), y: from.y }
+      shot.car?.hit(g.damage * (0.85 + this.host.rnd() * 0.3) * (1 - Math.max(0, shot.car.far / g.range - 0.5)), p.id)
+      return shot.end
     })
     for (const [body, { damage, fx, fz }] of struck) {
       const thrown = g.push * Math.min(1, damage / (g.damage * g.pellets * 0.6))
@@ -348,7 +317,8 @@ export class Horde {
       const push = (thrown * PUSH_FADE) / mass
       Object.assign(z.push, { x: fx * push, z: fz * push })
       z.stunS = Math.max(z.stunS, (0.12 + g.push * 0.2) / mass)
-      this.strike(z, harm, p.id, { bounty: g.bounty, ...(isCritical && { is: 'critical' }) })
+      if (this.happens(g.rending)) z.bleeds = { s: BLEED_S, nextS: BLEED_EVERY_S, by: p.id, moreXp: g.moreXp }
+      this.strike(z, harm, p.id, { moreXp: g.moreXp, ...(isCritical && { is: 'critical' }) })
     }
     this.noise(p, g.heard)
     return ends
@@ -404,19 +374,19 @@ export class Horde {
     if (b.s <= 0) z.bleeds = undefined
     if (b.nextS > 0) return
     b.nextS += BLEED_EVERY_S
-    this.strike(z, BLEED_HARM * BLEED_EVERY_S, b.by, { bounty: b.bounty, is: 'bleeding' })
+    this.strike(z, BLEED_HARM * BLEED_EVERY_S, b.by, { moreXp: b.moreXp, is: 'bleeding' })
   }
-  /** `bounty`: so much more it brings in, killed by this. */
-  private strike(z: Zombie, damage: number, by: string | null, { bounty, ...how }: Pick<Extract<News, { t: 'zombieHurt' }>, 'is' | 'isStunned'> & { bounty?: number } = {}) {
+  /** `moreXp`: so much more it brings in, killed by this. */
+  private strike(z: Zombie, damage: number, by: string | null, { moreXp, ...how }: Pick<Extract<News, { t: 'zombieHurt' }>, 'is' | 'isStunned'> & { moreXp?: number } = {}) {
     z.health -= damage
     if (by && how.is !== 'bleeding') this.know(z, by)
     this.host.tell({ t: 'zombieHurt', id: z.id, damage: Math.max(1, Math.round(damage)), health: Math.max(0, Math.ceil(z.health)), by, ...how })
-    if (z.health <= 0) this.die(z, by, bounty)
+    if (z.health <= 0) this.die(z, by, moreXp)
   }
-  private die(z: Zombie, by: string | null, bounty = 0) {
+  private die(z: Zombie, by: string | null, moreXp = 0) {
     if (!this.all.delete(z.id)) return
     this.host.tell({ t: 'zombieDied', id: z.id, by })
-    this.host.slain(z, by, bounty)
+    this.host.slain(z, by, moreXp)
     this.burst(z, by)
   }
   private burst(z: Zombie, by: string | null) {

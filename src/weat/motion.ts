@@ -262,6 +262,7 @@ export class Motion {
   private isIn = new Uint8Array(N)
   private beats: Beat[] = []
   private uses: Beat[] | null = null
+  private fills: Beat[] | null = null
   /** On a seat whose top is so high over the floor (units), or, null, on their back where the body is put; and how far, 0 to 1. */
   rest: { seatH: number | null; k: number } | null = null
   private beat = -1
@@ -314,7 +315,11 @@ export class Motion {
     this.push('hipZ', -0.35 * kick)
   }
   reload(s: number) {
-    this.play(Array.from({ length: max(1, Math.round(s / FILL_BEAT_S)) }, (_, i) => ({ s: FILL_BEAT_S, k: 17, pose: FILLS[i % 2] })))
+    this.play((this.fills = Array.from({ length: max(1, Math.round(s / FILL_BEAT_S)) }, (_, i) => ({ s: FILL_BEAT_S, k: 17, pose: FILLS[i % 2] }))))
+  }
+  /** And no more of it. */
+  stopReload() {
+    if (this.beats === this.fills) this.stop()
   }
   /** Something to be eaten (`isSwallowed`) or put on themselves, for so long (s). */
   use(s: number, isSwallowed: boolean) {
