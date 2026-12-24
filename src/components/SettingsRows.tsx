@@ -51,8 +51,8 @@ export function SettingsChoice<K extends string>({ name, options, disabled, valu
 export function SettingsSelect<K extends string>({ name, options, value, onChange }: { name: string; options: readonly { key: K; name: string }[]; value: K; onChange: (value: K) => void }) {
   return (
     <SettingsRow name={name}>
-      {/* (Its keys are the list's own, not the panel's.) */}
-      <span role="group" aria-label={name} onKeyDown={(e) => e.stopPropagation()} className="shrink-0">
+      {/* (The arrows are the list's own, not the panel's.) */}
+      <span role="group" aria-label={name} onKeyDown={(e) => e.key.startsWith('Arrow') && e.stopPropagation()} className="shrink-0">
         <GlassSelect label={name} className="!w-44 gap-0 [&>:first-child]:sr-only" options={options.map(({ key, name }) => ({ value: key, label: name }))} value={value} onValueChange={(v) => v && onChange(v as K)} />
       </span>
     </SettingsRow>
