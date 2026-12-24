@@ -3347,7 +3347,7 @@ export class Play {
   }
   /** The place of a car the pointer is on, if it is on one, and no one is meant who stands by it. */
   private carAt(point: { x: number; y: number } | null): CarAim | null {
-    if (!point || this.room || this.meant(point, 0, MEANT_BY_CAR_PX)) return null
+    if (!point || this.room || this.meant(point, this.far ? Infinity : 0, MEANT_BY_CAR_PX)) return null
     const { o, d } = this.stage.ray(point.x, point.y)
     let best: (CarAim & { far: number }) | null = null
     for (const c of this.cars.values()) {
