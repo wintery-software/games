@@ -7,7 +7,7 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import * as z from 'zod'
 
 import { LOCALES } from '../src/i18n/locales'
-import { type EditedTips, isTip, OTHER_LOCALES, PAGE_TIPS, readTips, type SourceTip, type Said, SAID, TIP_MAX, withGrumbles } from '../src/weat/tips'
+import { type EditedTips, isTip, OTHER_LOCALES, PAGE_TIPS, readTips, type SourceTip, type Said, SAID, TIP_MAX } from '../src/weat/tips'
 import type { Run } from '../src/weat/translation'
 
 export interface TranslationEnv {
@@ -113,12 +113,12 @@ export async function translationsOf(db: D1Database, tips: EditedTips) {
 /** The lines as they are edited now, or the page's own. */
 export const tipsNow = async (db: D1Database) => {
   const row = await db.prepare('SELECT tips FROM weat_tips WHERE id = 1').first<{ tips: string }>()
-  return withGrumbles((row && readTips(JSON.parse(row.tips))) ?? PAGE_TIPS)
+  return (row && readTips(JSON.parse(row.tips))) ?? PAGE_TIPS
 }
 
 /** Forgets the translations of lines no longer there, or no longer synced. */
-export const forget = (db: D1Database) =>
-  db.prepare("DELETE FROM weat_translations WHERE text NOT IN (SELECT s.value ->> 'text' FROM weat_tips, json_each(weat_tips.tips, '$.source') s WHERE s.value ->> 'isSynced')").run()
+export const forget = (db: D1Database, { source }: EditedTips) =>
+  db.prepare('DELETE FROM weat_translations WHERE text NOT IN (SELECT value FROM json_each(?))').bind(JSON.stringify(source.filter((tip) => tip.isSynced).map((tip) => tip.text))).run()
 
 /** Translates all that wait. */
 export async function translate(env: TranslationEnv): Promise<Run> {

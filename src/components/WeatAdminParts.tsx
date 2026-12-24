@@ -221,10 +221,10 @@ export function Backs({ was, preset, onUndo, onRestore }: { was: string | null; 
     backs.length > 0 && (
       <div className="flex flex-wrap gap-2">
         {backs.map(({ name, to, Icon, onGo }) => (
-          <Button key={name} type="button" variant="secondary" size="sm" className="flex-1" onClick={onGo}>
+          <Button key={name} type="button" variant="secondary" size="sm" className="min-w-0 flex-1" onClick={onGo}>
             <Icon />
             {name}
-            <span className="font-normal text-muted-foreground tabular-nums">{to}</span>
+            {to && <span className="min-w-0 truncate font-normal text-muted-foreground tabular-nums">{to}</span>}
           </Button>
         ))}
       </div>

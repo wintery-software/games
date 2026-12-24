@@ -78,7 +78,7 @@ describe('an admin', () => {
   it('sets what a shop sells, and whether it takes all', async () => {
     const was = await economyKept(env.DB)
     expect([was.aid['sells/water'], was.aid['sells/pistol'], was.reeds['shop/takesAll']]).toEqual([1, undefined, 0])
-    expect((await call(winter, [{ place: 'aid', item: 'sells/pistol', value: 1, was: null }, { place: 'aid', item: 'sells/water', value: 0, was: 1 }, { place: 'reeds', item: 'shop/takesAll', value: 1, was: 0 }])).status).toBe(200)
+    expect((await call(winter, [{ place: 'aid', item: 'sells/pistol', value: 1, was: 0 }, { place: 'aid', item: 'sells/water', value: 0, was: 1 }, { place: 'reeds', item: 'shop/takesAll', value: 1, was: 0 }])).status).toBe(200)
     expect(log()[0].detail).toBe('联盟救护站：上架 Block 19 手枪，下架 瓶装水；Reeds Indoor Shooting Range：收购所有物品 开启')
     for (const c of [{ place: '', item: 'sells/water', value: 1, was: null }, { place: 'aid', item: 'sells/water', value: 2, was: 0 }, { place: 'aid', item: 'sells/water', value: null, was: 0 }, { place: 'aid', item: 'sells/nothing', value: 1, was: null }]) expect((await call(winter, [c])).status, JSON.stringify(c)).toBe(400)
   })

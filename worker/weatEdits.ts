@@ -10,8 +10,8 @@ import { logIf } from './adminLog'
 import { isAdmin, type AdminEnv } from './admin'
 import type { User } from './auth'
 
-/** `what`: its name in the path, the table and the messages. `of`: as it is kept, or null if it is not that. `read`: what was kept, as it holds now. `told`: what an edit changed, in words, for the log (adminLog.ts). */
-export type Edited<T> = { what: 'tips' | 'guns'; of: (v: unknown) => T | null; read?: (v: unknown) => T | null; told: (was: T | null, now: T) => string }
+/** `what`: its name in the path, the table and the messages. `of`: as it is kept, or null if it is not that. `read`: what was kept, as it holds now. `keep`: what is kept of it, if not all. `told`: what an edit changed, in words, for the log (adminLog.ts). */
+export type Edited<T> = { what: 'tips' | 'guns'; of: (v: unknown) => T | null; read?: (v: unknown) => T | null; keep?: (v: T) => unknown; told: (was: T | null, now: T) => string }
 
 export async function readEdited<T>(db: D1Database, { what, read }: Edited<T>): Promise<{ value: T | null; version: number }> {
   const row = await db.prepare(`SELECT ${what} AS value, version FROM weat_${what} WHERE id = 1`).first<{ value: string; version: number }>()
@@ -22,7 +22,7 @@ export async function readEdited<T>(db: D1Database, { what, read }: Edited<T>): 
 
 /** The answer to `request`, or null if it is not about this. `onKept`: once an edit is kept. */
 export async function handleEdited<T>(request: Request, env: AdminEnv, user: User, edited: Edited<T>, onKept?: () => Promise<unknown>): Promise<Response | null> {
-  const { what, of, told } = edited
+  const { what, of, keep = (v) => v, told } = edited
   if (new URL(request.url).pathname !== `/api/weat/${what}`) return null
   if (request.method === 'GET') {
     const { value, version } = await readEdited(env.DB, edited)
@@ -44,7 +44,7 @@ export async function handleEdited<T>(request: Request, env: AdminEnv, user: Use
        SELECT 1, ?1, 1, ?3, ?4 WHERE ?2 = 0 OR EXISTS (SELECT 1 FROM weat_${what})
        ON CONFLICT (id) DO UPDATE SET ${what} = excluded.${what}, version = version + 1, edited_by = excluded.edited_by, edited_at = excluded.edited_at WHERE version = ?2
        RETURNING version`,
-    ).bind(JSON.stringify(value), body.version, user.id, at),
+    ).bind(JSON.stringify(keep(value)), body.version, user.id, at),
   ])
   const row = results[0]
   if (!row) return Response.json({ error: 'version' }, { status: 409 })

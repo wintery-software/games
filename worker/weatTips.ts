@@ -3,10 +3,10 @@
 // they were edited `grumbles`, the same for whoever mutters some of them.
 
 import { LOCALES } from '../src/i18n/locales'
-import { type EditedTips, grumblesOf, OTHER_LOCALES, PAGE_TIPS, readTips, tipsOf, toldOf, withGrumbles } from '../src/weat/tips'
+import { type EditedTips, grumblesOf, OTHER_LOCALES, PAGE_TIPS, readTips, tipEditsOf, tipsOf, toldOf } from '../src/weat/tips'
 import type { User } from './auth'
 import { handleEdited } from './weatEdits'
-import { forget, translationsOf } from './weatTranslation'
+import { forget, tipsNow, translationsOf } from './weatTranslation'
 import { type TranslatorEnv, translatorOf } from './weatTranslator'
 
 /** What was edited, in words: how many lines are new and how many gone, in each language, and how many are now synced, or no longer. */
@@ -28,15 +28,15 @@ function told(kept: EditedTips | null, now: EditedTips) {
 
 /** The lines' answer to `request`, or null if it is not theirs. */
 export async function handleWeatTips(request: Request, env: TranslatorEnv, user: User): Promise<Response | null> {
-  const answer = await handleEdited(request, env, user, { what: 'tips', of: tipsOf, read: readTips, told }, async () => {
-    await forget(env.DB)
+  const answer = await handleEdited(request, env, user, { what: 'tips', of: tipsOf, read: readTips, keep: tipEditsOf, told }, async () => {
+    await forget(env.DB, await tipsNow(env.DB))
     // (Whatever is new waits for the next time, which there is from now on.)
     await translatorOf(env).schedule()
   })
   if (!answer || request.method !== 'GET') return answer
   const edited = (await answer.json()) as { tips: EditedTips | null; version: number; canEdit: boolean }
   const tips = edited.tips ?? PAGE_TIPS
-  const { said } = await translationsOf(env.DB, withGrumbles(tips))
+  const { said } = await translationsOf(env.DB, tips)
   const saidOf = (text: string) => said.get(text)
   return Response.json({ ...edited, told: toldOf(tips, saidOf), ...(edited.tips && { grumbles: grumblesOf(tips, saidOf) }) })
 }
