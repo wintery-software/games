@@ -278,7 +278,8 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
       ref={box}
       role="presentation"
       className={`relative grid touch-none place-items-center select-none ${isZoned ? 'pointer-events-none' : ''}`}
-      style={{ width: WAYS_D, height: WAYS_D }}
+      // (The stick is touched where it is seen: in its round.)
+      style={{ width: WAYS_D, height: WAYS_D, borderRadius: style === 'stick' ? '50%' : undefined }}
       {...(isZoned ? {} : handlers)}
     >
       {isZoned &&

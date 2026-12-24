@@ -164,7 +164,9 @@ describe('the shops inside', () => {
         }
     }
     plan.walls.forEach((a, i) => fill(`wall${i}`, a))
-    plan.fixtures.flatMap(partsOf).forEach((f) => fill(f.id, f))
+    plan.fixtures.filter((f) => !f.isAround).flatMap(partsOf).forEach((f) => fill(f.id, f))
+    // (What is shut round others is the rest of its own cells, too.)
+    for (const f of plan.fixtures.filter((g) => g.isAround)) for (let x = f.x; x < f.x + f.w; x++) for (let z = f.z; z < f.z + f.d; z++) taken.set(`${x},${z}`, taken.get(`${x},${z}`) ?? f.id)
     expect(new Set(plan.fixtures.map((f) => f.id)).size).toBe(plan.fixtures.length)
     const { side, at: from, w } = plan.door
     const start = { north: [from, 0], south: [from, plan.d - 1], west: [0, from], east: [plan.w - 1, from] }[side]

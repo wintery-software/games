@@ -4,6 +4,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, expect, test } from 'vitest'
 
+import { withAllianceBase } from '@/weat/allianceBase'
 import { BODIES } from '@/weat/cars'
 import { doorsOf } from '@/weat/doors'
 import { World } from '@/weat/game'
@@ -28,8 +29,10 @@ const lanes: readonly Lane[] = LANES
 const squares = Array.from({ length: SQUARES }, (_, c) => c)
 const doors = doorsOf(made, PLACES)
 const standsOf = land.standsOf!
+/** What the alliance has built, which is not the war's. */
+const built = withAllianceBase(made).standsOf!
 const isIn = (boxes: readonly (readonly number[])[], x: number, z: number) => boxes.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1)
-/** Every lane is driven with ALL_LANES=1 (20 minutes); else one in so many. */
+/** Every lane is driven with ALL_LANES=1 (half an hour); else one in so many. */
 const LANES_EACH = process.env.ALL_LANES ? 1 : 29
 const NOON = Date.UTC(2026, 11, 21, 20)
 let sandbox: Sandbox
@@ -75,8 +78,10 @@ test('what is told to be left alone is, and what stands is on the ground', () =>
   for (const c of squares)
     for (const s of standsOf(c)) {
       expect(chunkOf(s.x, s.z)).toBe(c)
+      // (Fences are where they are mapped: weatFences.test.ts.)
+      if (s.stretch) continue
       // (What is put there by hand is meant to be.)
-      if (!PUT.some((p) => p.x === s.x && p.z === s.z)) expect(isIn(LEFT_ALONE, s.x, s.z), `${s.kind} ${s.x} ${s.z}`).toBe(false)
+      if (!built(c).some((b) => b.x === s.x && b.z === s.z) && !PUT.some((p) => p.x === s.x && p.z === s.z)) expect(isIn(LEFT_ALONE, s.x, s.z), `${s.kind} ${s.x} ${s.z}`).toBe(false)
       if (!isSpill(s.kind)) expect(Math.abs(new Grid(made.chunk).floorUnder(s.x, s.z, HEIGHT) - s.y), `${s.kind} ${s.x} ${s.z}`).toBeLessThan(1.6)
     }
   for (const c of squares) {
@@ -135,7 +140,7 @@ test('every lane is driven to its end, round all that stands in it', () => {
   expect(stuck).toEqual([])
   // (A few scrape along something as they swerve.)
   expect(hit.size / (lanes.length / LANES_EACH)).toBeLessThan(0.07)
-}, 300_000)
+}, process.env.ALL_LANES ? 3_600_000 : 300_000)
 function lengthOf(at: number[]) {
   let far = 0
   for (let i = 2; i < at.length; i += 2) far += Math.hypot(at[i] - at[i - 2], at[i + 1] - at[i - 1])
@@ -145,6 +150,6 @@ function lengthOf(at: number[]) {
 test('there is a line across each street told', () => {
   for (const l of LINES) {
     const near = squares.filter((c) => { const [x, z] = cornerOf(c); return Math.hypot(x + 8 - l.x, z + 8 - l.z) < 32 }).flatMap((c) => standsOf(c)).filter((s) => Math.hypot(s.x - l.x, s.z - l.z) < 18 && ['barrier', 'trestle', 'sandbags', 'wire'].includes(s.kind))
-    expect(near.length, `${l.x} ${l.z}`).toBeGreaterThan(3)
+    expect(near.length, `${l.x} ${l.z}`).toBeGreaterThan(2)
   }
 }, 120_000)

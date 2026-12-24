@@ -337,7 +337,7 @@ describe('fighting', () => {
         expect(p).toMatchObject({ fellAt: null, coins: 0 })
         const gone = w.drain().all.news.filter((n) => n.t === 'dropGone')
         expect(gone).toHaveLength(4)
-        expect(gone.some((n) => n.isTaken)).toBe(false)
+        expect(gone.some((n) => n.by)).toBe(false)
       })
       test('over a restart, with no one in the world', () => {
         const w = at()
@@ -498,8 +498,7 @@ describe('what is carried', () => {
     const [d] = w.drops.values()
     run(w, 4)
     expect(p.pack[0]).toBeNull()
-    p.x += 3
-    run(w, 1)
+    // (A step to it is enough.)
     Object.assign(p, { x: d.x, z: d.z })
     run(w, 1)
     expect(p.pack[0]?.kind).toBe('knife')

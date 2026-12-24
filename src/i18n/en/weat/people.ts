@@ -11,7 +11,7 @@ export default {
     emptyHanded: 'Empty-Handed',
   },
   gender: { title: 'Choose Your Character', text: 'Gender can later be changed only by surgery', gender: 'Gender', female: 'Female', male: 'Male', enter: 'Enter', done: 'Gender-affirming surgery complete' },
-  folk: { staff: 'Shop Clerk', driver: 'Driver' },
+  folk: { staff: 'Shop Clerk', driver: 'Driver', guard: 'Alliance Guard' },
   staff: { putAway: 'Put your gun away, now', thanks: 'Thank you', getOut: 'Get out, now' },
   team: {
     title: 'Team',

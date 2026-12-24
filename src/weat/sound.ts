@@ -36,6 +36,9 @@ const BIRD_GAIN: Record<Bird, number> = { crow: 0.1, pigeon: 0.18, 'collared-dov
 /** A car's horn by where it was made, pressed for a moment and held. */
 const horn = (make: Make, how: 'short' | 'long'): Way => ({ file: `vehicles/horn-${make}-${how}`, gain: 0.2, heard: 44 })
 
+/** Those named for more than the moment they are of. */
+const OPENING_FILES: Record<string, string> = { repair: 'lamp-repair', power: 'power-return' }
+
 export const WAYS: Record<Sound, Way> = {
   ...each('step', GROUNDS, (g) => ({ file: stepOf(g), gain: STEP_GAIN[g], heard: 6 })),
   // (Running, a foot falls harder, and is off again sooner.)
@@ -70,6 +73,8 @@ export const WAYS: Record<Sound, Way> = {
   // (A robot struck, by the same.)
   'strike-metal': { file: 'melee/blunt-hit-metal', gain: 0.5, heard: 18 },
   'strike-blade-metal': { file: 'melee/blade-hit-metal', gain: 0.36, heard: 18 },
+  // (The opening's: opening.ts has when.)
+  ...each('opening', ['escape', 'blackout', 'repair', 'power', 'typing', 'ranks'], (what) => ({ file: `opening/${OPENING_FILES[what] ?? what}`, gain: 0.5, heard: 60, stray: 0 })),
   // (What is heard of the robots, as robotVoices.ts has it: under the player's own weapons, and never a din.)
   'robot-idle': { file: 'robots/idle', gain: 0.16, heard: 18 },
   'robot-alert': { file: 'robots/alert', gain: 0.28, heard: 20 },
@@ -110,10 +115,10 @@ export const WAYS: Record<Sound, Way> = {
   'gun-shotgun': { file: 'guns/shotgun-shot', gain: 0.65, heard: 70, stray: 0.009 },
   'gun-huntingRifle': { file: 'guns/hunting-rifle-shot', gain: 0.65, heard: 80, stray: 0.009 },
   'gun-t3x': { file: 'guns/t3x-shot', gain: 0.62, heard: 80, stray: 0.009 },
-  'gun-ar15': { file: 'guns/ar15-shot', gain: 0.55, heard: 72, stray: 0.009 },
-  'gun-ddm4': { file: 'guns/ddm4-shot', gain: 0.55, heard: 72, stray: 0.009 },
-  'gun-ak47': { file: 'guns/ak47-shot', gain: 0.62, heard: 76, stray: 0.009 },
-  'gun-mcx': { file: 'guns/mcx-shot', gain: 0.4, heard: 40, stray: 0.009 },
+  'gun-ar15': { file: 'guns/ar15-shot', gain: 0.42, heard: 72, stray: 0.009 },
+  'gun-ddm4': { file: 'guns/ddm4-shot', gain: 0.42, heard: 72, stray: 0.009 },
+  'gun-ak47': { file: 'guns/ak47-shot', gain: 0.48, heard: 76, stray: 0.009 },
+  'gun-mcx': { file: 'guns/mcx-shot', gain: 0.31, heard: 40, stray: 0.009 },
   'gun-mp5': { file: 'guns/mp5-shot', gain: 0.37, heard: 50, stray: 0.009 },
   'gun-p320': { file: 'guns/p320-shot', gain: 0.5, heard: 60, stray: 0.009 },
   'gun-pdp': { file: 'guns/pdp-shot', gain: 0.5, heard: 60, stray: 0.009 },
@@ -121,7 +126,7 @@ export const WAYS: Record<Sound, Way> = {
   'gun-staccato': { file: 'guns/staccato-shot', gain: 0.48, heard: 60, stray: 0.009 },
   'gun-vector': { file: 'guns/vector-shot', gain: 0.33, heard: 55, stray: 0.009 },
   'gun-sr25': { file: 'guns/sr25-shot', gain: 0.6, heard: 78, stray: 0.009 },
-  'gun-m14': { file: 'guns/m14-shot', gain: 0.62, heard: 80, stray: 0.009 },
+  'gun-m14': { file: 'guns/m14-shot', gain: 0.48, heard: 80, stray: 0.009 },
   'gun-svd': { file: 'guns/svd-shot', gain: 0.62, heard: 80, stray: 0.009 },
   'gun-axmc': { file: 'guns/axmc-shot', gain: 0.7, heard: 90, stray: 0.009 },
   'gun-m82': { file: 'guns/m82-shot', gain: 0.8, heard: 100, stray: 0.009 },
@@ -175,6 +180,9 @@ export const LOOPS: Record<Looping, { file: string; gain: number; turnS: number 
   propeller: { file: 'machines/propeller-loop', gain: 0.35, turnS: 0.3 },
   lift: { file: 'buildings/elevator-ride-loop', gain: 0.3, turnS: 0.12 },
   fire: { file: 'ambience/fire-loop', gain: 0.24, turnS: 0.5 },
+  servers: { file: 'opening/server-hall-loop', gain: 0.3, turnS: 0.6 },
+  march: { file: 'opening/machine-march-loop', gain: 0.3, turnS: 0.6 },
+  computers: { file: 'opening/cellar-loop', gain: 0.22, turnS: 0.6 },
   roll: { file: 'vehicles/roll-road-loop', gain: 0.11, turnS: 0.15 },
   rollRough: { file: 'vehicles/roll-rough-loop', gain: 0.16, turnS: 0.15 },
   skid: { file: 'vehicles/skid-road-loop', gain: 0.26, turnS: 0.06 },
@@ -193,7 +201,7 @@ const HEARD_MIN = 0.02
 /** Of a gun's shots, each is heard, the fastest's too (ms). */
 const SHOT_APART_MS = 30
 /** Each thing picked up is heard. Those of a heap picked up at once come one just after another: how far apart (ms), nearer once so many (ms) are still to come, so that a heap does not go on; and how loud, while the one before still sounds (ms), so that many are no louder than one. */
-const PICKUPS = { apartMs: 60, nearMs: 35, longMs: 450, soundMs: 110, gain: 0.7 }
+const PICKUPS = { apartMs: 60, nearMs: 45, longMs: 450, soundMs: 110, gain: 0.7 }
 /** Above this it is softened (Hz): no sharp highs. */
 const SOFT_HZ = 4500
 
@@ -226,9 +234,11 @@ const cutAfter = (last: number | undefined, n: number) => (n < 2 ? 0 : last !== 
 const STRAY = 0.03
 /** When the last thing picked up is heard (ms). */
 let pickupAt = -Infinity
+/** When a thing picked up `now` is heard, the last one at `last` (ms): it sets out for who has it just then, too (play.ts). */
+export const nextPickup = (last: number, now: number) => Math.max(now, last + (last - now > PICKUPS.longMs ? PICKUPS.nearMs : PICKUPS.apartMs))
 /** For a thing picked up now: how long until it is heard (ms), and how loud (0 to 1). */
 export function pickupIn(now: number) {
-  const at = Math.max(now, pickupAt + (pickupAt - now > PICKUPS.longMs ? PICKUPS.nearMs : PICKUPS.apartMs))
+  const at = nextPickup(pickupAt, now)
   const k = at - pickupAt < PICKUPS.soundMs ? PICKUPS.gain : 1
   pickupAt = at
   return { lateMs: at - now, k }

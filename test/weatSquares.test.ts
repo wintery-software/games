@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { CAMERAS } from '@/shared/settings'
 import { COMPASS, compassSquares, rimSquares } from '@/weat/compass'
 import { arrowSquares, HOME, PIN, SIGNS, SKULL, ROBOT } from '@/weat/mapSigns'
 import { inkOf } from '@/weat/pixels'
@@ -23,6 +24,13 @@ describe('what is drawn in squares on and round the small map', () => {
     for (const [kind, rows] of Object.entries(SIGNS)) {
       expectPicture(rows)
       expect([rows.length, rows[0].length], kind).toEqual([7, 7])
+    }
+  })
+  it('has the compass tell what the camera keeps straight up, each otherwise, whatever way the needle points', () => {
+    for (const turn of TURNS) {
+      const all = CAMERAS.map((camera) => compassSquares(turn, camera))
+      all.forEach(expectPicture)
+      expect(new Set(all.map((rows) => rows.slice(3, 9).join('\n'))).size).toBe(CAMERAS.length)
     }
   })
   it('keeps the letter of the compass where it is, and turns the needle: its red end to the north', () => {

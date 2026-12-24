@@ -39,9 +39,10 @@ const INWARD: Record<Side, [x: number, z: number]> = { north: [0, 1], east: [-1,
  * name of an act (roomActs.ts) and of its panel (components/WeatRoom.tsx); `name`: what the button and the panel call it, `place`: or the place whose door it is (say.ts `thingName`).
  * `giver`: whoever is there, by what they are called, may be talked to: they give out errands and work (errands.ts, work.ts).
  * `isLow`: a shot, and a look, goes over it (sight.ts).
+ * `isAround`: it is shut round others, which stand in its own cells.
  * `parts`: what it is made of, where it is several pieces used as one (`wholeOf`); it stands where they do, not between them.
  */
-export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: Key; place?: string; does?: string; giver?: Key; engineer?: GoalId; isFlat?: boolean; isLow?: boolean; parts?: readonly Fixture[] }
+export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: Key; place?: string; does?: string; giver?: Key; engineer?: GoalId; isFlat?: boolean; isLow?: boolean; isAround?: boolean; parts?: readonly Fixture[] }
 
 /** `joins`: the zones to the north or west of it, and to the south or east; `signs`: what is over it, on its face to each. */
 export type Swing = Area & { id: string; joins: readonly [RoomZoneId, RoomZoneId]; signs?: readonly [string, string] }

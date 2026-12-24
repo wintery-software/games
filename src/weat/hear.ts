@@ -19,14 +19,14 @@ export type Ground = Stuff | 'dry' | 'gravel' | 'asphalt' | 'wet' | 'snow' | 'wa
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'strike-metal' | 'strike-blade-metal' | RobotSound | 'pick' | 'coins' | 'trade' | 'level' | 'press' | 'search' | 'eat' | 'drink' | 'treat' | 'gun-empty' | `act-${GunAct}` | 'clip-ping' | 'case-eject' | `case-${Fell}` | `shell-${Exclude<Fell, 'water'>}` | 'bullet-pass' | 'bullet-ricochet' | `impact-${Struck | 'body'}` | `horn-${Make}` | `horn-${Make}-long` | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | `engine-start-${Make}` | 'engine-stop' | 'tyre-burst' | `car-${'glass-crack' | 'glass-break' | 'hit' | 'crash-light' | 'crash-heavy' | 'door-open' | 'door-shut' | 'no-fuel'}` | 'ram' | 'ram-metal' | `taxi-${'lock' | 'reverse' | 'rest' | 'destroyed'}` | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
+export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'strike-metal' | 'strike-blade-metal' | RobotSound | 'pick' | 'coins' | 'trade' | 'level' | 'press' | 'search' | 'eat' | 'drink' | 'treat' | 'gun-empty' | `act-${GunAct}` | 'clip-ping' | 'case-eject' | `case-${Fell}` | `shell-${Exclude<Fell, 'water'>}` | 'bullet-pass' | 'bullet-ricochet' | `impact-${Struck | 'body'}` | `horn-${Make}` | `horn-${Make}-long` | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | `engine-start-${Make}` | 'engine-stop' | 'tyre-burst' | `car-${'glass-crack' | 'glass-break' | 'hit' | 'crash-light' | 'crash-heavy' | 'door-open' | 'door-shut' | 'no-fuel'}` | 'ram' | 'ram-metal' | `taxi-${'lock' | 'reverse' | 'rest' | 'destroyed'}` | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}` | `opening-${'escape' | 'blackout' | 'repair' | 'power' | 'typing' | 'ranks'}`
 /** What goes on piece by piece, for as long as what makes it does (sound.ts, ROWS). */
 export type Rowing = RobotGoing | 'taxi-charge'
 /** What goes on all the time, each from 0 (not heard) to 1. */
-export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number; /** The lift one rides. */ lift: number; /** The fire nearest. */ fire: number; /** Where it comes from, of what does not come from all round. */ from?: From }
+export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number; /** The lift one rides. */ lift: number; /** The fire nearest. */ fire: number; /** The opening's: the hall of the machines, the robots in the street, the old computers. */ servers: number; march: number; computers: number; /** Where it comes from, of what does not come from all round. */ from?: From }
 type From = Partial<Record<'water' | 'wheels' | 'propeller' | 'fire', Place>>
 type FromThere = { k: number; at?: Place }
-export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0, shower: 0, lift: 0, fire: 0 }
+export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0, shower: 0, lift: 0, fire: 0, servers: 0, march: 0, computers: 0 }
 
 type Walking = Place & { stride: number }
 type MachineNear = Place & { far: number; goingS: number; pieces: readonly Piece[] }
@@ -173,13 +173,13 @@ export class Ears {
     }
     const there = { water: waterNear(grid, me), wheels: near('wheel'), propeller: near('propeller'), fire: air.fire ?? { k: 0 } }
     this.around({
+      ...SILENT,
       rain: air.rain,
       wind: this.windS > 0 ? Math.min(1, air.windV / WIND_V) * 0.8 + air.storm * 0.2 : 0,
       water: there.water.k,
       wheels: there.wheels.k,
       propeller: there.propeller.k,
       shower: air.shower ?? 0,
-      lift: 0,
       fire: there.fire.k,
       from: Object.fromEntries(Object.entries(there).filter(([, t]) => t.at).map(([name, t]) => [name, t.at])),
     })
