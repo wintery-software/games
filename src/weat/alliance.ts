@@ -11,7 +11,7 @@ import { said, type Said } from '../i18n/keys'
 import { type AllianceItem, type Economy, EVERYWHERE, valueOf } from './economy'
 import type { Errand } from './errands'
 import { dateAt } from './sun'
-import { type ZoneId, zoneOf } from './zones'
+import { ZONE_IDS, type ZoneId, zoneOf } from './zones'
 
 /** Each goal, and how many stages it has. */
 export const GOALS = { power: 5, comms: 4, network: 4, training: 5 } as const
@@ -39,13 +39,15 @@ export function stageAt(goal: GoalId, points: number, stages: readonly number[] 
 }
 
 /** The zones each stage of power lights, those about where players come in first. */
-export const POWERED: readonly (readonly ZoneId[])[] = [
-  ['gateway', 'crossroads'],
-  ['highline', 'station', 'police'],
-  ['martin', 'reed'],
-  ['saintJames', 'plaza', 'university'],
-  ['airport', 'central', 'duane', 'bayshore'],
-]
+export const POWERED: readonly (readonly ZoneId[])[] = (
+  [
+    ['gateway', 'crossroads'],
+    ['highline', 'station', 'police'],
+    ['martin', 'reed', 'scott', 'benton', 'winchester'],
+    ['saintJames', 'plaza', 'university', 'saratoga', 'kiely', 'bowers', 'pruneridge', 'stevensCreek'],
+    ['airport', 'central', 'duane', 'bayshore', 'lawrence', 'lochinvar', 'oakmead', 'arques', 'montague', 'trimble', 'agnew', 'tasman', 'missionCollege', 'greatAmerica', 'patrickHenry'],
+  ] satisfies ZoneId[][]
+).map((stage: ZoneId[]) => stage.filter((id) => ZONE_IDS.includes(id)))
 export const poweredAt = (stage: number): ReadonlySet<ZoneId> => new Set(POWERED.slice(0, stage).flat())
 
 /** How far off what is said near by is heard with no links at all (m); and with so many stages of them. */
