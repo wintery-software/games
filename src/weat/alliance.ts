@@ -1,4 +1,4 @@
-// What the alliance asks of everyone together (the user, 2026-12-24): to bring back the power, the links and the network, and to
+// What the alliance asks of everyone together (the user, 2026-12-24): to bring back the power, the links (what telephones go by) and the network (the internet), and to
 // train an open model to stand against The Creator. Four engineers give out the errands of it (errands.ts), which bring in no
 // coins but points for their goal; a goal has stages, each of so many points from all players together. How many, and
 // how many a player may add in a day, is in the database with the economy's numbers (economy.ts); so is what each has
