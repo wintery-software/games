@@ -77,7 +77,9 @@ describe('any recording', () => {
   })
   test("tells how fast an engine in it turns, near what is told; and nothing of what has no pitch", () => {
     expect(hzOf(tone(4, 33), RATE, 28)).toBeCloseTo(33, 0)
-    expect(hzOf(tone(4, 28.3), RATE, 28)).toBe(28)
+    expect(hzOf(tone(4, 28.05), RATE, 28)).toBe(28)
+    // (A little off is told too, or two of one engine beat against each other.)
+    expect(hzOf(tone(4, 28.5), RATE, 28)).toBeCloseTo(28.5, 1)
     expect(hzOf(noise(4), RATE, 28)).toBeNull()
   })
 })

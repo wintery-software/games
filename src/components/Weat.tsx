@@ -88,7 +88,7 @@ import { OPENING_KEY } from '@/weat/opening'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setRows, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setLevels, setRows, setVolume, slowSounds } from '@/weat/sound'
 import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
@@ -202,6 +202,7 @@ function Game() {
   const [settings] = useSettings()
   const volume = settings.effects ? settings.effectsVolume : 0
   useEffect(() => setVolume(volume), [volume])
+  useEffect(() => setLevels(settings.soundVolumes), [settings.soundVolumes])
   const box = useRef<HTMLDivElement>(null)
   const clear = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -295,20 +296,16 @@ function Game() {
         said: (text) => notify(text),
         chat: hearChat,
         ear: hearFrom,
-        sound: (...heard) => {
-          if (settingsNow().effects) playSound(...heard)
-        },
-        mutter: (who, how) => {
-          if (settingsNow().effects) mutter(who, how)
-        },
+        sound: playSound,
+        mutter,
         hush: hushMutter,
         acoustics: setAcoustics,
-        around: (a) => setAround(settingsNow().effects ? a : SILENT),
+        around: setAround,
         say: (words) => {
           if (settingsNow().effects) say(words)
         },
-        cars: (now) => setCars(settingsNow().effects ? now : []),
-        rows: (now) => setRows(settingsNow().effects ? now : []),
+        cars: setCars,
+        rows: setRows,
         using: setUsed,
         moved: (isDark, { inMs = 0, isBack = false } = {}) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
@@ -401,7 +398,7 @@ function Game() {
   useEffect(() => {
     const pressed = ({ target }: MouseEvent) => {
       const on = target instanceof Element && target.closest(PRESSED_KINDS)
-      if (on && !on.closest('[data-held], [aria-disabled="true"], [data-disabled]') && settingsNow().effects) playSound('press', null)
+      if (on && !on.closest('[data-held], [aria-disabled="true"], [data-disabled]')) playSound('press', null)
     }
     document.addEventListener('click', pressed, true)
     return () => document.removeEventListener('click', pressed, true)

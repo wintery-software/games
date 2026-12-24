@@ -1,10 +1,11 @@
 // The files of Weat's sounds: all of them, by name, are in public/assets/sounds, and sounds.json there says of each what
 // it is and how many takes there are of it. A file is replaced by another of the same name and nothing else: how long it
 // is, how loud, where it goes round and how fast an engine in it turns is found in the file itself (take.ts).
-// sound.ts plays them.
+// Decoded they take many times the room the files do: only so much of them is kept at once, and what has not been heard
+// for the longest gives way (it is decoded again as it is wanted). audio/ plays them.
 
 import { bytes } from '@/layouts/files'
-import { boundsOf, hzOf, levelOf, loopOf } from './take'
+import { boundsOf, hzOf, levelOf, loopOf, restOf } from './take'
 
 const HOME = '/assets/sounds/'
 /** What sounds.json has of one that the page goes by. `variants`: how many takes, if more than one; `seconds`: how long; `level`: how loud what stands there was when its place in the world was given (sound.ts): another is played as loud; `hz`: of an engine, how often it fires. */
@@ -13,15 +14,45 @@ export type List = { sounds: Record<string, Entry> }
 /** The files of one, by the list. */
 export const filesOf = (id: string, { variants = 1 }: Pick<Entry, 'variants'>) => (variants > 1 ? Array.from({ length: variants }, (_, i) => `${id}-${i + 1}.mp3`) : [`${id}.mp3`])
 
-/** One decoded: its takes, each from where it is heard (s); how much louder to play it than what was there; how long the longest is (s); and how often an engine fires in it. */
-export type Recording = { takes: { buffer: AudioBuffer; from: number; s: number }[]; k: number; s: number; hz?: number }
+/** One decoded: its takes, each from where it is heard (s), and how loud what is still to come of it is (take.ts, restOf; none of what goes round); how much louder to play it than what was there; how long the longest is (s); and how often an engine fires in it. */
+export type Recording = { takes: { buffer: AudioBuffer; from: number; s: number; rest?: Float32Array }[]; k: number; s: number; hz?: number }
 
-const kept = new Map<string, Recording>()
+/** So much is kept decoded, and no more (bytes): a phone's page that takes too much is put away. */
+const KEPT_MOST = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 40 : 128) * 2 ** 20
+/** Before any is wanted, it is filled so far (a share): there is room for what goes round. */
+const AHEAD_SHARE = 0.75
+/** What was loaded before it was wanted, for it matters most, is kept as if it had been wanted so much later (ms). */
+const AHEAD_KEEPS_MS = 600_000
+/** `at`: when it was last wanted (ms). */
+type Kept = { recording: Recording; bytes: number; at: number }
+const kept = new Map<string, Kept>()
+let keptBytes = 0
+/** How long each is that has been here, though it has given way since (s). */
+const seconds = new Map<string, number>()
 const asked = new Map<string, Promise<Recording | null>>()
 /** What is ready of it now. */
-export const recordingOf = (id: string) => kept.get(id)
-/** How long one is heard (s); none, while it is not there. */
-export const secondsOf = (id: string) => kept.get(id)?.s ?? 0
+export function recordingOf(id: string) {
+  const is = kept.get(id)
+  if (is) is.at = Math.max(is.at, performance.now())
+  return is?.recording
+}
+/** How long one is heard (s); none, while it has not been here. */
+export const secondsOf = (id: string) => seconds.get(id) ?? 0
+export const keptNow = () => ({ files: kept.size, bytes: keptBytes, most: KEPT_MOST })
+function keep(id: string, recording: Recording) {
+  const bytes = recording.takes.reduce((sum, { buffer }) => sum + buffer.length * buffer.numberOfChannels * 4, 0)
+  kept.set(id, { recording, bytes, at: performance.now() })
+  seconds.set(id, recording.s)
+  keptBytes += bytes
+  // (What is heard of it just now goes on: whoever plays it holds it.)
+  for (const [old, { bytes }] of [...kept].sort(([, a], [, b]) => a.at - b.at)) {
+    if (keptBytes <= KEPT_MOST) break
+    if (old === id) continue
+    kept.delete(old)
+    asked.delete(old)
+    keptBytes -= bytes
+  }
+}
 
 let list: Promise<List> | null = null
 const listed = () => {
@@ -66,7 +97,7 @@ function made(c: AudioContext, entry: Entry, decoded: AudioBuffer[]): Recording 
     const all = mono(buffer)
     const [from, to] = boundsOf(all, rate)
     if (to - from < 2) return []
-    if (!entry.loop) return levels.push(levelOf(all.subarray(from, to), rate)), [{ buffer, from: from / rate, s: (to - from) / rate }]
+    if (!entry.loop) return levels.push(levelOf(all.subarray(from, to), rate)), [{ buffer, from: from / rate, s: (to - from) / rate, rest: restOf(all.subarray(from, to), rate) }]
     const { loop } = loopOf(all.subarray(from, to), rate)
     levels.push(levelOf(loop, rate, true))
     if (entry.hz) hz = hzOf(loop, rate, entry.hz) ?? entry.hz
@@ -90,7 +121,7 @@ export function load(c: AudioContext, id: string) {
         // (Of its takes, those that are there.)
         const all = await Promise.all(filesOf(id, entry).map((f) => fetched(f).then((b) => c.decodeAudioData(b)).catch(() => null)))
         const recording = made(c, entry, all.filter((b) => !!b))
-        if (recording) kept.set(id, recording)
+        if (recording) keep(id, recording)
         return recording
       })
       .catch(() => null)
@@ -98,6 +129,16 @@ export function load(c: AudioContext, id: string) {
     asked.set(id, is)
   }
   return is
+}
+/** Before any is wanted: them, in this order, one after another, until there is so much; `isWanted`: whether they still are. */
+export async function loadAhead(c: AudioContext, ids: Iterable<string>, isWanted: () => boolean) {
+  for (const id of new Set(ids)) {
+    if (!isWanted() || c.state === 'closed' || keptBytes > KEPT_MOST * AHEAD_SHARE) return
+    if (kept.has(id)) continue
+    await load(c, id)
+    const is = kept.get(id)
+    if (is) is.at += AHEAD_KEEPS_MS
+  }
 }
 /** Fetches them, that they are at hand once there is sound to play. */
 export const fetchAll = (ids: Iterable<string>) =>

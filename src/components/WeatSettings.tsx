@@ -1,14 +1,14 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { ComputerIcon, CopyrightIcon, GameController03Icon, MapsIcon, PlayCircleIcon } from '@hugeicons/core-free-icons'
+import { ComputerIcon, CopyrightIcon, GameController03Icon, MapsIcon, PlayCircleIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
 import { fpsNow } from '@/components/reportFacts'
 import type { SettingsSection } from '@/components/SettingsPanel'
-import { SettingsChoice, SettingsGroup, SettingsSelect, SettingsSwitch } from '@/components/SettingsRows'
+import { SettingsChoice, SettingsGroup, SettingsSelect, SettingsSlider, SettingsSwitch } from '@/components/SettingsRows'
 import { useSettings } from '@/components/useSettings'
 import { MapSources, SoundSources } from '@/components/WeatSources'
 import { t } from '@/i18n'
-import { CAMERAS, type Shadows, SHADOWS, type Sharpness, SHARPNESSES, USE_BY, type UseBy } from '@/shared/settings'
+import { CAMERAS, type Shadows, SHADOWS, type Sharpness, SHARPNESSES, SOUND_KINDS, USE_BY, type UseBy } from '@/shared/settings'
 import type { Play } from '@/weat/play'
 import type { PictureQuality } from '@/weat/autoPicture'
 import { CORNER, LABEL } from '@/weat/style'
@@ -26,6 +26,7 @@ type Named = Sharpness | Shadows | UseBy
 
 /** Weat's own settings, by kind. `picture`: how finely the world is drawn now; `pad`: how the pad's ways are held, where there is a pad; `lessons`: how it is played. */
 export const weatSettings = ({ picture, pad, lessons }: { picture: PictureQuality; pad?: ReactNode; lessons: ReactNode }): SettingsSection[] => [
+  { key: 'sound', name: t('shared.settings.sound'), icon: VolumeHighIcon, content: <SoundVolumes /> },
   { key: 'display', name: t('weat.settings.display'), icon: ComputerIcon, content: <Display picture={picture} /> },
   {
     key: 'control',
@@ -60,6 +61,17 @@ function Display({ picture }: { picture: PictureQuality }) {
         ))}
       </SettingsGroup>
     </div>
+  )
+}
+/** How loud each kind is beside the others. */
+function SoundVolumes() {
+  const [{ soundVolumes }, change] = useSettings()
+  return (
+    <SettingsGroup name={t('weat.settings.soundVolumes')}>
+      {SOUND_KINDS.map((kind) => (
+        <SettingsSlider key={kind} name={t(`weat.soundKind.${kind}`)} value={soundVolumes[kind]} onChange={(v) => change({ soundVolumes: { ...soundVolumes, [kind]: v } })} />
+      ))}
+    </SettingsGroup>
   )
 }
 function Playing() {

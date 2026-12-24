@@ -22,6 +22,7 @@ export default {
   admin: '管理员后台',
   map: '地图数据',
   landFile: '本地图文件 {n}（ODbL）',
+  soundVolumes: '分类音量',
   sounds: '声音来源',
   soundFile: '{title}，{author}（{licence}，经剪辑）',
 } as const

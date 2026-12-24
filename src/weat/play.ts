@@ -2337,7 +2337,7 @@ export class Play {
     this.stage.effects.wound(n.x, n.y, n.z, n.damage)
     // (From over their name.)
     this.losses.push({ x: n.x, y: n.y + PLAYER_H + 0.75, z: n.z, s: 0, word: this.word(LOSS, `-${n.damage}`), lastsS: LOSS_S })
-    if (!this.isCatchingUp) setTimeout(() => this.sound('hurt', n.x, n.y, n.z), HURT_LATE_MS)
+    this.sound('hurt', n.x, n.y, n.z, 1, undefined, undefined, HURT_LATE_MS / 1000)
     const p = this.players.get(n.id)
     // (Struck by a player: as a robot is.)
     if (n.by) this.landed(n.by, n, false)
@@ -2452,7 +2452,7 @@ export class Play {
     const { effects } = this.stage
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'car-hit', x, y, z)
-    if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y, c.z, 1, `${c.id}`, c), setTimeout(() => this.sound('car-door-shut', c.x, c.y, c.z, 1, `${c.id}`, c), DOOR_SHUTS_MS)
+    if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y, c.z, 1, `${c.id}`, c), this.sound('car-door-shut', c.x, c.y, c.z, 1, `${c.id}`, c, DOOR_SHUTS_MS / 1000)
     if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y, c.z, 1, `${c.id}`, c)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
     if (was.driver === 'machine' && harm.burnS && !was.burnS) this.sound('taxi-destroyed', c.x, c.y, c.z, 1, `${c.id}`, c)
@@ -2635,7 +2635,7 @@ export class Play {
   private bolt(x: number, y: number, z: number) {
     this.stage.sky.strike(x, y, z)
     const far = this.me ? Math.hypot(this.me.x - x, this.me.z - z) : 0
-    if (!this.isCatchingUp) setTimeout(() => this.sound('thunder', x, y, z), (far / THUNDER_V) * 1000)
+    this.sound('thunder', x, y, z, 1, undefined, undefined, far / THUNDER_V)
   }
 
   // ── The dev panel's (components/WeatDev.tsx) ──
@@ -3570,7 +3570,7 @@ export class Play {
     // (Of a gun that works by itself, faster than the page draws, each time is heard.)
     this.acts.set(n.id, { kind: n.kind, isFired: true, due: was?.isFired && sounds.cycle ? [...was.due, ...due] : due })
     this.bullets(n, { x: p.x + Math.sin(n.facing) * out, y: p.y + MUZZLE_H, z: p.z + Math.cos(n.facing) * out }, isMe)
-    if (n.isClipOut) setTimeout(() => this.me && this.sound('clip-ping', p.x, p.y, p.z, 1, n.id, p), CLIP_OUT_S * 1000)
+    if (n.isClipOut) this.sound('clip-ping', p.x, p.y, p.z, 1, n.id, p, CLIP_OUT_S)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
   }
   /** How the ground is now: how much of it is white, and how hard it rains. */
@@ -3597,15 +3597,15 @@ export class Play {
     const isBy = (r: number) => (o: { x: number; z: number }) => Math.hypot(o.x - x, o.z - z) < r
     return [this.me!, ...this.players.values(), ...this.robots.values(), ...this.dead].some(isBy(ON_BODY_R)) || [...this.cars.values()].some(isBy(ON_CAR_R))
   }
-  /** So many cases out of someone's gun: flung out, and each falling to the ground at their right. (Once out they fall, whatever becomes of who fired.) */
-  private cases(p: { x: number; y: number; z: number; facing: number }, kind: string, n: number) {
+  /** So many cases out of someone's gun: flung out, and each falling to the ground at their right. (Once out they fall, whatever becomes of who fired.) `lateS`: they come out only so soon. */
+  private cases(p: { x: number; y: number; z: number; facing: number }, kind: string, n: number, id: string, lateS: number) {
     const { cycle, hand, isShell } = gunSoundsOf(kind)!
-    if (cycle || hand) this.sound('case-eject', p.x, p.y, p.z)
+    if (cycle || hand) this.sound('case-eject', p.x, p.y, p.z, 1, id, undefined, lateS)
     const between = ([least, most]: readonly [number, number]) => least + Math.random() * (most - least)
     for (let i = 0; i < Math.min(n, CASES_MOST); i++) {
       const [r, way] = [between(FALLS_R), p.facing + (Math.random() - 0.5)]
       const at = { x: p.x - Math.cos(way) * r, y: p.y, z: p.z + Math.sin(way) * r }
-      setTimeout(() => this.me && this.sound(fellOn(groundAt(this.grid, at, this.underfoot.white, this.underfoot.rain), isShell), at.x, at.y, at.z), (between(FALLS_S) + i * 0.07) * 1000)
+      this.sound(fellOn(groundAt(this.grid, at, this.underfoot.white, this.underfoot.rain), isShell), at.x, at.y, at.z, 1, undefined, undefined, lateS + between(FALLS_S) + i * 0.07)
     }
   }
   /** The guns that are being filled, or have just been fired (`isFired`): by whose, which, and which steps are still to be heard, and when (`time`). */
@@ -3623,8 +3623,9 @@ export class Play {
       }
       while (due.length && this.time + ACTS_AHEAD_S >= due[0].at) {
         const { act, cases, k, at } = due.shift()!
-        this.sound(`act-${act}`, p.x, p.y, p.z, k, id, p, Math.max(0, at - this.time))
-        if (cases) this.cases(p, kind, cases)
+        const inS = Math.max(0, at - this.time)
+        this.sound(`act-${act}`, p.x, p.y, p.z, k, id, p, inS)
+        if (cases) this.cases(p, kind, cases, id, inS)
       }
       if (!due.length) this.acts.delete(id)
     }

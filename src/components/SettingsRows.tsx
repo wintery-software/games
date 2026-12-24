@@ -85,13 +85,14 @@ export function SettingsSlider({ name, value, onChange }: { name: string; value:
   )
 }
 
-/** How loud; at 0, off, as the other games' switches have it: switched on again there, it is as loud as it goes. */
-export function SoundSettings() {
+/** How loud; at 0, off, as the other games' switches have it: switched on again there, it is as loud as it goes. `children`: a game's own, under them. */
+export function SoundSettings({ children }: { children?: ReactNode }) {
   const [settings, change] = useSettings()
   return (
     <div>
       <SettingsSlider name={t('shared.settings.effects')} value={settings.effects ? settings.effectsVolume : 0} onChange={(v) => change({ effects: v > 0, effectsVolume: v || 100 })} />
       <SettingsSlider name={t('shared.settings.music')} value={settings.music ? settings.musicVolume : 0} onChange={(v) => change({ music: v > 0, musicVolume: v || 100 })} />
+      {children}
     </div>
   )
 }

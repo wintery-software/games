@@ -32,6 +32,17 @@ export function levelOf(x: Float32Array, rate: number, isLoop = false) {
   return most
 }
 
+/** What of one is told by itself, how loud it still becomes (s). */
+export const REST_STEP_S = 0.05
+/** How loud what is still to come of it is, from each such step on, of 1 as loud as it gets: a shot's last half second is next to nothing. */
+export function restOf(x: Float32Array, rate: number) {
+  const w = Math.round(REST_STEP_S * rate)
+  const rest = Float32Array.from({ length: Math.max(1, Math.ceil(x.length / w)) }, (_, i) => rmsOf(x, i * w, Math.min(x.length, (i + 1) * w)))
+  for (let i = rest.length - 2; i >= 0; i--) rest[i] = Math.max(rest[i], rest[i + 1])
+  const most = rest[0] || 1
+  return rest.map((v) => v / most)
+}
+
 /** Every `k` samples as one. */
 function thinned(x: Float32Array, k: number) {
   const out = new Float32Array(Math.floor(x.length / k))
@@ -92,10 +103,10 @@ export function loopOf(x: Float32Array, rate: number): { loop: Float32Array; ali
   return { loop, alike: r }
 }
 
-/** An engine's firing is looked for so far either side of what is told, and is sure from here on; and this near it, it is as told. */
+/** An engine's firing is looked for so far either side of what is told, and is sure from here on; and this near it, it is as told. (No nearer: two recordings of one engine that turn apart by a fiftieth beat against each other.) */
 const HZ_K = 1.35
 const HZ_SURE = 0.25
-const HZ_NEAR = 0.03
+const HZ_NEAR = 0.004
 /** How often what is in it repeats (Hz), near `told`; null: not clear. */
 export function hzOf(x: Float32Array, rate: number, told: number): number | null {
   const k = Math.max(1, Math.floor(rate / told / 60))
