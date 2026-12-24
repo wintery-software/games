@@ -5,8 +5,8 @@
 // but that some do with a player under them. The world (game.ts) moves them on and tells the
 // pages; none are kept.
 
-import { CAR_HEALTH, DRIVER_HEALTH, THROUGH_GLASS, TYRES, PANES, unharmed, type Struck } from './carHarm'
-import { crashCost, crashHarm, drive } from './driving'
+import { CAR_HEALTH, DRIVER_HEALTH, CRACKED_AT, PANE_HEALTH, paneOf, paneTo, THROUGH_GLASS, TYRES, PANES, unharmed, type Struck } from './carHarm'
+import { crashCost, crashHarm, drive, SHATTER_V } from './driving'
 import { AXLE, BODIES, CAR_L, CAR_W, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, sizeOf, type CarInfo } from './cars'
 import { ON_CARS, ON_PLAYERS } from './guns'
 import { isInside, type Grid } from './grid'
@@ -55,6 +55,8 @@ export type Car = CarInfo & {
   haltUntil: number
   /** What is left of whoever drives it; since when it has a flat tyre; and who set it alight (null: no one). */
   driverHealth: number
+  /** What each of its windows still takes (as PANES go). */
+  panes: number[]
   flatAt: number
   litBy: string | null
   fright: Fright | null
@@ -219,8 +221,6 @@ const BUDGET_MAX = 14
 const BUDGET_V = 21
 const SILENT_S = 1
 const NO_HANDS = { gas: 0, steer: 0, isBraking: false }
-/** Run into something faster than this (m/s), its window there breaks. */
-const SHATTER_V = 10
 /** They take so long to act on it (s); one who has stopped sits so long after the gun is gone; one before whom it is held so near gets out (m). */
 const FRIGHT_S = [0.45, 1] as const
 const SIT_S = [4, 9] as const
@@ -381,7 +381,7 @@ export class Traffic {
     const { rnd } = this.host
     const way = this.dots[lane].slice(i).map((d, k) => ({ ...d, at: k * DOT }))
     const { x, z, v } = way[0]
-    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: laneAt(this.host.grid(), this.lanes, this.dots, lane, i), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: unharmed(), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd(), trunk: {}, budget: 0, toldAt: 0, struckAt: -Infinity }
+    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: laneAt(this.host.grid(), this.lanes, this.dots, lane, i), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: unharmed(), panes: PANES.map(() => PANE_HEALTH), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd(), trunk: {}, budget: 0, toldAt: 0, struckAt: -Infinity }
     this.measure(c.way, 0)
     this.goOn(c)
     this.place(c)
@@ -816,6 +816,20 @@ export class Traffic {
     if (by) this.frighten(c, by, true)
     this.harmed.set(c, { x: at.x, y: at.y, z: at.z })
   }
+  /** Something beats on it from there: the window on that side takes it too, until it breaks. Whether it was broken already, and lets it through to whoever is in it. */
+  beaten(c: Car, damage: number, from: { x: number; z: number }) {
+    const pane = paneTo(c.look, ofCar(c, from))
+    const isOpen = paneOf(c.harm, pane) === 'broken'
+    if (!isOpen) {
+      c.panes[pane] -= damage
+      if (c.panes[pane] <= 0) c.harm.glass |= 1 << pane
+      else if (c.panes[pane] <= PANE_HEALTH * CRACKED_AT) c.harm.cracked = (c.harm.cracked ?? 0) | (1 << pane)
+    }
+    const { l, w } = sizeOf(c.look)
+    const [along, across] = [[l * 0.2, 0], [-l * 0.3, 0], [0, w / 2], [0, -w / 2]][pane]
+    this.wear(c, damage, { ...inCar(c, along, across), y: c.y + 1 }, null)
+    return isOpen
+  }
   private hurtDriver(c: Car, damage: number, by: string | null) {
     if (c.harm.who) return this.host.hurt(c.harm.who, damage, by)
     if (c.harm.driver !== 'in' || (c.driverHealth -= damage) > 0) return
@@ -847,7 +861,7 @@ export class Traffic {
   private shot(c: Car, at: Struck, damage: number, spot: { x: number; y: number; z: number }, by: string) {
     if (at.part === 'tyre') this.flatten(c, at.at)
     if (at.part === 'pane') {
-      const isWhole = !(c.harm.glass & (1 << at.at))
+      const isWhole = paneOf(c.harm, at.at) !== 'broken'
       c.harm.glass |= 1 << at.at
       if (at.isAtDriver) this.hurtDriver(c, damage * (isWhole ? THROUGH_GLASS : 1) * (c.harm.who ? ON_PLAYERS : 1), by)
     }
@@ -884,7 +898,7 @@ export class Traffic {
       const k = force * (1 - Math.hypot(offL, offW) / (r + 1.2))
       if (k <= 0) continue
       // (Its windows on that side go, and, near enough, all of them.)
-      c.harm.glass |= k > 0.45 ? (1 << PANES.length) - 1 : 1 << PANES.indexOf(offL > offW ? (along > 0 ? 'front' : 'back') : across > 0 ? 'left' : 'right')
+      c.harm.glass |= k > 0.45 ? (1 << PANES.length) - 1 : 1 << paneTo(c.look, { along, across })
       if (k > 0.55) this.flatten(c, (along > 0 ? 0 : 2) + (across > 0 ? 0 : 1))
       this.hurtDriver(c, 85 * k, by)
       this.wear(c, BLAST_HARM * k, { x: c.x, y: c.y + 0.5, z: c.z }, by)

@@ -342,8 +342,8 @@ export class World {
       strike: (id, by, damage, push) => this.struck(this.someone(id)!, this.someone(by)!, damage, push),
       car: (from, x, z, rise, range) => this.traffic.inWay(from, x, z, rise, range),
       // (What they wear takes off some of it.)
-      hurt: (id, damage, cause) => { const p = this.someone(id)!; const k = this.throughCar(p, damage); if (k) this.hurt(p, damage * k * (1 - guard(p).value), cause) },
-      give: (id, effect, s) => { const p = this.someone(id)!; if (this.throughCar(p, 0) && (!WOUNDS.has(effect) || rnd() >= coverOf(p.worn))) this.give(p, effect, s) },
+      hurt: (id, damage, cause, from) => { const p = this.someone(id)!; const k = this.throughCar(p, damage, from); if (k) this.hurt(p, damage * k * (1 - guard(p).value), cause); return k > 0 },
+      give: (id, effect, s) => { const p = this.someone(id)!; if (!WOUNDS.has(effect) || rnd() >= coverOf(p.worn)) this.give(p, effect, s) },
       tell: (news) => this.news.push(news),
       slain: (z, by, moreXp) => this.slain(z, by, moreXp),
       burst: (x, y, z, r) => this.scar(x, y, z, burstPitOf(r)),
@@ -1006,12 +1006,11 @@ export class World {
 
   // ── In a car ──
 
-  /** What of a zombie's blow gets to them: all of it; of one in a car, which takes it, some or nothing. */
-  private throughCar(p: Here, damage: number) {
+  /** What of a zombie's blow from there gets to them: all of it; of one in a car, some, where the window on that side is broken, and otherwise nothing. */
+  private throughCar(p: Here, damage: number, from: { x: number; z: number }) {
     const c = p.drives === null ? undefined : this.traffic.all.get(p.drives)
     if (!c) return 1
-    if (damage) this.traffic.wear(c, damage, { x: c.x, y: c.y + 0.8, z: c.z }, null)
-    return c.harm.glass ? THROUGH_WINDOW : 0
+    return this.traffic.beaten(c, damage, from) ? THROUGH_WINDOW : 0
   }
   private nameOf = (id: string | null) => { const p = id === null ? undefined : this.someone(id); return p ? { id: p.id, name: p.name } : null }
   /** Whoever drives into someone is let be no more. */
