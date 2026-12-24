@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { ACTIONS, AUDIT_PAGE, type AuditAsked, type AuditChoice, type AuditChoices, type AuditEntry, type AuditFilter, SOURCES } from '@/shared/audit'
+import { ACTIONS, AUDIT_PAGE, type AuditAsked, type AuditChoice, type AuditChoices, type AuditEntry, type AuditFilter, SOURCES, TASK_NAMES } from '@/shared/audit'
 import type { Paged } from '@/shared/paging'
 import { type TimeRange, timeText } from '@/shared/timeRange'
 import { attributeText, objectText, typeText, valueText } from '@/weat/auditText'
@@ -27,14 +27,14 @@ export const togetherOf = (entries: readonly AuditEntry[]) =>
     return all
   }, [])
 
-export const Actor = ({ actor: { id, username, name } }: Pick<AuditEntry, 'actor'>) => <span title={username ? `@${username}` : id}>{name ?? '已删除的账号'}</span>
+export const Actor = ({ actor: { id, username, name } }: Pick<AuditEntry, 'actor'>) => <span title={username ? `@${username}` : id}>{name ?? TASK_NAMES[id] ?? '已删除的账号'}</span>
 /** Which thing, and what of it. */
 export const whatText = ({ type, object, objectName, attribute }: AuditEntry) => [[typeText(type), objectText(type, object, objectName)].filter(Boolean).join('：'), attributeText(type, attribute, object)] as const
 
 type Chosen = Partial<Record<AuditFilter, AuditChoice>>
 /** The filters of the page, each with what there is of it, given the others. */
 const FILTERS: readonly { of: AuditFilter; name: string; label: (choice: AuditChoice, chosen: Chosen) => string }[] = [
-  { of: 'actor', name: '操作者', label: ({ value, name }) => name ?? value },
+  { of: 'actor', name: '操作者', label: ({ value, name }) => name ?? TASK_NAMES[value] ?? value },
   { of: 'type', name: '类型', label: ({ value }) => typeText(value) },
   { of: 'object', name: '对象', label: ({ value, type, name }) => objectText(type, value, name) },
   { of: 'attribute', name: '属性', label: ({ value, type }, { object }) => attributeText(type, value, object?.value) },

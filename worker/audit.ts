@@ -40,8 +40,8 @@ export async function actOf(request: Request, env: Runs, by: User | typeof SYSTE
   return { at: Date.now(), actor: by === SYSTEM_ID ? by : by.id, source: by === SYSTEM_ID ? 'system' : 'page', request: crypto.randomUUID(), reason, ...(await runs(env)) }
 }
 export const noReason = () => Response.json({ error: 'reason' }, { status: 400 })
-/** What the site does by itself, and why, in words. */
-export const systemAct = async (env: Runs, source: 'system' | 'schedule', reason: string): Promise<Act> => ({ at: Date.now(), actor: SYSTEM_ID, source, request: crypto.randomUUID(), reason, ...(await runs(env)) })
+/** What the site does by itself, and why, in words. `actor`: a task with a name of its own (TASK_NAMES, src/shared/audit.ts), which is no account. */
+export const systemAct = async (env: Runs, source: 'system' | 'schedule', reason: string, actor: string = SYSTEM_ID): Promise<Act> => ({ at: Date.now(), actor, source, request: crypto.randomUUID(), reason, ...(await runs(env)) })
 
 /** Makes the changes, all or none, and writes them down with them. `defaults`: what holds where nothing is kept yet, of a table with one value kept whole. */
 export async function audited<T = unknown>(db: D1Database, act: Act, changes: readonly D1PreparedStatement[], defaults?: unknown): Promise<D1Result<T>[]> {

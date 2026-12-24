@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { cn } from 'cn'
 
 import { PageActions } from '@/components/AdminShell'
@@ -7,11 +7,13 @@ import { type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/Time
 import { Badge } from '@/components/ui/badge'
 import { Figure, Figures, Leveled, Part, Tells, Unknown, useNow } from '@/components/WeatAdminParts'
 import { bytesText, countText, LineOf, msText, percentText } from '@/components/WeatAdminPerformanceChart'
+import { WeatAdminRepairs } from '@/components/WeatAdminRepairs'
 import { type Cloud, WeatAdminUsage } from '@/components/WeatAdminUsage'
 import { NotAdmin, NotLoaded } from '@/components/WeatAdminSection'
 import { DAY_MS, timeText } from '@/shared/timeRange'
 import { PART_SIZE } from '@/weat/grid'
-import { HEAP_MOST, HOURS_KEPT_DAYS, levelOf, type PartNow, type Performance, type PerformanceEvent, type Point, STALL_MS, TICK_MS } from '@/weat/performance'
+import { duringStart, STALL_NAMES } from '@/weat/repairs'
+import { HEAP_MOST, HOURS_KEPT_DAYS, levelOf, type PartNow, type Performance, type PerformanceEvent, type Point, STALL_MS, TICK_MS, type Took } from '@/weat/performance'
 
 // How the server that runs the world does (worker/weatPerformance.ts), on Weat's admin page (WeatAdmin.tsx): what it
 // measured of itself, now and over the last days, and what the Cloudflare account has used of its quotas. What cannot
@@ -68,6 +70,7 @@ export function WeatAdminPerformance({ isOpen }: { isOpen: boolean }) {
         <TimeRangePicker offer={TIME} />
       </PageActions>
       <Shown now={got.value} cloud={cloud} isLost={trouble === 'failed'} />
+      {got.value.platform === 'local' && <WeatAdminRepairs isOpen={isOpen} />}
       <WeatAdminUsage cloud={cloud} />
     </>
   )
@@ -237,9 +240,15 @@ function Land({ parts }: { parts: readonly PartNow[] }) {
 const EVENTS_PAGE = 5
 const KIND_NAMES: Record<PerformanceEvent['kind'], string> = { stall: '停顿', error: '错误', start: '启动' }
 const clock = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+/** The starts by which another version came. */
+function updates(events: readonly PerformanceEvent[]) {
+  const starts = events.filter((e) => e.kind === 'start')
+  return new Set<PerformanceEvent>(starts.filter((e, i) => e.commit && starts[i - 1]?.commit && e.commit !== starts[i - 1].commit))
+}
 /** What went wrong, the last first. */
 function Events({ events }: { events: readonly PerformanceEvent[] }) {
   const shown = usePages('events', events.toReversed(), EVENTS_PAGE)
+  const [during, updated] = useMemo(() => [duringStart(events), updates(events)], [events])
   if (!events.length) return <p className="py-6 text-center text-muted-foreground">暂无记录</p>
   return (
     <>
@@ -249,12 +258,14 @@ function Events({ events }: { events: readonly PerformanceEvent[] }) {
             <span className="flex items-center gap-2">
               <span className="font-medium">{KIND_NAMES[e.kind]}</span>
               {e.kind === 'stall' && <Leveled level={levelOf.gap(e.ms)}>{msText(e.ms)}</Leveled>}
+              {during.has(e) && <Badge variant="outline">{STALL_NAMES.start}</Badge>}
+              {e.kind === 'start' && updated.has(e) && <Badge variant="outline">版本更新</Badge>}
               {e.kind === 'error' && <code className="font-mono text-xs">{e.where}</code>}
               <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">{clock.format(e.at)}</span>
             </span>
             {e.kind === 'stall' && e.took && (
               <span className="text-muted-foreground tabular-nums">
-                世界 {msText(e.took.world)}，存档 {msText(e.took.save)}，发送 {msText(e.took.send)}
+                {(Object.entries(e.took) as [keyof Took, number][]).map(([of, ms]) => `${STALL_NAMES[of]} ${msText(ms)}`).join('，')}
               </span>
             )}
             {e.kind === 'error' && <code className="line-clamp-3 font-mono text-xs wrap-anywhere text-muted-foreground">{e.text}</code>}
