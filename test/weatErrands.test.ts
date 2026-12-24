@@ -13,7 +13,8 @@ import { placeOfId, planOf } from '@/weat/rooms/all'
 import { boxOf, goodsOf, priceAt, SHOPS } from '@/weat/shops'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
-import { CRATE_COST, CRATES_MOST, PAY_CRATE } from '@/weat/work'
+import { CRATE_COST, CRATES_MOST, cratePay } from '@/weat/work'
+import './weatEconomy'
 import { VILLAGE } from './weatVillage'
 import { wholeLand } from './weatWholeLand'
 
@@ -49,7 +50,7 @@ describe('what a board has', () => {
   test('never pays more for goods than any shop asks for them', () => {
     for (const o of EVERY.flat()) {
       if (o.is !== 'gather') continue
-      const cheapest = Math.min(...SHOPS.filter((s) => goodsOf(s.kind).includes(o.kind)).map((s) => priceAt(s.kind, o.kind) / boxOf(o.kind)))
+      const cheapest = Math.min(...SHOPS.filter((s) => goodsOf(s).includes(o.kind)).map((s) => priceAt(s, o.kind) / boxOf(o.kind)))
       expect(o.pay, o.kind).toBeLessThan(cheapest * o.n)
     }
   })
@@ -170,12 +171,12 @@ describe('crates to be moved', () => {
     act(p, 'stow')
     expect(p.coins).toBe(0)
     for (let i = 0; i < CRATES_MOST + 3; i++) act(p, 'haul'), act(p, 'stow')
-    expect(p.coins).toBe(CRATES_MOST * PAY_CRATE)
+    expect(p.coins).toBe(CRATES_MOST * cratePay())
     expect(p.isLoaded).toBe(false)
     expect(workDoings('haul', p as never, NOW)[0].isOff).toBe(true)
     expect(act(p, 'haul', NOW + ERRANDS_EVERY_MS)).toEqual([CRATE_COST])
     act(p, 'stow', NOW + ERRANDS_EVERY_MS)
-    expect(p.coins).toBe((CRATES_MOST + 1) * PAY_CRATE)
+    expect(p.coins).toBe((CRATES_MOST + 1) * cratePay())
   })
   test('put back, it is paid for no more', () => {
     const { p } = at()
@@ -184,7 +185,7 @@ describe('crates to be moved', () => {
   })
   test('bring in less than the least of the errands taken would', () => {
     const errands = EVERY.map((offers) => offers.reduce((sum, o) => sum + o.pay, 0))
-    expect(CRATES_MOST * PAY_CRATE).toBeLessThan(errands.reduce((a, b) => a + b, 0) / errands.length)
+    expect(CRATES_MOST * cratePay()).toBeLessThan(errands.reduce((a, b) => a + b, 0) / errands.length)
   })
   test('is put down for anything else done with one’s hands, and is seen meanwhile', () => {
     const w = new World({} as never, VILLAGE, undefined, () => 0.5, () => NOW, undefined, { isBuildable: false, hasZombies: false })

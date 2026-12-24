@@ -17,6 +17,7 @@ import { entryOf, FLOOR_Y, fixtureNear, originOf, partsOf, ROOM_MAX, roomChunk, 
 import { planOf } from '@/weat/rooms/all'
 import { SITE_ROOMS, SITES } from '@/weat/rooms/sites'
 import type { SearchShown } from '@/weat/siteActs'
+import './weatEconomy'
 
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 const NOW = Date.UTC(2026, 11, 23)

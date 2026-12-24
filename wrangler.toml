@@ -9,6 +9,10 @@ routes = [{ pattern = "games.wintery.io", custom_domain = true }]
 [build]
 command = "npm run build"
 
+# The prices of Weat's food follow the real ones (worker/weatMarket.ts): those of a month are out by the middle of the next.
+[triggers]
+crons = ["0 17 16 * *"]
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"

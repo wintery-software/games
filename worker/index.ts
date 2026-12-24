@@ -8,8 +8,9 @@
 //   GET  /api/<game>/:code       answers { back }: whether this player should go back in
 //
 // The shared world (worker/weat.ts) has areas instead of rooms, at /api/weat/<area>/ws; the lines told in it while one
-// waits are at /api/weat/tips (worker/weatTips.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), and the luck
-// there is in its world at /api/weat/luck (worker/weatLuck.ts).
+// waits are at /api/weat/tips (worker/weatTips.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), what
+// all costs there at /api/weat/economy (worker/weatEconomy.ts), how that follows real prices at /api/weat/market
+// (worker/weatMarket.ts), and the luck there is in its world at /api/weat/luck (worker/weatLuck.ts).
 //
 // The player is the one signed in (the cookie).
 //
@@ -30,11 +31,13 @@ import { handleReports } from './reports'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
 import { WeatArea } from './weat'
+import { handleWeatEconomy } from './weatEconomy'
 import { handleWeatGuns } from './weatGuns'
 import { handleWeatLuck } from './weatLuck'
+import { followMarket, handleWeatMarket } from './weatMarket'
 import { handleWeatTips } from './weatTips'
 import { handleWeatGifts } from './weatGifts'
-import type { SystemEnv } from './system'
+import { isSystem, SYSTEM_ID, type SystemEnv } from './system'
 
 export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable, WeatArea }
 
@@ -77,6 +80,9 @@ export default {
     // What a script gives a player in Weat: by its key, signed in as no one (weatGifts.ts).
     const gifts = await handleWeatGifts(request, env)
     if (gifts) return gifts
+    // What all costs in Weat, changed by a script that acts as `system` (weatEconomy.ts, weatMarket.ts).
+    const automatic = (await isSystem(request, env)) && ((await handleWeatEconomy(request, env, SYSTEM_ID)) ?? (await handleWeatMarket(request, env, SYSTEM_ID)))
+    if (automatic) return automatic
     // Everything here is for players signed in.
     const user = await userOf(request, env)
     if (!user) return new Response('Signed out', { status: 401 })
@@ -123,6 +129,9 @@ export default {
     // What is edited of Weat: the survival guide's lines (weatTips.ts), and the guns' numbers (weatGuns.ts).
     const edited = (await handleWeatTips(request, env, user)) ?? (await handleWeatGuns(request, env, user))
     if (edited) return edited
+    // What all costs there, as its admins and shops' owners change it (weatEconomy.ts), and as it follows real prices (weatMarket.ts).
+    const economy = (await handleWeatEconomy(request, env, user)) ?? (await handleWeatMarket(request, env, user))
+    if (economy) return economy
     // The luck there is in its world (weatLuck.ts).
     const luck = await handleWeatLuck(request, env, user, (name) => env.WEAT_AREAS.getByName(name))
     if (luck) return luck
@@ -154,5 +163,9 @@ export default {
     }
     if (request.method !== 'GET') return new Response('Not found', { status: 404 })
     return Response.json({ back: await roomOf(env, game, code).back(user.id) })
+  },
+  /** Once a month (wrangler.toml). */
+  async scheduled(_, env) {
+    console.log('market:', await followMarket(env))
   },
 } satisfies ExportedHandler<Env>

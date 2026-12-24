@@ -377,6 +377,8 @@ export const TipGroup = ({ children }: { children: ReactNode }) => <TooltipProvi
 export function Tip({ content, children, side = 'top', isTapped = true }: { content?: ReactNode; children: ReactElement; side?: 'top' | 'bottom' | 'left' | 'right'; isTapped?: boolean }) {
   const [isOpen, setIsOpen] = useState(false)
   const wasOpen = useRef(false)
+  /** By a finger: told by the press, as a click does not say it in Safari (there it is no PointerEvent). */
+  const isTouch = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const isShown = isOpen && !!content
   useEffect(() => {
@@ -392,8 +394,11 @@ export function Tip({ content, children, side = 'top', isTapped = true }: { cont
       <TooltipTrigger
         ref={trigger}
         render={children}
-        onPointerDownCapture={() => (wasOpen.current = isShown)}
-        onClick={(e) => isTapped && (e.nativeEvent as PointerEvent).pointerType === 'touch' && setIsOpen(!wasOpen.current)}
+        onPointerDownCapture={(e) => {
+          wasOpen.current = isShown
+          isTouch.current = e.pointerType === 'touch'
+        }}
+        onClick={() => isTapped && isTouch.current && setIsOpen(!wasOpen.current)}
       />
       {content && (
         <TooltipContent side={side} sideOffset={8} className={TIP}>

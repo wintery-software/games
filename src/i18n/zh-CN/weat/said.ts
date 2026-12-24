@@ -10,6 +10,7 @@ export default {
     shopCoins: '商店金币不足',
     errandNew: '差事已更新',
     goodsNew: '商品已更新',
+    priceNew: '价格已更新',
     packFull: '背包已满',
     packRoom: '背包空间不足',
     storeFull: '{store}已满',
