@@ -9,6 +9,7 @@
   "pierce": { "rimfireRounds": 0, "pistolRounds": 0, "heavyPistolRounds": 0, "shells": 0, "magnumRounds": 0.1, "carbineRounds": 0.15, "blackoutRounds": 0.15, "shortRifleRounds": 0.25, "rifleRounds": 0.35, "longRifleRounds": 0.35, "springfieldRounds": 0.35, "sniperRounds": 0.7, "heavyRounds": 1 },
   "carShot": { "body": 0.4, "pierced": 0.8, "pane": 0.12, "tyre": 0.2, "glass": 0.6, "door": 0.5 },
   "carSides": { "engineFront": 1.25, "engineBack": 0.9, "engineSide": 0.75, "electricFront": 0.8, "electricBack": 1, "electricSide": 1.1, "drive": 1.5, "store": 1, "people": 1.5 },
+  "recoil": { "shake": 0.004, "lastsS": 0.35, "climb": 0.35 },
   "aside": { "least": 20, "most": 32 },
   "strikes": { "critical": 2, "stunS": 1, "bleedHarm": 3, "bleedS": 8 },
   "affixes": { "luck": 2 },

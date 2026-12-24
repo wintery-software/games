@@ -1,6 +1,7 @@
 // What goes on for as long as what makes it does: that which goes round, each louder and quieter as it is told (rain,
-// the wind, tyres), and that which goes on piece by piece, each following on the last (a robot's tracks). All of it is
-// told every frame, or as it changes; the sounds of a car are carSounds.ts's.
+// the wind, tyres), and that which goes on from where it is, piece by piece, each following on the last (a robot's
+// tracks), or round and round (its siren). All of it is told every frame, or as it changes; the sounds of a car are
+// carSounds.ts's.
 
 import type { Around, Rowing } from '../hear'
 import { farOf, nearestOf, type Place } from '../mixer'
@@ -96,15 +97,17 @@ export function setAround({ from, ...all }: Around) {
 }
 export const turnArounds = () => arounds.forEach((path) => path.turn(AROUND_MOVES_S))
 
-// ── Piece by piece ──
+// ── From where it is, piece by piece or round and round ──
 
 /** One that goes on so now: what makes it, and where that is. */
 export type RowHeard = { name: Rowing; who: string; at: Place }
-/** `next`: when the next piece begins (by the context's clock); `pieces`: those that sound, or are still to. */
+/** `next`: when the next piece begins (by the context's clock; never, of what goes round); `pieces`: those that sound, or are still to. */
 type Row = { path: Path; next: number; pieces: { source: AudioBufferSourceNode; at: number }[] }
 const rows = new Map<string, Row>()
-/** So many are heard at once, the nearest. */
+/** So many are heard at once, the nearest, beside those that have a number of their own (`most`). */
 const ROWS_MOST = 6
+/** What goes round begins so softly (s). */
+const COMES_S = 0.02
 /** A piece is given to the audio so long before its time (s): a picture that comes late does not hold it up. */
 const AHEAD_S = 0.5
 /** One that goes on no more is gone so soon (s). */
@@ -120,9 +123,9 @@ function endRow(c: AudioContext, id: string) {
   is.path.fade(GONE_S)
   for (const { source, at } of is.pieces) at > now ? (source.stop(), source.disconnect()) : source.stop(now + GONE_S * 5)
 }
-/** What is still to follow was to come by another pace: all are begun anew. */
+/** What is still to follow was to come by another pace: all such are begun anew. (What goes round turns to it by itself.) */
 export function breakRows() {
-  for (const [id, { path }] of rows) endRow(path.c, id)
+  for (const [id, { path, next }] of rows) if (next < Infinity) endRow(path.c, id)
 }
 /** All of them now, told every frame: one that is not among them breaks off, and what was to follow with it. */
 export function setRows(all: readonly RowHeard[]) {
@@ -131,7 +134,10 @@ export function setRows(all: readonly RowHeard[]) {
   const { c, strips } = desk
   const ear = earNow()
   const there = all.map((r) => ({ ...r, id: `${r.name} ${r.who}`, far: ear ? farOf(ear, r.at) : 0 })).filter((r) => r.far < ROWS[r.name].heard)
-  const heard = nearestOf(there, ROWS_MOST, (r) => rows.has(r.id))
+  const isOwn = ({ name }: RowHeard) => !!ROWS[name].most
+  const nearest = (of: typeof there, most: number) => nearestOf(of, most, (r) => rows.has(r.id))
+  const own = new Set(there.filter(isOwn).map((r) => r.name))
+  const heard = [...nearest(there.filter((r) => !isOwn(r)), ROWS_MOST), ...[...own].flatMap((name) => nearest(there.filter((r) => r.name === name), ROWS[name].most!))]
   for (const id of rows.keys()) if (!heard.some((r) => r.id === id)) endRow(c, id)
   looked++
   for (const [i, { id, name, at }] of heard.entries()) {
@@ -149,6 +155,16 @@ export function setRows(all: readonly RowHeard[]) {
     const source = c.createBufferSource()
     source.buffer = recording.takes[nextCut(id, recording.takes.length)].buffer
     begin(source, 1)
+    if (!everyS) {
+      const comes = c.createGain()
+      comes.gain.setValueAtTime(0, from)
+      comes.gain.linearRampToValueAtTime(1, from + COMES_S)
+      source.loop = true
+      source.connect(comes).connect(is.path.into)
+      source.start(from)
+      Object.assign(is, { next: Infinity, pieces: [{ source, at: from }] })
+      continue
+    }
     source.connect(is.path.into)
     source.start(from)
     is.pieces = [...is.pieces.filter((p) => p.at + everyS * 2 > c.currentTime), { source, at: from }]
@@ -160,7 +176,7 @@ export const goingOnNow = () => ({ loops: loops.size, rows: rows.size })
 onSilence((c) => {
   if (c) {
     for (const id of [...loops.keys()]) endLoop(c, id, GONE_S)
-    breakRows()
+    for (const id of [...rows.keys()]) endRow(c, id)
   }
   for (const all of [loops, arounds, rows]) all.clear()
 })

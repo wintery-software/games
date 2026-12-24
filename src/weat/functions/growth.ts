@@ -28,10 +28,10 @@ function usualXp(level: number) {
   const often = all.reduce((n, k) => n + k.often, 0)
   return often ? all.reduce((n, k) => n + k.often * k.xp, 0) / often : 1
 }
-/** How many have to be killed from that level to the last, each bringing so much. */
-function killsToLast(from: number, xpEach: (level: number) => number) {
+/** How many have to be killed from the first level to the last. */
+function killsToLast() {
   let n = 0
-  for (let l = from; l < levelMost(); l++) n += levelOf(xpAt(l)).need / xpEach(l)
+  for (let l = 1; l < levelMost(); l++) n += levelOf(xpAt(l)).need / usualXp(l)
   return Math.ceil(n)
 }
 
@@ -52,12 +52,11 @@ export const GROWTH: readonly GameFunction[] = [
       facts: ({ player, robot, level, kills, hours }) => {
         const kind = ROBOT_KINDS[robot]
         const { need } = levelOf(xpAt(player))
-        const all = killsToLast(1, usualXp)
+        const all = killsToLast()
         return [
           { name: '本级所需经验', value: need || null, none: '已满级' },
           { name: '每次击毁的经验', value: xpOf(kind, level, player) },
           { name: '升级所需击毁数', unit: '台', value: need ? Math.ceil(need / xpOf(kind, level, player)) : null, none: '已满级' },
-          { name: '满级所需击毁数', unit: '台', value: need ? killsToLast(player, (l) => xpOf(kind, level, l)) : null, none: '已满级' },
           { name: '1 级升至满级所需击毁数', unit: '台', value: all },
           { name: '1 级升至满级所需时长', unit: '小时', value: all / kills },
           { name: '1 级升至满级所需天数', unit: '天', value: all / kills / hours },
