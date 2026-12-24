@@ -35,8 +35,15 @@ function nextGrumble(role: Role, lines: readonly string[]) {
   return lines[bag.draw()]
 }
 
-/** `hears`: told whatever anyone says. */
-export function WeatBust({ play, server, thing, hears }: { play: Play; server: Server; thing: Fixture; hears: RefObject<((who: string, how: Muttered) => void) | null> }) {
+/** (Under a shop's window, `--window-least`, a lower phone has no room for them over the hotbar.) */
+const NO_ROOM = '[@media(max-height:780px)]:hidden'
+
+/** Whoever is told what anyone says (`on`), and what was said last, and when (ms): a greeting comes a moment before the window it is said at. */
+export type Heard = { on: ((who: string, how: Muttered) => void) | null; last: { who: string; how: Muttered; at: number } | null }
+const JUST_SAID_MS = 500
+
+/** `hears`: what anyone says. */
+export function WeatBust({ play, server, thing, hears }: { play: Play; server: Server; thing: Fixture; hears: RefObject<Heard> }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [said, setSaid] = useState<string | null>(null)
   const locale = useLocale()
@@ -66,18 +73,20 @@ export function WeatBust({ play, server, thing, hears }: { play: Play; server: S
     }
     look()
     const timer = setInterval(look, LOOK_MS)
-    hears.current = (who, { n, mood }) => {
+    const heard = hears.current
+    heard.on = (who, { n, mood }) => {
       if (who !== server.id) return
       life.speak(nowS(), n, mood === 'refuses')
       grumbleAt = Math.max(grumbleAt, nowS() + AFTER_SAID_S)
     }
+    if (heard.last && performance.now() - heard.last.at < JUST_SAID_MS) heard.on(heard.last.who, heard.last.how)
     return () => {
       clearInterval(timer)
-      hears.current = null
+      heard.on = null
     }
   }, [play, server, thing, hears, locale])
   return (
-    <div className={cn(dock ? 'pointer-events-none absolute flex gap-2' : 'relative order-first self-end', dock === 'top' && 'top-full left-0 mt-2 max-w-full items-start', dock === 'right' && 'top-0 right-full mr-2 w-[124px] flex-col items-end')}>
+    <div className={cn(dock ? 'pointer-events-none absolute flex gap-2' : 'relative order-first self-end', dock === 'top' && 'top-full left-0 mt-2 max-w-full items-start', dock === 'top' && thing.does === 'shop' && NO_ROOM, dock === 'right' && 'top-0 right-full mr-2 w-[124px] flex-col items-end')}>
       <div data-window-grip="" className={cn(GROUND, 'shrink-0 p-1', !dock && 'cursor-grab')}>
         <canvas ref={canvas} width={BUST_W} height={BUST_H} role="img" aria-label={t(NAMES[server.role])} className={cn('block [image-rendering:pixelated]', dock ? 'h-24 w-18' : 'h-48 w-36')} />
       </div>

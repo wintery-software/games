@@ -5,13 +5,15 @@
 import type { Key, Said } from '../i18n/keys'
 import { type Fee, feeOf } from './economy'
 import type { Pack } from './gear'
+import { type Gender, otherGender } from './gender'
 import { isKeptIn, type StoreKind } from './home'
+import { waitFor } from './medical'
 import { FARS_M } from './range'
 import type { Fixture, RoomPlan } from './rooms'
 import type { Working } from './work'
 
-/** `name`, `values`: what it is called. `ask`: what is asked of the thing's act; nothing: what it does by itself. `isOff`: there is nothing to do it with now. `price`: what it costs. */
-export type Doing = { name: Key; values?: Said[1]; ask?: Record<string, unknown>; isOff?: boolean; price?: number }
+/** `name`, `values`: what it is called. `ask`: what is asked of the thing's act; nothing: what it does by itself. `isOff`: there is nothing to do it with now. `price`: what it costs. `waitMin`: how long they wait for it, with no way out of it. */
+export type Doing = { name: Key; values?: Said[1]; ask?: Record<string, unknown>; isOff?: boolean; price?: number; waitMin?: number }
 type Listed = Omit<Doing, 'price'> & { price?: Fee }
 
 /** By a fixture's `does`, the first what it is there for. */
@@ -44,13 +46,14 @@ const CHANGE: readonly Doing[] = [{ name: 'weat.do.change' }]
 const EMPTIED: readonly Doing[] = [{ name: 'weat.do.emptied', isOff: true }]
 
 /** What of what a player has tells what they may do. */
-type Has = { pack: Pack; coins: number } & Pick<Working, 'isLoaded'>
+type Has = { pack: Pack; coins: number; gender?: Gender | null } & Pick<Working, 'isLoaded'>
 /** `plan`: the room the thing is in; none: out on the land, where the doors are. `own`: what the player has with them. `isShut`: nothing is to be had of it now: a box found empty, a shop that is shut. */
 export function doingsOf({ does, giver }: Pick<Fixture, 'does' | 'giver'>, plan?: RoomPlan, own?: Has, isShut = false): readonly Doing[] {
   if (does === 'search' && isShut) return EMPTIED
   if (does === 'dress' && !plan?.isPrivate) return CHANGE
   if (does === 'haul' && own?.isLoaded) return PUT_BACK
   const doings = [...((does && DOINGS[does]) || []).map(({ price, ...doing }): Doing => (price ? { ...doing, price: feeOf(price) } : doing)), ...(giver ? [TALK] : [])]
+  if (does === 'surgery' && own?.gender) doings[0].waitMin = waitFor(otherGender(own.gender))
   const isOff = ({ price, ask }: Doing) => isShut || (!!own && (own.coins < (price ?? 0) || (!!ask?.putAll && !own.pack.some((s) => s && isKeptIn(does as StoreKind, s.kind)))))
   return doings.map((doing) => (isOff(doing) ? { ...doing, isOff: true } : doing))
 }

@@ -15,7 +15,7 @@ function heard(kind: RobotKind, { n = 1, s = 60, v = 0, isAfter = (_t: number) =
   const voices = new RobotVoices((name) => all.push({ name, at }), () => (seed = (seed * 16807) % 2147483647) / 2147483647)
   for (; at < s; at += DT) {
     voices.pass(DT, EAR)
-    for (let id = 1; id <= n; id++) voices.turn({ id, kind, x: 0, y: 0, z: 0, v, isAfter: isAfter(at) }, DT)
+    for (let id = 1; id <= n; id++) voices.turn({ id, kind, x: 0, y: 0, z: 0, v, stride: v * at * Math.PI, isAfter: isAfter(at) }, DT)
     for (const g of voices.going) going.set(g.sound, (going.get(g.sound) ?? 0) + DT)
   }
   return { all, voices, goes: (name: RobotGoing) => going.get(name) ?? 0, of: (name: RobotSound) => all.filter((h) => h.name === name) }
@@ -51,8 +51,17 @@ describe('robots', () => {
   })
   test('go on being heard through a moment of standing, and no longer', () => {
     const { voices } = heard('courier', { v: 0.8, s: 1 })
-    const goes = (v: number, dt: number) => (voices.pass(dt, EAR), voices.turn({ id: 1, kind: 'courier', x: 0, y: 0, z: 0, v, isAfter: false }, dt), voices.going.length)
+    const goes = (v: number, dt: number) => (voices.pass(dt, EAR), voices.turn({ id: 1, kind: 'courier', x: 0, y: 0, z: 0, v, stride: 0, isAfter: false }, dt), voices.going.length)
     expect([goes(0, 0.1), goes(0, 0.1), goes(0, 0.5), goes(0.8, 0.1)]).toEqual([1, 1, 0, 1])
+  })
+  test('are heard to walk on two legs as each foot falls, the heavy ones heavily, and however many there are never as one roar', () => {
+    const steps = heard('humanoid', { v: 1, s: 10 }).of('robot-step').length
+    expect(steps).toBeGreaterThanOrEqual(9)
+    expect(steps).toBeLessThanOrEqual(10)
+    expect(heard('riot', { v: 1, s: 10 }).of('robot-heavy-step').length).toBeGreaterThanOrEqual(9)
+    expect(heard('humanoid', { s: 10 }).of('robot-step')).toHaveLength(0)
+    expect(heard('demolisher', { v: 1, s: 10 }).of('robot-heavy-step')).toHaveLength(0)
+    expect(heard('humanoid', { n: 40, v: 1, s: 10 }).of('robot-step').length).toBeLessThanOrEqual(10)
   })
   test('striking all at once are heard one at a time', () => {
     const { of, voices } = heard('humanoid', { s: 0.1 })

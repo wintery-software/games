@@ -41,7 +41,7 @@ const slideFor = (field: GunFieldKey) => slides.get(field) ?? slides.set(field, 
 
 /** One of a gun's numbers: how it stands among all guns', with a mark at what it is by default, and the number; pressed, it is changed beside it. */
 export function GunNumber({ kind, f, kept, name, text, errors, onBlur, onChange }: { kind: GunKind; f: GunFieldKey; /** As it is kept. */ kept: number; name: string; text: string; errors: ComponentProps<typeof FieldError>['errors'] | null; onBlur: () => void; onChange: (text: string) => void }) {
-  const { name: label, unit, isSwitch } = GUN_FIELDS[f]
+  const { name: label, unit, isSwitch, cap = Infinity } = GUN_FIELDS[f]
   const id = `weat-gun-${f}`
   const was = GUN_DEFAULTS[kind][f]
   const v = gunNumberFrom(kind, f, text)
@@ -59,7 +59,14 @@ export function GunNumber({ kind, f, kept, name, text, errors, onBlur, onChange 
   const more = toldWas ? Math.round((told / toldWas - 1) * 100) : 0
   return (
     <div className="grid grid-cols-[7.5rem_1fr_auto] items-center gap-3 text-sm">
-      <span className="truncate">{label}</span>
+      <span className="min-w-0">
+        <span className="block truncate">{label}</span>
+        {told > cap && (
+          <span className="block text-xs text-muted-foreground tabular-nums">
+            上限 {cap} {unit}
+          </span>
+        )}
+      </span>
       <div aria-hidden className="relative h-1 rounded-full bg-muted">
         <div className="absolute inset-y-0 left-0 rounded-full bg-chosen" style={{ width: `${slide.at(told) * 100}%` }} />
         <div className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-muted-foreground ring-2 ring-card" style={{ left: `${slide.at(toldWas) * 100}%` }} />

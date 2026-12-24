@@ -20,6 +20,7 @@ import type { Paper, PaperInfo } from './range'
 import { cellsFarIn, entryOf, FLOOR_Y, isInUse, isLeaving, originOf, roomChunk, slotAt, type Fixture, type Place, type RoomAt, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import type { Rest } from './spots'
+import type { Surgery } from './medical'
 import { talkSaid } from './talk'
 import { trunkNear, trunksPlace } from './trunks'
 import { pick, type RobotKind } from './robots'
@@ -78,6 +79,7 @@ type Host = {
   tellStamina: (p: Here) => void
   strain: (p: Here, n: number) => void
   rest: (p: Here, fixture: string, how: Rest) => void
+  operate: (p: Here, what: Surgery) => void
   /** What is kept of a room has changed. */
   keep: (place: string) => void
   /** Why nothing is sold to them now, if nothing is (staff.ts). */
@@ -328,6 +330,7 @@ export class Indoors {
       tellStamina: () => host.tellStamina(p),
       strain: (n) => host.strain(p, n),
       rest: (how) => host.rest(p, fixture.id, how),
+      operate: (what) => host.operate(p, what),
       no: (key, ...values) => ((mood = 'refuses'), host.no(p, key, ...values)),
       show: (what) => host.say(p, { t: 'shows', fixture: fixture.id, what }),
       paper: (to) => host.paper(p, to),

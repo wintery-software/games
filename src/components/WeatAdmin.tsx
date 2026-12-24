@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MapPinned, MessageSquareQuote, Package, Palette, ShieldCheck, SquareFunction, Store, TrendingUp, Users } from 'lucide-react'
+import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MapPinned, MessageSquareQuote, Package, Palette, ShieldCheck, SquareFunction, Store, TrendingUp, Users, Video } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
@@ -9,6 +9,7 @@ import { go, screenOf } from '@/components/nav'
 import { Button } from '@/components/ui/button'
 import { WeatAdminAlliance } from '@/components/WeatAdminAlliance'
 import { AssetsAsked, AssetsContext, readyIn, useAssets } from '@/components/WeatAdminAssets'
+import { WeatAdminCamera } from '@/components/WeatAdminCamera'
 import { ShopName, WeatAdminData, WithDraft } from '@/components/WeatAdminDraft'
 import { WeatAdminGoods } from '@/components/WeatAdminGoods'
 import { WeatAdminGuns } from '@/components/WeatAdminGuns'
@@ -82,7 +83,7 @@ function Tips() {
 /** `untranslated`: so many of the tips wait to be translated. `ready`: so many assets await an admin's word. */
 const contentOf = (untranslated: number, ready: number): readonly AdminPage[] => [
   { id: 'alliance', name: '联盟目标', icon: Goal, isWide: true, View: WeatAdminAlliance },
-  { id: 'guns', name: '枪械', icon: Crosshair, isWide: true, View: Guns },
+  { id: 'guns', name: '武器', icon: Crosshair, isWide: true, View: Guns },
   {
     id: 'functions',
     name: '函数',
@@ -97,6 +98,7 @@ const contentOf = (untranslated: number, ready: number): readonly AdminPage[] =>
   },
   { id: 'tips', name: '提示与牢骚', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },
+  { id: 'camera', name: '镜头', icon: Video, isWide: true, View: WeatAdminCamera },
   { id: 'map', name: '地图建筑', icon: MapPinned, isWide: true, View: WeatAdminMap },
   { id: 'assets', name: '素材管理', icon: Palette, isWide: true, badge: ready > 0 && <span aria-label={`待确认 ${ready} 项`}>{ready}</span>, View: WeatAdminAssets },
 ]

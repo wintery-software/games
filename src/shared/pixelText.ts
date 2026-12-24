@@ -5,10 +5,11 @@
 /** The fonts there are, by the squares a line of theirs is drawn for. */
 type Drawn = 12 | 10 | 8
 export type TextSize = { drawn: Drawn; px: number }
-export type TextRole = 'large' | 'read' | 'note' | 'tiny' | 'key'
+export type TextRole = 'leap' | 'large' | 'read' | 'note' | 'tiny' | 'key'
 
 /** What each is to be near (px), and the fonts it may be written in, each with how much farther off it may be to be taken: the 12's are the clearest, and the 8's have room for figures alone. */
 const ROLES: Record<TextRole, { px: number; fonts: readonly (readonly [Drawn, number])[] }> = {
+  leap: { px: 36, fonts: [[12, 0]] },
   large: { px: 22, fonts: [[12, 0]] },
   read: { px: 15, fonts: [[12, 0], [10, 0.1]] },
   note: { px: 13, fonts: [[12, 0], [10, 0.2]] },
@@ -33,7 +34,7 @@ export function textSizes(dpr: number): Record<TextRole, TextSize> {
   }
   const read = nearest('read')!
   // (A note is never larger than what it is beside.)
-  return { large: nearest('large')!, read, note: nearest('note', NOTE_LEAST_PX, read.px) ?? read, tiny: nearest('tiny')!, key: nearest('key')! }
+  return { leap: nearest('leap')!, large: nearest('large')!, read, note: nearest('note', NOTE_LEAST_PX, read.px) ?? read, tiny: nearest('tiny')!, key: nearest('key')! }
 }
 
 /** A length (px) to the nearest whole pixel of the screen. */

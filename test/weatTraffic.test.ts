@@ -4,7 +4,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { CAR_L, CAR_W, outOfCar, sizeOf } from '@/weat/cars'
+import { CAR_L, CAR_W, deepIn, outOfCar, sizeOf } from '@/weat/cars'
 import { World } from '@/weat/game'
 import { cornerOf, Grid, HEIGHT, isInside } from '@/weat/grid'
 import LANES from '@/weat/lanes.json'
@@ -133,6 +133,38 @@ describe('the traffic', () => {
     expect(met / cars).toBeLessThan(0.01)
     expect(news.filter((t) => t.t === 'car').length).toBeGreaterThan(8)
     expect(news.filter((t) => t.t === 'carGone').length).toBeGreaterThan(4)
+  })
+  test('is never in one another, at the junctions either, and does not jam there', () => {
+    let [cars, stuck] = [0, 0]
+    for (const [seed, x, z] of [[3, 588, 588], [4, 387, 172], [1, 500, 500], [2, 232, 482]]) {
+      const w = make(seed)
+      put(w, x, z).sparedUntil = Infinity
+      w.dev('a', { do: 'be', isSafe: true, speed: 1 })
+      run(w, 180, () => {
+        const all = [...w.traffic.all.values()]
+        cars += all.length
+        stuck += all.filter((c) => c.stuckS > 7).length
+        for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(deepIn(a, b).deep, `${a.id} in ${b.id} at ${a.x} ${a.z}`).toBeLessThan(0.05)
+      })
+    }
+    expect(stuck / cars).toBeLessThan(0.05)
+  }, 60_000)
+  test('goes round a car a player has stopped in its lane, and is back in its own only once all of it is past', () => {
+    const w = make()
+    alone(w)
+    put(w, along(50, 14).x, along(50, 14).z).sparedUntil = Infinity
+    const mine = w.traffic.add(long.i, 40)
+    w.traffic.take(mine, 'a', { gender: 'female' } as never)
+    const c = w.traffic.add(long.i, 0)
+    let side = 0
+    run(w, 9, () => {
+      mine.v = 0
+      if (w.traffic.all.has(c.id)) side = Math.max(side, Math.abs(c.side))
+      expect(deepIn(mine, c).deep).toBe(0)
+    })
+    expect(side).toBeGreaterThan(CAR_W)
+    expect(c.s).toBeGreaterThan(50)
+    expect(Math.abs(c.side)).toBeLessThan(0.3)
   })
   test('leaves at the end of its road', () => {
     const w = make()

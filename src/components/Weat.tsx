@@ -1,6 +1,6 @@
 import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, BulletIcon, ClapperboardIcon, DashboardSquare01Icon, HospitalBed01Icon, PunchIcon, Search01Icon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, BulletIcon, ClapperboardIcon, DashboardSquare01Icon, FirstAidKitIcon, PunchIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
 import { Icon, SquareIcons } from '@/components/Icon'
@@ -46,12 +46,13 @@ import { Opening } from '@/components/WeatOpening'
 import { WeatPutOut } from '@/components/WeatPutOut'
 import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
-import { WeatBust } from '@/components/WeatBust'
+import { type Heard, WeatBust } from '@/components/WeatBust'
 import { Coins } from '@/components/WeatCoins'
 import { Menu, type MenuEntry } from '@/components/WeatMenu'
 import { Details, HealthText, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
+import { Surgery } from '@/components/WeatSurgery'
 import { PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
 import { QUALITY_TEXT } from '@/components/weatQuality'
 import { WEAT_ICONS } from '@/components/weatIcons'
@@ -91,7 +92,7 @@ import { OPENING_KEY } from '@/weat/opening'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { breakOff, fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setRows, setVolume, slowSounds, type Muttered } from '@/weat/sound'
+import { breakOff, fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setLevels, setRows, setVolume, slowSounds } from '@/weat/sound'
 import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
@@ -161,7 +162,7 @@ const DEV_AT =
 /** What takes its time at a thing, by its name and its icon, in the ring there. */
 const TIMED = {
   search: { name: 'weat.site.searching', icon: Search01Icon },
-  surgery: { name: 'weat.site.surgery', icon: HospitalBed01Icon },
+  treat: { name: 'weat.site.treatment', icon: FirstAidKitIcon },
 } as const satisfies Record<TimedThing['does'], object>
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
@@ -218,6 +219,7 @@ function Game() {
   const [settings] = useSettings()
   const volume = settings.effects ? settings.effectsVolume : 0
   useEffect(() => setVolume(volume), [volume])
+  useEffect(() => setLevels(settings.soundVolumes), [settings.soundVolumes])
   const box = useRef<HTMLDivElement>(null)
   const clear = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -271,11 +273,17 @@ function Game() {
   const [used, setUsed] = useState<Fixture | null>(null)
   const { near } = shown
   const panelOf = (thing: Fixture | null) => (thing?.does ? PANELS[thing.does] : undefined)
+  // (A fridge or a cupboard is heard to open, and to shut again.)
+  useEffect(() => {
+    if (!used || !play) return
+    play.heardStore(used, true)
+    return () => play.heardStore(used, false)
+  }, [used, play])
   const [beside, usedPanel] = [panelOf(near), panelOf(used)]
   const isUsing = usedPanel?.is === 'dialog'
   /** Whoever serves them there, from its opening to its close; and who is told what they say. */
   const server = useMemo(() => (isUsing && used ? (play?.servedBy(used) ?? null) : null), [play, used, isUsing])
-  const heard = useRef<((who: string, how: Muttered) => void) | null>(null)
+  const heard = useRef<Heard>({ on: null, last: null })
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
@@ -301,14 +309,19 @@ function Game() {
   // (Shown to those not in the world yet: whoever has chosen a gender, and only their look is to be chosen, goes on without.)
   const [isOpeningDue, setIsOpeningDue] = useState(() => !localStorage.getItem(OPENING_KEY))
   const [isOpening, setIsOpening] = useState(false)
-  const isAway = isFalling || !!ride || !!outBy || isOpening
+  /** Under the knife. */
+  const { surgery } = shown.own
+  const isAway = isFalling || !!ride || !!outBy || isOpening || !!surgery
   // (Windows cover nothing: the game goes on beside them.)
   const windows = useWindows()!
   const isBlocked = !!useOfWindows((all) => all.isBlocked)
   const isCovered = isLoading || isAway || isBlocked
 
+  const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsMenuOpen(false), setIsLessonsOpen(false), setIsEnding(false), setIsChatOpen(false), setCode(null), setUsed(null))
   useEffect(() => {
-    const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsMenuOpen(false), setIsLessonsOpen(false), setIsEnding(false), setIsChatOpen(false), setCode(null), setUsed(null))
+    if (surgery) closeAll()
+  }, [!surgery])
+  useEffect(() => {
     const silence = () => (setAround(SILENT), setCars([]), setRows([]), setAcoustics(null), hush(), slowSounds(false))
     const made = new Play(
       canvas.current!,
@@ -324,22 +337,21 @@ function Game() {
         said: (text) => notify(text),
         chat: hearChat,
         ear: hearFrom,
-        sound: (...heard) => {
-          if (settingsNow().effects) playSound(...heard)
-        },
+        sound: playSound,
         breakOff,
         mutter: (who, how) => {
-          heard.current?.(who, how)
-          if (settingsNow().effects) mutter(who, how)
+          heard.current.last = { who, how, at: performance.now() }
+          heard.current.on?.(who, how)
+          mutter(who, how)
         },
         hush: hushMutter,
         acoustics: setAcoustics,
-        around: (a) => setAround(settingsNow().effects ? a : SILENT),
+        around: setAround,
         say: (words) => {
           if (settingsNow().effects) say(words)
         },
-        cars: (now) => setCars(settingsNow().effects ? now : []),
-        rows: (now) => setRows(settingsNow().effects ? now : []),
+        cars: setCars,
+        rows: setRows,
         using: setUsed,
         moved: (isDark, { inMs = 0, isBack = false } = {}) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
@@ -434,7 +446,7 @@ function Game() {
   useEffect(() => {
     const pressed = ({ target }: MouseEvent) => {
       const on = target instanceof Element && target.closest(PRESSED_KINDS)
-      if (on && !on.closest('[data-held], [aria-disabled="true"], [data-disabled]') && settingsNow().effects) playSound('press', null)
+      if (on && !on.closest('[data-held], [aria-disabled="true"], [data-disabled]')) playSound('press', null)
     }
     document.addEventListener('click', pressed, true)
     return () => document.removeEventListener('click', pressed, true)
@@ -753,7 +765,7 @@ function Game() {
   const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => (entry === 'settings' && pad.isShown ? setIsMenuOpen : OPENS[entry])((was) => !was)} />
   /** Over what is at the lower right, however the screen is held. */
   const scale = play && <Scale zoomed={zoomed} pxPerMetre={() => play.stage.pxPerMetre} className="!absolute right-0 bottom-full mb-2" />
-  const propsOf = (fixture: Fixture): PanelProps => ({ fixture, own: shown.own, play: play!, shows: shown.shows[fixture.id], ask: (what) => play!.askThing(fixture.id, what), onClose: () => setUsed(null), pictureOf: gearPictureOf })
+  const propsOf = (fixture: Fixture): PanelProps => ({ fixture, own: shown.own, play: play!, shows: shown.shows[fixture.id], timed: shown.timed, ask: (what) => play!.askThing(fixture.id, what), onClose: () => setUsed(null), pictureOf: gearPictureOf })
   const coins = () =>
     !RULES.isBuildable && (
       <Tip side="top" content={<Details name={t('weat.fact.coins')} value={shown.own.coins} />}>
@@ -884,6 +896,7 @@ function Game() {
       }}
       footAlign={isTight ? 'under' : 'end'}
       isFootHidden={isAway}
+      isStatusHidden={isOpening}
       settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting }) : []}
       // (There on a test server only: WeatAdmin.tsx.)
       deeds={[
@@ -946,7 +959,8 @@ function Game() {
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {/* (Used by holding, it is broken off by letting go.) */}
       {play && isGoing(shown.using) && settings.useBy !== 'hold' && !isAway && <StopUsing play={play} isTouch={pad.isShown} />}
-      {play && shown.timed && (
+      {/* (Its panel open, a thing has it there.) */}
+      {play && shown.timed && used?.id !== shown.timed.thing && (
         <AtThing play={play} thing={shown.timed.thing}>
           <TimeRing time={shown.timed} label={t(TIMED[shown.timed.does].name)} className="absolute -translate-1/2">
             <Icon icon={TIMED[shown.timed.does].icon} />
@@ -996,6 +1010,8 @@ function Game() {
       )}
 
       {!isLoadingGone && <Loading of={() => canvas.current!} fill={loaded} trouble={trouble} isAgain={isAgain} isAside={isOpening} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
+
+      {play && <Surgery of={outBy ? null : surgery} now={() => play.earthNow} onQuit={quit} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (

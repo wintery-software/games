@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 
-import type { GunKind } from '@/weat/guns'
+import type { GearKind } from '@/weat/gear'
 import type { GunView } from '@/weat/gunView'
 import { gearName } from '@/weat/say'
 
-/** The gun's model, turned about by hand (weat/gunView.ts). */
-export function WeatGunView({ kind, className }: { kind: GunKind; className?: string }) {
+/** A weapon's model, turned about by hand (weat/gunView.ts). */
+export function WeatGunView({ kind, className }: { kind: GearKind; className?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<GunView | null>(null)
   useEffect(() => {

@@ -34,7 +34,7 @@ export function givenOf({ inputs }: Pick<Trial, 'inputs'>, set: Given = {}): Giv
   return given
 }
 
-export type GroupId = 'body' | 'prices' | 'combat' | 'weapons' | 'cars' | 'growth' | 'robots' | 'chance' | 'boxes'
+export type GroupId = 'body' | 'medical' | 'prices' | 'combat' | 'weapons' | 'cars' | 'growth' | 'robots' | 'chance' | 'boxes'
 /** A number it goes by that is set on a page of its own. */
 export type Other = Param & { now: () => number }
 /** `formula`: a line each, in words; what varies stands in it as `[name]`, a number of the function's as `{key}`, one of the `others` too. `terms`: what is meant by the words in it. `pages`: where else it is set. */

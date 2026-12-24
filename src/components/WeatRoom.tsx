@@ -11,7 +11,7 @@ import { TalkView } from '@/components/WeatTasks'
 import { t } from '@/i18n'
 import type { GearKind } from '@/weat/gear'
 import type { Own } from '@/weat/net'
-import type { Play } from '@/weat/play'
+import type { Play, TimedThing } from '@/weat/play'
 import type { Fixture } from '@/weat/rooms'
 import { doingName, placeName, thingName } from '@/weat/say'
 import { KEY, PANEL_SMALL, REACH, VALUE } from '@/weat/style'
@@ -25,6 +25,8 @@ export type PanelProps = {
   play: Play
   /** What the thing last had to show (`show` of weat/roomActs.ts); undefined: nothing yet. */
   shows: unknown
+  /** What takes its time at a thing now. */
+  timed: TimedThing | null
   /** Asks something of it: its act on the server hears it. */
   ask: (what?: Record<string, unknown>) => void
   onClose: () => void
@@ -83,8 +85,8 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
         const angle = ringAt(i, doings.length)
         const [x, y] = [Math.cos(angle), Math.sin(angle)]
         return (
-          // (Each reaches outward from the ring: its near side is on it. A press on one that is off goes no farther, to the world.)
-          <div key={doingName(doing)} role="group" aria-label={thingName(thing)} className="pointer-events-auto absolute" style={{ transform: `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
+          // (Each as wide as all in it, a coin's picture too, and reaches outward from the ring: its near side is on it. A press on one that is off goes no farther, to the world.)
+          <div key={doingName(doing)} role="group" aria-label={thingName(thing)} className="pointer-events-auto absolute w-max" style={{ transform: `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
             <GlassButton
               size="sm"
               material={i ? 'clear' : 'tinted'}
@@ -96,7 +98,8 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
               onClick={(e) => (isPressed.current || !e.detail) && play.do(thing, doing)}
             >
               {doingName(doing)}
-              {!!doing.price && <Coins n={doing.price} />}
+              {!!doing.waitMin && <span className="tabular-nums">{t('weat.unit.minutes', { n: doing.waitMin })}</span>}
+              {!!doing.price && <Coins n={doing.price} className="ml-1" />}
               {isKeyed && <kbd className={KEY}>{i ? i + 1 : 'F'}</kbd>}
             </GlassButton>
           </div>

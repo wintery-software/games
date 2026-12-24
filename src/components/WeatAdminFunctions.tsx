@@ -35,7 +35,7 @@ const withNumber = (edits: NumberEdits, id: string, key: string, v: number) => n
 /** What is set on pages of its own. */
 const ELSEWHERE = [
   { id: 'luck', name: '运气' },
-  { id: 'guns', name: '枪械' },
+  { id: 'guns', name: '武器' },
   { id: 'goods', name: '商品价格' },
   { id: 'price-rates', name: '物价系数' },
   { id: 'rates', name: '报酬与费用' },

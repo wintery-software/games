@@ -7,6 +7,7 @@ import { errandAct } from './errandActs'
 import type { Player } from './game'
 import { HOME_ACTS } from './roomActs/home'
 import type { Fixture, Place } from './rooms'
+import type { Surgery } from './medical'
 import type { CoinsBy } from './notes'
 import { FARS_M, type Paper } from './range'
 import { shopAct } from './shopActs'
@@ -39,7 +40,9 @@ export type ActHost = {
   /** So much of their stamina is spent at once. */
   strain: (n: number) => void
   /** They lie down in it to sleep, until they are rested or do anything else; or sit down on it, until they get up. */
-  rest: (how: Rest) => void
+  rest: (how: Exclude<Rest, 'surgery'>) => void
+  /** They are operated on, if they have the coins. */
+  operate: (what: Surgery) => void
   /** To this player alone: a refusal in words; or what the thing has to show, for its panel (components/WeatRoom.tsx). */
   no: Say
   show: (what: unknown) => void

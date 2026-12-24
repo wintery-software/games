@@ -21,6 +21,7 @@ export default {
   admin: 'Admin',
   map: 'Map Data',
   landFile: 'Map file {n} (ODbL)',
+  soundVolumes: 'Volume by Kind',
   sounds: 'Sound Credits',
   soundFile: '{title}, {author} ({licence}, edited)',
 }

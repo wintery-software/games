@@ -4,7 +4,7 @@
 import { said, type Said } from '../i18n/keys'
 import { foodAffixDoes, isFoodAffix, type AffixId } from './affixes'
 import { gearIn, type Food, type Stack } from './gear'
-import { changeOf, effectsOn, hasSight, statName, statOf, type Armed, type StatId } from './weaponAffixes'
+import { changeOf, effectsOn, hasSight, statName, statOf, type Armed, type StatId, type WeaponAffixId } from './weaponAffixes'
 
 type Like = Pick<Stack, 'kind' | 'q' | 'affixes'>
 /** One thing an affix does. `gain`: how much that is, `+12`; '' for a chance, or where it lies with whoever eats. `isWorse`: it is no good. */
@@ -26,7 +26,10 @@ export function toldOf(id: AffixId, by?: number, stack?: Like): Told[] {
     return [{ does: foodAffixDoes(id, by), gain: fed ? `+${Math.floor(fed / 60)}:${String(Math.round(fed % 60)).padStart(2, '0')}` : '', isWorse: false }]
   }
   if (!stack || by === undefined) return []
-  const bare = gearIn({ kind: stack.kind, q: stack.q }) as Armed
+  return toldBy(gearIn({ kind: stack.kind, q: stack.q }) as Armed, id, by)
+}
+/** All a part does to a weapon that is this without any. */
+export function toldBy(bare: Armed, id: WeaponAffixId, by: number): Told[] {
   const numbers = effectsOn(bare, id, by).map(({ stat, by }) => {
     const { is } = statOf(stat)
     const does = said('weat.affixDoes.changes', { stat: said(statName(stat, bare.is)), by: is === 'count' ? signed(by) : signed(Math.round(by * 100), '%') })
