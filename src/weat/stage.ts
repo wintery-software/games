@@ -84,9 +84,9 @@ import { ROBOT_KINDS, type RobotKind } from './robots'
 
 const TUNED = weatTuning.values
 
-/** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts): from the farthest a player is still 9% of the picture's height, in a window of any size (the user's word, 2026-12-24). */
-export const ZOOM_MIN = 0.86
-export const ZOOM_MAX = 2
+/** So much of the world is seen from its foot to its head, from the nearest and from the farthest (m), in a window of any size (the user's word, 2026-12-24). */
+export const NEAREST = 7.5
+export const FARTHEST = 15
 /** How tall one who stands is on the picture (m), seen from as high as the camera is. */
 const STANDS_H = 1.57
 /** A picture taller than so many times its width is taken as no taller: a phone held upright sees far enough to its sides. */
@@ -1359,6 +1359,10 @@ export class Stage {
   /** The zoom at which so much (units) takes such a share of the picture's shorter side. */
   zoomFor(h: number, share: number) {
     return (share * Math.min(this.css.w, this.css.h) * this.dpr) / this.scale / h / this.unitAt1
+  }
+  /** The zoom at which so much is seen from the picture's foot to its head (m; of one much taller than wide, of so much of it as TALL says). */
+  zoomSeeing(metres: number) {
+    return STANDS_H / (TUNED.playerShare / 100) / metres
   }
   /** The zoom at which a room fills what is clear of the page, whichever way it is turned; in whole small pixels to a unit. */
   zoomOf(plan: RoomPlan, { left, top, right, bottom }: Clear) {

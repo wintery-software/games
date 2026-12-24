@@ -81,6 +81,13 @@ describe('an admin', () => {
     expect((await call(winter, [{ place: '', item: 'pay/gather', value: 0.6, was: 0.7 }, { place: '', item: 'fee/surgery', value: 50_000, was: 60_000 }])).status).toBe(200)
     expect(log()[0].detail).toBe('收集：物品价格的比例 70% → 60%、性别重置手术 60000 → 50000')
   })
+  it('sets how dear the crisis has made things, which no shop’s owner may', async () => {
+    const drugs = { place: '', item: 'rate/drugs', value: 25, was: 20 }
+    expect((await call(keeper, [drugs])).status).toBe(403)
+    expect((await call(winter, [drugs, { place: '', item: 'rate/all', value: 1.5, was: 1 }])).status).toBe(200)
+    expect(log()[0].detail).toBe('物价系数（药品） 20 → 25、物价系数（全局倍率） 1 → 1.5')
+    for (const c of [{ value: 0 }, { value: null }, { value: 1001 }, { place: 'aid' }]) expect((await call(winter, [{ ...drugs, was: 25, ...c }])).status, JSON.stringify(c)).toBe(400)
+  })
   it('takes a price away again', async () => {
     expect((await call(winter, [{ ...water, value: null }])).status).toBe(200)
     expect((await economyKept(env.DB))[''].water).toBeUndefined()

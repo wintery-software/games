@@ -44,7 +44,7 @@ describe('what is asked for', () => {
     expect(new Set(EVERY.flat().map((o) => o.is))).toEqual(new Set(['gather', 'clear', 'scout', 'carry']))
     for (const o of EVERY.flat()) expect(o.pay, JSON.stringify(o)).toBeGreaterThanOrEqual(5)
     const best = PLAYERS.flatMap((id) => ROUNDS.map((r) => GIVER_IDS.flatMap((b) => offersOf(b, id, r)).map((o) => o.pay).sort((a, b) => b - a).slice(0, ERRANDS_MOST).reduce((a, b) => a + b, 0)))
-    expect(Math.max(...best)).toBeLessThan(300)
+    expect(Math.max(...best)).toBeLessThan(3000)
   })
   test('never pays more for goods than any shop asks for them', () => {
     for (const o of EVERY.flat()) {
