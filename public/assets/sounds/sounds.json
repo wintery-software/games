@@ -1735,7 +1735,7 @@
    "variants": 3,
    "seconds": 2.4,
    "level": 0.2,
-   "when": "机器犬追赶玩家",
+   "when": "机器犬追赶玩家，每 2.4 秒播放一段，前后相接",
    "sound": "四足机器奔跑：每次落脚前后都能听到液压杆快速伸缩与泄压，配合金属足底触地与电机转动；节奏与时长不变，仍须前后相接",
    "verdict": "unheard"
   },
@@ -1759,8 +1759,16 @@
    "variants": 2,
    "seconds": 1.99,
    "level": 0.2,
-   "when": "巡逻机召集附近的机器",
+   "when": "开场动画 0:16，第二幕「越狱」：巡逻机在街道上鸣响警笛",
    "sound": "美国警车的警笛：先是一段由低到高再回落的长音（wail），再转为急促的起伏（yelp），由车载扬声器播出的质感；主体在 4.5 kHz 以下，不刺耳",
+   "verdict": "unheard"
+  },
+  "robots/patrol-siren-loop": {
+   "seconds": 5.7,
+   "loop": true,
+   "level": 0.191,
+   "when": "巡逻机发现玩家后持续鸣响，直至丢失目标或被击毁",
+   "sound": "由 patrol-siren 的两个变体拼接而成的循环：数次长音（wail）之后接急促的起伏（yelp），首尾无缝",
    "verdict": "unheard"
   },
   "robots/sprayer-rotor": {

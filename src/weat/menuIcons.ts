@@ -1,7 +1,7 @@
 import { art, pictureOfSquares } from './pixels'
 
 // The pictures of the menu at the lower right (components/WeatMenu.tsx), of 18 by 18 squares: the player themself, the
-// pack, the codex, the journal and the settings. Each has a colour of its own, to be told apart at a glance.
+// pack, the codex, the journal, the player with a friend, and the settings. Each has a colour of its own, to be told apart at a glance.
 
 export const MENU_ART = {
   player: art(`
@@ -80,6 +80,25 @@ export const MENU_ART = {
     .kwwwwwwkkakwwwWk.
     .kWWWWWWkkWWWWWWk.
     ..kkkkkkkkkkkkkk..`),
+  social: art(`
+    ..................
+    ..................
+    ..........kkkkk...
+    ....kkkk.knnnnNk..
+    ...kOOOOkknaaaNk..
+    ..kOOOOOOkaaaaak..
+    ..kOaaaaOkakakak..
+    ..kaaaaaakaaaaok..
+    ..kakaakakkaaok...
+    ..kaaaaaakkkkkk...
+    ...kaaaokkgggGGk..
+    ...kkkkkkggggGGGk.
+    ..kbbbbBBkgggGGGk.
+    .kbbbbbBBBkggGGGk.
+    .kbbbbbBBBkggGGGk.
+    .kbbbbbBBBkggGGGk.
+    .kbBBBBBBBkGGGGGk.
+    .kkkkkkkkkkkkkkkk.`),
   settings: art(`
     .......kkkk.......
     ...kk.kwwsSk.kk...
