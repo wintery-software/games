@@ -11,13 +11,13 @@ import { World } from '@/weat/game'
 import type { GearKind } from '@/weat/gear'
 import { GUNS, type GunKind } from '@/weat/guns'
 import { HEIGHT } from '@/weat/grid'
-import LANES from '@/weat/lanes.json'
+import { OPEN_LANES } from '@/weat/openLanes'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import type { Car, Lane, Temper } from '@/weat/traffic'
 import { isInFirstPart, wholeLand } from './weatWholeLand'
 
-const lanes: readonly Lane[] = LANES
+const lanes: readonly Lane[] = OPEN_LANES
 const land = await wholeLand()
 const seeded = (seed: number) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 let sandbox: Sandbox
@@ -304,7 +304,8 @@ describe('one out of a car', () => {
     expect(news.some((m) => m.t === 'came' && m.player.isFolk)).toBe(true)
     const far = () => Math.hypot(one.p.x - p.x, one.p.z - p.z)
     const was = far()
-    run(w, 4)
+    // (Round the car first, which stands between them and away.)
+    run(w, 8)
     expect(far()).toBeGreaterThan(was + 6)
     expect(w.grid.isBlocked(one.p.x - 0.2, one.p.y + 0.1, one.p.z - 0.2, one.p.x + 0.2, one.p.y + 1.6, one.p.z + 0.2)).toBe(false)
     expect(run(w, 20).some((m) => m.t === 'went')).toBe(true)
