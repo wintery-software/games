@@ -78,7 +78,7 @@ export default {
   /** What felled someone: by itself; and in a line about them. `by` is a name. */
   cause: {
     robot: '智械',
-    car: '汽车',
+    car: '车辆',
     wounds: '伤势',
     self: '自己',
     you: '你',

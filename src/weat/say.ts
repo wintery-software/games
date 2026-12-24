@@ -6,6 +6,7 @@ import type { Locale } from '@/i18n/locales'
 import { byName, inGroups } from '@/shared/nameOrder'
 import type { AffixId } from './affixes'
 import type { AttributeKind } from './attributes'
+import { type BikeKind, bikeOf } from './bikes'
 import { carName } from './carNames'
 import { type TaxiKind, taxiOf } from './cars'
 import type { WearPlace } from './clothes'
@@ -34,6 +35,7 @@ export const weightText = (kg: number) => (kg >= 0.1 ? kg.toFixed(1) : `${+kg.to
 export const effectName = (kind: EffectKind) => t(`weat.effect.${kind}`)
 export const robotName = (kind: RobotKind) => t(`weat.robot.${kind}`)
 export const taxiName = (kind: TaxiKind) => t(`weat.taxi.${kind}`)
+export const bikeName = (kind: BikeKind) => t(`weat.bike.${kind}`)
 export const attributeName = (kind: AttributeKind) => t(`weat.attribute.${kind}`)
 export const weatherName = (kind: WeatherKind) => t(`weat.weather.${kind}`)
 export const wearName = (place: WearPlace) => t(`weat.wear.${place}`)
@@ -48,10 +50,10 @@ export function placeName(id: string): string {
   const key = `weat.place.${id}`
   return t.has(key) ? t(key as 'weat.place.aid') : (placeOfId(id)?.name ?? '')
 }
-/** A car's, by its look: the same in every language; a taxi goes by what it is. */
+/** Of what one drives or rides, by its look: a car's own, the same in every language; a taxi and what has two wheels go by what they are. */
 export function vehicleName(look: number): string {
-  const taxi = taxiOf(look)
-  return carName(look) ?? (taxi ? taxiName(taxi) : '')
+  const [taxi, bike] = [taxiOf(look), bikeOf(look)]
+  return carName(look) ?? (bike ? bikeName(bike) : taxi ? taxiName(taxi) : '')
 }
 /** Things of any sort as they are listed: by their names in the player's language. */
 export const named = <T>(all: readonly T[], nameOf: (one: T) => string) => byName(all, nameOf, localeNow())

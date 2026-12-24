@@ -2,6 +2,9 @@
 
 import { expect, it } from 'vitest'
 
+import { BIKE_LOOKS, bikeOf } from '@/weat/bikes'
+import { TAXI_KINDS, TAXIS } from '@/weat/cars'
+import { bikeName, taxiName, vehicleName } from '@/weat/say'
 import { areaAt, DWELL_MS, FADE_MS, greatStreetAt, type Here, SHOWN_MS, Whereabouts } from '@/weat/whereabouts'
 
 const TICK_MS = 250
@@ -83,4 +86,9 @@ it('knows the great streets from the small ones', () => {
   expect(greatStreetAt(-132.7, 481.6)).toBe('De La Cruz Boulevard')
   expect(greatStreetAt(-1677, 1423)).toBeNull()
   expect(greatStreetAt(570, 700)).toBeNull()
+})
+
+it('calls a taxi, and what has two wheels, by what it is, never by the name of a car', () => {
+  expect(TAXIS.map(vehicleName)).toEqual(TAXI_KINDS.map(taxiName))
+  expect(BIKE_LOOKS.map(vehicleName)).toEqual(BIKE_LOOKS.map((look) => bikeName(bikeOf(look)!)))
 })

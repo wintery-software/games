@@ -12,8 +12,9 @@ import { entryOf, FLOOR_Y, originOf, wayToThing } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { spotsOf } from '@/weat/spots'
-import { addStamina, canRun, SLEEP, STAMINA, rested, resumed, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
-import { healthMost, stepEffort } from '@/weat/stats'
+import { xpMost } from '@/weat/attributes'
+import { addStamina, canRun, growTo, mostMinOf, SLEEP, STAMINA, rested, resumed, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
+import { healthMost, staminaMost, stepEffort } from '@/weat/stats'
 import './weatEconomy'
 import { through, VILLAGE } from './weatVillage'
 
@@ -399,9 +400,9 @@ describe('the bed', () => {
 
 describe('stamina worn down', () => {
   /** Minutes of a player out for loot: in each, so long running, walking, and standing to pick up; and so many swings at the end of the run. */
-  function live(minutes: number, runS: number, walkS: number, swings: number, weapon: 'knife' | 'bat', seen: (s: ReturnType<typeof rested>, minute: number) => void, kg = 5) {
+  function live(minutes: number, runS: number, walkS: number, swings: number, weapon: 'knife' | 'bat', seen: (s: ReturnType<typeof rested>, minute: number) => void, kg = 5, full = STAMINA_MAX) {
     const { value } = stepEffort({ pack: [], kg, effects: {} })
-    const s = rested()
+    const s = rested(full)
     for (let i = 0; i < minutes * 600; i++) {
       const at = (i % 600) / 10
       let gait: Gait = at < runS ? 'run' : at < runS + walkS ? 'walk' : 'stand'
@@ -412,13 +413,14 @@ describe('stamina worn down', () => {
     }
   }
   /** When one is worn out (minutes). */
-  const wornOut = (...[runS, walkS, swings, weapon, kg]: [number, number, number, 'knife' | 'bat', number?]) => {
+  const wornOut = (...[runS, walkS, swings, weapon, kg, full = STAMINA_MAX]: [number, number, number, 'knife' | 'bat', number?, number?]) => {
+    const least = mostMinOf({ full })
     let at = 0
     live(90, runS, walkS, swings, weapon, (s, minute) => {
-      if (!at && s.most < STAMINA.mostMin + 1) at = minute
+      if (!at && s.most < least * 1.05) at = minute
       expect(s.left).toBeLessThanOrEqual(s.most)
-      expect(s.most).toBeGreaterThanOrEqual(STAMINA.mostMin)
-    }, kg)
+      expect(s.most).toBeGreaterThanOrEqual(least)
+    }, kg, full)
     return at
   }
   test.each(['knife', 'bat'] as const)('running, fighting with a %s and picking up, one is worn out in about half an hour', (weapon) => {
@@ -430,6 +432,18 @@ describe('stamina worn down', () => {
     expect(light).toBeGreaterThan(laden)
     expect(light).toBeLessThan(35)
     expect(laden).toBeGreaterThan(25)
+  })
+  test('one of the last level, who has more of it, is worn out no later than one of the first', () => {
+    const { value } = staminaMost({ xp: xpMost() })
+    expect(value).toBeGreaterThan(STAMINA_MAX * 1.2)
+    const [first, last] = [STAMINA_MAX, value].map((full) => wornOut(45, 5, 10, 'knife', 5, full))
+    expect(Math.abs(last - first)).toBeLessThan(2)
+  })
+  test('there is more of it to a new level, worn as far as it was', () => {
+    const s = { left: 30, most: 60, full: 100, isTired: false }
+    expect(growTo(s, 150)).toBe(true)
+    expect(s).toEqual({ left: 45, most: 90, full: 150, isTired: false })
+    expect(growTo(s, 150)).toBe(false)
   })
   test('a minute of it, never standing still, takes only a little', () => {
     let last = rested()
@@ -443,17 +457,17 @@ describe('stamina worn down', () => {
     expect(resumed({ ...rested(), left: 30, most: 40 })).toMatchObject({ left: 30, most: 40 })
   })
   test('worn all the way, one still has a few steps’ run after a rest', () => {
-    const s = { left: 0, most: STAMINA.mostMin, isTired: true }
+    const s = { left: 0, most: STAMINA.mostMin, full: STAMINA_MAX, isTired: true }
     for (let i = 0; i < 80; i++) spend(s, 'stand', 0.1)
     expect(canRun(s)).toBe(true)
     expect(s.left).toBeGreaterThan(10)
   })
   test('food may be had with nothing lacking, and gives back no more than there can be', () => {
-    const s = { left: 10, most: 40, isTired: true }
+    const s = { left: 10, most: 40, full: STAMINA_MAX, isTired: true }
     addStamina(s, 90)
-    expect(s).toEqual({ left: 40, most: 40, isTired: false })
+    expect(s).toEqual({ left: 40, most: 40, full: STAMINA_MAX, isTired: false })
     const { w, p } = make()
-    p.stamina = { left: 40, most: 40, isTired: false }
+    p.stamina = { left: 40, most: 40, full: STAMINA_MAX, isTired: false }
     p.pack[0] = newStack('chips', NOW)
     w.time += 5
     w.hear('a', { t: 'use', slot: 0 })
@@ -466,7 +480,7 @@ describe('stamina worn down', () => {
   test('at home it comes back faster, and walking costs a little', () => {
     const { w, p } = make()
     const from = (o: Partial<typeof p>) => {
-      Object.assign(p, { stamina: { left: 20, most: 80, isTired: false }, ...o })
+      Object.assign(p, { stamina: { left: 20, most: 80, full: STAMINA_MAX, isTired: false }, ...o })
       for (let i = 0; i < 20; i++) (p.heardAt = w.time), w.tick(0.1)
       return p.stamina.left - 20
     }

@@ -9,6 +9,7 @@ import type { Here } from './game'
 import { countOf, gunAt, newStack, NO_SLOT, type Stack } from './gear'
 import type { Grid } from './grid'
 import type { News } from './net'
+import { numbers } from './numbers'
 import { entryOf, originOf, wayToPoint, roomZoneAt, type Post, type RoomPlan, type Side } from './rooms'
 import { isOpen, MUZZLE_H } from './shot'
 import type { Sight } from './sight'
@@ -55,7 +56,18 @@ type Host = {
   tell: (news: News) => void
 }
 
-const HEALTH = 180
+/** Those who keep a shop, or a place of the alliance's (allianceGuards.ts): their health, from one shot to the next (s), and from how far they fire (m), from its towers farther. */
+export const GUARDS = numbers('guards', {
+  staffHealth: [1, 10_000, 'whole'],
+  staffEveryLeastS: [0.1, 60],
+  staffEveryMostS: [0.1, 60],
+  staffFar: [1, 100],
+  health: [1, 10_000, 'whole'],
+  everyLeastS: [0.1, 60],
+  everyMostS: [0.1, 60],
+  far: [1, 100],
+  towerFar: [1, 100],
+})
 /** What each has on, the best there is (clothes.ts): whoever brings them down has it, as worn as that has made it. */
 const ARMOUR: Worn = { head: 'ballisticHelmet', vest: 'plateCarrier' }
 const GUN = 'pistol'
@@ -77,12 +89,10 @@ const CALM_S = 3
 /** Who has harmed them and got away is known again for so long (ms). */
 const GRUDGE_MS = 600_000
 /** From one shot to the next (s); and how far to either side it goes, at the most (rad). */
-const EVERY_S = [1.8, 3] as const
 const ERROR_RAD = 0.19
 /** They do not all begin at once (s). */
 const LATE_S = [0.4, 2.2] as const
 /** They fire from so far, and no nearer than they see. */
-const FIRE_R = 26
 const AIMS_S = 1.2
 /** At a post for so long (s), and looking one way. */
 const REST_S = [14, 50] as const
@@ -178,7 +188,7 @@ export class Staff {
     const own = crew.plan.staff!.posts[post]
     const there = at ?? { ...this.placeOf(crew, own), y: entryOf(crew.plan, crew.slot).y, facing: FACING[own.faces] }
     const gun = newStack(GUN, this.host.now())
-    const p = this.host.make(id, there, { place, slot: crew.slot }, { health: HEALTH, pack: [{ ...gun, loaded: gunAt([gun], 0)!.holds }, null], worn: { ...ARMOUR } })
+    const p = this.host.make(id, there, { place, slot: crew.slot }, { health: GUARDS.staffHealth, pack: [{ ...gun, loaded: gunAt([gun], 0)!.holds }, null], worn: { ...ARMOUR } })
     this.all.set(id, { p, post, restsUntil: this.time + this.span(REST_S), looksUntil: 0, looks: there.facing, way: at ? (wayToPoint(crew.plan, crew.slot, there, this.placeOf(crew, own)) ?? []) : [], thinkAt: 0, strikeAt: 0, late: this.span(LATE_S), aimsUntil: 0, walker: { x: there.x, y: there.y, z: there.z, vy: 0, isGrounded: true, on: null }, goneAt: Infinity })
   }
   private drop(o: One) {
@@ -294,7 +304,7 @@ export class Staff {
     const { isHostile } = crew.watched.get(target.id)!
     const faces = Math.atan2(target.x - p.x, target.z - p.z)
     const far = Math.hypot(target.x - p.x, target.z - p.z)
-    const isSeen = far < FIRE_R && isOpen(this.host.sight(crew.slot, crew.plan), { x: p.x, y: p.y + MUZZLE_H, z: p.z }, { x: target.x, y: target.y + 1.1, z: target.z })
+    const isSeen = far < GUARDS.staffFar && isOpen(this.host.sight(crew.slot, crew.plan), { x: p.x, y: p.y + MUZZLE_H, z: p.z }, { x: target.x, y: target.y + 1.1, z: target.z })
     if (!isSeen && isHostile) {
       if (this.time >= o.thinkAt) (o.thinkAt = this.time + THINK_S), (o.way = wayToPoint(crew.plan, crew.slot, p, target) ?? [])
       if (o.way.length) return { k: WALK.runTimes * RUSH_K }
@@ -307,7 +317,7 @@ export class Staff {
     const { ammo } = gunAt(p.pack, 0)!
     if (!countOf(p.pack, ammo)) p.pack[1] = newStack(ammo, this.host.now(), ROUNDS_MOST)
     if (!gun.loaded) return this.host.reload(p), { faces }
-    o.strikeAt = this.time + this.span(EVERY_S)
+    o.strikeAt = this.time + this.span([GUARDS.staffEveryLeastS, GUARDS.staffEveryMostS])
     p.facing = faces
     this.host.shoot(p, faces + (this.host.rnd() - this.host.rnd()) * ERROR_RAD)
     return { faces }

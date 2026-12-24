@@ -9,7 +9,7 @@ import { WALK } from '@/weat/walk'
 import { robotOf } from '@/weat/robots'
 
 const NOON = Date.UTC(2026, 11, 21, 20)
-const self = (pack: Pack = [], worn: Worn = {}) => ({ pack, worn, effects: {}, health: 100 })
+const self = (pack: Pack = [], worn: Worn = {}) => ({ pack, worn, effects: {}, health: 100, xp: 0 })
 
 describe('what a survivor comes to', () => {
   test('of oneself, with nothing on and little carried, all is as it is', () => {
@@ -50,7 +50,7 @@ describe('what a survivor comes to', () => {
     // Worn all the way, but well and with a full load, one still outruns them all.
     expect(pace(one, STAMINA.mostMin).value * WALK.v * WALK.runTimes).toBeGreaterThan(robotOf('hound').v)
     // (More health than there is of oneself is a share of that.)
-    expect(pace({ ...self(), points: { physique: 10 }, health: 130 }).value).toBe(1)
+    expect(pace({ ...self(), points: { physique: 10 }, health: 200 }).value).toBe(1)
   })
   test('a step takes the more the more is carried, and with nothing carried no more or less', () => {
     const at = (kg: number) => stepEffort({ ...self(), kg }).value
@@ -61,10 +61,10 @@ describe('what a survivor comes to', () => {
     expect(stepEffort({ ...self(), kg: 20, effects: { tireless: 9 }, powers: { tireless: 0.3 } }).value).toBeCloseTo((90 / 70) * 0.7)
   })
   test('stamina comes back more slowly to who is hurt', () => {
-    const one = rest({ health: 25, effects: {} })
+    const one = rest({ xp: 0, health: 25, effects: {} })
     expect(one.value).toBeCloseTo(1 - 0.25 * 0.75 ** 2)
     expect(one.parts).toEqual([['weat.fact.health', one.value - 1]])
-    expect(rest({ health: 100, effects: {} }).value).toBe(1)
+    expect(rest({ xp: 0, health: 100, effects: {} }).value).toBe(1)
   })
   test('clothes add up in pace, and each keeps off its share of what the others let through', () => {
     const one = self([], { feet: 'sneakers', vest: 'stabVest', body: 'leatherJacket' })
@@ -73,7 +73,7 @@ describe('what a survivor comes to', () => {
     expect(guard(one).parts).toEqual([['weat.gear.leatherJacket', 0.09], ['weat.gear.stabVest', 0.16]])
   })
   test('stamina comes back as what one is under and where one is have it', () => {
-    const one = rest({ health: 100, effects: { infection: null, energized: 30, fed: 10 } }, 3)
+    const one = rest({ xp: 0, health: 100, effects: { infection: null, energized: 30, fed: 10 } }, 3)
     expect(one.value).toBeCloseTo(3)
     expect(one.parts).toEqual([['weat.effect.infection', -0.5], ['weat.effect.energized', 1], ['weat.fact.indoors', 2]])
   })

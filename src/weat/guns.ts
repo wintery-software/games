@@ -4,7 +4,7 @@
 // the maker's name before it are the real ones only where neither is a trade mark (brands.ts; i18n's names.ts).
 
 import NUMBERS from './guns.json'
-import { numbers, numbersAt, presetOf } from './numbers'
+import { type KindOf, numbers, numbersAt, presetFor, presetOf } from './numbers'
 
 /**
  * `kg`: with its magazine in it, empty, as its maker weighs it: the rounds in it weigh besides (`kgOf`, gear.ts).
@@ -19,24 +19,25 @@ import { numbers, numbersAt, presetOf } from './numbers'
  * `recoil`: the free recoil energy of one shot (J), of its bullet's and its powder's weight and speed over the gun's weight, less what a brake it is made with takes: the M82's three fifths, the AXMC's two (recoil.ts).
  * `critical`, `rending` and `moreXp`: as a weapon's (gear.ts).
  */
-export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; recoil: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
-export type Ammo = { is: 'ammo'; kg: number }
+export type Gun = { is: 'gun'; /** How fast the real one's bullet leaves its muzzle (m/s), with the round it is most sold with: how fast it is seen to go. */ muzzleV: number; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; recoil: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
+/** `box`: how many are sold in one, at its one price. */
+export type Ammo = { is: 'ammo'; kg: number; box: number }
 
-const ammo = (kg: number): Ammo => ({ is: 'ammo', kg })
+const ammo = (kind: KindOf<'ammo'>): Ammo => ({ is: 'ammo', kg: 0, box: 1, ...presetFor('ammo', kind) })
 export const AMMO = {
-  rimfireRounds: ammo(0.0035),
-  pistolRounds: ammo(0.012),
-  magnumRounds: ammo(0.016),
-  shells: ammo(0.045),
-  rifleRounds: ammo(0.025),
-  carbineRounds: ammo(0.012),
-  shortRifleRounds: ammo(0.016),
-  blackoutRounds: ammo(0.017),
-  heavyPistolRounds: ammo(0.021),
-  longRifleRounds: ammo(0.023),
-  springfieldRounds: ammo(0.027),
-  sniperRounds: ammo(0.045),
-  heavyRounds: ammo(0.115),
+  rimfireRounds: ammo('rimfireRounds'),
+  pistolRounds: ammo('pistolRounds'),
+  magnumRounds: ammo('magnumRounds'),
+  shells: ammo('shells'),
+  rifleRounds: ammo('rifleRounds'),
+  carbineRounds: ammo('carbineRounds'),
+  shortRifleRounds: ammo('shortRifleRounds'),
+  blackoutRounds: ammo('blackoutRounds'),
+  heavyPistolRounds: ammo('heavyPistolRounds'),
+  longRifleRounds: ammo('longRifleRounds'),
+  springfieldRounds: ammo('springfieldRounds'),
+  sniperRounds: ammo('sniperRounds'),
+  heavyRounds: ammo('heavyRounds'),
 } satisfies Record<string, Ammo>
 export type AmmoKind = keyof typeof AMMO
 
@@ -94,12 +95,6 @@ export const GUNS = Object.fromEntries(
 ) as Record<GunKind, Gun>
 /** One of those that is not its own, of every gun that has it. */
 export const gunDefaults = (of: 'lack' | GunBox) => Object.fromEntries(Object.entries(DEFAULTS).flatMap(([k, n]) => (n[of] === undefined ? [] : [[k, n[of]]]))) as Partial<Record<GunKind, number>>
-/** How fast the real one's bullet leaves its muzzle (m/s), with the round it is most sold with: how fast it is seen to go. */
-export const MUZZLE_V: Record<GunKind, number> = {
-  rimfireRifle: 375, pistol: 365, p320: 360, pdp: 355, glock18: 375, staccato: 370, mp5: 400, vector: 280, revolver: 435, shotgun: 400,
-  ar15: 960, ddm4: 950, mcx: 310, ak47: 715, huntingRifle: 820, t3x: 810, sr25: 785, m14: 850, svd: 830, axmc: 880, m82: 850, garand: 850,
-}
-
 /** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, takes so much of it (a car: carHarm.ts). `strayWalk` and `strayRun`: so many times as far a shot strays from someone as fast as one walks, and as one runs (stats.ts `strayAt`). `fallsFrom`: past so much of the farthest it is of use, what it does falls off. `playersFar`: another player is struck so far off in full (m); farther, in proportion less, for they see no one so far. */
 export const SHOT = numbers('shot', { onPlayers: [0, 3], strayWalk: [0, 20], strayRun: [0, 20], fallsFrom: [0, 1], playersFar: [1, 800] })
 

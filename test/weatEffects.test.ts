@@ -41,13 +41,13 @@ describe('what is left of an effect', () => {
 })
 
 describe('the most health one can have', () => {
-  const lost = (effects: Effects, points = {}) => healthLost({ effects, points }).value
+  const lost = (effects: Effects, points = {}) => healthLost({ effects, points, xp: 0 }).value
   it('is less for each grave wound and sickness, up to a bound, and for a common bleeding not at all', () => {
     expect(lost({ bleeding: 20, fed: 5 })).toBe(0)
     for (const k of ['hemorrhage', 'fracture', 'infection', 'poison'] as const) expect(lost({ [k]: null }), k).toBeGreaterThan(0)
     expect(lost({ fracture: null, poison: null })).toBe(lost({ fracture: null }) + lost({ poison: null }))
     const all = Object.fromEntries(EFFECT_KINDS.map((k) => [k, null])) as Effects
-    expect(healthMost({ effects: all, points: {} }).value).toBe(HEALTH_MAX * (1 - lossOf('most')))
+    expect(healthMost({ effects: all, points: {}, xp: 0 }).value).toBe(HEALTH_MAX * (1 - lossOf('most')))
     // (Of more health, more.)
     expect(lost({ fracture: null }, { physique: 10 })).toBeGreaterThan(lost({ fracture: null }))
   })
@@ -61,6 +61,6 @@ describe('the most health one can have', () => {
   it('is told by one effect for them all, gone with the last of them', () => {
     expect(withWeakness({ fracture: null, poison: null })).toEqual({ fracture: null, poison: null, weakened: null })
     expect(withWeakness({ bleeding: 9 })).toEqual({ bleeding: 9 })
-    expect(billsOf({ effects: withWeakness({ fracture: null }), health: HEALTH_MAX }).map((b) => b.what)).toEqual(['fracture'])
+    expect(billsOf({ effects: withWeakness({ fracture: null }), health: HEALTH_MAX, xp: 0 }).map((b) => b.what)).toEqual(['fracture'])
   })
 })

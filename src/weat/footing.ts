@@ -1,7 +1,7 @@
 // Where what moves over the land is drawn. The land is walked in the half steps of its cells, and drawn as it slopes
 // (fine.ts): whoever is on it is drawn on that slope, up and down it evenly.
 
-import { AXLE } from './cars'
+import { axleOf } from './cars'
 import { slopeAt, type FineSquare } from './fine'
 import { chunkOf, cornerOf, HEIGHT, isLand, type Grid } from './grid'
 import { isCube, isTiledSlab, toneOf } from './kinds'
@@ -14,7 +14,7 @@ type Place = { x: number; y: number; z: number }
 /** What moves over the land, and how high it is drawn now (not told: not drawn yet). */
 export type Stood = Place & { drawnY?: number }
 /** A car, and how much higher or lower, and more or less at a slant, it is drawn. */
-export type Driven = Place & { facing: number; tilt: number; lift?: { y: number; tilt: number } }
+export type Driven = Place & { look: number; facing: number; tilt: number; lift?: { y: number; tilt: number } }
 
 /** So many squares' slopes are kept. */
 const KEPT = 96
@@ -121,12 +121,13 @@ export class Footing {
 
   /** How a car is drawn, moved on by `dt`: its wheels on the ground, before and behind. */
   drive(c: Driven, dt: number) {
-    const [sin, cos] = [Math.sin(c.facing) * AXLE, Math.cos(c.facing) * AXLE]
-    const nose = Math.sin(c.tilt) * AXLE
+    const axle = axleOf(c.look)
+    const [sin, cos] = [Math.sin(c.facing) * axle, Math.cos(c.facing) * axle]
+    const nose = Math.sin(c.tilt) * axle
     const front = this.under(c.x + sin, c.y - nose, c.z + cos)
     const back = this.under(c.x - sin, c.y + nose, c.z - cos)
     const isOn = !!front && !!back && Math.abs(front.at - c.y + nose) < WHEELS_BY && Math.abs(back.at - c.y - nose) < WHEELS_BY
-    const to = isOn ? { y: (front.at + back.at) / 2 - c.y, tilt: Math.atan2(back.at - front.at, AXLE * 2) - c.tilt } : { y: 0, tilt: 0 }
+    const to = isOn ? { y: (front.at + back.at) / 2 - c.y, tilt: Math.atan2(back.at - front.at, axle * 2) - c.tilt } : { y: 0, tilt: 0 }
     const k = c.lift ? 1 - Math.exp(-dt * (isOn ? CAR_K : EASE_K)) : 1
     const was = c.lift ?? to
     c.lift = { y: was.y + (to.y - was.y) * k, tilt: was.tilt + (to.tilt - was.tilt) * k }

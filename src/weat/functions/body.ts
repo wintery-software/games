@@ -6,10 +6,10 @@ import { gearOf, LOAD, SWING, swingCost, type Weapon, WEAPON_KINDS } from '../ge
 import { addStamina, canRun, isRested, rested, resumed, sitOn, sleepOn, spend, STAMINA, STAMINA_MAX, type Stamina, strain } from '../stamina'
 import { loadMost, melee, overload, pace, rest, type Self, stepEffort, swinging } from '../stats'
 import { fallHarm, jumpHigh, WALK } from '../walk'
-import { type GameFunction, HEALTH, over, share, times, until } from './kinds'
+import { BODY_TERM, BODY_TIMES, type GameFunction, HEALTH, over, share, times, until } from './kinds'
 import { gearWord, WEAPON_INPUT } from './words'
 
-const someone = (more: Partial<Self> = {}): Self => ({ pack: [], kg: 0, health: HEALTH_MAX, worn: {}, effects: {}, ...more })
+const someone = (more: Partial<Omit<Self, 'xp'>> = {}): Self => ({ pack: [], kg: 0, health: HEALTH_MAX, worn: {}, effects: {}, xp: 0, ...more })
 const weaponOf = (i: number) => gearOf(WEAPON_KINDS[i]) as Weapon
 /** Worn down so far, and out of breath. */
 const spent = (most = STAMINA_MAX): Stamina => ({ ...resumed(rested()), left: 0, most, isTired: true })
@@ -35,7 +35,8 @@ export const BODY: readonly GameFunction[] = [
     id: 'fall',
     name: '坠落伤害',
     group: 'body',
-    formula: ['[伤害] = max(0, [高度] × [重力] − {safe}) × {each}'],
+    formula: [`[伤害] = max(0, [高度] × [重力] − {safe}) × {each} × ${BODY_TIMES}`],
+    terms: [BODY_TERM],
     params: { safe: { name: '安全高度', unit: '米' }, each: { name: '超出部分每米伤害' } },
     curves: [{ name: '高度与伤害', x: { name: '高度', unit: '米', from: 0, to: 20 }, y: { name: '伤害' }, lines: () => [{ name: '伤害', of: (h) => fallHarm(h, 1) }] }],
     trial: {
@@ -112,7 +113,7 @@ export const BODY: readonly GameFunction[] = [
         y: { name: '速度倍率', ...share },
         lines: () => [{ name: HEALTH, of: (left) => pace(someone({ health: left * HEALTH_MAX })).value }, { name: '体力', of: (left) => pace(someone(), left * STAMINA_MAX).value }],
       },
-      { name: `剩余${HEALTH}与体力恢复倍率`, x: { name: `剩余${HEALTH}`, ...share, from: 0, to: 1 }, y: { name: '体力恢复倍率', ...share }, lines: () => [{ name: '体力恢复倍率', of: (left) => rest({ health: left * HEALTH_MAX, effects: {} }).value }] },
+      { name: `剩余${HEALTH}与体力恢复倍率`, x: { name: `剩余${HEALTH}`, ...share, from: 0, to: 1 }, y: { name: '体力恢复倍率', ...share }, lines: () => [{ name: '体力恢复倍率', of: (left) => rest(someone({ health: left * HEALTH_MAX })).value }] },
     ],
     trial: {
       inputs: [
@@ -122,7 +123,7 @@ export const BODY: readonly GameFunction[] = [
       facts: ({ health, stamina }) => [
         { name: '速度倍率', ...share, value: pace(someone({ health }), stamina).value },
         { name: '奔跑速度', unit: '米/秒', value: WALK.v * WALK.runTimes * pace(someone({ health }), stamina).value },
-        { name: '体力恢复倍率', ...share, value: rest({ health, effects: {} }).value },
+        { name: '体力恢复倍率', ...share, value: rest(someone({ health })).value },
       ],
     },
   },
@@ -134,9 +135,10 @@ export const BODY: readonly GameFunction[] = [
       '[奔跑消耗] = {run} × [步伐消耗倍率]',
       '[步行消耗] = {walk} × [步伐消耗倍率]',
       '[站立恢复] = {rest} × [体力恢复倍率]',
-      '[体力上限损失] = [消耗] × ({wear} + ({wearMost} − {wear}) × [上限已损失比例])，[上限] 不低于 {mostMin}',
+      '[体力上限损失] = [消耗] × ({wear} + ({wearMost} − {wear}) × [上限已损失比例]) × [体力上限倍数]，[上限] 不低于 {mostMin} × [体力上限倍数]',
       '力竭后恢复至 min({tiredUntil}, [上限] × {tiredShare}) 方可奔跑',
     ],
+    terms: [{ name: '体力上限倍数', text: `玩家休息充分时的体力上限 ÷ ${STAMINA_MAX}。各等级玩家的外出时长相同。` }],
     params: {
       run: { name: '奔跑消耗', unit: '每秒' },
       walk: { name: '步行消耗', unit: '每秒' },

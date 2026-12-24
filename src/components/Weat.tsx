@@ -85,7 +85,7 @@ import { RULES } from '@/weat/day'
 import { gunAt } from '@/weat/gear'
 import { namePartsOf } from '@/weat/say'
 import { healthLost, healthMost } from '@/weat/stats'
-import { carIcon, STATUS_ICONS } from '@/weat/statusIcons'
+import { BIKE_ICONS, carIcon, STATUS_ICONS } from '@/weat/statusIcons'
 import { levelOf, xpText } from '@/weat/attributes'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
@@ -98,12 +98,13 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { breakOff, fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setLevels, setRows, setVolume, slowSounds } from '@/weat/sound'
+import { type BikeKind, BIKES } from '@/weat/bikes'
 import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import type { Fixture } from '@/weat/rooms'
 import { shadowsOf } from '@/weat/stage'
-import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
+import { rested, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
 import { NO_FRIENDS } from '@/shared/friends'
 import { weatTuning } from '@/weat/tuning'
@@ -139,7 +140,8 @@ const DUSK_MS = 320
 const STICK_SHARE = 0.4
 /** What is over the world goes out of sight as the player falls, and is back once they are up. */
 const HIDING = 'transition-opacity duration-500 ease-out inert:opacity-0'
-const LOW_HEALTH = 30
+/** Under this much of all the health there can be, the edges are red. */
+const LOW_HEALTH = 0.3
 /** How long the name of the thing just taken in hand is shown (ms). */
 const NAME_MS = 1600
 /** How long the loading screen waits for a new player to say whether the page may know where they are (ms). */
@@ -406,10 +408,10 @@ function Game() {
         },
         // (Many times a second: written to the bar itself.)
         stamina: (now) => {
-          const { left, most, isTired } = (staminaNow.current = now)
-          const share = `${(left / STAMINA_MAX) * 100}`
+          const { left, most, full, isTired } = (staminaNow.current = now)
+          const share = `${(left / full) * 100}`
           stamina.current?.style.setProperty('--left', `${share}%`)
-          stamina.current?.style.setProperty('--worn', `${100 - (most / STAMINA_MAX) * 100}%`)
+          stamina.current?.style.setProperty('--worn', `${100 - (most / full) * 100}%`)
           stamina.current?.toggleAttribute('data-tired', isTired)
           stamina.current?.setAttribute('aria-valuenow', `${Math.round(+share)}`)
         },
@@ -799,7 +801,7 @@ function Game() {
     )
   const lost = healthLost(shown.own).value
   const healthFull = healthMost(shown.own).value + lost
-  const healthDetails = <Details name={t('weat.fact.health')} value={<HealthText of={shown.own} />} facts={healthFacts(shown.own.effects)} />
+  const healthDetails = <Details name={t('weat.fact.health')} value={<HealthText of={shown.own} />} facts={healthFacts(shown.own)} />
   /** Health and stamina: each on its own plate, or, `isBare`, both on one. */
   const vitals = (isBare = false) => (
     <>
@@ -817,10 +819,8 @@ function Game() {
   const carMeters = (className?: string) =>
     shown.drives && (
       <div className={cn('flex gap-1.5', className)}>
-        <CarMeter {...shown.drives} />
-        <Meter label={t('weat.hud.meters.fuel')} icon={STATUS_ICONS.fuel} share={shown.drives.fuel} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
-          <div className={cn(FILL, 'bg-fuel transition-[width] duration-500 ease-out')} />
-        </Meter>
+        {shown.drives.bike ? <BikeMeter bike={shown.drives.bike} health={shown.drives.health} /> : <CarMeter {...shown.drives} />}
+        <TankMeter {...shown.drives} />
       </div>
     )
   /** The nine at hand, and, but for a phone held sideways (`isBlock`: beside the small map, three by three, without them), the meters over them. */
@@ -961,7 +961,7 @@ function Game() {
       >
         <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
         {/* Struck: red comes in from the edges; near the end of one's health it stays. */}
-        <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isAway && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
+        <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isAway && shown.own.health < healthFull * LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
         <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
         <div ref={words} data-moving="" data-keyed={pad.isShown ? undefined : ''} inert={isAway} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
         {/* Asleep: slowly darker, never all black. */}
@@ -1232,6 +1232,25 @@ function Meter({ label, icon, iconLabel = '', iconRef, barRef, barClassName, sha
 }
 
 const PANE_TEXT: Record<PaneState, string> = { whole: '', cracked: 'text-warning', broken: 'text-danger' }
+/** What is left in its tank, or in its battery; one that goes by legs alone has neither. */
+function TankMeter({ bike, fuel }: { bike?: BikeKind; fuel: number }) {
+  const by = bike ? BIKES[bike].goesBy : 'fuel'
+  if (by === 'legs') return null
+  const name = t(`weat.hud.meters.${by}`)
+  return (
+    <Meter label={name} icon={STATUS_ICONS[by]} share={fuel} details={<Details name={name} facts={[[t('weat.hud.meters.now'), percentOf(fuel)]]} />}>
+      <div className={cn(FILL, by === 'battery' ? 'bg-battery' : 'bg-fuel', 'transition-[width] duration-500 ease-out')} />
+    </Meter>
+  )
+}
+
+/** How what one rides is: its health, told by it seen from its side. */
+const BikeMeter = ({ bike, health }: { bike: BikeKind; health: number }) => (
+  <Meter label={t('weat.hud.meters.car')} icon={BIKE_ICONS[bike]} iconLabel={t(`weat.bike.${bike}`)} share={health} details={<Details name={t(`weat.bike.${bike}`)} facts={[[t('weat.hud.meters.car'), percentOf(health)]]} />}>
+    <div className={cn(FILL, 'bg-vehicle transition-[width] duration-150 ease-out')} />
+  </Meter>
+)
+
 /** How the car one drives is: its health, told by the car seen from its side, its windows in the colour of the worst of the four: through a broken one, who is in it is struck. The tip tells of each. */
 function CarMeter({ health, panes }: { health: number; panes: readonly PaneState[] }) {
   const looks = panes.join()
@@ -1292,12 +1311,12 @@ const percentOf = (share: number) => `${Math.ceil(share * 100)}%`
 const TIP_EVERY_MS = 200
 /** Stamina in numbers: what there is of what there can be, and what only a bed gives back. */
 function StaminaDetails({ now }: { now: RefObject<Stamina> }) {
-  const [{ left, most }, setShown] = useState(now.current)
+  const [{ left, most, full }, setShown] = useState(now.current)
   useEffect(() => {
     const timer = setInterval(() => setShown({ ...now.current }), TIP_EVERY_MS)
     return () => clearInterval(timer)
   }, [now])
-  return <Details name={t('weat.fact.stamina')} value={<StaminaText left={left} most={most} />} />
+  return <Details name={t('weat.fact.stamina')} value={<StaminaText left={left} most={most} full={full} />} />
 }
 
 /** How many of an item the player has left to use; null: it is not used up. */

@@ -1,7 +1,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, Pace } from '@/weat/chat'
-import { NEAR_R } from '@/weat/alliance'
+import { CHAT } from '@/weat/alliance'
 import { type Here, type Kept, World } from '@/weat/game'
 import { newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
@@ -48,8 +48,8 @@ describe('who hears it', () => {
   test('the city: all; near: those within 500 m of one another, by the door of the room they are in', () => {
     const w = make()
     const [a, b, c] = crowd(w, 'a', 'b', 'c')
-    b.x = a.x + NEAR_R
-    c.x = a.x + NEAR_R + 0.5
+    b.x = a.x + CHAT.r
+    c.x = a.x + CHAT.r + 0.5
     told(w)
     w.hear('a', { t: 'chat', channel: 'near', text: '嗨' })
     expect(chats(w)).toEqual(['a near A 嗨', 'b near A 嗨'])

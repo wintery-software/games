@@ -4,7 +4,7 @@
 import { roundOf } from './errands'
 import type { Player } from './game'
 import type { Act } from './roomActs'
-import { CRATE_COST, cratePay, CRATES_MOST, hasWork, isWorkLeft, movedNow } from './work'
+import { WORK, cratePay, hasWork, isWorkLeft, movedNow } from './work'
 
 /** Taken on from who gives it out. */
 export const workAct: Act = (p, _ask, host) => {
@@ -19,7 +19,7 @@ export const quitWork = (p: Player) => void (p.job = null)
 export const haulAct: Act = (p, _ask, host) => {
   if (!p.isLoaded && p.job !== host.place.id) return
   p.isLoaded = !p.isLoaded
-  if (p.isLoaded) host.strain(CRATE_COST)
+  if (p.isLoaded) host.strain(WORK.cost)
   host.packNew()
 }
 /** Where it is wanted. */
@@ -30,7 +30,7 @@ export const stowAct: Act = (p, _ask, host) => {
   const n = movedNow(p.work, host.now) + 1
   p.work = { round: roundOf(host.now), n }
   // (All of them moved, it is done.)
-  if (n >= CRATES_MOST) p.job = null
+  if (n >= WORK.most) p.job = null
   host.packNew()
   host.earn(cratePay(), { why: 'work' })
 }

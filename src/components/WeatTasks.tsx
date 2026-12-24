@@ -15,7 +15,7 @@ import type { Play } from '@/weat/play'
 import { placeName, thingName } from '@/weat/say'
 import { BODY, CORNER, LABEL, NAME, NOTE, PANEL_SMALL, VALUE, WHOLE, WORDS } from '@/weat/style'
 import { askedAt, talkSaid } from '@/weat/talk'
-import { cratePay, CRATES_MOST, movedNow } from '@/weat/work'
+import { cratePay, WORK, movedNow } from '@/weat/work'
 
 // The player's tasks, the errand (weat/errands.ts) and the work (weat/work.ts) they are on, on the screen: in the corner
 // at the top left, under the team; in the journal, all there is to know of each; and with whoever gives them out, those
@@ -59,7 +59,7 @@ export function TasksNow({ own, now, className }: { own: Own; now: number; class
     <div role="status" aria-label={t('weat.journal.title')} className={cn('flex flex-col items-start gap-1.5', className)}>
       {job && (
         <Now name={t('weat.work.name')} pay={<WorkPay />}>
-          <Progress done={movedNow(work, now)} n={CRATES_MOST} />
+          <Progress done={movedNow(work, now)} n={WORK.most} />
         </Now>
       )}
       {errand && (
@@ -98,7 +98,7 @@ export function TalkView({ fixture, own, play, ask }: PanelProps) {
       {fixture.engineer && <Goal goal={fixture.engineer} own={own} play={play} />}
       <ul className="flex flex-col gap-3 empty:hidden">
         {job && !fixture.engineer && (
-          <Task name={t('weat.work.name')} note={<Progress done={movedNow(work, now)} n={CRATES_MOST} />} pay={<WorkPay />}>
+          <Task name={t('weat.work.name')} note={<Progress done={movedNow(work, now)} n={WORK.most} />} pay={<WorkPay />}>
             <Quit onClick={() => play.quit('work')} />
           </Task>
         )}
@@ -108,7 +108,7 @@ export function TalkView({ fixture, own, play, ask }: PanelProps) {
           </Task>
         )}
         {isWork && (
-          <Task name={t('weat.work.name')} note={t('weat.work.crates', { n: CRATES_MOST - movedNow(work, now) })} pay={<WorkPay />}>
+          <Task name={t('weat.work.name')} note={t('weat.work.crates', { n: WORK.most - movedNow(work, now) })} pay={<WorkPay />}>
             <Take word="weat.errand.take" onClick={() => talk({ works: true })} />
           </Task>
         )}
@@ -161,7 +161,7 @@ function Journal({ play, own }: { play: Play; own: Own }) {
     <>
       {!errand && !job && <p className={cn(BODY, WORDS)}>{t('weat.journal.none')}</p>}
       <ul className="divide-border flex flex-col divide-y empty:hidden *:py-4 *:first:pt-0 *:last:pb-0">
-        {job && <Entry name={t('weat.work.name')} goal={placeName(job)} progress={<Progress done={movedNow(work, now)} n={CRATES_MOST} />} pay={<WorkPay />} onMark={() => play.setMark(giverAt(job))} onQuit={() => play.quit('work')} />}
+        {job && <Entry name={t('weat.work.name')} goal={placeName(job)} progress={<Progress done={movedNow(work, now)} n={WORK.most} />} pay={<WorkPay />} onMark={() => play.setMark(giverAt(job))} onQuit={() => play.quit('work')} />}
         {errand && (
           <Entry
             name={textOf(errandSaid(errand))}
