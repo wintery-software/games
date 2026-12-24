@@ -473,7 +473,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
       <DialogHead title={t('weat.pack.title')}>
         {/* (On a phone held upright there is no room for the English word.) */}
         <span className={cn(NOTE, 'whitespace-nowrap')}>
-          {t.rich('weat.pack.load', { load: <Load own={own} />, w: (inside: ReactNode) => <span className="max-sm:[&:lang(en)]:sr-only">{inside}</span> })}
+          {t.rich('weat.pack.load', { load: <Load own={own} />, w: (inside: ReactNode) => <span className="max-sm:[&:not(:lang(zh))]:sr-only">{inside}</span> })}
         </span>
         <GlassButton size="md" className="relative" onClick={onPlayer}>
           {t('weat.player.title')}

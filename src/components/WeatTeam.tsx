@@ -11,7 +11,6 @@ import { keepNoFocus } from '@/components/weatPlace'
 import { t } from '@/i18n'
 import type { Mate } from '@/weat/net'
 import type { Listed, Play } from '@/weat/play'
-import { cityName } from '@/weat/say'
 import { healthMost } from '@/weat/stats'
 import { BAR, BODY, CORNER, FULL, GROUND, LABEL, NOTE, SMALL, VALUE } from '@/weat/style'
 import { TEAM_MAX, type TeamNow } from '@/weat/teams'
@@ -76,7 +75,7 @@ function Person({ name, level, city, children }: Listed & { children: ReactNode 
         {level && (
           <span className={cn(NOTE, 'truncate')}>
             {t.rich('weat.player.levelNow', { n: level })}
-            {city && <> · <span className={VALUE}>{cityName(city)}</span></>}
+            {city && <> · <span className={VALUE}>{city}</span></>}
           </span>
         )}
       </span>
