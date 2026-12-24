@@ -21,13 +21,13 @@ const HOUR = timeIn({ hour: '2-digit', minute: '2-digit' })
 const WEEKDAY = timeIn({ weekday: 'short' })
 const MOMENT = timeIn({ month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' })
 
-/** The lines across it: at whole steps from none, each way as far as it goes and at least one. */
+/** The lines across it: at whole steps from none, each way as far as it goes; if it goes neither, one each way. */
 const STEPS = [5, 10, 20, 25]
 const LINES_MOST = 5
 function linesFor(values: number[]) {
   const [low, high] = [Math.min(...values), Math.max(...values)]
   const lines = STEPS.map((step) => {
-    const [from, to] = [Math.min(-1, Math.floor(low / step)), Math.max(1, Math.ceil(high / step))]
+    const [from, to] = low || high ? [Math.min(0, Math.floor(low / step)), Math.max(0, Math.ceil(high / step))] : [-1, 1]
     return Array.from({ length: to - from + 1 }, (_, i) => (from + i) * step + 0)
   })
   return lines.find((l) => l.length <= LINES_MOST) ?? lines.at(-1)!

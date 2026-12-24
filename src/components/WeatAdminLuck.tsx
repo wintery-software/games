@@ -53,6 +53,8 @@ export function WeatAdminLuck({ isOpen }: { isOpen: boolean }) {
 function LuckForm({ kept, isOpen, onStale }: { kept: Kept; isOpen: boolean; onStale: () => void }) {
   const [trouble, setTrouble] = useState<Trouble>(null)
   const [version, setVersion] = useState(kept.version)
+  /** What is kept: what is edited is told from it, and goes back to it. */
+  const [base, setBase] = useState(() => valuesOf(kept))
   /** What the world is like now, heard of again and again while the page is looked at. */
   const [heard, setHeard] = useState<LuckNews & { now: number }>(kept)
   useEffect(() => {
@@ -65,7 +67,7 @@ function LuckForm({ kept, isOpen, onStale }: { kept: Kept; isOpen: boolean; onSt
     return () => clearInterval(timer)
   }, [isOpen])
   const form = useForm({
-    defaultValues: valuesOf(kept),
+    defaultValues: base,
     onSubmit: async ({ value, formApi }) => {
       setTrouble(null)
       const set: LuckSet = value.isManual ? value.manual / 100 : null
@@ -74,7 +76,9 @@ function LuckForm({ kept, isOpen, onStale }: { kept: Kept; isOpen: boolean; onSt
       const now = (await res.json()) as Kept
       setVersion(now.version)
       setHeard({ ...now, forecast: heard.forecast })
-      formApi.reset({ ...value, policy: now.policy })
+      const as = { ...value, policy: now.policy }
+      setBase(as)
+      formApi.reset(as)
     },
   })
   useAskBeforeLeaving(form)
@@ -192,7 +196,7 @@ function Rules({ policy, news, steps, sum, isIdle, onPolicy }: { policy: LuckPol
                   </ItemMedia>
                   <ItemContent className="min-w-0">
                     <ItemTitle>{name}</ItemTitle>
-                    <ItemDescription className={cn(rule.kind === 'formula' && 'font-mono')}>{whenText(rule)}</ItemDescription>
+                    <ItemDescription className={cn('line-clamp-none', rule.kind === 'formula' && 'font-mono wrap-anywhere')}>{whenText(rule)}</ItemDescription>
                     <ItemDescription className="empty:hidden">{[givesText(rule), rule.join !== 'add' && JOIN_NAMES[rule.join]].filter(Boolean).join(' · ')}</ItemDescription>
                     {step.isOld && <p className="text-sm text-destructive">{step.gave === null ? '当前无法得出数值' : `当前无法得出数值，采用上一个有效值 ${percentText(step.gave)}`}</p>}
                   </ItemContent>

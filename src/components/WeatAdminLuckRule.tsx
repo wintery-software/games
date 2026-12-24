@@ -92,7 +92,7 @@ export function LuckRuleDialog({ kind, rule, policy, news, onDone, onClose }: { 
             void form.handleSubmit()
           }}
         >
-          <FieldGroup className="-mx-1 min-h-0 flex-1 gap-5 overflow-y-auto overscroll-contain px-1">
+          <FieldGroup className="-m-1 min-h-0 flex-1 gap-5 overflow-y-auto overscroll-contain p-1">
             {kind === 'festival' && (
               <form.Field name="festivals">
                 {(field) => (
