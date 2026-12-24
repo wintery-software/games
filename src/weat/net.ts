@@ -205,7 +205,10 @@ export type FromWorld =
   | ({ t: 'mate' } & Mate)
   /** A `ping` answered, with the time it was asked at. */
   | { t: 'pong'; at: number }
-  | { t: 'error'; code: string }
+  | ({ t: 'error' } & PutOut)
+
+/** Why the world has them no more: they are on another page, an admin has put them out, or banned them (`until`: ms; null: for good). */
+export type PutOut = { code: 'replaced' | 'kicked' } | { code: 'banned'; reason: string; until: number | null }
 
 /** What the dev panel asks: heard on a dev machine's server only (worker/weat.ts). */
 export type DevAsk =

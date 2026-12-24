@@ -27,7 +27,7 @@ function at(shop = AID, now = NOW, state: Record<string, unknown> = {}) {
   const no: string[] = []
   const shown: ShopShows[] = []
   let kept = 0
-  const host = { now, place: PLACES.find((q) => q.id === shop.id)!, state, no: (...of: Parameters<Say>) => no.push(textOf(of as Said)), show: (what: ShopShows) => shown.push(structuredClone(what)), stateNew: () => kept++, packNew: () => {}, ownNew: () => {}, earn: (n: number) => void (p.coins += n) } as unknown as ActHost
+  const host = { now, place: PLACES.find((q) => q.id === shop.id)!, state, no: (...of: Parameters<Say>) => no.push(textOf(of as Said)), show: (what: ShopShows) => shown.push(structuredClone(what)), stateNew: () => kept++, packNew: () => {}, ownNew: () => {}, earn: (n: number) => void (p.coins += n), spent: () => {} } as unknown as ActHost
   return { p, no, shown, state, buy: (kind: unknown, n: unknown) => shopAct(p, { kind, n, ...(isGear(kind) && { q: qualityOf(shop, kind, truckOf(now)), price: priceAt(shop, kind, qualityOf(shop, kind, truckOf(now))) }) }, host), ask: (what: ShopAsk | SaleAsk) => shopAct(p, what, host), look: () => shopAct(p, {}, host), kept: () => kept }
 }
 afterEach(() => setEconomy(ECONOMY))
