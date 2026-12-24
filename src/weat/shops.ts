@@ -1,29 +1,27 @@
-// The few shops still open: where they are, what each sells, and how much of it is there; at what price, and on what
-// terms, is in the database (economy.ts). What is on the shelves is the same for everyone, and kept with the shop. A
+// The few shops still open: where they are, and how much of what they sell is there; what each sells, at what price, and
+// on what terms, is in the database (economy.ts). What is on the shelves is the same for everyone, and kept with the shop. A
 // truck comes every so often; it brings of each thing some, or none, and what is sold is gone until the next.
 
-import { valueOf } from './economy'
+import { sellsOf, valueOf } from './economy'
 import { DAY_MS, GEAR_KINDS, gearIn, gearOf, isGraded, isSpoiled, type GearKind, type Stack } from './gear'
 import { hash } from './land'
 import { PRICE_TIMES, rollQuality, type Quality } from './quality'
 
-export const SHOP_KINDS = ['relief', 'station', 'guns'] as const
-export type ShopKind = (typeof SHOP_KINDS)[number]
 /** The shelves a shop's goods stand on. */
 export const SHELVES = ['fresh', 'food', 'drink', 'medicine', 'gun', 'ammo', 'weapon', 'clothing', 'material'] as const
 export type Shelf = (typeof SHELVES)[number]
 
 /** (`id`: the place's, rooms/shops.ts.) */
-export type Shop = { id: string; kind: ShopKind }
+export type Shop = { id: string }
 /**
  * The large stores are shut (rooms/shops.ts): what they had, the army gives out at its aid station, for coins. Costco's
  * petrol station and the gun shop are where they really are.
  */
 export const SHOPS: readonly Shop[] = [
-  { id: 'aid', kind: 'relief' },
-  { id: 'costco-gas', kind: 'station' },
-  { id: 'reeds', kind: 'guns' },
-  { id: 'aid-downtown', kind: 'relief' },
+  { id: 'aid' },
+  { id: 'costco-gas' },
+  { id: 'reeds' },
+  { id: 'aid-downtown' },
 ]
 export const shopOf = (id: unknown) => SHOPS.find((s) => s.id === id)
 
@@ -40,27 +38,18 @@ export const boxOf = (kind: GearKind) => BOX[kind] ?? 1
 /** What one of a thing is worth, new and plain; 0: no shop knows it. */
 export const worthOf = (kind: GearKind) => (valueOf(kind) ?? 0) / boxOf(kind)
 
-/** What each kind of shop sells; and what it takes, where that is more. */
-const TRADE: Record<ShopKind, { sells: (kind: GearKind) => boolean; takes?: (kind: GearKind) => boolean }> = {
-  // (All one lives on, nothing to fight with; but it takes whatever there is.)
-  relief: { sells: (k) => ['food', 'medicine', 'clothing'].includes(gearOf(k).is) && k !== 'stabVest', takes: () => true },
-  station: { sells: (k) => (['drink', 'food'].includes(shelfOf(k)) && !['rice', 'pasta', 'cereal'].includes(k)) || ['banana', 'apple', 'hotDogs', 'milk', 'bandage', 'painkiller', 'cap'].includes(k) },
-  guns: { sells: (k) => ['gun', 'ammo'].includes(shelfOf(k)) || (shelfOf(k) === 'weapon' && !['fryingPan', 'golfClub', 'wrench', 'kitchenKnife'].includes(k)) || k === 'stabVest' },
-}
-
-/** What may stand on a shop's shelves, whether it has a price or not. */
-export const rangeOf = (kind: ShopKind): GearKind[] => GEAR_KINDS.filter(TRADE[kind].sells)
-/** What of it has one, and so is sold. */
-export const goodsOf = (shop: Shop): GearKind[] => rangeOf(shop.kind).filter((k) => priceAt(shop, k))
+const sellsAt = (shop: Shop, kind: GearKind) => valueOf(sellsOf(kind), shop.id) === 1
+/** What a shop sells, all of which has its price. */
+export const goodsOf = (shop: Shop): GearKind[] => GEAR_KINDS.filter((k) => priceAt(shop, k))
 /** What a shop asks for what it has set no price of its own for: the one everywhere, at the shop's rate. (No shop asks more or less than that for a gun.) */
 export const usualPriceAt = (shop: Shop, good: GearKind) => (valueOf(good) ?? 0) * (gearOf(good).is === 'gun' ? 1 : (valueOf('shop/priceRate', shop.id) ?? 0))
 /** What a shop asks; 0: it is not sold. */
 export function priceAt(shop: Shop, good: GearKind, q: Quality = 0): number {
-  const price = valueOf(good, shop.id) ?? usualPriceAt(shop, good)
+  const price = sellsAt(shop, good) ? (valueOf(good, shop.id) ?? usualPriceAt(shop, good)) : 0
   return price && Math.max(1, Math.round(price * PRICE_TIMES[q]))
 }
 /** The least one of a thing is to be had for anywhere: no one gives more for it, whatever the prices are. */
-export const cheapest = (kind: GearKind, q: Quality = 0) => Math.min(...SHOPS.filter((s) => TRADE[s.kind].sells(kind)).map((s) => priceAt(s, kind, q) / boxOf(kind) || Infinity))
+export const cheapest = (kind: GearKind, q: Quality = 0) => Math.min(...SHOPS.map((s) => priceAt(s, kind, q) / boxOf(kind) || Infinity))
 
 /** From one truck to the next. */
 export const TRUCK_EVERY_MS = 30 * 60_000
@@ -99,7 +88,7 @@ export function lackOf(good: GearKind) {
 /** How many of a thing a truck brings a shop, by what it costs as it comes. */
 export function broughtTo(shop: Shop, good: GearKind, truck: number) {
   const price = valueOf(good) ?? valueOf(good, shop.id)
-  if (!price || !TRADE[shop.kind].sells(good)) return 0
+  if (!price || !sellsAt(shop, good)) return 0
   const lot = lotOf(shop, good)
   if (hash(lot, truck) < lackOf(good)) return 0
   const most = Math.min(LOT_MAX, (LOT_WORTH / price / PRICE_TIMES[qualityOf(shop, good, truck)]) * (valueOf('shop/stockRate', shop.id) ?? 0))
@@ -112,7 +101,7 @@ export type Stock = { truck: number; goods: Partial<Record<GearKind, { n: number
 export function stockNow(shop: Shop, kept: Stock | undefined, now: number): Stock {
   const truck = truckOf(now)
   if (kept?.truck === truck) return kept
-  const goods = Object.fromEntries(rangeOf(shop.kind).flatMap((k) => (broughtTo(shop, k, truck) ? [[k, { n: broughtTo(shop, k, truck), q: qualityOf(shop, k, truck) }]] : [])))
+  const goods = Object.fromEntries(goodsOf(shop).flatMap((k) => (broughtTo(shop, k, truck) ? [[k, { n: broughtTo(shop, k, truck), q: qualityOf(shop, k, truck) }]] : [])))
   return { truck, goods, cash: valueOf('shop/cash', shop.id) ?? 0 }
 }
 export const leftAt = ({ goods }: Stock, good: GearKind) => goods[good]?.n ?? 0
@@ -121,12 +110,12 @@ export const leftAt = ({ goods }: Stock, good: GearKind) => goods[good]?.n ?? 0
 
 /** What everyone has again with each life is worth nothing. */
 const NOT_TAKEN: ReadonlySet<GearKind> = new Set<GearKind>(['knife'])
-export const takesIn = (kind: ShopKind, good: GearKind) => !NOT_TAKEN.has(good) && worthOf(good) > 0 && (TRADE[kind].takes ?? TRADE[kind].sells)(good)
+const takesIn = (shop: Shop, good: GearKind) => !NOT_TAKEN.has(good) && worthOf(good) > 0 && (valueOf('shop/takesAll', shop.id) === 1 || sellsAt(shop, good))
 /** Food soon to go bad is still worth so much of its price. */
 const OLD_FOOD_K = 0.5
 /** What a shop gives for `n` of a stack: less for what is worn or old, nothing for what is spoiled; and never more for one than all the coins it may have, or than it is to be had for. */
 export function offerFor(shop: Shop, s: Stack, n: number, now: number): number {
-  if (!takesIn(shop.kind, s.kind) || isSpoiled(s, now)) return 0
+  if (!takesIn(shop, s.kind) || isSpoiled(s, now)) return 0
   const gear = gearIn(s)
   const fresh = gear.is === 'food' && s.until !== undefined ? Math.min(1, (s.until - now) / (gear.roomDays * DAY_MS)) : 1
   const whole = (gear.is === 'weapon' || gear.is === 'gun') && s.left !== undefined && Number.isFinite(gear.hits) ? Math.min(1, s.left / gear.hits) : 1

@@ -4,13 +4,16 @@ import { RotateCcw } from 'lucide-react'
 import * as z from 'zod'
 
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { WeatAdminMarket } from '@/components/WeatAdminMarket'
 import { NotAdmin, NotLoaded, SectionHead, type Trouble, useAskBeforeLeaving } from '@/components/WeatAdminSection'
-import { type EconomyChange, economyFrom, type EconomyItem, type EconomyKept, EVERYWHERE, setEconomy } from '@/weat/economy'
-import { ECONOMY_PLACES, economyTextOf, economyValueFrom, fieldOf, isPrice, itemsAt } from '@/weat/economyFields'
+import { type EconomyChange, economyFrom, type EconomyItem, type EconomyKept, EVERYWHERE, sellsOf, setEconomy } from '@/weat/economy'
+import { ECONOMY_PLACES, economyTextOf, economyValueFrom, fieldOf, isPrice, itemsAt, soldIn } from '@/weat/economyFields'
+import type { GearKind } from '@/weat/gear'
 import { FOLLOWED } from '@/weat/market'
 import { gearName, kindName, placeName } from '@/weat/say'
 import { boxOf, SHELVES, shelfOf, shopOf, usualPriceAt } from '@/weat/shops'
@@ -28,14 +31,16 @@ const PANES = [...ECONOMY_PLACES, MARKET]
 const HERE = Object.fromEntries(PANES.map((place) => [place, ALL.filter((a) => a.place === place)]))
 
 const whereName = (pane: string) => (pane === MARKET ? '实际物价' : pane === EVERYWHERE ? '通用价格' : placeName(pane))
+/** What of it is shown in a place: in a shop, the prices of what it sells. */
+const isShown = (place: string, item: EconomyItem, typed: Texts) => place === EVERYWHERE || !isPrice(item) || typed[keyOf(place, sellsOf(item))] === '1'
 const nameOf = (item: EconomyItem) => (isPrice(item) ? gearName(item) + (boxOf(item) > 1 ? ` ×${boxOf(item)}` : '') : fieldOf(item).name!)
 /** What is set in a place, in groups: a shop's terms; what is paid and charged; then what things cost, by the shelves. */
 const groupsAt = (place: string) =>
   [
-    { name: '经营', items: HERE[place].filter(({ item }) => item.startsWith('shop/')) },
-    { name: '差事与工作报酬', items: HERE[place].filter(({ item }) => item.startsWith('pay/')) },
-    { name: '费用', items: HERE[place].filter(({ item }) => item.startsWith('fee/')) },
-    ...SHELVES.map((s) => ({ name: kindName(s), items: HERE[place].filter(({ item }) => isPrice(item) && shelfOf(item) === s) })),
+    { name: '经营', shelf: null, items: HERE[place].filter(({ item }) => item.startsWith('shop/')) },
+    { name: '差事与工作报酬', shelf: null, items: HERE[place].filter(({ item }) => item.startsWith('pay/')) },
+    { name: '费用', shelf: null, items: HERE[place].filter(({ item }) => item.startsWith('fee/')) },
+    ...SHELVES.map((s) => ({ name: kindName(s), shelf: s, items: HERE[place].filter(({ item }) => isPrice(item) && shelfOf(item) === s) })),
   ].filter((g) => g.items.length)
 
 const boundsText = (item: EconomyItem) => {
@@ -45,7 +50,7 @@ const boundsText = (item: EconomyItem) => {
 const SCHEMA = z.object({ texts: z.object(Object.fromEntries(ALL.map(({ place, item, key }) => [key, z.string().refine((text) => economyValueFrom(place, item, text) !== undefined, boundsText(item))])) as Record<Key, z.ZodString>) })
 
 type Values = Record<Key, number | null>
-const textsOf = (values: Values) => Object.fromEntries(ALL.map(({ item, key }) => [key, values[key] === null ? '' : economyTextOf(item, values[key])])) as Texts
+const textsOf = (values: Values) => Object.fromEntries(ALL.map(({ item, key }) => [key, values[key] !== null ? economyTextOf(item, values[key]) : fieldOf(item).isSwitch ? '0' : ''])) as Texts
 
 export function WeatAdminEconomy() {
   const [kept, setKept] = useState<{ values: Values; canEdit: boolean } | 'failed' | null>(null)
@@ -114,7 +119,7 @@ function EconomyForm({ values, pane, setPane, onStale }: { values: Values; pane:
           const mark = (p: string) => changes.some((c) => c.place === p) && <span className="my-auto ml-auto size-1.5 shrink-0 rounded-full bg-primary" role="img" aria-label="已修改" />
           return (
             <>
-              <SectionHead name="价格" count={pane === MARKET ? Object.keys(FOLLOWED).length : HERE[pane].length} {...{ trouble, onStale }}>
+              <SectionHead name="价格" count={pane === MARKET ? Object.keys(FOLLOWED).length : HERE[pane].filter(({ item }) => !soldIn(item) && isShown(pane, item, typed)).length} {...{ trouble, onStale }}>
                 <Button type="submit" disabled={isBusy || isKept}>
                   保存
                 </Button>
@@ -144,15 +149,39 @@ function EconomyForm({ values, pane, setPane, onStale }: { values: Values; pane:
                 <div key={pane} ref={fields} className="flex min-w-0 flex-1 flex-col gap-6">
                   {pane === MARKET && <WeatAdminMarket onTaken={() => isKept && onStale()} />}
                   {groupsAt(pane).map((group) => (
-                    <FieldSet key={group.name}>
-                      <FieldLegend variant="label">{group.name}</FieldLegend>
-                      <FieldGroup className="grid grid-cols-2 items-start gap-x-3 gap-y-4">
-                        {group.items.map(({ item, key }) => (
+                    <FieldSet key={group.name} className="gap-2">
+                      <div className="flex min-h-8 items-center justify-between gap-3">
+                        <FieldLegend variant="label" className="mb-0">
+                          {group.name}
+                        </FieldLegend>
+                        {shop && group.shelf && (
+                          <Goods
+                            goods={group.items.map(({ item }) => item as GearKind)}
+                            isSold={(k) => typed[keyOf(pane, sellsOf(k))] === '1'}
+                            onSold={(k, isSold) => {
+                              form.setFieldValue(`texts.${keyOf(pane, sellsOf(k))}`, isSold ? '1' : '0')
+                              // (What was typed for one that is no longer sold is not kept, right or wrong.)
+                              if (!isSold) form.setFieldValue(`texts.${keyOf(pane, k)}`, texts[keyOf(pane, k)])
+                            }}
+                            name={group.name}
+                          />
+                        )}
+                      </div>
+                      <FieldGroup className="grid grid-cols-2 items-start gap-x-3 gap-y-4 empty:hidden">
+                        {group.items.filter(({ item }) => isShown(pane, item, typed)).map(({ item, key }) => (
                           <form.Field key={key} name={`texts.${key}`}>
                             {(field) => {
                               const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
                               const id = `weat-economy-${key}`
                               const isOther = changes.some((c) => c.key === key)
+                              if (fieldOf(item).isSwitch) {
+                                return (
+                                  <Field orientation="horizontal" className="col-span-2">
+                                    <FieldLabel htmlFor={id}>{nameOf(item)}</FieldLabel>
+                                    <Switch id={id} checked={field.state.value === '1'} onCheckedChange={(isOn) => field.handleChange(isOn ? '1' : '0')} />
+                                  </Field>
+                                )
+                              }
                               return (
                                 <Field data-invalid={isInvalid} className="gap-1.5">
                                   <FieldLabel htmlFor={id}>{nameOf(item)}</FieldLabel>
@@ -194,5 +223,26 @@ function EconomyForm({ values, pane, setPane, onStale }: { values: Values; pane:
         }}
       </form.Subscribe>
     </form>
+  )
+}
+
+/** Which of a shelf's things a shop sells. */
+function Goods({ name, goods, isSold, onSold }: { name: string; goods: readonly GearKind[]; isSold: (kind: GearKind) => boolean; onSold: (kind: GearKind, isSold: boolean) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" aria-label={`${name}：选择商品`} />}>
+        选择商品
+        <span className="font-mono text-muted-foreground">
+          {goods.filter(isSold).length}/{goods.length}
+        </span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-h-80 w-56">
+        {goods.map((k) => (
+          <DropdownMenuCheckboxItem key={k} checked={isSold(k)} closeOnClick={false} onCheckedChange={(to) => onSold(k, to)}>
+            {gearName(k)}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
