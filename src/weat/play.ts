@@ -285,6 +285,8 @@ const SHOTS_APART_K = 0.9
 const SHOT_LATE_MS = 160
 /** A shot fired within so long of when it was due is counted from then (ms). */
 const SHOT_DUE_MS = 40
+/** A pull of the trigger so much too soon is kept, and fires as soon as the gun can (ms). */
+const PULL_KEPT_MS = 200
 const AIM_FAR = 0.7
 const AIM_FAR_M = 24
 /** Looking far off with no mouse, the gun is aimed at whoever is this near the middle of the picture (px). */
@@ -617,6 +619,8 @@ export class Play {
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
   private isAttacking = false
   private swungAt = -Infinity
+  /** The trigger pulled, and not fired yet: when (ms), and at what point of the page (null: at the nearest). */
+  private pull: { at: number; point: { x: number; y: number } | null } | null = null
   /** Food and medicine are used only for as long as what began it is held (the settings). */
   isHeldToUse = false
   /** What was pressed to use something is still held: which place of the pack, and when the server is to be asked for it (ms; Infinity: it has been). Nothing else is done by it until it is let go. */
@@ -2721,6 +2725,7 @@ export class Play {
   takeInHand(slot: number) {
     if (slot === this.own.hand || slot >= HAND_SLOTS) return
     this.stopFilling()
+    this.pull = null
     this.own = { ...this.own, hand: slot }
     this.link.send({ t: 'hand', slot })
     if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
@@ -3012,7 +3017,7 @@ export class Play {
   }
   private letPointersGo() {
     this.letCameraGo()
-    this.press = this.click = null
+    this.press = this.click = this.pull = null
     this.isAttacking = this.isUseButton = this.isFarAsked = false
     this.keepUsing(performance.now())
     this.pointers.clear()
@@ -3064,6 +3069,8 @@ export class Play {
     const isThing = !!thing && !(!isTouch && this.isDining && thing.id === this.resting?.thing.id)
     const isCar = isTouch && !this.wheel && this.isOnCar(x, y)
     if (this.menu || isThing || isCar) return void (this.click = { x, y, isTouch })
+    // (A finger never fires a gun: it aims it, on someone, a paper or a car; the button fires it.)
+    if (isTouch && this.hasGun && !isAim && !this.carAt({ x, y })) return
     this.press = { id, x, y, at: performance.now(), isHeld: !isTouch, isTouch, hand: this.hand, doneAt: 0 }
     this.tapped = null
     if (!isTouch) this.act(performance.now())
@@ -3203,6 +3210,7 @@ export class Play {
     const p = this.press
     // (Held by a machine, a player may still bomb it.)
     if (!p || !this.me || (this.own.heldBy && p.hand.what !== 'bomb') || this.fallen) return
+    if (p.isTouch && this.hasGun) return
     if (!RULES.isBuildable) return this.wield(now, p, !p.doneAt), void (p.doneAt = now)
     if (now - p.doneAt < (p.hand.what === 'pickaxe' ? DIG_EVERY_MS : PUT_EVERY_MS)) return
     const aim = this.aimWith(p.x, p.y, p.hand)
@@ -3231,7 +3239,7 @@ export class Play {
     // (At the wheel they have no hand free for a weapon.)
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
     const gear = pack[hand] && gearIn(pack[hand])
-    if (gear?.is === 'gun') return this.shoot(now, point, gear, isFirst)
+    if (gear?.is === 'gun') return this.shoot(now, point ?? this.press, gear, isFirst)
     if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') {
       // (Pressed again while something is eaten, it neither breaks that off nor begins another.)
       return isFirst && (this.isHeldToUse || !this.usedBy(me.id)) ? this.consumeHeld(hand, now) : undefined
@@ -3249,12 +3257,20 @@ export class Play {
     if (!this.being.isTireless) strain(this.stamina, swingCost(w) * effort(this.own).value), this.hears.stamina(this.stamina)
     this.swept(me, me.model, this.inHand, facing)
   }
+  private get hasGun() {
+    return !!gunAt(this.own.pack, this.own.hand)
+  }
+  /** One that is not automatic fires once for each pull (`isFirst`: this is one), however long it is held. */
   private shoot(now: number, point: { x: number; y: number } | null, g: Gun, isFirst: boolean) {
     const me = this.me!
+    if (isFirst) this.pull = { at: now, point }
     if (now < this.loadedAt || now - this.swungAt < g.everyS * 1000) return
     const { pack, hand } = this.own
     // (Pressed on nothing, it is heard to be empty.)
-    if (!pack[hand]!.loaded && !this.being.hasEndlessRounds) return isFirst && this.sound('gun-empty', me.x, me.y, me.z), this.reload()
+    if (!pack[hand]!.loaded && !this.being.hasEndlessRounds) return this.pull && this.sound('gun-empty', me.x, me.y, me.z), (this.pull = null), this.reload()
+    const isHeld = !this.pull
+    if (isHeld && !g.isAutomatic) return
+    this.pull = null
     // (A picture late is made up for by the next: a fast gun keeps its rate whatever the screen's.)
     const due = this.swungAt + g.everyS * 1000
     this.swungAt = now - due < SHOT_DUE_MS ? due : now
@@ -3263,7 +3279,7 @@ export class Play {
     this.swungTo = null
     this.facedUntil = now + FACE_MS * 2
     this.sendMe()
-    this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(aim ? { aim } : rise && { rise: +rise.toFixed(4) }) })
+    this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(isHeld && { isHeld }), ...(aim ? { aim } : rise && { rise: +rise.toFixed(4) }) })
     me.model?.userData.motion.shoot(SHOT_S, kickOf(g))
   }
   /** What a gun is fired at with no point, nor anyone near; null: the way they face. */
@@ -3290,8 +3306,8 @@ export class Play {
   /** What the gun in hand is aimed at now: a point of the page, or, as the attack button would have it, the nearest (null); undefined: at nothing, for a press would not fire it. */
   private gunPoint(g: Gun): { x: number; y: number } | null | undefined {
     if (this.fallen || this.isFloored || this.isAway || this.wheel || this.lift || this.resting || this.bath || this.passing || this.under || this.own.heldBy || this.isCovered || this.drag || !this.canStrike) return undefined
-    if (this.isAttacking) return null
     if (this.press) return this.press
+    if (this.isAttacking) return null
     if (this.far && !this.isMouse) return null
     if (this.hover) return this.pointer === 'sight' ? this.hover : undefined
     // (With no mouse: whom the button would strike, if there is anyone.)
@@ -3994,7 +4010,9 @@ export class Play {
       if (!this.press.isHeld && now - this.press.at > HOLD_MS) this.press.isHeld = true
       if (this.press?.isHeld && !(this.press.isTouch && this.press.hand.what !== 'pickaxe')) this.act(now)
     }
+    if (this.pull && (now - this.pull.at > PULL_KEPT_MS || !this.hasGun)) this.pull = null
     if (this.isAttacking) this.wield(now, null, false)
+    if (this.pull) this.wield(now, this.pull.point, false)
     this.keepUsing(now)
     this.showAim(now, dt)
     const point = this.press ?? this.hover

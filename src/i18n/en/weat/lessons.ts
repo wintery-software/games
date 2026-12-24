@@ -30,8 +30,8 @@ export default {
     },
     reload: {
       title: 'Guns',
-      keys: 'Point at a target\n[Left Click] to shoot\nPress [R] to reload\nHold [Z] to aim far, and move the pointer to look around',
-      touch: 'Tap the fire button to shoot the nearest target\nTap a target to shoot at it\nTap the reload button to reload\nTap the aim button to aim far, push the stick to look around, and tap again to return',
+      keys: 'Point at a target\n[Left Click] to shoot, or hold it with an automatic\nPress [R] to reload\nHold [Z] to aim far, and move the pointer to look around',
+      touch: 'Tap the fire button to shoot the nearest target, or hold it with an automatic\nHold a target to aim at it\nTap the reload button to reload\nTap the aim button to aim far, push the stick to look around, and tap again to return',
     },
     pack: {
       title: 'Backpack',

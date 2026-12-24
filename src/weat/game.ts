@@ -928,7 +928,7 @@ export class World {
     if (!LOADED_MAY.has(m.t)) this.setDown(p)
     if (m.t === 'quit') return this.quit(p, m.what)
     if (m.t === 'swing') return this.swing(p, m.facing)
-    if (m.t === 'shoot') return this.shoot(p, m.facing, m.aim, m.rise)
+    if (m.t === 'shoot') return this.shoot(p, m.facing, m.aim, m.rise, m.isHeld)
     if (m.t === 'eye') return void (p.eye = m.at && isFiniteAll(m.at.x, m.at.z) ? { x: m.at.x, z: m.at.z } : null)
     if (m.t === 'reload') return this.reload(p)
     if (m.t === 'aim') return void (p.aimsAt = typeof m.car === 'number' ? m.car : null)
@@ -1302,9 +1302,10 @@ export class World {
     this.no(p, 'weat.no.broken', { thing: [`weat.gear.${stack.kind}`] })
     this.packNew(p)
   }
-  private shoot(p: Here, facing: number, aim?: CarAim, rise?: number) {
+  /** `isHeld`: the trigger is still held from the shot before, and fires an automatic one only. */
+  private shoot(p: Here, facing: number, aim?: CarAim, rise?: number, isHeld?: boolean) {
     const g = gunAt(p.pack, p.hand)
-    if (!g || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K - SHOT_EARLY_S) return
+    if (!g || (isHeld && !g.isAutomatic) || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K - SHOT_EARLY_S) return
     const stack = p.pack[p.hand]!
     if (!stack.loaded && !p.hasEndlessRounds) return this.reload(p)
     p.swungAt = Math.max(this.time, p.swungAt + g.everyS * EARLY_K)
