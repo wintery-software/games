@@ -4,12 +4,12 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, expect, test } from 'vitest'
 
-import { drive, DRIVE_V, type Driven } from '@/weat/driving'
+import { drive, DRIVE, type Driven } from '@/weat/driving'
 import { FENCE_LINES } from '@/weat/allianceBase'
 import { isOldFence, stretchesAlong } from '@/weat/fences'
 import FENCES from '@/weat/fences.json'
 import { World } from '@/weat/game'
-import { chunkOf, CHUNK, Grid, HEIGHT } from '@/weat/grid'
+import { chunkOf, CHUNK, Grid, HEIGHT, isLand } from '@/weat/grid'
 import type { Stand } from '@/weat/ruin'
 import { Sandbox } from '@/weat/sandbox'
 import { survivorsLand } from '@/weat/shut'
@@ -32,7 +32,8 @@ const LINES = [...FENCES.fences.map((l) => ['railing', pairs(l)] as const), ...F
 const SQUARES = new Set(LINES.flatMap(([, l]) => l.slice(1).flatMap(([x, z], i) => {
   const [a, b] = l[i]
   const n = Math.ceil(Math.hypot(x - a, z - b))
-  return Array.from({ length: n + 1 }, (_, k) => chunkOf(Math.floor(a + ((x - a) * k) / n), Math.floor(b + ((z - b) * k) / n)))
+  // (One may end on the land's very edge.)
+  return Array.from({ length: n + 1 }, (_, k) => [Math.floor(a + ((x - a) * k) / n), Math.floor(b + ((z - b) * k) / n)] as const).filter((at) => isLand(...at)).map((at) => chunkOf(...at))
 })))
 const stretches = [...SQUARES].flatMap((c) => land.standsOf!(c).filter((s) => s.stretch)) as Extract<Stand, { stretch: object }>[]
 /** The left and the right end of one: where it is, and how high. */
@@ -83,7 +84,7 @@ test('a car at its fastest is stopped by one, at any slant', () => {
   }, solidsOf({ isFine: () => false, standsOf: (c: number) => stretchesAlong('railing', [[20, 60], [100, 60]], () => ({ y: 1, under: [60, 0, 60] })).filter((s) => chunkOf(s.x, s.z) === c) } as never))
   for (let off = 0; off <= 1.2; off += 0.2) {
     const facing = off
-    const c: Driven = { x: 60 - Math.sin(facing) * 12, y: 1, z: 60 - Math.cos(facing) * 12, facing, tilt: 0, v: DRIVE_V, steer: 0 }
+    const c: Driven = { x: 60 - Math.sin(facing) * 12, y: 1, z: 60 - Math.cos(facing) * 12, facing, tilt: 0, v: DRIVE.v, steer: 0 }
     for (let t = 0; t < 3; t += 0.05) drive(c, 0, { gas: 1, steer: 0, isBraking: false }, 1, 0.05, flat, [])
     expect(c.z, `${off}`).toBeLessThan(60)
   }

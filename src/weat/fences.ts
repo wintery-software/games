@@ -94,6 +94,30 @@ const pairs = (flat: readonly number[]): Point[] => Array.from({ length: flat.le
 /** The land's own, each by its kind. */
 export const LINES = [...FENCES.fences.map((l) => ['railing', pairs(l)] as const), ...FENCES.walls.map((l) => ['lowWall', pairs(l)] as const)]
 
+/** The columns that one of them goes through, and those with their middle nearer to it than this (m), where a car would touch it. */
+const CAR_BY = 2.2
+const beside = new Map<number, Uint8Array>()
+for (const [, line] of LINES)
+  for (let i = 1; i < line.length; i++) {
+    const [[ax, az], [bx, bz]] = [line[i - 1], line[i]]
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) * 4)
+    for (let k = 0; k <= n; k++) {
+      const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]
+      for (let cx = Math.floor(x - CAR_BY); cx <= x + CAR_BY; cx++)
+        for (let cz = Math.floor(z - CAR_BY); cz <= z + CAR_BY; cz++) {
+          const isThrough = cx === Math.floor(x) && cz === Math.floor(z)
+          if (!isLand(cx, cz) || (!isThrough && Math.hypot(cx + 0.5 - x, cz + 0.5 - z) > CAR_BY)) continue
+          const c = chunkOf(cx, cz)
+          if (!beside.has(c)) beside.set(c, new Uint8Array(CHUNK * CHUNK))
+          beside.get(c)![(cx & (CHUNK - 1)) * CHUNK + (cz & (CHUNK - 1))] |= isThrough ? 3 : 1
+        }
+    }
+  }
+const besideAt = (x: number, z: number) => (isLand(x, z) ? (beside.get(chunkOf(x, z))?.[(x & (CHUNK - 1)) * CHUNK + (z & (CHUNK - 1))] ?? 0) : 0)
+/** Whether one goes through the column of (x, z); and whether a car with its middle there would touch one. */
+export const isFenced = (x: number, z: number) => besideAt(x, z) > 1
+export const isByFence = (x: number, z: number) => besideAt(x, z) > 0
+
 /** The land with its own fences and walls along their lines, in place of what its cells had for them. */
 export function withFences(land: Land): Land {
   /** The columns of a square that a wall goes by (x · CHUNK + z, in the square), and the lines that come to it. */

@@ -2,18 +2,17 @@
 // up half a cell in their stride, up a whole one by climbing it (as they come to it, where they have it so), falling, and slowly through water. The page moves its own player with this; the server only checks where they say they are.
 
 import { isSomewhere, type Grid } from './grid'
+import { numbers } from './numbers'
 
 export const PLAYER_R = 0.25
 export const PLAYER_H = 1.7
 /** Where their arms throw from, and the picture is centred. */
 export const CHEST_H = 1.1
-/** Units a second: a brisk walk. */
-export const WALK_V = 2
-/** How much faster one runs. */
-export const RUN_K = 2.7
-/** A jump on the spot: 0.6 m high. */
-export const JUMP_V = 3.43
+/** How fast one walks (m/s), and so many times that one runs; and how fast one leaves the ground in a jump (m/s): on the spot, 0.6 m high. */
+export const WALK = numbers('walk', { v: [0.5, 6], runTimes: [1, 6], jumpV: [0.5, 12] })
 export const GRAVITY = 9.8
+/** So high a jump goes on the spot (m). */
+export const jumpHigh = () => WALK.jumpV ** 2 / (2 * GRAVITY)
 /** From a jump one is coming down once this fast: 70 ms after its top, when the server, told only now and then where they are, has seen it too (`FELL_MIN`, game.ts). */
 export const FALLS_V = 0.7
 export const SWIM_K = 0.55
@@ -38,11 +37,10 @@ const FALL_V_MAX = 50
 /** A jump out of the water is stronger, to reach the bank. */
 const WET_JUMP_K = 1.12
 
-/** A fall of up to this many units does no harm; each more takes this much health, for gravity as it is: one of 15 m ends a life. */
-const FALL_SAFE = 3
-const FALL_HARM = 100 / 12
+/** A fall of up to `safe` units does no harm; each more takes `each` health, for gravity as it is: one of 15 m ends a life. */
+const FALL = numbers('fall', { safe: [0, 30], each: [0, 100] })
 /** What a fall of `h` units onto the ground takes. */
-export const fallHarm = (h: number, gravity: number) => Math.max(0, h * gravity - FALL_SAFE) * FALL_HARM
+export const fallHarm = (h: number, gravity: number) => Math.max(0, h * gravity - FALL.safe) * FALL.each
 /** Whether someone whose feet are at `y` is in the water: carried by it, and a fall ends softly. */
 export const isWetAt = (grid: Grid, y: number) => y < grid.waterY - 0.5
 
@@ -93,7 +91,7 @@ export function freeNear(grid: Grid, boxes: Boxes, { x, y, z }: { x: number; y: 
 /** Moves a player on: (dx, dz) is the way they press (a length of 1 at most); `isAuto`: a step up is climbed with no jump asked for. */
 export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto: boolean, dt: number, grid: Grid, boxes: Boxes, rules: { gravity: number; speed: number }) {
   const isWet = isWetAt(grid, w.y)
-  const v = WALK_V * rules.speed * (isWet ? SWIM_K : 1)
+  const v = WALK.v * rules.speed * (isWet ? SWIM_K : 1)
   const isInside = (x: number, z: number) => [-PLAYER_R, PLAYER_R].every((dx) => [-PLAYER_R, PLAYER_R].every((dz) => isSomewhere(x + dx, z + dz)))
   /** The top of what is in the way at (x, z), if it is at most `most` up and there is room on it and to rise to it. */
   const stepAt = (x: number, z: number, most: number) => {
@@ -139,7 +137,7 @@ export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto:
       for (let ahead = Math.max(CLIMB_NEAREST, v * CLIMB_AHEAD_S); !isStep && ahead >= CLIMB_NEAREST; ahead = ahead > CLIMB_NEAREST ? Math.max(CLIMB_NEAREST, ahead / 2) : 0)
         isStep = isStepAt(w.x + dx * ahead, w.z + dz * ahead) || isStepAt(w.x + dx * ahead, w.z) || isStepAt(w.x, w.z + dz * ahead)
     if (isStep || isJump) {
-      w.vy = Math.max(isStep ? Math.sqrt(2 * GRAVITY * rules.gravity * CLIMB_RISE) : 0, isJump ? JUMP_V : 0) * (isWet ? WET_JUMP_K : 1)
+      w.vy = Math.max(isStep ? Math.sqrt(2 * GRAVITY * rules.gravity * CLIMB_RISE) : 0, isJump ? WALK.jumpV : 0) * (isWet ? WET_JUMP_K : 1)
       w.isGrounded = false
     }
   }

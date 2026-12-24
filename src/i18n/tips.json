@@ -1,0 +1,211 @@
+[
+  {
+    "zh-CN": "当你不想排队时，你可以插队",
+    "en": "If you do not want to wait in line, you can cut in line",
+    "zh-TW": "當你不想排隊時，你可以插隊",
+    "ja": "列に並びたくないときは割り込むことができる",
+    "ko": "줄을 서기 싫을 때는 새치기를 할 수 있다",
+    "es": "Si no quieres hacer cola, puedes colarte"
+  },
+  {
+    "zh-CN": "你不知道",
+    "en": "You did not know",
+    "zh-TW": "你不知道",
+    "ja": "あなたは知らない",
+    "ko": "당신은 몰랐다",
+    "es": "No lo sabías"
+  },
+  { "zh-CN": "活着的意义，就是为了待会去码头整点薯条" },
+  {
+    "zh-CN": "人被杀，就会死",
+    "en": "People die when they are killed",
+    "zh-TW": "人被殺，就會死",
+    "ja": "人は殺されれば死ぬ",
+    "ko": "사람은 죽임을 당하면 죽는다",
+    "es": "Las personas mueren cuando las matan"
+  },
+  {
+    "zh-CN": "睡着的人通常没有醒",
+    "en": "Most people who are asleep have not woken up",
+    "zh-TW": "睡著的人通常沒有醒",
+    "ja": "眠っている人の多くはまだ起きていない",
+    "ko": "자고 있는 사람은 대부분 깨지 않은 상태다",
+    "es": "La mayoría de quienes duermen no se han despertado"
+  },
+  {
+    "zh-CN": "走得越远离起点越远",
+    "en": "The further you walk, the further away you are",
+    "zh-TW": "走得越遠離起點越遠",
+    "ja": "遠くへ歩くほど出発点から遠くなる",
+    "ko": "멀리 걸어갈수록 출발한 곳에서 멀어진다",
+    "es": "Cuanto más lejos caminas, más lejos estás"
+  },
+  {
+    "zh-CN": "天气寒冷时，你可以靠增加衣物来保暖",
+    "en": "In cold weather, wearing more clothes will make you warmer",
+    "zh-TW": "天氣寒冷時，你可以靠增加衣物來保暖",
+    "ja": "寒いときは服を重ねると暖かくなる",
+    "ko": "추울 때는 옷을 더 입으면 따뜻해진다",
+    "es": "Cuando hace frío, abrigarse da más calor"
+  },
+  {
+    "zh-CN": "待在过热的地方，你会流汗",
+    "en": "Staying somewhere too hot may cause sweating",
+    "zh-TW": "待在過熱的地方，你會流汗",
+    "ja": "暑すぎる場所にいると汗をかく",
+    "ko": "너무 더운 곳에 있으면 땀이 난다",
+    "es": "Estar en un sitio demasiado caluroso puede hacerte sudar"
+  },
+  {
+    "zh-CN": "活着的人目前都没有死",
+    "en": "Everyone alive today has yet to die",
+    "zh-TW": "活著的人目前都沒有死",
+    "ja": "生きている人は今のところ誰も死んでいない",
+    "ko": "살아 있는 사람은 아직 아무도 죽지 않았다",
+    "es": "Todos los que hoy viven aún no han muerto"
+  },
+  {
+    "zh-CN": "在你到达之前，你还没有到达",
+    "en": "Until you arrive, you have not arrived",
+    "zh-TW": "在你到達之前，你還沒有到達",
+    "ja": "到着するまではまだ到着していない",
+    "ko": "도착하기 전까지는 아직 도착하지 않은 것이다",
+    "es": "Hasta que llegas, no has llegado"
+  },
+  {
+    "zh-CN": "在非洲，每六十秒就会有一分钟过去",
+    "en": "Every sixty seconds in Africa, a minute passes",
+    "zh-TW": "在非洲，每六十秒就會有一分鐘過去",
+    "ja": "アフリカでは 60 秒ごとに 1 分が過ぎる",
+    "ko": "아프리카에서는 60초마다 1분이 지나간다",
+    "es": "En África, cada sesenta segundos pasa un minuto"
+  },
+  {
+    "zh-CN": "关着的门通常没有打开",
+    "en": "A closed door is usually not open",
+    "zh-TW": "關著的門通常沒有打開",
+    "ja": "閉まっているドアはたいてい開いていない",
+    "ko": "닫힌 문은 대개 열려 있지 않다",
+    "es": "Una puerta cerrada no suele estar abierta"
+  },
+  {
+    "zh-CN": "昨天发生的事已经发生了",
+    "en": "What happened yesterday has already happened",
+    "zh-TW": "昨天發生的事已經發生了",
+    "ja": "昨日の出来事はすでに起きている",
+    "ko": "어제 일어난 일은 이미 일어났다",
+    "es": "Lo que pasó ayer ya ha pasado"
+  },
+  {
+    "zh-CN": "钥匙总是在你找到它的地方",
+    "en": "Keys are always in the place where you find them",
+    "zh-TW": "鑰匙總是在你找到它的地方",
+    "ja": "鍵は必ず見つけた場所にある",
+    "ko": "열쇠는 언제나 찾은 그 자리에 있다",
+    "es": "Las llaves siempre están donde las encuentras"
+  },
+  {
+    "zh-CN": "左转和右转是两个不同的方向",
+    "en": "Left and right are two different directions",
+    "zh-TW": "左轉和右轉是兩個不同的方向",
+    "ja": "左折と右折は別々の方向である",
+    "ko": "좌회전과 우회전은 서로 다른 두 방향이다",
+    "es": "Izquierda y derecha son dos direcciones distintas"
+  },
+  {
+    "zh-CN": "丢失的东西通常不在身边",
+    "en": "Lost items are usually not on you",
+    "zh-TW": "遺失的東西通常不在身邊",
+    "ja": "なくした物はたいてい手元にない",
+    "ko": "잃어버린 물건은 보통 곁에 없다",
+    "es": "Lo que has perdido no suele estar contigo"
+  },
+  {
+    "zh-CN": "今天是你目前为止年龄最大的一天",
+    "en": "Today is the oldest you have ever been",
+    "zh-TW": "今天是你目前為止年齡最大的一天",
+    "ja": "今日はこれまでの人生で最も年を取った日",
+    "ko": "오늘은 지금까지 살면서 가장 나이 든 날이다",
+    "es": "Hoy tienes más años que nunca"
+  },
+  {
+    "zh-CN": "咖啡放置一段时间后会变成凉咖啡",
+    "en": "Hot coffee left alone becomes cold coffee",
+    "zh-TW": "咖啡放置一段時間後會變成冷咖啡",
+    "ja": "コーヒーを置いておくと冷めたコーヒーになる",
+    "ko": "커피를 오래 두면 식은 커피가 된다",
+    "es": "El café caliente olvidado se convierte en café frío"
+  },
+  {
+    "zh-CN": "洗手之后你的手会变湿",
+    "en": "Washing your hands makes them wet",
+    "zh-TW": "洗手之後你的手會變溼",
+    "ja": "手を洗うと手がぬれる",
+    "ko": "손을 씻으면 손이 젖는다",
+    "es": "Lavarse las manos las moja"
+  },
+  {
+    "zh-CN": "下楼比上楼更接近地面",
+    "en": "Going downstairs brings you closer to the ground",
+    "zh-TW": "下樓比上樓更接近地面",
+    "ja": "階段を下りると地面に近づく",
+    "ko": "계단을 내려가면 땅에 더 가까워진다",
+    "es": "Bajar las escaleras te acerca al suelo"
+  },
+  {
+    "zh-CN": "喝水可以有效减少杯子里的水",
+    "en": "Drinking water reduces the water in the glass",
+    "zh-TW": "喝水可以有效減少杯子裡的水",
+    "ja": "水を飲むとコップの水を効果的に減らせる",
+    "ko": "물을 마시면 컵 속의 물이 효과적으로 줄어든다",
+    "es": "Beber agua reduce el agua del vaso"
+  },
+  {
+    "zh-CN": "步行前往某处前，需要先离开此处",
+    "en": "Before you walk somewhere, you must leave here first",
+    "zh-TW": "步行前往某處前，需要先離開這裡",
+    "ja": "どこかへ歩くにはまずここを離れる必要がある",
+    "ko": "어딘가로 걸어가려면 먼저 여기를 떠나야 한다",
+    "es": "Para ir andando a un sitio hay que salir de aquí"
+  },
+  {
+    "zh-CN": "排队时，前面的人会比你先到",
+    "en": "In a line, the people ahead of you got there first",
+    "zh-TW": "排隊時，前面的人會比你先到",
+    "ja": "行列では前の人のほうが先に来ている",
+    "ko": "줄을 서면 앞사람이 나보다 먼저 와 있다",
+    "es": "En una cola, los de delante han llegado antes"
+  },
+  {
+    "zh-CN": "躺下可以显著降低你的身高",
+    "en": "Lying down greatly reduces your height",
+    "zh-TW": "躺下可以顯著降低你的身高",
+    "ja": "横になると身長を大幅に下げられる",
+    "ko": "누우면 키를 크게 낮출 수 있다",
+    "es": "Tumbarte reduce mucho tu altura"
+  },
+  {
+    "zh-CN": "门在打开时更容易通过",
+    "en": "Doors are easier to walk through when open",
+    "zh-TW": "門在打開時更容易通過",
+    "ja": "ドアは開いているときのほうが通りやすい",
+    "ko": "문은 열려 있을 때 지나가기 더 쉽다",
+    "es": "Es más fácil cruzar una puerta abierta"
+  },
+  {
+    "zh-CN": "睡觉的时候，尽量闭上眼睛",
+    "en": "When sleeping, try to keep your eyes closed",
+    "zh-TW": "睡覺的時候，盡量閉上眼睛",
+    "ja": "眠るときはなるべく目を閉じる",
+    "ko": "잠을 잘 때는 되도록 눈을 감는 것이 좋다",
+    "es": "Al dormir, procura cerrar los ojos"
+  },
+  {
+    "zh-CN": "海鸥不会为你的薯条付款",
+    "en": "Seagulls will not pay for your fries",
+    "zh-TW": "海鷗不會為你的薯條付款",
+    "ja": "カモメはフライドポテトの代金を払わない",
+    "ko": "갈매기는 감자튀김 값을 내지 않는다",
+    "es": "Las gaviotas no pagarán tus patatas fritas"
+  }
+]

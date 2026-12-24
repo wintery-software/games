@@ -10,6 +10,7 @@ import { isInBase } from './allianceBase'
 import { BODIES, sizeOf } from './cars'
 import type { Door } from './doors'
 import type { FenceKind, Stretch } from './fenceModel'
+import { isByFence, isFenced } from './fences'
 import { windowOf, type FineSquare } from './fine'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, isLand, squaresIn, squaresRound } from './grid'
 import { CAR_R, GROWTHS, heightOf, kindOf, lookOf, middleOf, toneOf } from './kinds'
@@ -23,7 +24,7 @@ import { armOf, SIGNALS, SIGNALS_BEFORE } from './signals'
 import { harmFrom, type Harm } from './wreckModel'
 
 /** This make of it: another has another number, and what players' explosions have done is carried over to it (carry.ts). */
-export const RUIN = 2
+export const RUIN = 3
 
 /** Something that stands or lies there: where its middle is, on the ground at `y`, and the cell it is there with. */
 type Stood = { x: number; y: number; z: number; turn: number; seed: number; under: readonly [x: number, y: number, z: number]; /** A traffic light: which of them (signals.ts). */ signal?: number }
@@ -160,13 +161,14 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   const ground = kept((c: number): Ground => {
     const [cells, fine] = [land.chunk(c), land.fineOf(c)]
+    const [x0, z0] = cornerOf(c)
     const n = new Uint8Array(CHUNK * CHUNK)
     const top = new Float32Array(CHUNK * CHUNK)
     for (let i = 0; i < CHUNK * CHUNK; i++) {
       const [x, z] = [i >> 4, i & 15]
       const many = groundIn(cells, fine, x, z)
       if (!many) continue
-      let isOpen = true
+      let isOpen = !isFenced(x0 + x, z0 + z)
       for (let y = many; y < HEIGHT && isOpen; y++) {
         const cell = cells[i * HEIGHT + y]
         // (A car of the land's own is no hindrance: it is gone, or what has become of it is known.)
@@ -211,6 +213,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   /** What has become of a parked car, by the cell its middle is in: few are as they were, and there are gaps where others got away. */
   const fateOf = (x: number, z: number): 'gone' | 'whole' | 'wreck' => {
+    if (isByFence(x, z)) return 'gone'
     const h = hash(x * 3 + 11, z * 5 + 17)
     const k = struckAt(x, z)
     const gone = 0.46 - k * 0.16
@@ -253,21 +256,25 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     return [...near]
   }
   const farOfLane = (x: number, z: number) => waysNear(x, z, 6).reduce((far, w) => Math.min(far, farFromLine(x, z, w)), 6)
-  /** Every lane, a place each metre with the way it goes there; and which come through each square. */
-  const lanes = (LANES as { at: number[] }[]).map(({ at }) => {
-    const all: { x: number; z: number; wx: number; wz: number }[] = []
+  /** A lane, a place each metre with the way it goes there; and which come through each square. (Of a whole city's they would be too many to keep.) */
+  type LaneDot = { x: number; z: number; wx: number; wz: number }
+  function* dotsOf(l: number): Generator<LaneDot> {
+    const { at } = (LANES as { at: number[] }[])[l]
     for (let i = 2; i < at.length; i += 2) {
       const [dx, dz] = [at[i] - at[i - 2], at[i + 1] - at[i - 1]]
       const long = Math.hypot(dx, dz) || 1
-      for (let s = 0; s < long; s++) all.push({ x: at[i - 2] + (dx * s) / long, z: at[i - 1] + (dz * s) / long, wx: dx / long, wz: dz / long })
+      for (let s = 0; s < long; s++) yield { x: at[i - 2] + (dx * s) / long, z: at[i - 1] + (dz * s) / long, wx: dx / long, wz: dz / long }
     }
-    return all
-  })
+  }
+  const lane = kept((l: number) => [...dotsOf(l)], KEPT * 4)
   const lanesIn = new Map<number, Set<number>>()
-  lanes.forEach((dots, l) => {
-    for (const { x, z } of dots) {
+  LANES.forEach((_, l) => {
+    let last = -1
+    for (const { x, z } of dotsOf(l)) {
       if (!isInside(Math.floor(x), 0, Math.floor(z))) continue
       const c = chunkOf(x, z)
+      if (c === last) continue
+      last = c
       if (!lanesIn.has(c)) lanesIn.set(c, new Set())
       lanesIn.get(c)!.add(l)
     }
@@ -278,9 +285,9 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     for (const c of squaresIn(x - by, z - by, x + by, z + by)) for (const l of lanesIn.get(c) ?? []) near.add(l)
     // (Those parked beside it as well.)
     const rects = [...all, ...parkedNear(x, z)].filter((r) => Math.hypot(r.x - x, r.z - z) < by + 10)
-    const taken: { dots: (typeof lanes)[number]; side: number }[] = []
+    const taken: { dots: LaneDot[]; side: number }[] = []
     for (const l of near) {
-      const dots = lanes[l].filter((d) => Math.abs(d.x - x) < by && Math.abs(d.z - z) < by)
+      const dots = lane(l).filter((d) => Math.abs(d.x - x) < by && Math.abs(d.z - z) < by)
       // (What is nowhere near this one is nothing to it.)
       const inWay = rects.filter((r) => dots.some((d) => Math.hypot(d.x - r.x, d.z - r.z) < 9))
       const side = !inWay.length ? 0 : SIDES.find((s) =>

@@ -72,12 +72,12 @@ export default {
     enter: 'Continue',
     plan: 'Map of Downtown San José',
     steps: {
-      ios: 'Settings › Apps › {app} › Location',
+      ios: 'Settings > Apps > {app} > Location',
       safari: 'Safari',
-      firefox: 'Settings › Privacy & Security › Location',
-      android: 'More › Site controls › Permissions › Location',
-      chrome: 'View site information › Site settings › Location',
-      mac: 'Safari › Settings › Websites › Location',
+      firefox: 'Settings > Privacy & Security > Location',
+      android: 'More > Site controls > Permissions > Location',
+      chrome: 'View site information > Site settings > Location',
+      mac: 'Safari > Settings > Websites > Location',
     },
   },
   way: {

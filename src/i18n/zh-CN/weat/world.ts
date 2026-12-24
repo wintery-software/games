@@ -95,12 +95,12 @@ export default {
     plan: 'Downtown San José 平面地图',
     /** Where it is allowed, by the makers' own names for each step. */
     steps: {
-      ios: '设置 › App › {app} › 位置',
+      ios: '设置 > App > {app} > 位置',
       safari: 'Safari 浏览器',
-      firefox: '设置 › 隐私与安全 › 位置',
-      android: '更多 › 网站控件 › 权限 › 位置信息',
-      chrome: '查看网站信息 › 网站设置 › 位置信息',
-      mac: 'Safari 浏览器 › 设置 › 网站 › 位置',
+      firefox: '设置 > 隐私与安全 > 位置',
+      android: '更多 > 网站控件 > 权限 > 位置信息',
+      chrome: '查看网站信息 > 网站设置 > 位置信息',
+      mac: 'Safari 浏览器 > 设置 > 网站 > 位置',
     },
   },
   /** How a driver is led to the place marked. (What is said aloud is a recording: voice.ts.) */

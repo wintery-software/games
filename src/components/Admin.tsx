@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { askToSignIn, useAccount } from '@/components/account'
-import AdminLog from '@/components/AdminLog'
+import { AuditLog } from '@/components/AuditLog'
+import { ReasonAsked, sendAdmin } from '@/components/AuditReason'
 import { go } from '@/components/nav'
 import Reports, { when } from '@/components/Reports'
+import { ALL_TIME, TimeRangePicker } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,7 +14,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 // The admin screen (/admin/; worker/admin.ts), for the site's admins: the players' reports of problems (Reports.tsx),
-// the admins, what they and the site itself have done (AdminLog.tsx), and on a dev server its tools. The super admin (SUPER_ADMIN_ID) names and removes the admins, found by
+// the admins, what they and the site itself have done (AuditLog.tsx), and on a dev server its tools. The super admin (SUPER_ADMIN_ID) names and removes the admins, found by
 // their account's name or id; an admin sees who they are. Any other account is shown its id.
 
 type Admin = { id: string; name: string; addedAt: number }
@@ -20,9 +22,6 @@ type Found = { id: string; username: string; name: string; createdAt: number; is
 /** `isDev`: on a local server, where the ranks are the dev sign-in's usernames (worker/admin.ts), not named here. */
 type Me = { isAdmin: boolean; isSuper: boolean; isDev?: boolean; superAdmin: { id: string; name: string } | null; admins: Admin[] }
 type Part = 'reports' | 'admins' | 'log' | 'tools'
-
-
-const json = (method: string, body?: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
 
 /** The super admin and the admins; to the super admin, the way to remove them and a search for accounts to make admins. */
 function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Promise<void> }) {
@@ -34,7 +33,7 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
     const res = await fetch(`/api/admin/users?q=${encodeURIComponent(q.trim())}`, { cache: 'no-store' })
     setFound(res.ok ? ((await res.json()) as { users: Found[] }).users : [])
   }
-  const change = async (run: () => Promise<Response>) => {
+  const change = async (run: () => Promise<unknown>) => {
     setBusy(true)
     try {
       await run()
@@ -70,7 +69,7 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
             </ItemContent>
             {it.isSuper && !it.isDev && (
               <ItemActions>
-                <Button variant="outline" size="sm" disabled={busy} onClick={() => void change(() => fetch(`/api/admin/admins/${a.id}`, json('DELETE')))}>
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => void change(() => sendAdmin(`/api/admin/admins/${a.id}`, undefined, { method: 'DELETE' }))}>
                   移除
                 </Button>
               </ItemActions>
@@ -107,7 +106,7 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
                     </ItemDescription>
                   </ItemContent>
                   <ItemActions>
-                    <Button size="sm" disabled={busy || u.isAdmin} onClick={() => void change(() => fetch('/api/admin/admins', json('POST', { id: u.id })))}>
+                    <Button size="sm" disabled={busy || u.isAdmin} onClick={() => void change(() => sendAdmin('/api/admin/admins', { id: u.id }))}>
                       {u.isSuper ? '超级管理员' : u.isAdmin ? '已是管理员' : '设为管理员'}
                     </Button>
                   </ItemActions>
@@ -183,13 +182,26 @@ export default function AdminScreen() {
               <TabsList>
                 <TabsTrigger value="reports">问题反馈</TabsTrigger>
                 <TabsTrigger value="admins">管理员</TabsTrigger>
-                <TabsTrigger value="log">操作记录</TabsTrigger>
+                <TabsTrigger value="log">审计日志</TabsTrigger>
                 <TabsTrigger value="tools">工具</TabsTrigger>
               </TabsList>
             </Tabs>
             {part === 'reports' && <Reports />}
             {part === 'admins' && <Admins me={user.id} it={it} onChange={load} />}
-            {part === 'log' && <AdminLog />}
+            {part === 'log' && (
+              <AuditLog
+                frame={(filters, log) => (
+                  <>
+                    <div className="flex flex-wrap gap-2">
+                      {filters}
+                      <TimeRangePicker offer={ALL_TIME} />
+                    </div>
+                    {log}
+                  </>
+                )}
+              />
+            )}
+            <ReasonAsked />
             {part === 'tools' && <Tools />}
           </>
         )}

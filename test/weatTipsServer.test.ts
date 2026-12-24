@@ -9,7 +9,7 @@ import { SOURCE_LOCALE } from '@/i18n/locales'
 import { OTHER_LOCALES, PAGE_TIPS, TIPS } from '@/weat/tips'
 import type { Translation } from '@/weat/translation'
 
-import { d1, migrated } from './d1'
+import { d1, migrated, WHY } from './d1'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -59,7 +59,11 @@ beforeEach(async () => {
   const kept = new Map<string, unknown>()
   const storage = {
     get: async (k: string) => structuredClone(kept.get(k)),
-    put: async (k: string, v: unknown) => void kept.set(k, structuredClone(v)),
+    put: async (k: string | object, v?: unknown) => {
+      for (const [key, value] of typeof k === 'string' ? [[k, v] as const] : Object.entries(k)) kept.set(key, structuredClone(value))
+    },
+    list: async ({ prefix }: { prefix: string }) => new Map([...kept].filter(([k]) => k.startsWith(prefix))),
+    delete: async (k: string) => kept.delete(k),
     getAlarm: async () => alarmAt,
     setAlarm: async (at: number) => void (alarmAt = at),
     deleteAlarm: async () => void (alarmAt = null),
@@ -70,7 +74,7 @@ beforeEach(async () => {
 afterEach(() => void api.close())
 
 const call = async (handle: Handler, path: string, user: User, method: string, body?: unknown) => {
-  const r = (await handle(new Request(`http://x/api/weat/${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }), env, user))!
+  const r = (await handle(new Request(`http://x/api/weat/${path}`, { method, headers: WHY, body: body === undefined ? undefined : JSON.stringify(body) }), env, user))!
   return { status: r.status, json: (await r.json().catch(() => null)) as Record<string, unknown> }
 }
 const tips = (user: User, method: string, body?: unknown) => call(handleWeatTips, 'tips', user, method, body)
@@ -89,6 +93,15 @@ describe('the list kept on the server', () => {
     expect(await tips(winter, 'PUT', { tips: { ...synced('丙'), own: { en: ['Mine'] } }, version: 1 })).toEqual({ status: 200, json: { version: 2 } })
     expect((await tips(player, 'GET')).json).toMatchObject({ tips: { ...synced('丙'), own: { en: ['Mine'] } }, version: 2, canEdit: false, told: { [SOURCE_LOCALE]: ['丙'], en: ['Mine'], ja: [] } })
     expect((await tips(winter, 'GET')).json).toMatchObject({ canEdit: true })
+  })
+  it('is kept as what is not as by default', async () => {
+    const [first, ...rest] = PAGE_TIPS.source
+    const kept = async () => JSON.parse((await (env.DB as D1Database).prepare('SELECT tips FROM weat_tips').first<{ tips: string }>())!.tips) as unknown
+    await tips(winter, 'PUT', { tips: { source: [{ ...first, text: '甲' }, ...rest], own: {} }, version: 0 })
+    expect(await kept()).toEqual({ changed: { [first.text]: { text: '甲', isSynced: first.isSynced } }, added: [], own: {} })
+    expect((await tips(winter, 'GET')).json).toMatchObject({ tips: { source: [{ ...first, text: '甲' }, ...rest] } })
+    await tips(winter, 'PUT', { tips: PAGE_TIPS, version: 1 })
+    expect(await kept()).toEqual({ changed: {}, added: [], own: {} })
   })
   it('is not overwritten by an edit from an older one', async () => {
     expect((await tips(winter, 'PUT', { tips: synced('甲'), version: 3 })).status).toBe(409)

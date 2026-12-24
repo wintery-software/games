@@ -78,7 +78,7 @@ export default {
     changes: '{stat} <v>{by}</v>',
     strong: 'ダメージ <v>+{n}</v>、<v>{minutes} 分</v>',
     tough: 'ダメージ軽減 <v>+{n}</v>、<v>{minutes} 分</v>',
-    tireless: 'スタミナ消費 <v>−{n}</v>、<v>{minutes} 分</v>',
+    tireless: 'スタミナ消費 <v>-{n}</v>、<v>{minutes} 分</v>',
     filling: '満腹時間 <v>+{n}</v>',
     refreshing: '毒を無効化、<v>{minutes} 分</v>',
     hearty: '最大重量 <v>+{n} kg</v>、<v>{minutes} 分</v>',

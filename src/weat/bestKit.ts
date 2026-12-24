@@ -2,9 +2,9 @@
 // every part it may have, each of the best quality too, and a gun with something to aim by. What is best is reckoned
 // from the numbers (guns.ts, gear.ts, clothes.ts), as they are edited: no thing is named here.
 
-import { affixAt, affixCategory, affixesMost, affixQuality, CRITICAL_TIMES, type Affix } from './affixes'
+import { affixAt, affixCategory, affixesMost, affixQuality, STRIKES, type Affix } from './affixes'
 import { CLOTHES, type Clothing, isClothing, type Worn, WEAR_PLACES } from './clothes'
-import { addTo, GEAR_KINDS, gearIn, gearOf, type GearKind, isAlike, LIGHT_KG, newStack, type Pack, PACK_SLOTS, type Stack, stackOf } from './gear'
+import { addTo, GEAR_KINDS, gearIn, gearOf, type GearKind, isAlike, LOAD, newStack, type Pack, PACK_SLOTS, type Stack, stackOf } from './gear'
 import { TO_COOK } from './groceries'
 import { type AmmoKind, type Gun, mostOf } from './guns'
 import type { Quality } from './quality'
@@ -32,7 +32,7 @@ export const gunSort = (g: Gun) => (g.isLong ? LONG_GUNS[g.ammo] : 'handgun')
 
 /** How good a weapon is: the harm it does a second, filling it told in, and critical blows; a gun's the more the farther and the straighter it shoots, another's the farther it reaches and the more it strikes at once. */
 export function powerOf(g: Armed) {
-  const harm = g.damage * (1 + (g.critical ?? 0) * (CRITICAL_TIMES - 1))
+  const harm = g.damage * (1 + (g.critical ?? 0) * (STRIKES.critical - 1))
   return g.is === 'gun' ? ((harm * g.pellets * g.holds) / (g.holds * g.everyS + g.reloadS)) * (mostOf(g) / g.spreadDeg) : (harm / g.everyS) * g.reach * g.most
 }
 const most = <T>(all: readonly T[], of: (one: T) => number) => all.reduce((a, b) => (of(b) > of(a) ? b : a))
@@ -52,7 +52,7 @@ export function fullyFitted(kind: GearKind, now: number): Stack {
   return fitted.is === 'gun' ? { ...stack, loaded: fitted.holds } : stack
 }
 
-const clothingWorth = (c: Clothing) => c.guard + c.cover + c.pace + c.carryKg / LIGHT_KG
+const clothingWorth = (c: Clothing) => c.guard + c.cover + c.pace + c.carryKg / LOAD.lightKg
 
 /** The best of each sort: one gun of each, full, with a full stack of what it fires; one weapon; every medicine, which each does what no other does; one thing to eat and one to drink; parts. And what to wear, in each place. */
 export function bestKit(now: number): { stacks: Stack[]; worn: Worn } {

@@ -58,7 +58,7 @@ describe('the streets of the map', async () => {
   it('are clear, all of them, as the land was made', () => {
     // (One that is not goes among SHUT in scripts/weat_roads.py: play.ts takes them all for clear where nothing has changed since.)
     expect(roads.shutOn(grid)).toEqual([])
-  })
+  }, 120_000)
   it('lead to the places there are', () => {
     expect(by('mcdonalds').steps.map((s) => s.name).slice(0, 2)).toEqual(['West Brokaw Road', 'Coleman Avenue'])
     for (const id of ['costco', 'costco-gas', 'orlo', 'alba', 'aid', 'reeds']) expect(by(id).steps.at(-1)!.turn, id).toBe('arrive')

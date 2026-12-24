@@ -92,6 +92,7 @@ export default function GameBase({
   menu,
   settings: sections,
   deeds,
+  settingsNote,
   settingsOpen,
   topLeft,
   top,
@@ -117,6 +118,8 @@ export default function GameBase({
   settings?: SettingsSection[]
   /** Done from that dialog, before 遇到问题. */
   deeds?: SettingsDeed[]
+  /** Told beside that dialog's title. */
+  settingsNote?: ReactNode
   /** With `settings`, for a game whose own menu leads to them: whether they are open. The bar has no button for them then. */
   settingsOpen?: { is: boolean; onChange: (is: boolean) => void }
   footLift?: number
@@ -189,6 +192,7 @@ export default function GameBase({
           music={music}
           sections={sections}
           deeds={deeds}
+          note={settingsNote}
           own={settingsOpen}
           isClosed={isFootHidden}
           onCover={onCover}
@@ -343,6 +347,7 @@ function SettingsMenu({
   music,
   sections,
   deeds = [],
+  note,
   own,
   isClosed,
   onCover,
@@ -355,6 +360,7 @@ function SettingsMenu({
   music: boolean
   sections?: SettingsSection[]
   deeds?: SettingsDeed[]
+  note?: ReactNode
   own?: { is: boolean; onChange: (is: boolean) => void }
   /** A scene is played out over the game: the dialog goes. */
   isClosed: boolean
@@ -397,6 +403,7 @@ function SettingsMenu({
             </GlassButton>
           )}
           <SettingsPanel
+            note={note}
             open={isOpen}
             onOpenChange={cover}
             sections={[
