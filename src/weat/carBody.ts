@@ -23,7 +23,10 @@ const CHAR = '#2a2523'
 export const SILL_Y = 0.2
 export const FLOOR_Y = 0.28
 export const WHEEL_R = 0.33
-export const ARCH_R = 0.392
+const ARCH_R = 0.392
+/** How large a design's wheels are, and the arches over them. */
+export const wheelOf = (d: CarDesign) => d.wheelR ?? WHEEL_R
+export const archOf = (d: CarDesign) => wheelOf(d) + ARCH_R - WHEEL_R
 const TURN = Math.PI * 2
 
 /** The lines of a design, along the half of it at its left: `u`, how far round it from the middle of its nose (m). */
@@ -147,6 +150,16 @@ export function seats(m: CarMaker, d: CarDesign, isBurnt = false) {
     m.box(seat, x, 0.47, 0.12, 0.48, 0.2, 0.48, -0.08)
     m.box(seat, x, 0.86, -0.18, 0.45, 0.68, 0.13, -0.2)
   }
+  if (d.isCab) {
+    // (Behind them is where the luggage goes; before them only a screen, which looks at whoever sits there.)
+    m.box(isBurnt ? CHAR : INSIDE, 0, 0.62, -0.75, w - 0.4, 0.68, 0.6)
+    m.box(isBurnt ? CHAR : TRIM, 0, 0.96, cabin[0][0] - 0.46, 0.5, 0.3, 0.03, 0.1)
+    if (isBurnt) return
+    m.glow = 2
+    m.quad('#ff2412', [-0.23, 0.83, cabin[0][0] - 0.49], [0.23, 0.83, cabin[0][0] - 0.49], [0.23, 1.09, cabin[0][0] - 0.46], [-0.23, 1.09, cabin[0][0] - 0.46], [0, 0, -1])
+    m.glow = 0
+    return
+  }
   m.box(seat, 0, 0.47, -0.82, w - 0.5, 0.2, 0.48, -0.08)
   m.box(seat, 0, 0.8, -1.1, w - 0.52, 0.52, 0.13, -0.25)
 }
@@ -201,6 +214,7 @@ export function carBody(b: Builder, d: CarDesign, paint: string, harm: Harm = {}
 
     // ── Its sides, from the middle of its nose to the middle of its tail ──
     const isAnyOut = [isOpen(0) || isOpen(1), isOpen(2) || isOpen(3)]
+    const kinds = doorsAt.map((_, k) => k)
     const lidU = l.end - 0.72
     const { us, heights } = hullOf(l, isStruck, isFull)
     const stations = sorted([
@@ -222,8 +236,8 @@ export function carBody(b: Builder, d: CarDesign, paint: string, harm: Harm = {}
     for (const s of [1, -1]) {
       const all = rows(s)
       const isOut = (k: number) => isOpen(k * 2 + (s > 0 ? 0 : 1))
-      m.sheet(paint, all, middle, undefined, (_row, i) => ([0, 1].some((k) => isOut(k) && isWithin(i, k)) || (isTailOpen && isLid(i)) ? open : whole))
-      for (const k of [0, 1])
+      m.sheet(paint, all, middle, undefined, (_row, i) => (kinds.some((k) => isOut(k) && isWithin(i, k)) || (isTailOpen && isLid(i)) ? open : whole))
+      for (const k of kinds)
         if (isOut(k))
           m.moved(swung(k, s), () => {
             const [z0, z1] = doorsAt[k]
@@ -284,7 +298,7 @@ export function carBody(b: Builder, d: CarDesign, paint: string, harm: Harm = {}
           })
         }
       // Its mirrors, on the front doors.
-      if ((s > 0 ? left : right) >= 0.6 || isBurnt) continue
+      if ((s > 0 ? left : right) >= 0.6 || isBurnt || d.isCab) continue
       const mirror = () => {
         const [x, y, z] = [s * (half - 0.02), waist(0.6) + 0.085, cabin[0][0] - 0.32]
         const at = (i: number, j: number, k: number): Corner => [x + s * i * 0.1, y + j * 0.065, z + k * 0.05]
@@ -297,12 +311,13 @@ export function carBody(b: Builder, d: CarDesign, paint: string, harm: Harm = {}
     }
     /** The front window, or the back one: between two of the corners of its side. */
     const slant = (foot: Flat, head: Flat, gone: number, isFront: boolean) => {
+      const isShut = !!d.isCab && !isFront
       const on = ([x, k]: Flat, off = 0): Corner => [x, mixed(foot[1], head[1], k) + off * 0.7, mixed(foot[0], head[0], k) + (isFront ? off : -off) * 0.7]
       const out: Corner = [0, 0.5, isFront ? 1 : -1]
       const loop = (k0: number, k1: number, inset: number) => [[-1, k0], [1, k0], [1, k1], [-1, k1]].map(([x, k]): Flat => [x * (wide(mixed(foot[1], head[1], k)) - inset), k])
       const [all, edge] = [loop(-0.08, 1, 0), loop(0.05, 0.94, 0.065)]
-      m.as(isFull ? whole : stateOf(gone), () => m.piece(paint, all, on, out, isFull ? [edge] : []))
-      if (isFull) m.as(null, () => pane(m, glassTo!, edge, on, out, gone))
+      m.as(isFull ? whole : stateOf(gone), () => m.piece(paint, all, on, out, isFull && !isShut ? [edge] : []))
+      if (isFull && !isShut) m.as(null, () => pane(m, glassTo!, edge, on, out, gone))
     }
     slant(cabin[0], cabin[1], glass.front, true)
     const tail = () => slant(cabin[3], cabin[2], glass.back, false)
@@ -331,15 +346,15 @@ export function carBody(b: Builder, d: CarDesign, paint: string, harm: Harm = {}
   })
   // Its wheels stand on the ground, whatever has become of the rest.
   const on = new CarMaker(b, undefined, skin)
-  ;[[1, AXLE], [-1, AXLE], [1, -AXLE], [-1, -AXLE]].forEach(([s, z], i) => wheel(on, half, s, z - (z > 0 ? front * 0.22 : -back * 0.2), isBurnt ? 1 : tyres[i], isBurnt, isFull ? 14 : 8))
+  ;[[1, AXLE], [-1, AXLE], [1, -AXLE], [-1, -AXLE]].forEach(([s, z], i) => wheel(on, half, s, z - (z > 0 ? front * 0.22 : -back * 0.2), isBurnt ? 1 : tyres[i], isBurnt, isFull ? 14 : 8, wheelOf(d)))
 }
 
 /** One of its wheels: its tyre without air (`flat`), or gone from about 1 on. Only what of it is not in the car is drawn. */
-function wheel(m: CarMaker, half: number, s: number, z: number, flat: number, isBurnt: boolean, n: number) {
+function wheel(m: CarMaker, half: number, s: number, z: number, flat: number, isBurnt: boolean, n: number, whole: number) {
   const isBare = flat > 0.95
-  const r = isBare ? 0.215 : WHEEL_R
+  const r = isBare ? 0.215 : whole
   // Without air it lies on the ground, wide.
-  const y = isBare ? r : WHEEL_R - flat * 0.1
+  const y = isBare ? r : whole - flat * 0.1
   const x = s * (half + 0.004 + (isBare ? -0.05 : flat * 0.035))
   const at = (i: number, x: number): Corner => {
     const a = ((i + 0.5) / n) * TURN
@@ -361,7 +376,7 @@ function patch(m: CarMaker, l: Lines, { us, heights }: Hull, c: string, { u, low
   const on = (v: number, y: number): Corner => {
     const i = Math.max(1, us.findIndex((w) => w >= v))
     const k = (v - us[i - 1]) / (us[i] - us[i - 1])
-    const h = (y - SILL_Y) / (mixed(l.top(us[i - 1]), l.top(us[i]), k) - SILL_Y)
+    const h = Math.min(1, (y - SILL_Y) / (mixed(l.top(us[i - 1]), l.top(us[i]), k) - SILL_Y))
     const j = Math.max(1, heights.findIndex((w) => w >= h))
     const n = (h - heights[j - 1]) / (heights[j] - heights[j - 1])
     const at = (a: number, b: number) => l.on(us[a], mixed(SILL_Y, l.top(us[a]), heights[b]))

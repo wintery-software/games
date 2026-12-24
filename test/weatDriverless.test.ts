@@ -5,7 +5,7 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, expect, test } from 'vitest'
 
 import { CAR_HEALTH, isDriven } from '@/weat/carHarm'
-import { BODIES, isElectric, isTaxi, LOADS, partAt, TAXI } from '@/weat/cars'
+import { BODIES, isElectric, isTaxi, LOADS, partAt, TAXI, TAXIS, TWO_SEATER } from '@/weat/cars'
 import { TAXI_XP, WARN_S } from '@/weat/driverless'
 import { World } from '@/weat/game'
 import { HEIGHT } from '@/weat/grid'
@@ -51,19 +51,27 @@ const along = (s: number, side = 0) => {
 }
 const START = 60
 /** One comes along the road at someone `ahead` of it, `side` of its lane. */
-function meeting(ahead: number, side = 0, seed = 3) {
+function meeting(ahead: number, side = 0, seed = 3, look = TAXI) {
   const w = make(seed)
   alone(w)
-  const c = w.traffic.add(long.i, START, true)
+  const c = w.traffic.add(long.i, START, look)
   const at = along(START + ahead, side)
   return { w, c, p: put(w, at.x, at.z) }
 }
 
-test('its look is its own, after all the others', () => {
-  expect(TAXI).toBe(BODIES * LOADS)
-  expect(isTaxi(TAXI) && isElectric(TAXI)).toBe(true)
-  const { c } = meeting(200)
-  expect([c.look, c.harm.driver, isDriven(c.harm)]).toEqual([TAXI, 'machine', true])
+test('their looks are their own, after all the others', () => {
+  expect(TAXIS).toEqual([BODIES * LOADS, BODIES * LOADS + 1])
+  for (const look of TAXIS) {
+    expect(isTaxi(look) && isElectric(look)).toBe(true)
+    const { c } = meeting(200, 0, 3, look)
+    expect([c.look, c.harm.driver, isDriven(c.harm)]).toEqual([look, 'machine', true])
+  }
+})
+test('the golden one with two seats hunts as the other does', () => {
+  const { w, c, p } = meeting(33, 5, 3, TWO_SEATER)
+  const news = run(w, 14)
+  expect(news.some((n) => n.t === 'honk' && n.id === c.id)).toBe(true)
+  expect(p.health).toBeLessThan(100)
 })
 test('it sounds its horn at a player it sees, then leaves its lane and runs into them', () => {
   const { w, c, p } = meeting(33, 5)
