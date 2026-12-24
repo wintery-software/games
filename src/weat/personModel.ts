@@ -16,7 +16,7 @@ const HAND = '#e5b48c'
 const LONG_HAIR = ['long', 'tail', 'bob'] as const
 /** A woman's hair, beside what lies over the head: down to the shoulder blades, tied behind, or to the chin. `isCovered`: under a helmet that hides the head, only what hangs out of it. */
 function longHair(head: Builder, hair: string, h: number, isCovered: boolean) {
-  const cut = LONG_HAIR[(h >> 14) % LONG_HAIR.length]
+  const cut = LONG_HAIR[(h >>> 14) % LONG_HAIR.length]
   if (cut === 'long') {
     head.box(0.2, isCovered ? 0.24 : 0.46, 0.06, hair, 0, 1.22, -0.095)
     for (const s of [-1, 1]) head.box(0.035, isCovered ? 0.16 : 0.36, 0.1, hair, s * 0.092, 1.3, -0.03)

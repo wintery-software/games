@@ -636,10 +636,10 @@ const TROUSERS = ['#4a4038', '#3a4458', '#6a5238']
 export const idHash = (id: string) => [...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7)
 export function tonesOf(id: string) {
   const h = idHash(id)
-  return [HAIR[h % HAIR.length], CLOTH[(h >> 4) % CLOTH.length], TROUSERS[(h >> 8) % TROUSERS.length], '#e8b990']
+  return [HAIR[h % HAIR.length], CLOTH[(h >>> 4) % CLOTH.length], TROUSERS[(h >>> 8) % TROUSERS.length], '#e8b990']
 }
 /** The gender of one who chooses none: whoever drives a car, in it and out of it. */
-export const genderOf = (id: string): Gender => GENDERS[(idHash(id) >> 12) % GENDERS.length]
+export const genderOf = (id: string): Gender => GENDERS[(idHash(id) >>> 12) % GENDERS.length]
 export function sheepModel() {
   const b = new Builder(5)
   for (let i = 0; i < 22; i++) b.part('bit', '#ece6d8', b.span(-0.17, 0.17), b.span(0.34, 0.62), b.span(-0.3, 0.3), b.span(0.15, 0.22), undefined, undefined, b.rnd() * 3, b.rnd() * 3)

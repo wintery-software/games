@@ -2,8 +2,9 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { doingsOf } from '@/weat/doings'
 import { type Player, World } from '@/weat/game'
-import { GENDERS } from '@/weat/gender'
+import { GENDERS, isGender } from '@/weat/gender'
 import { SURGERY_COINS, SURGERY_S } from '@/weat/medical'
+import { genderOf, tonesOf } from '@/weat/model'
 import type { FromWorld } from '@/weat/net'
 import { personGeometry } from '@/weat/personModel'
 import { FLOOR_Y, originOf } from '@/weat/rooms'
@@ -87,6 +88,16 @@ describe('the gender one chooses', () => {
         const [a, b] = GENDERS.map((g) => [...personGeometry(id, worn, g).attributes.position.array].join())
         expect(a).not.toBe(b)
       }
+  })
+})
+
+describe('one who chooses none', () => {
+  test('is a woman or a man all the same, about as many of each, in colours there are', () => {
+    const ids = Array.from({ length: 400 }, (_, i) => `driver ${i * 37}`)
+    const women = ids.filter((id) => genderOf(id) === 'female').length
+    expect(ids.every((id) => isGender(genderOf(id)) && tonesOf(id).every(Boolean))).toBe(true)
+    expect(women / ids.length).toBeGreaterThan(0.35)
+    expect(women / ids.length).toBeLessThan(0.65)
   })
 })
 
