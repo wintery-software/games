@@ -3,7 +3,7 @@
 // truck comes every so often; it brings of each thing some, or none, and what is sold is gone until the next.
 
 import { sellsOf, valueOf } from './economy'
-import { DAY_MS, GEAR_KINDS, gearIn, gearOf, isGraded, isSpoiled, type GearKind, type Stack } from './gear'
+import { DAY_MS, GEAR_KINDS, gearIn, gearOf, isGraded, isSpoiled, lastsOf, type GearKind, type Stack } from './gear'
 import { hash } from './land'
 import { PRICE_TIMES, rollQuality, type Quality } from './quality'
 
@@ -120,7 +120,8 @@ export function offerFor(shop: Shop, s: Stack, n: number, now: number): number {
   if (!takesIn(shop, s.kind) || isSpoiled(s, now)) return 0
   const gear = gearIn(s)
   const fresh = gear.is === 'food' && s.until !== undefined ? Math.min(1, (s.until - now) / (gear.roomDays * DAY_MS)) : 1
-  const whole = (gear.is === 'weapon' || gear.is === 'gun') && s.left !== undefined && Number.isFinite(gear.hits) ? Math.min(1, s.left / gear.hits) : 1
+  const lasts = lastsOf(gear)
+  const whole = lasts && s.left !== undefined ? Math.min(1, s.left / lasts) : 1
   const each = worthOf(s.kind) * PRICE_TIMES[s.q ?? 0] * (valueOf('shop/buyRate', shop.id) ?? 0) * whole * (OLD_FOOD_K + (1 - OLD_FOOD_K) * fresh)
   return Math.floor(Math.min(valueOf('shop/cash', shop.id) ?? 0, cheapest(s.kind, s.q), each) * n)
 }

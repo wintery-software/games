@@ -6,7 +6,8 @@
 
 @theme {
   --font-sans: "Geist", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
+  /* (What Geist Mono lacks is in a sans face too: a browser's own monospace for Chinese is a serif on Windows.) */
+  --font-mono: "Geist Mono", ui-monospace, Menlo, Consolas, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
   /* Counts and clocks on a card table: Inter's digits, proportional (a plain 1). */
   --font-num: "Inter", "Geist", ui-sans-serif, system-ui, sans-serif;
 }
@@ -14,12 +15,15 @@
 /* Each language in the system's own face for it: the same character is drawn otherwise in Japan and in Taiwan. */
 :root:lang(zh-TW) {
   --font-sans: "Geist", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Menlo, Consolas, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", monospace;
 }
 :root:lang(ja) {
   --font-sans: "Geist", "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Yu Gothic", Meiryo, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Menlo, Consolas, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Yu Gothic", Meiryo, monospace;
 }
 :root:lang(ko) {
   --font-sans: "Geist", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Menlo, Consolas, "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", monospace;
 }
 
 /* Inter Bold, its ten digits only (SIL Open Font License: fonts/Inter-OFL.txt). */
@@ -319,12 +323,17 @@ html {
   border-radius: 999px;
   background: rgb(148 163 184 / 0.18);
 }
-/* Under a logo, as the game's own loading bar, whose place it holds (WeatLoading.tsx). */
-[data-has-logo] .boot-track {
-  height: 6px;
-  border-radius: 0;
-  background: var(--secondary);
-  box-shadow: 0 -2px var(--pixel-line), 0 2px var(--pixel-line), -2px 0 var(--pixel-line), 2px 0 var(--pixel-line);
+/* A game's own logo in place of the icon and the bar: dark, breathing until the game's loading screen fills it (WeatLoading.tsx). */
+.boot-logo {
+  opacity: 0.25;
+}
+.boot .boot-logo {
+  animation: boot-breathe 0.9s ease-in-out infinite alternate;
+}
+@keyframes boot-breathe {
+  to {
+    opacity: 0.4;
+  }
 }
 .boot-bar {
   position: absolute;
@@ -580,6 +589,7 @@ html {
   .ring-ping,
   .float-name,
   .boot-bar,
+  .boot .boot-logo,
   .flow,
   ::view-transition-old(root),
   ::view-transition-new(root),
@@ -683,6 +693,10 @@ html {
    and outline colours and its radii hold only there, so the games' own controls (src/components/liquid-glass) keep
    theirs; the page's own font and background are kept (Layout.astro). */
 @layer base {
+  /* A key's name is in the text's own face, not in the monospace one a browser and Tailwind give it. */
+  kbd {
+    font-family: inherit;
+  }
   .shadcn {
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
@@ -719,12 +733,12 @@ html {
 .weat * {
   cursor: inherit;
 }
-.weat :is(a, button, select, .cursor-pointer, [role='button'], [role^='menuitem'], [role='option'], [role='tab'], [role='switch'], [role='checkbox'], [role='slider'], input) {
+/* The hand over whatever a press does something to, by what it is; what is no control to the page (a picture, a place on a canvas) says so by `data-pressable`. None where it cannot be used. */
+.weat
+  :is(a, button, select, input, :where(label:has(:is([role='switch'], [role='checkbox']):not([data-disabled]))), .cursor-pointer, [data-pressable], [data-slot='slider'], [role='button'], [role^='menuitem'], [role='option'], [role='tab'], [role='switch'], [role='checkbox'], [role='slider']):not(
+    :where(:disabled, [data-disabled], [aria-disabled='true'])
+  ) {
   cursor: var(--pointer-use);
-}
-/* (Over a map, even one that is pressed whole, the plain one; while it is dragged, useWeatMap.ts holds the shut hand.) */
-.weat [data-map] {
-  cursor: var(--pointer-plain);
 }
 .weat :is(textarea, [contenteditable], input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], :not([type]))) {
   cursor: var(--pointer-text);

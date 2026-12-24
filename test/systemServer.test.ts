@@ -35,7 +35,7 @@ beforeEach(() => {
   for (const u of [winter, player]) db.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, 0)').run(u.id, u.username, u.name)
   given = []
   answer = async () => 'ok'
-  env = { DB: d1(db), DEV_ORIGINS: 'http://x', SYSTEM_KEY: KEY, WEAT_AREAS: { getByName: (area: string) => ({ give: (...a: unknown[]) => (given.push([area, ...a]), answer()) }) } } as unknown as Env
+  env = { DB: d1(db), DEV_ORIGINS: 'http://x', SYSTEM_KEY: KEY, WEAT_AREAS: { getByName: (area: string) => ({ change: (...a: unknown[]) => (given.push([area, ...a]), answer()) }) } } as unknown as Env
 })
 const status = async (r: Promise<Response | null>) => (await r)!.status
 const log = async (user = winter) => ((await (await handleAdmin(new Request('http://x/api/admin/log'), env, user))!.json()) as { entries: LogEntry[] }).entries
@@ -93,7 +93,7 @@ test('a script gives things by its key alone, on a local server alone', async ()
   expect(given).toEqual([])
   expect(await told()).toEqual([])
   expect(await status(give({}))).toBe(200)
-  expect(given).toEqual([['city', 'r1', player.id, [{ kind: 'bandage', n: 3 }]]])
+  expect(given).toEqual([['city', 'r1', player.id, { do: 'give', gifts: [{ kind: 'bandage', n: 3 }] }]])
   expect(await told()).toEqual([['system', 'gift', '乙（player）：绷带 × 3', 'ok']])
 })
 

@@ -32,5 +32,5 @@ export const stowAct: Act = (p, _ask, host) => {
   // (All of them moved, it is done.)
   if (n >= CRATES_MOST) p.job = null
   host.packNew()
-  host.earn(cratePay())
+  host.earn(cratePay(), { why: 'work' })
 }

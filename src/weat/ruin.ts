@@ -6,8 +6,10 @@
 // that everyone has the same, and it lies over any later make of the land. Where the war went is told in ruinPlaces.ts:
 // near there it is thick, and the lanes behind are nearly quiet.
 
+import { isInBase } from './allianceBase'
 import { BODIES, sizeOf } from './cars'
 import type { Door } from './doors'
+import type { FenceKind, Stretch } from './fenceModel'
 import { windowOf, type FineSquare } from './fine'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, isLand, squaresIn, squaresRound } from './grid'
 import { CAR_R, GROWTHS, heightOf, kindOf, lookOf, middleOf, toneOf } from './kinds'
@@ -21,10 +23,13 @@ import { armOf, SIGNALS, SIGNALS_BEFORE } from './signals'
 import { harmFrom, type Harm } from './wreckModel'
 
 /** This make of it: another has another number, and what players' explosions have done is carried over to it (carry.ts). */
-export const RUIN = 1
+export const RUIN = 2
 
 /** Something that stands or lies there: where its middle is, on the ground at `y`, and the cell it is there with. */
-export type Stand = { kind: StandKind | SpillKind; x: number; y: number; z: number; turn: number; seed: number; under: readonly [x: number, y: number, z: number]; /** A traffic light: which of them (signals.ts). */ signal?: number }
+type Stood = { x: number; y: number; z: number; turn: number; seed: number; under: readonly [x: number, y: number, z: number]; /** A traffic light: which of them (signals.ts). */ signal?: number }
+export type LeftStand = Stood & { kind: StandKind | SpillKind; stretch?: undefined }
+/** That, or a stretch of a fence (fences.ts). */
+export type Stand = LeftStand | (Stood & { kind: FenceKind; stretch: Stretch })
 /** What burns: the foot of its fire, how large it is (1: a fire as high as a man), and whether its smoke is seen from far. */
 export type Fire = {
   x: number; y: number; z: number; size: number; isColumn: boolean
@@ -136,6 +141,8 @@ export const struckAt = (() => {
     return all
   }
   return (x: number, z: number) => {
+    // (The alliance has put it right.)
+    if (isInBase(x, z)) return 0
     let k = 0
     const [struck, streets] = nearOf(x, z)
     for (const s of struck) k = Math.max(k, s.k * Math.min(1, 1.35 * (1 - Math.hypot(x - s.x, z - s.z) / s.r)))
@@ -321,11 +328,11 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     return farFromRect(land.birthplace.x, land.birthplace.z, r) < 5 || land.roads.some(([x, z]) => farFromRect(x + 0.5, z + 0.5, r) < COME_IN_FREE)
   }
   const rectOf = (kind: StandKind, x: number, z: number, turn: number): Rect => ({ x, z, w: lookOfStand(kind).w, d: lookOfStand(kind).d, turn })
-  const standAt = (kind: Stand['kind'], x: number, z: number, turn: number): Stand => ({ kind, x, y: topAt(x, z)!, z, turn, seed: hash(Math.round(x * 16), Math.round(z * 16)) + 0.001, under: underOf(x, z) })
+  const standAt = (kind: LeftStand['kind'], x: number, z: number, turn: number): LeftStand => ({ kind, x, y: topAt(x, z)!, z, turn, seed: hash(Math.round(x * 16), Math.round(z * 16)) + 0.001, under: underOf(x, z) })
 
   // ── The lines held across the streets ──
 
-  type Held = { x: number; z: number; stands: Stand[]; rects: Rect[] }
+  type Held = { x: number; z: number; stands: LeftStand[]; rects: Rect[] }
   const heldAt = kept((line: (typeof LINES)[number]): Held => {
     const rnd = rndOf(hash(line.x, line.z) + 0.001)
     const made: Held = { x: line.x, z: line.z, stands: [], rects: [] }
@@ -344,14 +351,10 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       }
       return made.stands.push(standAt(kind, x, z, line.turn + turn)) > 0
     }
-    /** The first of the places by the street, from here on outwards and along it, that has room for it. */
-    const park = (kind: StandKind, u: number, v: number, turn: number) => { for (let along = 0; along < 5; along++) for (let out = 0; out < 6; out++) if (put(kind, u + Math.sign(u) * out * 1.5, v + Math.sign(v) * along * 3, turn)) return }
     // Two rows, one open where the other is not: a car had to go slowly round them.
     for (const [v, from] of [[-5, -10], [5, -8.4]] as const) for (let u = from; u <= 10; u += 3.15) put(isArmy ? 'barrier' : rnd() < 0.5 ? 'trestle' : 'barrier', u * (v < 0 ? 1 : -1), v + (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.3)
     for (const [u, v, turn] of [[-6.8, 0, 0], [6.8, 1, 0], [-8.4, 1.4, Math.PI / 2], [8.4, -0.6, Math.PI / 2], [-6.4, -8, 0.3], [6.6, 9, -0.2]] as const) put('sandbags', u, v, turn)
     for (const [u, v] of [[-10, -7.5], [10, 7.5], [-13, -7], [13, 7], [-7, 12], [7, -12]] as const) put('wire', u, v, (rnd() - 0.5) * 0.5)
-    // What they came in, and a bus for those they were to take away.
-    for (const [kind, u, v, turn] of isArmy ? [['truck', 4, -13, 0.12], ['humvee', -4, 13, 3], ['truck', 5, 16, 0.2]] as const : [['bus', 4, -15, 0.08], ['humvee', -4, 13, 3]] as const) park(kind, u, v, turn)
     for (const [u, v] of [[-13, 3], [13, -3], [-15, -4], [15, 5]] as const) put('tent', u, v, u < 0 ? Math.PI / 2 : -Math.PI / 2)
     for (const [u, v] of [[-10, 5], [10.5, 2], [-9, -2.5], [9, -6]] as const) put('crates', u, v, rnd() * 3)
     put('sign', -5.4, -13, Math.PI), put('sign', 5.4, 13)
@@ -537,12 +540,12 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       const [x0, z0] = cornerOf(n)
       return land.fineOf(n)?.pieces.some((p) => (p.kind === 'door' || p.kind === 'gate') && Math.hypot(x0 + (p.ax + p.bx) / 2 - x, z0 + (p.az + p.bz) / 2 - z) < SHUT_FREE + Math.hypot(p.bx - p.ax, p.bz - p.az) / 2)
     })
-  const make = kept((c: number): { stands: Stand[]; fires: Fire[] } => {
+  const make = kept((c: number): { stands: LeftStand[]; fires: Fire[] } => {
     const [x0, z0] = cornerOf(c)
     const [i, j] = placeOfSquare(c)
     const rnd = rndOf(hash(j + 300, i + 40) + 0.001)
     const k = struckAt(x0 + 8, z0 + 8)
-    const stands: Stand[] = []
+    const stands: LeftStand[] = []
     const fires: Fire[] = []
     const solid: Rect[] = []
     const [cars, lines] = [wrecksNear(c), heldNear(x0 + 8, z0 + 8, 45)]
@@ -750,7 +753,7 @@ const hole = harm.glass === 'burnt' && chance < 0.03 + k * 0.045 ? windowOf(p) :
     },
     pitsOf: pits,
     grimeOf,
-    standsOf: (c) => make(c).stands,
+    standsOf: (c) => [...(land.standsOf?.(c) ?? []), ...make(c).stands],
     firesOf: (c) => make(c).fires,
     get columns() {
       return COLUMNS.flatMap((c, n) => columnOf(c, n) ?? [])

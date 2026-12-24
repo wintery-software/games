@@ -14,8 +14,6 @@ export default {
   control: '操作設定',
   walkingCamera: '徒歩の視点',
   drivingCamera: '運転の視点',
-  free: '自由',
-  forward: '進行方向に固定',
   autoClimb: '自動でよじ登る',
   use: 'アイテムの使用',
   press: 'クリック',

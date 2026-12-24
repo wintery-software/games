@@ -3,7 +3,7 @@ import { cn } from 'cn'
 
 import { settingsNow } from '@/components/useSettings'
 import { type Hearing, type Host, Play } from '@/weat/play'
-import { fetchSounds, loadSounds, playSound, setVolume } from '@/weat/sound'
+import { fetchSounds, hearFrom, loadSounds, playSound, setVolume } from '@/weat/sound'
 import { shadowsOf } from '@/weat/stage'
 
 // The game itself, played in a part of a page beside it (the admin page's, as what is edited there is tried): the game's
@@ -51,6 +51,7 @@ export function WeatPreview({
       canvas.current!,
       words.current!,
       hearingOnly({
+        ear: hearFrom,
         sound: (...heard) => {
           if (now.current.isLoud) playSound(...heard)
         },
@@ -77,6 +78,7 @@ export function WeatPreview({
     io.observe(el)
     made.start()
     return () => {
+      hearFrom(null)
       ro.disconnect()
       io.disconnect()
       now.current.onPlay?.(null)

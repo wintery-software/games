@@ -1,4 +1,4 @@
-// How a player fell, seen again behind what they are told of it, from several sides one after another, over and over
+// How a player fell, seen again behind what they are told of it when they ask for it, once from each of several sides
 // (the user's wish, 2026-12-24). While the game goes on, what stands and moves about the player is written down, so many
 // times a second: only where each of its parts is, no picture. Once they have fallen that is played back, on the same
 // models, before a camera that stands elsewhere for each shot, slow about the blow. The world itself goes on meanwhile,
@@ -35,7 +35,7 @@ type Frame = { s: number; models: Map<T.Object3D, Written>; /** The player's fee
 /** How a shot is taken: turned so far from where the camera was (rad), so high over the ground (rad), a player so large (of the picture's shorter side), how far it goes round meanwhile (rad/s); from so long before the fall (s), at such a pace, and such a one from about the blow on. */
 export type Shot = { turn: number; raised: number; share: number; drift: number; from: number; pace: number; slow: number }
 const RAD = Math.PI / 180
-/** One after another, and again from the first: what led to it, whole; from the side, low; from high over it; and near, from behind. */
+/** One after another: what led to it, whole; from the side, low; from high over it; and near, from behind. */
 export const SHOTS: readonly Shot[] = [
   { turn: 150 * RAD, raised: 30 * RAD, share: 0.26, drift: 0.05, from: 2.2, pace: 1, slow: 0.55 },
   { turn: -80 * RAD, raised: 17 * RAD, share: 0.42, drift: -0.07, from: 0.9, pace: 0.7, slow: 0.42 },
@@ -71,6 +71,14 @@ export class Film {
   /** There is something to be seen again. */
   get isKept() {
     return this.fellAt !== null && this.frames.length > 1
+  }
+  /** It shows this one somewhere. */
+  shows(model: T.Object3D) {
+    return this.frames.some((f) => f.models.has(model))
+  }
+  /** To be played from its first shot. */
+  rewind() {
+    this.playing = null
   }
   /** They are somewhere else, or up again: nothing of before is kept. */
   clear() {
@@ -126,14 +134,17 @@ export class Film {
     })
   }
 
-  /** The film on by `dt` s of the clock, from its first shot where it is not played yet. */
-  play(dt: number): Seen {
+  /** The film on by `dt` s of the clock, from its first shot where it is not played yet; null once the last is over. */
+  play(dt: number): Seen | null {
     const [first, last] = [this.frames[0], this.frames.at(-1)!]
     const fellAt = this.fellAt!
     const begins = (n: number) => ({ n, s: Math.max(first.s, fellAt - SHOTS[n].from), restS: 0, round: 0, isNew: true })
     let p = this.playing
     if (!p) p = begins(0)
-    else if (p.restS >= RESTS_S) p = begins((p.n + 1) % SHOTS.length)
+    else if (p.restS >= RESTS_S) {
+      if (p.n + 1 === SHOTS.length) return (this.playing = null)
+      p = begins(p.n + 1)
+    }
     else {
       const was = p.s
       const s = Math.min(last.s, was + dt * paceAt(SHOTS[p.n], was - fellAt))

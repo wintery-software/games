@@ -4,11 +4,11 @@
 // sound.ts plays them.
 
 import { bytes } from '@/layouts/files'
-import { boundsOf, hzOf, levelOf, loopOf } from './take'
+import { boundsOf, hzOf, levelOf, roundOf } from './take'
 
 const HOME = '/assets/sounds/'
-/** What sounds.json has of one that the page goes by. `variants`: how many takes, if more than one; `seconds`: how long; `level`: how loud what stands there was when its place in the world was given (sound.ts): another is played as loud; `hz`: of an engine, how often it fires. */
-export type Entry = { variants?: number; seconds: number; level: number; loop?: boolean; hz?: number }
+/** What sounds.json has of one that the page goes by. `variants`: how many takes, if more than one; `seconds`: how long; `level`: how loud what stands there was when its place in the world was given (sound.ts): another is played as loud; `whole`: it goes round just as it is, from its first sample to its last, and is so long (s); `hz`: of an engine, how often it fires. */
+export type Entry = { variants?: number; seconds: number; level: number; loop?: boolean; whole?: number; hz?: number }
 export type List = { sounds: Record<string, Entry> }
 /** The files of one, by the list. */
 export const filesOf = (id: string, { variants = 1 }: Pick<Entry, 'variants'>) => (variants > 1 ? Array.from({ length: variants }, (_, i) => `${id}-${i + 1}.mp3`) : [`${id}.mp3`])
@@ -67,7 +67,7 @@ function made(c: AudioContext, entry: Entry, decoded: AudioBuffer[]): Recording 
     const [from, to] = boundsOf(all, rate)
     if (to - from < 2) return []
     if (!entry.loop) return levels.push(levelOf(all.subarray(from, to), rate)), [{ buffer, from: from / rate, s: (to - from) / rate }]
-    const { loop } = loopOf(all.subarray(from, to), rate)
+    const loop = roundOf(all, rate, entry.whole)
     levels.push(levelOf(loop, rate, true))
     if (entry.hz) hz = hzOf(loop, rate, entry.hz) ?? entry.hz
     const round = c.createBuffer(1, loop.length, rate)

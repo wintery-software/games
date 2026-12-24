@@ -79,11 +79,13 @@ export default {
     beanie: '毛线帽',
     bikeHelmet: '自行车头盔',
     motorHelmet: '摩托车头盔',
+    ballisticHelmet: '防弹头盔',
     tee: 'T 恤',
     hoodie: '连帽衫',
     denimJacket: '牛仔外套',
     leatherJacket: '皮夹克',
     stabVest: '防刺背心',
+    plateCarrier: 'IV 级防弹衣',
     jeans: '牛仔裤',
     joggers: '运动裤',
     workPants: '工装裤',
@@ -133,6 +135,10 @@ export default {
     sks: `${nameOf('Simonov')} SKS 步枪`,
     m1911: `${nameOf('Colt')} M1911 手枪`,
     parts: '零件',
+    cable: '电缆',
+    battery: '蓄电池',
+    circuitBoard: '电路板',
+    gpu: '显卡',
   },
   /** What stands before a thing's name for how good it is (quality.ts); a food has words of its own. */
   quality: { '0': '普通', '1': '稀有', '2': '罕见', '3': '传说', '4': '不朽' },
@@ -229,12 +235,14 @@ export default {
   /** effectKinds.ts */
   effect: {
     bleeding: '流血',
+    hemorrhage: '大出血',
     poison: '中毒',
     fracture: '骨折',
     infection: '伤口感染',
     trauma: '内伤',
     nerveDamage: '神经损伤',
     wire: '铁丝网割伤',
+    weakened: '虚弱',
     energized: '精力充沛',
     numb: '镇痛',
     proof: '无敌',
@@ -274,10 +282,10 @@ export default {
     clerk: '店员', crates: '货箱', pallet: '托盘',
     till: '收银台', shelf: '货架', coldRoom: '冷柜', kitchen: '厨台', crate: '货箱', tools: '工具柜', desk: '办公桌', medicine: '药柜', locker: '储物柜', evidence: '证物柜', equipment: '警用装备柜', trunk: '后备箱', carTrunk: '后备箱',
     cupboard: '橱柜', fridge: '冰箱', stove: '灶台', diningChair: '餐椅', workbench: '工作台', sofa: '沙发', wardrobe: '衣柜', bed: '床', chair: '椅子', bathtub: '浴缸',
-    doctor: '医生', surgery: '手术台', lane: '靶位', counter: '柜台', coolers: '冷柜', supplies: '物资供应处', fittingRoom: '更衣处', exit: '出口', car: '汽车', coins: '金币',
+    doctor: '医生', engineerPower: '电力工程师', engineerComms: '通信工程师', engineerNetwork: '网络工程师', engineerTraining: '模型训练工程师', surgery: '手术台', lane: '靶位', counter: '柜台', coolers: '冷柜', supplies: '物资供应处', fittingRoom: '更衣处', exit: '出口', car: '汽车', coins: '金币',
   },
   /** Places with no name of their own on a sign, by their id (rooms/*.ts). */
-  place: { aid: '联盟救护站', 'aid-downtown': 'Saint James Park 联盟救护站' },
+  place: { alliance: '联盟作战中心', aid: '联盟救护站', 'aid-downtown': 'Saint James Park 联盟救护站' },
   /** What there is to do with a thing (doings.ts). */
   do: { talk: '交谈', haul: '搬起', stow: '放置', putBack: '放回', enter: '进入', leave: '离开', open: '打开', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹饪', forge: '强化', sleep: '睡觉', sit: '坐下', bathe: '洗澡', shop: '购物', search: '搜索', treat: '治疗', surgery: '性别重置手术', stopSurgery: '中止手术', newPaper: '更换靶纸', drive: '驾驶', change: '更衣', getUp: '起床', standUp: '起身' },
 } as const

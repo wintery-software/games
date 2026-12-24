@@ -28,21 +28,24 @@ function filmed(s = 4) {
 }
 
 describe('a fall seen again', () => {
-  test('is played from shot to shot, each to its end, and from the first again', () => {
+  test('is played from shot to shot, each to its end, once; and again when asked for', () => {
     const { film, x } = filmed()
     expect(film.isKept).toBe(true)
-    const begun: number[] = []
-    let last = -Infinity
-    for (let t = 0; t < 60; t += DT) {
-      const seen = film.play(DT)
-      if (seen.isNew) begun.push(SHOTS.indexOf(seen.shot)), (last = -Infinity)
-      // (Forward only, and no jump.)
-      expect(seen.me.x).toBeGreaterThanOrEqual(last)
-      if (last > 0) expect(seen.me.x - last).toBeLessThan(2 * DT * 1.6)
-      last = seen.me.x
-      expect(seen.me.x).toBeLessThanOrEqual(x + 1e-6)
+    for (let again = 0; again < 2; again++) {
+      const begun: number[] = []
+      let last = -Infinity
+      film.rewind()
+      for (let seen = film.play(DT); seen; seen = film.play(DT)) {
+        if (seen.isNew) begun.push(SHOTS.indexOf(seen.shot)), (last = -Infinity)
+        // (Forward only, and no jump.)
+        expect(seen.me.x).toBeGreaterThanOrEqual(last)
+        if (last > 0) expect(seen.me.x - last).toBeLessThan(2 * DT * 1.6)
+        last = seen.me.x
+        expect(seen.me.x).toBeLessThanOrEqual(x + 1e-6)
+      }
+      expect(begun).toEqual([0, 1, 2, 3])
+      expect(film.isPlaying).toBe(false)
     }
-    expect(begun.slice(0, 6)).toEqual([0, 1, 2, 3, 0, 1])
   })
   test('has everyone where they were, and after each picture back where they are', () => {
     const { film, me, arm, other, models, x } = filmed()
@@ -50,7 +53,7 @@ describe('a fall seen again', () => {
     models.push(late)
     other.visible = false
     const now = { x: me.position.x, turn: me.rotation.y, arm: arm.rotation.x }
-    const seen = film.play(DT)
+    const seen = film.play(DT)!
     const back = film.pose(models)
     // (The first shot: from 2.2 s before.)
     expect(me.position.x).toBeCloseTo(x - 2.2 * 2, 1)
@@ -65,16 +68,21 @@ describe('a fall seen again', () => {
   test('what flew about flies again as each shot comes to it, and nothing of now does', () => {
     const { film, effects, calls } = filmed()
     calls.length = 0
-    let shots = 0
-    while (shots < 5) if (film.play(DT).isNew) shots++, effects.wound(1)
+    while (film.play(DT)) effects.wound(1)
     expect(calls.filter((c) => c === 'wound 1')).toHaveLength(0)
     expect(calls).toEqual(['wound 9', 'wound 9', 'wound 9', 'wound 9'])
   })
   test('of one who had just come there is as much as there is; of one who is up again, none', () => {
     const { film } = filmed(0.2)
-    expect(film.play(DT).me.x).toBeLessThan(0.1)
+    expect(film.play(DT)!.me.x).toBeLessThan(0.1)
     film.clear()
     expect([film.isKept, film.isPlaying]).toEqual([false, false])
+  })
+  test('knows whom it shows, for them to be kept as long as it is', () => {
+    const { film, other } = filmed()
+    expect([film.shows(other), film.shows(new T.Group())]).toEqual([true, false])
+    film.clear()
+    expect(film.shows(other)).toBe(false)
   })
   test('goes slow about the blow, evenly', () => {
     for (const shot of SHOTS) {

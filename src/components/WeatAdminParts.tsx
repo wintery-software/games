@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { cn } from 'cn'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, TriangleAlert } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import * as z from 'zod'
 
@@ -19,6 +19,7 @@ import { COIN_ICON } from '@/weat/coinIcon'
 import { type EconomyItem, hourOf } from '@/weat/economy'
 import { economyTextOf, economyValueFrom, fieldOf } from '@/weat/economyFields'
 import { hoursFrom, isOpenAt, isSuspended, piecesOf } from '@/weat/hours'
+import type { Level } from '@/weat/performance'
 import { type Day, noTrade } from '@/weat/shopBooks'
 import { dateAt, minutesAt } from '@/weat/sun'
 
@@ -67,6 +68,17 @@ export const Figure = ({ name, children, note }: { name: string; children: React
   </Card>
 )
 export const Figures = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">{children}</div>
+const LEVEL_CLASS: Record<Level, string> = { good: '', warning: 'text-warning', danger: 'text-danger' }
+const LEVEL_NAMES: Record<Level, string> = { good: '', warning: '偏高', danger: '过高' }
+/** A figure in the colour of how it stands, with a sign. */
+export const Leveled = ({ level, children }: { level: Level; children: ReactNode }) => (
+  <span className={cn('inline-flex items-center gap-1.5', LEVEL_CLASS[level])}>
+    {level !== 'good' && <TriangleAlert role="img" aria-label={LEVEL_NAMES[level]} className="size-[0.8em] shrink-0" />}
+    {children}
+  </span>
+)
+/** In place of a figure that cannot be had. */
+export const Unknown = () => <span className="font-normal text-muted-foreground">不可用</span>
 /** One part of a page, under its name. */
 export const Part = ({ name, action, className, children }: { name: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) => (
   <Card className={className}>
@@ -88,18 +100,22 @@ export const tradeOn = (shops: readonly AdminShop[], date: string): Day =>
     return day ? { ...sum, earned: sum.earned + day.earned, paid: sum.paid + day.paid } : sum
   }, noTrade())
 const dayBefore = (date: string, days: number) => new Date(Date.parse(`${date}T00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
-const dayText = (date: string) => `${+date.slice(5, 7)} 月 ${+date.slice(8)} 日`
+export const dayText = (date: string) => `${+date.slice(5, 7)} 月 ${+date.slice(8)} 日`
+
+/** The days a chart of days shows, today the last. */
+export const daysShown = (today: string) => Array.from({ length: SHOWN_DAYS }, (_, i) => dayBefore(today, SHOWN_DAYS - 1 - i))
+export const dayTick = (date: string) => `${+date.slice(5, 7)}/${+date.slice(8)}`
 
 /** What shops took in and paid out, day by day. */
 export function TradeChart({ shops, now }: { shops: readonly AdminShop[]; now: number }) {
   const today = dateAt(now)
-  const days = useMemo(() => Array.from({ length: SHOWN_DAYS }, (_, i) => dayBefore(today, SHOWN_DAYS - 1 - i)).map((date) => ({ date, ...tradeOn(shops, date) })), [shops, today])
+  const days = useMemo(() => daysShown(today).map((date) => ({ date, ...tradeOn(shops, date) })), [shops, today])
   if (!days.some((d) => d.earned || d.paid)) return <p className="flex h-24 items-center justify-center text-sm text-muted-foreground">暂无交易</p>
   return (
     <ChartContainer config={TRADE_CONFIG} className="aspect-auto h-52 w-full">
       <BarChart data={days} accessibilityLayer barGap={2} margin={{ left: 0, right: 0 }}>
         <CartesianGrid vertical={false} />
-        <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} tickFormatter={(d: string) => `${+d.slice(5, 7)}/${+d.slice(8)}`} />
+        <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} tickFormatter={dayTick} />
         <YAxis width={44} tickLine={false} axisLine={false} allowDecimals={false} tickFormatter={(n: number) => n.toLocaleString('zh-CN')} />
         <ChartTooltip content={<ChartTooltipContent labelFormatter={(_, items) => dayText(items[0].payload.date)} />} />
         <ChartLegend content={<ChartLegendContent />} />

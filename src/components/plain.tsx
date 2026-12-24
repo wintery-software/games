@@ -374,9 +374,9 @@ export const TipGroup = ({ children }: { children: ReactNode }) => <TooltipProvi
 /**
  * A control (`children`, one element) and what is told of it (`content`; none: no tip). A finger has no hover: a tap
  * shows it, and the next tap anywhere takes it away, unless `isTapped` is false. Nothing shows while a button of the
- * mouse is down, as in a drag.
+ * mouse is down, as in a drag. `onPress`: what the control does; by a finger at the second tap, as the first shows the tip.
  */
-export function Tip({ content, children, side = 'top', isTapped = true }: { content?: ReactNode; children: ReactElement; side?: 'top' | 'bottom' | 'left' | 'right'; isTapped?: boolean }) {
+export function Tip({ content, children, side = 'top', isTapped = true, onPress }: { content?: ReactNode; children: ReactElement; side?: 'top' | 'bottom' | 'left' | 'right'; isTapped?: boolean; onPress?: () => void }) {
   const [isOpen, setIsOpen] = useState(false)
   const wasOpen = useRef(false)
   /** By a finger: told by the press, as a click does not say it in Safari (there it is no PointerEvent). */
@@ -401,7 +401,10 @@ export function Tip({ content, children, side = 'top', isTapped = true }: { cont
           wasOpen.current = isShown
           isTouch.current = e.pointerType === 'touch'
         }}
-        onClick={() => isTapped && isTouch.current && setIsOpen(!wasOpen.current)}
+        onClick={() => {
+          if (isTapped && isTouch.current) setIsOpen(!wasOpen.current)
+          if (!isTapped || !isTouch.current || wasOpen.current) onPress?.()
+        }}
       />
       {content && (
         <TooltipContent side={side} sideOffset={8} className={cn(TIP, isPixel && 'pixel-label [&>[data-side]]:hidden')}>
@@ -456,8 +459,9 @@ export function GlassDialogClose({ variant = 'quiet', className = '', type, acti
 }
 
 // ---- Toasts: sonner, as shadcn's docs set it up. A toaster of its own (`toasterId`) shows only its own toasts.
-type ToastOptions = { duration?: number; description?: ReactNode; action?: { label: ReactNode; onAction: () => void } }
+type ToastOptions = { id?: string; duration?: number; description?: ReactNode; action?: { label: ReactNode; onAction: () => void } }
 const sonnerOptions = (o: ToastOptions, toasterId?: string) => ({
+  ...(o.id && { id: o.id }),
   duration: o.duration,
   description: o.description as Any,
   action: o.action && { label: o.action.label, onClick: () => o.action!.onAction() },

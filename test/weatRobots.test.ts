@@ -337,7 +337,7 @@ describe('fighting', () => {
         expect(p).toMatchObject({ fellAt: null, coins: 0 })
         const gone = w.drain().all.news.filter((n) => n.t === 'dropGone')
         expect(gone).toHaveLength(4)
-        expect(gone.some((n) => n.isTaken)).toBe(false)
+        expect(gone.some((n) => n.by)).toBe(false)
       })
       test('over a restart, with no one in the world', () => {
         const w = at()
@@ -419,7 +419,7 @@ describe('what is carried', () => {
     move(pack, 0, 2)
     expect(pack[0]?.kind).toBe('apple')
   })
-  test('food heals, ends what it can, is not wasted, and goes bad', () => {
+  test('medicine heals, ends what it can and is not wasted; food goes bad', () => {
     const w = make()
     const p = put(w, X, Z)
     p.pack[1] = newStack('bandage', NOON, 2)
@@ -437,6 +437,19 @@ describe('what is carried', () => {
     expect(p.effects.bleeding).toBeUndefined()
     expect(isSpoiled(newStack('sandwich', NOON), NOON + 5 * 3_600_000)).toBe(true)
     expect(isSpoiled(newStack('cannedBeans', NOON), NOON + 365 * 86_400_000)).toBe(false)
+  })
+  test('one eats and drinks with nothing lacking: it is used up, gives what it gives, and nothing goes over its most', () => {
+    const w = make()
+    const p = put(w, X, Z)
+    const { health, stamina } = p
+    const most = stamina.most
+    for (const kind of ['apple', 'water', 'soda'] as const) {
+      p.pack[1] = newStack(kind, NOON, 2)
+      w.hear('a', { t: 'use', slot: 1 })
+      expect(run(w, takesOf(GEAR[kind]) + 0.2).news, kind).toContainEqual({ t: 'used', id: 'a', isDone: true })
+      expect([p.pack[1]!.n, p.health, p.stamina.left, p.stamina.most], kind).toEqual([1, health, most, most])
+    }
+    expect(p.effects.energized).toBeGreaterThan(0)
   })
   test('eating takes its time, each thing its own, and is seen by all', () => {
     const w = make()
@@ -498,8 +511,7 @@ describe('what is carried', () => {
     const [d] = w.drops.values()
     run(w, 4)
     expect(p.pack[0]).toBeNull()
-    p.x += 3
-    run(w, 1)
+    // (A step to it is enough.)
     Object.assign(p, { x: d.x, z: d.z })
     run(w, 1)
     expect(p.pack[0]?.kind).toBe('knife')

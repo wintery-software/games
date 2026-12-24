@@ -16,7 +16,7 @@ export default {
   /** Asked before one first comes into the world. */
   gender: { title: '选择角色', text: '进入后仅可通过手术更改性别', gender: '性别', female: '女', male: '男', enter: '进入', done: '性别重置手术已完成' },
   /** The world's own people, by whom they are (say.ts `folkName`). */
-  folk: { staff: '店员', driver: '司机' },
+  folk: { staff: '店员', driver: '司机', guard: '联盟警卫' },
   /** What those who work in a shop say (staff.ts). */
   staff: { putAway: '请立即收起枪械', thanks: '谢谢配合', getOut: '请立即离开' },
   team: {
@@ -43,7 +43,7 @@ export default {
     refuse: '拒绝',
     accept: '接受',
   },
-  fell: { title: '你死了', cause: '死因', lived: '存活', dug: '挖掘', put: '放置', felled: '击倒', slain: '击杀', coins: '获得金币', rise: '重生' },
+  fell: { title: '你死了', cause: '死因', lived: '存活', dug: '挖掘', put: '放置', felled: '击倒', slain: '击杀', coins: '获得金币', rise: '重生', replay: '回放' },
   /** What felled someone: by itself; and in a line about them. `by` is a name. */
   cause: {
     robot: '智械',

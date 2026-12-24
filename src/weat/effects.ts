@@ -5,10 +5,12 @@ import * as T from 'three'
 
 import { TONES } from './model'
 import { isMaterial, isTree, kindOf } from './kinds'
+import { Tracers } from './tracers'
 
 const CHIPS = 420
 const PUFFS = 220
 const LIGHTS = 2
+const LIGHT_COLOR = '#ffb060'
 const G = 14
 const WOUND = ['#e5383b', '#b3202a', '#f26b6b']
 /** What a sprayer sprays, in how many drops at once, and the mist of it; and what is left of a battery. */
@@ -20,10 +22,6 @@ const PANE = ['#a9c3cc', '#7f9aa3', '#dbe8ec']
 /** How long the sweep of a weapon is seen (s). */
 const SWEEP_S = 0.2
 const SWEEPS = 6
-/** The streak of a shot is seen so long (s), and is so thick (units). */
-const TRACE_S = 0.09
-const TRACE_T = 0.045
-const TRACES = 24
 
 type Bit = { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; age: number; life: number; floor: number; spin: number; color: T.Color }
 type Puff = Bit & { isFire: boolean }
@@ -38,15 +36,14 @@ export class Effects {
   private puffs: (Puff | null)[] = Array(PUFFS).fill(null)
   private nextBit = 0
   private nextPuff = 0
-  readonly lights = Array.from({ length: LIGHTS }, () => new T.PointLight('#ffb060', 0, 14, 1.4))
+  readonly lights = Array.from({ length: LIGHTS }, () => new T.PointLight(LIGHT_COLOR, 0, 14, 1.4))
   private shells: Shell[] = []
   private shellGeometry = new T.IcosahedronGeometry(0.16, 1)
   private shellMaterial = new T.MeshLambertMaterial({ color: '#2b2f36' })
   private sprayGeometry = new T.IcosahedronGeometry(0.11, 0)
   private sprayMaterial = new T.MeshLambertMaterial({ color: CHEMICAL[0], emissive: CHEMICAL[1], emissiveIntensity: 0.5 })
   private sweeps = Array.from({ length: SWEEPS }, () => ({ mesh: new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(9, 3)), new T.MeshBasicMaterial({ color: '#f4f8fb', transparent: true, side: T.DoubleSide, depthWrite: false })), age: SWEEP_S }))
-  private traces = Array.from({ length: TRACES }, () => ({ mesh: new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: '#ffe9ae', transparent: true, depthWrite: false })), age: TRACE_S }))
-  private nextTrace = 0
+  private tracers = new Tracers()
   private m = new T.Matrix4()
   private q = new T.Quaternion()
   private e = new T.Euler()
@@ -68,8 +65,8 @@ export class Effects {
       this.group.add(x)
     }
     this.chips.castShadow = this.smoke.castShadow = true
-    this.group.add(...this.lights, ...[...this.sweeps, ...this.traces].map((s) => s.mesh))
-    for (const s of [...this.sweeps, ...this.traces]) s.mesh.visible = false
+    this.group.add(...this.lights, ...this.sweeps.map((s) => s.mesh), this.tracers.mesh)
+    for (const s of this.sweeps) s.mesh.visible = false
   }
 
   /** `n` chips of what `cell` is, flying from about (x, y, z). */
@@ -151,18 +148,12 @@ export class Effects {
     const g = 0.42 - 0.34 * k
     this.puff(false, x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5, 0.5, size * (0.14 + 0.16 * k + Math.random() * 0.1), 1 + Math.random() * 0.8, `#${this.color.setRGB(g, g, g).getHexString()}`)
   }
-  /** A gun fired: fire at its muzzle, with its light, and a streak to where each pellet ends, and dust there. */
-  shot(from: [number, number, number], ends: [number, number, number][]) {
+  /** A gun fired: fire at its muzzle, with its light, and each pellet on its way to where it ends, at `v` (m/s), and dust as it comes there. */
+  shot(from: [number, number, number], ends: [number, number, number][], v: number) {
     const a = new T.Vector3(...from)
     for (const end of ends) {
-      const t = this.traces[this.nextTrace]
-      this.nextTrace = (this.nextTrace + 1) % TRACES
-      const b = new T.Vector3(...end)
-      t.age = 0
-      t.mesh.position.lerpVectors(a, b, 0.5)
-      t.mesh.scale.set(TRACE_T, TRACE_T, Math.max(0.1, a.distanceTo(b)))
-      t.mesh.lookAt(b)
-      this.puff(false, ...end, 0.5, 0.07, 0.35)
+      const flight = this.tracers.fire(a, new T.Vector3(...end), v, ends.length)
+      this.puff(false, ...end, 0.5, 0.07, 0.35).age -= flight
     }
     for (let i = 0; i < 4; i++) this.puff(true, ...from, 0.8, 0.13 + Math.random() * 0.08, 0.09)
     for (let i = 0; i < 3; i++) this.puff(false, ...from, 0.6, 0.09, 0.55)
@@ -178,18 +169,18 @@ export class Effects {
   fall(x: number, y: number, z: number) {
     for (let i = 0; i < 26; i++) this.chip(WOUND[i % 3], x + (Math.random() - 0.5) * 0.3, y + 0.8 + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.3, 2.4, y)
   }
-  /** A body comes down, its middle here: a little dust, out from round it. */
-  thud(x: number, y: number, z: number) {
-    for (let i = 0; i < 12; i++) {
-      const a = ((i + Math.random()) / 12) * Math.PI * 2
+  /** A body comes down, its middle here: a little dust, out from round it; `k` times as much of it. */
+  thud(x: number, y: number, z: number, k = 1) {
+    for (let i = 0; i < 12 * k; i++) {
+      const a = ((i + Math.random()) / (12 * k)) * Math.PI * 2
       const r = 0.55 + Math.random() * 0.25
-      this.puff(false, x + Math.cos(a) * r, y + 0.03, z + Math.sin(a) * r, 0.5, 0.035 + Math.random() * 0.035, 0.3 + Math.random() * 0.15, '#7d7364')
+      this.puff(false, x + Math.cos(a) * r, y + 0.03, z + Math.sin(a) * r, 0.5 * k, (0.035 + Math.random() * 0.035) * k, 0.3 + Math.random() * 0.15, '#7d7364')
     }
   }
   /** One of all there is that is not there till something happens, at once. */
   all(x: number, y: number, z: number) {
     this.sweep(x, y, z, 0, 1, 1)
-    this.shot([x, y, z], [[x, y, z + 1]])
+    this.shot([x, y, z], [[x, y, z + 1]], 1)
     this.spray([x, y, z], [x, y, z], 1)
     this.shell([x, y, z], [x, y, z], 1)
     this.chip(CELLS[0], x, y, z, 1, y)
@@ -204,7 +195,7 @@ export class Effects {
     for (const s of this.shells) this.group.remove(s.mesh)
     this.shells = []
     for (const s of this.sweeps) s.age = SWEEP_S
-    for (const t of this.traces) t.age = TRACE_S
+    this.tracers.clear()
     for (const l of this.lights) l.intensity = 0
   }
   private chip(color: string, x: number, y: number, z: number, force: number, floor: number) {
@@ -221,7 +212,7 @@ export class Effects {
     const up = Math.random()
     const k = v * Math.sqrt(1 - up * up) * (0.4 + Math.random() * 0.6)
     const g = 0.3 + Math.random() * 0.25
-    this.puffs[i] = { x, y, z, vx: Math.cos(a) * k, vz: Math.sin(a) * k, vy: v * up * 0.9 + 0.4, size, age: -lateS - (isFire ? 0 : 0.08 + Math.random() * 0.15), life, floor: y - 0.6, spin: Math.random() * 3, isFire, color: color ? new T.Color(color) : new T.Color(g, g * 0.94, g * 0.88) }
+    return (this.puffs[i] = { x, y, z, vx: Math.cos(a) * k, vz: Math.sin(a) * k, vy: v * up * 0.9 + 0.4, size, age: -lateS - (isFire ? 0 : 0.08 + Math.random() * 0.15), life, floor: y - 0.6, spin: Math.random() * 3, isFire, color: color ? new T.Color(color) : new T.Color(g, g * 0.94, g * 0.88) })
   }
 
   blast(x: number, y: number, z: number, r: number) {
@@ -247,16 +238,13 @@ export class Effects {
     this.puff(false, x, y + 0.05, z, 0.5, 0.09, 0.4)
   }
 
-  move(dt: number) {
+  /** `toCamera`, `unit` and `day`: as the tracers take them. */
+  move(dt: number, toCamera: T.Vector3, unit: number, day: number) {
+    this.tracers.move(dt, toCamera, unit, day)
     for (const s of this.sweeps) {
       s.age += dt
       s.mesh.visible = s.age < SWEEP_S
       s.mesh.material.opacity = 0.42 * Math.max(0, 1 - s.age / SWEEP_S) ** 1.5
-    }
-    for (const t of this.traces) {
-      t.age += dt
-      t.mesh.visible = t.age < TRACE_S
-      t.mesh.material.opacity = 0.85 * Math.max(0, 1 - t.age / TRACE_S)
     }
     for (const l of this.lights) l.intensity = l.intensity < 1 ? 0 : l.intensity * Math.exp(-dt * 9)
     this.bits.forEach((b, i) => {
@@ -293,6 +281,17 @@ export class Effects {
       this.shells.splice(this.shells.indexOf(s), 1)
       if (s.mesh.geometry === this.sprayGeometry) this.splash(at[0], at[1], at[2])
     }
+  }
+  /** What shines by itself (risingLight.ts) gives its light by these too: the nearest to `look`, but where something brighter has just gone off. After `move`. */
+  lightBy(shining: Iterable<{ at: T.Vector3; k: number; color: T.Color }>, look: T.Vector3) {
+    for (const l of this.lights) l.color.set(LIGHT_COLOR)
+    const near = [...shining].sort((a, b) => a.at.distanceToSquared(look) - b.at.distanceToSquared(look))
+    this.lights.forEach((l, i) => {
+      if (!near[i] || near[i].k < l.intensity) return
+      l.position.copy(near[i].at)
+      l.color.copy(near[i].color)
+      l.intensity = near[i].k
+    })
   }
   /** Those that are there, as they are now, one after another from the first of each kind: no more than those are drawn. */
   private pack() {

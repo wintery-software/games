@@ -3,6 +3,8 @@
 // of it. Under it lies a picture of each part of the land as it was made (scripts/weat-pictures.mjs); over that only the
 // squares that have changed are drawn, each again as it changes. (All of them are, till the picture has come.)
 
+import { FENCE_LINES } from './allianceBase'
+import { LINES } from './fences'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, LAND_PARTS, PART_SIZE, PART_SQUARES, partAt, SQUARES, squaresRound } from './grid'
 import { isCar, isMaterial, isPlane, isTree, kindOf, treeOf } from './kinds'
 import { turned } from './geo'
@@ -17,6 +19,7 @@ const CAR: Tone = [214, 219, 222]
 const PLANE: Tone = [240, 242, 243]
 const OTHER: Tone = [111, 123, 134]
 const RAIL: Tone = [92, 80, 72]
+const FENCE: Tone = [58, 64, 70]
 /** What stands so much over what is beside it (cells) has an edge there, so dark. */
 const EDGE_H = 2
 const EDGE = 0.62
@@ -30,6 +33,25 @@ function toneOf(cell: number): Tone {
   if (isCar(kind)) return CAR
   if (isPlane(kind)) return PLANE
   return farTone(cell) ?? (isMaterial(kind) ? rgb(TONES[kind][0]) : OTHER)
+}
+
+/** The cells of a square that a fence goes through, by its lines, for they are in none of its cells (z · CHUNK + x). */
+let fences: Map<number, Set<number>> | null = null
+function fencesIn(c: number) {
+  if (!fences) {
+    fences = new Map()
+    for (const [, line] of [...LINES, ...FENCE_LINES])
+      for (let i = 1; i < line.length; i++) {
+        const [[ax, az], [bx, bz]] = [line[i - 1], line[i]]
+        const n = Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(bz - az)))
+        for (let k = 0; k <= n; k++) {
+          const [x, z] = [Math.floor(ax + ((bx - ax) * k) / n), Math.floor(az + ((bz - az) * k) / n)]
+          const c = chunkOf(x, z)
+          ;(fences.get(c) ?? fences.set(c, new Set()).get(c)!).add((z & (CHUNK - 1)) * CHUNK + (x & (CHUNK - 1)))
+        }
+      }
+  }
+  return fences.get(c) ?? []
 }
 
 type Tree = { x: number; z: number; /** How wide, and how high its top is. */ r: number; top: number }
@@ -156,6 +178,7 @@ export class LandMap {
         pixels[i + 3] = 255
       }
     for (const l of this.linesOf(c)) if (l.kind === 'rail') mix(Math.min(CHUNK - 1, Math.floor((l.x0 + l.x1) / 2)), Math.min(CHUNK - 1, Math.floor((l.z0 + l.z1) / 2)), RAIL, 0.7)
+    for (const i of fencesIn(c)) mix(i % CHUNK, Math.floor(i / CHUNK), FENCE, 0.75)
     for (const near of squaresRound(c))
       for (const t of this.trees[near]!) {
         if (t.x + TREE_R < x0 || t.x - TREE_R > x0 + CHUNK || t.z + TREE_R < z0 || t.z - TREE_R > z0 + CHUNK) continue
@@ -195,3 +218,11 @@ export const northOnMap = (turn: number) => turn - NORTH_UP
 
 /** How far a street's name is turned on a map turned so: along its street, and never upside down. */
 export const nameTurn = (along: number, turn: number) => Math.atan(Math.tan(along + turn))
+
+/** The line that tells how large a map is: 1, 2 or 5 metres long, or ten times that, and so on; as long as it may be within `mostPx`, but never less than a metre. */
+export function scaleLine(pxPerMetre: number, mostPx: number) {
+  const most = Math.max(1, mostPx / pxPerMetre)
+  const ten = 10 ** Math.floor(Math.log10(most))
+  const metres = ten * (most >= 5 * ten ? 5 : most >= 2 * ten ? 2 : 1)
+  return { metres, px: metres * pxPerMetre }
+}

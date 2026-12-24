@@ -1,6 +1,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { textOf } from '@/i18n'
+import { HEALTH_MAX } from '@/weat/day'
 import { DISHES } from '@/weat/dishes'
 import { type Kept, type Player, World } from '@/weat/game'
 import { DAY_MS, GEAR, gearOf, isSpoiled, newStack, stackOf, swingCost, type Food, type GearKind, type Stack } from '@/weat/gear'
@@ -12,7 +13,8 @@ import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { spotsOf } from '@/weat/spots'
 import { addStamina, canRun, DOZE_S, MOST_MIN, rested, resumed, SLEEP_S, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
-import { stepEffort } from '@/weat/stats'
+import { healthMost, stepEffort } from '@/weat/stats'
+import './weatEconomy'
 import { through, VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -300,9 +302,26 @@ describe('the bed', () => {
     expect(on((SLEEP_S - DOZE_S) / 2 + 0.5)).toEqual([{ t: 'gotUp', isRested: true }])
     expect(p.stamina).toMatchObject({ left: STAMINA_MAX, most: STAMINA_MAX, isTired: false })
     expect(p.effects).toEqual({ infection: null })
-    expect(ask('sleep')).toMatchObject({ no: ['体力充沛，无需休息'] })
+    // (Rested as they lie down, they sleep on till they get up.)
+    expect(ask('sleep').told.filter((m) => m.t === 'rests').length).toBe(1)
+    expect(on(SLEEP_S)).toEqual([])
     // (Little worn, it is soon over.)
     expect(lie(85, 90).on(DOZE_S + 3)).toEqual([{ t: 'gotUp', isRested: true }])
+  })
+  test('gives back none of the health a wound keeps from them', () => {
+    const { w, p, on } = lie(0, MOST_MIN)
+    // (A light fall breaks nothing; a hard one may.)
+    const falls = (damage: number) => (w as unknown as { hurt: (p: Player, damage: number, cause: { what: string; by: null }) => void }).hurt(p, damage, { what: 'fall', by: null })
+    falls(10)
+    expect(p.effects).toEqual({})
+    p.health = HEALTH_MAX
+    falls(60)
+    expect(p.effects).toEqual({ fracture: null })
+    p.health = HEALTH_MAX
+    on(SLEEP_S + 5)
+    expect(p.effects).toEqual({ fracture: null })
+    expect(p.health).toBe(healthMost(p).value)
+    expect(p.health).toBeLessThan(HEALTH_MAX)
   })
   test('is over with whatever they do, or a blow, and what came back stays', () => {
     for (const stir of [{ t: 'getUp' }, { t: 'swing', facing: 0 }, { t: 'hand', slot: 3 }] as const) {
@@ -429,7 +448,7 @@ describe('stamina worn down', () => {
     expect(canRun(s)).toBe(true)
     expect(s.left).toBeGreaterThan(10)
   })
-  test('food gives back no more than there can be', () => {
+  test('food may be had with nothing lacking, and gives back no more than there can be', () => {
     const s = { left: 10, most: 40, isTired: true }
     addStamina(s, 90)
     expect(s).toEqual({ left: 40, most: 40, isTired: false })
@@ -438,7 +457,11 @@ describe('stamina worn down', () => {
     p.pack[0] = newStack('chips', NOW)
     w.time += 5
     w.hear('a', { t: 'use', slot: 0 })
-    expect(w.drain().each.some((e) => e.msg.t === 'no')).toBe(true)
+    expect(w.drain().each.some((e) => e.msg.t === 'no')).toBe(false)
+    for (let i = 0; i < 60; i++) w.tick(0.1)
+    expect(p.pack[0]).toBeNull()
+    expect(p.stamina.left).toBeLessThanOrEqual(p.stamina.most)
+    expect(p.stamina.most).toBeCloseTo(40)
   })
   test('at home it comes back faster, and walking costs a little', () => {
     const { w, p } = make()

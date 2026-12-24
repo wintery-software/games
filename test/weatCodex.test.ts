@@ -82,6 +82,7 @@ describe('what a player has met', () => {
     addTo(p.pack, newStack('katana', NOON))
     w.dev('a', { do: 'effect', effect: 'poison', s: 60 })
     met(w)
+    p.effects.bleeding = 9
     p.health = 0.01
     met(w)
     expect(p.isDown).toBe(true)

@@ -143,6 +143,7 @@ export class Parts {
       Math.hypot(Math.max(x0 - x, 0, x - x0 - PART_SIZE), Math.max(z0 - z, 0, z - z0 - PART_SIZE)) < r ? [i] : [],
     )
   }
+  isHere = (part: number) => !!this.here[part]
   /** Whether a square can be made: all that lies round it is here. */
   isReady(c: number) {
     const [x, z] = cornerOf(c)

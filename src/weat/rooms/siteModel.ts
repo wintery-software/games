@@ -4,6 +4,8 @@
 import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
 import { isFreeIn, type RoomPlan } from '../rooms'
+import { ALLIANCE_LOOK } from './allianceModel'
+import { wreck } from '../wreckModel'
 import { floors, POLICE, POLICE_HUNG, wainscot } from './policeModel'
 import { isMcdonalds, MCDONALDS_LOOK } from './mcdonaldsModel'
 import { isRelief, reliefFixture } from './shopsModel'
@@ -157,16 +159,10 @@ const MODELS: Record<string, Make> = {
     b.box(0.44, 0.05, 0.45, BLUE, 0, -0.22, -0.14, 0, 0)
     for (const x of [-1, 1]) for (const y of [-1, 1]) b.box(0.035, 0.035, 0.44, STEEL, x * 0.18, y * 0.18, 0.34, 0, 0)
   })),
-  lift: (b, w, d) => {
-    // A car up on it, its bonnet open.
+  lift: (b, w) => {
     for (const x of [-1, 1]) (b.box(0.22, 2.3, 0.3, '#c8a02f', x * (w / 2 - 0.2), 0, 0, 0, 0), b.box(0.5, 0.1, 0.12, STEEL_DARK, x * (w / 2 - 0.5), 0.8, -0.6), b.box(0.5, 0.1, 0.12, STEEL_DARK, x * (w / 2 - 0.5), 0.8, 0.6))
-    const paint = b.pick(['#73808a', '#8c2f2b', '#31506e', '#d5d4cc'])
-    b.box(1.72, 0.55, d - 0.5, paint, 0, 0.95, 0, 0, 0)
-    b.box(1.5, 0.45, d * 0.45, '#26343d', 0, 1.5, -0.25, 0, 0)
-    b.box(1.46, 0.05, d * 0.4, paint, 0, 1.95, -0.25, 0, 0)
-    b.part('box', paint, 0, 1.75, d / 2 - 1.1, 1.6, 0.04, 1, -0.85, 0, 0, 0, 0)
-    b.box(1.3, 0.05, 0.8, DARK, 0, 1.5, d / 2 - 0.75, 0, 0)
-    for (const x of [-1, 1]) for (const z of [-1, 1]) b.tube('#1f2124', x * 0.8, 0.95, z * (d / 2 - 1), 0.32, 0.2, 0, Math.PI / 2)
+    // A car up on it, its bonnet open.
+    b.in(0, 0.68, 0, 0, () => wreck(b, b.pick([0, 3, 7, 9, 11]), { hood: 1, dust: 0.3 }))
   },
   tyres: (b, w, d) => {
     for (let x = -w / 2 + 0.45; x < w / 2 - 0.1; x += 0.75) for (let z = -d / 2 + 0.45; z < d / 2 - 0.1; z += 0.75) for (let y = 0, n = 1 + Math.floor(b.rnd() * 4); y < n; y++) tyre(b, x + b.span(-0.04, 0.04), y * 0.23, z + b.span(-0.04, 0.04))
@@ -274,6 +270,7 @@ const cross = (b: Builder) => {
 /** The looks of the rooms of rooms/sites.ts. (Where no one is left, a lamp or two still burn.) */
 export const SITE_LOOKS: Record<string, RoomLook> = {
   aid: { floor: '#7d7f63', wall: '#666e49', trim: '#4a5136', laid: 'plain', fixture: (b, f, w, d) => (isRelief(f.kind) ? reliefFixture : fixture)(b, f, w, d), more: cross, lamps: [[3.5, 2.4, 4], [7, 2.4, 4], [10.5, 2.4, 4], [17, 2.4, 3.4], [21.5, 2.4, 3.4]] },
+  alliance: ALLIANCE_LOOK,
   police: {
     floor: '#9b9a92', wall: '#d8d1bf', trim: '#24565e', cap: '#aaa28f', laid: floors, fixture: (b, f, w, d) => (POLICE[f.kind] ?? MODELS[f.kind])?.(b, w, d), more: (b, plan) => (wainscot(b, plan), litter(b, plan)), hung: POLICE_HUNG,
     lamps: [[21.5, 2.7, 23], [21.5, 2.7, 6], [6, 2.7, 7], [6, 2.7, 20.5], [37.5, 2.7, 6.5], [37.5, 2.7, 20.5]],

@@ -3,6 +3,7 @@
 // the game. What is pressed for it is shown over the picture by the page (components/WeatLessons.tsx).
 
 import { t } from '@/i18n'
+import type { Camera } from '@/shared/settings'
 import { unharmed, SEAT } from './carHarm'
 import { inCar, partPlace, sizeOf, type CarInfo } from './cars'
 import type { Channel } from './chat'
@@ -10,6 +11,7 @@ import { drive, DRIVE_ZOOM, stickWheel, type Driven, type Wheel } from './drivin
 import { stepOn } from './gait'
 import { besideOf, sideOf } from './filling'
 import { type Food, gearOf, isSwallowed, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
+import { type GunKind, MUZZLE_V } from './guns'
 import { Grid, HEIGHT } from './grid'
 import { MUZZLE_H } from './shot'
 import { doingsOf } from './doings'
@@ -17,6 +19,7 @@ import type { Land } from './land'
 import { NORTH_TURN } from './map'
 import { swingingOf } from './motion'
 import type { Using } from './play'
+import type { Timed } from './ring'
 import { FIRST_WAY } from './turning'
 import { FLOOR_Y, originOf } from './rooms'
 import { HOME } from './rooms/home'
@@ -30,6 +33,8 @@ import { chipsOf, isOut } from './robotShell'
 /** Where on the land it is played: a street by the park, level and with nothing in the way (units, from the birthplace). */
 const SPOT = { x: 46, z: -28 }
 const ZOOM = 1.6
+/** CSS pixels to a unit at a zoom of 1. */
+const UNIT_PX = 26
 const DAY = { height: 46, azimuth: 205 }
 const CHEST_H = 1
 const TURN_K = 16
@@ -70,8 +75,8 @@ export type LessonShown = {
   dragged: number | null
   /** The thing of the room that is lit: its name and where it is on the picture (px), its middle and its top; and, its menu open, what there is to do with it. */
   thing: { name: string; x: number; y: number; top: number; doings: readonly string[] | null } | null
-  /** The gun is being filled: for how long (s), and where the ring of it is on the picture (px), its middle. */
-  fill: { s: number; x: number; y: number } | null
+  /** The gun is being filled, or was: where the ring of it is on the picture (px), its middle. */
+  fill: (Timed & { x: number; y: number }) | null
   /** What is being eaten or put to use. */
   using: Using | null
   /** The chat: the channel, what is written in its field (null: it is shut), and what has been said. */
@@ -133,6 +138,7 @@ export class LessonPlay {
   ) {
     this.grid = new Grid((c) => land.chunk(c), solidsOf(land))
     this.stage = new Stage(canvas, this.grid)
+    this.stage.unitPx = UNIT_PX
     this.stage.setGrid(this.grid, land)
     this.home = { x: land.birthplace.x + SPOT.x, z: land.birthplace.z + SPOT.z }
     this.model = this.stage.person('lesson')
@@ -317,22 +323,22 @@ export class LessonPlay {
       this.model.userData.motion.shoot(SHOT_S, KICK)
       const [sin, cos] = [Math.sin(me.facing), Math.cos(me.facing)]
       const at = (far: number): [number, number, number] => [me.x + sin * far, me.y + MUZZLE_H, me.z + cos * far]
-      this.stage.effects.shot(at(0.8), [at(SHOT_L)])
+      this.stage.effects.shot(at(0.8), [at(SHOT_L)], MUZZLE_V[held!.kind as GunKind])
       this.stage.jolt(0.06)
       return this.put(this.shown.hand, { ...held!, loaded: Math.max(0, held!.loaded! - 1) })
     }
     const w = weaponAt(this.shown.pack, this.shown.hand)
-    this.model.userData.motion.swing(swingingOf(held?.kind ?? null), w.kg, me.facing)
+    this.model.userData.motion.swing(swingingOf(held?.kind ?? null), w.kg, me.facing, w.hands === 2)
     this.stage.effects.sweep(me.x, me.y + 0.95, me.z, me.facing, w.reach, (w.arcDeg * Math.PI) / 180)
     this.blowS = LAND_S
   }
   /** The gun in hand filled, in so long (s); null: it is. */
   fill(s: number | null) {
-    if (!s) return this.show({ fill: null })
+    if (!s) return this.show({ fill: this.shown.fill && { ...this.shown.fill, isDone: true } })
     this.model.userData.motion.reload(s)
     const { stage, me } = this
     const aim = Math.sin(me.facing) * stage.right.x + Math.cos(me.facing) * stage.right.z
-    this.show({ fill: { s, ...besideOf(sideOf(aim, 0, null) < 0 ? 1 : 0, stage.bodyOnPage(me)) } })
+    this.show({ fill: { s, from: performance.now(), ...besideOf(sideOf(aim, 0, null) < 0 ? 1 : 0, stage.bodyOnPage(me)) } })
   }
   private land() {
     const { robot: z, me } = this
@@ -410,7 +416,7 @@ export class LessonPlay {
     yield s - (isHeld ? 0 : 0.2)
     motion.stopUse()
     const { kind, n } = pack[hand]!
-    this.show({ using: null, held: [], pressed: null })
+    this.show({ using: this.shown.using && { ...this.shown.using, isDone: true }, held: [], pressed: null })
     this.put(hand, n > 1 ? thing(kind, n - 1) : null)
     this.point(this.points, false)
   }
@@ -423,12 +429,24 @@ export class LessonPlay {
     each(1)
   }
   private turn = NORTH_TURN
+  /** What the camera has straight up, as the compass shows it. */
+  camera: Camera = 'north'
   faceNorth() {
-    this.turn = NORTH_TURN
-    this.stage.turning.face(NORTH_TURN)
+    this.face(NORTH_TURN)
+    this.camera = 'north'
+  }
+  /** The way they face straight up. */
+  faceForward() {
+    this.face(this.me.facing - Math.PI - FIRST_WAY)
+    this.camera = 'forward'
+  }
+  private face(rad: number) {
+    this.turn = rad
+    this.stage.turning.face(rad)
   }
   /** The camera turned by hand to an angle (turning.ts). */
   turnTo(rad: number) {
+    this.camera = 'free'
     this.stage.turning.by(rad - this.turn)
     this.turn = rad
   }
@@ -457,7 +475,8 @@ export class LessonPlay {
     this.last = performance.now()
     const turn = (now: number) => {
       this.raf = requestAnimationFrame(turn)
-      this.dt = Math.min(FRAME_S_MAX, (now - this.last) / 1000)
+      // (The first picture's time may be before `last`: it is when that picture was begun, and making the stage took a part of it. Back in time the zoom runs away, and the page with it.)
+      this.dt = Math.min(FRAME_S_MAX, Math.max(0, now - this.last) / 1000)
       this.last = now
       this.frame(this.dt)
     }
@@ -524,7 +543,7 @@ export class LessonPlay {
     const by = car.way && this.across(car.way)
     const wheel = by ? { ...stickWheel(car, by.x, by.z, Math.hypot(by.x, by.z)), isBraking: false } : car.wheel
     if (dt) drive(car, car.look, wheel, 1, dt, this.grid, [])
-    this.stage.putCar(car.model, car, Math.abs(car.v) > 0.3 && (wheel.isBraking || wheel.gas * car.v < 0))
+    this.stage.putCar(car.model, car, Math.abs(car.v) > 0.3 && (wheel.isBraking || wheel.gas * car.v < 0), car.steer)
     Object.assign(this.me, { x: car.x, y: car.y, z: car.z, floor: car.y })
     const k = 1 - Math.exp(-dt * FOLLOW_K)
     this.gone.x += (car.x - this.home.x - this.gone.x) * k
@@ -553,7 +572,7 @@ export class LessonPlay {
     stepOn(z, went, dt)
     z.model.position.set(z.x, z.y, z.z)
     this.stage.move(z.model, { facing: z.facing, vx: dt ? (z.x - was.x) / dt : 0, vz: dt ? (z.z - was.z) / dt : 0, vy: 0, stride: z.stride, step: z.deadS === null ? z.step : 0, leap: 0, isAfter: far < AFTER_R ? 1 : 0, deadS: z.deadS }, dt)
-    this.stage.redden(z.model, z.redS > 0, isOut(z.deadS))
+    this.stage.redden(z.model, z.redS > 0, 0, isOut(z.deadS))
   }
 }
 
