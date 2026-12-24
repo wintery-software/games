@@ -2,6 +2,7 @@
 // WeatPreview.tsx): the game's own World on its own small land (ground.ts), told and heard as the server's is, so that
 // all in it goes as it does in the game. Nothing of it is kept, and nothing of it is known to the world on the server.
 
+import { economyNow } from '../economy'
 import { World, type Here, type Runner } from '../game'
 import type { Pack } from '../gear'
 import { PACK_SLOTS } from '../gear'
@@ -30,6 +31,8 @@ export class LocalWorld {
 
   constructor(rnd: () => number = Math.random) {
     this.world = new World(NO_CODE, GROUND, undefined, rnd, () => NOON + Date.now() - this.from, undefined, { isBuildable: true, hasRobots: 'placed', hasCars: false })
+    // (It costs there what it does on the page about it, which goes by the same numbers.)
+    this.world.setEconomy(economyNow())
     const at = { x: LANE.x, y: GROUND_Y, z: LANE.z, facing: ALONG }
     const pack: Pack = Array<null>(PACK_SLOTS).fill(null)
     this.me = this.world.join(ID, '', { ...at, id: ID, name: '', gender: 'female', isMoving: false, health: 100, bag: {}, bombs: 0, life: { s: 0, dug: 0, put: 0, felled: 0, slain: 0, coins: 0 }, pack, land: GROUND.id })

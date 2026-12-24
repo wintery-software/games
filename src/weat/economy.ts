@@ -34,6 +34,9 @@ export const RATES = [
   'rate/electronics', 'rate/drugs', 'rate/cold', 'rate/armor', 'rate/processed', 'rate/ammo', 'rate/travel', 'rate/guns', 'rate/produce', 'rate/firstAid', 'rate/staples', 'rate/water', 'rate/tools', 'rate/clothes', 'rate/sports',
 ] as const
 export type Rate = (typeof RATES)[number]
+/** So much of the world is seen from the picture's foot to its head (m), from the nearest and from the farthest (zoom.ts). */
+export const VIEW_ENDS = ['view/nearest', 'view/farthest'] as const
+export type ViewEnd = (typeof VIEW_ENDS)[number]
 /** Of one shop: when it is open, each day of the week, Sunday the first (hours.ts). */
 export const HOURS = ['hours/0', 'hours/1', 'hours/2', 'hours/3', 'hours/4', 'hours/5', 'hours/6'] as const
 export type Hour = (typeof HOURS)[number]
@@ -42,7 +45,7 @@ export const hourOf = (day: number): Hour => HOURS[day]
 export type Sells = `sells/${GearKind}`
 export const sellsOf = (kind: GearKind): Sells => `sells/${kind}`
 /** A thing's kind: what it costs, by the box where it comes so. */
-export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee | Loss | Rate | AllianceItem
+export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee | Loss | Rate | AllianceItem | ViewEnd
 
 /** What holds everywhere is of no place; of a shop, by its id (shops.ts), its terms, its hours, and the prices that are its own. */
 export const EVERYWHERE = ''
@@ -68,6 +71,7 @@ export function economyFrom(rows: readonly EconomyRow[]): Economy {
 
 let now = ECONOMY_DEFAULTS
 export const setEconomy = (economy: Economy) => void (now = economy)
+export const economyNow = () => now
 export const valueOf = (item: EconomyItem, place = EVERYWHERE): number | undefined => now[place]?.[item]
 export const rateOf = (rate: Rate) => valueOf(rate) ?? 1
 /** Those that are a share of something else, which has its own rate. */

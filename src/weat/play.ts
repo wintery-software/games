@@ -87,7 +87,7 @@ import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
 import { sightIn } from './sight'
 import { SwingDoors } from './swing'
-import { FARTHEST, NEAREST, shadowsOf, Stage, type CarModel, type MachineModel, type PersonModel, type RobotModel } from './stage'
+import { shadowsOf, Stage, type CarModel, type MachineModel, type PersonModel, type RobotModel } from './stage'
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { GROUND, KEY, LABEL, NO_OFFER, OFFER, REACH } from './style'
@@ -108,6 +108,7 @@ import { robotOf, type RobotKind } from './robots'
 import { chipsOf, isOut } from './robotShell'
 import { RobotVoices } from './robotVoices'
 import { isHard, type Rises } from './zones'
+import { seenFrom } from './zoom'
 import { newCode } from '@/shared/codes'
 import { Link } from '@/shared/online'
 import type * as T from 'three'
@@ -1124,6 +1125,7 @@ export class Play {
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
     setGunEdits(m.guns)
     setEconomy(m.economy)
+    this.zoomAgain()
     setShopNames(m.shopNames ?? {})
     this.turnShops()
     this.own = m.own
@@ -1495,7 +1497,7 @@ export class Play {
     } else if (n.t === 'talks') this.talks(n)
     else if (n.t === 'papers') n.slot === this.room?.slot && this.setPapers(n.papers)
     else if (n.t === 'guns') setGunEdits(n.guns)
-    else if (n.t === 'economy') setEconomy(n.economy), this.turnShops(), this.turnLamps()
+    else if (n.t === 'economy') setEconomy(n.economy), this.turnShops(), this.turnLamps(), this.zoomAgain()
     else if (n.t === 'goals') (this.goals = n.goals), this.turnLamps(), this.hears.shown({ own: this.own })
     else if (n.t === 'shopNames') setShopNames(n.names), this.turnShops()
     else if (n.t === 'holds') {
@@ -3204,13 +3206,18 @@ export class Play {
   }
   /** (All of one's home is seen, though it be from farther off.) */
   private get leastZoom() {
-    const least = this.stage.zoomSeeing(FARTHEST)
+    const least = this.stage.zoomSeeing(seenFrom('view/farthest'))
     return this.room?.plan.isPrivate ? Math.min(least, this.stage.zoomOf(this.room.plan, this.clear)) : least
+  }
+  /** Within what may be seen now, that having been set anew. */
+  private zoomAgain() {
+    if (this.room && this.zoom === this.roomZoom) this.fitRoom()
+    else this.zoomTo(this.zoom)
   }
   private zoomTo(zoom: number) {
     // (Fallen, the camera is not theirs.)
     if (this.fallen) return
-    this.zoom = Math.max(this.leastZoom, Math.min(this.stage.zoomSeeing(NEAREST), zoom))
+    this.zoom = Math.max(this.leastZoom, Math.min(this.stage.zoomSeeing(seenFrom('view/nearest')), zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
   /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */

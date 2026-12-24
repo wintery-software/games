@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MessageSquareQuote, Package, Palette, ShieldCheck, Store, TrendingUp, Users } from 'lucide-react'
+import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MessageSquareQuote, Package, Palette, ShieldCheck, Store, TrendingUp, Users, Video } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { WeatAdminAlliance } from '@/components/WeatAdminAlliance'
 import { AssetsAsked, AssetsContext, readyIn, useAssets } from '@/components/WeatAdminAssets'
 import { ShopName, WeatAdminData } from '@/components/WeatAdminDraft'
+import { WeatAdminCamera } from '@/components/WeatAdminCamera'
 import { WeatAdminGoods } from '@/components/WeatAdminGoods'
 import { WeatAdminGuns } from '@/components/WeatAdminGuns'
 import { WeatAdminAssets } from '@/components/WeatAdminLibrary'
@@ -64,6 +65,7 @@ const contentOf = (untranslated: number, ready: number): readonly AdminPage[] =>
   { id: 'guns', name: '枪械', icon: Crosshair, isWide: true, View: Guns },
   { id: 'tips', name: '提示文案', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },
+  { id: 'camera', name: '镜头', icon: Video, isWide: true, View: WeatAdminCamera },
   { id: 'assets', name: '素材管理', icon: Palette, isWide: true, badge: ready > 0 && <span aria-label={`待确认 ${ready} 项`}>{ready}</span>, View: WeatAdminAssets },
 ]
 const PERFORMANCE: AdminPage = { id: 'performance', name: '性能', icon: Gauge, isWide: true, View: WeatAdminPerformance }

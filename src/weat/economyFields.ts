@@ -2,7 +2,7 @@
 // the server, which takes nothing else (worker/weatEconomy.ts), and the admin page (components/WeatAdminDraft.tsx).
 
 import { GOAL_IDS, GOALS, stageItem } from './alliance'
-import { ALLIANCE, type AllianceItem, EVERYWHERE, type EconomyItem, type Fee, FEES, type Hour, HOURS, type Loss, LOSSES, type Pay, PAYS, type Rate, RATES, sellsOf, type Term, TERMS } from './economy'
+import { ALLIANCE, type AllianceItem, EVERYWHERE, type EconomyItem, type Fee, FEES, type Hour, HOURS, type Loss, LOSSES, type Pay, PAYS, type Rate, RATES, sellsOf, type Term, TERMS, type ViewEnd, VIEW_ENDS } from './economy'
 import { GEAR_KINDS, type GearKind } from './gear'
 import { ALL_DAY, hoursFrom, hoursNumber, hoursText, isAllDay, isHoursNumber } from './hours'
 import { SHOPS } from './shops'
@@ -41,7 +41,7 @@ export const RATE_NAMES: Record<Rate, string> = {
   'rate/clothes': '日常服装',
   'rate/sports': '体育用品',
 }
-const FIELDS: Record<Term | Hour | Pay | Fee | Loss | Rate | AllianceItem, EconomyField> = {
+const FIELDS: Record<Term | Hour | Pay | Fee | Loss | Rate | AllianceItem | ViewEnd, EconomyField> = {
   'shop/priceRate': { name: '售价系数', unit: '倍', min: 0.01, max: 100, mayOwn: true },
   'shop/stockRate': { name: '进货系数', unit: '倍', min: 0, max: 100 },
   'shop/cash': coins('每次补货的收购资金'),
@@ -74,6 +74,9 @@ const FIELDS: Record<Term | Hour | Pay | Fee | Loss | Rate | AllianceItem, Econo
   'loss/poison': loss('中毒'),
   'loss/nerveDamage': loss('神经损伤'),
   'loss/most': loss('合计上限'),
+  // (Neither may pass the other.)
+  'view/nearest': { name: '最近镜头高度', unit: '米', min: 3, max: 10 },
+  'view/farthest': { name: '最远镜头高度', unit: '米', min: 10, max: 30 },
   ...(Object.fromEntries(RATES.map((r) => [r, { name: `物价系数（${RATE_NAMES[r]}）`, unit: '倍', min: 0.01, max: 1000 }])) as Record<Rate, EconomyField>),
   ...(Object.fromEntries(GOAL_IDS.flatMap((goal) => Array.from({ length: GOALS[goal] }, (_, i) => [stageItem(goal, i + 1), points(`${GOAL_NAMES[goal]}：第 ${i + 1} 阶段`)]))) as Record<Exclude<AllianceItem, 'alliance/gather' | 'alliance/clear' | 'alliance/scout' | 'alliance/dailyMost' | 'alliance/chatMetres' | 'alliance/networkMost'>, EconomyField>),
   'alliance/gather': points('交付物资', 1000),
@@ -86,7 +89,7 @@ const FIELDS: Record<Term | Hour | Pay | Fee | Loss | Rate | AllianceItem, Econo
 
 /** Everywhere there is something to set, and what there. (What no shop sells has its price too: so much is it worth to one that takes it.) */
 export const ECONOMY_PLACES = [EVERYWHERE, ...SHOPS.map((s) => s.id)]
-export const itemsAt = (place: string): EconomyItem[] => (place === EVERYWHERE ? [...PAYS, ...FEES, ...LOSSES, ...RATES, ...ALLIANCE, ...GEAR_KINDS] : [...TERMS, ...HOURS, ...GEAR_KINDS.map(sellsOf), ...GEAR_KINDS])
+export const itemsAt = (place: string): EconomyItem[] => (place === EVERYWHERE ? [...PAYS, ...FEES, ...LOSSES, ...RATES, ...ALLIANCE, ...VIEW_ENDS, ...GEAR_KINDS] : [...TERMS, ...HOURS, ...GEAR_KINDS.map(sellsOf), ...GEAR_KINDS])
 /** What is sold or not, if it is about that. */
 export const soldIn = (item: EconomyItem) => (item.startsWith('sells/') ? (item.slice('sells/'.length) as GearKind) : null)
 export const isPrice = (item: EconomyItem): item is GearKind => !Object.hasOwn(FIELDS, item) && !soldIn(item)
