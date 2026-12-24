@@ -33,7 +33,7 @@ describe('the version of what is built', () => {
     const dir = await build('1')
     const version = await markVersion(dir, 7)
     expect(await readFile(join(dir, 'weat', 'index.html'), 'utf8')).toBe(`<meta name="version" content="${version}" />`)
-    expect(JSON.parse(await readFile(join(dir, 'version.json'), 'utf8'))).toEqual({ version, protocol: 7 })
+    expect(JSON.parse(await readFile(join(dir, 'version.json'), 'utf8'))).toEqual({ version, protocol: 7, weat: null })
   })
   test('the page is made with a place for it', async () => {
     expect(await readFile('src/layouts/Layout.astro', 'utf8')).toContain(`<meta name="version" content="${UNKNOWN}" />`)

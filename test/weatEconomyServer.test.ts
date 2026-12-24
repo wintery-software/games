@@ -7,10 +7,11 @@ import { HOURS, TERMS } from '@/weat/economy'
 import { economyTextOf, economyValueFrom, isEconomyValue } from '@/weat/economyFields'
 import { SHOPS } from '@/weat/shops'
 import { NAMED } from '@/weat/shopNames'
+import { systemAct } from '../worker/audit'
 import type { User } from '../worker/auth'
 import { SYSTEM_ID } from '../worker/system'
 import { changeEconomy, economyKept, handleWeatEconomy } from '../worker/weatEconomy'
-import { d1, migrated } from './d1'
+import { auditOf, d1, migrated, WHY } from './d1'
 import { ECONOMY } from './weatEconomy'
 
 type Env = Parameters<typeof handleWeatEconomy>[1]
@@ -27,10 +28,12 @@ beforeEach(() => {
   env = { DB: d1(sqlite), DEV_ORIGINS: 'http://localhost:4321', WEAT_AREAS: { getByName: (name: string) => ({ economyChanged: async () => void heard.push(name) }) } } as unknown as Env
 })
 const call = async (by: User | typeof SYSTEM_ID, changes?: unknown) => {
-  const r = (await handleWeatEconomy(new Request('http://x/api/weat/economy', changes === undefined ? {} : { method: 'POST', body: JSON.stringify({ changes }) }), env, by))!
+  const r = (await handleWeatEconomy(new Request('http://x/api/weat/economy', changes === undefined ? {} : { method: 'POST', headers: WHY, body: JSON.stringify({ changes }) }), env, by))!
   return { status: r.status, json: (await r.json()) as { rows: { place: string; item: string; value: number; isHeld: boolean }[]; canEdit: boolean } }
 }
-const log = () => sqlite.prepare('SELECT user_id, task, detail, result FROM admin_log').all().map((r) => ({ ...r }))
+const log = () => auditOf(sqlite)
+/** What of it is of the numbers themselves, and not of who has set them. */
+const values = () => log().flatMap(([, , place, item, was, now]) => (`${item}`.startsWith('held/') ? [] : [[place, item, was, now]]))
 const water = { place: '', item: 'water', value: 9, was: 6 }
 
 describe('what is there from the start', () => {
@@ -54,7 +57,14 @@ describe('an admin', () => {
     const now = await economyKept(env.DB)
     expect([now[''].water, now.aid['shop/buyRate'], now.aid.soda, heard]).toEqual([9, 0.25, 3, ['city']])
     expect((await call(winter)).json.rows).toContainEqual({ place: '', item: 'water', value: 9, isHeld: true })
-    expect(log()).toEqual([{ user_id: 'u1', task: 'economy', detail: '瓶装水 6 → 9；联盟救护站：收购价比例 20% → 25%、汽水 未设定 → 3', result: 'ok' }])
+    expect(log()).toEqual([
+      ['u1', 'economy', '', 'water', 6, 9],
+      ['u1', 'economy', '', 'held/water', 0, 1],
+      ['u1', 'shop', 'aid', 'shop/buyRate', 0.2, 0.25],
+      ['u1', 'shop', 'aid', 'held/shop/buyRate', 0, 1],
+      ['u1', 'shop', 'aid', 'soda', null, 3],
+      ['u1', 'shop', 'aid', 'held/soda', 0, 1],
+    ])
   })
   it('makes all of the changes or none, if one is no longer what it was seen to be', async () => {
     expect((await call(winter, [{ place: '', item: 'soda', value: 8, was: 7 }, { ...water, was: 5 }])).status).toBe(409)
@@ -64,28 +74,24 @@ describe('an admin', () => {
     const was = await economyKept(env.DB)
     expect([was.aid['sells/water'], was.aid['sells/pistol'], was.reeds['shop/takesAll']]).toEqual([1, undefined, 0])
     expect((await call(winter, [{ place: 'aid', item: 'sells/pistol', value: 1, was: null }, { place: 'aid', item: 'sells/water', value: 0, was: 1 }, { place: 'reeds', item: 'shop/takesAll', value: 1, was: 0 }])).status).toBe(200)
-    expect(log()[0].detail).toBe('联盟救护站：上架 Block 19 手枪，下架 瓶装水；Reeds Indoor Shooting Range：收购所有物品 开启')
+    expect(values()).toEqual([['aid', 'sells/pistol', null, 1], ['aid', 'sells/water', 1, 0], ['reeds', 'shop/takesAll', 0, 1]])
     for (const c of [{ place: '', item: 'sells/water', value: 1, was: null }, { place: 'aid', item: 'sells/water', value: 2, was: 0 }, { place: 'aid', item: 'sells/water', value: null, was: 0 }, { place: 'aid', item: 'sells/nothing', value: 1, was: null }]) expect((await call(winter, [c])).status, JSON.stringify(c)).toBe(400)
   })
   it('sets when a shop is open', async () => {
     expect((await call(winter, [{ place: 'aid', item: 'hours/1', value: 9002100, was: 2400 }, { place: 'aid', item: 'hours/0', value: 0, was: 2400 }, { place: 'reeds', item: 'shop/isOpen', value: 0, was: 1 }])).status).toBe(200)
-    expect(log()[0].detail).toBe('联盟救护站：周一 24 小时营业 → 09:00–21:00、周日 24 小时营业 → 休息；Reeds Indoor Shooting Range：暂停营业')
+    expect(values()).toEqual([['aid', 'hours/1', 2400, 9002100], ['aid', 'hours/0', 2400, 0], ['reeds', 'shop/isOpen', 1, 0]])
     for (const c of [{ value: 9002500 }, { value: 9000900 }, { value: null }]) expect((await call(winter, [{ place: 'aid', item: 'hours/2', was: 2400, ...c }])).status).toBe(400)
     expect((await call(winter, [{ place: '', item: 'hours/2', value: 0, was: null }])).status).toBe(400)
   })
-  it('tells the days as one if they are alike', async () => {
-    expect((await call(winter, HOURS.map((item) => ({ place: 'aid', item, value: 9002100, was: 2400 })))).status).toBe(200)
-    expect(log()[0].detail).toBe('联盟救护站：每日 24 小时营业 → 09:00–21:00')
-  })
   it('changes what is paid and what is charged too', async () => {
     expect((await call(winter, [{ place: '', item: 'pay/gather', value: 0.6, was: 0.7 }, { place: '', item: 'fee/surgery', value: 50_000, was: 60_000 }])).status).toBe(200)
-    expect(log()[0].detail).toBe('收集：物品价格的比例 70% → 60%、性别重置手术 60000 → 50000')
+    expect(values()).toEqual([['', 'pay/gather', 0.7, 0.6], ['', 'fee/surgery', 60_000, 50_000]])
   })
   it('sets how dear the crisis has made things, which no shop’s owner may', async () => {
     const drugs = { place: '', item: 'rate/drugs', value: 25, was: 20 }
     expect((await call(keeper, [drugs])).status).toBe(403)
     expect((await call(winter, [drugs, { place: '', item: 'rate/all', value: 1.5, was: 1 }])).status).toBe(200)
-    expect(log()[0].detail).toBe('物价系数（药品） 20 → 25、物价系数（全局倍率） 1 → 1.5')
+    expect(values()).toEqual([['', 'rate/drugs', 20, 25], ['', 'rate/all', 1, 1.5]])
     for (const c of [{ value: 0 }, { value: null }, { value: 1001 }, { place: 'aid' }]) expect((await call(winter, [{ ...drugs, was: 25, ...c }])).status, JSON.stringify(c)).toBe(400)
   })
   it('takes a price away again', async () => {
@@ -106,11 +112,11 @@ describe('whose shop it is', () => {
     expect((await call(keeper, [own, { place: 'reeds', item: 'shop/priceRate', value: 1, was: 0.85 }])).status).toBe(200)
     expect((await economyKept(env.DB)).reeds.pistol).toBe(500)
     for (const c of [water, { place: 'aid', item: 'water', value: 1, was: null }, { place: 'reeds', item: 'shop/cash', value: 1e6, was: 160 }, { place: 'reeds', item: 'shop/stockRate', value: 9, was: 1.5 }]) expect((await call(keeper, [c])).status, JSON.stringify(c)).toBe(403)
-    expect(log()).toHaveLength(1)
+    expect(values()).toHaveLength(2)
   })
   it('no longer does once it is not theirs, even between the asking and the making', async () => {
     sqlite.exec('UPDATE weat_shops SET owner_id = NULL')
-    expect(await changeEconomy(env.DB, keeper.id, false, [own])).toBe(false)
+    expect(await changeEconomy(env.DB, await systemAct({}, 'system', '测试').then((a) => ({ ...a, actor: keeper.id })), false, [own])).toBe(false)
     expect((await call(keeper, [own])).status).toBe(403)
   })
   it('is no player’s', async () => {
