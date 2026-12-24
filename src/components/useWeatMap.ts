@@ -86,7 +86,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
     ro.observe(el)
     const turn = (time: number) => {
       raf = requestAnimationFrame(turn)
-      const dt = Math.min(0.1, (time - last) / 1000)
+      const dt = Math.min(0.1, Math.max(0, time - last) / 1000)
       last = time
       const me = play.where()
       const view = w && h && me && now.current.next(dt, w, h)

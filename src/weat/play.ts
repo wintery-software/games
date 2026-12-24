@@ -886,7 +886,8 @@ export class Play {
       step(now)
     }
     const step = (now: number) => {
-      const s = (now - this.last) / 1000
+      // (Never back in time: the first picture may have been begun before `last`.)
+      const s = Math.max(0, now - this.last) / 1000
       const dt = Math.min(0.1, s)
       this.last = now
       if (this.isReplaced) return
