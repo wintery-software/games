@@ -14,6 +14,10 @@ import { ENGINE, LOOPS } from './registry'
 /** One: whose (its id, and how it looks), where it is, how fast it goes (m/s), whether its engine runs and is given gas, whether the player sits in it, and what its tyres do (as loud as they are from there). */
 export type CarHeard = { id: number; look: number; at: Place; v: number; isRunning: boolean; isPulling: boolean; isOwn: boolean; tyres: Tyres }
 const TYRES = Object.keys(STILL) as (keyof Tyres)[]
+/** A bicycle's hub ticks as it was recorded at this speed (m/s), and faster or slower with it, between these. */
+const FREEWHEEL_V = 4
+const FREEWHEEL_RATES = [0.6, 1.9] as const
+const ticksAt = (v: number) => Math.min(FREEWHEEL_RATES[1], Math.max(FREEWHEEL_RATES[0], Math.abs(v) / FREEWHEEL_V))
 /** So many are heard at once, the nearest, each by itself. */
 const CARS_MOST = 4
 /** How soon one is gone that runs no more (s). */
@@ -99,7 +103,7 @@ export function setCars(all: readonly CarHeard[]) {
     path.at = at
     path.turn(e.isOwn ? MOVES_S : TURNS_S)
     const shift = shiftOf(is.goesV)
-    for (const name of TYRES) turnLoop(c, `${e.id} ${name}`, name, e.tyres[name], () => path.into, Math.round(shift * 200) / 200)
+    for (const name of TYRES) turnLoop(c, `${e.id} ${name}`, name, e.tyres[name], () => path.into, Math.round(shift * (name === 'freewheel' ? ticksAt(e.v) : 1) * 200) / 200)
     if (!e.isRunning || e.far >= ENGINE.heard) endEngine(c, is)
     else is.engine ??= startEngine(c, e, path.into)
     if (!is.engine || now < is.engine.from) continue
