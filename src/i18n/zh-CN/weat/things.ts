@@ -9,6 +9,7 @@ export default {
     /** A place on the body and what is worn there, read out. */
     wornThere: '{place}：{thing}',
     load: '<w>负重 </w><v>{load}</v>',
+    showWeight: '显示重量',
     picked: '已选取 <v>{n} 项</v>',
     use: '使用',
     stop: '取消',
