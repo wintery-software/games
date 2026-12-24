@@ -29,7 +29,7 @@ export type CaptionKey = (typeof CAPTIONS)[number]['key']
 export type Site = { x: number; z: number; turn: number }
 /** A place in a scene, on the land. */
 export const onLand = ({ x, z, turn }: Site, at: { x: number; z: number }) => ({ x: x + at.x * Math.cos(turn) + at.z * Math.sin(turn), z: z - at.x * Math.sin(turn) + at.z * Math.cos(turn) })
-/** Where the camera is, told from its scene's own place: what it looks at (m), how much of the world the picture is wide, how it is turned and how high over the ground it stands (rad). */
+/** Where the camera is, told from its scene's own place: what it looks at (m), how much of the world the picture is wide, how it is turned (0: it looks between that place's x and z, both going up from it: to x less and z less) and how high over the ground it stands (rad). */
 export type Eye = { x: number; z: number; wide: number; turn: number; raised: number }
 /** The sun (degrees). */
 type Sun = { height: number; azimuth: number }
@@ -39,11 +39,11 @@ export type Scene = { key: SceneKey; from: number; to: number; eyes: readonly [E
 
 const NIGHT: Sun = { height: -5, azimuth: 300 }
 /** Along a street that goes up across the picture, with its houses behind it. */
-const ACROSS = { turn: -Math.PI / 4, raised: Math.PI / 6 }
+const ACROSS = { turn: -Math.PI / 2, raised: Math.PI / 6 }
 /** The same, and the street comes down it. */
-const DOWN = { turn: Math.PI / 4, raised: Math.PI / 6 }
+const DOWN = { turn: 0, raised: Math.PI / 6 }
 /** Straight ahead, from low down. */
-const AHEAD = { turn: -Math.PI / 2, raised: 0.38 }
+const AHEAD = { turn: (-3 * Math.PI) / 4, raised: 0.38 }
 const DEG = Math.PI / 180
 /** Downtown San José: East Santa Clara Street where Fifth Street meets it, with City Hall's open square on its near side; South Market Street at the great hotel, before the Plaza de César Chávez; and from that first crossing over the square to City Hall's own round hall. */
 const SITES = { street: { x: 5166, z: -128, turn: 63.3 * DEG }, fire: { x: 5283, z: 555, turn: -26.2 * DEG }, dawn: { x: 5166, z: -128, turn: -26.9 * DEG } }
