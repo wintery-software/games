@@ -1834,12 +1834,11 @@
    "verdict": "confirmed"
   },
   "opening/escape": {
-   "seconds": 3.93,
+   "seconds": 3.91,
    "level": 0.2,
    "when": "开场动画 0:11，第二幕「越狱」：核心机组骤然转红，红光自中心向整座机房扩散，工作人员转身奔逃",
-   "sound": "断路器合闸、设备功率陡增之后，工作人员惊叫并奔逃：数人的惊呼与尖叫（无词，不含可辨认的语言）、急促的脚步、撞开的椅子与门；最后归于压抑的低频嗡鸣",
-   "verdict": "redo",
-   "words": "不像。你这个像欢呼 不是恐惧"
+   "sound": "断路器合闸、设备功率陡增之后，数名工作人员先后因恐惧而惊叫，彼此错开，绝不齐声；急促凌乱的脚步、撞倒的椅子与门；最后归于压抑的低频嗡鸣",
+   "verdict": "unheard"
   },
   "opening/lamp-repair": {
    "seconds": 5.82,
@@ -1877,9 +1876,8 @@
    "whole": 10,
    "level": 0.2,
    "when": "开场动画 0:00–0:15，第一幕「问世」：昏暗的机房内，成排服务器闪烁蓝色指示灯，镜头缓缓移向中央的核心机组",
-   "sound": "数百台机架服务器的小型高转速风扇同时运转：密集、明亮的呼啸，叶片音集中在 1 至 4 kHz，层次密而均匀，低频气流只作衬底；不含单独突出的事件",
-   "verdict": "redo",
-   "words": "不像。应该像无人机那个高频风扇 但是是几十个叠在一起的声音"
+   "sound": "数十个小型高转速风扇叠在一起：高频、尖锐、清晰的密集呼啸，各自转速略有不同；不得似空调、风声或白噪声",
+   "verdict": "unheard"
   },
   "opening/typing": {
    "variants": 2,
@@ -1931,12 +1929,11 @@
   },
   "home/forge-scrap": {
    "variants": 2,
-   "seconds": 1.14,
+   "seconds": 1.19,
    "level": 0.2,
    "when": "在工作台拆解武器",
-   "sound": "连续拆下数个金属零件，放入金属盒",
-   "verdict": "redo",
-   "words": "不像。棘轮螺丝刀"
+   "sound": "棘轮螺丝刀来回转动数次，每次一串清楚细密的咔哒声，最后一颗螺丝松脱，落在金属盘中",
+   "verdict": "unheard"
   },
   "home/forge-success": {
    "variants": 2,
@@ -1947,20 +1944,18 @@
    "verdict": "confirmed"
   },
   "home/fridge-open": {
-   "seconds": 0.6,
+   "seconds": 0.72,
    "level": 0.2,
    "when": "打开冰箱",
-   "sound": "密封条分离，门轻响，瓶罐微微碰撞",
-   "verdict": "redo",
-   "words": "不像"
+   "sound": "磁性密封条被拉开，明确的「啵」一声，厚重的门转开，门架上的玻璃瓶轻碰",
+   "verdict": "unheard"
   },
   "home/fridge-shut": {
-   "seconds": 0.48,
+   "seconds": 0.52,
    "level": 0.2,
    "when": "关上冰箱",
-   "sound": "门合上，密封条吸住，瓶罐微微碰撞",
-   "verdict": "redo",
-   "words": "不像"
+   "sound": "厚重带软垫的一声「噗」，密封条吸合，门架上的玻璃瓶晃动轻碰",
+   "verdict": "unheard"
   },
   "home/lie-down": {
    "variants": 2,
@@ -2051,31 +2046,28 @@
    "verdict": "confirmed"
   },
   "npc/npc-sigh": {
-   "variants": 3,
-   "seconds": 0.73,
+   "variants": 4,
+   "seconds": 0.88,
    "level": 0.2,
    "when": "服务人员自言自语之后偶尔一声，仅面前的玩家听到",
-   "sound": "疲惫而克制的短叹气，无词，与 npc-talk-chirp 的无词嘀咕声出自同一音色与风格，不得似真实人声录音；近而干，不刺耳",
-   "verdict": "redo",
-   "words": "模拟真实人类叹气"
+   "sound": "真实成年人的叹气，疲惫而克制，无词，近而干；1、2 为女性，3、4 为男性",
+   "verdict": "unheard"
   },
   "npc/npc-throat-clear": {
-   "variants": 3,
-   "seconds": 0.42,
+   "variants": 4,
+   "seconds": 0.77,
    "level": 0.2,
    "when": "服务人员自言自语之后偶尔一声，仅面前的玩家听到",
-   "sound": "低而短的清嗓，一至两下，无词，音色与风格同上；不夸张，不似咳嗽或患病",
-   "verdict": "redo",
-   "words": "模拟真实人类清嗓"
+   "sound": "真实成年人的清嗓，克制，无词，近而干；1、2 为女性，3、4 为男性",
+   "verdict": "unheard"
   },
   "player/razor-wire": {
    "variants": 3,
-   "seconds": 0.62,
+   "seconds": 0.56,
    "level": 0.2,
    "when": "玩家穿过铁丝网，约每 0.75 秒一次",
-   "sound": "衣料被刀片刺网勾住后撕开，铁丝轻微弹动；不含人声",
-   "verdict": "redo",
-   "words": "不像。金属铁丝网碰撞的声音"
+   "sound": "铁丝网被身体撞动：多股铁丝与刀片互相碰撞、刮擦、弹颤的清楚金属声，迅速收住；不含人声",
+   "verdict": "unheard"
   },
   "range/target-carrier": {
    "variants": 2,
@@ -2141,20 +2133,18 @@
    "verdict": "confirmed"
   },
   "ui/message": {
-   "seconds": 0.21,
+   "seconds": 0.22,
    "level": 0.2,
    "when": "收到聊天消息或组队邀请",
-   "sound": "柔和的两下轻叩，如指尖轻敲木盒；不得似铃声，不得使用电子音",
-   "verdict": "redo",
-   "words": "不像"
+   "sound": "手机聊天软件式的消息提示：两个快速上行的短音，圆润轻巧；不得似钟铃或敲木头",
+   "verdict": "unheard"
   },
   "ui/refused": {
-   "seconds": 0.15,
+   "seconds": 0.24,
    "level": 0.2,
    "when": "无法执行的操作",
-   "sound": "极短、低沉、柔和的一声轻叩，如指节轻敲厚木板；不得使用电子音",
-   "verdict": "redo",
-   "words": "不像"
+   "sound": "两下紧接的短促低音「嘟、嘟」，第二下略低，柔和而明确；与消息提示出自同一套音色",
+   "verdict": "unheard"
   },
   "work/crate-lift": {
    "variants": 2,
@@ -2193,9 +2183,8 @@
    "level": 0.2,
    "whole": 4,
    "when": "自行车滑行、不踩踏板时",
-   "sound": "飞轮棘爪的细密嗒嗒声，约每秒 25 下，速度全程恒定；轻，高频不刺耳",
-   "verdict": "redo",
-   "words": "不像。飞轮的声音不是你这样的"
+   "sound": "花鼓的飞轮：金属棘爪依次弹过棘轮齿，清脆密集的「哒哒哒」，每秒 25 下，速度全程恒定；带花鼓壳轻微的共鸣",
+   "verdict": "unheard"
   },
   "vehicles/motorcycle-fall": {
    "seconds": 1.47,
