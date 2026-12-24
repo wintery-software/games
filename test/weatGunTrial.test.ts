@@ -114,9 +114,9 @@ describe('a gun measured', () => {
     expect(ranges).toEqual([300, 340, 380, 420, 460, 500])
   })
   test('takes a scope by its numbers as they are edited', () => {
-    expect([takesScope(of('ar15')), takesScope(of('pistol')), takesScope(of('sks'))]).toEqual([true, false, false])
-    expect(takesScope(of('sks', { sks: { rangeMost: 600 } }))).toBe(true)
-    expect(numbersOf(of('sks', { sks: { rangeMost: 600 } }, 4)).range).toBe(600)
+    expect([takesScope(of('ar15')), takesScope(of('pistol')), takesScope(of('shotgun'))]).toEqual([true, false, false])
+    expect(takesScope(of('shotgun', { shotgun: { rangeMost: 600 } }))).toBe(true)
+    expect(numbersOf(of('shotgun', { shotgun: { rangeMost: 600 } }, 4)).range).toBe(600)
   })
   test('comes to the same each time', () => {
     const once = () => measured(of('shotgun'), 'riot', 6)
