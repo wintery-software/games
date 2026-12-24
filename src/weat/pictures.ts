@@ -3,6 +3,10 @@
 
 import * as T from 'three'
 
+import { carParts } from './carModel'
+import { loadSkins, paintSkins } from './carPaint'
+import { type CarKind, KIND_OF } from './cars'
+import { RollingWheels } from './carWheels'
 import { GEAR, type GearKind } from './gear'
 import { gearModel, isLong } from './gearModel'
 import { pictureScene } from './pictureScene'
@@ -78,11 +82,36 @@ export function picturesOf(gl: T.WebGLRenderer, sitters: Sitter[], w = PICTURE_P
 }
 
 let own: { gl: T.WebGLRenderer; material: T.Material } | null = null
+const ownRenderer = () => (own ??= { gl: new T.WebGLRenderer({ antialias: true, alpha: true }), material: new T.MeshLambertMaterial({ vertexColors: true }) })
 /** Of things, where there is no world to take them in: with one renderer, kept for as long as the page is. */
 export function gearPictures(kinds: readonly GearKind[]): string[] {
-  const { gl, material } = (own ??= { gl: new T.WebGLRenderer({ antialias: true, alpha: true }), material: new T.MeshLambertMaterial({ vertexColors: true }) })
+  const { gl, material } = ownRenderer()
   const sitters = kinds.map((kind) => posed(kind, new T.Mesh(gearModel(kind, true), material)))
   const all = picturesOf(gl, sitters, PICTURE_PX * 2)
   for (const { mesh } of sitters) (mesh as T.Mesh).geometry.dispose()
+  return all
+}
+
+/** Each picture of a car (px), and how much of its length and width there is in half its height. */
+const CAR_W_PX = 480
+const CAR_H_PX = 320
+const CAR_IN = 0.3
+/** The same of kinds of cars, as good as new. */
+export async function carPictures(kinds: readonly CarKind[]): Promise<string[]> {
+  const { gl } = ownRenderer()
+  const skins = { value: await loadSkins() }
+  const material = new T.MeshLambertMaterial({ vertexColors: true })
+  material.onBeforeCompile = (s) => paintSkins(s, skins)
+  const sitters = kinds.map((kind): Sitter => {
+    const { body, lamps, wheels } = carParts(KIND_OF.indexOf(kind))
+    const mesh = new T.Group().add(...[body, lamps, new RollingWheels(wheels).geometry].map((g) => new T.Mesh(g, material)))
+    const box = new T.Box3().setFromObject(mesh, true)
+    const size = box.getSize(new T.Vector3())
+    return { mesh, middle: box.getCenter(new T.Vector3()), r: (size.x + size.z) * CAR_IN }
+  })
+  const all = picturesOf(gl, sitters, CAR_W_PX, CAR_H_PX)
+  for (const { mesh } of sitters) mesh.traverse((o) => o instanceof T.Mesh && o.geometry.dispose())
+  skins.value.dispose()
+  material.dispose()
   return all
 }

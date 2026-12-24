@@ -18,6 +18,7 @@ import type { Look } from './look'
 import type { Operation } from './medical'
 import type { Economy } from './economy'
 import type { ShopNames } from './shopNames'
+import type { CarNameEdits } from './carNames'
 import type { GunEdits } from './gunEdits'
 import type { NumberEdits } from './numbers'
 import type { GunKind } from './guns'
@@ -117,6 +118,8 @@ export type News =
   | { t: 'goals'; goals: Goals }
   /** A shop was given another name (shopNames.ts): those of all that have one. */
   | { t: 'shopNames'; names: ShopNames }
+  /** The cars' names have been edited (carNames.ts). */
+  | { t: 'carNames'; carNames: CarNameEdits }
   | { t: 'wears'; id: string; worn: Worn }
   /** Someone lies down on that thing of the room they are in, or sits down on it; or, null, is up again. */
   | { t: 'settles'; id: string; on: RestsOn | null }
@@ -179,7 +182,7 @@ export type Mate = Sheet & { id: string }
 export type Inside = { room: (RoomAt & { out: { x: number; z: number }; /** Of its range, the papers that are not as they were at first. */ papers?: PaperInfo[] }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; robots: RobotInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits; /** The numbers the functions go by, as edited (numbers.ts). */ numbers?: NumberEdits; /** What all costs (economy.ts). */ economy: Economy; /** How far the alliance's goals have come. */ goals: Goals; /** What the shops are called that were given a name (shopNames.ts). */ shopNames: ShopNames }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; robots: RobotInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits; /** The numbers the functions go by, as edited (numbers.ts). */ numbers?: NumberEdits; /** What all costs (economy.ts). */ economy: Economy; /** How far the alliance's goals have come. */ goals: Goals; /** What the shops are called that were given a name (shopNames.ts). */ shopNames: ShopNames; /** The cars' names, as edited (carNames.ts). */ carNames?: CarNameEdits }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }

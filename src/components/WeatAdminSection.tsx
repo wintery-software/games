@@ -8,7 +8,7 @@ import { FieldError } from '@/components/ui/field'
 // What the sections of Weat's admin page (WeatAdmin.tsx) share: each edits one value the server keeps whole
 // (worker/weatEdits.ts), in one form, kept all at once.
 
-type What = 'tips' | 'guns' | 'functions' | 'checks'
+type What = 'tips' | 'guns' | 'functions' | 'checks' | 'cars'
 /** What came between an edit and its being kept. */
 export type Trouble = 'stale' | 'failed' | null
 /** The value as the server has it; null while it was never edited. */
