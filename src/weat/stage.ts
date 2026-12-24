@@ -33,7 +33,9 @@ import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { type Grain, grained } from './grain'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Grid } from './grid'
-import { figureOf, FOREARM_L, type Bones } from './figure'
+import { figureOf, type Bones } from './figure'
+import { type Barrel, barrelIn, holdUp, muzzleOutOf } from './gunHold'
+import type { GunKind } from './guns'
 import type { Pose } from './falling'
 import { GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
@@ -1043,17 +1045,16 @@ export class Stage {
 
   // ── What moves ──
 
-  private body(geometry: T.BufferGeometry, motion: Motion, grip: T.Group): Figure {
+  private body(geometry: T.BufferGeometry, motion: Motion, grip: T.Group, gunIn: () => GunKind | null): Figure {
     const { mesh, bones } = figureOf(geometry, this.bodyMaterial)
     mesh.customDepthMaterial = this.bodyShadow
-    return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL], bend: () => motion.bend(bones, grip) }
+    return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL], bend: () => (motion.bend(bones, grip), holdUp(bones, grip, gunIn(), motion.held)) }
   }
   /** Someone; `isPlayer`: what they have in hand is made in full. */
   person(id: string, worn?: Worn, as?: As, isPlayer = false): PersonModel {
     const g = new T.Group() as PersonModel
     const [grip, load] = [new T.Group(), new T.Group()]
-    g.userData = { ...this.body(personGeometry(id, worn, as), new Motion(null, idHash(id) % 997), grip), grip, load, held: null, isPlayer }
-    grip.position.set(0, -FOREARM_L, 0.02)
+    g.userData = { ...this.body(personGeometry(id, worn, as), new Motion(null, idHash(id) % 997), grip, () => (isGun(g.userData.held) ? g.userData.held : null)), grip, load, held: null, isPlayer }
     g.userData.bones.foreR.add(grip)
     load.position.copy(LOAD_AT)
     g.userData.bones.chest.add(load)
@@ -1081,6 +1082,19 @@ export class Stage {
     const outline = this.outlined.get(p)
     if (outline) m.layers.enable(OUTLINES[outline])
     p.userData[kind === 'crate' ? 'load' : 'grip'].add(m)
+  }
+  /** How far a gun goes on from its grip, to its muzzle (m). */
+  private endOf(kind: GunKind) {
+    const g = this.gearGeometry(kind)
+    if (!g.boundingBox) g.computeBoundingBox()
+    return g.boundingBox!.max.y
+  }
+  /** How far before whoever holds a gun up its muzzle is (m). */
+  muzzleOut = (kind: GunKind) => muzzleOutOf(this.endOf(kind))
+  /** The barrel of the gun in someone's hand, as it is drawn now; null: they hold none. */
+  barrelOf(p: PersonModel): Barrel | null {
+    const { held, grip } = p.userData
+    return isGun(held) ? barrelIn(grip, held, this.endOf(held)) : null
   }
   /** A thing as it lies, is pictured, or is in the hands of who is no player: a gun simply made. */
   private gearGeometry(kind: DropKind | HeldKind) {

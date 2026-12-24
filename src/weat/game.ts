@@ -37,7 +37,7 @@ import { policyFrom } from './luckPolicy'
 import { renewKept } from './oldKept'
 import type { Counts } from './performance'
 import { Folk, packOf, type One } from './folk'
-import { laneAt, Papers, RANGE_M, RISE_MOST } from './range'
+import { laneAt, Papers, RANGE_M } from './range'
 import { sightIn, type Sight } from './sight'
 import { Staff } from './staff'
 import { SwingDoors } from './swing'
@@ -77,7 +77,7 @@ import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, typ
 import { survivorsLand } from './shut'
 import { addStamina, canRun, type Gait, isRested, rested, resumed, sitOn, sleepOn, spend, type Stamina, strain } from './stamina'
 import { effort, guard, healthMost, healthRate, loadOf, melee, might, reloading, rest, stepEffort, strayNow, swinging } from './stats'
-import { MUZZLE_H, wayToCar } from './shot'
+import { MUZZLE_H, RISE_MOST, wayToCar } from './shot'
 import { clockAt, isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, WALK, type Boxes } from './walk'
 import { type Team, Teams } from './teams'
@@ -102,6 +102,8 @@ const SCRIPT_EVERY_S = 0.2
 /** One may look so much farther along a gun than it reaches (m), for they walk on meanwhile; and shoot up or down by so much for each metre at what is there. */
 const EYE_OVER = 10
 const EYE_RISE_MOST = 0.4
+/** Aimed at a car, a barrel points no farther aside of it than this (rad). */
+const ASIDE_MOST = 0.4
 /** An explosion leaves no pit so near the combat centre's fences (so many times the pit's radius); and one from before them runs out so far from them (m). */
 const PIT_CLEAR_K = 1.5
 const PIT_FADE_M = 2
@@ -1564,8 +1566,10 @@ export class World {
     const car = aim && isFiniteAll(aim.along, aim.across, aim.high) && !p.inside ? this.traffic.all.get(aim.car) : undefined
     const room = p.inside && planOf(p.inside.place)
     const isAtRange = !!room && roomZoneAt(room, p.inside!.slot, p) === 'range'
-    const riseMost = isAtRange || p.isFolk ? RISE_MOST : this.eyeOf(p) ? EYE_RISE_MOST : 0
-    const way = car ? wayToCar(p, car, aim!) : { facing, rise: isFiniteAll(rise) ? Math.max(-riseMost, Math.min(riseMost, rise!)) : 0 }
+    const within = (v: number | undefined, most: number) => (isFiniteAll(v) ? Math.max(-most, Math.min(most, v!)) : 0)
+    const way = car ? wayToCar(p, car, aim!) : { facing, rise: within(rise, this.eyeOf(p) ? EYE_RISE_MOST : RISE_MOST) }
+    // (Their barrel points a little aside of it: they walk, or it kicks.)
+    if (car) (way.facing += within(aim!.aside, ASIDE_MOST)), (way.rise += within(aim!.lift, ASIDE_MOST))
     facing = way.facing
     const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value, ...(isAtRange && { range: Math.max(RANGE_M, g.range) }) }, strayNow(p, p), way.rise, room ? this.sightOf(p.inside!.slot, room) : undefined, !!p.air)
     if (isAtRange) {

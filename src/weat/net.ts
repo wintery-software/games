@@ -241,7 +241,7 @@ export type DevAsk =
   /** A taxi that drives itself, on a lane near by: the tall one, or the golden one for two. */
   | { do: 'taxi'; isGolden?: boolean }
 
-export type CarAim = { car: number; along: number; across: number; high: number }
+export type CarAim = { car: number; along: number; across: number; high: number; /** How far aside of it the barrel points as it goes off (rad), and up, for each metre. */ aside?: number; lift?: number }
 
 export type ToWorld =
   | { t: 'me'; x: number; y: number; z: number; facing: number; isMoving: boolean; isRunning?: boolean }
@@ -270,7 +270,7 @@ export type ToWorld =
   /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use, which takes its time, and that broken off; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
   /** The gun in hand fired that way; or filled from the pack. */
-  | { t: 'shoot'; facing: number; /** The trigger is still held from the shot before. */ isHeld?: true; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim; /** On a range, or looking far off along it: up by so much for each metre. */ rise?: number }
+  | { t: 'shoot'; facing: number; /** The trigger is still held from the shot before. */ isHeld?: true; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim; /** Up by so much for each metre. */ rise?: number }
   /** Where they look along the gun in hand, far off: what is there is to be here; null: no longer. */
   | { t: 'eye'; at: { x: number; z: number } | null }
   | { t: 'reload' }

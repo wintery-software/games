@@ -5,7 +5,7 @@ import { newStack } from '@/weat/gear'
 import { GUNS, SHOT, type GunKind } from '@/weat/guns'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
-import { carInWay, MUZZLE_H, wayOfShot, wayToCar } from '@/weat/shot'
+import { carInWay, MUZZLE_H, RISE_MOST, wayOfShot, wayToCar } from '@/weat/shot'
 import { strayNow } from '@/weat/stats'
 import { robotOf } from '@/weat/robots'
 import { Grid, HEIGHT } from '@/weat/grid'
@@ -83,6 +83,21 @@ describe('where a shot is shown to go', () => {
       expect(off).toBeGreaterThan(widest)
       widest = off
     }
+  })
+  test('goes up and down with the barrel, as far as one is raised', () => {
+    const { w, p } = make('huntingRifle')
+    const end = (m: { rise?: number }) => {
+      p.pack[0]!.loaded = 5
+      p.swungAt = -Infinity
+      w.drain()
+      w.hear('a', { t: 'shoot', facing: 0, ...m })
+      w.tick(0.1)
+      const [x, y, z] = (w.drain().all.news.find((n) => n.t === 'shoots') as Extract<News, { t: 'shoots' }>).ends[0]
+      return (y - p.y - MUZZLE_H) / Math.hypot(x - X, z - Z)
+    }
+    expect(end({ rise: 0.1 })).toBeCloseTo(0.1, 2)
+    expect(end({ rise: 9 })).toBeCloseTo(RISE_MOST, 2)
+    expect(end({})).toBeCloseTo(0, 2)
   })
   test('at a car it goes to the place of it that is pointed at', () => {
     const car = { x: 10, y: 2, z: 20, facing: 0.7, look: 0 }
