@@ -11,14 +11,14 @@ const RED = '#c1272d'
 const GREY = '#c9ced0'
 const ARMOUR = '#4d565e'
 const FRAME = '#3a4249'
-const CLEAR = '#cfe9ea'
+const CLEAR = '#bfe6f0'
 
 /** The cage: how high it is; how high the plates at its foot are; how far in from the edge of its cells the middle of its bars is, and its glass behind them (m). */
 const CAGE = { h: 2.5, plate: 0.95, in: 0.1, glassIn: 0.17 }
 /** The way out of it, in its back: how wide, and how far its middle is from the cage's. */
 const WAY_OUT = { w: 0.94, h: 2.1, x: 1.93 }
 /** Over the till no bars stand before who serves: so wide, and from how high to how high. */
-const OPEN = { w: 1, from: 1.2, to: 2 }
+const OPEN = { w: 1.3, from: 1.2, to: 2 }
 const TILL_W = 3
 
 /** One who works there, standing with their back to -z. */
@@ -72,10 +72,9 @@ const STATION: Record<string, Make> = {
   // (What it is over the plates is `cageBars`, and its front the till's.)
   cage: (b, w, d) => {
     const { h, in: inset } = CAGE
-    const [x, z] = [w / 2 - inset, d / 2 - inset]
+    const z = d / 2 - inset
     for (const side of sidesOf(w, d)) b.in(side.x, 0, side.z, side.turn, () => plates(b, side.w))
-    for (const px of [-x, -TILL_W / 2, TILL_W / 2, x]) box(b, 0.16, h, 0.16, FRAME, px, 0, z)
-    for (const px of [-x, 0, x]) box(b, 0.16, h, 0.16, FRAME, px, 0, -z)
+    for (const s of [-1, 1]) box(b, 0.16, h, 0.16, FRAME, s * TILL_W / 2, 0, z)
     for (const px of [-1.2, 1.2]) light(b, 1.1, 0.05, 0.14, PALE_LIGHT, px, h - 0.2, 0.3, 1.8)
     // The way out: a door of steel, barred twice over, its lock lit red.
     b.in(WAY_OUT.x, 0, -z, 0, () => {
@@ -108,8 +107,8 @@ const STATION: Record<string, Make> = {
     // (The drawer, and what is in it.)
     box(b, 0.62, 0.16, 0.2, STEEL, 0, plate + 0.03, front)
     box(b, 0.5, 0.08, 0.02, BLACK, 0, plate + 0.08, front + 0.1)
-    b.tube(STEEL, 0.32, 1.38, front, 0.1, 0.06, Math.PI / 2)
-    b.tube(BLACK, 0.32, 1.38, front + 0.03, 0.06, 0.02, Math.PI / 2)
+    b.tube(STEEL, 0.46, 1.38, front, 0.1, 0.06, Math.PI / 2)
+    b.tube(BLACK, 0.46, 1.38, front + 0.03, 0.06, 0.02, Math.PI / 2)
     b.in(-0.95, plate, 0.05, 0, () => {
       box(b, 0.36, 0.13, 0.32, BLACK, 0, 0, 0)
       b.part('box', '#3c444c', 0, 0.3, 0.04, 0.3, 0.24, 0.04, -0.3)
@@ -161,7 +160,9 @@ const STATION: Record<string, Make> = {
 const cageBars = (b: Builder, w: number, d: number) => {
   const { h, in: inset } = CAGE
   for (const side of sidesOf(w, d)) b.in(side.x, 0, side.z, side.turn, () => laced(b, side.w, side.every))
-  for (const s of [-1, 1]) (box(b, w, 0.16, 0.18, FRAME, 0, h - 0.08, s * (d / 2 - inset)), box(b, 0.18, 0.16, d, FRAME, s * (w / 2 - inset), h - 0.08, 0))
+  const [px, pz] = [w / 2 - inset, d / 2 - inset]
+  for (const s of [-1, 1]) (box(b, w, 0.16, 0.18, FRAME, 0, h - 0.08, s * pz), box(b, 0.18, 0.16, d, FRAME, s * px, h - 0.08, 0))
+  for (const [x, z] of [[-px, pz], [px, pz], [-px, -pz], [0, -pz], [px, -pz]]) box(b, 0.16, h, 0.16, FRAME, x, 0, z)
   for (const x of [-w / 6, w / 6]) box(b, 0.1, 0.1, d - 0.2, FRAME, x, h - 0.08, 0)
   for (let i = 1; i < 8; i++) box(b, w - 0.2, 0.05, 0.05, FRAME, 0, h, -d / 2 + (d * i) / 8)
 }
