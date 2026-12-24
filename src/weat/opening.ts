@@ -79,14 +79,33 @@ export const BLACKOUT_V = 13
 export const RELIT_S = 7
 export const RELIT_V = 9
 
-/** What is heard, and what goes on being heard, of the game's own sounds: when (s), and how far off (m). */
+/** What is heard, one sound at a time: when (s), and how far off (m). */
 export const CUES: readonly { at: number; name: Sound; far: number; k?: number }[] = [
-  { at: ESCAPE_S, name: 'thunder', far: 18 },
-  { at: 19.5, name: 'car-crash-heavy', far: 16 },
-  { at: 22.4, name: 'thunder', far: 34 },
-  { at: 24.6, name: 'blast', far: 26 },
+  { at: ESCAPE_S, name: 'opening-escape', far: 0 },
+  ...running(ESCAPE_S + 1, 3, 'run-stone', 3),
+  ...running(15.8, 3.4, 'run-asphalt', 3),
+  { at: 16.6, name: 'robot-siren', far: 24 },
+  { at: 18.2, name: 'robot-run', far: 6 },
+  { at: 20, name: 'robot-tracks', far: 10 },
+  { at: 21, name: 'robot-tracks', far: 8 },
+  { at: 22, name: 'opening-blackout', far: 0 },
+  { at: 33, name: 'opening-repair', far: 6 },
+  { at: 39, name: 'opening-power', far: 0 },
+  { at: 47, name: 'opening-typing', far: 6 },
+  { at: 52, name: 'opening-typing', far: 6 },
+  { at: 64.9, name: 'opening-ranks', far: 0 },
 ]
-export const HEARD: Record<SceneKey, Partial<Around>> = { hall: { lift: 0.5 }, street: { wind: 0.35 }, fire: { wind: 0.15, fire: 0.6 }, cellar: { lift: 0.2 }, dawn: { wind: 0.6 } }
+/** Some who run: their steps, from when on (s) and for how long. */
+function running(from: number, s: number, name: Sound, far: number) {
+  return Array.from({ length: Math.round(s * 5) }, (_, i) => ({ at: from + i / 5 + (i % 3) * 0.03, name, far: far + (i / 5) * 2 }))
+}
+/** And what goes on being heard, in each scene; on the street, once its lights are out, no more than the wind. */
+export const HEARD: Record<SceneKey, Partial<Around>> = { hall: { servers: 1 }, street: { wind: 0.3, march: 1 }, fire: { wind: 0.12, fire: 0.6 }, cellar: { computers: 1 }, dawn: { wind: 0.6 } }
+const QUIET: Partial<Around> = { wind: 0.3 }
+export const heardAt = (s: number): Partial<Around> => {
+  const { key, from } = SCENES[sceneAt(s)]
+  return key === 'street' && s - from > BLACKOUT_S + 1.6 ? QUIET : HEARD[key]
+}
 
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k
 /** How far on a glide is, `k` of its time: it sets out and comes to rest slowly, but never stands. */

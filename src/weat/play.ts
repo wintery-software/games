@@ -44,7 +44,7 @@ import { isOpenAt } from './hours'
 import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
-import { CUES, HEARD, type SceneKey, SCENES, sceneAt } from './opening'
+import { CUES, heardAt } from './opening'
 import { OpeningScene } from './openingScene'
 import { Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
 import { actLong, type Muttered, type Running } from './sound'
@@ -736,7 +736,8 @@ export class Play {
   opening: OpeningScene | null = null
   /** It is to be shown before they choose who they are: the page's, for one who has not seen it. */
   isOpeningDue = false
-  private openingAt: SceneKey | null = null
+  /** What goes on being heard of it. */
+  private openingHeard: Partial<Around> | null = null
   /** The lift they ride, since when (ms), and how many pictures of what is at its other end were drawn unseen, one after another each in good time, and in all. */
   private lift: { ride: Ride; at: number; smooth: number; all: number } | null = null
   /** They are on their way through a door; and the doors that anyone has opened, till they are shut again. */
@@ -1146,15 +1147,15 @@ export class Play {
       this.stage.turnSignals(this.earthNow)
     }
     if (opening.isOver) return this.endOpening()
-    const { key } = SCENES[sceneAt(opening.s)]
-    if (key !== this.openingAt) this.hears.around({ ...SILENT, ...HEARD[(this.openingAt = key)] })
+    const heard = heardAt(opening.s)
+    if (heard !== this.openingHeard) this.hears.around({ ...SILENT, ...(this.openingHeard = heard) })
     for (const { at, name, far, k } of CUES) if (was < at && opening.s >= at) this.hears.sound(name, far, k)
     this.look = opening.place
     this.seen = { ...this.look, y: 0 }
     this.askLand(now)
   }
   private endOpening() {
-    this.opening = this.openingAt = this.look = null
+    this.opening = this.openingHeard = this.look = null
     this.hears.around(SILENT)
     if (this.tried) this.showWeather(sampleOf(this.tried), true)
     else if (this.weather) this.showWeather(this.weather, true)
