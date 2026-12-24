@@ -621,7 +621,7 @@ function Game() {
         '--dev-fps-line-top': `calc(env(safe-area-inset-top) + ${Math.max(50, top)}px)`,
         '--dev-fps-line-left': 'calc(var(--side) + 8px)',
         '--dev-fps-line-shift': '0px',
-        '--dev-fps-line-width': '248px',
+        '--dev-fps-line-width': '272px',
       }),
     }
     for (const [name, value] of Object.entries(places)) style.setProperty(name, value)
