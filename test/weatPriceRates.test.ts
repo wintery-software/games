@@ -8,7 +8,7 @@ import { GIVER_IDS, offersOf } from '@/weat/errands'
 import { GEAR_KINDS, type GearKind, newStack } from '@/weat/gear'
 import { classOf } from '@/weat/priceRates'
 import { boxOf, cashOf, goodsOf, offerFor, priceAt, SHOPS } from '@/weat/shops'
-import { cratePay, CRATES_MOST } from '@/weat/work'
+import { cratePay, WORK } from '@/weat/work'
 import { ECONOMY } from './weatEconomy'
 
 const NOW = Date.UTC(2026, 11, 24, 20)
@@ -47,7 +47,7 @@ test('what is paid, and what shops pay with, goes by a rate of its own', () => {
 test('one who has nothing lives on their work, no worse than before; an errand of any place keeps them for a while', () => {
   const needs: GearKind[] = ['water', 'cannedBeans', 'bandage']
   const cost = () => needs.reduce((sum, k) => sum + priceAt(AID, k), 0)
-  const work = () => CRATES_MOST * cratePay()
+  const work = () => WORK.most * cratePay()
   const errands = () => {
     const half = GIVER_IDS.flatMap((g) => Array.from({ length: 48 }, (_, i) => offersOf(g, `${i}`, i).filter((o) => o.is !== 'gather').reduce((sum, o) => sum + o.pay, 0)))
     return half.reduce((a, b) => a + b, 0) / half.length

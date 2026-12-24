@@ -6,6 +6,7 @@
 import type { Messages } from '../i18n/keys'
 import { isBlade, swingCost, type GearKind, type Weapon } from './gear'
 import { mostOf, RANGE_CAP, type Gun } from './guns'
+import { type At, type Bounds, numbersAt, presetFor } from './numbers'
 import type { Quality } from './quality'
 
 export type Armed = Weapon | Gun
@@ -44,9 +45,11 @@ export const statName = (id: StatId, is: Armed['is']) => (id === 'rate' && is ==
 export type Category = 'feed' | 'round' | 'barrel' | 'sight' | 'ergonomics' | 'action' | 'edge' | 'body' | 'face' | 'shaft' | 'grip' | 'weight' | 'finish' | 'extra'
 
 /** What it does to one number, at its worst and at its best. */
-type Effect = readonly [stat: StatId, from: number, to: number]
-/** What each is called is among the messages (i18n, weat/names.ts `affix`). `effects`: the first is what it is rolled by. `fits`: whether a weapon may have it; what makes one last is of no use to the best, never worn (`isWornOnly`). */
-type Part = { category: Category; effects: readonly [Effect, ...Effect[]]; fits: (kind: GearKind, g: Armed) => boolean; isWornOnly?: boolean }
+type Effect = [stat: StatId, from: number, to: number]
+/** What each is called is among the messages (i18n, weat/names.ts `affix`). `does`: what it changes, the first what it is rolled by; how much of each, at its worst and at its best (`effects`), is things.json's. `fits`: whether a weapon may have it; what makes one last is of no use to the best, never worn (`isWornOnly`). */
+type Sort = { category: Category; does: readonly [StatId, ...StatId[]]; fits: (kind: GearKind, g: Armed) => boolean; isWornOnly?: boolean }
+
+type Part = Omit<Sort, 'does'> & { effects: Effect[] }
 
 const among = (...kinds: GearKind[]) => (kind: GearKind) => kinds.includes(kind)
 const isGun = (_: GearKind, g: Armed) => g.is === 'gun'
@@ -76,92 +79,106 @@ const SCOPE_STEPS = 5
 /** (A scope's bounds are so many hundredths apart.) */
 const SCOPE_SIZES = 15
 
-const PARTS = {
+const SORTS = {
   // ── Guns ──
-  extendedMagazine: { category: 'feed', fits: isFed('magazine'), effects: [['holds', 0.2, 0.4], ['kg', 0.1, 0.05]] },
-  drum: { category: 'feed', fits: (kind, g) => isFast(kind, g) && gun(g).through < LARGE_THROUGH, effects: [['holds', 0.6, 1], ['kg', 0.35, 0.2], ['spread', 0.25, 0.15], ['reload', 0.25, 0.15]] },
-  quickMagazine: { category: 'feed', fits: isFed('magazine'), effects: [['reload', -0.15, -0.3]] },
-  coupledMagazines: { category: 'feed', fits: isCarbine, effects: [['reload', -0.25, -0.4], ['kg', 0.2, 0.1]] },
-  bigCylinder: { category: 'feed', fits: isFed('cylinder'), effects: [['holds', 0.17, 0.34], ['kg', 0.12, 0.06]] },
-  speedLoader: { category: 'feed', fits: isFed('cylinder'), effects: [['reload', -0.2, -0.35]] },
-  longTube: { category: 'feed', fits: isFed('tube'), effects: [['holds', 0.2, 0.6], ['kg', 0.12, 0.06]] },
-  shellCarrier: { category: 'feed', fits: isFed('tube'), effects: [['reload', -0.2, -0.35], ['kg', 0.08, 0.04]] },
-  deepMagazine: { category: 'feed', fits: isFed('internal'), effects: [['holds', 0.2, 0.6], ['kg', 0.12, 0.06]] },
-  stripperClip: { category: 'feed', fits: isFed('internal'), effects: [['reload', -0.2, -0.35]] },
-  clipPouch: { category: 'feed', fits: isFed('clip'), effects: [['reload', -0.2, -0.35], ['kg', 0.06, 0.03]] },
+  extendedMagazine: { category: 'feed', fits: isFed('magazine'), does: ['holds', 'kg'] },
+  drum: { category: 'feed', fits: (kind, g) => isFast(kind, g) && gun(g).through < LARGE_THROUGH, does: ['holds', 'kg', 'spread', 'reload'] },
+  quickMagazine: { category: 'feed', fits: isFed('magazine'), does: ['reload'] },
+  coupledMagazines: { category: 'feed', fits: isCarbine, does: ['reload', 'kg'] },
+  bigCylinder: { category: 'feed', fits: isFed('cylinder'), does: ['holds', 'kg'] },
+  speedLoader: { category: 'feed', fits: isFed('cylinder'), does: ['reload'] },
+  longTube: { category: 'feed', fits: isFed('tube'), does: ['holds', 'kg'] },
+  shellCarrier: { category: 'feed', fits: isFed('tube'), does: ['reload', 'kg'] },
+  deepMagazine: { category: 'feed', fits: isFed('internal'), does: ['holds', 'kg'] },
+  stripperClip: { category: 'feed', fits: isFed('internal'), does: ['reload'] },
+  clipPouch: { category: 'feed', fits: isFed('clip'), does: ['reload', 'kg'] },
 
-  hotLoad: { category: 'round', fits: isGun, effects: [['damage', 0.1, 0.18], ['push', 0.15, 0.3], ['spread', 0.2, 0.1], ['hits', -0.2, -0.1]] },
-  hollowPoint: { category: 'round', fits: isBulletGun, effects: [['damage', 0.06, 0.12], ['rending', 0.1, 0.2], ['range', -0.2, -0.1]] },
-  piercing: { category: 'round', fits: isBulletGun, effects: [['range', 0.1, 0.2], ['through', 1, 1], ['push', -0.3, -0.15]] },
+  hotLoad: { category: 'round', fits: isGun, does: ['damage', 'push', 'spread', 'hits'] },
+  hollowPoint: { category: 'round', fits: isBulletGun, does: ['damage', 'rending', 'range'] },
+  piercing: { category: 'round', fits: isBulletGun, does: ['range', 'through', 'push'] },
   // (.300 Blackout is slower than sound already.)
-  subsonic: { category: 'round', fits: (kind, g) => isBulletGun(kind, g) && gun(g).ammo !== 'blackoutRounds', effects: [['heard', -0.12, -0.25], ['spread', -0.05, -0.1], ['damage', -0.1, -0.05]] },
-  matchLoad: { category: 'round', fits: isBulletGun, effects: [['spread', -0.08, -0.15], ['critical', 0.05, 0.1]] },
-  bigBuckshot: { category: 'round', fits: isShotgun, effects: [['damage', 0.12, 0.2], ['spread', 0.2, 0.1], ['reload', 0.1, 0.05]] },
-  platedBuckshot: { category: 'round', fits: isShotgun, effects: [['range', 0.1, 0.2], ['spread', -0.08, -0.15]] },
+  subsonic: { category: 'round', fits: (kind, g) => isBulletGun(kind, g) && gun(g).ammo !== 'blackoutRounds', does: ['heard', 'spread', 'damage'] },
+  matchLoad: { category: 'round', fits: isBulletGun, does: ['spread', 'critical'] },
+  bigBuckshot: { category: 'round', fits: isShotgun, does: ['damage', 'spread', 'reload'] },
+  platedBuckshot: { category: 'round', fits: isShotgun, does: ['range', 'spread'] },
 
-  longBarrel: { category: 'barrel', fits: isGun, effects: [['range', 0.15, 0.3], ['damage', 0.04, 0.08], ['kg', 0.15, 0.08]] },
-  heavyBarrel: { category: 'barrel', fits: isLong, effects: [['spread', -0.12, -0.25], ['hits', 0.1, 0.2], ['kg', 0.25, 0.15]] },
-  shortBarrel: { category: 'barrel', fits: isLong, effects: [['rate', 0.06, 0.12], ['kg', -0.1, -0.2], ['range', -0.2, -0.1], ['heard', 0.2, 0.1]] },
+  longBarrel: { category: 'barrel', fits: isGun, does: ['range', 'damage', 'kg'] },
+  heavyBarrel: { category: 'barrel', fits: isLong, does: ['spread', 'hits', 'kg'] },
+  shortBarrel: { category: 'barrel', fits: isLong, does: ['rate', 'kg', 'range', 'heard'] },
   // (One is of no use on a revolver: it is loud at its cylinder too.)
-  suppressor: { category: 'barrel', fits: (kind, g) => isGun(kind, g) && gun(g).feed !== 'cylinder', effects: [['heard', -0.3, -0.5], ['kg', 0.15, 0.08], ['range', -0.1, -0.05]] },
-  brake: { category: 'barrel', fits: isGun, effects: [['spread', -0.1, -0.2], ['heard', 0.25, 0.12]] },
-  choke: { category: 'barrel', fits: isShotgun, effects: [['spread', -0.15, -0.28]] },
+  suppressor: { category: 'barrel', fits: (kind, g) => isGun(kind, g) && gun(g).feed !== 'cylinder', does: ['heard', 'kg', 'range'] },
+  brake: { category: 'barrel', fits: isGun, does: ['spread', 'heard'] },
+  choke: { category: 'barrel', fits: isShotgun, does: ['spread'] },
 
-  redDot: { category: 'sight', fits: isGun, effects: [['spread', -0.08, -0.15], ['rate', 0.03, 0.06]] },
-  scope: { category: 'sight', fits: isScoped, effects: [['range', 0.15, 0.3], ['spread', -0.06, -0.12], ['rate', -0.1, -0.05], ['kg', 0.15, 0.08]] },
-  laser: { category: 'sight', fits: isGun, effects: [['critical', 0.08, 0.15]] },
+  redDot: { category: 'sight', fits: isGun, does: ['spread', 'rate'] },
+  scope: { category: 'sight', fits: isScoped, does: ['range', 'spread', 'rate', 'kg'] },
+  laser: { category: 'sight', fits: isGun, does: ['critical'] },
 
-  foregrip: { category: 'ergonomics', fits: (kind, g) => isCarbine(kind, g) || isShotgun(kind, g), effects: [['spread', -0.1, -0.2], ['kg', 0.06, 0.03]] },
-  texturedGrip: { category: 'ergonomics', fits: isGun, effects: [['reload', -0.1, -0.2], ['rate', 0.03, 0.06]] },
-  recoilStock: { category: 'ergonomics', fits: isLong, effects: [['spread', -0.12, -0.22], ['kg', 0.12, 0.06]] },
-  skeletonStock: { category: 'ergonomics', fits: isLong, effects: [['kg', -0.15, -0.3], ['reload', -0.05, -0.1], ['spread', 0.15, 0.08]] },
-  largeGrip: { category: 'ergonomics', fits: isHandgun, effects: [['spread', -0.12, -0.22], ['kg', 0.1, 0.05]] },
+  foregrip: { category: 'ergonomics', fits: (kind, g) => isCarbine(kind, g) || isShotgun(kind, g), does: ['spread', 'kg'] },
+  texturedGrip: { category: 'ergonomics', fits: isGun, does: ['reload', 'rate'] },
+  recoilStock: { category: 'ergonomics', fits: isLong, does: ['spread', 'kg'] },
+  skeletonStock: { category: 'ergonomics', fits: isLong, does: ['kg', 'reload', 'spread'] },
+  largeGrip: { category: 'ergonomics', fits: isHandgun, does: ['spread', 'kg'] },
 
-  lightBolt: { category: 'action', fits: isSelfLoading, effects: [['rate', 0.1, 0.18], ['hits', -0.2, -0.1]] },
-  polishedBolt: { category: 'action', fits: isManual, effects: [['rate', 0.08, 0.15]] },
-  matchTrigger: { category: 'action', fits: isGun, effects: [['rate', 0.06, 0.12], ['critical', 0.03, 0.06]] },
-  chromedAction: { category: 'action', fits: isGun, isWornOnly: true, effects: [['hits', 0.3, 0.6]] },
-  killCounter: { category: 'action', fits: isGun, effects: [['moreXp', 0.2, 0.4]] },
+  lightBolt: { category: 'action', fits: isSelfLoading, does: ['rate', 'hits'] },
+  polishedBolt: { category: 'action', fits: isManual, does: ['rate'] },
+  matchTrigger: { category: 'action', fits: isGun, does: ['rate', 'critical'] },
+  chromedAction: { category: 'action', fits: isGun, isWornOnly: true, does: ['hits'] },
+  killCounter: { category: 'action', fits: isGun, does: ['moreXp'] },
 
   // ── What cuts ──
-  honedEdge: { category: 'edge', fits: isSharp, effects: [['damage', 0.08, 0.15], ['hits', -0.1, -0.05]] },
-  razorEdge: { category: 'edge', fits: isSharp, effects: [['critical', 0.1, 0.18], ['hits', -0.2, -0.1]] },
-  serratedEdge: { category: 'edge', fits: isBladed, effects: [['rending', 0.2, 0.35], ['rate', -0.08, -0.04]] },
+  honedEdge: { category: 'edge', fits: isSharp, does: ['damage', 'hits'] },
+  razorEdge: { category: 'edge', fits: isSharp, does: ['critical', 'hits'] },
+  serratedEdge: { category: 'edge', fits: isBladed, does: ['rending', 'rate'] },
 
-  groovedBlade: { category: 'body', fits: isBladed, effects: [['rending', 0.15, 0.3], ['kg', -0.05, -0.1]] },
-  longBlade: { category: 'body', fits: isBladed, effects: [['reach', 0.12, 0.22], ['kg', 0.2, 0.1], ['rate', -0.08, -0.04]] },
-  thickBlade: { category: 'body', fits: isBladed, effects: [['damage', 0.06, 0.12], ['push', 0.2, 0.4], ['kg', 0.3, 0.15]] },
-  hollowBlade: { category: 'body', fits: isBladed, effects: [['rate', 0.06, 0.12], ['kg', -0.15, -0.3], ['hits', -0.2, -0.1]] },
-  carbonSteelBlade: { category: 'body', fits: isBladed, isWornOnly: true, effects: [['hits', 0.3, 0.6]] },
+  groovedBlade: { category: 'body', fits: isBladed, does: ['rending', 'kg'] },
+  longBlade: { category: 'body', fits: isBladed, does: ['reach', 'kg', 'rate'] },
+  thickBlade: { category: 'body', fits: isBladed, does: ['damage', 'push', 'kg'] },
+  hollowBlade: { category: 'body', fits: isBladed, does: ['rate', 'kg', 'hits'] },
+  carbonSteelBlade: { category: 'body', fits: isBladed, isWornOnly: true, does: ['hits'] },
 
   // ── What strikes ──
-  thickFace: { category: 'face', fits: isBlunt, effects: [['damage', 0.1, 0.18], ['push', 0.15, 0.3], ['kg', 0.2, 0.1], ['rate', -0.08, -0.04]] },
-  rivetedFace: { category: 'face', fits: isBlunt, effects: [['rending', 0.15, 0.3], ['kg', 0.1, 0.05]] },
-  spikedFace: { category: 'face', fits: isBlunt, effects: [['critical', 0.1, 0.18], ['hits', -0.2, -0.1]] },
-  electrodes: { category: 'face', fits: among('stunBaton'), effects: [['stunning', 0.15, 0.3], ['kg', 0.1, 0.05]] },
+  thickFace: { category: 'face', fits: isBlunt, does: ['damage', 'push', 'kg', 'rate'] },
+  rivetedFace: { category: 'face', fits: isBlunt, does: ['rending', 'kg'] },
+  spikedFace: { category: 'face', fits: isBlunt, does: ['critical', 'hits'] },
+  electrodes: { category: 'face', fits: among('stunBaton'), does: ['stunning', 'kg'] },
 
-  longShaft: { category: 'shaft', fits: isShafted, effects: [['reach', 0.1, 0.2], ['effort', 0.15, 0.08]] },
-  carbonShaft: { category: 'shaft', fits: isShafted, effects: [['rate', 0.06, 0.12], ['kg', -0.15, -0.3], ['hits', -0.2, -0.1]] },
-  steelCoreShaft: { category: 'shaft', fits: isShafted, isWornOnly: true, effects: [['hits', 0.3, 0.6], ['kg', 0.15, 0.08]] },
+  longShaft: { category: 'shaft', fits: isShafted, does: ['reach', 'effort'] },
+  carbonShaft: { category: 'shaft', fits: isShafted, does: ['rate', 'kg', 'hits'] },
+  steelCoreShaft: { category: 'shaft', fits: isShafted, isWornOnly: true, does: ['hits', 'kg'] },
 
   // ── Both ──
-  cordWrap: { category: 'grip', fits: isMelee, effects: [['rate', 0.05, 0.1], ['effort', -0.05, -0.1]] },
-  dampedGrip: { category: 'grip', fits: isMelee, effects: [['effort', -0.15, -0.3]] },
-  longGrip: { category: 'grip', fits: isBladed, effects: [['reach', 0.1, 0.2], ['effort', 0.15, 0.08]] },
+  cordWrap: { category: 'grip', fits: isMelee, does: ['rate', 'effort'] },
+  dampedGrip: { category: 'grip', fits: isMelee, does: ['effort'] },
+  longGrip: { category: 'grip', fits: isBladed, does: ['reach', 'effort'] },
 
-  forwardWeight: { category: 'weight', fits: isMelee, effects: [['damage', 0.06, 0.12], ['push', 0.2, 0.4], ['effort', 0.2, 0.1]] },
-  balancedWeight: { category: 'weight', fits: isMelee, effects: [['critical', 0.08, 0.15], ['effort', -0.05, -0.1]] },
-  lightWeight: { category: 'weight', fits: isMelee, effects: [['rate', 0.06, 0.12], ['kg', -0.1, -0.2], ['push', -0.3, -0.15]] },
+  forwardWeight: { category: 'weight', fits: isMelee, does: ['damage', 'push', 'effort'] },
+  balancedWeight: { category: 'weight', fits: isMelee, does: ['critical', 'effort'] },
+  lightWeight: { category: 'weight', fits: isMelee, does: ['rate', 'kg', 'push'] },
 
-  rustproof: { category: 'finish', fits: isMelee, isWornOnly: true, effects: [['hits', 0.3, 0.6]] },
-  slickCoating: { category: 'finish', fits: isMelee, effects: [['rate', 0.06, 0.12]] },
-  killNotches: { category: 'finish', fits: isMelee, effects: [['moreXp', 0.2, 0.4]] },
+  rustproof: { category: 'finish', fits: isMelee, isWornOnly: true, does: ['hits'] },
+  slickCoating: { category: 'finish', fits: isMelee, does: ['rate'] },
+  killNotches: { category: 'finish', fits: isMelee, does: ['moreXp'] },
 
-  lanyard: { category: 'extra', fits: isMelee, effects: [['effort', -0.1, -0.2]] },
-  spikedGuard: { category: 'extra', fits: isMelee, effects: [['stunning', 0.1, 0.2], ['kg', 0.08, 0.04]] },
-} satisfies Record<string, Part>
-export type WeaponAffixId = keyof typeof PARTS
-export const WEAPON_AFFIX_IDS = Object.keys(PARTS) as WeaponAffixId[]
+  lanyard: { category: 'extra', fits: isMelee, does: ['effort'] },
+  spikedGuard: { category: 'extra', fits: isMelee, does: ['stunning', 'kg'] },
+} satisfies Record<string, Sort>
+export type WeaponAffixId = keyof typeof SORTS
+export const WEAPON_AFFIX_IDS = Object.keys(SORTS) as WeaponAffixId[]
+/** What makes a number less is never set to make it more, nor the other way round. */
+const boundsBy = (stat: StatId, first: number): Bounds => {
+  const { is } = STATS[stat]
+  return is === 'count' ? [0, 20, 'whole'] : is === 'chance' ? [0, 1] : first < 0 ? [-0.9, 0] : [0, 5]
+}
+const PARTS = Object.fromEntries(
+  WEAPON_AFFIX_IDS.map((id) => {
+    const { does, ...sort }: Sort = SORTS[id]
+    const preset = presetFor('affix', id)
+    const effects = does.map((stat): Effect => [stat, preset[stat], preset[`${stat}Best`]])
+    numbersAt(`affix-${id}`, Object.fromEntries(effects.flatMap((e) => [[e[0], [e, 1, ...boundsBy(e[0], e[1])] satisfies At], [`${e[0]}Best`, [e, 2, ...boundsBy(e[0], e[2])] satisfies At]])))
+    return [id, { ...sort, effects }]
+  }),
+) as Record<WeaponAffixId, Part>
 export const partOf = (id: WeaponAffixId): Part => PARTS[id]
 export const isWeaponAffix = (id: string): id is WeaponAffixId => Object.hasOwn(PARTS, id)
 
@@ -181,7 +198,8 @@ export const openTo = (kind: GearKind, g: Armed, q: Quality, kept: readonly { id
 export function effectsOn(g: Armed, id: WeaponAffixId, by: number): { stat: StatId; by: number }[] {
   const { effects } = partOf(id)
   const [, worst, best] = effects[0]
-  const at = (by - worst) / (best - worst)
+  // (One a weapon already has may lie outside of what its bounds are now.)
+  const at = best === worst ? 1 : Math.min(1, Math.max(0, (by - worst) / (best - worst)))
   // (How good it is, by fifths of its bounds: affixes.ts affixQuality.)
   const step = Math.min(SCOPE_STEPS, Math.floor((Math.round(at * SCOPE_SIZES) * SCOPE_STEPS) / SCOPE_SIZES) + 1)
   const more = id === 'scope' ? ((mostOf(gun(g)) - gun(g).range) * step) / SCOPE_STEPS / gun(g).range : by

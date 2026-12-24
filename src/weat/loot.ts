@@ -2,7 +2,7 @@
 // and how long it takes. A box is the same for everyone: emptied by one, it is empty for all until it fills again.
 
 import { gearOf, newStack, type GearKind, type Stack } from './gear'
-import { type Gun, gunDefaults, GUNS } from './guns'
+import { type Gun, gunDefaults } from './guns'
 import { numbers, numbersAt, presetOf } from './numbers'
 import { rollQuality } from './quality'
 import { pick } from './robots'
@@ -27,8 +27,8 @@ export const BOXES = {
   locker: box('locker', gunDefaults('locker')),
   evidence: box('evidence', gunDefaults('evidence')),
   // (A bank's: what was put away there for good, an heirloom now and then; and what its guards had. Never coins.)
-  deposit: box('deposit', { revolver: 1.5, garand: 0.3 }),
-  safe: box('safe', { pistol: 1.2 }),
+  deposit: box('deposit'),
+  safe: box('safe'),
   equipment: box('equipment', gunDefaults('equipment')),
   // (A car's, by the way: gone through by others before, more often than not. In a few there is an old gun, off the wall or out of the closet of a home.)
   trunk: box('trunk', gunDefaults('trunk')),
@@ -45,8 +45,8 @@ for (const kind of BOX_KINDS) {
     least: [box.finds, 0, 0, 10, 'whole'],
     most: [box.finds, 1, 0, 10, 'whole'],
     luck: [box, 'luck', 0, 10],
-    // (How often there is a gun in it is with all else of the guns: gunEdits.ts.)
-    ...Object.fromEntries(Object.keys(box.shares).flatMap((what) => (what in GUNS ? [] : [[what, [box.shares, what, 0, 100] as const]]))),
+    // (How often there is a gun in most is with all else of the guns: gunEdits.ts.)
+    ...Object.fromEntries(Object.keys(box.shares).flatMap((what) => (!(what in presetOf(`box-${kind}`)) ? [] : [[what, [box.shares, what, 0, 100] as const]]))),
   })
 }
 
@@ -59,11 +59,11 @@ const LEFT = [FOUND.least, FOUND.most]
 /** An old gun has been through a war, and many hands since: so much of it is left. */
 const OLD_LEFT = [FOUND.oldLeast, FOUND.oldMost]
 /** Of what is found by the piece, up to so many at once. */
-const MANY_MAX = 3
+const PIECES: [number, number] = [1, FOUND.many]
 const MANY: ReadonlySet<GearKind> = new Set<GearKind>(['bandage', 'painkiller', 'energyBar', 'jerky', 'water', 'soda'])
 /** Rounds, so many at once. */
 const ROUNDS: [number, number] = [FOUND.roundsLeast, FOUND.roundsMost]
-numbersAt('found', { least: [LEFT, 0, 0.01, 1], most: [LEFT, 1, 0.01, 1], oldLeast: [OLD_LEFT, 0, 0.01, 1], oldMost: [OLD_LEFT, 1, 0.01, 1], roundsLeast: [ROUNDS, 0, 1, 200, 'whole'], roundsMost: [ROUNDS, 1, 1, 200, 'whole'] })
+numbersAt('found', { many: [PIECES, 1, 1, 100, 'whole'], least: [LEFT, 0, 0.01, 1], most: [LEFT, 1, 0.01, 1], oldLeast: [OLD_LEFT, 0, 0.01, 1], oldMost: [OLD_LEFT, 1, 0.01, 1], roundsLeast: [ROUNDS, 0, 1, 200, 'whole'], roundsMost: [ROUNDS, 1, 1, 200, 'whole'] })
 
 const between = ([a, b]: readonly [number, number], rnd: () => number) => Math.min(a, b) + Math.floor(rnd() * (Math.abs(b - a) + 1))
 
@@ -73,7 +73,7 @@ export function lootOf(kind: BoxKind, now: number, rnd: () => number): Stack[] {
   const stacks: Stack[] = []
   for (let n = between(finds, rnd); n > 0; n--) {
     const what = pick(shares, rnd)
-    const stack = newStack(what, now, gearOf(what).is === 'ammo' ? between(ROUNDS, rnd) : MANY.has(what) ? between([1, MANY_MAX], rnd) : 1, rollQuality(luck, rnd))
+    const stack = newStack(what, now, gearOf(what).is === 'ammo' ? between(ROUNDS, rnd) : MANY.has(what) ? between(PIECES, rnd) : 1, rollQuality(luck, rnd))
     const gear = gearOf(what)
     const isOldGun = gear.is === 'gun' && !!(gear as Gun).isOld
     const [least, most] = isOldGun ? OLD_LEFT : LEFT

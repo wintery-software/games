@@ -98,22 +98,17 @@ const EYE_AT_ONCE_R = 45
 const EYE_COME_R = [38, 72] as const
 const EYE_EVERY_S = 0.4
 /** How far they see (m), by day and by night, in front of them; and hear: someone who walks, who runs, and a blow. */
-const SEE_R = [20, 13] as const
 const SEE_COS = -0.2
-const HEAR_WALK_R = 4.5
-const HEAR_RUN_R = 13
-const HEAR_BLOW_R = 9
+export const SENSES = numbers('senses', { day: [0, 100], night: [0, 100], walk: [0, 100], run: [0, 100], blow: [0, 100], keepS: [0, 600] })
 /** How often one looks about (s), and how long it keeps after someone it has lost. */
 const LOOK_EVERY_S = 0.4
-const KEEP_S = 9
 /** From raising its arms to the blow (s): time to step back; and how much farther than its reach one is still struck. */
-const WINDUP_S = { strike: 0.45, spray: 0.7, burst: 0.9, call: 0.8 }
+export const WINDUP = numbers('windup', { strike: [0, 5], spray: [0, 5], burst: [0, 5], call: [0, 5], callEveryS: [1, 600] })
 const LATE_REACH = 0.35
 const SPRAY_V = 11
 /** It sprays from so high (m). */
 const NOZZLE_Y = 1
 const SPRAY_R = 0.95
-const CALL_EVERY_S = 14
 /** One climbs so high (m), a crawler less, and drops so far. */
 const CLIMB = 1.01
 const CRAWL_CLIMB = 0.51
@@ -344,7 +339,7 @@ export class Horde {
       if (this.happens(w.rending)) z.bleeds = { s: STRIKES.bleedS, nextS: BLEED_EVERY_S, by: p.id, moreXp: w.moreXp }
       this.strike(z, damage, p.id, { moreXp: w.moreXp, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }), ...(isLeap && { isLeap }) })
     }
-    this.noise(p, HEAR_BLOW_R)
+    this.noise(p, SENSES.blow)
     return struck.length
   }
   /** A gun fired by someone at `p` toward `facing`, and up by `rise` for each metre, straying `stray` times as far as it does: where each of its pellets ends. `sight`: what stops it, where that is not all there is (sight.ts). `isInAir`: they have jumped, and are not down yet. */
@@ -605,14 +600,14 @@ export class Horde {
       const [dx, dz] = [p.x - z.x, p.z - z.z]
       const far = Math.hypot(dx, dz)
       if (far >= near || Math.abs(p.y - z.y) > 12) continue
-      const isHeard = p.isMoving && far < (p.isRunning ? HEAR_RUN_R : HEAR_WALK_R)
+      const isHeard = p.isMoving && far < (p.isRunning ? SENSES.run : SENSES.walk)
       const isBefore = z.prey === p.id || (dx * Math.sin(z.facing) + dz * Math.cos(z.facing)) / (far || 1) > SEE_COS
-      if (!isHeard && !(far < SEE_R[night ? 1 : 0] && isBefore && isOpen(grid, eyesOf(z), eyesOf(p)))) continue
+      if (!isHeard && !(far < SENSES[night ? 'night' : 'day'] && isBefore && isOpen(grid, eyesOf(z), eyesOf(p)))) continue
       best = p
       near = far
     }
     if (best) (z.prey = z.prey && z.prey !== best.id && near > 6 ? z.prey : best.id), (z.knownAt = this.time)
-    else if (z.prey && this.time - z.knownAt > KEEP_S) z.prey = null
+    else if (z.prey && this.time - z.knownAt > SENSES.keepS) z.prey = null
   }
 
   /** With no one to go for: from place to place, with rests, and by and by nearer to whoever is there, or lies there. */
@@ -694,8 +689,8 @@ export class Horde {
 
   private begin(z: Robot, what: NonNullable<Robot['blow']>['what'], p: Prey) {
     this.face(z, p.x - z.x, p.z - z.z)
-    z.blow = { at: this.time + WINDUP_S[what], what, to: p.id }
-    this.host.tell({ t: 'robotBlow', id: z.id, what, s: WINDUP_S[what] })
+    z.blow = { at: this.time + WINDUP[what], what, to: p.id }
+    this.host.tell({ t: 'robotBlow', id: z.id, what, s: WINDUP[what] })
     if (what === 'call') this.callOn(z, true)
   }
   /** Its siren, on or off. */
@@ -716,7 +711,7 @@ export class Horde {
       return this.die(z, null)
     }
     if (what === 'call') {
-      z.callAt = this.time + CALL_EVERY_S
+      z.callAt = this.time + WINDUP.callEveryS
       return p && this.noise({ ...p, x: z.x, z: z.z }, info.callR!)
     }
     if (!p) return

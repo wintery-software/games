@@ -2,9 +2,9 @@
 
 import { STRIKES } from '../affixes'
 import { POINTS_MAX } from '../attributes'
-import { HEALTH_MAX } from '../day'
+import { BOMB_BLAST_R, HEALTH_MAX } from '../day'
 import { EFFECTS, type EffectKind, effectOf } from '../effectKinds'
-import { GEAR_KINDS, gearOf, SPOILED, type Weapon, WEAPON_KINDS } from '../gear'
+import { FISTS, GEAR_KINDS, gearOf, SPOILED, type Weapon, WEAPON_KINDS } from '../gear'
 import { asideOf, type Gun, GUNS, type GunKind, leftAt, leftOnPlayers, mostOf, SHOT } from '../guns'
 import { BLAST, blastAt, gravesOf, varied } from '../harm'
 import { BLOWS, sweepAt } from '../horde'
@@ -16,8 +16,6 @@ import { type Fact, type GameFunction, HEALTH, over, share, until } from './kind
 import { effectWord, gearWord, pickOf, ROBOT_INPUT, robotWord, WEAPON_INPUT } from './words'
 
 const GUN_KINDS = Object.keys(GUNS) as GunKind[]
-/** (As far as an ordinary bomb of the workshop's goes.) */
-const BOMB_R = 2.7
 /** Where the numbers that only take health away, second by second, begin with a name. */
 const LOSING: readonly EffectKind[] = ['bleeding', 'hemorrhage', 'poison', 'infection']
 /** So much health is left a second later. */
@@ -195,16 +193,16 @@ export const COMBAT: readonly GameFunction[] = [
     params: { people: { name: '对玩家的中心伤害' }, robots: { name: '对智械的中心伤害' }, cars: { name: '对车辆的中心伤害' }, over: { name: '超出爆炸半径的范围', unit: '米' } },
     curves: [
       {
-        name: `距离与伤害（爆炸半径 ${BOMB_R} 米）`,
+        name: `距离与伤害（爆炸半径 ${BOMB_BLAST_R} 米）`,
         x: { name: '距离', unit: '米', from: 0, to: 8 },
         y: { name: '伤害' },
-        lines: () => [{ name: '玩家', of: (d) => BLAST.people * Math.max(0, blastAt(d, BOMB_R)) }, { name: '智械', of: (d) => BLAST.robots * Math.max(0, blastAt(d, BOMB_R)) }, { name: '车辆', of: (d) => BLAST.cars * Math.max(0, blastAt(d, BOMB_R)) }],
+        lines: () => [{ name: '玩家', of: (d) => BLAST.people * Math.max(0, blastAt(d, BOMB_BLAST_R)) }, { name: '智械', of: (d) => BLAST.robots * Math.max(0, blastAt(d, BOMB_BLAST_R)) }, { name: '车辆', of: (d) => BLAST.cars * Math.max(0, blastAt(d, BOMB_BLAST_R)) }],
       },
     ],
     trial: {
       inputs: [
         { key: 'd', name: '距离', unit: '米', first: 1.5, from: 0, to: 15, step: 0.1 },
-        { key: 'r', name: '爆炸半径', unit: '米', first: BOMB_R, from: 0.5, to: 10, step: 0.1 },
+        { key: 'r', name: '爆炸半径', unit: '米', first: BOMB_BLAST_R, from: 0.5, to: 10, step: 0.1 },
         { key: 'force', name: '威力', ...share, first: 1, from: 0.1, to: 2, step: 0.05 },
       ],
       facts: ({ d, r, force }) => {
@@ -363,12 +361,11 @@ export const COMBAT: readonly GameFunction[] = [
   },
 ]
 
-/** The weapons one swings, each its own numbers. */
-export const WEAPONS: readonly GameFunction[] = WEAPON_KINDS.map((kind) => {
-  const now = () => gearOf(kind) as Weapon
+/** A weapon one swings, with its own numbers; and the fists, which weigh nothing and never wear out. */
+function swung(id: string, name: string, now: () => Weapon): GameFunction {
   return {
-    id: `weapon-${kind}`,
-    name: gearWord(kind),
+    id,
+    name,
     group: 'weapons',
     formula: ['[单次伤害] = {damage} × (1 + [力量加成]) × [伤害浮动]', '[跳劈伤害] = [单次伤害] × (1 + {leap})', '[每秒伤害] = [单次伤害] ÷ {everyS}'],
     params: {
@@ -378,8 +375,7 @@ export const WEAPONS: readonly GameFunction[] = WEAPON_KINDS.map((kind) => {
       arcDeg: { name: '攻击角度', unit: '度' },
       most: { name: '最多命中目标数', unit: '个' },
       push: { name: '击退', unit: '米' },
-      kg: { name: '重量', unit: '千克' },
-      hits: { name: '耐久度', unit: '次' },
+      ...(now().hits < Infinity && { kg: { name: '重量', unit: '千克' }, hits: { name: '耐久度', unit: '次' } }),
     },
     curves: [{ name: '时间与累计伤害', isStepped: true, x: { name: '时间', unit: '秒', from: 0, to: 10 }, y: { name: '累计伤害' }, lines: () => [{ name: '累计伤害', of: (s) => (Math.floor(s / now().everyS + 1e-9) + 1) * now().damage }] }],
     trial: {
@@ -411,5 +407,6 @@ export const WEAPONS: readonly GameFunction[] = WEAPON_KINDS.map((kind) => {
         },
       },
     },
-  } satisfies GameFunction
-})
+  }
+}
+export const WEAPONS: readonly GameFunction[] = [swung('fists', '徒手', () => FISTS), ...WEAPON_KINDS.map((kind) => swung(`weapon-${kind}`, gearWord(kind), () => gearOf(kind) as Weapon))]

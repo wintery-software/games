@@ -2,7 +2,7 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { xpAt } from '@/weat/attributes'
 import { cityOf } from '@/weat/cities'
-import { HEALTH_MAX, PROOF_S } from '@/weat/day'
+import { ARRIVAL, HEALTH_MAX } from '@/weat/day'
 import { isProof } from '@/weat/effectKinds'
 import { type Here, World } from '@/weat/game'
 import { GEAR, newStack, type GearKind } from '@/weat/gear'
@@ -206,7 +206,7 @@ describe('up again after a fall', () => {
     w.hear('b', { t: 'here' })
     expect(b.isDown).toBe(false)
     expect(near(b)).toBeLessThan(2)
-    expect(b.effects.proof).toBeCloseTo(PROOF_S, 1)
+    expect(b.effects.proof).toBeCloseTo(ARRIVAL.proofS, 1)
   })
   test('what goes on where they fell goes on for them to see it, though no one else is there; not once they are up or gone', () => {
     const alone = (then: (w: World) => void) => {
@@ -226,7 +226,7 @@ describe('up again after a fall', () => {
   })
   test('nothing hurts one for 5 seconds, then all does', () => {
     const { w, b, beside } = risen()
-    expect(PROOF_S).toBe(5)
+    expect(ARRIVAL.proofS).toBe(5)
     swing(w, 'a')
     w.horde.add('humanoid', X, b.y, Z + 2)
     run(w, 4.5)

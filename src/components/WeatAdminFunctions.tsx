@@ -10,14 +10,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Slider } from '@/components/ui/slider'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BarsChart, CurveChart, Spark } from '@/components/WeatAdminFunctionChart'
 import { type Edit, editOfAll, editOfValue } from '@/components/WeatAdminDraft'
 import { FunctionTry } from '@/components/WeatAdminFunctionTry'
 import { Changed, Part } from '@/components/WeatAdminParts'
 import { type Kept, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
-import { functionOf, FUNCTIONS, GROUP_NAMES } from '@/weat/functions'
-import { type GameFunction, type GroupId, type Param, textOf, toldOf } from '@/weat/functions/kinds'
-import { boundsOf, firstOf, mayBe, type NumberEdits, numberEditsOf, numberKeys } from '@/weat/numbers'
+import { functionOf, FUNCTIONS, GROUP_NAMES, KINDS_SHOWN } from '@/weat/functions'
+import { type GameFunction, type Param, textOf, toldOf } from '@/weat/functions/kinds'
+import { boundsOf, firstOf, mayBe, type NumberEdits, numberEditsOf, numberKeys, setNumbers } from '@/weat/numbers'
 
 // The functions the game goes by, on Weat's admin page (WeatAdmin.tsx): each is written out, drawn, and tried, with the
 // numbers it goes by now and with those of the draft, by calling the game's own (weat/functions/). Only its numbers may be
@@ -54,10 +55,12 @@ export function WeatAdminFunctions({ kept, onStale, at }: { kept: Kept<NumberEdi
   useAskBeforeLeaving({ isLeft: !isKept })
   const save = async () => {
     setIsBusy(true)
-    if (await keep(draft)) setBase(draft)
+    if (await keep(draft)) setBase(draft), setNumbers(draft)
     setIsBusy(false)
   }
   const shown = functionOf(at)
+  /** Which of them are listed: at first, those the one that is open is among. */
+  const [listed, setListed] = useState(() => (KINDS_SHOWN.find((k) => shown && k.groups.includes(shown.group)) ?? KINDS_SHOWN[0]).id)
   return (
     <div className="@container flex flex-col gap-4 lg:gap-6">
       <PageActions>
@@ -78,7 +81,7 @@ export function WeatAdminFunctions({ kept, onStale, at }: { kept: Kept<NumberEdi
         )}
       </PageActions>
       <TroubleNote {...{ trouble, onStale }} />
-      {shown ? <OneFunction key={shown.id} f={shown} {...{ base, draft }} onNumber={(key, v) => setDraft((d) => withNumber(d, shown.id, key, v))} onReset={() => setDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => id !== shown.id)))} /> : <AllFunctions {...{ base, draft }} />}
+      {shown ? <OneFunction key={shown.id} f={shown} {...{ base, draft }} onNumber={(key, v) => setDraft((d) => withNumber(d, shown.id, key, v))} onReset={() => setDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => id !== shown.id)))} /> : <AllFunctions {...{ base, draft }} {...{ listed, setListed }} />}
     </div>
   )
 }
@@ -94,10 +97,22 @@ const Pages = ({ pages }: { pages: NonNullable<GameFunction['pages']> }) => (
   </div>
 )
 
-function AllFunctions({ base, draft }: { base: NumberEdits; draft: NumberEdits }) {
+function AllFunctions({ base, draft, listed, setListed }: { base: NumberEdits; draft: NumberEdits; listed: string; setListed: (id: string) => void }) {
+  const editIn = (groups: readonly GameFunction['group'][]) => editOfAll(FUNCTIONS.filter((f) => groups.includes(f.group)).map((f) => editOfFunction(base, draft, f.id)))
+  const { groups } = KINDS_SHOWN.find((k) => k.id === listed)!
   return (
     <>
-      {(Object.keys(GROUP_NAMES) as GroupId[]).map((group) => (
+      <Tabs value={listed} onValueChange={(to) => setListed(to as string)}>
+        <TabsList aria-label="分类">
+          {KINDS_SHOWN.map((k) => (
+            <TabsTrigger key={k.id} value={k.id} className="px-3">
+              {k.name}
+              <Changed edit={editIn(k.groups)} />
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      {groups.map((group) => (
         <section key={group} className="flex flex-col gap-3">
           <h2 className="font-medium">{GROUP_NAMES[group]}</h2>
           <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @4xl:grid-cols-4 @6xl:grid-cols-5">
@@ -110,17 +125,23 @@ function AllFunctions({ base, draft }: { base: NumberEdits; draft: NumberEdits }
                       <Changed edit={editOfFunction(base, draft, f.id)} />
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="mt-auto">{(f.curves ?? f.bars) && <Spark curve={f.curves?.[0]} bars={f.bars?.[0]} numbers={draft} />}</CardContent>
+                  {(f.curves ?? f.bars) && (
+                    <CardContent className="mt-auto">
+                      <Spark curve={f.curves?.[0]} bars={f.bars?.[0]} numbers={draft} />
+                    </CardContent>
+                  )}
                 </Card>
               </button>
             ))}
           </div>
         </section>
       ))}
-      <section className="flex flex-col gap-3">
-        <h2 className="font-medium">其他设置页面</h2>
-        <Pages pages={ELSEWHERE} />
-      </section>
+      {listed === KINDS_SHOWN[0].id && (
+        <section className="flex flex-col gap-3">
+          <h2 className="font-medium">其他设置页面</h2>
+          <Pages pages={ELSEWHERE} />
+        </section>
+      )}
     </>
   )
 }

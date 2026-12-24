@@ -17,12 +17,12 @@ import type { Server } from './bust'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
 import type { As, Look } from './look'
-import { isIdle, LOADED_PACE, nextOf } from './work'
+import { isIdle, WORK, nextOf } from './work'
 import type { Camera } from '../shared/settings'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, News, Own, PlayerInfo, Profile, PutOut, RestsOn, TabletInfo, ToWorld, Uses, RobotInfoNow } from './net'
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
-import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
+import { ARRIVAL, OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { doingsOf, offeredOf, type Doing } from './doings'
 import { type Clearing, Edge } from './edge'
 import { giverOf, isDue } from './errands'
@@ -37,7 +37,7 @@ import { lengthOf, voiceOf, type Mood } from './mutter'
 import { isInBase } from './allianceBase'
 import { isStaff, isTied } from './staffModel'
 import { Navigation, type Leading, type Word } from './navigation'
-import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, placeFor, stackOf, SWING, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
+import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, placeFor, stackOf, SWING, swingCost, CONSUMING, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { BULLET_ICON } from './bulletIcon'
@@ -50,7 +50,7 @@ import { isOpenAt } from './hours'
 import { givenName, setShopNames, type ShopNames } from './shopNames'
 import { type GunEdits, setGunEdits } from './gunEdits'
 import { type NumberEdits, setNumbers } from './numbers'
-import { mostAside, type Gun, type GunKind, MUZZLE_V } from './guns'
+import { mostAside, type Gun, type GunKind, GUNS } from './guns'
 import { CUES, heardAt, LEAVE_S, OPENING_SOUNDS, tracksAt } from './opening'
 import { OpeningScene } from './openingScene'
 import { dropSound, holdSound, isHeavyBlow, restSound, shownSound, storeSound, wearSound } from './doneSounds'
@@ -1668,7 +1668,7 @@ export class Play {
     else if (n.t === 'rose') {
       const p = this.players.get(n.id)
       if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p), (p.wornNext = null)
-      if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z }), this.shineOver(p, n)
+      if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: ARRIVAL.proofS, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z }), this.shineOver(p, n)
       else if (this.me?.id === n.id) {
         // (For the first time, their loading screen has just gone, and they may be on their way.)
         if (n.isFirst) this.shineOver(this.me, this.me)
@@ -3974,7 +3974,7 @@ export class Play {
     if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, climbOf(g))
     // (Held against a wall, its muzzle is no farther out than that.)
     const out = Math.min(muzzleOf(n.kind, g.isLong), ...n.ends.map(([x, , z]) => Math.hypot(x - p.x, z - p.z)))
-    this.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends, MUZZLE_V[n.kind])
+    this.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends, GUNS[n.kind].muzzleV)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z, 1, n.id)
     const sounds = GUN_SOUNDS[n.kind]
     const due = firedOf(sounds, g.everyS, actLong).map((d) => ({ ...d, at: this.time + d.at }))
@@ -5114,8 +5114,8 @@ export class Play {
   private get slowing(): Part[] {
     const { me, own } = this
     return [
-      ...(own.isLoaded ? [[CRATE, LOADED_PACE - 1] as const] : []),
-      ...(me && this.usedBy(me.id) ? [[USING, USING_PACE - 1] as const] : []),
+      ...(own.isLoaded ? [[CRATE, WORK.pace - 1] as const] : []),
+      ...(me && this.usedBy(me.id) ? [[USING, CONSUMING.pace - 1] as const] : []),
       ...(me && this.isBeset(me) ? [['weat.fact.beset', HELD_K - 1] as const] : []),
     ]
   }
