@@ -99,7 +99,7 @@ describe('searching', () => {
     expect(p.pack.filter(Boolean).length).toBeGreaterThan(1)
     const { until } = act() as Extract<SearchShown, { is: 'empty' }>
     expect(found).toMatchObject({ isLeft: false, until })
-    expect(until).toBeGreaterThanOrEqual(host.now + REFILL_MS[0])
+    expect(until).toBeGreaterThanOrEqual(host.now + refillMs(() => 0))
     expect(act().is).toBe('empty')
     host.now += refillMs(() => 1)
     expect(act().is).toBe('begun')
