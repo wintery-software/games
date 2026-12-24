@@ -2,7 +2,7 @@
 // It is never drawn in the game. Its pictures, from its side, from above, from before and from behind, are what the
 // game's cars are painted with (carSkin.ts, scripts/weat-car-skins.mjs); those have hardly any shapes (carBody.ts).
 
-import { ARCH_R, INSIDE, type Lines, linesOf, mirrored, seats, SILL_Y, STEEL, TRIM, WHEEL_R } from './carBody'
+import { archOf, INSIDE, type Lines, linesOf, mirrored, seats, SILL_Y, STEEL, TRIM, wheelOf } from './carBody'
 import type { CarDesign, Patch } from './carDesigns'
 import { along, type Corner, type Flat, mixed, CarMaker } from './carShapes'
 import { AXLE, sizeOf } from './cars'
@@ -88,14 +88,22 @@ function glaze(m: CarMaker, { edge, on, out }: Pane, gone: number) {
 /** One of its wheels, its tyre on it or gone, about the middle of the ground. */
 export function fineWheel(b: Builder, d: CarDesign, isBare: boolean, isBurnt: boolean) {
   const m = new CarMaker(b)
-  const [s, y, z, out, n] = [1, WHEEL_R, 0, 0.21, 28]
-  const metal = isBurnt ? '#5b524b' : ALLOY
+  const r = wheelOf(d)
+  const [s, y, z, out, n] = [1, r, 0, 0.21, 28]
+  const lip = r - 0.098
+  const metal = isBurnt ? '#5b524b' : (d.alloy ?? ALLOY)
   if (isBare) {
     m.turned(isBurnt ? '#4a413b' : '#74797d', s, 0.215, z, [[out - 0.03, 0.215], [out - 0.03, 0.18]], n)
     m.turned(DARK, s, 0.215, z, [[out - 0.05, 0.19], [out - 0.06, 0]], n)
     return m.turned(STEEL, s, 0.215, z, [[out - 0.045, 0.07], [out - 0.045, 0]], 12)
   }
-  m.turned(RUBBER, s, y, z, [[out - 0.21, WHEEL_R - 0.02], [out - 0.18, WHEEL_R], [out - 0.03, WHEEL_R], [out, WHEEL_R - 0.03], [out, 0.232]], n)
+  m.turned(RUBBER, s, y, z, [[out - 0.21, r - 0.02], [out - 0.18, r], [out - 0.03, r], [out, r - 0.03], [out, lip]], n)
+  if (d.hasLids) {
+    m.turned(metal, s, y, z, [[out + 0.002, r - 0.045], [out + 0.002, 0]], n)
+    m.turned(DARK, s, y, z, [[out + 0.004, r - 0.062], [out + 0.004, r - 0.07]], n)
+    m.turned(DARK, s, y, z, [[out + 0.004, 0.185], [out + 0.004, 0.177]], n)
+    return m.turned(DARK, s, y, z, [[out + 0.004, 0.03], [out + 0.004, 0]], 10)
+  }
   m.turned(metal, s, y, z, [[out + 0.002, 0.236], [out + 0.002, 0.208], [out - 0.05, 0.2]], n)
   m.turned(DARK, s, y, z, [[out - 0.05, 0.215], [out - 0.05, 0]], n)
   m.turned(STEEL, s, y, z, [[out - 0.045, 0.15], [out - 0.045, 0.06]], 10)
@@ -136,6 +144,7 @@ export function fineCar(b: Builder, d: CarDesign, paint: string, state: SkinStat
   // ── Its sides, from the middle of its nose to the middle of its tail ──
   const heights = [0, 0.06, 0.12, 0.21, 0.3, 0.41, 0.52, 0.6, 0.66, 0.72, 0.78, 0.83, 0.88, 0.96, 1]
   type Station = { u: number; low: number }
+  const [ARCH_R, WHEEL_R] = [archOf(d), wheelOf(d)]
   const arch = (z: number): Station[] => [{ u: l.at(z + ARCH_R), low: SILL_Y }, ...Array.from({ length: 13 }, (_, i) => ({ u: l.at(z + Math.cos((i / 12) * Math.PI) * ARCH_R), low: WHEEL_R + Math.sin((i / 12) * Math.PI) * ARCH_R })), { u: l.at(z - ARCH_R), low: SILL_Y }]
   const isFree = (u: number) => [AXLE, -AXLE].every((z) => u < l.at(z + ARCH_R) - 0.03 || u > l.at(z - ARCH_R) + 0.03)
   const cuts = doorsAt.flat().map(l.at)
@@ -149,7 +158,7 @@ export function fineCar(b: Builder, d: CarDesign, paint: string, state: SkinStat
   }
   for (const s of [1, -1]) {
     m.sheet(c, heights.map((h) => stations.map(({ u, low }) => mirrored(l.on(u, Math.max(low, mixed(SILL_Y, l.top(u), h))), s))), middle, (row, i) => isOpen && ((row > 1 && isDoor(i)) || (d.isHatch && row > 1 && stations[i].u >= lidU - 1e-6)))
-    if (!isBurnt && !isOpen)
+    if (!isBurnt && !isOpen && d.handle !== 'none')
       for (const [, z1] of doorsAt) {
         // Its handles.
         const u = l.at(z1 + 0.17)
@@ -161,7 +170,7 @@ export function fineCar(b: Builder, d: CarDesign, paint: string, state: SkinStat
         patch(m, l, trim, { u: [u - 0.08, u + 0.08], low: [d.handleY - 0.03, d.handleY - 0.022], high: [d.handleY, d.handleY + 0.008] }, 0.004, [s])
       }
     // The dark behind its wheels.
-    for (const z of [AXLE, -AXLE]) m.quad(DARK, [s * (half - 0.27), 0.2, z - 0.42], [s * (half - 0.27), 0.76, z - 0.42], [s * (half - 0.27), 0.76, z + 0.42], [s * (half - 0.27), 0.2, z + 0.42], [s, 0, 0])
+    for (const z of [AXLE, -AXLE]) m.quad(DARK, [s * (half - 0.27), 0.2, z - 0.42], [s * (half - 0.27), WHEEL_R + 0.43, z - 0.42], [s * (half - 0.27), WHEEL_R + 0.43, z + 0.42], [s * (half - 0.27), 0.2, z + 0.42], [s, 0, 0])
   }
 
   // ── What is over them, from one side to the other: the hood, and the trunk ──
@@ -210,12 +219,14 @@ export function fineCar(b: Builder, d: CarDesign, paint: string, state: SkinStat
   }
   /** The front window, or the back one: between two of the corners of its side. */
   const slant = (foot: Flat, head: Flat, isFront: boolean) => {
+    const isShut = !!d.isCab && !isFront
     const on = ([x, k]: Flat, off = 0): Corner => [x, mixed(foot[1], head[1], k) + off * 0.7, mixed(foot[0], head[0], k) + (isFront ? off : -off) * 0.7]
     const out: Corner = [0, 0.5, isFront ? 1 : -1]
     const at = (x: number, k: number, inset: number): Flat => [x * (wide(mixed(foot[1], head[1], k)) - inset), k]
     const loop = (k0: number, k1: number, inset: number) => [at(-1, k0, inset), at(1, k0, inset), at(1, k1, inset), at(-1, k1, inset)]
     const edge = loop(0.05, 0.94, 0.065)
-    m.piece(c, loop(-0.08, 1, 0), on, out, [edge])
+    m.piece(c, loop(-0.08, 1, 0), on, out, isShut ? [] : [edge])
+    if (isShut) return on
     // (A roof of glass goes on from it without a frame.)
     if (d.isGlassRoof && !isBurnt) m.piece(GLASS, loop(0.9, 1, 0.065), (p) => on(p, 0.002), out)
     glaze(m, { edge, on, out }, gone)
@@ -253,11 +264,11 @@ export function fineCar(b: Builder, d: CarDesign, paint: string, state: SkinStat
     const at = (x: number, yy: number): Corner => [x, yy, l.on(s > 0 ? 0 : l.end, yy, 0.022)[2]]
     m.quad(PLATE, at(-0.16, y), at(0.16, y), at(0.16, y + up), at(-0.16, y + up), [0, 0, s])
   }
-  plate(0.4, 0.1, 1)
+  if (!d.isCab) plate(0.4, 0.1, 1)
   if (isOpen) return
   plate(d.plateY, 0.12, -1)
   // The gaps of its doors.
   const gap = (z: number) => patch(m, l, DARK, { u: [l.at(z) - 0.014, l.at(z) + 0.014], low: [0.31, 0.31], high: [waist(z) - 0.01, waist(z) - 0.01] }, 0.005)
-  for (const z of [doorsAt[0][0], doorsAt[0][1], doorsAt[1][1]]) gap(z)
-  patch(m, l, DARK, { u: [l.at(doorsAt[0][0]), l.at(doorsAt[1][1])], low: [0.295, 0.295], high: [0.32, 0.32] }, 0.005)
+  for (const z of new Set(doorsAt.flat())) gap(z)
+  patch(m, l, DARK, { u: [l.at(doorsAt[0][0]), l.at(doorsAt.at(-1)![1])], low: [0.295, 0.295], high: [0.32, 0.32] }, 0.005)
 }

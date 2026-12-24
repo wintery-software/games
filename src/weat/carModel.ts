@@ -8,7 +8,7 @@ import type * as T from 'three'
 import { carLamps } from './carBody'
 import { designOf } from './carDesigns'
 import { CAR_HEALTH, paneOf, PANES, SEAT, type CarHarm } from './carHarm'
-import { BODIES, isTallCar, sizeOf } from './cars'
+import { BODIES } from './cars'
 import { Builder, car, genderOf, tonesOf } from './model'
 import { wreck, type Harm } from './wreckModel'
 
@@ -81,24 +81,14 @@ function sit(b: Builder, id: string, isDead: boolean, gender = genderOf(id)) {
 function build(look: number, id = 0, harm: CarHarm | null = null): CarParts {
   const [body, lamps, brakes] = [new Builder(look + 11), new Builder(1), new Builder(1)]
   const kind = look % BODIES
-  const isTall = isTallCar(kind)
   const h = harm && harmOf(id, harm)
   const design = designOf(kind)
-  const glass = design && harm?.driver === 'player' && !harm.isWreck ? new Builder(1) : null
+  const glass = harm?.driver === 'player' && !harm.isWreck ? new Builder(1) : null
   if (h) wreck(body, kind, h, glass)
   else car(body, kind)
   if (harm && harm.driver !== 'out' && !harm.isWreck) sit(body, harm.who ?? `driver ${id}`, harm.driver === 'dead', harm.gender)
-  if (!harm?.isWreck) load(body, Math.floor(look / BODIES), ...(design?.loadAt ?? ([isTall ? 1.69 : 1.41, isTall ? -0.75 : -0.5] as const)))
-  // (Just over the unlit ones it is drawn with; pushed in with its ends.)
-  const end = sizeOf(kind).l / 2 + 0.03
-  const [front, back] = [(h?.front ?? 0) * 0.75, (h?.back ?? 0) * 0.65]
-  if (design && !harm?.isWreck) carLamps(design, h ?? {}, !!glass, lamps, brakes)
-  else if (!harm?.isWreck)
-    for (const s of [-1, 1]) {
-      if (s < 0 || front < 0.25) lamps.part('box', '#fff3d0', s * 0.66, 0.615, end - front, 0.36, 0.12, 0.03, 0, 0, 0, 2.2, 0)
-      lamps.part('box', '#c01c14', s * 0.68, 0.66, back - end, 0.34, 0.1, 0.03, 0, 0, 0, 0.9, 0)
-      brakes.part('box', '#ff2a1c', s * 0.68, 0.66, back - end - 0.01, 0.38, 0.15, 0.03, 0, 0, 0, 2.4, 0)
-    }
+  if (!harm?.isWreck) load(body, Math.floor(look / BODIES), ...design.loadAt)
+  if (!harm?.isWreck) carLamps(design, h ?? {}, !!glass, lamps, brakes)
   return { body: body.geometry(), lamps: lamps.geometry(), brakes: brakes.geometry(), glass: glass && glass.count ? glass.geometry() : null }
 }
 /** One that has been harmed: its own, no other's. */
