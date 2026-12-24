@@ -4,7 +4,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, expect, test } from 'vitest'
 
-import { drive, DRIVE_V, type Driven } from '@/weat/driving'
+import { drive, DRIVE, type Driven } from '@/weat/driving'
 import { FENCE_LINES } from '@/weat/allianceBase'
 import { isOldFence, stretchesAlong } from '@/weat/fences'
 import FENCES from '@/weat/fences.json'
@@ -83,7 +83,7 @@ test('a car at its fastest is stopped by one, at any slant', () => {
   }, solidsOf({ isFine: () => false, standsOf: (c: number) => stretchesAlong('railing', [[20, 60], [100, 60]], () => ({ y: 1, under: [60, 0, 60] })).filter((s) => chunkOf(s.x, s.z) === c) } as never))
   for (let off = 0; off <= 1.2; off += 0.2) {
     const facing = off
-    const c: Driven = { x: 60 - Math.sin(facing) * 12, y: 1, z: 60 - Math.cos(facing) * 12, facing, tilt: 0, v: DRIVE_V, steer: 0 }
+    const c: Driven = { x: 60 - Math.sin(facing) * 12, y: 1, z: 60 - Math.cos(facing) * 12, facing, tilt: 0, v: DRIVE.v, steer: 0 }
     for (let t = 0; t < 3; t += 0.05) drive(c, 0, { gas: 1, steer: 0, isBraking: false }, 1, 0.05, flat, [])
     expect(c.z, `${off}`).toBeLessThan(60)
   }

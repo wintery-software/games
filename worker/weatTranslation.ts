@@ -9,9 +9,11 @@ import * as z from 'zod'
 import { LOCALES } from '../src/i18n/locales'
 import { type EditedTips, isTip, OTHER_LOCALES, PAGE_TIPS, readTips, type Said, SAID, TIP_MAX } from '../src/weat/tips'
 import type { Run } from '../src/weat/translation'
+import { type Act, audited, systemAct } from './audit'
 
 export interface TranslationEnv {
   DB: D1Database
+  ASSETS?: Fetcher
   /** The key of the Claude API: on a local server only (.env.local). None: nothing is translated. */
   ANTHROPIC_API_KEY?: string
   /** Another address for it, for the tests. */
@@ -113,8 +115,8 @@ export const tipsNow = async (db: D1Database) => {
 }
 
 /** Forgets the translations of lines no longer there, or no longer synced. */
-export const forget = (db: D1Database) =>
-  db.prepare("DELETE FROM weat_translations WHERE text NOT IN (SELECT s.value ->> 'text' FROM weat_tips, json_each(weat_tips.tips, '$.source') s WHERE s.value ->> 'isSynced')").run()
+export const forget = (db: D1Database, act: Act) =>
+  audited(db, act, [db.prepare("DELETE FROM weat_translations WHERE text NOT IN (SELECT s.value ->> 'text' FROM weat_tips, json_each(weat_tips.tips, '$.source') s WHERE s.value ->> 'isSynced')")])
 
 /** Translates all that wait. */
 export async function translate(env: TranslationEnv): Promise<Run> {
@@ -122,17 +124,17 @@ export async function translate(env: TranslationEnv): Promise<Run> {
   if (!texts.length) return { at: Date.now(), done: 0, failed: 0, trouble: null }
   if (!env.ANTHROPIC_API_KEY) return { at: Date.now(), done: 0, failed: texts.length, trouble: '未配置 Claude API 密钥' }
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined })
+  const act = await systemAct(env, 'schedule', '翻译新增的提示文案')
   const run = { done: 0, failed: 0, trouble: null as string | null }
   for (let i = 0; i < texts.length; i += ASKED_MOST) {
     const outcomes = await ask(client, texts.slice(i, i + ASKED_MOST))
     // (One taken out while it was being translated goes with the next edit.)
-    await env.DB.prepare(
+    const kept = env.DB.prepare(
       `INSERT INTO weat_translations (text, said, trouble, at)
        SELECT value ->> 'text', value ->> 'said', value ->> 'trouble', ?1 FROM json_each(?2) WHERE true
        ON CONFLICT (text) DO UPDATE SET said = excluded.said, trouble = excluded.trouble, at = excluded.at`,
-    )
-      .bind(Date.now(), JSON.stringify(outcomes.map((o) => ({ ...o, said: o.said && JSON.stringify(o.said) }))))
-      .run()
+    ).bind(Date.now(), JSON.stringify(outcomes.map((o) => ({ ...o, said: o.said && JSON.stringify(o.said) }))))
+    await audited(env.DB, act, [kept])
     const failed = outcomes.filter((o) => o.trouble)
     run.done += outcomes.length - failed.length
     run.failed += failed.length

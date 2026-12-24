@@ -1,8 +1,7 @@
 // How all of Weat's screen looks: one style, for every part of it.
 //
-// Shapes. All of it is in squares of 2 px, as the world is, and nothing is rounded; the letters are not (the user's choice,
-// 2026-12-23). Each shape is drawn once, in styles/pixel.css, and the kit gives its controls theirs (look.ts, `pixel`):
-// what is opened, a panel, has corners of three steps; a button is a block, lit above and dark below, that goes down as
+// Shapes. All of it is in squares of 2 px, as the world is, and nothing is rounded, nor are the letters (Text, below).
+// Each shape is drawn once, in styles/pixel.css, and the kit gives its controls theirs (look.ts, `pixel`): what is opened, a panel, has corners of three steps; a button is a block, lit above and dark below, that goes down as
 // it is pressed; a place for a thing is a hollow in a tray; a bar is a trough. What a screen draws by itself takes
 // them from here: GROUND, LABEL, BLOCK, BAR. Round, and in squares too (components/Disc.tsx), is only what turns: the
 // small map, the stick, and the ring round what takes its time (ring.ts).
@@ -19,8 +18,12 @@
 // holds scrolls.
 // Words. Short, each saying one thing: no comma where the words can do without one, and no full stop after a line.
 // To close: in a panel DialogHead's X, bare, with no ring; over a map, a button as the others there.
-// Text. One face, its numbers `tabular-nums`; one of the sizes below. Buttons in a panel are words alone; over the
-// world, an icon alone. An icon is asked for by its Hugeicon (components/Icon.tsx) and drawn in squares, as large as its
+// Text. One face, in squares (the user's choice, 2026-12-24; styles/pixelText.css), its numbers `tabular-nums`; one of the
+// sizes below, which come out on the page as near to it as whole pixels of the screen allow: a size of one's own, or a
+// `scale`, blurs it. It has one weight: what stands out does so by its colour or its size, never by being bold. Words over the
+// world have an outline (`pixel-outline`), never a stroke. A sign the font lacks is said with another, `-` and `>`
+// (test/pixelText.test.ts), and what is moved by script is put on `wholePixel`s (shared/pixelText.ts).
+// Buttons in a panel are words alone; over the world, an icon alone. An icon is asked for by its Hugeicon (components/Icon.tsx) and drawn in squares, as large as its
 // picture is (components/weatIcons.ts): no size is set. As few words as will do.
 // Colour. Every colour is a variable of styles/colours.css or shadcn's, named by what it means; none is written out, nor
 // Tailwind's own by its shade, in a class, a style or a canvas (the user's rule, 2026-12-23; test/interfaceColours.test.ts):
@@ -40,7 +43,7 @@ export const LABEL = `${GROUND} px-2 py-1 text-[13px] leading-4 font-medium whit
 export const CORNER = 'landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-phone:text-[11px] landscape-phone:leading-4'
 
 /** Words with no ground, over the world: a line of the ground's colour round each letter. */
-export const OVER = 'text-popover-foreground [-webkit-text-stroke:3px_var(--popover)] [paint-order:stroke_fill]'
+export const OVER = 'text-popover-foreground pixel-outline [--outline:var(--popover)]'
 /** The same over a picture that may be light under them, darkened: a soft edge. */
 export const EDGED = '[--edge:color-mix(in_oklab,var(--scrim)_80%,transparent)] [text-shadow:0_0_2px_var(--edge),0_1px_10px_var(--edge)]'
 /** A number that something makes better, or worse. */
@@ -54,6 +57,12 @@ export const FULL = 'pixel-fill'
 export const BARE_BAR = 'overflow-hidden bg-foreground/15'
 /** The key that does a thing, after its name. */
 export const KEY = 'bg-current/15 px-1 text-[11px] leading-4 font-semibold'
+
+/** What there is to do with a thing, after its name; and what there is not, now. */
+export const OFFER = 'ml-1.5 text-highlight'
+export const NO_OFFER = 'ml-1.5 text-muted-foreground'
+/** Something small, found by a finger 8 px round it too. */
+export const REACH = "pointer-coarse:before:absolute pointer-coarse:before:-inset-2 pointer-coarse:before:content-['']"
 
 /** A value in words, and the words round one. */
 export const VALUE = 'text-foreground'

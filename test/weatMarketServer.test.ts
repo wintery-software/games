@@ -5,11 +5,12 @@ import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FOLLOWED, type MarketRow, SERIES } from '@/weat/market'
+import { systemAct } from '../worker/audit'
 import type { User } from '../worker/auth'
 import { SYSTEM_ID } from '../worker/system'
 import { changeEconomy, economyKept } from '../worker/weatEconomy'
 import { handleWeatMarket } from '../worker/weatMarket'
-import { d1, migrated } from './d1'
+import { auditOf, d1, migrated, WHY } from './d1'
 import { ECONOMY } from './weatEconomy'
 
 type Env = Parameters<typeof handleWeatMarket>[1]
@@ -40,13 +41,13 @@ beforeEach(() => {
 })
 afterEach(() => void vi.unstubAllGlobals())
 const call = async (by: User | typeof SYSTEM_ID, act?: unknown) => {
-  const r = (await handleWeatMarket(new Request('http://x/api/weat/market', act ? { method: 'POST', body: JSON.stringify(act) } : {}), env, by))!
+  const r = (await handleWeatMarket(new Request('http://x/api/weat/market', act ? { method: 'POST', headers: WHY, body: JSON.stringify(act) } : {}), env, by))!
   return { status: r.status, json: (await r.json()) as { rows: MarketRow[]; changed: number; waiting: number } }
 }
 const read = async () => (await call(SYSTEM_ID, { act: 'read' })).json
 const row = async (item: string) => (await call(winter)).json.rows.find((r) => r.item === item)!
 const price = async (item: string) => (await economyKept(env.DB))[''][item]
-const log = () => sqlite.prepare('SELECT user_id, task, detail FROM admin_log').all().map((r) => ({ ...r }))
+const prices = () => sqlite.prepare("SELECT actor, source, reason, attribute, before, after FROM audit_log WHERE type = 'economy' AND source <> 'direct' ORDER BY id").all().map((r) => Object.values(r))
 
 it('follows with every food that is sold, each by an index there is', () => {
   for (const [item, series] of Object.entries(FOLLOWED)) expect([ECONOMY[''][item] > 0, series in SERIES], item).toEqual([true, true])
@@ -59,7 +60,8 @@ describe('system', () => {
     ;[month, levels] = ['2026M12', { SEFN01: 210, SEFB01: 190 }]
     expect(await read()).toEqual({ changed: 2, waiting: 0 })
     expect([await price('soda'), await price('bread'), await price('water'), heard]).toEqual([7.35, 11.4, 6, 1])
-    expect(log()).toEqual([{ user_id: SYSTEM_ID, task: 'economy', detail: '依据 2026 年 12 月物价：汽水 7 → 7.35、面包 12 → 11.4' }])
+    expect(prices()).toEqual([[SYSTEM_ID, 'schedule', '依据 2026 年 12 月物价', 'soda', 7, 7.35], [SYSTEM_ID, 'schedule', '依据 2026 年 12 月物价', 'bread', 12, 11.4]])
+    expect(auditOf(sqlite)).toContainEqual([SYSTEM_ID, 'market', 'soda', 'level', '2026M11 200.0', '2026M12 210.0'])
     expect(await read()).toEqual({ changed: 0, waiting: 0 })
     ;[month, levels] = ['2027M01', { SEFN01: 200, SEFB01: 190 }]
     expect(await read()).toEqual({ changed: 1, waiting: 0 })
@@ -67,7 +69,7 @@ describe('system', () => {
   })
   it('leaves what a person has set, which goes on from there once it follows again', async () => {
     await read()
-    await changeEconomy(env.DB, winter.id, true, [{ place: '', item: 'soda', value: 10, was: 7 }])
+    await changeEconomy(env.DB, { ...(await systemAct({}, 'system', '测试')), actor: winter.id }, true, [{ place: '', item: 'soda', value: 10, was: 7 }])
     ;[month, levels] = ['2026M12', { SEFN01: 220 }]
     expect(await read()).toEqual({ changed: 0, waiting: 0 })
     expect([await price('soda'), (await row('soda')).isHeld]).toEqual([10, true])
@@ -78,7 +80,7 @@ describe('system', () => {
     expect(await read()).toEqual({ changed: 1, waiting: 0 })
     expect(await price('soda')).toBe(11)
     expect((await call(winter, { act: 'hold', item: 'soda' })).status).toBe(200)
-    expect(log().filter((l) => l.task === 'market').map((l) => l.detail)).toEqual(['汽水：开始跟随', '汽水：停止跟随'])
+    expect(prices().slice(1)).toEqual([['u1', 'system', '测试', 'held/soda', 0, 1], ['u1', 'page', '测试', 'held/soda', 1, 0], [SYSTEM_ID, 'schedule', '依据 2027 年 1 月物价', 'soda', 10, 11], ['u1', 'page', '测试', 'held/soda', 0, 1]])
   })
   it('changes nothing if nothing can be read', async () => {
     vi.stubGlobal('fetch', async () => Response.json({ status: 'REQUEST_NOT_PROCESSED', message: ['daily threshold'] }))
@@ -111,10 +113,11 @@ describe('more than a fifth at once', () => {
     expect((await call(winter, { act: 'leave', item: 'lettuce', month })).status).toBe(200)
     expect((await call(winter, { act: 'leave', item: 'lettuce', month })).status).toBe(409)
     expect([await price('lettuce'), await row('lettuce')]).toMatchObject([5, { month, level: 150, nextMonth: null }])
-    expect(log().slice(1).map((l) => l.detail)).toEqual(['依据 2026 年 12 月物价：番茄 5 → 6.25', '生菜：忽略 2026 年 12 月物价'])
+    expect(prices().slice(1)).toEqual([['u1', 'page', '测试', 'tomato', 5, 6.25]])
+    expect(auditOf(sqlite).slice(-2)).toEqual([['u1', 'market', 'lettuce', 'level', '2026M11 200.0', '2026M12 150.0'], ['u1', 'market', 'lettuce', 'nextLevel', '2026M12 150.0', null]])
   })
   it('waits no longer once a later month is less far away, or a person sets the price', async () => {
-    await changeEconomy(env.DB, winter.id, true, [{ place: '', item: 'lettuce', value: 4, was: 5 }])
+    await changeEconomy(env.DB, { ...(await systemAct({}, 'system', '测试')), actor: winter.id }, true, [{ place: '', item: 'lettuce', value: 4, was: 5 }])
     expect((await call(winter, { act: 'take', item: 'lettuce', month })).status).toBe(409)
     ;[month, levels] = ['2027M01', { SEFL03: 220, SEFL02: 150, SEFB01: 240 }]
     expect(await read()).toEqual({ changed: 1, waiting: 0 })

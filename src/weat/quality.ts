@@ -3,6 +3,7 @@
 
 import { effectOf, type EffectKind } from './effectKinds'
 import type { Gear } from './gear'
+import { numbersAt } from './numbers'
 
 export const QUALITIES = [0, 1, 2, 3, 4] as const
 export type Quality = (typeof QUALITIES)[number]
@@ -12,10 +13,12 @@ export const isQuality = (q: unknown): q is Quality => QUALITIES.includes(q as Q
 export const QUALITY_COLORS = [null, '#60a5fa', '#c084fc', '#fb923c', '#f87171'] as const
 
 /** So many times the damage; so many times as long it lasts (the best of them is never worn); so many times what food gives; so many times the price. */
-const DAMAGE = [1, 1.15, 1.3, 1.5, 1.8] as const
-const LASTS = [1, 1.25, 1.6, 2.2, Infinity] as const
-const NOURISHES = [1, 1.2, 1.45, 1.8, 2.3] as const
-export const PRICE_TIMES = [1, 1.5, 2.5, 5, 10] as const
+const DAMAGE = [1, 1.15, 1.3, 1.5, 1.8]
+const LASTS = [1, 1.25, 1.6, 2.2, Infinity]
+const NOURISHES = [1, 1.2, 1.45, 1.8, 2.3]
+export const PRICE_TIMES = [1, 1.5, 2.5, 5, 10]
+const better = <K extends string>(what: K, of: number[], most: number, upTo = 4) => Object.fromEntries(Array.from({ length: upTo }, (_, i) => [`${what}${i + 1}`, [of, i + 1, 0.1, most] as const]))
+numbersAt('grades', { ...better('damage', DAMAGE, 20), ...better('lasts', LASTS, 20, 3), ...better('nourishes', NOURISHES, 20), ...better('price', PRICE_TIMES, 100) })
 
 /** A thing as it is at that quality. */
 export function graded(gear: Gear, q: Quality): Gear {
@@ -28,9 +31,11 @@ export function graded(gear: Gear, q: Quality): Gear {
 }
 
 /** How many there are of each quality among the plainest, where luck is 1; with more luck, so many times as many at each step up. */
-const SHARES = [1, 0.26, 0.09, 0.022, 0.005] as const
+const SHARES = [1, 0.26, 0.09, 0.022, 0.005]
+numbersAt('quality', { share1: [SHARES, 1, 0, 5], share2: [SHARES, 2, 0, 5], share3: [SHARES, 3, 0, 5], share4: [SHARES, 4, 0, 5] })
+export const qualityShares = (luck: number) => QUALITIES.map((q) => SHARES[q] * luck ** q)
 export function rollQuality(luck: number, rnd: () => number): Quality {
-  const shares = QUALITIES.map((q) => SHARES[q] * luck ** q)
+  const shares = qualityShares(luck)
   let at = rnd() * shares.reduce((sum, n) => sum + n, 0)
   for (const q of QUALITIES) if ((at -= shares[q]) < 0) return q
   return 0
