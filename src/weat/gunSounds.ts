@@ -17,8 +17,6 @@ export const ACTS = {
   'pistol-magazine-in': 0.3,
   'pistol-slide-open': 1,
   'pistol-slide-shut': 0.7,
-  'm1911-magazine-out': 0.32,
-  'm1911-magazine-in': 0.32,
   'rifle-magazine-out': 0.18,
   'rifle-magazine-in': 0.3,
   'rifle-bolt-open': 0.9,
@@ -36,15 +34,6 @@ export const ACTS = {
   'hunting-rifle-bolt-open': 0.26,
   'hunting-rifle-round-in': 0.34,
   'hunting-rifle-bolt-shut': 0.32,
-  'mosin-bolt-open': 0.32,
-  'mosin-clip-in': 0.32,
-  'mosin-bolt-shut': 0.32,
-  'kar98k-bolt-open': 0.28,
-  'kar98k-clip-in': 0.32,
-  'kar98k-bolt-shut': 0.32,
-  'sks-bolt-open': 0.32,
-  'sks-clip-in': 0.32,
-  'sks-bolt-shut': 0.32,
   'garand-bolt-open': 0.3,
   'garand-clip-in': 0.32,
   'garand-bolt-shut': 0.85,
@@ -69,7 +58,6 @@ const PISTOL: GunSounds = { cycle: 'cycle-pistol', out: ['pistol-magazine-out'],
 const RIFLE: GunSounds = { cycle: 'cycle-rifle', out: ['rifle-magazine-out'], in: ['rifle-magazine-in'], racks: ['rifle-bolt-open', 'rifle-bolt-shut'] }
 const MARKSMAN: GunSounds = { cycle: 'cycle-heavy', out: ['marksman-magazine-out'], in: ['marksman-magazine-in'], racks: ['rifle-bolt-open', 'rifle-bolt-shut'] }
 const BOLT = (afterS: number): GunSounds => ({ hand: { open: 'bolt-rifle-bolt-open', shut: 'bolt-rifle-bolt-shut', afterS }, out: ['bolt-rifle-bolt-open', 'bolt-rifle-magazine-out'], in: ['bolt-rifle-magazine-in', 'bolt-rifle-bolt-shut'] })
-const CLIP = (of: 'mosin' | 'kar98k', afterS: number): GunSounds => ({ hand: { open: `${of}-bolt-open`, shut: `${of}-bolt-shut`, afterS }, out: [`${of}-bolt-open`], in: [`${of}-clip-in`, `${of}-bolt-shut`] })
 /** Every gun's: a new one goes by one of these, or has its own. */
 export const GUN_SOUNDS: Record<GunKind, GunSounds> = {
   pistol: PISTOL,
@@ -77,7 +65,6 @@ export const GUN_SOUNDS: Record<GunKind, GunSounds> = {
   pdp: PISTOL,
   glock18: PISTOL,
   staccato: PISTOL,
-  m1911: { ...PISTOL, out: ['m1911-magazine-out'], in: ['m1911-magazine-in'] },
   rimfireRifle: RIFLE,
   mp5: RIFLE,
   vector: RIFLE,
@@ -91,11 +78,8 @@ export const GUN_SOUNDS: Record<GunKind, GunSounds> = {
   m82: { cycle: 'cycle-heavy', out: ['heavy-rifle-magazine-out'], in: ['heavy-rifle-magazine-in'], racks: ['heavy-rifle-bolt-open', 'heavy-rifle-bolt-shut'] },
   t3x: BOLT(0.45),
   axmc: BOLT(0.62),
-  mosin: CLIP('mosin', 0.6),
-  kar98k: CLIP('kar98k', 0.545),
   huntingRifle: { hand: { open: 'hunting-rifle-bolt-open', shut: 'hunting-rifle-bolt-shut', afterS: 0.535 }, out: ['hunting-rifle-bolt-open'], each: 'hunting-rifle-round-in', in: ['hunting-rifle-bolt-shut'] },
   shotgun: { hand: { open: 'shotgun-pump-open', shut: 'shotgun-pump-shut', afterS: 0.297 }, isShell: true, out: [], each: 'shotgun-shell-in', in: ['shotgun-pump-open', 'shotgun-pump-shut'] },
-  sks: { cycle: 'cycle-rifle', out: ['sks-bolt-open'], in: ['sks-clip-in', 'sks-bolt-shut'] },
   garand: { cycle: 'cycle-heavy', out: ['garand-bolt-open'], in: ['garand-clip-in', 'garand-bolt-shut'] },
   // (Its cases stay in it until it is opened to be filled.)
   revolver: { out: ['revolver-cylinder-open', 'revolver-cases-out'], each: 'revolver-round-in', in: ['revolver-cylinder-shut'] },

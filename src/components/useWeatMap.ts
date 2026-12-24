@@ -86,7 +86,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
     ro.observe(el)
     const turn = (time: number) => {
       raf = requestAnimationFrame(turn)
-      const dt = Math.min(0.1, (time - last) / 1000)
+      const dt = Math.min(0.1, Math.max(0, time - last) / 1000)
       last = time
       const me = play.where()
       const view = w && h && me && now.current.next(dt, w, h)
@@ -245,13 +245,13 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
  * (as the camera is: play.ts), and zoomed by the wheel or by two fingers. The mouse's pointer is the plain one over it, the
  * hand over what a tap does something to (`isPressable`), and the shut hand only while it is dragged. `openScale`: how large it is at first (none: as
  * large as fills the canvas with the land, round its middle); `onTap`: a tap on the land, with where on the canvas it was;
- * `onHold`: a finger held there, or the mouse's right button clicked. Gives what the canvas hears, what
+ * `onHold`: a finger held there, or the mouse's right button clicked; `onZoom`: it is zoomed. Gives what the canvas hears, what
  * is at a point of it, the way to a place, or (null) to the player, and what its buttons do (MapButtons).
  */
 export function useMapSheet(
   play: Play,
   canvas: RefObject<HTMLCanvasElement | null>,
-  { openScale, marks, onTap, onHold, isPressable }: { openScale?: number; marks?: Mark[]; onTap?: (to: Place, x: number, y: number, timeMs: number) => void; onHold?: (to: Place, x: number, y: number) => void; isPressable?: (x: number, y: number) => boolean },
+  { openScale, marks, onTap, onHold, onZoom, isPressable }: { openScale?: number; marks?: Mark[]; onTap?: (to: Place, x: number, y: number, timeMs: number) => void; onHold?: (to: Place, x: number, y: number) => void; onZoom?: () => void; isPressable?: (x: number, y: number) => boolean },
 ) {
   const view = useRef<View | null>(null)
   const names = useRef<MapNames | null>(null)
@@ -317,6 +317,7 @@ export function useMapSheet(
     const [ax, az] = landAt(v, el, x, y)
     const [bx, bz] = landAt(v, el, toX, toY, scale)
     view.current = { x: clamp(v.x + ax - bx, LAND_FROM[0], LAND_TO[0]), z: clamp(v.z + az - bz, LAND_FROM[1], LAND_TO[1]), scale, turn: v.turn }
+    if (times !== 1) onZoom?.()
   }
   const pointOf = (e: { clientX: number; clientY: number }) => {
     const r = canvas.current!.getBoundingClientRect()
@@ -355,6 +356,8 @@ export function useMapSheet(
   }, [])
 
   return {
+    /** CSS pixels to a metre. */
+    pxPerMetre: () => view.current!.scale,
     /** Where on the canvas a place is (px). */
     pointOn: (to: Place) => {
       const [v, el] = [view.current!, canvas.current!]

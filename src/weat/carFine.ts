@@ -3,7 +3,7 @@
 // game's cars are painted with (carSkin.ts, scripts/weat-car-skins.mjs); those have hardly any shapes (carBody.ts).
 
 import { archOf, INSIDE, type Lines, linesOf, mirrored, seats, SILL_Y, STEEL, TRIM, wheelOf } from './carBody'
-import type { CarDesign, Patch } from './carDesigns'
+import { type CarDesign, LID_SLITS, type Patch } from './carDesigns'
 import { along, type Corner, type Flat, mixed, CarMaker } from './carShapes'
 import { AXLE, sizeOf } from './cars'
 import type { Builder } from './model'
@@ -102,6 +102,12 @@ export function fineWheel(b: Builder, d: CarDesign, isBare: boolean, isBurnt: bo
     m.turned(metal, s, y, z, [[out + 0.002, r - 0.045], [out + 0.002, 0]], n)
     m.turned(DARK, s, y, z, [[out + 0.004, r - 0.062], [out + 0.004, r - 0.07]], n)
     m.turned(DARK, s, y, z, [[out + 0.004, 0.185], [out + 0.004, 0.177]], n)
+    // (Slits, by which one sees it turn.)
+    for (let i = 0; i < LID_SLITS; i++) {
+      const [c, k] = [Math.cos((i / LID_SLITS) * TURN), Math.sin((i / LID_SLITS) * TURN)]
+      const at = (r: number, side: number): Corner => [s * (out + 0.004), y + k * r + c * side, z + c * r - k * side]
+      m.quad(DARK, at(0.2, -0.014), at(r - 0.075, -0.02), at(r - 0.075, 0.02), at(0.2, 0.014), [s, 0, 0])
+    }
     return m.turned(DARK, s, y, z, [[out + 0.004, 0.03], [out + 0.004, 0]], 10)
   }
   m.turned(metal, s, y, z, [[out + 0.002, 0.236], [out + 0.002, 0.208], [out - 0.05, 0.2]], n)

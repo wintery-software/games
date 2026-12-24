@@ -1,22 +1,22 @@
 // What of Weat is made by hand, a piece at a time, and is not made anew by a change on its admin page: how a sign looks,
-// what stands in a room, a thing's model, the paint of the cars, a sound. (What a sign says, and a place's name on the
+// what stands in a room, a thing's model, the paint of the cars, a picture in squares, a sound. (What a sign says, and a place's name on the
 // map, follow the change by themselves: signs.ts, say.ts.) Each may be asked for anew: the tasks are kept by
 // worker/weatAssets.ts and shown on the admin page (components/WeatAdminAssets.tsx). Claude makes them by
 // scripts/weat-asset-maker.mjs, but for the sounds, which are astra's. An asset is known by its id: `sign/reeds`,
-// `room/aid`, `gear/ak47`, `paint/cars`, `sound/guns/ak47-shot`.
+// `room/aid`, `gear/ak47`, `paint/cars`, `icon/menu/pack` (its group's and its own, iconList.ts), `sound/guns/ak47-shot`.
 
 import type { GearKind } from './gear'
 import type { GunEdits, GunFieldKey, GunNumbers } from './gunEdits'
 import type { GunKind } from './guns'
 
-export const ASSET_KINDS = { sign: '标志与招牌', room: '室内模型', gear: '物品模型', paint: '贴图', sound: '音效' } as const
+export const ASSET_KINDS = { icon: '图标', sign: '标志与招牌', room: '室内模型', gear: '物品模型', paint: '贴图', sound: '音效' } as const
 export type AssetKind = keyof typeof ASSET_KINDS
 export const kindOf = (asset: string) => asset.split('/')[0] as AssetKind
 /** What it is of: a place, a kind of gear, a sound's name. */
 export const subjectOf = (asset: string) => asset.slice(asset.indexOf('/') + 1)
 
-/** Where a picture of it is taken: on the land about (x, z), `half` as much to each side (m), looking the way `turn` has it (degrees; 0: north); in a place's room, toward one of its walls, all of it or `near` (x, y, z from its corner, and as much to each side; m); a thing by itself; or the paint as it is. */
-export type View = { land: readonly [x: number, z: number, half: number, turn: number] } | { room: string; turn?: number; near?: readonly [x: number, y: number, z: number, half: number] } | { gear: string } | { paint: true }
+/** Where a picture of it is taken: on the land about (x, z), `half` as much to each side (m), looking the way `turn` has it (degrees; 0: north); in a place's room, toward one of its walls, all of it or `near` (x, y, z from its corner, and as much to each side; m); a thing by itself; an icon, enlarged; or the paint as it is. */
+export type View = { land: readonly [x: number, z: number, half: number, turn: number] } | { room: string; turn?: number; near?: readonly [x: number, y: number, z: number, half: number] } | { gear: string } | { icon: string } | { paint: true }
 /** `files`: all that may be changed for it. `view`: how it is shown, before and after. `hasMark`: it is a mark made after the business's name, and does not follow another. */
 type Made = { files: readonly string[]; view: View; hasMark?: true }
 
@@ -43,7 +43,29 @@ const GUN_FILES = ['pistolModel.ts', 'rifleModel.ts', 'huntingGunModel.ts', 'old
 const GEAR_FILES = ['gearModel.ts', 'groceryModel.ts', 'dishModel.ts', 'swingModel.ts'].map((f) => `src/weat/${f}`)
 const PAINT: Made = { files: ['carDesigns.ts', 'carFine.ts', 'carSkin.ts'].map((f) => `src/weat/${f}`), view: { paint: true } }
 
-/** All but the sounds, whose list is their own (public/assets/sounds/sounds.json). */
+/** The icons, by the file they are drawn in: under which name they are shown together, and where the game has them. */
+export const ICON_GROUPS = {
+  menu: { name: '菜单', where: '屏幕右下角的菜单', files: ['src/weat/menuIcons.ts'] },
+  status: { name: '状态栏', where: '屏幕底部的状态栏', files: ['src/weat/statusIcons.ts'] },
+  coin: { name: '状态栏', where: '金币数量与价格', files: ['src/weat/coinIcon.ts'] },
+  effect: { name: '状态效果', where: '状态效果列表与图鉴', files: ['src/weat/effectIcons.ts'] },
+  weather: { name: '天气', where: '小地图旁的天气', files: ['src/weat/weatherIcons.ts'] },
+  map: { name: '地图', where: '小地图与地图', files: ['src/weat/mapSigns.ts'] },
+  compass: { name: '地图', where: '小地图的指南针', files: ['src/weat/compass.ts'] },
+  turn: { name: '导航', where: '驾驶导航', files: ['src/weat/turnSigns.ts'] },
+  pointer: { name: '鼠标指针', where: '鼠标指针', files: ['src/weat/pointers.ts'] },
+  bulb: { name: '其他', where: '加载时的生存提示', files: ['src/weat/bulbIcon.ts'] },
+  bullet: { name: '其他', where: '装填进度', files: ['src/weat/bulletIcon.ts'] },
+  unknown: { name: '其他', where: '图鉴中尚未发现的条目', files: ['src/weat/unknownIcon.ts'] },
+  ghost: { name: '其他', where: '倒下后的画面', files: ['src/weat/ghostIcon.ts'] },
+  interface: { name: '界面', where: '按钮与窗口', files: ['src/components/weatIcons.ts'] },
+} as const satisfies Record<string, { name: string; where: string; files: readonly string[] }>
+export type IconGroup = keyof typeof ICON_GROUPS
+const groupOf = (icon: string) => ICON_GROUPS[icon.split('/')[0] as IconGroup]
+/** (That there is one of this name is known where they are drawn alone.) */
+export const isIcon = (asset: string) => /^icon\/[a-z]+\/[\w-]{1,60}$/.test(asset) && Object.hasOwn(ICON_GROUPS, asset.split('/')[1])
+
+/** All but the icons (iconList.ts) and the sounds, whose list is their own (public/assets/sounds/sounds.json). */
 export const assetsOf = (gear: readonly GearKind[]): readonly string[] => [
   ...Object.keys(SIGNS).map((p) => `sign/${p}`),
   ...Object.keys(ROOMS).map((p) => `room/${p}`),
@@ -61,6 +83,8 @@ export function madeOf(asset: string, isGun: (kind: string) => boolean): Made | 
       return Object.hasOwn(ROOMS, of) ? { files: [ROOM + ROOMS[of]], view: { room: of } } : null
     case 'gear':
       return { files: isGun(of) ? GUN_FILES : GEAR_FILES, view: { gear: of } }
+    case 'icon':
+      return isIcon(asset) ? { files: groupOf(of).files, view: { icon: asset } } : null
     default:
       return null
   }
@@ -79,6 +103,8 @@ export function assetTold(asset: string, place: (id: string) => string, gear: (k
       return gear(of as GearKind)
     case 'paint':
       return '车身贴图'
+    case 'icon':
+      return `${groupOf(of).name}图标 ${of.slice(of.indexOf('/') + 1)}`
     default:
       return of
   }

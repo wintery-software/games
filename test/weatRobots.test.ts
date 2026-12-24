@@ -1,5 +1,6 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { lookOf } from '@/weat/look'
 import { HEALTH_MAX, type Rules } from '@/weat/day'
 import { type Effects, give, isLame, restOf } from '@/weat/effectKinds'
 import { type Kept, World } from '@/weat/game'
@@ -45,7 +46,7 @@ const robotAt = (w: World, kind: (typeof ROBOT_KINDS)[number], x: number, z: num
 const [X, Z] = [47.5, 47.5]
 
 describe('one whose page is still loading', () => {
-  const beside = (w: World, x: number, isComing: boolean) => Object.assign(w.join('b', '乙', null, isComing), { gender: 'female' as const, x, z: Z, y: w.grid.floorUnder(x, Z, HEIGHT) })
+  const beside = (w: World, x: number, isComing: boolean) => Object.assign(w.join('b', '乙', null, isComing), { gender: 'female' as const, look: lookOf('b'), x, z: Z, y: w.grid.floorUnder(x, Z, HEIGHT) })
   test('is met by no one while it does; and by all, a while after it has', () => {
     const w = make(undefined, LOCKED)
     const p = beside(w, X, true)
@@ -68,7 +69,7 @@ describe('one whose page is still loading', () => {
       const w = make(undefined, LOCKED)
       const kept = structuredClone(w.playerKept(beside(w, X, false)))
       w.leave('b')
-      const p = Object.assign(w.join('b', '乙', kept, true), { gender: 'female' as const, x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT) })
+      const p = Object.assign(w.join('b', '乙', kept, true), { gender: 'female' as const, look: lookOf('b'), x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT) })
       until(w)
       w.horde.all.clear()
       robotAt(w, 'hound', X + 3, Z)
@@ -419,7 +420,7 @@ describe('what is carried', () => {
     move(pack, 0, 2)
     expect(pack[0]?.kind).toBe('apple')
   })
-  test('food heals, ends what it can, is not wasted, and goes bad', () => {
+  test('medicine heals, ends what it can and is not wasted; food goes bad', () => {
     const w = make()
     const p = put(w, X, Z)
     p.pack[1] = newStack('bandage', NOON, 2)
@@ -437,6 +438,19 @@ describe('what is carried', () => {
     expect(p.effects.bleeding).toBeUndefined()
     expect(isSpoiled(newStack('sandwich', NOON), NOON + 5 * 3_600_000)).toBe(true)
     expect(isSpoiled(newStack('cannedBeans', NOON), NOON + 365 * 86_400_000)).toBe(false)
+  })
+  test('one eats and drinks with nothing lacking: it is used up, gives what it gives, and nothing goes over its most', () => {
+    const w = make()
+    const p = put(w, X, Z)
+    const { health, stamina } = p
+    const most = stamina.most
+    for (const kind of ['apple', 'water', 'soda'] as const) {
+      p.pack[1] = newStack(kind, NOON, 2)
+      w.hear('a', { t: 'use', slot: 1 })
+      expect(run(w, takesOf(GEAR[kind]) + 0.2).news, kind).toContainEqual({ t: 'used', id: 'a', isDone: true })
+      expect([p.pack[1]!.n, p.health, p.stamina.left, p.stamina.most], kind).toEqual([1, health, most, most])
+    }
+    expect(p.effects.energized).toBeGreaterThan(0)
   })
   test('eating takes its time, each thing its own, and is seen by all', () => {
     const w = make()

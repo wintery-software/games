@@ -250,7 +250,9 @@ function NameForm({ shop, onDone }: { shop: AdminPlace; onDone: () => void }) {
       const before = placeName(shop.id)
       await reload()
       onDone()
-      askAssets(touchedByName(shop.id), `名称由「${before}」改为「${placeName(shop.id)}」`)
+      // (What it is called by itself is known only once the page has been drawn anew.)
+      const now = name.zh === was.zh ? name.other : name.zh
+      askAssets(touchedByName(shop.id), now ? `名称由「${before}」改为「${now}」` : `名称「${before}」恢复为默认名称`)
     },
   })
   return (

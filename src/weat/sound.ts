@@ -132,10 +132,6 @@ export const WAYS: Record<Sound, Way> = {
   'gun-axmc': { file: 'guns/axmc-shot', gain: 0.7, heard: 90, stray: 0.009 },
   'gun-m82': { file: 'guns/m82-shot', gain: 0.8, heard: 100, stray: 0.009 },
   'gun-garand': { file: 'guns/garand-shot', gain: 0.68, heard: 80, stray: 0.009 },
-  'gun-mosin': { file: 'guns/mosin-shot', gain: 0.74, heard: 82, stray: 0.009 },
-  'gun-kar98k': { file: 'guns/kar98k-shot', gain: 0.7, heard: 80, stray: 0.009 },
-  'gun-sks': { file: 'guns/sks-shot', gain: 0.75, heard: 76, stray: 0.009 },
-  'gun-m1911': { file: 'guns/m1911-shot', gain: 0.62, heard: 60, stray: 0.009 },
   // (Those of a car someone drives. As it goes, it is `playEngines`.)
   ...each('engine-start', [...MAKES], (m) => ({ file: `vehicles/engine-${m}-start`, gain: 0.13, heard: 20 })),
   'engine-stop': { file: 'vehicles/engine-stop', gain: 0.11, heard: 20 },
@@ -473,8 +469,8 @@ const RANKS: readonly (readonly [RegExp, number])[] = [[/^(gun|bullet|horn|robot
 const OWN_RANK = 4
 const rankOf = (name: Sound, isOwn: boolean) => (RANKS.find(([of]) => of.test(name))?.[1] ?? 2) * (isOwn ? OWN_RANK : 1)
 
-/** How one is told. `k` (0 to 1): as hard as it can be; `zone`: of the room they are in, where it is; `who`: whose it is, where that tells two of a kind apart; `of`: what makes it, that it goes along with; `inS`: only so soon. */
-export type How = { k?: number; zone?: RoomZoneId | null; who?: string; of?: Place; inS?: number }
+/** How one is told. `k` (0 to 1): as hard as it can be; `zone`: of the room they are in, where it is; `who`: whose it is, where that tells two of a kind apart; `of`: what makes it, that it goes along with; `inS`: only so soon; `cut`: which of its recordings (from 0), where that is not left to chance. */
+export type How = { k?: number; zone?: RoomZoneId | null; who?: string; of?: Place; inS?: number; cut?: number }
 /** Why one told was not heard: out of earshot, no recording of it, one and the same as one just heard, or too many. */
 type Missed = 'far' | 'none' | 'same' | 'many'
 /** The last of those told, for the dev panel and the checks. `side`: -1 (left) to 1. */
@@ -485,7 +481,7 @@ const TOLD_MOST = 200
 const NOTHING_K = 0.0004
 
 /** Plays one that is heard from `at`; null: it is in the ear. */
-export function playSound(name: Sound, at: Place | null, { k = 1, zone = null, who = '', of, inS = 0 }: How = {}) {
+export function playSound(name: Sound, at: Place | null, { k = 1, zone = null, who = '', of, inS = 0, cut: chosen }: How = {}) {
   const c = audio()
   const way = WAYS[name]
   if (!c || c.state !== 'running') return
@@ -522,7 +518,7 @@ export function playSound(name: Sound, at: Place | null, { k = 1, zone = null, w
   // Any of its recordings but the last one played.
   const { takes } = recording
   const [whose, n] = [`${name} ${who}`, takes.length]
-  const cut = cutAfter(cuts.get(whose), n)
+  const cut = chosen === undefined ? cutAfter(cuts.get(whose), n) : chosen % n
   if (cuts.size > CUTS_MOST) cuts.clear()
   cuts.set(whose, cut)
   const take = takes[cut]
@@ -547,6 +543,18 @@ export function playSound(name: Sound, at: Place | null, { k = 1, zone = null, w
   source.addEventListener('ended', () => (voices.delete(voice), path ? path.end() : gain.disconnect()))
   source.start(c.currentTime + inS + lateMs / 1000, take.from)
   tell({ cut, rate, side: isOwn || !ear ? 0 : sideOf(ear, at), k: loud })
+}
+/** All that is heard of these is broken off: gone so soon (s). */
+export function breakOff(of: RegExp, s: number) {
+  for (const voice of voices) {
+    if (!of.test(voice.name)) continue
+    voices.delete(voice)
+    const { gain, source, path } = voice
+    const { context: c } = gain
+    if (path) path.fade(s / 3)
+    else gain.gain.setTargetAtTime(0, c.currentTime, s / 3)
+    source.stop(c.currentTime + s * 2)
+  }
 }
 /** What is heard now, and what was told last. */
 export const soundState = () => ({ voices: voices.size, most: VOICES_MOST, loops: loops.size, cars: cars.size, rows: rows.size, told })
