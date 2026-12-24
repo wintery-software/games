@@ -29,12 +29,12 @@ export function CheckMap({ layer, checks, stateOf, picked, isStill, onPick, labe
     },
     [layer, checks, stateOf, picked, isStill, names],
   )
-  const press = (x: number, z: number, scale: number) => {
+  const pressAt = (x: number, z: number, scale: number) => {
     const far = (c: MapCheck) => (isInside(c.shape, x, z) ? 0 : Math.hypot(c.x - x, c.z - z) * scale)
     const best = checks.reduce<[MapCheck, number] | null>((b, c) => (far(c) < (b?.[1] ?? NEAR_PX) ? [c, far(c)] : b), null)
-    if (best) onPick?.(best[0])
+    return best && onPick ? () => onPick(best[0]) : null
   }
-  return <LandView {...{ paint, goal, isStill, label, className }} onPress={press} />
+  return <LandView {...{ paint, goal, isStill, label, className }} pressAt={pressAt} />
 }
 
 const sizeOf = ({ shape, was = [] }: MapCheck) => {
