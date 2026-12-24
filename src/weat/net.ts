@@ -82,9 +82,9 @@ export type News =
   /** A player begins to eat, or put to use, what is in that place of their pack: it takes `s`, `goneS` of it gone already. And it is over: done, or broken off and nothing used up. */
   | Uses
   | { t: 'used'; id: string; isDone: boolean }
-  /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill it, for so long. */
+  /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill the one in that place of their pack, for so long. */
   | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][] }
-  | { t: 'reloads'; id: string; s: number }
+  | { t: 'reloads'; id: string; slot: number; s: number }
   | { t: 'wears'; id: string; worn: Worn }
   /** A zombie comes; is gone (let go, far from all); begins its blow, which lands in `s`; is struck; dies. */
   | { t: 'zombie'; zombie: ZombieInfoNow }

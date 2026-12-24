@@ -161,6 +161,19 @@ describe('filling it', () => {
     run(4)
     expect([p.pack[0]!.loaded, p.pack[5]!.n]).toEqual([0, 10])
   })
+  test('is given up too for the same one in hand again, or for another gun put in its place', () => {
+    const { w, p, run } = make('shotgun', 0, 10)
+    w.hear('a', { t: 'reload' })
+    w.hear('a', { t: 'hand', slot: 1 })
+    w.hear('a', { t: 'hand', slot: 0 })
+    run(4)
+    expect(p.pack[0]!.loaded).toBe(0)
+    p.pack[1] = { ...p.pack[0]! }
+    w.hear('a', { t: 'reload' })
+    w.hear('a', { t: 'move', from: 1, to: 0 })
+    run(4)
+    expect([p.pack[0]!.loaded, p.pack[1]!.loaded]).toEqual([0, 0])
+  })
   test('put away, there is nothing in hand, and nothing is fired', () => {
     const { w, p, run } = make('revolver', 4, 9)
     w.hear('a', { t: 'hand', slot: -1 })
