@@ -456,8 +456,9 @@ export function GlassDialogClose({ variant = 'quiet', className = '', type, acti
 }
 
 // ---- Toasts: sonner, as shadcn's docs set it up. A toaster of its own (`toasterId`) shows only its own toasts.
-type ToastOptions = { duration?: number; description?: ReactNode; action?: { label: ReactNode; onAction: () => void } }
+type ToastOptions = { id?: string; duration?: number; description?: ReactNode; action?: { label: ReactNode; onAction: () => void } }
 const sonnerOptions = (o: ToastOptions, toasterId?: string) => ({
+  ...(o.id && { id: o.id }),
   duration: o.duration,
   description: o.description as Any,
   action: o.action && { label: o.action.label, onClick: () => o.action!.onAction() },
