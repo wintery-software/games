@@ -29,11 +29,19 @@ function mixed(h: number) {
   return (spread ^ (spread >>> 15)) >>> 0
 }
 
-export function staffGeometry(id: string) {
+/** What the crew has, each the next one of these. */
+function nextOf(id: string) {
   const [, crew, which] = ID.exec(id)!
-  const [ofCrew, h] = [mixed(idHash(crew)), mixed(idHash(id))]
-  /** Of the crew, each the next one of these; and one of them of their own. */
-  const next = <X>(a: readonly X[], from: number) => a[((ofCrew >>> from) + +which) % a.length]
+  const ofCrew = mixed(idHash(crew))
+  return <X>(a: readonly X[], from: number) => a[((ofCrew >>> from) + +which) % a.length]
+}
+/** With their hair tied back: a woman, to who hears her. */
+export const isTied = (id: string) => nextOf(id)(HEADS, 9) === 'tied'
+
+export function staffGeometry(id: string) {
+  const h = mixed(idHash(id))
+  const next = nextOf(id)
+  /** One of them of their own. */
   const own = <X>(a: readonly X[], from: number) => a[(h >>> from) % a.length]
   const [tee, over, ears, on] = [next(TEES, 0), next(OVER, 3), next(EARS, 6), next(HEADS, 9)]
   const [skin, hair, jeans, webbing, boots, lens] = [own(SKINS, 0), own(HAIRS, 3), own(JEANS, 6), own(WEBBING, 9), own(BOOTS, 12), own(LENSES, 15)]

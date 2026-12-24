@@ -26,6 +26,8 @@ import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind, withWire } fr
 import { type Driven as DrivenHere, Footing, type Stood } from './footing'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
+import { lengthOf, voiceOf, type Mood } from './mutter'
+import { isStaff, isTied } from './staffModel'
 import { Navigation, type Leading, type Word } from './navigation'
 import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
@@ -38,7 +40,7 @@ import { setEconomy } from './economy'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { changeOf, CLIP_OUT_S, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
-import type { Engine } from './sound'
+import type { Engine, Muttered } from './sound'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isAmongRooms, isInside, placeOf, isLand, LAND_PARTS, PART_SIZE, partAt as landPartAt, SQUARES, unpackChunk } from './grid'
@@ -122,6 +124,10 @@ export type Hearing = {
   /** One is heard, so far off (units), so hard (0 to 1). */
   /** `zone`: of the room they are in, where it is. */
   sound: (name: Sound, far: number, k?: number, zone?: RoomZoneId | null) => void
+  /** Someone who is no player says something: who, so far off, and how (sound.ts `mutter`). */
+  mutter: (who: string, how: Muttered) => void
+  /** They say no more; none: no one does. */
+  hush: (who?: string) => void
   /** How each zone of the room they are in is heard now, every frame, and which echo; null: it has none, or they are in none. */
   acoustics: (now: { heard: Acoustics; echoes: ReadonlyMap<RoomZoneId, Size> } | null) => void
   /** What goes on round the player now. */
@@ -593,6 +599,8 @@ export class Play {
   private besideK = 0
   /** The thing whose window was opened last, and is used for as long as they stay by it (`isInUse`). */
   private opened: Fixture | null = null
+  /** Who of those who are no players last said something to them (`voiceOf`), until they are gone from them. */
+  private talking: string | null = null
   /** The door they are asked at whether to live there. */
   private claimAt: Fixture | null = null
   /** Whether a window has this key for itself now. */
@@ -1151,7 +1159,11 @@ export class Play {
     } else if (n.t === 'shoots') this.shotDue(n)
     else if (n.t === 'reloads') this.reloading(n)
     else if (n.t === 'aims') this.players.get(n.id)?.model.userData.motion.shoot(n.s, 0)
-    else if (n.t === 'says') this.speak(n.id, t(`weat.staff.${n.what}`))
+    else if (n.t === 'says') {
+      const [text, p] = [t(`weat.staff.${n.what}`), this.players.get(n.id)]
+      this.speak(n.id, text)
+      if (p) this.mutter(n.id, p, n.what === 'thanks' ? 'thanks' : 'refuses', text, true)
+    } else if (n.t === 'talks') this.talks(n)
     else if (n.t === 'papers') n.slot === this.room?.slot && this.setPapers(n.papers)
     else if (n.t === 'guns') setGunEdits(n.guns)
     else if (n.t === 'economy') setEconomy(n.economy)
@@ -1377,6 +1389,7 @@ export class Play {
     this.leaveSpot()
     const plan = inside && planOf(inside.place)
     const wasIn = !!this.room
+    this.hears.hush()
     this.room = inside && plan ? { ...inside, plan: { ...plan, fixtures: [...plan.fixtures, exitOf(plan)] } } : null
     this.swings = this.room && new SwingDoors(this.room.plan, this.room.slot)
     this.echoes = new Map((this.room?.plan.zones ?? []).filter((z) => z.echoes).map((z) => [z.id, { w: z.at.w, d: z.at.d, h: this.room!.plan.h }]))
@@ -1495,6 +1508,32 @@ export class Play {
     if (!this.opened) return
     this.opened = null
     this.hears.using(null)
+    this.hushTalk()
+  }
+  /** The window of whoever they talk to is shut, or they are gone from them: they are told no more. */
+  hushTalk() {
+    if (this.talking) this.hears.hush(this.talking)
+    this.talking = null
+  }
+  /** One who may be talked to says something to someone in the room: whoever of its staff is nearest to the thing, or the one who always stands there. */
+  private talks({ slot, fixture, to, mood, said }: Extract<News, { t: 'talks' }>) {
+    const { room } = this
+    const thing = room?.slot === slot && room.plan.fixtures.find((f) => f.id === fixture)
+    if (!thing) return
+    const { x, z } = originOf(slot)
+    const at = { x: x + thing.x + thing.w / 2, z: z + thing.z + thing.d / 2 }
+    const [near] = room.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z)) : []
+    const isToMe = to === this.me?.id
+    const who = near?.id ?? room.place
+    // (No one is left to say it.)
+    if (room.plan.staff && !near) return
+    if (isToMe) this.talking = who
+    this.mutter(who, near ?? at, mood, said && t(said), isToMe)
+  }
+  private mutter(who: string, { x, z }: { x: number; z: number }, mood: Mood, text: string | undefined, isToMe: boolean) {
+    const { me, room } = this
+    if (!me || !room || !this.isIn || this.isCatchingUp) return
+    this.hears.mutter(who, { voice: voiceOf(who, isStaff(who) && isTied(who)), mood, n: lengthOf(mood, text), far: Math.hypot(me.x - x, me.z - z), isToMe, zone: roomZoneAt(room.plan, room.slot, { x, z }) })
   }
   /** Which thing is lit and named: the one whose menu is open, or they are on their way to, or point at; else the one at hand. */
   private light() {

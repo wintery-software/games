@@ -2,7 +2,8 @@
 // water, machines), each going round and turned up and down as told. All are real recordings: some the other games
 // already have, the rest cut by scripts/weat-sounds.mjs, which names their sources (the cars' by
 // scripts/weat-car-sounds.mjs, an engine's by scripts/weat-engine-sounds.mjs, a lift's by
-// scripts/weat-lift-sounds.mjs, a door's by scripts/weat-door-sounds.mjs); the rain is "Rain (loopable)" by
+// scripts/weat-lift-sounds.mjs, a door's by scripts/weat-door-sounds.mjs, what people
+// mutter by scripts/weat-mutter-sounds.mjs); the rain is "Rain (loopable)" by
 // Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
@@ -12,6 +13,7 @@ import { MAKES, type Make } from './cars'
 import { echoOf, type Size } from './echo'
 import { ENGINE_LOOPS, engineAt } from './engine'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
+import { bagOf, lastsOf, MUTTER, mutterOf, type Mood, type Syllable, type Voice } from './mutter'
 import type { RoomZoneId } from './rooms'
 import sheet from './sounds.json'
 
@@ -302,6 +304,7 @@ export function setVolume(percent: number) {
 export function slowSounds(is: boolean) {
   if (is === isSlow) return
   isSlow = is
+  if (is) hushMutter()
   if (!chain || chain.c.state === 'closed') return
   const { c, dull, far } = chain
   const [now, s] = [c.currentTime, is ? SLOWS_S : WAKES_S]
@@ -312,12 +315,12 @@ export function slowSounds(is: boolean) {
 
 /** Fetches them all, that they are there once there is sound to play. */
 export const fetchSounds = () => {
-  for (const w of Object.values(WAYS)) void bytes(`/sounds/${fileOf(w)}`).catch(() => {})
+  for (const file of [...Object.values(WAYS).map(fileOf), MUTTER.file]) void bytes(`/sounds/${file}`).catch(() => {})
 }
 /** Loads them once there is sound to play; returns what stops waiting for it. */
 export const loadSounds = () =>
   onAudio((c) => {
-    for (const file of new Set(Object.values(WAYS).map(fileOf))) void fetched(c, file)
+    for (const file of new Set([...Object.values(WAYS).map(fileOf), MUTTER.file])) void fetched(c, file)
   })
 
 /** Plays one, `far` units away, `k` (0 to 1) as hard as it can be; `zone`: of the room they are in, where it is. */
@@ -356,6 +359,82 @@ export function playSound(name: Sound, far: number, k = 1, zone: RoomZoneId | nu
   const at = c.currentTime + lateMs / 1000
   if (cuts) source.start(at, cuts[cut][0], cuts[cut][1] + 0.05)
   else source.start(at)
+}
+
+// ── What people mutter ──
+
+/** How loud to who is spoken to, and to anyone else about; and how far off it is heard (m). */
+const MUTTER_GAIN = { to: 0.3, by: 0.14 }
+const MUTTER_HEARD = 12
+/** A syllable begins and ends so softly (s), and the mouth is widest so far through it. */
+const MUTTER_IN_S = 0.014
+const MUTTER_OUT_S = 0.055
+const MUTTER_OPEN = 0.4
+/** Between what one of them has just said and the next (s). */
+const MUTTER_REST_S = 0.12
+const draw = bagOf(MUTTER.cuts.length, Math.random)
+/** What each says now, by who they are: in what tone, its syllables that are yet to end, each when (by the context's clock), and how long all of it goes on. */
+const muttering = new Map<string, { c: AudioContext; mood: Mood; until: number; syllables: { source: AudioBufferSourceNode; at: number; until: number }[] }>()
+
+export type Muttered = { voice: Voice; mood: Mood; n: number; far: number; isToMe: boolean; zone: RoomZoneId | null }
+
+/** One syllable into `out`, from `at` on, its source for whoever would stop it. */
+export function playSyllable(c: BaseAudioContext, buffer: AudioBuffer, { cut, s, from, to, k, open, shut }: Syllable, at: number, out: AudioNode, slow = 1) {
+  const [source, mouth, gain] = [c.createBufferSource(), c.createBiquadFilter(), c.createGain()]
+  source.buffer = buffer
+  source.playbackRate.setValueAtTime(from * slow, at)
+  source.playbackRate.linearRampToValueAtTime(to * slow, at + s)
+  mouth.type = 'lowpass'
+  mouth.frequency.setValueAtTime(shut, at)
+  mouth.frequency.exponentialRampToValueAtTime(open, at + s * MUTTER_OPEN)
+  mouth.frequency.exponentialRampToValueAtTime(shut, at + s)
+  gain.gain.setValueAtTime(0, at)
+  gain.gain.linearRampToValueAtTime(k, at + MUTTER_IN_S)
+  gain.gain.setValueAtTime(k, at + s - MUTTER_OUT_S)
+  gain.gain.linearRampToValueAtTime(0, at + s)
+  source.connect(mouth).connect(gain).connect(out)
+  source.start(at, MUTTER.cuts[cut][0])
+  source.stop(at + s)
+  return source
+}
+
+/** Someone says something: who, in what tone, so many syllables of it, `far` off; `isToMe`: to the player. (The same again while they still say it is not said twice; anything else comes once they have broken off.) */
+export function mutter(who: string, { voice, mood, n, far, isToMe, zone }: Muttered) {
+  const c = audio()
+  const buffer = buffers.get(MUTTER.file)
+  if (!c || c.state !== 'running' || !buffer || far > MUTTER_HEARD) return
+  const was = muttering.get(who)
+  const isSaying = was?.c === c && was.until > c.currentTime
+  if (isSaying && was.mood === mood) return
+  if (isSaying) hushMutter(who)
+  const from = Math.max(c.currentTime + 0.02, isSaying ? was.until + MUTTER_REST_S : 0)
+  const said = mutterOf(voice, mood, n, draw, Math.random)
+  const by = zone ? zones.get(zone) : undefined
+  const loud = c.createGain()
+  loud.gain.value = (isToMe ? MUTTER_GAIN.to : MUTTER_GAIN.by) * (1 - far / MUTTER_HEARD) ** 1.6
+  loud.connect(by?.c === c ? by.into : chainOf(c).out)
+  const slow = isSlow ? SLOW_RATE : 1
+  muttering.set(who, {
+    c,
+    mood,
+    until: from + lastsOf(said),
+    syllables: said.map((one) => {
+      const at = from + one.at
+      const source = playSyllable(c, buffer, one, at, loud, slow)
+      return { source, at, until: at + one.s }
+    }),
+  })
+}
+/** Whoever it is says no more: the syllable they are at is still heard to its end. (None: all of them.) */
+export function hushMutter(who?: string) {
+  for (const [id, is] of muttering) {
+    if (who !== undefined && id !== who) continue
+    const now = is.c.currentTime
+    const going = is.syllables.filter((one) => one.at <= now)
+    for (const one of is.syllables) if (one.at > now) one.source.disconnect()
+    Object.assign(is, { syllables: going, until: Math.min(is.until, Math.max(now, going.at(-1)?.until ?? now)) })
+    if (is.until <= now) muttering.delete(id)
+  }
 }
 
 /** What goes on round the player now. A recording is fetched the first time it is heard. */

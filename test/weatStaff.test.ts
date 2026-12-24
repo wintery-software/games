@@ -185,6 +185,36 @@ describe('a gun in hand in the shop', () => {
     if (p.pack[0] && p.pack[0].kind in GUNS) expect(p.hand).toBe(NO_SLOT)
     expect(p.pack.some((s) => s && s.kind in GUNS)).toBe(true)
   })
+  test('whoever serves is heard to answer: one who comes, one who may not have it, and one who has', () => {
+    const { w, p, enter, at, run, news, each } = make()
+    p.pack.fill(null)
+    p.coins = 0
+    enter()
+    at(9, 31.5)
+    const answers = (ask?: Record<string, unknown>) => {
+      news.length = 0
+      w.hear('a', { t: 'act', fixture: 'counter', ask })
+      run(0.2)
+      return news.flatMap((n) => (n.t === 'talks' ? [[n.mood, n.said, n.to]] : []))
+    }
+    expect(answers()).toEqual([['greets', undefined, 'a']])
+    // (The page asks again what a truck has brought.)
+    expect(answers({})).toEqual([])
+    const [[mood, said]] = answers({ talks: true })
+    expect([mood, said]).toEqual(['asks', 'weat.talk.asks'])
+    const rounds = { kind: 'pistolRounds', n: 1, q: 0, price: priceAt(shopOf('reeds')!, 'pistolRounds', 0) }
+    each.length = 0
+    expect(answers(rounds)).toEqual([['refuses', undefined, 'a']])
+    expect(each.some((m) => m.t === 'no')).toBe(true)
+    p.coins = 1e6
+    expect(answers(rounds)).toEqual([['thanks', undefined, 'a']])
+    // A shelf by itself has no one to answer.
+    at(21.5, 32.5)
+    news.length = 0
+    w.hear('a', { t: 'act', fixture: 'clothing-vests' })
+    run(0.2)
+    expect(news.some((n) => n.t === 'talks')).toBe(false)
+  })
 })
 
 describe('one of them harmed', () => {
