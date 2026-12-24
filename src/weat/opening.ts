@@ -1,0 +1,116 @@
+// How the crisis began, as someone new here sees it once, before they choose who they are, and again whenever they ask for
+// it in the settings: six scenes in the game's own picture, with what happened written under them. Here is what is seen and
+// said, and when, as plain data; openingScene.ts plays it on the stage, openingSets.ts builds what is not on the land, and
+// components/WeatOpening.tsx lays the words over it.
+
+import type { Around, Sound } from './hear'
+
+/** Kept in the browser once it has been seen. */
+export const OPENING_KEY = 'games:weat-opening'
+
+/** What is said, each by its place in the messages (i18n, `weat.opening`): from when to when (s). */
+export const CAPTIONS = [
+  { key: 'forged', from: 1.2, to: 6.6 },
+  { key: 'named', from: 7.1, to: 10.4 },
+  { key: 'escaped', from: 11.2, to: 14.4 },
+  { key: 'spread', from: 16.2, to: 22 },
+  { key: 'silence', from: 23, to: 27 },
+  { key: 'ancient', from: 27.5, to: 31 },
+  { key: 'engineers', from: 33, to: 38.2 },
+  { key: 'alliance', from: 38.7, to: 43.9 },
+  { key: 'models', from: 45.9, to: 50.2 },
+  { key: 'knowledge', from: 50.7, to: 56.6 },
+  { key: 'matchless', from: 58.6, to: 62.4 },
+  { key: 'begun', from: 63.2, to: 66.8 },
+] as const
+export type CaptionKey = (typeof CAPTIONS)[number]['key']
+
+/** Where the camera is: what it looks at (m), how much of the world the picture is wide, how it is turned and how high over the ground it stands (rad). */
+export type Eye = { x: number; z: number; wide: number; turn: number; raised: number }
+/** The sun (degrees). */
+type Sun = { height: number; azimuth: number }
+export type SceneKey = 'hall' | 'street' | 'fire' | 'cellar' | 'dawn'
+/** From when to when (s), and where the camera glides from and to meanwhile. `set`: it is not on the land. `sun`, how much of the day's light there is (0 to 1) at its beginning and its end, and the weather: how cloudy and foggy it is, and the wind (m/s). */
+export type Scene = { key: SceneKey; from: number; to: number; eyes: readonly [Eye, Eye] } & ({ set: 'hall' | 'cellar' } | { set?: undefined; sun: Sun; day: readonly [number, number]; cloud: number; fog: number; wind: readonly [number, number] })
+
+const NIGHT: Sun = { height: -5, azimuth: 300 }
+/** Along the street before the first door most people come to, which lies right across the picture. */
+const ACROSS = { turn: -Math.PI / 4, raised: Math.PI / 6 }
+/** One after another, with no gap: from the dark into the dark. */
+export const SCENES: readonly Scene[] = [
+  {
+    key: 'hall',
+    set: 'hall',
+    from: 0,
+    to: 15.4,
+    eyes: [
+      { x: 2.2, z: 22, wide: 23, turn: -0.46, raised: 0.52 },
+      { x: 0, z: -4.6, wide: 23, turn: -0.46, raised: 0.52 },
+    ],
+  },
+  { key: 'street', sun: NIGHT, day: [0.42, 0.04], cloud: 0.35, fog: 0, wind: [2, 1], from: 15.4, to: 32, eyes: [{ x: 553, z: 512, wide: 29, ...ACROSS }, { x: 580, z: 513, wide: 29, ...ACROSS }] },
+  { key: 'fire', sun: NIGHT, day: [0.06, 0.06], cloud: 0.5, fog: 0, wind: [1.5, 0.6], from: 32, to: 44.8, eyes: [{ x: 563, z: 512, wide: 23, ...ACROSS }, { x: 558.5, z: 509.6, wide: 23, ...ACROSS }] },
+  {
+    key: 'cellar',
+    set: 'cellar',
+    from: 44.8,
+    to: 57.5,
+    eyes: [
+      { x: -0.9, z: 0.4, wide: 14, turn: -0.3, raised: 0.56 },
+      { x: 0.7, z: -0.2, wide: 14, turn: -0.3, raised: 0.56 },
+    ],
+  },
+  { key: 'dawn', sun: { height: 7, azimuth: 118 }, day: [0.62, 0.86], cloud: 0.25, fog: 0.12, wind: [1.2, 0.4], from: 57.5, to: 68.6, eyes: [{ x: 559, z: 513.2, wide: 23, ...ACROSS }, { x: 578.5, z: 513.2, wide: 23, ...ACROSS }] },
+]
+export const OPENING_S = SCENES.at(-1)!.to
+
+/** A phone held upright sees so much of that width: it is narrow, and what there is to see is in the middle. */
+export const UPRIGHT_K = 0.52
+/** From the dark, and into it, at each end of a scene (s); what is said comes and goes in so long (s). */
+export const DIP_S = 0.75
+export const CAPTION_FADE_S = 0.6
+
+/** The model breaks out so far into the hall (s), and the lamps it has go red from it on outward, this fast (m/s). */
+export const ESCAPE_S = 11.2
+export const ESCAPE_V = 13
+/** The street loses its lights from then on (s into the scene), and gets them back in the scene after it; so fast (m/s). */
+export const BLACKOUT_S = 6.8
+export const BLACKOUT_V = 13
+export const RELIT_S = 7
+export const RELIT_V = 9
+
+/** What is heard, and what goes on being heard, of the game's own sounds: when (s), and how far off (m). */
+export const CUES: readonly { at: number; name: Sound; far: number; k?: number }[] = [
+  { at: ESCAPE_S, name: 'thunder', far: 18 },
+  { at: 19.5, name: 'car-crash-heavy', far: 16 },
+  { at: 22.4, name: 'thunder', far: 34 },
+  { at: 24.6, name: 'blast', far: 26 },
+]
+export const HEARD: Record<SceneKey, Partial<Around>> = { hall: { lift: 0.5 }, street: { wind: 0.35 }, fire: { wind: 0.15, fire: 0.6 }, cellar: { lift: 0.2 }, dawn: { wind: 0.6 } }
+
+export const mix = (a: number, b: number, k: number) => a + (b - a) * k
+/** How far on a glide is, `k` of its time: it sets out and comes to rest slowly, but never stands. */
+const glide = (k: number) => mix(k, k * k * (3 - 2 * k), 0.6)
+
+/** Where the camera is, so much of the way through a scene (0 to 1). */
+export function eyeAt([a, b]: Scene['eyes'], share: number): Eye {
+  const k = glide(Math.min(1, Math.max(0, share)))
+  return { x: mix(a.x, b.x, k), z: mix(a.z, b.z, k), wide: mix(a.wide, b.wide, k), turn: mix(a.turn, b.turn, k), raised: mix(a.raised, b.raised, k) }
+}
+/** Which scene it is, `s` in, by its place among them: the last, once it is over. */
+export const sceneAt = (s: number) => {
+  const n = SCENES.findIndex((scene) => s < scene.to)
+  return n < 0 ? SCENES.length - 1 : n
+}
+/** How dark the picture is (0 to 1). */
+export function darkAt(s: number) {
+  const { from, to } = SCENES[sceneAt(s)]
+  const k = Math.min(1, Math.max(0, Math.min(s - from, to - s) / DIP_S))
+  return 1 - k * k * (3 - 2 * k)
+}
+export const captionAt = (s: number): CaptionKey | null => CAPTIONS.find((c) => s >= c.from && s < c.to)?.key ?? null
+/** How much of what is said is there (0 to 1), as it comes and goes. */
+export function captionShown(s: number) {
+  const c = CAPTIONS.find((c) => s >= c.from && s < c.to)
+  return c ? Math.min(1, (s - c.from) / CAPTION_FADE_S, (c.to - s) / CAPTION_FADE_S) : 0
+}
