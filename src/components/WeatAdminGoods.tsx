@@ -151,7 +151,16 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
               return (
                 <TableRow key={k}>
                   <TableCell className="w-full pl-0!">
-                    <Good kind={k} picture={pictures?.[k]} note={<span className="text-xs text-muted-foreground max-sm:hidden">{kindName(shelfOf(k))}</span>} />
+                    <Good
+                      kind={k}
+                      picture={pictures?.[k]}
+                      note={
+                        <span className="text-xs text-muted-foreground">
+                          {kindName(shelfOf(k))}
+                          <span className="tabular-nums md:hidden"> · 今日售出 {sold[k] ?? 0}</span>
+                        </span>
+                      }
+                    />
                   </TableCell>
                   <TableCell className="text-right">
                     <ValueButton place={shop.id} item={k} name={gearName(k)} steps={<PriceSteps place={shop.id} kind={k} />} shown={usual ? <Money n={usual} className="font-normal text-muted-foreground" /> : undefined} tells={isOn && <Tells name="游戏内售价">{<Money n={priceAt(shop, k)} />}</Tells>}>
@@ -283,7 +292,19 @@ function AllGoods() {
               {goods.map((k) => (
                 <TableRow key={k}>
                   <TableCell className="w-full pl-0!">
-                    <Good kind={k} picture={pictures?.[k]} note={FOLLOWED[k] && !isHeld(EVERYWHERE, k) && <Badge variant="secondary">跟随实际物价</Badge>} />
+                    <Good
+                      kind={k}
+                      picture={pictures?.[k]}
+                      note={
+                        <>
+                          <span className="text-xs text-muted-foreground md:hidden">
+                            {kindName(shelfOf(k))}
+                            <span className="sm:hidden"> · {sellers[k].map((s) => placeName(s.id)).join('、') || '未售'}</span>
+                          </span>
+                          {FOLLOWED[k] && !isHeld(EVERYWHERE, k) && <Badge variant="secondary">跟随实际物价</Badge>}
+                        </>
+                      }
+                    />
                   </TableCell>
                   <TableCell className="text-muted-foreground max-md:hidden">{kindName(shelfOf(k))}</TableCell>
                   <TableCell className="max-sm:hidden">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</TableCell>
