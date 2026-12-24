@@ -35,6 +35,7 @@ import { logged } from './adminLog'
 import { SYSTEM_ID } from './system'
 import { contribute, logStage, modelKept } from './weatAlliance'
 import { economyKept } from './weatEconomy'
+import { numberEditsKept } from './weatFunctions'
 import { gunEditsKept } from './weatGuns'
 import { deviceOf, History } from './weatHistory'
 import { changeTold, type LuckAsk, type LuckNow } from './weatLuck'
@@ -96,7 +97,7 @@ export class WeatArea extends DurableObject<Env> {
       this.history = new History(ctx.storage.sql, Date.now())
       this.luckVersion = (kept.luckVersion as number | undefined) ?? 0
       this.luckTold = kept.luckTold as number | undefined
-      await Promise.all([this.gunsEdited(), this.economyChanged()])
+      await Promise.all([this.gunsEdited(), this.functionsEdited(), this.economyChanged()])
       await this.contributed([...this.world.given.values()])
       const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
       // (Of another place: asked for anew.)
@@ -112,6 +113,15 @@ export class WeatArea extends DurableObject<Env> {
       this.world.setGuns(await gunEditsKept(this.env.DB))
     } catch (e) {
       this.failed('guns', e)
+    }
+  }
+
+  /** The numbers the functions go by are as last edited on the admin page, from now on (weatFunctions.ts); as they were, should that not be known. */
+  async functionsEdited() {
+    try {
+      this.world.setNumbers(await numberEditsKept(this.env.DB))
+    } catch (e) {
+      this.failed('functions', e)
     }
   }
 
@@ -230,7 +240,7 @@ export class WeatArea extends DurableObject<Env> {
     const name = decodeURIComponent(request.headers.get('X-User-Name') ?? '')
     if (!isUserId(id)) return new Response('Bad request', { status: 400 })
     // (Before anything of theirs is looked at: nobody comes or goes between that and their coming in.)
-    const [{ ban }] = await Promise.all([this.sanctions(id), this.gunsEdited(), this.economyChanged(), this.contributed()])
+    const [{ ban }] = await Promise.all([this.sanctions(id), this.gunsEdited(), this.functionsEdited(), this.economyChanged(), this.contributed()])
     const lastPage = await this.ctx.storage.get<string>(`seat:${id}`)
     const was = this.world.players.has(id) ? null : await this.ctx.storage.get<Player>(`player:${id}`)
     if (was) await this.land.parts?.round([was])

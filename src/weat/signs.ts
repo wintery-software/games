@@ -57,6 +57,9 @@ const rangeLines = (name: string): Line[] => {
     ...(rest ? [{ text: rest, high: IS_SQUARE.test(rest) ? 0.65 : 0.44, y: 0.15, thick: 0.2 }] : []),
   ]
 }
+const bankLine = (name: string): Line[] => [{ text: name, high: 0.62, y: 0.14, thick: 0.2 }]
+/** Every branch of the bank has the same. */
+const escapeSign = (wall: Sign['wall'], along: number, y: number): Sign => ({ wall, along, w: 4.4, h: 0.95, y, board: '#153e86', letters: '#f4f6fa', lines: [{ text: nameOf('Chase'), high: 0.66, y: 0.15, thick: 0.2 }] })
 /** Those of the shops that are open: over their doors. */
 export const SIGNS: Readonly<Record<string, Sign>> = {
   reeds: {
@@ -71,6 +74,11 @@ export const SIGNS: Readonly<Record<string, Sign>> = {
     of: 'reeds',
     named: rangeLines,
   },
+  // In navy on the grey over its brick.
+  bank: { wall: [[604.91, 990.71], [590.94, 987.13]], along: 6.85, w: 9.6, h: 0.9, y: 3.45, board: '#e4e4df', letters: '#1d2f55', lines: bankLine(nameOf('Bank of America')), of: 'bank', named: bankLine },
+  'escape-san-fernando': escapeSign([[5249.3, 176.32], [5238, 170.76]], 6.3, 2.55),
+  'escape-santa-clara': escapeSign([[4918.6, 328.39], [4922.96, 319.81]], 4.8, 2.8),
+  'escape-coleman': escapeSign([[396.95, 509.74], [383.82, 509.43]], 5.46, 3.95),
 }
 /** Where a shut store's goods are now. */
 const closedLines = (at: string, high = 0.2, y = 0.17): Line[] => [

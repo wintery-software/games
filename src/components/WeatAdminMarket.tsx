@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
+import { openPage } from '@/components/AdminShell'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
@@ -15,6 +16,12 @@ import { gearName } from '@/weat/say'
 // change by too much at once, to be agreed to here (worker/weatMarket.ts). What is done here is done at once.
 
 const percentText = (share: number) => `${share < 0 ? '−' : '+'}${Math.abs(share * 100).toFixed(1)}%`
+
+const ToFormula = () => (
+  <Button variant="outline" size="sm" onClick={() => openPage('functions/market')}>
+    计算公式
+  </Button>
+)
 
 export const WeatAdminMarket = () => <WithDraft>{() => <Market />}</WithDraft>
 function Market() {
@@ -38,7 +45,7 @@ function Market() {
   }
   if (!kept) return null
   if (kept === 'failed') return <NotLoaded onAgain={() => void load()} />
-  if (!kept.rows.length) return <Part name="实际物价"><p className="py-6 text-center text-muted-foreground">尚未获取物价数据</p></Part>
+  if (!kept.rows.length) return <Part name="实际物价" action={<ToFormula />}><p className="py-6 text-center text-muted-foreground">尚未获取物价数据</p></Part>
   const waiting = kept.rows.filter((r) => r.nextMonth !== null && r.value !== null && !r.isHeld)
   const latest = kept.rows.map((r) => r.month).sort().at(-1)!
   return (
@@ -78,14 +85,17 @@ function Market() {
           </ul>
         </Part>
       )}
-      <Part name="跟随实际物价">
+      <Part
+        name="跟随实际物价"
+        action={<ToFormula />}
+      >
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead className="pl-0">商品</TableHead>
               <TableHead className="max-md:hidden">物价指数</TableHead>
               <TableHead className="text-right max-md:hidden">月份</TableHead>
-              <TableHead className="text-right">价格</TableHead>
+              <TableHead className="text-right">基准价</TableHead>
               <TableHead className="pr-0 text-right">跟随</TableHead>
             </TableRow>
           </TableHeader>
