@@ -21,6 +21,7 @@ import numpy as np
 from shapely import affinity, STRtree
 from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
+from shapely.validation import make_valid
 
 from weat_part import PAD, PART, risen, SIZE
 
@@ -46,7 +47,7 @@ def all_found():
     parts = read('weat-calibrated.json').values()
     by_hand = unary_union([Polygon(b['shape']) for b in TOLD['new'] + TOLD['joined']])
     def is_told(shape):
-        g = Polygon(shape)
+        g = make_valid(Polygon(shape))
         return g.intersection(by_hand).area >= 0.15 * g.area or any(g.contains(Point(q)) for q in TOLD['bare'])
     for is_by_hand, lists in [(True, TOLD), *((False, p) for p in parts)]:
         sure = dict(isSure=True, isByHand=is_by_hand)
@@ -88,7 +89,7 @@ def with_measured():
     return found
 FOUND = with_measured()
 
-def here(ring): return Polygon([(x - PART[0] + PAD, z - PART[1] + PAD) for x, z in ring])
+def here(ring): return Polygon([(x - PART[0] + PAD, z - PART[1] + PAD) for x, z in ring]).buffer(0)
 
 def beside(p, whole, gap=1.5):
     """A shape as far as what it stands close to: no slit is left between them."""
