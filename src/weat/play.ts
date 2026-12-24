@@ -473,7 +473,7 @@ const FORGET_FAR = 260
 const HELD_MAX = 700
 const ASK_AGAIN_MS = 4000
 const ASK_MAX = 64
-/** What has changed is asked for to be on the map, too, so far round the player (units), or everywhere while the whole map is open: so often (ms). The map is drawn for so long at most in a frame (ms). */
+/** What has changed is asked for to be on the map, too, so far round the player (units), or as far as the small map is seen, or everywhere while the whole map is open: so often (ms). The map is drawn for so long at most in a frame (ms). */
 const MAP_NEAR = 110
 const MAP_ASK_EVERY_MS = 250
 /** The sun moves on in the picture so often (ms). */
@@ -597,6 +597,8 @@ export class Play {
   goals: Goals = { points: NO_POINTS, model: '' }
   /** The whole of it is looked at. */
   isMapOpen = false
+  /** So far round the player the small map is seen (m). */
+  mapSeenR = 0
   /** Where on the land they were last. */
   private outside: { x: number; z: number } | null = null
   private mapAskedAt = 0
@@ -2804,7 +2806,7 @@ export class Play {
       effects.sparks(at.x, c.y + e.high, at.z, 90)
       for (let i = 0; i < 3; i++) effects.fume(at.x, c.y + e.high, at.z, 0.6, 0.6)
     }
-    if (off.length) this.sound('car-glass-break', x, y, z)
+    if (off.length) this.sound(off.some((e) => e.is === 'radar') ? 'radar-break' : 'camera-break', x, y, z)
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'car-hit', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y, c.z, 1, `${c.id}`, c), this.sound('car-door-shut', c.x, c.y, c.z, 1, `${c.id}`, c, DOOR_SHUTS_MS / 1000)
@@ -2904,6 +2906,7 @@ export class Play {
       const e = off[Math.floor(Math.random() * off.length)]
       const at = inCar(c, e.along, e.across)
       this.effects.sparks(at.x, c.y + e.high - e.h / 2, at.z, 10)
+      this.sound('sparks', at.x, c.y + e.high, at.z, 1, `${c.id}`)
       if (e === eyesOf(c.look)[0]) this.effects.fume(at.x, c.y + e.high, at.z, 0.4, 0.5)
     }
     if ((c.barS -= dt) > 0) {
@@ -2920,7 +2923,7 @@ export class Play {
     const now = performance.now()
     if (does === 'charges' || (does === 'backs' && now - (c.backedAt ?? -Infinity) < BACKED_MS)) return
     if (does === 'backs') c.backedAt = now
-    this.sound(({ locks: 'taxi-lock', backs: 'taxi-reverse', rests: 'taxi-rest', lost: 'taxi-rest' } as const)[does], c.x, c.y, c.z, 1, `${id}`, c)
+    this.sound(({ locks: 'taxi-lock', backs: 'taxi-reverse', rests: 'taxi-rest', lost: 'taxi-astray' } as const)[does], c.x, c.y, c.z, 1, `${id}`, c)
   }
   /** What goes on piece by piece about the player: robots' feet, wheels, tracks, rotors and sirens, and taxis that go for someone. */
   private turnRows() {
@@ -4977,7 +4980,7 @@ export class Play {
     for (const [c, packed] of this.changed) {
       if (packed || this.grid.has(c)) continue
       const [x, z] = cornerOf(c)
-      if (this.isMapOpen || Math.hypot(x + CHUNK / 2 - me.x, z + CHUNK / 2 - me.z) < MAP_NEAR) this.wanted.add(c)
+      if (this.isMapOpen || Math.hypot(x + CHUNK / 2 - me.x, z + CHUNK / 2 - me.z) < Math.max(MAP_NEAR, this.mapSeenR)) this.wanted.add(c)
     }
   }
 
