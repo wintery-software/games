@@ -16,6 +16,7 @@ import { Keyed } from '@/components/WeatKey'
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
 import { MenuPicture } from '@/components/WeatMenu'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
+import { TimeRing } from '@/components/WeatRing'
 import { t } from '@/i18n'
 import type { Camera } from '@/shared/settings'
 import { CHANNELS } from '@/weat/chat'
@@ -26,7 +27,6 @@ import { type Control, LESSON_REST, LessonPlay, type LessonShown, thing } from '
 import { capName, type Lesson, LESSONS, lessonText } from '@/weat/lessons'
 import { mapTurnOf, NORTH_UP, northOnMap } from '@/weat/map'
 import { NOTHING, type Play } from '@/weat/play'
-import { ringIn } from '@/weat/ring'
 import { BLOCK, BODY, GROUND, KEY, LABEL, NAME } from '@/weat/style'
 
 // How Weat is played: a small stage where the thing chosen is done over and over (weat/lessons.ts), as anycube's lessons
@@ -131,7 +131,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
       <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
       <div inert className="absolute inset-0">
         {has('map') && <SmallMap play={play} turnOf={() => scene.current?.stage.turning.at ?? 0} cameraOf={() => scene.current?.camera} isOpen={shown.panel === 'map'} />}
-        {shown.fill && <FillRing {...shown.fill} />}
+        {shown.fill && <TimeRing time={shown.fill} picture={BULLET_ICON} className="absolute -translate-1/2" style={{ left: shown.fill.x, top: shown.fill.y }} />}
         {shown.thing && !shown.panel && <Thing {...shown.thing} isKeyed={!isTouch} />}
         {shown.panel === 'pack' && (
           <Panel>
@@ -260,18 +260,6 @@ function ChatNow({ channel, text, said }: NonNullable<LessonShown['chat']>) {
       </span>
     </div>
   )
-}
-
-/** The ring of a gun being filled, beside whoever fills it. */
-function FillRing({ s, x, y }: NonNullable<LessonShown['fill']>) {
-  const at = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const e = document.createElement('div')
-    at.current!.append(e)
-    ringIn(e, BULLET_ICON, s)
-    return () => e.remove()
-  }, [s])
-  return <div ref={at} className="absolute -translate-1/2" style={{ left: x, top: y }} />
 }
 
 /** The small map in its corner, turned as the lesson's camera is; `isOpen`, all of the picture. */
