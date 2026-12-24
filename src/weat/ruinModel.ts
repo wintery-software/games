@@ -1,12 +1,13 @@
 // What a war has left standing and lying about the streets (ruin.ts), each built of small shapes. What stands is in the
 // way as `STANDS` says it; what lies (stains, glass, litter) is laid on the ground as it goes, up and down with it.
 
+import { BASE_STANDS } from './allianceBaseModel'
 import type { Builder } from './model'
 import type { SignalLight } from './signals'
 
 type Lie = (x: number, z: number) => number | null
 type Solid = readonly [x: number, z: number, w: number, d: number, h: number, y?: number]
-type Look = { /** The room it takes: across (its x) and deep (its z). */ w: number; d: number; /** What of it is in the way, from its middle; none: it is walked over. */ solids?: readonly Solid[]; /** Whoever is on foot gets through it, slowly and cut by it (effectKinds.ts `wire`); to all else it is in the way. */ isWire?: true; draw: (b: Builder, long?: number) => void }
+export type Look = { /** The room it takes: across (its x) and deep (its z). */ w: number; d: number; /** What of it is in the way, from its middle; none: it is walked over. */ solids?: readonly Solid[]; /** Whoever is on foot gets through it, slowly and cut by it (effectKinds.ts `wire`); to all else it is in the way. */ isWire?: true; /** Where a lamp of it is, from its middle: it lights what is about it by night. */ lamp?: readonly [x: number, y: number, z: number]; draw: (b: Builder, long?: number) => void }
 /** What lies: how far it reaches (m), and how it is laid, `lie` being how high the ground is at a place (null: none is open there). */
 type Spill = { r: number; lay: (b: Builder, x: number, z: number, turn: number, lie: Lie) => void }
 
@@ -144,6 +145,8 @@ function tent(b: Builder) {
 }
 
 export const STANDS = {
+  // (What the alliance has built.)
+  ...BASE_STANDS,
   /** A traffic barrier of concrete. */
   barrier: { w: 3, d: 0.6, solids: [[0, 0, 3, 0.6, 0.82]], draw: (b) => {
     const c = b.pick(CONCRETE)

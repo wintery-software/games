@@ -7,7 +7,7 @@ import { art, pictureOfSquares } from './pixels'
 
 export const ICON_SQUARES = 18
 
-const GROUND = { good: '#12452f', bad: '#4a1420' }
+const GROUND = { good: '#12452f', bad: '#4a1420', neither: '#17304d' }
 
 export const ICONS: Record<string, string[]> = {
   bleeding: art(`
@@ -353,6 +353,29 @@ export const ICONS: Record<string, string[]> = {
     ..................
     ..................`),
 }
+
+/** Beside them, a new version of the game put off: a clock, in an arrow that goes round. */
+export const POSTPONED = art(`
+    ..................
+    ..................
+    ......iiiiii...i..
+    ....iiiiiiii..ii..
+    ...iii.......iii..
+    ...ii...w...iiii..
+    ..bb....w..iiiii..
+    ..bb....w.........
+    ..bb....w.....bb..
+    ..bb....wwww..bb..
+    ..bb..........bb..
+    ..bb..........bb..
+    ...BB........BB...
+    ...BBB......BBB...
+    ....BBBBBBBBBB....
+    ......BBBBBB......
+    ..................
+    ..................`)
+export const postponedIcon = () => (postponedMade ??= pictureOfSquares(POSTPONED, GROUND.neither))
+let postponedMade: string | undefined
 
 /** For one with no picture yet. */
 const ARROWS = {

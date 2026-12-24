@@ -1,5 +1,5 @@
 import { type MouseEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
@@ -9,6 +9,7 @@ import { useSettings } from '@/components/useSettings'
 import { AffixRule, clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
 import { type FloatingWindow, useFloatingWindow, useIsInUse, useWindowKeys } from '@/components/FloatingWindow'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
+import { RIGHT_BUTTON } from '@/components/WeatStop'
 import { listOf, richOf, t } from '@/i18n'
 import { affixCategory, affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
 import { type EffectKind, effectOf } from '@/weat/effectKinds'
@@ -135,11 +136,32 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
   )
 }
 
+/** The mouse's right button on a thing uses it at once, as the button under the pack does, whatever is in hand staying there; a weapon goes in hand. (While something is used, it breaks that off: useStopByMouse.) */
+function useByMouse(e: MouseEvent, { play, own, using, onPick }: { play: Play; own: Own; using: Using | null; onPick?: (slot: number) => void }) {
+  const place = placeOf(e.target as Element)
+  if (e.button !== RIGHT_BUTTON || using || place === null || !kindAt(own, place)) return
+  if (typeof place !== 'number') return play.undress(place as WearPlace)
+  // (Picked first: the button of the one picked before lets go as it leaves, HoldToUse.)
+  flushSync(() => onPick?.(place))
+  const gear = gearIn(own.pack[place]!)
+  if (gear.is === 'clothing') play.wear(place)
+  else if (gear.is === 'weapon' || gear.is === 'gun') {
+    const free = own.pack.slice(0, HAND_SLOTS).indexOf(null)
+    const to = place < HAND_SLOTS ? place : free < 0 ? Math.max(0, own.hand) : free
+    if (to !== place) play.moveGear(place, to), onPick?.(to)
+    play.takeInHand(to)
+  } else if (isRemedy(gear)) {
+    if (!play.isHeldToUse) return play.consume(place)
+    play.setUse(place)
+    addEventListener('mouseup', () => play.setUse(null), { once: true })
+  }
+}
+
 type BarProps = { own: Own; using: Using | null; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void }
 /** The nine things at hand, the one in hand lit. That pressed again is put away (Play.pressHand). */
-export function PackBar({ own, using, isNumbered, pictureOf, onTake, tipSide, className }: BarProps & { tipSide?: 'top' | 'left'; className?: string }) {
+export function PackBar({ play, own, using, isNumbered, pictureOf, onTake, tipSide, className }: BarProps & { /** None: only to be looked at (a lesson's). */ play?: Play | null; tipSide?: 'top' | 'left'; className?: string }) {
   return (
-    <GlassButtonGroup size="lg" aria-label={t('weat.pack.hotbar')} className={cn(PLACES, className)}>
+    <GlassButtonGroup size="lg" aria-label={t('weat.pack.hotbar')} className={cn(PLACES, className)} onMouseDown={(e: MouseEvent) => play && useByMouse(e, { play, own, using })}>
       {own.pack.slice(0, HAND_SLOTS).map((stack, i) => (
         <Slot key={i} {...{ stack, i, isNumbered, using, pictureOf, tipSide }} isOn={i === own.hand} onPick={() => onTake(i)} />
       ))}
@@ -489,7 +511,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
         </GlassButton>
         {drag.dragged}
       </DialogHead>
-      <div className="grid gap-3 sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem] landscape-phone:gap-2">
+      <div className="grid gap-3 sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem] landscape-phone:gap-2" onMouseDown={(e) => drag.from === null && useByMouse(e, { play, own, using, onPick: pickAt })}>
         <div className="flex min-w-0 flex-col gap-3 landscape-phone:gap-2">
           {slots(0, HAND_SLOTS)}
           <div className="flex flex-col gap-1">{[1, 2].map((row) => slots(row * HAND_SLOTS, (row + 1) * HAND_SLOTS))}</div>

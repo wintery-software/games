@@ -17,6 +17,7 @@ import { Compass, type TurnCompass } from '@/components/WeatCompass'
 import { MenuPicture } from '@/components/WeatMenu'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
 import { t } from '@/i18n'
+import type { Camera } from '@/shared/settings'
 import { CHANNELS } from '@/weat/chat'
 import { type GearKind, gunAt, HAND_SLOTS, type Stack } from '@/weat/gear'
 import type { Land } from '@/weat/land'
@@ -129,7 +130,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
     <div ref={box} role="img" aria-label={t(`weat.lesson.${lesson.key}.title`)} className="absolute inset-0 select-none">
       <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
       <div inert className="absolute inset-0">
-        {has('map') && <SmallMap play={play} turnOf={() => scene.current?.stage.turning.at ?? 0} isOpen={shown.panel === 'map'} />}
+        {has('map') && <SmallMap play={play} turnOf={() => scene.current?.stage.turning.at ?? 0} cameraOf={() => scene.current?.camera} isOpen={shown.panel === 'map'} />}
         {shown.fill && <FillRing {...shown.fill} />}
         {shown.thing && !shown.panel && <Thing {...shown.thing} isKeyed={!isTouch} />}
         {shown.panel === 'pack' && (
@@ -274,7 +275,7 @@ function FillRing({ s, x, y }: NonNullable<LessonShown['fill']>) {
 }
 
 /** The small map in its corner, turned as the lesson's camera is; `isOpen`, all of the picture. */
-function SmallMap({ play, turnOf, isOpen }: { play: Play; turnOf: () => number; isOpen: boolean }) {
+function SmallMap({ play, turnOf, cameraOf, isOpen }: { play: Play; turnOf: () => number; cameraOf: () => Camera | undefined; isOpen: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const needle = useRef<TurnCompass>(null)
   const open = useRef(isOpen)
@@ -282,7 +283,7 @@ function SmallMap({ play, turnOf, isOpen }: { play: Play; turnOf: () => number; 
   const next = () => {
     const { x, z } = play.where()!
     const turn = mapTurnOf(turnOf())
-    needle.current?.(northOnMap(turn))
+    needle.current?.(northOnMap(turn), cameraOf())
     return { x, z, scale: open.current ? OPEN_MAP_SCALE : SMALL_MAP_SCALE, turn: open.current ? NORTH_UP : turn, isWhole: open.current }
   }
   useMap(play, canvas, next, null)

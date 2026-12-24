@@ -46,7 +46,7 @@ export const doingName = ({ name, values }: Doing) => textOf([name, values])
 export const placesOnMap = (flat: string | null): readonly Landmark[] => landmarksOf(flat).map((l) => ({ ...l, name: givenName(l.id) ?? l.name ?? (placeName(l.id) || undefined) }))
 /** One of the world's own people, by their id (game.ts `newFolk`); null: a player. */
 export function folkName(id: string): string | null {
-  const of = /^(staff|driver) /.exec(id)?.[1] as 'staff' | 'driver' | undefined
+  const of = /^(staff|driver|guard) /.exec(id)?.[1] as 'staff' | 'driver' | 'guard' | undefined
   return of ? t(`weat.folk.${of}`) : null
 }
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const

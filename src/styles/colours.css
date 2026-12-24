@@ -50,6 +50,9 @@
   /* Bars. */
   --health-lost: var(--color-red-100);
   --stamina: var(--color-amber-400);
+  /* The part of one that is not to be had. */
+  --barred: var(--color-neutral-500);
+  --barred-ground: var(--color-neutral-800);
   --experience: var(--color-sky-300);
   --vehicle: var(--color-slate-300);
   --fuel: var(--color-sky-400);

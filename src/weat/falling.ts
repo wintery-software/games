@@ -1,7 +1,9 @@
 // A player falls: how their body goes down, for all who see it; and, for the one it happens to, how it is seen: the
-// world slows, the camera comes in and round, and the colours go, one curve each. None of them starts or stops
-// dead: each comes from the speed there was and only nears rest. The slow world is this page's alone: what the server
-// says meanwhile waits its turn (play.ts), and the world of the others goes on.
+// world slows, the camera comes in and round, and the colours go, one curve each; and once they are told of it, what
+// is about them is seen as it is now: the world catches up with the others' and goes on at its own pace, the camera,
+// still on them, draws off, and some of the colours are back. None of it starts or stops dead: each comes from the
+// speed there was and only nears rest. The slow world is this page's alone: what the server says meanwhile waits its
+// turn (play.ts), and the world of the others goes on.
 
 /** How slow the world gets, and how soon (s). */
 const PACE_MIN = 0.22
@@ -16,6 +18,11 @@ const ROUND_RAD = 0.3
 /** So long after the fall one is told of it (s), and the picture then makes room for the words, so soon (1/s). */
 export const TOLD_S = 3.6
 const ASIDE_K = 3.2
+/** From then on the world is as it is now, so soon (1/s); and the camera draws off by so much of the way it came, so soon (1/s), and so much of the colour is back. */
+const CATCH_UP_K = 0.6
+const OFF = 0.6
+const OFF_K = 1.1
+const COLOUR_BACK = 0.45
 
 /** A body is on the ground after so long (s), comes up from it once more by so much (of a quarter turn), and for so long (s). */
 export const DOWN_S = 0.72
@@ -29,8 +36,14 @@ const { exp, max, min, PI, sin } = Math
 
 /** From 0, at rest, to near 1: with no start or end to be seen. */
 export const eased = (s: number, k: number) => (s <= 0 ? 0 : 1 - (1 + k * s) * exp(-k * s))
-/** How much of the world's time has gone by, so long after the fall (s). */
-export const worldAt = (s: number) => PACE_MIN * s + (1 - PACE_MIN) * PACE_S * (1 - exp(-s / PACE_S))
+/** How far the slowed world is behind the clock, so long after the fall, and how fast that grows (s). */
+const behindAt = (s: number) => (1 - PACE_MIN) * (s - PACE_S * (1 - exp(-s / PACE_S)))
+const [TOLD_BEHIND_S, TOLD_BEHIND_V] = [behindAt(TOLD_S), (1 - PACE_MIN) * (1 - exp(-TOLD_S / PACE_S))]
+/** How much of the world's time has gone by, so long after the fall (s): slowly, until they are told of it, and then until it is as late there as it is. */
+export function worldAt(s: number) {
+  const after = s - TOLD_S
+  return s - (after < 0 ? behindAt(s) : (TOLD_BEHIND_S + (TOLD_BEHIND_V + CATCH_UP_K * TOLD_BEHIND_S) * after) * exp(-CATCH_UP_K * after))
+}
 
 /** The player's own fall, as they see it. */
 export class Falling {
@@ -50,13 +63,17 @@ export class Falling {
   get near() {
     return eased(this.s, NEAR_K) + DRIFT * eased(this.s, 1 / DRIFT_S)
   }
+  /** How much larger they are seen for it: as far as it is in, until it draws off again. */
+  get close() {
+    return this.near * (1 - OFF * eased(this.s - TOLD_S, OFF_K))
+  }
   /** How far round it has gone (rad). */
   get round() {
     return ROUND_RAD * (eased(this.s, NEAR_K / 2) + eased(this.s, 1 / DRIFT_S))
   }
   /** How much of the colour is gone, 0 to 1. */
   get drain() {
-    return eased(this.s, DRAIN_K)
+    return eased(this.s, DRAIN_K) * (1 - COLOUR_BACK * this.aside)
   }
   /** How far the picture has made room for the words, 0 to 1. */
   get aside() {

@@ -59,6 +59,8 @@ type Host = {
   /** The level of one that comes up in a zone, by lot. */
   levelIn: (zone: ZoneId) => number
   prey: () => Prey[]
+  /** Where players lie who have fallen: no one's prey, but they see it. */
+  lying: () => { x: number; z: number }[]
   /** The places far off that players look at along a gun, and how long each has lived. */
   eyes: () => { x: number; z: number; livedS: number }[]
   /** The other players someone's weapon may strike; and one of them struck by it, and thrown so far (m). */
@@ -144,10 +146,13 @@ const FIELD_R = 26
 const FIELD_W = FIELD_R * 2 + 1
 const FIELD_EVERY_S = 0.6
 /** From each cell round someone, how far it is to them on foot, and the floor there. */
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
 class Field {
   at = -Infinity
   private far = new Float32Array(FIELD_W * FIELD_W)
   private floor = new Float32Array(FIELD_W * FIELD_W)
+  /** The sides of each cell that something thin lies across, a fence, a bit each (SIDES): for whoever climbs, and for one that crawls. */
+  private shut = new Uint8Array(FIELD_W * FIELD_W)
   private x0 = 0
   private z0 = 0
 
@@ -156,6 +161,7 @@ class Field {
     this.x0 = Math.floor(p.x) - FIELD_R
     this.z0 = Math.floor(p.z) - FIELD_R
     this.far.fill(Infinity)
+    this.shut.fill(0)
     const start = FIELD_R * FIELD_W + FIELD_R
     this.far[start] = 0
     this.floor[start] = p.y
@@ -165,13 +171,21 @@ class Field {
       const next: number[] = []
       for (const i of ring) {
         const [cx, cz] = [Math.floor(i / FIELD_W), i % FIELD_W]
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        for (const [side, [dx, dz]] of SIDES.entries()) {
           const [nx, nz] = [cx + dx, cz + dz]
           if (nx < 0 || nz < 0 || nx >= FIELD_W || nz >= FIELD_W) continue
           const j = nx * FIELD_W + nz
-          if (this.far[j] < Infinity) continue
           const [x, z] = [this.x0 + nx, this.z0 + nz]
           if (!isSomewhere(x, z)) continue
+          // (Looked at from either side: which way is the shorter is not known yet.)
+          const top = Math.max(this.floor[i], this.far[j] < Infinity ? this.floor[j] : 0)
+          const isAcross = (over: number) => grid.isCrossed(x + 0.5 - Math.max(0, dx) - R, top + over, z + 0.5 - Math.max(0, dz) - R, x + 0.5 - Math.min(0, dx) + R, top + 1.6, z + 0.5 - Math.min(0, dz) + R)
+          if (isAcross(CRAWL_CLIMB)) this.shut[i] |= 16 << side
+          if (this.shut[i] & (16 << side) && isAcross(CLIMB)) {
+            this.shut[i] |= 1 << side
+            continue
+          }
+          if (this.far[j] < Infinity) continue
           // They come from there to here: down to it at most so far, or up a step.
           const y = grid.floorUnder(x + 0.5, z + 0.5, this.floor[i] + DROP - 1)
           if (this.floor[i] - y > CLIMB || grid.isBlocked(x + 0.5 - R, y, z + 0.5 - R, x + 0.5 + R, y + 1.6, z + 0.5 + R, true)) continue
@@ -189,6 +203,13 @@ class Field {
     const i = cx * FIELD_W + cz
     return cx < 0 || cz < 0 || cx >= FIELD_W || cz >= FIELD_W || this.floor[i] > top ? Infinity : this.far[i]
   }
+  /** Whether nothing thin lies between a cell and the one beside it, so many on. */
+  private isThrough(x: number, z: number, dx: number, dz: number, climb: number) {
+    const [cx, cz] = [x - this.x0, z - this.z0]
+    if (cx < 0 || cz < 0 || cx >= FIELD_W || cz >= FIELD_W) return false
+    const side = SIDES.findIndex(([a, b]) => a === dx && b === dz)
+    return !(this.shut[cx * FIELD_W + cz] & ((climb < CLIMB ? 16 : 1) << side))
+  }
   /** Where to go next from (x, y, z), climbing no more than `climb`: the middle of the nearest cell to them; null: no way known. */
   next({ x, y, z }: Point, climb: number): { x: number; z: number } | null {
     const top = y + climb
@@ -200,6 +221,9 @@ class Field {
         if (!dx && !dz) continue
         // (Round no corner's edge.)
         if (dx && dz && (this.farAt(cx + dx, cz, top) === Infinity || this.farAt(cx, cz + dz, top) === Infinity)) continue
+        if (dx && !this.isThrough(cx, cz, dx, 0, climb)) continue
+        if (dz && !this.isThrough(cx, cz, 0, dz, climb)) continue
+        if (dx && dz && !(this.isThrough(cx + dx, cz, 0, dz, climb) && this.isThrough(cx, cz + dz, dx, 0, climb))) continue
         const far = this.farAt(cx + dx, cz + dz, top)
         if (far < best) (best = far), (to = { x: cx + dx + 0.5, z: cz + dz + 0.5 })
       }
@@ -210,6 +234,18 @@ class Field {
 /** How many are round one who has lived so long. */
 const roundOf = (livedS: number, night: boolean) => (ROUND[0] + (ROUND[1] - ROUND[0]) * Math.min(1, livedS / ROUND_FULL_S)) * (night ? NIGHT_TIMES : 1)
 
+/** Nearer than this (m), they come straight on. */
+const NEAR_R = 2.5
+/** Whether nothing one does not climb stands between two on foot: a fence lets the eye through, not a blow. */
+function isClear(grid: Grid, a: Point, b: Point) {
+  const y = Math.max(a.y, b.y)
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25)
+  for (let i = 1; i < n; i++) {
+    const [x, z] = [a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n]
+    if (grid.isCrossed(x - 0.13, y + CLIMB, z - 0.13, x + 0.13, y + 1.5, z + 0.13)) return false
+  }
+  return true
+}
 const climbOf = (z: Robot) => (z.kind === 'courier' ? CRAWL_CLIMB : CLIMB)
 const round = (v: number) => Math.round(v * 100) / 100
 
@@ -276,7 +312,7 @@ export class Horde {
       // (One right against them is struck whichever way.)
       const aside = far > 0.01 ? Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / far))) : 0
       if (far > 0.45 && aside > (w.arcDeg / 2) * (Math.PI / 180)) continue
-      if (!isOpen(grid, { x: p.x, y: p.y + 1.1, z: p.z }, { x: at.x, y: at.y + h * 0.6, z: at.z })) continue
+      if (!isOpen(grid, { x: p.x, y: p.y + 1.1, z: p.z }, { x: at.x, y: at.y + h * 0.6, z: at.z }) || !isClear(grid, p, at)) continue
       // (Each is thrown back from them, not all one way.)
       const [ux, uz] = far > 0.01 ? [dx / far, dz / far] : [fx, fz]
       struck.push({ body, ux, uz, after: far + aside * ASIDE_FAR })
@@ -451,7 +487,7 @@ export class Horde {
   private come(prey: Prey[], night: boolean) {
     const { rnd, roads } = this.host
     const farOf = (p: { x: number; z: number }) => Math.min(...prey.map((q) => Math.hypot(q.x - p.x, q.z - p.z)))
-    const eyes = this.host.eyes()
+    const eyes = [...this.host.eyes(), ...this.host.lying()]
     for (const z of [...this.all.values()]) if (farOf(z) > GO_R && eyes.every((e) => Math.hypot(e.x - z.x, e.z - z.z) > GO_R)) this.drop(z)
     if (this.time < this.comeAt || this.all.size >= ROBOTS_MAX) return
     this.comeAt = this.time + COME_EVERY_S
@@ -533,15 +569,17 @@ export class Horde {
     const far = farTo(z, p)
     const isLevel = Math.abs(p.y - z.y) < 1.5
     const isSeen = far < 14 && isOpen(this.host.grid(), eyesOf(z), eyesOf(p))
+    // (Seen through a fence, one is not come at through it.)
+    const isNear = far < NEAR_R && isSeen && isLevel && isClear(this.host.grid(), z, p)
     if (this.time >= z.readyAt && isSeen) {
       if (info.callR && this.time >= z.callAt && far < 16) return this.begin(z, 'call', p)
-      if (far < info.reach && isLevel) return this.begin(z, info.burst ? 'burst' : 'strike', p)
+      if (far < info.reach && isNear) return this.begin(z, info.burst ? 'burst' : 'strike', p)
       if (info.sprayR && far < info.sprayR && far > 2) return this.begin(z, 'spray', p)
     }
-    if (far < info.reach * 0.8 && isLevel) return this.face(z, dx, dz)
+    if (far < info.reach * 0.8 && isNear) return this.face(z, dx, dz)
     // (One that sprays keeps its distance; so near, they come straight on.)
     if (info.sprayR && isSeen && far < info.sprayR * 0.8 && far > 3) return this.face(z, dx, dz)
-    const to = far < 2.5 && isSeen && isLevel ? p : (this.fieldTo(p).next(z, climbOf(z)) ?? p)
+    const to = isNear ? p : (this.fieldTo(p).next(z, climbOf(z)) ?? p)
     this.go(z, to.x - z.x, to.z - z.z, info.v, dt)
   }
   private face(z: Robot, dx: number, dz: number) {
@@ -576,12 +614,13 @@ export class Horde {
     else if (z.prey && this.time - z.knownAt > KEEP_S) z.prey = null
   }
 
-  /** With no one to go for: from place to place, with rests, and by and by nearer to whoever is there. */
-  private stroll(z: Robot, all: Prey[], dt: number) {
+  /** With no one to go for: from place to place, with rests, and by and by nearer to whoever is there, or lies there. */
+  private stroll(z: Robot, prey: Prey[], dt: number) {
     if ((z.restS -= dt) > 0) return
     const { rnd } = this.host
+    const all: { x: number; z: number }[] = [...prey, ...this.host.lying()]
     if (!z.goal) {
-      const to = all.reduce<Prey | null>((a, b) => (!a || Math.hypot(b.x - z.x, b.z - z.z) < Math.hypot(a.x - z.x, a.z - z.z) ? b : a), null)
+      const to = all.reduce<{ x: number; z: number } | null>((a, b) => (!a || Math.hypot(b.x - z.x, b.z - z.z) < Math.hypot(a.x - z.x, a.z - z.z) ? b : a), null)
       const way = to && rnd() < 0.65 ? Math.atan2(to.x - z.x, to.z - z.z) + (rnd() - 0.5) * 1.6 : rnd() * Math.PI * 2
       const far = 5 + rnd() * 10
       z.goal = { x: z.x + Math.sin(way) * far, z: z.z + Math.cos(way) * far }

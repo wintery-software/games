@@ -1,14 +1,19 @@
 // What stands about on the land and is drawn as it lies, at whatever slant (fine.ts, its boxes: benches, posts, rails, the
 // planks of the tower in the park): in the way as it is drawn, and stood on. The land's cells know nothing of it.
 
+import { solidsOfStretch } from './fenceModel'
 import { CHUNK, chunkOf, cornerOf, isLand, squaresRound } from './grid'
 import type { Land } from './land'
 import type { Stand } from './ruin'
 import { isSpill, lookOfStand } from './ruinModel'
 
-/** From its foot `y` to its `top`, about its middle: `w` and `d`, half of it along its turn (cos, sin) and across; gone with the cell `under` it. `isWire`: one walks into it, and stands on nothing there. */
-export type Solid = { x: number; z: number; y: number; top: number; cos: number; sin: number; w: number; d: number; under: readonly [x: number, y: number, z: number]; isWire?: true }
-export type Solids = { /** All that reaches over the cell of (x, z). */ at: (x: number, z: number) => readonly Solid[] }
+/** From its foot `y` to its `top`, about its middle: `w` and `d`, half of it along its turn (cos, sin) and across; gone with the cell `under` it. `isWire`: one walks into it, and stands on nothing there. `bars`: from so high it is bars alone, that a look and a shot go between. */
+export type Solid = { x: number; z: number; y: number; top: number; cos: number; sin: number; w: number; d: number; under: readonly [x: number, y: number, z: number]; isWire?: true; bars?: number }
+export type Solids = { /** All that reaches over the cell of (x, z). */ at: (x: number, z: number) => readonly Solid[]; /** The walls of a square as they are drawn, seen from above. */ walls: (c: number) => readonly Wall[] }
+/** A piece of a wall as it is drawn (fine.ts), its cells on both sides of it: from one end to the other, and from its foot to its top. */
+export type Wall = { ax: number; az: number; bx: number; bz: number; y: number; top: number }
+/** A line from a place, going (dx, dz) and up by `rise` for each metre. */
+export type Line = { x: number; y: number; z: number; dx: number; dz: number; rise: number }
 
 /** What is smaller than this every way (m) is in no one's way: letters, pebbles. */
 const LEAST = 0.35
@@ -20,10 +25,13 @@ const TOWER_FULL = [0, Math.PI / 4].map((turn) => solidOf(TOWER.x, TOWER.z, TOWE
 
 /** What is in the way of something a war has left there (ruin.ts). */
 const solidsOfStand = (s: Stand): Solid[] => {
-  if (isSpill(s.kind)) return []
   const [sin, cos] = [Math.sin(s.turn), Math.cos(s.turn)]
+  if (s.stretch) {
+    return solidsOfStretch(s.kind, s.stretch).map(({ x, w, d, y, h, bars }) => ({ ...solidOf(s.x + x * cos, s.z - x * sin, s.y + y, w, d, h, -s.turn, s.under), ...(bars !== undefined && { bars: s.y + bars }) }))
+  }
+  if (isSpill(s.kind)) return []
   const { solids = [], isWire } = lookOfStand(s.kind)
-  return solids.map(([u, v, w, d, h]) => ({ ...solidOf(s.x + u * cos + v * sin, s.z - u * sin + v * cos, s.y, w, d, h, -s.turn, s.under), ...(isWire && { isWire }) }))
+  return solids.map(([u, v, w, d, h, y = 0]) => ({ ...solidOf(s.x + u * cos + v * sin, s.z - u * sin + v * cos, s.y + y, w, d, h, -s.turn, s.under), ...(isWire && { isWire }) }))
 }
 
 export const isOver = (s: Solid, x: number, z: number) => {
@@ -41,6 +49,25 @@ export function meets(s: Solid, x0: number, z0: number, x1: number, z1: number) 
     Math.abs(dx * s.cos + dz * s.sin) < s.w + w * cos + d * sin &&
     Math.abs(dz * s.cos - dx * s.sin) < s.d + w * sin + d * cos
   )
+}
+
+/** How far along a line it comes to that, from outside; Infinity: it goes by, over, or between its bars. */
+export function metAt(s: Solid, { x, y, z, dx, dz, rise }: Line) {
+  let [into, out] = [-Infinity, Infinity]
+  for (const [at, v, from, to] of [
+    [(x - s.x) * s.cos + (z - s.z) * s.sin, dx * s.cos + dz * s.sin, -s.w, s.w],
+    [(z - s.z) * s.cos - (x - s.x) * s.sin, dz * s.cos - dx * s.sin, -s.d, s.d],
+    [y, rise, s.y, s.bars ?? s.top],
+  ]) {
+    if (Math.abs(v) < 1e-9) {
+      if (at < from || at > to) return Infinity
+      continue
+    }
+    const [a, b] = [(from - at) / v, (to - at) / v]
+    into = Math.max(into, Math.min(a, b))
+    out = Math.min(out, Math.max(a, b))
+  }
+  return into >= 0 && into <= out ? into : Infinity
 }
 
 const NONE: readonly Solid[] = []
@@ -85,7 +112,16 @@ export function solidsOf(land: Land): Solids {
     squares.set(c, square)
     return square
   }
+  const walls = new Map<number, Wall[]>()
   const solids: Solids = {
+    walls: (c) => {
+      let all = walls.get(c)
+      if (all) return all
+      const [x0, z0] = cornerOf(c)
+      all = (land.isFine(c) ? land.fineOf(c)!.pieces : []).filter((p) => !p.isElsewhere && p.kind !== 'open').map((p) => ({ ax: x0 + p.ax, az: z0 + p.az, bx: x0 + p.bx, bz: z0 + p.bz, y: p.y, top: p.y + p.h }))
+      walls.set(c, all)
+      return all
+    },
     at: (x, z) => {
       if (!isLand(x, z)) return NONE
       return squareOf(chunkOf(x, z))?.get((x & (CHUNK - 1)) * CHUNK + (z & (CHUNK - 1))) ?? NONE

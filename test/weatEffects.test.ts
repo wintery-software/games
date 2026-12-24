@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { HEALTH_MAX } from '@/weat/day'
 import { lossOf } from '@/weat/economy'
-import { effectIcon, ICON_SQUARES, ICONS } from '@/weat/effectIcons'
+import { effectIcon, ICON_SQUARES, ICONS, POSTPONED } from '@/weat/effectIcons'
 import { EFFECT_KINDS, effectOf, type Effects, give, shareLeft, type Spans, withWeakness } from '@/weat/effectKinds'
 import { billsOf } from '@/weat/medical'
 import { healthLost, healthMost } from '@/weat/stats'
@@ -15,6 +15,10 @@ describe('the pictures of the effects', () => {
     expect(rows.map((r) => r.length)).toEqual(Array(ICON_SQUARES).fill(ICON_SQUARES))
     expect(decodeURIComponent(effectIcon(kind))).not.toContain('undefined')
   })
+})
+
+it('the mark of an update put off is of the same size', () => {
+  expect(POSTPONED.map((r) => r.length)).toEqual(Array(ICON_SQUARES).fill(ICON_SQUARES))
 })
 
 describe('what is left of an effect', () => {

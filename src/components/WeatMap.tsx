@@ -1,12 +1,14 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowExpand01Icon, ArrowShrink02Icon, Cancel01Icon, DragDropIcon, Gps01Icon, RotateCcwIcon, RotateCwIcon } from '@hugeicons/core-free-icons'
 
 import { useDock, useIsInUse, useWindowKeys } from '@/components/FloatingWindow'
 import { Icon } from '@/components/Icon'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle, Tip } from '@/components/kit'
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
 import { PIN_PX, useMap, useMapSheet } from '@/components/useWeatMap'
+import { keepNoFocus } from '@/components/weatPlace'
 import { t } from '@/i18n'
+import type { Camera } from '@/shared/settings'
 import { SQUARE_PX } from '@/shared/squares'
 import { cn } from '@/lib/utils'
 import { toLatLon } from '@/weat/geo'
@@ -14,7 +16,7 @@ import { mapTurnOf, northOnMap } from '@/weat/map'
 import type { Play } from '@/weat/play'
 import { PIN } from '@/weat/mapSigns'
 import { pictureOfSquares } from '@/weat/pixels'
-import { LABEL } from '@/weat/style'
+import { KEY, LABEL } from '@/weat/style'
 
 // Weat's map: a small one, round, always in the corner, of what is round the player; and the whole of it, opened from there,
 // to drag, to turn and to zoom, in a window or over all of the screen. Both show the picture the game keeps of the area (weat/map.ts), and its places on it
@@ -31,27 +33,54 @@ const TOLD_EACH_MS = 250
 const PIN_R_PX = 22
 const PIN_PICTURE = pictureOfSquares(PIN)
 
-/** What is round the player, in a circle, or the room they are in; pressed, the whole map opens. Half on its rim, at the lower left, the compass: pressed, the camera turns back to north (`onNorth`; none, no compass); and at the lower right, its picture's middle on the rim, `children`: the weather. (`className` gives its width.) */
-export function Minimap({ play, className, isHidden = false, onOpen, onNorth, children }: { play: Play; className?: string; /** Out of sight for a while. */ isHidden?: boolean; onOpen: () => void; onNorth?: () => void; children?: ReactNode }) {
+/** What is round the player, in a circle, or the room they are in; pressed, the whole map opens. Half on its rim, at the lower left, the compass: pressed, the camera turns to north, and from there to the way they face (`onCompass`; none, no compass; `isKeyed`: played with a keyboard); and at the lower right, its picture's middle on the rim, `children`: the weather. (`className` gives its width.) */
+export function Minimap({ play, className, isHidden = false, isKeyed = false, onOpen, onCompass, children }: { play: Play; className?: string; /** Out of sight for a while. */ isHidden?: boolean; isKeyed?: boolean; onOpen: () => void; onCompass?: () => void; children?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const needle = useRef<TurnCompass>(null)
+  const [camera, setCamera] = useState<Camera>('north')
+  const name = t(`weat.camera.${camera === 'north' ? 'forward' : 'north'}`)
+  const isTouch = useRef(false)
   const next = () => {
     const { x, z, turn: cameraTurn } = play.where()!
     const turn = mapTurnOf(cameraTurn)
-    needle.current?.(northOnMap(turn))
+    needle.current?.(northOnMap(turn), play.camera)
+    setCamera(play.camera)
     return { x, z, scale: SMALL_SCALE, turn, room: play.roomNow() }
   }
   useMap(play, canvas, next, null)
   return (
     <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
-      <button type="button" aria-label={t('weat.hud.map')} aria-keyshortcuts="M" data-map="" className="block aspect-square w-full rounded-full" onClick={onOpen}>
-        <canvas ref={canvas} className="block size-full [image-rendering:pixelated]" />
+      <button type="button" aria-label={t('weat.hud.map')} aria-keyshortcuts="M" className="block aspect-square w-full rounded-full" onClick={onOpen}>
+        {/* (The button is what the mouse is over: it ends at the rim, the canvas's corners do not.) */}
+        <canvas ref={canvas} className="pointer-events-none block size-full [image-rendering:pixelated]" />
       </button>
       {/* (Where a line at half a right angle from the middle meets the rim.) */}
-      {onNorth && (
-        <GlassButton aria-label={t('weat.map.north')} className="absolute top-[85.4%] left-[14.6%] size-fit !h-auto -translate-x-1/2 -translate-y-1/2 rounded-full border-0 !bg-transparent !p-0" onClick={onNorth}>
-          <Compass needle={needle} square={SQUARE_PX} />
-        </GlassButton>
+      {onCompass && (
+        <Tip
+          side="left"
+          isTapped={false}
+          content={
+            <span className="flex items-center gap-1.5">
+              {name}
+              {isKeyed && <kbd className={KEY}>V</kbd>}
+            </span>
+          }
+        >
+          {/* (A finger's press is heard as it is let go of: with another on the stick, Safari tells of no click.) */}
+          <GlassButton
+            aria-label={name}
+            aria-description={t(`weat.camera.${camera}`)}
+            aria-keyshortcuts="V"
+            data-compass=""
+            className="absolute top-[85.4%] left-[14.6%] size-fit !h-auto -translate-x-1/2 -translate-y-1/2 rounded-full border-0 !bg-transparent !p-0 before:absolute before:-inset-1.5 before:rounded-full"
+            onMouseDown={keepNoFocus}
+            onPointerDown={(e: React.PointerEvent) => void (isTouch.current = e.pointerType === 'touch')}
+            onPointerUp={(e: React.PointerEvent<HTMLElement>) => e.pointerType === 'touch' && e.currentTarget.contains(document.elementFromPoint(e.clientX, e.clientY)) && onCompass()}
+            onClick={(e: React.MouseEvent) => !(e.detail && isTouch.current) && onCompass()}
+          >
+            <Compass needle={needle} square={SQUARE_PX} />
+          </GlassButton>
+        </Tip>
       )}
       <div className="absolute top-[85.4%] left-[85.4%] -translate-x-1/2">{children}</div>
     </div>
@@ -179,6 +208,7 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
       if (place) play.setMark(place.to)
     },
     onHold: (to, x, y) => play.setMark(isPin(x, y) ? null : to),
+    isPressable: (x, y) => isPin(x, y) || !!landmarkAt(x, y),
   })
   const isPin = (x: number, y: number) => {
     if (!play.mark) return false
@@ -204,7 +234,7 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
 
   return (
     <>
-      <canvas ref={canvas} className="block size-full touch-none select-none" {...hears} />
+      <canvas ref={canvas} data-map="" className="block size-full touch-none select-none" {...hears} />
       <Coordinates play={play} className="absolute top-(--edge-t) left-(--edge-l)" />
       {/* (On the same ground as the buttons that turn it: bare, as in other panels, they would be lost on the map.) */}
       <div className="absolute top-(--edge-t) right-(--edge-r) flex gap-2">
