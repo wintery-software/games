@@ -4,10 +4,12 @@ import { HEALTH_MAX } from '@/weat/day'
 import { doorAt, outOf, type Door } from '@/weat/doors'
 import { newStack, type Pack } from '@/weat/gear'
 import { type Kept, World } from '@/weat/game'
-import { chunkOf, SQUARES, HEIGHT, ROOMS_X } from '@/weat/grid'
+import { chunkOf, Grid, SQUARES, HEIGHT, ROOMS_X } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
 import { doingsOf } from '@/weat/doings'
-import { cellsFarIn, entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isFreeIn, isInReach, isInUse, isLeaving, originOf, partsOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
+import { MUZZLE_H, wayOfShot } from '@/weat/shot'
+import { sightIn } from '@/weat/sight'
+import { cellsFarIn, entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isFreeIn, isInReach, isInUse, isLeaving, originOf, partsOf, ROOM_MAX, roomChunk, wayToThing, type RoomPlan } from '@/weat/rooms'
 import { PLACES, planOf, ROOMS } from '@/weat/rooms/all'
 import { SHOP_ROOMS } from '@/weat/rooms/shops'
 import { SHOP_LOOKS } from '@/weat/rooms/shopsModel'
@@ -144,6 +146,37 @@ describe('every room', () => {
     expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length)
     // (Of a store that is shut there is no room, and no way in.)
     for (const p of PLACES) expect(!!planOf(p.id), p.id).toBe(!p.isShut)
+  })
+})
+
+describe('the cage of who keeps the petrol station', () => {
+  const plan = SHOP_ROOMS.station
+  const cage = plan.fixtures.find((f) => f.kind === 'cage')!
+  const till = plan.fixtures.find((f) => f.giver)!
+  const o = originOf(0)
+  const isIn = (x: number, z: number) => x > cage.x && x < cage.x + cage.w && z > cage.z && z < cage.z + cage.d
+  const outside = [...Array(plan.w).keys()].flatMap((x) => [...Array(plan.d).keys()].map((z) => [x, z] as const)).filter(([x, z]) => isFreeIn(plan, x, z))
+  test('is solid all over, with the till in it', () => {
+    for (let x = cage.x; x < cage.x + cage.w; x++) for (let z = cage.z; z < cage.z + cage.d; z++) expect(isFreeIn(plan, x, z), `${x}, ${z}`).toBe(false)
+    expect(isIn(till.x + till.w / 2, till.z + till.d / 2)).toBe(true)
+  })
+  test('no shot comes into it, from wherever and however it is fired', () => {
+    const grid = new Grid((c) => roomChunk(plan, 0, c))
+    const sight = sightIn(grid, plan, 0)
+    // Who serves, as if they could be struck.
+    const clerk = { at: { x: o.x + till.x + till.w / 2, y: FLOOR_Y, z: o.z + till.z + 0.2 }, h: 1.7 }
+    for (const [x, z] of outside) for (let i = 0; i < 48; i++) for (const rise of [-0.3, 0, 0.3]) {
+      const { struck, end } = wayOfShot(sight, { x: o.x + x + 0.5, y: FLOOR_Y, z: o.z + z + 0.5 }, (i * Math.PI) / 24, rise, { range: 60, through: 3 }, [clerk], () => null)
+      expect(struck, `${x}, ${z}, ${i}`).toEqual([])
+      if (end.y < FLOOR_Y + 2.5) expect(isIn(end.x - o.x, end.z - o.z) && Math.min(end.x - o.x - cage.x, cage.z + cage.d - end.z + o.z) > 0.01, `${x}, ${z}, ${i}`).toBe(false)
+    }
+    expect(MUZZLE_H).toBeLessThan(2.5)
+  })
+  test('one is served before its front alone', () => {
+    const served = outside.filter(([x, z]) => isInReach(plan, 0, { x: o.x + x + 0.5, z: o.z + z + 0.5 }, till))
+    expect(served.length).toBeGreaterThan(2)
+    for (const [, z] of served) expect(z).toBeGreaterThanOrEqual(cage.z + cage.d)
+    expect(doingsOf(till, plan).map((d) => d.name)).toEqual(['weat.do.shop', 'weat.do.talk'])
   })
 })
 

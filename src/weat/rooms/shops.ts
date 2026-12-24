@@ -9,7 +9,7 @@ import { SHELVES, type Shelf } from '../shops'
 export const thing = (kind: string, id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `${kind}-${id}`, kind, x, z, w, d, faces })
 /** A shelf to buy from: `of`, what is on it. (Its id begins with it: `shelfIn`.) */
 export const shelf = (kind: string, of: Shelf, id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `${of}-${id}`, kind, x, z, w, d, faces, name: `weat.kind.${of}`, does: 'shop' })
-/** A till, behind its bars: all the shop has. */
+/** A till: all the shop has. */
 const till = (id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `till-${id}`, kind: 'till', x, z, w, d, faces, name: 'weat.thing.till', does: 'shop' })
 /** Where whoever serves gives out errands and work, too. */
 const served = (f: Fixture): Fixture => ({ ...f, giver: 'weat.thing.clerk' })
@@ -24,24 +24,29 @@ export const shelfIn = (id: string): Shelf | null => {
   return (SHELVES as readonly string[]).includes(of) ? (of as Shelf) : null
 }
 
-/** The booth of the petrol station's keepers, among its pumps: glass on every side, what works the pumps under it; now it sells what they had. */
+/**
+ * The booth of the petrol station's keepers, among its pumps: it sells what they had. Whoever keeps it stays in a cage of
+ * steel and thick glass, shut on every side and overhead, with the till and what works the pumps; its door is locked, and
+ * leads outside. All of it is solid: no one comes in, and no shot. They serve through the till in its front.
+ */
 const STATION: RoomPlan = {
   look: 'station',
-  w: 11,
+  w: 13,
   d: 8,
   h: 2.8,
   door: { side: 'south', at: 5, w: 2 },
   walls: [],
   fixtures: [
     wholeOf('coolers', 'weat.thing.coolers', [shelf('cooler', 'drink', 'cold', 0, 0, 3, 1, 'south'), shelf('cooler', 'fresh', 'cold', 3, 0, 2, 1, 'south')]),
-    thing('pumpDesk', 'one', 6, 0, 4, 1, 'south'),
+    thing('cage', 'one', 8, 0, 5, 4, 'south'),
+    thing('pumpDesk', 'one', 8, 0, 4, 1, 'south'),
+    served(till('one', 9, 3, 3, 1, 'south')),
     wholeOf('food-shelves', 'weat.kind.food', [shelf('shelf', 'food', 'one', 2, 2, 4, 1, 'south'), shelf('shelf', 'food', 'two', 2, 4, 4, 1, 'south')]),
-    served(till('one', 9, 2, 1, 3, 'west')),
     shelf('stand', 'medicine', 'stand', 0, 2, 1, 1, 'east'),
     thing('extinguishers', 'one', 0, 4, 1, 1, 'east'),
-    crates(8, 7, 2, 1, 'north'),
+    crates(9, 7, 2, 1, 'north'),
     pallet(0, 3, 1, 1, 'east'),
-    thing('cones', 'one', 10, 7, 1, 1, 'north'),
+    thing('cones', 'one', 12, 7, 1, 1, 'north'),
     thing('sandbags', 'south', 0, 7, 3, 1, 'north'),
   ],
   isSafe: true,
