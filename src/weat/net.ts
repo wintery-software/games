@@ -244,7 +244,8 @@ export type DevAsk =
 export type CarAim = { car: number; along: number; across: number; high: number; /** How far aside of it the barrel points as it goes off (rad), and up, for each metre. */ aside?: number; lift?: number }
 
 export type ToWorld =
-  | { t: 'me'; x: number; y: number; z: number; facing: number; isMoving: boolean; isRunning?: boolean }
+  /** `v`: how fast they go over the ground, evened (m/s). */
+  | { t: 'me'; x: number; y: number; z: number; facing: number; isMoving: boolean; isRunning?: boolean; v?: number }
   /** To see squares, those that have changed. */
   | { t: 'look'; chunks: number[] }
   /** A place marked on their map, instead of the one before; null: none. */

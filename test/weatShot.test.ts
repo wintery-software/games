@@ -7,6 +7,7 @@ import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { carInWay, MUZZLE_H, RISE_MOST, wayOfShot, wayToCar } from '@/weat/shot'
 import { strayNow } from '@/weat/stats'
+import { WALK } from '@/weat/walk'
 import { robotOf } from '@/weat/robots'
 import { Grid, HEIGHT } from '@/weat/grid'
 import { isTree, kindOf } from '@/weat/kinds'
@@ -70,19 +71,42 @@ describe('where a shot is shown to go', () => {
   })
   test('no pellet goes past the edges shown, standing, walking or running', () => {
     let seed = 5
-    const { p, fire } = make('shotgun', () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32)
+    const { w, p, fire } = make('shotgun', () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32)
     let widest = 0
-    for (const [how, times] of [[{ isMoving: false, isRunning: false }, 1], [{ isMoving: true, isRunning: false }, SHOT.strayWalk], [{ isMoving: true, isRunning: true }, SHOT.strayRun]] as const) {
-      expect(strayNow(p, how)).toBeCloseTo(times)
+    const run = WALK.v * WALK.runTimes
+    for (const [v, times] of [[0, 1], [WALK.v / 2, (1 + SHOT.strayWalk) / 2], [WALK.v, SHOT.strayWalk], [(WALK.v + run) / 2, (SHOT.strayWalk + SHOT.strayRun) / 2], [run, SHOT.strayRun]] as const) {
+      expect(strayNow(p, v)).toBeCloseTo(times)
       p.pack[0]!.loaded = 5
       p.swungAt = -Infinity
-      Object.assign(p, how)
-      const most = GUNS.shotgun.spreadDeg * strayNow(p, how) * (Math.PI / 180)
+      w.hear('a', { t: 'me', x: p.x, y: p.y, z: p.z, facing: 0, isMoving: v > 0, isRunning: v > WALK.v, v })
+      const most = GUNS.shotgun.spreadDeg * strayNow(p, v) * (Math.PI / 180)
       const off = Math.max(...fire(0).map(([x, , z]) => Math.abs(Math.atan2(x - X, z - Z))))
       expect(off).toBeLessThanOrEqual(most + 0.01)
       expect(off).toBeGreaterThan(widest)
       widest = off
     }
+  })
+  test('strays as one goes, also from one whose page says they stand while they run', () => {
+    let drawn = 0
+    const { w, p, fire } = make('shotgun', () => (drawn++ % 2 ? 0.2 : 0.9))
+    const off = (v: number, told: number) => {
+      p.goes = undefined
+      for (let i = 0; i < 12; i++) {
+        p.budget = 10
+        w.hear('a', { t: 'me', x: X, y: p.y, z: Z + (i % 2 ? v * 0.1 : 0), facing: 0, isMoving: true, v: told })
+        w.tick(0.1)
+      }
+      Object.assign(p, { x: X, z: Z, swungAt: -Infinity, reload: null })
+      p.pack[0]!.loaded = 5
+      w.drain()
+      drawn = 0
+      const [x, , z] = fire(0)[0]
+      return Math.abs(Math.atan2(x - X, z - Z))
+    }
+    const run = WALK.v * WALK.runTimes
+    const all = [0, WALK.v / 2, WALK.v, run].map((v) => off(v, v))
+    for (let i = 1; i < all.length; i++) expect(all[i]).toBeGreaterThan(all[i - 1])
+    expect(off(run, 0)).toBeCloseTo(all[3], 2)
   })
   test('goes up and down with the barrel, as far as one is raised', () => {
     const { w, p } = make('huntingRifle')

@@ -99,7 +99,7 @@ export const MUZZLE_V: Record<GunKind, number> = {
   ar15: 960, ddm4: 950, mcx: 310, ak47: 715, huntingRifle: 820, t3x: 810, sr25: 785, m14: 850, svd: 830, axmc: 880, m82: 850, garand: 850,
 }
 
-/** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. `strayWalk` and `strayRun`: so many times as far a shot strays from someone walking, and running. `fallsFrom`: past so much of the farthest it is of use, what it does falls off. `playersFar`: another player is struck so far off in full (m); farther, in proportion less, for they see no one so far. */
+/** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. `strayWalk` and `strayRun`: so many times as far a shot strays from someone as fast as one walks, and as one runs (stats.ts `strayAt`). `fallsFrom`: past so much of the farthest it is of use, what it does falls off. `playersFar`: another player is struck so far off in full (m); farther, in proportion less, for they see no one so far. */
 export const SHOT = numbers('shot', { onPlayers: [0, 3], onCars: [0, 3], strayWalk: [0, 20], strayRun: [0, 20], fallsFrom: [0, 1], playersFar: [1, 800] })
 
 /** No shot goes farther (m): of the places on the land's roads, nine in ten see no farther than about so along any of them (measured, 2026-12-23), and each square metre looked at has to be here. */

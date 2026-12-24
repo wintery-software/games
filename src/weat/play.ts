@@ -337,6 +337,9 @@ const RELOAD_ASK_MS = 600
 const STRAY_WAYS = 9
 const STRAY_K = 14
 const AIM_TURN_K = 14
+/** How fast they go is evened so soon (1/s); brought somewhere at once, no one goes faster than this (m/s). */
+const SPEED_K = 12
+const SPEED_MOST = 20
 /** A gun is raised or lowered so soon to what its shot would strike (1/s). */
 const AIM_RISE_K = 20
 /** Aimed at something farther round than the first of these, whoever walks goes backward; and forward again within the other (rad). */
@@ -844,6 +847,8 @@ export class Play {
   private isCatchingUp = false
   /** How fast the player goes now (m/s). */
   private going = { x: 0, z: 0 }
+  /** How fast they go over the ground, evened (m/s): a shot strays by it (stats.ts). */
+  private speed = 0
   private losses: { x: number; y: number; z: number; s: number; word: HTMLElement; row?: Row; lastsS: number; /** Stays where it is. */ isStill?: true }[] = []
   private seen = { x: 0, y: 0, z: 0 }
   /** What the camera looks at before it is moved aside: the player, or the room they are in. */
@@ -3874,7 +3879,7 @@ export class Play {
     const from = { x: barrel.x - fx * out, y: barrel.y - rise * out - MUZZLE_H, z: barrel.z - fz * out }
     const along = (way: number, far: number): Point => ({ x: from.x + Math.sin(way) * far, y: from.y + MUZZLE_H + rise * far, z: from.z + Math.cos(way) * far })
     const farOf = (at: { x: number; z: number }) => Math.hypot(at.x - from.x, at.z - from.z)
-    const strays = mostAside(g, strayNow(this.own, { isMoving: this.wasMoving, isRunning: this.wasRunning }), !!this.air)
+    const strays = mostAside(g, strayNow(this.own, this.speed), !!this.air)
     this.strays = this.strays ? toward(this.strays, strays, 1 - Math.exp(-dt * STRAY_K)) : strays
 
     const cars = [...this.cars.values()]
@@ -4279,7 +4284,7 @@ export class Play {
 
   private sendMe() {
     const me = this.me!
-    this.link.send({ t: 'me', x: +me.x.toFixed(3), y: +me.y.toFixed(3), z: +me.z.toFixed(3), facing: +me.facing.toFixed(2), isMoving: this.wasMoving, isRunning: this.wasRunning })
+    this.link.send({ t: 'me', x: +me.x.toFixed(3), y: +me.y.toFixed(3), z: +me.z.toFixed(3), facing: +me.facing.toFixed(2), isMoving: this.wasMoving, isRunning: this.wasRunning, v: +this.speed.toFixed(2) })
   }
 
   // ── A frame ──
@@ -4432,6 +4437,7 @@ export class Play {
     }
     this.leap = toward(this.leap, me.isGrounded || isStill ? 0 : 1, 1 - Math.exp(-dt * LEAP_K))
     const went = Math.hypot(me.x - was.x, me.z - was.z)
+    if (dt) this.speed = toward(this.speed, Math.min(went / dt, SPEED_MOST), 1 - Math.exp(-dt * SPEED_K))
     if (!isFallen && dt) this.going = { x: (me.x - was.x) / dt, z: (me.z - was.z) / dt }
     if (this.errand) this.errand.stuckS = went < WALK.v * dt * 0.2 ? this.errand.stuckS + dt : 0
     const drawn = this.bath?.went ?? { x: 0, z: 0 }
