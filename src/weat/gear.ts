@@ -130,7 +130,7 @@ export const isSwallowed = (gear: Food | Medicine) => gear.is === 'food' || !!ge
 const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
 export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
 /** With nothing in hand, or no weapon. */
-export const FISTS: Weapon = weapon(7, [1, 0.06], 80, 0.35, Infinity, 0, 0.35, 1)
+export const FISTS: Weapon = { is: 'weapon', damage: 7, reach: reachOf(1, 0.06), hands: 1, arcDeg: 80, everyS: 0.35, hits: Infinity, kg: 0, push: 0.35, most: 1, isSharp: false, leap: 0.5 }
 /** Whoever holds this strikes with their fists: it is no weapon, and no gun. */
 export const isFists = (kind: GearKind | null) => !kind || !['weapon', 'gun'].includes(gearOf(kind).is)
 
