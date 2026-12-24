@@ -85,8 +85,8 @@ import { ROBOT_KINDS, type RobotKind } from './robots'
 const TUNED = weatTuning.values
 
 /** So much of the world is seen from its foot to its head, from the nearest and from the farthest (m), in a window of any size (the user's word, 2026-12-24). */
-export const NEAREST = 7.5
-export const FARTHEST = 15
+export const NEAREST = 5
+export const FARTHEST = 25
 /** How tall one who stands is on the picture (m), seen from as high as the camera is. */
 const STANDS_H = 1.57
 /** A picture taller than so many times its width is taken as no taller: a phone held upright sees far enough to its sides. */
