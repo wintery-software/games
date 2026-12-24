@@ -858,9 +858,9 @@ export class World {
     return r ? { on: { fixture: r.fixture, how: r.how } } : {}
   }
   /** (In a room, the city is that of its door.) */
-  private profileOf({ xp, points, inside, x, z }: Here): Profile {
+  private profileOf({ xp, effects, points, inside, x, z }: Here): Profile {
     const at = inside?.out ?? { x, z }
-    return { level: levelOf(xp).level, healthMost: healthMost({ points }).value, city: cityOf(at.x, at.z) }
+    return { level: levelOf(xp).level, healthMost: healthMost({ effects, points }).value, city: cityOf(at.x, at.z) }
   }
   private tellProfiles() {
     if (this.time < this.profileAt) return
