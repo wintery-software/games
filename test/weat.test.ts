@@ -926,8 +926,10 @@ describe('what is heard', () => {
   test('rain, water near, and machines that go', () => {
     const grid = flat()
     const at = { x: 10, y: 8, z: 10 }
-    expect(waterNear(grid, at)).toBe(0)
-    expect(waterNear(grid, { x: 19, y: 8, z: 10 })).toBeGreaterThan(0.7)
+    expect(waterNear(grid, at)).toEqual({ k: 0 })
+    const shore = waterNear(grid, { x: 19, y: 8, z: 10 })
+    expect(shore.k).toBeGreaterThan(0.7)
+    expect(shore.at!.x).toBeGreaterThan(19)
     const { sounds, arounds, ears } = heard()
     const now = (over: Partial<typeof air>, machines: Parameters<Ears['turn']>[3] = []) => (ears.turn(1, at, grid, machines, [], { ...air, ...over }), arounds.at(-1)!)
     expect(now({})).toMatchObject({ rain: 0, wheels: 0 })

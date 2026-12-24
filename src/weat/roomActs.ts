@@ -2,6 +2,7 @@
 // only from someone at that thing. Each kind of room has its acts in a file of its own.
 
 import type { Say } from '../i18n/keys'
+import type { GoalId } from './alliance'
 import { errandAct } from './errandActs'
 import type { Player } from './game'
 import { HOME_ACTS } from './roomActs/home'
@@ -29,6 +30,10 @@ export type ActHost = {
   /** They are paid so many coins; so many of theirs are gone, for that, and are written down; and a place is marked for them on the map (null: none). */
   earn: (coins: number, by: CoinsBy) => void
   spent: (coins: number, by: CoinsBy) => void
+  /** They have added so many points to one of the alliance's goals (alliance.ts). */
+  contribute: (goal: GoalId, points: number) => void
+  /** How many points one may add in a day now (alliance.ts). */
+  dailyMost: number
   mark: (at: { x: number; z: number } | null) => void
   tellStamina: () => void
   /** So much of their stamina is spent at once. */

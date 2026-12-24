@@ -2,7 +2,9 @@
 // kept of each room. Part of the world (game.ts), which asks it.
 
 import type { Key, SaidArgs } from '../i18n/keys'
+import type { GoalId } from './alliance'
 import { doorAt, doorsOf, outOf, type Door } from './doors'
+import { giverOf } from './errands'
 import type { Here } from './game'
 import { CHUNK, cornerOf, isAmongRooms, SQUARES, type Grid } from './grid'
 import type { From, Horde } from './horde'
@@ -70,6 +72,8 @@ type Host = {
   ownNew: (p: Here) => void
   earn: (p: Here, coins: number, by: CoinsBy) => void
   spent: (p: Here, coins: number, by: CoinsBy) => void
+  contribute: (p: Here, goal: GoalId, points: number) => void
+  dailyMost: () => number
   mark: (p: Here, at: { x: number; z: number } | null) => void
   tellStamina: (p: Here) => void
   strain: (p: Here, n: number) => void
@@ -318,6 +322,8 @@ export class Indoors {
       ownNew: () => (settled(), host.ownNew(p)),
       earn: (coins, by) => host.earn(p, coins, by),
       spent: (coins, by) => host.spent(p, coins, by),
+      contribute: (goal, points) => host.contribute(p, goal, points),
+      dailyMost: host.dailyMost(),
       mark: (at) => host.mark(p, at),
       tellStamina: () => host.tellStamina(p),
       strain: (n) => host.strain(p, n),
@@ -333,7 +339,7 @@ export class Indoors {
   /** Whoever is there says something to them, if anyone is: heard by all in the room. `isTold`: it is there to be read, too. */
   private talks(p: Here, fixture: Fixture, place: Pick<Place, 'id'>, mood: Mood, isTold = false) {
     if (!fixture.giver || !p.inside) return
-    const said = isTold && mood !== 'refuses' ? talkSaid(place.id, p.id, { ...p, errand: p.errand ?? null, job: p.job ?? null }, this.host.now()) : undefined
+    const said = isTold && mood !== 'refuses' ? talkSaid(giverOf(place.id, fixture), p.id, { ...p, errand: p.errand ?? null, job: p.job ?? null }, this.host.now(), this.host.dailyMost()) : undefined
     this.host.tell({ t: 'talks', slot: p.inside.slot, fixture: fixture.id, to: p.id, mood: mood === 'greets' && said === 'weat.talk.asks' ? 'asks' : mood, said })
   }
 }

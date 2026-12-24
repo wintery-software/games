@@ -7,6 +7,7 @@ export default {
     stock: 'Not enough in stock',
     shopCoins: 'The shop is short of coins',
     errandNew: 'The tasks have changed',
+    gaveAll: 'Daily contribution limit reached',
     goodsNew: 'The goods have changed',
     priceNew: 'The price has changed',
     packFull: 'Backpack is full',

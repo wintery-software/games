@@ -86,7 +86,7 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
   return (
     <div className="grid gap-x-8 gap-y-4 max-sm:gap-y-3 sm:grid-cols-[12rem_1fr] landscape-phone:grid-cols-[12rem_1fr]">
       <div className="flex flex-col items-center gap-3">
-        {chosen ? <Attribute kind={chosen} {...{ of, own, play }} /> : <WornSlots play={play} of={'id' in of ? of.id : undefined} worn={of.worn} on={null} pictureOf={pictureOf} />}
+        {chosen ? <Attribute kind={chosen} {...{ of, own, play }} /> : <WornSlots play={play} of={'id' in of ? of.id : undefined} worn={of.worn} left={of.wornLeft} on={null} pictureOf={pictureOf} />}
         <EffectIcons own={of} className="w-48 justify-center" />
         {own ? <Reset own={own} play={play} /> : <Level of={of} />}
       </div>

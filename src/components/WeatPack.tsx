@@ -12,11 +12,11 @@ import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { listOf, richOf, t } from '@/i18n'
 import { affixCategory, affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
 import { type EffectKind, effectOf } from '@/weat/effectKinds'
-import { CLOTHES, isClothing, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
+import { CLOTHES, isClothing, WEAR_PLACES, type Clothing, type ClothingKind, type WearPlace, type Worn, type WornLeft } from '@/weat/clothes'
 import { GearName, QualityMark } from '@/components/WeatGearName'
 import { QUALITY_TEXT } from '@/components/weatQuality'
 import { partsGive } from '@/weat/forge'
-import { type Gear, gearIn, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, stackKg, swingCost, takesOf, type Weapon } from '@/weat/gear'
+import { type Gear, gearIn, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, isSupply, lastsOf, movesTogether, placeFor, type Stack, stackKg, swingCost, takesOf, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf, type Told } from '@/weat/gains'
 import type { StatId } from '@/weat/weaponAffixes'
 import { type Gun, mostOf } from '@/weat/guns'
@@ -95,11 +95,12 @@ function useFoodClock(stack: Stack | null) {
   return Date.now()
 }
 
-/** The bar under a thing's picture: how much a weapon has left of what it lasts, or a food of its time (blue in the fridge, which makes it longer); null for none. */
+/** The bar under a thing's picture: how much a weapon or armour has left of what it lasts, or a food of its time (blue in the fridge, which makes it longer); null for none. */
 function barOf(stack: Stack, now: number, isInFridge: boolean): { share: number; colour: string } | null {
   const gear = gearIn(stack)
-  if (gear.is === 'weapon' || gear.is === 'gun') {
-    const share = stack.left === undefined ? 1 : stack.left / gear.hits
+  const lasts = lastsOf(gear)
+  if (lasts) {
+    const share = stack.left === undefined ? 1 : stack.left / lasts
     return share < 1 ? { share, colour: share < WORN ? 'bg-danger' : 'bg-unworn' } : null
   }
   const fresh = freshness(stack, now, isInFridge)
@@ -108,6 +109,12 @@ function barOf(stack: Stack, now: number, isInFridge: boolean): { share: number;
   if (isCold) return { share, colour: COLD_BAR }
   return share < FRESH ? { share, colour: share < WORN ? 'bg-danger' : share < STALE ? 'bg-warning' : 'bg-unworn' } : null
 }
+
+const LeftBar = ({ share, colour, isOn }: { share: number; colour: string; isOn: boolean }) => (
+  <span className={cn(BARE_BAR, 'absolute inset-x-1.5 bottom-1 h-1', isOn && 'bg-shade/40')}>
+    <span className={cn('block h-full', colour, isOn && colour === COLD_BAR && 'bg-cold-chosen')} style={{ width: `${share * 100}%` }} />
+  </span>
+)
 
 /** One place of the pack: its thing, how many, how worn or how fresh, and how far through using it one is. `drag`: what is dragged from it, or over it. All else of it is in its tip. */
 export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNumbered, using, pictureOf, onPick, tipSide }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; drag?: Drag; isInFridge?: boolean; isNumbered: boolean; using?: Using | null; pictureOf: PictureOf; onPick: (e: MouseEvent<HTMLElement>) => void; tipSide?: 'top' | 'left' }) {
@@ -122,11 +129,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
         {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5', isOn ? COUNT_CHOSEN : COUNT)}>{i + 1}</span>}
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', isOn ? COUNT_CHOSEN : COUNT)}>{stack.loaded ?? stack.n}</span>}
         {using?.slot === i && <UseRing using={using} />}
-        {bar && (
-          <span className={cn(BARE_BAR, 'absolute inset-x-1.5 bottom-1 h-1', isOn && 'bg-shade/40')}>
-            <span className={cn('block h-full', bar.colour, isOn && bar.colour === COLD_BAR && 'bg-cold-chosen')} style={{ width: `${bar.share * 100}%` }} />
-          </span>
-        )}
+        {bar && <LeftBar {...bar} isOn={isOn} />}
       </GlassButtonGroupItem>
     </Tip>
   )
@@ -303,18 +306,23 @@ const BESIDE: readonly (readonly WearPlace[])[] = [
   ['head', 'body', 'legs'],
   ['back', 'vest', 'feet'],
 ]
+/** A thing worn, as it would be in the pack. */
+export const wornStack = (kind: ClothingKind, left?: number): Stack => ({ kind, n: 1, ...(left !== undefined && { left }) })
 /** What is worn: the player's own figure in it, each place beside its part of the body; an empty one says which it is. `drag`: what is dragged from one, or over it. Without `onPick` they only tell of themselves. */
-export function WornSlots({ play, of, worn, on, pictureOf, onPick, drag }: { play: Play; /** Whose; none: the player's own. */ of?: string; worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: Drag }) {
+export function WornSlots({ play, of, worn, left: lefts = {}, on, pictureOf, onPick, drag }: { play: Play; /** Whose; none: the player's own. */ of?: string; worn: Worn; /** What its armour has left. */ left?: WornLeft; on: WearPlace | null; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: Drag }) {
   const figure = useMemo(() => play.figureIn(worn, of), [play, of, play.genderOf(of), WEAR_PLACES.map((place) => worn[place]).join()])
   const [left, right] = BESIDE.map((places, side) => (
     <div key={side} className="flex w-12 flex-col justify-between gap-2">
       {places.map((place) => {
         const kind = worn[place]
+        const stack = kind && wornStack(kind, lefts[place])
+        const bar = stack && barOf(stack, 0, false)
         return (
           <GlassButtonGroup key={place} size="lg" aria-label={wearName(place)} className={cn('w-full overflow-hidden', !kind && placeLook(false, dragOver(place, drag)))}>
-            <Tip isTapped={!onPick} side={side ? 'right' : 'left'} content={kind && <Details name={gearName(kind)} facts={factsOf({ kind, n: 1 })} />}>
-              <GlassButtonGroupItem data-place={of ? undefined : place} data-has={kind && onPick ? '' : undefined} aria-label={kind ? t('weat.pack.wornThere', { place: wearName(place), thing: gearName(kind) }) : wearName(place)} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 !px-0', kind && 'touch-none', kind && placeLook(on === place, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={() => onPick?.(place)}>
+            <Tip isTapped={!onPick} side={side ? 'right' : 'left'} content={kind && <Details name={gearName(kind)} facts={factsOf(stack!)} />}>
+              <GlassButtonGroupItem data-place={of ? undefined : place} data-has={kind && onPick ? '' : undefined} aria-label={kind ? t('weat.pack.wornThere', { place: wearName(place), thing: gearName(kind) }) : wearName(place)} aria-pressed={on === place} disabled={!kind} className={cn('relative w-full min-w-0 !px-0', kind && 'touch-none', kind && placeLook(on === place, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={() => onPick?.(place)}>
                 {kind ? <Picture src={pictureOf(kind)} className={cn('size-9', drag?.from === place && 'opacity-30')} /> : <span className="text-[13px] font-normal">{wearName(place)}</span>}
+                {bar && <LeftBar {...bar} isOn={on === place} />}
               </GlassButtonGroupItem>
             </Tip>
           </GlassButtonGroup>
@@ -349,7 +357,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
   const many = on ? [] : picked.filter((i) => own.pack[i])
   /** The only one picked. */
   const at = many[0]
-  const stack: Stack | null = on ? { kind: own.worn[on]!, n: 1 } : many.length === 1 ? own.pack[at] : null
+  const stack: Stack | null = on ? wornStack(own.worn[on]!, own.wornLeft?.[on]) : many.length === 1 ? own.pack[at] : null
   const gear = stack && gearIn(stack)
   const pickAt = (i: number) => (setWornAt(null), setPicked([i]))
   /** Pressed: that one alone; with Ctrl, that one more or less; with Shift, all from the last to it. */
@@ -486,7 +494,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
           {slots(0, HAND_SLOTS)}
           <div className="flex flex-col gap-1">{[1, 2].map((row) => slots(row * HAND_SLOTS, (row + 1) * HAND_SLOTS))}</div>
         </div>
-        <WornSlots play={play} worn={own.worn} on={on} pictureOf={pictureOf} onPick={setWornAt} drag={drag} />
+        <WornSlots play={play} worn={own.worn} left={own.wornLeft} on={on} pictureOf={pictureOf} onPick={setWornAt} drag={drag} />
       </div>
       <div className="flex min-h-30 flex-col gap-3 landscape-phone:min-h-20 landscape-phone:gap-2">
         {(gear || many.length > 1) && (
@@ -682,7 +690,8 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       [t('weat.fact.most'), t('weat.unit.targets', { n: gear.most })],
     ]
   }
-  if (gear.is === 'clothing') return [...clothingFacts(gear), weight]
+  if (gear.is === 'clothing') return [...clothingFacts(gear), ...(gear.lasts ? [[t('weat.fact.durability'), leftText(stack.left, gear.lasts)] as [string, string]] : []), weight]
+  if (isSupply(gear)) return [weight]
   if (gear.is === 'material') return [[t('weat.fact.forgeChance'), `+${percentText(partsGive(stack.q ?? 0))}`], weight]
   if (gear.is === 'ammo') return [weight]
   if (gear.is === 'gun') {

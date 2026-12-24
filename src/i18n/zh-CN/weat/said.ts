@@ -9,6 +9,7 @@ export default {
     stock: '库存不足',
     shopCoins: '商店金币不足',
     errandNew: '任务已更新',
+    gaveAll: '今日贡献已达上限',
     goodsNew: '商品已更新',
     priceNew: '价格已更新',
     packFull: '背包已满',

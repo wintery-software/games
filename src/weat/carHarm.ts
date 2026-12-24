@@ -2,7 +2,7 @@
 // it. Where a shot goes into it is found here, on the car as it is drawn (cars.ts): a tyre, a window and who sits behind
 // it, or its body. The server goes by it (traffic.ts), and the page draws what is told of it.
 
-import { AXLE, sizeOf } from './cars'
+import { AXLE, sizeOf, TWO_SEATER } from './cars'
 import type { Gender } from './gender'
 
 /** Much more than anyone has: it takes a gun or an explosive. */
@@ -88,6 +88,8 @@ export function strikeOf(look: number, from: Spot, way: Spot, range: number): St
   const down = way.high < 0 ? (hood - from.high) / way.high : Infinity
   if (down < Math.min(cabin?.into ?? Infinity, body.out)) return { far: down, part: 'body' }
   if (!cabin || cabin.into > range || highAt(cabin.into) > h) return null
+  // (That one has no window behind.)
+  if (look === TWO_SEATER && cabin.edge === 'back') return { far: cabin.into, part: 'body' }
   const near = (SEAT.along - from.along) * way.along + (SEAT.across - from.across) * way.across
   const off = Math.abs((SEAT.along - from.along) * way.across - (SEAT.across - from.across) * way.along)
   return { far: cabin.into, part: 'pane', at: PANES.indexOf(cabin.edge), isAtDriver: off < DRIVER_R && near > cabin.into - DRIVER_R && highAt(Math.max(cabin.into, near)) > hood - 0.35 }
