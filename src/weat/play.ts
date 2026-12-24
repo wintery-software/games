@@ -1787,10 +1787,20 @@ export class Play {
   /** The thing at a point of the page, or the door: not one seen from behind, through its wall, unless it is at hand. */
   private pick(x: number, y: number, slackPx = 0): Fixture | null {
     const id = this.stage.thingAt(x, y, slackPx, this.me ?? undefined)
-    const thing = id && (this.room ? this.room.plan.fixtures : [...this.doorsNear, ...(this.near ? [this.near] : [])]).find((f) => f.id === id)
+    // (A finger may press its name as well.)
+    const named = slackPx ? this.namedAt(x, y) : null
+    const thing = named ?? (id && (this.room ? this.room.plan.fixtures : [...this.doorsNear, ...(this.near ? [this.near] : [])]).find((f) => f.id === id))
     if (!thing || this.isIdle(thing)) return null
     const door = this.doorOf(thing)
     return !door || thing === this.near || door.nx * this.stage.toCamera.x + door.nz * this.stage.toCamera.z > 0 ? thing : null
+  }
+  /** The thing whose name is written there. */
+  private namedAt(x: number, y: number): Fixture | null {
+    const isOn = (e: HTMLElement | null) => {
+      const r = e && e.style.visibility !== 'hidden' && e.getBoundingClientRect()
+      return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+    }
+    return isOn(this.litName) ? this.lit : isOn(this.wayOut) ? (this.room!.plan.fixtures.find((f) => f.does === 'leave') ?? null) : null
   }
   private doorOf(thing: Fixture): Door | null {
     const i = DOOR_ID.exec(thing.id)
@@ -2096,6 +2106,11 @@ export class Play {
     if (!g.passage.isRest) Object.assign(me!, g.passage.from, { y: this.grid.floorUnder(g.passage.from.x, g.passage.from.z, me!.y + 1) })
   }
   /** A press on a point of the page that did not move: the menu of the thing there, or through the door there; on none, an open one is shut. */
+  /** A tap on something that lies over the world, and has no use for it: it is for the thing under it, if there is one. */
+  tapUnder(x: number, y: number) {
+    if (this.resting?.how === 'sleep') return void this.rouse()
+    if (this.resting?.how !== 'surgery') this.pressThing({ x, y, isTouch: true })
+  }
   private pressThing({ x, y, isTouch }: { x: number; y: number; isTouch: boolean }) {
     const thing = this.fallen || this.isAway ? null : this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
     if (thing?.does === 'enter' || thing?.does === 'leave') return this.do(thing, this.doingsWith(thing)[0])
