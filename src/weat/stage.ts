@@ -88,8 +88,9 @@ const SHADOW_STEP = 8
 const SHADOW_R_MAX = 112
 /** How long the drawing of squares may take of a frame (ms): while the picture is covered; of those in it; and of those only a turn of the camera, or a walk, would bring into it. */
 const COVERED_BUILD_MS = 26
-/** While a lift is ridden, and while the camera goes far off: it goes evenly. */
+/** While a lift is ridden: it goes evenly. And while the camera goes far off, which waits for them. */
 const RIDING_BUILD_MS = 7
+const RUSHED_BUILD_MS = 10
 const BUILD_MS = 5
 const ROUND_BUILD_MS = 2.5
 /** Squares this far out of the picture (units) are drawn ahead; so far out of it whichever way the camera is turned, while no others wait; and those farther than that are let go. */
@@ -571,7 +572,7 @@ export class Stage {
     // (Changed since it was begun: begun again.)
     if (this.drawing && this.stale.has(this.drawing.c)) this.drawing = null
     let isRound = !this.inView.some((c) => c === this.drawing?.c || this.isWanting(c))
-    while (performance.now() - from < (this.ride || this.isRushed ? RIDING_BUILD_MS : this.isCovered ? COVERED_BUILD_MS : isRound ? ROUND_BUILD_MS : BUILD_MS)) {
+    while (performance.now() - from < (this.ride ? RIDING_BUILD_MS : this.isRushed ? RUSHED_BUILD_MS : this.isCovered ? COVERED_BUILD_MS : isRound ? ROUND_BUILD_MS : BUILD_MS)) {
       if (!this.drawing) {
         let c = this.inView.find(this.isWanting)
         isRound = c === undefined

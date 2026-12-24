@@ -582,7 +582,7 @@ export class Play {
   /** How far from the player the camera has been moved to look elsewhere; whether it is on its way back. */
   private aside = { x: 0, z: 0 }
   private isBack = false
-  /** They look far off along the gun in hand (V, or the pad's button): since when it is pushed on (s), what the server was last told, and how much higher the ground is there. */
+  /** They look far off along the gun in hand (Z, or the pad's button): since when it is pushed on (s), what the server was last told, and how much higher the ground is there. */
   private isFarAsked = false
   private far: { pushedS: number; told: { x: number; z: number } | null; at: number } | null = null
   private farUp = 0
@@ -2666,7 +2666,7 @@ export class Play {
     } else if (['ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE'].includes(key)) {
       if (isDown) this.keys.add(key)
       else this.keys.delete(key)
-    } else if (key === 'KeyV') {
+    } else if (key === 'KeyZ') {
       if (!e.repeat) this.setFar(isDown)
     } else if (key === 'Space') {
       if (isDown) e.preventDefault()
