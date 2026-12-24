@@ -22,7 +22,7 @@ export function StaminaText({ left, most }: Pick<Stamina, 'left' | 'most'>) {
   return (
     <>
       {Math.round(left)} / {STAMINA_MAX - worn}
-      {worn > 0 && <span className="text-amber-400"> (−{worn})</span>}
+      {worn > 0 && <span className="text-stamina"> (−{worn})</span>}
     </>
   )
 }
@@ -30,14 +30,14 @@ export function StaminaText({ left, most }: Pick<Stamina, 'left' | 'most'>) {
 /** On the corner of a button (`relative`) that leads there: how many points there are to put on one's attributes; none: nothing. */
 export function FreePoints({ own, className = '-top-1 -right-1' }: { own: Pick<Own, 'xp' | 'points'>; className?: string }) {
   const n = freePoints(own.xp, own.points)
-  return n > 0 && <span className={cn('absolute min-w-4 bg-sky-300 px-1 py-0.5 text-center text-sky-950', MARK, SMALL, className)}>{n}</span>
+  return n > 0 && <span className={cn('absolute min-w-4 bg-chosen px-1 py-0.5 text-center text-chosen-foreground', MARK, SMALL, className)}>{n}</span>
 }
 
 /** Between a thing's own numbers and its affixes; short of the whole width (the user's choice, 2026-12-23). */
 export const AffixRule = ({ className }: { className?: string }) => <div aria-hidden className={cn('border-border w-1/2 border-t', className)} />
 
-/** `value`: what it comes to, beside its name. `affixes`: under a line of their own. */
-export function Details({ name, value, facts = [], affixes = [] }: { name: ReactNode; value?: ReactNode; facts?: readonly FactRow[]; affixes?: readonly FactRow[] }) {
+/** `value`: what it comes to, beside its name. `affixes`: under a line of their own. `isInTwo`: two facts in a line, where it is wide and low. `children`: under its name, before the facts, a line between them. */
+export function Details({ name, value, facts = [], affixes = [], isInTwo, children }: { name: ReactNode; value?: ReactNode; facts?: readonly FactRow[]; affixes?: readonly FactRow[]; isInTwo?: boolean; children?: ReactNode }) {
   const row = ([what, value, className, drawn]: FactRow) => (
     <div key={what} className="contents">
       <dt className={cn('whitespace-nowrap', !drawn && 'opacity-60')}>{drawn ?? what}</dt>
@@ -50,7 +50,9 @@ export function Details({ name, value, facts = [], affixes = [] }: { name: React
         <span>{name}</span>
         {value !== undefined && <span className="font-medium whitespace-nowrap tabular-nums">{value}</span>}
       </span>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px] leading-[18px] empty:hidden">
+      {children}
+      {children && facts.length > 0 && <AffixRule className="my-1" />}
+      <dl className={cn('grid gap-x-3 gap-y-0.5 text-[13px] leading-[18px] empty:hidden', isInTwo ? 'grid-cols-[auto_1fr_auto_1fr]' : 'grid-cols-[auto_1fr]')}>
         {facts.map(row)}
         {affixes.length > 0 && <AffixRule className="col-span-full my-1" />}
         {affixes.map(row)}

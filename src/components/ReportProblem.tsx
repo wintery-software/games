@@ -63,7 +63,7 @@ export default function ReportProblem({ open, place, game, onOpen, onClose }: { 
     <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
       <GlassDialogContent className="w-[min(92vw,420px)]">
         <GlassDialogTitle>遇到问题</GlassDialogTitle>
-        {failed && <GlassDialogDescription className="text-red-600 dark:text-red-400">提交失败，请稍后重试</GlassDialogDescription>}
+        {failed && <GlassDialogDescription className="text-destructive">提交失败，请稍后重试</GlassDialogDescription>}
         <form
           onSubmit={(e) => {
             e.preventDefault()
