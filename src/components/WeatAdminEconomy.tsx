@@ -149,8 +149,8 @@ function EconomyForm({ values, pane, setPane, onStale }: { values: Values; pane:
                 <div key={pane} ref={fields} className="flex min-w-0 flex-1 flex-col gap-6">
                   {pane === MARKET && <WeatAdminMarket onTaken={() => isKept && onStale()} />}
                   {groupsAt(pane).map((group) => (
-                    <FieldSet key={group.name}>
-                      <div className="mb-1.5 flex min-h-8 items-center justify-between gap-3">
+                    <FieldSet key={group.name} className="gap-2">
+                      <div className="flex min-h-8 items-center justify-between gap-3">
                         <FieldLegend variant="label" className="mb-0">
                           {group.name}
                         </FieldLegend>
@@ -167,7 +167,7 @@ function EconomyForm({ values, pane, setPane, onStale }: { values: Values; pane:
                           />
                         )}
                       </div>
-                      <FieldGroup className="grid grid-cols-2 items-start gap-x-3 gap-y-4">
+                      <FieldGroup className="grid grid-cols-2 items-start gap-x-3 gap-y-4 empty:hidden">
                         {group.items.filter(({ item }) => isShown(pane, item, typed)).map(({ item, key }) => (
                           <form.Field key={key} name={`texts.${key}`}>
                             {(field) => {
