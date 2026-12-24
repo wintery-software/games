@@ -28,7 +28,8 @@ import { capName, type Lesson, LESSONS, lessonText } from '@/weat/lessons'
 import { mapTurnOf, NORTH_UP, northOnMap } from '@/weat/map'
 import { NOTHING, type Play } from '@/weat/play'
 import { ringIn } from '@/weat/ring'
-import { BLOCK, BODY, GROUND, KEY, LABEL, NAME } from '@/weat/style'
+import { doingName, doingNames } from '@/weat/say'
+import { BLOCK, BODY, GROUND, KEY, LABEL, NAME, OFFER } from '@/weat/style'
 
 // How Weat is played: a small stage where the thing chosen is done over and over (weat/lessons.ts), as anycube's lessons
 // are, with the keys, the mouse or the finger that does it shown over it. Its controls are pictures of the game's.
@@ -227,21 +228,24 @@ function Stick({ at }: { at: LessonShown['stick'] }) {
   )
 }
 
-/** A thing of the room by its name, or what there is to do with it round it, as in the game (WeatRoom.tsx, ThingMenu). */
-function Thing({ name, x, y, top, doings, isKeyed }: NonNullable<LessonShown['thing']> & { isKeyed: boolean }) {
+/** A thing by its name and what there is to do with it, or, its menu open, that round it, as in the game (WeatRoom.tsx, ThingMenu). */
+function Thing({ name, x, y, top, doings, isOpen, isKeyed }: NonNullable<LessonShown['thing']> & { isKeyed: boolean }) {
   const key = isKeyed && <kbd className={KEY}>F</kbd>
   return (
     <>
       <span data-place="thing" className="absolute" style={{ left: x, top: y }} />
-      {!doings && (
-        <span className={cn(LABEL, 'absolute flex -translate-x-1/2 -translate-y-full items-center gap-1.5')} style={{ left: x, top: top - 6 }}>
+      {!isOpen && (
+        <span className={cn(LABEL, 'absolute flex -translate-x-1/2 -translate-y-full items-center')} style={{ left: x, top: top - 6 }}>
           {name}
-          {key}
+          <span className={cn(OFFER, 'flex items-center gap-1.5')}>
+            {doingNames(doings)}
+            {key}
+          </span>
         </span>
       )}
-      {doings?.map((doing, i) => (
-        <span key={doing} data-place={i ? undefined : 'doing'} className={cn(BLOCK, 'animate-in fade-in zoom-in-75 absolute flex h-9 -translate-x-1/2 items-center gap-1.5 px-3.5 text-[13px] font-medium whitespace-nowrap duration-200', !i && ACCENT)} style={{ left: x, top: i ? y + 26 : y - 62 }}>
-          {doing}
+      {isOpen && doings.map((doing, i) => (
+        <span key={doingName(doing)} data-place={i ? undefined : 'doing'} className={cn(BLOCK, 'animate-in fade-in zoom-in-75 absolute flex h-9 -translate-x-1/2 items-center gap-1.5 px-3.5 text-[13px] font-medium whitespace-nowrap duration-200', !i && ACCENT)} style={{ left: x, top: i ? y + 26 : y - 62 }}>
+          {doingName(doing)}
           {!i && key}
         </span>
       ))}
