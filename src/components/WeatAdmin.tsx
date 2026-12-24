@@ -50,7 +50,7 @@ function Tips() {
 }
 /** `untranslated`: so many of the tips wait to be translated. */
 const contentOf = (untranslated: number): readonly AdminPage[] => [
-  { id: 'guns', name: '枪械', icon: Crosshair, View: Guns },
+  { id: 'guns', name: '枪械', icon: Crosshair, isWide: true, View: Guns },
   { id: 'tips', name: '提示文案', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },
 ]

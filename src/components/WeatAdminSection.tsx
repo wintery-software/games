@@ -77,6 +77,18 @@ export function useAskBeforeLeaving(form: { state: { isDefaultValue: boolean } }
   }, [own, isLeft])
 }
 
+export const TroubleNote = ({ trouble, onStale }: { trouble: Trouble; onStale: () => void }) =>
+  trouble === 'failed' ? (
+    <FieldError>保存失败</FieldError>
+  ) : trouble === 'stale' ? (
+    <FieldError className="flex items-center gap-2">
+      内容已在其他页面修改
+      <Button type="button" variant="outline" size="sm" onClick={onStale}>
+        重新加载
+      </Button>
+    </FieldError>
+  ) : null
+
 /** The row over a section, which stays as the rest is scrolled: its name, how many there are, and its buttons; and what went wrong. */
 export function SectionHead({ name, count, trouble, onStale, error, children }: { name: string; count: number; trouble: Trouble; onStale: () => void; error?: ReactNode; children: ReactNode }) {
   return (
@@ -88,15 +100,7 @@ export function SectionHead({ name, count, trouble, onStale, error, children }: 
         {children}
       </div>
       {error}
-      {trouble === 'failed' && <FieldError>保存失败</FieldError>}
-      {trouble === 'stale' && (
-        <FieldError className="flex items-center gap-2">
-          内容已在其他页面修改
-          <Button type="button" variant="outline" size="sm" onClick={onStale}>
-            重新加载
-          </Button>
-        </FieldError>
-      )}
+      <TroubleNote {...{ trouble, onStale }} />
     </div>
   )
 }

@@ -2462,7 +2462,7 @@ export class World {
       this.holdUp(p)
       this.runs(p, dt)
     }
-    if (this.rules.hasZombies) this.horde.tick(dt, night)
+    if (this.rules.hasZombies) this.horde.tick(dt, night, this.rules.hasZombies === 'placed')
     if (this.rules.hasCars) this.traffic.tick(dt, night), this.folk.tick(dt), this.freeShutIn()
     this.turnSwings(dt)
     this.staff.tick(dt)
