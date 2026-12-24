@@ -663,7 +663,10 @@ export class World {
     const was = this.players.get(id)
     if (was) {
       was.isNew &&= was.isComing
-      this.arise(was)
+      // (Who has just come to in a bed is in it still, on the page just opened too.)
+      const on = this.resting.get(id)
+      if (on?.how === 'lie') this.settleIn(was, on.fixture, 'lie')
+      else this.arise(was)
       // (As the dev panel of a page just opened has them: one come back asks for its own again.)
       if (was.isDown) this.rise(was)
       Object.assign(was, { isSafe: false, isTireless: false, hasEndlessRounds: false, pace: 1, isComing, rideUntil: 0, passing: null, isMoving: false, isRunning: false }, isComing && { sparedUntil: this.time + LOADING_MOST_S })
@@ -688,8 +691,7 @@ export class World {
     this.profiles.set(id, this.profileOf(p))
     if (!isNew) this.indoors.back(p, kept?.inRoom)
     // (It went on while they were away.)
-    if (p.surgery && this.now() >= p.surgery.until) endSurgery(p)
-    if (p.surgery) this.layOut(p)
+    if (p.surgery) this.now() >= p.surgery.until ? this.comeTo(p) : this.layOut(p)
     this.dirty.add(`player:${id}`)
     if (!isComing) this.news.push({ t: 'came', player: this.infoOf(p) })
     this.teams.came(p)
@@ -984,8 +986,8 @@ export class World {
     // (Under the knife they are only there.)
     if (p.surgery) return this.here(p)
     if (m.t === 'mark') return this.mark(p, m.at)
-    // (Whatever they do, they are up for it; but one eats, and sees to one's things, on a seat too.)
-    if (m.t === 'me' ? m.isMoving || Math.hypot(m.x - p.x, m.z - p.z) > STIR_R : !(SEATED.has(m.t) && this.resting.get(p.id)?.how === 'sit')) this.arise(p)
+    // (Whatever they do, they are up for it, but to say that their page has loaded; and one eats, and sees to one's things, on a seat too.)
+    if (m.t === 'me' ? m.isMoving || Math.hypot(m.x - p.x, m.z - p.z) > STIR_R : m.t !== 'here' && !(SEATED.has(m.t) && this.resting.get(p.id)?.how === 'sit')) this.arise(p)
     if (m.t === 'arrive') return this.arrive(p, m.road)
     if (m.t === 'character') return this.chooseLook(p, m.gender, m.look)
     if (this.time < p.rideUntil) {
