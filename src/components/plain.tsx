@@ -392,8 +392,9 @@ export function Tip({ content, children, side = 'top', isTapped = true }: { cont
     addEventListener('pointerdown', onDown, true)
     return () => removeEventListener('pointerdown', onDown, true)
   }, [isShown])
+  // (A press of what a tip is on shuts it, as the kit has it; by a finger it is what opens it, below.)
   return (
-    <Tooltip open={isShown} disableHoverablePopup onOpenChange={(open, { event }) => setIsOpen(open && !(event as MouseEvent).buttons)}>
+    <Tooltip open={isShown} disableHoverablePopup onOpenChange={(open, { event, reason }) => !(isTouch.current && reason === 'trigger-press') && setIsOpen(open && !(event as MouseEvent).buttons)}>
       <TooltipTrigger
         ref={trigger}
         render={children}
