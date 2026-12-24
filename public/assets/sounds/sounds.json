@@ -614,7 +614,7 @@
    "sound": "起动机转动，引擎点着后进入怠速；现代新车，不得吵闹"
   },
   "vehicles/engine-japanese-idle-loop": {
-   "seconds": 5.97,
+   "seconds": 5.57,
    "loop": true,
    "hz": 28,
    "level": 0.134,
@@ -623,7 +623,7 @@
    "sound": "四缸引擎怠速，转速全程恒定，不含加速"
   },
   "vehicles/engine-japanese-run-loop": {
-   "seconds": 3.41,
+   "seconds": 4.21,
    "loop": true,
    "hz": 84,
    "level": 0.128,
@@ -634,16 +634,18 @@
   "vehicles/horn-japanese-short": {
    "seconds": 0.42,
    "level": 0.157,
-   "verdict": "confirmed",
+   "verdict": "redo",
    "when": "日系车受阻的司机短按喇叭",
-   "sound": "2020 年代日系轿车的喇叭，短按一下"
+   "sound": "2020 年代日系轿车的喇叭，短按一下",
+   "words": "我印象中日系车就是很尖 比较像旧版的 让 codex 重新出一个"
   },
   "vehicles/horn-japanese-long": {
    "seconds": 1.4,
    "level": 0.158,
-   "verdict": "confirmed",
+   "verdict": "redo",
    "when": "日系车长按喇叭，或司机伏在方向盘上",
-   "sound": "与短按为同一个喇叭，长按约 1.4 秒"
+   "sound": "与短按为同一个喇叭，长按约 1.4 秒",
+   "words": "我印象中日系车就是很尖 比较像旧版的 让 codex 重新出一个"
   },
   "vehicles/engine-korean-start": {
    "seconds": 2.82,
@@ -653,7 +655,7 @@
    "sound": "起动机转动，引擎点着后进入怠速；现代新车，不得吵闹"
   },
   "vehicles/engine-korean-idle-loop": {
-   "seconds": 9.91,
+   "seconds": 7.22,
    "loop": true,
    "hz": 37,
    "level": 0.169,
@@ -662,7 +664,7 @@
    "sound": "四缸引擎怠速，转速全程恒定，不含加速"
   },
   "vehicles/engine-korean-run-loop": {
-   "seconds": 4.27,
+   "seconds": 4.17,
    "loop": true,
    "hz": 98,
    "level": 0.1,
@@ -671,14 +673,14 @@
    "sound": "与怠速为同一台引擎，中等转速，全程恒定，不含加速或换挡"
   },
   "vehicles/horn-korean-short": {
-   "seconds": 0.42,
+   "seconds": 0.37,
    "level": 0.164,
    "verdict": "confirmed",
    "when": "韩系车受阻的司机短按喇叭",
    "sound": "2020 年代韩系轿车的喇叭，短按一下"
   },
   "vehicles/horn-korean-long": {
-   "seconds": 1.4,
+   "seconds": 1.33,
    "level": 0.164,
    "verdict": "confirmed",
    "when": "韩系车长按喇叭，或司机伏在方向盘上",
@@ -692,7 +694,7 @@
    "sound": "起动机转动，引擎点着后进入怠速；现代新车，不得吵闹"
   },
   "vehicles/engine-german-idle-loop": {
-   "seconds": 8.65,
+   "seconds": 6.7,
    "loop": true,
    "hz": 50,
    "level": 0.167,
@@ -701,7 +703,7 @@
    "sound": "六缸引擎怠速，转速全程恒定，不含加速"
   },
   "vehicles/engine-german-run-loop": {
-   "seconds": 11.21,
+   "seconds": 7.14,
    "loop": true,
    "hz": 95,
    "level": 0.136,
@@ -731,7 +733,7 @@
    "sound": "起动机转动，引擎点着后进入怠速；现代新车，不得吵闹"
   },
   "vehicles/engine-american-idle-loop": {
-   "seconds": 5.99,
+   "seconds": 5.67,
    "loop": true,
    "hz": 48,
    "level": 0.152,
@@ -740,7 +742,7 @@
    "sound": "八缸引擎怠速，转速全程恒定，不含加速"
   },
   "vehicles/engine-american-run-loop": {
-   "seconds": 3.53,
+   "seconds": 3.95,
    "loop": true,
    "hz": 95,
    "level": 0.116,
@@ -749,35 +751,35 @@
    "sound": "与怠速为同一台引擎，中等转速，全程恒定，不含加速或换挡"
   },
   "vehicles/horn-american-short": {
-   "seconds": 0.42,
+   "seconds": 0.41,
    "level": 0.172,
    "verdict": "confirmed",
    "when": "美系车受阻的司机短按喇叭",
    "sound": "2020 年代美系轿车的喇叭，短按一下"
   },
   "vehicles/horn-american-long": {
-   "seconds": 1.4,
+   "seconds": 1.38,
    "level": 0.172,
    "verdict": "confirmed",
    "when": "美系车长按喇叭，或司机伏在方向盘上",
    "sound": "与短按为同一个喇叭，长按约 1.4 秒"
   },
   "vehicles/engine-stop": {
-   "seconds": 1.27,
+   "seconds": 1.23,
    "level": 0.388,
    "verdict": "confirmed",
    "when": "非电动车熄火，各车型共用",
    "sound": "引擎停转，很快安静"
   },
   "vehicles/engine-no-fuel": {
-   "seconds": 3.18,
+   "seconds": 3.14,
    "level": 0.124,
    "verdict": "confirmed",
    "when": "燃油耗尽仍踩油门，至多每 4.5 秒一次",
    "sound": "起动机空转，未能点火"
   },
   "vehicles/motor-electric-loop": {
-   "seconds": 3.45,
+   "seconds": 4.6,
    "loop": true,
    "hz": 307,
    "level": 0.106,
@@ -786,7 +788,7 @@
    "sound": "电动机负载运转的柔和鸣声，音高全程恒定"
   },
   "vehicles/door-open": {
-   "seconds": 0.62,
+   "seconds": 0.57,
    "level": 0.164,
    "verdict": "confirmed",
    "when": "有人上车或下车",
@@ -795,12 +797,13 @@
   "vehicles/door-shut": {
    "seconds": 0.6,
    "level": 0.148,
-   "verdict": "confirmed",
+   "verdict": "redo",
    "when": "开门 0.62 秒后",
-   "sound": "轿车车门关上，厚实"
+   "sound": "轿车车门关上，厚实",
+   "words": "太轻。要 slam door 那种 重新生成"
   },
   "vehicles/window-crack": {
-   "seconds": 0.38,
+   "seconds": 0.39,
    "level": 0.138,
    "verdict": "confirmed",
    "when": "车窗出现裂纹但未碎",
@@ -837,7 +840,7 @@
   },
   "vehicles/body-damaged": {
    "variants": 4,
-   "seconds": 0.26,
+   "seconds": 0.28,
    "level": 0.183,
    "verdict": "confirmed",
    "when": "车身受损，车窗无变化",
@@ -852,7 +855,7 @@
    "note": "试听页已确认「短促一下，漏气慢而长」，尚未换上"
   },
   "vehicles/roll-road-loop": {
-   "seconds": 4.96,
+   "seconds": 3.99,
    "loop": true,
    "level": 0.122,
    "verdict": "confirmed",
@@ -1657,7 +1660,7 @@
    "level": 0.2,
    "when": "刀具击中机器",
    "sound": "刀刃划过并切入薄金属外壳，短促，不似敲钟。约 0.35 秒，3 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "melee/blunt-hit-metal": {
    "variants": 3,
@@ -1665,7 +1668,7 @@
    "level": 0.2,
    "when": "钝器击中机器",
    "sound": "沉重的钝器砸凹金属外壳，声音厚实，余响极短。约 0.4 秒，3 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/alert": {
    "variants": 3,
@@ -1673,7 +1676,7 @@
    "level": 0.2,
    "when": "机器发现玩家",
    "sound": "机器发现目标时的电子警报：清楚的「叮叮」两声，音高居中，短促、警觉；不尖锐，尾音很快收住",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/attack": {
    "variants": 3,
@@ -1681,7 +1684,7 @@
    "level": 0.2,
    "when": "机器挥臂攻击",
    "sound": "伺服电机全速带动金属手臂挥出，末端有短促的机械限位声。约 0.5 秒，3 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/charger-burst": {
    "variants": 2,
@@ -1689,7 +1692,7 @@
    "level": 0.2,
    "when": "充电车电池爆炸",
    "sound": "锂电池组连续爆燃：先有一声厚实的爆裂，随后数声较小的爆响与燃烧声。约 1.6 秒，2 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/charger-vent": {
    "variants": 2,
@@ -1697,7 +1700,7 @@
    "level": 0.2,
    "when": "充电车即将爆炸",
    "sound": "电池外壳鼓裂，高压气体急速泄出，声势逐渐增强。约 0.9 秒，2 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/courier-roll": {
    "variants": 2,
@@ -1705,7 +1708,7 @@
    "level": 0.2,
    "when": "配送车行驶，每 1.4 秒一次，前后相接",
    "sound": "六个小橡胶轮滚过沥青，轮毂电机低鸣；首尾渐弱，便于相接。约 1.4 秒，2 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/death": {
    "variants": 3,
@@ -1713,7 +1716,7 @@
    "level": 0.2,
    "when": "机器被击毁",
    "sound": "电机断电后转速骤降，随后金属与塑料机身倒地，零件散落。约 1.3 秒，3 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/demolisher-strike": {
    "variants": 2,
@@ -1721,7 +1724,8 @@
    "level": 0.2,
    "when": "拆除机以破碎锤击打",
    "sound": "液压缸推动破碎锤，两至三次密集而沉重的撞击。约 0.7 秒，2 个变体",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "带一点点金属声会好一点吗"
   },
   "robots/demolisher-tracks": {
    "variants": 3,
@@ -1729,7 +1733,7 @@
    "level": 0.2,
    "when": "拆除机行进，每秒一次，前后相接",
    "sound": "钢制履带碾过沥青，沉重，伴有液压泵的低鸣。约 1 秒，3 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/hound-run": {
    "variants": 3,
@@ -1737,7 +1741,7 @@
    "level": 0.2,
    "when": "机器犬追赶玩家，每 2.4 秒播放一段，前后相接",
    "sound": "四足机器奔跑：每次落脚前后都能听到液压杆快速伸缩与泄压，配合金属足底触地与电机转动；节奏与时长不变，仍须前后相接",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/hurt": {
    "variants": 3,
@@ -1745,7 +1749,7 @@
    "level": 0.2,
    "when": "机器受击但未被击毁",
    "sound": "塑料与薄金属外壳受击，内部零件松动，伴有极短的电弧噼啪声。约 0.4 秒，3 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/idle": {
    "variants": 3,
@@ -1753,7 +1757,7 @@
    "level": 0.2,
    "when": "人形机与防暴机在附近巡行，每隔数秒至十余秒一次",
    "sound": "附近巡行的人形机器转头、抬臂时关节的声音：先是伺服电机清楚的短促转动，再是液压杆微微伸缩、泄压，听者一听即知是一台机器在活动",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/patrol-siren": {
    "variants": 2,
@@ -1777,7 +1781,7 @@
    "level": 0.2,
    "when": "喷洒机悬停与飞行，每 2 秒一次，前后相接",
    "sound": "六旋翼农用无人机在数米外悬停，桨声低沉浑厚，高频收敛；首尾渐弱，便于相接。约 2 秒，2 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/sprayer-spray": {
    "variants": 2,
@@ -1785,7 +1789,7 @@
    "level": 0.2,
    "when": "喷洒机喷出农药",
    "sound": "水泵加压，喷嘴喷出一股液雾，短促有力。约 0.6 秒，2 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/hit-robot": {
    "variants": 2,
@@ -1793,7 +1797,7 @@
    "level": 0.2,
    "when": "车辆撞上机器",
    "sound": "车头撞击金属与塑料机身，碎片弹落在地。约 0.9 秒，2 个变体",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/taxi-charge": {
    "variants": 4,
@@ -1808,7 +1812,7 @@
    "level": 0.2,
    "when": "出租车耐久耗尽、开始燃烧",
    "sound": "高压电池短路的电弧噼啪声，电机断电后转速骤降，外壳受热发出轻微爆裂声",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/taxi-lock": {
    "variants": 2,
@@ -1816,7 +1820,7 @@
    "level": 0.2,
    "when": "无人驾驶出租车发现玩家，鸣笛的同时播放",
    "sound": "车顶激光雷达的转速陡然升高，轴承声由低变高后停住，随后制动卡钳松开；不得使用电子提示音",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/taxi-rest": {
    "variants": 2,
@@ -1824,21 +1828,21 @@
    "level": 0.2,
    "when": "出租车丢失目标，返回车道",
    "sound": "电机声回落至平稳低鸣，雷达恢复匀速转动",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "vehicles/taxi-reverse": {
    "seconds": 1.68,
    "level": 0.2,
    "when": "出租车未撞中玩家，停住后倒车掉头",
    "sound": "急刹停住，电动机反向转动，轮胎碾过碎石；不得有倒车提示音",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "opening/blackout": {
    "seconds": 4.87,
    "level": 0.2,
    "when": "开场动画 0:22，第三幕「沉寂」：街灯、门灯与窗内灯光由远及近逐片熄灭",
    "sound": "远处变电站传来一声闷响，随后供电的低鸣沿街逐段中断，每段伴有一声断路器跳闸，由远及近；末段风扇与变压器转速下降，最终归于寂静",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "opening/cellar-loop": {
    "seconds": 10,
@@ -1847,7 +1851,7 @@
    "level": 0.2,
    "when": "开场动画 0:45–0:57，第五幕「共享」：地下室内，众人围在离线的旧电脑前训练开源模型",
    "sound": "旧式台式电脑的风扇与机械硬盘在小房间内持续运转，伴有轻微的变压器嗡鸣；安静、均匀，不含单独突出的敲击",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "opening/escape": {
    "seconds": 3.93,
@@ -1861,7 +1865,7 @@
    "level": 0.2,
    "when": "开场动画 0:33，第四幕「火种」：众人围坐火堆，一名工程师以扳手检修熄灭的路灯",
    "sound": "扳手拧动锈蚀的螺栓，三至四次，间隔不等；随后合上金属检修盖。金属声短促、厚实，不似敲钟",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "opening/machine-march-loop": {
    "seconds": 8,
@@ -1877,14 +1881,14 @@
    "level": 0.2,
    "when": "开场动画 0:39，第四幕「火种」：路灯重新点亮，光明自该处向整条街道蔓延",
    "sound": "一声干脆的闸刀合闸，变压器的低鸣平稳升起，随后数盏路灯由近及远依次启辉，每盏伴有轻微的起动声；沉稳而温暖，不刺耳",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "opening/ranks": {
    "seconds": 3.94,
    "level": 0.2,
    "when": "开场动画 1:05，第六幕「序幕」：拂晓的街道尽头，成列机器人同时启动，迎面走来",
    "sound": "数十台机器同时上电，伺服电机声由低至高汇成一片后骤停；一拍静默之后，整列足底同时踏地，三至四步，沉重而整齐",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "opening/server-hall-loop": {
    "seconds": 10,
@@ -1901,7 +1905,7 @@
    "level": 0.2,
    "when": "开场动画 0:47、0:52，第五幕「共享」：坐在电脑前的人连续输入",
    "sound": "旧式机械键盘的连续敲击，节奏自然、有停顿，以一次较重的回车键结束；声音低而厚，不尖锐",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "buildings/locked": {
    "variants": 2,
@@ -2099,7 +2103,8 @@
    "level": 0.2,
    "when": "无人机发现玩家",
    "sound": "云台小电机转动后停住，四副桨叶随即短促提速；不得使用电子提示音",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "所有发现玩家都是电子警报声 滴滴那种感觉 各种机器各不相同"
   },
   "robots/drone-crash": {
    "variants": 3,
@@ -2107,7 +2112,7 @@
    "level": 0.2,
    "when": "无人机被击落",
    "sound": "塑料与碳纤维机身摔在硬地上，桨叶折断，一台小电机空转半秒后停下",
-   "verdict": "unheard"
+   "verdict": "confirmed"
   },
   "robots/drone-dive": {
    "variants": 3,
@@ -2115,7 +2120,8 @@
    "level": 0.2,
    "when": "无人机俯冲撞击玩家",
    "sound": "桨叶全速，音高先升后降，气流掠过；结尾干净，不含撞击声",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "太闷。和之前的问题一样"
   },
   "robots/drone-hover": {
    "variants": 4,
@@ -2123,7 +2129,8 @@
    "level": 0.2,
    "when": "无人机悬停或缓慢飞行，每 2 秒播放一段，前后相接",
    "sound": "约 250 克的小型四旋翼无人机在数米外悬停：四副小桨叶的嗡鸣，转速有极轻微的起伏；主体落在 200 Hz 至 2 kHz，高频收敛，久听不刺耳",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "太闷。你知道无人机是什么声音吗 高频的 尖锐的 清晰的高转风扇噪音"
   },
   "robots/drone-rush": {
    "variants": 3,
@@ -2131,7 +2138,8 @@
    "level": 0.2,
    "when": "无人机加速飞向玩家，每 2 秒播放一段，前后相接",
    "sound": "同一架无人机桨叶加速、受力更重：音高较悬停高三至四个半音，气流声更明显，仍不刺耳",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "太闷。你知道无人机是什么声音吗 高频的 尖锐的 清晰的高转风扇噪音"
   },
   "robots/heavy-step": {
    "variants": 4,
@@ -2185,7 +2193,8 @@
    "level": 0.2,
    "when": "玩家的攻击造成暴击，与原有命中声同时播放，枪械与近战共用",
    "sound": "短促而有分量的重击：起音干脆，低中频饱满，带一点紧实的断裂感，随即收住；叠在原有命中声之上仍可辨认。高频不刺耳，几乎无混响，连续数次播放不杂乱；不得似敲钟、电子提示音或枪声",
-   "verdict": "unheard"
+   "verdict": "redo",
+   "words": "太闷。会不会有一点清脆比较好"
   },
   "vehicles/bicycle-fall": {
    "seconds": 0.93,
