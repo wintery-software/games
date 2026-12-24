@@ -1,19 +1,22 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 
+import { SquareIcons } from '@/components/Icon'
 import { GlassDialog } from '@/components/kit'
+import { useForcedLook } from '@/components/look'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { AdminShop } from '@/components/WeatAdminDraft'
 import { useGearPictures } from '@/components/WeatAdminGoods'
 import { Part } from '@/components/WeatAdminParts'
+import { WEAT_ICONS } from '@/components/weatIcons'
 import { ShopView } from '@/components/WeatShop'
 import { newPack } from '@/weat/gear'
 import type { Own } from '@/weat/net'
 import type { Fixture } from '@/weat/rooms'
 import { hoursAtDoor, placeName } from '@/weat/say'
-import { GROUND, LABEL } from '@/weat/style'
+import { LABEL } from '@/weat/style'
 import { minutesAt, timeAt } from '@/weat/sun'
 
 // How a shop looks to those who play, beside what is changed of it (WeatAdminShops.tsx): its name over its door, and its
@@ -30,6 +33,7 @@ const DAY_MIN = 24 * 60
 const clock = (min: number) => `${`${Math.floor(min / 60)}`.padStart(2, '0')}:${`${Math.floor(min % 60)}`.padStart(2, '0')}`
 
 export function ShopPreview({ shop, now }: { shop: AdminShop; now: number }) {
+  useForcedLook('pixel')
   const [screen, setScreen] = useState<Screen>('phone')
   /** Looked at as it is at another time of the day (minutes); null: as it is. */
   const [minute, setMinute] = useState<number | null>(null)
@@ -66,10 +70,12 @@ export function ShopPreview({ shop, now }: { shop: AdminShop; now: number }) {
           </div>
         </div>
         <Fit w={w} h={h}>
-          <div className={cn('shadcn @container flex flex-col gap-4 overflow-y-auto rounded-[20px]', screen === 'phone' ? 'p-4' : 'p-6', GROUND)} style={{ width: w, height: h }}>
+          <div className={cn('pixel-panel shadcn @container flex flex-col gap-4 overflow-y-auto text-popover-foreground', screen === 'phone' ? 'p-4' : 'p-6')} style={{ width: w, height: h }}>
             {/* (Its title and its X are a dialog's.) */}
             <GlassDialog open modal={false}>
-              <ShopView key={shop.id} fixture={TILL} own={CUSTOMER} play={SILENT} shows={{ shop: shop.id, stock: shop.stock }} ask={() => {}} onClose={() => {}} pictureOf={(k) => pictures?.[k]} />
+              <SquareIcons value={WEAT_ICONS}>
+                <ShopView key={shop.id} fixture={TILL} own={CUSTOMER} play={SILENT} shows={{ shop: shop.id, stock: shop.stock }} ask={() => {}} onClose={() => {}} pictureOf={(k) => pictures?.[k]} />
+              </SquareIcons>
             </GlassDialog>
           </div>
         </Fit>

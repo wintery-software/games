@@ -6,7 +6,7 @@ import { t } from '@/i18n'
 import { sceneReady } from '@/layouts/curtain'
 import rising from '@/i18n/zh-CN/weat/rising'
 import type { Trouble } from '@/weat/play'
-import { BAR, BODY, MARK } from '@/weat/style'
+import { BAR, BODY, FULL } from '@/weat/style'
 
 /** How long it takes to go (ms). */
 const GO_MS = 450
@@ -58,8 +58,8 @@ export default function Loading({ of, bar, trouble, isAgain, isOver, onGone }: {
     <div className={cn('dark fixed inset-0 z-40 grid place-items-center bg-world transition-opacity ease-out', isOver && 'pointer-events-none opacity-0')} style={{ transitionDuration: `${GO_MS}ms` }}>
       <div className="relative flex flex-col items-center gap-6">
         <img ref={logo} src="/icons/weat/logo.png" width={888} height={687} alt="Weat" draggable={false} className="h-auto w-[min(72vw,360px)] landscape-phone:w-[260px]" />
-        <div className={cn(BAR, 'relative h-[3px] w-24')}>
-          <div ref={bar} role="progressbar" aria-label={t('weat.hud.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} className={cn(MARK, 'h-full -translate-x-full bg-highlight transition-[translate] duration-200 ease-out')} />
+        <div className={cn(BAR, 'relative h-1.5 w-24')}>
+          <div ref={bar} role="progressbar" aria-label={t('weat.hud.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} className={cn(FULL, 'h-full -translate-x-full bg-highlight transition-[translate] duration-200 ease-out')} />
         </div>
         {/* (Off the column: the logo and the bar stay where the page's own have them.) */}
         <div className="absolute top-full left-1/2 mt-6 w-[min(88vw,30rem)] -translate-x-1/2 text-center landscape-phone:mt-4">

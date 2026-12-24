@@ -13,6 +13,6 @@ export const RULE_R = 8
 /** How many times as fast the dev panel lets one walk, at most. */
 export const PACE_MAX = 10
 
-/** What there is to do in the world: `isBuildable`, players dig, build on and blow up the land, and code runs its machines (off for now: only what happens in the world changes the land, for good: scar.ts); `hasZombies`; `hasCars`, people flee by car along the streets. */
-export type Rules = { isBuildable: boolean; hasZombies: boolean; hasCars?: boolean }
+/** What there is to do in the world: `isBuildable`, players dig, build on and blow up the land, and code runs its machines (off for now: only what happens in the world changes the land, for good: scar.ts); `hasZombies`; `hasCars`, people flee by car along the streets. Zombies `placed`: none come by themselves, and those put there stay. */
+export type Rules = { isBuildable: boolean; hasZombies: boolean | 'placed'; hasCars?: boolean }
 export const RULES: Rules = { isBuildable: false, hasZombies: true, hasCars: true }

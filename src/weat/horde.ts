@@ -413,10 +413,11 @@ export class Horde {
     for (const o of [...this.all.values()]) if (o !== z && hard(o)) this.strike(o, burst.damage * 1.5 * hard(o), by)
   }
 
-  tick(dt: number, night: boolean) {
+  /** `isPlaced`: none come, or go, by themselves. */
+  tick(dt: number, night: boolean, isPlaced = false) {
     this.time += dt
     const prey = this.host.prey()
-    this.come(prey.filter((p) => !p.isFolk), night)
+    if (!isPlaced) this.come(prey.filter((p) => !p.isFolk), night)
     for (const id of this.fields.keys()) if (!prey.some((p) => p.id === id)) this.fields.delete(id)
     for (const z of [...this.all.values()]) if (z.bleeds) this.bleed(z, dt)
     // (Told as a wound's: it breaks off no blow of theirs.)

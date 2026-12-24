@@ -34,7 +34,7 @@ import { handleWorkshop } from './workshop'
 import { WeatArea } from './weat'
 import { handleWeatEconomy } from './weatEconomy'
 import { handleWeatGuns } from './weatGuns'
-import { handleWeatLuck } from './weatLuck'
+import { handleWeatLuck, type LuckArea } from './weatLuck'
 import { followMarket, handleWeatMarket } from './weatMarket'
 import { handleWeatShops } from './weatShops'
 import { handleWeatTips } from './weatTips'
@@ -139,7 +139,7 @@ export default {
     const shops = await handleWeatShops(request, env, user)
     if (shops) return shops
     // The luck there is in its world (weatLuck.ts).
-    const luck = await handleWeatLuck(request, env, user, (name) => env.WEAT_AREAS.getByName(name))
+    const luck = await handleWeatLuck(request, env, user, (name) => env.WEAT_AREAS.getByName(name) as unknown as LuckArea)
     if (luck) return luck
     // The shared world's areas (weat.ts): one for now. (On a local server, others too, to try things in.)
     const area = url.pathname.match(/^\/api\/weat\/([a-z0-9-]{1,24})\/ws$/)

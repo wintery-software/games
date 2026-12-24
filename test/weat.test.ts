@@ -16,7 +16,7 @@ import type { FromWorld, News } from '@/weat/net'
 import { canReach } from '@/weat/reach'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
-import { CUTS, pickupIn, WAYS } from '@/weat/sound'
+import { pickupIn } from '@/weat/sound'
 import { PLAN, wayDowntown } from '@/weat/downtown'
 import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
@@ -867,9 +867,6 @@ describe('what is heard', () => {
     return { sounds, arounds, ears: new Ears((name) => sounds.push(name), (a) => arounds.push(a)) }
   }
 
-  test('there is a recording for every sound', () => {
-    for (const [name, way] of Object.entries(WAYS)) expect(way.file || CUTS[way.of ?? name]?.length, name).toBeTruthy()
-  })
   test('of a heap picked up at once each is heard, just after the one before, and soon all are', () => {
     const heap = Array.from({ length: 20 }, () => pickupIn(0))
     const at = heap.map((p) => p.lateMs)

@@ -21,9 +21,9 @@ export default {
     },
     items: {
       title: 'Items',
-      keys: 'Press [1] to [9] to take an item in hand\nPress again to put it away\n[Left Click] to use it',
-      touch: 'Tap the hotbar to take an item in hand\nTap again to put it away\nTap the attack button to use it',
-      sideways: 'Tap the item in hand to open the hotbar and choose\nChoose it again to put it away\nTap the attack button to use it',
+      keys: 'Press [1] to [9] to take an item in hand\nPress again to put it away\n[Left Click] to use it\n[Right Click] to cancel while using it',
+      touch: 'Tap the hotbar to take an item in hand\nTap again to put it away\nTap the attack button to use it\nTap Cancel to stop using it',
+      sideways: 'Tap the item in hand to open the hotbar and choose\nChoose it again to put it away\nTap the attack button to use it\nTap Cancel to stop using it',
       keysHeld: 'Press [1] to [9] to take an item in hand\nPress again to put it away\nHold [Left Click] to use it',
       touchHeld: 'Tap the hotbar to take an item in hand\nTap again to put it away\nHold the attack button to use it',
       sidewaysHeld: 'Tap the item in hand to open the hotbar and choose\nChoose it again to put it away\nHold the attack button to use it',
