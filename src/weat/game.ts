@@ -336,6 +336,8 @@ export class World {
   private gone = new Set<string>()
   private scriptAt = 0
   private wasNight = false
+  /** Where players have fallen, and the room it was in, until they are up again: they see what goes on there meanwhile, so it goes on. */
+  private lying = new Map<string, Point & { slot: number | null }>()
   /** Since when cars have shut someone in. */
   private shutSince = new Map<string, number>()
   private shutAskedAt = 0
@@ -399,6 +401,7 @@ export class World {
       rnd,
       levelIn: this.levelIn,
       prey: () => this.everyone().filter((p) => !this.indoors.planFor(p)?.isSafe).map(this.preyOf),
+      lying: () => [...this.lying.values()],
       eyes: () => [...this.players.values()].flatMap((p) => { const at = this.eyeOf(p); return at ? { ...at, livedS: p.life.s } : [] }),
       // (Not where it is safe, nor just up again; nor one's own team.)
       foes: (by) => this.foesIn(by) ?? this.everyone().filter((p) => p.id !== by && !this.isKept(p) && !this.teams.isMate(by, p.id) && p.drives === null && !isProof(p.effects) && !isGuarded(p) && !this.indoors.planFor(p)?.isSafe),
@@ -415,6 +418,7 @@ export class World {
       grid: () => this.grid,
       hasTaxis: () => this.rules.hasRobots === true,
       rnd,
+      lying: () => [...this.lying.values()],
       // (Cars are on the roads by the time one whose page is loading is here.)
       people: () => [...this.everyone(), ...[...this.players.values()].filter((p) => this.isAway(p) && !p.isDown)].map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, isFolk: p.isFolk, isSpared: this.isAway(p) || !!p.passing || this.time < p.sparedUntil || this.isKept(p), isLying: this.time < p.flooredUntil, isUnder: p.under !== null, isDriving: p.drives !== null })),
       robots: () => this.horde.all.values(),
@@ -435,6 +439,7 @@ export class World {
       grid: () => this.grid,
       rnd,
       players: () => this.standing().filter((p) => !p.inside),
+      lying: () => [...this.lying.values()],
       robots: () => this.horde.all.values(),
       cars: () => this.traffic.all.values(),
       isFloored: this.isFloored,
@@ -449,6 +454,7 @@ export class World {
       rnd,
       now: this.now,
       players: () => this.standing().filter((p) => p.inside),
+      isSeenByFallen: (slot) => [...this.lying.values()].some((p) => p.slot === slot),
       planOf,
       make: (id, at, inside, own) => this.newFolk(id, at, { ...own, coins: 0, inside: { ...inside, out: at } }),
       shoot: (p, facing) => this.shoot(p, facing),
@@ -754,6 +760,7 @@ export class World {
     this.news.push({ t: 'went', id })
     this.teams.went(id)
     this.chat.gone()
+    this.lying.delete(id)
     const keep = this.playerKept(p)
     if (p.inside) this.indoors.gone(p, p.inside)
     return keep
@@ -1986,6 +1993,7 @@ export class World {
     this.spill(p)
     this.loseCarried(p)
     if (p.isFolk) return void Object.assign(p, { isDown: true, isMoving: false, isRunning: false, under: null, reload: null })
+    this.lying.set(p.id, { x: p.x, y: p.y, z: p.z, slot: p.inside?.slot ?? null })
     const from = p.inside?.out ?? p
     p.fellAt = { x: round(from.x), z: round(from.z) }
     this.note(p, { is: 'fell', cause, life, ...p.fellAt })
@@ -2027,6 +2035,7 @@ export class World {
   }
   private rise(p: Here) {
     p.isDown = false
+    this.lying.delete(p.id)
     // (Something may have gone off there since.)
     this.placeAt(p, this.nearTo(p))
     p.sparedUntil = this.time + PROOF_S

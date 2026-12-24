@@ -178,6 +178,22 @@ describe('up again after a fall', () => {
     expect(near(b)).toBeLessThan(2)
     expect(b.effects.proof).toBeCloseTo(PROOF_S, 1)
   })
+  test('what goes on where they fell goes on for them to see it, though no one else is there; not once they are up or gone', () => {
+    const alone = (then: (w: World) => void) => {
+      const w = new World(sandbox, VILLAGE, undefined, seeded(), () => 0, undefined, { isBuildable: false, hasRobots: true })
+      const b = put(w, 'b')
+      fell(w, b)
+      const { id } = w.horde.add('humanoid', X, b.y, Z + 6)!
+      const { news } = run(w, 5)
+      expect(w.horde.all.has(id)).toBe(true)
+      expect(news.some((n) => n.t === 'robotBlow' || n.t === 'robotGone')).toBe(false)
+      then(w)
+      run(w, 0.2)
+      return w.horde.all.has(id)
+    }
+    expect(alone(() => {})).toBe(true)
+    expect(alone((w) => w.leave('b'))).toBe(false)
+  })
   test('nothing hurts one for 5 seconds, then all does', () => {
     const { w, b, beside } = risen()
     expect(PROOF_S).toBe(5)

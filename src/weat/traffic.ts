@@ -84,6 +84,8 @@ type Host = {
   hasTaxis: () => boolean
   rnd: () => number
   people: () => Walking[]
+  /** Where players lie who have fallen: they see the cars there. */
+  lying: () => { x: number; z: number }[]
   robots: () => Iterable<Robot>
   /** One struck, so hard, thrown so fast; one only pushed aside. */
   knock: (z: Robot, damage: number, push: { x: number; z: number }, downS: number, by: string | null) => void
@@ -330,7 +332,7 @@ export class Traffic {
     this.time += dt
     const all = this.host.people()
     const people = all.filter((p) => !p.isDriving)
-    const players = all.filter((p) => !p.isFolk)
+    const players = [...all.filter((p) => !p.isFolk), ...this.host.lying()]
     const farOf = (p: { x: number; z: number }) => Math.min(...players.map((q) => Math.hypot(q.x - p.x, q.z - p.z)))
     for (const c of [...this.all.values()]) if (farOf(c) > (c.harm.isWreck ? WRECK_GO_R : GO_R) || ((c.way.length || c.harm.driver === 'machine') && c.stuckS > GONE_S && farOf(c) > COME_R[0])) this.drop(c)
     this.come(players, farOf, night)
@@ -361,7 +363,7 @@ export class Traffic {
 
   // ── Coming ──
 
-  private come(people: Walking[], farOf: (p: { x: number; z: number }) => number, night: boolean) {
+  private come(people: { x: number; z: number }[], farOf: (p: { x: number; z: number }) => number, night: boolean) {
     const { rnd } = this.host
     if (this.time < this.comeAt || this.all.size >= CARS_MAX) return
     this.comeAt = this.time + COME_EVERY_S * (0.5 + rnd())

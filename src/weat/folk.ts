@@ -33,6 +33,8 @@ type Host = {
   grid: () => Grid
   rnd: () => number
   players: () => Here[]
+  /** Where players lie who have fallen. */
+  lying: () => { x: number; z: number }[]
   robots: () => Iterable<Point & { health: number }>
   cars: () => Iterable<CarInfo>
   /** Whether they are off their feet, or under a car. */
@@ -92,7 +94,7 @@ export class Folk {
     // (The one farthest from everyone goes, if there are too many.)
     if (this.all.size > FOLK_MAX) this.drop([...this.all.values()].filter((o) => o.p !== p).sort((a, b) => this.farOf(b.p) - this.farOf(a.p))[0])
   }
-  private farOf = (p: Point) => Math.min(...this.host.players().map((q) => Math.hypot(q.x - p.x, q.z - p.z)))
+  private farOf = (p: Point) => Math.min(...[...this.host.players(), ...this.host.lying()].map((q) => Math.hypot(q.x - p.x, q.z - p.z)))
   private drop(o: One) {
     this.all.delete(o.p.id)
     this.host.gone(o.p)
