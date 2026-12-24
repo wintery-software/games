@@ -122,6 +122,16 @@ describe('what everyone together has done', () => {
     expect(notes(w)).toEqual(['weat.alliance.new.model', 'weat.alliance.new.daily'])
     w.setEconomy(ECONOMY)
   })
+  test('has what is said near by heard farther off with each stage of the links', () => {
+    const { w, p } = withEngineer()
+    const b = w.join('b', 'B')
+    const hears = () => (w.drain(), w.hear('a', { t: 'chat', channel: 'near', text: '嗨' }), w.drain().each.filter(({ msg }) => msg.t === 'chat').map(({ to }) => to))
+    b.x = p.x + NEAR_R + 200
+    b.z = p.z
+    expect(hears()).toEqual(['a'])
+    w.setGoals({ points: { ...NONE, comms: stagesOf('comms')[0] }, model: 'M' })
+    expect(hears()).toEqual(['a', 'b'])
+  })
   test('is kept until the database has it, what was added meanwhile too', () => {
     const { w, p } = withEngineer()
     const add = (n: number) => (w as unknown as { contribute: (...a: unknown[]) => void }).contribute(p, 'power', n)

@@ -62,7 +62,7 @@ function Alliance({ isOpen }: { isOpen: boolean }) {
         <Figure name="今日贡献">{told(sum(kept.days.find((d) => d.day === today) ?? NO_POINTS))}</Figure>
         <Figure name="参与玩家">{told(kept.count)}</Figure>
         <Figure name="模型名称">
-          <span className="flex items-center gap-1 text-lg wrap-anywhere">
+          <span className="flex items-center gap-1 text-base wrap-anywhere sm:text-lg">
             {kept.model}
             <ModelButton model={kept.model} onSaved={load} />
           </span>
@@ -143,7 +143,7 @@ function DaysChart({ days, today }: { days: readonly AllianceDay[]; today: strin
         <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} tickFormatter={dayTick} />
         <YAxis width={44} tickLine={false} axisLine={false} allowDecimals={false} tickFormatter={told} />
         <ChartTooltip content={<ChartTooltipContent labelFormatter={(_, items) => dayText(items[0].payload.day)} />} />
-        <ChartLegend content={<ChartLegendContent />} />
+        <ChartLegend itemSorter={null} content={<ChartLegendContent />} />
         {GOAL_IDS.map((goal) => (
           <Bar key={goal} dataKey={goal} stackId="day" fill={`var(--color-${goal})`} stroke="var(--card)" strokeWidth={2} radius={3} maxBarSize={28} isAnimationActive={false} />
         ))}

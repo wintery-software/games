@@ -50,7 +50,7 @@ const FIELDS: Record<Term | Hour | Pay | Fee | AllianceItem, EconomyField> = {
   'alliance/clear': points('清剿', 1000),
   'alliance/scout': points('侦察', 1000),
   'alliance/dailyMost': points('每人每日贡献上限'),
-  'alliance/chatMetres': { name: '通信每阶段增加的附近聊天距离', unit: '米', min: 0, max: 5000, isWhole: true },
+  'alliance/chatMetres': { name: '通信每阶段增加的附近频道距离', unit: '米', min: 0, max: 5000, isWhole: true },
 }
 
 /** Everywhere there is something to set, and what there. (What no shop sells has its price too: so much is it worth to one that takes it.) */
