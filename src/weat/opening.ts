@@ -71,7 +71,7 @@ export const SCENES: readonly Scene[] = [
       { x: 0.7, z: -0.2, wide: 14, turn: -0.3, raised: 0.56 },
     ],
   },
-  { key: 'dawn', at: SITES.dawn, sun: { height: 16, azimuth: 125 }, day: [0.62, 1], cloud: 0.1, fog: 0.08, wind: [1.2, 0.4], from: 57.5, to: 70, eyes: [{ x: 18, z: 1.5, wide: 26, ...AHEAD }, { x: 40, z: 1.5, wide: 34, ...AHEAD }] },
+  { key: 'dawn', at: SITES.dawn, sun: { height: 16, azimuth: 210 }, day: [0.62, 1], cloud: 0.1, fog: 0.08, wind: [1.2, 0.4], from: 57.5, to: 70, eyes: [{ x: 18, z: -2.5, wide: 26, ...AHEAD }, { x: 40, z: -2.5, wide: 32, ...AHEAD }] },
 ]
 export const OPENING_S = SCENES.at(-1)!.to
 

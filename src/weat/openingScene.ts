@@ -55,9 +55,9 @@ export const PEOPLE: Record<SceneKey, readonly PersonRole[]> = {
     { path: [[3.6, 4.4], [1.9, 9], [1.8, 30]], v: 4.4, from: ESCAPE_S + 1.2, faces: NORTH + 0.6, worn: { body: 'hoodie', legs: 'workPants', feet: 'sneakers' }, gender: 'female' },
   ],
   street: [
-    { path: [[-31, -1.4], [60, -1.4]], v: 4.4, from: 0, worn: { body: 'denimJacket', legs: 'jeans', feet: 'sneakers' }, gender: 'female' },
-    { path: [[-28.5, -3.2], [60, -3.2]], v: 4.7, from: 0, worn: { body: 'tee', legs: 'joggers', feet: 'sneakers' }, gender: 'male' },
-    { path: [[-24, 4.4], [60, 4.4]], v: 4.1, from: 0.2, worn: { body: 'hoodie', legs: 'jeans', feet: 'sneakers', back: 'daypack' }, gender: 'male' },
+    { path: [[-32.3, -1.6], [60, -1.6]], v: 4.4, from: 0, worn: { body: 'denimJacket', legs: 'jeans', feet: 'sneakers' }, gender: 'female' },
+    { path: [[-31.5, -3.2], [60, -3.2]], v: 4.7, from: 0, worn: { body: 'tee', legs: 'joggers', feet: 'sneakers' }, gender: 'male' },
+    { path: [[-31, 4.4], [60, 4.4]], v: 4.1, from: 0.2, worn: { body: 'hoodie', legs: 'jeans', feet: 'sneakers', back: 'daypack' }, gender: 'male' },
   ],
   fire: [
     ...SEATS.map(([x, z, faces], n): PersonRole => ({ path: [[CAMP.x + x, CAMP.z + z]], faces, seatH: SEAT_H, gender: n % 2 ? 'male' : 'female', worn: ([{ body: 'hoodie', legs: 'jeans', feet: 'sneakers', head: 'beanie' }, { body: 'denimJacket', legs: 'workPants', feet: 'workBoots' }, { body: 'leatherJacket', legs: 'jeans', feet: 'hikingBoots' }, { body: 'hoodie', legs: 'joggers', feet: 'sneakers' }] as const)[n] })),
@@ -77,8 +77,10 @@ export const PEOPLE: Record<SceneKey, readonly PersonRole[]> = {
     { path: [[-3.1, 2.7]], faces: 2.6, seatH: 0.48, worn: { body: 'hoodie', legs: 'workPants', feet: 'workBoots', head: 'beanie' }, gender: 'male' },
     { path: [[3.2, 2.2], [2.5, 1.6], [2.3, -2.2]], v: 1, from: 2.5, faces: NORTH, holds: 'crate', worn: { body: 'denimJacket', legs: 'jeans', feet: 'sneakers' }, gender: 'female' },
   ],
-  dawn: [{ path: [[14, 0.2], [26, 0.8]], v: 1.7, from: 0, faces: EAST, holds: 'ar15', worn: { body: 'denimJacket', vest: 'stabVest', legs: 'workPants', feet: 'hikingBoots', back: 'hikingPack' }, gender: 'female' }],
+  dawn: [{ path: [[14, -1.8], [26, -1.4]], v: 1.7, from: 0, faces: EAST, holds: 'ar15', worn: { body: 'denimJacket', vest: 'stabVest', legs: 'workPants', feet: 'hikingBoots', back: 'hikingPack' }, gender: 'female' }],
 }
+/** The middle of the ranks, across the street. */
+const RANKS_Z = -1
 const RANKS = Array.from({ length: 24 }, (_, n) => ({ row: n % 8, file: Math.floor(n / 8), n }))
 export const ROBOTS: Record<SceneKey, readonly RobotRole[]> = {
   hall: [],
@@ -107,7 +109,7 @@ export const ROBOTS: Record<SceneKey, readonly RobotRole[]> = {
   cellar: [],
   dawn: RANKS.map(({ row, file, n }): RobotRole => ({
     kind: file === 0 && row === 2 ? 'demolisher' : (['humanoid', 'humanoid', 'riot', 'hound', 'humanoid', 'patrol', 'humanoid', 'courier'] as const)[(n * 5 + file) % 8],
-    path: [[40.2 + file * 2.6 + (row % 2) * 0.7, 1.5 + (row - 3.5) * 1.75], [0, 1.5 + (row - 3.5) * 1.75]],
+    path: [[40.2 + file * 2.6 + (row % 2) * 0.7, RANKS_Z + (row - 3.5) * 1.75], [0, RANKS_Z + (row - 3.5) * 1.75]],
     v: RANKS_V,
     level: 3 + ((n * 7) % 16),
     from: RANKS_S + RANKS_OFF_S - SCENES.at(-1)!.from,
