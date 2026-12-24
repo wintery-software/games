@@ -11,10 +11,11 @@ import { hash } from './land'
 import type { Place } from './rooms'
 import { placeOfId } from './rooms/all'
 import { worthOf } from './shops'
+import { zoneAt, zoneOf } from './zones'
 
 type At = { x: number; z: number }
-/** Somewhere on the land one is sent to: so far round it (m) one is there. `hard`: so many times the pay, where the zombies are worse. */
-export type Spot = At & { name: string; r: number; hard?: number }
+/** Somewhere on the land one is sent to: so far round it (m) one is there. */
+export type Spot = At & { name: string; r: number }
 
 /** By its name, as the map or everyone knows it. (Its middle may be in a building: the mark comes to the nearest ground.) */
 export const SPOTS = {
@@ -24,13 +25,13 @@ export const SPOTS = {
   att: { name: 'AT&T', x: 81, z: 456, r: 40 },
   costco: { name: 'Costco', x: 160, z: 588, r: 45 },
   lexus: { name: 'Lexus of Stevens Creek', x: 215, z: 246, r: 45 },
-  police: { name: 'Santa Clara Police Department', x: 323, z: 948, r: 50, hard: 1.8 },
+  police: { name: 'Santa Clara Police Department', x: 323, z: 948, r: 50 },
   postOffice: { name: 'Saint James Park Post Office', x: 4741, z: 163, r: 40 },
   pedro: { name: 'San Pedro Square Market', x: 4694, z: 440, r: 45 },
   cityHall: { name: 'San José City Hall', x: 5202, z: -92, r: 45 },
   cathedral: { name: 'Cathedral Basilica of Saint Joseph', x: 5104, z: 488, r: 45 },
   deAnza: { name: 'Hotel De Anza', x: 4740, z: 672, r: 40 },
-  plaza: { name: 'Plaza de San José', x: 5292, z: 588, r: 45, hard: 1.3 },
+  plaza: { name: 'Plaza de San José', x: 5292, z: 588, r: 45 },
 } satisfies Record<string, Spot>
 export type SpotId = keyof typeof SPOTS
 export const spotOf = (id: SpotId): Spot => SPOTS[id]
@@ -74,17 +75,24 @@ const GATHER_K = 0.7
 /** So much for each killed; and for a way, so much and so much more for each metre there. */
 const PAY_KILL = 8
 const PAY_SCOUT = [10, 0.04] as const
-const PAY_CARRY = [14, 0.015] as const
+const PAY_CARRY = [14, 0.01] as const
 
 export const roundOf = (now: number) => Math.floor(now / ERRANDS_EVERY_MS)
 export const nextRoundAt = (now: number) => (roundOf(now) + 1) * ERRANDS_EVERY_MS
 
+/** So many times the pay, by how strong the zombies there are as their zone begins: so much more for each level. (Not by how far it has risen since: the pay is one for the whole half hour.) */
+const PAY_LEVEL = 0.1
+function hardAt({ x, z }: At) {
+  const id = zoneAt(x, z)
+  return id ? 1 + PAY_LEVEL * ((zoneOf(id).from + zoneOf(id).to) / 2 - 1) : 1
+}
 const farBetween = (a: At, b: At) => Math.hypot(a.x - b.x, a.z - b.z)
 function payOf(board: string, task: Task) {
   if (task.is === 'gather') return Math.floor(worthOf(task.kind) * task.n * GATHER_K)
-  if (task.is === 'clear') return Math.round(PAY_KILL * task.n * (spotOf(task.spot).hard ?? 1))
-  if (task.is === 'scout') return Math.round((PAY_SCOUT[0] + PAY_SCOUT[1] * farBetween(boardAt(board), spotOf(task.spot))) * (spotOf(task.spot).hard ?? 1))
-  return Math.round(PAY_CARRY[0] + PAY_CARRY[1] * farBetween(boardAt(board), boardAt(task.to)))
+  if (task.is === 'clear') return Math.round(PAY_KILL * task.n * hardAt(spotOf(task.spot)))
+  if (task.is === 'scout') return Math.round((PAY_SCOUT[0] + PAY_SCOUT[1] * farBetween(boardAt(board), spotOf(task.spot))) * hardAt(spotOf(task.spot)))
+  const [from, to] = [boardAt(board), boardAt(task.to)]
+  return Math.round((PAY_CARRY[0] + PAY_CARRY[1] * farBetween(from, to)) * Math.max(hardAt(from), hardAt(to)))
 }
 const seedOf = (text: string) => [...text].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 11)
 
