@@ -281,7 +281,7 @@ const BESIDE: readonly (readonly WearPlace[])[] = [
 ]
 /** What is worn: the player's own figure in it, each place beside its part of the body; an empty one says which it is. `drag`: what is dragged from one, or over it. Without `onPick` they only tell of themselves. */
 export function WornSlots({ play, of, worn, on, pictureOf, onPick, drag }: { play: Play; /** Whose; none: the player's own. */ of?: string; worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: Drag }) {
-  const figure = useMemo(() => play.figureIn(worn, of), [play, of, WEAR_PLACES.map((place) => worn[place]).join()])
+  const figure = useMemo(() => play.figureIn(worn, of), [play, of, play.genderOf(of), WEAR_PLACES.map((place) => worn[place]).join()])
   const [left, right] = BESIDE.map((places, side) => (
     <div key={side} className="flex w-12 flex-col justify-between gap-2">
       {places.map((place) => {
@@ -621,7 +621,7 @@ const clothingFacts = (c: Clothing): [string, string][] => [
   ...(c.carryKg ? [['负重上限', `+${c.carryKg} kg`] as [string, string]] : []),
 ]
 /** So many are left of the most there can be; not told how many: a thing of its kind, no one's. What never wears out says so. */
-const leftText = (left: number | undefined, most: number) => (most === Infinity ? '永不损坏' : left === undefined ? `${most}` : `${left} / ${most}`)
+const leftText = (left: number | undefined, most: number) => (most === Infinity ? '永不损坏' : left === undefined ? `${most}` : `${Math.min(left, most)} / ${most}`)
 /** A weapon's numbers are told as they are without its affixes, and how much those add after each: 79 (+12). What it has left, of what it lasts or holds, is told of all there is. */
 export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
   const gear: Gear = gearIn(stack)

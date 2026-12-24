@@ -13,7 +13,7 @@ import { BOXES, boxOf, lootOf, REFILL_MS, type BoxKind } from '@/weat/loot'
 import { billsOf, treat } from '@/weat/medical'
 import type { ActHost } from '@/weat/roomActs'
 import { ROOM_ACTS } from '@/weat/roomActs'
-import { entryOf, FLOOR_Y, fixtureNear, originOf, ROOM_MAX, roomChunk, type RoomPlan } from '@/weat/rooms'
+import { entryOf, FLOOR_Y, fixtureNear, originOf, partsOf, ROOM_MAX, roomChunk, type RoomPlan } from '@/weat/rooms'
 import { planOf } from '@/weat/rooms/all'
 import { SITE_ROOMS, SITES } from '@/weat/rooms/sites'
 import type { SearchShown } from '@/weat/siteActs'
@@ -61,7 +61,7 @@ describe('their rooms', () => {
     for (const f of plan.fixtures) if (f.does) expect(used, f.id).toContain(f.id)
     expect(new Set(plan.fixtures.map((f) => f.id)).size).toBe(plan.fixtures.length)
     const taken = new Set<string>()
-    for (const a of [...plan.walls, ...plan.fixtures.filter((f) => !f.isFlat)])
+    for (const a of [...plan.walls, ...plan.fixtures.filter((f) => !f.isFlat).flatMap(partsOf)])
       for (let x = a.x; x < a.x + a.w; x++)
         for (let z = a.z; z < a.z + a.d; z++) {
           expect(x >= 0 && z >= 0 && x < plan.w && z < plan.d && !taken.has(`${x},${z}`), `${'id' in a ? a.id : 'wall'} at ${x},${z}`).toBe(true)

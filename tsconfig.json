@@ -1,8 +1,8 @@
 {
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
-  // (The username's, the workshop's, the reports' Weat’s tips’ and its luck’s servers’ tests run the worker, which is typed on its own, in worker/tsconfig.json.)
-  "exclude": ["dist", "worker", "test/username.test.ts", "test/anycubeWorkshopServer.test.ts", "test/reportsServer.test.ts", "test/weatTipsServer.test.ts", "test/weatLuckServer.test.ts"],
+  // (The username's, the workshop's, the reports' and Weat's tips', guns' and luck's servers' tests run the worker, which is typed on its own, in worker/tsconfig.json.)
+  "exclude": ["dist", "worker", "test/username.test.ts", "test/anycubeWorkshopServer.test.ts", "test/reportsServer.test.ts", "test/weatTipsServer.test.ts", "test/weatGunsServer.test.ts", "test/weatLuckServer.test.ts"],
   "compilerOptions": {
     "jsx": "react-jsx",
     "noUnusedLocals": true,

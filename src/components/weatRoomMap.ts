@@ -4,7 +4,7 @@ import { headingOnMap, toMap } from '@/weat/map'
 import { SMALL_BADGE_PX } from '@/weat/mapNames'
 import type { RoomNow } from '@/weat/play'
 import { exitOn, viewOfRoom } from '@/weat/roomMap'
-import { exitOf, originOf } from '@/weat/rooms'
+import { exitOf, originOf, partsOf } from '@/weat/rooms'
 
 // The small map of the room the player is in: its floor, its walls and what stands in it, out of the plan it is laid out by
 // (weat/rooms.ts), with the way out, the zombies in it and the player.
@@ -36,7 +36,7 @@ export function drawRoom(g: CanvasRenderingContext2D, { plan, slot, me, zombies 
   fill(wallColour, { x: -WALL_T, z: -WALL_T, w: plan.w + 2 * WALL_T, d: plan.d + 2 * WALL_T })
   fill(floor, { x: 0, z: 0, w: plan.w, d: plan.d })
   fill(floor, exitOf(plan))
-  for (const f of plan.fixtures) if (!f.isFlat && f.kind !== 'exit') fill(f.does ? used : thing, f, GAP_PX / 2 / view.scale)
+  for (const f of plan.fixtures) if (!f.isFlat && f.kind !== 'exit') for (const part of partsOf(f)) fill(f.does ? used : thing, part, GAP_PX / 2 / view.scale)
   for (const wall of plan.walls) fill(wallColour, wall)
   for (const { x, z, w, d } of plan.thinWalls ?? []) {
     const [wide, deep] = [w, d].map((v) => Math.max(v, THIN_PX / view.scale))

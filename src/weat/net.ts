@@ -10,11 +10,14 @@ import type { EffectKind, Effects, Powers, Spans } from './effectKinds'
 import type { Errand, ErrandsTaken } from './errands'
 import type { Work } from './work'
 import type { GearKind, Pack } from './gear'
+import type { Gender } from './gender'
+import type { GunEdits } from './gunEdits'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
 import type { Way } from './passage'
 import type { Quality } from './quality'
+import type { PaperInfo } from './range'
 import type { RoomAt } from './rooms'
 import type { Rest } from './spots'
 import type { TeamNow } from './teams'
@@ -22,9 +25,11 @@ import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
 import type { Rises } from './zones'
 
+/** What in a room someone lies or sits on. */
+export type RestsOn = { fixture: string; how: Rest }
 /** What the list of who is in the world tells of a player. `city`: where they are (cities.ts); null: in none. */
 export type Profile = { level: number; city: string | null }
-export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: HeldKind | null; worn: Worn; /** One of those out of a car (folk.ts), no player. */ isFolk?: true; /** (Of a player only.) */ profile?: Profile }
+export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: HeldKind | null; worn: Worn; /** None: one who chose none (model.ts genderOf). */ gender?: Gender; /** One of those out of a car (folk.ts), no player. */ isFolk?: true; /** None: they are on their feet. */ on?: RestsOn; /** (Of a player only.) */ profile?: Profile }
 /** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; another player, with what in hand (none: bare hands); a car, or one that blew up; or what they were under (effectKinds.ts). */
 export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; gear?: GearKind; effect?: EffectKind }
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many zombies, and what those brought in. */
@@ -89,7 +94,13 @@ export type News =
   /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill the one in that place of their pack, for so long. */
   | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][]; /** It burst in the hand (guns.ts `BURST`). */ isBurst?: true }
   | { t: 'reloads'; id: string; slot: number; s: number }
+  /** The guns' numbers have been edited (gunEdits.ts). */
+  | { t: 'guns'; guns: GunEdits }
   | { t: 'wears'; id: string; worn: Worn }
+  /** Someone lies down on that thing of the room they are in, or sits down on it; or, null, is up again. */
+  | { t: 'settles'; id: string; on: RestsOn | null }
+  /** A player is of the other gender now. */
+  | { t: 'gender'; id: string; gender: Gender }
   /** A zombie comes; is gone (let go, far from all); begins its blow, which lands in `s`; is struck; dies. */
   | { t: 'zombie'; zombie: ZombieInfoNow }
   | { t: 'zombieGone'; id: number }
@@ -97,6 +108,11 @@ export type News =
   /** (`is`: struck twice as hard; or it only bleeds, from a blow before. `isStunned`: it stands still for a moment.) */
   | { t: 'zombieHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true }
   | { t: 'zombieDied'; id: number; by: string | null }
+  /** The papers of a range (range.ts) that are now otherwise: in the room at that place. */
+  | { t: 'papers'; slot: number; papers: PaperInfo[] }
+  /** One who works in a room holds their gun on someone, for so long (s); or says something to them (staff.ts). */
+  | { t: 'aims'; id: string; s: number }
+  | { t: 'says'; id: string; what: 'putAway' | 'thanks' | 'getOut' }
   /** The zones (zones.ts) that are up now, all of them. */
   | { t: 'rises'; rises: Rises }
   | { t: 'spit'; from: [number, number, number]; to: [number, number, number]; s: number }
@@ -127,7 +143,7 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; /** What they have moved in a half hour (work.ts), and whether they have a crate in their hands. */ work?: Work; isLoaded: boolean; effects: Effects; spans: Spans; powers: Powers; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
+export type Own = { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; /** What they have moved in a half hour (work.ts), and whether they have a crate in their hands. */ work?: Work; isLoaded: boolean; effects: Effects; spans: Spans; powers: Powers; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
 
 /** What a player's own screen tells of how they are (components/WeatPlayer.tsx). */
 export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'xp' | 'points'> & { kg?: number }
@@ -135,10 +151,10 @@ export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' |
 export type Mate = Sheet & { id: string }
 
 /** The room a player is in, and where on the land its door is; null: they are on the land. */
-export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
+export type Inside = { room: (RoomAt & { out: { x: number; z: number }; /** Of its range, the papers that are not as they were at first. */ papers?: PaperInfo[] }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[] }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
@@ -160,7 +176,7 @@ export type FromWorld =
   | ({ t: 'room'; x: number; y: number; z: number; facing: number } & Inside)
   /** What the thing they use in a room has to show (`act`), for its panel. */
   | { t: 'shows'; fixture: string; what: unknown }
-  /** The player lies down to sleep in that thing, or sits down on it; and is up again: slept until they were rested, or before. */
+  /** The player lies down in that thing, to sleep or for surgery, or sits down on it; and is up again: slept until they were rested, or before. */
   | { t: 'rests'; fixture: string; how: Rest }
   | { t: 'gotUp'; isRested: boolean }
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
@@ -181,8 +197,8 @@ export type DevAsk =
   | { do: 'go'; x: number; z: number }
   /** To be well, with all there is to build with. */
   | { do: 'fill' }
-  /** To be hurt by nothing, never tired, and to walk so many times as fast. */
-  | { do: 'be'; isSafe: boolean; isTireless?: boolean; speed: number }
+  /** To be hurt by nothing, never tired, never short of rounds, and to walk so many times as fast. */
+  | { do: 'be'; isSafe: boolean; isTireless?: boolean; hasEndlessRounds?: boolean; speed: number }
   /** An explosion a few steps ahead, of such a reach. */
   | { do: 'blast'; r: number }
   /** To come under an effect for so long (s), or to be rid of it (null). */
@@ -210,12 +226,14 @@ export type ToWorld =
   /** To come in at one of the roads' places (land.ts `roads`), and again there after each fall. */
   | { t: 'arrive'; road: number }
   | { t: 'rise' }
+  /** The gender one is, chosen once (gender.ts). */
+  | { t: 'gender'; gender: Gender }
   /** The page has loaded what is round the player: they are in the world from now on. */
   | { t: 'here' }
   /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use, which takes its time, and that broken off; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
   /** The gun in hand fired that way; or filled from the pack. */
-  | { t: 'shoot'; facing: number; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim }
+  | { t: 'shoot'; facing: number; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim; /** On a range: up by so much for each metre. */ rise?: number }
   | { t: 'reload' }
   /** The gun in hand held on whoever drives a car, from now on; or on no one (null). */
   | { t: 'aim'; car: number | null }
