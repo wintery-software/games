@@ -94,6 +94,13 @@ const OFF_EDGE = 1
 /** The surfaces of a square, as its cells' corners have them: the ground, and the bridges over it. */
 const gridsOf = (square: FineSquare) => (square.high ? [square.high, ...(square.over ?? [])] : (square.over ?? []))
 const knownAt = (grid: Float32Array, i: number, k: number) => (i >= 0 && k >= 0 && i <= CHUNK && k <= CHUNK ? grid[i * (CHUNK + 1) + k] : 0)
+/** A corner farther from a cell's own height than this (m) is another's: there is a wall between them. */
+const CORNER_MOST = 1.6
+/** The same, as a cell at `y` has it; 0: it does not know it. */
+const cornerFor = (grid: Float32Array, i: number, k: number, y: number) => {
+  const h = knownAt(grid, i, k)
+  return Math.abs(h - y) <= CORNER_MOST ? h : 0
+}
 
 /** How high a cell (i, k) is drawn at a place over it, or a little beside it; a corner that is not known (beside what is flat) is `y` high. */
 function heightOn(grid: Float32Array, i: number, k: number, x: number, z: number, y: number) {
@@ -102,7 +109,7 @@ function heightOn(grid: Float32Array, i: number, k: number, x: number, z: number
     let sum = 0
     for (const [a, b, share] of [[0, 0, (1 - u) * (1 - w)], [1, 0, u * (1 - w)], [0, 1, (1 - u) * w], [1, 1, u * w]]) {
       if (share < 1e-6) continue
-      const corner = knownAt(grid, i + a, k + b)
+      const corner = cornerFor(grid, i + a, k + b, y)
       if (!corner && isSure) return null
       sum += (corner || y) * share
     }
@@ -118,7 +125,7 @@ function heightOn(grid: Float32Array, i: number, k: number, x: number, z: number
 function surfaceOf(square: FineSquare, i: number, k: number, y: number) {
   let best: { grid: Float32Array; known: number; off: number } | null = null
   for (const grid of gridsOf(square)) {
-    const corners = [knownAt(grid, i, k), knownAt(grid, i + 1, k), knownAt(grid, i, k + 1), knownAt(grid, i + 1, k + 1)].filter((h) => h)
+    const corners = [cornerFor(grid, i, k, y), cornerFor(grid, i + 1, k, y), cornerFor(grid, i, k + 1, y), cornerFor(grid, i + 1, k + 1, y)].filter((h) => h)
     if (!corners.length) continue
     const off = Math.abs(corners.reduce((a, b) => a + b, 0) + y * (4 - corners.length) - y * 4) / 4
     // (A cell beside a bridge has corners of it too: it is of the one that knows the most of it.)

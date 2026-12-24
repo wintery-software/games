@@ -918,7 +918,7 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
         v = tones.cells[cover.get((x, z), 'apron')]
         f = y2 // 2
         c = cells[x, z]
-        c[:max(0, f - 8)], c[max(0, f - 8):f - 1] = tools['stone'], tones.cells['dirt']
+        c[:max(0, f - 8)], c[max(0, f - 8):f - 1] = tools['stone'], tones.cells['wall' if (x, z) in bridges.walled else 'dirt']
         c[f - 1] = v
         if y2 % 2: c[f] = v | 1 << 6
     about['under'] = [(g, town['width_of'](t)) for t, g in about['roads']] + [(g, 5) for t, g, _ in town['ways'] if t.get('railway') == 'rail' and not t.get('bridge')]

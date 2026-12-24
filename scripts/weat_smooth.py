@@ -29,6 +29,8 @@ END_STEP = 3
 BANK_L = 12
 # How steeply it falls off beside that.
 BANK_FALL = 1.0
+# So far behind its end (m) the ground is held by a wall, where it stands higher than what is beside it.
+WALLED_L = 4
 
 is_up = lambda t: t.get('bridge') == 'yes'
 layer_of = lambda t: int(t['layer']) if t.get('layer', '').isdigit() else 1
@@ -54,6 +56,7 @@ class Bridges:
             self.masks[l] = m
         self.under = np.logical_or.reduce(list(self.masks.values()) or [np.zeros((SIZE, SIZE), bool)])
         self.at = {}
+        self.walled = set()
 
     def find(self, cells, level, skip):
         """
@@ -166,6 +169,7 @@ class Bridges:
                     if -1.2 < along < BANK_L and across <= w / 2 + 0.6:
                         to = level[X, Z] if on is None else max(level[X, Z], h + (on - h) * max(0, along) / BANK_L)
                         level[X, Z] = max(1, round((h * (1 - k) + to * k) * 2) / 2)
+                        if along < WALLED_L: self.walled.add((X, Z))
                     elif not keep[X, Z]:
                         off = math.hypot(max(0, -along, along - BANK_L), max(0, across - w / 2 - 0.6))
                         level[X, Z] = max(level[X, Z], round(min(most[X, Z], h * (1 - k) + level[X, Z] * k - off * BANK_FALL) * 2) / 2)
@@ -259,6 +263,15 @@ def surfaces(level, flat, ways_on, bridges):
     # (Of the four cells round a corner, at least three of the four ways from one to the next.)
     ways = J0[:, :-1].astype(int) + J0[:, 1:] + J1[:-1, :] + J1[1:, :]
     high = np.where(ways >= 3, (V[:-1, :-1] + V[1:, :-1] + V[:-1, 1:] + V[1:, 1:]) / 4, np.nan)
+    # (Where a wall goes through between them, it is as those at the wall's foot have it; those over it keep their edge there.)
+    for X, Z in np.argwhere((ways == 1) | (ways == 2)):
+        of = [{0}, {1}, {2}, {3}]
+        for is_one, i, k in ((J0[X, Z], 0, 1), (J0[X, Z + 1], 2, 3), (J1[X, Z], 0, 2), (J1[X + 1, Z], 1, 3)):
+            if is_one and of[i] is not of[k]:
+                both = of[i] | of[k]
+                for j in both: of[j] = both
+        at = (V[X, Z], V[X + 1, Z], V[X, Z + 1], V[X + 1, Z + 1])
+        high[X, Z] = min((-len(q), float(np.mean([at[j] for j in q]))) for q in of)[1]
     F = np.pad(flat, 1)
     high[F[:-1, :-1] | F[1:, :-1] | F[:-1, 1:] | F[1:, 1:]] = np.nan
     own = {}
