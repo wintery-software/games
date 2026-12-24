@@ -9,10 +9,11 @@ import { said, type Key, type SaidArgs } from '../i18n/keys'
 import { lacking, machineOf, NO_ROOM, NOBODY_NAME, SHEEP_NAME, STOPPED, tooLong, tooMany } from './stoneWords'
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { biteOf, EFFECT_KINDS, effectOf, give, isBiteDue, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans } from './effectKinds'
-import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type GearKind, type Pack, type Stack } from './gear'
+import { addTo as addToPack, countOf, FISTS, gearIn, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type GearKind, type Pack, type Stack } from './gear'
 import { isGender, otherGender, type Gender } from './gender'
 import { freePoints, isAttribute, levelOf, POINTS_MAX, resetCost, XP_MAX, xpAt, type Points } from './attributes'
 import { groundOf } from './fine'
+import { bestKit, packWith } from './bestKit'
 import { CHUNK, chunkOf, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, isLand, packChunk, SQUARES, toText, unpackChunk } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import { carry } from './carry'
@@ -54,7 +55,7 @@ import { solidsOf } from './solids'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Work } from './work'
 import type { CarAim, Cause, DevAsk, Drop, HeldKind, Life, Mate, Moves, News, Own, PlayerInfo, Profile, RestsOn, TabletInfo, FromWorld, ToWorld, Uses } from './net'
-import { isQuality, QUALITIES } from './quality'
+import { isQuality } from './quality'
 import { roomZoneAt, type RoomPlan } from './rooms'
 import { planOf } from './rooms/all'
 import { canReach } from './reach'
@@ -111,7 +112,6 @@ const BUDGET_MAX = 9
 /** How much of each material the dev panel gives. */
 const FILL_N = 999
 const FILL_COINS = 5000
-const FILL_PARTS = 100
 const SHELL_ENERGY = 15
 const SHELL_EVERY_S = 1.5
 const SHELL_REACH = 26
@@ -270,8 +270,8 @@ export class World {
   players = new Map<string, Here>()
   /** Who is eating or putting something to use. */
   private uses = new Map<string, Use>()
-  /** Who sleeps or sits, and for how long by now (s). */
-  private resting = new Map<string, RestsOn & { s: number }>()
+  /** Who sleeps or sits, and for how long by now (s); `isFull`: rested as they lay down, they sleep till they get up. */
+  private resting = new Map<string, RestsOn & { s: number; isFull: boolean }>()
   sheep: Sheep[] = []
   tablets = new Map<string, Live>()
   readonly land: Land
@@ -1043,11 +1043,14 @@ export class World {
     } else if (m.do === 'fill') {
       for (const k of MATERIAL_KEYS) p.bag[k] = Math.max(p.bag[k] ?? 0, FILL_N)
       Object.assign(p, { bombs: BOMBS_MAX, health: healthMost(p).value, stamina: rested(), effects: {}, isMoved: true })
-      // (One of each, of what there is to fight and heal with, as far as there is room; the rest is bought.)
       if (!this.rules.isBuildable) {
         p.coins = Math.max(p.coins, FILL_COINS)
-        for (const is of ['gun', 'ammo', 'medicine', 'weapon']) for (const k of GEAR_KINDS) if (gearOf(k).is === is && !p.pack.some((s) => s?.kind === k)) addToPack(p.pack, newStack(k, this.now(), is === 'ammo' ? 40 : 5))
-        for (const q of QUALITIES) addToPack(p.pack, { ...newStack('parts', this.now(), FILL_PARTS), ...(q && { q }) })
+        this.stopUse(p)
+        const { stacks, worn } = bestKit(this.now())
+        const { pack, left } = packWith(stacks, [...p.pack, ...Object.values(p.worn).filter((k) => !Object.values(worn).includes(k)).map((k) => newStack(k, this.now()))])
+        Object.assign(p, { pack, worn, reload: null })
+        for (const s of left) this.lay(s, p.x + Math.sin(p.facing) * 0.8, p.y, p.z + Math.cos(p.facing) * 0.8).by = p.id
+        return this.wornNew(p)
       }
       this.packNew(p)
     } else if (m.do === 'be' && isFiniteAll(m.speed)) {
@@ -1417,7 +1420,7 @@ export class World {
     this.stopUse(p)
     this.setDown(p)
     Object.assign(p, { reload: null, isMoving: false, isRunning: false })
-    this.resting.set(p.id, { fixture, how, s: 0 })
+    this.resting.set(p.id, { fixture, how, s: 0, isFull: isRested(p.stamina) })
     this.say(p.id, { t: 'rests', fixture, how })
     this.news.push({ t: 'settles', id: p.id, on: { fixture, how } })
   }
@@ -1646,7 +1649,7 @@ export class World {
     if (resting?.how === 'sleep') {
       sleepOn(p.stamina, resting.s, dt)
       resting.s += dt
-      if (isRested(p.stamina)) this.arise(p, true)
+      if (!resting.isFull && isRested(p.stamina)) this.arise(p, true)
     } else if (resting?.how === 'surgery') {
       resting.s += dt
       if (resting.s >= SURGERY_S) this.operate(p)
