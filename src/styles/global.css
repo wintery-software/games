@@ -755,13 +755,14 @@ html {
 .weat .cursor-grab:active {
   cursor: var(--pointer-shut);
 }
-.weat[data-over-disabled],
-.weat[data-over-disabled] *,
-.weat[data-held='no'],
-.weat[data-held='no'] * {
+:root[data-over-disabled]:is(.weat),
+:root[data-over-disabled] :is(.weat, .weat *),
+:root[data-held='no'],
+:root[data-held='no'] * {
   cursor: var(--pointer-no) !important;
 }
-.weat[data-held='shut'],
-.weat[data-held='shut'] * {
+/* (What is dragged may pass over all of the page, beside a preview as well.) */
+:root[data-held='shut'],
+:root[data-held='shut'] * {
   cursor: var(--pointer-shut) !important;
 }
