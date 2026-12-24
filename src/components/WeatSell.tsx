@@ -1,13 +1,11 @@
 import { useState } from 'react'
-import { MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
-import { Icon } from '@/components/Icon'
-import { ACCENT } from '@/components/accent'
 import { GlassButton } from '@/components/kit'
 import { Coins } from '@/components/WeatCoins'
 import { GearName } from '@/components/WeatGearName'
 import { Facts, Picture, type PictureOf } from '@/components/WeatPack'
+import { TradeRow } from '@/components/WeatTrade'
 import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { t } from '@/i18n'
 import type { Pack } from '@/weat/gear'
@@ -30,7 +28,6 @@ export function SellView({ shop, cash, pack, now, isAsked, onSell, pictureOf }: 
   const most = Array.from({ length: s.n }, (_, i) => s.n - i).find((n) => offerFor(shop, s, n, now) <= cash) ?? 0
   const n = Math.max(least, Math.min(many, most))
   const coins = offerFor(shop, s, n, now)
-  const isShort = coins > cash
   return (
     <div className={PICKING}>
       <div role="group" aria-label={t('weat.pack.title')} className={PICKED_FROM}>
@@ -55,20 +52,9 @@ export function SellView({ shop, cash, pack, now, isAsked, onSell, pictureOf }: 
         <div className={PICKED_TOLD}>
           <Facts stack={s} className="@xl:grid-cols-2 landscape-phone:grid-cols-3" />
         </div>
-        <div className="flex items-center gap-2">
-          <GlassButton size="lg" aria-label={t('weat.shop.fewer')} className="w-12 !px-0" disabled={n <= least} onClick={() => setMany(n - 1)}>
-            <Icon icon={MinusSignIcon} />
-          </GlassButton>
-          <span className="min-w-8 text-center text-[17px] font-semibold tabular-nums" aria-label={t('weat.shop.amount')}>
-            {n}
-          </span>
-          <GlassButton size="lg" aria-label={t('weat.shop.more')} className="w-12 !px-0" disabled={n >= most} onClick={() => setMany(n + 1)}>
-            <Icon icon={PlusSignIcon} />
-          </GlassButton>
-          <GlassButton size="lg" material="tinted" className={cn('min-w-0 flex-1', ACCENT)} disabled={isShort || isAsked} onClick={() => onSell({ sells: at, kind: s.kind, n })}>
-            {isShort ? t('weat.no.shopCoins') : t('weat.shop.sell', { price: coins })}
-          </GlassButton>
-        </div>
+        <TradeRow {...{ n, least, most, isAsked }} lack={coins > cash ? t('weat.no.shopCoins') : null} onMany={setMany} onTrade={() => onSell({ sells: at, kind: s.kind, n })}>
+          {t('weat.shop.sell', { price: coins })}
+        </TradeRow>
       </div>
     </div>
   )
