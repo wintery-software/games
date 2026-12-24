@@ -14,7 +14,7 @@ export default {
     emptyHanded: '空手',
   },
   /** Asked before one first comes into the world. */
-  gender: { title: '选择性别', text: '进入后仅可通过手术更改', gender: '性别', female: '女', male: '男', enter: '进入', done: '性别重置手术已完成' },
+  gender: { title: '选择角色', text: '进入后仅可通过手术更改性别', gender: '性别', female: '女', male: '男', enter: '进入', done: '性别重置手术已完成' },
   /** The world's own people, by whom they are (say.ts `folkName`). */
   folk: { staff: '店员', driver: '司机' },
   /** What those who work in a shop say (staff.ts). */
