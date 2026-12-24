@@ -228,6 +228,7 @@ export default {
     infection: 'Infección',
     trauma: 'Lesión interna',
     virus: 'Virus zombi',
+    wire: 'Cortes de alambre',
     energized: 'Vitalidad',
     numb: 'Alivio del dolor',
     proof: 'Invencibilidad',
