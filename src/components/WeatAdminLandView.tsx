@@ -72,13 +72,13 @@ export function wholeLand(w: number, h: number): View {
 }
 
 /**
- * `goal`: what is to be shown; with another, it goes there. `isStill`: only a picture. `onPress`: a place pressed, how large a
- * metre is there (px). `children`: what lies over it.
+ * `goal`: what is to be shown; with another, it goes there. `isStill`: only a picture. `pressAt`: what a press on
+ * a place does, null where it does nothing; how large a metre is there (px). `children`: what lies over it.
  */
-export function LandView({ paint, goal, isStill, onPress, label, className, children }: { paint: Paint; goal: (w: number, h: number) => View; isStill?: boolean; onPress?: (x: number, z: number, scale: number) => void; label: string; className?: string; children?: ReactNode }) {
+export function LandView({ paint, goal, isStill, pressAt, label, className, children }: { paint: Paint; goal: (w: number, h: number) => View; isStill?: boolean; pressAt?: (x: number, z: number, scale: number) => (() => void) | null; label: string; className?: string; children?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const now = useRef({ paint, goal, onPress })
-  now.current = { paint, goal, onPress }
+  const now = useRef({ paint, goal, pressAt })
+  now.current = { paint, goal, pressAt }
   const does = useRef({ draw: () => {}, go: (_: (w: number, h: number) => View) => {}, zoom: (_: number) => {} })
 
   useEffect(() => {
@@ -140,6 +140,12 @@ export function LandView({ paint, goal, isStill, onPress, label, className, chil
       const r = el.getBoundingClientRect()
       return { x: e.clientX - r.left, y: e.clientY - r.top }
     }
+    const pressOf = (e: PointerEvent) => {
+      if (!view) return null
+      const at = spot(e)
+      const [dx, dz] = fromMap((at.x - w / 2) / view.scale, (at.y - h / 2) / view.scale, NORTH_UP)
+      return now.current.pressAt?.(view.x + dx, view.z + dz, view.scale) ?? null
+    }
     const onDown = (e: PointerEvent) => {
       if (e.button) return
       if (!fingers.size) [gone, wasMany] = [0, false]
@@ -149,6 +155,8 @@ export function LandView({ paint, goal, isStill, onPress, label, className, chil
     }
     const onMove = (e: PointerEvent) => {
       const was = fingers.get(e.pointerId)
+      // (The hand where a press does something; else the class's own, the open hand or the closed one.)
+      if (!was && e.pointerType === 'mouse') el.style.cursor = pressOf(e) ? 'pointer' : ''
       if (!was || !view) return
       const is = spot(e)
       const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1]
@@ -156,6 +164,7 @@ export function LandView({ paint, goal, isStill, onPress, label, className, chil
       gone += Math.hypot(is.x - was.x, is.y - was.y)
       fingers.set(e.pointerId, is)
       if (gone < DRAG_FROM_PX && !other) return
+      el.style.cursor = ''
       to = null
       const [dx, dz] = fromMap((is.x - was.x) / share / view.scale, (is.y - was.y) / share / view.scale, NORTH_UP)
       view = within({ ...view, x: view.x - dx, z: view.z - dz })
@@ -163,10 +172,8 @@ export function LandView({ paint, goal, isStill, onPress, label, className, chil
       ask()
     }
     const onUp = (e: PointerEvent) => {
-      if (!fingers.delete(e.pointerId) || fingers.size || wasMany || e.type !== 'pointerup' || gone >= DRAG_FROM_PX || !view) return
-      const at = spot(e)
-      const [dx, dz] = fromMap((at.x - w / 2) / view.scale, (at.y - h / 2) / view.scale, NORTH_UP)
-      now.current.onPress?.(view.x + dx, view.z + dz, view.scale)
+      if (!fingers.delete(e.pointerId) || fingers.size || wasMany || e.type !== 'pointerup' || gone >= DRAG_FROM_PX) return
+      pressOf(e)?.()
     }
     const onWheel = (e: WheelEvent) => {
       // (The page being scrolled past it goes on; two fingers on a trackpad mean the map, whatever came before.)

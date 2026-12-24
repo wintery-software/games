@@ -3,6 +3,7 @@ import { Fragment, type ReactNode, useState } from 'react'
 import { sendAdmin } from '@/components/AuditReason'
 import { SCREENS } from '@/components/nav'
 import { AskedPages, useAskedPages } from '@/components/Pages'
+import { StateBadge } from '@/components/StateBadge'
 import { ALL_TIME, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -126,16 +127,14 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {(report.isDone || report.kinds.length > 0) && (
-          <div className="flex flex-wrap gap-1.5">
-            {report.isDone && <Badge variant="outline">已处理</Badge>}
-            {report.kinds.map((k) => (
-              <Badge key={k} variant="secondary">
-                {t(`shared.report.kind.${k}`)}
-              </Badge>
-            ))}
-          </div>
-        )}
+        <div className="flex flex-wrap gap-1.5">
+          <StateBadge is={report.isDone ? 'done' : 'waiting'}>{report.isDone ? '已处理' : '未处理'}</StateBadge>
+          {report.kinds.map((k) => (
+            <Badge key={k} variant="outline">
+              {t(`shared.report.kind.${k}`)}
+            </Badge>
+          ))}
+        </div>
         {report.text && <p className="whitespace-pre-wrap">{report.text}</p>}
         <dl className="flex flex-col gap-3 text-sm">
           <Section name="账号">

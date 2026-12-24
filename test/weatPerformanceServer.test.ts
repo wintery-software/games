@@ -67,9 +67,24 @@ describe('the meter', () => {
     const { all, events } = await meter.tell(null)
     expect(all).toMatchObject({ stalls: 1, gapMs: 700, maxMs: 700 })
     expect(events.slice(1)).toEqual([
-      { at: START + 1700, kind: 'stall', ms: 700, took: { world: 0, save: 700, send: 0 }, parts: [3] },
-      { at: expect.any(Number), kind: 'error', where: 'weather', text: 'Error: no answer', parts: [3] },
+      { at: START + 1700, kind: 'stall', ms: 700, took: { world: 0, save: 700, send: 0, hear: 0, land: 0 }, parts: [3] },
+      { at: expect.any(Number), kind: 'error', where: 'weather', text: 'Error: no answer', stack: expect.stringMatching(/weatPerformanceServer\.test\.ts:\d+/), parts: [3] },
     ])
+  })
+  it('notes what took the time between two ticks, and by which code it was begun; and tells all of it for the repair', async () => {
+    const { meter, run } = made()
+    meter.runs('c1')
+    await run(1)
+    meter.spent('land', 650)
+    meter.spent('hear', 3)
+    vi.advanceTimersByTime(660)
+    await run(130)
+    meter.failed('luck', 'no')
+    const events = meter.events(START)
+    expect(events.map((e) => e.kind)).toEqual(['start', 'stall', 'error'])
+    expect(events[0]).toMatchObject({ commit: 'c1' })
+    expect(events[1]).toMatchObject({ ms: 760, took: { land: 650, hear: 3 } })
+    expect(meter.events(START + 60_000).map((e) => e.kind)).toEqual(['error'])
   })
   it('stands still with the world: what was not kept yet is, and the time between counts for nothing', async () => {
     const { meter, run, rows } = made()

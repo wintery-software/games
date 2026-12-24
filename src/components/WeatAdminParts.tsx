@@ -6,7 +6,6 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import * as z from 'zod'
 
 import { useIsPageOpen } from '@/components/AdminShell'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { type ChartConfig, ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
@@ -15,6 +14,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/
 import { Item, ItemActions, ItemContent, ItemTitle } from '@/components/ui/item'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
+import { StateBadge } from '@/components/StateBadge'
 import { type TimeOffer, useTimeRange } from '@/components/TimeRangePicker'
 import { type AdminShop, type Edit, useDraft } from '@/components/WeatAdminDraft'
 import { datesIn } from '@/shared/timeRange'
@@ -136,13 +136,8 @@ export function TradeChart({ shops, dates }: { shops: readonly AdminShop[]; date
 // ── When a shop is open ──
 
 export function ShopState({ id, now }: { id: string; now: number }) {
-  const [name, dot] = isSuspended(id) ? ['暂停营业', 'bg-warning'] : isOpenAt(id, now) ? ['营业中', 'bg-good'] : ['已打烊', 'bg-muted-foreground']
-  return (
-    <Badge variant="outline" className="shrink-0">
-      <span aria-hidden className={cn('size-1.5 rounded-full', dot)} />
-      {name}
-    </Badge>
-  )
+  if (isSuspended(id)) return <StateBadge is="waiting">暂停营业</StateBadge>
+  return isOpenAt(id, now) ? <StateBadge is="done">营业中</StateBadge> : <StateBadge is="none">已打烊</StateBadge>
 }
 const DAY_MIN = 24 * 60
 /** A day of a shop's as a bar of 24 hours: when it is open; `isToday`: and how far the day is. */

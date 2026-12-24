@@ -775,8 +775,17 @@ function Game() {
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
   const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} askedBy={shown.friends.asking.length} isKeyed={!pad.isShown} onOpen={(entry) => (entry === 'social' ? turnSocial('friends') : (entry === 'settings' && pad.isShown ? setIsMenuOpen : OPENS[entry])((was) => !was))} />
+  const isNamedByPad = isTight && !!pad.bottomRight
   /** Over what is at the lower right, however the screen is held. */
-  const scale = play && <Scale zoomed={zoomed} pxPerMetre={() => play.stage.pxPerMetre} className="!absolute right-0 bottom-full mb-2" />
+  const scale = play && <Scale zoomed={zoomed} pxPerMetre={() => play.stage.pxPerMetre} className={isNamedByPad ? '' : '!absolute right-0 bottom-full mb-2'} />
+  /** What is in hand, told for a moment: over the nine, or, where the pad lies on them (`isNamedByPad`), over its buttons, in more lines sooner than over the stick. */
+  const named = (className: string) => (
+    <span ref={name} data-in-hand="" className={cn(LABEL, 'pointer-events-none opacity-0', className)}>
+      {beforeWord}
+      {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
+      {afterWord}
+    </span>
+  )
   const propsOf = (fixture: Fixture): PanelProps => ({ fixture, own: shown.own, play: play!, shows: shown.shows[fixture.id], timed: shown.timed, ask: (what) => play!.askThing(fixture.id, what), onClose: () => setUsed(null), pictureOf: gearPictureOf })
   const coins = () =>
     !RULES.isBuildable && (
@@ -815,11 +824,7 @@ function Game() {
     shown.isReady && (
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isBlock && 'w-36')}>
         {!isBlock && <EffectIcons own={shown.own} update={update} className="-my-1.5 -ml-1" />}
-        <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isBlock ? 'top-full right-0 mt-2' : `bottom-full mb-2 ${OVER_BAR}`)}>
-          {beforeWord}
-          {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
-          {afterWord}
-        </span>
+        {isBlock ? named('absolute top-full right-0 mt-2') : !isNamedByPad && named('absolute bottom-full left-1/2 mb-2 -translate-x-1/2')}
         {!isBlock && (
           <>
             <div className="flex gap-1.5">
@@ -872,7 +877,14 @@ function Game() {
       bottomRight={{
         upright: (
           <div className="relative flex flex-col items-end gap-3">
-            {scale}
+            {isNamedByPad ? (
+              <div className="pointer-events-none absolute right-0 bottom-full mb-2 flex w-max flex-col items-end gap-2">
+                {scale}
+                {named('max-w-[calc(100vw-172px)] text-right text-balance whitespace-normal')}
+              </div>
+            ) : (
+              scale
+            )}
             {/* (A gun's four beside the stick: closer on a narrow phone, and with no room for them all the last over the first.) */}
             {pad.bottomRight && <div className="[&>div]:flex-wrap-reverse max-[400px]:[&>div]:gap-2">{pad.bottomRight.upright}</div>}
             {!isTight && (
@@ -1195,8 +1207,6 @@ function Game() {
   }
 }
 
-/** What is told over the hotbar for a moment: over its middle, or, on a phone held upright, before the pad's buttons, three of them with a gun. */
-const OVER_BAR = 'left-1/2 -translate-x-1/2 max-sm:right-[176px] max-sm:left-auto max-sm:translate-x-0'
 /** A meter's bar, as wide as the meter's `--left`. */
 const FILL = `absolute inset-y-0 left-0 w-(--left) ${FULL}`
 /** The end of the bar that is not to be had, of stamina until one has rested, of health until one is treated: barred in grey whatever the bar's colour (the user's choice, 2026-12-24), a line where it begins; it draws back as one is. */

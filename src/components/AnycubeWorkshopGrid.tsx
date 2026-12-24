@@ -143,7 +143,8 @@ export default function AnycubeWorkshopGrid({
       ref={box}
       role="grid"
       aria-label="棋盘"
-      className="relative grid touch-none select-none"
+      data-pressable=""
+      className={`relative grid touch-none select-none ${g?.kind === 'move' ? 'cursor-grabbing' : ''}`}
       // (Every cell square, whatever is in it: the pointer's cell is read by equal parts, cellAt.)
       style={{ width: side, height: side, gridTemplateColumns: `repeat(${SIZE}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${SIZE}, minmax(0, 1fr))`, gap: GAP_PX }}
       onPointerDown={(e) => {
