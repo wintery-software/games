@@ -161,7 +161,7 @@ export function fineCar(b: Builder, d: CarDesign, paint: string, state: SkinStat
         patch(m, l, trim, { u: [u - 0.08, u + 0.08], low: [d.handleY - 0.03, d.handleY - 0.022], high: [d.handleY, d.handleY + 0.008] }, 0.004, [s])
       }
     // The dark behind its wheels.
-    for (const z of [AXLE, -AXLE]) m.quad(DARK, [s * (half - 0.27), 0.2, z - 0.66], [s * (half - 0.27), 0.76, z - 0.66], [s * (half - 0.27), 0.76, z + 0.66], [s * (half - 0.27), 0.2, z + 0.66], [s, 0, 0])
+    for (const z of [AXLE, -AXLE]) m.quad(DARK, [s * (half - 0.27), 0.2, z - 0.42], [s * (half - 0.27), 0.76, z - 0.42], [s * (half - 0.27), 0.76, z + 0.42], [s * (half - 0.27), 0.2, z + 0.42], [s, 0, 0])
   }
 
   // ── What is over them, from one side to the other: the hood, and the trunk ──
@@ -203,7 +203,10 @@ export function fineCar(b: Builder, d: CarDesign, paint: string, state: SkinStat
       if (!isOpen || door === null) glaze(m, { edge, on, out }, gone)
       m.ring(trim, edge, 0.022, (p) => on(p, 0.003), out)
     }
-    if (!isBurnt) for (const z of d.posts) m.quad(TRIM, on([z + 0.05, low], 0.004), on([z + 0.05, high - 0.08], 0.004), on([z - 0.05, high - 0.08], 0.004), on([z - 0.05, low], 0.004), out)
+    if (!isBurnt) for (const z of d.posts) {
+      const top = along(d.roof.toReversed(), z) - 0.04
+      m.quad(TRIM, on([z + 0.05, low], 0.004), on([z + 0.05, top], 0.004), on([z - 0.05, top], 0.004), on([z - 0.05, low], 0.004), out)
+    }
   }
   /** The front window, or the back one: between two of the corners of its side. */
   const slant = (foot: Flat, head: Flat, isFront: boolean) => {
@@ -213,20 +216,25 @@ export function fineCar(b: Builder, d: CarDesign, paint: string, state: SkinStat
     const loop = (k0: number, k1: number, inset: number) => [at(-1, k0, inset), at(1, k0, inset), at(1, k1, inset), at(-1, k1, inset)]
     const edge = loop(0.05, 0.94, 0.065)
     m.piece(c, loop(-0.08, 1, 0), on, out, [edge])
+    // (A roof of glass goes on from it without a frame.)
+    if (d.isGlassRoof && !isBurnt) m.piece(GLASS, loop(0.9, 1, 0.065), (p) => on(p, 0.002), out)
     glaze(m, { edge, on, out }, gone)
     m.ring(trim, edge, 0.02, (p) => on(p, 0.003), out)
     return on
   }
   const wind = slant(cabin[0], cabin[1], true)
   if (!isBurnt)
-    for (const [x, by] of [[0.32, 0.5], [-0.24, 0.5]]) {
+    for (const [x, by] of [[0.14, 0.5], [-0.42, 0.5]]) {
       // Its wipers.
       const [p, q] = [wind([x, 0.05], 0.02), wind([x + by, 0.11], 0.02)]
       m.quad(TRIM, p, q, [q[0], q[1] + 0.03, q[2] - 0.03], [p[0], p[1] + 0.03, p[2] - 0.03], [0, 0.6, 1])
     }
   if (!d.isHatch || !isOpen) slant(cabin[3], cabin[2], false)
-  // Its roof, a little round.
-  m.sheet(d.isGlassRoof && !isBurnt ? GLASS : c, d.roof.map(([z, y], i) => [-1, -0.8, -0.4, 0, 0.4, 0.8, 1].map((q): Corner => [q * wide(y), y + (i && i < d.roof.length - 1 ? (1 - q ** 4) * d.roofUp : 0), z])), [0, 0, 0])
+  // Its roof, a little round; one of glass has its paint only along its sides.
+  const roofAt = (qs: readonly number[]) => d.roof.map(([z, y], i) => qs.map((q): Corner => [q * wide(y), y + (i && i < d.roof.length - 1 ? (1 - q ** 4) * d.roofUp : 0), z]))
+  const isGlass = d.isGlassRoof && !isBurnt
+  m.sheet(isGlass ? GLASS : c, roofAt([-1, -0.8, -0.4, 0, 0.4, 0.8, 1]), [0, 0, 0])
+  if (isGlass) for (const s of [1, -1]) m.sheet(c, roofAt([0.88, 1]).map((r) => r.map(([x, y, z]): Corner => [s * x, y + 0.006, z])), [0, 0, 0])
   if (d.hasRails && !isBurnt) {
     const [a, z] = [d.roof[0][0] - 0.12, d.roof.at(-1)![0] + 0.1]
     for (const s of [1, -1]) m.box(d.rail, s * (d.cabinW[1] - 0.05), high + 0.075, (a + z) / 2, 0.05, 0.035, a - z)
@@ -240,7 +248,7 @@ export function fineCar(b: Builder, d: CarDesign, paint: string, state: SkinStat
   for (const p of d.trims) if (!isOpen || !d.isHatch || p.u[0] < 4.5 || p.high[0] < 0.5) patch(m, l, p.c, p, p.off ?? 0.006)
   patch(m, l, LAMP, d.lamp, 0.012)
   patch(m, l, TAIL_LAMP, d.tailLamp, 0.012)
-  for (const p of [...d.lampLines, ...d.tailLines]) patch(m, l, p.c, p, 0.018)
+  for (const p of [...d.lampLines, ...d.tailLines]) patch(m, l, p.c, p, p.off ?? 0.018)
   const plate = (y: number, up: number, s: 1 | -1) => {
     const at = (x: number, yy: number): Corner => [x, yy, l.on(s > 0 ? 0 : l.end, yy, 0.022)[2]]
     m.quad(PLATE, at(-0.16, y), at(0.16, y), at(0.16, y + up), at(-0.16, y + up), [0, 0, s])
