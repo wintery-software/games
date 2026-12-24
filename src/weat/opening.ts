@@ -49,7 +49,7 @@ export const SCENES: readonly Scene[] = [
     ],
   },
   { key: 'street', sun: NIGHT, day: [0.42, 0.04], cloud: 0.35, fog: 0, wind: [2, 1], from: 15.4, to: 32, eyes: [{ x: 553, z: 512, wide: 29, ...ACROSS }, { x: 580, z: 513, wide: 29, ...ACROSS }] },
-  { key: 'fire', sun: NIGHT, day: [0.06, 0.06], cloud: 0.5, fog: 0, wind: [1.5, 0.6], from: 32, to: 44.8, eyes: [{ x: 563, z: 512, wide: 23, ...ACROSS }, { x: 558.5, z: 509.6, wide: 23, ...ACROSS }] },
+  { key: 'fire', sun: NIGHT, day: [0.06, 0.06], cloud: 0.5, fog: 0, wind: [1.5, 0.6], from: 32, to: 44.8, eyes: [{ x: 561.4, z: 512, wide: 23, ...ACROSS }, { x: 558.5, z: 509.6, wide: 23, ...ACROSS }] },
   {
     key: 'cellar',
     set: 'cellar',
@@ -60,12 +60,15 @@ export const SCENES: readonly Scene[] = [
       { x: 0.7, z: -0.2, wide: 14, turn: -0.3, raised: 0.56 },
     ],
   },
-  { key: 'dawn', sun: { height: 7, azimuth: 118 }, day: [0.62, 0.86], cloud: 0.25, fog: 0.12, wind: [1.2, 0.4], from: 57.5, to: 68.6, eyes: [{ x: 559, z: 513.2, wide: 23, ...ACROSS }, { x: 578.5, z: 513.2, wide: 23, ...ACROSS }] },
+  { key: 'dawn', sun: { height: 16, azimuth: 210 }, day: [0.62, 1], cloud: 0.1, fog: 0.08, wind: [1.2, 0.4], from: 57.5, to: 68.6, eyes: [{ x: 560.5, z: 513.2, wide: 23, ...ACROSS }, { x: 581.5, z: 513.2, wide: 23, ...ACROSS }] },
 ]
 export const OPENING_S = SCENES.at(-1)!.to
 
 /** A phone held upright sees so much of that width: it is narrow, and what there is to see is in the middle. */
 export const UPRIGHT_K = 0.52
+/** A screen wider for its height than this sees more of that width, up to so much: what stands high is not cut off. */
+export const SCREEN_ASPECT = 1.6
+export const WIDE_K_MAX = 1.3
 /** From the dark, and into it, at each end of a scene (s); what is said comes and goes in so long (s). */
 export const DIP_S = 0.75
 export const CAPTION_FADE_S = 0.6

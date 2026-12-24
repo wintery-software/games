@@ -11,7 +11,7 @@ import type { Gender } from './gender'
 import type { Grid } from './grid'
 import type { Land } from './land'
 import type { HeldKind } from './net'
-import { BLACKOUT_S, BLACKOUT_V, darkAt, DIP_S, ESCAPE_S, eyeAt, type Eye, mix, OPENING_S, RELIT_S, RELIT_V, type Scene, sceneAt, type SceneKey, SCENES, UPRIGHT_K } from './opening'
+import { BLACKOUT_S, BLACKOUT_V, darkAt, DIP_S, ESCAPE_S, eyeAt, type Eye, mix, OPENING_S, RELIT_S, RELIT_V, type Scene, sceneAt, type SceneKey, SCENES, SCREEN_ASPECT, UPRIGHT_K, WIDE_K_MAX } from './opening'
 import { buildCamp, buildCellar, buildHall, BULB, CORE, goneAt, type Hall, SEAT_H, SEATS } from './openingSets'
 import type { RobotKind } from './robots'
 import type { CarModel, PersonModel, Power, RobotModel, SetLight, Stage } from './stage'
@@ -236,7 +236,8 @@ export class OpeningScene {
   private zoomOf(eye: Eye) {
     const { stage, isUpright } = this.world
     const { clientWidth: w, clientHeight: h } = stage.canvas.parentElement!
-    return stage.wholeZoom(stage.zoomFor(eye.wide * (isUpright() ? UPRIGHT_K : 1), w / Math.min(w, h)))
+    const k = isUpright() ? UPRIGHT_K : Math.min(WIDE_K_MAX, Math.max(1, w / h / SCREEN_ASPECT))
+    return stage.wholeZoom(stage.zoomFor(eye.wide * k, w / Math.min(w, h)))
   }
 
   /** One more of those in a scene, in the place they begin at; null: all of them are there. */
