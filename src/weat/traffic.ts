@@ -5,14 +5,16 @@
 // but that some do with a player under them. The world (game.ts) moves them on and tells the
 // pages; none are kept.
 
-import { CAR_HEALTH, DRIVER_HEALTH, strikeOf, THROUGH_GLASS, TYRES, PANES, unharmed, type Struck } from './carHarm'
+import { CAR_HEALTH, DRIVER_HEALTH, THROUGH_GLASS, TYRES, PANES, unharmed, type Struck } from './carHarm'
 import { crashCost, crashHarm, drive } from './driving'
 import { AXLE, BODIES, CAR_L, CAR_W, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, sizeOf, type CarInfo } from './cars'
+import { ON_CARS, ON_PLAYERS } from './guns'
 import { isInside, type Grid } from './grid'
 import type { Weapon } from './gear'
 import type { Zombie } from './horde'
 import LANES from './lanes.json'
 import type { News } from './net'
+import { carInWay } from './shot'
 import { streetAt } from './street'
 import { zombieOf } from './zombies'
 
@@ -835,15 +837,9 @@ export class Traffic {
   }
   /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
   inWay(from: { x: number; y: number; z: number }, x: number, z: number, rise: number, range: number) {
-    let best: { c: Car; at: Struck } | null = null
-    for (const c of this.all.values()) {
-      if (Math.hypot(c.x - from.x, c.z - from.z) > range + CAR_L) continue
-      const to = ofCar({ x: 0, z: 0, facing: c.facing }, { x, z })
-      const at = strikeOf(c.look, { ...ofCar(c, from), high: from.y - c.y }, { ...to, high: rise }, range)
-      if (at && at.far < (best?.at.far ?? Infinity)) best = { c, at }
-    }
-    if (!best) return null
-    const { c, at } = best
+    const met = carInWay(this.all.values(), from, x, z, rise, range)
+    if (!met) return null
+    const { car: c, at } = met
     return { far: at.far, hit: (damage: number, by: string) => this.shot(c, at, damage, { x: from.x + x * at.far, y: from.y + rise * at.far, z: from.z + z * at.far }, by) }
   }
   private shot(c: Car, at: Struck, damage: number, spot: { x: number; y: number; z: number }, by: string) {
@@ -851,9 +847,9 @@ export class Traffic {
     if (at.part === 'pane') {
       const isWhole = !(c.harm.glass & (1 << at.at))
       c.harm.glass |= 1 << at.at
-      if (at.isAtDriver) this.hurtDriver(c, damage * (isWhole ? THROUGH_GLASS : 1), by)
+      if (at.isAtDriver) this.hurtDriver(c, damage * (isWhole ? THROUGH_GLASS : 1) * (c.harm.who ? ON_PLAYERS : 1), by)
     }
-    this.wear(c, damage * (at.part === 'tyre' ? TYRE_SHARE : at.part === 'pane' ? PANE_SHARE : 1), spot, by)
+    this.wear(c, damage * ON_CARS * (at.part === 'tyre' ? TYRE_SHARE : at.part === 'pane' ? PANE_SHARE : 1), spot, by)
   }
   /** A weapon swung at whatever car is in its reach, that way: whether one was struck. */
   struckBy(p: { id: string; x: number; y: number; z: number }, facing: number, w: Weapon, k: number) {

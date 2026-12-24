@@ -9,7 +9,7 @@ import { useSettings } from '@/components/useSettings'
 import { MapSources } from '@/components/WeatSources'
 import type { Play } from '@/weat/play'
 import type { PictureQuality } from '@/weat/autoPicture'
-import { LABEL } from '@/weat/style'
+import { CORNER, LABEL } from '@/weat/style'
 
 // Weat's own settings (GameBase shows them in its panel), and what 显示 puts in the corner
 // of the screen, the frame rate and the latency; and how finely the picture is drawn.
@@ -31,6 +31,10 @@ const SHADOW = [
   { key: 'low', name: '低' },
   { key: 'high', name: '高' },
 ] as const
+const USE = [
+  { key: 'press', name: '单击' },
+  { key: 'hold', name: '长按' },
+] as const
 
 /** Weat's own settings, by kind. `picture`: how finely the world is drawn now; `pad`: how the pad's ways are held, where there is a pad; `lessons`: how it is played. */
 export const weatSettings = ({ picture, pad, lessons }: { picture: PictureQuality; pad?: ReactNode; lessons: ReactNode }): SettingsSection[] => [
@@ -42,7 +46,7 @@ export const weatSettings = ({ picture, pad, lessons }: { picture: PictureQualit
     content: (
       <div>
         {pad}
-        <Climbing />
+        <Playing />
       </div>
     ),
   },
@@ -69,9 +73,14 @@ function Display({ picture }: { picture: PictureQuality }) {
     </div>
   )
 }
-function Climbing() {
+function Playing() {
   const [settings, change] = useSettings()
-  return <SettingsSwitch name="自动攀爬" isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
+  return (
+    <>
+      <SettingsSwitch name="自动攀爬" isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
+      <SettingsChoice name="使用道具" options={USE} value={settings.useBy} onChange={(useBy) => change({ useBy })} />
+    </>
+  )
 }
 
 /** The figures the player has asked to see. */
@@ -91,7 +100,7 @@ export function Readings({ play, className }: { play: Play; className?: string }
   }, [play, isShown, isLatencyShown])
   if (!isShown) return null
   return (
-    <div className={cn(LABEL, 'pointer-events-none flex gap-x-2 text-right', className)}>
+    <div className={cn(LABEL, CORNER, 'pointer-events-none flex gap-x-2 text-right', className)}>
       {isFpsShown && <span aria-label="帧率">{figure(now.fps)} FPS</span>}
       {isLatencyShown && <span aria-label="延迟">{figure(now.latencyMs)} ms</span>}
     </div>

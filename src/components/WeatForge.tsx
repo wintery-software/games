@@ -6,8 +6,9 @@ import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassDialogContent } from '@/components/kit'
 import { notify } from '@/components/status'
 import { useNews } from '@/components/useNews'
+import { AffixRule } from '@/components/WeatDetails'
 import { GearName } from '@/components/WeatGearName'
-import { AffixLine, FactGrid, factsOf, gainsOf, Picture } from '@/components/WeatPack'
+import { AffixDoes, AffixTitle, FactGrid, factsOf, Picture } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
 import { affixesMost } from '@/weat/affixes'
 import { AFFIX_COST, canForge, lookOf, partsIn, scrapOf, type ForgeAsk, type ForgeShows } from '@/weat/forge'
@@ -62,14 +63,15 @@ export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps)
                 {isSure ? '确认拆解' : '拆解'}
               </GlassButton>
             </div>
-            <FactGrid facts={factsOf(stack)} gains={gainsOf(stack)} className="grid-cols-[repeat(3,auto)] gap-x-2 whitespace-nowrap" />
-            <ol aria-label="词条" className="flex flex-col gap-1">
+            <FactGrid facts={factsOf(stack)} className="gap-x-2 whitespace-nowrap" />
+            <AffixRule />
+            <ol aria-label="词条" className="flex flex-col gap-3 landscape-phone:gap-2">
               {AFFIX_COST.slice(0, affixesMost(is, stack.q)).map((cost, i) => {
                 const affix = affixes[i]
                 const isNext = i === affixes.length
                 return (
-                  <li key={affix ? `${i} ${affix.id} ${affix.by}` : i} className={cn(BODY, 'flex min-h-10 items-center gap-3 max-sm:gap-2', i === came.nth && affix?.id === came.affix?.id && 'animate-in duration-300 fade-in-0 zoom-in-95')}>
-                    <span className="mr-auto min-w-0 leading-5 text-balance">{affix ? <AffixLine {...affix} is={is} /> : <span className={cn(!isNext && 'text-muted-foreground')}>随机词条</span>}</span>
+                  <li key={affix ? `${i} ${affix.id} ${affix.by}` : i} className={cn(BODY, 'flex flex-wrap items-center gap-x-3 max-sm:gap-x-2', i === came.nth && affix?.id === came.affix?.id && 'animate-in duration-300 fade-in-0 zoom-in-95')}>
+                    <span className="mr-auto min-w-0 leading-5">{affix ? <AffixTitle {...affix} /> : <span className={cn(!isNext && 'text-muted-foreground')}>随机词条</span>}</span>
                     <span aria-label={`零件 ${parts}/${cost}`} className={cn('flex shrink-0 items-center gap-1.5 tabular-nums max-sm:gap-1', parts < cost && 'text-destructive')}>
                       <Picture src={pictureOf('parts')} className="size-6" />
                       {parts}/{cost}
@@ -77,6 +79,7 @@ export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps)
                     <GlassButton size="md" material={isNext ? 'tinted' : undefined} className={cn('shrink-0', isNext && ACCENT)} disabled={parts < cost || i > affixes.length} onClick={() => asks(affix ? { do: 'reset', nth: i } : { do: 'add' })}>
                       {affix ? '重置' : '强化'}
                     </GlassButton>
+                    {affix && <AffixDoes {...affix} stack={stack} className="basis-full flex-wrap gap-x-3 leading-5" />}
                   </li>
                 )
               })}

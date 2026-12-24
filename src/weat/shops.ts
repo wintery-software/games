@@ -43,12 +43,13 @@ const PRICES: Partial<Record<GearKind, number>> = {
   knife: 18, kitchenKnife: 30, fryingPan: 45, wrench: 65, baton: 75, bat: 90, golfClub: 80, crowbar: 110, shovel: 120, machete: 190, fireAxe: 280, sledgehammer: 340, katana: 520,
   cap: 15, beanie: 18, bikeHelmet: 60, motorHelmet: 170, tee: 15, hoodie: 45, denimJacket: 90, leatherJacket: 220, stabVest: 320, jeans: 50, joggers: 45, workPants: 95, sneakers: 110, hikingBoots: 130, workBoots: 120, daypack: 90, hikingPack: 260,
   // (A gun is what the real one is in a shop there, in dollars, at the end of 2026; and no shop asks more or less for it.)
-  rimfireRifle: 360, pistol: 600, revolver: 850, shotgun: 530, huntingRifle: 1170,
-  rimfireRounds: 14, pistolRounds: 16, magnumRounds: 26, shells: 18, rifleRounds: 24,
+  rimfireRifle: 360, pistol: 600, revolver: 850, shotgun: 530, huntingRifle: 1170, t3x: 800, ar15: 1130, ak47: 1270, ddm4: 2010, mcx: 2500, mp5: 3000,
+  p320: 650, p365: 550, pdp: 700, staccato: 2500, glock18: 20000, vector: 1600, sr25: 6500, m14: 1900, svd: 8500, axmc: 8200, m82: 9500,
+  rimfireRounds: 14, pistolRounds: 16, magnumRounds: 26, shells: 18, rifleRounds: 24, carbineRounds: 20, shortRifleRounds: 22, blackoutRounds: 34, heavyPistolRounds: 24, longRifleRounds: 26, sniperRounds: 60, heavyRounds: 75,
 }
 
 /** What is sold by the box: how many in one, at its one price. */
-const BOX: Partial<Record<GearKind, number>> = { rimfireRounds: 25, pistolRounds: 10, magnumRounds: 10, shells: 5, rifleRounds: 5 }
+const BOX: Partial<Record<GearKind, number>> = { rimfireRounds: 25, pistolRounds: 10, magnumRounds: 10, shells: 5, rifleRounds: 5, carbineRounds: 20, shortRifleRounds: 20, blackoutRounds: 20, heavyPistolRounds: 10, longRifleRounds: 5, sniperRounds: 5, heavyRounds: 5 }
 export const boxOf = (kind: GearKind) => BOX[kind] ?? 1
 
 /** What each kind of shop sells, how many times that price it asks, and how many times as much of each it has. */
@@ -67,6 +68,13 @@ export const TRUCK_EVERY_MS = 30 * 60_000
 /** How often a truck brings none of a thing: of what is cheap, and of what is dear. */
 const LACK = [0.12, 0.45] as const
 const DEAR = 200
+/** And of what costs more than that much. */
+const RARE_LACK = 0.75
+const RARE = 1200
+const RAREST_LACK = 0.92
+const RAREST = 5000
+/** A thing there is all but none of anywhere: how often a truck brings none. */
+export const LACKS: Partial<Record<GearKind, number>> = { glock18: 0.985 }
 /** What one lot of a thing is worth, about (coins): of what is dear there are few. */
 const LOT_WORTH = 420
 const LOT_MAX = 40
@@ -87,7 +95,7 @@ export function broughtTo(shop: Shop, good: GearKind, truck: number) {
   const price = PRICES[good]
   if (price === undefined || !TRADE[shop.kind].sells(good)) return 0
   const lot = lotOf(shop, good)
-  const lack = LACK[0] + (LACK[1] - LACK[0]) * Math.min(1, price / DEAR)
+  const lack = LACKS[good] ?? (price > RAREST ? RAREST_LACK : price > RARE ? RARE_LACK : LACK[0] + (LACK[1] - LACK[0]) * Math.min(1, price / DEAR))
   if (hash(lot, truck) < lack) return 0
   const most = Math.min(LOT_MAX, (LOT_WORTH / price / PRICE_TIMES[qualityOf(shop, good, truck)]) * TRADE[shop.kind].plenty)
   return Math.max(1, Math.round(most * (0.4 + 0.6 * hash(lot + 1, truck))))

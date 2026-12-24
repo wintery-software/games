@@ -7,13 +7,15 @@ import { inCar, partPlace, sizeOf, type CarInfo } from './cars'
 import type { Channel } from './chat'
 import { drive, DRIVE_ZOOM, stickWheel, type Driven, type Wheel } from './driving'
 import { stepOn } from './gait'
-import { gearOf, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
+import { besideOf, sideOf } from './filling'
+import { type Food, gearOf, isSwallowed, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
 import { Grid, HEIGHT } from './grid'
-import { MUZZLE_H } from './horde'
+import { MUZZLE_H } from './shot'
 import { doingsOf } from './doings'
 import type { Land } from './land'
 import { NORTH_TURN } from './map'
 import { swingingOf } from './motion'
+import type { Using } from './play'
 import { FIRST_WAY } from './turning'
 import { FLOOR_Y, originOf } from './rooms'
 import { HOME } from './rooms/home'
@@ -59,18 +61,22 @@ export type LessonShown = {
   pack: Pack
   hand: number
   panel: 'pack' | 'store' | 'map' | null
+  /** The places picked in the open pack. */
+  picked: readonly number[]
   /** The place of the pack whose thing is dragged. */
   dragged: number | null
   /** The thing of the room that is lit: its name and where it is on the picture (px), its middle and its top; and, its menu open, what there is to do with it. */
   thing: { name: string; x: number; y: number; top: number; doings: readonly string[] | null } | null
-  /** The gun is being filled: for how long (s). */
-  fillS: number | null
+  /** The gun is being filled: for how long (s), and where the ring of it is on the picture (px), its middle. */
+  fill: { s: number; x: number; y: number } | null
+  /** What is being eaten or put to use. */
+  using: Using | null
   /** The chat: the channel, what is written in its field (null: it is shut), and what has been said. */
   chat: { channel: Channel; text: string | null; said: string | null } | null
   /** At the wheel: the screen has a car's buttons. */
   isDriving: boolean
 }
-export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, dragged: null, thing: null, fillS: null, chat: null, isDriving: false }
+export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, picked: [], dragged: null, thing: null, fill: null, using: null, chat: null, isDriving: false }
 
 /** What a lesson does, step by step: each step gives how long until the next (s); 0, the next frame. */
 export type Script = (t: LessonPlay) => Generator<number, void>
@@ -319,8 +325,11 @@ export class LessonPlay {
   }
   /** The gun in hand filled, in so long (s); null: it is. */
   fill(s: number | null) {
-    if (s) this.model.userData.motion.reload(s)
-    this.show({ fillS: s })
+    if (!s) return this.show({ fill: null })
+    this.model.userData.motion.reload(s)
+    const { stage, me } = this
+    const aim = Math.sin(me.facing) * stage.right.x + Math.cos(me.facing) * stage.right.z
+    this.show({ fill: { s, ...besideOf(sideOf(aim, 0, null) < 0 ? 1 : 0, stage.bodyOnPage(me)) } })
   }
   private land() {
     const { zombie: z, me } = this
@@ -359,9 +368,9 @@ export class LessonPlay {
     this.point([find() ?? first], isDown)
   }
   /** The mouse's button, or the finger, down where it is and up again; `cap`: that button, `does`, as it goes down. */
-  *click(does: () => void, cap = '左键') {
+  *click(does: () => void, cap: string | string[] = '左键') {
     this.point(this.points, true)
-    this.show({ held: [cap] })
+    this.show({ held: [cap].flat() })
     does()
     yield 0.2
     this.point(this.points, false)
@@ -383,6 +392,24 @@ export class LessonPlay {
   *use(does: () => void) {
     if (this.isTouch) yield* this.press([], 'attack', does)
     else yield* this.click(does)
+  }
+  /** What is in hand eaten or put to use, which takes so long (s): begun by a press, or, `isHeld`, for as long as that is held. */
+  *consume(s: number, isHeld: boolean) {
+    const { hand, pack } = this.shown
+    const { motion } = this.model.userData
+    const begin = () => (motion.use(s, isSwallowed(gearOf(pack[hand]!.kind) as Food)), this.show({ using: { slot: hand, s, from: performance.now() } }))
+    if (isHeld) {
+      if (this.isTouch) yield* this.move('attack', 0.45)
+      this.point(this.points, true)
+      this.show(this.isTouch ? { pressed: 'attack' } : { held: ['左键'] })
+      begin()
+    } else yield* this.use(begin)
+    yield s - (isHeld ? 0 : 0.2)
+    motion.stopUse()
+    const { kind, n } = pack[hand]!
+    this.show({ using: null, held: [], pressed: null })
+    this.put(hand, n > 1 ? thing(kind, n - 1) : null)
+    this.point(this.points, false)
   }
   /** `each` with every frame for so long (s), told how far through it is, smoothly, 0 to 1. */
   *during(s: number, each: (k: number) => void) {
