@@ -6,6 +6,7 @@ import * as z from 'zod'
 
 import { sendAdmin } from '@/components/AuditReason'
 import { PageActions } from '@/components/AdminShell'
+import { AskedPages, useAskedPages } from '@/components/Pages'
 import { type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { type ChartConfig, ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
@@ -18,8 +19,9 @@ import { DraftActions, useDraft, useLive, WithDraft } from '@/components/WeatAdm
 import { dayText, dayTick, Figure, Figures, Part, type Range, Row, told, useDates, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { comes } from '@/components/WeatAlliance'
+import type { Paged } from '@/shared/paging'
 import { timeText } from '@/shared/timeRange'
-import { type AllianceDay, type AllianceNow, type AlliancePlayer, GOAL_IDS, type GoalId, type GoalPoints, MODEL_MOST, NO_POINTS, stageAt, stageItem, stagesOf } from '@/weat/alliance'
+import { type AllianceDay, type AllianceNow, type AlliancePlayer, GOAL_IDS, type GoalId, type GoalPoints, MODEL_MOST, NO_POINTS, PLAYERS_PAGE, stageAt, stageItem, stagesOf } from '@/weat/alliance'
 import { type AllianceItem, EVERYWHERE } from '@/weat/economy'
 import { fieldOf, GOAL_NAMES } from '@/weat/economyFields'
 import { dateAt } from '@/weat/sun'
@@ -50,6 +52,7 @@ function Alliance({ isOpen }: { isOpen: boolean }) {
   const today = dateAt(now)
   const time = timeText(useTimeRange(TIME)!)
   const dates = useDates(TIME, now)
+  const players = useAskedPages<Paged<AlliancePlayer>>('players', `/api/weat/alliance/players?time=${time}`, PLAYERS_PAGE, isOpen)
   const [kept, setKept] = useState<AllianceNow | 'failed' | null>(null)
   const load = useCallback(async () => {
     const res = await fetch(`/api/weat/alliance?time=${time}`, { cache: 'no-store' }).catch(() => null)
@@ -102,7 +105,9 @@ function Alliance({ isOpen }: { isOpen: boolean }) {
         </Part>
       </div>
       <Part name="玩家贡献">
-        <Players players={kept.players} />
+        <AskedPages of={players} none="暂无贡献">
+          {(rows) => <Players players={rows} />}
+        </AskedPages>
       </Part>
     </>
   )
@@ -167,7 +172,6 @@ function DaysChart({ days, dates }: { days: readonly AllianceDay[]; dates: reado
 }
 
 function Players({ players }: { players: readonly AlliancePlayer[] }) {
-  if (!players.length) return <p className="py-6 text-center text-muted-foreground">暂无贡献</p>
   return (
     <Table>
       <TableHeader>

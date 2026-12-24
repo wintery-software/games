@@ -2,9 +2,9 @@
 // their accounts (the database), how they are in the world, which it keeps (weat.ts), and what they may not do
 // (weatSanctions.ts). What is done to one is in the audit log, with why (audit.ts).
 //
-//   GET    /api/weat/users?from=DAY&ahead=MIN      { users: UserRow[], active }: every account, and how many played on each day since
+//   GET    /api/weat/users?q=&show=&sort=&page=&from=DAY&ahead=MIN   UsersNow: a page of the accounts, and how many played and joined on each day since
 //   GET    /api/weat/users/:id                     { user, isSelf, ...OnePlayer }
-//   GET    /api/weat/users/:id/notes?of=coins|lives&before=NO  { notes }, newest first (weatHistory.ts)
+//   GET    /api/weat/users/:id/notes?of=coins|lives&time=&page=  { rows, total }, newest first (weatHistory.ts)
 //   POST   /api/weat/users/:id/changes             { run, change } (src/weat/changes.ts): { result: 'ok' }, or why not, 409
 //   POST   /api/weat/users/:id/kick                put out of the world: { result }, 409 if they are not there
 //   PUT    /api/weat/users/:id/(ban|mute)          { reason, hours }: from now on, `reason` as the player is told; hours: null for good
@@ -12,10 +12,11 @@
 //
 // 403 to anyone but the super admin (admin.ts), 404 if there is no such account. Nobody bans, mutes or puts out themself.
 
-import { stretchAsked } from '../src/shared/timeRange'
+import { pageAsked, pageOf } from '../src/shared/paging'
+import { DAY_MS, stretchAsked } from '../src/shared/timeRange'
 import { changeOf, isRun, type Result } from '../src/weat/changes'
 import { FIRST_AREA } from '../src/weat/grid'
-import { type Account, HISTORY_KINDS, type HistoryKind, type OnePlayer, REASON_MOST, type SanctionKind, type UserNow, type UsersNow } from '../src/weat/users'
+import { type Account, HISTORY_KINDS, type HistoryKind, type OnePlayer, REASON_MOST, type SanctionKind, USER_SHOWS, USER_SORTS, type UserNow, type UserRow, USERS_PAGE, type UsersNow } from '../src/weat/users'
 import { isSuperAdmin } from './admin'
 import { actOf, audited, noReason } from './audit'
 import type { User } from './auth'
@@ -47,7 +48,17 @@ export async function handleWeatUsers(request: Request, env: EconomyEnv, by: Use
       world().players(number('from') ?? 0, number('ahead') ?? 0),
     ])
     const now = new Map(players.map((p) => [p.id, p]))
-    return Response.json({ users: results.map((u) => ({ ...u, ...sanctions.get(u.id), now: now.get(u.id) ?? null })), active } satisfies UsersNow)
+    const all = results.map((u): UserRow => ({ ...u, ...sanctions.get(u.id), now: now.get(u.id) ?? null }))
+    const one = <T extends object>(of: T, key: string, first: keyof T) => of[(Object.hasOwn(of, url.searchParams.get(key) ?? '') ? url.searchParams.get(key) : first) as keyof T]
+    const [isShown, sort, q] = [one(USER_SHOWS, 'show', 'all'), one(USER_SORTS, 'sort', 'seen'), (url.searchParams.get('q') ?? '').trim().toLowerCase()]
+    const asked = all.filter((u) => isShown(u) && (!q || u.id === q || u.username.includes(q) || u.name.toLowerCase().includes(q))).sort((a, b) => sort(a, b) || b.createdAt - a.createdAt)
+    const joined: Record<number, number> = {}
+    for (const { createdAt } of all) {
+      const day = Math.floor((createdAt + (number('ahead') ?? 0) * 60_000) / DAY_MS)
+      if (day >= (number('from') ?? 0)) joined[day] = (joined[day] ?? 0) + 1
+    }
+    const counts = { all: all.length, online: all.filter(USER_SHOWS.online).length, ban: all.filter(USER_SHOWS.ban).length }
+    return Response.json({ rows: pageOf(asked, pageAsked(url), USERS_PAGE), total: asked.length, counts, active, joined } satisfies UsersNow)
   }
 
   const user = id === SYSTEM_ID ? null : await env.DB.prepare(`SELECT ${ACCOUNT} FROM users WHERE id = ?`).bind(id).first<Account>()
@@ -59,7 +70,7 @@ export async function handleWeatUsers(request: Request, env: EconomyEnv, by: Use
   }
   if (what === 'notes' && method === 'GET') {
     const of = url.searchParams.get('of') ?? ''
-    return Object.hasOwn(HISTORY_KINDS, of) ? Response.json({ notes: await world().notesOf(id, of as HistoryKind, stretchAsked(url), number('before')) }) : no('of')
+    return Object.hasOwn(HISTORY_KINDS, of) ? Response.json(await world().notesOf(id, of as HistoryKind, stretchAsked(url), pageAsked(url))) : no('of')
   }
 
   const asked = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>

@@ -12,7 +12,7 @@ import type { User } from '../worker/auth'
 import { deviceOf, History, type Sql } from '../worker/weatHistory'
 import { sanctionsOf } from '../worker/weatSanctions'
 import { handleWeatUsers } from '../worker/weatUsers'
-import { HISTORY_PAGE, REASON_MOST } from '@/weat/users'
+import { HISTORY_PAGE, REASON_MOST, USERS_PAGE } from '@/weat/users'
 
 type Env = Parameters<typeof handleWeatUsers>[1]
 const winter: User = { id: 'u1', username: 'winter', name: '甲', chips: 0, totalChips: 0, claims: 0 }
@@ -46,9 +46,22 @@ const ask = async (method: string, path = '', body?: unknown, by = winter) => {
 test('only the super admin is told of the players, and may do anything to them', async () => {
   for (const [method, path] of [['GET', ''], ['GET', '/u2'], ['POST', '/u2/kick'], ['PUT', '/u2/ban']] as const) expect((await ask(method, path, method === 'GET' ? undefined : {}, player))[0]).toBe(403)
   const [, all] = await ask('GET', '?from=1&ahead=0')
-  expect(all).toEqual({ users: [{ id: 'u1', username: 'winter', name: '甲', createdAt: 0, now: null }, { id: 'u2', username: 'player', name: '乙', createdAt: 0, now: expect.objectContaining({ level: 3 }) }], active: { 7: 1 } })
+  expect(all).toEqual({ rows: [{ id: 'u2', username: 'player', name: '乙', createdAt: 0, now: expect.objectContaining({ level: 3 }) }, { id: 'u1', username: 'winter', name: '甲', createdAt: 0, now: null }], total: 2, counts: { all: 2, online: 1, ban: 0 }, active: { 7: 1 }, joined: {} })
   expect((await ask('GET', '/none'))[0]).toBe(404)
   expect(asked).toEqual([])
+})
+
+test('they come a page at a time, by what is asked of them', async () => {
+  for (let i = 0; i < USERS_PAGE; i++) db.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, ?)').run(`n${i}`, `new${i}`, `新${i}`, DAY * (i + 1))
+  const ids = async (query: string) => {
+    const [, { rows, total }] = await ask('GET', query)
+    return [(rows as { id: string }[]).map((u) => u.id), total]
+  }
+  expect(await ids('?sort=joined&page=2')).toEqual([['u1', 'u2'], USERS_PAGE + 2])
+  expect(await ids('?q=PLAY')).toEqual([['u2'], 1])
+  expect(await ids('?show=online&sort=constructor')).toEqual([['u2'], 1])
+  expect(await ids('?show=ban')).toEqual([[], 0])
+  expect((await ask('GET', '?from=20&ahead=0'))[1].joined).toEqual({ 20: 1 })
 })
 
 test('nobody bans, mutes or puts out themself', async () => {
@@ -117,13 +130,13 @@ test('what comes in and goes out is kept with what it was for, page by page, and
   history.write([{ id: 'a', at: now - 100 * DAY, is: 'coins', coins: 9, by: { why: 'found' } }, { id: 'a', at: now, is: 'coins', coins: 7, by: { why: 'errand' } }, { id: 'a', at: now, is: 'coins', coins: -4, by: { why: 'surgery' } }])
   history.write([{ id: 'a', at: now, is: 'felled', who: { id: 'b', name: 'b' } }, { id: 'b', at: now, is: 'coins', coins: 1, by: { why: 'found' } }])
   expect(history.coinsOf('a', { from: now - DAY, to: now + 1 })).toEqual({ earned: 7, spent: 4 })
-  expect(history.notesOf('a', 'lives', ALL)).toEqual([{ no: 4, at: now, is: 'felled', who: { id: 'b', name: 'b' } }])
+  expect(history.notesOf('a', 'lives', ALL)).toEqual({ rows: [{ no: 4, at: now, is: 'felled', who: { id: 'b', name: 'b' } }], total: 1 })
   history.write(Array.from({ length: HISTORY_PAGE }, () => ({ id: 'a', at: now, is: 'coins', coins: 1, by: { why: 'work' } }) as const))
   const first = history.notesOf('a', 'coins', ALL)
-  expect(history.notesOf('a', 'coins', { from: now - DAY, to: now })).toEqual([])
-  expect(first).toHaveLength(HISTORY_PAGE)
-  expect(history.notesOf('a', 'coins', ALL, first.at(-1)!.no).map((n) => n.is === 'coins' && n.coins)).toEqual([-4, 7, 9])
-  expect(new History(eager(kept), now).notesOf('a', 'coins', ALL, first.at(-1)!.no)).toHaveLength(2)
+  expect(history.notesOf('a', 'coins', { from: now - DAY, to: now })).toEqual({ rows: [], total: 0 })
+  expect([first.rows.length, first.total]).toEqual([HISTORY_PAGE, HISTORY_PAGE + 3])
+  expect(history.notesOf('a', 'coins', ALL, 2).rows.map((n) => n.is === 'coins' && n.coins)).toEqual([-4, 7, 9])
+  expect(new History(eager(kept), now).notesOf('a', 'coins', ALL, 2).rows).toHaveLength(2)
 })
 test('a visit goes on over a short break on the same device, and is counted on each day it was', () => {
   const kept = new DatabaseSync(':memory:')

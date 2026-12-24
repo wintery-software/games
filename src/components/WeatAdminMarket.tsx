@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { sendAdmin } from '@/components/AuditReason'
+import { PageTurner, usePages } from '@/components/Pages'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DraftActions, useDraft, WithDraft } from '@/components/WeatAdminDraft'
-import { Good, useGearPictures } from '@/components/WeatAdminGoods'
+import { Good } from '@/components/WeatAdminGoods'
 import { Figure, Figures, Money, Part } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { type MarketAct, type MarketRow, monthText, nextValue, SERIES } from '@/weat/market'
@@ -15,13 +16,14 @@ import { gearName } from '@/weat/say'
 // Which prices follow the real ones, on Weat's admin page (WeatAdmin.tsx), and those that would
 // change by too much at once, to be agreed to here (worker/weatMarket.ts). What is done here is done at once.
 
+const MARKET_PAGE = 20
 const percentText = (share: number) => `${share < 0 ? '−' : '+'}${Math.abs(share * 100).toFixed(1)}%`
 
 export const WeatAdminMarket = () => <WithDraft>{() => <Market />}</WithDraft>
 function Market() {
   const { refresh } = useDraft()
-  const pictures = useGearPictures()
   const [kept, setKept] = useState<{ rows: MarketRow[]; readAt: number | null } | 'failed' | null>(null)
+  const following = usePages('market', kept && kept !== 'failed' ? kept.rows : [], MARKET_PAGE)
   const [isBusy, setIsBusy] = useState(false)
   const [trouble, setTrouble] = useState('')
   const load = useCallback(async () => {
@@ -61,7 +63,7 @@ function Market() {
             {waiting.map((r) => (
               <li key={r.item} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0 flex-1">
-                  <Good kind={r.item} picture={pictures?.[r.item]} />
+                  <Good kind={r.item} />
                 </div>
                 <span className="inline-flex items-center gap-2 tabular-nums">
                   <Money n={r.value!} className="text-muted-foreground" /> → <Money n={nextValue({ ...r, value: r.value! })} className="font-medium" />
@@ -92,10 +94,10 @@ function Market() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {kept.rows.map((r) => (
+            {following.rows.map((r) => (
               <TableRow key={r.item}>
                 <TableCell className="w-full pl-0 md:w-auto">
-                  <Good kind={r.item} picture={pictures?.[r.item]} note={<span className="text-xs text-muted-foreground md:hidden">{SERIES[r.series]}</span>} />
+                  <Good kind={r.item} note={<span className="text-xs text-muted-foreground md:hidden">{SERIES[r.series]}</span>} />
                 </TableCell>
                 <TableCell className="max-md:hidden">
                   <span className="text-muted-foreground">{SERIES[r.series]}</span> <span className="tabular-nums">{r.level}</span>
@@ -109,6 +111,7 @@ function Market() {
             ))}
           </TableBody>
         </Table>
+        <PageTurner of={following} />
       </Part>
       {/* (The sentence in English is asked for by the terms of whom this is read from: https://www.bls.gov/developers/termsOfService.htm.) */}
       <p className="text-sm text-muted-foreground">

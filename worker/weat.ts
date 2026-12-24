@@ -205,10 +205,10 @@ export class WeatArea extends DurableObject<Env> {
     const here = this.world.players.get(id)
     return { player: here ? structuredClone(this.world.playerKept(here)) : (kept ?? null), isOnline: !!here, isDown: !!here?.isDown, visits: this.history.visitsOf(id), coins: this.history.coinsOf(id, time) }
   }
-  async notesOf(id: string, of: HistoryKind, time: Stretch, before?: number) {
+  async notesOf(id: string, of: HistoryKind, time: Stretch, page: number) {
     // (What is not kept yet, too.)
     await this.save()
-    return this.history.notesOf(id, of, time, before)
+    return this.history.notesOf(id, of, time, page)
   }
 
   /** Puts a player out, and tells them why; whether they were here. */

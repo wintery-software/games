@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 
 import { openPage, PageActions } from '@/components/AdminShell'
-import { Actor, askAudit, togetherOf, whatText } from '@/components/AuditLog'
+import { Actor, auditPath, togetherOf, whatText } from '@/components/AuditLog'
 import { when } from '@/components/Reports'
 import { TimeRangePicker } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { useLive, WithDraft } from '@/components/WeatAdminDraft'
 import { DayBar, Figure, Figures, Money, Part, ShopState, told, TRADE_TIME, TradeChart, tradeOn, useDates, useNow } from '@/components/WeatAdminParts'
 import type { AuditEntry } from '@/shared/audit'
+import type { Paged } from '@/shared/paging'
 import { hoursAtDoor, placeName } from '@/weat/say'
 import { isOpenAt } from '@/weat/hours'
 import { SHOPS } from '@/weat/shops'
@@ -30,7 +31,9 @@ function Overview({ isOpen }: { isOpen: boolean }) {
     void fetch('/api/weat/luck', { cache: 'no-store' })
       .then(async (res) => res.ok && setLuck(((await res.json()) as { now: number }).now))
       .catch(() => {})
-    void askAudit().then((entries) => entries && setLog(togetherOf(entries).slice(0, RECENT)))
+    void fetch(auditPath(), { cache: 'no-store' })
+      .then(async (res) => res.ok && setLog(togetherOf(((await res.json()) as Paged<AuditEntry>).rows).slice(0, RECENT)))
+      .catch(() => {})
   }, [isOpen, at])
   const dates = useDates(TRADE_TIME, now)
   const percent = luck === null ? null : Math.round(luck * 100)

@@ -1,6 +1,7 @@
 // A player as the admin page is told of them (components/WeatAdminUsers.tsx, WeatAdminUser.tsx): by the database (worker/weatUsers.ts,
 // weatSanctions.ts), by the world, there or not (worker/weat.ts), and by what it has written down (worker/weatHistory.ts).
 
+import type { Paged } from '../shared/paging'
 import type { Player } from './game'
 import type { Noted } from './notes'
 
@@ -22,13 +23,35 @@ export type OnePlayer = { player: Player | null; isOnline: boolean; isDown: bool
 
 /** `now`: null: never in the world. */
 export type UserRow = Account & Sanctions & { now: PlayerNow | null }
-/** `active`: how many played on each day (in days since 1970). */
-export type UsersNow = { users: UserRow[]; active: Record<number, number> }
+/** Which of them are shown, and in what order. */
+export const USER_SHOWS = {
+  all: () => true,
+  online: (u) => !!u.now?.isOnline,
+  offline: (u) => !!u.now && !u.now.isOnline,
+  mute: (u) => !!u.mute,
+  ban: (u) => !!u.ban,
+  new: (u) => !u.now,
+} satisfies Record<string, (u: UserRow) => boolean>
+export type UserShow = keyof typeof USER_SHOWS
+/** (Whoever is there now was there last.) */
+const seenAt = ({ now }: UserRow) => (now?.isOnline ? Infinity : (now?.visit?.seenAt ?? 0))
+const down = (of: (u: UserRow) => number) => (a: UserRow, b: UserRow) => of(b) - of(a) || 0
+export const USER_SORTS = {
+  seen: down(seenAt),
+  joined: down((u) => u.createdAt),
+  level: down((u) => u.now?.level ?? 0),
+  coins: down((u) => u.now?.coins ?? 0),
+  name: (a, b) => a.name.localeCompare(b.name, 'zh-CN'),
+} satisfies Record<string, (a: UserRow, b: UserRow) => number>
+export type UserSort = keyof typeof USER_SORTS
+export const USERS_PAGE = 20
+/** A page of those asked for; and of all there are: how many, and how many played and joined on each day (in days since 1970). */
+export type UsersNow = Paged<UserRow> & { counts: { all: number; online: number; ban: number }; active: Record<number, number>; joined: Record<number, number> }
 export type UserNow = OnePlayer & { user: Account & Sanctions; isSelf: boolean }
 
 /** What is written down of them, by kinds, so many at a time. */
 export type Kept = Noted & { no: number; at: number }
 export const HISTORY_KINDS = { coins: ['coins'], lives: ['fell', 'felled'] } as const
 export type HistoryKind = keyof typeof HISTORY_KINDS
-export const HISTORY_PAGE = 30
+export const HISTORY_PAGE = 20
 export const HISTORY_KEPT_DAYS = 90
