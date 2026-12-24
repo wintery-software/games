@@ -35,9 +35,9 @@ export const isAttribute = (kind: unknown): kind is AttributeKind => typeof kind
 /** The points on each. */
 export type Points = Partial<Record<AttributeKind, number>>
 
-/** The most points on one, and the last level: not enough for all. */
+/** The most points on one, and the last level (50, the user's choice, 2026-12-24): by it there is a point for each there is to put anywhere. */
 export const POINTS_MAX = 10
-export const LEVEL_MAX = 20
+export const LEVEL_MAX = POINTS_MAX * ATTRIBUTE_KINDS.length
 /** From the first level to the second, and so much more for each after: about a trip out for each, at a robot or so a minute. */
 const LEVELS = numbers('levels', { first: [1, 5000, 'whole'], more: [0, 1000, 'whole'] })
 const xpFor = (level: number) => LEVELS.first + LEVELS.more * (level - 1)

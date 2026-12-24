@@ -91,9 +91,9 @@ export const GROWTH: readonly GameFunction[] = [
     id: 'worth',
     name: '等级差与经验',
     group: 'growth',
-    formula: ['[经验比例] = max({least}, min(1, 1 − {each} × ([玩家等级] − [智械等级] − {evenGap})))', '[经验比例] 不低于 {countsFrom} 时计入区域升级'],
+    formula: [`[经验比例] = max({least}, min(1, 1 − {each} × (min([玩家等级], ${ROBOT_LEVEL_MAX}) − [智械等级] − {evenGap})))`, '[经验比例] 不低于 {countsFrom} 时计入区域升级'],
     params: { evenGap: { name: '不扣减经验的等级差', unit: '级' }, each: { name: '每级扣减比例', ...share }, least: { name: '最低经验比例', ...share }, countsFrom: { name: '计入区域升级的最低经验比例', ...share } },
-    curves: [{ name: '等级差与经验比例', x: { name: '玩家高出的等级', from: 0, to: LEVEL_MAX - 1, isWhole: true }, y: { name: '经验比例', ...share }, lines: () => [{ name: '经验比例', of: (gap) => shareOf(gap, 0) }] }],
+    curves: [{ name: '等级差与经验比例', x: { name: '玩家高出的等级', from: 0, to: ROBOT_LEVEL_MAX - 1, isWhole: true }, y: { name: '经验比例', ...share }, lines: () => [{ name: '经验比例', of: (gap) => shareOf(gap, 0) }] }],
     trial: {
       inputs: [PLAYER_LEVEL, ROBOT_INPUT, ROBOT_LEVEL],
       facts: ({ player, robot, level }) => {
