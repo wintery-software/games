@@ -1,6 +1,6 @@
 // The body of whoever walks the world, a person or one of them: one shape with joints in it, bent by its bones, so that
 // all of someone is drawn at once, however many joints they have. Its parts are built where they are as one stands
-// upright, each on its bone (model.ts, zombieModel.ts); motion.ts says how the bones are turned.
+// upright, each on its bone (model.ts, robotModel.ts); motion.ts says how the bones are turned.
 
 import * as T from 'three'
 
@@ -61,50 +61,58 @@ export class Body {
     }
   }
   geometry() {
-    const parts = [...this.on].map(([bone, b]) => ({ bone: BONES.indexOf(bone), g: b.geometry() }))
-    const n = parts.reduce((sum, { g }) => sum + g.attributes.position.count, 0)
-    const all = { position: new Float32Array(n * 3), normal: new Int8Array(n * 3), color: new Uint8Array(n * 4) }
-    const [index, weight] = [new Uint8Array(n * 4), new Uint8Array(n * 4)]
-    let at = 0
-    for (const { bone, g } of parts) {
-      for (const k of ['position', 'normal', 'color'] as const) all[k].set(g.attributes[k].array as never, at * g.attributes[k].itemSize)
-      for (let i = 0; i < g.attributes.position.count; i++, at++) (index[at * 4] = bone), (weight[at * 4] = 255)
-    }
-    const whole = new T.BufferGeometry()
-    whole.setAttribute('position', new T.BufferAttribute(all.position, 3))
-    whole.setAttribute('normal', new T.BufferAttribute(all.normal, 3, true))
-    whole.setAttribute('color', new T.BufferAttribute(all.color, 4, true))
-    whole.setAttribute('skinIndex', new T.BufferAttribute(index, 4))
-    whole.setAttribute('skinWeight', new T.BufferAttribute(weight, 4, true))
-    return whole
+    return jointed([...this.on].map(([bone, b]) => ({ bone: BONES.indexOf(bone), g: b.geometry() })))
   }
+}
+/** One shape of many, each whole on the bone of that number. */
+export function jointed(parts: { bone: number; g: T.BufferGeometry }[]) {
+  const n = parts.reduce((sum, { g }) => sum + g.attributes.position.count, 0)
+  const all = { position: new Float32Array(n * 3), normal: new Int8Array(n * 3), color: new Uint8Array(n * 4) }
+  const [index, weight] = [new Uint8Array(n * 4), new Uint8Array(n * 4)]
+  let at = 0
+  for (const { bone, g } of parts) {
+    for (const k of ['position', 'normal', 'color'] as const) all[k].set(g.attributes[k].array as never, at * g.attributes[k].itemSize)
+    for (let i = 0; i < g.attributes.position.count; i++, at++) (index[at * 4] = bone), (weight[at * 4] = 255)
+  }
+  const whole = new T.BufferGeometry()
+  whole.setAttribute('position', new T.BufferAttribute(all.position, 3))
+  whole.setAttribute('normal', new T.BufferAttribute(all.normal, 3, true))
+  whole.setAttribute('color', new T.BufferAttribute(all.color, 4, true))
+  whole.setAttribute('skinIndex', new T.BufferAttribute(index, 4))
+  whole.setAttribute('skinWeight', new T.BufferAttribute(weight, 4, true))
+  return whole
 }
 
 export type Bones = Record<BoneName, T.Bone>
 /** Whatever they do, they are within this of the point they stand at: looking for it each time would cost more than it saves. */
 const WITHIN = new T.Sphere(new T.Vector3(0, 0.9, 0), 2)
 
-/** A shape on bones of its own. */
-export function figureOf(geometry: T.BufferGeometry, material: T.Material, build: Build = PERSON) {
-  const bones = {} as Bones
-  for (const name of BONES) {
+/** Where a bone turns, in the body's own place, and the one it hangs on; null: none. */
+export type Joint = { of: string | null; at: readonly [number, number, number] }
+/** A shape on bones of its own: each after the one it hangs on. */
+export function rigged<N extends string>(geometry: T.BufferGeometry, material: T.Material, names: readonly N[], jointOf: (name: N) => Joint) {
+  const bones = {} as Record<N, T.Bone>
+  for (const name of names) {
     const b = (bones[name] = new T.Bone())
     b.rotation.order = 'YXZ'
-    const [x, y, z] = placeOf(name, build)
-    const parent = PARENT[name]
-    if (!parent) b.position.set(x, y, z)
-    else {
-      const [px, py, pz] = placeOf(parent, build)
-      b.position.set(x - px, y - py, z - pz)
-      bones[parent].add(b)
-    }
+    const { of, at } = jointOf(name)
+    b.position.set(...at)
+    if (!of) continue
+    b.position.sub(place.set(...jointOf(of as N).at))
+    bones[of as N].add(b)
   }
-  // (An arm is raised after it is held out.)
-  bones.armR.rotation.order = bones.armL.rotation.order = 'XYZ'
   const mesh = new T.SkinnedMesh(geometry, material)
-  mesh.add(bones.hips)
-  mesh.bind(new T.Skeleton(BONES.map((n) => bones[n]), BONES.map((n) => new T.Matrix4().makeTranslation(...(placeOf(n, build).map((v) => -v) as [number, number, number])))), new T.Matrix4())
+  mesh.add(bones[names[0]])
+  mesh.bind(new T.Skeleton(names.map((n) => bones[n]), names.map((n) => new T.Matrix4().makeTranslation(...(jointOf(n).at.map((v) => -v) as [number, number, number])))), new T.Matrix4())
   mesh.boundingSphere = WITHIN
   mesh.castShadow = mesh.receiveShadow = true
   return { mesh, bones }
+}
+const place = new T.Vector3()
+/** The same on a person's. */
+export function figureOf(geometry: T.BufferGeometry, material: T.Material, build: Build = PERSON): { mesh: T.SkinnedMesh; bones: Bones } {
+  const figure = rigged(geometry, material, BONES, (name) => ({ of: PARENT[name], at: placeOf(name, build) }))
+  // (An arm is raised after it is held out.)
+  figure.bones.armR.rotation.order = figure.bones.armL.rotation.order = 'XYZ'
+  return figure
 }

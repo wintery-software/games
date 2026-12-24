@@ -10,11 +10,14 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { askAssets, soundsListed } from '@/components/WeatAdminAssets'
 import { type Kept, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
 import { Changed, Part } from '@/components/WeatAdminParts'
 import { GunNumber } from '@/components/WeatGunNumber'
+import { touchedByGuns, WISH_MOST } from '@/weat/assets'
 import { GUN_DEFAULTS, GUN_FIELD_GROUPS, GUN_FIELD_KEYS, GUN_FIELDS, GUN_KINDS, type GunEdits, type GunFieldKey, type GunNumbers, gunEditsOf, gunNumberFrom, gunTextOf } from '@/weat/gunEdits'
 import type { GunKind } from '@/weat/guns'
+import { GUN_SOUNDS } from '@/weat/gunSounds'
 import { gearName } from '@/weat/say'
 
 /** Each gun's numbers, as they are typed. */
@@ -54,6 +57,15 @@ const useEdits = () => {
   }
 }
 
+/** What there is to be made anew by, in words. */
+const changedTold = (was: GunEdits, now: GunEdits) =>
+  GUN_KINDS.flatMap((k) =>
+    (['holds', 'reloadS'] as const).flatMap((f) => {
+      const [before, after] = [was, now].map((e) => gunTextOf(f, e[k]?.[f] ?? GUN_DEFAULTS[k][f]))
+      return before === after ? [] : [`${gearName(k)}的${GUN_FIELDS[f].name}由 ${before} ${GUN_FIELDS[f].unit}改为 ${after} ${GUN_FIELDS[f].unit}`]
+    }),
+  ).join('；')
+
 const NO_EDITS: GunEdits = {}
 /** (With all of the game's code.) */
 const WeatGunTrial = lazy(() => import('@/components/WeatGunTrial'))
@@ -67,6 +79,8 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
   const [kind, setKind] = useState<GunKind>(GUN_KINDS[0])
   const [opened, setOpened] = useState<readonly string[]>([])
   const editsNow = useEdits()
+  /** As they were last kept. */
+  const last = useRef<GunEdits>(kept.value ?? NO_EDITS)
   const { keep, trouble, isEverKept } = useKeeping('guns', kept.version)
   const form = useForm({
     defaultValues: { guns: textsOf(kept.value ?? {}) },
@@ -79,7 +93,12 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
     },
     onSubmit: async ({ value, formApi }) => {
       const edits = gunEditsOf(eachGun((k) => eachField((f) => gunNumberFrom(k, f, value.guns[k][f]))))
-      if (edits && (await keep(edits))) formApi.reset({ guns: textsOf(edits) })
+      if (!edits || !(await keep(edits))) return
+      formApi.reset({ guns: textsOf(edits) })
+      const sounds = await soundsListed()
+      const touched = touchedByGuns(last.current, edits, GUN_DEFAULTS, GUN_SOUNDS, (s) => sounds[s]?.seconds ?? 0)
+      askAssets(touched, changedTold(last.current, edits).slice(0, WISH_MOST))
+      last.current = edits
     },
   })
   useAskBeforeLeaving(form)

@@ -25,9 +25,10 @@ import { FLOOR_Y, originOf } from './rooms'
 import { HOME } from './rooms/home'
 import { doingName, thingName } from './say'
 import { solidsOf } from './solids'
-import { type CarModel, type PersonModel, Stage, type ZombieModel } from './stage'
+import { type CarModel, type PersonModel, Stage, type RobotModel } from './stage'
 import { GRAVITY, JUMP_V, RUN_K, WALK_V } from './walk'
-import { zombieOf } from './zombies'
+import { robotOf } from './robots'
+import { chipsOf, isOut } from './robotShell'
 
 /** Where on the land it is played: a street by the park, level and with nothing in the way (units, from the birthplace). */
 const SPOT = { x: 46, z: -28 }
@@ -98,7 +99,7 @@ type Figure = { x: number; y: number; z: number; facing: number; stride: number;
 /** A car: how its wheel is held, by the keys, or the way the stick is pushed. */
 type Car = Driven & CarInfo & { model: CarModel; wheel: Wheel; way: Way | null; isIn: boolean }
 const NO_HANDS: Wheel = { gas: 0, steer: 0, isBraking: false }
-type Zombie = Figure & { model: ZombieModel; health: number; redS: number; deadS: number | null; push: { x: number; z: number }; t: number }
+type Robot = Figure & { model: RobotModel; health: number; redS: number; deadS: number | null; push: { x: number; z: number }; t: number }
 
 const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
 const ease = (k: number) => k * k * (3 - 2 * k)
@@ -116,7 +117,7 @@ export class LessonPlay {
   private to: { x: number; z: number } | null = null
   private isRunning = false
   private blowS: number | null = null
-  private zombie: Zombie | null = null
+  private robot: Robot | null = null
   private car: Car | null = null
   /** How far from the middle the camera has gone after the car. */
   private gone = { x: 0, z: 0 }
@@ -157,9 +158,9 @@ export class LessonPlay {
     this.waitS = 0
   }
   private clear() {
-    if (this.zombie) this.stage.remove(this.zombie.model)
+    if (this.robot) this.stage.remove(this.robot.model)
     if (this.car) this.stage.remove(this.car.model)
-    this.zombie = this.car = this.to = this.blowS = null
+    this.robot = this.car = this.to = this.blowS = null
     this.gone = { x: 0, z: 0 }
     this.model.userData.motion.stop()
     this.way = [0, 0]
@@ -302,22 +303,22 @@ export class LessonPlay {
   haunt([right, up]: Way) {
     const at = this.across([right, up])
     const [x, z] = [this.home.x + at.x, this.home.z + at.z]
-    this.zombie = { model: this.stage.zombie('walker', 3), x, z, y: this.grid.floorUnder(x, z, HEIGHT), facing: Math.atan2(this.me.x - x, this.me.z - z), stride: 0, step: 0, health: zombieOf('walker').health, redS: 0, deadS: null, push: { x: 0, z: 0 }, t: 0 }
+    this.robot = { model: this.stage.robot('humanoid', 3), x, z, y: this.grid.floorUnder(x, z, HEIGHT), facing: Math.atan2(this.me.x - x, this.me.z - z), stride: 0, step: 0, health: robotOf('humanoid').health, redS: 0, deadS: null, push: { x: 0, z: 0 }, t: 0 }
   }
   /** How far off it is (m). */
   get farOff() {
-    return this.zombie ? Math.hypot(this.zombie.x - this.me.x, this.zombie.z - this.me.z) : Infinity
+    return this.robot ? Math.hypot(this.robot.x - this.me.x, this.robot.z - this.me.z) : Infinity
   }
   /** Its breast. */
   get target(): Spot {
-    const z = this.zombie!
+    const z = this.robot!
     return { x: z.x, y: z.y + 1, z: z.z }
   }
   /** What is in hand put to use: swung, or fired. */
   wield() {
     const { me, inHand: held } = this
     const gear = held && gearOf(held.kind)
-    if (this.zombie && !this.zombie.deadS) me.facing = Math.atan2(this.zombie.x - me.x, this.zombie.z - me.z)
+    if (this.robot && !this.robot.deadS) me.facing = Math.atan2(this.robot.x - me.x, this.robot.z - me.z)
     if (gear?.is === 'gun') {
       this.model.userData.motion.shoot(SHOT_S, KICK)
       const [sin, cos] = [Math.sin(me.facing), Math.cos(me.facing)]
@@ -340,7 +341,7 @@ export class LessonPlay {
     this.show({ fill: { s, from: performance.now(), ...besideOf(sideOf(aim, 0, null) < 0 ? 1 : 0, stage.bodyOnPage(me)) } })
   }
   private land() {
-    const { zombie: z, me } = this
+    const { robot: z, me } = this
     const w = weaponAt(this.shown.pack, this.shown.hand)
     if (!z || z.deadS !== null || this.farOff > w.reach + 0.4) return
     z.health -= w.damage
@@ -348,7 +349,7 @@ export class LessonPlay {
     z.model.userData.motion.strike((z.x - me.x) / (this.farOff || 1), (z.z - me.z) / (this.farOff || 1), 1)
     const far = this.farOff || 1
     z.push = { x: ((z.x - me.x) / far) * w.push, z: ((z.z - me.z) / far) * w.push }
-    this.stage.effects.gore(z.x, z.y + 0.95, z.z, w.damage)
+    this.stage.effects.dent(z.x, z.y + 0.95, z.z, w.damage, chipsOf('humanoid', 3, 1))
     if (z.health <= 0) z.deadS = 0
   }
 
@@ -534,7 +535,7 @@ export class LessonPlay {
     this.model.position.set(me.x, me.y, me.z)
     stage.move(this.model, { facing: me.facing, vx: dt ? (me.x - was.x) / dt : 0, vz: dt ? (me.z - was.z) / dt : 0, vy: me.vy, stride: me.stride, step: me.step, leap: me.leap }, dt)
     if (this.blowS !== null && (this.blowS -= dt) <= 0) (this.blowS = null), this.land()
-    this.moveZombie(dt)
+    this.moveRobot(dt)
     const look = this.isIndoors ? { x: originOf(0).x + LOOK_IN.x, z: originOf(0).z + LOOK_IN.z } : { x: this.home.x + this.gone.x, z: this.home.z + this.gone.z }
     stage.draw(look.x + this.aside.x, me.floor + CHEST_H, look.z + this.aside.z, 1, DAY, dt, this.turnKeys)
   }
@@ -548,10 +549,10 @@ export class LessonPlay {
     this.gone.x += (car.x - this.home.x - this.gone.x) * k
     this.gone.z += (car.z - this.home.z - this.gone.z) * k
   }
-  private moveZombie(dt: number) {
-    const z = this.zombie
+  private moveRobot(dt: number) {
+    const z = this.robot
     if (!z) return
-    const info = zombieOf('walker')
+    const info = robotOf('humanoid')
     z.t += dt
     z.redS = Math.max(0, z.redS - dt)
     const k = 1 - Math.exp(-dt * PUSH_K)
@@ -571,7 +572,7 @@ export class LessonPlay {
     stepOn(z, went, dt)
     z.model.position.set(z.x, z.y, z.z)
     this.stage.move(z.model, { facing: z.facing, vx: dt ? (z.x - was.x) / dt : 0, vz: dt ? (z.z - was.z) / dt : 0, vy: 0, stride: z.stride, step: z.deadS === null ? z.step : 0, leap: 0, isAfter: far < AFTER_R ? 1 : 0, deadS: z.deadS }, dt)
-    this.stage.redden(z.model, z.redS > 0)
+    this.stage.redden(z.model, z.redS > 0, 0, isOut(z.deadS))
   }
 }
 

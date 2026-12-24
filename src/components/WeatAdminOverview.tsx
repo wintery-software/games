@@ -65,7 +65,7 @@ function Overview({ isOpen }: { isOpen: boolean }) {
             ))}
           </ul>
         </Part>
-        <Part name="区域丧尸等级">
+        <Part name="区域智械等级">
           <Zones rises={rises} />
         </Part>
         <Part name="最近操作" action={<More to="log" />}>
@@ -99,7 +99,7 @@ const More = ({ to }: { to: string }) => (
 )
 
 const LEVEL_MOST = Math.max(...ZONE_IDS.map((id) => zoneOf(id).most ?? zoneOf(id).to))
-/** How strong the zombies of each zone are, from the least to the most there may be anywhere; and how far a zone has risen. */
+/** How strong the robots of each zone are, from the least to the most there may be anywhere; and how far a zone has risen. */
 function Zones({ rises }: { rises: Rises }) {
   const zones = ZONE_IDS.map((id) => ({ id, name: zoneOf(id).name, up: rises[id] ?? 0, ...levelsOf(id, rises) })).sort((a, b) => a.to - b.to)
   return (

@@ -3,23 +3,25 @@
 // out (rooms.ts). What is found in them: ../loot.ts; what is done in them: ../siteActs.ts.
 
 import { aidDoorOf } from '../aidStation'
+import { COMMAND_DOOR } from '../allianceBase'
 import { nameOf } from '../brands'
 import type { BoxKind } from '../loot'
 import { wholeOf, type Fixture, type Place, type RoomPlan, type Side } from '../rooms'
-import type { ZombieKind } from '../zombies'
+import type { RobotKind } from '../robots'
 import { crates, pallet, shelf, thing } from './shops'
 
-/** How many zombies are in a room as it fills, from and to; and of which kinds, by shares. */
-type Haunt = { n: readonly [number, number]; kinds: Partial<Record<ZombieKind, number>> }
+/** How many robots are in a room as it fills, from and to; and of which kinds, by shares. */
+type Haunt = { n: readonly [number, number]; kinds: Partial<Record<RobotKind, number>> }
 export type Site = Place & { haunt?: Haunt }
 
-const USUAL: Haunt['kinds'] = { walker: 60, crawler: 22, runner: 10, screamer: 3 }
+const USUAL: Haunt['kinds'] = { humanoid: 60, courier: 22, hound: 10, patrol: 3 }
 const few: Haunt = { n: [0, 3], kinds: USUAL }
 const some: Haunt = { n: [2, 4], kinds: USUAL }
 /** Its own people, still in what they wore. */
-const officers: Haunt = { n: [7, 9], kinds: { walker: 45, riot: 32, runner: 14, crawler: 10 } }
+const officers: Haunt = { n: [7, 9], kinds: { humanoid: 45, riot: 32, hound: 14, courier: 10 } }
 
 export const AID_ID = 'aid'
+export const ALLIANCE_ID = 'alliance'
 /** One there was, and is no more (the user, 2026-12-24: only the places they name are in the game): a building like any other, without a name or a way in. It keeps its number in the list of places, by which the rooms after it are known. */
 const gone = (id: string): Site => ({ id, room: null, isShut: true })
 export const SITES: readonly Site[] = [
@@ -40,6 +42,7 @@ export const SITES: readonly Site[] = [
   gone('si-bone'),
   gone('airfield'),
   { id: 'aid-downtown', room: 'aid', doors: [{ ...aidDoorOf('aid-downtown'), faces: 'south', w: 2 }] },
+  { id: ALLIANCE_ID, room: 'alliance', doors: [{ ...COMMAND_DOOR, faces: 'east', w: 2 }] },
   // (The first two are where the real one has its branches, 99 East San Fernando and 55 West Santa Clara Street; the third is in a front that was let to nobody.)
   { id: 'escape-san-fernando', room: 'escape', name: nameOf('Chase'), doors: [{ x: 5243.64, z: 173.54, faces: [0.44, -0.9], w: 4.2 }], isKnown: true, haunt: some },
   { id: 'escape-santa-clara', room: 'escape', name: nameOf('Chase'), doors: [{ x: 4920.77, z: 324.11, faces: [0.89, 0.45], w: 3.2 }], isKnown: true, haunt: some },
@@ -54,6 +57,11 @@ const stand = (kind: string, x: number, z: number, w: number, d: number, faces: 
 const box = (kind: BoxKind, x: number, z: number, w: number, d: number, faces: Side = 'south'): Fixture => ({ ...stand(kind, x, z, w, d, faces), name: `weat.thing.${kind}`, does: 'search' })
 /** What is walked over. */
 const flat = (kind: string, x: number, z: number, w: number, d: number): Fixture => ({ ...stand(kind, x, z, w, d), isFlat: true })
+/** Who is in charge of one of the alliance's works, before what they work with. */
+const engineer = (of: NonNullable<Fixture['engineer']>, x: number, z: number, faces: Side = 'south'): Fixture => {
+  const name = ({ power: 'weat.thing.engineerPower', comms: 'weat.thing.engineerComms', network: 'weat.thing.engineerNetwork', training: 'weat.thing.engineerTraining' } as const)[of]
+  return { id: `engineer-${of}`, kind: `engineer-${of}`, x, z, w: 1, d: 1, faces, name, does: 'talk', giver: name, engineer: of }
+}
 const wall = (x: number, z: number, w: number, d: number) => ({ x, z, w, d })
 const ruin = (plan: Pick<RoomPlan, 'w' | 'd' | 'door' | 'walls' | 'fixtures' | 'look'> & Partial<RoomPlan>): RoomPlan => ({ h: 3, isSafe: false, isPrivate: false, light: 'dim', ...plan })
 
@@ -75,6 +83,21 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
       wholeOf('clothing-all', 'weat.kind.clothing', [shelf('rail', 'clothing', 'one', 16, 3, 3, 1, 'south'), shelf('folded', 'clothing', 'two', 20, 3, 2, 1, 'south'), shelf('shoes', 'clothing', 'three', 24, 2, 1, 3, 'west')]),
       { ...thing('issue', 'one', 16, 6, 4, 1, 'south'), name: 'weat.thing.supplies', does: 'shop' },
       { ...thing('fitting', 'one', 23, 6, 2, 2, 'west'), name: 'weat.thing.fittingRoom', does: 'dress' }, thing('mirror', 'one', 24, 5, 1, 1, 'west'), pallet(21, 7, 1, 1, 'north'),
+    ],
+  },
+  // The alliance's command tent: the map they plan by in the middle; along the back what feeds the camp, what it is heard
+  // by, and what the model is trained on, and in the east what links it to the network, each with its engineer.
+  alliance: {
+    look: 'alliance', w: 26, d: 12, h: 3, isSafe: true, isPrivate: false, light: 'bright',
+    door: { side: 'south', at: 12, w: 2 },
+    walls: [],
+    fixtures: [
+      stand('switchboard', 1, 0, 5, 1), engineer('power', 3, 2), stand('batteries', 0, 3, 1, 3, 'east'),
+      stand('radios', 10, 0, 6, 1), engineer('comms', 13, 2),
+      stand('racks', 19, 0, 6, 1), engineer('training', 22, 2), stand('trainingDesk', 25, 3, 1, 3, 'west'),
+      stand('uplink', 25, 7, 1, 3, 'west'), engineer('network', 23, 8, 'west'),
+      stand('warTable', 10, 5, 6, 3), stand('fieldDesk', 1, 9, 3, 1, 'north'), stand('fieldDesk', 5, 9, 3, 1, 'north'), stand('mapBoard', 18, 9, 3, 1, 'north'),
+      stand('ammoCrates', 22, 11, 3, 1, 'north'), stand('flagStand', 9, 11, 1, 1, 'north'), stand('flagStand', 16, 11, 1, 1, 'north'), stand('stove', 0, 11, 1, 1, 'east'),
     ],
   },
   // After its own tour: the lobby with the desk in its arch and the stairs; behind the desk the records, and dispatch. To the

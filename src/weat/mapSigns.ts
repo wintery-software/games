@@ -67,6 +67,14 @@ export const SIGNS: Record<LandmarkKind | 'exit', string[]> = {
     .www...
     ww.....
     ww.....`),
+  alliance: art(`
+    w......
+    wwwwww.
+    wwwwwww
+    wwwwww.
+    w......
+    w......
+    w......`),
   aid: art(`
     ..www..
     ..www..
@@ -176,7 +184,7 @@ export const SIGNS: Record<LandmarkKind | 'exit', string[]> = {
 /** How far a plate reaches past its sign, on each side: one square, and the line round it. */
 export const PLATE_T = 2
 
-export const ZOMBIE = outlined(['rr', 'rr'])
+export const ROBOT = outlined(['rr', 'rr'])
 
 /** The player's arrow, in squares on a side; from its middle: its point, its two tails and the notch between them. */
 const ARROW = 11

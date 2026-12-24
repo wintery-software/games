@@ -11,7 +11,7 @@ import { ALONG } from '@/weat/preview/local'
 import { measured, perShotAt } from '@/weat/preview/measure'
 
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
-const TRIAL: Trial = { gun: 'pistol', scope: null, target: 'walker', far: 5, many: 1, isComing: false }
+const TRIAL: Trial = { gun: 'pistol', scope: null, target: 'humanoid', far: 5, many: 1, isComing: false }
 function make(trial: Partial<Trial> = {}) {
   let tally: Tally = NO_TALLY
   const trying = new GunTrial((t) => (tally = t), seeded())
@@ -21,7 +21,7 @@ function make(trial: Partial<Trial> = {}) {
     for (let i = 0; i < Math.round(s * 10); i++) local.turn(0.1)
   }
   run(0.1)
-  return { trying, local, run, fire: () => (local.hear({ t: 'shoot', facing: ALONG }), run(1)), tally: () => tally, zombies: () => [...local.world.horde.all.values()] }
+  return { trying, local, run, fire: () => (local.hear({ t: 'shoot', facing: ALONG }), run(1)), tally: () => tally, robots: () => [...local.world.horde.all.values()] }
 }
 afterEach(() => setGunEdits({}))
 
@@ -31,28 +31,28 @@ test('the lane has no door of the real land by it', () => {
 
 describe('a gun tried', () => {
   test('strikes what stands there, which stays where it is, and is there again once dead', () => {
-    const { fire, run, tally, zombies } = make({ far: 4 })
+    const { fire, run, tally, robots } = make({ far: 4 })
     fire()
     expect(tally()).toMatchObject({ fired: 1, hit: 1, killed: 1, last: { rounds: 1 } })
-    expect(zombies()).toHaveLength(0)
+    expect(robots()).toHaveLength(0)
     // (Fired at nobody, it is not counted.)
     fire()
     expect(tally().fired).toBe(1)
     run(2)
-    expect(zombies()).toHaveLength(1)
-    expect(zombies()[0].x).toBeCloseTo(LANE.x + 4)
+    expect(robots()).toHaveLength(1)
+    expect(robots()[0].x).toBeCloseTo(LANE.x + 4)
   })
   test('one thrown back comes back to its place', () => {
-    const { fire, run, zombies } = make({ target: 'brute', gun: 'pistol' })
+    const { fire, run, robots } = make({ target: 'demolisher', gun: 'pistol' })
     fire()
     run(3)
-    expect(zombies()[0].health).toBeLessThan(200)
-    expect(zombies()[0].x).toBeCloseTo(LANE.x + 5)
+    expect(robots()[0].health).toBeLessThan(200)
+    expect(robots()[0].x).toBeCloseTo(LANE.x + 5)
   })
   test('they come, if they are to, however far off', () => {
-    const { run, zombies } = make({ isComing: true, far: 150 })
+    const { run, robots } = make({ isComing: true, far: 150 })
     run(10)
-    expect(zombies()[0].x).toBeLessThan(LANE.x + 142)
+    expect(robots()[0].x).toBeLessThan(LANE.x + 142)
   })
   test('a board shows where each shot went; its rounds never come to an end', () => {
     const { fire, run, local, tally } = make({ target: 'board', far: 10 })
@@ -75,24 +75,24 @@ describe('a gun tried', () => {
     expect(tally().holes.length).toBeGreaterThan(0)
   })
   test('a number changed is what it fires by at once', () => {
-    const { trying, fire, zombies } = make({ target: 'brute' })
+    const { trying, fire, robots } = make({ target: 'demolisher' })
     trying.setGuns({ pistol: { damage: 5000 } })
     fire()
-    expect(zombies()).toHaveLength(0)
+    expect(robots()).toHaveLength(0)
   })
 })
 
 describe('a gun measured', () => {
   const of = (gun: GunKind, edits = {}, scope: Scope = null) => ({ gun, edits, scope })
   test('hits less and does less the farther off', () => {
-    const [near, far] = [3, GUNS.pistol.range * 0.9].map((d) => measured(of('pistol'), 'walker', d))
+    const [near, far] = [3, GUNS.pistol.range * 0.9].map((d) => measured(of('pistol'), 'humanoid', d))
     expect(near.hitShare).toBeGreaterThan(far.hitShare)
     expect(near.damage).toBeGreaterThan(far.damage)
     expect(near.perS).toBeGreaterThan(far.perS)
     expect(near.rounds).toBe(1)
   })
   test('tells more harm, a faster gun and a quicker filling', () => {
-    const at = (edits: object) => measured(of('pistol', { pistol: edits }), 'brute', 5)
+    const at = (edits: object) => measured(of('pistol', { pistol: edits }), 'demolisher', 5)
     const was = at({})
     expect(at({ damage: 200 }).rounds!).toBeLessThan(was.rounds!)
     expect(at({ everyS: 0.1 }).killS!).toBeLessThan(was.killS!)
@@ -100,23 +100,23 @@ describe('a gun measured', () => {
   })
   test('one that cannot reach does nothing', () => {
     const beyond = GUNS.pistol.range + 5
-    expect(perShotAt(of('pistol'), 'walker', beyond)).toBe(0)
-    expect(measured(of('pistol'), 'walker', beyond)).toMatchObject({ hitShare: 0, damage: 0, rounds: null })
+    expect(perShotAt(of('pistol'), 'humanoid', beyond)).toBe(0)
+    expect(measured(of('pistol'), 'humanoid', beyond)).toMatchObject({ hitShare: 0, damage: 0, rounds: null })
   })
   test('reaches farther the better its scope is, and with the best as far as it ever does', () => {
     const { range } = GUNS.ar15
     const beyond = range + 60
-    expect(perShotAt(of('ar15'), 'walker', beyond)).toBe(0)
-    expect(perShotAt(of('ar15', {}, 0), 'walker', beyond)).toBe(0)
-    expect(perShotAt(of('ar15', {}, 4), 'walker', beyond)).toBeGreaterThan(0)
-    expect(perShotAt(of('ar15', {}, 4), 'walker', mostOf(GUNS.ar15) + 5)).toBe(0)
+    expect(perShotAt(of('ar15'), 'humanoid', beyond)).toBe(0)
+    expect(perShotAt(of('ar15', {}, 0), 'humanoid', beyond)).toBe(0)
+    expect(perShotAt(of('ar15', {}, 4), 'humanoid', beyond)).toBeGreaterThan(0)
+    expect(perShotAt(of('ar15', {}, 4), 'humanoid', mostOf(GUNS.ar15) + 5)).toBe(0)
     const ranges = ([null, 0, 1, 2, 3, 4] as const).map((scope) => numbersOf(of('ar15', {}, scope)).range)
     expect(ranges).toEqual([300, 340, 380, 420, 460, 500])
   })
   test('takes a scope by its numbers as they are edited', () => {
-    expect([takesScope(of('ar15')), takesScope(of('pistol')), takesScope(of('sks'))]).toEqual([true, false, false])
-    expect(takesScope(of('sks', { sks: { rangeMost: 600 } }))).toBe(true)
-    expect(numbersOf(of('sks', { sks: { rangeMost: 600 } }, 4)).range).toBe(600)
+    expect([takesScope(of('ar15')), takesScope(of('pistol')), takesScope(of('shotgun'))]).toEqual([true, false, false])
+    expect(takesScope(of('shotgun', { shotgun: { rangeMost: 600 } }))).toBe(true)
+    expect(numbersOf(of('shotgun', { shotgun: { rangeMost: 600 } }, 4)).range).toBe(600)
   })
   test('comes to the same each time', () => {
     const once = () => measured(of('shotgun'), 'riot', 6)

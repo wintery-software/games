@@ -1,19 +1,19 @@
-// The zones of the land, by its real streets: how strong the zombies of each are (zombies.ts `zombieOf`), and how the
+// The zones of the land, by its real streets: how strong the robots of each are (robots.ts `robotOf`), and how the
 // zones grow worse as more and more of them are killed there. Where players come in and live the levels stand still; all
 // else rises with what everyone has killed in it, to a most, and by and by comes down again.
 //
-// No one player brings a zone up far. One who is well past its zombies counts for nothing there (zombies.ts `shareOf`), no one counts
+// No one player brings a zone up far. One who is well past its robots counts for nothing there (robots.ts `shareOf`), no one counts
 // for more than so many a day, and what has been counted is worth less with every day: the most that one player alone
 // can ever hold it at is one level up.
 //
 // All the numbers of it are here: ZONES, and the constants after it. The page and the server go by the same.
 
 import { isWithin } from './places'
-import type { ZombieKind } from './zombies'
+import type { RobotKind } from './robots'
 
 type Point = readonly [x: number, z: number]
-/** `from` and `to`: its zombies' levels, as the zone begins. `most`: no zombie of it is ever over that; none: its levels stand still. `kinds`: so many times as many of a kind as elsewhere. `at`: where the map tells its levels. */
-export type Zone = { name: string; from: number; to: number; most?: number; kinds?: Partial<Record<ZombieKind, number>>; at: Point; line: readonly Point[] }
+/** `from` and `to`: its robots' levels, as the zone begins. `most`: no robot of it is ever over that; none: its levels stand still. `kinds`: so many times as many of a kind as elsewhere. `at`: where the map tells its levels. */
+export type Zone = { name: string; from: number; to: number; most?: number; kinds?: Partial<Record<RobotKind, number>>; at: Point; line: readonly Point[] }
 
 // What they lie between: the streets, each from north or west on.
 const DE_LA_CRUZ_NORTH: Point[] = [[-1278, -1024], [-1240, -860], [-1216, -720], [-1198, -699], [-1170, -640], [-1118, -596], [-1051, -567], [-937, -532], [-871, -490], [-828, -440], [-793, -382], [-671, -191], [-625, -158]]
@@ -63,13 +63,13 @@ export const zoneAt = (x: number, z: number): ZoneId | null => ZONE_IDS.find((id
 
 /** So many levels each zone is up; one that is not is not among them. */
 export type Rises = Partial<Record<ZoneId, number>>
-/** Its zombies' levels now. */
+/** Its robots' levels now. */
 export function levelsOf(id: ZoneId, rises: Rises): { from: number; to: number } {
   const { from, to } = zoneOf(id)
   const up = rises[id] ?? 0
   return { from: from + up, to: to + up }
 }
-/** So many levels over one's own, a zombie is told in the colour of danger. */
+/** So many levels over one's own, a robot is told in the colour of danger. */
 const HARD_GAP = 5
 export const isHard = (level: number, own: number) => level >= own + HARD_GAP
 export const levelIn = (id: ZoneId, rises: Rises, rnd: () => number) => {
@@ -127,7 +127,7 @@ export class ZoneRises {
   private asOf(now: number): Rises {
     return Object.fromEntries(ZONE_IDS.flatMap((id) => { const up = upFor(this.killsOf(id, now), upMost(id)); return up ? [[id, up]] : [] }))
   }
-  /** One of its zombies is killed, by a player it counts for. */
+  /** One of its robots is killed, by a player it counts for. */
   count(id: ZoneId, by: string) {
     if (isSteady(id)) return
     const now = this.host.now()

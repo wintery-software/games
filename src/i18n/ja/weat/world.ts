@@ -5,7 +5,7 @@ export default {
     scout: '{place} を偵察',
     carry: '{place} へ配達',
     back: '{place} へ戻る',
-    zombies: 'ゾンビ ×{n}',
+    robots: 'ロボット ×{n}',
     take: '受ける',
     handIn: '納品',
     quit: '破棄',

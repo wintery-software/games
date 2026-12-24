@@ -1,20 +1,24 @@
 // What a survivor may be under for a while, good or bad: what it does each second, and whether it
-// goes by itself. (What gives and ends each is with the thing that does: gear.ts, zombies.ts.)
+// goes by itself. (What gives and ends each is with the thing that does: gear.ts, robots.ts.)
 
 import type { Key } from '../i18n/keys'
+import { lossOf } from './economy'
 
-/** `health`: what it gives or takes in a second, and `least`, under which it takes no more; `rest`: how many times as fast stamina comes back; `isLame`: no running; `isNumb`: one runs all the same; `isLasting`: it does not go by itself; `isMedical`: only a doctor ends it (medical.ts), or its own time; `isProof`: nothing hurts one, until one attacks; `keepsOff`: those one does not come under meanwhile; `everyS`: what it takes is taken as blows, one so often (s), which clothes soften; `pace`: so many times as fast one goes; `isCaught`: no running, numb or not; `isThere`: it is of the place one is in, and goes as one leaves it; `power`: what it does more or less of, by as much as it was given with (`Powers`): a share, or kilograms. */
+/** `health`: what it gives or takes in a second, and `least`, under which it takes no more; `rest`: how many times as fast stamina comes back; `isLame`: no running; `isNumb`: one runs all the same; `isLasting`: it does not go by itself; `isMedical`: only a doctor ends it (medical.ts), or its own time; `isProof`: nothing hurts one, until one attacks; `keepsOff`: those one does not come under meanwhile; `everyS`: what it takes is taken as blows, one so often (s), which clothes soften; `pace`: so many times as fast one goes; `isCaught`: no running, numb or not; `isThere`: it is of the place one is in, or of the others one is under, and goes with that; `power`: what it does more or less of, by as much as it was given with (`Powers`): a share, or kilograms. */
 export type Effect = { isGood: boolean; health?: number; least?: number; rest?: number; isLame?: boolean; isNumb?: boolean; isLasting?: boolean; isMedical?: boolean; isProof?: boolean; isCaught?: boolean; isThere?: boolean; everyS?: number; pace?: number; keepsOff?: readonly string[]; power?: { of: Key; sign: '+' | '−'; unit: '%' | ' kg' } }
 
 export const EFFECTS = {
   bleeding: { isGood: false, health: -0.6 },
-  poison: { isGood: false, health: -0.8 },
-  fracture: { isGood: false, isLame: true },
+  hemorrhage: { isGood: false, health: -1.5, least: 15, isLasting: true },
+  poison: { isGood: false, health: -0.4, least: 40, isLasting: true },
+  fracture: { isGood: false, isLame: true, isLasting: true },
   infection: { isGood: false, health: -0.2, least: 25, rest: 0.5, isLasting: true },
-  trauma: { isGood: false, rest: 0.6, isMedical: true },
-  virus: { isGood: false, health: -0.12, least: 40, rest: 0.7, isLasting: true, isMedical: true },
+  trauma: { isGood: false, rest: 0.6, isLasting: true, isMedical: true },
+  nerveDamage: { isGood: false, health: -0.12, least: 40, rest: 0.7, isLasting: true, isMedical: true },
   /** In razor wire (ruinModel.ts `isWire`): through a roll of it in about two seconds. */
   wire: { isGood: false, health: -6, everyS: 0.75, pace: 0.35, isCaught: true, isThere: true, isLasting: true },
+  /** Some of the others take of the most health one can have (stats.ts `healthLost`): this tells it, one for them all (`withWeakness`). */
+  weakened: { isGood: false, isThere: true, isLasting: true },
   energized: { isGood: true, rest: 2 },
   numb: { isGood: true, isNumb: true },
   proof: { isGood: true, isProof: true },
@@ -39,6 +43,8 @@ export const isLame = (e: Effects) => isUnder(e, 'isCaught') || (isUnder(e, 'isL
 export const isProof = (e: Effects) => isUnder(e, 'isProof')
 /** What one is under, in wire or out of it as they are now: a page knows that before the world has told it. */
 export const withWire = ({ wire: _, ...effects }: Effects, isIn: boolean): Effects => (isIn ? { ...effects, wire: null } : effects)
+/** What one is under, as it is told: weakened too, while any of it takes of the most health one can have. */
+export const withWeakness = (e: Effects): Effects => (EFFECT_KINDS.some((k) => k in e && lossOf(k)) ? { ...e, weakened: null } : e)
 /** What one bite of what bites takes, at each of its times (s); whether one falls between two moments of a clock. */
 export const biteOf = ({ health = 0, everyS = 0 }: Effect) => -health * everyS
 export const isBiteDue = ({ everyS = 1 }: Effect, time: number, dt: number) => Math.floor(time / everyS) !== Math.floor((time - dt) / everyS)

@@ -57,6 +57,7 @@ const rangeLines = (name: string): Line[] => {
     ...(rest ? [{ text: rest, high: IS_SQUARE.test(rest) ? 0.65 : 0.44, y: 0.15, thick: 0.2 }] : []),
   ]
 }
+const bankLine = (name: string): Line[] => [{ text: name, high: 0.62, y: 0.14, thick: 0.2 }]
 /** Every branch of the bank has the same. */
 const escapeSign = (wall: Sign['wall'], along: number, y: number): Sign => ({ wall, along, w: 4.4, h: 0.95, y, board: '#153e86', letters: '#f4f6fa', lines: [{ text: nameOf('Chase'), high: 0.66, y: 0.15, thick: 0.2 }] })
 /** Those of the shops that are open: over their doors. */
@@ -74,7 +75,7 @@ export const SIGNS: Readonly<Record<string, Sign>> = {
     named: rangeLines,
   },
   // In navy on the grey over its brick.
-  bank: { wall: [[604.91, 990.71], [590.94, 987.13]], along: 6.85, w: 9.6, h: 0.9, y: 3.45, board: '#e4e4df', letters: '#1d2f55', lines: [{ text: nameOf('Bank of America'), high: 0.62, y: 0.14, thick: 0.2 }] },
+  bank: { wall: [[604.91, 990.71], [590.94, 987.13]], along: 6.85, w: 9.6, h: 0.9, y: 3.45, board: '#e4e4df', letters: '#1d2f55', lines: bankLine(nameOf('Bank of America')), of: 'bank', named: bankLine },
   'escape-san-fernando': escapeSign([[5249.3, 176.32], [5238, 170.76]], 6.3, 2.55),
   'escape-santa-clara': escapeSign([[4918.6, 328.39], [4922.96, 319.81]], 4.8, 2.8),
   'escape-coleman': escapeSign([[396.95, 509.74], [383.82, 509.43]], 5.46, 3.95),
@@ -113,31 +114,40 @@ export const SHUT_SIGNS: Readonly<Record<string, readonly Sign[]>> = {
 
 /** Costco's: slate and orange, not its own two colours, nor the three lines before its second word. */
 const [COSTGO, SECOND] = ['#c8662a', '#34495a']
-const STORE = nameOf('Costco').toUpperCase()
-const HOUSE = nameOf('ORLO Apartments').split(' ')[0]
 const [LEAN, THICK] = [0.16, 0.23]
+/** The store's, in one line; and `high`, over its second word. */
+const storeLine = (name: string): Line[] => [{ text: name.toUpperCase(), high: 1.9, y: 0, thick: THICK, lean: LEAN }]
+const storeLines = (high: number) => (name: string): Line[] => [
+  { text: name.toUpperCase(), high, y: high * 0.58, thick: THICK, lean: LEAN },
+  { text: 'WHOLESALE', high: high * 0.42, y: 0, thick: 0.24, lean: LEAN, letters: SECOND },
+]
+/** The flats': the name's first word. */
+const houseLine = (high: number, thick: number) => (name: string): Line[] => [{ text: name.split(' ')[0], high, y: 0, thick }]
+/** What a sign says of a business, by any name given to it. */
+const says = (of: string, name: string, named: (name: string) => Line[]) => ({ lines: named(name), of, named })
 /** The pumps': the first word in the one colour, the others in the other. */
 const pumpLines = (name: string): Line[] => name.toUpperCase().split(' ').map((text, j) => ({ text, high: 0.72, y: 0, thick: j ? 0.24 : THICK, lean: LEAN, ...(j ? { letters: SECOND } : {}) }))
 /** The four sides of the roof over the pumps, each from its left end as it is seen from outside. */
 const ROOF: readonly Point[] = [[199.94, 693.46], [200.66, 655.29], [182.75, 655.05], [182.09, 693.16]]
+const STORE_FRONT = [[118, 594.9], [41.9, 594.3]] as const
 /** `foot`: how high what its `y` is told from is (y). */
 export const WALL_SIGNS: readonly (Sign & { foot: number })[] = [
-  ...([[13.4, 13.2, STORE, COSTGO], [29.6, 19.2, 'WHOLESALE', SECOND]] as const).map(([along, w, text, letters]) => ({ wall: [[118, 594.9], [41.9, 594.3]] as const, along, foot: 14, y: 6, w, h: 1.9, out: 0.14, letters, isDark: true, lines: [{ text, high: 1.9, y: 0, thick: THICK, lean: LEAN }] })),
+  { wall: STORE_FRONT, along: 13.4, foot: 14, y: 6, w: 13.2, h: 1.9, out: 0.14, letters: COSTGO, isDark: true, ...says('costco', nameOf('Costco'), storeLine) },
+  { wall: STORE_FRONT, along: 29.6, foot: 14, y: 6, w: 19.2, h: 1.9, out: 0.14, letters: SECOND, isDark: true, lines: storeLine('WHOLESALE') },
   ...([[[[159.7, 599.9], [149.6, 589.7]], 7.17, 4.05, 1.8], [[[152.1, 693.8], [152.7, 659]], 17, 5.4, 1.9]] as const).map(([wall, along, y, high]) => ({
-    wall, along, foot: 14, y, w: 12.4, h: high * 1.6, out: 0.14, letters: COSTGO, isStacked: true, isDark: true,
-    lines: [{ text: STORE, high, y: high * 0.58, thick: THICK, lean: LEAN }, { text: 'WHOLESALE', high: high * 0.42, y: 0, thick: 0.24, lean: LEAN, letters: SECOND }],
+    wall, along, foot: 14, y, w: 12.4, h: high * 1.6, out: 0.14, letters: COSTGO, isStacked: true, isDark: true, ...says('costco', nameOf('Costco'), storeLines(high)),
   })),
   ...ROOF.flatMap((a, i) => {
     const b = ROOF[(i + 1) % ROOF.length]
     const long = Math.hypot(b[0] - a[0], b[1] - a[1])
     return (long > 30 ? [0.2, 0.8] : [0.5]).map((k) => ({
       wall: [a, b] as const, along: long * k, foot: 14, y: 4.23, w: 13, h: 0.72, out: 0.07, letters: COSTGO, isDark: true,
-      lines: pumpLines(nameOf('Costco Gasoline')), of: 'costco-gas', named: pumpLines,
+      ...says('costco-gas', nameOf('Costco Gasoline'), pumpLines),
     }))
   }),
   // The flats' in brass: standing on the roof over the way in, a darker one behind it; and small beside the corner's doors.
-  ...([['#7d5a24', 0.98, true], ['#ffc247', 1.12, false]] as const).map(([letters, out, isDark]) => ({ wall: [[516.5, 501.7], [577, 501.5]] as const, along: 24.87, foot: 12, y: 4.01, w: 4.6, h: 1.45, out, letters, isDark, lines: [{ text: HOUSE, high: 1.45, y: 0, thick: 0.24 }] })),
-  ...[1.55, 4.75].map((along) => ({ wall: [[577, 401], [571.2, 401.02]] as const, along, foot: 12, y: 1.45, w: 1.4, h: 0.15, out: 0.14, letters: '#dba63f', isDark: true, lines: [{ text: HOUSE, high: 0.15, y: 0, thick: 0.2 }] })),
+  ...([['#7d5a24', 0.98, true], ['#ffc247', 1.12, false]] as const).map(([letters, out, isDark]) => ({ wall: [[516.5, 501.7], [577, 501.5]] as const, along: 24.87, foot: 12, y: 4.01, w: 4.6, h: 1.45, out, letters, isDark, ...says('orlo', nameOf('ORLO Apartments'), houseLine(1.45, 0.24)) })),
+  ...[1.55, 4.75].map((along) => ({ wall: [[577, 401], [571.2, 401.02]] as const, along, foot: 12, y: 1.45, w: 1.4, h: 0.15, out: 0.14, letters: '#dba63f', isDark: true, ...says('orlo', nameOf('ORLO Apartments'), houseLine(0.15, 0.2)) })),
 ]
 /** Where the land's file has letters of a real name: from and to (x, y, z), the middle of each piece of them. */
 const LETTERED = [

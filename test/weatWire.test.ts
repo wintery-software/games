@@ -1,8 +1,9 @@
 // Razor wire (ruinModel.ts `isWire`): whoever is on foot gets through it, slowly and cut by it as long as they are in it;
-// zombies too. To all else it is in the way.
+// robots too. To all else it is in the way.
 
 import { expect, test } from 'vitest'
 
+import { lookOf } from '@/weat/look'
 import { effectOf, withWire } from '@/weat/effectKinds'
 import { World } from '@/weat/game'
 import { HEIGHT, SQUARES } from '@/weat/grid'
@@ -18,7 +19,7 @@ const made = await wholeLand()
 const land = survivorsLand(made)
 const rolls = Array.from({ length: SQUARES }, (_, c) => land.standsOf!(c)).flat().filter((s) => s.kind === 'wire')
 const none = { start: () => ({ asks: [], error: null }), step: () => ({ asks: [], error: null }), end: () => {} } as never
-const make = () => new World(none, made, undefined, () => 0.5, () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasZombies: false })
+const make = () => new World(none, made, undefined, () => 0.5, () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasRobots: false })
 
 const { grid } = make()
 /** So far (m) before the middle of a roll, across it. */
@@ -36,7 +37,7 @@ function run(w: World, s: number) {
 }
 function put(w: World, far: number) {
   const p = w.players.get('a') ?? w.join('a', '甲')
-  return Object.assign(p, before(roll, far), { sparedUntil: 0, isComing: false, gender: 'female' as const })
+  return Object.assign(p, before(roll, far), { sparedUntil: 0, isComing: false, gender: 'female' as const, look: lookOf('a') })
 }
 
 test('there is wire about, of which one stands on none, and which is in the way of all but those on foot', () => {
@@ -115,14 +116,14 @@ test('the world lets one walk in and out of it', () => {
   }
 })
 
-test('zombies come through it after one, slower, and are cut as well', () => {
+test('robots come through it after one, slower, and are cut as well', () => {
   const w = make()
-  Object.assign(w.rules, { hasZombies: true })
+  Object.assign(w.rules, { hasRobots: true })
   Object.assign(w.horde, { come: () => {} })
   const p = put(w, 3)
   p.isSafe = true
   const at = before(roll, -1.5)
-  const z = w.horde.add('walker', at.x, at.y, at.z)
+  const z = w.horde.add('humanoid', at.x, at.y, at.z)
   z.facing = roll.turn
   const was = z.health
   let inS = 0

@@ -23,7 +23,7 @@ import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { effort, guard, loadMost, might, pace } from '@/weat/stats'
 import { hasSight, openTo, partOf, statOf, WEAPON_AFFIX_IDS, type WeaponAffixId } from '@/weat/weaponAffixes'
-import { zombieOf } from '@/weat/zombies'
+import { robotOf } from '@/weat/robots'
 import { through, VILLAGE } from './weatVillage'
 
 const words = ({ does }: ReturnType<typeof toldOf>[number]) => renderToStaticMarkup(richOf(does)).replace(/<[^>]*>/g, '')
@@ -208,7 +208,7 @@ describe('the affixes of before', () => {
       }
   })
   test('are made so as someone comes back with them', () => {
-    const w = new World(sandbox, VILLAGE, undefined, seeded(), () => NOW, undefined, { isBuildable: false, hasZombies: false })
+    const w = new World(sandbox, VILLAGE, undefined, seeded(), () => NOW, undefined, { isBuildable: false, hasRobots: false })
     w.join('a', 'a').pack[0] = old('katana', 4, { sharp: 0.15 })
     const kept = structuredClone(w.leave('a')!)
     expect(w.join('a', 'a', kept).pack[0]!.affixes).toEqual([{ id: 'honedEdge', by: 0.15 }])
@@ -264,7 +264,7 @@ describe('a dish', () => {
 
 const HOME = PLACES.find((p) => planOf(p.id).isPrivate)!.id
 function atHome(rnd = seeded()) {
-  const w = new World(sandbox, VILLAGE, undefined, rnd, () => NOW, undefined, { isBuildable: false, hasZombies: false })
+  const w = new World(sandbox, VILLAGE, undefined, rnd, () => NOW, undefined, { isBuildable: false, hasRobots: false })
   w.indoors.doors = [{ place: HOME, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull' }]
   const p = w.join('a', 'a')
   Object.assign(p, { x: X, z: Z - 2, y: w.grid.floorUnder(X, Z - 2, 40) })
@@ -429,7 +429,7 @@ describe('the workbench', () => {
 describe('the luck of a world', () => {
   const policy = (text: string): LuckPolicy => ({ rules: [{ id: 'f', name: '', isOn: true, join: 'add', kind: 'formula', text }], low: -50, high: 50 })
   let now = NOW
-  const made = (kept?: Record<string, unknown>) => new World(sandbox, VILLAGE, kept, seeded(), () => now, undefined, { isBuildable: false, hasZombies: false })
+  const made = (kept?: Record<string, unknown>) => new World(sandbox, VILLAGE, kept, seeded(), () => now, undefined, { isBuildable: false, hasRobots: false })
   test('is as it was set, or by its rules, as kept', () => {
     now = NOW
     const first = made().luck
@@ -473,9 +473,9 @@ test('what is cooked has its affixes, and eaten it does what they say', () => {
 
 describe('in a fight', () => {
   /** Someone with that in hand, one before them that stands there, and what comes of a blow; `rnd`: all chance there is. */
-  function fight(held: Stack, rnd: () => number, kind: 'walker' | 'runner' = 'walker') {
+  function fight(held: Stack, rnd: () => number, kind: 'humanoid' | 'hound' = 'humanoid') {
     let chance = () => 0.5
-    const w = new World(sandbox, VILLAGE, undefined, () => chance(), () => NOW, undefined, { isBuildable: false, hasZombies: true })
+    const w = new World(sandbox, VILLAGE, undefined, () => chance(), () => NOW, undefined, { isBuildable: false, hasRobots: true })
     const p = w.join('a', '甲')
     Object.assign(p, { x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT), sparedUntil: 0, isSafe: true })
     p.pack[0] = held
@@ -496,7 +496,7 @@ describe('in a fight', () => {
     }
     go(0.1)
     chance = () => 0.5
-    return { w, p, z, go, told, hurts: () => told.news.filter((n) => n.t === 'zombieHurt') }
+    return { w, p, z, go, told, hurts: () => told.news.filter((n) => n.t === 'robotHurt') }
   }
   const [always, never] = [() => 0.01, () => 0.99]
   test('a critical blow does twice the harm, and says so', () => {
@@ -512,14 +512,14 @@ describe('in a fight', () => {
     const was = f.z.health
     f.go(BLEED_S + 2)
     expect(was - f.z.health).toBeCloseTo(BLEED_S * BLEED_HARM)
-    expect(f.hurts().filter((n) => n.t === 'zombieHurt' && n.is === 'bleeding')).toHaveLength(BLEED_S)
+    expect(f.hurts().filter((n) => n.t === 'robotHurt' && n.is === 'bleeding')).toHaveLength(BLEED_S)
     const g = fight(withOne('knife', 'groovedBlade', 0.2), always)
     g.z.health = 2
-    expect(g.go(2).news.some((n) => n.t === 'zombieDied' && n.by === 'a')).toBe(true)
+    expect(g.go(2).news.some((n) => n.t === 'robotDied' && n.by === 'a')).toBe(true)
   })
   test('a hollow round leaves one bleeding too', () => {
     const f = fight({ ...withOne('rimfireRifle', 'hollowPoint', 0.12), loaded: 3 }, always)
-    expect(f.go(2).news.some((n) => n.t === 'zombieHurt' && n.is === 'bleeding')).toBe(true)
+    expect(f.go(2).news.some((n) => n.t === 'robotHurt' && n.is === 'bleeding')).toBe(true)
   })
   test('one stunned stands, its blow broken off', () => {
     const f = fight(withOne('knife', 'spikedGuard', 0.2), always)
@@ -537,7 +537,7 @@ describe('in a fight', () => {
     }
     const [xp, coins] = got(newStack('sledgehammer', NOW))
     expect(coins).toBe(0)
-    expect(xp).toBe(zombieOf('walker').xp)
+    expect(xp).toBe(robotOf('humanoid').xp)
     expect(got(withOne('sledgehammer', 'killNotches', 0.4))).toEqual([Math.round(xp * 1.4), coins])
   })
   test('the strong strike harder', () => {
@@ -547,7 +547,7 @@ describe('in a fight', () => {
     Object.assign(w.z, { x: X, z: Z + 1, health: 100 })
     w.w.time += 5
     w.w.hear('a', { t: 'swing', facing: 0 })
-    const again = w.w.drain().all.news.find((n) => n.t === 'zombieHurt')!
+    const again = w.w.drain().all.news.find((n) => n.t === 'robotHurt')!
     expect((again as { damage: number }).damage).toBeGreaterThan(first * 0.95)
   })
 })

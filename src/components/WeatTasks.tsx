@@ -4,11 +4,12 @@ import { cn } from 'cn'
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassDialog, GlassDialogContent } from '@/components/kit'
+import { Goal, Goals, PointsPay, Today } from '@/components/WeatAlliance'
 import { Coins } from '@/components/WeatCoins'
 import type { PanelProps } from '@/components/WeatRoom'
 import { t, textOf } from '@/i18n'
 import type { Key, Said } from '@/i18n/keys'
-import { backSaid, doneOf, endOf, errandSaid, giverAt, goalSaid, isDue, nextRoundAt, wayOf } from '@/weat/errands'
+import { backSaid, doneOf, endOf, errandSaid, giverAt, giverOf, goalSaid, isDue, nextRoundAt, type Offer, wayOf } from '@/weat/errands'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { placeName, thingName } from '@/weat/say'
@@ -41,6 +42,8 @@ const WorkPay = () => (
     <Coins n={cratePay()} />
   </span>
 )
+/** What an errand brings in: coins, or points for one of the alliance's goals. */
+const Pay = ({ of: { pay, points } }: { of: Offer }) => (points === undefined ? <Coins n={pay} /> : <PointsPay n={points} />)
 const Progress = ({ done, n }: { done: number; n: number }) => (
   <span className="tabular-nums">
     {done} / {n}
@@ -60,7 +63,7 @@ export function TasksNow({ own, now, className }: { own: Own; now: number; class
         </Now>
       )}
       {errand && (
-        <Now name={textOf(isDone ? backSaid(errand) : errandSaid(errand))} pay={<Coins n={errand.pay} />}>
+        <Now name={textOf(isDone ? backSaid(errand) : errandSaid(errand))} pay={<Pay of={errand} />}>
           {!isDone && errand.n > 1 && <Progress done={done} n={errand.n} />}
         </Now>
       )}
@@ -83,23 +86,25 @@ export function TalkView({ fixture, own, play, ask }: PanelProps) {
   const { errand, job, pack, work } = own
   const place = play.place
   if (!place) return null
-  const { offers, isWork } = askedAt(place, play.myId, own, now)
+  const giver = giverOf(place, fixture)
+  const { offers, isWork } = askedAt(giver, play.myId, own, now, play.dailyMost)
   const talk = (what: Record<string, unknown>) => ask({ talks: true, ...what })
   return (
     <GlassDialogContent className={cn(PANEL_SMALL, 'max-h-[82dvh] overflow-y-auto landscape-phone:max-h-[calc(100dvh-1rem)]')}>
       <DialogHead title={thingName(fixture)}>
-        <Coins n={own.coins} />
+        {fixture.engineer ? <Today own={own} play={play} now={now} /> : <Coins n={own.coins} />}
       </DialogHead>
-      <p className={BODY}>{t(talkSaid(place, play.myId, own, now))}</p>
-      <ul className="flex flex-col gap-3">
-        {job && (
+      <p className={BODY}>{t(talkSaid(giver, play.myId, own, now, play.dailyMost))}</p>
+      {fixture.engineer && <Goal goal={fixture.engineer} own={own} play={play} />}
+      <ul className="flex flex-col gap-3 empty:hidden">
+        {job && !fixture.engineer && (
           <Task name={t('weat.work.name')} note={<Progress done={movedNow(work, now)} n={CRATES_MOST} />} pay={<WorkPay />}>
             <Quit onClick={() => play.quit('work')} />
           </Task>
         )}
         {errand && (
-          <Task name={textOf(errandSaid(errand))} note={errand.n > 1 && <Progress done={doneOf(errand, pack, now)} n={errand.n} />} pay={<Coins n={errand.pay} />}>
-            {isDue(errand, place, pack, now) ? <Take word="weat.errand.handIn" onClick={() => talk({ isDone: true })} /> : <Quit onClick={() => play.quit('errand')} />}
+          <Task name={textOf(errandSaid(errand))} note={errand.n > 1 && <Progress done={doneOf(errand, pack, now)} n={errand.n} />} pay={<Pay of={errand} />}>
+            {isDue(errand, giver, pack, now) ? <Take word="weat.errand.handIn" onClick={() => talk({ isDone: true })} /> : <Quit onClick={() => play.quit('errand')} />}
           </Task>
         )}
         {isWork && (
@@ -108,7 +113,7 @@ export function TalkView({ fixture, own, play, ask }: PanelProps) {
           </Task>
         )}
         {offers.map((offer) => (
-          <Task key={offer.id} name={textOf(errandSaid(offer))} note={offer.is === 'clear' && t('weat.errand.zombies', { n: offer.n })} pay={<Coins n={offer.pay} />}>
+          <Task key={offer.id} name={textOf(errandSaid(offer))} note={offer.is === 'clear' && t('weat.errand.robots', { n: offer.n })} pay={<Pay of={offer} />}>
             <Take word="weat.errand.take" onClick={() => talk({ take: offer.id })} />
           </Task>
         ))}
@@ -152,21 +157,24 @@ export function JournalDialog({ open, onOpenChange, play, own }: { open: boolean
 function Journal({ play, own }: { play: Play; own: Own }) {
   const now = useNow(play)
   const { errand, job, pack, work } = own
-  if (!errand && !job) return <p className={cn(BODY, WORDS)}>{t('weat.journal.none')}</p>
   return (
-    <ul className="divide-border flex flex-col divide-y *:py-4 *:first:pt-0 *:last:pb-0">
-      {job && <Entry name={t('weat.work.name')} goal={placeName(job)} progress={<Progress done={movedNow(work, now)} n={CRATES_MOST} />} pay={<WorkPay />} onMark={() => play.setMark(giverAt(job))} onQuit={() => play.quit('work')} />}
-      {errand && (
-        <Entry
-          name={textOf(errandSaid(errand))}
-          goal={nameOf(goalSaid(errand, pack, now))}
-          progress={errand.n > 1 && <Progress done={doneOf(errand, pack, now)} n={errand.n} />}
-          pay={<Coins n={errand.pay} />}
-          onMark={() => play.setMark(wayOf(errand, pack, now) ?? giverAt(endOf(errand)))}
-          onQuit={() => play.quit('errand')}
-        />
-      )}
-    </ul>
+    <>
+      {!errand && !job && <p className={cn(BODY, WORDS)}>{t('weat.journal.none')}</p>}
+      <ul className="divide-border flex flex-col divide-y empty:hidden *:py-4 *:first:pt-0 *:last:pb-0">
+        {job && <Entry name={t('weat.work.name')} goal={placeName(job)} progress={<Progress done={movedNow(work, now)} n={CRATES_MOST} />} pay={<WorkPay />} onMark={() => play.setMark(giverAt(job))} onQuit={() => play.quit('work')} />}
+        {errand && (
+          <Entry
+            name={textOf(errandSaid(errand))}
+            goal={nameOf(goalSaid(errand, pack, now))}
+            progress={errand.n > 1 && <Progress done={doneOf(errand, pack, now)} n={errand.n} />}
+            pay={<Pay of={errand} />}
+            onMark={() => play.setMark(wayOf(errand, pack, now) ?? giverAt(endOf(errand)))}
+            onQuit={() => play.quit('errand')}
+          />
+        )}
+      </ul>
+      <Goals {...{ own, play, now }} />
+    </>
   )
 }
 const Entry = ({ name, goal, progress, pay, onMark, onQuit }: { name: string; goal: string; progress: ReactNode; pay: ReactNode; onMark: () => void; onQuit: () => void }) => (

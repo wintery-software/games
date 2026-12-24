@@ -37,7 +37,7 @@ export default {
   },
   fell: { title: '你死了', cause: '死因', lived: '存活', dug: '挖掘', put: '放置', felled: '擊倒', slain: '擊殺', coins: '獲得金幣', rise: '重生' },
   cause: {
-    zombie: '喪屍',
+    robot: '智械',
     car: '汽車',
     wounds: '傷勢',
     self: '自己',

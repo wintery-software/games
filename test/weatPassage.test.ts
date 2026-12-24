@@ -73,7 +73,7 @@ const [X, Z] = [47.5, 47.5]
 const HOME = PLACES.find((p) => planOf(p.id).isPrivate)!.id
 const door = (over: Partial<Door> = {}): Door => ({ place: HOME, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull', ...over })
 function make(doors = [door()]) {
-  const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => 0, undefined, { isBuildable: false, hasZombies: true })
+  const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => 0, undefined, { isBuildable: false, hasRobots: true })
   w.indoors.doors = doors
   w.join('a', 'a')
   const p = w.players.get('a')!

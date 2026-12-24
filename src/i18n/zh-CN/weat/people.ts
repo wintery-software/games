@@ -14,9 +14,20 @@ export default {
     emptyHanded: '空手',
   },
   /** Asked before one first comes into the world. */
-  gender: { title: '选择角色', text: '进入后仅可通过手术更改性别', gender: '性别', female: '女', male: '男', enter: '进入', done: '性别重置手术已完成' },
+  gender: { title: '选择角色', text: '进入后仅可通过手术更改性别', gender: '性别', female: '女', male: '男', next: '下一步', done: '性别重置手术已完成' },
+  /** Asked after it: how one looks (look.ts). */
+  look: {
+    title: '选择外观',
+    enter: '进入',
+    part: { cut: '发型', hair: '发色', skin: '肤色', cloth: '上衣', trousers: '裤子' },
+    cut: { short: '短发', bob: '齐颈', tail: '马尾', long: '长发' },
+    hair: { black: '黑色', brown: '深棕色', chestnut: '栗色', auburn: '红褐色', blonde: '金色', silver: '银色', pink: '粉色' },
+    skin: { porcelain: '白皙', light: '浅色', honey: '蜜色', tan: '小麦色', brown: '棕色', dark: '深棕色', deep: '黝黑' },
+    cloth: { red: '红色', yellow: '黄色', green: '绿色', teal: '青色', blue: '蓝色', purple: '紫色', cream: '米色' },
+    trousers: { black: '黑色', umber: '深棕色', brown: '棕色', khaki: '卡其色', grey: '灰色', navy: '藏青色', denim: '牛仔蓝' },
+  },
   /** The world's own people, by whom they are (say.ts `folkName`). */
-  folk: { staff: '店员', driver: '司机' },
+  folk: { staff: '店员', driver: '司机', guard: '联盟警卫' },
   /** What those who work in a shop say (staff.ts). */
   staff: { putAway: '请立即收起枪械', thanks: '谢谢配合', getOut: '请立即离开' },
   team: {
@@ -43,10 +54,10 @@ export default {
     refuse: '拒绝',
     accept: '接受',
   },
-  fell: { title: '你死了', cause: '死因', lived: '存活', dug: '挖掘', put: '放置', felled: '击倒', slain: '击杀', coins: '获得金币', rise: '重生' },
+  fell: { title: '你死了', cause: '死因', lived: '存活', dug: '挖掘', put: '放置', felled: '击倒', slain: '击杀', coins: '获得金币', rise: '重生', replay: '回放' },
   /** What felled someone: by itself; and in a line about them. `by` is a name. */
   cause: {
-    zombie: '丧尸',
+    robot: '智械',
     car: '汽车',
     wounds: '伤势',
     self: '自己',

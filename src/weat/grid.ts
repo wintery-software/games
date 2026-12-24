@@ -278,6 +278,11 @@ export class Grid {
     return false
   }
 
+  /** Whether anything that stands on the land is in the box from (x0, y0, z0) to (x1, y1, z1), whatever its cells have: what lies between two of them, as a fence does. Wire stops none on foot. */
+  isCrossed(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+    for (let x = Math.floor(x0); x <= Math.floor(x1); x++) for (let z = Math.floor(z0); z <= Math.floor(z1); z++) for (const s of this.solidsAt(x, z)) if (!s.isWire && y0 < s.top && y1 > s.y && meets(s, x0, z0, x1, z1)) return true
+    return false
+  }
   /** How far along a line it comes to what stands over the cell of (x, z), as that is drawn: a trunk, a bench, a rail (wire stops no line). `low` to `high`: how high the line is there. Infinity: to nothing. */
   metIn(x: number, z: number, line: Line, low: number, high: number) {
     if (!isLand(x, z)) return Infinity

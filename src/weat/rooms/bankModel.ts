@@ -3,12 +3,14 @@
 // write at, armchairs, and rooms of glass to talk in. The vault is behind the counter, and open. Each a model of its real
 // size (m), its foot on the floor under its middle and its front to +z.
 
+import { nameOf } from '../brands'
 import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
+import { givenName } from '../shopNames'
+import { widthOf, write } from '../signs'
 import { armchair, bundles, cart, deposit, deskChair, disc, GLASS, glassOf, machines, type Make, notes, railDown, rails, safe, screen, slips, windowOf } from './bankParts'
 import { laidIn } from './floors'
 import { BLACK, box, light, STEEL, STEEL_DARK } from './shopParts'
-import { write } from '../signs'
 
 const NAVY = '#1d2f55'
 const RED = '#b3273a'
@@ -221,7 +223,9 @@ export const BANK_LOOK: Omit<RoomLook, 'more'> = {
     // Behind the tellers: navy from floor to ceiling, the bank's name on it, and a screen of red.
     { side: 'north', at: 14, model: (b) => {
       box(b, 12.6, 2.9, 0.03, NAVY, 0, 0.1, 0.015)
-      write(b, WHITE, { text: 'Bank of Americano', high: 0.42, thick: 0.18 }, -1.6, 2.15, 0.02)
+      const line = { text: givenName('bank') ?? nameOf('Bank of America'), thick: 0.18 }
+      // (No longer than there is room for beside the screen.)
+      write(b, WHITE, { ...line, high: Math.min(0.42, 8.6 / widthOf({ ...line, high: 1, y: 0 })) }, -1.6, 2.15, 0.02)
       b.in(4.7, 0.35, 0.02, 0, () => telly(b, 1.7, RED))
     } },
     { side: 'north', at: 3.5, model: picture(2.6, 1.3, [NAVY, SEAT, '#cfd8df', RED]) },

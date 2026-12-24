@@ -3,6 +3,7 @@
 // lit blue by the way in, blue armchairs under coloured lamps, and the round door of the vault for all to see. Each a
 // model of its real size (m), its foot on the floor under its middle and its front to +z.
 
+import { nameOf } from '../brands'
 import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
 import { write } from '../signs'
@@ -76,7 +77,7 @@ const ESCAPE: Record<string, Make> = {
     box(b, w + 0.2, 0.62, 0.16, BLUE, 0, 2.2, 0.1)
     box(b, w + 0.2, 0.05, 0.2, CHERRY_DARK, 0, 2.82, 0.1)
     light(b, w, 0.03, 0.08, '#cfe4ff', 0, 2.165, 0.1, 1.4)
-    write(b, '#f4f6fa', { text: 'Escape', high: 0.38, thick: 0.2 }, 0, 2.32, 0.155)
+    write(b, '#f4f6fa', { text: nameOf('Chase'), high: 0.38, thick: 0.2 }, 0, 2.32, 0.155)
   },
   backCounter: (b, w, d) => {
     box(b, w, 0.84, d - 0.35, CHERRY, 0, 0, -0.12)

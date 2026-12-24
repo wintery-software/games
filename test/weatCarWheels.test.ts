@@ -5,9 +5,9 @@ import { expect, test } from 'vitest'
 import { unharmed } from '@/weat/carHarm'
 import { carParts, harmedParts } from '@/weat/carModel'
 import { RollingWheels, type Wheels } from '@/weat/carWheels'
-import { AXLE, BODIES } from '@/weat/cars'
+import { AXLE, BODIES, TAXIS } from '@/weat/cars'
 
-const LOOKS = Array.from({ length: BODIES }, (_, i) => i)
+const LOOKS = [...Array.from({ length: BODIES }, (_, i) => i), ...TAXIS]
 /** Where the corner of a wheel that is farthest forward from its axle has gone: how far round (rad, its top forward). */
 const cornerOf = (w: RollingWheels, wheels: Wheels, which: number) => {
   const { from, to, x, y, z } = wheels.each[which]

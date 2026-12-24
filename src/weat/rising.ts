@@ -1,5 +1,5 @@
 // Where one is up again after a fall: somewhere by lot, out of doors and not far from where they fell. They can stand
-// there and walk away from it to the streets, but are not on one, where the cars stop for no one; and none of the zombies
+// there and walk away from it to the streets, but are not on one, where the cars stop for no one; and none of the robots
 // is near, if there is such a place.
 
 import { HEIGHT, isInside, isLand, type Grid } from './grid'
@@ -15,9 +15,9 @@ const EDGE = 4
 /** So near the middle of a lane cars may come (m): it is as wide as a car, and they steer round what is on it. And asphalt so near one is still the street. */
 const LANE_R = 5
 const STREET_R = 10
-/** No zombie is so near (m): farther than one sees. */
+/** No robot is so near (m): farther than one sees. */
 const QUIET_R = 25
-/** So many places are looked at, at most; and of so many good ones with zombies near, the one farthest from them is taken. */
+/** So many places are looked at, at most; and of so many good ones with robots near, the one farthest from them is taken. */
 const TRIES = 300
 const GOOD_MAX = 6
 /** The way to the street is looked for over so many cells, at most; one climbs so high and drops so far on it (m), up or down the same. */
@@ -88,11 +88,11 @@ function isStreet(grid: Grid, { x, y, z }: Point) {
 
 type Flat = { x: number; z: number }
 /** Where someone who fell at `at` is up again; null: nowhere about can one stand. */
-export function riseNear(grid: Grid, roads: Roads, zombies: readonly Flat[], at: Flat, rnd: () => number): Point | null {
+export function riseNear(grid: Grid, roads: Roads, robots: readonly Flat[], at: Flat, rnd: () => number): Point | null {
   // (On a street only where there is nothing else.)
-  return drawn(grid, roads, zombies, at, rnd, (p) => !isStreet(grid, p)) ?? drawn(grid, roads, zombies, at, rnd, () => true)
+  return drawn(grid, roads, robots, at, rnd, (p) => !isStreet(grid, p)) ?? drawn(grid, roads, robots, at, rnd, () => true)
 }
-function drawn(grid: Grid, roads: Roads, zombies: readonly Flat[], at: Flat, rnd: () => number, isFit: (p: Point) => boolean): Point | null {
+function drawn(grid: Grid, roads: Roads, robots: readonly Flat[], at: Flat, rnd: () => number, isFit: (p: Point) => boolean): Point | null {
   let best: { p: Point; quiet: number } | null = null
   for (let tries = 0, good = 0; tries < TRIES && good < GOOD_MAX; tries++) {
     // (Anywhere in the circle as likely as anywhere else.)
@@ -102,18 +102,18 @@ function drawn(grid: Grid, roads: Roads, zombies: readonly Flat[], at: Flat, rnd
     const y = groundAt(grid, x, z)
     if (y === null || !isFit({ x, y, z }) || !isWayOut(grid, roads, { x, y, z })) continue
     good++
-    const quiet = Math.min(...zombies.map((q) => Math.hypot(q.x - x, q.z - z)))
+    const quiet = Math.min(...robots.map((q) => Math.hypot(q.x - x, q.z - z)))
     if (quiet > QUIET_R) return { x, y, z }
     if (!best || quiet > best.quiet) best = { p: { x, y, z }, quiet }
   }
   return best?.p ?? null
 }
 
-/** One who is stuck is put no nearer than this to where they are, nor so near a zombie (m). */
+/** One who is stuck is put no nearer than this to where they are, nor so near a robot (m). */
 const FREE_LEAST = 3
 const FREE_QUIET_R = 12
-/** The nearest place to where someone is stuck that is out of doors, off the streets, away from the zombies, and with a way to the streets; null: none about. In small steps, as `reachableNear`. */
-export function* freeNear(grid: Grid, roads: Roads, zombies: readonly Flat[], at: Flat): Generator<void, Point | null> {
+/** The nearest place to where someone is stuck that is out of doors, off the streets, away from the robots, and with a way to the streets; null: none about. In small steps, as `reachableNear`. */
+export function* freeNear(grid: Grid, roads: Roads, robots: readonly Flat[], at: Flat): Generator<void, Point | null> {
   const seen = new Set<string>()
   const [x0, z0] = [Math.floor(at.x) + 0.5, Math.floor(at.z) + 0.5]
   for (let r = FREE_LEAST; r <= NEAR_MAX; r++) {
@@ -123,7 +123,7 @@ export function* freeNear(grid: Grid, roads: Roads, zombies: readonly Flat[], at
     for (const { x, z } of ring) {
       yield
       const y = [-EDGE, EDGE].every((by) => isLand(x + by, z) && isLand(x, z + by)) ? groundAt(grid, x, z) : null
-      if (y === null || isStreet(grid, { x, y, z }) || zombies.some((q) => Math.hypot(q.x - x, q.z - z) < FREE_QUIET_R)) continue
+      if (y === null || isStreet(grid, { x, y, z }) || robots.some((q) => Math.hypot(q.x - x, q.z - z) < FREE_QUIET_R)) continue
       if (yield* wayOut(grid, roads, { x, y, z }, seen, MARK_CELLS)) return { x, y, z }
     }
   }

@@ -7,7 +7,7 @@ import type { Place } from './rooms'
 import { PLACES } from './rooms/all'
 
 /** What sort of place it is: each has an icon of its own (components/mapIcons.ts). */
-export type LandmarkKind = 'home' | 'flats' | 'fuel' | 'guns' | 'aid' | 'police' | 'station' | 'underpass' | 'food' | 'garage' | 'warehouse' | 'office' | 'bank' | 'clinic' | 'store' | 'shut'
+export type LandmarkKind = 'home' | 'flats' | 'fuel' | 'guns' | 'alliance' | 'aid' | 'police' | 'station' | 'underpass' | 'food' | 'garage' | 'warehouse' | 'office' | 'bank' | 'clinic' | 'store' | 'shut'
 /** `x`, `z`: where it is shown; `to`: where one who goes there is sent (in a building, the world finds its door: rising.ts); `rank`: the less, the sooner it is shown; `name`: its own; none where it has none, or one that differs by the language (say.ts `placeName`). */
 export type Landmark = { id: string; kind: LandmarkKind; name?: string; x: number; z: number; to: { x: number; z: number }; rank: number }
 
@@ -16,6 +16,7 @@ const KINDS: Record<string, [LandmarkKind, number]> = {
   home: ['flats', 2],
   station: ['fuel', 1],
   guns: ['guns', 1],
+  alliance: ['alliance', 1],
   aid: ['aid', 1],
   police: ['police', 1],
   restaurant: ['food', 3],
@@ -28,7 +29,7 @@ const KINDS: Record<string, [LandmarkKind, number]> = {
   clinic: ['clinic', 3],
 }
 /** Of these there is always a mark: one lives there, buys, is treated or finds the best there is. */
-const USED: ReadonlySet<string | null> = new Set(['home', 'station', 'guns', 'aid', 'police'])
+const USED: ReadonlySet<string | null> = new Set(['home', 'station', 'guns', 'alliance', 'aid', 'police'])
 /** The flats' own way in, where it is not simply the door nearest to their middle: the leasing office's, on the street. */
 const WAYS_IN: Record<string, { x: number; z: number }> = { orlo: { x: 542.4, z: 503 } }
 
