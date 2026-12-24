@@ -28,6 +28,8 @@ import { leftAt, type Shop, SHOPS, type Stock, stockNow } from './shops'
 import { setGunEdits, type GunEdits } from './gunEdits'
 import { ON_PLAYERS, type GunKind } from './guns'
 import { powerBounds } from './affixes'
+import { farFromBase, isInBase } from './allianceBase'
+import { Guards, SHELTER_LOST_S } from './allianceGuards'
 import { type Change, changeHeld, type Result } from './changes'
 import { FIRST_POLICY, isLuckSet, LUCK_EVERY_MS, luckBy, type LuckFacts, type LuckLast, type LuckMade, type LuckPolicy, type LuckSet, stampOf } from './luck'
 import { policyFrom } from './luckPolicy'
@@ -67,7 +69,7 @@ import { canReach } from './reach'
 import { reachableNear, riseNear } from './rising'
 import type { Turn } from './sandbox'
 import type { Rest } from './spots'
-import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, withPits, type GroundReader, type Pit, type Scar } from './scar'
+import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, soften, squaresOf, unpackScar, withPits, type GroundReader, type Pit, type Scar } from './scar'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { survivorsLand } from './shut'
 import { addStamina, canRun, type Gait, isRested, rested, resumed, sitOn, sleepOn, spend, type Stamina, strain } from './stamina'
@@ -97,6 +99,9 @@ const SCRIPT_EVERY_S = 0.2
 /** One may look so much farther along a gun than it reaches (m), for they walk on meanwhile; and shoot up or down by so much for each metre at what is there. */
 const EYE_OVER = 10
 const EYE_RISE_MOST = 0.4
+/** An explosion leaves no pit so near the combat centre's fences (so many times the pit's radius); and one from before them runs out so far from them (m). */
+const PIT_CLEAR_K = 1.5
+const PIT_FADE_M = 2
 /** How often it is seen whether a player's level or city is another. */
 const PROFILE_EVERY_S = 1
 /** How often the zones that come down with time are looked at. */
@@ -293,6 +298,7 @@ export class World {
   readonly traffic: Traffic
   readonly folk: Folk
   readonly staff: Staff
+  readonly guards: Guards
   /** The doors that swing in the rooms someone is in, and the papers of their ranges, by where each room lies. */
   private swings = new Map<number, SwingDoors>()
   private papers = new Papers()
@@ -389,17 +395,17 @@ export class World {
     for (const [key, value] of Object.entries(kept ?? {})) if (/^(room|drop):/.test(key)) renewKept(value)
     this.horde = new Horde({
       grid: () => this.grid,
-      roads: land.roads,
+      roads: rules.isBuildable ? land.roads : land.roads.filter(([x, z]) => !isInBase(x, z, 2)),
       rnd,
       levelIn: this.levelIn,
       prey: () => this.everyone().filter((p) => !this.indoors.planFor(p)?.isSafe).map(this.preyOf),
       eyes: () => [...this.players.values()].flatMap((p) => { const at = this.eyeOf(p); return at ? { ...at, livedS: p.life.s } : [] }),
       // (Not where it is safe, nor just up again; nor one's own team.)
-      foes: (by) => this.foesIn(by) ?? this.everyone().filter((p) => p.id !== by && !this.teams.isMate(by, p.id) && p.drives === null && !isProof(p.effects) && !isGuarded(p) && !this.indoors.planFor(p)?.isSafe),
+      foes: (by) => this.foesIn(by) ?? this.everyone().filter((p) => p.id !== by && !this.isKept(p) && !this.teams.isMate(by, p.id) && p.drives === null && !isProof(p.effects) && !isGuarded(p) && !this.indoors.planFor(p)?.isSafe),
       strike: (id, by, damage, push) => this.struck(this.someone(id)!, this.someone(by)!, damage, push),
       car: (from, x, z, rise, range) => this.traffic.inWay(from, x, z, rise, range),
       // (What they wear takes off some of it.)
-      hurt: (id, damage, cause, from) => { const p = this.someone(id)!; const k = this.throughCar(p, damage, from); if (k) this.blow(p, damage * k, cause); return k > 0 },
+      hurt: (id, damage, cause, from) => { const p = this.someone(id)!; if (this.isSheltered(p)) return false; const k = this.throughCar(p, damage, from); if (k) this.blow(p, damage * k, cause); return k > 0 },
       give: (id, effect, s) => { const p = this.someone(id)!; if (!WOUNDS.has(effect) || rnd() >= coverOf(p.worn)) this.give(p, effect, s) },
       tell: (news) => this.news.push(news),
       slain: (z, by, moreXp) => this.slain(z, by, moreXp),
@@ -410,7 +416,7 @@ export class World {
       hasTaxis: () => this.rules.hasRobots === true,
       rnd,
       // (Cars are on the roads by the time one whose page is loading is here.)
-      people: () => [...this.everyone(), ...[...this.players.values()].filter((p) => this.isAway(p) && !p.isDown)].map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, isFolk: p.isFolk, isSpared: this.isAway(p) || !!p.passing || this.time < p.sparedUntil, isLying: this.time < p.flooredUntil, isUnder: p.under !== null, isDriving: p.drives !== null })),
+      people: () => [...this.everyone(), ...[...this.players.values()].filter((p) => this.isAway(p) && !p.isDown)].map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, isFolk: p.isFolk, isSpared: this.isAway(p) || !!p.passing || this.time < p.sparedUntil || this.isKept(p), isLying: this.time < p.flooredUntil, isUnder: p.under !== null, isDriving: p.drives !== null })),
       robots: () => this.horde.all.values(),
       knock: (z, damage, push, downS, by) => (this.runsInto(by), this.horde.knock(z, damage, push, downS, by)),
       shove: (z, dx, dz) => this.horde.shove(z, dx, dz),
@@ -447,6 +453,17 @@ export class World {
       make: (id, at, inside, own) => this.newFolk(id, at, { ...own, coins: 0, inside: { ...inside, out: at } }),
       shoot: (p, facing) => this.shoot(p, facing),
       reload: (p) => this.reload(p),
+      tell: (news) => this.news.push(news),
+    })
+    this.guards = new Guards({
+      grid: () => this.grid,
+      rnd,
+      now: this.now,
+      whereabouts: () => this.whereabouts(),
+      players: () => this.standing().filter((p) => !p.inside),
+      robots: () => this.horde.all,
+      make: (id, at, own) => this.newFolk(id, at, { ...own, coins: 0 }),
+      shoot: (p, facing, rise) => this.shoot(p, facing, undefined, rise),
       tell: (news) => this.news.push(news),
     })
     this.indoors = new Indoors(land, {
@@ -683,6 +700,7 @@ export class World {
     if (this.time < this.shutAskedAt) return
     this.shutAskedAt = this.time + SHUT_EVERY_S
     for (const p of this.everyone()) {
+      if (this.guards.all.has(p.id)) continue
       const isAmongCars = p.drives === null && p.under === null && !p.inside && [...this.traffic.all.values()].some((c) => Math.hypot(c.x - p.x, c.z - p.z) < SHUT_R)
       const ways = isAmongCars && this.waysBy(p)
       if (!ways || !isShutIn(p, ways)) {
@@ -830,11 +848,16 @@ export class World {
   private isAway = (p: Here) => p.isComing || this.time < p.rideUntil
   /** Those, and the ones out of their cars. */
   private everyone = () => [...this.standing(), ...this.ownPeople().filter((p) => !p.isDown)]
-  /** The world's own: those out of their cars, and those who work in the rooms. */
-  private ownPeople = () => [...this.folk.all.values(), ...this.staff.all.values()].map((o) => o.p)
+  /** The world's own: those out of their cars, those who work in the rooms, and those who keep the combat centre. */
+  private ownPeople = () => [...this.folk.all.values(), ...this.staff.all.values(), ...this.guards.all.values()].map((o) => o.p)
+  /** Within the fences of the alliance's combat centre, where people come to no harm by one another (allianceGuards.ts). */
+  private isKept = (p: Here) => !this.rules.isBuildable && !p.inside && isInBase(p.x, p.z)
+  /** There, and let be by the robots: whoever strikes or fires is not, for a while; those who keep it always are. */
+  private isSheltered = (p: Here) => this.isKept(p) && (this.guards.all.has(p.id) || this.time - p.swungAt > SHELTER_LOST_S)
   /** Where no player strikes another, only those who work there do, and are struck (staff.ts); null: anyone is, who is not in such a room. */
   private foesIn(by: string) {
     const p = this.someone(by)
+    if (p && this.isKept(p)) return []
     return p && this.indoors.planFor(p)?.isSafe ? this.staff.foesOf(p).filter((q) => !isProof(q.effects) && !isGuarded(q)) : null
   }
   /** What is seen in a room now, and what a shot there goes through. */
@@ -850,14 +873,14 @@ export class World {
   }
   /** Whether one is of the other's team: a car they drive knocks them over, and does them no harm. */
   private isOwnMate = (id: string, by: string | null) => !!by && by !== id && this.teams.isMate(by, id)
-  private someone = (id: string) => this.players.get(id) ?? (this.folk.all.get(id) ?? this.staff.all.get(id))?.p
+  private someone = (id: string) => this.players.get(id) ?? (this.folk.all.get(id) ?? this.staff.all.get(id) ?? this.guards.all.get(id))?.p
   ownOf = (p: Here): Own => ({ gender: p.gender ?? null, bag: p.bag, bombs: p.bombs, health: p.isDown ? 0 : Math.ceil(p.health), heldBy: p.heldBy, pack: p.pack, hand: p.hand, coins: p.coins, worn: p.worn, wornLeft: p.wornLeft, fellAt: p.fellAt ?? null, mark: p.mark ?? null, errand: p.errand ?? null, errandsTaken: p.errandsTaken, gave: p.gave, work: p.work, job: p.job ?? null, isLoaded: !!p.isLoaded, flat: p.flat ?? null, xp: p.xp, points: p.points, spans: p.spans ?? {}, powers: p.powers ?? {}, effects: Object.fromEntries(Object.entries(p.effects).map(([k, s]) => [k, s === null ? null : round(s)])) })
   /** What their mates are told of them. */
   private mateOf(p: Here): Mate {
     const { health, pack, hand, effects, spans, powers, worn, wornLeft, xp, points } = this.ownOf(p)
     return { id: p.id, health, pack: [pack[hand] ?? null], hand: 0, kg: round(loadOf(p)), effects, spans, powers, worn, wornLeft, xp, points }
   }
-  private preyOf = (p: Here): Prey => ({ id: p.id, x: p.x, y: p.y, z: p.z, isMoving: p.isMoving, isRunning: p.isRunning, livedS: p.life.s, isSpared: this.time < p.sparedUntil || isGuarded(p), isFolk: p.isFolk, ...(p.drives !== null && { car: this.traffic.all.get(p.drives) }) })
+  private preyOf = (p: Here): Prey => ({ id: p.id, x: p.x, y: p.y, z: p.z, isMoving: p.isMoving, isRunning: p.isRunning, livedS: p.life.s, isSpared: this.time < p.sparedUntil || isGuarded(p) || this.isSheltered(p), isFolk: p.isFolk, ...(p.drives !== null && { car: this.traffic.all.get(p.drives) }) })
   tabletInfo = (t: Live): TabletInfo => ({ id: t.id, x: t.x, y: t.y, z: t.z, owner: t.owner, isOn: t.isOn, gravity: t.gravity, speed: t.speed, body: t.body && { x: round(t.body.x), y: round(t.body.y), z: round(t.body.z), pieces: t.body.pieces } })
 
   /** Everything but the land, for a page just come: that it has by itself, and asks to see the squares that are changed. */
@@ -1444,7 +1467,7 @@ export class World {
     const car = aim && isFiniteAll(aim.along, aim.across, aim.high) && !p.inside ? this.traffic.all.get(aim.car) : undefined
     const room = p.inside && planOf(p.inside.place)
     const isAtRange = !!room && roomZoneAt(room, p.inside!.slot, p) === 'range'
-    const riseMost = isAtRange ? RISE_MOST : this.eyeOf(p) ? EYE_RISE_MOST : 0
+    const riseMost = isAtRange || p.isFolk ? RISE_MOST : this.eyeOf(p) ? EYE_RISE_MOST : 0
     const way = car ? wayToCar(p, car, aim!) : { facing, rise: isFiniteAll(rise) ? Math.max(-riseMost, Math.min(riseMost, rise!)) : 0 }
     facing = way.facing
     const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value, ...(isAtRange && { range: Math.max(RANGE_M, g.range) }) }, strayNow(p, p), way.rise, room ? this.sightOf(p.inside!.slot, room) : undefined)
@@ -1757,6 +1780,8 @@ export class World {
   }
   /** A robot is dead: what it is worth to whoever did it, with so much more experience, and what it had on it on the ground. */
   private slain(z: Robot, by: string | null, moreXp = 0) {
+    // (What the combat centre's guards kill leaves nothing: no one lives off them.)
+    if (by && this.guards.all.has(by)) return
     const p = by && this.players.get(by)
     if (p) {
       const day = this.today()
@@ -2042,8 +2067,8 @@ export class World {
   private ground = () => groundReader({ chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: (c) => this.scars.get(c) ?? this.land.pitsOf?.(c) ?? null, get: (x, y, z) => this.grid.get(x, y, z) })
   /** An explosion's pit and dust left on the ground, for good. */
   private scar(x: number, y: number, z: number, pit: Pit) {
-    // (A room's floor takes none.)
-    if (!isInside(x, y, z)) return
+    // (A room's floor takes none; nor does the combat centre's ground, which is kept.)
+    if (!isInside(x, y, z) || (!this.rules.isBuildable && isInBase(x, z, pit.r * PIT_CLEAR_K))) return
     const ground = this.ground()
     const squares = squaresOf(x, z, pit).filter((c) => {
       // (On top of a pit the land was made with.)
@@ -2089,6 +2114,8 @@ export class World {
     if (!this.scars.size) return
     const ground = groundReader({ chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: () => null, get: (x, y, z) => this.land.chunk(chunkOf(x, z))[inChunk(x, y, z)] })
     for (const [c, s] of this.scars) {
+      // (The combat centre's ground was put right: a pit from before runs out at its fences.)
+      if (!this.rules.isBuildable) soften(s, c, (x, z) => Math.min(1, farFromBase(x, z) / PIT_FADE_M))
       hold(s, c, ground)
       this.dirty.add(`scar:${c}`)
       this.dirty.add(`chunk:${c}`)
@@ -2109,7 +2136,7 @@ export class World {
         for (let j = Math.max(1, Math.floor(y - r)); j <= Math.floor(y + r); j++) {
           const cell = this.grid.get(i, j, k)
           const kind = kindOf(cell)
-          if (!kind) continue
+          if (!kind || (ground && isInBase(i + 0.5, k + 0.5, 1))) continue
           // (The ground gets a pit, below.)
           if (ground && j < (ground.at(i, k)?.length ?? 0)) continue
           const d = Math.hypot(i + 0.5 - x, j + 0.5 - y, k + 0.5 - z)
@@ -2128,7 +2155,7 @@ export class World {
     if (bomber && Object.keys(won).length) addTo(bomber.bag, won), this.ownNew(bomber)
     for (const p of this.everyone()) {
       // (In a car, what gets to them comes through it.)
-      if (p.drives !== null) continue
+      if (p.drives !== null || this.isKept(p)) continue
       const d = Math.hypot(p.x - x, p.y + 0.5 - y, p.z - z)
       if (d >= r + 1) continue
       const k = (o.force ?? 1) * (1 - d / (r + 1.2))
@@ -2655,6 +2682,7 @@ export class World {
     if (this.rules.hasCars) this.traffic.tick(dt, night), this.folk.tick(dt), this.freeShutIn()
     this.turnSwings(dt)
     this.staff.tick(dt)
+    if (!this.rules.isBuildable) this.guards.tick(dt)
     for (const p of this.ownPeople()) if (p.reload && !p.isDown) this.reloaded(p)
     this.pickUp()
     this.teams.tick()

@@ -25,12 +25,6 @@ const AIM_HELP = 0.14
 export const STRUCK_R = BODY_R + AIM_HELP
 const SHOT_RISE = 5
 
-/** Whether that point is inside what stands in its cell. */
-export function isSolid(grid: Sight, x: number, y: number, z: number) {
-  const h = heightOf(grid.get(Math.floor(x), Math.floor(y), Math.floor(z)))
-  return !!h && y < Math.floor(y) + h
-}
-
 /** What is so near whoever is looked at, or shot at, hides none of them (m): the step they stand behind. */
 const BEHIND = 0.4
 /** Cars and planes are looked for along a line so much of it at a time, and a plane so often (m). */
