@@ -25,7 +25,7 @@ import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
 import { loadMost, loadOf, overload } from '@/weat/stats'
-import { BAR, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
+import { BAR, BETTER, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL, WORSE } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -557,22 +557,20 @@ export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape
   )
 }
 
-/** What is no good of all an affix does. */
-const WORSE = 'text-destructive'
 /** How much affixes add, or take off, after what they do it to. */
-const Gain = ({ gain, isWorse }: Pick<Told, 'gain' | 'isWorse'>) => gain && <> <span className={cn('whitespace-nowrap', isWorse && WORSE)}>({gain})</span></>
+const Gain = ({ gain, isWorse }: Pick<Told, 'gain' | 'isWorse'>) => gain && <> <span className={cn('whitespace-nowrap', isWorse ? WORSE : BETTER)}>({gain})</span></>
 /** A number, with what is told of it: its sign, its bounds, its unit. */
 const NUMBER = /([+−]?\d[\d.~]*(?:%|°|\u00a0(?:秒|kg|分钟))?)/
 
 type OfAffix = { id: AffixId; by?: number; stack?: Stack }
 /** An affix's name, in the colour of how good it is (`by`: none told, in none). */
 export const AffixName = ({ id, by }: Omit<OfAffix, 'stack'>) => <span className={cn('font-medium whitespace-nowrap', by !== undefined && QUALITY_TEXT[affixQuality({ id, by })])}>{affixName(id)}</span>
-/** All one does, one thing after another, the numbers alone in full colour (the user's choice, 2026-12-23), or in red where it is for the worse; and, of a thing that has it (`stack`), how much each comes to. */
+/** All one does, one thing after another, the numbers alone in a colour, green, or red where it is for the worse (the user's choice, 2026-12-23); and, of a thing that has it (`stack`), how much each comes to. */
 export const AffixDoes = ({ id, by, stack, className = 'flex-wrap gap-x-3' }: OfAffix & { className?: string }) => (
   <span className={cn('flex tabular-nums', className)}>
     {toldOf(id, by, stack).map(({ text, gain, isWorse }) => (
       <span key={text} className="break-keep">
-        {text.split(NUMBER).map((part, i) => part && <span key={i} className={cn(i % 2 ? 'whitespace-nowrap' : 'text-muted-foreground', i % 2 && isWorse && WORSE)}>{part}</span>)}
+        {text.split(NUMBER).map((part, i) => part && <span key={i} className={cn(i % 2 ? ['whitespace-nowrap', isWorse ? WORSE : BETTER] : 'text-muted-foreground')}>{part}</span>)}
         <Gain gain={gain} isWorse={isWorse} />
       </span>
     ))}

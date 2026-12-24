@@ -18,7 +18,7 @@ import type { Mate, Own, Sheet } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { REST_GAIN, RUN_COST, type Stamina, WALK_COST } from '@/weat/stamina'
 import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, stepEffort, straying, swinging } from '@/weat/stats'
-import { BAR, BODY, NAME, NOTE, PANEL } from '@/weat/style'
+import { BAR, BETTER, BODY, NAME, NOTE, PANEL, WORSE } from '@/weat/style'
 import { RUN_K, WALK_V } from '@/weat/walk'
 
 // The player themselves, or one of their team, on the screen: the figure in what it wears, and every number that goes for them now, each with
@@ -32,7 +32,7 @@ const shareText = (share: number) => `${+(Math.abs(share) * 100).toFixed(1)}%`
 const signed = (v: number, text: string) => `${v > 0 ? '+' : '−'}${text}`
 const shares = (parts: readonly Part[]): FactRow[] => parts.map(([name, by]) => [name, signed(by, shareText(by))])
 /** Better or worse than of itself. */
-const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')
+const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? BETTER : WORSE)
 
 /** (What one carries always slows one a little: only a pace under this is told as a bad one.) */
 const SLOW = 0.9

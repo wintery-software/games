@@ -26,6 +26,10 @@ export const LABEL = `rounded-lg ${GROUND} px-2 py-1 text-[13px] leading-4 font-
 /** One of the LABELs in the corner at the top left: smaller held sideways, to fit the column. */
 export const CORNER = 'landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-phone:text-[11px] landscape-phone:leading-4'
 
+/** A number that something makes better, or worse. */
+export const BETTER = 'text-emerald-600 dark:text-emerald-400'
+export const WORSE = 'text-destructive'
+
 export const MARK = 'rounded-xs'
 /** A bar: what it runs in, and what of it is full (its colour is its own). */
 export const BAR = `overflow-hidden ${MARK} bg-foreground/15`
