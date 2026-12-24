@@ -184,7 +184,7 @@ export const COMBAT: readonly GameFunction[] = [
         const g: Gun = GUNS[GUN_KINDS[gun]]
         return [{ name: '后坐力', unit: '焦耳', value: g.recoil }, { name: '画面震动幅度', ...share, value: shakeOf(g) }, { name: '枪口上扬力度', unit: '倍', value: climbOf(g) }]
       },
-      curve: ({ gun }) => ({ name: '单发射击后的画面震动', x: { name: '时间', unit: '秒', from: 0, to: 0.6 }, y: { name: '占画面高度', ...share }, lines: () => [{ name: '画面位移', of: (s) => shakeOf(GUNS[GUN_KINDS[gun]]) * thrownAfter(s) }] }),
+      curve: ({ gun }) => ({ name: '单发射击后的画面震动', x: { name: '时间', unit: '秒', from: 0, to: 0.6 }, y: { name: '占画面高度', ...share }, lines: () => [{ name: '画面位移', of: (s) => Math.abs(shakeOf(GUNS[GUN_KINDS[gun]]) * thrownAfter(s)) }] }),
     },
   },
   {
