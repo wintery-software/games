@@ -28,6 +28,7 @@ export default {
   },
   /** Round the world as it is played. */
   hud: {
+    menu: '菜单',
     meters: { car: '车况', fuel: '油量', now: '当前' },
     reloading: '装填',
     /** Before a zombie's level, or a zone's on the map; a space after it. */

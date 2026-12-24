@@ -70,6 +70,7 @@ export default {
     spoiled: 'Spoiled',
   },
   affixDoes: {
+    showsAim: 'Shows line of fire',
     changes: '{stat} <v>{by}</v>',
     strong: '<v>+{n}</v> damage for <v>{minutes} min</v>',
     tough: '<v>+{n}</v> damage resist for <v>{minutes} min</v>',

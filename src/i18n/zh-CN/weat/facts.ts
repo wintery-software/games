@@ -78,6 +78,7 @@ export default {
   },
   /** What an affix (affixes.ts) does: a weapon's to one of its numbers; and each of a dish's. */
   affixDoes: {
+    showsAim: '显示弹道',
     changes: '{stat} <v>{by}</v>',
     strong: '伤害 <v>+{n}</v>，<v>{minutes} 分钟</v>',
     tough: '伤害减免 <v>+{n}</v>，<v>{minutes} 分钟</v>',

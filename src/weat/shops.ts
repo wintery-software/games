@@ -34,7 +34,7 @@ export function shelfOf(kind: GearKind): Shelf {
 }
 
 /** What each costs in coins, at the aid station. (What brings them in: errands.ts, and what is sold here.) What has no price is not sold. */
-const PRICES: Partial<Record<GearKind, number>> = {
+export const PRICES: Partial<Record<GearKind, number>> = {
   water: 6, soda: 7, sportsDrink: 14, orangeJuice: 14, coldBrew: 16,
   energyBar: 8, chips: 6, cookies: 9, chocolate: 10, jerky: 14, bread: 12, sandwich: 20, cereal: 14, peanutButter: 20, cannedBeans: 18, soupCan: 20, tunaCan: 18, rice: 10, pasta: 9,
   apple: 6, banana: 6, orange: 7, lettuce: 5, tomato: 5, potato: 4, onion: 4,
@@ -92,13 +92,17 @@ export const soldNow = (sold: Sold | undefined, now: number): Sold => (sold?.tru
 const lotOf = (shop: Shop, good: GearKind) => [...`${shop.id}/${good}`].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7)
 /** How good all are of a thing that a truck brought a shop. */
 export const qualityOf = (shop: Shop, good: GearKind, truck: number): Quality => (isGraded(good) ? rollQuality(SHOP_LUCK, () => hash(lotOf(shop, good) + 2, truck)) : 0)
+/** How often a truck brings none of a thing. */
+export function lackOf(good: GearKind) {
+  const price = PRICES[good] ?? 0
+  return LACKS[good] ?? (price > RAREST ? RAREST_LACK : price > RARE ? RARE_LACK : LACK[0] + (LACK[1] - LACK[0]) * Math.min(1, price / DEAR))
+}
 /** How many of a thing a truck brought a shop. */
 export function broughtTo(shop: Shop, good: GearKind, truck: number) {
   const price = PRICES[good]
   if (price === undefined || !TRADE[shop.kind].sells(good)) return 0
   const lot = lotOf(shop, good)
-  const lack = LACKS[good] ?? (price > RAREST ? RAREST_LACK : price > RARE ? RARE_LACK : LACK[0] + (LACK[1] - LACK[0]) * Math.min(1, price / DEAR))
-  if (hash(lot, truck) < lack) return 0
+  if (hash(lot, truck) < lackOf(good)) return 0
   const most = Math.min(LOT_MAX, (LOT_WORTH / price / PRICE_TIMES[qualityOf(shop, good, truck)]) * TRADE[shop.kind].plenty)
   return Math.max(1, Math.round(most * (0.4 + 0.6 * hash(lot + 1, truck))))
 }

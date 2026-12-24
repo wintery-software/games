@@ -117,7 +117,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
             )
           })}
         </div>
-        <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-72 landscape-phone:gap-2">
+        <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-76 landscape-phone:gap-2">
           <span className={NAME}>
             <GearName stack={{ kind, q: quality }} />
             {boxText(kind)}

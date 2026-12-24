@@ -74,7 +74,12 @@ export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
 /** Weapons, guns and food are of one quality or another (quality.ts); water is water. */
 export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food'].includes(gearOf(kind).is) && kind !== 'water'
 const gradedAll = new Map<string, Gear>()
-const affixedAll = new WeakMap<readonly Affix[], Gear>()
+let affixedAll = new WeakMap<readonly Affix[], Gear>()
+/** What a thing is of itself has been edited (gunEdits.ts): what it comes to is made anew. */
+export function forgetGear() {
+  gradedAll.clear()
+  affixedAll = new WeakMap()
+}
 /** Some of a thing as it is, by its quality and its affixes: all it does. */
 export function gearIn({ kind, q, affixes }: Pick<Stack, 'kind' | 'q' | 'affixes'>): Gear {
   if (!affixes?.length) return gradedIn(kind, q)

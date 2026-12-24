@@ -22,6 +22,7 @@ export default {
     byCode: 'Machines are built by their code',
   },
   hud: {
+    menu: 'Menu',
     meters: { car: 'Condition', fuel: 'Fuel', now: 'Current' },
     reloading: 'Reloading',
     level: 'Level ',

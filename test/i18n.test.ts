@@ -65,7 +65,7 @@ test("a player's language is the first of the browser's that there is", () => {
 /** The parts every game shows that are in every language. */
 const SHARED = ['DialogHead', 'GameBase', 'NewVersion', 'Pad', 'PanesDialog', 'RefreshPage', 'Rename', 'ReportProblem', 'SettingsPanel', 'SettingsRows', 'SignIn', 'TextEntry', 'accountForm', 'share', 'status'].map((f) => `src/components/${f}`)
 /** For those who make the game, not players: in Chinese only. */
-const TOOLS = ['src/components/WeatDev.tsx', 'src/components/WeatAdmin.tsx', 'src/weat/tuning.ts']
+const TOOLS = ['src/components/WeatDev.tsx', ...globSync('src/components/WeatAdmin*.tsx'), 'src/weat/gunEdits.ts', 'src/weat/tuning.ts']
 /** What is built, and the code that builds it: in Chinese only for as long as none of it is in the game (src/weat/day.ts, `RULES`). */
 const BUILDING = ['hotbar', 'kinds', 'machine', 'sandbox', 'script', 'stoneWords'].map((f) => `src/weat/${f}.ts`)
 /** Not yet in every language: a file goes from here once it is, and none is added. */
