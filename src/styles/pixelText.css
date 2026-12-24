@@ -99,6 +99,17 @@
     font-family: var(--key-font);
     font-size: var(--key-size);
   }
+  /* (The same on a phone held upright alone, where kana and hangul are short of room too.) */
+  @media (width < 40rem) {
+    &.max-sm\:pixel-narrow:not(:lang(zh, ja, ko)) {
+      font-family: var(--key-font);
+      font-size: var(--key-size);
+    }
+    &.max-sm\:pixel-narrow:lang(ja, ko) {
+      font-family: var(--note-font);
+      font-size: var(--note-size);
+    }
+  }
 }
 /* The dev panel, in the page's own letters. */
 :root.weat .shadcn {

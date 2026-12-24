@@ -80,47 +80,77 @@ function keepSizes(root: HTMLElement, onChange: () => void) {
 
 /** What lies elsewhere at every moment (`data-moving`), and is put on whole pixels as it is moved; and what has letters of its own. */
 const LEFT_OUT = '[data-moving], .weat .shadcn, svg, script, style'
-/** What comes is laid out, and where it is to be, after so long (ms); what is still in motion, after no longer than so. */
+/** What comes is laid out, and where it is to be, after so long (ms); the page is all looked at again so long after a change in it, at most so often. */
 const SETTLED_MS = 60
-const MOVING_MS = 500
-const PAGE_CHANGED_MS = 200
+const CHANGED_MS = 1000
+const RESIZED_MS = 200
+const TITLE = '[data-slot=dialog-title]'
+
+/** What moves what is in it, while it runs. */
+const MOVES = ['transform', 'translate', 'scale', 'rotate', 'left', 'right', 'width']
+const isMoving = (animation: Animation) =>
+  animation.playState === 'running' &&
+  (animation instanceof CSSTransition ? MOVES.includes(animation.transitionProperty) : (animation.effect as KeyframeEffect | null)?.getKeyframes().some((frame) => MOVES.some((name) => name in frame)))
+
+/** When the page has nothing better to do. (Safari cannot say.) */
+const whenIdle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: CHANGED_MS }) : setTimeout(f))
 
 /**
  * Keeps the page's text on whole pixels of the screen, across (the browser itself does so down the page): what is in the
  * middle of its place, or shares it out, may begin at a part of one, and every upright stroke is then blurred at both its
- * sides. The letters being whole pixels wide, a text that changes stays where it was put; so only what comes to the page is
- * looked at, once, and all of it when the page's size changes. A dialog's title is made smaller, where it has no room.
+ * sides. What comes to the page is looked at as it comes; all of it a while after anything changed, as a text of another
+ * width moves those beside it. What is in motion waits until it has come to rest. A dialog's title is made smaller, where
+ * it or its dialog has no room.
  */
 function keepOnPixels(root: HTMLElement) {
   const shifts = new WeakMap<Element, number>()
   const fit = (title: HTMLElement) => {
     title.removeAttribute('data-long')
-    if (title.scrollWidth > title.clientWidth + 1) title.setAttribute('data-long', '')
+    const around = title.closest('[data-window], [role=dialog], [role=alertdialog]')
+    if (title.scrollWidth > title.clientWidth + 1 || (around && around.scrollWidth > around.clientWidth + 1)) title.setAttribute('data-long', '')
   }
   const settle = (parts: readonly HTMLElement[]) => {
-    for (const part of parts) for (const title of [...(part.matches('[data-slot=dialog-title]') ? [part] : []), ...part.querySelectorAll<HTMLElement>('[data-slot=dialog-title]')]) fit(title)
+    const moving = new Map<Element, Animation>()
+    for (const animation of document.getAnimations()) {
+      const target = (animation.effect as KeyframeEffect | null)?.target
+      if (target && !target.closest(LEFT_OUT) && isMoving(animation)) moving.set(target, animation)
+    }
+    const waited = new Set<Element>()
     // All is measured first, and only then moved: the page is laid out once.
-    const moved = new Map<Element, number>()
+    const lefts = new Map<HTMLElement, { left: number; depth: number }>()
     const range = document.createRange()
-    // (One part may lie in another.)
-    const seen = new Set<Element>()
     for (const part of parts) {
-      if (part.closest(LEFT_OUT)) continue
       const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT)
       for (let text = texts.nextNode() as Text | null; text; text = texts.nextNode() as Text | null) {
         const e = text.parentElement!
-        if (seen.has(e) || !text.data.trim() || e.closest(LEFT_OUT)) continue
-        seen.add(e)
+        // (One part may lie in another.)
+        if (lefts.has(e) || !text.data.trim() || e.closest(LEFT_OUT)) continue
+        let depth = 0
+        let mover: Element | null = null
+        for (let up: Element | null = e; up; up = up.parentElement, depth++) if (moving.has(up)) mover = up
+        if (mover) {
+          waited.add(mover)
+          continue
+        }
         range.selectNodeContents(text)
         const box = range.getClientRects()[0]
-        if (!box?.width) continue
-        const was = shifts.get(e) ?? 0
-        let x = box.left - was
-        for (let up = e.parentElement; up; up = up.parentElement) x += moved.get(up) ?? 0
-        const by = wholePixel(x) - x
-        const now = Math.abs(by * devicePixelRatio) < 0.05 ? 0 : by
-        if (now !== was) moved.set(e, now - was), shifts.set(e, now)
+        if (box?.width) lefts.set(e, { left: box.left, depth })
       }
+    }
+    for (const mover of waited) {
+      const animation = moving.get(mover)!
+      // (One without an end never comes to rest.)
+      if (animation.effect!.getComputedTiming().endTime !== Infinity) void animation.finished.catch(() => null).then(() => mover.isConnected && add(mover as HTMLElement))
+    }
+    // From the outermost in: what is moved takes along what is in it.
+    const moved = new Map<Element, number>()
+    for (const [e, { left }] of [...lefts].sort(([, a], [, b]) => a.depth - b.depth)) {
+      const was = shifts.get(e) ?? 0
+      let x = left - was
+      for (let up = e.parentElement; up; up = up.parentElement) x += moved.get(up) ?? 0
+      const by = wholePixel(x) - x
+      const now = Math.abs(by * devicePixelRatio) < 0.05 ? 0 : by
+      if (Math.abs(now - was) > 0.001) moved.set(e, now - was), shifts.set(e, now)
     }
     const styles = [...moved.keys()].map((e) => {
       const { display, position, translate, left } = getComputedStyle(e)
@@ -137,33 +167,36 @@ function keepOnPixels(root: HTMLElement) {
     }
   }
 
+  let isStopped = false
   let come = new Set<HTMLElement>()
-  let timer: ReturnType<typeof setTimeout> | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
   const look = () => {
-    timer = null
-    const parts = [...come].filter((e) => e.isConnected)
+    timer = undefined
+    const parts = [...come].filter((e) => e.isConnected && !e.closest(LEFT_OUT))
     come = new Set()
-    const still: HTMLElement[] = []
-    for (const part of parts) {
-      const motions = part.getAnimations({ subtree: true })
-      if (!motions.length) still.push(part)
-      else void Promise.race([Promise.allSettled(motions.map((m) => m.finished)), new Promise((r) => setTimeout(r, MOVING_MS))]).then(() => part.isConnected && settle([part]))
-    }
-    if (still.length) settle(still)
+    for (const title of new Set(parts.flatMap((part) => [...(part.matches(TITLE) ? [part] : []), ...part.querySelectorAll<HTMLElement>(TITLE)]))) fit(title)
+    if (parts.length) settle(parts)
   }
   const add = (e: HTMLElement) => {
+    if (isStopped) return
     come.add(e)
     timer ??= setTimeout(look, SETTLED_MS)
   }
+  let changed: ReturnType<typeof setTimeout> | undefined
+  const change = () => {
+    changed ??= setTimeout(() => whenIdle(() => ((changed = undefined), isStopped || settle([root]))), CHANGED_MS)
+  }
   const seen = new MutationObserver((changes) => {
     for (const { type, target, addedNodes } of changes) {
+      const at = target instanceof HTMLElement ? target : target.parentElement
+      if (!at || at.closest(LEFT_OUT)) continue
+      change()
       if (type === 'characterData') {
-        const title = target.parentElement?.closest<HTMLElement>('[data-slot=dialog-title]')
+        const title = at.closest<HTMLElement>(TITLE)
         if (title) add(title)
         continue
       }
-      if (!addedNodes.length || (target as Element).closest(LEFT_OUT)) continue
-      for (const node of addedNodes) node instanceof HTMLElement ? add(node) : node instanceof Text && add(target as HTMLElement)
+      for (const node of addedNodes) node instanceof HTMLElement ? add(node) : node instanceof Text && add(at)
     }
   })
   seen.observe(root, { childList: true, characterData: true, subtree: true })
@@ -171,17 +204,17 @@ function keepOnPixels(root: HTMLElement) {
   let resized: ReturnType<typeof setTimeout> | undefined
   const all = () => {
     clearTimeout(resized)
-    resized = setTimeout(() => add(root), PAGE_CHANGED_MS)
+    resized = setTimeout(() => add(root), RESIZED_MS)
   }
   addEventListener('resize', all)
   add(root)
   return {
     all,
     stop: () => {
+      isStopped = true
       seen.disconnect()
       removeEventListener('resize', all)
-      clearTimeout(resized)
-      if (timer) clearTimeout(timer)
+      for (const waiting of [resized, timer, changed]) clearTimeout(waiting)
     },
   }
 }

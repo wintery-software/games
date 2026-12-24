@@ -485,7 +485,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
         <span className={cn(NOTE, 'whitespace-nowrap')}>
           {t.rich('weat.pack.load', { load: <Load own={own} />, w: (inside: ReactNode) => <span className="max-sm:[&:not(:lang(zh))]:sr-only">{inside}</span> })}
         </span>
-        <GlassButton size="md" className="relative" onClick={onPlayer}>
+        <GlassButton size="md" className="max-sm:pixel-narrow relative max-sm:px-3" onClick={onPlayer}>
           {t('weat.player.title')}
           <FreePoints own={own} />
         </GlassButton>
