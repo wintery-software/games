@@ -58,7 +58,7 @@ function Word() {
   )
 }
 
-/** A life ended: how, and what it came to. (The survival guide's lines are on the loading screen after it: the user's wish, 2026-12-24.) Once the fall is over, straight over the picture of it, which leaves the room (`closeUp` in play.ts): below the one who fell, or, on a phone held sideways, to their right. */
+/** A life ended: how, and what it came to. (The survival guide's lines are on the loading screen after it: the user's wish, 2026-12-24.) Once the fall is over, straight over the place as it is now, which leaves the room (`closeUp` in play.ts): below the one who fell, or, on a phone held sideways, to their right. */
 export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen: Fallen; isRising: boolean; onRise: () => void }) {
   const [isReady, setIsReady] = useState(false)
   useEffect(() => {
