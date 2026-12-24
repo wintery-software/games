@@ -14,7 +14,7 @@ import { type Food, gearOf, isSwallowed, newStack, type GearKind, type Pack, PAC
 import { type GunKind, MUZZLE_V } from './guns'
 import { Grid, HEIGHT } from './grid'
 import { MUZZLE_H } from './shot'
-import { doingsOf } from './doings'
+import { doingsOf, type Doing } from './doings'
 import type { Land } from './land'
 import { NORTH_TURN } from './map'
 import { swingingOf } from './motion'
@@ -23,7 +23,7 @@ import type { Timed } from './ring'
 import { FIRST_WAY } from './turning'
 import { FLOOR_Y, originOf } from './rooms'
 import { HOME } from './rooms/home'
-import { doingName, thingName } from './say'
+import { thingName } from './say'
 import { solidsOf } from './solids'
 import { type CarModel, type PersonModel, Stage, type RobotModel } from './stage'
 import { GRAVITY, WALK } from './walk'
@@ -73,8 +73,8 @@ export type LessonShown = {
   picked: readonly number[]
   /** The place of the pack whose thing is dragged. */
   dragged: number | null
-  /** The thing of the room that is lit: its name and where it is on the picture (px), its middle and its top; and, its menu open, what there is to do with it. */
-  thing: { name: string; x: number; y: number; top: number; doings: readonly string[] | null } | null
+  /** The thing of the room that is lit: its name and where it is on the picture (px), its middle and its top; what there is to do with it; and whether its menu is open. */
+  thing: { name: string; x: number; y: number; top: number; doings: readonly Doing[]; isOpen: boolean } | null
   /** The gun is being filled, or was: where the ring of it is on the picture (px), its middle. */
   fill: (Timed & { x: number; y: number }) | null
   /** What is being eaten or put to use. */
@@ -244,7 +244,7 @@ export class LessonPlay {
     while (this.to) yield 0
     this.me.facing = Math.atan2(car!.x - this.me.x, car!.z - this.me.z)
     const { x, y, z, high } = partPlace(car!, 'seat')
-    this.show({ thing: { name: t('weat.thing.car'), ...stage.toPage(x, y + high * 0.7, z), top: stage.toPage(x, y + high + 0.15, z).y, doings: null } })
+    this.show({ thing: { name: t('weat.thing.car'), ...stage.toPage(x, y + high * 0.7, z), top: stage.toPage(x, y + high + 0.15, z).y, doings: doingsOf({ does: 'drive' }), isOpen: false } })
   }
   /** Into the car, or out of it. */
   sit(isIn: boolean) {
@@ -294,7 +294,7 @@ export class LessonPlay {
     this.stage.outlineThing(id)
     const thing = HOME.fixtures.find((f) => f.id === id)
     const at = id && this.stage.thingOnPage(id)
-    this.show({ thing: thing && at ? { name: thingName(thing), ...at, doings: isOpen ? doingsOf(thing, HOME).map((d) => doingName(d)) : null } : null })
+    this.show({ thing: thing && at ? { name: thingName(thing), ...at, doings: doingsOf(thing, HOME), isOpen } : null })
   }
   jump() {
     if (this.me.y <= this.me.floor) this.me.vy = WALK.jumpV

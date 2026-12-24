@@ -22,7 +22,7 @@ import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Ma
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
-import { doingsOf, type Doing } from './doings'
+import { doingsOf, offeredOf, type Doing } from './doings'
 import { giverOf, isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
@@ -88,10 +88,10 @@ import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
 import { sightIn } from './sight'
 import { SwingDoors } from './swing'
-import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type RobotModel } from './stage'
+import { FARTHEST, NEAREST, shadowsOf, Stage, type CarModel, type MachineModel, type PersonModel, type RobotModel } from './stage'
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
-import { GROUND, KEY, LABEL } from './style'
+import { GROUND, KEY, LABEL, NO_OFFER, OFFER, REACH } from './style'
 import { rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
@@ -101,7 +101,7 @@ import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { DRAG_RAD, FIRST_WAY } from './turning'
-import { causeText, folkName, gearName, hoursAtDoor, namePartsOf, thingName } from './say'
+import { causeText, doingNames, folkName, gearName, hoursAtDoor, namePartsOf, thingName } from './say'
 import { SHOPS } from './shops'
 import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
@@ -605,10 +605,12 @@ export class Play {
   private used: { thing: Fixture; pointed: Fixture | null } | null = null
   private lit: Fixture | null = null
   private litName: HTMLElement | null = null
+  /** What there is to do with it, after its name; and what that says. */
+  private litOffer: HTMLElement | null = null
+  private litSays = ''
   /** Which shops are shut, as their doors are lit; and when that was last looked at (the earth's ms). */
   private doorsNow = ''
   private shopsAt = 0
-  private litKey: HTMLElement | null = null
   private menu: Fixture | null = null
   /** What stands on the page at a thing in the room, and where it was put last (px). */
   private pins = new Map<HTMLElement, { thing: string; x: number; y: number }>()
@@ -763,6 +765,8 @@ export class Play {
   private claimAt: Fixture | null = null
   /** Whether a window has this key for itself now. */
   isKeyTaken: (code: string) => boolean = () => false
+  /** The window of the thing they put to use is open (`opened`): F shuts it. */
+  isAtWindow = false
   /** The bath they are in: how far from where they stand they are drawn (units), and how fast they go there. */
   private bath: { id: string; bathing: Bathing; x: number; z: number; went: { x: number; z: number } } | null = null
   /** A code stone too far off to open, or a thing in the room something is to be done with: walked to first. */
@@ -1878,9 +1882,9 @@ export class Play {
     this.pointed = hover && this.isPointing && !this.drag ? this.pick(hover.x, hover.y) : null
     const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
     this.setLit(this.bath || this.isAway || this.isLying ? null : (this.menu ?? errand ?? this.pointed ?? (this.resting ? null : this.near)))
+    this.sayOffer()
     const at = this.lit && this.thingOnPage(this.lit.id)
     if (at && this.litName) this.putWord(this.litName, at.x, at.top - NAME_OVER_PX)
-    if (this.litKey) this.litKey.hidden = this.lit !== this.near || !!this.menu || this.isKeyTaken('KeyF')
     if (this.wayOut && this.lit?.does === 'leave') this.wayOut.style.visibility = 'hidden'
     for (const [e, pin] of this.pins) this.putPin(e, pin)
     this.tellWay()
@@ -1934,15 +1938,31 @@ export class Play {
     this.lit = lit
     this.stage.outlineThing(lit?.id ?? null)
     this.litName?.remove()
-    this.litName = this.litKey = null
+    this.litName = this.litOffer = null
+    this.litSays = ''
     if (!lit?.name && !lit?.place) return
-    this.litName = this.word(LABEL, thingName(lit))
+    this.litName = this.word(PRESSED_LABEL, thingName(lit))
+    // (On a touch screen it is pressed itself, and not the world under it.)
+    this.litName.onpointerdown = (e) => e.stopPropagation()
+    this.litName.onclick = () => this.menu || this.useThing(lit)
+    this.litName.append((this.litOffer = document.createElement('span')))
     const hours = lit.does === 'enter' ? hoursAtDoor(lit.place, this.earthNow) : null
-    this.litKey = document.createElement('kbd')
-    this.litKey.className = KEY_OF_NAME
-    this.litKey.textContent = 'F'
-    this.litName.append(this.litKey)
     if (hours) this.litName.append(Object.assign(document.createElement('div'), { className: 'text-[12px] font-normal text-muted-foreground', textContent: hours }))
+  }
+  /** After the name of the thing that is lit, what there is to do with it, as its menu has it, and the key that does it: not while that menu or its window is open, or the key is another window's. */
+  private sayOffer() {
+    const { lit, litOffer } = this
+    if (!lit || !litOffer) return
+    const isElsewhere = !!this.menu || (this.isAtWindow && this.opened?.id === lit.id) || this.isKeyTaken('KeyF')
+    const offered = isElsewhere ? [] : offeredOf(this.doingsWith(lit))
+    const canDo = offered.length > 0 && !offered[0].isOff
+    const isKeyed = canDo && lit === this.near
+    const says = `${doingNames(offered)}|${canDo}|${isKeyed}`
+    if (says === this.litSays) return
+    this.litSays = says
+    litOffer.className = canDo ? OFFER : NO_OFFER
+    litOffer.hidden = !offered.length
+    litOffer.replaceChildren(doingNames(offered), ...(isKeyed ? [Object.assign(document.createElement('kbd'), { className: KEY_OF_NAME, textContent: 'F' })] : []))
   }
   /** The lit ways in, as they are now: one into a shop that is shut is dark. */
   private lightDoors() {
@@ -2026,17 +2046,33 @@ export class Play {
   /** What there is to do with a thing. */
   doingsWith(thing: Fixture): readonly Doing[] {
     if (this.resting?.thing.id === thing.id) return [GET_UP[this.resting.how]]
-    return doingsOf(thing, this.room?.plan, this.own)
+    // (Already being searched.)
+    if (isGoing(this.timed) && this.timed.thing === thing.id) return []
+    return doingsOf(thing, this.room?.plan, this.own, this.isShut(thing))
   }
-  /** The thing at hand put to use: what there is to do with it done, or its menu opened; with its menu open, the first of it. */
+  /** Whether nothing is to be had of it now: a box they found empty, not yet full again; or a door that is shut. */
+  private isShut({ id, does, place }: Fixture) {
+    if (does === 'enter') return !isOpenAt(place!, this.earthNow)
+    const shows = does === 'search' ? (this.shows[id] as SearchShown | undefined) : undefined
+    return !!shows && 'until' in shows && this.earthNow < shows.until!
+  }
+  /** The thing at hand put to use; or they get out of the car. */
   useNear() {
     if (this.wheel) return this.getOut()
     const thing = this.menu ?? this.resting?.thing ?? this.near
-    if (!thing || this.fallen || this.isFloored || this.isAway) return
+    if (thing) this.useThing(thing)
+  }
+  /** What its name offers is done, or, of several, picked from its menu; with its menu open, the first of it. */
+  private useThing(thing: Fixture) {
+    if (this.fallen || this.isFloored || this.isAway) return
     const doings = this.doingsWith(thing)
+    if (!doings.length) return
+    if (this.menu) return this.do(thing, doings[0])
+    const [first, ...more] = offeredOf(doings)
+    if (first.isOff && !first.price) return
     // (What is paid for is seen before it is taken.)
-    if (this.menu || (doings.length === 1 && !doings[0].isOff && !doings[0].price)) this.do(thing, doings[0])
-    else this.setMenu(thing)
+    if (more.length || first.price) this.setMenu(thing)
+    else this.do(thing, first)
   }
   /** The menu that is open: of what there is to do, that at its place `i`. Whether there was one open. */
   pickDoing(i: number) {
@@ -2244,7 +2280,7 @@ export class Play {
   }
   private pressThing({ x, y, isTouch }: { x: number; y: number; isTouch: boolean }) {
     const thing = this.fallen || this.isAway ? null : this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
-    if (thing?.does === 'enter' || thing?.does === 'leave') return this.do(thing, this.doingsWith(thing)[0])
+    if (thing?.does === 'enter' || thing?.does === 'leave') return this.useThing(thing)
     this.setMenu(thing ?? (!this.room && !this.fallen && !this.menu && this.isOnCar(x, y) ? this.near : null))
   }
   /** What is at hand: in the room; or out on the land a door, a car no one is in, or a wreck's trunk. */
@@ -3171,12 +3207,13 @@ export class Play {
   }
   /** (All of one's home is seen, though it be from farther off.) */
   private get leastZoom() {
-    return this.room?.plan.isPrivate ? Math.min(ZOOM_MIN, this.stage.zoomOf(this.room.plan, this.clear)) : ZOOM_MIN
+    const least = this.stage.zoomSeeing(FARTHEST)
+    return this.room?.plan.isPrivate ? Math.min(least, this.stage.zoomOf(this.room.plan, this.clear)) : least
   }
   private zoomTo(zoom: number) {
     // (Fallen, the camera is not theirs.)
     if (this.fallen) return
-    this.zoom = Math.max(this.leastZoom, Math.min(ZOOM_MAX, zoom))
+    this.zoom = Math.max(this.leastZoom, Math.min(this.stage.zoomSeeing(NEAREST), zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
   /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
@@ -4962,6 +4999,7 @@ const MATE = '!text-channel-team'
 const OUTLINE_R = 10
 const CAR_OUTLINE_R = 20
 const DARK_DAY = 0.3
+const PRESSED_LABEL = `${LABEL} ${REACH} pointer-events-auto group-data-keyed/words:pointer-events-none`
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--harm-edge)]'
