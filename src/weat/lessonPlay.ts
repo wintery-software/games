@@ -231,7 +231,7 @@ export class LessonPlay {
     const car: Car = { id: 0, look, ...at, y: this.grid.floorUnder(at.x, at.z, HEIGHT), facing, tilt: 0, v: 0, steer: 0, harm: { ...unharmed(), driver: 'out' }, model: this.stage.car(look), wheel: NO_HANDS, way: null, isIn: false }
     this.car = car
     this.stage.harmCar(car.model, look, car.id, car.harm)
-    this.stage.putCar(car.model, car, false)
+    this.stage.putCar(car.model, car, { v: 0 }, 0)
   }
   /** Beside its driver's door. */
   private get door() {
@@ -543,7 +543,7 @@ export class LessonPlay {
     const by = car.way && this.across(car.way)
     const wheel = by ? { ...stickWheel(car, by.x, by.z, Math.hypot(by.x, by.z)), isBraking: false } : car.wheel
     if (dt) drive(car, car.look, wheel, 1, dt, this.grid, [])
-    this.stage.putCar(car.model, car, Math.abs(car.v) > 0.3 && (wheel.isBraking || wheel.gas * car.v < 0), car.steer)
+    this.stage.putCar(car.model, car, car, dt)
     Object.assign(this.me, { x: car.x, y: car.y, z: car.z, floor: car.y })
     const k = 1 - Math.exp(-dt * FOLLOW_K)
     this.gone.x += (car.x - this.home.x - this.gone.x) * k

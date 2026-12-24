@@ -340,7 +340,7 @@ export class OpeningScene {
     for (const a of this.actors) a.turn(stage, s, dt, floor)
     if (this.car) {
       const x = CAR.x + Math.max(0, s - CAR.from) * CAR.v
-      stage.putCar(this.car, { x, y: this.groundAt(x, CAR.z), z: CAR.z, facing: EAST, tilt: 0 }, false)
+      stage.putCar(this.car, { x, y: this.groundAt(x, CAR.z), z: CAR.z, facing: EAST, tilt: 0 }, { v: s > CAR.from ? CAR.v : 0 }, dt)
       this.car.visible = s > CAR.from
     }
     if (scene.set) this.lightSet(scene.set, s, eye)
