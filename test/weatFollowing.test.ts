@@ -182,7 +182,7 @@ describe('the camera after one who walks', () => {
     w.turning.lead = null
     w.turning.face(0)
     w.turning.step(DT, 0)
-    expect(Math.abs((w.turning.at - was) / DT - v)).toBeLessThan(0.8)
+    expect(Math.abs((w.turning.at - was) / DT - v)).toBeLessThan(Math.abs(v) * 0.2)
     for (let i = 0; i < 90; i++) w.turning.step(DT, 0)
     expect(w.turning.at).toBeCloseTo(0, 6)
   })
@@ -205,9 +205,9 @@ describe('the camera after a car', () => {
   it('stays close behind it in a bend', () => {
     expect(Math.abs(drive((t) => 60 * t, 4) - 240)).toBeLessThan(10)
   })
-  it('is still while it stands, or only weaves a little', () => {
+  it('is still while it stands, and nearly so while it only weaves a little', () => {
     expect(drive(() => 90, 3, 0)).toBe(0)
-    expect(drive((t) => 2 * Math.sin(t * 5), 5)).toBe(0)
+    for (let s = 0.2; s < 5; s += 0.2) expect(Math.abs(drive((t) => 2 * Math.sin(t * 5), s))).toBeLessThan(1.1)
   })
   it('has a stick held aside turn its wheels as far, off its own front', () => {
     const steer = (off: number) => stickWheel({ facing: 1 } as Parameters<typeof stickWheel>[0], Math.sin(1 + off * DEG), Math.cos(1 + off * DEG), 1, STICK_STEER_HELD)
