@@ -4,12 +4,12 @@
 
 import type { RobotKind } from './robots'
 
-export type RobotSound = `robot-${'idle' | 'alert' | 'attack' | 'hurt' | 'death' | 'run' | 'spray' | 'siren' | 'vent' | 'burst' | 'hammer'}`
+export type RobotSound = `robot-${'idle' | 'alert' | 'attack' | 'hurt' | 'death' | 'run' | 'spray' | 'siren' | 'vent' | 'burst' | 'hammer' | 'step' | 'heavy-step'}` | `drone-${'alert' | 'dive' | 'crash'}`
 /** What goes on for as long as one does. */
-export type RobotGoing = `robot-${'roll' | 'rotor' | 'tracks'}`
+export type RobotGoing = `robot-${'roll' | 'rotor' | 'tracks'}` | `drone-${'hover' | 'rush'}`
 
 /** One of them this frame. `v`: how fast it goes (m/s). */
-type Heard = { id: number; kind: RobotKind; x: number; y: number; z: number; v: number; isAfter: boolean }
+type Heard = { id: number; kind: RobotKind; x: number; y: number; z: number; v: number; /** How far on it is in its walk: a foot falls each half turn. */ stride: number; isAfter: boolean }
 type At = Pick<Heard, 'x' | 'y' | 'z'>
 type One = At & { id: number }
 
@@ -22,6 +22,11 @@ const GOES: Partial<Record<RobotKind, { sound: RobotGoing; fromV: number }>> = {
   demolisher: { sound: 'robot-tracks', fromV: 0.12 },
 }
 const GOES_ON_S = 0.4
+/** Those that walk on two legs, and how their feet fall. */
+const STEPS: Partial<Record<RobotKind, RobotSound>> = { humanoid: 'robot-step', patrol: 'robot-step', riot: 'robot-heavy-step' }
+const STEP_V = 0.12
+/** However many walk, no two feet are heard nearer to each other than this (s). */
+const STEPS_APART_S = 0.07
 /** One that wanders is heard after so long, somewhere between (s); and no two of them nearer to each other than this. */
 const IDLE_S = [9, 22] as const
 const IDLES_APART_S = 3
@@ -34,16 +39,17 @@ const ATTACKS_APART_S = 1.1
 const HURT_S = 0.7
 
 /** From farther off than this they are not heard (m, as sound.ts has it), and so never take the turn of one that is. */
-const HEARD_R = { idle: 18, alert: 20, attack: 14 }
+const HEARD_R = { idle: 18, alert: 20, attack: 14, step: 14 }
 
 /** `goesS`: until a hound's feet are heard again, or for how long one still goes. */
-type Kept = { idleS: number; calmS: number; goesS: number; hurtS: number }
+type Kept = { idleS: number; calmS: number; goesS: number; hurtS: number; foot: number | null }
 
 export class RobotVoices {
   private kept = new Map<number, Kept>()
   private idledS = IDLES_APART_S
   private alertedS = ALERTS_APART_S
   private attackedS = ATTACKS_APART_S
+  private steppedS = STEPS_APART_S
   private ear = { x: 0, y: 0, z: 0 }
   /** Blows on their way, to be heard as they land. */
   private coming: (One & { s: number })[] = []
@@ -59,7 +65,7 @@ export class RobotVoices {
   private of(id: number) {
     let k = this.kept.get(id)
     // (Not all of those just come are heard together.)
-    if (!k) this.kept.set(id, (k = { idleS: this.rnd() * IDLE_S[1], calmS: CALM_S, goesS: 0, hurtS: 0 }))
+    if (!k) this.kept.set(id, (k = { idleS: this.rnd() * IDLE_S[1], calmS: CALM_S, goesS: 0, hurtS: 0, foot: null }))
     return k
   }
 
@@ -72,15 +78,19 @@ export class RobotVoices {
     this.idledS += dt
     this.alertedS += dt
     this.attackedS += dt
+    this.steppedS += dt
     for (const c of this.coming) if ((c.s -= dt) <= 0) this.sound('robot-hammer', c)
     if (this.coming.length) this.coming = this.coming.filter((c) => c.s > 0)
   }
-  turn({ id, kind, x, y, z, v, isAfter }: Heard, dt: number) {
+  turn({ id, kind, x, y, z, v, stride, isAfter }: Heard, dt: number) {
     const one = { id, x, y, z }
     const k = this.of(id)
     k.hurtS -= dt
     k.goesS -= dt
     const goes = GOES[kind]
+    const [step, foot, was] = [STEPS[kind], Math.floor(stride / Math.PI), k.foot]
+    k.foot = foot
+    if (step && was !== null && foot !== was && v >= STEP_V && this.steppedS >= STEPS_APART_S && this.isHeard(one, HEARD_R.step)) (this.steppedS = 0), this.sound(step, one)
     if (kind === 'hound' && k.goesS <= 0 && v >= RUNS.fromV) (k.goesS = RUNS.everyS), this.sound('robot-run', one)
     if (goes && v >= goes.fromV) k.goesS = GOES_ON_S
     if (goes && k.goesS > 0) this.going.push({ ...one, sound: goes.sound })

@@ -12,7 +12,7 @@ import { shownIn } from '@/weat/zoom'
 // How near and how far the world may be seen from (weat/zoom.ts), on Weat's admin page (WeatAdmin.tsx): each drawn along a
 // slider, and beside them the game itself as it is seen from there, on a screen of each shape.
 
-const WeatCameraPreview = lazy(() => import('@/components/WeatCameraPreview'))
+const WeatAdminCameraPreview = lazy(() => import('@/components/WeatAdminCameraPreview'))
 
 const END_NAMES: Record<ViewEnd, string> = { 'view/nearest': '最近', 'view/farthest': '最远' }
 const STEP = 0.5
@@ -109,7 +109,7 @@ function Camera() {
           </ToggleGroup>
           <div className="mx-auto w-full" style={{ aspectRatio: `${w} / ${h}`, maxWidth: `calc(min(${PICTURE_H}px, 80dvh) * ${w / h})` }}>
             <Suspense fallback={null}>
-              <WeatCameraPreview wide={wide} high={metres(high)} />
+              <WeatAdminCameraPreview wide={wide} high={metres(high)} />
             </Suspense>
           </div>
         </Part>

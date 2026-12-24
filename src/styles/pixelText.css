@@ -3,7 +3,7 @@
 
    A square of a letter is a whole number of the screen's own pixels, or it is blurred: so a size is one of a few, which
    follow from the screen (src/shared/pixelText.ts writes them on <html>), never a number of one's own. What a screen
-   asks for by Tailwind's usual classes, those listed here alone (test/pixelText.test.ts), comes out as one of five:
+   asks for by Tailwind's usual classes, those listed here alone (test/pixelText.test.ts), comes out as one of five (a sixth, leap, is what a figure leaps out to for a moment: never by `scale`):
      large, 20 px and over: a dialog's title, a figure;   read, 14 to 18 px: what is read;   note, 12 and 13 px;
      tiny, 10 and 11 px: a count on a picture;   key, a <kbd>.
    There is one weight. What stands out does so by its colour or its size.

@@ -1,11 +1,11 @@
-// A gun as the game draws it (gunModel.ts), to be turned about by hand, on Weat's admin page (WeatAdminGuns.tsx). Drawn
+// A weapon as the game draws it (gearModel.ts), to be turned about by hand, on Weat's admin page (WeatAdminGuns.tsx). Drawn
 // only as it is turned, or changed.
 
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
+import type { GearKind } from './gear'
 import { gearModel } from './gearModel'
-import type { GunKind } from './guns'
 import { pictureScene } from './pictureScene'
 
 const FOV_DEG = 14
@@ -46,7 +46,7 @@ export class GunView {
     this.sized.observe(box)
   }
 
-  show(kind: GunKind) {
+  show(kind: GearKind) {
     this.mesh.geometry.dispose()
     this.mesh.geometry = gearModel(kind)
     this.mesh.updateMatrixWorld()
