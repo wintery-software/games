@@ -10,7 +10,7 @@ import { lacking, machineOf, NO_ROOM, NOBODY_NAME, SHEEP_NAME, STOPPED, tooLong,
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { allianceChanges, type Contribution, contributionKey, dailyMost, type Gave, gaveMore, GOAL_IDS, type GoalId, type GoalPoints, type Goals, nearR, NO_POINTS, stageAt, stageSaid } from './alliance'
 import { biteOf, EFFECT_KINDS, effectOf, give, isBiteDue, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans, withWeakness } from './effectKinds'
-import { addTo as addToPack, countOf, FISTS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type GearKind, type Pack, type Stack } from './gear'
+import { addTo as addToPack, countOf, FISTS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, LEAP_COST, LEAP_STAGGER_S, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type GearKind, type Pack, type Stack } from './gear'
 import { isGender, otherGender, type Gender } from './gender'
 import { freePoints, isAttribute, levelOf, POINTS_MAX, resetCost, XP_MAX, xpAt, type Points } from './attributes'
 import { groundOf } from './fine'
@@ -171,6 +171,9 @@ const USE_EVERY_S = 0.3
 /** Food gone bad gives so much less, and may poison one. */
 const SPOILED_K = 0.4
 const SPOILED_CHANCE = 0.5
+/** So far over the ground, and over where they stood, one has jumped; and comes down once so far under the highest they have been (m). */
+const ROSE_MIN = 0.02
+const FELL_MIN = 0.005
 /** A swing may come so much sooner than its time: the page's clock is not the server's. */
 const EARLY_K = 0.85
 /** A shot may come so much sooner than that (s), for the world goes by in steps and two sent apart may be heard at once; the next then waits as much longer. */
@@ -246,7 +249,7 @@ export const NOBODY = { id: 'nobody', name: NOBODY_NAME }
 
 export type Player = { id: string; name: string; /** Chosen before they are first in the world (gender.ts); none: not yet. */ gender?: Gender; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; spans?: Spans; powers?: Powers; stamina: Stamina; worn: Worn; wornLeft?: WornLeft; /** Where they last fell, until they have been back; in a room, where one comes out of it. */ fellAt?: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark?: { x: number; z: number } | null; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand?: Errand | null; errandsTaken?: ErrandsTaken; /** What they have added to the alliance's goals (alliance.ts). */ gave?: Gave; /** What they have moved in a half hour (work.ts), and whether they have a crate in their hands (not kept). */ work?: Work; isLoaded?: boolean; /** The place whose crates they have taken on to move. */ job?: string | null; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** When they were last put free of where they were stuck (ms, as `now`). */ freedAt?: number; /** And when they last ended their own life. */ endedAt?: number; /** What they keep there; none: nothing yet. */ store?: HomeKept; /** How good their workbench there is (forge.ts); none: as it came. */ bench?: number; /** What they have met (codex.ts); none: nothing yet. */ codex?: CodexEntry[]; /** Their experience, and the points on their attributes (attributes.ts); none: nothing yet. */ xp?: number; points?: Points; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
-export type Here = Player & { inside: InRoom | null; codex: CodexEntry[]; xp: number; points: Points } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; /** What they fire takes no round, and filling a gun neither rounds nor time. */ hasEndlessRounds: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Their page is still loading: no one meets them until it says they are here. */ isComing: boolean; /** They ride a lift, until then at the latest: no one meets them before they are out of it. */ rideUntil: number; /** On their way through a door (indoors.ts); and how many times more nothing harms them on such a way, as it was then. */ passing: Passing | null; guards: { n: number; at: number }; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; stack: Stack; at: number } | null; usedAt: number; sparedUntil: number; /** When they last struck or were struck; and since when they have been about one place, which that is. */ foughtAt: number; stays: { x: number; z: number; from: number }; /** Knocked off their feet, until then; and the car they are dragged under. */ flooredUntil: number; under: number | null; /** What of their stamina they were last told. */ toldStamina: number; /** The car whose driver they have a gun on. */ aimsAt: number | null; /** The place far off they look at along their gun (`eyeOf`). */ eye: { x: number; z: number } | null; /** The car they drive. */ drives: number | null; isFolk: boolean }
+export type Here = Player & { inside: InRoom | null; codex: CodexEntry[]; xp: number; points: Points } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; /** What they fire takes no round, and filling a gun neither rounds nor time. */ hasEndlessRounds: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Their page is still loading: no one meets them until it says they are here. */ isComing: boolean; /** They ride a lift, until then at the latest: no one meets them before they are out of it. */ rideUntil: number; /** On their way through a door (indoors.ts); and how many times more nothing harms them on such a way, as it was then. */ passing: Passing | null; guards: { n: number; at: number }; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; stack: Stack; at: number } | null; usedAt: number; sparedUntil: number; /** When they last struck or were struck; and since when they have been about one place, which that is. */ foughtAt: number; stays: { x: number; z: number; from: number }; /** Knocked off their feet, until then; and the car they are dragged under. */ flooredUntil: number; under: number | null; /** What of their stamina they were last told. */ toldStamina: number; /** The car whose driver they have a gun on. */ aimsAt: number | null; /** The place far off they look at along their gun (`eyeOf`). */ eye: { x: number; z: number } | null; /** The car they drive. */ drives: number | null; isFolk: boolean; /** Whether they have jumped, and are not down yet; where they stood last and the highest they have been since (y); and, a blow on the way down having struck nothing, until when they stagger. */ air?: 'rises' | 'falls' | null; leap?: { stoodY: number; topY: number }; staggersUntil?: number }
 /** What someone is eating or putting to use, from where in their pack; begun, and done (s). */
 type Use = { slot: number; stack: Stack; from: number; at: number }
 /** Laid down: some of one thing, or coins. */
@@ -1457,6 +1460,9 @@ export class World {
     for (const { id, body: b } of this.tablets.values()) if (b && Math.hypot(b.x - p.x, b.z - p.z) < BODY_FAR) for (const [x, y, z, cell] of b.pieces) boxes.push({ id, x: b.x + x, y: b.y + y, z: b.z + z, h: heightOf(cell) || 1 })
     const floor = floorAt(this.grid, boxes, p.x, p.z, p.y + 0.05)
     const isWet = isWetAt(this.grid, p.y)
+    const leap = (p.leap ??= { stoodY: p.y, topY: p.y })
+    if (isWet || p.y - floor.y <= (floor.on ? RIDE_LAG : ROSE_MIN)) (leap.stoodY = leap.topY = p.y), (p.air = null)
+    else (leap.topY = Math.max(leap.topY, p.y)), (p.air = leap.topY - leap.stoodY <= ROSE_MIN ? null : leap.topY - p.y > FELL_MIN ? 'falls' : 'rises')
     // (A machine going down is a little ahead of who rides it.)
     if (!isWet && floor.y < p.y - (floor.on ? RIDE_LAG : 0.1)) return
     const [high, by] = [p.fallFrom - floor.y, p.droppedBy]
@@ -1506,20 +1512,25 @@ export class World {
     if (!p.isFolk && gunAt(by.pack, by.hand)) damage *= ON_PLAYERS
     this.blow(p, damage, { what: 'player', by: { id: by.id, name: by.name }, gear: isFists(held) ? undefined : held! })
   }
+  private isStaggering = (p: Here) => this.time < (p.staggersUntil ?? 0)
   private swing(p: Here, facing: number) {
     if (!isFiniteAll(facing)) return
     const w = weaponAt(p.pack, p.hand)
     const { isTired } = p.stamina
-    if (this.time - p.swungAt < (w.everyS / swinging(p, isTired).value) * EARLY_K) return
+    if (this.isStaggering(p) || this.time - p.swungAt < (w.everyS / swinging(p, isTired).value) * EARLY_K) return
+    const isLeap = p.air === 'falls'
     p.swungAt = this.time
     this.stopUse(p)
     this.attacks(p)
     // (Where they face is theirs to tell: a swing goes to one side of it.)
-    this.news.push({ t: 'swing', id: p.id, facing: round(facing) })
-    if (!p.isTireless) strain(p.stamina, swingCost(w) * effort(p).value), this.tellStamina(p)
-    const k = melee(p, isTired).value
+    this.news.push({ t: 'swing', id: p.id, facing: round(facing), ...(isLeap && { isLeap }) })
+    if (!p.isTireless) strain(p.stamina, swingCost(w) * (isLeap ? LEAP_COST : 1) * effort(p).value), this.tellStamina(p)
+    const k = melee(p, isTired).value * (isLeap ? 1 + w.leap : 1)
     const isCarStruck = !p.inside && this.traffic.struckBy(p, facing, w, k)
-    if ((!this.horde.swing(p, facing, w, k) && !isCarStruck) || w === FISTS) return
+    const isHit = !!this.horde.swing(p, facing, w, k, isLeap) || isCarStruck
+    if (isLeap) this.news.push({ t: 'leapt', id: p.id, facing: round(facing), isHit })
+    if (isLeap && !isHit) p.staggersUntil = this.time + LEAP_STAGGER_S
+    if (!isHit || w === FISTS) return
     // A blow that lands wears it.
     const stack = p.pack[p.hand]!
     if (stack.left === undefined || --stack.left > 0) return this.ownNew(p)
@@ -1530,7 +1541,7 @@ export class World {
   /** `isHeld`: the trigger is still held from the shot before, and fires an automatic one only. */
   private shoot(p: Here, facing: number, aim?: CarAim, rise?: number, isHeld?: boolean) {
     const g = gunAt(p.pack, p.hand)
-    if (!g || (isHeld && !g.isAutomatic) || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K - SHOT_EARLY_S) return
+    if (!g || (isHeld && !g.isAutomatic) || !isFiniteAll(facing) || p.reload || this.isStaggering(p) || this.time - p.swungAt < g.everyS * EARLY_K - SHOT_EARLY_S) return
     const stack = p.pack[p.hand]!
     if (!stack.loaded && !p.hasEndlessRounds) return this.reload(p)
     p.swungAt = Math.max(this.time, p.swungAt + g.everyS * EARLY_K)
@@ -1547,7 +1558,7 @@ export class World {
     const riseMost = isAtRange || p.isFolk ? RISE_MOST : this.eyeOf(p) ? EYE_RISE_MOST : 0
     const way = car ? wayToCar(p, car, aim!) : { facing, rise: isFiniteAll(rise) ? Math.max(-riseMost, Math.min(riseMost, rise!)) : 0 }
     facing = way.facing
-    const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value, ...(isAtRange && { range: Math.max(RANGE_M, g.range) }) }, strayNow(p, p), way.rise, room ? this.sightOf(p.inside!.slot, room) : undefined)
+    const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value, ...(isAtRange && { range: Math.max(RANGE_M, g.range) }) }, strayNow(p, p), way.rise, room ? this.sightOf(p.inside!.slot, room) : undefined, !!p.air)
     if (isAtRange) {
       const papers = this.papers.shot(p.inside!.slot, { x: p.x, y: p.y + MUZZLE_H, z: p.z }, ends)
       if (papers.length) this.news.push({ t: 'papers', slot: p.inside!.slot, papers })
@@ -1600,9 +1611,8 @@ export class World {
     const gear = gearIn(s)
     if (gear.is === 'clothing') return this.wear(p, slot)
     if (!isRemedy(gear)) return
-    const cures = (gear.cures ?? []).filter((k) => k in p.effects)
-    // (Not wasted.)
-    if (!cures.length && !gear.gives && !(gear.health && p.health < healthMost(p).value) && !(gear.stamina && p.stamina.left < p.stamina.most)) return this.no(p, 'weat.no.noNeed', { thing: [`weat.gear.${s.kind}`] })
+    // (Medicine is not wasted; one eats and drinks as one likes.)
+    if (gear.is === 'medicine' && !gear.gives && !gear.cures?.some((k) => k in p.effects) && !(gear.health && p.health < healthMost(p).value)) return this.no(p, 'weat.no.noNeed', { thing: [`weat.gear.${s.kind}`] })
     this.stopUse(p)
     p.reload = null
     p.usedAt = this.time

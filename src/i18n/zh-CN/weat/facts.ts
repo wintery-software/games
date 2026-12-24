@@ -42,6 +42,8 @@ export default {
     base: '基础',
     walking: '行走',
     sprinting: '疾跑',
+    airMiss: '空中未命中率',
+    leapStrike: '跳劈伤害',
     still: '静止',
     indoors: '室内休息',
     tired: '体力耗尽',

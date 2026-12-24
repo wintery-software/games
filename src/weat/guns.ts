@@ -12,9 +12,10 @@
  * `hits`: how many shots it lasts. `heard`: how far off a shot is (m).
  * `feed`: how it is filled: by magazines that come off it, unless told; a clip goes in whole, and flies out with the last round. `isManual`: worked by hand for each round. `isAutomatic`: fires for as long as it is held; any other, a round for each pull, `everyS` being as fast as a finger can.
  * `isOld`: from a war long over: where one is found, it is well worn (loot.ts).
+ * `airMiss`: so much more of its shots miss, fired by one who has jumped and is not down yet (a share; `asideOf`).
  * `critical`, `rending` and `moreXp`: as a weapon's (gear.ts).
  */
-export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
+export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
 export type Ammo = { is: 'ammo'; kg: number; stack: number }
 
 const ammo = (kg: number, stack: number): Ammo => ({ is: 'ammo', kg, stack })
@@ -36,7 +37,7 @@ export const AMMO = {
 } satisfies Record<string, Ammo>
 export type AmmoKind = keyof typeof AMMO
 
-const gun = (ammo: AmmoKind, o: Omit<Gun, 'is' | 'ammo' | 'pellets' | 'through' | 'isLong' | 'feed'> & Partial<Pick<Gun, 'pellets' | 'through' | 'isLong' | 'feed'>>): Gun => ({ is: 'gun', ammo, pellets: 1, through: 1, isLong: true, feed: 'magazine', ...o })
+const gun = (ammo: AmmoKind, o: Omit<Gun, 'is' | 'ammo' | 'pellets' | 'through' | 'airMiss' | 'isLong' | 'feed'> & Partial<Pick<Gun, 'pellets' | 'through' | 'airMiss' | 'isLong' | 'feed'>>): Gun => ({ is: 'gun', ammo, pellets: 1, through: 1, airMiss: 0.5, isLong: true, feed: 'magazine', ...o })
 export const GUNS = {
   rimfireRifle: gun('rimfireRounds', { kg: 2.22, damage: 45, range: 70, rangeMost: 135, spreadDeg: 0.45, everyS: 0.16, holds: 10, reloadS: 2.2, push: 0.2, hits: 900, heard: 18 }),
   pistol: gun('pistolRounds', { kg: 0.67, damage: 80, range: 50, rangeMost: 50, spreadDeg: 1.5, everyS: 0.15, holds: 15, reloadS: 1.7, push: 0.4, hits: 700, heard: 32, isLong: false }),
@@ -101,3 +102,23 @@ export const leftOnPlayers = (far: number) => Math.min(1, PLAYERS_FAR / Math.max
 /** So many times as far a shot strays from someone walking, and running. */
 export const STRAY_WALK = 1.8
 export const STRAY_RUN = 3.5
+
+type Strays = Pick<Gun, 'spreadDeg' | 'airMiss'>
+/** A shot that misses only for being fired in the air goes so far aside (degrees): past whoever is aimed at from about a metre off on. */
+const WIDE_DEG = [20, 32] as const
+const RAD = Math.PI / 180
+/** How far aside a shot may go at the most (rad): `stray` times as far as the gun's own; or, fired in the air, wide. */
+export const mostAside = (g: Strays, stray: number, isInAir: boolean) => Math.max(g.spreadDeg * stray, isInAir && g.airMiss ? WIDE_DEG[1] : 0) * RAD
+/**
+ * How far aside one shot goes (rad), more of them near the middle than far out. In the air each goes as the one that is
+ * `airMiss` of all shots farther out does from the ground, and those there is none for go wide: so, however far off
+ * whoever is aimed at stands, `airMiss` more of all shots miss, till all do.
+ */
+export function asideOf(g: Strays, stray: number, isInAir: boolean, rnd: () => number) {
+  const off = rnd() - rnd()
+  const most = g.spreadDeg * stray * RAD
+  if (!isInAir || !g.airMiss) return off * most
+  const share = 1 - (1 - Math.abs(off)) ** 2 + g.airMiss
+  const far = share < 1 ? most * (1 - Math.sqrt(1 - share)) : Math.max(most, (WIDE_DEG[0] + ((WIDE_DEG[1] - WIDE_DEG[0]) * (share - 1)) / g.airMiss) * RAD)
+  return off < 0 ? -far : far
+}

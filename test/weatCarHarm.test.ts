@@ -34,7 +34,7 @@ function scene({ seed = 3, across = 6, along = 0, isStill = true, isNumb = true,
   const w = new World(sandbox, land, undefined, seeded(seed), () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasRobots: true, hasCars: true })
   Object.assign(w.traffic, { come: () => {} })
   Object.assign(w.horde, { come: () => {} })
-  if (isNumb) Object.assign(w.traffic, { mind: () => {} })
+  if (isNumb) Object.assign(w.traffic, { mind: () => {}, frighten: () => {} })
   const c = w.traffic.add(long.i, Math.floor(long.far / 2))
   c.look = look
   if (isStill) Object.assign(c, { v: 0, vTo: 0, thinkAt: Infinity })
