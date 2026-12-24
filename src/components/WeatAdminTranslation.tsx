@@ -59,7 +59,7 @@ function Countdown({ at, behind }: { at: number; behind: Translating['behind'] }
 }
 
 const atText = (at: number) => new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
-const wentText = ({ done, failed }: Run) => (done || failed ? [done && `完成 ${done} 条`, failed && `失败 ${failed} 条`].filter(Boolean).join('，') : '无待翻译文案')
+const wentText = ({ done, failed }: Run) => (done || failed ? [done && `完成 ${done} 条`, failed && `失败 ${failed} 条`].filter(Boolean).join('，') : '无待翻译文本')
 
 /** One of the two numbers it begins with. */
 const Big = ({ name, children }: { name: string; children: ReactNode }) => (

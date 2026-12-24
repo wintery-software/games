@@ -47,6 +47,8 @@ export const GlassSelect = either(GlassSelectG, P.GlassSelect, 'GlassSelect', 'p
 export const GlassSearch = either(GlassSearchG, P.GlassSearch, 'GlassSearch')
 export type { GlassSearchItem, GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 export const RangeSlider = either(GlassRangeSlider, P.RangeSlider, 'RangeSlider', 'pixel-slider')
+/** (The glass kit has no upright one: shadcn's in both looks.) */
+export const UprightSlider = either(P.UprightSlider, P.UprightSlider, 'UprightSlider', 'pixel-slider')
 export const Switch = either(GlassSwitch, P.Switch, 'Switch', 'pixel-switch')
 
 export const GlassMenu = either(GMenu.GlassMenu, P.GlassMenu, 'GlassMenu')
