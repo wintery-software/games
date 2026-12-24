@@ -136,7 +136,7 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
                   ))}
                 </div>
                 {/* (On a phone held upright the picture alone stays, over the numbers as they are changed.) */}
-                <div className="contents @2xl:sticky @2xl:top-4 @2xl:-mx-1 @2xl:flex @2xl:max-h-[calc(100dvh-5.25rem)] @2xl:flex-col @2xl:gap-4 @2xl:self-start @2xl:overflow-y-auto @2xl:px-1 @2xl:pb-1">
+                <div className="contents @2xl:sticky @2xl:top-4 @2xl:-mx-1 @2xl:flex @2xl:max-h-[calc(100dvh-5.25rem)] @2xl:flex-col @2xl:gap-4 @2xl:self-start @2xl:overflow-y-auto @2xl:overscroll-contain @2xl:px-1 @2xl:[scrollbar-width:thin] @2xl:pb-1">
                   {/* (The page is kept while the game is played: nothing of the graphics card's is.) */}
                   {isFront && isOpen ? (
                     <Suspense fallback={<div className={cn(PICTURE, 'rounded-2xl bg-muted')} />}>
