@@ -9,7 +9,7 @@ import type { Player } from '@/weat/game'
 import { GEAR, gearOf, isGear, newPack, newStack, PACK_SLOTS } from '@/weat/gear'
 import { Grid } from '@/weat/grid'
 import { bareLand, LAND_URL, readLand } from '@/weat/land'
-import { BOXES, boxOf, lootOf, REFILL_MS, type BoxKind } from '@/weat/loot'
+import { BOXES, boxOf, lootOf, refillMs, type BoxKind } from '@/weat/loot'
 import { billsOf, treat } from '@/weat/medical'
 import type { ActHost } from '@/weat/roomActs'
 import { ROOM_ACTS } from '@/weat/roomActs'
@@ -98,7 +98,7 @@ describe('searching', () => {
     expect(found.is === 'found' && found.got.length).toBeTruthy()
     expect(p.pack.filter(Boolean).length).toBeGreaterThan(1)
     expect(act().is).toBe('empty')
-    host.now += REFILL_MS[1]
+    host.now += refillMs(() => 1)
     expect(act().is).toBe('begun')
   })
   test('a blow or a step away stops it', () => {

@@ -21,7 +21,7 @@ import { PLAN, wayDowntown } from '@/weat/downtown'
 import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
 import { dayAt, isNight, minutesAt, moonlightAt, sunAt, sunlightAt, timeAt, wayToSun } from '@/weat/sun'
-import { CHEST_H, PLAYER_R, RUN_K, walk, WALK_V, type Walker } from '@/weat/walk'
+import { CHEST_H, PLAYER_R, WALK, walk, type Walker } from '@/weat/walk'
 import { sampleOf, weatherFrom } from '@/weat/weather'
 import { VILLAGE, VILLAGE_WATER_Y } from './weatVillage'
 
@@ -510,7 +510,7 @@ describe('what players do', () => {
     p.x = x
     for (let i = 0; i < 80; i++) {
       w.tick(0.1)
-      x += WALK_V * RUN_K * 0.1
+      x += WALK.v * WALK.runTimes * 0.1
       w.hear('a', { t: 'me', x, y: p.y, z: 50.5, facing: 0, isMoving: true })
       expect(p.x).toBe(x)
     }
@@ -745,7 +745,7 @@ describe('walking', () => {
     for (let x = 40; x < 50; x++) for (let z = 40; z < 50; z++) for (let y = 5; y < HEIGHT; y++) grid.set(x, y, z, y < 10 ? cellOf('stone') : 0)
     // Two deep, and one deep beside it.
     for (const [x, y] of [[45, 9], [45, 8], [44, 9]]) grid.set(x, y, 45, 0)
-    for (const speed of [1, RUN_K])
+    for (const speed of [1, WALK.runTimes])
       for (const isAuto of [true, false])
         for (let slant = -60; slant <= 60; slant += 15)
           for (const x of [45.3, 45.5, 45.7]) {
@@ -904,7 +904,7 @@ describe('what is heard', () => {
     const grid = flat()
     const { sounds, ears } = heard()
     const me: Walker & { stride: number } = { x: 14, y: 8, z: 5.5, vy: 0, isGrounded: true, on: null, stride: 0 }
-    const go = (s: number, dx: number, isJump = false, v = WALK_V) => {
+    const go = (s: number, dx: number, isJump = false, v = WALK.v) => {
       for (let t = 0; t < s; t += 0.02) {
         walk(me, dx, 0, isJump && t === 0, true, 0.02, grid, [], { gravity: 1, speed: 1 })
         if (dx) me.stride += 0.02 * 11
@@ -917,7 +917,7 @@ describe('what is heard', () => {
     expect(steps.length).toBeGreaterThanOrEqual(3)
     expect(new Set(steps)).toEqual(new Set(['step-plant']))
     me.x = 14
-    expect(new Set(go(1.2, 1, false, WALK_V * RUN_K))).toEqual(new Set(['run-plant']))
+    expect(new Set(go(1.2, 1, false, WALK.v * WALK.runTimes))).toEqual(new Set(['run-plant']))
     expect(go(1, 0, true)).toEqual(['jump-plant', 'land-plant'])
     const wet = go(3.5, 1)
     expect(wet.filter((s) => s === 'splash')).toHaveLength(1)

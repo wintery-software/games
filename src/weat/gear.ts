@@ -8,6 +8,7 @@ import { DISHES } from './dishes'
 import type { EffectKind, Powers } from './effectKinds'
 import { food, GROCERIES, TO_COOK } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
+import { numbers, numbersAt, onNumbers } from './numbers'
 import { graded, QUALITIES, type Quality } from './quality'
 
 /** `damage`: to health, of 100. `reach` (m, from the middle of whoever swings it to the skin of whom it strikes) and `arcDeg`: what a swing covers. `hands`: how many hold it as it is swung. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a robot bleeding, or standing; `moreXp`, so much more experience a kill with it brings; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
@@ -85,6 +86,12 @@ export type GearKind = keyof typeof GEAR
 export const gearOf = (kind: GearKind): Gear => GEAR[kind]
 export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
+/** The weapons one swings. (The guns' numbers are edited by themselves: gunEdits.ts.) */
+export const WEAPON_KINDS = GEAR_KINDS.filter((k) => GEAR[k].is === 'weapon')
+for (const kind of WEAPON_KINDS) {
+  const is: Gear = GEAR[kind]
+  numbersAt(`weapon-${kind}`, { damage: [is, 'damage', 0, 1000], everyS: [is, 'everyS', 0.15, 10], arcDeg: [is, 'arcDeg', 10, 360], most: [is, 'most', 1, 20, 'whole'], push: [is, 'push', 0, 20], kg: [is, 'kg', 0.01, 100], hits: [is, 'hits', 1, 100_000, 'whole'] })
+}
 /** Weapons, guns, food and parts are of one quality or another (quality.ts); water is water. */
 export const isSupply = (gear: Gear) => gear.is === 'material' && !!gear.isSupply
 export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food', 'material'].includes(gearOf(kind).is) && kind !== 'water' && !isSupply(gearOf(kind))
@@ -95,6 +102,7 @@ export function forgetGear() {
   gradedAll.clear()
   affixedAll = new WeakMap()
 }
+onNumbers(forgetGear)
 /** Some of a thing as it is, by its quality and its affixes: all it does. */
 export function gearIn({ kind, q, affixes }: Pick<Stack, 'kind' | 'q' | 'affixes'>): Gear {
   if (!affixes?.length) return gradedIn(kind, q)
@@ -239,8 +247,8 @@ export function stackKg(s: Stack) {
   return gear.kg * s.n + (gear.is === 'gun' ? AMMO[gear.ammo].kg * (s.loaded ?? 0) : 0)
 }
 export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? stackKg(s) : 0), 0)
-/** So much (kg) is carried with ease, of oneself. */
-export const LIGHT_KG = 10
+/** So much is carried with ease, of oneself (kg). What one carries slows one from the first of it on: `slows` of one's pace at as much as goes with ease, and more by `power`; `heavyTimes` as much as that is all too much (stats.ts). */
+export const LOAD = numbers('load', { lightKg: 10, slows: 0.1, power: 1.5, heavyTimes: 2.5 }, { lightKg: [1, 60], slows: [0, 1], power: [0.5, 4], heavyTimes: [1.1, 6] })
 
 /** How many of a kind are in the pack. */
 export const countOf = (pack: Pack, kind: GearKind) => pack.reduce((n, s) => n + (s?.kind === kind ? s.n : 0), 0)
@@ -260,16 +268,15 @@ export function load(pack: Pack, at: number) {
     }
 }
 
-/** What a swing takes of one's stamina. */
-export const swingCost = (w: Weapon) => (0.1 + w.kg * 0.3) * (1 - (w.easy ?? 0))
-
-/** Tired out, one is so many times as slow to swing again. */
-export const TIRED_TIMES = 1.35
-/** And strikes with so much of a weapon's force. */
-export const TIRED_K = 0.55
+/** What a swing takes of one's stamina: so much, and so much more for each kilogram. Tired out, one is `tiredTimes` as slow to swing again, and strikes with so much of a weapon's force (`tiredForce`). */
+export const SWING = numbers('swing', { least: 0.1, eachKg: 0.3, tiredTimes: 1.35, tiredForce: 0.55 }, { least: [0, 5], eachKg: [0, 5], tiredTimes: [1, 5], tiredForce: [0.05, 1] })
+export const swingCost = (w: Weapon) => (SWING.least + w.kg * SWING.eachKg) * (1 - (w.easy ?? 0))
 
 /** The weapon in a place of the pack; anything else there is in the way of no one's fists. */
 export const weaponAt = (pack: Pack, at: number): Weapon => {
   const gear = pack[at] && gearIn(pack[at])
   return gear?.is === 'weapon' ? gear : FISTS
 }
+
+/** Food gone bad gives so much less, and may poison one for so long (s). */
+export const SPOILED = numbers('spoiled', { gives: 0.4, chance: 0.5, poisonS: 25 }, { gives: [0, 1], chance: [0, 1], poisonS: [0, 600] })

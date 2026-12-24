@@ -10,7 +10,7 @@ import { cellOf, heightOf } from '@/weat/kinds'
 import { LAND_URL, readLand } from '@/weat/land'
 import { survivorsLand } from '@/weat/shut'
 import { buildingAt, isUnder, Veil, wayAt } from '@/weat/veil'
-import { WALK_V } from '@/weat/walk'
+import { WALK } from '@/weat/walk'
 
 const GROUND_Y = 13
 const toCamera = new T.Vector3(1, 0.816, 1).normalize()
@@ -157,7 +157,7 @@ describe('what hides the player', () => {
     expect(veil.isIn(chunkOf(180, 180))).toBe(false)
   })
   it('opens within a step or two', () => {
-    stand(108.5, GROUND_Y, 108.5, 1.5 / WALK_V)
+    stand(108.5, GROUND_Y, 108.5, 1.5 / WALK.v)
     expect(built()[0].x).toBeGreaterThan(0.8)
     expect(heightOf(grid.get(112, GROUND_Y, 110))).toBe(1)
   })

@@ -5,7 +5,7 @@ import { feeOf } from './economy'
 import type { Player } from './game'
 import { addTo, type GearKind, type Stack } from './gear'
 import type { Quality } from './quality'
-import { boxOf, BOXES, lootOf, REFILL_MS, type BoxKind } from './loot'
+import { boxOf, BOXES, lootOf, refillMs, type BoxKind } from './loot'
 import { treat, type Treatment } from './medical'
 import type { Act } from './roomActs'
 import { healthMost } from './stats'
@@ -49,7 +49,7 @@ const search: Act = (p, ask, host) => {
   }
   // (Of those full again nothing is kept: there are many in the streets.)
   for (const [id, one] of Object.entries(state)) if ((one as Opened).until <= host.now) delete state[id]
-  state[fixture.id] = { left, until: opened?.until ?? host.now + REFILL_MS[0] + host.rnd() * (REFILL_MS[1] - REFILL_MS[0]) } satisfies Opened
+  state[fixture.id] = { left, until: opened?.until ?? host.now + refillMs(host.rnd) } satisfies Opened
   host.stateNew()
   if (got.length) host.packNew()
   shows({ is: 'found', got, isLeft: left.length > 0 })

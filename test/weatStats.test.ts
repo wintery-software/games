@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import type { Worn } from '@/weat/clothes'
 import { newStack, type Pack } from '@/weat/gear'
-import { MOST_MIN } from '@/weat/stamina'
+import { STAMINA } from '@/weat/stamina'
 import { cover, guard, loadMost, loadOf, overload, pace, rest, stepEffort } from '@/weat/stats'
-import { RUN_K, WALK_V } from '@/weat/walk'
+import { WALK } from '@/weat/walk'
 import { robotOf } from '@/weat/robots'
 
 const NOON = Date.UTC(2026, 11, 21, 20)
@@ -46,7 +46,7 @@ describe('what a survivor comes to', () => {
     expect(pace({ ...hurt, effects: { numb: 9 } }).value).toBe(pace(one).value)
     expect(pace({ ...self(), health: 1 }, 0).value).toBeGreaterThan(0.65)
     // Worn all the way, but well and with a full load, one still outruns them all.
-    expect(pace(one, MOST_MIN).value * WALK_V * RUN_K).toBeGreaterThan(robotOf('hound').v)
+    expect(pace(one, STAMINA.mostMin).value * WALK.v * WALK.runTimes).toBeGreaterThan(robotOf('hound').v)
     // (More health than there is of oneself is a share of that.)
     expect(pace({ ...self(), points: { physique: 10 }, health: 130 }).value).toBe(1)
   })

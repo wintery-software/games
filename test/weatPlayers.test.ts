@@ -7,7 +7,7 @@ import { isProof } from '@/weat/effectKinds'
 import { type Here, World } from '@/weat/game'
 import { GEAR, newStack, type GearKind } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
-import { ON_PLAYERS } from '@/weat/guns'
+import { SHOT } from '@/weat/guns'
 import type { FromWorld, News } from '@/weat/net'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
@@ -93,7 +93,7 @@ describe('player against player', () => {
     put(w, 'a', 0, 'pistol')
     const [b, c] = [put(w, 'b', 3), put(w, 'c', 5)]
     shoot(w, 'a')
-    expect(HEALTH_MAX - b.health).toBeGreaterThan(GEAR.pistol.damage * ON_PLAYERS * 0.8)
+    expect(HEALTH_MAX - b.health).toBeGreaterThan(GEAR.pistol.damage * SHOT.onPlayers * 0.8)
     expect(c.health).toBe(HEALTH_MAX)
     const was = b.health
     const z = w.horde.add('demolisher', X, b.y, Z + 1.5)

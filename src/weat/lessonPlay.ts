@@ -24,7 +24,7 @@ import { HOME } from './rooms/home'
 import { doingName, thingName } from './say'
 import { solidsOf } from './solids'
 import { type CarModel, type PersonModel, Stage, type RobotModel } from './stage'
-import { GRAVITY, JUMP_V, RUN_K, WALK_V } from './walk'
+import { GRAVITY, WALK } from './walk'
 import { robotOf } from './robots'
 import { chipsOf, isOut } from './robotShell'
 
@@ -295,7 +295,7 @@ export class LessonPlay {
     this.show({ thing: thing && at ? { name: thingName(thing), ...at, doings: isOpen ? doingsOf(thing, HOME).map((d) => doingName(d)) : null } : null })
   }
   jump() {
-    if (this.me.y <= this.me.floor) this.me.vy = JUMP_V
+    if (this.me.y <= this.me.floor) this.me.vy = WALK.jumpV
   }
   /** A walker, so far right of the picture's middle and up from it, who comes for them. */
   haunt([right, up]: Way) {
@@ -507,7 +507,7 @@ export class LessonPlay {
       this.waitS = step.value || 0
     }
     const was = { x: me.x, z: me.z }
-    const v = WALK_V * (this.isRunning ? RUN_K : 1) * dt
+    const v = WALK.v * (this.isRunning ? WALK.runTimes : 1) * dt
     if (this.to) {
       const [dx, dz] = [this.to.x - me.x, this.to.z - me.z]
       const far = Math.hypot(dx, dz)

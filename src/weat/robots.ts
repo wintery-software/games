@@ -2,6 +2,7 @@
 
 import type { EffectKind } from './effectKinds'
 import { gearOf, newStack, type GearKind, type Stack } from './gear'
+import { numbers, numbersAt, onNumbers } from './numbers'
 import { rollQuality } from './quality'
 
 /**
@@ -55,6 +56,16 @@ const FILTH = { effect: 'infection', chance: 0.03, s: 0 } as const
 /** What only a doctor ends. */
 const NERVE_DAMAGE = { effect: 'nerveDamage', chance: 0.05, s: 0 } as const
 const TRAUMA = { effect: 'trauma', chance: 0.18, s: 5400 } as const
+/** (What more than one kind does.) */
+const SHARED: readonly object[] = [CUT, FILTH, NERVE_DAMAGE, TRAUMA]
+numbersAt('wounds', {
+  bleeding: [CUT, 'chance', 0, 1],
+  bleedingS: [CUT, 's', 0, 3600, 'whole'],
+  infection: [FILTH, 'chance', 0, 1],
+  nerveDamage: [NERVE_DAMAGE, 'chance', 0, 1],
+  trauma: [TRAUMA, 'chance', 0, 1],
+  traumaS: [TRAUMA, 's', 0, 86_400, 'whole'],
+})
 
 export const ROBOTS = {
   humanoid: { health: 48, v: 1.35, strollV: 0.5, damage: 9, everyS: 1.5, reach: 0.95, mass: 1, h: 1.7, xp: 10, share: 50, fromS: 0, gives: [CUT, FILTH], dropChance: 0.35, drops: { ...HELD, parts: 26, bandage: 4 }, parts: [1, 1] },
@@ -69,11 +80,30 @@ export const ROBOTS = {
 
 export type RobotKind = keyof typeof ROBOTS
 export const ROBOT_KINDS = Object.keys(ROBOTS) as RobotKind[]
+for (const kind of ROBOT_KINDS) {
+  const is: RobotInfo = ROBOTS[kind]
+  is.luck ??= 1
+  numbersAt(`robot-${kind}`, {
+    health: [is, 'health', 1, 5000, 'whole'],
+    damage: [is, 'damage', 0, 500, 'whole'],
+    everyS: [is, 'everyS', 0.3, 20],
+    v: [is, 'v', 0.1, 8],
+    xp: [is, 'xp', 0, 1000, 'whole'],
+    share: [is, 'share', 0, 200],
+    fromS: [is, 'fromS', 0, 3600, 'whole'],
+    dropChance: [is, 'dropChance', 0, 1],
+    luck: [is, 'luck', 0, 10],
+    ...(is.burst && { burstDamage: [is.burst, 'damage', 0, 500, 'whole'] as const, burstR: [is.burst, 'r', 0.5, 12] as const }),
+    ...(is.guard !== undefined && { guard: [is, 'guard', 0, 1] as const }),
+    ...Object.fromEntries((is.gives ?? []).filter((g) => !SHARED.includes(g)).flatMap((g) => [[g.effect, [g, 'chance', 0, 1] as const], [`${g.effect}S`, [g, 's', 0, 3600, 'whole'] as const]])),
+  })
+}
 
 /** What each level after the first adds, as a share of what one of the first has. (`xp` grows as what a player's own level takes: attributes.ts. `v` keeps the quickest of the last slower than a survivor worn out who runs.) */
-const EACH_LEVEL = { health: 0.1, damage: 0.06, v: 0.005, xp: 0.125, dropChance: 0.02, luck: 0.02 } as const
+const EACH_LEVEL = numbers('robotLevels', { health: 0.1, damage: 0.06, v: 0.005, xp: 0.125, dropChance: 0.02, luck: 0.02 }, { health: [0, 2], damage: [0, 2], v: [0, 0.1], xp: [0, 2], dropChance: [0, 1], luck: [0, 1] })
 export const ROBOT_LEVEL_MAX = 20
 const grown = new Map<string, RobotInfo>()
+onNumbers(() => grown.clear())
 /** A kind's numbers, at a level: that of the zone it comes from (zones.ts). */
 export function robotOf(kind: RobotKind, level = 1): RobotInfo {
   const info: RobotInfo = ROBOTS[kind]
@@ -98,18 +128,21 @@ export function robotOf(kind: RobotKind, level = 1): RobotInfo {
 }
 
 /** One so many levels under whoever kills it still brings all its experience; each more takes a share of it, down to the least. */
-const EVEN_GAP = 3
-const EACH_GAP = 0.2
-const LEAST_WORTH = 0.1
+const WORTH = numbers('worth', { evenGap: 3, each: 0.2, least: 0.1, countsFrom: 0.5 }, { evenGap: [0, 20, 'whole'], each: [0, 1], least: [0, 1], countsFrom: [0, 1] })
 /** How much of its experience a robot brings a player: the less, the farther they are past it. */
-export const shareOf = (playerLevel: number, robotLevel: number) => Math.max(LEAST_WORTH, Math.min(1, 1 - EACH_GAP * (playerLevel - robotLevel - EVEN_GAP)))
-/** One worth less than so much to them does not count toward its zone's level (zones.ts). */
-export const COUNTS_FROM = 0.5
+export const shareOf = (playerLevel: number, robotLevel: number) => Math.max(WORTH.least, Math.min(1, 1 - WORTH.each * (playerLevel - robotLevel - WORTH.evenGap)))
+/** The experience one brings them, with so much more by what it was killed with: something, always. */
+export const xpOf = (kind: RobotKind, level: number, playerLevel: number, moreXp = 0) => Math.max(1, Math.round(robotOf(kind, level).xp * shareOf(playerLevel, level) * (1 + moreXp)))
+/** What a blow of its leaves one with. */
+export const woundsBy = (kind: RobotKind, rnd: () => number) => (robotOf(kind).gives ?? []).filter((g) => rnd() < g.chance)
+/** Whether one worth so much to them counts toward its zone's level (zones.ts). */
+export const isCounted = (share: number) => share >= WORTH.countsFrom
 
 /** A weapon found has been used: from so much of its hits left to so much. */
-const USED = [0.35, 0.9] as const
+const USED = [0.35, 0.9]
 /** Of rounds, so many at once. */
-const ROUNDS: Many = [4, 8]
+const ROUNDS: [least: number, more: number] = [4, 8]
+numbersAt('drops', { least: [USED, 0, 0.01, 1], most: [USED, 1, 0.01, 1], rounds: [ROUNDS, 0, 1, 200, 'whole'], roundsMore: [ROUNDS, 1, 0, 200, 'whole'] })
 const manyOf = ([least, more]: Many, rnd: () => number) => least + Math.floor(rnd() * (more + 1))
 
 /** One of these, by how many shares each has. */

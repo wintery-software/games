@@ -11,7 +11,7 @@ import { NOTHING } from '@/weat/play'
 import { groundAt } from '@/weat/rising'
 import { survivorsLand } from '@/weat/shut'
 import { pace } from '@/weat/stats'
-import { floorAt, isBlockedAt, isInWire, RUN_K, walk, type Walker } from '@/weat/walk'
+import { floorAt, isBlockedAt, isInWire, WALK, walk, type Walker } from '@/weat/walk'
 import { wholeLand } from './weatWholeLand'
 
 const made = await wholeLand()
@@ -60,7 +60,7 @@ test('one walks through a roll of it in some two seconds, however fast one comes
     for (let t = 0; t < 10 && Math.hypot(me.x - before(roll, -2).x, me.z - before(roll, -2).z) < 4; t += 1 / 60) {
       const isIn = isInWire(grid, me)
       if (isIn) inS += 1 / 60
-      walk(me, dx, dz, isJump, true, 1 / 60, grid, [], { gravity: 1, speed: (isIn ? 1 : RUN_K) * pace({ ...NOTHING, effects: withWire({}, isIn) }).value })
+      walk(me, dx, dz, isJump, true, 1 / 60, grid, [], { gravity: 1, speed: (isIn ? 1 : WALK.runTimes) * pace({ ...NOTHING, effects: withWire({}, isIn) }).value })
     }
     expect(Math.hypot(me.x - before(roll, 2).x, me.z - before(roll, 2).z)).toBeLessThan(0.3)
     expect(inS).toBeGreaterThan(1.2)

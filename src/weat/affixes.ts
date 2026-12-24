@@ -6,15 +6,12 @@
 import { said, type Said } from '../i18n/keys'
 import type { EffectKind } from './effectKinds'
 import { gearOf, type Food, type Gear, type GearKind } from './gear'
+import { numbers } from './numbers'
 import { QUALITIES, rollQuality, type Quality } from './quality'
 import { type Armed, type Category, openTo, partOf, type WeaponAffixId, withParts } from './weaponAffixes'
 
-/** A blow that is one does so many times the harm. */
-export const CRITICAL_TIMES = 2
-/** One stunned stands so long (s); one bleeding loses so much health a second, for so long (s). */
-export const STUN_S = 1
-export const BLEED_HARM = 3
-export const BLEED_S = 8
+/** A critical blow does so many times the harm; one stunned stands so long (s); one bleeding loses so much health a second, for so long (s). */
+export const STRIKES = numbers('strikes', { critical: 2, stunS: 1, bleedHarm: 3, bleedS: 8 }, { critical: [1, 20], stunS: [0, 20], bleedHarm: [0, 100], bleedS: [0, 120, 'whole'] })
 
 /** What a dish does besides: an effect for so long (s), or (`fuller`) its own, for longer. `step`: in kilograms it goes by halves. */
 type FoodAffix = { from: number; to: number; step?: number; gives?: EffectKind; s?: number; cures?: readonly EffectKind[] }
@@ -62,7 +59,7 @@ export const affixesMost = (is: Gear['is'], q: Quality = 0) => (is === 'weapon' 
 /** One of which there is no more or less is always of this quality. */
 const EVEN_QUALITY: Quality = 1
 /** The better qualities are so many times as common, at each step up, as among things found (quality.ts). */
-const AFFIX_LUCK = 2
+const AFFIXES = numbers('affixes', { luck: 2 }, { luck: [0, 10] })
 /** From the least to the most of it there may be, in how many steps. */
 const stepsOf = (id: AffixId) => {
   const { from, to, step = 0.01 } = boundsOf(id)
@@ -84,7 +81,7 @@ const pick = <T>(all: readonly T[], rnd: () => number) => all[Math.min(all.lengt
 /** First how good it is, then how much of it there is, of what that quality may have. */
 const roll = (id: AffixId, rnd: () => number): Affix => {
   const { from, step, n } = stepsOf(id)
-  const q = n ? rollQuality(AFFIX_LUCK, rnd) : EVEN_QUALITY
+  const q = n ? rollQuality(AFFIXES.luck, rnd) : EVEN_QUALITY
   const at = pick(Array.from({ length: n + 1 }, (_, i) => i).filter((i) => qualityAt(i, n) === q), rnd)
   return { id, by: +(from + at * step).toFixed(2) }
 }

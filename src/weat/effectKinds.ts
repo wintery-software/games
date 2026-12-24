@@ -2,6 +2,7 @@
 // goes by itself. (What gives and ends each is with the thing that does: gear.ts, robots.ts.)
 
 import type { Key } from '../i18n/keys'
+import { numbersAt } from './numbers'
 
 /** `health`: what it gives or takes in a second, and `least`, under which it takes no more; `rest`: how many times as fast stamina comes back; `isLame`: no running; `isNumb`: one runs all the same; `isLasting`: it does not go by itself; `isMedical`: only a doctor ends it (medical.ts), or its own time; `isProof`: nothing hurts one, until one attacks; `keepsOff`: those one does not come under meanwhile; `everyS`: what it takes is taken as blows, one so often (s), which clothes soften; `pace`: so many times as fast one goes; `isCaught`: no running, numb or not; `isThere`: it is of the place one is in, and goes as one leaves it; `power`: what it does more or less of, by as much as it was given with (`Powers`): a share, or kilograms. */
 export type Effect = { isGood: boolean; health?: number; least?: number; rest?: number; isLame?: boolean; isNumb?: boolean; isLasting?: boolean; isMedical?: boolean; isProof?: boolean; isCaught?: boolean; isThere?: boolean; everyS?: number; pace?: number; keepsOff?: readonly string[]; power?: { of: Key; sign: '+' | '−'; unit: '%' | ' kg' } }
@@ -27,8 +28,31 @@ export const EFFECTS = {
 } satisfies Record<string, Effect>
 
 export type EffectKind = keyof typeof EFFECTS
+{
+  const { bleeding, poison, infection, trauma, nerveDamage, wire, energized, fed } = EFFECTS
+  numbersAt('effects', {
+    bleeding: [bleeding, 'health', -20, 0],
+    poison: [poison, 'health', -20, 0],
+    infection: [infection, 'health', -20, 0],
+    infectionLeast: [infection, 'least', 0, 100],
+    infectionRest: [infection, 'rest', 0, 1],
+    trauma: [trauma, 'rest', 0, 1],
+    nerveDamage: [nerveDamage, 'health', -20, 0],
+    nerveDamageLeast: [nerveDamage, 'least', 0, 100],
+    nerveDamageRest: [nerveDamage, 'rest', 0, 1],
+    wire: [wire, 'health', -100, 0],
+    wirePace: [wire, 'pace', 0.05, 1],
+    energized: [energized, 'rest', 1, 20],
+    fed: [fed, 'health', 0, 20],
+  })
+}
 export const EFFECT_KINDS = Object.keys(EFFECTS) as EffectKind[]
 export const effectOf = (k: EffectKind): Effect => EFFECTS[k]
+/** So much health is left of it, `dt` s on under that. */
+export function healthUnder(k: EffectKind, health: number, dt: number) {
+  const { health: by = 0, least = 0 } = effectOf(k)
+  return health > least ? health + by * dt : health
+}
 
 /** Those one is under, each with how long it has left (s); null: until it is cured. */
 export type Effects = Partial<Record<EffectKind, number | null>>
