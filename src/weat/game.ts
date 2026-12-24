@@ -18,6 +18,7 @@ import { cityOf } from './cities'
 import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { ON_PLAYERS, type GunKind } from './guns'
 import { powerBounds } from './affixes'
+import { renewAffixes } from './oldAffixes'
 import { Folk, packOf, type One } from './folk'
 import { type CodexEntry, meet, metBy } from './codex'
 import { newStore, type HomeKept } from './home'
@@ -294,6 +295,7 @@ export class World {
     readonly rules: Rules = RULES,
   ) {
     const land = (this.land = rules.isBuildable ? made : survivorsLand(made))
+    for (const [key, value] of Object.entries(kept ?? {})) if (/^(room|drop):/.test(key)) renewAffixes(value)
     this.horde = new Horde({
       grid: () => this.grid,
       roads: land.roads,
@@ -308,7 +310,7 @@ export class World {
       hurt: (id, damage, cause) => { const p = this.someone(id)!; const k = this.throughCar(p, damage); if (k) this.hurt(p, damage * k * (1 - guard(p).value), cause) },
       give: (id, effect, s) => { const p = this.someone(id)!; if (this.throughCar(p, 0) && (!WOUNDS.has(effect) || rnd() >= coverOf(p.worn))) this.give(p, effect, s) },
       tell: (news) => this.news.push(news),
-      slain: (z, by, bounty) => this.slain(z, by, bounty),
+      slain: (z, by, moreXp) => this.slain(z, by, moreXp),
       burst: (x, y, z, r) => this.scar(x, y, z, burstPitOf(r)),
     })
     this.traffic = new Traffic({
@@ -502,6 +504,7 @@ export class World {
       this.teams.came(was)
       return was
     }
+    renewAffixes(kept)
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
     const isNew = !kept
     const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
@@ -1320,14 +1323,13 @@ export class World {
       if (!left) this.unlay(d, true)
     }
   }
-  /** A zombie is dead: its bounty to whoever did it, and what it had on it on the ground. */
-  private slain(z: Zombie, by: string | null, bounty = 0) {
+  /** A zombie is dead: what it is worth to whoever did it, with so much more experience, and what it had on it on the ground. */
+  private slain(z: Zombie, by: string | null, moreXp = 0) {
     const p = by && this.players.get(by)
     if (p) {
-      const { coins: worth, xp } = zombieOf(z.kind, z.level)
+      const { coins, xp } = zombieOf(z.kind, z.level)
       const share = shareOf(levelOf(p.xp).level, z.level)
-      const coins = Math.round(worth * (1 + bounty))
-      p.xp = Math.min(XP_MAX, p.xp + Math.max(1, Math.round(xp * share)))
+      p.xp = Math.min(XP_MAX, p.xp + Math.max(1, Math.round(xp * share * (1 + moreXp))))
       if (z.zone && share >= COUNTS_FROM) this.zones.count(z.zone, p.id)
       p.coins += coins
       p.life.coins += coins

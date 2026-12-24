@@ -1,21 +1,23 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { affixesMost, affixFrom, affixQuality, affixText, BLEED_HARM, BLEED_S, openTo, rollFoodAffixes, rollWeaponAffix, type Affix } from '@/weat/affixes'
+import { affixCategory, affixesMost, affixFrom, affixName, affixQuality, BLEED_HARM, BLEED_S, rollFoodAffixes, rollWeaponAffix, type Affix } from '@/weat/affixes'
 import { type Effects, give, type Powers } from '@/weat/effectKinds'
 import { AFFIX_COST, lookOf, partsIn, scrapOf, type ForgeShows } from '@/weat/forge'
 import { type Player, World } from '@/weat/game'
-import { addTo, gearIn, gearOf, newStack, PACK_SLOTS, swingCost, type Food, type Pack, type Stack, type Weapon } from '@/weat/gear'
-import { gainOf } from '@/weat/gains'
+import { addTo, GEAR_KINDS, gearIn, gearOf, kgOf, newStack, PACK_SLOTS, swingCost, type Food, type Pack, type Stack, type Weapon } from '@/weat/gear'
+import { gainOf, toldOf } from '@/weat/gains'
 import { HEIGHT } from '@/weat/grid'
 import type { Gun } from '@/weat/guns'
 import type { CookShows } from '@/weat/home'
 import type { FromWorld, News } from '@/weat/net'
+import { renewAffixes } from '@/weat/oldAffixes'
 import { QUALITIES } from '@/weat/quality'
 import { INGREDIENTS, RECIPES } from '@/weat/recipes'
 import { FLOOR_Y, originOf } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { effort, guard, loadMost, might, pace } from '@/weat/stats'
+import { openTo, partOf, statOf, WEAPON_AFFIX_IDS, type WeaponAffixId } from '@/weat/weaponAffixes'
 import { zombieOf } from '@/weat/zombies'
 import { through, VILLAGE } from './weatVillage'
 
@@ -28,92 +30,156 @@ const [X, Z] = [47.5, 47.5]
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 const empty = (): Pack => Array<null>(PACK_SLOTS).fill(null)
 const withOne = (kind: Stack['kind'], id: Affix['id'], by: number, q: Stack['q'] = 0) => newStack(kind, NOW, 1, q, [{ id, by }])
+const ARMS = GEAR_KINDS.filter((k) => ['weapon', 'gun'].includes(gearOf(k).is))
 
 describe('an affix', () => {
-  test('does what it says, over what the quality does', () => {
+  test('does all it says, good and bad, over what the quality does', () => {
     const [bat, pistol] = [gearOf('bat') as Weapon, gearOf('pistol') as Gun]
     const weapon = (id: Affix['id'], by: number, q?: Stack['q']) => gearIn(withOne('bat', id, by, q)) as Weapon
     const gun = (id: Affix['id'], by: number) => gearIn(withOne('pistol', id, by)) as Gun
-    expect(weapon('sharp', 0.1).damage).toBe(Math.round(bat.damage * 1.1))
-    expect(weapon('sharp', 0.1, 4).damage).toBe(Math.round(Math.round(bat.damage * 1.8) * 1.1))
-    expect(weapon('quick', 0.1).everyS).toBeCloseTo(bat.everyS / 1.1)
-    expect(weapon('sturdy', 0.5).hits).toBe(bat.hits * 1.5)
-    expect(weapon('long', 0.2).reach).toBeCloseTo(bat.reach * 1.2)
-    expect(swingCost(weapon('easy', 0.2))).toBeCloseTo(swingCost(bat) * 0.8)
-    expect(gun('steady', 0.4).spreadDeg).toBeCloseTo(pistol.spreadDeg * 0.6)
-    expect(gun('deft', 0.2).reloadS).toBeCloseTo(pistol.reloadS * 0.8)
-    expect(gun('roomy', 0.4).holds).toBe(21)
-    expect(gun('silent', 0.5).heard).toBe(16)
-    expect(affixText('sharp', 'weapon', 0.12)).toBe('伤害 +12%')
-    expect(affixText('quick', 'gun')).toBe('射击速度 +6~12%')
-    expect(affixText('strong', 'food', 0.15)).toBe('伤害 +15%，5\u00a0分钟')
-    expect(affixText('hearty', 'food', 7.5)).toBe('负重上限 +7.5\u00a0kg，8\u00a0分钟')
-    expect(affixText('refreshing', 'food', 0)).toBe('免疫中毒，5\u00a0分钟')
-    expect(affixText('filling', 'food')).toBe('饱足时间 +50~100%')
+    expect(weapon('thickFace', 0.18)).toMatchObject({ damage: 32, push: 1.56, kg: 1.05 })
+    expect(1 / weapon('thickFace', 0.18).everyS).toBeCloseTo(1 / bat.everyS - 0.05)
+    expect(weapon('forwardWeight', 0.12, 4).damage).toBe(Math.round(bat.damage * 1.8) + 6)
+    expect(weapon('rustproof', 0.5).hits).toBe(bat.hits * 1.5)
+    expect(swingCost(weapon('dampedGrip', -0.3))).toBeCloseTo(swingCost(bat) - 0.12)
+    // The drum: at its best and at its worst.
+    expect(gun('drum', 1)).toMatchObject({ holds: 30, kg: 0.9, spreadDeg: 3.45, reloadS: 1.96 })
+    expect(gun('drum', 0.6)).toMatchObject({ holds: 24, kg: 1.01, spreadDeg: 3.75 })
+    expect(gun('suppressor', -0.5).heard).toBe(pistol.heard / 2)
+    expect((gearIn(withOne('ak47', 'piercing', 0.2)) as Gun).through).toBe(3)
+    // What it does to the weight is in what one carries.
+    expect(kgOf([withOne('ak47', 'drum', 0.6)])).toBeCloseTo(3.6 * 1.35)
   })
-  test('is one a weapon may have, none twice, as many as its quality lets it', () => {
+  test('is told as what each thing it does comes to, and whether that is for the worse', () => {
+    const told = (kind: Stack['kind'], id: Affix['id'], by: number, q?: Stack['q']) => toldOf(id, by, withOne(kind, id, by, q)).map((t) => `${t.text}${t.gain && ` (${t.gain})`}${t.isWorse ? ' !' : ''}`)
+    expect(told('ar15', 'drum', 1)).toEqual(['装弹量 +100% (+30)', '重量 +20% (+0.58) !', '散布 +15% (+0.21°) !', '装填时间 +15% (+0.3) !'])
+    expect(told('shotgun', 'hotLoad', 0.18)[0]).toBe('伤害 +18% (+6\u00a0×\u00a08)')
+    expect(told('pistol', 'matchTrigger', 0.12)).toEqual(['射击速度 +12% (+0.4)', '暴击几率 +6%'])
+    expect(told('ak47', 'piercing', 0.1)).toEqual(['射程 +10% (+3)', '穿透 +1', '击退 −30% (−0.27) !'])
+    // What is never worn is not worn the sooner.
+    expect(told('katana', 'honedEdge', 0.15, 3)).toHaveLength(2)
+    expect(told('katana', 'honedEdge', 0.15, 4)).toEqual(['伤害 +15% (+12)'])
+    expect(toldOf('strong', 0.15)[0].text).toBe('伤害 +15%，5\u00a0分钟')
+    expect(toldOf('hearty', 7.5)[0].text).toBe('负重上限 +7.5\u00a0kg，8\u00a0分钟')
+    expect(toldOf('refreshing', 0)[0].text).toBe('免疫中毒，5\u00a0分钟')
+    expect(toldOf('filling')[0].text).toBe('饱足时间 +50~100%')
+    expect(toldOf('filling', 0.5, withOne('pizza', 'filling', 0.5))[0].gain).toMatch(/^\+\d+:\d\d$/)
+  })
+  test('goes on a place of the weapon that has none yet, as many as its quality lets it', () => {
     const rnd = seeded()
-    for (const is of ['weapon', 'gun'] as const)
+    for (const kind of ARMS)
       for (const q of QUALITIES)
-        for (let i = 0; i < 40; i++) {
+        for (let i = 0; i < 20; i++) {
           const got: Affix[] = []
-          while (got.length < affixesMost(is, q)) got.push(rollWeaponAffix(is, q, got, rnd))
+          while (got.length < affixesMost(gearOf(kind).is, q)) got.push(rollWeaponAffix(kind, q, got, rnd))
           expect(got).toHaveLength(q + 1)
-          expect(new Set(got.map((a) => a.id)).size).toBe(q + 1)
-          const ids = got.map((a) => a.id)
-          for (const id of is === 'gun' ? (['rending', 'long'] as const) : (['silent', 'roomy'] as const)) expect(ids).not.toContain(id)
-          if (q === 4) expect(ids).not.toContain('sturdy')
-          for (const { by } of got) expect(by).toBeGreaterThan(0)
+          expect(new Set(got.map((a) => affixCategory(a.id))).size, kind).toBe(q + 1)
+          if (q === 4) for (const { id } of got) expect(partOf(id as WeaponAffixId).isWornOnly).toBeFalsy()
         }
-    expect(openTo('weapon', 4, [])).toHaveLength(8)
+    const open = (kind: Stack['kind']) => openTo(kind, gearOf(kind) as Weapon | Gun, 0, [])
+    for (const [kind, not] of [['revolver', ['drum', 'suppressor', 'extendedMagazine']], ['shotgun', ['drum', 'scope', 'piercing']], ['katana', ['drum', 'thickFace', 'longShaft']], ['bat', ['honedEdge', 'groovedBlade', 'electrodes']]] as const) for (const id of not) expect(open(kind), kind).not.toContain(id)
+  })
+  test('does some good first of all, the more the better it is, and never less harm the worse it is', () => {
+    for (const id of WEAPON_AFFIX_IDS) {
+      const { effects } = partOf(id)
+      const good = ([stat, , to]: (typeof effects)[number]) => to > 0 !== !!statOf(stat).isLess
+      expect(good(effects[0]), id).toBe(true)
+      for (const e of effects) expect(good(e) ? Math.abs(e[2]) >= Math.abs(e[1]) : Math.abs(e[2]) < Math.abs(e[1]), `${id} ${e[0]}`).toBe(true)
+      expect(ARMS.some((k) => partOf(id).fits(k, gearOf(k) as Weapon | Gun)), id).toBe(true)
+    }
+    expect(new Set(WEAPON_AFFIX_IDS.map(affixName)).size).toBe(WEAPON_AFFIX_IDS.length)
+  })
+  test('with the best there is in every place, still leaves some of all that is taken off', () => {
+    for (const kind of ARMS) {
+      const g = gearOf(kind) as Weapon | Gun
+      const least: Partial<Record<string, Record<string, number>>> = {}
+      for (const id of openTo(kind, g, 0, [])) for (const [stat, from, to] of partOf(id).effects) if (statOf(stat).is === 'share') ((least[stat] ??= {})[partOf(id).category] = Math.min(least[stat]![partOf(id).category] ?? 0, from, to))
+      for (const [stat, by] of Object.entries(least)) expect(Object.values(by!).reduce((a, b) => a + b, 0), `${kind} ${stat}`).toBeGreaterThanOrEqual(-0.8)
+    }
   })
   test('is of a quality by how much of it there is, the better the rarer', () => {
-    expect([0.08, 0.1, 0.11, 0.13, 0.15].map((by) => affixQuality({ id: 'sharp', by }))).toEqual([0, 1, 2, 3, 4])
+    expect([0.08, 0.1, 0.11, 0.13, 0.15].map((by) => affixQuality({ id: 'honedEdge', by }))).toEqual([0, 1, 2, 3, 4])
+    expect([-0.3, -0.34, -0.38, -0.42, -0.5].map((by) => affixQuality({ id: 'suppressor', by }))).toEqual([0, 1, 2, 3, 4])
     expect([5, 6, 7, 8, 10].map((by) => affixQuality({ id: 'hearty', by }))).toEqual([0, 1, 2, 3, 4])
     expect(affixQuality({ id: 'refreshing', by: 0 })).toBe(1)
     const rnd = seeded()
-    const many = QUALITIES.map(() => 0)
-    const bounds: Partial<Record<Affix['id'], number[]>> = {}
-    for (let i = 0; i < 20000; i++) {
-      const a = rollWeaponAffix(i % 2 ? 'gun' : 'weapon', 0, [], rnd)
-      many[affixQuality(a)]++
-      ;(bounds[a.id] ??= []).push(a.by)
+    const came = new Map<string, Set<number>>()
+    for (let i = 0; i < 40000; i++) {
+      const a = rollWeaponAffix(ARMS[i % ARMS.length], 0, [], rnd)
+      const [, from, to] = partOf(a.id as WeaponAffixId).effects[0]
+      expect(a.by).toBeGreaterThanOrEqual(Math.min(from, to))
+      expect(a.by).toBeLessThanOrEqual(Math.max(from, to))
+      came.set(a.id, (came.get(a.id) ?? new Set()).add(affixQuality(a)))
     }
-    for (const q of [1, 2, 3, 4]) expect(many[q]).toBeLessThan(many[q - 1])
-    expect(many[4]).toBeGreaterThan(400)
-    // All there may be of it comes, and no more or less.
-    expect([Math.min(...bounds.quick!), Math.max(...bounds.quick!)]).toEqual([0.06, 0.12])
-    expect([Math.min(...bounds.sturdy!), Math.max(...bounds.sturdy!)]).toEqual([0.3, 0.6])
+    // Every one there is comes, and of every quality.
+    expect(came.size).toBe(WEAPON_AFFIX_IDS.length)
+    for (const [id, all] of came) expect([...all].sort(), id).toEqual([...QUALITIES])
   })
   test('is as good on a weapon of any quality: a plain one may have the best, the best a plain one', () => {
     const rnd = seeded()
     const TIMES = 20000
-    for (const is of ['weapon', 'gun'] as const)
+    for (const kind of ['katana', 'pistol'] as const)
       for (const q of QUALITIES) {
         const many = QUALITIES.map(() => 0)
-        for (let i = 0; i < TIMES; i++) many[affixQuality(rollWeaponAffix(is, q, [], rnd))]++
-        for (const [i, share] of [0.468, 0.243, 0.169, 0.082, 0.037].entries()) expect(Math.abs(many[i] / TIMES - share), `${is} ${q}: ${i}`).toBeLessThan(0.015)
+        for (let i = 0; i < TIMES; i++) many[affixQuality(rollWeaponAffix(kind, q, [], rnd))]++
+        for (const [i, share] of [0.468, 0.243, 0.169, 0.082, 0.037].entries()) expect(Math.abs(many[i] / TIMES - share), `${kind} ${q}: ${i}`).toBeLessThan(0.015)
       }
   })
-  test('comes to so much in the numbers of the thing that has it, as the thing goes by', () => {
-    const all: Affix[] = [{ id: 'sharp', by: 0.15 }, { id: 'quick', by: 0.12 }, { id: 'long', by: 0.2 }, { id: 'critical', by: 0.15 }]
+  test('adds up with the others: what each is told to do comes to what is told of the weapon', () => {
+    const all: Affix[] = [{ id: 'honedEdge', by: 0.15 }, { id: 'forwardWeight', by: 0.12 }, { id: 'thickBlade', by: 0.12 }, { id: 'slickCoating', by: 0.12 }, { id: 'longGrip', by: 0.2 }]
     const katana = newStack('katana', NOW, 1, 4, all)
-    expect(all.map(({ id }) => gainOf(katana, id))).toEqual(['+12', '+0.17', '+0.39', ''])
-    expect((gearIn(katana) as Weapon).damage - (gearIn({ kind: 'katana', q: 4 }) as Weapon).damage).toBe(12)
-    // Alone it comes to as much as with the others.
-    for (const a of all) expect(gainOf(katana, a.id, [a])).toBe(gainOf(katana, a.id))
-    expect(gainOf(withOne('katana', 'sturdy', 0.5, 4), 'sturdy')).toBe('')
-    expect(gainOf(withOne('shotgun', 'sharp', 0.15), 'sharp')).toBe('+5\u00a0×\u00a08')
-    expect(gainOf(withOne('pistol', 'deft', 0.3), 'deft')).toBe('−0.51')
-    expect(gainOf(withOne('pistol', 'steady', 0.4), 'steady')).toBe('−1.2°')
-    expect(gainOf(withOne('pizza', 'filling', 0.5), 'filling')).toMatch(/^\+\d+:\d\d$/)
-    expect(gainOf(withOne('burger', 'strong', 0.2), 'strong')).toBe('')
+    expect(all.slice(0, 3).map((a) => toldOf(a.id, a.by, katana)[0].gain)).toEqual(['+12', '+9', '+9'])
+    expect(gainOf(katana, 'damage')).toEqual({ gain: '+30', isWorse: false })
+    expect((gearIn(katana) as Weapon).damage - (gearIn({ kind: 'katana', q: 4 }) as Weapon).damage).toBe(30)
+    expect(gainOf(katana, 'kg')).toEqual({ gain: '+0.18', isWorse: true })
+    expect(gainOf(katana, 'hits').gain).toBe('')
+    expect(gainOf(katana, 'push').isWorse).toBe(false)
   })
   test('is told apart in the pack', () => {
     const pack = empty()
     const dish = (by: number) => newStack('burger', NOW, 1, 0, [{ id: 'strong', by }])
     for (const s of [dish(0.1), dish(0.1), dish(0.2), newStack('burger', NOW)]) addTo(pack, s)
     expect(pack.flatMap((s) => (s ? [s.n] : []))).toEqual([2, 1, 1])
+  })
+})
+
+describe('the affixes of before', () => {
+  const old = (kind: Stack['kind'], q: Stack['q'], affixes: Record<string, number>, more: Partial<Stack> = {}) => ({ ...newStack(kind, NOW, 1, q), ...more, affixes: Object.entries(affixes).map(([id, by]) => ({ id, by })) }) as unknown as Stack
+  test('are made into parts that do the same, as good as they were, wherever they are kept', () => {
+    const pack = [old('katana', 4, { sharp: 0.15, critical: 0.15, rending: 0.3, quick: 0.12, long: 0.2 }), null, old('pistol', 3, { sharp: 0.15, roomy: 0.4, deft: 0.3, critical: 0.15 }, { loaded: 14 }), old('machete', 2, { sturdy: 0.6, stunning: 0.2 }, { left: 150 })]
+    const kept = { pack, store: { box: [old('bat', 0, { silent: 0.3 }), newStack('burger', NOW, 1, 0, [{ id: 'strong', by: 0.2 }])] }, chunk: new Uint8Array(9) }
+    renewAffixes(kept)
+    const names = (s: Stack | null) => s!.affixes!.map((a) => affixName(a.id))
+    expect(names(pack[0])).toEqual(['精磨刃口', '平衡配重', '血槽刃身', '特氟龙涂层', '加长握柄'])
+    expect(names(pack[2])).toEqual(['高压弹', '扩容弹匣', '防滑握把', '激光指示器'])
+    expect(names(pack[3])).toEqual(['防锈涂层', '带刺护手'])
+    for (const s of pack) for (const a of s?.affixes ?? []) expect(affixQuality(a), a.id).toBe(4)
+    expect(pack[2]!.loaded).toBe(14)
+    // Worn by half before, and by half now.
+    expect(pack[3]!.left! / (gearIn(pack[3]!) as Weapon).hits).toBeCloseTo(150 / (Math.round(120 * 1.6) * 1.6), 2)
+    expect(names(kept.store.box[0])).toHaveLength(1)
+    expect(kept.store.box[1].affixes).toEqual([{ id: 'strong', by: 0.2 }])
+    const once = structuredClone(kept)
+    renewAffixes(kept)
+    expect(kept).toEqual(once)
+  })
+  test('of any weapon lose none', () => {
+    const IDS = { melee: ['sharp', 'quick', 'critical', 'bounty', 'rending', 'stunning', 'long', 'easy'], gun: ['sharp', 'quick', 'critical', 'bounty', 'steady', 'deft', 'roomy', 'silent'] }
+    const rnd = seeded()
+    for (const kind of ARMS)
+      for (let i = 0; i < 100; i++) {
+        const ids = [...IDS[gearOf(kind).is === 'gun' ? 'gun' : 'melee']].sort(() => rnd() - 0.5).slice(0, 5)
+        const s = old(kind, 4, Object.fromEntries(ids.map((id) => [id, 0.2])))
+        renewAffixes([s])
+        expect(new Set(s.affixes!.map((a) => affixCategory(a.id))).size, `${kind} ${ids}`).toBe(5)
+        for (const { by } of s.affixes!) expect(by).not.toBeNaN()
+      }
+  })
+  test('are made so as someone comes back with them', () => {
+    const w = new World(sandbox, VILLAGE, undefined, seeded(), () => NOW, undefined, { isBuildable: false, hasZombies: false })
+    w.join('a', 'a').pack[0] = old('katana', 4, { sharp: 0.15 })
+    const kept = structuredClone(w.leave('a')!)
+    expect(w.join('a', 'a', kept).pack[0]!.affixes).toEqual([{ id: 'honedEdge', by: 0.15 }])
   })
 })
 
@@ -223,6 +289,15 @@ describe('the workbench', () => {
     for (const asked of [{ ...at(p, 1), do: 'scrap' }, { ...at(p, 2), do: 'add' }, { ...at(p), do: 'reset', nth: 0 }, { ...at(p), do: 'melt' }, { slot: 'x', do: 'add' }, { slot: 0, look: 'other', do: 'scrap' }]) expect(ask('forge', asked)).toEqual({ no: [], shows: {} })
     expect(p.pack.slice(0, 3).map((s) => [s?.kind, s?.n, s?.affixes])).toEqual([['bat', 1, undefined], ['parts', 4, undefined], ['apple', 1, undefined]])
   })
+  test('gives back what a gun no longer holds', () => {
+    const { p, ask } = atHome()
+    p.pack[0] = { ...newStack('ar15', NOW, 1, 0, [{ id: 'drum', by: 1 }]), loaded: 60 }
+    p.pack[1] = newStack('parts', NOW, 100)
+    while (p.pack[0]!.affixes![0].id === 'drum') ask('forge', { ...at(p), do: 'reset', nth: 0 })
+    const { holds } = gearIn(p.pack[0]!) as Gun
+    expect(p.pack[0]!.loaded).toBe(holds)
+    expect(p.pack.find((s) => s?.kind === 'carbineRounds')!.n).toBe(60 - holds)
+  })
   test('takes a weapon apart: the better, the more parts; what was loaded comes back', () => {
     const { p, ask } = atHome()
     p.pack[0] = { ...newStack('pistol', NOW, 1, 3), loaded: 7 }
@@ -283,39 +358,44 @@ describe('in a fight', () => {
   }
   const [always, never] = [() => 0.01, () => 0.99]
   test('a critical blow does twice the harm, and says so', () => {
-    const harm = (id: 'critical' | 'bounty', rnd: () => number) => fight(withOne('knife', id, 0.1), rnd).hurts()[0]
-    expect(harm('critical', always)).toMatchObject({ is: 'critical' })
-    expect(harm('critical', always).damage / harm('bounty', always).damage).toBeCloseTo(2, 0)
-    expect(harm('critical', never)).not.toHaveProperty('is')
-    const shot = fight({ ...withOne('pistol', 'critical', 0.1), loaded: 3 }, always)
+    const harm = (id: 'balancedWeight' | 'killNotches', rnd: () => number) => fight(withOne('knife', id, 0.1), rnd).hurts()[0]
+    expect(harm('balancedWeight', always)).toMatchObject({ is: 'critical' })
+    expect(harm('balancedWeight', always).damage / harm('killNotches', always).damage).toBeCloseTo(2, 0)
+    expect(harm('balancedWeight', never)).not.toHaveProperty('is')
+    const shot = fight({ ...withOne('pistol', 'laser', 0.1), loaded: 3 }, always)
     expect(shot.hurts()[0]).toMatchObject({ is: 'critical' })
   })
   test('one bleeding goes on losing health, and is then theirs who struck it', () => {
-    const f = fight(withOne('knife', 'rending', 0.2), always)
+    const f = fight(withOne('knife', 'groovedBlade', 0.2), always)
     const was = f.z.health
     f.go(BLEED_S + 2)
     expect(was - f.z.health).toBeCloseTo(BLEED_S * BLEED_HARM)
     expect(f.hurts().filter((n) => n.t === 'zombieHurt' && n.is === 'bleeding')).toHaveLength(BLEED_S)
-    const g = fight(withOne('knife', 'rending', 0.2), always)
+    const g = fight(withOne('knife', 'groovedBlade', 0.2), always)
     g.z.health = 2
     expect(g.go(2).news.some((n) => n.t === 'zombieDied' && n.by === 'a')).toBe(true)
   })
+  test('a hollow round leaves one bleeding too', () => {
+    const f = fight({ ...withOne('rimfireRifle', 'hollowPoint', 0.12), loaded: 3 }, always)
+    expect(f.go(2).news.some((n) => n.t === 'zombieHurt' && n.is === 'bleeding')).toBe(true)
+  })
   test('one stunned stands, its blow broken off', () => {
-    const f = fight(withOne('knife', 'stunning', 0.2), always)
+    const f = fight(withOne('knife', 'spikedGuard', 0.2), always)
     expect(f.hurts()[0]).toMatchObject({ isStunned: true })
     expect(f.z.stunS).toBeGreaterThan(0.8)
-    expect(fight(withOne('knife', 'stunning', 0.2), never).z.stunS).toBeLessThan(0.5)
+    expect(fight(withOne('knife', 'spikedGuard', 0.2), never).z.stunS).toBeLessThan(0.5)
   })
-  test('a bounty is paid by whoever is killed with it', () => {
-    const coins = (s: Stack) => {
+  test('one killed with what counts kills teaches more, and is worth no more coins', () => {
+    const got = (s: Stack) => {
       const f = fight(s, never)
       f.z.health = 1
       f.w.time += 5
       f.w.hear('a', { t: 'swing', facing: 0 })
-      return f.p.coins
+      return [f.p.xp, f.p.coins]
     }
-    expect(coins(newStack('sledgehammer', NOW))).toBe(zombieOf('walker').coins)
-    expect(coins(withOne('sledgehammer', 'bounty', 0.4))).toBe(Math.round(zombieOf('walker').coins * 1.4))
+    const [xp, coins] = got(newStack('sledgehammer', NOW))
+    expect(xp).toBe(zombieOf('walker').xp)
+    expect(got(withOne('sledgehammer', 'killNotches', 0.4))).toEqual([Math.round(xp * 1.4), coins])
   })
   test('the strong strike harder', () => {
     const w = fight(newStack('bat', NOW), never)
