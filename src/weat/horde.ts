@@ -5,7 +5,7 @@ import { STRIKES } from './affixes'
 import { ofCar, sizeOf } from './cars'
 import { biteOf, effectOf, isBiteDue, type EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
-import { asideOf, type Gun, leftAt, leftOnPlayers } from './guns'
+import { asideOf, type Gun, leftAt, leftOnPlayers, PIERCE, pierced } from './guns'
 import { BLAST, blastAt, varied } from './harm'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
 import type { Cause, News, RobotInfoNow } from './net'
@@ -71,7 +71,7 @@ type Host = {
   foes: (by: string) => (Point & { id: string })[]
   strike: (id: string, by: string, damage: number, push: { x: number; z: number }, is?: 'critical') => void
   /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
-  car: (from: Point, x: number, z: number, rise: number, range: number) => { far: number; hit: (damage: number, by: string) => void } | null
+  car: (from: Point, x: number, z: number, rise: number, range: number) => { far: number; hit: (damage: number, by: string, pierce: number) => void } | null
   /** Struck from there; whether it got to them (the windows of a car keep it off). */
   hurt: (id: string, damage: number, cause: Cause, from: { x: number; z: number }) => boolean
   give: (id: string, effect: EffectKind, s: number) => void
@@ -358,12 +358,12 @@ export class Horde {
       const shot = wayOfShot(sight, p, way, up, g, bodies, this.host.car)
       for (const { target: body, far } of shot.struck) {
         const z = body.robot
-        const guard = z && Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3 ? (robotOf(z.kind, z.level).guard ?? 1) : 1
+        const guard = z && Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3 ? pierced(robotOf(z.kind, z.level).guard ?? 1, PIERCE[g.ammo]) : 1
         const damage = g.damage * varied(this.host.rnd) * leftAt(g, far) * (z ? guard : leftOnPlayers(far))
         const was = struck.get(body)
         struck.set(body, { damage: (was?.damage ?? 0) + damage, fx, fz })
       }
-      shot.car?.hit(g.damage * varied(this.host.rnd) * leftAt(g, shot.car.far), p.id)
+      shot.car?.hit(g.damage * varied(this.host.rnd) * leftAt(g, shot.car.far), p.id, PIERCE[g.ammo])
       return shot.end
     })
     for (const [body, { damage, fx, fz }] of struck) {
