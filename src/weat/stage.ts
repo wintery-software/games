@@ -15,7 +15,7 @@ import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
 import { SKIN_PARS, SKIN_VERTEX } from './carSkin'
 import carSkins from './carSkins.png?url'
 import type { CarHarm } from './carHarm'
-import { BODIES, LOADS, type ParkedCar } from './cars'
+import { BODIES, isTaxi, LOADS, type ParkedCar } from './cars'
 import type { Worn } from './clothes'
 import type { Bathing } from './bathing'
 import { BathModel, headOf } from './bathModel'
@@ -177,6 +177,8 @@ const BEAM_RAD = 0.48
 const BEAM = 150
 const BEAM_SOFT = 0.6
 const BEAM_COLOR = '#ffe6b8'
+/** That of a taxi of the machines, red as its lamps. */
+const TAXI_BEAM_COLOR = '#ff2a16'
 const FIGURE_LAYER = 2
 /** The things there is something to do with, in a room or the doors out on the land, each by itself: never drawn but for its outline, and met by the pointer. */
 const THING_LAYER = 3
@@ -220,7 +222,7 @@ const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
 export type RobotModel = T.Group & { userData: RobotBody }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
-export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; seen: string } }
+export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; seen: string; isTaxi: boolean } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** A mesh, or points, or lines: what has a shape and a material. */
@@ -976,7 +978,7 @@ export class Stage {
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
     const { body, lamps, brakes } = carParts(look)
-    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, seen: '' }
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, seen: '', isTaxi: isTaxi(look) }
     g.userData.brakes.visible = false
     g.add(g.userData.body, g.userData.lamps, g.userData.brakes)
     // (Its nose down the way it goes, whichever that is.)
@@ -1262,7 +1264,7 @@ export class Stage {
     for (const c of near) c.userData.lamps.visible = dark > 0
     this.beams.forEach((l, i) => {
       l.intensity = near[i] ? BEAM * dark : 0
-      Object.assign(l, { distance: BEAM_REACH, angle: BEAM_RAD, penumbra: BEAM_SOFT }).color.set(BEAM_COLOR)
+      Object.assign(l, { distance: BEAM_REACH, angle: BEAM_RAD, penumbra: BEAM_SOFT }).color.set(near[i]?.userData.isTaxi ? TAXI_BEAM_COLOR : BEAM_COLOR)
       if (!near[i]) return
       near[i].updateMatrixWorld()
       near[i].localToWorld(l.position.set(0, 1.15, 2.3))

@@ -139,6 +139,8 @@ test('no one gets into it, and shots destroy it: it burns, blows up, and none co
   expect(shots).toBeGreaterThan(8)
   expect(shots).toBeLessThan(20)
   expect(c.harm.isWreck).toBe(true)
+  // (What it leaves is parts, and nothing else.)
+  for (const d of w.drops.values()) expect(d.kind).toBe('parts')
   expect(news.some((n) => n.t === 'carHarm' && n.harm.isWreck)).toBe(true)
   expect((w.traffic as unknown as { isTaxiDue: (p: object) => boolean }).isTaxiDue(p)).toBe(false)
 })
@@ -175,4 +177,16 @@ test('they come where there are machines, one at a time; else never', () => {
     else expect(seen.size).toBe(0)
     expect(seen.size).toBeLessThan(5)
   }
+})
+test('destroyed by a player it leaves parts, more often than not; by itself, nothing', () => {
+  const left = (by: string | null) =>
+    [1, 2, 3, 4, 5, 6, 7, 8].filter((seed) => {
+      const { w, c } = meeting(60, 0, seed)
+      w.traffic.wear(c, CAR_HEALTH, c, by)
+      run(w, 6)
+      expect(c.harm.isWreck).toBe(true)
+      return [...w.drops.values()].some((d) => d.kind === 'parts')
+    }).length
+  expect(left('a')).toBeGreaterThan(2)
+  expect(left(null)).toBe(0)
 })
