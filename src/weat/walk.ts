@@ -13,7 +13,9 @@ export const WALK = numbers('walk', { v: 2, runTimes: 2.7, jumpV: 3.43 }, { v: [
 export const GRAVITY = 9.8
 /** So high a jump goes on the spot (m). */
 export const jumpHigh = () => WALK.jumpV ** 2 / (2 * GRAVITY)
-const SWIM_K = 0.55
+/** From a jump one is coming down once this fast: 70 ms after its top, when the server, told only now and then where they are, has seen it too (`FELL_MIN`, game.ts). */
+export const FALLS_V = 0.7
+export const SWIM_K = 0.55
 /** How high a step is walked up, with no jump: a slab. */
 const STRIDE_UP = 0.51
 /** How high one climbs: a cell, and out of the water onto its bank. */

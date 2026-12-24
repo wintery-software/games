@@ -113,7 +113,7 @@ test('a language is fetched as it is chosen, and what it lacks, or cannot say, i
 /** The parts every game shows that are in every language. */
 const SHARED = ['DialogHead', 'GameBase', 'NewVersion', 'Pad', 'PanesDialog', 'RefreshPage', 'Rename', 'ReportProblem', 'SettingsPanel', 'SettingsRows', 'SignIn', 'TextEntry', 'accountForm', 'share', 'status'].map((f) => `src/components/${f}`)
 /** For those who make the game, not players: in Chinese only. */
-const TOOLS = ['src/components/WeatDev.tsx', ...globSync('src/components/WeatGun*.tsx'), 'src/components/WeatPreview.tsx', ...globSync('src/components/WeatAdmin*.tsx'), 'src/weat/assets.ts', 'src/weat/economyFields.ts', 'src/weat/market.ts', 'src/weat/gunEdits.ts', 'src/weat/luckPolicy.ts', 'src/weat/tuning.ts', ...globSync('src/weat/functions/*.ts')]
+const TOOLS = ['src/components/WeatDev.tsx', ...globSync('src/components/WeatGun*.tsx'), 'src/components/WeatPreview.tsx', ...globSync('src/components/WeatAdmin*.tsx'), 'src/weat/assets.ts', 'src/weat/economyFields.ts', 'src/weat/iconList.ts', 'src/weat/market.ts', 'src/weat/gunEdits.ts', 'src/weat/luckPolicy.ts', 'src/weat/tuning.ts', ...globSync('src/weat/functions/*.ts')]
 /** What is built, and the code that builds it: in Chinese only for as long as none of it is in the game (src/weat/day.ts, `RULES`). */
 const BUILDING = ['hotbar', 'kinds', 'machine', 'sandbox', 'script', 'stoneWords'].map((f) => `src/weat/${f}.ts`)
 /** Not yet in every language: a file goes from here once it is, and none is added. */

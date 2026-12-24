@@ -5,7 +5,7 @@ import { STRIKES } from './affixes'
 import { ofCar, sizeOf } from './cars'
 import { biteOf, effectOf, isBiteDue, type EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
-import { type Gun, leftAt, leftOnPlayers } from './guns'
+import { asideOf, type Gun, leftAt, leftOnPlayers } from './guns'
 import { BLAST, blastAt, varied } from './harm'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
 import type { Cause, News, RobotInfoNow } from './net'
@@ -298,8 +298,8 @@ export class Horde {
   private bodiesFor(by: string): Body[] {
     return [...[...this.all.values()].map((z) => ({ at: z, h: robotOf(z.kind, z.level).h, robot: z })), ...this.host.foes(by).map((p) => ({ at: p, h: PLAYER_H, robot: null, id: p.id }))]
   }
-  /** A weapon swung by someone at `p` toward `facing`: how many it struck, robots and players alike. `k`: how hard. */
-  swing(p: Point & { id: string }, facing: number, w: Weapon, k: number): number {
+  /** A weapon swung by someone at `p` toward `facing`: how many it struck, robots and players alike. `k`: how hard; `isLeap`: coming down from a jump, told with it. */
+  swing(p: Point & { id: string }, facing: number, w: Weapon, k: number, isLeap = false): number {
     const grid = this.host.grid()
     const [fx, fz] = [Math.sin(facing), Math.cos(facing)]
     const struck: { body: Body; ux: number; uz: number; after: number }[] = []
@@ -340,18 +340,17 @@ export class Horde {
       if (isStunned) z.stunS = Math.max(z.stunS, STRIKES.stunS)
       if ((info.mass < 1.7 || isStunned) && z.blow?.what !== 'burst') z.blow = null
       if (this.happens(w.rending)) z.bleeds = { s: STRIKES.bleedS, nextS: BLEED_EVERY_S, by: p.id, moreXp: w.moreXp }
-      this.strike(z, damage, p.id, { moreXp: w.moreXp, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }) })
+      this.strike(z, damage, p.id, { moreXp: w.moreXp, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }), ...(isLeap && { isLeap }) })
     }
     this.noise(p, HEAR_BLOW_R)
     return struck.length
   }
-  /** A gun fired by someone at `p` toward `facing`, and up by `rise` for each metre, straying `stray` times as far as it does: where each of its pellets ends. `sight`: what stops it, where that is not all there is (sight.ts). */
-  shoot(p: Point & { id: string }, facing: number, g: Gun, stray: number, rise = 0, sight: Sight = this.host.grid()): Point[] {
+  /** A gun fired by someone at `p` toward `facing`, and up by `rise` for each metre, straying `stray` times as far as it does: where each of its pellets ends. `sight`: what stops it, where that is not all there is (sight.ts). `isInAir`: they have jumped, and are not down yet. */
+  shoot(p: Point & { id: string }, facing: number, g: Gun, stray: number, rise = 0, sight: Sight = this.host.grid(), isInAir = false): Point[] {
     const bodies = this.bodiesFor(p.id)
     const struck = new Map<Body, { damage: number; fx: number; fz: number }>()
     const ends = Array.from({ length: g.pellets }, () => {
-      // (More of them near the middle than far out.)
-      const way = facing + (this.host.rnd() - this.host.rnd()) * stray * g.spreadDeg * (Math.PI / 180)
+      const way = facing + asideOf(g, stray, isInAir, this.host.rnd)
       const [fx, fz] = [Math.sin(way), Math.cos(way)]
       const up = rise + ((this.host.rnd() - this.host.rnd()) * stray * g.spreadDeg * (Math.PI / 180)) / 2
       const shot = wayOfShot(sight, p, way, up, g, bodies, this.host.car)
@@ -438,7 +437,7 @@ export class Horde {
     this.strike(z, STRIKES.bleedHarm * BLEED_EVERY_S, b.by, { moreXp: b.moreXp, is: 'bleeding' })
   }
   /** `moreXp`: so much more it brings in, killed by this. */
-  private strike(z: Robot, damage: number, by: string | null, { moreXp, ...how }: Pick<Extract<News, { t: 'robotHurt' }>, 'is' | 'isStunned'> & { moreXp?: number } = {}) {
+  private strike(z: Robot, damage: number, by: string | null, { moreXp, ...how }: Pick<Extract<News, { t: 'robotHurt' }>, 'is' | 'isStunned' | 'isLeap'> & { moreXp?: number } = {}) {
     z.health -= damage
     if (by && how.is !== 'bleeding') this.know(z, by)
     this.host.tell({ t: 'robotHurt', id: z.id, damage: Math.max(1, Math.round(damage)), health: Math.max(0, Math.ceil(z.health)), by, ...how })

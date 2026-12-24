@@ -289,7 +289,9 @@ function AllGoods() {
                     <Good kind={k} picture={pictures?.[k]} note={FOLLOWED[k] && !isHeld(EVERYWHERE, k) && <Badge variant="secondary">跟随实际物价</Badge>} />
                   </TableCell>
                   <TableCell className="text-muted-foreground max-md:hidden">{kindName(shelfOf(k))}</TableCell>
-                  <TableCell className="whitespace-normal max-sm:hidden">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</TableCell>
+                  <TableCell className="max-sm:hidden">
+                    <div className="max-lg:w-56 max-lg:whitespace-normal">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</div>
+                  </TableCell>
                   <TableCell className="text-right">
                     <ValueButton
                       place={EVERYWHERE}

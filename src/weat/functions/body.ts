@@ -185,8 +185,8 @@ export const BODY: readonly GameFunction[] = [
     id: 'step',
     name: '步伐消耗',
     group: 'body',
-    formula: ['[步伐消耗倍率] = ({bodyKg} + [负重]) ÷ ({bodyKg} + {usualKg})'],
-    params: { bodyKg: { name: '体重', unit: '千克' }, usualKg: { name: '标准负重', unit: '千克' } },
+    formula: ['[步伐消耗倍率] = 1 + [负重] ÷ {bodyKg}'],
+    params: { bodyKg: { name: '体重', unit: '千克' } },
     curves: [{ name: '负重与步伐消耗倍率', x: { name: '负重', unit: '千克', from: 0, to: 60 }, y: { name: '步伐消耗倍率', ...times }, lines: () => [{ name: '步伐消耗倍率', of: (kg) => stepEffort(someone({ kg })).value }] }],
     trial: {
       inputs: [LOAD_INPUT],
@@ -200,8 +200,15 @@ export const BODY: readonly GameFunction[] = [
     id: 'swing',
     name: '近战体力消耗',
     group: 'body',
-    formula: ['[每次攻击消耗] = {least} + [武器重量] × {eachKg}', '力竭时：[攻击间隔] × {tiredTimes}，[伤害] × {tiredForce}'],
-    params: { least: { name: '基础消耗' }, eachKg: { name: '每千克消耗' }, tiredTimes: { name: '力竭时的攻击间隔倍数', unit: '倍' }, tiredForce: { name: '力竭时的伤害比例', ...share } },
+    formula: ['[每次攻击消耗] = {least} + [武器重量] × {eachKg}', '力竭时：[攻击间隔] × {tiredTimes}，[伤害] × {tiredForce}', '跳劈：[消耗] × {leapCost}，未命中时停顿 {leapStaggerS}'],
+    params: {
+      least: { name: '基础消耗' },
+      eachKg: { name: '每千克消耗' },
+      tiredTimes: { name: '力竭时的攻击间隔倍数', unit: '倍' },
+      tiredForce: { name: '力竭时的伤害比例', ...share },
+      leapCost: { name: '跳劈消耗倍数', unit: '倍' },
+      leapStaggerS: { name: '跳劈未命中时的停顿时间', unit: '秒' },
+    },
     bars: [{ name: '各武器每次攻击消耗', y: {}, of: () => WEAPON_KINDS.map((k) => ({ name: gearWord(k), value: swingCost(gearOf(k) as Weapon) })) }],
     trial: {
       inputs: [WEAPON_INPUT],
@@ -214,6 +221,7 @@ export const BODY: readonly GameFunction[] = [
         const isEver = s.isTired
         return [
           { name: '每次攻击消耗', value: cost },
+          { name: '每次跳劈消耗', value: cost * SWING.leapCost },
           { name: '力竭前的攻击次数', unit: '次', value: isEver ? n : null, none: '不会力竭' },
           { name: '力竭时的单次伤害', value: w.damage * melee(someone(), true).value },
           { name: '力竭时的攻击间隔', unit: '秒', value: w.everyS / swinging(someone(), true).value },

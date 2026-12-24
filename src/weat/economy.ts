@@ -42,7 +42,7 @@ export const hourOf = (day: number): Hour => HOURS[day]
 export type Sells = `sells/${GearKind}`
 export const sellsOf = (kind: GearKind): Sells => `sells/${kind}`
 /** A thing's kind: what it costs, by the box where it comes so. */
-export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee | Rate | Loss | AllianceItem
+export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee | Loss | Rate | AllianceItem
 
 /** What holds everywhere is of no place; of a shop, by its id (shops.ts), its terms, its hours, and the prices that are its own. */
 export const EVERYWHERE = ''

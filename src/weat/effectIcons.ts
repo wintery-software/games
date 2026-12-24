@@ -421,12 +421,17 @@ const ARROWS = {
 
 const made = new Map<EffectKind, string>()
 
+/** An effect's rows, and the colour behind them. */
+export function effectRows(kind: EffectKind) {
+  const side = effectOf(kind).isGood ? 'good' : 'bad'
+  return { rows: ICONS[kind] ?? ARROWS[side], ground: GROUND[side] }
+}
 /** The picture of an effect, as an image's address: sharp at any size. */
 export function effectIcon(kind: EffectKind): string {
   const was = made.get(kind)
   if (was) return was
-  const side = effectOf(kind).isGood ? 'good' : 'bad'
-  const url = pictureOfSquares(ICONS[kind] ?? ARROWS[side], GROUND[side])
+  const { rows, ground } = effectRows(kind)
+  const url = pictureOfSquares(rows, ground)
   made.set(kind, url)
   return url
 }

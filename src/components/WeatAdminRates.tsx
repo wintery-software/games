@@ -4,7 +4,7 @@ import { ItemGroup } from '@/components/ui/item'
 import { DraftActions, useDraft, WithDraft } from '@/components/WeatAdminDraft'
 import { Money, Part, type Range, Row, Tells, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { t, textOf } from '@/i18n'
-import { EVERYWHERE, type Fee, FEES, type Loss, LOSSES, type Pay, payOf, PAYS, valueOf } from '@/weat/economy'
+import { EVERYWHERE, type Fee, FEES, feeOf, type Loss, LOSSES, type Pay, payOf, PAYS } from '@/weat/economy'
 import { fieldOf } from '@/weat/economyFields'
 import { errandSaid, GIVER_IDS, offersOf, roundOf } from '@/weat/errands'
 import { placeName } from '@/weat/say'
@@ -50,7 +50,7 @@ const EXAMPLES: Partial<Record<Pay | Fee | Loss, readonly [name: string, times: 
 export const WeatAdminRates = () => <WithDraft>{() => <Rates />}</WithDraft>
 function Rates() {
   useDraft()
-  const comesTo = (item: Pay | Fee | Loss) => ((PAYS as readonly string[]).includes(item) ? payOf(item as Pay) : (valueOf(item) ?? 0))
+  const comesTo = (item: Pay | Fee | Loss) => ((PAYS as readonly string[]).includes(item) ? payOf(item as Pay) : feeOf(item as Fee))
   const tellsOf = (item: Pay | Fee | Loss): ReactNode => {
     const [name, times] = EXAMPLES[item] ?? []
     return name && <Tells name={name}><Money n={Math.round(comesTo(item) * times!)} /></Tells>

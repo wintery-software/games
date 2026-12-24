@@ -3,13 +3,14 @@
 import { STRIKES } from '../affixes'
 import { POINTS_MAX } from '../attributes'
 import { HEALTH_MAX } from '../day'
-import { EFFECTS, type EffectKind, effectOf, healthUnder } from '../effectKinds'
+import { EFFECTS, type EffectKind, effectOf } from '../effectKinds'
 import { GEAR_KINDS, gearOf, SPOILED, type Weapon, WEAPON_KINDS } from '../gear'
-import { type Gun, GUNS, type GunKind, leftAt, leftOnPlayers, mostOf, SHOT } from '../guns'
+import { asideOf, type Gun, GUNS, type GunKind, leftAt, leftOnPlayers, mostOf, SHOT } from '../guns'
 import { BLAST, blastAt, gravesOf, varied } from '../harm'
 import { BLOWS, sweepAt } from '../horde'
 import { ROBOT_KINDS, ROBOT_LEVEL_MAX, robotOf, woundsBy } from '../robots'
-import { melee, strayNow, swinging } from '../stats'
+import { STRUCK_R } from '../shot'
+import { healthRate, melee, strayNow, swinging } from '../stats'
 import { type Fact, type GameFunction, HEALTH, over, share, until } from './kinds'
 import { effectWord, gearWord, pickOf, ROBOT_INPUT, robotWord, WEAPON_INPUT } from './words'
 
@@ -18,6 +19,8 @@ const GUN_KINDS = Object.keys(GUNS) as GunKind[]
 const BOMB_R = 2.7
 /** Where the numbers that only take health away, second by second, begin with a name. */
 const LOSING: readonly EffectKind[] = ['bleeding', 'hemorrhage', 'poison', 'infection']
+/** So much health is left a second later. */
+const aSecondUnder = (effect: EffectKind, health: number) => health + healthRate({ effects: { [effect]: null }, worn: {}, health }, effect)
 const FOODS = GEAR_KINDS.filter((k) => gearOf(k).is === 'food')
 const woundsOf = (robot: number, rnd: () => number) => woundsBy(ROBOT_KINDS[robot], rnd).map((g) => effectWord(g.effect))
 const LEVEL_INPUT = { key: 'level', name: '智械等级', first: 1, from: 1, to: ROBOT_LEVEL_MAX, step: 1 }
@@ -25,6 +28,10 @@ const LEVEL_INPUT = { key: 'level', name: '智械等级', first: 1, from: 1, to:
 const GRAVE_WORDS = { fall: '坠落', car: '车辆撞击', bomb: '爆炸', gun: '枪击', player: '近战' } as const
 const GRAVE_CAUSES = Object.keys(GRAVE_WORDS) as (keyof typeof GRAVE_WORDS)[]
 const chanceOf = (by: keyof typeof GRAVE_WORDS, what: EffectKind, damage: number) => gravesOf(by, damage).find(([k]) => k === what)?.[1] ?? 0
+
+const degrees = (rad: number) => (rad * 180) / Math.PI
+/** Random numbers that are these, one after the other. */
+const given = (...all: number[]) => () => all.shift() ?? 0
 
 export const COMBAT: readonly GameFunction[] = [
   {
@@ -121,6 +128,40 @@ export const COMBAT: readonly GameFunction[] = [
           { name: '散布角度', unit: '度', value: spread },
           { name: '最大偏离', unit: '米', value: far * Math.tan((spread * Math.PI) / 180) },
         ]
+      },
+    },
+  },
+  {
+    id: 'aside',
+    name: '射击偏离',
+    group: 'combat',
+    formula: [
+      '[偏离角度] = [散布角度] × ([随机数] − [随机数])',
+      '空中射击：[累计概率] = 1 − (1 − |[随机数] − [随机数]|)² + [空中未命中率]，[偏离角度] = [散布角度] × (1 − √(1 − [累计概率]))',
+      '[累计概率] 达到 100% 时：[偏离角度] = {least} + ({most} − {least}) × ([累计概率] − 1) ÷ [空中未命中率]',
+    ],
+    params: { least: { name: '空中偏离最小角度', unit: '度' }, most: { name: '空中偏离最大角度', unit: '度' } },
+    curves: [
+      {
+        name: `随机数之差与偏离角度（${gearWord('ar15')}）`,
+        x: { name: '随机数之差', from: 0, to: 1 },
+        y: { name: '偏离角度', unit: '度' },
+        lines: () => [{ name: '空中', of: (r) => degrees(asideOf(GUNS.ar15, 1, true, given(r, 0))) }, { name: '地面', of: (r) => degrees(asideOf(GUNS.ar15, 1, false, given(r, 0))) }],
+      },
+    ],
+    pages: [{ id: 'guns', name: '枪械' }],
+    trial: {
+      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('ar15')), { key: 'far', name: '距离', unit: '米', first: 20, from: 1, to: 200, step: 1 }, pickOf('air', '位置', ['地面', '空中'], 1)],
+      facts: ({ gun, far }) => [
+        { name: '空中未命中率', ...share, value: GUNS[GUN_KINDS[gun]].airMiss },
+        { name: '命中允许的偏离角度', unit: '度', value: degrees(Math.atan(STRUCK_R / far)) },
+      ],
+      draw: {
+        name: '命中分布',
+        each: '射击',
+        times: 1000,
+        of: ({ gun, far, air }, rnd) => [Math.abs(asideOf(GUNS[GUN_KINDS[gun]], 1, air > 0, rnd)) <= Math.atan(STRUCK_R / far) ? '命中' : '未命中'],
+        among: () => ['命中', '未命中'],
       },
     },
   },
@@ -260,7 +301,7 @@ export const COMBAT: readonly GameFunction[] = [
         lines: () =>
           LOSING.map((k) => {
             let health = HEALTH_MAX
-            return { name: effectWord(k), of: over(1, 600, health, () => (health = Math.max(0, healthUnder(k, health, 1)))) }
+            return { name: effectWord(k), of: over(1, 600, health, () => (health = Math.max(0, aSecondUnder(k, health)))) }
           }),
       },
     ],
@@ -269,7 +310,7 @@ export const COMBAT: readonly GameFunction[] = [
       facts: ({ effect, health, s }) => {
         const k = LOSING[effect]
         let left = health
-        const diesS = until(1, s, () => (left = healthUnder(k, left, 1)) <= 0)
+        const diesS = until(1, s, () => (left = aSecondUnder(k, left)) <= 0)
         return [
           { name: `剩余${HEALTH}`, value: Math.max(0, left) },
           { name: '死亡时间', unit: '秒', value: diesS, none: '不致命' },
@@ -307,9 +348,10 @@ export const WEAPONS: readonly GameFunction[] = WEAPON_KINDS.map((kind) => {
     id: `weapon-${kind}`,
     name: gearWord(kind),
     group: 'weapons',
-    formula: ['[单次伤害] = {damage} × (1 + [力量加成]) × [伤害浮动]', '[每秒伤害] = [单次伤害] ÷ {everyS}'],
+    formula: ['[单次伤害] = {damage} × (1 + [力量加成]) × [伤害浮动]', '[跳劈伤害] = [单次伤害] × (1 + {leap})', '[每秒伤害] = [单次伤害] ÷ {everyS}'],
     params: {
       damage: { name: '单次伤害' },
+      leap: { name: '跳劈伤害加成', ...share },
       everyS: { name: '攻击间隔', unit: '秒' },
       arcDeg: { name: '攻击角度', unit: '度' },
       most: { name: '最多命中目标数', unit: '个' },
@@ -327,6 +369,7 @@ export const WEAPONS: readonly GameFunction[] = WEAPON_KINDS.map((kind) => {
         const n = harm > 0 ? Math.ceil(health / harm) : null
         return [
           { name: '单次伤害', value: harm },
+          { name: '跳劈伤害', value: harm * (1 + now().leap) },
           { name: '每秒伤害', value: harm / everyS },
           { name: `智械${HEALTH}`, value: health },
           { name: '击毁所需次数', unit: '次', value: n, none: '无法击毁' },

@@ -6,7 +6,7 @@ import { numbers } from './numbers'
 
 export const STAMINA_MAX = 100
 /**
- * What running and walking use, and what comes back to who stands, in a second. Someone out for loot runs three quarters
+ * What running and walking use of who carries nothing (stats.ts `stepEffort`), and what comes back to who stands, in a second. Someone out for loot runs three quarters
  * of the time and fights every minute (as in the saves of real play): half an hour of it wears `most` all the way down.
  * `wear` and `wearMost`: the share of what is spent that `most` loses, of a fresh one, and of one worn all the way.
  * `mostMin`: the least `most` is ever worn down to: tired out, one still walks, strikes, and runs a few steps.
@@ -15,7 +15,7 @@ export const STAMINA_MAX = 100
  */
 export const STAMINA = numbers(
   'stamina',
-  { run: 0.28, walk: 0.015, rest: 1.5, wear: 0.1, wearMost: 0.4, mostMin: 15, tiredUntil: 20, tiredShare: 0.6, breathS: 1.2 },
+  { run: 0.2613, walk: 0.014, rest: 1.5, wear: 0.1, wearMost: 0.4, mostMin: 15, tiredUntil: 20, tiredShare: 0.6, breathS: 1.2 },
   { run: [0, 20], walk: [0, 10], rest: [0.05, 50], wear: [0, 1], wearMost: [0, 1], mostMin: [5, 100], tiredUntil: [1, 100], tiredShare: [0.05, 1], breathS: [0, 20] },
 )
 /** Which numbers these are: one worn under others, before they were made what they are, begins rested. */

@@ -13,6 +13,7 @@ import { doorsOf } from '@/weat/doors'
 import { drawWallSigns, entranceModel } from '@/weat/entrances'
 import { gearModel, isLong } from '@/weat/gearModel'
 import { chunkOf, Grid, isInside } from '@/weat/grid'
+import { iconOf } from '@/weat/iconList'
 import { landFrom, LAND_URL } from '@/weat/land'
 import { Builder } from '@/weat/model'
 import type { DropKind } from '@/weat/net'
@@ -148,5 +149,20 @@ function draw({ middle, half, turn, down, isLaid }: Eye) {
   return { width: W, height: H, data: out }
 }
 
-const { width, height, data } = 'paint' in view ? bake() : draw(await scene())
+/** An icon in the middle, as large as it goes; the text's own colour as white, a colour of the page's styles by what stands for it. */
+function enlarged(asset: string) {
+  const icon = iconOf(asset, readFileSync(`${ROOT}/src/components/weatIcons.ts`, 'utf8'))
+  if (!icon) throw new Error('no such icon')
+  const px = Math.floor((H * 0.8) / Math.max(icon.w, icon.h))
+  const [left, top] = [(W - icon.w * px) >> 1, (H - icon.h * px) >> 1]
+  const data = Buffer.alloc(W * H * 3, 0x17)
+  icon.inks.forEach((ink, i) => {
+    if (!ink) return
+    const colour = Buffer.from(/#([0-9a-f]{6})/i.exec(ink)?.[1] ?? 'ffffff', 'hex')
+    for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) colour.copy(data, ((top + Math.floor(i / icon.w) * px + y) * W + left + (i % icon.w) * px + x) * 3)
+  })
+  return { width: W, height: H, data }
+}
+
+const { width, height, data } = 'paint' in view ? bake() : 'icon' in view ? enlarged(view.icon) : draw(await scene())
 writeFileSync(OUT, Buffer.concat([Buffer.from(`${width} ${height}\n`), data]))

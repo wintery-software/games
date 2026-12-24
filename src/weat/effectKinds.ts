@@ -55,11 +55,6 @@ export type EffectKind = keyof typeof EFFECTS
 }
 export const EFFECT_KINDS = Object.keys(EFFECTS) as EffectKind[]
 export const effectOf = (k: EffectKind): Effect => EFFECTS[k]
-/** So much health is left of it, `dt` s on under that. */
-export function healthUnder(k: EffectKind, health: number, dt: number) {
-  const { health: by = 0, least = 0 } = effectOf(k)
-  return health > least ? health + by * dt : health
-}
 
 /** Those one is under, each with how long it has left (s); null: until it is cured. */
 export type Effects = Partial<Record<EffectKind, number | null>>
