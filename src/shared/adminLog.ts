@@ -7,6 +7,7 @@ export const TASKS = {
   reportOpen: '标为未处理',
   tips: '编辑提示文案',
   guns: '编辑枪械',
+  functions: '调整函数',
   luck: '设定运气',
   luckChange: '运气变化',
   economy: '调整经营设置',
