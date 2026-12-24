@@ -1,12 +1,12 @@
 // How far everyone has brought the alliance's goals (src/weat/alliance.ts), in the database: what each player has added to
-// each in a day, one row each, and what the model is called. The world adds to it (weat.ts), its admins see it and
+// each in a day, one row each, and what the model is called, if an admin has given it another name than its own. The world adds to it (weat.ts), its admins see it and
 // change the name (components/WeatAdminAlliance.tsx); what each stage takes is of the economy (weatEconomy.ts).
 //
 //   GET /api/weat/alliance   { model, points, days, players, canEdit }: how far each goal is, what was added each day, and
 //                            by whom, the most first; to anyone but an admin none of it
 //   PUT /api/weat/alliance   { model, was }: another name for the model: 409 if it is no longer called what it was seen to be
 
-import { type AllianceDay, type AllianceNow, type AlliancePlayer, type Contribution, GOAL_IDS, type GoalPoints, MODEL_MOST, NO_POINTS, STEPS } from '../src/weat/alliance'
+import { type AllianceDay, type AllianceNow, type AlliancePlayer, type Contribution, GOAL_IDS, type GoalPoints, MODEL_DEFAULT, MODEL_MOST, NO_POINTS, STEPS } from '../src/weat/alliance'
 import { FIRST_AREA } from '../src/weat/grid'
 import { dateAt } from '../src/weat/sun'
 import zhCN from '../src/i18n/zh-CN/weat/world'
@@ -42,7 +42,7 @@ export async function contribute(db: D1Database, area: string, given: readonly C
   return Object.fromEntries(GOAL_IDS.map((goal) => [goal, now?.[goal] ?? NO_POINTS[goal]])) as GoalPoints
 }
 
-export const modelKept = async (db: D1Database): Promise<string> => (await db.prepare('SELECT model FROM weat_alliance WHERE id = 1').first<{ model: string }>())?.model ?? ''
+export const modelKept = async (db: D1Database): Promise<string> => (await db.prepare('SELECT model FROM weat_alliance WHERE id = 1').first<{ model: string }>())?.model ?? MODEL_DEFAULT
 
 const { goal: GOAL, step: STEP } = zhCN.alliance
 /** A stage is done: in the log, as of the site itself. */
@@ -75,9 +75,12 @@ export async function handleWeatAlliance(request: Request, env: EconomyEnv, user
   if (!canEdit) return Response.json({ error: 'admin' }, { status: 403 })
   const { model, was } = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
   if (!isModel(model) || typeof was !== 'string') return Response.json({ error: 'model' }, { status: 400 })
+  const isStill = 'SELECT 1 WHERE coalesce((SELECT model FROM weat_alliance), ?) = ?'
   const done = await env.DB.batch([
-    logIf(env.DB, { by: user.id, task: 'alliance', detail: `模型名称：${was} → ${model}`, at: Date.now() }, 'SELECT 1 FROM weat_alliance WHERE model = ?', was),
-    env.DB.prepare('UPDATE weat_alliance SET model = ? WHERE model = ? RETURNING id').bind(model, was),
+    logIf(env.DB, { by: user.id, task: 'alliance', detail: `模型名称：${was} → ${model}`, at: Date.now() }, isStill, MODEL_DEFAULT, was),
+    model === MODEL_DEFAULT
+      ? env.DB.prepare('DELETE FROM weat_alliance WHERE model = ? RETURNING id').bind(was)
+      : env.DB.prepare(`INSERT INTO weat_alliance (id, model) SELECT 1, ? WHERE EXISTS (${isStill}) ON CONFLICT (id) DO UPDATE SET model = excluded.model RETURNING id`).bind(model, MODEL_DEFAULT, was),
   ])
   if (!done[1].results.length) return Response.json({ error: 'changed' }, { status: 409 })
   await tellEconomy(env)

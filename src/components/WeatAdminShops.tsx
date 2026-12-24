@@ -73,6 +73,7 @@ function AllShops() {
 
 /** Every shop, to be opened. */
 function ShopCards({ shops, now }: { shops: readonly AdminShop[]; now: number }) {
+  const { editIn } = useDraft()
   const day = weekdayAt(now)
   return (
     <div className="grid gap-3 md:grid-cols-2 lg:gap-4">
@@ -83,6 +84,7 @@ function ShopCards({ shops, now }: { shops: readonly AdminShop[]; now: number })
             <Card className="h-full transition-colors group-hover:bg-muted/50">
               <CardHeader className="flex items-center gap-2">
                 <CardTitle className="truncate">{placeName(s.id)}</CardTitle>
+                <Changed edit={editIn((place) => place === s.id)} />
                 <ShopState id={s.id} now={now} />
                 <ChevronRight aria-hidden className="ml-auto size-4 shrink-0 text-muted-foreground" />
               </CardHeader>
@@ -115,14 +117,14 @@ function ShopCards({ shops, now }: { shops: readonly AdminShop[]; now: number })
 }
 
 function OneShop({ id }: { id: string }) {
-  const { at, set, isChanged, changes } = useDraft()
+  const { at, set, editOf, editIn } = useDraft()
   const { shops } = useLive()
   const now = useNow()
   const shop = shopOf(id)!
   const live = shops.find((s) => s.id === id)!
   const { earned, paid } = tradeOn([live], dateAt(now))
   const isOpen = at(id, 'shop/isOpen') !== 0
-  const mark = (is: (item: string) => boolean) => changes.some((c) => c.place === id && is(c.item)) && <Changed />
+  const mark = (is: (item: string) => boolean) => <Changed edit={editIn((place, item) => place === id && is(item))} />
   const preview = <ShopPreview shop={live} now={now} />
   return (
     <>
@@ -132,7 +134,7 @@ function OneShop({ id }: { id: string }) {
         <ShopState id={id} now={now} />
         <NameButton shop={live} />
         <label className="ml-auto flex items-center gap-2 text-sm">
-          {isChanged(id, 'shop/isOpen') && <Changed />}
+          <Changed edit={editOf(id, 'shop/isOpen')} />
           营业
           <Switch checked={isOpen} onCheckedChange={(to) => set(id, 'shop/isOpen', to ? 1 : 0)} />
         </label>
@@ -223,9 +225,11 @@ const nameField = z.string().trim().max(NAME_MOST, `不超过 ${NAME_MOST} 个�
 const NAME_SCHEMA = z.object({ zh: nameField, other: nameField })
 function NameButton({ shop }: { shop: AdminPlace }) {
   const [isOpen, setIsOpen] = useState(false)
+  const isEdited = shop.zh !== null || shop.other !== null
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`${placeName(shop.id)}：修改名称`} />}>
+      <PopoverTrigger render={<Button variant="ghost" size={isEdited ? 'sm' : 'icon-sm'} aria-label={`${placeName(shop.id)}：修改名称`} />}>
+        <Changed edit={isEdited ? 'edited' : null} />
         <Pencil />
       </PopoverTrigger>
       <PopoverContent align="start" className="shadcn">
@@ -277,6 +281,19 @@ function NameForm({ shop, onDone }: { shop: AdminPlace; onDone: () => void }) {
           </form.Field>
         ))}
       </FieldGroup>
+      <form.Subscribe selector={(s) => !!(s.values.zh || s.values.other)}>
+        {(isNamed) => (
+          <Backs
+            was={null}
+            preset={isNamed ? '' : null}
+            onUndo={() => form.reset()}
+            onRestore={() => {
+              form.setFieldValue('zh', '')
+              form.setFieldValue('other', '')
+            }}
+          />
+        )}
+      </form.Subscribe>
       {trouble && <FieldError>{trouble}</FieldError>}
       <form.Subscribe selector={(s) => s.isSubmitting || s.isDefaultValue || !s.canSubmit}>
         {(isIdle) => (
@@ -300,7 +317,7 @@ const RANGES: Partial<Record<Term, Range>> = {
 /** What trucks bring is told as so many of them do, one with another. */
 const TRUCKS = 48
 function Terms({ shop, now }: { shop: Shop; now: number }) {
-  const { at, set, isChanged } = useDraft()
+  const { at, set, editOf } = useDraft()
   const goods = goodsOf(shop)
   const offerOf = (k: GearKind) => offerFor(shop, newStack(k, now), 1, now)
   /** One of what it sells at the usual price, to tell by. */
@@ -323,7 +340,7 @@ function Terms({ shop, now }: { shop: Shop; now: number }) {
           </Row>
         ))}
         <Row name="收购所有物品" tells={at(shop.id, 'shop/takesAll') === 1 ? null : <Tells name="仅收购在售商品">{goods.filter((k) => worthOf(k) > 0).length} 种</Tells>}>
-          {isChanged(shop.id, 'shop/takesAll') && <Changed />}
+          <Changed edit={editOf(shop.id, 'shop/takesAll')} />
           <Switch aria-label="收购所有物品" checked={at(shop.id, 'shop/takesAll') === 1} onCheckedChange={(to) => set(shop.id, 'shop/takesAll', to ? 1 : 0)} />
         </Row>
       </ItemGroup>

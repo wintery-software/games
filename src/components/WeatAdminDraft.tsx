@@ -4,8 +4,9 @@ import { PageActions } from '@/components/AdminShell'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { NotAdmin, NotLoaded, type Trouble, useAskBeforeLeaving } from '@/components/WeatAdminSection'
-import { type EconomyChange, economyFrom, type EconomyItem, type EconomyKept, setEconomy } from '@/weat/economy'
-import { fieldOf } from '@/weat/economyFields'
+import { isSame } from '@/shared/same'
+import { type EconomyChange, economyDefault, economyFrom, type EconomyItem, type EconomyKept, setEconomy } from '@/weat/economy'
+import { isFollowing } from '@/weat/market'
 import { placeName } from '@/weat/say'
 import { type ShopName as Given, type ShopNames, setShopNames } from '@/weat/shopNames'
 import type { ShopNow } from '@/weat/shopBooks'
@@ -19,6 +20,10 @@ import type { Rises } from '@/weat/zones'
 type Key = `${string}/${EconomyItem}`
 const keyOf = (place: string, item: EconomyItem): Key => `${place}/${item}`
 
+/** How something stands: not kept yet; kept, and not as it is by default; neither. */
+export type Edit = 'unsaved' | 'edited' | null
+/** That of a value, as it now is on the page, as it is kept, and by default. */
+export const editOfValue = (now: unknown, kept: unknown, preset: unknown): Edit => (!isSame(now, kept) ? 'unsaved' : !isSame(kept, preset) ? 'edited' : null)
 export type Draft = {
   /** As it is in the draft; null: not set. */
   at: (place: string, item: EconomyItem) => number | null
@@ -26,7 +31,10 @@ export type Draft = {
   was: (place: string, item: EconomyItem) => number | null
   /** Set by a person. */
   isHeld: (place: string, item: EconomyItem) => boolean
-  isChanged: (place: string, item: EconomyItem) => boolean
+  /** (A price that follows the real one is no edit of anyone's.) */
+  editOf: (place: string, item: EconomyItem) => Edit
+  /** Of all that is asked for, whatever is not kept yet first. */
+  editIn: (is: (place: string, item: string) => boolean) => Edit
   set: (place: string, item: EconomyItem, value: number | null) => void
   changes: readonly EconomyChange[]
   undo: () => void
@@ -83,18 +91,21 @@ export function WeatAdminData({ children }: { children: ReactNode }) {
     const rows: ReadonlyMap<string, EconomyKept> = kept
     // (What the game's own code reads, the shop's window here too, is the draft.)
     setEconomy(economyFrom([...rows.values(), ...changes]))
-    const was = (place: string, item: EconomyItem) => rows.get(keyOf(place, item))?.value ?? null
+    const was = (place: string, item: EconomyItem) => (rows.get(keyOf(place, item)) ?? { value: economyDefault(place, item) }).value
+    const isEdited = ({ place, item, value, isHeld }: EconomyKept) => value !== economyDefault(place, item as EconomyItem) && !isFollowing(place, item, isHeld)
     return {
       was,
-      at: (place, item) => (edits[keyOf(place, item)] ?? rows.get(keyOf(place, item)))?.value ?? null,
+      at: (place, item) => keyOf(place, item) in edits ? edits[keyOf(place, item)].value : was(place, item),
       isHeld: (place, item) => rows.get(keyOf(place, item))?.isHeld ?? false,
-      isChanged: (place, item) => keyOf(place, item) in edits,
+      editOf: (place, item) => {
+        const row = rows.get(keyOf(place, item))
+        return keyOf(place, item) in edits ? 'unsaved' : row && isEdited(row) ? 'edited' : null
+      },
+      editIn: (is) => (changes.some((c) => is(c.place, c.item)) ? 'unsaved' : [...rows.values()].some((r) => is(r.place, r.item) && isEdited(r)) ? 'edited' : null),
       set: (place, item, value) =>
         setEdits(({ [keyOf(place, item)]: _, ...rest }) => {
           const now = was(place, item)
-          // (A switch never set is off.)
-          const isSame = value === now || (fieldOf(item).isSwitch && !value && !now)
-          return isSame ? rest : { ...rest, [keyOf(place, item)]: { place, item, value, was: now } }
+          return value === now ? rest : { ...rest, [keyOf(place, item)]: { place, item, value, was: now } }
         }),
       changes,
       undo: () => (setEdits({}), setTrouble(null)),
@@ -104,7 +115,10 @@ export function WeatAdminData({ children }: { children: ReactNode }) {
         setIsBusy(true)
         const res = await fetch('/api/weat/economy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes }) }).catch(() => null)
         if (res?.ok) {
-          setKept(new Map([...rows, ...changes.map((c) => [keyOf(c.place, c.item as EconomyItem), { ...c, isHeld: true }] as const)]))
+          // (As by default again, it is kept no longer.)
+          const all = new Map([...rows, ...changes.map((c) => [keyOf(c.place, c.item as EconomyItem), { ...c, isHeld: true }] as const)])
+          for (const c of changes) if (c.value === economyDefault(c.place, c.item as EconomyItem)) all.delete(keyOf(c.place, c.item as EconomyItem))
+          setKept(all)
           setEdits((e) => Object.fromEntries(Object.entries(e).filter(([, c]) => !changes.includes(c))))
         } else setTrouble(res?.status === 409 ? 'stale' : 'failed')
         setIsBusy(false)

@@ -9,7 +9,7 @@
 //
 // Asked for by a cron on the site (wrangler.toml), and on a local server, where none runs, by scripts/weat-market.mjs.
 
-import { EVERYWHERE } from '../src/weat/economy'
+import { economyDefault, EVERYWHERE } from '../src/weat/economy'
 import { CHANGE_MOST, FOLLOWED, type MarketRow, type Month, monthText, nextValue, type Series } from '../src/weat/market'
 import type { GearKind } from '../src/weat/gear'
 import { isAdmin } from './admin'
@@ -46,10 +46,10 @@ const GOES_ON = 'UPDATE weat_market SET month = next_month, level = next_level, 
 const rowsOf = async (db: D1Database) =>
   (
     await db
-      .prepare('SELECT m.item, m.series, m.month, m.level, m.next_month AS nextMonth, m.next_level AS nextLevel, e.value, e.is_held AS isHeld, m.read_at AS readAt FROM weat_market m LEFT JOIN weat_economy e ON e.place = ? AND e.item = m.item ORDER BY m.rowid')
+      .prepare('SELECT m.item, m.series, m.month, m.level, m.next_month AS nextMonth, m.next_level AS nextLevel, e.value, e.item IS NULL AS isPreset, e.is_held AS isHeld, m.read_at AS readAt FROM weat_market m LEFT JOIN weat_economy e ON e.place = ? AND e.item = m.item ORDER BY m.rowid')
       .bind(EVERYWHERE)
-      .all<Omit<MarketRow, 'isHeld'> & { isHeld: number | null; readAt: number }>()
-  ).results.map((r) => ({ ...r, isHeld: !!r.isHeld }))
+      .all<Omit<MarketRow, 'isHeld'> & { isPreset: number; isHeld: number | null; readAt: number }>()
+  ).results.map(({ isPreset, ...r }) => ({ ...r, value: isPreset ? economyDefault(EVERYWHERE, r.item) : r.value, isHeld: !!r.isHeld }))
 
 type Waiting = MarketRow & { value: number; nextMonth: Month; nextLevel: number }
 const isWaiting = <R extends MarketRow>(r: R): r is R & Waiting => r.nextMonth !== null && r.value !== null && !r.isHeld
@@ -88,7 +88,7 @@ export async function followMarket(env: EconomyEnv) {
          read_at = excluded.read_at`,
     ).bind(Date.now(), JSON.stringify(read)),
     // What does not move, or is not for it to change, has nothing to wait for.
-    env.DB.prepare(`${GOES_ON} AND (next_level = level OR item NOT IN (SELECT item FROM weat_economy WHERE place = ? AND value IS NOT NULL AND NOT is_held))`).bind(EVERYWHERE),
+    env.DB.prepare(`${GOES_ON} AND (next_level = level OR item IN (SELECT item FROM weat_economy WHERE place = ? AND (value IS NULL OR is_held)))`).bind(EVERYWHERE),
   ])
   const waiting = (await rowsOf(env.DB)).filter(isWaiting)
   const now = waiting.filter((r) => shareOf(r) <= CHANGE_MOST)
@@ -116,12 +116,17 @@ async function decide(env: EconomyEnv, by: string, { act, item, month }: { act?:
   }
   if (act !== 'follow' && act !== 'hold') return false
   const isHeld = act === 'hold' ? 1 : 0
+  const preset = economyDefault(EVERYWHERE, item)
   // (Followed again, it goes on from what it costs now.)
   return done(
     isHeld ? '停止跟随' : '开始跟随',
-    'SELECT 1 FROM weat_economy WHERE place = ? AND item = ? AND is_held <> ?',
+    'SELECT 1 WHERE EXISTS (SELECT 1 FROM weat_economy WHERE place = ? AND item = ? AND is_held) <> ?',
     [EVERYWHERE, item, isHeld],
-    db.prepare('UPDATE weat_economy SET is_held = ? WHERE place = ? AND item = ?').bind(isHeld, EVERYWHERE, item),
+    // (Held at what it is by default, it has a row that says so; followed again, it needs none.)
+    isHeld
+      ? db.prepare('INSERT INTO weat_economy (place, item, value, is_held, set_by, set_at) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT (place, item) DO UPDATE SET is_held = 1').bind(EVERYWHERE, item, preset, by, Date.now())
+      : db.prepare('UPDATE weat_economy SET is_held = 0 WHERE place = ? AND item = ?').bind(EVERYWHERE, item),
+    db.prepare('DELETE FROM weat_economy WHERE place = ? AND item = ? AND NOT is_held AND value IS ?').bind(EVERYWHERE, item, preset),
     db.prepare(`${GOES_ON} AND item = ?`).bind(item),
   )
 }

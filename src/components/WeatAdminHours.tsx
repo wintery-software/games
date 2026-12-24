@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/compone
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useDraft } from '@/components/WeatAdminDraft'
-import { Changed, DayBar } from '@/components/WeatAdminParts'
+import { Changed, DayBar, DraftBacks } from '@/components/WeatAdminParts'
 import { HOURS, hourOf } from '@/weat/economy'
 import { DAY_NAMES, economyTextOf } from '@/weat/economyFields'
 import { ALL_DAY, type Hours, hoursFrom, hoursNumber, isAllDay } from '@/weat/hours'
@@ -31,7 +31,7 @@ const hoursTo = ([from, to]: readonly number[]): Hours => {
 const clock = (min: number) => `${`${Math.floor(min / 60) % 24}`.padStart(2, '0')}:${`${min % 60}`.padStart(2, '0')}`
 
 export function WeekHours({ shop, now }: { shop: string; now: number }) {
-  const { at, isChanged } = useDraft()
+  const { at, editOf } = useDraft()
   const today = weekdayAt(now)
   return (
     <ul className="flex flex-col divide-y">
@@ -42,7 +42,7 @@ export function WeekHours({ shop, now }: { shop: string; now: number }) {
           <Popover>
             <PopoverTrigger render={<Button variant="outline" size="sm" className="w-34 justify-between tabular-nums" aria-label={`${DAY_NAMES[day]}营业时间：修改`} />}>
               <span className="flex items-center gap-1.5">
-                {isChanged(shop, hourOf(day)) && <Changed />}
+                <Changed edit={editOf(shop, hourOf(day))} />
                 {economyTextOf(hourOf(day), at(shop, hourOf(day)) ?? 0)}
               </span>
               <Pencil className="text-muted-foreground" />
@@ -103,6 +103,7 @@ function DayHours({ shop, day }: { shop: string; day: number }) {
       <Button variant="secondary" disabled={HOURS.every((h) => at(shop, h) === value)} onClick={() => HOURS.forEach((h) => set(shop, h, value))}>
         应用至每日
       </Button>
+      <DraftBacks place={shop} item={item} />
     </>
   )
 }
