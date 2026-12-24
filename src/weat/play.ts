@@ -449,8 +449,8 @@ const CAME_R = 0.25
 /** How soon the camera, moved aside, is back at the player once they go on (1/s): a spring that does not swing. */
 const BACK_K = 9
 /** So long after a blow or a shot, or after the mouse has moved with a gun in hand, they still aim (ms): the camera that follows them keeps still. */
-const AIMS_MS = 1500
-const AIMS_MOVED_MS = 1000
+const AIMS_MS = 600
+const AIMS_MOVED_MS = 250
 /** Turned so far by hand (rad), the camera is theirs; and so near north it is at north. */
 const BY_HAND = (2 * Math.PI) / 180
 const AT_NORTH = Math.PI / 180
@@ -1108,7 +1108,7 @@ export class Play {
       if (this.rehearsed === 1) this.map.renew(FIRST_MAP_MS)
     }
     const share = LOADS.land * (this.land ? 1 : this.landShare * 0.95) + LOADS.squares * squares + LOADS.shaders * (isCompiled ? 1 : compiled * 0.95) + LOADS.models * (this.models ? Math.min(1, this.modelsMade / MODELS_N) : 1) + LOADS.rehearsal * this.rehearsed
-    // (Put down somewhere else meanwhile, there is more to do; the bar only waits.)
+    // (Put down somewhere else meanwhile, there is more to do; the logo only waits, as full as it is.)
     this.share = Math.max(this.share, share)
     this.hears.loading(this.share, this.trouble)
     if (!me || this.rehearsed < 1 || (squares < 1 && !isLate)) return
@@ -2927,10 +2927,14 @@ export class Play {
   zoomBy(k: number) {
     this.zoomTo(this.zoom * k)
   }
+  /** (All of one's home is seen, though it be from farther off.) */
+  private get leastZoom() {
+    return this.room?.plan.isPrivate ? Math.min(ZOOM_MIN, this.stage.zoomOf(this.room.plan, this.clear)) : ZOOM_MIN
+  }
   private zoomTo(zoom: number) {
     // (Fallen, the camera is not theirs.)
     if (this.fallen) return
-    this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom))
+    this.zoom = Math.max(this.leastZoom, Math.min(ZOOM_MAX, zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
   /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
@@ -3245,11 +3249,14 @@ export class Play {
     // (At the wheel they have no hand free for a weapon.)
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
     const gear = pack[hand] && gearIn(pack[hand])
-    if (gear?.is === 'gun') return this.shoot(now, point ?? this.press, gear, isFirst)
+    const isUsing = !!this.usedBy(me.id)
+    if (gear?.is === 'gun') return isUsing ? undefined : this.shoot(now, point ?? this.press, gear, isFirst)
     if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') {
       // (Pressed again while something is eaten, it neither breaks that off nor begins another.)
-      return isFirst && (this.isHeldToUse || !this.usedBy(me.id)) ? this.consumeHeld(hand, now) : undefined
+      return isFirst && (this.isHeldToUse || !isUsing) ? this.consumeHeld(hand, now) : undefined
     }
+    // (Nor is a weapon used while something is eaten: their hands are full.)
+    if (isUsing) return
     const w = weaponAt(pack, hand)
     if (now - this.swungAt < (w.everyS * 1000) / swinging(this.own, this.stamina.isTired).value) return
     this.swungAt = now
@@ -3771,6 +3778,7 @@ export class Play {
     const push = Math.hypot(sx, sy)
     // (Less what the camera has turned for it already, if it follows them.)
     const pushWay = push ? Math.atan2(-sx, sy) : null
+    this.following.went(this.stage.turning.led, this.stage.turning.glided)
     const goes = this.following.wayOf(this.wheel ? null : pushWay)
     if (!this.wheel && push && goes !== pushWay) [sx, sy] = [-Math.sin(goes) * push, Math.cos(goes) * push]
     let [dx, dz] = [sx * rightX + sy * rightZ, sx * rightZ - sy * rightX]
@@ -4086,7 +4094,6 @@ export class Play {
   /** How the camera is to turn after them, `push` being the way they are pushed and go on foot; null: not at all. */
   private leadCamera(dt: number, now: number, push: number | null) {
     const { following, wheel, stage, aside } = this
-    following.went(stage.turning.led, stage.turning.glided)
     const isAside = !this.isBack && Math.hypot(aside.x, aside.z) > 1
     const isHeld = stage.turning.isTaken || !!this.drag || !!this.fingers || isAside || this.aims(now)
     // (A room is seen whole, whichever way round; and the fallen have a camera of their own.)
