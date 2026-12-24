@@ -123,9 +123,10 @@ export function LandNow({ now, part, onPart }: { now: Performance; part: number 
             {...{ paint, goal }}
             label="地图块"
             className="h-[50dvh] rounded-xl ring-1 ring-border lg:h-[36rem] xl:h-[38rem] landscape-phone:h-[calc(100dvh-8rem)]"
-            onPress={(x, z) => {
-              const to = partAt(x, z)
-              onPart(to < 0 || to === part ? null : to)
+            pressAt={(x, z) => {
+              const at = partAt(x, z)
+              const to = at < 0 || at === part ? null : at
+              return to === part ? null : () => onPart(to)
             }}
           >
             <LandCredits layer="2024" />
