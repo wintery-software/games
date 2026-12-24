@@ -49,9 +49,12 @@ const WIND_MAX = 18
 const within = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v))
 const round = (v: number) => Math.round(v * 100) / 100 + 0 // (never -0)
 
-export const WEATHER_URL =
-  `https://api.open-meteo.com/v1/forecast?latitude=${PLACE.latitude}&longitude=${PLACE.longitude}` +
-  '&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,visibility,snow_depth&wind_speed_unit=ms&timezone=UTC'
+const ASKED = 'temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,visibility,snow_depth&wind_speed_unit=ms&timezone=UTC'
+const urlOf = (what: string) => `https://api.open-meteo.com/v1/forecast?latitude=${PLACE.latitude}&longitude=${PLACE.longitude}&${what}=${ASKED}`
+export const WEATHER_URL = urlOf('current')
+/** The same, for every hour of the days to come. */
+const FORECAST_DAYS = 8
+export const FORECAST_URL = `${urlOf('hourly')}&timeformat=unixtime&forecast_days=${FORECAST_DAYS}`
 
 /** The weather in Open-Meteo's answer; null if it is not one. */
 export function weatherFrom(answer: unknown): Weather | null {
@@ -72,6 +75,18 @@ export function weatherFrom(answer: unknown): Weather | null {
     // (It is told by where it comes from, clockwise from the north.)
     wind: turned(-Math.sin(from) * v, Math.cos(from) * v).map(round) as [number, number],
   }
+}
+
+/** The weather from a time on (ms), for an hour. */
+export type Forecast = { at: number; weather: Weather }[]
+/** Every hour's weather in Open-Meteo's answer, in order; those it does not tell are left out. */
+export function forecastFrom(answer: unknown): Forecast {
+  const hourly = (answer as { hourly?: Record<string, unknown[]> } | null)?.hourly
+  if (!hourly || !Array.isArray(hourly.time)) return []
+  return hourly.time.flatMap((time, i) => {
+    const weather = weatherFrom({ current: Object.fromEntries(Object.entries(hourly).map(([key, all]) => [key, all?.[i]])) })
+    return weather && typeof time === 'number' ? [{ at: time * 1000, weather }] : []
+  })
 }
 
 /** One of each, to look at on a dev machine. */

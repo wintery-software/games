@@ -8,6 +8,7 @@
 
 import * as T from 'three'
 
+import { devScene } from '@/shared/devFps'
 import type { Shadows, Sharpness } from '@/shared/settings'
 import type { PictureQuality } from './autoPicture'
 import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
@@ -66,6 +67,8 @@ import { PLAYER_H } from './walk'
 import { ROOF_SINKS, ROOF_SINKS_PARS, Veil, veilIn, VEIL_PARS } from './veil'
 import type { SwingDoor } from './swing'
 import { PaperModel } from './paperModel'
+import { pageInk } from './print'
+import { printWith } from './signs'
 import type { Paper } from './range'
 import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
@@ -91,8 +94,9 @@ const SHADOW_STEP = 8
 const SHADOW_R_MAX = 112
 /** How long the drawing of squares may take of a frame (ms): while the picture is covered; of those in it; and of those only a turn of the camera, or a walk, would bring into it. */
 const COVERED_BUILD_MS = 26
-/** While a lift is ridden: it goes evenly. */
+/** While a lift is ridden: it goes evenly. And while the camera goes far off, which waits for them. */
 const RIDING_BUILD_MS = 7
+const RUSHED_BUILD_MS = 10
 const BUILD_MS = 5
 const ROUND_BUILD_MS = 2.5
 /** Squares this far out of the picture (units) are drawn ahead; so far out of it whichever way the camera is turned, while no others wait; and those farther than that are let go. */
@@ -371,6 +375,7 @@ export class Stage {
     readonly canvas: HTMLCanvasElement,
     private grid: Grid,
   ) {
+    printWith(pageInk)
     this.orient()
     this.gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
     this.gl.setPixelRatio(1)
@@ -530,12 +535,12 @@ export class Stage {
     return Math.max(0, Math.max(left - u - this.camera.right, u - this.camera.right - right, foot - v - this.camera.top, v - this.camera.top - head - top * this.up.y) - (this.land?.wideOf?.(c) ?? 0))
   }
   /** The same, whichever way the camera is turned. (The foot of what is in the picture may be the farther off the taller it is.) */
-  private outOfRound(c: number) {
-    return Math.max(0, this.farOf(c) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(this.raised)) - (this.land?.topOf(c) ?? HEIGHT) / Math.tan(this.raised))
+  private outOfRound(c: number, of: { x: number; z: number } = this.look) {
+    return Math.max(0, this.farOf(c, of) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(this.raised)) - (this.land?.topOf(c) ?? HEIGHT) / Math.tan(this.raised))
   }
-  private farOf(c: number) {
+  private farOf(c: number, of: { x: number; z: number } = this.look) {
     const [x, z] = cornerOf(c)
-    return Math.hypot(x + CHUNK / 2 - this.look.x, z + CHUNK / 2 - this.look.z)
+    return Math.hypot(x + CHUNK / 2 - of.x, z + CHUNK / 2 - of.z)
   }
   /** Which squares are in the picture, or nearly, the nearest first; those long out of it are let go. */
   private survey() {
@@ -551,7 +556,7 @@ export class Stage {
     }
     for (const list of [this.inView, this.round]) list.sort((a, b) => this.farOf(a) - this.farOf(b))
     for (const c of [...this.chunks.keys()]) {
-      if (this.outOf(c) > LEAVE && this.outOfRound(c) > LEAVE) this.drop(c)
+      if (this.outOf(c) > LEAVE && this.outOfRound(c) > LEAVE && !(this.home && !this.outOfRound(c, this.home))) this.drop(c)
       else this.cover(c)
     }
   }
@@ -586,7 +591,7 @@ export class Stage {
     // (Changed since it was begun: begun again.)
     if (this.drawing && this.stale.has(this.drawing.c)) this.drawing = null
     let isRound = !this.inView.some((c) => c === this.drawing?.c || this.isWanting(c))
-    while (performance.now() - from < (this.ride ? RIDING_BUILD_MS : this.isCovered ? COVERED_BUILD_MS : isRound ? ROUND_BUILD_MS : BUILD_MS)) {
+    while (performance.now() - from < (this.ride ? RIDING_BUILD_MS : this.isRushed ? RUSHED_BUILD_MS : this.isCovered ? COVERED_BUILD_MS : isRound ? ROUND_BUILD_MS : BUILD_MS)) {
       if (!this.drawing) {
         let c = this.inView.find(this.isWanting)
         isRound = c === undefined
@@ -614,6 +619,14 @@ export class Stage {
     this.renew()
     const near = [...this.inView, ...this.round.filter((c) => !this.outOfRound(c))]
     return near.length ? near.filter((c) => this.chunks.has(c)).length / near.length : 0
+  }
+  /** The camera goes far off, to land not drawn yet. */
+  isRushed = false
+  /** Where it comes back to at once: what is round there stays drawn. */
+  home: { x: number; z: number } | null = null
+  /** How much of what is in the picture is drawn (0 to 1). */
+  get drawn() {
+    return this.inView.length ? this.inView.filter((c) => this.chunks.has(c)).length / this.inView.length : 1
   }
   /** Whether all that is in the picture is drawn. */
   get isWhole() {
@@ -1670,12 +1683,15 @@ export class Stage {
   isDrawn(c: number) {
     return this.chunks.has(c)
   }
+  /** Takes back what the picture tells the dev readout. */
+  private untold = devScene(() => ({ triangles: this.triangles, calls: this.gl.info.render.calls, chunks: this.chunks.size }))
   /** For the dev panel: what the picture takes. */
   get load() {
     return { triangles: this.triangles, calls: this.gl.info.render.calls, squares: this.chunks.size }
   }
 
   end() {
+    this.untold()
     this.untune()
     this.sky.end()
     this.scene.traverse((o) => {

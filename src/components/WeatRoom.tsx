@@ -70,7 +70,7 @@ const ringAt = (i: number, n: number) => {
 }
 
 /** Small, its words as large as the thing's name, so that little of the room is behind it; a finger finds it 8 px round it too (48 px high). */
-const FINGER = "relative pointer-coarse:before:absolute pointer-coarse:before:-inset-2 pointer-coarse:before:content-['']"
+export const FINGER = "relative pointer-coarse:before:absolute pointer-coarse:before:-inset-2 pointer-coarse:before:content-['']"
 
 /** What there is to do with a thing, in a ring round it. `isKeyed`: with the key that does each (a number does the first too). */
 export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture; isKeyed: boolean }) {

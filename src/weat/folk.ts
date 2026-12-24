@@ -57,8 +57,9 @@ const MOB_NEAR = 2
 /** They lose whoever is farther than this (m), or strike for no longer than this (s). */
 const LOSE_R = 32
 const FIGHT_S = 50
-/** A gun is fired from so much of its range at the most, and at the least so far off; and so much slower than it can be. */
-const GUN_K = 0.6
+/** A gun is fired from so much of its range, and no farther than so (m); and so much slower than it can be. */
+const GUN_K = 0.25
+const GUN_FAR = 22
 const GUN_EVERY = 2.2
 const AIM_S = 0.7
 const BLOW_FADE = 3.2
@@ -165,7 +166,7 @@ export class Folk {
     const g: Gun | null = gunAt(p.pack, p.hand)
     if (g && p.pack[p.hand]!.loaded! + countOf(p.pack, g.ammo) > 0) {
       if (p.reload) return null
-      const isSeen = far < g.range * GUN_K && isOpen(this.host.grid(), { x: p.x, y: p.y + 1.2, z: p.z }, { x: at.x, y: at.y + 1, z: at.z })
+      const isSeen = far < Math.min(GUN_FAR, g.range * GUN_K) && isOpen(this.host.grid(), { x: p.x, y: p.y + 1.2, z: p.z }, { x: at.x, y: at.y + 1, z: at.z })
       if (!isSeen) return { way: this.wayRound(o, way), k: CHASE_K }
       if (Math.abs(p.facing - way) > 0.02) (p.facing = way), (p.isMoved = true)
       if (!p.pack[p.hand]!.loaded) this.host.reload(p)

@@ -42,7 +42,8 @@ function placeChangesTold(changes: readonly ({ item: EconomyItem } & EconomyChan
   const days = changes.filter((c) => (HOURS as readonly string[]).includes(c.item))
   const isEveryDay = days.length === HOURS.length && isOne(days.map((d) => d.value)) && isOne(days.map((d) => d.was))
   const others = changes.filter((c) => !soldIn(c.item) && !(isEveryDay && days.includes(c)))
-  return [...sold, ...(isEveryDay ? [`每日 ${valueTold(days[0].item, days[0].was)} → ${valueTold(days[0].item, days[0].value)}`] : []), ...others.map(changeTold)]
+  const told = [...(isEveryDay ? [`每日 ${valueTold(days[0].item, days[0].was)} → ${valueTold(days[0].item, days[0].value)}`] : []), ...others.map(changeTold)].join('、')
+  return [...sold, told].filter(Boolean)
 }
 /** What was changed, in words, by where it holds. */
 const told = (changes: readonly EconomyChange[], names: ShopNames) =>

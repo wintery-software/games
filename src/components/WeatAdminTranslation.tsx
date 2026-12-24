@@ -2,9 +2,9 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { FieldError } from '@/components/ui/field'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Part, Tells } from '@/components/WeatAdminParts'
 import { EVERY_HOURS, type EveryHours, type Run, type Translation, type TranslationAct } from '@/weat/translation'
 
 // The translating of the survival guide's new lines, on Weat's admin page (WeatAdminTips.tsx; worker/weatTranslator.ts):
@@ -57,10 +57,11 @@ function Countdown({ at, behind }: { at: number; behind: Translating['behind'] }
 const atText = (at: number) => new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 const wentText = ({ done, failed }: Run) => (done || failed ? [done && `完成 ${done} 条`, failed && `失败 ${failed} 条`].filter(Boolean).join('，') : '无待翻译文案')
 
-const Row = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="flex min-h-8 items-center justify-between gap-3">
-    <dt className="text-muted-foreground">{name}</dt>
-    <dd className="text-right tabular-nums">{children}</dd>
+/** One of the two numbers it begins with. */
+const Big = ({ name, children }: { name: string; children: ReactNode }) => (
+  <div className="min-w-0">
+    <dt className="text-sm text-muted-foreground">{name}</dt>
+    <dd className="text-2xl leading-8 font-semibold tabular-nums">{children}</dd>
   </div>
 )
 
@@ -68,54 +69,53 @@ export function WeatAdminTranslation({ now, hasFailed, ask, behind }: Translatin
   if (!now) return null
   const { waiting, nextAt, everyHours, isRunning, last, hasKey } = now
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>自动翻译</CardTitle>
-        <CardAction>
-          <Button type="button" disabled={isRunning || !waiting.length || !hasKey} onClick={() => void ask({ act: 'run' })}>
-            {isRunning ? '正在翻译' : '立即翻译'}
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {!hasKey && <FieldError>未配置 Claude API 密钥</FieldError>}
-        {hasFailed && <FieldError>操作失败</FieldError>}
-        <dl className="flex flex-col gap-1">
-          <Row name="待翻译">{waiting.length} 条</Row>
-          <Row name="距离下一次批量自动翻译">{nextAt === null ? '已关闭' : <Countdown at={nextAt} behind={behind} />}</Row>
-          <Row name="执行周期">
-            <Select value={everyHours} items={EVERY_TEXT} onValueChange={(to) => to !== null && void ask({ act: 'schedule', everyHours: to })}>
-              <SelectTrigger aria-label="执行周期" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {EVERY_HOURS.map((h) => (
-                    <SelectItem key={h} value={h}>
-                      {EVERY_TEXT[h]}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Row>
-          <Row name="上次运行">{last ? `${atText(last.at)} · ${wentText(last)}` : '尚未运行'}</Row>
-        </dl>
-        {last?.trouble && hasKey && !!waiting.length && waiting.every((w) => !w.trouble) && <FieldError>{last.trouble}</FieldError>}
-        {!!waiting.length && (
-          <ul aria-label="待翻译" className="flex max-h-48 flex-col gap-2 overflow-y-auto overscroll-contain border-t pt-3">
-            {waiting.map(({ text, trouble }) => (
-              <li key={text} className="flex items-start justify-between gap-3">
-                <span className="min-w-0">
-                  {text}
-                  {trouble && <span className="block text-destructive">{trouble}</span>}
-                </span>
-                <Badge variant={trouble ? 'destructive' : 'secondary'}>{trouble ? '失败' : '待翻译'}</Badge>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+    <Part
+      name="自动翻译"
+      action={
+        <Button size="sm" variant="outline" disabled={isRunning || !waiting.length || !hasKey} onClick={() => void ask({ act: 'run' })}>
+          {isRunning ? '正在翻译' : '立即翻译'}
+        </Button>
+      }
+    >
+      {!hasKey && <FieldError>未配置 Claude API 密钥</FieldError>}
+      {hasFailed && <FieldError>操作失败</FieldError>}
+      <dl className="flex flex-wrap gap-x-8 gap-y-3">
+        <Big name="待翻译">{waiting.length}</Big>
+        <Big name="距离下一次批量自动翻译">{nextAt === null ? '已关闭' : <Countdown at={nextAt} behind={behind} />}</Big>
+      </dl>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-muted-foreground">执行周期</span>
+          <Select value={everyHours} items={EVERY_TEXT} onValueChange={(to) => to !== null && void ask({ act: 'schedule', everyHours: to })}>
+            <SelectTrigger aria-label="执行周期" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="shadcn" align="end">
+              {EVERY_HOURS.map((h) => (
+                <SelectItem key={h} value={h}>
+                  {EVERY_TEXT[h]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Tells name="上次运行">{last ? atText(last.at) : '尚未运行'}</Tells>
+        {last && <Tells name="上次结果">{wentText(last)}</Tells>}
+      </div>
+      {last?.trouble && hasKey && !!waiting.length && waiting.every((w) => !w.trouble) && <FieldError>{last.trouble}</FieldError>}
+      {!!waiting.length && (
+        <ul aria-label="待翻译" className="flex max-h-64 flex-col divide-y overflow-y-auto overscroll-contain border-t">
+          {waiting.map(({ text, trouble }) => (
+            <li key={text} className="flex items-start justify-between gap-3 py-2.5">
+              <span className="min-w-0 wrap-anywhere">
+                {text}
+                {trouble && <span className="block text-destructive">{trouble}</span>}
+              </span>
+              {trouble && <Badge variant="destructive">失败</Badge>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Part>
   )
 }

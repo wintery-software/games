@@ -1,9 +1,9 @@
 import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowUpDoubleIcon, DashboardSquare01Icon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { Icon, SquareIcons } from '@/components/Icon'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { FloatingWindows, useDock, useOfWindows, useWindows } from '@/components/FloatingWindow'
@@ -51,12 +51,14 @@ import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
 import { PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
 import { QUALITY_TEXT } from '@/components/weatQuality'
+import { WEAT_ICONS } from '@/components/weatIcons'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { MateDialog, PlayerDialog } from '@/components/WeatPlayer'
 import { Online, TeamPlates } from '@/components/WeatTeam'
 import { JournalDialog, TasksNow } from '@/components/WeatTasks'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { TakesTime } from '@/components/WeatSites'
+import { StopUsing, useStopByMouse } from '@/components/WeatStop'
 import { Readings, weatSettings } from '@/components/WeatSettings'
 import { WeatherNow } from '@/components/WeatWeather'
 import { holdPreload } from '@/components/preload'
@@ -86,7 +88,7 @@ import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { STILL } from '@/weat/tyres'
 import { fetchSounds, hearFromCar, hushMutter, loadSounds, mutter, playEngines, playSound, setAcoustics, setAround, setTyres, setVolume, slowSounds } from '@/weat/sound'
 import { PANES, type PaneState } from '@/weat/carHarm'
-import { BAR, CONTROL, FIGURE, GROUND, LABEL } from '@/weat/style'
+import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import type { Fixture } from '@/weat/rooms'
 import { shadowsOf } from '@/weat/stage'
@@ -100,7 +102,7 @@ import { hush, say } from '@/weat/voice'
 
 const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8, runPx: 48 }, buttons: RULES.isBuildable ? ['jump'] : ['attack', 'jump'], buttonLayout: 'row', leastHoldMs: LEAST_HOLD_MS }
 /** With a gun in hand. */
-const GUN_PAD: PadLayout = { ...PAD, buttons: ['fire', 'jump', 'reload'] }
+const GUN_PAD: PadLayout = { ...PAD, buttons: ['fire', 'jump', 'reload', 'aim'] }
 /** At the wheel of a car. */
 const DRIVING_PAD: PadLayout = { ...PAD, buttons: ['brake', 'getOut'] }
 /** Where a thumb calls the stick up: shares of the screen, from its lower left. */
@@ -152,7 +154,9 @@ export default function Weat() {
   return (
     <FloatingWindows places={WINDOW_PLACES}>
       <TipGroup>
-        <Game />
+        <SquareIcons value={WEAT_ICONS}>
+          <Game />
+        </SquareIcons>
       </TipGroup>
     </FloatingWindows>
   )
@@ -171,8 +175,8 @@ const WINDOW_PLACES = {
 }
 
 function Game() {
-  // Always plain: the picture under the controls moves with every step.
-  useForcedLook('plain')
+  // Never glass: the picture under the controls moves with every step. In squares, as the world is.
+  useForcedLook('pixel')
   useLayoutEffect(() => {
     const root = document.documentElement
     root.classList.add('weat')
@@ -395,6 +399,7 @@ function Game() {
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold' }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump, settings.useBy])
+  useStopByMouse(play, !!shown.using)
   useEffect(() => play?.setForward({ walking: settings.walkingCamera === 'forward', driving: settings.drivingCamera === 'forward' }), [play, settings.walkingCamera, settings.drivingCamera])
   useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
@@ -517,19 +522,27 @@ function Game() {
     }
   }, [isCovered, shown.isReady, setIsChatOpen])
 
-  // (The dev panel's frame rate: upright under how a driver is led, 96 px at the most, the team's plates, which are 44 px one from the next, and the player's tasks, 52 px; held sideways over the player's own at the foot, a car's meters too.)
+  // (The dev panel's readings: under how a driver is led, 96 px at the most, the team's plates, which are 44 px one from the next, and the player's tasks, 52 px. Held sideways they are at the left too, in three rows, clear of the marks beside the small map.)
   const plates = Math.max(0, shown.team.members.length - 1)
   const isLed = !!shown.leads
   const tasks = [shown.own.errand, shown.own.job].filter(Boolean).length
-  const isDriving = !!shown.drives
   const isAdmin = useIsAdmin()
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) return
     const { style } = document.documentElement
-    style.setProperty('--dev-fps-column-top', `calc(var(--bar) + ${Math.max(60, 14 + 44 * plates + 52 * tasks + (isLed ? 96 : 0))}px)`)
-    if (sideways) style.setProperty('--dev-fps-line-top', `calc(100dvh - ${isDriving || innerWidth <= 720 ? 186 : 122}px - env(safe-area-inset-bottom))`)
-    return () => ['--dev-fps-column-top', '--dev-fps-line-top'].forEach((name) => style.removeProperty(name))
-  }, [plates, tasks, isLed, isDriving, sideways])
+    const top = 14 + 44 * plates + 52 * tasks + (isLed ? 96 : 0)
+    const places = {
+      '--dev-fps-column-top': `calc(var(--bar) + ${Math.max(60, top)}px)`,
+      ...(sideways && {
+        '--dev-fps-line-top': `calc(env(safe-area-inset-top) + ${Math.max(40, top)}px)`,
+        '--dev-fps-line-left': 'calc(var(--side) + 8px)',
+        '--dev-fps-line-shift': '0px',
+        '--dev-fps-line-width': '248px',
+      }),
+    }
+    for (const [name, value] of Object.entries(places)) style.setProperty(name, value)
+    return () => Object.keys(places).forEach((name) => style.removeProperty(name))
+  }, [plates, tasks, isLed, sideways])
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} onRefused={() => setIsRefused(true)} /> }), [play])
 
   /** Into the dark; over once it is. */
@@ -551,6 +564,7 @@ function Game() {
     (action, isDown) => {
       if (action === 'jump') return isDown ? play?.jump() : undefined
       if (action === 'attack' || action === 'fire') return play?.setAttack(isDown)
+      if (action === 'aim') return isDown ? play?.setFar() : undefined
       if (action === 'reload') return isDown ? play?.reload() : undefined
       if (action === 'brake') return play?.setBrake(isDown)
       if (action === 'getOut') return isDown ? play?.getOut() : undefined
@@ -750,11 +764,11 @@ function Game() {
               <div className="flex gap-2">
                 {!RULES.isBuildable && (
                   <GlassButton size="lg" aria-label={t('weat.hud.attack')} className={ROUND} onPointerDown={() => play?.setAttack(true)} onPointerUp={() => play?.setAttack(false)} onPointerLeave={() => play?.setAttack(false)}>
-                    <HugeiconsIcon icon={PunchIcon} />
+                    <Icon icon={PunchIcon} />
                   </GlassButton>
                 )}
                 <GlassButton size="lg" aria-label={t('weat.hud.jump')} className={ROUND} onClick={() => play?.jump()}>
-                  <HugeiconsIcon icon={ArrowUpDoubleIcon} />
+                  <Icon icon={ArrowUpDoubleIcon} />
                 </GlassButton>
               </div>
             )}
@@ -812,6 +826,8 @@ function Game() {
       />
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
+      {/* (Used by holding, it is broken off by letting go.) */}
+      {play && shown.using && settings.useBy !== 'hold' && !isAway && <StopUsing play={play} isTouch={pad.isShown} />}
       {play && shown.surgery && (
         <AtThing play={play} thing={shown.surgery.thing}>
           <TakesTime name={t('weat.site.surgery')} icon={HospitalBed01Icon} s={SURGERY_S} from={shown.surgery.from} />
@@ -848,7 +864,7 @@ function Game() {
               </div>
             }
           >
-            <div className={cn('flex h-12 flex-col justify-center gap-1 px-2.5', CONTROL, GROUND)}>
+            <div className={cn('flex h-12 flex-col justify-center gap-1 px-2.5', GROUND)}>
               <div className="flex items-center gap-2">
                 {!RULES.isBuildable && <Level xp={shown.own.xp} className={FIGURE} />}
                 <div className="flex min-w-0 flex-1 flex-col">{vitals(true)}</div>
@@ -1019,17 +1035,17 @@ function Game() {
 /** What is told over the hotbar for a moment: over its middle, or, on a phone held upright, before the pad's buttons, three of them with a gun. */
 const OVER_BAR = 'left-1/2 -translate-x-1/2 max-sm:right-[176px] max-sm:left-auto max-sm:translate-x-0'
 /** A meter's bar, as wide as the meter's `--left`. */
-const FILL = 'absolute inset-y-0 left-0 w-(--left)'
+const FILL = `absolute inset-y-0 left-0 w-(--left) ${FULL}`
 /** The end of the bar that is not to be had until one has rested: striped, a line where it begins; it draws back as one sleeps or sits. */
 const WORN =
-  'absolute inset-y-0 right-0 w-(--worn,0%) bg-secondary bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--stamina)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
+  'absolute inset-y-0 right-0 w-(--worn,0%) bg-secondary bg-[repeating-linear-gradient(90deg,transparent_0_2px,var(--stamina)_2px_4px)] shadow-[-2px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
 /** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon`: the picture that tells which it is (weat/statusIcons.ts), with `iconLabel` where it tells more than that. One that changes with every picture is written to by `barRef`. `details`: its tip. `isBare`: on a panel that has the ground and the tip for it. */
 function Meter({ label, icon, iconLabel = '', iconRef, barRef, barClassName, share = 1, details, isBare, children }: { label: string; icon?: string; iconLabel?: string; iconRef?: Ref<HTMLImageElement>; barRef?: Ref<HTMLDivElement>; barClassName?: string; share?: number; details: ReactNode; isBare?: boolean; children: ReactNode }) {
   const percent = Math.max(0, Math.min(1, share)) * 100
   const meter = (
     // (Taller to a finger than it looks.)
-    <div className={cn('relative flex items-center gap-1.5', !isBare && ['flex-1 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND])}>
+    <div className={cn('relative flex items-center gap-1.5', !isBare && ['flex-1 px-2.5 py-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND])}>
       {/* (A px of the picture to a px of the screen; the plate no higher for it than the number beside it.) */}
       {icon && <img ref={iconRef} src={icon} alt={iconLabel} draggable={false} className={cn('pointer-events-none size-4 [image-rendering:pixelated]', !isBare && '-my-px')} />}
       <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className={cn(BAR, 'group relative h-2 flex-1', barClassName)} style={{ '--left': `${percent}%` } as CSSProperties}>

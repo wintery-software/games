@@ -1,17 +1,19 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowExpand01Icon, ArrowShrink02Icon, Cancel01Icon, DragDropIcon, Gps01Icon, Location01Icon, RotateCcwIcon, RotateCwIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { ArrowExpand01Icon, ArrowShrink02Icon, Cancel01Icon, DragDropIcon, Gps01Icon, RotateCcwIcon, RotateCwIcon } from '@hugeicons/core-free-icons'
 
 import { useDock, useIsInUse, useWindowKeys } from '@/components/FloatingWindow'
+import { Icon } from '@/components/Icon'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
-import { SQUARE_PX } from '@/components/weatSmallMap'
 import { PIN_PX, useMap, useMapSheet } from '@/components/useWeatMap'
 import { t } from '@/i18n'
+import { SQUARE_PX } from '@/shared/squares'
 import { cn } from '@/lib/utils'
 import { toLatLon } from '@/weat/geo'
 import { mapTurnOf, northOnMap } from '@/weat/map'
 import type { Play } from '@/weat/play'
+import { PIN } from '@/weat/mapSigns'
+import { pictureOfSquares } from '@/weat/pixels'
 import { LABEL } from '@/weat/style'
 
 // Weat's map: a small one, round, always in the corner, of what is round the player; and the whole of it, opened from there,
@@ -27,6 +29,7 @@ const PLACE_DIGITS = 4
 const TOLD_EACH_MS = 250
 /** So near the middle of the pin (px), it is the pin that is pressed. */
 const PIN_R_PX = 22
+const PIN_PICTURE = pictureOfSquares(PIN)
 
 /** What is round the player, in a circle, or the room they are in; pressed, the whole map opens. Half on its rim, at the lower left, the compass: pressed, the camera turns back to north (`onNorth`; none, no compass); and at the lower right, its picture's middle on the rim, `children`: the weather. (`className` gives its width.) */
 export function Minimap({ play, className, isHidden = false, onOpen, onNorth, children }: { play: Play; className?: string; /** Out of sight for a while. */ isHidden?: boolean; onOpen: () => void; onNorth?: () => void; children?: ReactNode }) {
@@ -38,7 +41,7 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
     needle.current?.(northOnMap(turn))
     return { x, z, scale: SMALL_SCALE, turn, room: play.roomNow() }
   }
-  useMap(play, canvas, next, null, 0)
+  useMap(play, canvas, next, null)
   return (
     <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
       <button type="button" aria-label={t('weat.hud.map')} aria-keyshortcuts="M" data-map="" className="block aspect-square w-full rounded-full" onClick={onOpen}>
@@ -55,21 +58,24 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
   )
 }
 
+/** The pin that marks a place, as it is on the map: its point at the foot. */
+export const Pin = ({ className }: { className?: string }) => <img src={PIN_PICTURE} alt="" draggable={false} style={{ height: PIN_PX }} className={cn('pointer-events-none max-w-none [image-rendering:pixelated]', className)} />
+
 /** What turns a map and brings it back, at its lower right: the same on the whole map and the dev panel's. */
 export function MapButtons({ needle, onTurn, onNorth, onPlayer, size = 'md', className }: ReturnType<typeof useMapSheet>['buttons'] & { size?: 'sm' | 'md'; className?: string }) {
   return (
     <GlassButtonGroup orientation="vertical" size={size} aria-label={t('weat.map.controls')} className={cn('absolute overflow-hidden', className)}>
       <GlassButtonGroupItem aria-label={t('weat.map.turnLeft')} aria-keyshortcuts="E" className="rounded-none" onClick={() => onTurn(-1)}>
-        <HugeiconsIcon icon={RotateCcwIcon} />
+        <Icon icon={RotateCcwIcon} />
       </GlassButtonGroupItem>
       <GlassButtonGroupItem aria-label={t('weat.map.turnRight')} aria-keyshortcuts="Q" className="rounded-none" onClick={() => onTurn(1)}>
-        <HugeiconsIcon icon={RotateCwIcon} />
+        <Icon icon={RotateCwIcon} />
       </GlassButtonGroupItem>
       <GlassButtonGroupItem aria-label={t('weat.map.north')} className="rounded-none" onClick={onNorth}>
         <Compass needle={needle} />
       </GlassButtonGroupItem>
       <GlassButtonGroupItem aria-label={t('weat.map.me')} className="rounded-none" onClick={onPlayer}>
-        <HugeiconsIcon icon={Gps01Icon} />
+        <Icon icon={Gps01Icon} />
       </GlassButtonGroupItem>
     </GlassButtonGroup>
   )
@@ -153,7 +159,7 @@ export function Guide({ play, isHidden = false }: { play: Play; isHidden?: boole
     <div inert={isHidden} className="pointer-events-none fixed inset-0 overflow-hidden transition-opacity duration-500 ease-out inert:opacity-0">
       <div ref={at} style={{ visibility: 'hidden' }} className="absolute top-0 left-0 flex flex-col items-center gap-1 will-change-transform">
         <span ref={far} className={LABEL} />
-        <HugeiconsIcon icon={Location01Icon} className="text-popover size-8 [&_path:first-child]:fill-highlight [&_path:last-child]:fill-current" />
+        <Pin />
       </div>
     </div>
   )
@@ -167,7 +173,6 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
     return () => void (play.isMapOpen = false)
   }, [play])
   const { spin, hears, buttons, pointOn, landmarkAt } = useMapSheet(play, canvas, {
-    arrowPx: 10,
     onTap: (_, x, y) => {
       if (isPin(x, y)) return play.setMark(null)
       const place = landmarkAt(x, y)
@@ -206,14 +211,14 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
         {/* (The map itself is dragged, and it has no head: the window is moved by this.) */}
         {!isFull && !isDocked && (
           <GlassButton aria-label={t('weat.map.move')} data-window-grip="" tabIndex={-1} className="cursor-grab w-10 !px-0">
-            <HugeiconsIcon icon={DragDropIcon} />
+            <Icon icon={DragDropIcon} />
           </GlassButton>
         )}
         <GlassButton aria-label={t(isFull ? 'weat.map.smaller' : 'weat.map.larger')} className="w-10 !px-0" onClick={onSize}>
-          <HugeiconsIcon icon={isFull ? ArrowShrink02Icon : ArrowExpand01Icon} />
+          <Icon icon={isFull ? ArrowShrink02Icon : ArrowExpand01Icon} />
         </GlassButton>
         <GlassDialogClose data-head-close="" aria-label={t('shared.do.close')} className="w-10 !px-0">
-          <HugeiconsIcon icon={Cancel01Icon} />
+          <Icon icon={Cancel01Icon} />
         </GlassDialogClose>
       </div>
       <MapButtons {...buttons} className="right-(--edge-r) bottom-(--edge-b)" />

@@ -115,7 +115,6 @@ export default {
     mcx: `${nameOf('SIG Sauer')} ZCX 소총`,
     mp5: `${nameOf('Heckler & Koch')} MQ5 기관단총`,
     p320: `${nameOf('SIG Sauer')} Q320 권총`,
-    p365: `${nameOf('SIG Sauer')} P365 권총`,
     pdp: `${nameOf('Walther')} QDQ 권총`,
     glock18: `${nameOf('Glock')} 18 기관권총`,
     staccato: `${nameOf('Staccato')} 2012 권총`,
