@@ -76,7 +76,10 @@ ${PARS}
 void main() {
   const vec2 one = vec2(${(TILE_W / told.w).toFixed(8)}, ${(TILE_H / told.h).toFixed(8)});
   float n = floor(vOwn.y), from = vOwn.x * ${KIND_W.toFixed(8)};
-  float s = mix(picture(from, n, one, vAt), picture(from, mod(n + 1., ${FRAMES}.), one, vAt), vOwn.y - n);
+  // (It sways, more the higher it is, the same at the film's end as at its beginning: what burns at its sides goes up too straight.)
+  vec2 at = vAt;
+  at.x = clamp(at.x + smoothstep(.12, .7, at.y) * .035 * sin(at.y * 13. - vOwn.y * ${((2 * Math.PI * 5) / FRAMES).toFixed(5)}), .01, .99);
+  float s = mix(picture(from, n, one, at), picture(from, mod(n + 1., ${FRAMES}.), one, at), vOwn.y - n) * smoothstep(1., .9, at.y);
   s = (s - vOwn.w) / (1. - vOwn.w);
   if (s < .05) discard;
   vec3 c = mix(vec3(.38, .03, .003), vec3(1., .16, .012), smoothstep(.08, .38, s));
@@ -174,6 +177,8 @@ export class Fires {
     const embers = (FIRES[few] + COLUMNS[few] * 2) * EMBERS_EACH[few]
     const g = new T.BufferGeometry()
     for (const [name, size] of [['position', 3], ['place', 4]] as const) g.setAttribute(name, new T.BufferAttribute(new Float32Array(embers * size), size).setUsage(T.DynamicDrawUsage))
+    // (Its alpha is less where a flame is, for the finished picture to draw no line there round what is behind it: stage.ts.)
+    Object.assign(this.flames.material as T.Material, { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor })
     this.embers = new T.Points(g, new T.ShaderMaterial({ vertexShader: EMBER_VERTEX, fragmentShader: EMBER, uniforms: this.uniforms, transparent: true, depthWrite: false }))
     this.embers.frustumCulled = false
     this.embers.renderOrder = 4
