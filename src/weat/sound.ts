@@ -366,6 +366,8 @@ export function playSound(name: Sound, far: number, k = 1, zone: RoomZoneId | nu
 /** How loud to who is spoken to, and to anyone else about; and how far off it is heard (m). */
 const MUTTER_GAIN = { to: 0.3, by: 0.14 }
 const MUTTER_HEARD = 12
+/** To who is spoken to it is never weaker than from here (m): along a long counter, whoever answers may stand far off. */
+const MUTTER_ACROSS = 3
 /** A syllable begins and ends so softly (s), and the mouth is widest so far through it. */
 const MUTTER_IN_S = 0.014
 const MUTTER_OUT_S = 0.055
@@ -402,7 +404,7 @@ export function playSyllable(c: BaseAudioContext, buffer: AudioBuffer, { cut, s,
 export function mutter(who: string, { voice, mood, n, far, isToMe, zone }: Muttered) {
   const c = audio()
   const buffer = buffers.get(MUTTER.file)
-  if (!c || c.state !== 'running' || !buffer || far > MUTTER_HEARD) return
+  if (!c || c.state !== 'running' || !buffer || (far > MUTTER_HEARD && !isToMe)) return
   const was = muttering.get(who)
   const isSaying = was?.c === c && was.until > c.currentTime
   if (isSaying && was.mood === mood) return
@@ -411,7 +413,7 @@ export function mutter(who: string, { voice, mood, n, far, isToMe, zone }: Mutte
   const said = mutterOf(voice, mood, n, draw, Math.random)
   const by = zone ? zones.get(zone) : undefined
   const loud = c.createGain()
-  loud.gain.value = (isToMe ? MUTTER_GAIN.to : MUTTER_GAIN.by) * (1 - far / MUTTER_HEARD) ** 1.6
+  loud.gain.value = (isToMe ? MUTTER_GAIN.to : MUTTER_GAIN.by) * (1 - (isToMe ? Math.min(far, MUTTER_ACROSS) : far) / MUTTER_HEARD) ** 1.6
   loud.connect(by?.c === c ? by.into : chainOf(c).out)
   const slow = isSlow ? SLOW_RATE : 1
   muttering.set(who, {

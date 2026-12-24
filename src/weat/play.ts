@@ -1515,15 +1515,16 @@ export class Play {
     if (this.talking) this.hears.hush(this.talking)
     this.talking = null
   }
-  /** One who may be talked to says something to someone in the room: whoever of its staff is nearest to the thing, or the one who always stands there. */
+  /** One who may be talked to says something to someone in the room: whoever of its staff is nearest to them, or the one who always stands there. */
   private talks({ slot, fixture, to, mood, said }: Extract<News, { t: 'talks' }>) {
     const { room } = this
     const thing = room?.slot === slot && room.plan.fixtures.find((f) => f.id === fixture)
     if (!thing) return
     const { x, z } = originOf(slot)
     const at = { x: x + thing.x + thing.w / 2, z: z + thing.z + thing.d / 2 }
-    const [near] = room.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z)) : []
     const isToMe = to === this.me?.id
+    const them = (isToMe ? this.me : this.players.get(to)) ?? at
+    const [near] = room.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => Math.hypot(a.x - them.x, a.z - them.z) - Math.hypot(b.x - them.x, b.z - them.z)) : []
     const who = near?.id ?? room.place
     // (No one is left to say it.)
     if (room.plan.staff && !near) return
