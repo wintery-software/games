@@ -65,6 +65,8 @@ export class Windows {
   private listeners = new Set<() => void>()
   /** Something of the game's that Escape shuts before any window; whether there was. */
   onEscape: () => boolean = () => false
+  /** One begins to be dragged, or is put down: the game's own to use. */
+  onDrag: (is: boolean) => void = () => {}
   isOneAtATime = false
 
   hear = (listener: () => void) => {
@@ -276,23 +278,33 @@ export function WindowContent({ children, className, initialFocus, ...rest }: Om
   const z = useOfWindows((all) => all.zOf(w))
   /** Where it was put, though there may be no room for it there now (px). */
   const wanted = useRef<Point | null>(null)
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null)
+  /** The pointer that drags it, where that is in it, and where it was laid out as the drag began. */
+  const drag = useRef<{ id: number; x: number; y: number; from: Point } | null>(null)
 
   const sizeOf = (e: HTMLElement) => ({ w: e.offsetWidth, h: e.offsetHeight })
   const page = () => ({ w: innerWidth, h: innerHeight })
   const put = (e: HTMLElement) => {
     const at = isFull ? { x: 0, y: 0 } : keptOnPage(wanted.current!, sizeOf(e), page())
     if (!isFull) w.at = at
+    if (drag.current) drag.current.from = at
+    e.style.translate = ''
     e.style.left = `${at.x}px`
     e.style.top = `${at.y}px`
     if (!isFull && !drag.current) windows.covers(w, { ...at, ...sizeOf(e) })
   }
+  /** Dragged no longer: put down, or shut meanwhile. */
+  const letGo = () => {
+    if (!drag.current) return
+    drag.current = null
+    holdPointer(null)
+    windows.onDrag(false)
+  }
   useLayoutEffect(() => {
     windows.shows(w, el)
-    if (!el) return
+    if (!el) return letGo()
     if (dock || isFull) w.box = null
     if (dock) {
-      el.style.left = el.style.top = ''
+      el.style.left = el.style.top = el.style.translate = ''
       return
     }
     let width = 0
@@ -322,7 +334,7 @@ export function WindowContent({ children, className, initialFocus, ...rest }: Om
   useEffect(
     () => () => {
       windows.shows(w, null)
-      if (drag.current) holdPointer(null)
+      letGo()
     },
     [windows, w],
   )
@@ -335,22 +347,28 @@ export function WindowContent({ children, className, initialFocus, ...rest }: Om
     // (Its rim; but not the scrollbar in it.)
     const isRim = target === el && e.nativeEvent.offsetX < el.clientWidth
     if (!isGrip && !isHead && !isRim) return
-    const { x, y } = w.at!
-    drag.current = { id: e.pointerId, x: e.clientX - x, y: e.clientY - y }
+    const from = w.at!
+    drag.current = { id: e.pointerId, x: e.clientX - from.x, y: e.clientY - from.y, from }
+    // (Dragged, it is a layer of its own that is only moved: laid out anew at each move, all over the game would be painted anew, and the game would lose a frame in four.)
+    el.style.willChange = 'translate'
+    windows.onDrag(true)
     e.currentTarget.setPointerCapture(e.pointerId)
     if (e.pointerType === 'mouse') holdPointer('shut')
   }
   const onPointerMove = (e: Press<HTMLDivElement>) => {
     const d = drag.current
     if (!d || d.id !== e.pointerId || !el) return
-    wanted.current = keptOnPage({ x: e.clientX - d.x, y: e.clientY - d.y }, sizeOf(el), page())
-    put(el)
+    const at = keptOnPage({ x: e.clientX - d.x, y: e.clientY - d.y }, sizeOf(el), page())
+    wanted.current = w.at = at
+    el.style.translate = `${at.x - d.from.x}px ${at.y - d.from.y}px`
   }
   const onPointerEnd = (e: Press<HTMLDivElement>) => {
     if (drag.current?.id !== e.pointerId) return
-    drag.current = null
-    holdPointer(null)
-    if (el && w.at) windows.covers(w, { ...w.at, ...sizeOf(el) })
+    letGo()
+    if (el) {
+      el.style.willChange = ''
+      if (!dock) put(el)
+    }
     if (el && w.name && w.at) keepPlace(w.name, shareOf(w.at, sizeOf(el), page()))
   }
   // (As it opens the focus stays where it is, for the game's keys; but in a field, if it has one.)
