@@ -1782,7 +1782,7 @@ export class Play {
     if (!lit?.name && !lit?.place) return
     this.litName = this.word(PRESSED_LABEL, thingName(lit))
     // (On a touch screen it is pressed itself.)
-    this.litName.onclick = () => this.menu || this.use(lit)
+    this.litName.onclick = () => this.menu || this.useThing(lit)
     this.litName.append((this.litOffer = document.createElement('span')))
     const hours = lit.does === 'enter' ? hoursAtDoor(lit.place, this.earthNow) : null
     if (hours) this.litName.append(Object.assign(document.createElement('div'), { className: 'text-[12px] font-normal text-muted-foreground', textContent: hours }))
@@ -1888,10 +1888,10 @@ export class Play {
   useNear() {
     if (this.wheel) return this.getOut()
     const thing = this.menu ?? this.resting?.thing ?? this.near
-    if (thing) this.use(thing)
+    if (thing) this.useThing(thing)
   }
   /** What its name offers is done, or, of several, picked from its menu; with its menu open, the first of it. */
-  private use(thing: Fixture) {
+  private useThing(thing: Fixture) {
     if (this.fallen || this.isFloored || this.isAway) return
     const doings = this.doingsWith(thing)
     if (this.menu) return this.do(thing, doings[0])
@@ -2102,7 +2102,7 @@ export class Play {
   /** A press on a point of the page that did not move: the menu of the thing there, or through the door there; on none, an open one is shut. */
   private pressThing({ x, y, isTouch }: { x: number; y: number; isTouch: boolean }) {
     const thing = this.fallen || this.isAway ? null : this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
-    if (thing?.does === 'enter' || thing?.does === 'leave') return this.use(thing)
+    if (thing?.does === 'enter' || thing?.does === 'leave') return this.useThing(thing)
     this.setMenu(thing ?? (!this.room && !this.fallen && !this.menu && this.isOnCar(x, y) ? this.near : null))
   }
   /** What is at hand: in the room; or out on the land a door, a car no one is in, or a wreck's trunk. */

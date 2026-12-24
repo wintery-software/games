@@ -51,9 +51,8 @@ export function doingsOf({ does, giver }: Pick<Fixture, 'does' | 'giver'>, plan?
   if (does === 'dress' && !plan?.isPrivate) return CHANGE
   if (does === 'haul' && own?.isLoaded) return PUT_BACK
   const doings = [...((does && DOINGS[does]) || []).map(({ price, ...doing }): Doing => (price ? { ...doing, price: feeOf(price) } : doing)), ...(giver ? [TALK] : [])]
-  if (!own) return doings
-  const { pack, coins } = own
-  return doings.map((doing) => (isShut || coins < (doing.price ?? 0) || (doing.ask?.putAll && !pack.some((s) => s && isKeptIn(does as StoreKind, s.kind))) ? { ...doing, isOff: true } : doing))
+  const isOff = ({ price, ask }: Doing) => isShut || (!!own && (own.coins < (price ?? 0) || (!!ask?.putAll && !own.pack.some((s) => s && isKeptIn(does as StoreKind, s.kind)))))
+  return doings.map((doing) => (isOff(doing) ? { ...doing, isOff: true } : doing))
 }
 /** What of it a thing's name tells beside it, and F does: what can be done now; there being nothing, the first of it, which cannot. */
 export function offeredOf(doings: readonly Doing[]): readonly Doing[] {
