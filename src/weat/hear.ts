@@ -9,7 +9,7 @@ import { HEIGHT, type Grid } from './grid'
 import { DRY_GRASS, isGrass, kindOf, plainOf, type Kind } from './kinds'
 import type { Piece } from './machine'
 import { farOf, type Place } from './mixer'
-import { isWetAt } from './walk'
+import { isInWire, isWetAt } from './walk'
 import type { RobotGoing, RobotSound } from './robotVoices'
 
 /** What a thing sounds made of; and what a foot can fall on besides. */
@@ -19,7 +19,9 @@ export type Ground = Stuff | 'dry' | 'gravel' | 'asphalt' | 'wet' | 'snow' | 'wa
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'strike-metal' | 'strike-blade-metal' | RobotSound | 'pick' | 'coins' | 'trade' | 'level' | 'press' | 'search' | 'eat' | 'drink' | 'treat' | 'gun-empty' | `act-${GunAct}` | 'clip-ping' | 'case-eject' | `case-${Fell}` | `shell-${Exclude<Fell, 'water'>}` | 'bullet-pass' | 'bullet-ricochet' | `impact-${Struck | 'body'}` | `horn-${Make}` | `horn-${Make}-long` | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | `engine-start-${Make}` | 'engine-stop' | 'tyre-burst' | `car-${'glass-crack' | 'glass-break' | 'hit' | 'crash-light' | 'crash-heavy' | 'door-open' | 'door-shut' | 'no-fuel'}` | 'ram' | 'ram-metal' | `taxi-${'lock' | 'reverse' | 'rest' | 'destroyed'}` | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}` | `opening-${'escape' | 'blackout' | 'repair' | 'power' | 'typing' | 'ranks'}`
+/** What someone who serves lets be heard besides, as they mutter to themselves. */
+export const ASIDES = ['sigh', 'throat-clear', 'counter-tap'] as const
+export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | `npc-${(typeof ASIDES)[number]}` | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'strike-metal' | 'strike-blade-metal' | RobotSound | 'pick' | 'coins' | 'trade' | 'level' | 'press' | 'search' | 'eat' | 'drink' | 'treat' | 'critical' | `strike-heavy${'' | '-metal'}` | 'wire' | `drop-${'light' | 'heavy'}` | `draw-${'gun' | 'melee'}` | 'change-clothes' | 'armour-on' | 'refused' | 'message' | `${'fridge' | 'cupboard'}-${'open' | 'shut'}` | 'cook' | `forge-${'success' | 'failed' | 'scrap'}` | 'lie-down' | 'sit-down' | `crate-${'lift' | 'set-down'}` | 'door-locked' | 'target-carrier' | 'gun-empty' | `act-${GunAct}` | 'clip-ping' | 'case-eject' | `case-${Fell}` | `shell-${Exclude<Fell, 'water'>}` | 'bullet-pass' | 'bullet-ricochet' | `impact-${Struck | 'body'}` | `horn-${Make}` | `horn-${Make}-long` | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | `engine-start-${Make}` | 'engine-stop' | 'tyre-burst' | `car-${'glass-crack' | 'glass-break' | 'hit' | 'crash-light' | 'crash-heavy' | 'door-open' | 'door-shut' | 'no-fuel'}` | 'ram' | 'ram-metal' | `taxi-${'lock' | 'reverse' | 'rest' | 'destroyed'}` | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}` | `opening-${'escape' | 'blackout' | 'repair' | 'power' | 'typing' | 'ranks'}`
 /** What goes on piece by piece, for as long as what makes it does (sound.ts, ROWS). */
 export type Rowing = RobotGoing | 'taxi-charge'
 /** What goes on all the time, each from 0 (not heard) to 1. */
@@ -138,6 +140,8 @@ export class Ears {
     if (now.isWet && !was.isWet && was.vy < -LAND_V) return this.sound('splash', x, y, z, Math.min(1, -was.vy / LAND_V_MAX + 0.2))
     if (!was.isUp && isUp && vy > JUMP_V_MIN) return this.sound(`jump-${groundAt(grid, { x, y: y - 0.1, z }, white, rain)}`, x, y, z)
     if (was.isUp && !isUp && was.vy < -LAND_V) return this.sound(`land-${groundAt(grid, w, white, rain)}`, x, y, z, Math.min(1, -was.vy / LAND_V_MAX + 0.2))
+    // (Its barbs, instead of the ground.)
+    if (v && !isUp && now.n !== was.n && isInWire(grid, w)) return this.sound('wire', x, y, z)
     if (v && !isUp && now.n !== was.n && !(now.isWet && now.n % 2)) this.sound(`${v > RUN_V ? 'run' : 'step'}-${groundAt(grid, w, white, rain)}`, x, y, z, STEP_K_MIN + Math.random() * (1 - STEP_K_MIN))
   }
 

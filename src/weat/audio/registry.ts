@@ -6,7 +6,7 @@ import type { SoundKind } from '@/shared/settings'
 import { MAKES, type Make } from '../cars'
 import { ACTS, type Fell, type GunAct } from '../gunSounds'
 import type { GunKind } from '../guns'
-import type { Around, Bird, Ground, Rowing, Sound, Stuff } from '../hear'
+import { ASIDES, type Around, type Bird, type Ground, type Rowing, type Sound, type Stuff } from '../hear'
 import { MUTTER as SYLLABLES } from '../mutter'
 import type { Tyres } from '../tyres'
 
@@ -26,6 +26,9 @@ export const COMMON = 2
 const BESIDES = 1
 /** What one gun does is heard each time, the fastest's too (ms). */
 const GUN_APART_MS = 30
+/** Razor wire is heard again after so long; and that something cannot be done, however fast it is tried (ms). */
+const WIRE_APART_MS = 600
+const REFUSED_APART_MS = 400
 /** No two of one kind are quite as fast as each other: by so much, faster or slower (half a semitone). */
 export const STRAY = 0.03
 
@@ -103,6 +106,24 @@ export const WAYS: Record<Sound, SoundWay> = {
     eat: { file: 'player/eat', gain: 0.3, heard: 8 },
     drink: { file: 'player/drink', gain: 0.26, heard: 8 },
     treat: { file: 'player/use-medicine', gain: 0.2, heard: 8 },
+    // (Over the sound of the blow or the round that lands so.)
+    critical: { file: 'player/critical-hit', gain: 0.5, heard: 18, rank: MUST },
+    'strike-heavy': { file: 'melee/heavy-hit', gain: 0.6, heard: 22, rank: MUST },
+    'strike-heavy-metal': { file: 'melee/heavy-hit-metal', gain: 0.6, heard: 24, rank: MUST },
+    wire: { file: 'player/razor-wire', gain: 0.24, heard: 12, apartMs: WIRE_APART_MS },
+    // (What one has: in hand, on, or let go of. All of it quiet.)
+    'draw-gun': { file: 'items/draw-gun', gain: 0.2, heard: 8 },
+    'draw-melee': { file: 'items/draw-melee', gain: 0.17, heard: 8 },
+    'change-clothes': { file: 'items/change-clothes', gain: 0.17, heard: 8 },
+    'armour-on': { file: 'items/armour-on', gain: 0.22, heard: 8 },
+    'drop-light': { file: 'items/drop-light', gain: 0.18, heard: 9, rank: BESIDES },
+    'drop-heavy': { file: 'items/drop-heavy', gain: 0.28, heard: 12, rank: BESIDES },
+    'lie-down': { file: 'home/lie-down', gain: 0.2, heard: 8 },
+    'sit-down': { file: 'home/sit-down', gain: 0.18, heard: 8 },
+    'crate-lift': { file: 'work/crate-lift', gain: 0.28, heard: 12 },
+    'crate-set-down': { file: 'work/crate-set-down', gain: 0.34, heard: 14 },
+    cook: { file: 'home/cook', gain: 0.24, heard: 10 },
+    ...each('forge', ['success', 'failed', 'scrap'], (what) => ({ file: `home/forge-${what}`, gain: 0.26, heard: 10 })),
   }),
   ...of('machines', {
     leg: { file: 'machines/leg-step', gain: 0.3, heard: 22 },
@@ -113,8 +134,13 @@ export const WAYS: Record<Sound, SoundWay> = {
     'robot-attack': { file: 'robots/attack', gain: 0.28, heard: 14, rank: MUST },
     'robot-hurt': { file: 'robots/hurt', gain: 0.24, heard: 16 },
     'robot-death': { file: 'robots/death', gain: 0.4, heard: 22 },
+    'robot-step': { file: 'robots/step', gain: 0.09, heard: 14, rank: BESIDES },
+    'robot-heavy-step': { file: 'robots/heavy-step', gain: 0.16, heard: 20, rank: BESIDES },
     'robot-run': { file: 'robots/hound-run', gain: 0.24, heard: 20 },
     'robot-spray': { file: 'robots/sprayer-spray', gain: 0.3, heard: 20 },
+    'drone-alert': { file: 'robots/drone-alert', gain: 0.26, heard: 24, rank: MUST },
+    'drone-dive': { file: 'robots/drone-dive', gain: 0.32, heard: 24, rank: MUST },
+    'drone-crash': { file: 'robots/drone-crash', gain: 0.36, heard: 24 },
     'robot-siren': { file: 'robots/patrol-siren', gain: 0.42, heard: 50, rank: MUST },
     'robot-vent': { file: 'robots/charger-vent', gain: 0.4, heard: 22, rank: MUST },
     'robot-burst': { file: 'robots/charger-burst', gain: 0.6, heard: 40, rank: MUST },
@@ -158,6 +184,10 @@ export const WAYS: Record<Sound, SoundWay> = {
     'door-shut': { file: 'buildings/door-shut', gain: 0.24, heard: 12 },
     'shutter-up': { file: 'buildings/shutter-up', gain: 0.28, heard: 18 },
     'shutter-down': { file: 'buildings/shutter-down', gain: 0.28, heard: 18 },
+    'door-locked': { file: 'buildings/locked', gain: 0.26, heard: 10 },
+    ...each('fridge', ['open', 'shut'], (how) => ({ file: `home/fridge-${how}`, gain: 0.2, heard: 8 })),
+    ...each('cupboard', ['open', 'shut'], (how) => ({ file: `home/cupboard-${how}`, gain: 0.2, heard: 8 })),
+    'target-carrier': { file: 'range/target-carrier', gain: 0.2, heard: 14 },
     // (In a lift, heard by who rides it alone.)
     'lift-shut': { file: 'buildings/elevator-door-shut', gain: 0.32, heard: 10 },
     'lift-ding': { file: 'buildings/elevator-ding', gain: 0.22, heard: 10 },
@@ -166,12 +196,16 @@ export const WAYS: Record<Sound, SoundWay> = {
   }),
   ...of('talk', {
     say: { file: 'machines/speak', gain: 0.3, heard: 16 },
+    // (Whoever serves, to themselves: heard at their window alone.)
+    ...each('npc', ASIDES, (a) => ({ file: `npc/npc-${a}`, gain: 0.16, heard: 8 })),
   }),
   ...of('page', {
     // (Something bought or sold; and a button of the page, only just heard.)
     trade: { file: 'ui/buy', gain: 0.24, heard: 8 },
     press: { file: 'ui/click', gain: 0.08, heard: 1, isClear: true, stray: 0 },
     level: { file: 'player/level-up', gain: 0.24, heard: 8 },
+    refused: { file: 'ui/refused', gain: 0.12, heard: 8, isClear: true, stray: 0, apartMs: REFUSED_APART_MS },
+    message: { file: 'ui/message', gain: 0.14, heard: 8, isClear: true, stray: 0 },
   }),
 }
 
@@ -207,8 +241,10 @@ export const LOOPS: Record<Looping, Loop & { kind: SoundKind }> = {
 export const ROWS: Record<Rowing, { kind: SoundKind; file: string; gain: number; heard: number; everyS: number }> = {
   'robot-roll': { kind: 'machines', file: 'robots/courier-roll', gain: 0.14, heard: 10, everyS: 1.4 },
   'robot-rotor': { kind: 'machines', file: 'robots/sprayer-rotor', gain: 0.2, heard: 24, everyS: 2 },
+  'drone-hover': { kind: 'machines', file: 'robots/drone-hover', gain: 0.18, heard: 24, everyS: 2 },
+  'drone-rush': { kind: 'machines', file: 'robots/drone-rush', gain: 0.24, heard: 28, everyS: 2 },
   'robot-tracks': { kind: 'machines', file: 'robots/demolisher-tracks', gain: 0.32, heard: 22, everyS: 1 },
-  'taxi-charge': { kind: 'cars', file: 'vehicles/taxi-charge', gain: 0.34, heard: 45, everyS: 2.5 },
+  'taxi-charge': { kind: 'cars', file: 'vehicles/taxi-charge', gain: 0.34, heard: 45, everyS: 5 },
 }
 /** What people mutter (mutter.ts): how loud to who is spoken to, and to anyone else about, and how far off it is heard (m). To who is spoken to it is never weaker than from `across` (m): along a long counter, whoever answers may stand far off. */
 export const MUTTER = { kind: 'talk', file: SYLLABLES.file, gain: { to: 0.3, by: 0.14 }, heard: 12, across: 3 } as const

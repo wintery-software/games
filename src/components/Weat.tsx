@@ -268,6 +268,12 @@ function Game() {
   const [used, setUsed] = useState<Fixture | null>(null)
   const { near } = shown
   const panelOf = (thing: Fixture | null) => (thing?.does ? PANELS[thing.does] : undefined)
+  // (A fridge or a cupboard is heard to open, and to shut again.)
+  useEffect(() => {
+    if (!used || !play) return
+    play.heardStore(used, true)
+    return () => play.heardStore(used, false)
+  }, [used, play])
   const [beside, usedPanel] = [panelOf(near), panelOf(used)]
   const isUsing = usedPanel?.is === 'dialog'
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
