@@ -29,6 +29,7 @@ import { type Driven as DrivenHere, Footing, type Stood } from './footing'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
 import { lengthOf, voiceOf, type Mood } from './mutter'
+import { isInBase } from './allianceBase'
 import { isStaff, isTied } from './staffModel'
 import { Navigation, type Leading, type Word } from './navigation'
 import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
@@ -3299,8 +3300,8 @@ export class Play {
     }
     return best
   }
-  /** In a safe room only those who work there armed are ever struck, never another player. */
-  private isFair = (p: Person) => !this.room?.plan.isSafe || !!p.isFolk
+  /** In a safe room only those who work there armed are ever struck, never another player; and no one within the combat centre's fences, nor from there (allianceGuards.ts). */
+  private isFair = (p: Person) => (this.room ? !this.room.plan.isSafe || !!p.isFolk : ![p, this.me].some((q) => q && isInBase(q.x, q.z)))
   /** Whom a shot of theirs may strike, as the server has it (game.ts): not one's own team, nor who is just up again or on their way through a door. */
   private targets(): Target[] {
     const robots = [...this.robots.values()].map((z) => ({ at: z, h: robotOf(z.kind).h }))
