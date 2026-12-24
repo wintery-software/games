@@ -6,7 +6,7 @@ import { HEALTH_MAX } from '@/weat/day'
 import { doorsOf, outOf } from '@/weat/doors'
 import { effectOf, type Effects } from '@/weat/effectKinds'
 import type { Player } from '@/weat/game'
-import { GEAR, isGear, newPack, newStack, PACK_SLOTS } from '@/weat/gear'
+import { GEAR, gearIn, gearOf, isGear, newPack, newStack, PACK_SLOTS } from '@/weat/gear'
 import { Grid } from '@/weat/grid'
 import { bareLand, LAND_URL, readLand } from '@/weat/land'
 import { BOXES, boxOf, lootOf, REFILL_MS, type BoxKind } from '@/weat/loot'
@@ -124,6 +124,16 @@ describe('searching', () => {
           if (s.left !== undefined) expect(s.left).toBeGreaterThan(0)
           if (s.until !== undefined) expect(s.until).toBeGreaterThan(NOW)
         }
+  })
+  test('an old gun is in some cars, never in a till or on a shelf, and always well worn', () => {
+    const rnd = seeded(4)
+    const guns = (kind: BoxKind) => Array.from({ length: 6000 }, () => lootOf(kind, NOW, rnd)).flat().filter((s) => (gearOf(s.kind) as { isOld?: boolean }).isOld)
+    const found = guns('carTrunk')
+    expect(new Set(found.map((s) => s.kind)).size).toBe(5)
+    for (const s of found) expect(s.left! / gearIn({ ...s, left: undefined }).hits, s.kind).toBeLessThan(0.66)
+    // (A rare find: hardly one in thirty cars has one.)
+    expect(found.length / 6000).toBeLessThan(1 / 30)
+    for (const kind of ['till', 'shelf', 'desk'] as const) expect(guns(kind)).toEqual([])
   })
 })
 

@@ -36,7 +36,7 @@ import { muzzleOf } from './gunModel'
 import { setEconomy } from './economy'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
-import { changeOf, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
+import { changeOf, CLIP_OUT_S, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
@@ -3015,6 +3015,7 @@ export class Play {
     const out = muzzleOf(n.kind, g.isLong)
     this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
+    if (n.isClipOut) setTimeout(() => this.me && this.sound('clip-ping', p.x, p.y, p.z), CLIP_OUT_S * 1000)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
   }
   /** The guns that are being filled: by whose, which, and what is still to be heard of it, and when (`time`). */
