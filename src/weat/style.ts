@@ -55,6 +55,12 @@ export const BARE_BAR = 'overflow-hidden bg-foreground/15'
 /** The key that does a thing, after its name. */
 export const KEY = 'bg-current/15 px-1 text-[11px] leading-4 font-semibold'
 
+/** What there is to do with a thing, after its name; and what there is not, now. */
+export const OFFER = 'ml-1.5 text-highlight'
+export const NO_OFFER = 'ml-1.5 text-muted-foreground'
+/** Something small, found by a finger 8 px round it too. */
+export const REACH = "pointer-coarse:before:absolute pointer-coarse:before:-inset-2 pointer-coarse:before:content-['']"
+
 /** A value in words, and the words round one. */
 export const VALUE = 'text-foreground'
 export const WORDS = 'text-muted-foreground'

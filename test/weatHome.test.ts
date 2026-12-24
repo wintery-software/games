@@ -12,7 +12,7 @@ import { entryOf, FLOOR_Y, originOf, wayToThing } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { spotsOf } from '@/weat/spots'
-import { addStamina, canRun, DOZE_S, MOST_MIN, rested, resumed, SLEEP_S, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
+import { addStamina, canRun, SLEEP, STAMINA, rested, resumed, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
 import { healthMost, stepEffort } from '@/weat/stats'
 import './weatEconomy'
 import { through, VILLAGE } from './weatVillage'
@@ -291,25 +291,25 @@ describe('the bed', () => {
     return { ...made, on }
   }
   test('gives back stamina and all there can be of it little by little, the longer the more is worn, and cures nothing', () => {
-    const { p, on, ask } = lie(0, MOST_MIN)
+    const { p, on, ask } = lie(0, STAMINA.mostMin)
     p.effects = { infection: null }
-    expect(p.stamina).toMatchObject({ left: 0, most: MOST_MIN })
-    expect(on(DOZE_S - 0.2)).toEqual([])
-    expect(p.stamina).toMatchObject({ left: 0, most: MOST_MIN })
-    expect(on((SLEEP_S - DOZE_S) / 2)).toEqual([])
+    expect(p.stamina).toMatchObject({ left: 0, most: STAMINA.mostMin })
+    expect(on(SLEEP.dozeS - 0.2)).toEqual([])
+    expect(p.stamina).toMatchObject({ left: 0, most: STAMINA.mostMin })
+    expect(on((SLEEP.sleepS - SLEEP.dozeS) / 2)).toEqual([])
     expect(p.stamina.most).toBeGreaterThan(50)
     expect(p.stamina.most).toBeLessThan(65)
-    expect(on((SLEEP_S - DOZE_S) / 2 + 0.5)).toEqual([{ t: 'gotUp', isRested: true }])
+    expect(on((SLEEP.sleepS - SLEEP.dozeS) / 2 + 0.5)).toEqual([{ t: 'gotUp', isRested: true }])
     expect(p.stamina).toMatchObject({ left: STAMINA_MAX, most: STAMINA_MAX, isTired: false })
     expect(p.effects).toEqual({ infection: null })
     // (Rested as they lie down, they sleep on till they get up.)
     expect(ask('sleep').told.filter((m) => m.t === 'rests').length).toBe(1)
-    expect(on(SLEEP_S)).toEqual([])
+    expect(on(SLEEP.sleepS)).toEqual([])
     // (Little worn, it is soon over.)
-    expect(lie(85, 90).on(DOZE_S + 3)).toEqual([{ t: 'gotUp', isRested: true }])
+    expect(lie(85, 90).on(SLEEP.dozeS + 3)).toEqual([{ t: 'gotUp', isRested: true }])
   })
   test('gives back none of the health a wound keeps from them', () => {
-    const { w, p, on } = lie(0, MOST_MIN)
+    const { w, p, on } = lie(0, STAMINA.mostMin)
     // (A light fall breaks nothing; a hard one may.)
     const falls = (damage: number) => (w as unknown as { hurt: (p: Player, damage: number, cause: { what: string; by: null }) => void }).hurt(p, damage, { what: 'fall', by: null })
     falls(10)
@@ -318,7 +318,7 @@ describe('the bed', () => {
     falls(60)
     expect(p.effects).toEqual({ fracture: null })
     p.health = HEALTH_MAX
-    on(SLEEP_S + 5)
+    on(SLEEP.sleepS + 5)
     expect(p.effects).toEqual({ fracture: null })
     expect(p.health).toBe(healthMost(p).value)
     expect(p.health).toBeLessThan(HEALTH_MAX)
@@ -415,9 +415,9 @@ describe('stamina worn down', () => {
   const wornOut = (...[runS, walkS, swings, weapon, kg]: [number, number, number, 'knife' | 'bat', number?]) => {
     let at = 0
     live(90, runS, walkS, swings, weapon, (s, minute) => {
-      if (!at && s.most < MOST_MIN + 1) at = minute
+      if (!at && s.most < STAMINA.mostMin + 1) at = minute
       expect(s.left).toBeLessThanOrEqual(s.most)
-      expect(s.most).toBeGreaterThanOrEqual(MOST_MIN)
+      expect(s.most).toBeGreaterThanOrEqual(STAMINA.mostMin)
     }, kg)
     return at
   }
@@ -443,7 +443,7 @@ describe('stamina worn down', () => {
     expect(resumed({ ...rested(), left: 30, most: 40 })).toMatchObject({ left: 30, most: 40 })
   })
   test('worn all the way, one still has a few steps’ run after a rest', () => {
-    const s = { left: 0, most: MOST_MIN, isTired: true }
+    const s = { left: 0, most: STAMINA.mostMin, isTired: true }
     for (let i = 0; i < 80; i++) spend(s, 'stand', 0.1)
     expect(canRun(s)).toBe(true)
     expect(s.left).toBeGreaterThan(10)

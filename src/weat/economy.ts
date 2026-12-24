@@ -28,6 +28,12 @@ export const ALLIANCE = [
   'alliance/gather', 'alliance/clear', 'alliance/scout', 'alliance/dailyMost', 'alliance/chatMetres', 'alliance/networkMost',
 ] as const
 export type AllianceItem = (typeof ALLIANCE)[number]
+/** How dear the crisis has made things (priceRates.ts): so many times its price each class of them costs, and all of them besides; and so many times what is paid, and what shops have to pay with. */
+export const RATES = [
+  'rate/all', 'rate/income',
+  'rate/electronics', 'rate/drugs', 'rate/cold', 'rate/armor', 'rate/processed', 'rate/ammo', 'rate/travel', 'rate/guns', 'rate/produce', 'rate/firstAid', 'rate/staples', 'rate/water', 'rate/tools', 'rate/clothes', 'rate/sports',
+] as const
+export type Rate = (typeof RATES)[number]
 /** Of one shop: when it is open, each day of the week, Sunday the first (hours.ts). */
 export const HOURS = ['hours/0', 'hours/1', 'hours/2', 'hours/3', 'hours/4', 'hours/5', 'hours/6'] as const
 export type Hour = (typeof HOURS)[number]
@@ -36,7 +42,7 @@ export const hourOf = (day: number): Hour => HOURS[day]
 export type Sells = `sells/${GearKind}`
 export const sellsOf = (kind: GearKind): Sells => `sells/${kind}`
 /** A thing's kind: what it costs, by the box where it comes so. */
-export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee | Loss | AllianceItem
+export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee | Loss | Rate | AllianceItem
 
 /** What holds everywhere is of no place; of a shop, by its id (shops.ts), its terms, its hours, and the prices that are its own. */
 export const EVERYWHERE = ''
@@ -56,9 +62,23 @@ export function economyFrom(rows: readonly EconomyRow[]): Economy {
 
 let now: Economy = {}
 export const setEconomy = (economy: Economy) => void (now = economy)
+/** What comes of `fn` were these numbers otherwise; after it they are as they were. (It may wait for nothing.) */
+export function withEconomy<T>(others: Record<string, Partial<Record<EconomyItem, number>>>, fn: () => T): T {
+  const was = now
+  now = { ...was }
+  for (const [place, items] of Object.entries(others)) now[place] = { ...was[place], ...items }
+  try {
+    return fn()
+  } finally {
+    now = was
+  }
+}
 export const valueOf = (item: EconomyItem, place = EVERYWHERE): number | undefined => now[place]?.[item]
+export const rateOf = (rate: Rate) => valueOf(rate) ?? 1
+/** Those that are a share of something else, which has its own rate. */
+const SHARES: readonly Pay[] = ['pay/gather', 'pay/level']
 /** (Not told of yet, nothing is paid, and nothing can be paid for.) */
-export const payOf = (pay: Pay) => valueOf(pay) ?? 0
+export const payOf = (pay: Pay) => (valueOf(pay) ?? 0) * (SHARES.includes(pay) ? 1 : rateOf('rate/income'))
 export const feeOf = (fee: Fee) => valueOf(fee) ?? Infinity
 /** (Of an effect that takes none, 0.) */
 export const lossOf = (what: string) => valueOf(`loss/${what}` as Loss) ?? 0
