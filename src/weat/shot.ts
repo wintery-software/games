@@ -12,7 +12,7 @@ import type { Sight } from './sight'
 import type { Line } from './solids'
 
 type Point = { x: number; y: number; z: number }
-type CarThere = Point & { facing: number; look: number }
+type CarThere = Point & { facing: number; look: number; harm?: { eyes?: number } }
 /** One a shot may strike, and how tall they are. */
 export type Target = { at: Point; h: number }
 
@@ -108,7 +108,7 @@ export function carInWay<C extends CarThere>(cars: Iterable<C>, from: Point, x: 
   for (const car of cars) {
     if (Math.hypot(car.x - from.x, car.z - from.z) > range + CAR_L) continue
     const to = ofCar({ x: 0, z: 0, facing: car.facing }, { x, z })
-    const at = strikeOf(car.look, { ...ofCar(car, from), high: from.y - car.y }, { ...to, high: rise }, range)
+    const at = strikeOf(car.look, { ...ofCar(car, from), high: from.y - car.y }, { ...to, high: rise }, range, car.harm?.eyes)
     if (at && at.far < (best?.at.far ?? Infinity)) best = { car, at }
   }
   return best

@@ -63,12 +63,14 @@ import { QUALITY_COLORS, type Quality } from './quality'
 import { entryOf, FLOOR_Y, originOf, type Fixture, type RoomPlan, type Side } from './rooms'
 import { lookInto, sizeOfRoom, type Clear } from './roomView'
 import { harmAt, struckAt, type Fire } from './ruin'
+import { Thrown } from './recoil'
 import type { Scar } from './scar'
 import type { Shelter } from './shelter'
 import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
 import { lightOf, type SignalLight } from './signals'
 import type { ZoneId } from './zones'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
+import { lossOf } from './taxiEyes'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
@@ -193,6 +195,8 @@ const BEAM_SOFT = 0.6
 const BEAM_COLOR = '#ffe6b8'
 /** That of a taxi of the machines, red as its lamps. */
 const TAXI_BEAM_COLOR = '#ff2a16'
+/** The lamps of one that finds its way no more go on and off once in so long (ms). */
+const BLINK_MS = 900
 const FIGURE_LAYER = 2
 /** The things there is something to do with, in a room or the doors out on the land, each by itself: never drawn but for its outline, and met by the pointer. */
 const THING_LAYER = 3
@@ -248,7 +252,7 @@ const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
 export type RobotModel = T.Group & { userData: RobotBody }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
-export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; braking: BrakeLamps; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean } }
+export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; braking: BrakeLamps; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean; /** A taxi that finds its way no more (taxiEyes.ts). */ isLost: boolean } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** A mesh, or points, or lines: what has a shape and a material. */
@@ -425,6 +429,9 @@ export class Stage {
   private zoomRestS = 0
   private look = new T.Vector3()
   private shake = 0
+  /** How far recoil has thrown the picture (shares of its height); and how far the picture drawn is off by all that shakes it (the world's units). */
+  private thrown = new Thrown()
+  private off = { right: 0, up: 0 }
   /** Where the camera's whole pixels are counted from, across and up (small pixels), and what the canvas was moved by. */
   private base = { u: 0, v: 0 }
   private rest = { u: 0, v: 0 }
@@ -1165,7 +1172,7 @@ export class Stage {
     const g = new T.Group() as CarModel
     const { body, lamps, brakes, wheels } = carParts(look)
     const rolling = new RollingWheels(wheels)
-    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, braking: new BrakeLamps(), was: null, seen: '', isTaxi: isTaxi(look) }
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, braking: new BrakeLamps(), was: null, seen: '', isTaxi: isTaxi(look), isLost: false }
     g.userData.brakes.visible = false
     g.add(g.userData.body, g.userData.lamps, g.userData.brakes, g.userData.wheels)
     // (Its nose down the way it goes, whichever that is.)
@@ -1186,7 +1193,8 @@ export class Stage {
   }
   /** A car as it is, harmed so. */
   harmCar(g: CarModel, look: number, id: number, harm: CarHarm) {
-    const seen = seenHarm(harm)
+    g.userData.isLost = !harm.isWreck && !!lossOf(look, harm.eyes)
+    const seen = seenHarm(harm, look)
     if (seen === g.userData.seen) return
     g.userData.seen = seen
     const parts = harmedParts(look, id, harm)
@@ -1469,9 +1477,11 @@ export class Stage {
   private lightCars(day: number) {
     const dark = T.MathUtils.smoothstep(1 - day, 0.35, 0.8)
     const near = [...this.cars].filter((c) => c.visible && c.userData.seen !== 'wreck').sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
-    for (const c of near) c.userData.lamps.visible = dark > 0
+    // (One that finds its way no more blinks them, whatever the hour.)
+    const isBlinkOn = performance.now() % BLINK_MS < BLINK_MS / 2
+    for (const c of near) c.userData.lamps.visible = c.userData.isLost ? isBlinkOn : dark > 0
     this.beams.forEach((l, i) => {
-      l.intensity = near[i] ? BEAM * dark : 0
+      l.intensity = near[i]?.userData.lamps.visible ? BEAM * dark : 0
       Object.assign(l, { distance: BEAM_REACH, angle: BEAM_RAD, penumbra: BEAM_SOFT }).color.set(near[i]?.userData.isTaxi ? TAXI_BEAM_COLOR : BEAM_COLOR)
       if (!near[i]) return
       near[i].updateMatrixWorld()
@@ -1535,7 +1545,9 @@ export class Stage {
     this.sky.move(slow, this.look, half, this.unit, day)
     this.shake = Math.max(0, this.shake - dt * 1.6)
     const s = this.shake * this.shake * 0.5
-    const at = this.look.clone().addScaledVector(this.right, (Math.random() - 0.5) * s).addScaledVector(this.up, (Math.random() - 0.5) * s)
+    this.thrown.step(dt)
+    this.off = { right: (Math.random() - 0.5) * s + this.thrown.right * half.h * 2, up: (Math.random() - 0.5) * s + this.thrown.up * half.h * 2 }
+    const at = this.look.clone().addScaledVector(this.right, this.off.right).addScaledVector(this.up, this.off.up)
     // Whole pixels for the camera; what is left over, for the canvas.
     const [u, v] = [at.dot(this.right) * this.unit, at.dot(this.up) * this.unit]
     // (As it turns, what it turns about keeps its place among the pixels.)
@@ -1886,6 +1898,7 @@ export class Stage {
     this.raised = raised
     this.orient()
     this.shake = 0
+    this.thrown.stop()
     this.effects.clear()
     this.risings.clear()
   }
@@ -1905,6 +1918,11 @@ export class Stage {
   jolt(k: number) {
     this.shake = Math.min(1, this.shake + k)
   }
+  /** The player's own shot, that way (rad, in the world): the picture is thrown back from it as far as `by` (a share of its height). */
+  recoil(facing: number, by: number) {
+    const way = new T.Vector3(Math.sin(facing), 0, Math.cos(facing))
+    this.thrown.kick(way.dot(this.right), way.dot(this.up), by)
+  }
 
   /** How far over level ground so much of the page is (px, right and down). */
   overGround(x: number, y: number) {
@@ -1921,9 +1939,9 @@ export class Stage {
     const at = this.toPage(x, y + PLAYER_H / 2, z)
     return { ...at, head: at.y - this.toPage(x, y + PLAYER_H, z).y, metre: this.toPage(x + this.right.x, y + PLAYER_H / 2, z + this.right.z).x - at.x }
   }
-  /** The line of sight through a point of the page: from where it comes over the world, and its way. */
+  /** The line of sight through a point of the page: from where it comes over the world, and its way. (What shakes the picture moves nothing that is aimed at.) */
   ray(px: number, py: number) {
-    const o = new T.Vector3((px / this.css.w) * 2 - 1, 1 - (py / this.css.h) * 2, 0).unproject(this.camera)
+    const o = new T.Vector3((px / this.css.w) * 2 - 1, 1 - (py / this.css.h) * 2, 0).unproject(this.camera).addScaledVector(this.right, -this.off.right).addScaledVector(this.up, -this.off.up)
     const d = this.toCamera.clone().negate()
     return { o: o.addScaledVector(d, (HEIGHT + 4 - o.y) / d.y), d }
   }
@@ -1962,7 +1980,7 @@ export class Stage {
   taxiPicture(kind: TaxiKind, px = 72) {
     const look = taxiLook(kind)
     const car = this.car(look)
-    this.harmCar(car, look, 0, { ...unharmed(), driver: 'machine' })
+    this.harmCar(car, look, 0, { ...unharmed(look), driver: 'machine' })
     car.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(car, true)
     const size = box.getSize(new T.Vector3())

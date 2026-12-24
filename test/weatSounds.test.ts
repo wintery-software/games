@@ -24,11 +24,12 @@ describe('the files', () => {
     const played = new Set([...Object.values(WAYS), ...Object.values(ROWS), ...Object.values(LOOPS), ...turning, MUTTER].map((w) => w.file))
     // (One whose file is yet to be made is listed as wanted.)
     expect([...played].sort()).toEqual([...Object.keys(sounds), ...Object.keys(LIST.wanted)].sort())
-    for (const { file } of [...Object.values(LOOPS), ...turning]) expect(file).toMatch(/-loop$/), sounds[file] && expect(sounds[file].loop, file).toBe(true)
+    const [rounds, pieces] = [Object.values(ROWS).filter((r) => !r.everyS), Object.values(ROWS).filter((r) => r.everyS)]
+    for (const { file } of [...Object.values(LOOPS), ...rounds, ...turning]) expect(file).toMatch(/-loop$/), sounds[file] && expect(sounds[file].loop, file).toBe(true)
     for (const { file, hz } of turning) expect(sounds[file].hz, file).toBe(hz)
-    for (const { file } of [...Object.values(WAYS), ...Object.values(ROWS)]) expect(sounds[file]?.loop, file).toBeFalsy()
+    for (const { file } of [...Object.values(WAYS), ...pieces]) expect(sounds[file]?.loop, file).toBeFalsy()
     // (Each as long as it is until the next: made to follow on itself.)
-    for (const { file, everyS } of Object.values(ROWS)) expect(Math.abs(sounds[file].seconds - everyS), file).toBeLessThan(0.05)
+    for (const { file, everyS } of pieces) expect(Math.abs(sounds[file].seconds - everyS!), file).toBeLessThan(0.05)
   })
 })
 

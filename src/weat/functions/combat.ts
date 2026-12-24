@@ -1,13 +1,15 @@
 // Blows, shots, blasts and what they leave one with, on the admin page.
 
 import { STRIKES } from '../affixes'
+import { shotShare } from '../carHarm'
 import { POINTS_MAX } from '../attributes'
 import { HEALTH_MAX } from '../day'
 import { EFFECTS, type EffectKind, effectOf } from '../effectKinds'
 import { GEAR_KINDS, gearOf, SPOILED, type Weapon, WEAPON_KINDS } from '../gear'
-import { asideOf, type Gun, GUNS, type GunKind, leftAt, leftOnPlayers, mostOf, SHOT } from '../guns'
+import { AMMO, type AmmoKind, asideOf, type Gun, GUNS, type GunKind, leftAt, leftOnPlayers, mostOf, PIERCE, pierced, SHOT } from '../guns'
 import { BLAST, blastAt, gravesOf, varied } from '../harm'
 import { BLOWS, sweepAt } from '../horde'
+import { climbOf, shakeOf, thrownAfter } from '../recoil'
 import { ROBOT_KINDS, ROBOT_LEVEL_MAX, robotOf, woundsBy } from '../robots'
 import { STRUCK_R } from '../shot'
 import { healthRate, melee, strayNow, swinging } from '../stats'
@@ -15,6 +17,7 @@ import { type Fact, type GameFunction, HEALTH, over, share, until } from './kind
 import { effectWord, gearWord, pickOf, ROBOT_INPUT, robotWord, WEAPON_INPUT } from './words'
 
 const GUN_KINDS = Object.keys(GUNS) as GunKind[]
+const AMMO_KINDS = Object.keys(AMMO) as AmmoKind[]
 /** (As far as an ordinary bomb of the workshop's goes.) */
 const BOMB_R = 2.7
 /** Where the numbers that only take health away, second by second, begin with a name. */
@@ -95,12 +98,11 @@ export const COMBAT: readonly GameFunction[] = [
     formula: [
       '[伤害] = [单发伤害] × [伤害浮动] × [距离系数]',
       '[距离系数] = 1 − max(0, [距离] ÷ [最大射程] − {fallsFrom})',
-      '对玩家：× {onPlayers} × min(1, {playersFar} ÷ [距离])，对车辆：× {onCars}',
+      '对玩家：× {onPlayers} × min(1, {playersFar} ÷ [距离])',
       '散布：步行时 × {strayWalk}，奔跑时 × {strayRun}',
     ],
     params: {
       onPlayers: { name: '对玩家的伤害比例', ...share },
-      onCars: { name: '对车辆的伤害比例', ...share },
       strayWalk: { name: '步行散布倍数', unit: '倍' },
       strayRun: { name: '奔跑散布倍数', unit: '倍' },
       fallsFrom: { name: '伤害开始衰减的射程比例', ...share },
@@ -124,9 +126,31 @@ export const COMBAT: readonly GameFunction[] = [
         return [
           { name: '对智械的单发伤害', value: one },
           { name: '对玩家的单发伤害', value: one * leftOnPlayers(far) * SHOT.onPlayers },
-          { name: '对车辆的单发伤害', value: one * SHOT.onCars },
+          { name: '对车身的单发伤害', value: one * shotShare('body', PIERCE[g.ammo]) },
           { name: '散布角度', unit: '度', value: spread },
           { name: '最大偏离', unit: '米', value: far * Math.tan((spread * Math.PI) / 180) },
+        ]
+      },
+    },
+  },
+  {
+    id: 'pierce',
+    name: '子弹穿透力',
+    group: 'combat',
+    formula: ['[穿透后的伤害比例] = [未穿透时的比例] + (1 − [未穿透时的比例]) × [穿透力]', '穿透力为 0 时完全不能穿透，为 100% 时伤害全部保留'],
+    params: Object.fromEntries(AMMO_KINDS.map((k) => [k, { name: gearWord(k), ...share }])),
+    pages: [{ id: 'functions/carShot', name: '枪击车辆伤害' }],
+    bars: [{ name: '各弹种穿透力', y: share, of: () => AMMO_KINDS.map((k) => ({ name: gearWord(k), value: PIERCE[k] })) }],
+    trial: {
+      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('m82')), LEVEL_INPUT],
+      facts: ({ gun, level }) => {
+        const g: Gun = GUNS[GUN_KINDS[gun]]
+        const { health, guard = 1 } = robotOf('riot', level)
+        const front = g.damage * g.pellets * pierced(guard, PIERCE[g.ammo])
+        return [
+          { name: '穿透力', ...share, value: PIERCE[g.ammo] },
+          { name: `正面射击${robotWord('riot')}的单发伤害`, value: front },
+          { name: `正面击毁${robotWord('riot')}所需发数`, unit: '发', value: front > 0 ? Math.ceil(health / front) : null, none: '无法击毁' },
         ]
       },
     },
@@ -163,6 +187,27 @@ export const COMBAT: readonly GameFunction[] = [
         of: ({ gun, far, air }, rnd) => [Math.abs(asideOf(GUNS[GUN_KINDS[gun]], 1, air > 0, rnd)) <= Math.atan(STRUCK_R / far) ? '命中' : '未命中'],
         among: () => ['命中', '未命中'],
       },
+    },
+  },
+  {
+    id: 'recoil',
+    name: '枪械后坐力',
+    group: 'combat',
+    formula: ['[画面震动幅度] = {shake} × √[后坐力]', '[t 秒后的震动] = [画面震动幅度] × [衰减振动]，{lastsS} 后剩余 5%', '[枪口上扬力度] = {climb} × √[后坐力]'],
+    params: { shake: { name: '1 焦耳后坐力的画面震动幅度（占画面高度）', ...share }, lastsS: { name: '震动持续时间', unit: '秒' }, climb: { name: '1 焦耳后坐力的枪口上扬力度', unit: '倍' } },
+    pages: [{ id: 'guns', name: '武器' }],
+    curves: [
+      { name: '后坐力与画面震动幅度', x: { name: '后坐力', unit: '焦耳', from: 0, to: 60 }, y: { name: '占画面高度', ...share }, lines: () => [{ name: '画面震动幅度', of: (recoil) => shakeOf({ recoil }) }] },
+      { name: '后坐力与枪口上扬力度', x: { name: '后坐力', unit: '焦耳', from: 0, to: 60 }, y: { name: '枪口上扬力度', unit: '倍' }, lines: () => [{ name: '枪口上扬力度', of: (recoil) => climbOf({ recoil }) }] },
+    ],
+    bars: [{ name: '各枪械的画面震动幅度', y: share, of: () => GUN_KINDS.map((k) => ({ name: gearWord(k), value: shakeOf(GUNS[k]) })).sort((a, b) => b.value - a.value) }],
+    trial: {
+      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('m82'))],
+      facts: ({ gun }) => {
+        const g: Gun = GUNS[GUN_KINDS[gun]]
+        return [{ name: '后坐力', unit: '焦耳', value: g.recoil }, { name: '画面震动幅度', ...share, value: shakeOf(g) }, { name: '枪口上扬力度', unit: '倍', value: climbOf(g) }]
+      },
+      curve: ({ gun }) => ({ name: '单发射击后的画面震动', x: { name: '时间', unit: '秒', from: 0, to: 0.6 }, y: { name: '占画面高度', ...share }, lines: () => [{ name: '画面位移', of: (s) => Math.abs(shakeOf(GUNS[GUN_KINDS[gun]]) * thrownAfter(s)) }] }),
     },
   },
   {

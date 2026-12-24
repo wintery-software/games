@@ -5,7 +5,7 @@ import { MAKES } from '@/weat/cars'
 import { DRIVE } from '@/weat/driving'
 import { Engine, ENGINES, Motor, SHIFT_S } from '@/weat/engine'
 
-describe.each(MAKES)('the engine of a car, %s', (make) => {
+describe.each([...MAKES, 'motorcycle'] as const)('an engine, %s', (make) => {
   const kind = ENGINES[make]
   const hz = (at: ReturnType<Engine['at']>) => at.run.rate * kind.run.hz
   const loud = (at: ReturnType<Engine['at']>) => Math.hypot(at.idle.k, at.run.k)

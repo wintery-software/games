@@ -16,26 +16,27 @@ import { numbers, numbersAt, presetOf } from './numbers'
  * `feed`: how it is filled: by magazines that come off it, unless told; a clip goes in whole, and flies out with the last round. `isManual`: worked by hand for each round. `isAutomatic`: fires for as long as it is held; any other, a round for each pull, `everyS` being as fast as a finger can.
  * `isOld`: from a war long over: where one is found, it is well worn (loot.ts).
  * `airMiss`: so much more of its shots miss, fired by one who has jumped and is not down yet (a share; `asideOf`).
+ * `recoil`: the free recoil energy of one shot (J), of its bullet's and its powder's weight and speed over the gun's weight, less what a brake it is made with takes: the M82's three fifths, the AXMC's two (recoil.ts).
  * `critical`, `rending` and `moreXp`: as a weapon's (gear.ts).
  */
-export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
-export type Ammo = { is: 'ammo'; kg: number; stack: number }
+export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; recoil: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
+export type Ammo = { is: 'ammo'; kg: number }
 
-const ammo = (kg: number, stack: number): Ammo => ({ is: 'ammo', kg, stack })
+const ammo = (kg: number): Ammo => ({ is: 'ammo', kg })
 export const AMMO = {
-  rimfireRounds: ammo(0.0035, 200),
-  pistolRounds: ammo(0.012, 100),
-  magnumRounds: ammo(0.016, 60),
-  shells: ammo(0.045, 40),
-  rifleRounds: ammo(0.025, 40),
-  carbineRounds: ammo(0.012, 90),
-  shortRifleRounds: ammo(0.016, 90),
-  blackoutRounds: ammo(0.017, 90),
-  heavyPistolRounds: ammo(0.021, 100),
-  longRifleRounds: ammo(0.023, 40),
-  springfieldRounds: ammo(0.027, 40),
-  sniperRounds: ammo(0.045, 30),
-  heavyRounds: ammo(0.115, 20),
+  rimfireRounds: ammo(0.0035),
+  pistolRounds: ammo(0.012),
+  magnumRounds: ammo(0.016),
+  shells: ammo(0.045),
+  rifleRounds: ammo(0.025),
+  carbineRounds: ammo(0.012),
+  shortRifleRounds: ammo(0.016),
+  blackoutRounds: ammo(0.017),
+  heavyPistolRounds: ammo(0.021),
+  longRifleRounds: ammo(0.023),
+  springfieldRounds: ammo(0.027),
+  sniperRounds: ammo(0.045),
+  heavyRounds: ammo(0.115),
 } satisfies Record<string, Ammo>
 export type AmmoKind = keyof typeof AMMO
 
@@ -99,8 +100,13 @@ export const MUZZLE_V: Record<GunKind, number> = {
   ar15: 960, ddm4: 950, mcx: 310, ak47: 715, huntingRifle: 820, t3x: 810, sr25: 785, m14: 850, svd: 830, axmc: 880, m82: 850, garand: 850,
 }
 
-/** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. `strayWalk` and `strayRun`: so many times as far a shot strays from someone walking, and running. `fallsFrom`: past so much of the farthest it is of use, what it does falls off. `playersFar`: another player is struck so far off in full (m); farther, in proportion less, for they see no one so far. */
-export const SHOT = numbers('shot', { onPlayers: [0, 3], onCars: [0, 3], strayWalk: [0, 20], strayRun: [0, 20], fallsFrom: [0, 1], playersFar: [1, 800] })
+/** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, takes so much of it (a car: carHarm.ts). `strayWalk` and `strayRun`: so many times as far a shot strays from someone walking, and running. `fallsFrom`: past so much of the farthest it is of use, what it does falls off. `playersFar`: another player is struck so far off in full (m); farther, in proportion less, for they see no one so far. */
+export const SHOT = numbers('shot', { onPlayers: [0, 3], strayWalk: [0, 20], strayRun: [0, 20], fallsFrom: [0, 1], playersFar: [1, 800] })
+
+/** How well each round goes through what is in its way, from 0, a pistol's, which steel stops, to 1, which goes through a car. */
+export const PIERCE = numbers('pierce', Object.fromEntries(Object.keys(AMMO).map((k) => [k, [0, 1]])) as unknown as Record<AmmoKind, readonly [number, number]>)
+/** Of what lets only `share` of the harm through: so much gets through it with a round that goes through things so well. */
+export const pierced = (share: number, pierce: number) => share + (1 - share) * pierce
 
 /** No shot goes farther (m): of the places on the land's roads, nine in ten see no farther than about so along any of them (measured, 2026-12-23), and each square metre looked at has to be here. */
 export const RANGE_CAP = 800
