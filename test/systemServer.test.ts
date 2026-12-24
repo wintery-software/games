@@ -1,9 +1,11 @@
 // What `system` may do and what is written down (worker/system.ts, worker/adminLog.ts, worker/weatGifts.ts), over a D1
 // made of Node's own SQLite; and how things given find room (src/weat/gifts.ts).
 
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 import { d1, migrated } from './d1'
+
+vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }))
 
 import { handleAdmin } from '../worker/admin'
 import { handleAuth, type User } from '../worker/auth'
@@ -60,7 +62,7 @@ test('what admins do is written down with it, once, and nothing that was not don
   expect(await admins('DELETE', `/${player.id}`)).toBe(200)
   expect(await admins('DELETE', `/${player.id}`)).toBe(200)
   expect(await admins('POST', '', { id: 'none' })).toBe(404)
-  const tips = (tips: string[], version: number) => status(handleWeatTips(new Request('http://x/api/weat/tips', { method: 'PUT', body: JSON.stringify({ tips, version }) }), env, winter))
+  const tips = (texts: string[], version: number) => status(handleWeatTips(new Request('http://x/api/weat/tips', { method: 'PUT', body: JSON.stringify({ tips: { source: texts.map((text) => ({ text, isSynced: text !== '五' && text !== '四' })), own: {} }, version }) }), env, winter))
   expect(await tips(['一', '二'], 0)).toBe(200)
   expect(await tips(['二', '三', '四'], 1)).toBe(200)
   expect(await tips(['五'], 1)).toBe(409)

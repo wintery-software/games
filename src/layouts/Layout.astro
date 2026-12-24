@@ -18,8 +18,8 @@ const { title, night = false, game = false, color, icon = SITE_ICON, logo } = As
 
 // Every Chinese character the site writes, read from its own source as it is built: the Chinese face
 // is fetched as one small file holding just these (not in slices as words first need them, each word
-// drawn first in another font and then changed).
-const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx,astro}', '!/src/components/liquid-glass/**'], { query: '?raw', import: 'default', eager: true })
+// drawn first in another font and then changed). (繁體中文 and Japanese are in the system's own faces: global.css.)
+const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx,astro}', '!/src/components/liquid-glass/**', '!/src/i18n/{zh-TW,ja,ko,es}/**'], { query: '?raw', import: 'default', eager: true })
 const han = [...new Set(Object.values(sources).join('').match(/[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/gu) ?? [])].sort().join('')
 ---
 
