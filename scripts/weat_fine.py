@@ -26,6 +26,8 @@ SIDES = ((1, 0), (0, 1), (-1, 0), (0, -1))
 # How wide the squares are that a building's walls are looked up by, in cells.
 SQUARE = 32
 PARAPET, INFILL, BELT, GROUND, AWNING, INNER_A, INNER_B, SOLID = 1, 2, 4, 8, 16, 32, 64, 128
+# No piece of a wall is longer (m): the file tells its cells by a byte each way from their square.
+LONGEST = 60
 
 
 class Tones:
@@ -403,7 +405,14 @@ class Fine:
                         # (The walls beside it reach a little out before the wall as it is drawn: their sides are not seen.)
                         for q, (dx, dz) in enumerate(SIDES):
                             if dx * SIDES[k][0] + dz * SIDES[k][1] == 0 and 0 <= x - dx < SIZE and 0 <= z - dz < SIZE and cells[x - dx, z - dz, base + y0] & 63 == self.tones.cells['wall'] & 63: extra.append((x - dx, z - dz, q))
-                self.pieces.append(dict(kind=PIECES.index(kind), tone=self.tones[tone], trim=self.tones[trim], flags=flags, a=w['a'], b=w['b'], y=base + y0, h=y1 - y0, columns=[*columns, *extra]))
+                # (A long plain wall in lengths: a square tells of cells no farther than so from it.)
+                n = math.ceil(math.dist(w['a'], w['b']) / LONGEST) if kind == 'blank' else 1
+                (ax, az), (bx, bz) = w['a'], w['b']
+                along = lambda x, z: min(n - 1, max(0, int(((x + 0.5 - ax) * (bx - ax) + (z + 0.5 - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2) * n)))
+                at = lambda i: (ax + (bx - ax) * i / n, az + (bz - az) * i / n)
+                for o in range(n):
+                    corner = flags & ~((INNER_A if o else 0) | (INNER_B if o < n - 1 else 0))
+                    self.pieces.append(dict(kind=PIECES.index(kind), tone=self.tones[tone], trim=self.tones[trim], flags=corner, a=at(o) if o else w['a'], b=at(o + 1) if o < n - 1 else w['b'], y=base + y0, h=y1 - y0, columns=[*columns, *extra] if n == 1 else [q for q in columns if along(*q[:2]) == o]))
 
         # (What a way in was cut through is no longer another wall's. Only the walls about this building and the one before can have changed.)
         def place(i, columns):
