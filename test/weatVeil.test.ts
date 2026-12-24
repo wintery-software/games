@@ -70,10 +70,10 @@ describe('what hides the player', () => {
   it('knows the player is inside, and how high their storey is', () => {
     stand(114.5, GROUND_Y, 114.5)
     expect(built()[0].z).toBe(1)
-    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([GROUND_Y, 16])
+    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([GROUND_Y, 16, 1])
     // (Upstairs.)
     stand(114.5, 17, 114.5)
-    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([17, 19])
+    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([17, 19, 1])
   })
   it('closes the ground that stands against it', () => {
     // (Higher than the building's foot, on one side.)
@@ -128,9 +128,9 @@ describe('what hides the player', () => {
     }
     inWay(102.5, 110.5)
     expect(veil.isHidden).toBe(true)
-    const ways = () => built().filter((b) => b.z)
+    const ways = () => built().filter((b) => b.w)
     expect(ways()).toHaveLength(1)
-    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([GROUND_Y - 4, GROUND_Y - 1])
+    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([GROUND_Y - 4, GROUND_Y - 1, 1])
     const way = wayAt(grid, { x: 102.5, z: 110.5 }, GROUND_Y - 4, GROUND_Y, toCamera)
     expect([way.low, way.open.length]).toEqual([GROUND_Y - 4, 5 * 6])
     const columns = new Set(way.columns)
@@ -142,12 +142,44 @@ describe('what hides the player', () => {
     expect(ways()[0].x).toBe(1)
     // Under the open sky nothing behind them is cut.
     inWay(102.5, 123.5)
-    expect(veil.uniforms.veilStorey.value.y).toBe(HEIGHT)
+    expect(veil.uniforms.veilStorey.value.z).toBe(0)
+    // (It is seen into all along, though nothing is before them there.)
+    expect(ways()[0].x).toBe(1)
     // (One dug by hand.)
     for (let z = 96; z < 140; z++) for (let x = 100; x < 105; x++) grid.set(x, GROUND_Y - 5, z, cellOf('stone'))
     veil.touch()
     inWay(102.5, 110.5, 3)
     expect(ways()).toHaveLength(0)
+  })
+  it('comes and goes by and by, none of it at once, on the way through a passage and out under the sky, as the camera turns', () => {
+    const paved = cellOf('concrete') | (1 << 11)
+    for (let x = 100; x < 105; x++)
+      for (let z = 96; z < 140; z++) {
+        grid.set(x, GROUND_Y - 5, z, paved)
+        for (let y = GROUND_Y - 4; y < (z >= 116 && z < 126 ? GROUND_Y : GROUND_Y - 1); y++) grid.set(x, y, z, 0)
+      }
+    const way = toCamera.clone()
+    veil = new Veil(way)
+    const { veilAt, veilBuilt, veilStorey } = veil.uniforms
+    /** How far each column is seen through; and the ceiling, how far there is one. */
+    const seen = () => {
+      const { data } = veilAt.value.image as { data: Uint8Array }
+      return Float32Array.from({ length: data.length / 2 }, (_, i) => (veilBuilt.value[data[i * 2]].x * data[i * 2 + 1]) / 255)
+    }
+    let [was, over] = [seen(), 0]
+    let [most, turned] = [0, 0]
+    for (let i = 0; i < 900; i++) {
+      const z = 100.5 + Math.abs(((i * WALK_V) / 60) % 70 - 35)
+      if (i > 300 && i < 500) way.applyAxisAngle(new T.Vector3(0, 1, 0), 0.01), turned++
+      veil.move(1 / 60, 10, { x: 102.5, y: GROUND_Y - 4, z, isGrounded: true }, right, grid, topAt, () => [], () => false, GROUND_Y)
+      const now = seen()
+      for (let k = 0; k < now.length; k++) if (now[k] !== was[k]) most = Math.max(most, Math.abs(now[k] - was[k]))
+      if (veil.isOn && i) most = Math.max(most, Math.abs(veilStorey.value.z - over))
+      ;[was, over] = [now, veilStorey.value.z]
+    }
+    expect(turned).toBeGreaterThan(100)
+    expect(was.some((k) => k === 1)).toBe(true)
+    expect(most).toBeLessThan(0.2)
   })
   it('is drawn with the squares of what is seen through alone, all of them', () => {
     stand(108.5, GROUND_Y, 108.5, 3)
