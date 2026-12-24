@@ -3,11 +3,12 @@
 // beside what Cloudflare itself tells of the account (worker/cloudflareUsage.ts).
 
 import { DAY_MS, type Stretch } from '../shared/timeRange'
+import type { Rises } from './zones'
 
 /** What a tick's time went to: the world, writing it down, and telling the players. (ms) */
 export type Took = { world: number; save: number; send: number }
 /** `stall`: `ms` between the beginnings of two ticks, and what the one before took, where that can be known. `start`: the world was loaded. */
-export type PerformanceEvent = { at: number; kind: 'stall'; ms: number; took: Took | null } | { at: number; kind: 'error'; where: string; text: string } | { at: number; kind: 'start' }
+export type PerformanceEvent = { at: number; /** The parts of the land (by their place among LAND_PARTS) with players on them then; none told: there were none, or it was not known. */ parts?: number[] } & ({ kind: 'stall'; ms: number; took: Took | null } | { kind: 'error'; where: string; text: string } | { kind: 'start' })
 
 /** What there is, the most of it at once. */
 export type Counts = { players: number; robots: number; cars: number; lying: number; squares: number }
@@ -94,10 +95,10 @@ export function stepOf({ from, to }: Stretch, now: number) {
   return STEPS_MS.find((ms) => ms >= least && (to - from) / ms <= POINTS_MOST) ?? STEPS_MS.at(-1)!
 }
 
-/** The parts of the land (grid.ts LAND_PARTS): which are loaded, and how many play on each. */
-export type PartNow = { x: number; z: number; isHere: boolean; players: number }
+/** The parts of the land, as LAND_PARTS (grid.ts) has them: which are loaded, and what there is on each. (What is in a room is on none, but its players are where its door is.) */
+export type PartNow = Counts & { x: number; z: number; isHere: boolean }
 /** The answer of the world: of what time it tells, and of how much of it each point does (ms). `all`: the whole of what is looked at. `size`: of its storage (bytes). */
-export type WorldPerformance = Stretch & { now: number; stepMs: number; startedAt: number; isRunning: boolean; counts: Counts; heap: number | null; size: number; parts: PartNow[]; points: Point[]; all: Point; events: PerformanceEvent[] }
+export type WorldPerformance = Stretch & { now: number; stepMs: number; startedAt: number; isRunning: boolean; counts: Counts; heap: number | null; size: number; parts: PartNow[]; /** How far each zone of the land is up (zones.ts). */ rises: Rises; points: Point[]; all: Point; events: PerformanceEvent[] }
 export type Platform = 'cloudflare' | 'local'
 export type Performance = WorldPerformance & { platform: Platform; /** When the server's code was put there, on Cloudflare (ISO). */ deployedAt: string | null }
 

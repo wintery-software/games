@@ -4,11 +4,11 @@
 import { STRIKES } from './affixes'
 import { ofCar, sizeOf } from './cars'
 import { biteOf, effectOf, isBiteDue, type EffectKind } from './effectKinds'
-import type { Weapon } from './gear'
+import type { GearKind, Weapon } from './gear'
 import { asideOf, type Gun, leftAt, leftOnPlayers, PIERCE, pierced } from './guns'
 import { BLAST, blastAt, varied } from './harm'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
-import type { Cause, News, RobotInfoNow } from './net'
+import type { Cause, Means, News, RobotInfoNow } from './net'
 import { numbers } from './numbers'
 import { isOpen, wayOfShot } from './shot'
 import type { Sight } from './sight'
@@ -69,6 +69,8 @@ type Host = {
   eyes: () => { x: number; z: number; livedS: number }[]
   /** The other players someone's weapon may strike; and one of them struck by it, and thrown so far (m); `is`: with a critical blow. */
   foes: (by: string) => (Point & { id: string })[]
+  /** The weapon someone has in hand; none: they strike with their fists. */
+  weaponOf: (id: string) => GearKind | undefined
   strike: (id: string, by: string, damage: number, push: { x: number; z: number }, is?: 'critical') => void
   /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
   car: (from: Point, x: number, z: number, rise: number, range: number) => { far: number; hit: (damage: number, by: string, pierce: number) => void } | null
@@ -342,7 +344,7 @@ export class Horde {
       if (isStunned) z.stunS = Math.max(z.stunS, STRIKES.stunS)
       if ((info.mass < 1.7 || isStunned) && z.blow?.what !== 'burst') z.blow = null
       if (this.happens(w.rending)) z.bleeds = { s: STRIKES.bleedS, nextS: BLEED_EVERY_S, by: p.id, moreXp: w.moreXp }
-      this.strike(z, damage, p.id, { moreXp: w.moreXp, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }), ...(isLeap && { isLeap }) })
+      this.strike(z, damage, p.id, this.byHand(p.id), { moreXp: w.moreXp, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }), ...(isLeap && { isLeap }) })
     }
     this.noise(p, HEAR_BLOW_R)
     return struck.length
@@ -380,13 +382,13 @@ export class Horde {
       Object.assign(z.push, { x: fx * push, z: fz * push })
       z.stunS = Math.max(z.stunS, (0.12 + g.push * 0.2) / mass)
       if (this.happens(g.rending)) z.bleeds = { s: STRIKES.bleedS, nextS: BLEED_EVERY_S, by: p.id, moreXp: g.moreXp }
-      this.strike(z, harm, p.id, { moreXp: g.moreXp, ...(isCritical && { is: 'critical' }) })
+      this.strike(z, harm, p.id, this.byHand(p.id), { moreXp: g.moreXp, ...(isCritical && { is: 'critical' }) })
     }
     this.noise(p, g.heard)
     return ends
   }
   /** One struck by no one's hand (a car, an explosion of someone's doing): so hard, and thrown so fast; knocked off its feet for `downS`, if that is any. */
-  knock(z: Robot, damage: number, push: { x: number; z: number }, downS = 0, by: string | null = null) {
+  knock(z: Robot, damage: number, push: { x: number; z: number }, downS = 0, by: string | null = null, means: Means = { what: 'car' }) {
     const { mass } = robotOf(z.kind, z.level)
     Object.assign(z.push, { x: push.x / mass, z: push.z / mass })
     z.stunS = Math.max(z.stunS, 0.9 / mass)
@@ -396,15 +398,15 @@ export class Horde {
       z.fade = SLIDE_FADE
       this.host.tell({ t: 'knocked', id: z.id, x: round(z.push.x), z: round(z.push.z), s: round(z.downS) })
     }
-    this.strike(z, damage, by)
+    this.strike(z, damage, by, means)
   }
   /** An explosion there, reaching so far, `force` of a bomb's: they are hurt, and thrown from it. */
-  blast(x: number, y: number, z: number, r: number, force: number, by: string | null) {
+  blast(x: number, y: number, z: number, r: number, force: number, by: string | null, means: Means) {
     for (const o of [...this.all.values()]) {
       const k = blastAt(Math.hypot(o.x - x, o.y + 0.5 - y, o.z - z), r, force)
       if (k <= 0 || !this.all.has(o.id)) continue
       const far = Math.hypot(o.x - x, o.z - z) || 1
-      this.knock(o, BLAST.robots * k, { x: ((o.x - x) / far) * BLAST_V * k, z: ((o.z - z) / far) * BLAST_V * k }, k > 0.2 ? 1.4 + k : 0, by)
+      this.knock(o, BLAST.robots * k, { x: ((o.x - x) / far) * BLAST_V * k, z: ((o.z - z) / far) * BLAST_V * k }, k > 0.2 ? 1.4 + k : 0, by, means)
     }
   }
   /** One dragged under a car from now on; or let go of (null), down for `s` more. */
@@ -419,7 +421,7 @@ export class Horde {
   drag(z: Robot, to: Point, facing: number, damage: number, by: string | null = null) {
     if (this.all.get(z.id) !== z) return false
     Object.assign(z, to, { facing, isMoved: true })
-    if (damage) this.strike(z, damage, by)
+    if (damage) this.strike(z, damage, by, { what: 'car' })
     return z.health > 0
   }
   /** One moved aside by so much, where there is room. */
@@ -436,18 +438,19 @@ export class Horde {
     if (b.s <= 0) z.bleeds = undefined
     if (b.nextS > 0) return
     b.nextS += BLEED_EVERY_S
-    this.strike(z, STRIKES.bleedHarm * BLEED_EVERY_S, b.by, { moreXp: b.moreXp, is: 'bleeding' })
+    this.strike(z, STRIKES.bleedHarm * BLEED_EVERY_S, b.by, { what: 'effect', effect: 'bleeding' }, { moreXp: b.moreXp, is: 'bleeding' })
   }
+  private byHand = (id: string): Means => ({ what: 'player', gear: this.host.weaponOf(id) })
   /** `moreXp`: so much more it brings in, killed by this. */
-  private strike(z: Robot, damage: number, by: string | null, { moreXp, ...how }: Pick<Extract<News, { t: 'robotHurt' }>, 'is' | 'isStunned' | 'isLeap'> & { moreXp?: number } = {}) {
+  private strike(z: Robot, damage: number, by: string | null, means: Means, { moreXp, ...how }: Pick<Extract<News, { t: 'robotHurt' }>, 'is' | 'isStunned' | 'isLeap'> & { moreXp?: number } = {}) {
     z.health -= damage
     if (by && how.is !== 'bleeding') this.know(z, by)
     this.host.tell({ t: 'robotHurt', id: z.id, damage: Math.max(1, Math.round(damage)), health: Math.max(0, Math.ceil(z.health)), by, ...how })
-    if (z.health <= 0) this.die(z, by, moreXp)
+    if (z.health <= 0) this.die(z, by, how.is === 'critical' ? { ...means, is: how.is } : means, moreXp)
   }
-  private die(z: Robot, by: string | null, moreXp = 0) {
+  private die(z: Robot, by: string | null, means?: Means, moreXp = 0) {
     if (!this.all.delete(z.id)) return
-    this.host.tell({ t: 'robotDied', id: z.id, by })
+    this.host.tell({ t: 'robotDied', id: z.id, by, ...(by && means && { means }) })
     this.host.slain(z, by, moreXp)
     this.burst(z, by)
   }
@@ -461,7 +464,7 @@ export class Horde {
       if (!hard(p)) continue
       if (this.host.hurt(p.id, burst.damage * hard(p), { what: 'robot', kind: z.kind, by: null }, z)) this.host.give(p.id, 'poison', 0)
     }
-    for (const o of [...this.all.values()]) if (o !== z && hard(o)) this.strike(o, burst.damage * 1.5 * hard(o), by)
+    for (const o of [...this.all.values()]) if (o !== z && hard(o)) this.strike(o, burst.damage * 1.5 * hard(o), by, { what: 'robot', kind: z.kind })
   }
 
   /** `isPlaced`: none come, or go, by themselves. */
@@ -472,7 +475,7 @@ export class Horde {
     for (const id of this.fields.keys()) if (!prey.some((p) => p.id === id)) this.fields.delete(id)
     for (const z of [...this.all.values()]) if (z.bleeds) this.bleed(z, dt)
     // (Told as a wound's: it breaks off no blow of theirs.)
-    if (isBiteDue(WIRE, this.time, dt)) for (const z of [...this.all.values()]) if (this.all.has(z.id) && z.under === null && this.isInWire(z)) this.strike(z, biteOf(WIRE), null, { is: 'bleeding' })
+    if (isBiteDue(WIRE, this.time, dt)) for (const z of [...this.all.values()]) if (this.all.has(z.id) && z.under === null && this.isInWire(z)) this.strike(z, biteOf(WIRE), null, { what: 'effect', effect: 'wire' }, { is: 'bleeding' })
     for (const z of [...this.all.values()]) if (this.all.has(z.id)) this.turn(z, prey, night, dt)
     this.part(prey)
     for (const s of [...this.sprays]) {

@@ -11,9 +11,10 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { VerdictButton } from '@/components/VerdictButton'
-import { CheckMap, type Layer } from '@/components/WeatAdminMapView'
+import { CheckMap } from '@/components/WeatAdminMapView'
 import { Tells } from '@/components/WeatAdminParts'
 import { type Kept, Section, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
+import { LandCredits, type Layer } from '@/components/WeatAdminLandView'
 import { toLatLon } from '@/weat/geo'
 import { CHECK_NAMES, type CheckState, kindOf, LEAST_HIGH, type MapCheck, MOST_HIGH, stateOf, type Verdict, type Verdicts, wantsHeight } from '@/weat/mapChecks'
 import BY_PART from '@/weat/mapChecks.json'
@@ -133,13 +134,7 @@ function MapPage({ kept, onStale, at }: { kept: Kept<Verdicts>; onStale: () => v
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          {layer === 'land' ? (
-            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="absolute right-2 bottom-2 rounded-md bg-popover px-1.5 py-0.5 text-xs text-muted-foreground">
-              © OpenStreetMap contributors
-            </a>
-          ) : (
-            <span className="absolute right-2 bottom-2 rounded-md bg-popover px-1.5 py-0.5 text-xs text-muted-foreground">USDA NAIP</span>
-          )}
+          <LandCredits layer={layer} />
         </div>
         {picked && (
           <Card className="self-start">

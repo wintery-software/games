@@ -52,7 +52,6 @@ export default {
     fell: '{name} ha muerto al caer',
     byPlayer: '{by} ha matado a {name}',
     byThing: '{name} ha muerto. Causa: {by}',
-    byYou: 'Has matado a {name}',
     bySelf: '{name} se ha matado',
   },
 }
