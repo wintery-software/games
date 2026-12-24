@@ -1,6 +1,5 @@
 // The player's map (src/weat/map.ts): what it shows of the area, and how it is turned.
 
-import { placesOnMap } from '@/weat/say'
 import { expect, test } from 'vitest'
 
 import { altitudeOf, turned } from '@/weat/geo'
@@ -10,6 +9,7 @@ import { HOMES } from '@/weat/rooms/home'
 import { fromMap, headingOnMap, LandMap, mapTurnOf, NORTH_UP, northOnMap, toMap } from '@/weat/map'
 import { BADGE_PX, LINE_PX, NAME_PX, namesOn } from '@/weat/mapNames'
 import { namesAt } from '@/weat/places'
+import { placesOnMap } from '@/weat/say'
 
 /** A flat meadow, 9 deep, with `more` on it; and the map of it, as [red, green, blue] at a place. */
 function meadow(more: [x: number, y: number, z: number, cell: number][] = []) {
