@@ -35,6 +35,10 @@ function roundsTo(top: number, most = 5) {
 }
 function ticksOf({ from, to, names, isShare, isWhole }: Axis) {
   if (names || (isWhole && to - from <= 10)) return Array.from({ length: to - from + 1 }, (_, i) => from + i)
+  if (from < 0) {
+    const [, step] = roundsTo(to - from, 6)
+    return Array.from({ length: Math.floor(to / step + 1e-9) - Math.ceil(from / step - 1e-9) + 1 }, (_, i) => +((Math.ceil(from / step - 1e-9) + i) * step).toPrecision(6))
+  }
   if (from) return [from, ...roundsTo(to, 6).filter((v) => v > from && v <= to)]
   return roundsTo(to, isShare ? 5 : 6).filter((v) => v <= to)
 }
@@ -58,6 +62,11 @@ export function CurveChart({ curve, kept, draft, className }: { curve: Curve; ke
   return (
     <figure className="flex flex-col gap-3">
       <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {y.unit && (
+          <span>
+            {y.name}（{y.unit}）
+          </span>
+        )}
         {names.length > 1 && names.map((name, k) => (
           <span key={name} className="flex items-center gap-1.5">
             <Key color={COLOURS[k]} />

@@ -55,14 +55,12 @@ export function WeatAdminFunctions({ kept, onStale, at }: { kept: Kept<NumberEdi
     setIsBusy(false)
   }
   const shown = functionOf(at)
-  const canReset = shown ? !isAsInCode(draft, shown.id) : FUNCTIONS.some((f) => !isAsInCode(draft, f.id))
-  const reset = () => setDraft(shown ? Object.fromEntries(Object.entries(draft).filter(([id]) => id !== shown.id)) : NONE)
   return (
     <div className="@container flex flex-col gap-4 lg:gap-6">
       <PageActions>
-        {(!shown || numberKeys(shown.id).length > 0) && (
-          <Button variant="ghost" size="sm" disabled={isBusy || !canReset} onClick={reset}>
-            {shown ? '恢复默认' : '全部恢复默认'}
+        {!shown && (
+          <Button variant="ghost" size="sm" disabled={isBusy || !FUNCTIONS.some((f) => !isAsInCode(draft, f.id))} onClick={() => setDraft(NONE)}>
+            全部恢复默认
           </Button>
         )}
         {!isKept && (
@@ -77,7 +75,7 @@ export function WeatAdminFunctions({ kept, onStale, at }: { kept: Kept<NumberEdi
         )}
       </PageActions>
       <TroubleNote {...{ trouble, onStale }} />
-      {shown ? <OneFunction key={shown.id} f={shown} {...{ base, draft }} onNumber={(key, v) => setDraft((d) => withNumber(d, shown.id, key, v))} /> : <AllFunctions {...{ base, draft }} />}
+      {shown ? <OneFunction key={shown.id} f={shown} {...{ base, draft }} onNumber={(key, v) => setDraft((d) => withNumber(d, shown.id, key, v))} onReset={() => setDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => id !== shown.id)))} /> : <AllFunctions {...{ base, draft }} />}
     </div>
   )
 }
@@ -147,7 +145,7 @@ function Formula({ line, params, valueOf, isChanged }: { line: string; params: R
   )
 }
 
-function OneFunction({ f, base, draft, onNumber }: { f: GameFunction; base: NumberEdits; draft: NumberEdits; onNumber: (key: string, v: number) => void }) {
+function OneFunction({ f, base, draft, onNumber, onReset }: { f: GameFunction; base: NumberEdits; draft: NumberEdits; onNumber: (key: string, v: number) => void; onReset: () => void }) {
   const [first, ...others]: { name: string; view: ReactNode }[] = [
     ...(f.curves ?? []).map((curve) => ({ name: curve.name, view: <CurveChart {...{ curve, draft }} kept={base} className="landscape-phone:h-40 max-sm:h-44" /> })),
     ...(f.bars ?? []).map((bars) => ({ name: bars.name, view: <BarsChart {...{ bars, draft }} kept={base} /> })),
@@ -203,7 +201,14 @@ function OneFunction({ f, base, draft, onNumber }: { f: GameFunction; base: Numb
           )}
         </div>
         {numberKeys(f.id).length > 0 && (
-          <Part name="参数">
+          <Part
+            name="参数"
+            action={
+              <Button variant="ghost" size="sm" disabled={isAsInCode(draft, f.id)} onClick={onReset}>
+                恢复默认
+              </Button>
+            }
+          >
             <div className="flex flex-col gap-6">
               {numberKeys(f.id).map((key) => (
                 <NumberRow key={key} id={f.id} name={key} param={f.params[key]} value={valueIn(draft, f.id, key)} kept={valueIn(base, f.id, key)} onValue={(v) => onNumber(key, v)} />
