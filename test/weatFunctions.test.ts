@@ -4,11 +4,12 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { editsTold, FUNCTIONS } from '@/weat/functions'
-import { textOf } from '@/weat/functions/kinds'
+import { type Curve, givenOf, textOf } from '@/weat/functions/kinds'
 import { World } from '@/weat/game'
 import { boundsOf, firstOf, functionIds, mayBe, type NumberEdits, numberEditsOf, numberKeys, setNumbers, withNumbers } from '@/weat/numbers'
 import { Sandbox } from '@/weat/sandbox'
 import { fallHarm } from '@/weat/walk'
+import './weatEconomy'
 import { VILLAGE } from './weatVillage'
 
 afterEach(() => setNumbers({}))
@@ -21,7 +22,7 @@ const chance = () => {
 const inputsOf = (f: (typeof FUNCTIONS)[number]) => {
   const inputs = f.trial?.inputs ?? []
   const all = (of: (i: (typeof inputs)[number]) => number) => Object.fromEntries(inputs.map((i) => [i.key, of(i)]))
-  return [all((i) => i.first), all((i) => ('options' in i ? 0 : i.from)), all((i) => ('options' in i ? i.options.length - 1 : i.to))]
+  return [givenOf({ inputs }), all((i) => ('options' in i ? i.options[0].value : i.from)), all((i) => ('options' in i ? i.options.at(-1)!.value : i.to))]
 }
 /** All that is drawn and told of a function, with the numbers as they are: each a number that can be shown, none less than none. */
 function look(f: (typeof FUNCTIONS)[number], draws: number) {
@@ -29,7 +30,7 @@ function look(f: (typeof FUNCTIONS)[number], draws: number) {
   const see = (where: string, v: number | string | null, isLoss = false) => {
     if (typeof v === 'number' && (!Number.isFinite(v) || (v < 0 && !isLoss))) wrong.push(`${where}: ${v}`)
   }
-  for (const c of f.curves ?? []) {
+  const seeCurve = (c: Curve) => {
     const lines = c.lines()
     expect(lines.length).toBeLessThanOrEqual(4)
     for (let i = 0; i <= 20; i++) {
@@ -37,8 +38,10 @@ function look(f: (typeof FUNCTIONS)[number], draws: number) {
       for (const l of lines) see(`${c.name} ${l.name} (${x})`, l.of(c.x.isWhole ? Math.round(x) : x))
     }
   }
+  f.curves?.forEach(seeCurve)
   for (const b of f.bars ?? []) for (const { name, value } of b.of()) see(`${b.name} ${name}`, value)
   for (const given of inputsOf(f)) {
+    if (f.trial?.curve) seeCurve(f.trial.curve(given))
     for (const { name, value } of f.trial?.facts?.(given) ?? []) see(`${name} ${JSON.stringify(given)}`, value)
     const rnd = chance()
     for (let i = 0; i < draws; i++) for (const name of f.trial?.draw?.of(given, rnd) ?? []) if (!name || name.includes('undefined') || name.includes('NaN')) wrong.push(`draw ${name}`)
@@ -47,10 +50,11 @@ function look(f: (typeof FUNCTIONS)[number], draws: number) {
 }
 
 it('shows every function whose numbers may be set, and names each number', () => {
-  expect(FUNCTIONS.map((f) => f.id).toSorted()).toEqual(functionIds().toSorted())
+  // (One whose every number is set elsewhere has none here.)
+  expect(FUNCTIONS.filter((f) => Object.keys(f.params).length).map((f) => f.id).toSorted()).toEqual(functionIds().toSorted())
   for (const f of FUNCTIONS) {
     expect(Object.keys(f.params).toSorted(), f.id).toEqual(numberKeys(f.id).toSorted())
-    for (const [, key] of f.formula.join().matchAll(/\{(\w+)\}/g)) expect(Object.keys(f.params), f.id).toContain(key)
+    for (const [, key] of f.formula.join().matchAll(/\{(\w+)\}/g)) expect(Object.keys({ ...f.params, ...f.others }), f.id).toContain(key)
     // (Its id is in the address, between slashes.)
     expect(f.id).toMatch(/^[\w-]+$/)
   }

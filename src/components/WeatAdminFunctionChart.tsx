@@ -163,8 +163,8 @@ export function Spark({ curve, bars, numbers }: { curve?: Curve; bars?: Bars; nu
     const lines = valuesOf(curve, placesOn(curve.x, SPARK_POINTS), numbers)
     const most = Math.max(...lines.flatMap(({ values }) => values.map((v) => v ?? 0))) || 1
     return lines.map(({ name, values }, k) => {
-      const points = values.flatMap((v, i) => (v === null ? [] : [`${((i / (values.length - 1)) * SPARK_W).toFixed(2)},${(1 + (SPARK_H - 2) * (1 - v / most)).toFixed(2)}`]))
-      return <polyline key={name} points={points.join(' ')} fill="none" stroke={COLOURS[k]} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      const path = values.map((v, i) => (v === null ? '' : `${(values[i - 1] ?? null) === null ? 'M' : 'L'}${((i / (values.length - 1)) * SPARK_W).toFixed(2)} ${(1 + (SPARK_H - 2) * (1 - v / most)).toFixed(2)}`))
+      return <path key={name} d={path.join('')} fill="none" stroke={COLOURS[k]} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     })
   }, [curve, bars, numbers])
   return (

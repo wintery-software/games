@@ -8,7 +8,7 @@ import { go, screenOf } from '@/components/nav'
 import { Button } from '@/components/ui/button'
 import { WeatAdminAlliance } from '@/components/WeatAdminAlliance'
 import { AssetsAsked, AssetsContext, readyIn, useAssets, WeatAdminAssets } from '@/components/WeatAdminAssets'
-import { ShopName, WeatAdminData } from '@/components/WeatAdminDraft'
+import { ShopName, WeatAdminData, WithDraft } from '@/components/WeatAdminDraft'
 import { WeatAdminGoods } from '@/components/WeatAdminGoods'
 import { WeatAdminGuns } from '@/components/WeatAdminGuns'
 import { WeatAdminLog } from '@/components/WeatAdminLog'
@@ -59,9 +59,14 @@ const FunctionName = lazy(async () => ({ default: (await functionsPage()).Functi
 const Functions = ({ at }: { at: string | null }) => (
   <Section<NumberEdits> what="functions">
     {(kept, onStale) => (
-      <Suspense>
-        <WeatAdminFunctions {...{ kept, onStale, at }} />
-      </Suspense>
+      // (The prices' go by the economy, once it has come.)
+      <WithDraft>
+        {() => (
+          <Suspense>
+            <WeatAdminFunctions {...{ kept, onStale, at }} />
+          </Suspense>
+        )}
+      </WithDraft>
     )}
   </Section>
 )

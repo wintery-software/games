@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
+import { openPage } from '@/components/AdminShell'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
@@ -78,7 +79,14 @@ function Market() {
           </ul>
         </Part>
       )}
-      <Part name="跟随实际物价">
+      <Part
+        name="跟随实际物价"
+        action={
+          <Button variant="outline" size="sm" onClick={() => openPage('functions/market')}>
+            计算公式
+          </Button>
+        }
+      >
         <Table>
           <TableHeader>
             <TableRow>

@@ -6,7 +6,7 @@ import { HEALTH_MAX } from '../day'
 import { EFFECTS, type EffectKind, effectOf, healthUnder } from '../effectKinds'
 import { GEAR_KINDS, gearOf, SPOILED, type Weapon, WEAPON_KINDS } from '../gear'
 import { type Gun, GUNS, type GunKind, leftAt, leftOnPlayers, mostOf, SHOT } from '../guns'
-import { BLAST, blastAt, varied } from '../harm'
+import { BLAST, blastAt, gravesOf, varied } from '../harm'
 import { BLOWS, sweepAt } from '../horde'
 import { ROBOT_KINDS, ROBOT_LEVEL_MAX, robotOf, woundsBy } from '../robots'
 import { melee, strayNow, swinging } from '../stats'
@@ -17,17 +17,21 @@ const GUN_KINDS = Object.keys(GUNS) as GunKind[]
 /** (As far as an ordinary bomb of the workshop's goes.) */
 const BOMB_R = 2.7
 /** Where the numbers that only take health away, second by second, begin with a name. */
-const LOSING: readonly EffectKind[] = ['bleeding', 'poison', 'infection', 'nerveDamage']
+const LOSING: readonly EffectKind[] = ['bleeding', 'hemorrhage', 'poison', 'infection']
 const FOODS = GEAR_KINDS.filter((k) => gearOf(k).is === 'food')
 const woundsOf = (robot: number, rnd: () => number) => woundsBy(ROBOT_KINDS[robot], rnd).map((g) => effectWord(g.effect))
 const LEVEL_INPUT = { key: 'level', name: '智械等级', first: 1, from: 1, to: ROBOT_LEVEL_MAX, step: 1 }
+
+const GRAVE_WORDS = { fall: '坠落', car: '车辆撞击', bomb: '爆炸', gun: '枪击', player: '近战' } as const
+const GRAVE_CAUSES = Object.keys(GRAVE_WORDS) as (keyof typeof GRAVE_WORDS)[]
+const chanceOf = (by: keyof typeof GRAVE_WORDS, what: EffectKind, damage: number) => gravesOf(by, damage).find(([k]) => k === what)?.[1] ?? 0
 
 export const COMBAT: readonly GameFunction[] = [
   {
     id: 'varied',
     name: '伤害浮动',
     group: 'combat',
-    formula: ['浮动倍率 = {least} + 随机数 × {more}'],
+    formula: ['[浮动倍率] = {least} + [随机数] × {more}'],
     params: { least: { name: '最低倍率', ...share }, more: { name: '浮动幅度', ...share } },
     curves: [{ name: '随机数与浮动倍率', x: { name: '随机数', from: 0, to: 1 }, y: { name: '浮动倍率', ...share }, lines: () => [{ name: '浮动倍率', of: (r) => varied(() => r) }] }],
     trial: {
@@ -40,7 +44,7 @@ export const COMBAT: readonly GameFunction[] = [
     id: 'strikes',
     name: '暴击、流血与眩晕',
     group: 'combat',
-    formula: ['暴击伤害 = 伤害 × {critical}', '流血伤害 = {bleedHarm} × {bleedS}', '眩晕持续 {stunS}'],
+    formula: ['[暴击伤害] = [伤害] × {critical}', '[流血伤害] = {bleedHarm} × {bleedS}', '[眩晕时间] = {stunS}'],
     params: { critical: { name: '暴击倍数', unit: '倍' }, stunS: { name: '眩晕时间', unit: '秒' }, bleedHarm: { name: '流血每秒伤害' }, bleedS: { name: '流血时间', unit: '秒' } },
     curves: [{ name: '流血累计伤害', x: { name: '时间', unit: '秒', from: 0, to: 20 }, y: { name: '累计伤害' }, lines: () => [{ name: '累计伤害', of: (s) => STRIKES.bleedHarm * Math.min(s, STRIKES.bleedS) }] }],
     trial: {
@@ -60,7 +64,7 @@ export const COMBAT: readonly GameFunction[] = [
     id: 'blows',
     name: '偷袭与横扫',
     group: 'combat',
-    formula: ['偷袭伤害 = 伤害 × {sneak}', '第 n 个目标所受伤害 = 伤害 × {sweep} ^ (n − 1)'],
+    formula: ['[偷袭伤害] = [伤害] × {sneak}', '[第 n 个目标所受伤害] = [伤害] × {sweep} ^ ([n] − 1)'],
     params: { sneak: { name: '偷袭倍数', unit: '倍' }, sweep: { name: '横扫逐个保留比例', ...share } },
     curves: [{ name: '横扫各目标所受伤害', x: { name: '目标', from: 1, to: 6, isWhole: true }, y: { name: '伤害比例', ...share }, lines: () => [{ name: '伤害比例', of: (n) => sweepAt(n - 1) }] }],
     trial: {
@@ -82,9 +86,9 @@ export const COMBAT: readonly GameFunction[] = [
     name: '枪械伤害与散布',
     group: 'combat',
     formula: [
-      '伤害 = 单发伤害 × 伤害浮动 × 距离系数',
-      '距离系数 = 1 − max(0, 距离 ÷ 最大射程 − {fallsFrom})',
-      '对玩家：× {onPlayers} × min(1, {playersFar} ÷ 距离)，对车辆：× {onCars}',
+      '[伤害] = [单发伤害] × [伤害浮动] × [距离系数]',
+      '[距离系数] = 1 − max(0, [距离] ÷ [最大射程] − {fallsFrom})',
+      '对玩家：× {onPlayers} × min(1, {playersFar} ÷ [距离])，对车辆：× {onCars}',
       '散布：步行时 × {strayWalk}，奔跑时 × {strayRun}',
     ],
     params: {
@@ -124,7 +128,7 @@ export const COMBAT: readonly GameFunction[] = [
     id: 'blast',
     name: '爆炸伤害',
     group: 'combat',
-    formula: ['伤害 = 中心伤害 × 威力 × max(0, 1 − 距离 ÷ (爆炸半径 + {over}))', '中心伤害：玩家 {people}，智械 {robots}，车辆 {cars}'],
+    formula: ['[伤害] = [中心伤害] × [威力] × max(0, 1 − [距离] ÷ ([爆炸半径] + {over}))', '中心伤害：[玩家] {people}，[智械] {robots}，[车辆] {cars}'],
     params: { people: { name: '对玩家的中心伤害' }, robots: { name: '对智械的中心伤害' }, cars: { name: '对车辆的中心伤害' }, over: { name: '超出爆炸半径的范围', unit: '米' } },
     curves: [
       {
@@ -150,14 +154,14 @@ export const COMBAT: readonly GameFunction[] = [
     id: 'wounds',
     name: '受伤概率',
     group: 'combat',
-    formula: ['每次被击中时分别判定：流血 {bleeding}，伤口感染 {infection}，神经损伤 {nerveDamage}，内伤 {trauma}', '至少一次的概率 = 1 − (1 − 概率) ^ 次数'],
+    formula: ['每次被击中时分别判定：[流血] {bleeding}，[大出血] {hemorrhage}，[伤口感染] {infection}，[神经损伤] {nerveDamage}，[内伤] {trauma}', '[至少一次的概率] = 1 − (1 − [概率]) ^ [次数]'],
     params: {
       bleeding: { name: '流血概率', ...share },
       bleedingS: { name: '流血时间', unit: '秒' },
       infection: { name: '伤口感染概率', ...share },
       nerveDamage: { name: '神经损伤概率', ...share },
       trauma: { name: '内伤概率', ...share },
-      traumaS: { name: '内伤时间', unit: '秒' },
+      hemorrhage: { name: '大出血概率', ...share },
     },
     bars: [
       {
@@ -182,17 +186,60 @@ export const COMBAT: readonly GameFunction[] = [
     },
   },
   {
+    id: 'grave',
+    name: '重击造成的伤势',
+    group: 'combat',
+    formula: ['[伤害] 低于 {least} 时不造成伤势', '[概率] = [伤害] × [每点伤害的概率] × (1 − [衣物防护])', '[坠落骨折] {fallFracture}；[枪击大出血] {gunHemorrhage}；[近战骨折] {playerFracture}', '车辆撞击：[骨折] {carFracture}，[大出血] {carHemorrhage}，[内伤] {carTrauma}', '爆炸：[大出血] {blastHemorrhage}，[骨折] {blastFracture}'],
+    params: {
+      least: { name: '最低伤害' },
+      fallFracture: { name: '坠落：每点伤害骨折概率', ...share },
+      carFracture: { name: '车辆撞击：每点伤害骨折概率', ...share },
+      carHemorrhage: { name: '车辆撞击：每点伤害大出血概率', ...share },
+      carTrauma: { name: '车辆撞击：每点伤害内伤概率', ...share },
+      blastFracture: { name: '爆炸：每点伤害骨折概率', ...share },
+      blastHemorrhage: { name: '爆炸：每点伤害大出血概率', ...share },
+      gunHemorrhage: { name: '枪击：每点伤害大出血概率', ...share },
+      playerFracture: { name: '近战：每点伤害骨折概率', ...share },
+    },
+    curves: [
+      {
+        name: '伤害与骨折概率',
+        x: { name: '伤害', from: 0, to: 100 },
+        y: { name: '骨折概率', ...share },
+        isStepped: true,
+        lines: () => (['fall', 'car', 'bomb', 'player'] as const).map((by) => ({ name: GRAVE_WORDS[by], of: (damage) => chanceOf(by, 'fracture', damage) })),
+      },
+      {
+        name: '伤害与大出血概率',
+        x: { name: '伤害', from: 0, to: 100 },
+        y: { name: '大出血概率', ...share },
+        isStepped: true,
+        lines: () => (['gun', 'bomb', 'car'] as const).map((by) => ({ name: GRAVE_WORDS[by], of: (damage) => chanceOf(by, 'hemorrhage', damage) })),
+      },
+    ],
+    trial: {
+      inputs: [pickOf('by', '来源', GRAVE_CAUSES.map((by) => GRAVE_WORDS[by])), { key: 'damage', name: '伤害', first: 40, from: 0, to: 200, step: 1 }, { key: 'cover', name: '衣物防护', ...share, first: 0, from: 0, to: 0.9, step: 0.01 }],
+      facts: ({ by, damage, cover }) => {
+        const all = gravesOf(GRAVE_CAUSES[by], damage)
+        return all.length ? all.map(([k, chance]) => ({ name: `${effectWord(k)}概率`, ...share, value: chance * (k === 'trauma' ? 1 : 1 - cover) })) : [{ name: '伤势', value: null }]
+      },
+    },
+  },
+  {
     id: 'effects',
     name: '伤势与状态',
     group: 'combat',
     formula: [
-      `每秒${HEALTH}变化：流血 {bleeding}，中毒 {poison}，伤口感染 {infection}，神经损伤 {nerveDamage}，铁丝网 {wire}，饱足 {fed}`,
-      `伤口感染不使${HEALTH}低于 {infectionLeast}，神经损伤不使${HEALTH}低于 {nerveDamageLeast}`,
-      '体力恢复：伤口感染 × {infectionRest}，内伤 × {trauma}，神经损伤 × {nerveDamageRest}，精力充沛 × {energized}',
+      `每秒${HEALTH}变化：[流血] {bleeding}，[大出血] {hemorrhage}，[中毒] {poison}，[伤口感染] {infection}，[神经损伤] {nerveDamage}，[铁丝网] {wire}，[饱足] {fed}`,
+      `${HEALTH}降至下限后不再减少：[大出血] {hemorrhageLeast}，[中毒] {poisonLeast}，[伤口感染] {infectionLeast}，[神经损伤] {nerveDamageLeast}`,
+      '体力恢复：[伤口感染] × {infectionRest}，[内伤] × {trauma}，[神经损伤] × {nerveDamageRest}，[精力充沛] × {energized}',
     ],
     params: {
       bleeding: { name: `流血：每秒${HEALTH}` },
+      hemorrhage: { name: `大出血：每秒${HEALTH}` },
+      hemorrhageLeast: { name: `大出血：${HEALTH}下限` },
       poison: { name: `中毒：每秒${HEALTH}` },
+      poisonLeast: { name: `中毒：${HEALTH}下限` },
       infection: { name: `伤口感染：每秒${HEALTH}` },
       infectionLeast: { name: `伤口感染：${HEALTH}下限` },
       infectionRest: { name: '伤口感染：体力恢复倍率', ...share },
@@ -236,8 +283,8 @@ export const COMBAT: readonly GameFunction[] = [
     id: 'spoiled',
     name: '变质食物',
     group: 'combat',
-    formula: ['恢复量 = 原恢复量 × {gives}', '中毒概率 {chance}，持续 {poisonS}'],
-    params: { gives: { name: '恢复量比例', ...share }, chance: { name: '中毒概率', ...share }, poisonS: { name: '中毒时间', unit: '秒' } },
+    formula: ['[恢复量] = [原恢复量] × {gives}', '[中毒概率] {chance}'],
+    params: { gives: { name: '恢复量比例', ...share }, chance: { name: '中毒概率', ...share } },
     bars: [{ name: `变质食物恢复的${HEALTH}`, y: {}, of: () => FOODS.map((k) => ({ name: gearWord(k), value: (gearOf(k) as { health: number }).health * SPOILED.gives })).filter((f) => f.value > 0).sort((a, b) => b.value - a.value).slice(0, 12) }],
     trial: {
       inputs: [pickOf('food', '食物', FOODS.map(gearWord), FOODS.indexOf('sandwich')), { key: 'n', name: '食用次数', unit: '次', first: 1, from: 1, to: 20, step: 1 }],
@@ -247,7 +294,6 @@ export const COMBAT: readonly GameFunction[] = [
           { name: `恢复${HEALTH}`, value: health * SPOILED.gives * n },
           { name: '恢复体力', value: stamina * SPOILED.gives * n },
           { name: '中毒概率', ...share, value: 1 - (1 - SPOILED.chance) ** n },
-          { name: `每次中毒损失的${HEALTH}`, value: HEALTH_MAX - healthUnder('poison', HEALTH_MAX, SPOILED.poisonS) },
         ]
       },
     },
@@ -261,7 +307,7 @@ export const WEAPONS: readonly GameFunction[] = WEAPON_KINDS.map((kind) => {
     id: `weapon-${kind}`,
     name: gearWord(kind),
     group: 'weapons',
-    formula: ['单次伤害 = {damage} × (1 + 力量加成) × 伤害浮动', '每秒伤害 = 单次伤害 ÷ {everyS}'],
+    formula: ['[单次伤害] = {damage} × (1 + [力量加成]) × [伤害浮动]', '[每秒伤害] = [单次伤害] ÷ {everyS}'],
     params: {
       damage: { name: '单次伤害' },
       everyS: { name: '攻击间隔', unit: '秒' },

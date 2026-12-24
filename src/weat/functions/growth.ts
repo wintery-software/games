@@ -4,6 +4,7 @@ import { ATTRIBUTES, gainOf, LEVEL_MAX, levelOf, POINTS_MAX, xpAt, xpMost } from
 import { HEALTH_MAX } from '../day'
 import { gearOf, type Weapon, WEAPON_KINDS } from '../gear'
 import { roundOf } from '../horde'
+import { numberKeys } from '../numbers'
 import { dropsOf, isCounted, ROBOT_KINDS, ROBOT_LEVEL_MAX, robotOf, type RobotKind, shareOf, xpOf } from '../robots'
 import { healthMost, melee, rest, straying, reloading, swinging } from '../stats'
 import { isSteady, leftOf, upFor, ZONE_IDS, zoneOf, ZoneRises, type ZonesKept } from '../zones'
@@ -24,7 +25,7 @@ export const GROWTH: readonly GameFunction[] = [
     id: 'levels',
     name: '升级所需经验',
     group: 'growth',
-    formula: ['升至下一级所需经验 = {first} + {more} × (当前等级 − 1)'],
+    formula: ['[升至下一级所需经验] = {first} + {more} × ([当前等级] − 1)'],
     params: { first: { name: '升至 2 级所需经验' }, more: { name: '每级增加的经验' } },
     curves: [{ name: '等级与累计经验', x: { name: '等级', from: 1, to: LEVEL_MAX, isWhole: true }, y: { name: '累计经验' }, lines: () => [{ name: '累计经验', of: (level) => xpAt(level) }] }],
     trial: {
@@ -49,11 +50,11 @@ export const GROWTH: readonly GameFunction[] = [
     name: '属性加成',
     group: 'growth',
     formula: [
-      '力量每点：近战伤害 {melee}，轻松负重 {load}',
-      '敏捷每点：移动速度 {pace}，攻击速度 {swing}',
-      `体格每点：${HEALTH}上限 {health}，体力恢复 {rest}`,
-      '射术每点：散布 {stray}，装填时间 {reload}',
-      '技巧每点：强化成功率 {craft}',
+      '力量每点：[近战伤害] {melee}，[轻松负重] {load}',
+      '敏捷每点：[移动速度] {pace}，[攻击速度] {swing}',
+      `体格每点：[${HEALTH}上限] {health}，[体力恢复] {rest}`,
+      '射术每点：[散布] {stray}，[装填时间] {reload}',
+      '技巧每点：[强化成功率] {craft}',
     ],
     params: {
       melee: { name: '力量：每点近战伤害', ...share },
@@ -77,8 +78,8 @@ export const GROWTH: readonly GameFunction[] = [
         return [
           { name: '近战伤害', ...share, value: melee({ effects: {}, points }, false).value },
           { name: '攻击速度', ...share, value: swinging({ points }, false).value },
-          { name: `${HEALTH}上限`, value: healthMost({ points }).value },
-          { name: '体力恢复倍率', ...share, value: rest({ health: healthMost({ points }).value, effects: {}, points }).value },
+          { name: `${HEALTH}上限`, value: healthMost({ effects: {}, points }).value },
+          { name: '体力恢复倍率', ...share, value: rest({ health: healthMost({ effects: {}, points }).value, effects: {}, points }).value },
           { name: '散布', ...share, value: straying({ points }).value },
           { name: '装填时间', ...share, value: reloading({ points }).value },
           { name: '强化成功率', ...share, value: gainOf(points, 'craft') },
@@ -90,7 +91,7 @@ export const GROWTH: readonly GameFunction[] = [
     id: 'worth',
     name: '等级差与经验',
     group: 'growth',
-    formula: ['经验比例 = max({least}, min(1, 1 − {each} × (玩家等级 − 智械等级 − {evenGap})))', '经验比例不低于 {countsFrom} 时计入区域升级'],
+    formula: ['[经验比例] = max({least}, min(1, 1 − {each} × ([玩家等级] − [智械等级] − {evenGap})))', '[经验比例] 不低于 {countsFrom} 时计入区域升级'],
     params: { evenGap: { name: '不扣减经验的等级差', unit: '级' }, each: { name: '每级扣减比例', ...share }, least: { name: '最低经验比例', ...share }, countsFrom: { name: '计入区域升级的最低经验比例', ...share } },
     curves: [{ name: '等级差与经验比例', x: { name: '玩家高出的等级', from: 0, to: LEVEL_MAX - 1, isWhole: true }, y: { name: '经验比例', ...share }, lines: () => [{ name: '经验比例', of: (gap) => shareOf(gap, 0) }] }],
     trial: {
@@ -105,7 +106,7 @@ export const GROWTH: readonly GameFunction[] = [
     id: 'zones',
     name: '区域升级',
     group: 'growth',
-    formula: ['升高 n 级所需击毁数 = {first} × n + {more} × n × (n − 1) ÷ 2', '计入的击毁数每 {halfDays} 减半', '每名玩家每日最多计入 {dailyMost}，计入总数最多超出最高级所需 {over}'],
+    formula: ['[升高 n 级所需击毁数] = {first} × [n] + {more} × [n] × ([n] − 1) ÷ 2', '[计入的击毁数] 每 {halfDays} 减半', '每名玩家每日最多计入 {dailyMost}，计入总数最多超出最高级所需 {over}'],
     params: {
       first: { name: '升高第 1 级所需击毁数', unit: '台' },
       more: { name: '每级增加的击毁数', unit: '台' },
@@ -156,7 +157,7 @@ export const ROBOTS_SHOWN: readonly GameFunction[] = [
     id: 'robotLevels',
     name: '智械等级增幅',
     group: 'robots',
-    formula: ['数值 = 1 级数值 × (1 + 每级增幅 × (等级 − 1))', `每级增幅：${HEALTH} {health}，伤害 {damage}，速度 {v}，经验 {xp}，掉落概率 {dropChance}，掉落品质 {luck}`],
+    formula: ['[数值] = [1 级数值] × (1 + [每级增幅] × ([等级] − 1))', `每级增幅：[${HEALTH}] {health}，[伤害] {damage}，[速度] {v}，[经验] {xp}，[掉落概率] {dropChance}，[掉落品质] {luck}`],
     params: { health: each(`每级${HEALTH}`), damage: each('每级伤害'), v: each('每级速度'), xp: each('每级经验'), dropChance: each('每级掉落概率'), luck: each('每级掉落品质') },
     curves: [
       { name: '等级与相对 1 级的数值', x: LEVEL_AXIS, y: { name: '相对 1 级', ...share }, lines: () => (['health', 'damage', 'xp', 'v'] as const).map((what) => ({ name: { health: HEALTH, damage: '伤害', xp: '经验', v: '速度' }[what], of: (level) => robotOf('demolisher', level)[what] / robotOf('demolisher')[what] })) },
@@ -173,7 +174,7 @@ export const ROBOTS_SHOWN: readonly GameFunction[] = [
     id: 'round',
     name: '周围智械数量',
     group: 'robots',
-    formula: ['数量 = ({first} + ({full} − {first}) × min(1, 存活时间 ÷ {fullS})) × 夜间倍数', '夜间倍数 = {night}'],
+    formula: ['[数量] = ({first} + ({full} − {first}) × min(1, [存活时间] ÷ {fullS})) × [夜间倍数]', '[夜间倍数] = {night}'],
     params: { first: { name: '初始数量', unit: '台' }, full: { name: '最终数量', unit: '台' }, fullS: { name: '达到最终数量的存活时间', unit: '秒' }, night: { name: '夜间倍数', unit: '倍' } },
     curves: [{ name: '存活时间与智械数量', x: { name: '存活时间', unit: '分钟', from: 0, to: 15 }, y: { name: '数量', unit: '台' }, lines: () => [{ name: '白天', of: (min) => roundOf(min * 60, false) }, { name: '夜间', of: (min) => roundOf(min * 60, true) }] }],
     trial: {
@@ -186,7 +187,8 @@ export const ROBOTS_SHOWN: readonly GameFunction[] = [
 
 function robotShown(kind: RobotKind): GameFunction {
   const first = robotOf(kind)
-  const own = (first.gives ?? []).map((g) => g.effect)
+  // (What it alone may leave one with; the rest is of the wounds'.)
+  const own = numberKeys(`robot-${kind}`)
   const params: Record<string, Param> = {
     health: { name: HEALTH },
     damage: { name: '单次伤害' },
@@ -199,14 +201,14 @@ function robotShown(kind: RobotKind): GameFunction {
     luck: { name: '掉落品质系数' },
     ...(first.burst && { burstDamage: { name: '自爆伤害' }, burstR: { name: '自爆半径', unit: '米' } }),
     ...(first.guard !== undefined && { guard: { name: '正面受到的伤害比例', ...share } }),
-    ...Object.fromEntries(own.flatMap((k) => [[k, { name: `${effectWord(k)}概率`, ...share }], [`${k}S`, { name: `${effectWord(k)}时间`, unit: '秒' }]])),
+    ...Object.fromEntries((first.gives ?? []).flatMap(({ effect }) => [[effect, { name: `${effectWord(effect)}概率`, ...share }], [`${effect}S`, { name: `${effectWord(effect)}时间`, unit: '秒' }]]).filter(([key]) => own.includes(key as string))),
   }
   const harmOf = (level: number) => robotOf(kind, level).burst?.damage ?? robotOf(kind, level).damage
   return {
     id: `robot-${kind}`,
     name: robotWord(kind),
     group: 'robots',
-    formula: [`${HEALTH} = {health} × (1 + 每级增幅 × (等级 − 1))`, first.burst ? '自爆伤害 = {burstDamage} × (1 + 每级增幅 × (等级 − 1))' : '单次伤害 = {damage} × (1 + 每级增幅 × (等级 − 1))', '出现概率 = {share} ÷ 权重总和'],
+    formula: [`[${HEALTH}] = {health} × (1 + [每级增幅] × ([等级] − 1))`, first.burst ? '[自爆伤害] = {burstDamage} × (1 + [每级增幅] × ([等级] − 1))' : '[单次伤害] = {damage} × (1 + [每级增幅] × ([等级] − 1))', '[出现概率] = {share} ÷ [权重总和]'],
     params,
     curves: [
       { name: `等级与${HEALTH}`, x: LEVEL_AXIS, y: { name: HEALTH }, lines: () => [{ name: HEALTH, of: (level) => robotOf(kind, level).health }] },

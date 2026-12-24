@@ -38,7 +38,7 @@ export const CARS: readonly GameFunction[] = [
     id: 'drive',
     name: '汽车加速与制动',
     group: 'cars',
-    formula: ['加速度 = {pull} × (1 − {fades} × (车速 ÷ 最高车速)²)', '制动减速度 = {brake}，滑行减速度 = {roll}', '最高车速：前进 {v}，倒车 {backV}'],
+    formula: ['[加速度] = {pull} × (1 − {fades} × ([车速] ÷ [最高车速])²)', '[制动减速度] = {brake}，[滑行减速度] = {roll}', '最高车速：[前进] {v}，[倒车] {backV}'],
     params: {
       v: { name: '前进最高车速', unit: '米/秒' },
       backV: { name: '倒车最高车速', unit: '米/秒' },
@@ -73,7 +73,7 @@ export const CARS: readonly GameFunction[] = [
     id: 'steer',
     name: '汽车转向',
     group: 'cars',
-    formula: ['最大转向角 = {most} ÷ (1 + 车速 ÷ {halfV})', '转向角每秒趋近目标的速率 = {soon}'],
+    formula: ['[最大转向角] = {most} ÷ (1 + [车速] ÷ {halfV})', '[转向角每秒趋近目标的速率] = {soon}'],
     params: { most: { name: '静止时的最大转向角', unit: '弧度' }, halfV: { name: '转向角减半的车速', unit: '米/秒' }, soon: { name: '转向响应速率', unit: '每秒' } },
     curves: [
       { name: '车速与最大转向角', x: SPEED, y: { name: '最大转向角', unit: '度' }, lines: () => [{ name: '最大转向角', of: (kmh) => (steerMost(kmh / KMH) * 180) / Math.PI }] },
@@ -96,7 +96,7 @@ export const CARS: readonly GameFunction[] = [
     id: 'carWeak',
     name: '车辆受损与动力',
     group: 'cars',
-    formula: ['完好程度低于 {badly}：最高车速 × {badlyV}', '完好程度低于 {hurt}：最高车速 × {hurtV}', '轮胎漏气：最高车速 × {flat}'],
+    formula: ['[完好程度] 低于 {badly}：[最高车速] × {badlyV}', '[完好程度] 低于 {hurt}：[最高车速] × {hurtV}', '轮胎漏气：[最高车速] × {flat}'],
     params: {
       badly: { name: '严重受损的完好程度', ...share },
       badlyV: { name: '严重受损时的车速比例', ...share },
@@ -117,7 +117,7 @@ export const CARS: readonly GameFunction[] = [
     id: 'crash',
     name: '碰撞伤害',
     group: 'cars',
-    formula: ['车速低于 {from} 时无损伤', '车辆损伤 = {each} × max(0, 车速 − {off})²', '车速高于 {shatterV} 时车窗破碎，乘员伤害 = max(0, 车速 − {harmOff}) × {harm}'],
+    formula: ['[车速] 低于 {from} 时无损伤', '[车辆损伤] = {each} × max(0, [车速] − {off})²', '[车速] 高于 {shatterV} 时车窗破碎，[乘员伤害] = max(0, [车速] − {harmOff}) × {harm}'],
     params: {
       from: { name: '造成损伤的最低车速', unit: '米/秒' },
       off: { name: '车辆损伤的车速扣减', unit: '米/秒' },
@@ -145,7 +145,7 @@ export const CARS: readonly GameFunction[] = [
     id: 'ram',
     name: '车辆撞击伤害',
     group: 'cars',
-    formula: ['车速低于 {from} 时无伤害', '伤害 = {least} + {each} × 车速²，对玩家不超过 {most}', '对智械 × {robots}，对倒地者 × {lying}', '拖行伤害 = 车速 × {drag}'],
+    formula: ['[车速] 低于 {from} 时无伤害', '[伤害] = {least} + {each} × [车速]²，对玩家不超过 {most}', '对智械 × {robots}，对倒地者 × {lying}', '[拖行伤害] = [车速] × {drag}'],
     params: {
       from: { name: '造成伤害的最低车速', unit: '米/秒' },
       least: { name: '基础伤害' },
@@ -175,7 +175,7 @@ export const CARS: readonly GameFunction[] = [
     id: 'down',
     name: '撞倒时间',
     group: 'cars',
-    formula: ['车速 ÷ 目标质量不低于 {v} 时撞倒', '倒地时间 = {s} + 车速 × {eachS} + 随机数 × {moreS}'],
+    formula: ['[车速] ÷ [目标质量] 不低于 {v} 时撞倒', '[倒地时间] = {s} + [车速] × {eachS} + [随机数] × {moreS}'],
     params: { v: { name: '撞倒的最低车速', unit: '米/秒' }, s: { name: '基础倒地时间', unit: '秒' }, eachS: { name: '每米/秒增加的倒地时间', unit: '秒' }, moreS: { name: '随机增加的最长时间', unit: '秒' } },
     curves: [
       {
@@ -197,7 +197,7 @@ export const CARS: readonly GameFunction[] = [
     id: 'leap',
     name: '跳车伤害',
     group: 'cars',
-    formula: ['伤害 = max(0, 车速 − {from}) × {each}'],
+    formula: ['[伤害] = max(0, [车速] − {from}) × {each}'],
     params: { from: { name: '安全跳车的最高车速', unit: '米/秒' }, each: { name: '超出部分每米/秒的伤害' } },
     curves: [{ name: '车速与伤害', x: SPEED, y: { name: '伤害' }, lines: () => [{ name: '伤害', of: (kmh) => leapHarm(kmh / KMH) }] }],
     trial: {
@@ -213,7 +213,7 @@ export const CARS: readonly GameFunction[] = [
     id: 'fuel',
     name: '燃油消耗',
     group: 'cars',
-    formula: ['每秒消耗 = 车速 ÷ {m} + 1 ÷ {s}', '加满油箱需 {fillS}'],
+    formula: ['[每秒消耗] = [车速] ÷ {m} + 1 ÷ {s}', '[加满油箱时间] = {fillS}'],
     params: { m: { name: '每箱燃油的行驶里程', unit: '米' }, s: { name: '每箱燃油的怠速时间', unit: '秒' }, fillS: { name: '加满时间', unit: '秒' } },
     curves: [{ name: '时间与剩余燃油', x: { name: '时间', unit: '分钟', from: 0, to: 60 }, y: { name: '剩余燃油', ...share }, lines: () => [{ name: '怠速', of: (min) => Math.max(0, 1 - burnt(0, min * 60)) }, { name: '最高车速', of: (min) => Math.max(0, 1 - burnt(DRIVE.v, min * 60)) }] }],
     trial: {

@@ -6,11 +6,14 @@ import { WEAPON_KINDS, type GearKind } from '../gear'
 import type { EffectKind } from '../effectKinds'
 import { QUALITIES } from '../quality'
 import { ROBOT_KINDS, type RobotKind } from '../robots'
+import { placeOfId } from '../rooms/all'
+import { givenName } from '../shopNames'
 import type { Input } from './kinds'
 
 export const gearWord = (kind: GearKind) => names.gear[kind]
 export const effectWord = (kind: EffectKind) => names.effect[kind]
 export const robotWord = (kind: RobotKind) => names.robot[kind]
+export const placeWord = (id: string) => givenName(id) ?? (names.place as Record<string, string>)[id] ?? placeOfId(id)?.name ?? id
 export const QUALITY_WORDS: readonly string[] = QUALITIES.map((q) => names.quality[q])
 
 const pick = (key: string, name: string, words: readonly string[], first = 0): Input => ({ key, name, first, options: words.map((word, value) => ({ value, name: word })) })

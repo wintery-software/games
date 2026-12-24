@@ -7,11 +7,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Part } from '@/components/WeatAdminParts'
-import { Bar } from '@/components/WeatAdminFunctionChart'
+import { Bar, CurveChart } from '@/components/WeatAdminFunctionChart'
 import { QUALITY_TEXT } from '@/components/weatQuality'
 import { chanceFrom } from '@/weat/forgeTry'
 import type { Draw, Fact, Given, Input, Trial } from '@/weat/functions/kinds'
-import { textOf } from '@/weat/functions/kinds'
+import { givenOf, textOf } from '@/weat/functions/kinds'
 import { type NumberEdits, withNumbers } from '@/weat/numbers'
 
 // A function of the game tried out on its page (WeatAdminFunctions.tsx): with what is given, what comes of it with the
@@ -54,7 +54,14 @@ function InputRow({ input, value, onValue }: { input: Input; value: number; onVa
 }
 
 export function FunctionTry({ trial, kept, draft }: { trial: Trial; kept: NumberEdits; draft: NumberEdits }) {
-  const [given, setGiven] = useState<Given>(() => Object.fromEntries(trial.inputs.map((i) => [i.key, i.first])))
+  const [set, setSet] = useState<Given>({})
+  const given = useMemo(() => givenOf(trial, set), [trial, set])
+  const curve = useMemo(() => trial.curve?.(given), [trial, given])
+  // (With another thing picked, what first goes by it is that thing's own.)
+  const give = (input: Input, v: number) => {
+    const isKept = ({ key, first }: Input) => key in set && !('options' in input && typeof first === 'function')
+    setSet({ ...Object.fromEntries(trial.inputs.filter(isKept).map(({ key }) => [key, set[key]])), [input.key]: v })
+  }
   const [was, now] = useMemo(() => [kept, draft].map((numbers) => withNumbers(numbers, () => trial.facts?.(given) ?? [])), [trial, given, kept, draft])
   const hasChanged = now.some((f, i) => factText(f) !== (was[i] && factText(was[i])))
   return (
@@ -63,7 +70,7 @@ export function FunctionTry({ trial, kept, draft }: { trial: Trial; kept: Number
         {trial.inputs.length > 0 && (
           <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
             {trial.inputs.map((input) => (
-              <InputRow key={input.key} input={input} value={given[input.key]} onValue={(v) => setGiven((g) => ({ ...g, [input.key]: v }))} />
+              <InputRow key={input.key} input={input} value={given[input.key]} onValue={(v) => give(input, v)} />
             ))}
           </div>
         )}
@@ -89,6 +96,7 @@ export function FunctionTry({ trial, kept, draft }: { trial: Trial; kept: Number
             </TableBody>
           </Table>
         )}
+        {curve && <CurveChart {...{ curve, kept, draft }} />}
       </Part>
       {trial.draw && <DrawTry draw={trial.draw} {...{ given, kept, draft }} />}
     </>

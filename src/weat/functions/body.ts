@@ -35,7 +35,7 @@ export const BODY: readonly GameFunction[] = [
     id: 'fall',
     name: '坠落伤害',
     group: 'body',
-    formula: ['伤害 = max(0, 高度 × 重力 − {safe}) × {each}'],
+    formula: ['[伤害] = max(0, [高度] × [重力] − {safe}) × {each}'],
     params: { safe: { name: '安全高度', unit: '米' }, each: { name: '超出部分每米伤害' } },
     curves: [{ name: '高度与伤害', x: { name: '高度', unit: '米', from: 0, to: 20 }, y: { name: '伤害' }, lines: () => [{ name: '伤害', of: (h) => fallHarm(h, 1) }] }],
     trial: {
@@ -59,7 +59,7 @@ export const BODY: readonly GameFunction[] = [
     id: 'walk',
     name: '移动与跳跃',
     group: 'body',
-    formula: ['步行速度 = {v} × 速度倍率', '奔跑速度 = {v} × {runTimes} × 速度倍率', '跳跃高度 = {jumpV}² ÷ (2 × 9.8)'],
+    formula: ['[步行速度] = {v} × [速度倍率]', '[奔跑速度] = {v} × {runTimes} × [速度倍率]', '[跳跃高度] = {jumpV}² ÷ (2 × 9.8)'],
     params: { v: { name: '步行速度', unit: '米/秒' }, runTimes: { name: '奔跑倍数', unit: '倍' }, jumpV: { name: '起跳速度', unit: '米/秒' } },
     curves: [{ name: '时间与距离', x: { name: '时间', unit: '秒', from: 0, to: 60 }, y: { name: '距离', unit: '米' }, lines: () => [{ name: '步行', of: (s) => WALK.v * s }, { name: '奔跑', of: (s) => WALK.v * WALK.runTimes * s }] }],
     trial: {
@@ -79,7 +79,7 @@ export const BODY: readonly GameFunction[] = [
     id: 'load',
     name: '负重与速度',
     group: 'body',
-    formula: ['轻松负重 = {lightKg} + 加成', '速度倍率 = 1 ÷ (1 + {slows} × (负重 ÷ 轻松负重) ^ {power})', '超载程度 = (负重 ÷ 轻松负重 − 1) ÷ ({heavyTimes} − 1)'],
+    formula: ['[轻松负重] = {lightKg} + [加成]', '[速度倍率] = 1 ÷ (1 + {slows} × ([负重] ÷ [轻松负重]) ^ {power})', '[超载程度] = ([负重] ÷ [轻松负重] − 1) ÷ ({heavyTimes} − 1)'],
     params: { lightKg: { name: '基础轻松负重', unit: '千克' }, slows: { name: '达到轻松负重时的减速系数' }, power: { name: '减速指数' }, heavyTimes: { name: '完全超载倍数', unit: '倍' } },
     curves: [
       { name: '负重与速度倍率', x: { name: '负重', unit: '千克', from: 0, to: 50 }, y: { name: '速度倍率', ...share }, lines: () => [{ name: '速度倍率', of: (kg) => pace(someone({ kg })).value }] },
@@ -103,7 +103,7 @@ export const BODY: readonly GameFunction[] = [
     id: 'hurt',
     name: '伤势与疲劳',
     group: 'body',
-    formula: [`速度倍率 = (1 − {slows} × 失去${HEALTH}比例²) × (1 − {wearySlows} × 失去体力比例²)`, `体力恢复倍率 = 1 − {rests} × 失去${HEALTH}比例²`],
+    formula: [`[速度倍率] = (1 − {slows} × [失去${HEALTH}比例]²) × (1 − {wearySlows} × [失去体力比例]²)`, `[体力恢复倍率] = 1 − {rests} × [失去${HEALTH}比例]²`],
     params: { slows: { name: '伤势最大减速', ...share }, wearySlows: { name: '疲劳最大减速', ...share }, rests: { name: '伤势最大体力恢复降幅', ...share } },
     curves: [
       {
@@ -131,11 +131,11 @@ export const BODY: readonly GameFunction[] = [
     name: '体力消耗与恢复',
     group: 'body',
     formula: [
-      '奔跑消耗 = {run} × 步伐消耗倍率',
-      '步行消耗 = {walk} × 步伐消耗倍率',
-      '站立恢复 = {rest} × 体力恢复倍率',
-      '体力上限损失 = 消耗 × ({wear} + ({wearMost} − {wear}) × 上限已损失比例)，上限不低于 {mostMin}',
-      '力竭后恢复至 min({tiredUntil}, 上限 × {tiredShare}) 方可奔跑',
+      '[奔跑消耗] = {run} × [步伐消耗倍率]',
+      '[步行消耗] = {walk} × [步伐消耗倍率]',
+      '[站立恢复] = {rest} × [体力恢复倍率]',
+      '[体力上限损失] = [消耗] × ({wear} + ({wearMost} − {wear}) × [上限已损失比例])，[上限] 不低于 {mostMin}',
+      '力竭后恢复至 min({tiredUntil}, [上限] × {tiredShare}) 方可奔跑',
     ],
     params: {
       run: { name: '奔跑消耗', unit: '每秒' },
@@ -185,7 +185,7 @@ export const BODY: readonly GameFunction[] = [
     id: 'step',
     name: '步伐消耗',
     group: 'body',
-    formula: ['步伐消耗倍率 = ({bodyKg} + 负重) ÷ ({bodyKg} + {usualKg})'],
+    formula: ['[步伐消耗倍率] = ({bodyKg} + [负重]) ÷ ({bodyKg} + {usualKg})'],
     params: { bodyKg: { name: '体重', unit: '千克' }, usualKg: { name: '标准负重', unit: '千克' } },
     curves: [{ name: '负重与步伐消耗倍率', x: { name: '负重', unit: '千克', from: 0, to: 60 }, y: { name: '步伐消耗倍率', ...times }, lines: () => [{ name: '步伐消耗倍率', of: (kg) => stepEffort(someone({ kg })).value }] }],
     trial: {
@@ -200,7 +200,7 @@ export const BODY: readonly GameFunction[] = [
     id: 'swing',
     name: '近战体力消耗',
     group: 'body',
-    formula: ['每次攻击消耗 = {least} + 武器重量 × {eachKg}', '力竭时：攻击间隔 × {tiredTimes}，伤害 × {tiredForce}'],
+    formula: ['[每次攻击消耗] = {least} + [武器重量] × {eachKg}', '力竭时：[攻击间隔] × {tiredTimes}，[伤害] × {tiredForce}'],
     params: { least: { name: '基础消耗' }, eachKg: { name: '每千克消耗' }, tiredTimes: { name: '力竭时的攻击间隔倍数', unit: '倍' }, tiredForce: { name: '力竭时的伤害比例', ...share } },
     bars: [{ name: '各武器每次攻击消耗', y: {}, of: () => WEAPON_KINDS.map((k) => ({ name: gearWord(k), value: swingCost(gearOf(k) as Weapon) })) }],
     trial: {
@@ -227,7 +227,7 @@ export const BODY: readonly GameFunction[] = [
     id: 'sleep',
     name: '睡眠与静坐',
     group: 'body',
-    formula: ['睡眠：入睡 {dozeS} 后开始恢复，体力上限全部损失时共需 {sleepS}', '静坐：体力上限恢复速度 = 睡眠恢复速度 ÷ {sitTimes}'],
+    formula: ['睡眠：入睡 {dozeS} 后开始恢复，体力上限全部损失时共需 {sleepS}', '静坐：[体力上限恢复速度] = [睡眠恢复速度] ÷ {sitTimes}'],
     params: { dozeS: { name: '入睡时间', unit: '秒' }, sleepS: { name: '完整睡眠时间', unit: '秒' }, sitTimes: { name: '静坐相对睡眠的倍数', unit: '倍' } },
     curves: [
       {

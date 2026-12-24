@@ -9,7 +9,7 @@ import { BOX_KINDS, type BoxKind, boxOf, lootOf, refillMs } from '../loot'
 import { graded, PRICE_TIMES, QUALITIES, type Quality, qualityShares, rollQuality } from '../quality'
 import { dropsOf } from '../robots'
 import type { Food } from '../gear'
-import { type Draw, type GameFunction, type Param, share } from './kinds'
+import { HEALTH, type Draw, type GameFunction, type Param, share } from './kinds'
 import { gearWord, pickOf, QUALITY_WORDS } from './words'
 
 const qualityOf = (word: string) => (QUALITY_WORDS.includes(word) ? (QUALITY_WORDS.indexOf(word) as Quality) : undefined)
@@ -57,7 +57,7 @@ export const CHANCES: readonly GameFunction[] = [
     id: 'quality',
     name: '品质概率',
     group: 'chance',
-    formula: ['某品质权重 = 基础权重 × 品质系数 ^ 品质序号（普通为 0，权重为 1）', `基础权重：${QUALITY_WORDS.slice(1).map((w, i) => `${w} {share${i + 1}}`).join('，')}`, '概率 = 权重 ÷ 权重总和'],
+    formula: ['[某品质权重] = [基础权重] × [品质系数] ^ [品质序号]（普通为 0，权重为 1）', `基础权重：${QUALITY_WORDS.slice(1).map((w, i) => `[${w}] {share${i + 1}}`).join('，')}`, '[概率] = [权重] ÷ [权重总和]'],
     params: each(4, 'share', (q) => `${QUALITY_WORDS[q]}基础权重`),
     curves: [{ name: '品质系数与概率', x: { name: '品质系数', from: 0, to: 3 }, y: { name: '概率', ...share }, lines: () => upTo(4).map((q) => ({ name: QUALITY_WORDS[q], of: (luck) => chances(luck)[q] })) }],
     trial: {
@@ -70,7 +70,7 @@ export const CHANCES: readonly GameFunction[] = [
     id: 'grades',
     name: '品质增益',
     group: 'chance',
-    formula: ['数值 = 普通品质数值 × 该品质的倍数'],
+    formula: ['[数值] = [普通品质数值] × [该品质的倍数]'],
     params: {
       ...each(4, 'damage', (q) => `${QUALITY_WORDS[q]}：伤害`, { unit: '倍' }),
       ...each(3, 'lasts', (q) => `${QUALITY_WORDS[q]}：耐久度`, { unit: '倍' }),
@@ -102,7 +102,7 @@ export const CHANCES: readonly GameFunction[] = [
         return [
           { name: `${gearWord('bat')}：单次伤害`, value: w.damage },
           { name: `${gearWord('bat')}：耐久度`, unit: '次', value: Number.isFinite(w.hits) ? w.hits : null, none: '不会损坏' },
-          { name: `${gearWord('sandwich')}：恢复生命值`, value: (graded(gearOf('sandwich'), q as Quality) as Food).health },
+          { name: `${gearWord('sandwich')}：恢复${HEALTH}`, value: (graded(gearOf('sandwich'), q as Quality) as Food).health },
           { name: '价格倍数', unit: '倍', value: PRICE_TIMES[q] },
         ]
       },
@@ -112,7 +112,7 @@ export const CHANCES: readonly GameFunction[] = [
     id: 'affixes',
     name: '词条品质',
     group: 'chance',
-    formula: ['某品质权重 = 基础权重 × {luck} ^ 品质序号'],
+    formula: ['[某品质权重] = [基础权重] × {luck} ^ [品质序号]'],
     params: { luck: { name: '词条品质系数' } },
     bars: [{ name: '词条品质概率', y: share, of: () => QUALITY_WORDS.map((name) => ({ name, value: affixChances()[QUALITY_WORDS.indexOf(name)] })) }],
     trial: { inputs: [], draw: { name: '词条品质分布', each: '获得词条', times: 1000, of: (_, rnd) => [QUALITY_WORDS[affixQuality(rollWeaponAffix('bat', 4, [], rnd))]], ...byQuality } },
@@ -121,7 +121,7 @@ export const CHANCES: readonly GameFunction[] = [
     id: 'forge',
     name: '强化成功率',
     group: 'chance',
-    formula: [`成功率 = max({least}, min(1, 词条基础成功率 + 技巧加成 + {bench} × (工作台等级 − 1) + 零件加成 + 运气))`, `词条基础成功率：${upTo(5).map((n) => `{chance${n}}`).join('，')}`, `零件加成：${QUALITY_WORDS.slice(1).map((w, i) => `${w} {parts${i + 2}}`).join('，')}`],
+    formula: [`[成功率] = max({least}, min(1, [词条基础成功率] + [技巧加成] + {bench} × ([工作台等级] − 1) + [零件加成] + [运气]))`, `词条基础成功率：${upTo(5).map((n) => `{chance${n}}`).join('，')}`, `零件加成：${QUALITY_WORDS.slice(1).map((w, i) => `[${w}] {parts${i + 2}}`).join('，')}`],
     params: { ...each(5, 'chance', (n) => `第 ${n} 条词条基础成功率`, share), bench: { name: '工作台每级加成', ...share }, ...each(4, 'parts', (n) => `${QUALITY_WORDS[n - 1]}零件加成`, share, 2), least: { name: '最低成功率', ...share } },
     curves: [
       {
@@ -141,7 +141,7 @@ export const CHANCES: readonly GameFunction[] = [
     id: 'forgeCosts',
     name: '强化与拆解',
     group: 'chance',
-    formula: [`每条词条所需零件：${upTo(5).map((n) => `{affix${n}}`).join('，')}`, `工作台升级所需零件：${upTo(4).map((n) => `{bench${n}}`).join('，')}`, `拆解所得零件：${QUALITY_WORDS.map((w, i) => `${w} {scrap${i + 1}}`).join('，')}`],
+    formula: [`每条词条所需零件：${upTo(5).map((n) => `{affix${n}}`).join('，')}`, `工作台升级所需零件：${upTo(4).map((n) => `{bench${n}}`).join('，')}`, `拆解所得零件：${QUALITY_WORDS.map((w, i) => `[${w}] {scrap${i + 1}}`).join('，')}`],
     params: { ...each(5, 'affix', (n) => `第 ${n} 条词条所需零件`, { unit: '个' }), ...each(4, 'bench', (n) => `工作台 ${n} 级升至 ${n + 1} 级所需零件`, { unit: '个' }), ...each(5, 'scrap', (n) => `拆解${QUALITY_WORDS[n - 1]}武器所得零件`, { unit: '个' }) },
     curves: [
       { name: '词条所需零件', x: NTH_AXIS, y: { name: '零件', unit: '个' }, lines: () => [{ name: '每次所需', of: (n) => AFFIX_COST[n - 1] }, { name: '平均所需', of: (n) => AFFIX_COST[n - 1] / chanceOf(n - 1, { parts: 0, bench: 1, luck: 0 }) }] },
@@ -163,7 +163,7 @@ export const CHANCES: readonly GameFunction[] = [
     id: 'found',
     name: '搜索所得物品状态',
     group: 'chance',
-    formula: ['剩余耐久或保质期 = {least} 至 {most} 之间随机', '老式枪械剩余耐久 = {oldLeast} 至 {oldMost} 之间随机', '弹药数量 = {roundsLeast} 至 {roundsMost} 之间随机'],
+    formula: ['[剩余耐久或保质期] = {least} 至 {most} 之间随机', '[老式枪械剩余耐久] = {oldLeast} 至 {oldMost} 之间随机', '[弹药数量] = {roundsLeast} 至 {roundsMost} 之间随机'],
     params: {
       least: { name: '最低剩余比例', ...share },
       most: { name: '最高剩余比例', ...share },
@@ -178,7 +178,7 @@ export const CHANCES: readonly GameFunction[] = [
     id: 'drops',
     name: '智械掉落物品状态',
     group: 'chance',
-    formula: ['武器剩余耐久 = {least} 至 {most} 之间随机', '弹药数量 = {rounds} 至 {rounds} + {roundsMore} 之间随机'],
+    formula: ['[武器剩余耐久] = {least} 至 {most} 之间随机', '[弹药数量] = {rounds} 至 {rounds} + {roundsMore} 之间随机'],
     params: { least: { name: '最低剩余耐久', ...share }, most: { name: '最高剩余耐久', ...share }, rounds: { name: '最少弹药数', unit: '发' }, roundsMore: { name: '随机增加的最多弹药数', unit: '发' } },
     trial: { inputs: [pickOf('what', '统计内容', DROPPED.map((f) => f.name))], draw: { name: '状态分布', each: '击毁防暴机', times: 3000, of: ({ what }, rnd) => DROPPED[what].of(rnd), among: ({ what }) => (what < 1 ? TENTHS : []) } },
   },
@@ -186,7 +186,7 @@ export const CHANCES: readonly GameFunction[] = [
     id: 'refill',
     name: '容器补充时间',
     group: 'chance',
-    formula: ['补充时间 = {leastMin} 至 {mostMin} 之间随机'],
+    formula: ['[补充时间] = {leastMin} 至 {mostMin} 之间随机'],
     params: { leastMin: { name: '最短时间', unit: '分钟' }, mostMin: { name: '最长时间', unit: '分钟' } },
     curves: [{ name: '随机数与补充时间', x: { name: '随机数', from: 0, to: 1 }, y: { name: '补充时间', unit: '分钟' }, lines: () => [{ name: '补充时间', of: (r) => refillMs(() => r) / 60_000 }] }],
     trial: {
@@ -216,7 +216,7 @@ export const BOXES_SHOWN: readonly GameFunction[] = BOX_KINDS.map((kind) => {
     id: `box-${kind}`,
     name: BOX_NAMES[kind],
     group: 'boxes',
-    formula: ['物品数 = {least} 至 {most} 之间随机', '某物品的概率 = 该物品权重 ÷ 权重总和', '品质按品质系数 {luck} 确定'],
+    formula: ['[物品数] = {least} 至 {most} 之间随机', '[某物品的概率] = [该物品权重] ÷ [权重总和]', '[品质系数] = {luck}'],
     params: { s: { name: '搜索时间', unit: '秒' }, least: { name: '最少物品数', unit: '件' }, most: { name: '最多物品数', unit: '件' }, luck: { name: '品质系数' }, ...Object.fromEntries(own.map(([what]) => [what, { name: `${gearWord(what)}权重` }])) },
     bars: [
       {

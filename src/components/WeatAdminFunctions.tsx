@@ -4,6 +4,7 @@ import { ChevronRight, RotateCcw } from 'lucide-react'
 import * as z from 'zod'
 
 import { openPage, PageActions } from '@/components/AdminShell'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -30,10 +31,12 @@ const withNumber = (edits: NumberEdits, id: string, key: string, v: number) => n
 
 /** What is set on pages of its own. */
 const ELSEWHERE = [
-  { page: 'luck', name: '运气' },
-  { page: 'guns', name: '枪械' },
-  { page: 'goods', name: '商品价格' },
-  { page: 'rates', name: '报酬与费用' },
+  { id: 'luck', name: '运气' },
+  { id: 'guns', name: '枪械' },
+  { id: 'goods', name: '商品价格' },
+  { id: 'price-rates', name: '物价系数' },
+  { id: 'rates', name: '报酬与费用' },
+  { id: 'market', name: '实际物价' },
 ]
 
 export const FunctionName = ({ id }: { id: string }) => functionOf(id)?.name ?? '函数'
@@ -57,9 +60,11 @@ export function WeatAdminFunctions({ kept, onStale, at }: { kept: Kept<NumberEdi
   return (
     <div className="@container flex flex-col gap-4 lg:gap-6">
       <PageActions>
-        <Button variant="ghost" size="sm" disabled={isBusy || !canReset} onClick={reset}>
-          {shown ? '恢复默认' : '全部恢复默认'}
-        </Button>
+        {(!shown || numberKeys(shown.id).length > 0) && (
+          <Button variant="ghost" size="sm" disabled={isBusy || !canReset} onClick={reset}>
+            {shown ? '恢复默认' : '全部恢复默认'}
+          </Button>
+        )}
         {!isKept && (
           <>
             <Button variant="outline" size="sm" disabled={isBusy} onClick={() => setDraft(base)}>
@@ -76,6 +81,17 @@ export function WeatAdminFunctions({ kept, onStale, at }: { kept: Kept<NumberEdi
     </div>
   )
 }
+
+const Pages = ({ pages }: { pages: NonNullable<GameFunction['pages']> }) => (
+  <div className="flex flex-wrap gap-2">
+    {pages.map(({ id, name }) => (
+      <Button key={id} variant="outline" size="sm" onClick={() => openPage(id)}>
+        {name}
+        <ChevronRight data-icon="inline-end" />
+      </Button>
+    ))}
+  </div>
+)
 
 function AllFunctions({ base, draft }: { base: NumberEdits; draft: NumberEdits }) {
   return (
@@ -102,32 +118,31 @@ function AllFunctions({ base, draft }: { base: NumberEdits; draft: NumberEdits }
       ))}
       <section className="flex flex-col gap-3">
         <h2 className="font-medium">其他设置页面</h2>
-        <div className="flex flex-wrap gap-3">
-          {ELSEWHERE.map(({ page, name }) => (
-            <Button key={page} variant="outline" onClick={() => openPage(page)}>
-              {name}
-              <ChevronRight data-icon="inline-end" />
-            </Button>
-          ))}
-        </div>
+        <Pages pages={ELSEWHERE} />
       </section>
     </>
   )
 }
 
-/** A line of the formula, with its numbers in their places. */
-function Formula({ line, params, valueOf, isChanged }: { line: string; params: GameFunction['params']; valueOf: (key: string) => number; isChanged: (key: string) => boolean }) {
+/** A line of the formula: what varies by its name, and its numbers in their places. */
+function Formula({ line, params, valueOf, isChanged }: { line: string; params: Readonly<Record<string, Param>>; valueOf: (key: string) => number; isChanged: (key: string) => boolean }) {
   return (
-    <p className="leading-7 wrap-anywhere">
-      {line.split(/\{(\w+)\}/).map((part, i) =>
-        i % 2 ? (
-          <span key={i} title={params[part].name} className={`rounded-md px-1.5 py-0.5 font-medium whitespace-nowrap tabular-nums ${isChanged(part) ? 'bg-chosen text-chosen-foreground' : 'bg-muted'}`}>
-            {textOf(params[part], valueOf(part))}
-          </span>
-        ) : (
-          <Fragment key={i}>{part}</Fragment>
-        ),
-      )}
+    <p className="leading-8 wrap-anywhere">
+      {line.split(/(\[[^\]]+\]|\{\w+\})/).map((part, i) => {
+        if (i % 2 === 0) return <Fragment key={i}>{part}</Fragment>
+        const key = part.slice(1, -1)
+        if (part[0] === '[')
+          return (
+            <Badge key={i} variant="outline" className="h-6 align-middle text-sm font-normal">
+              {key}
+            </Badge>
+          )
+        return (
+          <Badge key={i} variant="secondary" title={params[key].name} className={`h-6 align-middle text-sm tabular-nums ${isChanged(key) ? 'bg-chosen text-chosen-foreground' : ''}`}>
+            {textOf(params[key], valueOf(key))}
+          </Badge>
+        )
+      })}
     </p>
   )
 }
@@ -144,9 +159,30 @@ function OneFunction({ f, base, draft, onNumber }: { f: GameFunction; base: Numb
       <Card>
         <CardContent className="flex flex-col gap-1">
           {f.formula.map((line) => (
-            <Formula key={line} {...{ line }} params={f.params} valueOf={(key) => valueIn(draft, f.id, key)} isChanged={(key) => valueIn(draft, f.id, key) !== valueIn(base, f.id, key)} />
+            <Formula key={line} {...{ line }} params={{ ...f.params, ...f.others }} valueOf={(key) => f.others?.[key]?.now() ?? valueIn(draft, f.id, key)} isChanged={(key) => key in f.params && valueIn(draft, f.id, key) !== valueIn(base, f.id, key)} />
           ))}
         </CardContent>
+        {f.terms && (
+          <CardContent className="border-t pt-4">
+            <dl className="grid gap-x-6 gap-y-3 text-sm @2xl:grid-cols-2 @5xl:grid-cols-3">
+              {f.terms.map(({ name, text }) => (
+                <div key={name}>
+                  <dt>
+                    <Badge variant="outline" className="h-6 text-sm font-normal">
+                      {name}
+                    </Badge>
+                  </dt>
+                  <dd className="mt-1.5 text-muted-foreground">{text}</dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        )}
+        {f.pages && (
+          <CardContent>
+            <Pages pages={f.pages} />
+          </CardContent>
+        )}
       </Card>
       <div className="flex flex-col gap-4 lg:gap-6 @4xl:grid @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @4xl:items-start">
         <div className="contents @4xl:flex @4xl:min-w-0 @4xl:flex-col @4xl:gap-6">
@@ -166,13 +202,15 @@ function OneFunction({ f, base, draft, onNumber }: { f: GameFunction; base: Numb
             </div>
           )}
         </div>
-        <Part name="参数">
-          <div className="flex flex-col gap-6">
-            {numberKeys(f.id).map((key) => (
-              <NumberRow key={key} id={f.id} name={key} param={f.params[key]} value={valueIn(draft, f.id, key)} kept={valueIn(base, f.id, key)} onValue={(v) => onNumber(key, v)} />
-            ))}
-          </div>
-        </Part>
+        {numberKeys(f.id).length > 0 && (
+          <Part name="参数">
+            <div className="flex flex-col gap-6">
+              {numberKeys(f.id).map((key) => (
+                <NumberRow key={key} id={f.id} name={key} param={f.params[key]} value={valueIn(draft, f.id, key)} kept={valueIn(base, f.id, key)} onValue={(v) => onNumber(key, v)} />
+              ))}
+            </div>
+          </Part>
+        )}
       </div>
     </>
   )

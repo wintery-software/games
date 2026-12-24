@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { cn } from 'cn'
 
+import { openPage } from '@/components/AdminShell'
+import { Button } from '@/components/ui/button'
 import { ItemGroup } from '@/components/ui/item'
 import { Slider } from '@/components/ui/slider'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -57,7 +59,14 @@ function PriceRates() {
       </Figures>
       <div className="grid items-start gap-4 lg:gap-6 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4 lg:gap-6">
-          <Part name="整体">
+          <Part
+            name="整体"
+            action={
+              <Button variant="outline" size="sm" onClick={() => openPage('functions/market')}>
+                计算公式
+              </Button>
+            }
+          >
             <ItemGroup className="gap-1">
               <RateRow rate="rate/all" />
               <RateRow rate="rate/income" />

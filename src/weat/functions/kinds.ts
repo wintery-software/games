@@ -18,20 +18,29 @@ export type Curve = { name: string; x: Axis; y: Told & { name: string }; lines: 
 /** So much of each. */
 export type Bars = { name: string; y: Told; of: () => readonly { name: string; value: number }[] }
 
-/** What is given to try it with: a number, or one of several. */
-export type Input = Told & { key: string; name: string; first: number } & ({ from: number; to: number; step: number } | { options: readonly { value: number; name: string }[] })
+/** What is given to try it with: a number, or one of several. `first`: what it is as long as it is not set; asked with the rest where it goes by that. */
+export type Input = Told & { key: string; name: string; first: number | ((given: Given) => number) } & ({ from: number; to: number; step: number } | { options: readonly { value: number; name: string }[] })
 export type Given = Readonly<Record<string, number>>
 /** What comes of it; null: there is none (`none`: in words). */
 export type Fact = Told & { name: string; value: number | string | null; none?: string }
 /** What comes by chance, tried over and over. `each`: what is done once. `of`: what came of that, by name; one thing, several, or none. */
 export type Draw = { name: string; each: string; times: number; of: (given: Given, rnd: () => number) => readonly string[]; /** All there may be, in this order; without it, by how often each came. */ among?: (given: Given) => readonly string[]; /** The quality each is of, whose colour it is told in. */ qualityOf?: (name: string) => Quality | undefined }
-export type Trial = { inputs: readonly Input[]; facts?: (given: Given) => readonly Fact[]; draw?: Draw }
+/** `curve`: drawn for what is given. */
+export type Trial = { inputs: readonly Input[]; facts?: (given: Given) => readonly Fact[]; curve?: (given: Given) => Curve; draw?: Draw }
+/** What is given: what is set of it, and the rest as it first is. */
+export function givenOf({ inputs }: Pick<Trial, 'inputs'>, set: Given = {}): Given {
+  const given: Record<string, number> = {}
+  for (const { key, first } of inputs) given[key] = set[key] ?? (typeof first === 'function' ? first(given) : first)
+  return given
+}
 
-export type GroupId = 'body' | 'combat' | 'weapons' | 'cars' | 'growth' | 'robots' | 'chance' | 'boxes'
-/** `formula`: a line each, in words; a number of the function's stands in it as `{key}`. */
-export type GameFunction = { id: string; name: string; group: GroupId; formula: readonly string[]; params: Readonly<Record<string, Param>>; curves?: readonly Curve[]; bars?: readonly Bars[]; trial?: Trial }
+export type GroupId = 'body' | 'prices' | 'combat' | 'weapons' | 'cars' | 'growth' | 'robots' | 'chance' | 'boxes'
+/** A number it goes by that is set on a page of its own. */
+export type Other = Param & { now: () => number }
+/** `formula`: a line each, in words; what varies stands in it as `[name]`, a number of the function's as `{key}`, one of the `others` too. `terms`: what is meant by the words in it. `pages`: where else it is set. */
+export type GameFunction = { id: string; name: string; group: GroupId; formula: readonly string[]; terms?: readonly { name: string; text: string }[]; params: Readonly<Record<string, Param>>; others?: Readonly<Record<string, Other>>; pages?: readonly { id: string; name: string }[]; curves?: readonly Curve[]; bars?: readonly Bars[]; trial?: Trial }
 
-export const HEALTH = '生命值'
+export const HEALTH = '血量'
 export const share: Told = { isShare: true }
 export const times: Told = { unit: '倍' }
 
@@ -50,7 +59,11 @@ export function textOf(told: Told, v: number) {
 export function over(everyS: number, toS: number, first: number, step: (s: number) => number): (s: number) => number | null {
   const all = [first]
   for (let i = 1; i * everyS <= toS + 1e-9; i++) all.push(step(i * everyS))
-  return (s) => all[Math.min(all.length - 1, Math.round(s / everyS))]
+  return (s) => {
+    const at = Math.min(all.length - 1, s / everyS)
+    const [before, after] = [all[Math.floor(at)], all[Math.ceil(at)]]
+    return before + (after - before) * (at % 1)
+  }
 }
 /** A thing that goes on till it is so: how long that took (s); null: it did not come to it within `mostS`. */
 export function until(everyS: number, mostS: number, step: () => boolean): number | null {
