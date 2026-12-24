@@ -16,7 +16,8 @@ import { RollingWheels } from './carWheels'
 import { turned } from './driving'
 import { SKIN_PARS, SKIN_VERTEX } from './carSkin'
 import carSkins from './carSkins.png?url'
-import type { CarHarm } from './carHarm'
+import { BrakeLamps } from './brakeLamps'
+import type { CarHarm, Driver } from './carHarm'
 import { BODIES, isTaxi, LOADS, type ParkedCar } from './cars'
 import type { Worn } from './clothes'
 import type { Bathing } from './bathing'
@@ -82,18 +83,14 @@ import { printWith } from './signs'
 import type { Paper } from './range'
 import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
+import { heightThatCounts } from './zoom'
 import { isShared, LOOKS, robotBody, robotGeometry, type RobotBody } from './robotModel'
 import { ROBOT_KINDS, type RobotKind } from './robots'
 
 const TUNED = weatTuning.values
 
-/** So much of the world is seen from its foot to its head, from the nearest and from the farthest (m), in a window of any size (the user's word, 2026-12-24). */
-export const NEAREST = 5
-export const FARTHEST = 25
 /** How tall one who stands is on the picture (m), seen from as high as the camera is. */
 const STANDS_H = 1.57
-/** A picture taller than so many times its width is taken as no taller: a phone held upright sees far enough to its sides. */
-const TALL = 1.5
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
@@ -252,7 +249,7 @@ const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
 export type RobotModel = T.Group & { userData: RobotBody }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
-export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean } }
+export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; braking: BrakeLamps; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** A mesh, or points, or lines: what has a shape and a material. */
@@ -353,6 +350,9 @@ export class Stage {
   /** The robots, people and cars that are outlined now, and as what. */
   private outlined = new Map<T.Object3D, Outline>()
   private veilTarget: T.WebGLRenderTarget
+  /** How deep in the picture the way under the ground that is seen into begins (veil.ts). */
+  private wayTarget: T.WebGLRenderTarget
+  private wayScene = new T.Scene().add(this.veil.outside)
   private figureTarget: T.WebGLRenderTarget
   private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; shelters: Shelter[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[]; streets: Street[] }>()
   /** How bright the day was last (0 to 1). */
@@ -495,6 +495,8 @@ export class Stage {
     const target = (type: T.TextureDataType) => new T.WebGLRenderTarget(2, 2, { type, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
     this.target = target(T.HalfFloatType)
     this.veilTarget = target(T.HalfFloatType)
+    this.wayTarget = target(T.UnsignedByteType)
+    this.veil.uniforms.wayZ.value = this.wayTarget.depthTexture
     this.figureTarget = target(T.UnsignedByteType)
     this.figureTarget.stencilBuffer = true
     Object.assign(this.figureTarget.depthTexture!, { type: T.UnsignedInt248Type, format: T.DepthStencilFormat })
@@ -1171,7 +1173,7 @@ export class Stage {
     const g = new T.Group() as CarModel
     const { body, lamps, brakes, wheels } = carParts(look)
     const rolling = new RollingWheels(wheels)
-    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, was: null, seen: '', isTaxi: isTaxi(look) }
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, braking: new BrakeLamps(), was: null, seen: '', isTaxi: isTaxi(look) }
     g.userData.brakes.visible = false
     g.add(g.userData.body, g.userData.lamps, g.userData.brakes, g.userData.wheels)
     // (Its nose down the way it goes, whichever that is.)
@@ -1180,10 +1182,11 @@ export class Stage {
     this.cars.add(g)
     return g
   }
-  /** A car where it is, its wheels rolled on from where it was; `isBraking`: its brake lamps lit; `steer`: how its wheels are held (rad, to its left), where that is known. */
-  putCar(g: CarModel, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, isBraking: boolean, steer?: number) {
-    g.userData.brakes.visible = isBraking
-    const { was, rolling } = g.userData
+  /** A car where it is, going so fast, `dt` on: its wheels rolled on from where it was, its brake lamps lit as it slows; `steer`: how its wheels are held (rad, to its left), where that is known. */
+  putCar(g: CarModel, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, { v, driver, steer }: { v: number; driver?: Driver; steer?: number }, dt: number) {
+    const { was, rolling, braking } = g.userData
+    braking.turn(v, driver, dt)
+    g.userData.brakes.visible = braking.isLit
     if (was) rolling.roll((x - was.x) * Math.sin(facing) + (z - was.z) * Math.cos(facing), turned(facing - was.facing), steer)
     g.userData.was = { x, z, facing }
     g.position.set(x, y, z)
@@ -1339,7 +1342,7 @@ export class Stage {
     const W = Math.ceil((this.css.w * this.dpr) / this.scale) + 2
     const H = Math.ceil((this.css.h * this.dpr) / this.scale) + 2
     this.gl.setSize(W, H, false)
-    for (const t of [this.target, this.veilTarget, this.figureTarget]) t.setSize(W, H)
+    for (const t of [this.target, this.veilTarget, this.wayTarget, this.figureTarget]) t.setSize(W, H)
     this.post.uniforms.px.value.set(1 / W, 1 / H)
     this.canvas.style.width = `${(W * this.scale) / this.dpr}px`
     this.canvas.style.height = `${(H * this.scale) / this.dpr}px`
@@ -1370,7 +1373,7 @@ export class Stage {
   zoomFor(h: number, share: number) {
     return (share * Math.min(this.css.w, this.css.h) * this.dpr) / this.scale / h / this.unitAt1
   }
-  /** The zoom at which so much is seen from the picture's foot to its head (m; of one much taller than wide, of so much of it as TALL says). */
+  /** The zoom at which so much is seen from the picture's foot to its head (m; zoom.ts). */
   zoomSeeing(metres: number) {
     return STANDS_H / (TUNED.playerShare / 100) / metres
   }
@@ -1400,7 +1403,7 @@ export class Stage {
   /** Small pixels to a unit, at a zoom of 1. */
   private get unitAt1() {
     const { w, h } = this.css
-    const px = this.unitPx ?? ((TUNED.playerShare / 100) * Math.min(h, w * TALL)) / STANDS_H
+    const px = this.unitPx ?? ((TUNED.playerShare / 100) * heightThatCounts(w, h)) / STANDS_H
     return (px * this.dpr) / this.scale
   }
   /** CSS pixels to a metre across the picture, wherever in it: nothing is smaller for being farther off. */
@@ -1574,6 +1577,7 @@ export class Stage {
     const { ride } = this
     if (!ride || ride.isOut || this.isWarming) {
       if (this.room) this.mirrored(this.room, dt)
+      if (this.veil.isInWay) this.drawWay()
       this.gl.setRenderTarget(this.target)
       this.gl.render(this.scene, this.camera)
       this.reveal()
@@ -1782,6 +1786,14 @@ export class Stage {
     const at = new T.Vector3()
     room.cage.hides = !!figure && CAGED_AT.some((h) => new T.Ray(at.set(figure.x, figure.y + h, figure.z), this.toCamera).intersectsBox(box))
     mesh.material = room.cage.hides ? this.clearMaterial : this.material
+  }
+  /** How far off the room in the way under the ground begins, for each pixel: the farthest, where it is met more than once, so nothing hides the last of it. */
+  private drawWay() {
+    const { depth } = this.gl.state.buffers
+    this.gl.setRenderTarget(this.wayTarget)
+    depth.setClear(0)
+    this.gl.render(this.wayScene, this.camera)
+    depth.setClear(1)
   }
   /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. (The player always: whether anything covers them, and what of them, is told by the picture alone, whatever it is.) */
   private reveal() {
@@ -1997,10 +2009,12 @@ export class Stage {
       if (o instanceof T.Mesh || o instanceof T.LineSegments) o.geometry.dispose()
     })
     for (const g of [...this.gear.values(), ...this.fullGuns.values()]) g.dispose()
-    for (const t of [this.veilTarget, this.figureTarget]) t.dispose()
+    for (const t of [this.veilTarget, this.wayTarget, this.figureTarget]) t.dispose()
     for (const m of Object.values(this.flats)) m.dispose()
     this.veil.caps.geometry.dispose()
     this.veil.caps.material.dispose()
+    this.veil.outside.geometry.dispose()
+    this.veil.outside.material.dispose()
     this.aimLine.dispose()
     this.leaves.end()
     this.lampLight.dispose()

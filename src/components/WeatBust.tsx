@@ -35,6 +35,9 @@ function nextGrumble(role: Role, lines: readonly string[]) {
   return lines[bag.draw()]
 }
 
+/** (Under a shop's window, `--window-least`, a lower phone has no room for them over the hotbar.) */
+const NO_ROOM = '[@media(max-height:780px)]:hidden'
+
 /** `hears`: told whatever anyone says. */
 export function WeatBust({ play, server, thing, hears }: { play: Play; server: Server; thing: Fixture; hears: RefObject<((who: string, how: Muttered) => void) | null> }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -77,7 +80,7 @@ export function WeatBust({ play, server, thing, hears }: { play: Play; server: S
     }
   }, [play, server, thing, hears, locale])
   return (
-    <div className={cn(dock ? 'pointer-events-none absolute flex gap-2' : 'relative order-first self-end', dock === 'top' && 'top-full left-0 mt-2 max-w-full items-start', dock === 'right' && 'top-0 right-full mr-2 w-[124px] flex-col items-end')}>
+    <div className={cn(dock ? 'pointer-events-none absolute flex gap-2' : 'relative order-first self-end', dock === 'top' && 'top-full left-0 mt-2 max-w-full items-start', dock === 'top' && thing.does === 'shop' && NO_ROOM, dock === 'right' && 'top-0 right-full mr-2 w-[124px] flex-col items-end')}>
       <div data-window-grip="" className={cn(GROUND, 'shrink-0 p-1', !dock && 'cursor-grab')}>
         <canvas ref={canvas} width={BUST_W} height={BUST_H} role="img" aria-label={t(NAMES[server.role])} className={cn('block [image-rendering:pixelated]', dock ? 'h-24 w-18' : 'h-48 w-36')} />
       </div>
