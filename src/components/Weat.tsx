@@ -386,6 +386,7 @@ function Game() {
     if (!play) return
     play.isKeyTaken = windows.takes
     windows.onEscape = () => play.closeMenu()
+    windows.onDrag = (is) => void (play.isDrawnAfterPage = is)
   }, [play, windows])
   // On a phone the player is seen beside the window.
   const dock = useDock()

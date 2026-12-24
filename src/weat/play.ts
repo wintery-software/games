@@ -580,6 +580,12 @@ export class Play {
   /** How far the server's clock is ahead of this device's (ms). */
   private aheadMs = 0
   private raf = 0
+  /**
+   * Whether each picture is drawn after the page's own is done, not before it, and seen with the next: while a window is
+   * dragged. What the page moves is then on the screen a picture sooner, and as many pictures of the game are drawn.
+   */
+  isDrawnAfterPage = false
+  private afterPage = new MessageChannel()
   private last = 0
   private sentAt = 0
   private wasMoving = false
@@ -777,8 +783,25 @@ export class Play {
 
   start() {
     this.last = performance.now()
+    /** The picture put off till after the page's own; null: none is. */
+    let due: number | null = null
     const turn = (now: number) => {
       this.raf = requestAnimationFrame(turn)
+      if (this.isDrawnAfterPage && !this.isEnded) {
+        due = now
+        this.afterPage.port2.postMessage(null)
+        return
+      }
+      due = null
+      step(now)
+    }
+    this.afterPage.port1.onmessage = () => {
+      if (due === null || this.isEnded) return
+      const now = due
+      due = null
+      step(now)
+    }
+    const step = (now: number) => {
       const s = (now - this.last) / 1000
       const dt = Math.min(0.1, s)
       this.last = now
@@ -796,6 +819,7 @@ export class Play {
   }
   end() {
     this.isEnded = true
+    this.afterPage.port1.close()
     this.endLocale()
     cancelAnimationFrame(this.raf)
     removeEventListener('keydown', this.onKey)
