@@ -9,7 +9,7 @@ import { STREETS } from './places'
 import { type Rises, levelsOf, ZONE_IDS, type ZoneId, zoneOf } from './zones'
 
 /** The size of an icon's plate on the whole map, of a line of text, and of how high one line is over the next (px). */
-export const BADGE_PX = 24
+export const BADGE_PX = 22
 export const NAME_PX = 12
 export const LINE_PX = 14
 /** A name longer than this goes on two lines (px). */

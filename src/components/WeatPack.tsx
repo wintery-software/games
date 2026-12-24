@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from 'cn'
 
@@ -27,7 +27,7 @@ import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
 import { affixName, categoryName, effectName, gearName, wearName } from '@/weat/say'
 import { loadMost, loadOf, overload } from '@/weat/stats'
-import { BAR, BETTER, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL, WORDS, WORSE } from '@/weat/style'
+import { BARE_BAR, BETTER, KEY, LABEL, NAME, NOTE, PANEL, SMALL, WORDS, WORSE } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -68,11 +68,17 @@ export function UseRing({ using: { s, from }, className }: { using: Pick<Using, 
     const going = goRound(arc.current!, s, (performance.now() - from) / SECOND_MS)
     return () => going.cancel()
   }, [s, from])
+  const clip = useId()
   const circle = { cx: 20, cy: 20, r: RING.r, strokeWidth: RING.width, fill: 'none', pathLength: 1 }
   return (
     <svg viewBox={RING.viewBox} aria-hidden className={cn('pointer-events-none absolute top-1/2 left-1/2 !size-10 max-w-full -translate-1/2 -rotate-90', className)}>
-      <circle {...circle} className="stroke-shade/25" />
-      <circle ref={arc} {...circle} className="stroke-using [stroke-dasharray:1]" />
+      <clipPath id={clip}>
+        <path d={RING.squares} transform={RING.toBox} />
+      </clipPath>
+      <g clipPath={`url(#${clip})`}>
+        <circle {...circle} className="stroke-shade/40" />
+        <circle ref={arc} {...circle} className="stroke-using [stroke-dasharray:1]" />
+      </g>
     </svg>
   )
 }
@@ -117,7 +123,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', isOn ? COUNT_CHOSEN : COUNT)}>{stack.loaded ?? stack.n}</span>}
         {using?.slot === i && <UseRing using={using} />}
         {bar && (
-          <span className={cn(BAR, 'absolute inset-x-1.5 bottom-1 h-[3px]', isOn && 'bg-shade/40')}>
+          <span className={cn(BARE_BAR, 'absolute inset-x-1.5 bottom-1 h-1', isOn && 'bg-shade/40')}>
             <span className={cn('block h-full', bar.colour, isOn && bar.colour === COLD_BAR && 'bg-cold-chosen')} style={{ width: `${bar.share * 100}%` }} />
           </span>
         )}
@@ -283,7 +289,7 @@ export function usePackDrag(pictureOf: PictureOf, has: DragRules) {
   const dragged = createPortal(
     <div ref={picture} aria-hidden className="pointer-events-none fixed top-0 left-0 z-[100]">
       {kind && <Picture src={pictureOf(kind)} className="size-12 -translate-x-1/2 -translate-y-1/2" />}
-      {n > 1 && <span className={cn(MARK, ACCENT, SMALL, 'absolute top-2 left-2 px-1 py-0.5')}>{n}</span>}
+      {n > 1 && <span className={cn(ACCENT, SMALL, 'absolute top-2 left-2 px-1 py-0.5')}>{n}</span>}
       {/* (Over it, for a finger hides what is under.) */}
       {isOut && <span className={cn(LABEL, 'absolute -top-7 left-0 -translate-x-1/2 -translate-y-full text-destructive')}>{t('weat.pack.discard')}</span>}
     </div>,

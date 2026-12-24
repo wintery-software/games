@@ -1,8 +1,8 @@
 import { MouseRightClick03Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
+import { Icon } from '@/components/Icon'
 import { GlassButton } from '@/components/kit'
 import { FINGER } from '@/components/WeatRoom'
 import { t } from '@/i18n'
@@ -21,12 +21,12 @@ export function StopUsing({ play, isTouch }: { play: Play; isTouch: boolean }) {
       <div ref={at} className="invisible absolute top-0 left-0 w-max">
         {isTouch ? (
           // (At the touch itself: a second finger, beside the one on the stick, makes no click.)
-          <GlassButton size="sm" className={cn(FINGER, 'pointer-events-auto px-3 text-[13px] shadow-lg')} onPointerDown={() => play.stopConsuming()} onClick={(e) => !e.detail && play.stopConsuming()}>
+          <GlassButton size="sm" className={cn(FINGER, 'pointer-events-auto px-3 text-[13px]')} onPointerDown={() => play.stopConsuming()} onClick={(e) => !e.detail && play.stopConsuming()}>
             {t('weat.pack.stop')}
           </GlassButton>
         ) : (
           <div className={cn(LABEL, 'flex items-center gap-1')}>
-            <HugeiconsIcon icon={MouseRightClick03Icon} className="size-4" />
+            <Icon icon={MouseRightClick03Icon} className="size-4" />
             {t('weat.pack.stop')}
           </div>
         )}

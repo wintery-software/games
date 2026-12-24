@@ -76,7 +76,7 @@ import { SwingDoors } from './swing'
 import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
-import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
+import { BAR, GROUND, KEY, LABEL } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, pace, rest, stepEffort, strayNow, swinging } from './stats'
@@ -2433,8 +2433,8 @@ export class Play {
       this.effects.fume(at.x, c.y + 0.95, at.z, k)
     }
     if ((c.barS -= dt) > 0) {
-      c.bar ??= this.word(BAR)
-      if (!c.bar.firstChild) c.bar.append(Object.assign(document.createElement('div'), { className: 'h-full rounded-full bg-danger' }))
+      c.bar ??= this.word(HEALTH)
+      if (!c.bar.firstChild) c.bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-danger' }))
       ;(c.bar.firstChild as HTMLElement).style.width = `${(1 - lost) * 100}%`
       this.setWord(c.bar, c.x, c.y + sizeOf(c.look).h + 0.3, c.z)
     } else if (c.bar) c.bar.remove(), (c.bar = null)
@@ -2550,7 +2550,7 @@ export class Play {
   /** What is over a zombie: its level, and a bar under that. */
   private zombieBar(level: number) {
     const all = this.word('flex flex-col items-center gap-1')
-    const [word, bar] = [ZOMBIE_LEVEL, BAR].map((className) => Object.assign(document.createElement('div'), { className }))
+    const [word, bar] = [ZOMBIE_LEVEL, HEALTH].map((className) => Object.assign(document.createElement('div'), { className }))
     word.append(Object.assign(document.createElement('span'), { className: 'text-muted-foreground', textContent: t('weat.hud.level') }), `${level}`)
     bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-danger' }))
     all.append(word, bar)
@@ -4408,9 +4408,9 @@ const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--harm-edge)]'
 /** What a player says: over them, with a point to it, and no longer than four lines (all of it is in the chat). */
-const SPEECH = `z-10 w-max max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 after:absolute after:top-full after:left-1/2 after:size-2.5 after:-translate-1/2 after:rotate-45 after:border-r after:border-b after:border-foreground/10 after:bg-popover`
+const SPEECH = `z-10 w-max max-w-60 !whitespace-normal ${GROUND} pixel-tail px-3 py-1.5 text-[15px] leading-5`
 const SPEECH_TEXT = 'line-clamp-4 wrap-anywhere'
-const BUBBLE = `max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 shadow-lg w-max`
+const BUBBLE = `max-w-60 !whitespace-normal ${GROUND} px-3 py-1.5 text-[15px] leading-5 w-max`
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
 const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--word-edge)]'
 const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
@@ -4422,4 +4422,4 @@ const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [p
 const GOT = 'text-[15px] font-semibold leading-none text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
 /** A zombie's level; `data-hard`: far over the player's own. */
 const ZOMBIE_LEVEL = 'text-[12px] font-semibold leading-none tabular-nums text-foreground data-hard:text-destructive [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--popover)]'
-const BAR = `h-1.5 w-11 overflow-hidden ${MARK} ${GROUND} p-px`
+const HEALTH = `${BAR} h-1 w-10`

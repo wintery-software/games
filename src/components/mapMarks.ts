@@ -1,40 +1,46 @@
-import { DoorOpenIcon } from '@hugeicons/core-free-icons'
-
 import { colourOf } from '@/components/colours'
-import { colorOf, partsOf, pathOf } from '@/components/mapIcons'
+import { colorOf } from '@/components/mapIcons'
+import { SQUARE_PX } from '@/shared/squares'
 import type { LandmarkKind } from '@/weat/landmarks'
+import { arrowSquares, HOME, PIN, PLATE_T, SIGNS, SKULL, ZOMBIE } from '@/weat/mapSigns'
+import { inkOf, LINE, paintSquares } from '@/weat/pixels'
 import { ZONE_IDS, zoneOf } from '@/weat/zones'
 
-// What Weat's maps draw alike, of the land and of a room: the player, the zombies, and an icon on its plate.
+// What Weat's maps draw alike, of the land and of a room: the player, the zombies, and a place's sign on its plate, in
+// squares (weat/mapSigns.ts).
 
-let exit: Path2D | null = null
+type At = readonly [x: number, y: number]
 
-const ZOMBIE_R_PX = 3
-
-/** A place's icon on its plate, or the way out's. */
-export function drawBadge(g: CanvasRenderingContext2D, kind: LandmarkKind | 'exit', [x, y]: readonly [number, number], size: number) {
-  const [half, isHome] = [size / 2, kind === 'home']
-  // (The ground of all that lies over the map, and what is on it; the player's home is in the colour of what is theirs.)
-  const [ground, ink, own] = ['popover', 'foreground', 'highlight'].map(colourOf)
+/** Pictures in squares on a map that is drawn sharper than they are, `ratio` pixels of its canvas to a px: `draw` in squares, from a corner of theirs on a whole pixel. */
+function inSquares(g: CanvasRenderingContext2D, ratio: number, [left, top]: At, draw: () => void) {
   g.save()
-  g.translate(x, y)
-  g.beginPath()
-  g.roundRect(-half, -half, size, size, size / 3)
-  g.fillStyle = isHome ? own : kind === 'exit' ? colourOf('map-exit') : (colorOf(kind) ?? ground)
-  g.fill()
-  g.lineWidth = 1
-  g.strokeStyle = isHome ? ground : ink
-  if (!isHome) g.globalAlpha = 0.5
-  g.stroke()
-  g.globalAlpha = 1
-  const icon = (size * 0.68) / 24
-  g.scale(icon, icon)
-  g.translate(-12, -12)
-  g.lineJoin = g.lineCap = 'round'
-  g.lineWidth = 2
-  g.strokeStyle = isHome ? ground : ink
-  g.stroke(kind === 'exit' ? (exit ??= new Path2D(partsOf(DoorOpenIcon).join(''))) : pathOf(kind))
+  g.translate(Math.round(left * ratio) / ratio, Math.round(top * ratio) / ratio)
+  g.scale(SQUARE_PX, SQUARE_PX)
+  draw()
   g.restore()
+}
+/** A picture, its middle there; `isFoot`: its foot. */
+export function drawPicture(g: CanvasRenderingContext2D, ratio: number, rows: readonly string[], [x, y]: At, isFoot = false) {
+  const [w, h] = [rows[0].length * SQUARE_PX, rows.length * SQUARE_PX]
+  inSquares(g, ratio, [x - w / 2, isFoot ? y - h : y - h / 2], () => paintSquares(g, rows))
+}
+
+/** A sign on its plate, in squares, from their corner. */
+export function paintSign(g: CanvasRenderingContext2D, kind: LandmarkKind | 'exit', left = 0, top = 0) {
+  const side = SIGNS[kind].length + 2 * PLATE_T
+  // (Its corners cut by a square.)
+  g.fillStyle = inkOf(LINE)!
+  g.fillRect(left + 1, top, side - 2, side)
+  g.fillRect(left, top + 1, side, side - 2)
+  g.fillStyle = kind === 'exit' ? colourOf('map-exit') : (colorOf(kind) ?? inkOf('h')!)
+  g.fillRect(left + 1, top + 1, side - 2, side - 2)
+  paintSquares(g, SIGNS[kind], left + PLATE_T, top + PLATE_T)
+}
+/** A place's sign on its plate; the player's home, a picture of its own. */
+export function drawSign(g: CanvasRenderingContext2D, ratio: number, kind: LandmarkKind, at: At) {
+  if (kind === 'home') return drawPicture(g, ratio, HOME, at)
+  const half = ((SIGNS[kind].length + 2 * PLATE_T) * SQUARE_PX) / 2
+  inSquares(g, ratio, [at[0] - half, at[1] - half], () => paintSign(g, kind))
 }
 
 /** Where one zone (weat/zones.ts) ends and the next begins; `at`: where on the canvas a place is. */
@@ -54,35 +60,8 @@ export function drawZones(g: CanvasRenderingContext2D, at: (x: number, z: number
   g.restore()
 }
 
-/** The zombies, red. */
-export function drawZombies(g: CanvasRenderingContext2D, all: (readonly [number, number])[]) {
-  g.lineWidth = 1
-  g.strokeStyle = colourOf('harm-edge')
-  g.fillStyle = colourOf('danger')
-  for (const [x, y] of all) {
-    g.beginPath()
-    g.arc(x, y, ZOMBIE_R_PX, 0, Math.PI * 2)
-    g.fill()
-    g.stroke()
-  }
-}
-
-/** The player, facing as they do: `heading`, from up. */
-export function drawPlayer(g: CanvasRenderingContext2D, [x, y]: readonly [number, number], heading: number, size: number) {
-  g.save()
-  g.translate(x, y)
-  g.rotate(heading)
-  g.beginPath()
-  g.moveTo(0, -size)
-  g.lineTo(size * 0.75, size * 0.8)
-  g.lineTo(0, size * 0.42)
-  g.lineTo(-size * 0.75, size * 0.8)
-  g.closePath()
-  g.lineJoin = 'round'
-  g.lineWidth = 4
-  g.strokeStyle = colourOf('foreground')
-  g.stroke()
-  g.fillStyle = colourOf('map-player')
-  g.fill()
-  g.restore()
-}
+/** The zombies, red; where the player last fell; the place they have marked, the pin's point on it; and the player, facing as they do: `heading`, from up. */
+export const drawZombies = (g: CanvasRenderingContext2D, ratio: number, all: readonly At[]) => all.forEach((at) => drawPicture(g, ratio, ZOMBIE, at))
+export const drawSkull = (g: CanvasRenderingContext2D, ratio: number, at: At) => drawPicture(g, ratio, SKULL, at)
+export const drawPin = (g: CanvasRenderingContext2D, ratio: number, at: At) => drawPicture(g, ratio, PIN, at, true)
+export const drawPlayer = (g: CanvasRenderingContext2D, ratio: number, at: At, heading: number) => drawPicture(g, ratio, arrowSquares(heading), at)

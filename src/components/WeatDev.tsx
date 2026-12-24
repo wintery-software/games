@@ -240,7 +240,6 @@ function MapSection({ play, state, act }: { play: Play; state: State; act: (what
   const go = (to: Place) => act(() => play.ask({ do: 'go', ...to }))
   const { goTo, hears, buttons } = useMapSheet(play, canvas, {
     openScale: OPEN_SCALE,
-    arrowPx: 8,
     marks: [...state.others.map(({ x, z }) => ({ x, z, color: colourOf('map-other') })), ...(state.look ? [{ ...state.look, color: colourOf('map-look') }] : []), ...(place ? [{ ...place, color: colourOf('map-place') }] : [])],
     onTap: (to, x, y, timeMs) => {
       const was = tapped.current
