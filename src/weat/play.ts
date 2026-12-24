@@ -2,6 +2,7 @@
 // there), everyone and everything else brought smoothly to where the server says, and what a tap on the world does.
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
+import type { Point } from './aimLine'
 import { keptAside } from './aside'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
@@ -27,7 +28,6 @@ import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './fal
 import type { Gun } from './guns'
 import { QUALITY_COLORS } from './quality'
 import { BOXES } from './loot'
-import { MUZZLE_H } from './horde'
 import { changeOf, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
 import { Fingers } from './fingers'
@@ -58,7 +58,8 @@ import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
-import { effort, pace, rest, stepEffort, swinging } from './stats'
+import { carInWay, MUZZLE_H, MUZZLE_OUT, type Target, wayOfShot, wayToCar } from './shot'
+import { effort, pace, rest, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
@@ -196,6 +197,10 @@ const FACE_MAX_MS = 900
 const SHOT_S = 0.6
 const AIM_FAR = 0.7
 const RELOAD_ASK_MS = 600
+/** How far a shot may stray is shown by so many ways it may go, side by side; and as that changes, so soon (1/s). One who stands turns to where they aim this fast (1/s). */
+const STRAY_WAYS = 9
+const STRAY_K = 14
+const AIM_TURN_K = 14
 const MEANT_PX = 44
 /** With no way pointed, the nearest within so much more than the weapon's reach is struck at (m). */
 const MEANT_R = 1.6
@@ -2407,7 +2412,10 @@ export class Play {
     }
   }
 
+  /** The world was last pointed at with a mouse, not a finger. */
+  private isMouse = false
   pointerDown(id: number, x: number, y: number, isTouch: boolean) {
+    this.isMouse = !isTouch
     if (this.resting?.how === 'sleep') return void this.rouse()
     this.pointers.set(id, { x, y })
     if (this.pointers.size === 2) {
@@ -2434,6 +2442,7 @@ export class Play {
   }
   /** `buttons`: the mouse's, held. */
   pointerMove(id: number, x: number, y: number, isTouch: boolean, buttons = 0) {
+    this.isMouse = !isTouch
     if (this.click) {
       if (!isTouch) this.point(x, y)
       if (Math.hypot(x - this.click.x, y - this.click.y) <= (isTouch ? TAP_PX : CLICK_PX)) return
@@ -2607,14 +2616,73 @@ export class Play {
     const { pack, hand } = this.own
     if (!pack[hand]!.loaded) return this.reload()
     this.swungAt = now
-    const aim = this.carAt(point)
-    const facing = this.wayTo(point, g.range * AIM_FAR) ?? me.facing
+    const { facing, aim } = this.aimWithGun(point, g)
     me.facing = facing
     this.swungTo = null
     this.facedUntil = now + FACE_MS * 2
     this.sendMe()
     this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(aim && { aim }) })
     me.model?.userData.motion.shoot(SHOT_S, kickOf(g))
+  }
+  /** Where a shot goes that is fired at a point of the page (null: at the nearest). */
+  private aimWithGun(point: { x: number; y: number } | null, g: Gun): { facing: number; rise: number; aim: CarAim | null } {
+    const me = this.me!
+    const aim = this.carAt(point)
+    return aim ? { aim, ...wayToCar(me, this.cars.get(aim.car)!, aim) } : { aim, facing: this.wayTo(point, g.range * AIM_FAR) ?? me.facing, rise: 0 }
+  }
+  /** What the gun in hand is aimed at now: a point of the page, or, as the attack button would have it, the nearest (null); undefined: at nothing, for a press would not fire it. */
+  private gunPoint(g: Gun): { x: number; y: number } | null | undefined {
+    if (this.fallen || this.isFloored || this.isAway || this.wheel || this.lift || this.resting || this.bath || this.passing || this.under || this.own.heldBy || this.isCovered || this.drag || this.room?.plan.isSafe) return undefined
+    if (this.isAttacking) return null
+    if (this.press) return this.press
+    if (this.hover) return this.pointer === 'sight' ? this.hover : undefined
+    // (With no mouse: whom the button would strike, if there is anyone.)
+    return !this.isMouse && this.meant(null, g.range * AIM_FAR) ? null : undefined
+  }
+  /** How far a shot strays now to either side (rad), as it is shown. */
+  private strays = 0
+  /** Shows where a shot of the gun in hand would go; one who stands turns that way. */
+  private showAim(now: number, dt: number) {
+    const me = this.me!
+    const stack = this.own.pack[this.own.hand]
+    const g = gunAt(this.own.pack, this.own.hand)
+    const point = g ? this.gunPoint(g) : undefined
+    if (!g || point === undefined) return (this.strays = 0), this.stage.aimLine.show(null)
+    const { facing, rise } = this.aimWithGun(point, g)
+    if (point && !this.wasMoving && now >= this.facedUntil) me.facing = turnTo(me.facing, facing, 1 - Math.exp(-dt * AIM_TURN_K))
+    const strays = g.spreadDeg * strayNow(this.own, { isMoving: this.wasMoving, isRunning: this.wasRunning }) * (Math.PI / 180)
+    this.strays = this.strays ? toward(this.strays, strays, 1 - Math.exp(-dt * STRAY_K)) : strays
+
+    const cars = [...this.cars.values()].filter((c) => !c.isGone)
+    const carIn: Parameters<typeof wayOfShot>[6] = (from, x, z, up, range) => carInWay(cars, from, x, z, up, range)?.at ?? null
+    const targets = this.targets()
+    const out = MUZZLE_OUT[g.isLong ? 'long' : 'short']
+    const muzzle = (way: number, end: { x: number; z: number }) => {
+      const by = Math.min(out, Math.hypot(end.x - me.x, end.z - me.z))
+      return { x: me.x + Math.sin(way) * by, y: me.y - this.rise + MUZZLE_H, z: me.z + Math.cos(way) * by }
+    }
+    // (To either side it goes past whoever is there: they are marked, not what ends it.)
+    const ways = Array.from({ length: STRAY_WAYS }, (_, i) => facing + this.strays * ((2 * i) / (STRAY_WAYS - 1) - 1)).map((way) => ({ way, ...wayOfShot(this.grid, me, way, rise, { ...g, through: Infinity }, targets, carIn) }))
+    const shot = g.pellets === 1 ? wayOfShot(this.grid, me, facing, rise, g, targets, carIn) : null
+    const struck = new Set(shot ? shot.struck.map((s) => s.target) : ways.flatMap((w) => w.struck.slice(0, g.through).map((s) => s.target)))
+    const marks = [...struck].map(({ at, h }) => ({ at: { x: at.x, y: at.y + h * 0.65, z: at.z }, isFoe: true }))
+    if (shot && shot.struck.length < g.through) marks.push({ at: shot.end, isFoe: false })
+    // (Down, or up, to whoever stands lower or higher; and no farther than whoever stops it.)
+    const first = shot?.struck[0]?.target ?? ways[STRAY_WAYS >> 1].struck[0]?.target
+    const slope = first ? (first.at.y + first.h * 0.65 - me.y - MUZZLE_H) / Math.max(out, Math.hypot(first.at.x - me.x, first.at.z - me.z)) : rise
+    const most = shot && shot.struck.length === g.through ? Math.hypot(shot.end.x - me.x, shot.end.z - me.z) : Infinity
+    const fan = ways.map(({ way, end }): [Point, Point] => {
+      const far = Math.min(most, Math.hypot(end.x - me.x, end.z - me.z))
+      return [muzzle(way, end), { x: me.x + Math.sin(way) * far, y: me.y + MUZZLE_H + slope * far, z: me.z + Math.cos(way) * far }]
+    })
+    this.stage.aimLine.show({ line: shot && [muzzle(facing, shot.end), shot.end], fan, marks, isReady: now >= this.loadedAt && !!stack?.loaded })
+  }
+  /** Whom a shot of theirs may strike, as the server has it (game.ts): not one's own team, nor who is just up again or on their way through a door. */
+  private targets(): Target[] {
+    const zombies = [...this.zombies.values()].map((z) => ({ at: z, h: zombieOf(z.kind).h }))
+    const mates = new Set(this.team.members.map((m) => m.id))
+    const people = [...this.players.values()].filter((p) => !p.isDown && !p.proofS && !p.passing && !mates.has(p.id) && !this.carOf(p.id)).map((p) => ({ at: p, h: PLAYER_H }))
+    return [...zombies, ...people]
   }
   /** The car whose driver they have their gun on, and when that was last shown (ms). */
   private aimsAt: { car: number | null; at: number } = { car: null, at: 0 }
@@ -2675,7 +2743,7 @@ export class Play {
     if (!p) return
     const g = gearOf(n.kind) as Gun
     if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, kickOf(g))
-    const out = g.isLong ? 1.15 : 0.8
+    const out = MUZZLE_OUT[g.isLong ? 'long' : 'short']
     this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
@@ -3130,6 +3198,7 @@ export class Play {
     }
     if (this.isAttacking) this.wield(now, null, false)
     this.keepUsing(now)
+    this.showAim(now, dt)
     const point = this.press ?? this.hover
     if (this.tapped && now > this.tapped.until && !this.errand) this.tapped = null
     this.stage.frame(isStill || !RULES.isBuildable ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })

@@ -16,7 +16,7 @@ import { carry } from './carry'
 import { Chat } from './chat'
 import { cityOf } from './cities'
 import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
-import { ON_PLAYERS, STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
+import { ON_PLAYERS, type GunKind } from './guns'
 import { powerBounds } from './affixes'
 import { Folk, packOf, type One } from './folk'
 import { type CodexEntry, meet, metBy } from './codex'
@@ -26,7 +26,7 @@ import { newStore, type HomeKept } from './home'
 import { CAR_PART, HOLD_UP_R, inCar, outOfCar, sizeOf } from './cars'
 import { SEAT } from './carHarm'
 import { burnt, DRIVE_V, FILL_S, FILL_V, isAtPumps } from './driving'
-import { Horde, isZombieKind, MUZZLE_H, type Prey } from './horde'
+import { Horde, isZombieKind, type Prey } from './horde'
 import { GUARDS_MOST, Indoors, type InRoom, type KeptIn, type Passing } from './indoors'
 import { SITE_ACTS } from './siteActs'
 import { Traffic, type Car } from './traffic'
@@ -44,7 +44,8 @@ import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, p
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { survivorsLand } from './shut'
 import { addStamina, canRun, type Gait, isRested, rested, resumed, sitOn, sleepOn, spend, type Stamina, strain } from './stamina'
-import { effort, guard, healthMost, loadOf, melee, might, reloading, rest, stepEffort, straying, swinging } from './stats'
+import { effort, guard, healthMost, loadOf, melee, might, reloading, rest, stepEffort, strayNow, swinging } from './stats'
+import { wayToCar } from './shot'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { type Team, Teams } from './teams'
@@ -1091,10 +1092,9 @@ export class World {
     stack.loaded--
     // (At a place of a car, wherever that is by now.)
     const car = aim && isFiniteAll(aim.along, aim.across, aim.high) && !p.inside ? this.traffic.all.get(aim.car) : undefined
-    const at = car && inCar(car, Math.max(-3, Math.min(3, aim!.along)), Math.max(-1, Math.min(1, aim!.across)))
-    if (at) facing = Math.atan2(at.x - p.x, at.z - p.z)
-    const rise = at ? (car!.y + Math.max(0.1, Math.min(2, aim!.high)) - p.y - MUZZLE_H) / Math.max(1, Math.hypot(at.x - p.x, at.z - p.z)) : 0
-    const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value }, (p.isRunning ? STRAY_RUN : p.isMoving ? STRAY_WALK : 1) * straying(p).value, rise)
+    const way = car ? wayToCar(p, car, aim!) : { facing, rise: 0 }
+    facing = way.facing
+    const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value }, strayNow(p, p), way.rise)
     this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]) })
     if (stack.left === undefined || --stack.left > 0) return this.ownNew(p)
     p.pack[p.hand] = null

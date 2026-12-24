@@ -7,7 +7,7 @@ import type { Here } from './game'
 import { addTo, gunAt, countOf, newStack, weaponAt, PACK_SLOTS, type GearKind, type Pack } from './gear'
 import type { Gun } from './guns'
 import { HEIGHT, type Grid } from './grid'
-import { isOpen } from './horde'
+import { isOpen } from './shot'
 import { PLAYER_H, PLAYER_R, RUN_K, WALK_V, walk, type Walker } from './walk'
 import { pick } from './zombies'
 

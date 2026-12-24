@@ -9,6 +9,7 @@
 // A page whose protocol (`protocol`, src/config/protocol.ts) is no longer the server's is let in nowhere: it refreshes at once.
 
 import { PROTOCOL } from '@/config/protocol'
+import { leavingPage } from '@/shared/keepPage'
 
 /** How often it is asked for while the page is looked at, and, coming back to the page, no sooner than so long after the last time (ms). */
 const CHECK_EVERY_MS = 5 * 60_000
@@ -129,6 +130,7 @@ export async function refresh({ to, leave }: Going = {}) {
     sessionStorage.setItem(KEPT, JSON.stringify({ version: newer?.version ?? '', at: Date.now() }))
   } catch {}
   await Promise.all([leave?.(), Promise.race([clearOld().catch(() => {}), new Promise((r) => setTimeout(r, CLEAR_MOST_MS))])])
+  leavingPage()
   if (to) location.assign(to)
   else location.reload()
 }
