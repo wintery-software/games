@@ -3608,12 +3608,13 @@ export class Play {
   }
   /** A swing begun, seen and heard. */
   private swept(p: { x: number; y: number; z: number }, model: PersonModel | null, held: GearKind | null, facing: number) {
-    const w = weaponAt([held && { kind: held, n: 1 }], 0)
+    // (What another's has besides is not told: it is seen to go as far as a plain one.)
+    const w = p === this.me ? weaponAt(this.own.pack, this.own.hand) : weaponAt([held && { kind: held, n: 1 }], 0)
     this.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
     if (isBlade(held)) this.sound('swing-blade', p.x, p.y, p.z)
     else if (isFists(held)) this.sound('swing-fist', p.x, p.y, p.z)
     else this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
-    model?.userData.motion.swing(swingingOf(held), w.kg, facing)
+    model?.userData.motion.swing(swingingOf(held), w.kg, facing, w.hands === 2)
   }
 
   private use(a: Aim, hand: Item, isFirst: boolean) {
