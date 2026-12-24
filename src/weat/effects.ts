@@ -11,9 +11,11 @@ const PUFFS = 220
 const LIGHTS = 2
 const G = 14
 const WOUND = ['#e5383b', '#b3202a', '#f26b6b']
-/** A robot's blood is old; and what is in the ones that spray and burst. */
-const GORE = ['#6e1c1a', '#4f1a18', '#7a4a3a']
-const BILE = ['#a9cf4a', '#7f9f36', '#c9d95a']
+/** What a sprayer sprays, in how many drops at once, and the mist of it; and what is left of a battery. */
+const CHEMICAL = ['#a6d63c', '#7f9f36', '#c9d95a']
+const MIST = '#a9b878'
+const DROPS = 5
+const CELLS = ['#aeb5b8', '#2a2826', '#eceff0', '#5a4c42']
 const PANE = ['#a9c3cc', '#7f9aa3', '#dbe8ec']
 /** How long the sweep of a weapon is seen (s). */
 const SWEEP_S = 0.2
@@ -40,8 +42,8 @@ export class Effects {
   private shells: Shell[] = []
   private shellGeometry = new T.IcosahedronGeometry(0.16, 1)
   private shellMaterial = new T.MeshLambertMaterial({ color: '#2b2f36' })
-  private sprayGeometry = new T.IcosahedronGeometry(0.13, 0)
-  private sprayMaterial = new T.MeshLambertMaterial({ color: BILE[0], emissive: BILE[1], emissiveIntensity: 0.5 })
+  private sprayGeometry = new T.IcosahedronGeometry(0.11, 0)
+  private sprayMaterial = new T.MeshLambertMaterial({ color: CHEMICAL[0], emissive: CHEMICAL[1], emissiveIntensity: 0.5 })
   private sweeps = Array.from({ length: SWEEPS }, () => ({ mesh: new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(9, 3)), new T.MeshBasicMaterial({ color: '#f4f8fb', transparent: true, side: T.DoubleSide, depthWrite: false })), age: SWEEP_S }))
   private traces = Array.from({ length: TRACES }, () => ({ mesh: new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: '#ffe9ae', transparent: true, depthWrite: false })), age: TRACE_S }))
   private nextTrace = 0
@@ -80,25 +82,44 @@ export class Effects {
   wound(x: number, y: number, z: number, damage: number) {
     for (let i = 0; i < 5 + damage * 0.22; i++) this.chip(WOUND[i % 3], x + (Math.random() - 0.5) * 0.3, y + 0.5 + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.3, 2.2, y)
   }
-  /** A robot struck; and one that is dead. */
-  gore(x: number, y: number, z: number, damage: number) {
-    for (let i = 0; i < 4 + damage * 0.2; i++) this.chip(GORE[i % 3], x + (Math.random() - 0.5) * 0.3, y + Math.random() * 0.4, z + (Math.random() - 0.5) * 0.3, 2.2, y - 0.9)
+  /** A robot struck: chips off its shell, in its colours, and sparks. */
+  dent(x: number, y: number, z: number, damage: number, shell: readonly string[]) {
+    for (let i = 0; i < 2 + damage * 0.14; i++) this.chip(shell[i % shell.length], x + (Math.random() - 0.5) * 0.3, y + (Math.random() - 0.3) * 0.3, z + (Math.random() - 0.5) * 0.3, 2.2, y - 0.9)
+    this.sparks(x, y, z, damage)
   }
-  /** One that was swollen, burst: what was in it, all about, and a foul mist. */
+  /** One done for: what comes loose of it, sparks, and a breath of smoke; `h`: how tall it is, standing on `y`. */
+  wreck(x: number, y: number, z: number, h: number, shell: readonly string[]) {
+    for (let i = 0; i < 6 + h * 6; i++) this.chip(shell[i % shell.length], x + (Math.random() - 0.5) * 0.4, y + h * (0.3 + Math.random() * 0.5), z + (Math.random() - 0.5) * 0.4, 2.6, y)
+    this.sparks(x, y + h * 0.6, z, 90)
+    for (let i = 0; i < 3; i++) this.fume(x, y + h * 0.6, z, 0.5, 0.6)
+  }
+  /** A charger's batteries gone up: a burst of white fire, one cell after another about it, and the thick pale smoke they give. */
   burst(x: number, y: number, z: number, r: number) {
-    for (let i = 0; i < 80; i++) this.chip(i % 4 ? BILE[i % 3] : GORE[i % 3], x, y + 0.9, z, r * 2.1, y)
-    for (let i = 0; i < 26; i++) this.puff(false, x, y + 0.8, z, r * 1.7, 0.28 + Math.random() * 0.3, 0.9 + Math.random() * 0.8, '#8fa348')
+    for (let i = 0; i < r * 14; i++) this.puff(true, x, y + 0.7, z, r * 3, 0.2 + Math.random() * r * 0.14, 0.24 + Math.random() * 0.28)
+    for (let i = 0; i < 5; i++) {
+      const a = Math.random() * Math.PI * 2
+      const far = r * (0.25 + Math.random() * 0.45)
+      for (let k = 0; k < 4; k++) this.puff(true, x + Math.cos(a) * far, y + 0.2, z + Math.sin(a) * far, 1.6, 0.14 + Math.random() * 0.12, 0.4 + Math.random() * 0.4, undefined, 0.12 + i * 0.09)
+    }
+    for (let i = 0; i < r * 11; i++) this.puff(false, x, y + 0.6, z, r * 1.7, 0.3 + Math.random() * 0.34, 1.1 + Math.random() * 1.1, i % 3 ? '#d9d7d0' : '#8e8b86')
+    for (let i = 0; i < r * 16; i++) this.chip(CELLS[i % CELLS.length], x, y + 0.8, z, r * 2, y)
+    this.flash(x, y + 1, z, 42 * r)
   }
-  /** Bile spat from there to here. */
+  /** What a sprayer sprays, from there to here: a stream of drops, one behind another. */
   spray(from: number[], to: number[], s: number) {
-    const mesh = new T.Mesh(this.sprayGeometry, this.sprayMaterial)
-    mesh.castShadow = true
-    this.group.add(mesh)
-    this.shells.push({ from, to, s, age: 0, mesh, lift: 0.35 + s * 0.8 })
+    for (let i = 0; i < DROPS; i++) {
+      const mesh = new T.Mesh(this.sprayGeometry, this.sprayMaterial)
+      mesh.castShadow = true
+      mesh.scale.setScalar(1 - i * 0.11)
+      this.group.add(mesh)
+      const off = () => (i ? (Math.random() - 0.5) * 0.45 : 0)
+      this.shells.push({ from, to: [to[0] + off(), to[1], to[2] + off()], s, age: -i * 0.035, mesh, lift: 0.2 + s * 0.6 })
+    }
+    for (let i = 0; i < 5; i++) this.puff(false, from[0], from[1], from[2], 0.9, 0.09, 0.45, MIST)
   }
   private splash(x: number, y: number, z: number) {
-    for (let i = 0; i < 14; i++) this.chip(BILE[i % 3], x, y + 0.1, z, 1.7, y)
-    for (let i = 0; i < 4; i++) this.puff(false, x, y + 0.1, z, 0.8, 0.16, 0.7, '#8fa348')
+    for (let i = 0; i < 4; i++) this.chip(CHEMICAL[i % 3], x, y + 0.1, z, 1.5, y)
+    for (let i = 0; i < 2; i++) this.puff(false, x, y + 0.1, z, 0.8, 0.16, 0.7, MIST)
   }
   /** What a weapon's swing covers, seen for a moment: `facing`, so far, so wide (rad). */
   sweep(x: number, y: number, z: number, facing: number, reach: number, arc: number) {
@@ -126,9 +147,9 @@ export class Effects {
     for (let i = 0; i < 26; i++) this.chip(PANE[i % 3], x + (Math.random() - 0.5) * 0.7, y + (Math.random() - 0.5) * 0.3, z + (Math.random() - 0.5) * 0.7, 1.5, y - 1)
   }
   /** Smoke from under a hood: thicker and darker, `k` (0 to 1). */
-  fume(x: number, y: number, z: number, k: number) {
+  fume(x: number, y: number, z: number, k: number, size = 1) {
     const g = 0.42 - 0.34 * k
-    this.puff(false, x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5, 0.5, 0.14 + 0.16 * k + Math.random() * 0.1, 1 + Math.random() * 0.8, `#${this.color.setRGB(g, g, g).getHexString()}`)
+    this.puff(false, x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5, 0.5, size * (0.14 + 0.16 * k + Math.random() * 0.1), 1 + Math.random() * 0.8, `#${this.color.setRGB(g, g, g).getHexString()}`)
   }
   /** A gun fired: fire at its muzzle, with its light, and a streak to where each pellet ends, and dust there. */
   shot(from: [number, number, number], ends: [number, number, number][]) {
@@ -145,9 +166,13 @@ export class Effects {
     }
     for (let i = 0; i < 4; i++) this.puff(true, ...from, 0.8, 0.13 + Math.random() * 0.08, 0.09)
     for (let i = 0; i < 3; i++) this.puff(false, ...from, 0.6, 0.09, 0.55)
-    const l = this.lights.reduce((p, q) => (p.intensity < q.intensity ? p : q))
-    l.position.set(...from)
-    l.intensity = 26
+    this.flash(...from, 26)
+  }
+  /** Light for a moment, from there. */
+  private flash(x: number, y: number, z: number, intensity: number) {
+    const l = this.lights.reduce((a, b) => (a.intensity < b.intensity ? a : b))
+    l.position.set(x, y, z)
+    l.intensity = intensity
   }
   /** The blow someone falls by. */
   fall(x: number, y: number, z: number) {
@@ -167,7 +192,7 @@ export class Effects {
     this.shot([x, y, z], [[x, y, z + 1]])
     this.spray([x, y, z], [x, y, z], 1)
     this.shell([x, y, z], [x, y, z], 1)
-    this.chip(GORE[0], x, y, z, 1, y)
+    this.chip(CELLS[0], x, y, z, 1, y)
     for (const p of this.puffs) if (p) p.age = Math.max(0, p.age)
     this.pack()
   }
@@ -189,23 +214,21 @@ export class Effects {
     const v = force * (0.3 + Math.random() * 0.8)
     this.bits[i] = { x, y, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: force * (0.6 + Math.random()), size: 0.06 + Math.random() * 0.13, age: 0, life: 0.7 + Math.random() * 0.7, floor, spin: Math.random() * 12, color: new T.Color(color) }
   }
-  private puff(isFire: boolean, x: number, y: number, z: number, v: number, size: number, life: number, color?: string) {
+  private puff(isFire: boolean, x: number, y: number, z: number, v: number, size: number, life: number, color?: string, lateS = 0) {
     const i = this.nextPuff
     this.nextPuff = (i + 1) % PUFFS
     const a = Math.random() * Math.PI * 2
     const up = Math.random()
     const k = v * Math.sqrt(1 - up * up) * (0.4 + Math.random() * 0.6)
     const g = 0.3 + Math.random() * 0.25
-    this.puffs[i] = { x, y, z, vx: Math.cos(a) * k, vz: Math.sin(a) * k, vy: v * up * 0.9 + 0.4, size, age: isFire ? 0 : -0.08 - Math.random() * 0.15, life, floor: y - 0.6, spin: Math.random() * 3, isFire, color: color ? new T.Color(color) : new T.Color(g, g * 0.94, g * 0.88) }
+    this.puffs[i] = { x, y, z, vx: Math.cos(a) * k, vz: Math.sin(a) * k, vy: v * up * 0.9 + 0.4, size, age: -lateS - (isFire ? 0 : 0.08 + Math.random() * 0.15), life, floor: y - 0.6, spin: Math.random() * 3, isFire, color: color ? new T.Color(color) : new T.Color(g, g * 0.94, g * 0.88) }
   }
 
   blast(x: number, y: number, z: number, r: number) {
     for (let i = 0; i < r * 12; i++) this.puff(true, x, y, z, r * 3.4, 0.24 + Math.random() * r * 0.2, 0.28 + Math.random() * 0.3)
     for (let i = 0; i < r * 11; i++) this.puff(false, x, y, z, r * 2.3, 0.3 + Math.random() * r * 0.2, 1 + Math.random() * 1.3)
     for (let i = 0; i < r * 26; i++) this.chip(['#5a4838', '#8a6442', '#3b312b', '#8d867e'][i % 4], x, y + 0.2, z, r * 3.1, y - 0.6)
-    const l = this.lights.reduce((a, b) => (a.intensity < b.intensity ? a : b))
-    l.position.set(x, y + 1, z)
-    l.intensity = 60 * r
+    this.flash(x, y + 1, z, 60 * r)
   }
   shell(from: number[], to: number[], s: number) {
     const mesh = new T.Mesh(this.shellGeometry, this.shellMaterial)
@@ -262,7 +285,7 @@ export class Effects {
     this.pack()
     for (const s of [...this.shells]) {
       s.age += dt
-      const k = Math.min(1, s.age / s.s)
+      const k = Math.max(0, Math.min(1, s.age / s.s))
       const at = s.from.map((v, i) => v + (s.to[i] - v) * k)
       s.mesh.position.set(at[0], at[1] + 4 * k * (1 - k) * s.lift, at[2])
       if (k < 1) continue

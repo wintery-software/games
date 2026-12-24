@@ -11,8 +11,10 @@ export const DRIVER_HEALTH = 100
 export const PANES = ['front', 'back', 'left', 'right'] as const
 /** In fours: the front left, the front right, the back left, the back right. */
 export const TYRES = 4
-/** At the wheel; dead at it; gone from it; or a player is at it. */
-export type Driver = 'in' | 'dead' | 'out' | 'player'
+/** At the wheel; dead at it; gone from it; a player is at it; or no one is, and it drives itself (driverless.ts). */
+export type Driver = 'in' | 'dead' | 'out' | 'player' | 'machine'
+/** Whether it is driven by someone of the city, or by itself. */
+export const isDriven = ({ driver }: { driver: Driver }) => driver === 'in' || driver === 'machine'
 /** `flat`, `glass` and `cracked`: which tyres are, and which windows are broken, or cracked and soon to break, a bit each (as TYRES and PANES go); `burnS`: alight, it blows up in so long (s; 0: it is not); `isWreck`: it has. */
 export type CarHarm = { health: number; flat: number; glass: number; cracked?: number; driver: Driver; burnS: number; isWreck: boolean; /** The player at its wheel, and how they look. */ who?: string; gender?: Gender }
 export const unharmed = (): CarHarm => ({ health: CAR_HEALTH, flat: 0, glass: 0, driver: 'in', burnS: 0, isWreck: false })

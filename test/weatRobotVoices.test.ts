@@ -18,50 +18,66 @@ function heard(kind: RobotKind, { n = 1, s = 60, v = 0, isAfter = (_t: number) =
   return { all, voices, of: (name: RobotSound) => all.filter((h) => h.name === name) }
 }
 
+const AT = { id: 1, kind: 'humanoid', x: 0, y: 0, z: 0 } as const
+
 describe('robots', () => {
-  test('groan now and then as they wander, and never all at once', () => {
-    const alone = heard('humanoid', { s: 120 }).of('robot-groan')
+  test('are heard to turn their joints now and then as they wander, and never all at once', () => {
+    const alone = heard('humanoid', { s: 120 }).of('robot-idle')
     expect(alone.length).toBeGreaterThanOrEqual(5)
     expect(alone.length).toBeLessThanOrEqual(14)
-    const crowd = heard('humanoid', { n: 30, s: 120 }).of('robot-groan')
+    const crowd = heard('humanoid', { n: 30, s: 120 }).of('robot-idle')
     for (const [i, h] of crowd.entries()) if (i) expect(h.at - crowd[i - 1].at).toBeGreaterThan(2.9)
   })
-  test('growl once as they come after someone, and again only after a calm', () => {
+  test('start once as they come after someone, and again only after a calm', () => {
     expect(heard('humanoid', { isAfter: (t) => t > 5 && Math.floor(t * 2) % 5 !== 0 }).of('robot-alert')).toHaveLength(1)
     expect(heard('humanoid', { isAfter: (t) => (t > 5 && t < 10) || t > 30 }).of('robot-alert')).toHaveLength(2)
   })
-  test('snarl while they run one down, if they are runners; no other does', () => {
+  test('are heard to run if they are hounds, and only as they run', () => {
     const { of } = heard('hound', { v: 3.9, isAfter: () => true })
-    expect(of('robot-snarl').length).toBeGreaterThanOrEqual(7)
-    expect(of('robot-snarl').length).toBeLessThanOrEqual(14)
-    expect(of('robot-alert')).toHaveLength(0)
-    expect(heard('humanoid', { v: 1.3, isAfter: () => true }).of('robot-snarl')).toHaveLength(0)
+    expect(of('robot-run').length).toBeGreaterThanOrEqual(24)
+    expect(of('robot-run').length).toBeLessThanOrEqual(28)
+    expect(heard('hound', { v: 0.8 }).of('robot-run')).toHaveLength(0)
+    expect(heard('humanoid', { v: 1.3, isAfter: () => true }).of('robot-run')).toHaveLength(0)
   })
-  test('are heard to step if they are brutes and to drag themselves if they crawl, only as they move', () => {
-    expect(heard('demolisher', { v: 1, s: 10 }).of('robot-brute-step').length).toBeGreaterThan(4)
-    expect(heard('demolisher', { s: 10 }).of('robot-brute-step')).toHaveLength(0)
-    expect(heard('courier', { v: 0.8, s: 14 }).of('robot-drag')).toHaveLength(10)
-    expect(heard('courier', { s: 14 }).of('robot-drag')).toHaveLength(0)
+  test('are heard on their tracks and on their wheels only as they move, and on their rotors always', () => {
+    expect(heard('demolisher', { v: 1, s: 10 }).of('robot-tracks').length).toBeGreaterThan(4)
+    expect(heard('demolisher', { s: 10 }).of('robot-tracks')).toHaveLength(0)
+    expect(heard('courier', { v: 0.8, s: 14 }).of('robot-roll').length).toBeGreaterThan(9)
+    expect(heard('courier', { s: 14 }).of('robot-roll')).toHaveLength(0)
+    expect(heard('sprayer', { s: 14 }).of('robot-rotor').length).toBeGreaterThan(6)
   })
   test('striking all at once are heard one at a time', () => {
     const { of, voices } = heard('humanoid', { s: 0.1 })
-    for (let i = 0; i < 5; i++) voices.blow('strike', { x: 0, y: 0, z: 0 })
+    for (let i = 0; i < 5; i++) voices.blow('strike', AT, 0.45)
     voices.pass(2, EAR)
-    voices.blow('strike', { x: 0, y: 0, z: 0 })
-    voices.blow('call', { x: 0, y: 0, z: 0 })
+    voices.blow('strike', AT, 0.45)
+    voices.blow('call', { ...AT, kind: 'patrol' }, 0.8)
     expect(of('robot-attack')).toHaveLength(2)
-    expect(of('robot-call')).toHaveLength(1)
+    expect(of('robot-siren')).toHaveLength(1)
+  })
+  test('with a breaker are heard as it lands, and not if they are stopped before', () => {
+    const { of, voices } = heard('demolisher', { s: 0.1 })
+    voices.blow('strike', { ...AT, kind: 'demolisher' }, 0.45)
+    voices.pass(0.4, EAR)
+    expect(of('robot-hammer')).toHaveLength(0)
+    voices.pass(0.1, EAR)
+    expect(of('robot-hammer')).toHaveLength(1)
+    voices.pass(2, EAR)
+    voices.blow('strike', { ...AT, kind: 'demolisher' }, 0.45)
+    voices.stops(1)
+    voices.pass(1, EAR)
+    expect(of('robot-hammer')).toHaveLength(1)
   })
   test('out of earshot take no turn of one that is near', () => {
     const { of, voices } = heard('humanoid', { s: 0.1 })
-    voices.blow('strike', { x: 30, y: 0, z: 0 })
+    voices.blow('strike', { ...AT, x: 30 }, 0.45)
     expect(of('robot-attack')).toHaveLength(0)
-    voices.blow('strike', { x: 2, y: 0, z: 0 })
+    voices.blow('strike', { ...AT, x: 2 }, 0.45)
     expect(of('robot-attack')).toHaveLength(1)
   })
   test('hurt over and over, are not heard each time', () => {
     const { of, voices } = heard('humanoid', { s: 0.1 })
-    for (let i = 0; i < 5; i++) voices.hurt({ id: 1, x: 0, y: 0, z: 0 })
+    for (let i = 0; i < 5; i++) voices.hurt(AT)
     expect(of('robot-hurt')).toHaveLength(1)
   })
 })

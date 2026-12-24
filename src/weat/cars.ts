@@ -7,8 +7,9 @@ import { SEAT, type CarHarm } from './carHarm'
 export type CarSize = { w: number; l: number; h: number; hood: number; from: number; to: number }
 const LOW: CarSize = { w: 1.8, l: 4.6, h: 1.44, hood: 0.88, from: -1.65, to: 0.95 }
 const TALL: CarSize = { w: 1.86, l: 4.7, h: 1.72, hood: 0.88, from: -2.2, to: 0.95 }
-export const isTallCar = (look: number) => look % BODIES >= 12
-export const sizeOf = (look: number) => (isTallCar(look) ? TALL : LOW)
+const DRIVERLESS: CarSize = { w: 1.86, l: 4.5, h: 1.58, hood: 1, from: -2.05, to: 1.2 }
+export const isTallCar = (look: number) => !isTaxi(look) && look % BODIES >= 12
+export const sizeOf = (look: number) => (isTaxi(look) ? DRIVERLESS : isTallCar(look) ? TALL : LOW)
 /** Those of the largest. */
 export const CAR_W = TALL.w
 export const CAR_L = TALL.l
@@ -17,13 +18,16 @@ export const AXLE = 1.4
 /** The bodies there are (model.ts `car`), and what is tied to a roof (0: nothing). */
 export const BODIES = 16
 export const LOADS = 4
+/** The taxi that drove itself, and now is one of the machines (driverless.ts): a look of its own, after all of those. */
+export const TAXI = BODIES * LOADS
+export const isTaxi = (look: number) => look === TAXI
 /** Where a car was made, each with a horn of its own (sound.ts): by its body, so that one that looks the same sounds the same. As many of each as on the streets here. */
 export const MAKES = ['japanese', 'american', 'german', 'korean'] as const
 export type Make = (typeof MAKES)[number]
 const MAKE_OF: Make[] = ['japanese', 'american', 'japanese', 'german', 'korean', 'japanese', 'american', 'german', 'japanese', 'korean', 'japanese', 'german', 'american', 'japanese', 'american', 'japanese']
-export const makeOf = (look: number) => MAKE_OF[look % BODIES]
+export const makeOf = (look: number): Make => (isTaxi(look) ? 'american' : MAKE_OF[look % BODIES])
 /** Those that go by electricity: no engine is heard of them. */
-export const isElectric = (look: number) => look % BODIES === 6
+export const isElectric = (look: number) => isTaxi(look) || look % BODIES === 6
 
 /** Someone under a car lies so far behind its middle, once dragged there, and that soon (1/s). */
 export const DRAG_AT = -1.85
