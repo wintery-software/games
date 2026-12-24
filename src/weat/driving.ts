@@ -2,7 +2,7 @@
 // this, frame by frame; the server checks where it says it is, and does the rest (game.ts).
 
 import { CAR_HEALTH, type CarHarm } from './carHarm'
-import { AXLE, outOfCar, sizeOf, type CarInfo } from './cars'
+import { AXLE, deepIn, sizeOf, type CarInfo } from './cars'
 import { HEIGHT, isInside, type Grid } from './grid'
 import { numbers } from './numbers'
 
@@ -83,16 +83,11 @@ function blockedAt(c: Driven, [front, back]: Floors, look: number, grid: Grid) {
   }
   return n
 }
-/** The first of the other cars it is in, there. */
-function carIn(c: Driven, look: number, others: Iterable<CarInfo>) {
-  const { l, w } = sizeOf(look)
-  const [sin, cos] = [Math.sin(c.facing), Math.cos(c.facing)]
+/** The first of the other cars it would be deeper in there than where it is. */
+const carIn = (next: Driven, now: Driven, look: number, others: Iterable<CarInfo>) => {
   for (const o of others) {
-    if (Math.abs(o.x - c.x) > 6 || Math.abs(o.z - c.z) > 6 || Math.abs(o.y - c.y) > 1.5) continue
-    for (const along of [l / 2, 0, -l / 2]) for (const across of [-w / 2, 0, w / 2]) {
-      const p = { x: c.x + sin * along + cos * across, y: o.y, z: c.z + cos * along - sin * across }
-      if (outOfCar(p, 0, 1, o)) return o
-    }
+    const { deep } = deepIn({ ...next, look }, o)
+    if (deep && deep > deepIn({ ...now, look }, o).deep) return o
   }
   return null
 }
@@ -139,11 +134,11 @@ export function drive(c: Driven, look: number, wheel: Wheel, power: number, dt: 
     const next = { ...c, facing: c.facing + (s * Math.tan(c.steer)) / (AXLE * 2) }
     next.x += Math.sin(next.facing) * s
     next.z += Math.cos(next.facing) * s
-    const o = carIn(next, look, others)
+    const o = carIn(next, c, look, others)
     next.floors = floorsAt(next, c.floors!, grid)
     const n = blockedAt(next, next.floors, look, grid)
     // (Out of what it is in already, it may go; no farther into it.)
-    const isShut = (o && !carIn(c, look, [o])) || n > was
+    const isShut = o || n > was
     if (isShut) {
       hit = { v: Math.abs(c.v), car: o?.id ?? null }
       c.v *= -BOUNCE
