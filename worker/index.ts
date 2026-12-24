@@ -11,7 +11,7 @@
 // waits are at /api/weat/tips (worker/weatTips.ts), their translations at
 // /api/weat/translation (worker/weatTranslator.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), what
 // all costs there at /api/weat/economy (worker/weatEconomy.ts), how that follows real prices at /api/weat/market
-// (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), and the luck there is in its world at /api/weat/luck (worker/weatLuck.ts).
+// (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), what is to be made anew by hand at /api/weat/assets (worker/weatAssets.ts), and the luck there is in its world at /api/weat/luck (worker/weatLuck.ts).
 //
 // The player is the one signed in (the cookie).
 //
@@ -32,6 +32,7 @@ import { handleReports } from './reports'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
 import { WeatArea } from './weat'
+import { handleWeatAssets } from './weatAssets'
 import { handleWeatEconomy } from './weatEconomy'
 import { handleWeatGuns } from './weatGuns'
 import { handleWeatLuck, type LuckArea } from './weatLuck'
@@ -83,8 +84,8 @@ export default {
     // What a script gives a player in Weat: by its key, signed in as no one (weatGifts.ts).
     const gifts = await handleWeatGifts(request, env)
     if (gifts) return gifts
-    // What all costs in Weat, changed by a script that acts as `system` (weatEconomy.ts, weatMarket.ts).
-    const automatic = (await isSystem(request, env)) && ((await handleWeatEconomy(request, env, SYSTEM_ID)) ?? (await handleWeatMarket(request, env, SYSTEM_ID)))
+    // What all costs in Weat, changed by a script that acts as `system` (weatEconomy.ts, weatMarket.ts); and what the maker of assets asks (weatAssets.ts).
+    const automatic = (await isSystem(request, env)) && ((await handleWeatEconomy(request, env, SYSTEM_ID)) ?? (await handleWeatMarket(request, env, SYSTEM_ID)) ?? (await handleWeatAssets(request, env, SYSTEM_ID)))
     if (automatic) return automatic
     // Everything here is for players signed in.
     const user = await userOf(request, env)
@@ -138,6 +139,9 @@ export default {
     // Its shops: what they are called, have and have traded (weatShops.ts).
     const shops = await handleWeatShops(request, env, user)
     if (shops) return shops
+    // What of it is to be made anew by hand (weatAssets.ts).
+    const assets = await handleWeatAssets(request, env, user)
+    if (assets) return assets
     // The luck there is in its world (weatLuck.ts).
     const luck = await handleWeatLuck(request, env, user, (name) => env.WEAT_AREAS.getByName(name) as unknown as LuckArea)
     if (luck) return luck

@@ -13,6 +13,7 @@ export const TASKS = {
   shop: '管理商家',
   market: '跟随物价',
   gift: '赠送物品',
+  asset: '素材任务',
 } as const
 export type Task = keyof typeof TASKS
 
