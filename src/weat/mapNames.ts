@@ -52,8 +52,20 @@ function isOver(a: Box, b: Box) {
   return true
 }
 
+/** What there is room for: `isFree`: nothing `taken` lies there; `isSeen`: nor anything of `overs`. */
+export function roomUnder(overs: readonly Over[] = []) {
+  const taken: Box[] = []
+  const hidden = overs.map(({ x, y, r }): Box => ({ x, y, w: r, h: r, turn: 0 }))
+  return {
+    taken,
+    isFree: (box: Box) => !taken.some((o) => isOver(box, o)),
+    isSeen: (box: Box) => !hidden.some((o) => isOver(box, o)),
+  }
+}
+export type Room = ReturnType<typeof roomUnder>
+
 /** On one line, or on two about as long. */
-function linesOf(name: string, { widthOf, namePx }: Writing) {
+export function linesOf(name: string, { widthOf, namePx }: Writing) {
   const words = name.split(' ')
   if (words.length < 2 || widthOf(name) <= LINE_MAX * namePx) return [name]
   const both = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')])
@@ -80,12 +92,15 @@ const EVERYWHERE: Sight = { x: 0, y: 0, w: Infinity, h: Infinity }
 /** Something drawn over the map, that hides what is written under it: its middle, and half its size (px). */
 export type Over = { x: number; y: number; r: number }
 
-/** The streets, each with the circle it lies in (m). */
-const STREETS_IN = STREETS.map((s) => {
+type Street = { name: string; at: readonly number[] }
+/** Streets, each with the circle it lies in (m). */
+export const circled = <S extends Street>(streets: readonly S[]) => streets.map((s) => {
   const [xs, zs] = [0, 1].map((k) => s.at.filter((_, i) => i % 2 === k))
   const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
   return { ...s, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2 }
 })
+export type Circled = ReturnType<typeof circled>[number]
+const STREETS_IN = circled(STREETS)
 /** Names are laid out for what is in sight and so much more to every side, anew once that has moved so far (px). */
 const SIGHT_STEP_PX = 512
 /** What is to be laid out of the map for a view of it so large, with (x, z) in its middle. */
@@ -94,15 +109,49 @@ export function sightOf(x: number, z: number, scale: number, turn: number, w: nu
   return { x: mx, y: my, w: w / 2 + SIGHT_STEP_PX, h: h / 2 + SIGHT_STEP_PX }
 }
 
+/** Streets' names along their lines, where there is `room` for them, the longest first. */
+export function namesAlong(of: readonly Circled[], scale: number, turn: number, { widthOf, namePx }: Pick<Writing, 'widthOf' | 'namePx'>, sight: Sight, { taken, isFree, isSeen }: Room): StreetName[] {
+  const streets: StreetName[] = []
+  // (Twice as far apart, or half, and never in between: so the names stay where they are as the map grows.)
+  const step = 2 ** Math.round(Math.log2(AGAIN_PX / scale)) * scale
+  const isInSight = (x: number, y: number, r = 0) => Math.abs(x - sight.x) <= sight.w + r && Math.abs(y - sight.y) <= sight.h + r
+  const lines = of.filter((s) => isInSight(...toMap(s.x * scale, s.z * scale, turn), s.r * scale)).map(({ name, at }) => {
+    const points: [number, number][] = []
+    for (let i = 0; i < at.length; i += 2) points.push(toMap(at[i] * scale, at[i + 1] * scale, turn))
+    return { name, ...walker(points) }
+  }).sort((a, b) => b.length - a.length)
+  for (const { name, at, length } of lines) {
+    const w = widthOf(name)
+    // From its middle outward; each a little to either side, where it does not go just there.
+    for (let n = 0; n * step < length + step; n++) {
+      const middle = length / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * step
+      ASIDE.map((k) => middle + k * step).some((l) => {
+        if (l < w / 2 || l > length - w / 2) return false
+        const [x, y] = at(l)
+        if (!isInSight(x, y)) return false
+        const [[ax, ay], [bx, by]] = [at(l - w / 2), at(l + w / 2)]
+        const along = Math.atan2(by - ay, bx - ax)
+        const isBent = [0.25, 0.5, 0.75].some((k) => {
+          const [px, py] = at(l + (k - 0.5) * w)
+          return Math.abs((px - ax) * Math.sin(along) - (py - ay) * Math.cos(along)) > BENT_PX
+        })
+        const box = { x, y, w: w / 2, h: namePx / 2, turn: nameTurn(along, 0) }
+        if (isBent || streets.some((o) => o.name === name && Math.hypot(o.x - x, o.y - y) < APART_PX) || !isFree(box) || !isSeen(box)) return false
+        taken.push(box)
+        streets.push({ name, x, y, turn: box.turn, w })
+        return true
+      })
+    }
+  }
+  return streets
+}
+
 /** All that is written on the map, `scale` px to a metre and turned so. No name goes under `overs`, where there is another place for it. `sight`: only there are streets named; a whole city has too many. */
 export function namesOn(landmarks: readonly Landmark[], scale: number, turn: number, writing: Writing, overs: readonly Over[] = [], rises: Rises = {}, sight: Sight = EVERYWHERE): MapNames {
   const { widthOf, namePx, linePx } = writing
-  const taken: Box[] = []
-  const isFree = (box: Box) => !taken.some((o) => isOver(box, o))
-  const hidden = overs.map(({ x, y, r }): Box => ({ x, y, w: r, h: r, turn: 0 }))
-  const isSeen = (box: Box) => !hidden.some((o) => isOver(box, o))
+  const room = roomUnder(overs)
+  const { taken, isFree, isSeen } = room
   const places: PlaceName[] = []
-  const streets: StreetName[] = []
   const zones: ZoneName[] = []
 
   const putPlaces = (of: readonly Landmark[]) => {
@@ -131,40 +180,6 @@ export function namesOn(landmarks: readonly Landmark[], scale: number, turn: num
     places.push(...those)
   }
 
-  const putStreets = () => {
-    // (Twice as far apart, or half, and never in between: so the names stay where they are as the map grows.)
-    const step = 2 ** Math.round(Math.log2(AGAIN_PX / scale)) * scale
-    const isInSight = (x: number, y: number, r = 0) => Math.abs(x - sight.x) <= sight.w + r && Math.abs(y - sight.y) <= sight.h + r
-    const lines = STREETS_IN.filter((s) => isInSight(...toMap(s.x * scale, s.z * scale, turn), s.r * scale)).map(({ name, at }) => {
-      const points: [number, number][] = []
-      for (let i = 0; i < at.length; i += 2) points.push(toMap(at[i] * scale, at[i + 1] * scale, turn))
-      return { name, ...walker(points) }
-    }).sort((a, b) => b.length - a.length)
-    for (const { name, at, length } of lines) {
-      const w = widthOf(name)
-      // From its middle outward; each a little to either side, where it does not go just there.
-      for (let n = 0; n * step < length + step; n++) {
-        const middle = length / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * step
-        ASIDE.map((k) => middle + k * step).some((l) => {
-          if (l < w / 2 || l > length - w / 2) return false
-          const [x, y] = at(l)
-          if (!isInSight(x, y)) return false
-          const [[ax, ay], [bx, by]] = [at(l - w / 2), at(l + w / 2)]
-          const along = Math.atan2(by - ay, bx - ax)
-          const isBent = [0.25, 0.5, 0.75].some((k) => {
-            const [px, py] = at(l + (k - 0.5) * w)
-            return Math.abs((px - ax) * Math.sin(along) - (py - ay) * Math.cos(along)) > BENT_PX
-          })
-          const box = { x, y, w: w / 2, h: namePx / 2, turn: nameTurn(along, 0) }
-          if (isBent || streets.some((o) => o.name === name && Math.hypot(o.x - x, o.y - y) < APART_PX) || !isFree(box) || !isSeen(box)) return false
-          taken.push(box)
-          streets.push({ name, x, y, turn: box.turn, w })
-          return true
-        })
-      }
-    }
-  }
-
   const putZones = () => {
     for (const id of ZONE_IDS) {
       const { at, line } = zoneOf(id)
@@ -184,7 +199,7 @@ export function namesOn(landmarks: readonly Landmark[], scale: number, turn: num
 
   putPlaces(landmarks.filter((l) => l.rank < STREETS_RANK))
   putZones()
-  putStreets()
+  const streets = namesAlong(STREETS_IN, scale, turn, writing, sight, room)
   putPlaces(landmarks.filter((l) => l.rank >= STREETS_RANK))
   return { places, streets, zones }
 }

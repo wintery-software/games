@@ -145,6 +145,12 @@ export class Grid {
   has(c: number) {
     return !!this.chunks[c]
   }
+  /** How many squares of a part (LAND_PARTS) it holds now. */
+  heldIn(part: number) {
+    let n = 0
+    for (let c = part * PART_SQUARES; c < (part + 1) * PART_SQUARES; c++) if (this.chunks[c]) n++
+    return n
+  }
   /** Whether what is at (x, z) is known yet. */
   isKnown(x: number, z: number) {
     return isSomewhere(Math.floor(x), Math.floor(z)) && !!this.chunk(chunkOf(x, z))

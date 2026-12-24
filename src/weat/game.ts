@@ -16,7 +16,7 @@ import { lookFrom, type Look } from './look'
 import { freePoints, isAttribute, levelOf, POINTS_MAX, resetCost, xpAt, xpMost, type Points } from './attributes'
 import { groundOf } from './fine'
 import { bestKit, packWith } from './bestKit'
-import { CHUNK, chunkOf, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, isLand, packChunk, SQUARES, toText, unpackChunk } from './grid'
+import { CHUNK, chunkOf, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, isLand, LAND_PARTS, packChunk, partAt, SQUARES, toText, unpackChunk } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import { carry } from './carry'
 import { Chat } from './chat'
@@ -960,6 +960,24 @@ export class World {
   counts(): Counts {
     return { players: this.players.size, robots: this.horde.all.size, cars: this.traffic.all.size, lying: this.drops.size, squares: this.grid.held }
   }
+  /** The same on each part of the land (LAND_PARTS); a player in a room is where its door is. */
+  countsByPart(): Counts[] {
+    const all = LAND_PARTS.map((_, i): Counts => ({ players: 0, robots: 0, cars: 0, lying: 0, squares: this.grid.heldIn(i) }))
+    const count = (what: Exclude<keyof Counts, 'squares'>, of: Iterable<{ x: number; z: number }>) => {
+      for (const { x, z } of of) {
+        const part = partAt(x, z)
+        if (part >= 0) all[part][what]++
+      }
+    }
+    count('players', this.playersOut())
+    count('robots', this.horde.all.values())
+    count('cars', this.traffic.all.values())
+    count('lying', this.drops.values())
+    return all
+  }
+  private playersOut = () => [...this.players.values()].map((p) => p.inside?.out ?? p)
+  /** The parts of the land with players on them. */
+  partsPlayed = () => [...new Set(this.playersOut().map((p) => partAt(p.x, p.z)))].filter((i) => i >= 0)
   /** Where a player looks along the gun in hand, if they do, and it reaches there. */
   private eyeOf(p: Here): { x: number; z: number } | null {
     const g = p.eye && !p.isDown && !p.inside && p.drives === null ? gunAt(p.pack, p.hand) : null
