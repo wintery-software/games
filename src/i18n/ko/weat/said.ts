@@ -17,7 +17,6 @@ export default {
     onlyClothes: '{store}에는 의류만 넣을 수 있습니다',
     noFood: '배낭에 음식이 없습니다',
     noClothes: '배낭에 의류가 없습니다',
-    rested: '기력이 충분합니다',
     broken: '{thing} 파손됨',
     tableTaken: '수술대가 사용 중입니다',
     staffRefuses: '점원이 거래를 거부합니다',
