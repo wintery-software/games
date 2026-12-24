@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { HOURS, TERMS } from '@/weat/economy'
 import { economyTextOf, economyValueFrom, isEconomyValue } from '@/weat/economyFields'
 import { SHOPS } from '@/weat/shops'
+import { NAMED } from '@/weat/shopNames'
 import type { User } from '../worker/auth'
 import { SYSTEM_ID } from '../worker/system'
 import { changeEconomy, economyKept, handleWeatEconomy } from '../worker/weatEconomy'
@@ -40,7 +41,7 @@ describe('what is there from the start', () => {
     }
     for (const s of SHOPS) for (const t of [...TERMS, ...HOURS]) expect(ECONOMY[s.id][t], `${s.id} ${t}`).toBeDefined()
     for (const [place, items] of Object.entries(ECONOMY)) for (const item of Object.keys(items)) if (item.startsWith('sells/')) expect(ECONOMY[''][item.slice(6)], `${place} ${item}`).toBeGreaterThan(0)
-    expect(sqlite.prepare('SELECT id FROM weat_shops').all().map((s) => s.id).sort()).toEqual(SHOPS.map((s) => s.id).sort())
+    expect(sqlite.prepare('SELECT id FROM weat_shops').all().map((s) => s.id).sort()).toEqual([...SHOPS.map((s) => s.id), ...NAMED].sort())
   })
 })
 
@@ -79,6 +80,13 @@ describe('an admin', () => {
   it('changes what is paid and what is charged too', async () => {
     expect((await call(winter, [{ place: '', item: 'pay/gather', value: 0.6, was: 0.7 }, { place: '', item: 'fee/surgery', value: 50_000, was: 60_000 }])).status).toBe(200)
     expect(log()[0].detail).toBe('收集：物品价格的比例 70% → 60%、性别重置手术 60000 → 50000')
+  })
+  it('sets how dear the crisis has made things, which no shop’s owner may', async () => {
+    const drugs = { place: '', item: 'rate/drugs', value: 25, was: 20 }
+    expect((await call(keeper, [drugs])).status).toBe(403)
+    expect((await call(winter, [drugs, { place: '', item: 'rate/all', value: 1.5, was: 1 }])).status).toBe(200)
+    expect(log()[0].detail).toBe('物价系数（药品） 20 → 25、物价系数（全局倍率） 1 → 1.5')
+    for (const c of [{ value: 0 }, { value: null }, { value: 1001 }, { place: 'aid' }]) expect((await call(winter, [{ ...drugs, was: 25, ...c }])).status, JSON.stringify(c)).toBe(400)
   })
   it('takes a price away again', async () => {
     expect((await call(winter, [{ ...water, value: null }])).status).toBe(200)

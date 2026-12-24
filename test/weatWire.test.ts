@@ -3,6 +3,7 @@
 
 import { expect, test } from 'vitest'
 
+import { lookOf } from '@/weat/look'
 import { effectOf, withWire } from '@/weat/effectKinds'
 import { World } from '@/weat/game'
 import { HEIGHT, SQUARES } from '@/weat/grid'
@@ -36,7 +37,7 @@ function run(w: World, s: number) {
 }
 function put(w: World, far: number) {
   const p = w.players.get('a') ?? w.join('a', '甲')
-  return Object.assign(p, before(roll, far), { sparedUntil: 0, isComing: false, gender: 'female' as const })
+  return Object.assign(p, before(roll, far), { sparedUntil: 0, isComing: false, gender: 'female' as const, look: lookOf('a') })
 }
 
 test('there is wire about, of which one stands on none, and which is in the way of all but those on foot', () => {

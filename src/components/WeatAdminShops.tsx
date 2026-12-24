@@ -25,7 +25,7 @@ import { type GearKind, newStack } from '@/weat/gear'
 import { isOpenAt } from '@/weat/hours'
 import { gearName, hoursAtDoor, placeName } from '@/weat/say'
 import { NAME_MOST } from '@/weat/shopNames'
-import { broughtTo, goodsOf, nextTruckAt, offerFor, priceAt, type Shop, SHOPS, shopOf, truckOf, usualPriceAt, worthOf } from '@/weat/shops'
+import { broughtTo, cashOf, goodsOf, nextTruckAt, offerFor, priceAt, type Shop, SHOPS, shopOf, truckOf, usualPriceAt, worthOf } from '@/weat/shops'
 import { dateAt, minutesAt, weekdayAt } from '@/weat/sun'
 
 // Weat's shops on its admin page (WeatAdmin.tsx): all of them, how each does today; and one, everything of it that may be
@@ -250,7 +250,9 @@ function NameForm({ shop, onDone }: { shop: AdminPlace; onDone: () => void }) {
       const before = placeName(shop.id)
       await reload()
       onDone()
-      askAssets(touchedByName(shop.id), `名称由「${before}」改为「${placeName(shop.id)}」`)
+      // (What it is called by itself is known only once the page has been drawn anew.)
+      const now = name.zh === was.zh ? name.other : name.zh
+      askAssets(touchedByName(shop.id), now ? `名称由「${before}」改为「${now}」` : `名称「${before}」恢复为默认名称`)
     },
   })
   return (
@@ -309,7 +311,7 @@ function Terms({ shop, now }: { shop: Shop; now: number }) {
   const rows: [item: Term, tells: ReactNode][] = [
     ['shop/priceRate', good && <Tells name={`${gearName(good)}售价`}><Money n={priceAt(shop, good)} /></Tells>],
     ['shop/stockRate', <Tells name="平均每次补货">{Math.round(brought)} 件</Tells>],
-    ['shop/cash', null],
+    ['shop/cash', <Tells name="实际金额"><Money n={cashOf(shop)} /></Tells>],
     ['shop/buyRate', taken && <Tells name={`收购${gearName(taken)}`}><Money n={offerOf(taken)} /></Tells>],
   ]
   return (

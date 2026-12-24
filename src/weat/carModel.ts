@@ -5,16 +5,18 @@
 
 import type * as T from 'three'
 
-import { carLamps, mirrored } from './carBody'
-import { designOf } from './carDesigns'
+import { carLamps, mirrored, type WheelsTo } from './carBody'
+import { designOf, partsOf } from './carDesigns'
 import { CAR_HEALTH, paneOf, PANES, SEAT, type CarHarm } from './carHarm'
 import { CarMaker, type Corner } from './carShapes'
 import { BODIES, isTaxi, TAXI } from './cars'
-import { Builder, car, genderOf, tonesOf } from './model'
+import type { Wheels } from './carWheels'
+import { genderOf, lookOf, tonesOf, type As } from './look'
+import { Builder, car } from './model'
 import { wreck, type Harm } from './wreckModel'
 
-/** `lamps`: before and behind, lit by night; `brakes`: lit as it slows; `glass`: windows one sees through. */
-export type CarParts = { body: T.BufferGeometry; lamps: T.BufferGeometry; brakes: T.BufferGeometry; glass: T.BufferGeometry | null }
+/** `lamps`: before and behind, lit by night; `brakes`: lit as it slows; `glass`: windows one sees through; `wheels`: those that roll (carWheels.ts). */
+export type CarParts = { body: T.BufferGeometry; lamps: T.BufferGeometry; brakes: T.BufferGeometry; glass: T.BufferGeometry | null; wheels: Wheels }
 
 const ROPE = '#c9b98d'
 /** From the middle of the roof back, how high it is, and what lies on it. */
@@ -112,8 +114,10 @@ function harmOf(id: number, h: CarHarm): Harm {
 }
 
 /** Whoever drives it, at the wheel; or dead, down on it. */
-function sit(b: Builder, id: string, isDead: boolean, gender = genderOf(id)) {
-  const [hair, cloth, , skin] = tonesOf(id)
+function sit(b: Builder, id: string, isDead: boolean, as: As) {
+  const gender = as.gender ?? genderOf(id)
+  const look = as.look ?? lookOf(id, gender)
+  const { hair, cloth, skin } = tonesOf(look)
   const lean = isDead ? 0.75 : -0.12
   b.in(SEAT.across, 0, SEAT.along - 0.12, 0, () => {
     const at = (up: number) => [0.42 + Math.cos(lean) * up, Math.sin(lean) * up] as const
@@ -121,9 +125,9 @@ function sit(b: Builder, id: string, isDead: boolean, gender = genderOf(id)) {
     const [headY, headZ] = at(0.72)
     const isWoman = gender === 'female'
     b.part('box', cloth, 0, chestY + 0.1, chestZ, isWoman ? 0.36 : 0.42, 0.56, 0.24, lean)
-    b.part('box', skin, 0, headY, headZ, 0.24, 0.26, 0.24, lean)
+    b.part('box', skin.face, 0, headY, headZ, 0.24, 0.26, 0.24, lean)
     b.part('box', hair, 0, headY + 0.1, headZ - 0.03, 0.27, 0.14, 0.27, lean)
-    if (isWoman) b.part('box', hair, 0, headY - 0.04, headZ - 0.13, 0.29, 0.36, 0.1, lean)
+    if (look.cut !== 'short') b.part('box', hair, 0, headY - 0.04, headZ - 0.13, 0.29, 0.36, 0.1, lean)
     for (const s of [-1, 1]) b.beam([s * 0.24, chestY + 0.22, chestZ], [s * (isDead ? 0.3 : 0.15), isDead ? 0.62 : 0.9, isDead ? 0.5 : 0.56], 0.1, cloth)
   })
   b.part('tube', '#1b1d1f', SEAT.across, 0.9, SEAT.along + 0.42, 0.17, 0.03, 0.17, 1.15)
@@ -136,13 +140,14 @@ function build(look: number, id = 0, harm: CarHarm | null = null): CarParts {
   const design = designOf(kind)
   // (One sees that there is no one in a taxi.)
   const glass = (harm?.driver === 'player' || harm?.driver === 'machine') && !harm.isWreck ? new Builder(1) : null
-  if (h) wreck(body, kind, h, glass)
-  else car(body, kind)
-  if (harm && harm.driver !== 'out' && harm.driver !== 'machine' && !harm.isWreck) sit(body, harm.who ?? `driver ${id}`, harm.driver === 'dead', harm.gender)
+  const wheels: WheelsTo = { b: new Builder(1), each: [] }
+  if (h) wreck(body, kind, h, glass, wheels)
+  else car(body, kind, wheels)
+  if (harm && harm.driver !== 'out' && harm.driver !== 'machine' && !harm.isWreck) sit(body, harm.who ?? `driver ${id}`, harm.driver === 'dead', harm)
   if (kind === TAXI) sensors(body, ...design.loadAt, !!harm?.isWreck)
   else if (!harm?.isWreck && !isTaxi(kind)) load(body, Math.floor(look / BODIES), ...design.loadAt)
   if (!harm?.isWreck) carLamps(design, h ?? {}, !!glass, lamps, brakes, isTaxi(kind) ? body : null)
-  return { body: body.geometry(), lamps: lamps.geometry(), brakes: brakes.geometry(), glass: glass && glass.count ? glass.geometry() : null }
+  return { body: body.geometry(), lamps: lamps.geometry(), brakes: brakes.geometry(), glass: glass && glass.count ? glass.geometry() : null, wheels: { geometry: wheels.b.geometry(), each: wheels.each, many: partsOf(design) } }
 }
 /** One that has been harmed: its own, no other's. */
 export const harmedParts = (look: number, id: number, harm: CarHarm) => build(look, id, harm)

@@ -67,7 +67,7 @@ const PUT: readonly (readonly [kind: Kind, x: number, z: number, turn?: number])
   // The command tent, and before it.
   ['commandTent', COMMAND_TENT.x + COMMAND_TENT.w / 2, COMMAND_TENT.z + COMMAND_TENT.d / 2, EAST],
   ['flag', 482, 625.6, EAST], ['flag', 482, 638.4, EAST], ['stores', 479.4, 641.4, EAST], ['light', 486, 622, EAST],
-  ['humvee', 485.5, 640, 0.1], ['sandbags', 478.6, 627.4, EAST], ['sandbags', 478.6, 636.6, EAST],
+  ['crates', 485.5, 640, 0.1], ['sandbags', 478.6, 627.4, EAST], ['sandbags', 478.6, 636.6, EAST],
   // What it is heard by.
   ['mast', 470, 652], ['dish', 480.5, 648, 0.3], ['dish', 480.5, 654, 0.3], ['generator', 461.5, 645.5, EAST],
   // What the model is trained on, and what feeds that.
@@ -75,13 +75,13 @@ const PUT: readonly (readonly [kind: Kind, x: number, z: number, turn?: number])
   ['generator', 564.5, 609, 0], ['generator', 564.5, 613, 0], ['generator', 564.5, 617, 0], ['fuelTank', 568.8, 624, EAST],
   ['cables', 560, 614], ['cables', 556, 614], ['cables', 552, 614], ['cables', 548, 614], ['cables', 544, 614], ['cables', 540, 614], ['cables', 536, 614], ['cables', 532, 614],
   ['light', 527, 622, 0], ['light', 561, 622, 0], ['stores', 526.5, 611, EAST],
-  // Those who drive, and those who sleep.
-  ['truck', 536, 652, 0], ['truck', 541, 652, 0], ['truck', 546, 652, 0], ['humvee', 552, 651.5, NORTH], ['humvee', 557, 651.5, NORTH], ['light', 530, 645, 0],
+  // What is brought there, and those who sleep.
+  ['stores', 535, 652, 0], ['stores', 541, 652, 0.1], ['crates', 546, 650, 0.2], ['crates', 548.6, 652.8, -0.15], ['stores', 553, 652, NORTH], ['crates', 558, 651, 0.3], ['light', 530, 645, 0],
   ['barracks', 530, 674, NORTH], ['barracks', 539, 674, NORTH], ['barracks', 548, 674, NORTH], ['barracks', 557, 674, NORTH], ['light', 524, 666, 0], ['stores', 521, 672, EAST], ['crates', 563, 669, 0.2],
   // The park: its gates kept, and a few of the aid station's things by it.
   ['sandbags', 509, 527.6, 0], ['sandbags', 519, 527.6, 0], ['sandbags', 443.6, 529.4, EAST], ['sandbags', 443.6, 539.6, EAST],
   ['sandbags', 547.6, 571.4, 0], ['sandbags', 457.4, 571.4, 0], ['light', 519.4, 529.6, WEST], ['light', 557.4, 570, NORTH],
-  ['stores', 493.6, 556.4, EAST], ['barracks', 520, 557.5, 0], ['humvee', 529, 558, 0.15], ['crates', 514.4, 560.6, 0.3], ['flag', 494, 562, 0],
+  ['stores', 493.6, 556.4, EAST], ['barracks', 520, 557.5, 0], ['crates', 514.4, 560.6, 0.3], ['flag', 494, 562, 0],
 ]
 
 /** The fences' lines: round what they close in, the outside to the left, broken at the ways in. */
@@ -115,7 +115,7 @@ const TONE_BITS = 11
 
 /** How high over a square's ground what stands there goes; and how far out over its edges (m). */
 const TALL: Partial<Record<Kind, number>> = { mast: 24, flag: 9, tower: 8, light: 8, commandTent: 10 }
-const WIDE: Partial<Record<Kind, number>> = { commandTent: 8, servers: 6, barracks: 5, mast: 5, gate: 4, truck: 4 }
+const WIDE: Partial<Record<Kind, number>> = { commandTent: 8, servers: 6, barracks: 5, mast: 5, gate: 4 }
 /** The land's own: what a player digs or puts has no tone. */
 const BLOCK = cellOf('plaster') | (1 << TONE_BITS)
 

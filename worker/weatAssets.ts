@@ -14,7 +14,7 @@
 //   PUT  /api/weat/assets/:id/before|after  its picture (WebP)
 //   POST /api/weat/assets/:id/done          { state, told, rev? }: 'ready' or 'failed' of one being made, 'replaced' or 'failed' of one approved
 
-import { A_DAY, type AssetsNow, assetsOf, type AssetTask, assetTold, isSound, madeOf, mayAct, SIDES, TASK_ACTS, type TaskAct, type TaskState, WISH_MOST } from '../src/weat/assets'
+import { A_DAY, type AssetsNow, assetsOf, type AssetTask, assetTold, isIcon, isSound, madeOf, mayAct, SIDES, TASK_ACTS, type TaskAct, type TaskState, WISH_MOST } from '../src/weat/assets'
 import { GEAR_KINDS, gearOf, type GearKind } from '../src/weat/gear'
 import type { ShopNames } from '../src/weat/shopNames'
 import { type AdminEnv, isAdmin } from './admin'
@@ -34,7 +34,7 @@ const TEXT_MOST = 2000
 const PICTURE_BYTES_MOST = 1_900_000
 
 const ASSETS: ReadonlySet<string> = new Set(assetsOf(GEAR_KINDS))
-const isAsset = (v: unknown): v is string => typeof v === 'string' && (ASSETS.has(v) || isSound(v))
+const isAsset = (v: unknown): v is string => typeof v === 'string' && (ASSETS.has(v) || isIcon(v) || isSound(v))
 const madeOfTask = (asset: string) => madeOf(asset, (kind) => gearOf(kind as GearKind).is === 'gun')
 const told = (asset: string, names: ShopNames) => assetTold(asset, (id) => placeTold(id, names), gearTold)
 

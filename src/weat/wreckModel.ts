@@ -4,7 +4,7 @@
 
 import * as T from 'three'
 
-import { carBody } from './carBody'
+import { carBody, type WheelsTo } from './carBody'
 import { designOf } from './carDesigns'
 import { type Builder, paintOf } from './model'
 
@@ -37,12 +37,12 @@ const DUST = '#6a6255'
 const [from, to] = [new T.Color(), new T.Color()]
 const mix = (a: string, b: string, k: number) => `#${from.set(a).lerp(to.set(b), Math.max(0, Math.min(1, k))).getHexString()}`
 
-/** `look`: which body it is (0 to 15, or a taxi's); `glassTo`: it is a player's own (carBody.ts), and there goes its glass. */
-export function wreck(b: Builder, look: number, harm: Harm = {}, glassTo: Builder | null = null) {
+/** `look`: which body it is (0 to 15, or a taxi's); `glassTo`: it is a player's own (carBody.ts), and there goes its glass; `wheelsTo`: it goes, and there go its wheels. */
+export function wreck(b: Builder, look: number, harm: Harm = {}, glassTo: Builder | null = null, wheelsTo: WheelsTo | null = null) {
   const { burnt = 0 } = harm
   // (It has stood there since: dust, and what came down on it.)
   const paint = mix(paintOf(look), DUST, harm.dust ?? b.span(0.4, 0.78))
-  carBody(b, designOf(look), burnt > 0.5 ? paint : mix(paint, CHAR, burnt), harm, glassTo)
+  carBody(b, designOf(look), burnt > 0.5 ? paint : mix(paint, CHAR, burnt), harm, glassTo, wheelsTo)
 }
 
 /** What has become of one left in the street: burnt out, run into, or left with its doors open and gone through since. */
