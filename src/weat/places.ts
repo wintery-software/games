@@ -22,15 +22,34 @@ function farFrom(at: number[], x: number, z: number) {
   return far
 }
 
+type Area = { name: string; at: number[] }
+const byName = new Map<string, Area[]>()
+for (const a of PLACES.areas as Area[]) byName.get(a.name)?.push(a) ?? byName.set(a.name, [a])
+/** Two areas of a name no farther apart than this are one place's: its building and its grounds (m). */
+const ONE_PLACE = 400
+const apart = ([x, z]: readonly number[], [u, v]: readonly number[]) => Math.hypot(x - u, z - v)
+const FIRST_MIDDLE = [512, 512]
+const ofOnePlace = new Map<string, Area[]>()
+/** The areas of that name; of a chain with shops all over the city, those of the one nearest to where the land begins: that is the one with a room. */
+function areasOf(name: string): Area[] {
+  let is = ofOnePlace.get(name)
+  if (!is) {
+    const all = byName.get(name) ?? []
+    const first = all.reduce<Area | null>((best, a) => (best && apart(best.at, FIRST_MIDDLE) <= apart(a.at, FIRST_MIDDLE) ? best : a), null)
+    ofOnePlace.set(name, (is = all.filter((a) => apart(a.at, first!.at) < ONE_PLACE)))
+  }
+  return is
+}
+
 /** The least and the most x and z of the areas of that name; whether (x, z) is in one of them. */
 export function boundsOfArea(name: string): [x0: number, z0: number, x1: number, z1: number] | null {
-  const at = PLACES.areas.filter((a) => a.name === name).flatMap((a) => a.at)
+  const at = areasOf(name).flatMap((a) => a.at)
   const [xs, zs] = [0, 1].map((k) => at.filter((_, i) => i % 2 === k))
   return at.length ? [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] : null
 }
 /** The middle of the smallest area of that name: the building, where its grounds go by the same. */
 export function middleOfArea(name: string): { x: number; z: number } | null {
-  const at = PLACES.areas.find((a) => a.name === name)?.at
+  const at = areasOf(name)[0]?.at
   if (!at) return null
   let [size, x, z] = [0, 0, 0]
   for (let i = 0, j = at.length - 2; i < at.length; j = i, i += 2) {
@@ -40,7 +59,7 @@ export function middleOfArea(name: string): { x: number; z: number } | null {
   return { x: x / size, z: z / size }
 }
 export const STREETS: readonly { name: string; at: readonly number[] }[] = PLACES.streets
-export const isInArea = (name: string, x: number, z: number) => PLACES.areas.some((a) => a.name === name && isWithin(a.at, x, z))
+export const isInArea = (name: string, x: number, z: number) => areasOf(name).some((a) => isWithin(a.at, x, z))
 
 /** The names of (x, z): null where the map has none. */
 export function namesAt(x: number, z: number): { area: string | null; street: string | null } {
