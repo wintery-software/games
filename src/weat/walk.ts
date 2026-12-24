@@ -52,9 +52,12 @@ const e = 1e-3
 
 export function isBlockedAt(grid: Grid, boxes: Boxes, x: number, y: number, z: number) {
   const r = PLAYER_R
-  if (grid.isBlocked(x - r, y, z - r, x + r, y + PLAYER_H, z + r)) return true
+  if (grid.isBlocked(x - r, y, z - r, x + r, y + PLAYER_H, z + r, true)) return true
   return boxes.some((b) => b.x < x + r - e && b.x + 1 > x - r + e && b.z < z + r - e && b.z + 1 > z - r + e && b.y < y + PLAYER_H - e && b.y + b.h > y + e)
 }
+
+/** Whether a player there is in razor wire: it cuts and slows them (effectKinds.ts `wire`). */
+export const isInWire = (grid: Grid, { x, y, z }: { x: number; y: number; z: number }) => grid.hasWire(x - PLAYER_R, y, z - PLAYER_R, x + PLAYER_R, y + PLAYER_H, z + PLAYER_R)
 
 /** The highest thing under a player's feet, at or below `from`; and whose machine it is. */
 export function floorAt(grid: Grid, boxes: Boxes, x: number, z: number, from: number, r = PLAYER_R - 0.02): { y: number; on: string | null } {

@@ -14,7 +14,8 @@
 // The rifles, the submachine gun and how they are filled are from the USC and Sunset Editorial sound effects libraries
 // (CC0), https://archive.org/details/SSE_Library_GUNS (GUN….wav, without the names' `_CS_USC`, `;` and `,`, a `_` for
 // each space), https://archive.org/details/SSE_Library_BULLETS (BLLT….wav, named in the same way) and
-// https://archive.org/details/Red_Library_Guns_Misc (R….wav, named in the same way).
+// https://archive.org/details/Red_Library_Guns_Misc (R….wav, named in the same way). The clip of steel that flies out of an
+// old rifle is of the same: https://archive.org/details/SSE_Library_METAL (METL….wav, named in the same way).
 
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
@@ -53,6 +54,12 @@ const CUTS = {
   'gun-svd': [['GUNRif_Rifle_shots_hollow_reverb.wav', 5.055, 5.72, 0.95]],
   'gun-axmc': [['0397', 1, 1.75, 0.8], ['GUNMech_Cocking_bolt_action_rifle_indoors.wav', 2.34, 2.84, 1, 0.2]],
   'gun-m82': [['2854', 0.055, 0.45, 0.55, 1, 0], ['0397', 1.01, 1.72, 0.6, 1, 0]],
+  // (The first is of the same round as the real one's. The two with a bolt worked by hand have it worked after the shot.)
+  'gun-garand': [['2854', 0.055, 0.34, 0.85, 0.55, 0], ['GUNRif_Browning_automatic_rifle.wav', 3.208, 3.85, 0.97, 1, 0]],
+  'gun-mosin': [['R12-08-Classic_Western_Rifle.wav', 1.7, 2.3, 0.86, 1, 0], ['GUNMech_Winchester_rifle_cocking_lever_cocking.wav', 18.36, 18.64, 0.95, 0.16, 0.62]],
+  'gun-kar98k': [['0397', 1.01, 1.3, 1.08, 0.5, 0], ['GUNRif_Rifle_shots_with_reverb.wav', 0.045, 0.62, 0.93, 1, 0], ['GUNMech_Cock_and_fire_empty_rifle_many_takes.wav', 5.44, 5.7, 0.9, 0.2, 0.58]],
+  'gun-sks': [['0438', 0, 0.2, 1.2, 0.45, 0], ['GUNShotg_Rifle_being_fired_&_cocked.wav', 0.335, 0.86, 1.06, 1, 0]],
+  'gun-m1911': [['0438', 0, 0.26, 0.8, 0.6, 0], ['GUNPis_Exterior_pistol_shots_with_no_reverb.wav', 0.02, 0.44, 0.95, 1, 0]],
 }
 
 for (const [name, parts] of Object.entries(CUTS).filter(isWanted)) {
@@ -75,7 +82,7 @@ for (const [name, [at, s]] of Object.entries(PISTOL).filter(isWanted)) {
   if (status) throw new Error(`${name}: ${stderr}`)
 }
 
-/** Guns filled: the parts one after the other, each whole, [recording, from, to (s), how fast it is played (1 if not said)], the loudest as loud as in the others. */
+/** Guns filled: the parts one after the other, each whole, [recording, from, to (s), how fast it is played (1 if not said), how much louder (dB)], the loudest as loud as in the others. */
 const CLIP = 'GUNMech_Loading_a_clip_into_a_rifle.wav'
 const BOLT = 'GUNMech_Cocking_bolt_action_rifle_indoors.wav'
 const CLOSE = 'R12-24-Rifle_Cocking_Close.wav'
@@ -83,6 +90,12 @@ const LARGE = 'R11-50-Cocking_Rifle.wav'
 const CASES = 'BLLTShel_Ejecting_shells_from_357_magnum_pistol.wav'
 const ROUNDS = 'BLLTShel_Loading_cartridges_into_a_rifle.wav'
 const PUMP = 'R12-26-Guns_Cocking.wav'
+const LOAD = 'GUNMech_Loading_shotgun_indoors.wav'
+const LEVER = 'GUNMech_Winchester_rifle_cocking_lever_cocking.wav'
+const EMPTY = 'GUNMech_Cock_and_fire_empty_rifle_many_takes.wav'
+const BREECH = 'GUNMech_Slide_breech_pistol_indoors.wav'
+const INDOORS = 'GUNMech_Cocking_a_rifle_indoors.wav'
+const METAL = 'METLImpt_Misc_metal_hitting_metal_good_tone_bad.wav'
 const PEAK_DB = -3
 const FILLED = {
   'reload-rifle-out': [[CLIP, 1.375, 1.57]],
@@ -107,12 +120,28 @@ const FILLED = {
   'reload-round-2': [[ROUNDS, 8.94, 9.1]],
   'reload-round-3': [[ROUNDS, 15.36, 15.56]],
   'reload-round': [[BOLT, 2.33, 2.9]],
+  // (The old soldiers': each its own bolt and its own clip. A clip pressed down, and the bolt let go home on it.)
+  'reload-garand-out': [[LARGE, 3.44, 3.86]],
+  'reload-garand': [[LOAD, 9.86, 10.02], [LARGE, 11.41, 11.9, 1, 6]],
+  'reload-mosin-out': [[LEVER, 15.12, 15.36, 0.9], [LEVER, 15.54, 15.7, 0.9]],
+  'reload-mosin-clip': [[LOAD, 8.075, 8.32, 0.85]],
+  'reload-mosin': [[LEVER, 23.62, 24.0, 0.9]],
+  'reload-kar98k-out': [[EMPTY, 3.28, 3.62]],
+  'reload-kar98k-clip': [[LOAD, 6.08, 6.3]],
+  'reload-kar98k': [[EMPTY, 4.71, 4.86, 0.95], [EMPTY, 5.44, 5.75, 0.95]],
+  'reload-sks-out': [[INDOORS, 0.6, 0.86]],
+  'reload-sks-clip': [[LOAD, 13.835, 13.96], [LOAD, 14.74, 14.86, 1, -4]],
+  'reload-sks': [[LARGE, 9.4, 9.7]],
+  'reload-m1911-out': [[LOAD, 4.63, 4.76, 1.05]],
+  'reload-m1911': [[LOAD, 17.68, 17.82, 1.1, -8], [BREECH, 7.15, 7.32], [BREECH, 7.42, 7.64]],
+  // (The empty clip of steel, flung out by the last shot: one note, dry, of a middle height.)
+  'clip-ping': [[METAL, 3.14, 3.46, 0.9]],
 }
 for (const [name, parts] of Object.entries(FILLED).filter(isWanted)) {
-  const chains = parts.map(([, a, z, k = 1], i) => {
+  const chains = parts.map(([, a, z, k = 1, db = 0], i) => {
     const s = (z - a) / k
     const out = Math.min(0.06, s / 3)
-    return `[${i}]atrim=${a}:${z},asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,aresample=${RATE},${k === 1 ? '' : `asetrate=${Math.round(RATE * k)},aresample=${RATE},`}afade=t=in:d=0.004,afade=t=out:st=${(s - out).toFixed(3)}:d=${out.toFixed(3)}[p${i}]`
+    return `[${i}]atrim=${a}:${z},asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,aresample=${RATE},${k === 1 ? '' : `asetrate=${Math.round(RATE * k)},aresample=${RATE},`}afade=t=in:d=0.004,afade=t=out:st=${(s - out).toFixed(3)}:d=${out.toFixed(3)}${db ? `,volume=${db}dB` : ''}[p${i}]`
   })
   const make = (gain, ...out) => spawnSync('ffmpeg', ['-y', '-v', 'info', ...parts.flatMap(([n]) => ['-i', fileOf(n)]), '-filter_complex', `${chains.join(';')};${parts.map((_, i) => `[p${i}]`).join('')}concat=n=${parts.length}:v=0:a=1,highpass=f=60,lowpass=f=5000,volume=${gain}dB,volumedetect`, '-ac', '1', ...out], { encoding: 'utf8' })
   const peak = +make(0, '-f', 'null', '-').stderr.match(/max_volume: (-?[\d.]+)/)[1]

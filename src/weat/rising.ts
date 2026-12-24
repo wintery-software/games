@@ -6,7 +6,7 @@ import { HEIGHT, isInside, isLand, type Grid } from './grid'
 import { isMaterial, kindOf } from './kinds'
 import type { Point } from './script'
 import { farOfLane } from './traffic'
-import { floorAt, isBlockedAt } from './walk'
+import { floorAt, isBlockedAt, isInWire } from './walk'
 
 /** No farther than this from where they fell (m). */
 export const RISE_R = 200
@@ -32,7 +32,7 @@ type Roads = readonly (readonly [number, number])[]
 export function groundAt(grid: Grid, x: number, z: number): number | null {
   if (!grid.isKnown(x, z)) return null
   const y = grid.floorUnder(x, z, HEIGHT)
-  if (y < grid.waterY || isBlockedAt(grid, [], x, y, z)) return null
+  if (y < grid.waterY || isBlockedAt(grid, [], x, y, z) || isInWire(grid, { x, y, z })) return null
   for (let dx = -1; dx <= 1; dx++)
     for (let dz = -1; dz <= 1; dz++) {
       const top = grid.floorUnder(x + dx, z + dz, HEIGHT)
@@ -74,7 +74,7 @@ function* wayOut(grid: Grid, roads: Roads, from: Point, seen: Set<string>, cells
       const [x, z] = [p.x + dx, p.z + dz]
       if (!isInside(Math.floor(x), 0, Math.floor(z))) continue
       const { y } = floorAt(grid, [], x, z, p.y + CLIMB)
-      if (Math.abs(y - p.y) <= CLIMB && !isBlockedAt(grid, [], x, y, z) && (y <= p.y || !isBlockedAt(grid, [], p.x, y, p.z))) come({ x, y, z })
+      if (Math.abs(y - p.y) <= CLIMB && !isBlockedAt(grid, [], x, y, z) && !isInWire(grid, { x, y, z }) && (y <= p.y || !isBlockedAt(grid, [], p.x, y, p.z))) come({ x, y, z })
     }
   }
   return false

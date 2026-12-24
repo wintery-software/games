@@ -93,8 +93,8 @@ export type News =
   /** A player begins to eat, or put to use, what is in that place of their pack: it takes `s`, `goneS` of it gone already. And it is over: done, or broken off and nothing used up. */
   | Uses
   | { t: 'used'; id: string; isDone: boolean }
-  /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill the one in that place of their pack, for so long. */
-  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][] }
+  /** A player fires their gun: where each of its pellets ends (x, y, z), and whether its clip flies out, empty (`isClipOut`); or begins to fill the one in that place of their pack, for so long. */
+  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][]; isClipOut?: true }
   | { t: 'reloads'; id: string; slot: number; s: number }
   /** The guns' numbers have been edited (gunEdits.ts). */
   | { t: 'guns'; guns: GunEdits }

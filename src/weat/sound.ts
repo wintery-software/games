@@ -99,6 +99,9 @@ export const WAYS: Record<Sound, Way> = {
   ...each('reload-shell', ['1', '2', '3'], (n) => ({ file: `weat/reload-shell-${n}.mp3`, gain: 0.36, heard: 8 })),
   'reload-round': { file: 'weat/reload-round.mp3', gain: 0.32, heard: 10 },
   ...each('reload-round', ['1', '2', '3'], (n) => ({ file: `weat/reload-round-${n}.mp3`, gain: 0.34, heard: 8 })),
+  // (The old soldiers': each its own; and the note of the empty clip that the last shot flings out.)
+  ...each('reload', ['garand', 'garand-out', 'mosin', 'mosin-out', 'mosin-clip', 'kar98k', 'kar98k-out', 'kar98k-clip', 'sks', 'sks-out', 'sks-clip', 'm1911', 'm1911-out'], (n) => ({ file: `weat/reload-${n}.mp3`, gain: 0.32, heard: 10 })),
+  'clip-ping': { file: 'weat/clip-ping.mp3', gain: 0.26, heard: 16 },
   'gun-rimfireRifle': { file: 'weat/gun-rimfireRifle.mp3', gain: 0.35, heard: 45 },
   'gun-pistol': { file: 'weat/gun-pistol.mp3', gain: 0.5, heard: 60 },
   'gun-revolver': { file: 'weat/gun-revolver.mp3', gain: 0.6, heard: 65 },
@@ -121,6 +124,11 @@ export const WAYS: Record<Sound, Way> = {
   'gun-svd': { file: 'weat/gun-svd.mp3', gain: 0.62, heard: 80 },
   'gun-axmc': { file: 'weat/gun-axmc.mp3', gain: 0.7, heard: 90 },
   'gun-m82': { file: 'weat/gun-m82.mp3', gain: 0.8, heard: 100 },
+  'gun-garand': { file: 'weat/gun-garand.mp3', gain: 0.68, heard: 80 },
+  'gun-mosin': { file: 'weat/gun-mosin.mp3', gain: 0.74, heard: 82 },
+  'gun-kar98k': { file: 'weat/gun-kar98k.mp3', gain: 0.7, heard: 80 },
+  'gun-sks': { file: 'weat/gun-sks.mp3', gain: 0.75, heard: 76 },
+  'gun-m1911': { file: 'weat/gun-m1911.mp3', gain: 0.62, heard: 60 },
   // (Those of a car someone drives: scripts/weat-engine-sounds.mjs. As it goes, it is `playEngines`.)
   'engine-start': { file: 'weat/engine-start.mp3', gain: 0.3, heard: 24 },
   'engine-stop': { file: 'weat/engine-stop.mp3', gain: 0.26, heard: 20 },
