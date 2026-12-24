@@ -4,7 +4,8 @@
 import { DISH_MODELS } from './dishModel'
 import { GEAR, type GearKind } from './gear'
 import { CLOTHES_MODELS, GROCERY_MODELS } from './groceryModel'
-import { AMMO_MODELS, GUN_MODELS } from './gunModel'
+import { AMMO_MODELS, GUN_MODELS, SIMPLE_GUNS } from './gunModel'
+import type { GunKind } from './guns'
 import { Builder } from './model'
 import type { DropKind, HeldKind } from './net'
 
@@ -145,10 +146,12 @@ export const crate = (b: Builder, c = '#b98d5b') => {
   b.box(0.16, 0.1, 0.006, '#ece6d6', 0.11, h * 0.45, d / 2)
 }
 
-/** A thing by itself, for the hand and the ground. */
-export function gearModel(kind: DropKind | HeldKind) {
+export const isGun = (kind: DropKind | HeldKind): kind is GunKind => Object.hasOwn(SIMPLE_GUNS, kind)
+/** A thing by itself, for the hand and the ground; a gun as simply as it is made for all but a player's hands (`SIMPLE_GUNS`), if so asked. */
+export function gearModel(kind: DropKind | HeldKind, isSimple = false) {
   const b = new Builder(kind.length)
-  if (kind === 'coins') coins(b)
+  if (isSimple && isGun(kind)) SIMPLE_GUNS[kind](b)
+  else if (kind === 'coins') coins(b)
   else if (kind === 'crate') crate(b)
   else MODELS[kind](b)
   return b.geometry()
