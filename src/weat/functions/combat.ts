@@ -8,6 +8,7 @@ import { GEAR_KINDS, gearOf, SPOILED, type Weapon, WEAPON_KINDS } from '../gear'
 import { asideOf, type Gun, GUNS, type GunKind, leftAt, leftOnPlayers, mostOf, SHOT } from '../guns'
 import { BLAST, blastAt, gravesOf, varied } from '../harm'
 import { BLOWS, sweepAt } from '../horde'
+import { climbOf, shakeOf, thrownAfter } from '../recoil'
 import { ROBOT_KINDS, ROBOT_LEVEL_MAX, robotOf, woundsBy } from '../robots'
 import { STRUCK_R } from '../shot'
 import { healthRate, melee, strayAt, strayNow, swinging } from '../stats'
@@ -166,6 +167,27 @@ export const COMBAT: readonly GameFunction[] = [
         of: ({ gun, far, air }, rnd) => [Math.abs(asideOf(GUNS[GUN_KINDS[gun]], 1, air > 0, rnd)) <= Math.atan(STRUCK_R / far) ? '命中' : '未命中'],
         among: () => ['命中', '未命中'],
       },
+    },
+  },
+  {
+    id: 'recoil',
+    name: '枪械后坐力',
+    group: 'combat',
+    formula: ['[画面震动幅度] = {shake} × √[后坐力]', '[t 秒后的震动] = [画面震动幅度] × [衰减振动]，{lastsS} 后剩余 5%', '[枪口上扬力度] = {climb} × √[后坐力]'],
+    params: { shake: { name: '1 焦耳后坐力的画面震动幅度（占画面高度）', ...share }, lastsS: { name: '震动持续时间', unit: '秒' }, climb: { name: '1 焦耳后坐力的枪口上扬力度', unit: '倍' } },
+    pages: [{ id: 'guns', name: '武器' }],
+    curves: [
+      { name: '后坐力与画面震动幅度', x: { name: '后坐力', unit: '焦耳', from: 0, to: 60 }, y: { name: '占画面高度', ...share }, lines: () => [{ name: '画面震动幅度', of: (recoil) => shakeOf({ recoil }) }] },
+      { name: '后坐力与枪口上扬力度', x: { name: '后坐力', unit: '焦耳', from: 0, to: 60 }, y: { name: '枪口上扬力度', unit: '倍' }, lines: () => [{ name: '枪口上扬力度', of: (recoil) => climbOf({ recoil }) }] },
+    ],
+    bars: [{ name: '各枪械的画面震动幅度', y: share, of: () => GUN_KINDS.map((k) => ({ name: gearWord(k), value: shakeOf(GUNS[k]) })).sort((a, b) => b.value - a.value) }],
+    trial: {
+      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('m82'))],
+      facts: ({ gun }) => {
+        const g: Gun = GUNS[GUN_KINDS[gun]]
+        return [{ name: '后坐力', unit: '焦耳', value: g.recoil }, { name: '画面震动幅度', ...share, value: shakeOf(g) }, { name: '枪口上扬力度', unit: '倍', value: climbOf(g) }]
+      },
+      curve: ({ gun }) => ({ name: '单发射击后的画面震动', x: { name: '时间', unit: '秒', from: 0, to: 0.6 }, y: { name: '占画面高度', ...share }, lines: () => [{ name: '画面位移', of: (s) => Math.abs(shakeOf(GUNS[GUN_KINDS[gun]]) * thrownAfter(s)) }] }),
     },
   },
   {

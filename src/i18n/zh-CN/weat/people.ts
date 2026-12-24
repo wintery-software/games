@@ -42,6 +42,27 @@ export default {
     /** On a mate's plate, read out. */
     health: '{name}，血量 {health}',
   },
+  social: { title: '社交', mine: '你的用户名：<v>{username}</v>' },
+  friend: {
+    title: '好友',
+    username: '对方的用户名',
+    add: '添加',
+    none: '暂无好友',
+    /** Under the name of one who has asked, and of one who has been. */
+    asking: '申请加为好友',
+    waiting: '等待对方接受',
+    accept: '接受',
+    refuse: '拒绝',
+    withdraw: '撤回',
+    remove: '删除',
+    removeSure: '确认删除',
+    /** To one who is in the world. */
+    befriend: '加为好友',
+    asked: '已申请',
+    asks: '{name} 申请加为好友',
+    made: '{name} 已成为你的好友',
+    no: { unknown: '此用户不存在', self: '不能添加自己', already: '对方已是好友', asked: '已向对方发送申请', full: '好友数量已达上限', later: '操作失败，请稍后重试' },
+  },
   chat: {
     title: '聊天',
     channels: '频道',

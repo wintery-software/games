@@ -3,6 +3,7 @@
 
 import { LOCALES } from '@/i18n/locales'
 import type { AuditValue } from '@/shared/audit'
+import { isAttribute } from './attributes'
 import { GOAL_NAMES, economyTextOf, fieldOf, itemsAt, soldIn } from './economyFields'
 import { EVERYWHERE, type EconomyItem } from './economy'
 import { SHOPS } from './shops'
@@ -14,7 +15,7 @@ import { FESTIVAL_NAMES, JOIN_NAMES, KIND_NAMES, WEATHER_NAMES, WHEN_NAMES, dayT
 import { CHECK_NAMES } from './mapChecks'
 import { monthText, type Month } from './market'
 import type { Quality } from './quality'
-import { gearName, placeName, stackName } from './say'
+import { attributeName, gearName, placeName, stackName } from './say'
 import type { Role } from './tips'
 import { assetTold, TASK_STATES } from './assets'
 
@@ -43,7 +44,7 @@ export function objectText(type: string, object: string, name: string | null): s
 
 const WHERE: Record<string, string> = { pack: '背包', worn: '穿戴', cupboard: '橱柜', fridge: '冰箱', dress: '衣柜' }
 const NAMES: Record<string, Record<string, string>> = {
-  user: { isAdmin: '管理员', isOnline: '在线', coins: '金币', position: '位置', 'ban/until': '封禁期限', 'ban/reason': '封禁原因', 'mute/until': '禁言期限', 'mute/reason': '禁言原因' },
+  user: { isAdmin: '管理员', isOnline: '在线', coins: '金币', position: '位置', level: '等级', bench: '工作台等级', codex: '图鉴已解锁', 'ban/until': '封禁期限', 'ban/reason': '封禁原因', 'mute/until': '禁言期限', 'mute/reason': '禁言原因' },
   report: { isDone: '已处理', text: '内容' },
   shop: { id: '商家', name: '中文名称', nameOther: '其他语言名称', owner: '所有者' },
   market: { series: '物价指数', level: '当前指数', nextLevel: '待确认指数' },
@@ -80,6 +81,7 @@ export function attributeText(type: string, attribute: string, object?: string):
     const [kind, q] = last.split('@')
     return `${WHERE[first]}：${isGear(kind) ? stackName({ kind, q: +(q ?? 0) as Quality }) : last}`
   }
+  if (type === 'user' && first === 'attribute' && isAttribute(last)) return `属性：${attributeName(last)}`
   if (type === 'shop' && first === 'stock') return `${gear(last)}：库存`
   if (type === 'economy' || type === 'shop') return economyName(attribute) ?? attribute
   if (type === 'gun') return GUN_FIELDS[attribute as GunFieldKey]?.name ?? attribute

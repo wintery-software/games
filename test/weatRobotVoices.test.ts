@@ -36,11 +36,14 @@ describe('robots', () => {
     expect(heard('humanoid', { isAfter: (t) => (t > 5 && t < 10) || t > 30 }).of('robot-alert')).toHaveLength(2)
   })
   test('are heard to run if they are hounds, and only as they run', () => {
-    const { of } = heard('hound', { v: 3.9, isAfter: () => true })
-    expect(of('robot-run').length).toBeGreaterThanOrEqual(24)
-    expect(of('robot-run').length).toBeLessThanOrEqual(28)
-    expect(heard('hound', { v: 0.8 }).of('robot-run')).toHaveLength(0)
-    expect(heard('humanoid', { v: 1.3, isAfter: () => true }).of('robot-run')).toHaveLength(0)
+    expect(heard('hound', { v: 3.9, s: 10, isAfter: () => true }).goes('robot-run')).toBeCloseTo(10, 0)
+    expect(heard('hound', { v: 0.8 }).goes('robot-run')).toBe(0)
+    expect(heard('humanoid', { v: 1.3, isAfter: () => true }).goes('robot-run')).toBe(0)
+  })
+  test('are heard to call for as long as their siren is on, moving or not', () => {
+    const { voices } = heard('patrol', { s: 0.1 })
+    const goes = (isCalling: boolean) => (voices.pass(DT, EAR), voices.turn({ id: 1, kind: 'patrol', x: 0, y: 0, z: 0, v: 0, stride: 0, isAfter: true, isCalling }, DT), voices.going.map((g) => g.sound))
+    expect([goes(false), goes(true), goes(true), goes(false)]).toEqual([[], ['robot-siren'], ['robot-siren'], []])
   })
   test('are heard on their tracks and on their wheels only as they move, and on their rotors always', () => {
     expect(heard('demolisher', { v: 1, s: 10 }).goes('robot-tracks')).toBeCloseTo(10, 0)
@@ -68,9 +71,7 @@ describe('robots', () => {
     for (let i = 0; i < 5; i++) voices.blow('strike', AT, 0.45)
     voices.pass(2, EAR)
     voices.blow('strike', AT, 0.45)
-    voices.blow('call', { ...AT, kind: 'patrol' }, 0.8)
     expect(of('robot-attack')).toHaveLength(2)
-    expect(of('robot-siren')).toHaveLength(1)
   })
   test('with a breaker are heard as it lands, and not if they are stopped before', () => {
     const { of, voices } = heard('demolisher', { s: 0.1 })

@@ -3,7 +3,7 @@
 // server go by the same; what the points do to one's numbers is put together with all else in stats.ts.
 
 import { feeOf } from './economy'
-import { numbers, numbersAt, presetOf } from './numbers'
+import { numbers, numbersAt, onNumbers, presetOf } from './numbers'
 
 /** What each point does: `melee`, to a blow's harm; `load`, kilograms carried with ease; `pace` and `swing`, to how fast one goes and strikes; `health`, to the most there is of it; `rest`, to how fast stamina comes back; `stray` and `reload`, less of a gun's, or of whatever else shoots; `craft`, to how often what one does at the workbench succeeds. */
 export type Gains = Partial<Record<'melee' | 'load' | 'pace' | 'swing' | 'health' | 'rest' | 'stray' | 'reload' | 'craft', number>>
@@ -35,31 +35,39 @@ export const isAttribute = (kind: unknown): kind is AttributeKind => typeof kind
 /** The points on each. */
 export type Points = Partial<Record<AttributeKind, number>>
 
-/** The most points on one, and the last level: not enough for all. */
+/** The most points on one; and so many are there to be put anywhere. */
 export const POINTS_MAX = 10
-export const LEVEL_MAX = 20
-/** From the first level to the second, and so much more for each after: about a trip out for each, at a robot or so a minute. */
-const LEVELS = numbers('levels', { first: [1, 5000, 'whole'], more: [0, 1000, 'whole'] })
-const xpFor = (level: number) => LEVELS.first + LEVELS.more * (level - 1)
-/** All the experience a level begins at. */
-export function xpAt(level: number) {
-  let xp = 0
-  for (let l = 1; l < Math.min(level, LEVEL_MAX); l++) xp += xpFor(l)
-  return xp
+const POINTS_ALL = POINTS_MAX * ATTRIBUTE_KINDS.length
+/**
+ * The last level (50, the user's choice, 2026-12-24: a point for each there is to put anywhere), and what each takes:
+ * from the first to the second, and more for each after, the more the farther on. The first few come in a trip or so
+ * each; the last is three months away for who plays four hours a day and kills two robots a minute (months at the least: the user's choice, the same day).
+ */
+const LEVELS = numbers('levels', { last: [2, 200, 'whole'], first: [1, 5000, 'whole'], more: [0, 1000], power: [0, 4] })
+export const levelMost = () => LEVELS.last
+const xpFor = (level: number) => Math.round(LEVELS.first + LEVELS.more * (level - 1) ** LEVELS.power)
+/** What each level begins at, the first at none. */
+let begins: number[] | null = null
+onNumbers(() => (begins = null))
+function levels() {
+  if (begins) return begins
+  begins = [0]
+  for (let l = 1; l < LEVELS.last; l++) begins.push(begins[l - 1] + xpFor(l))
+  return begins
 }
-export const xpMost = () => xpAt(LEVEL_MAX)
+/** All the experience a level begins at. */
+export const xpAt = (level: number) => levels()[Math.max(1, Math.min(level, LEVELS.last)) - 1]
+export const xpMost = () => xpAt(LEVELS.last)
 
 /** The level so much experience comes to, how much of it is on the way to the next, and how much that takes (0: there is none). */
 export function levelOf(xp: number): { level: number; into: number; need: number } {
-  let level = 1
-  let into = xp
-  while (level < LEVEL_MAX && into >= xpFor(level)) into -= xpFor(level++)
-  return level < LEVEL_MAX ? { level, into, need: xpFor(level) } : { level, into: 0, need: 0 }
+  const next = levels().findIndex((from) => from > xp)
+  return next < 0 ? { level: LEVELS.last, into: 0, need: 0 } : { level: next, into: xp - xpAt(next), need: xpFor(next) }
 }
 
 const spentOf = (points: Points) => ATTRIBUTE_KINDS.reduce((n, k) => n + (points[k] ?? 0), 0)
-/** One for each level, the first too; those not put anywhere yet. (Should levels have come to take more since, none.) */
-export const freePoints = (xp: number, points: Points) => Math.max(0, levelOf(xp).level - spentOf(points))
+/** One for each level, the first too, as long as there is where to put it; those not put anywhere yet. (Should levels have come to take more since, none.) */
+export const freePoints = (xp: number, points: Points) => Math.max(0, Math.min(POINTS_ALL, levelOf(xp).level) - spentOf(points))
 /** Coins to have all of them back, at home. */
 export const resetCost = (points: Points) => spentOf(points) * feeOf('fee/point')
 

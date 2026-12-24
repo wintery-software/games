@@ -45,6 +45,8 @@ export type Robot = Point & {
   blow: { at: number; what: 'strike' | 'spray' | 'burst' | 'call'; to: string } | null
   readyAt: number
   callAt: number
+  /** Its siren is on: from its first call on, until it is after no one. */
+  isCalling: boolean
   stuckS: number
   isMoved: boolean
   /** Bleeding, for so long yet (s), felt next in so long, from whose weapon, and what more that brings in. */
@@ -261,10 +263,10 @@ export class Horde {
 
   constructor(private host: Host) {}
 
-  infoOf = (z: Robot): RobotInfoNow => ({ id: z.id, kind: z.kind, level: z.level, x: round(z.x), y: round(z.y), z: round(z.z), facing: round(z.facing), health: Math.ceil(z.health) })
+  infoOf = (z: Robot): RobotInfoNow => ({ id: z.id, kind: z.kind, level: z.level, x: round(z.x), y: round(z.y), z: round(z.z), facing: round(z.facing), health: Math.ceil(z.health), ...(z.isCalling && { isCalling: true }) })
 
   add(kind: RobotKind, x: number, y: number, z: number, { level, zone }: From = { level: 1, zone: null }): Robot {
-    const one: Robot = { id: this.ids++, kind, level, zone, x, y, z, facing: this.host.rnd() * 6, health: robotOf(kind, level).health, prey: null, knownAt: 0, lookAt: this.time + this.host.rnd() * LOOK_EVERY_S, goal: null, restS: this.host.rnd() * 2, push: { x: 0, z: 0 }, stunS: 0, fade: PUSH_FADE, downS: 0, under: null, blow: null, readyAt: 0, callAt: 0, stuckS: 0, isMoved: false }
+    const one: Robot = { id: this.ids++, kind, level, zone, x, y, z, facing: this.host.rnd() * 6, health: robotOf(kind, level).health, prey: null, knownAt: 0, lookAt: this.time + this.host.rnd() * LOOK_EVERY_S, goal: null, restS: this.host.rnd() * 2, push: { x: 0, z: 0 }, stunS: 0, fade: PUSH_FADE, downS: 0, under: null, blow: null, readyAt: 0, callAt: 0, isCalling: false, stuckS: 0, isMoved: false }
     this.all.set(one.id, one)
     this.host.tell({ t: 'robot', robot: this.infoOf(one) })
     return one
@@ -561,6 +563,7 @@ export class Horde {
     const p = z.prey ? all.find((q) => q.id === z.prey && !q.isSpared) : undefined
     if (!p) {
       z.prey = null
+      this.callOn(z, false)
       return this.stroll(z, all, dt)
     }
     const [dx, dz] = [p.x - z.x, p.z - z.z]
@@ -693,6 +696,13 @@ export class Horde {
     this.face(z, p.x - z.x, p.z - z.z)
     z.blow = { at: this.time + WINDUP_S[what], what, to: p.id }
     this.host.tell({ t: 'robotBlow', id: z.id, what, s: WINDUP_S[what] })
+    if (what === 'call') this.callOn(z, true)
+  }
+  /** Its siren, on or off. */
+  private callOn(z: Robot, is: boolean) {
+    if (is === z.isCalling) return
+    z.isCalling = is
+    this.host.tell({ t: 'robotCalls', id: z.id, is })
   }
   private blow(z: Robot, all: Prey[]) {
     const { at, what, to } = z.blow!
