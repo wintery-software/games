@@ -6,8 +6,8 @@ import type { Land } from './land'
 import type { Stand } from './ruin'
 import { isSpill, lookOfStand } from './ruinModel'
 
-/** From its foot `y` to its `top`, about its middle: `w` and `d`, half of it along its turn (cos, sin) and across; gone with the cell `under` it. */
-export type Solid = { x: number; z: number; y: number; top: number; cos: number; sin: number; w: number; d: number; under: readonly [x: number, y: number, z: number] }
+/** From its foot `y` to its `top`, about its middle: `w` and `d`, half of it along its turn (cos, sin) and across; gone with the cell `under` it. `isWire`: one walks into it, and stands on nothing there. */
+export type Solid = { x: number; z: number; y: number; top: number; cos: number; sin: number; w: number; d: number; under: readonly [x: number, y: number, z: number]; isWire?: true }
 export type Solids = { /** All that reaches over the cell of (x, z). */ at: (x: number, z: number) => readonly Solid[] }
 
 /** What is smaller than this every way (m) is in no one's way: letters, pebbles. */
@@ -22,7 +22,8 @@ const TOWER_FULL = [0, Math.PI / 4].map((turn) => solidOf(TOWER.x, TOWER.z, TOWE
 const solidsOfStand = (s: Stand): Solid[] => {
   if (isSpill(s.kind)) return []
   const [sin, cos] = [Math.sin(s.turn), Math.cos(s.turn)]
-  return (lookOfStand(s.kind).solids ?? []).map(([u, v, w, d, h]) => solidOf(s.x + u * cos + v * sin, s.z - u * sin + v * cos, s.y, w, d, h, -s.turn, s.under))
+  const { solids = [], isWire } = lookOfStand(s.kind)
+  return solids.map(([u, v, w, d, h]) => ({ ...solidOf(s.x + u * cos + v * sin, s.z - u * sin + v * cos, s.y, w, d, h, -s.turn, s.under), ...(isWire && { isWire }) }))
 }
 
 export const isOver = (s: Solid, x: number, z: number) => {

@@ -15,7 +15,7 @@ const feeFor = (k: EffectKind) => (FEES.includes(`fee/${k}` as Fee) ? feeOf(`fee
 
 /** What someone may be treated for now, the worst first. */
 export function billsOf({ effects, health, points }: Patient): Bill[] {
-  const bills: Bill[] = EFFECT_KINDS.filter((k) => k in effects && !effectOf(k).isGood).map((k) => ({ what: k, coins: feeFor(k) }))
+  const bills: Bill[] = EFFECT_KINDS.filter((k) => k in effects && !effectOf(k).isGood && !effectOf(k).isThere).map((k) => ({ what: k, coins: feeFor(k) }))
   bills.sort((a, b) => b.coins - a.coins)
   const lost = healthMost({ points }).value - Math.ceil(health)
   if (lost > 0) bills.push({ what: 'wounds', coins: lost * feeOf('fee/health') })

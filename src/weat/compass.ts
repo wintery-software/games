@@ -1,15 +1,16 @@
 import { art, LINE } from './pixels'
 
 // The small map's compass and its rim, in squares (pixels.ts), worked out rather than drawn: the needle keeps to the
-// squares however it is turned. Its letter is N in every language (the user's choice, 2026-12-23).
+// squares however it is turned. Its letter is N in every language, and stays at the top while
+// the needle turns, its red end to the north (the user's choice, 2026-12-23).
 
-/** The compass's squares on a side; how far its case and its dial reach; and how far out its letter goes round. */
+/** The compass's squares on a side; how far its case and its dial reach; and how far up its letter is. */
 export const COMPASS = 27
 const CASE_R = 11.4
 const DIAL_R = 8.6
 const NEEDLE_L = 7.6
 const NEEDLE_W = 2.3
-const LETTER_R = 9.4
+const LETTER_UP = 9
 const N = art(`
   rrrrrrr
   rwrrrwr
@@ -26,7 +27,7 @@ const lit = (x: number, y: number, [light, shade]: readonly [string, string]) =>
 export function compassSquares(north: number): string[] {
   const c = (COMPASS - 1) / 2
   const [nx, ny] = [Math.sin(north), -Math.cos(north)]
-  const [lx, ly] = [Math.round(c + nx * LETTER_R) - 3, Math.round(c + ny * LETTER_R) - 3]
+  const [lx, ly] = [c - 3, c - LETTER_UP - 3]
   const inkAt = (i: number, j: number) => {
     const letter = N[j - ly]?.[i - lx]
     if (letter) return letter
