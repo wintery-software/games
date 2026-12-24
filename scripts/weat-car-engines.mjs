@@ -10,6 +10,7 @@
 //   bmwx5   BMW X5           bmw330  BMW 330i                                 (German)
 //   cruze   Chevrolet Cruze (made in Korea)          ceed  Kia Ceed           (Korean)
 //   suburban  Chevrolet Suburban                     bronco  Ford Bronco      (American)
+// and motor-electric.mp3, an electric car's: m-screwdriver.ogg, « Akkuschrauber – Cordless Screwdriver.ogg », CC BY-SA 4.0, a motor under load.
 // An exhaust is nearly all under 100 Hz, which a phone or a laptop does not play: that part is turned down, so the rest of it is heard.
 
 import { join } from 'node:path'
@@ -18,11 +19,13 @@ import { ends, even, read, round, steady, writeOptions } from './weat-cut.mjs'
 const [from, all] = process.argv.slice(2)
 if (!from) throw new Error('node scripts/weat-car-engines.mjs <folder of recordings> [<folder for every option>]')
 const DEEP = 'highpass=f=42,bass=g=-14:f=150,lowpass=f=3000,lowpass=f=3400'
-const CHOSEN = Object.fromEntries(['japanese', 'american', 'german', 'korean'].flatMap((m) => ['start', 'idle', 'run'].map((part) => [`engine-${m}-${part}`, 1])))
+const CHOSEN = Object.fromEntries(['japanese', 'american', 'german', 'korean'].flatMap((m) => ['start', 'idle', 'run'].map((part) => [`engine-${m}-${part}`, 1])).concat([['motor-electric', 1]]))
 /** As weat-engine-sounds.mjs has them. */
 const loop = (of, at, hz, [least, most], lapS = 0.5, filter = DEEP) => ({ of: `c-${of}.opus`, at, hz, from: least, to: most, lapS, filter, isEven: true })
 const once = (of, at) => ({ of: `c-${of}.opus`, at, filter: DEEP, inS: 0.01, outS: 0.9 })
 const OPTIONS = {
+  // (It turns evenly already. What is over 2.6 kHz is its gears, not a car's.)
+  'motor-electric': [{ of: 'm-screwdriver.ogg', at: [27.1, 31], filter: 'highpass=f=180,lowpass=f=2600,lowpass=f=3000', lapS: 0.4, isTurned: true }],
   'engine-japanese-start': [once('mazda3', [6.98, 9.5]), once('sentra', [0.02, 2.4])],
   'engine-german-start': [once('bmwx5', [5.62, 8.2]), once('bmw330', [4.45, 7])],
   'engine-korean-start': [once('cruze', [24.75, 27.6])],
@@ -38,6 +41,6 @@ const OPTIONS = {
 }
 const made = (o) => {
   const a = read(join(from, o.of), o.at, o.filter)
-  return o.lapS ? round(even(steady(a, o)), o.lapS) : ends(a, o.inS, o.outS)
+  return o.lapS ? round(even(o.isTurned ? a : steady(a, o)), o.lapS) : ends(a, o.inS, o.outS)
 }
 writeOptions(OPTIONS, CHOSEN, made, all)

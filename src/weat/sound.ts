@@ -8,9 +8,9 @@
 import { audio, onAudio } from '@/components/audio'
 import { bytes } from '@/layouts/files'
 import type { Acoustics } from './acoustics'
-import { isTallCar, makeOf, MAKES, type Make } from './cars'
+import { isElectric, isTallCar, makeOf, MAKES, type Make } from './cars'
 import { echoOf, type Size } from './echo'
-import { Engine, ENGINES } from './engine'
+import { Engine, ENGINES, Motor, type Turns } from './engine'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
 import type { RoomZoneId } from './rooms'
 import sheet from './sounds.json'
@@ -429,8 +429,7 @@ const ENGINE_GONE_S = 0.08
 /** One that stands is first heard so late (s): it may have only now been started, and that is a sound of its own. */
 const ENGINE_CATCHES_S = 1.1
 type Part = { source: AudioBufferSourceNode; gain: GainNode }
-const PARTS = ['idle', 'run'] as const
-const engines = new Map<number, { c: AudioContext; from: number; engine: Engine; idle: Part; run: Part }>()
+const engines = new Map<number, { c: AudioContext; from: number; engine: Turns; parts: Part[] }>()
 
 /** The engines that run now, told every frame: each new one begins, one no more among them ends. */
 export function playEngines(running: readonly Running[]) {
@@ -440,40 +439,36 @@ export function playEngines(running: readonly Running[]) {
     if (is.c === c && heard.some((e) => e.id === id)) continue
     engines.delete(id)
     if (is.c.state === 'closed') continue
-    for (const part of PARTS) is[part].gain.gain.setTargetAtTime(0, is.c.currentTime, ENGINE_GONE_S), is[part].source.stop(is.c.currentTime + ENGINE_GONE_S * 6)
+    for (const { gain, source } of is.parts) gain.gain.setTargetAtTime(0, is.c.currentTime, ENGINE_GONE_S), source.stop(is.c.currentTime + ENGINE_GONE_S * 6)
   }
   if (!c || !heard.length) return
   const now = c.currentTime
   for (const { id, look, v, isPulling, far } of heard) {
     let is = engines.get(id)
     if (!is) {
-      const engine = new Engine(ENGINES[makeOf(look)], isTallCar(look))
-      const at = engine.at(v, isPulling, now)
-      const part = (name: (typeof PARTS)[number]): Part | null => {
-        const { file, at: [loopStart, loopEnd] } = engine.kind[name]
-        const buffer = buffers.get(file)
-        if (!buffer) return void fetched(c, file), null
+      const engine = isElectric(look) ? new Motor() : new Engine(ENGINES[makeOf(look)], isTallCar(look))
+      const files = engine.loops.map(({ file }) => buffers.get(file) ?? void fetched(c, file))
+      if (files.includes(undefined)) continue
+      const turns = engine.turnsAt(v, isPulling, now)
+      const parts = engine.loops.map(({ at: [loopStart, loopEnd] }, i): Part => {
         const source = c.createBufferSource()
-        Object.assign(source, { buffer, loop: true, loopStart, loopEnd })
-        begin(source, at[name].rate)
+        Object.assign(source, { buffer: files[i], loop: true, loopStart, loopEnd })
+        begin(source, turns[i].rate)
         const gain = c.createGain()
         gain.gain.value = 0
         source.connect(gain).connect(chainOf(c).out)
+        source.start(0, loopStart)
         return { source, gain }
-      }
-      const [idle, run] = PARTS.map(part)
-      if (!idle || !run) continue
-      for (const [i, { source }] of [idle, run].entries()) source.start(0, engine.kind[PARTS[i]].at[0])
-      is = { c, from: Math.abs(v) < 1 ? now + ENGINE_CATCHES_S : now, engine, idle, run }
+      })
+      is = { c, from: Math.abs(v) < 1 ? now + ENGINE_CATCHES_S : now, engine, parts }
       engines.set(id, is)
     }
-    const at = is.engine.at(v, isPulling, now)
     if (now < is.from) continue
-    for (const part of PARTS) {
-      const { source, gain } = is[part]
-      playing.set(source, at[part].rate)
-      source.playbackRate.setTargetAtTime(at[part].rate * (isSlow ? SLOW_RATE : 1), now, ENGINE_TURNS_S)
-      gain.gain.setTargetAtTime(ENGINE_GAIN * at[part].k * (1 - far / ENGINE_FAR) ** 1.6, now, ENGINE_TURNS_S)
+    for (const [i, { rate, k }] of is.engine.turnsAt(v, isPulling, now).entries()) {
+      const { source, gain } = is.parts[i]
+      playing.set(source, rate)
+      source.playbackRate.setTargetAtTime(rate * (isSlow ? SLOW_RATE : 1), now, ENGINE_TURNS_S)
+      gain.gain.setTargetAtTime(ENGINE_GAIN * k * (1 - far / ENGINE_FAR) ** 1.6, now, ENGINE_TURNS_S)
     }
   }
 }

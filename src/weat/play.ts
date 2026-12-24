@@ -3813,7 +3813,7 @@ export class Play {
       this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
     }
-    this.hears.engines([...this.cars.values()].filter((c) => this.isRunning(c) && !isElectric(c.look)).map((c) => ({ id: c.id, look: c.look, v: c.v, isPulling: c.id === this.wheel?.id ? this.isPulling : c.brakeS <= 0 && Math.abs(c.v) > 1, far: Math.hypot(c.x - me.x, c.z - me.z) })))
+    this.hears.engines([...this.cars.values()].filter(this.isRunning).map((c) => ({ id: c.id, look: c.look, v: c.v, isPulling: c.id === this.wheel?.id ? this.isPulling : c.brakeS <= 0 && Math.abs(c.v) > 1, far: Math.hypot(c.x - me.x, c.z - me.z) })))
     this.hears.tyres(tyresOf([...this.cars.values()].map((c) => ({ ...c, far: Math.hypot(c.x - me.x, c.z - me.z) })).filter((c) => Math.abs(c.v) > ROLL_V[0] && c.far < TYRES_FAR).map((c) => ({
       v: c.v,
       far: c.far,

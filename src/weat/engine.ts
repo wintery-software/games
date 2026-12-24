@@ -40,14 +40,23 @@ const ROLLS_K = 0.5
 const PULLS_K = 1
 
 type Turning = { rate: number; k: number }
+/** What goes round for one car, and how each of it sounds now. */
+export type Turns = { readonly loops: readonly Loop[]; turnsAt(v: number, isPulling: boolean, now: number): readonly Turning[] }
 /** One car's engine: which gear it is in, and how it sounds now. */
-export class Engine {
+export class Engine implements Turns {
   private gear = 0
   private shiftedAt = -Infinity
   constructor(
     readonly kind: EngineKind,
     private isTall = false,
   ) {}
+  get loops() {
+    return [this.kind.idle, this.kind.run]
+  }
+  turnsAt(v: number, isPulling: boolean, now: number) {
+    const { idle, run } = this.at(v, isPulling, now)
+    return [idle, run]
+  }
   /** At `v` (m/s), with gas or without, `now` (s). */
   at(v: number, isPulling: boolean, now: number): { idle: Turning; run: Turning; gear: number } {
     const { gears, idleHz, shiftHz, idle, run } = this.kind
@@ -63,5 +72,23 @@ export class Engine {
     const k = (IDLE_K + ((isPulling ? PULLS_K : ROLLS_K) - IDLE_K) * Math.min(1, share * 1.6)) * load
     const over = Math.min(1, Math.max(0, (hz / idleHz - OVER_K[0]) / (OVER_K[1] - OVER_K[0])))
     return { idle: { rate: hz / idle.hz, k: k * Math.cos((over * Math.PI) / 2) }, run: { rate: hz / run.hz, k: k * Math.sin((over * Math.PI) / 2) }, gear: this.gear }
+  }
+}
+
+/** An electric car's motor: one recording of a motor under load, played faster the faster the car goes, as it has no gears. Standing, it is silent; under gas it sings, let roll it is only just heard, and at speed its tyres are over it. */
+export const MOTOR: Loop = { file: 'weat/motor-electric.mp3', at: [0.5, 3.952], hz: 307 }
+/** How often it turns past its magnets (Hz): as it moves off, and at `v` (m/s), on from which it is only a little quieter. */
+const MOTOR_HZ = { from: 62, to: 384, v: 20 } as const
+/** As loud as it gets by this speed (m/s), and how loud it is then (of 1). */
+const MOTOR_FULL_V = 3
+const MOTOR_PULLS_K = 0.62
+const MOTOR_ROLLS_K = 0.24
+export class Motor implements Turns {
+  readonly loops = [MOTOR]
+  turnsAt(v: number, isPulling: boolean) {
+    const speed = Math.abs(v)
+    const { from, to, v: top } = MOTOR_HZ
+    const k = Math.min(1, speed / MOTOR_FULL_V) * (isPulling ? MOTOR_PULLS_K : MOTOR_ROLLS_K) * (1 - 0.35 * Math.min(1, speed / top))
+    return [{ rate: (from + (to - from) * Math.min(1.2, speed / top)) / MOTOR.hz, k }]
   }
 }

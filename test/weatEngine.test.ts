@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import { MAKES } from '@/weat/cars'
 import { DRIVE_V } from '@/weat/driving'
-import { Engine, ENGINES, SHIFT_S } from '@/weat/engine'
+import { Engine, ENGINES, Motor, SHIFT_S } from '@/weat/engine'
 
 describe.each(MAKES)('the engine of a car, %s', (make) => {
   const kind = ENGINES[make]
@@ -41,5 +41,21 @@ describe.each(MAKES)('the engine of a car, %s', (make) => {
     const [pulled, rolled] = [true, false].map((is) => loud(e.at(8, is, SHIFT_S * 2)))
     expect(pulled).toBeGreaterThan(rolled * 1.4)
     expect(loud(new Engine(kind).at(0, false, 0))).toBeLessThan(rolled)
+  })
+})
+
+describe('an electric car’s motor', () => {
+  const motor = new Motor()
+  const at = (v: number, isPulling = true) => motor.turnsAt(v, isPulling)[0]
+  test('silent as it stands, and it rises with the speed without a gear', () => {
+    expect(at(0).k).toBe(0)
+    for (let v = 1; v < 20; v++) expect(at(v + 1).rate).toBeGreaterThan(at(v).rate)
+  })
+  test('louder under gas than let roll, and quieter at speed than as it moves off', () => {
+    expect(at(8).k).toBeGreaterThan(at(8, false).k * 2)
+    expect(at(18).k).toBeLessThan(at(4).k)
+  })
+  test('the same backwards', () => {
+    expect(at(-4)).toEqual(at(4))
   })
 })
