@@ -49,12 +49,12 @@ export default {
     enter: '계속',
     plan: 'Downtown San José 지도',
     steps: {
-      ios: '설정 › 앱 › {app} › 위치',
+      ios: '설정 > 앱 > {app} > 위치',
       safari: 'Safari',
-      firefox: '설정 › 개인 정보 및 보안 › 위치',
-      android: '더보기 › 사이트 설정 › 권한 › 위치',
-      chrome: '사이트 정보 보기 › 사이트 설정 › 위치',
-      mac: 'Safari › 설정 › 웹 사이트 › 위치',
+      firefox: '설정 > 개인 정보 및 보안 > 위치',
+      android: '더보기 > 사이트 설정 > 권한 > 위치',
+      chrome: '사이트 정보 보기 > 사이트 설정 > 위치',
+      mac: 'Safari > 설정 > 웹 사이트 > 위치',
     },
   },
   way: {

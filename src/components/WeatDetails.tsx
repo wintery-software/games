@@ -20,14 +20,14 @@ export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.flo
 /** So much in a second, more or less. */
 export const rateText = (v: number) => {
   const n = +Math.abs(v).toFixed(2)
-  return `${n ? (v > 0 ? '+' : '−') : ''}${n}/s`
+  return `${n ? (v > 0 ? '+' : '-') : ''}${n}/s`
 }
 
 /** What there is of what there can be, and by how much that is less than it was (`lost`), in yellow. */
 const LeftText = ({ left, most, lost }: { left: number; most: number; lost: number }) => (
   <>
     {left} / {most}
-    {lost > 0 && <span className="text-stamina"> (−{lost})</span>}
+    {lost > 0 && <span className="text-stamina"> (-{lost})</span>}
   </>
 )
 export const StaminaText = ({ left, most }: Pick<Stamina, 'left' | 'most'>) => <LeftText left={Math.round(left)} most={Math.round(most)} lost={STAMINA_MAX - Math.round(most)} />
@@ -58,7 +58,7 @@ export function Details({ name, value, facts = [], affixes = [], isInTwo, childr
       </span>
       {children}
       {children && facts.length > 0 && <AffixRule className="my-1" />}
-      <dl className={cn('grid gap-x-3 gap-y-0.5 text-[13px] leading-[18px] empty:hidden', isInTwo ? 'grid-cols-[auto_1fr_auto_1fr]' : 'grid-cols-[auto_1fr]')}>
+      <dl className={cn('pixel-narrow grid gap-x-3 gap-y-0.5 text-[13px] leading-[18px] empty:hidden', isInTwo ? 'grid-cols-[auto_1fr_auto_1fr]' : 'grid-cols-[auto_1fr]')}>
         {facts.map(row)}
         {affixes.length > 0 && <AffixRule className="col-span-full my-1" />}
         {affixes.map(row)}

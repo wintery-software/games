@@ -2,6 +2,8 @@
 // are told as one, and from when on a figure is trouble. It is read on the admin page (components/WeatAdminPerformance.tsx),
 // beside what Cloudflare itself tells of the account (worker/cloudflareUsage.ts).
 
+import { DAY_MS, type Stretch } from '../shared/timeRange'
+
 /** What a tick's time went to: the world, writing it down, and telling the players. (ms) */
 export type Took = { world: number; save: number; send: number }
 /** `stall`: `ms` between the beginnings of two ticks, and what the one before took, where that can be known. `start`: the world was loaded. */
@@ -78,21 +80,24 @@ export function pointOf({ ticks, events: _, ...told }: Sample): Point {
   return { ...told, p50: within(0.5), p95: within(0.95), maxMs: took.at(-1)?.[0] ?? 0, over: all ? late / all : 0 }
 }
 
-/** What is looked at: how far back, and how much each point tells of (ms). */
-const [MINUTE_MS, HOUR_MS] = [60_000, 3_600_000]
-export const RANGES = {
-  live: { spanMs: 10 * MINUTE_MS, stepMs: 5000 },
-  hour: { spanMs: HOUR_MS, stepMs: MINUTE_MS },
-  day: { spanMs: 24 * HOUR_MS, stepMs: 5 * MINUTE_MS },
-  month: { spanMs: 30 * 24 * HOUR_MS, stepMs: 3 * HOUR_MS },
-} as const
-export type Range = keyof typeof RANGES
-export const isRange = (v: unknown): v is Range => typeof v === 'string' && Object.hasOwn(RANGES, v)
+export const [MINUTE_MS, HOUR_MS] = [60_000, 3_600_000]
+/** What is looked at while no other time is chosen: how far back, and how much each point tells of (ms). */
+export const LIVE = { spanMs: 10 * MINUTE_MS, stepMs: 5000 }
+/** For how long what was measured is kept by the minute, and by the hour (days). */
+export const MINUTES_KEPT_DAYS = 2
+export const HOURS_KEPT_DAYS = 90
+const STEPS_MS = [MINUTE_MS, 5 * MINUTE_MS, 10 * MINUTE_MS, 30 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS]
+const POINTS_MOST = 300
+/** How much each point tells of (ms) of a stretch of time: as little as there are not too many of, and as is still kept. */
+export function stepOf({ from, to }: Stretch, now: number) {
+  const least = from < now - MINUTES_KEPT_DAYS * DAY_MS ? HOUR_MS : MINUTE_MS
+  return STEPS_MS.find((ms) => ms >= least && (to - from) / ms <= POINTS_MOST) ?? STEPS_MS.at(-1)!
+}
 
 /** The parts of the land (grid.ts LAND_PARTS): which are loaded, and how many play on each. */
 export type PartNow = { x: number; z: number; isHere: boolean; players: number }
-/** The answer of the world. `all`: the whole of what is looked at. `size`: of its storage (bytes). */
-export type WorldPerformance = { now: number; startedAt: number; isRunning: boolean; counts: Counts; heap: number | null; size: number; parts: PartNow[]; points: Point[]; all: Point; events: PerformanceEvent[] }
+/** The answer of the world: of what time it tells, and of how much of it each point does (ms). `all`: the whole of what is looked at. `size`: of its storage (bytes). */
+export type WorldPerformance = Stretch & { now: number; stepMs: number; startedAt: number; isRunning: boolean; counts: Counts; heap: number | null; size: number; parts: PartNow[]; points: Point[]; all: Point; events: PerformanceEvent[] }
 export type Platform = 'cloudflare' | 'local'
 export type Performance = WorldPerformance & { platform: Platform; /** When the server's code was put there, on Cloudflare (ISO). */ deployedAt: string | null }
 
@@ -121,7 +126,6 @@ export type CloudWorld = { memory: { at: number; p50: number; max: number }[]; /
 /** `trouble`: no token is set; it is refused; or there was no answer. What there was no answer to alone is null. */
 export type CloudflareUsage = { at: number; trouble: 'token' | 'refused' | 'failed' | null; usage: Record<Quota, Usage | null>; world: CloudWorld | null }
 
-const DAY_MS = 24 * HOUR_MS
 /** When the quotas of a day begin anew. */
 export const resetsAt = (now: number) => (Math.floor(now / DAY_MS) + 1) * DAY_MS
 /** When a day's quota is used up if it goes on as lately; null: not before it begins anew. */

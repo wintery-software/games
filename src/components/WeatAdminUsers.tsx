@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cn } from 'cn'
 import { Search } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 
-import { openPage } from '@/components/AdminShell'
-import { Button } from '@/components/ui/button'
+import { openPage, PageActions } from '@/components/AdminShell'
+import { AskedPages, useAskedPages } from '@/components/Pages'
+import { type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { type ChartConfig, ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -13,8 +14,9 @@ import { STACKED } from '@/components/WeatAdminLog'
 import { Figure, Figures, Money, Part } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { OneUser } from '@/components/WeatAdminUser'
-import { minuteOf, Standings, standingOf, useAsked, whereabouts } from '@/components/WeatAdminUserParts'
-import type { UserRow, UsersNow } from '@/weat/users'
+import { minuteOf, Standings, standingOf, whereabouts } from '@/components/WeatAdminUserParts'
+import { DAY_MS, datesIn } from '@/shared/timeRange'
+import { HISTORY_KEPT_DAYS, type UserRow, USERS_PAGE, type UserShow, type UserSort, type UsersNow } from '@/weat/users'
 
 // Weat's players on its admin page (WeatAdmin.tsx; worker/weatUsers.ts): all of them, to look through; and one, everything
 // of theirs and what may be done to them (WeatAdminUser.tsx).
@@ -23,12 +25,11 @@ export const WeatAdminUsers = ({ at, isOpen }: { at: string | null; isOpen: bool
 
 // ── How many ──
 
-const DAY_MS = 86_400_000
-const SHOWN_DAYS = 30
-const NEW_DAYS = 7
+const TIME: TimeOffer = { first: '30d', finest: '1d', keptDays: HISTORY_KEPT_DAYS }
 const aheadMin = () => -new Date().getTimezoneOffset()
 /** The day of a moment by this browser's clock, in days since 1970. */
 const dayOf = (ms: number) => Math.floor((ms + aheadMin() * 60_000) / DAY_MS)
+const dateOf = (ms: number) => new Date(dayOf(ms) * DAY_MS).toISOString().slice(0, 10)
 const dayText = (day: number) => {
   const at = new Date(day * DAY_MS)
   return `${at.getUTCMonth() + 1} 月 ${at.getUTCDate()} 日`
@@ -51,29 +52,11 @@ const Trend = ({ days }: { days: readonly Day[] }) => (
 
 // ── All of them ──
 
-const SHOWS = {
-  all: ['全部状态', () => true],
-  online: ['在线', (u) => !!u.now?.isOnline],
-  offline: ['离线', (u) => !!u.now && !u.now.isOnline],
-  mute: ['已禁言', (u) => !!u.mute],
-  ban: ['已封禁', (u) => !!u.ban],
-  new: ['未进入游戏', (u) => !u.now],
-} satisfies Record<string, [name: string, is: (u: UserRow) => boolean]>
-type Show = keyof typeof SHOWS
-/** (Whoever is there now was there last.) */
-const seenAt = ({ now }: UserRow) => (now?.isOnline ? Infinity : (now?.visit?.seenAt ?? 0))
-const down = (of: (u: UserRow) => number) => (a: UserRow, b: UserRow) => of(b) - of(a) || 0
-const SORTS = {
-  seen: ['最近上线', down(seenAt)],
-  joined: ['注册时间', down((u) => u.createdAt)],
-  level: ['等级', down((u) => u.now?.level ?? 0)],
-  coins: ['金币', down((u) => u.now?.coins ?? 0)],
-  name: ['名称', (a, b) => a.name.localeCompare(b.name, 'zh-CN')],
-} satisfies Record<string, [name: string, by: (a: UserRow, b: UserRow) => number]>
-type Sort = keyof typeof SORTS
+const SHOWS: Record<UserShow, string> = { all: '全部状态', online: '在线', offline: '离线', mute: '已禁言', ban: '已封禁', new: '未进入游戏' }
+const SORTS: Record<UserSort, string> = { seen: '最近上线', joined: '注册时间', level: '等级', coins: '金币', name: '名称' }
 
-function Choice<T extends string>({ name, all, value, onValue }: { name: string; all: Record<T, readonly [string, unknown]>; value: T; onValue: (to: T) => void }) {
-  const items = (Object.entries(all) as [T, readonly [string, unknown]][]).map(([to, [label]]) => ({ value: to, label }))
+function Choice<T extends string>({ name, all, value, onValue }: { name: string; all: Record<T, string>; value: T; onValue: (to: T) => void }) {
+  const items = (Object.entries(all) as [T, string][]).map(([value, label]) => ({ value, label }))
   return (
     <Select items={items} value={value} onValueChange={(to) => to && onValue(to as T)}>
       <SelectTrigger aria-label={name} className="max-sm:flex-1">
@@ -91,35 +74,43 @@ function Choice<T extends string>({ name, all, value, onValue }: { name: string;
 }
 
 const ASKED_EVERY_MS = 15_000
-const PAGE = 50
+/** (Asked for once no more is typed.) */
+const TYPED_MS = 250
 function AllUsers({ isOpen }: { isOpen: boolean }) {
-  const [from] = useState(() => dayOf(Date.now()) - SHOWN_DAYS + 1)
-  const { got, reload } = useAsked<UsersNow>(`/api/weat/users?from=${from}&ahead=${aheadMin()}`, isOpen, ASKED_EVERY_MS)
+  const [from] = useState(() => dayOf(Date.now()) - HISTORY_KEPT_DAYS + 1)
+  const range = useTimeRange(TIME)!
   const [words, setWords] = useState('')
-  const [show, setShow] = useState<Show>('all')
-  const [sort, setSort] = useState<Sort>('seen')
-  const [most, setMost] = useState(PAGE)
-  const users = useMemo(() => {
-    if (!got || got === 'failed') return []
-    const typed = words.trim().toLowerCase()
-    return got.users.filter((u) => SHOWS[show][1](u) && (!typed || u.id === typed || u.username.includes(typed) || u.name.toLowerCase().includes(typed))).sort((a, b) => SORTS[sort][1](a, b) || b.createdAt - a.createdAt)
-  }, [got, words, show, sort])
-  if (got === 'failed') return <NotLoaded onAgain={() => void reload()} />
+  const [q, setQ] = useState('')
+  const [show, setShow] = useState<UserShow>('all')
+  const [sort, setSort] = useState<UserSort>('seen')
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(words.trim()), TYPED_MS)
+    return () => clearTimeout(timer)
+  }, [words])
+  const users = useAskedPages<UsersNow>('users', `/api/weat/users?${new URLSearchParams({ from: `${from}`, ahead: `${aheadMin()}`, show, sort, ...(q && { q }) })}`, USERS_PAGE, isOpen, ASKED_EVERY_MS)
+  const got = users.answer
+  if (got === 'failed') return <NotLoaded onAgain={() => void users.reload()} />
   if (!got) return null
-  const count = (is: (u: UserRow) => boolean) => got.users.filter(is).length
-  const days = Array.from({ length: SHOWN_DAYS }, (_, i) => from + i).map((day) => ({ day, active: got.active[day] ?? 0, joined: count((u) => dayOf(u.createdAt) === day) }))
+  const days = datesIn(range, Date.now(), dateOf, HISTORY_KEPT_DAYS)
+    .map((date) => Date.parse(date) / DAY_MS)
+    .map((day) => ({ day, active: got.active[day] ?? 0, joined: got.joined[day] ?? 0 }))
   const today = dayOf(Date.now())
   return (
     <>
+      <PageActions>
+        <TimeRangePicker offer={TIME} />
+      </PageActions>
       <Figures>
-        <Figure name="在线" note={`共 ${got.users.length} 个账号`}>
-          {count(SHOWS.online[1])}
+        <Figure name="在线" note={`共 ${got.counts.all} 个账号`}>
+          {got.counts.online}
         </Figure>
         <Figure name="今日活跃">{got.active[today] ?? 0}</Figure>
-        <Figure name={`近 ${NEW_DAYS} 日新增`}>{count((u) => dayOf(u.createdAt) > today - NEW_DAYS)}</Figure>
-        <Figure name="封禁中">{count(SHOWS.ban[1])}</Figure>
+        <Figure name="新增" note={`今日 ${got.joined[today] ?? 0}`}>
+          {days.reduce((sum, d) => sum + d.joined, 0)}
+        </Figure>
+        <Figure name="封禁中">{got.counts.ban}</Figure>
       </Figures>
-      <Part name={`近 ${SHOWN_DAYS} 日用户`}>
+      <Part name="活跃与新增">
         <Trend days={days} />
       </Part>
       <Part name="用户">
@@ -133,12 +124,9 @@ function AllUsers({ isOpen }: { isOpen: boolean }) {
           <Choice name="状态" all={SHOWS} value={show} onValue={setShow} />
           <Choice name="排序" all={SORTS} value={sort} onValue={setSort} />
         </div>
-        {users.length ? <UserTable users={users.slice(0, most)} /> : <p className="py-6 text-center text-sm text-muted-foreground">无符合条件的用户</p>}
-        {users.length > most && (
-          <Button variant="outline" className="self-center" onClick={() => setMost(most + PAGE)}>
-            加载更多
-          </Button>
-        )}
+        <AskedPages of={users} none="无符合条件的用户">
+          {(rows) => <UserTable users={rows} />}
+        </AskedPages>
       </Part>
     </>
   )

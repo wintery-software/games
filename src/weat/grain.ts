@@ -4,6 +4,8 @@
 
 import * as T from 'three'
 
+import { LAMP_PARS, type LampUniforms } from './lampLight'
+
 /** How far the picture has gone over the land (whole small pixels, right and up): added to a pixel's place in it. */
 export type Grain = T.IUniform<T.Vector2>
 
@@ -18,8 +20,12 @@ export const LIT = ['point', 'spot', 'directional'].reduce((all, kind) => {
   return `${all.slice(0, from)}if ( ${kind}Lights[ i ].color != vec3( 0.0 ) ) {\n\t\t${all.slice(from, to)}}\n\t${all.slice(to)}`
 }, T.ShaderChunk.lights_fragment_begin)
 
-/** A material's shader, before it is made: the grain of the shadows on it goes by `grain`. */
-export function grained(s: Pick<T.WebGLProgramParametersWithUniforms, 'uniforms' | 'fragmentShader'>, grain: Grain) {
+const AROUND = 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );'
+/** A material's shader, before it is made: the grain of the shadows on it goes by `grain`; and it is lit by `lamps` (lampLight.ts), if there are any. */
+export function grained(s: Pick<T.WebGLProgramParametersWithUniforms, 'uniforms' | 'fragmentShader'>, grain: Grain, lamps: LampUniforms | null = null) {
   s.uniforms.grainAt = grain
-  s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW_PARS).replace('#include <lights_fragment_begin>', LIT)
+  s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW_PARS).replace('#include <lights_fragment_begin>', lamps ? LIT.replace(AROUND, `${AROUND}\n\tirradiance += lampsOn( geometryPosition, geometryNormal );`) : LIT)
+  if (!lamps) return
+  Object.assign(s.uniforms, lamps)
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${LAMP_PARS}`)
 }

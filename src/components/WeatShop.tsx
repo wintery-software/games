@@ -103,7 +103,7 @@ export function ShopView({ fixture, own, play, shows, ask, pictureOf }: Omit<Pan
       {!isSelling && shelves.length > 1 && (
         <GlassButtonGroup size="md" aria-label={t('weat.shop.shelves')} className="flex w-full shrink-0">
           {shelves.map((s) => (
-            <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('min-w-0 flex-1 !px-0', placeLook(s === at))} onMouseDown={keepNoFocus} onClick={() => (LAST_SHELF.set(shop.id, s), setShelf(s), setPicked(null))}>
+            <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('max-sm:pixel-narrow min-w-0 flex-1 !px-0 leading-4 whitespace-normal', placeLook(s === at))} onMouseDown={keepNoFocus} onClick={() => (LAST_SHELF.set(shop.id, s), setShelf(s), setPicked(null))}>
               {kindName(s)}
             </GlassButtonGroupItem>
           ))}
@@ -162,7 +162,7 @@ function Buying({ shop, stock, kind, own, now, isAsked, bought, onBuy }: { shop:
         <GearName stack={{ kind, q: quality }} />
         {boxText(kind)}
       </span>
-      <div className="min-h-0 @xl:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
+      <div className="min-h-0 @xl:flex-1 @xl:overflow-y-auto landscape-phone:flex-1 landscape-phone:overflow-y-auto">
         <Facts stack={newStack(kind, now, 1, quality)} className="@xl:grid-cols-2 landscape-phone:grid-cols-3" />
       </div>
       <div className="flex items-center gap-2">

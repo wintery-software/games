@@ -18,7 +18,8 @@ export function bytesText(n: number) {
 
 const [MINUTE_MS, HOUR_MS] = [60_000, 3_600_000]
 /** How far apart the times under a chart are, by how much of it there is (ms). */
-const TICKS = [2 * MINUTE_MS, 10 * MINUTE_MS, 4 * HOUR_MS, 120 * HOUR_MS]
+const DAY_MS = 24 * HOUR_MS
+const TICKS = [2 * MINUTE_MS, 10 * MINUTE_MS, 30 * MINUTE_MS, 2 * HOUR_MS, 4 * HOUR_MS, DAY_MS, 5 * DAY_MS, 15 * DAY_MS]
 const TICKS_MOST = 8
 const timeIn = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('zh-CN', { hourCycle: 'h23', ...options })
 const TIME = timeIn({ hour: '2-digit', minute: '2-digit' })
@@ -69,7 +70,7 @@ export function LineOf<P extends { at: number }>({ points, to, spanMs, stepMs, l
     <ChartContainer config={config} className="aspect-auto h-52 w-full">
       <LineChart data={rows} accessibilityLayer margin={{ top: 20, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} />
-        <XAxis dataKey="at" type="number" scale="time" domain={[from, to]} allowDataOverflow ticks={ticks} tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} tickFormatter={(at: number) => (spanMs > 48 * HOUR_MS ? DAY : TIME).format(at)} />
+        <XAxis dataKey="at" type="number" scale="time" domain={[from, to]} allowDataOverflow ticks={ticks} tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} tickFormatter={(at: number) => (every >= DAY_MS ? DAY : TIME).format(at)} />
         <YAxis width={64} tickLine={false} axisLine={false} domain={[0, levels.at(-1)!]} ticks={levels} interval={0} tickFormatter={(n: number) => (n ? text(n) : '0')} />
         {limit && <ReferenceLine y={limit.at} stroke="var(--muted-foreground)" strokeOpacity={0.7} label={{ value: `${limit.name} ${text(limit.at)}`, position: 'insideBottomRight', fill: 'var(--muted-foreground)' }} />}
         <ChartTooltip isAnimationActive={false} content={({ active, payload }) => (active && payload?.length ? <Told at={payload[0].payload.at} all={payload.flatMap(({ dataKey, value }) => (typeof value === 'number' ? [[+String(dataKey).slice(4), value] as const] : []))} {...{ lines, text }} /> : null)} />

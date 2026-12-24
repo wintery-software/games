@@ -33,6 +33,7 @@ const han = [...new Set(Object.values(sources).join('').match(/[\u3000-\u303f\u4
     <title>{title}</title>
     <!-- Written in as the site is built (scripts/version.mjs). -->
     <meta name="version" content="%VERSION%" />
+    <meta name="weat-version" content="%WEAT_VERSION%" />
     <link rel="icon" href={icon} />
     <!-- An app of its own once added to the home screen (components/Install.tsx tells how). No status-bar style: WebKit has deprecated black-translucent and blurs the page under it; without it the status bar takes the page's colour and the page starts below it. -->
     <link rel="manifest" href="/manifest.webmanifest" />

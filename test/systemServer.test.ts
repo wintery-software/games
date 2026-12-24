@@ -1,9 +1,9 @@
-// What `system` may do and what is written down (worker/system.ts, worker/adminLog.ts, worker/weatGifts.ts), over a D1
+// What `system` may do and what is written down (worker/system.ts, worker/audit.ts, worker/weatGifts.ts), over a D1
 // made of Node's own SQLite; and how things given find room (src/weat/gifts.ts).
 
 import { beforeEach, expect, test, vi } from 'vitest'
 
-import { d1, migrated } from './d1'
+import { auditOf, d1, migrated, WHY } from './d1'
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }))
 
@@ -13,7 +13,7 @@ import { handleReports } from '../worker/reports'
 import { SYSTEM_ID } from '../worker/system'
 import { handleWeatGifts } from '../worker/weatGifts'
 import { handleWeatTips } from '../worker/weatTips'
-import type { LogEntry } from '@/shared/adminLog'
+import type { AuditEntry } from '@/shared/audit'
 import { gearOf, kgOf, newStack, PACK_SLOTS, type GearKind, type Pack } from '@/weat/gear'
 import { type Gift, giftsOf, giveTo } from '@/weat/gifts'
 import { newStore } from '@/weat/home'
@@ -28,7 +28,7 @@ let env: Env
 let db: ReturnType<typeof migrated>
 /** What the world was asked, by area, and what it answers. */
 let given: unknown[]
-let answer: () => Promise<string>
+let answer: () => Promise<string | null>
 
 beforeEach(() => {
   db = migrated()
@@ -38,17 +38,17 @@ beforeEach(() => {
   env = { DB: d1(db), DEV_ORIGINS: 'http://x', SYSTEM_KEY: KEY, WEAT_AREAS: { getByName: (area: string) => ({ change: (...a: unknown[]) => (given.push([area, ...a]), answer()) }) } } as unknown as Env
 })
 const status = async (r: Promise<Response | null>) => (await r)!.status
-const log = async (user = winter) => ((await (await handleAdmin(new Request('http://x/api/admin/log'), env, user))!.json()) as { entries: LogEntry[] }).entries
-const told = async () => (await log()).map(({ user, task, detail, result }) => [user.username, task, detail, result])
+const log = async (user = winter) => ((await (await handleAdmin(new Request('http://x/api/admin/log'), env, user))!.json()) as { rows: AuditEntry[] }).rows
+const told = async () => (await log()).map(({ actor, type, objectName, object, attribute, before, after }) => [actor.username, type, objectName ?? object, attribute, before, after])
 const give = (body: object, key: string | null = KEY) =>
-  handleWeatGifts(new Request('http://x/api/weat/gifts', { method: 'POST', headers: key ? { Authorization: `Bearer ${key}` } : {}, body: JSON.stringify({ run: 'r1', to: 'player', things: [{ kind: 'bandage', n: 3 }], ...body }) }), env)
+  handleWeatGifts(new Request('http://x/api/weat/gifts', { method: 'POST', headers: { ...WHY, ...(key && { Authorization: `Bearer ${key}` }) }, body: JSON.stringify({ run: 'r1', to: 'player', things: [{ kind: 'bandage', n: 3 }], ...body }) }), env)
 
 test('system has no way in, and is made no admin', async () => {
   const dev = handleAuth(new Request('http://x/api/auth/dev', { method: 'POST', body: JSON.stringify({ username: 'system' }) }), env)
   expect(await status(dev)).toBe(400)
   expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()!.n).toBe(0)
   const site = { ...env, DEV_ORIGINS: undefined, SUPER_ADMIN_ID: winter.id } as unknown as Env
-  const name = (id: string) => status(handleAdmin(new Request('http://x/api/admin/admins', { method: 'POST', body: JSON.stringify({ id }) }), site, winter))
+  const name = (id: string) => status(handleAdmin(new Request('http://x/api/admin/admins', { method: 'POST', headers: WHY, body: JSON.stringify({ id }) }), site, winter))
   expect(await name(SYSTEM_ID)).toBe(404)
   const found = await (await handleAdmin(new Request('http://x/api/admin/users?q=system'), site, winter))!.json()
   expect(found).toEqual({ users: [] })
@@ -56,26 +56,34 @@ test('system has no way in, and is made no admin', async () => {
 
 test('what admins do is written down with it, once, and nothing that was not done', async () => {
   const site = { ...env, DEV_ORIGINS: undefined, SUPER_ADMIN_ID: winter.id } as unknown as Env
-  const admins = (method: string, path = '', body?: object) => status(handleAdmin(new Request(`http://x/api/admin/admins${path}`, { method, body: body && JSON.stringify(body) }), site, winter))
+  const admins = (method: string, path = '', body?: object) => status(handleAdmin(new Request(`http://x/api/admin/admins${path}`, { method, headers: WHY, body: body && JSON.stringify(body) }), site, winter))
   expect(await admins('POST', '', { id: player.id })).toBe(200)
   expect(await admins('POST', '', { id: player.id })).toBe(200)
   expect(await admins('DELETE', `/${player.id}`)).toBe(200)
   expect(await admins('DELETE', `/${player.id}`)).toBe(200)
   expect(await admins('POST', '', { id: 'none' })).toBe(404)
-  const tips = (texts: string[], version: number) => status(handleWeatTips(new Request('http://x/api/weat/tips', { method: 'PUT', body: JSON.stringify({ tips: { source: texts.map((text) => ({ text, isSynced: text !== '五' && text !== '四' })), own: {} }, version }) }), env, winter))
+  const tips = (texts: string[], version: number) => status(handleWeatTips(new Request('http://x/api/weat/tips', { method: 'PUT', headers: WHY, body: JSON.stringify({ tips: { source: texts.map((text) => ({ text, isSynced: text !== '五' && text !== '四' })), own: {} }, version }) }), env, winter))
   expect(await tips(['一', '二'], 0)).toBe(200)
   expect(await tips(['二', '三', '四'], 1)).toBe(200)
   expect(await tips(['五'], 1)).toBe(409)
   db.prepare("INSERT INTO reports (id, user_id, screen, kinds, text, facts, network, created_at) VALUES (7, 'u2', '/', '[]', '', '{}', '{}', 0)").run()
-  const done = (isDone: boolean, id = 7) => status(handleReports(new Request(`http://x/api/reports/${id}`, { method: 'POST', body: JSON.stringify({ isDone }) }), env, winter))
+  const done = (isDone: boolean, id = 7) => status(handleReports(new Request(`http://x/api/reports/${id}`, { method: 'POST', headers: WHY, body: JSON.stringify({ isDone }) }), env, winter))
   expect([await done(true), await done(true), await done(true, 8)]).toEqual([200, 200, 404])
-  expect(await told()).toEqual([
-    ['winter', 'reportDone', '反馈 7', 'ok'],
-    ['winter', 'tips', '简体中文：新增 2 条，删除 1 条', 'ok'],
-    ['winter', 'tips', `简体中文：新增 2 条，删除 ${TIPS['zh-CN'].length} 条`, 'ok'],
-    ['winter', 'adminRemoved', '乙（player）', 'ok'],
-    ['winter', 'adminAdded', '乙（player）', 'ok'],
+  const all = auditOf(db)
+  expect(all.slice(0, 2)).toEqual([[winter.id, 'user', player.id, 'isAdmin', 0, 1], [winter.id, 'user', player.id, 'isAdmin', 1, 0]])
+  expect(all.at(-1)).toEqual([winter.id, 'report', '7', 'isDone', 0, 1])
+  // (What was there from the start is gone; each line is told by itself.)
+  const tipsTold = all.slice(2, -1)
+  expect(tipsTold.filter(([, , , of, was, now]) => of === 'zh-CN' && was && !now)).toHaveLength(TIPS['zh-CN'].length + 1)
+  expect(tipsTold.slice(-6)).toEqual([
+    [winter.id, 'tip', '一', 'zh-CN', '一', null],
+    [winter.id, 'tip', '三', 'zh-CN', null, '三'],
+    [winter.id, 'tip', '四', 'zh-CN', null, '四'],
+    [winter.id, 'tip', '一', 'isSynced', 1, null],
+    [winter.id, 'tip', '三', 'isSynced', null, 1],
+    [winter.id, 'tip', '四', 'isSynced', null, 0],
   ])
+  expect((await told())[0]).toEqual(['winter', 'report', '7', 'isDone', 0, 1])
   expect((await handleAdmin(new Request('http://x/api/admin/log'), env, player))!.status).toBe(403)
 })
 
@@ -93,23 +101,19 @@ test('a script gives things by its key alone, on a local server alone', async ()
   expect(given).toEqual([])
   expect(await told()).toEqual([])
   expect(await status(give({}))).toBe(200)
-  expect(given).toEqual([['city', 'r1', player.id, { do: 'give', gifts: [{ kind: 'bandage', n: 3 }] }]])
-  expect(await told()).toEqual([['system', 'gift', '乙（player）：绷带 × 3', 'ok']])
+  // (The world gives it, and writes it down: worker/weat.ts.)
+  expect(given).toEqual([['city', 'r1', player.id, { do: 'give', gifts: [{ kind: 'bandage', n: 3 }] }, expect.objectContaining({ actor: SYSTEM_ID, source: 'system', reason: '测试' })]])
 })
 
-test('one giving is one row, however often it is asked for, and tells how it went', async () => {
-  answer = () => Promise.reject(new Error('gone'))
-  await expect(give({})).rejects.toThrow()
-  expect((await told())[0][3]).toBeNull()
+test('it tells how it went, and is not given without a reason', async () => {
   answer = async () => 'room'
   expect(await status(give({}))).toBe(409)
-  expect((await told())[0][3]).toBe('room')
-  answer = async () => 'ok'
-  expect(await status(give({}))).toBe(200)
   // (The same name for something else.)
-  expect(await status(give({ things: [{ kind: 'bandage', n: 4 }] }))).toBe(409)
-  expect(await told()).toEqual([['system', 'gift', '乙（player）：绷带 × 3', 'ok']])
-  expect(given.length).toBe(3)
+  answer = async () => null
+  expect(await status(give({}))).toBe(409)
+  const silent = handleWeatGifts(new Request('http://x/api/weat/gifts', { method: 'POST', headers: { Authorization: `Bearer ${KEY}` }, body: JSON.stringify({ run: 'r1', to: 'player', things: [{ kind: 'bandage', n: 3 }] }) }), env)
+  expect(await status(silent)).toBe(400)
+  expect(given).toHaveLength(2)
 })
 
 const NOW = Date.UTC(2026, 11, 24)

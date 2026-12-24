@@ -1,5 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
+import { sendAdmin } from '@/components/AuditReason'
+import { PageTurner, usePages } from '@/components/Pages'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
@@ -14,6 +16,7 @@ const EVERY_TEXT = Object.fromEntries(EVERY_HOURS.map((h) => [h, !h ? '关闭' :
 /** How soon it is looked at again: while it runs, and else (ms). */
 const LOOK_RUNNING_MS = 1500
 const LOOK_MS = 30_000
+const WAITING_PAGE = 5
 
 /** What there is of it now, and what to do with it; null until it is known, and for one who is no admin. `isOn`: someone is signed in. */
 export function useTranslation(isOn: boolean) {
@@ -22,7 +25,8 @@ export function useTranslation(isOn: boolean) {
   /** How far this machine's clock is behind the server's (ms). */
   const behind = useRef(0)
   const ask = useCallback(async (act?: TranslationAct) => {
-    const res = await fetch('/api/weat/translation', { cache: 'no-store', ...(act && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(act) }) }).catch(() => null)
+    const res = act ? await sendAdmin('/api/weat/translation', act) : await fetch('/api/weat/translation', { cache: 'no-store' }).catch(() => null)
+    if (res === undefined) return
     const got = res?.ok ? ((await res.json()) as Translation) : null
     if (got) behind.current = got.now - Date.now()
     if (got) setNow(got)
@@ -66,6 +70,7 @@ const Big = ({ name, children }: { name: string; children: ReactNode }) => (
 )
 
 export function WeatAdminTranslation({ now, hasFailed, ask, behind }: Translating) {
+  const lines = usePages('waiting', now?.waiting ?? [], WAITING_PAGE)
   if (!now) return null
   const { waiting, nextAt, everyHours, isRunning, last, hasKey } = now
   return (
@@ -104,8 +109,8 @@ export function WeatAdminTranslation({ now, hasFailed, ask, behind }: Translatin
       </div>
       {last?.trouble && hasKey && !!waiting.length && waiting.every((w) => !w.trouble) && <FieldError>{last.trouble}</FieldError>}
       {!!waiting.length && (
-        <ul aria-label="待翻译" className="flex max-h-64 flex-col divide-y overflow-y-auto overscroll-contain border-t">
-          {waiting.map(({ text, trouble }) => (
+        <ul aria-label="待翻译" className="flex flex-col divide-y border-t">
+          {lines.rows.map(({ text, trouble }) => (
             <li key={text} className="flex items-start justify-between gap-3 py-2.5">
               <span className="min-w-0 wrap-anywhere">
                 {text}
@@ -116,6 +121,7 @@ export function WeatAdminTranslation({ now, hasFailed, ask, behind }: Translatin
           ))}
         </ul>
       )}
+      <PageTurner of={lines} />
     </Part>
   )
 }

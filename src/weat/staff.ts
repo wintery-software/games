@@ -12,7 +12,7 @@ import type { News } from './net'
 import { entryOf, originOf, wayToPoint, roomZoneAt, type Post, type RoomPlan, type Side } from './rooms'
 import { isOpen, MUZZLE_H } from './shot'
 import type { Sight } from './sight'
-import { RUN_K, WALK_V, walk, type Walker } from './walk'
+import { WALK, walk, type Walker } from './walk'
 
 type Spot = { x: number; z: number }
 type One = {
@@ -297,7 +297,7 @@ export class Staff {
     const isSeen = far < FIRE_R && isOpen(this.host.sight(crew.slot, crew.plan), { x: p.x, y: p.y + MUZZLE_H, z: p.z }, { x: target.x, y: target.y + 1.1, z: target.z })
     if (!isSeen && isHostile) {
       if (this.time >= o.thinkAt) (o.thinkAt = this.time + THINK_S), (o.way = wayToPoint(crew.plan, crew.slot, p, target) ?? [])
-      if (o.way.length) return { k: RUN_K * RUSH_K }
+      if (o.way.length) return { k: WALK.runTimes * RUSH_K }
     } else o.way = []
     if (this.time >= o.aimsUntil - AIMS_S / 3 && !p.reload) (o.aimsUntil = this.time + AIMS_S), this.host.tell({ t: 'aims', id: p.id, s: AIMS_S })
     if (!isHostile) o.strikeAt = this.time + o.late
@@ -337,7 +337,7 @@ export class Staff {
     Object.assign(walker, { x, z })
     let [dx, dz] = [0, 0]
     if (k !== undefined) {
-      while (o.way.length && Math.hypot(o.way[0].x - x, o.way[0].z - z) < Math.max(0.12, WALK_V * k * dt * 0.6)) o.way.shift()
+      while (o.way.length && Math.hypot(o.way[0].x - x, o.way[0].z - z) < Math.max(0.12, WALK.v * k * dt * 0.6)) o.way.shift()
       if (o.way.length) {
         const far = Math.hypot(o.way[0].x - x, o.way[0].z - z)
         ;[dx, dz] = [(o.way[0].x - x) / far, (o.way[0].z - z) / far]
