@@ -78,9 +78,13 @@ import { ZOMBIE_KINDS, zombieOf, type ZombieKind } from './zombies'
 
 const TUNED = weatTuning.values
 
-/** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts). */
-export const ZOOM_MIN = 0.85
+/** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts): from the farthest a player is still 9% of the picture's height, in a window of any size (the user's word, 2026-12-24). */
+export const ZOOM_MIN = 0.86
 export const ZOOM_MAX = 2
+/** How tall one who stands is on the picture (m), seen from as high as the camera is. */
+const STANDS_H = 1.57
+/** A picture taller than so many times its width is taken as no taller: a phone held upright sees far enough to its sides. */
+const TALL = 1.5
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
@@ -443,7 +447,7 @@ export class Stage {
     this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, figureZ: { value: this.figureTarget.depthTexture }, outline: { value: 0 }, covered: { value: 0 }, drain: { value: 0 }, grainAt: this.grain, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.untune = weatTuning.on((k) => {
-      if (k === 'unitPx' || k === 'phoneUnitPx') this.fit()
+      if (k === 'playerShare') this.fit()
     })
   }
 
@@ -1181,10 +1185,13 @@ export class Stage {
     if (Math.abs(this.zoomTo / this.zoom - 1) < 0.0008) this.zoom = this.zoomTo
     this.fit()
   }
+  /** CSS pixels to a unit at a zoom of 1, whatever the picture's size (a lesson's small one); null: by its size, for the player to be as large on any. */
+  unitPx: number | null = null
   /** Small pixels to a unit, at a zoom of 1. */
   private get unitAt1() {
-    const isPhone = Math.min(this.css.w, this.css.h) < 540
-    return ((isPhone ? TUNED.phoneUnitPx : TUNED.unitPx) * this.dpr) / this.scale
+    const { w, h } = this.css
+    const px = this.unitPx ?? ((TUNED.playerShare / 100) * Math.min(h, w * TALL)) / STANDS_H
+    return (px * this.dpr) / this.scale
   }
   private fit() {
     this.unit = this.unitAt1 * this.zoom
