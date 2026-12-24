@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { ComputerIcon, CopyrightIcon, GameController03Icon, MapsIcon, PlayCircleIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
+import { ComputerIcon, CopyrightIcon, GameController03Icon, MapsIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
 import { fpsNow } from '@/components/reportFacts'
@@ -24,8 +24,8 @@ const DISPLAY = { isFpsShown: 'fps', isLatencyShown: 'latency' } as const
 const named = <K extends Named>(keys: readonly K[]) => keys.map((key) => ({ key, name: t(`weat.settings.${key as Named}`) }))
 type Named = Sharpness | Shadows | UseBy
 
-/** Weat's own settings, by kind. `picture`: how finely the world is drawn now; `pad`: how the pad's ways are held, where there is a pad; `lessons`: how it is played. */
-export const weatSettings = ({ picture, pad, lessons }: { picture: PictureQuality; pad?: ReactNode; lessons: ReactNode }): SettingsSection[] => [
+/** Weat's own settings, by kind. `picture`: how finely the world is drawn now; `pad`: how the pad's ways are held, where there is a pad. (How it is played is in the menu: WeatSystemMenu.tsx.) */
+export const weatSettings = ({ picture, pad }: { picture: PictureQuality; pad?: ReactNode }): SettingsSection[] => [
   { key: 'sound', name: t('shared.settings.sound'), icon: VolumeHighIcon, content: <SoundVolumes /> },
   { key: 'display', name: t('weat.settings.display'), icon: ComputerIcon, content: <Display picture={picture} /> },
   {
@@ -39,7 +39,6 @@ export const weatSettings = ({ picture, pad, lessons }: { picture: PictureQualit
       </div>
     ),
   },
-  { key: 'lessons', name: t('weat.settings.lessons'), icon: PlayCircleIcon, content: lessons },
   { key: 'map', name: t('weat.settings.map'), icon: MapsIcon, content: <MapSources /> },
   { key: 'sounds', name: t('weat.settings.sounds'), icon: CopyrightIcon, content: <SoundSources /> },
 ]

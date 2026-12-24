@@ -21,7 +21,7 @@ export { setCars, type CarHeard } from './audio/carSounds'
 export { hearFromCar, setLevels, setVolume } from './audio/desk'
 export { setAround, setRows, type RowHeard } from './audio/goingOn'
 export { hushMutter, mutter, playSyllable, type Muttered } from './audio/muttering'
-export { nextPickup, pickupIn, playSound, type How, type Told } from './audio/once'
+export { breakOff, nextPickup, pickupIn, playSound, type How, type Told } from './audio/once'
 export { LOOPS, ROWS, WAYS } from './audio/registry'
 export { setAcoustics } from './audio/zones'
 

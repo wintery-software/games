@@ -1,7 +1,8 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { HEALTH_MAX } from '@/weat/day'
 import { outOf, type Door } from '@/weat/doors'
-import { World } from '@/weat/game'
+import { type Player, World } from '@/weat/game'
 import { type GearKind, gearOf, lastsOf, newStack, NO_SLOT, type Stack } from '@/weat/gear'
 import { type GunKind, GUNS } from '@/weat/guns'
 import { HEIGHT } from '@/weat/grid'
@@ -218,6 +219,8 @@ describe('a gun in hand in the shop', () => {
 })
 
 describe('one of them harmed', () => {
+  /** No shot takes anything of them, or, `is` false, the next does. */
+  const undying = (p: Player, is = true) => Object.defineProperty(p, 'health', is ? { get: () => HEALTH_MAX, set() {}, enumerable: true, configurable: true } : { value: 1, writable: true, enumerable: true, configurable: true })
   /** Fires at the nearest of them until they are down, or for so long. */
   const fireAt = ({ w, p, staff, run }: ReturnType<typeof make>, s = 20) => {
     const [near] = staff().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))
@@ -229,7 +232,7 @@ describe('one of them harmed', () => {
     const { w, p, enter, at, run, shots, said, each } = t
     enter()
     at(9, 32.5), run(0.5)
-    p.health = 1e6
+    undying(p)
     p.hand = 0
     expect(fireAt(t).isDown).toBe(true)
     p.hand = NO_SLOT
@@ -278,7 +281,7 @@ describe('one of them harmed', () => {
     enter()
     const many = staff().length
     at(9, 32.5), run(0.5)
-    p.health = 1e6
+    undying(p)
     p.hand = 0
     const { id } = fireAt(t)
     const lies = [...w.drops.values()]
@@ -289,7 +292,7 @@ describe('one of them harmed', () => {
       if (lasts) expect(left! / lasts, kind).toBeGreaterThan(0), expect(left! / lasts, kind).toBeLessThan(0.46)
     }
     // (Whoever did it falls: they are even.)
-    p.health = 1
+    undying(p, false)
     run(20)
     expect(p.isDown).toBe(true)
     w.hear('a', { t: 'rise' })

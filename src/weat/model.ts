@@ -11,7 +11,7 @@ import { GENDERS, type Gender } from './gender'
 import { hash } from './land'
 import { buildPlane } from './planeModel'
 import { harmAt } from './ruin'
-import { carBody } from './carBody'
+import { carBody, type WheelsTo } from './carBody'
 import { designOf } from './carDesigns'
 import { wreck } from './wreckModel'
 
@@ -63,6 +63,9 @@ const turned = new T.Vector3()
 /** A window's pane, that shows what is outside (outside.ts): the middle of its foot, the way it faces into the room (x, z), how large it is, and how much of it is open to the light (0 to 1). */
 export type Pane = { x: number; y: number; z: number; out: readonly [x: number, z: number]; w: number; h: number; open: number }
 
+/** The stem of what is of no such thing: a place no land reaches. */
+const NO_STEM = [-32768, -32768] as const
+
 /** Gathers small shapes into one mesh. */
 export class Builder {
   private at: number[] = []
@@ -70,7 +73,7 @@ export class Builder {
   private color: number[] = []
   /** Where in the cars' pictures each point is (carSkin.ts), as far as there are any that are; 0: nowhere. */
   private skin: number[] = []
-  /** The cell of the tree each point is of, along x and z; −1: of none. */
+  /** The cell of the tree, or of whatever stands as one, that each point is of, along x and z (veil.ts). */
   private stem: number[] = []
   private stack = [new T.Matrix4()]
   private seed: number
@@ -78,12 +81,16 @@ export class Builder {
   readonly foliage: Foliage
   readonly panes: Pane[] = []
   private root: Root = { x: 0, y: 0, z: 0, tall: 1, turn: 0 }
-  private isTree = false
+  private stands: readonly [x: number, z: number] = NO_STEM
 
   /** `foliage`: where its leaves go, if they are to go with others'. */
   constructor(seed = 1, foliage = new Foliage()) {
     this.foliage = foliage
     this.seed = (Math.floor(seed * 2654435761) ^ 0x5bd1e995) >>> 0
+  }
+  /** The corners of its triangles, x, y and z by turns. */
+  get corners(): readonly number[] {
+    return this.at
   }
   get count() {
     return this.at.length / 3
@@ -108,7 +115,7 @@ export class Builder {
       v.fromArray(s.normal, i * 3).applyMatrix3(n3).normalize()
       this.normal.push(v.x, v.y, v.z)
       this.color.push(r * j, g * j, b * j, 1 - glow / 2.55)
-      this.stem.push(this.isTree ? Math.floor(this.root.x) : -1, this.isTree ? Math.floor(this.root.z) : -1)
+      this.stem.push(...this.stands)
     }
   }
   /** Faces of its own, three corners each, and which way each corner faces; in one colour, `glow` as of a part; `skin`: painted with a car's picture, where in it each is. */
@@ -123,7 +130,7 @@ export class Builder {
       v.fromArray(normal as number[], i).applyMatrix3(n3).normalize()
       this.normal.push(v.x, v.y, v.z)
       this.color.push(r, g, b, 1 - glow / 2.55)
-      this.stem.push(-1, -1)
+      this.stem.push(...this.stands)
     }
   }
   private skinned(...skin: number[]) {
@@ -164,7 +171,11 @@ export class Builder {
   rootHere(tall: number) {
     v.set(0, 0, 0).applyMatrix4(this.stack.at(-1)!)
     this.root = { x: v.x, y: v.y, z: v.z, tall, turn: this.rnd() }
-    this.isTree = true
+    this.standsAt(v.x, v.z)
+  }
+  /** What is to come is all of one thing that stands there: seen through all together, or not (veil.ts). */
+  standsAt(x: number, z: number) {
+    this.stands = [Math.floor(x), Math.floor(z)]
   }
   /** A spray of leaves, its middle at (x, y, z), that faces `out` (foliage.ts); `up`: the way its picture's top points, any way if not said. */
   spray(kind: Spray, c: string, x: number, y: number, z: number, size: number, out: readonly [number, number, number], loose: number, bough: number, up?: readonly [number, number, number]) {
@@ -553,7 +564,7 @@ const GOLD = '#c39a45'
 /** Of what colour a car is, by its look; the small one that drives itself is golden. */
 export const paintOf = (look: number) => (look === TWO_SEATER ? GOLD : CAR_COLOURS[(look % BODIES) % CAR_COLOURS.length])
 /** A car, its front to +z, as large as cars.ts says, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
-export const car = (b: Builder, look: number) => carBody(b, designOf(look), paintOf(look))
+export const car = (b: Builder, look: number, wheelsTo: WheelsTo | null = null) => carBody(b, designOf(look), paintOf(look), {}, null, wheelsTo)
 
 /** Whether a cell is drawn by a model of its own, not as a cube of the land (chunk.ts). */
 export function hasModel(cell: number) {

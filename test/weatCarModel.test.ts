@@ -44,10 +44,11 @@ describe.each(FINE)('the finely made car %i', (look) => {
     for (const k of ['min', 'max'] as const) for (const i of [0, 1, 2]) expect(Math.abs(simple[k][i] - full[k][i])).toBeLessThan(0.07)
   })
   test('it takes far fewer triangles than those before it', () => {
-    const { body, lamps, brakes } = carParts(look)
+    const { body, lamps, brakes, wheels } = carParts(look)
     // (A taxi of the machines has on it what it sees with, and is always as finely drawn as a player's.)
     const more = isTaxi(look) ? 170 : 0
     expect(trianglesOf(body)).toBeLessThan(200 + more)
+    expect(trianglesOf(wheels.geometry)).toBeLessThan(120)
     expect(trianglesOf(lamps) + trianglesOf(brakes)).toBeLessThan(48)
     const driven = harmedParts(look, 1, { ...unharmed(), driver: isTaxi(look) ? 'machine' : 'player', who: 'a' })
     expect(trianglesOf(driven.body)).toBeLessThan(816)

@@ -103,6 +103,15 @@ export function loopOf(x: Float32Array, rate: number): { loop: Float32Array; ali
   return { loop, alike: r }
 }
 
+/** One made to go round from its very first sample to its very last is as long as it was made (s), to so little: a decoder that leaves in what an encoder put before it and after it gives more. */
+const WHOLE_NEAR_S = 0.0005
+/** What goes round of all a file has in it (`x`). `whole`: it was made to go round just as it is, and is so long (s). */
+export function roundOf(x: Float32Array, rate: number, whole?: number) {
+  if (whole && Math.abs(x.length / rate - whole) < WHOLE_NEAR_S) return x
+  const [from, to] = boundsOf(x, rate)
+  return loopOf(x.subarray(from, to), rate).loop
+}
+
 /** An engine's firing is looked for so far either side of what is told, and is sure from here on; and this near it, it is as told. (No nearer: two recordings of one engine that turn apart by a fiftieth beat against each other.) */
 const HZ_K = 1.35
 const HZ_SURE = 0.25

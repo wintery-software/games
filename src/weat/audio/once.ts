@@ -12,8 +12,8 @@ import { earNow, Path, veilOf } from './path'
 import { COMMON, STRAY, WAYS } from './registry'
 import { isEchoing, ring, zoneOut } from './zones'
 
-/** How one is told. `k` (0 to 1): as hard as it can be; `zone`: of the room they are in, where it is; `who`: whose it is, where that tells two of a kind apart; `of`: what makes it, that it goes along with; `inS`: only so soon. */
-export type How = { k?: number; zone?: RoomZoneId | null; who?: string; of?: Place; inS?: number }
+/** How one is told. `k` (0 to 1): as hard as it can be; `zone`: of the room they are in, where it is; `who`: whose it is, where that tells two of a kind apart; `of`: what makes it, that it goes along with; `inS`: only so soon; `cut`: which of its recordings (from 0), where that is not left to chance. */
+export type How = { k?: number; zone?: RoomZoneId | null; who?: string; of?: Place; inS?: number; cut?: number }
 
 // ── One after another ──
 
@@ -35,10 +35,10 @@ export function pickupIn(now: number) {
 const cuts = new Map<string, number>()
 /** (Of whoever is long gone it need not be known.) */
 const CUTS_MOST = 1000
-/** Any of `n` takes but the last one played of it. */
-export function nextCut(whose: string, n: number) {
+/** Any of `n` takes but the last one played of it; or the one that is `chosen`. */
+export function nextCut(whose: string, n: number, chosen?: number) {
   const last = cuts.get(whose)
-  const cut = n < 2 ? 0 : last === undefined ? Math.floor(Math.random() * n) : (last + 1 + Math.floor(Math.random() * (n - 1))) % n
+  const cut = chosen !== undefined ? chosen % n : n < 2 ? 0 : last === undefined ? Math.floor(Math.random() * n) : (last + 1 + Math.floor(Math.random() * (n - 1))) % n
   if (cuts.size > CUTS_MOST) cuts.clear()
   cuts.set(whose, cut)
   return cut
@@ -47,7 +47,7 @@ export function nextCut(whose: string, n: number) {
 // ── Those heard now ──
 
 /** `path`: none for one's own; `at`: when it begins (by the context's clock); `rest`: how loud what is still to come of it is, step by step (take.ts), at its `rate`. */
-type Voice = { source: AudioBufferSourceNode; gain: GainNode; own: number; path: Path | null; matters: number; at: number; rate: number; rest?: Float32Array }
+type Voice = { name: Sound; source: AudioBufferSourceNode; gain: GainNode; own: number; path: Path | null; matters: number; at: number; rate: number; rest?: Float32Array }
 const voices = new Set<Voice>()
 /** So many at once: a phone has less to spare. */
 const VOICES_MOST = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 32 : 64
@@ -97,6 +97,18 @@ onSilence((c) => {
   for (const v of voices) v.source.stop(c.currentTime + GIVES_WAY_S * 5)
 })
 
+/** All that is heard of these is broken off: gone so soon (s). */
+export function breakOff(of: RegExp, s: number) {
+  coming = coming.filter((d) => !of.test(d.name))
+  for (const voice of voices) {
+    if (!of.test(voice.name)) continue
+    voices.delete(voice)
+    const { gain, source } = voice
+    const now = gain.context.currentTime
+    gain.gain.setTargetAtTime(0, now, s / 3)
+    source.stop(now + s * 2)
+  }
+}
 /** Plays one that is heard from `at`; null: it is in the ear. */
 export function playSound(name: Sound, at: Place | null, how: How = {}) {
   const desk = deskNow()
@@ -135,7 +147,7 @@ function play(desk: Desk, due: Due) {
   })
 }
 
-function start(desk: Desk, { name, at, how: { k = 1, zone = null, who = '', of }, dueAt }: Due, recording: Recording, far: number) {
+function start(desk: Desk, { name, at, how: { k = 1, zone = null, who = '', of, cut: chosen }, dueAt }: Due, recording: Recording, far: number) {
   const { c, strips } = desk
   const way = WAYS[name]
   const ear = earNow()
@@ -162,7 +174,7 @@ function start(desk: Desk, { name, at, how: { k = 1, zone = null, who = '', of }
     least.v.gain.gain.setTargetAtTime(0, c.currentTime, GIVES_WAY_S)
     least.v.source.stop(c.currentTime + GIVES_WAY_S * 5)
   }
-  const cut = nextCut(`${name} ${who}`, recording.takes.length)
+  const cut = nextCut(`${name} ${who}`, recording.takes.length, chosen)
   const take = recording.takes[cut]
   const source = c.createBufferSource()
   source.buffer = take.buffer
@@ -176,7 +188,7 @@ function start(desk: Desk, { name, at, how: { k = 1, zone = null, who = '', of }
   source.connect(gain)
   if (isEchoed) ring(source, zone!, way.kind, full * rings, far / way.heard)
   const from = c.currentTime + Math.max(0, dueAt - now + lateMs) / 1000
-  const voice: Voice = { source, gain, own, path, matters, at: from, rate: rate * paceNow(), rest: take.rest }
+  const voice: Voice = { name, source, gain, own, path, matters, at: from, rate: rate * paceNow(), rest: take.rest }
   voices.add(voice)
   source.addEventListener('ended', () => (voices.delete(voice), path ? path.end() : gain.disconnect()))
   source.start(from, take.from)

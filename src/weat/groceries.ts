@@ -9,9 +9,8 @@ export const food = (kg: number, health: number, stamina: number, roomDays: numb
 
 /** Two hours: what must be kept cold lasts no longer in a room. */
 const COLD = 2 / 24
-/** Eaten raw, it makes one ill for so long (s). */
-const RAW: More = { gives: { poison: 40 } }
-const HALF_RAW: More = { gives: { poison: 15 } }
+/** Eaten raw, it makes one ill. */
+const RAW: More = { gives: { poison: 0 } }
 
 /** To be eaten as it is. */
 const READY = {
@@ -34,8 +33,8 @@ const READY = {
 } satisfies Record<string, Food>
 /** To be cooked. */
 export const TO_COOK = {
-  eggs: food(0.06, 4, 6, COLD, 35, { takesS: 2, ...HALF_RAW, stack: 12 }),
-  potato: food(0.25, 2, 6, 45, 14, { takesS: 6, ...HALF_RAW }),
+  eggs: food(0.06, 4, 6, COLD, 35, { takesS: 2, ...RAW, stack: 12 }),
+  potato: food(0.25, 2, 6, 45, 14, { takesS: 6, ...RAW }),
   onion: food(0.2, 2, 4, 30, 60, { takesS: 6 }),
   rice: food(0.5, 0, 4, 730, 730, { takesS: 8 }),
   pasta: food(0.5, 0, 4, 730, 730, { takesS: 8 }),
@@ -44,6 +43,6 @@ export const TO_COOK = {
   chicken: food(0.4, 6, 8, COLD, 2, { takesS: 7, ...RAW }),
   salmon: food(0.3, 8, 8, COLD, 2, { takesS: 6, ...RAW }),
   bacon: food(0.35, 6, 10, COLD, 7, { takesS: 5, ...RAW }),
-  frozenPizza: food(0.6, 6, 10, COLD, 3, { takesS: 9, ...HALF_RAW }),
+  frozenPizza: food(0.6, 6, 10, COLD, 3, { takesS: 9, ...RAW }),
 } satisfies Record<string, Food>
 export const GROCERIES = { ...READY, ...TO_COOK }
