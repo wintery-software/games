@@ -192,7 +192,17 @@ describe('surgery', () => {
     expect(w.infoOf(p).on).toEqual({ fixture: TABLE.id, how: 'surgery' })
     const kept = structuredClone(w.leave('a'))
     later(4 * MIN_MS)
-    expect(w.ownOf(w.join('a', 'a', kept, true))).toMatchObject({ gender: 'female', coins: 0, surgery: null })
+    // Over while they were away: they come to in their bed all the same, and on a page opened anew right then.
+    const inBed = { fixture: expect.stringContaining('cot'), how: 'lie' }
+    for (const again of [() => w.join('a', 'a', kept, true), () => w.join('a', 'a', null, true)]) {
+      const here = again()
+      expect(w.ownOf(here)).toMatchObject({ gender: 'female', coins: 0, surgery: null })
+      expect(w.infoOf(here).on).toEqual(inBed)
+      expect(w.drain().each).toContainEqual({ to: 'a', msg: { t: 'rests', ...inBed, at: { x: expect.any(Number), z: expect.any(Number) } } })
+    }
+    w.hear('a', { t: 'here' })
+    pass(1)
+    expect(w.infoOf(w.players.get('a')!).on).toEqual(inBed)
   })
   test('is what a doctor does of grave wounds, and nothing harms the patient meanwhile', () => {
     const { w, pass, later, patient } = make()

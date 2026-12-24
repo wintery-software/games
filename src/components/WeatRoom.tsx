@@ -85,8 +85,8 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
         const angle = ringAt(i, doings.length)
         const [x, y] = [Math.cos(angle), Math.sin(angle)]
         return (
-          // (Each reaches outward from the ring: its near side is on it. A press on one that is off goes no farther, to the world.)
-          <div key={doingName(doing)} role="group" aria-label={thingName(thing)} className="pointer-events-auto absolute" style={{ transform: `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
+          // (Each as wide as all in it, a coin's picture too, and reaches outward from the ring: its near side is on it. A press on one that is off goes no farther, to the world.)
+          <div key={doingName(doing)} role="group" aria-label={thingName(thing)} className="pointer-events-auto absolute w-max" style={{ transform: `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
             <GlassButton
               size="sm"
               material={i ? 'clear' : 'tinted'}
@@ -98,8 +98,8 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
               onClick={(e) => (isPressed.current || !e.detail) && play.do(thing, doing)}
             >
               {doingName(doing)}
-              {!!doing.price && <Coins n={doing.price} />}
               {!!doing.waitMin && <span className="tabular-nums">{t('weat.unit.minutes', { n: doing.waitMin })}</span>}
+              {!!doing.price && <Coins n={doing.price} className="ml-1" />}
               {isKeyed && <kbd className={KEY}>{i ? i + 1 : 'F'}</kbd>}
             </GlassButton>
           </div>
