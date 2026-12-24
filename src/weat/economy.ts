@@ -14,8 +14,11 @@ export type Term = (typeof TERMS)[number]
 export const PAYS = ['pay/gather', 'pay/kill', 'pay/scout', 'pay/scoutMetre', 'pay/carry', 'pay/carryMetre', 'pay/level', 'pay/crate'] as const
 export type Pay = (typeof PAYS)[number]
 /** What a doctor asks (medical.ts), for each effect they treat, for each point of health, and for the surgery; and what it takes to have a point back of those put on an attribute (attributes.ts). */
-export const FEES = ['fee/bleeding', 'fee/poison', 'fee/infection', 'fee/fracture', 'fee/trauma', 'fee/nerveDamage', 'fee/health', 'fee/surgery', 'fee/point'] as const
+export const FEES = ['fee/bleeding', 'fee/hemorrhage', 'fee/poison', 'fee/infection', 'fee/fracture', 'fee/trauma', 'fee/nerveDamage', 'fee/health', 'fee/surgery', 'fee/point'] as const
 export type Fee = (typeof FEES)[number]
+/** What share of the most health one can have each effect takes until it is treated (stats.ts), and the most they take together. */
+export const LOSSES = ['loss/hemorrhage', 'loss/fracture', 'loss/infection', 'loss/trauma', 'loss/poison', 'loss/nerveDamage', 'loss/most'] as const
+export type Loss = (typeof LOSSES)[number]
 /** Of one shop: when it is open, each day of the week, Sunday the first (hours.ts). */
 export const HOURS = ['hours/0', 'hours/1', 'hours/2', 'hours/3', 'hours/4', 'hours/5', 'hours/6'] as const
 export type Hour = (typeof HOURS)[number]
@@ -24,7 +27,7 @@ export const hourOf = (day: number): Hour => HOURS[day]
 export type Sells = `sells/${GearKind}`
 export const sellsOf = (kind: GearKind): Sells => `sells/${kind}`
 /** A thing's kind: what it costs, by the box where it comes so. */
-export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee
+export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee | Loss
 
 /** What holds everywhere is of no place; of a shop, by its id (shops.ts), its terms, its hours, and the prices that are its own. */
 export const EVERYWHERE = ''
@@ -48,3 +51,5 @@ export const valueOf = (item: EconomyItem, place = EVERYWHERE): number | undefin
 /** (Not told of yet, nothing is paid, and nothing can be paid for.) */
 export const payOf = (pay: Pay) => valueOf(pay) ?? 0
 export const feeOf = (fee: Fee) => valueOf(fee) ?? Infinity
+/** (Of an effect that takes none, 0.) */
+export const lossOf = (what: string) => valueOf(`loss/${what}` as Loss) ?? 0

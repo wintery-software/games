@@ -1,7 +1,7 @@
 // What may be set of Weat's economy (economy.ts): each thing's price, what each shop sells and its terms, what is paid and what is charged, within what bounds. For
 // the server, which takes nothing else (worker/weatEconomy.ts), and the admin page (components/WeatAdminDraft.tsx).
 
-import { EVERYWHERE, type EconomyItem, type Fee, FEES, type Hour, HOURS, type Pay, PAYS, sellsOf, type Term, TERMS } from './economy'
+import { EVERYWHERE, type EconomyItem, type Fee, FEES, type Hour, HOURS, type Loss, LOSSES, type Pay, PAYS, sellsOf, type Term, TERMS } from './economy'
 import { GEAR_KINDS, type GearKind } from './gear'
 import { ALL_DAY, hoursFrom, hoursNumber, hoursText, isAllDay, isHoursNumber } from './hours'
 import { SHOPS } from './shops'
@@ -16,7 +16,8 @@ const perMetre = (name: string): EconomyField => ({ name, unit: '金币／米', 
 /** The days of the week, Sunday the first. */
 export const DAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const
 const hours = (day: number): EconomyField => ({ name: DAY_NAMES[day], unit: '', min: 0, max: hoursNumber({ from: 24 * 60 - 1, to: 24 * 60 }), isWhole: true, isHours: true, mayOwn: true })
-const FIELDS: Record<Term | Hour | Pay | Fee, EconomyField> = {
+const loss = (name: string): EconomyField => ({ name, unit: '%', min: 0, max: 0.9, isShare: true })
+const FIELDS: Record<Term | Hour | Pay | Fee | Loss, EconomyField> = {
   'shop/priceRate': { name: '售价系数', unit: '倍', min: 0.01, max: 100, mayOwn: true },
   'shop/stockRate': { name: '进货系数', unit: '倍', min: 0, max: 100 },
   'shop/cash': coins('每次补货的收购资金'),
@@ -33,6 +34,7 @@ const FIELDS: Record<Term | Hour | Pay | Fee, EconomyField> = {
   'pay/level': { name: '目的地智械每级加成', unit: '%', min: 0, max: 10, isShare: true },
   'pay/crate': coins('搬运：每箱', 1000),
   'fee/bleeding': coins('治疗出血'),
+  'fee/hemorrhage': coins('治疗大出血'),
   'fee/poison': coins('治疗中毒'),
   'fee/infection': coins('治疗感染'),
   'fee/fracture': coins('治疗骨折'),
@@ -41,15 +43,22 @@ const FIELDS: Record<Term | Hour | Pay | Fee, EconomyField> = {
   'fee/health': coins('恢复 1 点血量'),
   'fee/surgery': coins('性别重置手术'),
   'fee/point': coins('重置 1 点属性'),
+  'loss/hemorrhage': loss('大出血'),
+  'loss/fracture': loss('骨折'),
+  'loss/infection': loss('伤口感染'),
+  'loss/trauma': loss('内伤'),
+  'loss/poison': loss('中毒'),
+  'loss/nerveDamage': loss('神经损伤'),
+  'loss/most': loss('合计上限'),
 }
 
 /** Everywhere there is something to set, and what there. (What no shop sells has its price too: so much is it worth to one that takes it.) */
 export const ECONOMY_PLACES = [EVERYWHERE, ...SHOPS.map((s) => s.id)]
-export const itemsAt = (place: string): EconomyItem[] => (place === EVERYWHERE ? [...PAYS, ...FEES, ...GEAR_KINDS] : [...TERMS, ...HOURS, ...GEAR_KINDS.map(sellsOf), ...GEAR_KINDS])
+export const itemsAt = (place: string): EconomyItem[] => (place === EVERYWHERE ? [...PAYS, ...FEES, ...LOSSES, ...GEAR_KINDS] : [...TERMS, ...HOURS, ...GEAR_KINDS.map(sellsOf), ...GEAR_KINDS])
 /** What is sold or not, if it is about that. */
 export const soldIn = (item: EconomyItem) => (item.startsWith('sells/') ? (item.slice('sells/'.length) as GearKind) : null)
 export const isPrice = (item: EconomyItem): item is GearKind => !Object.hasOwn(FIELDS, item) && !soldIn(item)
-export const fieldOf = (item: EconomyItem): EconomyField => (isPrice(item) ? PRICE : soldIn(item) ? SWITCH : FIELDS[item as Term | Hour | Pay | Fee])
+export const fieldOf = (item: EconomyItem): EconomyField => (isPrice(item) ? PRICE : soldIn(item) ? SWITCH : FIELDS[item as Term | Hour | Pay | Fee | Loss])
 
 /** Whether it may be so: a price may also not be set, that of a shop's own then as it is everywhere, and that everywhere so that it is not sold. */
 export function isEconomyValue(place: unknown, item: unknown, value: unknown): boolean {

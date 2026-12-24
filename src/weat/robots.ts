@@ -54,17 +54,19 @@ const CUT = { effect: 'bleeding', chance: 0.12, s: 25 } as const
 const FILTH = { effect: 'infection', chance: 0.03, s: 0 } as const
 /** What only a doctor ends. */
 const NERVE_DAMAGE = { effect: 'nerveDamage', chance: 0.05, s: 0 } as const
-const TRAUMA = { effect: 'trauma', chance: 0.18, s: 5400 } as const
+const TRAUMA = { effect: 'trauma', chance: 0.18, s: 0 } as const
+/** (Torn open.) */
+const GASH = { effect: 'hemorrhage', chance: 0.04, s: 0 } as const
 
 export const ROBOTS = {
   humanoid: { health: 48, v: 1.35, strollV: 0.5, damage: 9, everyS: 1.5, reach: 0.95, mass: 1, h: 1.7, xp: 10, share: 50, fromS: 0, gives: [CUT, FILTH], dropChance: 0.35, drops: { ...HELD, parts: 26, bandage: 4 }, parts: [1, 1] },
   courier: { health: 26, v: 0.8, strollV: 0.3, damage: 8, everyS: 1.3, reach: 0.9, mass: 0.7, h: 0.6, xp: 8, share: 12, fromS: 30, gives: [{ effect: 'bleeding', chance: 0.35, s: 30 }, FILTH], dropChance: 0.95, drops: GOODS, things: [2, 1] },
-  hound: { health: 32, v: 3.9, strollV: 0.8, damage: 8, everyS: 1, reach: 0.95, mass: 0.8, h: 0.95, xp: 16, share: 12, fromS: 90, gives: [CUT, FILTH], dropChance: 0.4, luck: 1.5, drops: { parts: 1 }, parts: [1, 2] },
+  hound: { health: 32, v: 3.9, strollV: 0.8, damage: 8, everyS: 1, reach: 0.95, mass: 0.8, h: 0.95, xp: 16, share: 12, fromS: 90, gives: [CUT, FILTH, GASH], dropChance: 0.4, luck: 1.5, drops: { parts: 1 }, parts: [1, 2] },
   charger: { health: 70, v: 1, strollV: 0.4, damage: 0, everyS: 2, reach: 1.2, mass: 1.6, h: 1.65, xp: 20, share: 7, fromS: 150, burst: { r: 2.6, damage: 34 }, dropChance: 0.6, drops: { parts: 1 }, parts: [3, 3] },
-  sprayer: { health: 40, v: 1.25, strollV: 0.5, damage: 7, everyS: 2.6, reach: 0.95, mass: 0.9, h: 1.6, xp: 20, share: 8, fromS: 180, gives: [{ effect: 'poison', chance: 1, s: 14 }, NERVE_DAMAGE], sprayR: 8, dropChance: 0.45, drops: { antibiotics: 20, parts: 40 }, parts: [1, 2] },
+  sprayer: { health: 40, v: 1.25, strollV: 0.5, damage: 7, everyS: 2.6, reach: 0.95, mass: 0.9, h: 1.6, xp: 20, share: 8, fromS: 180, gives: [{ effect: 'poison', chance: 1, s: 0 }, NERVE_DAMAGE], sprayR: 8, dropChance: 0.45, drops: { antibiotics: 20, parts: 40 }, parts: [1, 2] },
   patrol: { health: 36, v: 1.7, strollV: 0.4, damage: 6, everyS: 1.2, reach: 0.95, mass: 0.8, h: 1.6, xp: 20, share: 5, fromS: 240, gives: [CUT], callR: 40, dropChance: 0.5, drops: { painkiller: 30, bandage: 30, splint: 10, parts: 20 }, parts: [1, 2] },
   riot: { health: 110, v: 1.2, strollV: 0.5, damage: 14, everyS: 1.6, reach: 1, mass: 1.8, h: 1.75, xp: 40, share: 6, fromS: 240, guard: 0.4, gives: [CUT, NERVE_DAMAGE], dropChance: 0.8, luck: 1.5, drops: { baton: 90, firstAidKit: 25, pistolRounds: 40, bandage: 20, parts: 60 }, parts: [2, 2] },
-  demolisher: { health: 200, v: 1.15, strollV: 0.4, damage: 26, everyS: 2.2, reach: 1.25, mass: 3.5, h: 2.1, xp: 60, share: 4, fromS: 300, gives: [{ effect: 'fracture', chance: 0.2, s: 600 }, TRAUMA], dropChance: 1, luck: 2, drops: { sledgehammer: 20, fireAxe: 20, firstAidKit: 25, parts: 60 }, parts: [5, 5] },
+  demolisher: { health: 200, v: 1.15, strollV: 0.4, damage: 26, everyS: 2.2, reach: 1.25, mass: 3.5, h: 2.1, xp: 60, share: 4, fromS: 300, gives: [{ effect: 'fracture', chance: 0.2, s: 0 }, TRAUMA, GASH], dropChance: 1, luck: 2, drops: { sledgehammer: 20, fireAxe: 20, firstAidKit: 25, parts: 60 }, parts: [5, 5] },
 } satisfies Record<string, RobotInfo>
 
 export type RobotKind = keyof typeof ROBOTS
