@@ -7,9 +7,8 @@ import { nameTurn, toMap } from './map'
 import { STREETS } from './places'
 import { type Rises, levelsOf, ZONE_IDS, type ZoneId, zoneOf } from './zones'
 
-/** The size of an icon's plate on the whole map and on the small one, of a line of text, and of how high one line is over the next (px). */
+/** The size of an icon's plate on the whole map, of a line of text, and of how high one line is over the next (px). */
 export const BADGE_PX = 24
-export const SMALL_BADGE_PX = 18
 export const NAME_PX = 12
 export const LINE_PX = 14
 /** A name longer than this goes on two lines (px). */
