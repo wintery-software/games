@@ -8,7 +8,7 @@ import { rollQuality } from './quality'
  * `v`: how fast it comes once it has seen someone (m/s; one walks at 2 and runs at 5.4), and `strollV` before.
  * `damage` and `everyS`: its blow. `mass`: how hard it is to throw back, and to stop as it strikes (1: a man's).
  * `gives`: what its blow may leave one with: how likely, and for how long (s). `share`: how many of it there are among
- * the rest, once someone has lived so long (`fromS`); `coins`: the bounty, and `xp`: the experience (attributes.ts).
+ * the rest, once someone has lived so long (`fromS`); `xp`: the experience it brings (attributes.ts); coins it never does (errands.ts).
  */
 export type ZombieInfo = {
   name: string
@@ -20,7 +20,6 @@ export type ZombieInfo = {
   reach: number
   mass: number
   h: number
-  coins: number
   xp: number
   share: number
   fromS: number
@@ -46,14 +45,14 @@ const VIRUS = { effect: 'virus', chance: 0.05, s: 0 } as const
 const TRAUMA = { effect: 'trauma', chance: 0.18, s: 5400 } as const
 
 export const ZOMBIES = {
-  walker: { name: '感染者', health: 48, v: 1.35, strollV: 0.5, damage: 9, everyS: 1.5, reach: 0.95, mass: 1, h: 1.7, coins: 5, xp: 10, share: 50, fromS: 0, gives: [SCRATCH, BITE], dropChance: 0.35 },
-  crawler: { name: '爬行者', health: 26, v: 0.8, strollV: 0.3, damage: 8, everyS: 1.3, reach: 0.9, mass: 0.7, h: 0.6, coins: 4, xp: 8, share: 12, fromS: 30, gives: [{ effect: 'bleeding', chance: 0.35, s: 30 }, BITE], dropChance: 0.25 },
-  runner: { name: '疾行者', health: 32, v: 3.9, strollV: 0.8, damage: 8, everyS: 1, reach: 0.95, mass: 0.8, h: 1.7, coins: 10, xp: 16, share: 12, fromS: 90, gives: [SCRATCH, BITE], dropChance: 0.4, drops: { sportsDrink: 30, energyBar: 20 } },
-  bloater: { name: '爆尸', health: 70, v: 1, strollV: 0.4, damage: 0, everyS: 2, reach: 1.2, mass: 1.6, h: 1.7, coins: 15, xp: 20, share: 7, fromS: 150, burst: { r: 2.6, damage: 34 }, dropChance: 0.5, drops: { cannedBeans: 30, sandwich: 20 } },
-  spitter: { name: '喷吐者', health: 40, v: 1.25, strollV: 0.5, damage: 7, everyS: 2.6, reach: 0.95, mass: 0.9, h: 1.7, coins: 14, xp: 20, share: 8, fromS: 180, gives: [{ effect: 'poison', chance: 1, s: 14 }, VIRUS], spitR: 8, dropChance: 0.45, drops: { antibiotics: 12, water: 20 } },
-  screamer: { name: '尖叫者', health: 36, v: 1.7, strollV: 0.4, damage: 6, everyS: 1.2, reach: 0.95, mass: 0.8, h: 1.7, coins: 16, xp: 20, share: 5, fromS: 240, gives: [SCRATCH], screamR: 40, dropChance: 0.5, drops: { painkiller: 30, bandage: 20 } },
-  riot: { name: '防暴感染者', health: 110, v: 1.2, strollV: 0.5, damage: 14, everyS: 1.6, reach: 1, mass: 1.8, h: 1.75, coins: 22, xp: 40, share: 6, fromS: 240, guard: 0.4, gives: [SCRATCH, VIRUS], dropChance: 0.8, luck: 1.5, drops: { baton: 90, firstAidKit: 25, pistolRounds: 40 } },
-  brute: { name: '壮汉', health: 200, v: 1.15, strollV: 0.4, damage: 26, everyS: 2.2, reach: 1.25, mass: 3.5, h: 2.1, coins: 30, xp: 60, share: 4, fromS: 300, gives: [{ effect: 'fracture', chance: 0.2, s: 600 }, TRAUMA], dropChance: 1, luck: 2, drops: { sledgehammer: 20, fireAxe: 20, firstAidKit: 25 } },
+  walker: { name: '感染者', health: 48, v: 1.35, strollV: 0.5, damage: 9, everyS: 1.5, reach: 0.95, mass: 1, h: 1.7, xp: 10, share: 50, fromS: 0, gives: [SCRATCH, BITE], dropChance: 0.35 },
+  crawler: { name: '爬行者', health: 26, v: 0.8, strollV: 0.3, damage: 8, everyS: 1.3, reach: 0.9, mass: 0.7, h: 0.6, xp: 8, share: 12, fromS: 30, gives: [{ effect: 'bleeding', chance: 0.35, s: 30 }, BITE], dropChance: 0.25 },
+  runner: { name: '疾行者', health: 32, v: 3.9, strollV: 0.8, damage: 8, everyS: 1, reach: 0.95, mass: 0.8, h: 1.7, xp: 16, share: 12, fromS: 90, gives: [SCRATCH, BITE], dropChance: 0.4, drops: { sportsDrink: 30, energyBar: 20 } },
+  bloater: { name: '爆尸', health: 70, v: 1, strollV: 0.4, damage: 0, everyS: 2, reach: 1.2, mass: 1.6, h: 1.7, xp: 20, share: 7, fromS: 150, burst: { r: 2.6, damage: 34 }, dropChance: 0.5, drops: { cannedBeans: 30, sandwich: 20 } },
+  spitter: { name: '喷吐者', health: 40, v: 1.25, strollV: 0.5, damage: 7, everyS: 2.6, reach: 0.95, mass: 0.9, h: 1.7, xp: 20, share: 8, fromS: 180, gives: [{ effect: 'poison', chance: 1, s: 14 }, VIRUS], spitR: 8, dropChance: 0.45, drops: { antibiotics: 12, water: 20 } },
+  screamer: { name: '尖叫者', health: 36, v: 1.7, strollV: 0.4, damage: 6, everyS: 1.2, reach: 0.95, mass: 0.8, h: 1.7, xp: 20, share: 5, fromS: 240, gives: [SCRATCH], screamR: 40, dropChance: 0.5, drops: { painkiller: 30, bandage: 20 } },
+  riot: { name: '防暴感染者', health: 110, v: 1.2, strollV: 0.5, damage: 14, everyS: 1.6, reach: 1, mass: 1.8, h: 1.75, xp: 40, share: 6, fromS: 240, guard: 0.4, gives: [SCRATCH, VIRUS], dropChance: 0.8, luck: 1.5, drops: { baton: 90, firstAidKit: 25, pistolRounds: 40 } },
+  brute: { name: '壮汉', health: 200, v: 1.15, strollV: 0.4, damage: 26, everyS: 2.2, reach: 1.25, mass: 3.5, h: 2.1, xp: 60, share: 4, fromS: 300, gives: [{ effect: 'fracture', chance: 0.2, s: 600 }, TRAUMA], dropChance: 1, luck: 2, drops: { sledgehammer: 20, fireAxe: 20, firstAidKit: 25 } },
 } satisfies Record<string, ZombieInfo>
 
 export type ZombieKind = keyof typeof ZOMBIES

@@ -12,7 +12,7 @@ import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, Mate, News, 
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
-import { doingsOf, type Doing } from './doings'
+import { doingsOf, errandDoings, type Doing } from './doings'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
@@ -1441,6 +1441,7 @@ export class Play {
   /** What there is to do with a thing. */
   doingsWith(thing: Fixture): readonly Doing[] {
     if (this.resting?.thing.id === thing.id) return [GET_UP[this.resting.how]]
+    if (thing.does === 'errand' && this.room) return errandDoings(this.room.place, this.myId, this.own, Date.now() + this.aheadMs)
     return doingsOf(thing, this.room?.plan, this.own.pack)
   }
   /** The thing at hand put to use: what there is to do with it done, or its menu opened; with its menu open, the first of it. */
@@ -1449,7 +1450,8 @@ export class Play {
     const thing = this.menu ?? this.resting?.thing ?? this.near
     if (!thing || this.fallen || this.isFloored || this.isAway) return
     const doings = this.doingsWith(thing)
-    if (this.menu || doings.length === 1) this.do(thing, doings[0])
+    // (What is paid for is seen before it is taken.)
+    if (this.menu || (doings.length === 1 && !doings[0].isOff && !doings[0].coins)) this.do(thing, doings[0])
     else this.setMenu(thing)
   }
   /** The menu that is open: of what there is to do, that at its place `i`. Whether there was one open. */
@@ -3512,7 +3514,7 @@ const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 
 /** The land as it is played on; `hears`: how much of its file has come (0 to 1). */
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears), (url) => fetch(url))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
-export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, flat: null, xp: 0, points: {} }
+export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, flat: null, xp: 0, points: {} }
 
 /** What `id` fell to, by its name alone; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {

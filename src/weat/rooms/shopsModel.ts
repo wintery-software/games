@@ -97,6 +97,6 @@ const RELIEF: Record<string, Make> = {
 
 /** What the army's tent has of theirs (sites.ts). */
 export const reliefFixture = looksOf(RELIEF)
-export const isRelief = (kind: string) => kind in RELIEF || kind === 'cooler'
+export const isRelief = (kind: string) => kind in RELIEF || kind === 'cooler' || kind === 'errandBoard'
 
 export const SHOP_LOOKS: Record<'station' | 'guns', RoomLook> = { station: STATION_LOOK, guns: GUNS_LOOK }

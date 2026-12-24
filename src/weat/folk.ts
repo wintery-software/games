@@ -70,14 +70,14 @@ const ARMED = { calm: { none: 8, bat: 1, wrench: 1 }, plain: { none: 5, bat: 2, 
 const POCKETS = { energyBar: 5, water: 5, chips: 4, soda: 4, bandage: 3, painkiller: 3, cap: 2, chocolate: 3, coldBrew: 2 } as const
 export type FolkTemper = keyof typeof ARMED
 
-export function packOf(temper: FolkTemper, now: number, rnd: () => number): { pack: Pack; coins: number } {
+export function packOf(temper: FolkTemper, now: number, rnd: () => number): Pack {
   const pack: Pack = Array<null>(PACK_SLOTS).fill(null)
   const arm = pick(ARMED[temper] as Record<string, number>, rnd) as GearKind | 'none'
   if (arm !== 'none') pack[0] = newStack(arm, now)
   const g = gunAt(pack, 0)
   if (g) (pack[0]!.loaded = g.holds), addTo(pack, newStack(g.ammo, now, ROUNDS[0] + Math.floor(rnd() * (ROUNDS[1] - ROUNDS[0]))), now)
   for (let n = Math.floor(rnd() * 3); n > 0; n--) addTo(pack, newStack(pick(POCKETS, rnd), now), now)
-  return { pack, coins: 4 + Math.floor(rnd() * 32) }
+  return pack
 }
 
 export class Folk {

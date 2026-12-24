@@ -306,16 +306,17 @@ describe('in a fight', () => {
     expect(f.z.stunS).toBeGreaterThan(0.8)
     expect(fight(withOne('knife', 'stunning', 0.2), never).z.stunS).toBeLessThan(0.5)
   })
-  test('a bounty is paid by whoever is killed with it', () => {
-    const coins = (s: Stack) => {
+  test('a bounty is in experience, and never in coins', () => {
+    const xp = (s: Stack) => {
       const f = fight(s, never)
       f.z.health = 1
       f.w.time += 5
       f.w.hear('a', { t: 'swing', facing: 0 })
-      return f.p.coins
+      expect(f.p.coins).toBe(0)
+      return f.p.xp
     }
-    expect(coins(newStack('sledgehammer', NOW))).toBe(zombieOf('walker').coins)
-    expect(coins(withOne('sledgehammer', 'bounty', 0.4))).toBe(Math.round(zombieOf('walker').coins * 1.4))
+    expect(xp(newStack('sledgehammer', NOW))).toBe(zombieOf('walker').xp)
+    expect(xp(withOne('sledgehammer', 'bounty', 0.4))).toBe(Math.round(zombieOf('walker').xp * 1.4))
   })
   test('the strong strike harder', () => {
     const w = fight(newStack('bat', NOW), never)

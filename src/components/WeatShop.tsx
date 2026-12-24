@@ -10,12 +10,13 @@ import { useNews } from '@/components/useNews'
 import { Coins } from '@/components/WeatCoins'
 import { GearName } from '@/components/WeatGearName'
 import { Facts, Picture } from '@/components/WeatPack'
+import { SellView } from '@/components/WeatSell'
 import type { PanelProps } from '@/components/WeatRoom'
 import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { placeOfId } from '@/weat/rooms/all'
 import { shelfIn } from '@/weat/rooms/shops'
-import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, qualityOf, SHELF_NAMES, SHELVES, shelfOf, shopOf, soldNow, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
+import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, qualityOf, SHELF_NAMES, SHELVES, shelfOf, shopOf, soldNow, type SaleAsk, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
 import { NAME, NOTE, PANEL, PANEL_SMALL, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
@@ -28,7 +29,7 @@ const LOOK_AGAIN_MS = 1000
 const boxText = (kind: GearKind) => (boxOf(kind) > 1 ? ` ×${boxOf(kind)}` : '')
 
 export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelProps) {
-  const { shop: id, sold: told, bought } = (shows ?? {}) as Partial<ShopShows>
+  const { shop: id, sold: told, bought, isSale } = (shows ?? {}) as Partial<ShopShows>
   const shop = shopOf(id)
   const [now, setNow] = useState(Date.now)
   const [shelf, setShelf] = useState<Shelf | null>(shelfIn(fixture.id))
@@ -36,7 +37,10 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
   const [many, setMany] = useState(1)
   /** What it showed as it was asked: until it shows anew, the answer is on its way. */
   const [askedAt, setAskedAt] = useState<unknown>(null)
-  const buy = (what: ShopAsk) => (setAskedAt(shows), ask(what))
+  const trade = (what: ShopAsk | SaleAsk) => (setAskedAt(shows), ask(what))
+  /** At a till (all the shop has) one sells too. */
+  const isTill = !shelfIn(fixture.id)
+  const [isSelling, setIsSelling] = useState(false)
 
   const truckAt = nextTruckAt(now)
   useEffect(() => {
@@ -44,7 +48,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
     return () => clearInterval(timer)
   }, [])
   useNews(shows, () => {
-    if (!bought) return
+    if (!bought && !isSale) return
     play.heardCoins()
     setMany(1)
   })
@@ -69,7 +73,17 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
       <DialogHead title={placeOfId(shop.id)?.name} note={<p className={NOTE}>{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟后补货</p>}>
         <Coins n={own.coins} className="text-[15px] font-semibold" />
       </DialogHead>
-      {shelves.length > 1 && (
+      {isTill && (
+        <GlassButtonGroup size="md" aria-label="交易" className="flex w-full shrink-0">
+          {[false, true].map((sells) => (
+            <GlassButtonGroupItem key={`${sells}`} aria-pressed={sells === isSelling} className={cn('min-w-0 flex-1 !px-0', placeLook(sells === isSelling))} onMouseDown={keepNoFocus} onClick={() => setIsSelling(sells)}>
+              {sells ? '出售' : '购买'}
+            </GlassButtonGroupItem>
+          ))}
+        </GlassButtonGroup>
+      )}
+      {isSelling && <SellView shop={shop} sold={sold} pack={own.pack} now={now} isAsked={askedAt === shows} onSell={trade} pictureOf={pictureOf} />}
+      {!isSelling && shelves.length > 1 && (
         <GlassButtonGroup size="md" aria-label="货架" className="flex w-full shrink-0">
           {shelves.map((s) => (
             <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('min-w-0 flex-1 !px-0', placeLook(s === at))} onMouseDown={keepNoFocus} onClick={() => (setShelf(s), setPicked(null), setMany(1))}>
@@ -78,7 +92,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
           ))}
         </GlassButtonGroup>
       )}
-      <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row landscape-phone:flex-row">
+      {!isSelling && <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row landscape-phone:flex-row">
         <div role="group" aria-label={SHELF_NAMES[at]} className="grid min-h-0 flex-1 auto-rows-min grid-cols-3 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-4 landscape-phone:grid-cols-4">
           {here.map((k) => {
             const isLeft = leftAt(shop, k, sold)
@@ -119,12 +133,12 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
             <GlassButton size="lg" aria-label="增加" className="w-12 !px-0" disabled={n >= most} onClick={() => setMany(n + 1)}>
               <HugeiconsIcon icon={PlusSignIcon} />
             </GlassButton>
-            <GlassButton size="lg" material="tinted" className={cn('min-w-0 flex-1', ACCENT)} disabled={!!lack || askedAt === shows} onClick={() => buy({ kind, n, q: quality })}>
+            <GlassButton size="lg" material="tinted" className={cn('min-w-0 flex-1', ACCENT)} disabled={!!lack || askedAt === shows} onClick={() => trade({ kind, n, q: quality })}>
               {lack ?? `购买 ${price * n}`}
             </GlassButton>
           </div>
         </div>
-      </div>
+      </div>}
     </GlassDialogContent>
   )
 }

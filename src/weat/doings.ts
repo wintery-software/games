@@ -2,12 +2,13 @@
 // itself: with one thing to do it is done at once, several are picked from (components/WeatRoom.tsx, ThingMenu). What
 // each of them then does is the thing's act on the server (roomActs.ts).
 
+import { doneOf, errandName, type Errand, type ErrandsTaken, isDue, nextRoundAt, openOffers, roundOf } from './errands'
 import type { Pack } from './gear'
 import { isKeptIn, type StoreKind } from './home'
 import type { Fixture, RoomPlan } from './rooms'
 
-/** `ask`: what is asked of the thing's act; nothing: what it does by itself. `isOff`: there is nothing to do it with now. */
-export type Doing = { name: string; ask?: Record<string, unknown>; isOff?: boolean }
+/** `ask`: what is asked of the thing's act; nothing: what it does by itself. `isOff`: there is nothing to do it with now. `coins`: what it brings in. */
+export type Doing = { name: string; ask?: Record<string, unknown>; isOff?: boolean; coins?: number }
 
 /** By a fixture's `does`, the first what it is there for. */
 const DOINGS: Record<string, readonly Doing[]> = {
@@ -36,4 +37,18 @@ export function doingsOf({ does }: Fixture, plan?: RoomPlan, pack?: Pack): reado
   const doings = (does && DOINGS[does]) || []
   if (!pack) return doings
   return doings.map((doing) => (doing.ask?.putAll && !pack.some((s) => s && isKeptIn(does as StoreKind, s.kind)) ? { ...doing, isOff: true } : doing))
+}
+
+const MINUTE_MS = 60_000
+/** At a board of errands (errands.ts), by its place's id: those to be taken, or what may be done about the one `player` is on. */
+export function errandDoings(board: string, player: string, { errand, errandsTaken, pack }: { errand: Errand | null; errandsTaken?: ErrandsTaken; pack: Pack }, now: number): readonly Doing[] {
+  if (errand) {
+    const first = isDue(errand, board, pack, now)
+      ? { name: '交付', ask: { isDone: true }, coins: errand.pay }
+      : { name: `${errandName(errand)}${errand.n > 1 ? ` · ${doneOf(errand, pack, now)} / ${errand.n}` : ''}`, isOff: true, coins: errand.pay }
+    return [first, { name: '放弃', ask: { quits: true } }]
+  }
+  const offers = openOffers(board, player, errandsTaken, roundOf(now))
+  if (offers.length) return offers.map((o) => ({ name: errandName(o), ask: { take: o.id }, coins: o.pay }))
+  return [{ name: `${Math.ceil((nextRoundAt(now) - now) / MINUTE_MS)} 分钟后更新`, isOff: true }]
 }

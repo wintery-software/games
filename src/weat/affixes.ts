@@ -25,7 +25,7 @@ const WEAPON_AFFIXES = {
   // (The best are never worn anyway.)
   sturdy: { name: '耐用', from: 0.3, to: 0.6, fits: (_, q) => q < 4, text: (n) => `耐久度 +${n}`, on: (g, by) => ({ ...g, hits: Math.round(g.hits * (1 + by)) }) },
   critical: { name: '暴击', from: 0.08, to: 0.15, fits: any, text: (n) => `${n} 几率造成双倍伤害`, on: (g, by) => ({ ...g, critical: by }) },
-  bounty: { name: '赏金', from: 0.2, to: 0.4, fits: any, text: (n) => `击杀金币 +${n}`, on: (g, by) => ({ ...g, bounty: by }) },
+  bounty: { name: '赏金', from: 0.2, to: 0.4, fits: any, text: (n) => `击杀经验 +${n}`, on: (g, by) => ({ ...g, bounty: by }) },
   rending: { name: '放血', from: 0.15, to: 0.3, fits: melee, text: (n) => `${n} 几率使丧尸流血`, on: onWeapon((_, by) => ({ rending: by })) },
   stunning: { name: '震慑', from: 0.1, to: 0.2, fits: melee, text: (n) => `${n} 几率使丧尸停顿 ${STUN_S} 秒`, on: onWeapon((_, by) => ({ stunning: by })) },
   long: { name: '加长', from: 0.1, to: 0.2, fits: melee, text: (n) => `攻击距离 +${n}`, on: onWeapon((w, by) => ({ reach: neat(w.reach * (1 + by)) })) },

@@ -199,7 +199,25 @@ const stand: Make = (b, w, d, of) => {
   box(b, w * 0.7, 0.22, 0.08, '#c2352b', 0, 1.8, -d * 0.2)
 }
 
-const SHARED: Record<string, Make> = { cooler, till, boards, sandbags, barricade, stand }
+/** A board on its feet, with what is asked for pinned to it. */
+const errandBoard: Make = (b, w, d) => {
+  const z = -d * 0.2
+  for (const s of [-1, 1]) {
+    box(b, 0.07, 2, 0.07, WOOD_DARK, s * (w / 2 - 0.1), 0, z)
+    b.beam([s * (w / 2 - 0.1), 0.04, z - 0.2], [s * (w / 2 - 0.1), 0.04, z + 0.36], 0.07, WOOD_DARK)
+  }
+  box(b, w - 0.2, 1.16, 0.05, WOOD, 0, 0.8, z)
+  for (const y of [0.78, 1.94]) box(b, w - 0.14, 0.07, 0.09, WOOD_DARK, 0, y, z)
+  // (Sheets, not all straight, a pin in each; and one torn off.)
+  for (const [i, y] of [1.42, 0.9].entries())
+    row(b, w - 0.34, 0.4, i ? 0.75 : 1, (x, n) => {
+      const [h, tilt] = [b.span(0.36, 0.44), b.span(-0.07, 0.07)]
+      b.part('box', b.pick([PAPER, PAPER, '#e9dfb8', '#d5e0e4']), x, y + h / 2, z + 0.034, 0.3, h, 0.012, 0, 0, tilt)
+      for (let l = 0; l < 3; l++) b.part('box', '#8b8f8c', x - 0.02, y + h * 0.64 - l * 0.08, z + 0.042, 0.2 - l * 0.03, 0.02, 0.006, 0, 0, tilt)
+      b.part('box', (n + i) % 2 ? '#c2352b' : BLUE, x, y + h - 0.03, z + 0.05, 0.04, 0.04, 0.03)
+    })
+}
+const SHARED: Record<string, Make> = { cooler, till, boards, sandbags, barricade, stand, errandBoard }
 
 /** A long gun, lying along x, its muzzle toward +x. */
 export const rifle = (b: Builder, x: number, y: number, z: number, isWooden: boolean) => {

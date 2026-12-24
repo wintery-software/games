@@ -31,7 +31,7 @@ function zombiePictureOf(play: Play, kind: ZombieKind) {
   return pictures.get(kind)
 }
 
-function zombieFactsOf({ health, damage, v, everyS, coins, gives, guard, spitR, burst, screamR }: ZombieInfo): FactRow[] {
+function zombieFactsOf({ health, damage, v, everyS, gives, guard, spitR, burst, screamR }: ZombieInfo): FactRow[] {
   return [
     ['血量', `${health}`],
     ...(damage ? [['伤害', `${damage}`] as const, ['攻击速度', `${+(1 / everyS).toFixed(2)} 次/s`] as const] : []),
@@ -41,7 +41,6 @@ function zombieFactsOf({ health, damage, v, everyS, coins, gives, guard, spitR, 
     ...(burst ? [['自爆伤害', `${burst.damage}`] as const, ['自爆范围', `${burst.r} m`] as const] : []),
     ...(screamR ? [['尖叫范围', `${screamR} m`] as const] : []),
     ...(gives ? [['造成状态', gives.map((g) => effectOf(g.effect).name).join('、')] as const] : []),
-    ['金币', `${coins}`],
   ]
 }
 

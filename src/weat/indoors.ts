@@ -57,6 +57,8 @@ type Host = {
   say: (p: Here, msg: FromWorld) => void
   packNew: (p: Here) => void
   ownNew: (p: Here) => void
+  earn: (p: Here, coins: number) => void
+  mark: (p: Here, at: { x: number; z: number } | null) => void
   tellStamina: (p: Here) => void
   rest: (p: Here, fixture: string, how: Rest) => void
   /** What is kept of a room has changed. */
@@ -272,6 +274,8 @@ export class Indoors {
       fixture,
       packNew: () => host.packNew(p),
       ownNew: () => host.ownNew(p),
+      earn: (coins) => host.earn(p, coins),
+      mark: (at) => host.mark(p, at),
       tellStamina: () => host.tellStamina(p),
       rest: (how) => host.rest(p, fixture.id, how),
       no: (text) => host.no(p, text),
