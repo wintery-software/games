@@ -1,6 +1,4 @@
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { HandGripIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { createPortal } from 'react-dom'
 import { cn } from 'cn'
 
@@ -106,7 +104,7 @@ function barOf(stack: Stack, now: number, isInFridge: boolean): { share: number;
 }
 
 /** One place of the pack: its thing, how many, how worn or how fresh, and how far through using it one is. `drag`: what is dragged from it, or over it. All else of it is in its tip. */
-export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNumbered, using, pictureOf, onPick, tipSide, empty }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; drag?: Drag; isInFridge?: boolean; isNumbered: boolean; using?: Using | null; pictureOf: PictureOf; onPick: (e: MouseEvent<HTMLElement>) => void; tipSide?: 'top' | 'left'; /** Shown where there is nothing. */ empty?: ReactNode }) {
+export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNumbered, using, pictureOf, onPick, tipSide }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; drag?: Drag; isInFridge?: boolean; isNumbered: boolean; using?: Using | null; pictureOf: PictureOf; onPick: (e: MouseEvent<HTMLElement>) => void; tipSide?: 'top' | 'left' }) {
   const gear = stack && gearIn(stack)
   const now = useFoodClock(stack)
   const bar = stack && barOf(stack, now, isInFridge)
@@ -115,7 +113,6 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
       <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={stack ? gearName(stack.kind) : t('weat.pack.empty')} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
         <QualityMark q={stack?.q} isOn={isOn} />
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', (drag?.from === place || (drag && drag.from !== null && drag.others?.includes(place))) && 'opacity-30')} />}
-        {!stack && empty}
         {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5', isOn ? COUNT_CHOSEN : COUNT)}>{i + 1}</span>}
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', isOn ? COUNT_CHOSEN : COUNT)}>{stack.loaded ?? stack.n}</span>}
         {using?.slot === i && <UseRing using={using} />}
@@ -138,27 +135,6 @@ export function PackBar({ own, using, isNumbered, pictureOf, onTake, tipSide, cl
         <Slot key={i} {...{ stack, i, isNumbered, using, pictureOf, tipSide }} isOn={i === own.hand} onPick={() => onTake(i)} />
       ))}
     </GlassButtonGroup>
-  )
-}
-
-/** Where there is no room for the nine: only what is in hand, which, pressed, opens them beside it until one is taken or something else is pressed. */
-export function HandBar({ onTake, ...bar }: BarProps) {
-  const [isOpen, setIsOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!isOpen) return
-    const onDown = (e: PointerEvent) => !box.current!.contains(e.target as Node) && setIsOpen(false)
-    addEventListener('pointerdown', onDown, true)
-    return () => removeEventListener('pointerdown', onDown, true)
-  }, [isOpen])
-  const { own, using, pictureOf } = bar
-  return (
-    <div ref={box} className="relative">
-      {isOpen && <PackBar {...bar} className="absolute right-full bottom-0 mr-2 w-42 grid-cols-3" tipSide="left" onTake={(i) => (onTake(i), setIsOpen(false))} />}
-      <GlassButtonGroup size="lg" aria-label={t('weat.pack.inHand')} className={cn(PLACES, 'w-26 grid-cols-1')}>
-        <Slot stack={own.pack[own.hand] ?? null} i={own.hand} isOn={isOpen} isNumbered={false} using={using} pictureOf={pictureOf} onPick={() => setIsOpen(!isOpen)} tipSide="left" empty={<HugeiconsIcon icon={HandGripIcon} />} />
-      </GlassButtonGroup>
-    </div>
   )
 }
 

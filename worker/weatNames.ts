@@ -3,7 +3,9 @@
 import names from '../src/i18n/zh-CN/weat/names'
 import { gearOf, type GearKind } from '../src/weat/gear'
 import type { Gift } from '../src/weat/gifts'
+import { placeOfId } from '../src/weat/rooms/all'
 
 export const gearTold = (kind: GearKind) => names.gear[kind]
+export const placeTold = (id: string) => (names.place as Record<string, string>)[id] ?? placeOfId(id)?.name ?? id
 const wordOf = ({ kind, q }: Gift) => (q ? names[gearOf(kind).is === 'food' ? 'foodQuality' : 'quality'][q] : '')
 export const giftsTold = (gifts: readonly Gift[]) => gifts.map((g) => `${wordOf(g)}${gearTold(g.kind)} × ${g.n}`).join('、')

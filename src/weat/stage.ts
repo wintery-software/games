@@ -30,7 +30,7 @@ import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
 import type { Pose } from './falling'
 import { GEAR, GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
-import { gearModel, isLong } from './gearModel'
+import { gearModel, isGun, isLong } from './gearModel'
 import type { Gender } from './gender'
 import type { Item } from './hotbar'
 import { cellOf, kindOf, sinkOf } from './kinds'
@@ -210,7 +210,7 @@ type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion }
 /** Where a crate is held, from where the chest turns (m). */
 const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
-export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null } }
+export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
 export type ZombieModel = T.Group & { userData: Figure }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
 export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; seen: string } }
@@ -337,6 +337,8 @@ export class Stage {
   private sheepGeometry = sheepModel()
   private bombGeometry = bombModel()
   private gear = new Map<DropKind | HeldKind, T.BufferGeometry>()
+  /** The guns in full, each made as a player first has it in hand (`hold`). */
+  private fullGuns = new Map<HeldKind, T.BufferGeometry>()
   private gearPictures = new Map<GearKind, string>()
   private legGeometry: T.BufferGeometry
   private bladesGeometry: T.BufferGeometry
@@ -807,10 +809,11 @@ export class Stage {
     mesh.customDepthMaterial = this.bodyShadow
     return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL] }
   }
-  person(id: string, worn?: Worn, gender?: Gender): PersonModel {
+  /** Someone; `isPlayer`: what they have in hand is made in full. */
+  person(id: string, worn?: Worn, gender?: Gender, isPlayer = false): PersonModel {
     const g = new T.Group() as PersonModel
     const [grip, load] = [new T.Group(), new T.Group()]
-    g.userData = { ...this.body(personGeometry(id, worn, gender), new Motion(null, idHash(id) % 997)), grip, load, held: null }
+    g.userData = { ...this.body(personGeometry(id, worn, gender), new Motion(null, idHash(id) % 997)), grip, load, held: null, isPlayer }
     grip.position.set(0, -FOREARM_L, 0.02)
     g.userData.bones.foreR.add(grip)
     load.position.copy(LOAD_AT)
@@ -832,7 +835,7 @@ export class Stage {
     p.userData.grip.clear()
     p.userData.load.clear()
     if (!kind) return
-    const m = this.mesh(this.gearGeometry(kind))
+    const m = this.mesh(p.userData.isPlayer && isGun(kind) ? this.fullGun(kind) : this.gearGeometry(kind))
     if (kind !== 'crate' && !isLong(kind)) m.scale.setScalar(0.55)
     // (Seen through walls with whoever holds it.)
     if (p === this.figure?.model) m.layers.enable(FIGURE_LAYER)
@@ -840,9 +843,15 @@ export class Stage {
     if (outline) m.layers.enable(OUTLINES[outline])
     p.userData[kind === 'crate' ? 'load' : 'grip'].add(m)
   }
+  /** A thing as it lies, is pictured, or is in the hands of who is no player: a gun simply made. */
   private gearGeometry(kind: DropKind | HeldKind) {
     let g = this.gear.get(kind)
-    if (!g) this.gear.set(kind, (g = gearModel(kind)))
+    if (!g) this.gear.set(kind, (g = gearModel(kind, true)))
+    return g
+  }
+  private fullGun(kind: HeldKind) {
+    let g = this.fullGuns.get(kind)
+    if (!g) this.fullGuns.set(kind, (g = gearModel(kind)))
     return g
   }
 
@@ -1002,7 +1011,7 @@ export class Stage {
     this.outlined.delete(o)
     o.traverse((m) => {
       if (m instanceof T.SkinnedMesh) m.skeleton.dispose()
-      if (m instanceof T.Mesh && ![this.sheepGeometry, this.bombGeometry, this.legGeometry, this.bladesGeometry, ...this.gear.values()].includes(m.geometry) && !isShared(m.geometry) && !isCarPart(m.geometry)) m.geometry.dispose()
+      if (m instanceof T.Mesh && ![this.sheepGeometry, this.bombGeometry, this.legGeometry, this.bladesGeometry, ...this.gear.values(), ...this.fullGuns.values()].includes(m.geometry) && !isShared(m.geometry) && !isCarPart(m.geometry)) m.geometry.dispose()
     })
   }
 
@@ -1672,7 +1681,7 @@ export class Stage {
     this.scene.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.LineSegments) o.geometry.dispose()
     })
-    for (const g of this.gear.values()) g.dispose()
+    for (const g of [...this.gear.values(), ...this.fullGuns.values()]) g.dispose()
     for (const t of [this.veilTarget, this.figureTarget]) t.dispose()
     for (const m of [this.flat, ...Object.values(this.flats)]) m.dispose()
     this.veil.caps.geometry.dispose()

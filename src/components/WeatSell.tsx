@@ -11,26 +11,25 @@ import { Facts, Picture, type PictureOf } from '@/components/WeatPack'
 import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { t } from '@/i18n'
 import type { Pack } from '@/weat/gear'
-import { cashLeft, offerFor, type SaleAsk, type Shop, type Sold } from '@/weat/shops'
+import { offerFor, type SaleAsk, type Shop } from '@/weat/shops'
 import { BODY, NAME, NOTE, WHOLE } from '@/weat/style'
 
 // What a shop takes (weat/shops.ts `offerFor`), on the screen: all in the pack that it gives anything for; of one picked,
 // so many at once.
 
-export function SellView({ shop, sold, pack, now, isAsked, onSell, pictureOf }: { shop: Shop; sold: Sold; pack: Pack; now: number; /** The answer to the last is on its way. */ isAsked: boolean; onSell: (what: SaleAsk) => void; pictureOf: PictureOf }) {
+export function SellView({ shop, cash, pack, now, isAsked, onSell, pictureOf }: { shop: Shop; /** The coins it has left. */ cash: number; pack: Pack; now: number; /** The answer to the last is on its way. */ isAsked: boolean; onSell: (what: SaleAsk) => void; pictureOf: PictureOf }) {
   const [picked, setPicked] = useState<number | null>(null)
   const [many, setMany] = useState(1)
-  const cash = cashLeft(shop, sold)
   // (All of a cheap thing may be worth a coin where one is worth none.)
-  const here = pack.flatMap((s, at) => (s && offerFor(shop.kind, s, s.n, now) ? [{ s, at }] : []))
+  const here = pack.flatMap((s, at) => (s && offerFor(shop, s, s.n, now) ? [{ s, at }] : []))
   const one = here.find(({ at }) => at === picked) ?? here[0]
   if (!one) return <p className={cn(BODY, 'text-muted-foreground flex min-h-0 flex-1 items-center justify-center')}>{t('weat.shop.nothingToSell')}</p>
   const { s, at } = one
-  const least = Array.from({ length: s.n }, (_, i) => i + 1).find((n) => offerFor(shop.kind, s, n, now))!
+  const least = Array.from({ length: s.n }, (_, i) => i + 1).find((n) => offerFor(shop, s, n, now))!
   // (No more of them than the shop has coins for.)
-  const most = Array.from({ length: s.n }, (_, i) => s.n - i).find((n) => offerFor(shop.kind, s, n, now) <= cash) ?? 0
+  const most = Array.from({ length: s.n }, (_, i) => s.n - i).find((n) => offerFor(shop, s, n, now) <= cash) ?? 0
   const n = Math.max(least, Math.min(many, most))
-  const coins = offerFor(shop.kind, s, n, now)
+  const coins = offerFor(shop, s, n, now)
   const isShort = coins > cash
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row landscape-phone:flex-row">
@@ -42,7 +41,7 @@ export function SellView({ shop, sold, pack, now, isAsked, onSell, pictureOf }: 
               <GearName stack={k} isPlain={i === at} />
               {k.n > 1 && ` ×${k.n}`}
             </span>
-            <Coins n={offerFor(shop.kind, k, k.n, now)} className="mt-auto text-[13px] leading-4 font-normal" />
+            <Coins n={offerFor(shop, k, k.n, now)} className="mt-auto text-[13px] leading-4 font-normal" />
           </GlassButton>
         ))}
       </div>
