@@ -1,8 +1,9 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import type { IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { Icon } from '@/components/Icon'
 import { CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { useWindows } from '@/components/FloatingWindow'
@@ -103,12 +104,12 @@ export function PanesDialog({ name, open, onOpenChange, title, note, sections, d
               onFocus={() => !isOnePane && setKey(s.key)}
               onClick={(e) => (isOnePane ? enter(s.key) : (setKey(s.key), !e.detail && step(pane.current!, 1)))}
             >
-              <HugeiconsIcon icon={s.icon} className="!size-5" />
+              <Icon icon={s.icon} className="!size-5" />
               {s.name}
               {(s.note || isOnePane) && (
                 <span className="ml-auto flex items-center gap-2">
                   {s.note}
-                  {isOnePane && <HugeiconsIcon icon={ArrowRight01Icon} className="!size-4 opacity-50" />}
+                  {isOnePane && <Icon icon={ArrowRight01Icon} className="!size-4 opacity-50" />}
                 </span>
               )}
             </GlassButtonGroupItem>
@@ -119,7 +120,7 @@ export function PanesDialog({ name, open, onOpenChange, title, note, sections, d
         <GlassButtonGroup orientation="vertical" size={isOnePane ? 'lg' : 'md'} className="mt-auto w-full !bg-transparent">
           {deeds.map((d) => (
             <GlassButtonGroupItem key={d.key} className={cn(item, d.isDestructive && 'text-destructive')} onClick={() => (onOpenChange(false), d.onSelect())}>
-              <HugeiconsIcon icon={d.icon} className="!size-5" />
+              <Icon icon={d.icon} className="!size-5" />
               {d.name}
             </GlassButtonGroupItem>
           ))}
@@ -165,7 +166,7 @@ export function PanesDialog({ name, open, onOpenChange, title, note, sections, d
             </div>
           </div>
         ) : (
-          <div className="grid min-h-0 flex-1 grid-cols-[208px_1fr] landscape-phone:grid-cols-[192px_1fr]">
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(208px,max-content)_1fr] landscape-phone:grid-cols-[minmax(192px,max-content)_1fr]">
             <div className="flex min-h-0 flex-col border-r border-current/10 pt-5 landscape-phone:pt-3">
               <div data-window-head="" className="flex items-baseline justify-between px-6 pb-3 landscape-phone:pb-2">
                 <GlassDialogTitle>{title}</GlassDialogTitle>

@@ -6,6 +6,7 @@ export default {
     attackSpeed: 'Attack speed',
     fireRate: 'Fire rate',
     range: 'Range',
+    rangeMost: 'Max range',
     durability: 'Durability',
     weight: 'Weight',
     weightLoaded: 'Loaded weight',

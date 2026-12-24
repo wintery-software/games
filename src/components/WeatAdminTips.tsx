@@ -1,199 +1,411 @@
-import { useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
-import { revalidateLogic, useForm } from '@tanstack/react-form'
-import { Plus, X } from 'lucide-react'
+import { type KeyboardEvent, useId, useMemo, useRef, useState } from 'react'
+import { useForm } from '@tanstack/react-form'
+import { Plus, Search } from 'lucide-react'
 import * as z from 'zod'
 
+import { PageActions } from '@/components/AdminShell'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Field, FieldError, FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field'
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText, InputGroupTextarea } from '@/components/ui/input-group'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { type Kept, SectionHead, type Trouble, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Changed, Part } from '@/components/WeatAdminParts'
+import { type Kept, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
 import { type Translating, WeatAdminTranslation } from '@/components/WeatAdminTranslation'
 import { ALL_LOCALES, type Locale, LOCALES, SOURCE_LOCALE } from '@/i18n/locales'
-import { type EditedTips, type OtherLocale, PAGE_TIPS, type SourceTip, TIP_MAX, TIPS_MAX } from '@/weat/tips'
+import { type EditedTips, isTip, OTHER_LOCALES, type OtherLocale, PAGE_TIPS, type Said, type SourceTip, TIP_MAX, TIPS_MAX } from '@/weat/tips'
 
-const schemaOf = (locale: Locale) =>
-  z.object({
-    tips: z
-      .array(z.object({ text: z.string().trim().min(1, '请输入文案').max(TIP_MAX[locale], `最多 ${TIP_MAX[locale]} 个字符`), isSynced: z.boolean() }))
-      .min(locale === SOURCE_LOCALE ? 1 : 0, '至少保留一条')
-      .max(TIPS_MAX, `最多 ${TIPS_MAX} 条`)
-      .superRefine((tips, ctx) => {
-        const first = new Map<string, number>()
-        tips.forEach((tip, i) => {
-          const text = tip.text.trim()
-          if (text && first.has(text)) ctx.addIssue({ code: 'custom', path: [i, 'text'], message: `与第 ${first.get(text)! + 1} 条重复` })
-          else first.set(text, i)
-        })
-      }),
+// The survival guide's lines on Weat's admin page (WeatAdmin.tsx): a list to look through, in one language at a time, each
+// changed in a dialog of its own. What is changed, in any language, is of one draft, and kept all at once.
+
+/** A line in the draft. `was`: as it is kept; null: not there yet. `isGone`: taken out, in sight until that is kept. */
+type Row = SourceTip & { id: number; was: SourceTip | null; isGone: boolean }
+type Rows = Record<Locale, readonly Row[]>
+const isSame = (a: SourceTip, b: SourceTip) => a.text === b.text && a.isSynced === b.isSynced
+const isChanged = (row: Row) => row.isGone || !row.was || !isSame(row, row.was)
+const here = (rows: readonly Row[]) => rows.filter((row) => !row.isGone)
+
+const each = <T,>(of: (locale: Locale) => T) => Object.fromEntries(ALL_LOCALES.map((l) => [l, of(l)])) as Record<Locale, T>
+
+let lastId = 0
+const rowsOf = (tips: EditedTips): Rows => {
+  const rows = (list: readonly SourceTip[]) => list.map((tip): Row => ({ ...tip, id: ++lastId, was: tip, isGone: false }))
+  return each((l) => rows(l === SOURCE_LOCALE ? tips.source : (tips.own[l] ?? []).map((text) => ({ text, isSynced: false }))))
+}
+const tipsIn = (rows: Rows): EditedTips => ({
+  source: here(rows[SOURCE_LOCALE]).map(({ text, isSynced }) => ({ text, isSynced })),
+  own: Object.fromEntries(OTHER_LOCALES.map((l) => [l, here(rows[l]).map((row) => row.text)])),
+})
+/** All as it is kept, what is not kept yet left out. */
+const tipsAsKept = (rows: Rows): EditedTips => {
+  const kept = (l: Locale) => rows[l].flatMap((row) => row.was ?? [])
+  return { source: kept(SOURCE_LOCALE), own: Object.fromEntries(OTHER_LOCALES.map((l) => [l, kept(l).map((tip) => tip.text)])) }
+}
+/** The draft once `sent` is kept: what was changed since stays changed. */
+const afterKeeping = (rows: Rows, sent: Rows): Rows =>
+  each((l) => {
+    const kept = new Map(sent[l].map((row) => [row.id, row]))
+    return rows[l].flatMap((row) => {
+      const as = kept.get(row.id)
+      if (!as) return row
+      return as.isGone ? [] : { ...row, was: { text: as.text, isSynced: as.isSynced } }
+    })
   })
 
-/** The survival guide's lines: the Chinese ones, each synced to the other languages or not, and those another language has of its own. `onStale`: loads them again. */
+type State = 'said' | 'waiting' | 'failed' | 'alone'
+/** What another language has is its own, or translated from the Chinese. */
+type Origin = 'own' | 'synced'
+type Shown = State | Origin | 'all'
+const SHOWS: Record<'source' | 'other', readonly { value: Shown; label: string }[]> = {
+  source: [
+    { value: 'all', label: '全部状态' },
+    { value: 'said', label: '已翻译' },
+    { value: 'waiting', label: '待翻译' },
+    { value: 'failed', label: '翻译失败' },
+    { value: 'alone', label: '仅中文' },
+  ],
+  other: [
+    { value: 'all', label: '全部来源' },
+    { value: 'synced', label: '同步自中文' },
+    { value: 'own', label: '仅此语言' },
+  ],
+}
+const LANGUAGES = ALL_LOCALES.map((l) => ({ value: l, label: LOCALES[l] }))
+
+function StateBadge({ state }: { state: State }) {
+  if (state === 'said') return <span className="text-muted-foreground">已翻译</span>
+  if (state === 'alone') return <Badge variant="outline">仅中文</Badge>
+  return <Badge variant={state === 'failed' ? 'destructive' : 'secondary'}>{state === 'failed' ? '翻译失败' : '待翻译'}</Badge>
+}
+
+/** `onStale`: loads them again. */
 export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<EditedTips>; onStale: () => void; translating: Translating }) {
   const { keep, trouble } = useKeeping('tips', kept.version)
-  /** All there are as they are kept now: each list is kept with the others as they were. */
-  const [all, setAll] = useState(kept.value ?? PAGE_TIPS)
-  const keepAll = async (now: EditedTips) => {
-    if (!(await keep(now))) return false
-    setAll(now)
-    void translating.ask()
-    return true
+  const [rows, setRows] = useState<Rows>(() => rowsOf(kept.value ?? PAGE_TIPS))
+  const [isBusy, setIsBusy] = useState(false)
+  const [locale, setLocale] = useState<Locale>(SOURCE_LOCALE)
+  const [words, setWords] = useState('')
+  const [show, setShow] = useState<Shown>('all')
+  /** The line in the dialog; null: a new one. (It stays there while that closes.) */
+  const [edited, setEdited] = useState<Row | null>(null)
+  const [isEditing, setIsEditing] = useState(false)
+  const changes = ALL_LOCALES.reduce((n, l) => n + rows[l].filter(isChanged).length, 0)
+  useAskBeforeLeaving({ isLeft: changes > 0 })
+
+  const { now } = translating
+  const troubles = useMemo(() => new Map(now?.waiting.map((w) => [w.text, w.trouble])), [now])
+  const isSource = locale === SOURCE_LOCALE
+  const stateOf = ({ text, isSynced }: SourceTip): State => (!isSynced ? 'alone' : now?.said[text] ? 'said' : troubles.get(text) ? 'failed' : 'waiting')
+  const typed = words.trim().toLowerCase()
+  const isAsked = (is: State | Origin, ...texts: (string | undefined)[]) => (show === 'all' || show === is) && (!typed || texts.some((text) => text?.toLowerCase().includes(typed)))
+  const written = rows[locale].filter((row) => isAsked(isSource ? stateOf(row) : 'own', row.text))
+  const synced = isSource ? [] : here(rows[SOURCE_LOCALE]).filter((row) => row.isSynced && isAsked('synced', row.text, now?.said[row.text]?.[locale]))
+  const count = here(rows[locale]).length + (isSource ? 0 : here(rows[SOURCE_LOCALE]).filter((row) => row.isSynced).length)
+
+  const change = (id: number, to: Partial<Row>) => setRows((all) => ({ ...all, [locale]: all[locale].map((row) => (row.id === id ? { ...row, ...to } : row)) }))
+  const remove = (row: Row) => (row.was ? change(row.id, { ...row.was, isGone: true }) : setRows((all) => ({ ...all, [locale]: all[locale].filter((r) => r.id !== row.id) })))
+  const open = (row: Row | null) => (setEdited(row), setIsEditing(true))
+  const save = async () => {
+    setIsBusy(true)
+    if (await keep(tipsIn(rows))) {
+      setRows((all) => afterKeeping(all, rows))
+      void translating.ask()
+    }
+    setIsBusy(false)
   }
-  const common = { trouble, onStale }
-  return (
-    <div className="flex flex-col gap-4">
-      <WeatAdminTranslation {...translating} />
-      <Tabs defaultValue={SOURCE_LOCALE as Locale}>
-        <TabsList aria-label="语言" className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
-          {ALL_LOCALES.map((locale) => (
-            <TabsTrigger key={locale} value={locale} className="px-3">
-              {LOCALES[locale]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        {/* (Each stays as it is while the other is seen.) */}
-        {ALL_LOCALES.map((locale) => (
-          <TabsContent key={locale} value={locale} keepMounted>
-            {locale === SOURCE_LOCALE ? (
-              <Tips {...common} locale={locale} kept={all.source} keep={(source) => keepAll({ ...all, source })} />
-            ) : (
-              <>
-                <Tips {...common} locale={locale} kept={(all.own[locale] ?? []).map((text) => ({ text, isSynced: false }))} keep={(tips) => keepAll({ ...all, own: { ...all.own, [locale]: tips.map((tip) => tip.text) } })} />
-                <Synced locale={locale} source={all.source} translating={translating} />
-              </>
-            )}
-          </TabsContent>
+  const languageSelect = (
+    <Select
+      items={LANGUAGES}
+      value={locale}
+      onValueChange={(l) => {
+        if (!l) return
+        setLocale(l)
+        if ((l === SOURCE_LOCALE) !== isSource) setShow('all')
+      }}
+    >
+      <SelectTrigger aria-label="语言" size="sm">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="shadcn" align="end">
+        {LANGUAGES.map(({ value, label }) => (
+          <SelectItem key={value} value={value}>
+            {label}
+          </SelectItem>
         ))}
-      </Tabs>
+      </SelectContent>
+    </Select>
+  )
+  const shows = SHOWS[isSource ? 'source' : 'other']
+  return (
+    <div className="flex flex-col gap-4 lg:gap-6">
+      <PageActions>
+        {changes > 0 && (
+          <>
+            <Button variant="ghost" size="sm" disabled={isBusy} onClick={() => setRows((all) => rowsOf(tipsAsKept(all)))}>
+              撤销
+            </Button>
+            <Button size="sm" disabled={isBusy} onClick={() => void save()}>
+              保存 <span className="tabular-nums">{changes}</span> 项
+            </Button>
+          </>
+        )}
+      </PageActions>
+      {trouble && (
+        <FieldError className="flex items-center gap-3">
+          {trouble === 'stale' ? '内容已在其他页面修改' : '保存失败'}
+          {trouble === 'stale' && (
+            <Button variant="outline" size="sm" onClick={onStale}>
+              重新加载
+            </Button>
+          )}
+        </FieldError>
+      )}
+      <div className="grid items-start gap-4 lg:gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="xl:order-2">
+          <WeatAdminTranslation {...translating} />
+        </div>
+        {/* (Its lines wrap: the table never scrolls sideways, as it would for what a switch can be pressed by past its edge.) */}
+        <Part
+          className="**:data-[slot=table-container]:overflow-visible"
+          name={
+            <>
+              文案 <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+            </>
+          }
+          action={
+            <div className="flex items-center gap-2">
+              {languageSelect}
+              <Button size="sm" disabled={here(rows[locale]).length >= TIPS_MAX} onClick={() => open(null)}>
+                <Plus data-icon="inline-start" />
+                添加
+              </Button>
+            </div>
+          }
+        >
+          <div className="flex flex-wrap gap-2">
+            <InputGroup className="min-w-40 flex-1">
+              <InputGroupInput type="search" aria-label="搜索文案" placeholder="搜索文案" autoComplete="off" value={words} onChange={(e) => setWords(e.target.value)} />
+              <InputGroupAddon>
+                <Search />
+              </InputGroupAddon>
+            </InputGroup>
+            <Select items={shows} value={show} onValueChange={(v) => v && setShow(v)}>
+              <SelectTrigger aria-label={isSource ? '状态' : '来源'}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="shadcn" align="end">
+                {shows.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {written.length + synced.length ? (
+            <Table className="max-sm:[&_:is(td,th)]:px-1">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-0!">文案</TableHead>
+                  <TableHead className={isSource ? 'max-sm:hidden' : 'pr-0! text-right max-sm:hidden'}>{isSource ? '状态' : '来源'}</TableHead>
+                  {isSource && <TableHead className="pr-0! text-right">同步</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {written.map((row) => {
+                  const state = stateOf(row)
+                  const texts = here(rows[locale]).map((r) => r.text)
+                  return (
+                    <TableRow key={row.id}>
+                      <TableCell className="w-full pl-0! whitespace-normal">
+                        <span className="flex items-center gap-2">
+                          {isChanged(row) && <Changed />}
+                          {row.isGone ? (
+                            <s className="min-w-0 py-1.5 wrap-anywhere text-muted-foreground">{row.text}</s>
+                          ) : (
+                            <button type="button" lang={locale} className="min-w-0 flex-1 rounded-md py-1.5 text-left wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`${row.text}：修改`} onClick={() => open(row)}>
+                              {row.text}
+                              {isSource && state !== 'said' && (
+                                <span className="mt-1 block sm:hidden">
+                                  <StateBadge state={state} />
+                                </span>
+                              )}
+                            </button>
+                          )}
+                        </span>
+                      </TableCell>
+                      {row.isGone ? (
+                        <TableCell colSpan={2} className="pr-0! text-right">
+                          <Button variant="ghost" size="sm" disabled={texts.includes(row.text) || texts.length >= TIPS_MAX} onClick={() => change(row.id, { isGone: false })}>
+                            还原
+                          </Button>
+                        </TableCell>
+                      ) : isSource ? (
+                        <>
+                          <TableCell className="max-sm:hidden">
+                            <StateBadge state={state} />
+                          </TableCell>
+                          <TableCell className="pr-0! text-right">
+                            <Switch aria-label={`同步至其他语言：${row.text}`} checked={row.isSynced} onCheckedChange={(to) => change(row.id, { isSynced: to })} />
+                          </TableCell>
+                        </>
+                      ) : (
+                        <TableCell className="pr-0! text-right max-sm:hidden">
+                          <Badge variant="outline">仅此语言</Badge>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  )
+                })}
+                {synced.map((row) => {
+                  const said = now?.said[row.text]?.[locale as OtherLocale]
+                  return (
+                    <TableRow key={row.id}>
+                      <TableCell className="w-full pl-0! whitespace-normal">
+                        <span lang={locale} className="block wrap-anywhere">
+                          {said ?? <StateBadge state={stateOf(row)} />}
+                        </span>
+                        <span className="mt-0.5 block text-xs wrap-anywhere text-muted-foreground">
+                          <span className="sm:hidden">同步自中文：</span>
+                          {row.text}
+                        </span>
+                      </TableCell>
+                      <TableCell className="pr-0! text-right max-sm:hidden">
+                        <Badge variant="secondary">同步自中文</Badge>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="py-6 text-center text-sm text-muted-foreground">无符合条件的文案</p>
+          )}
+        </Part>
+      </div>
+      <Dialog open={isEditing} onOpenChange={setIsEditing}>
+        {/* (High up on a phone, clear of the keyboard.) */}
+        <DialogContent showCloseButton={false} className="shadcn max-h-[calc(100%-1rem)] overflow-y-auto max-sm:top-[max(1rem,env(safe-area-inset-top))] max-sm:translate-y-0 landscape-phone:top-2 landscape-phone:translate-y-0">
+          <DialogTitle>{edited ? '修改文案' : '添加文案'}</DialogTitle>
+          <TipForm
+            key={edited?.id ?? 'new'}
+            locale={locale}
+            tip={edited}
+            said={edited?.isSynced ? now?.said[edited.text] : undefined}
+            others={here(rows[locale]).filter((row) => row.id !== edited?.id).map((row) => row.text)}
+            onDone={(tip) => {
+              if (edited) change(edited.id, tip)
+              else setRows((all) => ({ ...all, [locale]: [{ ...tip, id: ++lastId, was: null, isGone: false }, ...all[locale]] }))
+              setIsEditing(false)
+            }}
+            onRemove={edited && (!isSource || here(rows[locale]).length > 1) ? () => (remove(edited), setIsEditing(false)) : undefined}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
-
-/** The lines another language has from the Chinese, which are changed there alone. */
-function Synced({ locale, source, translating: { now } }: { locale: OtherLocale; source: readonly SourceTip[]; translating: Translating }) {
-  if (!now) return null
-  const troubles = new Map(now.waiting.map((w) => [w.text, w.trouble]))
-  return (
-    <ItemGroup aria-label="同步自中文" className="mt-2 gap-2">
-      {source
-        .filter((tip) => tip.isSynced)
-        .map(({ text }) => (
-          <Item key={text} variant="muted" size="xs" role="listitem">
-            <ItemContent>
-              <ItemTitle lang={locale} className="line-clamp-none">
-                {now.said[text]?.[locale] ?? <Badge variant={troubles.get(text) ? 'destructive' : 'secondary'}>{troubles.get(text) ? '翻译失败' : '待翻译'}</Badge>}
-              </ItemTitle>
-              <ItemDescription className="line-clamp-none">同步自中文：{text}</ItemDescription>
-            </ItemContent>
-          </Item>
-        ))}
-    </ItemGroup>
-  )
-}
-
-/** Those written in one language, all in one form: edited in place, added at the top, taken out, and kept together. */
-function Tips({ locale, kept, keep, trouble, onStale }: { locale: Locale; kept: readonly SourceTip[]; keep: (tips: SourceTip[]) => Promise<boolean>; trouble: Trouble; onStale: () => void }) {
-  const list = useRef<HTMLDivElement>(null)
-  const canSync = locale === SOURCE_LOCALE
-  const form = useForm({
-    defaultValues: { tips: [...kept] },
-    validationLogic: revalidateLogic(),
-    validators: { onDynamic: schemaOf(locale) },
-    onSubmitInvalid: () => requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()),
-    onSubmit: async ({ value, formApi }) => {
-      const tips = value.tips.map((tip) => ({ ...tip, text: tip.text.trim() }))
-      if (await keep(tips)) formApi.reset({ tips })
-    },
+const schemaOf = (locale: Locale, others: readonly string[]) =>
+  z.object({
+    text: z
+      .string()
+      .trim()
+      .min(1, '请输入文案')
+      .max(TIP_MAX[locale], `最多 ${TIP_MAX[locale]} 个字符`)
+      .refine((text) => !text || text.length > TIP_MAX[locale] || isTip(text, locale), '不能换行')
+      .refine((text) => !others.includes(text), '与已有文案重复'),
+    isSynced: z.boolean(),
   })
-  useAskBeforeLeaving(form)
+
+/** One line: its text, whether it is synced if it is Chinese, and what it is in the other languages, which is not changed here. */
+function TipForm({ locale, tip, said, others, onDone, onRemove }: { locale: Locale; tip: SourceTip | null; said?: Said; others: readonly string[]; onDone: (tip: SourceTip) => void; onRemove?: () => void }) {
+  const id = useId()
+  const own = useRef<HTMLFormElement>(null)
+  const isSource = locale === SOURCE_LOCALE
+  const form = useForm({
+    defaultValues: { text: tip?.text ?? '', isSynced: tip?.isSynced ?? isSource },
+    validators: { onSubmit: schemaOf(locale, others) },
+    onSubmit: ({ value }) => onDone({ text: value.text.trim(), isSynced: value.isSynced }),
+  })
+  // (A line is never of two: Enter is done, but for the one that ends a word being composed.)
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return
+    e.preventDefault()
+    own.current?.requestSubmit()
+  }
   return (
     <form
+      ref={own}
       noValidate
+      className="flex flex-col gap-6"
       onSubmit={(e) => {
         e.preventDefault()
         void form.handleSubmit()
       }}
     >
-      <form.Field name="tips" mode="array">
-        {(field) => (
-          <FieldSet className="gap-4">
-            <FieldLegend className="sr-only">提示文案</FieldLegend>
-            <SectionHead name={canSync ? '提示文案' : '仅此语言'} count={field.state.value.length} trouble={trouble} onStale={onStale} error={!field.state.value.length && <FieldError errors={field.state.meta.errors} />}>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={field.state.value.length >= TIPS_MAX}
-                onClick={() => {
-                  flushSync(() => void field.insertValue(0, { text: '', isSynced: canSync }))
-                  list.current?.querySelector('input')?.focus()
-                }}
-              >
-                <Plus data-icon="inline-start" />
-                添加
-              </Button>
-              <form.Subscribe selector={(s) => [s.isSubmitting, s.isDefaultValue] as const}>
-                {([isBusy, isKept]) => (
-                  <Button type="submit" disabled={isBusy || isKept}>
-                    {isKept ? '已保存' : '保存'}
-                  </Button>
-                )}
-              </form.Subscribe>
-            </SectionHead>
-            <FieldGroup ref={list} className="gap-2 empty:hidden">
-              {canSync && !!field.state.value.length && (
-                <p aria-hidden="true" className="text-right text-sm text-muted-foreground">
+      <FieldGroup className="gap-4">
+        <form.Field name="text">
+          {(field) => {
+            const isInvalid = !field.state.meta.isValid
+            return (
+              <Field data-invalid={isInvalid} className="gap-1.5">
+                <FieldLabel htmlFor={`${id}-text`}>{LOCALES[locale]}</FieldLabel>
+                <InputGroup>
+                  <InputGroupTextarea id={`${id}-text`} name={field.name} lang={locale} rows={2} autoComplete="off" className="min-h-0" aria-invalid={isInvalid} value={field.state.value} onBlur={field.handleBlur} onChange={(e) => field.handleChange(e.target.value)} onKeyDown={onKeyDown} />
+                  <InputGroupAddon align="block-end">
+                    <InputGroupText className="ml-auto text-xs tabular-nums">
+                      {field.state.value.trim().length} / {TIP_MAX[locale]}
+                    </InputGroupText>
+                  </InputGroupAddon>
+                </InputGroup>
+                {isInvalid && <FieldError errors={field.state.meta.errors} />}
+              </Field>
+            )
+          }}
+        </form.Field>
+        {isSource && (
+          <form.Field name="isSynced">
+            {(field) => (
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor={`${id}-synced`} className="flex-1">
                   同步至其他语言
-                </p>
-              )}
-              {field.state.value.map((_, i) => (
-                <div key={i} className="flex items-start gap-3">
-                  <form.Field name={`tips[${i}].text`}>
-                    {(tip) => {
-                      const isInvalid = tip.state.meta.isTouched && !tip.state.meta.isValid
-                      return (
-                        <Field data-invalid={isInvalid} className="gap-1">
-                          <InputGroup>
-                            <InputGroupInput
-                              name={tip.name}
-                              lang={locale}
-                              aria-label={`第 ${i + 1} 条`}
-                              aria-invalid={isInvalid}
-                              autoComplete="off"
-                              maxLength={TIP_MAX[locale]}
-                              value={tip.state.value ?? ''}
-                              onBlur={tip.handleBlur}
-                              onChange={(e) => tip.handleChange(e.target.value)}
-                            />
-                            <InputGroupAddon align="inline-end">
-                              <InputGroupButton size="icon-xs" aria-label={`删除第 ${i + 1} 条`} onClick={() => void field.removeValue(i)}>
-                                <X />
-                              </InputGroupButton>
-                            </InputGroupAddon>
-                          </InputGroup>
-                          {isInvalid && <FieldError errors={tip.state.meta.errors} />}
-                        </Field>
-                      )
-                    }}
-                  </form.Field>
-                  {canSync && (
-                    <form.Field name={`tips[${i}].isSynced`}>
-                      {(synced) => (
-                        <div className="flex h-8 shrink-0 items-center">
-                          <Switch aria-label={`第 ${i + 1} 条同步至其他语言`} checked={synced.state.value ?? false} onCheckedChange={(isOn) => synced.handleChange(isOn)} />
-                        </div>
-                      )}
-                    </form.Field>
-                  )}
-                </div>
-              ))}
-            </FieldGroup>
-          </FieldSet>
+                </FieldLabel>
+                <Switch id={`${id}-synced`} name={field.name} checked={field.state.value} onCheckedChange={(isOn) => field.handleChange(isOn)} />
+              </Field>
+            )}
+          </form.Field>
         )}
-      </form.Field>
+        {said && (
+          <form.Subscribe selector={(s) => s.values.isSynced && s.values.text.trim() === tip?.text}>
+            {(isStill) =>
+              isStill && (
+                <dl className="flex flex-col gap-2 rounded-xl bg-muted/50 px-3 py-2.5">
+                  {OTHER_LOCALES.map((l) => (
+                    <div key={l} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3">
+                      <dt className="text-muted-foreground">{LOCALES[l]}</dt>
+                      <dd lang={l} className="wrap-anywhere">
+                        {said[l]}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )
+            }
+          </form.Subscribe>
+        )}
+      </FieldGroup>
+      <DialogFooter className="flex-row justify-end">
+        {onRemove && (
+          <Button type="button" variant="destructive" className="mr-auto" onClick={onRemove}>
+            删除
+          </Button>
+        )}
+        <DialogClose render={<Button type="button" variant="outline" />}>取消</DialogClose>
+        <Button type="submit">{tip ? '确定' : '添加'}</Button>
+      </DialogFooter>
     </form>
   )
 }

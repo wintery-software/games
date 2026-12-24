@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The water of a shower in Weat, going round as long as it runs: public/sounds/weat/shower.mp3.
+// The water of a shower in Weat, going round as long as it runs: public/assets/sounds/buildings/shower-loop.mp3.
 //
 //   node scripts/weat-shower-sound.mjs <Shower.ogg>
 //
@@ -7,10 +7,10 @@
 // https://commons.wikimedia.org/wiki/File:Shower.ogg
 
 import { spawnSync } from 'node:child_process'
+import { outOf } from './weat-sound-out.mjs'
 
 const [from] = process.argv.slice(2)
 if (!from) throw new Error('node scripts/weat-shower-sound.mjs <Shower.ogg>')
-const OUT = new URL('../public/sounds/weat/shower.mp3', import.meta.url).pathname
 const RATE = 44100
 /** Where in it the water runs evenly (s), and how much of what follows is laid over its beginning, for it to go round. */
 const [AT_S, FOR_S, OVER_S] = [4.6, 4.8, 0.6]
@@ -39,4 +39,4 @@ const rms = Math.sqrt(round.reduce((s, v) => s + v * v, 0) / n)
 const spare = Math.round(SPARE_S * RATE)
 const out = Float32Array.from({ length: n + spare * 2 }, (_, i) => (round[(i - spare + n) % n] * LOUD) / rms)
 console.log(`round from ${SPARE_S} to ${SPARE_S + FOR_S} s, at the most ${out.reduce((m, v) => Math.max(m, Math.abs(v)), 0).toFixed(2)}`)
-ffmpeg(['-f', 'f32le', '-ar', `${RATE}`, '-ac', '1', '-i', '-', '-b:a', '80k', OUT], Buffer.from(out.buffer))
+ffmpeg(['-f', 'f32le', '-ar', `${RATE}`, '-ac', '1', '-i', '-', '-b:a', '80k', outOf('shower')], Buffer.from(out.buffer))

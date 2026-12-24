@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// What is heard in a lift in Weat, cut from free recordings of real lifts (all CC0) into public/sounds/weat:
+// What is heard in a lift in Weat, cut from free recordings of real lifts (all CC0) into public/assets/sounds:
 // lift-shut.mp3 and lift-open.mp3, its doors; lift-ding.mp3, as it stops; and lift.mp3, its going, which goes round.
 //
 //   node scripts/weat-lift-sounds.mjs <folder>
@@ -12,10 +12,10 @@
 
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
+import { outOf } from './weat-sound-out.mjs'
 
 const [from] = process.argv.slice(2)
 if (!from) throw new Error('node scripts/weat-lift-sounds.mjs <folder of recordings>')
-const OUT = new URL('../public/sounds/weat/', import.meta.url).pathname
 const RATE = 44100
 /** The loudest 50 ms of each (root mean square). */
 const LOUD = 0.2
@@ -62,6 +62,6 @@ for (const [name, { of, at, s, low, high, inS, outS, isRound }] of Object.entrie
   const by = Math.min(LOUD / loudest(a), 0.95 / a.reduce((m, v) => Math.max(m, Math.abs(v)), 0))
   const n = a.length
   a = a.map((v, i) => v * by * (isRound ? 1 : Math.min(1, i / (inS * RATE)) * Math.min(1, (n - 1 - i) / (outS * RATE)) ** 2))
-  ffmpeg(['-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', '-', '-codec:a', 'libmp3lame', '-b:a', '96k', join(OUT, `${name}.mp3`)], Buffer.from(a.buffer, a.byteOffset, a.byteLength))
+  ffmpeg(['-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', '-', '-codec:a', 'libmp3lame', '-b:a', '96k', outOf(name)], Buffer.from(a.buffer, a.byteOffset, a.byteLength))
   console.log(name, `${(n / RATE).toFixed(2)} s`, isRound ? `goes round ${SPARE_S} to ${(n / RATE - SPARE_S).toFixed(2)}` : '')
 }

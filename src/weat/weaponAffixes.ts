@@ -5,7 +5,7 @@
 
 import type { Messages } from '../i18n/keys'
 import { isBlade, swingCost, type GearKind, type Weapon } from './gear'
-import type { Gun } from './guns'
+import { mostOf, RANGE_CAP, type Gun } from './guns'
 import type { Quality } from './quality'
 
 export type Armed = Weapon | Gun
@@ -29,8 +29,8 @@ export const STATS = {
   moreXp: { name: 'weat.fact.killXp', is: 'chance', digits: 2, of: (g) => g.moreXp ?? 0, put: (_, moreXp) => ({ moreXp }) },
   reach: { name: 'weat.fact.reach', is: 'share', digits: 2, of: (g) => weapon(g).reach, put: (_, reach) => ({ reach }) },
   effort: { name: 'weat.fact.staminaCost', is: 'share', isLess: true, digits: 2, of: (g) => swingCost(weapon(g)), put: (g, v) => ({ easy: 1 - v / swingCost(weapon(g)) }) },
-  range: { name: 'weat.fact.range', is: 'share', digits: 1, of: (g) => gun(g).range, put: (_, range) => ({ range }) },
-  spread: { name: 'weat.fact.spread', is: 'share', isLess: true, digits: 2, unit: '°', of: (g) => gun(g).spreadDeg, put: (_, spreadDeg) => ({ spreadDeg }) },
+  range: { name: 'weat.fact.range', is: 'share', digits: 1, of: (g) => gun(g).range, put: (_, range) => ({ range: Math.min(RANGE_CAP, range) }) },
+  spread: { name: 'weat.fact.spread', is: 'share', isLess: true, digits: 3, unit: '°', of: (g) => gun(g).spreadDeg, put: (_, spreadDeg) => ({ spreadDeg }) },
   reload: { name: 'weat.fact.reloadTime', is: 'share', isLess: true, digits: 2, of: (g) => gun(g).reloadS, put: (_, reloadS) => ({ reloadS }) },
   holds: { name: 'weat.fact.holds', is: 'share', digits: 0, of: (g) => gun(g).holds, put: (_, holds) => ({ holds }) },
   heard: { name: 'weat.fact.heard', is: 'share', isLess: true, digits: 0, of: (g) => gun(g).heard, put: (_, heard) => ({ heard }) },
@@ -58,8 +58,8 @@ const isFast = (kind: GearKind, g: Armed) => isSelfLoading(kind, g) && isFed('ma
 const isManual = (_: GearKind, g: Armed) => g.is === 'gun' && !!g.isManual
 const isCarbine = (kind: GearKind, g: Armed) => isFast(kind, g) && isLong(kind, g)
 const isShotgun = (_: GearKind, g: Armed) => g.is === 'gun' && g.ammo === 'shells'
-/** What shoots far enough to look so far. */
-const SCOPE_RANGE = 25
+/** What a real one is of more use with than with its own sights. */
+const isScoped = (kind: GearKind, g: Armed) => isLong(kind, g) && mostOf(gun(g)) > gun(g).range
 /** What goes through so many has rounds too large for a drum. */
 const LARGE_THROUGH = 3
 const isHandgun = (_: GearKind, g: Armed) => g.is === 'gun' && !g.isLong
@@ -70,6 +70,11 @@ const isBlunt = (_: GearKind, g: Armed) => g.is === 'weapon' && !g.isSharp
 const isBladed = (kind: GearKind) => isBlade(kind)
 /** (An axe is sharp, but has a shaft.) */
 const isShafted = (kind: GearKind, g: Armed) => g.is === 'weapon' && !isBlade(kind)
+
+/** A scope makes a gun's range neither more nor less by a share of it: each quality brings it a fifth nearer to the farthest it is of use, the best all the way (the user's rule, 2026-12-23). */
+const SCOPE_STEPS = 5
+/** (A scope's bounds are so many hundredths apart.) */
+const SCOPE_SIZES = 15
 
 const PARTS = {
   // ── Guns ──
@@ -103,7 +108,7 @@ const PARTS = {
   choke: { category: 'barrel', fits: isShotgun, effects: [['spread', -0.15, -0.28]] },
 
   redDot: { category: 'sight', fits: isGun, effects: [['spread', -0.08, -0.15], ['rate', 0.03, 0.06]] },
-  scope: { category: 'sight', fits: (kind, g) => isLong(kind, g) && gun(g).range > SCOPE_RANGE, effects: [['range', 0.15, 0.3], ['spread', -0.06, -0.12], ['rate', -0.1, -0.05], ['kg', 0.15, 0.08]] },
+  scope: { category: 'sight', fits: isScoped, effects: [['range', 0.15, 0.3], ['spread', -0.06, -0.12], ['rate', -0.1, -0.05], ['kg', 0.15, 0.08]] },
   laser: { category: 'sight', fits: isGun, effects: [['critical', 0.08, 0.15]] },
 
   foregrip: { category: 'ergonomics', fits: (kind, g) => isCarbine(kind, g) || isShotgun(kind, g), effects: [['spread', -0.1, -0.2], ['kg', 0.06, 0.03]] },
@@ -177,7 +182,10 @@ export function effectsOn(g: Armed, id: WeaponAffixId, by: number): { stat: Stat
   const { effects } = partOf(id)
   const [, worst, best] = effects[0]
   const at = (by - worst) / (best - worst)
-  return effects.flatMap(([stat, from, to], i) => (stat === 'hits' && g.hits === Infinity ? [] : [{ stat, by: i ? +(from + (to - from) * at).toFixed(2) : by }]))
+  // (How good it is, by fifths of its bounds: affixes.ts affixQuality.)
+  const step = Math.min(SCOPE_STEPS, Math.floor((Math.round(at * SCOPE_SIZES) * SCOPE_STEPS) / SCOPE_SIZES) + 1)
+  const more = id === 'scope' ? ((mostOf(gun(g)) - gun(g).range) * step) / SCOPE_STEPS / gun(g).range : by
+  return effects.flatMap(([stat, from, to], i) => (stat === 'hits' && g.hits === Infinity ? [] : [{ stat, by: i ? +(from + (to - from) * at).toFixed(2) : more }]))
 }
 /** How much that comes to in the weapon's own number, to so many digits; of what is whole, one at the least. */
 export function changeOf(g: Armed, stat: StatId, by: number): number {
@@ -191,8 +199,11 @@ const LEAST = 0.2
 export function withParts(g: Armed, affixes: readonly { id: string; by: number }[]): Armed {
   const sums = new Map<StatId, number>()
   for (const { id, by } of affixes) if (isWeaponAffix(id)) for (const e of effectsOn(g, id, by)) sums.set(e.stat, (sums.get(e.stat) ?? 0) + changeOf(g, e.stat, e.by))
+  // (What else makes it shoot farther, or less far, does so with any scope.)
+  const farther = affixes.reduce((sum, { id, by }) => sum + (id === 'scope' || !isWeaponAffix(id) ? 0 : effectsOn(g, id, by).reduce((n, e) => n + (e.stat === 'range' ? changeOf(g, 'range', e.by) : 0), 0)), 0)
+  const bare: Armed = farther ? { ...gun(g), rangeMost: Math.max(gun(g).range, gun(g).rangeMost) + farther } : g
   return [...sums].reduce<Armed>((now, [stat, sum]) => {
     const { of, put } = statOf(stat)
     return { ...now, ...put(g, +Math.max(of(g) * LEAST, of(g) + sum).toFixed(4)) } as Armed
-  }, g)
+  }, bare)
 }

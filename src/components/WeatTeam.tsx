@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { UserMultipleIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { Icon } from '@/components/Icon'
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassDialog, GlassDialogContent } from '@/components/kit'
@@ -12,7 +12,7 @@ import { t } from '@/i18n'
 import type { Mate } from '@/weat/net'
 import type { Listed, Play } from '@/weat/play'
 import { healthMost } from '@/weat/stats'
-import { BAR, BODY, CONTROL, CORNER, GROUND, LABEL, NOTE, SMALL, VALUE } from '@/weat/style'
+import { BAR, BODY, CORNER, FULL, GROUND, LABEL, NOTE, SMALL, VALUE } from '@/weat/style'
 import { TEAM_MAX, type TeamNow } from '@/weat/teams'
 
 // The player's team in Weat (weat/teams.ts), in the corner at the top left: under how many are in the world, one plate
@@ -33,9 +33,9 @@ export function Online({ play, id, count, team, people, isOpen, onOpenChange }: 
         aria-expanded={isOpen}
         onClick={() => onOpenChange(!isOpen)}
         onMouseDown={keepNoFocus}
-        className={cn(LABEL, CORNER, "relative !h-6 !min-w-0 gap-1 !rounded-lg !border-0 !px-2 before:absolute before:-inset-2.5 before:content-[''] landscape-phone:!h-5 landscape-phone:!px-1.5")}
+        className={cn(LABEL, CORNER, "relative !h-6 !min-w-0 gap-1 !border-0 !px-2 before:absolute before:-inset-2.5 before:content-[''] landscape-phone:!h-5 landscape-phone:!px-1.5")}
       >
-        <HugeiconsIcon icon={UserMultipleIcon} className="size-3.5" />
+        <Icon icon={UserMultipleIcon} className="size-3.5" />
         {count}
       </GlassButton>
       <GlassDialog data-window="online" open={isOpen} onOpenChange={onOpenChange}>
@@ -108,16 +108,16 @@ function Plate({ name, mate, isHere, onOpen }: { name: string; mate?: Mate; isHe
       aria-label={mate ? t('weat.team.health', { name, health: mate.health }) : name}
       onMouseDown={keepNoFocus}
       onClick={onOpen}
-      className="pointer-events-auto relative !h-auto items-center gap-1.5 !rounded-none bg-transparent !p-0 before:absolute before:-inset-[3px] before:content-[''] hover:bg-transparent"
+      className="pointer-events-auto relative !h-auto items-center gap-1.5 bg-transparent !p-0 before:absolute before:-inset-[3px] before:content-[''] hover:bg-transparent"
     >
-      <span className={cn(CONTROL, GROUND, 'flex h-9.5 w-32 flex-col justify-center gap-1 px-2')}>
+      <span className={cn(GROUND, 'flex h-9.5 w-32 flex-col justify-center gap-1 px-2')}>
         <span className="flex items-center justify-between gap-2 text-[13px] leading-4 font-medium">
           <span className="min-w-0 truncate">{name}</span>
           {isHere ? mate && <span className={cn(SMALL, share < LOW && 'text-destructive')}>{mate.health}</span> : <span className={NOTE}>{t('weat.team.offline')}</span>}
         </span>
         {isHere && (
-          <span className={cn(BAR, 'block h-1.5')}>
-            <span className="block h-full bg-danger transition-[width] duration-150 ease-out" style={{ width: `${share * 100}%` }} />
+          <span className={cn(BAR, 'mx-0.5 mb-0.5 block h-1.5')}>
+            <span className={cn(FULL, 'block h-full bg-danger transition-[width] duration-150 ease-out')} style={{ width: `${share * 100}%` }} />
           </span>
         )}
       </span>

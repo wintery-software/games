@@ -1,11 +1,15 @@
 import { describe, expect, test } from 'vitest'
 import { bagOf, lastsOf, lengthOf, MUTTER, mutterOf, syllablesIn, voiceOf, type Mood } from '@/weat/mutter'
 import { GIVER_IDS } from '@/weat/errands'
+import LIST from '../public/assets/sounds/sounds.json'
 
+/** So many are recorded, each at least so long (s). */
+const SYLLABLES = (LIST.sounds as Record<string, { variants?: number }>)[MUTTER.file].variants ?? 1
+const LONG_S = 0.3
 const chance = (seed: number) => () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 8) / 2 ** 24
 const say = (who: string, mood: Mood, n: number, seed = 1) => {
   const rnd = chance(seed)
-  return mutterOf(voiceOf(who), mood, n, bagOf(MUTTER.cuts.length, rnd), rnd)
+  return mutterOf(voiceOf(who), mood, n, bagOf(SYLLABLES, rnd), rnd, () => LONG_S)
 }
 const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length
 /** How high it is as a whole, over many times. */
@@ -36,13 +40,13 @@ describe('what people mutter', () => {
     expect(highOf('costco-gas', 'thanks')).toBeGreaterThan(highOf('costco-gas', 'greets'))
   })
   test('no syllable is heard twice in a row, nor beyond what is recorded of it', () => {
-    const draw = bagOf(MUTTER.cuts.length, chance(7))
+    const draw = bagOf(SYLLABLES, chance(7))
     const drawn = Array.from({ length: 500 }, draw)
     expect(drawn.every((cut, i) => cut !== drawn[i - 1])).toBe(true)
-    expect(new Set(drawn).size).toBe(MUTTER.cuts.length)
+    expect(new Set(drawn).size).toBe(SYLLABLES)
     for (let i = 0; i < 200; i++)
       for (const s of say(i % 2 ? 'aid' : 'aid-downtown', i % 3 ? 'asks' : 'refuses', 11, i + 1)) {
-        expect(s.s * Math.max(s.from, s.to)).toBeLessThanOrEqual(MUTTER.cuts[s.cut][1])
+        expect(s.s * Math.max(s.from, s.to)).toBeLessThanOrEqual(LONG_S)
         expect(s.s).toBeGreaterThan(0.08)
       }
   })

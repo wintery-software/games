@@ -36,7 +36,7 @@ export type AdminPage = {
   icon: LucideIcon
   badge?: ReactNode
   isWide?: boolean
-  nameOf?: (at: string) => string
+  nameOf?: (at: string) => ReactNode
   View: (props: { at: string | null; isOpen: boolean }) => ReactNode
 }
 export type AdminGroup = { name: string; pages: readonly AdminPage[] }

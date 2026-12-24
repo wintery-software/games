@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Weat's guns, cut from BigSoundBank's recordings (all CC0) into public/sounds/weat/gun-*.mp3, and what is heard as they are filled, reload-*.mp3.
+// Weat's guns, cut from BigSoundBank's recordings (all CC0) into public/assets/sounds/guns, and what is heard as they are filled, reload-*.mp3.
 //
 //   node scripts/weat-gun-sounds.mjs <folder> [names…]      (only those, with names)
 //
@@ -19,13 +19,13 @@
 
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
+import { outOf } from './weat-sound-out.mjs'
 
 const [from, ...only] = process.argv.slice(2)
 const isWanted = ([name]) => !only.length || only.includes(name)
 /** A recording by its name, or a number of BigSoundBank's. */
 const fileOf = (n) => join(from, n.endsWith('.wav') ? n : `${n}.mp3`)
 if (!from) throw new Error('node scripts/weat-gun-sounds.mjs <folder of recordings>')
-const OUT = new URL('../public/sounds/weat/', import.meta.url).pathname
 const RATE = 44100
 
 /** Each: the parts it is put together of, one after the other: [recording, from, to (s), how fast it is played, how loud (1 if not said), when (s): with that said, it lies over the others]. */
@@ -44,7 +44,6 @@ const CUTS = {
   'gun-mp5': [['GUNAuto_Tommy_gun_busts_machine_gun.wav', 1.945, 2.36, 1.12]],
   // (Pistols and what fires fast: each short and dry, that one shot is over before the next.)
   'gun-p320': [['2854', 0.055, 0.25, 1.3, 0.35, 0], ['R30-21-Pistol_or_Rifle_Single_Shots.wav', 2.545, 3, 1.08, 1, 0]],
-  'gun-p365': [['GUNRif_Very_sharp_small_rifle_fire.wav', 2.075, 2.42, 1.22]],
   'gun-pdp': [['R09-71-Rapid_Gun_Shots.wav', 1.493, 1.9, 0.84]],
   'gun-glock18': [['R09-71-Rapid_Gun_Shots.wav', 0.542, 0.76, 1.08]],
   'gun-staccato': [['R09-71-Rapid_Gun_Shots.wav', 1.935, 2.32, 1.1]],
@@ -69,7 +68,7 @@ for (const [name, parts] of Object.entries(CUTS).filter(isWanted)) {
     return `[${i}]atrim=${a}:${z},asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,aresample=${RATE},asetrate=${Math.round(RATE * k)},aresample=${RATE},afade=t=out:st=${(s * 0.35).toFixed(3)}:d=${(s * 0.65).toFixed(3)}:curve=qsin,volume=${loud}${at ? `,adelay=${at * 1000}` : ''}[p${i}]`
   })
   const filter = `${chains.join(';')};${parts.map((_, i) => `[p${i}]`).join('')}${parts[0][5] === undefined ? `concat=n=${parts.length}:v=0:a=1` : `amix=inputs=${parts.length}:normalize=0`},lowpass=f=5000,acompressor=threshold=-14dB:ratio=3:attack=1:release=60,loudnorm=I=-18:TP=-2,aresample=${RATE}`
-  const { status, stderr } = spawnSync('ffmpeg', ['-y', '-v', 'error', ...args, '-filter_complex', filter, '-ac', '1', '-b:a', '96k', join(OUT, `${name}.mp3`)], { encoding: 'utf8' })
+  const { status, stderr } = spawnSync('ffmpeg', ['-y', '-v', 'error', ...args, '-filter_complex', filter, '-ac', '1', '-b:a', '96k', outOf(name)], { encoding: 'utf8' })
   if (status) throw new Error(`${name}: ${stderr}`)
 }
 
@@ -78,7 +77,7 @@ const PISTOL_GAIN = 0.6
 const PISTOL = { 'reload-pistol-drop': [0.0967, 0.115], 'reload-pistol': [0.6006, 0.703] }
 for (const [name, [at, s]] of Object.entries(PISTOL).filter(isWanted)) {
   const filter = `atrim=${at}:${at + s},asetpts=PTS-STARTPTS,aresample=${RATE},asetrate=${Math.round(RATE * 0.9)},aresample=${RATE},highpass=f=60,lowpass=f=6000,afade=t=in:d=0.002,afade=t=out:st=${(s / 0.9 - 0.06).toFixed(3)}:d=0.06,volume=${PISTOL_GAIN}`
-  const { status, stderr } = spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', join(from, 'reload.wav'), '-af', filter, '-ac', '1', '-b:a', '80k', join(OUT, `${name}.mp3`)], { encoding: 'utf8' })
+  const { status, stderr } = spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', join(from, 'reload.wav'), '-af', filter, '-ac', '1', '-b:a', '80k', outOf(name)], { encoding: 'utf8' })
   if (status) throw new Error(`${name}: ${stderr}`)
 }
 
@@ -145,6 +144,6 @@ for (const [name, parts] of Object.entries(FILLED).filter(isWanted)) {
   })
   const make = (gain, ...out) => spawnSync('ffmpeg', ['-y', '-v', 'info', ...parts.flatMap(([n]) => ['-i', fileOf(n)]), '-filter_complex', `${chains.join(';')};${parts.map((_, i) => `[p${i}]`).join('')}concat=n=${parts.length}:v=0:a=1,highpass=f=60,lowpass=f=5000,volume=${gain}dB,volumedetect`, '-ac', '1', ...out], { encoding: 'utf8' })
   const peak = +make(0, '-f', 'null', '-').stderr.match(/max_volume: (-?[\d.]+)/)[1]
-  const { status, stderr } = make(PEAK_DB - peak, '-b:a', '80k', join(OUT, `${name}.mp3`))
+  const { status, stderr } = make(PEAK_DB - peak, '-b:a', '80k', outOf(name))
   if (status) throw new Error(`${name}: ${stderr}`)
 }
