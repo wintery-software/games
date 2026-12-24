@@ -18,8 +18,10 @@ type Ground = { y: number; under: Stand['under'] }
 const LONG = stretchOf('cordon')
 /** A pylon stands at each corner, and at every so many stretches (m). */
 const PYLON_EVERY = LONG * 8
-/** A street is this wide to each side of a lane's middle (m); before its gate concrete stands, so far in, one block every so many metres. */
+/** A street is this wide to each side of a lane's middle (m); a bridge that carries one goes on no farther than this from it, with its hard shoulder and its walk. */
 const STREET_BY = 4
+const BRIDGE_BY = 16
+/** So far in from a street's gate concrete stands before it (m). */
 const BLOCK_IN = 3
 /** What grows nearer than this is cut down (m). */
 const CLEARED = 1.8
@@ -130,7 +132,7 @@ export function withCordon(land: Land): Land {
         const { x, z } = placeBy(side, from + LONG / 2)
         if (k === n || chunkOf(x, z) !== c) continue
         const isStreet = isByStreet(x, z, STREET_BY)
-        for (const isBridge of isStreet ? [false, true] : [false]) {
+        for (const isBridge of isByStreet(x, z, BRIDGE_BY) ? [false, true] : [false]) {
           const at = [0, 0.25, 0.5, 0.75, 1].map((s) => beside(side, from + s * LONG, isBridge))
           const known = at.filter((g) => g !== null)
           if (!known.length) continue
@@ -138,7 +140,7 @@ export function withCordon(land: Land): Land {
           const [left, right] = [at[0] ?? known[0], at[4] ?? known.at(-1)!]
           const y = [middle.y, left.y, right.y].sort((p, q) => p - q)[1]
           const rise = [left, right].map((end) => (Math.abs(end.y - y) > STEP_MOST ? 0 : end.y - y)) as [number, number]
-          all.push({ kind: isStreet ? 'cordonGate' : 'cordon', x, z, y, turn, seed: seedOf(x, z), under: middle.under, stretch: { l: LONG, rise, mitre: [0, 0], isFirst: false, isLast: false } })
+          all.push({ kind: isStreet || isBridge ? 'cordonGate' : 'cordon', x, z, y, turn, seed: seedOf(x, z), under: middle.under, stretch: { l: LONG, rise, mitre: [0, 0], isFirst: false, isLast: false } })
           if (!isStreet || isBridge) continue
           const block = placeBy(side, from + LONG / 2, BLOCK_IN)
           const ground = chunkOf(block.x, block.z) === c ? groundAt(block.x, block.z) : null
