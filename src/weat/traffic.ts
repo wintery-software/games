@@ -494,12 +494,9 @@ export class Traffic {
   private out = new Set<string>()
   private emptyUntil = new Map<string, number>()
   private stands = new Map<string, BikeStand[]>()
-  private lookedAt = new Map<string, { x: number; z: number }>()
+  private lookedAt = new Map<string, { x: number; z: number; /** They have only just come there, and not all that stands about them is out yet. */ isNew: boolean }>()
   private standsAt = 0
-  private standsOf(i: number, k: number) {
-    const key = `${i}/${k}`
-    const known = this.stands.get(key)
-    if (known) return known
+  private lookIn(key: string, i: number, k: number) {
     const lines = linesOf(this.lanes)
     const found = standsIn(i, k, { grid: this.host.grid(), near: (x, z, r) => lines.near(x, z, r), dots: this.dots, isTurn: (lane) => !!this.lanes[lane].isTurn, farOf: (x, z) => farOfLane(x, z, this.lanes) })
     if (this.stands.size >= STANDS_KEPT) this.stands.delete(this.stands.keys().next().value!)
@@ -510,6 +507,8 @@ export class Traffic {
   private setOut(people: Walking[], farOf: (p: { x: number; z: number }) => number) {
     if (!this.host.hasBikes?.() || this.time < this.standsAt) return
     this.standsAt = this.time + STANDS_EVERY_S
+    // (Looking in a square has its land made, if no one was there yet: one a turn, or the world would halt as someone comes.)
+    let isLooked = false
     for (const [key, until] of this.emptyUntil) if (until < this.time) this.emptyUntil.delete(key)
     const players = people.filter((p) => !p.isFolk)
     for (const id of [...this.lookedAt.keys()]) if (!players.some((p) => p.id === id)) this.lookedAt.delete(id)
@@ -517,18 +516,24 @@ export class Traffic {
     let room = BIKES_MAX - n
     for (const p of players) {
       const was = this.lookedAt.get(p.id)
-      const isJustHere = !was || Math.hypot(was.x - p.x, was.z - p.z) > JUST_COME
-      this.lookedAt.set(p.id, { x: p.x, z: p.z })
+      const isNew = !was || was.isNew || Math.hypot(was.x - p.x, was.z - p.z) > JUST_COME
+      let isAll = true
       const [i0, i1, k0, k1] = [p.x - STANDS_R[1], p.x + STANDS_R[1], p.z - STANDS_R[1], p.z + STANDS_R[1]].map((v) => Math.floor(v / STANDS_SIDE))
       for (let i = i0; i <= i1; i++)
-        for (let k = k0; k <= k1; k++)
-          for (const s of this.standsOf(i, k)) {
+        for (let k = k0; k <= k1; k++) {
+          const key = `${i}/${k}`
+          const stands = this.stands.get(key) ?? (isLooked ? null : ((isLooked = true), this.lookIn(key, i, k)))
+          if (!stands) isAll = false
+          for (const s of stands ?? []) {
             if (room <= 0 || this.out.has(s.key) || this.emptyUntil.has(s.key) || Math.hypot(s.x - p.x, s.z - p.z) > STANDS_R[1]) continue
-            if ((!isJustHere && farOf(s) < STANDS_R[0]) || !isRoomFor(this.host.grid(), s)) continue
+            if ((!isNew && farOf(s) < STANDS_R[0]) || !isRoomFor(this.host.grid(), s)) continue
             this.park(s.kind, s, s.left).stand = s.key
             this.out.add(s.key)
             room--
           }
+        }
+      this.lookedAt.set(p.id, { x: p.x, z: p.z, isNew: isNew && !isAll })
+      if (!isAll) this.standsAt = this.time
     }
   }
   /** One left standing there. */
