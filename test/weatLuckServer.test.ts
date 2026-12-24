@@ -54,11 +54,11 @@ describe('luck as an admin sets it', () => {
     const failing = (name: string): LuckArea => ({ ...areaOf(name), setLuck: () => Promise.reject(new Error('gone')) })
     await expect(call(winter, 'PUT', { set: 0.1, policy, version: 1 }, '', failing)).rejects.toThrow()
     const log = await readLog(env.DB, 99)
-    expect(log.map((e) => [e.task, e.detail, e.result])).toEqual([['luck', '手动 +10%', null], ['luck', '节日（圣诞节、7月4日，+10%，按比例增减）；范围 −20% 至 +30%（try）', 'ok'], ['luck', '手动 −20%', 'ok']])
+    expect(log.map((e) => [e.task, e.detail, e.result])).toEqual([['luck', '手动 +10%', null], ['luck', '节日（圣诞节、7月4日，+10%，按比例增减）；范围 -20% 至 +30%（try）', 'ok'], ['luck', '手动 -20%', 'ok']])
   })
   it('is told in the log as it changes by its rules', () => {
     const made = luckBy(policy, { at: Date.parse('2026-12-25T12:00:00-08:00'), weather: FAIR, online: 0, killsToday: 0 })
-    expect([changeTold(0.03, -0.05, policy, { ...made, steps: [{ ...made.steps[0], by: -5 }] }, 'city'), changeTold(undefined, 0, policy, made, 'try')]).toEqual(['+3% → −5%：节日', '0%（try）'])
+    expect([changeTold(0.03, -0.05, policy, { ...made, steps: [{ ...made.steps[0], by: -5 }] }, 'city'), changeTold(undefined, 0, policy, made, 'try')]).toEqual(['+3% → -5%：节日', '0%（try）'])
   })
   it('is of the area all play in, or of the one named', async () => {
     await call(winter, 'PUT', { set: 0.1, policy, version: 0 }, '?area=try')

@@ -20,7 +20,7 @@ import { attributeName, qualityWord, stackName, thingName } from '@/weat/say'
 import { BETTER, BODY, NAME, NOTE, PANEL, WHOLE, WORSE } from '@/weat/style'
 
 const percent = (v: number) => `${Math.round(v * 100)}%`
-const share = (v: number) => `${v < 0 ? '−' : '+'}${percent(Math.abs(v))}`
+const share = (v: number) => `${v < 0 ? '-' : '+'}${percent(Math.abs(v))}`
 
 /**
  * The workbench at home (weat/forge.ts): how good it is, and what makes it better; the weapons in the pack, and of one

@@ -62,8 +62,8 @@ describe('an affix', () => {
     expect(told('ar15', 'drum', 1)).toEqual(['装弹量 +100% (+30)', '重量 +20% (+0.65) !', '散布 +15% (+0.03°) !', '装填时间 +15% (+0.3) !'])
     expect(told('shotgun', 'hotLoad', 0.18)[0]).toBe('伤害 +18% (+6\u00a0×\u00a08)')
     expect(told('pistol', 'matchTrigger', 0.12)).toEqual(['射速 +12% (+0.8)', '暴击几率 +6%'])
-    expect(told('ak47', 'piercing', 0.1)).toEqual(['射程 +10% (+30)', '穿透 +1', '击退 −30% (−0.27) !'])
-    expect(told('pistol', 'redDot', -0.15)).toEqual(['显示弹道', '散布 −15% (−0.225°)', '射速 +6% (+0.4)'])
+    expect(told('ak47', 'piercing', 0.1)).toEqual(['射程 +10% (+30)', '穿透 +1', '击退 -30% (-0.27) !'])
+    expect(told('pistol', 'redDot', -0.15)).toEqual(['显示弹道', '散布 -15% (-0.225°)', '射速 +6% (+0.4)'])
     // What is never worn is not worn the sooner.
     expect(told('katana', 'honedEdge', 0.15, 3)).toHaveLength(2)
     expect(told('katana', 'honedEdge', 0.15, 4)).toEqual(['伤害 +15% (+12)'])

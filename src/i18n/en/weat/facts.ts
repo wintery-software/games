@@ -86,7 +86,7 @@ export default {
     changes: '{stat} <v>{by}</v>',
     strong: '<v>+{n}</v> damage for <v>{minutes} min</v>',
     tough: '<v>+{n}</v> damage resist for <v>{minutes} min</v>',
-    tireless: '<v>−{n}</v> stamina cost for <v>{minutes} min</v>',
+    tireless: '<v>-{n}</v> stamina cost for <v>{minutes} min</v>',
     filling: 'Well Fed lasts <v>{n}</v> longer',
     refreshing: 'Immune to poison for <v>{minutes} min</v>',
     hearty: '<v>+{n} kg</v> max load for <v>{minutes} min</v>',
