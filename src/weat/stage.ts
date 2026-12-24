@@ -79,9 +79,13 @@ import { ZOMBIE_KINDS, zombieOf, type ZombieKind } from './zombies'
 
 const TUNED = weatTuning.values
 
-/** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts). */
-export const ZOOM_MIN = 0.85
+/** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts): from the farthest a player is still 9% of the picture's height, in a window of any size (the user's word, 2026-12-24). */
+export const ZOOM_MIN = 0.86
 export const ZOOM_MAX = 2
+/** How tall one who stands is on the picture (m), seen from as high as the camera is. */
+const STANDS_H = 1.57
+/** A picture taller than so many times its width is taken as no taller: a phone held upright sees far enough to its sides. */
+const TALL = 1.5
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
@@ -162,6 +166,8 @@ const ROOM_LAMP_REACH = 7
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
 /** How high the middle of a body that lies is (units). */
 const BODY_T = 0.11
+/** Where on the player it is asked whether a cage hides them (m over their feet). */
+const CAGED_AT = [0.2, 0.9, 1.6]
 /** The outline of a thing there is something to do with, in small pixels. */
 const THING_OUTLINE_PX = 1
 const NEAR = 1
@@ -325,7 +331,7 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; /** Those within it that swing. */ swings: SwingModel[]; /** The papers of its range. */ papers: PaperModel | null; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; /** Those within it that swing. */ swings: SwingModel[]; /** The papers of its range. */ papers: PaperModel | null; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number; /** The bars about who serves there, the box they stand about, and whether they are between the player and the camera now. */ cage: { mesh: T.Mesh; box: T.Box3; hides: boolean } | null } | null = null
   /** What there is something to do with now, by its id: of the room; or on the land the doors near, and the wreck at hand. */
   private things = new Map<string, Thing>()
   private wreckId: string | null = null
@@ -349,6 +355,8 @@ export class Stage {
   private ghost: { cell: number; mesh: T.Mesh } | null = null
   private ghostMaterial: T.MeshLambertMaterial
   private glassMaterial: T.MeshLambertMaterial
+  /** Clear glass in a room: who is behind it is seen well. */
+  private clearMaterial: T.MeshLambertMaterial
   /** What the cars are painted with (carSkin.ts), once it has come. */
   private skins = { value: new T.Texture() }
   private skinned: Promise<void>
@@ -410,6 +418,7 @@ export class Stage {
     this.thingsMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', true)
     this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
     this.glassMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.55 }), 'vColor.a', 'vColor.rgb')
+    this.clearMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.12, depthWrite: false }), 'vColor.a', 'vColor.rgb')
     this.bodyMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
     this.hurtMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
     for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial]) m.shadowSide = T.FrontSide
@@ -449,7 +458,7 @@ export class Stage {
     this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, figureZ: { value: this.figureTarget.depthTexture }, outline: { value: 0 }, covered: { value: 0 }, drain: { value: 0 }, grainAt: this.grain, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.untune = weatTuning.on((k) => {
-      if (k === 'unitPx' || k === 'phoneUnitPx') this.fit()
+      if (k === 'playerShare') this.fit()
     })
   }
 
@@ -707,7 +716,7 @@ export class Stage {
     this.risings.clear()
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
-    const { inside, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
+    const { inside, clear, cage: caged, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
     const group = new T.Group()
     const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
@@ -745,9 +754,12 @@ export class Stage {
     const papers = room.plan.zones?.some((z) => z.id === 'range') ? new PaperModel(room.slot, (g) => this.mesh(g)) : null
     const still = this.mesh(all)
     this.kept.add(still)
+    if (clear.count) group.add(new T.Mesh(clear.geometry(), this.clearMaterial))
+    const cage = caged && { mesh: this.mesh(caged.bars.geometry()), box: new T.Box3(new T.Vector3(...caged.from), new T.Vector3(...caged.to)), hides: false }
+    if (cage) this.kept.add(cage.mesh), group.add(cage.mesh)
     group.add(still, door.group, ...swings.map((m) => m.group), ...(papers ? [papers.group] : []), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, swings, papers, lamps, mirrors, baths, panes, open }
+    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, swings, papers, lamps, mirrors, baths, panes, open, cage }
   }
   /** The wreck out on the land whose trunk is at hand (trunks.ts): the whole of it is outlined, its name is over the trunk; null: none. */
   setWreck(at: { trunk: Fixture; car: ParkedCar } | null) {
@@ -1202,10 +1214,13 @@ export class Stage {
     if (Math.abs(this.zoomTo / this.zoom - 1) < 0.0008) this.zoom = this.zoomTo
     this.fit()
   }
+  /** CSS pixels to a unit at a zoom of 1, whatever the picture's size (a lesson's small one); null: by its size, for the player to be as large on any. */
+  unitPx: number | null = null
   /** Small pixels to a unit, at a zoom of 1. */
   private get unitAt1() {
-    const isPhone = Math.min(this.css.w, this.css.h) < 540
-    return ((isPhone ? TUNED.phoneUnitPx : TUNED.unitPx) * this.dpr) / this.scale
+    const { w, h } = this.css
+    const px = this.unitPx ?? ((TUNED.playerShare / 100) * Math.min(h, w * TALL)) / STANDS_H
+    return (px * this.dpr) / this.scale
   }
   private fit() {
     this.unit = this.unitAt1 * this.zoom
@@ -1306,7 +1321,8 @@ export class Stage {
       this.survey()
       this.renew()
     }
-    // (Nothing hides them in a room.)
+    // (Nothing hides them in a room but the bars of a cage.)
+    this.lookThroughCage()
     const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
     this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
@@ -1454,7 +1470,7 @@ export class Stage {
     const leafy = leaves && this.leaves.mesh(leaves)
     // (And a room's window.)
     const pane = this.outside.mesh([{ x: 0, y: 0, z: 0, out: [0, 1], w: 1, h: 1, open: 1 }])
-    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, pane, this.glassOf(things.geometry), ...(leafy ? [leafy] : []))
+    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, pane, this.glassOf(things.geometry), new T.Mesh(things.geometry, this.clearMaterial), ...(leafy ? [leafy] : []))
     this.effects.all(0, 0, 0)
     this.risings.sample()
     // As they are for their shadows, and as the figure; and by themselves.
@@ -1570,13 +1586,23 @@ export class Stage {
     this.kept.touch()
   }
 
+  /** The bars of a room's cage are seen through while the player is behind them. */
+  private lookThroughCage() {
+    const { room, figure } = this
+    if (!room?.cage) return
+    const { mesh, box } = room.cage
+    const at = new T.Vector3()
+    room.cage.hides = !!figure && CAGED_AT.some((h) => new T.Ray(at.set(figure.x, figure.y + h, figure.z), this.toCamera).intersectsBox(box))
+    mesh.material = room.cage.hides ? this.clearMaterial : this.material
+  }
   /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
   private reveal() {
     const { isLaid, outline, covered } = this.post.uniforms
     const isOn = this.veil.isOn
     const isThing = [...this.things.values()].some((t) => t.mesh.visible)
-    const isFigure = !this.room && !!this.figure && (isOn || this.veil.isHidden)
-    const isHidden = isThing || (this.veil.isHidden && !!this.figure)
+    const isCaged = !!this.room?.cage?.hides
+    const isFigure = this.room ? isCaged : !!this.figure && (isOn || this.veil.isHidden)
+    const isHidden = isThing || isCaged || (this.veil.isHidden && !!this.figure)
     isLaid.value = isOn ? 1 : 0
     outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
     const isInDark = !this.room && [...this.outlined.values()].includes('foeInDark')

@@ -1,4 +1,4 @@
-import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowUpDoubleIcon, DashboardSquare01Icon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
@@ -6,7 +6,7 @@ import { cn } from 'cn'
 import { Icon, SquareIcons } from '@/components/Icon'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
-import { FloatingWindows, useDock, useOfWindows, useWindows } from '@/components/FloatingWindow'
+import { FloatingWindows, isEscapeLeft, useDock, useOfWindows, useWindows } from '@/components/FloatingWindow'
 import { besideWindows, type Box } from '@/components/windowPlace'
 import GameBase from '@/components/GameBase'
 import {
@@ -25,13 +25,15 @@ import {
 import { useLandscapePhone, useMedia, useNarrow } from '@/components/layout'
 import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
+import type { RefreshWhen } from '@/components/NewVersion'
 import { usePad } from '@/components/Pad'
+import RefreshDialog, { useRefreshPage } from '@/components/RefreshPage'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
 import { useIsAdmin } from '@/components/useIsAdmin'
 import { changeSettings, settingsNow, useSettings } from '@/components/useSettings'
 import { Chat, ChatButton, useChat } from '@/components/WeatChat'
-import { Lessons } from '@/components/WeatLessons'
+import { LessonsDialog } from '@/components/WeatLessons'
 import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
@@ -59,6 +61,7 @@ import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/comp
 import { TakesTime } from '@/components/WeatSites'
 import { StopUsing, useStopByMouse } from '@/components/WeatStop'
 import { Readings, weatSettings } from '@/components/WeatSettings'
+import { EndLifeDialog, SystemMenu } from '@/components/WeatSystemMenu'
 import { WeatherNow } from '@/components/WeatWeather'
 import { holdPreload } from '@/components/preload'
 import { prepareUiSound } from '@/components/uiSound'
@@ -66,7 +69,7 @@ import { t } from '@/i18n'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { keepPage } from '@/shared/keepPage'
-import { keepPageWhile, newerNow, refresh, refreshByItself } from '@/shared/newVersion'
+import { isPostponed, keepPageWhile, newerNow, onNewer, refresh, refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { gunAt } from '@/weat/gear'
@@ -172,6 +175,7 @@ const WINDOW_PLACES = {
   player: { x: 0, y: 0.5 },
   codex: { x: 0, y: 0.5 },
   journal: { x: 0, y: 0.5 },
+  lessons: { x: 0, y: 0.5 },
   settings: { x: 0, y: 0.5 },
   map: { x: 1, y: 0.5 },
   mate: { x: 0, y: 0.5 },
@@ -226,6 +230,11 @@ function Game() {
   const [isJournalOpen, setIsJournalOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  /** The menu Escape opens, and how the game is played, which is opened from it. */
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const [isLessonsOpen, setIsLessonsOpen] = useState(false)
+  /** Asked whether they mean to end their life. */
+  const [isEnding, setIsEnding] = useState(false)
   const OPENS: Record<MenuEntry, Dispatch<SetStateAction<boolean>>> = { player: setIsPlayerOpen, pack: setIsBagOpen, journal: setIsJournalOpen, codex: setIsCodexOpen, settings: setIsSettingsOpen }
   /** Who is in the world, to be asked into the team; and the one of it whose screen is open. */
   const [isOnlineOpen, setIsOnlineOpen] = useState(false)
@@ -274,7 +283,7 @@ function Game() {
   const isCovered = isLoading || isAway || isBlocked
 
   useEffect(() => {
-    const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null))
+    const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsMenuOpen(false), setIsLessonsOpen(false), setIsEnding(false), setIsChatOpen(false), setCode(null), setUsed(null))
     const silence = () => (setAround(SILENT), playEngines([]), setTyres(STILL), setAcoustics(null), hush(), slowSounds(false))
     const made = new Play(
       canvas.current!,
@@ -310,9 +319,9 @@ function Game() {
           // (A new version: in the dark they are in anyway, once through a door or up again; not back after the link dropped, as it does with each new version: they are told of it, and choose. Nor as it only grows dark: the server has not let them through yet.)
           if (isDark && !inMs && !isBack) refreshByItself({ leave: () => made.leave() })
         },
-        // (With every frame: written to the bar itself.)
+        // (With every frame: written to the logo itself.)
         loading: (share, trouble) => {
-          loaded.current?.style.setProperty('translate', `${(share - 1) * 100}%`)
+          loaded.current?.style.setProperty('--loaded', `${share * 100}%`)
           loaded.current?.setAttribute('aria-valuenow', `${Math.round(share * 100)}`)
           setTrouble(trouble)
         },
@@ -507,7 +516,6 @@ function Game() {
       else if (e.code === 'KeyF') windows.takes('KeyF') || (isUsing && near?.id === used!.id ? setUsed(null) : play?.useNear())
       // (In the pack, and where it lies beside a store or a shop, not what is in hand.)
       else if (e.code === 'KeyG') isUsing || windows.takes('KeyG') || e.defaultPrevented || play?.discardHand()
-      else if (e.code === 'Escape') play?.closeMenu()
       else if (e.code === 'KeyR') play?.reload()
       else if (e.code === 'KeyV' && play) {
         const camera = play.turnCompass()
@@ -518,6 +526,16 @@ function Game() {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [isBagOpen, isPlayerOpen, isCodexOpen, isJournalOpen, isMapOpen, isUsing, used, near, isCovered, setAt, play, windows])
+
+  // Escape shuts what is open, one thing with each press, and with nothing open brings up the menu. (Heard before the windows hear it, while those it shuts are still there.)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isCovered || !shown.isReady || !isPlayed(e) || !isEscapeLeft(windows, e)) return
+      if (!play?.closeMenu()) setIsMenuOpen(true)
+    }
+    addEventListener('keydown', onKey, true)
+    return () => removeEventListener('keydown', onKey, true)
+  }, [isCovered, shown.isReady, play, windows])
 
   // Enter opens the chat, whatever was pressed last with the mouse; a button come to with Tab it presses, as ever.
   const isTabbed = useRef(false)
@@ -551,7 +569,7 @@ function Game() {
     const places = {
       '--dev-fps-column-top': `calc(var(--bar) + ${Math.max(60, top)}px)`,
       ...(sideways && {
-        '--dev-fps-line-top': `calc(env(safe-area-inset-top) + ${Math.max(40, top)}px)`,
+        '--dev-fps-line-top': `calc(env(safe-area-inset-top) + ${Math.max(50, top)}px)`,
         '--dev-fps-line-left': 'calc(var(--side) + 8px)',
         '--dev-fps-line-shift': '0px',
         '--dev-fps-line-width': '248px',
@@ -642,6 +660,17 @@ function Game() {
     return pictures.get(key)
   }
 
+  const refreshWhen: RefreshWhen = {
+    isBusy: () => !play || isLoading || isReplaced || play.isBusy,
+    isEndless: true,
+    leave,
+    // (Held upright, in the middle of what the small map leaves.)
+    row: 'max-sm:pr-[calc(max(4vw,20px,env(safe-area-inset-right))+104px)] landscape-phone:pr-0',
+    button: GROUND,
+  }
+  const { ask: askRefresh, dialog: refreshDialog } = useRefreshPage(refreshWhen)
+  const update = useSyncExternalStore(onNewer, isPostponed, () => false) ? askRefresh : null
+
   const gearPictureOf: PictureOf = (kind) => play?.stage.gearPicture(kind)
 
   // What was just taken in hand, named for a moment.
@@ -657,7 +686,7 @@ function Game() {
   const [beforeWord, handWord, afterWord] = RULES.isBuildable ? ['', '', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '', t('weat.player.emptyHanded')]
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
-  const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => OPENS[entry]((was) => !was)} />
+  const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => (entry === 'settings' && pad.isShown ? setIsMenuOpen : OPENS[entry])((was) => !was)} />
   const propsOf = (fixture: Fixture): PanelProps => ({ fixture, own: shown.own, play: play!, shows: shown.shows[fixture.id], ask: (what) => play!.askThing(fixture.id, what), onClose: () => setUsed(null), pictureOf: gearPictureOf })
   const coins = () =>
     !RULES.isBuildable && (
@@ -694,7 +723,7 @@ function Game() {
   const bar = (className: string, isBlock = false) =>
     shown.isReady && (
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isBlock && 'w-36')}>
-        {!isBlock && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
+        {!isBlock && <EffectIcons own={shown.own} update={update} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isBlock ? 'top-full right-0 mt-2' : `bottom-full mb-2 ${OVER_BAR}`)}>
           {beforeWord}
           {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
@@ -720,23 +749,17 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} />
         ) : (
-          <PackBar own={shown.own} using={shown.using} isNumbered={!pad.isShown} pictureOf={gearPictureOf} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} className={className} tipSide={isBlock ? 'left' : 'top'} />
+          <PackBar play={play} own={shown.own} using={shown.using} isNumbered={!pad.isShown} pictureOf={gearPictureOf} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} className={className} tipSide={isBlock ? 'left' : 'top'} />
         )}
       </div>
     )
 
+  const quit = () => go('/')
   return (
     <GameBase
       dev={dev}
-      inGame={{ quit: () => go('/'), away: false }}
-      refresh={{
-        isBusy: () => !play || isLoading || isReplaced || play.isBusy,
-        isEndless: true,
-        leave,
-        // (Held upright, in the middle of what the small map leaves.)
-        row: 'max-sm:pr-[calc(max(4vw,20px,env(safe-area-inset-right))+104px)] landscape-phone:pr-0',
-        button: GROUND,
-      }}
+      inGame={{ quit, away: false }}
+      refresh={refreshWhen}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       topLeft={{ upright: null, sideways: <div inert={isAway} className={cn(HIDING, 'mt-2')}>{chatButton}</div> }}
       bottomLeft={{ upright: pad.bottomLeft ? <div className={STICK} {...stickHandlers}>{pad.bottomLeft.upright}</div> : !isTight && chatButton, sideways: null }}
@@ -790,7 +813,7 @@ function Game() {
       }}
       footAlign={isTight ? 'under' : 'end'}
       isFootHidden={isAway}
-      settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
+      settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting }) : []}
       // (There on a test server only: WeatAdmin.tsx.)
       deeds={DEV_PANEL_ENABLED && isAdmin ? [{ key: 'admin', name: t('weat.settings.admin'), icon: DashboardSquare01Icon, onSelect: () => go('/weat/admin/') }] : []}
       settingsOpen={{ is: isSettingsOpen, onChange: setIsSettingsOpen }}
@@ -895,7 +918,7 @@ function Game() {
         </div>
       )}
 
-      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isAgain={isAgain} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
+      {!isLoadingGone && <Loading of={() => canvas.current!} fill={loaded} trouble={trouble} isAgain={isAgain} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (
@@ -944,7 +967,7 @@ function Game() {
       {play && sideways && shown.isReady && (
         <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed top-[max(8px,env(safe-area-inset-top))] right-[calc(max(12px,env(safe-area-inset-right))+284px)] z-10 flex flex-col items-end gap-2', plates || tasks ? 'left-[calc(var(--side)+144px)]' : 'left-[calc(var(--side)+8px)]')}>
           <Navigator play={play} leads={shown.leads} className="max-w-full" />
-          <EffectIcons own={shown.own} tipSide="bottom" className="pointer-events-auto -mt-1.5 flex-row-reverse flex-nowrap" />
+          <EffectIcons own={shown.own} update={update} tipSide="bottom" className="pointer-events-auto -mt-1.5 flex-row-reverse flex-nowrap" />
         </div>
       )}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
@@ -974,6 +997,9 @@ function Game() {
       {play && mate && <MateDialog open={isMateOpen} onOpenChange={setIsMateOpen} mate={mate} name={shown.team.members.find((m) => m.id === mateAt)?.name ?? ''} {...{ play, pictureOf: gearPictureOf }} />}
       {play && <CodexDialog open={isCodexOpen} onOpenChange={setIsCodexOpen} {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
       {play && <JournalDialog open={isJournalOpen} onOpenChange={setIsJournalOpen} play={play} own={shown.own} />}
+      <SystemMenu open={isMenuOpen} onOpenChange={setIsMenuOpen} onSettings={() => setIsSettingsOpen(true)} onLessons={() => setIsLessonsOpen(true)} onUnstick={() => play?.unstick()} onEndLife={() => setIsEnding(true)} onQuit={quit} />
+      <EndLifeDialog open={isEnding} onOpenChange={setIsEnding} onEndLife={() => play?.endLife()} />
+      {play && <LessonsDialog open={isLessonsOpen} onOpenChange={setIsLessonsOpen} play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} />}
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
           <DialogHead title={t('weat.pack.title')} />
@@ -1022,6 +1048,7 @@ function Game() {
           }}
         />
       )}
+      <RefreshDialog {...refreshDialog} />
       <RefusedDialog
         open={isRefused && !isReplaced}
         onAllowed={ask}

@@ -27,6 +27,7 @@ export default {
   hud: {
     menu: 'Menu',
     meters: { car: 'Condition', fuel: 'Fuel', now: 'Current' },
+    postponed: { name: 'Update Postponed', press: 'Click', tapAgain: 'Tap again' },
     windows: { name: 'Windows', sides: { front: 'Front', back: 'Rear', left: 'Left', right: 'Right' }, states: { whole: 'Intact', cracked: 'Cracked', broken: 'Broken' } },
     reloading: 'Reloading',
     level: 'Level ',
@@ -39,6 +40,7 @@ export default {
     held: 'Press [Space] to break free',
     heldTouch: 'Tap the jump button to break free',
   },
+  menu: { resume: 'Return to Game', keys: 'How to Play', unstick: 'Get Unstuck', endLife: 'Kill Character', endLifeAsk: 'Kill Your Character?', endLifeText: 'You will lose every item, all clothing and all coins you carry' },
   camera: { north: 'Face North', forward: 'Face Forward', free: 'Free Look' },
   map: { controls: 'Map controls', turnLeft: 'Turn left', turnRight: 'Turn right', north: 'Face north', me: 'My location', larger: 'Enlarge', smaller: 'Shrink', move: 'Move window' },
   replaced: { title: 'Signed in Elsewhere', enter: 'Play Here' },

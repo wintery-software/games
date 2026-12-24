@@ -10,8 +10,8 @@ import { food, GROCERIES, TO_COOK } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
 import { graded, QUALITIES, type Quality } from './quality'
 
-/** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a zombie bleeding, or standing; `moreXp`, so much more experience a kill with it brings; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
-export type Weapon = { is: 'weapon'; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; critical?: number; moreXp?: number; rending?: number; stunning?: number; easy?: number }
+/** `damage`: to health, of 100. `reach` (m, from the middle of whoever swings it to the skin of whom it strikes) and `arcDeg`: what a swing covers. `hands`: how many hold it as it is swung. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a zombie bleeding, or standing; `moreXp`, so much more experience a kill with it brings; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
+export type Weapon = { is: 'weapon'; damage: number; reach: number; hands: 1 | 2; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; critical?: number; moreXp?: number; rending?: number; stunning?: number; easy?: number }
 /** `gives`: an effect, for so long (s), and `powers`, how strong, of one that may be more or less so. `cures`: those it ends. `takesS`: how long it takes to eat, drink or put on (s); without it, by its weight (`takesOf`). */
 type Remedy = { kg: number; health: number; stamina: number; takesS?: number; gives?: Partial<Record<EffectKind, number>>; powers?: Powers; cures?: readonly EffectKind[]; stack: number }
 export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number; /** Drunk, not chewed. */ isDrink?: true }
@@ -21,25 +21,35 @@ export type Medicine = Remedy & { is: 'medicine'; isSwallowed?: boolean }
 export type Material = { is: 'material'; kg: number; stack: number }
 export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing | Material
 
-const weapon = (damage: number, reach: number, arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', damage, reach, arcDeg, everyS, hits, kg, push, most, isSharp })
+/**
+ * How far a blow goes (m), one rule for every weapon and for bare fists. `ARM`: from the middle of the body to the hand, as
+ * it is drawn swinging (motion.ts): with both hands to it the whole trunk goes into the blow, and the hand farther out.
+ * `STEP`: the half step gone in with it. And then all of the weapon that is out past the hand.
+ */
+const ARM = { 1: 0.62, 2: 0.72 } as const
+const STEP = 0.3
+export const reachOf = (hands: 1 | 2, past: number) => Math.round((ARM[hands] + STEP + past) * 20) / 20
+
+/** `held`: by how many hands, and how much of it is out past the hand that leads (m): its real length, which its model has too (gearModel.ts; the smallest are a little larger there, and count as they are seen). */
+const weapon = (damage: number, held: readonly [hands: 1 | 2, past: number], arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', damage, reach: reachOf(...held), hands: held[0], arcDeg, everyS, hits, kg, push, most, isSharp })
 const medicine = (kg: number, health: number, more: Partial<Medicine> = {}): Medicine => ({ is: 'medicine', kg, health, stamina: 0, stack: 5, ...more })
 
 export const GEAR = {
-  knife: weapon(15, 1.25, 70, 0.42, 160, 0.15, 0.25, 1, true),
-  kitchenKnife: weapon(19, 1.35, 70, 0.48, 90, 0.25, 0.25, 1, true),
-  fryingPan: weapon(21, 1.3, 90, 0.72, 140, 1.6, 0.9, 1),
-  baton: weapon(20, 1.55, 90, 0.52, 220, 0.6, 0.6, 1),
-  stunBaton: weapon(27, 1.5, 80, 0.6, 130, 0.7, 1.4, 1),
-  wrench: weapon(24, 1.35, 80, 0.68, 240, 1.4, 0.6, 1),
-  bat: weapon(27, 1.75, 130, 0.78, 110, 0.95, 1.2, 4),
-  crowbar: weapon(28, 1.65, 100, 0.82, 260, 1.8, 0.8, 2),
-  golfClub: weapon(28, 1.95, 140, 0.92, 45, 0.5, 0.9, 4),
-  shovel: weapon(31, 1.95, 130, 1, 150, 2.2, 1.3, 5),
-  machete: weapon(33, 1.65, 110, 0.62, 120, 0.6, 0.35, 3, true),
-  katana: weapon(44, 1.95, 150, 0.7, 70, 1.2, 0.35, 6, true),
-  fireAxe: weapon(50, 1.75, 120, 1.15, 130, 2.7, 1, 4, true),
-  sledgehammer: weapon(64, 1.75, 120, 1.55, 180, 5, 2, 5),
-  ram: weapon(78, 1.5, 70, 2.1, 260, 16, 3, 3),
+  knife: weapon(15, [1, 0.32], 70, 0.42, 160, 0.15, 0.25, 1, true),
+  kitchenKnife: weapon(19, [1, 0.37], 70, 0.48, 90, 0.25, 0.25, 1, true),
+  fryingPan: weapon(21, [1, 0.44], 90, 0.72, 140, 1.6, 0.9, 1),
+  baton: weapon(20, [1, 0.49], 90, 0.52, 220, 0.6, 0.6, 1),
+  stunBaton: weapon(27, [1, 0.4], 80, 0.6, 130, 0.7, 1.4, 1),
+  wrench: weapon(24, [1, 0.41], 80, 0.68, 240, 1.4, 0.6, 1),
+  bat: weapon(27, [2, 0.73], 130, 0.78, 110, 0.95, 1.2, 4),
+  crowbar: weapon(28, [2, 0.72], 100, 0.82, 260, 1.8, 0.8, 2),
+  golfClub: weapon(28, [2, 0.96], 140, 0.92, 45, 0.5, 0.9, 4),
+  shovel: weapon(31, [2, 1.22], 130, 1, 150, 2.2, 1.3, 5),
+  machete: weapon(33, [1, 0.54], 110, 0.62, 120, 0.6, 0.35, 3, true),
+  katana: weapon(44, [2, 0.91], 150, 0.7, 70, 1.2, 0.35, 6, true),
+  fireAxe: weapon(50, [2, 0.74], 120, 1.15, 130, 2.7, 1, 4, true),
+  sledgehammer: weapon(64, [2, 0.74], 120, 1.55, 180, 5, 2, 5),
+  ram: weapon(78, [2, 0.5], 70, 2.1, 260, 16, 3, 3),
 
   water: food(0.5, 0, 22, 730, 730, { takesS: 3, isDrink: true, cures: ['poison'] }),
   soda: food(0.36, 0, 18, 270, 270, { takesS: 3.5, isDrink: true, gives: { energized: 45 } }),
@@ -105,7 +115,7 @@ export const isSwallowed = (gear: Food | Medicine) => gear.is === 'food' || !!ge
 const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
 export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
 /** With nothing in hand, or no weapon. */
-export const FISTS: Weapon = weapon(7, 1.1, 80, 0.35, Infinity, 0, 0.35, 1)
+export const FISTS: Weapon = weapon(7, [1, 0.06], 80, 0.35, Infinity, 0, 0.35, 1)
 /** Whoever holds this strikes with their fists: it is no weapon, and no gun. */
 export const isFists = (kind: GearKind | null) => !kind || !['weapon', 'gun'].includes(gearOf(kind).is)
 

@@ -15,7 +15,7 @@ const ENTRIES = {
   pack: { name: 'weat.pack.title', key: 'B' },
   journal: { name: 'weat.journal.title', key: 'J' },
   codex: { name: 'weat.codex.title', key: 'K' },
-  settings: { name: 'shared.settings.title', key: undefined },
+  settings: { name: 'shared.settings.title', key: undefined, touch: 'weat.hud.menu' },
 } as const satisfies Partial<Record<keyof typeof MENU_ICONS, unknown>>
 export type MenuEntry = keyof typeof ENTRIES
 const ALL = Object.keys(ENTRIES) as MenuEntry[]
@@ -23,13 +23,13 @@ const ALL = Object.keys(ENTRIES) as MenuEntry[]
 /** An entry's picture. */
 export const MenuPicture = ({ of, className }: { of: MenuEntry; className?: string }) => <img src={MENU_ICONS[of]} alt="" draggable={false} className={cn('pointer-events-none size-9 max-w-none [image-rendering:pixelated]', className)} />
 
-/** `isKeyed`: played with a keyboard. */
+/** `isKeyed`: played with a keyboard; without one the last leads to what Escape opens (WeatSystemMenu.tsx), the settings among it. */
 export function Menu({ own, isKeyed, onOpen, className }: { own: Pick<Own, 'xp' | 'points'>; isKeyed: boolean; onOpen: (entry: MenuEntry) => void; className?: string }) {
   return (
     <GlassButtonGroup size="lg" aria-label={t('weat.hud.menu')} className={cn(PLACES, 'w-60 shrink-0 grid-cols-5 landscape-phone:max-[720px]:w-36 landscape-phone:max-[720px]:grid-cols-3', className)}>
       {ALL.map((entry) => {
         const { name: named, key } = ENTRIES[entry]
-        const name = t(named)
+        const name = t(entry === 'settings' && !isKeyed ? ENTRIES.settings.touch : named)
         return (
           <Tip
             key={entry}
