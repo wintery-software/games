@@ -3,9 +3,13 @@
 
 type Way = { x: number; z: number }
 
-/** How fast it goes, pushed right out: so much (m/s), and so many times as much each second as it has come. */
+/** How fast it goes, pushed right out: so much (m/s), and so many times as much each second as it has come; at the most so much. */
 const V = 25
 const V_EACH = 0.9
+const V_MOST = 160
+/** It goes no faster than the land there is drawn: in full with this share of the picture drawn, hardly on with that. */
+const DRAWN = [0.65, 0.98]
+const V_LEAST_K = 0.05
 /** It starts at this share of that, and has all of it once pushed for so long (s). */
 const START = 0.1
 const FULL_S = 1.4
@@ -24,9 +28,10 @@ export function pushOf(x: number, y: number, w: number, h: number): { x: number;
   return { x: dx * k, y: dy * k }
 }
 
-/** Where it is after `dt`, having been `aside`, pushed over the ground by `push` for so long already (s). */
-export function goneFar(aside: Way, push: Way, pushedS: number, dt: number, range: number): Way {
-  const v = (V + V_EACH * Math.hypot(aside.x, aside.z)) * Math.min(1, START + pushedS / FULL_S)
+/** Where it is after `dt`, having been `aside`, pushed over the ground by `push` for so long already (s), with that share of the picture `drawn`. */
+export function goneFar(aside: Way, push: Way, pushedS: number, dt: number, range: number, drawn = 1): Way {
+  const ready = Math.max(V_LEAST_K, Math.min(1, (drawn - DRAWN[0]) / (DRAWN[1] - DRAWN[0])))
+  const v = Math.min(V_MOST, V + V_EACH * Math.hypot(aside.x, aside.z)) * Math.min(1, START + pushedS / FULL_S) * ready
   return within({ x: aside.x + push.x * v * dt, z: aside.z + push.z * v * dt }, range)
 }
 /** No farther than that. */

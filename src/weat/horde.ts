@@ -87,9 +87,9 @@ export const ZOMBIES_MAX = 120
 /** Those within so far of someone are round them (m). One more comes so often (s). */
 const ROUND_R = 78
 const COME_EVERY_S = 1.4
-/** Round a place far off that someone looks at there are half as many; a new one, so far from where they looked before (m), has them at once, and any after come up out of the picture, so far from its middle, and so often (s). */
-const EYE_TIMES = 0.5
+/** Round a place far off that someone looks at there are as many; a new one, so far from where they looked before (m), has them at once, no farther from its middle than that, and any after come up out of the picture, so far from its middle, and so often (s). */
 const EYE_NEW_R = 60
+const EYE_AT_ONCE_R = 45
 const EYE_COME_R = [38, 72] as const
 const EYE_EVERY_S = 0.4
 /** How far they see (m), by day and by night, in front of them; and hear: someone who walks, who runs, and a blow. */
@@ -475,12 +475,12 @@ export class Horde {
       const isMet = this.met.some((m) => Math.hypot(e.x - m.x, e.z - m.z) <= EYE_NEW_R)
       if (isMet ? !isDue : !this.host.grid().isKnown(e.x, e.z)) continue
       if (!isMet) this.met.push({ x: e.x, z: e.z })
-      let left = Math.ceil(roundOf(e.livedS, night) * EYE_TIMES)
+      let left = Math.ceil(roundOf(e.livedS, night))
       for (const z of this.all.values()) if (Math.hypot(z.x - e.x, z.z - e.z) < ROUND_R) left--
       if (left <= 0) continue
       const near = this.host.roads.filter(([x, z]) => {
         const far = Math.hypot(x - e.x, z - e.z)
-        return far < EYE_COME_R[1] && (!isMet || far > EYE_COME_R[0]) && this.host.grid().isKnown(x, z) && prey.every((p) => Math.hypot(p.x - x, p.z - z) > COME_R[0])
+        return (isMet ? far > EYE_COME_R[0] && far < EYE_COME_R[1] : far < EYE_AT_ONCE_R) && this.host.grid().isKnown(x, z) && prey.every((p) => Math.hypot(p.x - x, p.z - z) > COME_R[0])
       })
       for (let i = 0; i < (isMet ? 1 : left) && near.length && this.all.size < ZOMBIES_MAX; i++) {
         const [x, z] = near[Math.floor(this.host.rnd() * near.length)]

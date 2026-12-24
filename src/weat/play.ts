@@ -3593,6 +3593,7 @@ export class Play {
     if (!g) {
       this.farUp = toward(this.farUp, 0, 1 - Math.exp(-dt * FAR_RISE_K))
       if (!this.far) return false
+      Object.assign(this.stage, { isRushed: false, home: null })
       if (this.far.told) this.link.send({ t: 'eye', at: null })
       this.far = null
       this.isFarAsked = false
@@ -3608,8 +3609,9 @@ export class Play {
     const push = this.way.x || this.way.y ? this.way : point && !isStill && !this.meant(point, g.range) ? pushOf(point.x, point.y, w, h) : { x: 0, y: 0 }
     const hard = Math.max(1, Math.hypot(push.x, push.y))
     far.pushedS = push.x || push.y ? far.pushedS + dt : 0
+    Object.assign(this.stage, { isRushed: far.pushedS > 0, home: { x: this.lookedAt.x, z: this.lookedAt.z } })
     const { x: rx, z: rz } = this.stage.right
-    if (far.pushedS) this.aside = keptAside(goneFar(this.aside, { x: (push.x * rx + push.y * rz) / hard, z: (push.x * rz - push.y * rx) / hard }, far.pushedS, dt, g.range), this.lookedAt, null, g.range)
+    if (far.pushedS) this.aside = keptAside(goneFar(this.aside, { x: (push.x * rx + push.y * rz) / hard, z: (push.x * rz - push.y * rx) / hard }, far.pushedS, dt, g.range, this.stage.drawn), this.lookedAt, null, g.range)
     const at = { x: this.lookedAt.x + this.aside.x, z: this.lookedAt.z + this.aside.z }
     const ground = this.land && isLand(at.x, at.z) ? groundOf(this.land.fineOf(chunkOf(at.x, at.z))) : 0
     if (ground) this.farUp = toward(this.farUp, ground - me.y, 1 - Math.exp(-dt * FAR_RISE_K))

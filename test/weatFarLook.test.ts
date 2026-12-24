@@ -30,8 +30,10 @@ describe('looking far along a gun', () => {
     let [at, s] = [{ x: 0, z: 0 }, 0]
     while (Math.hypot(at.x, at.z) < 800 && s < 30) (at = goneFar(at, { x: 1, z: 0 }, s, 1 / 60, 800)), (s += 1 / 60)
     expect(s).toBeGreaterThan(2)
-    expect(s).toBeLessThan(6)
+    expect(s).toBeLessThan(9)
     expect(goneFar(at, { x: 1, z: 0 }, s, 1, 800).x).toBeCloseTo(800)
+    // (Hardly on while the land there is not drawn.)
+    expect(goneFar({ x: 100, z: 0 }, { x: 1, z: 0 }, 5, 0.1, 800, 0.5).x).toBeLessThan(101)
     expect(within({ x: 300, z: 400 }, 250)).toEqual({ x: 150, z: 200 })
   })
 })
