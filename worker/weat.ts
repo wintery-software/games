@@ -16,9 +16,11 @@ import { placesOf, World, type Kept, type Player } from '../src/weat/game'
 import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
 import { isLand } from '../src/weat/grid'
+import type { GearKind } from '../src/weat/gear'
 import { type Gift, giveTo } from '../src/weat/gifts'
 import type { LuckSet } from '../src/weat/luck'
 import type { ToWorld } from '../src/weat/net'
+import type { Shop } from '../src/weat/shops'
 import { renewAffixes } from '../src/weat/oldAffixes'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
@@ -26,6 +28,8 @@ import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weath
 import { send } from './table'
 import { economyKept } from './weatEconomy'
 import { gunEditsKept } from './weatGuns'
+import { askedBy, Pages } from './weatPages'
+import { shopNamesKept } from './weatShops'
 
 const TICK_MS = 100
 const SAVE_EVERY_MS = 5000
@@ -49,6 +53,7 @@ export class WeatArea extends DurableObject<Env> {
   /** When the weather is next asked for. */
   private weatherAt = 0
   private heard = new Map<WebSocket, number>()
+  private pages = new Pages<WebSocket>()
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -83,10 +88,12 @@ export class WeatArea extends DurableObject<Env> {
     }
   }
 
-  /** What all costs is as it now is in the database (weatEconomy.ts); as it was, should that not be known. */
+  /** What all costs, and what the shops are called, is as it now is in the database (weatEconomy.ts, weatShops.ts); as it was, should that not be known. */
   async economyChanged() {
     try {
-      this.world.setEconomy(await economyKept(this.env.DB))
+      const [economy, names] = await Promise.all([economyKept(this.env.DB), shopNamesKept(this.env.DB)])
+      this.world.setEconomy(economy)
+      this.world.setShopNames(names)
     } catch (e) {
       console.warn('economy:', e)
     }
@@ -120,20 +127,49 @@ export class WeatArea extends DurableObject<Env> {
     if (!isUserId(id)) return new Response('Bad request', { status: 400 })
     // (Before anything of theirs is looked at: nobody comes or goes between that and their coming in.)
     await Promise.all([this.gunsEdited(), this.economyChanged()])
-    const [client, server] = Object.values(new WebSocketPair())
-    for (const old of this.ctx.getWebSockets(id)) {
-      send(old, { t: 'error', code: 'replaced' })
-      old.close(4000, 'replaced')
-    }
+    const lastPage = await this.ctx.storage.get<string>(`seat:${id}`)
     const was = this.world.players.has(id) ? null : await this.ctx.storage.get<Player>(`player:${id}`)
     if (was) await this.land.parts?.round([was])
     // (Read again: something may have been given to them while the land was fetched.)
     const kept = this.world.players.has(id) ? null : await this.ctx.storage.get<Player>(`player:${id}`)
+    // (From here on all at once: of two that come together the later one stays.)
+    const [client, server] = Object.values(new WebSocketPair())
+    const asked = askedBy(request.url)
+    const { isLet, old } = this.pages.take(id, asked, server, lastPage)
+    if (old) this.replaced(old)
+    if (!isLet) {
+      // Accepted only to say why, then closed.
+      server.accept()
+      this.replaced(server)
+      return new Response(null, { status: 101, webSocket: client })
+    }
+    if (asked.page !== lastPage) void this.ctx.storage.put(`seat:${id}`, asked.page)
     this.ctx.acceptWebSocket(server, [id])
     const player = this.world.join(id, name, kept, true)
     send(server, this.world.hello(player))
     this.begin()
     return new Response(null, { status: 101, webSocket: client })
+  }
+
+  /** The player is on another page now: this one is told, and no longer heard. */
+  private replaced(ws: WebSocket) {
+    send(ws, { t: 'error', code: 'replaced' })
+    try {
+      ws.close(4000, 'replaced')
+    } catch {
+      // Closed already.
+    }
+  }
+
+  /** The shops as they are now, how many play, and how far each zone has risen (weatShops.ts). */
+  async shops() {
+    return { shops: this.world.shopsNow(), online: this.world.players.size, rises: this.world.zones.now }
+  }
+  /** A shop has so many of a thing, as an admin sets it, until the next truck; how many there were. */
+  async setStock(shop: Shop, kind: GearKind, n: number) {
+    const was = this.world.setStock(shop, kind, n)
+    await this.save()
+    return was
   }
 
   /** The luck there is, and as an admin sets it (weatLuck.ts); null: it goes by itself. */
@@ -148,6 +184,8 @@ export class WeatArea extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
+    const id = this.ctx.getTags(ws)[0]
+    if (!this.pages.isOn(id, ws)) return
     const n = (this.heard.get(ws) ?? 0) + 1
     this.heard.set(ws, n)
     if (n > HEARD_A_S_MAX || typeof data !== 'string' || data.length > CODE_MAX * 4) return
@@ -158,9 +196,10 @@ export class WeatArea extends DurableObject<Env> {
       return
     }
     if (m?.t === 'ping') return Number.isFinite(m.at) ? send(ws, { t: 'pong', at: m.at }) : undefined
-    const id = this.ctx.getTags(ws)[0]
     const to = this.world.leadsTo(m)
     if (to && isLand(to.x, to.z)) await this.land.parts?.round([to]).catch((e) => console.warn('land:', e))
+    // (Taken over while the land was fetched.)
+    if (!this.pages.isOn(id, ws)) return
     if (m?.t !== 'dev') this.world.hear(id, m)
     else if (this.env.DEV_ORIGINS) this.world.dev(id, m)
   }
@@ -168,8 +207,8 @@ export class WeatArea extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket) {
     this.heard.delete(ws)
     const id = this.ctx.getTags(ws)[0]
-    // (Come back in another tab: still here.)
-    if (this.ctx.getWebSockets(id).some((other) => other !== ws && other.readyState === WebSocket.OPEN)) return
+    // (On another page since, or on another socket of the same: still here.)
+    if (!this.pages.close(id, ws)) return
     const player = this.world.leave(id)
     // (With all else that has changed: what they had laid down or taken up is never in two places, or in none.)
     if (player) await this.save({ [`player:${id}`]: player })
@@ -207,6 +246,7 @@ export class WeatArea extends DurableObject<Env> {
     const text = JSON.stringify(all)
     for (const ws of this.ctx.getWebSockets()) {
       const id = this.ctx.getTags(ws)[0]
+      if (!this.pages.isOn(id, ws)) continue
       const own = each.filter((e) => e.to === id).map((e) => e.msg)
       try {
         ws.send(text)

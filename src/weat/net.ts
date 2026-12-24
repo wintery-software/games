@@ -13,15 +13,18 @@ import type { Working } from './work'
 import type { GearKind, Pack } from './gear'
 import type { Gender } from './gender'
 import type { Economy } from './economy'
+import type { ShopNames } from './shopNames'
 import type { GunEdits } from './gunEdits'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
+import type { Mood } from './mutter'
 import type { Way } from './passage'
 import type { Quality } from './quality'
 import type { PaperInfo } from './range'
 import type { RoomAt } from './rooms'
 import type { Rest } from './spots'
+import type { TalkKey } from './talk'
 import type { TeamNow } from './teams'
 import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
@@ -100,6 +103,8 @@ export type News =
   | { t: 'guns'; guns: GunEdits }
   /** A price has changed, or a shop's terms (economy.ts): all of them, as they are now. */
   | { t: 'economy'; economy: Economy }
+  /** A shop was given another name (shopNames.ts): those of all that have one. */
+  | { t: 'shopNames'; names: ShopNames }
   | { t: 'wears'; id: string; worn: Worn }
   /** Someone lies down on that thing of the room they are in, or sits down on it; or, null, is up again. */
   | { t: 'settles'; id: string; on: RestsOn | null }
@@ -117,6 +122,8 @@ export type News =
   /** One who works in a room holds their gun on someone, for so long (s); or says something to them (staff.ts). */
   | { t: 'aims'; id: string; s: number }
   | { t: 'says'; id: string; what: 'putAway' | 'thanks' | 'getOut' }
+  /** One who may be talked to in that room (rooms.ts `giver`) says something to a player, in that tone; `said`: what, if it is there to be read (mutter.ts). */
+  | { t: 'talks'; slot: number; fixture: string; to: string; mood: Mood; said?: TalkKey }
   /** The zones (zones.ts) that are up now, all of them. */
   | { t: 'rises'; rises: Rises }
   | { t: 'spit'; from: [number, number, number]; to: [number, number, number]; s: number }
@@ -158,7 +165,7 @@ export type Mate = Sheet & { id: string }
 export type Inside = { room: (RoomAt & { out: { x: number; z: number }; /** Of its range, the papers that are not as they were at first. */ papers?: PaperInfo[] }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits; /** What all costs (economy.ts). */ economy: Economy }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits; /** What all costs (economy.ts). */ economy: Economy; /** What the shops are called that were given a name (shopNames.ts). */ shopNames: ShopNames }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
@@ -172,8 +179,8 @@ export type FromWorld =
   | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
   | { t: 'got'; coins?: number; kind?: GearKind; q?: Quality; n?: number; x: number; y: number; z: number }
-  /** The player has fallen: how, and the life it ended. They are up again when they ask (`rise`). */
-  | { t: 'fell'; cause: Cause; life: Life }
+  /** The player has fallen: how, and the life it ended; and where they will be up again, which is when they ask (`rise`), once their page has that place. */
+  | { t: 'fell'; cause: Cause; life: Life; at: { x: number; y: number; z: number } }
   /** The player is put back where the world has them. */
   | { t: 'back'; x: number; y: number; z: number }
   /** The player is in a room now, or, null, out on the land again; and where. */

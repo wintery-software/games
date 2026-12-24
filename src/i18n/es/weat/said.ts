@@ -1,5 +1,6 @@
 export default {
   no: {
+    closed: 'Cerrado',
     coins: 'No tienes suficientes monedas',
     parts: 'No tienes suficientes piezas',
     chanceNew: 'La probabilidad de éxito ha cambiado',

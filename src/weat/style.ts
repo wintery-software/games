@@ -39,6 +39,8 @@ export const CORNER = 'landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-p
 
 /** Words with no ground, over the world: a line of the ground's colour round each letter. */
 export const OVER = 'text-popover-foreground [-webkit-text-stroke:3px_var(--popover)] [paint-order:stroke_fill]'
+/** The same over a picture that may be light under them, darkened: a soft edge. */
+export const EDGED = '[--edge:color-mix(in_oklab,var(--scrim)_80%,transparent)] [text-shadow:0_0_2px_var(--edge),0_1px_10px_var(--edge)]'
 /** A number that something makes better, or worse. */
 export const BETTER = 'text-good'
 export const WORSE = 'text-destructive'
