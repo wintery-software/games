@@ -94,6 +94,15 @@ describe('a gun', () => {
     expect(fired('ar15', 20, 1500)).toBeLessThanOrEqual(1 + Math.ceil(1.65 / (GUNS.ar15.everyS * 0.85)))
     expect(fired('huntingRifle', 20, 5000)).toBe(3)
   })
+  test('fires on while its trigger is held only if it is automatic', () => {
+    const fired = (kind: GunKind) => {
+      const { w, run, shots } = make(kind)
+      for (let i = 0; i < 4; i++) w.hear('a', { t: 'shoot', facing: 0, ...(i && { isHeld: true }) }), run(GUNS[kind].everyS + 0.1)
+      return shots()
+    }
+    for (const kind of ['ar15', 'mp5', 'glock18', 'm14'] as const) expect(fired(kind), kind).toBe(4)
+    for (const kind of ['pistol', 'revolver', 'shotgun', 'huntingRifle', 'garand', 'm82'] as const) expect(fired(kind), kind).toBe(1)
+  })
   test('that is filled by a clip flings it out, empty, with its last round, and no other gun does', () => {
     const last = (kind: GunKind, rounds: number) => {
       const { w, run, news } = make(kind, rounds)

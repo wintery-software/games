@@ -30,13 +30,13 @@ export default {
     },
     reload: {
       title: 'Guns',
-      keys: 'Point at a target\n[Left Click] to shoot\nPress [R] to reload\nHold [Z] to aim far, and move the pointer to look around',
-      touch: 'Tap the fire button to shoot the nearest target\nTap a target to shoot at it\nTap the reload button to reload\nTap the aim button to aim far, push the stick to look around, and tap again to return',
+      keys: 'Point at a target\n[Left Click] to shoot, or hold it with an automatic\nPress [R] to reload\nHold [Z] to aim far, and move the pointer to look around',
+      touch: 'Tap the fire button to shoot the nearest target, or hold it with an automatic\nHold a target to aim at it\nTap the reload button to reload\nTap the aim button to aim far, push the stick to look around, and tap again to return',
     },
     pack: {
       title: 'Backpack',
-      keys: 'Press [B] to open the backpack\nDrag an item to move it, or out of the backpack to drop it\nPress [Ctrl] + [1] to [9] to put the item under the pointer in the hotbar\nHold [Ctrl] or [Shift] and click to select several items\nPress [F] or [Right Click] to use, [G] to drop\nPress [C] for your character, [J] for the codex',
-      touch: 'Tap the backpack icon at the bottom right to open it\nDrag an item to move it, or out of the backpack to drop it\nYour character is to its left, the codex and settings to its right',
+      keys: 'Press [B] to open the backpack\nDrag an item to move it, or out of the backpack to drop it\nPress [Ctrl] + [1] to [9] to put the item under the pointer in the hotbar\nHold [Ctrl] or [Shift] and click to select several items\nPress [F] or [Right Click] to use, [G] to drop\nPress [C] for your character, [J] for the journal, [K] for the codex\nPress [Esc] for the menu',
+      touch: 'Tap the backpack icon at the bottom right to open it\nDrag an item to move it, or out of the backpack to drop it\nYour character is to its left, the journal, codex and menu to its right',
     },
     indoors: {
       title: 'Indoors',

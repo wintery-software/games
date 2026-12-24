@@ -11,6 +11,7 @@ import { ON_PLAYERS } from '@/weat/guns'
 import type { FromWorld, News } from '@/weat/net'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
+import { healthMost } from '@/weat/stats'
 import { causeText, deathText } from '@/weat/play'
 import { VILLAGE } from './weatVillage'
 
@@ -71,6 +72,21 @@ describe('player against player', () => {
     swing(w2, 'a')
     expect(z2.health).toBeLessThan(full)
     expect(b2.health).toBeLessThan(HEALTH_MAX)
+  })
+  test('a heap is taken up whole at once, each told by whom; what there is no room for lies on', () => {
+    const w = make()
+    const a = put(w, 'a')
+    a.pack.fill(newStack('bat', 0))
+    const most = GEAR.bandage.stack
+    a.pack[1] = newStack('bandage', 0, most - 2)
+    w.drain()
+    const lay = (kind: GearKind, n?: number) => (w as unknown as { lay: (stack: unknown, x: number, y: number, z: number) => { id: number } }).lay(kind === 'bandage' ? newStack(kind, 0, n) : { kind: 'coins', n: 3 }, X, a.y, Z).id
+    const [coins, few, more] = [lay('coins' as GearKind), lay('bandage', 1), lay('bandage', 3)]
+    const { news, told } = run(w, 2)
+    expect(news.flatMap((n) => (n.t === 'dropGone' && n.by ? [n] : []))).toEqual([coins, few].map((id) => ({ t: 'dropGone', id, by: 'a' })))
+    expect(told.flatMap(({ msg }) => (msg.t === 'got' ? [msg] : []))).toMatchObject([{ kind: 'bandage', n: 1 }])
+    expect(news.filter((n) => n.t === 'drop').at(-1)).toMatchObject({ drop: { id: more, n: 2 } })
+    expect([a.coins, a.pack[1]!.n]).toEqual([3, most])
   })
   test('a pistol’s shot strikes the first in its way, zombie or player', () => {
     const w = make()
@@ -234,11 +250,14 @@ describe('who is in the world', () => {
     const [a, b] = [put(w, 'a'), put(w, 'b', 2)]
     const city = cityOf(X, Z)
     expect(city).toBeTruthy()
-    expect(w.infoOf(a).profile).toEqual({ level: 1, city })
+    expect(w.infoOf(a).profile).toEqual({ level: 1, healthMost: HEALTH_MAX, city })
     run(w, 2)
     b.xp = xpAt(4)
     const told = () => run(w, 2).news.filter((n) => n.t === 'profile')
-    expect(told()).toEqual([{ t: 'profile', id: 'b', profile: { level: 4, city } }])
+    expect(told()).toEqual([{ t: 'profile', id: 'b', profile: { level: 4, healthMost: HEALTH_MAX, city } }])
     expect(told()).toEqual([])
+    // (And of how much health they can have, which is told over their head.)
+    b.points = { physique: 1 }
+    expect(told()).toEqual([{ t: 'profile', id: 'b', profile: { level: 4, healthMost: healthMost(b).value, city } }])
   })
 })
