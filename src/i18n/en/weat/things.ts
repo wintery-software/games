@@ -20,7 +20,7 @@ export default {
   cook: { cook: 'Cook', dishes: 'Dishes', ingredients: 'Ingredients', made: '{dish} is ready: {affixes}' },
   forge: {
     parts: 'Parts',
-    level: '{thing} Level {n}',
+    level: '{thing} Level\u00a0{n}',
     improve: 'Improve',
     luck: 'Luck',
     chance: 'Chance of success {chance}',

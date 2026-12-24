@@ -48,7 +48,7 @@ export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boo
   const isSideways = useLandscapePhone()
   const text = lessonText(at, { isTouch, isSideways, isHeld })
   return (
-    <div className="flex flex-1 flex-col gap-4 landscape-phone:grid landscape-phone:grid-cols-[1.2fr_1fr]">
+    <div className="flex flex-1 flex-col gap-4 landscape-phone:grid landscape-phone:grid-cols-[1.2fr_1fr] landscape-phone:[&:lang(en)]:grid-cols-[1fr_1.4fr]">
       <div className="relative min-h-56 w-full flex-1 overflow-hidden rounded-2xl bg-secondary landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
