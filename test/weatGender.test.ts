@@ -69,6 +69,31 @@ describe('who one chooses to be', () => {
     expect(p.isComing).toBe(false)
     expect(told().news.find((n) => n.t === 'came')).toMatchObject({ player: { id: 'a', gender: 'female', look: LOOK } })
   })
+  test('done, one comes into the world in the light of who gets up, seen by all; and never again', () => {
+    const { w, told, pass } = make()
+    const p = w.join('a', '甲', null, true)
+    // (Gone and back as they choose, and as it loads: never here yet, they are asked where they are, and are new still.)
+    const back = () => w.join('a', '甲', structuredClone(w.leave('a')), true)
+    expect(w.hello(back()).isNew).toBe(true)
+    w.hear('a', { t: 'character', gender: 'female', look: LOOK })
+    expect(w.hello(back()).isNew).toBe(true)
+    expect(w.hello(w.join('a', '甲', null, true)).isNew).toBe(true)
+    // (Asked where they are for as long as they like, the light is not wasted on no one.)
+    pass(400)
+    expect(told().news.filter((n) => n.t === 'came' || n.t === 'rose')).toEqual([])
+    const q = w.players.get('a')!
+    expect(q).not.toBe(p)
+    w.hear('a', { t: 'here' })
+    expect(told().news.filter((n) => n.t === 'came' || n.t === 'rose')).toMatchObject([{ t: 'came', player: { id: 'a' } }, { t: 'rose', id: 'a', x: q.x, z: q.z, isFirst: true }])
+    expect(q.effects.proof).toBeDefined()
+    // (Another page, or a later day.)
+    for (const kept of [null, 'left'] as const) {
+      const again = w.join('a', '甲', kept && structuredClone(w.leave('a')), true)
+      expect(w.hello(again).isNew).toBe(false)
+      w.hear('a', { t: 'here' })
+      expect(told().news.flatMap((n) => (n.t === 'came' || n.t === 'rose' ? n.t : []))).toEqual(['came'])
+    }
+  })
   test('is chosen once, and only one there is', () => {
     const { w } = make()
     const p = w.join('a', '甲', null, true)

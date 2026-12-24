@@ -23,6 +23,11 @@ export type UseBy = (typeof USE_BY)[number]
 export const CAMERAS = ['north', 'forward', 'free'] as const
 export type Camera = (typeof CAMERAS)[number]
 
+/** The kinds Weat's sounds are of: each has a volume of its own beside the others. */
+export const SOUND_KINDS = ['guns', 'people', 'machines', 'cars', 'surroundings', 'talk', 'page'] as const
+export type SoundKind = (typeof SOUND_KINDS)[number]
+export type SoundVolumes = Readonly<Record<SoundKind, number>>
+
 export type Settings = {
   /** The language of the screens written in more than one (i18n/); null: the browser's. */
   locale: Locale | null
@@ -32,6 +37,8 @@ export type Settings = {
   /** How loud each is while it is on, 1 to 100, where a game lets it be set (Weat). */
   musicVolume: number
   effectsVolume: number
+  /** Weat: how loud each kind of sound is beside the others, 0 to 100. */
+  soundVolumes: SoundVolumes
   /** After-contact lines: where the object ball goes, and the cue ball off it. The aim line and the ghost ball always show. Online, the room's creator sets it for both players. */
   assist: boolean
   /** Letting go of the power slider does not strike; a button does. Against stray touches. */
@@ -72,7 +79,7 @@ const KEY = 'games:settings'
 const LOOK_KEY = 'games:look'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { locale: null, look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, useBy: 'press', walkingCamera: 'free', drivingCamera: 'free', isFpsShown: false, isLatencyShown: false, isPictureAuto: true, sharpness: 'medium', shadows: null }
+export const DEFAULTS: Settings = { locale: null, look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, soundVolumes: Object.fromEntries(SOUND_KINDS.map((kind) => [kind, 100])) as SoundVolumes, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, useBy: 'press', walkingCamera: 'free', drivingCamera: 'free', isFpsShown: false, isLatencyShown: false, isPictureAuto: true, sharpness: 'medium', shadows: null }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.
@@ -86,6 +93,7 @@ export function loadSettings(): Settings {
     if (!isLocale(s.locale)) s.locale = null
     if (!LOOKS.includes(s.look)) s.look = DEFAULTS.look
     for (const k of ['musicVolume', 'effectsVolume'] as const) if (!(s[k] >= 1 && s[k] <= 100)) s[k] = DEFAULTS[k]
+    s.soundVolumes = Object.fromEntries(SOUND_KINDS.map((kind) => [kind, s.soundVolumes?.[kind] >= 0 && s.soundVolumes[kind] <= 100 ? s.soundVolumes[kind] : 100])) as SoundVolumes
     if (!PAD_STYLES.includes(s.pad)) s.pad = 'stick'
     if (!USE_BY.includes(s.useBy)) s.useBy = DEFAULTS.useBy
     for (const k of ['walkingCamera', 'drivingCamera'] as const) if (!CAMERAS.includes(s[k])) s[k] = DEFAULTS[k]

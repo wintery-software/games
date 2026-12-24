@@ -3,7 +3,7 @@ import { cn } from 'cn'
 
 import { t, useLocale } from '@/i18n'
 import { BULB_ICON } from '@/weat/bulbIcon'
-import { isTold, nextTip, setTips, type Tips } from '@/weat/tips'
+import { type Grumbles, isTold, nextTip, setGrumbles, setTips, type Tips } from '@/weat/tips'
 
 /** How long each is shown (ms). */
 const TIP_MS = 3000
@@ -17,7 +17,11 @@ let hasAsked = false
 async function askTips() {
   try {
     const res = await fetch('/api/weat/tips', { cache: 'no-store', signal: AbortSignal.timeout(ASK_MS) })
-    if (res.ok) setTips(((await res.json()) as { told?: Tips }).told ?? {})
+    if (res.ok) {
+      const { told, grumbles } = (await res.json()) as { told?: Tips; grumbles?: Grumbles }
+      setTips(told ?? {})
+      if (grumbles) setGrumbles(grumbles)
+    }
   } catch {
     // (Told from the list there is.)
   }

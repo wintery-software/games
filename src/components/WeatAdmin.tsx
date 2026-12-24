@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MessageSquareQuote, Package, Palette, ShieldCheck, SquareFunction, Store, TrendingUp, Users } from 'lucide-react'
+import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MapPinned, MessageSquareQuote, Package, Palette, ShieldCheck, SquareFunction, Store, TrendingUp, Users, Video } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
@@ -9,12 +9,14 @@ import { go, screenOf } from '@/components/nav'
 import { Button } from '@/components/ui/button'
 import { WeatAdminAlliance } from '@/components/WeatAdminAlliance'
 import { AssetsAsked, AssetsContext, readyIn, useAssets } from '@/components/WeatAdminAssets'
+import { WeatAdminCamera } from '@/components/WeatAdminCamera'
 import { ShopName, WeatAdminData, WithDraft } from '@/components/WeatAdminDraft'
 import { WeatAdminGoods } from '@/components/WeatAdminGoods'
 import { WeatAdminGuns } from '@/components/WeatAdminGuns'
 import { WeatAdminAssets } from '@/components/WeatAdminLibrary'
 import { WeatAdminLog } from '@/components/WeatAdminLog'
 import { WeatAdminLuck } from '@/components/WeatAdminLuck'
+import { WeatAdminMap } from '@/components/WeatAdminMap'
 import { WeatAdminMarket } from '@/components/WeatAdminMarket'
 import { WeatAdminOverview } from '@/components/WeatAdminOverview'
 import { WeatAdminPerformance } from '@/components/WeatAdminPerformance'
@@ -34,7 +36,7 @@ import type { EditedTips } from '@/weat/tips'
 // Weat's own admin page (/weat/admin/), for its admins (worker/admin.ts). On the site it has but one page, how the server
 // does (worker/weatPerformance.ts); on a test server all: what the game tells and holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. A page of the shell
 // (AdminShell.tsx) for each thing: how the world is, the shops and what all costs (worker/weatShops.ts, weatEconomy.ts), the
-// guns' numbers, those the game's functions go by (WeatAdminFunctions.tsx) and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), how far the
+// guns' numbers, those the game's functions go by (WeatAdminFunctions.tsx) and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), the map's buildings (worker/weatChecks.ts), how far the
 // alliance's goals are (worker/weatAlliance.ts), what is to be made anew by hand (worker/weatAssets.ts), and what was done; and, for the super admin, the players (worker/weatUsers.ts).
 
 /** The game, as it was left for this page (its area too), if it was. */
@@ -81,7 +83,7 @@ function Tips() {
 /** `untranslated`: so many of the tips wait to be translated. `ready`: so many assets await an admin's word. */
 const contentOf = (untranslated: number, ready: number): readonly AdminPage[] => [
   { id: 'alliance', name: '联盟目标', icon: Goal, isWide: true, View: WeatAdminAlliance },
-  { id: 'guns', name: '枪械', icon: Crosshair, isWide: true, View: Guns },
+  { id: 'guns', name: '武器', icon: Crosshair, isWide: true, View: Guns },
   {
     id: 'functions',
     name: '函数',
@@ -94,8 +96,10 @@ const contentOf = (untranslated: number, ready: number): readonly AdminPage[] =>
     ),
     View: Functions,
   },
-  { id: 'tips', name: '提示文案', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
+  { id: 'tips', name: '提示与牢骚', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },
+  { id: 'camera', name: '镜头', icon: Video, isWide: true, View: WeatAdminCamera },
+  { id: 'map', name: '地图建筑', icon: MapPinned, isWide: true, View: WeatAdminMap },
   { id: 'assets', name: '素材管理', icon: Palette, isWide: true, badge: ready > 0 && <span aria-label={`待确认 ${ready} 项`}>{ready}</span>, View: WeatAdminAssets },
 ]
 const PERFORMANCE: AdminPage = { id: 'performance', name: '性能', icon: Gauge, isWide: true, View: WeatAdminPerformance }

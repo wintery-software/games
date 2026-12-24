@@ -11,7 +11,7 @@ import type { Gender } from './gender'
 import type { Grid } from './grid'
 import type { Land } from './land'
 import type { HeldKind } from './net'
-import { BLACKOUT_S, BLACKOUT_V, darkAt, DIP_S, ESCAPE_S, eyeAt, type Eye, LEAVE_S, mix, OPENING_S, RANKS_OFF_S, RANKS_S, RANKS_V, RELIT_S, RELIT_V, type Scene, sceneAt, type SceneKey, SCENES, SCREEN_ASPECT, UPRIGHT_K, WIDE_K_MAX } from './opening'
+import { BLACKOUT_S, BLACKOUT_V, darkAt, DIP_S, ESCAPE_S, eyeAt, type Eye, LEAVE_S, mix, onLand, OPENING_S, RANKS_OFF_S, RANKS_S, RANKS_V, RELIT_S, RELIT_V, type Scene, sceneAt, type SceneKey, SCENES, SCREEN_ASPECT, type Site, UPRIGHT_K, WIDE_K_MAX } from './opening'
 import { buildCamp, buildCellar, buildHall, BULB, CORE, goneAt, type Hall, SEAT_H, SEATS } from './openingSets'
 import type { RobotKind } from './robots'
 import type { Power } from './power'
@@ -19,18 +19,22 @@ import type { CarModel, PersonModel, RobotModel, SetLight, Stage } from './stage
 import { CHEST_H } from './walk'
 import { FAIR } from './weather'
 
-/** Where the sets stand, far from the land and the rooms; and the fire people keep on the street, and the lamp they mend. */
-const SETS_AT = { hall: { x: 600, y: 10, z: -5000 }, cellar: { x: 1000, y: 10, z: -5000 } } as const
-const CAMP = { x: 557.6, z: 512.6 }
-const LAMP = { x: 563.2, z: 510.5 }
-/** The lights go out from there on. */
-const OUT_FROM = { x: 616, z: 505 }
+/** Where the sets stand, far from the land and the rooms. */
+const SETS_AT = { hall: { x: 600, y: 10, z: -5000, turn: 0 }, cellar: { x: 1000, y: 10, z: -5000, turn: 0 } } as const
+/** The fire people keep on the street, and the lamp they mend. */
+const LAMP = { x: -6.3, z: -7.2 }
+const CAMP = { x: LAMP.x - 5.6, z: LAMP.z + 2.8 }
+/** The street's lights go out from there on. */
+const OUT_FROM = { x: 4, z: 2 }
 /** No one waits longer than this for the street to be there (s). */
-const WAIT_MOST_S = 8
+const WAIT_MOST_S = 12
 const FRAME_S_MAX = 0.05
 /** How soon one is as fast as they go, and how near their end they slow down (1/s). */
 const START_K = 5
 const STOP_K = 2.4
+/** Where a scene is. */
+const siteOf = (scene: Scene): Site => (scene.set ? SETS_AT[scene.set] : scene.at)
+const onItsLand = (scene: Scene, eye: Eye): Eye => ({ ...eye, ...onLand(siteOf(scene), eye), turn: eye.turn + siteOf(scene).turn })
 
 type Spot = readonly [x: number, z: number]
 /** Someone, or one of them: where they go one place after another, from when on (s into the scene) and how fast (m/s); and the way they face once there (rad). */
@@ -41,8 +45,8 @@ type RobotRole = Role & { kind: RobotKind; /** The higher, the worse it looks. *
 const EAST = Math.PI / 2
 const WEST = -Math.PI / 2
 const NORTH = Math.PI
-/** Which of a scene's are where; in the sets, from their own middle. */
-const PEOPLE: Record<SceneKey, readonly PersonRole[]> = {
+/** Which of a scene's are where, all told from its own place (opening.ts, `Site`; of a set, its middle). No one goes through another, nor through what stands there: test/weatOpening.test.ts. */
+export const PEOPLE: Record<SceneKey, readonly PersonRole[]> = {
   hall: [
     { path: [[-1.9, 3.7], [-1.2, 8], [-1, 30]], v: 4.4, from: ESCAPE_S + 1.3, faces: NORTH, worn: { body: 'tee', legs: 'jeans', feet: 'sneakers' }, gender: 'female' },
     { path: [[1.9, 3.7], [1.4, 8], [1.2, 30]], v: 4.6, from: ESCAPE_S + 1.1, faces: NORTH, worn: { body: 'hoodie', legs: 'jeans', feet: 'sneakers' }, gender: 'male' },
@@ -51,19 +55,19 @@ const PEOPLE: Record<SceneKey, readonly PersonRole[]> = {
     { path: [[3.6, 4.4], [1.9, 9], [1.8, 30]], v: 4.4, from: ESCAPE_S + 1.2, faces: NORTH + 0.6, worn: { body: 'hoodie', legs: 'workPants', feet: 'sneakers' }, gender: 'female' },
   ],
   street: [
-    { path: [[561, 515], [640, 514]], v: 4.4, from: 0, worn: { body: 'denimJacket', legs: 'jeans', feet: 'sneakers' }, gender: 'female' },
-    { path: [[563.5, 513.8], [640, 512]], v: 4.7, from: 0, worn: { body: 'tee', legs: 'joggers', feet: 'sneakers' }, gender: 'male' },
-    { path: [[568, 517.6], [640, 517]], v: 4.1, from: 0.2, worn: { body: 'hoodie', legs: 'jeans', feet: 'sneakers', back: 'daypack' }, gender: 'male' },
+    { path: [[-32.3, -1.6], [60, -1.6]], v: 4.4, from: 0, worn: { body: 'denimJacket', legs: 'jeans', feet: 'sneakers' }, gender: 'female' },
+    { path: [[-31.5, -3.2], [60, -3.2]], v: 4.7, from: 0, worn: { body: 'tee', legs: 'joggers', feet: 'sneakers' }, gender: 'male' },
+    { path: [[-31, 4.4], [60, 4.4]], v: 4.1, from: 0.2, worn: { body: 'hoodie', legs: 'jeans', feet: 'sneakers', back: 'daypack' }, gender: 'male' },
   ],
   fire: [
     ...SEATS.map(([x, z, faces], n): PersonRole => ({ path: [[CAMP.x + x, CAMP.z + z]], faces, seatH: SEAT_H, gender: n % 2 ? 'male' : 'female', worn: ([{ body: 'hoodie', legs: 'jeans', feet: 'sneakers', head: 'beanie' }, { body: 'denimJacket', legs: 'workPants', feet: 'workBoots' }, { body: 'leatherJacket', legs: 'jeans', feet: 'hikingBoots' }, { body: 'hoodie', legs: 'joggers', feet: 'sneakers' }] as const)[n] })),
-    { path: [[LAMP.x - 0.75, LAMP.z + 0.3]], faces: EAST, isAtWork: true, holds: 'wrench', worn: { body: 'denimJacket', legs: 'workPants', feet: 'workBoots', head: 'bikeHelmet', back: 'daypack' }, gender: 'female' },
-    { path: [[CAMP.x - 4, CAMP.z + 2.4], [CAMP.x + 2.6, CAMP.z + 2.2], [LAMP.x - 0.5, LAMP.z + 1.8]], v: 1.5, from: 1, faces: NORTH, holds: 'crate', worn: { body: 'hoodie', legs: 'workPants', feet: 'workBoots', head: 'cap' }, gender: 'male' },
+    { path: [[LAMP.x + 0.75, LAMP.z + 0.3]], faces: WEST, isAtWork: true, holds: 'wrench', worn: { body: 'denimJacket', legs: 'workPants', feet: 'workBoots', head: 'bikeHelmet', back: 'daypack' }, gender: 'female' },
+    { path: [[CAMP.x - 4, CAMP.z + 2.4], [CAMP.x + 2.6, CAMP.z + 2.6], [LAMP.x - 0.5, LAMP.z + 1.8]], v: 1.5, from: 1, faces: NORTH, holds: 'crate', worn: { body: 'hoodie', legs: 'workPants', feet: 'workBoots', head: 'cap' }, gender: 'male' },
     // (Of every trade, up the street to them.)
-    { path: [[576, 515.2], [CAMP.x + 4.4, CAMP.z + 2.7]], v: 1.9, from: 0.5, holds: 'fireAxe', worn: { body: 'leatherJacket', legs: 'workPants', feet: 'workBoots', head: 'motorHelmet' }, gender: 'male' },
-    { path: [[578, 516.8], [CAMP.x + 5.6, CAMP.z + 3.6]], v: 1.9, from: 0.2, worn: { body: 'tee', legs: 'jeans', feet: 'sneakers', back: 'hikingPack' }, gender: 'female' },
-    { path: [[580, 515.6], [CAMP.x + 6.6, CAMP.z + 2.3]], v: 2, from: 0.4, holds: 'shovel', worn: { body: 'denimJacket', legs: 'workPants', feet: 'hikingBoots', head: 'cap' }, gender: 'male' },
-    { path: [[582, 514.4], [CAMP.x + 7.7, CAMP.z + 3.2]], v: 2, from: 0, holds: 'crate', worn: { body: 'hoodie', legs: 'joggers', feet: 'sneakers' }, gender: 'female' },
+    { path: [[CAMP.x + 18.4, CAMP.z + 2.6], [CAMP.x + 4.4, CAMP.z + 2.7]], v: 1.9, from: 0.5, holds: 'fireAxe', worn: { body: 'leatherJacket', legs: 'workPants', feet: 'workBoots', head: 'motorHelmet' }, gender: 'male' },
+    { path: [[CAMP.x + 20.4, CAMP.z + 4.2], [CAMP.x + 5.6, CAMP.z + 3.6]], v: 1.9, from: 0.2, worn: { body: 'tee', legs: 'jeans', feet: 'sneakers', back: 'hikingPack' }, gender: 'female' },
+    { path: [[CAMP.x + 22.4, CAMP.z + 2.4], [CAMP.x + 6.6, CAMP.z + 2.3]], v: 2, from: 0.4, holds: 'shovel', worn: { body: 'denimJacket', legs: 'workPants', feet: 'hikingBoots', head: 'cap' }, gender: 'male' },
+    { path: [[CAMP.x + 24.4, CAMP.z + 3.3], [CAMP.x + 7.7, CAMP.z + 3.2]], v: 2, from: 0, holds: 'crate', worn: { body: 'hoodie', legs: 'joggers', feet: 'sneakers' }, gender: 'female' },
   ],
   cellar: [
     { path: [[0.25, 1.05]], faces: NORTH, seatH: 0.46, isAtWork: true, worn: { body: 'hoodie', legs: 'jeans', feet: 'sneakers' }, gender: 'female' },
@@ -73,48 +77,52 @@ const PEOPLE: Record<SceneKey, readonly PersonRole[]> = {
     { path: [[-3.1, 2.7]], faces: 2.6, seatH: 0.48, worn: { body: 'hoodie', legs: 'workPants', feet: 'workBoots', head: 'beanie' }, gender: 'male' },
     { path: [[3.2, 2.2], [2.5, 1.6], [2.3, -2.2]], v: 1, from: 2.5, faces: NORTH, holds: 'crate', worn: { body: 'denimJacket', legs: 'jeans', feet: 'sneakers' }, gender: 'female' },
   ],
-  dawn: [{ path: [[551, 515.2], [558.5, 515]], v: 1.3, from: 0, faces: EAST, holds: 'ar15', worn: { body: 'denimJacket', vest: 'stabVest', legs: 'workPants', feet: 'hikingBoots', back: 'hikingPack' }, gender: 'female' }],
+  dawn: [{ path: [[14, -1.8], [26, -1.4]], v: 1.7, from: 0, faces: EAST, holds: 'ar15', worn: { body: 'denimJacket', vest: 'stabVest', legs: 'workPants', feet: 'hikingBoots', back: 'hikingPack' }, gender: 'female' }],
 }
-const RANKS = Array.from({ length: 24 }, (_, n) => ({ row: n % 5, file: Math.floor(n / 5), n }))
-const ROBOTS: Record<SceneKey, readonly RobotRole[]> = {
+/** The middle of the ranks, across the street. */
+const RANKS_Z = -1
+const RANKS = Array.from({ length: 24 }, (_, n) => ({ row: n % 8, file: Math.floor(n / 8), n }))
+export const ROBOTS: Record<SceneKey, readonly RobotRole[]> = {
   hall: [],
   street: [
     // (Out of the doors, and up the street after those who run.)
-    { kind: 'humanoid', path: [[542.4, 506], [543.5, 512], [640, 514]], v: 1.7, from: 0.6 },
-    { kind: 'humanoid', path: [[551.6, 506.4], [553, 512.4], [640, 513]], v: 1.7, from: 0.2 },
-    { kind: 'humanoid', path: [[548, 515.5], [640, 516]], v: 1.7, from: 0 },
-    { kind: 'humanoid', path: [[544.5, 513.6], [640, 514.8]], v: 1.7, from: 0 },
-    { kind: 'riot', path: [[553.5, 516.8], [640, 517.4]], v: 1.65, from: 0 },
-    { kind: 'patrol', path: [[556, 514.6], [640, 513.4]], v: 1.9, from: 0 },
-    { kind: 'hound', path: [[550, 514.2], [640, 515.4]], v: 3.9, from: 0.8, isAfter: true },
-    { kind: 'hound', path: [[546, 516.6], [640, 516.4]], v: 3.7, from: 0.9, isAfter: true },
-    { kind: 'courier', path: [[557.5, 511.2], [640, 511]], v: 1.5, from: 0 },
-    { kind: 'demolisher', path: [[538, 515.6], [640, 515.2]], v: 1.9, from: 0 },
-    { kind: 'humanoid', path: [[571, 511], [574, 514], [640, 514]], v: 1.6, from: 4 },
-    { kind: 'charger', path: [[575, 517.5], [640, 516]], v: 1.5, from: 3 },
+    { kind: 'humanoid', path: [[-45.8, -15.4], [-46.2, -6.9], [60, -6.9]], v: 1.7, from: 0.6 },
+    { kind: 'humanoid', path: [[-42.6, -15.4], [-43.6, -5.6], [60, -5.6]], v: 1.7, from: 0.2 },
+    { kind: 'humanoid', path: [[-42.5, 0.4], [60, 0.4]], v: 1.7, from: 0 },
+    { kind: 'humanoid', path: [[-46, -1.7], [60, -1.7]], v: 1.7, from: 0 },
+    { kind: 'riot', path: [[-37, 1.7], [60, 1.7]], v: 1.65, from: 0 },
+    { kind: 'patrol', path: [[-34.5, -0.6], [-7, -0.6]], v: 1.9, from: 0 },
+    { kind: 'hound', path: [[-40.5, -3], [60, -3]], v: 3.9, from: 0.8, isAfter: true },
+    { kind: 'hound', path: [[-44.5, 4], [60, 4]], v: 3.7, from: 0.9, isAfter: true },
+    { kind: 'courier', path: [[-33, -4.3], [-9, -4.3]], v: 1.5, from: 0 },
+    { kind: 'demolisher', path: [[-52.5, -4.2], [60, -4.2]], v: 1.9, from: 0 },
+    { kind: 'humanoid', path: [[-17, -12.4], [-15.5, -7.9], [-8, -7.9]], v: 1.6, from: 4 },
+    { kind: 'charger', path: [[-15.5, 2.5], [60, 2.5]], v: 1.5, from: 3 },
     // (Those who come out of the side street, once it is dark.)
-    { kind: 'humanoid', path: [[585, 500], [584, 511], [560, 513.4]], v: 1.5, from: 5 },
-    { kind: 'riot', path: [[588, 498], [586.5, 512], [560, 515]], v: 1.5, from: 5 },
-    { kind: 'humanoid', path: [[591, 501], [589, 513], [560, 516.4]], v: 1.5, from: 5.4 },
-    { kind: 'patrol', path: [[586, 494], [585, 512], [560, 514.2]], v: 1.7, from: 5 },
-    { kind: 'demolisher', path: [[594, 515], [560, 515.6]], v: 1.3, from: 6 },
+    { kind: 'humanoid', path: [[-6.3, -18], [-6.2, -2]], v: 1.5, from: 5 },
+    { kind: 'riot', path: [[-3, -21], [-2.4, -1.6]], v: 1.5, from: 5 },
+    { kind: 'humanoid', path: [[0, -17.5], [0.6, -1.4]], v: 1.5, from: 5.4 },
+    { kind: 'patrol', path: [[-1.2, -25], [-0.8, -3.2]], v: 1.7, from: 5 },
+    { kind: 'demolisher', path: [[3.2, -20], [3, -3]], v: 1.3, from: 5 },
   ],
   fire: [],
   cellar: [],
   dawn: RANKS.map(({ row, file, n }): RobotRole => ({
     kind: file === 0 && row === 2 ? 'demolisher' : (['humanoid', 'humanoid', 'riot', 'hound', 'humanoid', 'patrol', 'humanoid', 'courier'] as const)[(n * 5 + file) % 8],
-    path: [[579 + file * 2.4 + (row % 2) * 0.7, 511.6 + row * 1.6], [540, 511.6 + row * 1.6]],
+    path: [[40.2 + file * 2.6 + (row % 2) * 0.7, RANKS_Z + (row - 3.5) * 1.75], [0, RANKS_Z + (row - 3.5) * 1.75]],
     v: RANKS_V,
     level: 3 + ((n * 7) % 16),
     from: RANKS_S + RANKS_OFF_S - SCENES.at(-1)!.from,
     faces: WEST,
   })),
 }
-/** The taxi with no one at its wheel, on its way through the first street (m, m/s; from when, s). */
-const CAR = { look: TAXI, from: 2.4, x: 518, z: 515.2, v: 9 }
+/** The taxi with no one at its wheel, on its way through the first street: from when (s), so fast (m/s), in a lane it has to itself. */
+export const CAR = { look: TAXI, from: 2.4, x: -72.5, z: 6.2, v: 9 }
+/** Where it is `s` into the scene. */
+export const carAt = (s: number) => ({ x: CAR.x + Math.max(0, s - CAR.from) * CAR.v, z: CAR.z })
 
 /** One on their way. */
-class Actor {
+export class Actor {
   private at: number
   private v = 0
   private place: { x: number; z: number }
@@ -124,7 +132,7 @@ class Actor {
   constructor(
     readonly model: PersonModel | RobotModel,
     private role: Role & { isAfter?: boolean; isAtWork?: boolean },
-    private off: { x: number; z: number },
+    private site: Site,
     /** Of a person: their body's own motions. */
     private body: PersonModel['userData']['motion'] | null = null,
   ) {
@@ -156,9 +164,11 @@ class Actor {
     stepOn(this.went as { stride: number; step: number }, Math.hypot(vx, vz) * dt, dt)
     if (isAtWork && this.workS <= 0) this.body?.reload(WORK_S), (this.workS = WORK_S + 0.7)
     this.workS -= dt
-    const [x, z] = [this.off.x + this.place.x, this.off.z + this.place.z]
+    const { x, z } = onLand(this.site, this.place)
+    const { turn } = this.site
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
     this.model.position.set(x, floor(x, z), z)
-    stage.move(this.model, { facing: this.facing, vx, vz, vy: 0, ...this.went, leap: 0, isAfter: isAfter ? 1 : 0 }, dt)
+    stage.move(this.model, { facing: this.facing + turn, vx: vx * cos + vz * sin, vz: vz * cos - vx * sin, vy: 0, ...this.went, leap: 0, isAfter: isAfter ? 1 : 0 }, dt)
   }
   private workS = 0.4
 }
@@ -194,6 +204,8 @@ export class OpeningScene {
   private leavingS: number | null = null
   private clock = 0
   private camp: ReturnType<Stage['setUp']>
+  private campSite = siteOf(SCENES.find((c) => c.key === 'fire')!)
+  private campAt = onLand(this.campSite, CAMP)
   private was: { zoom: number; turn: number }
 
   /** `zoom`: the player's own, for when it is over. */
@@ -204,14 +216,15 @@ export class OpeningScene {
     stage.show(null)
     stage.outlineThing(null)
     this.hall = buildHall()
-    this.camp = stage.setUp(buildCamp(), { x: CAMP.x, y: -100, z: CAMP.z })
+    this.camp = stage.setUp(buildCamp(), { ...this.campAt, y: -100 })
+    this.camp.rotation.y = this.campSite.turn
     for (const m of [stage.setUp(this.hall.machines, SETS_AT.hall), stage.setUp(this.hall.lights, SETS_AT.hall), stage.setUp(buildCellar(), SETS_AT.cellar), this.camp]) this.built.push({ takeDown: () => stage.takeDown(m) })
   }
 
   /** What is seen now, or next, of the land: that is what is to come. */
   get place() {
-    const { x, z } = eyeAt((SCENES.slice(Math.max(0, this.n)).find((c) => !c.set) ?? SCENES.at(-1)!).eyes, 0.5)
-    return { x, z }
+    const scene = SCENES.slice(Math.max(0, this.n)).find((c) => !c.set) ?? SCENES.at(-1)!
+    return onLand(siteOf(scene), eyeAt(scene.eyes, 0.5))
   }
   /** How dark the picture is (0 to 1). */
   get dark() {
@@ -242,16 +255,16 @@ export class OpeningScene {
   /** One more of those in a scene, in the place they begin at; null: all of them are there. */
   private cast(n: number, i: number) {
     const { stage } = this.world
-    const { key, set } = SCENES[n]
-    const off = set ? SETS_AT[set] : { x: 0, z: 0 }
+    const { key } = SCENES[n]
+    const site = siteOf(SCENES[n])
     const person = PEOPLE[key][i]
     if (person) {
       const p = stage.person(`opening-${key}-${i}`, person.worn, { gender: person.gender })
       if (person.holds) stage.hold(p, person.holds)
-      return new Actor(p, person, off, p.userData.motion)
+      return new Actor(p, person, site, p.userData.motion)
     }
     const robot = ROBOTS[key][i - PEOPLE[key].length]
-    return robot ? new Actor(stage.robot(robot.kind, i, robot.level), robot, off) : null
+    return robot ? new Actor(stage.robot(robot.kind, i, robot.level), robot, site) : null
   }
   private castNext() {
     const a = this.n + 1 < SCENES.length && this.cast(this.n + 1, this.coming.length)
@@ -275,8 +288,8 @@ export class OpeningScene {
     for (const { model } of this.actors) model.visible = true
     if (scene.key === 'street') this.car = stage.car(CAR.look)
     stage.setSet(scene.set ? this.lights : null)
-    this.camp.position.y = scene.key === 'fire' ? this.groundAt(CAMP.x, CAMP.z) : -100
-    stage.kindle(scene.key === 'fire' ? [{ x: CAMP.x, y: this.camp.position.y + 0.12, z: CAMP.z, size: 0.62, isColumn: false, flame: 1 }] : [])
+    this.camp.position.y = scene.key === 'fire' ? this.groundAt(this.campAt.x, this.campAt.z) : -100
+    stage.kindle(scene.key === 'fire' ? [{ ...this.campAt, y: this.camp.position.y + 0.12, size: 0.62, isColumn: false, flame: 1 }] : [])
     if (!scene.set) stage.sky.set({ ...FAIR, cloud: scene.cloud, fog: scene.fog, kind: scene.fog ? 'fog' : 'cloudy', wind: [...scene.wind] }, true)
   }
 
@@ -306,9 +319,10 @@ export class OpeningScene {
     const near = Math.round(eye.z / 9) * 9
     this.lights.lamps = [lamp(CORE.x + 2, CORE.z + 3.2, 3, 26, true), lamp(CORE.x - 2.4, CORE.z + 2.6, 1.6, 16, true), ...[-9, 0, 9, 18].map((d) => lamp(d % 2 ? 1 : -1, near + d, 2.4, 30))]
   }
-  private power(key: SceneKey, s: number): Power {
-    if (key === 'street') return s < BLACKOUT_S ? null : { ...OUT_FROM, r: (s - BLACKOUT_S) * BLACKOUT_V, is: 'going' }
-    if (key === 'fire') return { ...LAMP, r: Math.max(0, s - RELIT_S) * RELIT_V, is: 'coming' }
+  private power(scene: Scene, s: number): Power {
+    const { key } = scene
+    if (key === 'street') return s < BLACKOUT_S ? null : { ...onLand(siteOf(scene), OUT_FROM), r: (s - BLACKOUT_S) * BLACKOUT_V, is: 'going' }
+    if (key === 'fire') return { ...onLand(siteOf(scene), LAMP), r: Math.max(0, s - RELIT_S) * RELIT_V, is: 'coming' }
     return null
   }
 
@@ -322,7 +336,7 @@ export class OpeningScene {
     const next = SCENES.slice(sceneAt(this.s) + 1).find((c): c is Exclude<Scene, { set: 'hall' | 'cellar' }> => !c.set)
     const isSetNow = !!SCENES[sceneAt(this.s)].set
     if (next && isSetNow) {
-      const eye = eyeAt(next.eyes, 0)
+      const eye = onItsLand(next, eyeAt(next.eyes, 0))
       if (this.nextShare < 1) this.nextShare = stage.prepareNext({ ...eye, y: this.groundAt(eye.x, eye.z) + CHEST_H, zoom: this.zoomOf(eye) }, next.sun)
       const left = SCENES[sceneAt(this.s)].to - DIP_S - this.s
       if (this.nextShare < 1 && left < 0.8 && this.waitedS < WAIT_MOST_S) (this.waitedS += dt), (this.s += dt * Math.max(0, left / 0.8))
@@ -340,15 +354,15 @@ export class OpeningScene {
     const floor = off ? () => off.y : this.groundAt
     for (const a of this.actors) a.turn(stage, s, dt, floor)
     if (this.car) {
-      const x = CAR.x + Math.max(0, s - CAR.from) * CAR.v
-      stage.putCar(this.car, { x, y: this.groundAt(x, CAR.z), z: CAR.z, facing: EAST, tilt: 0 }, false)
+      const { x, z } = onLand(siteOf(scene), carAt(s))
+      stage.putCar(this.car, { x, y: this.groundAt(x, z), z, facing: EAST + siteOf(scene).turn, tilt: 0 }, { v: s > CAR.from ? CAR.v : 0 }, dt)
       this.car.visible = s > CAR.from
     }
     if (scene.set) this.lightSet(scene.set, s, eye)
-    stage.setPower(this.power(scene.key, s), scene.key === 'street' || scene.key === 'fire')
+    stage.setPower(this.power(scene, s), scene.key === 'street' || scene.key === 'fire')
     for (const m of this.world.moving()) m.visible = false
-    stage.lead(this.zoomOf(eye), eye.turn, eye.raised)
-    const at = { x: (off?.x ?? 0) + eye.x, z: (off?.z ?? 0) + eye.z }
+    const at = onItsLand(scene, eye)
+    stage.lead(this.zoomOf(eye), at.turn, at.raised)
     const sun = scene.set ? { height: -24, azimuth: 0 } : scene.sun
     stage.draw(at.x, (off?.y ?? this.eyeY(at)) + CHEST_H, at.z, scene.set ? 0 : mix(...scene.day, s / (scene.to - scene.from)), sun, dt)
   }

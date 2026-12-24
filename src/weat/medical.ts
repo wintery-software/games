@@ -6,7 +6,7 @@ import type { Points } from './attributes'
 import { type Fee, FEES, feeOf } from './economy'
 import { EFFECT_KINDS, effectOf, type EffectKind, type Effects } from './effectKinds'
 import type { Gender } from './gender'
-import { numbersAt } from './numbers'
+import { numbers } from './numbers'
 import { healthMost } from './stats'
 
 export type Treatment = EffectKind | 'wounds'
@@ -25,15 +25,14 @@ export function billsOf({ effects, health, points }: Patient): Bill[] {
   return bills
 }
 
-/** How long anything but surgery takes (s); and how long each hour of surgery is waited for (min). */
-export const TREATMENT = { treatS: 5, hourMin: 1 }
-/** What is surgery, by what it is for, a gender being the one it gives; and how long it takes in a hospital (h). */
-const SURGERY_H = { fracture: 2, trauma: 3, hemorrhage: 4, nerveDamage: 4, female: 6, male: 9 } satisfies Partial<Record<EffectKind | Gender, number>>
-export type Surgery = keyof typeof SURGERY_H
-export const SURGERIES = Object.keys(SURGERY_H) as Surgery[]
+/** What is surgery, by what it is for, a gender being the one it gives. */
+export const SURGERIES = ['fracture', 'trauma', 'hemorrhage', 'nerveDamage', 'female', 'male'] as const satisfies readonly (EffectKind | Gender)[]
+export type Surgery = (typeof SURGERIES)[number]
 export const isSurgery = (what: unknown): what is Surgery => SURGERIES.includes(what as Surgery)
-numbersAt('treatment', { treatS: [TREATMENT, 'treatS', 1, 60], hourMin: [TREATMENT, 'hourMin', 0.1, 60], ...Object.fromEntries(SURGERIES.map((what) => [what, [SURGERY_H, what, 0.5, 24] as const])) })
-export const hoursOf = (what: Surgery) => SURGERY_H[what]
+const HOURS = [0.5, 24] as const
+/** How long anything but surgery takes (s); how long each hour of surgery is waited for (min); and how many of them each takes in a hospital. */
+export const TREATMENT = numbers('treatment', { treatS: [1, 60], hourMin: [0.1, 60], fracture: HOURS, trauma: HOURS, hemorrhage: HOURS, nerveDamage: HOURS, female: HOURS, male: HOURS })
+export const hoursOf = (what: Surgery) => TREATMENT[what]
 /** How long it is waited for (min). */
 export const waitFor = (what: Surgery) => hoursOf(what) * TREATMENT.hourMin
 const isGiven = (what: Surgery): what is Gender => what === 'female' || what === 'male'

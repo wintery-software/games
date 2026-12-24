@@ -1,22 +1,22 @@
 // The guns' numbers, as edited on Weat's own admin page (components/WeatAdmin.tsx): what may be set of each, and what is
-// put in place of the numbers there are (guns.ts, shops.ts, loot.ts), on the server and on every page alike. (What it costs
+// put in place of the numbers there are (guns.json, as guns.ts, shops.ts and loot.ts have them), on the server and on every page alike. (What it costs
 // is with all other prices: economy.ts.) Only what is
 // not as it was is kept (worker/weatGuns.ts): a gun, or a number, new in the code is there to edit by itself.
 
 import { forgetGear, type GearKind } from './gear'
-import { GUNS, type Gun, type GunKind } from './guns'
+import { GUNS, type Gun, type GunBox, type GunKind, RANGE_CAP } from './guns'
 import { BOXES } from './loot'
 import { LACKS, lackOf } from './shops'
 
-/** `isShare`: kept as a share of 1, and told in hundredths. `isRate`: kept as the seconds between one and the next, and told as how many a minute. `isSwitch`: on (1) or off (0). */
-type Of = { name: string; unit?: string; min: number; max: number; isWhole?: boolean; isShare?: boolean; isRate?: boolean; isSwitch?: boolean }
+/** `isShare`: kept as a share of 1, and told in hundredths. `isRate`: kept as the seconds between one and the next, and told as how many a minute. `isSwitch`: on (1) or off (0). `cap`: the game goes no further, whatever is set. */
+type Of = { name: string; unit?: string; min: number; max: number; isWhole?: boolean; isShare?: boolean; isRate?: boolean; isSwitch?: boolean; cap?: number }
 type GunField = Of & { read: (k: GunKind) => number; write: (k: GunKind, v: number) => void }
 
 /** The guns' own numbers. */
 type Numbers = { [K in keyof Gun]-?: NonNullable<Gun[K]> extends number ? K : never }[keyof Gun]
 const own = (key: Numbers, of: Of): GunField => ({ ...of, read: (k) => (GUNS[k] as Gun)[key] ?? 0, write: (k, v) => void ((GUNS[k] as Gun)[key] = v) })
 /** How often it is among what a kind of box holds, against all else in it. */
-const inBox = (box: 'locker' | 'evidence' | 'equipment' | 'trunk' | 'carTrunk', name: string): GunField => {
+const inBox = (box: GunBox, name: string): GunField => {
   const shares: Partial<Record<GunKind, number>> = BOXES[box].shares as Partial<Record<GearKind, number>>
   return { name: `${name}权重`, min: 0, max: 100, read: (k) => shares[k] ?? 0, write: (k, v) => void (shares[k] = v) }
 }
@@ -38,7 +38,7 @@ export const GUN_FIELD_GROUPS = [
       spreadDeg: own('spreadDeg', { name: '散布', unit: '度', min: 0, max: 45 }),
       airMiss: own('airMiss', { name: '空中未命中率', isShare: true, unit: '%', min: 0, max: 1 }),
       range: own('range', { name: '机械瞄具射程', unit: '米', min: 1, max: 5000 }),
-      rangeMost: own('rangeMost', { name: '最大射程', unit: '米', min: 1, max: 5000 }),
+      rangeMost: own('rangeMost', { name: '最大射程', unit: '米', min: 1, max: 5000, cap: RANGE_CAP }),
     },
   },
   {

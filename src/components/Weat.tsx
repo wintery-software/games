@@ -6,7 +6,7 @@ import { cn } from 'cn'
 import { Icon, SquareIcons } from '@/components/Icon'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
-import { FloatingWindows, isEscapeLeft, useDock, useOfWindows, useWindows } from '@/components/FloatingWindow'
+import { FloatingWindows, isEscapeLeft, useDock, useOfWindows, useWindows, WindowAside } from '@/components/FloatingWindow'
 import { besideWindows, type Box } from '@/components/windowPlace'
 import GameBase from '@/components/GameBase'
 import {
@@ -46,6 +46,7 @@ import { Opening } from '@/components/WeatOpening'
 import { WeatPutOut } from '@/components/WeatPutOut'
 import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
+import { WeatBust } from '@/components/WeatBust'
 import { Coins } from '@/components/WeatCoins'
 import { Menu, type MenuEntry } from '@/components/WeatMenu'
 import { Details, HealthText, StaminaText } from '@/components/WeatDetails'
@@ -91,7 +92,7 @@ import { OPENING_KEY } from '@/weat/opening'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { breakOff, fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setRows, setVolume, slowSounds } from '@/weat/sound'
+import { breakOff, fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setLevels, setRows, setVolume, slowSounds, type Muttered } from '@/weat/sound'
 import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
@@ -218,6 +219,7 @@ function Game() {
   const [settings] = useSettings()
   const volume = settings.effects ? settings.effectsVolume : 0
   useEffect(() => setVolume(volume), [volume])
+  useEffect(() => setLevels(settings.soundVolumes), [settings.soundVolumes])
   const box = useRef<HTMLDivElement>(null)
   const clear = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -271,8 +273,17 @@ function Game() {
   const [used, setUsed] = useState<Fixture | null>(null)
   const { near } = shown
   const panelOf = (thing: Fixture | null) => (thing?.does ? PANELS[thing.does] : undefined)
+  // (A fridge or a cupboard is heard to open, and to shut again.)
+  useEffect(() => {
+    if (!used || !play) return
+    play.heardStore(used, true)
+    return () => play.heardStore(used, false)
+  }, [used, play])
   const [beside, usedPanel] = [panelOf(near), panelOf(used)]
   const isUsing = usedPanel?.is === 'dialog'
+  /** Whoever serves them there, from its opening to its close; and who is told what they say. */
+  const server = useMemo(() => (isUsing && used ? (play?.servedBy(used) ?? null) : null), [play, used, isUsing])
+  const heard = useRef<((who: string, how: Muttered) => void) | null>(null)
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
@@ -326,21 +337,20 @@ function Game() {
         said: (text) => notify(text),
         chat: hearChat,
         ear: hearFrom,
-        sound: (...heard) => {
-          if (settingsNow().effects) playSound(...heard)
-        },
+        sound: playSound,
         breakOff,
         mutter: (who, how) => {
-          if (settingsNow().effects) mutter(who, how)
+          heard.current?.(who, how)
+          mutter(who, how)
         },
         hush: hushMutter,
         acoustics: setAcoustics,
-        around: (a) => setAround(settingsNow().effects ? a : SILENT),
+        around: setAround,
         say: (words) => {
           if (settingsNow().effects) say(words)
         },
-        cars: (now) => setCars(settingsNow().effects ? now : []),
-        rows: (now) => setRows(settingsNow().effects ? now : []),
+        cars: setCars,
+        rows: setRows,
         using: setUsed,
         moved: (isDark, { inMs = 0, isBack = false } = {}) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
@@ -435,7 +445,7 @@ function Game() {
   useEffect(() => {
     const pressed = ({ target }: MouseEvent) => {
       const on = target instanceof Element && target.closest(PRESSED_KINDS)
-      if (on && !on.closest('[data-held], [aria-disabled="true"], [data-disabled]') && settingsNow().effects) playSound('press', null)
+      if (on && !on.closest('[data-held], [aria-disabled="true"], [data-disabled]')) playSound('press', null)
     }
     document.addEventListener('click', pressed, true)
     return () => document.removeEventListener('click', pressed, true)
@@ -885,6 +895,7 @@ function Game() {
       }}
       footAlign={isTight ? 'under' : 'end'}
       isFootHidden={isAway}
+      isStatusHidden={isOpening}
       settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting }) : []}
       // (There on a test server only: WeatAdmin.tsx.)
       deeds={[
@@ -1107,7 +1118,11 @@ function Game() {
       </GlassDialog>
 
       <GlassDialog data-window="thing" open={isUsing} onOpenChange={(on) => !on && setUsed(null)}>
-        {isUsing && play && <usedPanel.View key={used!.id} {...propsOf(used!)} />}
+        {isUsing && play && (
+          <WindowAside value={server && <WeatBust key={server.id} {...{ play, server, hears: heard }} thing={used!} />}>
+            <usedPanel.View key={used!.id} {...propsOf(used!)} />
+          </WindowAside>
+        )}
       </GlassDialog>
       <ClaimDialog
         place={shown.claims}

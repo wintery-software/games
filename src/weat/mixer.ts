@@ -51,18 +51,19 @@ type Told = Place & { at: number; who: string }
 /** What has just been heard of each kind, to tell whether one is heard twice. `who`: whose it is, where that is known: then it is one by that. */
 export class Lately {
   private all = new Map<string, Told[]>()
-  /** Whether this one is new; and then it is kept. */
+  /** Whether this one is new; and then it is kept. (`at`: when it is heard, which one told later may be before.) */
   isNew(name: string, one: Told, apartMs = APART_MS) {
     const of = (this.all.get(name) ?? []).filter((o) => one.at - o.at < apartMs)
+    const near = of.filter((o) => o.at - one.at < apartMs)
     const isSame = (o: Told) => (one.who || o.who ? o.who === one.who : farOf(o, one) < APART_R)
-    const is = of.length < ALIKE_MOST && !of.some(isSame)
+    const is = near.length < ALIKE_MOST && !near.some(isSame)
     if (is) of.push(one)
     this.all.set(name, of)
     return is
   }
 }
 
-/** Heard now, how loud (as it comes to the ear), and how much it matters. */
+/** Heard now, how loud (as it comes to the ear, and as what of it is still to come is), and how much it matters. */
 export type Weighed = { loud: number; rank: number }
 /** Which gives way, where one more would be too many: the one that is missed least; null: the new one itself. */
 export function leastOf<V extends Weighed>(all: Iterable<V>, one: Weighed): V | null {

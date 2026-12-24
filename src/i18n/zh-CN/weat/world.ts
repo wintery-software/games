@@ -78,6 +78,8 @@ export default {
   menu: { resume: '返回游戏', keys: '按键说明', unstick: '脱离卡死', endLife: '自杀', endLifeAsk: '确认自杀？', endLifeText: '将失去随身携带的全部道具、衣物和金币' },
   /** The whole map, and what turns it. */
   camera: { north: '面向正北', forward: '面向前方', free: '自由视角' },
+  /** The kinds of sound, each with a volume of its own. */
+  soundKind: { guns: '枪械', people: '人物', machines: '机器', cars: '车辆', surroundings: '环境', talk: '对话', page: '界面' },
   map: { controls: '地图控制', turnLeft: '向左旋转', turnRight: '向右旋转', north: '转回正北', me: '我的位置', larger: '放大', smaller: '缩小', move: '移动窗口' },
   /** For one who does not let the page know where they are. */
   /** The account plays on another device or page now: what this one says. */
