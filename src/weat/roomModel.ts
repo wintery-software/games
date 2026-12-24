@@ -7,7 +7,7 @@ import type { MirrorPlan } from './mirror'
 import { Builder } from './model'
 import type { Frame } from './gateModel'
 import { roomGate } from './passage'
-import { FLOOR_Y, type Fixture, originOf, type RoomPlan, type Side } from './rooms'
+import { FLOOR_Y, type Fixture, originOf, partsOf, type RoomPlan, type Side } from './rooms'
 import { TURN } from './spots'
 import { HOME_LOOK } from './rooms/homeModel'
 import { SHOP_LOOKS } from './rooms/shopsModel'
@@ -54,7 +54,7 @@ const HALL_D = 1.1
 const MAT = '#4b5563'
 
 /** A room's parts: what is always seen, and each outer wall, seen only from inside. */
-export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][]; mirrors: MirrorPlan[]; baths: BathPlace[]; /** What its door hangs in. */ door: Frame; /** Of what there is something to do with, by its id: which points of `inside` are its own, from one to before another; and of a wall, where a part of it hangs there. */ things: Map<string, { own: Points; hung?: { side: Side; own: Points } }> }
+export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][]; mirrors: MirrorPlan[]; baths: BathPlace[]; /** What its door hangs in. */ door: Frame; /** Of what there is something to do with, by its id: which points of `inside` are its own, from one to before another; and of a wall, where a part of it hangs there. */ things: Map<string, { own: Points; /** And of each of its pieces. */ parts: readonly Points[]; hung?: { side: Side; own: Points } }> }
 type Points = readonly [from: number, to: number]
 
 export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
@@ -87,9 +87,13 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
     for (const f of plan.fixtures) {
       if (f.does === 'leave') continue
       const isAcross = f.faces === 'east' || f.faces === 'west'
-      const from = inside.count
-      inside.in(f.x + f.w / 2, 0, f.z + f.d / 2, TURN[f.faces], () => look.fixture(inside, f, isAcross ? f.d : f.w, isAcross ? f.w : f.d))
-      if (f.does) things.set(f.id, { own: [from, inside.count] })
+      const parts = partsOf(f).map((p): Points => {
+        const from = inside.count
+        const isTurned = p.faces === 'east' || p.faces === 'west'
+        inside.in(p.x + p.w / 2, 0, p.z + p.d / 2, TURN[p.faces], () => look.fixture(inside, p, isTurned ? p.d : p.w, isTurned ? p.w : p.d))
+        return [from, inside.count]
+      })
+      if (f.does) things.set(f.id, { own: [parts[0][0], inside.count], parts })
       if (f.does === 'bathe') baths.push({ id: f.id, x: ox + f.x + f.w / 2, y: FLOOR_Y, z: oz + f.z + f.d / 2, turn: TURN[f.faces], w: isAcross ? f.d : f.w, d: isAcross ? f.w : f.d })
     }
     look.more?.(inside, plan)

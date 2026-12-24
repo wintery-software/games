@@ -17,7 +17,7 @@ type Remedy = { name: string; kg: number; health: number; stamina: number; takes
 export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number }
 /** `isSwallowed`: taken by mouth, not put on. */
 export type Medicine = Remedy & { is: 'medicine'; isSwallowed?: boolean }
-/** What weapons are made better with: taken out of others at the workbench. */
+/** What weapons are made better with: taken out of others at the workbench, as good as those were. */
 export type Material = { is: 'material'; name: string; kg: number; stack: number }
 export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing | Material
 
@@ -71,8 +71,8 @@ export type GearKind = keyof typeof GEAR
 export const gearOf = (kind: GearKind): Gear => GEAR[kind]
 export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
-/** Weapons, guns and food are of one quality or another (quality.ts); water is water. */
-export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food'].includes(gearOf(kind).is) && kind !== 'water'
+/** Weapons, guns, food and parts are of one quality or another (quality.ts); water is water. */
+export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food', 'material'].includes(gearOf(kind).is) && kind !== 'water'
 const gradedAll = new Map<string, Gear>()
 let affixedAll = new WeakMap<readonly Affix[], Gear>()
 /** What a thing is of itself has been edited (gunEdits.ts): what it comes to is made anew. */
@@ -221,7 +221,12 @@ export function takeOne(pack: Pack, at: number) {
   if (s && --s.n < 1) pack[at] = null
 }
 
-export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? gearIn(s).kg * s.n : 0), 0)
+/** What one place of the pack weighs, a gun with the rounds that are in it. */
+export function stackKg(s: Stack) {
+  const gear = gearIn(s)
+  return gear.kg * s.n + (gear.is === 'gun' ? AMMO[gear.ammo].kg * (s.loaded ?? 0) : 0)
+}
+export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? stackKg(s) : 0), 0)
 /** So much (kg) is carried with ease, of oneself. */
 export const LIGHT_KG = 10
 

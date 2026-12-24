@@ -27,6 +27,7 @@ export function graded(gear: Gear, q: Quality): Gear {
   // (A name that begins with a figure stands apart from the word before it.)
   const name = `${qualityWord(gear.is, q)}${/^[\x21-\x7e]/.test(gear.name) ? ' ' : ''}${gear.name}`
   if (gear.is === 'weapon' || gear.is === 'gun') return { ...gear, name, damage: Math.round(gear.damage * DAMAGE[q]), hits: Math.round(gear.hits * LASTS[q]) }
+  if (gear.is === 'material') return { ...gear, name }
   if (gear.is !== 'food') return gear
   const more = (v: number) => Math.round(v * NOURISHES[q])
   const gives = gear.gives && Object.fromEntries((Object.entries(gear.gives) as [EffectKind, number][]).map(([k, s]) => [k, effectOf(k).isGood ? more(s) : s]))

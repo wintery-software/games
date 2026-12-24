@@ -11,6 +11,7 @@ import { AXLE, BODIES, CAR_L, CAR_W, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOf
 import { ON_CARS, ON_PLAYERS } from './guns'
 import { isInside, type Grid } from './grid'
 import type { Weapon } from './gear'
+import type { Gender } from './gender'
 import type { Zombie } from './horde'
 import LANES from './lanes.json'
 import type { News } from './net'
@@ -675,8 +676,8 @@ export class Traffic {
   }
   private others = (c: Car) => [...this.all.values()].filter((o) => o !== c)
   /** A player takes its wheel. */
-  take(c: Car, by: string) {
-    Object.assign(c.harm, { driver: 'player', who: by })
+  take(c: Car, by: string, gender?: Gender) {
+    Object.assign(c.harm, { driver: 'player', who: by, gender })
     // (Its way is theirs now.)
     Object.assign(c, { way: [], v: 0, struckAt: -Infinity, budget: BUDGET_MAX, toldAt: this.time, fright: null, honksLeft: 0, stuckS: 0, side: 0, sideTo: 0, sideV: 0 })
     this.harmed.set(c, { x: c.x, y: c.y + 0.8, z: c.z })
@@ -684,6 +685,7 @@ export class Traffic {
   leave(c: Car) {
     c.harm.driver = 'out'
     delete c.harm.who
+    delete c.harm.gender
     this.harmed.set(c, { x: c.x, y: c.y + 0.8, z: c.z })
   }
   /** Where a player says the car they drive is; whether it can be. */
