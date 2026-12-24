@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, DashboardSquare01Icon, FavouriteIcon, FlashIcon, PunchIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, DashboardSquare01Icon, FavouriteIcon, FlashIcon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -36,7 +36,9 @@ import WeatDev from '@/components/WeatDev'
 import { Navigator } from '@/components/WeatNavigation'
 import { Fell } from '@/components/WeatFell'
 import { Key } from '@/components/WeatKey'
+import { GenderDialog } from '@/components/WeatGender'
 import { RefusedDialog } from '@/components/WeatRefused'
+import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
 import { Menu, type MenuEntry } from '@/components/WeatMenu'
@@ -50,6 +52,7 @@ import { MateDialog, PlayerDialog } from '@/components/WeatPlayer'
 import { Online, TeamPlates } from '@/components/WeatTeam'
 import { ErrandNow } from '@/components/WeatErrand'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
+import { TakesTime } from '@/components/WeatSites'
 import { Readings, weatSettings } from '@/components/WeatSettings'
 import { WeatherNow } from '@/components/WeatWeather'
 import { holdPreload } from '@/components/preload'
@@ -61,6 +64,7 @@ import { refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { gunAt, namePartsOf } from '@/weat/gear'
+import { SURGERY_S } from '@/weat/medical'
 import { healthMost } from '@/weat/stats'
 import { levelOf } from '@/weat/attributes'
 import { FIRST_AREA } from '@/weat/grid'
@@ -68,11 +72,11 @@ import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
-import { type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
+import { type Fallen, NOT_PLAYED, NOTHING, type Opened, PAPER_PIN, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, GROUND, LABEL, VALUE } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import { shadowsOf } from '@/weat/stage'
@@ -167,7 +171,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, leads: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
+  const [shown, setShown] = useState<Shown>({ isNew: false, paper: null, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, surgery: null, near: null, menu: null, drives: null, leads: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
   const [slots, setSlots] = useState(() => readHotbar(localStorage.getItem(HOTBAR_KEY)))
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -214,8 +218,10 @@ function Game() {
   const loaded = useRef<HTMLDivElement>(null)
   /** Told that they come in downtown, for they will not tell where they are. */
   const [isRefused, setIsRefused] = useState(false)
+  /** Before they are in the world for the first time; and, new here, before they are asked where they are. */
+  const isChoosing = shown.isReady && !shown.own.gender
   const isAway = isFalling || !!ride
-  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isBaseCovering || (isMateOpen && !!mate) || !!code || isRefused
+  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isBaseCovering || (isMateOpen && !!mate) || !!code || isChoosing || isRefused
 
   useEffect(() => {
     const made = new Play(
@@ -231,9 +237,10 @@ function Game() {
         },
         said: (text) => notify(text),
         chat: hearChat,
-        sound: (name, far, k) => {
-          if (settingsNow().effects) playSound(name, far, k)
+        sound: (name, far, k, zone) => {
+          if (settingsNow().effects) playSound(name, far, k, zone)
         },
+        acoustics: setAcoustics,
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
         say: (words) => {
           if (settingsNow().effects) say(words)
@@ -302,6 +309,7 @@ function Game() {
       release()
       setAround(SILENT)
       playEngines([])
+      setAcoustics(null)
       hush()
       slowSounds(false)
       made.end()
@@ -349,11 +357,11 @@ function Game() {
     play!.arrive(spot)
   }, [play])
   useEffect(() => {
-    if (!play || !shown.isReady || !(shown.isNew || isAsking())) return
+    if (!play || !shown.isReady || isChoosing || !(shown.isNew || isAsking())) return
     setAsking(true)
     play.hold(ASK_MOST_MS)
     void ask()
-  }, [play, ask, shown.isReady, shown.isNew])
+  }, [play, ask, shown.isReady, shown.isNew, isChoosing])
 
   // In the world, the page is not left by a key pressed by accident.
   useEffect(() => (isLoading ? undefined : keepPage()), [isLoading])
@@ -683,9 +691,19 @@ function Game() {
       />
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
+      {play && shown.surgery && (
+        <AtThing play={play} thing={shown.surgery.thing}>
+          <TakesTime name="手术" icon={HospitalBed01Icon} s={SURGERY_S} from={shown.surgery.from} />
+        </AtThing>
+      )}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
         <AtThing key={near!.id} play={play} thing={near!.id}>
           <panel.View {...panelProps} />
+        </AtThing>
+      )}
+      {play && shown.paper && !isAway && (
+        <AtThing play={play} thing={PAPER_PIN}>
+          <PaperCard paper={shown.paper} />
         </AtThing>
       )}
       {pad.sidewaysStick && sideways && (
@@ -800,6 +818,17 @@ function Game() {
         onClose={() => setShown((was) => ({ ...was, claims: null }))}
       />
 
+      {play && (
+        <GenderDialog
+          open={isChoosing}
+          play={play}
+          onChoose={(gender) => {
+            // (Held at once: with the word of it back from the server they would be in the world.)
+            if (shown.isNew || isAsking()) play.hold(ASK_MOST_MS)
+            play.chooseGender(gender)
+          }}
+        />
+      )}
       <RefusedDialog
         open={isRefused}
         onAllowed={ask}

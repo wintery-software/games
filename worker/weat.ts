@@ -17,6 +17,7 @@ import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
 import { isLand } from '../src/weat/grid'
 import { type Gift, giveTo } from '../src/weat/gifts'
+import type { LuckSet } from '../src/weat/luck'
 import type { ToWorld } from '../src/weat/net'
 import { renewAffixes } from '../src/weat/oldAffixes'
 import { Sandbox } from '../src/weat/sandbox'
@@ -123,6 +124,17 @@ export class WeatArea extends DurableObject<Env> {
     send(server, this.world.hello(player))
     this.begin()
     return new Response(null, { status: 101, webSocket: client })
+  }
+
+  /** The luck there is, and as an admin sets it (weatLuck.ts); null: it goes by itself. */
+  async luck() {
+    return { set: this.world.luckSet, now: this.world.luck }
+  }
+  async setLuck(set: LuckSet) {
+    if (set === null) await this.ctx.storage.delete('luck')
+    else await this.ctx.storage.put('luck', set)
+    this.world.luckSet = set
+    return this.luck()
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {

@@ -6,6 +6,7 @@
 // None pays for what is bought: goods asked for bring in less than any shop takes for them. And one player takes no
 // more than ERRANDS_MOST in each half hour, at all the boards together: what a player can earn so is bounded.
 
+import { nameOf as brandOf } from './brands'
 import { gearOf, isSpoiled, type GearKind, type Pack } from './gear'
 import { hash } from './land'
 import type { Place } from './rooms'
@@ -19,18 +20,18 @@ export type Spot = At & { name: string; r: number }
 
 /** By its name, as the map or everyone knows it. (Its middle may be in a building: the mark comes to the nearest ground.) */
 export const SPOTS = {
-  mcdonalds: { name: 'McDonald’s', x: 302, z: 524, r: 40 },
+  mcdonalds: { name: brandOf("McDonald's"), x: 302, z: 524, r: 40 },
   caltrain: { name: 'Santa Clara Caltrain Station', x: 542.5, z: 848.5, r: 40 },
-  bank: { name: 'Bank of America', x: 598.5, z: 984, r: 40 },
-  att: { name: 'AT&T', x: 81, z: 456, r: 40 },
-  costco: { name: 'Costco', x: 160, z: 588, r: 45 },
-  lexus: { name: 'Lexus of Stevens Creek', x: 215, z: 246, r: 45 },
+  bank: { name: brandOf('Bank of America'), x: 598.5, z: 984, r: 40 },
+  att: { name: brandOf('AT&T'), x: 81, z: 456, r: 40 },
+  costco: { name: brandOf('Costco'), x: 160, z: 588, r: 45 },
+  lexus: { name: brandOf('Lexus of Stevens Creek'), x: 215, z: 246, r: 45 },
   police: { name: 'Santa Clara Police Department', x: 323, z: 948, r: 50 },
   postOffice: { name: 'Saint James Park Post Office', x: 4741, z: 163, r: 40 },
-  pedro: { name: 'San Pedro Square Market', x: 4694, z: 440, r: 45 },
+  pedro: { name: brandOf('San Pedro Square Market'), x: 4694, z: 440, r: 45 },
   cityHall: { name: 'San José City Hall', x: 5202, z: -92, r: 45 },
   cathedral: { name: 'Cathedral Basilica of Saint Joseph', x: 5104, z: 488, r: 45 },
-  deAnza: { name: 'Hotel De Anza', x: 4740, z: 672, r: 40 },
+  deAnza: { name: brandOf('Hotel De Anza'), x: 4740, z: 672, r: 40 },
   plaza: { name: 'Plaza de San José', x: 5292, z: 588, r: 45 },
 } satisfies Record<string, Spot>
 export type SpotId = keyof typeof SPOTS

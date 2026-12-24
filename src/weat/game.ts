@@ -8,6 +8,7 @@
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { EFFECT_KINDS, effectOf, give, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans } from './effectKinds'
 import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type Pack, type Stack } from './gear'
+import { isGender, otherGender, type Gender } from './gender'
 import { freePoints, isAttribute, levelOf, POINTS_MAX, resetCost, XP_MAX, xpAt, type Points } from './attributes'
 import { groundOf } from './fine'
 import { CHUNK, chunkOf, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, isLand, packChunk, SQUARES, toText, unpackChunk } from './grid'
@@ -20,8 +21,13 @@ import { setGunEdits, type GunEdits } from './gunEdits'
 import { BURST, ON_PLAYERS, type Gun, type GunKind } from './guns'
 import { powerBounds } from './affixes'
 import { type Gift, giveTo } from './gifts'
+import { isLuckSet, luckAt, type LuckSet } from './luck'
 import { renewAffixes } from './oldAffixes'
 import { Folk, packOf, type One } from './folk'
+import { laneAt, Papers, RANGE_M, RISE_MOST } from './range'
+import { sightIn, type Sight } from './sight'
+import { Staff } from './staff'
+import { SwingDoors } from './swing'
 import { type CodexEntry, meet, metBy } from './codex'
 import { afterKill, afterWay, wayBack } from './errandActs'
 import type { Errand, ErrandsTaken } from './errands'
@@ -31,6 +37,7 @@ import { SEAT } from './carHarm'
 import { burnt, DRIVE_V, FILL_S, FILL_V, isAtPumps } from './driving'
 import { Horde, isZombieKind, type Prey, type Zombie } from './horde'
 import { GUARDS_MOST, Indoors, type InRoom, type KeptIn, type Passing } from './indoors'
+import { SURGERY_COINS, SURGERY_S } from './medical'
 import { SITE_ACTS } from './siteActs'
 import { Traffic, type Car } from './traffic'
 import type { Land } from './land'
@@ -38,8 +45,10 @@ import { LIES_MS } from './lying'
 import { solidsOf } from './solids'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Work } from './work'
-import type { CarAim, Cause, DevAsk, Drop, HeldKind, Life, Mate, Moves, News, Own, PlayerInfo, Profile, TabletInfo, FromWorld, ToWorld, Uses } from './net'
-import { isQuality } from './quality'
+import type { CarAim, Cause, DevAsk, Drop, HeldKind, Life, Mate, Moves, News, Own, PlayerInfo, Profile, RestsOn, TabletInfo, FromWorld, ToWorld, Uses } from './net'
+import { isQuality, QUALITIES } from './quality'
+import { roomZoneAt, type RoomPlan } from './rooms'
+import { planOf } from './rooms/all'
 import { canReach } from './reach'
 import { reachableNear, riseNear } from './rising'
 import type { Turn } from './sandbox'
@@ -49,7 +58,7 @@ import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, typ
 import { survivorsLand } from './shut'
 import { addStamina, canRun, type Gait, isRested, rested, resumed, sitOn, sleepOn, spend, type Stamina, strain } from './stamina'
 import { effort, guard, healthMost, loadOf, melee, might, reloading, rest, stepEffort, strayNow, swinging } from './stats'
-import { wayToCar } from './shot'
+import { MUZZLE_H, wayToCar } from './shot'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { type Team, Teams } from './teams'
@@ -192,7 +201,7 @@ const LOADED_MAY: ReadonlySet<ToWorld['t']> = new Set(['act', 'aim', 'move', 'us
 /** Whose the first code stones are. */
 export const NOBODY = { id: 'nobody', name: '无名氏' }
 
-export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; spans?: Spans; powers?: Powers; stamina: Stamina; worn: Worn; /** Where they last fell, until they have been back; in a room, where one comes out of it. */ fellAt?: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark?: { x: number; z: number } | null; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand?: Errand | null; errandsTaken?: ErrandsTaken; /** What they have moved in a half hour (work.ts), and whether they have a crate in their hands (not kept). */ work?: Work; isLoaded?: boolean; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** What they keep there; none: nothing yet. */ store?: HomeKept; /** What they have met (codex.ts); none: nothing yet. */ codex?: CodexEntry[]; /** Their experience, and the points on their attributes (attributes.ts); none: nothing yet. */ xp?: number; points?: Points; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
+export type Player = { id: string; name: string; /** Chosen before they are first in the world (gender.ts); none: not yet. */ gender?: Gender; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; spans?: Spans; powers?: Powers; stamina: Stamina; worn: Worn; /** Where they last fell, until they have been back; in a room, where one comes out of it. */ fellAt?: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark?: { x: number; z: number } | null; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand?: Errand | null; errandsTaken?: ErrandsTaken; /** What they have moved in a half hour (work.ts), and whether they have a crate in their hands (not kept). */ work?: Work; isLoaded?: boolean; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** What they keep there; none: nothing yet. */ store?: HomeKept; /** How good their workbench there is (forge.ts); none: as it came. */ bench?: number; /** What they have met (codex.ts); none: nothing yet. */ codex?: CodexEntry[]; /** Their experience, and the points on their attributes (attributes.ts); none: nothing yet. */ xp?: number; points?: Points; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
 export type Here = Player & { inside: InRoom | null; codex: CodexEntry[]; xp: number; points: Points } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; /** What they fire takes no round, and filling a gun neither rounds nor time. */ hasEndlessRounds: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Their page is still loading: no one meets them until it says they are here. */ isComing: boolean; /** They ride a lift, until then at the latest: no one meets them before they are out of it. */ rideUntil: number; /** On their way through a door (indoors.ts); and how many times more nothing harms them on such a way, as it was then. */ passing: Passing | null; guards: { n: number; at: number }; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; stack: Stack; at: number } | null; usedAt: number; sparedUntil: number; /** Knocked off their feet, until then; and the car they are dragged under. */ flooredUntil: number; under: number | null; /** What of their stamina they were last told. */ toldStamina: number; /** The car whose driver they have a gun on. */ aimsAt: number | null; /** The car they drive. */ drives: number | null; isFolk: boolean }
 /** What someone is eating or putting to use, from where in their pack; begun, and done (s). */
@@ -248,7 +257,7 @@ export class World {
   /** Who is eating or putting something to use. */
   private uses = new Map<string, Use>()
   /** Who sleeps or sits, and for how long by now (s). */
-  private resting = new Map<string, { how: Rest; s: number }>()
+  private resting = new Map<string, RestsOn & { s: number }>()
   sheep: Sheep[] = []
   tablets = new Map<string, Live>()
   readonly land: Land
@@ -256,6 +265,10 @@ export class World {
   readonly indoors: Indoors
   readonly traffic: Traffic
   readonly folk: Folk
+  readonly staff: Staff
+  /** The doors that swing in the rooms someone is in, and the papers of their ranges, by where each room lies. */
+  private swings = new Map<number, SwingDoors>()
+  private papers = new Papers()
   readonly teams: Teams
   readonly zones: ZoneRises
   /** Whose team has changed since the last time: their mates are told anew how they are. */
@@ -292,6 +305,12 @@ export class World {
   private boltAt = 0
   private ids = 1
 
+  /** As an admin has set it (`luck` of what is kept); null: it goes by itself. */
+  luckSet: LuckSet
+  get luck() {
+    return luckAt(this.now(), this.luckSet)
+  }
+
   constructor(
     private runner: Runner,
     made: Land,
@@ -303,6 +322,7 @@ export class World {
     was?: (c: number) => Uint16Array,
     readonly rules: Rules = RULES,
   ) {
+    this.luckSet = isLuckSet(kept?.luck) ? kept.luck : null
     const land = (this.land = rules.isBuildable ? made : survivorsLand(made))
     for (const [key, value] of Object.entries(kept ?? {})) if (/^(room|drop):/.test(key)) renewAffixes(value)
     this.horde = new Horde({
@@ -312,7 +332,7 @@ export class World {
       levelIn: this.levelIn,
       prey: () => this.everyone().filter((p) => !this.indoors.planFor(p)?.isSafe).map(this.preyOf),
       // (Not where it is safe, nor just up again; nor one's own team.)
-      foes: (by) => this.everyone().filter((p) => p.id !== by && !this.teams.isMate(by, p.id) && p.drives === null && !isProof(p.effects) && !isGuarded(p) && !this.indoors.planFor(p)?.isSafe),
+      foes: (by) => this.foesIn(by) ?? this.everyone().filter((p) => p.id !== by && !this.teams.isMate(by, p.id) && p.drives === null && !isProof(p.effects) && !isGuarded(p) && !this.indoors.planFor(p)?.isSafe),
       strike: (id, by, damage, push) => this.struck(this.someone(id)!, this.someone(by)!, damage, push),
       car: (from, x, z, rise, range) => this.traffic.inWay(from, x, z, rise, range),
       // (What they wear takes off some of it.)
@@ -351,6 +371,18 @@ export class World {
       reload: (p) => this.reload(p),
       gone: (p) => this.news.push({ t: 'went', id: p.id }),
     })
+    this.staff = new Staff({
+      grid: () => this.grid,
+      sight: this.sightOf,
+      rnd,
+      now: this.now,
+      players: () => this.standing().filter((p) => p.inside),
+      planOf,
+      make: (id, at, inside, own) => this.newFolk(id, '店员', at, { ...own, coins: 0, inside: { ...inside, out: at } }),
+      shoot: (p, facing) => this.shoot(p, facing),
+      reload: (p) => this.reload(p),
+      tell: (news) => this.news.push(news),
+    })
     this.indoors = new Indoors(land, {
       grid: () => this.grid,
       horde: () => this.horde,
@@ -360,6 +392,7 @@ export class World {
       time: () => this.time,
       now: this.now,
       rnd,
+      luck: () => this.luck,
       tell: (news) => this.news.push(news),
       place: (p, at, inside) => this.placeAt(p, at, inside),
       no: (p, text) => this.no(p, text),
@@ -374,6 +407,14 @@ export class World {
       },
       rest: (p, fixture, how) => this.settleIn(p, fixture, how),
       keep: (place) => this.dirty.add(`room:${place}`),
+      refuses: (p) => this.staff.refuses(p),
+      papersIn: this.papers.infoOf,
+      paper: (p, to) => {
+        const { slot } = p.inside!
+        const lane = laneAt(slot, p)
+        this.news.push({ t: 'papers', slot, papers: [this.papers.set(slot, lane, { ...this.papers.of(slot, lane), ...to })] })
+      },
+      left: (slot) => (this.swings.delete(slot), this.papers.forget(slot)),
     })
     this.zones = new ZoneRises((kept?.zones ?? {}) as ZonesKept, { now, keep: () => this.dirty.add('zones'), tell: (rises) => this.news.push({ t: 'rises', rises }) })
     this.teams = new Teams(Object.entries(kept ?? {}).flatMap(([key, value]) => (key.startsWith('team:') ? [value as Team] : [])), {
@@ -487,7 +528,7 @@ export class World {
   playerKept(p: Here): Player {
     const inRoom = this.indoors.keptOf(p)
     const { x, y, z } = inRoom ? p.inside!.out : p
-    return { id: p.id, name: p.name, x, y, z, facing: p.facing, flat: p.flat, store: p.store, codex: p.codex, xp: p.xp, points: p.points, inRoom, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs, life: p.life, pack: p.pack, hand: p.hand, coins: p.coins, effects: withoutProof(p.effects), spans: p.spans, powers: p.powers, stamina: p.stamina, worn: p.worn, fellAt: p.fellAt, mark: p.mark, errand: p.errand, errandsTaken: p.errandsTaken, work: p.work, land: this.land.id }
+    return { id: p.id, name: p.name, gender: p.gender, x, y, z, facing: p.facing, flat: p.flat, store: p.store, bench: p.bench, codex: p.codex, xp: p.xp, points: p.points, inRoom, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs, life: p.life, pack: p.pack, hand: p.hand, coins: p.coins, effects: withoutProof(p.effects), spans: p.spans, powers: p.powers, stamina: p.stamina, worn: p.worn, fellAt: p.fellAt, mark: p.mark, errand: p.errand, errandsTaken: p.errandsTaken, work: p.work, land: this.land.id }
   }
 
   private revive(tablet: Tablet) {
@@ -522,7 +563,7 @@ export class World {
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
     const isNew = !kept
     const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
-    const p: Here = { aimsAt: null, drives: null, isFolk: false, inside: null, flat: kept?.flat ?? null, store: kept?.store ?? newStore(), codex: kept?.codex ?? [], xp: kept?.xp ?? 0, points: kept?.points ?? {}, id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, isComing, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, hasEndlessRounds: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, rideUntil: 0, passing: null, guards: { n: GUARDS_MOST, at: 0 }, reload: null, usedAt: -99, sparedUntil: isComing ? this.time + (isNew ? FIRST_LOADING_MOST_S : LOADING_MOST_S) : isNew ? this.time + SPARED_S : 0, flooredUntil: 0, under: null, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, spans: kept?.spans ?? {}, powers: kept?.powers ?? {}, stamina: resumed(kept?.stamina), worn: kept?.worn ?? {}, fellAt: kept?.land === this.land.id ? kept.fellAt : null, mark: kept?.land === this.land.id ? kept.mark : null, errand: kept?.errand, errandsTaken: kept?.errandsTaken, work: kept?.work }
+    const p: Here = { aimsAt: null, drives: null, isFolk: false, inside: null, flat: kept?.flat ?? null, store: kept?.store ?? newStore(), bench: kept?.bench, codex: kept?.codex ?? [], xp: kept?.xp ?? 0, points: kept?.points ?? {}, id, name, gender: kept?.gender, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, isComing, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, hasEndlessRounds: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, rideUntil: 0, passing: null, guards: { n: GUARDS_MOST, at: 0 }, reload: null, usedAt: -99, sparedUntil: isComing ? this.time + (isNew ? FIRST_LOADING_MOST_S : LOADING_MOST_S) : isNew ? this.time + SPARED_S : 0, flooredUntil: 0, under: null, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, spans: kept?.spans ?? {}, powers: kept?.powers ?? {}, stamina: resumed(kept?.stamina), worn: kept?.worn ?? {}, fellAt: kept?.land === this.land.id ? kept.fellAt : null, mark: kept?.land === this.land.id ? kept.mark : null, errand: kept?.errand, errandsTaken: kept?.errandsTaken, work: kept?.work }
     // (Built on since, or the land made again: as near to where they were as they can stand.)
     if (kept && kept.land !== this.land.id) Object.assign(p, this.outdoors(p))
     if (kept?.land !== this.land.id || this.isIn(p.x, p.y, p.z)) Object.assign(p, this.nearTo(p))
@@ -584,18 +625,19 @@ export class World {
     this.dirty.add(`player:${p.id}`)
     this.say(p.id, { t: 'back', ...at })
   }
+  /** One of the world's own people: with what they have on them, there. */
+  private newFolk(id: string, name: string, at: Point & { facing: number }, own: Pick<Here, 'health' | 'pack' | 'coins'> & { inside?: InRoom }): Here {
+    const p: Here = { aimsAt: null, drives: null, isFolk: true, inside: null, flat: null, store: newStore(), codex: [], xp: 0, points: {}, id, name, isMoving: false, bag: {}, bombs: 0, fallFrom: at.y, droppedBy: null, bombAt: 0, dugAt: 0, budget: 0, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew: false, isComing: false, home: null, arrivedAt: 0, isSafe: false, isTireless: true, hasEndlessRounds: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, rideUntil: 0, passing: null, guards: { n: GUARDS_MOST, at: 0 }, reload: null, usedAt: -99, sparedUntil: 0, flooredUntil: 0, under: null, toldStamina: 0, life: newLife(), hand: 0, effects: {}, spans: {}, powers: {}, stamina: rested(), worn: {}, fellAt: null, ...at, ...own }
+    this.news.push({ t: 'came', player: this.infoOf(p) })
+    return p
+  }
   /** Whoever drove a car gets out of it, on their own side where there is room. */
   private getOut(c: Car, mood: One['mood'], by: string | null) {
-    const at = this.besideOf(c)
-    const id = `driver ${c.id}`
-    const pack = packOf(c.temper, this.now(), this.rnd)
-    const p: Here = { aimsAt: null, drives: null, isFolk: true, inside: null, flat: null, store: newStore(), codex: [], xp: 0, points: {}, id, name: '司机', ...at, facing: c.facing + Math.PI / 2, isMoving: false, health: Math.max(20, c.driverHealth), bag: {}, bombs: 0, fallFrom: at.y, droppedBy: null, bombAt: 0, dugAt: 0, budget: 0, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew: false, isComing: false, home: null, arrivedAt: 0, isSafe: false, isTireless: true, hasEndlessRounds: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, rideUntil: 0, passing: null, guards: { n: GUARDS_MOST, at: 0 }, reload: null, usedAt: -99, sparedUntil: 0, flooredUntil: 0, under: null, toldStamina: 0, life: newLife(), pack, hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, stamina: rested(), worn: {}, fellAt: null }
-    this.news.push({ t: 'came', player: this.infoOf(p) })
-    this.folk.add(p, mood, by)
+    this.folk.add(this.newFolk(`driver ${c.id}`, '司机', { ...this.besideOf(c), facing: c.facing + Math.PI / 2 }, { pack: packOf(c.temper, this.now(), this.rnd), coins: 0, health: Math.max(20, c.driverHealth) }), mood, by)
   }
-  /** Their page has loaded, or has had its time to: they are in the world from now on, as anyone; let be a while only the first time. */
+  /** Their page has loaded, or has had its time to: they are in the world from now on, as anyone; let be a while only the first time. One who has yet to choose their gender is not. */
   private here(p: Here) {
-    if (!p.isComing) return
+    if (!p.isComing || !p.gender) return
     p.isComing = false
     p.sparedUntil = p.isNew ? this.time + SPARED_S : 0
     this.news.push({ t: 'came', player: this.infoOf(p) })
@@ -684,7 +726,11 @@ export class World {
     const z = this.land.birthplace.z + Math.round((this.rnd() - 0.5) * 4)
     return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
   }
-  infoOf = (p: Here): PlayerInfo => ({ id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z), facing: round(p.facing), health: Math.ceil(p.health), isDown: p.isDown, holds: this.heldOf(p), worn: p.worn, ...(p.isFolk ? { isFolk: true } : { profile: this.profileOf(p) }) })
+  infoOf = (p: Here): PlayerInfo => ({ id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z), facing: round(p.facing), health: Math.ceil(p.health), isDown: p.isDown, holds: this.heldOf(p), worn: p.worn, gender: p.gender, ...this.onOf(p.id), ...(p.isFolk ? { isFolk: true } : { profile: this.profileOf(p) }) })
+  private onOf(id: string): Pick<PlayerInfo, 'on'> {
+    const r = this.resting.get(id)
+    return r ? { on: { fixture: r.fixture, how: r.how } } : {}
+  }
   /** (In a room, the city is that of its door.) */
   private profileOf({ xp, inside, x, z }: Here): Profile {
     const at = inside?.out ?? { x, z }
@@ -705,11 +751,29 @@ export class World {
   private levelIn = (zone: ZoneId) => levelIn(zone, this.zones.now, this.rnd)
   private isAway = (p: Here) => p.isComing || this.time < p.rideUntil
   /** Those, and the ones out of their cars. */
-  private everyone = () => [...this.standing(), ...[...this.folk.all.values()].map((o) => o.p).filter((p) => !p.isDown)]
+  private everyone = () => [...this.standing(), ...this.ownPeople().filter((p) => !p.isDown)]
+  /** The world's own: those out of their cars, and those who work in the rooms. */
+  private ownPeople = () => [...this.folk.all.values(), ...this.staff.all.values()].map((o) => o.p)
+  /** Where no player strikes another, only those who work there do, and are struck (staff.ts); null: anyone is, who is not in such a room. */
+  private foesIn(by: string) {
+    const p = this.someone(by)
+    return p && this.indoors.planFor(p)?.isSafe ? this.staff.foesOf(p).filter((q) => !isProof(q.effects) && !isGuarded(q)) : null
+  }
+  /** What is seen in a room now, and what a shot there goes through. */
+  private sightOf = (slot: number, plan: RoomPlan): Sight => sightIn(this.grid, plan, slot, this.swings.get(slot)?.open)
+  /** The doors that swing in the rooms, on by `dt`, before whoever is there. */
+  private turnSwings(dt: number) {
+    const inside = this.everyone().filter((p) => p.inside && !p.passing)
+    for (const { slot, place } of new Map(inside.map((p) => [p.inside!.slot, p.inside!])).values()) {
+      if (!planOf(place).swings) continue
+      if (!this.swings.has(slot)) this.swings.set(slot, new SwingDoors(planOf(place), slot))
+      this.swings.get(slot)!.step(dt, inside.filter((p) => p.inside!.slot === slot))
+    }
+  }
   /** Whether one is of the other's team: a car they drive knocks them over, and does them no harm. */
   private isOwnMate = (id: string, by: string | null) => !!by && by !== id && this.teams.isMate(by, id)
-  private someone = (id: string) => this.players.get(id) ?? this.folk.all.get(id)?.p
-  ownOf = (p: Here): Own => ({ bag: p.bag, bombs: p.bombs, health: p.isDown ? 0 : Math.ceil(p.health), heldBy: p.heldBy, pack: p.pack, hand: p.hand, coins: p.coins, worn: p.worn, fellAt: p.fellAt ?? null, mark: p.mark ?? null, errand: p.errand ?? null, errandsTaken: p.errandsTaken, work: p.work, isLoaded: !!p.isLoaded, flat: p.flat ?? null, xp: p.xp, points: p.points, spans: p.spans ?? {}, powers: p.powers ?? {}, effects: Object.fromEntries(Object.entries(p.effects).map(([k, s]) => [k, s === null ? null : round(s)])) })
+  private someone = (id: string) => this.players.get(id) ?? (this.folk.all.get(id) ?? this.staff.all.get(id))?.p
+  ownOf = (p: Here): Own => ({ gender: p.gender ?? null, bag: p.bag, bombs: p.bombs, health: p.isDown ? 0 : Math.ceil(p.health), heldBy: p.heldBy, pack: p.pack, hand: p.hand, coins: p.coins, worn: p.worn, fellAt: p.fellAt ?? null, mark: p.mark ?? null, errand: p.errand ?? null, errandsTaken: p.errandsTaken, work: p.work, isLoaded: !!p.isLoaded, flat: p.flat ?? null, xp: p.xp, points: p.points, spans: p.spans ?? {}, powers: p.powers ?? {}, effects: Object.fromEntries(Object.entries(p.effects).map(([k, s]) => [k, s === null ? null : round(s)])) })
   /** What their mates are told of them. */
   private mateOf(p: Here): Mate {
     const { health, pack, hand, effects, spans, powers, worn, xp, points } = this.ownOf(p)
@@ -732,7 +796,7 @@ export class World {
       time: this.time,
       now: this.now(),
       weather: this.weather,
-      players: [...[...this.players.values()].filter((q) => q !== p && !q.isComing), ...[...this.folk.all.values()].map((o) => o.p)].map(this.infoOf),
+      players: [...[...this.players.values()].filter((q) => q !== p && !q.isComing), ...this.ownPeople()].map(this.infoOf),
       tablets: [...this.tablets.values()].map(this.tabletInfo),
       sheep: this.sheep.filter((s) => !s.backAt).map((s) => [s.id, round(s.x), round(s.y), round(s.z), round(s.facing)]),
       zombies: [...this.horde.all.values()].map(this.horde.infoOf),
@@ -783,6 +847,7 @@ export class World {
     // (Whatever they do, they are up for it; but one eats, and sees to one's things, on a seat too.)
     if (m.t === 'me' ? m.isMoving || Math.hypot(m.x - p.x, m.z - p.z) > STIR_R : !(SEATED.has(m.t) && this.resting.get(p.id)?.how === 'sit')) this.arise(p)
     if (m.t === 'arrive') return this.arrive(p, m.road)
+    if (m.t === 'gender') return this.chooseGender(p, m.gender)
     if (this.time < p.rideUntil) {
       // (What was said before they knew of the ride is of where they were.)
       if (m.t === 'here') this.indoors.alight(p)
@@ -792,7 +857,7 @@ export class World {
     if (!this.indoors.hears(p)) return
     // (Whatever else they do, they do in the world.)
     this.here(p)
-    if (m.t === 'here' || m.t === 'getUp') return
+    if (p.isComing || m.t === 'here' || m.t === 'getUp') return
     if (m.t === 'me') return this.moved(p, m)
     // (Off their feet, they do nothing but look through what they have.)
     if (this.isFloored(p) && !FLOORED_MAY.has(m.t)) return
@@ -802,7 +867,7 @@ export class World {
     // (It takes both hands.)
     if (!LOADED_MAY.has(m.t)) this.setDown(p)
     if (m.t === 'swing') return this.swing(p, m.facing)
-    if (m.t === 'shoot') return this.shoot(p, m.facing, m.aim)
+    if (m.t === 'shoot') return this.shoot(p, m.facing, m.aim, m.rise)
     if (m.t === 'reload') return this.reload(p)
     if (m.t === 'aim') return void (p.aimsAt = typeof m.car === 'number' ? m.car : null)
     if (m.t === 'hand') return this.takeInHand(p, m.slot)
@@ -888,7 +953,7 @@ export class World {
       if (!this.rules.isBuildable) {
         p.coins = Math.max(p.coins, FILL_COINS)
         for (const is of ['gun', 'ammo', 'medicine', 'weapon']) for (const k of GEAR_KINDS) if (gearOf(k).is === is && !p.pack.some((s) => s?.kind === k)) addToPack(p.pack, newStack(k, this.now(), is === 'ammo' ? 40 : 5))
-        addToPack(p.pack, newStack('parts', this.now(), FILL_PARTS))
+        for (const q of QUALITIES) addToPack(p.pack, { ...newStack('parts', this.now(), FILL_PARTS), ...(q && { q }) })
       }
       this.packNew(p)
     } else if (m.do === 'be' && isFiniteAll(m.speed)) {
@@ -952,6 +1017,7 @@ export class World {
       time: this.time,
       now: this.now(),
       rnd: this.rnd,
+      luck: this.luck,
       place: { id: `car ${c.id}` },
       fixture,
       rest: () => {},
@@ -962,6 +1028,7 @@ export class World {
       tellStamina: () => this.tellStamina(p),
       strain: () => {},
       no: (text) => this.no(p, text),
+      paper: () => {},
       show: (shown) => this.say(p.id, { t: 'shows', fixture: fixture.id, what: shown }),
       state: c.trunk,
       stateNew: () => {},
@@ -975,7 +1042,7 @@ export class World {
       for (const s of pack) if (s) this.lay(s, at.x + this.rnd() - 0.5, at.y, at.z + this.rnd() - 0.5)
     }
     Object.assign(p, { drives: c.id, aimsAt: null, reload: null, isMoving: false, isRunning: false })
-    this.traffic.take(c, p.id)
+    this.traffic.take(c, p.id, p.gender)
     this.seat(p, c)
     this.say(p.id, { t: 'fuel', left: round(c.fuel) })
   }
@@ -1112,6 +1179,8 @@ export class World {
   }
   /** Struck by another player's weapon, and thrown so far (m). */
   private struck(p: Here, by: Here, damage: number, push: { x: number; z: number }) {
+    // (Those who work in a room stand their ground.)
+    if (this.staff.all.has(p.id)) return this.staff.struck(by), this.hurt(p, damage, { what: 'player', by: { id: by.id, name: by.name } })
     p.budget = Math.min(BUDGET_MAX * p.pace, p.budget + Math.hypot(push.x, push.z))
     this.news.push({ t: 'thrown', id: p.id, x: round(push.x * BLOW_V), z: round(push.z * BLOW_V), isLow: true })
     this.folk.struck(p.id, by.id, { x: push.x * BLOW_V, z: push.z * BLOW_V })
@@ -1140,7 +1209,7 @@ export class World {
     this.no(p, `${w.name}已损坏`)
     this.packNew(p)
   }
-  private shoot(p: Here, facing: number, aim?: CarAim) {
+  private shoot(p: Here, facing: number, aim?: CarAim, rise?: number) {
     const g = gunAt(p.pack, p.hand)
     if (!g || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K - SHOT_EARLY_S) return
     const stack = p.pack[p.hand]!
@@ -1154,10 +1223,17 @@ export class World {
     else stack.loaded!--
     // (At a place of a car, wherever that is by now.)
     const car = aim && isFiniteAll(aim.along, aim.across, aim.high) && !p.inside ? this.traffic.all.get(aim.car) : undefined
-    const way = car ? wayToCar(p, car, aim!) : { facing, rise: 0 }
+    const room = p.inside && planOf(p.inside.place)
+    const isAtRange = !!room && roomZoneAt(room, p.inside!.slot, p) === 'range'
+    const way = car ? wayToCar(p, car, aim!) : { facing, rise: isAtRange && isFiniteAll(rise) ? Math.max(-RISE_MOST, Math.min(RISE_MOST, rise!)) : 0 }
     facing = way.facing
     const isBurst = (!!g.bursts && this.rnd() < g.bursts) || undefined
-    const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value }, strayNow(p, p), way.rise)
+    const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value, ...(isAtRange && { range: Math.max(RANGE_M, g.range) }) }, strayNow(p, p), way.rise, room ? this.sightOf(p.inside!.slot, room) : undefined)
+    if (isAtRange) {
+      const papers = this.papers.shot(p.inside!.slot, { x: p.x, y: p.y + MUZZLE_H, z: p.z }, ends)
+      if (papers.length) this.news.push({ t: 'papers', slot: p.inside!.slot, papers })
+    }
+    this.staff.heard(p)
     this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]), ...(isBurst && { isBurst }) })
     if (stack.left !== undefined) stack.left -= isBurst ? Math.ceil(g.hits * BURST.wears) : 1
     if (isBurst) this.burst(p, g)
@@ -1254,11 +1330,32 @@ export class World {
     this.stopUse(p, true)
   }
   private settleIn(p: Here, fixture: string, how: Rest) {
+    // (One at a time under the surgeon's hands.)
+    if (how === 'surgery' && [...this.resting].some(([id, r]) => id !== p.id && r.how === how && this.players.get(id)?.inside?.place === p.inside?.place)) return this.no(p, '手术台使用中')
     this.stopUse(p)
     this.setDown(p)
     Object.assign(p, { reload: null, isMoving: false, isRunning: false })
-    this.resting.set(p.id, { how, s: 0 })
+    this.resting.set(p.id, { fixture, how, s: 0 })
     this.say(p.id, { t: 'rests', fixture, how })
+    this.news.push({ t: 'settles', id: p.id, on: { fixture, how } })
+  }
+  /** Theirs to choose once. */
+  private chooseGender(p: Here, gender: unknown) {
+    if (p.gender || !isGender(gender)) return
+    this.becomes(p, gender)
+  }
+  private becomes(p: Here, gender: Gender) {
+    p.gender = gender
+    this.ownNew(p)
+    if (!p.isComing) this.news.push({ t: 'gender', id: p.id, gender })
+  }
+  /** The surgery over: paid for only now, and at once with it. */
+  private operate(p: Here) {
+    if (p.gender && p.coins >= SURGERY_COINS) {
+      p.coins -= SURGERY_COINS
+      this.becomes(p, otherGender(p.gender))
+    }
+    this.arise(p)
   }
   /** From a sleep or a seat, with as much of their stamina as has come back. */
   private arise(p: Here, isRested = false) {
@@ -1266,6 +1363,7 @@ export class World {
     this.tellStamina(p)
     this.dirty.add(`player:${p.id}`)
     this.say(p.id, { t: 'gotUp', isRested })
+    this.news.push({ t: 'settles', id: p.id, on: null })
   }
   /** What is in a place of the pack put on; what was worn there goes in its stead. */
   private wear(p: Here, slot: number) {
@@ -1352,10 +1450,12 @@ export class World {
   }
   /** All that is on someone who falls, what they wear too, on the ground round where they are (in a room, outside its door), for whoever comes for it; they have what one begins with. What they keep at home stays there. */
   private spill(p: Here) {
-    const all: Laid[] = [...p.pack.filter((s) => s !== null), ...Object.values(p.worn).map((kind) => newStack(kind, this.now()))]
+    // (Of those who work in a room no one gets a gun.)
+    const isStaff = this.staff.all.has(p.id)
+    const all: Laid[] = isStaff ? [newStack('pistolRounds', this.now(), 4 + Math.floor(this.rnd() * 9))] : [...p.pack.filter((s) => s !== null), ...Object.values(p.worn).map((kind) => newStack(kind, this.now()))]
     if (p.coins) all.unshift({ kind: 'coins', n: p.coins })
     // (Fallen in a room, before the door they came in by.)
-    const at = p.inside?.out ?? p
+    const at = (!isStaff && p.inside?.out) || p
     all.forEach((stack, i) => {
       // (Each a little farther round than the last; none behind a wall or over an edge.)
       const r = i && 0.3 + Math.sqrt(i) * 0.3
@@ -1455,6 +1555,9 @@ export class World {
       sleepOn(p.stamina, resting.s, dt)
       resting.s += dt
       if (isRested(p.stamina)) this.arise(p, true)
+    } else if (resting?.how === 'surgery') {
+      resting.s += dt
+      if (resting.s >= SURGERY_S) this.operate(p)
     } else if (!p.isTireless) spend(p.stamina, gait, dt, rest(p, plan?.rests).value, stepEffort(p).value)
     if (Math.floor(this.time / STAMINA_EVERY_S) !== Math.floor((this.time - dt) / STAMINA_EVERY_S) && Math.abs(p.stamina.left - p.toldStamina) > 0.5) this.tellStamina(p)
     const most = healthMost(p).value
@@ -1578,6 +1681,7 @@ export class World {
     this.news.push({ t: 'died', id: p.id, ...at, cause })
     this.letGo(p.id)
     const by = cause.by && cause.by.id !== p.id && this.players.get(cause.by.id)
+    this.staff.fell(p.id)
     if (by && !p.isFolk) by.life.felled++, this.dirty.add(`player:${by.id}`)
     this.say(p.id, { t: 'fell', cause, life: { ...p.life, s: Math.floor(p.life.s) } })
     this.alight(p, 'stands')
@@ -2274,7 +2378,9 @@ export class World {
     }
     if (this.rules.hasZombies) this.horde.tick(dt, night)
     if (this.rules.hasCars) this.traffic.tick(dt, night), this.folk.tick(dt), this.freeShutIn()
-    for (const { p } of this.folk.all.values()) if (p.reload && !p.isDown) this.reloaded(p)
+    this.turnSwings(dt)
+    this.staff.tick(dt)
+    for (const p of this.ownPeople()) if (p.reload && !p.isDown) this.reloaded(p)
     this.pickUp()
     this.teams.tick()
     if (Math.floor(this.time / ZONES_EVERY_S) !== Math.floor((this.time - dt) / ZONES_EVERY_S)) this.zones.turn()
@@ -2314,7 +2420,7 @@ export class World {
     this.scarred.clear()
     if (this.changed.size) this.news.unshift({ t: 'cells', cells: [...this.changed] })
     const moves: Moves = { players: [], sheep: [], bodies: [], zombies: [], cars: [] }
-    for (const p of [...this.players.values(), ...[...this.folk.all.values()].map((o) => o.p)]) {
+    for (const p of [...this.players.values(), ...this.ownPeople()]) {
       // (Out of a lift, they are seen where they are.)
       const isAway = this.time < p.rideUntil
       if (p.isMoved && !isAway) moves.players.push([p.id, round(p.x), round(p.y), round(p.z), round(p.facing), p.isMoving ? 1 : 0, Math.ceil(p.health)])

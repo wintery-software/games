@@ -14,6 +14,7 @@ import { LEVEL_MAX } from '@/weat/attributes'
 import { PACE_MAX, RULES } from '@/weat/day'
 import { EFFECT_KINDS, effectOf, type EffectKind } from '@/weat/effectKinds'
 import { altitudeOf } from '@/weat/geo'
+import { nameIfListed } from '@/weat/brands'
 import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
 import { QUALITIES, qualityWord } from '@/weat/quality'
@@ -294,7 +295,7 @@ function PlaceFacts({ play, x, z }: { play: Play; x: number; z: number }) {
   const { area, street } = useMemo(() => namesAt(cell.x + 0.5, cell.z + 0.5), [cell.x, cell.z])
   return (
     <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
-      {area && <Fact name="地点" isWords>{area}</Fact>}
+      {area && <Fact name="地点" isWords>{nameIfListed(area) ?? area}</Fact>}
       {street && <Fact name="道路" isWords>{street}</Fact>}
       <CopyFact name="经纬度" text={`${lat.toFixed(6)}, ${lon.toFixed(6)}`} />
       <CopyFact name="格子" text={`${cell.x}, ${isKnown ? y : '?'}, ${cell.z}`} />
