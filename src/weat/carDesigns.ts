@@ -3,7 +3,7 @@
 // is on any of them. carBody.ts puts them together.
 
 import type { Flat } from './carShapes'
-import { BODIES } from './cars'
+import { BODIES, isTaxi, TAXI, TWO_SEATER } from './cars'
 
 /** Laid on its side: from `u[0]` to `u[1]` round it from the middle of its nose, its lower and its upper edge over the ground at either end. */
 export type Patch = { u: Flat; low: Flat; high: Flat }
@@ -235,6 +235,62 @@ const ELECTRIC: CarDesign = {
   loadAt: [1.42, -0.42],
   isHatch: false,
   isGlassRoof: true,
+  hasRails: false,
+  rail: PLASTIC,
+}
+
+/** The taxi that drives itself: high for its length, its cabin far forward, a falling roof, its foot and its wheels dark. What it sees with stands on it (carModel.ts `sensors`). */
+const DRIVERLESS: CarDesign = {
+  look: TAXI,
+  plan: [[0, 2.25], [0.35, 2.235], [0.62, 2.17], [0.79, 2.04], [0.875, 1.86], [0.915, 1.6], [0.93, 1.2], [0.93, 0.3], [0.93, -1.2], [0.92, -1.65], [0.875, -1.93], [0.77, -2.11], [0.58, -2.205], [0.3, -2.243], [0, -2.25]],
+  top: [[-2.25, 1.1], [-2.1, 1.15], [-1.8, 1.19], [-1.3, 1.185], [-0.6, 1.13], [0.3, 1.09], [1.2, 1.065], [1.55, 1.02], [1.85, 0.95], [2.1, 0.86], [2.25, 0.79]],
+  side: [[0, 0.075], [0.12, 0.02], [0.25, 0.03], [0.42, 0.012], [0.64, 0], [0.76, 0.004], [0.9, 0.03], [1, 0.085]],
+  nose: [[0, 0.12], [0.14, 0.03], [0.4, 0], [0.7, 0.01], [0.9, 0.07], [1, 0.15]],
+  tail: [[0, 0.14], [0.16, 0.03], [0.36, 0], [0.5, 0.03], [0.78, 0.045], [0.92, 0.03], [1, 0.08]],
+  bendsAt: 0.7,
+  cabin: [[1.2, 1.075], [0.38, 1.49], [-1.5, 1.44], [-2.06, 1.155]],
+  roof: [[0.38, 1.49], [0.08, 1.535], [-0.3, 1.55], [-1.0, 1.51], [-1.5, 1.44]],
+  cabinW: [0.82, 0.62],
+  roofUp: 0.03,
+  crown: 0.045,
+  doorsAt: [[0.86, -0.18], [-0.18, -1.05]],
+  handleY: 0.93,
+  handle: 'flush',
+  windows: [
+    { edge: [[0.9, 1.115], [0.5, 1.34], [0.05, 1.462], [-0.16, 1.477], [-0.16, 1.135]], door: 0 },
+    { edge: [[-0.26, 1.14], [-0.26, 1.48], [-0.72, 1.452], [-1.05, 1.395], [-1.35, 1.28], [-1.3, 1.205]], door: 1 },
+  ],
+  posts: [-0.21],
+  spokes: { many: 9, w: 0.035, isTwin: false },
+  alloy: '#33373a',
+  lamp: { u: [0.5, 1.16], low: [0.7, 0.76], high: [0.775, 0.865] },
+  tailLamp: { u: [4.72, 5.6], low: [1.0, 0.965], high: [1.055, 1.06] },
+  lampLines: [
+    { c: '#2b3338', u: [0.5, 1.16], low: [0.7, 0.76], high: [0.775, 0.865] },
+    { c: WHITE, u: [0.53, 1.1], low: [0.735, 0.79], high: [0.757, 0.815], off: 0.022 },
+  ],
+  tailLines: [
+    { c: '#e0483c', u: [4.78, 5.55], low: [1.012, 0.985], high: [1.03, 1.005] },
+    { c: DARK, u: [5.05, 5.56], low: [1.035, 1.025], high: [1.05, 1.045] },
+  ],
+  trims: [
+    // A shut face of thin bars, a slit for air under it, and one at either corner.
+    { c: DARK, u: [0, 0.44], low: [0.53, 0.56], high: [0.79, 0.77] },
+    ...[0.58, 0.63, 0.68, 0.73].map((y): Trim => ({ c: '#3b4044', u: [0, 0.42], low: [y, y], high: [y + 0.014, y + 0.012], off: 0.014 })),
+    { c: DARK, u: [0, 0.62], low: [0.33, 0.35], high: [0.43, 0.4] },
+    { c: DARK, u: [0.86, 1.0], low: [0.44, 0.46], high: [0.65, 0.68] },
+    // Its dark foot, all round.
+    { c: PLASTIC, u: [0, 1.32], low: [0.2, 0.2], high: [0.27, 0.27], off: 0.008 },
+    { c: PLASTIC, u: [1.86, 4.06], low: [0.2, 0.2], high: [0.31, 0.31], off: 0.008 },
+    { c: PLASTIC, u: [4.66, 5.95], low: [0.2, 0.2], high: [0.4, 0.5], off: 0.008 },
+    { c: '#8b9195', u: [5.35, 5.95], low: [0.23, 0.23], high: [0.31, 0.32], off: 0.018 },
+    { c: RED, u: [5.2, 5.38], low: [0.42, 0.42], high: [0.45, 0.45], off: 0.014 },
+    { c: DARK, u: [5.6, 5.95], low: [0.56, 0.56], high: [0.74, 0.74] },
+  ],
+  plateY: 0.59,
+  exhausts: [],
+  loadAt: [1.58, -0.12],
+  isHatch: true,
   hasRails: false,
   rail: PLASTIC,
 }
@@ -731,11 +787,62 @@ const WAGON: CarDesign = {
   rail: '#8b9195',
 }
 
+/** The other taxi that drives itself, for two: small and low, one falling line from its roof to a sharp tail, large wheels under lids, a bar of light across either end, and no window behind. */
+const GOLDEN: CarDesign = {
+  look: TWO_SEATER,
+  plan: [[0, 2.1], [0.4, 2.07], [0.65, 1.97], [0.79, 1.82], [0.855, 1.62], [0.883, 1.35], [0.89, 0.9], [0.888, 0.2], [0.89, -0.6], [0.89, -1.65], [0.87, -1.9], [0.8, -2.045], [0.6, -2.085], [0, -2.1]],
+  top: [[-2.1, 0.85], [-1.95, 0.87], [-1.6, 0.905], [-1.1, 0.94], [-0.6, 0.95], [0.3, 0.925], [0.98, 0.9], [1.3, 0.87], [1.55, 0.825], [1.8, 0.75], [1.95, 0.685], [2.1, 0.6]],
+  side: [[0, 0.045], [0.2, 0.03], [0.26, 0.006], [0.6, 0], [0.8, 0.006], [0.92, 0.03], [1, 0.075]],
+  nose: [[0, 0.1], [0.2, 0.03], [0.34, 0], [0.72, 0.005], [0.9, 0.03], [1, 0.09]],
+  tail: [[0, 0.05], [0.12, 0], [0.38, 0], [0.42, 0.05], [0.84, 0.055], [0.95, 0.03], [1, 0.03]],
+  bendsAt: 0.8,
+  cabin: [[0.98, 0.915], [0.31, 1.25], [-1.12, 1.105], [-1.98, 0.885]],
+  roof: [[0.31, 1.25], [0.08, 1.294], [-0.2, 1.302], [-0.5, 1.265], [-0.82, 1.195], [-1.12, 1.105]],
+  cabinW: [0.77, 0.54],
+  roofUp: 0.034,
+  crown: 0.045,
+  doorsAt: [[0.93, -0.62]],
+  handleY: 0.85,
+  handle: 'none',
+  windows: [
+    { edge: [[0.72, 0.965], [0.42, 1.115], [0.12, 1.222], [-0.2, 1.25], [-0.56, 1.2], [-0.58, 0.985]], door: 0 },
+    { edge: [[-0.66, 1.175], [-0.68, 0.99], [-0.98, 1.02], [-1.1, 1.065]], door: null },
+  ],
+  posts: [-0.615],
+  wheelR: 0.37,
+  hasLids: true,
+  isCab: true,
+  spokes: { many: 0, w: 0, isTwin: false },
+  alloy: '#cfae68',
+  lamp: { u: [0, 0.96], low: [0.545, 0.635], high: [0.58, 0.685] },
+  tailLamp: { u: [4.71, 5.573], low: [0.735, 0.735], high: [0.765, 0.765] },
+  lampLines: [
+    { c: WHITE, u: [0, 0.94], low: [0.555, 0.645], high: [0.57, 0.66], off: 0.022 },
+    { c: '#39434a', u: [0.64, 0.92], low: [0.6, 0.655], high: [0.625, 0.68], off: 0.022 },
+  ],
+  tailLines: [
+    { c: '#e0483c', u: [4.72, 5.573], low: [0.742, 0.742], high: [0.758, 0.758] },
+  ],
+  trims: [
+    { c: PLASTIC, u: [0, 0.93], low: [0.2, 0.2], high: [0.335, 0.335], off: 0.008 },
+    { c: PLASTIC, u: [1.74, 3.68], low: [0.2, 0.2], high: [0.35, 0.35], off: 0.008 },
+    { c: PLASTIC, u: [4.54, 5.573], low: [0.2, 0.2], high: [0.46, 0.46], off: 0.014 },
+    { c: DARK, u: [4.72, 5.573], low: [0.766, 0.766], high: [0.835, 0.835] },
+    { c: RED, u: [4.7, 5.07], low: [0.442, 0.442], high: [0.468, 0.468], off: 0.022 },
+  ],
+  plateY: 0.27,
+  exhausts: [],
+  loadAt: [1.33, -0.2],
+  isHatch: false,
+  hasRails: false,
+  rail: PLASTIC,
+}
+
 /** Which of them each body is (cars.ts, by its size and its make). */
 const DESIGN_OF: readonly CarDesign[] = [SALOON, MUSCLE, SALOON, SPORTING, WEDGE, SALOON, ELECTRIC, STATELY, SALOON, FASTBACK, SALOON, PLAIN, UTILITY, CROSSOVER, UTILITY, WAGON]
 /** All there are, in the order their pictures lie in (carSkin.ts). */
-export const designs: readonly CarDesign[] = [SALOON, UTILITY, ELECTRIC, MUSCLE, SPORTING, WEDGE, STATELY, FASTBACK, PLAIN, CROSSOVER, WAGON]
-export const designOf = (look: number) => DESIGN_OF[look % BODIES]
+export const designs: readonly CarDesign[] = [SALOON, UTILITY, ELECTRIC, DRIVERLESS, MUSCLE, SPORTING, WEDGE, STATELY, FASTBACK, PLAIN, CROSSOVER, WAGON, GOLDEN]
+export const designOf = (look: number) => (look === TWO_SEATER ? GOLDEN : isTaxi(look) ? DRIVERLESS : DESIGN_OF[look % BODIES])
 
 /** How many slits a lid over a wheel has, by which one sees it turn. */
 export const LID_SLITS = 6

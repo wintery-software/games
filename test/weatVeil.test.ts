@@ -8,6 +8,9 @@ import { buildChunk } from '@/weat/chunk'
 import { chunkOf, columnOf, Grid, HEIGHT } from '@/weat/grid'
 import { cellOf, heightOf } from '@/weat/kinds'
 import { LAND_URL, readLand } from '@/weat/land'
+import { Builder } from '@/weat/model'
+import { lookOfStand, type StandKind } from '@/weat/ruinModel'
+import { isUnderRoof, type Shelter, shelterOf } from '@/weat/shelter'
 import { survivorsLand } from '@/weat/shut'
 import { buildingAt, isUnder, Veil, wayAt } from '@/weat/veil'
 import { WALK_V } from '@/weat/walk'
@@ -15,6 +18,31 @@ import { WALK_V } from '@/weat/walk'
 const GROUND_Y = 13
 const toCamera = new T.Vector3(1, 0.816, 1).normalize()
 const right = new T.Vector3(1, 0, -1).normalize()
+
+const shelterAt = (kind: StandKind, x: number, z: number, turn: number) => {
+  const b = new Builder(0.5)
+  b.in(x, GROUND_Y, z, turn, () => lookOfStand(kind).draw(b))
+  return shelterOf(b.corners, { x, y: GROUND_Y, z })
+}
+
+describe('what one stands in', () => {
+  it('is known by its shape, whichever way it is turned', () => {
+    for (const turn of [0, 0.4, 1.2, 2.9, 4]) {
+      const tent = shelterAt('tent', 100, 100, turn)!
+      const at = (u: number, v: number, y = GROUND_Y) => isUnderRoof(tent, { x: 100 + u * Math.cos(turn) + v * Math.sin(turn), y, z: 100 - u * Math.sin(turn) + v * Math.cos(turn) })
+      expect([at(0, 0), at(1.5, 1.8), at(-1.5, -2)]).toEqual([true, true, true])
+      // (Before it, beside it, and on its roof.)
+      expect([at(0, 3.2), at(2.8, 0), at(0, 0, GROUND_Y + 2.6)]).toEqual([false, false, false])
+    }
+  })
+  it('is nothing with no room under it, nor what only reaches over', () => {
+    for (const kind of ['barrier', 'block', 'sandbags', 'crates', 'trestle'] as const) expect(shelterAt(kind, 100, 100, 0)).toBeNull()
+    for (const kind of ['signal', 'lamp', 'pole'] as const) {
+      const it = shelterAt(kind, 100, 100, 0)
+      for (let v = 0; v < 9; v += 0.25) expect(!!it && isUnderRoof(it, { x: 100, y: GROUND_Y, z: 100 + v })).toBe(false)
+    }
+  })
+})
 
 describe('what hides the player', () => {
   let grid: Grid
@@ -33,8 +61,8 @@ describe('what hides the player', () => {
         }
     for (let x = 130; x < 134; x++) for (let z = 104; z < 108; z++) for (let y = GROUND_Y; y < 18; y++) grid.set(x, y, z, cellOf('wood'))
   })
-  const stand = (x: number, y: number, z: number, s = 1, crowns: Parameters<typeof isUnder>[0][] = []) => {
-    for (let t = 0; t < s; t += 0.05) veil.move(0.05, 10, { x, y, z, isGrounded: true }, right, grid, topAt, () => crowns, () => false)
+  const stand = (x: number, y: number, z: number, s = 1, crowns: Parameters<typeof isUnder>[0][] = [], shelters: Shelter[] = []) => {
+    for (let t = 0; t < s; t += 0.05) veil.move(0.05, 10, { x, y, z, isGrounded: true }, right, grid, topAt, () => crowns, () => shelters)
   }
   const built = () => veil.uniforms.veilBuilt.value.filter((b) => b.x > 0)
   const faces = (way: 'up' | 'side') => {
@@ -49,23 +77,19 @@ describe('what hides the player', () => {
   })
   it('is seen through while they are behind it, and whole again after', () => {
     stand(108.5, GROUND_Y, 108.5)
-    expect(veil.isHidden).toBe(true)
     expect(built()).toHaveLength(1)
     expect(built()[0].x).toBe(1)
     expect(built()[0].z).toBe(0)
     // The tops of the walls, all round.
     expect(faces('up')).toBe(36)
     stand(100.5, GROUND_Y, 140.5, 2)
-    expect(veil.isHidden).toBe(false)
     expect(veil.isOn).toBe(false)
   })
   it('depends on where the camera is', () => {
     stand(121.5, GROUND_Y, 121.5)
-    expect(veil.isHidden).toBe(false)
     const back = new Veil(toCamera.clone().multiply(new T.Vector3(-1, 1, -1)))
     veil = back
     stand(121.5, GROUND_Y, 121.5)
-    expect(veil.isHidden).toBe(true)
   })
   it('knows the player is inside, and how high their storey is', () => {
     stand(114.5, GROUND_Y, 114.5)
@@ -94,20 +118,27 @@ describe('what hides the player', () => {
   it('is a tree too', () => {
     const crown = { at: new T.Vector3(103, 17, 103), r: 2, up: 2 }
     stand(100, GROUND_Y, 100, 1, [crown])
-    expect(veil.isHidden).toBe(true)
     expect(veil.uniforms.veilTreesK.value.filter((k) => k === 1)).toHaveLength(1)
     expect(built()).toHaveLength(0)
     expect(isUnder(crown, { x: 106, y: GROUND_Y, z: 106 }, toCamera)).toBe(false)
+  })
+  it('is what they stand in, opened while they are in it', () => {
+    const tent = shelterAt('tent', 100, 100, 0.4)!
+    stand(100, GROUND_Y, 100, 1, [], [tent])
+    expect(veil.uniforms.veilOpenedK.value).toEqual([1, 0])
+    expect(veil.isIn(chunkOf(100, 100))).toBe(true)
+    // (Behind it they are only outlined.)
+    stand(94, GROUND_Y, 94, 2, [], [tent])
+    expect(veil.isOn).toBe(false)
   })
   it('is not the ground round a pit, nor a building past it that hides nothing', () => {
     for (let x = 104; x < 107; x++) for (let z = 124; z < 127; z++) for (let y = GROUND_Y - 2; y < GROUND_Y; y++) grid.set(x, y, z, 0)
     // (Paved, as what is dug through first may be.)
     for (let x = 90; x < 150; x++) for (let z = 90; z < 150; z++) if (grid.get(x, GROUND_Y - 1, z)) grid.set(x, GROUND_Y - 1, z, cellOf('brick'))
     const inPit = (x: number, z: number) => {
-      for (let t = 0; t < 1; t += 0.05) veil.move(0.05, 10, { x, y: GROUND_Y - 2, z, isGrounded: true }, right, grid, topAt, () => [], () => false, GROUND_Y)
+      for (let t = 0; t < 1; t += 0.05) veil.move(0.05, 10, { x, y: GROUND_Y - 2, z, isGrounded: true }, right, grid, topAt, () => [], () => [], GROUND_Y)
     }
     inPit(106.5, 126.5)
-    expect(veil.isHidden).toBe(true)
     expect(built()).toHaveLength(0)
     // (One that does hide them is still seen through, and by itself.)
     for (let y = GROUND_Y - 2; y < GROUND_Y; y++) grid.set(108, y, 108, 0)
@@ -124,10 +155,9 @@ describe('what hides the player', () => {
         for (let y = GROUND_Y - 4; y < (z >= 120 && z < 126 ? GROUND_Y : GROUND_Y - 1); y++) grid.set(x, y, z, 0)
       }
     const inWay = (x: number, z: number, s = 1) => {
-      for (let t = 0; t < s; t += 0.05) veil.move(0.05, 10, { x, y: GROUND_Y - 4, z, isGrounded: true }, right, grid, topAt, () => [], () => false, GROUND_Y)
+      for (let t = 0; t < s; t += 0.05) veil.move(0.05, 10, { x, y: GROUND_Y - 4, z, isGrounded: true }, right, grid, topAt, () => [], () => [], GROUND_Y)
     }
     inWay(102.5, 110.5)
-    expect(veil.isHidden).toBe(true)
     const ways = () => built().filter((b) => b.w)
     expect(ways()).toHaveLength(1)
     expect(veil.uniforms.veilStorey.value.toArray()).toEqual([GROUND_Y - 4, GROUND_Y - 1, 1])
@@ -171,7 +201,7 @@ describe('what hides the player', () => {
     for (let i = 0; i < 900; i++) {
       const z = 100.5 + Math.abs(((i * WALK_V) / 60) % 70 - 35)
       if (i > 300 && i < 500) way.applyAxisAngle(new T.Vector3(0, 1, 0), 0.01), turned++
-      veil.move(1 / 60, 10, { x: 102.5, y: GROUND_Y - 4, z, isGrounded: true }, right, grid, topAt, () => [], () => false, GROUND_Y)
+      veil.move(1 / 60, 10, { x: 102.5, y: GROUND_Y - 4, z, isGrounded: true }, right, grid, topAt, () => [], () => [], GROUND_Y)
       const now = seen()
       for (let k = 0; k < now.length; k++) if (now[k] !== was[k]) most = Math.max(most, Math.abs(now[k] - was[k]))
       if (veil.isOn && i) most = Math.max(most, Math.abs(veilStorey.value.z - over))

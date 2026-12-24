@@ -5,9 +5,8 @@ import * as T from 'three'
 
 import type { Item } from './hotbar'
 import { cellOf, facingOf, growthOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, trunkOf, type Material, type Part } from './kinds'
-import { BODIES } from './cars'
+import { BODIES, TWO_SEATER } from './cars'
 import { Foliage, rollOf, type Root, type Spray } from './foliage'
-import { GENDERS, type Gender } from './gender'
 import { hash } from './land'
 import { buildPlane } from './planeModel'
 import { harmAt } from './ruin'
@@ -63,6 +62,9 @@ const turned = new T.Vector3()
 /** A window's pane, that shows what is outside (outside.ts): the middle of its foot, the way it faces into the room (x, z), how large it is, and how much of it is open to the light (0 to 1). */
 export type Pane = { x: number; y: number; z: number; out: readonly [x: number, z: number]; w: number; h: number; open: number }
 
+/** The stem of what is of no such thing: a place no land reaches. */
+const NO_STEM = [-32768, -32768] as const
+
 /** Gathers small shapes into one mesh. */
 export class Builder {
   private at: number[] = []
@@ -70,7 +72,7 @@ export class Builder {
   private color: number[] = []
   /** Where in the cars' pictures each point is (carSkin.ts), as far as there are any that are; 0: nowhere. */
   private skin: number[] = []
-  /** The cell of the tree each point is of, along x and z; −1: of none. */
+  /** The cell of the tree, or of whatever stands as one, that each point is of, along x and z (veil.ts). */
   private stem: number[] = []
   private stack = [new T.Matrix4()]
   private seed: number
@@ -78,12 +80,16 @@ export class Builder {
   readonly foliage: Foliage
   readonly panes: Pane[] = []
   private root: Root = { x: 0, y: 0, z: 0, tall: 1, turn: 0 }
-  private isTree = false
+  private stands: readonly [x: number, z: number] = NO_STEM
 
   /** `foliage`: where its leaves go, if they are to go with others'. */
   constructor(seed = 1, foliage = new Foliage()) {
     this.foliage = foliage
     this.seed = (Math.floor(seed * 2654435761) ^ 0x5bd1e995) >>> 0
+  }
+  /** The corners of its triangles, x, y and z by turns. */
+  get corners(): readonly number[] {
+    return this.at
   }
   get count() {
     return this.at.length / 3
@@ -108,7 +114,7 @@ export class Builder {
       v.fromArray(s.normal, i * 3).applyMatrix3(n3).normalize()
       this.normal.push(v.x, v.y, v.z)
       this.color.push(r * j, g * j, b * j, 1 - glow / 2.55)
-      this.stem.push(this.isTree ? Math.floor(this.root.x) : -1, this.isTree ? Math.floor(this.root.z) : -1)
+      this.stem.push(...this.stands)
     }
   }
   /** Faces of its own, three corners each, and which way each corner faces; in one colour, `glow` as of a part; `skin`: painted with a car's picture, where in it each is. */
@@ -123,7 +129,7 @@ export class Builder {
       v.fromArray(normal as number[], i).applyMatrix3(n3).normalize()
       this.normal.push(v.x, v.y, v.z)
       this.color.push(r, g, b, 1 - glow / 2.55)
-      this.stem.push(-1, -1)
+      this.stem.push(...this.stands)
     }
   }
   private skinned(...skin: number[]) {
@@ -164,7 +170,11 @@ export class Builder {
   rootHere(tall: number) {
     v.set(0, 0, 0).applyMatrix4(this.stack.at(-1)!)
     this.root = { x: v.x, y: v.y, z: v.z, tall, turn: this.rnd() }
-    this.isTree = true
+    this.standsAt(v.x, v.z)
+  }
+  /** What is to come is all of one thing that stands there: seen through all together, or not (veil.ts). */
+  standsAt(x: number, z: number) {
+    this.stands = [Math.floor(x), Math.floor(z)]
   }
   /** A spray of leaves, its middle at (x, y, z), that faces `out` (foliage.ts); `up`: the way its picture's top points, any way if not said. */
   spray(kind: Spray, c: string, x: number, y: number, z: number, size: number, out: readonly [number, number, number], loose: number, bough: number, up?: readonly [number, number, number]) {
@@ -549,8 +559,9 @@ const wheat: Make = (b) => {
     }
 }
 export const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058', '#f2f2ef', '#7a2a2c', '#2f4d78'] as const
-/** Of what colour a car is, by its look. */
-export const paintOf = (look: number) => CAR_COLOURS[(look % BODIES) % CAR_COLOURS.length]
+const GOLD = '#c39a45'
+/** Of what colour a car is, by its look; the small one that drives itself is golden. */
+export const paintOf = (look: number) => (look === TWO_SEATER ? GOLD : CAR_COLOURS[(look % BODIES) % CAR_COLOURS.length])
 /** A car, its front to +z, as large as cars.ts says, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
 export const car = (b: Builder, look: number, wheelsTo: WheelsTo | null = null) => carBody(b, designOf(look), paintOf(look), {}, null, wheelsTo)
 
@@ -635,16 +646,7 @@ function solid(b: Builder, k: Material) {
 
 // ── What moves ──
 
-const HAIR = ['#4a2f22', '#2d2527', '#c99a45', '#a8492c', '#d8d2c8', '#6b4a30']
-const CLOTH = ['#b5443c', '#3f6ea8', '#4f8a55', '#d19a3a', '#7d559c', '#d9cbb0', '#36808a']
-const TROUSERS = ['#4a4038', '#3a4458', '#6a5238']
 export const idHash = (id: string) => [...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7)
-export function tonesOf(id: string) {
-  const h = idHash(id)
-  return [HAIR[h % HAIR.length], CLOTH[(h >>> 4) % CLOTH.length], TROUSERS[(h >>> 8) % TROUSERS.length], '#e8b990']
-}
-/** The gender of one who chooses none: whoever drives a car, in it and out of it. */
-export const genderOf = (id: string): Gender => GENDERS[(idHash(id) >>> 12) % GENDERS.length]
 export function sheepModel() {
   const b = new Builder(5)
   for (let i = 0; i < 22; i++) b.part('bit', '#ece6d8', b.span(-0.17, 0.17), b.span(0.34, 0.62), b.span(-0.3, 0.3), b.span(0.15, 0.22), undefined, undefined, b.rnd() * 3, b.rnd() * 3)

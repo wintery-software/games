@@ -10,7 +10,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative } from 'node:path'
-import { boundsOf, hzOf, levelOf, loopOf } from '../src/weat/take.ts'
+import { boundsOf, hzOf, levelOf, roundOf } from '../src/weat/take.ts'
 
 const HOME = new URL('../public/assets/sounds/', import.meta.url).pathname
 const LIST = join(HOME, 'sounds.json')
@@ -79,7 +79,7 @@ if (from) {
     // (Another sound than the one judged: it is yet to be heard. `level` stays: it is played as loud as what was there.)
     list.sounds[id] = { ...(all.length > 1 && { variants: all.length }), ...rest, verdict: 'unheard' }
     const takes = all.map((_, i) => decoded(join(HOME, filesOf(id, all.length)[i])))
-    list.sounds[id].seconds = +Math.max(...takes.map((x) => (list.sounds[id].loop ? loopOf(x, RATE).loop.length : ((b) => b[1] - b[0])(boundsOf(x, RATE))) / RATE)).toFixed(2)
+    list.sounds[id].seconds = +Math.max(...takes.map((x) => (list.sounds[id].loop ? roundOf(x, RATE, list.sounds[id].whole).length : ((b) => b[1] - b[0])(boundsOf(x, RATE))) / RATE)).toFixed(2)
     delete list.wanted[id]
     changed++
     console.log(`已替换 ${id}（${all.length} 个文件）`)
@@ -121,10 +121,11 @@ for (const [id, s] of Object.entries(list.sounds)) {
     const probe = JSON.parse(`${run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,sample_rate,channels', '-of', 'json', join(HOME, file)]).out}`).streams[0]
     if (probe.codec_name !== 'mp3') odd.push(`实为 ${probe.codec_name}，应为 mp3：${file}`)
     if (Number(probe.sample_rate) < 44100) odd.push(`采样率为 ${probe.sample_rate}，应为 44100：${file}`)
-    const round = s.loop ? loopOf(heard, RATE) : null
-    levels.push(levelOf(round?.loop ?? heard, RATE, s.loop))
-    if (s.loop && round.loop.length / RATE < 1.5) odd.push(`循环过短（${(round.loop.length / RATE).toFixed(1)} 秒）：${file}`)
-    if (s.hz && s.verdict !== 'confirmed' && !hzOf(round.loop, RATE, s.hz)) odd.push(`无法测出转速，将按 ${s.hz} Hz 播放：${file}`)
+    const round = s.loop ? roundOf(x, RATE, s.whole) : null
+    if (s.whole && round !== x) odd.push(`整段循环，长度应为 ${s.whole} 秒：${file}`)
+    levels.push(levelOf(round ?? heard, RATE, s.loop))
+    if (s.loop && round.length / RATE < 1.5) odd.push(`循环过短（${(round.length / RATE).toFixed(1)} 秒）：${file}`)
+    if (s.hz && s.verdict !== 'confirmed' && !hzOf(round, RATE, s.hz)) odd.push(`无法测出转速，将按 ${s.hz} Hz 播放：${file}`)
   }
   if (levels.length > 1 && s.verdict !== 'confirmed' && Math.max(...levels) > Math.min(...levels) * 2.5) odd.push(`各变体响度相差过大：${id}`)
 }
@@ -138,6 +139,15 @@ const names = (id, { variants: n }) => (n > 1 ? `\`${id}-1.mp3\` 至 \`-${n}.mp3
 const row = ([id, s]) => `| ${names(id, s)} | ${cell(s.when)} | ${cell([s.sound, s.hz && `引擎点火或电动机频率约 ${s.hz} Hz（可有出入，游戏会自行测定）`, s.note].filter(Boolean).join('。'))} | ${s.seconds} 秒 | ${s.loop ? '是' : '否'} | ${s.variants ?? 1} | ${VERDICTS[s.verdict]}${s.words ? `：「${cell(s.words)}」` : ''} |`
 const HEAD = '| 文件 | 何时播放 | 应是怎样的声音 | 目前时长 | 循环 | 变体数 | 状态与意见 |\n|---|---|---|---|---|---|---|'
 const active = own.filter(([, s]) => !s.isPaused)
+const missing = Object.keys(list.wanted).length ? `
+# 尚缺的声音
+
+以下声音已在游戏中接入，尚无文件，因此暂不播放。文件放入对应目录后即可听到；标有变体数的，文件名以 \`-1\`、\`-2\` 连续编号。
+
+| 文件 | 何时播放 | 应是怎样的声音 |
+|---|---|---|
+${Object.entries(list.wanted).map(([id, w]) => `| \`${id}.mp3\` | ${cell(w.when)} | ${cell(w.sound)} |`).join('\n')}
+` : ''
 const text = `# Weat 音效清单
 
 本文件由 \`sounds.json\` 生成（\`npm run sounds\`），请勿直接修改。共 ${own.length} 项声音，${count} 个文件；其中 ${own.length - active.length} 项属于已暂停的建造功能，暂不需要制作。
@@ -170,15 +180,7 @@ ${active.filter(([, s]) => s.verdict === 'redo').map(row).join('\n')}
 # 全部声音
 
 ${Object.entries(list.folders).map(([folder, title]) => `## ${title}（\`${folder}/\`）\n\n${HEAD}\n${own.filter(([id]) => id.startsWith(`${folder}/`)).map(row).join('\n')}`).join('\n\n')}
-
-# 尚缺的声音
-
-以下声音已在游戏中接入，尚无文件，因此暂不播放。文件放入对应目录后即可听到；标有变体数的，文件名以 \`-1\`、\`-2\` 连续编号。
-
-| 文件 | 何时播放 | 应是怎样的声音 |
-|---|---|---|
-${Object.entries(list.wanted).map(([id, w]) => `| \`${id}.mp3\` | ${cell(w.when)} | ${cell(w.sound)} |`).join('\n')}
-`
+${missing}`
 writeFileSync(join(HOME, 'README.md'), text)
 
 console.log(`${own.length} 项声音，${count} 个文件`)

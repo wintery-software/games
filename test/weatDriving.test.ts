@@ -31,7 +31,7 @@ const REST: Wheel = { gas: 0, steer: 0, isBraking: false }
 
 /** A car that stands on a long straight, no one in it, and someone at its door. */
 function scene({ driver = 'out' as 'out' | 'dead' | 'in', at = 0.25, seed = 3 } = {}) {
-  const w = new World(sandbox, land, undefined, seeded(seed), () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasZombies: true, hasCars: true })
+  const w = new World(sandbox, land, undefined, seeded(seed), () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasRobots: true, hasCars: true })
   Object.assign(w.traffic, { come: () => {}, mind: () => {} })
   Object.assign(w.horde, { come: () => {} })
   const c = w.traffic.add(long.i, Math.floor(long.far * at))
@@ -177,7 +177,7 @@ describe('getting in and out', () => {
     expect(gone.w.grid.isBlocked(kept.x - 0.2, kept.y + 0.1, kept.z - 0.2, kept.x + 0.2, kept.y + 1.6, kept.z + 0.2)).toBe(false)
     const fallen = scene()
     board(fallen.w, fallen.c)
-    fallen.w['hurt'](fallen.p, 999, { what: 'zombie', by: null })
+    fallen.w['hurt'](fallen.p, 999, { what: 'robot', by: null })
     expect(fallen.p.isDown).toBe(true)
     expect(fallen.p.drives).toBeNull()
     expect(fallen.c.harm.driver).toBe('out')
@@ -284,12 +284,12 @@ describe('its fuel', () => {
 })
 
 describe('whoever is in its way', () => {
-  test('a zombie is run down, to the credit of whoever drives; the engine brings those who hear it', () => {
+  test('a robot is run down, to the credit of whoever drives; the engine brings those who hear it', () => {
     const { w, c, p } = scene()
     const at = inCar(c, 28, 0)
-    const z = w.horde.add('walker', at.x, w.grid.floorUnder(at.x, at.z, c.y + 2), at.z)
+    const z = w.horde.add('humanoid', at.x, w.grid.floorUnder(at.x, at.z, c.y + 2), at.z)
     const aside = inCar(c, 4, 9)
-    const y = w.horde.add('walker', aside.x, w.grid.floorUnder(aside.x, aside.z, c.y + 2), aside.z)
+    const y = w.horde.add('humanoid', aside.x, w.grid.floorUnder(aside.x, aside.z, c.y + 2), aside.z)
     y.facing = Math.atan2(y.x - c.x, y.z - c.z)
     board(w, c)
     const { news } = ride(w, c, 5, GAS)
@@ -320,10 +320,10 @@ describe('whoever is in its way', () => {
     expect(news.some((n) => n.t === 'knocked' && n.id === 'b')).toBe(true)
     expect(news.some((n) => n.t === 'hurt' && n.id === 'b')).toBe(false)
   })
-  test('zombies beat on it, and get at whoever is in it once a window is broken', () => {
+  test('robots beat on it, and get at whoever is in it once a window is broken', () => {
     const { w, c, p } = scene()
     board(w, c)
-    for (const side of [2, -2]) { const at = inCar(c, 0, side); w.horde.add('walker', at.x, w.grid.floorUnder(at.x, at.z, c.y + 2), at.z) }
+    for (const side of [2, -2]) { const at = inCar(c, 0, side); w.horde.add('humanoid', at.x, w.grid.floorUnder(at.x, at.z, c.y + 2), at.z) }
     run(w, 9)
     expect(c.harm.health).toBeLessThan(CAR_HEALTH)
     expect(p.health).toBe(100)
@@ -336,7 +336,7 @@ describe('whoever is in its way', () => {
     board(w, c)
     c.harm.glass = 1 | 2 | 8
     const at = inCar(c, 0, 2)
-    w.horde.add('walker', at.x, w.grid.floorUnder(at.x, at.z, c.y + 2), at.z)
+    w.horde.add('humanoid', at.x, w.grid.floorUnder(at.x, at.z, c.y + 2), at.z)
     let isCracked = false
     for (let i = 0; i < 60 && paneOf(c.harm, 2) !== 'broken'; i++) {
       run(w, 1)
@@ -348,11 +348,11 @@ describe('whoever is in its way', () => {
     run(w, 9)
     expect(p.health).toBeLessThan(100)
   })
-  test('one that bursts or spits beside whole windows does them no harm, nor poisons them', () => {
-    for (const kind of ['bloater', 'spitter'] as const) {
+  test('one that bursts or sprays beside whole windows does them no harm, nor poisons them', () => {
+    for (const kind of ['charger', 'sprayer'] as const) {
       const { w, c, p } = scene()
       board(w, c)
-      const at = inCar(c, 0, kind === 'spitter' ? 6 : 2)
+      const at = inCar(c, 0, kind === 'sprayer' ? 6 : 2)
       w.horde.add(kind, at.x, w.grid.floorUnder(at.x, at.z, c.y + 2), at.z)
       run(w, 8)
       expect(c.harm.health).toBeLessThan(CAR_HEALTH)

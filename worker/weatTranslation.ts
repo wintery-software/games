@@ -25,14 +25,14 @@ const ANSWER_MOST = 16_000
 /** So many of the page's own lines go with it, as examples. */
 const EXAMPLES = 12
 
-const ASK = `You translate the loading-screen tips of a zombie survival game from Simplified Chinese into ${OTHER_LOCALES.map((l) => `${LOCALES[l]} (${l})`).join(', ')}.
+const ASK = `You translate the loading-screen tips of a survival game set in a war with machines from Simplified Chinese into ${OTHER_LOCALES.map((l) => `${LOCALES[l]} (${l})`).join(', ')}.
 
 Each tip is shown right after a lead-in meaning "Did you know?". The joke is always the same: something obvious, useless or said twice over, told in complete earnest, as a reference book or a safety notice would.
 
 - Carry the joke over, not the words. Say it as a native writer of that language would write it, deadpan, in plain everyday words. If a line is a known saying or meme there, use the wording people know it by.
 - Never explain the joke, wink at it, or add anything to it: no exclamation marks, no emoji.
 - One line each, no full stop at the end, at most one comma. English and Spanish begin with a capital letter; Japanese is in the plain form (常体), Korean in the plain form (-다).
-- zh-TW is what is said in Taiwan, not only its characters. A zombie (丧尸) is 喪屍 there, as everywhere in the game.
+- zh-TW is what is said in Taiwan, not only its characters. The enemies, robots taken over by an AI, are 智械 there, as everywhere in the game.
 - Characters at the most: ${OTHER_LOCALES.map((l) => `${l} ${TIP_MAX[l]}`).join(', ')}. Shorter is better.
 
 Examples:

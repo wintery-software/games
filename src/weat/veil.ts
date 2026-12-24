@@ -1,4 +1,6 @@
-// What stands between the camera and the player is seen through: all of the building, or the tree, not a hole in it.
+// What stands between the camera and the player is seen through: all of the building, or the tree, not a hole in it;
+// and what they stand in, a tent, is opened over them and before them. Whatever else covers them, they are outlined
+// there, by the picture itself (stage.ts).
 // This finds it, from the land's cells and whichever way the camera looks, and says how far each is on its way to
 // being seen through; the stage draws it (stage.ts).
 
@@ -10,6 +12,7 @@ import { OVER_ROOF_H } from './fine'
 import { type Grain, grained } from './grain'
 import type { LampUniforms } from './lampLight'
 import { heightOf, isCar, isGrowth, isPlane, kindOf, toneOf } from './kinds'
+import { isUnderRoof, type Shelter } from './shelter'
 import { CHEST_H, PLAYER_H, PLAYER_R } from './walk'
 
 /** The columns kept, round the player: so many each way (they repeat, as the sky's `cover` does). */
@@ -18,6 +21,8 @@ const REACH = SPAN / 2 - 8
 /** The most buildings and trees seen through at a time. */
 export const BUILDINGS_MAX = 7
 export const TREES_MAX = 4
+/** The same of what one stands in: the one they come out of, and the next. */
+export const SHELTERS_MAX = 2
 /** A building is what is joined to what hides the player and stands so far over their feet, or over the ground where they are in a pit (units). */
 const LEAST_H = 1.6
 /** How far toward the camera something may stand and still hide them. */
@@ -45,6 +50,8 @@ const THING_FLOOR = -0.01
 /** How far a column, all of it, is before the player (0 to 1): `place` is anywhere in it; and whether it is at all. */
 const beforeBy = (place: string) => `clamp((dot(floor(${place}) + .5 - veilMe.xz, normalize(veilWay.xz)) - ${BEFORE.from.toFixed(2)}) / ${BEFORE.over.toFixed(2)}, 0., 1.)`
 const isBefore = (place: string) => `${beforeBy(place)} > 0.`
+/** Of what someone stands in, a tent: how high over its foot all of it is opened, and so much of it is left standing before them. */
+const OPENED = { from: 1.5, sill: 0.4 }
 const CAP_COLOR = '#8b909a'
 /** Which of the faces of what is cut are there: all; those of columns before the player; of those not before them; and between the two. */
 const CAP = { all: 0, before: 1, behind: 2, between: 3 }
@@ -52,6 +59,7 @@ const CAP = { all: 0, before: 1, behind: 2, between: 3 }
 type Building = { columns: number[]; k: number; seenAt: number; foot: number; /** How far the player is in it (0 to 1): it is cut about them, not all of it. */ inside: number; /** Those of its columns that are its own no more, and go back to being whole. */ leaving?: Set<number>; /** Of a way under the ground: how high its lowest floor is. */ low?: number; /** The land's squares it is drawn with (`squaresOf`), once they are asked for. */ squares?: ReadonlySet<number>; /** Which of those there were before all was found again it is, until that is done. */ after?: Building }
 type Was = { at: Uint8Array; part: Uint8Array; buildings: readonly (Building | null)[] }
 type Tree = { crown: Crown; k: number; seenAt: number }
+type Opened = { shelter: Shelter; k: number; seenAt: number }
 type Place = { x: number; y: number; z: number }
 
 /** The columns joined to (x, z), side to side, that stand `least` high or higher; and how high the ground round them is. */
@@ -166,6 +174,7 @@ export class Veil {
   private open = new Uint8Array(SPAN * SPAN)
   private buildings: (Building | null)[] = Array(BUILDINGS_MAX + 1).fill(null)
   private trees: (Tree | null)[] = Array(TREES_MAX).fill(null)
+  private opened: (Opened | null)[] = Array(SHELTERS_MAX).fill(null)
   readonly uniforms = {
     veilAt: { value: new T.DataTexture(this.told, SPAN, SPAN, T.RGFormat) },
     veilOpen: { value: new T.DataTexture(this.open, SPAN, SPAN, T.RedFormat) },
@@ -174,6 +183,9 @@ export class Veil {
     /** Each tree: where, and how high its foot is; and how far it is seen through. */
     veilTrees: { value: Array.from({ length: TREES_MAX }, () => new T.Vector3()) },
     veilTreesK: { value: Array<number>(TREES_MAX).fill(0) },
+    /** What the player stands in: the same. */
+    veilOpened: { value: Array.from({ length: SHELTERS_MAX }, () => new T.Vector3()) },
+    veilOpenedK: { value: Array<number>(SHELTERS_MAX).fill(0) },
     /** The player's middle; and how high the floor they are on is, and the ceiling over it, and how far there is one (0 to 1): under the open sky, in a way under the ground, all that is behind them is there. */
     veilMe: { value: new T.Vector3() },
     veilStorey: { value: new T.Vector3() },
@@ -185,8 +197,6 @@ export class Veil {
   /** The faces of what is cut: the walls' tops, and the sides of what stands against them. The land has none there, as they are not seen while it is whole. */
   readonly caps: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>
   private capped = ''
-  /** Something stands before the player, whether or not it is seen through. */
-  isHidden = false
   private time = 0
   private lookedAt = -1
   private foot = 0
@@ -219,7 +229,7 @@ export class Veil {
 
   /** Whether anything is seen through now. */
   get isOn() {
-    return this.buildings.some((b) => b && b.k > 0) || this.trees.some((t) => t && t.k > 0)
+    return [this.buildings, this.trees, this.opened].some((all) => all.some((v) => v && v.k > 0))
   }
   /** How far what stands on the roofs has sunk (ROOF_SINKS), told in one word: another once any of it is lower or higher. */
   get sunk() {
@@ -227,7 +237,7 @@ export class Veil {
   }
   /** Whether anything of a square of the land may be seen through now: the others need not be drawn for it. */
   isIn(square: number) {
-    return this.buildings.some((b) => b && b.k > 0 && (b.squares ??= squaresOf(b.columns)).has(square)) || this.trees.some((t) => t && t.k > 0 && chunkOf(Math.floor(t.crown.at.x), Math.floor(t.crown.at.z)) === square)
+    return this.buildings.some((b) => b && b.k > 0 && (b.squares ??= squaresOf(b.columns)).has(square)) || this.trees.some((t) => t && t.k > 0 && chunkOf(Math.floor(t.crown.at.x), Math.floor(t.crown.at.z)) === square) || this.opened.some((o) => o && o.k > 0 && chunkOf(Math.floor(o.shelter.x), Math.floor(o.shelter.z)) === square)
   }
   /** How much is left (0 to 1) of what is on a building's wall or roof at a place: it goes with the building as that is seen through. */
   leftAt(x: number, y: number, z: number) {
@@ -245,7 +255,7 @@ export class Veil {
   }
 
   /** `me`: the player's feet, null while there is no one to see; `topAt`: how high the land stands in a column, without its trees; `ground`: how high the ground is where they are, whatever is dug there. */
-  move(dt: number, speed: number, me: (Place & { isGrounded: boolean }) | null, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: () => Iterable<Crown>, isMet: (p: Place, d: Place) => boolean, ground = 0) {
+  move(dt: number, speed: number, me: (Place & { isGrounded: boolean }) | null, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: () => Iterable<Crown>, shelters: () => Iterable<Shelter>, ground = 0) {
     this.time += dt
     if (me) {
       this.uniforms.veilMe.value.set(me.x, me.y + PLAYER_H / 2, me.z)
@@ -256,11 +266,11 @@ export class Veil {
       this.roof(dt, speed, this.ceilingOver(me, grid, this.isSunk(me, grid, ground)))
       if (this.time - this.lookedAt > LOOK_EVERY_S) {
         this.lookedAt = this.time
-        this.look(me, this.toCamera, right, grid, topAt, crowns(), isMet, ground)
+        this.look(me, this.toCamera, right, grid, topAt, crowns(), shelters(), ground)
       }
-    } else this.isHidden = false
+    }
     const ease = 1 - Math.exp(-dt * speed)
-    const step = (v: Building | Tree) => {
+    const step = (v: Building | Tree | Opened) => {
       const to = me && this.time - v.seenAt < LINGER_S ? 1 : 0
       v.k += (to - v.k) * ease
       if (Math.abs(to - v.k) < 0.01) v.k = to
@@ -282,6 +292,12 @@ export class Veil {
       this.uniforms.veilTreesK.value[i] = t.k
       const { at, up } = t.crown
       this.uniforms.veilTrees.value[i].set(at.x, at.z, at.y - up * 1.5)
+    })
+    this.opened.forEach((o, i) => {
+      if (!o) return
+      if (!step(o)) this.opened[i] = null
+      this.uniforms.veilOpenedK.value[i] = o.k
+      this.uniforms.veilOpened.value[i].set(o.shelter.x, o.shelter.z, o.shelter.y)
     })
     this.uniforms.isVeilOn.value = this.isOn ? 1 : 0
   }
@@ -364,7 +380,7 @@ export class Veil {
     return isSunk ? null : most
   }
 
-  private look(me: Place, d: T.Vector3, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: Iterable<Crown>, isMet: (p: Place, d: Place) => boolean, ground: number) {
+  private look(me: Place, d: T.Vector3, right: T.Vector3, grid: Grid, topAt: (x: number, z: number) => number, crowns: Iterable<Crown>, shelters: Iterable<Shelter>, ground: number) {
     // (From the bottom of a pit all the ground stands over them: it is no building, nor are the buildings on it one with it.)
     const least = Math.max(this.foot, ground) + LEAST_H
     const isSunk = this.isSunk(me, grid, ground)
@@ -375,16 +391,13 @@ export class Veil {
     this.isStale = false
     // (In such a way they see into it all along, whether or not something is before them just there: it would shut and open again at each gap.)
     if (isSunk) this.seeWay(me, d, ground, grid, was)
-    let isHidden = false
     const points = POINTS.map(([y, side]) => ({ x: me.x + right.x * side, y: me.y + y, z: me.z + right.z * side }))
     points.forEach((p, i) => {
       // (Their knees and shoulders may be behind something, and they are seen.)
       const isMain = i < 2
-      if (isMain && isMet(p, d)) isHidden = true
       grid.hit(p.x + d.x * 0.45, p.y + d.y * 0.45, p.z + d.z * 0.45, d.x, d.y, d.z, SIGHT, undefined, ({ x, y, z }) => {
         const kind = kindOf(grid.get(x, y, z))
         if (isGrowth(kind) && !isCar(kind) && !isPlane(kind)) return false
-        if (isMain) isHidden = true
         if (isCar(kind) || isPlane(kind) || kind === 'dirt' || kind === 'sand' || topAt(x, z) < least) return false
         this.see(x, z, least, me, grid, topAt, was)
         return false
@@ -393,19 +406,26 @@ export class Veil {
       if (isMain)
         grid.hit(p.x + d.x * 0.45, p.y + d.y * 0.45 - OVER_ROOF_H, p.z + d.z * 0.45, d.x, d.y, d.z, SIGHT, undefined, ({ x, y, z }) => {
           if (!toneOf(grid.get(x, y, z)) || grid.get(x, y + 1, z) || topAt(x, z) < least) return false
-          isHidden = true
           this.see(x, z, least, me, grid, topAt, was)
           return false
         })
     })
     for (const crown of crowns)
       if (points.slice(0, 2).some((p) => isUnder(crown, p, d))) {
-        isHidden = true
         const same = this.trees.find((t) => t?.crown.at.equals(crown.at))
         if (same) same.seenAt = this.time
         else {
           const i = this.trees.indexOf(null)
           if (i >= 0) this.trees[i] = { crown, k: 0, seenAt: this.time }
+        }
+      }
+    for (const shelter of shelters)
+      if (isUnderRoof(shelter, me)) {
+        const same = this.opened.find((o) => o?.shelter.x === shelter.x && o.shelter.z === shelter.z)
+        if (same) same.seenAt = this.time
+        else {
+          const i = this.opened.indexOf(null)
+          if (i >= 0) this.opened[i] = { shelter, k: 0, seenAt: this.time }
         }
       }
     // (Those not before the player any more go on closing.)
@@ -428,7 +448,6 @@ export class Veil {
       this.buildings[i] = { ...b, columns, squares: undefined, after: undefined }
       this.fill(i, columns)
     })
-    this.isHidden = isHidden
   }
   /** How high the floor at the foot of a building is: the lowest there is room to stand on, in most of it. */
   private floorOf({ columns, foot }: { columns: number[]; foot: number }, grid: Grid) {
@@ -557,6 +576,7 @@ const cutAt = (place: string, y: string, floor: number, ceiling: number) => `flo
  */
 export const VEIL_PARS = /* glsl */ `
 uniform sampler2D veilAt, veilOpen; uniform vec4 veilBuilt[${BUILDINGS_MAX + 1}]; uniform vec3 veilMe, veilWay, veilStorey; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, isVeilOn, veilLeft;
+uniform vec3 veilOpened[${SHELTERS_MAX}]; uniform float veilOpenedK[${SHELTERS_MAX}];
 float veiled = 0.;`
 /** For the shadow of the land: what stands on a roof sinks into the building as that is seen through, and its shadow with it. (Straight down, so that a corner of it past the roof's edge draws nothing out over the ground.) */
 export const ROOF_SINKS_PARS = `attribute vec3 soil; uniform sampler2D veilAt; uniform vec4 veilBuilt[${BUILDINGS_MAX + 1}];`
@@ -565,12 +585,12 @@ if (soil.z > .5) {
   vec4 b = veilBuilt[int(texture2D(veilAt, (modelMatrix * vec4(transformed, 1.)).xz / ${SPAN.toFixed(1)}).r * 255. + .5)];
   if (b.w < .5) transformed.y -= b.x * ${SINK_H.toFixed(1)};
 }`
-/** `hasTrees`: a tree's trunk and limbs are in it, each point with the cell its tree is in (`vStem`): of a tree, all is seen through or nothing. */
+/** `hasTrees`: trees' trunks and limbs are in it, and what else stands as one, each point with the cell that is in (`vStem`): of a tree, all is seen through or nothing; and of what stands by a building, or in it, all goes with that or nothing. */
 export const veilIn = (hasTrees: boolean) => /* glsl */ `
 // (Nothing seen through: nothing to ask.)
 if (isVeilOn > .5) {
   vec3 n = normalize((vec4(vNormal, 0.) * viewMatrix).xyz);
-  vec2 of = vPlace.xz - n.xz * .02;
+  vec2 of = ${hasTrees ? 'vStem.x > -32000. ? vStem + .5 : ' : ''}vPlace.xz - n.xz * .02;
   int i = int(texture2D(veilAt, of / ${SPAN.toFixed(1)}).r * 255. + .5);
   ${hasTrees ? '' : 'bool isOnRoof = i > 0 && vSoil.z > .5;'}
   ${hasTrees ? '' : `// (What a wall has standing out from its cells, a balcony or an awning, is of the building it is on.)
@@ -599,7 +619,11 @@ if (isVeilOn > .5) {
     ${hasTrees ? '' : `// (What stands on its roof goes altogether, a grain at a time: it tells nothing of the building, and dark on a light roof it would hide more than all the rest.)
     if (isOnRoof && veiled > 0. && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584)))) < gone) discard;`}
   }
-  ${hasTrees ? `for (int j = 0; j < ${TREES_MAX}; j++) if (veilTreesK[j] > 0. && vPlace.y > veilTrees[j].z + .05 && distance(vStem + .5, veilTrees[j].xy) < .1) veiled = max(veiled, veilTreesK[j] * (1. - veilLeft));` : ''}
+  ${hasTrees ? `for (int j = 0; j < ${TREES_MAX}; j++) if (veilTreesK[j] > 0. && vPlace.y > veilTrees[j].z + .05 && distance(vStem + .5, veilTrees[j].xy) < .1) veiled = max(veiled, veilTreesK[j] * (1. - veilLeft));
+  for (int j = 0; j < ${SHELTERS_MAX}; j++) if (veilOpenedK[j] > 0. && distance(vStem + .5, veilOpened[j].xy) < .1) {
+    float high = vPlace.y - veilOpened[j].z;
+    if (high > ${OPENED.from.toFixed(2)} || high > ${OPENED.sill.toFixed(2)} && dot(vPlace.xz - veilMe.xz, veilWay.xz) > 0.) veiled = max(veiled, veilOpenedK[j] * (1. - veilLeft * ${OVERHEAD_K}));
+  }` : ''}
   if ((veiled > 0.) != (isVeil > .5)) discard;
 }`
 /** The same for the leaves (foliage.ts), each asked once: by the tree it is on, all of it. Those not in what is drawn now are put out of the picture. */

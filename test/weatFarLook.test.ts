@@ -39,11 +39,11 @@ describe('looking far along a gun', () => {
 })
 
 describe('the place looked at', () => {
-  function make(kind: GunKind, far: number, hasZombies = false) {
+  function make(kind: GunKind, far: number, hasRobots = false) {
     const roads = Array.from({ length: 100 }, (_, i) => [X + far - 45 + (i % 10) * 10, Z + Math.floor(i / 10) * 8] as [number, number])
     let seed = 7
-    const rnd = hasZombies ? () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32 : () => 0.5
-    const w = new World(sandbox, { ...VILLAGE, roads }, undefined, rnd, () => NOON, undefined, { isBuildable: false, hasZombies })
+    const rnd = hasRobots ? () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32 : () => 0.5
+    const w = new World(sandbox, { ...VILLAGE, roads }, undefined, rnd, () => NOON, undefined, { isBuildable: false, hasRobots })
     const p = w.join('a', '甲')
     Object.assign(p, { x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT), sparedUntil: 0, hand: 0 })
     p.pack.fill(null)
@@ -53,7 +53,7 @@ describe('the place looked at', () => {
     const there = () => [...w.horde.all.values()].filter((z) => Math.hypot(z.x - X - far, z.z - Z) < 100)
     return { w, p, look, run, there }
   }
-  test('has its zombies while it is looked at, and none once it is not', () => {
+  test('has its robots while it is looked at, and none once it is not', () => {
     const { w, look, run, there } = make('m82', 400, true)
     run(2)
     expect(there()).toHaveLength(0)
@@ -79,7 +79,7 @@ describe('the place looked at', () => {
     const y = w.grid.floorUnder(X + 440, Z, HEIGHT)
     p.y = y + 12
     for (let x = Math.floor(X); x < X + 440; x++) for (let at = Math.floor(y); at < HEIGHT; at++) w.grid.set(x, at, Math.floor(Z), 0)
-    const z = w.horde.add('walker', X + 440, y, Z, { level: 1, zone: null })
+    const z = w.horde.add('humanoid', X + 440, y, Z, { level: 1, zone: null })
     z.health = 1e6
     look(440)
     const fire = (rise?: number) => (w.hear('a', { t: 'shoot', facing: Math.PI / 2, rise }), run(1.2), 1e6 - z.health)

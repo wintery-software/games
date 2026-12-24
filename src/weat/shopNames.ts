@@ -6,6 +6,9 @@ import type { Locale } from '../i18n/locales'
 export type ShopName = { zh: string | null; other: string | null }
 export type ShopNames = Record<string, ShopName>
 export const NAME_MOST = 40
+/** What else is given one so, by its place (rooms/all.ts): no shop, but a business all the same. */
+export const NAMED = ['costco', 'mcdonalds', 'fiorillos', 'cramers', 'bank', 'orlo', 'alba'] as const
+export const isNamed = (id: unknown): id is (typeof NAMED)[number] => (NAMED as readonly unknown[]).includes(id)
 
 let names: ShopNames = {}
 let changes = 0

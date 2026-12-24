@@ -17,26 +17,27 @@ import { turned } from './driving'
 import { SKIN_PARS, SKIN_VERTEX } from './carSkin'
 import carSkins from './carSkins.png?url'
 import type { CarHarm } from './carHarm'
-import { BODIES, LOADS, type ParkedCar } from './cars'
+import { BODIES, isTaxi, LOADS, type ParkedCar } from './cars'
 import type { Worn } from './clothes'
 import type { Bathing } from './bathing'
 import { BathModel, headOf } from './bathModel'
-import { buildingChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
+import { buildingChunk, TINT_MAX, type ChunkModel, type Crown, type Lamp, type Tones } from './chunk'
 import type { Door } from './doors'
 import { AimLine } from './aimLine'
 import { Effects } from './effects'
 import { Entrances } from './entrances'
 import { Fires } from './fires'
+import { RisingLights } from './risingLight'
 import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { type Grain, grained } from './grain'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Grid } from './grid'
-import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
+import { figureOf, FOREARM_L, type Bones } from './figure'
 import type { Pose } from './falling'
 import { GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
 import { gearModel, isGun, isLong } from './gearModel'
-import type { Gender } from './gender'
+import type { As } from './look'
 import type { Item } from './hotbar'
 import { cellOf, kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
@@ -45,7 +46,9 @@ import { LampLight } from './lampLight'
 import { Lift, type Boarding } from './liftModel'
 import { Mirror } from './mirror'
 import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel, type Pane } from './model'
+import { poweredAt, type Power } from './power'
 import { holdOf, Motion, type Going } from './motion'
+import { STYLES, styleFrom } from './robotShell'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
@@ -60,8 +63,10 @@ import { entryOf, FLOOR_Y, originOf, type Fixture, type RoomPlan, type Side } fr
 import { lookInto, sizeOfRoom, type Clear } from './roomView'
 import { harmAt, struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
+import type { Shelter } from './shelter'
 import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
 import { lightOf, type SignalLight } from './signals'
+import type { ZoneId } from './zones'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
@@ -76,8 +81,8 @@ import { printWith } from './signs'
 import type { Paper } from './range'
 import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
-import { buildOf, isShared, LOOKS, zombieGeometry } from './zombieModel'
-import { ZOMBIE_KINDS, zombieOf, type ZombieKind } from './zombies'
+import { isShared, LOOKS, robotBody, robotGeometry, type RobotBody } from './robotModel'
+import { ROBOT_KINDS, type RobotKind } from './robots'
 
 const TUNED = weatTuning.values
 
@@ -121,8 +126,8 @@ const PIECE_REACH = 6
 /** The sky knows the land so far round the player each way (units): half of its own COVER, less a square. */
 const COVER_R = 112
 const RAISED = Math.PI / 6
-/** Before its own picture is taken a zombie has gone so long, to stand as it does on its way (s). */
-const ZOMBIE_POSED_S = 1
+/** Before its own picture is taken a robot has gone so long, to stand as it does on its way (s). */
+const ROBOT_POSED_S = 1
 /** Where light comes from that is not the sun's: the moon's, and an item's own picture's. */
 /** Where a person is looked at from, for their picture: before them, a little to a side and over them. */
 const PERSON_VIEW = new T.Vector3(0.42, 0.24, 1).normalize()
@@ -135,6 +140,8 @@ const LOWEST_Y = 8
 const SUN_HIGH = 0.8
 const SUN_MORE_MAX = 1.15
 const LAMPS = 6
+/** The street lamps come on once it is no brighter than this (0 to 1). */
+const STREETS_DAY = 0.5
 /** The light in a room (rooms.ts): from over it, and from all round; its lamps', and what gives light of itself. */
 const ROOM_LIGHTS = {
   bright: { sun: 2.1, sunColor: '#fff8ee', air: 1.9, airColor: '#f3f6fb', groundColor: '#a59c90', lamp: 8, glow: 1 },
@@ -187,6 +194,8 @@ const BEAM_RAD = 0.48
 const BEAM = 150
 const BEAM_SOFT = 0.6
 const BEAM_COLOR = '#ffe6b8'
+/** That of a taxi of the machines, red as its lamps. */
+const TAXI_BEAM_COLOR = '#ff2a16'
 const FIGURE_LAYER = 2
 /** The things there is something to do with, in a room or the doors out on the land, each by itself: never drawn but for its outline, and met by the pointer. */
 const THING_LAYER = 3
@@ -195,8 +204,15 @@ const OUTLINES = { own: FIGURE_LAYER, foe: 4, other: 5, foeInDark: 6 } as const
 export type Outline = keyof typeof OUTLINES
 const FOE = [1, 0.13, 0.07] as const
 const OUTLINE_COLORS = { own: [0.2, 0.65, 0.97], foe: FOE, other: [0.4, 0.95, 0.3], foeInDark: FOE } as const
-/** What the outlined are drawn with, for the finished picture to tell by its alpha: the player, or a thing (1), over all others, whoever is before them; one outlined only where covered (0.5); or there and where seen (0.7). */
-const flatOf = (who: Outline) => new T.MeshBasicMaterial({ color: new T.Color(...OUTLINE_COLORS[who]), opacity: who === 'own' ? 1 : who === 'foeInDark' ? 0.7 : 0.5, blending: T.NoBlending, depthTest: who !== 'own' })
+type Apart = Outline | 'thing'
+const layerOf = (who: Apart) => (who === 'thing' ? THING_LAYER : OUTLINES[who])
+/** What tells them apart in the finished picture, by its alpha: a thing is outlined all round; the player, over all others, wherever anything covers them; a foe in the dark, seen or seen through something; the others, where what is seen through covers them. */
+const APART_ALPHAS = { thing: 1, own: 0.9, foeInDark: 0.7, foe: 0.5, other: 0.5 } as const satisfies Record<Apart, number>
+/** What they are drawn with. (Whoever is before the player leaves them as they are drawn: they come first, and what they are on is marked.) */
+const flatOf = (who: Apart) =>
+  new T.MeshBasicMaterial({ color: new T.Color(...OUTLINE_COLORS[who === 'thing' ? 'own' : who]), opacity: APART_ALPHAS[who], blending: T.NoBlending, depthTest: who !== 'thing', stencilWrite: true, stencilRef: 1, ...(who === 'own' ? { stencilZPass: T.ReplaceStencilOp } : { stencilFunc: T.NotEqualStencilFunc }) })
+/** How far the player reaches from their middle with what they hold, and their car (m). */
+const OWN_R = { figure: 2.4, car: 5 }
 
 /**
  * A tile's colour or relief: the pixel of it that is met, or, by `soft`, the middle of the four round it that a small
@@ -217,6 +233,11 @@ vec4 tiled(sampler2D tiles, vec2 at) {
   }
   return vec4(sum.rgb * .25, one.a);
 }`
+/** The street lamps of a zone in a square of the land: what of them burns, and whether it does. */
+type Street = { zone: ZoneId; lit: T.Mesh; lamps: Lamp[]; isLit: boolean }
+/** How a set of the opening's is lit (openingScene.ts): from over it, from all round, and by its lamps; and how bright what gives light of itself is. */
+export type SetLight = { sun: number; sunColor: string; air: number; airColor: string; groundColor: string; glow: number; reach: number; lamps: readonly { x: number; y: number; z: number; k: number; color: string }[] }
+
 /** How fast the tiles go soft as the camera turns, and crisp again after (1/s). */
 const SOFT_K = 24
 const CRISP_K = 9
@@ -224,13 +245,13 @@ const CRISP_K = 9
 type Point = { x: number; y: number; z: number }
 type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 /** Someone's body, on its bones: what the right is of comes first of its legs and arms. `grip`: what the right hand holds, turned about it. */
-type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion }
+type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion; /** Its bones turned as its motion has them now. */ bend: () => void }
 /** Where a crate is held, from where the chest turns (m). */
 const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
-export type ZombieModel = T.Group & { userData: Figure }
+export type RobotModel = T.Group & { userData: RobotBody }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
-export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; } }
+export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** A mesh, or points, or lines: what has a shape and a material. */
@@ -249,6 +270,7 @@ type Thing = { mesh: T.Mesh; box: T.Box3; /** Of each of its pieces, where it is
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
+  readonly risings: RisingLights
   /** Where a shot of the player's own would go. */
   readonly aimLine = new AimLine()
   /** The ways in that lead somewhere, lit. */
@@ -265,6 +287,8 @@ export class Stage {
   readonly turning = new Turning(NORTH_TURN)
   /** From what is looked at to the camera, and the picture's right and up, in the world, as it is turned now. */
   readonly toCamera = new T.Vector3()
+  /** How high over the ground the camera stands (rad): always the same, but in what is seen again (`cut`) and where the opening leads it. */
+  private raised = RAISED
   readonly right = new T.Vector3()
   private up = new T.Vector3()
   readonly sky = new Sky(this.right)
@@ -303,6 +327,11 @@ export class Stage {
   /** The bodies' (figure.ts), as they are, and red all over; and what their shadows are drawn with. Their own: a material that goes from what has bones to what has none and back is made ready anew each time. */
   private bodyMaterial: T.MeshLambertMaterial
   private hurtMaterial: T.MeshLambertMaterial
+  /** A robot's whose lights are out. */
+  private outMaterial: T.MeshLambertMaterial
+  /** Those of who has just got up again and shines, each as brightly as they do; and those free for the next. */
+  private shining = new Map<T.Object3D, T.MeshLambertMaterial>()
+  private shiningFree: T.MeshLambertMaterial[] = []
   private bodyShadow = new T.MeshDepthMaterial()
   private landShadow = new T.MeshDepthMaterial({ side: T.DoubleSide })
   private leaves: LeafMaterials
@@ -319,19 +348,33 @@ export class Stage {
   private ground = { c: -1, y: 0 }
   private isVeil = { value: 0 }
   private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
-  private flat = flatOf('own')
-  private flats = { foe: flatOf('foe'), other: flatOf('other'), foeInDark: flatOf('foeInDark') }
-  /** The zombies, people and cars that are outlined now, and as what. */
+  private flats = { own: flatOf('own'), thing: flatOf('thing'), foe: flatOf('foe'), other: flatOf('other'), foeInDark: flatOf('foeInDark') }
+  /** The robots, people and cars that are outlined now, and as what. */
   private outlined = new Map<T.Object3D, Outline>()
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
-  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; crowns: Crown[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[] }>()
+  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; shelters: Shelter[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[]; streets: Street[] }>()
+  /** How bright the day was last (0 to 1). */
+  private day = 1
+  /** The zones whose street lamps burn by night. */
+  powered: ReadonlySet<ZoneId> = new Set()
   private stale = new Set<number>()
   /** Those the sky knows the height of. */
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
   private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; /** Those within it that swing. */ swings: SwingModel[]; /** The papers of its range. */ papers: PaperModel | null; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number; /** The bars about who serves there, the box they stand about, and whether they are between the player and the camera now. */ cage: { mesh: T.Mesh; box: T.Box3; hides: boolean } | null } | null = null
+  /** A set of the opening's, looked at instead of the land (its things are in the scene by themselves). */
+  private set: SetLight | null = null
+  /** The room the player is in, put by while something else is seen (`leave`). */
+  private left: Stage['room'] = null
+  private town: Power = null
+  /** Its street lamps have theirs wherever they stand, as before the crisis. */
+  private hasStreets = false
+  /** The camera has been led somewhere since the last picture. */
+  private isLed = false
+  /** Fires lit for a scene. */
+  private kindled: Fire[] = []
   /** What there is something to do with now, by its id: of the room; or on the land the doors near, and the wreck at hand. */
   private things = new Map<string, Thing>()
   private wreckId: string | null = null
@@ -421,7 +464,8 @@ export class Stage {
     this.clearMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.12, depthWrite: false }), 'vColor.a', 'vColor.rgb')
     this.bodyMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
     this.hurtMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
-    for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial]) m.shadowSide = T.FrontSide
+    this.outMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), '1.', 'vColor.rgb', false, this.bodyGrain)
+    for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial, this.outMaterial]) m.shadowSide = T.FrontSide
     // (The far walls of a building too: no thread of sun gets through where two pieces of its near ones meet.)
     this.landMaterial.shadowSide = T.DoubleSide
     this.kept = new KeptShadows(this.gl, this.scene, this.sun)
@@ -434,6 +478,7 @@ export class Stage {
     this.legGeometry = this.geometryOf(legModel)
     this.bladesGeometry = this.geometryOf(bladesModel)
     this.effects = new Effects((m) => (m.onBeforeCompile = (s) => grained(s, this.bodyGrain, this.lampLight.uniforms)))
+    this.risings = new RisingLights()
 
     this.scene.background = new T.Color('#0f1d27')
     this.sun.castShadow = true
@@ -444,17 +489,19 @@ export class Stage {
     this.sun.shadow.camera.near = 0
     this.mark.visible = false
     this.mark.renderOrder = 9
-    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.mark, this.aimLine.group, this.effects.group, this.fires.group, this.entrances.group, this.sky.group, this.veil.caps)
+    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.mark, this.aimLine.group, this.effects.group, this.risings.mesh, this.fires.group, this.entrances.group, this.sky.group, this.veil.caps)
 
     const target = (type: T.TextureDataType) => new T.WebGLRenderTarget(2, 2, { type, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
     this.target = target(T.HalfFloatType)
     this.veilTarget = target(T.HalfFloatType)
     this.figureTarget = target(T.UnsignedByteType)
+    this.figureTarget.stencilBuffer = true
+    Object.assign(this.figureTarget.depthTexture!, { type: T.UnsignedInt248Type, format: T.DepthStencilFormat })
     this.liftTarget = target(T.HalfFloatType)
     // (All of them: with others, the land would take shaders of its own there.)
     for (const l of [this.sun, this.air, ...this.lamps, ...this.beams, ...this.effects.lights, ...this.entrances.lights]) l.layers.enable(VEIL_LAYER)
     this.sky.group.traverse((o) => o instanceof T.Light && o.layers.enable(VEIL_LAYER))
-    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, figureZ: { value: this.figureTarget.depthTexture }, outline: { value: 0 }, covered: { value: 0 }, drain: { value: 0 }, grainAt: this.grain, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
+    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, figureZ: { value: this.figureTarget.depthTexture }, outline: { value: 0 }, own: { value: 0 }, ownAt: { value: new T.Vector4() }, ownY: { value: 0 }, covered: { value: 0 }, drain: { value: 0 }, grainAt: this.grain, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.untune = weatTuning.on((k) => {
       if (k === 'playerShare') this.fit()
@@ -480,6 +527,7 @@ export class Stage {
       if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')
       if (isLand) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${TILED}`).replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = tiled(map, vMapUv); diffuseColor *= sampledDiffuseColor;').replace('#include <normal_fragment_maps>', 'vec3 mapN = tiled(normalMap, vNormalMapUv).xyz * 2. - 1.; mapN.xy *= normalScale; normal = normalize(tbn * mapN);')
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night;\n${SNOW_PARS}\n${isLands ? VEIL_PARS : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${isLands ? veilIn(!isLand) : ''}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
+      if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight -= totalEmissiveRadiance * (1. - powered(vPlace.xz));\n#include <opaque_fragment>')
     }
     m.customProgramCacheKey = () => `${alpha} ${isLands}`
     return m
@@ -564,7 +612,7 @@ export class Stage {
   }
   /** The same, whichever way the camera is turned. (The foot of what is in the picture may be the farther off the taller it is.) */
   private outOfRound(c: number, of: { x: number; z: number } = this.look) {
-    return Math.max(0, this.farOf(c, of) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(RAISED)) - (this.land?.topOf(c) ?? HEIGHT) / Math.tan(RAISED))
+    return Math.max(0, this.farOf(c, of) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(this.raised)) - (this.land?.topOf(c) ?? HEIGHT) / Math.tan(this.raised))
   }
   private farOf(c: number, of: { x: number; z: number } = this.look) {
     const [x, z] = cornerOf(c)
@@ -572,7 +620,7 @@ export class Stage {
   }
   /** Which squares are in the picture, or nearly, the nearest first; those long out of it are let go. */
   private survey() {
-    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
+    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.raised * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
     if (at === this.viewed) return
     this.viewed = at
     this.inView = []
@@ -601,6 +649,7 @@ export class Stage {
 
   /** Tells the sky how high a drawn square stands, while it is near: of those farther off, there only for their shadows, it has no room to know. */
   private cover(c: number) {
+    if (this.isNext) return
     const [x, z] = cornerOf(c)
     const isNear = Math.max(Math.abs(x + CHUNK / 2 - this.look.x), Math.abs(z + CHUNK / 2 - this.look.z)) < COVER_R
     if (!isNear) this.covered.delete(c)
@@ -649,6 +698,26 @@ export class Stage {
     const near = [...this.inView, ...this.round.filter((c) => !this.outOfRound(c))]
     return near.length ? near.filter((c) => this.chunks.has(c)).length / near.length : 0
   }
+  /** The same of land that is to be seen next, while something else is: how much of what is in the picture there will be. The land looked at now stays drawn. */
+  prepareNext({ x, y, z, zoom, turn, raised }: Point & { zoom: number; turn: number; raised: number }, sun: { height: number; azimuth: number }) {
+    const { look, zoom: zoomNow, zoomTo, home, inView, round } = this
+    this.look = new T.Vector3(x, y, z)
+    this.home = this.set || this.left || this.room ? null : { x: look.x, z: look.z }
+    this.zoom = zoom
+    this.fit()
+    this.orient(turn, raised)
+    this.turnSun(sun)
+    this.isNext = true
+    this.survey()
+    this.renew()
+    this.isNext = false
+    const share = this.drawn
+    Object.assign(this, { look, zoom: zoomNow, zoomTo, home, inView, round, viewed: '' })
+    this.fit()
+    this.orient()
+    return share
+  }
+  private isNext = false
   /** The camera goes far off, to land not drawn yet. */
   isRushed = false
   /** Where it comes back to at once: what is round there stays drawn. */
@@ -666,7 +735,7 @@ export class Stage {
     return this.isWhole && this.round.every((c) => this.chunks.has(c) || this.outOfRound(c) > 0)
   }
   private put(c: number, model: ChunkModel) {
-    this.lampLight.set(c, model.lamps, this.chunks.has(c))
+    const isChanged = this.chunks.has(c)
     this.clear(c)
     const land = new T.Mesh(model.land, this.landMaterial)
     land.castShadow = land.receiveShadow = true
@@ -680,13 +749,22 @@ export class Stage {
     const signals = model.signals.map(({ crossing, way, lit }) => {
       const burning = (light: SignalLight) => {
         const m = new T.Mesh(lit[light], this.material)
+        m.geometry.computeBoundingSphere()
         m.visible = m.matrixAutoUpdate = false
         this.scene.add(m)
         return m
       }
       return { crossing, way, lit: { red: burning('red'), yellow: burning('yellow'), green: burning('green') } }
     })
-    this.chunks.set(c, { land, things, leaves, crowns: model.crowns, signals })
+    const streets = model.streets.map(({ zone, lit, lamps }) => {
+      const m = new T.Mesh(lit, this.material)
+      lit.computeBoundingSphere()
+      m.visible = m.matrixAutoUpdate = false
+      this.scene.add(m)
+      return { zone, lit: m, lamps, isLit: this.isStreetLit(zone, lit) }
+    })
+    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns, shelters: model.shelters, signals, streets })
+    this.lampLight.set(c, this.lampsOf(c), isChanged)
   }
   private drop(c: number) {
     this.lampLight.set(c, [])
@@ -695,20 +773,85 @@ export class Stage {
   private clear(c: number) {
     const was = this.chunks.get(c)
     if (!was) return
-    for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit))]) if (m) this.scene.remove(m), this.kept.remove(m), m.geometry.dispose()
+    for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit)), ...was.streets.map((s) => s.lit)]) if (m) this.scene.remove(m), this.kept.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
     this.burning.delete(c)
     this.covered.delete(c)
   }
 
+  /** The street lamps burn by night where there is power. */
+  private isStreetLit(zone: ZoneId, lit: T.BufferGeometry) {
+    const { x, z } = lit.boundingSphere!.center
+    return this.day < STREETS_DAY && (this.hasStreets || this.powered.has(zone)) && poweredAt(this.town, x, z) > 0.5
+  }
+  private lightStreets(day: number) {
+    this.day = day
+    for (const [c, { streets }] of this.chunks) {
+      let isChanged = false
+      for (const s of streets) {
+        const isLit = this.isStreetLit(s.zone, s.lit.geometry)
+        if (isLit !== s.isLit) (s.isLit = isLit), (isChanged = true)
+        s.lit.visible = isLit && !this.room && !this.set
+      }
+      if (isChanged) this.lampLight.set(c, this.lampsOf(c))
+    }
+  }
+  /** The lamps in a square of the land that burn. */
+  private lampsOf(c: number) {
+    const { lamps, streets } = this.chunks.get(c)!
+    return [...lamps, ...streets.flatMap((s) => (s.isLit ? s.lamps : []))]
+  }
   /** The traffic lights change, as they are at a time (ms). */
   turnSignals(ms: number) {
     for (const { signals } of this.chunks.values()) for (const { crossing, way, lit } of signals) {
-      const now = lightOf(crossing, way, ms)
+      const now = poweredAt(this.town, lit.red.geometry.boundingSphere!.center.x, lit.red.geometry.boundingSphere!.center.z) > 0.5 ? lightOf(crossing, way, ms) : null
       for (const light of ['red', 'yellow', 'green'] as const) lit[light].visible = !this.room && light === now
     }
   }
 
+  /** What of the town has current; `hasStreets`: its street lamps as well, which else have what the alliance has brought back (`powered`). */
+  setPower(power: Power, hasStreets = false) {
+    this.town = power
+    this.hasStreets = hasStreets
+    this.lampLight.uniforms.power.value.set(power?.x ?? 0, power?.z ?? 0, power?.r ?? 0, !power ? 0 : power.is === 'coming' ? 1 : -1)
+  }
+  /** A set of the opening's is what is seen, so lit; null: the land. */
+  setSet(set: SetLight | null) {
+    if (!!set !== !!this.set) this.sky.hide(!!set), (this.fires.group.visible = !set), this.kept.touch()
+    this.set = set
+  }
+  /** Fires that burn on the land for a scene, besides its own. */
+  kindle(fires: Fire[]) {
+    this.kindled = fires
+    this.choseS = 0
+  }
+  /** The room the player is in is put by, for the land or a set to be seen (`isLeft`); and is what is seen again. */
+  leave(isLeft: boolean) {
+    const room = isLeft ? this.room : this.left
+    if (room) {
+      room.group.visible = !isLeft
+      this.sky.hide(!isLeft)
+      this.fires.group.visible = isLeft
+      for (const l of this.lamps) l.color.set(isLeft ? LAMP_COLOR : ROOM_LAMP_COLOR)
+    }
+    this.kept.touch()
+    if (isLeft) this.left = this.room, (this.room = null)
+    else (this.room = this.left), (this.left = null)
+  }
+  /** Something built for a scene, that stands still in it from now on, until it is taken down. */
+  setUp(what: T.BufferGeometry | T.Mesh, { x, y, z }: Point) {
+    const m = what instanceof T.Mesh ? what : this.mesh(what)
+    m.position.set(x, y, z)
+    this.scene.add(m)
+    if (what !== m) this.kept.add(m)
+    return m
+  }
+  takeDown(m: T.Mesh) {
+    this.kept.remove(m)
+    this.scene.remove(m)
+    m.geometry.dispose()
+    this.kept.touch()
+  }
   /** A room to be looked into; null: the land again, which is kept as it was drawn. */
   setRoom(room: { plan: RoomPlan; slot: number } | null) {
     this.kept.touch()
@@ -718,6 +861,7 @@ export class Stage {
     this.setDoors([])
     this.sky.hide(!!room)
     this.fires.group.visible = !room
+    this.risings.clear()
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : FIRE_COLOR)
     if (!room) return
     const { inside, clear, cage: caged, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
@@ -788,7 +932,7 @@ export class Stage {
     for (const d of doors) this.addThing(d.id, doorGeometry(d))
   }
   private thingMesh(g: T.BufferGeometry) {
-    const mesh = new T.Mesh(g, this.flat)
+    const mesh = new T.Mesh(g, this.flats.thing)
     mesh.layers.set(THING_LAYER)
     return mesh
   }
@@ -847,6 +991,25 @@ export class Stage {
     door.group.visible = walls.find((w) => w.side === doorIn)!.mesh.visible
     for (const { hung } of this.things.values()) if (hung) hung.mesh.visible = walls.find((w) => w.side === hung.side)!.mesh.visible
   }
+  private lightSet({ sun, sunColor, air, airColor, groundColor, glow, reach, lamps }: SetLight) {
+    this.toSun.copy(FROM_CEILING)
+    this.casts = { x: -FROM_CEILING.x / FROM_CEILING.y, z: -FROM_CEILING.z / FROM_CEILING.y }
+    this.sun.color.set(sunColor)
+    this.sun.intensity = sun
+    this.sun.shadow.intensity = 0.7 * this.shadowed
+    this.sun.shadow.radius = 1.5
+    this.air.color.set(airColor)
+    this.air.groundColor.set(groundColor)
+    this.air.intensity = air
+    this.glow.value = glow
+    this.night.value = this.lampLight.uniforms.lampK.value = 0
+    this.lamps.forEach((l, i) => {
+      l.intensity = lamps[i]?.k ?? 0
+      l.distance = reach
+      if (lamps[i]) l.position.set(lamps[i].x, lamps[i].y, lamps[i].z), l.color.set(lamps[i].color)
+    })
+    for (const l of this.beams) l.intensity = 0
+  }
   /** The light in a room: its lamps', and what of the day comes in by its windows. */
   private lightRoom({ light, lamps, panes, open }: NonNullable<Stage['room']>) {
     const k = ROOM_LIGHTS[light]
@@ -877,16 +1040,16 @@ export class Stage {
 
   // ── What moves ──
 
-  private body(geometry: T.BufferGeometry, motion: Motion, build?: Build) {
-    const { mesh, bones } = figureOf(geometry, this.bodyMaterial, build)
+  private body(geometry: T.BufferGeometry, motion: Motion, grip: T.Group): Figure {
+    const { mesh, bones } = figureOf(geometry, this.bodyMaterial)
     mesh.customDepthMaterial = this.bodyShadow
-    return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL] }
+    return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL], bend: () => motion.bend(bones, grip) }
   }
   /** Someone; `isPlayer`: what they have in hand is made in full. */
-  person(id: string, worn?: Worn, gender?: Gender, isPlayer = false): PersonModel {
+  person(id: string, worn?: Worn, as?: As, isPlayer = false): PersonModel {
     const g = new T.Group() as PersonModel
     const [grip, load] = [new T.Group(), new T.Group()]
-    g.userData = { ...this.body(personGeometry(id, worn, gender), new Motion(null, idHash(id) % 997)), grip, load, held: null, isPlayer }
+    g.userData = { ...this.body(personGeometry(id, worn, as), new Motion(null, idHash(id) % 997), grip), grip, load, held: null, isPlayer }
     grip.position.set(0, -FOREARM_L, 0.02)
     g.userData.bones.foreR.add(grip)
     load.position.copy(LOAD_AT)
@@ -896,9 +1059,9 @@ export class Stage {
     return g
   }
   /** Someone in what they have on now, and as they look now. */
-  dress(p: PersonModel, id: string, worn: Worn, gender?: Gender) {
+  dress(p: PersonModel, id: string, worn: Worn, as?: As) {
     p.userData.mesh.geometry.dispose()
-    p.userData.mesh.geometry = personGeometry(id, worn, gender)
+    p.userData.mesh.geometry = personGeometry(id, worn, as)
   }
   /** What is in someone's hand; null: nothing. */
   hold(p: PersonModel, kind: HeldKind | null) {
@@ -928,19 +1091,19 @@ export class Stage {
     return g
   }
 
-  zombie(kind: ZombieKind, id: number): ZombieModel {
-    const g = new T.Group() as ZombieModel
-    g.userData = this.body(zombieGeometry(kind, id), new Motion(kind, id), buildOf(kind))
+  robot(kind: RobotKind, id: number, level = 1): RobotModel {
+    const g = new T.Group() as RobotModel
+    g.userData = robotBody(kind, id, level, this.bodyMaterial)
+    g.userData.mesh.customDepthMaterial = this.bodyShadow
     g.add(g.userData.mesh)
-    if (kind === 'brute') g.scale.setScalar(zombieOf(kind).h / 1.72)
     this.scene.add(g)
     return g
   }
   /** Someone's body on by `dt` (motion.ts), as they go now. */
-  move(p: PersonModel | ZombieModel, going: Going, dt: number) {
-    const { motion, bones } = p.userData
+  move(p: PersonModel | RobotModel, going: Going, dt: number) {
+    const { motion } = p.userData
     motion.step(dt, going)
-    motion.bend(bones, 'grip' in p.userData ? p.userData.grip : null)
+    p.userData.bend()
     p.rotation.y = motion.yaw
   }
   /** A thing lying on the ground; one better than plain in a ring of its quality's colour, a mark laid over the world as a name is. */
@@ -988,15 +1151,26 @@ export class Stage {
     for (const [n, k, lies] of [['shinR', 0.6, 0.06], ['shinL', 1.3, isForward ? 0.35 : 0.95]] as const) b[n].rotation.x = mix(b[n].rotation.x, mix(k * fling, lies, rest), limp)
     for (const n of ['footR', 'footL'] as const) b[n].rotation.x = mix(b[n].rotation.x, isForward ? 0.9 * rest : 0.3, limp)
   }
-  /** Red all over, or as they are. */
-  redden(p: PersonModel | ZombieModel, isHurt: boolean) {
-    p.userData.mesh.material = isHurt ? this.hurtMaterial : this.bodyMaterial
+  /** Red all over; a robot, its lights out; shining, `light` (0 to 1); or as they are. */
+  redden(p: PersonModel | RobotModel, isHurt: boolean, light = 0, isOut = false) {
+    p.userData.mesh.material = isHurt ? this.hurtMaterial : isOut ? this.outMaterial : light > 0.01 ? this.shiningOf(p, light) : this.bodyMaterial
+    if (light <= 0.01) this.dull(p)
+  }
+  private shiningOf(p: T.Object3D, light: number) {
+    let m = this.shining.get(p)
+    if (!m) this.shining.set(p, (m = this.shiningFree.pop() ?? this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ffcf80', shadowSide: T.FrontSide }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)))
+    m.emissiveIntensity = light
+    return m
+  }
+  private dull(p: T.Object3D) {
+    const m = this.shining.get(p)
+    if (m) this.shiningFree.push(m), this.shining.delete(p)
   }
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
     const { body, lamps, brakes, wheels } = carParts(look)
     const rolling = new RollingWheels(wheels)
-    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, was: null, seen: '' }
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, was: null, seen: '', isTaxi: isTaxi(look) }
     g.userData.brakes.visible = false
     g.add(g.userData.body, g.userData.lamps, g.userData.brakes, g.userData.wheels)
     // (Its nose down the way it goes, whichever that is.)
@@ -1096,11 +1270,14 @@ export class Stage {
     }
     m.userData.blades.forEach((b, i) => (b.rotation.y = i % 2 ? spin : -spin))
   }
-  remove(o: T.Object3D) {
-    this.scene.remove(o)
+  /** `isKept`: it is no more, but still to be shown as it was; till it is removed without that. */
+  remove(o: T.Object3D, isKept = false) {
+    if (!isKept) this.scene.remove(o)
     this.cars.delete(o as CarModel)
     this.alight.delete(o as CarModel)
     this.outlined.delete(o)
+    this.dull(o)
+    if (isKept) return void (o.visible = false)
     o.traverse((m) => {
       if (m instanceof T.SkinnedMesh) m.skeleton.dispose()
       if (m instanceof T.Mesh && ![this.sheepGeometry, this.bombGeometry, this.legGeometry, this.bladesGeometry, ...this.gear.values(), ...this.fullGuns.values()].includes(m.geometry) && !isShared(m.geometry) && !isCarPart(m.geometry)) m.geometry.dispose()
@@ -1128,6 +1305,9 @@ export class Stage {
   }
   private *crowns() {
     for (const { crowns } of this.chunks.values()) yield* crowns
+  }
+  private *shelters() {
+    for (const { shelters } of this.chunks.values()) yield* shelters
   }
   /** A cell framed: the one to be dug, or the one something is about to be put in (`cell`: what), shown there. */
   frame(at: { x: number; y: number; z: number; look: 'here' | 'far' | 'no'; cell?: number; isBehind?: boolean } | null) {
@@ -1271,6 +1451,7 @@ export class Stage {
     ;(this.post.uniforms.fogColor.value as T.Color).copy(mix('#1d2740', '#aebfcb').multiplyScalar(1 - 0.45 * Math.max(rain, storm)))
     this.glow.value = 1.7 - 0.85 * day
     this.night.value = TUNED.windows * (1 - day)
+    this.lightStreets(day)
     this.lampLight.uniforms.lampK.value = TUNED.lamp * (1 - day)
     // The nearest fires give their light, by day as well, a little; the others only glow. The farther of them fade as they are left for nearer ones: none goes out at once.
     const fires = [...this.fires.lights()].map(({ at, k }) => ({ at, far: at.distanceTo(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day) })).sort((a, b) => a.far - b.far)
@@ -1280,17 +1461,18 @@ export class Stage {
       l.intensity = fire ? TUNED.lamp * fire.k * T.MathUtils.clamp((end - fire.far) / FIRE_FADES, 0, 1) : 0
       l.distance = TUNED.lampReach
       if (fire) l.position.copy(fire.at).addScaledVector(this.toCamera, 0.6)
+      l.color.set(FIRE_COLOR)
     })
   }
 
   /** The cars' lamps, once it is dark. */
   private lightCars(day: number) {
     const dark = T.MathUtils.smoothstep(1 - day, 0.35, 0.8)
-    const near = [...this.cars].filter((c) => c.userData.seen !== 'wreck').sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
+    const near = [...this.cars].filter((c) => c.visible && c.userData.seen !== 'wreck').sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
     for (const c of near) c.userData.lamps.visible = dark > 0
     this.beams.forEach((l, i) => {
       l.intensity = near[i] ? BEAM * dark : 0
-      Object.assign(l, { distance: BEAM_REACH, angle: BEAM_RAD, penumbra: BEAM_SOFT }).color.set(BEAM_COLOR)
+      Object.assign(l, { distance: BEAM_REACH, angle: BEAM_RAD, penumbra: BEAM_SOFT }).color.set(near[i]?.userData.isTaxi ? TAXI_BEAM_COLOR : BEAM_COLOR)
       if (!near[i]) return
       near[i].updateMatrixWorld()
       near[i].localToWorld(l.position.set(0, 1.15, 2.3))
@@ -1298,49 +1480,54 @@ export class Stage {
     })
   }
 
-  private orient() {
-    const way = FIRST_WAY + this.turning.at
-    this.toCamera.set(Math.sin(way) * Math.cos(RAISED), Math.sin(RAISED), Math.cos(way) * Math.cos(RAISED))
+  private orient(turn = this.turning.at, raised = this.raised) {
+    const way = FIRST_WAY + turn
+    this.toCamera.set(Math.sin(way) * Math.cos(raised), Math.sin(raised), Math.cos(way) * Math.cos(raised))
     this.right.set(Math.cos(way), 0, -Math.sin(way))
     this.up.crossVectors(this.toCamera, this.right)
   }
 
-  /** Draws the world as it is now, `dt` s on (what is in it goes at its own `pace`), looking at (x, y, z); `keys`: which way they turn it (turning.ts); `isMet`: whether something that moves is on the way from a point to the camera. */
-  draw(x: number, y: number, z: number, day: number, sun: { height: number; azimuth: number }, dt: number, keys = 0, isMet: (p: Point, d: Point) => boolean = () => false) {
+  /** Draws the world as it is now, `dt` s on (what is in it goes at its own `pace`), looking at (x, y, z); `keys`: which way they turn it (turning.ts). */
+  draw(x: number, y: number, z: number, day: number, sun: { height: number; azimuth: number }, dt: number, keys = 0) {
     this.approach(dt)
-    const isTurned = this.turning.step(dt, keys)
+    const isTurned = this.turning.step(dt, keys) || this.isLed
+    this.isLed = false
     if (isTurned) this.orient()
     this.soft.value += ((isTurned ? 1 : 0) - this.soft.value) * (1 - Math.exp(-dt * (isTurned ? SOFT_K : CRISP_K)))
     this.look.set(x, y, z)
-    if (!this.room) {
+    const isOnLand = !this.room && !this.set
+    if (isOnLand) {
       this.turnSun(sun)
       this.survey()
       this.renew()
       this.lampLight.step(this.look, this.grid, this.gl, this.isCovered ? COVERED_BUILD_MS / 2 : LAMPS_MS)
     }
-    // (Nothing hides them in a room but the bars of a cage.)
+    // (In a room nothing is seen through but the bars of a cage.)
     this.lookThroughCage()
     const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
-    this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
+    this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), () => this.shelters(), figure ? this.groundAt(figure.x, figure.z) : 0)
     this.room?.papers?.move(dt)
     for (const m of this.room?.baths ?? []) m.turn(dt, m.place.id === this.bath?.id ? this.bath.bathing : null, this.effects)
     if (this.room) {
       this.outside.turn(dt, day, sun, this.sky.now)
       this.lightRoom(this.room)
-    } else {
+    } else if (this.set) this.lightSet(this.set)
+    else {
       this.light(day, sun.height)
       this.lightCars(day)
     }
-    this.entrances.light(this.room ? null : day, this.look)
+    this.entrances.light(isOnLand && poweredAt(this.town, x, z) > 0.5 ? day : null, this.look)
     const slow = dt * this.pace
     this.effects.move(slow, this.toCamera, this.unit, day)
+    this.risings.move(slow, this.room ? 0.5 : day, this)
+    this.effects.lightBy(this.risings.lights(), this.look)
     const half = { w: this.camera.right, h: this.camera.top }
-    if (!this.room) {
+    if (isOnLand) {
       this.choseS -= dt
       if (this.choseS <= 0) {
         this.choseS = CHOOSE_EVERY_S
-        this.fires.choose([...[...this.burning.values()].flat(), ...this.alight.values()], this.land?.columns ?? [], this.look)
+        this.fires.choose([...[...this.burning.values()].flat(), ...this.alight.values(), ...this.kindled], this.land?.columns ?? [], this.look)
         this.sky.ash = this.land?.columns ? struckAt(this.look.x, this.look.z) : 0
       }
       this.fires.move(slow, this.sky.now.wind, day, { right: this.right, up: this.up, toCamera: this.toCamera, look: this.look, unit: this.unit }, (x, y, z) => this.veil.leftAt(x, y, z))
@@ -1366,10 +1553,10 @@ export class Stage {
     this.canvas.style.transform = `translate(${rest(U - u) - over}px, ${-rest(V - v) - over}px)`
     this.aimLine.move(dt, this.right, this.up, this.unit, this.room ? 1 : day)
     this.shine(at)
-    this.kept.move(slow, this.room ? '' : this.veil.sunk)
+    this.kept.move(slow, !isOnLand ? '' : this.veil.sunk)
     this.leaves.move(slow, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
     const fog = this.post.uniforms
-    fog.fog.value = this.room ? 0 : this.sky.now.fog
+    fog.fog.value = !isOnLand ? 0 : this.sky.now.fog
     fog.drain.value = this.drain
     fog.eye.value.copy(this.camera.position)
     fog.across.value.copy(this.right).multiplyScalar(half.w)
@@ -1407,9 +1594,9 @@ export class Stage {
   // ── The lift ──
 
   /** Someone gets into the lift, as they are; from then on it is what is seen, as far as the ride says. */
-  board(ride: Ride, { id, worn, gender, held }: Boarding) {
+  board(ride: Ride, { id, worn, held, ...as }: Boarding) {
     this.leaveLift()
-    const p = this.person(id, worn, gender)
+    const p = this.person(id, worn, as)
     this.hold(p, held)
     this.lift.take(p)
     this.liftTarget.setSize(this.target.width, this.target.height)
@@ -1427,11 +1614,11 @@ export class Stage {
     const { width, height } = this.target
     if (this.liftTarget.width !== width || this.liftTarget.height !== height) this.liftTarget.setSize(width, height)
     this.lift.set(ride, width, height)
-    const { t, z, isLaid, outline, fog, drain, share } = this.post.uniforms
-    const was = [t, z, isLaid, outline, fog, drain, share].map((u) => [u, u.value] as const)
+    const { t, z, isLaid, outline, own, covered, fog, drain, share } = this.post.uniforms
+    const was = [t, z, isLaid, outline, own, covered, fog, drain, share].map((u) => [u, u.value] as const)
     Object.assign(t, { value: this.liftTarget.texture })
     Object.assign(z, { value: this.liftTarget.depthTexture })
-    for (const u of [isLaid, outline, fog, drain]) u.value = 0
+    for (const u of [isLaid, outline, own, covered, fog, drain]) u.value = 0
     share.value = ride.share
     this.gl.shadowMap.autoUpdate = true
     this.gl.setRenderTarget(this.liftTarget)
@@ -1452,25 +1639,27 @@ export class Stage {
 
   /** Has every shader the world is drawn with made, many at once, while the page goes on. Of each there is something in the scene, till `rehearse`. */
   async compile() {
-    // (The fires' films, on the graphics card before the first fire is seen.)
-    const films = this.fires.ready.then(() => this.gl.initTexture(this.fires.film))
+    // (The films, on the graphics card before the first fire is seen, or anyone gets up again.)
+    const films = Promise.all([this.fires, this.risings].map((f) => f.ready.then(() => this.gl.initTexture(f.film))))
     const land = new T.BufferGeometry()
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) land.setAttribute(name, new T.Float32BufferAttribute(size * 3, size))
     const tree = new Builder(1)
     buildCell(tree, cellOf('tree'), 0, 0, 0)
-    const [things, one, hurt] = [this.mesh(tree.geometry()), this.zombie('walker', 0), this.zombie('walker', 0)]
+    const [things, one, hurt, out] = [this.mesh(tree.geometry()), this.robot('humanoid', 0), this.robot('humanoid', 0), this.robot('humanoid', 0)]
     things.material = this.thingsMaterial
     this.redden(hurt, true)
+    this.redden(out, false, 0, true)
     const leaves = tree.foliage.geometry()
     const leafy = leaves && this.leaves.mesh(leaves)
     // (And a room's window.)
     const pane = this.outside.mesh([{ x: 0, y: 0, z: 0, out: [0, 1], w: 1, h: 1, open: 1 }])
-    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, pane, this.glassOf(things.geometry), new T.Mesh(things.geometry, this.clearMaterial), ...(leafy ? [leafy] : []))
+    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, out, pane, this.glassOf(things.geometry), new T.Mesh(things.geometry, this.clearMaterial), ...(leafy ? [leafy] : []))
     this.effects.all(0, 0, 0)
+    this.risings.sample()
     // As they are for their shadows, and as the figure; and by themselves.
     const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
     const [apart, alone] = [new T.Group(), new T.Group()]
-    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), new T.Mesh(land, this.landShadow), body(this.bodyShadow), new T.Mesh(things.geometry, this.flat), body(this.flat))
+    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), new T.Mesh(land, this.landShadow), body(this.bodyShadow), new T.Mesh(things.geometry, this.flats.own), body(this.flats.own))
     if (leafy?.customDepthMaterial) apart.add(new T.Mesh(leafy.geometry, leafy.customDepthMaterial))
     alone.add(new T.Mesh(things.geometry, this.material), body(this.bodyMaterial))
     // (A shader is of what it draws to, too: a picture of a thing, the world's own, then the screen.)
@@ -1514,11 +1703,11 @@ export class Stage {
     const all = this.gl.info.programs ?? []
     return all.length ? all.filter((p) => (p as unknown as { isReady: () => boolean }).isReady()).length / all.length : 0
   }
-  /** Has what comes and goes in the world made, one with each step: every zombie, car and thing there is. */
+  /** Has what comes and goes in the world made, one with each step: every robot, car and thing there is. */
   *models() {
     const put = (...all: T.BufferGeometry[]) => void this.samples.add(...all.map((g) => this.mesh(g)))
-    for (const kind of ZOMBIE_KINDS)
-      for (let look = 0; look < LOOKS; look++) yield put(zombieGeometry(kind, look))
+    for (const kind of ROBOT_KINDS)
+      for (const style of STYLES) for (let look = 0; look < LOOKS; look++) yield put(robotGeometry(kind, look, styleFrom(style)))
     for (let look = 0; look < BODIES * LOADS; look++) {
       const { body, lamps, brakes, wheels } = carParts(look)
       yield put(body, lamps, brakes, wheels.geometry)
@@ -1532,6 +1721,7 @@ export class Stage {
     // (Whatever flies, again: what `compile` threw may have come down.)
     this.effects.clear()
     this.effects.all(0, 0, 0)
+    this.risings.sample()
     this.samples.traverse((o) => (o.layers.enable(VEIL_LAYER), o.layers.enable(FIGURE_LAYER)))
     // (What is drawn with one shader, whichever thing it is of.)
     const kinds = new Map<string, T.Mesh[]>()
@@ -1553,6 +1743,7 @@ export class Stage {
     this.gl.setRenderTarget(null)
     this.gl.render(this.quad, this.quadCamera)
     this.effects.clear()
+    this.risings.clear()
     scene.remove(this.samples)
     this.samples.traverse((o) => o instanceof T.SkinnedMesh && o.skeleton.dispose())
     this.samples.clear()
@@ -1573,7 +1764,7 @@ export class Stage {
     this.gl.shadowMap.autoUpdate = true
     this.gl.setRenderTarget(this.target)
     this.gl.render(this.scene, this.camera)
-    this.drawApart(true, [FIGURE_LAYER])
+    this.drawApart(true, ['own'])
     for (const [o, isVisible, isCulled, mask] of were) (o.visible = isVisible), (o.frustumCulled = isCulled), (o.layers.mask = mask)
     this.kept.touch()
   }
@@ -1587,26 +1778,36 @@ export class Stage {
     room.cage.hides = !!figure && CAGED_AT.some((h) => new T.Ray(at.set(figure.x, figure.y + h, figure.z), this.toCamera).intersectsBox(box))
     mesh.material = room.cage.hides ? this.clearMaterial : this.material
   }
-  /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
+  /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. (The player always: whether anything covers them, and what of them, is told by the picture alone, whatever it is.) */
   private reveal() {
-    const { isLaid, outline, covered } = this.post.uniforms
+    const { isLaid, outline, own, covered } = this.post.uniforms
     const isOn = this.veil.isOn
-    const isThing = [...this.things.values()].some((t) => t.mesh.visible)
-    const isCaged = !!this.room?.cage?.hides
-    const isFigure = this.room ? isCaged : !!this.figure && (isOn || this.veil.isHidden)
-    const isHidden = isThing || isCaged || (this.veil.isHidden && !!this.figure)
+    const others = new Set(this.outlined.values())
+    const isInDark = !this.room && others.has('foeInDark')
+    const apart: Apart[] = []
+    if (TUNED.outlinePx && this.figure && (this.figure.model.visible || others.has('own'))) apart.push('own')
+    if (isOn) for (const who of ['foe', 'other'] as const) if (others.has(who)) apart.push(who)
+    if (isInDark) apart.push('foeInDark')
+    if ([...this.things.values()].some((t) => t.mesh.visible)) apart.push('thing')
     isLaid.value = isOn ? 1 : 0
-    outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
-    const isInDark = !this.room && [...this.outlined.values()].includes('foeInDark')
+    outline.value = apart.includes('thing') ? THING_OUTLINE_PX : 0
+    own.value = apart.includes('own') ? TUNED.outlinePx : 0
     covered.value = isOn || isInDark ? TUNED.outlinePx : 0
-    // (Hidden by the very wall whose door it is, the player is outlined with it.)
-    const others = isOn ? [...this.chunks].filter(([c]) => !this.veil.isIn(c)).flatMap(([, { land, things, leaves }]) => (leaves ? [land, things, leaves] : [land, things])) : []
-    for (const m of others) m.visible = false
-    if (isOn || isHidden || isInDark) this.drawApart(isOn, [...(isThing ? [THING_LAYER] : []), ...(isFigure || (!isThing && this.figure) ? [FIGURE_LAYER] : [])])
-    for (const m of others) m.visible = true
+    if (own.value) this.placeOwn(this.figure!, others.has('own') ? OWN_R.car : OWN_R.figure)
+    const elsewhere = isOn ? [...this.chunks].filter(([c]) => !this.veil.isIn(c)).flatMap(([, { land, things, leaves }]) => (leaves ? [land, things, leaves] : [land, things])) : []
+    for (const m of elsewhere) m.visible = false
+    if (isOn || apart.length) this.drawApart(isOn, apart)
+    for (const m of elsewhere) m.visible = true
   }
-  /** `outlined`: the layers of what is drawn round, seen through or not: a thing there is something to do with, whoever is the figure. */
-  private drawApart(isOn: boolean, outlined: readonly number[]) {
+  /** Where in the picture the player is, no farther from their middle than `r` (m): their outline is looked for there alone. */
+  private placeOwn({ x, y, z }: Point, r: number) {
+    const { ownAt, ownY } = this.post.uniforms
+    const { position, right: w, top: h } = this.camera
+    const at = new T.Vector3(x, y + PLAYER_H / 2, z).sub(position)
+    ownAt.value.set(0.5 + at.dot(this.right) / (2 * w), 0.5 + at.dot(this.up) / (2 * h), r / (2 * w), r / (2 * h))
+    ownY.value = y
+  }
+  private drawApart(isOn: boolean, apart: readonly Apart[]) {
     const { background } = this.scene
     this.scene.background = null
     // (Nothing has moved since the picture itself was drawn: neither shadows, places nor joints are worked out again.)
@@ -1624,15 +1825,11 @@ export class Stage {
     this.gl.setRenderTarget(this.figureTarget)
     this.gl.clear()
     this.gl.autoClear = false
-    const outline = (material: T.Material, layers: readonly number[]) => {
-      this.scene.overrideMaterial = material
-      this.camera.layers.disableAll()
-      for (const layer of layers) this.camera.layers.enable(layer)
+    for (const who of apart) {
+      this.scene.overrideMaterial = this.flats[who]
+      this.camera.layers.set(layerOf(who))
       again()
     }
-    const others = new Set(this.outlined.values())
-    for (const who of ['foe', 'other', 'foeInDark'] as const) if (others.has(who) && (isOn || who === 'foeInDark')) outline(this.flats[who], [OUTLINES[who]])
-    if (outlined.length) outline(this.flat, outlined)
     this.gl.autoClear = true
     this.scene.overrideMaterial = null
     this.camera.layers.set(0)
@@ -1669,13 +1866,32 @@ export class Stage {
 
   /** As it was before a fall: at once at a zoom and turned an angle, with its colours, and nothing in the air. */
   settle(zoom: number, turn: number) {
+    this.cut(zoom, turn)
+    this.drain = 0
+    this.pace = 1
+  }
+  /** Seen from elsewhere at once: a zoom, turned an angle, and so high over the ground (rad); with nothing in the air. */
+  cut(zoom: number, turn: number, raised = RAISED) {
     this.putZoom(zoom)
     this.turning.put(turn)
+    this.raised = raised
     this.orient()
-    this.shake = this.drain = 0
-    this.pace = 1
+    this.shake = 0
     this.effects.clear()
+    this.risings.clear()
   }
+  /** Where the camera is with the next picture, led from one to the next (openingScene.ts): a zoom, an angle, and how high over the ground (rad). */
+  lead(zoom: number, turn: number, raised: number) {
+    if (zoom !== this.zoom) this.putZoom(zoom)
+    this.zoomRestS = 0
+    if (turn === this.turning.at && raised === this.raised) return
+    this.turning.put(turn)
+    this.raised = raised
+    this.isLed = true
+    this.orient()
+  }
+  /** A zoom at which a unit is whole small pixels, next to this one: what stands still under it does not shimmer. */
+  wholeZoom = (zoom: number) => Math.max(1, Math.round(zoom * this.unitAt1)) / this.unitAt1
   /** The ground jolts: `k` from 0 to 1. */
   jolt(k: number) {
     this.shake = Math.min(1, this.shake + k)
@@ -1683,7 +1899,7 @@ export class Stage {
 
   /** How far over level ground so much of the page is (px, right and down). */
   overGround(x: number, y: number) {
-    const [across, near] = [x, y / Math.sin(RAISED)].map((v) => (v * this.dpr) / this.scale / this.unit)
+    const [across, near] = [x, y / Math.sin(this.raised)].map((v) => (v * this.dpr) / this.scale / this.unit)
     return { x: this.right.x * across - this.right.z * near, z: this.right.z * across + this.right.x * near }
   }
   /** Where a point of the world is on the page (px from the canvas's box). */
@@ -1722,20 +1938,21 @@ export class Stage {
     const pictures = this.picturesOf(GEAR_KINDS.map((kind) => posed(kind, new T.Mesh(this.gearGeometry(kind), this.material))))
     GEAR_KINDS.forEach((kind, i) => this.gearPictures.set(kind, pictures[i]))
   }
-  /** The same of a zombie, as it comes for someone. */
-  zombiePicture(kind: ZombieKind, px = 72) {
-    const zombie = this.zombie(kind, 0)
-    for (let s = 0; s < ZOMBIE_POSED_S; s += 0.05) this.move(zombie, { facing: 0, vx: 0, vz: 0, vy: 0, stride: 0.9, step: 0.4, leap: 0, isAfter: 0.5 }, 0.05)
-    zombie.updateMatrixWorld(true)
-    const box = new T.Box3().setFromObject(zombie, true)
+  /** The same of a robot, as it comes for someone. */
+  robotPicture(kind: RobotKind, px = 72) {
+    const robot = this.robot(kind, 0)
+    for (let s = 0; s < ROBOT_POSED_S; s += 0.05) this.move(robot, { facing: 0, vx: 0, vz: 0, vy: 0, stride: 0.9, step: 0.4, leap: 0, isAfter: 0.5 }, 0.05)
+    robot.updateMatrixWorld(true)
+    const box = new T.Box3().setFromObject(robot, true)
     const size = box.getSize(new T.Vector3())
-    const [picture] = this.picturesOf([{ mesh: zombie, middle: box.getCenter(new T.Vector3()), r: Math.max(Math.hypot(size.x, size.z) * 0.6, size.y) * 0.54 }], px, px, PERSON_VIEW)
-    this.remove(zombie)
+    const [picture] = this.picturesOf([{ mesh: robot, middle: box.getCenter(new T.Vector3()), r: Math.max(Math.hypot(size.x, size.z) * 0.6, size.y) * 0.54 }], px, px, PERSON_VIEW)
+    this.remove(robot)
     return picture
   }
-  /** A picture of a person by themselves, all of them, in what they have on. */
-  personPicture(id: string, worn: Worn, gender?: Gender, w = 40, h = 80) {
-    const p = this.person(id, worn, gender)
+  /** A picture of a person by themselves, all of them, in what they have on; `isBack`: from behind. */
+  personPicture(id: string, worn: Worn, as?: As, w = 40, h = 80, isBack = false) {
+    const p = this.person(id, worn, as)
+    if (isBack) p.rotation.y = Math.PI
     p.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(p, true)
     const size = box.getSize(new T.Vector3())
@@ -1769,7 +1986,7 @@ export class Stage {
     })
     for (const g of [...this.gear.values(), ...this.fullGuns.values()]) g.dispose()
     for (const t of [this.veilTarget, this.figureTarget]) t.dispose()
-    for (const m of [this.flat, ...Object.values(this.flats)]) m.dispose()
+    for (const m of Object.values(this.flats)) m.dispose()
     this.veil.caps.geometry.dispose()
     this.veil.caps.material.dispose()
     this.aimLine.dispose()
@@ -1778,6 +1995,8 @@ export class Stage {
     this.lift.end()
     this.liftTarget.dispose()
     this.fires.end()
+    this.risings.end()
+    for (const m of [...this.shining.values(), ...this.shiningFree]) m.dispose()
     this.landMaterial.map?.dispose()
     this.landMaterial.normalMap?.dispose()
     this.target.dispose()
@@ -1790,8 +2009,11 @@ export class Stage {
 const LEAF_LINE = 2.4
 /** Where the picture's alpha is less, a flame is before what is there (fires.ts), and no line is drawn. */
 const FLAME_ALPHA = 0.35
-/** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; for one who has fallen, the colours gone (`drain`) and the edges dark; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between (their grain on the land: grain.ts). */
-const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure,figureZ;uniform vec2 px,drift,grainAt;uniform float fog,isLaid,outline,covered,drain,share;uniform vec3 fogColor,eye,across,up,toCamera;
+/** The player is covered by what is so far before them, and no lower than this over their feet (m): grass and a kerb cover nothing. */
+const HIDES_FROM = 0.15
+const HIDES_H = 0.35
+/** The small picture, finished: what hides the player laid over it, and the outline of whatever of them is covered; fog, thickest low on the land and drifting with the wind; for one who has fallen, the colours gone (`drain`) and the edges dark; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between (their grain on the land: grain.ts). */
+const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure,figureZ;uniform vec2 px,drift,grainAt;uniform float fog,isLaid,outline,own,ownY,covered,drain,share;uniform vec4 ownAt;uniform vec3 fogColor,eye,across,up,toCamera;
 float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 const mat3 A=mat3(.4122,.2119,.0883,.5363,.6807,.2817,.0514,.1074,.6300),B=mat3(.2105,1.978,.0259,.7936,-2.4286,.7828,-.0041,.4506,-.8087);
@@ -1801,14 +2023,17 @@ float bayer(vec2 p){ivec2 i=ivec2(mod(p,4.));int m[16]=int[16](0,8,2,10,12,4,14,
 float e(vec2 o){return texture2D(veilZ,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
 vec4 g(vec2 o){return texture2D(figure,u+o*px);}
 bool isCovered(vec2 o){float w=d(o);return texture2D(veil,u+o*px).a>0.&&e(o)<w&&texture2D(figureZ,u+o*px).r*${(FAR - NEAR).toFixed(1)}<w+.3;}
+bool isHid(vec2 o){float w=isLaid>0.?min(d(o),e(o)):d(o);return texture2D(figureZ,u+o*px).r*${(FAR - NEAR).toFixed(1)}-w>${HIDES_FROM.toFixed(2)}&&eye.y+up.y*((u+o*px).y*2.-1.)-toCamera.y*(w+${NEAR.toFixed(1)})>ownY+${HIDES_H.toFixed(2)};}
 bool isShown(vec2 o,float a){return isLaid>0.&&isCovered(o)||a>.6&&texture2D(figureZ,u+o*px).r*${(FAR - NEAR).toFixed(1)}<d(o)+.3;}
 vec3 low(vec3 c){return c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));}
 void main(){vec4 seen=texture2D(t,u);vec3 c=low(seen.rgb);
 float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(seen.a>${FLAME_ALPHA}&&far-here>(seen.a<.6?${LEAF_LINE}:.8)&&max(bend(vec2(1.,0.)),bend(vec2(0.,1.)))>1.1)c*=.55;
-float who=isLaid>0.||outline>0.||covered>0.?g(vec2(0.)).a:0.,me=who>.9||who>.3&&isLaid>0.&&isCovered(vec2(0.))?1.:0.;
+bool isBy=own>0.&&abs(u.x-ownAt.x)<ownAt.z&&abs(u.y-ownAt.y)<ownAt.w;
+float who=isLaid>0.||outline>0.||covered>0.||isBy?g(vec2(0.)).a:0.,me=who>.8||who>.3&&isLaid>0.&&isCovered(vec2(0.))?1.:0.;
 if(isLaid>0.){vec4 v=texture2D(veil,u);float w=e(vec2(0.));if(v.a>0.&&w<here){v.rgb=low(v.rgb);if(max(max(e(vec2(1.,0.)),e(vec2(-1.,0.))),e(vec2(0.,1.)))-w>.8)v.rgb*=.5;
 c=here>${(FAR - NEAR - 1).toFixed(1)}?v.rgb*.5:mix(v.rgb,c,mix(v.a,1.,me*.7));}}
-if((outline>0.||covered>0.)&&who<.9){vec3 line;float o=0.;for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++){float r=i*i+j*j-.5;if(r>max(outline*outline,covered*covered))continue;vec4 q=g(vec2(i,j));if(q.a>.9&&r<=outline*outline)o=1.,line=q.rgb;else if(o<.5&&q.a>.3&&q.a<.9&&who<.3&&r<=covered*covered&&isShown(vec2(i,j),q.a))o=.5,line=q.rgb;}if(o>0.)c=line;}
+if((outline>0.||covered>0.||isBy)&&(who<.8||who>.95)){vec3 line;float o=0.,most=max(max(outline*outline,covered*covered),isBy?own*own:0.);for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++){float r=i*i+j*j-.5;if(r>most)continue;vec4 q=g(vec2(i,j));
+if(q.a>.95){if(who<.8&&r<=outline*outline)o=1.,line=q.rgb;}else if(q.a>.8){if(isBy&&r<=own*own&&isHid(vec2(i,j)))o=1.,line=q.rgb;}else if(o<.5&&q.a>.3&&who<.3&&r<=covered*covered&&isShown(vec2(i,j),q.a))o=.5,line=q.rgb;}if(o>0.)c=line;}
 if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-toCamera*(here+${NEAR.toFixed(1)});
 vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
 vec3 l=B*pow(max(A*c,0.),vec3(1./3.));if(drain>0.){l.yz*=1.-.9*drain;l.x*=1.-drain*(.04+.45*smoothstep(.45,1.35,length(u*2.-1.)));}float b=bayer(gl_FragCoord.xy+grainAt);l.yz*=.93;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;

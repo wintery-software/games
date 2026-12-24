@@ -24,7 +24,7 @@ beforeAll(async () => {
   sandbox = await Sandbox.make(variant)
 })
 
-const make = (seed = 3, hasZombies = false) => new World(sandbox, land, undefined, seeded(seed), () => NOON, undefined, { isBuildable: false, hasZombies, hasCars: true })
+const make = (seed = 3, hasRobots = false) => new World(sandbox, land, undefined, seeded(seed), () => NOON, undefined, { isBuildable: false, hasRobots, hasCars: true })
 function put(w: World, x: number, z: number, id = 'a') {
   const p = w.join(id, id)
   Object.assign(p, { x, z, y: w.grid.floorUnder(x, z, HEIGHT), sparedUntil: 0 })
@@ -144,7 +144,7 @@ describe('the traffic', () => {
     expect(news.some((n) => n.t === 'carGone')).toBe(true)
     expect(w.traffic.all.size).toBe(0)
   })
-  test('steers round a zombie, most times', () => {
+  test('steers round a robot, most times', () => {
     let missed = 0
     const N = 20
     for (let seed = 1; seed <= N; seed++) {
@@ -152,7 +152,7 @@ describe('the traffic', () => {
       alone(w)
       put(w, along(40, 12).x, along(40, 12).z)
       const at = along(45)
-      const z = w.horde.add('walker', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
+      const z = w.horde.add('humanoid', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
       const c = w.traffic.add(long.i, 0)
       let side = 0
       const news = run(w, 9, () => (side = Math.max(side, Math.abs(c.side))))
@@ -174,12 +174,12 @@ describe('the traffic', () => {
     const news = run(w, 6, () => {
       if (!z && c.s > 25) {
         const at = along(c.s + 7, c.side)
-        z = w.horde.add('brute', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
+        z = w.horde.add('demolisher', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
       }
       if (z) thrown = Math.max(thrown, Math.hypot(z.push.x, z.push.z))
     })
     expect(news.some((n) => n.t === 'ram')).toBe(true)
-    expect(news.some((n) => n.t === 'zombieHurt' && n.damage > 20)).toBe(true)
+    expect(news.some((n) => n.t === 'robotHurt' && n.damage > 20)).toBe(true)
     expect(thrown).toBeGreaterThan(2)
   })
   test('goes through a crowd right across the road, slower for each it runs into', () => {
@@ -188,7 +188,7 @@ describe('the traffic', () => {
     put(w, along(40, 14).x, along(40, 14).z)
     for (let side = -7; side <= 7; side += 0.7) {
       const at = along(45, side)
-      w.horde.add('walker', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
+      w.horde.add('humanoid', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
     }
     const c = w.traffic.add(long.i, 0)
     let least = Infinity
@@ -233,7 +233,7 @@ describe('the traffic', () => {
     expect(z.downS).toBeGreaterThan(0)
     run(w, 1)
     expect(z.downS).toBeLessThanOrEqual(0)
-    const brute = w.horde.add('brute', z.x + 3, z.y, z.z)
+    const brute = w.horde.add('demolisher', z.x + 3, z.y, z.z)
     const c = w.traffic.add(long.i, 0)
     c.v = 8
     const knocked: number[] = []

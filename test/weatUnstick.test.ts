@@ -15,7 +15,7 @@ const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 101390422
 const none = { start: () => ({ asks: [], error: null }), step: () => ({ asks: [], error: null }), end: () => {} } as never
 const land = parkPlanes(await wholeLand())
 let now = Date.UTC(2026, 11, 21, 20)
-const make = () => new World(none, land, undefined, seeded(), () => now, undefined, { isBuildable: false, hasZombies: false })
+const make = () => new World(none, land, undefined, seeded(), () => now, undefined, { isBuildable: false, hasRobots: false })
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
 /** One who has been in one place for a while. */
@@ -69,7 +69,7 @@ describe('put free of where one is stuck', () => {
     expect(refusals(ask(w))).toEqual([])
     expect(w.players.get('a')!.x === at.x && w.players.get('a')!.z === at.z).toBe(false)
   })
-  test('not out of a fight, nor away from a zombie', () => {
+  test('not out of a fight, nor away from a robot', () => {
     const w = make()
     const p = stand(w)
     const at = { x: p.x, z: p.z }
@@ -77,7 +77,7 @@ describe('put free of where one is stuck', () => {
     expect(refusals(ask(w))).toEqual([['weat.no.fighting']])
     run(w, 10)
     // Come from elsewhere, with one after them.
-    const z = w.horde.add('walker', p.x + 9, p.y, p.z)
+    const z = w.horde.add('humanoid', p.x + 9, p.y, p.z)
     Object.assign(z, { prey: 'a', knownAt: 1e9, lookAt: 1e9 })
     p.stays = { x: p.x - 20, z: p.z, from: 0 }
     w.hear('a', { t: 'me', x: p.x + 0.1, y: p.y, z: p.z, facing: 0, isMoving: true })

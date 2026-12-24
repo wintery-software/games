@@ -9,6 +9,7 @@ import type { Lamp } from './chunk'
 import { CHUNK, chunkOf, type Grid, HEIGHT, inChunk, isSomewhere } from './grid'
 import { isMaterial, kindOf, shapeOf } from './kinds'
 import { hasModel } from './model'
+import { POWERED } from './power'
 
 /** So many cells each way are kept, round what is looked at (they repeat, as the sky's `cover` does). */
 const SPAN = 128
@@ -101,6 +102,8 @@ export class LampLight {
     /** How bright the lamps are now, of the two kinds; 0: they are out. */
     lampK: { value: 0 },
     lampColors: { value: [new T.Color(), new T.Color()] },
+    /** What of the town has current (power.ts): they go by it. */
+    power: { value: new T.Vector4() },
   }
 
   constructor(street: string, indoors: string) {
@@ -236,15 +239,16 @@ function getsOf({ x, y, z }: Pick<Source, 'x' | 'y' | 'z'>, grid: Grid) {
 export type LampUniforms = LampLight['uniforms']
 
 export const LAMP_PARS = /* glsl */ `
-uniform sampler3D lampLight, lampStreet; uniform float lampK; uniform vec3 lampColors[2];
+uniform sampler3D lampLight, lampStreet; uniform float lampK; uniform vec3 lampColors[2];${POWERED}
 /** What the lamps give a face: all of what comes from before it, as far as the sum tells that apart. (Half a cell out from it, it is in the air it faces, and not in what it is the face of.) */
 vec3 lampsOn(vec3 viewPlace, vec3 viewNormal) {
   if (lampK <= 0.) return vec3(0.);
   vec3 n = normalize((vec4(viewNormal, 0.) * viewMatrix).xyz);
   vec3 p = ((vec4(viewPlace, 1.) - viewMatrix[3]) * viewMatrix).xyz + n * .5;
+  float k = lampK * powered(p.xz);
   vec3 q = p.xzy / vec3(${SPAN.toFixed(1)}, ${SPAN.toFixed(1)}, ${HEIGHT.toFixed(1)});
   vec4 sum = textureLod(lampLight, q, 0.);
   float before = dot(sum.xyz, n);
   before = .5 * (before + sqrt(before * before + max(0., sum.w * sum.w - dot(sum.xyz, sum.xyz)) / 3.));
-  return mix(lampColors[0], lampColors[1], textureLod(lampStreet, q, 0.).r) * before * lampK;
+  return mix(lampColors[0], lampColors[1], textureLod(lampStreet, q, 0.).r) * before * k;
 }`

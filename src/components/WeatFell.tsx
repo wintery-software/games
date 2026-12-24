@@ -9,7 +9,8 @@ import { RULES } from '@/weat/day'
 import { DEATH_WORD } from '@/weat/deathWord'
 import { GHOST_ICON } from '@/weat/ghostIcon'
 import { pictureOfSquares } from '@/weat/pixels'
-import { causeText, type Fallen } from '@/weat/play'
+import type { Fallen } from '@/weat/play'
+import { causeText } from '@/weat/say'
 import { EDGED, FIGURE } from '@/weat/style'
 
 // What a player sees once they have fallen: the word, a ghost over it, and what their life came to.
@@ -20,7 +21,7 @@ const spanText = (s: number) => {
 }
 // All of it is there at once, in one picture, with no motion (the user's wish, 2026-12-24): the word, its ghost, the dark behind, and all that is told under them.
 
-/** But for the button, which is not there until so long after (ms): a key or a tap of the fight's is not taken for it. */
+/** But for the buttons, which are not there until so long after (ms): a key or a tap of the fight's is not taken for one. */
 const FELL_DEAD_MS = 1300
 
 /** The ghost floats only after a while, one square up and down (ms). */
@@ -58,8 +59,8 @@ function Word() {
   )
 }
 
-/** A life ended: how, and what it came to. (The survival guide's lines are on the loading screen after it: the user's wish, 2026-12-24.) Once the fall is over, straight over the place as it is now, which leaves the room (`closeUp` in play.ts): below the one who fell, or, on a phone held sideways, to their right. */
-export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen: Fallen; isRising: boolean; onRise: () => void }) {
+/** A life ended: how, and what it came to. (The survival guide's lines are on the loading screen after it: the user's wish, 2026-12-24.) Once the fall is over, straight over the place as it is now, or, asked for, how they fell, which leaves the room (`closeUp` and `seeAgain` in play.ts): below the one who fell, or, on a phone held sideways, to their right. */
+export function Fell({ fallen: { id, cause, life, isKept }, isRising, isReplaying, onReplay, onRise }: { fallen: Fallen; isRising: boolean; isReplaying: boolean; onReplay: () => void; onRise: () => void }) {
   const [isReady, setIsReady] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setIsReady(true), FELL_DEAD_MS)
@@ -86,8 +87,13 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
           ))}
         </dl>
         {/* (Its room is kept for it: nothing moves as it comes.) */}
-        <div className={cn('mt-2 [text-shadow:none] landscape-phone:mt-0', !isReady && 'invisible')}>
-          <GlassButton size="lg" material="tinted" className={cn('w-44', ACCENT, isReady && !isRising && 'pointer-events-auto')} disabled={isRising} onClick={onRise}>
+        <div className={cn('mt-2 flex justify-center gap-3 [text-shadow:none] landscape-phone:mt-0', !isReady && 'invisible')}>
+          {isKept && (
+            <GlassButton size="lg" className={cn('w-32', isReady && !isRising && 'pointer-events-auto')} disabled={isRising || isReplaying} onClick={onReplay}>
+              {t('weat.fell.replay')}
+            </GlassButton>
+          )}
+          <GlassButton size="lg" material="tinted" className={cn(isKept ? 'w-32' : 'w-44', ACCENT, isReady && !isRising && 'pointer-events-auto')} disabled={isRising} onClick={onRise}>
             {t('weat.fell.rise')}
           </GlassButton>
         </div>

@@ -8,7 +8,7 @@ import { exitOn, viewOfRoom } from '@/weat/roomMap'
 import { exitOf, originOf, partsOf } from '@/weat/rooms'
 
 // The small map of the room the player is in: its floor, its walls and what stands in it, out of the plan it is laid out by
-// (weat/rooms.ts), with the way out, the zombies in it and the player.
+// (weat/rooms.ts), with the way out, the robots in it and the player.
 
 /** How thick the walls round it are drawn (m), and the least a thin one within it is (px). */
 const WALL_T = 0.5
@@ -39,7 +39,7 @@ const pick = ({ x, z, w, d }: Box): Box => ({ x, z, w, d })
 
 /** On a round map of `size` px across, turned so: each square the colour of what is at its middle, none between two. */
 export function drawRoom(g: CanvasRenderingContext2D, room: RoomNow, turn: number, size: number) {
-  const { plan, slot, me, zombies, to } = room
+  const { plan, slot, me, robots, to } = room
   const view = viewOfRoom(plan, slot, me, size / 2 - RIM_T * SQUARE_PX)
   const o = originOf(slot)
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, turn)
@@ -56,7 +56,7 @@ export function drawRoom(g: CanvasRenderingContext2D, room: RoomNow, turn: numbe
   // The way out, or, out of sight, the way it lies.
   const exit = exitOn(plan, slot)
   map.sign('exit', map.inSight(at(exit.x, exit.z), EXIT_R_PX))
-  map.zombies(zombies.map((z) => at(z.x, z.z)))
+  map.robots(robots.map((z) => at(z.x, z.z)))
   if (to) map.pin(at(o.x + to.x + to.w / 2, o.z + to.z + to.d / 2))
   map.end(at(me.x, me.z), headingOnMap(me.facing, turn))
 }

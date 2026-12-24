@@ -1,4 +1,4 @@
-// What a survivor is better at the longer they live by it: killing zombies brings experience (zombies.ts `xp`), so much
+// What a survivor is better at the longer they live by it: killing robots brings experience (robots.ts `xp`), so much
 // of it a level, each level a point, and each point goes on one of these. A fall takes none of it. The page and the
 // server go by the same; what the points do to one's numbers is put together with all else in stats.ts.
 
@@ -22,7 +22,7 @@ export type Points = Partial<Record<AttributeKind, number>>
 /** The most points on one, and the last level: not enough for all. */
 export const POINTS_MAX = 10
 export const LEVEL_MAX = 20
-/** From the first level to the second, and so much more for each after: about a trip out for each, at a zombie or so a minute. */
+/** From the first level to the second, and so much more for each after: about a trip out for each, at a robot or so a minute. */
 const FIRST_XP = 200
 const MORE_XP = 25
 const xpFor = (level: number) => FIRST_XP + MORE_XP * (level - 1)
