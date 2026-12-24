@@ -15,8 +15,8 @@ export type { Key, Said } from './keys'
 // the same key in the same file. `t` says it in the player's language:
 //
 //   t('weat.pack.title')                              背包 · Backpack
-//   t('weat.shop.restock', { minutes: 5 })            5 分钟后补货 · Restocks in 5 min
-//   t.rich('weat.shop.restock', { minutes: 5 })       the same on the page, with what is between <v> and </v> as a value
+//   t('weat.shop.restock', { n: 5 })                  下次补货时间：5 分钟后 · Next restock: in 5 min
+//   t.rich('weat.shop.restock', { n: 5 })             the same on the page, with what is between <v> and </v> as a value
 //
 // `t` is called while drawing, never kept: a text made once at the top of a module stays in the language it was made in.
 // When the language changes the whole page is drawn again (App.tsx); what draws text itself, outside React, hears of it
