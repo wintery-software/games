@@ -292,6 +292,8 @@ const FALLEN_SHARE = 0.34
 const FALLEN_TIMES_MIN = 1.4
 /** The marked place shows where it is within an oval round the middle, clear of all that lies over the world; beyond it, on its rim, the way it lies: how far it reaches each way, of the page's width and height. */
 const WAY_IN = { wide: [0.4, 0.3], upright: [0.4, 0.18], sideways: [0.24, 0.3] }
+/** In a room it is so far within the page's edges, all of it in sight. */
+const WAY_IN_ROOM_PX = { sides: 32, top: 72, foot: 24 }
 /** The picture makes room for the words by such a share of its height, or, on a phone held sideways, of its width. */
 const FALLEN_UP = 0.27
 const FALLEN_LEFT = 0.32
@@ -3661,24 +3663,28 @@ export class Play {
     return { grid: this.grid, wrecks: this.standing, isAsMade: this.isAsMade }
   }
   private tellWay() {
-    const { mark, leadsTo } = this
-    const me = this.room ? this.me : this.where()
-    if (!me || !(this.room ? leadsTo : mark)) return this.wayHeard?.(null)
+    const { mark } = this
+    const me = this.where()
+    if (this.room) return this.wayHeard?.(this.wayInRoom())
+    if (!mark || !me) return this.wayHeard?.(null)
     const { clientWidth: w, clientHeight: h } = this.words
-    const p = leadsTo ? this.overThing(leadsTo) : this.stage.toPage(mark!.x, this.seen.y, mark!.z)
-    // (At it, its name is there.)
-    if (!p || (leadsTo && this.lit?.id === leadsTo.id)) return this.wayHeard?.(null)
+    const p = this.stage.toPage(mark.x, this.seen.y, mark.z)
     const [x, y] = [p.x - w / 2, p.y - h / 2]
     const [rx, ry] = isLandscapePhone() ? WAY_IN.sideways : h > w ? WAY_IN.upright : WAY_IN.wide
     const over = Math.max(1, Math.hypot(x / (w * rx), y / (h * ry)))
     // (Led along the streets, only the place itself, once it is seen: not towards it over the houses.)
     if (over > 1 && this.navigation.isOnTheWay) return this.wayHeard?.(null)
-    this.wayHeard?.({ x: w / 2 + x / over, y: h / 2 + y / over, far: leadsTo ? farFromThing(leadsTo, this.room!.slot, me) : Math.hypot(mark!.x - me.x, mark!.z - me.z) })
+    this.wayHeard?.({ x: w / 2 + x / over, y: h / 2 + y / over, far: Math.hypot(mark.x - me.x, mark.z - me.z) })
   }
-  /** Where on the page the top of a thing in the room is. */
-  private overThing(thing: Fixture) {
-    const at = this.stage.thingOnPage(thing.id)
-    return at && { x: at.x, y: at.top }
+  /** The same of what they are led to in a room: over the thing itself wherever it is seen, else at the page's edge. */
+  private wayInRoom() {
+    const { leadsTo, room, me } = this
+    const at = leadsTo && this.stage.thingOnPage(leadsTo.id)
+    // (Lit, it has its name there.)
+    if (!at || this.lit?.id === leadsTo.id) return null
+    const { clientWidth: w, clientHeight: h } = this.words
+    const { sides, top, foot } = WAY_IN_ROOM_PX
+    return { x: Math.max(sides, Math.min(w - sides, at.x)), y: Math.max(top, Math.min(h - foot, at.top)), far: farFromThing(leadsTo, room!.slot, me!) }
   }
   /** Where the zombies near the player are. */
   zombiesNear(r: number) {
