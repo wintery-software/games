@@ -68,13 +68,15 @@ import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { clearOf, NAME_UP_PX, Overhead, OVERHEAD_R } from './overhead'
 import { homeFloorOf, Ride } from './ride'
-import { noneIn, ringIn } from './ring'
+import { isGoing, type Ring, RING_GONE_MS, ringIn, type Timed } from './ring'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
 import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
 import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
+import { SURGERY_S } from './medical'
+import type { SearchShown } from './siteActs'
 import { raised, readS, type Told } from './rows'
 import { unpackScar, withPits, type Scar } from './scar'
 import { wayDowntown } from './downtown'
@@ -111,7 +113,7 @@ export type Opened = Extract<FromWorld, { t: 'code' }>
 /** A room, who in it is the player, and its robots, for its map. */
 export type RoomNow = { plan: RoomPlan; slot: number; /** Of no use to the player now: `Play.isIdle`. */ isIdle: (f: Fixture) => boolean; /** The thing they are led to. */ to: Fixture | null; me: { x: number; z: number; facing: number }; robots: { x: number; z: number }[] }
 /** What the controls show. */
-export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing they are operated on in, since when (ms). */ surgery: { thing: string; from: number } | null; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number; /** How its windows are, as PANES go. */ panes: PaneState[] } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
+export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** What takes its time at a thing: a box searched, or the surgery they lie in. */ timed: TimedThing | null; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number; /** How its windows are, as PANES go. */ panes: PaneState[] } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
 /** One in the list of who is in the world. */
 export type Listed = { id: string; name: string } & Partial<Profile>
 /** What the keys pressed in are its own, not the game's: a field, a dialog that holds the page, a menu. */
@@ -137,8 +139,10 @@ export type Host = {
 }
 /** What keeps the player out of the world. */
 export type Trouble = 'weat.world.landFailed' | 'weat.world.outdated'
-/** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
-export type Using = { slot: number; s: number; from: number }
+/** What the player is eating or putting to use, or was the last time (`isDone`): from which place of the pack. */
+export type Using = Timed & { slot: number }
+/** What takes its time at a thing, by the thing's id. */
+export type TimedThing = Timed & { thing: string; does: 'search' | 'surgery' }
 export type Hearing = {
   shown: (s: Partial<Shown>) => void
   opened: (o: Opened) => void
@@ -193,6 +197,8 @@ export type Hearing = {
   falling: (isFalling: boolean) => void
   /** What the camera keeps straight up from now on, on foot or at the wheel: by the compass, or as they turned it by hand. */
   camera: (mode: keyof Cameras, camera: Camera) => void
+  /** They zoom. */
+  zoomed: () => void
 }
 /** The camera on foot, and at the wheel. */
 export type Cameras = Record<'walking' | 'driving', Camera>
@@ -206,7 +212,7 @@ type Under = { car: number; along: number; across: number }
 type Settled = Spot & { isBack: boolean; k: number; isIn: boolean }
 type Person = Mover & { id: string; worn: Worn; gender?: Gender; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; /** Their name; and under it, near, their level and their health. */ label: HTMLElement; bar: Overhead | null; isMate: boolean; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
-type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
+type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: Ring['end'] | null; overS: number }
 /** The player's gun being filled, or with nothing left to fill it (`isNone`), in that place of the pack, `until` then (ms); `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
 type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; until: number; isNone: boolean; side: Side | null; round: number }
 type RobotHere = Mover & { id: number; kind: RobotKind; level: number; health: number; model: RobotModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level and its health; `barS`: hurt just now, and told from farther off. */ bar: Overhead | null; barS: number; /** Dead: for how long (s). */ deadS: number | null }
@@ -362,6 +368,8 @@ const ON_IT_R = 4
 const RING_UP = 0.3
 const RING_OVER_NAME = 0.72
 const RING_OVER_S = 0.6
+/** The page's clock is not the server's: a surgery may be over so much sooner (s). */
+const SURGERY_EARLY_S = 0.5
 /** That there is nothing left to fill a gun with is shown for so long after it was last tried (ms). */
 const NONE_MS = 1200
 /** How large it is, and how far from it what stands beside it (px). */
@@ -452,6 +460,8 @@ const THING_SLACK_PX = 26
 const PIN_IN_PX = 10
 /** A point on the way to a thing is come to within this (m). */
 const CAME_R = 0.25
+/** And so near the last of them they are at it, whether or not the thing is then at hand (m). */
+const THERE_R = 0.1
 /** How soon the camera, moved aside, is back at the player once they go on (1/s): a spring that does not swing. */
 const BACK_K = 9
 /** So long after a blow or a shot, or after the mouse has moved with a gun in hand, they still aim (ms): the camera that follows them keeps still. */
@@ -913,7 +923,8 @@ export class Play {
       step(now)
     }
     const step = (now: number) => {
-      const s = (now - this.last) / 1000
+      // (Never back in time: the first picture may have been begun before `last`.)
+      const s = Math.max(0, now - this.last) / 1000
       const dt = Math.min(0.1, s)
       this.last = now
       if (this.outBy) return this.opening?.end()
@@ -940,6 +951,7 @@ export class Play {
     this.keysAt.removeEventListener('blur', this.letGo)
     removeEventListener('pagehide', this.keepPage)
     this.link.close()
+    clearTimeout(this.timedNext)
     this.stage.end()
     this.words.replaceChildren()
   }
@@ -1343,7 +1355,7 @@ export class Play {
     else if (m.t === 'gotUp') {
       this.arise()
       if (m.isRested) this.hears.said(t('weat.world.rested'))
-    } else if (m.t === 'shows') this.shows = { ...this.shows, [m.fixture]: m.what }, this.hears.shown({ shows: this.shows })
+    } else if (m.t === 'shows') this.shows = { ...this.shows, [m.fixture]: m.what }, this.hears.shown({ shows: this.shows }), this.turnSearch(m.fixture, m.what as SearchShown | undefined)
     else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life, at: m.at }
     else if (m.t === 'no') this.hears.said(textOf(m.said))
@@ -1752,6 +1764,8 @@ export class Play {
   private setNear(near: Fixture | null) {
     if (this.near === near) return
     this.near = near
+    // (Gone from the box, the search is broken off.)
+    if (this.timed?.does === 'search' && this.timed.thing !== near?.id) this.endTimed(false)
     this.hears.shown({ near })
     this.tellPaper()
   }
@@ -1854,10 +1868,20 @@ export class Play {
   /** The thing at a point of the page, or the door: not one seen from behind, through its wall, unless it is at hand. */
   private pick(x: number, y: number, slackPx = 0): Fixture | null {
     const id = this.stage.thingAt(x, y, slackPx, this.me ?? undefined)
-    const thing = id && (this.room ? this.room.plan.fixtures : [...this.doorsNear, ...(this.near ? [this.near] : [])]).find((f) => f.id === id)
+    // (A finger may press its name as well.)
+    const named = slackPx ? this.namedAt(x, y) : null
+    const thing = named ?? (id && (this.room ? this.room.plan.fixtures : [...this.doorsNear, ...(this.near ? [this.near] : [])]).find((f) => f.id === id))
     if (!thing || this.isIdle(thing)) return null
     const door = this.doorOf(thing)
     return !door || thing === this.near || door.nx * this.stage.toCamera.x + door.nz * this.stage.toCamera.z > 0 ? thing : null
+  }
+  /** The thing whose name is written there. */
+  private namedAt(x: number, y: number): Fixture | null {
+    const isOn = (e: HTMLElement | null) => {
+      const r = e && e.style.visibility !== 'hidden' && e.getBoundingClientRect()
+      return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+    }
+    return isOn(this.litName) ? this.lit : isOn(this.wayOut) ? (this.room!.plan.fixtures.find((f) => f.does === 'leave') ?? null) : null
   }
   private doorOf(thing: Fixture): Door | null {
     const i = DOOR_ID.exec(thing.id)
@@ -2171,6 +2195,11 @@ export class Play {
     if (!g.passage.isRest) Object.assign(me!, g.passage.from, { y: this.grid.floorUnder(g.passage.from.x, g.passage.from.z, me!.y + 1) })
   }
   /** A press on a point of the page that did not move: the menu of the thing there, or through the door there; on none, an open one is shut. */
+  /** A tap on something that lies over the world, and has no use for it: it is for the thing under it, if there is one. */
+  tapUnder(x: number, y: number) {
+    if (this.resting?.how === 'sleep') return void this.rouse()
+    if (this.resting?.how !== 'surgery') this.pressThing({ x, y, isTouch: true })
+  }
   private pressThing({ x, y, isTouch }: { x: number; y: number; isTouch: boolean }) {
     const thing = this.fallen || this.isAway ? null : this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
     if (thing?.does === 'enter' || thing?.does === 'leave') return this.do(thing, this.doingsWith(thing)[0])
@@ -2234,7 +2263,8 @@ export class Play {
     this.errand = this.press = this.tapped = null
     if (me.model) this.stage.hold(me.model, this.myHand)
     this.setMenu(this.isLying ? thing : null)
-    this.hears.shown({ isAsleep: this.isLying, surgery: how === 'surgery' ? { thing: thing.id, from: performance.now() } : null })
+    this.hears.shown({ isAsleep: this.isLying })
+    if (how === 'surgery') this.beginTimed({ thing: thing.id, does: how, s: SURGERY_S, from: performance.now() })
   }
   /** Asleep, or operated on. */
   private get isLying() {
@@ -2259,7 +2289,9 @@ export class Play {
     this.setMenu(null)
     if (this.me && this.spot) this.me.facing = this.spot.facing
     if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
-    this.hears.shown({ isAsleep: false, surgery: null })
+    this.hears.shown({ isAsleep: false })
+    // (Whether it was over, the server does not say.)
+    if (this.timed?.does === 'surgery') this.endTimed(performance.now() - this.timed.from > (this.timed.s - SURGERY_EARLY_S) * 1000)
   }
   /** On their way to where they sit or lie, there, or up from it, `at` being where they stand; how far the middle of them is from there (m, along x and z). */
   private settle(model: PersonModel, at: { x: number; y: number; z: number }, spot: Settled, dt: number) {
@@ -2289,6 +2321,28 @@ export class Play {
     this.arise()
     this.spot = null
     if (this.me?.model) this.me.model.userData.motion.rest = null
+  }
+  /** What takes its time at a thing now; and what waits for it to be over, or for its ring to go. */
+  private timed: TimedThing | null = null
+  private timedNext: ReturnType<typeof setTimeout> | undefined
+  private beginTimed(timed: TimedThing, over?: () => void) {
+    clearTimeout(this.timedNext)
+    this.timed = timed
+    this.timedNext = over && setTimeout(over, timed.s * 1000)
+    this.hears.shown({ timed })
+  }
+  private endTimed(isDone: boolean) {
+    if (!isGoing(this.timed)) return
+    clearTimeout(this.timedNext)
+    this.timed = { ...this.timed, isDone }
+    this.hears.shown({ timed: this.timed })
+    this.timedNext = setTimeout(() => this.hears.shown({ timed: (this.timed = null) }), RING_GONE_MS)
+  }
+  /** What the server says of a search (siteActs.ts): its time over, what is in the box is asked for. */
+  private turnSearch(thing: string, what: SearchShown | undefined) {
+    if (this.near?.id !== thing || this.near.does !== 'search') return
+    if (what?.is === 'begun') this.beginTimed({ thing, does: 'search', s: what.s, from: performance.now() }, () => this.askThing(thing, { isDone: true }))
+    else if (this.timed?.does === 'search') this.endTimed(what?.is !== 'stopped')
   }
   /** Asks something of a thing in the room (roomActs.ts). */
   askThing(fixture: string, ask?: Record<string, unknown>) {
@@ -2907,15 +2961,18 @@ export class Play {
     if (!p?.model || !isRemedy(gear)) return
     this.over(id, false)
     const ring = this.word('')
-    this.uses.set(id, { kind, slot, ring, end: ringIn(ring, this.stage.gearPicture(kind), s, goneS), overS: 0 })
+    const time = { s, from: performance.now() - goneS * 1000 }
+    this.uses.set(id, { kind, slot, ring, end: ringIn(ring, { picture: this.stage.gearPicture(kind), time }).end, overS: 0 })
     this.stage.hold(p.model, kind)
     p.model.userData.motion.use(s - goneS, isSwallowed(gear))
     this.sound(gear.is !== 'food' ? 'treat' : gear.isDrink ? 'drink' : 'eat', p.x, p.y, p.z)
     if (!isMe) return
     // (No gun is filled meanwhile.)
     this.stopFilling()
-    this.hears.shown({ using: { slot, s, from: performance.now() - goneS * 1000 } })
+    this.hears.shown({ using: (this.usingNow = { slot, ...time }) })
   }
+  /** The player's own, as it is shown in the pack. */
+  private usingNow: Using | null = null
   private over(id: string, isDone: boolean) {
     const u = this.uses.get(id)
     if (!u?.end) return
@@ -2926,7 +2983,7 @@ export class Play {
     if (p) this.stage.hold(p.model, p.holds)
     if (id !== this.me?.id) return
     if (this.me.model) this.stage.hold(this.me.model, this.myHand)
-    this.hears.shown({ using: null })
+    this.hears.shown({ using: this.usingNow && { ...this.usingNow, isDone } })
   }
   /** What someone is eating or putting to use: it is in their hand meanwhile. */
   private usedBy(id: string) {
@@ -3051,6 +3108,7 @@ export class Play {
   /** Nearer (over 1) or farther, times what it is. */
   zoomBy(k: number) {
     this.zoomTo(this.zoom * k)
+    this.hears.zoomed()
   }
   /** (All of one's home is seen, though it be from farther off.) */
   private get leastZoom() {
@@ -3670,33 +3728,33 @@ export class Play {
   private fillRing: FillHere | null = null
   private beginFilling(slot: number, s: number) {
     this.loadedAt = performance.now() + s * 1000
-    this.showFilling(slot, this.loadedAt, t('weat.hud.reloading'), (ring) => ringIn(ring, BULLET_ICON, s))
+    this.showFilling(slot, this.loadedAt, t('weat.hud.reloading'), { s, from: performance.now() })
   }
   /** There is nothing left to fill what is in hand with. */
   private showNone(g: Gun, now: number) {
     const f = this.fillRing
     if (f?.isNone && f.end) f.until = now + NONE_MS
-    else this.showFilling(this.own.hand, now + NONE_MS, t('weat.no.ammo', { ammo: gearName(g.ammo) }), (ring) => noneIn(ring, BULLET_ICON), true)
+    else this.showFilling(this.own.hand, now + NONE_MS, t('weat.no.ammo', { ammo: gearName(g.ammo) }), null)
   }
-  private showFilling(slot: number, until: number, label: string, drawnIn: (ring: HTMLElement) => FillHere['end'], isNone = false) {
+  private showFilling(slot: number, until: number, label: string, time: Timed | null) {
     this.fillRing?.ring.remove()
     const ring = this.word('')
-    ring.role = 'status'
-    ring.ariaLabel = label
-    this.fillRing = { slot, kind: this.own.pack[slot]?.kind, ring, end: drawnIn(ring), until, isNone, overS: 0, side: null, round: 0 }
+    this.fillRing = { slot, kind: this.own.pack[slot]?.kind, ring, end: ringIn(ring, { picture: BULLET_ICON, label, time }).end, until, isNone: !time, overS: 0, side: null, round: 0 }
   }
-  /** It is broken off, and its ring gone at once. */
+  /** It is broken off. */
   private stopFilling() {
     this.loadedAt = 0
-    if (this.fillRing?.end) this.me?.model?.userData.motion.stopReload()
-    this.fillRing?.ring.remove()
-    this.fillRing = null
+    const f = this.fillRing
+    if (!f?.end) return
+    this.me?.model?.userData.motion.stopReload()
+    f.end(false)
+    f.end = null
   }
   /** Its ring kept beside the player, on the side they do not aim to. */
   private fillOn(at: { x: number; y: number; z: number }, now: number, dt: number) {
     const f = this.fillRing
     if (!f) return
-    if (f.slot !== this.own.hand || f.kind !== this.own.pack[f.slot]?.kind) return this.stopFilling()
+    if (f.slot !== this.own.hand || f.kind !== this.own.pack[f.slot]?.kind) this.stopFilling()
     if (f.end && now >= f.until) f.end(true), (f.end = null)
     if (!f.end && (f.overS += dt) > RING_OVER_S) return void (this.fillRing = null)
     const body = this.stage.bodyOnPage(at)
@@ -3913,7 +3971,8 @@ export class Play {
     if (this.errand && !push) {
       const e = this.errand
       if ('thing' in e) {
-        while (e.way.length && Math.hypot(e.way[0].x - me.x, e.way[0].z - me.z) < CAME_R) e.way.shift()
+        // (The last of it they walk to until the thing is at hand: a little short of there, it may not be.)
+        while (e.way.length && Math.hypot(e.way[0].x - me.x, e.way[0].z - me.z) < (e.way.length > 1 || this.isAtHand(e.thing) ? CAME_R : THERE_R)) e.way.shift()
         if (!e.way.length || e.stuckS > STUCK_S) {
           // (Once they are up from where they sat or lay.)
           if (!this.spot) {

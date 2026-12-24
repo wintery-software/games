@@ -56,7 +56,6 @@
   --unworn: var(--color-emerald-500);
   --cold: var(--color-sky-400);
   --cold-chosen: var(--color-sky-700);
-  --using: var(--color-sky-500);
 
   /* Numbers over the world, and the line round each. */
   --critical: var(--color-amber-300);
@@ -137,7 +136,6 @@
   --color-unworn: var(--unworn);
   --color-cold: var(--cold);
   --color-cold-chosen: var(--cold-chosen);
-  --color-using: var(--using);
   --color-critical: var(--critical);
   --color-coins: var(--coins);
   --color-wound: var(--wound);

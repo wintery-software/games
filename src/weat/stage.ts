@@ -1356,6 +1356,10 @@ export class Stage {
     const px = this.unitPx ?? ((TUNED.playerShare / 100) * Math.min(h, w * TALL)) / STANDS_H
     return (px * this.dpr) / this.scale
   }
+  /** CSS pixels to a metre across the picture, wherever in it: nothing is smaller for being farther off. */
+  get pxPerMetre() {
+    return (this.unit * this.scale) / this.dpr
+  }
   private fit() {
     this.unit = this.unitAt1 * this.zoom
     const [w, h] = [this.target.width / this.unit / 2, this.target.height / this.unit / 2]
