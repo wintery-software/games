@@ -320,6 +320,13 @@ export class Roads {
       let wasShut = false
       for (let i = 1; i < dots.length; i++) {
         const { x, z, ux, uz } = dots[i]
+        // (No car gets past the wall round the land, whatever is known of the ground there.)
+        if (!grid.isOpen(x, z)) {
+          times.push(times[i - 1] + each + (wasShut ? 0 : SHUT_S))
+          y = null
+          wasShut = true
+          continue
+        }
         if (isAsMade(x, z)) {
           times.push(times[i - 1] + each)
           y = null
