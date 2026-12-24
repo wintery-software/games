@@ -63,6 +63,7 @@ const SHOTS: Record<GunKind, readonly [gain: number, heard: number]> = { rimfire
 export const WAYS: Record<Sound, SoundWay> = {
   ...of('guns', {
     ...each('gun', Object.keys(SHOTS) as GunKind[], (g) => ({ file: `guns/${dashed(g)}-shot`, gain: SHOTS[g][0], heard: SHOTS[g][1], stray: 0.009, rank: MUST, apartMs: GUN_APART_MS })),
+    'sentry-shot': { file: 'robots/sentry-shot', gain: 0.55, heard: 90, stray: 0.009, rank: MUST, apartMs: GUN_APART_MS },
     'gun-empty': { file: 'guns/dry-fire', gain: 0.24, heard: 6, rank: MUST },
     fuse: { file: 'explosions/bomb-fuse', gain: 0.1, heard: 16, rank: MUST },
     blast: { file: 'explosions/explosion', gain: 0.75, heard: 45, rank: MUST },
@@ -133,6 +134,8 @@ export const WAYS: Record<Sound, SoundWay> = {
     'robot-alert': { file: 'robots/alert', gain: 0.28, heard: 20, rank: MUST },
     // (Each kind but the one like a man has beeps of its own.)
     ...each('alert', ['hound', 'courier', 'patrol', 'riot', 'demolisher', 'charger'], (kind) => ({ file: `robots/alert-${kind}`, gain: 0.22, heard: 20, rank: MUST, isBright: true })),
+    // (The guns on the wall round the land: heard from as far as they fire.)
+    'alert-sentry': { file: 'robots/alert-sentry', gain: 0.3, heard: 60, rank: MUST, isBright: true },
     'robot-attack': { file: 'robots/attack', gain: 0.28, heard: 14, rank: MUST },
     'robot-hurt': { file: 'robots/hurt', gain: 0.24, heard: 16 },
     'robot-death': { file: 'robots/death', gain: 0.4, heard: 22 },

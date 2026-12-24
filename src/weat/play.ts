@@ -268,8 +268,8 @@ const ON_CAR_R = 2.7
 /** The wall round the land is told of so far before its guns fire (m); again, once they have been away from it for so long (s). */
 const CORDON_SAID_M = 14
 const CORDON_SAID_AGAIN_S = 60
-/** The guns on the wall round the land sound, and their bullets fly, as this one's. */
-const SENTRY_SOUND = 'ak47'
+/** The bullets of the guns on the wall round the land fly as this one's. */
+const SENTRY_FLIES = 'ak47'
 /** It stops and backs with a sound of its own that goes on for so long (ms): not begun again before. */
 const BACKED_MS = 1800
 /** A gun's step is told to be heard so much before its time (s): two frames of a screen that draws sixty a second. */
@@ -4123,8 +4123,8 @@ export class Play {
     z.tf = way
     z.blowS = Math.max(z.blowS, 0.8)
     z.model.userData.motion.blow('shot', 0)
-    this.effects.shot([from.x, from.y, from.z], [to], MUZZLE_V[SENTRY_SOUND])
-    this.sound(`gun-${SENTRY_SOUND}`, from.x, from.y, from.z, 1, `${id}`)
+    this.effects.shot([from.x, from.y, from.z], [to], MUZZLE_V[SENTRY_FLIES])
+    this.sound('sentry-shot', from.x, from.y, from.z, 1, `${id}`)
     this.bullets({ id: `${id}`, ends: [to] }, from, false)
   }
   /** How the ground is now: how much of it is white, and how hard it rains. */
