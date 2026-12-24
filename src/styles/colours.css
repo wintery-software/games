@@ -63,6 +63,11 @@
   --harm-edge: #450a0a;
   --word-edge: #0f172a;
 
+  /* The alliance's goals, each by itself in a chart. */
+  --goal-power: #e76624;
+  --goal-comms: #338ced;
+  --goal-training: #00a888;
+
   --channel-team: var(--color-sky-300);
   --channel-near: var(--color-emerald-300);
   --channel-city: var(--color-amber-300);
