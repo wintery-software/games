@@ -5,7 +5,7 @@ import { LocalWorld } from '@/weat/preview/local'
 import { FIRST_WAY } from '@/weat/turning'
 
 /** The game as it is seen with so much in its picture (m), and how high that is, along its side. With all of the game's code: ask for it by `lazy`. */
-export default function WeatCameraPreview({ wide, high }: { wide: number; high: string }) {
+export default function WeatAdminCameraPreview({ wide, high }: { wide: number; high: string }) {
   const world = useMemo(() => new LocalWorld(), [])
   return (
     <WeatPreview hostOf={world.host} label="游戏内预览" view={{ wide, turn: -FIRST_WAY, look: null }} isLoud={false} className="size-full">

@@ -889,6 +889,7 @@ function Game() {
       }}
       footAlign={isTight ? 'under' : 'end'}
       isFootHidden={isAway}
+      isStatusHidden={isOpening}
       settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting }) : []}
       // (There on a test server only: WeatAdmin.tsx.)
       deeds={[

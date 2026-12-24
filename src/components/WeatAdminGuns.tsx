@@ -9,16 +9,20 @@ import { Front } from '@/components/Bar'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { askAssets, soundsListed } from '@/components/WeatAdminAssets'
 import { type Kept, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
 import { editOfAll, editOfValue } from '@/components/WeatAdminDraft'
 import { Changed, Part } from '@/components/WeatAdminParts'
+import { dropsPart, WeatArmFit } from '@/components/WeatArmFit'
 import { GunNumber } from '@/components/WeatGunNumber'
 import { touchedByGuns, WISH_MOST } from '@/weat/assets'
 import { GUN_DEFAULTS, GUN_FIELD_GROUPS, GUN_FIELD_KEYS, GUN_FIELDS, GUN_KINDS, type GunEdits, type GunFieldKey, type GunNumbers, gunEditsOf, gunNumberFrom, gunTextOf } from '@/weat/gunEdits'
+import type { GearKind } from '@/weat/gear'
 import type { GunKind } from '@/weat/guns'
 import { GUN_SOUNDS } from '@/weat/gunSounds'
+import { type Fit, fitFor, fitted, isGunKind, MELEE_KINDS, PLAIN } from '@/weat/preview/held'
+import type { Quality } from '@/weat/quality'
 import { gearName } from '@/weat/say'
 
 /** Each gun's numbers, as they are typed. */
@@ -70,15 +74,22 @@ const changedTold = (was: GunEdits, now: GunEdits) =>
 
 const NO_EDITS: GunEdits = {}
 /** (With all of the game's code.) */
-const WeatGunTrial = lazy(() => import('@/components/WeatGunTrial'))
+const WeatArmTrial = lazy(() => import('@/components/WeatArmTrial'))
 const PICTURE = 'relative h-56 shrink-0 bg-background @max-2xl:sticky @max-2xl:top-0 @max-2xl:z-10 @2xl:h-80 landscape-phone:h-44 landscape-phone:@2xl:h-44'
 const FORM = 'weat-guns'
+const KINDS: readonly { name: string; kinds: readonly GearKind[] }[] = [
+  { name: '枪械', kinds: GUN_KINDS },
+  { name: '近战武器', kinds: MELEE_KINDS },
+]
+const KIND_ITEMS = KINDS.flatMap(({ kinds }) => kinds.map((k) => ({ value: k, label: gearName(k) })))
 
-/** The guns' numbers, all in one form: one gun is shown at a time, and all are kept together. */
+/** All weapons, one shown at a time, each to be tried in the game itself with any parts; and the guns' numbers, all in one form and kept together. */
 export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>; onStale: () => void; /** Its tab is the one shown. */ isOpen: boolean }) {
   const isFront = useContext(Front)
   const fields = useRef<HTMLDivElement>(null)
-  const [kind, setKind] = useState<GunKind>(GUN_KINDS[0])
+  const [kind, setKind] = useState<GearKind>(GUN_KINDS[0])
+  const [fit, setFit] = useState<Fit>(PLAIN)
+  const [partsQ, setPartsQ] = useState<Quality>(4)
   const [opened, setOpened] = useState<readonly string[]>([])
   const editsNow = useEdits()
   /** As they were last kept. */
@@ -90,7 +101,7 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
     validators: { onDynamic: SCHEMA },
     onSubmitInvalid: ({ value }) => {
       // (What is wrong may be on a gun that is not shown.)
-      if (isRight(kind, value.guns[kind])) setKind(GUN_KINDS.find((k) => !isRight(k, value.guns[k])) ?? kind)
+      if (!isGunKind(kind) || isRight(kind, value.guns[kind])) setKind(GUN_KINDS.find((k) => !isRight(k, value.guns[k])) ?? GUN_KINDS[0])
       setTimeout(() => fields.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus())
     },
     onSubmit: async ({ value, formApi }) => {
@@ -119,7 +130,8 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
         {({ guns, isBusy, isKept }) => {
           const edited = GUN_KINDS.filter((k) => !isPlain(k, guns[k]))
           const editIn = (k: GunKind, of: readonly GunFieldKey[]) => editOfAll(of.map((f) => editOfValue(gunNumberFrom(k, f, guns[k][f]), keptOf(last, k, f), GUN_DEFAULTS[k][f])))
-          const mark = (k: GunKind) => (
+          const edits = editsNow(guns)
+          const mark = (k: GearKind) => isGunKind(k) && (
             <span className="my-auto ml-auto flex">
               <Changed edit={editIn(k, GUN_FIELD_KEYS)} />
             </span>
@@ -136,25 +148,35 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
               </PageActions>
               <TroubleNote {...{ trouble, onStale }} />
               <div className="flex flex-col gap-4 @2xl:grid @2xl:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] @2xl:gap-x-6 @5xl:grid-cols-[12.5rem_minmax(0,11fr)_minmax(0,9fr)]">
-                <Select items={GUN_KINDS.map((k) => ({ value: k, label: gearName(k) }))} value={kind} onValueChange={(k) => k && setKind(k)}>
-                  <SelectTrigger aria-label="枪械" className="w-full @2xl:col-span-2 @5xl:hidden">
+                <Select items={KIND_ITEMS} value={kind} onValueChange={(k) => k && setKind(k)}>
+                  <SelectTrigger aria-label="武器" className="w-full @2xl:col-span-2 @5xl:hidden">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {GUN_KINDS.map((k) => (
-                      <SelectItem key={k} value={k}>
-                        {gearName(k)}
-                        {mark(k)}
-                      </SelectItem>
+                    {KINDS.map(({ name, kinds }) => (
+                      <SelectGroup key={name}>
+                        <SelectLabel>{name}</SelectLabel>
+                        {kinds.map((k) => (
+                          <SelectItem key={k} value={k}>
+                            {gearName(k)}
+                            {mark(k)}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
                     ))}
                   </SelectContent>
                 </Select>
                 <div className="hidden flex-col gap-0.5 self-start @5xl:flex">
-                  {GUN_KINDS.map((k) => (
-                    <Button key={k} type="button" variant={k === kind ? 'secondary' : 'ghost'} aria-pressed={k === kind} className="w-full justify-start" onClick={() => setKind(k)}>
-                      <span className="truncate">{gearName(k)}</span>
-                      {mark(k)}
-                    </Button>
+                  {KINDS.map(({ name, kinds }) => (
+                    <div key={name} role="group" aria-label={name} className="mb-3 flex flex-col gap-0.5">
+                      <span className="px-3 py-1 text-xs text-muted-foreground">{name}</span>
+                      {kinds.map((k) => (
+                        <Button key={k} type="button" variant={k === kind ? 'secondary' : 'ghost'} aria-pressed={k === kind} className="w-full justify-start" onClick={() => setKind(k)}>
+                          <span className="truncate">{gearName(k)}</span>
+                          {mark(k)}
+                        </Button>
+                      ))}
+                    </div>
                   ))}
                 </div>
                 {/* (On a phone held upright the picture alone stays, over the numbers as they are changed.) */}
@@ -162,60 +184,73 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
                   {/* (The page is kept while the game is played: nothing of the graphics card's is.) */}
                   {isFront && isOpen ? (
                     <Suspense fallback={<div className={cn(PICTURE, 'rounded-2xl bg-muted')} />}>
-                      <WeatGunTrial {...{ kind, kept: kept.value ?? NO_EDITS }} edits={editsNow(guns)} className={PICTURE} />
+                      <WeatArmTrial
+                        {...{ kind, edits, fit, kept: kept.value ?? NO_EDITS }}
+                        drops={dropsPart((id) => {
+                          const of = { kind, edits, fit }
+                          const to = fitted({ ...of, fit: fitFor(of) }, id, partsQ)
+                          if (to) setFit(to)
+                        })}
+                        className={PICTURE}
+                      />
                     </Suspense>
                   ) : (
                     <div className={cn(PICTURE, 'rounded-2xl bg-muted')} />
                   )}
                 </div>
-                <div key={kind} ref={fields} className="flex min-w-0 flex-col gap-4">
-                  <div className="flex min-h-8 items-center gap-2">
-                    <h3 className="mr-auto truncate font-medium">{gearName(kind)}</h3>
-                    <Button type="button" variant="outline" disabled={!edited.includes(kind)} onClick={() => toDefault(kind)}>
-                      恢复默认
-                    </Button>
-                  </div>
-                  {GUN_FIELD_GROUPS.map((group) => {
-                    const own = Object.keys(group.fields) as GunFieldKey[]
-                    const rows = (
-                      <div className="flex flex-col gap-2">
-                        {own.map((f) => (
-                          <form.Field key={f} name={`guns.${kind}.${f}`}>
-                            {(field) => (
-                              <GunNumber
-                                {...{ kind, f }}
-                                kept={keptOf(last, kind, f)}
-                                name={field.name}
-                                text={field.state.value}
-                                errors={field.state.meta.isTouched && !field.state.meta.isValid ? field.state.meta.errors : null}
-                                onBlur={field.handleBlur}
-                                onChange={field.handleChange}
-                              />
-                            )}
-                          </form.Field>
-                        ))}
+                <div className="flex min-w-0 flex-col gap-4">
+                  <WeatArmFit {...{ kind, edits, fit, partsQ }} onPartsQ={setPartsQ} onFit={setFit} />
+                  {isGunKind(kind) && (
+                    <div key={kind} ref={fields} className="flex min-w-0 flex-col gap-4">
+                      <div className="flex min-h-8 items-center gap-2">
+                        <h3 className="mr-auto truncate font-medium">{gearName(kind)}</h3>
+                        <Button type="button" variant="outline" disabled={!edited.includes(kind)} onClick={() => toDefault(kind)}>
+                          恢复默认
+                        </Button>
                       </div>
-                    )
-                    if (!('isSeldom' in group))
-                      return (
-                        <Part key={group.name} name={group.name}>
-                          {rows}
-                        </Part>
-                      )
-                    const isWrong = own.some((f) => gunNumberFrom(kind, f, guns[kind][f]) === null)
-                    return (
-                      <Collapsible key={group.name} open={isWrong || opened.includes(group.name)} onOpenChange={(is) => setOpened((was) => (is ? [...was, group.name] : was.filter((name) => name !== group.name)))}>
-                        <Card>
-                          <CollapsibleTrigger render={<Button type="button" variant="ghost" className="group -my-1.5 mx-3 justify-start gap-2 text-base" />}>
-                            {group.name}
-                            <Changed edit={editIn(kind, own)} />
-                            <ChevronRight className="ml-auto transition-transform group-data-panel-open:rotate-90" />
-                          </CollapsibleTrigger>
-                          <CollapsibleContent className="px-(--card-spacing)">{rows}</CollapsibleContent>
-                        </Card>
-                      </Collapsible>
-                    )
-                  })}
+                      {GUN_FIELD_GROUPS.map((group) => {
+                        const own = Object.keys(group.fields) as GunFieldKey[]
+                        const rows = (
+                          <div className="flex flex-col gap-2">
+                            {own.map((f) => (
+                              <form.Field key={f} name={`guns.${kind}.${f}`}>
+                                {(field) => (
+                                  <GunNumber
+                                    {...{ kind, f }}
+                                    kept={keptOf(last, kind, f)}
+                                    name={field.name}
+                                    text={field.state.value}
+                                    errors={field.state.meta.isTouched && !field.state.meta.isValid ? field.state.meta.errors : null}
+                                    onBlur={field.handleBlur}
+                                    onChange={field.handleChange}
+                                  />
+                                )}
+                              </form.Field>
+                            ))}
+                          </div>
+                        )
+                        if (!('isSeldom' in group))
+                          return (
+                            <Part key={group.name} name={group.name}>
+                              {rows}
+                            </Part>
+                          )
+                        const isWrong = own.some((f) => gunNumberFrom(kind, f, guns[kind][f]) === null)
+                        return (
+                          <Collapsible key={group.name} open={isWrong || opened.includes(group.name)} onOpenChange={(is) => setOpened((was) => (is ? [...was, group.name] : was.filter((name) => name !== group.name)))}>
+                            <Card>
+                              <CollapsibleTrigger render={<Button type="button" variant="ghost" className="group -my-1.5 mx-3 justify-start gap-2 text-base" />}>
+                                {group.name}
+                                <Changed edit={editIn(kind, own)} />
+                                <ChevronRight className="ml-auto transition-transform group-data-panel-open:rotate-90" />
+                              </CollapsibleTrigger>
+                              <CollapsibleContent className="px-(--card-spacing)">{rows}</CollapsibleContent>
+                            </Card>
+                          </Collapsible>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             </>

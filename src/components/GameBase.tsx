@@ -1,4 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
+import { cn } from 'cn'
 import { ArrowLeft01Icon, LanguageSquareIcon, Logout01Icon, MessageQuestionIcon, Refresh01Icon, Settings01Icon, Share03Icon, UserIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 
 import { BarBack, BarEnd, BarMiddle, BarStart } from '@/components/Bar'
@@ -103,6 +104,7 @@ export default function GameBase({
   footLift = 0,
   footAlign = 'center',
   isFootHidden = false,
+  isStatusHidden = false,
   inGame,
   refresh,
   report,
@@ -126,6 +128,8 @@ export default function GameBase({
   footAlign?: 'center' | 'end' | 'under'
   /** The foot goes out of sight for a while, a scene being played out over the game; it keeps its place. */
   isFootHidden?: boolean
+  /** Its words of what happens are not to be seen: a film is shown over the game. */
+  isStatusHidden?: boolean
   /** Always given, so no game forgets it: null with nothing in progress. */
   inGame: InGame | null
   refresh?: RefreshWhen
@@ -163,7 +167,7 @@ export default function GameBase({
   return (
     <>
       <div ref={barProbe} aria-hidden className="pointer-events-none invisible fixed top-[env(safe-area-inset-top,0px)] left-0 h-[calc(var(--bar)-env(safe-area-inset-top,0px))] w-0" />
-      <GlassToaster side="top" align="center" offset={at + (isNewVersionShown ? NEW_VERSION_H : 0)} maxVisible={1} labels={{ less: t('shared.do.collapse'), clear: t('shared.do.clear') }} gather={false} className="pointer-events-none">
+      <GlassToaster side="top" align="center" offset={at + (isNewVersionShown ? NEW_VERSION_H : 0)} maxVisible={1} labels={{ less: t('shared.do.collapse'), clear: t('shared.do.clear') }} gather={false} className={cn('pointer-events-none', isStatusHidden && 'invisible')}>
         {() => (
           <GlassToast className="pointer-events-none [&>button[aria-label=Close]]:hidden">
             <GlassToastTitle />

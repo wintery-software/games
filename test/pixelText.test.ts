@@ -51,6 +51,7 @@ describe("the letters of Weat's interface", () => {
       }
       expect(sizes.note.px).toBeLessThanOrEqual(sizes.read.px)
       expect(sizes.read.px).toBeLessThan(sizes.large.px)
+      expect(sizes.leap.px).toBeGreaterThan(sizes.large.px * 1.3)
       expect(Math.abs(Math.log(sizes.read.px / 15))).toBeLessThan(0.25)
     }
     // A computer's at 150 %, and a phone's.
