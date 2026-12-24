@@ -13,6 +13,10 @@
 // world, with no panel, no ground and no dialog (the user's choice, 2026-12-23): it comes once what it tells of has
 // been seen, fades in and out, and the picture is darkened or drained of colour where the words must be read. A panel
 // is only for what the player opens or chooses in. What is said to the player says 你, never 您.
+// Panels. Each is a window over the game, which goes on: no backdrop, dragged by its head, several at once
+// (components/FloatingWindow.tsx: a GlassDialog here is one by itself, named by `data-window`). Only what must be
+// answered before anything else is an `alert`. On a phone a window is docked, at the top or at the right, and what it
+// holds scrolls.
 // Words. Short, each saying one thing: no comma where the words can do without one, and no full stop after a line.
 // To close: in a panel DialogHead's X, bare, with no ring; over a map, a button as the others there.
 // Text. One face, its numbers `tabular-nums`; one of the sizes below. Buttons in a panel are words alone; over the

@@ -57,7 +57,7 @@ export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps)
   const isSure = scraps === `${slot} ${look}`
   return (
     <GlassDialogContent className={PANEL}>
-      <DialogHead title={<span className="tabular-nums">{came ? levelled(came.bench) : name}</span>}>
+      <DialogHead title={<span className="block whitespace-normal tabular-nums">{came ? levelled(came.bench) : name}</span>}>
         {came && upgrade !== null && (
           <>
             <Cost has={all} cost={upgrade} picture={pictureOf('parts')} />

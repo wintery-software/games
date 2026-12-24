@@ -112,7 +112,7 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
 /** The first time at a building of flats: whether to live there. */
 export function ClaimDialog({ place, onClaim, onClose }: { /** The place's id. */ place: string | null; onClaim: () => void; onClose: () => void }) {
   return (
-    <GlassDialog open={!!place} onOpenChange={(on) => !on && onClose()}>
+    <GlassDialog data-window="claim" open={!!place} onOpenChange={(on) => !on && onClose()}>
       <GlassDialogContent className={PANEL_SMALL}>
         <div>
           <GlassDialogTitle>{t('weat.claim.title')}</GlassDialogTitle>

@@ -35,7 +35,7 @@ export default {
     held: 'Press [Space] to break free',
     heldTouch: 'Tap the jump button to break free',
   },
-  map: { controls: 'Map controls', turnLeft: 'Turn left', turnRight: 'Turn right', north: 'Face north', me: 'My location', larger: 'Enlarge', smaller: 'Shrink' },
+  map: { controls: 'Map controls', turnLeft: 'Turn left', turnRight: 'Turn right', north: 'Face north', me: 'My location', larger: 'Enlarge', smaller: 'Shrink', move: 'Move window' },
   refused: {
     title: 'Location Not Allowed',
     text: 'You will appear somewhere in Downtown San José',

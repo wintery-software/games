@@ -159,6 +159,8 @@ const HEARD_MIN = 0.02
 
 /** The least time between two of the same (ms): a wall dug fast is not a hundred at once. */
 const APART_MS = 70
+/** Of a gun's shots, each is heard, the fastest's too (ms). */
+const SHOT_APART_MS = 30
 /** Each thing picked up is heard. Those of a heap picked up at once come one just after another: how far apart (ms), nearer once so many (ms) are still to come, so that a heap does not go on; and how loud, while the one before still sounds (ms), so that many are no louder than one. */
 const PICKUPS = { apartMs: 60, nearMs: 35, longMs: 450, soundMs: 110, gain: 0.7 }
 /** Above this it is softened (Hz): no sharp highs. */
@@ -318,7 +320,7 @@ export function playSound(name: Sound, far: number, k = 1, zone: RoomZoneId | nu
   const buffer = buffers.get(fileOf(way))
   const now = performance.now()
   const last = played.get(name)
-  if (!buffer || (!way.isPickup && last && now - last.at < APART_MS)) return
+  if (!buffer || (!way.isPickup && last && now - last.at < (name.startsWith('gun-') ? SHOT_APART_MS : APART_MS))) return
   const { lateMs, k: many } = way.isPickup ? pickupIn(now) : { lateMs: 0, k: 1 }
   // Any of its recordings but the last one played.
   const cuts = way.file ? null : CUTS[way.of ?? name]

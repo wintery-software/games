@@ -10,5 +10,5 @@ export type SettingsSection = PaneSection
 export type SettingsDeed = PaneDeed
 
 export default function SettingsPanel(props: { open: boolean; onOpenChange: (open: boolean) => void; sections: SettingsSection[]; deeds?: SettingsDeed[] }) {
-  return <PanesDialog title={t('shared.settings.title')} {...props} />
+  return <PanesDialog name="settings" title={t('shared.settings.title')} {...props} />
 }

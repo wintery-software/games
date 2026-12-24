@@ -4,7 +4,8 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
-import { GlassButton, GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassDialog, GlassDialogContent } from '@/components/kit'
 import { EffectMarks } from '@/components/WeatEffects'
 import { keepNoFocus } from '@/components/weatPlace'
 import { t } from '@/i18n'
@@ -19,9 +20,6 @@ import { TEAM_MAX, type TeamNow } from '@/weat/teams'
 // for each of the others, with their health and what they are under; pressed, how they are, as on one's own screen
 // (WeatPlayer.tsx). Who is in the world, to be asked into it, opens from their number.
 
-/** The focus stays where it is. */
-const KEEP_FOCUS = () => undefined
-
 /** How many are in the world; pressed, who, the player first and their team next: the others to be asked into it, or answered; and the way out of it. `id`: the player's own. */
 export function Online({ play, id, count, team, people, isOpen, onOpenChange }: { play: Play; id: string; count: number; team: TeamNow; people: readonly Listed[]; isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
   const { members, asked, invites } = team
@@ -29,40 +27,44 @@ export function Online({ play, id, count, team, people, isOpen, onOpenChange }: 
   const listed = [...people.filter(isOurs), ...people.filter((o) => !isOurs(o))]
   const isFull = members.length >= TEAM_MAX
   return (
-    <GlassPopover open={isOpen} onOpenChange={onOpenChange}>
-      <GlassPopoverTrigger
+    <>
+      <GlassButton
         aria-label={t('weat.team.online', { n: count })}
         aria-keyshortcuts="T"
+        aria-expanded={isOpen}
+        onClick={() => onOpenChange(!isOpen)}
         onMouseDown={keepNoFocus}
         className={cn(LABEL, CORNER, "relative !h-6 !min-w-0 gap-1 !rounded-lg !border-0 !px-2 before:absolute before:-inset-2.5 before:content-[''] landscape-phone:!h-5 landscape-phone:!px-1.5")}
       >
         <HugeiconsIcon icon={UserMultipleIcon} className="size-3.5" />
         {count}
-      </GlassPopoverTrigger>
-      {/* (The keys stay the player's: they walk on with it open.) */}
-      <GlassPopoverContent data-beside="" align="start" initialFocus={KEEP_FOCUS} finalFocus={KEEP_FOCUS} aria-label={t('weat.team.players')} onMouseDown={keepNoFocus} className="max-h-[min(24rem,calc(100dvh-5rem))] w-72 gap-3 overflow-y-auto overscroll-contain">
-        <ul className="flex flex-col gap-2">
-          {listed.map((o) => (
-            <Person key={o.id} {...o}>
-              {isOurs(o) ? null : invites.some((i) => i.id === o.id) ? (
-                <GlassButton material="tinted" className={ACCENT} onClick={() => play.answer(o.id, true)}>
-                  {t('weat.team.accept')}
-                </GlassButton>
-              ) : (
-                <GlassButton disabled={isFull || asked.includes(o.id)} onClick={() => play.invite(o.id)}>
-                  {t(asked.includes(o.id) ? 'weat.team.invited' : 'weat.team.invite')}
-                </GlassButton>
-              )}
-            </Person>
-          ))}
-        </ul>
-        {members.length > 0 && (
-          <GlassButton className="text-destructive w-full shrink-0" onClick={() => play.quitTeam()}>
-            {t('weat.team.leave')}
-          </GlassButton>
-        )}
-      </GlassPopoverContent>
-    </GlassPopover>
+      </GlassButton>
+      <GlassDialog data-window="online" open={isOpen} onOpenChange={onOpenChange}>
+        <GlassDialogContent className="max-h-[min(28rem,calc(100dvh-5rem))] w-[min(92vw,340px)] gap-4">
+          <DialogHead title={t('weat.team.players')} />
+          <ul className="flex flex-col gap-2">
+            {listed.map((o) => (
+              <Person key={o.id} {...o}>
+                {isOurs(o) ? null : invites.some((i) => i.id === o.id) ? (
+                  <GlassButton material="tinted" className={ACCENT} onClick={() => play.answer(o.id, true)}>
+                    {t('weat.team.accept')}
+                  </GlassButton>
+                ) : (
+                  <GlassButton disabled={isFull || asked.includes(o.id)} onClick={() => play.invite(o.id)}>
+                    {t(asked.includes(o.id) ? 'weat.team.invited' : 'weat.team.invite')}
+                  </GlassButton>
+                )}
+              </Person>
+            ))}
+          </ul>
+          {members.length > 0 && (
+            <GlassButton className="text-destructive w-full shrink-0" onClick={() => play.quitTeam()}>
+              {t('weat.team.leave')}
+            </GlassButton>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
+    </>
   )
 }
 

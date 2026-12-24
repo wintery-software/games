@@ -50,11 +50,15 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
       if (!toStore) return goalOf(own, from, over)
       return typeof from === 'number' && own.pack[from] && keeps(own.pack[from].kind) ? (over as Goal) : null
     },
-    onDrop(from: Place, to: Goal) {
+    onDrop(from: Place, to: Goal, others: readonly Place[] = []) {
       const [taken, put] = [storeIndexOf(from), storeIndexOf(to)]
       setAt(null)
       if (taken !== null) return put === null ? ask({ take: taken, to }) : ask({ move: taken, to: put })
-      if (put !== null) return ask({ put: from, to: put })
+      if (put !== null) {
+        ask({ put: from, to: put })
+        for (const i of others) if (typeof i === 'number' && own.pack[i] && keeps(own.pack[i].kind)) ask({ put: i })
+        return
+      }
       if (typeof from !== 'number') return play.undress(from as WearPlace, to as number)
       if (typeof to === 'number') play.moveGear(from, to)
       else play.wear(from)

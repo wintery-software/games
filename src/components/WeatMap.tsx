@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowExpand01Icon, ArrowShrink02Icon, Cancel01Icon, Gps01Icon, Location01Icon, RotateCcwIcon, RotateCwIcon } from '@hugeicons/core-free-icons'
+import { ArrowExpand01Icon, ArrowShrink02Icon, Cancel01Icon, DragDropIcon, Gps01Icon, Location01Icon, RotateCcwIcon, RotateCwIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
+import { useDock, useIsInUse, useWindowKeys } from '@/components/FloatingWindow'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
 import { SQUARE_PX } from '@/components/weatSmallMap'
@@ -179,8 +180,12 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
     const pin = pointOn(play.mark)
     return Math.hypot(x - pin.x, y - (pin.y - PIN_PX / 2)) < PIN_R_PX
   }
-  // Q and E turn it as they turn the camera, for as long as they are held.
+  // Q and E turn it as they turn the camera, for as long as they are held, while it is the window in use.
+  const isInUse = useIsInUse()
+  const isDocked = !!useDock()
+  useWindowKeys(['KeyQ', 'KeyE'])
   useEffect(() => {
+    if (!isInUse) return
     const onKey = (e: KeyboardEvent) => {
       const way = e.code === 'KeyQ' ? 1 : e.code === 'KeyE' ? -1 : 0
       if (way && !e.ctrlKey && !e.metaKey && !e.altKey) spin(e.type === 'keydown' ? way : 0)
@@ -189,8 +194,8 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
     addEventListener('keydown', onKey)
     addEventListener('keyup', onKey)
     addEventListener('blur', stop)
-    return () => (removeEventListener('keydown', onKey), removeEventListener('keyup', onKey), removeEventListener('blur', stop))
-  }, [])
+    return () => (stop(), removeEventListener('keydown', onKey), removeEventListener('keyup', onKey), removeEventListener('blur', stop))
+  }, [isInUse])
 
   return (
     <>
@@ -198,6 +203,12 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
       <Coordinates play={play} className="absolute top-(--edge-t) left-(--edge-l)" />
       {/* (On the same ground as the buttons that turn it: bare, as in other panels, they would be lost on the map.) */}
       <div className="absolute top-(--edge-t) right-(--edge-r) flex gap-2">
+        {/* (The map itself is dragged, and it has no head: the window is moved by this.) */}
+        {!isFull && !isDocked && (
+          <GlassButton aria-label={t('weat.map.move')} data-window-grip="" tabIndex={-1} className="cursor-grab w-10 !px-0">
+            <HugeiconsIcon icon={DragDropIcon} />
+          </GlassButton>
+        )}
         <GlassButton aria-label={t(isFull ? 'weat.map.smaller' : 'weat.map.larger')} className="w-10 !px-0" onClick={onSize}>
           <HugeiconsIcon icon={isFull ? ArrowShrink02Icon : ArrowExpand01Icon} />
         </GlassButton>

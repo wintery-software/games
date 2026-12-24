@@ -9,6 +9,7 @@ import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
 import { useSettings } from '@/components/useSettings'
 import { AffixRule, clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
+import { type FloatingWindow, useFloatingWindow, useIsInUse, useWindowKeys } from '@/components/FloatingWindow'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { listOf, richOf, t } from '@/i18n'
 import { affixCategory, affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
@@ -166,14 +167,15 @@ export type Place = number | `store${number}` | WearPlace | 'worn'
 /** Where a thing let go of goes. */
 export type Goal = Exclude<Place, 'worn'>
 export const storeIndexOf = (place: Place) => (typeof place === 'string' && place.startsWith('store') ? +place.slice(5) : null)
-/** The place at this point of the open pack, or under this element. */
+/** The place at this element: in any open window, or of the nine on the screen. */
 const placeOf = (at: Element | null): Place | null => {
-  const place = at?.closest<HTMLElement>('[role=dialog] [data-place]')?.dataset.place
+  const place = at?.closest<HTMLElement>('[data-place]')?.dataset.place
   return place === undefined ? null : /^\d+$/.test(place) ? +place : (place as Place)
 }
 export const kindAt = ({ pack, worn }: Own, place: Place): GearKind | undefined => (typeof place === 'number' ? pack[place]?.kind : worn[place as WearPlace])
-/** Whether this point of the page is outside of the open pack. */
-const isOutside = (e: PointerEvent) => document.elementFromPoint(e.clientX, e.clientY)?.closest('[role=dialog]') === null
+const under = (e: PointerEvent) => document.elementFromPoint(e.clientX, e.clientY)
+/** Whether the world itself is at this point of the page: no window, nor anything else that lies over it. */
+const isOutside = (e: PointerEvent) => !!under(e)?.closest('[data-world]')
 /** Where what is taken from one place goes when let go of over another; null: nowhere. Clothes let go of on the figure go where they are worn. */
 export function goalOf(own: Own, from: Place, over: Place | null): Goal | null {
   if (over === null || over === from) return null
@@ -182,32 +184,65 @@ export function goalOf(own: Own, from: Place, over: Place | null): Goal | null {
   return kind && isClothing(kind) ? CLOTHES[kind].place : null
 }
 
+type DragRules = {
+  kindAt: (place: Place) => GearKind | undefined
+  goalOf: (from: Place, over: Place | null) => Goal | null
+  /** `others`: those that go with it into another window. */
+  onDrop: (from: Place, to: Goal, others?: readonly Place[]) => void
+  /** All that go with the one dragged from there, itself too; null: it alone. */
+  withIt?: (from: Place) => readonly Place[] | null
+  /** Let go of over the world, where that throws it away. */
+  onOut?: (from: Place) => void
+}
+/** Each open window things are dragged in. A place of the pack, or on the body, is the same in all of them; one of a store is known to the store's own alone. */
+const dragWindows = new Set<{ window: FloatingWindow; rules: { readonly current: DragRules }; show: (drag: Drag | null) => void }>()
+
 /** The things of the open pack and what is worn, dragged from place to place by the mouse or a finger: `from`, the place of the one dragged; `under`, where it would go; `dragged`, its picture, to be drawn. `has`: what is in a place, and where it goes. */
-export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) => GearKind | undefined; goalOf: (from: Place, over: Place | null) => Goal | null; onDrop: (from: Place, to: Goal) => void; /** How many go with the one dragged from there, itself too. */ countAt?: (from: Place) => number; /** Let go of outside of the pack, where that throws it away. */ onOut?: (from: Place) => void }) {
+export function usePackDrag(pictureOf: PictureOf, has: DragRules) {
   const [from, setFrom] = useState<Place | null>(null)
-  const [under, setUnder] = useState<Place | null>(null)
+  const [to, setTo] = useState<Place | null>(null)
+  /** What is dragged from another window, and would go somewhere in this. */
+  const [guest, setGuest] = useState<Drag | null>(null)
+  const holder = useFloatingWindow()
   const [isOut, setIsOut] = useState(false)
   const picture = useRef<HTMLDivElement>(null)
   const now = useRef(has)
   now.current = has
   useEffect(() => {
+    if (!holder) return
+    const own = { window: holder, rules: now, show: setGuest }
+    dragWindows.add(own)
+    return () => void dragWindows.delete(own)
+  }, [holder])
+  useEffect(() => {
     let press: { id: number; place: Place; x: number; y: number; isDrag: boolean } | null = null
     let hasDragged = false
-    const goalAt = (e: PointerEvent, from: Place) => now.current.goalOf(from, placeOf(document.elementFromPoint(e.clientX, e.clientY)))
+    /** The other window at this point, if the thing would go in the store it shows: by its rules then. */
+    const hostAt = (e: PointerEvent, from: Place) => {
+      const at = under(e)
+      const over = placeOf(at)
+      if (over === null || storeIndexOf(over) === null || storeIndexOf(from) !== null) return null
+      return [...dragWindows].find((d) => d.window !== holder && d.window.el?.contains(at)) ?? null
+    }
+    const goalAt = (e: PointerEvent, from: Place) => (hostAt(e, from)?.rules ?? now).current.goalOf(from, placeOf(under(e)))
     const follow = (e: PointerEvent) => {
       if (picture.current) picture.current.style.translate = `${e.clientX}px ${e.clientY}px`
     }
     const end = () => {
       press = null
+      for (const d of dragWindows) d.show(null)
       setFrom(null)
-      setUnder(null)
+      setTo(null)
       setIsOut(false)
       holdPointer(null)
     }
     const onDown = (e: PointerEvent) => {
       if (press) return
       hasDragged = false
-      const place = placeOf(e.target as Element)
+      const at = e.target as Element
+      // (Of several windows, each hears of its own things alone.)
+      if (holder ? !holder.el?.contains(at) : !at.closest?.('[role=dialog]')) return
+      const place = placeOf(at)
       if (place !== null && !e.button && now.current.kindAt(place)) press = { id: e.pointerId, place, x: e.clientX, y: e.clientY, isDrag: false }
     }
     const onMove = (e: PointerEvent) => {
@@ -218,8 +253,10 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
         setFrom(press.place)
       }
       const to = goalAt(e, press.place)
-      const over = placeOf(document.elementFromPoint(e.clientX, e.clientY))
-      setUnder(to)
+      const over = placeOf(under(e))
+      const host = hostAt(e, press.place)
+      setTo(to)
+      for (const d of dragWindows) if (d.window !== holder) d.show(d === host ? { from: press.place, under: to } : null)
       setIsOut(!!now.current.onOut && isOutside(e))
       holdPointer(to === null && over !== null && over !== press.place ? 'no' : 'shut')
       follow(e)
@@ -227,8 +264,11 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
     const onUp = (e: PointerEvent) => {
       if (e.pointerId !== press?.id) return
       const to = press.isDrag ? goalAt(e, press.place) : null
-      if (to !== null) now.current.onDrop(press.place, to)
-      else if (press.isDrag && isOutside(e)) now.current.onOut?.(press.place)
+      const { place } = press
+      const host = hostAt(e, place)
+      if (to !== null && host) host.rules.current.onDrop(place, to, now.current.withIt?.(place)?.filter((p) => p !== place))
+      else if (to !== null) now.current.onDrop(place, to)
+      else if (press.isDrag && isOutside(e)) now.current.onOut?.(place)
       end()
     }
     const onCancel = (e: PointerEvent) => void (e.pointerId === press?.id && end())
@@ -261,9 +301,9 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
       removeEventListener('keydown', onKey, true)
       holdPointer(null)
     }
-  }, [])
+  }, [holder])
   const kind = from === null ? undefined : has.kindAt(from)
-  const n = from === null ? 1 : (has.countAt?.(from) ?? 1)
+  const n = from === null ? 1 : (has.withIt?.(from)?.length ?? 1)
   const dragged = createPortal(
     <div ref={picture} aria-hidden className="pointer-events-none fixed top-0 left-0 z-[100]">
       {kind && <Picture src={pictureOf(kind)} className="size-12 -translate-x-1/2 -translate-y-1/2" />}
@@ -273,7 +313,7 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
     </div>,
     document.body,
   )
-  return { from, under, dragged }
+  return { from: from ?? guest?.from ?? null, under: from === null ? (guest?.under ?? null) : to, dragged }
 }
 
 /** The parts of the body at each side of the figure, from the head down. */
@@ -291,7 +331,7 @@ export function WornSlots({ play, of, worn, on, pictureOf, onPick, drag }: { pla
         return (
           <GlassButtonGroup key={place} size="lg" aria-label={wearName(place)} className={cn('w-full overflow-hidden', !kind && placeLook(false, dragOver(place, drag)))}>
             <Tip isTapped={!onPick} side={side ? 'right' : 'left'} content={kind && <Details name={gearName(kind)} facts={factsOf({ kind, n: 1 })} />}>
-              <GlassButtonGroupItem data-place={place} data-has={kind ? '' : undefined} aria-label={kind ? t('weat.pack.wornThere', { place: wearName(place), thing: gearName(kind) }) : wearName(place)} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 !px-0', kind && 'touch-none', kind && placeLook(on === place, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={() => onPick?.(place)}>
+              <GlassButtonGroupItem data-place={of ? undefined : place} data-has={kind && onPick ? '' : undefined} aria-label={kind ? t('weat.pack.wornThere', { place: wearName(place), thing: gearName(kind) }) : wearName(place)} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 !px-0', kind && 'touch-none', kind && placeLook(on === place, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={() => onPick?.(place)}>
                 {kind ? <Picture src={pictureOf(kind)} className={cn('size-9', drag?.from === place && 'opacity-30')} /> : <span className="text-[13px] font-normal">{wearName(place)}</span>}
               </GlassButtonGroupItem>
             </Tip>
@@ -301,7 +341,7 @@ export function WornSlots({ play, of, worn, on, pictureOf, onPick, drag }: { pla
     </div>
   ))
   return (
-    <div role="group" aria-label={t('weat.pack.worn')} data-place="worn" className="mx-auto flex h-40 w-48 shrink-0 items-stretch justify-between self-start">
+    <div role="group" aria-label={t('weat.pack.worn')} data-place={of ? undefined : 'worn'} className="mx-auto flex h-40 w-48 shrink-0 items-stretch justify-between self-start">
       {left}
       <Picture src={figure} className="h-40 w-20" />
       {right}
@@ -372,7 +412,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
     play.undress(from as WearPlace, free < 0 ? undefined : free)
     if (free >= 0) play.discard(free)
   }
-  const drag = usePackDrag(pictureOf, { kindAt: (place) => kindAt(own, place), goalOf: (from, over) => (typeof over === 'number' && goesWith(from)?.includes(over) ? null : goalOf(own, from, over)), onDrop: move, countAt: (from) => goesWith(from)?.length ?? 1, onOut: throwOut })
+  const drag = usePackDrag(pictureOf, { kindAt: (place) => kindAt(own, place), goalOf: (from, over) => (typeof over === 'number' && goesWith(from)?.includes(over) ? null : goalOf(own, from, over)), onDrop: move, withIt: goesWith, onOut: throwOut })
   const dragged: Drag = { from: drag.from, under: drag.under, others: (drag.from !== null && goesWith(drag.from)) || undefined }
   /** The place the mouse was last moved over, until a number picks another. */
   const pointed = useRef<Place | null>(null)
@@ -402,10 +442,12 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
     for (const i of many) play.discard(i)
     setPicked([])
   }
-  // The keys of the buttons under the pack: F, held where things are used by holding, and G.
+  // The keys of the buttons under the pack, while it is the window in use: F, held where things are used by holding (with nothing to use, it is the world's), and G.
+  const isInUse = useIsInUse()
+  useWindowKeys(on || isUsable ? ['KeyF', 'KeyG'] : ['KeyG'])
   const act = useRef((_key: string) => {})
   act.current = (key) => {
-    if (drag.from !== null) return
+    if (drag.from !== null || !isInUse) return
     if (key === 'KeyG') discard()
     else if (isHeldToUse) play.setUse(at)
     else useIt()
@@ -416,7 +458,8 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea')) return
       if ((e.code === 'KeyG' || e.code === 'KeyF') && !e.ctrlKey && !e.metaKey && !e.altKey) return e.repeat ? undefined : act.current(e.code)
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
-      if (!slot || e.metaKey || e.altKey) return
+      // (Beside a thing's open menu a number picks of that: Weat.tsx, which may have heard it first.)
+      if (!slot || e.metaKey || e.altKey || e.defaultPrevented || (!e.ctrlKey && play.isMenuOpen)) return
       // (Kept from the browser, held down too: Ctrl and a number is its way to another tab.)
       if (e.ctrlKey) e.preventDefault()
       if (e.repeat) return
@@ -435,7 +478,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
       removeEventListener('keyup', onUp)
     }
   }, [play])
-  const keyOf = (key: string) => isNumbered && <kbd className={KEY}>{key}</kbd>
+  const keyOf = (key: string) => isNumbered && isInUse && <kbd className={KEY}>{key}</kbd>
   const slots = (from: number, to: number) => (
     <GlassButtonGroup size="lg" aria-label={t(from ? 'weat.pack.title' : 'weat.pack.hotbar')} className={cn(PLACES, 'h-auto w-full shrink-0')}>
       {own.pack.slice(from, to).map((s, k) => (

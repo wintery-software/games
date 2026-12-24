@@ -7,7 +7,7 @@ import { type Kept, World } from '@/weat/game'
 import { chunkOf, SQUARES, HEIGHT, ROOMS_X } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
 import { doingsOf } from '@/weat/doings'
-import { cellsFarIn, entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isFreeIn, isInReach, isLeaving, originOf, partsOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
+import { cellsFarIn, entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isFreeIn, isInReach, isInUse, isLeaving, originOf, partsOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
 import { PLACES, planOf, ROOMS } from '@/weat/rooms/all'
 import { SHOP_ROOMS } from '@/weat/rooms/shops'
 import { SHOP_LOOKS } from '@/weat/rooms/shopsModel'
@@ -280,5 +280,31 @@ describe('in and out', () => {
     const at = outOf(w.grid, w.indoors.doors[0])!
     expect(at.z).toBeGreaterThan(Z - 2)
     expect(at.facing).toBeCloseTo(0)
+  })
+})
+
+describe('a window opened at a thing', () => {
+  test('stays open all over a shop, and in no other room', () => {
+    const plan = ROOMS.guns
+    const shop = plan.fixtures.find((f) => f.does === 'shop')!
+    const o = originOf(3)
+    const far = { x: o.x + plan.w - 1, z: o.z + plan.d - 1 }
+    expect(isInReach(plan, 3, far, shop)).toBe(false)
+    expect(isInUse(plan, 3, far, shop)).toBe(true)
+    expect(isInUse(plan, 4, far, shop)).toBe(false)
+    // (Its range is another part of it.)
+    expect(isInUse(plan, 3, { x: o.x + 5, z: o.z + 10 }, shop)).toBe(false)
+    expect(isInUse(plan, 3, { x: 100, z: 100 }, shop)).toBe(false)
+  })
+  test('stays open some steps from a cupboard, and no farther', () => {
+    const plan = ROOMS.home
+    const cupboard = plan.fixtures.find((f) => f.does === 'cupboard')!
+    const o = originOf(0)
+    const spots = Array.from({ length: 60 * 60 }, (_, i) => ({ x: o.x + (i % 60) / 6, z: o.z + Math.floor(i / 60) / 6 }))
+    const reached = spots.filter((at) => isInReach(plan, 0, at, cupboard))
+    const used = spots.filter((at) => isInUse(plan, 0, at, cupboard))
+    expect(reached.length).toBeGreaterThan(0)
+    expect(used.length).toBeGreaterThan(reached.length)
+    expect(used.length).toBeLessThan(spots.length)
   })
 })
