@@ -32,13 +32,13 @@ const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) 
 /** Quiet, all of them. (The ear hears low calls less.) */
 const BIRD_GAIN: Record<Bird, number> = { crow: 0.1, pigeon: 0.18, 'collared-dove': 0.15, 'mourning-dove': 0.15, finch: 0.08, sparrow: 0.07, jay: 0.07, chaffinch: 0.08, 'horned-owl': 0.22, 'screech-owl': 0.14 }
 
-/** A car's horn by where it was made, pressed for a moment and held. (One recording for all until each has its own.) */
+/** A car's horn by where it was made, pressed for a moment and held. (Of the Japanese and the Korean, the ones the user chose; the others have one recording between them until theirs are found.) */
 const HORN: Way = { file: 'weat/car-horn.mp3', gain: 0.22, heard: 44 }
 const HORNS: Record<Make, { short: Way; long: Way }> = {
-  japanese: { short: HORN, long: HORN },
+  japanese: { short: { ...HORN, file: 'weat/horn-japanese-short.mp3', gain: 0.2 }, long: { ...HORN, file: 'weat/horn-japanese-long.mp3', gain: 0.19 } },
   american: { short: { ...HORN, rate: 0.86 }, long: { ...HORN, rate: 0.86 } },
   german: { short: { ...HORN, rate: 0.93 }, long: { ...HORN, rate: 0.93 } },
-  korean: { short: { ...HORN, rate: 1.06 }, long: { ...HORN, rate: 1.06 } },
+  korean: { short: { ...HORN, file: 'weat/horn-korean-short.mp3', gain: 0.2 }, long: { ...HORN, file: 'weat/horn-korean-long.mp3', gain: 0.2 } },
 }
 
 export const WAYS: Record<Sound, Way> = {
