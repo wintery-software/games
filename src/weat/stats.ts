@@ -14,6 +14,7 @@ import { kgOf, LOAD, type Pack, SWING } from './gear'
 import { SHOT } from './guns'
 import { numbers } from './numbers'
 import { canRun, type Stamina, STAMINA_MAX } from './stamina'
+import { WALK } from './walk'
 
 export type Self = { pack: Pack; /** All that is carried (kg), where the whole pack is not told: a mate's (net.ts). */ kg?: number; health: number; worn: Worn; effects: Effects; /** How strong some of the effects are. */ powers?: Powers; points?: Points }
 type Under = Pick<Self, 'effects' | 'powers'>
@@ -141,5 +142,11 @@ export function swinging({ points }: Pointed, isTired: boolean): Stat {
 /** So many times as far as a gun's own a shot strays, and as long it takes to fill. */
 export const straying = ({ points }: Pointed) => times(points, 'stray')
 export const reloading = ({ points }: Pointed) => times(points, 'reload')
-/** So many times as far as a gun's own a shot strays from one who stands, walks or runs. */
-export const strayNow = (self: Pointed, { isMoving, isRunning }: { isMoving: boolean; isRunning: boolean }) => (isRunning ? SHOT.strayRun : isMoving ? SHOT.strayWalk : 1) * straying(self).value
+/** So many times as far as from one who stands a shot strays from one who goes at `v` over the ground (m/s): the faster, the farther (the user's rule, 2026-12-24), evenly from standing to a walk, and from there to a run. */
+export function strayAt(v: number) {
+  const run = WALK.v * WALK.runTimes
+  if (v <= WALK.v) return 1 + (SHOT.strayWalk - 1) * (Math.max(0, v) / WALK.v)
+  return SHOT.strayWalk + (SHOT.strayRun - SHOT.strayWalk) * (run > WALK.v ? Math.min(1, (v - WALK.v) / (run - WALK.v)) : 1)
+}
+/** So many times as far as a gun's own a shot strays from one who goes so fast. */
+export const strayNow = (self: Pointed, v: number) => strayAt(v) * straying(self).value

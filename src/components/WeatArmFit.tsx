@@ -13,7 +13,7 @@ import { affixCategory, affixesMost, affixQuality } from '@/weat/affixes'
 import { toldBy } from '@/weat/gains'
 import { type Fit, fitFor, fitted, isGunKind, numbersOf, type Of, partsFor, plainOf } from '@/weat/preview/held'
 import { QUALITIES, type Quality } from '@/weat/quality'
-import { affixName, categoryName } from '@/weat/say'
+import { affixName, categoryName, named } from '@/weat/say'
 import { type Armed, isWeaponAffix, statName, statOf, type StatId, type WeaponAffixId } from '@/weat/weaponAffixes'
 
 /** What a part is dragged as: it is dropped on the weapon, or off it. */
@@ -108,7 +108,7 @@ export function WeatArmFit({ kind, edits, fit: asked, partsQ, onPartsQ, onFit }:
           <div key={category} className="contents">
             <span className="whitespace-nowrap text-muted-foreground">{categoryName(category)}</span>
             <div className="flex flex-wrap gap-1.5">
-              {ids.map((id) => {
+              {named(ids, affixName).map((id) => {
                 const isOn = affixes.some((a) => a.id === id)
                 const isOff = !isOn && !fitted(of, id, partsQ)
                 return (

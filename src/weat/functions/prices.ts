@@ -12,7 +12,7 @@ import { cashOf, cheapest, freshTimes, offerFor, priceAt, SHOPS, usualPriceAt, w
 import { CRATES_MOST, cratePay } from '../work'
 import type { Fact, GameFunction, Given, Input } from './kinds'
 import { share, times } from './kinds'
-import { gearWord, pickOf, placeWord, QUALITY_WORDS } from './words'
+import { gearOptions, pickNamed, pickOf, placeWord, QUALITY_WORDS } from './words'
 
 const COINS = { unit: '金币' }
 const PRICE_PAGES = [{ id: 'price-rates', name: '物价系数' }, { id: 'goods', name: '商品价格' }, { id: 'shops', name: '商家' }, { id: 'market', name: '实际物价' }]
@@ -25,11 +25,11 @@ const GOOD_INPUT: Input = {
   name: '商品',
   first: GEAR_KINDS.indexOf('water'),
   get options() {
-    return GEAR_KINDS.flatMap((k, value) => (valueOf(k) ? [{ value, name: gearWord(k) }] : []))
+    return gearOptions(GEAR_KINDS).filter(({ value }) => valueOf(GEAR_KINDS[value]))
   },
 }
 const goodOf = ({ good }: Given) => GEAR_KINDS[good]
-const SHOP_INPUT = pickOf('shop', '商家', SHOPS.map((s) => placeWord(s.id)))
+const SHOP_INPUT = pickNamed('shop', '商家', SHOPS.map((s) => placeWord(s.id)))
 const QUALITY_INPUT = pickOf('quality', '品质', QUALITY_WORDS)
 const CLASS_INPUT: Input = { key: 'class', name: '类别系数', ...times, first: (g) => rateOf(classOf(goodOf(g))), from: 0.1, to: 100, step: 0.1 }
 const ALL_INPUT: Input = { key: 'all', name: '全局倍率', ...times, first: () => rateOf('rate/all'), from: 0.1, to: 10, step: 0.1 }
@@ -171,7 +171,7 @@ export const PRICES: readonly GameFunction[] = [
       { name: '侦察报酬', y: COINS, of: () => SCOUTED.map(({ spot, name }) => ({ name, value: paid({ is: 'scout', spot, n: 1 }) })) },
     ],
     trial: {
-      inputs: [pickOf('spot', '目的地', SCOUTED.map((s) => s.name)), GOOD_INPUT, { key: 'n', name: '搜集件数', unit: '件', first: 3, from: 1, to: 20, step: 1 }, { key: 'killed', name: '清剿数量', unit: '台', first: CLEAR_N, from: 1, to: 20, step: 1 }, INCOME_INPUT, CLASS_INPUT, ALL_INPUT],
+      inputs: [pickNamed('spot', '目的地', SCOUTED.map((s) => s.name)), GOOD_INPUT, { key: 'n', name: '搜集件数', unit: '件', first: 3, from: 1, to: 20, step: 1 }, { key: 'killed', name: '清剿数量', unit: '台', first: CLEAR_N, from: 1, to: 20, step: 1 }, INCOME_INPUT, CLASS_INPUT, ALL_INPUT],
       facts: (g): Fact[] => {
         const { spot } = SCOUTED[g.spot]
         const [here, there] = [giverAt(GIVER), SPOTS[spot]]

@@ -11,14 +11,15 @@ import { PLANES } from './planes'
 import type { Sight } from './sight'
 import type { Line } from './solids'
 
-type Point = { x: number; y: number; z: number }
+export type Point = { x: number; y: number; z: number }
 type CarThere = Point & { facing: number; look: number; harm?: { eyes?: number } }
 /** One a shot may strike, and how tall they are. */
 export type Target = { at: Point; h: number }
 
-/** How high a gun is held; so far out from whoever holds it is its muzzle, a long one's and a short one's (m). */
+/** How high a gun is held (m): the way of each shot goes from there, over the middle of whoever fires it, and the gun is held along it (gunHold.ts). */
 export const MUZZLE_H = 1.2
-export const MUZZLE_OUT = { long: 1.15, short: 0.8 }
+/** It is aimed up or down by this at the most for each metre, by whoever sees what they aim at near them. */
+export const RISE_MOST = 0.35
 /** How wide a body is to a shot, from its middle, and how far beside that one still strikes it; and how far over or under who fires (m). */
 const BODY_R = 0.24
 const AIM_HELP = 0.14
@@ -95,6 +96,14 @@ export function isOpen(grid: Sight, a: Point, b: Point) {
   const { line, far } = lineTo(a, b)
   return far <= BEHIND || metIn(grid, line, far - BEHIND).far >= far - BEHIND
 }
+/** Where the muzzle is of a gun held up by someone at `p` toward `way`, and up by `rise` for each metre: `out` along it, and no farther over the ground than `most`. */
+export function muzzleAt(p: Point, way: number, rise: number, out: number, most = Infinity): Point {
+  const far = Math.min(most, out / Math.hypot(1, rise))
+  return { x: p.x + Math.sin(way) * far, y: p.y + MUZZLE_H + rise * far, z: p.z + Math.cos(way) * far }
+}
+/** How much up or down it is for each metre from a gun held by someone at `p` to a point. */
+export const riseTo = (p: Point, to: Point) => Math.max(-RISE_MOST, Math.min(RISE_MOST, (to.y - p.y - MUZZLE_H) / Math.max(0.5, Math.hypot(to.x - p.x, to.z - p.z))))
+
 /** Where a line ends: at the first thing in its way, or as far as `most`. */
 function endOf(grid: Sight, line: Line, most: number) {
   const { far, isWall } = metIn(grid, line, most)

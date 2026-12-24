@@ -2,7 +2,6 @@ export default {
   player: {
     title: '캐릭터',
     levelNow: '레벨 <v>{n}</v>',
-    levelMost: '최고 레벨',
     xp: '경험치',
     pointsFree: '남은 능력치 포인트',
     improve: '올리기',
