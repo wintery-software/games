@@ -74,6 +74,12 @@ export function affixQuality({ id, by }: Affix): Quality {
   const { from, step, n } = stepsOf(id)
   return qualityAt(Math.round((by - from) / step), n)
 }
+/** One as good as those of that quality are at their best. */
+export function affixAt(id: AffixId, q: Quality): Affix {
+  const { from, step, n } = stepsOf(id)
+  const at = Array.from({ length: n + 1 }, (_, i) => i).findLast((i) => qualityAt(i, n) === q) ?? n
+  return { id, by: +(from + at * step).toFixed(2) }
+}
 const pick = <T>(all: readonly T[], rnd: () => number) => all[Math.min(all.length - 1, Math.floor(rnd() * all.length))]
 /** First how good it is, then how much of it there is, of what that quality may have. */
 const roll = (id: AffixId, rnd: () => number): Affix => {

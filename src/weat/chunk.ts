@@ -397,7 +397,7 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
   land.setAttribute('color', new T.BufferAttribute(room.color.slice(0, n * 12), 3, true))
   if (grime) land.setAttribute('soil', new T.BufferAttribute(room.soil.slice(0, n * 16), 4, true))
   const index = n * 4 > 65535 ? new Uint32Array(n * 6) : new Uint16Array(n * 6)
-  for (let i = 0; i < n; i++) index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6)
+  for (let i = 0, at = 0; i < n * 4; i += 4) (index[at++] = i), (index[at++] = i + 1), (index[at++] = i + 2), (index[at++] = i), (index[at++] = i + 2), (index[at++] = i + 3)
   land.setIndex(new T.BufferAttribute(index, 1))
   yield
   const things = b.geometry()

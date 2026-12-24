@@ -23,7 +23,7 @@ const TRACE_S = 0.09
 const TRACE_T = 0.045
 const TRACES = 24
 
-type Bit = { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; age: number; life: number; floor: number; spin: number }
+type Bit = { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; age: number; life: number; floor: number; spin: number; color: T.Color }
 type Puff = Bit & { isFire: boolean }
 type Shell = { from: number[]; to: number[]; s: number; age: number; mesh: T.Mesh; /** How high its way rises (units). */ lift: number }
 
@@ -48,7 +48,8 @@ export class Effects {
   private m = new T.Matrix4()
   private q = new T.Quaternion()
   private e = new T.Euler()
-  private hidden = new T.Matrix4().makeScale(0, 0, 0)
+  private at = new T.Vector3()
+  private scale = new T.Vector3()
   private color = new T.Color()
 
   constructor() {
@@ -57,8 +58,11 @@ export class Effects {
     this.smoke = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), lit, PUFFS)
     this.fire = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial(), PUFFS)
     for (const x of [this.chips, this.smoke, this.fire]) {
-      for (let i = 0; i < x.count; i++) x.setMatrixAt(i, this.hidden), x.setColorAt(i, this.color.set('#ffffff'))
+      // (Its colours are there from the first: a shader is made for them.)
+      x.setColorAt(0, this.color.set('#ffffff'))
+      for (const a of [x.instanceMatrix, x.instanceColor!]) a.setUsage(T.DynamicDrawUsage)
       x.frustumCulled = false
+      x.count = 0
       this.group.add(x)
     }
     this.chips.castShadow = this.smoke.castShadow = true
@@ -163,12 +167,15 @@ export class Effects {
     this.shot([x, y, z], [[x, y, z + 1]])
     this.spit([x, y, z], [x, y, z], 1)
     this.shell([x, y, z], [x, y, z], 1)
+    this.chip(GORE[0], x, y, z, 1, y)
+    for (const p of this.puffs) if (p) p.age = Math.max(0, p.age)
+    this.pack()
   }
   /** Nothing flies any more: it is somewhere else that is looked at. */
   clear() {
     this.bits.fill(null)
     this.puffs.fill(null)
-    for (const x of [this.chips, this.smoke, this.fire]) for (let i = 0; i < x.count; i++) x.setMatrixAt(i, this.hidden)
+    this.pack()
     for (const s of this.shells) this.group.remove(s.mesh)
     this.shells = []
     for (const s of this.sweeps) s.age = SWEEP_S
@@ -180,9 +187,7 @@ export class Effects {
     this.nextBit = (i + 1) % CHIPS
     const a = Math.random() * Math.PI * 2
     const v = force * (0.3 + Math.random() * 0.8)
-    this.bits[i] = { x, y, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: force * (0.6 + Math.random()), size: 0.06 + Math.random() * 0.13, age: 0, life: 0.7 + Math.random() * 0.7, floor, spin: Math.random() * 12 }
-    this.chips.setColorAt(i, this.color.set(color))
-    this.chips.instanceColor!.needsUpdate = true
+    this.bits[i] = { x, y, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: force * (0.6 + Math.random()), size: 0.06 + Math.random() * 0.13, age: 0, life: 0.7 + Math.random() * 0.7, floor, spin: Math.random() * 12, color: new T.Color(color) }
   }
   private puff(isFire: boolean, x: number, y: number, z: number, v: number, size: number, life: number, color?: string) {
     const i = this.nextPuff
@@ -190,10 +195,8 @@ export class Effects {
     const a = Math.random() * Math.PI * 2
     const up = Math.random()
     const k = v * Math.sqrt(1 - up * up) * (0.4 + Math.random() * 0.6)
-    this.puffs[i] = { x, y, z, vx: Math.cos(a) * k, vz: Math.sin(a) * k, vy: v * up * 0.9 + 0.4, size, age: isFire ? 0 : -0.08 - Math.random() * 0.15, life, floor: y - 0.6, spin: Math.random() * 3, isFire }
     const g = 0.3 + Math.random() * 0.25
-    this.smoke.setColorAt(i, color ? this.color.set(color) : this.color.setRGB(g, g * 0.94, g * 0.88))
-    this.smoke.instanceColor!.needsUpdate = true
+    this.puffs[i] = { x, y, z, vx: Math.cos(a) * k, vz: Math.sin(a) * k, vy: v * up * 0.9 + 0.4, size, age: isFire ? 0 : -0.08 - Math.random() * 0.15, life, floor: y - 0.6, spin: Math.random() * 3, isFire, color: color ? new T.Color(color) : new T.Color(g, g * 0.94, g * 0.88) }
   }
 
   blast(x: number, y: number, z: number, r: number) {
@@ -236,27 +239,18 @@ export class Effects {
     this.bits.forEach((b, i) => {
       if (!b) return
       b.age += dt
-      if (b.age > b.life) {
-        this.bits[i] = null
-        return this.chips.setMatrixAt(i, this.hidden)
-      }
+      if (b.age > b.life) return void (this.bits[i] = null)
       b.vy -= G * dt
       b.x += b.vx * dt
       b.y += b.vy * dt
       b.z += b.vz * dt
       if (b.y < b.floor) (b.y = b.floor), (b.vy *= -0.35), (b.vx *= 0.6), (b.vz *= 0.6), (b.spin *= 0.6)
-      const s = b.size * Math.min(1, (b.life - b.age) * 4)
-      this.chips.setMatrixAt(i, this.m.compose(new T.Vector3(b.x, b.y, b.z), this.q.setFromEuler(this.e.set(b.age * b.spin, b.age * b.spin * 0.7, 0)), new T.Vector3(s, s, s)))
     })
     this.puffs.forEach((p, i) => {
       if (!p) return
       p.age += dt
-      const isOver = p.age > p.life
-      if (isOver) this.puffs[i] = null
-      const mine = p.isFire ? this.fire : this.smoke
-      const other = p.isFire ? this.smoke : this.fire
-      other.setMatrixAt(i, this.hidden)
-      if (isOver || p.age < 0) return mine.setMatrixAt(i, this.hidden)
+      if (p.age > p.life) return void (this.puffs[i] = null)
+      if (p.age < 0) return
       const drag = Math.exp(-dt * (p.isFire ? 5 : 2.6))
       p.vx *= drag
       p.vz *= drag
@@ -264,14 +258,8 @@ export class Effects {
       p.x += p.vx * dt
       p.y += p.vy * dt
       p.z += p.vz * dt
-      const k = p.age / p.life
-      const s = p.size * (p.isFire ? 1.25 - k : Math.sin(Math.PI * Math.min(1, k * 0.8 + 0.2)) * (1 + k))
-      mine.setMatrixAt(i, this.m.compose(new T.Vector3(p.x, p.y, p.z), this.q.setFromEuler(this.e.set(p.spin, p.spin * 2, 0)), new T.Vector3(s, s, s)))
-      // From white-hot to a dull red.
-      if (p.isFire) this.fire.setColorAt(i, this.color.setRGB(3.2 - k * 2, Math.max(0.1, 2.2 - k * 2.6), Math.max(0.02, 1.1 - k * 2.4)))
     })
-    for (const x of [this.chips, this.smoke, this.fire]) x.instanceMatrix.needsUpdate = true
-    this.fire.instanceColor!.needsUpdate = true
+    this.pack()
     for (const s of [...this.shells]) {
       s.age += dt
       const k = Math.min(1, s.age / s.s)
@@ -282,5 +270,32 @@ export class Effects {
       this.shells.splice(this.shells.indexOf(s), 1)
       if (s.mesh.geometry === this.spitGeometry) this.splash(at[0], at[1], at[2])
     }
+  }
+  /** Those that are there, as they are now, one after another from the first of each kind: no more than those are drawn. */
+  private pack() {
+    const { chips, smoke, fire } = this
+    chips.count = smoke.count = fire.count = 0
+    for (const b of this.bits) {
+      if (!b) continue
+      this.put(chips, b, b.size * Math.min(1, (b.life - b.age) * 4), this.e.set(b.age * b.spin, b.age * b.spin * 0.7, 0), b.color)
+    }
+    for (const p of this.puffs) {
+      if (!p || p.age < 0) continue
+      const k = p.age / p.life
+      const s = p.size * (p.isFire ? 1.25 - k : Math.sin(Math.PI * Math.min(1, k * 0.8 + 0.2)) * (1 + k))
+      // From white-hot to a dull red.
+      const color = p.isFire ? this.color.setRGB(3.2 - k * 2, Math.max(0.1, 2.2 - k * 2.6), Math.max(0.02, 1.1 - k * 2.4)) : p.color
+      this.put(p.isFire ? fire : smoke, p, s, this.e.set(p.spin, p.spin * 2, 0), color)
+    }
+    for (const x of [chips, smoke, fire]) {
+      x.visible = x.count > 0
+      if (!x.visible) continue
+      for (const a of [x.instanceMatrix, x.instanceColor!]) a.clearUpdateRanges(), a.addUpdateRange(0, x.count * a.itemSize), (a.needsUpdate = true)
+    }
+  }
+  private put(to: T.InstancedMesh, { x, y, z }: Bit, size: number, turned: T.Euler, color: T.Color) {
+    const i = to.count++
+    to.setMatrixAt(i, this.m.compose(this.at.set(x, y, z), this.q.setFromEuler(turned), this.scale.setScalar(size)))
+    to.setColorAt(i, color)
   }
 }
