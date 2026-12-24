@@ -1,11 +1,12 @@
-import React, { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { type ComponentProps, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowExpand01Icon, ArrowShrink02Icon, Cancel01Icon, DragDropIcon, Gps01Icon, RotateCcwIcon, RotateCwIcon } from '@hugeicons/core-free-icons'
 
 import { useDock, useIsInUse, useWindowKeys } from '@/components/FloatingWindow'
 import { Icon } from '@/components/Icon'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle, Tip } from '@/components/kit'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle, Tip, UprightSlider } from '@/components/kit'
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
 import { hudBoxes } from '@/components/hudBoxes'
+import { smallMapZoom, setSmallMapZoom, useSmallMapZoom } from '@/components/smallMapZoom'
 import { PIN_PX, useMap, useMapSheet } from '@/components/useWeatMap'
 import { keepNoFocus } from '@/components/weatPlace'
 import { Scale } from '@/components/WeatScale'
@@ -16,6 +17,7 @@ import { SQUARE_PX } from '@/shared/squares'
 import { cn } from '@/lib/utils'
 import { toLatLon } from '@/weat/geo'
 import { mapTurnOf, northOnMap } from '@/weat/map'
+import { glideZoom, landScale, ZOOM_LEAST, ZOOM_MOST } from '@/weat/mapZoom'
 import type { Play } from '@/weat/play'
 import { PIN } from '@/weat/mapSigns'
 import { pictureOfSquares } from '@/weat/pixels'
@@ -24,10 +26,10 @@ import { KEY, LABEL } from '@/weat/style'
 // Weat's map: a small one, round, always in the corner, of what is round the player; and the whole of it, opened from there,
 // to drag, to turn and to zoom, in a window or over all of the screen. Both show the picture the game keeps of the area (weat/map.ts), and its places on it
 // (weat/landmarks.ts), with their names on the whole one: the small one turned as the
-// camera is, with a compass that turns it back; the whole one with north up. In a room the small one shows the room.
+// camera is, with a compass that turns it back, and a bar beside it that zooms it; the whole one with north up. In a room the small one shows the room.
 
-/** How much is seen on the small map: CSS pixels to a metre. */
-const SMALL_SCALE = 1.1
+/** The least the bar beside the small map moves by. */
+const ZOOM_STEP = 0.01
 /** The player's latitude and longitude to so many digits. */
 const PLACE_DIGITS = 4
 /** They are told anew so often (ms). */
@@ -36,19 +38,23 @@ const TOLD_EACH_MS = 250
 const PIN_R_PX = 22
 const PIN_PICTURE = pictureOfSquares(PIN)
 
-/** What is round the player, in a circle, or the room they are in; pressed, the whole map opens. Half on its rim, at the lower left, the compass: pressed, the camera turns to north, and from there to the way they face (`onCompass`; none, no compass; `isKeyed`: played with a keyboard); and at the lower right, its picture's middle on the rim, `children`: the weather. (`className` gives its width.) */
+/** What is round the player, in a circle, or the room they are in; pressed, the whole map opens. Half on its rim, at the lower left, the compass: pressed, the camera turns to north, and from there to the way they face (`onCompass`; none, no compass; `isKeyed`: played with a keyboard); and at the lower right, its picture's middle on the rim, `children`: the weather. Beside it, 28 px more at its right, the bar that zooms it. (`className` gives its width.) */
 export function Minimap({ play, className, isHidden = false, isKeyed = false, onOpen, onCompass, children }: { play: Play; className?: string; /** Out of sight for a while. */ isHidden?: boolean; isKeyed?: boolean; onOpen: () => void; onCompass?: () => void; children?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const needle = useRef<TurnCompass>(null)
   const [camera, setCamera] = useState<Camera>('north')
   const name = t(`weat.camera.${camera === 'north' ? 'forward' : 'north'}`)
   const isTouch = useRef(false)
-  const next = () => {
+  const zoom = useRef(smallMapZoom())
+  const next = (dt: number, w: number) => {
     const { x, z, turn: cameraTurn } = play.where()!
     const turn = mapTurnOf(cameraTurn)
     needle.current?.(northOnMap(turn), play.camera)
     setCamera(play.camera)
-    return { x, z, scale: SMALL_SCALE, turn, room: play.roomNow() }
+    zoom.current = glideZoom(zoom.current, smallMapZoom(), dt)
+    const scale = landScale(zoom.current)
+    play.mapSeenR = w / 2 / scale
+    return { x, z, scale, turn, room: play.roomNow(), zoom: zoom.current }
   }
   useMap(play, canvas, next, null)
   return (
@@ -57,6 +63,7 @@ export function Minimap({ play, className, isHidden = false, isKeyed = false, on
         {/* (The button is what the mouse is over: it ends at the rim, the canvas's corners do not.) */}
         <canvas ref={canvas} className="pointer-events-none block size-full [image-rendering:pixelated]" />
       </button>
+      <SmallMapZoom isKeyed={isKeyed} />
       {/* (Where a line at half a right angle from the middle meets the rim.) */}
       {onCompass && (
         <Tip
@@ -87,6 +94,36 @@ export function Minimap({ play, className, isHidden = false, isKeyed = false, on
       )}
       <div className="absolute top-[85.4%] left-[85.4%] -translate-x-1/2">{children}</div>
     </div>
+  )
+}
+
+/** The bar that zooms the small map, as high as it and beside it: up, nearer. A finger finds it 8 px round it too. */
+export function ZoomBar({ zoom, onZoom, className, ...rest }: { zoom: number; onZoom?: (to: number) => void; className?: string } & Omit<ComponentProps<'div'>, 'children'>) {
+  return (
+    <div
+      {...rest}
+      className={cn('absolute inset-y-0 left-full w-9', className)}
+      // (The keys stay the game's, once it is let go of.)
+      onPointerUp={() => (document.activeElement as HTMLElement | null)?.blur()}
+    >
+      <UprightSlider label={t('weat.map.zoom')} min={ZOOM_LEAST} max={ZOOM_MOST} step={ZOOM_STEP} value={zoom} onChange={onZoom} className="size-full" />
+    </div>
+  )
+}
+function SmallMapZoom({ isKeyed }: { isKeyed: boolean }) {
+  return (
+    <Tip
+      side="bottom"
+      isTapped={false}
+      content={
+        <span className="flex items-center gap-1.5">
+          {t('weat.map.zoom')}
+          {isKeyed && <kbd className={KEY}>N</kbd>}
+        </span>
+      }
+    >
+      <ZoomBar zoom={useSmallMapZoom()} onZoom={setSmallMapZoom} />
+    </Tip>
   )
 }
 

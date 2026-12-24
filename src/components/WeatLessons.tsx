@@ -15,6 +15,7 @@ import { useLandscapePhone } from '@/components/layout'
 import { useSettings } from '@/components/useSettings'
 import { Keyed } from '@/components/WeatKey'
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
+import { ZoomBar } from '@/components/WeatMap'
 import { MenuPicture } from '@/components/WeatMenu'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
 import { TimeRing } from '@/components/WeatRing'
@@ -27,6 +28,7 @@ import { BULLET_ICON } from '@/weat/bulletIcon'
 import { type Control, LESSON_REST, LessonPlay, type LessonShown, thing } from '@/weat/lessonPlay'
 import { capName, type Lesson, LESSONS, lessonText } from '@/weat/lessons'
 import { mapTurnOf, NORTH_UP, northOnMap } from '@/weat/map'
+import { glideZoom, landScale, ZOOM_LEAST, ZOOM_MOST } from '@/weat/mapZoom'
 import { NOTHING, type Play } from '@/weat/play'
 import { doingName, doingNames } from '@/weat/say'
 import { BLOCK, BODY, GROUND, KEY, LABEL, NAME, OFFER } from '@/weat/style'
@@ -42,7 +44,6 @@ const BUTTON_PRESSED = `scale-90 ${ACCENT}`
 /** What points: its line, and its fill. */
 const POINTER = 'text-shade [&>:last-child]:fill-foreground'
 const STICK_PX = 20
-const SMALL_MAP_SCALE = 1.1
 const OPEN_MAP_SCALE = 0.7
 const IN_FRIDGE: GearKind[] = ['apple', 'water', 'sandwich', 'soda']
 
@@ -143,7 +144,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
     <div ref={box} role="img" aria-label={t(`weat.lesson.${lesson.key}.title`)} className="absolute inset-0 select-none">
       <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
       <div inert className="absolute inset-0">
-        {has('map') && <SmallMap play={play} turnOf={() => scene.current?.stage.turning.at ?? 0} cameraOf={() => scene.current?.camera} isOpen={shown.panel === 'map'} />}
+        {has('map') && <SmallMap play={play} turnOf={() => scene.current?.stage.turning.at ?? 0} cameraOf={() => scene.current?.camera} zoom={shown.mapZoom} isOpen={shown.panel === 'map'} />}
         {shown.fill && <TimeRing time={shown.fill} picture={BULLET_ICON} className="absolute -translate-1/2" style={{ left: shown.fill.x, top: shown.fill.y }} />}
         {shown.thing && !shown.panel && <Thing {...shown.thing} isKeyed={!isTouch} />}
         {shown.panel === 'pack' && (
@@ -278,21 +279,24 @@ function ChatNow({ channel, text, said }: NonNullable<LessonShown['chat']>) {
   )
 }
 
-/** The small map in its corner, turned as the lesson's camera is; `isOpen`, all of the picture. */
-function SmallMap({ play, turnOf, cameraOf, isOpen }: { play: Play; turnOf: () => number; cameraOf: () => Camera | undefined; isOpen: boolean }) {
+/** The small map in its corner, turned and zoomed as the lesson has it, with the bar beside it; `isOpen`, all of the picture. */
+function SmallMap({ play, turnOf, cameraOf, zoom, isOpen }: { play: Play; turnOf: () => number; cameraOf: () => Camera | undefined; zoom: number; isOpen: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const needle = useRef<TurnCompass>(null)
-  const open = useRef(isOpen)
-  open.current = isOpen
-  const next = () => {
+  const now = useRef({ isOpen, zoom })
+  now.current = { isOpen, zoom }
+  const near = useRef(zoom)
+  const next = (dt: number) => {
     const { x, z } = play.where()!
     const turn = mapTurnOf(turnOf())
     needle.current?.(northOnMap(turn), cameraOf())
-    return { x, z, scale: open.current ? OPEN_MAP_SCALE : SMALL_MAP_SCALE, turn: open.current ? NORTH_UP : turn, isWhole: open.current }
+    near.current = glideZoom(near.current, now.current.zoom, dt)
+    const { isOpen } = now.current
+    return { x, z, scale: isOpen ? OPEN_MAP_SCALE : landScale(near.current), turn: isOpen ? NORTH_UP : turn, isWhole: isOpen }
   }
   useMap(play, canvas, next, null)
   return (
-    <div className={cn('absolute z-10 transition-[top,right,width,height] duration-250 ease-out', isOpen ? 'top-3 right-3 size-[calc(100%-24px)]' : 'top-2 right-2 size-24')}>
+    <div className={cn('absolute z-10 transition-[top,right,width,height] duration-250 ease-out', isOpen ? 'top-3 right-3 size-[calc(100%-24px)]' : 'top-2 right-9 size-24')}>
       <canvas ref={canvas} data-place="map" className={cn('block size-full [image-rendering:pixelated]', isOpen && 'bg-popover ring-2 ring-pixel-edge')} />
       <span className={cn(BLOCK, 'absolute top-2 right-13 flex size-9 items-center justify-center', !isOpen && 'opacity-0')}>
         <Icon icon={ArrowExpand01Icon} />
@@ -300,6 +304,9 @@ function SmallMap({ play, turnOf, cameraOf, isOpen }: { play: Play; turnOf: () =
       <span data-place="close" className={cn(BLOCK, 'absolute top-2 right-2 flex size-9 items-center justify-center', !isOpen && 'opacity-0')}>
         <Icon icon={Cancel01Icon} />
       </span>
+      <ZoomBar zoom={zoom} className={cn('transition-opacity', isOpen && 'opacity-0')} />
+      {/* (Where its thumb is.) */}
+      <span data-place="zoom" className="absolute -right-4.5" style={{ top: `${((ZOOM_MOST - zoom) / (ZOOM_MOST - ZOOM_LEAST)) * 100}%` }} />
       <span data-place="compass" className={cn('absolute top-[85.4%] left-[14.6%] -translate-x-1/2 -translate-y-1/2 transition-opacity', isOpen && 'opacity-0')}>
         <Compass needle={needle} square={1.5} />
       </span>

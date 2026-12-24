@@ -37,10 +37,10 @@ function boxesOf({ plan, isIdle }: RoomNow, thin: number): (Box & { color: strin
 }
 const pick = ({ x, z, w, d }: Box): Box => ({ x, z, w, d })
 
-/** On a round map of `size` px across, turned so: each square the colour of what is at its middle, none between two. */
-export function drawRoom(g: CanvasRenderingContext2D, room: RoomNow, turn: number, size: number) {
+/** On a round map of `size` px across, turned and zoomed so: each square the colour of what is at its middle, none between two. */
+export function drawRoom(g: CanvasRenderingContext2D, room: RoomNow, turn: number, size: number, zoom?: number) {
   const { plan, slot, me, robots, to } = room
-  const view = viewOfRoom(plan, slot, me, size / 2 - RIM_T * SQUARE_PX)
+  const view = viewOfRoom(plan, slot, me, size / 2 - RIM_T * SQUARE_PX, zoom)
   const o = originOf(slot)
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, turn)
   const map = new SmallMap(g, size)
