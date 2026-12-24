@@ -1,7 +1,7 @@
 // The guns a survivor may buy, and what is loaded in them: each holds what the real one leaves its maker with (no law
 // of California's on how many is kept any more). The page and the server go by the same; how a shot goes is horde.ts's (`shoot`).
-// Each is made after a real one that sells well, neither the cheapest of its sort nor the dearest: its number is the real
-// one's, the maker's name before it is not (brands.ts).
+// Each is made after a real one that sells well, neither the cheapest of its sort nor the dearest: its number and
+// the maker's name before it are the real ones only where neither is a trade mark (brands.ts; i18n's names.ts).
 
 /**
  * `kg`: with its magazine in it, empty, as its maker weighs it: the rounds in it weigh besides (`kgOf`, gear.ts).

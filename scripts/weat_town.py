@@ -343,11 +343,16 @@ HANGAR = [('ribWhite', 'ribWhite', 'ribGrey'), ('ribWhite', 'ribBlue', 'ribBlue'
 OFFICE = [('wallWhite', 'wallGrey', 'frame'), ('wallSand', 'wallTaupe', 'frame'), ('stucco', 'wallTaupe', 'frame'), ('wallGrey', 'wallSlate', 'frame')]
 HOUSE = [('stucco', 'stucco', 'cream'), ('wallSand', 'wallSand', 'cream'), ('cream', 'cream', 'frame'), ('wallTaupe', 'wallTaupe', 'cream')]
 
+# Those with nothing in their walls: a tank, a yard of machines, a roof to stand on between higher ones.
+BARE = ('tank', 'machines', 'deck')
+
 def kind_of(t, p, high, street):
     b = t['building']
     if b == 'roof': return 'canopy'
+    if b in ('deck', 'machines'): return b
     if b == 'parking' or t.get('parking') == 'multi-storey': return 'parking'
     if b == 'storage_tank': return 'tank'
+    if b == 'house' and high < 6: return 'house'
     if b == 'hangar': return 'hangar'
     if b in ('warehouse', 'industrial'): return 'depot'
     if b == 'retail' or 'shop' in t: return 'shop'
@@ -403,7 +408,9 @@ def facades(p, kind, high, storeys, tones, about, rng):
     is_free = [not c and LAND.buffer(-3).contains(q) and not about['others'].intersects(q.buffer(0.5)) for c, q in zip(in_court, before)]
     front = max(range(len(sides)), key=lambda i: long[i] * (1 if long[i] > 7 else 0.2) / (12 + far[i]) * (1 if is_free[i] else 0.001) * (0.02 if kind == 'hangar' and is_air[i] else 1))
     # A court has a way into it too.
-    courts = {max((i for i in range(len(sides)) if in_court[i] and g.distance(before[i]) < 1e-6), key=lambda i: long[i], default=None) for g in polygons(filled.difference(p)) if g.area > 20} - {None}
+    # (But not where the court is a roof, higher up.)
+    is_shut = [about['others'].intersects(q.buffer(0.5)) for q in before]
+    courts = {max((i for i in range(len(sides)) if in_court[i] and not is_shut[i] and g.distance(before[i]) < 1e-6), key=lambda i: long[i], default=None) for g in polygons(filled.difference(p)) if g.area > 20} - {None}
     n = len(storeys)
     out = []
     for i, (a, b) in enumerate(sides):
@@ -467,7 +474,7 @@ def facades(p, kind, high, storeys, tones, about, rng):
 def storeys_of(kind, high):
     """How high over the ground each storey of a wall begins."""
     if kind in ('works', 'depot', 'shop', 'hangar'): return [0, 4] if high >= 6 else [0]
-    if kind == 'tank': return [0]
+    if kind in BARE: return [0]
     each = {'office': 4.4, 'flats': 3.1, 'house': 3, 'parking': 3}.get(kind, 4)
     # (None too low to stand up in.)
     n = max(1, min(round(high / each), int(high // 3)))
@@ -531,10 +538,11 @@ def model_of(t, p, i, base, photo, roof, about, rng, nd):
         for q in parts:
             if q.get('mask') is None: continue
             q['roofs'] = pitched(q, seen['S'], seen['T'], nd)
-    tones = about['tones'].get(i) or {'hangar': HANGAR, 'office': OFFICE, 'flats': HOUSE, 'house': HOUSE, 'tank': [('wallWhite', 'wallWhite', 'joint')], 'parking': [('wallGrey', 'wallGrey', 'joint')]}.get(kind, SHED)
+    tones = about['tones'].get(i) or {'hangar': HANGAR, 'office': OFFICE, 'flats': HOUSE, 'house': HOUSE, 'tank': [('wallWhite', 'wallWhite', 'joint')], 'machines': [('ribGrey', 'ribGrey', 'joint')], 'deck': [('wallGrey', 'wallGrey', 'joint')], 'parking': [('wallGrey', 'wallGrey', 'joint')]}.get(kind, SHED)
     if isinstance(tones, list): tones = tones[int(rng.integers(len(tones)))]
     # (Low roofs stand no higher than their eaves; what slopes over them is laid on after.)
-    height = lambda q: max(3, int(round(min(r['eave'] for r in q['roofs'])))) if q.get('roofs') else max(3, round(q['h']))
+    least = 2 if kind == 'deck' else 3
+    height = lambda q: max(3, int(round(min(r['eave'] for r in q['roofs'])))) if q.get('roofs') else max(least, round(q['h']))
     masses = [(p, height(main))]
     is_pitched = bool(main.get('roofs'))
     storeys = storeys_of(kind, masses[0][1])
@@ -555,8 +563,11 @@ def model_of(t, p, i, base, photo, roof, about, rng, nd):
     for g, h in masses[1:]:
         if h > masses[0][1] + 2 and g.area > 150 and kind == 'office': strips += [dict(s, deep=1.0) for s in facades(g, 'office', h, storeys, tones, about, rng)]
     model = dict(base=base, storeys=storeys, roof=masses[0][1], masses=masses, strips=strips, roofs={}, plain=plain, bay=6 if kind != 'office' else 3.4,
-        style=run(1, '-', tones[0], trim=tones[2]) | dict(bay='-'), is_hall=kind in ('works', 'depot', 'shop', 'hangar', 'tank'), has_parapet=not is_pitched and kind not in ('hangar', 'tank'), is_pitched=is_pitched, kind=kind, id=i, after=[])
-    y0 = masses[0][1]
+        style=run(1, '-', tones[0], trim=tones[2]) | dict(bay='-'), is_hall=kind in ('works', 'depot', 'shop', 'hangar', *BARE), has_parapet=not is_pitched and kind not in ('hangar', *BARE), is_pitched=is_pitched, kind=kind, id=i, after=[])
+    if kind == 'deck':
+        # (What lies on it, as on the ground elsewhere.)
+        pools = [q for q in about['pools'] if p.contains(q.representative_point())]
+        for _, h in masses: model['roofs'][h] = [('kerb', unary_union([q.buffer(0.5) for q in pools])), ('pool', unary_union(pools))] if pools else []
     for q in parts:
         for r in q.get('roofs') or ():
             model['after'].append(roof_over(seen, r, height(q), tones, about['tiles'].get(i, 'shingleBrown')))
@@ -893,6 +904,7 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     say('levelled', moved)
     about['yard'] = about['asphalt'].buffer(0).difference(about['street'])
     about['solar'] = [g for t, g, _ in town['areas'] if t.get('generator:source') == 'solar']
+    about['pools'] = [g for t, g, _ in town['areas'] if t.get('leisure') == WET and BUILT not in t]
     about.update({k: NEAR.get(k, {}) for k in ('kinds', 'tones', 'tiles')})
     for k in ('street', 'yard', 'air'): shapely.prepare(about[k])
     done, tops = build(fine, cells, level, town, photo, roof, about, tools, block)
