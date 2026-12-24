@@ -4,6 +4,7 @@ import { CookDialog, StoreDialog } from '@/components/WeatHome'
 import { ForgeDialog } from '@/components/WeatForge'
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
+import { Coins } from '@/components/WeatCoins'
 import { ShopPanel } from '@/components/WeatShop'
 import { SITE_PANELS } from '@/components/WeatSites'
 import type { GearKind } from '@/weat/gear'
@@ -91,6 +92,7 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
               onClick={(e) => (isPressed.current || !e.detail) && play.do(thing, doing)}
             >
               {doing.name}
+              {doing.coins && <Coins n={doing.coins} />}
               {isKeyed && <kbd className={KEY}>{i ? i + 1 : 'F'}</kbd>}
             </GlassButton>
           </div>
