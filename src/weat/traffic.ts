@@ -180,11 +180,11 @@ const STRUCK_S = 0.8
  * `most`: one who is well lives through it, however fast. `robots`: so many times that a robot. `lying`: what it does to
  * one it goes over, of what it does to one standing. `drag`: dragged along, one is hurt so much for each m/s, every `DRAG_EVERY_S`.
  */
-const RAM = numbers('ram', { from: 2.6, least: 3, each: 0.3, most: 85, robots: 1.7, lying: 0.55, drag: 0.9 }, { from: [0.5, 30], least: [0, 100], each: [0, 10], most: [0, 1000], robots: [0, 20], lying: [0, 5], drag: [0, 20] })
+const RAM = numbers('ram', { from: [0.5, 30], least: [0, 100], each: [0, 10], most: [0, 1000], robots: [0, 20], lying: [0, 5], drag: [0, 20] })
 /** A robot before a taxi of the machines is pushed so far aside at once, at the most (m). */
 const ASIDE_MOST = 0.5
 /** Run into this fast for each man's weight (m/s), one goes down: for so long, and so much longer for each m/s, and that much more at random (s). */
-export const DOWN = numbers('down', { v: 3.5, s: 1.4, eachS: 0.07, moreS: 0.6 }, { v: [0.5, 45], s: [1, 20], eachS: [0, 2], moreS: [0, 20] })
+export const DOWN = numbers('down', { v: [0.5, 45], s: [1, 20], eachS: [0, 2], moreS: [0, 20] })
 /** Someone lying is so high (m). */
 const LYING_H = 0.35
 /** One run over, or run into head on (no farther than this from its middle, m), is caught under it so often: from this speed on. */

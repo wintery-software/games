@@ -107,7 +107,7 @@ export const levelIn = (id: ZoneId, rises: Rises, rnd: () => number) => {
  * `dailyMost` a day. After so many days what was counted is worth half. At its most a zone holds so much `over` what
  * that takes, and no more: it begins to come down as soon as no one is at it.
  */
-export const RISING = numbers('zones', { first: 100, more: 50, dailyMost: 50, halfDays: 3, over: 25 }, { first: [1, 5000, 'whole'], more: [0, 5000, 'whole'], dailyMost: [1, 5000, 'whole'], halfDays: [0.1, 60], over: [0, 5000, 'whole'] })
+export const RISING = numbers('zones', { first: [1, 5000, 'whole'], more: [0, 5000, 'whole'], dailyMost: [1, 5000, 'whole'], halfDays: [0.1, 60], over: [0, 5000, 'whole'] })
 /** A new day begins at midnight there, winter's time. */
 const DAY_MS = 24 * 3600_000
 const MIDNIGHT_MS = 8 * 3600_000

@@ -10,7 +10,8 @@ import { useLocale } from '@/i18n'
 import { isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
 import type { Landmark } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
-import { LINE_PX, type MapNames, NAME_PX, namesOn, sightOf, type Over } from '@/weat/mapNames'
+import { type MapNames, namesOn, type Over, sightOf, type Writing } from '@/weat/mapNames'
+import { type CanvasText, canvasText, pixelFontsReady } from '@/shared/pixelText'
 import { PIN, SKULL } from '@/weat/mapSigns'
 import type { Play, RoomNow } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
@@ -34,6 +35,8 @@ const HOLD_MS = 450
 const ZOOM_EACH_PX = 0.0016
 const WHEEL_LINE_PX = 33
 const PINCH_TIMES = 6
+/** One line of a name is so many times its height over the next. */
+const LINE_H = 1.15
 /** How fast it goes to a place, or comes to a turn, asked for (1/s); so much is a press of a turning button (rad), and so much a key held (rad/s). */
 const GLIDE_K = 12
 const TURN_EACH = Math.PI / 4
@@ -71,16 +74,26 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
     const g = el.getContext('2d')!
     let [w, h, raf, last, was] = [0, 0, 0, performance.now(), '']
     let [landmarks, flat, named, laid] = [placesOnMap(play.flat), play.flat, shopNamesAt(), '']
-    const font = `600 ${NAME_PX}px ${getComputedStyle(document.body).fontFamily}`
+    let text = canvasText('key')
+    let textAt = devicePixelRatio
     const widths = new Map<string, number>()
-    const widthOf = (text: string) => {
-      const known = widths.get(text)
+    const widthOf = (said: string) => {
+      const known = widths.get(said)
       if (known !== undefined) return known
-      g.font = font
-      const { width } = g.measureText(text)
-      widths.set(text, width)
+      g.font = text.font
+      const { width } = g.measureText(said)
+      widths.set(said, width)
       return width
     }
+    /** Its letters anew: on a screen with so many pixels to a CSS pixel, or come only now. */
+    const write = (dpr: number) => {
+      text = canvasText('key')
+      textAt = dpr
+      widths.clear()
+      laid = was = ''
+    }
+    void pixelFontsReady().then(() => write(textAt))
+    const writingNow = (): Writing => ({ widthOf, namePx: text.px, linePx: Math.round(text.px * LINE_H) })
     const ro = new ResizeObserver(() => {
       ;[w, h] = [el.clientWidth, el.clientHeight]
       was = ''
@@ -100,6 +113,8 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       was = is
       const isSmall = !names && !view.isWhole
       const dpr = isSmall ? 1 / SQUARE_PX : devicePixelRatio
+      // (The page zoomed, or on another screen: its letters are of another size.)
+      if (dpr !== textAt) write(dpr)
       if (el.width !== Math.round(w * dpr)) el.width = Math.round(w * dpr)
       if (el.height !== Math.round(h * dpr)) el.height = Math.round(h * dpr)
       if (room) return drawRoom(g, room, view.turn, w)
@@ -114,10 +129,10 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
         const overs = [over(me, ARROW_R_PX), ...(play.mark ? [over(play.mark, PIN_PX / 2, PIN_PX / 2)] : []), ...(play.fellAt ? [over(play.fellAt, SKULL_PX / 2)] : [])]
         const sight = sightOf(view.x, view.z, view.scale, view.turn, w, h)
         const as = JSON.stringify([view.scale, view.turn, overs, play.rises, sight])
-        if (as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, widthOf, overs, play.rises, sight)), (laid = as)
+        if (as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, writingNow(), overs, play.rises, sight)), (laid = as)
       }
-      g.font = font
-      draw(g, play, view, me, w, h, dpr, names?.current ?? null, landmarks, now.current.marks, robots)
+      g.font = text.font
+      draw(g, play, view, me, w, h, dpr, text, names?.current ?? null, landmarks, now.current.marks, robots)
     }
     raf = requestAnimationFrame(turn)
     return () => (cancelAnimationFrame(raf), ro.disconnect())
@@ -184,7 +199,7 @@ function drawSmall(g: CanvasRenderingContext2D, play: Play, view: View, me: { x:
   map.end(at(me.x, me.z), headingOnMap(me.facing, view.turn))
 }
 
-function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, names: MapNames | null, landmarks: readonly Landmark[], marks: Mark[], robots: Place[]) {
+function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, { square }: CanvasText, names: MapNames | null, landmarks: readonly Landmark[], marks: Mark[], robots: Place[]) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
   g.clearRect(0, 0, w, h)
   g.translate(w / 2, h / 2)
@@ -200,8 +215,9 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     const isSeen = (x: number, y: number, r: number) => Math.abs(x + ox) < w / 2 + r && Math.abs(y + oy) < h / 2 + r
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    g.lineJoin = 'round'
-    g.lineWidth = 3
+    // (A line a square wide round each letter, its corners square as theirs.)
+    g.lineJoin = 'miter'
+    g.lineWidth = square * 2
     g.strokeStyle = colourOf('popover')
     g.fillStyle = colourOf('foreground')
     const write = (text: string, x: number, y: number) => (g.strokeText(text, x, y), g.fillText(text, x, y))
@@ -228,7 +244,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     for (const { of, x, y, text } of names.places) {
       if (!isSeen(x, y, 200)) continue
       drawSign(g, dpr, of.kind, [x + ox, y + oy])
-      text?.lines.forEach((line, i) => write(line, text.x + ox, text.y + oy + (i - (text.lines.length - 1) / 2) * LINE_PX))
+      text?.lines.forEach((line, i) => write(line, text.x + ox, text.y + oy + (i - (text.lines.length - 1) / 2) * (text.h / text.lines.length)))
     }
   } else for (const { kind, x, z, rank } of landmarks) if (!rank) drawSign(g, dpr, kind, at(x, z))
 
@@ -382,7 +398,7 @@ export function useMapSheet(
       const places = names.current?.places ?? []
       const far = (p: (typeof places)[number]) => Math.hypot(p.x - px, p.y - py)
       const [nearest] = places.filter((p) => far(p) < BADGE_R_PX).sort((a, b) => far(a) - far(b))
-      return (nearest ?? places.find(({ text: t }) => t && Math.abs(px - t.x) < t.w / 2 && Math.abs(py - t.y) < (t.lines.length * LINE_PX) / 2))?.of ?? null
+      return (nearest ?? places.find(({ text: t }) => t && Math.abs(px - t.x) < t.w / 2 && Math.abs(py - t.y) < t.h / 2))?.of ?? null
     },
     goTo: (to: Place | null) => void (goal.current = to ?? 'player'),
     /** By a key held: 1 the way a clock goes, -1 the other, 0 no more. */

@@ -12,6 +12,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { askAssets, soundsListed } from '@/components/WeatAdminAssets'
 import { type Kept, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
+import { editOfAll, editOfValue } from '@/components/WeatAdminDraft'
 import { Changed, Part } from '@/components/WeatAdminParts'
 import { GunNumber } from '@/components/WeatGunNumber'
 import { touchedByGuns, WISH_MOST } from '@/weat/assets'
@@ -29,6 +30,7 @@ const textsOf = (edits: GunEdits): Texts => eachGun((k) => eachField((f) => gunT
 const DEFAULT_TEXTS = textsOf({})
 /** What was typed is as it is in the code. */
 const isPlain = (kind: GunKind, texts: Texts[GunKind]) => GUN_FIELD_KEYS.every((f) => gunNumberFrom(kind, f, texts[f]) === GUN_DEFAULTS[kind][f])
+const keptOf = (edits: GunEdits, k: GunKind, f: GunFieldKey) => edits[k]?.[f] ?? GUN_DEFAULTS[k][f]
 const isRight = (kind: GunKind, texts: Texts[GunKind]) => GUN_FIELD_KEYS.every((f) => gunNumberFrom(kind, f, texts[f]) !== null)
 
 const boundsText = (field: GunFieldKey) => {
@@ -80,7 +82,7 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
   const [opened, setOpened] = useState<readonly string[]>([])
   const editsNow = useEdits()
   /** As they were last kept. */
-  const last = useRef<GunEdits>(kept.value ?? NO_EDITS)
+  const [last, setLast] = useState<GunEdits>(kept.value ?? NO_EDITS)
   const { keep, trouble, isEverKept } = useKeeping('guns', kept.version)
   const form = useForm({
     defaultValues: { guns: textsOf(kept.value ?? {}) },
@@ -94,11 +96,11 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
     onSubmit: async ({ value, formApi }) => {
       const edits = gunEditsOf(eachGun((k) => eachField((f) => gunNumberFrom(k, f, value.guns[k][f]))))
       if (!edits || !(await keep(edits))) return
+      setLast(edits)
       formApi.reset({ guns: textsOf(edits) })
       const sounds = await soundsListed()
-      const touched = touchedByGuns(last.current, edits, GUN_DEFAULTS, GUN_SOUNDS, (s) => sounds[s]?.seconds ?? 0)
-      askAssets(touched, changedTold(last.current, edits).slice(0, WISH_MOST))
-      last.current = edits
+      const touched = touchedByGuns(last, edits, GUN_DEFAULTS, GUN_SOUNDS, (s) => sounds[s]?.seconds ?? 0)
+      askAssets(touched, changedTold(last, edits).slice(0, WISH_MOST))
     },
   })
   useAskBeforeLeaving(form)
@@ -116,9 +118,10 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
       <form.Subscribe selector={(s) => ({ guns: s.values.guns, isBusy: s.isSubmitting, isKept: s.isDefaultValue })}>
         {({ guns, isBusy, isKept }) => {
           const edited = GUN_KINDS.filter((k) => !isPlain(k, guns[k]))
-          const mark = (k: GunKind) => edited.includes(k) && (
+          const editIn = (k: GunKind, of: readonly GunFieldKey[]) => editOfAll(of.map((f) => editOfValue(gunNumberFrom(k, f, guns[k][f]), keptOf(last, k, f), GUN_DEFAULTS[k][f])))
+          const mark = (k: GunKind) => (
             <span className="my-auto ml-auto flex">
-              <Changed />
+              <Changed edit={editIn(k, GUN_FIELD_KEYS)} />
             </span>
           )
           return (
@@ -181,6 +184,7 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
                             {(field) => (
                               <GunNumber
                                 {...{ kind, f }}
+                                kept={keptOf(last, kind, f)}
                                 name={field.name}
                                 text={field.state.value}
                                 errors={field.state.meta.isTouched && !field.state.meta.isValid ? field.state.meta.errors : null}
@@ -199,13 +203,12 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
                         </Part>
                       )
                     const isWrong = own.some((f) => gunNumberFrom(kind, f, guns[kind][f]) === null)
-                    const isChanged = own.some((f) => gunNumberFrom(kind, f, guns[kind][f]) !== GUN_DEFAULTS[kind][f])
                     return (
                       <Collapsible key={group.name} open={isWrong || opened.includes(group.name)} onOpenChange={(is) => setOpened((was) => (is ? [...was, group.name] : was.filter((name) => name !== group.name)))}>
                         <Card>
                           <CollapsibleTrigger render={<Button type="button" variant="ghost" className="group -my-1.5 mx-3 justify-start gap-2 text-base" />}>
                             {group.name}
-                            {isChanged && <Changed />}
+                            <Changed edit={editIn(kind, own)} />
                             <ChevronRight className="ml-auto transition-transform group-data-panel-open:rotate-90" />
                           </CollapsibleTrigger>
                           <CollapsibleContent className="px-(--card-spacing)">{rows}</CollapsibleContent>

@@ -201,6 +201,8 @@ export function isInReach(plan: RoomPlan, slot: number, at: { x: number; z: numb
   })
 }
 /** What opens a window (components/WeatRoom.tsx) and is used in it from a little farther off than it is opened: by so much (m). */
+/** What someone serves at, if anyone does there. */
+export const isServed = (does?: string) => ['shop', 'treat', 'surgery', 'talk'].includes(does ?? '')
 const WINDOWED: readonly (string | undefined)[] = ['cupboard', 'fridge', 'dress', 'cook', 'forge', 'treat', 'talk']
 const STAY_M = 1.7
 /** Whether (x, z) is in the part of the room a thing is in: all of a room that has no parts. */

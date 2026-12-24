@@ -3,30 +3,31 @@
 
 import type { Key } from '../i18n/keys'
 import { lossOf } from './economy'
-import { numbersAt } from './numbers'
+import { numbersAt, presetOf } from './numbers'
 
 /** `health`: what it gives or takes in a second, and `least`, under which it takes no more; `rest`: how many times as fast stamina comes back; `isLame`: no running; `isNumb`: one runs all the same; `isLasting`: it does not go by itself; `isMedical`: only a doctor ends it (medical.ts), or its own time; `isProof`: nothing hurts one, until one attacks; `keepsOff`: those one does not come under meanwhile; `everyS`: what it takes is taken as blows, one so often (s), which clothes soften; `pace`: so many times as fast one goes; `isCaught`: no running, numb or not; `isThere`: it is of the place one is in, or of the others one is under, and goes with that; `power`: what it does more or less of, by as much as it was given with (`Powers`): a share, or kilograms. */
-export type Effect = { isGood: boolean; health?: number; least?: number; rest?: number; isLame?: boolean; isNumb?: boolean; isLasting?: boolean; isMedical?: boolean; isProof?: boolean; isCaught?: boolean; isThere?: boolean; everyS?: number; pace?: number; keepsOff?: readonly string[]; power?: { of: Key; sign: '+' | '−'; unit: '%' | ' kg' } }
+export type Effect = { isGood: boolean; health?: number; least?: number; rest?: number; isLame?: boolean; isNumb?: boolean; isLasting?: boolean; isMedical?: boolean; isProof?: boolean; isCaught?: boolean; isThere?: boolean; everyS?: number; pace?: number; keepsOff?: readonly string[]; power?: { of: Key; sign: '+' | '-'; unit: '%' | ' kg' } }
 
+const PRESET = presetOf('effects')
 export const EFFECTS = {
-  bleeding: { isGood: false, health: -0.6 },
-  hemorrhage: { isGood: false, health: -1.5, least: 15, isLasting: true },
-  poison: { isGood: false, health: -0.4, least: 40, isLasting: true },
+  bleeding: { isGood: false, health: PRESET.bleeding },
+  hemorrhage: { isGood: false, health: PRESET.hemorrhage, least: PRESET.hemorrhageLeast, isLasting: true },
+  poison: { isGood: false, health: PRESET.poison, least: PRESET.poisonLeast, isLasting: true },
   fracture: { isGood: false, isLame: true, isLasting: true },
-  infection: { isGood: false, health: -0.2, least: 25, rest: 0.5, isLasting: true },
-  trauma: { isGood: false, rest: 0.6, isLasting: true, isMedical: true },
-  nerveDamage: { isGood: false, health: -0.12, least: 40, rest: 0.7, isLasting: true, isMedical: true },
+  infection: { isGood: false, health: PRESET.infection, least: PRESET.infectionLeast, rest: PRESET.infectionRest, isLasting: true },
+  trauma: { isGood: false, rest: PRESET.trauma, isLasting: true, isMedical: true },
+  nerveDamage: { isGood: false, health: PRESET.nerveDamage, least: PRESET.nerveDamageLeast, rest: PRESET.nerveDamageRest, isLasting: true, isMedical: true },
   /** In razor wire (ruinModel.ts `isWire`): through a roll of it in about two seconds. */
-  wire: { isGood: false, health: -6, everyS: 0.75, pace: 0.35, isCaught: true, isThere: true, isLasting: true },
+  wire: { isGood: false, health: PRESET.wire, everyS: 0.75, pace: PRESET.wirePace, isCaught: true, isThere: true, isLasting: true },
   /** Some of the others take of the most health one can have (stats.ts `healthLost`): this tells it, one for them all (`withWeakness`). */
   weakened: { isGood: false, isThere: true, isLasting: true },
-  energized: { isGood: true, rest: 2 },
+  energized: { isGood: true, rest: PRESET.energized },
   numb: { isGood: true, isNumb: true },
   proof: { isGood: true, isProof: true },
-  fed: { isGood: true, health: 0.2 },
+  fed: { isGood: true, health: PRESET.fed },
   strong: { isGood: true, power: { of: 'weat.fact.damage', sign: '+', unit: '%' } },
   tough: { isGood: true, power: { of: 'weat.fact.guard', sign: '+', unit: '%' } },
-  tireless: { isGood: true, power: { of: 'weat.fact.staminaCost', sign: '−', unit: '%' } },
+  tireless: { isGood: true, power: { of: 'weat.fact.staminaCost', sign: '-', unit: '%' } },
   refreshed: { isGood: true, keepsOff: ['poison'] },
   hearty: { isGood: true, power: { of: 'weat.fact.loadMost', sign: '+', unit: ' kg' } },
 } satisfies Record<string, Effect>

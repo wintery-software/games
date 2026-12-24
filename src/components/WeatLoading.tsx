@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { WeatTip } from '@/components/WeatTip'
 import { t } from '@/i18n'
 import { sceneReady } from '@/layouts/curtain'
+import { pixelFontsReady } from '@/shared/pixelText'
 import type { Trouble } from '@/weat/play'
 import { BODY } from '@/weat/style'
 
@@ -28,7 +29,7 @@ export default function Loading({ of, fill, trouble, isAgain, isAside, isOver, o
     const shown = () => {
       if (!isLeft) raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => sceneReady(of()))))
     }
-    logo.current!.decode().then(shown, shown)
+    void Promise.allSettled([logo.current!.decode(), pixelFontsReady()]).then(shown)
     return () => ((isLeft = true), cancelAnimationFrame(raf))
   }, [])
   useEffect(() => {

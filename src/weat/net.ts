@@ -84,10 +84,10 @@ export type News =
   /** A player, oneself too, is of another level now, can have more or less health, or is in another city. */
   | { t: 'profile'; id: string; profile: Profile }
   /** A player lost so much health, here (`by`: struck by that player); and, with none left, fell here. */
-  | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number; by?: string }
+  | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number; by?: string; is?: 'critical' }
   | { t: 'died'; id: string; x: number; y: number; z: number; cause: Cause }
-  /** They are up again, where they came in. */
-  | { t: 'rose'; id: string; x: number; y: number; z: number }
+  /** They are up again, where they came in; `isFirst`: or in the world for the first time. */
+  | { t: 'rose'; id: string; x: number; y: number; z: number; isFirst?: boolean }
   | { t: 'tablet'; tablet: TabletInfo }
   | { t: 'tabletGone'; id: string }
   | { t: 'sheep'; id: string; isHere: boolean; x: number; y: number; z: number }

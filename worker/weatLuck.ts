@@ -12,7 +12,7 @@
 // `?area=`: of another area than the one all play in.
 
 import { FIRST_AREA } from '../src/weat/grid'
-import { isLuckSet, type LuckFacts, type LuckLast, type LuckMade, type LuckPolicy, type LuckRule, type LuckSet } from '../src/weat/luck'
+import { FIRST_POLICY, isLuckSet, type LuckFacts, type LuckLast, type LuckMade, type LuckPolicy, type LuckRule, type LuckSet } from '../src/weat/luck'
 import { policyFrom, ruleName } from '../src/weat/luckPolicy'
 import { type Forecast, FORECAST_URL, forecastFrom } from '../src/weat/weather'
 import { isAdmin, type AdminEnv } from './admin'
@@ -43,8 +43,8 @@ async function forecastNow(): Promise<Forecast> {
 const percentOf = (luck: number | null | undefined) => (luck === null || luck === undefined ? null : Math.round(luck * 1000) / 10)
 /** What of a rule may be another, and which it is in order. */
 const fieldsOf = ({ id: _, ...rule }: LuckRule, i: number) => ({ order: i + 1, ...Object.fromEntries(Object.entries(rule).map(([k, v]) => [k, Array.isArray(v) ? JSON.stringify(v) : typeof v === 'boolean' ? +v : v])) }) as Record<string, string | number>
-/** What an admin has set anew, for the audit log: of all, and of each rule (`id/name`). In percent. */
-export function luckEntries(was: Pick<LuckAsk, 'set' | 'policy'>, now: Pick<LuckAsk, 'set' | 'policy'>): Entry[] {
+/** What differs between two settings: of all, and of each rule (`id/name`). In percent. */
+function between(was: Pick<LuckAsk, 'set' | 'policy'>, now: Pick<LuckAsk, 'set' | 'policy'>): Entry[] {
   const all = ({ set, policy: { low, high } }: Pick<LuckAsk, 'set' | 'policy'>) => ({ set: percentOf(set), low, high })
   const at = (rules: readonly LuckRule[], id: string) => rules.findIndex((r) => r.id === id)
   const [old, rules] = [was.policy.rules, now.policy.rules]
@@ -55,6 +55,13 @@ export function luckEntries(was: Pick<LuckAsk, 'set' | 'policy'>, now: Pick<Luck
       return entriesBetween('luck', `${rule.id}/${ruleName(rule)}`, i < 0 ? {} : fieldsOf(old[i], i), j < 0 ? {} : fieldsOf(rules[j], j))
     }),
   ]
+}
+/** What an admin has set anew, for the audit log; what is as by default again, as restored. */
+export function luckEntries(was: Pick<LuckAsk, 'set' | 'policy'>, now: Pick<LuckAsk, 'set' | 'policy'>): Entry[] {
+  const first = { set: null, policy: FIRST_POLICY }
+  const isChanged = new Set(between(first, now).map((e) => `${e.object}/${e.attribute}`))
+  const isPreset = (e: Entry) => !isChanged.has(`${e.object}/${e.attribute}`) && (e.after !== null || e.attribute === 'set')
+  return between(was, now).map((e) => (isPreset(e) ? { ...e, action: 'restore' } : e))
 }
 /** What it has changed to by itself, and by which rules. */
 export const luckNowEntry = (was: number | undefined, now: number): Entry => ({ action: 'update', type: 'luck', object: '', attribute: 'now', before: percentOf(was), after: percentOf(now) })

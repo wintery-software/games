@@ -2,11 +2,11 @@ import { expect, test } from 'vitest'
 import { LANDMARKS } from '@/weat/landmarks'
 import { namesOn, sightOf } from '@/weat/mapNames'
 
-const widthOf = (text: string) => text.length * 7
+const writing = { widthOf: (text: string) => text.length * 7, namePx: 12, linePx: 14 }
 
 test('only streets about what is in sight are named, each where it would be on the whole map', () => {
   const sight = sightOf(300, 300, 1, 0, 800, 600)
-  const [here, all] = [namesOn(LANDMARKS, 1, 0, widthOf, [], {}, sight), namesOn(LANDMARKS, 1, 0, widthOf)]
+  const [here, all] = [namesOn(LANDMARKS, 1, 0, writing, [], {}, sight), namesOn(LANDMARKS, 1, 0, writing)]
   expect(here.streets.length).toBeGreaterThan(5)
   expect(here.streets.length).toBeLessThan(all.streets.length)
   for (const s of here.streets) expect(Math.abs(s.x - sight.x) <= sight.w && Math.abs(s.y - sight.y) <= sight.h).toBe(true)

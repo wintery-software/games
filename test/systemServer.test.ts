@@ -18,7 +18,7 @@ import { gearOf, kgOf, newStack, PACK_SLOTS, type GearKind, type Pack } from '@/
 import { type Gift, giftsOf, giveTo } from '@/weat/gifts'
 import { newStore } from '@/weat/home'
 import { loadMost } from '@/weat/stats'
-import { TIPS } from '@/weat/tips'
+import { PAGE_TIPS } from '@/weat/tips'
 
 type Env = Parameters<typeof handleWeatGifts>[1] & { SUPER_ADMIN_ID?: string }
 const winter: User = { id: 'u1', username: 'winter', name: '甲', chips: 0, totalChips: 0, claims: 0 }
@@ -74,7 +74,7 @@ test('what admins do is written down with it, once, and nothing that was not don
   expect(all.at(-1)).toEqual([winter.id, 'report', '7', 'isDone', 0, 1])
   // (What was there from the start is gone; each line is told by itself.)
   const tipsTold = all.slice(2, -1)
-  expect(tipsTold.filter(([, , , of, was, now]) => of === 'zh-CN' && was && !now)).toHaveLength(TIPS['zh-CN'].length + 1)
+  expect(tipsTold.filter(([, , , of, was, now]) => of === 'zh-CN' && was && !now)).toHaveLength(PAGE_TIPS.source.length + 1)
   expect(tipsTold.slice(-6)).toEqual([
     [winter.id, 'tip', '一', 'zh-CN', '一', null],
     [winter.id, 'tip', '三', 'zh-CN', null, '三'],

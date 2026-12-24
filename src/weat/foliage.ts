@@ -8,6 +8,7 @@
 import * as T from 'three'
 
 import { type Grain, grained } from './grain'
+import type { LampUniforms } from './lampLight'
 import type { Veil } from './veil'
 import { VEIL_LEAVES } from './veil'
 
@@ -243,11 +244,11 @@ export class LeafMaterials {
   readonly depth: T.MeshDepthMaterial
 
   /** (Its alpha tells the finished picture that a leaf is there: stage.ts draws fewer lines among them.) `shared`: the weather's snow (sky.ts), and what the player is hidden by (veil.ts); `isVeil`: whether that is what is drawn now. */
-  constructor(shared: Record<string, T.IUniform>, veil: Veil, isVeil: T.IUniform<number>, snow: { pars: string; lies: string }, grain: Grain) {
+  constructor(shared: Record<string, T.IUniform>, veil: Veil, isVeil: T.IUniform<number>, snow: { pars: string; lies: string }, grain: Grain, lamps: LampUniforms) {
     const uniforms = { ...this.wind.uniforms, sprays: { value: this.sprays }, leafThrough: this.through, leafToSun: this.toSun }
     this.material = new T.MeshLambertMaterial({ side: T.DoubleSide })
     this.material.onBeforeCompile = (s) => {
-      grained(s, grain)
+      grained(s, grain, lamps)
       Object.assign(s.uniforms, uniforms, shared, veil.uniforms, { isVeil })
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>\n${SPRAY_PARS}\n${VEIL_LEAVES.pars}\nuniform vec3 leafToSun; varying vec3 vPlace, vAcross, vUp, vTint;`)
@@ -256,11 +257,11 @@ export class LeafMaterials {
         // (A leaf lit from behind is lit too, through itself: its shade is asked for on the side of the sun.)
         .replace('#include <shadowmap_vertex>', `transformedNormal *= dot(lies, leafToSun) < 0. ? -1. : 1.;\n#include <shadowmap_vertex>\n${VEIL_LEAVES.main}`)
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform sampler2D sprays; uniform float leafThrough; varying vec2 vSpray; varying vec3 vAcross, vUp, vTint; varying float vVeiled;\n${snow.pars}\nuniform float isVeil;`)
-        .replace('#include <color_fragment>', `vec4 leaf = texture2D(sprays, vSpray);\nif (leaf.a < .5) discard;\ndiffuseColor.rgb *= vTint * (.8 + .4 * leaf.b);\n${snow.lies}`)
+        .replace('#include <common>', `#include <common>\nuniform sampler2D sprays; uniform float leafThrough; varying vec2 vSpray; varying vec3 vAcross, vUp, vTint; varying float vVeiled;\n${snow.pars}\n${VEIL_LEAVES.fragmentPars}`)
+        .replace('#include <color_fragment>', `vec4 leaf = texture2D(sprays, vSpray);\nif (leaf.a < .5) discard;\n${VEIL_LEAVES.fragment}\ndiffuseColor.rgb *= vTint * (.8 + .4 * leaf.b);\n${snow.lies}`)
         .replace('#include <normal_fragment_begin>', `float faceDirection = gl_FrontFacing ? 1. : -1.;\nvec2 tilt = (leaf.rg * 255. - 128.) / 127.;\nvec3 normal = normalize(normalize(vNormal) + normalize(vAcross) * tilt.x + normalize(vUp) * tilt.y) * faceDirection;\nvec3 nonPerturbedNormal = normal;`)
         .replace('#include <lights_lambert_pars_fragment>', T.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = dot( geometryNormal, directLight.direction );').replace('vec3 irradiance = dotNL * directLight.color;', `vec3 irradiance = (saturate(dotNL) + saturate(-dotNL) * leafThrough * ${THROUGH}) * directLight.color;`))
-        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = isVeil > .5 ? vVeiled : .5;')
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = isVeil > .5 ? veiled : .5;')
     }
     this.depth = new T.MeshDepthMaterial()
     this.depth.onBeforeCompile = (s) => {

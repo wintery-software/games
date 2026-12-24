@@ -13,6 +13,7 @@ import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { CAR_HEALTH, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
+import type { Server } from './bust'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
 import type { As, Look } from './look'
@@ -43,15 +44,15 @@ import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './fal
 import { besideOf, sideOf, turnRound, type Side } from './filling'
 import { muzzleOf } from './gunModel'
 import { CLIP_OUT_S, FALLS_R, FALLS_S, fellOn, fillingOf, firedOf, GUN_SOUNDS, gunSoundsOf, passOf, struckOf, type Due } from './gunSounds'
-import { setEconomy } from './economy'
+import { type Economy, setEconomy } from './economy'
 import { isOpenAt } from './hours'
-import { givenName, setShopNames } from './shopNames'
-import { setGunEdits } from './gunEdits'
-import { setNumbers } from './numbers'
+import { givenName, setShopNames, type ShopNames } from './shopNames'
+import { type GunEdits, setGunEdits } from './gunEdits'
+import { type NumberEdits, setNumbers } from './numbers'
 import { mostAside, type Gun, type GunKind, MUZZLE_V } from './guns'
 import { CUES, heardAt, LEAVE_S, OPENING_SOUNDS, tracksAt } from './opening'
 import { OpeningScene } from './openingScene'
-import { Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
+import { ASIDES, Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
 import type { Ear, Place } from './mixer'
 import { actLong, nextPickup, type CarHeard, type How, type Muttered, type RowHeard } from './sound'
 import { ROLL_V, STILL as QUIET, TYRES_FAR, tyresOf } from './tyres'
@@ -76,7 +77,7 @@ import { shineOn, type Shine } from './risingLight'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
 import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
-import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, healsIn, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
+import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, healsIn, isInReach, isInUse, isServed, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { SURGERY_S } from './medical'
@@ -111,6 +112,7 @@ import { RobotVoices } from './robotVoices'
 import { isHard, type Rises } from './zones'
 import { newCode } from '@/shared/codes'
 import { Link } from '@/shared/online'
+import { wholePixel } from '@/shared/pixelText'
 import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
@@ -295,6 +297,8 @@ const STRUCK_R = 3
 const RED_S = 0.22
 /** Whom nothing hurts for now is seen and unseen in turn, each for so long (ms). */
 const LOSS_S = 1
+/** How long the sparks of a critical blow are seen (s): their film (styles/pixel.css), and a little more. */
+const SPARK_S = 0.42
 /** How long any word told over the world takes to go, at its end (s). */
 const FADE_S = 0.33
 /** A word told among others: its size, and how far up out of their way it is. And how fast it goes there. */
@@ -532,6 +536,9 @@ const PUT_MOST_MS = 3000
 
 type Speed = { vx: number; vy: number; vz: number }
 const STILL: Speed = { vx: 0, vy: 0, vz: 0 }
+/** So many of their mutterings are followed by a sigh or the like, so long after they begin (s). */
+const ASIDE_SHARE = 0.4
+const ASIDE_IN_S = 2.4
 const speedOf = (at: { x: number; y: number; z: number }, x: number, y: number, z: number, dt: number): Speed => (dt ? { vx: (at.x - x) / dt, vy: (at.y - y) / dt, vz: (at.z - z) / dt } : STILL)
 /** From one word of the server to the next takes so long, and a little (s): whoever it tells of goes evenly from place to place meanwhile, not in jerks. */
 const GLIDE_S = 0.12
@@ -826,7 +833,7 @@ export class Play {
   private isCatchingUp = false
   /** How fast the player goes now (m/s). */
   private going = { x: 0, z: 0 }
-  private losses: { x: number; y: number; z: number; s: number; word: HTMLElement; row?: Row; lastsS: number }[] = []
+  private losses: { x: number; y: number; z: number; s: number; word: HTMLElement; row?: Row; lastsS: number; /** Stays where it is. */ isStill?: true }[] = []
   private seen = { x: 0, y: 0, z: 0 }
   /** What the camera looks at before it is moved aside: the player, or the room they are in. */
   private lookedAt = { x: 0, z: 0 }
@@ -1093,6 +1100,15 @@ export class Play {
     else this.take(m)
   }
 
+  /** From now on the page goes by these, as the server does. A world that runs in the page itself (`host`) shares them with it, and tells of none that are not so there already: what it does not know of, a page beside it does (what all costs, on the admin's). */
+  private goBy({ guns, numbers, economy, names }: { guns?: GunEdits; numbers?: NumberEdits; economy?: Economy; names?: ShopNames }) {
+    if (this.host) return
+    if (guns) setGunEdits(guns)
+    if (numbers) setNumbers(numbers)
+    if (economy) setEconomy(economy)
+    if (names) setShopNames(names)
+  }
+
   private hello(m: Extract<FromWorld, { t: 'hello' }>, land: Land) {
     // Come back after the link dropped: all of it anew.
     for (const id of [...this.uses.keys()]) this.over(id, false)
@@ -1144,10 +1160,7 @@ export class Play {
     this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, step: 0, model }
     this.myProfile = m.you.profile
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
-    setGunEdits(m.guns)
-    setNumbers(m.numbers ?? {})
-    setEconomy(m.economy)
-    setShopNames(m.shopNames ?? {})
+    this.goBy({ guns: m.guns, numbers: m.numbers ?? {}, economy: m.economy, names: m.shopNames ?? {} })
     this.turnShops()
     this.own = m.own
     this.dressMe(m.own)
@@ -1517,11 +1530,10 @@ export class Play {
       if (p) this.mutter(n.id, p, n.what === 'thanks' ? 'thanks' : 'refuses', text, true)
     } else if (n.t === 'talks') this.talks(n)
     else if (n.t === 'papers') n.slot === this.room?.slot && this.setPapers(n.papers)
-    else if (n.t === 'guns') setGunEdits(n.guns)
-    else if (n.t === 'numbers') setNumbers(n.numbers)
-    else if (n.t === 'economy') setEconomy(n.economy), this.turnShops(), this.turnLamps()
+    else if (n.t === 'guns' || n.t === 'numbers') this.goBy(n)
+    else if (n.t === 'economy') this.goBy(n), this.turnShops(), this.turnLamps()
     else if (n.t === 'goals') (this.goals = n.goals), this.turnLamps(), this.hears.shown({ own: this.own })
-    else if (n.t === 'shopNames') setShopNames(n.names), this.turnShops()
+    else if (n.t === 'shopNames') this.goBy(n), this.turnShops()
     else if (n.t === 'holds') {
       const p = this.players.get(n.id)
       if (p) (p.holds = n.kind), this.stage.hold(p.model, this.usedBy(n.id) ?? n.kind)
@@ -1595,7 +1607,9 @@ export class Play {
       if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p), (p.wornNext = null)
       if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z }), this.shineOver(p, n)
       else if (this.me?.id === n.id) {
-        Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
+        // (For the first time, their loading screen has just gone, and they may be on their way.)
+        if (n.isFirst) this.shineOver(this.me, this.me)
+        else Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
         if (this.gettingUp) this.gettingUp.isUp = true
       }
     } else if (n.t === 'weather') this.setWeather(n.weather, false)
@@ -1880,17 +1894,52 @@ export class Play {
     const { room } = this
     const thing = room?.slot === slot && room.plan.fixtures.find((f) => f.id === fixture)
     if (!thing) return
-    const { x, z } = originOf(slot)
-    const at: Place = { x: x + thing.x + thing.w / 2, y: FLOOR_Y, z: z + thing.z + thing.d / 2 }
+    const at = this.midThing(slot, thing)
     const isToMe = to === this.me?.id
     const them = (isToMe ? this.me : this.players.get(to)) ?? at
-    const [near] = room.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => Math.hypot(a.x - them.x, a.z - them.z) - Math.hypot(b.x - them.x, b.z - them.z)) : []
+    const near = this.staffBy(them)
     const who = near?.id ?? thing.engineer ?? room.place
     // (No one is left to say it.)
     if (room.plan.staff && !near) return
     if (isToMe) this.talking = who
     this.mutter(who, near ?? at, mood, said && t(said), isToMe)
   }
+  private midThing(slot: number, thing: Fixture): Place {
+    const { x, z } = originOf(slot)
+    return { x: x + thing.x + thing.w / 2, y: FLOOR_Y, z: z + thing.z + thing.d / 2 }
+  }
+  /** Whoever of a room's staff is nearest. */
+  private staffBy({ x, z }: { x: number; z: number }) {
+    const farOf = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z)
+    return this.room?.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => farOf(a) - farOf(b))[0] : undefined
+  }
+  /** Whoever serves them at a thing in the room; null: no one does. */
+  servedBy({ kind, does, engineer }: Fixture): Server | null {
+    const { room, me } = this
+    if (!room || !me || !isServed(does)) return null
+    if (room.plan.staff) {
+      const near = this.staffBy(me)
+      return near ? { role: 'guns', id: near.id } : null
+    }
+    if (engineer) return { role: engineer, id: engineer }
+    if (kind === 'issue') return { role: 'soldier', id: `${room.place}-issue` }
+    const giver = room.plan.fixtures.find((f) => f.giver)
+    return giver ? { role: giver.kind === 'doctor' ? 'doctor' : 'clerk', id: room.place } : null
+  }
+  /** They mutter something to themselves at that thing, heard by no one else. */
+  grumble({ id }: Server, thing: Fixture, text: string) {
+    if (!this.room) return
+    this.talking = id
+    const at = this.players.get(id) ?? this.midThing(this.room.slot, thing)
+    this.mutter(id, at, 'grumbles', text, true)
+    if (Math.random() < ASIDE_SHARE) this.sound(`npc-${ASIDES[Math.floor(Math.random() * ASIDES.length)]}`, at.x, at.y, at.z, undefined, id, undefined, ASIDE_IN_S)
+  }
+  /** Their pictures at a window (bust.ts). */
+  bustOf(server: Server) {
+    if (this.bust?.id !== server.id) this.bust = { id: server.id, images: this.stage.bust(server) }
+    return this.bust.images
+  }
+  private bust: { id: string; images: ImageData[] } | null = null
   private mutter(who: string, { x, y, z }: Place, mood: Mood, text: string | undefined, isToMe: boolean) {
     const { me, room } = this
     if (!me || !room || !this.isIn || this.isCatchingUp) return
@@ -2062,7 +2111,7 @@ export class Play {
     const x = keep(at.x, left + reach('left', pin.x), right + reach('right', pin.x), clientWidth)
     const y = keep(at.y, top + reach('top', pin.y), bottom + reach('bottom', pin.y), clientHeight)
     Object.assign(pin, { x, y })
-    e.style.transform = `translate(${x}px, ${y}px)`
+    e.style.transform = `translate(${wholePixel(x)}px, ${wholePixel(y)}px)`
   }
   /** What there is to do with a thing. */
   doingsWith(thing: Fixture): readonly Doing[] {
@@ -2520,7 +2569,8 @@ export class Play {
   private hurt(n: Extract<News, { t: 'hurt' }>) {
     this.effects.wound(n.x, n.y, n.z, n.damage)
     // (From over their name.)
-    this.losses.push({ x: n.x, y: n.y + PLAYER_H + 0.75, z: n.z, s: 0, word: this.word(LOSS, `-${n.damage}`), lastsS: LOSS_S })
+    if (n.is) this.spark(n.x, n.y + PLAYER_H * 0.55, n.z)
+    this.losses.push({ x: n.x, y: n.y + PLAYER_H + 0.75, z: n.z, s: 0, word: n.is ? this.criticalWord(`-${n.damage}`) : this.word(LOSS, `-${n.damage}`), lastsS: LOSS_S })
     if (!this.isCatchingUp) setTimeout(() => this.sound('hurt', n.x, n.y, n.z), HURT_LATE_MS)
     const p = this.players.get(n.id)
     // (Struck by a player: as a robot is.)
@@ -2549,6 +2599,19 @@ export class Play {
   private gainOf({ kind, q, n }: Pick<Drop, 'kind' | 'q' | 'n'>, x: number, y: number, z: number) {
     this.gain(kind === 'coins' ? this.word(COINS, `+${n}`) : this.gearWord(GOT, { kind, q, n }), x, y, z)
   }
+  /** What a critical blow took: it leaps out, and settles. */
+  private criticalWord(text: string) {
+    const word = this.word(CRITICAL)
+    const e = document.createElement('div')
+    e.className = 'critical-number'
+    e.textContent = `${text}!`
+    word.append(e)
+    return word
+  }
+  /** Where a critical blow struck: its sparks, a film baked beforehand (vfx/weat/spark.py). */
+  private spark(x: number, y: number, z: number) {
+    this.losses.push({ x, y, z, s: 0, word: this.word('critical-spark'), lastsS: SPARK_S, isStill: true })
+  }
   private robotHurt(n: Extract<News, { t: 'robotHurt' }>) {
     const z = this.robots.get(n.id)
     if (!z) return
@@ -2564,7 +2627,9 @@ export class Play {
     this.effects.dent(z.x, z.y + h * 0.6, z.z, n.damage, chipsOf(z.kind, z.id, z.level))
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
-      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : n.isLeap ? LEAPT : BLOW, `${n.damage}`), lastsS: LOSS_S })
+      const isCritical = n.is === 'critical'
+      if (isCritical) this.spark(z.x, z.y + h * 0.55, z.z)
+      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: isCritical ? this.criticalWord(`${n.damage}`) : this.word(isWound ? WOUND : n.isLeap ? LEAPT : BLOW, `${n.damage}`), lastsS: LOSS_S })
       if (!isWound && this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500), (this.joltedFor = this.swungAt)
     }
     if (!isWound && n.health > 0) this.voices.hurt(z)
@@ -3118,7 +3183,7 @@ export class Play {
     const off = RING_PX / 2 + BY_RING_PX
     const isRight = x + off + e.offsetWidth + PIN_IN_PX <= this.page.w
     e.style.visibility = 'visible'
-    e.style.transform = `translate(${(isRight ? x + off : x - off - e.offsetWidth).toFixed(1)}px, ${(y - RING_PX / 2 - e.offsetHeight / 2).toFixed(1)}px)`
+    e.style.transform = `translate(${wholePixel(isRight ? x + off : x - off - e.offsetWidth)}px, ${wholePixel(y - RING_PX / 2 - e.offsetHeight / 2)}px)`
   }
   /** Moved here at once, as the server will. */
   moveGear(from: number, to: number) {
@@ -4362,7 +4427,7 @@ export class Play {
       l.s += dt
       const k = Math.min(1, l.s / LOSS_S)
       // Up fast, then slower, and gone.
-      const y = l.y + 1.1 * (1 - (1 - k) ** 3)
+      const y = l.isStill ? l.y : l.y + 1.1 * (1 - (1 - k) ** 3)
       if (l.row) rows.push({ row: l.row, word: l.word, ...this.stage.toPage(l.x, y, l.z) })
       else this.setWord(l.word, l.x, y, l.z)
       l.word.style.opacity = String(Math.min(1, (l.lastsS - l.s) / FADE_S))
@@ -4981,7 +5046,7 @@ export class Play {
   /** At a point of the page: over it. */
   private putWord(e: HTMLElement, x: number, y: number) {
     e.style.visibility = x < -80 || y < -40 || x > this.page.w + 80 || y > this.page.h + 40 ? 'hidden' : 'visible'
-    e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`
+    e.style.transform = `translate(${wholePixel(x)}px, ${wholePixel(y)}px) translate(-50%, -100%)`
   }
 
   /** Where the player is, for a report of a problem. */
@@ -5022,20 +5087,20 @@ const DARK_DAY = 0.3
 const PRESSED_LABEL = `${LABEL} ${REACH} pointer-events-auto group-data-keyed/words:pointer-events-none`
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
-const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--harm-edge)]'
+const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger pixel-outline [--outline:var(--harm-edge)]'
 /** What a player says: over them, with a point to it, and no longer than four lines (all of it is in the chat). */
 const SPEECH = `z-10 w-max max-w-60 !whitespace-normal ${GROUND} pixel-tail px-3 py-1.5 text-[15px] leading-5`
 const SPEECH_TEXT = 'line-clamp-4 wrap-anywhere'
 const BUBBLE = `max-w-60 !whitespace-normal ${GROUND} px-3 py-1.5 text-[15px] leading-5 w-max`
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
-const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--word-edge)]'
+const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground pixel-outline [--outline:var(--word-edge)]'
 const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
 /** And one that did twice the harm; and what a wound goes on doing. */
-const CRITICAL = 'text-[26px] font-bold leading-none tabular-nums text-critical [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--critical-edge)]'
+const CRITICAL = 'text-[26px] font-bold leading-none tabular-nums text-critical pixel-outline [--outline:var(--critical-edge)]'
 /** One struck coming down from a jump. */
-const LEAPT = 'text-[24px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
-const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--harm-edge)]'
-const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--coins-edge)]'
-const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
-const GOT = 'text-[15px] font-semibold leading-none text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
-const FULL = 'text-[15px] font-semibold leading-none text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
+const LEAPT = 'text-[24px] font-bold leading-none tabular-nums text-highlight pixel-outline [--outline:var(--word-edge)]'
+const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound pixel-outline [--outline:var(--harm-edge)]'
+const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins pixel-outline [--outline:var(--coins-edge)]'
+const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight pixel-outline [--outline:var(--word-edge)]'
+const GOT = 'text-[15px] font-semibold leading-none text-foreground pixel-outline [--outline:var(--word-edge)]'
+const FULL = 'text-[15px] font-semibold leading-none text-danger pixel-outline [--outline:var(--word-edge)]'
