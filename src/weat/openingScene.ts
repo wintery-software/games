@@ -11,7 +11,7 @@ import type { Gender } from './gender'
 import type { Grid } from './grid'
 import type { Land } from './land'
 import type { HeldKind } from './net'
-import { BLACKOUT_S, BLACKOUT_V, darkAt, DIP_S, ESCAPE_S, eyeAt, type Eye, mix, OPENING_S, RELIT_S, RELIT_V, type Scene, sceneAt, type SceneKey, SCENES, UPRIGHT_K } from './opening'
+import { BLACKOUT_S, BLACKOUT_V, darkAt, DIP_S, ESCAPE_S, eyeAt, type Eye, LEAVE_S, mix, OPENING_S, RANKS_OFF_S, RANKS_S, RANKS_V, RELIT_S, RELIT_V, type Scene, sceneAt, type SceneKey, SCENES, SCREEN_ASPECT, UPRIGHT_K, WIDE_K_MAX } from './opening'
 import { buildCamp, buildCellar, buildHall, BULB, CORE, goneAt, type Hall, SEAT_H, SEATS } from './openingSets'
 import type { RobotKind } from './robots'
 import type { CarModel, PersonModel, Power, RobotModel, SetLight, Stage } from './stage'
@@ -26,8 +26,6 @@ const LAMP = { x: 563.2, z: 510.5 }
 const OUT_FROM = { x: 616, z: 505 }
 /** No one waits longer than this for the street to be there (s). */
 const WAIT_MOST_S = 8
-/** Broken off, it is dark so soon (s). */
-const LEAVE_S = 0.35
 const FRAME_S_MAX = 0.05
 /** How soon one is as fast as they go, and how near their end they slow down (1/s). */
 const START_K = 5
@@ -105,9 +103,9 @@ const ROBOTS: Record<SceneKey, readonly RobotRole[]> = {
   dawn: RANKS.map(({ row, file, n }): RobotRole => ({
     kind: file === 0 && row === 2 ? 'demolisher' : (['humanoid', 'humanoid', 'riot', 'hound', 'humanoid', 'patrol', 'humanoid', 'courier'] as const)[(n * 5 + file) % 8],
     path: [[579 + file * 2.4 + (row % 2) * 0.7, 511.6 + row * 1.6], [540, 511.6 + row * 1.6]],
-    v: 1,
+    v: RANKS_V,
     level: 3 + ((n * 7) % 16),
-    from: 7.4 + file * 0.16,
+    from: RANKS_S + RANKS_OFF_S - SCENES.at(-1)!.from,
     faces: WEST,
   })),
 }
@@ -236,7 +234,8 @@ export class OpeningScene {
   private zoomOf(eye: Eye) {
     const { stage, isUpright } = this.world
     const { clientWidth: w, clientHeight: h } = stage.canvas.parentElement!
-    return stage.wholeZoom(stage.zoomFor(eye.wide * (isUpright() ? UPRIGHT_K : 1), w / Math.min(w, h)))
+    const k = isUpright() ? UPRIGHT_K : Math.min(WIDE_K_MAX, Math.max(1, w / h / SCREEN_ASPECT))
+    return stage.wholeZoom(stage.zoomFor(eye.wide * k, w / Math.min(w, h)))
   }
 
   /** One more of those in a scene, in the place they begin at; null: all of them are there. */

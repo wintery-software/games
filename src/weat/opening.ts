@@ -49,7 +49,7 @@ export const SCENES: readonly Scene[] = [
     ],
   },
   { key: 'street', sun: NIGHT, day: [0.42, 0.04], cloud: 0.35, fog: 0, wind: [2, 1], from: 15.4, to: 32, eyes: [{ x: 553, z: 512, wide: 29, ...ACROSS }, { x: 580, z: 513, wide: 29, ...ACROSS }] },
-  { key: 'fire', sun: NIGHT, day: [0.06, 0.06], cloud: 0.5, fog: 0, wind: [1.5, 0.6], from: 32, to: 44.8, eyes: [{ x: 563, z: 512, wide: 23, ...ACROSS }, { x: 558.5, z: 509.6, wide: 23, ...ACROSS }] },
+  { key: 'fire', sun: NIGHT, day: [0.06, 0.06], cloud: 0.5, fog: 0, wind: [1.5, 0.6], from: 32, to: 44.8, eyes: [{ x: 561.4, z: 512, wide: 23, ...ACROSS }, { x: 558.5, z: 509.6, wide: 23, ...ACROSS }] },
   {
     key: 'cellar',
     set: 'cellar',
@@ -60,28 +60,35 @@ export const SCENES: readonly Scene[] = [
       { x: 0.7, z: -0.2, wide: 14, turn: -0.3, raised: 0.56 },
     ],
   },
-  { key: 'dawn', sun: { height: 7, azimuth: 118 }, day: [0.62, 0.86], cloud: 0.25, fog: 0.12, wind: [1.2, 0.4], from: 57.5, to: 68.6, eyes: [{ x: 559, z: 513.2, wide: 23, ...ACROSS }, { x: 578.5, z: 513.2, wide: 23, ...ACROSS }] },
+  { key: 'dawn', sun: { height: 16, azimuth: 210 }, day: [0.62, 1], cloud: 0.1, fog: 0.08, wind: [1.2, 0.4], from: 57.5, to: 70, eyes: [{ x: 560.5, z: 513.2, wide: 23, ...ACROSS }, { x: 581.5, z: 513.2, wide: 23, ...ACROSS }] },
 ]
 export const OPENING_S = SCENES.at(-1)!.to
 
 /** A phone held upright sees so much of that width: it is narrow, and what there is to see is in the middle. */
 export const UPRIGHT_K = 0.52
+/** A screen wider for its height than this sees more of that width, up to so much: what stands high is not cut off. */
+export const SCREEN_ASPECT = 1.6
+export const WIDE_K_MAX = 1.3
 /** From the dark, and into it, at each end of a scene (s); what is said comes and goes in so long (s). */
 export const DIP_S = 0.75
 export const CAPTION_FADE_S = 0.6
 
 /** The model breaks out so far into the hall (s), and the lamps it has go red from it on outward, this fast (m/s). */
-export const ESCAPE_S = 11.2
+export const ESCAPE_S = 11.15
 export const ESCAPE_V = 13
-/** The street loses its lights from then on (s into the scene), and gets them back in the scene after it; so fast (m/s). */
-export const BLACKOUT_S = 6.8
-export const BLACKOUT_V = 13
+/** The street loses its lights from then on (s into the scene), and gets them back in the scene after it; so fast (m/s): each lamp in the picture as its breaker is heard to fall, and to close. */
+export const BLACKOUT_S = 7
+export const BLACKOUT_V = 27.7
 export const RELIT_S = 7
-export const RELIT_V = 9
+export const RELIT_V = 14
+/** The ranks at the end of the street come on (s); they stand still a moment more, and set out as one: their first three steps are heard as they fall (s after). */
+export const RANKS_S = 65
+export const RANKS_OFF_S = 1.27
+export const RANKS_V = 1.024
 
 /** What is heard, one sound at a time: when (s), and how far off (m). */
-export const CUES: readonly { at: number; name: Sound; far: number; k?: number }[] = [
-  { at: ESCAPE_S, name: 'opening-escape', far: 0 },
+export const CUES: readonly { at: number; name: Sound; far: number; k?: number; /** Which of its recordings. */ cut?: number }[] = [
+  { at: 11, name: 'opening-escape', far: 0 },
   ...running(ESCAPE_S + 1, 3, 'run-stone', 3),
   ...running(15.8, 3.4, 'run-asphalt', 3),
   { at: 16.6, name: 'robot-siren', far: 24 },
@@ -89,10 +96,14 @@ export const CUES: readonly { at: number; name: Sound; far: number; k?: number }
   { at: 22, name: 'opening-blackout', far: 0 },
   { at: 33, name: 'opening-repair', far: 6 },
   { at: 39, name: 'opening-power', far: 0 },
-  { at: 47, name: 'opening-typing', far: 6 },
-  { at: 52, name: 'opening-typing', far: 6 },
-  { at: 64.9, name: 'opening-ranks', far: 0 },
+  { at: 47, name: 'opening-typing', far: 6, cut: 0 },
+  { at: 52, name: 'opening-typing', far: 6, cut: 1 },
+  { at: RANKS_S, name: 'opening-ranks', far: 0 },
 ]
+/** The sounds that are its alone: broken off with it. */
+export const OPENING_SOUNDS = /^opening-/
+/** Broken off, it is dark so soon (s). */
+export const LEAVE_S = 0.35
 /** Some who run: their steps, from when on (s) and for how long. */
 function running(from: number, s: number, name: Sound, far: number) {
   return Array.from({ length: Math.round(s * 5) }, (_, i) => ({ at: from + i / 5 + (i % 3) * 0.03, name, far: far + (i / 5) * 2 }))

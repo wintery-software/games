@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { HOURS, TERMS } from '@/weat/economy'
 import { economyTextOf, economyValueFrom, isEconomyValue } from '@/weat/economyFields'
 import { SHOPS } from '@/weat/shops'
+import { NAMED } from '@/weat/shopNames'
 import type { User } from '../worker/auth'
 import { SYSTEM_ID } from '../worker/system'
 import { changeEconomy, economyKept, handleWeatEconomy } from '../worker/weatEconomy'
@@ -40,7 +41,7 @@ describe('what is there from the start', () => {
     }
     for (const s of SHOPS) for (const t of [...TERMS, ...HOURS]) expect(ECONOMY[s.id][t], `${s.id} ${t}`).toBeDefined()
     for (const [place, items] of Object.entries(ECONOMY)) for (const item of Object.keys(items)) if (item.startsWith('sells/')) expect(ECONOMY[''][item.slice(6)], `${place} ${item}`).toBeGreaterThan(0)
-    expect(sqlite.prepare('SELECT id FROM weat_shops').all().map((s) => s.id).sort()).toEqual(SHOPS.map((s) => s.id).sort())
+    expect(sqlite.prepare('SELECT id FROM weat_shops').all().map((s) => s.id).sort()).toEqual([...SHOPS.map((s) => s.id), ...NAMED].sort())
   })
 })
 

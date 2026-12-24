@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import en from '../src/i18n/en'
 import zhCN from '../src/i18n/zh-CN'
-import { CAPTIONS, captionAt, captionShown, darkAt, DIP_S, eyeAt, OPENING_S, sceneAt, SCENES } from '../src/weat/opening'
+import { CAPTIONS, captionAt, captionShown, darkAt, CUES, DIP_S, eyeAt, HEARD, heardAt, OPENING_S, RANKS_OFF_S, RANKS_S, RANKS_V, sceneAt, SCENES } from '../src/weat/opening'
+import { stepOn } from '../src/weat/gait'
 
 /** How much there is to read: a character of Chinese, and a word in Latin letters as two. */
 const lengthOf = (line: string) => line.replace(/[A-Za-z0-9.]+/g, '字字').replace(/[ ，、]/g, '').length
@@ -46,6 +47,26 @@ describe('the opening', () => {
       for (const name of ['ClosedAI', 'Cathropic', 'Doodle', 'AGI', 'The Creator 1.0']) expect(all.some((line) => line.includes(name)), name).toBe(true)
       for (const line of all) expect(line).not.toMatch(/[。.，,]$/)
     }
+  })
+
+  it('is heard as it was made to be: when each begins, and what goes on until when', () => {
+    const at = (name: string) => CUES.filter((c) => c.name === name).map((c) => c.at)
+    expect(['escape', 'blackout', 'repair', 'power', 'typing', 'ranks'].map((n) => at(`opening-${n}`))).toEqual([[11], [22], [33], [39], [47, 52], [65]])
+    expect(CUES.filter((c) => c.name === 'opening-typing').map((c) => c.cut)).toEqual([0, 1])
+    expect(heardAt(23.9)).toBe(HEARD.street)
+    expect(heardAt(24.1).march).toBeUndefined()
+  })
+
+  it('has the ranks set their feet down as the steps are heard', () => {
+    const gone = { stride: 0, step: 0 }
+    const down: number[] = []
+    // (As one of them goes: openingScene.ts.)
+    for (let s = RANKS_S + RANKS_OFF_S, v = 0, n = 0; down.length < 3; s += 1 / 60) {
+      v += (RANKS_V - v) * (1 - Math.exp(-5 / 60))
+      stepOn(gone, v / 60, 1 / 60)
+      if (Math.floor(gone.stride / Math.PI) > n) (n = Math.floor(gone.stride / Math.PI)), down.push(s)
+    }
+    ;[66.734, 67.506, 68.278].forEach((s, i) => expect(Math.abs(down[i] - s)).toBeLessThan(0.05))
   })
 
   it('glides from the one place to the other, never back', () => {
