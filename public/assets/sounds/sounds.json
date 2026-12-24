@@ -632,20 +632,18 @@
    "sound": "与怠速为同一台引擎，中等转速，全程恒定，不含加速或换挡"
   },
   "vehicles/horn-japanese-short": {
-   "seconds": 0.42,
+   "seconds": 0.39,
    "level": 0.157,
-   "verdict": "redo",
+   "verdict": "unheard",
    "when": "日系车受阻的司机短按喇叭",
-   "sound": "2020 年代日系轿车的喇叭，短按一下",
-   "words": "我印象中日系车就是很尖 比较像旧版的 让 codex 重新出一个"
+   "sound": "日系小车的高音喇叭：音调高、尖而细的「嘀」；长按与短按为同一个喇叭"
   },
   "vehicles/horn-japanese-long": {
-   "seconds": 1.4,
+   "seconds": 1.35,
    "level": 0.158,
-   "verdict": "redo",
+   "verdict": "unheard",
    "when": "日系车长按喇叭，或司机伏在方向盘上",
-   "sound": "与短按为同一个喇叭，长按约 1.4 秒",
-   "words": "我印象中日系车就是很尖 比较像旧版的 让 codex 重新出一个"
+   "sound": "日系小车的高音喇叭：音调高、尖而细的「嘀」；长按与短按为同一个喇叭"
   },
   "vehicles/engine-korean-start": {
    "seconds": 2.82,
@@ -795,12 +793,11 @@
    "sound": "轿车车门解锁并拉开"
   },
   "vehicles/door-shut": {
-   "seconds": 0.6,
+   "seconds": 0.51,
    "level": 0.148,
-   "verdict": "redo",
+   "verdict": "unheard",
    "when": "开门 0.62 秒后",
-   "sound": "轿车车门关上，厚实",
-   "words": "太轻。要 slam door 那种 重新生成"
+   "sound": "用力甩上车门：厚重的「砰」一声，金属车身与胶条同时撞实，锁舌咔嗒一响清楚可闻，随即收住"
   },
   "vehicles/window-crack": {
    "seconds": 0.39,
@@ -1720,12 +1717,11 @@
   },
   "robots/demolisher-strike": {
    "variants": 2,
-   "seconds": 0.73,
+   "seconds": 0.68,
    "level": 0.2,
    "when": "拆除机以破碎锤击打",
-   "sound": "液压缸推动破碎锤，两至三次密集而沉重的撞击。约 0.7 秒，2 个变体",
-   "verdict": "redo",
-   "words": "带一点点金属声会好一点吗"
+   "sound": "两至三次沉重密集的撞击，每次带一点钢钎与金属外壳的清楚金属声，不拖长鸣",
+   "verdict": "unheard"
   },
   "robots/demolisher-tracks": {
    "variants": 3,
@@ -1765,14 +1761,6 @@
    "level": 0.2,
    "when": "开场动画 0:16，第二幕「越狱」：巡逻机在街道上鸣响警笛",
    "sound": "美国警车的警笛：先是一段由低到高再回落的长音（wail），再转为急促的起伏（yelp），由车载扬声器播出的质感；主体在 4.5 kHz 以下，不刺耳",
-   "verdict": "unheard"
-  },
-  "robots/patrol-siren-loop": {
-   "seconds": 5.7,
-   "loop": true,
-   "level": 0.191,
-   "when": "巡逻机发现玩家后持续鸣响，直至丢失目标或被击毁",
-   "sound": "由 patrol-siren 的两个变体拼接而成的循环：数次长音（wail）之后接急促的起伏（yelp），首尾无缝",
    "verdict": "unheard"
   },
   "robots/sprayer-rotor": {
@@ -2098,13 +2086,11 @@
    "verdict": "unheard"
   },
   "robots/drone-alert": {
-   "variants": 3,
-   "seconds": 0.68,
+   "seconds": 0.4,
    "level": 0.2,
    "when": "无人机发现玩家",
-   "sound": "云台小电机转动后停住，四副桨叶随即短促提速；不得使用电子提示音",
-   "verdict": "redo",
-   "words": "所有发现玩家都是电子警报声 滴滴那种感觉 各种机器各不相同"
+   "sound": "电子警报声：极快的三声「滴滴滴」，音高最高，细而尖，由很小的蜂鸣器发出",
+   "verdict": "unheard"
   },
   "robots/drone-crash": {
    "variants": 3,
@@ -2116,30 +2102,27 @@
   },
   "robots/drone-dive": {
    "variants": 3,
-   "seconds": 1.07,
+   "seconds": 1.08,
    "level": 0.2,
    "when": "无人机俯冲撞击玩家",
-   "sound": "桨叶全速，音高先升后降，气流掠过；结尾干净，不含撞击声",
-   "verdict": "redo",
-   "words": "太闷。和之前的问题一样"
+   "sound": "同一架无人机全速俯冲：尖锐的电机啸叫急速升高，掠过时回落；结尾干净，不含撞击声",
+   "verdict": "unheard"
   },
   "robots/drone-hover": {
    "variants": 4,
    "seconds": 2,
    "level": 0.2,
    "when": "无人机悬停或缓慢飞行，每 2 秒播放一段，前后相接",
-   "sound": "约 250 克的小型四旋翼无人机在数米外悬停：四副小桨叶的嗡鸣，转速有极轻微的起伏；主体落在 200 Hz 至 2 kHz，高频收敛，久听不刺耳",
-   "verdict": "redo",
-   "words": "太闷。你知道无人机是什么声音吗 高频的 尖锐的 清晰的高转风扇噪音"
+   "sound": "小型四旋翼无人机悬停：无刷电机高速旋转的尖细啸叫加桨叶切风声，明亮清晰，如高转速小风扇；四个转速略有差异",
+   "verdict": "unheard"
   },
   "robots/drone-rush": {
    "variants": 3,
    "seconds": 2,
    "level": 0.2,
    "when": "无人机加速飞向玩家，每 2 秒播放一段，前后相接",
-   "sound": "同一架无人机桨叶加速、受力更重：音高较悬停高三至四个半音，气流声更明显，仍不刺耳",
-   "verdict": "redo",
-   "words": "太闷。你知道无人机是什么声音吗 高频的 尖锐的 清晰的高转风扇噪音"
+   "sound": "同一架无人机加速：音高较悬停高三至四个半音，啸叫更尖，切风声更强",
+   "verdict": "unheard"
   },
   "robots/heavy-step": {
    "variants": 4,
@@ -2192,9 +2175,8 @@
    "seconds": 0.24,
    "level": 0.2,
    "when": "玩家的攻击造成暴击，与原有命中声同时播放，枪械与近战共用",
-   "sound": "短促而有分量的重击：起音干脆，低中频饱满，带一点紧实的断裂感，随即收住；叠在原有命中声之上仍可辨认。高频不刺耳，几乎无混响，连续数次播放不杂乱；不得似敲钟、电子提示音或枪声",
-   "verdict": "redo",
-   "words": "太闷。会不会有一点清脆比较好"
+   "sound": "沉重的一击，起音处有一层清脆的断裂声，干净利落；不似玻璃、敲钟或电子提示音",
+   "verdict": "unheard"
   },
   "vehicles/bicycle-fall": {
    "seconds": 0.93,
@@ -2244,6 +2226,72 @@
    "level": 0.15,
    "when": "玩家跨上摩托车并点火",
    "sound": "起动机转动，引擎点着后进入怠速；650 cc 并列双缸，现代街车，不得吵闹。结尾自然过渡到同一引擎的怠速",
+   "verdict": "unheard"
+  },
+  "robots/alert-charger": {
+   "seconds": 0.75,
+   "level": 0.2,
+   "when": "充电车发现玩家",
+   "sound": "电子警报声：充电设备故障报警，由慢到快、音高逐级上升的一串「滴、滴、滴滴滴」（约 1.0 升至 2.0 kHz）",
+   "verdict": "unheard"
+  },
+  "robots/alert-courier": {
+   "seconds": 0.54,
+   "level": 0.2,
+   "when": "配送车发现玩家",
+   "sound": "电子警报声：「滴、嘟」一高一低两声，圆润的提示音音色（约 1.2 与 0.9 kHz），像礼貌的配送车突然报警",
+   "verdict": "unheard"
+  },
+  "robots/alert-demolisher": {
+   "seconds": 0.76,
+   "level": 0.2,
+   "when": "拆除机发现玩家",
+   "sound": "电子警报声：工程机械倒车警报式的两声「哔、哔」（约 1.0 至 1.3 kHz），响亮、单调、间隔均匀",
+   "verdict": "unheard"
+  },
+  "robots/alert-hound": {
+   "seconds": 0.36,
+   "level": 0.2,
+   "when": "机器犬发现玩家",
+   "sound": "电子警报声：两声急促的「滴滴」，第二声较高，中高音（约 1.8 至 2.4 kHz），警觉、有攻击性",
+   "verdict": "unheard"
+  },
+  "robots/alert-patrol": {
+   "seconds": 0.58,
+   "level": 0.2,
+   "when": "巡逻机发现玩家",
+   "sound": "电子警报声：高低交替的四声「滴嘟滴嘟」，节奏整齐（约 1.5 与 1.1 kHz），由车载扬声器播出的质感",
+   "verdict": "unheard"
+  },
+  "robots/alert-riot": {
+   "seconds": 0.66,
+   "level": 0.2,
+   "when": "防暴机发现玩家",
+   "sound": "电子警报声：两声低沉、粗粝的蜂鸣「嘟——嘟——」（约 500 至 700 Hz，带谐波），威严、压迫",
+   "verdict": "unheard"
+  },
+  "robots/siren-stop": {
+   "variants": 2,
+   "seconds": 1.4,
+   "level": 0.2,
+   "when": "巡逻机首次鸣笛，命令玩家停下",
+   "sound": "美国警车截停车辆（pull over）时的短促警笛：一至两声由低急升的「呜噢、呜噢」（whoop），随即收住；音量足，由车载号角扬声器播出",
+   "verdict": "unheard"
+  },
+  "robots/siren-wail-loop": {
+   "seconds": 9.74,
+   "loop": true,
+   "level": 0.2,
+   "when": "巡逻机追捕中，距离较远时持续鸣响",
+   "sound": "美国警车追捕时的长音警笛（wail）：音高在约 650 至 1600 Hz 之间缓慢升降，每分钟约 12 次，即每 5 秒一个来回，10 秒恰为两个来回；首尾无缝，音量恒定",
+   "verdict": "unheard"
+  },
+  "robots/siren-yelp-loop": {
+   "seconds": 3.33,
+   "loop": true,
+   "level": 0.2,
+   "when": "巡逻机追捕中，逼近玩家时持续鸣响",
+   "sound": "同一警笛切换为急促模式（yelp）：音高在约 650 至 1600 Hz 之间快速起伏，每分钟 180 次，即每秒 3 个来回，4 秒恰为 12 个来回；首尾无缝，音量恒定，与 wail 出自同一扬声器",
    "verdict": "unheard"
   }
  },
