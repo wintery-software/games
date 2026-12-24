@@ -124,7 +124,7 @@ export default {
     staccato: `${nameOf('Staccato')} 2011 手枪`,
     vector: `${nameOf('KRISS')} Vector 冲锋枪`,
     sr25: `${nameOf('Knight’s Armament')} SR-25 精确射手步枪`,
-    m14: `${nameOf('Springfield Armory')} M14 精确射手步枪`,
+    m14: `${nameOf('Springfield Armory')} M14 EBR 精确射手步枪`,
     svd: `${nameOf('Dragunov')} SVD 精确射手步枪`,
     axmc: `${nameOf('Accuracy International')} AXMC 狙击枪`,
     m82: `${nameOf('Barrett')} M82 狙击枪`,

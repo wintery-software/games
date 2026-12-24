@@ -19,7 +19,7 @@ export const GUN_MOUNTS: Record<GunKind, Partial<Record<Mount, At>> & { sight: A
   huntingRifle: { sight: [0, 0.12, -0.031], muzzle: [0, 0.83, -0.0155] },
   t3x: { sight: [0, 0.11, -0.0385], muzzle: [0, 0.82, -0.016], magazine: [0, 0.11, 0.057] },
   shotgun: { sight: [0, 0.12, -0.0325], muzzle: [0, 0.77, -0.0145], laser: [0.0175, 0.537, 0.017] },
-  m14: { sight: [0, 0.12, -0.024], muzzle: [0, 0.772, -0.0135], magazine: [0, 0.115, 0.045] },
+  m14: { sight: [0, 0.15, -0.0515], muzzle: [0, 0.724, -0.0135], foregrip: [0, 0.4, 0.0455], laser: [0.033, 0.53, 0.015], magazine: [0, 0.137, 0.05], stock: [0, -0.106, 0.027] },
   // (Its rail is at its left side: a glass is brought over it from there.)
   svd: { sight: [0, 0.09, -0.047], muzzle: [0, 0.846, -0.0155], magazine: [0, 0.152, 0.008] },
   axmc: { sight: [0, 0.08, -0.059], muzzle: [0, 0.882, -0.018], foregrip: [0, 0.36, 0.0145], laser: [0.0325, 0.615, -0.018], magazine: [0, 0.125, 0.055], stock: [0, -0.112, -0.004] },
