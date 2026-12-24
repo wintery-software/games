@@ -36,10 +36,11 @@ const INWARD: Record<Side, [x: number, z: number]> = { north: [0, 1], east: [-1,
  * Something that stands in a room, over whole cells: from its north-west corner, `w` along x and `d` along z.
  * `faces`: the side of the room its front is toward. `isFlat`: walked over (a rug). `does`: what one near it may do with it: the
  * name of an act (roomActs.ts) and of its panel (components/WeatRoom.tsx); `name`: what the button and the panel call it, `place`: or the place whose door it is (say.ts `thingName`).
+ * `giver`: whoever is there, by what they are called, may be talked to: they give out errands and work (errands.ts, work.ts).
  * `isLow`: a shot, and a look, goes over it (sight.ts).
  * `parts`: what it is made of, where it is several pieces used as one (`wholeOf`); it stands where they do, not between them.
  */
-export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: Key; place?: string; does?: string; isFlat?: boolean; isLow?: boolean; parts?: readonly Fixture[] }
+export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: Key; place?: string; does?: string; giver?: Key; isFlat?: boolean; isLow?: boolean; parts?: readonly Fixture[] }
 
 /** `joins`: the zones to the north or west of it, and to the south or east; `signs`: what is over it, on its face to each. */
 export type Swing = Area & { id: string; joins: readonly [RoomZoneId, RoomZoneId]; signs?: readonly [string, string] }
@@ -139,7 +140,7 @@ export function wholeOf(id: string, name: Key, parts: readonly Fixture[]): Fixtu
 }
 /** The pieces a thing stands there as: itself, if it is one. */
 export const partsOf = (f: Fixture): readonly Fixture[] => f.parts ?? [f]
-const farFromThing = (f: Fixture, x: number, z: number) => Math.min(...partsOf(f).map((p) => farFrom(p, x, z)))
+const farFromParts = (f: Fixture, x: number, z: number) => Math.min(...partsOf(f).map((p) => farFrom(p, x, z)))
 /** Of its pieces, the one nearest to (x, z). */
 const nearestPart = (f: Fixture, x: number, z: number) => partsOf(f).reduce((a, b) => (farFrom(b, x, z) < farFrom(a, x, z) ? b : a))
 
@@ -193,7 +194,7 @@ export function isInReach(plan: RoomPlan, slot: number, at: { x: number; z: numb
   })
 }
 /** What opens a window (components/WeatRoom.tsx) and is used in it from a little farther off than it is opened: by so much (m). */
-const WINDOWED: readonly (string | undefined)[] = ['cupboard', 'fridge', 'dress', 'cook', 'forge', 'treat']
+const WINDOWED: readonly (string | undefined)[] = ['cupboard', 'fridge', 'dress', 'cook', 'forge', 'treat', 'talk']
 const STAY_M = 1.7
 /** Whether (x, z) is in the part of the room a thing is in: all of a room that has no parts. */
 function isInItsPart(plan: RoomPlan, slot: number, at: { x: number; z: number }, f: Fixture, slack: number) {
@@ -205,6 +206,11 @@ function isInItsPart(plan: RoomPlan, slot: number, at: { x: number; z: number },
 /** Whether a thing in a room is still used by who stands there, its window open: what a shop sells, all over the shop; else near it, and through no wall. The page shuts the window by it, and the server hears by it what is asked there. */
 export const isInUse = (plan: RoomPlan, slot: number, at: { x: number; z: number }, f: Fixture, slack = 0) =>
   f.does === 'shop' ? isInItsPart(plan, slot, at, f, slack) : isInReach(plan, slot, at, f, slack + (WINDOWED.includes(f.does) ? STAY_M : 0))
+/** How far a thing in a room is from who stands there (m). */
+export function farFromThing(f: Fixture, slot: number, at: { x: number; z: number }) {
+  const o = originOf(slot)
+  return farFromParts(f, at.x - o.x, at.z - o.z)
+}
 /** The way to face from (x, z) to look at a thing: at what of it is nearest. */
 export function facingTo(f: Fixture, slot: number, at: { x: number; z: number }) {
   const o = originOf(slot)
@@ -222,15 +228,15 @@ function turnedFrom(a: Area, x: number, z: number, facing: number) {
   const near = nearestOf(a, x, z)
   return Math.min(1, (least + angleTo(near.x, near.z)) / Math.PI)
 }
-/** The thing within reach there is something to do with; of several, the one who stands there faces (`facing`, where it is known), or the nearest. */
-export function fixtureNear(plan: RoomPlan, slot: number, at: { x: number; z: number; facing?: number }): Fixture | null {
+/** The thing within reach there is something to do with, but for those `isIdle` tells of; of several, the one who stands there faces (`facing`, where it is known), or the nearest. */
+export function fixtureNear(plan: RoomPlan, slot: number, at: { x: number; z: number; facing?: number }, isIdle?: (f: Fixture) => boolean): Fixture | null {
   const o = originOf(slot)
   const [x, z] = [at.x - o.x, at.z - o.z]
   let [best, least]: [Fixture | null, number] = [null, Infinity]
   for (const f of plan.fixtures) {
-    if (!f.does || !isInReach(plan, slot, at, f)) continue
+    if (!f.does || isIdle?.(f) || !isInReach(plan, slot, at, f)) continue
     const { facing } = at
-    const rank = farFromThing(f, x, z) - (isBefore(f, x, z) ? BEFORE : 0) + (facing === undefined ? 0 : UNFACED * Math.min(...partsOf(f).filter((p) => farFrom(p, x, z) < USE_R).map((p) => turnedFrom(p, x, z, facing))))
+    const rank = farFromParts(f, x, z) - (isBefore(f, x, z) ? BEFORE : 0) + (facing === undefined ? 0 : UNFACED * Math.min(...partsOf(f).filter((p) => farFrom(p, x, z) < USE_R).map((p) => turnedFrom(p, x, z, facing))))
     if (rank < least) [best, least] = [f, rank]
   }
   return best

@@ -36,7 +36,7 @@ const inRoom = (all: FromWorld[]) => all.filter((m) => m.t === 'room')
 
 describe('all put in at once', () => {
   test('is off with nothing of its kind in the pack', () => {
-    const offs = (does: string, pack: Pack) => doingsOf(ROOMS.home.fixtures.find((f) => f.does === does)!, ROOMS.home, pack).map((d) => !!d.isOff)
+    const offs = (does: string, pack: Pack) => doingsOf(ROOMS.home.fixtures.find((f) => f.does === does)!, ROOMS.home, { pack, coins: 0, isLoaded: false }).map((d) => !!d.isOff)
     for (const does of ['fridge', 'cupboard']) {
       expect(offs(does, [null, newStack('knife', 0)])).toEqual([false, true])
       expect(offs(does, [null, newStack('eggs', 0)])).toEqual([false, false])

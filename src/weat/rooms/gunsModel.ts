@@ -68,7 +68,7 @@ const GUNS: Record<string, Make> = {
     for (let i = 0; i < 6; i++) if (b.rnd() < 0.7) box(b, 0.16, 0.05, 0.01, b.pick([PAPER, LIME, '#d9587a']), -w / 2 + 0.3 + i * 0.46, 1.13, d * 0.135)
     // Their muzzles rest in a green rail.
     box(b, w, 0.05, 0.28, FELT, 0, 2.2, back + 0.17)
-    if (of === 'gun') row(b, w - 0.15, 0.185, 0.93, (x) => b.in(x, 1.62, back + 0.3, b.span(-0.25, 0.25), () => SIMPLE_GUNS[b.pick(['shotgun', 'shotgun', 'huntingRifle', 'rimfireRifle', 't3x', 'ar15', 'ak47', 'ddm4', 'mcx', 'sr25', 'm14', 'svd', 'vector'] as const)](b), 1.08))
+    if (of === 'gun') row(b, w - 0.15, 0.185, 0.93, (x) => b.in(x, 1.62, back + 0.3, b.span(-0.25, 0.25), () => SIMPLE_GUNS[b.pick(['shotgun', 'shotgun', 'huntingRifle', 'rimfireRifle', 't3x', 'ar15', 'ak47', 'ddm4', 'mcx', 'sr25', 'm14', 'svd', 'vector', 'garand', 'mosin', 'kar98k', 'sks'] as const)](b), 1.08))
     // (Clubs, axes and long blades, head up.)
     else row(b, w - 0.3, 0.26, 0.9, (x) => {
       const [c, head, isBlade] = b.pick([[WOOD, STEEL, false], [YELLOW, '#c2352b', false], [BLACK, STEEL, true], [WOOD, WOOD, false], [WOOD_DARK, STEEL, true]] as const)
