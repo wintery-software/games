@@ -72,7 +72,7 @@ export type Place = {
   id: string
   /** The room: one of ROOMS (rooms/all.ts); none behind the doors of a place that is shut. */
   room: string | null
-  /** What it is called everywhere, on the map, at its door and in its panels: the real shop's own name, as on its sign. */
+  /** What it is called everywhere, on the map, on its sign, at its door and in its panels: a business by its name in brands.ts, a public place by its own. */
   name: string
   area?: string
   /** A name anyone knows, a chain's: it is on the player's map. (What is of use in the game always is: landmarks.ts.) */
