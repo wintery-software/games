@@ -15,7 +15,7 @@ import { SHOT } from './guns'
 import { numbers } from './numbers'
 import { canRun, type Stamina, STAMINA_MAX } from './stamina'
 
-export type Self = { pack: Pack; /** All that is carried (kg), where the whole pack is not told: a mate's (net.ts). */ kg?: number; health: number; worn: Worn; effects: Effects; /** How strong some of the effects are. */ powers?: Powers; points?: Points }
+export type Self = { pack: Pack; /** All that is carried (kg), where the whole pack is not told: a mate's (net.ts). */ kg?: number; /** The dev panel's: none of it weighs on them. */ hasEndlessLoad?: boolean; health: number; worn: Worn; effects: Effects; /** How strong some of the effects are. */ powers?: Powers; points?: Points }
 type Under = Pick<Self, 'effects' | 'powers'>
 /** One thing a number is made of, and what it does to it: kilograms, or a share more or less. */
 export type Part = readonly [name: Key, by: number]
@@ -56,14 +56,17 @@ const powerPart = (self: Under, k: EffectKind, sign = 1): Part[] => (powerOf(sel
 
 /** So much is carried (kg). */
 export const loadOf = ({ pack, kg }: Pick<Self, 'pack' | 'kg'>) => kg ?? kgOf(pack)
+type Laden = Pick<Self, 'pack' | 'kg' | 'hasEndlessLoad'>
+/** So much of it weighs on them (kg). */
+const burdenOf = (self: Laden) => (self.hasEndlessLoad ? 0 : loadOf(self))
 type Eased = Under & Pick<Self, 'worn' | 'points'>
 const easeOf = (self: Eased) => carryOf(self.worn) + gainOf(self.points, 'load') + powerOf(self, 'hearty')
 /** So much is carried with ease (kg): the more of it is, the slower one goes. */
 export const loadMost = (self: Eased): Stat => ({ value: LOAD.lightKg + easeOf(self), parts: [...pointsOn(self.points, 'load'), ...partsOf(self.worn, 'carryKg'), ...powerPart(self, 'hearty')] })
 /** How far what one carries is past what goes with ease: 0, not at all (to the 0.1 kg it is told in); 1, so far that it is `LOAD.heavyTimes` as much: under that, the quickest robots are as fast as one runs. */
-export const overload = (self: Eased & Pick<Self, 'pack' | 'kg'>) => {
+export const overload = (self: Eased & Laden) => {
   const most = loadMost(self).value
-  const over = +loadOf(self).toFixed(1) - most
+  const over = +burdenOf(self).toFixed(1) - most
   return over < 0.05 ? 0 : Math.min(1, over / (most * (LOAD.heavyTimes - 1)))
 }
 
@@ -77,8 +80,8 @@ const STEP = numbers('step', { bodyKg: [20, 200] })
 /** (So little that it would be told as nothing is not told.) */
 const partOf = (name: Key, times: number): Part[] => (Math.abs(times - 1) < 0.0005 ? [] : [[name, times - 1]])
 /** How many times as fast as of oneself one goes; `stamina`: so much of it is left; `now`: what else slows one for the moment, by what one does and where one is. Numbed, one feels no wounds. */
-export function pace(self: Eased & Pick<Self, 'pack' | 'kg' | 'health'>, stamina = STAMINA_MAX, now: readonly Part[] = []): Stat {
-  const laden = 1 / (1 + LOAD.slows * (loadOf(self) / loadMost(self).value) ** LOAD.power)
+export function pace(self: Eased & Laden & Pick<Self, 'health'>, stamina = STAMINA_MAX, now: readonly Part[] = []): Stat {
+  const laden = 1 / (1 + LOAD.slows * (burdenOf(self) / loadMost(self).value) ** LOAD.power)
   const hurt = isNumb(self.effects) ? 1 : 1 - HURT.slows * lack(self.health, healthMost(self).value)
   const weary = 1 - HURT.wearySlows * lack(stamina, STAMINA_MAX)
   const slowed = EFFECT_KINDS.flatMap((k): Part[] => (k in self.effects && effectOf(k).pace ? [[`weat.effect.${k}`, effectOf(k).pace! - 1]] : [])).concat(now)
@@ -112,9 +115,9 @@ export function healing(self: Mending, here = 0): Stat {
 export const might = (self: Under): Stat => ({ value: 1 + powerOf(self, 'strong'), parts: powerPart(self, 'strong') })
 export const effort = (self: Under): Stat => ({ value: 1 - powerOf(self, 'tireless'), parts: powerPart(self, 'tireless', -1) })
 /** The same of a step, which takes the more the more one carries. */
-export function stepEffort(self: Under & Pick<Self, 'pack' | 'kg'>): Stat {
+export function stepEffort(self: Under & Laden): Stat {
   const { value, parts } = effort(self)
-  const laden = 1 + loadOf(self) / STEP.bodyKg
+  const laden = 1 + burdenOf(self) / STEP.bodyKg
   return { value: value * laden, parts: [...partOf('weat.fact.load', laden), ...parts] }
 }
 /** How many times as fast as of itself stamina comes back; `here`: in the room one is in. */
