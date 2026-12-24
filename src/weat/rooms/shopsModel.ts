@@ -2,7 +2,9 @@
 // own; and here, what the army gives out in its tent.
 
 import { type Clothing, CLOTHES, type ClothingKind } from '../clothes'
+import { drawEyes } from '../figure'
 import { CLOTHES_MODELS } from '../groceryModel'
+import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
 import { GUNS_LOOK } from './gunsModel'
 import { box, CARTON, CLOTH, light, looksOf, type Make, OLIVE, OLIVE_DARK, PAPER, row, STEEL, STEEL_DARK, stock, WOOD, WOOD_DARK } from './shopParts'
@@ -11,6 +13,18 @@ import { STATION_LOOK } from './stationModel'
 /** Of a place, some of the clothes there are. */
 const clothesOf = (...places: Clothing['place'][]) => (Object.keys(CLOTHES) as ClothingKind[]).filter((k) => places.includes(CLOTHES[k].place))
 const [TOPS, TROUSERS, SHOES, HATS] = [clothesOf('body'), clothesOf('legs'), clothesOf('feet'), clothesOf('head')]
+/** Whoever gives out what the army has. `head`: as the clerk's (stationModel.ts). */
+export const soldier = (b: Builder, head = b, isShut = false) => {
+  for (const x of [-0.08, 0.08]) box(b, 0.14, 0.88, 0.16, OLIVE_DARK, x, 0, 0)
+  box(b, 0.36, 0.6, 0.22, OLIVE, 0, 0.8, 0)
+  box(b, 0.38, 0.42, 0.26, '#4a5136', 0, 0.94, 0)
+  for (const s of [-1, 1]) (b.beam([s * 0.22, 1.36, 0], [s * 0.2, 1, 0.16], 0.1, OLIVE), box(b, 0.08, 0.08, 0.1, '#c98f68', s * 0.2, 0.94, 0.2))
+  box(b, 0.11, 0.07, 0.11, '#c98f68', 0, 1.4, 0)
+  box(head, 0.17, 0.2, 0.18, '#d09a74', 0, 1.46, 0.01)
+  box(head, 0.24, 0.1, 0.26, OLIVE_DARK, 0, 1.62, 0)
+  box(head, 0.26, 0.04, 0.3, OLIVE_DARK, 0, 1.6, 0.02)
+  drawEyes(head, isShut, 1.545)
+}
 const RELIEF: Record<string, Make> = {
   // (Field shelves, their goods in rows on them, and what is still packed below.)
   stores: (b, w, d, of) => {
@@ -32,16 +46,7 @@ const RELIEF: Record<string, Make> = {
     for (let i = 0; i < 3; i++) b.box(0.32, 0.09, 0.26, b.pick(CLOTH), 1.3, 0.83 + i * 0.09, 0.1)
     b.tube(STEEL, 0.75, 0.93, 0.1, 0.09, 0.2)
     light(b, 0.1, 0.1, 0.1, '#fff0cc', 0.75, 0.88, 0.1, 1.4)
-    b.in(0.1, 0, -d / 2 + 0.14, 0, () => {
-      for (const x of [-0.08, 0.08]) box(b, 0.14, 0.88, 0.16, OLIVE_DARK, x, 0, 0)
-      box(b, 0.36, 0.6, 0.22, OLIVE, 0, 0.8, 0)
-      box(b, 0.38, 0.42, 0.26, '#4a5136', 0, 0.94, 0)
-      for (const s of [-1, 1]) (b.beam([s * 0.22, 1.36, 0], [s * 0.2, 1, 0.16], 0.1, OLIVE), box(b, 0.08, 0.08, 0.1, '#c98f68', s * 0.2, 0.94, 0.2))
-      box(b, 0.11, 0.07, 0.11, '#c98f68', 0, 1.4, 0)
-      box(b, 0.17, 0.2, 0.18, '#d09a74', 0, 1.46, 0.01)
-      box(b, 0.24, 0.1, 0.26, OLIVE_DARK, 0, 1.62, 0)
-      box(b, 0.26, 0.04, 0.3, OLIVE_DARK, 0, 1.6, 0.02)
-    })
+    b.in(0.1, 0, -d / 2 + 0.14, 0, () => soldier(b))
   },
   // (What hangs on it is seen from its side: sleeve to sleeve.)
   rail: (b, w, d) => {

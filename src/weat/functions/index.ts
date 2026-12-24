@@ -15,5 +15,5 @@ export const GROUP_NAMES: Record<GroupId, string> = { body: '移动与体力', p
 const byId = new Map(FUNCTIONS.map((f) => [f.id, f]))
 export const functionOf = (id: string | null) => (id === null ? undefined : byId.get(id))
 
-/** Every number as it is in the code. */
+/** Every number as it is by default (numbers.json). */
 export const NUMBER_DEFAULTS: NumberEdits = Object.fromEntries(functionIds().map((id) => [id, Object.fromEntries(numberKeys(id).map((key) => [key, firstOf(id, key)]))]))

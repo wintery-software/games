@@ -25,9 +25,9 @@ const PART_CHUNKS = PART_SIZE / CHUNK
 export const PART_SQUARES = PART_CHUNKS ** 2
 export const SQUARES = LAND_PARTS.length * PART_SQUARES
 /** From here on, past the land's east edge, lie the rooms behind its doors (rooms.ts); between them and it there is nothing. */
-export const ROOMS_X = PART_SIZE + 128
-/** So far east they may go: there is land again beyond. */
-const ROOMS_TO = 4480
+export const ROOMS_X = 5760
+/** So far east they may go. */
+const ROOMS_TO = ROOMS_X + 3328
 /** And so far they go from north to south, from 0. */
 export const ROOMS_D = PART_SIZE
 /** The cells in one square. */

@@ -3,16 +3,17 @@
 // server go by the same; what the points do to one's numbers is put together with all else in stats.ts.
 
 import { feeOf } from './economy'
-import { numbers, numbersAt } from './numbers'
+import { numbers, numbersAt, presetOf } from './numbers'
 
 /** What each point does: `melee`, to a blow's harm; `load`, kilograms carried with ease; `pace` and `swing`, to how fast one goes and strikes; `health`, to the most there is of it; `rest`, to how fast stamina comes back; `stray` and `reload`, less of a gun's, or of whatever else shoots; `craft`, to how often what one does at the workbench succeeds. */
 export type Gains = Partial<Record<'melee' | 'load' | 'pace' | 'swing' | 'health' | 'rest' | 'stray' | 'reload' | 'craft', number>>
+const PRESET = presetOf('attributes')
 export const ATTRIBUTES = {
-  strength: { each: { melee: 0.02, load: 1 } },
-  agility: { each: { pace: 0.005, swing: 0.01 } },
-  physique: { each: { health: 3, rest: 0.04 } },
-  marksmanship: { each: { stray: -0.03, reload: -0.02 } },
-  craft: { each: { craft: 0.02 } },
+  strength: { each: { melee: PRESET.melee, load: PRESET.load } },
+  agility: { each: { pace: PRESET.pace, swing: PRESET.swing } },
+  physique: { each: { health: PRESET.health, rest: PRESET.rest } },
+  marksmanship: { each: { stray: PRESET.stray, reload: PRESET.reload } },
+  craft: { each: { craft: PRESET.craft } },
 } satisfies Record<string, { each: Gains }>
 {
   const { strength, agility, physique, marksmanship, craft } = ATTRIBUTES
@@ -38,7 +39,7 @@ export type Points = Partial<Record<AttributeKind, number>>
 export const POINTS_MAX = 10
 export const LEVEL_MAX = 20
 /** From the first level to the second, and so much more for each after: about a trip out for each, at a robot or so a minute. */
-const LEVELS = numbers('levels', { first: 200, more: 25 }, { first: [1, 5000, 'whole'], more: [0, 1000, 'whole'] })
+const LEVELS = numbers('levels', { first: [1, 5000, 'whole'], more: [0, 1000, 'whole'] })
 const xpFor = (level: number) => LEVELS.first + LEVELS.more * (level - 1)
 /** All the experience a level begins at. */
 export function xpAt(level: number) {

@@ -85,7 +85,7 @@ const R = 0.24
 const COME_R = [46, 72] as const
 const GO_R = 100
 /** So many round one in their first minute, and once they have lived so long (s); so many times as many by night; and the most there are. */
-const ROUND = numbers('round', { first: 5, full: 13, fullS: 420, night: 1.6 }, { first: [0, 60], full: [0, 60], fullS: [1, 7200], night: [0, 5] })
+const ROUND = numbers('round', { first: [0, 60], full: [0, 60], fullS: [1, 7200], night: [0, 5] })
 export const ROBOTS_MAX = 120
 /** Those within so far of someone are round them (m). One more comes so often (s). */
 const ROUND_R = 78
@@ -120,7 +120,7 @@ const CLIMB_S = 0.4
 const FALL_V = 7
 /** Struck from behind, unaware, it takes so many times the harm. */
 /** (`sweep`: a swing through several does each after the first so many times what it did the one before; the one it is meant for, ahead, comes first: one to the side counts as `ASIDE_FAR` farther, m for each radian.) */
-export const BLOWS = numbers('blows', { sneak: 2, sweep: 0.85 }, { sneak: [1, 20], sweep: [0, 1] })
+export const BLOWS = numbers('blows', { sneak: [1, 20], sweep: [0, 1] })
 export const sweepAt = (i: number) => BLOWS.sweep ** i
 const ASIDE_FAR = 0.6
 const PUSH_FADE = 7

@@ -1,0 +1,5 @@
+{
+  "rules": [{ "id": "first", "name": "", "isOn": true, "join": "add", "kind": "random", "low": -10, "high": 10, "hours": 6, "seed": 77 }],
+  "low": -50,
+  "high": 50
+}
