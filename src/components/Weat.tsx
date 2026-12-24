@@ -81,7 +81,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
-import { BAR, GROUND, LABEL } from '@/weat/style'
+import { BAR, CONTROL, FIGURE, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import type { Fixture } from '@/weat/rooms'
 import { shadowsOf } from '@/weat/stage'
@@ -120,6 +120,9 @@ const NAME_MS = 1600
 const ASK_MOST_MS = 20_000
 const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,color-mix(in_oklab,var(--struck)_75%,transparent)_100%)]'
 const ROUND = 'w-12 !px-0'
+/** Held sideways, what lies between the stick (12 px beside the column, 136 px wide) and the menu (192 px, beside the pad's buttons), 8 px clear of both. */
+const BETWEEN =
+  'bottom-[max(8px,env(safe-area-inset-bottom))] left-[calc(var(--side)+156px)] right-[calc(max(12px,env(safe-area-inset-right))+336px)] max-[720px]:right-[calc(max(12px,env(safe-area-inset-right))+320px)]'
 /** The nine (432 px) in the middle, and at each side as much as the menu takes (192 px), with the gaps. */
 const TIGHT = '(max-width: 855.98px)'
 const WAY: Record<Way, [number, number]> = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }
@@ -475,7 +478,7 @@ function Game() {
     if (!DEV_PANEL_ENABLED) return
     const { style } = document.documentElement
     style.setProperty('--dev-fps-column-top', `calc(var(--bar) + ${Math.max(60, 14 + 44 * plates + (isLed ? 96 : 0))}px)`)
-    if (sideways) style.setProperty('--dev-fps-line-top', 'calc(100dvh - 92px - env(safe-area-inset-bottom))')
+    if (sideways) style.setProperty('--dev-fps-line-top', 'calc(100dvh - 122px - env(safe-area-inset-bottom))')
     return () => ['--dev-fps-column-top', '--dev-fps-line-top'].forEach((name) => style.removeProperty(name))
   }, [plates, isLed, sideways])
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} onRefused={() => setIsRefused(true)} /> }), [play])
@@ -593,7 +596,32 @@ function Game() {
     const props = { own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf, onTake: (i: number) => (i === at ? play?.pressHand() : setAt(i)) }
     return isColumn ? <HandBar {...props} /> : <PackBar {...props} className={className} tipSide="top" />
   }
-  /** The meters and what is in hand, at the foot; held sideways, one under the other in a column, only what is in hand at once. */
+  const healthDetails = <Details name={t('weat.fact.health')} value={`${shown.own.health} / ${healthMost(shown.own).value}`} facts={healthFacts(shown.own.effects)} />
+  /** Health and stamina: each on its own plate, or, `isBare`, both on one. */
+  const vitals = (isBare = false) => (
+    <>
+      <Meter label={t('weat.fact.health')} icon={FavouriteIcon} iconRef={heart} className="text-destructive" share={shown.own.health / healthMost(shown.own).value} details={healthDetails} isBare={isBare}>
+        <div className={cn(FILL, 'bg-health-lost transition-[width] delay-300 duration-500 ease-out')} />
+        <div className={cn(FILL, 'bg-danger transition-[width] duration-150 ease-out')} />
+      </Meter>
+      <Meter label={t('weat.fact.stamina')} icon={FlashIcon} barRef={stamina} className="text-stamina-icon" details={<StaminaDetails now={staminaNow} />} isBare={isBare}>
+        <div className={cn(FILL, 'bg-stamina group-data-tired:bg-stamina/45')} />
+        <div className={WORN} />
+      </Meter>
+    </>
+  )
+  const carMeters = (className?: string) =>
+    shown.drives && (
+      <div className={cn('flex gap-1.5', className)}>
+        <Meter label={t('weat.hud.meters.car')} title={t('weat.hud.meters.car')} share={shown.drives.health} details={<Details name={t('weat.hud.meters.car')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.health)]]} />}>
+          <div className={cn(FILL, 'bg-vehicle transition-[width] duration-150 ease-out')} />
+        </Meter>
+        <Meter label={t('weat.hud.meters.fuel')} title={t('weat.hud.meters.fuel')} share={shown.drives.fuel} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
+          <div className={cn(FILL, 'bg-fuel transition-[width] duration-500 ease-out')} />
+        </Meter>
+      </div>
+    )
+  /** What is in hand, and, but for a phone held sideways (`isColumn`: its column holds only that), the meters over it. */
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-26')}>
@@ -602,28 +630,22 @@ function Game() {
           {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
           {handName}
         </span>
-        <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
-          <Meter label={t('weat.fact.health')} icon={FavouriteIcon} iconRef={heart} className="text-destructive" share={shown.own.health / healthMost(shown.own).value} tipSide={isColumn ? 'left' : 'top'} details={<Details name={t('weat.fact.health')} value={`${shown.own.health} / ${healthMost(shown.own).value}`} facts={healthFacts(shown.own.effects)} />}>
-            <div className={cn(FILL, 'bg-health-lost transition-[width] delay-300 duration-500 ease-out')} />
-            <div className={cn(FILL, 'bg-danger transition-[width] duration-150 ease-out')} />
-          </Meter>
-          <Meter label={t('weat.fact.stamina')} icon={FlashIcon} barRef={stamina} className="text-stamina-icon" tipSide={isColumn ? 'left' : 'top'} details={<StaminaDetails now={staminaNow} />}>
-            <div className={cn(FILL, 'bg-stamina group-data-tired:bg-stamina/45')} />
-            <div className={WORN} />
-          </Meter>
-          {!isColumn && coins()}
-        </div>
-        {!RULES.isBuildable && <Experience xp={shown.own.xp} tipSide={isColumn ? 'left' : 'top'} />}
-        {isColumn && coins()}
-        {shown.drives && (
-          <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
-            <Meter label={t('weat.hud.meters.car')} share={shown.drives.health} tipSide={isColumn ? 'left' : 'top'} details={<Details name={t('weat.hud.meters.car')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.health)]]} />}>
-              <div className={cn(FILL, 'bg-vehicle transition-[width] duration-150 ease-out')} />
-            </Meter>
-            <Meter label={t('weat.hud.meters.fuel')} share={shown.drives.fuel} tipSide={isColumn ? 'left' : 'top'} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
-              <div className={cn(FILL, 'bg-fuel transition-[width] duration-500 ease-out')} />
-            </Meter>
-          </div>
+        {!isColumn && (
+          <>
+            <div className="flex gap-1.5">
+              {!RULES.isBuildable && (
+                <Tip side="top" content={<ExperienceDetails xp={shown.own.xp} />}>
+                  <div className={cn(LABEL, 'relative flex min-w-6.5 items-center justify-center px-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5')}>
+                    <Level xp={shown.own.xp} />
+                  </div>
+                </Tip>
+              )}
+              {vitals()}
+              {coins()}
+            </div>
+            {!RULES.isBuildable && <Experience xp={shown.own.xp} />}
+            {carMeters()}
+          </>
         )}
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} />
@@ -692,7 +714,7 @@ function Game() {
           </div>
         ),
         sideways: (
-          <div className="!pointer-events-none flex items-end gap-8 *:pointer-events-auto">
+          <div className="!pointer-events-none flex items-end gap-8 *:pointer-events-auto max-[720px]:gap-4">
             {menu}
             {/* (Two side by side, as wide as what is over them, a third over the first; the menu well clear of them.) */}
             {pad.bottomRight && <div className="w-26 [&>div]:flex-row-reverse [&>div]:flex-wrap-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>}
@@ -769,6 +791,32 @@ function Game() {
         </div>
       )}
 
+      {/* The player's own, held sideways: at the foot, between the stick and the menu; one tip for all of a panel no higher than the menu. */}
+      {sideways && shown.isReady && (
+        <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed z-10 mx-auto flex max-w-80 flex-col gap-1.5 *:pointer-events-auto', BETWEEN)}>
+          {carMeters('flex-wrap *:min-w-24')}
+          <div className="flex self-start">{coins()}</div>
+          <Tip
+            side="top"
+            content={
+              <div className="flex flex-col gap-2">
+                {healthDetails}
+                <StaminaDetails now={staminaNow} />
+                {!RULES.isBuildable && <ExperienceDetails xp={shown.own.xp} />}
+              </div>
+            }
+          >
+            <div className={cn('flex h-12 flex-col justify-center gap-1 px-2.5', CONTROL, GROUND)}>
+              <div className="flex items-center gap-2">
+                {!RULES.isBuildable && <Level xp={shown.own.xp} className={FIGURE} />}
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">{vitals(true)}</div>
+              </div>
+              {!RULES.isBuildable && <Experience xp={shown.own.xp} isBare />}
+            </div>
+          </Tip>
+        </div>
+      )}
+
       {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
@@ -822,7 +870,7 @@ function Game() {
             'left-[max(12px,env(safe-area-inset-left))] landscape-phone:left-[calc(var(--side)+8px)]',
             chat.isOpen && isTouched
               ? 'top-[calc(var(--bar)+8px)] w-[min(480px,calc(100vw-24px))] landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:w-[min(520px,calc(100vw-var(--side)-var(--end)-16px))]'
-              : cn('bottom-[calc(var(--foot)+8px)] w-[min(320px,calc(100vw-24px))]', sideways && (pad.isShown ? 'bottom-[164px] w-80' : 'bottom-3 w-80'), !pad.isShown && !sideways && (chat.isOpen ? 'min-[1320px]:bottom-5' : 'min-[1320px]:bottom-[76px]')),
+              : cn('bottom-[calc(var(--foot)+8px)] w-[min(320px,calc(100vw-24px))]', sideways && (pad.isShown ? 'bottom-[164px] w-80' : 'bottom-24 w-80'), !pad.isShown && !sideways && (chat.isOpen ? 'min-[1320px]:bottom-5' : 'min-[1320px]:bottom-[76px]')),
           )}
         />
       )}
@@ -924,34 +972,55 @@ const FILL = 'absolute inset-y-0 left-0 w-(--left)'
 const WORN =
   'absolute inset-y-0 right-0 w-(--worn,0%) bg-secondary bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--stamina)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
-/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon`: what tells which it is, else `title`, or its name, does. One that changes with every picture is written to by `barRef`. `details`: its tip. */
-function Meter({ label, title = label, icon, iconRef, barRef, className, share = 1, details, tipSide, children }: { label: string; title?: ReactNode; icon?: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className?: string; share?: number; details: ReactNode; tipSide: 'top' | 'left'; children: ReactNode }) {
+/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon` or `title`: what tells which it is. One that changes with every picture is written to by `barRef`. `details`: its tip. `isBare`: on a panel that has the ground and the tip for it. */
+function Meter({ label, title, icon, iconRef, barRef, barClassName, className, share = 1, details, isBare, children }: { label: string; title?: ReactNode; icon?: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; barClassName?: string; className?: string; share?: number; details: ReactNode; isBare?: boolean; children: ReactNode }) {
   const percent = Math.max(0, Math.min(1, share)) * 100
-  return (
-    <Tip side={tipSide} content={details}>
-      {/* (Taller to a finger than it looks.) */}
-      <div className={cn('relative flex flex-1 items-center gap-1.5 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND, className)}>
+  const meter = (
+    // (Taller to a finger than it looks.)
+    <div className={cn('relative flex items-center gap-1.5', !isBare && ['flex-1 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND], className)}>
+      {(icon || title) && (
         <span ref={iconRef} className="text-[13px] leading-[14px] font-medium whitespace-nowrap tabular-nums">
           {icon ? <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" /> : title}
         </span>
-        <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className={cn(BAR, 'group relative h-2 flex-1')} style={{ '--left': `${percent}%` } as CSSProperties}>
-          {children}
-        </div>
+      )}
+      <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className={cn(BAR, 'group relative h-2 flex-1', barClassName)} style={{ '--left': `${percent}%` } as CSSProperties}>
+        {children}
       </div>
-    </Tip>
+    </div>
+  )
+  return isBare ? meter : <Tip side="top" content={details}>{meter}</Tip>
+}
+
+/** The player's level: the number alone, before their health (the user's choice, 2026-12-23: as in Dota, with no word). */
+const Level = ({ xp, className }: { xp: number; className?: string }) => {
+  const { level } = levelOf(xp)
+  return (
+    <span role="img" aria-label={`${t('weat.fact.level')} ${level}`} className={className}>
+      {level}
+    </span>
   )
 }
 
-/** The player's level, and how far they are to the next: at the last there is none, and it is full. */
-function Experience({ xp, tipSide }: { xp: number; tipSide: 'top' | 'left' }) {
+const QUARTERS = [1, 2, 3, 4]
+/** How far the player is to the next level: at the last there is none, and it is full. */
+function Experience({ xp, isBare }: { xp: number; isBare?: boolean }) {
   const { level, into, need } = levelOf(xp)
-  const title = <span className="text-muted-foreground">{t.rich('weat.player.levelNow', { n: level })}</span>
   return (
-    <Meter label={t('weat.player.xp')} title={title} share={need ? into / need : 1} tipSide={tipSide} details={<Details name={t('weat.player.xp')} value={need ? `${into} / ${need}` : t('weat.player.levelMost')} />}>
+    <Meter label={t('weat.player.xp')} share={need ? into / need : 1} details={<ExperienceDetails xp={xp} />} isBare={isBare} barClassName={isBare ? 'h-1.5' : undefined}>
       {/* (A new level begins empty.) */}
       <div key={level} className={cn(FILL, 'bg-experience transition-[width] duration-500 ease-out starting:w-0')} />
+      {/* In quarters, to be read at a glance (the user's choice, 2026-12-23). */}
+      <div aria-hidden className="absolute inset-0 grid grid-cols-4 divide-x-2 divide-popover">
+        {QUARTERS.map((q) => (
+          <span key={q} />
+        ))}
+      </div>
     </Meter>
   )
+}
+function ExperienceDetails({ xp }: { xp: number }) {
+  const { into, need } = levelOf(xp)
+  return <Details name={t('weat.player.xp')} value={need ? `${into} / ${need}` : t('weat.player.levelMost')} />
 }
 
 const percentOf = (share: number) => `${Math.ceil(share * 100)}%`
