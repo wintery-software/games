@@ -9,7 +9,7 @@ import { numberKeys } from '../numbers'
 import type { Quality } from '../quality'
 import { RECIPES } from '../recipes'
 import { dropsOf, ROBOT_KINDS, robotOf } from '../robots'
-import { type Armed, statOf, WEAPON_AFFIX_IDS, type WeaponAffixId, partOf, withParts } from '../weaponAffixes'
+import { type Armed, type StatId, statOf, WEAPON_AFFIX_IDS, type WeaponAffixId, partOf, withParts } from '../weaponAffixes'
 import { ZONES, type ZoneId, zoneOf } from '../zones'
 import { type Fact, type GameFunction, HEALTH, type Param, share, type Told } from './kinds'
 import { affixWord, effectWord, gearWord, pickOf, QUALITY_WORDS, robotWord, statWord } from './words'
@@ -101,6 +101,7 @@ const RECIPES_SHOWN: readonly GameFunction[] = RECIPES.map((r) => ({
 
 /** How one of these is told: of what is so many in all, in ones; all else as a share. */
 const toldOfStat = (stat: string): Told => (statOf(stat as 'damage').is === 'count' ? {} : share)
+const STAT_UNITS: Partial<Record<StatId, string>> = { kg: '千克', reach: '米', spread: '度', recoil: '焦耳', reload: '秒', heard: '米' }
 function part(id: WeaponAffixId): GameFunction {
   const { effects, fits } = partOf(id)
   const stats = effects.map(([stat]) => stat)
@@ -120,8 +121,8 @@ function part(id: WeaponAffixId): GameFunction {
           const bare = gearOf(on[weapon]) as Armed
           const now = withParts(bare, [affixAt(id, q as Quality)])
           return stats.flatMap((s) => {
-            const { is: how, of, unit } = statOf(s)
-            const told = how === 'chance' ? share : unit ? { unit: '度' } : {}
+            const { is: how, of } = statOf(s)
+            const told = how === 'chance' ? share : { unit: STAT_UNITS[s] }
             const text = (g: Armed) => (Number.isFinite(of(g)) ? of(g) : null)
             return [{ name: `${statWord(s, is)}：原数值`, ...told, value: text(bare), none: '不会损坏' }, { name: `${statWord(s, is)}：安装后`, ...told, value: text(now), none: '不会损坏' }]
           })
