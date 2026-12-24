@@ -164,14 +164,15 @@ def fetch_air(folder, s, around, year=None, name='air'):
         print(item['id'], f'{bare.mean():.1%} bare before, {(~out.any(0)).mean():.1%} after')
     np.save(f'{folder}/{name}.npy', out.transpose(2, 1, 0))
 
-def measured(folder, areas):
-    """The lidar's points, each at its height on the land (y); a building's roof all from the same y = 0, that of its middle, so that a level one stays level."""
+# So many of the lidar's points are taken at a time: a part has some 35 million.
+STRETCH = 1 << 21
+
+def measured(folder, areas, only=None):
+    """The lidar's points (those of the class `only`), a stretch of them at a time, each at its height on the land (y); a building's roof all from the same y = 0, that of its middle, so that a level one stays level."""
     from PIL import Image, ImageDraw
-    X, Z, H, C = np.load(f'{folder}/lidar.npy', mmap_mode='r')
-    q = (X >= 0) & (X < SIZE) & (Z >= 0) & (Z < SIZE)
-    X, Z, H, C = X[q], Z[q], H[q], C[q]
-    sea = sea_at(X, Z)
-    if np.ptp(sea) > 0:
+    points = np.load(f'{folder}/lidar.npy', mmap_mode='r')
+    own = None
+    if np.ptp(sea_at(*np.mgrid[0:SIZE + 1:16, 0:SIZE + 1:16])) > 0:
         im = Image.new('F', (SIZE * AIR, SIZE * AIR), float('nan'))
         d = ImageDraw.Draw(im)
         for t, g, _ in areas:
@@ -179,17 +180,23 @@ def measured(folder, areas):
             at = float(sea_at(g.centroid.x, g.centroid.y))
             for p in getattr(g, 'geoms', [g]):
                 if p.geom_type == 'Polygon': d.polygon([(x * AIR, z * AIR) for x, z in p.buffer(1).exterior.coords], fill=at)
-        roof = C == 6
-        own = np.asarray(im)[(Z[roof] * AIR).astype(int), (X[roof] * AIR).astype(int)]
-        sea[roof] = np.where(np.isnan(own), sea[roof], own)
-    return X, Z, risen(H - sea).astype(np.float32), C
+        own = np.asarray(im)
+    for n in range(0, points.shape[1], STRETCH):
+        X, Z, H, C = np.array(points[:, n:n + STRETCH])
+        q = (X >= 0) & (X < SIZE) & (Z >= 0) & (Z < SIZE)
+        if only is not None: q &= C == only
+        X, Z, H, C = X[q], Z[q], H[q], C[q]
+        sea = sea_at(X, Z)
+        if own is not None:
+            roof = C == 6
+            of = own[(Z[roof] * AIR).astype(int), (X[roof] * AIR).astype(int)]
+            sea[roof] = np.where(np.isnan(of), sea[roof], of)
+        yield X, Z, risen(H - sea).astype(np.float32), C
 
 def roofs(folder, areas):
     """How high the roofs are (y), at each point of a fine grid that the lidar has a roof's point in."""
-    X, Z, H, C = measured(folder, areas)
-    q = C == 6
     top = np.full((SIZE * AIR, SIZE * AIR), -np.inf, np.float32)
-    np.maximum.at(top, ((X[q] * AIR).astype(int), (Z[q] * AIR).astype(int)), H[q])
+    for X, Z, H, _ in measured(folder, areas, 6): np.maximum.at(top, ((X * AIR).astype(int), (Z * AIR).astype(int)), H)
     top[~np.isfinite(top)] = np.nan
     return top
 
@@ -372,16 +379,19 @@ def make(folder):
         return (slice(x0, x1), slice(z0, z1)), a >= least
 
     # ── How high it is ──
-    X, Z, H, C = measured(folder, areas)
-    I = X.astype(np.int64) * SIZE + Z.astype(np.int64)
-    def mean_of(m):
-        n = np.bincount(I[m], minlength=SIZE * SIZE)
-        s = np.bincount(I[m], H[m], SIZE * SIZE)
-        return np.where(n > 0, s / np.maximum(n, 1), np.nan).reshape(SIZE, SIZE)
-    def top_of(m):
-        g = np.full(SIZE * SIZE, -np.inf)
-        np.maximum.at(g, I[m], H[m])
-        return np.where(np.isfinite(g), g, np.nan).reshape(SIZE, SIZE)
+    KINDS = dict(ground=(2,), deck=(17,), roof=(6,), leaf=(3, 4, 5))
+    count, total = {k: np.zeros(SIZE * SIZE) for k in ('ground', 'deck')}, {k: np.zeros(SIZE * SIZE) for k in ('ground', 'deck')}
+    highest = {k: np.full(SIZE * SIZE, -np.inf) for k in ('roof', 'leaf', 'any')}
+    for X, Z, H, C in measured(folder, areas):
+        I = X.astype(np.int64) * SIZE + Z.astype(np.int64)
+        for k in count:
+            m = np.isin(C, KINDS[k])
+            np.add.at(count[k], I[m], 1), np.add.at(total[k], I[m], H[m])
+        for k in highest:
+            m = np.isin(C, KINDS[k]) if k in KINDS else ~np.isin(C, (7, 18))
+            np.maximum.at(highest[k], I[m], H[m])
+    mean_of = lambda k: np.where(count[k] > 0, total[k] / np.maximum(count[k], 1), np.nan).reshape(SIZE, SIZE)
+    top_of = lambda k: np.where(np.isfinite(highest[k]), highest[k], np.nan).reshape(SIZE, SIZE)
     def filled(g):
         """Where nothing was measured, as it is round there."""
         g = g.copy()
@@ -393,12 +403,12 @@ def make(folder):
             q = gap & (w > 0.02)
             g[q] = v[q] / w[q]
         return g
-    ground = filled(mean_of(C == 2))
+    ground = filled(mean_of('ground'))
     smooth = nd.gaussian_filter(nd.median_filter(ground, 5), 2)
-    deck_z = mean_of(C == 17)
-    roof_z = top_of(C == 6)
-    leaf_z = top_of((C == 3) | (C == 4) | (C == 5))
-    any_z = top_of((C != 7) & (C != 18))
+    deck_z = mean_of('deck')
+    roof_z = top_of('roof')
+    leaf_z = top_of('leaf')
+    any_z = top_of('any')
 
     # ── What covers the ground ──
     naip = np.asarray(Image.open(f'{folder}/naip.tif'), np.float32)
@@ -993,8 +1003,6 @@ def make(folder):
     meta['bridgeWalls'] = bridge_walls
     meta['streets'] = street & ~deck
     with open(f'{folder}/land.pickle', 'wb') as f: pickle.dump((cells, lines, meta, level), f)
-    block(folder)
-    checks(folder)
 
 def block(folder):
     """All that is drawn finer than its cells (weat_town.py, and the part told by hand, weat_block.py), laid into the land `make` left in the folder; and the land's file."""
@@ -1424,6 +1432,6 @@ def fences(*folders):
     subprocess.run(['node', os.path.join(ROOT, 'scripts/weat-fences.mjs')], input=json.dumps(lines), text=True, check=True)
 
 if __name__ == '__main__':
-    DO = {'fetch': fetch, 'calibrate': calibrate, 'checks': checks, 'make': make, 'block': block, 'places': places, 'fences': fences}
+    DO = {'fetch': fetch, 'calibrate': calibrate, 'checks': checks, 'make': lambda folder: (make(folder), block(folder), checks(folder)), 'block': block, 'places': places, 'fences': fences}
     if len(sys.argv) < 3 or sys.argv[1] not in DO: sys.exit(__doc__)
     DO[sys.argv[1]](*sys.argv[2:])

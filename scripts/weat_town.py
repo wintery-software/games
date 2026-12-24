@@ -871,7 +871,6 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     new = level.copy()
     weight = np.zeros(level.shape); target = np.zeros(level.shape)
     decks = np.zeros_like(skip)
-    top_of = np.where(cells != 0, np.arange(cells.shape[2]), 0)
     for t, g, _ in buildings:
         if t[BUILT] == 'roof': continue
         q, a = coverage(g.intersection(LAND).buffer(10), 2)
