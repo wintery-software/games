@@ -38,8 +38,8 @@ import { BARE_BAR, BETTER, KEY, LABEL, NAME, NOTE, PANEL, SMALL, WORDS, WORSE } 
 type Drag = { from: Place | null; under: Place | null; /** What goes with it. */ others?: readonly Place[] }
 const dragOver = (place: Place, drag?: Drag) => (!drag || drag.from === null ? null : drag.under === place ? 'here' : 'elsewhere')
 /** A count lies over its thing's picture: edged, to be read on any. */
-const COUNT = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--secondary)]'
-const COUNT_CHOSEN = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--chosen)]'
+const COUNT = 'pixel-outline [--outline:var(--secondary)]'
+const COUNT_CHOSEN = 'pixel-outline [--outline:var(--chosen)]'
 /** What is dark is seen on a dark place by the light edge round its picture. */
 const EDGE = 'drop-shadow-[0_0_1px_color-mix(in_oklab,var(--foreground)_70%,transparent),0_0_1px_color-mix(in_oklab,var(--foreground)_50%,transparent)]'
 /** Under so much of what it lasts a weapon's bar, or a food's, is red; a food's under so much, amber. */
@@ -485,7 +485,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
         <span className={cn(NOTE, 'whitespace-nowrap')}>
           {t.rich('weat.pack.load', { load: <Load own={own} />, w: (inside: ReactNode) => <span className="max-sm:[&:not(:lang(zh))]:sr-only">{inside}</span> })}
         </span>
-        <GlassButton size="md" className="relative" onClick={onPlayer}>
+        <GlassButton size="md" className="max-sm:pixel-narrow relative max-sm:px-3" onClick={onPlayer}>
           {t('weat.player.title')}
           <FreePoints own={own} />
         </GlassButton>
@@ -658,7 +658,7 @@ const clothingFacts = (c: Clothing): FactRow[] => [
   [t('weat.fact.place'), wearName(c.place)],
   ...(c.guard ? [[t('weat.fact.guard'), percentText(c.guard)] as const] : []),
   ...(c.cover ? [[t('weat.fact.cover'), percentText(c.cover)] as const] : []),
-  ...(c.pace ? [causeFact(t('weat.fact.pace'), c.pace, `${c.pace > 0 ? '+' : '−'}${percentText(Math.abs(c.pace))}`)] : []),
+  ...(c.pace ? [causeFact(t('weat.fact.pace'), c.pace, `${c.pace > 0 ? '+' : '-'}${percentText(Math.abs(c.pace))}`)] : []),
   ...(c.carryKg ? [[t('weat.fact.loadMost'), `+${c.carryKg} kg`] as const] : []),
 ]
 /** So many are left of the most there can be; not told how many: a thing of its kind, no one's. What never wears out says so. */

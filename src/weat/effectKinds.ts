@@ -6,7 +6,7 @@ import { lossOf } from './economy'
 import { numbersAt, presetOf } from './numbers'
 
 /** `health`: what it gives or takes in a second, and `least`, under which it takes no more; `rest`: how many times as fast stamina comes back; `isLame`: no running; `isNumb`: one runs all the same; `isLasting`: it does not go by itself; `isMedical`: only a doctor ends it (medical.ts), or its own time; `isProof`: nothing hurts one, until one attacks; `keepsOff`: those one does not come under meanwhile; `everyS`: what it takes is taken as blows, one so often (s), which clothes soften; `pace`: so many times as fast one goes; `isCaught`: no running, numb or not; `isThere`: it is of the place one is in, or of the others one is under, and goes with that; `power`: what it does more or less of, by as much as it was given with (`Powers`): a share, or kilograms. */
-export type Effect = { isGood: boolean; health?: number; least?: number; rest?: number; isLame?: boolean; isNumb?: boolean; isLasting?: boolean; isMedical?: boolean; isProof?: boolean; isCaught?: boolean; isThere?: boolean; everyS?: number; pace?: number; keepsOff?: readonly string[]; power?: { of: Key; sign: '+' | '−'; unit: '%' | ' kg' } }
+export type Effect = { isGood: boolean; health?: number; least?: number; rest?: number; isLame?: boolean; isNumb?: boolean; isLasting?: boolean; isMedical?: boolean; isProof?: boolean; isCaught?: boolean; isThere?: boolean; everyS?: number; pace?: number; keepsOff?: readonly string[]; power?: { of: Key; sign: '+' | '-'; unit: '%' | ' kg' } }
 
 const PRESET = presetOf('effects')
 export const EFFECTS = {
@@ -27,7 +27,7 @@ export const EFFECTS = {
   fed: { isGood: true, health: PRESET.fed },
   strong: { isGood: true, power: { of: 'weat.fact.damage', sign: '+', unit: '%' } },
   tough: { isGood: true, power: { of: 'weat.fact.guard', sign: '+', unit: '%' } },
-  tireless: { isGood: true, power: { of: 'weat.fact.staminaCost', sign: '−', unit: '%' } },
+  tireless: { isGood: true, power: { of: 'weat.fact.staminaCost', sign: '-', unit: '%' } },
   refreshed: { isGood: true, keepsOff: ['poison'] },
   hearty: { isGood: true, power: { of: 'weat.fact.loadMost', sign: '+', unit: ' kg' } },
 } satisfies Record<string, Effect>

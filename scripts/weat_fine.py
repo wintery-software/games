@@ -23,6 +23,8 @@ TILES = ['smooth', 'lawn', 'grit', 'flags', 'bond', 'slats', 'pane', 'ribs', 'sh
 PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate', 'panel', 'open', 'ribbon', 'fins', 'dock', 'sash', 'hangar', 'blades']
 CODES = {'-': 'blank', 'w': 'window', 'n': 'narrow', 'g': 'glass', 'b': 'balcony', 'r': 'shop', 'l': 'louvre', 'd': 'garage', 'D': 'door', 'S': 'door', 'G': 'gate', 'p': 'panel', 'o': 'open', 'i': 'ribbon', 'f': 'fins', 'k': 'dock', 's': 'sash', 'h': 'hangar', 'v': 'blades'}
 SIDES = ((1, 0), (0, 1), (-1, 0), (0, -1))
+# How wide the squares are that a building's walls are looked up by, in cells.
+SQUARE = 32
 PARAPET, INFILL, BELT, GROUND, AWNING, INNER_A, INNER_B, SOLID = 1, 2, 4, 8, 16, 32, 64, 128
 
 
@@ -115,6 +117,8 @@ class Fine:
         self.tones = tones
         self.tops = defaultdict(list)      # (x, z, y2) -> [(tone, isPaint, points)]
         self.pieces = []
+        # Which of them (their numbers) are over the cells of each square, `SQUARE` cells wide, and the squares the building before was in.
+        self.pieces_in, self.squares_before = defaultdict(set), set()
         self.boxes = []
         self.slopes = []
         self.corners = None                # (x, z) of the cells' corners -> height
@@ -365,6 +369,7 @@ class Fine:
                     r = rate + np.where((low < y1) & (high > y0) & (first <= i) & (last > i), 0, 9)
                     j = int(r.argmin())
                     if r[j] < 2.2: bound[(j, i)].add((int(x + x0), int(z + z0), k))
+        made = len(self.pieces)
         for j, w in enumerate(walls):
             for i, f in enumerate(storeys[:-1]):
                 y0, y1 = max(f, w['low']), min(storeys[i + 1], w['high'])
@@ -400,9 +405,18 @@ class Fine:
                             if dx * SIDES[k][0] + dz * SIDES[k][1] == 0 and 0 <= x - dx < SIZE and 0 <= z - dz < SIZE and cells[x - dx, z - dz, base + y0] & 63 == self.tones.cells['wall'] & 63: extra.append((x - dx, z - dz, q))
                 self.pieces.append(dict(kind=PIECES.index(kind), tone=self.tones[tone], trim=self.tones[trim], flags=flags, a=w['a'], b=w['b'], y=base + y0, h=y1 - y0, columns=[*columns, *extra]))
 
-        # (What a way in was cut through is no longer another wall's.)
-        doors = {(x, z, p['y']): p for p in self.pieces if PIECES[p['kind']] in ('door', 'gate') for x, z, _ in p['columns']}
-        for p in self.pieces:
+        # (What a way in was cut through is no longer another wall's. Only the walls about this building and the one before can have changed.)
+        def place(i, columns):
+            for x, z, _ in columns: self.pieces_in[(x // SQUARE, z // SQUARE)].add(i)
+        for i in range(made, len(self.pieces)): place(i, self.pieces[i]['columns'])
+        w, d = T.shape
+        squares = {(i, k) for i in range((x0 - 4) // SQUARE, (x0 + w + 4) // SQUARE + 1) for k in range((z0 - 4) // SQUARE, (z0 + d + 4) // SQUARE + 1)}
+        about = sorted(set().union(*(self.pieces_in[q] for q in squares | self.squares_before if q in self.pieces_in)))
+        self.squares_before = squares
+        about = {i: self.pieces[i] for i in about}
+        numbers = {id(p): i for i, p in about.items()}
+        doors = {(x, z, p['y']): p for p in about.values() if PIECES[p['kind']] in ('door', 'gate') for x, z, _ in p['columns']}
+        for p in about.values():
             if PIECES[p['kind']] in ('door', 'gate'): continue
             if PIECES[p['kind']] == 'open':
                 p['columns'] = [c for c in p['columns'] if cells[c[0], c[1], p['y']] and cells[c[0], c[1], p['y'] + p['h'] - 1]]
@@ -410,7 +424,7 @@ class Fine:
             whole = [c for c in p['columns'] if cells[c[0], c[1], p['y']:p['y'] + p['h']].all()]
             for c in set(p['columns']) - set(whole):
                 near = next((d for i in range(-2, 3) for j in range(-2, 3) if (d := doors.get((c[0] + i, c[1] + j, p['y'])))), None)
-                if near: near['columns'].append(c)
+                if near: near['columns'].append(c); place(numbers[id(near)], [c])
             p['columns'] = whole
 
     def stretch(self, a, b, top, top_at, model, is_foot=False):

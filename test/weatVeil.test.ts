@@ -61,8 +61,14 @@ describe('what hides the player', () => {
         }
     for (let x = 130; x < 134; x++) for (let z = 104; z < 108; z++) for (let y = GROUND_Y; y < 18; y++) grid.set(x, y, z, cellOf('wood'))
   })
-  const stand = (x: number, y: number, z: number, s = 1, crowns: Parameters<typeof isUnder>[0][] = [], shelters: Shelter[] = []) => {
-    for (let t = 0; t < s; t += 0.05) veil.move(0.05, 10, { x, y, z, isGrounded: true }, right, grid, topAt, () => crowns, () => shelters)
+  const stand = (x: number, y: number, z: number, s = 1, crowns: Parameters<typeof isUnder>[0][] = [], shelters: Shelter[] = [], dt = 0.05) => {
+    for (let t = 0; t < s; t += dt) veil.move(dt, 10, { x, y, z, isGrounded: true }, right, grid, topAt, () => crowns, () => shelters)
+  }
+  /** The floor and the ceiling, once they are where they are to be; and how far there is one. */
+  const storey = () => {
+    const { veilFloor, veilFloorK, veilCeiling, veilCeilingK, veilRoof } = veil.uniforms
+    expect([veilFloorK.value.x, veilCeilingK.value.x]).toEqual([1, 1])
+    return [veilFloor.value.x, veilCeiling.value.x, veilRoof.value]
   }
   const built = () => veil.uniforms.veilBuilt.value.filter((b) => b.x > 0)
   const faces = (way: 'up' | 'side') => {
@@ -94,10 +100,10 @@ describe('what hides the player', () => {
   it('knows the player is inside, and how high their storey is', () => {
     stand(114.5, GROUND_Y, 114.5)
     expect(built()[0].z).toBe(1)
-    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([GROUND_Y, 16])
+    expect(storey()).toEqual([GROUND_Y, 16, 1])
     // (Upstairs.)
-    stand(114.5, 17, 114.5)
-    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([17, 19])
+    stand(114.5, 17, 114.5, 2)
+    expect(storey()).toEqual([17, 19, 1])
   })
   it('closes the ground that stands against it', () => {
     // (Higher than the building's foot, on one side.)
@@ -158,9 +164,9 @@ describe('what hides the player', () => {
       for (let t = 0; t < s; t += 0.05) veil.move(0.05, 10, { x, y: GROUND_Y - 4, z, isGrounded: true }, right, grid, topAt, () => [], () => [], GROUND_Y)
     }
     inWay(102.5, 110.5)
-    const ways = () => built().filter((b) => b.z)
+    const ways = () => built().filter((b) => b.w)
     expect(ways()).toHaveLength(1)
-    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([GROUND_Y - 4, GROUND_Y - 1])
+    expect(storey()).toEqual([GROUND_Y - 4, GROUND_Y - 1, 1])
     const way = wayAt(grid, { x: 102.5, z: 110.5 }, GROUND_Y - 4, GROUND_Y, toCamera)
     expect([way.low, way.open.length]).toEqual([GROUND_Y - 4, 5 * 6])
     const columns = new Set(way.columns)
@@ -172,12 +178,77 @@ describe('what hides the player', () => {
     expect(ways()[0].x).toBe(1)
     // Under the open sky nothing behind them is cut.
     inWay(102.5, 123.5)
-    expect(veil.uniforms.veilStorey.value.y).toBe(HEIGHT)
+    expect(veil.uniforms.veilRoof.value).toBe(0)
+    // (It is seen into all along, though nothing is before them there.)
+    expect(ways()[0].x).toBe(1)
     // (One dug by hand.)
     for (let z = 96; z < 140; z++) for (let x = 100; x < 105; x++) grid.set(x, GROUND_Y - 5, z, cellOf('stone'))
     veil.touch()
     inWay(102.5, 110.5, 3)
     expect(ways()).toHaveLength(0)
+  })
+  it('comes and goes by and by, none of it at once, on the way through a passage and out under the sky, as the camera turns', () => {
+    const paved = cellOf('concrete') | (1 << 11)
+    for (let x = 100; x < 105; x++)
+      for (let z = 96; z < 140; z++) {
+        grid.set(x, GROUND_Y - 5, z, paved)
+        for (let y = GROUND_Y - 4; y < (z >= 116 && z < 126 ? GROUND_Y : GROUND_Y - 1); y++) grid.set(x, y, z, 0)
+      }
+    const way = toCamera.clone()
+    veil = new Veil(way)
+    const { veilAt, veilBuilt, veilRoof } = veil.uniforms
+    /** How far each column is seen through; and the ceiling, how far there is one. */
+    const seen = () => {
+      const { data } = veilAt.value.image as { data: Uint8Array }
+      return Float32Array.from({ length: data.length / 2 }, (_, i) => (veilBuilt.value[data[i * 2]].x * data[i * 2 + 1]) / 255)
+    }
+    let [was, over] = [seen(), 0]
+    let [most, turned] = [0, 0]
+    for (let i = 0; i < 900; i++) {
+      const z = 100.5 + Math.abs(((i * WALK.v) / 60) % 70 - 35)
+      if (i > 300 && i < 500) way.applyAxisAngle(new T.Vector3(0, 1, 0), 0.01), turned++
+      veil.move(1 / 60, 10, { x: 102.5, y: GROUND_Y - 4, z, isGrounded: true }, right, grid, topAt, () => [], () => [], GROUND_Y)
+      const now = seen()
+      for (let k = 0; k < now.length; k++) if (now[k] !== was[k]) most = Math.max(most, Math.abs(now[k] - was[k]))
+      if (veil.isOn && i) most = Math.max(most, Math.abs(veilRoof.value - over))
+      ;[was, over] = [now, veilRoof.value]
+    }
+    expect(turned).toBeGreaterThan(100)
+    expect(was.some((k) => k === 1)).toBe(true)
+    expect(most).toBeLessThan(0.2)
+  })
+  it('knows the player is inside on the stairs up through a floor', () => {
+    // (No roof over them there, and the stairs no higher than their knees.)
+    for (let x = 112; x < 118; x++) for (const z of [114, 115]) for (let y = 16; y < 20; y++) grid.set(x, y, z, 0)
+    stand(114.5, 15, 114.5)
+    expect(built()).toHaveLength(1)
+    expect(built()[0].z).toBe(1)
+  })
+  it('closes walls alone, and no floor cut through its middle from the stairs', () => {
+    for (let x = 112; x < 118; x++) for (const z of [114, 115]) for (let y = 16; y < 20; y++) grid.set(x, y, z, 0)
+    stand(114.5, 16.5, 114.5)
+    const at = veil.caps.geometry.getAttribute('position')
+    const n = veil.caps.geometry.getAttribute('normal')
+    const inner = Array.from({ length: at.count / 6 }, (_, i) => i * 6).filter((i) => n.getY(i) === 1 && at.getX(i) >= 111 && at.getX(i) < 119 && at.getZ(i) >= 111 && at.getZ(i) < 119)
+    expect(built()[0].z).toBe(1)
+    expect(inner).toEqual([])
+  })
+  it('takes a storey away, or gives it back, by and by', () => {
+    stand(114.5, GROUND_Y, 114.5)
+    const { veilCeiling, veilCeilingK } = veil.uniforms
+    /** How far the floor of the storey over them is gone: its top, as the shader has it. */
+    const gone = () => [0, 1, 2, 3].reduce((sum, i) => sum + (17 > veilCeiling.value.getComponent(i) ? veilCeilingK.value.getComponent(i) : 0), 0)
+    for (const [y, end] of [[17, 0], [GROUND_Y, 1]]) {
+      let [was, most] = [gone(), 0]
+      expect(was).toBeCloseTo(1 - end)
+      for (let i = 0; i < 120; i++) {
+        stand(114.5, y, 114.5, 1 / 60, [], [], 1 / 60)
+        most = Math.max(most, Math.abs(gone() - was))
+        was = gone()
+      }
+      expect(was).toBeCloseTo(end)
+      expect(most).toBeLessThan(0.2)
+    }
   })
   it('is drawn with the squares of what is seen through alone, all of them', () => {
     stand(108.5, GROUND_Y, 108.5, 3)

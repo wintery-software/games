@@ -10,7 +10,7 @@ type Like = Pick<Stack, 'kind' | 'q' | 'affixes'>
 /** One thing an affix does. `gain`: how much that is, `+12`; '' for a chance, or where it lies with whoever eats. `isWorse`: it is no good. */
 export type Told = { does: Said; gain: string; isWorse: boolean }
 
-const signed = (v: number, unit = '') => `${v > 0 ? '+' : '−'}${Math.abs(v)}${unit}`
+const signed = (v: number, unit = '') => `${v > 0 ? '+' : '-'}${Math.abs(v)}${unit}`
 const isWorse = (stat: StatId, v: number) => v < 0 !== !!statOf(stat).isLess
 /** So much of a number, as it is told; '' for none. (No number breaks from its unit.) */
 function gainText(g: Armed, stat: StatId, v: number) {
