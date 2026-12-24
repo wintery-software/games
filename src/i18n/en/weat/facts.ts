@@ -56,6 +56,7 @@ export default {
     burstRange: 'Burst range',
     callRange: 'Siren range',
     inflicts: 'Inflicts',
+    weakPoint: 'Weak point',
     criticalChance: 'Critical chance',
     bleedChance: 'Bleed chance',
     stunChance: 'Stun chance',

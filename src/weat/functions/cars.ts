@@ -1,14 +1,16 @@
 // Driving, and what comes of it, on the admin page.
 
-import { CAR_HEALTH, unharmed } from '../carHarm'
+import { CAR_HEALTH, healthOf, unharmed } from '../carHarm'
 import { BrakeLamps } from '../brakeLamps'
-import { AXLE } from '../cars'
+import { AXLE, TAXI_KINDS, taxiLook } from '../cars'
 import { HEALTH_MAX } from '../day'
 import { burnt, crashCost, crashHarm, DRIVE, filled, isShattering, leapHarm, LEAP, paceOn, powerOf, ramHarmTo, ramHarmToRobot, steerMost, weakness } from '../driving'
+import { type Gun, GUNS, type GunKind } from '../guns'
 import { DOWN, downBy } from '../traffic'
 import { ROBOT_KINDS, robotOf } from '../robots'
+import { type Eye, eyeHealth, eyesOf, TAXIS_HAVE } from '../taxiEyes'
 import { type GameFunction, HEALTH, KMH, over, share, until } from './kinds'
-import { pickOf, ROBOT_INPUT } from './words'
+import { gearWord, pickOf, ROBOT_INPUT } from './words'
 
 /** As the page moves a car: this often (s). */
 const DT = 1 / 60
@@ -33,6 +35,9 @@ function took(from: number, to: number, wheel: { gas: number; isBraking: boolean
 const GO = { gas: 1, isBraking: false }
 const STOP = { gas: 0, isBraking: true }
 const ROLLS = { gas: 0, isBraking: false }
+const GUN_KINDS = Object.keys(GUNS) as GunKind[]
+const TAXI_WORDS = TAXI_KINDS.map((k) => ({ driverless: '无人驾驶出租车', twoSeater: '双座无人驾驶出租车' })[k])
+const EYE_WORDS: Record<Eye['is'], string> = { radar: '车顶激光雷达', corner: '补盲雷达', camera: '摄像头' }
 
 export const CARS: readonly GameFunction[] = [
   {
@@ -132,6 +137,42 @@ export const CARS: readonly GameFunction[] = [
       facts: ({ health, flat }) => {
         const power = powerOf({ ...wholeCar, health: health * CAR_HEALTH, flat }, 1)
         return [{ name: '车速比例', ...share, value: power }, { name: '最高车速', unit: '公里/小时', value: DRIVE.v * power * KMH }]
+      },
+    },
+  },
+  {
+    id: 'taxis',
+    name: '无人驾驶出租车',
+    group: 'cars',
+    formula: [
+      '[血量]：无人驾驶出租车 {driverless}，双座无人驾驶出租车 {twoSeater}',
+      '弱点累计承受的 [枪械伤害] 达到 {radar}（车顶激光雷达）、{corner}（四角补盲雷达）、{camera}（摄像头）时损毁',
+      '车顶激光雷达损毁：失去导航，失控行驶 {straysS} 后停止',
+      '前摄像头损毁：失去导航，反复急停 {faltersS} 后停止',
+      '四角补盲雷达损毁：无法发现该方向 {nearM} 以内的玩家',
+    ],
+    params: {
+      driverless: { name: `无人驾驶出租车${HEALTH}` },
+      twoSeater: { name: `双座无人驾驶出租车${HEALTH}` },
+      radar: { name: `车顶激光雷达${HEALTH}` },
+      corner: { name: `四角补盲雷达${HEALTH}` },
+      camera: { name: `摄像头${HEALTH}` },
+      nearM: { name: '补盲雷达的探测距离', unit: '米' },
+      straysS: { name: '失控行驶时间', unit: '秒' },
+      faltersS: { name: '反复急停时间', unit: '秒' },
+    },
+    bars: [{ name: `车辆${HEALTH}`, y: {}, of: () => [{ name: '普通汽车', value: CAR_HEALTH }, ...TAXI_KINDS.map((k, i) => ({ name: TAXI_WORDS[i], value: healthOf(taxiLook(k)) }))] }],
+    trial: {
+      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('ar15')), pickOf('kind', '车辆', TAXI_WORDS)],
+      facts: ({ gun, kind }) => {
+        const g: Gun = GUNS[GUN_KINDS[gun]]
+        const one = g.damage * g.pellets
+        const eyes = eyesOf(taxiLook(TAXI_KINDS[kind]))
+        const kinds = [...new Map(eyes.map((e): [Eye['is'], Eye] => [e.is, e])).values()]
+        return [
+          ...kinds.map((e) => ({ name: `损毁${EYE_WORDS[e.is]}所需发数`, unit: '发', value: Math.ceil(eyeHealth(e) / one) })),
+          { name: '失去导航后的行驶时间', unit: '秒', value: eyes[0].is === 'radar' ? TAXIS_HAVE.straysS : TAXIS_HAVE.faltersS },
+        ]
       },
     },
   },
