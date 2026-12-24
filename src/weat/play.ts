@@ -38,7 +38,7 @@ import { setEconomy } from './economy'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { changeOf, CLIP_OUT_S, Ears, fillingOf, groundAt, stuffOf, type Around, type Sound } from './hear'
-import type { Engine } from './sound'
+import type { Running } from './sound'
 import { ROLL_V, TYRES_FAR, tyresOf, type Tyres } from './tyres'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
@@ -130,7 +130,7 @@ export type Hearing = {
   /** Said by the voice that leads a driver. */
   say: (words: Word[]) => void
   /** The engines that run about the player now, every frame. */
-  engines: (running: readonly Engine[]) => void
+  engines: (running: readonly Running[]) => void
   /** What the tyres of the cars near do now, every frame. */
   tyres: (now: Tyres) => void
   /** The player is somewhere else at once: it is dark (`isDark`; in so long, ms), until that is there to be seen; `isBack`: come back after the link dropped. */
@@ -2093,7 +2093,7 @@ export class Play {
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound('hit-metal', x, y, z)
     if ((harm.cracked ?? 0) & ~(was.cracked ?? 0)) this.sound('car-glass-crack', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('put-metal', c.x, c.y + 1, c.z)
-    if (harm.driver !== was.driver && !harm.burnS && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? 'engine-start' : 'engine-stop', c.x, c.y + 1, c.z)
+    if (harm.driver !== was.driver && !harm.burnS && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y + 1, c.z)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
   }
   // ── At the wheel ──
@@ -3805,7 +3805,7 @@ export class Play {
       this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
     }
-    this.hears.engines([...this.cars.values()].filter(this.isRunning).map((c) => ({ id: c.id, v: c.v, isPulling: c.id === this.wheel?.id && this.isPulling, far: Math.hypot(c.x - me.x, c.z - me.z) })))
+    this.hears.engines([...this.cars.values()].filter(this.isRunning).map((c) => ({ id: c.id, look: c.look, v: c.v, isPulling: c.id === this.wheel?.id ? this.isPulling : c.brakeS <= 0 && Math.abs(c.v) > 1, far: Math.hypot(c.x - me.x, c.z - me.z) })))
     this.hears.tyres(tyresOf([...this.cars.values()].map((c) => ({ ...c, far: Math.hypot(c.x - me.x, c.z - me.z) })).filter((c) => Math.abs(c.v) > ROLL_V[0] && c.far < TYRES_FAR).map((c) => ({
       v: c.v,
       far: c.far,

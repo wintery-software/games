@@ -81,7 +81,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { STILL } from '@/weat/tyres'
-import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setTyres, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, hearFromCar, loadSounds, playEngines, playSound, setAcoustics, setAround, setTyres, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, CONTROL, FIGURE, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import type { Fixture } from '@/weat/rooms'
@@ -345,6 +345,9 @@ function Game() {
       made.end()
     }
   }, [])
+
+  const isInCar = !!shown.drives
+  useEffect(() => (hearFromCar(isInCar), () => hearFromCar(false)), [isInCar])
 
   useEffect(() => {
     if (!play) return
