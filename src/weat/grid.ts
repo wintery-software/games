@@ -4,9 +4,9 @@
 // each made (land.ts) as something first looks at it: no one ever needs all of it at once.
 
 import { CAR_L, CAR_W, highOver, type ParkedCar, sizeOf } from './cars'
-import { GROWTHS, headingOf, heightOf, isCube, isPlaneCell, lookOf, sinkOf, toneOf } from './kinds'
+import { GROWTHS, headingOf, heightOf, isCube, isPlaneCell, isTree, kindOf, lookOf, sinkOf, toneOf, treeOf, trunkOf } from './kinds'
 import { PARKED, planeOf, PLANES, spansOver, type PlaneKind } from './planes'
-import { isOver, meets, type Solid, type Solids } from './solids'
+import { isOver, type Line, meets, metAt, type Solid, type Solids } from './solids'
 
 /** The area every player comes into first, by its name in /api/weat/<area>. */
 export const FIRST_AREA = 'city'
@@ -113,10 +113,15 @@ const NO_SOLIDS: readonly Solid[] = []
 const SOFT = 0.04
 const PLANES_AT = PARKED.map(({ kind, x, z }) => ({ x: Math.floor(x), z: Math.floor(z), far: Math.hypot(PLANES[kind].l, PLANES[kind].span) / 2 }))
 /** Whether what is in a cell is in the way as it is drawn, not as its cell is: cars and planes. */
-const isShaped = (cell: number) => isCarCell(cell) || isPlaneCell(cell)
-type ParkedPlane = { kind: PlaneKind; x: number; y: number; z: number; sin: number; cos: number }
+export const isShaped = (cell: number) => isCarCell(cell) || isPlaneCell(cell)
+export type ParkedPlane = { kind: PlaneKind; x: number; y: number; z: number; sin: number; cos: number }
+/** So far under a line the foot of a tree is looked for, whose trunk stands in its way (cells); and a tree is all trunk up to so much of its height. */
+const TRUNK_DEEP = 5
+const TRUNK_K = 0.6
+/** The cells a wall is held in lie so far behind it as it is drawn, at the most (m). */
+const WALL_DEEP = 1.5
 /** From where to where something of a plane is over a place. */
-const spansAt = (p: ParkedPlane, x: number, z: number) => spansOver(p.kind, (x - p.x) * p.sin + (z - p.z) * p.cos, (x - p.x) * p.cos - (z - p.z) * p.sin)
+export const spansAt = (p: ParkedPlane, x: number, z: number) => spansOver(p.kind, (x - p.x) * p.sin + (z - p.z) * p.cos, (x - p.x) * p.cos - (z - p.z) * p.sin)
 
 export class Grid {
   /** The cars parked in a square, by its cells. A car is in the way as it stands and is drawn, not as the cells it is held in; so is a plane. */
@@ -277,6 +282,47 @@ export class Grid {
   isCrossed(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
     for (let x = Math.floor(x0); x <= Math.floor(x1); x++) for (let z = Math.floor(z0); z <= Math.floor(z1); z++) for (const s of this.solidsAt(x, z)) if (!s.isWire && y0 < s.top && y1 > s.y && meets(s, x0, z0, x1, z1)) return true
     return false
+  }
+  /** How far along a line it comes to what stands over the cell of (x, z), as that is drawn: a trunk, a bench, a rail (wire stops no line). `low` to `high`: how high the line is there. Infinity: to nothing. */
+  metIn(x: number, z: number, line: Line, low: number, high: number) {
+    if (!isLand(x, z)) return Infinity
+    const cells = this.chunk(chunkOf(x, z))
+    if (!cells) return Infinity
+    let far = Infinity
+    for (const s of this.solidsAt(x, z)) if (!s.isWire) far = Math.min(far, metAt(s, line))
+    const column = inChunk(x, 0, z)
+    for (let y = Math.min(HEIGHT - 1, Math.floor(high)); y >= Math.max(0, Math.floor(low) - TRUNK_DEEP); y--) {
+      const cell = cells[column + y]
+      if (!cell) continue
+      const kind = kindOf(cell)
+      if (isTree(kind)) {
+        const h = treeOf(cell).h || 3
+        const r = trunkOf(kind, h)
+        const [ox, oz] = [x + 0.5 - line.x, z + 0.5 - line.z]
+        const off = ox * line.dz - oz * line.dx
+        const at = ox * line.dx + oz * line.dz - Math.sqrt(Math.max(0, r * r - off * off))
+        const foot = y - sinkOf(cell, (down) => cells[column + y - down])
+        const up = line.y + line.rise * at - foot
+        if (Math.abs(off) < r && at > 0 && up > 0 && up < h * TRUNK_K) far = Math.min(far, at)
+      }
+      break
+    }
+    return far
+  }
+  /** Where a line that is stopped by a wall's cells, so far along it, comes to the wall as it is drawn: a little before that. */
+  wallBefore({ x, y, z, dx, dz, rise }: Line, far: number) {
+    let best = far
+    const [ex, ez] = [x + dx * far, z + dz * far]
+    for (const c of squaresIn(Math.min(ex, ex - dx * WALL_DEEP), Math.min(ez, ez - dz * WALL_DEEP), Math.max(ex, ex - dx * WALL_DEEP), Math.max(ez, ez - dz * WALL_DEEP)))
+      for (const w of (this.chunk(c) && this.solids?.walls(c)) || []) {
+        const [ax, az, wx, wz] = [w.ax - x, w.az - z, w.bx - w.ax, w.bz - w.az]
+        const across = dx * wz - dz * wx
+        if (Math.abs(across) < 1e-9) continue
+        const [at, along] = [(ax * wz - az * wx) / across, (ax * dz - az * dx) / across]
+        const high = y + rise * at
+        if (along >= 0 && along <= 1 && at > Math.max(0, far - WALL_DEEP) && at < best && high > w.y && high < w.top) best = at
+      }
+    return best
   }
 
   /** Whether a face of a cube there is hidden by a cube against it. */

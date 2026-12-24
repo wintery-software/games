@@ -3,9 +3,9 @@
 // land, how much of its buildings lies between. Worked out here, for the sounds to go through (sound.ts).
 
 import { stuffOf } from './hear'
+import { heightOf } from './kinds'
 import type { Place } from './mixer'
 import type { RoomPlan, RoomZoneId } from './rooms'
-import { isSolid } from './shot'
 import type { Sight } from './sight'
 
 /** How loud, of what it was; and dull above so much (Hz). */
@@ -53,6 +53,7 @@ const LOOKS_MOST = 160
 /** How high an ear is, and most of what is heard (m). */
 const EAR_H = 1.5
 const SOUND_H = 1
+const isSolid = (grid: Sight, x: number, y: number, z: number) => y - Math.floor(y) < heightOf(grid.get(Math.floor(x), Math.floor(y), Math.floor(z)))
 /** How much stands between who hears, their feet at `ear`, and a sound out on the land: 0 (nothing) to 1 (a wall or a house). A hedge is nothing to a sound. */
 export function veilBetween(grid: Sight, ear: Place, at: Place) {
   const [x, y, z] = [at.x - ear.x, at.y + SOUND_H - ear.y - EAR_H, at.z - ear.z]
