@@ -10,9 +10,9 @@ import { nameOf } from './brands'
  * stray, standing still. `through`: how many one shot goes through. `holds`: rounds, and `reloadS` to fill it.
  * `hits`: how many shots it lasts. `heard`: how far off a shot is (m).
  * `feed`: how it is filled: by magazines that come off it, unless told. `isManual`: worked by hand for each round.
- * `critical`, `rending` and `moreXp`: as a weapon's (gear.ts). `bursts`: how often it bursts in the hand as it is fired (`BURST`).
+ * `critical`, `rending` and `moreXp`: as a weapon's (gear.ts).
  */
-export type Gun = { is: 'gun'; name: string; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal'; isManual?: boolean; critical?: number; rending?: number; moreXp?: number; bursts?: number }
+export type Gun = { is: 'gun'; name: string; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal'; isManual?: boolean; critical?: number; rending?: number; moreXp?: number }
 export type Ammo = { is: 'ammo'; name: string; kg: number; stack: number }
 
 const ammo = (name: string, kg: number, stack: number): Ammo => ({ is: 'ammo', name, kg, stack })
@@ -48,8 +48,8 @@ export const GUNS = {
   // (Its round is heavy and slow: hard near by, less far off, and heard about half as far.)
   mcx: gun(`${nameOf('SIG Sauer')} MCX 步枪`, 'blackoutRounds', { kg: 3.4, damage: 175, range: 28, spreadDeg: 1.1, everyS: 0.22, holds: 30, reloadS: 1.8, push: 0.8, hits: 1200, heard: 24 }),
   mp5: gun(`${nameOf('Heckler & Koch')} MP5 冲锋枪`, 'pistolRounds', { kg: 2.5, damage: 85, range: 22, spreadDeg: 2, everyS: 0.14, holds: 30, reloadS: 1.6, push: 0.3, hits: 1200, heard: 30 }),
-  // (Cheap for all it holds, and known to go off when it should not: it bursts in the hand now and then.)
-  p320: gun(`${nameOf('SIG Sauer')} P320 手枪`, 'pistolRounds', { kg: 0.83, damage: 88, range: 21, spreadDeg: 2.8, everyS: 0.27, holds: 17, reloadS: 1.7, push: 0.45, hits: 700, heard: 32, isLong: false, bursts: 0.01 }),
+  // (Cheap for all it holds.)
+  p320: gun(`${nameOf('SIG Sauer')} P320 手枪`, 'pistolRounds', { kg: 0.83, damage: 88, range: 21, spreadDeg: 2.8, everyS: 0.27, holds: 17, reloadS: 1.7, push: 0.45, hits: 700, heard: 32, isLong: false }),
   // (Small: light, soon filled and not heard so far, but it holds little and strays.)
   p365: gun(`${nameOf('SIG Sauer')} P365 手枪`, 'pistolRounds', { kg: 0.5, damage: 79, range: 15, spreadDeg: 4, everyS: 0.28, holds: 10, reloadS: 1.35, push: 0.35, hits: 600, heard: 26, isLong: false }),
   pdp: gun(`${nameOf('Walther')} PDP 手枪`, 'pistolRounds', { kg: 0.7, damage: 84, range: 24, spreadDeg: 2, everyS: 0.26, holds: 18, reloadS: 1.6, push: 0.4, hits: 800, heard: 32, isLong: false }),
@@ -71,12 +71,6 @@ export type GunKind = keyof typeof GUNS
 /** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. */
 export const ON_PLAYERS = 0.4
 export const ON_CARS = 0.4
-
-/**
- * A gun that bursts in the hand: so much health lost, never all that is left; so much of all it lasts worn at once; its
- * magazine blown out, with the rounds still in it back in the pack; and any zombie so near (m) thrown back, so hard.
- */
-export const BURST = { harm: 8, wears: 0.08, r: 1.8, force: 0.35, heard: 45 }
 
 /** So many times as far a shot strays from someone walking, and running. */
 export const STRAY_WALK = 1.8

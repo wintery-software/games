@@ -53,8 +53,6 @@ const CUTS = {
   'gun-svd': [['GUNRif_Rifle_shots_hollow_reverb.wav', 5.055, 5.72, 0.95]],
   'gun-axmc': [['0397', 1, 1.75, 0.8], ['GUNMech_Cocking_bolt_action_rifle_indoors.wav', 2.34, 2.84, 1, 0.2]],
   'gun-m82': [['2854', 0.055, 0.45, 0.55, 1, 0], ['0397', 1.01, 1.72, 0.6, 1, 0]],
-  // (A crack, and what is loose rattles.)
-  'gun-burst': [['R23-27-Rifle_Blast.wav', 2.205, 2.5, 1.25], ['R28-36-Handling_and_Rattling_Rifle.wav', 1.17, 1.75, 1.1, 0.5]],
 }
 
 for (const [name, parts] of Object.entries(CUTS).filter(isWanted)) {

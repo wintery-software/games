@@ -669,7 +669,6 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       ['重量', and(`${bare.kg} kg`, 'kg')],
       ['击退', and(`${bare.push} m`, 'push')],
       ['穿透', and(`${bare.through} 个`, 'through')],
-      ...(gear.bursts ? [['炸膛几率', `${+(gear.bursts * 100).toFixed(1)}%`] as const] : []),
     ]
   }
   const fresh = freshness(stack, now, isInFridge)

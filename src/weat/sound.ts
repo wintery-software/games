@@ -118,8 +118,6 @@ export const WAYS: Record<Sound, Way> = {
   'gun-svd': { file: 'weat/gun-svd.mp3', gain: 0.62, heard: 80 },
   'gun-axmc': { file: 'weat/gun-axmc.mp3', gain: 0.7, heard: 90 },
   'gun-m82': { file: 'weat/gun-m82.mp3', gain: 0.8, heard: 100 },
-  // (A gun that bursts in the hand, over its shot.)
-  'gun-burst': { file: 'weat/gun-burst.mp3', gain: 0.6, heard: 40 },
   // (Those of a car someone drives: scripts/weat-engine-sounds.mjs. As it goes, it is `playEngines`.)
   'engine-start': { file: 'weat/engine-start.mp3', gain: 0.3, heard: 24 },
   'engine-stop': { file: 'weat/engine-stop.mp3', gain: 0.26, heard: 20 },

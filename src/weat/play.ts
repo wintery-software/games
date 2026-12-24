@@ -208,9 +208,6 @@ const SHOT_S = 0.6
 const SHOTS_APART_MS = 72
 const SHOTS_APART_K = 0.9
 const SHOT_LATE_MS = 160
-/** A gun that bursts does so this far before whoever holds it (m), and kicks so hard. */
-const BURST_OUT = 0.55
-const BURST_KICK = 3
 const AIM_FAR = 0.7
 const RELOAD_ASK_MS = 600
 /** How far a shot may stray is shown by so many ways it may go, side by side; and as that changes, so soon (1/s). One who stands turns to where they aim this fast (1/s). */
@@ -2836,12 +2833,6 @@ export class Play {
     this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
-    if (!n.isBurst) return
-    const [x, y, z] = [p.x + Math.sin(n.facing) * BURST_OUT, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * BURST_OUT]
-    this.stage.effects.burstOf(x, y, z)
-    this.sound('gun-burst', x, y, z)
-    p.model?.userData.motion.shoot(SHOT_S, BURST_KICK)
-    if (isMe) this.stage.jolt(0.6)
   }
   /** The guns that are being filled: by whose, which, and what is still to be heard of it, and when (`time`). */
   private fillings = new Map<string, { kind: string; due: { sound: Sound; at: number }[] }>()

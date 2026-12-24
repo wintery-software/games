@@ -18,7 +18,7 @@ import { Chat } from './chat'
 import { cityOf } from './cities'
 import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { setGunEdits, type GunEdits } from './gunEdits'
-import { BURST, ON_PLAYERS, type Gun, type GunKind } from './guns'
+import { ON_PLAYERS, type GunKind } from './guns'
 import { powerBounds } from './affixes'
 import { renewAffixes } from './oldAffixes'
 import { Folk, packOf, type One } from './folk'
@@ -1152,25 +1152,12 @@ export class World {
     const car = aim && isFiniteAll(aim.along, aim.across, aim.high) && !p.inside ? this.traffic.all.get(aim.car) : undefined
     const way = car ? wayToCar(p, car, aim!) : { facing, rise: 0 }
     facing = way.facing
-    const isBurst = (!!g.bursts && this.rnd() < g.bursts) || undefined
     const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value }, strayNow(p, p), way.rise)
-    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]), ...(isBurst && { isBurst }) })
-    if (stack.left !== undefined) stack.left -= isBurst ? Math.ceil(g.hits * BURST.wears) : 1
-    if (isBurst) this.burst(p, g)
-    if (stack.left === undefined || stack.left > 0) return isBurst ? this.packNew(p) : this.ownNew(p)
+    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]) })
+    if (stack.left === undefined || --stack.left > 0) return this.ownNew(p)
     p.pack[p.hand] = null
     this.no(p, `${g.name}已损坏`)
     this.packNew(p)
-  }
-  /** The gun in their hand bursts (`BURST`). */
-  private burst(p: Here, g: Gun) {
-    const stack = p.pack[p.hand]!
-    // (What the pack has no room for stays in the magazine.)
-    if (stack.loaded && !p.hasEndlessRounds) stack.loaded = addToPack(p.pack, newStack(g.ammo, this.now(), stack.loaded), this.now())
-    this.horde.blast(p.x, p.y, p.z, BURST.r, BURST.force, p.id)
-    this.horde.noise(p, BURST.heard)
-    this.no(p, `${g.name}炸膛`)
-    this.hurt(p, Math.min(BURST.harm, p.health - 1), { what: 'effect', by: null })
   }
   /** Whoever drives the car they have a gun on sees it, near enough. */
   private holdUp(p: Here) {
