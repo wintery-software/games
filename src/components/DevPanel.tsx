@@ -12,6 +12,7 @@ import { Separator } from '@/components/ui/separator'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { devFps, fpsShown, setFpsShown } from '@/shared/devFps'
+import { DEV_SURFACE } from '@/shared/devTools'
 import type { DevConfig, Tunable } from '@/shared/tunable'
 
 // The dev server's panel, the same for every game (GameBase puts it up), in shadcn/ui, as it is not a game's own
@@ -207,7 +208,7 @@ function DevPanel({ config }: { config: DevConfig }) {
       // shadcn/ui, dark: not a game's screen. Opaque, with no blur or shadow, and contained, so that what changes in it
       // is drawn again alone over the 3D scene.
       data-open={open || undefined}
-      className={`shadcn dark fixed z-40 flex ${open ? 'w-[min(320px,calc(100vw-16px))]' : ''} flex-col rounded-xl border bg-card text-sm text-card-foreground [contain:layout_paint] ${pos ? '' : `top-(--dev-top) ${at}`}`}
+      className={`${DEV_SURFACE} fixed z-40 flex ${open ? 'w-[min(320px,calc(100vw-16px))]' : ''} flex-col [contain:layout_paint] ${pos ? '' : `top-(--dev-top) ${at}`}`}
       style={pos ? place(pos) : { maxHeight: `calc(100dvh - var(--dev-top) - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }}
       // The game's keys (arrows nudge the aim) stay off while a slider has them.
       onKeyDown={(e) => e.stopPropagation()}

@@ -7,7 +7,7 @@
      large, 20 px and over: a dialog's title, a figure;   read, 14 to 18 px: what is read;   note, 12 and 13 px;
      tiny, 10 and 11 px: a count on a picture;   key, a <kbd>.
    There is one weight. What stands out does so by its colour or its size.
-   The dev panel, shadcn/ui's, keeps its own (`.weat .shadcn`). In no layer, so that it wins over the classes' own. */
+   The developer's tools (the dev panel, the readout of the frame rate: DEV_SURFACE), shadcn/ui's, keep their own (`.weat .shadcn`). In no layer, so that it wins over the classes' own. */
 
 :root {
   --pixel-rest: "Pixel 12 latin", "Pixel 12 common", "Pixel 12", var(--font-sans);
@@ -111,7 +111,7 @@
     }
   }
 }
-/* The dev panel, in the page's own letters. */
+/* The developer's tools, in the page's own letters. */
 :root.weat .shadcn {
   font-family: var(--font-sans);
   font-synthesis: weight style small-caps;

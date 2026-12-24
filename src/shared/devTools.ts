@@ -6,3 +6,9 @@
  */
 export const DEV_PANEL_ENABLED =
   import.meta.env.DEV || (import.meta.env.PUBLIC_DEV_PANEL_ENABLED === '1' && typeof location !== 'undefined' && location.hostname !== 'games.wintery.io')
+
+/**
+ * What the developer's tools shown over a game are drawn on, the panel and the readout of the frame rate alike: shadcn's own card, dark, in
+ * the page's own letters whatever the game's interface is written in (Weat's squares leave out all that is `.shadcn`: pixelText.css).
+ */
+export const DEV_SURFACE = 'shadcn dark rounded-xl border bg-card text-sm text-card-foreground'
