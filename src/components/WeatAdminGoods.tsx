@@ -45,6 +45,9 @@ export const Good = ({ kind, picture, note }: { kind: GearKind; picture?: string
   </div>
 )
 
+/** For a switch at a table's end: what of it may be touched ends with the table, which would else scroll sideways. */
+export const SWITCH_AT_END = 'after:right-0'
+
 type Show = 'sold' | 'unsold' | 'all'
 /** Which of the things are listed: by a name, a shelf, and whether they are sold. */
 function useGoods(isSold: (kind: GearKind) => boolean, first: Show) {
@@ -175,7 +178,7 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
                   <TableCell className="pr-0! text-right">
                     <span className="inline-flex items-center gap-2">
                       {isChanged(shop.id, sellsOf(k)) && <Changed />}
-                      <Switch aria-label={`上架${gearName(k)}`} checked={isOn} onCheckedChange={(to) => set(shop.id, sellsOf(k), to ? 1 : 0)} />
+                      <Switch className={SWITCH_AT_END} aria-label={`上架${gearName(k)}`} checked={isOn} onCheckedChange={(to) => set(shop.id, sellsOf(k), to ? 1 : 0)} />
                     </span>
                   </TableCell>
                 </TableRow>
@@ -284,7 +287,7 @@ function AllGoods() {
               <TableRow>
                 <TableHead className="pl-0!">名称</TableHead>
                 <TableHead className="max-md:hidden">类别</TableHead>
-                <TableHead className="max-sm:hidden">在售商家</TableHead>
+                <TableHead className="max-md:hidden">在售商家</TableHead>
                 <TableHead className="pr-0! text-right">价格</TableHead>
               </TableRow>
             </TableHeader>
@@ -298,8 +301,7 @@ function AllGoods() {
                       note={
                         <>
                           <span className="text-xs text-muted-foreground md:hidden">
-                            {kindName(shelfOf(k))}
-                            <span className="sm:hidden"> · {sellers[k].map((s) => placeName(s.id)).join('、') || '未售'}</span>
+                            {kindName(shelfOf(k))} · {sellers[k].map((s) => placeName(s.id)).join('、') || '未售'}
                           </span>
                           {FOLLOWED[k] && !isHeld(EVERYWHERE, k) && <Badge variant="secondary">跟随实际物价</Badge>}
                         </>
@@ -307,7 +309,7 @@ function AllGoods() {
                     />
                   </TableCell>
                   <TableCell className="text-muted-foreground max-md:hidden">{kindName(shelfOf(k))}</TableCell>
-                  <TableCell className="max-sm:hidden">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</TableCell>
+                  <TableCell className="max-md:hidden">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</TableCell>
                   <TableCell className="pr-0! text-right">
                     <ValueButton
                       place={EVERYWHERE}

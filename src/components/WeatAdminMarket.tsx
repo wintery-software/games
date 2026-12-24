@@ -5,7 +5,7 @@ import { FieldError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DraftActions, useDraft, WithDraft } from '@/components/WeatAdminDraft'
-import { Good, useGearPictures } from '@/components/WeatAdminGoods'
+import { Good, SWITCH_AT_END, useGearPictures } from '@/components/WeatAdminGoods'
 import { Figure, Figures, Money, Part } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { type MarketAct, type MarketRow, monthText, nextValue, SERIES } from '@/weat/market'
@@ -103,7 +103,7 @@ function Market() {
                 <TableCell className="text-right text-muted-foreground tabular-nums max-md:hidden">{monthText(r.month)}</TableCell>
                 <TableCell className="text-right">{r.value === null ? <span className="text-muted-foreground">未设定</span> : <Money n={r.value} />}</TableCell>
                 <TableCell className="pr-0! text-right">
-                  <Switch aria-label={`${gearName(r.item)}跟随实际物价`} checked={!r.isHeld} disabled={isBusy || r.value === null} onCheckedChange={(isOn) => void act({ act: isOn ? 'follow' : 'hold', item: r.item })} />
+                  <Switch className={SWITCH_AT_END} aria-label={`${gearName(r.item)}跟随实际物价`} checked={!r.isHeld} disabled={isBusy || r.value === null} onCheckedChange={(isOn) => void act({ act: isOn ? 'follow' : 'hold', item: r.item })} />
                 </TableCell>
               </TableRow>
             ))}
