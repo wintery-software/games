@@ -733,12 +733,12 @@ html {
 .weat * {
   cursor: inherit;
 }
-.weat :is(a, button, select, .cursor-pointer, [role='button'], [role^='menuitem'], [role='option'], [role='tab'], [role='switch'], [role='checkbox'], [role='slider'], input) {
+/* The hand over whatever a press does something to, by what it is; what is no control to the page (a picture, a place on a canvas) says so by `data-pressable`. None where it cannot be used. */
+.weat
+  :is(a, button, select, input, :where(label:has(:is([role='switch'], [role='checkbox']):not([data-disabled]))), .cursor-pointer, [data-pressable], [data-slot='slider'], [role='button'], [role^='menuitem'], [role='option'], [role='tab'], [role='switch'], [role='checkbox'], [role='slider']):not(
+    :where(:disabled, [data-disabled], [aria-disabled='true'])
+  ) {
   cursor: var(--pointer-use);
-}
-/* (Over a map, even one that is pressed whole, the plain one; while it is dragged, useWeatMap.ts holds the shut hand.) */
-.weat [data-map] {
-  cursor: var(--pointer-plain);
 }
 .weat :is(textarea, [contenteditable], input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], :not([type]))) {
   cursor: var(--pointer-text);
