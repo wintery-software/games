@@ -15,8 +15,8 @@ import type { RoomZoneId } from './rooms'
 import { fetchAll, load, recordingOf, secondsOf, type Recording } from './recordings'
 import type { Tyres } from './tyres'
 
-/** How a sound is played: which recording (its name in public/assets/sounds), how loud close by, how far off it is heard (units), and how fast, and how much faster or slower by chance (a share; `STRAY`); `isPickup`: each is heard, however many at once (`PICKUPS`); `isClear`: heard as it is while all else is slow and dull. */
-type Way = { file: string; gain: number; heard: number; rate?: number; stray?: number; isPickup?: boolean; isClear?: boolean }
+/** How a sound is played: which recording (its name in public/assets/sounds), and which until that one is made, how loud close by, how far off it is heard (units), and how fast, and how much faster or slower by chance (a share; `STRAY`); `isPickup`: each is heard, however many at once (`PICKUPS`); `isClear`: heard as it is while all else is slow and dull. */
+type Way = { file: string; until?: string; gain: number; heard: number; rate?: number; stray?: number; isPickup?: boolean; isClear?: boolean }
 const STUFFS: Stuff[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass']
 /** A step, walking: only just heard (the user's wish, 2026-12-22), and on all ground about as loud to the ear (which hears a dull thud less than a crunch). */
 const STEP_GAIN: Record<Ground, number> = { stone: 0.04, asphalt: 0.051, wet: 0.018, plant: 0.015, dry: 0.023, earth: 0.049, gravel: 0.037, sand: 0.018, wood: 0.091, metal: 0.051, glass: 0.044, snow: 0.012, water: 0.023 }
@@ -65,18 +65,24 @@ export const WAYS: Record<Sound, Way> = {
   'strike-blade': { file: 'melee/blade-hit', gain: 0.36, heard: 18 },
   'swing-fist': { file: 'melee/fist-swing', gain: 0.15, heard: 10 },
   'strike-fist': { file: 'melee/fist-hit', gain: 0.42, heard: 16 },
-  slain: { file: 'zombies/death', gain: 0.5, heard: 20 },
-  spray: { file: 'zombies/spitter-spit', gain: 0.3, heard: 20 },
-  burst: { file: 'zombies/bloater-burst', gain: 0.6, heard: 34 },
-  // (What they say, as robotVoices.ts has it: under the player's own weapons, and never a din.)
-  'robot-groan': { file: 'zombies/walker-groan', gain: 0.2, heard: 18 },
-  'robot-alert': { file: 'zombies/walker-alert', gain: 0.3, heard: 20 },
-  'robot-attack': { file: 'zombies/walker-attack', gain: 0.3, heard: 14 },
-  'robot-hurt': { file: 'zombies/walker-hurt', gain: 0.24, heard: 16 },
-  'robot-snarl': { file: 'zombies/runner-snarl', gain: 0.26, heard: 20 },
-  'robot-call': { file: 'zombies/screamer-scream', gain: 0.5, heard: 50 },
-  'robot-brute-step': { file: 'zombies/brute-step', gain: 0.36, heard: 20 },
-  'robot-drag': { file: 'zombies/crawler-drag', gain: 0.14, heard: 9 },
+  // (A robot struck, by the same; until those are made, as a car or a man is.)
+  'strike-metal': { file: 'melee/blunt-hit-metal', until: 'vehicles/body-damaged', gain: 0.5, heard: 18 },
+  'strike-blade-metal': { file: 'melee/blade-hit-metal', until: 'melee/blade-hit', gain: 0.36, heard: 18 },
+  // (What is heard of the robots, as robotVoices.ts has it: under the player's own weapons, and never a din.)
+  'robot-idle': { file: 'robots/idle', gain: 0.16, heard: 18 },
+  'robot-alert': { file: 'robots/alert', gain: 0.28, heard: 20 },
+  'robot-attack': { file: 'robots/attack', gain: 0.28, heard: 14 },
+  'robot-hurt': { file: 'robots/hurt', gain: 0.24, heard: 16 },
+  'robot-death': { file: 'robots/death', until: 'vehicles/crash-light', gain: 0.4, heard: 22 },
+  'robot-run': { file: 'robots/hound-run', gain: 0.24, heard: 20 },
+  'robot-roll': { file: 'robots/courier-roll', gain: 0.14, heard: 10 },
+  'robot-rotor': { file: 'robots/sprayer-rotor', gain: 0.2, heard: 24 },
+  'robot-spray': { file: 'robots/sprayer-spray', gain: 0.3, heard: 20 },
+  'robot-siren': { file: 'robots/patrol-siren', gain: 0.42, heard: 50 },
+  'robot-vent': { file: 'robots/charger-vent', gain: 0.4, heard: 22 },
+  'robot-burst': { file: 'robots/charger-burst', until: 'explosions/explosion', gain: 0.6, heard: 40 },
+  'robot-tracks': { file: 'robots/demolisher-tracks', gain: 0.32, heard: 22 },
+  'robot-hammer': { file: 'robots/demolisher-strike', until: 'vehicles/crash-heavy', gain: 0.45, heard: 28 },
   // (Coins are picked up as anything else is.)
   pick: { file: 'player/pick-up', gain: 0.28, heard: 8, isPickup: true },
   coins: { file: 'player/pick-up', gain: 0.28, heard: 8, isPickup: true },
@@ -150,6 +156,7 @@ export const WAYS: Record<Sound, Way> = {
   'lift-open': { file: 'buildings/elevator-door-open', gain: 0.32, heard: 10 },
   // (Someone run into by a car.)
   ram: { file: 'vehicles/hit-person', gain: 0.5, heard: 30 },
+  'ram-metal': { file: 'vehicles/hit-robot', until: 'vehicles/crash-light', gain: 0.5, heard: 34 },
   ...each('bird', Object.keys(BIRD_GAIN) as Bird[], (b) => ({ file: `ambience/bird-${b}`, gain: BIRD_GAIN[b], heard: 40 })),
 }
 
@@ -338,7 +345,7 @@ export function playSound(name: Sound, far: number, k = 1, zone: RoomZoneId | nu
   const c = audio()
   const way = WAYS[name]
   if (!c || c.state !== 'running' || far > way.heard) return
-  const recording = recordingOf(way.file)
+  const recording = recordingOf(way.file) ?? (way.until ? recordingOf(way.until) : undefined)
   const now = performance.now()
   const whose = `${name} ${who}`
   const last = played.get(whose)

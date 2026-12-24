@@ -49,10 +49,11 @@ const smooth = (a: number, b: number, v: number) => {
 export function footAt(at: number, side: 0 | 1, step: number, foot: Foot, lift = 1) {
   const run = runOf(step)
   const stance = STANCE_WALK + (STANCE_RUN - STANCE_WALK) * run
-  const far = step * stance
-  const turn = at / (2 * PI) + side / 2
+  footOn(at / (2 * PI) + side / 2, stance, step * stance, (LIFT_WALK + (LIFT_RUN - LIFT_WALK) * run) * lift, min(1, step / STEP_L), foot)
+}
+/** A foot so many turns along its stride, that is on the ground for the first `stance` of each, from `far` before the hip to as far behind it (units), and then lifted so high; `isIn`: how much of it is seen, 0 to 1. */
+export function footOn(turn: number, stance: number, far: number, lift: number, isIn: number, foot: Foot) {
   const p = turn - floor(turn)
-  const isIn = min(1, step / STEP_L)
   if (p < stance) {
     const u = p / stance
     foot.z = far * (1 - 2 * u)
@@ -65,6 +66,6 @@ export function footAt(at: number, side: 0 | 1, step: number, foot: Foot, lift =
   const v = ((-2 * far) / stance) * (1 - stance)
   foot.z = far * (2 * u * u * (3 - 2 * u) - 1) + v * u * (1 - u) * (1 - 2 * u)
   const w = u ** 0.8
-  foot.y = 16 * w * w * (1 - w) * (1 - w) * (LIFT_WALK + (LIFT_RUN - LIFT_WALK) * run) * lift * isIn
+  foot.y = 16 * w * w * (1 - w) * (1 - w) * lift * isIn
   foot.down = (0.5 * (1 - smooth(0.1, 0.7, u)) - 0.3 * smooth(0.6, 1, u)) * isIn
 }

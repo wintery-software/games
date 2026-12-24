@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useState } from 'react'
-import { Apple01Icon, BaseballBatIcon, BulletIcon, FirstAidKitIcon, GunIcon, HeartPulseIcon, NutIcon, SkullIcon, TShirtIcon } from '@hugeicons/core-free-icons'
+import { Apple01Icon, BaseballBatIcon, BulletIcon, FirstAidKitIcon, GunIcon, HeartPulseIcon, NutIcon, Robot01Icon, TShirtIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -183,7 +183,7 @@ function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: 
 }
 
 const ICONS: Record<CodexSection['key'], IconSvgElement> = {
-  robot: SkullIcon,
+  robot: Robot01Icon,
   weapon: BaseballBatIcon,
   gun: GunIcon,
   ammo: BulletIcon,

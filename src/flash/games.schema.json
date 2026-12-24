@@ -135,6 +135,7 @@
                 "down",
                 "left",
                 "fire",
+                "aim",
                 "attack",
                 "skill",
                 "guard",

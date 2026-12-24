@@ -11,7 +11,7 @@ import { PRICE_TIMES, QUALITIES, rollQuality, type Quality } from '@/weat/qualit
 import { Sandbox } from '@/weat/sandbox'
 import { broughtTo, goodsOf, priceAt, qualityOf, SHOPS, truckOf } from '@/weat/shops'
 import './weatEconomy'
-import { dropOf } from '@/weat/robots'
+import { dropsOf } from '@/weat/robots'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -142,7 +142,7 @@ describe('in the world', () => {
 describe('what is come by', () => {
   test('is now and then better than plain, and never worn from the start past its own', () => {
     const rnd = seeded(5)
-    const all = Array.from({ length: 1500 }, () => [dropOf('demolisher', NOW, rnd), ...lootOf('equipment', NOW, rnd), ...lootOf('shelf', NOW, rnd)]).flat().filter((s) => s !== null)
+    const all = Array.from({ length: 1500 }, () => [...dropsOf('demolisher', NOW, rnd), ...lootOf('equipment', NOW, rnd), ...lootOf('shelf', NOW, rnd)]).flat()
     expect(new Set(all.map((s) => s.q ?? 0))).toEqual(new Set(QUALITIES))
     for (const s of all) {
       const gear = gearIn(s)

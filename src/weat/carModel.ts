@@ -5,10 +5,11 @@
 
 import type * as T from 'three'
 
-import { carLamps } from './carBody'
+import { carLamps, mirrored } from './carBody'
 import { designOf } from './carDesigns'
 import { CAR_HEALTH, paneOf, PANES, SEAT, type CarHarm } from './carHarm'
-import { BODIES, isTallCar, sizeOf } from './cars'
+import { CarMaker, type Corner } from './carShapes'
+import { BODIES, isTallCar, isTaxi, sizeOf, TAXI } from './cars'
 import { Builder, car, genderOf, tonesOf } from './model'
 import { wreck, type Harm } from './wreckModel'
 
@@ -40,6 +41,56 @@ function load(b: Builder, kind: number, y: number, z: number) {
   }
   const top = on + (kind === 2 ? 0.215 : kind === 1 ? 0.3 : 0.38)
   for (const k of [-0.42, 0.42]) b.box(1.38, 0.025, 0.035, ROPE, 0, kind === 2 ? top : top - 0.02, z + k, 0, 0)
+}
+
+const [WHITE, BLACK, EYE] = ['#e4e7e8', '#17191b', '#30363a']
+const [ASH, CHAR, RUST] = ['#5b524b', '#2a2523', '#4a3228']
+/** They glow red, whatever the hour: the ring round what turns on its roof, and the eye in it. */
+const [RED, RED_GLOW] = ['#ff2412', 2.2]
+/** What a taxi that drives itself sees with: on its roof, on its front wings and at its back corners. `y`, `z`: where on its roof. Of one burnt out only what was on the roof is left. */
+function sensors(b: Builder, y: number, z: number, isBurnt: boolean) {
+  const [white, black, eye] = isBurnt ? [ASH, CHAR, RUST] : [WHITE, BLACK, EYE]
+  const m = new CarMaker(b)
+  /** Turned about an upright line: how high, and how far from it, for each of its rings; a lid on the last. */
+  const drum = (c: string, rings: readonly (readonly [number, number])[], glow = 0, n = 8) => {
+    m.glow = glow
+    const round = (h: number, r: number) => Array.from({ length: n + 1 }, (_, i): Corner => [Math.sin((i / n) * Math.PI * 2) * r, y + h, z + 0.05 + Math.cos((i / n) * Math.PI * 2) * r])
+    m.sheet(c, rings.map(([h, r]) => round(h, r)), [0, y + rings[0][0], z + 0.05])
+    m.glow = 0
+  }
+  /** A slab, wider or narrower from its foot to its top; with a lid. */
+  const slab = (c: string, [h0, h1]: readonly [number, number], [w0, w1]: readonly [number, number], [front0, front1]: readonly [number, number], [back0, back1]: readonly [number, number], hasLid: boolean) => {
+    const at = (h: number, w: number, f: number, r: number): Corner[] => [[-w, y + h, z + f - 0.16], [-w * 0.72, y + h, z + f], [w * 0.72, y + h, z + f], [w, y + h, z + f - 0.16], [w * 0.86, y + h, z + r], [-w * 0.86, y + h, z + r], [-w, y + h, z + f - 0.16]]
+    const [low, high] = [at(h0, w0, front0, back0), at(h1, w1, front1, back1)]
+    m.sheet(c, [low, high], [0, y + (h0 + h1) / 2, z])
+    if (hasLid) m.piece(c, high.slice(0, 6).map(([x, , zz]) => [x, zz] as const), ([x, zz]) => [x, y + h1, zz], [0, 1, 0])
+  }
+  // A dark band with eyes in it, a white lid; and what turns, with a red ring under it.
+  slab(black, [-0.02, 0.12], [0.56, 0.6], [0.5, 0.56], [-0.5, -0.52], false)
+  slab(white, [0.12, 0.165], [0.61, 0.55], [0.565, 0.48], [-0.56, -0.5], true)
+  if (!isBurnt) drum(RED, [[0.165, 0.262], [0.2, 0.258]], RED_GLOW)
+  drum(black, [[0.2, 0.25], [0.31, 0.215], [0.335, 0.12]])
+  drum(eye, [[0.335, 0.125], [0.46, 0.112], [0.462, 0]])
+  if (isBurnt) return
+  m.glow = RED_GLOW
+  for (const s of [1, 0, -1]) m.quad(RED, [s * 0.3 - 0.06, y + 0.06, z + 0.56], [s * 0.3 + 0.06, y + 0.06, z + 0.56], [s * 0.3 + 0.06, y + 0.1, z + 0.575], [s * 0.3 - 0.06, y + 0.1, z + 0.575], [0, 0, 1])
+  m.quad(RED, [-0.06, y + 0.37, z + 0.176], [0.06, y + 0.37, z + 0.176], [0.055, y + 0.425, z + 0.172], [-0.055, y + 0.425, z + 0.172], [0, 0, 1])
+  m.glow = 0
+  for (const s of [1, -1]) {
+    m.box(WHITE, s * 0.875, 1.02, 1.42, 0.17, 0.2, 0.4)
+    // (Only what is seen of them.)
+    const at = (x: number, yy: number, zz: number): Corner => [s * x, yy, zz]
+    const eye = ([x0, x1]: readonly [number, number], [y0, y1]: readonly [number, number], [z0, z1]: readonly [number, number], way: number) => {
+      m.quad(BLACK, at(x0, y0, z1), at(x1, y0, z1), at(x1, y1, z1), at(x0, y1, z1), [0, 0, way])
+      m.quad(BLACK, at(x1, y0, z0), at(x1, y1, z0), at(x1, y1, z1), at(x1, y0, z1), [s, 0, 0])
+      m.quad(BLACK, at(x0, y1, z0), at(x1, y1, z0), at(x1, y1, z1), at(x0, y1, z1), [0, 1, 0])
+    }
+    eye([0.8, 0.99], [0.925, 1.085], [1.42, 1.67], 1)
+    eye([0.7, 0.93], [0.78, 0.935], [-1.88, -2.14], -1)
+    m.glow = RED_GLOW
+    m.quad(RED, ...([[0.86, 0.985, 1.674], [0.93, 0.985, 1.674], [0.93, 1.02, 1.674], [0.86, 1.02, 1.674]] as const).map((p) => mirrored(p, s)) as [Corner, Corner, Corner, Corner], [0, 0, 1])
+    m.glow = 0
+  }
 }
 
 /** Its dents are seen in so many steps. */
@@ -80,19 +131,21 @@ function sit(b: Builder, id: string, isDead: boolean, gender = genderOf(id)) {
 
 function build(look: number, id = 0, harm: CarHarm | null = null): CarParts {
   const [body, lamps, brakes] = [new Builder(look + 11), new Builder(1), new Builder(1)]
-  const kind = look % BODIES
+  const kind = isTaxi(look) ? TAXI : look % BODIES
   const isTall = isTallCar(kind)
   const h = harm && harmOf(id, harm)
   const design = designOf(kind)
-  const glass = design && harm?.driver === 'player' && !harm.isWreck ? new Builder(1) : null
+  // (One sees that there is no one in a taxi.)
+  const glass = design && (harm?.driver === 'player' || harm?.driver === 'machine') && !harm.isWreck ? new Builder(1) : null
   if (h) wreck(body, kind, h, glass)
   else car(body, kind)
-  if (harm && harm.driver !== 'out' && !harm.isWreck) sit(body, harm.who ?? `driver ${id}`, harm.driver === 'dead', harm.gender)
-  if (!harm?.isWreck) load(body, Math.floor(look / BODIES), ...(design?.loadAt ?? ([isTall ? 1.69 : 1.41, isTall ? -0.75 : -0.5] as const)))
+  if (harm && harm.driver !== 'out' && harm.driver !== 'machine' && !harm.isWreck) sit(body, harm.who ?? `driver ${id}`, harm.driver === 'dead', harm.gender)
+  if (kind === TAXI) sensors(body, ...design!.loadAt, !!harm?.isWreck)
+  else if (!harm?.isWreck) load(body, Math.floor(look / BODIES), ...(design?.loadAt ?? ([isTall ? 1.69 : 1.41, isTall ? -0.75 : -0.5] as const)))
   // (Just over the unlit ones it is drawn with; pushed in with its ends.)
   const end = sizeOf(kind).l / 2 + 0.03
   const [front, back] = [(h?.front ?? 0) * 0.75, (h?.back ?? 0) * 0.65]
-  if (design && !harm?.isWreck) carLamps(design, h ?? {}, !!glass, lamps, brakes)
+  if (design && !harm?.isWreck) carLamps(design, h ?? {}, !!glass, lamps, brakes, kind === TAXI ? body : null)
   else if (!harm?.isWreck)
     for (const s of [-1, 1]) {
       if (s < 0 || front < 0.25) lamps.part('box', '#fff3d0', s * 0.66, 0.615, end - front, 0.36, 0.12, 0.03, 0, 0, 0, 2.2, 0)

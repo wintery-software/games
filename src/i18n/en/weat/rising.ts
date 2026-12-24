@@ -7,7 +7,7 @@ export default {
     heart: 'Restarting the heart',
     leftFoot: 'Looking for your left foot',
     hands: 'Telling left hand from right',
-    brain: 'Negotiating the return of your brain with The Creator',
+    brain: 'Negotiating with The Creator for your brain',
     gravity: 'Reporting your position to gravity',
     funeral: 'Refunding the funeral',
     same: 'Confirming that you are still you',
