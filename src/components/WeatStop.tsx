@@ -9,7 +9,7 @@ import { t } from '@/i18n'
 import type { Play } from '@/weat/play'
 import { LABEL } from '@/weat/style'
 
-const RIGHT_BUTTON = 2
+export const RIGHT_BUTTON = 2
 const LEFT_HELD = 1
 
 /** How to break off what the player is eating or putting to use, beside its ring (Play.pinToRing): the mouse's right button; on a touch screen, a button. */

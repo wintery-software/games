@@ -53,7 +53,7 @@ export const FULL = 'pixel-fill'
 /** One laid over a picture, with no line round it. */
 export const BARE_BAR = 'overflow-hidden bg-foreground/15'
 /** The key that does a thing, after its name. */
-export const KEY = 'bg-current/15 px-1 font-sans text-[11px] leading-4 font-semibold'
+export const KEY = 'bg-current/15 px-1 text-[11px] leading-4 font-semibold'
 
 /** A value in words, and the words round one. */
 export const VALUE = 'text-foreground'
