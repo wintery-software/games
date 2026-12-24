@@ -505,7 +505,9 @@ def build(fine, cells, level, town, photo, roof, about, tools, taken):
         p = p.simplify(0.15).buffer(0)
         over = unary_union([q for q, _ in done if q.intersects(p)])
         if p.intersection(over).area > 0.5 * p.area and t[BUILT] != 'roof': continue
-        p = max(polygons(p.difference(over.buffer(0.02))), key=lambda q: q.area)
+        p = max(polygons(p.difference(over.buffer(0.02))), key=lambda q: q.area, default=None)
+        # (A canopy may lie all under another roof.)
+        if p is None: continue
         about['others'] = unary_union([every[k] for k in near.query(p.buffer(8))]).difference(g.buffer(0.3))
         rng = np.random.default_rng(i % 2 ** 32)
         ring = [level[int(np.clip(q.x, 0, SIZE - 1)), int(np.clip(q.y, 0, SIZE - 1))] for q in (p.buffer(2.5).exterior.interpolate(d) for d in np.arange(0, p.buffer(2.5).exterior.length, 2))]
