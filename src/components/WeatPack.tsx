@@ -4,7 +4,7 @@ import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Switch, Tip } from '@/components/kit'
 import { useSettings } from '@/components/useSettings'
 import { AffixRule, causeFact, clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
 import { type FloatingWindow, useFloatingWindow, useIsInUse, useWindowKeys } from '@/components/FloatingWindow'
@@ -27,7 +27,7 @@ import type { Own, Sheet } from '@/weat/net'
 import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { isGoing } from '@/weat/ring'
-import { affixName, categoryName, effectName, gearName, wearName } from '@/weat/say'
+import { affixName, categoryName, effectName, gearName, wearName, weightText } from '@/weat/say'
 import { loadMost, loadOf, overload } from '@/weat/stats'
 import { BARE_BAR, BETTER, KEY, LABEL, NAME, NOTE, PANEL, SMALL, WORDS, WORSE } from '@/weat/style'
 
@@ -95,20 +95,38 @@ const LeftBar = ({ share, colour, isOn }: { share: number; colour: string; isOn:
   </span>
 )
 
+/** What a thing weighs, all there are in its place, at the top right of it. */
+const Weight = ({ stack, isOn }: { stack: Stack; isOn: boolean }) => <span className={cn(SMALL, 'absolute top-1 right-1', isOn ? COUNT_CHOSEN : COUNT)}>{weightText(stackKg(stack))}</span>
+/** Whether each thing in the pack and the stores has its weight on it. */
+export function WeightSwitch({ className }: { className?: string }) {
+  const [{ isWeightShown }, change] = useSettings()
+  const show = (isOn: boolean) => change({ isWeightShown: isOn })
+  return (
+    <label className={cn(NOTE, 'flex shrink-0 items-center gap-2 whitespace-nowrap', className)} onMouseDown={keepNoFocus}>
+      {/* (Pressed as the switch is; a label's own press would leave the switch the focus, and Space with it.) */}
+      <span onClick={(e) => (e.preventDefault(), show(!isWeightShown))}>{t('weat.pack.showWeight')}</span>
+      <Switch label={t('weat.pack.showWeight')} checked={isWeightShown} onChange={show} />
+    </label>
+  )
+}
+
 /** One place of the pack: its thing, how many, how worn or how fresh, and how far through using it one is. `drag`: what is dragged from it, or over it. All else of it is in its tip. */
-export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNumbered, using, pictureOf, onPick, tipSide }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; drag?: Drag; isInFridge?: boolean; isNumbered: boolean; using?: Using | null; pictureOf: PictureOf; onPick: (e: MouseEvent<HTMLElement>) => void; tipSide?: 'top' | 'left' }) {
+export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNumbered, isWeighed, using, pictureOf, onPick, tipSide }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; drag?: Drag; isInFridge?: boolean; isNumbered: boolean; /** Its weight is on it. */ isWeighed?: boolean; using?: Using | null; pictureOf: PictureOf; onPick: (e: MouseEvent<HTMLElement>) => void; tipSide?: 'top' | 'left' }) {
   const gear = stack && gearIn(stack)
   const now = useFoodClock(stack)
   const bar = stack && barOf(stack, now, isInFridge)
   const isUsed = isGoing(using) && using.slot === i
+  /** How high the numbers at its foot are: over its bar, if it has one. */
+  const foot = bar || stack?.loaded !== undefined ? 'bottom-2' : 'bottom-1'
   return (
     <Tip side={tipSide} isTapped={false} content={gear && <Details name={<GearName stack={stack!} />} facts={factsOf(stack!, now, isInFridge)} affixes={affixFacts(stack!)} />}>
       <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={stack ? gearName(stack.kind) : t('weat.pack.empty')} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
         <QualityMark q={stack?.q} isOn={isOn} />
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isUsed && 'invisible', isSpoiled(stack, now) && 'grayscale', (drag?.from === place || (drag && drag.from !== null && drag.others?.includes(place))) && 'opacity-30')} />}
         {using?.slot === i && <TimeRing time={using} picture={stack ? pictureOf(stack.kind) : undefined} className="pointer-events-none absolute inset-0 grid place-items-center" />}
-        {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5', isOn ? COUNT_CHOSEN : COUNT)}>{i + 1}</span>}
-        {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', isOn ? COUNT_CHOSEN : COUNT)}>{stack.loaded ?? stack.n}</span>}
+        {isNumbered && <span className={cn(SMALL, 'absolute left-1.5', stack && isWeighed ? foot : 'top-1', isOn ? COUNT_CHOSEN : COUNT)}>{i + 1}</span>}
+        {stack && isWeighed && <Weight stack={stack} isOn={isOn} />}
+        {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1', foot, isOn ? COUNT_CHOSEN : COUNT)}>{stack.loaded ?? stack.n}</span>}
         {bar && <LeftBar {...bar} isOn={isOn} />}
       </GlassButtonGroupItem>
     </Tip>
@@ -310,7 +328,7 @@ const BESIDE: readonly (readonly WearPlace[])[] = [
 /** A thing worn, as it would be in the pack. */
 export const wornStack = (kind: ClothingKind, left?: number): Stack => ({ kind, n: 1, ...(left !== undefined && { left }) })
 /** What is worn: the player's own figure in it, each place beside its part of the body; an empty one says which it is. `drag`: what is dragged from one, or over it. Without `onPick` they only tell of themselves. */
-export function WornSlots({ play, of, worn, left: lefts = {}, on, pictureOf, onPick, drag }: { play: Play; /** Whose; none: the player's own. */ of?: string; worn: Worn; /** What its armour has left. */ left?: WornLeft; on: WearPlace | null; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: Drag }) {
+export function WornSlots({ play, of, worn, left: lefts = {}, on, isWeighed, pictureOf, onPick, drag }: { play: Play; /** Whose; none: the player's own. */ of?: string; worn: Worn; /** What its armour has left. */ left?: WornLeft; on: WearPlace | null; isWeighed?: boolean; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: Drag }) {
   const figure = useMemo(() => play.figureIn(worn, of), [play, of, play.genderOf(of), WEAR_PLACES.map((place) => worn[place]).join()])
   const [left, right] = BESIDE.map((places, side) => (
     <div key={side} className="flex w-12 flex-col justify-between gap-2">
@@ -323,6 +341,7 @@ export function WornSlots({ play, of, worn, left: lefts = {}, on, pictureOf, onP
             <Tip isTapped={!onPick} side={side ? 'right' : 'left'} content={kind && <Details name={gearName(kind)} facts={factsOf(stack!)} />}>
               <GlassButtonGroupItem data-place={of ? undefined : place} data-has={kind && onPick ? '' : undefined} aria-label={kind ? t('weat.pack.wornThere', { place: wearName(place), thing: gearName(kind) }) : wearName(place)} aria-pressed={on === place} disabled={!kind} className={cn('relative w-full min-w-0 !px-0', kind && 'touch-none', kind && placeLook(on === place, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={() => onPick?.(place)}>
                 {kind ? <Picture src={pictureOf(kind)} className={cn('size-9', drag?.from === place && 'opacity-30')} /> : <span className="text-[13px] font-normal">{wearName(place)}</span>}
+                {stack && isWeighed && <Weight stack={stack} isOn={on === place} />}
                 {bar && <LeftBar {...bar} isOn={on === place} />}
               </GlassButtonGroupItem>
             </Tip>
@@ -351,7 +370,7 @@ export const PackDialog = (props: PackProps) => (
 function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) {
   /** The places picked, the last first pressed or added at the end: from it a range goes. */
   const [picked, setPicked] = useState<readonly number[]>([Math.max(0, own.hand)])
-  const [{ useBy }] = useSettings()
+  const [{ useBy, isWeightShown }] = useSettings()
   /** What is worn there is picked, and nothing of the pack. */
   const [wornAt, setWornAt] = useState<WearPlace | null>(null)
   const on = wornAt && own.worn[wornAt] ? wornAt : null
@@ -474,7 +493,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
   const slots = (from: number, to: number) => (
     <GlassButtonGroup size="lg" aria-label={t(from ? 'weat.pack.title' : 'weat.pack.hotbar')} className={cn(PLACES, 'h-auto w-full shrink-0')}>
       {own.pack.slice(from, to).map((s, k) => (
-        <Slot key={from + k} stack={s} i={from + k} isOn={many.includes(from + k)} drag={dragged} isNumbered={isNumbered && !from} using={using} pictureOf={pictureOf} onPick={(e) => press(from + k, e)} />
+        <Slot key={from + k} stack={s} i={from + k} isOn={many.includes(from + k)} drag={dragged} isNumbered={isNumbered && !from} isWeighed={isWeightShown} using={using} pictureOf={pictureOf} onPick={(e) => press(from + k, e)} />
       ))}
     </GlassButtonGroup>
   )
@@ -485,18 +504,21 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
         <span className={cn(NOTE, 'whitespace-nowrap')}>
           {t.rich('weat.pack.load', { load: <Load own={own} />, w: (inside: ReactNode) => <span className="max-sm:[&:not(:lang(zh))]:sr-only">{inside}</span> })}
         </span>
+        <WeightSwitch className="max-sm:hidden" />
         <GlassButton size="md" className="max-sm:pixel-narrow relative max-sm:px-3" onClick={onPlayer}>
           {t('weat.player.title')}
           <FreePoints own={own} />
         </GlassButton>
         {drag.dragged}
       </DialogHead>
+      {/* (On a phone held upright there is no room for it in the head.) */}
+      <WeightSwitch className="justify-self-end sm:hidden" />
       <div className="grid gap-3 sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem] landscape-phone:gap-2" onMouseDown={(e) => drag.from === null && pressByMouse(e, { play, own, using, onPick: pickAt })}>
         <div className="flex min-w-0 flex-col gap-3 landscape-phone:gap-2">
           {slots(0, HAND_SLOTS)}
           <div className="flex flex-col gap-1">{[1, 2].map((row) => slots(row * HAND_SLOTS, (row + 1) * HAND_SLOTS))}</div>
         </div>
-        <WornSlots play={play} worn={own.worn} left={own.wornLeft} on={on} pictureOf={pictureOf} onPick={setWornAt} drag={drag} />
+        <WornSlots play={play} worn={own.worn} left={own.wornLeft} on={on} isWeighed={isWeightShown} pictureOf={pictureOf} onPick={setWornAt} drag={drag} />
       </div>
       <div className="flex min-h-30 flex-col gap-3 landscape-phone:min-h-20 landscape-phone:gap-2">
         {(gear || many.length > 1) && (
@@ -707,6 +729,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       [t('weat.fact.holds'), leftText(stack.loaded, gear.holds)],
       [t('weat.fact.reloadTime'), and(t('weat.unit.seconds', { n: bare.reloadS }), 'reload')],
       [t('weat.fact.spread'), and(`${bare.spreadDeg}°`, 'spread')],
+      [t('weat.fact.recoil'), and(`${bare.recoil} J`, 'recoil')],
       [t('weat.fact.heard'), and(`${bare.heard} m`, 'heard')],
       [t('weat.fact.durability'), leftText(stack.left, gear.hits)],
       [t('weat.fact.weight'), and(`${bare.kg} kg`, 'kg')],

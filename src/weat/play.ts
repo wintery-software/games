@@ -4032,6 +4032,7 @@ export class Play {
     const p = isMe ? this.me! : this.players.get(n.id)
     if (!p) return
     const g = gearOf(n.kind) as Gun
+    const kicks = { recoil: n.recoil ?? g.recoil }
     // (As they are drawn. Held against a wall, its muzzle is no farther out than that.)
     const at = { x: p.x, y: isMe ? p.y - this.rise : ((p as Person).drawnY ?? p.y), z: p.z }
     const [x, y, z] = n.ends[0]
@@ -4040,7 +4041,7 @@ export class Play {
     if (!isMe) {
       const { motion } = (p as Person).model.userData
       Object.assign(p, { facing: n.facing, tf: n.facing, proofS: 0 })
-      motion.shoot(SHOT_S, climbOf(g), { way: n.facing - motion.shake.side, rise: Math.tan(Math.atan(rise) - motion.shake.up) })
+      motion.shoot(SHOT_S, climbOf(kicks), { way: n.facing - motion.shake.side, rise: Math.tan(Math.atan(rise) - motion.shake.up) })
     }
     const out = this.stage.muzzleOut(n.kind)
     // (The player's own has gone on since it was fired.)
@@ -4054,7 +4055,7 @@ export class Play {
     this.acts.set(n.id, { kind: n.kind, isFired: true, due: was?.isFired && sounds.cycle ? [...was.due, ...due] : due })
     this.bullets(n, muzzleAt(p, n.facing, rise, out, most), isMe)
     if (n.isClipOut) this.sound('clip-ping', p.x, p.y, p.z, 1, n.id, p, CLIP_OUT_S)
-    if (isMe) this.stage.recoil(n.facing, shakeOf(g))
+    if (isMe) this.stage.recoil(n.facing, shakeOf(kicks))
   }
   /** How the ground is now: how much of it is white, and how hard it rains. */
   private underfoot = { white: 0, rain: 0 }
