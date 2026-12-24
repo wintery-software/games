@@ -1074,7 +1074,7 @@ function Meter({ label, icon, iconLabel = '', iconRef, barRef, barClassName, sha
 }
 
 const PANE_TEXT: Record<PaneState, string> = { whole: '', cracked: 'text-warning', broken: 'text-danger' }
-/** How the car one drives is: its health, told by the car seen from above, each of its windows in the colour of how it is: through a broken one, who is in it is struck. */
+/** How the car one drives is: its health, told by the car seen from its side, its windows in the colour of the worst of the four: through a broken one, who is in it is struck. The tip tells of each. */
 function CarMeter({ health, panes }: { health: number; panes: readonly PaneState[] }) {
   const looks = panes.join()
   const icon = useMemo(() => carIcon(looks.split(',') as PaneState[]), [looks])
