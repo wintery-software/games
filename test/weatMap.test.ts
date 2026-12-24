@@ -7,7 +7,7 @@ import { CHUNK, CHUNK_CELLS, cornerOf, inChunk, LAND_PARTS, PART_SIZE, PART_SQUA
 import { cellOf, GRASS } from '@/weat/kinds'
 import { nameOf } from '@/weat/brands'
 import { HOMES } from '@/weat/rooms/home'
-import { fromMap, headingOnMap, LandMap, mapTurnOf, NORTH_UP, northOnMap, toMap } from '@/weat/map'
+import { fromMap, headingOnMap, LandMap, mapTurnOf, NORTH_UP, northOnMap, scaleLine, toMap } from '@/weat/map'
 import { BADGE_PX, LINE_PX, NAME_PX, namesOn } from '@/weat/mapNames'
 import { namesAt } from '@/weat/places'
 import { placesOnMap } from '@/weat/say'
@@ -150,4 +150,8 @@ test('a place is told by the smallest named thing it is in, and the street by it
   expect(namesAt(833, 344).street).toBe('Coleman Avenue')
   expect(namesAt(560, 640).street).toBeNull()
   expect([altitudeOf(560, 13.5, 640), altitudeOf(5000, 7, 100)]).toEqual([17.5, 27])
+})
+
+test('the line of the scale is a round number of metres, as long as it is on the screen', () => {
+  for (const [pxPerMetre, metres] of [[134, 1], [40, 2], [39, 2], [16, 5], [6, 10], [0.8, 100], [0.2, 200], [0.08, 1000], [0.03, 2000]]) expect(scaleLine(pxPerMetre, 80)).toEqual({ metres, px: metres * pxPerMetre })
 })
