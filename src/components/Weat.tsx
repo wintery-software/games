@@ -877,7 +877,8 @@ function Game() {
         upright: (
           <div className="relative flex flex-col items-end gap-3">
             {scale}
-            {pad.bottomRight?.upright}
+            {/* (A gun's four beside the stick: closer on a narrow phone, and with no room for them all the last over the first.) */}
+            {pad.bottomRight && <div className="[&>div]:flex-wrap-reverse max-[400px]:[&>div]:gap-2">{pad.bottomRight.upright}</div>}
             {!isTight && (
               <div className="flex gap-2">
                 {pad.isShown && chatButton}
