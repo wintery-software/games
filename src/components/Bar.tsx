@@ -1,8 +1,8 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Search01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 
+import { Icon } from '@/components/Icon'
 import { GlassButton } from '@/components/kit'
 import { go, SCREENS } from '@/components/nav'
 import { BackButton, Brand } from '@/components/ui'
@@ -127,10 +127,10 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
         {isMenu && (
           <div className={`${SLOT} h-12 shrink-0 gap-3`}>
             <GlassButton size="lg" material="clear" aria-label="搜索" onClick={() => setSearching(true)} className="w-12 !px-0">
-              <HugeiconsIcon icon={Search01Icon} />
+              <Icon icon={Search01Icon} />
             </GlassButton>
             <GlassButton size="lg" material="clear" aria-label="设置" onClick={() => go('/settings/')} className="w-12 !px-0">
-              <HugeiconsIcon icon={Settings01Icon} />
+              <Icon icon={Settings01Icon} />
             </GlassButton>
           </div>
         )}

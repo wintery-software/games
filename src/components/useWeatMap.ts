@@ -1,17 +1,17 @@
 import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
-import { Location01Icon, SkullIcon } from '@hugeicons/core-free-icons'
 
 import { colourOf } from '@/components/colours'
-import { partsOf } from '@/components/mapIcons'
-import { drawBadge, drawPlayer, drawZombies, drawZones } from '@/components/mapMarks'
+import { drawPin, drawPlayer, drawSign, drawSkull, drawZombies, drawZones } from '@/components/mapMarks'
 import type { TurnCompass } from '@/components/WeatCompass'
 import { drawRoom } from '@/components/weatRoomMap'
-import { SmallMap, SQUARE_PX } from '@/components/weatSmallMap'
+import { SmallMap } from '@/components/weatSmallMap'
+import { SQUARE_PX } from '@/shared/squares'
 import { useLocale } from '@/i18n'
 import { isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
 import type { Landmark } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
-import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, type Over } from '@/weat/mapNames'
+import { LINE_PX, type MapNames, NAME_PX, namesOn, type Over } from '@/weat/mapNames'
+import { PIN, SKULL } from '@/weat/mapSigns'
 import type { Play, RoomNow } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { placesOnMap } from '@/weat/say'
@@ -45,22 +45,21 @@ const MARK_R_PX = 4
 const PLATE_R_PX = 11
 /** The zombies within so far of the player are shown (m). */
 const ZOMBIES_R = 100
-/** Where the player last fell: a white skull so large (drawn on a square of 24). */
-const SKULL_PX = 22
-const [SKULL, ...SKULL_FACE] = partsOf(SkullIcon)
+/** The player's arrow, half its size, and where they last fell, all of it (px). */
+const ARROW_R_PX = 11
+const SKULL_PX = SKULL.length * SQUARE_PX
 /** The way they are led along: so wide, with a darker rim so wide on each side (px). */
 const ROUTE_PX = 5
 const ROUTE_RIM_PX = 1.5
-/** The place marked: a pin so large, its point on the place. */
-export const PIN_PX = 26
-const [PIN, PIN_EYE] = partsOf(Location01Icon)
+/** The place marked: a pin so high, its point on the place. */
+export const PIN_PX = PIN.length * SQUARE_PX
 
 export type Place = { x: number; z: number }
 /** A dot on the map. */
 export type Mark = Place & { color: string }
 
 /** Draws a view of the map on `canvas` with every frame it has changed in. `next`: the view now, before each. `names`: what is written on it is kept there; none, for the small map: nothing is written on that. */
-export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, next: (dt: number, w: number, h: number) => View | null, names: RefObject<MapNames | null> | null, arrowPx: number, marks: Mark[] = []) {
+export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, next: (dt: number, w: number, h: number) => View | null, names: RefObject<MapNames | null> | null, marks: Mark[] = []) {
   const now = useRef({ next, marks })
   now.current = { next, marks }
   const locale = useLocale()
@@ -109,16 +108,16 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
           const [x, y] = toMap(p.x * view.scale, p.z * view.scale, view.turn)
           return { x: Math.round(x / OVER_STEP_PX) * OVER_STEP_PX, y: Math.round((y - up) / OVER_STEP_PX) * OVER_STEP_PX, r }
         }
-        const overs = [over(me, arrowPx), ...(play.mark ? [over(play.mark, PIN_PX / 2, PIN_PX / 2)] : []), ...(play.fellAt ? [over(play.fellAt, SKULL_PX / 2)] : [])]
+        const overs = [over(me, ARROW_R_PX), ...(play.mark ? [over(play.mark, PIN_PX / 2, PIN_PX / 2)] : []), ...(play.fellAt ? [over(play.fellAt, SKULL_PX / 2)] : [])]
         const as = JSON.stringify([view.scale, view.turn, overs, play.rises])
         if (as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, widthOf, overs, play.rises)), (laid = as)
       }
       g.font = font
-      draw(g, play, view, me, w, h, dpr, names?.current ?? null, landmarks, arrowPx, now.current.marks, zombies)
+      draw(g, play, view, me, w, h, dpr, names?.current ?? null, landmarks, now.current.marks, zombies)
     }
     raf = requestAnimationFrame(turn)
     return () => (cancelAnimationFrame(raf), ro.disconnect())
-  }, [play, canvas, names, arrowPx, locale])
+  }, [play, canvas, names, locale])
 }
 
 /** The land, and the way they are led along, on a canvas whose middle is its zero. */
@@ -175,7 +174,7 @@ function drawSmall(g: CanvasRenderingContext2D, play: Play, view: View, me: { x:
   map.end(at(me.x, me.z), headingOnMap(me.facing, view.turn))
 }
 
-function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, names: MapNames | null, landmarks: readonly Landmark[], arrowPx: number, marks: Mark[], zombies: Place[]) {
+function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, names: MapNames | null, landmarks: readonly Landmark[], marks: Mark[], zombies: Place[]) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
   g.clearRect(0, 0, w, h)
   g.translate(w / 2, h / 2)
@@ -218,10 +217,10 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     }
     for (const { of, x, y, text } of names.places) {
       if (!isSeen(x, y, 200)) continue
-      drawBadge(g, of.kind, [x + ox, y + oy], BADGE_PX)
+      drawSign(g, dpr, of.kind, [x + ox, y + oy])
       text?.lines.forEach((line, i) => write(line, text.x + ox, text.y + oy + (i - (text.lines.length - 1) / 2) * LINE_PX))
     }
-  } else for (const { kind, x, z, rank } of landmarks) if (!rank) drawBadge(g, kind, at(x, z), BADGE_PX)
+  } else for (const { kind, x, z, rank } of landmarks) if (!rank) drawSign(g, dpr, kind, at(x, z))
 
   g.lineWidth = 2
   g.strokeStyle = colourOf('foreground')
@@ -233,40 +232,11 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     g.stroke()
   }
 
-  drawZombies(g, zombies.map(({ x, z }) => at(x, z)))
+  drawZombies(g, dpr, zombies.map(({ x, z }) => at(x, z)))
 
-  /** An icon of the kit (on a square of 24), filled and outlined. */
-  const sign = (px: number, py: number, size: number, shape: string, color: string, inside: () => void) => {
-    g.save()
-    g.translate(px, py)
-    g.scale(size / 24, size / 24)
-    g.translate(-12, -12)
-    g.lineJoin = g.lineCap = 'round'
-    g.strokeStyle = colourOf('popover')
-    g.lineWidth = 4
-    g.stroke(new Path2D(shape))
-    g.fillStyle = color
-    g.fill(new Path2D(shape))
-    g.lineWidth = 2
-    inside()
-    g.restore()
-  }
-  // Where they last fell, and the place they have marked.
-  if (play.fellAt) {
-    const [px, py] = at(play.fellAt.x, play.fellAt.z)
-    sign(px, py, SKULL_PX, SKULL, colourOf('foreground'), () => {
-      for (const d of SKULL_FACE) g.stroke(new Path2D(d))
-    })
-  }
-  if (play.mark) {
-    const [px, py] = at(play.mark.x, play.mark.z)
-    sign(px, py - PIN_PX / 2, PIN_PX, PIN, colourOf('highlight'), () => {
-      g.fillStyle = colourOf('popover')
-      g.fill(new Path2D(PIN_EYE))
-    })
-  }
-
-  drawPlayer(g, at(me.x, me.z), headingOnMap(me.facing, view.turn), arrowPx)
+  if (play.fellAt) drawSkull(g, dpr, at(play.fellAt.x, play.fellAt.z))
+  if (play.mark) drawPin(g, dpr, at(play.mark.x, play.mark.z))
+  drawPlayer(g, dpr, at(me.x, me.z), headingOnMap(me.facing, view.turn))
 }
 
 /**
@@ -280,7 +250,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
 export function useMapSheet(
   play: Play,
   canvas: RefObject<HTMLCanvasElement | null>,
-  { openScale, arrowPx, marks, onTap, onHold }: { openScale?: number; arrowPx: number; marks?: Mark[]; onTap?: (to: Place, x: number, y: number, timeMs: number) => void; onHold?: (to: Place, x: number, y: number) => void },
+  { openScale, marks, onTap, onHold }: { openScale?: number; marks?: Mark[]; onTap?: (to: Place, x: number, y: number, timeMs: number) => void; onHold?: (to: Place, x: number, y: number) => void },
 ) {
   const view = useRef<View | null>(null)
   const names = useRef<MapNames | null>(null)
@@ -329,7 +299,6 @@ export function useMapSheet(
       return v
     },
     names,
-    arrowPx,
     marks,
   )
 

@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { Icon } from '@/components/Icon'
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent } from '@/components/kit'
@@ -136,13 +136,13 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
           </div>
           <div className="flex items-center gap-2">
             <GlassButton size="lg" aria-label={t('weat.shop.fewer')} className="w-12 !px-0" disabled={n <= 1} onClick={() => setMany(n - 1)}>
-              <HugeiconsIcon icon={MinusSignIcon} />
+              <Icon icon={MinusSignIcon} />
             </GlassButton>
             <span className="min-w-8 text-center text-[17px] font-semibold tabular-nums" aria-label={t('weat.shop.amount')}>
               {n}
             </span>
             <GlassButton size="lg" aria-label={t('weat.shop.more')} className="w-12 !px-0" disabled={n >= most} onClick={() => setMany(n + 1)}>
-              <HugeiconsIcon icon={PlusSignIcon} />
+              <Icon icon={PlusSignIcon} />
             </GlassButton>
             <GlassButton size="lg" material="tinted" className={cn('min-w-0 flex-1', ACCENT)} disabled={!!lack || askedAt === shows} onClick={() => trade({ kind, n, q: quality, price })}>
               {lack ?? t('weat.shop.buy', { price: price * n })}

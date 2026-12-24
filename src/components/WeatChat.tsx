@@ -1,15 +1,15 @@
 import { type FormEvent, type KeyboardEvent as KeyPress, type Ref, useCallback, useEffect, useRef, useState } from 'react'
 import { BubbleChatIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { t, textOf } from '@/i18n'
+import { Icon } from '@/components/Icon'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassInput } from '@/components/kit'
 import { notify } from '@/components/status'
 import { type Channel, CHANNELS, CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, isChannel, Pace } from '@/weat/chat'
 import type { ChatLine, Play } from '@/weat/play'
-import { CONTROL, GROUND } from '@/weat/style'
+import { GROUND } from '@/weat/style'
 import type { TeamNow } from '@/weat/teams'
 
 // What players say to one another in Weat (weat/chat.ts), in the corner at the lower left: the last lines, which go
@@ -24,7 +24,7 @@ const RECENT_MS = 60_000
 const SHOWN_MS = 10_000
 const CHANNEL_KEY = 'games:weat-chat-channel'
 export const CHANNEL_COLOURS: Record<Channel, string> = { team: 'text-channel-team', near: 'text-channel-near', city: 'text-channel-city' }
-const PANE = `${CONTROL} ${GROUND} text-[13px] leading-5`
+const PANE = `${GROUND} text-[13px] leading-5`
 
 let keys = 0
 
@@ -39,7 +39,7 @@ export function useChat() {
 export function ChatButton({ onOpen, className }: { onOpen: () => void; className?: string }) {
   return (
     <GlassButton size="lg" aria-label={t('weat.chat.title')} aria-keyshortcuts="Enter" className={cn('w-12 !px-0', className)} onClick={onOpen}>
-      <HugeiconsIcon icon={BubbleChatIcon} />
+      <Icon icon={BubbleChatIcon} />
     </GlassButton>
   )
 }

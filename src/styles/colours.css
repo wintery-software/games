@@ -38,6 +38,11 @@
   --scrim: #000;
   --world: #0f1720;
 
+  /* What is drawn in squares (styles/pixel.css): the dark line round it, the light one in that, and a hollow's ground. */
+  --pixel-line: color-mix(in oklab, var(--popover), var(--scrim) 72%);
+  --pixel-edge: color-mix(in oklab, var(--popover), var(--foreground) 24%);
+  --pixel-hollow: color-mix(in oklab, var(--popover), var(--scrim) 38%);
+
   /* Bars. */
   --health-lost: var(--color-red-100);
   --stamina: var(--color-amber-400);
@@ -111,6 +116,9 @@
   --color-shade: var(--shade);
   --color-scrim: var(--scrim);
   --color-world: var(--world);
+  --color-pixel-line: var(--pixel-line);
+  --color-pixel-edge: var(--pixel-edge);
+  --color-pixel-hollow: var(--pixel-hollow);
   --color-health-lost: var(--health-lost);
   --color-stamina: var(--stamina);
   --color-stamina-icon: var(--stamina-icon);

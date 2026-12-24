@@ -1,0 +1,248 @@
+/* An interface in squares of 2 px (src/shared/squares.ts), as Weat's is: each shape once, a class of its own. The kit
+   gives its controls theirs where the look is `pixel` (src/components/kit.tsx, look.ts), and what a screen draws by
+   itself takes them from its style (src/weat/style.ts). A shape is drawn by its background, in layers from the front to
+   the back, so that nothing on it is cut off, a badge over its corner or the room round it for a finger. Its body's
+   colour is `--body`, told by the usual `bg-` classes. In no layer, so that it wins over the controls' own look; their
+   sizes and places are not its business. */
+
+.pixel-panel,
+.pixel-label,
+.pixel-tail::after {
+  --body: var(--popover);
+}
+.pixel-button {
+  --body: var(--secondary);
+}
+:is(.pixel-label, .pixel-button, .pixel-cell).bg-chosen {
+  --body: var(--chosen);
+}
+.pixel-button.bg-primary {
+  --body: var(--primary);
+}
+.pixel-button.bg-destructive\/10 {
+  --body: color-mix(in oklab, var(--popover), var(--destructive) 24%);
+}
+
+/* What is opened: a dark line, a light one in it, and corners of three steps. */
+.pixel-panel:not([data-full-screen]) {
+  border: 4px solid transparent;
+  box-shadow: none;
+  background: transparent center / 0 0 no-repeat border-box;
+  background-image:
+    linear-gradient(var(--body) 0 0), linear-gradient(var(--body) 0 0), linear-gradient(var(--body) 0 0),
+    linear-gradient(var(--pixel-edge) 0 0), linear-gradient(var(--pixel-edge) 0 0), linear-gradient(var(--pixel-edge) 0 0),
+    linear-gradient(var(--pixel-line) 0 0), linear-gradient(var(--pixel-line) 0 0), linear-gradient(var(--pixel-line) 0 0), linear-gradient(var(--pixel-line) 0 0);
+  background-size:
+    calc(100% - 16px) calc(100% - 8px), calc(100% - 12px) calc(100% - 12px), calc(100% - 8px) calc(100% - 16px),
+    calc(100% - 16px) calc(100% - 4px), calc(100% - 8px) calc(100% - 8px), calc(100% - 4px) calc(100% - 16px),
+    calc(100% - 16px) 100%, calc(100% - 8px) calc(100% - 4px), calc(100% - 4px) calc(100% - 8px), 100% calc(100% - 16px);
+}
+
+/* What only tells: the same lines, and corners of one step. */
+.pixel-label {
+  border-color: transparent;
+  box-shadow: none;
+  background: transparent center / 0 0 no-repeat border-box;
+  background-image:
+    linear-gradient(var(--body) 0 0),
+    linear-gradient(var(--pixel-edge) 0 0), linear-gradient(var(--pixel-edge) 0 0),
+    linear-gradient(var(--pixel-line) 0 0), linear-gradient(var(--pixel-line) 0 0);
+  background-size:
+    calc(100% - 8px) calc(100% - 8px),
+    calc(100% - 8px) calc(100% - 4px), calc(100% - 4px) calc(100% - 8px),
+    calc(100% - 4px) 100%, 100% calc(100% - 4px);
+}
+/* A point under it, to who says it. */
+.pixel-tail::after {
+  content: '';
+  position: absolute;
+  top: calc(100% - 4px);
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 10px;
+  background: transparent top / 0 0 no-repeat;
+  background-image:
+    linear-gradient(var(--body) 0 0), linear-gradient(var(--body) 0 0), linear-gradient(var(--body) 0 0),
+    linear-gradient(var(--pixel-edge) 0 0), linear-gradient(var(--pixel-edge) 0 0), linear-gradient(var(--pixel-edge) 0 0),
+    linear-gradient(var(--pixel-line) 0 0), linear-gradient(var(--pixel-line) 0 0), linear-gradient(var(--pixel-line) 0 0);
+  background-size:
+    12px 2px, 8px 4px, 4px 6px,
+    12px 4px, 8px 6px, 4px 8px,
+    12px 6px, 8px 8px, 4px 10px;
+}
+
+/* What is pressed: a block, lit along its top and dark along its foot; pressed, it goes down. One bare of a ground (`!bg-transparent`) has no block. */
+:is(.pixel-button:is(.bg-secondary, .bg-primary, .bg-chosen, .bg-destructive\/10):not(.pixel-cell, .pixel-label, .\!bg-transparent), .pixel-tray.\!bg-transparent > .pixel-cell.bg-chosen) {
+  --face: var(--body);
+  --lit: color-mix(in oklab, var(--face), var(--foreground) 22%);
+  --foot: color-mix(in oklab, var(--face), var(--scrim) 38%);
+  --rim: var(--pixel-line);
+  border-color: transparent;
+  box-shadow: none;
+  background: transparent center / 0 0 no-repeat border-box;
+  background-image:
+    linear-gradient(var(--lit) 0 0), linear-gradient(var(--foot) 0 0),
+    linear-gradient(var(--face) 0 0), linear-gradient(var(--face) 0 0),
+    linear-gradient(var(--rim) 0 0), linear-gradient(var(--rim) 0 0), linear-gradient(var(--rim) 0 0);
+  background-position: center 2px, center calc(100% - 2px), center;
+  background-size:
+    calc(100% - 8px) 2px, calc(100% - 8px) 4px,
+    calc(100% - 8px) calc(100% - 4px), calc(100% - 4px) calc(100% - 8px),
+    calc(100% - 8px) 100%, calc(100% - 4px) calc(100% - 4px), 100% calc(100% - 8px);
+  @media (hover: hover) {
+    &:hover {
+      --face: color-mix(in oklab, var(--body), var(--foreground) 8%);
+    }
+  }
+  &:active:not([aria-haspopup]) {
+    --lit: color-mix(in oklab, var(--face), var(--scrim) 38%);
+    --foot: var(--face);
+  }
+  &:focus-visible {
+    --rim: var(--ring);
+  }
+}
+
+/* Places for things, side by side: a tray, and in it a hollow for each, dark along its top and light along its foot. The one chosen stands out of it. In a tray bare of a ground they are the rows of a list. */
+.pixel-tray:not(.\!bg-transparent) {
+  background: var(--pixel-line);
+  box-shadow: 0 -2px var(--pixel-line), 0 2px var(--pixel-line), -2px 0 var(--pixel-line), 2px 0 var(--pixel-line);
+}
+/* (Its colour is under the usual classes', which light it: weatPlace.ts.) */
+@layer base {
+  .pixel-cell:not(.pixel-tray.\!bg-transparent > *) {
+    background-color: var(--secondary);
+  }
+}
+.pixel-cell:not(.pixel-tray.\!bg-transparent > *) {
+  --top: var(--pixel-hollow);
+  --foot: var(--pixel-edge);
+  border-color: transparent;
+  box-shadow: none;
+  background-image:
+    linear-gradient(var(--pixel-line) 0 0), linear-gradient(var(--pixel-line) 0 0), linear-gradient(var(--pixel-line) 0 0), linear-gradient(var(--pixel-line) 0 0),
+    linear-gradient(var(--top) 0 0), linear-gradient(var(--foot) 0 0);
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  background-clip: border-box;
+  background-position: top, bottom, left, right, center 1px, center calc(100% - 1px);
+  background-size: 100% 1px, 100% 1px, 1px 100%, 1px 100%, 100% 2px, 100% 2px;
+  &.bg-chosen {
+    --top: color-mix(in oklab, var(--chosen), var(--foreground) 55%);
+    --foot: color-mix(in oklab, var(--chosen), var(--scrim) 40%);
+  }
+}
+
+/* A bar: a trough, its corners cut; and what fills it, lit above and dark below. */
+.pixel-bar {
+  background: var(--secondary);
+  box-shadow: 0 -2px var(--pixel-line), 0 2px var(--pixel-line), -2px 0 var(--pixel-line), 2px 0 var(--pixel-line);
+}
+.pixel-fill {
+  background-image: linear-gradient(
+    color-mix(in oklab, transparent, var(--foreground) 45%) 0 2px,
+    transparent 2px calc(100% - 2px),
+    color-mix(in oklab, transparent, var(--scrim) 32%) 0
+  );
+}
+
+/* What is written in, or picked from: a hollow. */
+.pixel-field :is([data-slot='input'], [data-slot='select-trigger']),
+textarea.pixel-field {
+  --rim: var(--pixel-line);
+  border-color: transparent;
+  background: var(--pixel-hollow);
+  box-shadow: inset 0 0 0 2px var(--rim), inset 0 -4px var(--pixel-edge);
+  &:focus-visible {
+    --rim: var(--ring);
+  }
+  &[aria-invalid='true'] {
+    --rim: var(--destructive);
+  }
+}
+
+.pixel-slider {
+  [data-slot='slider-track'] {
+    height: 8px;
+    background: var(--pixel-hollow);
+    box-shadow: inset 0 0 0 2px var(--pixel-line);
+  }
+  [data-slot='slider-range'] {
+    background: var(--chosen);
+    box-shadow: inset 0 0 0 2px var(--pixel-line);
+  }
+  [data-slot='slider-thumb'] {
+    --rim: var(--pixel-line);
+    width: 12px;
+    height: 20px;
+    background: var(--foreground);
+    box-shadow: 0 0 0 2px var(--rim), inset 0 -4px color-mix(in oklab, var(--foreground), var(--scrim) 35%);
+    &:is(:focus-visible, :has(:focus-visible)) {
+      --rim: var(--ring);
+    }
+  }
+}
+
+.pixel-switch {
+  --rim: var(--pixel-line);
+  width: 40px;
+  height: 20px;
+  border-color: transparent;
+  background: var(--pixel-hollow) border-box;
+  box-shadow: inset 0 0 0 2px var(--rim);
+  &[data-checked] {
+    background-color: var(--chosen);
+  }
+  &:focus-visible {
+    --rim: var(--ring);
+  }
+  [data-slot='switch-thumb'] {
+    width: 12px;
+    height: 12px;
+    margin: 2px;
+    background: var(--foreground);
+    box-shadow: inset 0 -2px color-mix(in oklab, var(--foreground), var(--scrim) 35%);
+    transform: none;
+    translate: none;
+    &[data-checked] {
+      translate: 20px;
+    }
+  }
+}
+
+/* The word in passing at the top, which its library draws in a box of its own. */
+.pixel-toaster [data-sonner-toast][data-styled] {
+  --body: var(--popover);
+  border: 4px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent center / 0 0 no-repeat border-box;
+  background-image:
+    linear-gradient(var(--body) 0 0),
+    linear-gradient(var(--pixel-edge) 0 0), linear-gradient(var(--pixel-edge) 0 0),
+    linear-gradient(var(--pixel-line) 0 0), linear-gradient(var(--pixel-line) 0 0);
+  background-size:
+    calc(100% - 8px) calc(100% - 8px),
+    calc(100% - 8px) calc(100% - 4px), calc(100% - 4px) calc(100% - 8px),
+    calc(100% - 4px) 100%, 100% calc(100% - 4px);
+}
+
+/* The bar of what scrolls. (Not the dev panel's.) */
+.weat :not(.weat .shadcn, .weat .shadcn *) {
+  &::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  &::-webkit-scrollbar-track {
+    background: var(--pixel-hollow);
+  }
+  &::-webkit-scrollbar-thumb {
+    background: var(--pixel-edge);
+    border: 2px solid var(--pixel-line);
+  }
+  /* (A browser that draws none by hand: a thin one, in its colours.) */
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--pixel-edge) var(--pixel-hollow);
+  }
+}

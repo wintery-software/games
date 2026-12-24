@@ -1,9 +1,9 @@
 import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowUpDoubleIcon, DashboardSquare01Icon, FavouriteIcon, FlashIcon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { Icon, SquareIcons } from '@/components/Icon'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { FloatingWindows, useDock, useOfWindows, useWindows } from '@/components/FloatingWindow'
@@ -49,6 +49,7 @@ import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
 import { PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
 import { QUALITY_TEXT } from '@/components/weatQuality'
+import { WEAT_ICONS } from '@/components/weatIcons'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { MateDialog, PlayerDialog } from '@/components/WeatPlayer'
 import { Online, TeamPlates } from '@/components/WeatTeam'
@@ -81,7 +82,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
-import { BAR, CONTROL, FIGURE, GROUND, LABEL } from '@/weat/style'
+import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import type { Fixture } from '@/weat/rooms'
 import { shadowsOf } from '@/weat/stage'
@@ -145,7 +146,9 @@ export default function Weat() {
   return (
     <FloatingWindows places={WINDOW_PLACES}>
       <TipGroup>
-        <Game />
+        <SquareIcons value={WEAT_ICONS}>
+          <Game />
+        </SquareIcons>
       </TipGroup>
     </FloatingWindows>
   )
@@ -164,8 +167,8 @@ const WINDOW_PLACES = {
 }
 
 function Game() {
-  // Always plain: the picture under the controls moves with every step.
-  useForcedLook('plain')
+  // Never glass: the picture under the controls moves with every step. In squares, as the world is.
+  useForcedLook('pixel')
   useLayoutEffect(() => {
     const root = document.documentElement
     root.classList.add('weat')
@@ -690,11 +693,11 @@ function Game() {
               <div className="flex gap-2">
                 {!RULES.isBuildable && (
                   <GlassButton size="lg" aria-label={t('weat.hud.attack')} className={ROUND} onPointerDown={() => play?.setAttack(true)} onPointerUp={() => play?.setAttack(false)} onPointerLeave={() => play?.setAttack(false)}>
-                    <HugeiconsIcon icon={PunchIcon} />
+                    <Icon icon={PunchIcon} />
                   </GlassButton>
                 )}
                 <GlassButton size="lg" aria-label={t('weat.hud.jump')} className={ROUND} onClick={() => play?.jump()}>
-                  <HugeiconsIcon icon={ArrowUpDoubleIcon} />
+                  <Icon icon={ArrowUpDoubleIcon} />
                 </GlassButton>
               </div>
             )}
@@ -808,7 +811,7 @@ function Game() {
               </div>
             }
           >
-            <div className={cn('flex h-12 flex-col justify-center gap-1 px-2.5', CONTROL, GROUND)}>
+            <div className={cn('flex h-12 flex-col justify-center gap-1 px-2.5', GROUND)}>
               <div className="flex items-center gap-2">
                 {!RULES.isBuildable && <Level xp={shown.own.xp} className={FIGURE} />}
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">{vitals(true)}</div>
@@ -970,20 +973,20 @@ function Game() {
 /** What is told over the hotbar for a moment: over its middle, or, on a phone held upright, before the pad's buttons, three of them with a gun. */
 const OVER_BAR = 'left-1/2 -translate-x-1/2 max-sm:right-[176px] max-sm:left-auto max-sm:translate-x-0'
 /** A meter's bar, as wide as the meter's `--left`. */
-const FILL = 'absolute inset-y-0 left-0 w-(--left)'
+const FILL = `absolute inset-y-0 left-0 w-(--left) ${FULL}`
 /** The end of the bar that is not to be had until one has rested: striped, a line where it begins; it draws back as one sleeps or sits. */
 const WORN =
-  'absolute inset-y-0 right-0 w-(--worn,0%) bg-secondary bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--stamina)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
+  'absolute inset-y-0 right-0 w-(--worn,0%) bg-secondary bg-[repeating-linear-gradient(90deg,transparent_0_2px,var(--stamina)_2px_4px)] shadow-[-2px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
 /** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon` or `title`: what tells which it is. One that changes with every picture is written to by `barRef`. `details`: its tip. `isBare`: on a panel that has the ground and the tip for it. */
 function Meter({ label, title, icon, iconRef, barRef, barClassName, className, share = 1, details, isBare, children }: { label: string; title?: ReactNode; icon?: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; barClassName?: string; className?: string; share?: number; details: ReactNode; isBare?: boolean; children: ReactNode }) {
   const percent = Math.max(0, Math.min(1, share)) * 100
   const meter = (
     // (Taller to a finger than it looks.)
-    <div className={cn('relative flex items-center gap-1.5', !isBare && ['flex-1 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND], className)}>
+    <div className={cn('relative flex items-center gap-1.5', !isBare && ['flex-1 px-2.5 py-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND], className)}>
       {(icon || title) && (
         <span ref={iconRef} className="text-[13px] leading-[14px] font-medium whitespace-nowrap tabular-nums">
-          {icon ? <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" /> : title}
+          {icon ? <Icon icon={icon} /> : title}
         </span>
       )}
       <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className={cn(BAR, 'group relative h-2 flex-1', barClassName)} style={{ '--left': `${percent}%` } as CSSProperties}>
