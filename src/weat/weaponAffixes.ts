@@ -31,6 +31,7 @@ export const STATS = {
   effort: { name: 'weat.fact.staminaCost', is: 'share', isLess: true, digits: 2, of: (g) => swingCost(weapon(g)), put: (g, v) => ({ easy: 1 - v / swingCost(weapon(g)) }) },
   range: { name: 'weat.fact.range', is: 'share', digits: 1, of: (g) => gun(g).range, put: (_, range) => ({ range: Math.min(RANGE_CAP, range) }) },
   spread: { name: 'weat.fact.spread', is: 'share', isLess: true, digits: 3, unit: '°', of: (g) => gun(g).spreadDeg, put: (_, spreadDeg) => ({ spreadDeg }) },
+  recoil: { name: 'weat.fact.recoil', is: 'share', isLess: true, digits: 2, of: (g) => gun(g).recoil, put: (_, recoil) => ({ recoil }) },
   reload: { name: 'weat.fact.reloadTime', is: 'share', isLess: true, digits: 2, of: (g) => gun(g).reloadS, put: (_, reloadS) => ({ reloadS }) },
   holds: { name: 'weat.fact.holds', is: 'share', digits: 0, of: (g) => gun(g).holds, put: (_, holds) => ({ holds }) },
   heard: { name: 'weat.fact.heard', is: 'share', isLess: true, digits: 0, of: (g) => gun(g).heard, put: (_, heard) => ({ heard }) },
@@ -104,7 +105,7 @@ const PARTS = {
   shortBarrel: { category: 'barrel', fits: isLong, effects: [['rate', 0.06, 0.12], ['kg', -0.1, -0.2], ['range', -0.2, -0.1], ['heard', 0.2, 0.1]] },
   // (One is of no use on a revolver: it is loud at its cylinder too.)
   suppressor: { category: 'barrel', fits: (kind, g) => isGun(kind, g) && gun(g).feed !== 'cylinder', effects: [['heard', -0.3, -0.5], ['kg', 0.15, 0.08], ['range', -0.1, -0.05]] },
-  brake: { category: 'barrel', fits: isGun, effects: [['spread', -0.1, -0.2], ['heard', 0.25, 0.12]] },
+  brake: { category: 'barrel', fits: isGun, effects: [['spread', -0.1, -0.2], ['recoil', -0.25, -0.45], ['heard', 0.25, 0.12]] },
   choke: { category: 'barrel', fits: isShotgun, effects: [['spread', -0.15, -0.28]] },
 
   redDot: { category: 'sight', fits: isGun, effects: [['spread', -0.08, -0.15], ['rate', 0.03, 0.06]] },
@@ -113,7 +114,7 @@ const PARTS = {
 
   foregrip: { category: 'ergonomics', fits: (kind, g) => isCarbine(kind, g) || isShotgun(kind, g), effects: [['spread', -0.1, -0.2], ['kg', 0.06, 0.03]] },
   texturedGrip: { category: 'ergonomics', fits: isGun, effects: [['reload', -0.1, -0.2], ['rate', 0.03, 0.06]] },
-  recoilStock: { category: 'ergonomics', fits: isLong, effects: [['spread', -0.12, -0.22], ['kg', 0.12, 0.06]] },
+  recoilStock: { category: 'ergonomics', fits: isLong, effects: [['spread', -0.12, -0.22], ['recoil', -0.15, -0.3], ['kg', 0.12, 0.06]] },
   skeletonStock: { category: 'ergonomics', fits: isLong, effects: [['kg', -0.15, -0.3], ['reload', -0.05, -0.1], ['spread', 0.15, 0.08]] },
   largeGrip: { category: 'ergonomics', fits: isHandgun, effects: [['spread', -0.12, -0.22], ['kg', 0.1, 0.05]] },
 
