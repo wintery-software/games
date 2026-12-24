@@ -226,7 +226,7 @@ function chainOf(c: AudioContext) {
   return (chain = { c, out: dull, clear: soft, loud, dull, far, loops: new Map() })
 }
 /** What of a sound rings on in a room that echoes, and how much louder it is there: a shot; all else, hardly. (As it was recorded, but for that.) */
-const RINGS = { shot: { k: 1.5, rings: 1 }, other: { k: 1, rings: 0.12 } }
+const RINGS = { shot: { k: 1.7, rings: 1.1 }, other: { k: 1, rings: 0.12 } }
 const ringsOf = (name: Sound) => (name.startsWith('gun-') ? RINGS.shot : RINGS.other)
 /** How loud what rings on is, beside the sound itself. */
 const ECHO_GAIN = 1

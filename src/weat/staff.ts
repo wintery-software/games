@@ -70,9 +70,9 @@ const CALM_S = 3
 const GRUDGE_MS = 600_000
 /** From one shot to the next (s); and how far to either side it goes, at the most (rad). */
 const EVERY_S = [1.8, 3] as const
-const ERROR_RAD = 0.22
+const ERROR_RAD = 0.19
 /** They do not all begin at once (s). */
-const LATE_S = [0.2, 2] as const
+const LATE_S = [0.4, 2.2] as const
 /** They fire from so far, and no nearer than they see. */
 const FIRE_R = 26
 const AIMS_S = 1.2

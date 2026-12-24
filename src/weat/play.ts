@@ -2207,7 +2207,7 @@ export class Play {
     this.link.send({ t: 'quitTeam' })
   }
   private addPlayer(p: PlayerInfo) {
-    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id), label: this.word(LABEL, p.isFolk ? '' : p.name) })
+    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id), label: this.word(`${LABEL} empty:hidden`, p.isFolk ? '' : p.name) })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     if (Object.keys(p.worn).length) this.stage.dress(this.players.get(p.id)!.model, p.id, p.worn)
     this.nameMate(p.id)

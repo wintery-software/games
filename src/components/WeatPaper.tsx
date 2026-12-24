@@ -4,7 +4,7 @@ import { GROUND, NOTE } from '@/weat/style'
 /** The paper of the lane the player stands at, large enough to see where each shot went: beside it, over the range. */
 export function PaperCard({ paper: { far, holes } }: { paper: Paper }) {
   return (
-    <div role="img" aria-label={`靶纸：${far} 米，命中 ${holes.length}`} className={`absolute left-6 w-24 -translate-y-1/2 rounded-2xl p-2 max-sm:left-4 max-sm:w-20 landscape-phone:w-16 landscape-phone:p-1.5 ${GROUND}`}>
+    <div role="img" aria-label={`靶纸：${far} 米，命中 ${holes.length} 发`} className={`absolute left-6 w-24 -translate-y-1/2 rounded-2xl p-2 max-sm:left-4 max-sm:w-20 landscape-phone:w-16 landscape-phone:p-1.5 ${GROUND}`}>
       {/* (Up is up on it: its y runs the other way than a picture's.) */}
       <svg viewBox={`${-PAPER.w / 2} ${-PAPER.h / 2} ${PAPER.w} ${PAPER.h}`} className="block w-full rounded-xs">
         <rect x={-PAPER.w / 2} y={-PAPER.h / 2} width={PAPER.w} height={PAPER.h} fill={SHEET.color} />
@@ -21,7 +21,7 @@ export function PaperCard({ paper: { far, holes } }: { paper: Paper }) {
       </svg>
       <div className={`mt-1.5 flex justify-between landscape-phone:text-[11px] ${NOTE}`}>
         <span>{far} 米</span>
-        <span className="text-foreground">{holes.length}</span>
+        <span className="text-foreground">{holes.length} 发</span>
       </div>
     </div>
   )
