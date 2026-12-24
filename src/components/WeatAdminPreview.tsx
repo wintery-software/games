@@ -7,12 +7,13 @@ import { useForcedLook } from '@/components/look'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useGearPictures } from '@/components/useGearPicture'
 import type { AdminShop } from '@/components/WeatAdminDraft'
-import { useGearPictures } from '@/components/WeatAdminGoods'
 import { Part } from '@/components/WeatAdminParts'
 import { WEAT_ICONS } from '@/components/weatIcons'
 import { ShopView } from '@/components/WeatShop'
-import { newPack } from '@/weat/gear'
+import { sellsOf, valueOf } from '@/weat/economy'
+import { GEAR_KINDS, newPack } from '@/weat/gear'
 import type { Own } from '@/weat/net'
 import type { Fixture } from '@/weat/rooms'
 import { hoursAtDoor, placeName } from '@/weat/say'
@@ -37,7 +38,7 @@ export function ShopPreview({ shop, now }: { shop: AdminShop; now: number }) {
   const [screen, setScreen] = useState<Screen>('phone')
   /** Looked at as it is at another time of the day (minutes); null: as it is. */
   const [minute, setMinute] = useState<number | null>(null)
-  const pictures = useGearPictures()
+  const pictureOf = useGearPictures(GEAR_KINDS.filter((k) => valueOf(sellsOf(k), shop.id) === 1))
   const time = minute === null ? now : timeAt(now, minute)
   const { w, h } = SCREENS[screen]
   return (
@@ -74,7 +75,7 @@ export function ShopPreview({ shop, now }: { shop: AdminShop; now: number }) {
             {/* (Its title and its X are a dialog's.) */}
             <GlassDialog open modal={false}>
               <SquareIcons value={WEAT_ICONS}>
-                <ShopView key={shop.id} fixture={TILL} own={CUSTOMER} play={SILENT} shows={{ shop: shop.id, stock: shop.stock }} timed={null} ask={() => {}} onClose={() => {}} pictureOf={(k) => pictures?.[k]} />
+                <ShopView key={shop.id} fixture={TILL} own={CUSTOMER} play={SILENT} shows={{ shop: shop.id, stock: shop.stock }} timed={null} ask={() => {}} onClose={() => {}} pictureOf={pictureOf} />
               </SquareIcons>
             </GlassDialog>
           </div>

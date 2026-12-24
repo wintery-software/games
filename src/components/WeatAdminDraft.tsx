@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { PageActions } from '@/components/AdminShell'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
@@ -102,11 +103,11 @@ export function WeatAdminData({ children }: { children: ReactNode }) {
       save: async () => {
         setTrouble(null)
         setIsBusy(true)
-        const res = await fetch('/api/weat/economy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes }) }).catch(() => null)
+        const res = await sendAdmin('/api/weat/economy', { changes })
         if (res?.ok) {
           setKept(new Map([...rows, ...changes.map((c) => [keyOf(c.place, c.item as EconomyItem), { ...c, isHeld: true }] as const)]))
           setEdits((e) => Object.fromEntries(Object.entries(e).filter(([, c]) => !changes.includes(c))))
-        } else setTrouble(res?.status === 409 ? 'stale' : 'failed')
+        } else if (res !== undefined) setTrouble(res?.status === 409 ? 'stale' : 'failed')
         setIsBusy(false)
       },
       reload: () => (setEdits({}), setTrouble(null), void load()),

@@ -2,6 +2,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from '
 import { createPortal } from 'react-dom'
 import { ChevronRight, type LucideIcon } from 'lucide-react'
 
+import { leaveFor } from '@/components/address'
 import { isLandscapePhone } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -44,7 +45,9 @@ export type AdminGroup = { name: string; pages: readonly AdminPage[] }
 export type AdminWay = { name: string; icon: LucideIcon; onGo: () => void }
 
 const Head = createContext<HTMLElement | null>(null)
-const IsOpen = createContext(false)
+const IsOpen = createContext(true)
+/** Whether the page one is on is the one shown. */
+export const useIsPageOpen = () => useContext(IsOpen)
 /** What is done on a page, in its head, while it is the one shown. */
 export function PageActions({ children }: { children: ReactNode }) {
   const head = useContext(Head)
@@ -56,10 +59,10 @@ const openNow = (): [page: string, at: string | null] => {
   return [page, at ?? null]
 }
 const GONE = 'admin-page'
-/** To another page, or to something on one. */
+/** To another page, or to something on one, its lists at their first page. */
 export function openPage(to: string) {
   if (location.hash === `#${to}`) return
-  history.pushState(history.state, '', `#${to}`)
+  leaveFor(to)
   dispatchEvent(new Event(GONE))
 }
 
