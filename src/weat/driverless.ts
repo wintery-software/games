@@ -33,8 +33,12 @@ export type Hunt = {
   /** Its wheels, and the ground under them (driving.ts). */
   steer: number
   floors?: Driven['floors']
+  /** What was told last of what it does. */
+  told: TaxiDoes | null
 }
-export const calm = (): Hunt => ({ who: null, since: 0, goAt: 0, seenAt: 0, last: { x: 0, y: 0, z: 0 }, restUntil: 0, backS: 0, stuckS: 0, bumps: 0, aside: 0, lookAt: 0, steer: 0 })
+/** It has found someone; goes for them; stops and backs, to come round; or is done with them. */
+export type TaxiDoes = 'locks' | 'charges' | 'backs' | 'rests'
+export const calm = (): Hunt => ({ who: null, since: 0, goAt: 0, seenAt: 0, last: { x: 0, y: 0, z: 0 }, restUntil: 0, backS: 0, stuckS: 0, bumps: 0, aside: 0, lookAt: 0, steer: 0, told: null })
 
 /** Of the cars that come, so many are one (0 to 1); none within so far of another (m), or of where one was lately: gone, or destroyed (s). */
 export const TAXI_SHARE = 0.05
@@ -107,6 +111,12 @@ export function goFor({ hunt }: Taxi, p: Point & { id: string }, time: number) {
 }
 export function giveUp({ hunt }: Taxi, time: number, restS: number = REST_STRUCK_S) {
   Object.assign(hunt, { who: null, restUntil: time + restS, backS: 0, stuckS: 0 })
+}
+/** What it does now, if that is another thing than was told last; it is told by that. */
+export function newsOf({ hunt }: Taxi, time: number): TaxiDoes | null {
+  const does = hunt.who === null ? (hunt.told && 'rests') : time < hunt.goAt ? 'locks' : hunt.backS > 0 ? 'backs' : 'charges'
+  if (does === hunt.told) return null
+  return (hunt.told = does)
 }
 export const isHunting = ({ hunt }: Taxi, time: number) => hunt.who !== null && time >= hunt.goAt
 

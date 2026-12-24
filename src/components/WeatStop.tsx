@@ -9,7 +9,7 @@ import { t } from '@/i18n'
 import type { Play } from '@/weat/play'
 import { LABEL } from '@/weat/style'
 
-const RIGHT_BUTTON = 2
+export const RIGHT_BUTTON = 2
 const LEFT_HELD = 1
 
 /** How to break off what the player is eating or putting to use, beside its ring (Play.pinToRing): the mouse's right button; on a touch screen, a button. */
@@ -17,7 +17,7 @@ export function StopUsing({ play, isTouch }: { play: Play; isTouch: boolean }) {
   const at = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => play.pinToRing(at.current!), [play])
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden">
+    <div data-at-thing="" className="pointer-events-none fixed inset-0 z-21 overflow-hidden">
       <div ref={at} className="invisible absolute top-0 left-0 w-max">
         {isTouch ? (
           // (At the touch itself: a second finger, beside the one on the stick, makes no click.)

@@ -4,16 +4,18 @@
 
 import * as T from 'three'
 
+import { drawStretch } from './fenceModel'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, type Grid } from './grid'
 import { drawBox, drawPiece, drawSlope, isWhole, slopeAt, topKey, type Face, type FineSquare, type Patch, type Tone, type Trims } from './fine'
 import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, sinkOf, toneOf, treeOf } from './kinds'
 import { fbm, hash, noise, type Line } from './land'
 import { buildCell, Builder, hasModel } from './model'
 import type { Grime, Stand } from './ruin'
-import { isSpill, lookOfStand, signalLit, SPILLS } from './ruinModel'
+import { isSpill, LAMP_AT, lampLit, lookOfStand, signalLit, SPILLS } from './ruinModel'
 import { apart } from './laid'
 import { deepAt, dustAt, groundReader, markOn, type Made, type Scar } from './scar'
 import { armOf, SIGNALS, type SignalLight } from './signals'
+import { zoneAt, type ZoneId } from './zones'
 import { fineTile, tileAt, tileOf, TILE_VARIANTS } from './tiles'
 
 /** The sides that can be seen: up, and the four round. (Never the one below.) */
@@ -30,11 +32,12 @@ const FILE_SIDE = [-1, 0, 1, 2, 3]
 /** The land's colours are kept over this, to go a little over 1 (the material's own colour puts it back: stage.ts). */
 export const TINT_MAX = 1.5
 
-export type ChunkModel = { land: T.BufferGeometry; things: T.BufferGeometry; /** The leaves of its trees and bushes (foliage.ts); null: it has none. */ leaves: T.BufferGeometry | null; /** The lamps in it, and the trees' crowns: each its middle, and how far it reaches round and up. */ lamps: Lamp[]; crowns: Crown[]; signals: SignalModel[] }
+export type ChunkModel = { land: T.BufferGeometry; things: T.BufferGeometry; /** The leaves of its trees and bushes (foliage.ts); null: it has none. */ leaves: T.BufferGeometry | null; /** The lamps in it, and the trees' crowns: each its middle, and how far it reaches round and up. */ lamps: Lamp[]; crowns: Crown[]; signals: SignalModel[]; /** What burns of its street lamps, where there is power again (alliance.ts), by the zone they are in. */ streets: StreetLamps[] }
 /** A lamp; `isIndoors`: under a roof, as in a garage. */
 export type Lamp = { at: T.Vector3; isIndoors: boolean }
 /** What burns of a traffic light (signals.ts), by what it shows. */
 export type SignalModel = { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.BufferGeometry> }
+export type StreetLamps = { zone: ZoneId; lit: T.BufferGeometry; lamps: Lamp[] }
 export type Crown = { at: T.Vector3; r: number; up: number }
 
 /** Room for one square's sides, used again for each, and made larger as one needs it. */
@@ -111,6 +114,7 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
   const lamps: Lamp[] = []
   const signals: SignalModel[] = []
   const crowns: Crown[] = []
+  const streets = new Map<ZoneId, { lit: Builder; lamps: Lamp[] }>()
   const b = new Builder(c + 1)
   const E = 0.002
   /** How much dirt (0) and soot (1) lies at a place on the ground (soil.ts lays them). */
@@ -374,14 +378,29 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
     // (Gone with the ground under it, as solids.ts has it.)
     if (!toneOf(getNow(i, j, k))) continue
     const one = new Builder(s.seed, b.foliage)
-    if (isSpill(s.kind)) SPILLS[s.kind].lay(one, s.x, s.z, s.turn, lieAt(s.y))
+    // (At its own height, told as finely: either side of a post it is the same.)
+    if (s.stretch) one.in(s.x, s.y, s.z, s.turn, () => drawStretch(one, s.kind, s.stretch))
+    else if (isSpill(s.kind)) SPILLS[s.kind].lay(one, s.x, s.z, s.turn, lieAt(s.y))
     else {
       const [of, long, y] = [s.signal === undefined ? null : SIGNALS[s.signal], s.signal === undefined ? undefined : armOf(SIGNALS[s.signal]).long, slope(s.x, s.z, s.y)]
-      one.in(s.x, y, s.z, s.turn, () => lookOfStand(s.kind as Exclude<Stand['kind'], keyof typeof SPILLS>).draw(one, long))
+      const { draw, lamp } = lookOfStand(s.kind)
+      one.in(s.x, y, s.z, s.turn, () => draw(one, long))
+      if (lamp) {
+        const [sin, cos] = [Math.sin(s.turn), Math.cos(s.turn)]
+        lamps.push({ at: new T.Vector3(s.x + lamp[0] * cos + lamp[2] * sin, y + lamp[1], s.z - lamp[0] * sin + lamp[2] * cos), isIndoors: false })
+      }
       const lit = (light: SignalLight) => {
         const lens = new Builder(s.seed)
         lens.in(s.x, y, s.z, s.turn, () => signalLit(lens, long!, light))
         return lens.geometry()
+      }
+      const zone = s.kind === 'lamp' ? zoneAt(s.x, s.z) : null
+      if (zone) {
+        if (!streets.has(zone)) streets.set(zone, { lit: new Builder(s.seed), lamps: [] })
+        const { lit, lamps } = streets.get(zone)!
+        lit.in(s.x, y, s.z, s.turn, () => lampLit(lit))
+        const [, up, out] = LAMP_AT
+        lamps.push({ at: new T.Vector3(s.x + Math.sin(s.turn) * out, y + up, s.z + Math.cos(s.turn) * out), isIndoors: false })
       }
       if (of) signals.push({ crossing: of.crossing, way: of.way, lit: { red: lit('red'), yellow: lit('yellow'), green: lit('green') } })
     }
@@ -402,7 +421,7 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
   yield
   const things = b.geometry()
   yield
-  return { land, things, leaves: b.foliage.geometry(), lamps, crowns, signals }
+  return { land, things, leaves: b.foliage.geometry(), lamps, crowns, signals, streets: [...streets].map(([zone, { lit, lamps }]) => ({ zone, lit: lit.geometry(), lamps })) }
 }
 
 const GREENS = ['#6b9f45', '#7fb050', '#548a3c', '#8fbb5c']

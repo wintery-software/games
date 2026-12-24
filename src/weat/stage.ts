@@ -12,6 +12,8 @@ import { devScene } from '@/shared/devFps'
 import type { Shadows, Sharpness } from '@/shared/settings'
 import type { PictureQuality } from './autoPicture'
 import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
+import { RollingWheels } from './carWheels'
+import { turned } from './driving'
 import { SKIN_PARS, SKIN_VERTEX } from './carSkin'
 import carSkins from './carSkins.png?url'
 import type { CarHarm } from './carHarm'
@@ -60,6 +62,7 @@ import { harmAt, struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
 import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
 import { lightOf, type SignalLight } from './signals'
+import type { ZoneId } from './zones'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
@@ -79,9 +82,13 @@ import { ROBOT_KINDS, type RobotKind } from './robots'
 
 const TUNED = weatTuning.values
 
-/** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts). */
-export const ZOOM_MIN = 0.85
+/** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts): from the farthest a player is still 9% of the picture's height, in a window of any size (the user's word, 2026-12-24). */
+export const ZOOM_MIN = 0.86
 export const ZOOM_MAX = 2
+/** How tall one who stands is on the picture (m), seen from as high as the camera is. */
+const STANDS_H = 1.57
+/** A picture taller than so many times its width is taken as no taller: a phone held upright sees far enough to its sides. */
+const TALL = 1.5
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
@@ -127,6 +134,8 @@ const LOWEST_Y = 8
 const SUN_HIGH = 0.8
 const SUN_MORE_MAX = 1.15
 const LAMPS = 6
+/** The street lamps come on once it is no brighter than this (0 to 1). */
+const STREETS_DAY = 0.5
 /** The light in a room (rooms.ts): from over it, and from all round; its lamps', and what gives light of itself. */
 const ROOM_LIGHTS = {
   bright: { sun: 2.1, sunColor: '#fff8ee', air: 1.9, airColor: '#f3f6fb', groundColor: '#a59c90', lamp: 8, glow: 1 },
@@ -162,6 +171,8 @@ const ROOM_LAMP_REACH = 7
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
 /** How high the middle of a body that lies is (units). */
 const BODY_T = 0.11
+/** Where on the player it is asked whether a cage hides them (m over their feet). */
+const CAGED_AT = [0.2, 0.9, 1.6]
 /** The outline of a thing there is something to do with, in small pixels. */
 const THING_OUTLINE_PX = 1
 const NEAR = 1
@@ -209,6 +220,30 @@ vec4 tiled(sampler2D tiles, vec2 at) {
   }
   return vec4(sum.rgb * .25, one.a);
 }`
+/** What of the town has current, from a place on outward, as far as `r` (m): it `goes` out so far, or `comes` back; null: all of it has. */
+export type Power = { x: number; z: number; r: number; is: 'going' | 'coming' } | null
+/** It goes and comes by pieces of the town so large, each a little sooner or later than its neighbours (m); and at each so fast. */
+const POWER_PIECE = 7
+const POWER_LATE = 2.2
+const POWER_EDGE = 2.5
+const POWERED = `
+uniform vec4 power;
+float powered(vec2 at) {
+  if (power.w == 0.) return 1.;
+  vec2 piece = floor(at / ${POWER_PIECE.toFixed(1)});
+  float k = smoothstep(power.z - ${POWER_EDGE.toFixed(1)}, power.z, distance(at, power.xy) + mod(piece.x * 3. + piece.y * 5., 7.) * ${POWER_LATE.toFixed(1)});
+  return power.w > 0. ? 1. - k : k;
+}`
+/** The same, of one place (0 to 1). */
+function poweredAt(power: Power, x: number, z: number) {
+  if (!power) return 1
+  const late = ((((Math.floor(x / POWER_PIECE) * 3 + Math.floor(z / POWER_PIECE) * 5) % 7) + 7) % 7) * POWER_LATE
+  const k = T.MathUtils.smoothstep(Math.hypot(x - power.x, z - power.z) + late, power.r - POWER_EDGE, power.r)
+  return power.is === 'coming' ? 1 - k : k
+}
+/** How a set of the opening's is lit (openingScene.ts): from over it, from all round, and by its lamps; and how bright what gives light of itself is. */
+export type SetLight = { sun: number; sunColor: string; air: number; airColor: string; groundColor: string; glow: number; reach: number; lamps: readonly { x: number; y: number; z: number; k: number; color: string }[] }
+
 /** How fast the tiles go soft as the camera turns, and crisp again after (1/s). */
 const SOFT_K = 24
 const CRISP_K = 9
@@ -222,7 +257,7 @@ const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
 export type RobotModel = T.Group & { userData: RobotBody }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
-export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; seen: string; isTaxi: boolean } }
+export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** A mesh, or points, or lines: what has a shape and a material. */
@@ -257,8 +292,6 @@ export class Stage {
   readonly turning = new Turning(NORTH_TURN)
   /** From what is looked at to the camera, and the picture's right and up, in the world, as it is turned now. */
   readonly toCamera = new T.Vector3()
-  /** How high over the ground the camera stands (rad): always the same, but in what is seen again (`cut`). */
-  private raised = RAISED
   readonly right = new T.Vector3()
   private up = new T.Vector3()
   readonly sky = new Sky(this.right)
@@ -303,6 +336,8 @@ export class Stage {
   private glow = { value: 1 }
   /** How brightly the lamps behind the windows burn. */
   private night = { value: 0 }
+  /** What of the town has current (`Power`). */
+  private power = { value: new T.Vector4() }
   private soft = { value: 0 }
   /** Where the picture's grain lies on the land (grain.ts); and on what goes with the picture itself, the bodies: the player's stays in its middle. */
   private grain: Grain = { value: new T.Vector2() }
@@ -319,13 +354,28 @@ export class Stage {
   private outlined = new Map<T.Object3D, Outline>()
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
-  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[] }>()
+  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[]; streets: { zone: ZoneId; lit: T.Mesh; lamps: Lamp[] }[] }>()
+  /** The zones whose street lamps burn by night. */
+  powered: ReadonlySet<ZoneId> = new Set()
   private stale = new Set<number>()
   /** Those the sky knows the height of. */
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; /** Those within it that swing. */ swings: SwingModel[]; /** The papers of its range. */ papers: PaperModel | null; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; /** Those within it that swing. */ swings: SwingModel[]; /** The papers of its range. */ papers: PaperModel | null; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number; /** The bars about who serves there, the box they stand about, and whether they are between the player and the camera now. */ cage: { mesh: T.Mesh; box: T.Box3; hides: boolean } | null } | null = null
+  /** A set of the opening's, looked at instead of the land (its things are in the scene by themselves). */
+  private set: SetLight | null = null
+  /** The room the player is in, put by while something else is seen (`leave`). */
+  private left: Stage['room'] = null
+  private town: Power = null
+  /** Its street lamps have theirs wherever they stand, as before the crisis. */
+  private hasStreets = false
+  /** How high over the ground the camera is (rad): always as high, but where the opening leads it. */
+  private raised = RAISED
+  /** The camera has been led somewhere since the last picture. */
+  private isLed = false
+  /** Fires lit for a scene. */
+  private kindled: Fire[] = []
   /** What there is something to do with now, by its id: of the room; or on the land the doors near, and the wreck at hand. */
   private things = new Map<string, Thing>()
   private wreckId: string | null = null
@@ -349,6 +399,8 @@ export class Stage {
   private ghost: { cell: number; mesh: T.Mesh } | null = null
   private ghostMaterial: T.MeshLambertMaterial
   private glassMaterial: T.MeshLambertMaterial
+  /** Clear glass in a room: who is behind it is seen well. */
+  private clearMaterial: T.MeshLambertMaterial
   /** What the cars are painted with (carSkin.ts), once it has come. */
   private skins = { value: new T.Texture() }
   private skinned: Promise<void>
@@ -410,6 +462,7 @@ export class Stage {
     this.thingsMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', true)
     this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
     this.glassMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.55 }), 'vColor.a', 'vColor.rgb')
+    this.clearMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.12, depthWrite: false }), 'vColor.a', 'vColor.rgb')
     this.bodyMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
     this.hurtMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
     this.outMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), '1.', 'vColor.rgb', false, this.bodyGrain)
@@ -449,7 +502,7 @@ export class Stage {
     this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, figureZ: { value: this.figureTarget.depthTexture }, outline: { value: 0 }, covered: { value: 0 }, drain: { value: 0 }, grainAt: this.grain, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.untune = weatTuning.on((k) => {
-      if (k === 'unitPx' || k === 'phoneUnitPx') this.fit()
+      if (k === 'playerShare') this.fit()
     })
   }
 
@@ -458,7 +511,7 @@ export class Stage {
     const isLand = alpha.startsWith('sampled')
     m.onBeforeCompile = (s) => {
       grained(s, grain)
-      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
+      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { power: this.power }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
       if (isLand) (s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SOIL_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoil = soil;')), (s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SOIL_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SOILED}`))
       // (A car's body is painted with its pictures; what has none, with its colours alone.)
@@ -471,7 +524,8 @@ export class Stage {
       if (isLands && !isLand) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStem = stem;')
       if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')
       if (isLand) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${TILED}`).replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = tiled(map, vMapUv); diffuseColor *= sampledDiffuseColor;').replace('#include <normal_fragment_maps>', 'vec3 mapN = tiled(normalMap, vNormalMapUv).xyz * 2. - 1.; mapN.xy *= normalScale; normal = normalize(tbn * mapN);')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night;\n${SNOW_PARS}\n${isLands ? VEIL_PARS : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${isLands ? veilIn(!isLand) : ''}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night;\n${SNOW_PARS}\n${isLands ? VEIL_PARS + POWERED : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${isLands ? veilIn(!isLand) : ''}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
+      if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight -= totalEmissiveRadiance * (1. - powered(vPlace.xz));\n#include <opaque_fragment>')
     }
     m.customProgramCacheKey = () => `${alpha} ${isLands}`
     return m
@@ -556,7 +610,7 @@ export class Stage {
   }
   /** The same, whichever way the camera is turned. (The foot of what is in the picture may be the farther off the taller it is.) */
   private outOfRound(c: number, of: { x: number; z: number } = this.look) {
-    return Math.max(0, this.farOf(c, of) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(this.raised)) - (this.land?.topOf(c) ?? HEIGHT) / Math.tan(this.raised))
+    return Math.max(0, this.farOf(c, of) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(RAISED)) - (this.land?.topOf(c) ?? HEIGHT) / Math.tan(RAISED))
   }
   private farOf(c: number, of: { x: number; z: number } = this.look) {
     const [x, z] = cornerOf(c)
@@ -564,7 +618,7 @@ export class Stage {
   }
   /** Which squares are in the picture, or nearly, the nearest first; those long out of it are let go. */
   private survey() {
-    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.raised * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
+    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
     if (at === this.viewed) return
     this.viewed = at
     this.inView = []
@@ -593,6 +647,7 @@ export class Stage {
 
   /** Tells the sky how high a drawn square stands, while it is near: of those farther off, there only for their shadows, it has no room to know. */
   private cover(c: number) {
+    if (this.isNext) return
     const [x, z] = cornerOf(c)
     const isNear = Math.max(Math.abs(x + CHUNK / 2 - this.look.x), Math.abs(z + CHUNK / 2 - this.look.z)) < COVER_R
     if (!isNear) this.covered.delete(c)
@@ -640,6 +695,26 @@ export class Stage {
     const near = [...this.inView, ...this.round.filter((c) => !this.outOfRound(c))]
     return near.length ? near.filter((c) => this.chunks.has(c)).length / near.length : 0
   }
+  /** The same of land that is to be seen next, while something else is: how much of what is in the picture there will be. The land looked at now stays drawn. */
+  prepareNext({ x, y, z, zoom, turn, raised }: Point & { zoom: number; turn: number; raised: number }, sun: { height: number; azimuth: number }) {
+    const { look, zoom: zoomNow, zoomTo, home, inView, round } = this
+    this.look = new T.Vector3(x, y, z)
+    this.home = this.set || this.left || this.room ? null : { x: look.x, z: look.z }
+    this.zoom = zoom
+    this.fit()
+    this.orient(turn, raised)
+    this.turnSun(sun)
+    this.isNext = true
+    this.survey()
+    this.renew()
+    this.isNext = false
+    const share = this.drawn
+    Object.assign(this, { look, zoom: zoomNow, zoomTo, home, inView, round, viewed: '' })
+    this.fit()
+    this.orient()
+    return share
+  }
+  private isNext = false
   /** The camera goes far off, to land not drawn yet. */
   isRushed = false
   /** Where it comes back to at once: what is round there stays drawn. */
@@ -670,31 +745,89 @@ export class Stage {
     const signals = model.signals.map(({ crossing, way, lit }) => {
       const burning = (light: SignalLight) => {
         const m = new T.Mesh(lit[light], this.material)
+        m.geometry.computeBoundingSphere()
         m.visible = m.matrixAutoUpdate = false
         this.scene.add(m)
         return m
       }
       return { crossing, way, lit: { red: burning('red'), yellow: burning('yellow'), green: burning('green') } }
     })
-    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns, signals })
+    const streets = model.streets.map(({ zone, lit, lamps }) => {
+      const m = new T.Mesh(lit, this.material)
+      lit.computeBoundingSphere()
+      m.visible = m.matrixAutoUpdate = false
+      this.scene.add(m)
+      return { zone, lit: m, lamps }
+    })
+    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns, signals, streets })
   }
   private drop(c: number) {
     const was = this.chunks.get(c)
     if (!was) return
-    for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit))]) if (m) this.scene.remove(m), this.kept.remove(m), m.geometry.dispose()
+    for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit)), ...was.streets.map((s) => s.lit)]) if (m) this.scene.remove(m), this.kept.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
     this.burning.delete(c)
     this.covered.delete(c)
   }
 
+  /** The street lamps burn by night where there is power. */
+  private lightStreets(day: number) {
+    for (const { streets } of this.chunks.values()) for (const { zone, lit } of streets) {
+      const { x, z } = lit.geometry.boundingSphere!.center
+      lit.visible = !this.room && !this.set && day < STREETS_DAY && (this.hasStreets || this.powered.has(zone)) && poweredAt(this.town, x, z) > 0.5
+    }
+  }
   /** The traffic lights change, as they are at a time (ms). */
   turnSignals(ms: number) {
     for (const { signals } of this.chunks.values()) for (const { crossing, way, lit } of signals) {
-      const now = lightOf(crossing, way, ms)
+      const now = poweredAt(this.town, lit.red.geometry.boundingSphere!.center.x, lit.red.geometry.boundingSphere!.center.z) > 0.5 ? lightOf(crossing, way, ms) : null
       for (const light of ['red', 'yellow', 'green'] as const) lit[light].visible = !this.room && light === now
     }
   }
 
+  /** What of the town has current; `hasStreets`: its street lamps as well, which else have what the alliance has brought back (`powered`). */
+  setPower(power: Power, hasStreets = false) {
+    this.town = power
+    this.hasStreets = hasStreets
+    this.power.value.set(power?.x ?? 0, power?.z ?? 0, power?.r ?? 0, !power ? 0 : power.is === 'coming' ? 1 : -1)
+  }
+  /** A set of the opening's is what is seen, so lit; null: the land. */
+  setSet(set: SetLight | null) {
+    if (!!set !== !!this.set) this.sky.hide(!!set), (this.fires.group.visible = !set), this.kept.touch()
+    this.set = set
+  }
+  /** Fires that burn on the land for a scene, besides its own. */
+  kindle(fires: Fire[]) {
+    this.kindled = fires
+    this.choseS = 0
+  }
+  /** The room the player is in is put by, for the land or a set to be seen (`isLeft`); and is what is seen again. */
+  leave(isLeft: boolean) {
+    const room = isLeft ? this.room : this.left
+    if (room) {
+      room.group.visible = !isLeft
+      this.sky.hide(!isLeft)
+      this.fires.group.visible = isLeft
+      for (const l of this.lamps) l.color.set(isLeft ? LAMP_COLOR : ROOM_LAMP_COLOR)
+    }
+    this.kept.touch()
+    if (isLeft) this.left = this.room, (this.room = null)
+    else (this.room = this.left), (this.left = null)
+  }
+  /** Something built for a scene, that stands still in it from now on, until it is taken down. */
+  setUp(what: T.BufferGeometry | T.Mesh, { x, y, z }: Point) {
+    const m = what instanceof T.Mesh ? what : this.mesh(what)
+    m.position.set(x, y, z)
+    this.scene.add(m)
+    if (what !== m) this.kept.add(m)
+    return m
+  }
+  takeDown(m: T.Mesh) {
+    this.kept.remove(m)
+    this.scene.remove(m)
+    m.geometry.dispose()
+    this.kept.touch()
+  }
   /** A room to be looked into; null: the land again, which is kept as it was drawn. */
   setRoom(room: { plan: RoomPlan; slot: number } | null) {
     this.kept.touch()
@@ -706,7 +839,7 @@ export class Stage {
     this.fires.group.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
-    const { inside, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
+    const { inside, clear, cage: caged, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
     const group = new T.Group()
     const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
@@ -744,9 +877,12 @@ export class Stage {
     const papers = room.plan.zones?.some((z) => z.id === 'range') ? new PaperModel(room.slot, (g) => this.mesh(g)) : null
     const still = this.mesh(all)
     this.kept.add(still)
+    if (clear.count) group.add(new T.Mesh(clear.geometry(), this.clearMaterial))
+    const cage = caged && { mesh: this.mesh(caged.bars.geometry()), box: new T.Box3(new T.Vector3(...caged.from), new T.Vector3(...caged.to)), hides: false }
+    if (cage) this.kept.add(cage.mesh), group.add(cage.mesh)
     group.add(still, door.group, ...swings.map((m) => m.group), ...(papers ? [papers.group] : []), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, swings, papers, lamps, mirrors, baths, panes, open }
+    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, swings, papers, lamps, mirrors, baths, panes, open, cage }
   }
   /** The wreck out on the land whose trunk is at hand (trunks.ts): the whole of it is outlined, its name is over the trunk; null: none. */
   setWreck(at: { trunk: Fixture; car: ParkedCar } | null) {
@@ -829,6 +965,25 @@ export class Stage {
     for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * toCamera.x + WALL_WAYS[side][1] * toCamera.z > 0
     door.group.visible = walls.find((w) => w.side === doorIn)!.mesh.visible
     for (const { hung } of this.things.values()) if (hung) hung.mesh.visible = walls.find((w) => w.side === hung.side)!.mesh.visible
+  }
+  private lightSet({ sun, sunColor, air, airColor, groundColor, glow, reach, lamps }: SetLight) {
+    this.toSun.copy(FROM_CEILING)
+    this.casts = { x: -FROM_CEILING.x / FROM_CEILING.y, z: -FROM_CEILING.z / FROM_CEILING.y }
+    this.sun.color.set(sunColor)
+    this.sun.intensity = sun
+    this.sun.shadow.intensity = 0.7 * this.shadowed
+    this.sun.shadow.radius = 1.5
+    this.air.color.set(airColor)
+    this.air.groundColor.set(groundColor)
+    this.air.intensity = air
+    this.glow.value = glow
+    this.night.value = 0
+    this.lamps.forEach((l, i) => {
+      l.intensity = lamps[i]?.k ?? 0
+      l.distance = reach
+      if (lamps[i]) l.position.set(lamps[i].x, lamps[i].y, lamps[i].z), l.color.set(lamps[i].color)
+    })
+    for (const l of this.beams) l.intensity = 0
   }
   /** The light in a room: its lamps', and what of the day comes in by its windows. */
   private lightRoom({ light, lamps, panes, open }: NonNullable<Stage['room']>) {
@@ -977,19 +1132,23 @@ export class Stage {
   }
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
-    const { body, lamps, brakes } = carParts(look)
-    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, seen: '', isTaxi: isTaxi(look) }
+    const { body, lamps, brakes, wheels } = carParts(look)
+    const rolling = new RollingWheels(wheels)
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, was: null, seen: '', isTaxi: isTaxi(look) }
     g.userData.brakes.visible = false
-    g.add(g.userData.body, g.userData.lamps, g.userData.brakes)
+    g.add(g.userData.body, g.userData.lamps, g.userData.brakes, g.userData.wheels)
     // (Its nose down the way it goes, whichever that is.)
     g.rotation.order = 'YXZ'
     this.scene.add(g)
     this.cars.add(g)
     return g
   }
-  /** A car where it is; `isBraking`: its brake lamps lit. */
-  putCar(g: CarModel, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, isBraking: boolean) {
+  /** A car where it is, its wheels rolled on from where it was; `isBraking`: its brake lamps lit; `steer`: how its wheels are held (rad, to its left), where that is known. */
+  putCar(g: CarModel, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, isBraking: boolean, steer?: number) {
     g.userData.brakes.visible = isBraking
+    const { was, rolling } = g.userData
+    if (was) rolling.roll((x - was.x) * Math.sin(facing) + (z - was.z) * Math.cos(facing), turned(facing - was.facing), steer)
+    g.userData.was = { x, z, facing }
     g.position.set(x, y, z)
     g.rotation.set(tilt, facing, 0)
   }
@@ -1004,6 +1163,8 @@ export class Stage {
       if (!isCarPart(m.geometry)) m.geometry.dispose()
       m.geometry = parts[k]
     }
+    g.userData.wheels.geometry.dispose()
+    g.userData.wheels.geometry = (g.userData.rolling = new RollingWheels(parts.wheels, g.userData.rolling)).geometry
     const was = g.userData.glass
     if (was) was.geometry.dispose(), g.remove(was)
     g.userData.glass = parts.glass && this.glassOf(parts.glass)
@@ -1187,10 +1348,17 @@ export class Stage {
     if (Math.abs(this.zoomTo / this.zoom - 1) < 0.0008) this.zoom = this.zoomTo
     this.fit()
   }
+  /** CSS pixels to a unit at a zoom of 1, whatever the picture's size (a lesson's small one); null: by its size, for the player to be as large on any. */
+  unitPx: number | null = null
   /** Small pixels to a unit, at a zoom of 1. */
   private get unitAt1() {
-    const isPhone = Math.min(this.css.w, this.css.h) < 540
-    return ((isPhone ? TUNED.phoneUnitPx : TUNED.unitPx) * this.dpr) / this.scale
+    const { w, h } = this.css
+    const px = this.unitPx ?? ((TUNED.playerShare / 100) * Math.min(h, w * TALL)) / STANDS_H
+    return (px * this.dpr) / this.scale
+  }
+  /** CSS pixels to a metre across the picture, wherever in it: nothing is smaller for being farther off. */
+  get pxPerMetre() {
+    return (this.unit * this.scale) / this.dpr
   }
   private fit() {
     this.unit = this.unitAt1 * this.zoom
@@ -1242,8 +1410,9 @@ export class Stage {
     this.glow.value = 1.7 - 0.85 * day
     this.night.value = TUNED.windows * (1 - day)
     const isUnder = isCovered(this.grid, Math.floor(this.look.x), this.look.y, Math.floor(this.look.z))
+    this.lightStreets(day)
     // The nearest lamps give their light; the rest only glow. (Not those under a roof, but for one who is under it too: they would light the top of it.)
-    const lamps = day >= 1 ? [] : [...this.chunks.values()].flatMap((c) => c.lamps).filter((l) => !l.isIndoors || isUnder).map(({ at: p, isIndoors }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day, color: isIndoors ? ROOM_LAMP_COLOR : LAMP_COLOR }))
+    const lamps: { p: T.Vector3; far: number; k: number; color: string }[] = day >= 1 ? [] : [...this.chunks.values()].flatMap((c) => [...c.lamps, ...c.streets.flatMap((s) => (s.lit.visible ? s.lamps : []))]).filter((l) => !l.isIndoors || isUnder).map(({ at: p, isIndoors }) => ({ p, far: p.distanceToSquared(this.look), k: (1 - day) * poweredAt(this.town, p.x, p.z), color: isIndoors ? ROOM_LAMP_COLOR : LAMP_COLOR })).filter((l) => l.k > 0)
     // (Fires too: theirs is seen by day as well, a little. One far off goes before a lamp as far off: one sees that it lights what is about it.)
     const before = (far: number) => Math.max(far * FIRE_BEFORE, Math.min(far, FIRE_BEFORE_R ** 2))
     const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: before(at.distanceToSquared(this.look)), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day), color: FIRE_COLOR }))
@@ -1260,7 +1429,7 @@ export class Stage {
   /** The cars' lamps, once it is dark. */
   private lightCars(day: number) {
     const dark = T.MathUtils.smoothstep(1 - day, 0.35, 0.8)
-    const near = [...this.cars].filter((c) => c.userData.seen !== 'wreck').sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
+    const near = [...this.cars].filter((c) => c.visible && c.userData.seen !== 'wreck').sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
     for (const c of near) c.userData.lamps.visible = dark > 0
     this.beams.forEach((l, i) => {
       l.intensity = near[i] ? BEAM * dark : 0
@@ -1272,9 +1441,9 @@ export class Stage {
     })
   }
 
-  private orient() {
-    const way = FIRST_WAY + this.turning.at
-    this.toCamera.set(Math.sin(way) * Math.cos(this.raised), Math.sin(this.raised), Math.cos(way) * Math.cos(this.raised))
+  private orient(turn = this.turning.at, raised = this.raised) {
+    const way = FIRST_WAY + turn
+    this.toCamera.set(Math.sin(way) * Math.cos(raised), Math.sin(raised), Math.cos(way) * Math.cos(raised))
     this.right.set(Math.cos(way), 0, -Math.sin(way))
     this.up.crossVectors(this.toCamera, this.right)
   }
@@ -1282,16 +1451,19 @@ export class Stage {
   /** Draws the world as it is now, `dt` s on (what is in it goes at its own `pace`), looking at (x, y, z); `keys`: which way they turn it (turning.ts); `isMet`: whether something that moves is on the way from a point to the camera. */
   draw(x: number, y: number, z: number, day: number, sun: { height: number; azimuth: number }, dt: number, keys = 0, isMet: (p: Point, d: Point) => boolean = () => false) {
     this.approach(dt)
-    const isTurned = this.turning.step(dt, keys)
+    const isTurned = this.turning.step(dt, keys) || this.isLed
+    this.isLed = false
     if (isTurned) this.orient()
     this.soft.value += ((isTurned ? 1 : 0) - this.soft.value) * (1 - Math.exp(-dt * (isTurned ? SOFT_K : CRISP_K)))
     this.look.set(x, y, z)
-    if (!this.room) {
+    const isOnLand = !this.room && !this.set
+    if (isOnLand) {
       this.turnSun(sun)
       this.survey()
       this.renew()
     }
-    // (Nothing hides them in a room.)
+    // (Nothing hides them in a room but the bars of a cage.)
+    this.lookThroughCage()
     const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
     this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
@@ -1300,19 +1472,20 @@ export class Stage {
     if (this.room) {
       this.outside.turn(dt, day, sun, this.sky.now)
       this.lightRoom(this.room)
-    } else {
+    } else if (this.set) this.lightSet(this.set)
+    else {
       this.light(day, sun.height)
       this.lightCars(day)
     }
-    this.entrances.light(this.room ? null : day, this.look)
+    this.entrances.light(isOnLand && poweredAt(this.town, x, z) > 0.5 ? day : null, this.look)
     const slow = dt * this.pace
-    this.effects.move(slow)
+    this.effects.move(slow, this.toCamera, this.unit, day)
     const half = { w: this.camera.right, h: this.camera.top }
-    if (!this.room) {
+    if (isOnLand) {
       this.choseS -= dt
       if (this.choseS <= 0) {
         this.choseS = CHOOSE_EVERY_S
-        this.fires.choose([...[...this.burning.values()].flat(), ...this.alight.values()], this.land?.columns ?? [], this.look)
+        this.fires.choose([...[...this.burning.values()].flat(), ...this.alight.values(), ...this.kindled], this.land?.columns ?? [], this.look)
         this.sky.ash = this.land?.columns ? struckAt(this.look.x, this.look.z) : 0
       }
       this.fires.move(slow, this.sky.now.wind, day, { right: this.right, up: this.up, toCamera: this.toCamera, look: this.look, unit: this.unit }, (x, y, z) => this.veil.leftAt(x, y, z))
@@ -1338,10 +1511,10 @@ export class Stage {
     this.canvas.style.transform = `translate(${rest(U - u) - over}px, ${-rest(V - v) - over}px)`
     this.aimLine.move(dt, this.right, this.up, this.unit, this.room ? 1 : day)
     this.shine(at)
-    this.kept.move(slow, this.room ? '' : this.veil.sunk)
+    this.kept.move(slow, !isOnLand ? '' : this.veil.sunk)
     this.leaves.move(slow, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
     const fog = this.post.uniforms
-    fog.fog.value = this.room ? 0 : this.sky.now.fog
+    fog.fog.value = !isOnLand ? 0 : this.sky.now.fog
     fog.drain.value = this.drain
     fog.eye.value.copy(this.camera.position)
     fog.across.value.copy(this.right).multiplyScalar(half.w)
@@ -1438,7 +1611,7 @@ export class Stage {
     const leafy = leaves && this.leaves.mesh(leaves)
     // (And a room's window.)
     const pane = this.outside.mesh([{ x: 0, y: 0, z: 0, out: [0, 1], w: 1, h: 1, open: 1 }])
-    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, out, pane, this.glassOf(things.geometry), ...(leafy ? [leafy] : []))
+    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, out, pane, this.glassOf(things.geometry), new T.Mesh(things.geometry, this.clearMaterial), ...(leafy ? [leafy] : []))
     this.effects.all(0, 0, 0)
     // As they are for their shadows, and as the figure; and by themselves.
     const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
@@ -1493,8 +1666,8 @@ export class Stage {
     for (const kind of ROBOT_KINDS)
       for (const style of STYLES) for (let look = 0; look < LOOKS; look++) yield put(robotGeometry(kind, look, styleFrom(style)))
     for (let look = 0; look < BODIES * LOADS; look++) {
-      const { body, lamps, brakes } = carParts(look)
-      yield put(body, lamps, brakes)
+      const { body, lamps, brakes, wheels } = carParts(look)
+      yield put(body, lamps, brakes, wheels.geometry)
     }
     for (const kind of [...GEAR_KINDS, 'coins', 'crate'] as const) yield put(this.gearGeometry(kind))
   }
@@ -1551,13 +1724,23 @@ export class Stage {
     this.kept.touch()
   }
 
+  /** The bars of a room's cage are seen through while the player is behind them. */
+  private lookThroughCage() {
+    const { room, figure } = this
+    if (!room?.cage) return
+    const { mesh, box } = room.cage
+    const at = new T.Vector3()
+    room.cage.hides = !!figure && CAGED_AT.some((h) => new T.Ray(at.set(figure.x, figure.y + h, figure.z), this.toCamera).intersectsBox(box))
+    mesh.material = room.cage.hides ? this.clearMaterial : this.material
+  }
   /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
   private reveal() {
     const { isLaid, outline, covered } = this.post.uniforms
     const isOn = this.veil.isOn
     const isThing = [...this.things.values()].some((t) => t.mesh.visible)
-    const isFigure = !this.room && !!this.figure && (isOn || this.veil.isHidden)
-    const isHidden = isThing || (this.veil.isHidden && !!this.figure)
+    const isCaged = !!this.room?.cage?.hides
+    const isFigure = this.room ? isCaged : !!this.figure && (isOn || this.veil.isHidden)
+    const isHidden = isThing || isCaged || (this.veil.isHidden && !!this.figure)
     isLaid.value = isOn ? 1 : 0
     outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
     const isInDark = !this.room && [...this.outlined.values()].includes('foeInDark')
@@ -1632,19 +1815,26 @@ export class Stage {
 
   /** As it was before a fall: at once at a zoom and turned an angle, with its colours, and nothing in the air. */
   settle(zoom: number, turn: number) {
-    this.cut(zoom, turn)
-    this.drain = 0
-    this.pace = 1
-  }
-  /** Seen from elsewhere at once: a zoom, turned an angle, and so high over the ground (rad); with nothing in the air. */
-  cut(zoom: number, turn: number, raised = RAISED) {
     this.putZoom(zoom)
     this.turning.put(turn)
-    this.raised = raised
+    this.raised = RAISED
     this.orient()
-    this.shake = 0
+    this.shake = this.drain = 0
+    this.pace = 1
     this.effects.clear()
   }
+  /** Where the camera is with the next picture, led from one to the next (openingScene.ts): a zoom, an angle, and how high over the ground (rad). */
+  lead(zoom: number, turn: number, raised: number) {
+    if (zoom !== this.zoom) this.putZoom(zoom)
+    this.zoomRestS = 0
+    if (turn === this.turning.at && raised === this.raised) return
+    this.turning.put(turn)
+    this.raised = raised
+    this.isLed = true
+    this.orient()
+  }
+  /** A zoom at which a unit is whole small pixels, next to this one: what stands still under it does not shimmer. */
+  wholeZoom = (zoom: number) => Math.max(1, Math.round(zoom * this.unitAt1)) / this.unitAt1
   /** The ground jolts: `k` from 0 to 1. */
   jolt(k: number) {
     this.shake = Math.min(1, this.shake + k)
@@ -1652,7 +1842,7 @@ export class Stage {
 
   /** How far over level ground so much of the page is (px, right and down). */
   overGround(x: number, y: number) {
-    const [across, near] = [x, y / Math.sin(this.raised)].map((v) => (v * this.dpr) / this.scale / this.unit)
+    const [across, near] = [x, y / Math.sin(RAISED)].map((v) => (v * this.dpr) / this.scale / this.unit)
     return { x: this.right.x * across - this.right.z * near, z: this.right.z * across + this.right.x * near }
   }
   /** Where a point of the world is on the page (px from the canvas's box). */

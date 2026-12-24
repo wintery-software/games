@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { textOf } from '@/i18n'
 import { carryOf, CLOTHES, coverOf, guardOf, paceOf, WEAR_PLACES } from '@/weat/clothes'
 import { type Player, World } from '@/weat/game'
-import { gearOf, HAND_SLOTS, isSpoiled, newStack, PACK_SLOTS, roomFor, stackOf } from '@/weat/gear'
+import { gearOf, HAND_SLOTS, isSpoiled, lastsOf, newStack, PACK_SLOTS, roomFor, stackOf } from '@/weat/gear'
 import { GROCERIES } from '@/weat/groceries'
 import type { FromWorld } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
@@ -72,7 +72,7 @@ describe('clothes', () => {
   test('whoever falls leaves them there with the rest', () => {
     const { w, p } = make()
     p.worn = { body: 'hoodie', feet: 'sneakers' }
-    p.effects = { poison: 999 }
+    p.effects = { bleeding: 999 }
     p.health = 0.01
     p.sparedUntil = 0
     for (let i = 0; i < 100 && !p.isDown; i++) w.tick(0.05)
@@ -87,7 +87,7 @@ describe('clothes', () => {
     expect(again.worn).toEqual({ feet: 'sneakers' })
   })
   test('they take off some of a blow and some of its wounds, never all', () => {
-    const best = Object.fromEntries(WEAR_PLACES.map((place) => [place, (Object.keys(CLOTHES) as (keyof typeof CLOTHES)[]).filter((k) => CLOTHES[k].place === place).sort((a, b) => CLOTHES[b].guard - CLOTHES[a].guard)[0]]))
+    const best = Object.fromEntries(WEAR_PLACES.map((place) => [place, (Object.keys(CLOTHES) as (keyof typeof CLOTHES)[]).filter((k) => CLOTHES[k].place === place && !lastsOf(CLOTHES[k])).sort((a, b) => CLOTHES[b].guard - CLOTHES[a].guard)[0]]))
     expect(guardOf({})).toBe(0)
     expect(guardOf(best)).toBeGreaterThan(0.25)
     expect(guardOf(best)).toBeLessThan(0.5)
@@ -102,6 +102,40 @@ describe('clothes', () => {
     expect(p.effects).toEqual({})
     w.horde['host'].give('a', 'poison', 5)
     expect(p.effects).toHaveProperty('poison')
+  })
+  test('armour takes off most of a blow and is the worse for it, keeps what it has left wherever it goes, and breaks', () => {
+    const { w, p } = make()
+    const { lasts } = CLOTHES.plateCarrier
+    const blow = (damage: number) => w.horde['host'].hurt('a', damage, { what: 'robot', by: null, kind: 'humanoid' }, p)
+    p.sparedUntil = 0
+    p.pack[4] = { ...newStack('plateCarrier', NOON), left: 300 }
+    w.hear('a', { t: 'wear', slot: 4 })
+    blow(100)
+    expect(p.health).toBeCloseTo(100 - 100 * (1 - CLOTHES.plateCarrier.guard))
+    expect(p.wornLeft).toEqual({ vest: 200 })
+    expect(w.ownOf(p).wornLeft).toEqual({ vest: 200 })
+    const again = make().w.join('b', '乙', structuredClone(w.playerKept(p)) as Player)
+    expect(again.wornLeft).toEqual({ vest: 200 })
+    // Changed for a new one, and back.
+    p.pack[5] = newStack('plateCarrier', NOON)
+    expect(p.pack[5].left).toBe(lasts)
+    w.hear('a', { t: 'wear', slot: 5 })
+    expect(p.pack[5]).toMatchObject({ kind: 'plateCarrier', left: 200 })
+    w.hear('a', { t: 'undress', place: 'vest', slot: 9 })
+    expect(p.pack[9]).toMatchObject({ kind: 'plateCarrier', left: lasts })
+    expect(p.wornLeft?.vest).toBeUndefined()
+    w.hear('a', { t: 'wear', slot: 5 })
+    w.drain()
+    // Nothing harms who is safe, nor what they wear.
+    p.isSafe = true
+    blow(50)
+    expect(p.wornLeft).toEqual({ vest: 200 })
+    p.isSafe = false
+    p.health = 100
+    blow(250)
+    expect(p.isDown).toBe(false)
+    expect(p.worn).toEqual({})
+    expect(refusals(w)).toEqual(['IV 级防弹衣已损坏'])
   })
   test('shoes are quicker, and a pack on the back carries more with ease', () => {
     expect(paceOf({})).toBe(1)

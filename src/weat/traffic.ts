@@ -6,9 +6,9 @@
 // pages; none are kept.
 
 import { CAR_HEALTH, DRIVER_HEALTH, CRACKED_AT, isDriven, PANE_HEALTH, paneOf, paneTo, THROUGH_GLASS, TYRES, PANES, unharmed, type Struck } from './carHarm'
-import { calm, chase, giveUp, goFor, goHome, type Hunt, isHunting, QUIET_S, TAXI_APART, TAXI_HARM, TAXI_SHARE, watch } from './driverless'
+import { calm, chase, giveUp, goFor, goHome, type Hunt, isHunting, newsOf, QUIET_S, TAXI_APART, TAXI_HARM, TAXI_SHARE, watch } from './driverless'
 import { crashCost, crashHarm, drive, SHATTER_V } from './driving'
-import { AXLE, BODIES, CAR_L, CAR_W, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, sizeOf, TAXI, type CarInfo } from './cars'
+import { AXLE, BODIES, CAR_L, CAR_W, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, TAXIS, type CarInfo } from './cars'
 import { ON_CARS, ON_PLAYERS } from './guns'
 import { isInside, type Grid } from './grid'
 import type { Weapon } from './gear'
@@ -84,6 +84,8 @@ type Host = {
   hasTaxis: () => boolean
   rnd: () => number
   people: () => Walking[]
+  /** Where players lie who have fallen: they see the cars there. */
+  lying: () => { x: number; z: number }[]
   robots: () => Iterable<Robot>
   /** One struck, so hard, thrown so fast; one only pushed aside. */
   knock: (z: Robot, damage: number, push: { x: number; z: number }, downS: number, by: string | null) => void
@@ -330,7 +332,7 @@ export class Traffic {
     this.time += dt
     const all = this.host.people()
     const people = all.filter((p) => !p.isDriving)
-    const players = all.filter((p) => !p.isFolk)
+    const players = [...all.filter((p) => !p.isFolk), ...this.host.lying()]
     const farOf = (p: { x: number; z: number }) => Math.min(...players.map((q) => Math.hypot(q.x - p.x, q.z - p.z)))
     for (const c of [...this.all.values()]) if (farOf(c) > (c.harm.isWreck ? WRECK_GO_R : GO_R) || ((c.way.length || c.harm.driver === 'machine') && c.stuckS > GONE_S && farOf(c) > COME_R[0])) this.drop(c)
     this.come(players, farOf, night)
@@ -347,6 +349,8 @@ export class Traffic {
       if (isTaxi && !c.way.length) this.prowl(c, all, dt), this.meet(c, people, robots)
       else if (!isPlayers && !this.move(c, dt)) this.drop(c)
       else this.drag(c, dt), this.meet(c, people, robots)
+      const does = isTaxi && newsOf(c, this.time)
+      if (does) this.host.tell({ t: 'taxi', id: c.id, does })
     }
     this.tellHarm()
   }
@@ -359,7 +363,7 @@ export class Traffic {
 
   // ── Coming ──
 
-  private come(people: Walking[], farOf: (p: { x: number; z: number }) => number, night: boolean) {
+  private come(people: { x: number; z: number }[], farOf: (p: { x: number; z: number }) => number, night: boolean) {
     const { rnd } = this.host
     if (this.time < this.comeAt || this.all.size >= CARS_MAX) return
     this.comeAt = this.time + COME_EVERY_S * (0.5 + rnd())
@@ -386,7 +390,7 @@ export class Traffic {
         const near = ((to.x - from.x) * (p.x - at.x) + (to.z - from.z) * (p.z - at.z)) / Math.hypot(p.x - at.x, p.z - at.z)
         if (!best || near > best.near) best = { lane, i, near }
       }
-      if (best) this.add(best.lane, best.i, this.isTaxiDue(p) && rnd() < TAXI_SHARE)
+      if (best) this.add(best.lane, best.i, this.isTaxiDue(p) && rnd() < TAXI_SHARE ? TAXIS[Math.floor(rnd() * TAXIS.length)] : undefined)
     }
   }
   private isTaxiDue(p: { x: number; z: number }) {
@@ -395,7 +399,7 @@ export class Traffic {
     return this.host.hasTaxis() && !this.quiet.some(isNear) && ![...this.all.values()].some((c) => c.harm.driver === 'machine' && isNear(c))
   }
   /** One comes along the nearest lane there is so far from them (from the dev panel). */
-  callTaxi(p: { x: number; z: number }) {
+  callTaxi(p: { x: number; z: number }, look: number) {
     let best: { lane: number; i: number; far: number } | null = null
     for (const [lane, dots] of this.dots.entries())
       if (this.lanes[lane].to.length && farOfBox(p.x, p.z, boxesOf(this.lanes)[lane]) < CALLED_R[1])
@@ -403,7 +407,7 @@ export class Traffic {
           const far = Math.hypot(d.x - p.x, d.z - p.z)
           if (far > CALLED_R[0] && far < (best?.far ?? CALLED_R[1]) && this.isClear(lane, i)) best = { lane, i, far }
         }
-    return best && this.add(best.lane, best.i, true)
+    return best && this.add(best.lane, best.i, look)
   }
   private hush({ x, z }: Car, s: number) {
     this.quiet.push({ x, z, until: this.time + s })
@@ -420,12 +424,13 @@ export class Traffic {
       return !isStep && !grid.isBlocked(x - CAR_W / 2, floor + KERB, z - CAR_W / 2, x + CAR_W / 2, floor + 1.4, z + CAR_W / 2)
     })
   }
-  /** One on a lane, at the i-th of its places, going as fast as it is driven there; `isTaxi`: one of the machines. */
-  add(lane: number, i = 0, isTaxi = false): Car {
+  /** One on a lane, at the i-th of its places, going as fast as it is driven there; `taxi`: which of the machines' it is, if one. */
+  add(lane: number, i = 0, taxi?: number): Car {
     const { rnd } = this.host
+    const isTaxi = taxi !== undefined
     const way = this.dots[lane].slice(i).map((d, k) => ({ ...d, at: k * DOT }))
     const { x, z, v } = way[0]
-    const c: Car = { id: this.ids++, look: isTaxi ? TAXI : Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: laneAt(this.host.grid(), this.lanes, this.dots, lane, i), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: isTaxi ? 'calm' : this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: isTaxi ? { ...unharmed(), driver: 'machine' } : unharmed(), panes: PANES.map(() => PANE_HEALTH), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd(), trunk: {}, budget: 0, toldAt: 0, struckAt: -Infinity, hunt: calm() }
+    const c: Car = { id: this.ids++, look: taxi ?? Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: laneAt(this.host.grid(), this.lanes, this.dots, lane, i), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: isTaxi ? 'calm' : this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: isTaxi ? { ...unharmed(), driver: 'machine' } : unharmed(), panes: PANES.map(() => PANE_HEALTH), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd(), trunk: {}, budget: 0, toldAt: 0, struckAt: -Infinity, hunt: calm() }
     this.measure(c.way, 0)
     this.goOn(c)
     this.place(c)
@@ -966,11 +971,11 @@ export class Traffic {
     Object.assign(c.harm, { burnS: 0, isWreck: true, health: 0, flat: (1 << TYRES) - 1, glass: (1 << PANES.length) - 1, driver: c.harm.driver === 'in' || c.harm.driver === 'dead' ? 'dead' : 'out' })
     c.v = 0
     this.letGo(c)
-    if (c.look === TAXI) this.hush(c, QUIET_S.destroyed)
+    if (isTaxiLook(c.look)) this.hush(c, QUIET_S.destroyed)
     this.harmed.set(c, { x: c.x, y: c.y + 0.5, z: c.z })
     this.host.blow(c.x, c.y + 0.5, c.z, c.litBy)
     // (Of a machine a player has destroyed there are parts left, beside it.)
-    if (c.look === TAXI && c.litBy) this.host.leaves({ ...inCar(c, 0, sizeOf(c.look).w / 2 + 0.7), y: c.y }, c.litBy)
+    if (isTaxiLook(c.look) && c.litBy) this.host.leaves({ ...inCar(c, 0, sizeOf(c.look).w / 2 + 0.7), y: c.y }, c.litBy)
   }
   /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
   inWay(from: { x: number; y: number; z: number }, x: number, z: number, rise: number, range: number) {

@@ -59,25 +59,28 @@ export const STATUS_ART = {
 }
 export const STATUS_ICONS = Object.fromEntries(Object.entries(STATUS_ART).map(([k, rows]) => [k, pictureOfSquares(rows)])) as Record<keyof typeof STATUS_ART, string>
 
-/** A car from above, its front up; 1 to 4: its windows, as PANES go. */
+/** A car from its side, its front to the right; P: its windows. */
 const CAR_ART = art(`
-    ....SSSSSSSS....
-    ...SwwwwwwssS...
-    ..SwwwwwwwsssS..
-    ..SwwwwwwwsssS..
-    ..SwSSSSSSSSsS..
-    ..SS11111111SS..
-    .SSwS111111SsSS.
-    ..S33SSSSSS44S..
-    ..S33wwwwws44S..
-    ..S33wwwwws44S..
-    ..S33wwwwws44S..
-    ..S33SSSSSS44S..
-    ..SwS222222SsS..
-    ..SS22222222SS..
-    ..SwwwwwwwsssS..
-    ...SSSSSSSSSS...`)
+    ................
+    ................
+    ...SSSSSSSS.....
+    ..SwwwwwwwsS....
+    ..SwPPSPPPsS....
+    .SwPPPSPPPPsS...
+    .SwPPPSPPPPPsS..
+    SwwwwwwwwwwwwsSS
+    SwssssssssssssyS
+    SrssNNNssssNNNsS
+    SSSNhhhNSSNhhhNS
+    ...NhwhN..NhwhN.
+    ...NhhhN..NhhhN.
+    ....NNN....NNN..
+    ................
+    ................`)
 const PANE_INKS: Record<PaneState, string> = { whole: 'b', cracked: 'y', broken: 'r' }
-/** The car's rows, each window in the colour of how it is; and its picture. */
-export const carRows = (panes: readonly PaneState[]) => CAR_ART.map((row) => row.replace(/\d/g, (n) => PANE_INKS[panes[+n - 1]]))
+/** The car's rows, its windows in the colour of the worst of them; and its picture. */
+export const carRows = (panes: readonly PaneState[]) => {
+  const worst = (['broken', 'cracked', 'whole'] as const).find((state) => panes.includes(state)) ?? 'whole'
+  return CAR_ART.map((row) => row.replaceAll('P', PANE_INKS[worst]))
+}
 export const carIcon = (panes: readonly PaneState[]) => pictureOfSquares(carRows(panes))

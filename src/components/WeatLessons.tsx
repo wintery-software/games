@@ -6,7 +6,8 @@ import { cn } from 'cn'
 import { Icon } from '@/components/Icon'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { Disc } from '@/components/Disc'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialog, GlassDialogContent } from '@/components/kit'
 import { PAD_BUTTONS } from '@/components/Pad'
 import { useMap } from '@/components/useWeatMap'
 import { CHANNEL_COLOURS } from '@/components/WeatChat'
@@ -16,7 +17,9 @@ import { Keyed } from '@/components/WeatKey'
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
 import { MenuPicture } from '@/components/WeatMenu'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
+import { TimeRing } from '@/components/WeatRing'
 import { t } from '@/i18n'
+import type { Camera } from '@/shared/settings'
 import { CHANNELS } from '@/weat/chat'
 import { type GearKind, gunAt, HAND_SLOTS, type Stack } from '@/weat/gear'
 import type { Land } from '@/weat/land'
@@ -25,7 +28,6 @@ import { type Control, LESSON_REST, LessonPlay, type LessonShown, thing } from '
 import { capName, type Lesson, LESSONS, lessonText } from '@/weat/lessons'
 import { mapTurnOf, NORTH_UP, northOnMap } from '@/weat/map'
 import { NOTHING, type Play } from '@/weat/play'
-import { ringIn } from '@/weat/ring'
 import { BLOCK, BODY, GROUND, KEY, LABEL, NAME } from '@/weat/style'
 
 // How Weat is played: a small stage where the thing chosen is done over and over (weat/lessons.ts), as anycube's lessons
@@ -43,8 +45,19 @@ const SMALL_MAP_SCALE = 1.1
 const OPEN_MAP_SCALE = 0.7
 const IN_FRIDGE: GearKind[] = ['apple', 'water', 'sandwich', 'soda']
 
+export function LessonsDialog({ open, onOpenChange, ...rest }: { open: boolean; onOpenChange: (is: boolean) => void } & Parameters<typeof Lessons>[0]) {
+  return (
+    <GlassDialog data-window="lessons" open={open} onOpenChange={onOpenChange}>
+      <GlassDialogContent className="flex h-[min(84dvh,640px)] max-h-none w-[min(92vw,600px)] max-w-none flex-col gap-4 overflow-y-auto sm:max-w-none landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
+        <DialogHead title={t('weat.menu.keys')} />
+        <Lessons {...rest} />
+      </GlassDialogContent>
+    </GlassDialog>
+  )
+}
+
 /** As large as there is room for it. */
-export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boolean; pictureOf: PictureOf }) {
+function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boolean; pictureOf: PictureOf }) {
   const [at, setAt] = useState(LESSONS[0])
   const [{ useBy }] = useSettings()
   const isHeld = useBy === 'hold'
@@ -53,10 +66,10 @@ export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boo
   const text = lessonText(at, { isTouch, isSideways, isHeld })
   return (
     <div className="flex flex-1 flex-col gap-4 landscape-phone:grid landscape-phone:grid-cols-[1.2fr_1fr] landscape-phone:[&:not(:lang(zh))]:grid-cols-[1fr_1.4fr]">
-      <div className="relative min-h-56 w-full flex-1 overflow-hidden bg-secondary landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
+      <div className="relative min-h-56 w-full flex-1 overflow-hidden bg-secondary max-sm:min-h-42 landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
-        <p className={cn(BODY, 'min-h-36 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? text : <Keyed text={text} />}</p>
+        <p className={cn(BODY, 'min-h-42 whitespace-pre-line max-sm:min-h-21 landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? text : <Keyed text={text} />}</p>
         <div role="group" aria-label={t('weat.lesson.how')} className="grid grid-cols-6 gap-2 max-sm:[&:not(:lang(zh))]:grid-cols-4 landscape-phone:mt-auto landscape-phone:grid-cols-4 landscape-phone:[&:not(:lang(zh))]:grid-cols-3">
           {LESSONS.map((l) => (
             <GlassButton key={l.key} aria-pressed={l === at} className={cn('min-w-0 !px-1', l === at && CHOSEN)} onClick={() => setAt(l)}>
@@ -129,8 +142,8 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
     <div ref={box} role="img" aria-label={t(`weat.lesson.${lesson.key}.title`)} className="absolute inset-0 select-none">
       <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
       <div inert className="absolute inset-0">
-        {has('map') && <SmallMap play={play} turnOf={() => scene.current?.stage.turning.at ?? 0} isOpen={shown.panel === 'map'} />}
-        {shown.fill && <FillRing {...shown.fill} />}
+        {has('map') && <SmallMap play={play} turnOf={() => scene.current?.stage.turning.at ?? 0} cameraOf={() => scene.current?.camera} isOpen={shown.panel === 'map'} />}
+        {shown.fill && <TimeRing time={shown.fill} picture={BULLET_ICON} className="absolute -translate-1/2" style={{ left: shown.fill.x, top: shown.fill.y }} />}
         {shown.thing && !shown.panel && <Thing {...shown.thing} isKeyed={!isTouch} />}
         {shown.panel === 'pack' && (
           <Panel>
@@ -261,20 +274,8 @@ function ChatNow({ channel, text, said }: NonNullable<LessonShown['chat']>) {
   )
 }
 
-/** The ring of a gun being filled, beside whoever fills it. */
-function FillRing({ s, x, y }: NonNullable<LessonShown['fill']>) {
-  const at = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const e = document.createElement('div')
-    at.current!.append(e)
-    ringIn(e, BULLET_ICON, s)
-    return () => e.remove()
-  }, [s])
-  return <div ref={at} className="absolute -translate-1/2" style={{ left: x, top: y }} />
-}
-
 /** The small map in its corner, turned as the lesson's camera is; `isOpen`, all of the picture. */
-function SmallMap({ play, turnOf, isOpen }: { play: Play; turnOf: () => number; isOpen: boolean }) {
+function SmallMap({ play, turnOf, cameraOf, isOpen }: { play: Play; turnOf: () => number; cameraOf: () => Camera | undefined; isOpen: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const needle = useRef<TurnCompass>(null)
   const open = useRef(isOpen)
@@ -282,7 +283,7 @@ function SmallMap({ play, turnOf, isOpen }: { play: Play; turnOf: () => number; 
   const next = () => {
     const { x, z } = play.where()!
     const turn = mapTurnOf(turnOf())
-    needle.current?.(northOnMap(turn))
+    needle.current?.(northOnMap(turn), cameraOf())
     return { x, z, scale: open.current ? OPEN_MAP_SCALE : SMALL_MAP_SCALE, turn: open.current ? NORTH_UP : turn, isWhole: open.current }
   }
   useMap(play, canvas, next, null)

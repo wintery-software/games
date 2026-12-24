@@ -24,7 +24,7 @@ function sell(p: Player, shop: Shop, stock: Stock, { sells, kind, n }: SaleAsk, 
   if (gear.is === 'gun' && s.loaded) addTo(p.pack, newStack(gear.ammo, host.now, s.loaded))
   host.stateNew()
   host.packNew()
-  host.earn(coins)
+  host.earn(coins, { why: 'sale', kind, n, place: shop.id })
   return true
 }
 
@@ -55,6 +55,7 @@ export const shopAct: Act = (p, { kind, n, q = 0, price, sells }, host) => {
   else if (roomFor(p.pack, kind, quality) < many * boxOf(kind)) host.no('weat.no.packRoom')
   else {
     p.coins -= cost
+    host.spent(cost, { why: 'purchase', kind, n: many * boxOf(kind), place: shop.id })
     stock.goods[kind]!.n -= many
     book(host, kind, many * boxOf(kind), cost)
     const wasArmed = !!gunAt(p.pack, p.hand)

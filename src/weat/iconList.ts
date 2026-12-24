@@ -78,7 +78,7 @@ const GROUPS: Record<IconGroup, (source: string) => Drawn[]> = {
   menu: () => Object.entries(MENU_ART).map(([k, rows]) => [k, named(k === 'settings' ? 'shared.settings.title' : `weat.${k}.title`, k), drawn(rows)]),
   status: () => [
     ...Object.entries(STATUS_ART).map(([k, rows]): Drawn => [k, named(k === 'fuel' ? 'weat.hud.meters.fuel' : `weat.fact.${k}`, k), drawn(rows, 1)]),
-    ['car', t('weat.hud.meters.car'), drawn(carRows(['whole', 'cracked', 'broken', 'whole']), 1)],
+    ['car', t('weat.hud.meters.car'), drawn(carRows(['whole']), 1)],
   ],
   effect: () => EFFECT_KINDS.map((k) => (({ rows, ground }) => [k, effectName(k), drawn(rows, SQUARE_PX, { '.': ground })])(effectRows(k))),
   weather: () => [false, true].flatMap((isNight) => WEATHER_KEYS.map((k): Drawn => [`${k}-${isNight ? 'night' : 'day'}`, `${weatherName(k)}（${isNight ? '夜间' : '日间'}）`, drawn(weatherRows(k, isNight))])),

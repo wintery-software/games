@@ -7,12 +7,15 @@
 // more than ERRANDS_MOST in each half hour, from all of them together: what a player can earn so is bounded.
 
 import { said, type Messages, type Said } from '../i18n/keys'
+import { type GoalId, isGoal, pointsFor } from './alliance'
 import { nameOf as brandOf } from './brands'
 import { payOf } from './economy'
 import { givenName } from './shopNames'
 import { isSpoiled, type GearKind, type Pack } from './gear'
 import { hash } from './land'
+import type { Fixture } from './rooms'
 import { placeOfId } from './rooms/all'
+import { ALLIANCE_ID } from './rooms/sites'
 import { cheapest, worthOf } from './shops'
 import { zoneAt, zoneOf } from './zones'
 
@@ -45,15 +48,27 @@ const SUPPLIES: Goods = [['bandage', 3], ['painkiller', 2], ['splint', 2], ['ant
 const ARMS: Goods = [['pistolRounds', 20], ['shells', 10], ['magnumRounds', 12], ['baton', 1], ['bat', 1], ['crowbar', 1], ['wrench', 1]]
 
 const NEAR_GATEWAY: readonly SpotId[] = ['mcdonalds', 'caltrain', 'bank', 'costco', 'police']
+type Giver = { goods: Goods; spots: readonly SpotId[]; to: readonly string[] }
 /** Who gives them (rooms.ts `giver`), each by their place (rooms/all.ts): what is asked for there, where one is sent, and to which others things are taken. (Downtown there is no way from to any other: grid.ts `isJoined`.) */
-const GIVERS: Record<string, { goods: Goods; spots: readonly SpotId[]; to: readonly string[] }> = {
+const GIVERS: Record<string, Giver> = {
   aid: { goods: SUPPLIES, spots: NEAR_GATEWAY, to: ['costco-gas', 'reeds'] },
   'costco-gas': { goods: SUPPLIES, spots: NEAR_GATEWAY, to: ['aid', 'reeds'] },
   reeds: { goods: ARMS, spots: [], to: ['aid', 'costco-gas'] },
   'aid-downtown': { goods: SUPPLIES, spots: ['postOffice', 'pedro', 'cityHall', 'cathedral', 'deAnza', 'plaza'], to: [] },
 }
 export const GIVER_IDS = Object.keys(GIVERS)
-export const giverAt = (id: string): At => placeOfId(id)!.doors![0]
+/** And the alliance's engineers (alliance.ts), each by their goal: what is to be built with is found in what lies about, and is in no shop. */
+const ENGINEERS: Record<GoalId, Giver> = {
+  power: { goods: [['cable', 3], ['battery', 2]], spots: NEAR_GATEWAY, to: [] },
+  comms: { goods: [['circuitBoard', 2], ['cable', 3]], spots: NEAR_GATEWAY, to: [] },
+  network: { goods: [['circuitBoard', 3], ['cable', 4]], spots: NEAR_GATEWAY, to: [] },
+  training: { goods: [['gpu', 1], ['circuitBoard', 2]], spots: NEAR_GATEWAY, to: [] },
+}
+/** The place someone who gives them is at. */
+const placeOf = (giver: string) => (isGoal(giver) ? ALLIANCE_ID : giver)
+export const giverAt = (id: string): At => placeOfId(placeOf(id))!.doors![0]
+/** Whose errands are given out at a thing in a room there: an engineer's of their goal, else the place's. */
+export const giverOf = (place: string, { engineer }: Pick<Fixture, 'engineer'>) => engineer ?? place
 
 /** `gather`: so much of a thing brought; `clear`: so many robots killed there; `scout`: there and back; `carry`: something taken to another of them, lost with one's life. */
 type Task =
@@ -61,8 +76,8 @@ type Task =
   | { is: 'clear'; spot: SpotId; n: number }
   | { is: 'scout'; spot: SpotId; n: 1 }
   | { is: 'carry'; to: string; n: 1 }
-/** `giver`: at which place it was asked for; `id`: in which half hour, by whom and which of theirs. */
-export type Offer = Task & { id: string; giver: string; pay: number }
+/** `giver`: at which place it was asked for, or for which goal (alliance.ts); `points`: what it adds to that, in place of any pay; `id`: in which half hour, by whom and which of theirs. */
+export type Offer = Task & { id: string; giver: string; pay: number; points?: number }
 /** One taken: how much of it is done. (Of what is gathered, what is in the pack counts: `doneOf`.) */
 export type Errand = Offer & { done: number }
 /** As it is kept now, of one kept as it was before 2026-12-24; null: where it sends one is nowhere to go any more. */
@@ -71,7 +86,7 @@ export const renewErrand = ({ board, ...e }: Errand & { board?: string }) => ('s
 export type ErrandsTaken = { round: number; ids: string[] }
 
 export const ERRANDS_EVERY_MS = 30 * 60_000
-/** So many a player may take in that time, wherever. */
+/** So many a player may take in that time, wherever; the engineers' are not among them, but bounded by the day (alliance.ts). */
 export const ERRANDS_MOST = 3
 const CLEAR_N = 4
 
@@ -95,7 +110,7 @@ const seedOf = (text: string) => [...text].reduce((h, c) => (Math.imul(h, 31) + 
 
 /** What is asked of a player at a place in a half hour: something to gather, somewhere to go, something to take elsewhere; or, with nowhere to take it, somewhere else to go. */
 export function offersOf(giver: string, player: string, round: number): Offer[] {
-  const { goods, spots, to } = GIVERS[giver]
+  const { goods, spots, to } = isGoal(giver) ? ENGINEERS[giver] : GIVERS[giver]
   const seed = seedOf(`${giver}/${player}`)
   const draw = <T,>(all: readonly T[], i: number) => all[Math.min(all.length - 1, Math.floor(hash(seed + i, round) * all.length))]
   const [kind, n] = draw(goods, 1)
@@ -107,14 +122,15 @@ export function offersOf(giver: string, player: string, round: number): Offer[] 
     ...(spot ? [sent(spot, isClear)] : []),
     to.length ? { is: 'carry', to: draw(to, 4), n: 1 } : sent(draw(spots.filter((s) => s !== spot), 4), !isClear),
   ]
-  return tasks.map((task, i) => ({ ...task, id: `${round}/${giver}/${i}`, giver, pay: payFor(giver, task) }))
+  return tasks.map((task, i) => ({ ...task, id: `${round}/${giver}/${i}`, giver, ...(isGoal(giver) ? { pay: 0, points: pointsFor(task.is) } : { pay: payFor(giver, task) }) }))
 }
 /** Those a player has taken in the half hour that is now. */
 export const takenNow = (taken: ErrandsTaken | undefined, round: number): ErrandsTaken => (taken?.round === round ? taken : { round, ids: [] })
 /** Of what is asked there, what is still to be taken by them. */
 export function openOffers(giver: string, player: string, taken: ErrandsTaken | undefined, round: number): Offer[] {
   const { ids } = takenNow(taken, round)
-  return ids.length >= ERRANDS_MOST ? [] : offersOf(giver, player, round).filter((o) => !ids.includes(o.id))
+  const isOver = !isGoal(giver) && ids.filter((id) => !isGoal(id.split('/')[1])).length >= ERRANDS_MOST
+  return isOver ? [] : offersOf(giver, player, round).filter((o) => !ids.includes(o.id))
 }
 
 /** How much of one is done. */
@@ -126,7 +142,10 @@ export const endOf = (e: Offer) => (e.is === 'carry' ? e.to : e.giver)
 export const isDue = (e: Errand, place: string, pack: Pack, now: number) => place === endOf(e) && (e.is === 'carry' || doneOf(e, pack, now) >= e.n)
 
 /** A place's name: its own, or what it is called here. */
-const placeSaid = (id: string): string | Said => givenName(id) ?? placeOfId(id)!.name ?? said(`weat.place.${id as keyof Messages['weat']['place']}`)
+function placeSaid(giver: string): string | Said {
+  const id = placeOf(giver)
+  return givenName(id) ?? placeOfId(id)!.name ?? said(`weat.place.${id as keyof Messages['weat']['place']}`)
+}
 /** What it is, and about what: the thing, or the place. */
 export function errandSaid(e: Offer): Said {
   if (e.is === 'gather') return said('weat.errand.gather', { thing: said(`weat.gear.${e.kind}`), n: e.n })

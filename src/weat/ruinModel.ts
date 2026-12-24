@@ -1,18 +1,21 @@
 // What a war has left standing and lying about the streets (ruin.ts), each built of small shapes. What stands is in the
 // way as `STANDS` says it; what lies (stains, glass, litter) is laid on the ground as it goes, up and down with it.
 
+import { BASE_STANDS } from './allianceBaseModel'
 import type { Builder } from './model'
 import type { SignalLight } from './signals'
 
 type Lie = (x: number, z: number) => number | null
 type Solid = readonly [x: number, z: number, w: number, d: number, h: number, y?: number]
-type Look = { /** The room it takes: across (its x) and deep (its z). */ w: number; d: number; /** What of it is in the way, from its middle; none: it is walked over. */ solids?: readonly Solid[]; /** Whoever is on foot gets through it, slowly and cut by it (effectKinds.ts `wire`); to all else it is in the way. */ isWire?: true; draw: (b: Builder, long?: number) => void }
+export type Look = { /** The room it takes: across (its x) and deep (its z). */ w: number; d: number; /** What of it is in the way, from its middle; none: it is walked over. */ solids?: readonly Solid[]; /** Whoever is on foot gets through it, slowly and cut by it (effectKinds.ts `wire`); to all else it is in the way. */ isWire?: true; /** Where a lamp of it is, from its middle: it lights what is about it by night. */ lamp?: readonly [x: number, y: number, z: number]; draw: (b: Builder, long?: number) => void }
 /** What lies: how far it reaches (m), and how it is laid, `lie` being how high the ground is at a place (null: none is open there). */
 type Spill = { r: number; lay: (b: Builder, x: number, z: number, turn: number, lie: Lie) => void }
 
 const TAU = Math.PI * 2
 /** How much light of its own a traffic light's burning lens gives (model.ts). */
 const SIGNAL_GLOW = 1.5
+/** And a street lamp's. */
+const LAMP_GLOW = 2.4
 const CONCRETE = ['#a19c90', '#8f8b81', '#b1aca0'] as const
 const SAND = ['#a8946c', '#99865f', '#b5a27a', '#8d7b58'] as const
 const OLIVE = '#4b5138'
@@ -26,8 +29,6 @@ const BRICK = ['#8a4a38', '#7a4031', '#9a5a45', '#9d978a', '#85807a'] as const
 const CLOTHES = ['#8a3f3c', '#3f5f86', '#d8d2c4', '#56704f', '#c79a4a', '#5b4a6e', '#2d3036'] as const
 const PAPER = ['#d9d5c8', '#cbc6b6', '#e4e0d4', '#b9b29f'] as const
 const BLOOD = ['#40110f', '#360d0b', '#4c1613'] as const
-
-const wheel = (b: Builder, x: number, z: number, r = 0.5, wide = 0.32) => (b.part('tube', DARK, x, r, z, r, wide, r, 0, 0, Math.PI / 2), b.part('tube', OLIVE_DARK, x + Math.sign(x) * 0.03, r, z, r * 0.5, wide, r * 0.5, 0, 0, Math.PI / 2))
 
 /** Bags laid across one another, along x. */
 function bags(b: Builder, long: number, rows: number) {
@@ -62,6 +63,9 @@ function lampPost(b: Builder) {
   b.beam([0, 6.6, 0], [0, 7, 1.7], 0.09, STEEL)
   b.box(0.26, 0.12, 0.62, '#3c4043', 0, 6.95, 1.9, 0, 0)
 }
+/** What of it burns once there is power again, under its head, and where its light comes from. */
+export const LAMP_AT = [0, 6.7, 1.9] as const
+export const lampLit = (b: Builder) => b.part('box', '#ffd9a0', 0, 6.93, 1.92, 0.22, 0.06, 0.5, 0, 0, 0, LAMP_GLOW, 0)
 /** The three dark eyes of a traffic light, facing +z. */
 /** The lights of a traffic light with an arm so long over +z, each its middle, all looking to +x: at the arm's end, half way along a long one, and on its pole. */
 const heads = (long: number) => [[0, 5.45, long - 0.35], ...(long > 7 ? [[0, 5.35, long * 0.55]] : []), [0.22, 3.1, 0]] as const
@@ -79,52 +83,6 @@ export function signalLit(b: Builder, long: number, light: SignalLight) {
   const i = LENSES.findIndex(([is]) => is === light)
   for (const [x, y, z] of heads(long)) b.part('box', LENSES[i][1], x + 0.27, y + (1 - i) * LENS_H, z, 0.06, 0.3, 0.3, 0, 0, 0, SIGNAL_GLOW, 0)
 }
-function truckBody(b: Builder) {
-  // Its cab before (+z), its bed behind under a cover torn on its hoops.
-  b.box(1.0, 0.3, 6.6, OLIVE_DARK, 0, 0.6, 0)
-  for (const z of [2.45, -1.25, -2.45]) for (const x of [-0.98, 0.98]) wheel(b, x, z, 0.52, 0.34)
-  b.box(2.2, 0.75, 1.3, OLIVE, 0, 0.85, 2.75), b.box(1.5, 0.35, 1.25, OLIVE, 0, 1.55, 2.75)
-  b.box(2.3, 1.1, 1.35, OLIVE, 0, 0.9, 1.4), b.box(2.1, 0.62, 1.1, DARK, 0, 1.98, 1.4, 0, 0), b.box(2.24, 0.1, 1.35, OLIVE, 0, 2.58, 1.35)
-  for (const x of [-1.04, 1.04]) for (const z of [0.86, 1.95]) b.box(0.1, 0.62, 0.1, OLIVE, x, 1.98, z)
-  b.box(2.35, 0.18, 0.2, STEEL, 0, 0.7, 3.42)
-  b.box(2.4, 0.14, 4, OLIVE_DARK, 0, 0.98, -1.35)
-  for (const x of [-1.15, 1.15]) b.box(0.08, 0.6, 4, OLIVE, x, 1.1, -1.35)
-  b.box(2.4, 0.6, 0.08, OLIVE, 0, 1.1, 0.62)
-  for (const z of [0.5, -0.75, -2, -3.25]) {
-    for (const x of [-1.12, 1.12]) b.box(0.06, 1.15, 0.06, STEEL, x, 1.65, z)
-    b.box(2.3, 0.06, 0.06, STEEL, 0, 2.8, z)
-  }
-  b.part('box', CANVAS, 0, 2.86, -0.15, 2.36, 0.05, 1.45), b.part('box', CANVAS, -1.17, 2.25, -0.2, 0.05, 1.2, 1.5)
-  b.part('box', CANVAS, 0.3, 2.7, -1.5, 1.5, 0.05, 1.1, 0.25, 0, 0.12)
-  for (const [x, z] of [[-0.6, -2.4], [0.4, -1.5], [-0.3, -0.5]] as const) b.box(0.7, 0.5, 0.9, b.pick([OLIVE_DARK, ...WOOD]), x, 1.12, z, b.span(-0.3, 0.3))
-}
-function humvee(b: Builder) {
-  const sand = '#8f8262'
-  for (const z of [1.55, -1.5]) for (const x of [-0.92, 0.92]) wheel(b, x, z, 0.46, 0.32)
-  b.box(1.7, 0.4, 4.4, sand, 0, 0.5, 0), b.box(2.1, 0.36, 2.2, sand, 0, 0.8, -0.35)
-  b.part('box', sand, 0, 1.0, 1.55, 1.95, 0.26, 1.5, 0.1)
-  b.box(2.0, 0.58, 2.0, DARK, 0, 1.16, -0.3, 0, 0), b.box(2.06, 0.1, 2.15, sand, 0, 1.74, -0.35)
-  for (const x of [-0.99, 0.99]) for (const z of [0.7, -0.3, -1.3]) b.box(0.1, 0.6, 0.12, sand, x, 1.16, z)
-  b.part('box', sand, 0, 1.12, -1.75, 2.02, 0.5, 0.9, -0.2)
-  // A door left open.
-  b.in(1.05, 0, 0.62, -0.95, () => b.box(0.08, 1.05, 0.95, sand, 0, 0.62, -0.48))
-  b.box(1.6, 0.14, 0.14, STEEL, 0, 0.62, 2.25)
-}
-function bus(b: Builder) {
-  const [white, blue] = ['#c9c8c0', '#2f5f8f']
-  const char = (z: number) => (z > 2.2 ? b.pick(['#2a2624', '#3b2f2a', '#4d3a30']) : white)
-  for (const z of [3.8, -3.4]) for (const x of [-1.12, 1.12]) b.part('tube', DARK, x, 0.4, z, 0.45, 0.3, 0.45, 0, 0, Math.PI / 2)
-  for (let z = -5.5; z <= 5.5; z += 1) {
-    const c = char(z)
-    b.box(2.5, 0.9, 1.01, c, 0, 0.35, z, 0, 0.03), b.box(2.52, 0.2, 1.01, z > 2.2 ? c : blue, 0, 0.95, z, 0, 0.03)
-    b.box(2.3, 0.95, 1.01, '#15181a', 0, 1.25, z, 0, 0)
-    // (Most of its windows are out; one here and there still stands.)
-    for (const x of [-1.2, 1.2]) b.box(0.1, 0.98, 0.14, c, x, 1.25, z + 0.45), b.rnd() < 0.35 && z < 2 && b.box(0.05, 0.86, 0.8, '#3d525c', x, 1.3, z - 0.06, 0, 0)
-    b.box(2.5, 0.42, 1.01, c, 0, 2.2, z, 0, 0.03)
-  }
-  b.box(2.3, 0.1, 9, '#aeada5', 0, 2.62, -1), b.box(1.5, 0.28, 2.2, '#98978f', 0, 2.7, -3)
-  b.box(2.2, 0.9, 0.06, '#15181a', 0, 1.25, 6.02, 0, 0), b.box(1.4, 0.24, 0.08, '#1d1a12', 0, 2.3, 6.02)
-}
 function tent(b: Builder) {
   const [w, d, wall, ridge] = [4, 5, 1.7, 2.6]
   for (const s of [-1, 1]) {
@@ -139,6 +97,8 @@ function tent(b: Builder) {
 }
 
 export const STANDS = {
+  // (What the alliance has built.)
+  ...BASE_STANDS,
   /** A traffic barrier of concrete. */
   barrier: { w: 3, d: 0.6, solids: [[0, 0, 3, 0.6, 0.82]], draw: (b) => {
     const c = b.pick(CONCRETE)
@@ -162,9 +122,6 @@ export const STANDS = {
     b.box(1.1, 0.7, 0.6, STEEL, -0.4, 0, -0.35, -0.2), b.part('box', '#c9c4b6', 0.5, 0.9, -0.25, 0.9, 1.7, 0.06, 0.9, 0.3, 1.2)
     b.part('tube', DARK, -1.5, 0.14, 0.5, 0.36, 0.22, 0.36), b.part('tube', DARK, -1.42, 0.36, 0.45, 0.36, 0.22, 0.36, 0.1)
   } },
-  truck: { w: 2.5, d: 7, solids: [[0, 0.3, 2.4, 6.6, 1.6], [0, 1.4, 2.2, 1.4, 2.65]], draw: truckBody },
-  humvee: { w: 2.3, d: 4.8, solids: [[0, 0, 2.05, 4.4, 1.1], [0, -0.35, 2, 2.1, 1.84]], draw: humvee },
-  bus: { w: 2.7, d: 12.2, solids: [[0, 0, 2.5, 12, 2.65]], draw: bus },
   tent: { w: 4.4, d: 5.6, solids: [[-2, 0, 0.2, 5, 1.7], [2, 0, 0.2, 5, 1.7], [0, -2.5, 4, 0.2, 1.7]], draw: (b) => {
     tent(b)
     for (const [x, z] of [[-1.3, -1.4], [-1.3, 0.8], [1.2, -0.4]] as const) b.box(0.75, 0.3, 1.8, '#7f8264', x, 0.12, z), b.box(0.6, 0.12, 0.35, '#d5d1c4', x, 0.42, z - 0.65)

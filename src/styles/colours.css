@@ -43,16 +43,22 @@
   --pixel-edge: color-mix(in oklab, var(--popover), var(--foreground) 24%);
   --pixel-hollow: color-mix(in oklab, var(--popover), var(--scrim) 38%);
 
+  /* Lines of a chart, told apart on a dark ground by whatever eyes (no state: those are good, warning and danger). */
+  --series-1: var(--color-sky-500);
+  --series-2: var(--color-violet-500);
+
   /* Bars. */
   --health-lost: var(--color-red-100);
   --stamina: var(--color-amber-400);
+  /* The part of one that is not to be had. */
+  --barred: var(--color-neutral-500);
+  --barred-ground: var(--color-neutral-800);
   --experience: var(--color-sky-300);
   --vehicle: var(--color-slate-300);
   --fuel: var(--color-sky-400);
   --unworn: var(--color-emerald-500);
   --cold: var(--color-sky-400);
   --cold-chosen: var(--color-sky-700);
-  --using: var(--color-sky-500);
 
   /* Numbers over the world, and the line round each. */
   --critical: var(--color-amber-300);
@@ -62,6 +68,12 @@
   --wound: var(--color-red-300);
   --harm-edge: #450a0a;
   --word-edge: #0f172a;
+
+  /* The alliance's goals, each by itself in a chart. */
+  --goal-power: #d28e05;
+  --goal-comms: #338ced;
+  --goal-network: #e76624;
+  --goal-training: #00a888;
 
   --channel-team: var(--color-sky-300);
   --channel-near: var(--color-emerald-300);
@@ -90,6 +102,7 @@
   --map-exit: #15803d;
   --map-fuel: #a16207;
   --map-guns: #7f1d1d;
+  --map-alliance: #3f6212;
   --map-aid: #dc2626;
   --map-police: #1d4ed8;
   --map-food: #ea580c;
@@ -126,7 +139,6 @@
   --color-unworn: var(--unworn);
   --color-cold: var(--cold);
   --color-cold-chosen: var(--cold-chosen);
-  --color-using: var(--using);
   --color-critical: var(--critical);
   --color-coins: var(--coins);
   --color-wound: var(--wound);
