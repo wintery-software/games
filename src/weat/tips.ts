@@ -1,4 +1,4 @@
-// The survival guide's lines, told one at a time while one waits: fallen, loading, or in the lift (WeatTip.tsx, which
+// The survival guide's lines, told one at a time while one waits: loading, for the first time or up again after a fall, or in the lift (WeatTip.tsx, which
 // writes 「你知道吗：」 before each). Each language has a list of its own (src/i18n/<language>/weat/tips.ts).
 //
 // Those are what is told until a list is edited on Weat's own admin page (/weat/admin/, WeatAdmin.tsx): from then on

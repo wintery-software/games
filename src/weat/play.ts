@@ -136,6 +136,8 @@ export type Hearing = {
   loading: (share: number, trouble: Trouble | null) => void
   /** They are in the world, and see it. */
   entered: () => void
+  /** Up again after a fall: the loading screen is before everything (`loading` tells how far it is), until they are. */
+  rising: (isRising: boolean) => void
   /** The page is of another land than the server's: only a refresh gets them in. */
   outdated: () => void
   /** They ride a lift: it is all that is seen (`on`), goes (`out`), and they are out of it (null). */
@@ -377,6 +379,10 @@ const UNTURNED: Shape[] = ['block', 'slab', 'pillar']
 /** Put down farther than this from where they were (units), a player comes out of the dark there: once it is there to be seen, or after so long (ms). */
 const FAR_OFF = 20
 const DARK_MOST_MS = 6000
+/** Up again after a fall, the loading screen stays for so long at least (ms; the user's wish, 2026-12-24), however soon all is there: there is something to read on it. */
+const RISE_LEAST_MS = 3000
+/** How full its bar gets by the time alone, before what is round them is there. */
+const RISE_WAITS_AT = 0.95
 
 /**
  * What each part of the loading is of all of it, about as long as each takes: the land's file, the squares round the
@@ -628,7 +634,9 @@ export class Play {
   private fallen: Falling | null = null
   private before = { zoom: 1, turn: 0, round: 0 }
   private body: Body | null = null
-  private fellBy: Pick<Fallen, 'cause' | 'life'> | null = null
+  private fellBy: (Pick<Fallen, 'cause' | 'life'> & { at?: { x: number; y: number; z: number } }) | null = null
+  /** On their way up again, behind the loading screen: since when (ms), and whether the server has been asked for it, and has them up. Until then they are down in the world, where nothing harms them. */
+  private gettingUp: { from: number; isAsked: boolean; isUp: boolean } | null = null
   /** What the server has said since, and when (s after the fall): it is seen as the slowed world comes to it. */
   private later: { at: number; m: Extract<FromWorld, { t: 'tick' }> }[] = []
   /** All of it is gone through at once, unseen and unheard. */
@@ -698,7 +706,7 @@ export class Play {
 
   /** In a fight, fallen in one, at a wheel, or in a lift: not to be disturbed. */
   get isBusy() {
-    return !!this.fallen || !!this.wheel || !!this.lift || !!this.passing || performance.now() - Math.max(this.swungAt, this.beset) < FIGHT_MS
+    return !!this.fallen || !!this.wheel || !!this.lift || !!this.passing || !!this.gettingUp || performance.now() - Math.max(this.swungAt, this.beset) < FIGHT_MS
   }
   /** The page is about to be refreshed: out of the world, which keeps their place; the picture stays as it is, and the camera is as it was when they are back. */
   leave() {
@@ -879,7 +887,10 @@ export class Play {
     this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.countPlayers(), people: this.people(), held: !!this.own.heldBy })
     this.saidAt ||= performance.now()
     // (Come back, the land is drawn anew.)
-    if (this.isIn) this.link.send({ t: 'here' }), this.cover(true)
+    if (this.isIn && !this.gettingUp) this.link.send({ t: 'here' })
+    // (Whoever comes back is up: they are there once the loading screen goes.)
+    if (this.gettingUp) this.gettingUp.isUp = true
+    if (this.isIn) this.cover(true)
   }
 
   // ── Before they are in it ──
@@ -1050,7 +1061,11 @@ export class Play {
       this.goIn(m.room)
       // (A home is up in its building, a lift away from the door.)
       if (isUp && this.isIn && (from ?? this.room?.plan)?.isPrivate) this.board(!!this.room)
-      else this.alight(), this.cover()
+      else {
+        this.alight()
+        // (Up again out of the room they fell in, they are there already: `askRise`.)
+        if (from || way || m.room || !isUp) this.cover()
+      }
       if (this.me) Object.assign(this.me, { x: m.x, y: m.y, z: m.z, facing: m.facing, vy: 0 })
       this.errand = null
       if (isUp && this.isIn && (way === 'in' || way === 'leave')) this.waitBehind(m.room ? 'arrive' : 'out')
@@ -1062,7 +1077,7 @@ export class Play {
       if (m.isRested) this.hears.said(t('weat.world.rested'))
     } else if (m.t === 'shows') this.shows = { ...this.shows, [m.fixture]: m.what }, this.hears.shown({ shows: this.shows })
     else if (m.t === 'code') this.hears.opened(m)
-    else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life }
+    else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life, at: m.at }
     else if (m.t === 'no') this.hears.said(textOf(m.said))
     else if (m.t === 'error') this.fail('weat.world.elsewhere')
     else if (m.t === 'chat') {
@@ -1229,7 +1244,10 @@ export class Play {
       const p = this.players.get(n.id)
       if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p.gender), (p.wornNext = null)
       if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z })
-      else if (this.me?.id === n.id) Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
+      else if (this.me?.id === n.id) {
+        Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
+        if (this.gettingUp) this.gettingUp.isUp = true
+      }
       this.sound('rise', n.x, n.y, n.z)
     } else if (n.t === 'weather') this.setWeather(n.weather, false)
     else if (n.t === 'bolt') this.bolt(n.x, n.y, n.z)
@@ -1719,7 +1737,7 @@ export class Play {
 
   /** Neither here nor there: they do nothing the while. */
   private get isAway() {
-    return !!this.lift || !!this.passing
+    return !!this.lift || !!this.passing || !!this.gettingUp
   }
   /** Someone at `at` on their way through one of the land's doors, or that of the room in place `of`; null: it is not here. */
   private throughOf(way: Way, of: number | undefined, at: { x: number; y: number; z: number }): Through | null {
@@ -1971,9 +1989,29 @@ export class Play {
   private said(text: string) {
     if (!this.isCatchingUp) this.hears.said(text)
   }
-  /** The player asks to be up again. */
+  /** The player asks to be up again: the loading screen, and behind it the place where they will be; the world has them up once that is there (`isUpAgain`). */
   askRise() {
-    this.link.send({ t: 'rise' })
+    const { me, fellBy } = this
+    if (!me || !this.fallen) return
+    this.gettingUp = { from: performance.now(), isAsked: false, isUp: false }
+    this.hears.loading(0, null)
+    this.hears.rising(true)
+    this.getUp()
+    if (this.room) this.goIn(null)
+    if (fellBy?.at) Object.assign(me, fellBy.at, { vy: 0, on: null })
+  }
+  /** Whether they are in the world again, which is there to be seen: once the loading screen has been up long enough, and the server, asked only then, has them up. So nothing harms them for all of the time that begins there. */
+  private isUpAgain() {
+    const r = this.gettingUp
+    if (!r) return true
+    if (performance.now() - r.from < RISE_LEAST_MS) return false
+    if (!r.isUp && !r.isAsked) (r.isAsked = true), this.link.send({ t: 'rise' })
+    if (!r.isUp) return false
+    this.gettingUp = null
+    // (For the server to know of one who came back meanwhile.)
+    this.link.send({ t: 'here' })
+    this.hears.rising(false)
+    return true
   }
   private hurt(n: Extract<News, { t: 'hurt' }>) {
     this.stage.effects.wound(n.x, n.y, n.z, n.damage)
@@ -3264,7 +3302,7 @@ export class Play {
 
     const { fallen } = this
     const isFallen = !!fallen
-    if (fallen && !fallen.isTold && fallen.s > TOLD_S && this.fellBy) (fallen.isTold = true), this.hears.fell({ id: me.id, ...this.fellBy })
+    if (fallen && !fallen.isTold && fallen.s > TOLD_S && this.fellBy) (fallen.isTold = true), this.hears.fell({ id: me.id, cause: this.fellBy.cause, life: this.fellBy.life })
     // (Nor before the ground under them has come.)
     const isKnown = [-2, 2].every((d) => this.grid.isKnown(me.x + d, me.z + d) && this.grid.isKnown(me.x + d, me.z - d))
     const isStill = !!this.own.heldBy || isFallen || !isKnown || !this.isIn || this.isAway || !!this.under || !!this.wheel || !!this.resting
@@ -3562,7 +3600,9 @@ export class Play {
     }
     this.stage.turnSignals(this.earthNow)
     this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
-    if (this.darkAt !== null && (this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z)))) {
+    const isThere = this.darkAt === null || this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z))
+    if (this.gettingUp) this.hears.loading(Math.min((performance.now() - this.gettingUp.from) / RISE_LEAST_MS, isThere ? 1 : RISE_WAITS_AT), null)
+    if (this.darkAt !== null && isThere && this.isUpAgain()) {
       this.darkAt = null
       this.stage.isCovered = false
       this.hears.moved(false)

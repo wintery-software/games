@@ -235,6 +235,8 @@ function Game() {
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
+  /** It is there for one who is to be up again after a fall. */
+  const [isAgain, setIsAgain] = useState(false)
   /** In a lift: nothing but it is there (play.ts, `riding`). */
   const leaving = useRef<() => unknown>(() => {})
   const [ride, setRide] = useState<'on' | 'out' | null>(null)
@@ -287,6 +289,10 @@ function Game() {
           setTrouble(trouble)
         },
         entered: () => (setIsLoading(false), fetchSounds()),
+        rising: (is) => {
+          setIsLoading(is)
+          if (is) setIsLoadingGone(false), setIsAgain(true)
+        },
         outdated: () => refreshByItself({ isNeeded: true }),
         riding: (ride) => {
           setRide(ride)
@@ -819,7 +825,7 @@ function Game() {
         </div>
       )}
 
-      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
+      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isAgain={isAgain} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (
