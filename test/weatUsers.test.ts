@@ -4,7 +4,15 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { type Change, changeHeld, changeOf, COINS_MOST, SAFE_PLACES } from '@/weat/changes'
 import { World } from '@/weat/game'
-import { countOf, newPack, newStack, type Pack } from '@/weat/gear'
+import { ATTRIBUTE_KINDS, freePoints, LEVEL_MAX, levelOf, POINTS_MAX } from '@/weat/attributes'
+import { bestKit } from '@/weat/bestKit'
+import { CODEX_ENTRIES } from '@/weat/codex'
+import { BENCH_MOST } from '@/weat/forge'
+import { countOf, gearOf, isAlike, newPack, newStack, type Pack, stackOf } from '@/weat/gear'
+import type { Gun } from '@/weat/guns'
+import { rested } from '@/weat/stamina'
+import { healthMost } from '@/weat/stats'
+import { makeAllFull, type Whole } from '@/weat/whole'
 import { HEIGHT } from '@/weat/grid'
 import { newStore } from '@/weat/home'
 import { Sandbox } from '@/weat/sandbox'
@@ -36,7 +44,7 @@ describe('what may be asked for', () => {
 
 describe('of one who is not there', () => {
   const kept = () => ({ pack: newPack(0) as Pack, coins: 10, worn: { head: 'beanie' as const }, store: newStore() })
-  const change = (p: ReturnType<typeof kept>, c: Exclude<Change, { do: 'move' }>) => changeHeld(p, c, 0)
+  const change = (p: ReturnType<typeof kept>, c: Exclude<Change, { do: 'move' | 'full' }>) => changeHeld(p, c, 0)
   test('coins are never fewer than none', () => {
     const p = kept()
     expect(change(p, { do: 'coins', n: -11 })).toBe('coins')
@@ -57,7 +65,54 @@ describe('of one who is not there', () => {
   })
 })
 
+describe('everything of theirs at its most', () => {
+  const NOW = 1e12
+  const someone = (): Whole => ({ pack: [{ ...newStack('knife', NOW), left: 3 }, { ...newStack('pistol', NOW, 1, 3), left: 9 }, newStack('water', 0, 1), ...Array(24).fill(null)], worn: { head: 'beanie' }, store: newStore(), coins: 10, effects: { bleeding: 5 }, health: 3, stamina: { ...rested(), left: 1, most: 20 }, xp: 0, points: { craft: 1 } })
+  test('is so, and nothing they had is lost', () => {
+    const p = someone()
+    expect(makeAllFull(p, NOW, 500)).toBe(true)
+    expect(levelOf(p.xp!)).toEqual({ level: LEVEL_MAX, into: 0, need: 0 })
+    expect(p.points).toEqual(Object.fromEntries(ATTRIBUTE_KINDS.map((k) => [k, POINTS_MAX])))
+    expect(freePoints(p.xp!, p.points!)).toBe(0)
+    expect([p.coins, p.bench, p.effects, p.stamina]).toEqual([500, BENCH_MOST, {}, rested()])
+    expect(p.health).toBe(healthMost({ effects: {}, points: p.points }).value)
+    expect(new Set(p.codex)).toEqual(new Set(CODEX_ENTRIES))
+    expect(p.pack[0]).toEqual(newStack('knife', NOW))
+    expect(p.pack[1]).toMatchObject({ kind: 'pistol', q: 3, loaded: (gearOf('pistol') as Gun).holds })
+    expect(p.pack[2]!.n).toBe(stackOf('water'))
+    expect(countOf([...p.pack, ...p.store!.dress], 'beanie')).toBe(p.worn.head === 'beanie' ? 0 : 1)
+    const { stacks } = bestKit(NOW)
+    for (const s of stacks) expect([...p.pack, ...p.store!.cupboard].some((o) => o && isAlike(o, s)), s.kind).toBe(true)
+  })
+  test('once more, it adds nothing', () => {
+    const p = someone()
+    makeAllFull(p, NOW, 500)
+    const was = structuredClone(p)
+    expect(makeAllFull(p, NOW, 500)).toBe(true)
+    expect(p).toEqual(was)
+  })
+  test('with no room for all of it nothing is changed', () => {
+    const p = someone()
+    p.pack.fill(newStack('knife', NOW))
+    p.store!.cupboard.fill(newStack('knife', NOW))
+    const was = structuredClone(p)
+    expect(makeAllFull(p, NOW, 500)).toBe(false)
+    expect(p).toEqual(was)
+  })
+  test('is not for an admin to ask', () => expect(changeOf({ do: 'full' })).toBe(null))
+})
+
 describe('in the world', () => {
+  test('one there is told of it all at once', () => {
+    const w = make()
+    const p = put(w, 'a')
+    w.drain()
+    w.takeNotes()
+    expect(w.change('a', { do: 'full' })).toBe('ok')
+    expect(toldTo(w, 'a')).toContainEqual(expect.objectContaining({ t: 'met' }))
+    expect([levelOf(p.xp).level, p.coins]).toEqual([LEVEL_MAX, COINS_MOST])
+    expect(w.takeNotes()).toEqual([expect.objectContaining({ id: 'a', is: 'coins', by: { why: 'admin' } })])
+  })
   test('things and coins are there at once, and the coins are noted', () => {
     const w = make()
     const p = put(w, 'a')

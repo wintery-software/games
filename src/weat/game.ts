@@ -31,7 +31,7 @@ import { type GunKind, SHOT } from './guns'
 import { powerBounds } from './affixes'
 import { farFromBase, isInBase } from './allianceBase'
 import { Guards, SHELTER_LOST_S } from './allianceGuards'
-import { type Change, changeHeld, type Result } from './changes'
+import { type Change, changeHeld, COINS_MOST, type Result } from './changes'
 import { FIRST_POLICY, isLuckSet, LUCK_EVERY_MS, luckBy, type LuckFacts, type LuckLast, type LuckMade, type LuckPolicy, type LuckSet, stampOf } from './luck'
 import { policyFrom } from './luckPolicy'
 import { renewKept } from './oldKept'
@@ -83,6 +83,7 @@ import { CHEST_H, fallHarm, floorAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, WALK
 import { type Team, Teams } from './teams'
 import { hasWayOut, isShutIn, openNear, type Ways } from './wayOut'
 import { FAIR, type Weather } from './weather'
+import { makeAllFull } from './whole'
 import { dropsOf, isCounted, shareOf, xpOf } from './robots'
 import { levelIn, zoneAt, type ZoneId, ZoneRises, type ZonesKept } from './zones'
 
@@ -1187,6 +1188,16 @@ export class World {
       this.placeAt(p, to)
       Object.assign(p, { rideUntil: 0, sparedUntil: Math.max(p.sparedUntil, this.time + SPARED_S) })
       this.horde.clear(p, SPARED_R)
+      return 'ok'
+    }
+    if (change.do === 'full') {
+      const { coins, codex } = p
+      if (!makeAllFull(p, this.now(), COINS_MOST)) return 'room'
+      this.stopUse(p)
+      Object.assign(p, { reload: null, isMoved: true })
+      if (p.coins > coins) this.noteChange(id, p.coins - coins)
+      this.say(id, { t: 'met', entries: p.codex.filter((e) => !codex.includes(e)) })
+      this.wornNew(p)
       return 'ok'
     }
     const result = changeHeld(p, change, this.now())
