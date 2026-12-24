@@ -1,5 +1,5 @@
 // What may be set of Weat's economy (economy.ts): each thing's price, what each shop sells and its terms, what is paid and what is charged, within what bounds. For
-// the server, which takes nothing else (worker/weatEconomy.ts), and the admin page's form (components/WeatAdminEconomy.tsx).
+// the server, which takes nothing else (worker/weatEconomy.ts), and the admin page (components/WeatAdminDraft.tsx).
 
 import { EVERYWHERE, type EconomyItem, type Fee, FEES, type Hour, HOURS, type Pay, PAYS, sellsOf, type Term, TERMS } from './economy'
 import { GEAR_KINDS, type GearKind } from './gear'
