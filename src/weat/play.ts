@@ -788,7 +788,6 @@ export class Play {
   /** It is to be shown before they choose who they are: the page's, for one who has not seen it. */
   isOpeningDue = false
   /** What goes on being heard of it. */
-  private openingHeard: Partial<Around> | null = null
   /** The lift they ride, since when (ms), and how many pictures of what is at its other end were drawn unseen, one after another each in good time, and in all. */
   private lift: { ride: Ride; at: number; smooth: number; all: number } | null = null
   /** They are on their way through a door; and the doors that anyone has opened, till they are shut again. */
@@ -1215,8 +1214,8 @@ export class Play {
     }
     if (opening.isOver) return this.endOpening()
     if (opening.leaving && !wasLeaving) this.hushOpening()
-    const heard = heardAt(opening.s)
-    if (heard !== this.openingHeard) this.hears.around({ ...SILENT, ...(this.openingHeard = heard) })
+    // (Told every time: what goes on begins only once its recording is there.)
+    this.hears.around(opening.leaving ? SILENT : { ...SILENT, ...heardAt(opening.s) })
     this.look = opening.place
     this.seen = { ...this.look, y: 0 }
     // (Heard from the middle of the picture, and each so far into it.)
@@ -1233,7 +1232,7 @@ export class Play {
     this.hears.around(SILENT)
   }
   private endOpening() {
-    this.opening = this.openingHeard = this.look = null
+    this.opening = this.look = null
     this.hushOpening()
     this.hears.rows([])
     if (this.tried) this.showWeather(sampleOf(this.tried), true)
