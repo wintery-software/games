@@ -1804,7 +1804,8 @@ export class Play {
     this.litSays = ''
     if (!lit?.name && !lit?.place) return
     this.litName = this.word(PRESSED_LABEL, thingName(lit))
-    // (On a touch screen it is pressed itself.)
+    // (On a touch screen it is pressed itself, and not the world under it.)
+    this.litName.onpointerdown = (e) => e.stopPropagation()
     this.litName.onclick = () => this.menu || this.useThing(lit)
     this.litName.append((this.litOffer = document.createElement('span')))
     const hours = lit.does === 'enter' ? hoursAtDoor(lit.place, this.earthNow) : null
