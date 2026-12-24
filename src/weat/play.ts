@@ -590,6 +590,7 @@ export class Play {
   /** What a finger's tap has just done, still framed. */
   private tapped: { frame: NonNullable<Parameters<Stage['frame']>[0]>; until: number } | null = null
   private hover: { x: number; y: number } | null = null
+  private isPointerOut = false
   /** Whether the mouse was moved since they last walked by the keys or went through a door: one left lying points at nothing. */
   private isPointing = false
   private zoom = 1
@@ -1489,6 +1490,7 @@ export class Play {
   private point(x: number, y: number) {
     if (x !== this.hover?.x || y !== this.hover.y) this.isPointing = true
     this.hover = { x, y }
+    this.isPointerOut = false
   }
   private setMenu(menu: Fixture | null) {
     if (this.menu === menu) return
@@ -2757,7 +2759,9 @@ export class Play {
     this.press = null
   }
   pointerOut() {
-    this.hover = null
+    this.isPointerOut = true
+    // (Pushed on over what lies on the screen's edge, a look far off goes on.)
+    if (!this.far) this.hover = null
   }
 
   /** What is under a point of the page: a machine's piece, or a cell of the land. */
@@ -3614,6 +3618,7 @@ export class Play {
       if (this.far.told) this.link.send({ t: 'eye', at: null })
       this.far = null
       this.isFarAsked = false
+      if (this.isPointerOut) this.hover = null
       if (Math.hypot(this.aside.x, this.aside.z) > BACK_FROM) (this.aside = within(this.aside, BACK_FROM)), (this.farUp = 0)
       this.asideV = { x: 0, z: 0 }
       this.isBack = true
