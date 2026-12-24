@@ -8,11 +8,13 @@ import { gearModel } from './gearModel'
 import type { GunKind } from './guns'
 import { pictureScene } from './pictureScene'
 
-const FOV_DEG = 28
+const FOV_DEG = 14
 /** Where it is first seen from: its side, a little before it and over it. */
 const FIRST_VIEW = new T.Vector3(0.45, 0.35, 1).normalize()
+const ACROSS = new T.Vector3(0, 1, 0).cross(FIRST_VIEW).normalize()
+const UPWARD = FIRST_VIEW.clone().cross(ACROSS)
 /** Room left round it. */
-const ROOM = 1.12
+const ROOM = 1.08
 /** How much nearer, and farther, than where it is seen whole. */
 const NEAREST = 0.3
 const FARTHEST = 1.5
@@ -64,9 +66,14 @@ export class GunView {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     const up = Math.tan(T.MathUtils.degToRad(FOV_DEG / 2))
-    // (Its length is across, however it is turned level; its height and thickness, up.)
-    const long = Math.hypot(this.size.x, this.size.z)
-    const whole = (Math.max(long / 2 / (up * this.camera.aspect), Math.hypot(this.size.y, this.size.z) / 2 / up) + this.size.z / 2) * ROOM
+    // (From where it is first seen every corner of the box about it is in the picture.)
+    let whole = 0
+    for (const x of [-1, 1])
+      for (const y of [-1, 1])
+        for (const z of [-1, 1]) {
+          const corner = new T.Vector3(x, y, z).multiply(this.size).divideScalar(2)
+          whole = Math.max(whole, corner.dot(FIRST_VIEW) + ROOM * Math.max(Math.abs(corner.dot(ACROSS)) / (up * this.camera.aspect), Math.abs(corner.dot(UPWARD)) / up))
+        }
     const { minDistance, target } = this.controls
     const far = this.camera.position.distanceTo(target)
     const nearness = isWhole || !minDistance ? 1 : (far * NEAREST) / minDistance
