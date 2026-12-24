@@ -3,7 +3,7 @@
 import { type Clothing, CLOTHES } from '../clothes'
 import { CRATE, crate } from '../gearModel'
 import { CLOTHES_MODELS } from '../groceryModel'
-import { GUN_MODELS } from '../gunModel'
+import { SIMPLE_GUNS } from '../gunModel'
 import type { Builder } from '../model'
 import type { Fixture } from '../rooms'
 import type { Shelf } from '../shops'
@@ -98,7 +98,7 @@ export const GOODS: Record<Shelf, readonly Good[]> = {
       box(b, 0.055, 0.16, 0.19, PAPER, x, y + 0.05, z)
     },
   ],
-  gun: [stood(GUN_MODELS.shotgun), stood(GUN_MODELS.huntingRifle), stood(GUN_MODELS.rimfireRifle), stood(GUN_MODELS.t3x), stood(GUN_MODELS.ar15), stood(GUN_MODELS.ak47), stood(GUN_MODELS.sr25), stood(GUN_MODELS.m14), stood(GUN_MODELS.svd)],
+  gun: [stood(SIMPLE_GUNS.shotgun), stood(SIMPLE_GUNS.huntingRifle), stood(SIMPLE_GUNS.rimfireRifle), stood(SIMPLE_GUNS.t3x), stood(SIMPLE_GUNS.ar15), stood(SIMPLE_GUNS.ak47), stood(SIMPLE_GUNS.sr25), stood(SIMPLE_GUNS.m14), stood(SIMPLE_GUNS.svd)],
   ammo: [carton(['#3b7a57', '#3b62a8', '#7d3a8a', '#b5342c'], ['#f1ece2'], 0.2, 0.13, 0.15), carton(['#2b2f33', '#4a5a48'], ['#c2352b', '#e2b23a'], 0.24, 0.16, 0.17)],
   weapon: [long(WOOD, STEEL), long('#d9b23c', '#c2352b'), long(BLACK, STEEL), long('#c2352b', '#c2352b'), carton(['#4a5a48', '#5b6470'], ['#e2b23a'], 0.34, 0.26, 0.3)],
   clothing: [

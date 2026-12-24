@@ -518,27 +518,26 @@ function Game() {
     [play],
   )
   const [zone, setZone] = useState<PadZone | null>(null)
+  const stickPage = useRef<HTMLDivElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const hotbar = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const find = () => {
       const share = sideways ? ZONE_SIDEWAYS : ZONE_UPRIGHT
-      const left = sideways ? (column.current?.getBoundingClientRect().left ?? 0) : 0
+      const { left, right: w, bottom: h } = stickPage.current!.getBoundingClientRect()
       // (Clear of the hotbar: over it on a phone held upright, beside it on a larger screen.)
       const bar = hotbar.current?.getBoundingClientRect()
-      const bottom = isTight && bar ? bar.top : innerHeight
-      const right = Math.min(innerWidth * share.w, isTight || sideways || !bar ? Infinity : bar.left)
-      setZone({ left, top: bottom - innerHeight * share.h, right, bottom })
+      const bottom = isTight && bar ? bar.top : h
+      const right = Math.min(w * share.w, isTight || sideways || !bar ? Infinity : bar.left)
+      setZone({ left, top: bottom - h * share.h, right, bottom })
     }
     find()
-    addEventListener('resize', find)
-    // (The effects over the meters make it taller as they come, and are to be tapped.)
+    // (The page as it is laid out, not by `resize` and `innerWidth`: an iPhone may tell the old sizes for a while after it is turned.)
     const ro = new ResizeObserver(find)
+    ro.observe(stickPage.current!)
+    // (The effects over the meters make it taller as they come, and are to be tapped.)
     if (hotbar.current) ro.observe(hotbar.current)
-    return () => {
-      removeEventListener('resize', find)
-      ro.disconnect()
-    }
+    return () => ro.disconnect()
   }, [sideways, isTight, shown.isReady])
   const pad = usePad(shown.drives ? DRIVING_PAD : gunAt(shown.own.pack, shown.own.hand) ? GUN_PAD : PAD, onHold, zone)
 
@@ -760,6 +759,8 @@ function Game() {
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-shade opacity-0" />
       </div>
       {play && shown.isReady && <Guide play={play} isHidden={isAway} />}
+      {/* The page, but for the column at the left: where the stick's room is measured (its padding tells of a safe area that comes late). */}
+      <div ref={stickPage} className="pointer-events-none invisible fixed inset-0 pb-[env(safe-area-inset-bottom)] landscape-phone:left-(--side)" />
       {/* What of the page is clear, for a room to lie in: beside the small map, or, upright, under it. */}
       <div
         ref={clear}
