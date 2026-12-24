@@ -12,6 +12,7 @@
 // write as the change, and has `sendPending` hand it on to the log, again until it is there.
 
 import { AUDIT_FILTERS, AUDIT_PAGE, AUDIT_REASON_MOST, type AuditAsked, type AuditChoice, type AuditChoices, type AuditEntry, type AuditSource, type AuditValue, REASON_HEADER } from '../src/shared/audit'
+import { beforePage, type Paged } from '../src/shared/paging'
 import type { User } from './auth'
 import { SYSTEM_ID } from './system'
 import { weatVersion } from './weatVersion'
@@ -95,17 +96,23 @@ function asks(asked: AuditAsked, { from, to }: Then, without?: keyof AuditAsked)
   return { where: ['l.at >= ?', 'l.at < ?', ...by.map((f) => `${COLUMN[f]} = ?`)].join(' AND '), args: [from, to, ...by.map((f) => asked[f]!)] }
 }
 
-/** The log, newest first, AUDIT_PAGE at a time, from before that row on. */
-export async function readAudit(db: D1Database, asked: AuditAsked, then: Then, before = Number.MAX_SAFE_INTEGER): Promise<AuditEntry[]> {
+/** The log, newest first, AUDIT_PAGE at a time. */
+export async function readAudit(db: D1Database, asked: AuditAsked, then: Then, page = 1): Promise<Paged<AuditEntry>> {
   const { where, args } = asks(asked, then)
-  const { results } = await db
-    .prepare(
-      `SELECT l.*, u.username, u.name, o.name AS object_name FROM audit_log l LEFT JOIN users u ON u.id = l.actor LEFT JOIN users o ON l.type = 'user' AND o.id = l.object
-       WHERE ${where} AND l.id < ? ORDER BY l.id DESC LIMIT ?`,
-    )
-    .bind(...args, before, AUDIT_PAGE)
-    .all<Omit<AuditEntry, 'actor' | 'commit' | 'objectName'> & { actor: string; commit_id: string | null; username: string | null; name: string | null; object_name: string | null }>()
-  return results.map(({ actor, commit_id: commit, username, name, object_name: objectName, ...row }) => ({ ...row, actor: { id: actor, username, name }, commit, objectName }))
+  type Row = Omit<AuditEntry, 'actor' | 'commit' | 'objectName'> & { actor: string; commit_id: string | null; username: string | null; name: string | null; object_name: string | null }
+  const [rows, count] = await db.batch([
+    db
+      .prepare(
+        `SELECT l.*, u.username, u.name, o.name AS object_name FROM audit_log l LEFT JOIN users u ON u.id = l.actor LEFT JOIN users o ON l.type = 'user' AND o.id = l.object
+         WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`,
+      )
+      .bind(...args, AUDIT_PAGE, beforePage(page, AUDIT_PAGE)),
+    db.prepare(`SELECT COUNT(*) AS n FROM audit_log l WHERE ${where}`).bind(...args),
+  ])
+  return {
+    rows: (rows.results as Row[]).map(({ actor, commit_id: commit, username, name, object_name: objectName, ...row }) => ({ ...row, actor: { id: actor, username, name }, commit, objectName })),
+    total: (count.results as { n: number }[])[0].n,
+  }
 }
 /** What each may be asked for, given all the others. */
 export async function auditChoices(db: D1Database, asked: AuditAsked, then: Then): Promise<AuditChoices> {

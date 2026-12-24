@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, test } from 'vitest'
 
-import { type AssetsNow, assetsOf, madeOf, touchedByGuns, touchedByName } from '@/weat/assets'
+import { type AssetsNow, assetsOf, type AssetsOver, madeOf, touchedByGuns, touchedByName } from '@/weat/assets'
 import { GEAR_KINDS, gearOf, type GearKind } from '@/weat/gear'
 import { GUN_DEFAULTS } from '@/weat/gunEdits'
 import { GUN_SOUNDS } from '@/weat/gunSounds'
@@ -29,6 +29,7 @@ const ask = async (by: User | typeof SYSTEM_ID, method: string, path = '', body?
   return { status: r?.status ?? 0, json: r?.headers.get('Content-Type')?.includes('json') ? await r.json() : r && new Uint8Array(await r.arrayBuffer()) } as { status: number; json: any }
 }
 const now = async () => (await ask(winter, 'GET')).json as AssetsNow
+const over = async (query = '') => (await ask(winter, 'GET', `/over${query}`)).json as AssetsOver
 const states = async () => (await now()).tasks.map((t) => [t.asset, t.state])
 const add = (assets: string[], wish = '重画') => ask(winter, 'POST', '', { assets, wish })
 const make = () => ask(SYSTEM_ID, 'POST', '/next')
@@ -79,8 +80,9 @@ test('none is made until that is turned on, and no more than so many in 24 hours
   expect((await make()).json).toEqual({ task: null })
   sqlite.prepare('UPDATE weat_asset_runs SET begun_at = begun_at - 86400001').run()
   expect((await make()).json.task.asset).toBe('gear/ak47')
-  // (Those of before are told too, but count no longer.)
-  expect(await now()).toMatchObject({ making: { today: 1 }, runs: [expect.any(Number), expect.any(Number)] })
+  // (Those of before are told of their own time, but count no longer.)
+  expect((await now()).making.today).toBe(1)
+  expect([await over(), await over('?time=1d')]).toMatchObject([{ rows: [], total: 0, runs: 2 }, { runs: 1 }])
 })
 
 test('made, it is looked at, sent back with a word, made again, and put in the game only once an admin says so', async () => {
@@ -107,7 +109,9 @@ test('made, it is looked at, sent back with a word, made again, and put in the g
   await ask(winter, 'PUT', '/making', { isOn: false, aDay: 3 })
   expect((await make()).json).toMatchObject({ task: { id, rev: REV }, isApproved: true })
   expect((await ask(SYSTEM_ID, 'POST', `/${id}/done`, { state: 'replaced', told: '已改' })).status).toBe(200)
-  expect((await now()).tasks[0]).toMatchObject({ state: 'replaced', pictures: true, told: '已改' })
+  expect((await now()).tasks).toEqual([])
+  expect(await over()).toMatchObject({ rows: [{ state: 'replaced', pictures: true, told: '已改' }], total: 1, runs: 2, replaced: 1 })
+  expect(await over('?page=2')).toMatchObject({ rows: [], total: 1 })
   expect((await act('cancel')).status).toBe(409)
   const log = sqlite.prepare("SELECT source, attribute, before, after FROM audit_log WHERE attribute IN ('state', 'isOn', 'notes') ORDER BY id").all().map((r) => Object.values(r).join(' '))
   expect(log).toEqual(['page state  waiting', 'page isOn 0 1', 'system state waiting making', 'system state making ready', 'page state ready waiting', 'page notes  ["再大一些"]', 'system state waiting making', 'system state making ready', 'page state ready approved', 'page isOn 1 0', 'system state approved replaced'])

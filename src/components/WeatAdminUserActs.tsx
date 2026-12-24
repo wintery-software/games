@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { Good } from '@/components/WeatAdminGoods'
+import { GearPicture, Good } from '@/components/WeatAdminGoods'
 import { Money, Tells } from '@/components/WeatAdminParts'
 import { GearName } from '@/components/WeatGearName'
 import { RESULTS } from '@/shared/audit'
@@ -30,8 +30,7 @@ import { REASON_MOST, type SanctionKind } from '@/weat/users'
 /** Which is open; `take`: that thing, out of there. */
 export type Act = { is: 'move' | 'fix' | 'kick' | 'give' | 'coins' | SanctionKind | `un${SanctionKind}` } | { is: 'take'; from: Omit<Extract<Change, { do: 'take' }>, 'do' | 'n'>; stack: Pick<Stack, 'kind' | 'q' | 'n'> }
 
-type Pictures = Record<GearKind, string> | null
-type Props = { act: Act; user: { id: string; name: string }; coins: number; pictures: Pictures; onDone: () => void; onClose: () => void }
+type Props = { act: Act; user: { id: string; name: string }; coins: number; onDone: () => void; onClose: () => void }
 
 /** Asks the server for it: null, it is done; else why not. */
 async function ask(user: string, path: string, method: 'POST' | 'PUT' | 'DELETE', reason: string, body?: unknown): Promise<{ trouble: string | null; isAnswered: boolean }> {
@@ -48,7 +47,7 @@ function WhyField() {
   return why && <ReasonField {...why} />
 }
 
-export function UserAct({ act, user, coins, pictures, onDone, onClose }: Props) {
+export function UserAct({ act, user, coins, onDone, onClose }: Props) {
   const [trouble, setTrouble] = useState<string | null>(null)
   // (Pressed again after no answer came, it is the same one still: it is not done twice.)
   const run = useRef(crypto.randomUUID())
@@ -72,11 +71,11 @@ export function UserAct({ act, user, coins, pictures, onDone, onClose }: Props) 
   function dialog() {
     switch (act.is) {
       case 'give':
-        return <Give {...shared} pictures={pictures} onGive={(gift) => change({ do: 'give', gifts: [gift] })} />
+        return <Give {...shared} onGive={(gift) => change({ do: 'give', gifts: [gift] })} />
       case 'coins':
         return <Coins {...shared} coins={coins} onCoins={(n) => change({ do: 'coins', n })} />
       case 'take':
-        return <Take {...shared} stack={act.stack} picture={pictures?.[act.stack.kind]} onTake={(n) => change({ do: 'take', ...act.from, n })} />
+        return <Take {...shared} stack={act.stack} onTake={(n) => change({ do: 'take', ...act.from, n })} />
       case 'move':
         return <Move {...shared} onMove={(to) => change({ do: 'move', to })} />
       case 'fix':
@@ -175,7 +174,7 @@ const wholeTo = (most: number) => z.string().trim().refine((v) => /^\d+$/.test(v
 
 // ── Things and coins ──
 
-function Give({ user, trouble, pictures, onGive, onClose }: Shared & { pictures: Pictures; onGive: (gift: { kind: GearKind; n: number; q: Quality }) => Promise<void> }) {
+function Give({ user, trouble, onGive, onClose }: Shared & { onGive: (gift: { kind: GearKind; n: number; q: Quality }) => Promise<void> }) {
   const [isPicking, setIsPicking] = useState(false)
   const form = useForm({
     defaultValues: { kind: '' as GearKind | '', q: 0 as Quality, n: '1' },
@@ -199,7 +198,7 @@ function Give({ user, trouble, pictures, onGive, onClose }: Shared & { pictures:
                 <FieldLabel htmlFor="give-kind">物品</FieldLabel>
                 <Popover open={isPicking} onOpenChange={setIsPicking}>
                   <PopoverTrigger render={<Button id="give-kind" variant="outline" className="h-auto min-h-10 w-full justify-between py-1 font-normal" aria-invalid={!field.state.meta.isValid} />}>
-                    {field.state.value ? <Good kind={field.state.value} picture={pictures?.[field.state.value]} /> : <span className="text-muted-foreground">选择物品</span>}
+                    {field.state.value ? <Good kind={field.state.value} /> : <span className="text-muted-foreground">选择物品</span>}
                     <ChevronsUpDown className="text-muted-foreground" />
                   </PopoverTrigger>
                   <PopoverContent className="shadcn w-(--anchor-width) p-1">
@@ -209,7 +208,7 @@ function Give({ user, trouble, pictures, onGive, onClose }: Shared & { pictures:
                         <CommandEmpty>无符合条件的物品</CommandEmpty>
                         {GEAR_KINDS.map((kind) => (
                           <CommandItem key={kind} value={kind} keywords={[gearName(kind)]} data-checked={kind === field.state.value} onSelect={() => (field.handleChange(kind), setIsPicking(false))}>
-                            <Good kind={kind} picture={pictures?.[kind]} />
+                            <Good kind={kind} />
                           </CommandItem>
                         ))}
                       </CommandList>
@@ -252,7 +251,7 @@ const Count = ({ id, name, value, errors, onValue, onBlur, children }: { id: str
 )
 
 /** To take something back is confirmed by the dialog itself: it was chosen in the list. */
-function Take({ user, trouble, stack, picture, onTake, onClose }: Shared & { stack: Pick<Stack, 'kind' | 'q' | 'n'>; picture?: string; onTake: (n: number) => Promise<void> }) {
+function Take({ user, trouble, stack, onTake, onClose }: Shared & { stack: Pick<Stack, 'kind' | 'q' | 'n'>; onTake: (n: number) => Promise<void> }) {
   const form = useForm({ defaultValues: { n: `${stack.n}` }, validators: { onSubmit: z.object({ n: wholeTo(stack.n) }) }, onSubmit: ({ value }) => onTake(+value.n) })
   return (
     <Frame title={`收回 ${user.name} 的物品`} onClose={onClose}>
@@ -265,7 +264,9 @@ function Take({ user, trouble, stack, picture, onTake, onClose }: Shared & { sta
         }}
       >
         <div className="flex items-center gap-2.5">
-          {picture && <img src={picture} alt="" draggable={false} className="size-9 rounded-lg bg-muted" />}
+          <span className="size-9 rounded-lg bg-muted">
+            <GearPicture kind={stack.kind} />
+          </span>
           <span className="font-medium">
             <GearName stack={stack} />
           </span>

@@ -2,7 +2,8 @@
 // local server only (DEV_ORIGINS). An admin asks for it, looks at it as it was and as it would be, and has it put in the
 // game, sent back or cancelled. It is made by scripts/weat-asset-maker.mjs, which acts as `system` (system.ts).
 //
-//   GET  /api/weat/assets                   { tasks, making, canEdit }, the newest first; to anyone but an admin none of it
+//   GET  /api/weat/assets                   { tasks, making, canEdit }: what is not over, the newest first; to anyone but an admin none of it
+//   GET  /api/weat/assets/over?time=&page=  AssetsOver: a page of what was over in that time (src/shared/timeRange.ts), the last first
 //   POST /api/weat/assets                   { assets, wish, cause? }: a task for each that has none open: { added }
 //   POST /api/weat/assets/:id               { act, note? }: TASK_ACTS; `note`: why it is sent back. 409 if it no longer may be
 //   PUT  /api/weat/assets/making            { isOn, aDay }: whether tasks are made by themselves, and how many in 24 hours
@@ -14,8 +15,9 @@
 //   PUT  /api/weat/assets/:id/before|after  its picture (WebP)
 //   POST /api/weat/assets/:id/done          { state, told, rev? }: 'ready' or 'failed' of one being made, 'replaced' or 'failed' of one approved
 
-import { DAY_MS } from '../src/shared/timeRange'
-import { A_DAY, type AssetsNow, assetsOf, type AssetTask, isIcon, isSound, madeOf, mayAct, SIDES, TASK_ACTS, type TaskAct, type TaskState, WISH_MOST } from '../src/weat/assets'
+import { beforePage, pageAsked } from '../src/shared/paging'
+import { DAY_MS, stretchAsked } from '../src/shared/timeRange'
+import { A_DAY, type AssetsNow, assetsOf, type AssetsOver, type AssetTask, isIcon, isSound, madeOf, mayAct, OVER_PAGE, SIDES, TASK_ACTS, type TaskAct, type TaskState, WISH_MOST } from '../src/weat/assets'
 import { GEAR_KINDS, gearOf, type GearKind } from '../src/weat/gear'
 import { type AdminEnv, isAdmin } from './admin'
 import { type Act, actOf, audited, noReason, systemAct } from './audit'
@@ -24,7 +26,7 @@ import { SYSTEM_ID } from './system'
 
 /** One being made for longer than this was broken off (the maker gives one up sooner). */
 const MAKING_MOST_MS = 60 * 60_000
-/** The newest told. */
+/** Of those open, the newest told. */
 const TOLD_MOST = 1000
 const TEXT_MOST = 2000
 /** As much as one row of D1 holds, about. */
@@ -41,7 +43,8 @@ const bad = (error: string, status = 400) => Response.json({ error }, { status }
 
 /** The answer to `request`, or null if it is not about this. `by`: who is signed in, or `system`. */
 export async function handleWeatAssets(request: Request, env: AdminEnv, by: User | typeof SYSTEM_ID): Promise<Response | null> {
-  const path = new URL(request.url).pathname.match(/^\/api\/weat\/assets(?:\/(making|next|\d+)(?:\/(before|after|done))?)?$/)
+  const url = new URL(request.url)
+  const path = url.pathname.match(/^\/api\/weat\/assets(?:\/(making|next|over|\d+)(?:\/(before|after|done))?)?$/)
   if (!path) return null
   if (!env.DEV_ORIGINS) return new Response('Not found', { status: 404 })
   const [, at, part] = path
@@ -65,17 +68,25 @@ export async function handleWeatAssets(request: Request, env: AdminEnv, by: User
     return results.length ? Response.json({ ok: true }) : bad('state', 409)
   }
 
-  if (!(await isAdmin(env, by))) return does === 'GET' ? Response.json({ tasks: [], runs: [], making: { isOn: false, aDay: 0, today: 0, seenAt: null }, canEdit: false } satisfies AssetsNow) : bad('admin', 403)
+  if (!(await isAdmin(env, by))) return does === 'GET' ? Response.json({ tasks: [], making: { isOn: false, aDay: 0, today: 0, seenAt: null }, canEdit: false } satisfies AssetsNow) : bad('admin', 403)
   const why = request.method === 'GET' ? null : await actOf(request, env, by)
   if (!why && request.method !== 'GET') return noReason()
   switch (does) {
     case 'GET': {
-      const [{ results }, runs, making] = await Promise.all([
-        db.prepare(`SELECT ${TASK} ORDER BY t.id DESC LIMIT ?`).bind(TOLD_MOST).all<Row>(),
-        db.prepare('SELECT begun_at AS at FROM weat_asset_runs ORDER BY begun_at DESC LIMIT ?').bind(TOLD_MOST).all<{ at: number }>(),
+      const [{ results }, making] = await Promise.all([
+        db.prepare(`SELECT ${TASK} WHERE t.state NOT IN ('replaced', 'cancelled') ORDER BY t.id DESC LIMIT ?`).bind(TOLD_MOST).all<Row>(),
         db.prepare('SELECT is_on, a_day, seen_at, (SELECT COUNT(*) FROM weat_asset_runs WHERE begun_at > ?) AS today FROM weat_asset_making').bind(now - DAY_MS).first<{ is_on: number; a_day: number; seen_at: number | null; today: number }>(),
       ])
-      return Response.json({ tasks: results.map(taskOf), runs: runs.results.map((r) => r.at), making: { isOn: !!making!.is_on, aDay: making!.a_day, today: making!.today, seenAt: making!.seen_at }, canEdit: true } satisfies AssetsNow)
+      return Response.json({ tasks: results.map(taskOf), making: { isOn: !!making!.is_on, aDay: making!.a_day, today: making!.today, seenAt: making!.seen_at }, canEdit: true } satisfies AssetsNow)
+    }
+    case 'GET over': {
+      const { from, to } = stretchAsked(url)
+      const which = `t.state IN ('replaced', 'cancelled') AND t.changed_at >= ?1 AND t.changed_at < ?2`
+      const [rows, counts] = await db.batch([
+        db.prepare(`SELECT ${TASK} WHERE ${which} ORDER BY t.changed_at DESC, t.id DESC LIMIT ?3 OFFSET ?4`).bind(from, to, OVER_PAGE, beforePage(pageAsked(url), OVER_PAGE)),
+        db.prepare(`SELECT COUNT(*) AS total, COUNT(iif(t.state = 'replaced', 1, NULL)) AS replaced, (SELECT COUNT(*) FROM weat_asset_runs WHERE begun_at >= ?1 AND begun_at < ?2) AS runs FROM weat_asset_tasks t WHERE ${which}`).bind(from, to),
+      ])
+      return Response.json({ rows: (rows.results as Row[]).map(taskOf), ...(counts.results as Omit<AssetsOver, 'rows'>[])[0] } satisfies AssetsOver)
     }
     case 'POST': {
       const { assets, wish, cause = null } = await json()

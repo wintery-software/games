@@ -4,6 +4,7 @@ import { Plus, Search } from 'lucide-react'
 import * as z from 'zod'
 
 import { PageActions } from '@/components/AdminShell'
+import { PageTurner, usePages } from '@/components/Pages'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
@@ -36,6 +37,7 @@ const here = (rows: readonly Row[]) => rows.filter((row) => !row.isGone)
 
 const each = <T,>(of: (locale: Locale) => T) => Object.fromEntries(ALL_LOCALES.map((l) => [l, of(l)])) as Record<Locale, T>
 
+const TIPS_PAGE = 20
 let lastId = 0
 const rowsOf = (tips: EditedTips): Rows => {
   const rows = (list: readonly SourceTip[]) => list.map((tip): Row => ({ ...tip, id: ++lastId, was: tip, isGone: false }))
@@ -120,6 +122,9 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
   const written = rows[locale].filter((row) => isPlaced(row) && (show === 'gone' ? row.isGone && isFound(row.text) : (!row.isGone || row.was) && isAsked(isSource ? stateOf(row) : 'own', row.text)))
   const synced = isSource ? [] : here(rows[SOURCE_LOCALE]).filter((row) => row.isSynced && isPlaced(row) && isAsked('synced', row.text, now?.said[row.text]?.[locale]))
   const count = here(rows[locale]).length + (isSource ? 0 : here(rows[SOURCE_LOCALE]).filter((row) => row.isSynced).length)
+
+  const lines = usePages('tips', [...written, ...synced], TIPS_PAGE, [locale, show, typed].join('/'))
+  const texts = here(rows[locale]).map((r) => r.text)
 
   const change = (id: number, to: Partial<Row>) => setRows((all) => ({ ...all, [locale]: all[locale].map((row) => (row.id === id ? { ...row, ...to } : row)) }))
   const remove = (row: Row) => (row.was ? change(row.id, { ...row.was, isGone: true }) : setRows((all) => ({ ...all, [locale]: all[locale].filter((r) => r.id !== row.id) })))
@@ -233,7 +238,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
               </SelectContent>
             </Select>
           </div>
-          {written.length + synced.length ? (
+          {lines.total ? (
             <Table className="max-sm:[&_:is(td,th)]:px-1">
               <TableHeader>
                 <TableRow>
@@ -243,9 +248,8 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {written.map((row) => {
+                {lines.rows.filter((row) => written.includes(row)).map((row) => {
                   const state = stateOf(row)
-                  const texts = here(rows[locale]).map((r) => r.text)
                   return (
                     <TableRow key={row.id}>
                       <TableCell className="w-full pl-0! whitespace-normal">
@@ -289,7 +293,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
                     </TableRow>
                   )
                 })}
-                {synced.map((row) => {
+                {lines.rows.filter((row) => synced.includes(row)).map((row) => {
                   const said = now?.said[row.text]?.[locale as OtherLocale]
                   return (
                     <TableRow key={row.id}>
@@ -314,6 +318,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
           ) : (
             <p className="py-6 text-center text-sm text-muted-foreground">无符合条件的文案</p>
           )}
+          <PageTurner of={lines} />
         </Part>
       </div>
       <Dialog open={isEditing} onOpenChange={setIsEditing}>

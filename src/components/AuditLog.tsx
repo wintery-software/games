@@ -1,25 +1,23 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { ArrowRight, ChevronsUpDown } from 'lucide-react'
 
+import { AskedPages, useAskedPages } from '@/components/Pages'
 import { when } from '@/components/Reports'
 import { ALL_TIME, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Pages, usePages } from '@/components/WeatAdminLog'
 import { ACTIONS, AUDIT_PAGE, type AuditAsked, type AuditChoice, type AuditChoices, type AuditEntry, type AuditFilter, SOURCES } from '@/shared/audit'
+import type { Paged } from '@/shared/paging'
 import { type TimeRange, timeText } from '@/shared/timeRange'
 import { attributeText, objectText, typeText, valueText } from '@/weat/auditText'
 
 // The audit log (worker/audit.ts), newest first, on the admin screens: what was changed at once stands together, with who
 // changed it, when and why, and under it each attribute as it was and as it is.
 
-const query = (asked: AuditAsked, time: TimeRange | null, before?: number) => new URLSearchParams({ ...asked, ...(time && { time: timeText(time) }), ...(before && { before: `${before}` }) })
-export async function askAudit(asked: AuditAsked = {}, time: TimeRange | null = null, before?: number): Promise<AuditEntry[] | null> {
-  const res = await fetch(`/api/admin/log?${query(asked, time, before)}`, { cache: 'no-store' }).catch(() => null)
-  return res?.ok ? ((await res.json()) as { entries: AuditEntry[] }).entries : null
-}
+/** Where it is asked for (Paged<AuditEntry>); `choices`: what there is to filter it by. */
+export const auditPath = (asked: AuditAsked = {}, time: TimeRange | null = null, of: '' | '/choices' = '') => `/api/admin/log${of}?${new URLSearchParams({ ...asked, ...(time && { time: timeText(time) }) })}`
 /** What was changed at once, one after another. */
 export const togetherOf = (entries: readonly AuditEntry[]) =>
   entries.reduce<AuditEntry[][]>((all, e) => {
@@ -51,7 +49,7 @@ function Filter({ of, name, label, chosen, time, onChoose }: (typeof FILTERS)[nu
     if (!isOpen) return
     let isWanted = true
     setChoices(null)
-    void fetch(`/api/admin/log/choices?${query(askedBy(chosen), time)}`, { cache: 'no-store' })
+    void fetch(auditPath(askedBy(chosen), time, '/choices'), { cache: 'no-store' })
       .then(async (res) => (res.ok ? ((await res.json()) as AuditChoices)[of] : []))
       .catch(() => [])
       .then((all) => isWanted && setChoices(all))
@@ -90,9 +88,7 @@ function Filter({ of, name, label, chosen, time, onChoose }: (typeof FILTERS)[nu
 export function AuditLog({ isOpen = true, only, frame = (_, log) => log }: { isOpen?: boolean; only?: AuditAsked; frame?: (filters: ReactNode, log: ReactNode) => ReactNode }) {
   const time = useTimeRange(ALL_TIME)
   const [chosen, setChosen] = useState<Chosen>({})
-  // (By what is asked for, not by the object it is said with.)
-  const asked = JSON.stringify(only ?? askedBy(chosen))
-  const pages = usePages(useCallback((before?: AuditEntry) => askAudit(JSON.parse(asked) as AuditAsked, time, before?.id), [asked, time]), AUDIT_PAGE, isOpen)
+  const log = useAskedPages<Paged<AuditEntry>>('log', auditPath(only ?? askedBy(chosen), time), AUDIT_PAGE, isOpen)
   const filters = (
     <div className="flex flex-wrap gap-2">
       {FILTERS.map((f) => (
@@ -100,7 +96,7 @@ export function AuditLog({ isOpen = true, only, frame = (_, log) => log }: { isO
       ))}
     </div>
   )
-  return frame(filters, <Pages of={pages}>{(entries) => <Changes entries={entries} />}</Pages>)
+  return frame(filters, <AskedPages of={log}>{(entries) => <Changes entries={entries} />}</AskedPages>)
 }
 const Changes = ({ entries }: { entries: readonly AuditEntry[] }) => (
   <ul className="flex flex-col divide-y">

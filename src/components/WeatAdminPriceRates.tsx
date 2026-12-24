@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { cn } from 'cn'
 
+import { PageTurner, usePages } from '@/components/Pages'
 import { ItemGroup } from '@/components/ui/item'
 import { Slider } from '@/components/ui/slider'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DraftActions, useDraft, WithDraft } from '@/components/WeatAdminDraft'
-import { Good, useGearPictures } from '@/components/WeatAdminGoods'
+import { Good } from '@/components/WeatAdminGoods'
 import { Figure, Figures, Money, Part, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { EVERYWHERE, type Rate, RATES } from '@/weat/economy'
 import { RATE_NAMES } from '@/weat/economyFields'
@@ -119,41 +120,45 @@ function RateRow({ rate, isPicked, onPick }: { rate: Rate; isPicked?: boolean; o
   )
 }
 
+const GOODS_PAGE = 10
 /** What everything of a class costs: before the crisis, and now; and, changed, what it did until then. */
 function Goods({ of }: { of: PriceClass }) {
   const { at, was } = useDraft()
-  const pictures = useGearPictures()
-  const priced = GEAR_KINDS.filter((k) => classOf(k) === of).map((kind) => {
+  const goods = usePages('class', GEAR_KINDS.filter((k) => classOf(k) === of), GOODS_PAGE, of)
+  const priced = goods.rows.map((kind) => {
     const costs = (get: typeof at) => askedFor((get(EVERYWHERE, kind) ?? 0) * (get(EVERYWHERE, of) ?? 1) * (get(EVERYWHERE, 'rate/all') ?? 1))
     return { kind, base: at(EVERYWHERE, kind), before: costs(was), now: costs(at) }
   })
   return (
-    <Table className="max-sm:[&_:is(td,th)]:px-1">
-      <TableHeader>
-        <TableRow>
-          <TableHead className="pl-0!">名称</TableHead>
-          <TableHead className="text-right">基准价</TableHead>
-          <TableHead className="pr-0! text-right">售价</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {priced.map(({ kind, base, before, now }) => (
-          <TableRow key={kind}>
-            <TableCell className="w-full pl-0!">
-              <Good kind={kind} picture={pictures?.[kind]} />
-            </TableCell>
-            <TableCell className="text-right text-muted-foreground">{base === null ? '未设定' : <Money n={base} className="align-middle" />}</TableCell>
-            <TableCell className="pr-0! text-right">
-              {base !== null && (
-                <span className="inline-flex flex-wrap items-center justify-end gap-x-2 align-middle">
-                  {before !== now && <span className="text-muted-foreground tabular-nums line-through">{before.toLocaleString('zh-CN')}</span>}
-                  <Money n={now} className="font-medium" />
-                </span>
-              )}
-            </TableCell>
+    <>
+      <Table className="max-sm:[&_:is(td,th)]:px-1">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="pl-0!">名称</TableHead>
+            <TableHead className="text-right">基准价</TableHead>
+            <TableHead className="pr-0! text-right">售价</TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {priced.map(({ kind, base, before, now }) => (
+            <TableRow key={kind}>
+              <TableCell className="w-full pl-0!">
+                <Good kind={kind} />
+              </TableCell>
+              <TableCell className="text-right text-muted-foreground">{base === null ? '未设定' : <Money n={base} className="align-middle" />}</TableCell>
+              <TableCell className="pr-0! text-right">
+                {base !== null && (
+                  <span className="inline-flex flex-wrap items-center justify-end gap-x-2 align-middle">
+                    {before !== now && <span className="text-muted-foreground tabular-nums line-through">{before.toLocaleString('zh-CN')}</span>}
+                    <Money n={now} className="font-medium" />
+                  </span>
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <PageTurner of={goods} />
+    </>
   )
 }

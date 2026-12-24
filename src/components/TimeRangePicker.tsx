@@ -1,8 +1,9 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { ChevronDown } from 'lucide-react'
 import * as z from 'zod'
 
+import { putInAddress, useInAddress } from '@/components/address'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -27,26 +28,12 @@ export type TimeOffer = {
 export const ALL_TIME: TimeOffer = { first: { name: '全部' } }
 
 const NAMES: Record<Span, string> = { '1h': '1 小时', '3h': '3 小时', '12h': '12 小时', '1d': '1 天', '3d': '3 天', '1w': '1 周', '30d': '30 天' }
-const CHANGED = 'time-range'
-const chosenText = () => new URLSearchParams(location.search).get('time')
-const subscribe = (heard: () => void) => {
-  for (const e of [CHANGED, 'popstate']) addEventListener(e, heard)
-  return () => {
-    for (const e of [CHANGED, 'popstate']) removeEventListener(e, heard)
-  }
-}
-function choose(range: TimeRange | null) {
-  const url = new URL(location.href)
-  if (range) url.searchParams.set('time', timeText(range))
-  else url.searchParams.delete('time')
-  history.replaceState(history.state, '', url)
-  dispatchEvent(new Event(CHANGED))
-}
+const choose = (range: TimeRange | null) => putInAddress('time', range && timeText(range))
 
 const spansOf = ({ finest = '1h', keptDays = Infinity }: TimeOffer) => SPAN_IDS.filter((s) => SPANS[s] >= SPANS[finest] && SPANS[s] <= keptDays * DAY_MS)
 /** What a page that offers so much shows now; null: what it shows by itself. */
 export function useTimeRange(offer: TimeOffer): TimeRange | null {
-  const text = useSyncExternalStore(subscribe, chosenText, () => null)
+  const text = useInAddress('time')
   const spans = spansOf(offer)
   const chosen = useMemo(() => timeFrom(text), [text])
   if (!chosen) return typeof offer.first === 'string' ? offer.first : null

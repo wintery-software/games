@@ -5,6 +5,7 @@ import { RotateCcw, TriangleAlert, Undo2 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import * as z from 'zod'
 
+import { useIsPageOpen } from '@/components/AdminShell'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -48,13 +49,16 @@ export function Value({ item, value }: { item: EconomyItem; value: number }) {
   )
 }
 
-/** The time, as it goes on. */
+/** The time, as it goes on while its page is shown. */
 export function useNow(everyMs = 10_000) {
   const [now, setNow] = useState(Date.now)
+  const isOpen = useIsPageOpen()
   useEffect(() => {
+    if (!isOpen) return
+    setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), everyMs)
     return () => clearInterval(timer)
-  }, [everyMs])
+  }, [everyMs, isOpen])
   return now
 }
 

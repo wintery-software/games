@@ -10,7 +10,7 @@
 //   GET    /api/admin              { isAdmin, isSuper, superAdmin: { id, name } | null, admins: Admin[] } (to an admin;
 //                                  to anyone else { isAdmin: false, isSuper: false, superAdmin: null, admins: [] })
 //   GET    /api/admin/users?q=     to the super admin: { users: Found[] }, the accounts whose name holds q, or whose id or username is q
-//   GET    /api/admin/log?before=ID   { entries: AuditEntry[] } (audit.ts), newest first; of a time (`time`), and of what the filters
+//   GET    /api/admin/log?page=1   { rows: AuditEntry[], total } (audit.ts), newest first; of a time (`time`), and of what the filters
 //                                  say (src/shared/audit.ts, AUDIT_FILTERS); 403 to anyone but an admin
 //   GET    /api/admin/log/choices  AuditChoices: what each filter may be, given the others
 //   POST   /api/admin/admins       { id }: to the super admin, that account made an admin: { ok }; 404 if there is none
@@ -18,6 +18,7 @@
 //   (On a local server the last two are 409: the ranks there are the usernames.)
 
 import { AUDIT_FILTERS, type AuditAsked } from '../src/shared/audit'
+import { pageAsked } from '../src/shared/paging'
 import { stretchAsked } from '../src/shared/timeRange'
 import { actOf, auditChoices, audited, noReason, readAudit } from './audit'
 import type { AuthEnv, User } from './auth'
@@ -76,8 +77,7 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
   if (part === 'log' && (!id || id === 'choices') && request.method === 'GET') {
     if (!(await isAdmin(env, user))) return Response.json({ error: 'admin' }, { status: 403 })
     const asked = Object.fromEntries(AUDIT_FILTERS.flatMap((f) => (url.searchParams.has(f) ? [[f, url.searchParams.get(f)!]] : []))) as AuditAsked
-    if (id) return Response.json(await auditChoices(env.DB, asked, stretchAsked(url)))
-    return Response.json({ entries: await readAudit(env.DB, asked, stretchAsked(url), Number(url.searchParams.get('before')) || undefined) })
+    return Response.json(id ? await auditChoices(env.DB, asked, stretchAsked(url)) : await readAudit(env.DB, asked, stretchAsked(url), pageAsked(url)))
   }
   if (!isSuperAdmin(env, user)) return Response.json({ error: 'super' }, { status: 403 })
   if (part === 'users' && !id && request.method === 'GET') {

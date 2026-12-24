@@ -5,6 +5,7 @@
 // scripts/weat-asset-maker.mjs, but for the sounds, which are astra's. An asset is known by its id: `sign/reeds`,
 // `room/aid`, `gear/ak47`, `paint/cars`, `icon/menu/pack` (its group's and its own, iconList.ts), `sound/guns/ak47-shot`.
 
+import type { Paged } from '../shared/paging'
 import type { GearKind } from './gear'
 import type { GunEdits, GunFieldKey, GunNumbers } from './gunEdits'
 import type { GunKind } from './guns'
@@ -154,8 +155,11 @@ export const isOver = (state: TaskState) => state === 'replaced' || state === 'c
 export type AssetTask = { id: number; asset: string; wish: string; cause: string | null; state: TaskState; notes: string[]; told: string | null; rev: string | null; pictures: boolean; addedAt: number; changedAt: number }
 /** `today`: so many were begun in the last 24 hours. `seenAt`: when the maker last asked for one. */
 export type Making = { isOn: boolean; aDay: number; today: number; seenAt: number | null }
-/** `runs`: when each making of one was begun (ms), the last first. */
-export type AssetsNow = { tasks: AssetTask[]; making: Making; runs: number[]; canEdit: boolean }
+/** `tasks`: those that are not over. */
+export type AssetsNow = { tasks: AssetTask[]; making: Making; canEdit: boolean }
+export const OVER_PAGE = 10
+/** Of a time: what was over then, how many were begun, and how many of the assets replaced. */
+export type AssetsOver = Paged<AssetTask> & { runs: number; replaced: number }
 export const WISH_MOST = 1000
 export const A_DAY = [1, 2, 3, 5, 10] as const
 export const SIDES = ['before', 'after'] as const

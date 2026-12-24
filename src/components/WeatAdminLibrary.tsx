@@ -3,19 +3,21 @@ import { cn } from 'cn'
 import { Pause, Pencil, Play, Search } from 'lucide-react'
 
 import { PageActions } from '@/components/AdminShell'
-import { ALL_TIME, TimeRangePicker } from '@/components/TimeRangePicker'
+import { AskedPages, PageTurner, useAskedPages, usePages } from '@/components/Pages'
+import { ALL_TIME, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { assetName, AssetsContext, Confirmed, DIALOG, OpenTasks, type Sound, State, TaskList, useIsThen, useSounds, WishForm } from '@/components/WeatAdminAssets'
-import { useGearPictures } from '@/components/WeatAdminGoods'
+import { assetName, AssetsContext, Confirmed, DIALOG, OpenTasks, type Sound, State, TaskList, useSounds, WishForm } from '@/components/WeatAdminAssets'
+import { GearPicture } from '@/components/WeatAdminGoods'
 import { Part } from '@/components/WeatAdminParts'
 import { NotAdmin, NotLoaded } from '@/components/WeatAdminSection'
 import ICON_SOURCE from '@/components/weatIcons.ts?raw'
-import { ASSET_KINDS, type AssetKind, assetsOf, ICON_GROUPS, type IconGroup, isOver, kindOf, subjectOf } from '@/weat/assets'
+import { timeText } from '@/shared/timeRange'
+import { ASSET_KINDS, type AssetKind, assetsOf, type AssetsOver, ICON_GROUPS, type IconGroup, kindOf, OVER_PAGE, subjectOf } from '@/weat/assets'
 import { GEAR_KINDS, type GearKind } from '@/weat/gear'
 import { ICON_GROUP_KEYS, iconsOf, type WeatIcon } from '@/weat/iconList'
 import { filesOf } from '@/weat/recordings'
@@ -23,10 +25,14 @@ import { filesOf } from '@/weat/recordings'
 // The assets of Weat, on its admin page (WeatAdmin.tsx): the tasks there are (WeatAdminAssets.tsx), and a library of all
 // that may be made anew, each a way to ask for it. The icons are listed from where they are drawn (weat/iconList.ts).
 
-export function WeatAdminAssets() {
+export function WeatAdminAssets({ isOpen }: { isOpen: boolean }) {
   const { now, load } = useContext(AssetsContext)!
   const [tab, setTab] = useState('tasks')
-  const isThen = useIsThen()
+  const time = useTimeRange(ALL_TIME)
+  const over = useAskedPages<AssetsOver>('over', `/api/weat/assets/over?${time ? `time=${timeText(time)}` : ''}`, OVER_PAGE, isOpen)
+  // (With each look at the tasks.)
+  const { reload } = over
+  useEffect(() => void (isOpen && now && reload()), [isOpen, now, reload])
   if (now === 'failed') return <NotLoaded onAgain={() => void load()} />
   if (!now) return null
   if (!now.canEdit) return <NotAdmin />
@@ -49,10 +55,12 @@ export function WeatAdminAssets() {
         </TabsTrigger>
       </TabsList>
       <TabsContent value="tasks" className="flex flex-col gap-4 lg:gap-6">
-        <OpenTasks {...now} />
+        <OpenTasks {...now} over={over.answer} />
       </TabsContent>
-      <TabsContent value="over">
-        <TaskList tasks={now.tasks.filter((t) => isOver(t.state) && isThen(t.changedAt))} />
+      <TabsContent value="over" className="flex flex-col gap-4">
+        <AskedPages of={over} none="暂无任务">
+          {(tasks) => <TaskList tasks={tasks} />}
+        </AskedPages>
       </TabsContent>
       <TabsContent value="library" className="flex flex-col gap-4 lg:gap-6">
         <Library />
@@ -103,23 +111,26 @@ function useShownIn(name: string | null) {
 
 // ── The library ──
 
-/** `about`: what else it is known by. `picture`: small, and in full as it is asked for. */
-type Shown = { asset: string; name: string; about?: string; icon?: WeatIcon; image?: string; sound?: Sound }
+/** `about`: what else it is known by. `group`: what it is listed under. */
+type Shown = { asset: string; name: string; group: string; about?: string; icon?: WeatIcon; gear?: GearKind; sound?: Sound }
 
-function useLibrary(kind: AssetKind): readonly (readonly [name: string, all: readonly Shown[]])[] {
+function useLibrary(kind: AssetKind): readonly Shown[] {
   const sounds = useSounds()
-  const pictures = useGearPictures()
   return useMemo(() => {
+    const group = ASSET_KINDS[kind]
     if (kind === 'icon') {
-      const parts = new Map<string, Shown[]>()
-      for (const g of ICON_GROUP_KEYS) parts.set(ICON_GROUPS[g].name, [...(parts.get(ICON_GROUPS[g].name) ?? []), ...iconsOf(g, ICON_SOURCE).map((icon) => ({ asset: icon.asset, name: icon.name, icon }))])
-      return [...parts]
+      // (Those of one name together, though they are drawn in several places.)
+      const groups = Map.groupBy(ICON_GROUP_KEYS, (g) => ICON_GROUPS[g].name)
+      return [...groups].flatMap(([group, keys]) => keys.flatMap((g) => iconsOf(g, ICON_SOURCE).map((icon) => ({ asset: icon.asset, name: icon.name, group, icon }))))
     }
-    if (kind === 'sound') return [['', Object.entries(sounds).map(([id, sound]) => ({ asset: `sound/${id}`, name: id, about: sound.when, sound }))]]
-    return [['', assetsOf(GEAR_KINDS).filter((a) => kindOf(a) === kind).map((asset) => ({ asset, name: assetName(asset), image: kind === 'gear' ? pictures?.[subjectOf(asset) as GearKind] : undefined }))]]
-  }, [kind, sounds, pictures])
+    if (kind === 'sound') return Object.entries(sounds).map(([id, sound]) => ({ asset: `sound/${id}`, name: id, group, about: sound.when, sound }))
+    return assetsOf(GEAR_KINDS)
+      .filter((a) => kindOf(a) === kind)
+      .map((asset) => ({ asset, name: assetName(asset), group, ...(kind === 'gear' && { gear: subjectOf(asset) as GearKind }) }))
+  }, [kind, sounds])
 }
 
+const [PICTURES_PAGE, LIBRARY_PAGE] = [40, 20]
 const KINDS = (Object.keys(ASSET_KINDS) as AssetKind[]).map((value) => ({ value, label: ASSET_KINDS[value] }))
 function Library() {
   const [kind, setKind] = useState<AssetKind>('icon')
@@ -127,9 +138,9 @@ function Library() {
   const [asked, setAsked] = useState<Shown | null>(null)
   const [isOpen, setIsOpen] = useState(false)
   const typed = words.trim().toLowerCase()
-  const parts = useLibrary(kind)
-    .map(([name, all]) => [name, all.filter((a) => [a.name, a.about, a.asset].some((w) => w?.toLowerCase().includes(typed)))] as const)
-    .filter(([, all]) => all.length)
+  const found = useLibrary(kind).filter((a) => [a.name, a.about, a.asset].some((w) => w?.toLowerCase().includes(typed)))
+  const shown = usePages('library', found, kind === 'icon' || kind === 'gear' ? PICTURES_PAGE : LIBRARY_PAGE, `${kind}/${typed}`)
+  const parts = [...Map.groupBy(shown.rows, (a) => a.group)]
   const ask = (a: Shown) => (setAsked(a), setIsOpen(true))
   return (
     <>
@@ -153,15 +164,15 @@ function Library() {
           <InputGroupInput aria-label="搜索素材" placeholder="搜索" value={words} onChange={(e) => setWords(e.target.value)} />
         </InputGroup>
       </div>
-      {!parts.length && <p className="py-10 text-center text-sm text-muted-foreground">无符合条件的素材</p>}
+      {!shown.total && <p className="py-10 text-center text-sm text-muted-foreground">无符合条件的素材</p>}
       {parts.map(([name, all]) =>
         kind === 'icon' || kind === 'gear' ? (
-          <Part key={name} name={name || ASSET_KINDS[kind]} action={<span className="text-sm text-muted-foreground tabular-nums">{all.length}</span>}>
+          <Part key={name} name={name} action={<span className="text-sm text-muted-foreground tabular-nums">{found.filter((a) => a.group === name).length}</span>}>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2">
               {all.map((a) => (
                 <li key={a.asset}>
                   <Button variant="outline" className="h-full w-full flex-col justify-between gap-2 p-2 font-normal whitespace-normal" onClick={() => ask(a)}>
-                    <Ground className="h-20 w-full">{a.icon ? <TwoSizes icon={a.icon} most={56} /> : a.image && <img src={a.image} alt="" draggable={false} className="size-14" />}</Ground>
+                    <Ground className="h-20 w-full">{a.icon ? <TwoSizes icon={a.icon} most={56} /> : a.gear && <GearPicture kind={a.gear} className="size-14" />}</Ground>
                     <span className={cn('max-w-full text-center text-sm wrap-anywhere', a.asset.startsWith('icon/interface/') && 'font-mono text-xs')}>{a.name}</span>
                   </Button>
                 </li>
@@ -190,6 +201,7 @@ function Library() {
           </ItemGroup>
         ),
       )}
+      <PageTurner of={shown} />
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent showCloseButton={false} className={DIALOG}>
           {asked && <Asked key={asked.asset} shown={asked} onDone={() => setIsOpen(false)} />}
@@ -202,11 +214,11 @@ function Library() {
 const Ground = ({ className, children }: { className?: string; children: ReactNode }) => <span className={cn('dark flex items-center justify-center overflow-hidden rounded-lg bg-background text-foreground', className)}>{children}</span>
 
 /** One of them, where it is used, and what is to become of it. */
-function Asked({ shown: { asset, name, icon, image, sound }, onDone }: { shown: Shown; onDone: () => void }) {
+function Asked({ shown: { asset, name, icon, gear, sound }, onDone }: { shown: Shown; onDone: () => void }) {
   const { now, send } = useContext(AssetsContext)!
   const group = icon && (subjectOf(asset).split('/')[0] as IconGroup)
   const files = useShownIn(group === 'interface' ? name : null)
-  const open = now && now !== 'failed' && now.tasks.find((t) => t.asset === asset && !isOver(t.state))
+  const open = now && now !== 'failed' && now.tasks.find((t) => t.asset === asset)
   return (
     <>
       <DialogTitle className="flex flex-wrap items-center gap-2 wrap-anywhere">
@@ -215,7 +227,7 @@ function Asked({ shown: { asset, name, icon, image, sound }, onDone }: { shown: 
         {open && <State state={open.state} />}
       </DialogTitle>
       <WishForm name="制作要求" done="加入队列" first={open ? open.wish : ''} isIdle={!!open} onDone={async (wish) => (await send('', { assets: [asset], wish }, { reason: wish })) && (onDone(), true)}>
-        {(icon || image) && <Ground className="h-48 landscape-phone:h-28">{icon ? <TwoSizes icon={icon} most={132} /> : <img src={image} alt="" draggable={false} className="size-32" />}</Ground>}
+        {(icon || gear) && <Ground className="h-48 landscape-phone:h-28">{icon ? <TwoSizes icon={icon} most={132} /> : <GearPicture kind={gear!} className="size-32" />}</Ground>}
         {group && (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
             <dt className="text-muted-foreground">用于</dt>
