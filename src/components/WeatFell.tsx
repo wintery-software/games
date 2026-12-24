@@ -59,6 +59,9 @@ function Word() {
   )
 }
 
+/** While they see again how they fell, nothing but the buttons is over it. */
+const FADES = 'transition-opacity duration-200'
+
 /** A life ended: how, and what it came to. (The survival guide's lines are on the loading screen after it: the user's wish, 2026-12-24.) Once the fall is over, straight over the place as it is now, or, asked for, how they fell, which leaves the room (`closeUp` and `seeAgain` in play.ts): below the one who fell, or, on a phone held sideways, to their right. */
 export function Fell({ fallen: { id, cause, life, isKept }, isRising, isReplaying, onReplay, onRise }: { fallen: Fallen; isRising: boolean; isReplaying: boolean; onReplay: () => void; onRise: () => void }) {
   const [isReady, setIsReady] = useState(false)
@@ -70,15 +73,15 @@ export function Fell({ fallen: { id, cause, life, isKept }, isRising, isReplayin
   const rows = [...lived, ...(RULES.isBuildable ? [[t('weat.fell.dug'), life.dug], [t('weat.fell.put'), life.put], [t('weat.fell.felled'), life.felled]] : [[t('weat.fell.slain'), life.slain], [t('weat.fell.coins'), life.coins]])]
   return (
     <section aria-labelledby="weat-fell" className={cn('pointer-events-none fixed inset-0 z-10 transition-opacity duration-300', isRising && 'opacity-0')}>
-      <div className="absolute inset-0 bg-linear-to-b from-scrim/0 via-scrim/35 via-50% to-scrim/60 landscape-phone:bg-linear-to-r" />
+      <div className={cn('absolute inset-0 bg-linear-to-b from-scrim/0 via-scrim/35 via-50% to-scrim/60 landscape-phone:bg-linear-to-r', FADES, isReplaying && 'opacity-0')} />
       <div className={cn(EDGED, 'absolute inset-x-4 top-[37%] flex flex-col items-center gap-5 text-center text-foreground landscape-phone:inset-y-0 landscape-phone:right-[max(16px,env(safe-area-inset-right))] landscape-phone:left-[36%] landscape-phone:justify-center landscape-phone:gap-4')}>
-        <div>
+        <div className={cn(FADES, isReplaying && 'opacity-0')}>
           <h2 id="weat-fell" role="alert" className="sr-only">
             {t('weat.fell.title')}
           </h2>
           <Word />
         </div>
-        <dl className="flex justify-center gap-x-10 gap-y-3 max-sm:grid max-sm:grid-cols-2">
+        <dl className={cn('flex justify-center gap-x-10 gap-y-3 max-sm:grid max-sm:grid-cols-2', FADES, isReplaying && 'opacity-0')}>
           {rows.map(([what, n]) => (
             <div key={what}>
               <dt className="text-[13px] leading-4 text-foreground/80">{what}</dt>

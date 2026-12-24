@@ -257,11 +257,11 @@ export class LeafMaterials {
         // (A leaf lit from behind is lit too, through itself: its shade is asked for on the side of the sun.)
         .replace('#include <shadowmap_vertex>', `transformedNormal *= dot(lies, leafToSun) < 0. ? -1. : 1.;\n#include <shadowmap_vertex>\n${VEIL_LEAVES.main}`)
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform sampler2D sprays; uniform float leafThrough; varying vec2 vSpray; varying vec3 vAcross, vUp, vTint; varying float vVeiled;\n${snow.pars}\nuniform float isVeil;`)
-        .replace('#include <color_fragment>', `vec4 leaf = texture2D(sprays, vSpray);\nif (leaf.a < .5) discard;\ndiffuseColor.rgb *= vTint * (.8 + .4 * leaf.b);\n${snow.lies}`)
+        .replace('#include <common>', `#include <common>\nuniform sampler2D sprays; uniform float leafThrough; varying vec2 vSpray; varying vec3 vAcross, vUp, vTint; varying float vVeiled;\n${snow.pars}\n${VEIL_LEAVES.fragmentPars}`)
+        .replace('#include <color_fragment>', `vec4 leaf = texture2D(sprays, vSpray);\nif (leaf.a < .5) discard;\n${VEIL_LEAVES.fragment}\ndiffuseColor.rgb *= vTint * (.8 + .4 * leaf.b);\n${snow.lies}`)
         .replace('#include <normal_fragment_begin>', `float faceDirection = gl_FrontFacing ? 1. : -1.;\nvec2 tilt = (leaf.rg * 255. - 128.) / 127.;\nvec3 normal = normalize(normalize(vNormal) + normalize(vAcross) * tilt.x + normalize(vUp) * tilt.y) * faceDirection;\nvec3 nonPerturbedNormal = normal;`)
         .replace('#include <lights_lambert_pars_fragment>', T.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = dot( geometryNormal, directLight.direction );').replace('vec3 irradiance = dotNL * directLight.color;', `vec3 irradiance = (saturate(dotNL) + saturate(-dotNL) * leafThrough * ${THROUGH}) * directLight.color;`))
-        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = isVeil > .5 ? vVeiled : .5;')
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = isVeil > .5 ? veiled : .5;')
     }
     this.depth = new T.MeshDepthMaterial()
     this.depth.onBeforeCompile = (s) => {
