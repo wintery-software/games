@@ -2,9 +2,10 @@
 // on what terms, is in the database (economy.ts). What is on the shelves is the same for everyone, and kept with the shop. A
 // truck comes every so often; it brings of each thing some, or none, and what is sold is gone until the next.
 
-import { sellsOf, valueOf } from './economy'
+import { rateOf, sellsOf, valueOf } from './economy'
 import { DAY_MS, GEAR_KINDS, gearIn, gearOf, isGraded, isSpoiled, lastsOf, type GearKind, type Stack } from './gear'
 import { hash } from './land'
+import { priceRateOf } from './priceRates'
 import { PRICE_TIMES, rollQuality, type Quality } from './quality'
 
 /** The shelves a shop's goods stand on. */
@@ -35,18 +36,20 @@ export function shelfOf(kind: GearKind): Shelf {
 /** What is sold by the box: how many in one, at its one price. */
 const BOX: Partial<Record<GearKind, number>> = { rimfireRounds: 25, pistolRounds: 10, magnumRounds: 10, shells: 5, rifleRounds: 5, carbineRounds: 20, shortRifleRounds: 20, blackoutRounds: 20, heavyPistolRounds: 10, longRifleRounds: 5, springfieldRounds: 5, sniperRounds: 5, heavyRounds: 5 }
 export const boxOf = (kind: GearKind) => BOX[kind] ?? 1
-/** What one of a thing is worth, new and plain; 0: no shop knows it. */
-export const worthOf = (kind: GearKind) => (valueOf(kind) ?? 0) / boxOf(kind)
+/** What one of a thing is worth now, new and plain; 0: no shop knows it. */
+export const worthOf = (kind: GearKind) => ((valueOf(kind) ?? 0) * priceRateOf(kind)) / boxOf(kind)
 
 const sellsAt = (shop: Shop, kind: GearKind) => valueOf(sellsOf(kind), shop.id) === 1
 /** What a shop sells, all of which has its price. */
 export const goodsOf = (shop: Shop): GearKind[] => GEAR_KINDS.filter((k) => priceAt(shop, k))
-/** What a shop asks for what it has set no price of its own for: the one everywhere, at the shop's rate. (No shop asks more or less than that for a gun.) */
+/** The price a shop goes by for what it has set none of its own for: the one everywhere, at the shop's rate. (No shop asks more or less than that for a gun.) */
 export const usualPriceAt = (shop: Shop, good: GearKind) => (valueOf(good) ?? 0) * (gearOf(good).is === 'gun' ? 1 : (valueOf('shop/priceRate', shop.id) ?? 0))
-/** What a shop asks; 0: it is not sold. */
+/** In whole coins, and never for nothing. */
+export const askedFor = (price: number) => price && Math.max(1, Math.round(price))
+/** What a shop asks, by its price and what the crisis has made of it; 0: it is not sold. */
 export function priceAt(shop: Shop, good: GearKind, q: Quality = 0): number {
   const price = sellsAt(shop, good) ? (valueOf(good, shop.id) ?? usualPriceAt(shop, good)) : 0
-  return price && Math.max(1, Math.round(price * PRICE_TIMES[q]))
+  return askedFor(price * priceRateOf(good) * PRICE_TIMES[q])
 }
 /** The least one of a thing is to be had for anywhere: no one gives more for it, whatever the prices are. */
 export const cheapest = (kind: GearKind, q: Quality = 0) => Math.min(...SHOPS.map((s) => priceAt(s, kind, q) / boxOf(kind) || Infinity))
@@ -80,7 +83,7 @@ export function lackOf(good: GearKind) {
   if (LACKS[good] !== undefined) return LACKS[good]
   return gearOf(good).is === 'gun' ? LACK[1] : LACK[0] + (LACK[1] - LACK[0]) * Math.min(1, (valueOf(good) ?? 0) / DEAR)
 }
-/** How many of a thing a truck brings a shop, by what it costs as it comes. */
+/** How many of a thing a truck brings a shop, by its price before the crisis. */
 export function broughtTo(shop: Shop, good: GearKind, truck: number) {
   const price = valueOf(good) ?? valueOf(good, shop.id)
   if (!price || !sellsAt(shop, good)) return 0
@@ -90,6 +93,8 @@ export function broughtTo(shop: Shop, good: GearKind, truck: number) {
   return Math.max(1, Math.round(most * (0.4 + 0.6 * hash(lot + 1, truck))))
 }
 
+/** The coins a truck brings a shop for what it takes. */
+export const cashOf = (shop: Shop) => Math.round((valueOf('shop/cash', shop.id) ?? 0) * rateOf('rate/income'))
 /** What a shop has, kept with its room: which truck brought it (counted from the epoch), what is left of each thing and how good it is, and the coins left for what it takes. */
 export type Stock = { truck: number; goods: Partial<Record<GearKind, { n: number; q: Quality }>>; cash: number }
 /** As it is now: as it was kept, or, with another truck come since, what that brought. (From then on no price changes how much there is.) */
@@ -97,7 +102,7 @@ export function stockNow(shop: Shop, kept: Stock | undefined, now: number): Stoc
   const truck = truckOf(now)
   if (kept?.truck === truck) return kept
   const goods = Object.fromEntries(goodsOf(shop).flatMap((k) => (broughtTo(shop, k, truck) ? [[k, { n: broughtTo(shop, k, truck), q: qualityOf(shop, k, truck) }]] : [])))
-  return { truck, goods, cash: valueOf('shop/cash', shop.id) ?? 0 }
+  return { truck, goods, cash: cashOf(shop) }
 }
 /** An admin may say it has so many of a thing at the most (worker/weatShops.ts). */
 export const STOCK_MOST = 999
@@ -118,7 +123,7 @@ export function offerFor(shop: Shop, s: Stack, n: number, now: number): number {
   const lasts = lastsOf(gear)
   const whole = lasts && s.left !== undefined ? Math.min(1, s.left / lasts) : 1
   const each = worthOf(s.kind) * PRICE_TIMES[s.q ?? 0] * (valueOf('shop/buyRate', shop.id) ?? 0) * whole * (OLD_FOOD_K + (1 - OLD_FOOD_K) * fresh)
-  return Math.floor(Math.min(valueOf('shop/cash', shop.id) ?? 0, cheapest(s.kind, s.q), each) * n)
+  return Math.floor(Math.min(cashOf(shop), cheapest(s.kind, s.q), each) * n)
 }
 
 /** The most of one thing bought at once. */
