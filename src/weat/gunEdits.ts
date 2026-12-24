@@ -8,8 +8,8 @@ import { GUNS, type Gun, type GunKind } from './guns'
 import { BOXES } from './loot'
 import { LACKS, lackOf } from './shops'
 
-/** `isShare`: kept as a share of 1, and told in hundredths. */
-type Of = { name: string; unit?: string; min: number; max: number; isWhole?: boolean; isShare?: boolean }
+/** `isShare`: kept as a share of 1, and told in hundredths. `isRate`: kept as the seconds between one and the next, and told as how many a minute. */
+type Of = { name: string; unit?: string; min: number; max: number; isWhole?: boolean; isShare?: boolean; isRate?: boolean }
 type GunField = Of & { read: (k: GunKind) => number; write: (k: GunKind, v: number) => void }
 
 /** The guns' own numbers. */
@@ -21,33 +21,45 @@ const inBox = (box: 'locker' | 'evidence' | 'equipment' | 'trunk' | 'carTrunk', 
   return { name: `${name}权重`, min: 0, max: 100, read: (k) => shares[k] ?? 0, write: (k, v) => void (shares[k] = v) }
 }
 
-/** What may be set of a gun, in the order it is shown in, by what it is about. */
+/** What may be set of a gun, in the order it is shown in, by what it is for. */
 export const GUN_FIELD_GROUPS = [
   {
-    name: '射击',
+    name: '威力',
     fields: {
       damage: own('damage', { name: '单发伤害', min: 1, max: 10_000 }),
       pellets: own('pellets', { name: '弹丸数', min: 1, max: 30, isWhole: true }),
-      everyS: own('everyS', { name: '射击间隔', unit: '秒', min: 0.05, max: 10 }),
-      range: own('range', { name: '射程（机械瞄具）', unit: '米', min: 1, max: 5000 }),
-      rangeMost: own('rangeMost', { name: '最大射程（最高级瞄准镜）', unit: '米', min: 1, max: 5000 }),
-      spreadDeg: own('spreadDeg', { name: '散布', unit: '度', min: 0, max: 45 }),
       through: own('through', { name: '贯穿目标数', min: 1, max: 50, isWhole: true }),
       push: own('push', { name: '击退', min: 0, max: 20 }),
+    },
+  },
+  {
+    name: '精准与距离',
+    fields: {
+      spreadDeg: own('spreadDeg', { name: '散布', unit: '度', min: 0, max: 45 }),
+      range: own('range', { name: '机械瞄具射程', unit: '米', min: 1, max: 5000 }),
+      rangeMost: own('rangeMost', { name: '最大射程', unit: '米', min: 1, max: 5000 }),
+    },
+  },
+  {
+    name: '射速与弹匣',
+    fields: {
+      everyS: own('everyS', { name: '射速', unit: '发/分', min: 0.05, max: 10, isRate: true }),
+      holds: own('holds', { name: '弹匣容量', unit: '发', min: 1, max: 1000, isWhole: true }),
+      reloadS: own('reloadS', { name: '装填时间', unit: '秒', min: 0.1, max: 30 }),
+    },
+  },
+  {
+    name: '重量、耐久与枪声',
+    isSeldom: true,
+    fields: {
+      kg: own('kg', { name: '重量', unit: '千克', min: 0.01, max: 100 }),
+      hits: own('hits', { name: '耐久度', unit: '发', min: 1, max: 1_000_000, isWhole: true }),
       heard: own('heard', { name: '枪声传播', unit: '米', min: 0, max: 200 }),
     },
   },
   {
-    name: '弹匣与耐久',
-    fields: {
-      holds: own('holds', { name: '弹匣容量', unit: '发', min: 1, max: 1000, isWhole: true }),
-      reloadS: own('reloadS', { name: '装填时间', unit: '秒', min: 0.1, max: 30 }),
-      hits: own('hits', { name: '耐久度', unit: '发', min: 1, max: 1_000_000, isWhole: true }),
-      kg: own('kg', { name: '重量', unit: '千克', min: 0.01, max: 100 }),
-    },
-  },
-  {
     name: '稀有程度',
+    isSeldom: true,
     fields: {
       lack: { name: '枪店缺货率', isShare: true, unit: '%', min: 0, max: 1, read: lackOf, write: (k, v) => void (LACKS[k] = v) },
       locker: inBox('locker', '储物柜'),
@@ -57,7 +69,7 @@ export const GUN_FIELD_GROUPS = [
       carTrunk: inBox('carTrunk', '逃难车辆后备箱'),
     },
   },
-] as const satisfies readonly { name: string; fields: Record<string, GunField> }[]
+] as const satisfies readonly { name: string; /** Seldom changed. */ isSeldom?: boolean; fields: Record<string, GunField> }[]
 
 type KeyOf<G> = G extends { fields: infer F } ? keyof F : never
 export type GunFieldKey = KeyOf<(typeof GUN_FIELD_GROUPS)[number]>
@@ -104,14 +116,22 @@ export function setGunEdits(edits: GunEdits) {
   forgetGear()
 }
 
-/** A number as it is told and typed. */
-export const gunTextOf = (field: GunFieldKey, v: number) => `${GUN_FIELDS[field].isShare ? +(v * 100).toFixed(4) : v}`
+/** A number as it is told and typed, and back; a rate is told in whole ones where it is a fast one. */
+export function gunTold(field: GunFieldKey, v: number) {
+  const { isShare, isRate } = GUN_FIELDS[field]
+  return isShare ? +(v * 100).toFixed(4) : isRate ? +(60 / v).toFixed(60 / v < 100 ? 1 : 0) : v
+}
+export function gunKept(field: GunFieldKey, told: number) {
+  const { isShare, isRate } = GUN_FIELDS[field]
+  return isShare ? +(told / 100).toFixed(6) : isRate ? +(60 / told).toFixed(4) : told
+}
+export const gunTextOf = (field: GunFieldKey, v: number) => `${gunTold(field, v)}`
 /** What was typed, as a number for that gun; null if it may not be that. */
 export function gunNumberFrom(kind: GunKind, field: GunFieldKey, text: string): number | null {
   const typed = text.trim()
   const was = GUN_DEFAULTS[kind][field]
-  // (A share is told rounded: untouched, it stays all it is.)
+  // (A share, and a rate, is told rounded: untouched, it stays all it is.)
   if (typed === gunTextOf(field, was)) return was
-  const v = /^\d*\.?\d+$/.test(typed) ? (GUN_FIELDS[field].isShare ? +(+typed / 100).toFixed(6) : +typed) : NaN
+  const v = /^\d*\.?\d+$/.test(typed) ? gunKept(field, +typed) : NaN
   return isGunNumber(field, v) ? v : null
 }

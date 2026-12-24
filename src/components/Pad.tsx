@@ -1,7 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { IconSvgElement } from '@hugeicons/react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import {
   ArrowDown01Icon,
   ArrowLeft01Icon,
@@ -26,9 +25,12 @@ import {
   Tick02Icon,
 } from '@hugeicons/core-free-icons'
 
+import { Icon } from '@/components/Icon'
 import { CHOSEN } from '@/components/accent'
+import { Disc } from '@/components/Disc'
 import type { Forms } from '@/components/GameBase'
 import { GlassButton, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
+import { useLook } from '@/components/look'
 import { SettingsChoice } from '@/components/SettingsRows'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
@@ -63,6 +65,7 @@ export const PAD_BUTTONS: Record<ButtonAction, IconSvgElement> = {
 
 /** The width of the ways' square: the stick's round, or the four arrows' cross (px). */
 const WAYS_D = 136
+const KNOB_D = 56
 /** Past the arrows' outer edges a thumb runs, in a game one runs in: on them it would each time. */
 const ARROWS_RUN_PX = WAYS_D / 2
 /** The arrows' cross: each arrow round, 40 px, 8 px clear of the next. */
@@ -201,6 +204,7 @@ export function PadSetting() {
  */
 export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold; zone?: PadZone | null }) {
   const [{ pad: style }] = useSettings()
+  const isPixel = useLook() === 'pixel'
   const box = useRef<HTMLDivElement>(null)
   const knob = useRef<HTMLDivElement>(null)
   const ring = useRef<HTMLDivElement>(null)
@@ -289,8 +293,10 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
         )}
       {style === 'stick' ? (
         <div ref={ring} className="pointer-events-none absolute inset-0 grid place-items-center">
-          <GlassCard className={`absolute inset-0 rounded-full ${isRunShown ? 'ring-2 ring-highlight' : ''}`} />
-          <div ref={knob} className={`relative size-14 rounded-full ${shown.length ? 'bg-chosen' : 'bg-foreground/75'}`} />
+          {isPixel ? <Disc d={WAYS_D} edge={isRunShown ? 'fill-highlight' : undefined} className="opacity-60" /> : <GlassCard className={`absolute inset-0 rounded-full ${isRunShown ? 'ring-2 ring-highlight' : ''}`} />}
+          <div ref={knob} className={`relative size-14 ${isPixel ? '' : `rounded-full ${shown.length ? 'bg-chosen' : 'bg-foreground/75'}`}`}>
+            {isPixel && <Disc d={KNOB_D} body={shown.length ? 'fill-chosen' : 'fill-foreground'} className="opacity-85" />}
+          </div>
         </div>
       ) : (
         WAYS.map((w) => (
@@ -303,7 +309,7 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
             className={`pointer-events-none absolute w-10 !px-0 ${shown.includes(w) ? PRESSED : ''}`}
             style={ARROW_AT[w]}
           >
-            <HugeiconsIcon icon={ARROW_ICONS[w]} />
+            <Icon icon={ARROW_ICONS[w]} />
           </GlassButton>
         ))
       )}
@@ -378,7 +384,7 @@ function PadButton({ action, onHold }: { action: ButtonAction; onHold: PadHold }
       onPointerCancel={() => set(false)}
       onLostPointerCapture={() => set(false)}
     >
-      <HugeiconsIcon icon={PAD_BUTTONS[action]} />
+      <Icon icon={PAD_BUTTONS[action]} />
     </GlassButton>
   )
 }

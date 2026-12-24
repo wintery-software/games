@@ -30,7 +30,6 @@ export default {
     coins: '金币{times}',
     landFailed: '地图加载失败，请检查网络',
     outdated: '世界已更新，请刷新页面',
-    elsewhere: '已在其他页面进入',
     noBombs: '炸弹用完，稍后自动补充',
     byCode: '机器上的东西由代码搭建',
   },
@@ -55,6 +54,8 @@ export default {
   /** The whole map, and what turns it. */
   map: { controls: '地图控制', turnLeft: '向左旋转', turnRight: '向右旋转', north: '转回正北', me: '我的位置', larger: '放大', smaller: '缩小', move: '移动窗口' },
   /** For one who does not let the page know where they are. */
+  /** The account plays on another device or page now: what this one says. */
+  replaced: { title: '账号已在别处登录', enter: '重新进入' },
   refused: {
     title: '未获得定位权限',
     text: '你将随机出现在 Downtown San José',

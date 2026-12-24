@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // What Weat's cars sound of besides their engines (scripts/weat-car-engines.mjs): tyres rolling and skidding, on a road
 // and off it, their doors, their windows, what they run into, and an engine that will not start. Cut from free
-// recordings of real ones into public/sounds/weat.
+// recordings of real ones into public/assets/sounds.
 //
 //   node scripts/weat-car-effects.mjs <folder of recordings> [<folder for every option>]
 //

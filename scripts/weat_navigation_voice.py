@@ -1,4 +1,4 @@
-# The voice that leads a driver (src/weat/voice.ts): makes public/sounds/weat/navigation.mp3, all of its phrases one
+# The voice that leads a driver (src/weat/voice.ts): makes public/assets/voice/navigation.mp3, all of its phrases one
 # after another, and src/weat/voice.json, where each lies in it.
 #
 #   <python with qwen-tts and transformers, on a GPU> scripts/weat_navigation_voice.py <folder to keep takes in>
@@ -145,7 +145,7 @@ def main():
         at += len(wav) / RATE + int(APART_S * RATE) / RATE
     whole = KEPT / 'all.wav'
     soundfile.write(whole, np.concatenate(parts), RATE)
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', whole, '-ac', '1', '-b:a', '64k', ROOT / 'public/sounds/weat/navigation.mp3'], check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', whole, '-ac', '1', '-b:a', '64k', ROOT / 'public/assets/voice/navigation.mp3'], check=True)
     (ROOT / 'src/weat/voice.json').write_text(json.dumps(cuts, ensure_ascii=False, indent=1) + '\n')
     print(f'{len(cuts)} phrases, {at:.0f} s')
 

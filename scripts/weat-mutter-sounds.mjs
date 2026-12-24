@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// What those one talks to in Weat mutter (src/weat/mutter.ts), cut from free recordings into public/sounds/weat: no
-// words, and no human voice. npc-talk-gurgle.mp3 holds the syllables one after another, src/weat/mutter.json where each lies and
-// how its kind is spoken.
+// What those one talks to in Weat mutter (src/weat/mutter.ts), cut from free recordings into public/assets/sounds: no
+// words, and no human voice. npc-talk-gurgle-1.mp3 and on are a syllable each, and src/weat/mutter.json says
+// how their kind is spoken.
 //
 //   node scripts/weat-mutter-sounds.mjs <folder of recordings> [<folder for every kind>]
 //
@@ -16,14 +16,14 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ends, loudest, RATE, read } from './weat-cut.mjs'
+import { outOf } from './weat-sound-out.mjs'
 
 const [from, all] = process.argv.slice(2)
 if (!from) throw new Error('node scripts/weat-mutter-sounds.mjs <folder of recordings> [<folder for every kind>]')
 
-/** As loud to an ear, each of them; and so much of nothing between two (s). */
+/** As loud to an ear, each of them. */
 const LOUD = 0.12
 const PEAK_MAX = 0.9
-const APART_S = 0.08
 
 /** So many of one length out of a long call, evenly along it. */
 const along = (of, [a, b], n, s, hz) => Array.from({ length: n }, (_, i) => ({ of, at: a + ((b - a - s) * i) / Math.max(1, n - 1), s, hz }))
@@ -75,31 +75,22 @@ const KINDS = {
 
 for (const [name, { hz, filter, pieces, way }] of Object.entries(KINDS)) {
   if (name !== CHOSEN && !all) continue
-  const cuts = []
   const out = []
-  let n = 0
-  const rest = (s) => (out.push(new Float32Array(Math.round(s * RATE))), (n += out.at(-1).length))
-  rest(APART_S)
   for (const p of pieces) {
     // (Nearest to it by octaves.)
     const by = (hz / p.hz) * 2 ** Math.round(Math.log2(p.hz / hz))
     const x = ends(read(join(from, `${p.of}.wav`), [p.at, p.at + p.s], `asetrate=${Math.round(RATE * by)},aresample=${RATE},${filter}`), 0.012, 0.05, 1)
     const k = Math.min(LOUD / loudest(x), PEAK_MAX / x.reduce((m, v) => Math.max(m, Math.abs(v)), 0))
-    cuts.push([+(n / RATE).toFixed(3), +(x.length / RATE).toFixed(3)])
     out.push(x.map((v) => v * k))
-    n += x.length
-    rest(APART_S)
   }
-  const whole = new Float32Array(n)
-  let i = 0
-  for (const x of out) whole.set(x, i), (i += x.length)
-  const save = (mp3, json) => {
-    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', `${RATE}`, '-ac', '1', '-i', '-', '-map_metadata', '-1', '-codec:a', 'libmp3lame', '-b:a', '96k', mp3], { input: Buffer.from(whole.buffer) })
+  const save = (x, mp3) => {
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', `${RATE}`, '-ac', '1', '-i', '-', '-map_metadata', '-1', '-codec:a', 'libmp3lame', '-b:a', '96k', mp3], { input: Buffer.from(x.buffer, x.byteOffset, x.byteLength) })
     if (r.status) throw new Error(`${r.stderr}`)
-    writeFileSync(json, `${JSON.stringify({ kind: name, way, cuts })}\n`)
   }
-  console.log(name, cuts.length, `${(n / RATE).toFixed(1)} s`)
-  const root = new URL('..', import.meta.url).pathname
-  if (name === CHOSEN) save(join(root, 'public/sounds/weat/npc/npc-talk-gurgle.mp3'), join(root, 'src/weat/mutter.json'))
-  if (all) mkdirSync(all, { recursive: true }), save(join(all, `${name}.mp3`), join(all, `${name}.json`))
+  console.log(name, out.length)
+  if (name === CHOSEN) {
+    out.forEach((x, i) => save(x, outOf('npc-talk-gurgle', i + 1)))
+    writeFileSync(new URL('../src/weat/mutter.json', import.meta.url).pathname, `${JSON.stringify({ kind: name, way })}\n`)
+  }
+  if (all) mkdirSync(all, { recursive: true }), out.forEach((x, i) => save(x, join(all, `${name}-${i + 1}.mp3`)))
 }

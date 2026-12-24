@@ -1,9 +1,11 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ArrowExpand01Icon, BubbleChatIcon, Cancel01Icon, Cursor01Icon, Touch05Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import type { IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { Icon } from '@/components/Icon'
 import { ACCENT, CHOSEN } from '@/components/accent'
+import { Disc } from '@/components/Disc'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from '@/components/kit'
 import { PAD_BUTTONS } from '@/components/Pad'
 import { useMap } from '@/components/useWeatMap'
@@ -24,7 +26,7 @@ import { capName, type Lesson, LESSONS, lessonText } from '@/weat/lessons'
 import { mapTurnOf, NORTH_UP, northOnMap } from '@/weat/map'
 import { NOTHING, type Play } from '@/weat/play'
 import { ringIn } from '@/weat/ring'
-import { BODY, CONTROL, GROUND, KEY, LABEL, NAME } from '@/weat/style'
+import { BLOCK, BODY, GROUND, KEY, LABEL, NAME } from '@/weat/style'
 
 // How Weat is played: a small stage where the thing chosen is done over and over (weat/lessons.ts), as anycube's lessons
 // are, with the keys, the mouse or the finger that does it shown over it. Its controls are pictures of the game's.
@@ -32,8 +34,10 @@ import { BODY, CONTROL, GROUND, KEY, LABEL, NAME } from '@/weat/style'
 /** What a keyboard's or the mouse's button looks like, and one held; a control of the screen, and one under the finger. */
 const CAP = cn(LABEL, 'flex h-7 min-w-7 items-center justify-center px-1.5 py-0')
 const CAP_HELD = `translate-y-px ${ACCENT}`
-const BUTTON = `flex size-11 items-center justify-center ${CONTROL} bg-secondary text-secondary-foreground transition-transform duration-100 [&_svg]:size-5`
+const BUTTON = `${BLOCK} flex size-11 items-center justify-center transition-transform duration-100`
 const BUTTON_PRESSED = `scale-90 ${ACCENT}`
+/** What points: its line, and its fill. */
+const POINTER = 'text-shade [&>:last-child]:fill-foreground'
 const STICK_PX = 20
 const SMALL_MAP_SCALE = 1.1
 const OPEN_MAP_SCALE = 0.7
@@ -49,7 +53,7 @@ export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boo
   const text = lessonText(at, { isTouch, isSideways, isHeld })
   return (
     <div className="flex flex-1 flex-col gap-4 landscape-phone:grid landscape-phone:grid-cols-[1.2fr_1fr] landscape-phone:[&:not(:lang(zh))]:grid-cols-[1fr_1.4fr]">
-      <div className="relative min-h-56 w-full flex-1 overflow-hidden rounded-2xl bg-secondary landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
+      <div className="relative min-h-56 w-full flex-1 overflow-hidden bg-secondary landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
         <p className={cn(BODY, 'min-h-36 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? text : <Keyed text={text} />}</p>
@@ -110,11 +114,11 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
   const isGun = !!gunAt(shown.pack, shown.hand)
   const button = (control: Control, icon: IconSvgElement) => (
     <span data-place={control} className={cn(BUTTON, shown.pressed === control && BUTTON_PRESSED)}>
-      <HugeiconsIcon icon={icon} />
+      <Icon icon={icon} />
     </span>
   )
   const slots = (stacks: (Stack | null)[], from: number) => (
-    <GlassButtonGroup size="lg" className="grid h-auto w-full grid-cols-9 gap-0 overflow-hidden">
+    <GlassButtonGroup size="lg" className="grid h-auto w-full grid-cols-9 gap-0">
       {stacks.map((stack, k) => (
         <Slot key={k} stack={stack} i={from + k} isOn={shown.picked.includes(from + k)} drag={{ from: shown.dragged, under: null }} isNumbered={!isTouch && !from} pictureOf={pictureOf} onPick={() => {}} />
       ))}
@@ -180,15 +184,13 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
           )}
         </div>
         {pointers.map((p, i) => (
-          <div key={i} ref={p} className="group absolute top-0 left-0 text-foreground opacity-0 drop-shadow-md">
+          <div key={i} ref={p} className="group absolute top-0 left-0 opacity-0">
             {dragged && !i && <img src={pictureOf(dragged.kind)} alt="" className="absolute size-9 max-w-none -translate-1/2 [image-rendering:pixelated]" />}
-            <span className="absolute hidden size-9 -translate-1/2 rounded-full border-2 border-foreground bg-foreground/40 group-data-two:block" />
+            <span className="absolute hidden size-9 -translate-1/2 opacity-70 group-data-two:block">
+              <Disc d={36} body="fill-foreground" />
+            </span>
             {!i && (
-              <HugeiconsIcon
-                icon={isTouch ? Touch05Icon : Cursor01Icon}
-                size={isTouch ? 38 : 26}
-                className={cn('absolute transition-transform duration-100 group-data-down:scale-85 group-data-two:hidden', isTouch ? '-top-0.5 -left-3.5 origin-top' : '-top-1 -left-1 origin-top-left [&_path]:fill-foreground [&_path]:stroke-shade')}
-              />
+              <Icon icon={isTouch ? Touch05Icon : Cursor01Icon} className={cn(POINTER, 'absolute transition-transform duration-100 group-data-down:scale-85 group-data-two:hidden', isTouch ? '-left-2.5 origin-top' : 'origin-top-left')} />
             )}
           </div>
         ))}
@@ -198,13 +200,16 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
 }
 
 /** One of the game's panels, come up over the picture. */
-const Panel = ({ children }: { children: ReactNode }) => <div className={cn(GROUND, 'animate-in fade-in zoom-in-95 absolute inset-x-2 top-1/2 flex -translate-y-[62%] flex-col gap-2 rounded-3xl p-2 shadow-lg duration-150')}>{children}</div>
+const Panel = ({ children }: { children: ReactNode }) => <div className={'pixel-panel animate-in fade-in zoom-in-95 absolute inset-x-2 top-1/2 flex -translate-y-[62%] flex-col gap-3 p-2 text-popover-foreground duration-150'}>{children}</div>
 
 function Stick({ at }: { at: LessonShown['stick'] }) {
   return (
-    <span className="relative size-20 rounded-full bg-shade/40">
-      <span className={cn('absolute top-1/2 left-1/2 size-9 -translate-1/2 rounded-full bg-secondary transition-[translate] duration-150', at && 'bg-chosen')} style={at ? { translate: `calc(-50% + ${at[0] * STICK_PX}px) calc(-50% - ${at[1] * STICK_PX}px)` } : undefined} />
-      {at && <HugeiconsIcon icon={Touch05Icon} size={38} className="absolute top-1/2 left-1/2 text-foreground drop-shadow-md transition-[translate] duration-150" style={{ translate: `calc(-14px + ${at[0] * STICK_PX}px) ${-at[1] * STICK_PX}px` }} />}
+    <span className="relative size-20">
+      <Disc d={80} className="opacity-60" />
+      <span className="absolute top-1/2 left-1/2 size-9 -translate-1/2 transition-[translate] duration-150" style={at ? { translate: `calc(-50% + ${at[0] * STICK_PX}px) calc(-50% - ${at[1] * STICK_PX}px)` } : undefined}>
+        <Disc d={36} body={at ? 'fill-chosen' : 'fill-foreground'} className="opacity-85" />
+      </span>
+      {at && <Icon icon={Touch05Icon} className={cn(POINTER, 'absolute top-1/2 left-1/2 transition-[translate] duration-150')} style={{ translate: `calc(-10px + ${at[0] * STICK_PX}px) ${-at[1] * STICK_PX}px` }} />}
     </span>
   )
 }
@@ -222,7 +227,7 @@ function Thing({ name, x, y, top, doings, isKeyed }: NonNullable<LessonShown['th
         </span>
       )}
       {doings?.map((doing, i) => (
-        <span key={doing} data-place={i ? undefined : 'doing'} className={cn(CONTROL, 'animate-in fade-in zoom-in-75 absolute flex h-9 -translate-x-1/2 items-center gap-1.5 px-3.5 text-[13px] font-medium whitespace-nowrap shadow-lg duration-200', i ? 'bg-secondary text-secondary-foreground' : ACCENT)} style={{ left: x, top: i ? y + 26 : y - 62 }}>
+        <span key={doing} data-place={i ? undefined : 'doing'} className={cn(BLOCK, 'animate-in fade-in zoom-in-75 absolute flex h-9 -translate-x-1/2 items-center gap-1.5 px-3.5 text-[13px] font-medium whitespace-nowrap duration-200', !i && ACCENT)} style={{ left: x, top: i ? y + 26 : y - 62 }}>
           {doing}
           {!i && key}
         </span>
@@ -235,12 +240,12 @@ function Thing({ name, x, y, top, doings, isKeyed }: NonNullable<LessonShown['th
 function ChatNow({ channel, text, said }: NonNullable<LessonShown['chat']>) {
   if (text === null)
     return (
-      <p className={cn(CONTROL, GROUND, 'self-start px-3 py-1.5 text-[13px] leading-5')}>
+      <p className={cn(GROUND, 'self-start px-3 py-1.5 text-[13px] leading-5')}>
         <span className={CHANNEL_COLOURS[channel]}>[{t(`weat.chat.channel.${channel}`)}] {t('weat.lesson.player')}</span>{t('weat.chat.says')}{said}
       </p>
     )
   return (
-    <div className={cn(CONTROL, GROUND, 'animate-in fade-in flex w-full max-w-80 flex-col gap-2 self-start p-2 duration-150')}>
+    <div className={cn(GROUND, 'animate-in fade-in flex w-full max-w-80 flex-col gap-2 self-start p-2 duration-150')}>
       <GlassButtonGroup className="grid w-full grid-cols-3">
         {CHANNELS.map((c) => (
           <GlassButtonGroupItem key={c} data-place={c === 'city' ? 'channel' : undefined} disabled={c === 'team'} className={cn('w-full', c === channel ? CHOSEN : CHANNEL_COLOURS[c])}>
@@ -248,7 +253,7 @@ function ChatNow({ channel, text, said }: NonNullable<LessonShown['chat']>) {
           </GlassButtonGroupItem>
         ))}
       </GlassButtonGroup>
-      <span className={cn(CONTROL, BODY, 'flex h-10 items-center bg-secondary px-3')}>
+      <span className={cn(BODY, 'pixel-cell flex h-10 items-center px-3')}>
         {text}
         <span className="ml-px h-5 w-px animate-pulse bg-current" />
       </span>
@@ -280,15 +285,15 @@ function SmallMap({ play, turnOf, isOpen }: { play: Play; turnOf: () => number; 
     needle.current?.(northOnMap(turn))
     return { x, z, scale: open.current ? OPEN_MAP_SCALE : SMALL_MAP_SCALE, turn: open.current ? NORTH_UP : turn, isWhole: open.current }
   }
-  useMap(play, canvas, next, null, 8)
+  useMap(play, canvas, next, null)
   return (
     <div className={cn('absolute z-10 transition-[top,right,width,height] duration-250 ease-out', isOpen ? 'top-3 right-3 size-[calc(100%-24px)]' : 'top-2 right-2 size-24')}>
-      <canvas ref={canvas} data-place="map" className={cn('block size-full [image-rendering:pixelated]', isOpen && `bg-popover ring-1 ring-foreground/10 ${CONTROL}`)} />
-      <span className={cn(CONTROL, 'absolute top-2 right-13 flex size-9 items-center justify-center bg-secondary text-secondary-foreground', !isOpen && 'opacity-0')}>
-        <HugeiconsIcon icon={ArrowExpand01Icon} className="size-5" />
+      <canvas ref={canvas} data-place="map" className={cn('block size-full [image-rendering:pixelated]', isOpen && 'bg-popover ring-2 ring-pixel-edge')} />
+      <span className={cn(BLOCK, 'absolute top-2 right-13 flex size-9 items-center justify-center', !isOpen && 'opacity-0')}>
+        <Icon icon={ArrowExpand01Icon} />
       </span>
-      <span data-place="close" className={cn(CONTROL, 'absolute top-2 right-2 flex size-9 items-center justify-center bg-secondary text-secondary-foreground', !isOpen && 'opacity-0')}>
-        <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
+      <span data-place="close" className={cn(BLOCK, 'absolute top-2 right-2 flex size-9 items-center justify-center', !isOpen && 'opacity-0')}>
+        <Icon icon={Cancel01Icon} />
       </span>
       <span data-place="compass" className={cn('absolute top-[85.4%] left-[14.6%] -translate-x-1/2 -translate-y-1/2 transition-opacity', isOpen && 'opacity-0')}>
         <Compass needle={needle} square={1.5} />

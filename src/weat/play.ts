@@ -44,7 +44,7 @@ import { setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { changeOf, CLIP_OUT_S, Ears, fillingOf, groundAt, stuffOf, type Around, type Sound } from './hear'
-import type { Muttered, Running } from './sound'
+import { longOf, type Muttered, type Running } from './sound'
 import { ROLL_V, TYRES_FAR, tyresOf, type Tyres } from './tyres'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
@@ -78,7 +78,7 @@ import { SwingDoors } from './swing'
 import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
-import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
+import { BAR, GROUND, KEY, LABEL } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, pace, rest, stepEffort, strayNow, swinging } from './stats'
@@ -94,6 +94,7 @@ import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
 import { isHard, type Rises } from './zones'
+import { newCode } from '@/shared/codes'
 import { Link } from '@/shared/online'
 import type * as T from 'three'
 
@@ -119,8 +120,14 @@ export function isPlayed(e: KeyboardEvent) {
 type Speech = { word: HTMLElement; leftS: number; row: Row }
 /** A line of the chat: what someone said, or what befell the team. */
 export type ChatLine = Omit<Extract<FromWorld, { t: 'chat' }>, 't'> | Omit<Extract<FromWorld, { t: 'note' }>, 't'>
+/** What a picture of the game beside the game itself has in place of the server (preview/local.ts): the land, what is said and heard, and where keys are for it: while that has the focus. */
+export type Host = {
+  land: Land
+  link: (hear: (m: FromWorld) => void, onLink: (isUp: boolean) => void) => { send(m: ToWorld): void; close(): void; again?(): void }
+  keys: HTMLElement
+}
 /** What keeps the player out of the world. */
-export type Trouble = 'weat.world.landFailed' | 'weat.world.outdated' | 'weat.world.elsewhere'
+export type Trouble = 'weat.world.landFailed' | 'weat.world.outdated'
 /** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
 export type Using = { slot: number; s: number; from: number }
 export type Hearing = {
@@ -156,6 +163,8 @@ export type Hearing = {
   rising: (isRising: boolean) => void
   /** The page is of another land than the server's: only a refresh gets them in. */
   outdated: () => void
+  /** The player is on another page now, and this one stands still (`is`), until they are back on it. */
+  replaced: (is: boolean) => void
   /** They ride a lift: it is all that is seen (`on`), goes (`out`), and they are out of it (null). */
   riding: (ride: 'on' | 'out' | null) => void
   /** A thing is put to use; null: they are away from the one whose window is open. */
@@ -199,6 +208,8 @@ const NOWHERE_S = 4
 const FIGHT_MS = 10_000
 /** The camera as it was, kept in the tab over a refresh. */
 const VIEW_KEPT = 'games:weat-view'
+/** Which page this is, kept in the tab over a refresh. */
+const PAGE_KEPT = 'games:weat-page'
 /** The step of the picture left to the game (autoPicture.ts), kept for the next time on this device. */
 const PICTURE_KEY = 'games:weat-picture'
 
@@ -210,6 +221,8 @@ const CRASH_V = 2.5
 const DOOR_SHUTS_MS = 620
 const CRANK_EVERY_MS = 4500
 const CRASH_JOLT_V = 18
+/** From here on a crash is heard as a heavy one (m/s). */
+const HEAVY_CRASH_V = 8
 /** Someone run into slows it so. */
 const RAM_K = 0.82
 /** A `ping` unanswered for so long is asked again (ms). */
@@ -314,6 +327,9 @@ const ON_IT_R = 4
 const RING_UP = 0.3
 const RING_OVER_NAME = 0.72
 const RING_OVER_S = 0.6
+/** How large it is, and how far from it what stands beside it (px). */
+const RING_PX = 40
+const BY_RING_PX = 10
 /** On a seat a head is so much lower (m). */
 const SEATED_DOWN = 0.36
 /** A fallen player is drawn so large: from head to foot, such a share of the picture's shorter side; but no less than so many times as large as before. */
@@ -532,17 +548,20 @@ export class Play {
   private menu: Fixture | null = null
   /** What stands on the page at a thing in the room, and where it was put last (px). */
   private pins = new Map<HTMLElement, { thing: string; x: number; y: number }>()
+  /** What stands beside the ring of what the player eats or puts to use. */
+  private ringPin: HTMLElement | null = null
   /** What leads them to the place marked while they drive. */
   private navigation: Navigation
   private wayHeard: ((way: { x: number; y: number; far: number } | null) => void) | null = null
   private wayOut: HTMLElement | null = null
   private endLocale: () => void
+  private keysAt: EventTarget
   /** What explosions have left on the squares' ground (scar.ts): of one that is not at hand, as it was last known. */
   private scars = new Map<number, Scar>()
   private askedAt = new Map<number, number>()
   private wanted = new Set<number>()
   private ears: Ears
-  private link: Link<FromWorld, ToWorld>
+  private link: ReturnType<Host['link']>
   private me: (Walker & Stood & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
   private own: Own = NOTHING
   private team = NO_TEAM
@@ -638,7 +657,7 @@ export class Play {
   private fingers: Fingers | null = null
   private drag: { x: number; y: number; isMove: boolean } | null = null
   /** A press on the world that is, unless it moves, one on the thing in the room under it. */
-  private click: { x: number; y: number; isTouch: boolean } | null = null
+  private click: { x: number; y: number; isTouch: boolean; isStop?: boolean } | null = null
   /** How far from the player the camera has been moved to look elsewhere; whether it is on its way back. */
   private aside = { x: 0, z: 0 }
   private isBack = false
@@ -744,6 +763,7 @@ export class Play {
     private words: HTMLElement,
     private hears: Hearing,
     area: string = FIRST_AREA,
+    private host?: Host,
   ) {
     this.stage = new Stage(canvas, this.grid)
     this.effects = this.film.through(this.stage.effects)
@@ -754,25 +774,32 @@ export class Play {
       if (!canvas.width) canvas.width = canvas.height = PART_SIZE
       canvas.getContext('2d')!.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z)
     })
-    this.mapSheets.forEach((sheet, i) => {
+    if (!host) this.mapSheets.forEach((sheet, i) => {
       const picture = new Image()
       picture.onload = () => ((sheet.picture = picture), this.map.version++)
       picture.src = PICTURES[i]
     })
     this.stage.isCovered = true
-    this.models = this.stage.models()
+    this.models = host ? null : this.stage.models()
     void this.stage.compile().catch(() => {}).then(() => (this.isCompiled = true))
     this.landing = this.askForLand()
     this.navigation = new Navigation({ shown: (leads) => hears.shown({ leads }), say: hears.say })
     this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
-    this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), (isUp) => {
+    const onLink = (isUp: boolean) => {
       this.latencyMs = this.pingAt = null
       hears.shown({ isUp })
-    })
+    }
+    if (host) this.link = host.link((m) => void this.heard(m), onLink)
+    else {
+      this.comeBack()
+      this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), onLink, () => `?page=${this.pageId}${this.isHad ? '&back=1' : ''}`)
+      addEventListener('pagehide', this.keepPage)
+    }
     this.endLocale = onLocale(this.reword)
-    addEventListener('keydown', this.onKey)
-    addEventListener('keyup', this.onKey)
-    addEventListener('blur', this.letGo)
+    this.keysAt = host?.keys ?? window
+    this.keysAt.addEventListener('keydown', this.onKey as EventListener)
+    this.keysAt.addEventListener('keyup', this.onKey as EventListener)
+    this.keysAt.addEventListener('blur', this.letGo)
   }
 
   /** Asks the server how far it is: `latencyMs`, once it has answered. One question at a time. */
@@ -806,6 +833,33 @@ export class Play {
     } catch {}
   }
 
+  // ── One page at a time (worker/weatPages.ts) ──
+
+  /** Which page this is, for the server to tell it from the player's others. */
+  private pageId: string = newCode() + newCode()
+  /** The player has been on this page: its link comes back only if they are on no other since. */
+  private isHad = false
+  private isReplaced = false
+  /** Refreshed: the same page still. */
+  private comeBack() {
+    try {
+      const kept = sessionStorage.getItem(PAGE_KEPT)
+      sessionStorage.removeItem(PAGE_KEPT)
+      const [how] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+      if (kept && how?.type === 'reload') (this.pageId = kept), (this.isHad = true)
+    } catch {}
+  }
+  private keepPage = () => {
+    try {
+      if (this.isHad && !this.isReplaced) sessionStorage.setItem(PAGE_KEPT, this.pageId)
+    } catch {}
+  }
+  /** Here again, from wherever the player is now. */
+  takeOver() {
+    this.isHad = false
+    this.link.again?.()
+  }
+
   start() {
     this.last = performance.now()
     /** The picture put off till after the page's own; null: none is. */
@@ -830,6 +884,7 @@ export class Play {
       const s = (now - this.last) / 1000
       const dt = Math.min(0.1, s)
       this.last = now
+      if (this.isReplaced) return
       if (!this.isIn) this.load(dt, now)
       else if (this.me && !this.paused) {
         this.turn(dt, now)
@@ -847,9 +902,10 @@ export class Play {
     this.afterPage.port1.close()
     this.endLocale()
     cancelAnimationFrame(this.raf)
-    removeEventListener('keydown', this.onKey)
-    removeEventListener('keyup', this.onKey)
-    removeEventListener('blur', this.letGo)
+    this.keysAt.removeEventListener('keydown', this.onKey as EventListener)
+    this.keysAt.removeEventListener('keyup', this.onKey as EventListener)
+    this.keysAt.removeEventListener('blur', this.letGo)
+    removeEventListener('pagehide', this.keepPage)
     this.link.close()
     this.stage.end()
     this.words.replaceChildren()
@@ -868,12 +924,14 @@ export class Play {
   resize(w: number, h: number) {
     this.page = { w, h }
     this.stage.resize(w, h)
+    // (Its canvas is empty at another size.)
+    if (this.isReplaced && this.isIn) this.turn(0.001, performance.now()), this.hears.replaced(true)
   }
 
   // ── What the server says ──
 
   private isEnded = false
-  private askForLand = () => landed((share) => (this.landShare = share))
+  private askForLand = () => (this.host ? Promise.resolve(this.host.land) : landed((share) => (this.landShare = share)))
   /** What keeps them out: in the place of the world, if they are not in it yet. */
   private fail(why: Trouble) {
     if (this.isIn) this.hears.said(t(why))
@@ -882,7 +940,16 @@ export class Play {
   private queue: FromWorld[] | null = null
   /** (ms.) */
   private heldUntil = 0
+  /** How many times they have been let in, or taken from here. */
+  private greeted = 0
   private async heard(m: FromWorld) {
+    if (m.t === 'error') {
+      this.greeted++
+      this.queue = null
+      this.isReplaced = true
+      this.letGo()
+      return this.hears.replaced(true)
+    }
     if (m.t === 'pong') {
       if (m.at === this.pingAt) this.pingAt = null
       this.latencyMs = performance.now() - m.at
@@ -891,6 +958,8 @@ export class Play {
     if (m.t === 'hello') {
       // (What comes while the land is on its way waits for it.)
       this.queue = []
+      this.isHad = true
+      const greeted = ++this.greeted
       while (!this.land) {
         const { landing } = this
         try {
@@ -899,11 +968,12 @@ export class Play {
         } catch {
           this.trouble = 'weat.world.landFailed'
           await new Promise((r) => setTimeout(r, LAND_AGAIN_MS))
-          if (this.isEnded) return
+          if (this.isEnded || this.greeted !== greeted) return
           if (this.landing === landing) this.landing = this.askForLand()
         }
       }
-      if (this.isEnded) return
+      if (this.isEnded || this.greeted !== greeted) return
+      if (this.isReplaced) (this.isReplaced = false), this.hears.replaced(false)
       if (m.land !== this.land.id) return this.hears.outdated(), this.fail('weat.world.outdated')
       this.hello(m, this.land)
       const queue = this.queue ?? []
@@ -953,7 +1023,7 @@ export class Play {
     this.lightDoors()
     this.later = []
     this.getUp()
-    if (!this.me) this.viewAgain()
+    if (!this.me && !this.host) this.viewAgain()
     this.alight()
     this.passing = null
     this.throughs.clear()
@@ -1179,7 +1249,6 @@ export class Play {
     else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life, at: m.at }
     else if (m.t === 'no') this.hears.said(textOf(m.said))
-    else if (m.t === 'error') this.fail('weat.world.elsewhere')
     else if (m.t === 'chat') {
       this.hears.chat(m)
       this.speak(m.id, m.text)
@@ -1735,6 +1804,11 @@ export class Play {
     this.putPin(e, pin)
     return () => void this.pins.delete(e)
   }
+  /** Keeps something of the page beside the ring of what the player eats or puts to use, until the answer is called. */
+  pinToRing(e: HTMLElement) {
+    this.ringPin = e
+    return () => void (this.ringPin === e && (this.ringPin = null))
+  }
   /** Where a thing is on the page (px), and the top of it: one in the room, or a part of a car. */
   private thingOnPage(id: string) {
     const sheet = id === PAPER_PIN && this.lane !== null && this.stage.paperOf(this.lane)
@@ -2282,8 +2356,8 @@ export class Play {
     if (harm.isWreck || this.isCatchingUp) return void (c.barS = 0)
     if (harm.health < was.health) c.barS = BAR_S
     const { effects } = this
-    if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('break-glass', x, y, z)
-    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'hit-metal', x, y, z)
+    if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
+    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'car-hit', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y + 1, c.z), setTimeout(() => this.sound('car-door-shut', c.x, c.y + 1, c.z), DOOR_SHUTS_MS)
     if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y + 1, c.z)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
@@ -2348,7 +2422,7 @@ export class Play {
     this.putCar(c, dt)
     Object.assign(this.me!, { x: d.x, y, z: d.z, facing, vy: 0, isGrounded: true, on: null })
     const isHit = hit.v > CRASH_V
-    if (isHit) this.sound('ram', d.x, y, d.z, Math.min(1, 0.2 + hit.v / 16)), this.stage.jolt(Math.min(0.8, hit.v / CRASH_JOLT_V))
+    if (isHit) this.sound(hit.v < HEAVY_CRASH_V ? 'car-crash-light' : 'car-crash-heavy', d.x, y, d.z, Math.min(1, 0.2 + hit.v / 16)), this.stage.jolt(Math.min(0.8, hit.v / CRASH_JOLT_V))
     if (!isHit && now - this.sentAt < SEND_EVERY_MS) return
     this.sentAt = now
     this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })
@@ -2374,8 +2448,8 @@ export class Play {
       this.effects.fume(at.x, c.y + 0.95, at.z, k)
     }
     if ((c.barS -= dt) > 0) {
-      c.bar ??= this.word(BAR)
-      if (!c.bar.firstChild) c.bar.append(Object.assign(document.createElement('div'), { className: 'h-full rounded-full bg-danger' }))
+      c.bar ??= this.word(HEALTH)
+      if (!c.bar.firstChild) c.bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-danger' }))
       ;(c.bar.firstChild as HTMLElement).style.width = `${(1 - lost) * 100}%`
       this.setWord(c.bar, c.x, c.y + sizeOf(c.look).h + 0.3, c.z)
     } else if (c.bar) c.bar.remove(), (c.bar = null)
@@ -2491,7 +2565,7 @@ export class Play {
   /** What is over a zombie: its level, and a bar under that. */
   private zombieBar(level: number) {
     const all = this.word('flex flex-col items-center gap-1')
-    const [word, bar] = [ZOMBIE_LEVEL, BAR].map((className) => Object.assign(document.createElement('div'), { className }))
+    const [word, bar] = [ZOMBIE_LEVEL, HEALTH].map((className) => Object.assign(document.createElement('div'), { className }))
     word.append(Object.assign(document.createElement('span'), { className: 'text-muted-foreground', textContent: t('weat.hud.level') }), `${level}`)
     bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-danger' }))
     all.append(word, bar)
@@ -2704,6 +2778,14 @@ export class Play {
     if (!u) return
     if (!u.end && (u.overS += dt) > RING_OVER_S) return void this.uses.delete(id)
     this.setWord(u.ring, x, y, z)
+    if (id === this.me?.id && u.end && this.ringPin) this.putByRing(this.ringPin, this.stage.toPage(x, y, z))
+  }
+  /** At the right of a ring whose foot is there on the page, or at its left where there is no room. */
+  private putByRing(e: HTMLElement, { x, y }: { x: number; y: number }) {
+    const off = RING_PX / 2 + BY_RING_PX
+    const isRight = x + off + e.offsetWidth + PIN_IN_PX <= this.page.w
+    e.style.visibility = 'visible'
+    e.style.transform = `translate(${(isRight ? x + off : x - off - e.offsetWidth).toFixed(1)}px, ${(y - RING_PX / 2 - e.offsetHeight / 2).toFixed(1)}px)`
   }
   /** Moved here at once, as the server will. */
   moveGear(from: number, to: number) {
@@ -2811,6 +2893,13 @@ export class Play {
     this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
+  /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
+  setView({ wide, turn, look }: { wide: number; turn: number; look: { x: number; z: number } | null }) {
+    const { w, h } = this.page
+    this.zoom = this.stage.zoomFor(wide, w / Math.min(w, h))
+    this.look = look
+    this.stage.settle(this.zoom, turn)
+  }
   /** They are at the wheel of a car. */
   get isDriving() {
     return !!this.wheel
@@ -2911,11 +3000,11 @@ export class Play {
     this.tapped = null
     if (!isTouch) this.act(performance.now())
   }
-  /** Another of the mouse's buttons than the left is pressed; `isRight`: the right one, that means the thing under it unless it is dragged. */
+  /** Another of the mouse's buttons than the left is pressed; `isRight`: the right one, that means the thing under it unless it is dragged, or, while something is eaten or put to use, that this be broken off. */
   dragFrom(x: number, y: number, isRight: boolean) {
     if (this.fallen) return
     this.drag = { x, y, isMove: !isRight }
-    if (isRight) this.click = { x, y, isTouch: false }
+    if (isRight) this.click = { x, y, isTouch: false, isStop: !!this.me && !!this.usedBy(this.me.id) }
   }
   /** `buttons`: the mouse's, held. */
   pointerMove(id: number, x: number, y: number, isTouch: boolean, buttons = 0) {
@@ -2949,7 +3038,7 @@ export class Play {
     this.pointers.delete(id)
     if (this.drag || (this.fingers && this.pointers.size < 2)) this.letCameraGo()
     if (this.click) {
-      if (!isCancelled) this.pressThing(this.click)
+      if (!isCancelled) this.click.isStop ? this.stopConsuming() : this.pressThing(this.click)
       this.click = null
     }
     if (this.press?.id !== id) return
@@ -3075,7 +3164,10 @@ export class Play {
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
     const gear = pack[hand] && gearIn(pack[hand])
     if (gear?.is === 'gun') return this.shoot(now, point, gear)
-    if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') return isFirst ? this.consumeHeld(hand, now) : undefined
+    if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') {
+      // (Pressed again while something is eaten, it neither breaks that off nor begins another.)
+      return isFirst && (this.isHeldToUse || !this.usedBy(me.id)) ? this.consumeHeld(hand, now) : undefined
+    }
     const w = weaponAt(pack, hand)
     if (now - this.swungAt < (w.everyS * 1000) / swinging(this.own, this.stamina.isTired).value) return
     this.swungAt = now
@@ -3105,6 +3197,12 @@ export class Play {
     this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(aim ? { aim } : rise && { rise: +rise.toFixed(4) }) })
     me.model?.userData.motion.shoot(SHOT_S, kickOf(g))
   }
+  /** What a gun is fired at with no point, nor anyone near; null: the way they face. */
+  mainAim: { x: number; z: number } | null = null
+  private get ahead() {
+    const { me, mainAim: at } = this
+    return at ? Math.atan2(at.x - me!.x, at.z - me!.z) : me!.facing
+  }
   /** Where a shot goes that is fired at a point of the page (null: at the nearest). */
   private aimWithGun(point: { x: number; y: number } | null, g: Gun): { facing: number; rise: number; aim: CarAim | null } {
     const me = this.me!
@@ -3113,7 +3211,7 @@ export class Play {
     const aim = this.carAt(point)
     if (aim) return { aim, ...wayToCar(me, this.cars.get(aim.car)!, aim) }
     const to = this.placeMeant(point, this.reachOf(g, point), point || !this.far ? MEANT_PX : FAR_MEANT_PX)
-    if (!to) return { aim, facing: me.facing, rise: 0 }
+    if (!to) return { aim, facing: this.ahead, rise: 0 }
     const [x, z] = [to.x - me.x, to.z - me.z]
     // (Far off the ground lies higher, or lower.)
     return { aim, facing: Math.atan2(x, z), rise: this.far ? (to.y - me.y) / Math.max(1, Math.hypot(x, z)) : 0 }
@@ -3290,7 +3388,7 @@ export class Play {
     if (!p || (isMe && n.slot !== this.own.hand)) return
     const kind = isMe ? this.inHand : (p as Person).holds
     const change = changeOf(kind)
-    if (change) this.fillings.set(n.id, { kind: kind!, due: fillingOf(change, n.s).map(({ sound, at }) => ({ sound, at: this.time + at })) })
+    if (change) this.fillings.set(n.id, { kind: kind!, due: fillingOf(change, n.s, longOf).map(({ sound, at }) => ({ sound, at: this.time + at })) })
     else this.fillings.delete(n.id)
     p.model?.userData.motion.reload(n.s)
     if (isMe) this.beginFilling(n.slot, n.s)
@@ -4390,9 +4488,9 @@ const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--harm-edge)]'
 /** What a player says: over them, with a point to it, and no longer than four lines (all of it is in the chat). */
-const SPEECH = `z-10 w-max max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 after:absolute after:top-full after:left-1/2 after:size-2.5 after:-translate-1/2 after:rotate-45 after:border-r after:border-b after:border-foreground/10 after:bg-popover`
+const SPEECH = `z-10 w-max max-w-60 !whitespace-normal ${GROUND} pixel-tail px-3 py-1.5 text-[15px] leading-5`
 const SPEECH_TEXT = 'line-clamp-4 wrap-anywhere'
-const BUBBLE = `max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 shadow-lg w-max`
+const BUBBLE = `max-w-60 !whitespace-normal ${GROUND} px-3 py-1.5 text-[15px] leading-5 w-max`
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
 const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--word-edge)]'
 const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
@@ -4404,4 +4502,4 @@ const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [p
 const GOT = 'text-[15px] font-semibold leading-none text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
 /** A zombie's level; `data-hard`: far over the player's own. */
 const ZOMBIE_LEVEL = 'text-[12px] font-semibold leading-none tabular-nums text-foreground data-hard:text-destructive [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--popover)]'
-const BAR = `h-1.5 w-11 overflow-hidden ${MARK} ${GROUND} p-px`
+const HEALTH = `${BAR} h-1 w-10`

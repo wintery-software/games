@@ -100,7 +100,7 @@ function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { nam
   return section.kinds.map((k) => ({
     name: effectName(k),
     facts: () => effectFactsOf(k),
-    picture: () => <img src={effectIcon(k)} alt="" draggable={false} className={cn('pointer-events-none size-9 rounded-lg ring-[1.5px]', effectOf(k).isGood ? 'ring-good' : 'ring-destructive')} />,
+    picture: () => <img src={effectIcon(k)} alt="" draggable={false} className={cn('pointer-events-none size-9 ring-2', effectOf(k).isGood ? 'ring-good' : 'ring-destructive')} />,
   }))
 }
 

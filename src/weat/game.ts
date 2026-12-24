@@ -27,7 +27,8 @@ import { setGunEdits, type GunEdits } from './gunEdits'
 import { ON_PLAYERS, type GunKind } from './guns'
 import { powerBounds } from './affixes'
 import { type Gift, giveTo } from './gifts'
-import { isLuckSet, luckAt, type LuckSet } from './luck'
+import { FIRST_POLICY, isLuckSet, LUCK_EVERY_MS, luckBy, type LuckFacts, type LuckLast, type LuckMade, type LuckPolicy, type LuckSet, stampOf } from './luck'
+import { policyFrom } from './luckPolicy'
 import { renewKept } from './oldKept'
 import { Folk, packOf, type One } from './folk'
 import { laneAt, Papers, RANGE_M, RISE_MOST } from './range'
@@ -66,7 +67,7 @@ import { survivorsLand } from './shut'
 import { addStamina, canRun, type Gait, isRested, rested, resumed, sitOn, sleepOn, spend, type Stamina, strain } from './stamina'
 import { effort, guard, healthMost, loadOf, melee, might, reloading, rest, stepEffort, strayNow, swinging } from './stats'
 import { MUZZLE_H, wayToCar } from './shot'
-import { isNight } from './sun'
+import { clockAt, isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { type Team, Teams } from './teams'
 import { hasWayOut, isShutIn, openNear, type Ways } from './wayOut'
@@ -318,10 +319,38 @@ export class World {
   private boltAt = 0
   private ids = 1
 
-  /** As an admin has set it (`luck` of what is kept); null: it goes by itself. */
+  /** As an admin has set it (`luck` of what is kept); null: it goes by the rules (`luckPolicy`). */
   luckSet: LuckSet
+  private luckRules: LuckPolicy
+  /** What the rules came to when they were last reckoned (luck.ts, `LUCK_EVERY_MS`), and what their formulas did (`luckLast` of what is kept). */
+  private luckMade: (LuckMade & { turn: number }) | null = null
+  private luckLast: LuckLast
+  /** How many zombies players have killed today, by the clocks there. */
+  private killed: { day: string; n: number }
   get luck() {
-    return luckAt(this.now(), this.luckSet)
+    return this.luckSet ?? this.luckByRules().luck
+  }
+  get luckPolicy() {
+    return this.luckRules
+  }
+  set luckPolicy(policy: LuckPolicy) {
+    this.luckRules = policy
+    this.luckMade = null
+  }
+  luckByRules(): LuckMade {
+    const turn = Math.floor(this.now() / LUCK_EVERY_MS)
+    if (this.luckMade?.turn === turn) return this.luckMade
+    const made = luckBy(this.luckRules, this.luckFacts(), this.luckLast)
+    if (JSON.stringify(made.last) !== JSON.stringify(this.luckLast)) this.dirty.add('luckLast')
+    this.luckLast = made.last
+    this.luckMade = { ...made, turn }
+    return made
+  }
+  luckFacts(): LuckFacts {
+    return { at: this.now(), weather: this.weather, online: this.players.size, killsToday: this.killed.day === this.today() ? this.killed.n : 0 }
+  }
+  private today() {
+    return stampOf(clockAt(this.now())).slice(0, 10)
   }
 
   constructor(
@@ -336,6 +365,9 @@ export class World {
     readonly rules: Rules = RULES,
   ) {
     this.luckSet = isLuckSet(kept?.luck) ? kept.luck : null
+    this.luckRules = policyFrom(kept?.luckPolicy) ?? FIRST_POLICY
+    this.luckLast = (kept?.luckLast as LuckLast | undefined) ?? {}
+    this.killed = (kept?.killed as { day: string; n: number } | undefined) ?? { day: '', n: 0 }
     const land = (this.land = rules.isBuildable ? made : survivorsLand(made))
     for (const [key, value] of Object.entries(kept ?? {})) if (/^(room|drop):/.test(key)) renewKept(value)
     this.horde = new Horde({
@@ -535,7 +567,9 @@ export class World {
       } else if (what === 'drop') {
         const d = this.drops.get(+id)
         kept[key] = d ? ({ x: d.x, y: d.y, z: d.z, stack: { ...d.stack }, laidAt: d.laidAt, of: d.of } satisfies LyingKept) : null
-      } else if (what === 'zones') kept.zones = structuredClone(this.zones.save())
+      } else if (what === 'killed') kept.killed = this.killed
+      else if (what === 'luckLast') kept.luckLast = this.luckLast
+      else if (what === 'zones') kept.zones = structuredClone(this.zones.save())
       else if (what === 'sheep') kept.sheep = this.sheep.map((s) => [round(s.x), round(s.y), round(s.z)])
     }
     this.dirty.clear()
@@ -1576,6 +1610,9 @@ export class World {
   private slain(z: Zombie, by: string | null, moreXp = 0) {
     const p = by && this.players.get(by)
     if (p) {
+      const day = this.today()
+      this.killed = { day, n: this.killed.day === day ? this.killed.n + 1 : 1 }
+      this.dirty.add('killed')
       const share = shareOf(levelOf(p.xp).level, z.level)
       p.xp = Math.min(XP_MAX, p.xp + Math.max(1, Math.round(zombieOf(z.kind, z.level).xp * share * (1 + moreXp))))
       if (z.zone && share >= COUNTS_FROM) this.zones.count(z.zone, p.id)
@@ -2441,7 +2478,7 @@ export class World {
       this.holdUp(p)
       this.runs(p, dt)
     }
-    if (this.rules.hasZombies) this.horde.tick(dt, night)
+    if (this.rules.hasZombies) this.horde.tick(dt, night, this.rules.hasZombies === 'placed')
     if (this.rules.hasCars) this.traffic.tick(dt, night), this.folk.tick(dt), this.freeShutIn()
     this.turnSwings(dt)
     this.staff.tick(dt)
