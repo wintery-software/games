@@ -18,6 +18,7 @@ export default {
     reloadTime: 'Reload time',
     heard: 'Noise range',
     spread: 'Spread',
+    recoil: 'Recoil',
     place: 'Worn on',
     takes: 'Use time',
     cures: 'Cures',

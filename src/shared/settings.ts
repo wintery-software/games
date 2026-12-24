@@ -56,6 +56,8 @@ export type Settings = {
   autoJump: boolean
   /** Weat: how food and medicine are used. */
   useBy: UseBy
+  /** Weat: what each thing in the pack and the stores weighs is shown on it. */
+  isWeightShown: boolean
   /** Weat: how the camera turns, on foot and at the wheel. */
   walkingCamera: Camera
   drivingCamera: Camera
@@ -79,7 +81,7 @@ const KEY = 'games:settings'
 const LOOK_KEY = 'games:look'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { locale: null, look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, soundVolumes: Object.fromEntries(SOUND_KINDS.map((kind) => [kind, 100])) as SoundVolumes, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, useBy: 'press', walkingCamera: 'free', drivingCamera: 'free', isFpsShown: false, isLatencyShown: false, isPictureAuto: true, sharpness: 'medium', shadows: null }
+export const DEFAULTS: Settings = { locale: null, look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, soundVolumes: Object.fromEntries(SOUND_KINDS.map((kind) => [kind, 100])) as SoundVolumes, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, useBy: 'press', isWeightShown: false, walkingCamera: 'free', drivingCamera: 'free', isFpsShown: false, isLatencyShown: false, isPictureAuto: true, sharpness: 'medium', shadows: null }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.

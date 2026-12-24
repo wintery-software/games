@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
+import type { Affix } from '@/weat/affixes'
+import { toldOf } from '@/weat/gains'
+import { gearIn, newStack } from '@/weat/gear'
 import { setGunEdits } from '@/weat/gunEdits'
-import { type GunKind, GUNS } from '@/weat/guns'
+import { type Gun, type GunKind, GUNS } from '@/weat/guns'
 import { setNumbers } from '@/weat/numbers'
 import { climbOf, RECOIL, shakeOf, Thrown, thrownAfter } from '@/weat/recoil'
+import { partOf, WEAPON_AFFIX_IDS } from '@/weat/weaponAffixes'
 
 afterEach(() => (setGunEdits({}), setNumbers({})))
 const middle = () => 0.5
@@ -55,6 +59,15 @@ describe('recoil', () => {
       if (i > 60 + RECOIL.lastsS * 1000) expect(Math.abs(t.right)).toBeLessThan(0.02 * 0.2)
     }
     expect(Math.abs(t.right)).toBeLessThan(1e-6)
+  })
+  it('is less with a brake and a stock that takes it up, by what each tells; and they leave some of it', () => {
+    const m82 = (...affixes: Affix[]) => gearIn(newStack('m82', 0, 1, 4, affixes)) as Gun
+    const [brake, stock]: Affix[] = [{ id: 'brake', by: -0.2 }, { id: 'recoilStock', by: -0.22 }]
+    expect([m82(brake).recoil, m82(stock).recoil, m82(brake, stock).recoil].map((v) => +v.toFixed(2))).toEqual([26.4, 33.6, 12])
+    expect(shakeOf(m82(brake, stock))).toBeCloseTo(shakeOf(GUNS.m82) / 2)
+    expect(toldOf('brake', -0.2, newStack('m82', 0, 1, 4, [brake])).map((t) => t.gain)).toContain('-21.6')
+    // (Neither has any other say in it.)
+    expect(WEAPON_AFFIX_IDS.filter((id) => partOf(id).effects.some(([stat]) => stat === 'recoil'))).toEqual(['brake', 'recoilStock'])
   })
   it('is as an admin has set it: of one gun, or of all', () => {
     const was = shakeOf(GUNS.m82)

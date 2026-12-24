@@ -27,7 +27,7 @@ import type { Books, ShopNow } from './shopBooks'
 import type { ShopNames } from './shopNames'
 import { leftAt, type Shop, SHOPS, type Stock, stockNow } from './shops'
 import { setGunEdits, type GunEdits } from './gunEdits'
-import { type GunKind, SHOT } from './guns'
+import { GUNS, type GunKind, SHOT } from './guns'
 import { powerBounds } from './affixes'
 import { farFromBase, isInBase } from './allianceBase'
 import { Guards, SHELTER_LOST_S } from './allianceGuards'
@@ -1586,7 +1586,7 @@ export class World {
       if (papers.length) this.news.push({ t: 'papers', slot: p.inside!.slot, papers })
     }
     this.staff.heard(p)
-    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]), ...(g.feed === 'clip' && !stack.loaded && { isClipOut: true }) })
+    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]), ...(g.recoil !== GUNS[stack.kind as GunKind].recoil && { recoil: round(g.recoil) }), ...(g.feed === 'clip' && !stack.loaded && { isClipOut: true }) })
     if (stack.left === undefined || --stack.left > 0) return this.ownNew(p)
     p.pack[p.hand] = null
     this.no(p, 'weat.no.broken', { thing: [`weat.gear.${stack.kind}`] })
