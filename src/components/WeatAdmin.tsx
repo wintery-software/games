@@ -62,17 +62,17 @@ export default function WeatAdmin() {
           >
             <div className="flex items-center justify-between gap-3">
               <TabsList>
-                <TabsTrigger value="tips" className="px-3">
+                <TabsTrigger value="tips" className="px-2.5 sm:px-3">
                   提示文案
-                  {waiting > 0 && <Badge aria-label={`待翻译 ${waiting} 条`}>{waiting}</Badge>}
+                  {waiting > 0 && <Badge className="px-1.5" aria-label={`待翻译 ${waiting} 条`}>{waiting}</Badge>}
                 </TabsTrigger>
-                <TabsTrigger value="guns" className="px-3">
+                <TabsTrigger value="guns" className="px-2.5 sm:px-3">
                   枪械
                 </TabsTrigger>
-                <TabsTrigger value="prices" className="px-3">
+                <TabsTrigger value="prices" className="px-2.5 sm:px-3">
                   价格
                 </TabsTrigger>
-                <TabsTrigger value="luck" className="px-3">
+                <TabsTrigger value="luck" className="px-2.5 sm:px-3">
                   运气
                 </TabsTrigger>
               </TabsList>

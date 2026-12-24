@@ -101,7 +101,7 @@ export function WeatAdminTranslation({ now, hasFailed, ask, behind }: Translatin
           </Row>
           <Row name="上次运行">{last ? `${atText(last.at)} · ${wentText(last)}` : '尚未运行'}</Row>
         </dl>
-        {last?.trouble && !!waiting.length && <FieldError>{last.trouble}</FieldError>}
+        {last?.trouble && hasKey && !!waiting.length && waiting.every((w) => !w.trouble) && <FieldError>{last.trouble}</FieldError>}
         {!!waiting.length && (
           <ul aria-label="待翻译" className="flex max-h-48 flex-col gap-2 overflow-y-auto overscroll-contain border-t pt-3">
             {waiting.map(({ text, trouble }) => (

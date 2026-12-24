@@ -48,7 +48,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
     <div className="flex flex-col gap-4">
       <WeatAdminTranslation {...translating} />
       <Tabs defaultValue={SOURCE_LOCALE as Locale}>
-        <TabsList aria-label="语言" className="max-w-full justify-start overflow-x-auto">
+        <TabsList aria-label="语言" className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
           {ALL_LOCALES.map((locale) => (
             <TabsTrigger key={locale} value={locale} className="px-3">
               {LOCALES[locale]}
@@ -143,7 +143,7 @@ function Tips({ locale, kept, keep, trouble, onStale }: { locale: Locale; kept: 
                 )}
               </form.Subscribe>
             </SectionHead>
-            <FieldGroup ref={list} className="gap-2">
+            <FieldGroup ref={list} className="gap-2 empty:hidden">
               {canSync && !!field.state.value.length && (
                 <p aria-hidden="true" className="text-right text-sm text-muted-foreground">
                   同步至其他语言
