@@ -113,6 +113,7 @@ function drawn(kind: WeatherKind, isNight: boolean): string[] {
   return over({ rain: RAIN, snow: SNOW, storm: BOLT }[kind], over(cloud, NONE, 0, 1), 1, 10)
 }
 
-const pictures = (isNight: boolean) => Object.fromEntries(WEATHER_KEYS.map((k) => [k, pictureOfSquares(outlined(drawn(k, isNight)))])) as Record<WeatherKind, string>
+export const weatherRows = (kind: WeatherKind, isNight: boolean) => outlined(drawn(kind, isNight))
+const pictures = (isNight: boolean) => Object.fromEntries(WEATHER_KEYS.map((k) => [k, pictureOfSquares(weatherRows(k, isNight))])) as Record<WeatherKind, string>
 export const DAY_ICONS = pictures(false)
 export const NIGHT_ICONS = pictures(true)

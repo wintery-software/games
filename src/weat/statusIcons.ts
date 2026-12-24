@@ -78,8 +78,9 @@ const CAR_ART = art(`
     ................
     ................`)
 const PANE_INKS: Record<PaneState, string> = { whole: 'b', cracked: 'y', broken: 'r' }
-/** The car's picture, its windows in the colour of the worst of them. */
-export const carIcon = (panes: readonly PaneState[]) => {
+/** The car's rows, its windows in the colour of the worst of them; and its picture. */
+export const carRows = (panes: readonly PaneState[]) => {
   const worst = (['broken', 'cracked', 'whole'] as const).find((state) => panes.includes(state)) ?? 'whole'
-  return pictureOfSquares(CAR_ART.map((row) => row.replaceAll('P', PANE_INKS[worst])))
+  return CAR_ART.map((row) => row.replaceAll('P', PANE_INKS[worst]))
 }
+export const carIcon = (panes: readonly PaneState[]) => pictureOfSquares(carRows(panes))
