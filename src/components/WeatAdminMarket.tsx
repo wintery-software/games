@@ -8,7 +8,7 @@ import { FieldError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DraftActions, useDraft, WithDraft } from '@/components/WeatAdminDraft'
-import { Good } from '@/components/WeatAdminGoods'
+import { Good, SWITCH_AT_END } from '@/components/WeatAdminGoods'
 import { Figure, Figures, Money, Part } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { type MarketAct, type MarketRow, monthText, nextValue, SERIES } from '@/weat/market'
@@ -93,29 +93,31 @@ function Market() {
         name="跟随实际物价"
         action={<ToFormula />}
       >
-        <Table>
+        <Table className="max-sm:[&_:is(td,th)]:px-1">
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-0">商品</TableHead>
-              <TableHead className="max-md:hidden">物价指数</TableHead>
+              <TableHead className="pl-0!">商品</TableHead>
+              <TableHead className="max-md:text-right">物价指数</TableHead>
               <TableHead className="text-right max-md:hidden">月份</TableHead>
               <TableHead className="text-right">基准价</TableHead>
-              <TableHead className="pr-0 text-right">跟随</TableHead>
+              <TableHead className="pr-0! text-right">跟随</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {following.rows.map((r) => (
               <TableRow key={r.item}>
-                <TableCell className="w-full pl-0 md:w-auto">
+                <TableCell className="w-full pl-0! md:w-auto">
                   <Good kind={r.item} note={<span className="text-xs text-muted-foreground md:hidden">{SERIES[r.series]}</span>} />
                 </TableCell>
-                <TableCell className="max-md:hidden">
-                  <span className="text-muted-foreground">{SERIES[r.series]}</span> <span className="tabular-nums">{r.level}</span>
+                {/* (On a phone the series is under the name of the thing, and the month under the level.) */}
+                <TableCell className="max-md:text-right">
+                  <span className="text-muted-foreground max-md:hidden">{SERIES[r.series]}</span> <span className="tabular-nums">{r.level}</span>
+                  <span className="block text-xs text-muted-foreground tabular-nums md:hidden">{monthText(r.month)}</span>
                 </TableCell>
                 <TableCell className="text-right text-muted-foreground tabular-nums max-md:hidden">{monthText(r.month)}</TableCell>
                 <TableCell className="text-right">{r.value === null ? <span className="text-muted-foreground">未设定</span> : <Money n={r.value} />}</TableCell>
-                <TableCell className="pr-0 text-right">
-                  <Switch aria-label={`${gearName(r.item)}跟随实际物价`} checked={!r.isHeld} disabled={isBusy || r.value === null} onCheckedChange={(isOn) => void act({ act: isOn ? 'follow' : 'hold', item: r.item })} />
+                <TableCell className="pr-0! text-right">
+                  <Switch className={SWITCH_AT_END} aria-label={`${gearName(r.item)}跟随实际物价`} checked={!r.isHeld} disabled={isBusy || r.value === null} onCheckedChange={(isOn) => void act({ act: isOn ? 'follow' : 'hold', item: r.item })} />
                 </TableCell>
               </TableRow>
             ))}

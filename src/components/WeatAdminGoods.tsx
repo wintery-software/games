@@ -41,6 +41,15 @@ export const Good = ({ kind, note }: { kind: GearKind; note?: ReactNode }) => (
   </div>
 )
 
+/** For a switch at a table's end: what of it may be touched ends with the table, which would else scroll sideways. */
+export const SWITCH_AT_END = 'after:right-0'
+/** What is asked for a thing, under its base price: on a phone, where it has no column of its own. */
+const AskedBelow = ({ n }: { n: number }) => (
+  <span className="mt-1 flex items-center justify-end gap-1 text-xs text-muted-foreground md:hidden">
+    售价 <Money n={n} />
+  </span>
+)
+
 const GOODS_PAGE = 20
 type Show = 'sold' | 'unsold' | 'all'
 /** Which of the things are listed: by a name, a shelf, and whether they are sold. */
@@ -134,7 +143,7 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
             <TableRow>
               <TableHead className="pl-0!">名称</TableHead>
               <TableHead className="text-right">基准价</TableHead>
-              <TableHead className="text-right">售价</TableHead>
+              <TableHead className="text-right max-md:hidden">售价</TableHead>
               <TableHead className="text-right">库存</TableHead>
               <TableHead className="text-right max-md:hidden">今日售出</TableHead>
               <TableHead className="pr-0! text-right">上架</TableHead>
@@ -148,7 +157,15 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
               return (
                 <TableRow key={k}>
                   <TableCell className="w-full pl-0!">
-                    <Good kind={k} note={<span className="text-xs text-muted-foreground max-sm:hidden">{kindName(shelfOf(k))}</span>} />
+                    <Good
+                      kind={k}
+                      note={
+                        <span className="text-xs text-muted-foreground">
+                          {kindName(shelfOf(k))}
+                          <span className="block tabular-nums md:hidden">今日售出 {sold[k] ?? 0}</span>
+                        </span>
+                      }
+                    />
                   </TableCell>
                   <TableCell className="text-right">
                     <ValueButton place={shop.id} item={k} name={gearName(k)} steps={<PriceSteps place={shop.id} kind={k} />} shown={usual ? <Money n={usual} className="font-normal text-muted-foreground" /> : undefined} tells={isOn && <Tells name="售价">{<Money n={priceAt(shop, k)} />}</Tells>}>
@@ -157,14 +174,15 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
                         <Switch checked={own === null} disabled={!usual && own === null} onCheckedChange={(isUsual) => set(shop.id, k, isUsual ? null : (was(shop.id, k) ?? Math.max(0.01, +usual.toFixed(2))))} />
                       </label>
                     </ValueButton>
+                    {isOn && <AskedBelow n={priceAt(shop, k)} />}
                   </TableCell>
-                  <TableCell className="text-right">{isOn && <Money n={priceAt(shop, k)} className="align-middle" />}</TableCell>
+                  <TableCell className="text-right max-md:hidden">{isOn && <Money n={priceAt(shop, k)} className="align-middle" />}</TableCell>
                   <TableCell className="text-right">{was(shop.id, sellsOf(k)) === 1 ? <StockButton shop={shop.id} kind={k} n={leftAt(live.stock, k)} /> : <span className="px-3 text-muted-foreground">0</span>}</TableCell>
                   <TableCell className="text-right tabular-nums max-md:hidden">{sold[k] ?? 0}</TableCell>
                   <TableCell className="pr-0! text-right">
                     <span className="inline-flex items-center gap-2">
                       <Changed edit={editOf(shop.id, sellsOf(k))} />
-                      <Switch aria-label={`上架${gearName(k)}`} checked={isOn} onCheckedChange={(to) => set(shop.id, sellsOf(k), to ? 1 : 0)} />
+                      <Switch className={SWITCH_AT_END} aria-label={`上架${gearName(k)}`} checked={isOn} onCheckedChange={(to) => set(shop.id, sellsOf(k), to ? 1 : 0)} />
                     </span>
                   </TableCell>
                 </TableRow>
@@ -274,22 +292,32 @@ function AllGoods() {
               <TableRow>
                 <TableHead className="pl-0!">名称</TableHead>
                 <TableHead className="max-md:hidden">类别</TableHead>
-                <TableHead className="max-sm:hidden">在售商家</TableHead>
-                <TableHead className="text-right">基准价</TableHead>
-                <TableHead className="pr-0! text-right">售价</TableHead>
+                <TableHead className="max-md:hidden">在售商家</TableHead>
+                <TableHead className="text-right max-md:pr-0!">基准价</TableHead>
+                <TableHead className="pr-0! text-right max-md:hidden">售价</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {goods.rows.map((k) => (
                 <TableRow key={k}>
                   <TableCell className="w-full pl-0!">
-                    <Good kind={k} note={FOLLOWED[k] && !isHeld(EVERYWHERE, k) && <Badge variant="secondary">跟随实际物价</Badge>} />
+                    <Good
+                      kind={k}
+                      note={
+                        <>
+                          <span className="text-xs text-muted-foreground md:hidden">
+                            {kindName(shelfOf(k))} · {sellers[k].map((s) => placeName(s.id)).join('、') || '未售'}
+                          </span>
+                          {FOLLOWED[k] && !isHeld(EVERYWHERE, k) && <Badge variant="secondary">跟随实际物价</Badge>}
+                        </>
+                      }
+                    />
                   </TableCell>
                   <TableCell className="text-muted-foreground max-md:hidden">{kindName(shelfOf(k))}</TableCell>
-                  <TableCell className="max-sm:hidden">
+                  <TableCell className="max-md:hidden">
                     <div className="max-lg:w-56 max-lg:whitespace-normal">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</div>
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right max-md:pr-0!">
                     <ValueButton
                       place={EVERYWHERE}
                       item={k}
@@ -301,8 +329,9 @@ function AllGoods() {
                         </Tells>
                       ))}
                     />
+                    {worthOf(k) > 0 && <AskedBelow n={askedFor(worthOf(k) * boxOf(k))} />}
                   </TableCell>
-                  <TableCell className="pr-0! text-right">{worthOf(k) > 0 && <Money n={askedFor(worthOf(k) * boxOf(k))} className="align-middle" />}</TableCell>
+                  <TableCell className="pr-0! text-right max-md:hidden">{worthOf(k) > 0 && <Money n={askedFor(worthOf(k) * boxOf(k))} className="align-middle" />}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
