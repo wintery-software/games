@@ -34,7 +34,7 @@ const papers = (b: Builder, n: number, w: number, d: number, y: number) => {
 
 /** Someone who stands there, their arms before them; `more`: what they wear and hold. */
 type Looks = { skin: string; hair: string; top: string; trousers: string; boots: string; hasGlasses?: boolean; more: (b: Builder, head: Builder) => void }
-/** `head`: as the clerk's (shopParts.ts). */
+/** `head`: as the clerk's (stationModel.ts). */
 const person = (b: Builder, { skin, hair, top, trousers, boots, hasGlasses, more }: Looks, head = b, isShut = false) => {
   for (const s of [-1, 1]) {
     box(b, 0.145, 0.8, 0.16, trousers, s * 0.082, 0.1, 0)

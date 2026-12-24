@@ -1,5 +1,6 @@
 // A person's body, on its bones (figure.ts): what they came in, and over it what they have on (clothes.ts).
 
+import { guardGeometry, isGuard } from './allianceGuardModel'
 import { drawHelmet, drawPlates } from './armourModel'
 import { CLOTHES, type WearPlace, type Worn } from './clothes'
 import { ANKLE_H, Body, drawEyes, FOREARM_L, THIGH_L, UPPER_ARM_L } from './figure'
@@ -33,6 +34,7 @@ function longHair(head: Builder, hair: string, h: number, isCovered: boolean) {
 
 export function personGeometry(id: string, worn: Worn = {}, gender: Gender = genderOf(id)) {
   if (isStaff(id)) return staffGeometry(id)
+  if (isGuard(id)) return guardGeometry(id)
   const h = idHash(id)
   const [hair, ownCloth, ownTrousers] = tonesOf(id)
   const on = (place: WearPlace) => (worn[place] ? CLOTHES[worn[place]] : null)

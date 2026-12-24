@@ -11,12 +11,17 @@ const along = (f: (s: number) => number, until: number, dt = DT) => {
 const leaps = (v: number[]) => Math.max(...v.slice(1).map((x, i) => Math.abs(x - v[i])))
 
 describe('how one who falls sees it', () => {
-  it('slows the world from its own speed, and never stops it', () => {
-    const { v } = along(worldAt, 12)
+  it('slows the world from its own speed, and never stops it; once told of it, they see it as it is now', () => {
+    const { at, v } = along(worldAt, 20)
     expect(v[0]).toBeGreaterThan(0.95)
     expect(leaps(v)).toBeLessThan(0.05)
     expect(Math.min(...v)).toBeGreaterThan(0.2)
-    expect(v.at(-1)).toBeLessThan(0.25)
+    expect(v[Math.round((TOLD_S - 0.1) / DT)]).toBeLessThan(0.25)
+    expect(Math.max(...v)).toBeLessThan(1.7)
+    // (Never ahead of it.)
+    at.forEach((x, i) => expect(x).toBeLessThanOrEqual(i * DT + 1e-9))
+    expect(20 - at.at(-1)!).toBeLessThan(0.01)
+    expect(v.at(-1)).toBeCloseTo(1, 1)
   })
   it('goes by the same time however long the frames are', () => {
     const [a, b] = [new Falling(), new Falling()]
@@ -27,13 +32,14 @@ describe('how one who falls sees it', () => {
   })
   it('brings the camera in, round and aside, and takes the colours, with no jump of speed', () => {
     const f = new Falling()
-    for (const k of ['near', 'round', 'drain', 'aside'] as const) {
+    for (const k of ['near', 'close', 'round', 'drain', 'aside'] as const) {
       const { at, v } = along((s) => ((f.s = s), f[k]), 20)
       expect(at[0]).toBe(0)
-      expect(Math.min(...v)).toBeGreaterThanOrEqual(0)
+      // (Told of it, they see it from a little farther off, with some of its colour.)
+      if (k !== 'close' && k !== 'drain') expect(Math.min(...v)).toBeGreaterThanOrEqual(0)
       expect(leaps(v)).toBeLessThan(0.1)
     }
-    f.s = TOLD_S
+    f.s = TOLD_S - 0.2
     expect(f.near).toBeGreaterThan(0.95)
     expect(f.drain).toBeGreaterThan(0.95)
   })

@@ -13,7 +13,7 @@ import { STATION_LOOK } from './stationModel'
 /** Of a place, some of the clothes there are. */
 const clothesOf = (...places: Clothing['place'][]) => (Object.keys(CLOTHES) as ClothingKind[]).filter((k) => places.includes(CLOTHES[k].place))
 const [TOPS, TROUSERS, SHOES, HATS] = [clothesOf('body'), clothesOf('legs'), clothesOf('feet'), clothesOf('head')]
-/** Whoever gives out what the army has. `head`: as the clerk's (shopParts.ts). */
+/** Whoever gives out what the army has. `head`: as the clerk's (stationModel.ts). */
 export const soldier = (b: Builder, head = b, isShut = false) => {
   for (const x of [-0.08, 0.08]) box(b, 0.14, 0.88, 0.16, OLIVE_DARK, x, 0, 0)
   box(b, 0.36, 0.6, 0.22, OLIVE, 0, 0.8, 0)

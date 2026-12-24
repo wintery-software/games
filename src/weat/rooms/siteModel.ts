@@ -80,7 +80,7 @@ const table: Make = (b, w, d) => {
 }
 const tyre = (b: Builder, x: number, y: number, z: number) => (b.tube('#1f2124', x, y + 0.11, z, 0.33, 0.22), b.tube('#3b3f44', x, y + 0.115, z, 0.17, 0.225))
 
-/** The army's doctor. `head`: as the clerk's (shopParts.ts). */
+/** The army's doctor. `head`: as the clerk's (stationModel.ts). */
 export const doctor = (b: Builder, head = b, isShut = false) => {
   for (const x of [-0.08, 0.08]) b.box(0.14, 0.88, 0.16, OLIVE, x, 0, 0, 0, 0)
   b.box(0.34, 0.6, 0.22, '#eceeea', 0, 0.8, 0, 0, 0)

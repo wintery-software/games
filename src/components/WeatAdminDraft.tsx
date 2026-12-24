@@ -38,8 +38,10 @@ export type Draft = {
   isBusy: boolean
 }
 export type AdminShop = ShopNow & Given
+/** A business that is no shop, but may be given a name (weat/shopNames.ts). */
+export type AdminPlace = { id: string } & Given
 /** `at`: when it was asked (ms). */
-export type Live = { shops: readonly AdminShop[]; online: number; rises: Rises; at: number; reload: () => Promise<void> }
+export type Live = { shops: readonly AdminShop[]; places: readonly AdminPlace[]; online: number; rises: Rises; at: number; reload: () => Promise<void> }
 
 const DraftContext = createContext<Draft | null>(null)
 const LiveContext = createContext<Live | null>(null)
@@ -114,7 +116,7 @@ export function WeatAdminData({ children }: { children: ReactNode }) {
   }, [kept, edits, changes, trouble, isBusy, load])
   const now = useMemo((): Live | null => {
     if (!live || live === 'failed') return null
-    setShopNames(Object.fromEntries(live.shops.map(({ id, zh, other }) => [id, { zh, other }])) as ShopNames)
+    setShopNames(Object.fromEntries([...live.shops, ...live.places].map(({ id, zh, other }) => [id, { zh, other }])) as ShopNames)
     return { ...live, reload: look }
   }, [live, look])
   const hasFailed = kept === 'failed' || live === 'failed'

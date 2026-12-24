@@ -73,6 +73,21 @@ describe('player against player', () => {
     expect(z2.health).toBeLessThan(full)
     expect(b2.health).toBeLessThan(HEALTH_MAX)
   })
+  test('a heap is taken up whole at once, each told by whom; what there is no room for lies on', () => {
+    const w = make()
+    const a = put(w, 'a')
+    a.pack.fill(newStack('bat', 0))
+    const most = GEAR.bandage.stack
+    a.pack[1] = newStack('bandage', 0, most - 2)
+    w.drain()
+    const lay = (kind: GearKind, n?: number) => (w as unknown as { lay: (stack: unknown, x: number, y: number, z: number) => { id: number } }).lay(kind === 'bandage' ? newStack(kind, 0, n) : { kind: 'coins', n: 3 }, X, a.y, Z).id
+    const [coins, few, more] = [lay('coins' as GearKind), lay('bandage', 1), lay('bandage', 3)]
+    const { news, told } = run(w, 2)
+    expect(news.flatMap((n) => (n.t === 'dropGone' && n.by ? [n] : []))).toEqual([coins, few].map((id) => ({ t: 'dropGone', id, by: 'a' })))
+    expect(told.flatMap(({ msg }) => (msg.t === 'got' ? [msg] : []))).toMatchObject([{ kind: 'bandage', n: 1 }])
+    expect(news.filter((n) => n.t === 'drop').at(-1)).toMatchObject({ drop: { id: more, n: 2 } })
+    expect([a.coins, a.pack[1]!.n]).toEqual([3, most])
+  })
   test('a pistol’s shot strikes the first in its way, robot or player', () => {
     const w = make()
     put(w, 'a', 0, 'pistol')
@@ -177,6 +192,22 @@ describe('up again after a fall', () => {
     expect(b.isDown).toBe(false)
     expect(near(b)).toBeLessThan(2)
     expect(b.effects.proof).toBeCloseTo(PROOF_S, 1)
+  })
+  test('what goes on where they fell goes on for them to see it, though no one else is there; not once they are up or gone', () => {
+    const alone = (then: (w: World) => void) => {
+      const w = new World(sandbox, VILLAGE, undefined, seeded(), () => 0, undefined, { isBuildable: false, hasRobots: true })
+      const b = put(w, 'b')
+      fell(w, b)
+      const { id } = w.horde.add('humanoid', X, b.y, Z + 6)!
+      const { news } = run(w, 5)
+      expect(w.horde.all.has(id)).toBe(true)
+      expect(news.some((n) => n.t === 'robotBlow' || n.t === 'robotGone')).toBe(false)
+      then(w)
+      run(w, 0.2)
+      return w.horde.all.has(id)
+    }
+    expect(alone(() => {})).toBe(true)
+    expect(alone((w) => w.leave('b'))).toBe(false)
   })
   test('nothing hurts one for 5 seconds, then all does', () => {
     const { w, b, beside } = risen()

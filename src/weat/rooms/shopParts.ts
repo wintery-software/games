@@ -1,7 +1,6 @@
 // What more than one of the shops still open has in it (shops.ts): goods, small and plain, and what they stand on.
 
 import { type Clothing, CLOTHES } from '../clothes'
-import { drawEyes } from '../figure'
 import { CRATE, crate } from '../gearModel'
 import { CLOTHES_MODELS } from '../groceryModel'
 import { SIMPLE_GUNS } from '../gunModel'
@@ -141,42 +140,6 @@ const cooler: Make = (b, w, d, of) => {
   for (let i = 0; i <= doors; i++) box(b, 0.055, H - 0.22, 0.05, STEEL_DARK, -w / 2 + 0.03 + ((w - 0.06) * i) / doors, 0.22, d * 0.47)
   for (let i = 0; i < doors; i++) box(b, 0.035, 0.5, 0.05, BLACK, -w / 2 + ((i + 0.86) * w) / doors, 0.9, d * 0.5)
 }
-/** One who works there, standing with their back to -z. `head`: what of them is built there, if it is to move by itself (bust.ts). */
-export const clerk = (b: Builder, head = b, isShut = false) => {
-  const [SHIRT, SKIN] = ['#8f3a36', '#c98f68']
-  for (const x of [-0.08, 0.08]) box(b, 0.14, 0.88, 0.16, '#3b4350', x, 0, 0)
-  box(b, 0.36, 0.6, 0.2, SHIRT, 0, 0.8, 0)
-  box(b, 0.28, 0.42, 0.22, BLACK, 0, 0.82, 0.005)
-  for (const s of [-1, 1]) (b.beam([s * 0.22, 1.36, 0], [s * 0.2, 1.06, 0.16], 0.1, SHIRT), box(b, 0.08, 0.08, 0.1, SKIN, s * 0.2, 1.01, 0.2))
-  box(b, 0.11, 0.07, 0.11, SKIN, 0, 1.4, 0)
-  box(head, 0.17, 0.2, 0.18, '#d09a74', 0, 1.46, 0.01)
-  box(head, 0.2, 0.08, 0.2, '#4a3326', 0, 1.63, -0.01)
-  box(head, 0.2, 0.17, 0.05, '#4a3326', 0, 1.48, -0.09)
-  drawEyes(head, isShut, 1.56)
-}
-/** The till: a counter, all of it caged, with a gap to pay and be served through, by whoever is there (`giver`). */
-const till: Make = (b, w, d, _, { giver }) => {
-  if (giver) b.in(0, 0, -d / 2 + 0.2, 0, () => clerk(b))
-  const [front, H] = [d / 2 - 0.08, 2.3]
-  box(b, w, 0.95, d * 0.55, '#56616b', 0, 0, d * 0.2)
-  box(b, w, 0.06, d * 0.62, WOOD, 0, 0.95, d * 0.18)
-  box(b, w * 0.94, 0.5, 0.03, STEEL_DARK, 0, 0.2, d * 0.475)
-  // (The gap in its middle.)
-  const gap = Math.min(0.9, w * 0.4)
-  for (const s of [-1, 1]) bars(b, (w - gap) / 2 - 0.02, H - 1.01, s * (w + gap) / 4, 1.01, front, 0.2)
-  bars(b, gap, H - 1.55, 0, 1.55, front, 0.2)
-  for (const s of [-1, 1]) {
-    box(b, 0.08, H, 0.08, STEEL_DARK, s * (w / 2 - 0.04), 0, front)
-    box(b, 0.08, H, 0.08, STEEL_DARK, s * (w / 2 - 0.04), 0, -d / 2 + 0.06)
-    box(b, 0.05, 0.06, d - 0.12, STEEL_DARK, s * (w / 2 - 0.04), H - 0.06, 0)
-  }
-  b.in(-w * 0.28, 1.01, d * 0.05, 0, () => {
-    box(b, 0.36, 0.13, 0.32, BLACK, 0, 0, 0)
-    b.part('box', '#3c444c', 0, 0.3, 0.04, 0.3, 0.24, 0.04, -0.3)
-    b.part('box', '#7fd6c0', 0, 0.3, 0.066, 0.24, 0.17, 0.02, -0.3, 0, 0, 1, 0)
-  })
-  box(b, 0.3, 0.12, 0.24, '#4c8a4a', w * 0.24, 1.01, d * 0.05)
-}
 /** A window boarded up: planks across it, not all straight, what is outside between them. */
 const boards: Make = (b, w, d) => {
   const z = -d / 2 + 0.08
@@ -228,7 +191,7 @@ const stacked = (b: Builder, w: number, d: number, y: number, up: number, isLoos
 }
 const crates: Make = (b, w, d) => stacked(b, w, d, slats(b, w, d), 3, 0.4)
 const pallet: Make = (b, w, d) => stacked(b, w, d, slats(b, w, d), 1, 0.5)
-const SHARED: Record<string, Make> = { cooler, till, boards, sandbags, barricade, stand, crates, pallet }
+const SHARED: Record<string, Make> = { cooler, boards, sandbags, barricade, stand, crates, pallet }
 
 /** A long gun, lying along x, its muzzle toward +x. */
 export const rifle = (b: Builder, x: number, y: number, z: number, isWooden: boolean) => {
