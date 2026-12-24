@@ -1,5 +1,5 @@
-import { colourOf } from '@/components/colours'
-import { colorOf } from '@/components/mapIcons'
+import { paintSign } from '@/components/mapMarks'
+import { SQUARE_PX } from '@/shared/squares'
 import { rimSquares, RIM_T } from '@/weat/compass'
 import type { LandmarkKind } from '@/weat/landmarks'
 import { arrowSquares, HOME, PIN, PLATE_T, SIGNS, SKULL, ZOMBIE } from '@/weat/mapSigns'
@@ -8,8 +8,6 @@ import { inkOf, LINE, paintSquares } from '@/weat/pixels'
 // Weat's small map, round and in squares as the world's own pictures are: what lies on it, its rim, and the places on that
 // kept for the compass and the weather. What of the land or the room is under it, useWeatMap.ts and weatRoomMap.ts draw.
 
-/** How large a square is on the page (px). */
-export const SQUARE_PX = 2
 /** The land is so much darker, for what lies on it to be seen. */
 const DIM = 0.16
 /** The compass and the weather lie on the rim, at the lower left and the lower right, each so far round (px): what matters is not under them. */
@@ -89,18 +87,11 @@ export class SmallMap {
   sign(kind: LandmarkKind | 'exit', [x, y]: At) {
     if (kind === 'home') return void this.put(HOME, [x, y])
     const { g, squares } = this
-    const rows = SIGNS[kind]
-    const side = rows.length + 2 * PLATE_T
+    const side = SIGNS[kind].length + 2 * PLATE_T
     const [left, top] = [x, y].map((v) => Math.round(squares / 2 + v / SQUARE_PX - side / 2))
     g.save()
     g.setTransform(1, 0, 0, 1, 0, 0)
-    // (Its corners cut by a square.)
-    g.fillStyle = inkOf(LINE)!
-    g.fillRect(left + 1, top, side - 2, side)
-    g.fillRect(left, top + 1, side, side - 2)
-    g.fillStyle = kind === 'exit' ? colourOf('map-exit') : (colorOf(kind) ?? inkOf('h')!)
-    g.fillRect(left + 1, top + 1, side - 2, side - 2)
-    paintSquares(g, rows, left + PLATE_T, top + PLATE_T)
+    paintSign(g, kind, left, top)
     g.restore()
   }
   zombies(all: readonly At[]) {

@@ -20,4 +20,4 @@ export function GearName({ stack, isPlain }: { stack: Pick<Stack, 'kind' | 'q'>;
 }
 
 /** Laid in the place a thing is in (`relative`), under its picture: its quality's colour; of the plainest, nothing. `isOn`: the place is the one chosen, on the accent's ground. */
-export const QualityMark = ({ q, isOn }: { q?: Quality; isOn?: boolean }) => !!q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset max-sm:inset-x-px', QUALITY_CELL[q], isOn && 'bg-transparent')} />
+export const QualityMark = ({ q, isOn }: { q?: Quality; isOn?: boolean }) => !!q && <span className={cn('absolute inset-1 ring-2 ring-inset max-sm:inset-x-px', QUALITY_CELL[q], isOn && 'bg-transparent')} />

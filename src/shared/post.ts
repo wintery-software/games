@@ -38,7 +38,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { FILM_GLSL } from './film'
 import { sceneGlass, type SceneGlass } from './glass3d'
 import { SETTLE_MS, settleGlass, type Region } from './glassSettle'
-import { OFF, devFps } from './devFps'
+import { OFF, devFps, devScene } from './devFps'
 import { DEV_PANEL_ENABLED } from './devTools'
 import { PASSES, gpuTimer, type Time } from './gpuTimer'
 import type { RenderingKey, RenderingValues } from './rendering'
@@ -424,6 +424,11 @@ export class Post {
     // Development only: the frame rate on the page (unless turned off in the dev panel), and passes left out
     // to see what they cost (devFps.ts).
     devFps()
+    if (DEV_PANEL_ENABLED) {
+      // (Counted over all of a picture's passes, not the last one's alone.)
+      gl.info.autoReset = false
+      this.untold = devScene(() => ({ triangles: gl.info.render.triangles, calls: gl.info.render.calls }))
+    }
     if (OFF.has('grain')) this.still = true
     if (OFF.has('shadows')) gl.shadowMap.enabled = false
     for (const k of ['ao', 'aoRadius', 'bloom', 'bloomRadius', 'bloomFrom', 'bloomKnee', 'curve', 'split', 'saturation', 'fringe', 'tint', 'sharpen', 'lift', 'noise'] as const) this.tune(k)
@@ -496,6 +501,9 @@ export class Post {
     this.stale = true
   }
 
+  /** Development only: takes back what the picture tells the readout (see devFps.ts). */
+  private untold = () => {}
+
   /** Development only: the GPU's time over each pass (see gpuTimer.ts). */
   private time: Time | null = null
 
@@ -549,6 +557,7 @@ export class Post {
   }
 
   render() {
+    if (DEV_PANEL_ENABLED) this.gl.info.reset()
     if (this.time) this.time('frame', () => this.draw())
     else this.draw()
   }
@@ -666,6 +675,7 @@ export class Post {
       if (this.bloom.enabled) this.bloom.render(this.gl, this.composer.writeBuffer, this.composer.readBuffer, 0, false)
       this.send()
     }
+    if (DEV_PANEL_ENABLED) this.gl.info.reset()
     if (this.time) this.time('frame', draw)
     else draw()
   }
@@ -1058,6 +1068,7 @@ export class Post {
   }
 
   dispose() {
+    this.untold()
     this.glass?.release()
     clearTimeout(this.settling)
     this.kept?.dispose()

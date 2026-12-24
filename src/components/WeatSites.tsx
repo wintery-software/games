@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Search01Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { Icon } from '@/components/Icon'
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
+import { Disc } from '@/components/Disc'
 import { GlassButton, GlassCard, GlassDialogContent } from '@/components/kit'
 import { Coins } from '@/components/WeatCoins'
 import { Picture, UseRing } from '@/components/WeatPack'
@@ -14,7 +15,7 @@ import { t } from '@/i18n'
 import { billsOf, type Treatment } from '@/weat/medical'
 import { effectName } from '@/weat/say'
 import type { SearchShown } from '@/weat/siteActs'
-import { CONTROL, GROUND, PANEL_SMALL, WHOLE } from '@/weat/style'
+import { GROUND, PANEL_SMALL, WHOLE } from '@/weat/style'
 
 // What is done in the places left behind (weat/siteActs.ts), on the screen: a box searched, at the box, while the world
 // goes on; and the doctor's bill at the aid station.
@@ -25,9 +26,10 @@ const TOLD_MS = 4000
 
 /** What is done at a thing for so long (`s`), since then (`from`, ms): a ring that goes round, on the thing itself. */
 export const TakesTime = ({ name, icon, s, from }: { name: string; icon: typeof Search01Icon; s: number; from: number }) => (
-  <div role="progressbar" aria-label={name} className={cn(GROUND, 'absolute grid size-12 -translate-1/2 place-items-center rounded-full')}>
-    <HugeiconsIcon icon={icon} className="size-5" />
-    <UseRing using={{ s, from }} className="!size-12 [&>:first-child]:stroke-foreground/15 [&>:last-child]:stroke-highlight" />
+  <div role="progressbar" aria-label={name} className="absolute grid size-12 -translate-1/2 place-items-center">
+    <Disc d={48} />
+    <Icon icon={icon} className="relative" />
+    <UseRing using={{ s, from }} className="[&_circle:first-child]:stroke-foreground/15 [&_circle:last-child]:stroke-highlight" />
   </div>
 )
 
@@ -61,7 +63,7 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
   if (now.is === 'begun') return <Searching key={begun.current} s={now.s} onDone={() => ask({ isDone: true })} />
   return (
     <GlassCard
-      className={cn(CONTROL, GROUND, 'absolute left-[max(48px,calc(var(--name,0px)+12px))] flex w-max max-w-56 -translate-y-1/2 flex-col gap-1 !p-3 text-[15px] leading-5 transition-[opacity,visibility] duration-500 ease-out', told === now && 'invisible opacity-0')}
+      className={cn(GROUND, 'absolute left-[max(48px,calc(var(--name,0px)+12px))] flex w-max max-w-56 -translate-y-1/2 flex-col gap-1 !p-3 text-[15px] leading-5 transition-[opacity,visibility] duration-500 ease-out', told === now && 'invisible opacity-0')}
       aria-live="polite"
     >
       {now.is === 'stopped' && <span className="text-destructive">{t('weat.site.broken')}</span>}

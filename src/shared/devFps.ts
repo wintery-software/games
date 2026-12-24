@@ -1,7 +1,8 @@
 // Development only: the page's frame rate at its top, as a game's overlay shows it, so that it can be read
 // on a real phone: once a second, that second's frames a second, and over the last ten seconds the
 // average, the slowest and fastest quarter second, and the 1% low (the rate over the slowest hundredth of the
-// frames: what a stutter shows in). Wherever the dev panel is (DEV_PANEL_ENABLED), shown
+// frames: what a stutter shows in); beside them what the picture takes: the mean and the longest frame of that second,
+// and the triangles and the draw calls of the scene's last picture (devScene). Wherever the dev panel is (DEV_PANEL_ENABLED), shown
 // unless turned off in the panel (kept on the device; the panel starts it with the page). With `?off=ao,bloom,shadows,msaa,grain,relight` the
 // camera's passes named are left out (see post.ts), to see what each costs there. Never on the site.
 
@@ -28,6 +29,50 @@ export function fpsShown() {
   return DEV_PANEL_ENABLED && typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) !== 'off'
 }
 
+/** What a scene's last picture took: its triangles and draw calls, and what else it counts, by its label. */
+export type SceneLoad = { triangles: number; calls: number } & Record<string, number>
+
+let sceneLoad: (() => SceneLoad) | null = null
+
+/**
+ * The scene on the page says what its last picture took, asked once each SHOW_INTERVAL_MS while the readout is shown; what it returns
+ * takes that back, as the scene ends.
+ */
+export function devScene(load: () => SceneLoad) {
+  if (!DEV_PANEL_ENABLED) return () => {}
+  sceneLoad = load
+  return () => {
+    if (sceneLoad === load) sceneLoad = null
+  }
+}
+
+/** A count in three figures or so: 940, 12.3K, 340K, 1.25M. */
+export function shortCount(n: number) {
+  if (n < 1000) return `${Math.round(n)}`
+  const [v, unit] = n < 999_500 ? [n / 1000, 'K'] : [n / 1e6, 'M']
+  return `${v.toFixed(v < 9.995 ? 2 : v < 99.95 ? 1 : 0)}${unit}`
+}
+
+/** A figure after its label. */
+type Figure = [label: string, figure: string]
+
+/** Figures that stay on one line: their labels muted. */
+function groupOf(figures: Figure[]) {
+  const group = document.createElement('div')
+  group.className = 'flex gap-x-2.5 max-sm:portrait:flex-col'
+  group.append(
+    ...figures.map(([label, figure]) => {
+      const part = document.createElement('span')
+      const name = document.createElement('span')
+      name.textContent = `${label} `
+      name.className = 'text-muted-foreground'
+      part.append(name, figure)
+      return part
+    }),
+  )
+  return group
+}
+
 let box: HTMLDivElement | null = null
 let raf = 0
 
@@ -44,10 +89,11 @@ export function devFps(on = fpsShown()) {
   if (box) return
   const el = (box = document.createElement('div'))
   // (On a phone held upright a line of it is as wide as the screen, over the buttons at its corners: a column there, at the left, clear of the bar.
-  // Under an open dialog there are none to press, and the column would lie on the dialog: a line again, over it; but for one that is all of the screen.
-  // A game with things of its own in either place sets it elsewhere, by the two variables on the page's root.)
+  // Over the screens, under every dialog, window, menu and tip (z-31 and up): those are read and pressed.
+  // A game with things of its own in either place sets it elsewhere, by the variables on the page's root: a narrower line breaks between
+  // its groups. On a phone, nor over the chat as one writes in it.)
   el.className =
-    'pointer-events-none fixed top-[var(--dev-fps-line-top,calc(env(safe-area-inset-top)+4px))] left-1/2 z-[99999] flex -translate-x-1/2 gap-x-2.5 rounded-[8px] bg-popover px-2 py-1 text-[13px] leading-4 font-medium whitespace-pre text-popover-foreground tabular-nums ring-1 ring-foreground/10 landscape-phone:in-[body:has([data-slot=tooltip-content])]:invisible max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:top-[var(--dev-fps-column-top,calc(var(--bar)+60px))] max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:left-[max(4vw,20px,env(safe-area-inset-left))] max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:translate-x-0 max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:flex-col'
+    'pointer-events-none fixed top-[var(--dev-fps-line-top,calc(env(safe-area-inset-top)+4px))] left-[var(--dev-fps-line-left,50%)] z-30 flex w-max max-w-[var(--dev-fps-line-width,calc(100vw-16px))] translate-x-[var(--dev-fps-line-shift,-50%)] flex-wrap gap-x-2.5 rounded-[8px] bg-popover px-2 py-1 text-[13px] leading-4 font-medium whitespace-pre text-popover-foreground tabular-nums ring-1 ring-foreground/10 max-sm:portrait:top-[var(--dev-fps-column-top,calc(var(--bar)+60px))] max-sm:portrait:left-[max(4vw,20px,env(safe-area-inset-left))] max-sm:portrait:translate-x-0 max-sm:portrait:flex-col max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
   document.body.appendChild(el)
   // Each frame's time and the gap before it, over the last LOOKBACK_WINDOW_MS (a ring, never more than MAX_FRAMES of
   // them), and each second's frame rate over that time.
@@ -59,7 +105,7 @@ export function devFps(on = fpsShown()) {
   let last = 0
   // When the frames counted began (the bar came up, or the page came back into sight).
   let since = 0
-  let second = { at: 0, frames: 0 }
+  let second = { at: 0, frames: 0, longest: 0 }
   let sample = { at: 0, frames: 0 }
   const tick = (now: number) => {
     // A page that was out of sight starts again: its frames stopped, and that is no slowness.
@@ -67,7 +113,7 @@ export function devFps(on = fpsShown()) {
       count = 0
       since = 0
       samples = []
-      second = { at: 0, frames: 0 }
+      second = { at: 0, frames: 0, longest: 0 }
       sample = { at: 0, frames: 0 }
     } else if (last) {
       at[head] = now
@@ -75,6 +121,7 @@ export function devFps(on = fpsShown()) {
       head = (head + 1) % MAX_FRAMES
       count = Math.min(count + 1, MAX_FRAMES)
       second.frames++
+      second.longest = Math.max(second.longest, now - last)
       sample.frames++
     }
     last = now
@@ -95,7 +142,8 @@ export function devFps(on = fpsShown()) {
     }
     if (now - second.at >= SHOW_INTERVAL_MS) {
       const fps = (second.frames * 1000) / (now - second.at)
-      second = { at: now, frames: 0 }
+      const ms = [(now - second.at) / Math.max(1, second.frames), second.longest]
+      second = { at: now, frames: 0, longest: 0 }
       const gaps: number[] = []
       for (let k = 1; k <= count; k++) {
         const i = (head - k + MAX_FRAMES) % MAX_FRAMES
@@ -110,27 +158,29 @@ export function devFps(on = fpsShown()) {
       const avg = (gaps.length * 1000) / total
       const min = samples.length ? Math.min(...samples) : fps
       const max = samples.length ? Math.max(...samples) : fps
-      // Each figure after its label: the figures white, the labels muted.
       // Warming up, or not a whole SHOW_INTERVAL_MS counted since (too few frames to say): only this second's.
       const counted = (v: number) => (gaps.length && now - since >= WARMUP_MS + SHOW_INTERVAL_MS ? `${r(v)}` : '–')
-      const parts: [string, string][] = [
-        ['fps ', `${r(fps)}`],
-        ['avg ', counted(avg)],
-        ['min ', counted(min)],
-        ['max ', counted(max)],
-        ['1% low ', counted(low)],
+      const load = sceneLoad?.()
+      const drawn: Figure[] = []
+      if (load) {
+        const { triangles, calls, ...others } = load
+        drawn.push(['tris', shortCount(triangles)], ['calls', `${calls}`], ...Object.entries(others).map(([name, n]): Figure => [name, `${n}`]))
+      }
+      if (OFF.size) drawn.push(['off', [...OFF].join(',')])
+      const groups: Figure[][] = [
+        [
+          ['fps', `${r(fps)}`],
+          ['avg', counted(avg)],
+          ['min', counted(min)],
+          ['max', counted(max)],
+        ],
+        [
+          ['1% low', counted(low)],
+          ['ms', ms.map((v) => v.toFixed(1)).join(' / ')],
+        ],
+        drawn,
       ]
-      if (OFF.size) parts.push(['off ', [...OFF].join(',')])
-      el.replaceChildren(
-        ...parts.map(([words, figure]) => {
-          const part = document.createElement('span')
-          const w = document.createElement('span')
-          w.textContent = words
-          w.className = 'text-muted-foreground'
-          part.append(w, figure)
-          return part
-        }),
-      )
+      el.replaceChildren(...groups.filter((g) => g.length).map(groupOf))
     }
     raf = requestAnimationFrame(tick)
   }

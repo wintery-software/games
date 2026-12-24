@@ -1,27 +1,18 @@
 import { useEffect, useRef } from 'react'
-import { ArrowTurnDownIcon, ArrowUp02Icon, ArrowUpLeft01Icon, ArrowUpRight01Icon, CornerUpLeftIcon, CornerUpRightIcon, Loading03Icon, Location01Icon, WalkingIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { Loading03Icon, Location01Icon, WalkingIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
+import { Icon, Squares } from '@/components/Icon'
 import { t } from '@/i18n'
 import type { Leading } from '@/weat/navigation'
 import type { Play } from '@/weat/play'
 import type { Turn } from '@/weat/roads'
-import { CONTROL, FIGURE, GROUND, NAME, NOTE, VALUE, WHOLE } from '@/weat/style'
+import { TURN_SIGNS, TURN_SIGNS_SMALL } from '@/weat/turnSigns'
+import { FIGURE, GROUND, NAME, NOTE, VALUE, WHOLE } from '@/weat/style'
 
 // How a driver in Weat is led to the place they have marked (weat/navigation.ts): what to do next, in how far and into
 // which street; or that the way is being worked out, or ends there.
 
-const ICONS: Record<Turn, typeof ArrowUp02Icon> = {
-  left: CornerUpLeftIcon,
-  right: CornerUpRightIcon,
-  keepLeft: ArrowUpLeft01Icon,
-  keepRight: ArrowUpRight01Icon,
-  back: ArrowTurnDownIcon,
-  straight: ArrowUp02Icon,
-  arrive: Location01Icon,
-  walk: WalkingIcon,
-}
 const turnName = (turn: Turn) => t(`weat.way.turn.${turn}`)
 /** Told to so many metres, from so far off on. */
 const STEPS = [
@@ -51,12 +42,12 @@ export function Navigator({ play, leads, className }: { play: Play; leads: Leadi
     return () => cancelAnimationFrame(raf)
   }, [play, isGoing])
   if (!leads) return null
-  const plate = cn(CONTROL, GROUND, 'pointer-events-none flex w-fit items-center gap-3 py-2 pr-4 pl-3', className)
+  const plate = cn(GROUND, 'pointer-events-none flex w-fit items-center gap-3 py-2 pr-4 pl-3', className)
   if (!isGoing) {
     const isPlanning = leads.is === 'planning'
     return (
       <div role="status" className={cn(plate, NAME)}>
-        <HugeiconsIcon icon={isPlanning ? Loading03Icon : leads.is === 'walk' ? WalkingIcon : Location01Icon} className={cn('size-7 shrink-0 text-highlight', isPlanning && 'animate-spin')} />
+        <Icon icon={isPlanning ? Loading03Icon : leads.is === 'walk' ? WalkingIcon : Location01Icon} className={cn('text-highlight', isPlanning && 'animate-spin [animation-timing-function:steps(8)]')} />
         {t(`weat.way.${isPlanning ? 'planning' : leads.is === 'none' ? 'none' : leads.is === 'walk' ? 'walk' : 'there'}`)}
       </div>
     )
@@ -64,22 +55,17 @@ export function Navigator({ play, leads, className }: { play: Play; leads: Leadi
   const { turn, name, then } = leads
   return (
     <div role="status" aria-label={t('weat.way.title')} className={plate}>
-      <Sign turn={turn} className="size-9 text-highlight" />
+      <Squares rows={TURN_SIGNS[turn]} className="text-highlight" aria-label={turnName(turn)} />
       <div className="flex min-w-0 flex-col">
         <span ref={far} className={FIGURE} />
         <span className={cn(NAME, WHOLE, 'leading-5')}>{name ?? turnName(turn)}</span>
         {then && (
           <span className={cn(NOTE, 'mt-1 flex items-center gap-1')}>
             {t('weat.way.then')}
-            <Sign turn={then} className={cn(VALUE, 'size-4')} />
+            <Squares rows={TURN_SIGNS_SMALL[then]} className={VALUE} aria-label={turnName(then)} />
           </span>
         )}
       </div>
     </div>
   )
-}
-
-/** (Back is to the left, across the other side of the street.) */
-function Sign({ turn, className }: { turn: Turn; className?: string }) {
-  return <HugeiconsIcon icon={ICONS[turn]} aria-label={turnName(turn)} className={cn('shrink-0', turn === 'back' && '-scale-x-100', className)} />
 }
