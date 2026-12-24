@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { go, screenOf } from '@/components/nav'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { WeatAdminEconomy } from '@/components/WeatAdminEconomy'
@@ -9,6 +10,7 @@ import { WeatAdminGuns } from '@/components/WeatAdminGuns'
 import { WeatAdminLuck } from '@/components/WeatAdminLuck'
 import { Section } from '@/components/WeatAdminSection'
 import { WeatAdminTips } from '@/components/WeatAdminTips'
+import { useTranslation } from '@/components/WeatAdminTranslation'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { GunEdits } from '@/weat/gunEdits'
 import type { EditedTips } from '@/weat/tips'
@@ -32,6 +34,8 @@ const tabNow = () => TABS.find((t) => `#${t}` === location.hash) ?? 'tips'
 export default function WeatAdmin() {
   const { user } = useAccount()
   const [tab, setTab] = useState<(typeof TABS)[number]>('tips')
+  const translating = useTranslation(DEV_PANEL_ENABLED && !!user)
+  const waiting = translating.now?.waiting.length ?? 0
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) go('/')
     setTab(tabNow())
@@ -60,6 +64,7 @@ export default function WeatAdmin() {
               <TabsList>
                 <TabsTrigger value="tips" className="px-3">
                   提示文案
+                  {waiting > 0 && <Badge aria-label={`待翻译 ${waiting} 条`}>{waiting}</Badge>}
                 </TabsTrigger>
                 <TabsTrigger value="guns" className="px-3">
                   枪械
@@ -77,7 +82,7 @@ export default function WeatAdmin() {
             </div>
             {/* (Kept as the other is looked at: what is typed there and not kept yet stays.) */}
             <TabsContent value="tips" keepMounted>
-              <Section<EditedTips> what="tips">{(kept, onStale) => <WeatAdminTips {...{ kept, onStale }} />}</Section>
+              <Section<EditedTips> what="tips">{(kept, onStale) => <WeatAdminTips {...{ kept, onStale, translating }} />}</Section>
             </TabsContent>
             <TabsContent value="guns" keepMounted>
               <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale }} isOpen={tab === 'guns'} />}</Section>
