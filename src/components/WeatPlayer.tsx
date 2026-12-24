@@ -13,15 +13,15 @@ import { ATTRIBUTE_KINDS, ATTRIBUTES, type AttributeKind, freePoints, type Gains
 import { HEALTH_MAX } from '@/weat/day'
 import { isLame } from '@/weat/effectKinds'
 import { GearName } from '@/components/WeatGearName'
-import { FISTS, gunAt, LIGHT_KG, swingCost, weaponAt } from '@/weat/gear'
-import { mostOf, STRAY_RUN, STRAY_WALK } from '@/weat/guns'
+import { FISTS, gunAt, LOAD, swingCost, weaponAt } from '@/weat/gear'
+import { mostOf, SHOT } from '@/weat/guns'
 import type { Mate, Own, Sheet } from '@/weat/net'
 import type { Play } from '@/weat/play'
-import { REST_GAIN, RUN_COST, type Stamina, WALK_COST } from '@/weat/stamina'
+import { STAMINA, type Stamina } from '@/weat/stamina'
 import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, stepEffort, straying, swinging } from '@/weat/stats'
 import { attributeName } from '@/weat/say'
 import { BAR, BETTER, BODY, NAME, NOTE, PANEL, VALUE, WORDS, WORSE } from '@/weat/style'
-import { RUN_K, WALK_V } from '@/weat/walk'
+import { WALK } from '@/weat/walk'
 
 // The player themselves, or one of their team, on the screen: the figure in what it wears, and every number that goes for them now, each with
 // what it is made of in its tip (weat/stats.ts).
@@ -104,17 +104,17 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
         </div>
         <Rows>
           <Row name={t('weat.fact.health')} value={`${of.health} / ${health.value}`} facts={[...(health.parts.length ? [[t('weat.fact.base'), `${HEALTH_MAX}`] as const] : []), ...health.parts.map(([name, by]) => [textOf([name]), `+${by}`] as const), ...healthFacts(of.effects)]} />
-          {stamina && <Row name={t('weat.fact.stamina')} value={<StaminaText left={stamina.left} most={stamina.most} />} facts={[[t('weat.fact.walking'), perSecond(-WALK_COST * step.value)], [t('weat.fact.sprinting'), perSecond(-RUN_COST * step.value)], ...shares(step.parts)]} />}
-          <Row name={t('weat.fact.load')} value={<Load own={of} />} facts={[[t('weat.fact.base'), `${LIGHT_KG} kg`], ...load.parts.map(([name, kg]) => [textOf([name]), `+${kg} kg`] as const)]} />
+          {stamina && <Row name={t('weat.fact.stamina')} value={<StaminaText left={stamina.left} most={stamina.most} />} facts={[[t('weat.fact.walking'), perSecond(-STAMINA.walk * step.value)], [t('weat.fact.sprinting'), perSecond(-STAMINA.run * step.value)], ...shares(step.parts)]} />}
+          <Row name={t('weat.fact.load')} value={<Load own={of} />} facts={[[t('weat.fact.base'), `${LOAD.lightKg} kg`], ...load.parts.map(([name, kg]) => [textOf([name]), `+${kg} kg`] as const)]} />
           <Row
             name={t('weat.fact.pace')}
             value={percentText(speed.value)}
             tone={speed.value > SLOW && speed.value < 1 ? '' : toneOf(speed.value)}
-            facts={[[t('weat.fact.walking'), `${(WALK_V * speed.value).toFixed(1)} m/s`], isLame(of.effects) ? [t('weat.fact.sprinting'), '0 m/s', 'text-destructive'] : [t('weat.fact.sprinting'), `${(WALK_V * RUN_K * speed.value).toFixed(1)} m/s`], ...shares(speed.parts)]}
+            facts={[[t('weat.fact.walking'), `${(WALK.v * speed.value).toFixed(1)} m/s`], isLame(of.effects) ? [t('weat.fact.sprinting'), '0 m/s', 'text-destructive'] : [t('weat.fact.sprinting'), `${(WALK.v * WALK.runTimes * speed.value).toFixed(1)} m/s`], ...shares(speed.parts)]}
           />
           <Row name={t('weat.fact.guard')} value={percentText(kept.value)} facts={shares(kept.parts)} />
           <Row name={t('weat.fact.cover')} value={percentText(covered.value)} facts={shares(covered.parts)} />
-          {resting && <Row name={t('weat.fact.rest')} value={percentText(resting.value)} tone={toneOf(resting.value)} facts={[[t('weat.fact.still'), perSecond(REST_GAIN * resting.value)], ...shares(resting.parts)]} />}
+          {resting && <Row name={t('weat.fact.rest')} value={percentText(resting.value)} tone={toneOf(resting.value)} facts={[[t('weat.fact.still'), perSecond(STAMINA.rest * resting.value)], ...shares(resting.parts)]} />}
         </Rows>
         <InHand of={of} isTired={!!stamina?.isTired} pictureOf={pictureOf} />
       </div>
@@ -227,7 +227,7 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
           <Row name={t('weat.fact.fireRate')} value={rateText(gun.everyS)} />
           <Row name={t('weat.fact.range')} value={`${gun.range} m`} />
           <Row name={t('weat.fact.rangeMost')} value={`${mostOf(gun)} m`} />
-          <Row name={t('weat.fact.spread')} value={`${+spread.toFixed(2)}°`} facts={[[t('weat.fact.walking'), `${+(spread * STRAY_WALK).toFixed(2)}°`], [t('weat.fact.sprinting'), `${+(spread * STRAY_RUN).toFixed(2)}°`], ...shares(wide.parts)]} />
+          <Row name={t('weat.fact.spread')} value={`${+spread.toFixed(2)}°`} facts={[[t('weat.fact.walking'), `${+(spread * SHOT.strayWalk).toFixed(2)}°`], [t('weat.fact.sprinting'), `${+(spread * SHOT.strayRun).toFixed(2)}°`], ...shares(wide.parts)]} />
           <Row name={t('weat.fact.reloadTime')} value={t('weat.unit.seconds', { n: +(gun.reloadS * slow.value).toFixed(1) })} facts={shares(slow.parts)} />
         </Rows>
       ) : (

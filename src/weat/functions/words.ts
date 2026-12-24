@@ -1,0 +1,20 @@
+// The game's own words, in the Chinese the admin page is in: the server, which writes them in the log, has no player whose
+// language they would be in.
+
+import names from '../../i18n/zh-CN/weat/names'
+import { WEAPON_KINDS, type GearKind } from '../gear'
+import type { EffectKind } from '../effectKinds'
+import { QUALITIES } from '../quality'
+import { ROBOT_KINDS, type RobotKind } from '../robots'
+import type { Input } from './kinds'
+
+export const gearWord = (kind: GearKind) => names.gear[kind]
+export const effectWord = (kind: EffectKind) => names.effect[kind]
+export const robotWord = (kind: RobotKind) => names.robot[kind]
+export const QUALITY_WORDS: readonly string[] = QUALITIES.map((q) => names.quality[q])
+
+const pick = (key: string, name: string, words: readonly string[], first = 0): Input => ({ key, name, first, options: words.map((word, value) => ({ value, name: word })) })
+export const pickOf = pick
+/** What is tried with: which of the game's own things. */
+export const ROBOT_INPUT = pick('robot', '智械', ROBOT_KINDS.map(robotWord))
+export const WEAPON_INPUT = pick('weapon', '武器', WEAPON_KINDS.map(gearWord), WEAPON_KINDS.indexOf('bat'))
