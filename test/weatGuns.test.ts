@@ -85,6 +85,15 @@ describe('a gun', () => {
     expect(fired('ar15', 20, 1500)).toBeLessThanOrEqual(1 + Math.ceil(1.65 / (0.25 * 0.85)))
     expect(fired('huntingRifle', 20, 3000)).toBe(3)
   })
+  test('that is filled by a clip flings it out, empty, with its last round, and no other gun does', () => {
+    const last = (kind: GunKind, rounds: number) => {
+      const { w, run, news } = make(kind, rounds)
+      for (let i = 0; i < rounds; i++) w.hear('a', { t: 'shoot', facing: 0 }), run(GUNS[kind].everyS + 0.1)
+      return news.flatMap((n) => (n.t === 'shoots' ? [!!n.isClipOut] : []))
+    }
+    expect(last('garand', 3)).toEqual([false, false, true])
+    for (const kind of ['sks', 'mosin', 'm1911'] as const) expect(last(kind, 2), kind).toEqual([false, false])
+  })
   test('strikes whoever is that way, a round at a time, and no sooner than it can', () => {
     const { w, p, zombie, run, shots } = make('huntingRifle')
     const [ahead, behind] = [zombie(X, Z + 5), zombie(X, Z - 5)]
