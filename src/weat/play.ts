@@ -207,6 +207,7 @@ const ROW_UP_K = 14
 const STAFF_WORDS = { putAway: '请立即收起枪械', thanks: '谢谢配合', getOut: '请立即离开' } as const
 /** The pointer so far off a paper is still meant for it (m); and what is kept beside the paper of one's own lane is pinned to (`pin`). */
 const PAPER_SLACK = 0.12
+const NO_EDGES: Clear = { left: 0, top: 0, right: 0, bottom: 0 }
 export const PAPER_PIN = 'paper'
 /** How long one faces the way it went, at the least and the most (ms); and how near the pointer a zombie is meant (px). */
 const FACE_MS = 320
@@ -1521,8 +1522,10 @@ export class Play {
     const parts = [...e.children].map((c) => c.getBoundingClientRect())
     const reach = (k: 'left' | 'top' | 'right' | 'bottom', from: number) => Math.max(0, ...parts.map((p) => (k === 'left' || k === 'top' ? from - p[k] : p[k] - from)))
     const keep = (v: number, low: number, high: number, size: number) => Math.max(low + PIN_IN_PX, Math.min(size - high - PIN_IN_PX, v))
-    const x = keep(at.x, reach('left', pin.x), reach('right', pin.x), clientWidth)
-    const y = keep(at.y, reach('top', pin.y), reach('bottom', pin.y), clientHeight)
+    // (A paper may be far off, where the small map is: the card stays clear of that.)
+    const { left, top, right, bottom } = pin.thing === PAPER_PIN ? this.clear : NO_EDGES
+    const x = keep(at.x, left + reach('left', pin.x), right + reach('right', pin.x), clientWidth)
+    const y = keep(at.y, top + reach('top', pin.y), bottom + reach('bottom', pin.y), clientHeight)
     Object.assign(pin, { x, y })
     e.style.transform = `translate(${x}px, ${y}px)`
   }
