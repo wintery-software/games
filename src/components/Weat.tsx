@@ -1,6 +1,6 @@
 import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, DashboardSquare01Icon, FavouriteIcon, FlashIcon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, DashboardSquare01Icon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -70,6 +70,7 @@ import { gunAt } from '@/weat/gear'
 import { SURGERY_S } from '@/weat/medical'
 import { namePartsOf } from '@/weat/say'
 import { healthMost } from '@/weat/stats'
+import { STATUS_ICONS } from '@/weat/statusIcons'
 import { levelOf } from '@/weat/attributes'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
@@ -190,7 +191,7 @@ function Game() {
   const words = useRef<HTMLDivElement>(null)
   const red = useRef<HTMLDivElement>(null)
   const dark = useRef<HTMLDivElement>(null)
-  const heart = useRef<HTMLSpanElement>(null)
+  const heart = useRef<HTMLImageElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
@@ -600,11 +601,11 @@ function Game() {
   /** Health and stamina: each on its own plate, or, `isBare`, both on one. */
   const vitals = (isBare = false) => (
     <>
-      <Meter label={t('weat.fact.health')} icon={FavouriteIcon} iconRef={heart} className="text-destructive" share={shown.own.health / healthMost(shown.own).value} details={healthDetails} isBare={isBare}>
+      <Meter label={t('weat.fact.health')} icon={STATUS_ICONS.health} iconRef={heart} share={shown.own.health / healthMost(shown.own).value} details={healthDetails} isBare={isBare}>
         <div className={cn(FILL, 'bg-health-lost transition-[width] delay-300 duration-500 ease-out')} />
         <div className={cn(FILL, 'bg-danger transition-[width] duration-150 ease-out')} />
       </Meter>
-      <Meter label={t('weat.fact.stamina')} icon={FlashIcon} barRef={stamina} className="text-stamina-icon" details={<StaminaDetails now={staminaNow} />} isBare={isBare}>
+      <Meter label={t('weat.fact.stamina')} icon={STATUS_ICONS.stamina} barRef={stamina} details={<StaminaDetails now={staminaNow} />} isBare={isBare}>
         <div className={cn(FILL, 'bg-stamina group-data-tired:bg-stamina/45')} />
         <div className={WORN} />
       </Meter>
@@ -613,10 +614,10 @@ function Game() {
   const carMeters = (className?: string) =>
     shown.drives && (
       <div className={cn('flex gap-1.5', className)}>
-        <Meter label={t('weat.hud.meters.car')} title={t('weat.hud.meters.car')} share={shown.drives.health} details={<Details name={t('weat.hud.meters.car')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.health)]]} />}>
+        <Meter label={t('weat.hud.meters.car')} icon={STATUS_ICONS.car} share={shown.drives.health} details={<Details name={t('weat.hud.meters.car')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.health)]]} />}>
           <div className={cn(FILL, 'bg-vehicle transition-[width] duration-150 ease-out')} />
         </Meter>
-        <Meter label={t('weat.hud.meters.fuel')} title={t('weat.hud.meters.fuel')} share={shown.drives.fuel} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
+        <Meter label={t('weat.hud.meters.fuel')} icon={STATUS_ICONS.fuel} share={shown.drives.fuel} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
           <div className={cn(FILL, 'bg-fuel transition-[width] duration-500 ease-out')} />
         </Meter>
       </div>
@@ -811,7 +812,7 @@ function Game() {
             <div className={cn('flex h-12 flex-col justify-center gap-1 px-2.5', CONTROL, GROUND)}>
               <div className="flex items-center gap-2">
                 {!RULES.isBuildable && <Level xp={shown.own.xp} className={FIGURE} />}
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">{vitals(true)}</div>
+                <div className="flex min-w-0 flex-1 flex-col">{vitals(true)}</div>
               </div>
               {!RULES.isBuildable && <Experience xp={shown.own.xp} isBare />}
             </div>
@@ -975,17 +976,14 @@ const FILL = 'absolute inset-y-0 left-0 w-(--left)'
 const WORN =
   'absolute inset-y-0 right-0 w-(--worn,0%) bg-secondary bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--stamina)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
-/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon` or `title`: what tells which it is. One that changes with every picture is written to by `barRef`. `details`: its tip. `isBare`: on a panel that has the ground and the tip for it. */
-function Meter({ label, title, icon, iconRef, barRef, barClassName, className, share = 1, details, isBare, children }: { label: string; title?: ReactNode; icon?: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; barClassName?: string; className?: string; share?: number; details: ReactNode; isBare?: boolean; children: ReactNode }) {
+/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon`: the picture that tells which it is (weat/statusIcons.ts). One that changes with every picture is written to by `barRef`. `details`: its tip. `isBare`: on a panel that has the ground and the tip for it. */
+function Meter({ label, icon, iconRef, barRef, barClassName, share = 1, details, isBare, children }: { label: string; icon?: string; iconRef?: Ref<HTMLImageElement>; barRef?: Ref<HTMLDivElement>; barClassName?: string; share?: number; details: ReactNode; isBare?: boolean; children: ReactNode }) {
   const percent = Math.max(0, Math.min(1, share)) * 100
   const meter = (
     // (Taller to a finger than it looks.)
-    <div className={cn('relative flex items-center gap-1.5', !isBare && ['flex-1 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND], className)}>
-      {(icon || title) && (
-        <span ref={iconRef} className="text-[13px] leading-[14px] font-medium whitespace-nowrap tabular-nums">
-          {icon ? <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" /> : title}
-        </span>
-      )}
+    <div className={cn('relative flex items-center gap-1.5', !isBare && ['flex-1 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND])}>
+      {/* (A px of the picture to a px of the screen; the plate no higher for it than the number beside it.) */}
+      {icon && <img ref={iconRef} src={icon} alt="" draggable={false} className={cn('pointer-events-none size-4 [image-rendering:pixelated]', !isBare && '-my-px')} />}
       <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className={cn(BAR, 'group relative h-2 flex-1', barClassName)} style={{ '--left': `${percent}%` } as CSSProperties}>
         {children}
       </div>
