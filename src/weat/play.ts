@@ -3767,7 +3767,7 @@ export class Play {
     const p = isMe ? this.me : this.players.get(id)
     if (!p) return
     const [x, z] = [Math.sin(facing), Math.cos(facing)]
-    if (isHit) return this.stage.effects.thud(p.x + x, this.grid.floorUnder(p.x, p.z, p.y + 0.1), p.z + z, LEAP_DUST), void (isMe && this.stage.jolt(LEAP_JOLT))
+    if (isHit) return this.effects.thud(p.x + x, this.grid.floorUnder(p.x, p.z, p.y + 0.1), p.z + z, LEAP_DUST), void (isMe && this.stage.jolt(LEAP_JOLT))
     p.model?.userData.motion.strike(x, z, STUMBLE)
     if (isMe) this.staggersUntil = performance.now() + LEAP_STAGGER_S * 1000
   }
