@@ -10,8 +10,8 @@ import { food, GROCERIES, TO_COOK } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
 import { graded, QUALITIES, type Quality } from './quality'
 
-/** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a zombie bleeding, or standing; `moreXp`, so much more experience a kill with it brings; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
-export type Weapon = { is: 'weapon'; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; critical?: number; moreXp?: number; rending?: number; stunning?: number; easy?: number }
+/** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. `leap`: so much more it does struck with coming down from a jump (a share), a long or heavy one the most. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a zombie bleeding, or standing; `moreXp`, so much more experience a kill with it brings; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
+export type Weapon = { is: 'weapon'; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; leap: number; critical?: number; moreXp?: number; rending?: number; stunning?: number; easy?: number }
 /** `gives`: an effect, for so long (s), and `powers`, how strong, of one that may be more or less so. `cures`: those it ends. `takesS`: how long it takes to eat, drink or put on (s); without it, by its weight (`takesOf`). */
 type Remedy = { kg: number; health: number; stamina: number; takesS?: number; gives?: Partial<Record<EffectKind, number>>; powers?: Powers; cures?: readonly EffectKind[]; stack: number }
 export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number; /** Drunk, not chewed. */ isDrink?: true }
@@ -21,7 +21,7 @@ export type Medicine = Remedy & { is: 'medicine'; isSwallowed?: boolean }
 export type Material = { is: 'material'; kg: number; stack: number }
 export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing | Material
 
-const weapon = (damage: number, reach: number, arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', damage, reach, arcDeg, everyS, hits, kg, push, most, isSharp })
+const weapon = (damage: number, reach: number, arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false, leap = 0.5): Weapon => ({ is: 'weapon', damage, reach, arcDeg, everyS, hits, kg, push, most, isSharp, leap })
 const medicine = (kg: number, health: number, more: Partial<Medicine> = {}): Medicine => ({ is: 'medicine', kg, health, stamina: 0, stack: 5, ...more })
 
 export const GEAR = {
@@ -33,13 +33,13 @@ export const GEAR = {
   wrench: weapon(24, 1.35, 80, 0.68, 240, 1.4, 0.6, 1),
   bat: weapon(27, 1.75, 130, 0.78, 110, 0.95, 1.2, 4),
   crowbar: weapon(28, 1.65, 100, 0.82, 260, 1.8, 0.8, 2),
-  golfClub: weapon(28, 1.95, 140, 0.92, 45, 0.5, 0.9, 4),
-  shovel: weapon(31, 1.95, 130, 1, 150, 2.2, 1.3, 5),
+  golfClub: weapon(28, 1.95, 140, 0.92, 45, 0.5, 0.9, 4, false, 0.75),
+  shovel: weapon(31, 1.95, 130, 1, 150, 2.2, 1.3, 5, false, 0.75),
   machete: weapon(33, 1.65, 110, 0.62, 120, 0.6, 0.35, 3, true),
   katana: weapon(44, 1.95, 150, 0.7, 70, 1.2, 0.35, 6, true),
-  fireAxe: weapon(50, 1.75, 120, 1.15, 130, 2.7, 1, 4, true),
-  sledgehammer: weapon(64, 1.75, 120, 1.55, 180, 5, 2, 5),
-  ram: weapon(78, 1.5, 70, 2.1, 260, 16, 3, 3),
+  fireAxe: weapon(50, 1.75, 120, 1.15, 130, 2.7, 1, 4, true, 0.75),
+  sledgehammer: weapon(64, 1.75, 120, 1.55, 180, 5, 2, 5, false, 1),
+  ram: weapon(78, 1.5, 70, 2.1, 260, 16, 3, 3, false, 1),
 
   water: food(0.5, 0, 22, 730, 730, { takesS: 3, isDrink: true, cures: ['poison'] }),
   soda: food(0.36, 0, 18, 270, 270, { takesS: 3.5, isDrink: true, gives: { energized: 45 } }),
@@ -244,6 +244,9 @@ export function load(pack: Pack, at: number) {
 
 /** What a swing takes of one's stamina. */
 export const swingCost = (w: Weapon) => (0.1 + w.kg * 0.3) * (1 - (w.easy ?? 0))
+/** Struck with coming down from a jump, it takes so many times as much; and whoever strikes nothing neither strikes nor walks for so long (s). */
+export const LEAP_COST = 3
+export const LEAP_STAGGER_S = 0.6
 
 /** Tired out, one is so many times as slow to swing again. */
 export const TIRED_TIMES = 1.35

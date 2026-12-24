@@ -91,7 +91,9 @@ export type News =
   /** Lightning comes down here. */
   | { t: 'bolt'; x: number; y: number; z: number }
   /** A player swings what is in their hand; or has something else in it. */
-  | { t: 'swing'; id: string; facing: number }
+  | { t: 'swing'; id: string; facing: number; /** Coming down from a jump. */ isLeap?: true }
+  /** What came of such a one: it struck something, or its swinger staggers (LEAP_STAGGER_S). */
+  | { t: 'leapt'; id: string; facing: number; isHit: boolean }
   | { t: 'holds'; id: string; kind: HeldKind | null }
   /** A player begins to eat, or put to use, what is in that place of their pack: it takes `s`, `goneS` of it gone already. And it is over: done, or broken off and nothing used up. */
   | Uses
@@ -115,7 +117,7 @@ export type News =
   | { t: 'zombieGone'; id: number }
   | { t: 'zombieBlow'; id: number; what: 'strike' | 'spit' | 'burst' | 'scream'; s: number }
   /** (`is`: struck twice as hard; or it only bleeds, from a blow before. `isStunned`: it stands still for a moment.) */
-  | { t: 'zombieHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true }
+  | { t: 'zombieHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true; isLeap?: true }
   | { t: 'zombieDied'; id: number; by: string | null }
   /** The papers of a range (range.ts) that are now otherwise: in the room at that place. */
   | { t: 'papers'; slot: number; papers: PaperInfo[] }
