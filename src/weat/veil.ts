@@ -206,6 +206,10 @@ export class Veil {
   get isOn() {
     return this.buildings.some((b) => b && b.k > 0) || this.trees.some((t) => t && t.k > 0)
   }
+  /** How far what stands on the roofs has sunk (ROOF_SINKS), told in one word: another once any of it is lower or higher. */
+  get sunk() {
+    return this.buildings.map((b, i) => (b && b.low === undefined ? `${i} ${b.columns[0]} ${b.k}` : '')).join()
+  }
   /** Whether anything of a square of the land may be seen through now: the others need not be drawn for it. */
   isIn(square: number) {
     return this.buildings.some((b) => b && b.k > 0 && (b.squares ??= squaresOf(b.columns)).has(square)) || this.trees.some((t) => t && t.k > 0 && chunkOf(Math.floor(t.crown.at.x), Math.floor(t.crown.at.z)) === square)

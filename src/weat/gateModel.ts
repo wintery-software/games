@@ -95,17 +95,21 @@ export class Gate {
     this.shutter = { at, rest: (at.array as Float32Array).slice(), top: h }
     this.group.add(mesh)
   }
-  /** Open so far, 0 to 1. */
+  get meshes() {
+    return this.group.children as T.Mesh[]
+  }
+  /** Open so far, 0 to 1; whether that is another than it was. */
   open(k: number) {
-    if (k === this.isOpen) return
+    if (k === this.isOpen) return false
     this.isOpen = k
     for (const { mesh, way } of this.leaves) mesh.rotation.y = -way * SWING_RAD * k
-    if (!this.shutter) return
+    if (!this.shutter) return true
     const { at, rest, top } = this.shutter
     const up = (top - LEFT_H) * k
     // (Each slat goes up as far as the top, and is rolled up there.)
     for (let i = 1; i < rest.length; i += 3) at.array[i] = Math.min(top, rest[i] + up)
     at.needsUpdate = true
+    return true
   }
   end() {
     this.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose())
