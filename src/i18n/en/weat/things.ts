@@ -55,5 +55,6 @@ export default {
   },
   paper: 'Target: {far} m, {n, plural, one {# hit} other {# hits}}',
   site: { searching: 'Searching', broken: 'Search interrupted', empty: 'Nothing found', treatment: 'Treatment', surgery: 'Surgery', treat: 'Treat', treatFor: 'Treat {what}', wounds: 'Wounds', noTreatment: 'No treatment needed' },
+  surgery: { fracture: 'Fracture Fixation Surgery', trauma: 'Exploratory Laparotomy', hemorrhage: 'Vascular Repair Surgery', nerveDamage: 'Nerve Repair Surgery', female: 'Gender-Affirming Surgery', male: 'Gender-Affirming Surgery' },
   claim: { title: 'Claim an Apartment', text: 'It becomes your only home.<br></br>Enter through any apartment entrance or garage.', claim: 'Claim' },
 }

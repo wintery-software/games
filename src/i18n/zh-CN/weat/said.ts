@@ -20,7 +20,6 @@ export default {
     noFood: '背包内无食物',
     noClothes: '背包内无衣物',
     broken: '{thing}已损坏',
-    tableTaken: '手术台使用中',
     staffRefuses: '店员拒绝交易',
     noStaff: '店内无人',
     closed: '暂未营业',

@@ -5,7 +5,6 @@ import { type Player, World } from '@/weat/game'
 import { GENDERS, isGender } from '@/weat/gender'
 import { feeOf } from '@/weat/economy'
 import { genderOf, LOOK_PARTS, LOOKS, lookFrom, lookOf, tonesOf, toneOf, type Look } from '@/weat/look'
-import { SURGERY_S } from '@/weat/medical'
 import type { FromWorld } from '@/weat/net'
 import { personGeometry } from '@/weat/personModel'
 import { FLOOR_Y, originOf } from '@/weat/rooms'
@@ -27,7 +26,10 @@ const LOOK: Look = { cut: 'bob', hair: 'pink', skin: 'brown', cloth: 'teal', tro
 const TABLE = planOf(AID_ID).fixtures.find((f) => f.does === 'surgery')!
 
 function make() {
-  const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => Date.UTC(2026, 11, 23), undefined, { isBuildable: false, hasRobots: false })
+  let now = Date.UTC(2026, 11, 23)
+  /** The earth's time goes on by so much (ms). */
+  const later = (ms: number) => void (now += ms)
+  const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => now, undefined, { isBuildable: false, hasRobots: false })
   w.indoors.doors = [{ place: AID_ID, x: X, z: Z, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull' }]
   /** What is told of since last asked: to all, and to one. */
   const told = () => {
@@ -49,7 +51,7 @@ function make() {
     return p
   }
   const lie = (id: string) => w.hear(id, { t: 'act', fixture: TABLE.id })
-  return { w, told, pass, patient, lie }
+  return { w, told, pass, later, patient, lie }
 }
 
 describe('who one chooses to be', () => {
@@ -148,55 +150,84 @@ describe('one who chooses none', () => {
   })
 })
 
-describe('the surgery', () => {
-  test('takes its time, and is paid for only once it is done, with the look', () => {
-    const { w, told, pass, patient, lie } = make()
+describe('surgery', () => {
+  const MIN_MS = 60_000
+  test('is paid for as it begins, broken off by nothing, and over after a minute for each hour of it', () => {
+    const { w, told, pass, later, patient, lie } = make()
     const p = patient('a', SURGERY_COINS + 7)
     lie('a')
+    expect(p).toMatchObject({ gender: 'male', coins: 7, surgery: { what: 'female', until: Date.UTC(2026, 11, 23) + 6 * MIN_MS } })
     expect(told().to('a')).toContainEqual({ t: 'rests', fixture: TABLE.id, how: 'surgery' })
-    pass(SURGERY_S - 1)
-    expect(p).toMatchObject({ gender: 'male', coins: SURGERY_COINS + 7 })
-    pass(1.5)
-    expect(p).toMatchObject({ gender: 'female', coins: 7 })
+    const at = { x: p.x, z: p.z }
+    lie('a')
+    w.hear('a', { t: 'getUp' })
+    w.hear('a', { t: 'me', x: p.x + 1, y: p.y, z: p.z, facing: 0, isMoving: true })
+    w.hear('a', { t: 'leave' })
+    later(6 * MIN_MS - 1)
+    pass(1)
+    expect(p).toMatchObject({ gender: 'male', coins: 7, ...at })
+    expect(w.infoOf(p).on).toEqual({ fixture: TABLE.id, how: 'surgery' })
+    told()
+    later(1)
+    pass(1)
+    expect(p).toMatchObject({ gender: 'female', coins: 7, surgery: null, ...at })
     const { news, to } = told()
     expect(news).toContainEqual({ t: 'gender', id: 'a', gender: 'female' })
-    expect(news).toContainEqual({ t: 'settles', id: 'a', on: null })
-    expect(to('a')).toContainEqual({ t: 'gotUp', isRested: false })
+    expect(to('a')).toContainEqual({ t: 'rests', fixture: expect.stringContaining('cot'), how: 'lie', at: { x: expect.closeTo(at.x, 2), z: expect.closeTo(at.z, 2) } })
     expect(w.ownOf(p)).toMatchObject({ gender: 'female', look: LOOK })
-    // (Nothing goes on by itself.)
-    pass(SURGERY_S * 2)
-    expect(p.gender).toBe('female')
-  })
-  test('broken off, it costs nothing and changes nothing', () => {
-    const { w, pass, patient, lie } = make()
-    const p = patient('a', SURGERY_COINS)
-    lie('a')
-    pass(SURGERY_S - 2)
     w.hear('a', { t: 'getUp' })
-    pass(SURGERY_S)
-    expect(p).toMatchObject({ gender: 'male', coins: SURGERY_COINS })
+    expect(w.infoOf(p).on).toBeUndefined()
+  })
+  test('goes on while the patient is away, and is there still as they come back', () => {
+    const { w, pass, later, patient, lie } = make()
+    patient('a', SURGERY_COINS)
+    lie('a')
+    const { until } = w.players.get('a')!.surgery!
+    const back = () => w.join('a', 'a', structuredClone(w.leave('a')), true)
+    later(2 * MIN_MS)
+    const p = back()
+    expect(w.ownOf(p)).toMatchObject({ gender: 'male', coins: 0, surgery: { what: 'female', until } })
+    w.hear('a', { t: 'here' })
+    pass(1)
+    expect(w.infoOf(p).on).toEqual({ fixture: TABLE.id, how: 'surgery' })
+    const kept = structuredClone(w.leave('a'))
+    later(4 * MIN_MS)
+    expect(w.ownOf(w.join('a', 'a', kept, true))).toMatchObject({ gender: 'female', coins: 0, surgery: null })
+  })
+  test('is what a doctor does of grave wounds, and nothing harms the patient meanwhile', () => {
+    const { w, pass, later, patient } = make()
+    const p = patient('a', 5000)
+    const doctor = planOf(AID_ID).fixtures.find((f) => f.does === 'treat')!
+    const { x, z } = originOf(p.inside!.slot)
+    Object.assign(p, { x: x + doctor.x + 2, z: z + doctor.z + 1.5, health: 50, effects: { fracture: null, bleeding: 60 } })
+    w.hear('a', { t: 'act', fixture: doctor.id, ask: { what: 'fracture' } })
+    expect(p).toMatchObject({ coins: 5000 - feeOf('fee/fracture'), surgery: { what: 'fracture' } })
+    pass(30)
+    expect(p).toMatchObject({ health: 50, effects: { fracture: null, bleeding: 60 } })
+    later(2 * MIN_MS)
+    pass(0.25)
+    expect(p.surgery).toBeNull()
+    expect(p.effects).not.toHaveProperty('fracture')
   })
   test('is not begun without the coins', () => {
-    const { told, pass, patient, lie } = make()
+    const { told, patient, lie } = make()
     const p = patient('a', SURGERY_COINS - 1)
     lie('a')
     expect(told().to('a')).toContainEqual({ t: 'no', said: ['weat.no.coins'] })
-    pass(SURGERY_S + 1)
     expect(p).toMatchObject({ gender: 'male', coins: SURGERY_COINS - 1 })
+    expect(p.surgery).toBeFalsy()
   })
-  test('is of one at a time, and those who come in see who lies there', () => {
-    const { w, told, pass, patient, lie } = make()
-    patient('a', SURGERY_COINS)
-    const b = patient('b', SURGERY_COINS, 'female')
+  test('is had by several at a time, each with a bed of their own', () => {
+    const { w, later, pass, patient, lie } = make()
+    const [a, b] = [patient('a', SURGERY_COINS), patient('b', SURGERY_COINS, 'female')]
     lie('a')
-    expect(w.infoOf(w.players.get('a')!).on).toEqual({ fixture: TABLE.id, how: 'surgery' })
-    told()
     lie('b')
-    expect(told().to('b')).toContainEqual({ t: 'no', said: ['weat.no.tableTaken'] })
-    pass(SURGERY_S + 0.5)
-    lie('b')
-    pass(SURGERY_S + 0.5)
-    expect(b).toMatchObject({ gender: 'male', coins: 0 })
+    expect(w.infoOf(a).on).toEqual({ fixture: TABLE.id, how: 'surgery' })
+    expect(w.infoOf(b).on).toEqual({ fixture: expect.stringContaining('cot'), how: 'surgery' })
+    later(9 * MIN_MS)
+    pass(1)
+    expect([a.gender, b.gender]).toEqual(['female', 'male'])
+    expect(w.infoOf(a).on!.fixture).not.toBe(w.infoOf(b).on!.fixture)
   })
   test('tells its price before it begins, and there is a place to lie on the table', () => {
     const plan = planOf(AID_ID)

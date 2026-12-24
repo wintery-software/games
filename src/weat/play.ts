@@ -82,7 +82,7 @@ import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, t
 import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, healsIn, isInReach, isInUse, isServed, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
-import { SURGERY_S } from './medical'
+import { isSurgery, TREATMENT, type Treatment } from './medical'
 import type { SearchShown } from './siteActs'
 import { raised, readS, type Told } from './rows'
 import { unpackScar, withPits, type Scar } from './scar'
@@ -122,7 +122,7 @@ export type Opened = Extract<FromWorld, { t: 'code' }>
 /** A room, who in it is the player, and its robots, for its map. */
 export type RoomNow = { plan: RoomPlan; slot: number; /** Of no use to the player now: `Play.isIdle`. */ isIdle: (f: Fixture) => boolean; /** The thing they are led to. */ to: Fixture | null; me: { x: number; z: number; facing: number }; robots: { x: number; z: number }[] }
 /** What the controls show. */
-export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** What takes its time at a thing: a box searched, or the surgery they lie in. */ timed: TimedThing | null; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number; /** How its windows are, as PANES go. */ panes: PaneState[] } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
+export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** What takes its time at a thing: a box searched, or what they are treated for. */ timed: TimedThing | null; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number; /** How its windows are, as PANES go. */ panes: PaneState[] } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
 /** One in the list of who is in the world. */
 export type Listed = { id: string; name: string } & Partial<Profile>
 /** What the keys pressed in are its own, not the game's: a field, a dialog that holds the page, a menu. */
@@ -151,7 +151,7 @@ export type Trouble = 'weat.world.landFailed' | 'weat.world.outdated'
 /** What the player is eating or putting to use, or was the last time (`isDone`): from which place of the pack. */
 export type Using = Timed & { slot: number }
 /** What takes its time at a thing, by the thing's id. */
-export type TimedThing = Timed & { thing: string; does: 'search' | 'surgery' }
+export type TimedThing = Timed & { thing: string } & ({ does: 'search' } | { does: 'treat'; what: Treatment })
 export type Hearing = {
   shown: (s: Partial<Shown>) => void
   opened: (o: Opened) => void
@@ -376,15 +376,15 @@ const UP_S = 0.6
 const STEP_UP = 0.22
 /** What moves them, by the keyboard. */
 const GO_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']
-const GET_UP: Record<Rest, Doing> = { sleep: { name: 'weat.do.getUp' }, sit: { name: 'weat.do.standUp' }, surgery: { name: 'weat.do.stopSurgery' } }
+/** (Under the knife they are not to get up.) */
+type OwnRest = Exclude<Rest, 'surgery'>
+const GET_UP: Record<OwnRest, Doing> = { sleep: { name: 'weat.do.getUp' }, lie: { name: 'weat.do.getUp' }, sit: { name: 'weat.do.standUp' } }
 /** Someone else is seen on what they rest on only from so near it (m): another room has things by the same names. */
 const ON_IT_R = 4
 /** How high over a head the ring of what is eaten is (m): over the name, where there is one; and how long it takes to go (s). */
 const RING_UP = 0.3
 const RING_OVER_NAME = 0.72
 const RING_OVER_S = 0.6
-/** The page's clock is not the server's: a surgery may be over so much sooner (s). */
-const SURGERY_EARLY_S = 0.5
 /** That there is nothing left to fill a gun with is shown for so long after it was last tried (ms). */
 const NONE_MS = 1200
 /** How large it is, and how far from it what stands beside it (px). */
@@ -659,7 +659,7 @@ export class Play {
   /** Who is eating or putting something to use, the player too. */
   private uses = new Map<string, UseHere>()
   /** What the player sleeps in or sits on, and for how long (s); and where they are in it, how far, 0 to 1, and whether they stay. */
-  private resting: { thing: Fixture; how: Rest; s: number } | null = null
+  private resting: { thing: Fixture; how: OwnRest; s: number } | null = null
   private spot: Settled | null = null
   private dead: RobotHere[] = []
   private drops = new Map<number, DropHere>()
@@ -1438,8 +1438,11 @@ export class Play {
       if (isUp && this.isIn && (way === 'in' || way === 'leave')) this.waitBehind(m.room ? 'arrive' : 'out')
       // (Out by no door known here, they are there at once.)
       if (!m.room && !this.passing) this.link.send({ t: 'here' })
-    } else if (m.t === 'rests') this.settleIn(m.fixture, m.how)
-    else if (m.t === 'gotUp') {
+    } else if (m.t === 'rests') {
+      // (Under the knife there is nothing of it to be seen: WeatSurgery.tsx.)
+      if (this.me && m.at) Object.assign(this.me, m.at)
+      if (m.how !== 'surgery') this.settleIn(m.fixture, m.how)
+    } else if (m.t === 'gotUp') {
       this.arise()
       if (m.isRested) this.hears.said(t('weat.world.rested'))
     } else if (m.t === 'shows') {
@@ -1570,8 +1573,11 @@ export class Play {
       else if (n.id === this.me?.id) this.said(t('weat.gender.done'))
     } else if (n.t === 'settles') {
       const p = this.players.get(n.id)
-      if (p && n.on) this.sound(restSound(n.on.how), p.x, p.y, p.z)
+      // (Who comes to in a bed lay in it already.)
+      if (p && n.on && n.on.how !== 'lie') this.sound(restSound(n.on.how), p.x, p.y, p.z)
       if (p) p.on = n.on ?? undefined
+      // (From the table to the bed they come to in: at once.)
+      if (p && n.on) p.spot = null
     } else if (n.t === 'uses') this.begun(n)
     else if (n.t === 'passes') this.passes(n)
     else if (n.t === 'used') this.over(n.id, n.isDone)
@@ -1879,7 +1885,7 @@ export class Play {
     if (this.near === near) return
     this.near = near
     // (Gone from the box, the search is broken off.)
-    if (this.timed?.does === 'search' && this.timed.thing !== near?.id) this.endTimed(false)
+    if (this.timed && this.timed.thing !== near?.id) this.endTimed(false)
     this.hears.shown({ near })
     this.tellPaper()
   }
@@ -2102,13 +2108,19 @@ export class Play {
     this.ringPin = e
     return () => void (this.ringPin === e && (this.ringPin = null))
   }
+  /** Of what they lie on that is of no other use (a bed they come to in): where they lie. */
+  private restOnPage(id: string) {
+    if (this.resting?.thing.id !== id || !this.spot || !this.me) return null
+    const at = this.stage.toPage(this.spot.x, this.me.y + this.spot.h, this.spot.z)
+    return { ...at, top: at.y }
+  }
   /** Where a thing is on the page (px), and the top of it: one in the room, or a part of a car. */
   private thingOnPage(id: string) {
     const sheet = id === PAPER_PIN && this.lane !== null && this.stage.paperOf(this.lane)
     if (sheet) return { ...this.stage.toPage(sheet.x, sheet.y, sheet.z), top: this.stage.toPage(sheet.x, sheet.y + PAPER.h / 2, sheet.z).y }
     const [, part, car] = CAR_PART.exec(id) ?? []
     const c = part && this.cars.get(+car)
-    if (!c) return this.stage.thingOnPage(id, this.me ?? undefined)
+    if (!c) return this.stage.thingOnPage(id, this.me ?? undefined) ?? this.restOnPage(id)
     const { x, y, z, high } = partPlace(c, part as 'seat' | 'trunk')
     return { ...this.stage.toPage(x, y + high * 0.7, z), top: this.stage.toPage(x, y + high + 0.15, z).y }
   }
@@ -2280,7 +2292,7 @@ export class Play {
 
   /** Neither here nor there: they do nothing the while. */
   private get isAway() {
-    return !!this.lift || !!this.passing || !!this.gettingUp
+    return !!this.lift || !!this.passing || !!this.gettingUp || !!this.own.surgery
   }
   /** Someone at `at` on their way through one of the land's doors, or that of the room in place `of`; null: it is not here. */
   private throughOf(way: Way, of: number | undefined, at: { x: number; y: number; z: number }): Through | null {
@@ -2381,8 +2393,8 @@ export class Play {
   /** A press on a point of the page that did not move: the menu of the thing there, or through the door there; on none, an open one is shut. */
   /** A tap on something that lies over the world, and has no use for it: it is for the thing under it, if there is one. */
   tapUnder(x: number, y: number) {
-    if (this.resting?.how === 'sleep') return void this.rouse()
-    if (this.resting?.how !== 'surgery') this.pressThing({ x, y, isTouch: true })
+    if (this.isLying) return void this.rouse()
+    this.pressThing({ x, y, isTouch: true })
   }
   private pressThing({ x, y, isTouch }: { x: number; y: number; isTouch: boolean }) {
     const thing = this.fallen || this.isAway ? null : this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
@@ -2434,24 +2446,23 @@ export class Play {
     this.link.send({ t: 'claim' })
   }
   /** The player lies down in a thing, or sits down on it: where it is nearest them. */
-  private settleIn(id: string, how: Rest) {
+  private settleIn(id: string, how: OwnRest) {
     const thing = this.room?.plan.fixtures.find((f) => f.id === id)
     if (!thing || !this.me) return
     const { me } = this
     const spot = this.spotOn(thing, me)
     if (!spot) return
     this.resting = { thing, how, s: 0 }
-    this.sound(restSound(how), me.x, me.y, me.z)
-    this.spot = { ...spot, isBack: how !== 'sit', k: 0, isIn: true }
+    if (how !== 'lie') this.sound(restSound(how), me.x, me.y, me.z)
+    this.spot = { ...spot, isBack: how !== 'sit', k: how === 'lie' ? 1 : 0, isIn: true }
     this.endBath()
     this.stopFilling()
     this.errand = this.press = this.tapped = null
     if (me.model) this.stage.hold(me.model, this.myHand)
     this.setMenu(this.isLying ? thing : null)
-    this.hears.shown({ isAsleep: this.isLying })
-    if (how === 'surgery') this.beginTimed({ thing: thing.id, does: how, s: SURGERY_S, from: performance.now() })
+    this.hears.shown({ isAsleep: how === 'sleep' })
   }
-  /** Asleep, or operated on. */
+  /** In a bed. */
   private get isLying() {
     return !!this.resting && this.resting.how !== 'sit'
   }
@@ -2475,8 +2486,6 @@ export class Play {
     if (this.me && this.spot) this.me.facing = this.spot.facing
     if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
     this.hears.shown({ isAsleep: false })
-    // (Whether it was over, the server does not say.)
-    if (this.timed?.does === 'surgery') this.endTimed(performance.now() - this.timed.from > (this.timed.s - SURGERY_EARLY_S) * 1000)
   }
   /** On their way to where they sit or lie, there, or up from it, `at` being where they stand; how far the middle of them is from there (m, along x and z). */
   private settle(model: PersonModel, at: { x: number; y: number; z: number }, spot: Settled, dt: number) {
@@ -2528,6 +2537,15 @@ export class Play {
     if (this.near?.id !== thing || this.near.does !== 'search') return
     if (what?.is === 'begun') this.beginTimed({ thing, does: 'search', s: what.s, from: performance.now() }, () => this.askThing(thing, { isDone: true }))
     else if (this.timed?.does === 'search') this.endTimed(what?.is !== 'stopped')
+  }
+  /** Treated at a doctor for that: it is done once its time is over, by them; surgery the server has begin at once. */
+  treat(thing: string, what: Treatment) {
+    this.askThing(thing, { what })
+    if (isSurgery(what)) return
+    this.beginTimed({ thing, does: 'treat', what, s: TREATMENT.treatS, from: performance.now() }, () => {
+      this.askThing(thing, { what, isDone: true })
+      this.endTimed(true)
+    })
   }
   /** Asks something of a thing in the room (roomActs.ts). */
   askThing(fixture: string, ask?: Record<string, unknown>) {
@@ -3486,8 +3504,8 @@ export class Play {
     const isDown = e.type === 'keydown'
     if (isDown && (e.ctrlKey || e.metaKey || e.altKey || !isPlayed(e) || this.isKeyTaken(e.code))) return
     const key = e.code
-    // (From a sleep, at any key; F is the menu's: useNear. G does no more than that then.)
-    if (isDown && !e.repeat && key !== 'KeyF' && (this.resting?.how === 'sleep' || GO_KEYS.includes(key)) && this.rouse() && ['Space', 'KeyG'].includes(key)) return e.preventDefault()
+    // (From a bed, at any key; F is the menu's: useNear. G does no more than that then.)
+    if (isDown && !e.repeat && key !== 'KeyF' && (this.isLying || GO_KEYS.includes(key)) && this.rouse() && ['Space', 'KeyG'].includes(key)) return e.preventDefault()
     if (GO_KEYS.includes(key) && key !== 'Space') {
       if (isDown) this.keys.add(key), (this.errand = null), (this.isPointing &&= e.repeat)
       else this.keys.delete(key)
@@ -3509,9 +3527,7 @@ export class Play {
   private isMouse = false
   pointerDown(id: number, x: number, y: number, isTouch: boolean) {
     this.isMouse = !isTouch
-    if (this.resting?.how === 'sleep') return void this.rouse()
-    // (Broken off only by its button, or by walking off.)
-    if (this.resting?.how === 'surgery') return
+    if (this.isLying) return void this.rouse()
     this.pointers.set(id, { x, y })
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()]
@@ -5086,8 +5102,7 @@ export class Play {
   private tire(gait: Gait, dt: number) {
     const was = this.stamina.left
     if (this.resting?.how === 'sleep') return sleepOn(this.stamina, this.resting.s, dt), this.hears.stamina(this.stamina)
-    if (this.resting?.how === 'surgery') return
-    if (this.resting) sitOn(this.stamina, dt)
+    if (this.resting?.how === 'sit') sitOn(this.stamina, dt)
     if (this.being.isTireless) return
     spend(this.stamina, gait, dt, rest(this.own, this.restsHere).value, stepEffort(this.own).value)
     if (this.stamina.left !== was) this.hears.stamina(this.stamina)
@@ -5154,7 +5169,7 @@ export class Play {
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears), (url) => fetch(url))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
 /** What someone is seen to strike with. */
 const strikesWith = ({ userData: { held } }: PersonModel): GearKind | null => (held === 'crate' ? null : held)
-export const NOTHING: Own = { gender: null, look: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, job: null, isLoaded: false, flat: null, xp: 0, points: {} }
+export const NOTHING: Own = { gender: null, look: null, surgery: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, job: null, isLoaded: false, flat: null, xp: 0, points: {} }
 
 /** The same as a line of what happened to `name`. */
 export function deathText(name: string, cause: Cause, id: string, me?: string) {

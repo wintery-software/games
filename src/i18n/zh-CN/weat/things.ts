@@ -62,5 +62,7 @@ export default {
   /** The paper of a lane at the range, read out. */
   paper: '靶纸：{far} 米，命中 {n} 发',
   site: { searching: '搜索', broken: '搜索中断', empty: '未找到物品', treatment: '治疗', surgery: '手术', treat: '治疗', treatFor: '治疗{what}', wounds: '外伤', noTreatment: '无需治疗' },
+  /** What one is operated on for (medical.ts). */
+  surgery: { fracture: '骨折内固定手术', trauma: '剖腹探查手术', hemorrhage: '血管修复手术', nerveDamage: '神经修复手术', female: '性别重置手术', male: '性别重置手术' },
   claim: { title: '认领公寓', text: '认领后即为你唯一的家<br></br>可从任意公寓的入口或车库进入', claim: '认领' },
 } as const
