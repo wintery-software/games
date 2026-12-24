@@ -1,4 +1,4 @@
-import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowUpDoubleIcon, DashboardSquare01Icon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
@@ -26,7 +26,9 @@ import {
 import { useLandscapePhone, useMedia, useNarrow } from '@/components/layout'
 import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
+import type { RefreshWhen } from '@/components/NewVersion'
 import { usePad } from '@/components/Pad'
+import RefreshDialog, { useRefreshPage } from '@/components/RefreshPage'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
 import { useIsAdmin } from '@/components/useIsAdmin'
@@ -67,7 +69,7 @@ import { t } from '@/i18n'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { keepPage } from '@/shared/keepPage'
-import { keepPageWhile, newerNow, refresh, refreshByItself } from '@/shared/newVersion'
+import { isPostponed, keepPageWhile, newerNow, onNewer, refresh, refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { gunAt } from '@/weat/gear'
@@ -639,6 +641,17 @@ function Game() {
     return pictures.get(key)
   }
 
+  const refreshWhen: RefreshWhen = {
+    isBusy: () => !play || isLoading || isReplaced || play.isBusy,
+    isEndless: true,
+    leave,
+    // (Held upright, in the middle of what the small map leaves.)
+    row: 'max-sm:pr-[calc(max(4vw,20px,env(safe-area-inset-right))+104px)] landscape-phone:pr-0',
+    button: GROUND,
+  }
+  const { ask: askRefresh, dialog: refreshDialog } = useRefreshPage(refreshWhen)
+  const update = useSyncExternalStore(onNewer, isPostponed, () => false) ? askRefresh : null
+
   const gearPictureOf: PictureOf = (kind) => play?.stage.gearPicture(kind)
 
   // What was just taken in hand, named for a moment.
@@ -691,7 +704,7 @@ function Game() {
   const bar = (className: string, isBlock = false) =>
     shown.isReady && (
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isBlock && 'w-36')}>
-        {!isBlock && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
+        {!isBlock && <EffectIcons own={shown.own} update={update} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isBlock ? 'top-full right-0 mt-2' : `bottom-full mb-2 ${OVER_BAR}`)}>
           {beforeWord}
           {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
@@ -726,14 +739,7 @@ function Game() {
     <GameBase
       dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
-      refresh={{
-        isBusy: () => !play || isLoading || isReplaced || play.isBusy,
-        isEndless: true,
-        leave,
-        // (Held upright, in the middle of what the small map leaves.)
-        row: 'max-sm:pr-[calc(max(4vw,20px,env(safe-area-inset-right))+104px)] landscape-phone:pr-0',
-        button: GROUND,
-      }}
+      refresh={refreshWhen}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       topLeft={{ upright: null, sideways: <div inert={isAway} className={cn(HIDING, 'mt-2')}>{chatButton}</div> }}
       bottomLeft={{ upright: pad.bottomLeft ? <div className={STICK} {...stickHandlers}>{pad.bottomLeft.upright}</div> : !isTight && chatButton, sideways: null }}
@@ -941,7 +947,7 @@ function Game() {
       {play && sideways && shown.isReady && (
         <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed top-[max(8px,env(safe-area-inset-top))] right-[calc(max(12px,env(safe-area-inset-right))+284px)] z-10 flex flex-col items-end gap-2', plates || tasks ? 'left-[calc(var(--side)+144px)]' : 'left-[calc(var(--side)+8px)]')}>
           <Navigator play={play} leads={shown.leads} className="max-w-full" />
-          <EffectIcons own={shown.own} tipSide="bottom" className="pointer-events-auto -mt-1.5 flex-row-reverse flex-nowrap" />
+          <EffectIcons own={shown.own} update={update} tipSide="bottom" className="pointer-events-auto -mt-1.5 flex-row-reverse flex-nowrap" />
         </div>
       )}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
@@ -1019,6 +1025,7 @@ function Game() {
           }}
         />
       )}
+      <RefreshDialog {...refreshDialog} />
       <RefusedDialog
         open={isRefused && !isReplaced}
         onAllowed={ask}

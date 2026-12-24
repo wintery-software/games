@@ -27,6 +27,7 @@ export default {
   hud: {
     menu: 'Menu',
     meters: { car: 'Condition', fuel: 'Fuel', now: 'Current' },
+    postponed: { name: 'Update Postponed', press: 'Click', tapAgain: 'Tap again' },
     windows: { name: 'Windows', sides: { front: 'Front', back: 'Rear', left: 'Left', right: 'Right' }, states: { whole: 'Intact', cracked: 'Cracked', broken: 'Broken' } },
     reloading: 'Reloading',
     level: 'Level ',
