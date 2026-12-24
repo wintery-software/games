@@ -44,7 +44,7 @@ export type PlayerInfo = { id: string; name: string; x: number; y: number; z: nu
 export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'robot' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: RobotKind; gear?: GearKind; effect?: EffectKind }
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many robots, and what those brought in. */
 export type Life = { s: number; dug: number; put: number; felled: number; slain: number; coins: number }
-export type RobotInfoNow = { id: number; kind: RobotKind; level: number; x: number; y: number; z: number; facing: number; health: number }
+export type RobotInfoNow = { id: number; kind: RobotKind; level: number; x: number; y: number; z: number; facing: number; health: number; /** Its siren is on (`robotCalls`). */ isCalling?: true }
 export type DropKind = GearKind | 'coins'
 /** What is seen in someone's hands: what they have in hand, or a crate they are moving (work.ts). */
 export type HeldKind = GearKind | 'crate'
@@ -125,6 +125,8 @@ export type News =
   | { t: 'robot'; robot: RobotInfoNow }
   | { t: 'robotGone'; id: number }
   | { t: 'robotBlow'; id: number; what: 'strike' | 'spray' | 'burst' | 'call'; s: number }
+  /** Its siren is on, for as long as it is after someone; or off. */
+  | { t: 'robotCalls'; id: number; is: boolean }
   /** (`is`: struck twice as hard; or it only bleeds, from a blow before. `isStunned`: it stands still for a moment.) */
   | { t: 'robotHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true; isLeap?: true }
   | { t: 'robotDied'; id: number; by: string | null }

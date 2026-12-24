@@ -153,6 +153,20 @@ describe('fighting', () => {
     expect(told.some((m) => m.t === 'got' && m.coins)).toBe(false)
     expect(p.pack[0]!.left).toBeLessThan(left)
   })
+  test('a patrol calls for as long as it is after someone: its siren is on from its first call until it has lost them, and whoever comes meanwhile is told', () => {
+    const w = make(undefined, LOCKED)
+    const p = put(w, X, Z)
+    w.horde.all.clear()
+    const z = robotAt(w, 'patrol', X, Z + 8)
+    const calls = (s: number) => run(w, s, () => (p.health = HEALTH_MAX)).news.flatMap((n) => (n.t === 'robotCalls' && n.id === z.id ? [n.is] : []))
+    // (Longer than from one call to the next.)
+    expect(calls(30)).toEqual([true])
+    expect(w.horde.infoOf(z).isCalling).toBe(true)
+    // (Out of its sight, and not so far that it is let go.)
+    p.x += 60
+    expect(calls(15)).toEqual([false])
+    expect(w.horde.infoOf(z).isCalling).toBeUndefined()
+  })
   test('a swing strikes what is before one and in reach, no more', () => {
     const w = locked()
     const p = put(w, X, Z)
