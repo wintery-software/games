@@ -2,6 +2,7 @@
 
 export default {
   fact: {
+    level: '等级',
     // A weapon's, a gun's and a thing's own.
     damage: '伤害',
     reach: '攻击距离',

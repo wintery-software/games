@@ -2,7 +2,7 @@
 // the shelves is the same for everyone. A truck comes every so often; it brings of each thing some, or none, and what
 // is sold is gone until the next. The page and the server go by the same.
 
-import { GEAR_KINDS, gearOf, isGraded, type GearKind } from './gear'
+import { DAY_MS, GEAR_KINDS, gearIn, gearOf, isGraded, isSpoiled, type GearKind, type Stack } from './gear'
 import { hash } from './land'
 import { PRICE_TIMES, rollQuality, type Quality } from './quality'
 
@@ -22,6 +22,7 @@ export const SHOPS: readonly Shop[] = [
   { id: 'aid', kind: 'relief' },
   { id: 'costco-gas', kind: 'station' },
   { id: 'reeds', kind: 'guns' },
+  { id: 'aid-downtown', kind: 'relief' },
 ]
 export const shopOf = (id: unknown) => SHOPS.find((s) => s.id === id)
 
@@ -32,7 +33,7 @@ export function shelfOf(kind: GearKind): Shelf {
   return is !== 'food' ? is : FRESH.includes(kind) ? 'fresh' : DRINKS.includes(kind) ? 'drink' : 'food'
 }
 
-/** What each costs in coins, at the aid station. (A walker brings in five: zombies.ts.) What has no price is not sold. */
+/** What each costs in coins, at the aid station. (What brings them in: errands.ts, and what is sold here.) What has no price is not sold. */
 const PRICES: Partial<Record<GearKind, number>> = {
   water: 6, soda: 7, sportsDrink: 14, orangeJuice: 14, coldBrew: 16,
   energyBar: 8, chips: 6, cookies: 9, chocolate: 10, jerky: 14, bread: 12, sandwich: 20, cereal: 14, peanutButter: 20, cannedBeans: 18, soupCan: 20, tunaCan: 18, rice: 10, pasta: 9,
@@ -50,13 +51,15 @@ const PRICES: Partial<Record<GearKind, number>> = {
 /** What is sold by the box: how many in one, at its one price. */
 const BOX: Partial<Record<GearKind, number>> = { rimfireRounds: 25, pistolRounds: 10, magnumRounds: 10, shells: 5, rifleRounds: 5, carbineRounds: 20, shortRifleRounds: 20, blackoutRounds: 20, heavyPistolRounds: 10, longRifleRounds: 5, sniperRounds: 5, heavyRounds: 5 }
 export const boxOf = (kind: GearKind) => BOX[kind] ?? 1
+/** What one of a thing is worth, new and plain; 0: no shop knows it. */
+export const worthOf = (kind: GearKind) => (PRICES[kind] ?? 0) / boxOf(kind)
 
-/** What each kind of shop sells, how many times that price it asks, and how many times as much of each it has. */
-const TRADE: Record<ShopKind, { dear: number; plenty: number; sells: (kind: GearKind) => boolean }> = {
-  // (All one lives on; nothing to fight with.)
-  relief: { dear: 1, plenty: 1, sells: (k) => ['food', 'medicine', 'clothing'].includes(gearOf(k).is) && k !== 'stabVest' },
-  station: { dear: 1.4, plenty: 0.5, sells: (k) => ['drink', 'food'].includes(shelfOf(k)) && !['rice', 'pasta', 'cereal'].includes(k) || ['banana', 'apple', 'hotDogs', 'milk', 'bandage', 'painkiller', 'cap'].includes(k) },
-  guns: { dear: 0.85, plenty: 1.5, sells: (k) => ['gun', 'ammo'].includes(shelfOf(k)) || (shelfOf(k) === 'weapon' && !['fryingPan', 'golfClub', 'wrench', 'kitchenKnife'].includes(k)) || k === 'stabVest' },
+/** What each kind of shop sells, how many times that price it asks, and how many times as much of each it has; and what it takes, where that is more than it sells: `cash`, so many coins it has for that from one truck to the next, for everyone together; `gives`, such a share of what a thing is worth. */
+const TRADE: Record<ShopKind, { dear: number; plenty: number; sells: (kind: GearKind) => boolean; takes?: (kind: GearKind) => boolean; cash: number; gives: number }> = {
+  // (All one lives on, nothing to fight with; but it takes whatever there is.)
+  relief: { dear: 1, plenty: 1, sells: (k) => ['food', 'medicine', 'clothing'].includes(gearOf(k).is) && k !== 'stabVest', takes: () => true, cash: 90, gives: 0.2 },
+  station: { dear: 1.4, plenty: 0.5, cash: 45, gives: 0.25, sells: (k) => ['drink', 'food'].includes(shelfOf(k)) && !['rice', 'pasta', 'cereal'].includes(k) || ['banana', 'apple', 'hotDogs', 'milk', 'bandage', 'painkiller', 'cap'].includes(k) },
+  guns: { dear: 0.85, plenty: 1.5, cash: 160, gives: 0.3, sells: (k) => ['gun', 'ammo'].includes(shelfOf(k)) || (shelfOf(k) === 'weapon' && !['fryingPan', 'golfClub', 'wrench', 'kitchenKnife'].includes(k)) || k === 'stabVest' },
 }
 
 export const goodsOf = (kind: ShopKind): GearKind[] => GEAR_KINDS.filter((k) => PRICES[k] !== undefined && TRADE[kind].sells(k))
@@ -80,8 +83,8 @@ const LOT_MAX = 40
 /** A shop has little that is better than plain. */
 const SHOP_LUCK = 0.75
 
-/** What has been sold since a truck came (`truck`: which, counted from the epoch). */
-export type Sold = { truck: number; n: Partial<Record<GearKind, number>> }
+/** What has been sold since a truck came (`truck`: which, counted from the epoch); and how many coins the shop has given out for what it took. */
+export type Sold = { truck: number; n: Partial<Record<GearKind, number>>; paid?: number }
 export const truckOf = (now: number) => Math.floor(now / TRUCK_EVERY_MS)
 export const nextTruckAt = (now: number) => (truckOf(now) + 1) * TRUCK_EVERY_MS
 export const soldNow = (sold: Sold | undefined, now: number): Sold => (sold?.truck === truckOf(now) ? sold : { truck: truckOf(now), n: {} })
@@ -101,9 +104,30 @@ export function broughtTo(shop: Shop, good: GearKind, truck: number) {
 }
 export const leftAt = (shop: Shop, good: GearKind, sold: Sold) => Math.max(0, broughtTo(shop, good, sold.truck) - (sold.n[good] ?? 0))
 
+// ── What a shop takes ──
+
+/** What everyone has again with each life is worth nothing. */
+const NOT_TAKEN: ReadonlySet<GearKind> = new Set<GearKind>(['knife'])
+export const takesIn = (kind: ShopKind, good: GearKind) => !NOT_TAKEN.has(good) && worthOf(good) > 0 && (TRADE[kind].takes ?? TRADE[kind].sells)(good)
+/** So many coins a shop still has for it. */
+export const cashLeft = (shop: Shop, sold: Sold) => Math.max(0, TRADE[shop.kind].cash - (sold.paid ?? 0))
+/** Food soon to go bad is still worth so much of its price. */
+const OLD_FOOD_K = 0.5
+/** What a shop gives for `n` of a stack: less for what is worn or old, nothing for what is spoiled; and never more for one than all the coins it may have. */
+export function offerFor(kind: ShopKind, s: Stack, n: number, now: number): number {
+  if (!takesIn(kind, s.kind) || isSpoiled(s, now)) return 0
+  const gear = gearIn(s)
+  const fresh = gear.is === 'food' && s.until !== undefined ? Math.min(1, (s.until - now) / (gear.roomDays * DAY_MS)) : 1
+  const whole = (gear.is === 'weapon' || gear.is === 'gun') && s.left !== undefined && Number.isFinite(gear.hits) ? Math.min(1, s.left / gear.hits) : 1
+  const each = worthOf(s.kind) * PRICE_TIMES[s.q ?? 0] * TRADE[kind].gives * whole * (OLD_FOOD_K + (1 - OLD_FOOD_K) * fresh)
+  return Math.floor(Math.min(TRADE[kind].cash, each) * n)
+}
+
 /** The most of one thing bought at once. */
 export const BUY_MAX = 50
 /** What is asked at a shelf (the act `shop`): nothing, to see what is there; or to buy so many of a thing (or boxes of it), as good as it was seen to be. */
 export type ShopAsk = { kind?: GearKind; n?: number; q?: Quality }
+/** Or to sell so many of what is in a place of the pack (`sells`), which is that thing. */
+export type SaleAsk = { sells: number; kind: GearKind; n: number }
 /** What a shelf shows; and what was just bought there, if that was what was asked. */
-export type ShopShows = { shop: string; sold: Sold; bought?: { kind: GearKind; n: number } }
+export type ShopShows = { shop: string; sold: Sold; bought?: { kind: GearKind; n: number }; /** Or whether something was just sold to it. */ isSale?: boolean }

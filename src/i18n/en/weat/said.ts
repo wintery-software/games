@@ -4,6 +4,8 @@ export default {
     parts: 'Not enough parts',
     ingredients: 'Not enough ingredients',
     stock: 'Not enough in stock',
+    shopCoins: 'The shop is short of coins',
+    errandNew: 'The errands have changed',
     goodsNew: 'The goods have changed',
     packFull: 'Backpack is full',
     packRoom: 'Not enough room in your backpack',

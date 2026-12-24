@@ -13,7 +13,7 @@ import { healthMost } from './stats'
 type Opened = { left: Stack[]; until: number }
 type Got = { kind: GearKind; n: number; q?: Quality }
 /** What the page is told of a search: begun, and how long it takes; over, and what was found; or that there is nothing. */
-export type SearchShown = { is: 'begun'; s: number } | { is: 'found'; got: Got[]; coins: number; isLeft: boolean } | { is: 'empty' } | { is: 'stopped' }
+export type SearchShown = { is: 'begun'; s: number } | { is: 'found'; got: Got[]; isLeft: boolean } | { is: 'empty' } | { is: 'stopped' }
 
 /** A page's clock is not the server's: a search may be over so much sooner. */
 const EARLY_K = 0.9
@@ -38,7 +38,7 @@ const search: Act = (p, ask, host) => {
   searches.delete(p)
   // (Struck, or gone from it meanwhile: it is begun again.)
   if (!begun || begun.place !== place.id || begun.fixture !== fixture.id || host.time - begun.since < boxOf(kind).s * EARLY_K || p.health < begun.health - 1 || Math.hypot(p.x - begun.x, p.z - begun.z) > STILL_R) return shows({ is: 'stopped' })
-  const { stacks, coins } = opened ? { stacks: opened.left, coins: 0 } : lootOf(kind, host.now, host.rnd)
+  const stacks = opened ? opened.left : lootOf(kind, host.now, host.rnd)
   const got: Got[] = []
   const left: Stack[] = []
   for (const s of stacks) {
@@ -50,10 +50,8 @@ const search: Act = (p, ask, host) => {
   for (const [id, one] of Object.entries(state)) if ((one as Opened).until <= host.now) delete state[id]
   state[fixture.id] = { left, until: opened?.until ?? host.now + REFILL_MS[0] + host.rnd() * (REFILL_MS[1] - REFILL_MS[0]) } satisfies Opened
   host.stateNew()
-  if (coins) (p.coins += coins), (p.life.coins += coins)
   if (got.length) host.packNew()
-  else if (coins) host.ownNew()
-  shows({ is: 'found', got, coins, isLeft: left.length > 0 })
+  shows({ is: 'found', got, isLeft: left.length > 0 })
 }
 
 const treatAct: Act = (p, ask, host) => {

@@ -2,7 +2,7 @@
 // it over and over by a script (lessons.ts). No server, no sound: what each step does is made up here, as it looks in
 // the game. What is pressed for it is shown over the picture by the page (components/WeatLessons.tsx).
 
-import { t, textOf } from '@/i18n'
+import { t } from '@/i18n'
 import { unharmed, SEAT } from './carHarm'
 import { inCar, partPlace, sizeOf, type CarInfo } from './cars'
 import type { Channel } from './chat'
@@ -20,7 +20,7 @@ import type { Using } from './play'
 import { FIRST_WAY } from './turning'
 import { FLOOR_Y, originOf } from './rooms'
 import { HOME } from './rooms/home'
-import { thingName } from './say'
+import { doingName, thingName } from './say'
 import { solidsOf } from './solids'
 import { type CarModel, type PersonModel, Stage, type ZombieModel } from './stage'
 import { GRAVITY, JUMP_V, RUN_K, WALK_V } from './walk'
@@ -287,7 +287,7 @@ export class LessonPlay {
     this.stage.outlineThing(id)
     const thing = HOME.fixtures.find((f) => f.id === id)
     const at = id && this.stage.thingOnPage(id)
-    this.show({ thing: thing && at ? { name: thingName(thing), ...at, doings: isOpen ? doingsOf(thing, HOME).map((d) => textOf([d.name])) : null } : null })
+    this.show({ thing: thing && at ? { name: thingName(thing), ...at, doings: isOpen ? doingsOf(thing, HOME).map((d) => doingName(d)) : null } : null })
   }
   jump() {
     if (this.me.y <= this.me.floor) this.me.vy = JUMP_V

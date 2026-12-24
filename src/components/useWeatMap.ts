@@ -2,7 +2,7 @@ import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo,
 import { Location01Icon, SkullIcon } from '@hugeicons/core-free-icons'
 
 import { partsOf } from '@/components/mapIcons'
-import { drawBadge, drawPlayer, drawZombies, GROUND, INK, OWN } from '@/components/mapMarks'
+import { DANGER, drawBadge, drawPlayer, drawZombies, drawZones, GROUND, INK, MUTED, OWN } from '@/components/mapMarks'
 import { drawRoom } from '@/components/weatRoomMap'
 import { useLocale } from '@/i18n'
 import { isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
@@ -13,6 +13,7 @@ import type { Play, RoomNow } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { placesOnMap } from '@/weat/say'
 import { DRAG_RAD } from '@/weat/turning'
+import { isHard } from '@/weat/zones'
 
 // Weat's map on a canvas: the picture the game keeps of the area (weat/map.ts), with the player on it. The player's maps
 // (WeatMap.tsx) and the dev panel's (WeatDev.tsx) are drawn, dragged and zoomed by this.
@@ -88,7 +89,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       if (!view) return
       const { room } = view
       const zombies = room ? room.zombies : play.zombiesNear(ZOMBIES_R)
-      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs},${play.level},${JSON.stringify(play.rises)}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const dpr = devicePixelRatio
@@ -103,8 +104,8 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
           return { x: Math.round(x / OVER_STEP_PX) * OVER_STEP_PX, y: Math.round((y - up) / OVER_STEP_PX) * OVER_STEP_PX, r }
         }
         const overs = [over(me, arrowPx), ...(play.mark ? [over(play.mark, PIN_PX / 2, PIN_PX / 2)] : []), ...(play.fellAt ? [over(play.fellAt, SKULL_PX / 2)] : [])]
-        const as = JSON.stringify([view.scale, view.turn, overs])
-        if (as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, widthOf, overs)), (laid = as)
+        const as = JSON.stringify([view.scale, view.turn, overs, play.rises])
+        if (as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, widthOf, overs, play.rises)), (laid = as)
       }
       g.font = font
       draw(g, play, view, me, w, h, dpr, names?.current ?? null, landmarks, arrowPx, now.current.marks, zombies)
@@ -145,6 +146,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   }
 
   if (names) {
+    drawZones(g, at)
     const [ox, oy] = at(0, 0)
     const isSeen = (x: number, y: number, r: number) => Math.abs(x + ox) < w / 2 + r && Math.abs(y + oy) < h / 2 + r
     g.textAlign = 'center'
@@ -161,6 +163,18 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
       g.rotate(turn)
       write(name, 0, 0)
       g.restore()
+    }
+    for (const { word, levels, from, x, y, w: wide } of names.zones) {
+      if (!isSeen(x, y, wide)) continue
+      g.textAlign = 'left'
+      const [left, middle] = [x + ox - wide / 2, y + oy]
+      g.strokeText(word + levels, left, middle)
+      g.fillStyle = MUTED
+      g.fillText(word, left, middle)
+      g.fillStyle = isHard(from, play.level) ? DANGER : INK
+      g.fillText(levels, left + g.measureText(word).width, middle)
+      g.textAlign = 'center'
+      g.fillStyle = INK
     }
     for (const { of, x, y, text } of names.places) {
       if (!isSeen(x, y, 200)) continue

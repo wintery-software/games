@@ -1,5 +1,6 @@
 export default {
   fact: {
+    level: 'Level',
     damage: 'Damage',
     reach: 'Reach',
     attackSpeed: 'Attack speed',

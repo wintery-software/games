@@ -1,4 +1,15 @@
 export default {
+  errand: {
+    gather: 'Collect {thing} ×{n}',
+    clear: 'Clear {place}',
+    scout: 'Scout {place}',
+    carry: 'Deliver to {place}',
+    back: 'Return to {place}',
+    soFar: '{errand} · {done} / {n}',
+    handIn: 'Hand In',
+    quit: 'Give Up',
+    renewed: 'New in {n} min',
+  },
   world: {
     came: '{name} joined the world',
     rested: 'Stamina fully restored',
@@ -13,6 +24,7 @@ export default {
   hud: {
     meters: { car: 'Condition', fuel: 'Fuel', now: 'Current' },
     reloading: 'Reloading',
+    level: 'Level ',
     attack: 'Attack',
     jump: 'Jump',
     map: 'Map',

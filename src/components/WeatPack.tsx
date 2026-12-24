@@ -14,8 +14,8 @@ import { listOf, richOf, t } from '@/i18n'
 import { affixCategory, affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
 import type { EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
-import { GearName } from '@/components/WeatGearName'
-import { QUALITY_CELL, QUALITY_TEXT } from '@/components/weatQuality'
+import { GearName, QualityMark } from '@/components/WeatGearName'
+import { QUALITY_TEXT } from '@/components/weatQuality'
 import { type Gear, gearIn, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, swingCost, takesOf, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf, type Told } from '@/weat/gains'
 import type { StatId } from '@/weat/weaponAffixes'
@@ -111,7 +111,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
   return (
     <Tip side={tipSide} isTapped={false} content={gear && <Details name={<GearName stack={stack!} />} facts={factsOf(stack!, now, isInFridge)} affixes={affixFacts(stack!)} />}>
       <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={stack ? gearName(stack.kind) : t('weat.pack.empty')} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
-        {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset max-sm:inset-x-px', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
+        <QualityMark q={stack?.q} isOn={isOn} />
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', (drag?.from === place || (drag && drag.from !== null && drag.others?.includes(place))) && 'opacity-30')} />}
         {!stack && empty}
         {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5', COUNT, isOn && COUNT_CHOSEN)}>{i + 1}</span>}
@@ -638,12 +638,17 @@ const leftText = (left: number | undefined, most: number) => (most === Infinity 
 export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
   const gear: Gear = gearIn(stack)
   const plain = { kind: stack.kind, q: stack.q }
-  const and = (value: string, stat: StatId) => (
-    <>
-      <span className="whitespace-nowrap">{value}</span>
-      <Gain {...gainOf(stack, stat)} />
-    </>
-  )
+  const and = (value: string, stat: StatId) => {
+    const more = gainOf(stack, stat)
+    return more.gain ? (
+      <>
+        <span className="whitespace-nowrap">{value}</span>
+        <Gain {...more} />
+      </>
+    ) : (
+      value
+    )
+  }
   const weight: [string, string] = [t('weat.fact.weight'), `${+(gear.kg * stack.n).toFixed(3)} kg`]
   if (gear.is === 'weapon') {
     const bare = gearIn(plain) as Weapon

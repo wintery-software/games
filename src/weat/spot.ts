@@ -4,6 +4,7 @@
 import { t } from '@/i18n'
 import type { LatLon } from './geo'
 import { isLand } from './grid'
+import { isSteady, zoneAt } from './zones'
 
 const WAIT_MS = 15_000
 /** A place the browser knew this long ago will do. */
@@ -71,13 +72,19 @@ export const setAsking = (is: boolean) => (is ? sessionStorage.setItem(ASKING, '
 const NEAR = 25
 const FAR = 80
 
-/** Which of the roads' places someone at (x, z) comes in at, drawn by lot from those not far off: its number; null where they are off the map. */
+/** Whether that place is in a zone whose levels stand still, as low as they are. */
+export function isBeginning([x, z]: readonly [number, number]) {
+  const zone = zoneAt(x, z)
+  return !!zone && isSteady(zone)
+}
+
+/** Which of the roads' places someone at (x, z) comes in at, drawn by lot from those not far off where one can begin (zones.ts): its number; null where they are off the map. */
 export function wayIn(roads: readonly (readonly [number, number])[], { x, z }: { x: number; z: number }, rnd = Math.random): number | null {
   if (!isLand(x, z)) return null
-  const far = roads.map(([rx, rz], i) => ({ i, far: Math.hypot(rx - x, rz - z) })).filter((r) => r.far >= NEAR)
+  const far = roads.map(([rx, rz], i) => ({ i, far: Math.hypot(rx - x, rz - z) })).filter((r) => r.far >= NEAR && isBeginning(roads[r.i]))
   if (!far.length) return null
   const near = far.filter((r) => r.far <= FAR)
-  // (None so near, amid a field or a hall: the nearest few.)
+  // (None so near, amid a field, a hall or a worse zone: the nearest few.)
   const among = near.length ? near : far.sort((a, b) => a.far - b.far).slice(0, 4)
   return among[Math.floor(rnd() * among.length)].i
 }

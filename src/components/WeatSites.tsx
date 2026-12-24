@@ -62,7 +62,7 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
       aria-live="polite"
     >
       {now.is === 'stopped' && <span className="text-destructive">{t('weat.site.broken')}</span>}
-      {(now.is === 'empty' || (now.is === 'found' && !now.got.length && !now.coins && !now.isLeft)) && <span className="text-muted-foreground">{t('weat.site.empty')}</span>}
+      {(now.is === 'empty' || (now.is === 'found' && !now.got.length && !now.isLeft)) && <span className="text-muted-foreground">{t('weat.site.empty')}</span>}
       {now.is === 'found' && (
         <>
           {now.got.map(({ kind, n, q }, i) => (
@@ -74,7 +74,6 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
               <span className="tabular-nums">×{n}</span>
             </span>
           ))}
-          {!!now.coins && <Coins n={now.coins} />}
           {now.isLeft && <span className="text-destructive">{t('weat.no.packFull')}</span>}
         </>
       )}

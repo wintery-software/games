@@ -1,6 +1,18 @@
 // What is told over the world, and at the way into it.
 
 export default {
+  /** What is asked at the boards of errands (errands.ts). */
+  errand: {
+    gather: '搜集 {thing} ×{n}',
+    clear: '清剿 {place}',
+    scout: '侦察 {place}',
+    carry: '送货 {place}',
+    back: '返回 {place}',
+    soFar: '{errand} · {done} / {n}',
+    handIn: '交付',
+    quit: '放弃',
+    renewed: '{n} 分钟后更新',
+  },
   world: {
     came: '{name} 进入世界',
     rested: '体力已完全恢复',
@@ -18,6 +30,8 @@ export default {
   hud: {
     meters: { car: '车况', fuel: '油量', now: '当前' },
     reloading: '装填',
+    /** Before a zombie's level, or a zone's on the map; a space after it. */
+    level: '等级 ',
     attack: '攻击',
     jump: '跳',
     map: '地图',

@@ -6,6 +6,7 @@ import type { AffixId } from './affixes'
 import type { AttributeKind } from './attributes'
 import type { WearPlace } from './clothes'
 import type { CodexSection } from './codex'
+import type { Doing } from './doings'
 import { effectOf, type EffectKind } from './effectKinds'
 import { gearOf, isGraded, type Gear, type GearKind, type Stack } from './gear'
 import { type Landmark, landmarksOf } from './landmarks'
@@ -32,13 +33,15 @@ export function placeName(id: string): string {
   const key = `weat.place.${id}`
   return t.has(key) ? t(key as 'weat.place.aid') : (placeOfId(id)?.name ?? '')
 }
+/** What may be done at a thing (doings.ts). */
+export const doingName = ({ name, values }: Doing) => textOf([name, values])
 /** The places on the map of one who lives there, by the names they have in the player's language where they have none of their own. */
 export const placesOnMap = (flat: string | null): readonly Landmark[] => landmarksOf(flat).map((l) => ({ ...l, name: l.name ?? (placeName(l.id) || undefined) }))
 /** What a thing in a room, or a door, is called. */
 export const thingName = ({ name, place }: Pick<Fixture, 'name' | 'place'>) => (place ? placeName(place) : name ? textOf([name]) : '')
 
 /** Of a graded thing, the word before its name; the plainest has one too. */
-const qualityWord = (is: Gear['is'], q: Quality) => t(`weat.${is === 'food' ? 'foodQuality' : 'quality'}.${q}`)
+export const qualityWord = (is: Gear['is'], q: Quality) => t(`weat.${is === 'food' ? 'foodQuality' : 'quality'}.${q}`)
 /** (Two words stand apart, but for two Chinese ones.) */
 const LATIN_END = /[\x21-\x7e]$/
 const LATIN_START = /^[\x21-\x7e]/
