@@ -15,7 +15,7 @@ export const REPORT_TEXT_MAX = 500
 /** The most a report may weigh as sent (bytes): what the page knew is cut short to fit well under it. */
 export const REPORT_BYTES_MAX = 32_000
 /** Reports in a page of the admin screen's list. */
-export const REPORTS_PAGE = 50
+export const REPORTS_PAGE = 10
 /** The most reports one account may send in a day. */
 export const REPORTS_A_DAY_MAX = 30
 

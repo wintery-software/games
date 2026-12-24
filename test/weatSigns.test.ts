@@ -99,7 +99,7 @@ test('nothing of the real letters is left on the store, the pumps\' roof and the
 afterEach(() => setShopNames({}))
 test('a shop given another name has it on every sign of its own, no longer than there is room for', () => {
   const signs = [...Object.values(SIGNS), ...Object.values(SHUT_SIGNS).flat(), ...WALL_SIGNS].filter((s) => s.of)
-  expect(new Set(signs.map((s) => s.of))).toEqual(new Set(['reeds', 'aid', 'costco-gas', 'costco', 'orlo']))
+  expect(new Set(signs.map((s) => s.of))).toEqual(new Set(['reeds', 'aid', 'costco-gas', 'costco', 'orlo', 'bank']))
   const before = signs.map(linesOf)
   const name = 'The Longest Name That There Could Ever Be'.slice(0, 40)
   setShopNames(Object.fromEntries(signs.map((s) => [s.of!, { zh: name, other: null }])))

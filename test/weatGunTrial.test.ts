@@ -25,6 +25,11 @@ function make(trial: Partial<Trial> = {}) {
 }
 afterEach(() => setGunEdits({}))
 
+test('who fires has all that is chosen before one is in the world, so that the picture does not wait for it', () => {
+  const { world, me } = make().local
+  expect(world.ownOf(me)).toMatchObject({ gender: expect.any(String), look: expect.any(Object) })
+})
+
 test('the lane has no door of the real land by it', () => {
   for (const d of doorsOf(GROUND, PLACES)) expect(d.x > LANE.x - 40 && d.x < LANE.x + LANE.long + 40 && Math.abs(d.z - LANE.z) < 30, d.place).toBe(false)
 })

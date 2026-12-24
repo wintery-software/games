@@ -20,7 +20,7 @@ const SETTLE_RAD = (3.5 * Math.PI) / 180
 const GLIDE_S = 0.3
 const GLIDE_EACH_S = 0.12
 /** With no one to follow any more, how soon it is at rest (1/s); and slower than this it is (rad/s). */
-const EASE_K = 8
+const EASE_K = 30
 const REST_V = 0.002
 
 export class Turning {

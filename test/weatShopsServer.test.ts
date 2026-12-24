@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { noTrade } from '@/weat/shopBooks'
 import { NAMED } from '@/weat/shopNames'
+import type { Act } from '../worker/audit'
 import type { User } from '../worker/auth'
 import { handleWeatShops, shopNamesKept, type ShopsNow } from '../worker/weatShops'
-import { d1, migrated } from './d1'
+import { auditOf, d1, migrated, WHY } from './d1'
 
 type Env = Parameters<typeof handleWeatShops>[1]
 const user = (id: string, username: string): User => ({ id, username, name: username, chips: 0, totalChips: 0, claims: 0 })
@@ -19,14 +20,14 @@ beforeEach(() => {
   did = []
   sqlite = migrated()
   const shops = [{ id: 'aid', stock: { truck: 1, goods: {}, cash: 90 }, books: { '2026-12-24': noTrade() }, within: 2 }]
-  const area = { shops: async () => ({ shops, online: 3, rises: { martin: 1 } }), setStock: async (shop: { id: string }, kind: string, n: number) => (did.push([shop.id, kind, n]), 4), economyChanged: async () => void did.push('told') }
+  const area = { shops: async () => ({ shops, online: 3, rises: { martin: 1 } }), setStock: async (shop: { id: string }, kind: string, n: number, act: Act) => void did.push([shop.id, kind, n, act.actor, act.reason]), economyChanged: async () => void did.push('told') }
   env = { DB: d1(sqlite), DEV_ORIGINS: 'http://localhost:4321', WEAT_AREAS: { getByName: () => area } } as unknown as Env
 })
 const call = async (by: User, method = 'GET', path = '', body?: unknown) => {
-  const r = (await handleWeatShops(new Request(`http://x/api/weat/shops${path}`, { method, ...(body !== undefined && { body: JSON.stringify(body) }) }), env, by))!
+  const r = (await handleWeatShops(new Request(`http://x/api/weat/shops${path}`, { method, headers: WHY, ...(body !== undefined && { body: JSON.stringify(body) }) }), env, by))!
   return { status: r.status, json: (await r.json().catch(() => null)) as ShopsNow }
 }
-const log = () => sqlite.prepare('SELECT task, detail, result FROM admin_log').all().map((r) => ({ ...r }))
+const log = () => auditOf(sqlite)
 const none = { zh: null, other: null }
 
 describe('the shops', () => {
@@ -45,7 +46,8 @@ describe('the shops', () => {
     expect((await call(winter, 'PUT', '/aid', { name: none, was: none })).status).toBe(409)
     expect((await call(winter, 'PUT', '/aid', { name: none, was: name })).status).toBe(200)
     expect(await shopNamesKept(env.DB)).toEqual({})
-    expect(log().map((l) => l.detail)).toEqual(['名称：联盟救护站（默认） → 东区救护站 / East Aid Station', '名称：东区救护站 / East Aid Station → 联盟救护站（默认）'])
+    expect(log()).toEqual([['u1', 'shop', 'aid', 'name', null, name.zh], ['u1', 'shop', 'aid', 'nameOther', null, name.other], ['u1', 'shop', 'aid', 'name', name.zh, null], ['u1', 'shop', 'aid', 'nameOther', name.other, null]])
+    expect(sqlite.prepare('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1').get()!.action).toBe('restore')
   })
   it('are not all that may be given one: the large store, the flats', async () => {
     const name = { zh: 'Gostgo', other: 'Gostgo' }
@@ -61,6 +63,7 @@ describe('the shops', () => {
   })
   it('have so many of a thing', async () => {
     expect((await call(winter, 'POST', '/aid/stock', { kind: 'water', n: 12 })).status).toBe(200)
-    expect([did, log()]).toEqual([[['aid', 'water', 12]], [{ task: 'shop', detail: '联盟救护站：瓶装水 库存设为 12', result: 'ok' }]])
+    // (The world keeps it, and writes it down: worker/weat.ts.)
+    expect(did).toEqual([['aid', 'water', 12, 'u1', '测试']])
   })
 })

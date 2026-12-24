@@ -11,6 +11,7 @@ import { keepNoFocus } from '@/components/weatPlace'
 import { Scale } from '@/components/WeatScale'
 import { t } from '@/i18n'
 import type { Camera } from '@/shared/settings'
+import { wholePixel } from '@/shared/pixelText'
 import { SQUARE_PX } from '@/shared/squares'
 import { cn } from '@/lib/utils'
 import { toLatLon } from '@/weat/geo'
@@ -183,7 +184,7 @@ export function Guide({ play, isHidden = false }: { play: Play; isHidden?: boole
         const { style } = at.current!
         style.visibility = way ? '' : 'hidden'
         if (!way) return
-        style.transform = `translate(${way.x.toFixed(1)}px, ${way.y.toFixed(1)}px) translate(-50%, -100%)`
+        style.transform = `translate(${wholePixel(way.x)}px, ${wholePixel(way.y)}px) translate(-50%, -100%)`
         tellFar(way.far)
       },
       (n) => {
@@ -197,7 +198,7 @@ export function Guide({ play, isHidden = false }: { play: Play; isHidden?: boole
     <div data-guide="" inert={isHidden} className="pointer-events-none fixed inset-0 overflow-hidden transition-opacity duration-500 ease-out inert:opacity-0">
       {/* How far out it goes. */}
       <div ref={page} className="invisible absolute top-[max(12px,env(safe-area-inset-top))] right-[max(12px,env(safe-area-inset-right))] bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))]" />
-      <div ref={at} style={{ visibility: 'hidden' }} className="absolute top-0 left-0 flex w-max flex-col items-center gap-1 will-change-transform">
+      <div ref={at} data-moving="" style={{ visibility: 'hidden' }} className="absolute top-0 left-0 flex w-max flex-col items-center gap-1 will-change-transform">
         <span ref={far} className={LABEL} />
         <Pin />
       </div>

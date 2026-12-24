@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, test } from 'vitest'
 
-import { d1, migrated } from './d1'
+import { d1, migrated, WHY } from './d1'
 
 import { handleAdmin } from '../worker/admin'
 import type { AuthEnv, User } from '../worker/auth'
@@ -26,7 +26,7 @@ const facts: ReportFacts = { game: { screen: '/flash/orbox-b/', level: 3 }, devi
 
 const call = async (user: User, method: string, path = '', body?: unknown) => {
   const r = await handleReports(
-    new Request(`http://x/api/reports${path}`, { method, headers: { 'CF-Connecting-IP': '203.0.113.7' }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) }),
+    new Request(`http://x/api/reports${path}`, { method, headers: { 'CF-Connecting-IP': '203.0.113.7', ...WHY }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) }),
     env,
     user,
   )
@@ -39,7 +39,7 @@ describe('reports', () => {
     expect((await call(other, 'POST', '', { screen: '/cards/doudizhu/', kinds: [], text: '出牌没反应', facts })).status).toBe(200)
     expect((await call(player, 'GET')).status).toBe(403)
     const { json } = await call(reader, 'GET')
-    const reports = json.reports as ReportRead[]
+    const reports = json.rows as ReportRead[]
     expect(reports.map((r) => r.screen)).toEqual(['/cards/doudizhu/', '/flash/orbox-b/'])
     expect(reports[0]).toMatchObject({ user: { id: other.id, name: '丙乙' }, ip: '203.0.113.7', network: {} })
     expect(reports[1]).toMatchObject({ kinds: ['lag'], text: '卡住了', user: { id: player.id, name: '甲' }, isDone: false, facts })
@@ -51,18 +51,21 @@ describe('reports', () => {
     expect((await call(player, 'POST', '', 'not json')).status).toBe(400)
     expect((await call(player, 'POST', '', { screen: '/x/', kinds: ['lag'], text: '', facts: { ...facts, big: 'x'.repeat(40_000) } })).status).toBe(400)
     await call(player, 'POST', '', { screen: '/x/', kinds: [], text: '字'.repeat(REPORT_TEXT_MAX + 50), facts })
-    const [r] = (await call(reader, 'GET')).json.reports as ReportRead[]
+    const [r] = (await call(reader, 'GET')).json.rows as ReportRead[]
     expect([...r.text].length).toBe(REPORT_TEXT_MAX)
   })
 
   test('marked dealt with, and left out of those still open', async () => {
     await call(player, 'POST', '', { screen: '/a/', kinds: ['sound'], text: '', facts })
     await call(player, 'POST', '', { screen: '/b/', kinds: ['sound'], text: '', facts })
-    const [b, a] = (await call(reader, 'GET')).json.reports as ReportRead[]
+    const [b, a] = (await call(reader, 'GET')).json.rows as ReportRead[]
     expect((await call(player, 'POST', `/${a.id}`, { isDone: true })).status).toBe(403)
     expect((await call(reader, 'POST', `/${a.id}`, { isDone: true })).status).toBe(200)
-    expect(((await call(reader, 'GET', '?open=1')).json.reports as ReportRead[]).map((r) => r.id)).toEqual([b.id])
-    expect(((await call(reader, 'GET', `?before=${b.id}`)).json.reports as ReportRead[]).map((r) => [r.id, r.isDone])).toEqual([[a.id, true]])
+    expect(((await call(reader, 'GET', '?open=1')).json.rows as ReportRead[]).map((r) => r.id)).toEqual([b.id])
+    expect(((await call(reader, 'GET')).json.rows as ReportRead[]).map((r) => [r.id, r.isDone])).toEqual([[b.id, false], [a.id, true]])
+    expect((await call(reader, 'GET', '?page=2')).json).toEqual({ rows: [], total: 2 })
+    expect((await call(reader, 'GET', '?time=1h')).json.rows).toHaveLength(2)
+    expect((await call(reader, 'GET', `?time=1-${a.createdAt}`)).json.rows).toEqual([])
   })
 
   test('at most REPORTS_A_DAY_MAX a day from one account', async () => {
@@ -82,7 +85,7 @@ describe('reports', () => {
 })
 
 const admin = async (user: User, method: string, path = '', body?: unknown) => {
-  const r = await handleAdmin(new Request(`http://x/api/admin${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }), env, user)
+  const r = await handleAdmin(new Request(`http://x/api/admin${path}`, { method, headers: WHY, body: body === undefined ? undefined : JSON.stringify(body) }), env, user)
   return { status: r!.status, json: (await r!.json().catch(() => null)) as Record<string, unknown> }
 }
 
