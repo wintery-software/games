@@ -87,7 +87,7 @@ import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
 import { sightIn } from './sight'
 import { SwingDoors } from './swing'
-import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type RobotModel } from './stage'
+import { FARTHEST, NEAREST, shadowsOf, Stage, type CarModel, type MachineModel, type PersonModel, type RobotModel } from './stage'
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { GROUND, KEY, LABEL, NO_OFFER, OFFER, REACH } from './style'
@@ -3204,12 +3204,13 @@ export class Play {
   }
   /** (All of one's home is seen, though it be from farther off.) */
   private get leastZoom() {
-    return this.room?.plan.isPrivate ? Math.min(ZOOM_MIN, this.stage.zoomOf(this.room.plan, this.clear)) : ZOOM_MIN
+    const least = this.stage.zoomSeeing(FARTHEST)
+    return this.room?.plan.isPrivate ? Math.min(least, this.stage.zoomOf(this.room.plan, this.clear)) : least
   }
   private zoomTo(zoom: number) {
     // (Fallen, the camera is not theirs.)
     if (this.fallen) return
-    this.zoom = Math.max(this.leastZoom, Math.min(ZOOM_MAX, zoom))
+    this.zoom = Math.max(this.leastZoom, Math.min(this.stage.zoomSeeing(NEAREST), zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
   /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
