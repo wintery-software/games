@@ -12,6 +12,10 @@ export default {
   fps: '影格率',
   latency: '延遲',
   control: '控制',
+  walkingCamera: '步行鏡頭',
+  drivingCamera: '駕車鏡頭',
+  free: '自由視角',
+  forward: '始終朝前',
   autoClimb: '自動攀爬',
   use: '使用道具',
   press: '點按',
@@ -20,4 +24,6 @@ export default {
   admin: '管理後台',
   map: '地圖資料',
   landFile: '地圖檔案 {n}（ODbL）',
+  sounds: '聲音來源',
+  soundFile: '{title}，{author}（{licence}，經剪輯）',
 }

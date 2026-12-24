@@ -3,7 +3,7 @@
 // is with all other prices: economy.ts.) Only what is
 // not as it was is kept (worker/weatGuns.ts): a gun, or a number, new in the code is there to edit by itself.
 
-import { forgetGear } from './gear'
+import { forgetGear, type GearKind } from './gear'
 import { GUNS, type Gun, type GunKind } from './guns'
 import { BOXES } from './loot'
 import { LACKS, lackOf } from './shops'
@@ -17,7 +17,7 @@ type Numbers = { [K in keyof Gun]-?: NonNullable<Gun[K]> extends number ? K : ne
 const own = (key: Numbers, of: Of): GunField => ({ ...of, read: (k) => (GUNS[k] as Gun)[key] ?? 0, write: (k, v) => void ((GUNS[k] as Gun)[key] = v) })
 /** How often it is among what a kind of box holds, against all else in it. */
 const inBox = (box: 'locker' | 'evidence' | 'equipment' | 'trunk' | 'carTrunk', name: string): GunField => {
-  const shares: Partial<Record<GunKind, number>> = BOXES[box].shares
+  const shares: Partial<Record<GunKind, number>> = BOXES[box].shares as Partial<Record<GearKind, number>>
   return { name: `${name}权重`, min: 0, max: 100, read: (k) => shares[k] ?? 0, write: (k, v) => void (shares[k] = v) }
 }
 
@@ -36,7 +36,8 @@ export const GUN_FIELD_GROUPS = [
     name: '精准与距离',
     fields: {
       spreadDeg: own('spreadDeg', { name: '散布', unit: '度', min: 0, max: 45 }),
-      range: own('range', { name: '射程', unit: '米', min: 1, max: 150 }),
+      range: own('range', { name: '机械瞄具射程', unit: '米', min: 1, max: 5000 }),
+      rangeMost: own('rangeMost', { name: '最大射程', unit: '米', min: 1, max: 5000 }),
     },
   },
   {

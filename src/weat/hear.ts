@@ -37,7 +37,6 @@ const PISTOL: Change = { out: 'reload-pistol-drop', in: 'reload-pistol' }
 export const CHANGES: Record<GunKind, Change> = {
   pistol: PISTOL,
   p320: PISTOL,
-  p365: PISTOL,
   pdp: PISTOL,
   glock18: PISTOL,
   staccato: PISTOL,

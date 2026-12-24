@@ -19,8 +19,8 @@ import { isLand } from '../src/weat/grid'
 import type { GearKind } from '../src/weat/gear'
 import { type Gift, giveTo } from '../src/weat/gifts'
 import type { ToWorld } from '../src/weat/net'
+import { renewKept } from '../src/weat/oldKept'
 import type { Shop } from '../src/weat/shops'
-import { renewAffixes } from '../src/weat/oldAffixes'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
@@ -122,7 +122,7 @@ export class WeatArea extends DurableObject<Env> {
     }
     const kept = await this.ctx.storage.get<Player>(`player:${id}`)
     if (!kept) return 'stranger'
-    renewAffixes(kept)
+    renewKept(kept)
     if (!giveTo(kept, gifts, Date.now())) return 'room'
     await this.ctx.storage.put({ ...done, [`player:${id}`]: kept })
     return 'ok'

@@ -57,7 +57,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
   const other = useMemo(() => (against === 'default' ? { gun: kind, edits: {} } : against === 'kept' ? { gun: kind, edits: kept } : { gun: against, edits }), [against, kind, edits, kept])
   const held = isOther ? other : { gun: kind, edits }
   const range = held.edits[held.gun]?.range ?? GUN_DEFAULTS[held.gun].range
-  const farMost = Math.max(20, Math.ceil(range * 1.2))
+  const farMost = Math.min(LANE.long - 20, Math.max(20, Math.ceil(range * 1.2)))
   const far = Math.min(set.far, farMost)
 
   useEffect(() => trial.setGuns(held.edits), [trial, held.edits])

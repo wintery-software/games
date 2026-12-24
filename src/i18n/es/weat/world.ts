@@ -14,6 +14,7 @@ export default {
   work: { name: 'Llevar las cajas al palé', crates: 'Cajas ×{n}', each: 'Por caja' },
   talk: { asks: 'Necesito tu ayuda', waits: 'Espero noticias tuyas', none: 'Ahora no hay nada que hacer' },
   journal: { title: 'Diario', none: 'No hay encargos', goal: 'Destino', progress: 'Progreso', pay: 'Recompensa', mark: 'Marcar destino' },
+  replaced: { title: 'Sesión iniciada en otro lugar', enter: 'Jugar aquí' },
   world: {
     came: '{name} ha entrado en el mundo',
     rested: 'Has recuperado toda la energía',
@@ -21,13 +22,13 @@ export default {
     coins: 'Monedas{times}',
     landFailed: 'No se pudo cargar el mapa. Comprueba la conexión',
     outdated: 'El mundo se ha actualizado. Actualiza la página',
-    elsewhere: 'Se ha abierto en otra página',
     noBombs: 'No quedan bombas. Pronto habrá más',
     byCode: 'Las máquinas las construye su código',
   },
   hud: {
     menu: 'Menú',
     meters: { car: 'Estado', fuel: 'Gasolina', now: 'Ahora' },
+    windows: { name: 'Ventanillas', sides: { front: 'Delante', back: 'Detrás', left: 'Izquierda', right: 'Derecha' }, states: { whole: 'Intacta', cracked: 'Agrietada', broken: 'Rota' } },
     reloading: 'Recargando',
     level: 'Nivel ',
     attack: 'Atacar',

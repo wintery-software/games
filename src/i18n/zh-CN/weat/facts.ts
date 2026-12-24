@@ -9,6 +9,8 @@ export default {
     attackSpeed: '攻击速度',
     fireRate: '射速',
     range: '射程',
+    /** With the best scope on it. */
+    rangeMost: '最大射程',
     durability: '耐久度',
     weight: '重量',
     weightLoaded: '含弹重量',

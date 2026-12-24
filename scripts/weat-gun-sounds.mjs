@@ -44,7 +44,6 @@ const CUTS = {
   'gun-mp5': [['GUNAuto_Tommy_gun_busts_machine_gun.wav', 1.945, 2.36, 1.12]],
   // (Pistols and what fires fast: each short and dry, that one shot is over before the next.)
   'gun-p320': [['2854', 0.055, 0.25, 1.3, 0.35, 0], ['R30-21-Pistol_or_Rifle_Single_Shots.wav', 2.545, 3, 1.08, 1, 0]],
-  'gun-p365': [['GUNRif_Very_sharp_small_rifle_fire.wav', 2.075, 2.42, 1.22]],
   'gun-pdp': [['R09-71-Rapid_Gun_Shots.wav', 1.493, 1.9, 0.84]],
   'gun-glock18': [['R09-71-Rapid_Gun_Shots.wav', 0.542, 0.76, 1.08]],
   'gun-staccato': [['R09-71-Rapid_Gun_Shots.wav', 1.935, 2.32, 1.1]],

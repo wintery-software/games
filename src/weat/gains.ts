@@ -14,7 +14,7 @@ const signed = (v: number, unit = '') => `${v > 0 ? '+' : '−'}${Math.abs(v)}${
 const isWorse = (stat: StatId, v: number) => v < 0 !== !!statOf(stat).isLess
 /** So much of a number, as it is told; '' for none. (No number breaks from its unit.) */
 function gainText(g: Armed, stat: StatId, v: number) {
-  const more = +v.toFixed(2)
+  const more = +v.toFixed(Math.max(2, statOf(stat).digits))
   if (!more) return ''
   return `${signed(more, statOf(stat).unit)}${stat === 'damage' && g.is === 'gun' && g.pellets > 1 ? ` × ${g.pellets}` : ''}`
 }

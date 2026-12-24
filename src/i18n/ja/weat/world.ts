@@ -14,6 +14,7 @@ export default {
   work: { name: '木箱をパレットへ運ぶ', crates: '木箱 ×{n}', each: '1 箱につき' },
   talk: { asks: '手を貸してください', waits: '連絡を待っています', none: '今は頼みたいことはありません' },
   journal: { title: '依頼ログ', none: '依頼はありません', goal: '目的地', progress: '進捗', pay: '報酬', mark: '目的地をマーク' },
+  replaced: { title: '別の場所でログインされました', enter: 'ここでプレイ' },
   world: {
     came: '{name} がワールドに入りました',
     rested: 'スタミナが全回復しました',
@@ -21,13 +22,13 @@ export default {
     coins: 'コイン{times}',
     landFailed: '地図を読み込めません。接続を確認してください',
     outdated: 'ワールドが更新されました。ページを再読み込みしてください',
-    elsewhere: '別のページで開かれました',
     noBombs: '爆弾がありません。しばらくすると補充されます',
     byCode: '機械はコードで作られます',
   },
   hud: {
     menu: 'メニュー',
     meters: { car: '車体', fuel: '燃料', now: '現在' },
+    windows: { name: '窓', sides: { front: '前', back: '後', left: '左', right: '右' }, states: { whole: '無傷', cracked: 'ひび割れ', broken: '破損' } },
     reloading: 'リロード中',
     level: 'レベル ',
     attack: '攻撃',

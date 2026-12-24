@@ -12,6 +12,10 @@ export default {
   fps: 'Fotogramas',
   latency: 'Latencia',
   control: 'Controles',
+  walkingCamera: 'Cámara a pie',
+  drivingCamera: 'Cámara al conducir',
+  free: 'Libre',
+  forward: 'Hacia delante',
   autoClimb: 'Trepar automáticamente',
   use: 'Usar objetos',
   press: 'Pulsar',
@@ -20,4 +24,6 @@ export default {
   admin: 'Administración',
   map: 'Datos del mapa',
   landFile: 'Archivo del mapa {n} (ODbL)',
+  sounds: 'Origen de los sonidos',
+  soundFile: '{title}, {author} ({licence}, editado)',
 }

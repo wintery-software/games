@@ -52,7 +52,7 @@ export default {
     arrows: '방향키',
     ways: { up: '위', right: '오른쪽', down: '아래', left: '왼쪽' },
     act: {
-      fire: '사격', attack: '공격', skill: '필살기', guard: '방어', special: '특수 무기', swap: '무기 교체', reload: '재장전', interact: '상호작용',
+      fire: '사격', aim: '멀리 조준', attack: '공격', skill: '필살기', guard: '방어', special: '특수 무기', swap: '무기 교체', reload: '재장전', interact: '상호작용',
       restart: '다시 시작', jump: '점프', brake: '브레이크', getOut: '하차', bomb: '폭탄', pause: '일시 정지', confirm: '확인', cancel: '취소',
     },
   },

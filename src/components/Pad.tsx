@@ -8,6 +8,7 @@ import {
   ArrowUp01Icon,
   ArrowUpDoubleIcon,
   BombIcon,
+  BinocularsIcon,
   BulletIcon,
   Cancel01Icon,
   FireIcon,
@@ -44,6 +45,7 @@ import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type Pa
 /** Each button's icon (its name, its accessible label: `shared.pad.act`). Another icon library changes only this. */
 export const PAD_BUTTONS: Record<ButtonAction, IconSvgElement> = {
   fire: BulletIcon,
+  aim: BinocularsIcon,
   attack: PunchIcon,
   skill: FireIcon,
   guard: Shield01Icon,
