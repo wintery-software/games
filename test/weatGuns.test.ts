@@ -87,7 +87,7 @@ describe('a gun', () => {
       }
       return shots()
     }
-    for (const kind of ['mp5', 'ddm4', 'ar15', 'ak47', 'mcx', 'm14', 'sks', 'vector', 'glock18'] as const) {
+    for (const kind of ['mp5', 'ddm4', 'ar15', 'ak47', 'mcx', 'm14', 'svd', 'vector', 'glock18'] as const) {
       const everyMs = GUNS[kind].everyS * 1000 + 7
       expect(fired(kind, everyMs, Math.ceil(everyMs * 0.09) * 100), kind).toBeGreaterThanOrEqual(9)
     }
@@ -101,7 +101,7 @@ describe('a gun', () => {
       return news.flatMap((n) => (n.t === 'shoots' ? [!!n.isClipOut] : []))
     }
     expect(last('garand', 3)).toEqual([false, false, true])
-    for (const kind of ['sks', 'mosin', 'm1911'] as const) expect(last(kind, 2), kind).toEqual([false, false])
+    for (const kind of ['huntingRifle', 'svd', 'staccato'] as const) expect(last(kind, 2), kind).toEqual([false, false])
   })
   test('strikes whoever is that way, a round at a time, and no sooner than it can', () => {
     const { w, p, zombie, run, shots } = make('huntingRifle')
@@ -174,7 +174,7 @@ test('what fires by itself does so as fast as the real one (rounds a minute)', (
   expect([perMinute('ar15'), perMinute('ddm4')]).toEqual([800, 800])
   for (const [kind, g] of Object.entries(GUNS) as [GunKind, Gun][]) expect(g.isAutomatic ? g.everyS < 0.1 : g.everyS >= 0.12, kind).toBe(true)
   // (A bolt worked by hand, by one practised at it: every 2 to 3 s.)
-  for (const kind of ['huntingRifle', 't3x', 'axmc', 'mosin', 'kar98k'] as const) expect(perMinute(kind) >= 20 && perMinute(kind) <= 30, kind).toBe(true)
+  for (const kind of ['huntingRifle', 't3x', 'axmc'] as const) expect(perMinute(kind) >= 20 && perMinute(kind) <= 30, kind).toBe(true)
   for (const [kind, least, most] of [['ak47', 600, 650], ['mcx', 800, 900], ['m14', 700, 750]] as const) expect(perMinute(kind) >= least && perMinute(kind) <= most, kind).toBe(true)
 })
 

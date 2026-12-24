@@ -22,4 +22,9 @@ describe('a gun no longer in the game', () => {
     renewKept(empty)
     expect([full.stack, empty.stack]).toEqual([{ kind: 'pistolRounds', n: 4 }, null])
   })
+  test('is gone with the rounds only it fired', () => {
+    const player = { pack: [{ kind: 'kar98k', n: 1, loaded: 5 }, { kind: 'mauserRounds', n: 40 }, { kind: 'sks', n: 1, loaded: 3 }] }
+    renewKept(player)
+    expect(player.pack).toEqual([null, null, { kind: 'shortRifleRounds', n: 3 }])
+  })
 })

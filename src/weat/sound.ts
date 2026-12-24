@@ -121,10 +121,6 @@ export const WAYS: Record<Sound, Way> = {
   'gun-axmc': { file: 'guns/axmc-shot', gain: 0.7, heard: 90, stray: 0.009 },
   'gun-m82': { file: 'guns/m82-shot', gain: 0.8, heard: 100, stray: 0.009 },
   'gun-garand': { file: 'guns/garand-shot', gain: 0.68, heard: 80, stray: 0.009 },
-  'gun-mosin': { file: 'guns/mosin-shot', gain: 0.74, heard: 82, stray: 0.009 },
-  'gun-kar98k': { file: 'guns/kar98k-shot', gain: 0.7, heard: 80, stray: 0.009 },
-  'gun-sks': { file: 'guns/sks-shot', gain: 0.75, heard: 76, stray: 0.009 },
-  'gun-m1911': { file: 'guns/m1911-shot', gain: 0.62, heard: 60, stray: 0.009 },
   // (Those of a car someone drives. As it goes, it is `playEngines`.)
   ...each('engine-start', [...MAKES], (m) => ({ file: `vehicles/engine-${m}-start`, gain: 0.13, heard: 20 })),
   'engine-stop': { file: 'vehicles/engine-stop', gain: 0.11, heard: 20 },

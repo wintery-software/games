@@ -75,14 +75,6 @@
    "when": "9 毫米竞赛手枪开火，每发一声",
    "sound": "9 毫米枪声，厚实而干净，近距离、干声，起音迅猛，尾音短，不含远处回声"
   },
-  "guns/m1911-shot": {
-   "variants": 4,
-   "seconds": 0.3,
-   "level": 0.195,
-   "verdict": "unheard",
-   "when": ".45 口径老式手枪（M1911）开火，每发一声",
-   "sound": ".45 口径，低沉饱满，比 9 毫米更钝，近距离、干声，起音迅猛，尾音短，不含远处回声"
-  },
   "guns/revolver-shot": {
    "variants": 3,
    "seconds": 0.44,
@@ -147,14 +139,6 @@
    "when": ".300 BLK 步枪（ZCX，带消音器）开火，每发一声",
    "sound": "消音后的步枪：低而闷的一声，带枪机动作的金属声"
   },
-  "guns/sks-shot": {
-   "variants": 3,
-   "seconds": 0.31,
-   "level": 0.166,
-   "verdict": "unheard",
-   "when": "7.62×39 毫米老式半自动步枪（SKS）开火，每发一声",
-   "sound": "与 AK 同口径，枪管更长，声音更饱满，近距离、干声，起音迅猛，尾音短，不含远处回声"
-  },
   "guns/garand-shot": {
    "variants": 3,
    "seconds": 0.35,
@@ -203,22 +187,6 @@
    "when": ".308 栓动步枪（T4x）开火，每发一声",
    "sound": "响亮的步枪声，约 0.45 秒后接一次轻快的拉栓声"
   },
-  "guns/mosin-shot": {
-   "variants": 3,
-   "seconds": 0.39,
-   "level": 0.201,
-   "verdict": "unheard",
-   "when": "7.62×54 毫米老式栓动步枪（莫辛－纳甘）开火，每发一声",
-   "sound": "粗重响亮的步枪声，约 0.6 秒后接一次生涩的拉栓声"
-  },
-  "guns/kar98k-shot": {
-   "variants": 3,
-   "seconds": 0.48,
-   "level": 0.219,
-   "verdict": "unheard",
-   "when": "7.92 毫米老式栓动步枪（98k）开火，每发一声",
-   "sound": "厚重响亮的步枪声，约 0.6 秒后接一次顺滑的拉栓声"
-  },
   "guns/axmc-shot": {
    "variants": 3,
    "seconds": 0.55,
@@ -264,22 +232,6 @@
    "level": 0.199,
    "verdict": "unheard",
    "when": "通用手枪 · 插入弹匣",
-   "sound": "只含插入弹匣动作"
-  },
-  "guns/m1911-magazine-out": {
-   "variants": 3,
-   "seconds": 0.11,
-   "level": 0.108,
-   "verdict": "unheard",
-   "when": "M1911 · 抽出弹匣",
-   "sound": "只含抽出弹匣动作"
-  },
-  "guns/m1911-magazine-in": {
-   "variants": 3,
-   "seconds": 0.18,
-   "level": 0.115,
-   "verdict": "unheard",
-   "when": "M1911 · 插入弹匣",
    "sound": "只含插入弹匣动作"
   },
   "guns/rifle-magazine-out": {
@@ -417,78 +369,6 @@
    "verdict": "unheard",
    "when": "加兰德 · 压入弹夹或桥夹供弹",
    "sound": "只含压入弹夹或桥夹供弹动作"
-  },
-  "guns/mosin-bolt-open": {
-   "variants": 3,
-   "seconds": 0.31,
-   "level": 0.148,
-   "verdict": "unheard",
-   "when": "莫辛 · 拉开枪栓",
-   "sound": "只含拉开枪栓动作"
-  },
-  "guns/mosin-clip-in": {
-   "variants": 3,
-   "seconds": 0.26,
-   "level": 0.108,
-   "verdict": "unheard",
-   "when": "莫辛 · 压入弹夹或桥夹供弹",
-   "sound": "只含压入弹夹或桥夹供弹动作"
-  },
-  "guns/mosin-bolt-shut": {
-   "variants": 3,
-   "seconds": 0.27,
-   "level": 0.162,
-   "verdict": "unheard",
-   "when": "莫辛 · 推回闭锁",
-   "sound": "只含推回闭锁动作"
-  },
-  "guns/kar98k-bolt-open": {
-   "variants": 3,
-   "seconds": 0.31,
-   "level": 0.202,
-   "verdict": "unheard",
-   "when": "98k · 拉开枪栓",
-   "sound": "只含拉开枪栓动作"
-  },
-  "guns/kar98k-clip-in": {
-   "variants": 3,
-   "seconds": 0.19,
-   "level": 0.146,
-   "verdict": "unheard",
-   "when": "98k · 压入弹夹或桥夹供弹",
-   "sound": "只含压入弹夹或桥夹供弹动作"
-  },
-  "guns/kar98k-bolt-shut": {
-   "variants": 3,
-   "seconds": 0.2,
-   "level": 0.171,
-   "verdict": "unheard",
-   "when": "98k · 推回闭锁",
-   "sound": "只含推回闭锁动作"
-  },
-  "guns/sks-bolt-open": {
-   "variants": 3,
-   "seconds": 0.23,
-   "level": 0.135,
-   "verdict": "unheard",
-   "when": "SKS · 拉开枪栓",
-   "sound": "只含拉开枪栓动作"
-  },
-  "guns/sks-clip-in": {
-   "variants": 3,
-   "seconds": 0.22,
-   "level": 0.113,
-   "verdict": "unheard",
-   "when": "SKS · 压入弹夹或桥夹供弹",
-   "sound": "只含压入弹夹或桥夹供弹动作"
-  },
-  "guns/sks-bolt-shut": {
-   "variants": 3,
-   "seconds": 0.15,
-   "level": 0.196,
-   "verdict": "unheard",
-   "when": "SKS · 推回闭锁",
-   "sound": "只含推回闭锁动作"
   },
   "melee/blade-swing": {
    "variants": 3,
