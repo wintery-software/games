@@ -33,7 +33,7 @@ import { renewKept } from './oldKept'
 import { Folk, packOf, type One } from './folk'
 import { laneAt, Papers, RANGE_M, RISE_MOST } from './range'
 import { sightIn, type Sight } from './sight'
-import { Staff } from './staff'
+import { Staff, STAFF_GUARD } from './staff'
 import { SwingDoors } from './swing'
 import { type CodexEntry, meet, metBy } from './codex'
 import { afterKill, afterWay, wayBack } from './errandActs'
@@ -1277,8 +1277,8 @@ export class World {
   }
   /** Struck by another player's weapon, and thrown so far (m). */
   private struck(p: Here, by: Here, damage: number, push: { x: number; z: number }) {
-    // (Those who work in a room stand their ground.)
-    if (this.staff.all.has(p.id)) return this.staff.struck(by), this.hurt(p, damage, { what: 'player', by: { id: by.id, name: by.name } })
+    // (Those who work in a room stand their ground, in armour.)
+    if (this.staff.all.has(p.id)) return this.staff.struck(by), this.hurt(p, damage * (1 - STAFF_GUARD), { what: 'player', by: { id: by.id, name: by.name } })
     p.budget = Math.min(BUDGET_MAX * p.pace, p.budget + Math.hypot(push.x, push.z))
     this.news.push({ t: 'thrown', id: p.id, x: round(push.x * BLOW_V), z: round(push.z * BLOW_V), isLow: true })
     this.folk.struck(p.id, by.id, { x: push.x * BLOW_V, z: push.z * BLOW_V })

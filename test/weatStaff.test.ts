@@ -257,6 +257,21 @@ describe('one of them harmed', () => {
     run(5)
     expect(shots()).toBeGreaterThan(m)
   })
+  test('takes more than a pistol holds, about ten of a carbine’s rounds, and two of the heaviest', () => {
+    const hitsOf = (kind: GunKind) => {
+      const { w, p, enter, staff } = make()
+      enter()
+      const [s] = staff()
+      const { damage } = GUNS[kind]
+      let n = 0
+      while (!s.isDown && n < 99) w['struck'](s, p, damage, { x: 0, z: 0 }), n++
+      return n
+    }
+    expect(hitsOf('pistol')).toBeGreaterThan(GUNS.pistol.holds)
+    expect(hitsOf('ar15')).toBeGreaterThanOrEqual(10)
+    expect(hitsOf('ar15')).toBeLessThanOrEqual(14)
+    expect(hitsOf('m82')).toBe(2)
+  })
   test('leaves no gun behind, and another comes in their place', () => {
     const t = make()
     const { w, p, enter, at, run, staff, pass } = t

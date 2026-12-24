@@ -53,6 +53,10 @@ type Host = {
 }
 
 const HEALTH = 180
+/** What each has on, the best there is: the share of a blow it takes off. None of it is left behind, nor sold. */
+const ARMOUR = { helmet: 0.4, plates: 0.8 }
+/** All of it together, as what a player wears goes together (clothes.ts). */
+export const STAFF_GUARD = 1 - Object.values(ARMOUR).reduce((left, guard) => left * (1 - guard), 1)
 const GUN = 'pistol'
 const ROUNDS_MOST = 60
 /** Others work there after so long (ms); one who fell is replaced after so long (ms), and lies there for so long (s). */
