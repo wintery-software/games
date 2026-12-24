@@ -56,6 +56,8 @@ import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
 import { ROOF_SINKS, ROOF_SINKS_PARS, Veil, veilIn, VEIL_PARS } from './veil'
+import type { SwingDoor } from './swing'
+import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
 import { buildOf, isShared, LOOKS, zombieGeometry } from './zombieModel'
 import { ZOMBIE_KINDS, zombieOf, type ZombieKind } from './zombies'
@@ -301,7 +303,7 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; /** Those within it that swing. */ swings: SwingModel[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
   /** What there is something to do with now, by its id: of the room; or on the land the doors near, and the wreck at hand. */
   private things = new Map<string, Thing>()
   private wreckId: string | null = null
@@ -527,6 +529,11 @@ export class Stage {
       else this.cover(c)
     }
   }
+  /** How far the room's swinging doors are open now (swing.ts). */
+  openSwings(doors: readonly SwingDoor[]) {
+    this.room?.swings.forEach((m, i) => m.open(doors[i]?.at ?? 0))
+  }
+
   /** Tells the sky how high a drawn square stands, while it is near: of those farther off, there only for their shadows, it has no room to know. */
   private cover(c: number) {
     const [x, z] = cornerOf(c)
@@ -662,9 +669,10 @@ export class Stage {
     const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
     const baths = places.map((p) => new BathModel(p, (g) => this.mesh(g)))
     const door = new Gate(frame, { frame: DOOR, boards: DOOR }, (g) => this.mesh(g))
-    group.add(this.mesh(all), door.group, ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
+    const swings = (room.plan.swings ?? []).map((s) => new SwingModel(s, room.slot, (g) => this.mesh(g)))
+    group.add(this.mesh(all), door.group, ...swings.map((m) => m.group), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, lamps, mirrors, baths, panes, open }
+    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, swings, lamps, mirrors, baths, panes, open }
   }
   /** The wreck out on the land whose trunk is at hand (trunks.ts): the whole of it is outlined, its name is over the trunk; null: none. */
   setWreck(at: { trunk: Fixture; car: ParkedCar } | null) {

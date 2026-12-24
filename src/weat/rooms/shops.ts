@@ -42,21 +42,34 @@ const STATION: RoomPlan = {
 export const RANGE_D = 23
 /**
  * Reed's: its shop, the long guns stood along one wall over lit trays of pistols with the glass counters before them;
- * and, through the wall, its range of twenty lanes of 25 yards.
+ * and, through the wall, its range of twenty lanes of 25 yards. Between the two lies a small room with a door at each
+ * end, neither before the other: with both shut, little of one is heard in the other.
  */
 const GUNS: RoomPlan = {
   look: 'guns',
   w: 30,
-  d: 38,
+  d: 40,
   h: 3.2,
-  door: { side: 'east', at: 31, w: 2 },
+  door: { side: 'east', at: 33, w: 2 },
   walls: [
-    { x: 0, z: 27, w: 25, d: 1 },
-    { x: 27, z: 27, w: 3, d: 1 },
+    { x: 0, z: 27, w: 27, d: 1 },
+    { x: 29, z: 27, w: 1, d: 5 },
+    { x: 24, z: 28, w: 1, d: 4 },
+    { x: 27, z: 31, w: 2, d: 1 },
+  ],
+  swings: [
+    { id: 'range', x: 27, z: 27, w: 2, d: 1, joins: ['range', 'lock'], signs: ['STORE', 'RANGE'] },
+    { id: 'shop', x: 25, z: 31, w: 2, d: 1, joins: ['lock', 'shop'], signs: ['STORE', 'RANGE'] },
+  ],
+  zones: [
+    { id: 'shop', at: { x: 0, z: 32, w: 30, d: 8 } },
+    { id: 'shop', at: { x: 0, z: 28, w: 24, d: 4 } },
+    { id: 'lock', at: { x: 25, z: 28, w: 4, d: 3 } },
+    { id: 'range', at: { x: 0, z: 0, w: 30, d: 27 }, echoes: true },
   ],
   fixtures: [
     // The range: two lanes to each.
-    ...Array.from({ length: 10 }, (_, i) => thing('lanes', `${i * 2 + 1}`, i * 3, RANGE_D, 3, 1, 'south')),
+    ...Array.from({ length: 10 }, (_, i) => ({ ...thing('lanes', `${i * 2 + 1}`, i * 3, RANGE_D, 3, 1, 'south'), isLow: true })),
     ...[3, 13].map((x) => thing('gunBench', `${x}`, x, 26, 5, 1, 'north')),
     thing('brass', 'one', 21, 26, 1, 1, 'north'),
     // The counter, and the wall behind it: one thing to who buys there.
@@ -74,11 +87,11 @@ const GUNS: RoomPlan = {
     shelf('stand', 'clothing', 'vests', 21, 31, 2, 1, 'south'),
     thing('rounds', 'one', 13, 33, 3, 1, 'south'),
     thing('rounds', 'two', 8, 33, 3, 1, 'south'),
-    ...[4, 5, 6].map((x) => thing('safe', `${x}`, x, 37, 1, 1, 'north')),
+    ...[4, 5, 6].map((x) => thing('safe', `${x}`, x, 39, 1, 1, 'north')),
     thing('workbench', 'one', 0, 33, 1, 3, 'east'),
-    thing('boards', 'south', 11, 37, 2, 1, 'north'),
-    thing('boards', 'south2', 16, 37, 2, 1, 'north'),
-    thing('sandbags', 'door', 29, 34, 1, 2, 'west'),
+    thing('boards', 'south', 11, 39, 2, 1, 'north'),
+    thing('boards', 'south2', 16, 39, 2, 1, 'north'),
+    thing('sandbags', 'door', 29, 36, 1, 2, 'west'),
   ],
   isSafe: true,
   isPrivate: false,

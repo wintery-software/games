@@ -68,7 +68,7 @@ import { type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown } from 
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, GROUND, LABEL, MARK } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import { shadowsOf } from '@/weat/stage'
@@ -221,9 +221,10 @@ function Game() {
         },
         said: (text) => notify(text),
         chat: hearChat,
-        sound: (name, far, k) => {
-          if (settingsNow().effects) playSound(name, far, k)
+        sound: (name, far, k, zone) => {
+          if (settingsNow().effects) playSound(name, far, k, zone)
         },
+        acoustics: setAcoustics,
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
         say: (words) => {
           if (settingsNow().effects) say(words)
@@ -299,6 +300,7 @@ function Game() {
       release()
       setAround(SILENT)
       playEngines([])
+      setAcoustics(null)
       hush()
       slowSounds(false)
       made.end()

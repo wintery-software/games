@@ -35,9 +35,16 @@ const INWARD: Record<Side, [x: number, z: number]> = { north: [0, 1], east: [-1,
  * Something that stands in a room, over whole cells: from its north-west corner, `w` along x and `d` along z.
  * `faces`: the side of the room its front is toward. `isFlat`: walked over (a rug). `does`: what one near it may do with it: the
  * name of an act (roomActs.ts) and of its panel (components/WeatRoom.tsx); `name`: as the button and the panel call it.
+ * `isLow`: a shot, and a look, goes over it (sight.ts).
  * `parts`: what it is made of, where it is several pieces used as one (`wholeOf`); it stands where they do, not between them.
  */
-export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: string; does?: string; isFlat?: boolean; parts?: readonly Fixture[] }
+export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: string; does?: string; isFlat?: boolean; isLow?: boolean; parts?: readonly Fixture[] }
+
+/** `joins`: the zones to the north or west of it, and to the south or east; `signs`: what is over it, on its face to each. */
+export type Swing = Area & { id: string; joins: readonly [ZoneId, ZoneId]; signs?: readonly [string, string] }
+export type ZoneId = 'shop' | 'lock' | 'range'
+/** `echoes`: hard walls all round, so that what is loud in it is louder, and rings on. */
+export type Zone = { id: ZoneId; at: Area; echoes?: boolean }
 
 export type RoomPlan = {
   /** How it looks: a set of models (roomModel.ts). */
@@ -53,6 +60,10 @@ export type RoomPlan = {
   /** Thin ones, that share their cells with what stands against them: they stop no one by themselves, but nothing is reached through them. */
   thinWalls?: readonly Area[]
   fixtures: Fixture[]
+  /** Doors within it that swing open to whoever walks against them, and shut by themselves (swing.ts); each over the cells of its gap in a wall. */
+  swings?: readonly Swing[]
+  /** The parts such doors keep apart, each heard in the others as the doors between let it be (acoustics.ts). */
+  zones?: readonly Zone[]
   /** No zombie comes into it or after who is in it, and no player strikes another there. */
   isSafe: boolean
   /** Each player has one of their own, alone in it. (Else whoever is in it is in the same one.) */
@@ -104,7 +115,13 @@ function doorway({ w, d, door }: RoomPlan) {
   if (door.side === 'north' || door.side === 'south') return { x: door.at, z: door.side === 'north' ? -1 : d, w: door.w, d: 1 }
   return { x: door.side === 'west' ? -1 : w, z: door.at, w: 1, d: door.w }
 }
-type Area = { x: number; z: number; w: number; d: number }
+export type Area = { x: number; z: number; w: number; d: number }
+/** In which of a room's zones (x, z) is, in the world; null: the room has none. In a door between two it is in the one it is nearer to. */
+export function zoneAt(plan: RoomPlan, slot: number, at: { x: number; z: number }): ZoneId | null {
+  if (!plan.zones) return null
+  const o = originOf(slot)
+  return plan.zones.reduce((a, b) => (farFrom(b.at, at.x - o.x, at.z - o.z) < farFrom(a.at, at.x - o.x, at.z - o.z) ? b : a)).id
+}
 /** How far (x, z) is from an area of cells: 0 in it. */
 const farFrom = (a: Area, x: number, z: number) => Math.hypot(Math.max(a.x - x, 0, x - a.x - a.w), Math.max(a.z - z, 0, z - a.z - a.d))
 

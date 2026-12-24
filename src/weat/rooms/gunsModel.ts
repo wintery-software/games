@@ -210,7 +210,7 @@ export const GUNS_LOOK: RoomLook = {
   wall: '#ddd9cf',
   trim: '#3b4046',
   cap: '#c9c4b7',
-  laid: laidIn([{ at: [0, 28, 30, 38], c: '#2d3a50' }, { at: [0, 0, 30, RANGE_D], c: '#8e877a', by: 0.05 }], { c: '#a6a49d', by: 0.03 }),
+  laid: laidIn([{ at: [24, 27, 30, 32], c: '#3b4046' }, { at: [0, 28, 30, 40], c: '#2d3a50' }, { at: [0, 0, 30, RANGE_D], c: '#8e877a', by: 0.05 }], { c: '#a6a49d', by: 0.03 }),
   fixture: looksOf(GUNS),
   hung: [
     // Tan boards along the lanes, and what the shots go into.
@@ -238,7 +238,7 @@ export const GUNS_LOOK: RoomLook = {
   },
   lamps: [
     [9.5, 2.8, 31.2],
-    [21, 2.8, 32.5],
+    [21, 2.8, 33.5],
     [7.5, 2.8, 25],
     [22.5, 2.8, 25],
     [8, 2.8, 15],

@@ -2,6 +2,7 @@
 // there), everyone and everything else brought smoothly to where the server says, and what a tap on the world does.
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
+import { acousticsOf, type Acoustics } from './acoustics'
 import { keptAside } from './aside'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
@@ -30,6 +31,7 @@ import { BOXES } from './loot'
 import { MUZZLE_H } from './horde'
 import { changeOf, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
+import type { Size } from './echo'
 import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isAmongRooms, isInside, placeOf, isLand, LAND_PARTS, PART_SIZE, partAt as landPartAt, SQUARES, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
@@ -45,7 +47,7 @@ import { homeFloorOf, Ride } from './ride'
 import { ringIn } from './ring'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
-import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
+import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, originOf, roomChunk, slotAt, wayToThing, zoneAt, type Fixture, type RoomPlan, type ZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { raised, readS, type Told } from './rows'
@@ -53,6 +55,7 @@ import { unpackScar, withPits, type Scar } from './scar'
 import { wayDowntown } from './downtown'
 import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
+import { SwingDoors } from './swing'
 import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
@@ -90,7 +93,10 @@ export type Hearing = {
   /** A message in one of the channels, the player's own too. */
   chat: (m: Said) => void
   /** One is heard, so far off (units), so hard (0 to 1). */
-  sound: (name: Sound, far: number, k?: number) => void
+  /** `zone`: of the room they are in, where it is. */
+  sound: (name: Sound, far: number, k?: number, zone?: ZoneId | null) => void
+  /** How each zone of the room they are in is heard now, every frame, and which echo; null: it has none, or they are in none. */
+  acoustics: (now: { heard: Acoustics; echoes: ReadonlyMap<ZoneId, Size> } | null) => void
   /** What goes on round the player now. */
   around: (a: Around) => void
   /** Said by the voice that leads a driver. */
@@ -1268,12 +1274,17 @@ export class Play {
   // ── The rooms behind the doors ──
 
   private shows: Record<string, unknown> = {}
+  /** The doors within the room that swing (swing.ts); and how large those of its zones are that echo. */
+  private swings: SwingDoors | null = null
+  private echoes: ReadonlyMap<ZoneId, Size> = new Map()
   /** In a room, or out on the land again (null). */
   private goIn(inside: Inside['room']) {
     this.leaveSpot()
     const plan = inside && planOf(inside.place)
     const wasIn = !!this.room
     this.room = inside && plan ? { ...inside, plan: { ...plan, fixtures: [...plan.fixtures, exitOf(plan)] } } : null
+    this.swings = this.room && new SwingDoors(this.room.plan, this.room.slot)
+    this.echoes = new Map((this.room?.plan.zones ?? []).filter((z) => z.echoes).map((z) => [z.id, { w: z.at.w, d: z.at.d, h: this.room!.plan.h }]))
     // All of one's home is seen; any other room, as large as that or as the land was. And out on the land again, the zoom is what it was.
     if (this.room && !wasIn) this.zoomOut = this.zoom
     if (this.room) this.fitRoom()
@@ -1591,6 +1602,16 @@ export class Play {
       open.set(g.door, Math.max(open.get(g.door) ?? 0, g.open))
     }
     this.stage.openDoors(open)
+    this.turnSwings(dt)
+  }
+  /** The doors in the room that swing, on by `dt`: pushed open by who walks against them; and how all is heard through them. */
+  private turnSwings(dt: number) {
+    const { room, swings, me } = this
+    if (!room?.plan.swings || !swings || !me) return this.hears.acoustics(null)
+    const there = [me, ...[...this.players.values()].filter((p) => !p.isDown && !p.passing)]
+    swings.step(dt, there, (what, { x, z }) => this.sound(what === 'opens' ? 'door-open' : 'door-shut', x, FLOOR_Y + 1, z))
+    this.stage.openSwings(swings.doors)
+    this.hears.acoustics({ heard: acousticsOf(room.plan, zoneAt(room.plan, room.slot, me)!, swings.open), echoes: this.echoes })
   }
   /** The player, on their way through a door. */
   private passOn(g: Through, dt: number) {
@@ -2040,7 +2061,7 @@ export class Play {
   }
 
   private sound(name: Sound, x: number, y: number, z: number, k?: number) {
-    if (this.me && this.isIn && !this.lift && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k)
+    if (this.me && this.isIn && !this.lift && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k, this.room && zoneAt(this.room.plan, this.room.slot, { x, z }))
   }
 
   private word(className: string, text = '') {
