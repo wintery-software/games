@@ -79,9 +79,10 @@ export const contributionKey = ({ id, goal, day }: Contribution) => `${id}/${goa
 
 export const MODEL_MOST = 40
 export type AllianceDay = { day: string } & GoalPoints
-export type AlliancePlayer = { id: string; name: string | null; username: string | null; today: number } & GoalPoints
-/** `count`: of all who have added anything; `players`: those who have added the most. */
-export type AllianceNow = { model: string; points: GoalPoints; days: AllianceDay[]; players: AlliancePlayer[]; count: number; canEdit: boolean }
+export type AlliancePlayer = { id: string; name: string | null; username: string | null; /** In the time asked for. */ lately: number } & GoalPoints
+export const PLAYERS_PAGE = 20
+/** `count`: of all who have added anything. */
+export type AllianceNow = { model: string; points: GoalPoints; days: AllianceDay[]; count: number; canEdit: boolean }
 
 // ── What everyone is told ──
 

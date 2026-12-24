@@ -3,7 +3,8 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { editsTold, FUNCTIONS } from '@/weat/functions'
+import { attributeText, objectText, valueText } from '@/weat/auditText'
+import { FUNCTIONS } from '@/weat/functions'
 import { type Curve, givenOf, textOf } from '@/weat/functions/kinds'
 import { World } from '@/weat/game'
 import { boundsOf, firstOf, functionIds, mayBe, type NumberEdits, numberEditsOf, numberKeys, setNumbers, withNumbers } from '@/weat/numbers'
@@ -94,9 +95,8 @@ it('keeps only what is not as it is in the code, and takes nothing else', () => 
   expect(mayBe('toString', 'length', 1)).toBe(false)
 })
 
-it('tells the log what changed, from what to what', () => {
-  expect(editsTold({}, { fall: { safe: 5 } })).toBe('坠落伤害：安全高度 3 米 → 5 米')
-  expect(editsTold({ fall: { safe: 5 } }, {})).toBe('坠落伤害：安全高度 5 米 → 3 米')
+it('are told in words, in the log too', () => {
+  expect([objectText('function', 'fall', null), attributeText('function', 'safe', 'fall'), valueText('function', 'safe', 5, 'fall')]).toEqual(['坠落伤害', '安全高度', '5 米'])
   expect(textOf({ isShare: true }, 0.125)).toBe('12.5%')
 })
 
