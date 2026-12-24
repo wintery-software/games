@@ -2,21 +2,21 @@
 // player is there or not, while the world goes on. On a local server only.
 //
 //   POST /api/weat/gifts    { run, to, things, area? }: `things` (src/weat/gifts.ts) to the player of that username:
-//                           { result: 'ok' }, or why none was given, 409 (RESULTS, src/shared/adminLog.ts); 400 if it
+//                           { result: 'ok' }, or why none was given, 409 (RESULTS, src/shared/audit.ts); 400 if it
 //                           is no such thing, 403 to anyone else, 404 if no account has that username
 //
 // `run` names this one giving. Asked for again by the same name, it is given only if it was not yet: the world keeps the
-// name with the things (weat.ts, change). It is written down before it is begun (adminLog.ts), and then how it went.
+// name with the things (weat.ts, change). Why it is given is said as with every change (audit.ts).
 
 import { FIRST_AREA } from '../src/weat/grid'
+import { isRun } from '../src/weat/changes'
 import { giftsOf } from '../src/weat/gifts'
-import { accountTold, isRun, loggedRun } from './adminLog'
+import { actOf, noReason } from './audit'
 import { cleanUsername } from './auth'
 import { isSystem, SYSTEM_ID, type SystemEnv } from './system'
 import type { WeatArea } from './weat'
-import { giftsTold } from './weatNames'
 
-type Env = SystemEnv & { WEAT_AREAS: DurableObjectNamespace<WeatArea> }
+type Env = SystemEnv & { ASSETS?: Fetcher; WEAT_AREAS: DurableObjectNamespace<WeatArea> }
 
 /** The answer to `request`, or null if it is not about this. */
 export async function handleWeatGifts(request: Request, env: Env): Promise<Response | null> {
@@ -28,10 +28,11 @@ export async function handleWeatGifts(request: Request, env: Env): Promise<Respo
   if (!isRun(run)) return Response.json({ error: 'run' }, { status: 400 })
   if (!gifts) return Response.json({ error: 'things' }, { status: 400 })
   if (typeof area !== 'string' || !/^[a-z0-9-]{1,24}$/.test(area)) return Response.json({ error: 'area' }, { status: 400 })
-  const player = await env.DB.prepare('SELECT id, name, username FROM users WHERE username = ?').bind(cleanUsername(to)).first<{ id: string; name: string; username: string }>()
+  const player = await env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(cleanUsername(to)).first<{ id: string }>()
   if (!player) return Response.json({ error: 'to' }, { status: 404 })
-  const detail = `${accountTold(player)}：${giftsTold(gifts)}${area === FIRST_AREA ? '' : `（${area}）`}`
-  const result = await loggedRun(env.DB, { by: SYSTEM_ID, task: 'gift', detail, at: Date.now(), about: player.id }, run, () => env.WEAT_AREAS.getByName(area).change(run, player.id, { do: 'give', gifts }))
+  const act = await actOf(request, env, SYSTEM_ID)
+  if (!act) return noReason()
+  const result = await env.WEAT_AREAS.getByName(area).change(run, player.id, { do: 'give', gifts }, act)
   // (By this name before, and something else: a mistake.)
   if (!result) return Response.json({ error: 'run' }, { status: 409 })
   return Response.json({ result }, { status: result === 'ok' ? 200 : 409 })

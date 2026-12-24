@@ -10,12 +10,12 @@ import { BAR, FULL } from './style'
 export const OVERHEAD_R = 12
 /** The room a row takes, with the longest number, and how far a name stands over it (px). */
 const ROW_W_PX = 66
-const ROW_H_PX = 14
-export const NAME_UP_PX = 18
+const ROW_H_PX = 16
+export const NAME_UP_PX = 20
 
 const ROW = 'flex items-center gap-1.5'
 /** `data-hard`: far over the player's own. */
-const LEVEL = 'text-[13px] font-semibold leading-none tabular-nums text-foreground data-hard:text-destructive [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--popover)]'
+const LEVEL = 'text-[13px] font-semibold leading-none tabular-nums text-foreground data-hard:text-destructive pixel-outline [--outline:var(--popover)]'
 const HEALTH = `${BAR} h-1.5 w-10`
 const LEFT = `h-full origin-left bg-danger ${FULL}`
 

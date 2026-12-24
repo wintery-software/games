@@ -263,6 +263,9 @@ export const placesOf = (kept: Kept, isCarried: boolean) =>
     return [{ x, z }]
   })
 
+/** The squares of the land that `placesOf` are in. */
+export const squaresKept = (kept: Kept) => placesOf(kept, true).flatMap(({ x, z }) => (isLand(x, z) ? [chunkOf(x, z)] : []))
+
 /** How far off one is put who cannot stand where they were (cells). */
 const NEAR_MOST = 12
 const OUTDOORS_MOST = 90
@@ -414,7 +417,7 @@ export class World {
       eyes: () => [...this.players.values()].flatMap((p) => { const at = this.eyeOf(p); return at ? { ...at, livedS: p.life.s } : [] }),
       // (Not where it is safe, nor just up again; nor one's own team.)
       foes: (by) => this.foesIn(by) ?? this.everyone().filter((p) => p.id !== by && !this.isKept(p) && !this.teams.isMate(by, p.id) && p.drives === null && !isProof(p.effects) && !isGuarded(p) && !this.indoors.planFor(p)?.isSafe),
-      strike: (id, by, damage, push) => this.struck(this.someone(id)!, this.someone(by)!, damage, push),
+      strike: (id, by, damage, push, is) => this.struck(this.someone(id)!, this.someone(by)!, damage, push, is),
       car: (from, x, z, rise, range) => this.traffic.inWay(from, x, z, rise, range),
       // (What they wear takes off some of it.)
       hurt: (id, damage, cause, from) => { const p = this.someone(id)!; if (this.isSheltered(p)) return false; const k = this.throughCar(p, damage, from); if (k) this.blow(p, damage * k, cause); return k > 0 },
@@ -1215,7 +1218,8 @@ export class World {
       this.placeAt(p, { x: m.x, z: m.z, y: this.grid.floorUnder(m.x, m.z, HEIGHT) })
     } else if (m.do === 'fill') {
       for (const k of MATERIAL_KEYS) p.bag[k] = Math.max(p.bag[k] ?? 0, FILL_N)
-      Object.assign(p, { bombs: BOMBS_MAX, health: healthMost(p).value, stamina: rested(), effects: {}, isMoved: true })
+      this.makeWhole(p)
+      Object.assign(p, { bombs: BOMBS_MAX, isMoved: true })
       if (!this.rules.isBuildable) {
         p.coins = Math.max(p.coins, FILL_COINS)
         this.stopUse(p)
@@ -1498,15 +1502,15 @@ export class World {
     if (isProof(p.effects)) (p.effects = withoutProof(p.effects)), this.ownNew(p)
   }
   /** Struck by another player's weapon, and thrown so far (m). */
-  private struck(p: Here, by: Here, damage: number, push: { x: number; z: number }) {
+  private struck(p: Here, by: Here, damage: number, push: { x: number; z: number }, is?: 'critical') {
     // (Those who work in a room stand their ground.)
-    if (this.staff.all.has(p.id)) return this.staff.struck(by), this.blow(p, damage, { what: 'player', by: { id: by.id, name: by.name } })
+    if (this.staff.all.has(p.id)) return this.staff.struck(by), this.blow(p, damage, { what: 'player', by: { id: by.id, name: by.name } }, is)
     p.budget = Math.min(BUDGET_MAX * p.pace, p.budget + Math.hypot(push.x, push.z))
     this.news.push({ t: 'thrown', id: p.id, x: round(push.x * BLOW_V), z: round(push.z * BLOW_V), isLow: true })
     this.folk.struck(p.id, by.id, { x: push.x * BLOW_V, z: push.z * BLOW_V })
     const held = by.pack[by.hand]?.kind ?? null
     if (!p.isFolk && gunAt(by.pack, by.hand)) damage *= SHOT.onPlayers
-    this.blow(p, damage, { what: 'player', by: { id: by.id, name: by.name }, gear: isFists(held) ? undefined : held! })
+    this.blow(p, damage, { what: 'player', by: { id: by.id, name: by.name }, gear: isFists(held) ? undefined : held! }, is)
   }
   private isStaggering = (p: Here) => this.time < (p.staggersUntil ?? 0)
   private swing(p: Here, facing: number) {
@@ -1632,12 +1636,13 @@ export class World {
     const cures = (gear.cures ?? []).filter((k) => k in p.effects)
     const isBad = isSpoiled(s, this.now())
     const k = isBad ? SPOILED.gives : 1
-    p.health = Math.min(healthMost(p).value, p.health + gear.health * k)
     addStamina(p.stamina, gear.stamina * k)
     if (!isBad) {
       for (const e of cures) delete p.effects[e]
       for (const [e, seconds] of Object.entries(gear.gives ?? {}) as [EffectKind, number][]) give(p.effects, e, seconds, p.spans, gear.powers?.[e], (p.powers ??= {}))
     } else if (this.rnd() < SPOILED.chance) give(p.effects, 'poison', 0, p.spans)
+    // (After what it cures: the most health goes by that.)
+    p.health = Math.min(healthMost(p).value, p.health + gear.health * k)
     takeOne(p.pack, slot)
     p.isMoved = true
     this.tellStamina(p)
@@ -2038,11 +2043,11 @@ export class World {
   /** Nothing harms them now. */
   private isSpared = (p: Here) => p.isSafe || p.isDown || isProof(p.effects) || isGuarded(p) || this.time < p.rideUntil
   /** Struck from without: what they wear takes off some of it, and armour is the worse for it. */
-  private blow(p: Here, damage: number, cause: Cause) {
+  private blow(p: Here, damage: number, cause: Cause, is?: 'critical') {
     if (damage <= 0 || this.isSpared(p)) return
     const taken = damage * (1 - guard(p).value)
     this.wearOut(p, damage)
-    this.hurt(p, taken, cause)
+    this.hurt(p, taken, cause, is)
   }
   /** The armour on them stands so much harm less; what has nothing left is broken, and gone. (What the world's own people wear falls to whoever struck them down, all but broken at the worst.) */
   private wearOut(p: Here, damage: number) {
@@ -2058,10 +2063,10 @@ export class World {
     this.unworn(p, broken)
     this.wornNew(p)
   }
-  private hurt(p: Here, damage: number, cause: Cause) {
+  private hurt(p: Here, damage: number, cause: Cause, is?: 'critical') {
     if (damage <= 0 || this.isSpared(p)) return
     const at = { x: round(p.x), y: round(p.y), z: round(p.z) }
-    this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.max(1, Math.min(damage, p.health))), ...(cause.what === 'player' && { by: cause.by!.id }) })
+    this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.max(1, Math.min(damage, p.health))), ...(cause.what === 'player' && { by: cause.by!.id }), ...(is && { is }) })
     p.health -= damage
     if (cause.what !== 'effect' && cause.what !== 'fall') p.foughtAt = this.time
     // (Bleeding, one can still put on a bandage.)
@@ -2089,9 +2094,16 @@ export class World {
     if (!this.isLeftAt(p)) p.fellAt = null
     // (Kept as they will be, and where they will be up again; fallen in a room, near its door.)
     const place = riseNear(this.grid, this.land.roads, [...this.horde.all.values()], from, this.rnd) ?? this.homeOf(p)
-    Object.assign(p, place, { health: healthMost(p).value, isMoving: false, isRunning: false, isDown: true, under: null, flooredUntil: 0, life: newLife(), effects: {}, stamina: rested() })
+    this.makeWhole(p)
+    Object.assign(p, place, { isMoving: false, isRunning: false, isDown: true, under: null, flooredUntil: 0, life: newLife() })
     // (They stay down, and out of all harm, until their page has the place and asks: `rise`.)
     this.say(p.id, { t: 'fell', cause, life, at: { x: round(p.x), y: round(p.y), z: round(p.z) } })
+  }
+  /** Nothing ails them, and they have all the health and stamina there is. (The effects first: the most health goes by them.) */
+  private makeWhole(p: Here) {
+    p.effects = {}
+    p.health = healthMost(p).value
+    p.stamina = rested()
   }
   /** What so hard a blow may leave them with, but for what their clothes keep off. */
   private maim(p: Here, damage: number, { what, gear }: Cause) {

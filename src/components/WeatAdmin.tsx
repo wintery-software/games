@@ -1,8 +1,9 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MessageSquareQuote, Package, Palette, ShieldCheck, SquareFunction, Store, TrendingUp, Users } from 'lucide-react'
+import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MapPinned, MessageSquareQuote, Package, Palette, ShieldCheck, SquareFunction, Store, TrendingUp, Users } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
+import { ReasonAsked } from '@/components/AuditReason'
 import { useForcedLook } from '@/components/look'
 import { go, screenOf } from '@/components/nav'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ import { WeatAdminGuns } from '@/components/WeatAdminGuns'
 import { WeatAdminAssets } from '@/components/WeatAdminLibrary'
 import { WeatAdminLog } from '@/components/WeatAdminLog'
 import { WeatAdminLuck } from '@/components/WeatAdminLuck'
+import { WeatAdminMap } from '@/components/WeatAdminMap'
 import { WeatAdminMarket } from '@/components/WeatAdminMarket'
 import { WeatAdminOverview } from '@/components/WeatAdminOverview'
 import { WeatAdminPerformance } from '@/components/WeatAdminPerformance'
@@ -33,7 +35,7 @@ import type { EditedTips } from '@/weat/tips'
 // Weat's own admin page (/weat/admin/), for its admins (worker/admin.ts). On the site it has but one page, how the server
 // does (worker/weatPerformance.ts); on a test server all: what the game tells and holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. A page of the shell
 // (AdminShell.tsx) for each thing: how the world is, the shops and what all costs (worker/weatShops.ts, weatEconomy.ts), the
-// guns' numbers, those the game's functions go by (WeatAdminFunctions.tsx) and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), how far the
+// guns' numbers, those the game's functions go by (WeatAdminFunctions.tsx) and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), the map's buildings (worker/weatChecks.ts), how far the
 // alliance's goals are (worker/weatAlliance.ts), what is to be made anew by hand (worker/weatAssets.ts), and what was done; and, for the super admin, the players (worker/weatUsers.ts).
 
 /** The game, as it was left for this page (its area too), if it was. */
@@ -93,12 +95,13 @@ const contentOf = (untranslated: number, ready: number): readonly AdminPage[] =>
     ),
     View: Functions,
   },
-  { id: 'tips', name: '提示文案', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
+  { id: 'tips', name: '提示与牢骚', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },
+  { id: 'map', name: '地图建筑', icon: MapPinned, isWide: true, View: WeatAdminMap },
   { id: 'assets', name: '素材管理', icon: Palette, isWide: true, badge: ready > 0 && <span aria-label={`待确认 ${ready} 项`}>{ready}</span>, View: WeatAdminAssets },
 ]
 const PERFORMANCE: AdminPage = { id: 'performance', name: '性能', icon: Gauge, isWide: true, View: WeatAdminPerformance }
-const LOG: AdminPage = { id: 'log', name: '操作记录', icon: History, isWide: true, View: WeatAdminLog }
+const LOG: AdminPage = { id: 'log', name: '审计日志', icon: History, isWide: true, View: WeatAdminLog }
 const groupsOf = (untranslated: number, ready: number, isSuper: boolean): readonly AdminGroup[] => [
   { name: 'Weat', pages: isSuper ? [OVERVIEW, USERS] : [OVERVIEW] },
   { name: '经济', pages: ECONOMY },
@@ -139,6 +142,7 @@ export default function WeatAdmin() {
           <AssetsContext.Provider value={assets}>
             <AdminShell name="Weat 管理员后台" groups={groupsOf(translating.now?.waiting.length ?? 0, readyIn(assets), isSuper)} ways={WAYS} first="overview" aliases={{ prices: 'shops' }} />
             <AssetsAsked />
+            <ReasonAsked />
           </AssetsContext.Provider>
         </TranslatingNow.Provider>
       </WeatAdminData>

@@ -88,7 +88,10 @@ export class LandMap {
       const [cx, cz] = cornerOf(c)
       return Math.hypot(cx + CHUNK / 2 - x, cz + CHUNK / 2 - z)
     }
-    this.rest = new Set(this.trees.flatMap((t, c) => (t ? [] : [c])).map((c) => [c, far(c)] as const).sort((a, b) => a[1] - b[1]).map(([c]) => c))
+    // (Of the parts about there: of none farther off are the squares here.)
+    const about = LAND_PARTS.flatMap(([x0, z0], i) => (Math.hypot(Math.max(x0 - x, 0, x - x0 - PART_SIZE), Math.max(z0 - z, 0, z - z0 - PART_SIZE)) < PART_SIZE ? [i] : []))
+    const squares = about.flatMap((i) => Array.from({ length: PART_SQUARES }, (_, n) => i * PART_SQUARES + n)).filter((c) => !this.trees[c])
+    this.rest = new Set(squares.map((c) => [c, far(c)] as const).sort((a, b) => a[1] - b[1]).map(([c]) => c))
   }
   /** What is at (x, z) has changed. */
   touch(x: number, z: number) {

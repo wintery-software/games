@@ -3,7 +3,8 @@
 // Each is made after a real one that sells well, neither the cheapest of its sort nor the dearest: its number and
 // the maker's name before it are the real ones only where neither is a trade mark (brands.ts; i18n's names.ts).
 
-import { numbers, numbersAt } from './numbers'
+import NUMBERS from './guns.json'
+import { numbers, numbersAt, presetOf } from './numbers'
 
 /**
  * `kg`: with its magazine in it, empty, as its maker weighs it: the rounds in it weigh besides (`kgOf`, gear.ts).
@@ -38,44 +39,60 @@ export const AMMO = {
 } satisfies Record<string, Ammo>
 export type AmmoKind = keyof typeof AMMO
 
-const gun = (ammo: AmmoKind, o: Omit<Gun, 'is' | 'ammo' | 'pellets' | 'through' | 'airMiss' | 'isLong' | 'feed'> & Partial<Pick<Gun, 'pellets' | 'through' | 'airMiss' | 'isLong' | 'feed'>>): Gun => ({ is: 'gun', ammo, pellets: 1, through: 1, airMiss: 0.5, isLong: true, feed: 'magazine', ...o })
-export const GUNS = {
-  rimfireRifle: gun('rimfireRounds', { kg: 2.22, damage: 45, range: 70, rangeMost: 135, spreadDeg: 0.45, everyS: 0.16, holds: 10, reloadS: 2.2, push: 0.2, hits: 900, heard: 18 }),
-  pistol: gun('pistolRounds', { kg: 0.67, damage: 80, range: 50, rangeMost: 50, spreadDeg: 1.5, everyS: 0.15, holds: 15, reloadS: 1.7, push: 0.4, hits: 700, heard: 32, isLong: false }),
-  revolver: gun('magnumRounds', { kg: 1.13, damage: 130, range: 50, rangeMost: 50, spreadDeg: 1.3, everyS: 0.3, holds: 6, reloadS: 3, push: 0.8, hits: 800, heard: 38, isLong: false, feed: 'cylinder' }),
-  shotgun: gun('shells', { kg: 3.4, damage: 32, pellets: 8, range: 35, rangeMost: 35, spreadDeg: 4, everyS: 0.95, holds: 5, reloadS: 3.2, push: 1.6, hits: 500, heard: 42, feed: 'tube', isManual: true }),
-  huntingRifle: gun('rifleRounds', { kg: 3.06, damage: 280, range: 180, rangeMost: 365, spreadDeg: 0.2, everyS: 2.2, holds: 5, reloadS: 3, through: 3, push: 1.2, hits: 500, heard: 50, feed: 'internal', isManual: true }),
+/** What a gun is, besides its numbers (guns.json). */
+const SORTS = {
+  rimfireRifle: { ammo: 'rimfireRounds' },
+  pistol: { ammo: 'pistolRounds', isLong: false },
+  revolver: { ammo: 'magnumRounds', isLong: false, feed: 'cylinder' },
+  shotgun: { ammo: 'shells', feed: 'tube', isManual: true },
+  huntingRifle: { ammo: 'rifleRounds', feed: 'internal', isManual: true },
   // (Its bolt is the quickest and its magazine is changed whole, but holds only three.)
-  t3x: gun('rifleRounds', { kg: 3, damage: 270, range: 180, rangeMost: 365, spreadDeg: 0.15, everyS: 2, holds: 3, reloadS: 1.9, through: 3, push: 1.2, hits: 600, heard: 50, isManual: true }),
+  t3x: { ammo: 'rifleRounds', isManual: true },
   // (As their soldiers' versions fire, for as long as it is held, at the real ones' rate: the M4's 800 a minute, the M70's 620, the MCX's 850, the M14's 725.
   // Any other that loads itself is as fast as a finger: a quick one's 0.12 to 0.16 s for the lightest, longer the harder it kicks.
   // One whose bolt is worked by hand fires every 2 to 3 s, as a practised shot does with aim taken again.)
-  ar15: gun('carbineRounds', { kg: 3.27, damage: 135, range: 300, rangeMost: 500, spreadDeg: 0.2, everyS: 0.075, holds: 30, reloadS: 2, push: 0.5, hits: 900, heard: 44, isAutomatic: true }),
-  ak47: gun('shortRifleRounds', { kg: 3.93, damage: 165, range: 300, rangeMost: 350, spreadDeg: 0.32, everyS: 0.097, holds: 30, reloadS: 2.4, through: 2, push: 0.9, hits: 1400, heard: 46, isAutomatic: true }),
-  ddm4: gun('carbineRounds', { kg: 2.94, damage: 145, range: 300, rangeMost: 500, spreadDeg: 0.15, everyS: 0.075, holds: 30, reloadS: 1.7, push: 0.5, hits: 1200, heard: 44, isAutomatic: true }),
+  ar15: { ammo: 'carbineRounds' },
+  ak47: { ammo: 'shortRifleRounds' },
+  ddm4: { ammo: 'carbineRounds' },
   // (Its round is heavy and slow: hard near by, less far off, and heard about half as far.)
-  mcx: gun('blackoutRounds', { kg: 3.43, damage: 175, range: 90, rangeMost: 180, spreadDeg: 0.35, everyS: 0.07, holds: 30, reloadS: 1.8, push: 0.8, hits: 1200, heard: 24, isAutomatic: true }),
-  mp5: gun('pistolRounds', { kg: 3.1, damage: 85, range: 100, rangeMost: 200, spreadDeg: 0.9, everyS: 0.075, holds: 30, reloadS: 1.6, push: 0.3, hits: 1200, heard: 30, isAutomatic: true }),
+  mcx: { ammo: 'blackoutRounds' },
+  mp5: { ammo: 'pistolRounds' },
   // (Cheap for all it holds.)
-  p320: gun('pistolRounds', { kg: 0.8, damage: 88, range: 50, rangeMost: 50, spreadDeg: 1.4, everyS: 0.15, holds: 17, reloadS: 1.7, push: 0.45, hits: 700, heard: 32, isLong: false }),
-  pdp: gun('pistolRounds', { kg: 0.72, damage: 84, range: 50, rangeMost: 50, spreadDeg: 1.1, everyS: 0.15, holds: 18, reloadS: 1.6, push: 0.4, hits: 800, heard: 32, isLong: false }),
+  p320: { ammo: 'pistolRounds', isLong: false },
+  pdp: { ammo: 'pistolRounds', isLong: false },
   // (Fires for as long as it is held, as the submachine guns do, all at the real one's rate; and is empty in a moment.)
-  glock18: gun('pistolRounds', { kg: 0.67, damage: 80, range: 50, rangeMost: 50, spreadDeg: 3.5, everyS: 0.05, holds: 19, reloadS: 1.6, push: 0.25, hits: 1000, heard: 34, isLong: false, isAutomatic: true }),
-  staccato: gun('pistolRounds', { kg: 0.94, damage: 98, range: 50, rangeMost: 50, spreadDeg: 0.8, everyS: 0.12, holds: 17, reloadS: 1.45, push: 0.5, hits: 1300, heard: 32, isLong: false }),
+  glock18: { ammo: 'pistolRounds', isLong: false },
+  staccato: { ammo: 'pistolRounds', isLong: false },
   // (Its bolt goes down and not back: it hardly climbs, as fast as it is. Its round is slow.)
-  vector: gun('heavyPistolRounds', { kg: 3.47, damage: 92, range: 50, rangeMost: 100, spreadDeg: 1.1, everyS: 0.05, holds: 30, reloadS: 1.7, push: 0.45, hits: 1100, heard: 32, isAutomatic: true }),
+  vector: { ammo: 'heavyPistolRounds' },
   // (A marksman's: a rifle's round, one after another, through more than one.)
-  sr25: gun('rifleRounds', { kg: 4.8, damage: 235, range: 460, rangeMost: 800, spreadDeg: 0.1, everyS: 0.2, holds: 20, reloadS: 2, through: 2, push: 1, hits: 1100, heard: 50 }),
+  sr25: { ammo: 'rifleRounds' },
   // (The old soldiers' rifle in a chassis of aluminium: heavy, but it strays half as far as in its old stock of wood.)
-  m14: gun('rifleRounds', { kg: 5.1, damage: 225, range: 460, rangeMost: 700, spreadDeg: 0.1, everyS: 0.083, holds: 20, reloadS: 2.4, through: 2, push: 1.1, hits: 1300, heard: 52, isAutomatic: true }),
-  svd: gun('longRifleRounds', { kg: 4.3, damage: 260, range: 460, rangeMost: 800, spreadDeg: 0.13, everyS: 0.25, holds: 10, reloadS: 2.2, through: 3, push: 1.2, hits: 1500, heard: 52 }),
+  m14: { ammo: 'rifleRounds' },
+  svd: { ammo: 'longRifleRounds' },
   // (A sniper's. The one is all but never wide, its bolt worked by hand; the other goes through nearly anything, as heavy as it is loud.)
-  axmc: gun('sniperRounds', { kg: 7.4, damage: 520, range: 500, rangeMost: 1500, spreadDeg: 0.07, everyS: 2.4, holds: 10, reloadS: 2.6, through: 5, push: 2, hits: 900, heard: 60, isManual: true }),
-  m82: gun('heavyRounds', { kg: 14.8, damage: 850, range: 500, rangeMost: 1800, spreadDeg: 0.11, everyS: 0.6, holds: 10, reloadS: 3.4, through: 8, push: 3, hits: 800, heard: 80 }),
+  axmc: { ammo: 'sniperRounds', isManual: true },
+  m82: { ammo: 'heavyRounds' },
   // (The old soldiers': plain, heavy and sound; filled from a clip of eight that it flings out with its last.)
-  garand: gun('springfieldRounds', { kg: 4.31, damage: 240, range: 400, rangeMost: 600, spreadDeg: 0.17, everyS: 0.2, holds: 8, reloadS: 1.9, through: 2, push: 1.2, hits: 1200, heard: 52, feed: 'clip', isOld: true }),
-} satisfies Record<string, Gun>
-export type GunKind = keyof typeof GUNS
+  garand: { ammo: 'springfieldRounds', feed: 'clip', isOld: true },
+} satisfies Record<string, Pick<Gun, 'ammo'> & Partial<Pick<Gun, 'isLong' | 'feed' | 'isManual' | 'isOld'>>>
+export type GunKind = keyof typeof SORTS
+
+/** What of a gun's numbers is with the boxes it is found in (loot.ts): how often it is among what one holds. */
+export const GUN_BOXES = ['locker', 'evidence', 'equipment', 'trunk', 'carTrunk'] as const
+export type GunBox = (typeof GUN_BOXES)[number]
+type GunDefaults = Omit<Gun, 'is' | 'ammo' | 'isLong' | 'feed' | 'isManual' | 'isOld'> & { /** How often a truck brings a shop none (shops.ts). */ lack: number } & Partial<Record<GunBox, number>>
+/** Every gun's numbers, as they are unless an admin has set them otherwise (gunEdits.ts). */
+const DEFAULTS: Record<GunKind, GunDefaults> = NUMBERS
+const NOT_ITS_OWN: readonly string[] = ['lack', ...GUN_BOXES]
+export const GUNS = Object.fromEntries(
+  Object.entries(SORTS).map(([k, sort]) => {
+    const own = Object.fromEntries(Object.entries(DEFAULTS[k as GunKind]).filter(([key]) => !NOT_ITS_OWN.includes(key)))
+    return [k, { is: 'gun', isLong: true, feed: 'magazine', ...sort, ...own }]
+  }),
+) as Record<GunKind, Gun>
+/** One of those that is not its own, of every gun that has it. */
+export const gunDefaults = (of: 'lack' | GunBox) => Object.fromEntries(Object.entries(DEFAULTS).flatMap(([k, n]) => (n[of] === undefined ? [] : [[k, n[of]]]))) as Partial<Record<GunKind, number>>
 /** How fast the real one's bullet leaves its muzzle (m/s), with the round it is most sold with: how fast it is seen to go. */
 export const MUZZLE_V: Record<GunKind, number> = {
   rimfireRifle: 375, pistol: 365, p320: 360, pdp: 355, glock18: 375, staccato: 370, mp5: 400, vector: 280, revolver: 435, shotgun: 400,
@@ -83,7 +100,7 @@ export const MUZZLE_V: Record<GunKind, number> = {
 }
 
 /** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. `strayWalk` and `strayRun`: so many times as far a shot strays from someone walking, and running. `fallsFrom`: past so much of the farthest it is of use, what it does falls off. `playersFar`: another player is struck so far off in full (m); farther, in proportion less, for they see no one so far. */
-export const SHOT = numbers('shot', { onPlayers: 0.4, onCars: 0.4, strayWalk: 1.8, strayRun: 3.5, fallsFrom: 0.5, playersFar: 60 }, { onPlayers: [0, 3], onCars: [0, 3], strayWalk: [0, 20], strayRun: [0, 20], fallsFrom: [0, 1], playersFar: [1, 800] })
+export const SHOT = numbers('shot', { onPlayers: [0, 3], onCars: [0, 3], strayWalk: [0, 20], strayRun: [0, 20], fallsFrom: [0, 1], playersFar: [1, 800] })
 
 /** No shot goes farther (m): of the places on the land's roads, nine in ten see no farther than about so along any of them (measured, 2026-12-23), and each square metre looked at has to be here. */
 export const RANGE_CAP = 800
@@ -95,7 +112,7 @@ export const leftOnPlayers = (far: number) => Math.min(1, SHOT.playersFar / Math
 
 type Strays = Pick<Gun, 'spreadDeg' | 'airMiss'>
 /** A shot that misses only for being fired in the air goes so far aside (degrees): past whoever is aimed at from about a metre off on. */
-const WIDE_DEG = [20, 32]
+const WIDE_DEG = [presetOf('aside').least, presetOf('aside').most]
 numbersAt('aside', { least: [WIDE_DEG, 0, 0, 90], most: [WIDE_DEG, 1, 0, 90] })
 const RAD = Math.PI / 180
 /** How far aside a shot may go at the most (rad): `stray` times as far as the gun's own; or, fired in the air, wide. */

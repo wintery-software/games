@@ -37,14 +37,14 @@
       "multipleOf": 0.05
     },
     "lamp": {
-      "description": "灯光 · 灯 · 亮度（默认 26）",
+      "description": "灯光 · 灯与火 · 亮度（默认 26）",
       "type": "number",
       "minimum": 0,
       "maximum": 80,
       "multipleOf": 1
     },
     "lampReach": {
-      "description": "灯光 · 灯 · 照射距离 (m)（默认 14）",
+      "description": "灯光 · 火 · 照射距离 (m)（默认 14）",
       "type": "number",
       "minimum": 2,
       "maximum": 40,

@@ -188,11 +188,11 @@ const STRUCK_S = 0.8
  * `most`: one who is well lives through it, however fast. `robots`: so many times that a robot. `lying`: what it does to
  * one it goes over, of what it does to one standing. `drag`: dragged along, one is hurt so much for each m/s, every `DRAG_EVERY_S`.
  */
-const RAM = numbers('ram', { from: 2.6, least: 3, each: 0.3, most: 85, robots: 1.7, lying: 0.55, drag: 0.9 }, { from: [0.5, 30], least: [0, 100], each: [0, 10], most: [0, 1000], robots: [0, 20], lying: [0, 5], drag: [0, 20] })
+const RAM = numbers('ram', { from: [0.5, 30], least: [0, 100], each: [0, 10], most: [0, 1000], robots: [0, 20], lying: [0, 5], drag: [0, 20] })
 /** A robot before a taxi of the machines is pushed so far aside at once, at the most (m). */
 const ASIDE_MOST = 0.5
 /** Run into this fast for each man's weight (m/s), one goes down: for so long, and so much longer for each m/s, and that much more at random (s). */
-export const DOWN = numbers('down', { v: 3.5, s: 1.4, eachS: 0.07, moreS: 0.6 }, { v: [0.5, 45], s: [1, 20], eachS: [0, 2], moreS: [0, 20] })
+export const DOWN = numbers('down', { v: [0.5, 45], s: [1, 20], eachS: [0, 2], moreS: [0, 20] })
 /** Someone lying is so high (m). */
 const LYING_H = 0.35
 /** One run over, or run into head on (no farther than this from its middle, m), is caught under it so often: from this speed on. */
@@ -315,13 +315,15 @@ export function farOfLane(x: number, z: number, lanes: readonly Lane[] = LANES) 
   return Math.sqrt(least)
 }
 
+/** So many lanes' places are kept. */
+const LANES_KEPT = 600
 /** One looks no more places on than this (DOT apart) for where nothing is over a lane. */
 const OPEN_MOST = 160
 /** How high the street is at the i-th place of a lane. */
-export function laneAt(grid: Grid, lanes: readonly Lane[], dots: readonly { x: number; z: number }[][], lane: number, i: number) {
-  const ahead = dots[lane].slice(i)
-  for (let at = lane; ahead.length < OPEN_MOST && lanes[at].to.length; ) ahead.push(...dots[(at = lanes[at].to[0])])
-  return streetAt(grid, ahead, dots[lane].slice(0, i + 1).reverse())
+export function laneAt(grid: Grid, lanes: readonly Lane[], dotsOn: (lane: number) => readonly { x: number; z: number }[], lane: number, i: number) {
+  const ahead = dotsOn(lane).slice(i)
+  for (let at = lane; ahead.length < OPEN_MOST && lanes[at].to.length; ) ahead.push(...dotsOn((at = lanes[at].to[0])))
+  return streetAt(grid, ahead, dotsOn(lane).slice(0, i + 1).reverse())
 }
 
 /** The ways of two cars are looked along so far for where they meet (m); nearer than this, one cannot pass the other (m). */
@@ -360,13 +362,20 @@ export class Traffic {
   private ids = 1
   /** No taxi of the machines comes near there until then. */
   private quiet: { x: number; z: number; until: number }[] = []
-  private dots: Omit<Dot, 'at'>[][]
+  private known = new Map<number, Omit<Dot, 'at'>[]>()
 
   constructor(
     private host: Host,
     private lanes: readonly Lane[] = LANES,
-  ) {
-    this.dots = lanes.map(dotsOf)
+  ) {}
+
+  /** A lane's places; those last asked for are kept: of a whole city's they would be too many. */
+  private dots = (lane: number) => {
+    const known = this.known.get(lane) ?? dotsOf(this.lanes[lane])
+    this.known.delete(lane)
+    this.known.set(lane, known)
+    if (this.known.size > LANES_KEPT) this.known.delete(this.known.keys().next().value!)
+    return known
   }
 
   infoOf = (c: Car): CarInfo => ({ id: c.id, look: c.look, x: round(c.x), y: round(c.y), z: round(c.z), facing: round(c.facing), tilt: round(c.tilt), v: round(c.v), harm: { ...c.harm, health: Math.ceil(c.harm.health), burnS: round(c.harm.burnS) } })
@@ -419,17 +428,17 @@ export class Traffic {
       let best: { lane: number; i: number; near: number } | null = null
       for (let tries = 0, found = 0; about.length && tries < 400 && found < 4; tries++) {
         const lane = about[Math.floor(rnd() * about.length)]
-        const i = Math.floor(rnd() * this.dots[lane].length)
-        const at = this.dots[lane][i]
+        const i = Math.floor(rnd() * this.dots(lane).length)
+        const at = this.dots(lane)[i]
         // (Nor where it would leave the area at once.)
-        if (!this.lanes[lane].to.length && this.dots[lane].length - i < GO_ON) continue
+        if (!this.lanes[lane].to.length && this.dots(lane).length - i < GO_ON) continue
         if (this.lanes[lane].isTurn || Math.hypot(at.x - p.x, at.z - p.z) > COME_R[1] || farOf(at) < COME_R[0]) continue
         found++
         if ([...this.all.values()].some((c) => Math.hypot(c.x - at.x, c.z - at.z) < APART)) continue
         // (Nor on a wreck, or so near before one that it could not get round it.)
         if (!this.isClear(lane, i)) continue
-        const to = this.dots[lane][Math.min(this.dots[lane].length - 1, i + 1)]
-        const from = this.dots[lane][Math.max(0, i - 1)]
+        const to = this.dots(lane)[Math.min(this.dots(lane).length - 1, i + 1)]
+        const from = this.dots(lane)[Math.max(0, i - 1)]
         const near = ((to.x - from.x) * (p.x - at.x) + (to.z - from.z) * (p.z - at.z)) / Math.hypot(p.x - at.x, p.z - at.z)
         if (!best || near > best.near) best = { lane, i, near }
       }
@@ -444,9 +453,9 @@ export class Traffic {
   /** One comes along the nearest lane there is so far from them (from the dev panel). */
   callTaxi(p: { x: number; z: number }, look: number) {
     let best: { lane: number; i: number; far: number } | null = null
-    for (const [lane, dots] of this.dots.entries())
-      if (this.lanes[lane].to.length && farOfBox(p.x, p.z, boxesOf(this.lanes)[lane]) < CALLED_R[1])
-        for (const [i, d] of dots.entries()) {
+    for (const [lane, box] of boxesOf(this.lanes).entries())
+      if (this.lanes[lane].to.length && farOfBox(p.x, p.z, box) < CALLED_R[1])
+        for (const [i, d] of this.dots(lane).entries()) {
           const far = Math.hypot(d.x - p.x, d.z - p.z)
           if (far > CALLED_R[0] && far < (best?.far ?? CALLED_R[1]) && this.isClear(lane, i)) best = { lane, i, far }
         }
@@ -460,7 +469,7 @@ export class Traffic {
     const grid = this.host.grid()
     const from = Math.max(0, i - 3)
     let was = laneAt(grid, this.lanes, this.dots, lane, from)
-    return this.dots[lane].slice(from, i + CLEAR_AHEAD).every(({ x, z }) => {
+    return this.dots(lane).slice(from, i + CLEAR_AHEAD).every(({ x, z }) => {
       const floor = grid.floorUnder(x, z, was + 1.1)
       const isStep = Math.abs(floor - was) > KERB
       was = floor
@@ -471,7 +480,7 @@ export class Traffic {
   add(lane: number, i = 0, taxi?: number): Car {
     const { rnd } = this.host
     const isTaxi = taxi !== undefined
-    const way = this.dots[lane].slice(i).map((d, k) => ({ ...d, at: k * DOT }))
+    const way = this.dots(lane).slice(i).map((d, k) => ({ ...d, at: k * DOT }))
     const { x, z, v } = way[0]
     const c: Car = { id: this.ids++, look: taxi ?? Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: laneAt(this.host.grid(), this.lanes, this.dots, lane, i), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: isTaxi ? 'calm' : this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: isTaxi ? { ...unharmed(), driver: 'machine' } : unharmed(), panes: PANES.map(() => PANE_HEALTH), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd(), trunk: {}, budget: 0, toldAt: 0, backUntil: -Infinity, struckAt: -Infinity, hunt: calm() }
     this.measure(c.way, 0)
@@ -499,7 +508,7 @@ export class Traffic {
       let k = this.host.rnd() * weights.reduce((a, b) => a + b)
       c.lane = to[weights.findIndex((w) => (k -= w) < 0)] ?? to[0]
       const n = c.way.length
-      for (const d of this.dots[c.lane].slice(1)) c.way.push({ ...d, at: 0 })
+      for (const d of this.dots(c.lane).slice(1)) c.way.push({ ...d, at: 0 })
       this.measure(c.way, n)
     }
   }
@@ -845,7 +854,7 @@ export class Traffic {
     else {
       const at = this.homeOf(c)
       if (at && this.joins(c, at)) return
-      if (at) hit = goHome(c, this.dots[at.lane][Math.min(at.i + HOME_ON, this.dots[at.lane].length - 1)], power, dt, this.time, grid, others)
+      if (at) hit = goHome(c, this.dots(at.lane)[Math.min(at.i + HOME_ON, this.dots(at.lane).length - 1)], power, dt, this.time, grid, others)
       else this.roll(c, dt)
     }
     if (hit.v) this.crash(c, hit.v, hit.car, null)
@@ -858,7 +867,7 @@ export class Traffic {
     if (known && this.time - known.at < HOME_EVERY_S) return known
     let best: { lane: number; i: number; at: number; cost: number } | null = null
     boxesOf(this.lanes).forEach((box, lane) => {
-      const dots = this.dots[lane]
+      const dots = this.dots(lane)
       if (farOfBox(c.x, c.z, box) > HOME_R || !this.lanes[lane].to.length) return
       for (let i = 0; i < dots.length - 1; i++) {
         const far = Math.hypot(dots[i].x - c.x, dots[i].z - c.z)
@@ -873,7 +882,7 @@ export class Traffic {
   }
   /** On its lane again, once it goes along by it: from there on its way is that. */
   private joins(c: Car, { lane }: { lane: number }) {
-    const dots = this.dots[lane]
+    const dots = this.dots(lane)
     let i = 0
     dots.forEach((d, k) => Math.hypot(d.x - c.x, d.z - c.z) < Math.hypot(dots[i].x - c.x, dots[i].z - c.z) && (i = k))
     const [a, b] = [dots[Math.max(0, i - 1)], dots[Math.min(dots.length - 1, i + 1)]]

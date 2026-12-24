@@ -30,7 +30,7 @@ const READ_EVERY_MS = 200
 
 /** To a tenth: what one point does is less than a hundredth. */
 const shareText = (share: number) => `${+(Math.abs(share) * 100).toFixed(1)}%`
-const signed = (v: number, text: string) => `${v > 0 ? '+' : '−'}${text}`
+const signed = (v: number, text: string) => `${v > 0 ? '+' : '-'}${text}`
 /** Better or worse than of itself. */
 const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? BETTER : WORSE)
 /** What a number is made of, each in its colour. */
@@ -98,8 +98,8 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
           {ATTRIBUTE_KINDS.map((kind) => {
             const isOn = kind === chosen
             return (
-              <GlassButton key={kind} size="lg" aria-pressed={isOn} className={cn('w-full min-w-0 gap-1.5 !px-0 tabular-nums max-sm:gap-1', isOn && CHOSEN)} onClick={() => setChosen(isOn ? null : kind)}>
-                <span className={cn(NOTE, isOn && 'text-current')}>{attributeName(kind)}</span>
+              <GlassButton key={kind} size="lg" aria-pressed={isOn} className={cn('w-full min-w-0 gap-1.5 !px-0 tabular-nums max-sm:gap-1 max-sm:not-[:lang(zh,ja,ko)]:flex-col max-sm:not-[:lang(zh,ja,ko)]:gap-0 max-sm:not-[:lang(zh,ja,ko)]:leading-4', isOn && CHOSEN)} onClick={() => setChosen(isOn ? null : kind)}>
+                <span className={cn(NOTE, 'pixel-narrow', isOn && 'text-current')}>{attributeName(kind)}</span>
                 <span className={cn(!isOn && own && canImprove(own, kind) && 'text-highlight')}>{of.points[kind] ?? 0}</span>
               </GlassButton>
             )

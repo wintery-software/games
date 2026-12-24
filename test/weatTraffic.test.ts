@@ -69,7 +69,7 @@ describe('the lanes', () => {
     const grid = new Grid(land.chunk)
     const steps: string[] = []
     const blocked = new Set<number>()
-    const dots = lanes.map(dotsOf)
+    const dots = (lane: number) => dotsOf(lanes[lane])
     lanes.forEach(({ at }, lane) => {
       let y = laneAt(grid, lanes, dots, lane, 0)
       for (let i = 2; i < at.length; i += 2) {

@@ -49,12 +49,12 @@ export default {
     enter: '繼續進入',
     plan: 'Downtown San José 平面地圖',
     steps: {
-      ios: '設定 › App › {app} › 位置',
+      ios: '設定 > App > {app} > 位置',
       safari: 'Safari 瀏覽器',
-      firefox: '設定 › 隱私權與安全性 › 位置',
-      android: '更多 › 網站控制項 › 權限 › 位置資訊',
-      chrome: '查看網站資訊 › 網站設定 › 位置資訊',
-      mac: 'Safari 瀏覽器 › 設定 › 網站 › 位置',
+      firefox: '設定 > 隱私權與安全性 > 位置',
+      android: '更多 > 網站控制項 > 權限 > 位置資訊',
+      chrome: '查看網站資訊 > 網站設定 > 位置資訊',
+      mac: 'Safari 瀏覽器 > 設定 > 網站 > 位置',
     },
   },
   way: {

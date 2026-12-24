@@ -123,7 +123,7 @@ export function WeatPreview({
         onMouseDown={(e) => e.button === 1 && e.preventDefault()}
       >
         <canvas ref={canvas} className={cn('absolute top-0 left-0 max-w-none transition-opacity duration-300 [image-rendering:pixelated]', !play && 'opacity-0')} />
-        <div ref={words} inert className="group/words pointer-events-none absolute inset-0 overflow-hidden" />
+        <div ref={words} data-moving="" inert className="group/words pointer-events-none absolute inset-0 overflow-hidden" />
       </div>
       {!play && (
         <div role="progressbar" aria-label="加载" className="absolute inset-x-1/4 top-1/2 h-1 overflow-hidden rounded-full bg-input">
