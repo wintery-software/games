@@ -445,8 +445,8 @@ const CAME_R = 0.25
 /** How soon the camera, moved aside, is back at the player once they go on (1/s): a spring that does not swing. */
 const BACK_K = 9
 /** So long after a blow or a shot, or after the mouse has moved with a gun in hand, they still aim (ms): the camera that follows them keeps still. */
-const AIMS_MS = 1500
-const AIMS_MOVED_MS = 1000
+const AIMS_MS = 600
+const AIMS_MOVED_MS = 250
 /** Turned so far by hand (rad), the camera is theirs; and so near north it is at north. */
 const BY_HAND = (2 * Math.PI) / 180
 const AT_NORTH = Math.PI / 180
@@ -3737,6 +3737,7 @@ export class Play {
     const push = Math.hypot(sx, sy)
     // (Less what the camera has turned for it already, if it follows them.)
     const pushWay = push ? Math.atan2(-sx, sy) : null
+    this.following.went(this.stage.turning.led, this.stage.turning.glided)
     const goes = this.following.wayOf(this.wheel ? null : pushWay)
     if (!this.wheel && push && goes !== pushWay) [sx, sy] = [-Math.sin(goes) * push, Math.cos(goes) * push]
     let [dx, dz] = [sx * rightX + sy * rightZ, sx * rightZ - sy * rightX]
@@ -4050,7 +4051,6 @@ export class Play {
   /** How the camera is to turn after them, `push` being the way they are pushed and go on foot; null: not at all. */
   private leadCamera(dt: number, now: number, push: number | null) {
     const { following, wheel, stage, aside } = this
-    following.went(stage.turning.led, stage.turning.glided)
     const isAside = !this.isBack && Math.hypot(aside.x, aside.z) > 1
     const isHeld = stage.turning.isTaken || !!this.drag || !!this.fingers || isAside || this.aims(now)
     // (A room is seen whole, whichever way round; and the fallen have a camera of their own.)
