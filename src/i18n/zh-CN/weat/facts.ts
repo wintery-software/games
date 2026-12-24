@@ -64,6 +64,7 @@ export default {
     burstRange: '自爆范围',
     callRange: '警报范围',
     inflicts: '造成状态',
+    weakPoint: '弱点',
     // What the parts put on a weapon change besides.
     criticalChance: '暴击几率',
     bleedChance: '流血几率',

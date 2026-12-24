@@ -2,13 +2,19 @@
 // it. Where a shot goes into it is found here, on the car as it is drawn (cars.ts): a tyre, a window and who sits behind
 // it, or its body. The server goes by it (traffic.ts), and the page draws what is told of it.
 
-import { AXLE, isElectric, sizeOf, TWO_SEATER } from './cars'
+import { AXLE, isElectric, sizeOf, taxiOf, TWO_SEATER } from './cars'
 import { pierced } from './guns'
 import type { As } from './look'
 import { numbers } from './numbers'
+import { eyeIn, eyesOf, meantHigh, TAXIS_HAVE } from './taxiEyes'
 
 /** Much more than anyone has: it takes a gun or an explosive. */
 export const CAR_HEALTH = 800
+/** That of a car by its look: a taxi of the machines stands far more. */
+export const healthOf = (look: number) => {
+  const kind = taxiOf(look)
+  return kind ? TAXIS_HAVE[kind] : CAR_HEALTH
+}
 export const DRIVER_HEALTH = 100
 export const PANES = ['front', 'back', 'left', 'right'] as const
 /** In fours: the front left, the front right, the back left, the back right. */
@@ -18,8 +24,8 @@ export type Driver = 'in' | 'dead' | 'out' | 'player' | 'machine'
 /** Whether it is driven by someone of the city, or by itself. */
 export const isDriven = ({ driver }: { driver: Driver }) => driver === 'in' || driver === 'machine'
 /** `flat`, `glass` and `cracked`: which tyres are, and which windows are broken, or cracked and soon to break, a bit each (as TYRES and PANES go); `burnS`: alight, it blows up in so long (s; 0: it is not); `isWreck`: it has. */
-export type CarHarm = { health: number; flat: number; glass: number; cracked?: number; driver: Driver; burnS: number; isWreck: boolean; /** How much of its health went by what struck each side of it, a share of all it had (as PANES go). */ dents?: readonly number[]; /** The player at its wheel, and how they look. */ who?: string } & As
-export const unharmed = (): CarHarm => ({ health: CAR_HEALTH, flat: 0, glass: 0, driver: 'in', burnS: 0, isWreck: false })
+export type CarHarm = { health: number; flat: number; glass: number; cracked?: number; driver: Driver; burnS: number; isWreck: boolean; /** How much of its health went by what struck each side of it, a share of all it had (as PANES go). */ dents?: readonly number[]; /** Of a taxi of the machines: which of what it sees with are shot off, a bit each (taxiEyes.ts). */ eyes?: number; /** The player at its wheel, and how they look. */ who?: string } & As
+export const unharmed = (look = 0): CarHarm => ({ health: healthOf(look), flat: 0, glass: 0, driver: 'in', burnS: 0, isWreck: false })
 
 /** How a window is. */
 export type PaneState = 'whole' | 'cracked' | 'broken'
@@ -73,7 +79,7 @@ export function sideShare(look: number, side: number) {
 const driveSide = (look: number) => (isElectric(look) ? BACK : FRONT)
 export const isEngineAt = (look: number, side: number) => !isElectric(look) && side === FRONT
 /** Of its health, what its speed goes by: no more than its engine or its motor has left. */
-export const driveHealth = (look: number, { health, dents }: Pick<CarHarm, 'health' | 'dents'>) => Math.min(health, CAR_HEALTH * Math.max(0, 1 - CAR_SIDES.drive * (dents?.[driveSide(look)] ?? 0)))
+export const driveHealth = (look: number, { health, dents }: Pick<CarHarm, 'health' | 'dents'>) => Math.min(health, healthOf(look) * Math.max(0, 1 - CAR_SIDES.drive * (dents?.[driveSide(look)] ?? 0)))
 /** What is lost of its fuel, or its charge, by so much of its health gone on that side (a share of all). */
 export const leaks = (look: number, side: number, lost: number) => ((isElectric(look) ? isBeside(side) : side === BACK) ? lost * CAR_SIDES.store : 0)
 export const crashShare = (side: number) => (isBeside(side) ? CAR_SIDES.people : 1)
@@ -85,8 +91,8 @@ const TYRE_H = 0.68
 const PANE_IN = 0.1
 
 type Spot = { along: number; across: number; high: number }
-/** How far along the line it is struck; what: its body, and on which side (as PANES go), one of its tyres, or one of its windows; and whether whoever drives sits right behind that. */
-export type Struck = { far: number } & ({ part: 'body'; side: number; isAtDriver: boolean } | { part: 'tyre'; at: number } | { part: 'pane'; at: number; isAtDriver: boolean })
+/** How far along the line it is struck; what: its body, and on which side (as PANES go), one of its tyres, one of what it sees with (taxiEyes.ts), or one of its windows; and whether whoever drives sits right behind that. */
+export type Struck = { far: number } & ({ part: 'body'; side: number; isAtDriver: boolean } | { part: 'tyre'; at: number } | { part: 'eye'; at: number } | { part: 'pane'; at: number; isAtDriver: boolean })
 
 /** Into and out of a box, `x` and `z` from its edges, along a line: how far, and by which edge in. */
 function through(from: Spot, way: Spot, back: number, front: number, half: number) {
@@ -107,8 +113,14 @@ function through(from: Spot, way: Spot, back: number, front: number, half: numbe
   return into < out && out > 0 ? { into: Math.max(0, into), out, edge } : null
 }
 
-/** What a line strikes of a car, `from` a spot and on by `way` for each metre over the ground, both as the car has them; null: it goes by, or over it. */
-export function strikeOf(look: number, from: Spot, way: Spot, range: number): Struck | null {
+/** What a line strikes of a car, `from` a spot and on by `way` for each metre over the ground, both as the car has them; null: it goes by, or over it. `gone`: what a taxi no longer sees with. */
+export function strikeOf(look: number, from: Spot, way: Spot, range: number, gone = 0): Struck | null {
+  const eye = eyeIn(look, gone, from, way)
+  const hull = hullOf(look, from, way, range)
+  return eye && eye.far <= range && eye.far <= (hull?.far ?? Infinity) ? { ...eye, part: 'eye' } : hull
+}
+/** The same of the car itself. */
+function hullOf(look: number, from: Spot, way: Spot, range: number): Struck | null {
   const { w, l, h, hood, from: back, to: front } = sizeOf(look)
   const body = through(from, way, -l / 2, l / 2, w / 2)
   if (!body || body.into > range) return null
@@ -139,8 +151,17 @@ export function strikeOf(look: number, from: Spot, way: Spot, range: number): St
 /** Someone who points at a wheel this near its middle means it (m); and at the front of the cabin, whoever drives. */
 const WHEEL_MEANT_R = 0.55
 const DRIVER_MEANT = 0.5
-/** The place of a car a line of sight comes to first, from a spot and on by `way`, as the car has them: a tyre, or the driver's head, where one is meant. */
-export function spotOf(look: number, from: Spot, way: Spot): (Spot & { far: number }) | null {
+/** What it sees with is meant so near it (m): by a mouse, and by a finger. */
+export const EYE_MEANT = { mouse: 0.1, finger: 0.25 }
+/** The place of a car a line of sight comes to first, from a spot and on by `way`, as the car has them: a tyre, the driver's head, or what a taxi sees with, where one is meant. */
+export function spotOf(look: number, from: Spot, way: Spot, gone = 0, eyeMeant = EYE_MEANT.mouse): (Spot & { far: number }) | null {
+  const eye = eyeIn(look, gone, from, way, eyeMeant)
+  const hull = hullSpot(look, from, way)
+  if (!eye || eye.far > (hull?.far ?? Infinity)) return hull
+  const e = eyesOf(look)[eye.at]
+  return { along: e.along, across: e.across, high: meantHigh(e), far: eye.far }
+}
+function hullSpot(look: number, from: Spot, way: Spot): (Spot & { far: number }) | null {
   const { w, l, h, hood, from: back, to: front } = sizeOf(look)
   /** Into a part of it, between two heights. */
   const into = (r: ReturnType<typeof through>, low: number, high: number) => {

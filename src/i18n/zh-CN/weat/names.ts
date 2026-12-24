@@ -262,6 +262,8 @@ export default {
   },
   /** The taxis that drive themselves (cars.ts). */
   taxi: { driverless: '无人驾驶出租车', twoSeater: '双座无人驾驶出租车' },
+  /** What they see with (taxiEyes.ts). */
+  taxiEye: { radar: '激光雷达', camera: '摄像头' },
   /** attributes.ts */
   attribute: {
     strength: '力量',
