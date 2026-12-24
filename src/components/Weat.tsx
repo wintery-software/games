@@ -53,6 +53,7 @@ import { holdPreload } from '@/components/preload'
 import { prepareUiSound } from '@/components/uiSound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
+import { keepPage } from '@/shared/keepPage'
 import { refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
@@ -397,6 +398,9 @@ function Game() {
     play.hold(ASK_MOST_MS)
     void ask()
   }, [play, ask, shown.isReady, shown.isNew])
+
+  // In the world, the page is not left by a key pressed by accident.
+  useEffect(() => (isLoading ? undefined : keepPage()), [isLoading])
 
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
