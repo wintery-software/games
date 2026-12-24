@@ -3,6 +3,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { TERMS } from '@/weat/economy'
 import { economyTextOf, economyValueFrom, isEconomyValue } from '@/weat/economyFields'
 import { SHOPS } from '@/weat/shops'
 import type { User } from '../worker/auth'
@@ -37,7 +38,8 @@ describe('what is there from the start', () => {
       expect(isEconomyValue(place, item, value), `${place} ${item}`).toBe(true)
       expect(economyValueFrom(place, item as 'water', economyTextOf(item as 'water', value)), `${place} ${item}`).toBe(value)
     }
-    for (const s of SHOPS) expect(Object.keys(ECONOMY[s.id])).toHaveLength(4)
+    for (const s of SHOPS) for (const t of TERMS) expect(ECONOMY[s.id][t], `${s.id} ${t}`).toBeDefined()
+    for (const [place, items] of Object.entries(ECONOMY)) for (const item of Object.keys(items)) if (item.startsWith('sells/')) expect(ECONOMY[''][item.slice(6)], `${place} ${item}`).toBeGreaterThan(0)
     expect(sqlite.prepare('SELECT id FROM weat_shops').all().map((s) => s.id).sort()).toEqual(SHOPS.map((s) => s.id).sort())
   })
 })
@@ -57,6 +59,13 @@ describe('an admin', () => {
     expect((await call(winter, [{ place: '', item: 'soda', value: 8, was: 7 }, { ...water, was: 5 }])).status).toBe(409)
     expect([(await economyKept(env.DB))[''], log(), heard]).toEqual([ECONOMY[''], [], []])
   })
+  it('sets what a shop sells, and whether it takes all', async () => {
+    const was = await economyKept(env.DB)
+    expect([was.aid['sells/water'], was.aid['sells/pistol'], was.reeds['shop/takesAll']]).toEqual([1, undefined, 0])
+    expect((await call(winter, [{ place: 'aid', item: 'sells/pistol', value: 1, was: null }, { place: 'aid', item: 'sells/water', value: 0, was: 1 }, { place: 'reeds', item: 'shop/takesAll', value: 1, was: 0 }])).status).toBe(200)
+    expect(log()[0].detail).toBe('军方临时救护站：Block 19 手枪 上架、瓶装水 下架；Reid’s Indoor Range：收购所有物品 开启')
+    for (const c of [{ place: '', item: 'sells/water', value: 1, was: null }, { place: 'aid', item: 'sells/water', value: 2, was: 0 }, { place: 'aid', item: 'sells/water', value: null, was: 0 }, { place: 'aid', item: 'sells/nothing', value: 1, was: null }]) expect((await call(winter, [c])).status, JSON.stringify(c)).toBe(400)
+  })
   it('changes what is paid and what is charged too', async () => {
     expect((await call(winter, [{ place: '', item: 'pay/gather', value: 0.6, was: 0.7 }, { place: '', item: 'fee/surgery', value: 50_000, was: 60_000 }])).status).toBe(200)
     expect(log()[0].detail).toBe('收集：物品价格的比例 70% → 60%、性别重置手术 60000 → 50000')
@@ -67,7 +76,7 @@ describe('an admin', () => {
     expect((await call(winter, [{ ...water, was: null }])).status).toBe(200)
   })
   it('sets nothing that may not be', async () => {
-    for (const c of [{ ...water, value: -1 }, { ...water, value: '9' }, { ...water, value: 1e9 }, { ...water, item: 'nothing' }, { ...water, item: 'shop/cash' }, { ...water, place: 'moon' }, { place: 'aid', item: 'shop/cash', value: null, was: 90 }, { place: '', item: 'fee/surgery', value: null, was: 60000 }, { place: 'aid', item: 'pay/crate', value: 1, was: null }, { place: '', item: 'pay/crate', value: 1.5, was: 2 }, { place: 'aid', item: 'shop/cash', value: 1.5, was: 90 }, { place: 'aid', item: 'pistol', value: 5, was: null }, null]) expect((await call(winter, [c])).status, JSON.stringify(c)).toBe(400)
+    for (const c of [{ ...water, value: -1 }, { ...water, value: '9' }, { ...water, value: 1e9 }, { ...water, item: 'nothing' }, { ...water, item: 'shop/cash' }, { ...water, place: 'moon' }, { place: 'aid', item: 'shop/cash', value: null, was: 90 }, { place: '', item: 'fee/surgery', value: null, was: 60000 }, { place: 'aid', item: 'pay/crate', value: 1, was: null }, { place: '', item: 'pay/crate', value: 1.5, was: 2 }, { place: 'aid', item: 'shop/cash', value: 1.5, was: 90 }, null]) expect((await call(winter, [c])).status, JSON.stringify(c)).toBe(400)
     expect((await call(winter, [water, water])).status).toBe(400)
     expect((await call(winter, [])).status).toBe(400)
   })

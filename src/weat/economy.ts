@@ -1,4 +1,4 @@
-// The numbers of Weat's economy: what things cost, on what terms its shops trade, what errands and work pay, and what is
+// The numbers of Weat's economy: what things cost, what its shops sell and on what terms they trade, what errands and work pay, and what is
 // charged for what is done for one. They are of its world and not of its
 // code: kept in the database, one row each (migrations/0013), and changed there alone, by one act for everyone who may
 // (worker/weatEconomy.ts), while the game goes on. The server and every page are told of each change, and go by the same.
@@ -7,8 +7,8 @@
 
 import type { GearKind } from './gear'
 
-/** Of one shop: how many times the price it asks (of all but guns), how many times as much of each thing a truck brings it, so many coins it has from one truck to the next for what it takes, and what share it gives of what a thing is worth. */
-export const TERMS = ['shop/priceRate', 'shop/stockRate', 'shop/cash', 'shop/buyRate'] as const
+/** Of one shop: how many times the price it asks (of all but guns), how many times as much of each thing a truck brings it, so many coins it has from one truck to the next for what it takes, what share it gives of what a thing is worth, and whether (1) it takes whatever there is, or only what it sells. */
+export const TERMS = ['shop/priceRate', 'shop/stockRate', 'shop/cash', 'shop/buyRate', 'shop/takesAll'] as const
 export type Term = (typeof TERMS)[number]
 /** What errands pay (errands.ts): goods brought, so much of what they are worth; each zombie killed; a way there, and something taken there, so much and so much more for each metre; and all but goods so much more for each level of the zombies there. And work (work.ts): each crate. */
 export const PAYS = ['pay/gather', 'pay/kill', 'pay/scout', 'pay/scoutMetre', 'pay/carry', 'pay/carryMetre', 'pay/level', 'pay/crate'] as const
@@ -16,8 +16,11 @@ export type Pay = (typeof PAYS)[number]
 /** What a doctor asks (medical.ts), for each effect they treat, for each point of health, and for the surgery; and what it takes to have a point back of those put on an attribute (attributes.ts). */
 export const FEES = ['fee/bleeding', 'fee/poison', 'fee/infection', 'fee/fracture', 'fee/trauma', 'fee/virus', 'fee/health', 'fee/surgery', 'fee/point'] as const
 export type Fee = (typeof FEES)[number]
+/** Of one shop: whether (1) it sells a thing. */
+export type Sells = `sells/${GearKind}`
+export const sellsOf = (kind: GearKind): Sells => `sells/${kind}`
 /** A thing's kind: what it costs, by the box where it comes so. */
-export type EconomyItem = GearKind | Term | Pay | Fee
+export type EconomyItem = GearKind | Sells | Term | Pay | Fee
 
 /** What holds everywhere is of no place; of a shop, by its id (shops.ts), its terms, and the prices that are its own. */
 export const EVERYWHERE = ''

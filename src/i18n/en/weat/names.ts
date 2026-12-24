@@ -119,7 +119,7 @@ export default {
     staccato: `${nameOf('Staccato')} 2011 Pistol`,
     vector: `${nameOf('KRISS')} Vector Submachine Gun`,
     sr25: `${nameOf('Knight’s Armament')} SR-25 Marksman Rifle`,
-    m14: `${nameOf('Springfield Armory')} M14 Marksman Rifle`,
+    m14: `${nameOf('Springfield Armory')} M14 EBR Marksman Rifle`,
     svd: `${nameOf('Dragunov')} SVD Marksman Rifle`,
     axmc: `${nameOf('Accuracy International')} AXMC Sniper Rifle`,
     m82: `${nameOf('Barrett')} M82 Sniper Rifle`,

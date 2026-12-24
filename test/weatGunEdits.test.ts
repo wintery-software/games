@@ -42,7 +42,7 @@ describe('the numbers of the guns', () => {
     expect(BOXES.evidence.shares).toMatchObject(shares)
   })
   it('of how often the shop has none stands by itself: a new price changes nothing of it', () => {
-    const shop = SHOPS.find((s) => s.kind === 'guns')!
+    const shop = SHOPS.find((s) => s.id === 'reeds')!
     const came = (kind: 'pistol') => Array.from({ length: 300 }, (_, truck) => broughtTo(shop, kind, truck)).filter(Boolean).length
     const lack = lackOf('pistol')
     setEconomy({ ...ECONOMY, '': { ...ECONOMY[''], pistol: 90_000 } })
