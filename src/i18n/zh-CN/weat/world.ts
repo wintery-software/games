@@ -9,7 +9,7 @@ export default {
     carry: '送货 {place}',
     back: '返回 {place}',
     /** How many are to be killed. */
-    zombies: '僵尸 ×{n}',
+    zombies: '丧尸 ×{n}',
     take: '接受',
     handIn: '交付',
     quit: '放弃',
@@ -37,6 +37,7 @@ export default {
   hud: {
     menu: '菜单',
     meters: { car: '车况', fuel: '油量', now: '当前' },
+    windows: { name: '车窗', sides: { front: '前', back: '后', left: '左', right: '右' }, states: { whole: '完好', cracked: '开裂', broken: '破碎' } },
     reloading: '装填',
     /** Before a zombie's level, or a zone's on the map; a space after it. */
     level: '等级 ',

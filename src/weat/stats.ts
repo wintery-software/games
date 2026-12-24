@@ -75,9 +75,10 @@ export function pace(self: Eased & Pick<Self, 'pack' | 'kg' | 'health'>, stamina
   const laden = 1 / (1 + LOAD_SLOWS * (loadOf(self) / loadMost(self).value) ** LOAD_POWER)
   const hurt = isNumb(self.effects) ? 1 : 1 - HURT_SLOWS * lack(self.health, healthMost(self).value)
   const weary = 1 - WEARY_SLOWS * lack(stamina, STAMINA_MAX)
+  const slowed = EFFECT_KINDS.flatMap((k): Part[] => (k in self.effects && effectOf(k).pace ? [[`weat.effect.${k}`, effectOf(k).pace! - 1]] : []))
   return {
-    value: laden * hurt * weary * (paceOf(self.worn) + gainOf(self.points, 'pace')),
-    parts: [...partOf('weat.fact.load', laden), ...partOf('weat.fact.health', hurt), ...partOf('weat.fact.stamina', weary), ...pointsOn(self.points, 'pace'), ...partsOf(self.worn, 'pace')],
+    value: slowed.reduce((v, [, by]) => v * (1 + by), laden * hurt * weary) * (paceOf(self.worn) + gainOf(self.points, 'pace')),
+    parts: [...partOf('weat.fact.load', laden), ...partOf('weat.fact.health', hurt), ...partOf('weat.fact.stamina', weary), ...pointsOn(self.points, 'pace'), ...partsOf(self.worn, 'pace'), ...slowed],
   }
 }
 /** The share of a blow, and of the wounds one would leave, that what is worn, and what one is under, keeps off. */

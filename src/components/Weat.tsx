@@ -82,6 +82,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
+import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, CONTROL, FIGURE, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import type { Fixture } from '@/weat/rooms'
@@ -593,7 +594,7 @@ function Game() {
   }, [at])
 
   const inHand = shown.own.pack[at]
-  const [handWord, handName] = RULES.isBuildable ? ['', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', t('weat.player.emptyHanded')]
+  const [beforeWord, handWord, afterWord] = RULES.isBuildable ? ['', '', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '', t('weat.player.emptyHanded')]
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
   const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => OPENS[entry]((was) => !was)} />
@@ -629,6 +630,7 @@ function Game() {
         <Meter label={t('weat.hud.meters.fuel')} title={t('weat.hud.meters.fuel')} share={shown.drives.fuel} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
           <div className={cn(FILL, 'bg-fuel transition-[width] duration-500 ease-out')} />
         </Meter>
+        <CarWindows panes={shown.drives.panes} />
       </div>
     )
   /** The nine at hand, and, but for a phone held sideways (`isColumn`: its column holds only them, three by three), the meters over them. */
@@ -637,8 +639,9 @@ function Game() {
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-36')}>
         {!isColumn && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : `bottom-full mb-2 ${OVER_BAR}`)}>
+          {beforeWord}
           {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
-          {handName}
+          {afterWord}
         </span>
         {!isColumn && (
           <>
@@ -806,7 +809,7 @@ function Game() {
       {/* The player's own, held sideways: at the foot, between the stick and the menu; one tip for all of a panel no higher than the menu. */}
       {sideways && shown.isReady && (
         <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed z-10 mx-auto flex max-w-80 flex-col gap-1.5 *:pointer-events-auto', BETWEEN)}>
-          {carMeters('flex-wrap *:min-w-24')}
+          {carMeters('flex-wrap [&>*:not(:last-child)]:min-w-20')}
           <div className="flex self-start">{coins()}</div>
           <Tip
             side="top"
@@ -1003,6 +1006,27 @@ function Meter({ label, title, icon, iconRef, barRef, barClassName, className, s
     </div>
   )
   return isBare ? meter : <Tip side="top" content={details}>{meter}</Tip>
+}
+
+/** The edge of the car, from above, that each window is (as PANES go). */
+const PANE_EDGES: readonly Record<PaneState, string>[] = [
+  { whole: 'border-t-vehicle', cracked: 'border-t-warning', broken: 'border-t-danger' },
+  { whole: 'border-b-vehicle', cracked: 'border-b-warning', broken: 'border-b-danger' },
+  { whole: 'border-l-vehicle', cracked: 'border-l-warning', broken: 'border-l-danger' },
+  { whole: 'border-r-vehicle', cracked: 'border-r-warning', broken: 'border-r-danger' },
+]
+const PANE_TEXT: Record<PaneState, string> = { whole: '', cracked: 'text-warning', broken: 'text-danger' }
+/** The windows of the car one drives, seen from above, its front up: through a broken one, who is in it is struck. */
+function CarWindows({ panes }: { panes: readonly PaneState[] }) {
+  const facts = panes.map((state, i) => [t(`weat.hud.windows.sides.${PANES[i]}`), t(`weat.hud.windows.states.${state}`), PANE_TEXT[state]] as const)
+  return (
+    <Tip side="top" content={<Details name={t('weat.hud.windows.name')} facts={facts} />}>
+      <div className={cn('relative flex items-center justify-center gap-1.5 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND)}>
+        <span className="text-[13px] leading-[14px] font-medium whitespace-nowrap">{t('weat.hud.windows.name')}</span>
+        <div role="img" aria-label={facts.map(([side, state]) => `${side} ${state}`).join(', ')} className={cn('h-3.5 w-3 rounded-[3px] border-[3px]', panes.map((state, i) => PANE_EDGES[i][state]))} />
+      </div>
+    </Tip>
+  )
 }
 
 /** The player's level: the number alone, before their health (the user's choice, 2026-12-23: as in Dota, with no word). */

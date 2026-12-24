@@ -8,7 +8,7 @@ import { onLocale, t, textOf } from '@/i18n'
 import { keptAside } from './aside'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
-import { CAR_HEALTH, spotOf } from './carHarm'
+import { CAR_HEALTH, paneOf, PANES, spotOf, type PaneState } from './carHarm'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import { drive, DRIVE_ZOOM, powerOf, stickWheel, type Driven, type Wheel } from './driving'
 import type { Gender } from './gender'
@@ -22,7 +22,7 @@ import { isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
-import { EFFECT_KINDS, isLame, isProof, type EffectKind } from './effectKinds'
+import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind, withWire } from './effectKinds'
 import { type Driven as DrivenHere, Footing, type Stood } from './footing'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
@@ -74,7 +74,7 @@ import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina 
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, pace, rest, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
-import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { CHEST_H, floorAt, freeNear, isBlockedAt, isInWire, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
@@ -92,7 +92,7 @@ export type Opened = Extract<FromWorld, { t: 'code' }>
 /** A room, who in it is the player, and its zombies, for its map. */
 export type RoomNow = { plan: RoomPlan; slot: number; /** Of no use to the player now: `Play.isIdle`. */ isIdle: (f: Fixture) => boolean; /** The thing they are led to. */ to: Fixture | null; me: { x: number; z: number; facing: number }; zombies: { x: number; z: number }[] }
 /** What the controls show. */
-export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing they are operated on in, since when (ms). */ surgery: { thing: string; from: number } | null; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
+export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing they are operated on in, since when (ms). */ surgery: { thing: string; from: number } | null; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number; /** How its windows are, as PANES go. */ panes: PaneState[] } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
 /** One in the list of who is in the world. */
 export type Listed = { id: string; name: string } & Partial<Profile>
 /** What the keys pressed in are its own, not the game's: a field, a dialog that holds the page, a menu. */
@@ -2142,7 +2142,7 @@ export class Play {
     if (harm.health < was.health) c.barS = BAR_S
     const { effects } = this.stage
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('break-glass', x, y, z)
-    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound('hit-metal', x, y, z)
+    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'hit-glass' : 'hit-metal', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('put-metal', c.x, c.y + 1, c.z)
     if (harm.driver !== was.driver && !harm.burnS && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? 'engine-start' : 'engine-stop', c.x, c.y + 1, c.z)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
@@ -2169,7 +2169,7 @@ export class Play {
   }
   private tellWheel() {
     const c = this.wheel && this.cars.get(this.wheel.id)
-    if (c) this.hears.shown({ drives: { health: c.harm.health / CAR_HEALTH, fuel: this.fuel } })
+    if (c) this.hears.shown({ drives: { health: c.harm.health / CAR_HEALTH, fuel: this.fuel, panes: PANES.map((_, i) => paneOf(c.harm, i)) } })
   }
   getOut() {
     this.link.send({ t: 'alight' })
@@ -2284,7 +2284,7 @@ export class Play {
   }
   /** Under these and no others, those new for so long (s). */
   setEffects(kinds: readonly EffectKind[], s: number) {
-    for (const effect of EFFECT_KINDS) if (kinds.includes(effect) !== effect in this.own.effects) this.ask({ do: 'effect', effect, s: kinds.includes(effect) ? s : null })
+    for (const effect of EFFECT_KINDS) if (!effectOf(effect).isThere && kinds.includes(effect) !== effect in this.own.effects) this.ask({ do: 'effect', effect, s: kinds.includes(effect) ? s : null })
   }
   setTireless(isTireless: boolean) {
     this.ask({ do: 'be', ...this.being, isTireless })
@@ -2354,15 +2354,15 @@ export class Play {
   }
   /** Some of a thing, named: its quality's word alone in the quality's colour. */
   private gearWord(className: string, some: Pick<Stack, 'kind' | 'q' | 'n'>) {
-    const [quality, rest] = namePartsOf(some)
-    const e = this.word(className)
+    const [before, quality, after] = namePartsOf(some)
+    const e = this.word(className, before)
     if (quality) {
       const word = document.createElement('span')
       if (some.q) word.style.color = `var(--quality-${some.q})`
       word.textContent = quality
       e.append(word)
     }
-    e.append(`${rest}${timesText(some.n)}`)
+    e.append(`${after}${timesText(some.n)}`)
     return e
   }
   get myId() {
@@ -3366,14 +3366,16 @@ export class Play {
     const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
     if (this.bath && (isMoving || this.isJump || this.isAttacking)) this.bath.bathing.leave()
-    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && canRun(this.stamina) && !isLame(this.own.effects) && !this.own.isLoaded && !this.usedBy(me.id)
+    // (What the world says of it comes too late for who runs into it.)
+    const effects = withWire(this.own.effects, isInWire(this.grid, me))
+    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && canRun(this.stamina) && !isLame(effects) && !this.own.isLoaded && !this.usedBy(me.id)
     this.turnDoors(dt)
     if (this.passing) this.passOn(this.passing, dt)
     if (!isStill) {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace(this.own, this.stamina.left).value * (this.own.isLoaded ? LOADED_PACE : 1) * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace({ ...this.own, effects }, this.stamina.left).value * (this.own.isLoaded ? LOADED_PACE : 1) * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
