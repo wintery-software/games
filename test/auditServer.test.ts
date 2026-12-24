@@ -14,7 +14,7 @@ import { SYSTEM_ID } from '../worker/system'
 import { auditOf, d1, migrated, WHY } from './d1'
 
 const winter: User = { id: 'u1', username: 'winter', name: '甲', chips: 0, totalChips: 0, claims: 0 }
-const act = (more: Partial<Act> = {}): Act => ({ at: 5, actor: 'u1', source: 'page', request: 'r1', version: null, commit: 'c1', reason: '测试', ...more })
+const act = (more: Partial<Act> = {}): Act => ({ at: 5, actor: 'u1', source: 'page', request: 'r1', version: '0.7.1', commit: 'c1', reason: '测试', ...more })
 const ALL = { from: 0, to: Number.MAX_SAFE_INTEGER }
 let db: ReturnType<typeof migrated>
 let env: { DB: D1Database }
@@ -74,8 +74,8 @@ test('nothing is changed without a reason, said in a header', async () => {
   const asked = (headers: Record<string, string>) => actOf(new Request('http://x', { headers }), {}, winter)
   for (const no of [{}, { 'X-Reason': '' }, { 'X-Reason': '%20' }, { 'X-Reason': '%' }, { 'X-Reason': 'x'.repeat(201) }] as Record<string, string>[]) expect(await asked(no)).toBeNull()
   expect(await asked(WHY)).toMatchObject({ actor: 'u1', source: 'page', reason: '测试', commit: null })
-  const ASSETS = { fetch: async () => Response.json({ version: 'v', protocol: 1, commit: 'abc' }) }
-  expect(await actOf(new Request('http://x', { headers: WHY }), { ASSETS }, SYSTEM_ID)).toMatchObject({ actor: SYSTEM_ID, source: 'system', commit: 'abc' })
+  const ASSETS = { fetch: async () => Response.json({ version: 'v', protocol: 1, weat: { number: '0.7.2', commit: 'abc' } }) } as unknown as Fetcher
+  expect(await actOf(new Request('http://x', { headers: WHY }), { ASSETS }, SYSTEM_ID)).toMatchObject({ actor: SYSTEM_ID, source: 'system', version: '0.7.2', commit: 'abc' })
 })
 
 test('of a secret it tells only that it was changed', () => {
@@ -109,19 +109,19 @@ test('what a player has is told by place and kind', () => {
   expect(entriesBetween('user', 'u1', was, heldOf(p))).toEqual([{ type: 'user', object: 'u1', attribute: 'pack/water', before: 3, after: 1 }])
 })
 
-test('it is read newest first, by who, what, which commit and when', async () => {
+test('it is read newest first, by who, what, which version and when', async () => {
   await audited(env.DB, act({ at: 10, request: 'a' }), [rename('X')])
-  await audited(env.DB, act({ at: 20, request: 'b', actor: SYSTEM_ID, source: 'schedule', commit: 'c2' }), [rename('Y')])
-  expect((await readAudit(env.DB, {}, ALL)).slice(0, 2).map((e) => [e.at, e.actor.name, e.after, e.commit])).toEqual([[20, 'system', 'Y', 'c2'], [10, '甲', 'X', 'c1']])
+  await audited(env.DB, act({ at: 20, request: 'b', actor: SYSTEM_ID, source: 'schedule', version: '0.7.2' }), [rename('Y')])
+  expect((await readAudit(env.DB, {}, ALL)).slice(0, 2).map((e) => [e.at, e.actor.username, e.after, e.version, e.commit])).toEqual([[20, 'system', 'Y', '0.7.2', 'c1'], [10, 'winter', 'X', '0.7.1', 'c1']])
   const only = async (asked: object, then = ALL) => (await readAudit(env.DB, { type: 'alliance', ...asked }, then)).filter((e) => e.source !== 'direct').map((e) => e.after)
   expect(await only({ actor: 'u1' })).toEqual(['X'])
-  expect(await only({ commit: 'c2' })).toEqual(['Y'])
+  expect(await only({ version: '0.7.2' })).toEqual(['Y'])
   expect(await only({ attribute: 'other' })).toEqual([])
   expect(await only({}, { from: 10, to: 20 })).toEqual(['X'])
   const [newest] = await readAudit(env.DB, {}, ALL)
   expect((await readAudit(env.DB, {}, ALL, newest.id))[0].after).toBe('X')
   const choices = await auditChoices(env.DB, { actor: 'u1' }, { from: 0, to: 100 })
-  expect([choices.actor.map((c) => c.name).sort(), choices.commit.map((c) => c.value)]).toEqual([['system', '甲'], ['c1']])
+  expect([choices.actor.map((c) => c.name).sort(), choices.version.map((c) => c.value)]).toEqual([['甲', '系统'], ['0.7.1']])
 })
 
 test('it is told in words', () => {
@@ -146,9 +146,9 @@ const NOT_TOLD: Record<string, readonly string[]> = {
   weat_tips: ['id', 'version', 'edited_by', 'edited_at'],
   weat_alliance: ['id'],
   weat_economy: ['set_by', 'set_at'],
-  weat_translations: ['tried_at'],
+  weat_translations: ['at', 'tried_at'],
   weat_sanctions: ['set_by', 'set_at'],
-  weat_asset_tasks: ['added_by', 'added_at', 'changed_at'],
+  weat_asset_tasks: ['id', 'added_by', 'added_at', 'changed_at'],
   weat_asset_making: ['id', 'seen_at'],
 }
 /** There from the start, and never added to or taken away. */
@@ -175,7 +175,7 @@ test('no code changes the log, and what admins manage is written to only where i
     expect(code, f).not.toMatch(/DROP TRIGGER\s+(IF EXISTS\s+)?audit_log_/i)
   }
   const writes = /\b(INSERT INTO|UPDATE|DELETE FROM)\s+(weat_(?!contributions|asset_runs)|admins\b)/
-  for (const f of globSync('worker/*.ts')) if (writes.test(readFileSync(f, 'utf8'))) expect(readFileSync(f, 'utf8'), f).toContain('audited(')
+  for (const f of globSync('worker/*.ts')) if (writes.test(readFileSync(f, 'utf8'))) expect(readFileSync(f, 'utf8'), f).toMatch(/\bawait audited[<(]/)
   // (The pages, too: a change asked for by itself is refused for want of a reason.)
   for (const f of globSync('src/components/{WeatAdmin,Admin,Report,Audit}*.tsx')) if (!f.endsWith('AuditReason.tsx') && !f.endsWith('ReportProblem.tsx')) expect(readFileSync(f, 'utf8'), `${f}: use sendAdmin`).not.toMatch(/method: '(POST|PUT|DELETE)'[^)]*headers/)
 })

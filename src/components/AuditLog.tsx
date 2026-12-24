@@ -30,7 +30,6 @@ export const togetherOf = (entries: readonly AuditEntry[]) =>
   }, [])
 
 export const Actor = ({ actor: { id, username, name } }: Pick<AuditEntry, 'actor'>) => <span title={username ? `@${username}` : id}>{name ?? '已删除的账号'}</span>
-const shortOf = (commit: string) => commit.slice(0, 8)
 /** Which thing, and what of it. */
 export const whatText = ({ type, object, objectName, attribute }: AuditEntry) => [[typeText(type), objectText(type, object, objectName)].filter(Boolean).join('：'), attributeText(type, attribute)] as const
 
@@ -40,7 +39,7 @@ const FILTERS: readonly { of: AuditFilter; name: string; label: (choice: AuditCh
   { of: 'type', name: '类型', label: ({ value }) => typeText(value) },
   { of: 'object', name: '对象', label: ({ value, type, name }) => objectText(type, value, name) },
   { of: 'attribute', name: '属性', label: ({ value, type }) => attributeText(type, value) },
-  { of: 'commit', name: '提交', label: ({ value }) => shortOf(value) },
+  { of: 'version', name: '版本', label: ({ value }) => value },
 ]
 type Chosen = Partial<Record<AuditFilter, AuditChoice>>
 const askedBy = (chosen: Chosen): AuditAsked => Object.fromEntries(Object.entries(chosen).map(([of, { value }]) => [of, value]))
@@ -124,8 +123,8 @@ function Change({ all }: { all: readonly AuditEntry[] }) {
         {source !== 'page' && <Badge variant="outline">{SOURCES[source]}</Badge>}
         <span className="text-muted-foreground tabular-nums">{when(at).slice(0, 19)}</span>
         {(version || commit) && (
-          <span className="ml-auto font-mono text-muted-foreground" title={commit ?? undefined}>
-            {[version, commit && shortOf(commit)].filter(Boolean).join(' · ')}
+          <span className="ml-auto text-muted-foreground tabular-nums">
+            {version} {commit && <code className="font-mono">{commit.slice(0, 8)}</code>}
           </span>
         )}
         <span className="basis-full wrap-anywhere">

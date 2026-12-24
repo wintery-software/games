@@ -14,27 +14,21 @@
 import { AUDIT_FILTERS, AUDIT_PAGE, AUDIT_REASON_MOST, type AuditAsked, type AuditChoice, type AuditChoices, type AuditEntry, type AuditSource, type AuditValue, REASON_HEADER } from '../src/shared/audit'
 import type { User } from './auth'
 import { SYSTEM_ID } from './system'
+import { weatVersion } from './weatVersion'
 
 export type Act = { at: number; actor: string; source: AuditSource; request: string; version: string | null; commit: string | null; reason: string }
 export type Entry = { action?: AuditEntry['action']; type: string; object: string; attribute: string; before: AuditValue; after: AuditValue }
-type Assets = { ASSETS?: { fetch(url: string): Promise<Response> } }
 
-let release: Pick<Act, 'version' | 'commit'> | null = null
-/** What the site is running (scripts/version.mjs). `version`: the game's, once it has one. */
-async function releaseNow({ ASSETS }: Assets): Promise<Pick<Act, 'version' | 'commit'>> {
-  if (release || !ASSETS) return release ?? { version: null, commit: null }
-  try {
-    const { commit = null } = (await (await ASSETS.fetch('https://assets/version.json')).json()) as { commit?: string | null }
-    return (release = { version: null, commit })
-  } catch (e) {
-    console.warn('version:', e)
-    return { version: null, commit: null }
-  }
+type Runs = { ASSETS?: Fetcher }
+/** What the site is running. */
+async function runs({ ASSETS }: Runs): Promise<Pick<Act, 'version' | 'commit'>> {
+  const { number: version = null, commit = null } = (ASSETS && (await weatVersion({ ASSETS }))) ?? {}
+  return { version, commit }
 }
 
 const isReason = (reason: string) => !!reason && reason.length <= AUDIT_REASON_MOST
 /** Who asks for a change, and why; null: they give no reason. */
-export async function actOf(request: Request, env: Assets, by: User | typeof SYSTEM_ID): Promise<Act | null> {
+export async function actOf(request: Request, env: Runs, by: User | typeof SYSTEM_ID): Promise<Act | null> {
   let reason = ''
   try {
     reason = decodeURIComponent(request.headers.get(REASON_HEADER) ?? '').trim()
@@ -42,11 +36,11 @@ export async function actOf(request: Request, env: Assets, by: User | typeof SYS
     // (Not encoded as it should be.)
   }
   if (!isReason(reason)) return null
-  return { at: Date.now(), actor: by === SYSTEM_ID ? by : by.id, source: by === SYSTEM_ID ? 'system' : 'page', request: crypto.randomUUID(), reason, ...(await releaseNow(env)) }
+  return { at: Date.now(), actor: by === SYSTEM_ID ? by : by.id, source: by === SYSTEM_ID ? 'system' : 'page', request: crypto.randomUUID(), reason, ...(await runs(env)) }
 }
 export const noReason = () => Response.json({ error: 'reason' }, { status: 400 })
 /** What the site does by itself, and why, in words. */
-export const systemAct = async (env: Assets, source: 'system' | 'schedule', reason: string): Promise<Act> => ({ at: Date.now(), actor: SYSTEM_ID, source, request: crypto.randomUUID(), reason, ...(await releaseNow(env)) })
+export const systemAct = async (env: Runs, source: 'system' | 'schedule', reason: string): Promise<Act> => ({ at: Date.now(), actor: SYSTEM_ID, source, request: crypto.randomUUID(), reason, ...(await runs(env)) })
 
 /** Makes the changes, all or none, and writes them down with them. `defaults`: what holds where nothing is kept yet, of a table with one value kept whole. */
 export async function audited<T = unknown>(db: D1Database, act: Act, changes: readonly D1PreparedStatement[], defaults?: unknown): Promise<D1Result<T>[]> {
@@ -93,7 +87,7 @@ export async function sendPending(storage: DurableObjectStorage, db: D1Database)
 
 // ── What is read of it ──
 
-const COLUMN = { actor: 'l.actor', type: 'l.type', object: 'l.object', attribute: 'l.attribute', commit: 'l.commit_id' } as const
+const COLUMN = { actor: 'l.actor', type: 'l.type', object: 'l.object', attribute: 'l.attribute', version: 'l.version' } as const
 type Then = { from: number; to: number }
 /** The rows that are asked for: how it is said in SQL, and with what. */
 function asks(asked: AuditAsked, { from, to }: Then, without?: keyof AuditAsked) {

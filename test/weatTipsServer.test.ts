@@ -59,7 +59,11 @@ beforeEach(async () => {
   const kept = new Map<string, unknown>()
   const storage = {
     get: async (k: string) => structuredClone(kept.get(k)),
-    put: async (k: string, v: unknown) => void kept.set(k, structuredClone(v)),
+    put: async (k: string | object, v?: unknown) => {
+      for (const [key, value] of typeof k === 'string' ? [[k, v] as const] : Object.entries(k)) kept.set(key, structuredClone(value))
+    },
+    list: async ({ prefix }: { prefix: string }) => new Map([...kept].filter(([k]) => k.startsWith(prefix))),
+    delete: async (k: string) => kept.delete(k),
     getAlarm: async () => alarmAt,
     setAlarm: async (at: number) => void (alarmAt = at),
     deleteAlarm: async () => void (alarmAt = null),

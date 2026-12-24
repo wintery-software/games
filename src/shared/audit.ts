@@ -30,7 +30,7 @@ export type AuditEntry = {
   reason: string
 }
 /** What the log may be asked for, each by what is written there; and what there is of each. */
-export const AUDIT_FILTERS = ['actor', 'type', 'object', 'attribute', 'commit'] as const
+export const AUDIT_FILTERS = ['actor', 'type', 'object', 'attribute', 'version'] as const
 export type AuditFilter = (typeof AUDIT_FILTERS)[number]
 export type AuditAsked = Partial<Record<AuditFilter, string>>
 /** `type`: of what it was written last. `name`: the account's. */
