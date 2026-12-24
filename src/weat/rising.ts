@@ -109,6 +109,27 @@ function drawn(grid: Grid, roads: Roads, zombies: readonly Flat[], at: Flat, rnd
   return best?.p ?? null
 }
 
+/** One who is stuck is put no nearer than this to where they are, nor so near a zombie (m). */
+const FREE_LEAST = 3
+const FREE_QUIET_R = 12
+/** The nearest place to where someone is stuck that is out of doors, off the streets, away from the zombies, and with a way to the streets; null: none about. In small steps, as `reachableNear`. */
+export function* freeNear(grid: Grid, roads: Roads, zombies: readonly Flat[], at: Flat): Generator<void, Point | null> {
+  const seen = new Set<string>()
+  const [x0, z0] = [Math.floor(at.x) + 0.5, Math.floor(at.z) + 0.5]
+  for (let r = FREE_LEAST; r <= NEAR_MAX; r++) {
+    const ring: Flat[] = []
+    for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz += Math.abs(dx) === r ? 1 : 2 * r) ring.push({ x: x0 + dx, z: z0 + dz })
+    ring.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))
+    for (const { x, z } of ring) {
+      yield
+      const y = [-EDGE, EDGE].every((by) => isLand(x + by, z) && isLand(x, z + by)) ? groundAt(grid, x, z) : null
+      if (y === null || isStreet(grid, { x, y, z }) || zombies.some((q) => Math.hypot(q.x - x, q.z - z) < FREE_QUIET_R)) continue
+      if (yield* wayOut(grid, roads, { x, y, z }, seen, MARK_CELLS)) return { x, y, z }
+    }
+  }
+  return null
+}
+
 /** How far about a place marked on the map somewhere to stand is looked for (m); so near it (m), the mark can stay as it is; and over so many cells the way there is. */
 const NEAR_MAX = 90
 const AS_IS_R = 3

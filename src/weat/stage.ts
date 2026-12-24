@@ -12,6 +12,8 @@ import { devScene } from '@/shared/devFps'
 import type { Shadows, Sharpness } from '@/shared/settings'
 import type { PictureQuality } from './autoPicture'
 import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
+import { RollingWheels } from './carWheels'
+import { turned } from './driving'
 import { SKIN_PARS, SKIN_VERTEX } from './carSkin'
 import carSkins from './carSkins.png?url'
 import type { CarHarm } from './carHarm'
@@ -79,9 +81,13 @@ import { ZOMBIE_KINDS, zombieOf, type ZombieKind } from './zombies'
 
 const TUNED = weatTuning.values
 
-/** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts). */
-export const ZOOM_MIN = 0.85
+/** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts): from the farthest a player is still 9% of the picture's height, in a window of any size (the user's word, 2026-12-24). */
+export const ZOOM_MIN = 0.86
 export const ZOOM_MAX = 2
+/** How tall one who stands is on the picture (m), seen from as high as the camera is. */
+const STANDS_H = 1.57
+/** A picture taller than so many times its width is taken as no taller: a phone held upright sees far enough to its sides. */
+const TALL = 1.5
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
@@ -162,6 +168,8 @@ const ROOM_LAMP_REACH = 7
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
 /** How high the middle of a body that lies is (units). */
 const BODY_T = 0.11
+/** Where on the player it is asked whether a cage hides them (m over their feet). */
+const CAGED_AT = [0.2, 0.9, 1.6]
 /** The outline of a thing there is something to do with, in small pixels. */
 const THING_OUTLINE_PX = 1
 const NEAR = 1
@@ -227,7 +235,7 @@ const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
 export type ZombieModel = T.Group & { userData: Figure }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
-export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; seen: string } }
+export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** A mesh, or points, or lines: what has a shape and a material. */
@@ -262,8 +270,6 @@ export class Stage {
   readonly turning = new Turning(NORTH_TURN)
   /** From what is looked at to the camera, and the picture's right and up, in the world, as it is turned now. */
   readonly toCamera = new T.Vector3()
-  /** How high over the ground the camera stands (rad): always the same, but in what is seen again (`cut`). */
-  private raised = RAISED
   readonly right = new T.Vector3()
   private up = new T.Vector3()
   readonly sky = new Sky(this.right)
@@ -327,7 +333,7 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; /** Those within it that swing. */ swings: SwingModel[]; /** The papers of its range. */ papers: PaperModel | null; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; /** Those within it that swing. */ swings: SwingModel[]; /** The papers of its range. */ papers: PaperModel | null; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number; /** The bars about who serves there, the box they stand about, and whether they are between the player and the camera now. */ cage: { mesh: T.Mesh; box: T.Box3; hides: boolean } | null } | null = null
   /** What there is something to do with now, by its id: of the room; or on the land the doors near, and the wreck at hand. */
   private things = new Map<string, Thing>()
   private wreckId: string | null = null
@@ -351,6 +357,8 @@ export class Stage {
   private ghost: { cell: number; mesh: T.Mesh } | null = null
   private ghostMaterial: T.MeshLambertMaterial
   private glassMaterial: T.MeshLambertMaterial
+  /** Clear glass in a room: who is behind it is seen well. */
+  private clearMaterial: T.MeshLambertMaterial
   /** What the cars are painted with (carSkin.ts), once it has come. */
   private skins = { value: new T.Texture() }
   private skinned: Promise<void>
@@ -412,6 +420,7 @@ export class Stage {
     this.thingsMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', true)
     this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
     this.glassMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.55 }), 'vColor.a', 'vColor.rgb')
+    this.clearMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.12, depthWrite: false }), 'vColor.a', 'vColor.rgb')
     this.bodyMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
     this.hurtMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
     for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial]) m.shadowSide = T.FrontSide
@@ -452,7 +461,7 @@ export class Stage {
     this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, figureZ: { value: this.figureTarget.depthTexture }, outline: { value: 0 }, own: { value: 0 }, ownAt: { value: new T.Vector4() }, ownY: { value: 0 }, covered: { value: 0 }, drain: { value: 0 }, grainAt: this.grain, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.untune = weatTuning.on((k) => {
-      if (k === 'unitPx' || k === 'phoneUnitPx') this.fit()
+      if (k === 'playerShare') this.fit()
     })
   }
 
@@ -559,7 +568,7 @@ export class Stage {
   }
   /** The same, whichever way the camera is turned. (The foot of what is in the picture may be the farther off the taller it is.) */
   private outOfRound(c: number, of: { x: number; z: number } = this.look) {
-    return Math.max(0, this.farOf(c, of) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(this.raised)) - (this.land?.topOf(c) ?? HEIGHT) / Math.tan(this.raised))
+    return Math.max(0, this.farOf(c, of) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(RAISED)) - (this.land?.topOf(c) ?? HEIGHT) / Math.tan(RAISED))
   }
   private farOf(c: number, of: { x: number; z: number } = this.look) {
     const [x, z] = cornerOf(c)
@@ -567,7 +576,7 @@ export class Stage {
   }
   /** Which squares are in the picture, or nearly, the nearest first; those long out of it are let go. */
   private survey() {
-    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.raised * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
+    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
     if (at === this.viewed) return
     this.viewed = at
     this.inView = []
@@ -709,7 +718,7 @@ export class Stage {
     this.fires.group.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
-    const { inside, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
+    const { inside, clear, cage: caged, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
     const group = new T.Group()
     const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
@@ -747,9 +756,12 @@ export class Stage {
     const papers = room.plan.zones?.some((z) => z.id === 'range') ? new PaperModel(room.slot, (g) => this.mesh(g)) : null
     const still = this.mesh(all)
     this.kept.add(still)
+    if (clear.count) group.add(new T.Mesh(clear.geometry(), this.clearMaterial))
+    const cage = caged && { mesh: this.mesh(caged.bars.geometry()), box: new T.Box3(new T.Vector3(...caged.from), new T.Vector3(...caged.to)), hides: false }
+    if (cage) this.kept.add(cage.mesh), group.add(cage.mesh)
     group.add(still, door.group, ...swings.map((m) => m.group), ...(papers ? [papers.group] : []), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, swings, papers, lamps, mirrors, baths, panes, open }
+    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, swings, papers, lamps, mirrors, baths, panes, open, cage }
   }
   /** The wreck out on the land whose trunk is at hand (trunks.ts): the whole of it is outlined, its name is over the trunk; null: none. */
   setWreck(at: { trunk: Fixture; car: ParkedCar } | null) {
@@ -980,19 +992,23 @@ export class Stage {
   }
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
-    const { body, lamps, brakes } = carParts(look)
-    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, seen: '' }
+    const { body, lamps, brakes, wheels } = carParts(look)
+    const rolling = new RollingWheels(wheels)
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, was: null, seen: '' }
     g.userData.brakes.visible = false
-    g.add(g.userData.body, g.userData.lamps, g.userData.brakes)
+    g.add(g.userData.body, g.userData.lamps, g.userData.brakes, g.userData.wheels)
     // (Its nose down the way it goes, whichever that is.)
     g.rotation.order = 'YXZ'
     this.scene.add(g)
     this.cars.add(g)
     return g
   }
-  /** A car where it is; `isBraking`: its brake lamps lit. */
-  putCar(g: CarModel, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, isBraking: boolean) {
+  /** A car where it is, its wheels rolled on from where it was; `isBraking`: its brake lamps lit; `steer`: how its wheels are held (rad, to its left), where that is known. */
+  putCar(g: CarModel, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, isBraking: boolean, steer?: number) {
     g.userData.brakes.visible = isBraking
+    const { was, rolling } = g.userData
+    if (was) rolling.roll((x - was.x) * Math.sin(facing) + (z - was.z) * Math.cos(facing), turned(facing - was.facing), steer)
+    g.userData.was = { x, z, facing }
     g.position.set(x, y, z)
     g.rotation.set(tilt, facing, 0)
   }
@@ -1007,6 +1023,8 @@ export class Stage {
       if (!isCarPart(m.geometry)) m.geometry.dispose()
       m.geometry = parts[k]
     }
+    g.userData.wheels.geometry.dispose()
+    g.userData.wheels.geometry = (g.userData.rolling = new RollingWheels(parts.wheels, g.userData.rolling)).geometry
     const was = g.userData.glass
     if (was) was.geometry.dispose(), g.remove(was)
     g.userData.glass = parts.glass && this.glassOf(parts.glass)
@@ -1193,10 +1211,13 @@ export class Stage {
     if (Math.abs(this.zoomTo / this.zoom - 1) < 0.0008) this.zoom = this.zoomTo
     this.fit()
   }
+  /** CSS pixels to a unit at a zoom of 1, whatever the picture's size (a lesson's small one); null: by its size, for the player to be as large on any. */
+  unitPx: number | null = null
   /** Small pixels to a unit, at a zoom of 1. */
   private get unitAt1() {
-    const isPhone = Math.min(this.css.w, this.css.h) < 540
-    return ((isPhone ? TUNED.phoneUnitPx : TUNED.unitPx) * this.dpr) / this.scale
+    const { w, h } = this.css
+    const px = this.unitPx ?? ((TUNED.playerShare / 100) * Math.min(h, w * TALL)) / STANDS_H
+    return (px * this.dpr) / this.scale
   }
   private fit() {
     this.unit = this.unitAt1 * this.zoom
@@ -1280,7 +1301,7 @@ export class Stage {
 
   private orient() {
     const way = FIRST_WAY + this.turning.at
-    this.toCamera.set(Math.sin(way) * Math.cos(this.raised), Math.sin(this.raised), Math.cos(way) * Math.cos(this.raised))
+    this.toCamera.set(Math.sin(way) * Math.cos(RAISED), Math.sin(RAISED), Math.cos(way) * Math.cos(RAISED))
     this.right.set(Math.cos(way), 0, -Math.sin(way))
     this.up.crossVectors(this.toCamera, this.right)
   }
@@ -1297,7 +1318,8 @@ export class Stage {
       this.survey()
       this.renew()
     }
-    // (In a room nothing is seen through: its walls are not there where they would hide it.)
+    // (In a room nothing is seen through but the bars of a cage.)
+    this.lookThroughCage()
     const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
     this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), () => this.shelters(), figure ? this.groundAt(figure.x, figure.z) : 0)
@@ -1312,7 +1334,7 @@ export class Stage {
     }
     this.entrances.light(this.room ? null : day, this.look)
     const slow = dt * this.pace
-    this.effects.move(slow)
+    this.effects.move(slow, this.toCamera, this.unit, day)
     const half = { w: this.camera.right, h: this.camera.top }
     if (!this.room) {
       this.choseS -= dt
@@ -1443,7 +1465,7 @@ export class Stage {
     const leafy = leaves && this.leaves.mesh(leaves)
     // (And a room's window.)
     const pane = this.outside.mesh([{ x: 0, y: 0, z: 0, out: [0, 1], w: 1, h: 1, open: 1 }])
-    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, pane, this.glassOf(things.geometry), ...(leafy ? [leafy] : []))
+    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, pane, this.glassOf(things.geometry), new T.Mesh(things.geometry, this.clearMaterial), ...(leafy ? [leafy] : []))
     this.effects.all(0, 0, 0)
     // As they are for their shadows, and as the figure; and by themselves.
     const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
@@ -1498,8 +1520,8 @@ export class Stage {
     for (const kind of ZOMBIE_KINDS)
       for (let look = 0; look < LOOKS; look++) yield put(zombieGeometry(kind, look))
     for (let look = 0; look < BODIES * LOADS; look++) {
-      const { body, lamps, brakes } = carParts(look)
-      yield put(body, lamps, brakes)
+      const { body, lamps, brakes, wheels } = carParts(look)
+      yield put(body, lamps, brakes, wheels.geometry)
     }
     for (const kind of [...GEAR_KINDS, 'coins', 'crate'] as const) yield put(this.gearGeometry(kind))
   }
@@ -1556,6 +1578,15 @@ export class Stage {
     this.kept.touch()
   }
 
+  /** The bars of a room's cage are seen through while the player is behind them. */
+  private lookThroughCage() {
+    const { room, figure } = this
+    if (!room?.cage) return
+    const { mesh, box } = room.cage
+    const at = new T.Vector3()
+    room.cage.hides = !!figure && CAGED_AT.some((h) => new T.Ray(at.set(figure.x, figure.y + h, figure.z), this.toCamera).intersectsBox(box))
+    mesh.material = room.cage.hides ? this.clearMaterial : this.material
+  }
   /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. (The player always: whether anything covers them, and what of them, is told by the picture alone, whatever it is.) */
   private reveal() {
     const { isLaid, outline, own, covered } = this.post.uniforms
@@ -1644,17 +1675,11 @@ export class Stage {
 
   /** As it was before a fall: at once at a zoom and turned an angle, with its colours, and nothing in the air. */
   settle(zoom: number, turn: number) {
-    this.cut(zoom, turn)
-    this.drain = 0
-    this.pace = 1
-  }
-  /** Seen from elsewhere at once: a zoom, turned an angle, and so high over the ground (rad); with nothing in the air. */
-  cut(zoom: number, turn: number, raised = RAISED) {
     this.putZoom(zoom)
     this.turning.put(turn)
-    this.raised = raised
     this.orient()
-    this.shake = 0
+    this.shake = this.drain = 0
+    this.pace = 1
     this.effects.clear()
   }
   /** The ground jolts: `k` from 0 to 1. */
@@ -1664,7 +1689,7 @@ export class Stage {
 
   /** How far over level ground so much of the page is (px, right and down). */
   overGround(x: number, y: number) {
-    const [across, near] = [x, y / Math.sin(this.raised)].map((v) => (v * this.dpr) / this.scale / this.unit)
+    const [across, near] = [x, y / Math.sin(RAISED)].map((v) => (v * this.dpr) / this.scale / this.unit)
     return { x: this.right.x * across - this.right.z * near, z: this.right.z * across + this.right.x * near }
   }
   /** Where a point of the world is on the page (px from the canvas's box). */

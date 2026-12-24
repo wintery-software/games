@@ -5,13 +5,13 @@ import * as T from 'three'
 
 import type { Item } from './hotbar'
 import { cellOf, facingOf, growthOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, trunkOf, type Material, type Part } from './kinds'
-import { BODIES, sizeOf } from './cars'
+import { BODIES } from './cars'
 import { Foliage, rollOf, type Root, type Spray } from './foliage'
 import { GENDERS, type Gender } from './gender'
 import { hash } from './land'
 import { buildPlane } from './planeModel'
 import { harmAt } from './ruin'
-import { carBody } from './carBody'
+import { carBody, type WheelsTo } from './carBody'
 import { designOf } from './carDesigns'
 import { wreck } from './wreckModel'
 
@@ -560,26 +560,10 @@ const wheat: Make = (b) => {
     }
 }
 export const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058', '#f2f2ef', '#7a2a2c', '#2f4d78'] as const
+/** Of what colour a car is, by its look. */
+export const paintOf = (look: number) => CAR_COLOURS[(look % BODIES) % CAR_COLOURS.length]
 /** A car, its front to +z, as large as cars.ts says, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
-export const car = (b: Builder, look: number) => {
-  const c = CAR_COLOURS[look % 8]
-  const design = designOf(look)
-  if (design) return carBody(b, design, c)
-  const { w, l, h, from } = sizeOf(look)
-  const glass = '#2b3840'
-  b.box(w, 0.42, l, c, 0, 0.3, 0, 0, 0)
-  b.box(w - 0.06, 0.18, l - 0.5, c, 0, 0.7, -0.05, 0, 0)
-  // The cabin: glass all round, and the roof on it.
-  const to = 0.75
-  const mid = (from + to) / 2
-  b.box(w - 0.22, h - 1.0, to - from, glass, 0, 0.86, mid, 0, 0)
-  b.box(w - 0.3, 0.09, to - from - 0.5, c, 0, h - 0.12, mid - 0.05, 0, 0)
-  b.part('box', glass, 0, (0.86 + h - 0.1) / 2, to + 0.12, w - 0.3, 0.07, (h - 0.9) * 1.25, 0.75, 0, 0, 0, 0)
-  for (const x of [-1, 1]) for (const z of [-0.12, -1.15]) if (z > from) b.box(0.05, h - 1.0, 0.08, c, x * (w / 2 - 0.1), 0.86, z, 0, 0)
-  for (const x of [-1, 1]) for (const z of [-1.4, 1.42]) b.tube('#1f2022', x * (w / 2 - 0.08), 0.33, z, 0.33, 0.2, 0, Math.PI / 2), b.tube('#9aa0a5', x * (w / 2 - 0.02), 0.33, z, 0.19, 0.12, 0, Math.PI / 2)
-  for (const x of [-1, 1]) b.box(0.36, 0.11, 0.05, '#eef3f5', x * 0.66, 0.56, l / 2, 0, 0), b.box(0.34, 0.12, 0.05, '#9c2320', x * 0.68, 0.6, -l / 2, 0, 0)
-  b.box(w - 0.7, 0.1, 0.05, '#23272b', 0, 0.42, l / 2, 0, 0)
-}
+export const car = (b: Builder, look: number, wheelsTo: WheelsTo | null = null) => carBody(b, designOf(look), paintOf(look), {}, null, wheelsTo)
 
 /** Whether a cell is drawn by a model of its own, not as a cube of the land (chunk.ts). */
 export function hasModel(cell: number) {

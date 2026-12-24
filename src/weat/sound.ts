@@ -178,7 +178,7 @@ const APART_MS = 70
 /** Of a gun's shots, each is heard, the fastest's too (ms). */
 const SHOT_APART_MS = 30
 /** Each thing picked up is heard. Those of a heap picked up at once come one just after another: how far apart (ms), nearer once so many (ms) are still to come, so that a heap does not go on; and how loud, while the one before still sounds (ms), so that many are no louder than one. */
-const PICKUPS = { apartMs: 60, nearMs: 35, longMs: 450, soundMs: 110, gain: 0.7 }
+const PICKUPS = { apartMs: 60, nearMs: 45, longMs: 450, soundMs: 110, gain: 0.7 }
 /** Above this it is softened (Hz): no sharp highs. */
 const SOFT_HZ = 4500
 
@@ -206,9 +206,11 @@ const played = new Map<string, { at: number; cut: number }>()
 const STRAY = 0.06
 /** When the last thing picked up is heard (ms). */
 let pickupAt = -Infinity
+/** When a thing picked up `now` is heard, the last one at `last` (ms): it sets out for who has it just then, too (play.ts). */
+export const nextPickup = (last: number, now: number) => Math.max(now, last + (last - now > PICKUPS.longMs ? PICKUPS.nearMs : PICKUPS.apartMs))
 /** For a thing picked up now: how long until it is heard (ms), and how loud (0 to 1). */
 export function pickupIn(now: number) {
-  const at = Math.max(now, pickupAt + (pickupAt - now > PICKUPS.longMs ? PICKUPS.nearMs : PICKUPS.apartMs))
+  const at = nextPickup(pickupAt, now)
   const k = at - pickupAt < PICKUPS.soundMs ? PICKUPS.gain : 1
   pickupAt = at
   return { lateMs: at - now, k }

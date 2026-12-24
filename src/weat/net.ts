@@ -32,8 +32,8 @@ import type { Rises } from './zones'
 
 /** What in a room someone lies or sits on. */
 export type RestsOn = { fixture: string; how: Rest }
-/** What the list of who is in the world tells of a player. `city`: where they are (cities.ts); null: in none. */
-export type Profile = { level: number; city: string | null }
+/** What everyone is told of a player: in the list of who is in the world, and over their head. `healthMost`: how much health they can have; `city`: where they are (cities.ts); null: in none. */
+export type Profile = { level: number; healthMost: number; city: string | null }
 export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: HeldKind | null; worn: Worn; /** None: one who chose none (model.ts genderOf). */ gender?: Gender; /** One of those out of a car (folk.ts), no player. */ isFolk?: true; /** None: they are on their feet. */ on?: RestsOn; /** (Of a player only.) */ profile?: Profile }
 /** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; another player, with what in hand (none: bare hands); a car, or one that blew up; or what they were under (effectKinds.ts). */
 export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; gear?: GearKind; effect?: EffectKind }
@@ -77,7 +77,7 @@ export type News =
   | { t: 'passes'; id: string; way: Way; door?: number; slot?: number; from: [x: number, z: number] }
   | { t: 'came'; player: PlayerInfo }
   | { t: 'went'; id: string }
-  /** A player, oneself too, is of another level now, or in another city. */
+  /** A player, oneself too, is of another level now, can have more or less health, or is in another city. */
   | { t: 'profile'; id: string; profile: Profile }
   /** A player lost so much health, here (`by`: struck by that player); and, with none left, fell here. */
   | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number; by?: string }
@@ -129,7 +129,7 @@ export type News =
   | { t: 'spit'; from: [number, number, number]; to: [number, number, number]; s: number }
   | { t: 'burst'; x: number; y: number; z: number; r: number }
   | { t: 'drop'; drop: Drop }
-  | { t: 'dropGone'; id: number; /** Someone has it now. */ isTaken?: true }
+  | { t: 'dropGone'; id: number; /** Who has it now. */ by?: string }
   /** A car comes along a road; is gone, far from all; sounds its horn; runs into someone or something here, so fast. */
   | { t: 'car'; car: CarInfo }
   | { t: 'carGone'; id: number }
@@ -241,6 +241,10 @@ export type ToWorld =
   /** To come in at one of the roads' places (land.ts `roads`), and again there after each fall. */
   | { t: 'arrive'; road: number }
   | { t: 'rise' }
+  /** Stuck where they are: to be put somewhere safe close by. */
+  | { t: 'unstick' }
+  /** To end their own life: as any other death. */
+  | { t: 'endLife' }
   /** The gender one is, chosen once (gender.ts). */
   | { t: 'gender'; gender: Gender }
   /** The page has loaded what is round the player: they are in the world from now on. */
@@ -248,7 +252,7 @@ export type ToWorld =
   /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use, which takes its time, and that broken off; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
   /** The gun in hand fired that way; or filled from the pack. */
-  | { t: 'shoot'; facing: number; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim; /** On a range, or looking far off along it: up by so much for each metre. */ rise?: number }
+  | { t: 'shoot'; facing: number; /** The trigger is still held from the shot before. */ isHeld?: true; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim; /** On a range, or looking far off along it: up by so much for each metre. */ rise?: number }
   /** Where they look along the gun in hand, far off: what is there is to be here; null: no longer. */
   | { t: 'eye'; at: { x: number; z: number } | null }
   | { t: 'reload' }

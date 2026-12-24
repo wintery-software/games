@@ -242,8 +242,8 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
 
 /**
  * The map as a sheet, north up at first: dragged by a finger or the mouse's left or middle button, turned by its right one
- * (as the camera is: play.ts), and zoomed by the wheel or by two fingers. The mouse's pointer is the plain one over it, and
- * the shut hand only while it is dragged. `openScale`: how large it is at first (none: as
+ * (as the camera is: play.ts), and zoomed by the wheel or by two fingers. The mouse's pointer is the plain one over it, the
+ * hand over what a tap does something to (`isPressable`), and the shut hand only while it is dragged. `openScale`: how large it is at first (none: as
  * large as fills the canvas with the land, round its middle); `onTap`: a tap on the land, with where on the canvas it was;
  * `onHold`: a finger held there, or the mouse's right button clicked. Gives what the canvas hears, what
  * is at a point of it, the way to a place, or (null) to the player, and what its buttons do (MapButtons).
@@ -251,7 +251,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
 export function useMapSheet(
   play: Play,
   canvas: RefObject<HTMLCanvasElement | null>,
-  { openScale, marks, onTap, onHold }: { openScale?: number; marks?: Mark[]; onTap?: (to: Place, x: number, y: number, timeMs: number) => void; onHold?: (to: Place, x: number, y: number) => void },
+  { openScale, marks, onTap, onHold, isPressable }: { openScale?: number; marks?: Mark[]; onTap?: (to: Place, x: number, y: number, timeMs: number) => void; onHold?: (to: Place, x: number, y: number) => void; isPressable?: (x: number, y: number) => boolean },
 ) {
   const view = useRef<View | null>(null)
   const names = useRef<MapNames | null>(null)
@@ -274,6 +274,9 @@ export function useMapSheet(
     holdPointer(is ? 'shut' : null)
   }
   useEffect(() => () => drag(false), [])
+  /** Where the mouse is over it. (Asked with every picture: the map moves under a mouse that is still, too.) */
+  const over = useRef<{ x: number; y: number } | null>(null)
+  const tellPressable = () => void canvas.current?.toggleAttribute('data-pressable', !!over.current && !!isPressable?.(over.current.x, over.current.y))
   /** The right button held: where it was last; it turns the map once it has gone farther than a click does. */
   const right = useRef<{ x: number; y: number; isDrag: boolean } | null>(null)
 
@@ -297,6 +300,7 @@ export function useMapSheet(
         if (Math.hypot(to.x - v.x, to.z - v.z) * v.scale < 0.5) goal.current = null
       }
       v.scale = clamp(v.scale, leastFor(w, h), SCALE_MAX)
+      tellPressable()
       return v
     },
     names,
@@ -392,6 +396,7 @@ export function useMapSheet(
       },
       onPointerMove: (e: PointerEvent) => {
         const to = pointOf(e)
+        if (e.pointerType === 'mouse') over.current = to
         const held = right.current
         if (held) {
           if (!held.isDrag && Math.hypot(to.x - held.x, to.y - held.y) < DRAG_FROM_PX) return
@@ -428,6 +433,7 @@ export function useMapSheet(
         letGo()
         tap.current = null
       },
+      onPointerLeave: () => void (over.current = null),
       // (The middle button scrolls nothing.)
       onMouseDown: (e: MouseEvent) => e.button === 1 && e.preventDefault(),
     },

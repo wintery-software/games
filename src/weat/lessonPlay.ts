@@ -11,6 +11,7 @@ import { drive, DRIVE_ZOOM, stickWheel, type Driven, type Wheel } from './drivin
 import { stepOn } from './gait'
 import { besideOf, sideOf } from './filling'
 import { type Food, gearOf, isSwallowed, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
+import { type GunKind, MUZZLE_V } from './guns'
 import { Grid, HEIGHT } from './grid'
 import { MUZZLE_H } from './shot'
 import { doingsOf } from './doings'
@@ -30,6 +31,8 @@ import { zombieOf } from './zombies'
 /** Where on the land it is played: a street by the park, level and with nothing in the way (units, from the birthplace). */
 const SPOT = { x: 46, z: -28 }
 const ZOOM = 1.6
+/** CSS pixels to a unit at a zoom of 1. */
+const UNIT_PX = 26
 const DAY = { height: 46, azimuth: 205 }
 const CHEST_H = 1
 const TURN_K = 16
@@ -133,6 +136,7 @@ export class LessonPlay {
   ) {
     this.grid = new Grid((c) => land.chunk(c), solidsOf(land))
     this.stage = new Stage(canvas, this.grid)
+    this.stage.unitPx = UNIT_PX
     this.stage.setGrid(this.grid, land)
     this.home = { x: land.birthplace.x + SPOT.x, z: land.birthplace.z + SPOT.z }
     this.model = this.stage.person('lesson')
@@ -317,12 +321,12 @@ export class LessonPlay {
       this.model.userData.motion.shoot(SHOT_S, KICK)
       const [sin, cos] = [Math.sin(me.facing), Math.cos(me.facing)]
       const at = (far: number): [number, number, number] => [me.x + sin * far, me.y + MUZZLE_H, me.z + cos * far]
-      this.stage.effects.shot(at(0.8), [at(SHOT_L)])
+      this.stage.effects.shot(at(0.8), [at(SHOT_L)], MUZZLE_V[held!.kind as GunKind])
       this.stage.jolt(0.06)
       return this.put(this.shown.hand, { ...held!, loaded: Math.max(0, held!.loaded! - 1) })
     }
     const w = weaponAt(this.shown.pack, this.shown.hand)
-    this.model.userData.motion.swing(swingingOf(held?.kind ?? null), w.kg, me.facing)
+    this.model.userData.motion.swing(swingingOf(held?.kind ?? null), w.kg, me.facing, w.hands === 2)
     this.stage.effects.sweep(me.x, me.y + 0.95, me.z, me.facing, w.reach, (w.arcDeg * Math.PI) / 180)
     this.blowS = LAND_S
   }
@@ -536,7 +540,7 @@ export class LessonPlay {
     const by = car.way && this.across(car.way)
     const wheel = by ? { ...stickWheel(car, by.x, by.z, Math.hypot(by.x, by.z)), isBraking: false } : car.wheel
     if (dt) drive(car, car.look, wheel, 1, dt, this.grid, [])
-    this.stage.putCar(car.model, car, Math.abs(car.v) > 0.3 && (wheel.isBraking || wheel.gas * car.v < 0))
+    this.stage.putCar(car.model, car, Math.abs(car.v) > 0.3 && (wheel.isBraking || wheel.gas * car.v < 0), car.steer)
     Object.assign(this.me, { x: car.x, y: car.y, z: car.z, floor: car.y })
     const k = 1 - Math.exp(-dt * FOLLOW_K)
     this.gone.x += (car.x - this.home.x - this.gone.x) * k
