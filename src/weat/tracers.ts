@@ -37,7 +37,7 @@ void main() {
   float wisp = t.z * exp(-since / ${WISP_S}) * whole;
   float seen = max(light, wisp);
   if (seen < .02) discard;
-  gl_FragColor = vec4(mix(vec3(.62, .64, .66) * (.12 + .88 * day), vec3(1.5, 1.2, .62), light), seen);
+  gl_FragColor = vec4(mix(vec3(.62, .64, .66) * (.3 + .7 * day), vec3(1.5, 1.2, .62), light), seen);
 }`
 
 export class Tracers {
