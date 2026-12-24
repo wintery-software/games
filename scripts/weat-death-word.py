@@ -1,16 +1,19 @@
-"""你死了, and YOU DIED, in squares (src/weat/deathWord.ts), from the round face ZCOOL KuaiLe (OFL, https://github.com/google/fonts/tree/main/ofl/zcoolkuaile):
-   python3 scripts/weat-death-word.py ZCOOLKuaiLe-Regular.ttf > src/weat/deathWord.ts"""
+"""你死了, YOU DIED and the like, in squares (src/weat/deathWord.ts), from the round faces ZCOOL KuaiLe and, for Korean, Jua (both OFL, https://github.com/google/fonts/tree/main/ofl/zcoolkuaile and …/jua):
+   python3 scripts/weat-death-word.py ZCOOLKuaiLe-Regular.ttf Jua-Regular.ttf > src/weat/deathWord.ts"""
 import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-WORD, N, FINE, BOLD, FULL = '你死了', 32, 8, 1, 0.45
-LATIN, HIGH, APART, SPACE = ['YOU', 'DIED'], 15, 3, 4
-font = ImageFont.truetype(sys.argv[1], N * FINE)
+# In each language: a word for each part in capitals of its own, or one drawn sign by sign.
+SIGNS = {'zh-CN': '你死了', 'zh-TW': '你死了', 'ja': '死亡', 'ko': '사망'}
+LATIN = {'en': ['YOU', 'DIED'], 'es': ['HAS', 'MUERTO']}
+N, FINE, BOLD, FULL = 32, 8, 1, 0.45
+HIGH, APART, SPACE = 15, 3, 4
+font, korean = [ImageFont.truetype(f, N * FINE) for f in sys.argv[1:3]]
 
 
-def glyph(ch):
+def glyph(ch, font):
     """So many squares high and wide, one left clear all round for the edge."""
     big = Image.new('L', (N * FINE * 2, N * FINE * 2))
     ImageDraw.Draw(big).text((N * FINE // 2, N * FINE // 2), ch, font=font, fill=255, stroke_width=BOLD, stroke_fill=255)
@@ -52,10 +55,12 @@ def trimmed(rows):
 
 print("import type { Locale } from '../i18n/locales'\nimport { art } from './pixels'\n\n// What a player sees as they fall (components/WeatFell.tsx): made by scripts/weat-death-word.py, never by hand.\n")
 told = lambda rows: print('    art(`\n      ' + '\n      '.join(rows) + '`),')
-print("/** By the language: its parts from left to right. */\nexport const DEATH_WORD: Record<Locale, readonly (readonly string[])[]> = {\n  'zh-CN': [")
-for ch in WORD:
-    told(trimmed(drawn(glyph(ch))))
-print('  ],\n  en: [')
-for i, word in enumerate(LATIN):
-    told([row + '.' * (SPACE if i < len(LATIN) - 1 else 0) for row in drawn(latin(word))])
-print('  ],\n}')
+print("/** By the language: its parts from left to right. */\nexport const DEATH_WORD: Record<Locale, readonly (readonly string[])[]> = {")
+for locale in ['zh-CN', 'en', 'zh-TW', 'ja', 'ko', 'es']:
+    print(f"  {locale if locale.isalpha() else repr(locale)}: [")
+    for ch in SIGNS.get(locale, ''):
+        told(trimmed(drawn(glyph(ch, korean if locale == 'ko' else font))))
+    for i, word in enumerate(LATIN.get(locale, [])):
+        told([row + '.' * (SPACE if i < len(LATIN[locale]) - 1 else 0) for row in drawn(latin(word))])
+    print('  ],')
+print('}')

@@ -1,19 +1,24 @@
 import { globSync, readFileSync } from 'node:fs'
 import { parse, TYPE, type MessageFormatElement } from '@formatjs/icu-messageformat-parser'
 import { parseSync } from 'vite'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 
+import { localeNow, offerLocales, onLocale, t } from '@/i18n'
 import en from '@/i18n/en'
-import { localeFor } from '@/i18n/locales'
+import es from '@/i18n/es'
+import ja from '@/i18n/ja'
+import ko from '@/i18n/ko'
+import { ALL_LOCALES, type Locale, localeFor } from '@/i18n/locales'
+import { flat, marksOf, stateOf, TRANSLATED } from '@/i18n/translated'
 import zhCN from '@/i18n/zh-CN'
+import zhTW from '@/i18n/zh-TW'
 
 // What the site says is in src/i18n, in every language; none of it is written in the code. (How to write it: src/i18n/index.ts.)
 
-const OTHERS = { en }
+/** Written after the others, and nothing waits for them (`npm run translations` says what they lack). */
+const FOLLOWING = { 'zh-TW': zhTW, ja, ko, es }
 const HAN = /[　-〿一-鿿＀-￯]/
 
-type Tree = { [k: string]: string | Tree }
-const flat = (tree: Tree, at = ''): [string, string][] => Object.entries(tree).flatMap(([k, v]) => (typeof v === 'string' ? [[at + k, v] as [string, string]] : flat(v, `${at}${k}.`)))
 const SOURCE = new Map(flat(zhCN))
 
 /** What a message is given: its values, and its tags. */
@@ -28,7 +33,7 @@ function namesIn(elements: MessageFormatElement[]): string[] {
 const given = (message: string) => [...new Set(namesIn(parse(message)))].sort()
 
 test('every message is written, and can be read', () => {
-  for (const tree of [zhCN, ...Object.values(OTHERS)]) {
+  for (const tree of [zhCN, en, ...Object.values(FOLLOWING)]) {
     for (const [key, message] of flat(tree)) {
       expect(message.trim(), key).not.toBe('')
       expect(() => parse(message), key).not.toThrow()
@@ -38,12 +43,23 @@ test('every message is written, and can be read', () => {
   }
 })
 
-test.each(Object.entries(OTHERS))('%s has every message, with the same values and tags', (_, tree) => {
-  const messages = new Map(flat(tree))
+test('English has every message, with the same values and tags', () => {
+  const messages = new Map(flat(en))
   expect([...SOURCE.keys()].filter((k) => !messages.has(k)), 'missing').toEqual([])
   expect([...messages.keys()].filter((k) => !SOURCE.has(k)), 'none in Chinese').toEqual([])
   // (A value may be left out only of what is chosen by it: the count of `one`.)
   for (const [key, message] of messages) expect(given(message), key).toEqual(given(SOURCE.get(key)!))
+})
+
+test.each(Object.entries(FOLLOWING))('%s has the same values and tags in what was not changed since', (_, tree) => {
+  const now = marksOf(zhCN, en)
+  for (const [key, message] of flat(tree)) if (TRANSLATED[key] === now.get(key)) expect(given(message), key).toEqual(given(SOURCE.get(key)!))
+})
+
+test('what a language lacks, what was changed since, and what is no longer there', () => {
+  const now = marksOf({ a: '甲', b: { c: '乙', d: '丙' } }, { a: 'A', b: { c: 'B', d: 'C' } })
+  const was = marksOf({ a: '甲', b: { c: '乙' } }, { a: 'A', b: { c: 'Bee' } })
+  expect(stateOf({ a: 'あ', b: { c: 'い' }, e: 'う' }, now, Object.fromEntries(was))).toEqual({ missing: ['b.d'], changed: ['b.c'], gone: ['e'] })
 })
 
 test('English has no Chinese in it', () => {
@@ -58,6 +74,38 @@ test("a player's language is the first of the browser's that there is", () => {
   expect(localeFor(['ja'], both)).toBe('en')
   expect(localeFor(['en'], ['zh-CN'])).toBe('zh-CN')
   expect(localeFor([], both)).toBe('zh-CN')
+  for (const [wanted, is] of [['zh', 'zh-CN'], ['zh-Hans-HK', 'zh-CN'], ['zh-SG', 'zh-CN'], ['zh-TW', 'zh-TW'], ['zh-HK', 'zh-TW'], ['zh-Hant', 'zh-TW'], ['zh-Hant-US', 'zh-TW'], ['ja-JP', 'ja'], ['ko', 'ko'], ['es-419', 'es'], ['fr', 'en']] as const) expect(localeFor([wanted], ALL_LOCALES), wanted).toBe(is)
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+test('a language is fetched as it is chosen, and what it lacks, or cannot say, is said in its stand-in', async () => {
+  const comesUp = (wanted: string) => {
+    vi.stubGlobal('navigator', { languages: [wanted] })
+    vi.stubGlobal('document', { documentElement: {} })
+    vi.stubGlobal('location', { search: '' })
+    vi.stubGlobal('localStorage', { getItem: () => null })
+    const here = new Promise<void>((done) => {
+      const end = onLocale(() => localeNow() === wanted && (end(), done()))
+    })
+    offerLocales(ALL_LOCALES)
+    return here
+  }
+  const lacks = async (locale: Locale, cannot: string) => {
+    vi.doMock(`@/i18n/${locale}`, () => ({ default: { shared: { do: { close: 'x' }, settings: { title: cannot } } } }))
+    await comesUp(locale)
+    expect(t('shared.do.close')).toBe('x')
+    return [t('shared.do.back'), t('shared.settings.title')]
+  }
+  const own = comesUp('ko')
+  // (The page has only just been opened.)
+  expect(localeNow()).toBe('en')
+  await own
+  expect([t('shared.do.close'), document.documentElement.lang]).toEqual([ko.shared.do.close, 'ko'])
+  expect(await lacks('ja', '{of}')).toEqual([en.shared.do.back, en.shared.settings.title])
+  expect(await lacks('zh-TW', '{of}')).toEqual([zhCN.shared.do.back, zhCN.shared.settings.title])
+  expect(t.has('weat.gear.knife')).toBe(true)
+  await comesUp('en')
 })
 
 // ---- No text in the code ----

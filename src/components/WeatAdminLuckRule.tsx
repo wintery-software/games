@@ -63,6 +63,9 @@ export function LuckRuleDialog({ kind, rule, policy, news, onDone, onClose }: { 
   const [was] = useState(() => ({ id: rule?.id ?? crypto.randomUUID(), isOn: rule?.isOn ?? true, seed: rule?.kind === 'random' ? rule.seed : crypto.getRandomValues(new Uint32Array(1))[0] >>> 1 }))
   const [first] = useState(() => draftOf(rule))
   const formula = useRef<HTMLTextAreaElement>(null)
+  /** The rules before this one: what they come to is what a formula finds as `luck`. */
+  const at = policy.rules.findIndex((r) => r.id === was.id)
+  const before = at < 0 ? policy.rules : policy.rules.slice(0, at)
   const form = useForm({
     defaultValues: first,
     validationLogic: revalidateLogic(),
@@ -155,7 +158,7 @@ export function LuckRuleDialog({ kind, rule, policy, news, onDone, onClose }: { 
             </form.Subscribe>
             {kind === 'formula' && (
               <form.Field name="text">
-                {(field) => <FormulaField ref={formula} text={field.state.value} errors={field.state.meta.isValid ? undefined : field.state.meta.errors} onText={field.handleChange} news={news} />}
+                {(field) => <FormulaField ref={formula} text={field.state.value} errors={field.state.meta.isValid ? undefined : field.state.meta.errors} onText={field.handleChange} {...{ before, news }} />}
               </form.Field>
             )}
             {kind === 'random' && (
@@ -225,7 +228,7 @@ export function LuckRuleDialog({ kind, rule, policy, news, onDone, onClose }: { 
               </form.Field>
             </div>
             <form.Subscribe selector={(s) => s.values}>{(d) => <LuckChart policy={withIt(d)} news={news} manual={null} className="aspect-auto h-36 w-full" />}</form.Subscribe>
-            {kind === 'formula' && <form.Subscribe selector={(s) => s.values.text}>{(text) => <FormulaWords input={formula} onText={(to) => form.setFieldValue('text', to)} {...{ text, policy, news }} id={was.id} />}</form.Subscribe>}
+            {kind === 'formula' && <form.Subscribe selector={(s) => s.values.text}>{(text) => <FormulaWords input={formula} onText={(to) => form.setFieldValue('text', to)} {...{ text, before, news }} />}</form.Subscribe>}
           </FieldGroup>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
@@ -314,9 +317,9 @@ function Days({ days, onDays }: { days: number[]; onDays: (all: number[]) => voi
 }
 
 const shown = (v: number) => `${Math.round(v * 100) / 100}`.replace('-', '−')
-function FormulaField({ ref, text, errors, news, onText }: { ref: RefObject<HTMLTextAreaElement | null>; text: string; errors?: unknown[]; news: LuckNews; onText: (text: string) => void }) {
+function FormulaField({ ref, text, errors, before, news, onText }: { ref: RefObject<HTMLTextAreaElement | null>; text: string; errors?: unknown[]; before: LuckRule[]; news: LuckNews; onText: (text: string) => void }) {
   const formula = text.trim() ? luckFormula(text) : null
-  const now = formula && isFormula(formula) ? luckBy({ rules: [{ id: 'now', name: '', isOn: true, kind: 'formula', join: 'add', text }], low: -PERCENT_MOST, high: PERCENT_MOST }, news.facts).steps[0] : null
+  const now = formula && isFormula(formula) ? luckBy({ rules: [...before, { id: 'now', name: '', isOn: true, kind: 'formula', join: 'add', text }], low: -PERCENT_MOST, high: PERCENT_MOST }, news.facts, news.last).steps.at(-1)! : null
   return (
     <Field>
       <Textarea ref={ref} aria-label="公式" rows={2} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" className="font-mono" placeholder="isWeekend ? 10 : 0" aria-invalid={!!errors || (!!formula && !now)} value={text} onChange={(e) => onText(e.target.value)} />
@@ -334,10 +337,8 @@ function FormulaField({ ref, text, errors, news, onText }: { ref: RefObject<HTML
   )
 }
 /** All a formula may be made of, with what each is now: pressed, it is put where the caret is. */
-function FormulaWords({ input, id, text, policy, news, onText }: { input: RefObject<HTMLTextAreaElement | null>; id: string; text: string; policy: LuckPolicy; news: LuckNews; onText: (text: string) => void }) {
-  // (What the rules before this one come to is what its formula would find.)
-  const at = policy.rules.findIndex((r) => r.id === id)
-  const values = variablesNow(news.facts, luckBy({ ...policy, rules: at < 0 ? policy.rules : policy.rules.slice(0, at) }, news.facts, news.last).sum)
+function FormulaWords({ input, text, before, news, onText }: { input: RefObject<HTMLTextAreaElement | null>; text: string; before: LuckRule[]; news: LuckNews; onText: (text: string) => void }) {
+  const values = variablesNow(news.facts, luckBy({ rules: before, low: -PERCENT_MOST, high: PERCENT_MOST }, news.facts, news.last).sum)
   const put = (what: string, back = 0) => {
     const el = input.current!
     const [from, to] = [el.selectionStart, el.selectionEnd]
