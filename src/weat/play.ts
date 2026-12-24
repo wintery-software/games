@@ -4,7 +4,7 @@
 
 import { acousticsOf, type Acoustics } from './acoustics'
 import type { Point } from './aimLine'
-import { onLocale, t, textOf } from '@/i18n'
+import { type Key, onLocale, t, textOf } from '@/i18n'
 import { keptAside } from './aside'
 import { groundOf } from './fine'
 import { BACK_FROM, goneFar, pushOf, within } from './farLook'
@@ -25,7 +25,7 @@ import { isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
-import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind, withWire } from './effectKinds'
+import { EFFECT_KINDS, effectOf, isProof, type EffectKind, withWire } from './effectKinds'
 import { type Driven as DrivenHere, Footing, type Stood } from './footing'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
@@ -69,7 +69,7 @@ import { shineOn, type Shine } from './risingLight'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
 import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
-import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
+import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, healsIn, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { SURGERY_S } from './medical'
@@ -85,11 +85,11 @@ import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel,
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { GROUND, KEY, LABEL } from './style'
-import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
+import { rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
-import { effort, pace, rest, stepEffort, strayNow, swinging } from './stats'
+import { effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
-import { CHEST_H, FALLS_V, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { CHEST_H, FALLS_V, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, SWIM_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
@@ -331,6 +331,8 @@ const AFTER_R = 12
 /** So near one of them, one gets on so much more slowly. */
 const HELD_R = 0.75
 const HELD_K = 0.6
+/** What one does that slows one, by its name. */
+const [CRATE, USING] = ['weat.fact.crate', 'weat.fact.using'] as const
 /** So long in something solid, with no step getting out of it, they are put beside it (s). */
 const WEDGED_S = 0.3
 /** The name of what lies there, the nearest of it, is shown so near (m). */
@@ -3948,16 +3950,14 @@ export class Play {
     const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
     if (this.bath && (isMoving || this.isJump || this.isAttacking)) this.bath.bathing.leave()
-    // (What the world says of it comes too late for who runs into it.)
-    const effects = withWire(this.own.effects, isInWire(this.grid, me))
-    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && canRun(this.stamina) && !isLame(effects) && !this.own.isLoaded && !this.usedBy(me.id)
+    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && !this.stopsRunning.length
     this.turnDoors(dt)
     if (this.passing) this.passOn(this.passing, dt)
     if (!isStill) {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace({ ...this.own, effects }, this.stamina.left).value * (this.own.isLoaded ? LOADED_PACE : 1) * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * this.paceBy(this.slowing).value
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -4699,6 +4699,33 @@ export class Play {
     this.stage.redden(z.model, z.redS > 0)
   }
 
+  /** What slows the player for the moment, by what they do and what is by them; swimming, which `walk` sees to, apart. */
+  private get slowing(): Part[] {
+    const { me, own } = this
+    return [
+      ...(own.isLoaded ? [[CRATE, LOADED_PACE - 1] as const] : []),
+      ...(me && this.usedBy(me.id) ? [[USING, USING_PACE - 1] as const] : []),
+      ...(me && this.isBeset(me) ? [['weat.fact.beset', HELD_K - 1] as const] : []),
+    ]
+  }
+  /** (What the world says of the wire comes too late for who runs into it.) */
+  private get effectsHere() {
+    return withWire(this.own.effects, !!this.me && isInWire(this.grid, this.me))
+  }
+  /** What keeps the player from running now; nothing: they may. */
+  get stopsRunning(): Key[] {
+    return [...runStops(this.effectsHere, this.stamina), ...(this.own.isLoaded ? [CRATE] : []), ...(this.me && this.usedBy(this.me.id) ? [USING] : [])]
+  }
+  /** How many times as fast as of themselves they go now. */
+  get paceNow(): Stat {
+    const isWet = !!this.me && isWetAt(this.grid, this.me.y)
+    return this.paceBy(isWet ? [...this.slowing, ['weat.fact.swimming', SWIM_K - 1]] : this.slowing)
+  }
+  private paceBy = (now: Part[]) => pace({ ...this.own, effects: this.effectsHere }, this.stamina.left, now)
+  /** So much health comes back to them in a second now, or goes. */
+  get healingNow(): Stat {
+    return healing({ ...this.own, effects: this.effectsHere }, healsIn(this.room?.plan, this.resting?.how))
+  }
   /** How many times as fast stamina comes back where the player is. */
   get restsHere() {
     return this.room?.plan.rests ?? 1
