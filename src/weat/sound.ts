@@ -125,8 +125,8 @@ export const WAYS: Record<Sound, Way> = {
   'gun-sks': { file: 'weat/gun-sks.mp3', gain: 0.75, heard: 76 },
   'gun-m1911': { file: 'weat/gun-m1911.mp3', gain: 0.62, heard: 60 },
   // (Those of a car someone drives: scripts/weat-engine-sounds.mjs, and what each make has of its own, scripts/weat-car-engines.mjs. As it goes, it is `playEngines`.)
-  ...each('engine-start', [...MAKES], (m) => ({ file: `weat/engine-${m}-start.mp3`, gain: 0.17, heard: 20 })),
-  'engine-stop': { file: 'weat/engine-stop.mp3', gain: 0.26, heard: 20 },
+  ...each('engine-start', [...MAKES], (m) => ({ file: `weat/engine-${m}-start.mp3`, gain: 0.13, heard: 20 })),
+  'engine-stop': { file: 'weat/engine-stop.mp3', gain: 0.11, heard: 20 },
   'car-door-open': { file: 'weat/car-door-open.mp3', gain: 0.3, heard: 14 },
   'car-door-shut': { file: 'weat/car-door-shut.mp3', gain: 0.36, heard: 18 },
   'car-no-fuel': { file: 'weat/car-no-fuel.mp3', gain: 0.2, heard: 18 },
@@ -197,7 +197,7 @@ let chain: { c: AudioContext; out: AudioNode; clear: AudioNode; loud: GainNode; 
 let isSlow = false
 /** Whether the player sits in a car: what is outside, and its engine, comes to them through its body and its windows. */
 let isInCar = false
-const IN_CAR_HZ = 2400
+const IN_CAR_HZ = 1600
 const IN_CAR_S = 0.15
 /** How loud all of it is, 0 to 1, as the player has it. */
 let volume = 1
