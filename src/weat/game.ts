@@ -8,7 +8,7 @@
 import { said, type Key, type SaidArgs } from '../i18n/keys'
 import { lacking, machineOf, NO_ROOM, NOBODY_NAME, SHEEP_NAME, STOPPED, tooLong, tooMany } from './stoneWords'
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
-import { biteOf, EFFECT_KINDS, effectOf, give, isBiteDue, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans } from './effectKinds'
+import { EFFECT_KINDS, effectOf, give, isBiteDue, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans } from './effectKinds'
 import { addTo as addToPack, countOf, FISTS, gearIn, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type GearKind, type Pack, type Stack } from './gear'
 import { isGender, otherGender, type Gender } from './gender'
 import { freePoints, isAttribute, levelOf, POINTS_MAX, resetCost, XP_MAX, xpAt, type Points } from './attributes'
@@ -56,7 +56,7 @@ import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthO
 import type { Work } from './work'
 import type { CarAim, Cause, DevAsk, Drop, HeldKind, Life, Mate, Moves, News, Own, PlayerInfo, Profile, RestsOn, TabletInfo, FromWorld, ToWorld, Uses } from './net'
 import { isQuality } from './quality'
-import { roomZoneAt, type RoomPlan } from './rooms'
+import { healsIn, roomZoneAt, type RoomPlan } from './rooms'
 import { planOf } from './rooms/all'
 import { canReach } from './reach'
 import { reachableNear, riseNear } from './rising'
@@ -66,7 +66,7 @@ import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, p
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { survivorsLand } from './shut'
 import { addStamina, canRun, type Gait, isRested, rested, resumed, sitOn, sleepOn, spend, type Stamina, strain } from './stamina'
-import { effort, guard, healthMost, loadOf, melee, might, reloading, rest, stepEffort, strayNow, swinging } from './stats'
+import { effort, guard, healthMost, healthRate, loadOf, melee, might, reloading, rest, stepEffort, strayNow, swinging } from './stats'
 import { MUZZLE_H, wayToCar } from './shot'
 import { clockAt, isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
@@ -151,8 +151,6 @@ const MARK_STEPS = 600
 const STIR_R = 0.3
 /** What one does without getting up from a seat. */
 const SEATED: ReadonlySet<ToWorld['t']> = new Set(['use', 'useStop', 'hand', 'move', 'discard', 'wear', 'undress', 'improve', 'resetPoints'])
-/** Where a room heals, it heals who sits so many times as fast. */
-const SEAT_HEALS = 2
 /** From one thing begun to be eaten or put to use to the next (s). */
 const USE_EVERY_S = 0.3
 /** Food gone bad gives so much less, and may poison one for so long (s). */
@@ -1657,7 +1655,7 @@ export class World {
     } else if (!p.isTireless) spend(p.stamina, gait, dt, rest(p, plan?.rests).value, stepEffort(p).value)
     if (Math.floor(this.time / STAMINA_EVERY_S) !== Math.floor((this.time - dt) / STAMINA_EVERY_S) && Math.abs(p.stamina.left - p.toldStamina) > 0.5) this.tellStamina(p)
     const most = healthMost(p).value
-    const heals = (plan?.heals ?? 0) * (resting?.how === 'sit' ? SEAT_HEALS : 1)
+    const heals = healsIn(plan, resting?.how)
     if (heals && p.health < most) {
       const was = Math.ceil(p.health)
       p.health = Math.min(most, p.health + heals * dt)
@@ -1671,14 +1669,14 @@ export class World {
       if (left === undefined) continue
       const effect = effectOf(k)
       if (effect.everyS) {
-        if (isBiteDue(effect, this.time, dt)) this.hurt(p, biteOf(effect) * (1 - guard(p).value), { what: 'effect', effect: k, by: null })
+        if (isBiteDue(effect, this.time, dt)) this.hurt(p, -healthRate(p, k) * effect.everyS, { what: 'effect', effect: k, by: null })
         if (p.isDown) return
         continue
       }
-      const { health = 0, least = 0 } = effect
+      const rate = healthRate(p, k)
       const was = Math.ceil(p.health)
-      if (health > 0) p.health = Math.min(most, p.health + health * dt)
-      else if (health && p.health > least && !p.isSafe) p.health = p.health + health * dt
+      if (rate > 0) p.health = Math.min(most, p.health + rate * dt)
+      else if (rate && !p.isSafe) p.health += rate * dt
       if (p.health <= 0) return this.hurt(p, 1, { what: 'effect', effect: k, by: null })
       if (Math.ceil(p.health) !== was) this.ownNew(p), (p.isMoved = true)
       if (left === null) continue

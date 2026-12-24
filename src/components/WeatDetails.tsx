@@ -14,7 +14,10 @@ export type FactRow = readonly [name: string, value: ReactNode, className?: stri
 export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 /** So much in a second, more or less. */
-export const rateText = (v: number) => `${v > 0 ? '+' : '−'}${+Math.abs(v).toFixed(2)}/s`
+export const rateText = (v: number) => {
+  const n = +Math.abs(v).toFixed(2)
+  return `${n ? (v > 0 ? '+' : '−') : ''}${n}/s`
+}
 
 /** Stamina: what there is of what there can be, and by how much that is less than it was, in the yellow of the bar's stripes. */
 export function StaminaText({ left, most }: Pick<Stamina, 'left' | 'most'>) {

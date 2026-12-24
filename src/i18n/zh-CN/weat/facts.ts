@@ -33,6 +33,7 @@ export default {
     pace: '移动速度',
     guard: '伤害减免',
     cover: '外伤防护',
+    healing: '血量恢复',
     rest: '体力恢复',
     healthMost: '血量上限',
     loadMost: '负重上限',
@@ -45,6 +46,10 @@ export default {
     still: '静止',
     indoors: '室内休息',
     tired: '体力耗尽',
+    crate: '搬运货箱',
+    using: '使用物品',
+    beset: '丧尸近身',
+    swimming: '游泳',
     // An effect's.
     immuneTo: '免疫',
     timeLeft: '剩余时间',

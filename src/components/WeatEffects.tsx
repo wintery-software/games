@@ -11,6 +11,7 @@ import { powerBounds } from '@/weat/affixes'
 import { effectOf, EFFECT_KINDS, shareLeft, type EffectKind, type Effects, type Powers, type Spans } from '@/weat/effectKinds'
 import { GEAR_KINDS, gearOf } from '@/weat/gear'
 import { effectName, gearName, placeName, powerFact } from '@/weat/say'
+import { BETTER, WORSE } from '@/weat/style'
 
 // What the player is under, on the screen: a picture for each (weat/effectIcons.ts), what is left of its time a shade
 // over it that a hand sweeps away clockwise, as over a skill that is not ready; all else is in its tip.
@@ -102,7 +103,7 @@ function EffectIcon({ kind, left, span, power, side }: { kind: EffectKind; left:
 }
 
 /** What each one is under gives or takes of their health. */
-export const healthFacts = (effects: Effects): FactRow[] => EFFECT_KINDS.flatMap((k) => (k in effects && effectOf(k).health ? [[effectName(k), rateText(effectOf(k).health!)] as const] : []))
+export const healthFacts = (effects: Effects): FactRow[] => EFFECT_KINDS.flatMap((k) => (k in effects && effectOf(k).health ? [[effectName(k), rateText(effectOf(k).health!), effectOf(k).health! > 0 ? BETTER : WORSE] as const] : []))
 
 const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`
 
