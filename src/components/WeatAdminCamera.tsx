@@ -18,6 +18,8 @@ const END_NAMES: Record<ViewEnd, string> = { 'view/nearest': '最近', 'view/far
 const STEP = 0.5
 const SCREENS = { computer: { name: '电脑', w: 1920, h: 1080 }, sideways: { name: '手机横屏', w: 852, h: 393 }, upright: { name: '手机竖屏', w: 393, h: 852 } } as const
 type Screen = keyof typeof SCREENS
+/** (As much is seen on every screen that is wider than high.) */
+const SHAPES = [{ name: '电脑、手机横屏', of: 'computer' }, { name: '手机竖屏', of: 'upright' }] as const
 /** The picture is no taller than this (px). */
 const PICTURE_H = 560
 const metres = (v: number) => `${+v.toFixed(1)} 米`
@@ -33,7 +35,7 @@ function Camera() {
   return (
     <>
       <DraftActions />
-      <div className="grid items-start gap-4 lg:gap-6 xl:grid-cols-2">
+      <div className="grid items-start gap-4 lg:gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Part name="缩放范围">
           {VIEW_ENDS.map((of) => {
             const { name, min, max } = fieldOf(of)
@@ -69,11 +71,11 @@ function Camera() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(Object.keys(SCREENS) as Screen[]).flatMap((s) =>
+              {SHAPES.flatMap(({ name, of: s }) =>
                 [false, true].map((isDriving) => (
                   <TableRow key={`${s}${isDriving}`}>
                     <TableCell className="pl-0!">
-                      {SCREENS[s].name} · {isDriving ? '驾驶' : '步行'}
+                      {name} · {isDriving ? '驾驶' : '步行'}
                     </TableCell>
                     {VIEW_ENDS.map((of) => (
                       <TableCell key={of} className="text-right tabular-nums last:pr-0!">
