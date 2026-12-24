@@ -14,6 +14,7 @@ import { newVariant } from 'quickjs-emscripten-core'
 
 import wasm from '../node_modules/@jitl/quickjs-ng-wasmfile-release-sync/dist/emscripten-module.wasm'
 import { isUserId } from '../src/shared/codes'
+import { isSame } from '../src/shared/same'
 import type { Contribution } from '../src/weat/alliance'
 import { placesOf, World, type Kept, type Player } from '../src/weat/game'
 import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
@@ -292,7 +293,12 @@ export class WeatArea extends DurableObject<Env> {
     this.world.luckPolicy = policy
     // (All in one go; no one hears of the change before it is kept. What it now is, is in the log as set, not as changed by itself.)
     this.luckTold = this.world.luck
-    await this.ctx.storage.put({ luck: set, luckPolicy: policy, luckVersion: this.luckVersion, luckTold: this.luckTold })
+    // (Rules that are the default ones are not kept, and so are those of whichever version the site is of.)
+    const isPreset = isSame(policy, FIRST_POLICY)
+    await Promise.all([
+      this.ctx.storage.put({ luck: set, ...(isPreset ? {} : { luckPolicy: policy }), luckVersion: this.luckVersion, luckTold: this.luckTold }),
+      isPreset && this.ctx.storage.delete('luckPolicy'),
+    ])
     return this.luck()
   }
   /** Luck that has changed by its rules is written down in the admins' log, as done by the site itself. */

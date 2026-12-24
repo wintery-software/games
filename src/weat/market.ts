@@ -2,6 +2,7 @@
 // of US cities, not seasonally adjusted), told by the Bureau of Labor Statistics once a month. As many hundredths as an
 // index moves, so many does the price (worker/weatMarket.ts).
 
+import { EVERYWHERE } from './economy'
 import type { GearKind } from './gear'
 
 /** The indexes, by the codes of what they are of, and their names as they are told on the admin page. */
@@ -80,6 +81,9 @@ export const FOLLOWED: Partial<Record<GearKind, Series>> = {
   salmon: 'SEFG01',
   frozenPizza: 'SEFT02',
 }
+
+/** Whether the price of a thing everywhere goes by the real one: by none that a person has set. */
+export const isFollowing = (place: string, item: string, isHeld: boolean) => place === EVERYWHERE && Object.hasOwn(FOLLOWED, item) && !isHeld
 
 /** More than this share at once is not followed before an admin has agreed. */
 export const CHANGE_MOST = 0.2

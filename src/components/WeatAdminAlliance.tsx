@@ -11,11 +11,11 @@ import { Input } from '@/components/ui/input'
 import { ItemGroup } from '@/components/ui/item'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { DraftActions, useDraft, useLive, WithDraft } from '@/components/WeatAdminDraft'
-import { daysShown, dayText, dayTick, Figure, Figures, Part, type Range, Row, useNow, ValueButton } from '@/components/WeatAdminParts'
+import { DraftActions, editOfValue, useDraft, useLive, WithDraft } from '@/components/WeatAdminDraft'
+import { Backs, Changed, daysShown, dayText, dayTick, Figure, Figures, Part, type Range, Row, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { comes } from '@/components/WeatAlliance'
-import { type AllianceDay, type AllianceNow, type AlliancePlayer, GOAL_IDS, type GoalId, type GoalPoints, MODEL_MOST, NO_POINTS, stageAt, stageItem, stagesOf } from '@/weat/alliance'
+import { type AllianceDay, type AllianceNow, type AlliancePlayer, GOAL_IDS, type GoalId, type GoalPoints, MODEL_DEFAULT, MODEL_MOST, NO_POINTS, stageAt, stageItem, stagesOf } from '@/weat/alliance'
 import { type AllianceItem, EVERYWHERE } from '@/weat/economy'
 import { fieldOf, GOAL_NAMES } from '@/weat/economyFields'
 import { dateAt } from '@/weat/sun'
@@ -64,6 +64,7 @@ function Alliance({ isOpen }: { isOpen: boolean }) {
         <Figure name="参与玩家">{told(kept.count)}</Figure>
         <Figure name="模型名称">
           <span className="flex items-center gap-1 text-base wrap-anywhere sm:text-lg">
+            <Changed edit={editOfValue(kept.model, kept.model, MODEL_DEFAULT)} />
             {kept.model}
             <ModelButton model={kept.model} onSaved={load} />
           </span>
@@ -238,6 +239,16 @@ function ModelForm({ model: was, onDone }: { model: string; onDone: () => Promis
           </Field>
         )}
       </form.Field>
+      <form.Subscribe selector={(s) => s.values.model}>
+        {(model) => (
+          <Backs
+            was={model === was || was === MODEL_DEFAULT ? null : was}
+            preset={model === MODEL_DEFAULT ? null : MODEL_DEFAULT}
+            onUndo={() => form.setFieldValue('model', was)}
+            onRestore={() => form.setFieldValue('model', MODEL_DEFAULT)}
+          />
+        )}
+      </form.Subscribe>
       {trouble && <FieldError>{trouble}</FieldError>}
       <form.Subscribe selector={(s) => s.isSubmitting || s.isDefaultValue || !s.canSubmit}>
         {(isIdle) => (

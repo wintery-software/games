@@ -122,7 +122,7 @@ function PriceSteps({ place, kind }: { place: string; kind: GearKind }) {
 
 /** What one shop sells. */
 export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
-  const { at, was, set, isChanged } = useDraft()
+  const { at, was, set, editOf } = useDraft()
   const pictures = useGearPictures()
   const now = useNow()
   // (One taken off the list stays in sight until that is kept.)
@@ -167,7 +167,7 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
                   <TableCell className="text-right tabular-nums max-md:hidden">{sold[k] ?? 0}</TableCell>
                   <TableCell className="pr-0! text-right">
                     <span className="inline-flex items-center gap-2">
-                      {isChanged(shop.id, sellsOf(k)) && <Changed />}
+                      <Changed edit={editOf(shop.id, sellsOf(k))} />
                       <Switch aria-label={`上架${gearName(k)}`} checked={isOn} onCheckedChange={(to) => set(shop.id, sellsOf(k), to ? 1 : 0)} />
                     </span>
                   </TableCell>
