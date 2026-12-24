@@ -12,8 +12,8 @@ import { PLACE, SOURCE, type Weather, WEATHERS } from '@/weat/weather'
 export function WeatherNow({ weather: { kind, temperature } }: { weather: Weather }) {
   return (
     <GlassPopover tempo="default">
-      <GlassPopoverTrigger aria-label={`天气：${WEATHERS[kind]} ${temperature}°C`} className="-mt-4.5 !h-auto !min-w-0 flex-col gap-0 rounded-lg border-0 !bg-transparent !p-0">
-        <img src={(isNight(Date.now()) ? NIGHT_ICONS : DAY_ICONS)[kind]} alt="" draggable={false} className="pointer-events-none size-9 [image-rendering:pixelated]" />
+      <GlassPopoverTrigger aria-label={`天气：${WEATHERS[kind]} ${temperature}°C`} className="-mt-4.5 !h-auto !min-w-9 flex-col gap-0 rounded-lg border-0 !bg-transparent !p-0">
+        <img src={(isNight(Date.now()) ? NIGHT_ICONS : DAY_ICONS)[kind]} alt="" draggable={false} className="pointer-events-none size-9 max-w-none shrink-0 [image-rendering:pixelated]" />
         <span className={cn(OVER, 'text-[13px] leading-4 font-semibold tabular-nums')}>{temperature}°C</span>
       </GlassPopoverTrigger>
       <GlassPopoverContent align="end" className="w-fit gap-1">
