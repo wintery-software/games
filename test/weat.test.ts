@@ -33,8 +33,8 @@ beforeAll(async () => {
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 /** Noon there, on the shortest day of a year: day, as every world here has it unless it says otherwise. */
 const NOON = Date.UTC(2026, 11, 21, 20)
-/** Built in, and no zombies about. */
-const BUILT: Rules = { isBuildable: true, hasZombies: false }
+/** Built in, and no robots about. */
+const BUILT: Rules = { isBuildable: true, hasRobots: false }
 const make = (kept?: Kept, now = () => NOON, rules = BUILT) => new World(sandbox, VILLAGE, kept, seeded(), now, undefined, rules)
 /** Runs the world on for `s` seconds; all that was told, and what each player was told alone. */
 function run(w: World, s: number, each?: () => void) {
@@ -926,8 +926,10 @@ describe('what is heard', () => {
   test('rain, water near, and machines that go', () => {
     const grid = flat()
     const at = { x: 10, y: 8, z: 10 }
-    expect(waterNear(grid, at)).toBe(0)
-    expect(waterNear(grid, { x: 19, y: 8, z: 10 })).toBeGreaterThan(0.7)
+    expect(waterNear(grid, at)).toEqual({ k: 0 })
+    const shore = waterNear(grid, { x: 19, y: 8, z: 10 })
+    expect(shore.k).toBeGreaterThan(0.7)
+    expect(shore.at!.x).toBeGreaterThan(19)
     const { sounds, arounds, ears } = heard()
     const now = (over: Partial<typeof air>, machines: Parameters<Ears['turn']>[3] = []) => (ears.turn(1, at, grid, machines, [], { ...air, ...over }), arounds.at(-1)!)
     expect(now({})).toMatchObject({ rain: 0, wheels: 0 })
@@ -992,13 +994,13 @@ describe('stamina', () => {
     const s = rested()
     expect(after(s, 'run', 60).left).toBeGreaterThan(80)
     expect(canRun(s)).toBe(true)
-    expect(after(s, 'run', 300).left).toBe(0)
+    expect(after(s, 'run', 330).left).toBe(0)
     expect(canRun(s)).toBe(false)
     expect(after(s, 'stand', 70)).toMatchObject({ left: s.most, isTired: false })
     expect(s.most).toBeLessThan(STAMINA_MAX)
   })
   test('run out, one runs again only once some is back', () => {
-    const s = after(rested(), 'run', 360)
+    const s = after(rested(), 'run', 386)
     expect(canRun(after(s, 'stand', 13))).toBe(false)
     expect(canRun(after(s, 'stand', 1))).toBe(true)
   })

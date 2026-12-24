@@ -7,8 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { numbersOf, type Of } from '@/weat/preview/held'
 import type { Measured } from '@/weat/preview/measure'
 import type { Answer, Ask } from '@/weat/preview/measureWorker'
-import { zombieName } from '@/weat/say'
-import type { ZombieKind } from '@/weat/zombies'
+import { robotName } from '@/weat/say'
+import type { RobotKind } from '@/weat/robots'
 
 /** Asked for so long after the last change (ms). */
 const REST_MS = 200
@@ -27,7 +27,7 @@ const ROWS: readonly { name: string; unit: string; of: (m: Measured) => number |
 ]
 
 /** What two guns, or one with two sets of numbers, come to in the game, fired there many times over: measured aside (weat/preview/measure.ts). */
-export function WeatGunCompare({ these, those, name, target, far }: { these: Of; those: Of; /** What `those` are called. */ name: string; target: ZombieKind; far: number }) {
+export function WeatGunCompare({ these, those, name, target, far }: { these: Of; those: Of; /** What `those` are called. */ name: string; target: RobotKind; far: number }) {
   const worker = useRef<Worker | null>(null)
   const [got, setGot] = useState<(Answer & { fars: readonly number[] }) | null>(null)
   const [isBusy, setIsBusy] = useState(true)
@@ -67,7 +67,7 @@ export function WeatGunCompare({ these, those, name, target, far }: { these: Of;
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="w-32 pl-0">
-              {zombieName(target)} <span className="font-mono">{far}</span> 米
+              {robotName(target)} <span className="font-mono">{far}</span> 米
             </TableHead>
             <TableHead>
               <Key isThis /> 当前

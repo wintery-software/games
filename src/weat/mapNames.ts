@@ -34,7 +34,7 @@ type Box = { x: number; y: number; w: number; h: number; turn: number }
 /** `x`, `y`: from where the land's own (0, 0) is on the map, right and down (px). */
 export type PlaceName = { of: Landmark; x: number; y: number; /** Its name, line by line, and the middle of it; none: no room for it, or no name. */ text: { lines: string[]; x: number; y: number; w: number } | null }
 export type StreetName = { name: string; x: number; y: number; turn: number; w: number }
-/** The levels of a zone's zombies: the word, and the number after it. */
+/** The levels of a zone's robots: the word, and the number after it. */
 export type ZoneName = { id: ZoneId; word: string; levels: string; from: number; x: number; y: number; w: number }
 export type MapNames = { places: PlaceName[]; streets: StreetName[]; zones: ZoneName[] }
 /** Tried at so many places round where it would be (px). */

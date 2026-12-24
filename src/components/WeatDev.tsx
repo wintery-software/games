@@ -19,8 +19,9 @@ import { nameIfListed } from '@/weat/brands'
 import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
 import { QUALITIES } from '@/weat/quality'
-import { effectName, weatherName, zombieName } from '@/weat/say'
-import { ZOMBIE_KINDS } from '@/weat/zombies'
+import { soundState } from '@/weat/sound'
+import { effectName, weatherName, robotName } from '@/weat/say'
+import { ROBOT_KINDS } from '@/weat/robots'
 import { WEATHER_KEYS, type WeatherKind } from '@/weat/weather'
 
 // Weat's own part of the dev panel (DevPanel.tsx), in shadcn/ui as the rest of it: where the player is and what the
@@ -63,6 +64,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
           <Fact name="三角形">{state.triangles.toLocaleString('zh-CN')}</Fact>
           <Fact name="绘制调用">{state.calls}</Fact>
           <Fact name="已绘制区块">{state.squares}</Fact>
+          <SoundFacts />
         </dl>
       </section>
       {/* (In a tab of its own: the game goes on.) */}
@@ -145,7 +147,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
           ))}
         </div>
       </section>
-      {RULES.hasZombies && (
+      {RULES.hasRobots && (
         <>
           <Separator />
           <section className="flex flex-col gap-3">
@@ -160,13 +162,19 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
           </section>
           <Separator />
           <section className="flex flex-col gap-3">
-            <h2 className="font-medium">生成丧尸</h2>
+            <h2 className="font-medium">生成智械</h2>
             <div className="flex flex-wrap gap-2">
-              {ZOMBIE_KINDS.map((kind) => (
-                <Button key={kind} variant="secondary" size="sm" onClick={() => play.ask({ do: 'zombie', kind })}>
-                  {zombieName(kind)}
+              {ROBOT_KINDS.map((kind) => (
+                <Button key={kind} variant="secondary" size="sm" onClick={() => play.ask({ do: 'robot', kind })}>
+                  {robotName(kind)}
                 </Button>
               ))}
+              <Button variant="secondary" size="sm" onClick={() => play.ask({ do: 'taxi' })}>
+                无人驾驶出租车
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => play.ask({ do: 'taxi', isGolden: true })}>
+                双座无人驾驶出租车
+              </Button>
             </div>
           </section>
         </>
@@ -183,6 +191,20 @@ const BLASTS = [['小', 1.6], ['中', 2.7], ['大', 4.5]] as const
 const first = (v: number | readonly number[]) => (typeof v === 'number' ? v : v[0])
 
 /** A number, or (`isWords`) a name. */
+/** What is heard now, and of what was told last, how many were not, and why. */
+function SoundFacts() {
+  const { voices, most, loops, cars, told } = soundState()
+  const missed = (why: (typeof told)[number]['missed']) => told.filter((one) => one.missed === why).length
+  return (
+    <>
+      <Fact name="单次音效">{`${voices} / ${most}`}</Fact>
+      <Fact name="循环音效">{loops}</Fact>
+      <Fact name="发声车辆">{cars}</Fact>
+      <Fact name="未播放" isWords>{`超出距离 ${missed('far')}，重复 ${missed('same')}，数量已满 ${missed('many')}，缺少文件 ${missed('none')}`}</Fact>
+    </>
+  )
+}
+
 function Fact({ name, isWords, children }: { name: string; isWords?: boolean; children: ReactNode }) {
   return (
     <>

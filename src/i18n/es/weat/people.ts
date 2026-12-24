@@ -37,7 +37,7 @@ export default {
   },
   fell: { title: 'Has muerto', cause: 'Causa de la muerte', lived: 'Tiempo de vida', dug: 'Excavado', put: 'Colocado', felled: 'Derrotados', slain: 'Muertes', coins: 'Monedas ganadas', rise: 'Reaparecer' },
   cause: {
-    zombie: 'Zombi',
+    robot: 'Robot',
     car: 'Coche',
     wounds: 'Heridas',
     self: 'Tú',

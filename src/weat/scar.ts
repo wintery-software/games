@@ -40,7 +40,7 @@ const DIRT_SLAB = cellOf('dirt', 'slab')
 export type Scar = { /** How much lower the ground is, in parts of a metre (less than 0: higher). */ deep: Int8Array; /** 0 to 255. */ dust: Uint8Array }
 /** An explosion's own: how wide its pit is, and how deep (m). */
 export type Pit = { r: number; deep: number }
-/** What one of a reach leaves; and a zombie's bursting, which is softer. */
+/** What one of a reach leaves; and a robot's bursting, which is softer. */
 export const pitOf = (r: number): Pit => ({ r: r * 0.95, deep: Math.min(PIT_MOST, r * 0.26) })
 export const burstPitOf = (r: number): Pit => ({ r: r * 0.7, deep: r * 0.14 })
 
@@ -247,6 +247,18 @@ export function ease(scarOf: (c: number) => Scar | undefined, x: number, z: numb
       }
   }
   places.forEach((all, at) => all.forEach(([of, i]) => (of[i] = deep[at])))
+}
+/** Leaves so much of a square's scar at each place as `keep` says (0 to 1). */
+export function soften(s: Scar, c: number, keep: (x: number, z: number) => number) {
+  const [x0, z0] = cornerOf(c)
+  for (let i = 0; i < SIDE_N; i++)
+    for (let k = 0; k < SIDE_N; k++) {
+      const at = i * SIDE_N + k
+      if (!s.deep[at] && !s.dust[at]) continue
+      const left = keep(x0 + i / POINTS, z0 + k / POINTS)
+      s.deep[at] = Math.round(s.deep[at] * left)
+      s.dust[at] = Math.round(s.dust[at] * left)
+    }
 }
 /** Holds the ground of a square where it may not be lowered: for a scar carried over to another make of the land. */
 export function hold(s: Scar, c: number, ground: GroundReader) {

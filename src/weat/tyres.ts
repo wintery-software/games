@@ -1,8 +1,9 @@
-// What the tyres of the cars near are heard to do: roll, on a road or on softer ground, and skid as one brakes hard or
-// goes too fast round a corner. How loud each is, 0 to 1; sound.ts plays it, and hear.ts says what they are on.
+// What the tyres of a car near are heard to do: roll, on a road or on softer ground, and skid as it brakes hard or goes
+// too fast round a corner. How loud each is, 0 to 1; sound.ts plays it, and hear.ts says what they are on.
 
 import { AXLE } from './cars'
 import type { Ground } from './hear'
+import { nearness } from './mixer'
 
 export type Tyres = { roll: number; rollRough: number; skid: number; skidRough: number }
 export const STILL: Tyres = { roll: 0, rollRough: 0, skid: 0, skidRough: 0 }
@@ -22,7 +23,6 @@ const WET_SKID_K = 0.45
 
 const HARD: ReadonlySet<Ground> = new Set(['asphalt', 'stone', 'wet', 'metal', 'wood', 'glass'])
 const share = (v: number, [from, to]: readonly [number, number]) => Math.min(1, Math.max(0, (v - from) / (to - from)))
-const near = (far: number, most: number) => Math.max(0, 1 - far / most) ** 1.6
 
 /** How hard one skids, 0 (not at all) to 1. */
 export function skidOf({ v, isBraking, steer, on }: Omit<Rolling, 'far'>) {
@@ -30,16 +30,10 @@ export function skidOf({ v, isBraking, steer, on }: Omit<Rolling, 'far'>) {
   return Math.max(isBraking ? share(Math.abs(v), BRAKE_V) : 0, share(corner, CORNER) * 0.8) * (on === 'wet' ? WET_SKID_K : 1)
 }
 
-/** Of all of them, the loudest of each. */
-export function tyresOf(cars: readonly Rolling[]): Tyres {
-  const all = { ...STILL }
-  for (const c of cars) {
-    // (None is heard on water, nor on snow, which is soft and deadens all.)
-    if (c.on === 'water' || c.on === 'snow') continue
-    const isHard = HARD.has(c.on)
-    const [roll, skid] = isHard ? (['roll', 'skid'] as const) : (['rollRough', 'skidRough'] as const)
-    all[roll] = Math.max(all[roll], share(Math.abs(c.v), ROLL_V) * near(c.far, ROLL_FAR))
-    all[skid] = Math.max(all[skid], skidOf(c) * near(c.far, TYRES_FAR))
-  }
-  return all
+/** What is heard of one car's. */
+export function tyresOf(c: Rolling): Tyres {
+  // (None is heard on water, nor on snow, which is soft and deadens all.)
+  if (c.on === 'water' || c.on === 'snow') return STILL
+  const [roll, skid] = HARD.has(c.on) ? (['roll', 'skid'] as const) : (['rollRough', 'skidRough'] as const)
+  return { ...STILL, [roll]: share(Math.abs(c.v), ROLL_V) * nearness(c.far, ROLL_FAR), [skid]: skidOf(c) * nearness(c.far, TYRES_FAR) }
 }

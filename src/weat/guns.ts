@@ -31,7 +31,6 @@ export const AMMO = {
   heavyPistolRounds: ammo(0.021, 100),
   longRifleRounds: ammo(0.023, 40),
   springfieldRounds: ammo(0.027, 40),
-  mauserRounds: ammo(0.0265, 40),
   sniperRounds: ammo(0.045, 30),
   heavyRounds: ammo(0.115, 20),
 } satisfies Record<string, Ammo>
@@ -71,18 +70,14 @@ export const GUNS = {
   // (A sniper's. The one is all but never wide, its bolt worked by hand; the other goes through nearly anything, as heavy as it is loud.)
   axmc: gun('sniperRounds', { kg: 7.4, damage: 520, range: 500, rangeMost: 1500, spreadDeg: 0.07, everyS: 2.4, holds: 10, reloadS: 2.6, through: 5, push: 2, hits: 900, heard: 60, isManual: true }),
   m82: gun('heavyRounds', { kg: 14.8, damage: 850, range: 500, rangeMost: 1800, spreadDeg: 0.11, everyS: 0.6, holds: 10, reloadS: 3.4, through: 8, push: 3, hits: 800, heard: 80 }),
-  // (The old soldiers': plain, heavy and sound; each holds little, and is filled from clips.)
+  // (The old soldiers': plain, heavy and sound; filled from a clip of eight that it flings out with its last.)
   garand: gun('springfieldRounds', { kg: 4.31, damage: 240, range: 400, rangeMost: 600, spreadDeg: 0.17, everyS: 0.2, holds: 8, reloadS: 1.9, through: 2, push: 1.2, hits: 1200, heard: 52, feed: 'clip', isOld: true }),
-  mosin: gun('longRifleRounds', { kg: 4, damage: 300, range: 500, rangeMost: 850, spreadDeg: 0.15, everyS: 3, holds: 5, reloadS: 3, through: 3, push: 1.3, hits: 1500, heard: 54, feed: 'internal', isManual: true, isOld: true }),
-  kar98k: gun('mauserRounds', { kg: 3.9, damage: 290, range: 500, rangeMost: 1000, spreadDeg: 0.11, everyS: 2.4, holds: 5, reloadS: 2.2, through: 3, push: 1.2, hits: 1200, heard: 52, feed: 'internal', isManual: true, isOld: true }),
-  sks: gun('shortRifleRounds', { kg: 3.85, damage: 165, range: 400, rangeMost: 400, spreadDeg: 0.26, everyS: 0.18, holds: 10, reloadS: 2.6, through: 2, push: 0.9, hits: 1200, heard: 46, feed: 'internal', isOld: true }),
-  m1911: gun('heavyPistolRounds', { kg: 1.11, damage: 105, range: 50, rangeMost: 50, spreadDeg: 1.5, everyS: 0.17, holds: 7, reloadS: 1.7, push: 0.6, hits: 900, heard: 32, isLong: false, isOld: true }),
 } satisfies Record<string, Gun>
 export type GunKind = keyof typeof GUNS
 /** How fast the real one's bullet leaves its muzzle (m/s), with the round it is most sold with: how fast it is seen to go. */
 export const MUZZLE_V: Record<GunKind, number> = {
-  rimfireRifle: 375, pistol: 365, p320: 360, pdp: 355, glock18: 375, staccato: 370, mp5: 400, vector: 280, m1911: 255, revolver: 435, shotgun: 400,
-  ar15: 960, ddm4: 950, mcx: 310, ak47: 715, sks: 735, huntingRifle: 820, t3x: 810, sr25: 785, m14: 850, svd: 830, axmc: 880, m82: 850, garand: 850, mosin: 865, kar98k: 760,
+  rimfireRifle: 375, pistol: 365, p320: 360, pdp: 355, glock18: 375, staccato: 370, mp5: 400, vector: 280, revolver: 435, shotgun: 400,
+  ar15: 960, ddm4: 950, mcx: 310, ak47: 715, huntingRifle: 820, t3x: 810, sr25: 785, m14: 850, svd: 830, axmc: 880, m82: 850, garand: 850,
 }
 
 /** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. */

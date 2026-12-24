@@ -290,3 +290,12 @@ textarea.pixel-field {
     animation: none;
   }
 }
+
+/* The part of a bar that is not to be had: grey stripes at 45 degrees, a square lower for each square across. */
+.pixel-barred {
+  background: var(--barred-ground);
+  background-image: linear-gradient(90deg, var(--barred) 50%, transparent 0), linear-gradient(90deg, var(--barred) 50%, transparent 0), linear-gradient(90deg, var(--barred) 50%, transparent 0), linear-gradient(90deg, var(--barred) 50%, transparent 0);
+  background-repeat: repeat-x;
+  background-size: 8px 2px;
+  background-position: 6px 0, 4px 2px, 2px 4px, 0 6px;
+}

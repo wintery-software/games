@@ -32,6 +32,7 @@ export class Pages<Socket> {
   isOn(id: string, socket: Socket) {
     return this.sockets.get(id) === socket
   }
+  socketOf = (id: string) => this.sockets.get(id)
   /** That socket is closed; whether the player was on it, and so is gone. */
   close(id: string, socket: Socket) {
     return this.isOn(id, socket) && this.sockets.delete(id)

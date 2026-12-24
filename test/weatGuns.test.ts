@@ -31,7 +31,7 @@ const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 101390422
 /** Open, level ground of the village. */
 const [X, Z] = [47.5, 47.5]
 function make(kind: GunKind, loaded = GUNS[kind].holds, rounds = 0) {
-  const w = new World(sandbox, VILLAGE, undefined, seeded(), () => NOON, undefined, { isBuildable: false, hasZombies: false })
+  const w = new World(sandbox, VILLAGE, undefined, seeded(), () => NOON, undefined, { isBuildable: false, hasRobots: false })
   const p = w.join('a', '甲')
   Object.assign(p, { x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT), sparedUntil: 0, hand: 0 })
   p.pack.fill(null)
@@ -48,7 +48,7 @@ function make(kind: GunKind, loaded = GUNS[kind].holds, rounds = 0) {
       no.push(...d.each.flatMap(({ msg }) => (msg.t === 'no' ? [textOf((msg as Extract<FromWorld, { t: 'no' }>).said)] : [])))
     }
   }
-  return { w, p, news, no, run, zombie: (x: number, z: number, k: 'walker' | 'riot' = 'walker') => w.horde.add(k, x, w.grid.floorUnder(x, z, HEIGHT), z), shots: () => news.filter((n) => n.t === 'shoots').length }
+  return { w, p, news, no, run, robot: (x: number, z: number, k: 'humanoid' | 'riot' = 'humanoid') => w.horde.add(k, x, w.grid.floorUnder(x, z, HEIGHT), z), shots: () => news.filter((n) => n.t === 'shoots').length }
 }
 
 test('a gun does far more than any blow; to a player no more than they can take of the smaller ones', () => {
@@ -87,7 +87,7 @@ describe('a gun', () => {
       }
       return shots()
     }
-    for (const kind of ['mp5', 'ddm4', 'ar15', 'ak47', 'mcx', 'm14', 'sks', 'vector', 'glock18'] as const) {
+    for (const kind of ['mp5', 'ddm4', 'ar15', 'ak47', 'mcx', 'm14', 'svd', 'vector', 'glock18'] as const) {
       const everyMs = GUNS[kind].everyS * 1000 + 7
       expect(fired(kind, everyMs, Math.ceil(everyMs * 0.09) * 100), kind).toBeGreaterThanOrEqual(9)
     }
@@ -110,11 +110,11 @@ describe('a gun', () => {
       return news.flatMap((n) => (n.t === 'shoots' ? [!!n.isClipOut] : []))
     }
     expect(last('garand', 3)).toEqual([false, false, true])
-    for (const kind of ['sks', 'mosin', 'm1911'] as const) expect(last(kind, 2), kind).toEqual([false, false])
+    for (const kind of ['huntingRifle', 'svd', 'staccato'] as const) expect(last(kind, 2), kind).toEqual([false, false])
   })
   test('strikes whoever is that way, a round at a time, and no sooner than it can', () => {
-    const { w, p, zombie, run, shots } = make('huntingRifle')
-    const [ahead, behind] = [zombie(X, Z + 5), zombie(X, Z - 5)]
+    const { w, p, robot, run, shots } = make('huntingRifle')
+    const [ahead, behind] = [robot(X, Z + 5), robot(X, Z - 5)]
     w.hear('a', { t: 'shoot', facing: 0 })
     w.hear('a', { t: 'shoot', facing: 0 })
     run(0.1)
@@ -124,8 +124,8 @@ describe('a gun', () => {
   })
   test('one shot of a rifle goes through as many as it can, a pistol’s stops at the first', () => {
     const left = (kind: GunKind) => {
-      const { w, zombie, run } = make(kind)
-      const all = [3, 4.2, 5.4, 6.6].map((far) => zombie(X, Z + far))
+      const { w, robot, run } = make(kind)
+      const all = [3, 4.2, 5.4, 6.6].map((far) => robot(X, Z + far))
       w.hear('a', { t: 'shoot', facing: 0 })
       run(0.1)
       return all.filter((z) => z.health < 48).length
@@ -134,8 +134,8 @@ describe('a gun', () => {
     expect(left('pistol')).toBe(1)
   })
   test('does not shoot through a wall', () => {
-    const { w, p, zombie, run, news } = make('huntingRifle')
-    const z = zombie(X, Z + 5)
+    const { w, p, robot, run, news } = make('huntingRifle')
+    const z = robot(X, Z + 5)
     for (let x = 44; x < 52; x++) for (let y = Math.floor(p.y); y < p.y + 4; y++) w.grid.set(x, y, 50, 1)
     w.hear('a', { t: 'shoot', facing: 0 })
     run(0.1)
@@ -144,8 +144,8 @@ describe('a gun', () => {
     expect(shot.ends[0][2]).toBeLessThan(50.6)
   })
   test('is heard far off, and brings them', () => {
-    const { w, zombie, run } = make('shotgun')
-    const [near, far] = [zombie(X + 20, Z), zombie(X + 20, Z)]
+    const { w, robot, run } = make('shotgun')
+    const [near, far] = [robot(X + 20, Z), robot(X + 20, Z)]
     far.x = X - 60
     w.hear('a', { t: 'shoot', facing: 0 })
     run(0.1)
@@ -153,8 +153,8 @@ describe('a gun', () => {
   })
   test('a shotgun does more close by than far off', () => {
     const harm = (far: number) => {
-      const { w, zombie, run } = make('shotgun')
-      const z = zombie(X, Z + far)
+      const { w, robot, run } = make('shotgun')
+      const z = robot(X, Z + far)
       z.health = 1000
       w.hear('a', { t: 'shoot', facing: 0 })
       run(0.1)
@@ -183,7 +183,7 @@ test('what fires by itself does so as fast as the real one (rounds a minute)', (
   expect([perMinute('ar15'), perMinute('ddm4')]).toEqual([800, 800])
   for (const [kind, g] of Object.entries(GUNS) as [GunKind, Gun][]) expect(g.isAutomatic ? g.everyS < 0.1 : g.everyS >= 0.12, kind).toBe(true)
   // (A bolt worked by hand, by one practised at it: every 2 to 3 s.)
-  for (const kind of ['huntingRifle', 't3x', 'axmc', 'mosin', 'kar98k'] as const) expect(perMinute(kind) >= 20 && perMinute(kind) <= 30, kind).toBe(true)
+  for (const kind of ['huntingRifle', 't3x', 'axmc'] as const) expect(perMinute(kind) >= 20 && perMinute(kind) <= 30, kind).toBe(true)
   for (const [kind, least, most] of [['ak47', 600, 650], ['mcx', 800, 900], ['m14', 700, 750]] as const) expect(perMinute(kind) >= least && perMinute(kind) <= most, kind).toBe(true)
 })
 
@@ -252,7 +252,7 @@ describe('filling it', () => {
     Object.assign(p, { health: 0.5, effects: { bleeding: 60 } })
     run(3)
     expect(p.isDown).toBe(true)
-    const again = new World(sandbox, VILLAGE, structuredClone(w.save()) as Kept, seeded(), () => NOON, undefined, { isBuildable: false, hasZombies: false })
+    const again = new World(sandbox, VILLAGE, structuredClone(w.save()) as Kept, seeded(), () => NOON, undefined, { isBuildable: false, hasRobots: false })
     const q = again.join('b', '乙')
     for (const d of [...again.drops.values()]) {
       Object.assign(q, { x: d.x, y: d.y, z: d.z })

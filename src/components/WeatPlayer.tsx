@@ -5,22 +5,21 @@ import { DialogHead } from '@/components/DialogHead'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogContent, Tip } from '@/components/kit'
 import { Coins } from '@/components/WeatCoins'
-import { Details, type FactRow, rateText as perSecond, StaminaText } from '@/components/WeatDetails'
+import { causeFact, Details, type FactRow, HealthText, rateText as perSecond, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import { AffixList, Load, percentText, Picture, type PictureOf, rateText, WornSlots } from '@/components/WeatPack'
 import { type Key, t, textOf } from '@/i18n'
 import { ATTRIBUTE_KINDS, ATTRIBUTES, type AttributeKind, freePoints, type Gains, levelOf, POINTS_MAX, resetCost } from '@/weat/attributes'
 import { HEALTH_MAX } from '@/weat/day'
-import { isLame } from '@/weat/effectKinds'
 import { GearName } from '@/components/WeatGearName'
 import { FISTS, gunAt, LIGHT_KG, swingCost, weaponAt } from '@/weat/gear'
 import { mostOf, STRAY_RUN, STRAY_WALK } from '@/weat/guns'
 import type { Mate, Own, Sheet } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { REST_GAIN, RUN_COST, type Stamina, WALK_COST } from '@/weat/stamina'
-import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, stepEffort, straying, swinging } from '@/weat/stats'
+import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, runStops, stepEffort, straying, swinging } from '@/weat/stats'
 import { attributeName } from '@/weat/say'
-import { BAR, BETTER, BODY, NAME, NOTE, PANEL, VALUE, WORDS, WORSE } from '@/weat/style'
+import { BAR, BETTER, BODY, NAME, NOTE, PANEL, VALUE, WHOLE, WORDS, WORSE } from '@/weat/style'
 import { RUN_K, WALK_V } from '@/weat/walk'
 
 // The player themselves, or one of their team, on the screen: the figure in what it wears, and every number that goes for them now, each with
@@ -32,9 +31,11 @@ const READ_EVERY_MS = 200
 /** To a tenth: what one point does is less than a hundredth. */
 const shareText = (share: number) => `${+(Math.abs(share) * 100).toFixed(1)}%`
 const signed = (v: number, text: string) => `${v > 0 ? '+' : '−'}${text}`
-const shares = (parts: readonly Part[]): FactRow[] => parts.map(([name, by]) => [textOf([name]), signed(by, shareText(by))])
 /** Better or worse than of itself. */
 const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? BETTER : WORSE)
+/** What a number is made of, each in its colour. */
+const causesOf = (parts: readonly Part[], text: (by: number) => string, isLessBetter = false): FactRow[] => parts.map(([name, by]) => causeFact(textOf([name]), by, text(by), isLessBetter))
+const shares = (parts: readonly Part[], isLessBetter?: boolean) => causesOf(parts, (by) => signed(by, shareText(by)), isLessBetter)
 
 /** (What one carries always slows one a little: only a pace under this is told as a bad one.) */
 const SLOW = 0.9
@@ -78,7 +79,9 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
 function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?: Own; play: Play; stamina?: Stamina; pictureOf: PictureOf }) {
   const [chosen, setChosen] = useState<AttributeKind | null>(null)
   const load = loadMost(of)
-  const speed = pace(of, stamina?.left)
+  const speed = own ? play.paceNow : pace(of)
+  const stops = own ? play.stopsRunning : runStops(of.effects)
+  const mending = own && play.healingNow
   const step = stepEffort(of)
   const resting = own && rest(own, play.restsHere)
   const health = healthMost(of)
@@ -86,7 +89,7 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
   return (
     <div className="grid gap-x-8 gap-y-4 max-sm:gap-y-3 sm:grid-cols-[12rem_1fr] landscape-phone:grid-cols-[12rem_1fr]">
       <div className="flex flex-col items-center gap-3">
-        {chosen ? <Attribute kind={chosen} {...{ of, own, play }} /> : <WornSlots play={play} of={'id' in of ? of.id : undefined} worn={of.worn} on={null} pictureOf={pictureOf} />}
+        {chosen ? <Attribute kind={chosen} {...{ of, own, play }} /> : <WornSlots play={play} of={'id' in of ? of.id : undefined} worn={of.worn} left={of.wornLeft} on={null} pictureOf={pictureOf} />}
         <EffectIcons own={of} className="w-48 justify-center" />
         {own ? <Reset own={own} play={play} /> : <Level of={of} />}
       </div>
@@ -103,18 +106,20 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
           })}
         </div>
         <Rows>
-          <Row name={t('weat.fact.health')} value={`${of.health} / ${health.value}`} facts={[...(health.parts.length ? [[t('weat.fact.base'), `${HEALTH_MAX}`] as const] : []), ...health.parts.map(([name, by]) => [textOf([name]), `+${by}`] as const), ...healthFacts(of.effects)]} />
-          {stamina && <Row name={t('weat.fact.stamina')} value={<StaminaText left={stamina.left} most={stamina.most} />} facts={[[t('weat.fact.walking'), perSecond(-WALK_COST * step.value)], [t('weat.fact.sprinting'), perSecond(-RUN_COST * step.value)], ...shares(step.parts)]} />}
-          <Row name={t('weat.fact.load')} value={<Load own={of} />} facts={[[t('weat.fact.base'), `${LIGHT_KG} kg`], ...load.parts.map(([name, kg]) => [textOf([name]), `+${kg} kg`] as const)]} />
+          <Row name={t('weat.fact.health')} value={<HealthText of={of} />} facts={[...(health.parts.length ? [[t('weat.fact.base'), `${HEALTH_MAX}`] as const] : []), ...causesOf(health.parts, (by) => signed(by, `${Math.abs(by)}`)), ...(own ? [] : healthFacts(of.effects))]} />
+          {stamina && <Row name={t('weat.fact.stamina')} value={<StaminaText left={stamina.left} most={stamina.most} />} facts={[[t('weat.fact.walking'), perSecond(-WALK_COST * step.value)], [t('weat.fact.sprinting'), perSecond(-RUN_COST * step.value)], ...causesOf(step.parts, (by) => `${t('weat.fact.staminaCost')} ${signed(by, shareText(by))}`, true)]} />}
+          <Row name={t('weat.fact.load')} value={<Load own={of} />} facts={[[t('weat.fact.base'), `${LIGHT_KG} kg`], ...causesOf(load.parts, (kg) => `+${kg} kg`)]} />
+          <Row name={t('weat.fact.guard')} value={percentText(kept.value)} facts={shares(kept.parts)} />
+          <Row name={t('weat.fact.cover')} value={percentText(covered.value)} facts={shares(covered.parts)} />
+          {resting && <Row name={t('weat.fact.rest')} value={percentText(resting.value)} tone={toneOf(resting.value)} facts={[[t('weat.fact.still'), perSecond(REST_GAIN * resting.value)], ...shares(resting.parts)]} />}
+          {mending && <Row name={t('weat.fact.healing')} value={perSecond(mending.value)} tone={toneOf(mending.value, 0)} causes={causesOf(mending.parts, perSecond)} />}
           <Row
             name={t('weat.fact.pace')}
             value={percentText(speed.value)}
             tone={speed.value > SLOW && speed.value < 1 ? '' : toneOf(speed.value)}
-            facts={[[t('weat.fact.walking'), `${(WALK_V * speed.value).toFixed(1)} m/s`], isLame(of.effects) ? [t('weat.fact.sprinting'), '0 m/s', 'text-destructive'] : [t('weat.fact.sprinting'), `${(WALK_V * RUN_K * speed.value).toFixed(1)} m/s`], ...shares(speed.parts)]}
+            facts={[[t('weat.fact.walking'), `${(WALK_V * speed.value).toFixed(1)} m/s`], stops.length ? [t('weat.fact.sprinting'), '0 m/s', WORSE] : [t('weat.fact.sprinting'), `${(WALK_V * RUN_K * speed.value).toFixed(1)} m/s`]]}
+            causes={[...shares(speed.parts), ...stops.map((name): FactRow => [textOf([name]), `${t('weat.fact.sprinting')} 0%`, WORSE])]}
           />
-          <Row name={t('weat.fact.guard')} value={percentText(kept.value)} facts={shares(kept.parts)} />
-          <Row name={t('weat.fact.cover')} value={percentText(covered.value)} facts={shares(covered.parts)} />
-          {resting && <Row name={t('weat.fact.rest')} value={percentText(resting.value)} tone={toneOf(resting.value)} facts={[[t('weat.fact.still'), perSecond(REST_GAIN * resting.value)], ...shares(resting.parts)]} />}
         </Rows>
         <InHand of={of} isTired={!!stamina?.isTired} pictureOf={pictureOf} />
       </div>
@@ -227,15 +232,15 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
           <Row name={t('weat.fact.fireRate')} value={rateText(gun.everyS)} />
           <Row name={t('weat.fact.range')} value={`${gun.range} m`} />
           <Row name={t('weat.fact.rangeMost')} value={`${mostOf(gun)} m`} />
-          <Row name={t('weat.fact.spread')} value={`${+spread.toFixed(2)}°`} facts={[[t('weat.fact.walking'), `${+(spread * STRAY_WALK).toFixed(2)}°`], [t('weat.fact.sprinting'), `${+(spread * STRAY_RUN).toFixed(2)}°`], [t('weat.fact.airMiss'), `+${+(gun.airMiss * 100).toFixed(1)}%`], ...shares(wide.parts)]} />
-          <Row name={t('weat.fact.reloadTime')} value={t('weat.unit.seconds', { n: +(gun.reloadS * slow.value).toFixed(1) })} facts={shares(slow.parts)} />
+          <Row name={t('weat.fact.spread')} value={`${+spread.toFixed(2)}°`} facts={[[t('weat.fact.walking'), `${+(spread * STRAY_WALK).toFixed(2)}°`], [t('weat.fact.sprinting'), `${+(spread * STRAY_RUN).toFixed(2)}°`], [t('weat.fact.airMiss'), `+${+(gun.airMiss * 100).toFixed(1)}%`], ...shares(wide.parts, true)]} />
+          <Row name={t('weat.fact.reloadTime')} value={t('weat.unit.seconds', { n: +(gun.reloadS * slow.value).toFixed(1) })} facts={shares(slow.parts, true)} />
         </Rows>
       ) : (
         <Rows>
           <Row name={t('weat.fact.damage')} value={damage(weapon.damage * hard.value)} tone={toneOf(hard.value)} facts={[[t('weat.fact.leapStrike'), damage(weapon.damage * hard.value * (1 + weapon.leap))], ...shares(hard.parts)]} />
           <Row name={t('weat.fact.attackSpeed')} value={rateText(weapon.everyS / often.value)} tone={toneOf(often.value)} facts={shares(often.parts)} />
           <Row name={t('weat.fact.reach')} value={`${weapon.reach} m`} />
-          <Row name={t('weat.fact.staminaCost')} value={`${+(swingCost(weapon) * eased.value).toFixed(2)}`} tone={toneOf(2 - eased.value)} facts={shares(eased.parts)} />
+          <Row name={t('weat.fact.staminaCost')} value={`${+(swingCost(weapon) * eased.value).toFixed(2)}`} tone={toneOf(2 - eased.value)} facts={shares(eased.parts, true)} />
         </Rows>
       )}
       {isArmed && <AffixList affixes={pack[hand]!.affixes} stack={pack[hand]!} className="grid-cols-1!" />}
@@ -245,14 +250,30 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
 
 const Rows = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-x-6 max-sm:gap-x-4">{children}</div>
 
-/** One number: its name and what it is now; what it is made of is in its tip. */
-function Row({ name, value, tone, facts = [] }: { name: string; value: ReactNode; tone?: string; facts?: readonly FactRow[] }) {
-  return (
-    <Tip content={facts.length ? <Details name={name} facts={facts} /> : undefined}>
+/** One number: its name and what it is now; what it is made of is in its tip (under it, off the attributes over them all), or, as `causes`, under it for all to see. */
+function Row({ name, value, tone, facts = [], causes }: { name: string; value: ReactNode; tone?: string; facts?: readonly FactRow[]; causes?: readonly FactRow[] }) {
+  const row = (
+    <Tip side="bottom" content={facts.length ? <Details name={name} facts={facts} /> : undefined}>
       <div className={cn('flex h-8 items-center justify-between gap-2 whitespace-nowrap landscape-phone:h-7', BODY)}>
         <span className={NOTE}>{name}</span>
         <span className={cn('font-medium tabular-nums', tone)}>{value}</span>
       </div>
     </Tip>
+  )
+  if (!causes) return row
+  return (
+    <div role="group" aria-label={name} className="flex min-w-0 flex-col">
+      {row}
+      {causes.length > 0 && (
+        <dl className={cn('flex flex-col gap-1 ps-3 pb-1.5', NOTE)}>
+          {causes.map(([what, by, className]) => (
+            <div key={`${what} ${by}`} className="flex items-baseline justify-between gap-2">
+              <dt className={WHOLE}>{what}</dt>
+              <dd className={cn('shrink-0 whitespace-nowrap', className)}>{by}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
   )
 }
