@@ -17,7 +17,7 @@ beforeAll(async () => {
 const [X, Z] = [47.5, 47.5]
 /** One with that in hand on the village's square, and another before them. Of 0.5 alone: every blow is as hard as any. */
 function make(holds: GearKind, dz = 1.1) {
-  const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => 0, undefined, { isBuildable: false, hasZombies: false })
+  const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => 0, undefined, { isBuildable: false, hasRobots: false })
   const put = (id: string, z: number) => Object.assign(w.join(id, id), { x: X, z, y: w.grid.floorUnder(X, z, HEIGHT), sparedUntil: 0 })
   const [p, foe] = [put('a', Z), put('b', Z + dz)]
   p.pack[0] = newStack(holds, 0)
@@ -37,9 +37,10 @@ function struck(holds: GearKind, ups: number[], dz?: number) {
   w.drain()
   const was = p.stamina.left
   w.hear('a', { t: 'swing', facing: 0 })
-  const spent = was - p.stamina.left
+  // (Told at once: with the world's next step no one has more health than there can be.)
+  const [spent, harm] = [was - p.stamina.left, 1000 - foe.health]
   w.tick(0.01)
-  return { w, p, at, harm: 1000 - foe.health, spent, news: w.drain().all.news as News[] }
+  return { w, p, at, harm, spent, news: w.drain().all.news as News[] }
 }
 
 describe('a blow struck coming down from a jump', () => {

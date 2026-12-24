@@ -1,20 +1,20 @@
-// A gun tried on the lane: in the hands of one who stands at its beginning, against a board or zombies of a kind, so far
+// A gun tried on the lane: in the hands of one who stands at its beginning, against a board or robots of a kind, so far
 // off; and what its shots have done.
 
 import { gunAt, newStack } from '../gear'
 import type { GunEdits } from '../gunEdits'
 import type { GunKind } from '../guns'
-import type { Zombie } from '../horde'
+import type { Robot } from '../horde'
 import { cellOf } from '../kinds'
 import type { News } from '../net'
 import { MUZZLE_H } from '../shot'
-import type { ZombieKind } from '../zombies'
+import type { RobotKind } from '../robots'
 import { GROUND_Y, LANE } from './ground'
 import { heldStack, type Scope } from './held'
 import { ALONG, LocalWorld } from './local'
 
 /** `many`: one behind another. `isComing`: they come for whoever fires; else they stand. */
-export type Trial = { gun: GunKind; scope: Scope; target: 'board' | ZombieKind; far: number; many: number; isComing: boolean }
+export type Trial = { gun: GunKind; scope: Scope; target: 'board' | RobotKind; far: number; many: number; isComing: boolean }
 /** Where a shot went through the plane of the board: to the right of its middle, as who fires sees it, and over the ground (m). */
 export type Hole = readonly [across: number, high: number]
 export type Tally = { fired: number; hit: number; damage: number; killed: number; /** Rounds, and seconds from the first of them, for the last kill. */ last: { rounds: number; s: number } | null; holes: readonly Hole[] }
@@ -33,7 +33,7 @@ const ROUNDS_N = 90
 
 const NOT_BEGUN = { rounds: 0, from: 0 }
 
-type Place = { x: number; zombie: Zombie | null; againAt: number }
+type Place = { x: number; robot: Robot | null; againAt: number }
 
 export class GunTrial {
   readonly local: LocalWorld
@@ -71,7 +71,7 @@ export class GunTrial {
     this.boardX = trial.target === 'board' ? front : null
     if (this.boardX !== null) board(this.boardX, BOARD_CELL)
     world.horde.clearIf(() => true)
-    this.places = trial.target === 'board' ? [] : Array.from({ length: trial.many }, (_, i) => ({ x: front + i * APART, zombie: null, againAt: 0 }))
+    this.places = trial.target === 'board' ? [] : Array.from({ length: trial.many }, (_, i) => ({ x: front + i * APART, robot: null, againAt: 0 }))
     this.clear()
   }
   /** The guns' numbers from now on. */
@@ -86,7 +86,7 @@ export class GunTrial {
   again() {
     this.local.home()
     this.local.world.horde.clearIf(() => true)
-    for (const p of this.places) Object.assign(p, { zombie: null, againAt: 0 })
+    for (const p of this.places) Object.assign(p, { robot: null, againAt: 0 })
     this.clear()
   }
   private clear() {
@@ -105,13 +105,13 @@ export class GunTrial {
     me.xp = 0
     me.pack[1] = newStack(g.ammo, 0, Math.max(ROUNDS_N, g.holds))
     for (const p of this.places) {
-      if (p.zombie && !world.horde.all.has(p.zombie.id)) Object.assign(p, { zombie: null, againAt: world.time + AGAIN_S })
-      if (!p.zombie) {
+      if (p.robot && !world.horde.all.has(p.robot.id)) Object.assign(p, { robot: null, againAt: world.time + AGAIN_S })
+      if (!p.robot) {
         if (world.time < p.againAt || trial.target === 'board') continue
-        p.zombie = world.horde.add(trial.target, p.x, GROUND_Y, LANE.z)
-        Object.assign(p.zombie, { facing: -ALONG, isMoved: true })
+        p.robot = world.horde.add(trial.target, p.x, GROUND_Y, LANE.z)
+        Object.assign(p.robot, { facing: -ALONG, isMoved: true })
       }
-      const z = p.zombie
+      const z = p.robot
       if (trial.isComing) {
         z.prey = me.id
         z.knownAt = Infinity
@@ -133,10 +133,10 @@ export class GunTrial {
     let t = this.tally
     for (const n of news) {
       // (What a shot has struck, and killed, is told before the shot itself.)
-      if (n.t === 'zombieHurt' && n.by === me.id && n.is !== 'bleeding') {
+      if (n.t === 'robotHurt' && n.by === me.id && n.is !== 'bleeding') {
         this.done.struck++
         t = { ...t, damage: t.damage + n.damage }
-      } else if (n.t === 'zombieDied' && n.by === me.id) {
+      } else if (n.t === 'robotDied' && n.by === me.id) {
         this.done.killed++
         this.standing--
       } else if (n.t === 'shoots' && n.id === me.id) {
@@ -150,7 +150,7 @@ export class GunTrial {
         if (killed) this.toward = NOT_BEGUN
       }
     }
-    this.standing = this.places.filter((p) => p.zombie && world.horde.all.has(p.zombie.id)).length
+    this.standing = this.places.filter((p) => p.robot && world.horde.all.has(p.robot.id)).length
     if (t !== this.tally) this.onTally((this.tally = t))
   }
 }

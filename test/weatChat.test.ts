@@ -1,6 +1,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, NEAR_R, Pace } from '@/weat/chat'
+import { CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, Pace } from '@/weat/chat'
+import { NEAR_R } from '@/weat/alliance'
 import { type Here, type Kept, World } from '@/weat/game'
 import { newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
@@ -15,7 +16,7 @@ beforeAll(async () => {
   sandbox = await Sandbox.make(variant)
 })
 const NOON = Date.UTC(2026, 11, 21, 20)
-const make = (kept?: Kept, now = () => NOON) => new World(sandbox, VILLAGE, kept, () => 0.5, now, undefined, { isBuildable: false, hasZombies: false })
+const make = (kept?: Kept, now = () => NOON) => new World(sandbox, VILLAGE, kept, () => 0.5, now, undefined, { isBuildable: false, hasRobots: false })
 const [X, Z] = [47.5, 47.5]
 /** What each has been told since the last time. */
 const told = (w: World) => {

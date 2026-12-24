@@ -212,9 +212,14 @@ export class Fires {
     }
   }
 
-  /** How well the loudest of them is heard at a place, 0 (none in earshot) to 1. (A great one is no louder than one can be.) */
+  /** The one heard best at a place, where it is and how well, to 1; null: none in earshot. (A great one is no louder than one can be.) */
   nearTo(p: { x: number; y: number; z: number }) {
-    return Math.max(0, ...this.near.map(({ of: f }) => Math.min(1, f.flame * f.size) * (1 - Math.hypot(f.x - p.x, f.y - p.y, f.z - p.z) / HEARD_R)))
+    let best: { k: number; at: { x: number; y: number; z: number } } | null = null
+    for (const { of: f } of this.near) {
+      const k = Math.min(1, f.flame * f.size) * (1 - Math.hypot(f.x - p.x, f.y - p.y, f.z - p.z) / HEARD_R)
+      if (k > (best?.k ?? 0)) best = { k, at: f }
+    }
+    return best
   }
 
   /** `day`: from 0, night, to 1; `leftAt`: how much of what is at a place is seen (veil.ts). */

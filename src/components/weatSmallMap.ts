@@ -2,7 +2,7 @@ import { paintSign } from '@/components/mapMarks'
 import { SQUARE_PX } from '@/shared/squares'
 import { rimSquares, RIM_T } from '@/weat/compass'
 import type { LandmarkKind } from '@/weat/landmarks'
-import { arrowSquares, HOME, PIN, PLATE_T, SIGNS, SKULL, ZOMBIE } from '@/weat/mapSigns'
+import { arrowSquares, HOME, PIN, PLATE_T, SIGNS, SKULL, ROBOT } from '@/weat/mapSigns'
 import { inkOf, LINE, paintSquares } from '@/weat/pixels'
 
 // Weat's small map, round and in squares as the world's own pictures are: what lies on it, its rim, and the places on that
@@ -94,8 +94,8 @@ export class SmallMap {
     paintSign(g, kind, left, top)
     g.restore()
   }
-  zombies(all: readonly At[]) {
-    for (const at of all) this.put(ZOMBIE, at)
+  robots(all: readonly At[]) {
+    for (const at of all) this.put(ROBOT, at)
   }
   skull(at: At) {
     this.put(SKULL, this.inSight(at, (SKULL.length * SQUARE_PX) / 2))

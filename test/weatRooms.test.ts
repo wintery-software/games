@@ -27,7 +27,7 @@ const [X, Z] = [47.5, 47.5]
 const HOME = PLACES.find((p) => planOf(p.id).isPrivate)!.id
 /** A world with one door, on the village's square, out to the south. */
 function make(kept?: Kept, place = HOME) {
-  const w = new World(sandbox, VILLAGE, kept, seeded(), () => 0, undefined, { isBuildable: false, hasZombies: true })
+  const w = new World(sandbox, VILLAGE, kept, seeded(), () => 0, undefined, { isBuildable: false, hasRobots: true })
   const door: Door = { place, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull' }
   w.indoors.doors = [door]
   return w
@@ -268,7 +268,7 @@ describe('in and out', () => {
     expect(a.inside!.slot).not.toBe(b.inside!.slot)
     a.health = 40
     a.effects = { infection: null }
-    w.horde.add('walker' as never, a.x, a.y, a.z - 1)
+    w.horde.add('humanoid' as never, a.x, a.y, a.z - 1)
     const was = a.health
     for (let i = 0; i < 100; i++) w.tick(0.1)
     expect(a.health).toBeGreaterThan(was)

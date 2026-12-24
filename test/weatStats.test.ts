@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import type { Worn } from '@/weat/clothes'
 import { newStack, type Pack } from '@/weat/gear'
-import { MOST_MIN } from '@/weat/stamina'
-import { cover, guard, loadMost, loadOf, overload, pace, rest, stepEffort } from '@/weat/stats'
+import { healsIn } from '@/weat/rooms'
+import { HOME } from '@/weat/rooms/home'
+import { MOST_MIN, rested } from '@/weat/stamina'
+import { cover, guard, healing, loadMost, loadOf, overload, pace, rest, runStops, stepEffort } from '@/weat/stats'
 import { RUN_K, WALK_V } from '@/weat/walk'
-import { zombieOf } from '@/weat/zombies'
+import { robotOf } from '@/weat/robots'
 
 const NOON = Date.UTC(2026, 11, 21, 20)
 const self = (pack: Pack = [], worn: Worn = {}) => ({ pack, worn, effects: {}, health: 100 })
@@ -46,16 +48,17 @@ describe('what a survivor comes to', () => {
     expect(pace({ ...hurt, effects: { numb: 9 } }).value).toBe(pace(one).value)
     expect(pace({ ...self(), health: 1 }, 0).value).toBeGreaterThan(0.65)
     // Worn all the way, but well and with a full load, one still outruns them all.
-    expect(pace(one, MOST_MIN).value * WALK_V * RUN_K).toBeGreaterThan(zombieOf('runner').v)
+    expect(pace(one, MOST_MIN).value * WALK_V * RUN_K).toBeGreaterThan(robotOf('hound').v)
     // (More health than there is of oneself is a share of that.)
     expect(pace({ ...self(), points: { physique: 10 }, health: 130 }).value).toBe(1)
   })
-  test('a step takes the more the more is carried, as much as ever under a usual load', () => {
+  test('a step takes the more the more is carried, and with nothing carried no more or less', () => {
     const at = (kg: number) => stepEffort({ ...self(), kg }).value
-    expect(at(0)).toBeCloseTo(70 / 75)
-    expect(at(5)).toBe(1)
-    expect(at(20)).toBeCloseTo(1.2)
-    expect(stepEffort({ ...self(), kg: 20, effects: { tireless: 9 }, powers: { tireless: 0.3 } }).value).toBeCloseTo(1.2 * 0.7)
+    expect(at(0)).toBe(1)
+    expect(at(5)).toBeCloseTo(75 / 70)
+    expect(at(20)).toBeCloseTo(90 / 70)
+    expect(stepEffort({ ...self(), kg: 7 }).parts).toEqual([['weat.fact.load', expect.closeTo(0.1)]])
+    expect(stepEffort({ ...self(), kg: 20, effects: { tireless: 9 }, powers: { tireless: 0.3 } }).value).toBeCloseTo((90 / 70) * 0.7)
   })
   test('stamina comes back more slowly to who is hurt', () => {
     const one = rest({ health: 25, effects: {} })
@@ -73,5 +76,30 @@ describe('what a survivor comes to', () => {
     const one = rest({ health: 100, effects: { infection: null, energized: 30, fed: 10 } }, 3)
     expect(one.value).toBeCloseTo(3)
     expect(one.parts).toEqual([['weat.effect.infection', -0.5], ['weat.effect.energized', 1], ['weat.fact.indoors', 2]])
+  })
+  test('all that slows or speeds one is told, and comes to the pace: the gains and what is worn added up, the rest one after another', () => {
+    const one = { ...self([], { feet: 'sneakers', body: 'leatherJacket' }), kg: 51.7, health: 40, points: { agility: 4 }, effects: { wire: null } }
+    const { value, parts } = pace(one, 30, [['weat.fact.crate', -0.2]])
+    const added = parts.filter(([name]) => /gear|attribute/.test(name))
+    const rest = parts.filter((p) => !added.includes(p))
+    expect(rest.map(([name]) => name)).toEqual(['weat.fact.load', 'weat.fact.health', 'weat.fact.stamina', 'weat.effect.wire', 'weat.fact.crate'])
+    expect(value).toBeCloseTo(rest.reduce((v, [, by]) => v * (1 + by), 1 + added.reduce((v, [, by]) => v + by, 0)))
+  })
+  test('health comes back by the room and what one is under, and is told as the sum of it', () => {
+    const one = self()
+    expect(healing(one)).toEqual({ value: 0, parts: [] })
+    const home = HOME
+    expect(healsIn(home, 'sit')).toBe(2 * healsIn(home))
+    const hurt = healing({ ...one, effects: { bleeding: 20, fed: 60, infection: null } }, healsIn(home))
+    expect(hurt.parts).toEqual([['weat.fact.indoors', home.heals], ['weat.effect.bleeding', -0.6], ['weat.effect.infection', -0.2], ['weat.effect.fed', 0.2]])
+    expect(hurt.value).toBeCloseTo(home.heals! - 0.6)
+    // (No lower than its least; and wire bites through what is worn.)
+    expect(healing({ ...one, health: 25, effects: { infection: null } }).parts).toEqual([])
+    expect(healing({ ...self([], { vest: 'stabVest' }), effects: { wire: null } }).value).toBeCloseTo(-6 * 0.84)
+  })
+  test('what keeps one from running is named', () => {
+    expect(runStops({}, rested())).toEqual([])
+    expect(runStops({ fracture: 60, wire: null }, { ...rested(), isTired: true })).toEqual(['weat.effect.fracture', 'weat.effect.wire', 'weat.fact.tired'])
+    expect(runStops({ fracture: 60, numb: 10 })).toEqual([])
   })
 })

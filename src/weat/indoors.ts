@@ -1,8 +1,10 @@
-// Who is in which room behind the map's doors (rooms.ts), on the server: in and out, the zombies in them, and what is
+// Who is in which room behind the map's doors (rooms.ts), on the server: in and out, the robots in them, and what is
 // kept of each room. Part of the world (game.ts), which asks it.
 
 import type { Key, SaidArgs } from '../i18n/keys'
+import type { GoalId } from './alliance'
 import { doorAt, doorsOf, outOf, type Door } from './doors'
+import { giverOf } from './errands'
 import type { Here } from './game'
 import { CHUNK, cornerOf, isAmongRooms, SQUARES, type Grid } from './grid'
 import type { From, Horde } from './horde'
@@ -10,6 +12,7 @@ import { isOpenAt } from './hours'
 import type { Land } from './land'
 import type { Mood } from './mutter'
 import type { FromWorld, Inside, News } from './net'
+import type { CoinsBy } from './notes'
 import { comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { isInArea } from './places'
 import { ROOM_ACTS } from './roomActs'
@@ -19,7 +22,7 @@ import { PLACES, placeOfId, planOf } from './rooms/all'
 import type { Rest } from './spots'
 import { talkSaid } from './talk'
 import { trunkNear, trunksPlace } from './trunks'
-import { pick, type ZombieKind } from './zombies'
+import { pick, type RobotKind } from './robots'
 import { zoneAt, type ZoneId } from './zones'
 
 export type InRoom = RoomAt & { /** Where they stand once out of it again. */ out: { x: number; y: number; z: number; facing: number }; /** The door they came in by (one of `doors`): they go out by it again. */ door?: number }
@@ -34,7 +37,7 @@ const SERVED: ReadonlySet<string> = new Set(['shop', 'treat', 'surgery'])
 
 /** The page may be so far from where the server has it (m). */
 const SLACK = 1
-/** Come in or out by the door, one is let be by the zombies for so long (s). */
+/** Come in or out by the door, one is let be by the robots for so long (s). */
 const COME_SPARED_S = 3
 /** Down from a home one rides the lift (ride.ts), until the page says they are out of it, or for so long at the most (s). */
 const RIDE_MOST_S = 12
@@ -45,7 +48,7 @@ const EARLY_S = 0.35
 /** Nothing harms them as they go through: so many times one after another, each to be had again after so long (s). (Through a door over and over, one is safe no more.) */
 export const GUARDS_MOST = 2
 export const GUARD_AGAIN_S = 8
-/** A room has all its zombies again so long after it last had (s), once no one is in it; and none is so near its door (cells). */
+/** A room has all its robots again so long after it last had (s), once no one is in it; and none is so near its door (cells). */
 const HAUNT_AGAIN_S = 1200
 const HAUNT_FAR = 5
 
@@ -67,7 +70,10 @@ type Host = {
   say: (p: Here, msg: FromWorld) => void
   packNew: (p: Here) => void
   ownNew: (p: Here) => void
-  earn: (p: Here, coins: number) => void
+  earn: (p: Here, coins: number, by: CoinsBy) => void
+  spent: (p: Here, coins: number, by: CoinsBy) => void
+  contribute: (p: Here, goal: GoalId, points: number) => void
+  dailyMost: () => number
   mark: (p: Here, at: { x: number; z: number } | null) => void
   tellStamina: (p: Here) => void
   strain: (p: Here, n: number) => void
@@ -88,8 +94,8 @@ export class Indoors {
   readonly states = new Map<string, Record<string, unknown>>()
   /** The places of the rooms that are one player's. */
   private slots = new Map<number, { place: string; id: string }>()
-  /** The zombies of the rooms no one is in, as they were left; and when each room last had all of its own. */
-  private asleep = new Map<string, ({ kind: ZombieKind; x: number; z: number } & From)[]>()
+  /** The robots of the rooms no one is in, as they were left; and when each room last had all of its own. */
+  private asleep = new Map<string, ({ kind: RobotKind; x: number; z: number } & From)[]>()
   private hauntedAt = new Map<string, number>()
 
   constructor(
@@ -247,8 +253,8 @@ export class Indoors {
     this.host.left(slot)
     this.slots.delete(slot)
     const { x, z } = originOf(slot)
-    const zombies = this.host.horde().clearIf((q) => isAmongRooms(q.x, q.z) && slotAt(q.x, q.z) === slot)
-    this.asleep.set(place, zombies.map((q) => ({ kind: q.kind, level: q.level, zone: q.zone, x: q.x - x, z: q.z - z })))
+    const robots = this.host.horde().clearIf((q) => isAmongRooms(q.x, q.z) && slotAt(q.x, q.z) === slot)
+    this.asleep.set(place, robots.map((q) => ({ kind: q.kind, level: q.level, zone: q.zone, x: q.x - x, z: q.z - z })))
     // (What was laid down in a room of one's own is not for the next to have it.)
     if (planOf(place).isPrivate) for (const d of this.host.drops.values()) if (isAmongRooms(d.x, d.z) && slotAt(d.x, d.z) === slot) d.laidAt = 0
     this.host.grid().free((c) => c >= SQUARES && slotAt(cornerOf(c)[0], cornerOf(c)[1]) === slot)
@@ -314,7 +320,10 @@ export class Indoors {
       fixture,
       packNew: () => (settled(), host.packNew(p)),
       ownNew: () => (settled(), host.ownNew(p)),
-      earn: (coins) => host.earn(p, coins),
+      earn: (coins, by) => host.earn(p, coins, by),
+      spent: (coins, by) => host.spent(p, coins, by),
+      contribute: (goal, points) => host.contribute(p, goal, points),
+      dailyMost: host.dailyMost(),
       mark: (at) => host.mark(p, at),
       tellStamina: () => host.tellStamina(p),
       strain: (n) => host.strain(p, n),
@@ -330,7 +339,7 @@ export class Indoors {
   /** Whoever is there says something to them, if anyone is: heard by all in the room. `isTold`: it is there to be read, too. */
   private talks(p: Here, fixture: Fixture, place: Pick<Place, 'id'>, mood: Mood, isTold = false) {
     if (!fixture.giver || !p.inside) return
-    const said = isTold && mood !== 'refuses' ? talkSaid(place.id, p.id, { ...p, errand: p.errand ?? null, job: p.job ?? null }, this.host.now()) : undefined
+    const said = isTold && mood !== 'refuses' ? talkSaid(giverOf(place.id, fixture), p.id, { ...p, errand: p.errand ?? null, job: p.job ?? null }, this.host.now(), this.host.dailyMost()) : undefined
     this.host.tell({ t: 'talks', slot: p.inside.slot, fixture: fixture.id, to: p.id, mood: mood === 'greets' && said === 'weat.talk.asks' ? 'asks' : mood, said })
   }
 }

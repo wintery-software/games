@@ -7,6 +7,7 @@
   python scripts/weat-map.py block <folder>   the same, only what is drawn finely (weat_town.py, weat_block.py) made anew
   python scripts/weat-map.py calibrate <folder> what the map has wrong there: scripts/weat-calibrated.json (weat_calibrate.py)
   python scripts/weat-map.py places <folder…> what each place is called, for the maps: src/weat/places.json
+  python scripts/weat-map.py fences <folder…> where its fences and walls go, as lines: src/weat/fences.json (weat-fences.mjs)
 
 The land is several such squares side by side: WEAT_PART says which (weat_part.py), each with a folder of its own.
 
@@ -1315,7 +1316,21 @@ def places(*folders):
         f.write('{\n  "streets": [\n' + ',\n'.join(row(*l) for l in lines) + '\n  ],\n  "areas": [\n' + ',\n'.join(row(n, g) for _, n, g in areas) + '\n  ]\n}\n')
 
 
+def fences(*folders):
+    """Where its fences and walls go, as they are mapped, and as far as the land has them (scripts/weat-fences.mjs)."""
+    import subprocess
+    from shapely.geometry import MultiLineString
+    from shapely.ops import linemerge
+    land = whole_land()
+    ways, _, nodes = read_map(*folders, as_mapped=True)
+    lines = {}
+    for what, kinds in (('fence', ('fence',)), ('wall', ('wall', 'retaining_wall'))):
+        whole = linemerge(MultiLineString([list(g.coords) for t, g, _ in ways if t.get('barrier') in kinds and g.intersects(land)]))
+        lines[what] = [[[round(v, 2) for v in p] for p in g.simplify(0.12).coords] for g in getattr(whole, 'geoms', [whole])]
+    lines['gates'] = [[round(p[0], 2), round(p[1], 2)] for t, p in nodes if t.get('barrier') in ('gate', 'swing_gate', 'lift_gate', 'entrance')]
+    subprocess.run(['node', os.path.join(ROOT, 'scripts/weat-fences.mjs')], input=json.dumps(lines), text=True, check=True)
+
 if __name__ == '__main__':
-    DO = {'fetch': fetch, 'calibrate': calibrate, 'make': make, 'block': block, 'places': places}
+    DO = {'fetch': fetch, 'calibrate': calibrate, 'make': make, 'block': block, 'places': places, 'fences': fences}
     if len(sys.argv) < 3 or sys.argv[1] not in DO: sys.exit(__doc__)
     DO[sys.argv[1]](*sys.argv[2:])

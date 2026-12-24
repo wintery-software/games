@@ -139,21 +139,21 @@ describe('searching', () => {
     const rnd = seeded(4)
     const guns = (kind: BoxKind) => Array.from({ length: 6000 }, () => lootOf(kind, NOW, rnd)).flat().filter((s) => (gearOf(s.kind) as { isOld?: boolean }).isOld)
     const found = guns('carTrunk')
-    expect(new Set(found.map((s) => s.kind)).size).toBe(5)
+    expect(new Set(found.map((s) => s.kind))).toEqual(new Set(['garand']))
     for (const s of found) expect(s.left! / newStack(s.kind, NOW, 1, s.q).left!, s.kind).toBeLessThan(0.66)
-    // (A rare find: hardly one in twenty cars has one.)
-    expect(found.length / 6000).toBeLessThan(1 / 20)
+    // (A rare find.)
+    expect(found.length / 6000).toBeLessThan(1 / 50)
     for (const kind of ['till', 'shelf', 'desk'] as const) expect(guns(kind)).toEqual([])
   })
 })
 
 describe('the aid station', () => {
   test('it ends what nothing else does, for coins', () => {
-    const p = { effects: { virus: null, bleeding: 12, fed: 30 } as Effects, health: 60, coins: billsOf({ effects: { virus: null }, health: HEALTH_MAX })[0].coins + 10 }
-    expect(Object.values(GEAR).some((g) => 'cures' in g && (g.cures as readonly string[])?.includes('virus'))).toBe(false)
-    expect(effectOf('virus').isLasting).toBe(true)
-    expect(billsOf(p).map((b) => b.what)).toEqual(['virus', 'bleeding', 'wounds'])
-    expect(treat(p, 'virus')).toBe(true)
+    const p = { effects: { nerveDamage: null, bleeding: 12, fed: 30 } as Effects, health: 60, coins: billsOf({ effects: { nerveDamage: null }, health: HEALTH_MAX })[0].coins + 10 }
+    expect(Object.values(GEAR).some((g) => 'cures' in g && (g.cures as readonly string[])?.includes('nerveDamage'))).toBe(false)
+    expect(effectOf('nerveDamage').isLasting).toBe(true)
+    expect(billsOf(p).map((b) => b.what)).toEqual(['nerveDamage', 'bleeding', 'wounds'])
+    expect(treat(p, 'nerveDamage')).toBe(true)
     expect(p.effects).toEqual({ bleeding: 12, fed: 30 })
     expect(p.coins).toBe(10)
     expect(treat(p, 'wounds')).toBe(false)

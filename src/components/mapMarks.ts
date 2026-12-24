@@ -2,11 +2,11 @@ import { colourOf } from '@/components/colours'
 import { colorOf } from '@/components/mapIcons'
 import { SQUARE_PX } from '@/shared/squares'
 import type { LandmarkKind } from '@/weat/landmarks'
-import { arrowSquares, HOME, PIN, PLATE_T, SIGNS, SKULL, ZOMBIE } from '@/weat/mapSigns'
+import { arrowSquares, HOME, PIN, PLATE_T, SIGNS, SKULL, ROBOT } from '@/weat/mapSigns'
 import { inkOf, LINE, paintSquares } from '@/weat/pixels'
 import { ZONE_IDS, zoneOf } from '@/weat/zones'
 
-// What Weat's maps draw alike, of the land and of a room: the player, the zombies, and a place's sign on its plate, in
+// What Weat's maps draw alike, of the land and of a room: the player, the robots, and a place's sign on its plate, in
 // squares (weat/mapSigns.ts).
 
 type At = readonly [x: number, y: number]
@@ -60,8 +60,8 @@ export function drawZones(g: CanvasRenderingContext2D, at: (x: number, z: number
   g.restore()
 }
 
-/** The zombies, red; where the player last fell; the place they have marked, the pin's point on it; and the player, facing as they do: `heading`, from up. */
-export const drawZombies = (g: CanvasRenderingContext2D, ratio: number, all: readonly At[]) => all.forEach((at) => drawPicture(g, ratio, ZOMBIE, at))
+/** The robots, red; where the player last fell; the place they have marked, the pin's point on it; and the player, facing as they do: `heading`, from up. */
+export const drawRobots = (g: CanvasRenderingContext2D, ratio: number, all: readonly At[]) => all.forEach((at) => drawPicture(g, ratio, ROBOT, at))
 export const drawSkull = (g: CanvasRenderingContext2D, ratio: number, at: At) => drawPicture(g, ratio, SKULL, at)
 export const drawPin = (g: CanvasRenderingContext2D, ratio: number, at: At) => drawPicture(g, ratio, PIN, at, true)
 export const drawPlayer = (g: CanvasRenderingContext2D, ratio: number, at: At, heading: number) => drawPicture(g, ratio, arrowSquares(heading), at)

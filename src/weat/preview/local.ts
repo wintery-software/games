@@ -29,7 +29,7 @@ export class LocalWorld {
   heard: ((news: readonly News[]) => void) | null = null
 
   constructor(rnd: () => number = Math.random) {
-    this.world = new World(NO_CODE, GROUND, undefined, rnd, () => NOON + Date.now() - this.from, undefined, { isBuildable: true, hasZombies: 'placed', hasCars: false })
+    this.world = new World(NO_CODE, GROUND, undefined, rnd, () => NOON + Date.now() - this.from, undefined, { isBuildable: true, hasRobots: 'placed', hasCars: false })
     const at = { x: LANE.x, y: GROUND_Y, z: LANE.z, facing: ALONG }
     const pack: Pack = Array<null>(PACK_SLOTS).fill(null)
     this.me = this.world.join(ID, '', { ...at, id: ID, name: '', gender: 'female', isMoving: false, health: 100, bag: {}, bombs: 0, life: { s: 0, dug: 0, put: 0, felled: 0, slain: 0, coins: 0 }, pack, land: GROUND.id })

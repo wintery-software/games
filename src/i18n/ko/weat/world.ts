@@ -5,7 +5,7 @@ export default {
     scout: '{place} 정찰',
     carry: '{place} 배달',
     back: '{place} 복귀',
-    zombies: '좀비 ×{n}',
+    robots: '로봇 ×{n}',
     take: '수락',
     handIn: '제출',
     quit: '포기',

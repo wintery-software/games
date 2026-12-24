@@ -2,8 +2,8 @@
 // it. Where a shot goes into it is found here, on the car as it is drawn (cars.ts): a tyre, a window and who sits behind
 // it, or its body. The server goes by it (traffic.ts), and the page draws what is told of it.
 
-import { AXLE, sizeOf } from './cars'
-import type { Gender } from './gender'
+import { AXLE, sizeOf, TWO_SEATER } from './cars'
+import type { As } from './look'
 
 /** Much more than anyone has: it takes a gun or an explosive. */
 export const CAR_HEALTH = 800
@@ -11,10 +11,12 @@ export const DRIVER_HEALTH = 100
 export const PANES = ['front', 'back', 'left', 'right'] as const
 /** In fours: the front left, the front right, the back left, the back right. */
 export const TYRES = 4
-/** At the wheel; dead at it; gone from it; or a player is at it. */
-export type Driver = 'in' | 'dead' | 'out' | 'player'
+/** At the wheel; dead at it; gone from it; a player is at it; or no one is, and it drives itself (driverless.ts). */
+export type Driver = 'in' | 'dead' | 'out' | 'player' | 'machine'
+/** Whether it is driven by someone of the city, or by itself. */
+export const isDriven = ({ driver }: { driver: Driver }) => driver === 'in' || driver === 'machine'
 /** `flat`, `glass` and `cracked`: which tyres are, and which windows are broken, or cracked and soon to break, a bit each (as TYRES and PANES go); `burnS`: alight, it blows up in so long (s; 0: it is not); `isWreck`: it has. */
-export type CarHarm = { health: number; flat: number; glass: number; cracked?: number; driver: Driver; burnS: number; isWreck: boolean; /** The player at its wheel, and how they look. */ who?: string; gender?: Gender }
+export type CarHarm = { health: number; flat: number; glass: number; cracked?: number; driver: Driver; burnS: number; isWreck: boolean; /** The player at its wheel, and how they look. */ who?: string } & As
 export const unharmed = (): CarHarm => ({ health: CAR_HEALTH, flat: 0, glass: 0, driver: 'in', burnS: 0, isWreck: false })
 
 /** How a window is. */
@@ -86,6 +88,8 @@ export function strikeOf(look: number, from: Spot, way: Spot, range: number): St
   const down = way.high < 0 ? (hood - from.high) / way.high : Infinity
   if (down < Math.min(cabin?.into ?? Infinity, body.out)) return { far: down, part: 'body' }
   if (!cabin || cabin.into > range || highAt(cabin.into) > h) return null
+  // (That one has no window behind.)
+  if (look === TWO_SEATER && cabin.edge === 'back') return { far: cabin.into, part: 'body' }
   const near = (SEAT.along - from.along) * way.along + (SEAT.across - from.across) * way.across
   const off = Math.abs((SEAT.along - from.along) * way.across - (SEAT.across - from.across) * way.along)
   return { far: cabin.into, part: 'pane', at: PANES.indexOf(cabin.edge), isAtDriver: off < DRIVER_R && near > cabin.into - DRIVER_R && highAt(Math.max(cabin.into, near)) > hood - 0.35 }

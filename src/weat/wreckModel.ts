@@ -37,7 +37,7 @@ const DUST = '#6a6255'
 const [from, to] = [new T.Color(), new T.Color()]
 const mix = (a: string, b: string, k: number) => `#${from.set(a).lerp(to.set(b), Math.max(0, Math.min(1, k))).getHexString()}`
 
-/** `look`: which body it is (0 to 15); `glassTo`: it is a player's own (carBody.ts), and there goes its glass; `wheelsTo`: it goes, and there go its wheels. */
+/** `look`: which body it is (0 to 15, or a taxi's); `glassTo`: it is a player's own (carBody.ts), and there goes its glass; `wheelsTo`: it goes, and there go its wheels. */
 export function wreck(b: Builder, look: number, harm: Harm = {}, glassTo: Builder | null = null, wheelsTo: WheelsTo | null = null) {
   const { burnt = 0 } = harm
   // (It has stood there since: dust, and what came down on it.)

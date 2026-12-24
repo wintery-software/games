@@ -1,6 +1,7 @@
 // Where the war went over the area, told by hand: how badly each part of it was struck, where soldiers and police held a
 // line, and what is to be left as it is. All else that lies about follows from these, by chance (ruin.ts).
 
+import { BASE_CLEARED } from './allianceBase'
 import type { SpillKind, StandKind } from './ruinModel'
 
 /** Struck so badly (`k`, 0 to 1) at its middle, and less and less to `r` from it (m). */
@@ -8,7 +9,7 @@ export const STRUCK = [
   // The police station, the way into it, and what it was held for.
   { x: 312, z: 902, r: 105, k: 1 },
   { x: 386, z: 965, r: 60, k: 0.9 },
-  // The aid station in the park.
+  // The streets about the park, which is cleared now (allianceBase.ts).
   { x: 512, z: 552, r: 62, k: 0.8 },
   // The pumps, and the shop as large as a street.
   { x: 200, z: 680, r: 85, k: 1 },
@@ -53,6 +54,8 @@ export const LEFT_ALONE = [
   [147, 587, 168, 608],
   [164, 628, 171, 662],
   [180, 653, 203, 695],
+  // What the alliance has cleared for itself.
+  ...BASE_CLEARED,
   // Before the gun shop's door.
   [-2206, -743, -2189, -728],
   // Where one drives in from the edge of the map.
@@ -101,8 +104,8 @@ export const LINES = [
 
 /** Shells came down here: how far each blew (m). */
 export const SHELLS = [
-  { x: 578.5, z: 508, r: 2.6 }, { x: 599, z: 505, r: 2.2 }, { x: 528, z: 522.5, r: 2 }, { x: 497, z: 541, r: 2.8 }, { x: 546, z: 552, r: 2.4 },
-  { x: 480, z: 556, r: 3 }, { x: 572, z: 545, r: 2.6 }, { x: 330, z: 938, r: 3 }, { x: 301, z: 931, r: 2.4 }, { x: 255, z: 890, r: 2.6 },
+  { x: 578.5, z: 508, r: 2.6 }, { x: 599, z: 505, r: 2.2 }, { x: 528, z: 522.5, r: 2 },
+  { x: 330, z: 938, r: 3 }, { x: 301, z: 931, r: 2.4 }, { x: 255, z: 890, r: 2.6 },
   { x: 372, z: 905, r: 2.8 }, { x: 205, z: 640, r: 2.8 }, { x: 188, z: 706, r: 2.6 }, { x: 222, z: 672, r: 3 }, { x: 240, z: 610, r: 2.4 },
   { x: 212, z: 560, r: 2.8 }, { x: 95, z: 942, r: 3 }, { x: 70, z: 985, r: 2.4 }, { x: 402, z: 945, r: 2.6 }, { x: 556, z: 985, r: 3 },
   { x: 615, z: 330, r: 2.8 }, { x: 655, z: 366, r: 2.6 }, { x: 690, z: 325, r: 3 }, { x: 510, z: 380, r: 2.8 }, { x: 472, z: 410, r: 2.4 },

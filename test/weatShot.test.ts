@@ -7,7 +7,7 @@ import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { carInWay, MUZZLE_H, wayOfShot, wayToCar } from '@/weat/shot'
 import { strayNow } from '@/weat/stats'
-import { zombieOf } from '@/weat/zombies'
+import { robotOf } from '@/weat/robots'
 import { Grid, HEIGHT } from '@/weat/grid'
 import { isTree, kindOf } from '@/weat/kinds'
 import { solidsOf } from '@/weat/solids'
@@ -23,21 +23,21 @@ const NOON = Date.UTC(2026, 11, 21, 20)
 const [X, Z] = [47.5, 47.5]
 /** Of 0.5 alone: every shot goes straight. */
 function make(kind: GunKind, rnd = () => 0.5) {
-  const w = new World(sandbox, VILLAGE, undefined, rnd, () => NOON, undefined, { isBuildable: false, hasZombies: false })
+  const w = new World(sandbox, VILLAGE, undefined, rnd, () => NOON, undefined, { isBuildable: false, hasRobots: false })
   const p = w.join('a', '甲')
   Object.assign(p, { x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT), sparedUntil: 0, hand: 0 })
   p.pack.fill(null)
   p.pack[0] = { ...newStack(kind, NOON), loaded: GUNS[kind].holds }
   w.drain()
-  const zombie = (x: number, z: number) => w.horde.add('walker', x, w.grid.floorUnder(x, z, HEIGHT), z)
+  const robot = (x: number, z: number) => w.horde.add('humanoid', x, w.grid.floorUnder(x, z, HEIGHT), z)
   /** What the page shows of it, from what it knows. */
-  const shown = (facing: number) => wayOfShot(w.grid, p, facing, 0, GUNS[kind], [...w.horde.all.values()].map((z) => ({ at: { ...z }, h: zombieOf(z.kind).h, id: z.id })), (from, x, z, rise, range) => carInWay(w.traffic.all.values(), from, x, z, rise, range)?.at ?? null)
+  const shown = (facing: number) => wayOfShot(w.grid, p, facing, 0, GUNS[kind], [...w.horde.all.values()].map((z) => ({ at: { ...z }, h: robotOf(z.kind).h, id: z.id })), (from, x, z, rise, range) => carInWay(w.traffic.all.values(), from, x, z, rise, range)?.at ?? null)
   const fire = (facing: number) => {
     w.hear('a', { t: 'shoot', facing })
     w.tick(0.1)
     return (w.drain().all.news.find((n) => n.t === 'shoots') as Extract<News, { t: 'shoots' }>).ends
   }
-  return { w, p, zombie, shown, fire }
+  return { w, p, robot, shown, fire }
 }
 const near = (a: { x: number; y: number; z: number }, [x, y, z]: [number, number, number]) => Math.hypot(a.x - x, a.y - y, a.z - z)
 
@@ -45,21 +45,21 @@ describe('where a shot is shown to go', () => {
   test('is where it goes: to whoever is in the way, a wall, or as far as it reaches', () => {
     for (const kind of ['pistol', 'huntingRifle'] as const)
       for (const [facing, isWalled, others] of [[0, false, [[X + 0.2, Z + 6]]], [0, false, []], [0, true, [[X, Z + 6]]], [0.4, true, []], [2, false, [[X + 3, Z - 1.4], [X, Z + 3]]]] as [number, boolean, [number, number][]][]) {
-        const { w, p, zombie, shown, fire } = make(kind)
+        const { w, p, robot, shown, fire } = make(kind)
         if (isWalled) for (let x = 40; x < 56; x++) for (let y = Math.floor(p.y); y < p.y + 4; y++) w.grid.set(x, y, 50, 1)
-        for (const at of others) zombie(...at)
+        for (const at of others) robot(...at)
         const { end } = shown(facing)
         expect(near(end, fire(facing)[0])).toBeLessThan(0.02)
       }
   })
   test('strikes those it is shown to, and no others', () => {
-    const { w, zombie, shown, fire } = make('huntingRifle')
-    for (const far of [3, 4.2, 5.4, 6.6]) zombie(X, Z + far)
-    zombie(X + 1, Z + 4)
+    const { w, robot, shown, fire } = make('huntingRifle')
+    for (const far of [3, 4.2, 5.4, 6.6]) robot(X, Z + far)
+    robot(X + 1, Z + 4)
     const { struck } = shown(0)
     expect(struck).toHaveLength(GUNS.huntingRifle.through)
     fire(0)
-    const hurt = [1, 2, 3, 4, 5].filter((id) => (w.horde.all.get(id)?.health ?? 0) < zombieOf('walker').health)
+    const hurt = [1, 2, 3, 4, 5].filter((id) => (w.horde.all.get(id)?.health ?? 0) < robotOf('humanoid').health)
     expect(hurt).toEqual(struck.map((s) => s.target.id))
   })
   test('ends at the face of a wall, not in it', () => {

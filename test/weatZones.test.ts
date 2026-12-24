@@ -12,7 +12,7 @@ import { wayIn } from '@/weat/spot'
 import { MOST_MIN } from '@/weat/stamina'
 import { pace } from '@/weat/stats'
 import { RUN_K, WALK_V } from '@/weat/walk'
-import { shareOf, ZOMBIE_KINDS, ZOMBIE_LEVEL_MAX, zombieOf } from '@/weat/zombies'
+import { shareOf, ROBOT_KINDS, ROBOT_LEVEL_MAX, robotOf } from '@/weat/robots'
 import { DAILY_MOST, HALF_MS, isSteady, killsFor, levelIn, levelsOf, type Rises, ZONE_IDS, zoneAt, zoneOf, ZoneRises, type ZonesKept } from '@/weat/zones'
 import { VILLAGE } from './weatVillage'
 
@@ -39,10 +39,10 @@ describe('the zones', () => {
     for (const [x, z] of [[-500, -600], [-2200, -700], [5400, 100], [4700, 100]]) expect(isBegun(wayIn(roads, { x, z }))).toBe(true)
     expect(PLAN.places.length).toBeGreaterThan(8)
   })
-  test('no zombie of one is ever over its most, nor under its least', () => {
+  test('no robot of one is ever over its most, nor under its least', () => {
     for (const id of ZONE_IDS) {
       const { from, to, most = to } = zoneOf(id)
-      expect(most).toBeLessThanOrEqual(ZOMBIE_LEVEL_MAX)
+      expect(most).toBeLessThanOrEqual(ROBOT_LEVEL_MAX)
       expect(from).toBeLessThanOrEqual(to)
       expect([levelIn(id, {}, () => 0), levelIn(id, {}, () => 0.999)]).toEqual([from, to])
     }
@@ -93,10 +93,10 @@ describe('how a zone rises', () => {
   })
 })
 
-describe('a zombie of a higher level', () => {
+describe('a robot of a higher level', () => {
   test('has more of all, but is no quicker than a survivor who runs, and kills none unhurt at a blow', () => {
-    for (const kind of ZOMBIE_KINDS) {
-      const [first, last] = [zombieOf(kind), zombieOf(kind, ZOMBIE_LEVEL_MAX)]
+    for (const kind of ROBOT_KINDS) {
+      const [first, last] = [robotOf(kind), robotOf(kind, ROBOT_LEVEL_MAX)]
       expect(last.health).toBeGreaterThan(first.health * 2)
       expect(last.xp).toBeGreaterThan(first.xp * 2)
       // (Money is earned, not taken off the dead.)
@@ -117,16 +117,16 @@ describe('in the world', () => {
   beforeAll(async () => void (sandbox = await Sandbox.make(variant)))
   const [X, Z] = [47.5, 47.5]
   const make = (kept?: ConstructorParameters<typeof World>[2]) => {
-    const w = new World(sandbox, VILLAGE, kept, () => 0.5, () => NOON, undefined, { isBuildable: false, hasZombies: false })
+    const w = new World(sandbox, VILLAGE, kept, () => 0.5, () => NOON, undefined, { isBuildable: false, hasRobots: false })
     const p = w.join('a', '甲')
     Object.assign(p, { x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT), sparedUntil: 0 })
-    const slay = (level: number) => w.horde.knock(w.horde.add('walker', X, p.y, Z + 1, { level, zone: 'airport' }), 9999, { x: 0, z: 0 }, 0, 'a')
+    const slay = (level: number) => w.horde.knock(w.horde.add('humanoid', X, p.y, Z + 1, { level, zone: 'airport' }), 9999, { x: 0, z: 0 }, 0, 'a')
     return { w, p, slay }
   }
   test('a kill brings what its level is worth, counts for its zone, and is kept', () => {
     const { w, p, slay } = make()
     slay(9)
-    expect([p.xp, p.coins]).toEqual([zombieOf('walker', 9).xp, 0])
+    expect([p.xp, p.coins]).toEqual([robotOf('humanoid', 9).xp, 0])
     expect((w.save().zones as ZonesKept).airport!.kills).toBe(1)
     p.xp = xpAt(20)
     slay(9)

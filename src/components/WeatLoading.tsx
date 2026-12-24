@@ -17,9 +17,10 @@ const LOGO_SIZE = 'h-auto w-[min(72vw,360px)] landscape-phone:w-[260px]'
  * Weat's loading screen, in the place of the page's own (Layout.astro) from the moment the game is there, and as it
  * looks: the logo, dark, filled from the left by as much of the world as is ready (`fill`: its `--loaded` written to, many times a second), and under it a word on
  * being human, another every few seconds, or what keeps the player out (`trouble`). It is what the game shows first (`of`: its canvas), and goes once they are in the world.
+ * It waits unseen while the opening is shown (`isAside`: WeatOpening.tsx).
  * It is there again for one who is to be up after a fall (`isAgain`), with that one word alone to its end: never a second line beside it (the user's, 2026-12-24).
  */
-export default function Loading({ of, fill, trouble, isAgain, isOver, onGone }: { of: () => Element; fill: Ref<HTMLDivElement>; trouble: Trouble | null; isAgain: boolean; isOver: boolean; onGone: () => void }) {
+export default function Loading({ of, fill, trouble, isAgain, isAside, isOver, onGone }: { of: () => Element; fill: Ref<HTMLDivElement>; trouble: Trouble | null; isAgain: boolean; isAside: boolean; isOver: boolean; onGone: () => void }) {
   const logo = useRef<HTMLImageElement>(null)
   useEffect(() => {
     let raf = 0
@@ -36,7 +37,7 @@ export default function Loading({ of, fill, trouble, isAgain, isOver, onGone }: 
     return () => clearTimeout(timer)
   }, [isOver, onGone])
   return (
-    <div className={cn('dark fixed inset-0 z-40 grid place-items-center bg-world transition-opacity ease-out', isOver && 'pointer-events-none opacity-0')} style={{ transitionDuration: `${GO_MS}ms` }}>
+    <div className={cn('dark fixed inset-0 z-40 grid place-items-center bg-world transition-opacity ease-out', isOver && 'pointer-events-none opacity-0', isAside && 'invisible')} style={{ transitionDuration: `${GO_MS}ms` }}>
       <div className="relative">
         <div ref={fill} role="progressbar" aria-label={t('weat.hud.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={0}>
           <img ref={logo} {...LOGO} className={cn(LOGO_SIZE, 'boot-logo')} />

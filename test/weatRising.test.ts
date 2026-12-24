@@ -41,7 +41,7 @@ describe('up again near where one fell', () => {
     expect(all.some((p) => far(p, birthplace) < 100)).toBe(true)
     expect(all.some((p) => far(p, birthplace) > 150)).toBe(true)
   }, 60_000)
-  test('away from the zombies, or as far as there is to go', () => {
+  test('away from the robots, or as far as there is to go', () => {
     const { x, z } = land.birthplace
     const rnd = seeded(5)
     const mob = Array.from({ length: 60 }, () => ({ x: x + (rnd() - 0.5) * 400, z: z + (rnd() - 0.5) * 400 }))
@@ -52,7 +52,7 @@ describe('up again near where one fell', () => {
   }, 60_000)
 
   const none = { start: () => ({ asks: [], error: null }), step: () => ({ asks: [], error: null }), end: () => {} } as never
-  const make = () => new World(none, made, undefined, seeded(), () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasZombies: false })
+  const make = () => new World(none, made, undefined, seeded(), () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasRobots: false })
   /** They fall, from high up. */
   function fall(w: World, id: string) {
     const p = w.players.get(id)!
