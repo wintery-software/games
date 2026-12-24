@@ -1,5 +1,4 @@
 import { type ComponentProps } from 'react'
-import { RotateCcw } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -7,7 +6,8 @@ import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
-import { Changed } from '@/components/WeatAdminParts'
+import { editOfValue } from '@/components/WeatAdminDraft'
+import { Backs, Changed } from '@/components/WeatAdminParts'
 import { GUN_DEFAULTS, GUN_FIELDS, GUN_KINDS, type GunFieldKey, gunNumberFrom, gunTextOf, gunTold } from '@/weat/gunEdits'
 import type { GunKind } from '@/weat/guns'
 
@@ -39,17 +39,18 @@ function slideOf(field: GunFieldKey) {
 }
 const slideFor = (field: GunFieldKey) => slides.get(field) ?? slides.set(field, slideOf(field)).get(field)!
 
-/** One of a gun's numbers: how it stands among all guns', with a mark at what it was, and the number; pressed, it is changed beside it. */
-export function GunNumber({ kind, f, name, text, errors, onBlur, onChange }: { kind: GunKind; f: GunFieldKey; name: string; text: string; errors: ComponentProps<typeof FieldError>['errors'] | null; onBlur: () => void; onChange: (text: string) => void }) {
+/** One of a gun's numbers: how it stands among all guns', with a mark at what it is by default, and the number; pressed, it is changed beside it. */
+export function GunNumber({ kind, f, kept, name, text, errors, onBlur, onChange }: { kind: GunKind; f: GunFieldKey; /** As it is kept. */ kept: number; name: string; text: string; errors: ComponentProps<typeof FieldError>['errors'] | null; onBlur: () => void; onChange: (text: string) => void }) {
   const { name: label, unit, isSwitch } = GUN_FIELDS[f]
   const id = `weat-gun-${f}`
   const was = GUN_DEFAULTS[kind][f]
   const v = gunNumberFrom(kind, f, text)
+  const edit = editOfValue(v, kept, was)
   if (isSwitch)
     return (
       <div className="flex min-h-8 items-center gap-2 text-sm">
         <span className="mr-auto truncate">{label}</span>
-        {v !== was && <Changed />}
+        <Changed edit={edit} />
         <Switch aria-label={label} name={name} checked={!!v} onBlur={onBlur} onCheckedChange={(is) => onChange(is ? '1' : '0')} />
       </div>
     )
@@ -65,7 +66,7 @@ export function GunNumber({ kind, f, name, text, errors, onBlur, onChange }: { k
       </div>
       <Popover>
         <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="min-w-24 justify-end tabular-nums" aria-label={`${label}：修改`} aria-invalid={!!errors} />}>
-          {v !== was && <Changed />}
+          <Changed edit={edit} />
           {text || '未填写'}
           {unit && <span className="text-muted-foreground">{unit}</span>}
         </PopoverTrigger>
@@ -73,12 +74,6 @@ export function GunNumber({ kind, f, name, text, errors, onBlur, onChange }: { k
           <div className="flex min-h-6 items-center gap-2">
             <PopoverTitle>{label}</PopoverTitle>
             {more !== 0 && <span className="text-sm text-muted-foreground tabular-nums">{`${more > 0 ? '+' : '−'}${Math.abs(more)}%`}</span>}
-            {v !== was && (
-              <Button type="button" variant="ghost" size="sm" className="-my-1 -mr-2 ml-auto text-muted-foreground" aria-label={`恢复默认值 ${gunTextOf(f, was)}`} onClick={() => onChange(gunTextOf(f, was))}>
-                <RotateCcw />
-                {gunTextOf(f, was)}
-              </Button>
-            )}
           </div>
           <Field data-invalid={!!errors} className="gap-1.5">
             <FieldLabel htmlFor={id} className="sr-only">
@@ -95,6 +90,12 @@ export function GunNumber({ kind, f, name, text, errors, onBlur, onChange }: { k
             {errors && <FieldError errors={errors} />}
           </Field>
           <Slider aria-label={label} min={0} max={STEPS} value={[Math.round(slide.at(told) * STEPS)]} onValueChange={(to) => onChange(`${slide.from((Array.isArray(to) ? to[0] : to) / STEPS)}`)} />
+          <Backs
+            was={v === kept || kept === was ? null : gunTextOf(f, kept)}
+            preset={v === was ? null : gunTextOf(f, was)}
+            onUndo={() => onChange(gunTextOf(f, kept))}
+            onRestore={() => onChange(gunTextOf(f, was))}
+          />
         </PopoverContent>
       </Popover>
     </div>
