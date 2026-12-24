@@ -1,7 +1,8 @@
 // What the things in Weat's tables are called, in the player's language (src/i18n, weat/names.ts): for the page alone,
 // while drawing. The tables themselves hold no names, and the server says keys (`said`).
 
-import { listOf, t, textOf } from '@/i18n'
+import { listOf, localeNow, t, textOf } from '@/i18n'
+import type { Locale } from '@/i18n/locales'
 import type { AffixId } from './affixes'
 import type { AttributeKind } from './attributes'
 import type { WearPlace } from './clothes'
@@ -47,15 +48,19 @@ export const thingName = ({ name, place }: Pick<Fixture, 'name' | 'place'>) => (
 
 /** Of a graded thing, the word before its name; the plainest has one too. */
 export const qualityWord = (is: Gear['is'], q: Quality) => t(`weat.${is === 'food' ? 'foodQuality' : 'quality'}.${q}`)
-/** (Two words stand apart, but for two Chinese ones.) */
-const LATIN_END = /[\x21-\x7e]$/
-const LATIN_START = /^[\x21-\x7e]/
-/** A thing's name in two: its quality's word, which alone has the quality's colour ('' for the plainest), and all after it. */
-export function namePartsOf({ kind, q }: Pick<Stack, 'kind' | 'q'>): [word: string, rest: string] {
+/** (Two words stand apart, but for two Chinese or Japanese ones.) */
+const SPACED = String.raw`[\x21-\x7e\u00c0-\u024f\uac00-\ud7a3]`
+const SPACED_END = new RegExp(`${SPACED}$`)
+const SPACED_START = new RegExp(`^${SPACED}`)
+/** Where the quality's word comes after the name. */
+const WORD_LAST: readonly Locale[] = ['es']
+/** A thing's name in three: what is before its quality's word, the word, which alone has the quality's colour ('' for the plainest), and what is after it. */
+export function namePartsOf({ kind, q }: Pick<Stack, 'kind' | 'q'>): [before: string, word: string, after: string] {
   const name = gearName(kind)
-  if (!q || !isGraded(kind)) return ['', name]
+  if (!q || !isGraded(kind)) return ['', '', name]
   const word = qualityWord(gearOf(kind).is, q)
-  return [word, LATIN_END.test(word) || LATIN_START.test(name) ? ` ${name}` : name]
+  if (WORD_LAST.includes(localeNow())) return [`${name} `, word, '']
+  return ['', word, SPACED_END.test(word) || SPACED_START.test(name) ? ` ${name}` : name]
 }
 export const stackName = (stack: Pick<Stack, 'kind' | 'q'>) => namePartsOf(stack).join('')
 
