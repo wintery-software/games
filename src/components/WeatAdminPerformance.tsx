@@ -1,5 +1,4 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
-import { cn } from 'cn'
 
 import { PageActions } from '@/components/AdminShell'
 import { StateBadge } from '@/components/StateBadge'
