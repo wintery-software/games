@@ -37,7 +37,7 @@ export default {
   },
   hours: { allDay: '24시간 영업', closed: '영업 종료', suspended: '임시 휴업', opensAt: '{time} 영업 시작', opensOn: '{day} {time} 영업 시작', tomorrow: '내일', day: { sun: '일', mon: '월', tue: '화', wed: '수', thu: '목', fri: '금', sat: '토' } },
   shop: {
-    restock: '<v>{n}분</v> 후 입고',
+    restock: '다음 입고: <v>{n}분 후</v>',
     shelves: '진열대',
     left: '<v>{n}</v>개 남음',
     empty: '상품이 없습니다',
