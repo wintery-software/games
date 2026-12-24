@@ -3,7 +3,8 @@ import { useForm } from '@tanstack/react-form'
 import { ChevronRight, Pencil } from 'lucide-react'
 import * as z from 'zod'
 
-import { openPage } from '@/components/AdminShell'
+import { openPage, PageActions } from '@/components/AdminShell'
+import { TimeRangePicker } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -16,7 +17,7 @@ import { askAssets } from '@/components/WeatAdminAssets'
 import { type AdminPlace, type AdminShop, DraftActions, useDraft, useLive, WithDraft } from '@/components/WeatAdminDraft'
 import { ShopGoods } from '@/components/WeatAdminGoods'
 import { WeekHours } from '@/components/WeatAdminHours'
-import { Changed, DayBar, Figure, Figures, Money, Part, type Range, Row, ShopState, Tells, tradeOn, TradeChart, useNow, ValueButton } from '@/components/WeatAdminParts'
+import { Changed, DayBar, Figure, Figures, Money, Part, type Range, Row, ShopState, Tells, told, TRADE_TIME, tradeOn, TradeChart, useDates, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { ShopPreview } from '@/components/WeatAdminPreview'
 import { touchedByName } from '@/weat/assets'
 import { HOURS, type Term } from '@/weat/economy'
@@ -35,28 +36,36 @@ const clock = (ms: number) => `${`${Math.floor(minutesAt(ms) / 60)}`.padStart(2,
 
 export const WeatAdminShops = ({ at }: { at: string | null }) => <WithDraft>{() => (shopOf(at) ? <OneShop key={at} id={at!} /> : <AllShops />)}</WithDraft>
 
+const Time = () => (
+  <PageActions>
+    <TimeRangePicker offer={TRADE_TIME} />
+  </PageActions>
+)
+
 function AllShops() {
   const { shops, places } = useLive()
   const now = useNow()
-  const today = tradeOn(shops, dateAt(now))
+  const dates = useDates(TRADE_TIME, now)
+  const [all, today] = [tradeOn(shops, dates), tradeOn(shops, [dateAt(now)])]
   return (
     <>
+      <Time />
       <DraftActions />
       <Figures>
         <Figure name="营业中">
           {SHOPS.filter((s) => isOpenAt(s.id, now)).length} / {SHOPS.length}
         </Figure>
-        <Figure name="今日营业额">
-          <Money n={today.earned} />
+        <Figure name="营业额" note={`今日 ${told(today.earned)}`}>
+          <Money n={all.earned} />
         </Figure>
-        <Figure name="今日收购支出">
-          <Money n={today.paid} />
+        <Figure name="收购支出" note={`今日 ${told(today.paid)}`}>
+          <Money n={all.paid} />
         </Figure>
         <Figure name="下次补货">{clock(nextTruckAt(now))}</Figure>
       </Figures>
-      <ShopCards shops={shops} now={now} />
-      <Part name="近 14 日交易">
-        <TradeChart shops={shops} now={now} />
+      <ShopCards {...{ shops, now, dates }} />
+      <Part name="交易">
+        <TradeChart {...{ shops, dates }} />
       </Part>
       <Part name="其他地点">
         <ItemGroup className="gap-0">
@@ -72,12 +81,12 @@ function AllShops() {
 }
 
 /** Every shop, to be opened. */
-function ShopCards({ shops, now }: { shops: readonly AdminShop[]; now: number }) {
+function ShopCards({ shops, now, dates }: { shops: readonly AdminShop[]; now: number; dates: readonly string[] }) {
   const day = weekdayAt(now)
   return (
     <div className="grid gap-3 md:grid-cols-2 lg:gap-4">
       {shops.map((s) => {
-        const { earned } = tradeOn([s], dateAt(now))
+        const { earned } = tradeOn([s], dates)
         return (
           <button key={s.id} type="button" className="group rounded-[min(var(--radius-4xl),24px)] text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => openPage(`shops/${s.id}`)}>
             <Card className="h-full transition-colors group-hover:bg-muted/50">
@@ -94,7 +103,7 @@ function ShopCards({ shops, now }: { shops: readonly AdminShop[]; now: number })
                 <dl className="grid grid-cols-3 gap-3">
                   {(
                     [
-                      ['今日营业额', <Money n={earned} />],
+                      ['营业额', <Money n={earned} />],
                       ['在售商品', goodsOf(shopOf(s.id)!).length],
                       ['店内玩家', s.within],
                     ] as [string, ReactNode][]
@@ -120,12 +129,14 @@ function OneShop({ id }: { id: string }) {
   const now = useNow()
   const shop = shopOf(id)!
   const live = shops.find((s) => s.id === id)!
-  const { earned, paid } = tradeOn([live], dateAt(now))
+  const dates = useDates(TRADE_TIME, now)
+  const [all, today] = [tradeOn([live], dates), tradeOn([live], [dateAt(now)])]
   const isOpen = at(id, 'shop/isOpen') !== 0
   const mark = (is: (item: string) => boolean) => changes.some((c) => c.place === id && is(c.item)) && <Changed />
   const preview = <ShopPreview shop={live} now={now} />
   return (
     <>
+      <Time />
       <DraftActions />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="min-w-0 truncate text-xl font-semibold">{placeName(id)}</h2>
@@ -158,21 +169,21 @@ function OneShop({ id }: { id: string }) {
           </TabsList>
           <TabsContent value="now" className="flex flex-col gap-4">
             <Figures>
-              <Figure name="今日营业额">
-                <Money n={earned} />
+              <Figure name="营业额" note={`今日 ${told(today.earned)}`}>
+                <Money n={all.earned} />
               </Figure>
-              <Figure name="今日收购支出">
-                <Money n={paid} />
+              <Figure name="收购支出" note={`今日 ${told(today.paid)}`}>
+                <Money n={all.paid} />
               </Figure>
               <Figure name="剩余收购资金">
                 <Money n={live.stock.cash} />
               </Figure>
               <Figure name="店内玩家">{live.within}</Figure>
             </Figures>
-            <Part name="近 14 日交易">
-              <TradeChart shops={[live]} now={now} />
+            <Part name="交易">
+              <TradeChart shops={[live]} dates={dates} />
             </Part>
-            <BestSold live={live} />
+            <BestSold live={live} dates={dates} />
           </TabsContent>
           <TabsContent value="goods">
             <ShopGoods {...{ shop, live }} />
@@ -196,10 +207,10 @@ function OneShop({ id }: { id: string }) {
 }
 
 const BEST_MOST = 5
-/** What was sold the most, over all the days kept. */
-function BestSold({ live }: { live: AdminShop }) {
+/** What was sold the most in those days. */
+function BestSold({ live, dates }: { live: AdminShop; dates: readonly string[] }) {
   const sold = new Map<string, number>()
-  for (const day of Object.values(live.books)) for (const [kind, n] of Object.entries(day.sold)) sold.set(kind, (sold.get(kind) ?? 0) + n)
+  for (const date of dates) for (const [kind, n] of Object.entries(live.books[date]?.sold ?? {})) sold.set(kind, (sold.get(kind) ?? 0) + n)
   const best = [...sold].sort((a, b) => b[1] - a[1]).slice(0, BEST_MOST)
   if (!best.length) return null
   return (

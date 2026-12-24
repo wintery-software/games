@@ -2,12 +2,13 @@
 // notes (src/weat/notes.ts), and each time they were there, on what device. Read by the admin page (weatUsers.ts).
 
 import type { Note, Noted } from '../src/weat/notes'
-import { HISTORY_KINDS, HISTORY_PAGE, type HistoryKind, type Kept, type Visit } from '../src/weat/users'
+import { DAY_MS, type Stretch } from '../src/shared/timeRange'
+import { HISTORY_KEPT_DAYS, HISTORY_KINDS, HISTORY_PAGE, type HistoryKind, type Kept, type Visit } from '../src/weat/users'
 
 /** As much of the object's `sql` as is asked of it. */
 export type Sql = { exec(query: string, ...args: (string | number | null)[]): { toArray(): Record<string, unknown>[] } }
 
-const KEPT_MS = 90 * 86_400_000
+const KEPT_MS = HISTORY_KEPT_DAYS * DAY_MS
 const VISITS_SHOWN = 10
 /** Back on the same device so soon (ms), it is one visit still. */
 const SAME_VISIT_MS = 2 * 60_000
@@ -56,15 +57,15 @@ export class History {
     this.on.delete(player)
   }
 
-  /** Of a player, from before that one on. */
-  notesOf(player: string, of: HistoryKind, before = Number.MAX_SAFE_INTEGER): Kept[] {
+  /** Of a player in that time, from before that one on. */
+  notesOf(player: string, of: HistoryKind, { from, to }: Stretch, before = Number.MAX_SAFE_INTEGER): Kept[] {
     const [one, other = one] = HISTORY_KINDS[of] as readonly string[]
-    const rows = this.sql.exec('SELECT no, at, note FROM notes WHERE player = ? AND kind IN (?, ?) AND no < ? ORDER BY no DESC LIMIT ?', player, one, other, before, HISTORY_PAGE).toArray()
+    const rows = this.sql.exec('SELECT no, at, note FROM notes WHERE player = ? AND kind IN (?, ?) AND no < ? AND at >= ? AND at < ? ORDER BY no DESC LIMIT ?', player, one, other, before, from, to, HISTORY_PAGE).toArray()
     return rows.map(({ no, at, note }) => ({ ...(JSON.parse(note as string) as Noted), no: no as number, at: at as number }))
   }
-  /** What came in and went out since then. */
-  coinsOf(player: string, since: number): { earned: number; spent: number } {
-    const [row] = this.sql.exec("SELECT TOTAL(MAX(note ->> 'coins', 0)) AS earned, TOTAL(MAX(-(note ->> 'coins'), 0)) AS spent FROM notes WHERE player = ? AND kind = 'coins' AND at >= ?", player, since).toArray()
+  /** What came in and went out in that time. */
+  coinsOf(player: string, { from, to }: Stretch): { earned: number; spent: number } {
+    const [row] = this.sql.exec("SELECT TOTAL(MAX(note ->> 'coins', 0)) AS earned, TOTAL(MAX(-(note ->> 'coins'), 0)) AS spent FROM notes WHERE player = ? AND kind = 'coins' AND at >= ? AND at < ?", player, from, to).toArray()
     return row as { earned: number; spent: number }
   }
   visitsOf(player: string): Visit[] {

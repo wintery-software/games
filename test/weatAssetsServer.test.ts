@@ -79,6 +79,8 @@ test('none is made until that is turned on, and no more than so many in 24 hours
   expect((await make()).json).toEqual({ task: null })
   sqlite.prepare('UPDATE weat_asset_runs SET begun_at = begun_at - 86400001').run()
   expect((await make()).json.task.asset).toBe('gear/ak47')
+  // (Those of before are told too, but count no longer.)
+  expect(await now()).toMatchObject({ making: { today: 1 }, runs: [expect.any(Number), expect.any(Number)] })
 })
 
 test('made, it is looked at, sent back with a word, made again, and put in the game only once an admin says so', async () => {

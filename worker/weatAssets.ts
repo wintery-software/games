@@ -14,6 +14,7 @@
 //   PUT  /api/weat/assets/:id/before|after  its picture (WebP)
 //   POST /api/weat/assets/:id/done          { state, told, rev? }: 'ready' or 'failed' of one being made, 'replaced' or 'failed' of one approved
 
+import { DAY_MS } from '../src/shared/timeRange'
 import { A_DAY, type AssetsNow, assetsOf, type AssetTask, assetTold, isIcon, isSound, madeOf, mayAct, SIDES, TASK_ACTS, type TaskAct, type TaskState, WISH_MOST } from '../src/weat/assets'
 import { GEAR_KINDS, gearOf, type GearKind } from '../src/weat/gear'
 import type { ShopNames } from '../src/weat/shopNames'
@@ -24,11 +25,10 @@ import { SYSTEM_ID } from './system'
 import { gearTold, placeTold } from './weatNames'
 import { shopNamesKept } from './weatShops'
 
-const DAY_MS = 86_400_000
 /** One being made for longer than this was broken off (the maker gives one up sooner). */
 const MAKING_MOST_MS = 60 * 60_000
 /** The newest told. */
-const TOLD_MOST = 200
+const TOLD_MOST = 1000
 const TEXT_MOST = 2000
 /** As much as one row of D1 holds, about. */
 const PICTURE_BYTES_MOST = 1_900_000
@@ -68,14 +68,15 @@ export async function handleWeatAssets(request: Request, env: AdminEnv, by: User
     return results.length ? Response.json({ ok: true }) : bad('state', 409)
   }
 
-  if (!(await isAdmin(env, by))) return does === 'GET' ? Response.json({ tasks: [], making: { isOn: false, aDay: 0, today: 0, seenAt: null }, canEdit: false } satisfies AssetsNow) : bad('admin', 403)
+  if (!(await isAdmin(env, by))) return does === 'GET' ? Response.json({ tasks: [], runs: [], making: { isOn: false, aDay: 0, today: 0, seenAt: null }, canEdit: false } satisfies AssetsNow) : bad('admin', 403)
   switch (does) {
     case 'GET': {
-      const [{ results }, making] = await Promise.all([
+      const [{ results }, runs, making] = await Promise.all([
         db.prepare(`SELECT ${TASK} ORDER BY t.id DESC LIMIT ?`).bind(TOLD_MOST).all<Row>(),
+        db.prepare('SELECT begun_at AS at FROM weat_asset_runs ORDER BY begun_at DESC LIMIT ?').bind(TOLD_MOST).all<{ at: number }>(),
         db.prepare('SELECT is_on, a_day, seen_at, (SELECT COUNT(*) FROM weat_asset_runs WHERE begun_at > ?) AS today FROM weat_asset_making').bind(now - DAY_MS).first<{ is_on: number; a_day: number; seen_at: number | null; today: number }>(),
       ])
-      return Response.json({ tasks: results.map(taskOf), making: { isOn: !!making!.is_on, aDay: making!.a_day, today: making!.today, seenAt: making!.seen_at }, canEdit: true } satisfies AssetsNow)
+      return Response.json({ tasks: results.map(taskOf), runs: runs.results.map((r) => r.at), making: { isOn: !!making!.is_on, aDay: making!.a_day, today: making!.today, seenAt: making!.seen_at }, canEdit: true } satisfies AssetsNow)
     }
     case 'POST': {
       const { assets, wish, cause = null } = await json()

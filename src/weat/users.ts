@@ -17,8 +17,8 @@ export const REASON_MOST = 100
 export type Visit = { device: string; cameAt: number; seenAt: number }
 /** A player as the list of them has it: `at`, where on the land they are, or, in a room (`place`), its door; `visit`: their last. */
 export type PlayerNow = { id: string; level: number; coins: number; at: { x: number; z: number }; place: string | null; isOnline: boolean; visit: Visit | null }
-/** All of one: `player` is as they are kept; null: they were never here. */
-export type OnePlayer = { player: Player | null; isOnline: boolean; isDown: boolean; visits: Visit[]; month: { earned: number; spent: number } }
+/** All of one: `player` is as they are kept; null: they were never here. `coins`: what came in and went out in the time asked for. */
+export type OnePlayer = { player: Player | null; isOnline: boolean; isDown: boolean; visits: Visit[]; coins: { earned: number; spent: number } }
 
 /** `now`: null: never in the world. */
 export type UserRow = Account & Sanctions & { now: PlayerNow | null }
@@ -31,3 +31,4 @@ export type Kept = Noted & { no: number; at: number }
 export const HISTORY_KINDS = { coins: ['coins'], lives: ['fell', 'felled'] } as const
 export type HistoryKind = keyof typeof HISTORY_KINDS
 export const HISTORY_PAGE = 30
+export const HISTORY_KEPT_DAYS = 90

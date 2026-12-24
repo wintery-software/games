@@ -3,7 +3,8 @@ import { cn } from 'cn'
 import { Search } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 
-import { openPage } from '@/components/AdminShell'
+import { openPage, PageActions } from '@/components/AdminShell'
+import { type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { type ChartConfig, ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
@@ -14,7 +15,8 @@ import { Figure, Figures, Money, Part } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { OneUser } from '@/components/WeatAdminUser'
 import { minuteOf, Standings, standingOf, useAsked, whereabouts } from '@/components/WeatAdminUserParts'
-import type { UserRow, UsersNow } from '@/weat/users'
+import { DAY_MS, datesIn } from '@/shared/timeRange'
+import { HISTORY_KEPT_DAYS, type UserRow, type UsersNow } from '@/weat/users'
 
 // Weat's players on its admin page (WeatAdmin.tsx; worker/weatUsers.ts): all of them, to look through; and one, everything
 // of theirs and what may be done to them (WeatAdminUser.tsx).
@@ -23,12 +25,11 @@ export const WeatAdminUsers = ({ at, isOpen }: { at: string | null; isOpen: bool
 
 // ── How many ──
 
-const DAY_MS = 86_400_000
-const SHOWN_DAYS = 30
-const NEW_DAYS = 7
+const TIME: TimeOffer = { first: '30d', finest: '1d', keptDays: HISTORY_KEPT_DAYS }
 const aheadMin = () => -new Date().getTimezoneOffset()
 /** The day of a moment by this browser's clock, in days since 1970. */
 const dayOf = (ms: number) => Math.floor((ms + aheadMin() * 60_000) / DAY_MS)
+const dateOf = (ms: number) => new Date(dayOf(ms) * DAY_MS).toISOString().slice(0, 10)
 const dayText = (day: number) => {
   const at = new Date(day * DAY_MS)
   return `${at.getUTCMonth() + 1} 月 ${at.getUTCDate()} 日`
@@ -93,8 +94,9 @@ function Choice<T extends string>({ name, all, value, onValue }: { name: string;
 const ASKED_EVERY_MS = 15_000
 const PAGE = 50
 function AllUsers({ isOpen }: { isOpen: boolean }) {
-  const [from] = useState(() => dayOf(Date.now()) - SHOWN_DAYS + 1)
+  const [from] = useState(() => dayOf(Date.now()) - HISTORY_KEPT_DAYS + 1)
   const { got, reload } = useAsked<UsersNow>(`/api/weat/users?from=${from}&ahead=${aheadMin()}`, isOpen, ASKED_EVERY_MS)
+  const range = useTimeRange(TIME)!
   const [words, setWords] = useState('')
   const [show, setShow] = useState<Show>('all')
   const [sort, setSort] = useState<Sort>('seen')
@@ -107,19 +109,26 @@ function AllUsers({ isOpen }: { isOpen: boolean }) {
   if (got === 'failed') return <NotLoaded onAgain={() => void reload()} />
   if (!got) return null
   const count = (is: (u: UserRow) => boolean) => got.users.filter(is).length
-  const days = Array.from({ length: SHOWN_DAYS }, (_, i) => from + i).map((day) => ({ day, active: got.active[day] ?? 0, joined: count((u) => dayOf(u.createdAt) === day) }))
+  const days = datesIn(range, Date.now(), dateOf, HISTORY_KEPT_DAYS)
+    .map((date) => Date.parse(date) / DAY_MS)
+    .map((day) => ({ day, active: got.active[day] ?? 0, joined: count((u) => dayOf(u.createdAt) === day) }))
   const today = dayOf(Date.now())
   return (
     <>
+      <PageActions>
+        <TimeRangePicker offer={TIME} />
+      </PageActions>
       <Figures>
         <Figure name="在线" note={`共 ${got.users.length} 个账号`}>
           {count(SHOWS.online[1])}
         </Figure>
         <Figure name="今日活跃">{got.active[today] ?? 0}</Figure>
-        <Figure name={`近 ${NEW_DAYS} 日新增`}>{count((u) => dayOf(u.createdAt) > today - NEW_DAYS)}</Figure>
+        <Figure name="新增" note={`今日 ${count((u) => dayOf(u.createdAt) === today)}`}>
+          {days.reduce((sum, d) => sum + d.joined, 0)}
+        </Figure>
         <Figure name="封禁中">{count(SHOWS.ban[1])}</Figure>
       </Figures>
-      <Part name={`近 ${SHOWN_DAYS} 日用户`}>
+      <Part name="活跃与新增">
         <Trend days={days} />
       </Part>
       <Part name="用户">

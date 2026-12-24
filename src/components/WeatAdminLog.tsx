@@ -1,6 +1,8 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
+import { PageActions } from '@/components/AdminShell'
 import { when } from '@/components/Reports'
+import { ALL_TIME, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -8,14 +10,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Part } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { LOG_PAGE, type LogEntry, RESULTS, type Task, TASKS } from '@/shared/adminLog'
+import { type TimeRange, timeText } from '@/shared/timeRange'
 
 // What was done to Weat by its admins and by the site itself (worker/adminLog.ts), on its admin page (WeatAdmin.tsx), newest first.
 
 export const Done = ({ result }: Pick<LogEntry, 'result'>) => result !== 'ok' && <Badge variant={result === null ? 'outline' : 'destructive'}>{result === null ? '未完成' : (RESULTS[result] ?? result)}</Badge>
 export const By = ({ user }: Pick<LogEntry, 'user'>) => <span title={user.username ? `@${user.username}` : user.id}>{user.name ?? '已删除的账号'}</span>
-/** `about`: only what was done to that account. */
-export const askLog = async (task: Task | 'all', before?: number, about?: string) => {
-  const asked = new URLSearchParams({ ...(task !== 'all' && { task }), ...(before && { before: `${before}` }), ...(about && { about }) })
+/** `time`: only what was done then. `about`: only what was done to that account. */
+export const askLog = async (task: Task | 'all', { time, before, about }: { time?: TimeRange | null; before?: number; about?: string } = {}) => {
+  const asked = new URLSearchParams({ ...(task !== 'all' && { task }), ...(time && { time: timeText(time) }), ...(before && { before: `${before}` }), ...(about && { about }) })
   const res = await fetch(`/api/admin/log?${asked}`, { cache: 'no-store' }).catch(() => null)
   return res?.ok ? ((await res.json()) as { entries: LogEntry[] }).entries : null
 }
@@ -25,10 +28,14 @@ type Paged<T> = { all: readonly T[]; isMore: boolean } | 'failed' | null
 export function usePages<T>(ask: (before?: T) => Promise<T[] | null>, size: number, isOpen: boolean) {
   const [paged, setPaged] = useState<Paged<T>>(null)
   const [isBusy, setIsBusy] = useState(false)
+  const asks = useRef(0)
   const load = useCallback(
     async (before?: T) => {
+      const no = ++asks.current
       setIsBusy(true)
       const got = await ask(before)
+      // (Something else has been asked for since.)
+      if (no !== asks.current) return
       setPaged((was) => (got ? { all: [...(before && was && was !== 'failed' ? was.all : []), ...got], isMore: got.length === size } : 'failed'))
       setIsBusy(false)
     },
@@ -89,27 +96,33 @@ export const LogTable = ({ entries }: { entries: readonly LogEntry[] }) => (
 const CHOICES = [{ value: 'all', label: '全部操作' }, ...Object.entries(TASKS).map(([value, label]) => ({ value, label }))]
 export function WeatAdminLog({ isOpen }: { isOpen: boolean }) {
   const [task, setTask] = useState<Task | 'all'>('all')
-  const log = usePages(useCallback((before?: LogEntry) => askLog(task, before?.id), [task]), LOG_PAGE, isOpen)
+  const time = useTimeRange(ALL_TIME)
+  const log = usePages(useCallback((before?: LogEntry) => askLog(task, { time, before: before?.id }), [task, time]), LOG_PAGE, isOpen)
   if (!log.paged) return null
   return (
-    <Part
-      name="操作记录"
-      action={
-        <Select items={CHOICES} value={task} onValueChange={(v) => v && setTask(v as Task | 'all')}>
-          <SelectTrigger aria-label="操作" size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="shadcn" align="end">
-            {CHOICES.map(({ value, label }) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      }
-    >
-      <Pages of={log}>{(entries) => <LogTable entries={entries} />}</Pages>
-    </Part>
+    <>
+      <PageActions>
+        <TimeRangePicker offer={ALL_TIME} />
+      </PageActions>
+      <Part
+        name="操作记录"
+        action={
+          <Select items={CHOICES} value={task} onValueChange={(v) => v && setTask(v as Task | 'all')}>
+            <SelectTrigger aria-label="操作" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="shadcn" align="end">
+              {CHOICES.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      >
+        <Pages of={log}>{(entries) => <LogTable entries={entries} />}</Pages>
+      </Part>
+    </>
   )
 }

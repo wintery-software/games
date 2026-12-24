@@ -24,8 +24,8 @@ beforeEach(() => {
   for (const u of [winter, player]) sqlite.prepare('INSERT INTO users (id, username, name, chips, created_at) VALUES (?, ?, ?, 0, 0)').run(u.id, u.username, u.name)
   env = { DB: d1(sqlite), DEV_ORIGINS: 'http://localhost:4321', WEAT_AREAS: { getByName: (name: string) => ({ economyChanged: async () => void heard.push(name) }) } } as unknown as Env
 })
-const call = async (by: User, put?: unknown) => {
-  const r = (await handleWeatAlliance(new Request('http://x/api/weat/alliance', put === undefined ? {} : { method: 'PUT', body: JSON.stringify(put) }), env, by))!
+const call = async (by: User, put?: unknown, time = '') => {
+  const r = (await handleWeatAlliance(new Request(`http://x/api/weat/alliance${time}`, put === undefined ? {} : { method: 'PUT', body: JSON.stringify(put) }), env, by))!
   return { status: r.status, json: (await r.json()) as AllianceNow }
 }
 const [today, before] = [dateAt(Date.now()), dateAt(Date.now() - DAY)]
@@ -43,7 +43,11 @@ test('an admin sees it by day and by player, the most first; no one else does', 
   const { json } = await call(winter)
   expect(json).toMatchObject({ model: 'The Commons 0.1', points: { power: 15, comms: 30, network: 0, training: 0 }, count: 2, canEdit: true })
   expect(json.days).toEqual([{ day: before, ...NONE, comms: 30 }, { day: today, ...NONE, power: 15 }])
-  expect(json.players).toEqual([{ id: 'u2', name: 'player', username: 'player', today: 5, power: 5, comms: 30, network: 0, training: 0 }, { id: 'u1', name: 'winter', username: 'winter', today: 10, power: 10, comms: 0, network: 0, training: 0 }])
+  expect(json.players).toEqual([{ id: 'u2', name: 'player', username: 'player', lately: 35, power: 5, comms: 30, network: 0, training: 0 }, { id: 'u1', name: 'winter', username: 'winter', lately: 10, power: 10, comms: 0, network: 0, training: 0 }])
+  // (Of a day alone, all there is still.)
+  const day = (await call(winter, undefined, '?time=1d')).json
+  expect(day.days).toEqual([{ day: today, ...NONE, power: 15 }])
+  expect(day.players.map((p) => [p.id, p.lately, p.comms])).toEqual([['u2', 5, 30], ['u1', 10, 0]])
   expect((await call(player)).json).toEqual({ model: '', points: NONE, days: [], players: [], count: 0, canEdit: false })
 })
 test('an admin gives the model another name, once, in the log, and the world hears of it', async () => {

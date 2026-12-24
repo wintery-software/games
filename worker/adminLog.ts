@@ -3,6 +3,7 @@
 // game's own world, before it is begun, and then how it went (logged, loggedRun).
 
 import { LOG_PAGE, type LogEntry, type Task } from '../src/shared/adminLog'
+import type { Stretch } from '../src/shared/timeRange'
 
 /** `by`: the account. `detail`: to what, in words. `at`: when (ms). `about`: the account it is done to, if it is to one. */
 export type Done = { by: string; task: Task; detail: string; at: number; about?: string }
@@ -41,11 +42,11 @@ export async function loggedRun<T extends string>(db: D1Database, { by, task, de
 }
 export const isRun = (run: unknown): run is string => typeof run === 'string' && /^[\w:.-]{1,80}$/.test(run)
 
-/** The log, newest first, LOG_PAGE at a time, from before that entry on; `task`: of that alone; `about`: what was done to that account. */
-export async function readLog(db: D1Database, before: number, task: string | null = null, about: string | null = null): Promise<LogEntry[]> {
+/** The log, newest first, LOG_PAGE at a time, from before that entry on; `task`: of that alone; `about`: what was done to that account; `from`, `to`: what was done then. */
+export async function readLog(db: D1Database, before: number, task: string | null = null, about: string | null = null, { from, to }: Stretch = { from: 0, to: Number.MAX_SAFE_INTEGER }): Promise<LogEntry[]> {
   const { results } = await db
-    .prepare('SELECT l.id, l.user_id, u.username, u.name, l.task, l.detail, l.result, l.created_at FROM admin_log l LEFT JOIN users u ON u.id = l.user_id WHERE l.id < ?1 AND (?2 IS NULL OR l.task = ?2) AND (?4 IS NULL OR l.about = ?4) ORDER BY l.id DESC LIMIT ?3')
-    .bind(before, task, LOG_PAGE, about)
+    .prepare('SELECT l.id, l.user_id, u.username, u.name, l.task, l.detail, l.result, l.created_at FROM admin_log l LEFT JOIN users u ON u.id = l.user_id WHERE l.id < ?1 AND (?2 IS NULL OR l.task = ?2) AND (?4 IS NULL OR l.about = ?4) AND l.created_at >= ?5 AND l.created_at < ?6 ORDER BY l.id DESC LIMIT ?3')
+    .bind(before, task, LOG_PAGE, about, from, to)
     .all<{ id: number; user_id: string; username: string | null; name: string | null; task: Task; detail: string; result: string | null; created_at: number }>()
   return results.map((r) => ({ id: r.id, user: { id: r.user_id, username: r.username, name: r.name }, task: r.task, detail: r.detail, result: r.result, createdAt: r.created_at }))
 }

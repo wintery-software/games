@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 
-import { openPage } from '@/components/AdminShell'
+import { openPage, PageActions } from '@/components/AdminShell'
 import { when } from '@/components/Reports'
+import { TimeRangePicker } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { useLive, WithDraft } from '@/components/WeatAdminDraft'
 import { askLog, By, Done } from '@/components/WeatAdminLog'
-import { DayBar, Figure, Figures, Money, Part, ShopState, TradeChart, tradeOn, useNow } from '@/components/WeatAdminParts'
+import { DayBar, Figure, Figures, Money, Part, ShopState, told, TRADE_TIME, TradeChart, tradeOn, useDates, useNow } from '@/components/WeatAdminParts'
 import { type LogEntry, TASKS } from '@/shared/adminLog'
 import { hoursAtDoor, placeName } from '@/weat/say'
 import { isOpenAt } from '@/weat/hours'
@@ -31,23 +32,26 @@ function Overview({ isOpen }: { isOpen: boolean }) {
       .catch(() => {})
     void askLog('all').then((entries) => entries && setLog(entries.slice(0, RECENT)))
   }, [isOpen, at])
-  const today = tradeOn(shops, dateAt(now))
+  const dates = useDates(TRADE_TIME, now)
   const percent = luck === null ? null : Math.round(luck * 100)
   return (
     <>
+      <PageActions>
+        <TimeRangePicker offer={TRADE_TIME} />
+      </PageActions>
       <Figures>
         <Figure name="在线玩家">{online}</Figure>
         <Figure name="营业中的商家">
           {SHOPS.filter((s) => isOpenAt(s.id, now)).length} / {SHOPS.length}
         </Figure>
-        <Figure name="今日营业额">
-          <Money n={today.earned} />
+        <Figure name="营业额" note={`今日 ${told(tradeOn(shops, [dateAt(now)]).earned)}`}>
+          <Money n={tradeOn(shops, dates).earned} />
         </Figure>
         <Figure name="当前运气">{percent === null ? '—' : `${percent > 0 ? '+' : percent < 0 ? '−' : ''}${Math.abs(percent)}%`}</Figure>
       </Figures>
       <div className="grid items-start gap-4 lg:gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Part name="近 14 日交易">
-          <TradeChart shops={shops} now={now} />
+        <Part name="交易">
+          <TradeChart shops={shops} dates={dates} />
         </Part>
         <Part name="商家" action={<More to="shops" />}>
           <ul className="-my-2 flex flex-col divide-y">

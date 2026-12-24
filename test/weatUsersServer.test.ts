@@ -33,7 +33,7 @@ beforeEach(() => {
   const hear = (what: string, answer: () => unknown) => async (...a: unknown[]) => (asked.push([what, ...a]), answer())
   const world = {
     players: async () => ({ players: [{ id: 'u2', level: 3, coins: 5, at: { x: 0, z: 0 }, place: null, isOnline, visit: null }], active: { 7: 1 } }),
-    player: async () => ({ player: null, isOnline, isDown: false, visits: [], month: { earned: 0, spent: 0 } }),
+    player: async () => ({ player: null, isOnline, isDown: false, visits: [], coins: { earned: 0, spent: 0 } }),
     change: hear('change', () => result),
     putOut: hear('putOut', () => true),
     sanctioned: hear('sanctioned', () => undefined),
@@ -116,19 +116,21 @@ const sqlOf = (db: DatabaseSync): Sql => ({ exec: (query, ...args) => ({ toArray
 /** (`exec` runs as it is called in the Durable Object, whether or not what comes of it is read.) */
 const eager = (db: DatabaseSync): Sql => ({ exec: (query, ...args) => { const all = sqlOf(db).exec(query, ...args).toArray(); return { toArray: () => all } } })
 
+const ALL = { from: 0, to: Number.MAX_SAFE_INTEGER }
 test('what comes in and goes out is kept with what it was for, page by page, and no longer than it should be', () => {
   const kept = new DatabaseSync(':memory:')
   const now = 200 * DAY
   const history = new History(eager(kept), now)
   history.write([{ id: 'a', at: now - 100 * DAY, is: 'coins', coins: 9, by: { why: 'found' } }, { id: 'a', at: now, is: 'coins', coins: 7, by: { why: 'errand' } }, { id: 'a', at: now, is: 'coins', coins: -4, by: { why: 'surgery' } }])
   history.write([{ id: 'a', at: now, is: 'felled', who: { id: 'b', name: 'b' } }, { id: 'b', at: now, is: 'coins', coins: 1, by: { why: 'found' } }])
-  expect(history.coinsOf('a', now - DAY)).toEqual({ earned: 7, spent: 4 })
-  expect(history.notesOf('a', 'lives')).toEqual([{ no: 4, at: now, is: 'felled', who: { id: 'b', name: 'b' } }])
+  expect(history.coinsOf('a', { from: now - DAY, to: now + 1 })).toEqual({ earned: 7, spent: 4 })
+  expect(history.notesOf('a', 'lives', ALL)).toEqual([{ no: 4, at: now, is: 'felled', who: { id: 'b', name: 'b' } }])
   history.write(Array.from({ length: HISTORY_PAGE }, () => ({ id: 'a', at: now, is: 'coins', coins: 1, by: { why: 'work' } }) as const))
-  const first = history.notesOf('a', 'coins')
+  const first = history.notesOf('a', 'coins', ALL)
+  expect(history.notesOf('a', 'coins', { from: now - DAY, to: now })).toEqual([])
   expect(first).toHaveLength(HISTORY_PAGE)
-  expect(history.notesOf('a', 'coins', first.at(-1)!.no).map((n) => n.is === 'coins' && n.coins)).toEqual([-4, 7, 9])
-  expect(new History(eager(kept), now).notesOf('a', 'coins', first.at(-1)!.no)).toHaveLength(2)
+  expect(history.notesOf('a', 'coins', ALL, first.at(-1)!.no).map((n) => n.is === 'coins' && n.coins)).toEqual([-4, 7, 9])
+  expect(new History(eager(kept), now).notesOf('a', 'coins', ALL, first.at(-1)!.no)).toHaveLength(2)
 })
 test('a visit goes on over a short break on the same device, and is counted on each day it was', () => {
   const kept = new DatabaseSync(':memory:')
