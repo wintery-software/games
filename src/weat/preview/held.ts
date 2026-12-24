@@ -13,7 +13,10 @@ export type Scope = Quality | null
 /** Which gun, with which numbers, and what on it. */
 export type Of = { gun: GunKind; edits: GunEdits; scope: Scope }
 
-const bareOf = ({ gun, edits }: Omit<Of, 'scope'>): Gun => ({ ...GUNS[gun], ...GUN_DEFAULTS[gun], ...edits[gun] })
+const bareOf = ({ gun, edits }: Omit<Of, 'scope'>): Gun => {
+  const numbers = { ...GUN_DEFAULTS[gun], ...edits[gun] }
+  return { ...GUNS[gun], ...numbers, isAutomatic: !!numbers.isAutomatic }
+}
 /** (Anew each time: what a thing comes to is remembered by its affixes, gear.ts gearIn.) */
 const affixesOf = (scope: Scope) => (scope === null ? [] : [affixAt('scope', scope)])
 

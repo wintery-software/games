@@ -5,7 +5,7 @@ import { cn } from 'cn'
 import { Icon } from '@/components/Icon'
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent } from '@/components/kit'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
 import { useNews } from '@/components/useNews'
 import { Coins } from '@/components/WeatCoins'
 import { GearName } from '@/components/WeatGearName'
@@ -18,7 +18,7 @@ import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { shelfIn } from '@/weat/rooms/shops'
 import { kindName, placeName, thingName } from '@/weat/say'
 import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, SHELVES, shelfOf, shopOf, truckOf, type SaleAsk, type Shelf, type Shop, type ShopAsk, type ShopShows, type Stock } from '@/weat/shops'
-import { NAME, NOTE, PANEL, PANEL_SMALL, PICKED_FROM, PICKING, WHOLE } from '@/weat/style'
+import { NAME, NOTE, PANEL, PANEL_SMALL, PICKED_FROM, PICKING, VALUE, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
@@ -87,7 +87,7 @@ export function ShopView({ fixture, own, play, shows, ask, pictureOf }: Omit<Pan
 
   return (
     <>
-      <DialogHead title={placeName(shop.id)} note={<p className={NOTE}>{t.rich('weat.shop.restock', { n: Math.ceil((truckAt - now) / MINUTE_MS) })}</p>}>
+      <DialogHead title={placeName(shop.id)}>
         <Coins n={own.coins} className="text-[15px] font-semibold" />
       </DialogHead>
       {isTill && (
@@ -133,6 +133,14 @@ export function ShopView({ fixture, own, play, shows, ask, pictureOf }: Omit<Pan
         </div>
         <Buying key={kind} {...{ shop, stock, kind, own, now }} isAsked={askedAt === shows} bought={bought} onBuy={trade} />
       </div>}
+      {/* (At the foot, clear of the head the window is dragged by. Its tip: the whole time, where the player is and as their device writes one.) */}
+      <p className={cn(NOTE, 'shrink-0')}>
+        {richOf(['weat.shop.restock', { n: Math.ceil((truckAt - now) / MINUTE_MS) }], (inside) => (
+          <Tip content={new Date(truckAt).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'long' })}>
+            <span className={VALUE}>{inside}</span>
+          </Tip>
+        ))}
+      </p>
     </>
   )
 }

@@ -64,7 +64,7 @@ export const GEAR = {
   sandwich: food(0.25, 18, 22, 0.17, 3, { takesS: 5.5, gives: { fed: 120 } }),
 
   bandage: medicine(0.05, 10, { takesS: 4, cures: ['bleeding'], stack: 10 }),
-  firstAidKit: medicine(0.6, 55, { takesS: 9, cures: ['bleeding', 'poison'], stack: 3 }),
+  firstAidKit: medicine(0.6, 55, { takesS: 9, cures: ['bleeding', 'hemorrhage', 'poison'], stack: 3 }),
   painkiller: medicine(0.03, 0, { takesS: 1.5, isSwallowed: true, gives: { numb: 240 }, stack: 10 }),
   splint: medicine(0.3, 0, { takesS: 7, cures: ['fracture'] }),
   antibiotics: medicine(0.03, 0, { takesS: 1.5, isSwallowed: true, cures: ['infection'], stack: 10 }),
@@ -278,5 +278,5 @@ export const weaponAt = (pack: Pack, at: number): Weapon => {
   return gear?.is === 'weapon' ? gear : FISTS
 }
 
-/** Food gone bad gives so much less, and may poison one for so long (s). */
-export const SPOILED = numbers('spoiled', { gives: 0.4, chance: 0.5, poisonS: 25 }, { gives: [0, 1], chance: [0, 1], poisonS: [0, 600] })
+/** Food gone bad gives so much less, and may poison one. */
+export const SPOILED = numbers('spoiled', { gives: 0.4, chance: 0.5 }, { gives: [0, 1], chance: [0, 1] })

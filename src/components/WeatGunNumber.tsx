@@ -6,6 +6,7 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
 import { Changed } from '@/components/WeatAdminParts'
 import { GUN_DEFAULTS, GUN_FIELDS, GUN_KINDS, type GunFieldKey, gunNumberFrom, gunTextOf, gunTold } from '@/weat/gunEdits'
 import type { GunKind } from '@/weat/guns'
@@ -40,10 +41,18 @@ const slideFor = (field: GunFieldKey) => slides.get(field) ?? slides.set(field, 
 
 /** One of a gun's numbers: how it stands among all guns', with a mark at what it was, and the number; pressed, it is changed beside it. */
 export function GunNumber({ kind, f, name, text, errors, onBlur, onChange }: { kind: GunKind; f: GunFieldKey; name: string; text: string; errors: ComponentProps<typeof FieldError>['errors'] | null; onBlur: () => void; onChange: (text: string) => void }) {
-  const { name: label, unit } = GUN_FIELDS[f]
+  const { name: label, unit, isSwitch } = GUN_FIELDS[f]
   const id = `weat-gun-${f}`
   const was = GUN_DEFAULTS[kind][f]
   const v = gunNumberFrom(kind, f, text)
+  if (isSwitch)
+    return (
+      <div className="flex min-h-8 items-center gap-2 text-sm">
+        <span className="mr-auto truncate">{label}</span>
+        {v !== was && <Changed />}
+        <Switch aria-label={label} name={name} checked={!!v} onBlur={onBlur} onCheckedChange={(is) => onChange(is ? '1' : '0')} />
+      </div>
+    )
   const slide = slideFor(f)
   const [told, toldWas] = [gunTold(f, v ?? was), gunTold(f, was)]
   const more = toldWas ? Math.round((told / toldWas - 1) * 100) : 0

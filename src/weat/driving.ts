@@ -102,7 +102,8 @@ const STICK_BACK = 2.2
 const STICK_STEER = 1.8
 /** The same while the camera follows the car: a stick held aside is its wheel held aside, not a way it comes to. */
 export const STICK_STEER_HELD = 0.8
-const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+/** The same way, by less than half a turn (rad). */
+export const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 /** What a stick asks of it, that says which way to go over the ground, pushed so far (0 to 1). */
 export function stickWheel({ facing }: Driven, x: number, z: number, push: number, much = STICK_STEER): Omit<Wheel, 'isBraking'> {
   const off = turned(Math.atan2(x, z) - facing)

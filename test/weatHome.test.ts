@@ -1,6 +1,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { textOf } from '@/i18n'
+import { HEALTH_MAX } from '@/weat/day'
 import { DISHES } from '@/weat/dishes'
 import { type Kept, type Player, World } from '@/weat/game'
 import { DAY_MS, GEAR, gearOf, isSpoiled, newStack, stackOf, swingCost, type Food, type GearKind, type Stack } from '@/weat/gear'
@@ -12,7 +13,8 @@ import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { spotsOf } from '@/weat/spots'
 import { addStamina, canRun, SLEEP, STAMINA, rested, resumed, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
-import { stepEffort } from '@/weat/stats'
+import { healthMost, stepEffort } from '@/weat/stats'
+import './weatEconomy'
 import { through, VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -305,6 +307,21 @@ describe('the bed', () => {
     expect(on(SLEEP.sleepS)).toEqual([])
     // (Little worn, it is soon over.)
     expect(lie(85, 90).on(SLEEP.dozeS + 3)).toEqual([{ t: 'gotUp', isRested: true }])
+  })
+  test('gives back none of the health a wound keeps from them', () => {
+    const { w, p, on } = lie(0, STAMINA.mostMin)
+    // (A light fall breaks nothing; a hard one may.)
+    const falls = (damage: number) => (w as unknown as { hurt: (p: Player, damage: number, cause: { what: string; by: null }) => void }).hurt(p, damage, { what: 'fall', by: null })
+    falls(10)
+    expect(p.effects).toEqual({})
+    p.health = HEALTH_MAX
+    falls(60)
+    expect(p.effects).toEqual({ fracture: null })
+    p.health = HEALTH_MAX
+    on(SLEEP.sleepS + 5)
+    expect(p.effects).toEqual({ fracture: null })
+    expect(p.health).toBe(healthMost(p).value)
+    expect(p.health).toBeLessThan(HEALTH_MAX)
   })
   test('is over with whatever they do, or a blow, and what came back stays', () => {
     for (const stir of [{ t: 'getUp' }, { t: 'swing', facing: 0 }, { t: 'hand', slot: 3 }] as const) {

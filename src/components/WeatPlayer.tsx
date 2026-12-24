@@ -5,7 +5,7 @@ import { DialogHead } from '@/components/DialogHead'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogContent, Tip } from '@/components/kit'
 import { Coins } from '@/components/WeatCoins'
-import { Details, type FactRow, rateText as perSecond, StaminaText } from '@/components/WeatDetails'
+import { Details, type FactRow, HealthText, rateText as perSecond, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import { AffixList, Load, percentText, Picture, type PictureOf, rateText, WornSlots } from '@/components/WeatPack'
 import { type Key, t, textOf } from '@/i18n'
@@ -103,7 +103,7 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
           })}
         </div>
         <Rows>
-          <Row name={t('weat.fact.health')} value={`${of.health} / ${health.value}`} facts={[...(health.parts.length ? [[t('weat.fact.base'), `${HEALTH_MAX}`] as const] : []), ...health.parts.map(([name, by]) => [textOf([name]), `+${by}`] as const), ...healthFacts(of.effects)]} />
+          <Row name={t('weat.fact.health')} value={<HealthText of={of} />} facts={[...(health.parts.length ? [[t('weat.fact.base'), `${HEALTH_MAX}`] as const] : []), ...health.parts.map(([name, by]) => [textOf([name]), signed(by, `${Math.abs(by)}`)] as const), ...healthFacts(of.effects)]} />
           {stamina && <Row name={t('weat.fact.stamina')} value={<StaminaText left={stamina.left} most={stamina.most} />} facts={[[t('weat.fact.walking'), perSecond(-STAMINA.walk * step.value)], [t('weat.fact.sprinting'), perSecond(-STAMINA.run * step.value)], ...shares(step.parts)]} />}
           <Row name={t('weat.fact.load')} value={<Load own={of} />} facts={[[t('weat.fact.base'), `${LOAD.lightKg} kg`], ...load.parts.map(([name, kg]) => [textOf([name]), `+${kg} kg`] as const)]} />
           <Row

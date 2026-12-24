@@ -5,16 +5,17 @@
 
 import type * as T from 'three'
 
-import { carLamps, mirrored } from './carBody'
-import { designOf } from './carDesigns'
+import { carLamps, mirrored, type WheelsTo } from './carBody'
+import { designOf, partsOf } from './carDesigns'
 import { CAR_HEALTH, paneOf, PANES, SEAT, type CarHarm } from './carHarm'
 import { CarMaker, type Corner } from './carShapes'
 import { BODIES, isTaxi, TAXI } from './cars'
+import type { Wheels } from './carWheels'
 import { Builder, car, genderOf, tonesOf } from './model'
 import { wreck, type Harm } from './wreckModel'
 
-/** `lamps`: before and behind, lit by night; `brakes`: lit as it slows; `glass`: windows one sees through. */
-export type CarParts = { body: T.BufferGeometry; lamps: T.BufferGeometry; brakes: T.BufferGeometry; glass: T.BufferGeometry | null }
+/** `lamps`: before and behind, lit by night; `brakes`: lit as it slows; `glass`: windows one sees through; `wheels`: those that roll (carWheels.ts). */
+export type CarParts = { body: T.BufferGeometry; lamps: T.BufferGeometry; brakes: T.BufferGeometry; glass: T.BufferGeometry | null; wheels: Wheels }
 
 const ROPE = '#c9b98d'
 /** From the middle of the roof back, how high it is, and what lies on it. */
@@ -136,13 +137,14 @@ function build(look: number, id = 0, harm: CarHarm | null = null): CarParts {
   const design = designOf(kind)
   // (One sees that there is no one in a taxi.)
   const glass = (harm?.driver === 'player' || harm?.driver === 'machine') && !harm.isWreck ? new Builder(1) : null
-  if (h) wreck(body, kind, h, glass)
-  else car(body, kind)
+  const wheels: WheelsTo = { b: new Builder(1), each: [] }
+  if (h) wreck(body, kind, h, glass, wheels)
+  else car(body, kind, wheels)
   if (harm && harm.driver !== 'out' && harm.driver !== 'machine' && !harm.isWreck) sit(body, harm.who ?? `driver ${id}`, harm.driver === 'dead', harm.gender)
   if (kind === TAXI) sensors(body, ...design.loadAt, !!harm?.isWreck)
   else if (!harm?.isWreck && !isTaxi(kind)) load(body, Math.floor(look / BODIES), ...design.loadAt)
   if (!harm?.isWreck) carLamps(design, h ?? {}, !!glass, lamps, brakes, isTaxi(kind) ? body : null)
-  return { body: body.geometry(), lamps: lamps.geometry(), brakes: brakes.geometry(), glass: glass && glass.count ? glass.geometry() : null }
+  return { body: body.geometry(), lamps: lamps.geometry(), brakes: brakes.geometry(), glass: glass && glass.count ? glass.geometry() : null, wheels: { geometry: wheels.b.geometry(), each: wheels.each, many: partsOf(design) } }
 }
 /** One that has been harmed: its own, no other's. */
 export const harmedParts = (look: number, id: number, harm: CarHarm) => build(look, id, harm)
