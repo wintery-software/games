@@ -205,9 +205,11 @@ const FACE_MAX_MS = 900
 /** A gun is held out so long after a shot (s); aimed with no pointer, at the nearest within so much of its range; and asked to be filled so often at most (ms). */
 const SHOT_S = 0.6
 /** Shots of one gun that come at once: the least from one to the next (ms), so much of the time it takes between them, and none later than so long (ms). */
-const SHOTS_APART_MS = 72
+const SHOTS_APART_MS = 44
 const SHOTS_APART_K = 0.9
 const SHOT_LATE_MS = 160
+/** A shot fired within so long of when it was due is counted from then (ms). */
+const SHOT_DUE_MS = 40
 const AIM_FAR = 0.7
 const RELOAD_ASK_MS = 600
 /** How far a shot may stray is shown by so many ways it may go, side by side; and as that changes, so soon (1/s). One who stands turns to where they aim this fast (1/s). */
@@ -2689,7 +2691,9 @@ export class Play {
     if (now < this.loadedAt || now - this.swungAt < g.everyS * 1000) return
     const { pack, hand } = this.own
     if (!pack[hand]!.loaded && !this.being.hasEndlessRounds) return this.reload()
-    this.swungAt = now
+    // (A picture late is made up for by the next: a fast gun keeps its rate whatever the screen's.)
+    const due = this.swungAt + g.everyS * 1000
+    this.swungAt = now - due < SHOT_DUE_MS ? due : now
     const { facing, aim } = this.aimWithGun(point, g)
     me.facing = facing
     this.swungTo = null
