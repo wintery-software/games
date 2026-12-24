@@ -66,10 +66,10 @@ function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boolean; p
   const text = lessonText(at, { isTouch, isSideways, isHeld })
   return (
     <div className="flex flex-1 flex-col gap-4 landscape-phone:grid landscape-phone:grid-cols-[1.2fr_1fr] landscape-phone:[&:not(:lang(zh))]:grid-cols-[1fr_1.4fr]">
-      <div className="relative min-h-56 w-full flex-1 overflow-hidden bg-secondary landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
+      <div className="relative min-h-56 w-full flex-1 overflow-hidden bg-secondary max-sm:min-h-42 landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
-        <p className={cn(BODY, 'min-h-42 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? text : <Keyed text={text} />}</p>
+        <p className={cn(BODY, 'min-h-42 whitespace-pre-line max-sm:min-h-21 landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? text : <Keyed text={text} />}</p>
         <div role="group" aria-label={t('weat.lesson.how')} className="grid grid-cols-6 gap-2 max-sm:[&:not(:lang(zh))]:grid-cols-4 landscape-phone:mt-auto landscape-phone:grid-cols-4 landscape-phone:[&:not(:lang(zh))]:grid-cols-3">
           {LESSONS.map((l) => (
             <GlassButton key={l.key} aria-pressed={l === at} className={cn('min-w-0 !px-1', l === at && CHOSEN)} onClick={() => setAt(l)}>
