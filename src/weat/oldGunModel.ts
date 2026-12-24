@@ -10,7 +10,7 @@ const [BIRCH, BIRCH_DARK] = ['#b06a2e', '#8a4f22']
 /** What was laid up in thin sheets, darker with oil and years. */
 const [OILED, OILED_DARK] = ['#80552f', '#654123']
 /** Red with lacquer. */
-const [LACQUERED, LACQUERED_DARK] = ['#9a4e2c', '#7c3d22']
+const [LACQUERED, LACQUERED_DARK] = ['#96552f', '#784122']
 
 /** Old triggers are a hook of steel, bent forward at its end. */
 const hook = (m: GunMaker, y: number, z: number, h: number) => m.strip(DARK_STEEL, 0.004, [[y - 0.002, z], [y - 0.005, z + h * 0.4], [y - 0.002, z + h * 0.75], [y + 0.004, z + h]], 0.0055)
