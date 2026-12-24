@@ -221,7 +221,12 @@ export function takeOne(pack: Pack, at: number) {
   if (s && --s.n < 1) pack[at] = null
 }
 
-export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? gearIn(s).kg * s.n : 0), 0)
+/** What one place of the pack weighs, a gun with the rounds that are in it. */
+export function stackKg(s: Stack) {
+  const gear = gearIn(s)
+  return gear.kg * s.n + (gear.is === 'gun' ? AMMO[gear.ammo].kg * (s.loaded ?? 0) : 0)
+}
+export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? stackKg(s) : 0), 0)
 /** So much (kg) is carried with ease, of oneself. */
 export const LIGHT_KG = 10
 

@@ -2,9 +2,9 @@ import { existsSync } from 'node:fs'
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { type Kept, World } from '@/weat/game'
-import { countOf, GEAR, load, newPack, newStack } from '@/weat/gear'
+import { countOf, GEAR, kgOf, load, newPack, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
-import { type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
+import { AMMO, type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
 import { CHANGES, fillingOf, slideIn } from '@/weat/hear'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
@@ -131,6 +131,24 @@ describe('a gun', () => {
     }
     expect(harm(1.5)).toBeGreaterThan(harm(11) * 1.5)
   })
+})
+
+test('a gun weighs what the real one does with its magazine empty, and the rounds in it besides', () => {
+  const { w, p, run } = make('pistol', 0, 100)
+  expect(GUNS.pistol.kg).toBe(0.67)
+  const empty = kgOf(p.pack)
+  // (The rounds only go from the pack into the gun.)
+  load(p.pack, 0)
+  expect(p.pack[0]!.loaded).toBe(15)
+  expect(kgOf(p.pack)).toBeCloseTo(empty)
+  expect(kgOf([p.pack[0]])).toBeCloseTo(0.67 + 15 * AMMO.pistolRounds.kg)
+  w.hear('a', { t: 'shoot', facing: 0 })
+  run(0.1)
+  expect(kgOf(p.pack)).toBeCloseTo(empty - AMMO.pistolRounds.kg)
+})
+test('what fires by itself does so as fast as the real one (rounds a minute)', () => {
+  const perMinute = (k: GunKind) => Math.round(60 / GUNS[k].everyS)
+  expect([perMinute('mp5'), perMinute('vector'), perMinute('glock18')]).toEqual([800, 1200, 1200])
 })
 
 test('the pistol that fires by itself is the rarest thing in the shop', () => {

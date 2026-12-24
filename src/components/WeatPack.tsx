@@ -15,7 +15,7 @@ import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { GearName, QualityMark } from '@/components/WeatGearName'
 import { QUALITY_TEXT } from '@/components/weatQuality'
-import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, swingCost, takesOf, type Weapon } from '@/weat/gear'
+import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, stackKg, swingCost, takesOf, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf, type Told } from '@/weat/gains'
 import type { StatId } from '@/weat/weaponAffixes'
 import type { Gun } from '@/weat/guns'
@@ -492,7 +492,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
                 )}
               </div>
             </div>
-            {stack ? <Facts stack={stack} /> : <FactGrid facts={[['重量', `${+many.reduce((kg, i) => kg + gearIn(own.pack[i]!).kg * own.pack[i]!.n, 0).toFixed(3)} kg`]]} />}
+            {stack ? <Facts stack={stack} /> : <FactGrid facts={[['重量', `${+many.reduce((kg, i) => kg + stackKg(own.pack[i]!), 0).toFixed(3)} kg`]]} />}
           </>
         )}
       </div>
@@ -667,6 +667,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       ['声响范围', and(`${bare.heard} m`, 'heard')],
       ['耐久度', leftText(stack.left, gear.hits)],
       ['重量', and(`${bare.kg} kg`, 'kg')],
+      ...(stack.loaded ? [['含弹重量', `${+stackKg(stack).toFixed(2)} kg`] as const] : []),
       ['击退', and(`${bare.push} m`, 'push')],
       ['穿透', and(`${bare.through} 个`, 'through')],
     ]
