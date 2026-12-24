@@ -189,7 +189,8 @@ const LIMPS: Pick<Manner, 'loll' | 'lurch' | 'lift' | 'twitch' | 'sway'> = { lol
 /** Its blow lands so soon after it is let go (s), and its arms are through it so long. */
 export const LAND_S = 0.11
 export const THROUGH_S = 0.2
-export type Blow = 'strike' | 'spray' | 'burst' | 'call'
+/** (`aim`, `shot`: of a gun on the wall, as it takes aim and at each shot.) */
+export type Blow = 'strike' | 'spray' | 'burst' | 'call' | 'aim' | 'shot'
 /** A blow's poses: drawn back until just before it lands, at `s`; through; and on. */
 function blowOf(kind: OnTwoLegs, s: number): Beat[] {
   const both = (back: Pose, through: Pose): Beat[] => [{ s: max(0.05, s - LAND_S), k: 13, pose: back }, { s: THROUGH_S, k: 40, pose: through }]

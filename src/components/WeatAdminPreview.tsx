@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useGearPictures } from '@/components/useGearPicture'
+import { useWeatPointers } from '@/components/useWeatPointers'
 import type { AdminShop } from '@/components/WeatAdminDraft'
 import { Part } from '@/components/WeatAdminParts'
 import { WEAT_ICONS } from '@/components/weatIcons'
@@ -35,6 +36,7 @@ const clock = (min: number) => `${`${Math.floor(min / 60)}`.padStart(2, '0')}:${
 
 export function ShopPreview({ shop, now }: { shop: AdminShop; now: number }) {
   useForcedLook('pixel')
+  useWeatPointers()
   const [screen, setScreen] = useState<Screen>('phone')
   /** Looked at as it is at another time of the day (minutes); null: as it is. */
   const [minute, setMinute] = useState<number | null>(null)

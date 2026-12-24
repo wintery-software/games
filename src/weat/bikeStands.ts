@@ -3,7 +3,7 @@
 
 import { BIKE_KINDS, type BikeKind } from './bikes'
 import { isByFence } from './fences'
-import { isInside, type Grid } from './grid'
+import type { Grid } from './grid'
 import { isGrass, kindOf } from './kinds'
 import { numbers } from './numbers'
 
@@ -57,7 +57,7 @@ export function isRoomFor(grid: Grid, { x, y, z, facing }: Pick<BikeStand, 'x' |
   const [sin, cos] = [Math.sin(facing), Math.cos(facing)]
   return [-LONG, -LONG / 2, 0, LONG / 2, LONG].every((along) => {
     const [px, pz] = [x + sin * along, z + cos * along]
-    return isInside(Math.floor(px), 0, Math.floor(pz)) && Math.abs(grid.floorUnder(px, pz, y + 1) - y) <= EVEN && !grid.isBlocked(px - ROOM, y + 0.3, pz - ROOM, px + ROOM, y + HIGH, pz + ROOM)
+    return grid.isOpen(px, pz) && Math.abs(grid.floorUnder(px, pz, y + 1) - y) <= EVEN && !grid.isBlocked(px - ROOM, y + 0.3, pz - ROOM, px + ROOM, y + HIGH, pz + ROOM)
   })
 }
 
@@ -85,7 +85,7 @@ export function standsIn(i: number, k: number, { grid, near, dots, isTurn, farOf
     let y = grid.floorUnder(way[n].x, way[n].z, 1e4)
     for (let off = KERB_FAR[0]; off < KERB_FAR[1]; off += STEP) {
       const kerb = beside(off)
-      if (!isInside(Math.floor(kerb.x), 0, Math.floor(kerb.z))) break
+      if (!grid.isOpen(kerb.x, kerb.z)) break
       const floor = grid.floorUnder(kerb.x, kerb.z, y + 0.7)
       if (Math.abs(floor - y) > 0.7) break
       y = floor

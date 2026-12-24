@@ -13,7 +13,7 @@ import { crashCost, crashHarm, drive, goingOf, isShattering, leapHarm, RAM, ramH
 import { AXLE, axleOf, BODIES, CAR_L, CAR_W, deepIn, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, taxiOf, TAXIS, type CarInfo, type TaxiKind } from './cars'
 import { BLAST, blastAt, varied } from './harm'
 import { SHOT } from './guns'
-import { isInside, type Grid } from './grid'
+import type { Grid } from './grid'
 import type { Weapon } from './gear'
 import type { As } from './look'
 import type { Robot } from './horde'
@@ -21,6 +21,7 @@ import LANES from './lanes.json'
 import { linesOf } from './lines'
 import type { Cause, News } from './net'
 import { numbers } from './numbers'
+import { OPEN_LANES } from './openLanes'
 import { carInWay } from './shot'
 import { streetAt } from './street'
 import { robotOf } from './robots'
@@ -367,7 +368,7 @@ export class Traffic {
 
   constructor(
     private host: Host,
-    private lanes: readonly Lane[] = LANES,
+    private lanes: readonly Lane[] = OPEN_LANES,
   ) {}
 
   /** A lane's places; those last asked for are kept: of a whole city's they would be too many. */
@@ -558,7 +559,7 @@ export class Traffic {
     const to = { x: c.x + c.slide.x * dt, z: c.z + c.slide.z * dt }
     const grid = this.host.grid()
     const floor = grid.floorUnder(to.x, to.z, c.y + KERB)
-    const isShut = !isInside(Math.floor(to.x), 0, Math.floor(to.z)) || grid.isBlocked(to.x - BODY_R, floor + 0.2, to.z - BODY_R, to.x + BODY_R, floor + 0.8, to.z + BODY_R)
+    const isShut = !grid.isOpen(to.x, to.z) || grid.isBlocked(to.x - BODY_R, floor + 0.2, to.z - BODY_R, to.x + BODY_R, floor + 0.8, to.z + BODY_R)
     if (isShut || v < SLIDE * dt) return void delete c.slide
     Object.assign(c, to, { y: Math.max(floor, c.y - 6 * dt), facing: c.facing + v * dt * 0.25 })
     const k = 1 - (SLIDE * dt) / v
@@ -587,7 +588,7 @@ export class Traffic {
       // (Out of its way at once, or it would be struck again and again.)
       const grid = this.host.grid()
       const [x, z] = [o.x + at.x * at.deep, o.z + at.z * at.deep]
-      if (isInside(Math.floor(x), 0, Math.floor(z)) && !grid.isBlocked(x - BODY_R, o.y + KERB, z - BODY_R, x + BODY_R, o.y + 1, z + BODY_R)) (o.x = x), (o.z = z)
+      if (grid.isOpen(x, z) && !grid.isBlocked(x - BODY_R, o.y + KERB, z - BODY_R, x + BODY_R, o.y + 1, z + BODY_R)) (o.x = x), (o.z = z)
       if (v < RAM.from || (c.struck.get(-o.id) ?? -Infinity) > this.time - STRUCK_S) continue
       c.struck.set(-o.id, this.time)
       const by = c.harm.who ?? null
@@ -782,7 +783,7 @@ export class Traffic {
       for (let i = 0; i < dots.length && dots[i].at - c.s < most; i += 2) {
         const w = wayAt(i)
         const [x, z] = [dots[i].x - w.z * side, dots[i].z + w.x * side]
-        if (!isInside(Math.floor(x), 0, Math.floor(z))) return dots[i].at - c.s
+        if (!grid.isOpen(x, z)) return dots[i].at - c.s
         const floor = grid.floorUnder(x, z, y + KERB)
         if (y - floor > KERB || grid.isBlocked(x - CAR_W / 2, floor + KERB, z - CAR_W / 2, x + CAR_W / 2, floor + 1.4, z + CAR_W / 2)) return dots[i].at - c.s - CAR_L / 2
         y = floor
@@ -1107,7 +1108,7 @@ export class Traffic {
   /** Where a player says the car they drive is; whether it can be. */
   drivenTo(c: Car, to: { x: number; y: number; z: number; facing: number; tilt: number; v: number }) {
     const far = Math.hypot(to.x - c.x, to.z - c.z)
-    if (far > c.budget || Math.abs(to.y - c.y) > 4 || !isInside(Math.floor(to.x), 0, Math.floor(to.z)) || this.host.grid().isBlocked(to.x - 0.4, to.y + KERB + 0.2, to.z - 0.4, to.x + 0.4, to.y + 1.2, to.z + 0.4)) return false
+    if (far > c.budget || Math.abs(to.y - c.y) > 4 || !this.host.grid().isOpen(to.x, to.z) || this.host.grid().isBlocked(to.x - 0.4, to.y + KERB + 0.2, to.z - 0.4, to.x + 0.4, to.y + 1.2, to.z + 0.4)) return false
     c.budget -= far
     Object.assign(c, { x: to.x, y: to.y, z: to.z, facing: to.facing, tilt: clamp(to.tilt, -0.8, 0.8), v: clamp(to.v, -budgetV(c.look), budgetV(c.look)) })
     c.toldAt = this.time
@@ -1332,9 +1333,9 @@ export class Traffic {
     const met = carInWay(this.all.values(), from, x, z, rise, range)
     if (!met) return null
     const { car: c, at } = met
-    return { far: at.far, hit: (damage: number, by: string, pierce: number) => this.shot(c, at, damage, { x: from.x + x * at.far, y: from.y + rise * at.far, z: from.z + z * at.far }, by, pierce) }
+    return { far: at.far, hit: (damage: number, by: string | null, pierce: number) => this.shot(c, at, damage, { x: from.x + x * at.far, y: from.y + rise * at.far, z: from.z + z * at.far }, by, pierce) }
   }
-  private shot(c: Car, at: Struck, damage: number, spot: { x: number; y: number; z: number }, by: string, pierce = 0) {
+  private shot(c: Car, at: Struck, damage: number, spot: { x: number; y: number; z: number }, by: string | null, pierce = 0) {
     const onPlayers = c.harm.who ? SHOT.onPlayers : 1
     if (at.part === 'tyre') this.flatten(c, at.at)
     if (at.part === 'eye') this.strikeEye(c, at.at, damage, by)

@@ -17,7 +17,7 @@ import type { GearKind } from '@/weat/gear'
 import { GUN_KINDS, type GunEdits, setGunEdits } from '@/weat/gunEdits'
 import type { NumberEdits } from '@/weat/numbers'
 import type { Play } from '@/weat/play'
-import { LANE } from '@/weat/preview/ground'
+import { GROUND_Y, LANE } from '@/weat/preview/ground'
 import { farOf, type Fit, fitFor, isGunKind, MELEE_KINDS, numbersOf, type Of } from '@/weat/preview/held'
 import { AIM_H, APART, BOARD, ArmTrial, NO_TALLY, type Tally, type Trial } from '@/weat/preview/armTrial'
 import { gearGrouped, gearName, named, robotName } from '@/weat/say'
@@ -136,7 +136,8 @@ export default function WeatArmTrial({ kind, edits, kept, fit, drops, className 
     const near = Math.max(8, w / METRE_PX)
     const wide = isWhole ? Math.max(near, last + ROOM * 2) : near
     const middle = isWhole ? last / 2 : isAtTarget ? (far + last) / 2 : near / 2 - ROOM
-    return { wide, turn: TURN, look: { x: LANE.x + middle, z: LANE.z } }
+    // (Always at the lane, not at the top of a board that stands there.)
+    return { wide, turn: TURN, look: { x: LANE.x + middle, y: GROUND_Y, z: LANE.z } }
   }, [w, isWhole, isAtTarget, far, last])
 
   return (

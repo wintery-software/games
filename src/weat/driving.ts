@@ -4,7 +4,7 @@
 import { bikeOf, groundShare, RIDES, rideShare } from './bikes'
 import { CAR_HEALTH, driveHealth, healthOf, type CarHarm } from './carHarm'
 import { axleOf, deepIn, sizeOf, type CarInfo } from './cars'
-import { HEIGHT, isInside, type Grid } from './grid'
+import { HEIGHT, type Grid } from './grid'
 import { isGrass, kindOf } from './kinds'
 import { numbers } from './numbers'
 
@@ -95,7 +95,7 @@ function blockedAt(c: Driven, [front, back]: Floors, look: number, grid: Grid) {
     const y = (front + back) / 2 + ((front - back) / (axle * 2)) * along + KERB + (i % 6 ? 0 : NOSE_UP)
     for (const across of bike ? [0] : i % 6 ? [-halfW, halfW] : [-halfW, 0, halfW]) {
       const [x, z] = [c.x + sin * along + cos * across, c.z + cos * along - sin * across]
-      if (!isInside(Math.floor(x), 0, Math.floor(z)) || grid.isBlocked(x - r, y, z - r, x + r, y + high - KERB - (i % 6 ? 0 : NOSE_UP), z + r)) n++
+      if (!grid.isOpen(x, z) || grid.isBlocked(x - r, y, z - r, x + r, y + high - KERB - (i % 6 ? 0 : NOSE_UP), z + r)) n++
     }
   }
   return n

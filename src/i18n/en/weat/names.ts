@@ -250,6 +250,7 @@ export default {
     patrol: 'Patrol Unit',
     riot: 'Riot Unit',
     demolisher: 'Demolisher',
+    sentry: 'Sentry Gun',
   },
   taxi: { driverless: 'Driverless Taxi', twoSeater: 'Two-Seat Driverless Taxi' },
   bike: { roadBike: 'Road Bike', mountainBike: 'Mountain Bike', electricBike: 'Electric Mountain Bike', scooter: 'Electric Scooter', motorcycle: 'Motorcycle' },

@@ -14,14 +14,14 @@ import { drive, goingOf, ridePowerOf, type Driven, type Wheel } from '@/weat/dri
 import { isByFence } from '@/weat/fences'
 import { World } from '@/weat/game'
 import { HEIGHT } from '@/weat/grid'
-import LANES from '@/weat/lanes.json'
+import { OPEN_LANES } from '@/weat/openLanes'
 import { linesOf } from '@/weat/lines'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { type Car, dotsOf, type Lane } from '@/weat/traffic'
 import { isHere, isInFirstPart, wholeLand } from './weatWholeLand'
 
-const lanes: readonly Lane[] = LANES
+const lanes: readonly Lane[] = OPEN_LANES
 const land = await wholeLand()
 const seeded = (seed: number) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 let sandbox: Sandbox
