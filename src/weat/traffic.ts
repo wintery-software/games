@@ -11,14 +11,15 @@ import { crashCost, crashHarm, drive, DRIVE, isShattering, RAM, ramHarm, ramHarm
 import { AXLE, BODIES, CAR_L, CAR_W, deepIn, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, taxiOf, TAXIS, type CarInfo, type TaxiKind } from './cars'
 import { BLAST, blastAt, varied } from './harm'
 import { SHOT } from './guns'
-import { isInside, type Grid } from './grid'
+import type { Grid } from './grid'
 import type { Weapon } from './gear'
 import type { As } from './look'
 import type { Robot } from './horde'
 import LANES from './lanes.json'
 import { linesOf } from './lines'
-import type { News } from './net'
+import type { Cause, News } from './net'
 import { numbers } from './numbers'
+import { OPEN_LANES } from './openLanes'
 import { carInWay } from './shot'
 import { streetAt } from './street'
 import { robotOf } from './robots'
@@ -99,7 +100,7 @@ type Host = {
   /** Someone run into: so hard, thrown so fast, and knocked off their feet for so long (s; 0: they are not). */
   ram: (id: string, damage: number, push: { x: number; z: number }, downS: number, by: string | null) => void
   /** The player at its wheel hurt, by whom; thrown out of it, before it blows up. */
-  hurt: (id: string, damage: number, by: string | null) => void
+  hurt: (id: string, damage: number, by: string | null, what: Cause['what']) => void
   alight: (id: string) => void
   /** One of either dragged under a car from now on, or let go of (null) and down for `s` more; whether they are. */
   pin: (who: Robot | Walking, car: number | null, s: number) => boolean
@@ -343,7 +344,7 @@ export class Traffic {
 
   constructor(
     private host: Host,
-    private lanes: readonly Lane[] = LANES,
+    private lanes: readonly Lane[] = OPEN_LANES,
   ) {}
 
   /** A lane's places; those last asked for are kept: of a whole city's they would be too many. */
@@ -575,7 +576,7 @@ export class Traffic {
       for (let i = 0; i < dots.length && dots[i].at - c.s < most; i += 2) {
         const w = wayAt(i)
         const [x, z] = [dots[i].x - w.z * side, dots[i].z + w.x * side]
-        if (!isInside(Math.floor(x), 0, Math.floor(z))) return dots[i].at - c.s
+        if (!grid.isOpen(x, z)) return dots[i].at - c.s
         const floor = grid.floorUnder(x, z, y + KERB)
         if (y - floor > KERB || grid.isBlocked(x - CAR_W / 2, floor + KERB, z - CAR_W / 2, x + CAR_W / 2, floor + 1.4, z + CAR_W / 2)) return dots[i].at - c.s - CAR_L / 2
         y = floor
@@ -897,7 +898,7 @@ export class Traffic {
   /** Where a player says the car they drive is; whether it can be. */
   drivenTo(c: Car, to: { x: number; y: number; z: number; facing: number; tilt: number; v: number }) {
     const far = Math.hypot(to.x - c.x, to.z - c.z)
-    if (far > c.budget || Math.abs(to.y - c.y) > 4 || !isInside(Math.floor(to.x), 0, Math.floor(to.z)) || this.host.grid().isBlocked(to.x - 0.4, to.y + KERB + 0.2, to.z - 0.4, to.x + 0.4, to.y + 1.2, to.z + 0.4)) return false
+    if (far > c.budget || Math.abs(to.y - c.y) > 4 || !this.host.grid().isOpen(to.x, to.z) || this.host.grid().isBlocked(to.x - 0.4, to.y + KERB + 0.2, to.z - 0.4, to.x + 0.4, to.y + 1.2, to.z + 0.4)) return false
     c.budget -= far
     Object.assign(c, { x: to.x, y: to.y, z: to.z, facing: to.facing, tilt: clamp(to.tilt, -0.8, 0.8), v: clamp(to.v, -budgetV(), budgetV()) })
     c.toldAt = this.time
@@ -912,11 +913,11 @@ export class Traffic {
     // (Where the other one is; or, it having been thrown back, the end it went by.)
     const side = o ? paneTo(c.look, ofCar(c, o)) : PANES.indexOf(c.v > 0 ? 'back' : 'front')
     this.crashed(c, side, v, null)
-    if (c.harm.who) this.host.hurt(c.harm.who, crashHarm(v) * crashShare(side), null)
+    if (c.harm.who) this.host.hurt(c.harm.who, crashHarm(v) * crashShare(side), null, 'car')
     if (!o) return
     const struck = paneTo(o.look, ofCar(o, c))
     // (One that means it hurts whoever is in it.)
-    if (c.harm.driver === 'machine' && o.harm.who) this.host.hurt(o.harm.who, crashHarm(v) * crashShare(struck), null)
+    if (c.harm.driver === 'machine' && o.harm.who) this.host.hurt(o.harm.who, crashHarm(v) * crashShare(struck), null, 'car')
     this.crashed(o, struck, v, by)
     o.v *= 0.5
   }
@@ -1078,8 +1079,8 @@ export class Traffic {
     harm.eyes = (harm.eyes ?? 0) | (1 << at)
     if (couldFind && lossOf(c.look, harm.eyes)) lose(c, by, this.time)
   }
-  private hurtDriver(c: Car, damage: number, by: string | null) {
-    if (c.harm.who) return this.host.hurt(c.harm.who, damage, by)
+  private hurtDriver(c: Car, damage: number, by: string | null, what: Cause['what']) {
+    if (c.harm.who) return this.host.hurt(c.harm.who, damage, by, what)
     if (c.harm.driver !== 'in' || (c.driverHealth -= damage) > 0) return
     c.harm.driver = 'dead'
     c.honksLeft = 0
@@ -1108,19 +1109,19 @@ export class Traffic {
     const met = carInWay(this.all.values(), from, x, z, rise, range)
     if (!met) return null
     const { car: c, at } = met
-    return { far: at.far, hit: (damage: number, by: string, pierce: number) => this.shot(c, at, damage, { x: from.x + x * at.far, y: from.y + rise * at.far, z: from.z + z * at.far }, by, pierce) }
+    return { far: at.far, hit: (damage: number, by: string | null, pierce: number) => this.shot(c, at, damage, { x: from.x + x * at.far, y: from.y + rise * at.far, z: from.z + z * at.far }, by, pierce) }
   }
-  private shot(c: Car, at: Struck, damage: number, spot: { x: number; y: number; z: number }, by: string, pierce = 0) {
+  private shot(c: Car, at: Struck, damage: number, spot: { x: number; y: number; z: number }, by: string | null, pierce = 0) {
     const onPlayers = c.harm.who ? SHOT.onPlayers : 1
     if (at.part === 'tyre') this.flatten(c, at.at)
     if (at.part === 'eye') this.strikeEye(c, at.at, damage, by)
     if (at.part === 'pane') {
       const isWhole = paneOf(c.harm, at.at) !== 'broken'
       c.harm.glass |= 1 << at.at
-      if (at.isAtDriver) this.hurtDriver(c, damage * throughGlass(isWhole, pierce) * onPlayers, by)
+      if (at.isAtDriver) this.hurtDriver(c, damage * throughGlass(isWhole, pierce) * onPlayers, by, 'player')
     }
     // (A door does not stop the heaviest; an engine does.)
-    if (at.part === 'body' && at.isAtDriver && throughDoor(pierce) && !isEngineAt(c.look, at.side)) this.hurtDriver(c, damage * throughDoor(pierce) * onPlayers, by)
+    if (at.part === 'body' && at.isAtDriver && throughDoor(pierce) && !isEngineAt(c.look, at.side)) this.hurtDriver(c, damage * throughDoor(pierce) * onPlayers, by, 'player')
     // (A taxi of the machines has no one behind its windows, but what steers it.)
     const share = shotShare(at.part === 'pane' && c.harm.driver === 'machine' ? 'body' : at.part, pierce)
     if (at.part === 'body') this.strike(c, at.side, damage * share, spot, by)
@@ -1149,8 +1150,8 @@ export class Traffic {
     }
     return false
   }
-  /** An explosion there, reaching so far, `force` of a bomb's. */
-  blast(x: number, y: number, z: number, r: number, force: number, by: string | null) {
+  /** An explosion there, reaching so far, `force` of a bomb's; `what` blew up. */
+  blast(x: number, y: number, z: number, r: number, force: number, by: string | null, what: Cause['what']) {
     for (const c of [...this.all.values()]) {
       if (c.harm.isWreck || Math.abs(c.y - y) > r + 1.5) continue
       const { along, across } = ofCar(c, { x, z })
@@ -1161,7 +1162,7 @@ export class Traffic {
       // (Its windows on that side go, and, near enough, all of them.)
       c.harm.glass |= k > 0.45 ? (1 << PANES.length) - 1 : 1 << paneTo(c.look, { along, across })
       if (k > 0.55) this.flatten(c, (along > 0 ? 0 : 2) + (across > 0 ? 0 : 1))
-      this.hurtDriver(c, BLAST.people * k, by)
+      this.hurtDriver(c, BLAST.people * k, by, what)
       for (const i of eyesOf(c.look).keys()) this.strikeEye(c, i, BLAST.cars * k, by)
       this.wear(c, BLAST.cars * k, { x: c.x, y: c.y + 0.5, z: c.z }, by, paneTo(c.look, { along, across }))
     }

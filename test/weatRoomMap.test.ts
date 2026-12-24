@@ -19,6 +19,22 @@ test("on the small map of any room the player is always in sight, and all of a s
   }
 })
 
+test('zoomed, the player stays in sight in every room, and its map never jumps', () => {
+  for (const [id, plan] of Object.entries(ROOMS))
+    for (const at of [{ x: o.x, z: o.z }, { x: o.x + plan.w * 0.8, z: o.z + 1 }]) {
+      const viewAt = (zoom: number) => viewOfRoom(plan, SLOT, at, RADIUS, zoom)
+      let was = viewAt(-1)
+      for (let i = -199; i <= 200; i++) {
+        const view = viewAt(i / 200)
+        expect(Math.hypot(at.x - view.x, at.z - view.z) * view.scale, id).toBeLessThan(RADIUS * 0.9)
+        expect(Math.hypot(was.x - view.x, was.z - view.z) * view.scale, id).toBeLessThan(6)
+        expect(view.scale).toBeGreaterThan(was.scale)
+        was = view
+      }
+      expect(viewAt(1).scale / viewAt(-1).scale).toBeCloseTo(4)
+    }
+})
+
 test('the way out is told outside of the room, before its door', () => {
   for (const [id, plan] of Object.entries(ROOMS)) {
     const { x, z } = exitOn(plan, SLOT)

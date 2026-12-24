@@ -5,6 +5,8 @@
 export const ACTIONS = { create: '新建', update: '修改', delete: '删除', restore: '恢复默认', run: '执行' } as const
 /** By what way it was changed. 'direct': the database itself, as by a migration. */
 export const SOURCES = { page: '页面', system: 'system', schedule: '定时任务', direct: '数据库' } as const
+/** What does its work with no account, by what it is called in the log. */
+export const TASK_NAMES: Record<string, string> = { repair: '自动修复' }
 export type AuditAction = keyof typeof ACTIONS
 export type AuditSource = keyof typeof SOURCES
 

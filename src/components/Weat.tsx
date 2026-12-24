@@ -28,11 +28,14 @@ import { go } from '@/components/nav'
 import type { RefreshWhen } from '@/components/NewVersion'
 import { usePad } from '@/components/Pad'
 import RefreshDialog, { useRefreshPage } from '@/components/RefreshPage'
+import { setSmallMapZoom, smallMapZoom } from '@/components/smallMapZoom'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
 import { useIsAdmin } from '@/components/useIsAdmin'
 import { changeSettings, settingsNow, useSettings } from '@/components/useSettings'
+import { useWeatPointers } from '@/components/useWeatPointers'
 import { Chat, ChatButton, useChat } from '@/components/WeatChat'
+import { Kills, useKills } from '@/components/WeatKills'
 import { LessonsDialog } from '@/components/WeatLessons'
 import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
@@ -83,12 +86,12 @@ import { gunAt } from '@/weat/gear'
 import { namePartsOf } from '@/weat/say'
 import { healthLost, healthMost } from '@/weat/stats'
 import { carIcon, STATUS_ICONS } from '@/weat/statusIcons'
-import { levelOf } from '@/weat/attributes'
+import { levelOf, xpText } from '@/weat/attributes'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own, PutOut } from '@/weat/net'
-import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
+import { nextZoom } from '@/weat/mapZoom'
 import { type Fallen, isPlayed, NOTHING, type Opened, PAPER_PIN, Play, type Shown, type TimedThing, type Trouble } from '@/weat/play'
 import { OPENING_KEY } from '@/weat/opening'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
@@ -143,8 +146,10 @@ const NAME_MS = 1600
 const ASK_MOST_MS = 20_000
 const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,color-mix(in_oklab,var(--struck)_75%,transparent)_100%)]'
 const ROUND = 'w-12 !px-0'
-/** Held sideways, the nine: from the right edge the small map lies (112 px), 11 px more of its compass, and a gap; what lies beside the nine (144 px) is 284 px from that edge. */
-const BESIDE_MAP = 'right-[calc(max(12px,env(safe-area-inset-right))+132px)]'
+/** Under the small map, and what hangs over its rim. */
+const UNDER_MAP = 'top-[calc(var(--bar)+132px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:top-[calc(var(--bar)+96px)] landscape-phone:top-[calc(max(8px,env(safe-area-inset-top))+152px)] landscape-phone:right-[max(12px,env(safe-area-inset-right))]'
+/** Held sideways, the nine: from the right edge lie the small map's bar (28 px), the small map (112 px), 11 px more of its compass, and a gap; what lies beside the nine (144 px) is 312 px from that edge. */
+const BESIDE_MAP = 'right-[calc(max(12px,env(safe-area-inset-right))+160px)]'
 /** Held sideways, what lies between the stick (12 px beside the column, 136 px wide) and the menu (144 px, beside the pad's buttons), 8 px clear of both. */
 const BETWEEN =
   'bottom-[max(8px,env(safe-area-inset-bottom))] left-[calc(var(--side)+156px)] right-[calc(max(12px,env(safe-area-inset-right))+288px)] max-[720px]:right-[calc(max(12px,env(safe-area-inset-right))+272px)]'
@@ -158,9 +163,9 @@ const WHEEL_PX_MAX = 120
 /** Two fingers on a trackpad, told as a wheel with Ctrl, turn it so much less. */
 const PINCH_TIMES = 6
 
-/** The dev panel, a small button when shut: at the right, under the small map and what is under it, clear of what lies at the left; held sideways, over the menu, beside the small map, where, open, it takes the screen's height. */
+/** The dev panel, a small button when shut: at the right, under the small map and the lines of who was killed, clear of what lies at the left; held sideways, over the menu, beside those lines; open, beside the small map, where it takes the screen's height. */
 const DEV_AT =
-  '[--dev-top:calc(var(--bar)+184px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+136px)] landscape-phone:[--dev-top:calc(100dvh-156px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+132px)] landscape-phone:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
+  '[--dev-top:calc(var(--bar)+290px)] data-open:[--dev-top:calc(var(--bar)+184px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+254px)] max-sm:data-open:[--dev-top:calc(var(--bar)+136px)] landscape-phone:[--dev-top:calc(100dvh-156px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+225px)] landscape-phone:data-open:right-[calc(max(12px,env(safe-area-inset-right))+160px)] landscape-phone:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
 
 /** What takes its time at a thing, by its name and its icon, in the ring there. */
 const TIMED = {
@@ -202,17 +207,14 @@ const WINDOW_PLACES = {
 function Game() {
   // Never glass: the picture under the controls moves with every step. In squares, as the world is.
   useForcedLook('pixel')
+  useWeatPointers()
   useLayoutEffect(() => {
     const root = document.documentElement
     root.classList.add('weat')
-    layPointers(root)
-    const unwatch = watchDisabled()
     const undoText = writeInPixels()
     return () => {
       undoText()
       root.classList.remove('weat')
-      unwatch()
-      holdPointer(null)
     }
   }, [])
   const sideways = useLandscapePhone()
@@ -266,6 +268,8 @@ function Game() {
   const mate = mateAt === null ? undefined : shown.mates.get(mateAt)
   const chat = useChat()
   const { setIsOpen: setIsChatOpen, hear: hearChat } = chat
+  // (Held sideways four are what there is room for, over the menu.)
+  const { lines: kills, hear: hearKill } = useKills(sideways ? 4 : undefined)
   const isTouched = useCoarse()
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
@@ -340,6 +344,7 @@ function Game() {
           } else setCode(o)
         },
         said: (text) => notify(text),
+        killed: hearKill,
         chat: hearChat,
         ear: hearFrom,
         sound: playSound,
@@ -565,6 +570,7 @@ function Game() {
       else if (e.code === 'KeyJ' && !RULES.isBuildable) setIsJournalOpen(!isJournalOpen)
       else if (e.code === 'KeyK' && !RULES.isBuildable) setIsCodexOpen(!isCodexOpen)
       else if (e.code === 'KeyM') setIsMapOpen(!isMapOpen)
+      else if (e.code === 'KeyN') setSmallMapZoom(nextZoom(smallMapZoom()))
       else if (e.code === 'KeyT') turnSocial('players')
       else if (e.code === 'KeyO') turnSocial('friends')
       // (F is the window's in use where it has something for it; it shuts the window of the thing at hand, too.)
@@ -872,7 +878,8 @@ function Game() {
           <div className="relative flex flex-col items-end gap-3">
             {scale}
             {whereabouts}
-            {pad.bottomRight?.upright}
+            {/* (A gun's four beside the stick: closer on a narrow phone, and with no room for them all the last over the first.) */}
+            {pad.bottomRight && <div className="[&>div]:flex-wrap-reverse max-[400px]:[&>div]:gap-2">{pad.bottomRight.upright}</div>}
             {!isTight && (
               <div className="flex gap-2">
                 {pad.isShown && chatButton}
@@ -963,7 +970,7 @@ function Game() {
       {/* What of the page is clear, for a room to lie in: beside the small map (held sideways, the nine beside it), or, upright, under it. */}
       <div
         ref={clear}
-        className="pointer-events-none invisible fixed top-[calc(var(--bar)+8px)] right-[calc(max(4vw,20px,env(safe-area-inset-right))+204px)] bottom-[calc(var(--foot,0px)+8px)] left-[max(12px,env(safe-area-inset-left))] portrait:top-[calc(var(--bar)+156px)] portrait:right-3 portrait:max-sm:top-[calc(var(--bar)+128px)] portrait:max-sm:right-2 portrait:max-sm:left-2 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+284px)] landscape-phone:bottom-2 landscape-phone:left-[calc(var(--side)+8px)]"
+        className="pointer-events-none invisible fixed top-[calc(var(--bar)+8px)] right-[calc(max(4vw,20px,env(safe-area-inset-right))+232px)] bottom-[calc(var(--foot,0px)+8px)] left-[max(12px,env(safe-area-inset-left))] portrait:top-[calc(var(--bar)+156px)] portrait:right-3 portrait:max-sm:top-[calc(var(--bar)+128px)] portrait:max-sm:right-2 portrait:max-sm:left-2 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+312px)] landscape-phone:bottom-2 landscape-phone:left-[calc(var(--side)+8px)]"
       />
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
@@ -1043,9 +1050,9 @@ function Game() {
       {/* The team under it; held sideways, beside the column, over the stick. */}
       {play && shown.isReady && !isLoading && (
         <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+8px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[calc(var(--side)+8px)]', HIDING)}>
-          {isNarrow && <Navigator play={play} leads={shown.leads} className="mb-2 max-w-[calc(100vw-2*max(4vw,20px)-104px-44px)]" />}
+          {isNarrow && <Navigator play={play} leads={shown.leads} className="mb-2 max-w-[calc(100vw-2*max(4vw,20px)-132px-44px)]" />}
           <TeamPlates team={shown.team} mates={shown.mates} id={play.myId} onOpen={(id) => (setMateAt(id), setIsMateOpen(true))} />
-          {(shown.own.errand || shown.own.job) && <TasksNow own={shown.own} now={play.earthNow} className={cn('mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-44px))]', sideways && isLed && 'max-w-32')} />}
+          {(shown.own.errand || shown.own.job) && <TasksNow own={shown.own} now={play.earthNow} className={cn('mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-132px-44px))]', sideways && isLed && 'max-w-32')} />}
         </div>
       )}
       {/* In the corner at the top right, level with what is at the left. */}
@@ -1053,13 +1060,17 @@ function Game() {
         <Minimap
           play={play}
           isHidden={isAway}
-          className="fixed top-[calc(var(--bar)-48px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-31 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:w-28"
+          className="fixed top-[calc(var(--bar)-48px)] right-[calc(max(4vw,20px,env(safe-area-inset-right))+28px)] z-10 w-40 max-sm:w-31 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+28px)] landscape-phone:w-28"
           onOpen={() => setIsMapOpen(!isMapOpen)}
           isKeyed={!isTouched}
           onCompass={() => play.turnCompass()}
         >
           {shown.weather && <WeatherNow weather={shown.weather} />}
         </Minimap>
+      )}
+      {/* Under it, who was killed by whom: there for one who has fallen too, but not while they see again how. */}
+      {play && shown.isReady && !isLoading && !ride && !outBy && !isOpening && !surgery && !isReplaying && (
+        <Kills play={play} lines={kills} className={cn('fixed z-10', UNDER_MAP)} />
       )}
       {sideways && (
         <div inert={isAway} className={cn(HIDING, 'fixed top-[max(8px,env(safe-area-inset-top))] z-10', BESIDE_MAP)}>
@@ -1068,7 +1079,7 @@ function Game() {
       )}
       {/* What the player is under, held sideways: beside the nine, below how a driver is led, which keeps clear of the team and the tasks (128 px); else over the meters. */}
       {play && sideways && shown.isReady && (
-        <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed top-[max(8px,env(safe-area-inset-top))] right-[calc(max(12px,env(safe-area-inset-right))+284px)] z-10 flex flex-col items-end gap-2', plates || tasks ? 'left-[calc(var(--side)+144px)]' : 'left-[calc(var(--side)+8px)]')}>
+        <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed top-[max(8px,env(safe-area-inset-top))] right-[calc(max(12px,env(safe-area-inset-right))+312px)] z-10 flex flex-col items-end gap-2', plates || tasks ? 'left-[calc(var(--side)+144px)]' : 'left-[calc(var(--side)+8px)]')}>
           <Navigator play={play} leads={shown.leads} className="max-w-full" />
           <EffectIcons own={shown.own} update={update} tipSide="bottom" className="pointer-events-auto -mt-1.5 flex-row-reverse flex-nowrap" />
         </div>
@@ -1266,8 +1277,7 @@ function Experience({ xp, isBare }: { xp: number; isBare?: boolean }) {
   )
 }
 function ExperienceDetails({ xp }: { xp: number }) {
-  const { into, need } = levelOf(xp)
-  return <Details name={t('weat.player.xp')} value={need ? `${into} / ${need}` : t('weat.player.levelMost')} />
+  return <Details name={t('weat.player.xp')} value={xpText(xp)} />
 }
 
 const percentOf = (share: number) => `${Math.ceil(share * 100)}%`

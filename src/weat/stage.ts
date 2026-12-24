@@ -32,9 +32,11 @@ import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { type Grain, grained } from './grain'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Grid } from './grid'
-import { figureOf, FOREARM_L, type Bones } from './figure'
+import { figureOf, type Bones } from './figure'
+import { type Barrel, barrelIn, holdUp, muzzleOutOf } from './gunHold'
+import type { GunKind } from './guns'
 import type { Pose } from './falling'
-import { GEAR_KINDS, type GearKind } from './gear'
+import { GEAR, GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
 import { gearModel, isGun, isLong } from './gearModel'
 import type { As } from './look'
@@ -84,6 +86,7 @@ import { printWith } from './signs'
 import type { Paper } from './range'
 import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
+import { weaponMark } from './weaponMark'
 import { heightThatCounts } from './zoom'
 import { isShared, LOOKS, robotBody, robotGeometry, type RobotBody } from './robotModel'
 import { ROBOT_KINDS, type RobotKind } from './robots'
@@ -413,6 +416,7 @@ export class Stage {
   /** The guns in full, each made as a player first has it in hand (`hold`). */
   private fullGuns = new Map<HeldKind, T.BufferGeometry>()
   private gearPictures = new Map<GearKind, string>()
+  private weaponMarks = new Map<GearKind, string[]>()
   private legGeometry: T.BufferGeometry
   private bladesGeometry: T.BufferGeometry
   /** The canvas's size on the page, a small pixel's in the screen's, and small pixels to a unit. */
@@ -1042,17 +1046,16 @@ export class Stage {
 
   // ── What moves ──
 
-  private body(geometry: T.BufferGeometry, motion: Motion, grip: T.Group): Figure {
+  private body(geometry: T.BufferGeometry, motion: Motion, grip: T.Group, gunIn: () => GunKind | null): Figure {
     const { mesh, bones } = figureOf(geometry, this.bodyMaterial)
     mesh.customDepthMaterial = this.bodyShadow
-    return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL], bend: () => motion.bend(bones, grip) }
+    return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL], bend: () => (motion.bend(bones, grip), holdUp(bones, grip, gunIn(), motion.held)) }
   }
   /** Someone; `isPlayer`: what they have in hand is made in full. */
   person(id: string, worn?: Worn, as?: As, isPlayer = false): PersonModel {
     const g = new T.Group() as PersonModel
     const [grip, load] = [new T.Group(), new T.Group()]
-    g.userData = { ...this.body(personGeometry(id, worn, as), new Motion(null, idHash(id) % 997), grip), grip, load, held: null, isPlayer }
-    grip.position.set(0, -FOREARM_L, 0.02)
+    g.userData = { ...this.body(personGeometry(id, worn, as), new Motion(null, idHash(id) % 997), grip, () => (isGun(g.userData.held) ? g.userData.held : null)), grip, load, held: null, isPlayer }
     g.userData.bones.foreR.add(grip)
     load.position.copy(LOAD_AT)
     g.userData.bones.chest.add(load)
@@ -1080,6 +1083,19 @@ export class Stage {
     const outline = this.outlined.get(p)
     if (outline) m.layers.enable(OUTLINES[outline])
     p.userData[kind === 'crate' ? 'load' : 'grip'].add(m)
+  }
+  /** How far a gun goes on from its grip, to its muzzle (m). */
+  private endOf(kind: GunKind) {
+    const g = this.gearGeometry(kind)
+    if (!g.boundingBox) g.computeBoundingBox()
+    return g.boundingBox!.max.y
+  }
+  /** How far before whoever holds a gun up its muzzle is (m). */
+  muzzleOut = (kind: GunKind) => muzzleOutOf(this.endOf(kind))
+  /** The barrel of the gun in someone's hand, as it is drawn now; null: they hold none. */
+  barrelOf(p: PersonModel): Barrel | null {
+    const { held, grip } = p.userData
+    return isGun(held) ? barrelIn(grip, held, this.endOf(held)) : null
   }
   /** A thing as it lies, is pictured, or is in the hands of who is no player: a gun simply made. */
   private gearGeometry(kind: DropKind | HeldKind) {
@@ -1958,6 +1974,12 @@ export class Stage {
   gearPicture(kind: GearKind) {
     if (!this.gearPictures.size) this.takeGearPictures()
     return this.gearPictures.get(kind)!
+  }
+  /** A weapon from its side, in squares (weaponMark.ts): made as it is first asked for. */
+  weaponMark(kind: GearKind) {
+    let rows = this.weaponMarks.get(kind)
+    if (!rows) this.weaponMarks.set(kind, (rows = weaponMark(this.gearGeometry(kind), GEAR[kind].is === 'gun')))
+    return rows
   }
   /** Of all of it, at once: each read back from the graphics card by itself, as it is picked up, would hold up that frame. */
   private takeGearPictures() {

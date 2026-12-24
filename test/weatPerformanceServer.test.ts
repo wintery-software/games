@@ -21,7 +21,7 @@ function made(local = true, db = new DatabaseSync(':memory:')) {
     const rows = db.prepare(sql).all(...args)
     return { one: () => rows[0], toArray: () => rows }
   }
-  const meter = new Meter({ sql: { exec, databaseSize: 4096 }, counts: () => counts, local: local ? { db: d1(site) } : null } as unknown as Watched)
+  const meter = new Meter({ sql: { exec, databaseSize: 4096 }, counts: () => counts, parts: () => [3], local: local ? { db: d1(site) } : null } as unknown as Watched)
   const rows = (step: number) => db.prepare('SELECT at, sample FROM performance WHERE step = ? ORDER BY at').all(step).map((r) => ({ at: r.at as number, ...JSON.parse(r.sample as string) }))
   /** Ticks for so many seconds, each taking `ms`. */
   const run = async (s: number, ms = 3) => {
@@ -55,7 +55,7 @@ describe('the meter', () => {
     expect(rows(60_000)).toHaveLength(1)
     expect(rows(60_000)[0]).toMatchObject({ at: START, ticks: { 3: 600 }, heard: 1 })
   })
-  it('notes a stop, what the tick before it took, and an error', async () => {
+  it('notes a stop, what the tick before it took, and an error, each with the parts of the land played on then', async () => {
     const { meter, run } = made()
     await run(1)
     meter.begin()
@@ -67,9 +67,24 @@ describe('the meter', () => {
     const { all, events } = await meter.tell(null)
     expect(all).toMatchObject({ stalls: 1, gapMs: 700, maxMs: 700 })
     expect(events.slice(1)).toEqual([
-      { at: START + 1700, kind: 'stall', ms: 700, took: { world: 0, save: 700, send: 0 } },
-      { at: expect.any(Number), kind: 'error', where: 'weather', text: 'Error: no answer' },
+      { at: START + 1700, kind: 'stall', ms: 700, took: { world: 0, save: 700, send: 0, hear: 0, land: 0 }, parts: [3] },
+      { at: expect.any(Number), kind: 'error', where: 'weather', text: 'Error: no answer', stack: expect.stringMatching(/weatPerformanceServer\.test\.ts:\d+/), parts: [3] },
     ])
+  })
+  it('notes what took the time between two ticks, and by which code it was begun; and tells all of it for the repair', async () => {
+    const { meter, run } = made()
+    meter.runs('c1')
+    await run(1)
+    meter.spent('land', 650)
+    meter.spent('hear', 3)
+    vi.advanceTimersByTime(660)
+    await run(130)
+    meter.failed('luck', 'no')
+    const events = meter.events(START)
+    expect(events.map((e) => e.kind)).toEqual(['start', 'stall', 'error'])
+    expect(events[0]).toMatchObject({ commit: 'c1' })
+    expect(events[1]).toMatchObject({ ms: 760, took: { land: 650, hear: 3 } })
+    expect(meter.events(START + 60_000).map((e) => e.kind)).toEqual(['error'])
   })
   it('stands still with the world: what was not kept yet is, and the time between counts for nothing', async () => {
     const { meter, run, rows } = made()

@@ -19,8 +19,9 @@ import type { Quality } from './quality'
 import { attributeName, gearName, placeName, stackName } from './say'
 import type { Role } from './tips'
 import { assetTold, TASK_STATES } from './assets'
+import { type Checks, checksText, REPAIR_STATES } from './repairs'
 
-const TYPES: Record<string, string> = { user: '用户', report: '问题反馈', economy: '经济', shop: '商家', market: '实际物价', gun: '枪械', car: '车辆', function: '函数', building: '地图建筑', alliance: '联盟目标', tip: '文本', asset: '素材', luck: '运气', past: '早期记录' }
+const TYPES: Record<string, string> = { user: '用户', report: '问题反馈', economy: '经济', shop: '商家', market: '实际物价', gun: '枪械', car: '车辆', function: '函数', building: '地图建筑', alliance: '联盟目标', tip: '文本', asset: '素材', repair: '自动修复', luck: '运气', past: '早期记录' }
 export const typeText = (type: string) => TYPES[type] ?? type
 
 /** Where a line of the guide is told: as one waits, or by whom. */
@@ -57,6 +58,7 @@ const NAMES: Record<string, Record<string, string>> = {
   car: { brand: '品牌', model: '型号' },
   tip: { isSynced: '同步至其他语言', by: '位置', order: '顺序', trouble: '翻译失败原因', everyHours: '翻译周期', translate: '立即翻译' },
   asset: { state: '状态', wish: '制作要求', cause: '来源', notes: '退回意见', told: '制作说明', rev: '制作提交', 'picture/before': '修改前图片', 'picture/after': '修改后图片', isOn: '自动制作', aDay: '24 小时上限' },
+  repair: { isOn: '每日夜间运行', usdADay: '每日费用上限', run: '立即运行', found: '问题种类', usd: '费用', told: '说明', state: '状态', cause: '原因', change: '修改内容', files: '修改文件', checks: '检查结果', rev: '修复提交' },
   luck: {
     set: '手动运气', now: '当前运气', low: '下限', high: '上限', order: '顺序', name: '名称', isOn: '启用', join: '合并方式', kind: '类型', percent: '数值', festivals: '节日', days: '日期', weathers: '天气', when: '时段',
     from: '开始时间', to: '结束时间', hours: '变化间隔', seed: '随机种子', text: '公式',
@@ -121,6 +123,10 @@ export function valueText(type: string, attribute: string, v: AuditValue, object
   if (type === 'market' && of !== 'series') return `${v}`.replace(/^(\d{4}M\d\d) /, (_, month) => `${monthText(month as Month)}：`)
   if (type === 'asset' && of === 'state') return nameIn(TASK_STATES, v) ?? `${v}`
   if (type === 'asset' && of.startsWith('picture/')) return `${Math.ceil(+v / 1024)} KB`
+  if (type === 'repair' && of === 'state') return nameIn(REPAIR_STATES, v) ?? `${v}`
+  if (type === 'repair' && of.startsWith('usd')) return `$${(+v).toFixed(2)}`
+  if (type === 'repair' && of === 'run') return '已要求'
+  if (type === 'repair' && of === 'checks') return checksText(JSON.parse(`${v}`) as Checks)
   if (type === 'tip' && of === 'by') return nameIn(PLACE_NAMES, v) ?? `${v}`
   if (type === 'tip' && of === 'everyHours') return v ? `每 ${v} 小时` : '关闭'
   if (type === 'tip' && of === 'translate') return '已开始'

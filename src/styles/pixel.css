@@ -181,6 +181,15 @@ textarea.pixel-field {
       --rim: var(--ring);
     }
   }
+  /* Upright: as wide as the other is high. */
+  &[data-orientation='vertical'] [data-slot='slider-track'] {
+    width: 8px;
+    height: auto;
+  }
+  &[data-orientation='vertical'] [data-slot='slider-thumb'] {
+    width: 16px;
+    height: 12px;
+  }
 }
 
 .pixel-switch {

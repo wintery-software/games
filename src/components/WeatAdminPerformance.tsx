@@ -1,17 +1,18 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
-import { cn } from 'cn'
 
 import { PageActions } from '@/components/AdminShell'
-import { PageTurner, usePages } from '@/components/Pages'
+import { StateBadge } from '@/components/StateBadge'
 import { type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
+import { LandNow, usePart } from '@/components/WeatAdminLand'
 import { Figure, Figures, Leveled, Part, Tells, Unknown, useNow } from '@/components/WeatAdminParts'
 import { bytesText, countText, LineOf, msText, percentText } from '@/components/WeatAdminPerformanceChart'
+import { Events } from '@/components/WeatAdminPerformanceEvents'
+import { WeatAdminRepairs } from '@/components/WeatAdminRepairs'
 import { type Cloud, WeatAdminUsage } from '@/components/WeatAdminUsage'
 import { NotAdmin, NotLoaded } from '@/components/WeatAdminSection'
 import { DAY_MS, timeText } from '@/shared/timeRange'
-import { PART_SIZE } from '@/weat/grid'
-import { HEAP_MOST, HOURS_KEPT_DAYS, levelOf, type PartNow, type Performance, type PerformanceEvent, type Point, STALL_MS, TICK_MS } from '@/weat/performance'
+import { HEAP_MOST, HOURS_KEPT_DAYS, levelOf, type Performance, type Point, STALL_MS, TICK_MS } from '@/weat/performance'
 
 // How the server that runs the world does (worker/weatPerformance.ts), on Weat's admin page (WeatAdmin.tsx): what it
 // measured of itself, now and over the last days, and what the Cloudflare account has used of its quotas. What cannot
@@ -68,6 +69,7 @@ export function WeatAdminPerformance({ isOpen }: { isOpen: boolean }) {
         <TimeRangePicker offer={TIME} />
       </PageActions>
       <Shown now={got.value} cloud={cloud} isLost={trouble === 'failed'} />
+      {got.value.platform === 'local' && <WeatAdminRepairs isOpen={isOpen} />}
       <WeatAdminUsage cloud={cloud} />
     </>
   )
@@ -90,6 +92,7 @@ function Shown({ now, cloud, isLost }: { now: Performance; cloud: Cloud; isLost:
   const memory = isOnCloudflare ? (told?.memory.at(-1)?.max ?? null) : now.heap
   const memoryMost = isOnCloudflare ? (told?.memoryMost ?? HEAP_MOST) : HEAP_MOST
   const isMeasured = points.length > 0
+  const [part, setPart] = usePart()
   return (
     <>
       <State now={now} isLost={isLost} />
@@ -119,6 +122,7 @@ function Shown({ now, cloud, isLost }: { now: Performance; cloud: Cloud; isLost:
           <Leveled level={levelOf.errors(all.errors)}>{countText(all.errors)}</Leveled>
         </Figure>
       </Figures>
+      <LandNow now={now} part={part} onPart={setPart} />
       <div className="grid gap-4 lg:gap-6 xl:grid-cols-2">
         <Part name="每拍耗时">
           <LineOf {...over} text={msText} limit={{ at: TICK_MS, name: '上限' }} lines={[{ name: 'p95', of: (p) => p.p95 }, { name: '中位数', of: (p) => p.p50 }]} />
@@ -149,18 +153,8 @@ function Shown({ now, cloud, isLost }: { now: Performance; cloud: Cloud; isLost:
           {/* (On Cloudflare the database's are among the quotas.) */}
           <LineOf {...over} text={countText} lines={[{ name: '世界存档', of: (p) => aMinute(p.rows, p) }, ...(isOnCloudflare ? [] : [{ name: 'D1', of: (p: Point) => aMinute(p.d1Rows, p) }])]} />
         </Part>
-        <Part name="地图块" action={<span className="text-sm text-muted-foreground tabular-nums">已载入 {now.parts.filter((p) => p.isHere).length} / {now.parts.length}</span>}>
-          <Land parts={now.parts} />
-          <div className="flex flex-col gap-2">
-            <Tells name="展开的方格">{countText(counts.squares)}</Tells>
-            <Tells name="智械">{countText(counts.robots)}</Tells>
-            <Tells name="车辆">{countText(counts.cars)}</Tells>
-            <Tells name="地面物品">{countText(counts.lying)}</Tells>
-            <Tells name="世界存储">{bytesText(now.size)}</Tells>
-          </div>
-        </Part>
         <Part name="停顿与错误">
-          <Events events={now.events} />
+          <Events list="events" events={now.events} onPart={setPart} />
         </Part>
         {isOnCloudflare && told && (
           <Part name="Cloudflare 记录（24 小时）">
@@ -186,7 +180,6 @@ function State({ now, isLost }: { now: Performance; isLost: boolean }) {
       .then(async (res) => res.ok && setVersion(await res.json()))
       .catch(() => {})
   }, [now.startedAt])
-  const [name, dot] = isLost ? ['连接中断', 'bg-danger'] : now.isRunning ? ['运行中', 'bg-good'] : ['无人在线', 'bg-muted-foreground']
   const told: [string, ReactNode][] = [
     ['已运行', lastedText(Math.max(0, at - now.startedAt))],
     ['版本', version?.weat?.number ?? '—'],
@@ -197,11 +190,8 @@ function State({ now, isLost }: { now: Performance; isLost: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
       <span className="flex gap-2">
-        <Badge variant="secondary">{now.platform === 'cloudflare' ? 'Cloudflare' : '本机'}</Badge>
-        <Badge variant="outline">
-          <span aria-hidden className={cn('size-1.5 rounded-full', dot)} />
-          {name}
-        </Badge>
+        <Badge variant="outline">{now.platform === 'cloudflare' ? 'Cloudflare' : '本机'}</Badge>
+        {isLost ? <StateBadge is="failed">连接中断</StateBadge> : now.isRunning ? <StateBadge is="done">运行中</StateBadge> : <StateBadge is="none">无人在线</StateBadge>}
       </span>
       {told.map(([what, value]) => (
         <span key={what} className="whitespace-nowrap tabular-nums">
@@ -209,59 +199,5 @@ function State({ now, isLost }: { now: Performance; isLost: boolean }) {
         </span>
       ))}
     </div>
-  )
-}
-
-/** The parts of the land as they lie, those loaded filled, with how many play on each. */
-function Land({ parts }: { parts: readonly PartNow[] }) {
-  const [xs, zs] = [parts.map((p) => p.x), parts.map((p) => p.z)]
-  const [x0, z0] = [Math.min(...xs), Math.min(...zs)]
-  const [w, h] = [Math.max(...xs) - x0 + PART_SIZE, Math.max(...zs) - z0 + PART_SIZE]
-  const share = (n: number, of: number) => `${(n / of) * 100}%`
-  return (
-    <ul className="relative w-full" style={{ aspectRatio: `${w} / ${h}` }}>
-      {parts.map((p) => (
-        <li
-          key={`${p.x} ${p.z}`}
-          aria-label={`${p.isHere ? '已载入' : '未载入'}，${p.players} 名玩家`}
-          className={cn('absolute flex items-center justify-center rounded-sm border-2 border-card text-xs font-medium tabular-nums', p.isHere ? 'bg-chosen text-chosen-foreground' : 'bg-muted text-muted-foreground')}
-          style={{ left: share(p.x - x0, w), top: share(p.z - z0, h), width: share(PART_SIZE, w), height: share(PART_SIZE, h) }}
-        >
-          {p.players || null}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-const EVENTS_PAGE = 5
-const KIND_NAMES: Record<PerformanceEvent['kind'], string> = { stall: '停顿', error: '错误', start: '启动' }
-const clock = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
-/** What went wrong, the last first. */
-function Events({ events }: { events: readonly PerformanceEvent[] }) {
-  const shown = usePages('events', events.toReversed(), EVENTS_PAGE)
-  if (!events.length) return <p className="py-6 text-center text-muted-foreground">暂无记录</p>
-  return (
-    <>
-      <ul className="-my-2 flex flex-col divide-y">
-        {shown.rows.map((e, i) => (
-          <li key={`${e.at} ${i}`} className="flex flex-col gap-0.5 py-2.5">
-            <span className="flex items-center gap-2">
-              <span className="font-medium">{KIND_NAMES[e.kind]}</span>
-              {e.kind === 'stall' && <Leveled level={levelOf.gap(e.ms)}>{msText(e.ms)}</Leveled>}
-              {e.kind === 'error' && <code className="font-mono text-xs">{e.where}</code>}
-              <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">{clock.format(e.at)}</span>
-            </span>
-            {e.kind === 'stall' && e.took && (
-              <span className="text-muted-foreground tabular-nums">
-                世界 {msText(e.took.world)}，存档 {msText(e.took.save)}，发送 {msText(e.took.send)}
-              </span>
-            )}
-            {e.kind === 'error' && <code className="line-clamp-3 font-mono text-xs wrap-anywhere text-muted-foreground">{e.text}</code>}
-          </li>
-        ))}
-      </ul>
-      <PageTurner of={shown} />
-    </>
   )
 }

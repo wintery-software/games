@@ -5,7 +5,7 @@ import * as z from 'zod'
 
 import { REASON, ReasonField, sendAdmin } from '@/components/AuditReason'
 import { Button } from '@/components/ui/button'
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -21,7 +21,7 @@ import { type Change, COINS_MOST, SAFE_PLACES } from '@/weat/changes'
 import { GEAR_KINDS, type GearKind, gearOf, isGraded, type Stack } from '@/weat/gear'
 import { GIFT_MOST } from '@/weat/gifts'
 import { QUALITIES, type Quality } from '@/weat/quality'
-import { gearName, placeName, qualityWord } from '@/weat/say'
+import { gearGrouped, gearName, named, placeName, qualityWord } from '@/weat/say'
 import { REASON_MOST, type SanctionKind } from '@/weat/users'
 
 // What the super admin may do to a player, on their page (WeatAdminUser.tsx): each asked for in a dialog, and what is hard
@@ -206,10 +206,14 @@ function Give({ user, trouble, onGive, onClose }: Shared & { onGive: (gift: { ki
                       <CommandInput placeholder="搜索物品" aria-label="搜索物品" />
                       <CommandList className="overscroll-contain">
                         <CommandEmpty>无符合条件的物品</CommandEmpty>
-                        {GEAR_KINDS.map((kind) => (
-                          <CommandItem key={kind} value={kind} keywords={[gearName(kind)]} data-checked={kind === field.state.value} onSelect={() => (field.handleChange(kind), setIsPicking(false))}>
-                            <Good kind={kind} />
-                          </CommandItem>
+                        {gearGrouped(GEAR_KINDS).map(({ name, kinds }) => (
+                          <CommandGroup key={name} heading={name}>
+                            {kinds.map((kind) => (
+                              <CommandItem key={kind} value={kind} keywords={[gearName(kind)]} data-checked={kind === field.state.value} onSelect={() => (field.handleChange(kind), setIsPicking(false))}>
+                                <Good kind={kind} />
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
                         ))}
                       </CommandList>
                     </Command>
@@ -339,7 +343,7 @@ function Move({ user, trouble, onMove, onClose }: Shared & { onMove: (to: string
     <Confirm title={`传送 ${user.name}`} action="传送" onDo={() => onMove(to)} {...{ trouble, onClose }}>
       <Field className="gap-1.5">
         <FieldLabel htmlFor="move-to">安全地点</FieldLabel>
-        <Choose id="move-to" items={SAFE_PLACES.map((id) => ({ value: id, label: placeName(id) }))} value={to} onValue={setTo} />
+        <Choose id="move-to" items={named(SAFE_PLACES, placeName).map((id) => ({ value: id, label: placeName(id) }))} value={to} onValue={setTo} />
       </Field>
     </Confirm>
   )

@@ -62,6 +62,8 @@ export type Land = {
   isFine: (c: number) => boolean
   tones: Tone[]
   trims: Trims
+  /** Whether anyone gets to (x, z): not beyond the wall round it (cordon.ts); none told: wherever there is land. */
+  isOpen?: (x: number, z: number) => boolean
   /** Which of its parts are here; a land that is all here has none. */
   parts?: Parts
 }
@@ -134,6 +136,8 @@ export class Parts {
     this.tones = JSON.stringify(first.meta.tones)
   }
   private tones: string
+  /** Told how long it took to read one (ms): nothing else goes on meanwhile. */
+  tookMs: (ms: number) => void = () => {}
 
   /** A square's own part, if it is here, and its number there. */
   of(c: number): [part: Squares | null, own: number] {
@@ -167,7 +171,9 @@ export class Parts {
     if (is) return is
     this.triedAt.set(i, performance.now())
     const comes = this.ask(LAND_URLS[i]).then(unzipped).then((bytes) => {
+      const began = performance.now()
       const part = readPart(bytes)
+      this.tookMs(performance.now() - began)
       if (JSON.stringify(part.meta.tones) !== this.tones) throw new Error(`the tones of ${FILES[i]} are not the land's`)
       this.here[i] = part
     }).finally(() => this.coming.delete(i))

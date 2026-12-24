@@ -201,9 +201,13 @@ const NOT_TOLD: Record<string, readonly string[]> = {
   weat_sanctions: ['set_by', 'set_at'],
   weat_asset_tasks: ['id', 'added_by', 'added_at', 'changed_at'],
   weat_asset_making: ['id', 'seen_at'],
+  weat_repair_plan: ['id', 'since', 'seen_at'],
+  weat_repair_runs: ['id', 'is_asked', 'begun_at'],
+  // (What went wrong is no one's to change; the change made is by its commit.)
+  weat_repairs: ['id', 'issue', 'facts', 'diff', 'run', 'added_at', 'changed_at'],
 }
 /** There from the start, and never added to or taken away. */
-const FIXED: Record<string, readonly string[]> = { weat_asset_making: ['UPDATE'], admins: ['INSERT', 'DELETE'], reports: ['UPDATE', 'DELETE'] }
+const FIXED: Record<string, readonly string[]> = { weat_asset_making: ['UPDATE'], weat_repair_plan: ['UPDATE'], weat_repair_runs: ['INSERT', 'UPDATE'], admins: ['INSERT', 'DELETE'], reports: ['UPDATE', 'DELETE'] }
 
 test('every table that admins manage writes down its changes, with every column', () => {
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'weat\\_%' ESCAPE '\\' OR name IN ('admins', 'reports')) ORDER BY name").all().map((t) => t.name as string).filter((t) => !NOT_MANAGED.includes(t))

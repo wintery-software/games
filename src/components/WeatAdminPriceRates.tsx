@@ -8,13 +8,14 @@ import { ItemGroup } from '@/components/ui/item'
 import { Slider } from '@/components/ui/slider'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DraftActions, useDraft, WithDraft } from '@/components/WeatAdminDraft'
-import { Good } from '@/components/WeatAdminGoods'
+import { Good, GroupedRows } from '@/components/WeatAdminGoods'
 import { Figure, Figures, Money, Part, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { EVERYWHERE, type Rate, RATES } from '@/weat/economy'
 import { RATE_NAMES } from '@/weat/economyFields'
 import { GIVER_IDS, offersOf, roundOf } from '@/weat/errands'
 import { GEAR_KINDS, type GearKind } from '@/weat/gear'
 import { classOf, type PriceClass } from '@/weat/priceRates'
+import { gearListed } from '@/weat/say'
 import { askedFor, worthOf } from '@/weat/shops'
 import { cratePay, CRATES_MOST } from '@/weat/work'
 
@@ -133,11 +134,12 @@ const GOODS_PAGE = 10
 /** What everything of a class costs: before the crisis, and now; and, changed, what it did until then. */
 function Goods({ of }: { of: PriceClass }) {
   const { at, was } = useDraft()
-  const goods = usePages('class', GEAR_KINDS.filter((k) => classOf(k) === of), GOODS_PAGE, of)
-  const priced = goods.rows.map((kind) => {
+  const all = gearListed(GEAR_KINDS.filter((k) => classOf(k) === of))
+  const goods = usePages('class', all, GOODS_PAGE, of)
+  const pricedOf = (kind: GearKind) => {
     const costs = (get: typeof at) => askedFor((get(EVERYWHERE, kind) ?? 0) * (get(EVERYWHERE, of) ?? 1) * (get(EVERYWHERE, 'rate/all') ?? 1))
-    return { kind, base: at(EVERYWHERE, kind), before: costs(was), now: costs(at) }
-  })
+    return { base: at(EVERYWHERE, kind), before: costs(was), now: costs(at) }
+  }
   return (
     <>
       <Table className="max-sm:[&_:is(td,th)]:px-1">
@@ -149,22 +151,27 @@ function Goods({ of }: { of: PriceClass }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {priced.map(({ kind, base, before, now }) => (
-            <TableRow key={kind}>
-              <TableCell className="w-full pl-0!">
-                <Good kind={kind} />
-              </TableCell>
-              <TableCell className="text-right text-muted-foreground">{base === null ? '未设定' : <Money n={base} className="align-middle" />}</TableCell>
-              <TableCell className="pr-0! text-right">
-                {base !== null && (
-                  <span className="inline-flex flex-wrap items-center justify-end gap-x-2 align-middle">
-                    {before !== now && <span className="text-muted-foreground tabular-nums line-through">{before.toLocaleString('zh-CN')}</span>}
-                    <Money n={now} className="font-medium" />
-                  </span>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
+          <GroupedRows kinds={goods.rows} all={all} span={3}>
+            {(kind) => {
+              const { base, before, now } = pricedOf(kind)
+              return (
+                <TableRow key={kind}>
+                  <TableCell className="w-full pl-0!">
+                    <Good kind={kind} />
+                  </TableCell>
+                  <TableCell className="text-right text-muted-foreground">{base === null ? '未设定' : <Money n={base} className="align-middle" />}</TableCell>
+                  <TableCell className="pr-0! text-right">
+                    {base !== null && (
+                      <span className="inline-flex flex-wrap items-center justify-end gap-x-2 align-middle">
+                        {before !== now && <span className="text-muted-foreground tabular-nums line-through">{before.toLocaleString('zh-CN')}</span>}
+                        <Money n={now} className="font-medium" />
+                      </span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              )
+            }}
+          </GroupedRows>
         </TableBody>
       </Table>
       <PageTurner of={goods} />

@@ -10,7 +10,7 @@ import { inCar, sizeOf, TAXI, TAXIS, TWO_SEATER } from '@/weat/cars'
 import { calm, newsOf } from '@/weat/driverless'
 import { World } from '@/weat/game'
 import { HEIGHT } from '@/weat/grid'
-import LANES from '@/weat/lanes.json'
+import { OPEN_LANES } from '@/weat/openLanes'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { carInWay, MUZZLE_H, wayToCar } from '@/weat/shot'
@@ -18,7 +18,7 @@ import { type Eye, eyeHealth, eyesOf, lossOf, meantHigh, seesTo, TAXIS_HAVE } fr
 import type { Lane } from '@/weat/traffic'
 import { isInFirstPart, wholeLand } from './weatWholeLand'
 
-const lanes: readonly Lane[] = LANES
+const lanes: readonly Lane[] = OPEN_LANES
 const land = await wholeLand()
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 let sandbox: Sandbox
@@ -28,7 +28,7 @@ beforeAll(async () => {
 const long = lanes
   .map((l, i) => ({ i, l, far: Math.hypot(l.at.at(-2)! - l.at[0], l.at.at(-1)! - l.at[1]) }))
   .filter(({ l }) => !l.isTurn && l.at.length === 4 && isInFirstPart(l))
-  .sort((a, b) => b.far - a.far)[0]
+  .sort((a, b) => b.far - a.far)[1]
 /** One on its lane, and someone so far before it, and to its left; it has not seen them yet. */
 function meeting(look: number, along = 14, across = 3, seed = 3) {
   const w = new World(sandbox, land, undefined, seeded(seed), () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasRobots: false, hasCars: true })
@@ -157,7 +157,7 @@ describe.each(TAXIS)('the taxi %i', (look) => {
     const facing = Math.atan2(-Math.cos(c.facing), Math.sin(c.facing))
     expect(w.traffic.struckBy(p, facing, { reach: 1.6, arcDeg: 90, damage: 999 } as never, 1)).toBe(true)
     expect(c.harm.eyes).toBe(2)
-    w.traffic.blast(c.x, c.y, c.z, 4, 1, null)
+    w.traffic.blast(c.x, c.y, c.z, 4, 1, null, 'bomb')
     expect(c.harm.eyes).toBe((1 << eyes.length) - 1)
   })
 })

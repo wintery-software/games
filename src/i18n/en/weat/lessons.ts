@@ -55,8 +55,8 @@ export default {
     },
     map: {
       title: 'Map',
-      keys: 'Press [M] to open the map\nClick a place or [Right Click] anywhere to set a marker\nClick the marker to remove it\nClick the compass to face north or face forward',
-      touch: 'Tap the minimap to open the map\nTap a place or hold a finger on the map to set a marker\nTap the marker to remove it\nTap the compass to face north or face forward',
+      keys: 'Press [M] to open the map\nPress [N] or drag the slider to zoom the minimap\nClick a place or [Right Click] anywhere to set a marker\nClick the marker to remove it\nClick the compass to face north or face forward',
+      touch: 'Tap the minimap to open the map\nDrag the slider to zoom the minimap\nTap a place or hold a finger on the map to set a marker\nTap the marker to remove it\nTap the compass to face north or face forward',
     },
     chat: {
       title: 'Chat',

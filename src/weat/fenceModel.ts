@@ -86,12 +86,41 @@ function parkFence(b: Builder, s: Stretch) {
   pickets(b, s, 0.4, 0.1, 1.85, 0.05, STEEL_DARK)
 }
 
+/** The wall of The Creator's machines, round all of the land (cordonLand.ts): closed to so high, with fins over that; the machines behind it are seen between them, and shoot through. */
+const [ARMOUR, ARMOUR_DARK, FIN, HAZARD, LIT] = ['#3a4047', '#22262b', '#2f343a', '#c8871f', '#ff3a24']
+const CORDON_H = 3.1
+const LIT_GLOW = 1.7
+function cordon(b: Builder, s: Stretch) {
+  const { x, y } = along(s)
+  sheet(b, s, -DOWN, 0.2, 0.62, ARMOUR_DARK, true)
+  sheet(b, s, 0.2, CLOSED_H, 0.34, ARMOUR, true)
+  for (const z of [0.18, -0.18]) b.beam([-s.l / 2, s.rise[0] + 0.86, z], [s.l / 2, s.rise[1] + 0.86, z], 0.05, LIT, LIT_GLOW)
+  bar(b, s, CORDON_H - 0.1, 0.14, ARMOUR_DARK)
+  const n = Math.round(s.l)
+  for (let i = 0; i < n; i++) {
+    // (Each comes to an edge over the rail, and leans in at the top.)
+    const [k, isPost] = [i / n, !i]
+    const high = isPost ? CORDON_H + 0.25 : CORDON_H - 0.1
+    b.box(isPost ? 0.2 : 0.09, high - CLOSED_H, isPost ? 0.3 : 0.24, isPost ? ARMOUR_DARK : FIN, x(k), y(k) + CLOSED_H, 0, 0, 0)
+  }
+  b.box(0.3, CLOSED_H + DOWN, 0.5, ARMOUR_DARK, x(0), y(0) - DOWN, 0, 0, 0)
+}
+/** The same across a street: heavier, barred twice, and striped. */
+function cordonGate(b: Builder, s: Stretch) {
+  cordon(b, s)
+  const { x, y } = along(s)
+  bar(b, s, 2, 0.16, ARMOUR)
+  for (const z of [0.2, -0.2]) for (let i = 0; i < 5; i++) b.part('box', i % 2 ? ARMOUR_DARK : HAZARD, x((i + 0.5) / 5), y((i + 0.5) / 5) + 0.5, z, s.l / 5, 0.42, 0.06, 0, 0, 0, 0, 0)
+}
+
 /** About how long a stretch of each is, how thick it is to whoever comes against it, how high, from how high it is bars alone, and how it is drawn. */
 const FENCES = {
   railing: { l: 2.4, d: 0.14, h: 1.9, bars: 0, draw: railing },
   lowWall: { l: 4, d: 0.3, h: 0.9, bars: undefined, draw: lowWall },
   campFence: { l: 3.2, d: 0.2, h: 2.75, bars: CLOSED_H, draw: campFence },
   parkFence: { l: 3.2, d: 0.16, h: 1.9, bars: 0, draw: parkFence },
+  cordon: { l: 4, d: 0.36, h: CORDON_H, bars: CLOSED_H, draw: cordon },
+  cordonGate: { l: 4, d: 0.36, h: CORDON_H, bars: CLOSED_H, draw: cordonGate },
 } as const satisfies Record<string, { l: number; d: number; h: number; bars: number | undefined; draw: (b: Builder, s: Stretch) => void }>
 export type FenceKind = keyof typeof FENCES
 export const stretchOf = (kind: FenceKind) => FENCES[kind].l

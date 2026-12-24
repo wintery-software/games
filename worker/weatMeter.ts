@@ -9,6 +9,7 @@
 // `process.memoryUsage()` is all zeros in the runtime. Cloudflare tells it by its analytics (cloudflareUsage.ts), a local
 // server by its inspector.
 
+import { framesOf } from '../src/shared/errors'
 import { DAY_MS, stretchOf, type TimeRange } from '../src/shared/timeRange'
 import { type Counts, emptySample, everyStep, EVENTS_MOST, merged, type PerformanceEvent, HOUR_MS, HOURS_KEPT_DAYS, LIVE, MINUTE_MS, MINUTES_KEPT_DAYS, pointOf, type Sample, stepOf, STALL_MS, type Took, type WorldPerformance } from '../src/weat/performance'
 
@@ -24,9 +25,13 @@ type Sql = Pick<SqlStorage, 'exec' | 'databaseSize'>
 /** Rows changed since the database was opened. (Reads none.) */
 const CHANGED = 'SELECT total_changes() AS n'
 
+const nothing = (): Required<Took> => ({ world: 0, save: 0, send: 0, hear: 0, land: 0 })
+
 export type Watched = {
   sql: Sql
   counts: () => Counts
+  /** The parts of the land with players on them. */
+  parts: () => number[]
   /** On a local server: the clock goes on, and these can be asked for. */
   local: { db: D1Database; /** The address of its inspector, if it is known (DEV_INSPECTOR). */ inspector?: string } | null
 }
@@ -40,14 +45,15 @@ export class Meter {
   private lastAt: number | null = null
   private began = 0
   private marked = 0
-  private took: Took = { world: 0, save: 0, send: 0 }
+  private took = nothing()
   private rowsWas = 0
+  private start: PerformanceEvent & { kind: 'start' } = { at: this.startedAt, kind: 'start' }
   private d1Was: number | null = null
 
   constructor(private watched: Watched) {
     watched.sql.exec('CREATE TABLE IF NOT EXISTS performance (step INTEGER, at INTEGER, sample TEXT NOT NULL, PRIMARY KEY (step, at)) WITHOUT ROWID')
     this.rowsWas = this.rows()
-    this.note({ at: this.startedAt, kind: 'start' })
+    this.note(this.start)
   }
 
   // ── What the world tells of itself ──
@@ -72,10 +78,10 @@ export class Meter {
     for (const [k, n] of Object.entries(counts) as [keyof Counts, number][]) open[k] = Math.max(open[k], n)
     this.lastAt = now
     this.began = this.marked = performance.now()
-    this.took = { world: 0, save: 0, send: 0 }
+    this.took = nothing()
   }
   /** What has been done since the last word was this. */
-  did(what: keyof Took) {
+  did(what: 'world' | 'save' | 'send') {
     const now = performance.now()
     this.took[what] += now - this.marked
     this.marked = now
@@ -89,6 +95,14 @@ export class Meter {
     }
     if (this.watched.local) told()
     else setTimeout(told, 0)
+  }
+  /** Between two ticks, so long went to this (ms). (Known where the clock goes on as code runs: on a local server.) */
+  spent(what: 'hear' | 'land', ms: number) {
+    this.took[what] += ms
+  }
+  /** The code that runs the world is of this commit. */
+  runs(commit: string) {
+    this.start.commit = commit
   }
   /** The world stands still from now on. */
   stop() {
@@ -109,10 +123,14 @@ export class Meter {
   }
   failed(where: string, e: unknown) {
     this.open.errors++
-    this.note({ at: Date.now(), kind: 'error', where, text: String(e).slice(0, TEXT_MOST) })
+    const stack = framesOf((e as Error | null)?.stack).join('\n')
+    this.note({ at: Date.now(), kind: 'error', where, text: String(e).slice(0, TEXT_MOST), ...(stack && { stack }) })
   }
   private note(event: PerformanceEvent) {
-    if (this.open.events.length < NOTED_MOST) this.open.events.push(event)
+    if (this.open.events.length >= NOTED_MOST) return
+    // (The world is only being made as it begins.)
+    const parts = event.kind === 'start' ? [] : this.watched.parts()
+    this.open.events.push(parts.length ? { ...event, parts } : event)
   }
 
   // ── Keeping it ──
@@ -172,8 +190,12 @@ export class Meter {
 
   // ── Telling it ──
 
+  /** All that was noted since, in order. (The minutes go back MINUTES_KEPT_DAYS.) */
+  events(from: number): PerformanceEvent[] {
+    return [...this.read(MINUTE_MS, from - MINUTE_MS), ...this.minute, this.open].flatMap((s) => s.events).filter((e) => e.at >= from)
+  }
   /** `range`: null: the last minutes, as finely as is known. */
-  async tell(range: TimeRange | null): Promise<Omit<WorldPerformance, 'parts'>> {
+  async tell(range: TimeRange | null): Promise<Omit<WorldPerformance, 'parts' | 'rises'>> {
     const now = Date.now()
     const { from, to } = range ? stretchOf(range, now) : { from: now - LIVE.spanMs, to: now }
     const stepMs = range ? stepOf({ from, to }, now) : LIVE.stepMs

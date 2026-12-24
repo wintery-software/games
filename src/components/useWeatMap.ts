@@ -7,6 +7,7 @@ import { drawRoom } from '@/components/weatRoomMap'
 import { SmallMap } from '@/components/weatSmallMap'
 import { SQUARE_PX } from '@/shared/squares'
 import { useLocale } from '@/i18n'
+import { CORDON_LINES } from '@/weat/cordon'
 import { isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
 import type { Landmark } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
@@ -24,9 +25,12 @@ import { isHard } from '@/weat/zones'
 // (WeatMap.tsx) and the dev panel's (WeatDev.tsx) are drawn, dragged and zoomed by this.
 
 /** The middle of what is shown, how large (CSS pixels to a metre), and how far it is turned (rad, the way a clock goes). */
-export type View = { x: number; z: number; scale: number; turn: number; /** The room the player is in, to be drawn instead of the land: how much of it is seen is its own matter (weat/roomMap.ts). */ room?: RoomNow | null; /** Drawn as the whole map is, though nothing is written on it. */ isWhole?: boolean }
+export type View = { x: number; z: number; scale: number; turn: number; /** The room the player is in, to be drawn instead of the land: how much of it is seen is its own matter (weat/roomMap.ts). */ room?: RoomNow | null; /** But for how near the small map is (weat/mapZoom.ts). */ zoom?: number; /** Drawn as the whole map is, though nothing is written on it. */ isWhole?: boolean }
 
 const SCALE_MAX = 6
+/** The wall round the land is so wide on the whole map (px), and what lies beyond it so much darker. */
+const CORDON_PX = 2
+const BEYOND = 0.6
 /** A finger, or the mouse, is dragging once it has gone so far (px); until then it is a tap. */
 const DRAG_FROM_PX = 6
 /** A finger so long at one place is held there (ms). */
@@ -108,7 +112,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       if (!view) return
       const { room } = view
       const robots = room ? room.robots : play.robotsNear(ROBOTS_R)
-      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${shopNamesAt()},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs},${play.level},${JSON.stringify(play.rises)}` + robots.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale * 100, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${shopNamesAt()},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs},${play.level},${JSON.stringify(play.rises)}` + robots.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const isSmall = !names && !view.isWhole
@@ -117,7 +121,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       if (dpr !== textAt) write(dpr)
       if (el.width !== Math.round(w * dpr)) el.width = Math.round(w * dpr)
       if (el.height !== Math.round(h * dpr)) el.height = Math.round(h * dpr)
-      if (room) return drawRoom(g, room, view.turn, w)
+      if (room) return drawRoom(g, room, view.turn, w, view.zoom)
       if (play.flat !== flat || shopNamesAt() !== named) [landmarks, flat, named, laid] = [placesOnMap(play.flat), play.flat, shopNamesAt(), '']
       if (isSmall) return drawSmall(g, play, view, me, w, landmarks, robots)
       if (names) {
@@ -159,6 +163,25 @@ function drawLand(g: CanvasRenderingContext2D, play: Play, view: View, dpr: numb
   g.restore()
 }
 
+/** The wall round the land: a line `wide` px across, and all that lies beyond it darker. */
+function drawCordon(g: CanvasRenderingContext2D, at: (x: number, z: number) => [number, number], wide: number, w: number, h: number) {
+  const wall = new Path2D()
+  for (const line of CORDON_LINES) {
+    for (const [i, [x, z]] of line.entries()) i ? wall.lineTo(...at(x, z)) : wall.moveTo(...at(x, z))
+    wall.closePath()
+  }
+  const beyond = new Path2D(wall)
+  beyond.rect(-w, -h, 2 * w, 2 * h)
+  g.globalAlpha = BEYOND
+  g.fillStyle = colourOf('map-beyond')
+  g.fill(beyond, 'evenodd')
+  g.globalAlpha = 1
+  g.lineJoin = 'miter'
+  g.lineWidth = wide
+  g.strokeStyle = colourOf('map-cordon')
+  g.stroke(wall)
+}
+
 /** The way they are led along. */
 function drawRoute(g: CanvasRenderingContext2D, play: Play, at: (x: number, z: number) => [number, number]) {
   const { route } = play
@@ -181,6 +204,7 @@ function drawSmall(g: CanvasRenderingContext2D, play: Play, view: View, me: { x:
   map.begin()
   drawLand(g, play, view, 1 / SQUARE_PX, true)
   map.dim()
+  drawCordon(g, at, CORDON_PX * 2, size, size)
   drawRoute(g, play, at)
   // Those near by, the first in rank where two would lie over each other; the player's home always, if only the way it lies.
   const there: (readonly [number, number])[] = []
@@ -207,6 +231,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   drawLand(g, play, view, dpr, view.scale * dpr < 3)
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, view.turn)
 
+  drawCordon(g, at, CORDON_PX, w, h)
   drawRoute(g, play, at)
 
   if (names) {

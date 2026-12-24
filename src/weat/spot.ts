@@ -3,6 +3,7 @@
 
 import { t } from '@/i18n'
 import type { LatLon } from './geo'
+import { isWithinCordon } from './cordon'
 import { isLand } from './grid'
 import { isSteady, zoneAt } from './zones'
 
@@ -72,8 +73,11 @@ export const setAsking = (is: boolean) => (is ? sessionStorage.setItem(ASKING, '
 const NEAR = 25
 const FAR = 80
 
-/** Whether that place is in a zone whose levels stand still, as low as they are. */
+/** No one begins so near the wall round the land (m). */
+const WALL_FREE = 40
+/** Whether that place is in a zone whose levels stand still, as low as they are, and well within the wall round the land. */
 export function isBeginning([x, z]: readonly [number, number]) {
+  if (!isWithinCordon(x, z, WALL_FREE)) return false
   const zone = zoneAt(x, z)
   return !!zone && isSteady(zone)
 }

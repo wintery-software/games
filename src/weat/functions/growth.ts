@@ -1,6 +1,7 @@
 // Levels, points and what robots are at each, on the admin page.
 
 import { ATTRIBUTES, gainOf, levelMost, levelOf, POINTS_MAX, xpAt } from '../attributes'
+import { GUARD, guardHits } from '../cordonGuns'
 import { HEALTH_MAX } from '../day'
 import { gearOf, type Weapon, WEAPON_KINDS } from '../gear'
 import { roundOf } from '../horde'
@@ -199,6 +200,50 @@ export const ROBOTS_SHOWN: readonly GameFunction[] = [
     trial: {
       inputs: [{ key: 'min', name: '存活时间', unit: '分钟', first: 5, from: 0, to: 60, step: 0.5 }],
       facts: ({ min }) => [{ name: '白天数量', unit: '台', value: roundOf(min * 60, false) }, { name: '夜间数量', unit: '台', value: roundOf(min * 60, true) }],
+    },
+  },
+  {
+    id: 'cordon',
+    name: '封锁线射击',
+    group: 'robots',
+    formula: [
+      '玩家距封锁墙不足 {wallM} 且距哨戒炮不足 {rangeM} 时，瞄准 {aimS} 后连射 {shots}',
+      '攻击驻军后 {angryS} 内，距哨戒炮不足 {angryM} 即遭射击',
+      '[最大偏角] = {strayDeg}，奔跑时 × {running}',
+    ],
+    params: {
+      wallM: { name: '触发射击的距墙距离', unit: '米' },
+      rangeM: { name: '射程', unit: '米' },
+      angryS: { name: '报复时间', unit: '秒' },
+      angryM: { name: '报复射程', unit: '米' },
+      aimS: { name: '瞄准时间', unit: '秒' },
+      shots: { name: '每次连射', unit: '发' },
+      strayDeg: { name: '最大偏角', unit: '度' },
+      running: { name: '奔跑时偏角倍数' },
+    },
+    curves: [
+      {
+        name: '距离与命中率',
+        x: { name: '距离', unit: '米', from: 1, to: 60 },
+        y: { name: '命中率', ...share },
+        lines: () => [
+          { name: '站立', of: (far) => guardHits(far, false) },
+          { name: '奔跑', of: (far) => guardHits(far, true) },
+        ],
+      },
+    ],
+    trial: {
+      inputs: [{ key: 'far', name: '距离', unit: '米', first: 15, from: 1, to: 60, step: 1 }, ROBOT_LEVEL],
+      facts: ({ far, level }) => {
+        const { damage, everyS } = robotOf('sentry', level)
+        const each = (isRunning: boolean) => guardHits(far, isRunning) * GUARD.shots * damage
+        return [
+          { name: '站立时每轮预期伤害', value: each(false) },
+          { name: '奔跑时每轮预期伤害', value: each(true) },
+          { name: `站立时可承受轮数（${HEALTH} ${HEALTH_MAX}）`, unit: '轮', value: each(false) > 0 ? Math.ceil(HEALTH_MAX / each(false)) : null, none: '不受伤害' },
+          { name: '每轮间隔', unit: '秒', value: GUARD.aimS + everyS },
+        ]
+      },
     },
   },
   ...ROBOT_KINDS.map(robotShown),

@@ -3,22 +3,26 @@
 
 import { STRIKES } from './affixes'
 import { ofCar, sizeOf } from './cars'
+import { isByCordon } from './cordon'
+import { GUARD } from './cordonGuns'
 import { biteOf, effectOf, isBiteDue, type EffectKind } from './effectKinds'
-import type { Weapon } from './gear'
+import type { GearKind, Weapon } from './gear'
 import { asideOf, type Gun, leftAt, leftOnPlayers, PIERCE, pierced } from './guns'
 import { BLAST, blastAt, varied } from './harm'
-import { HEIGHT, isSomewhere, type Grid } from './grid'
-import type { Cause, News, RobotInfoNow } from './net'
+import { HEIGHT, isLand, type Grid } from './grid'
+import type { Cause, Means, News, RobotInfoNow } from './net'
 import { numbers } from './numbers'
-import { isOpen, wayOfShot } from './shot'
+import { isOpen, MUZZLE_H, wayOfShot } from './shot'
 import type { Sight } from './sight'
 import { floorAt, PLAYER_H } from './walk'
-import { nextKind, robotOf, ROBOT_KINDS, type RobotKind, woundsBy } from './robots'
+import { nextKind, robotOf, ROBOT_KINDS, type RobotKind, SENTRY_MUZZLE, woundsBy } from './robots'
 import { isSteady, zoneAt, type ZoneId, zoneOf } from './zones'
 
 type Point = { x: number; y: number; z: number }
 /** Someone they may go for. `livedS`: how long they have lived; `isSpared`: just come, and let be. */
 export type Prey = Point & { id: string; isMoving: boolean; isRunning: boolean; livedS: number; isSpared: boolean; /** No player: none come for them. */ isFolk?: boolean; /** The car they are in: that is what is struck. */ car?: { x: number; z: number; facing: number; look: number } }
+/** The place one holds (cordonArmy.ts), and the way it looks from there. `isFixed`: it stands on that for good. */
+export type Post = { x: number; z: number; facing: number; isFixed: boolean }
 export type Robot = Point & {
   id: number
   kind: RobotKind
@@ -43,6 +47,10 @@ export type Robot = Point & {
   under: number | null
   /** Its blow under way: when it lands, on whom, and what it is; and when it may strike again. */
   blow: { at: number; what: 'strike' | 'spray' | 'burst' | 'call'; to: string } | null
+  /** It holds this place, and leaves it for no one. */
+  post?: Post
+  /** Of one with a gun: at whom it fires now, how many shots yet, and when the next is. */
+  fires?: { to: string; left: number; at: number }
   readyAt: number
   callAt: number
   /** Its siren is on: from its first call on, until it is after no one. */
@@ -69,9 +77,11 @@ type Host = {
   eyes: () => { x: number; z: number; livedS: number }[]
   /** The other players someone's weapon may strike; and one of them struck by it, and thrown so far (m); `is`: with a critical blow. */
   foes: (by: string) => (Point & { id: string })[]
+  /** The weapon someone has in hand; none: they strike with their fists. */
+  weaponOf: (id: string) => GearKind | undefined
   strike: (id: string, by: string, damage: number, push: { x: number; z: number }, is?: 'critical') => void
   /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
-  car: (from: Point, x: number, z: number, rise: number, range: number) => { far: number; hit: (damage: number, by: string, pierce: number) => void } | null
+  car: (from: Point, x: number, z: number, rise: number, range: number) => { far: number; hit: (damage: number, by: string | null, pierce: number) => void } | null
   /** Struck from there; whether it got to them (the windows of a car keep it off). */
   hurt: (id: string, damage: number, cause: Cause, from: { x: number; z: number }) => boolean
   give: (id: string, effect: EffectKind, s: number) => void
@@ -134,6 +144,14 @@ const BLAST_V = 11
 /** A wound is felt so often (s). */
 const BLEED_EVERY_S = 1
 const APART = 0.55
+/** From one shot of the wall's guns to the next (s). */
+const SHOT_EVERY_S = 0.13
+/** Those that hold the wall look at whoever is so near them (m), and turn once they are so far off that way (rad); one thrown off its place goes back to it. */
+const GUARD_SEE_R = 42
+const GUARD_TURN = 0.12
+const OFF_POST = 0.3
+/** So high on someone it aims (m). */
+const CHEST_Y = 1.05
 /** Razor wire stops none of them: it does to them what it does to a man. */
 const WIRE = effectOf('wire')
 /** Farther than this from all, out of sight, it comes on so fast (m/s), so that no one waits a minute for the first. */
@@ -177,7 +195,7 @@ class Field {
           if (nx < 0 || nz < 0 || nx >= FIELD_W || nz >= FIELD_W) continue
           const j = nx * FIELD_W + nz
           const [x, z] = [this.x0 + nx, this.z0 + nz]
-          if (!isSomewhere(x, z)) continue
+          if (!grid.isOpen(x, z)) continue
           // (Looked at from either side: which way is the shorter is not known yet.)
           const top = Math.max(this.floor[i], this.far[j] < Infinity ? this.floor[j] : 0)
           const isAcross = (over: number) => grid.isCrossed(x + 0.5 - Math.max(0, dx) - R, top + over, z + 0.5 - Math.max(0, dz) - R, x + 0.5 - Math.min(0, dx) + R, top + 1.6, z + 0.5 - Math.min(0, dz) + R)
@@ -260,24 +278,27 @@ export class Horde {
   /** The places looked at that have had theirs. */
   private met: { x: number; z: number }[] = []
   private ids = 1
+  /** Until when those that hold the wall fire at each who has struck one of them. */
+  private angry = new Map<string, number>()
 
   constructor(private host: Host) {}
 
   infoOf = (z: Robot): RobotInfoNow => ({ id: z.id, kind: z.kind, level: z.level, x: round(z.x), y: round(z.y), z: round(z.z), facing: round(z.facing), health: Math.ceil(z.health), ...(z.isCalling && { isCalling: true }) })
 
-  add(kind: RobotKind, x: number, y: number, z: number, { level, zone }: From = { level: 1, zone: null }): Robot {
-    const one: Robot = { id: this.ids++, kind, level, zone, x, y, z, facing: this.host.rnd() * 6, health: robotOf(kind, level).health, prey: null, knownAt: 0, lookAt: this.time + this.host.rnd() * LOOK_EVERY_S, goal: null, restS: this.host.rnd() * 2, push: { x: 0, z: 0 }, stunS: 0, fade: PUSH_FADE, downS: 0, under: null, blow: null, readyAt: 0, callAt: 0, isCalling: false, stuckS: 0, isMoved: false }
+  add(kind: RobotKind, x: number, y: number, z: number, { level, zone }: From = { level: 1, zone: null }, post?: Post): Robot {
+    const one: Robot = { id: this.ids++, kind, level, zone, x, y, z, facing: post?.facing ?? this.host.rnd() * 6, health: robotOf(kind, level).health, prey: null, knownAt: 0, lookAt: this.time + this.host.rnd() * LOOK_EVERY_S, goal: null, restS: this.host.rnd() * 2, push: { x: 0, z: 0 }, stunS: 0, fade: PUSH_FADE, downS: 0, under: null, blow: null, readyAt: 0, callAt: 0, isCalling: false, stuckS: 0, isMoved: false, ...(post && { post }) }
     this.all.set(one.id, one)
     this.host.tell({ t: 'robot', robot: this.infoOf(one) })
     return one
   }
-  private drop(z: Robot) {
-    this.all.delete(z.id)
+  /** One let go. */
+  drop(z: Robot) {
+    if (!this.all.delete(z.id)) return
     this.host.tell({ t: 'robotGone', id: z.id })
   }
-  /** Those near a place let go: someone comes back to life there. */
+  /** Those near a place let go, but for any that hold theirs: someone comes back to life there. */
   clear(p: Point, r: number) {
-    for (const z of [...this.all.values()]) if (Math.hypot(z.x - p.x, z.z - p.z) < r) this.drop(z)
+    for (const z of [...this.all.values()]) if (!z.post && Math.hypot(z.x - p.x, z.z - p.z) < r) this.drop(z)
   }
   /** Those `isOne` says let go; who they were. */
   clearIf(isOne: (z: Robot) => boolean) {
@@ -290,6 +311,7 @@ export class Horde {
     for (const z of this.all.values()) if (Math.hypot(z.x - p.x, z.z - p.z) < r) this.know(z, p.id)
   }
   private know(z: Robot, id: string) {
+    if (z.post) return
     z.knownAt = this.time
     if (z.prey) return
     z.prey = id
@@ -333,7 +355,7 @@ export class Horde {
       const info = robotOf(z.kind, z.level)
       // (Its front to them: how much of the blow its guard takes.)
       const isFront = Math.sin(z.facing) * ux + Math.cos(z.facing) * uz < -0.3
-      const isUnaware = !z.prey
+      const isUnaware = !z.prey && !z.post
       const damage = harm * (isCritical ? STRIKES.critical : 1) * (isUnaware ? BLOWS.sneak : 1) * (info.guard && isFront ? info.guard : 1)
       const push = (w.push * hard * PUSH_FADE) / info.mass
       Object.assign(z.push, { x: ux * push, z: uz * push })
@@ -342,7 +364,7 @@ export class Horde {
       if (isStunned) z.stunS = Math.max(z.stunS, STRIKES.stunS)
       if ((info.mass < 1.7 || isStunned) && z.blow?.what !== 'burst') z.blow = null
       if (this.happens(w.rending)) z.bleeds = { s: STRIKES.bleedS, nextS: BLEED_EVERY_S, by: p.id, moreXp: w.moreXp }
-      this.strike(z, damage, p.id, { moreXp: w.moreXp, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }), ...(isLeap && { isLeap }) })
+      this.strike(z, damage, p.id, this.byHand(p.id), { moreXp: w.moreXp, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }), ...(isLeap && { isLeap }) })
     }
     this.noise(p, HEAR_BLOW_R)
     return struck.length
@@ -380,13 +402,14 @@ export class Horde {
       Object.assign(z.push, { x: fx * push, z: fz * push })
       z.stunS = Math.max(z.stunS, (0.12 + g.push * 0.2) / mass)
       if (this.happens(g.rending)) z.bleeds = { s: STRIKES.bleedS, nextS: BLEED_EVERY_S, by: p.id, moreXp: g.moreXp }
-      this.strike(z, harm, p.id, { moreXp: g.moreXp, ...(isCritical && { is: 'critical' }) })
+      this.strike(z, harm, p.id, this.byHand(p.id), { moreXp: g.moreXp, ...(isCritical && { is: 'critical' }) })
     }
     this.noise(p, g.heard)
     return ends
   }
   /** One struck by no one's hand (a car, an explosion of someone's doing): so hard, and thrown so fast; knocked off its feet for `downS`, if that is any. */
-  knock(z: Robot, damage: number, push: { x: number; z: number }, downS = 0, by: string | null = null) {
+  knock(z: Robot, damage: number, push: { x: number; z: number }, downS = 0, by: string | null = null, means: Means = { what: 'car' }) {
+    if (z.post?.isFixed) return this.strike(z, damage, by, means)
     const { mass } = robotOf(z.kind, z.level)
     Object.assign(z.push, { x: push.x / mass, z: push.z / mass })
     z.stunS = Math.max(z.stunS, 0.9 / mass)
@@ -396,15 +419,15 @@ export class Horde {
       z.fade = SLIDE_FADE
       this.host.tell({ t: 'knocked', id: z.id, x: round(z.push.x), z: round(z.push.z), s: round(z.downS) })
     }
-    this.strike(z, damage, by)
+    this.strike(z, damage, by, means)
   }
   /** An explosion there, reaching so far, `force` of a bomb's: they are hurt, and thrown from it. */
-  blast(x: number, y: number, z: number, r: number, force: number, by: string | null) {
+  blast(x: number, y: number, z: number, r: number, force: number, by: string | null, means: Means) {
     for (const o of [...this.all.values()]) {
       const k = blastAt(Math.hypot(o.x - x, o.y + 0.5 - y, o.z - z), r, force)
       if (k <= 0 || !this.all.has(o.id)) continue
       const far = Math.hypot(o.x - x, o.z - z) || 1
-      this.knock(o, BLAST.robots * k, { x: ((o.x - x) / far) * BLAST_V * k, z: ((o.z - z) / far) * BLAST_V * k }, k > 0.2 ? 1.4 + k : 0, by)
+      this.knock(o, BLAST.robots * k, { x: ((o.x - x) / far) * BLAST_V * k, z: ((o.z - z) / far) * BLAST_V * k }, k > 0.2 ? 1.4 + k : 0, by, means)
     }
   }
   /** One dragged under a car from now on; or let go of (null), down for `s` more. */
@@ -419,7 +442,7 @@ export class Horde {
   drag(z: Robot, to: Point, facing: number, damage: number, by: string | null = null) {
     if (this.all.get(z.id) !== z) return false
     Object.assign(z, to, { facing, isMoved: true })
-    if (damage) this.strike(z, damage, by)
+    if (damage) this.strike(z, damage, by, { what: 'car' })
     return z.health > 0
   }
   /** One moved aside by so much, where there is room. */
@@ -436,18 +459,19 @@ export class Horde {
     if (b.s <= 0) z.bleeds = undefined
     if (b.nextS > 0) return
     b.nextS += BLEED_EVERY_S
-    this.strike(z, STRIKES.bleedHarm * BLEED_EVERY_S, b.by, { moreXp: b.moreXp, is: 'bleeding' })
+    this.strike(z, STRIKES.bleedHarm * BLEED_EVERY_S, b.by, { what: 'effect', effect: 'bleeding' }, { moreXp: b.moreXp, is: 'bleeding' })
   }
+  private byHand = (id: string): Means => ({ what: 'player', gear: this.host.weaponOf(id) })
   /** `moreXp`: so much more it brings in, killed by this. */
-  private strike(z: Robot, damage: number, by: string | null, { moreXp, ...how }: Pick<Extract<News, { t: 'robotHurt' }>, 'is' | 'isStunned' | 'isLeap'> & { moreXp?: number } = {}) {
+  private strike(z: Robot, damage: number, by: string | null, means: Means, { moreXp, ...how }: Pick<Extract<News, { t: 'robotHurt' }>, 'is' | 'isStunned' | 'isLeap'> & { moreXp?: number } = {}) {
     z.health -= damage
-    if (by && how.is !== 'bleeding') this.know(z, by)
+    if (by && how.is !== 'bleeding') this.know(z, by), z.post && this.angry.set(by, this.time + GUARD.angryS)
     this.host.tell({ t: 'robotHurt', id: z.id, damage: Math.max(1, Math.round(damage)), health: Math.max(0, Math.ceil(z.health)), by, ...how })
-    if (z.health <= 0) this.die(z, by, moreXp)
+    if (z.health <= 0) this.die(z, by, how.is === 'critical' ? { ...means, is: how.is } : means, moreXp)
   }
-  private die(z: Robot, by: string | null, moreXp = 0) {
+  private die(z: Robot, by: string | null, means?: Means, moreXp = 0) {
     if (!this.all.delete(z.id)) return
-    this.host.tell({ t: 'robotDied', id: z.id, by })
+    this.host.tell({ t: 'robotDied', id: z.id, by, ...(by && means && { means }) })
     this.host.slain(z, by, moreXp)
     this.burst(z, by)
   }
@@ -461,7 +485,7 @@ export class Horde {
       if (!hard(p)) continue
       if (this.host.hurt(p.id, burst.damage * hard(p), { what: 'robot', kind: z.kind, by: null }, z)) this.host.give(p.id, 'poison', 0)
     }
-    for (const o of [...this.all.values()]) if (o !== z && hard(o)) this.strike(o, burst.damage * 1.5 * hard(o), by)
+    for (const o of [...this.all.values()]) if (o !== z && hard(o)) this.strike(o, burst.damage * 1.5 * hard(o), by, { what: 'robot', kind: z.kind })
   }
 
   /** `isPlaced`: none come, or go, by themselves. */
@@ -472,7 +496,7 @@ export class Horde {
     for (const id of this.fields.keys()) if (!prey.some((p) => p.id === id)) this.fields.delete(id)
     for (const z of [...this.all.values()]) if (z.bleeds) this.bleed(z, dt)
     // (Told as a wound's: it breaks off no blow of theirs.)
-    if (isBiteDue(WIRE, this.time, dt)) for (const z of [...this.all.values()]) if (this.all.has(z.id) && z.under === null && this.isInWire(z)) this.strike(z, biteOf(WIRE), null, { is: 'bleeding' })
+    if (isBiteDue(WIRE, this.time, dt)) for (const z of [...this.all.values()]) if (this.all.has(z.id) && z.under === null && this.isInWire(z)) this.strike(z, biteOf(WIRE), null, { what: 'effect', effect: 'wire' }, { is: 'bleeding' })
     for (const z of [...this.all.values()]) if (this.all.has(z.id)) this.turn(z, prey, night, dt)
     this.part(prey)
     for (const s of [...this.sprays]) {
@@ -484,17 +508,23 @@ export class Horde {
 
   // ── Coming and going ──
 
+  /** How many come and go by themselves. */
+  private get many() {
+    let n = 0
+    for (const z of this.all.values()) if (!z.post) n++
+    return n
+  }
   private come(prey: Prey[], night: boolean) {
     const { rnd, roads } = this.host
     const farOf = (p: { x: number; z: number }) => Math.min(...prey.map((q) => Math.hypot(q.x - p.x, q.z - p.z)))
     const eyes = [...this.host.eyes(), ...this.host.lying()]
-    for (const z of [...this.all.values()]) if (farOf(z) > GO_R && eyes.every((e) => Math.hypot(e.x - z.x, e.z - z.z) > GO_R)) this.drop(z)
-    if (this.time < this.comeAt || this.all.size >= ROBOTS_MAX) return
+    for (const z of [...this.all.values()]) if (!z.post && farOf(z) > GO_R && eyes.every((e) => Math.hypot(e.x - z.x, e.z - z.z) > GO_R)) this.drop(z)
+    if (this.time < this.comeAt || this.many >= ROBOTS_MAX) return
     this.comeAt = this.time + COME_EVERY_S
     for (const p of prey) {
       const most = roundOf(p.livedS, night)
       let n = 0
-      for (const z of this.all.values()) if (Math.hypot(z.x - p.x, z.z - p.z) < ROUND_R) n++
+      for (const z of this.all.values()) if (!z.post && Math.hypot(z.x - p.x, z.z - p.z) < ROUND_R) n++
       if (n >= most) continue
       const near = roads.filter(([x, z]) => Math.hypot(x - p.x, z - p.z) < COME_R[1] && farOf({ x, z }) > COME_R[0])
       if (!near.length) continue
@@ -504,7 +534,7 @@ export class Horde {
       const many = Math.min(Math.ceil(most - n), rnd() < 0.3 ? 3 : rnd() < 0.5 ? 2 : 1)
       // (Whoever is where the levels stand still meets none of the next zone's.)
       const here = zoneAt(p.x, p.z)
-      for (let i = 0; i < many && this.all.size < ROBOTS_MAX; i++) this.comeUp(x, z, p.livedS, night, here && isSteady(here) ? here : null)
+      for (let i = 0; i < many && this.many < ROBOTS_MAX; i++) this.comeUp(x, z, p.livedS, night, here && isSteady(here) ? here : null)
     }
   }
   /** Those round a place far off that is looked at along a gun: they are no nearer to anyone than any others come up. */
@@ -518,13 +548,13 @@ export class Horde {
       if (isMet ? !isDue : !this.host.grid().isKnown(e.x, e.z)) continue
       if (!isMet) this.met.push({ x: e.x, z: e.z })
       let left = Math.ceil(roundOf(e.livedS, night))
-      for (const z of this.all.values()) if (Math.hypot(z.x - e.x, z.z - e.z) < ROUND_R) left--
+      for (const z of this.all.values()) if (!z.post && Math.hypot(z.x - e.x, z.z - e.z) < ROUND_R) left--
       if (left <= 0) continue
       const near = this.host.roads.filter(([x, z]) => {
         const far = Math.hypot(x - e.x, z - e.z)
         return (isMet ? far > EYE_COME_R[0] && far < EYE_COME_R[1] : far < EYE_AT_ONCE_R) && this.host.grid().isKnown(x, z) && prey.every((p) => Math.hypot(p.x - x, p.z - z) > COME_R[0])
       })
-      for (let i = 0; i < (isMet ? 1 : left) && near.length && this.all.size < ROBOTS_MAX; i++) {
+      for (let i = 0; i < (isMet ? 1 : left) && near.length && this.many < ROBOTS_MAX; i++) {
         const [x, z] = near[Math.floor(this.host.rnd() * near.length)]
         this.comeUp(x, z, e.livedS, night)
       }
@@ -549,6 +579,7 @@ export class Horde {
   private turn(z: Robot, all: Prey[], night: boolean, dt: number) {
     const info = robotOf(z.kind, z.level)
     if (z.under !== null) return
+    if (z.post?.isFixed) return this.guard(z, z.post, all, dt)
     this.fall(z, dt)
     if (z.push.x || z.push.z) {
       this.step(z, z.push.x * dt, z.push.z * dt, 0)
@@ -559,6 +590,7 @@ export class Horde {
     if (z.downS > 0) return void (z.downS -= dt)
     if ((z.stunS -= dt) > 0) return
     z.stunS = 0
+    if (z.post) return this.guard(z, z.post, all, dt)
     if (this.time >= z.lookAt) (z.lookAt = this.time + LOOK_EVERY_S), this.look(z, all, night)
     const p = z.prey ? all.find((q) => q.id === z.prey && !q.isSpared) : undefined
     if (!p) {
@@ -583,9 +615,58 @@ export class Horde {
     const to = isNear ? p : (this.fieldTo(p).next(z, climbOf(z)) ?? p)
     this.go(z, to.x - z.x, to.z - z.z, info.v, dt)
   }
-  private face(z: Robot, dx: number, dz: number) {
+  /** One that holds its place: it looks at whoever is nearest, and goes nowhere; one with a gun fires at whoever it may. */
+  private guard(z: Robot, post: Post, all: Prey[], dt: number) {
+    if (z.fires) return this.fire(z, z.fires, all)
+    const [dx, dz] = [post.x - z.x, post.z - z.z]
+    if (!post.isFixed && Math.hypot(dx, dz) > OFF_POST) return void this.go(z, dx, dz, robotOf(z.kind, z.level).v, dt)
+    if (this.time < z.lookAt) return
+    z.lookAt = this.time + LOOK_EVERY_S
+    const target = z.kind === 'sentry' && this.time >= z.readyAt ? this.targetOf(z, all) : null
+    const near = target ?? nearestOf(z, all.filter((p) => !p.isFolk), GUARD_SEE_R)
+    if (near) this.face(z, near.x - z.x, near.z - z.z, GUARD_TURN)
+    else this.face(z, Math.sin(post.facing), Math.cos(post.facing), GUARD_TURN)
+    if (!target) return
+    z.fires = { to: target.id, left: GUARD.shots, at: this.time + GUARD.aimS }
+    this.host.tell({ t: 'robotBlow', id: z.id, what: 'aim', s: GUARD.aimS })
+  }
+  /** The nearest a gun of the wall's fires at, and has in sight. */
+  private targetOf(z: Robot, all: Prey[]) {
+    const from = muzzleOf(z)
+    const may = all.filter((p) => {
+      if (p.isFolk || p.isSpared) return false
+      const far = Math.hypot(p.x - z.x, p.z - z.z)
+      const isAngry = (this.angry.get(p.id) ?? 0) > this.time
+      return (isAngry && far < GUARD.angryM) || (far < GUARD.rangeM && isByCordon(p.x, p.z, GUARD.wallM))
+    })
+    return nearestOf(z, may.filter((p) => isOpen(this.host.grid(), from, { x: p.x, y: p.y + CHEST_Y, z: p.z })), Infinity)
+  }
+  /** Its next shot, once it is due; and after the last, some time until it takes aim again. */
+  private fire(z: Robot, fires: NonNullable<Robot['fires']>, all: Prey[]) {
+    if (this.time < fires.at) return
+    const { damage, everyS } = robotOf(z.kind, z.level)
+    const p = all.find((q) => q.id === fires.to && !q.isSpared)
+    if (!p || !fires.left) {
+      z.fires = undefined
+      z.readyAt = this.time + everyS * (0.85 + this.host.rnd() * 0.3)
+      return
+    }
+    fires.left--
+    fires.at = this.time + SHOT_EVERY_S
+    this.face(z, p.x - z.x, p.z - z.z)
+    const from = muzzleOf(z)
+    const far = Math.hypot(p.x - z.x, p.z - z.z) || 1e-6
+    const stray = ((this.host.rnd() - this.host.rnd()) * GUARD.strayDeg * Math.PI * (p.isRunning ? GUARD.running : 1)) / 180
+    const bodies = all.filter((q) => !q.isSpared && !q.car).map((q) => ({ at: q, h: PLAYER_H, who: q }))
+    const shot = wayOfShot(this.host.grid(), { ...from, y: from.y - MUZZLE_H }, Math.atan2(p.x - z.x, p.z - z.z) + stray, (p.y + CHEST_Y - from.y) / far, { range: GUARD.angryM * 1.5, through: 1 }, bodies, this.host.car)
+    for (const { target } of shot.struck) this.bite(z.kind, target.who, damage, z)
+    shot.car?.hit(damage * varied(this.host.rnd), null, 0)
+    this.host.tell({ t: 'robotShot', id: z.id, to: [round(shot.end.x), round(shot.end.y), round(shot.end.z)] })
+  }
+  /** (`least`: it is let be, so little off that way.) */
+  private face(z: Robot, dx: number, dz: number, least = 0.05) {
     const facing = Math.atan2(dx, dz)
-    if (Math.abs(Math.atan2(Math.sin(facing - z.facing), Math.cos(facing - z.facing))) < 0.05) return
+    if (Math.abs(Math.atan2(Math.sin(facing - z.facing), Math.cos(facing - z.facing))) < least) return
     z.facing = facing
     z.isMoved = true
   }
@@ -650,12 +731,14 @@ export class Horde {
   }
   /** Moved by so much, up a step of `climb` at most, along what is in its way if need be. */
   private step(z: Robot, dx: number, dz: number, climb: number) {
+    if (z.post?.isFixed) return
     const grid = this.host.grid()
     const { h } = robotOf(z.kind, z.level)
     for (const [mx, mz] of [[dx, dz], [dx, 0], [0, dz]]) {
       if (!mx && !mz) continue
       const [x, k] = [z.x + mx, z.z + mz]
-      if (!isSomewhere(Math.floor(x), Math.floor(k))) continue
+      // (Those that hold the wall are beyond it, where no one else gets.)
+      if (!grid.isOpen(x, k) && !(z.post && isLand(x, k))) continue
       let { y } = z
       if (grid.isBlocked(x - R, y, k - R, x + R, y + h, k + R, true)) {
         y = floorAt(grid, [], x, k, z.y + climb, R).y
@@ -741,6 +824,16 @@ function farTo(z: Point, p: Prey) {
   const { along, across } = ofCar(p.car, z)
   const { l, w } = sizeOf(p.car.look)
   return Math.hypot(Math.max(0, Math.abs(along) - l / 2), Math.max(0, Math.abs(across) - w / 2)) + AGAINST
+}
+/** Where the gun of one on the wall is. */
+const muzzleOf = (z: Point) => ({ x: z.x, y: z.y + SENTRY_MUZZLE.h, z: z.z })
+function nearestOf<P extends { x: number; z: number }>(z: Point, all: readonly P[], within: number): P | null {
+  let [near, best]: [number, P | null] = [within, null]
+  for (const p of all) {
+    const far = Math.hypot(p.x - z.x, p.z - z.z)
+    if (far < near) [near, best] = [far, p]
+  }
+  return best
 }
 const eyesOf = (p: Point & { kind?: RobotKind }) => ({ x: p.x, y: p.y + (p.kind ? robotOf(p.kind).h * 0.88 : 1.45), z: p.z })
 export const isRobotKind = (k: unknown): k is RobotKind => ROBOT_KINDS.includes(k as RobotKind)

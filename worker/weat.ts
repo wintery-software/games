@@ -25,7 +25,7 @@ import { Pace } from '../src/weat/chat'
 import { FIRST_POLICY } from '../src/weat/luck'
 import { giverAt } from '../src/weat/errands'
 import type { Stretch, TimeRange } from '../src/shared/timeRange'
-import { FIRST_AREA, isLand, LAND_PARTS, PART_SIZE } from '../src/weat/grid'
+import { FIRST_AREA, isLand, LAND_PARTS } from '../src/weat/grid'
 import type { GearKind } from '../src/weat/gear'
 import { type Change, changeHeld, COINS_MOST, heldOf, type Result } from '../src/weat/changes'
 import type { PutOut, ToWorld } from '../src/weat/net'
@@ -49,7 +49,9 @@ import { type LuckAsk, luckEntries, type LuckNow, luckNowEntry, luckReason } fro
 import { Meter } from './weatMeter'
 import { askedBy, Pages } from './weatPages'
 import { sanctionsOf } from './weatSanctions'
+import { keepProblem } from './errors'
 import { shopNamesKept } from './weatShops'
+import { weatVersion } from './weatVersion'
 
 const SAVE_EVERY_MS = 5000
 /** How often it is written down that those who are there still are. */
@@ -93,14 +95,16 @@ export class WeatArea extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    this.meter = new Meter({ sql: ctx.storage.sql, counts: () => this.world.counts(), local: env.DEV_ORIGINS ? { db: env.DB, inspector: env.DEV_INSPECTOR } : null })
-    void ctx.blockConcurrencyWhile(async () => {
+    this.meter = new Meter({ sql: ctx.storage.sql, counts: () => this.world.counts(), parts: () => this.world.partsPlayed(), local: env.DEV_ORIGINS ? { db: env.DB, inspector: env.DEV_INSPECTOR } : null })
+    void weatVersion(env).then((v) => v && this.meter.runs(v.commit))
+    const load = async () => {
       const sandbox = await Sandbox.make(newVariant(base, { wasmModule: wasm }))
       const kept = Object.fromEntries(await ctx.storage.list({ start: 'chunk:', end: 'player:' })) as Kept
       const meta = await ctx.storage.get('meta')
       Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'scar:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'room:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'team:' })), { meta, sheep: await ctx.storage.get('sheep'), zones: await ctx.storage.get('zones') })
       const ask = (url: string) => env.ASSETS.fetch(`https://assets${url}`)
       const land = (this.land = await landFrom(await ask(LAND_URL), ask))
+      if (land.parts) land.parts.tookMs = (ms) => this.meter.spent('land', ms)
       const last = (meta as { land?: string } | undefined)?.land
       // (Not here any more: the world begins again.)
       const was = last && last !== `${land.id}+${RUIN}` ? await squaresOfLand(last, squaresKept(kept), ask).catch(() => undefined) : undefined
@@ -117,7 +121,12 @@ export class WeatArea extends DurableObject<Env> {
       if (known?.place === PLACE.name) (this.world.weather = known.weather), (this.weatherAt = known.at + WEATHER_EVERY_MS)
       // Sockets of before this object was made again: they come back by themselves, to the world as it was kept.
       for (const ws of ctx.getWebSockets()) ws.close(1012, 'again')
-    })
+    }
+    // (What keeps it from being loaded is kept elsewhere than in its own storage, which goes back to what it was.)
+    void ctx.blockConcurrencyWhile(() => load().catch(async (e) => {
+      await keepProblem(env, 'server', 'world', e)
+      throw e
+    }))
   }
 
   /** The guns are as last edited on the admin page, from now on (weatGuns.ts); as they were, should that not be known. */
@@ -394,12 +403,15 @@ export class WeatArea extends DurableObject<Env> {
     if (to && isLand(to.x, to.z)) await this.land.parts?.round([to]).catch((e) => this.failed('land', e))
     // (Taken over while the land was fetched.)
     if (!this.pages.isOn(id, ws)) return
+    const began = performance.now()
     try {
       if (m?.t !== 'dev') this.world.hear(id, m)
       else if (this.env.DEV_ORIGINS) this.world.dev(id, m)
     } catch (e) {
       this.meter.failed(`message ${m?.t}`, e)
       throw e
+    } finally {
+      this.meter.spent('hear', performance.now() - began)
     }
   }
 
@@ -559,13 +571,18 @@ export class WeatArea extends DurableObject<Env> {
   /** How the server does (weatPerformance.ts). */
   async performance(range: TimeRange | null): Promise<WorldPerformance> {
     const { parts } = this.land
-    const at = [...this.world.players.values()].map((p) => p.inside?.out ?? p)
-    const isIn = (n: number, from: number) => n >= from && n < from + PART_SIZE
+    const counts = this.world.countsByPart()
     return {
       ...(await this.meter.tell(range)),
       // (A land without parts is all here.)
-      parts: LAND_PARTS.map(([x, z], i) => ({ x, z, isHere: parts?.isHere(i) ?? true, players: at.filter((p) => isIn(p.x, x) && isIn(p.z, z)).length })),
+      parts: LAND_PARTS.map(([x, z], i) => ({ x, z, isHere: parts?.isHere(i) ?? true, ...counts[i] })),
+      rises: this.world.zones.now,
     }
+  }
+
+  /** What was noted since, for its repair (weatRepairs.ts). */
+  async events(from: number) {
+    return this.meter.events(from)
   }
 
   /** The real weather, asked for; the last stays while there is no answer. */

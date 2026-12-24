@@ -13,10 +13,11 @@ import { besideOf, sideOf } from './filling'
 import { type Food, gearOf, isSwallowed, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
 import { type GunKind, MUZZLE_V } from './guns'
 import { Grid, HEIGHT } from './grid'
-import { MUZZLE_H } from './shot'
+import { MUZZLE_H, muzzleAt } from './shot'
 import { doingsOf, type Doing } from './doings'
 import type { Land } from './land'
 import { NORTH_TURN } from './map'
+import { ZOOM_FIRST } from './mapZoom'
 import { swingingOf } from './motion'
 import type { Using } from './play'
 import type { Timed } from './ring'
@@ -69,6 +70,8 @@ export type LessonShown = {
   pack: Pack
   hand: number
   panel: 'pack' | 'store' | 'map' | null
+  /** How near the small map is (mapZoom.ts). */
+  mapZoom: number
   /** The places picked in the open pack. */
   picked: readonly number[]
   /** The place of the pack whose thing is dragged. */
@@ -84,7 +87,7 @@ export type LessonShown = {
   /** At the wheel: the screen has a car's buttons. */
   isDriving: boolean
 }
-export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, picked: [], dragged: null, thing: null, fill: null, using: null, chat: null, isDriving: false }
+export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, mapZoom: ZOOM_FIRST, picked: [], dragged: null, thing: null, fill: null, using: null, chat: null, isDriving: false }
 
 /** What a lesson does, step by step: each step gives how long until the next (s); 0, the next frame. */
 export type Script = (t: LessonPlay) => Generator<number, void>
@@ -322,8 +325,9 @@ export class LessonPlay {
     if (gear?.is === 'gun') {
       this.model.userData.motion.shoot(SHOT_S, KICK)
       const [sin, cos] = [Math.sin(me.facing), Math.cos(me.facing)]
-      const at = (far: number): [number, number, number] => [me.x + sin * far, me.y + MUZZLE_H, me.z + cos * far]
-      this.stage.effects.shot(at(0.8), [at(SHOT_L)], MUZZLE_V[held!.kind as GunKind])
+      const kind = held!.kind as GunKind
+      const { x, y, z } = muzzleAt(me, me.facing, 0, this.stage.muzzleOut(kind))
+      this.stage.effects.shot([x, y, z], [[me.x + sin * SHOT_L, me.y + MUZZLE_H, me.z + cos * SHOT_L]], MUZZLE_V[kind])
       this.stage.jolt(0.06)
       return this.put(this.shown.hand, { ...held!, loaded: Math.max(0, held!.loaded! - 1) })
     }
