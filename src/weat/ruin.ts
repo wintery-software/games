@@ -8,7 +8,7 @@
 
 import { BODIES, sizeOf } from './cars'
 import type { Door } from './doors'
-import type { FineSquare } from './fine'
+import { windowOf, type FineSquare } from './fine'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, isLand, squaresIn, squaresRound } from './grid'
 import { CAR_R, GROWTHS, heightOf, kindOf, lookOf, middleOf, toneOf } from './kinds'
 import { hash, noise, type Land } from './land'
@@ -25,8 +25,16 @@ export const RUIN = 1
 
 /** Something that stands or lies there: where its middle is, on the ground at `y`, and the cell it is there with. */
 export type Stand = { kind: StandKind | SpillKind; x: number; y: number; z: number; turn: number; seed: number; under: readonly [x: number, y: number, z: number]; /** A traffic light: which of them (signals.ts). */ signal?: number }
-/** What burns: so large (m), and whether its smoke is seen from far. */
-export type Fire = { x: number; y: number; z: number; size: number; isColumn: boolean; /** How much of it is flame: the rest is smoke. */ flame: number }
+/** What burns: the foot of its fire, how large it is (1: a fire as high as a man), and whether its smoke is seen from far. */
+export type Fire = {
+  x: number; y: number; z: number; size: number; isColumn: boolean
+  /** How much of it is flame: the rest is smoke. */
+  flame: number
+  /** Out at a window: the way the wall faces, and how wide the fire is there (m). */
+  wall?: { nx: number; nz: number; w: number }
+  /** Within a car, whose sides hide the foot of it. */
+  isInCar?: boolean
+}
 /** What has become of a piece of a wall. */
 export type WallHarm = { /** How sooty it is (0 to 1). */ soot: number; glass: 'whole' | 'broken' | 'boarded' | 'burnt'; /** No light behind it. */ isDark: boolean; /** Shot at: so many holes. */ holes: number; /** Sprayed on it. */ text?: string; seed: number }
 
@@ -584,7 +592,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       }
       if (isBurntAt(w.x, w.z)) {
         if (rnd() < (w.isInStreet ? 1 : 0.35)) lay('scorch', w.isInStreet ? 0.8 : 2.5)
-        if (rnd() < 0.05 + k * (w.isInStreet ? 0.5 : 0.09)) fires.push({ x, y: w.y + 0.7, z, size: 0.55 + rnd() * 0.45, isColumn: false, flame: 0.4 + rnd() * 0.6 })
+        if (rnd() < 0.05 + k * (w.isInStreet ? 0.5 : 0.09)) fires.push({ x, y: w.y + 0.55, z, size: 0.55 + rnd() * 0.45, isColumn: false, flame: 0.4 + rnd() * 0.6, isInCar: true })
       } else if (rnd() < (w.isInStreet ? 1 : 0.3)) lay('glass', 2)
       if (rnd() < (w.isInStreet ? 0.6 : 0.12 + k * 0.1)) lay(rnd() < 0.5 ? 'oil' : 'blood', 2.4)
       if (w.isInStreet && rnd() < 0.65) lay('skid', 5)
@@ -603,7 +611,13 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
         const [nx, nz] = [-(p.bz - p.az) / wide, (p.bx - p.ax) / wide]
         const [x, z] = [x0 + (p.ax + p.bx) / 2, z0 + (p.az + p.bz) / 2]
         const chance = hash(Math.round(x * 5) + p.y, Math.round(z * 5))
-        if (harm.glass === 'burnt' && p.kind !== 'blank' && p.kind !== 'panel' && chance < 0.03 + k * 0.045) fires.push({ x: x + nx * 0.25, y: p.y + 1.1, z: z + nz * 0.25, size: 0.7 + chance * 6, isColumn: false, flame: 0.5 + ((chance * 97) % 0.5) })
+const hole = harm.glass === 'burnt' && chance < 0.03 + k * 0.045 ? windowOf(p) : null
+        if (hole) {
+          // (Over its sill; of a wide one, not all along it.)
+          const w = Math.min(hole.to - hole.from, 1.1 + ((chance * 53) % 1) * 1.5)
+          const at = (hole.from + w / 2 + ((chance * 71) % 1) * (hole.to - hole.from - w)) / wide - 0.5
+          fires.push({ x: x + (p.bx - p.ax) * at, y: p.y + hole.foot, z: z + (p.bz - p.az) * at, size: 0.8 + ((chance * 31) % 0.5), isColumn: false, flame: 0.5 + ((chance * 97) % 0.5), wall: { nx, nz, w } })
+        }
         if (p.y > base) continue
         if (harm.soot > 0.45 && chance < 0.45) for (const far of [1.7, 2.3, 3.1]) if (put('rubble', x + nx * far, z + nz * far, Math.atan2(nx, nz) + (rnd() - 0.5) * 0.2)) break
         if (harm.soot > 0.25 && chance < 0.6) put('bricks', x + nx * 2.2, z + nz * 2.2)

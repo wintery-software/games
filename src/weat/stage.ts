@@ -147,7 +147,10 @@ const ROOM_LAMP_COLOR = '#ffd9a0'
 const LAMP_COLOR = '#ffab4f'
 /** A fire's light for a lamp's, by night and by day; and how often the nearest are chosen (s). */
 const FIRE_NIGHT = 1.5
-const FIRE_DAY = 0.5
+const FIRE_DAY = 0.36
+const FIRE_COLOR = '#ff9c48'
+/** How much nearer than it is a fire is taken to be, among the lamps that are lit. */
+const FIRE_BEFORE = 0.45
 const CHOOSE_EVERY_S = 0.4
 const ROOM_LAMP_REACH = 7
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
@@ -995,7 +998,8 @@ export class Stage {
     if (flame === null) return void this.alight.delete(g)
     const { x, y, z } = g.position
     const [sin, cos] = [Math.sin(g.rotation.y), Math.cos(g.rotation.y)]
-    this.alight.set(g, { x: x + sin * 1.4, y: y + 0.7, z: z + cos * 1.4, size: 0.9, isColumn: false, flame })
+    // (The same one all along: it goes with the car.)
+    this.alight.set(g, Object.assign(this.alight.get(g) ?? { size: 0.9, isColumn: false, isInCar: true }, { x: x + sin * 1.4, y: y + 0.7, z: z + cos * 1.4, flame }))
   }
   sheep() {
     const m = this.mesh(this.sheepGeometry)
@@ -1218,8 +1222,9 @@ export class Stage {
     // The nearest lamps give their light; the rest only glow. (Not those under a roof, but for one who is under it too: they would light the top of it.)
     const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).filter((l) => !l.isIndoors || isUnder).map(({ at: p, isIndoors }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day, color: isIndoors ? ROOM_LAMP_COLOR : LAMP_COLOR }))
     // (Fires too: theirs is seen by day as well, a little.)
-    const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day), color: LAMP_COLOR }))
-    const near = [...lamps, ...fires].sort((a, b) => a.far - b.far)
+    const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day), color: FIRE_COLOR }))
+    // (A fire before a lamp a little nearer: one sees that it lights what is about it.)
+    const near = [...lamps, ...fires.map((f) => ({ ...f, far: f.far * FIRE_BEFORE }))].sort((a, b) => a.far - b.far)
     this.lamps.forEach((l, i) => {
       l.intensity = near[i] && near[i].far < 700 ? TUNED.lamp * near[i].k : 0
       l.distance = TUNED.lampReach
@@ -1287,7 +1292,7 @@ export class Stage {
         this.fires.choose([...[...this.burning.values()].flat(), ...this.alight.values()], this.land?.columns ?? [], this.look)
         this.sky.ash = this.land?.columns ? struckAt(this.look.x, this.look.z) : 0
       }
-      this.fires.move(slow, this.sky.now.wind, day, (x, y, z) => this.veil.leftAt(x, y, z))
+      this.fires.move(slow, this.sky.now.wind, day, { right: this.right, up: this.up, toCamera: this.toCamera, look: this.look, unit: this.unit }, (x, y, z) => this.veil.leftAt(x, y, z))
     }
     this.sky.move(slow, this.look, half, this.unit, day)
     this.shake = Math.max(0, this.shake - dt * 1.6)
@@ -1395,6 +1400,8 @@ export class Stage {
 
   /** Has every shader the world is drawn with made, many at once, while the page goes on. Of each there is something in the scene, till `rehearse`. */
   async compile() {
+    // (The fires' films, on the graphics card before the first fire is seen.)
+    const films = this.fires.ready.then(() => this.gl.initTexture(this.fires.film))
     const land = new T.BufferGeometry()
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) land.setAttribute(name, new T.Float32BufferAttribute(size * 3, size))
     const tree = new Builder(1)
@@ -1426,7 +1433,7 @@ export class Stage {
     this.gl.setRenderTarget(this.liftTarget)
     all.push(this.compileLift())
     this.gl.setRenderTarget(null)
-    await Promise.all([...all, this.skinned])
+    await Promise.all([...all, films, this.skinned])
     target.dispose()
   }
   /** A mirror as in a bathroom, never seen: while it is kept, so are the shaders of the others. */
@@ -1710,6 +1717,8 @@ export class Stage {
 
 /** Among leaves a line is drawn only where they stand so far before what is behind them (units): round a bough, not round each leaf. */
 const LEAF_LINE = 2.4
+/** Where the picture's alpha is less, a flame is before what is there (fires.ts), and no line is drawn. */
+const FLAME_ALPHA = 0.35
 /** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; for one who has fallen, the colours gone (`drain`) and the edges dark; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between (their grain on the land: grain.ts). */
 const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure,figureZ;uniform vec2 px,drift,grainAt;uniform float fog,isLaid,outline,covered,drain,share;uniform vec3 fogColor,eye,across,up,toCamera;
 float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
@@ -1724,7 +1733,7 @@ bool isCovered(vec2 o){float w=d(o);return texture2D(veil,u+o*px).a>0.&&e(o)<w&&
 bool isShown(vec2 o,float a){return isLaid>0.&&isCovered(o)||a>.6&&texture2D(figureZ,u+o*px).r*${(FAR - NEAR).toFixed(1)}<d(o)+.3;}
 vec3 low(vec3 c){return c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));}
 void main(){vec4 seen=texture2D(t,u);vec3 c=low(seen.rgb);
-float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(far-here>(seen.a<.6?${LEAF_LINE}:.8)&&max(bend(vec2(1.,0.)),bend(vec2(0.,1.)))>1.1)c*=.55;
+float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(seen.a>${FLAME_ALPHA}&&far-here>(seen.a<.6?${LEAF_LINE}:.8)&&max(bend(vec2(1.,0.)),bend(vec2(0.,1.)))>1.1)c*=.55;
 float who=isLaid>0.||outline>0.||covered>0.?g(vec2(0.)).a:0.,me=who>.9||who>.3&&isLaid>0.&&isCovered(vec2(0.))?1.:0.;
 if(isLaid>0.){vec4 v=texture2D(veil,u);float w=e(vec2(0.));if(v.a>0.&&w<here){v.rgb=low(v.rgb);if(max(max(e(vec2(1.,0.)),e(vec2(-1.,0.))),e(vec2(0.,1.)))-w>.8)v.rgb*=.5;
 c=here>${(FAR - NEAR - 1).toFixed(1)}?v.rgb*.5:mix(v.rgb,c,mix(v.a,1.,me*.7));}}
