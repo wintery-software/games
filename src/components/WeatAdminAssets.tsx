@@ -13,14 +13,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Figure, Figures, Part, Tells, useNow } from '@/components/WeatAdminParts'
+import ICON_SOURCE from '@/components/weatIcons.ts?raw'
 import { A_DAY, ASSET_KINDS, type AssetsNow, type AssetTask, assetTold, isOver, kindOf, type Making, mayAct, SIDES, subjectOf, TASK_ACTS, TASK_STATES, type TaskAct, type TaskState, WISH_MOST } from '@/weat/assets'
+import { iconOf } from '@/weat/iconList'
 import { gearName, placeName } from '@/weat/say'
 
 // What of Weat is to be made anew by hand (weat/assets.ts; worker/weatAssets.ts), on its admin page (WeatAdmin.tsx; what there is: WeatAdminLibrary.tsx): the
 // tasks and how each stands, how a thing was and would be, side by side, and whether they are made by themselves. A change on
 // another page that leaves something as it was, though it no longer fits, asks here which of it is to be made (`askAssets`).
 
-export const assetName = (asset: string) => assetTold(asset, placeName, gearName)
+export const assetName = (asset: string) => iconOf(asset, ICON_SOURCE)?.name ?? assetTold(asset, placeName, gearName)
 
 // ── The sounds there are ──
 

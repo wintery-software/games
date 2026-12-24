@@ -5,7 +5,7 @@
 import { t } from '@/i18n'
 import { WEAT_ICONS } from '@/components/weatIcons'
 import { SQUARE_PX } from '@/shared/squares'
-import { ICON_GROUPS, type IconGroup } from './assets'
+import { ICON_GROUPS, type IconGroup, isIcon } from './assets'
 import { BULB } from './bulbIcon'
 import { BULLET } from './bulletIcon'
 import { COIN } from './coinIcon'
@@ -26,8 +26,8 @@ import { UNKNOWN } from './unknownIcon'
 import { WEATHER_KEYS } from './weather'
 import { weatherRows } from './weatherIcons'
 
-/** `inks`: the colour of each square, row by row, as CSS has it; null: none. `px`: how large a square is in the game. `where`: where it is shown, if not all of its group are there. */
-export type WeatIcon = { asset: string; name: string; w: number; h: number; inks: readonly (string | null)[]; px: number; where?: string }
+/** `inks`: the colour of each square, row by row, as CSS has it; null: none. `px`: how large a square is in the game. */
+export type WeatIcon = { asset: string; name: string; w: number; h: number; inks: readonly (string | null)[]; px: number }
 
 const drawn = (rows: readonly string[], px = SQUARE_PX, own: Readonly<Record<string, string>> = {}) => ({ w: rows[0].length, h: rows.length, px, inks: rows.flatMap((row) => [...row].map((c) => own[c] ?? inkOf(c))) })
 /** Of the text's own colour, and a second one. */
@@ -104,5 +104,6 @@ const GROUPS: Record<IconGroup, (source: string) => Drawn[]> = {
   },
 }
 export const iconsOf = (group: IconGroup, source: string): WeatIcon[] => GROUPS[group](source).map(([key, name, picture]) => ({ asset: `icon/${group}/${key}`, name, ...picture }))
-export const iconOf = (asset: string, source: string) => iconsOf(asset.split('/')[1] as IconGroup, source).find((i) => i.asset === asset)
+/** Null: it is none. */
+export const iconOf = (asset: string, source: string) => (isIcon(asset) && iconsOf(asset.split('/')[1] as IconGroup, source).find((i) => i.asset === asset)) || null
 export const ICON_GROUP_KEYS = Object.keys(ICON_GROUPS) as IconGroup[]
