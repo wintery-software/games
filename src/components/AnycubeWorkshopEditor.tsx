@@ -484,7 +484,7 @@ export default function AnycubeWorkshopEditor() {
         </>
       }
     >
-      <div className="relative h-dvh overflow-hidden bg-black" {...orbitHandlers}>
+      <div className="relative h-dvh overflow-hidden bg-black active:cursor-grabbing [&_canvas]:cursor-grab active:[&_canvas]:cursor-grabbing" {...orbitHandlers}>
         <div ref={barEdge} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-(--bar)" />
         <AnycubeCanvas onReady={onReady} insets={insets} label="关卡预览" still />
         <div
