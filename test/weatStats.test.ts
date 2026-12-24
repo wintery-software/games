@@ -50,7 +50,7 @@ describe('what a survivor comes to', () => {
     // Worn all the way, but well and with a full load, one still outruns them all.
     expect(pace(one, STAMINA.mostMin).value * WALK.v * WALK.runTimes).toBeGreaterThan(robotOf('hound').v)
     // (More health than there is of oneself is a share of that.)
-    expect(pace({ ...self(), points: { physique: 10 }, health: 130 }).value).toBe(1)
+    expect(pace({ ...self(), points: { physique: 10 }, health: 200 }).value).toBe(1)
   })
   test('a step takes the more the more is carried, and with nothing carried no more or less', () => {
     const at = (kg: number) => stepEffort({ ...self(), kg }).value

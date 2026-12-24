@@ -138,6 +138,7 @@ describe('in the world', () => {
     const w = make()
     const p = put(w)
     p.xp = xpAt(3) - 1
+    p.health = healthMost(p).value
     const z = w.horde.add('hound', p.x, p.y, p.z + 1)!
     z.health = 1
     w.hear('a', { t: 'swing', facing: 0 })

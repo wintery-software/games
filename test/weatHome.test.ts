@@ -480,7 +480,7 @@ describe('stamina worn down', () => {
   test('at home it comes back faster, and walking costs a little', () => {
     const { w, p } = make()
     const from = (o: Partial<typeof p>) => {
-      Object.assign(p, { stamina: { left: 20, most: 80, isTired: false }, ...o })
+      Object.assign(p, { stamina: { left: 20, most: 80, full: STAMINA_MAX, isTired: false }, ...o })
       for (let i = 0; i < 20; i++) (p.heardAt = w.time), w.tick(0.1)
       return p.stamina.left - 20
     }

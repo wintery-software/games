@@ -102,7 +102,7 @@ describe('a robot of a higher level', () => {
       // (Money is earned, not taken off the dead.)
       expect(last.dropChance).toBeLessThanOrEqual(1)
       expect(Math.max(last.damage, last.burst?.damage ?? 0) * 1.15).toBeLessThan(HEALTH_MAX)
-      expect(last.v).toBeLessThan(pace({ pack: [], kg: 10, health: HEALTH_MAX, worn: {}, effects: {} }, STAMINA.mostMin).value * WALK.v * WALK.runTimes)
+      expect(last.v).toBeLessThan(pace({ pack: [], kg: 10, health: HEALTH_MAX, xp: 0, worn: {}, effects: {} }, STAMINA.mostMin).value * WALK.v * WALK.runTimes)
     }
   })
   test('one far under the player brings next to nothing', () => {
