@@ -2,7 +2,8 @@
 // told as soon as it is done.
 
 import type { ZombieKind } from '../zombies'
-import { type Measured, measured, type Of, perShotAt } from './measure'
+import type { Of } from './held'
+import { type Measured, measured, perShotAt } from './measure'
 
 /** Those guns, against that kind so far off; and what a shot of each does at every one of `fars`. */
 export type Ask = { of: readonly Of[]; target: ZombieKind; far: number; fars: readonly number[] }

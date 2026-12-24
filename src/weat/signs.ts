@@ -46,13 +46,15 @@ export function linesOf(sign: Sign): readonly Line[] {
 
 /** A name's first word, and the rest of it in capitals. */
 const inTwo = (name: string) => [name.split(' ')[0], name.split(' ').slice(1).join(' ').toUpperCase()]
+/** Of a script that fills its square, as Chinese does: written upright, and never small. */
+const IS_SQUARE = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7a3\uf900-\ufaff\uff00-\uffef]/
 /** The range's: a sight after its first word. (A name of one word has it after it.) */
 const rangeLines = (name: string): Line[] => {
   const [first, rest] = inTwo(name)
   return [
-    { text: first, high: 0.65, y: 0.15, thick: 0.2, lean: 0.2 },
+    { text: first, high: 0.65, y: 0.15, thick: 0.2, ...(!IS_SQUARE.test(first) && { lean: 0.2 }) },
     { text: '⌖', high: 0.65, y: 0.15, thick: 0.13 },
-    ...(rest ? [{ text: rest, high: 0.44, y: 0.15, thick: 0.2 }] : []),
+    ...(rest ? [{ text: rest, high: IS_SQUARE.test(rest) ? 0.65 : 0.44, y: 0.15, thick: 0.2 }] : []),
   ]
 }
 /** Those of the shops that are open: over their doors. */
@@ -304,7 +306,6 @@ function trianglesOf({ text, high, thick, lean = 0 }: Line): Point[] {
 /** How many squares a letter's font is high; how high that is, and how far its foot is under the line's (of a capital's height): of a script that fills its square, and of any other. */
 const PRINT_PX = 28
 const [SQUARE_SCRIPT, OTHER_SCRIPT] = [{ em: 1.14, foot: 0.13 }, { em: 1.39, foot: 0 }]
-const IS_SQUARE = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7a3\uf900-\ufaff\uff00-\uffef]/
 type Printed = { w: number; at: readonly Point[] }
 const PRINTED = new Map<string, Printed>()
 function printed(c: string): Printed {
