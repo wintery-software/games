@@ -23,8 +23,8 @@ export function billsOf({ effects, health, points }: Patient): Bill[] {
   return bills
 }
 
-/** Sex reassignment surgery, on the table there: a tenth of the $45,080 a health plan there pays for one on average (PMC9679590); and how long one lies there. */
-export const SURGERY_COINS = 4500
+/** Sex reassignment surgery, on the table there: in full, not a tenth as the doctor's fees are, for it is to be dear: a median of $59,673 for a vaginoplasty there, 2007 to 2019 (PMC9260638; a phalloplasty $148,540); and how long one lies there. */
+export const SURGERY_COINS = 60_000
 export const SURGERY_S = 20
 
 /** Treats someone for one thing; whether it was done (they have it, and the coins). */
