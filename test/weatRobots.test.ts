@@ -550,7 +550,8 @@ describe('the kinds', () => {
   test('each can come in time, and leaves only what there is', () => {
     const rnd = seeded(9)
     const seen = new Set(Array.from({ length: 4000 }, () => nextKind(1200, true, rnd)))
-    expect([...seen].sort()).toEqual([...ROBOT_KINDS].sort())
+    // (But for those that only hold the wall round the land.)
+    expect([...seen].sort()).toEqual(ROBOT_KINDS.filter((k) => robotOf(k).share > 0).sort())
     expect(new Set(Array.from({ length: 300 }, () => nextKind(0, false, rnd))).has('demolisher')).toBe(false)
     for (const k of ROBOT_KINDS) for (let i = 0; i < 100; i++) {
       for (const d of dropsOf(k, NOON, rnd)) expect(gearOf(d.kind)).toBeTruthy()

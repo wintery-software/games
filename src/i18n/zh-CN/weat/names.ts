@@ -258,6 +258,7 @@ export default {
     patrol: '巡逻机',
     riot: '防暴机',
     demolisher: '拆除机',
+    sentry: '哨戒炮',
   },
   /** The taxis that drive themselves (cars.ts). */
   taxi: { driverless: '无人驾驶出租车', twoSeater: '双座无人驾驶出租车' },

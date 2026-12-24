@@ -28,6 +28,8 @@ import { type Clearing, Edge } from './edge'
 import { giverOf, isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
+import { isByCordon } from './cordon'
+import { GUARD } from './cordonGuns'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isProof, type EffectKind, withWire } from './effectKinds'
 import { type Driven as DrivenHere, Footing, type Stood } from './footing'
@@ -108,7 +110,7 @@ import { causeText, doingNames, folkName, gearName, hoursAtDoor, namePartsOf, th
 import { SHOPS } from './shops'
 import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
-import { robotOf, type RobotKind } from './robots'
+import { robotOf, type RobotKind, SENTRY_MUZZLE } from './robots'
 import { chipsOf, isOut } from './robotShell'
 import { RobotVoices } from './robotVoices'
 import { isHard, type Rises } from './zones'
@@ -258,6 +260,11 @@ const CRASH_V = 2.5
 /** A shot that ends so near someone, or a car's middle, is on them (m); two of its pellets so near each other are heard as one; and of the cases out of a gun at once so many are heard to fall. */
 const ON_BODY_R = 0.75
 const ON_CAR_R = 2.7
+/** The wall round the land is told of so far before its guns fire (m); again, once they have been away from it for so long (s). */
+const CORDON_SAID_M = 14
+const CORDON_SAID_AGAIN_S = 60
+/** The guns on the wall round the land sound, and their bullets fly, as this one's. */
+const SENTRY_SOUND: GunKind = 'ak47'
 /** It stops and backs with a sound of its own that goes on for so long (ms): not begun again before. */
 const BACKED_MS = 1800
 /** A gun's step is told to be heard so much before its time (s): two frames of a screen that draws sixty a second. */
@@ -1591,7 +1598,8 @@ export class Play {
     } else if (n.t === 'robotBlow') {
       const z = this.robots.get(n.id)
       if (z) (z.blowS = n.s), z.model.userData.motion.blow(n.what, n.s), this.voices.blow(n.what, z, n.s)
-    } else if (n.t === 'robotHurt') this.robotHurt(n)
+    } else if (n.t === 'robotShot') this.robotShot(n)
+    else if (n.t === 'robotHurt') this.robotHurt(n)
     else if (n.t === 'robotDied') {
       const z = this.robots.get(n.id)
       if (!z) return
@@ -2588,6 +2596,14 @@ export class Play {
     this.cover()
     this.hears.falling(false)
     this.hears.stamina((this.stamina = rested()))
+  }
+  /** The wall round the land is not far off: said as they come near it, and again only once they have been away from it for a while. */
+  private cordonAt = -Infinity
+  private nearsCordon() {
+    const { me } = this
+    if (!me || this.room || this.fallen || !isByCordon(me.x, me.z, GUARD.wallM + CORDON_SAID_M)) return
+    if (this.time - this.cordonAt > CORDON_SAID_AGAIN_S) this.said(t('weat.world.cordon'))
+    this.cordonAt = this.time
   }
   private said(text: string) {
     if (!this.isCatchingUp) this.hears.said(text)
@@ -3951,10 +3967,23 @@ export class Play {
     if (n.isClipOut) this.sound('clip-ping', p.x, p.y, p.z, 1, n.id, p, CLIP_OUT_S)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
   }
+  /** One of a gun of the wall's: it is seen and heard as anyone's. */
+  private robotShot({ id, to }: Extract<News, { t: 'robotShot' }>) {
+    const z = this.robots.get(id)
+    if (!z) return
+    const way = Math.atan2(to[0] - z.x, to[2] - z.z)
+    const from = { x: z.x + Math.sin(way) * SENTRY_MUZZLE.out, y: z.y + SENTRY_MUZZLE.h, z: z.z + Math.cos(way) * SENTRY_MUZZLE.out }
+    z.tf = way
+    z.blowS = Math.max(z.blowS, 0.8)
+    z.model.userData.motion.blow('shot', 0)
+    this.effects.shot([from.x, from.y, from.z], [to], MUZZLE_V[SENTRY_SOUND])
+    this.sound(`gun-${SENTRY_SOUND}`, from.x, from.y, from.z, 1, `${id}`)
+    this.bullets({ id: `${id}`, ends: [to] }, from, false)
+  }
   /** How the ground is now: how much of it is white, and how hard it rains. */
   private underfoot = { white: 0, rain: 0 }
   /** Where a shot's bullets go: past the player, if another fired them; and into what they strike, whose own word it is not (someone, or a car, tells of it itself). */
-  private bullets({ id, ends }: Extract<News, { t: 'shoots' }>, from: { x: number; y: number; z: number }, isMe: boolean) {
+  private bullets({ id, ends }: Pick<Extract<News, { t: 'shoots' }>, 'id' | 'ends'>, from: { x: number; y: number; z: number }, isMe: boolean) {
     const struck: { x: number; y: number; z: number }[] = []
     let hasPassed = isMe
     for (const [x, y, z] of ends) {
@@ -4475,6 +4504,7 @@ export class Play {
     this.speech = this.speakOn(this.speech, mine ? { x: mine.x, y: mine.y + sizeOf(mine.look).h + 0.1, z: mine.z } : { x: me.x, y: me.y - this.rise + PLAYER_H + 0.1, z: me.z }, SPEECH_OVER_HEAD_PX, dt, said)
     this.rowsUp(said.map(({ speech, x, y }) => ({ row: speech.row, word: speech.word, x, y })), dt)
     this.turnRobots(dt, told)
+    this.nearsCordon()
     this.turnRows()
     let named: DropHere | null = null
     let namedR = DROP_NAME_R

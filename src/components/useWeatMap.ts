@@ -7,6 +7,7 @@ import { drawRoom } from '@/components/weatRoomMap'
 import { SmallMap } from '@/components/weatSmallMap'
 import { SQUARE_PX } from '@/shared/squares'
 import { useLocale } from '@/i18n'
+import { CORDON_LINES } from '@/weat/cordon'
 import { isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
 import type { Landmark } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
@@ -27,6 +28,9 @@ import { isHard } from '@/weat/zones'
 export type View = { x: number; z: number; scale: number; turn: number; /** The room the player is in, to be drawn instead of the land: how much of it is seen is its own matter (weat/roomMap.ts). */ room?: RoomNow | null; /** Drawn as the whole map is, though nothing is written on it. */ isWhole?: boolean }
 
 const SCALE_MAX = 6
+/** The wall round the land is so wide on the whole map (px), and what lies beyond it so much darker. */
+const CORDON_PX = 2
+const BEYOND = 0.6
 /** A finger, or the mouse, is dragging once it has gone so far (px); until then it is a tap. */
 const DRAG_FROM_PX = 6
 /** A finger so long at one place is held there (ms). */
@@ -159,6 +163,25 @@ function drawLand(g: CanvasRenderingContext2D, play: Play, view: View, dpr: numb
   g.restore()
 }
 
+/** The wall round the land: a line `wide` px across, and all that lies beyond it darker. */
+function drawCordon(g: CanvasRenderingContext2D, at: (x: number, z: number) => [number, number], wide: number, w: number, h: number) {
+  const wall = new Path2D()
+  for (const line of CORDON_LINES) {
+    for (const [i, [x, z]] of line.entries()) i ? wall.lineTo(...at(x, z)) : wall.moveTo(...at(x, z))
+    wall.closePath()
+  }
+  const beyond = new Path2D(wall)
+  beyond.rect(-w, -h, 2 * w, 2 * h)
+  g.globalAlpha = BEYOND
+  g.fillStyle = colourOf('map-beyond')
+  g.fill(beyond, 'evenodd')
+  g.globalAlpha = 1
+  g.lineJoin = 'miter'
+  g.lineWidth = wide
+  g.strokeStyle = colourOf('map-cordon')
+  g.stroke(wall)
+}
+
 /** The way they are led along. */
 function drawRoute(g: CanvasRenderingContext2D, play: Play, at: (x: number, z: number) => [number, number]) {
   const { route } = play
@@ -181,6 +204,7 @@ function drawSmall(g: CanvasRenderingContext2D, play: Play, view: View, me: { x:
   map.begin()
   drawLand(g, play, view, 1 / SQUARE_PX, true)
   map.dim()
+  drawCordon(g, at, CORDON_PX * 2, size, size)
   drawRoute(g, play, at)
   // Those near by, the first in rank where two would lie over each other; the player's home always, if only the way it lies.
   const there: (readonly [number, number])[] = []
@@ -207,6 +231,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   drawLand(g, play, view, dpr, view.scale * dpr < 3)
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, view.turn)
 
+  drawCordon(g, at, CORDON_PX, w, h)
   drawRoute(g, play, at)
 
   if (names) {

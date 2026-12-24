@@ -23,6 +23,7 @@ import type { NumberEdits } from './numbers'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
+import type { Blow } from './motion'
 import type { Mood } from './mutter'
 import type { Way } from './passage'
 import type { Quality } from './quality'
@@ -124,7 +125,9 @@ export type News =
   /** A robot comes; is gone (let go, far from all); begins its blow, which lands in `s`; is struck; dies. */
   | { t: 'robot'; robot: RobotInfoNow }
   | { t: 'robotGone'; id: number }
-  | { t: 'robotBlow'; id: number; what: 'strike' | 'spray' | 'burst' | 'call'; s: number }
+  | { t: 'robotBlow'; id: number; what: Blow; s: number }
+  /** A gun of the wall's has fired one shot, which ends there. */
+  | { t: 'robotShot'; id: number; to: [number, number, number] }
   /** (`is`: struck twice as hard; or it only bleeds, from a blow before. `isStunned`: it stands still for a moment.) */
   | { t: 'robotHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true; isLeap?: true }
   | { t: 'robotDied'; id: number; by: string | null }

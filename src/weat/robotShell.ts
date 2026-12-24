@@ -20,6 +20,7 @@ const PAINT: Record<RobotKind, readonly [Paint, Partial<Paint>]> = {
   sprayer: [{ shell: '#eef0ec', shade: '#c6cbc3', mark: '#4aa35a', joint: '#2b3034', face: '#171b20', metal: '#8a9298' }, { shell: '#d8d9d2', shade: '#a9aba2', mark: '#c9a13a' }],
   patrol: [{ shell: '#e6dfcf', shade: '#bdb39e', mark: '#c26a4a', joint: '#33302d', face: '#17191c', metal: '#948f86' }, { shell: '#d5dade', shade: '#a5afb6', mark: '#3c6fa8' }],
   riot: [{ shell: '#34424f', shade: '#25303a', mark: '#e6dfcf', joint: '#1a1f24', face: '#0f1316', metal: '#7d8890' }, { shell: '#3d463c', shade: '#2b332b' }],
+  sentry: [{ shell: '#4a545c', shade: '#343c43', mark: '#e2b32f', joint: '#1e2327', face: '#0f1316', metal: '#7d8890' }, { shell: '#565b4f', shade: '#3c4137' }],
   demolisher: [{ shell: '#e08a2a', shade: '#b86a1c', mark: '#23272b', joint: '#2b2f33', face: '#15181b', metal: '#8d959a' }, { shell: '#d9b12e', shade: '#a98620' }],
 }
 const REMADE: Paint = { shell: '#2f343a', shade: '#1f2328', mark: '#5a1a14', joint: '#14171a', face: '#0c0e10', metal: '#5f676e' }

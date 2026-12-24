@@ -2,6 +2,7 @@
 // a start as one comes after someone; and how each goes: a hound's feet as it runs, a courier's wheels, a sprayer's
 // rotors, a demolisher's tracks. However many there are, it is never a din. sound.ts plays it.
 
+import type { Blow } from './motion'
 import type { RobotKind } from './robots'
 
 export type RobotSound = `robot-${'idle' | 'alert' | 'attack' | 'hurt' | 'death' | 'run' | 'spray' | 'siren' | 'vent' | 'burst' | 'hammer' | 'step' | 'heavy-step'}` | `drone-${'alert' | 'dive' | 'crash'}`
@@ -113,9 +114,11 @@ export class RobotVoices {
     this.sound('robot-hurt', { id, x, y, z })
   }
   /** One begins a blow, that lands in `s`. */
-  blow(what: 'strike' | 'spray' | 'burst' | 'call', { id, kind, x, y, z }: One & { kind: RobotKind }, s: number) {
+  blow(what: Blow, { id, kind, x, y, z }: One & { kind: RobotKind }, s: number) {
     const one = { id, x, y, z }
     if (what === 'call') return this.sound('robot-siren', one)
+    // (A gun is heard to find someone before it fires.)
+    if (what === 'aim') return this.sound('robot-alert', one)
     if (what === 'burst') return this.sound('robot-vent', one)
     if (what !== 'strike' || this.attackedS < ATTACKS_APART_S || !this.isHeard({ x, y, z }, HEARD_R.attack)) return
     this.attackedS = 0

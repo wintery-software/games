@@ -85,8 +85,12 @@ export const ROBOTS = {
   sprayer: { ...own('sprayer'), strollV: 0.5, reach: 0.95, mass: 0.9, h: 1.6, gives: [{ effect: 'poison', chance: SPRAYER.poison, s: 0 }, NERVE_DAMAGE], sprayR: 8, drops: { antibiotics: 20, parts: 40 }, parts: [1, 2] },
   patrol: { ...own('patrol'), strollV: 0.4, reach: 0.95, mass: 0.8, h: 1.6, gives: [CUT], callR: 40, drops: { painkiller: 30, bandage: 30, splint: 10, parts: 20 }, parts: [1, 2] },
   riot: { ...own('riot'), strollV: 0.5, reach: 1, mass: 1.8, h: 1.75, guard: presetOf('robot-riot').guard, gives: [CUT, NERVE_DAMAGE], drops: { baton: 90, firstAidKit: 25, pistolRounds: 40, bandage: 20, parts: 60 }, parts: [2, 2] },
+  sentry: { ...own('sentry'), strollV: 0.1, reach: 0, mass: 8, h: 1.25, drops: { parts: 1 } },
   demolisher: { ...own('demolisher'), strollV: 0.4, reach: 1.25, mass: 3.5, h: 2.1, gives: [{ effect: 'fracture', chance: DEMOLISHER.fracture, s: 0 }, TRAUMA, GASH], drops: { sledgehammer: 20, fireAxe: 20, firstAidKit: 25, parts: 60 }, parts: [5, 5] },
 } satisfies Record<string, RobotInfo>
+
+/** How high over what it stands on the muzzles of a sentry's gun are, and how far out (m). */
+export const SENTRY_MUZZLE = { h: 0.8, out: 0.85 } as const
 
 export type RobotKind = keyof typeof ROBOTS
 export const ROBOT_KINDS = Object.keys(ROBOTS) as RobotKind[]
