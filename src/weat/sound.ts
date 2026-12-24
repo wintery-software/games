@@ -130,9 +130,6 @@ export const WAYS: Record<Sound, Way> = {
   'car-door-open': { file: 'weat/car-door-open.mp3', gain: 0.3, heard: 14 },
   'car-door-shut': { file: 'weat/car-door-shut.mp3', gain: 0.36, heard: 18 },
   'car-no-fuel': { file: 'weat/car-no-fuel.mp3', gain: 0.2, heard: 18 },
-  'car-hit-light': { file: 'weat/car-hit-light.mp3', gain: 0.4, heard: 26 },
-  'car-hit-heavy': { file: 'weat/car-hit-heavy.mp3', gain: 0.6, heard: 40 },
-  'car-glass-break': { file: 'weat/car-glass-break.mp3', gain: 0.45, heard: 26 },
   'car-glass-crack': { file: 'weat/car-glass-crack.mp3', gain: 0.4, heard: 22 },
   'tyre-burst': { file: 'weat/tyre-burst.mp3', gain: 0.6, heard: 36 },
   // (The doors of shops and garages: scripts/weat-door-sounds.mjs.)
@@ -167,10 +164,10 @@ const LOOPS: Record<Looping, { file: string; gain: number; turnS: number; rate?:
   propeller: { file: 'weat/propeller.mp3', gain: 0.35, turnS: 0.3, rate: 0.55, at: sheet.loops.propeller },
   lift: { file: 'weat/lift.mp3', gain: 0.3, turnS: 0.12, at: [0.5, 11] },
   // (Tyres: scripts/weat-car-effects.mjs.)
-  roll: { file: 'weat/car-roll.mp3', gain: 0.11, turnS: 0.15, at: [0.5, 11.473] },
-  rollRough: { file: 'weat/car-roll-rough.mp3', gain: 0.16, turnS: 0.15, at: [0.5, 4.87] },
-  skid: { file: 'weat/car-skid.mp3', gain: 0.26, turnS: 0.06, at: [0.5, 4.563] },
-  skidRough: { file: 'weat/car-skid-rough.mp3', gain: 0.28, turnS: 0.06, at: [0.5, 2.487] },
+  roll: { file: 'weat/car-roll.mp3', gain: 0.11, turnS: 0.15, at: [0.5, 5.464] },
+  rollRough: { file: 'weat/car-roll-rough.mp3', gain: 0.16, turnS: 0.15, at: [0.5, 4.755] },
+  skid: { file: 'weat/car-skid.mp3', gain: 0.26, turnS: 0.06, at: [0.5, 2.96] },
+  skidRough: { file: 'weat/car-skid-rough.mp3', gain: 0.28, turnS: 0.06, at: [0.5, 2.589] },
 }
 /** Under this it is not heard, and its recording not fetched for it. */
 const HEARD_MIN = 0.02

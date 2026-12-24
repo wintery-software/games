@@ -19,7 +19,7 @@ import { ends, even, read, round, steady, writeOptions } from './weat-cut.mjs'
 const [from, all] = process.argv.slice(2)
 if (!from) throw new Error('node scripts/weat-car-engines.mjs <folder of recordings> [<folder for every option>]')
 const DEEP = 'highpass=f=42,bass=g=-14:f=150,lowpass=f=3000,lowpass=f=3400'
-const CHOSEN = Object.fromEntries(['japanese', 'american', 'german', 'korean'].flatMap((m) => ['start', 'idle', 'run'].map((part) => [`engine-${m}-${part}`, 1])).concat([['motor-electric', 1]]))
+const CHOSEN = Object.fromEntries(['japanese', 'american', 'german', 'korean'].flatMap((m) => ['start', 'idle', 'run'].map((part) => [`engine-${m}-${part}`, 1])).concat([['motor-electric', 1], ['engine-american-start', 2]]))
 /** As weat-engine-sounds.mjs has them. */
 const loop = (of, at, hz, [least, most], lapS = 0.5, filter = DEEP) => ({ of: `c-${of}.opus`, at, hz, from: least, to: most, lapS, filter, isEven: true })
 const once = (of, at) => ({ of: `c-${of}.opus`, at, filter: DEEP, inS: 0.01, outS: 0.9 })

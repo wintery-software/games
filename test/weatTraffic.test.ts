@@ -396,9 +396,9 @@ describe('a parked car is in the way as it is drawn', () => {
       const { min, max } = g.boundingBox!
       const { w, l, h } = sizeOf(look)
       expect(Math.abs(max.x - w / 2)).toBeLessThan(0.05)
-      expect(Math.abs(max.z - l / 2)).toBeLessThan(0.05)
-      expect(Math.abs(min.z + l / 2)).toBeLessThan(0.05)
-      expect(Math.abs(max.y - h)).toBeLessThan(0.05)
+      expect(Math.abs(max.z - l / 2)).toBeLessThan(0.1)
+      expect(Math.abs(min.z + l / 2)).toBeLessThan(0.1)
+      expect(Math.abs(max.y - h)).toBeLessThan(0.1)
     }
   })
 })

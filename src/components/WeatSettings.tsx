@@ -1,12 +1,12 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { ComputerIcon, GameController03Icon, MapsIcon, PlayCircleIcon } from '@hugeicons/core-free-icons'
+import { ComputerIcon, CopyrightIcon, GameController03Icon, MapsIcon, PlayCircleIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
 import { fpsNow } from '@/components/reportFacts'
 import type { SettingsSection } from '@/components/SettingsPanel'
 import { SettingsChoice, SettingsGroup, SettingsSwitch } from '@/components/SettingsRows'
 import { useSettings } from '@/components/useSettings'
-import { MapSources } from '@/components/WeatSources'
+import { MapSources, SoundSources } from '@/components/WeatSources'
 import { t } from '@/i18n'
 import { type Shadows, SHADOWS, type Sharpness, SHARPNESSES, USE_BY, type UseBy } from '@/shared/settings'
 import type { Play } from '@/weat/play'
@@ -40,6 +40,7 @@ export const weatSettings = ({ picture, pad, lessons }: { picture: PictureQualit
   },
   { key: 'lessons', name: t('weat.settings.lessons'), icon: PlayCircleIcon, content: lessons },
   { key: 'map', name: t('weat.settings.map'), icon: MapsIcon, content: <MapSources /> },
+  { key: 'sounds', name: t('weat.settings.sounds'), icon: CopyrightIcon, content: <SoundSources /> },
 ]
 
 function Display({ picture }: { picture: PictureQuality }) {
