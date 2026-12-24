@@ -10,11 +10,14 @@
 //   GET    /api/admin              { isAdmin, isSuper, superAdmin: { id, name } | null, admins: Admin[] } (to an admin;
 //                                  to anyone else { isAdmin: false, isSuper: false, superAdmin: null, admins: [] })
 //   GET    /api/admin/users?q=     to the super admin: { users: Found[] }, the accounts whose name holds q, or whose id or username is q
+//   GET    /api/admin/log?before=ID  { entries: LogEntry[] } (adminLog.ts), newest first; 403 to anyone but an admin
 //   POST   /api/admin/admins       { id }: to the super admin, that account made an admin: { ok }; 404 if there is none
 //   DELETE /api/admin/admins/:id   to the super admin, that one an admin no longer: { ok }
 //   (On a local server the last two are 409: the ranks there are the usernames.)
 
+import { accountTold, logIf, readLog } from './adminLog'
 import type { AuthEnv, User } from './auth'
+import { SYSTEM_ID } from './system'
 
 export type Admin = { id: string; name: string; addedAt: number }
 export type Found = { id: string; username: string; name: string; createdAt: number; isAdmin: boolean; isSuper: boolean }
@@ -45,10 +48,16 @@ export async function isAdmin(env: AdminEnv, user: User | null) {
   return !!(await env.DB.prepare('SELECT 1 FROM admins WHERE user_id = ?').bind(user.id).first())
 }
 
+/** An account as the log names it; null if there is none. */
+const toldOf = async (env: AdminEnv, id: string) => {
+  const user = await env.DB.prepare('SELECT name, username FROM users WHERE id = ?').bind(id).first<{ name: string; username: string }>()
+  return user && accountTold(user)
+}
+
 /** The admin screen's answer to `request`, or null if it is not its. */
 export async function handleAdmin(request: Request, env: AdminEnv, user: User): Promise<Response | null> {
   const url = new URL(request.url)
-  const path = url.pathname.match(/^\/api\/admin(?:\/(users|admins)(?:\/([\w-]+))?)?$/)
+  const path = url.pathname.match(/^\/api\/admin(?:\/(users|admins|log)(?:\/([\w-]+))?)?$/)
   if (!path) return null
   const [, part, id] = path
   if (!part && request.method === 'GET') {
@@ -64,6 +73,10 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
       .all<Admin>()
     return Response.json({ isAdmin: true, isSuper: isSuperAdmin(env, user), superAdmin, admins: results })
   }
+  if (part === 'log' && !id && request.method === 'GET') {
+    if (!(await isAdmin(env, user))) return Response.json({ error: 'admin' }, { status: 403 })
+    return Response.json({ entries: await readLog(env.DB, Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER) })
+  }
   if (!isSuperAdmin(env, user)) return Response.json({ error: 'super' }, { status: 403 })
   if (part === 'users' && !id && request.method === 'GET') {
     const q = (url.searchParams.get('q') ?? '').trim().slice(0, 64)
@@ -71,9 +84,9 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
     const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
     const { results } = await env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.created_at, EXISTS (SELECT 1 FROM admins a WHERE a.user_id = u.id) AS is_admin FROM users u
-       WHERE u.id = ?1 OR u.username = LOWER(?1) OR u.name LIKE ?2 ESCAPE '\\' ORDER BY u.created_at LIMIT ?3`,
+       WHERE u.id <> ?4 AND (u.id = ?1 OR u.username = LOWER(?1) OR u.name LIKE ?2 ESCAPE '\\') ORDER BY u.created_at LIMIT ?3`,
     )
-      .bind(q, like, FOUND_MAX)
+      .bind(q, like, FOUND_MAX, SYSTEM_ID)
       .all<{ id: string; username: string; name: string; created_at: number; is_admin: number }>()
     const sid = superId(env)
     const rank = (u: { id: string; username: string; is_admin: number }) =>
@@ -84,15 +97,21 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
   if (part === 'admins' && !id && request.method === 'POST') {
     const { id: who } = ((await request.json().catch(() => null)) ?? {}) as { id?: unknown }
     if (typeof who !== 'string') return Response.json({ error: 'id' }, { status: 400 })
-    // One statement: the account can't be deleted between the check and the insert.
-    const added = await env.DB.prepare('INSERT INTO admins (user_id, added_by, added_at) SELECT id, ?2, ?3 FROM users WHERE id = ?1 ON CONFLICT (user_id) DO NOTHING RETURNING user_id')
-      .bind(who, user.id, Date.now())
-      .first()
-    if (!added && !(await env.DB.prepare('SELECT 1 FROM admins WHERE user_id = ?').bind(who).first())) return new Response('Not found', { status: 404 })
+    const told = who === SYSTEM_ID ? null : await toldOf(env, who)
+    if (!told) return new Response('Not found', { status: 404 })
+    const at = Date.now()
+    // (The account can't be deleted between the check and the insert.)
+    await env.DB.batch([
+      logIf(env.DB, { by: user.id, task: 'adminAdded', detail: told, at }, 'SELECT 1 FROM users u WHERE id = ? AND NOT EXISTS (SELECT 1 FROM admins WHERE user_id = u.id)', who),
+      env.DB.prepare('INSERT INTO admins (user_id, added_by, added_at) SELECT id, ?2, ?3 FROM users WHERE id = ?1 ON CONFLICT (user_id) DO NOTHING').bind(who, user.id, at),
+    ])
     return Response.json({ ok: true })
   }
   if (part === 'admins' && id && request.method === 'DELETE') {
-    await env.DB.prepare('DELETE FROM admins WHERE user_id = ?').bind(id).run()
+    await env.DB.batch([
+      logIf(env.DB, { by: user.id, task: 'adminRemoved', detail: (await toldOf(env, id)) ?? id, at: Date.now() }, 'SELECT 1 FROM admins WHERE user_id = ?', id),
+      env.DB.prepare('DELETE FROM admins WHERE user_id = ?').bind(id),
+    ])
     return Response.json({ ok: true })
   }
   return new Response('Not found', { status: 404 })

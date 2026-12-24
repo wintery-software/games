@@ -14,7 +14,6 @@ const WOUND = ['#e5383b', '#b3202a', '#f26b6b']
 /** A zombie's blood is old; and what is in the ones that spit and burst. */
 const GORE = ['#6e1c1a', '#4f1a18', '#7a4a3a']
 const BILE = ['#a9cf4a', '#7f9f36', '#c9d95a']
-const STEEL_BITS = ['#4d545b', '#8b949b']
 const PANE = ['#a9c3cc', '#7f9aa3', '#dbe8ec']
 /** How long the sweep of a weapon is seen (s). */
 const SWEEP_S = 0.2
@@ -145,13 +144,6 @@ export class Effects {
     const l = this.lights.reduce((p, q) => (p.intensity < q.intensity ? p : q))
     l.position.set(...from)
     l.intensity = 26
-  }
-  /** A gun bursts in the hand, here: a flash, sparks, bits of steel and a puff of black smoke. */
-  burstOf(x: number, y: number, z: number) {
-    for (let i = 0; i < 7; i++) this.puff(true, x, y, z, 1.6, 0.14 + Math.random() * 0.12, 0.14 + Math.random() * 0.08)
-    this.sparks(x, y, z, 90)
-    for (let i = 0; i < 8; i++) this.chip(STEEL_BITS[i % 2], x, y, z, 3, y - 1)
-    for (let i = 0; i < 5; i++) this.fume(x, y, z, 0.9)
   }
   /** The blow someone falls by. */
   fall(x: number, y: number, z: number) {

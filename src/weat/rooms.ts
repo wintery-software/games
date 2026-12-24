@@ -35,8 +35,19 @@ const INWARD: Record<Side, [x: number, z: number]> = { north: [0, 1], east: [-1,
  * Something that stands in a room, over whole cells: from its north-west corner, `w` along x and `d` along z.
  * `faces`: the side of the room its front is toward. `isFlat`: walked over (a rug). `does`: what one near it may do with it: the
  * name of an act (roomActs.ts) and of its panel (components/WeatRoom.tsx); `name`: as the button and the panel call it.
+ * `isLow`: a shot, and a look, goes over it (sight.ts).
+ * `parts`: what it is made of, where it is several pieces used as one (`wholeOf`); it stands where they do, not between them.
  */
-export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: string; does?: string; isFlat?: boolean }
+export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: string; does?: string; isFlat?: boolean; isLow?: boolean; parts?: readonly Fixture[] }
+
+/** `joins`: the zones to the north or west of it, and to the south or east; `signs`: what is over it, on its face to each. */
+export type Swing = Area & { id: string; joins: readonly [RoomZoneId, RoomZoneId]; signs?: readonly [string, string] }
+export type RoomZoneId = 'shop' | 'lock' | 'range'
+/** `echoes`: hard walls all round, so that what is loud in it is louder, and rings on. */
+export type RoomZone = { id: RoomZoneId; at: Area; echoes?: boolean }
+
+/** Where someone who works in a room stands (m, from its corner), and the side of the room they face. */
+export type Post = { x: number; z: number; faces: Side; isAtCounter?: boolean }
 
 export type RoomPlan = {
   /** How it looks: a set of models (roomModel.ts). */
@@ -52,6 +63,12 @@ export type RoomPlan = {
   /** Thin ones, that share their cells with what stands against them: they stop no one by themselves, but nothing is reached through them. */
   thinWalls?: readonly Area[]
   fixtures: Fixture[]
+  /** Doors within it that swing open to whoever walks against them, and shut by themselves (swing.ts); each over the cells of its gap in a wall. */
+  swings?: readonly Swing[]
+  /** The parts such doors keep apart, each heard in the others as the doors between let it be (acoustics.ts). */
+  zones?: readonly RoomZone[]
+  /** Those who work there, armed (staff.ts): so many, from the least to the most; where each may stand, and what they face there; and in which of its zones they have no one hold a gun. */
+  staff?: { n: readonly [least: number, most: number]; posts: readonly Post[]; zone: RoomZoneId }
   /** No zombie comes into it or after who is in it, and no player strikes another there. */
   isSafe: boolean
   /** Each player has one of their own, alone in it. (Else whoever is in it is in the same one.) */
@@ -72,7 +89,7 @@ export type Place = {
   id: string
   /** The room: one of ROOMS (rooms/all.ts); none behind the doors of a place that is shut. */
   room: string | null
-  /** What it is called everywhere, on the map, at its door and in its panels: the real shop's own name, as on its sign. */
+  /** What it is called everywhere, on the map, on its sign, at its door and in its panels: a business by its name in brands.ts, a public place by its own. */
   name: string
   area?: string
   /** A name anyone knows, a chain's: it is on the player's map. (What is of use in the game always is: landmarks.ts.) */
@@ -103,9 +120,27 @@ function doorway({ w, d, door }: RoomPlan) {
   if (door.side === 'north' || door.side === 'south') return { x: door.at, z: door.side === 'north' ? -1 : d, w: door.w, d: 1 }
   return { x: door.side === 'west' ? -1 : w, z: door.at, w: 1, d: door.w }
 }
-type Area = { x: number; z: number; w: number; d: number }
+export type Area = { x: number; z: number; w: number; d: number }
+/** In which of a room's zones (x, z) is, in the world; null: the room has none. In a door between two it is in the one it is nearer to. */
+export function roomZoneAt(plan: RoomPlan, slot: number, at: { x: number; z: number }): RoomZoneId | null {
+  if (!plan.zones) return null
+  const o = originOf(slot)
+  return plan.zones.reduce((a, b) => (farFrom(b.at, at.x - o.x, at.z - o.z) < farFrom(a.at, at.x - o.x, at.z - o.z) ? b : a)).id
+}
 /** How far (x, z) is from an area of cells: 0 in it. */
 const farFrom = (a: Area, x: number, z: number) => Math.hypot(Math.max(a.x - x, 0, x - a.x - a.w), Math.max(a.z - z, 0, z - a.z - a.d))
+
+/** Several pieces that do the same, as one thing: outlined, named and used together, each drawn as it is. */
+export function wholeOf(id: string, name: string, parts: readonly Fixture[]): Fixture {
+  const [x, z] = [Math.min(...parts.map((p) => p.x)), Math.min(...parts.map((p) => p.z))]
+  const [w, d] = [Math.max(...parts.map((p) => p.x + p.w)) - x, Math.max(...parts.map((p) => p.z + p.d)) - z]
+  return { ...parts[0], id, name, x, z, w, d, parts }
+}
+/** The pieces a thing stands there as: itself, if it is one. */
+export const partsOf = (f: Fixture): readonly Fixture[] => f.parts ?? [f]
+const farFromThing = (f: Fixture, x: number, z: number) => Math.min(...partsOf(f).map((p) => farFrom(p, x, z)))
+/** Of its pieces, the one nearest to (x, z). */
+const nearestPart = (f: Fixture, x: number, z: number) => partsOf(f).reduce((a, b) => (farFrom(b, x, z) < farFrom(a, x, z) ? b : a))
 
 /** Where one stands, come in, and the way they face. */
 export function entryOf(plan: RoomPlan, slot: number): Point & { facing: number } {
@@ -123,7 +158,8 @@ export function isLeaving(plan: RoomPlan, slot: number, at: { x: number; z: numb
   return farFrom(doorway(plan), at.x - x, at.z - z) < USE_R + slack
 }
 /** Whether someone stands before a thing's face, not at its side. */
-const isBefore = (f: Fixture, x: number, z: number) => {
+const isBefore = (f: Fixture, x: number, z: number): boolean => {
+  if (f.parts) return isBefore(nearestPart(f, x, z), x, z)
   const isAcross = f.faces === 'north' || f.faces === 'south'
   if (isAcross ? x < f.x || x > f.x + f.w : z < f.z || z > f.z + f.d) return false
   return { north: z <= f.z, south: z >= f.z + f.d, west: x <= f.x, east: x >= f.x + f.w }[f.faces]
@@ -149,21 +185,31 @@ function isCrossed(a: Area, from: { x: number; z: number }, to: { x: number; z: 
 export function isInReach(plan: RoomPlan, slot: number, at: { x: number; z: number }, f: Fixture, slack = 0) {
   const o = originOf(slot)
   const from = { x: at.x - o.x, z: at.z - o.z }
-  if (farFrom(f, from.x, from.z) >= USE_R + slack) return false
-  const to = nearestOf(f, from.x, from.z)
-  return ![...plan.walls, ...(plan.thinWalls ?? [])].some((wall) => isCrossed(wall, from, to))
+  return partsOf(f).some((part) => {
+    if (farFrom(part, from.x, from.z) >= USE_R + slack) return false
+    const to = nearestOf(part, from.x, from.z)
+    return ![...plan.walls, ...(plan.thinWalls ?? [])].some((wall) => isCrossed(wall, from, to))
+  })
 }
 /** What opens a window (components/WeatRoom.tsx) and is used in it from a little farther off than it is opened: by so much (m). */
 const WINDOWED: readonly (string | undefined)[] = ['cupboard', 'fridge', 'dress', 'cook', 'forge', 'treat']
 const STAY_M = 1.7
+/** Whether (x, z) is in the part of the room a thing is in: all of a room that has no parts. */
+function isInItsPart(plan: RoomPlan, slot: number, at: { x: number; z: number }, f: Fixture, slack: number) {
+  if (!isAmongRooms(at.x, at.z) || slotAt(at.x, at.z) !== slot) return false
+  const o = originOf(slot)
+  const its = roomZoneAt(plan, slot, { x: o.x + f.x + f.w / 2, z: o.z + f.z + f.d / 2 })
+  return roomZoneAt(plan, slot, at) === its || !!plan.zones?.some((zone) => zone.id === its && farFrom(zone.at, at.x - o.x, at.z - o.z) < slack)
+}
 /** Whether a thing in a room is still used by who stands there, its window open: what a shop sells, all over the shop; else near it, and through no wall. The page shuts the window by it, and the server hears by it what is asked there. */
 export const isInUse = (plan: RoomPlan, slot: number, at: { x: number; z: number }, f: Fixture, slack = 0) =>
-  f.does === 'shop' ? isAmongRooms(at.x, at.z) && slotAt(at.x, at.z) === slot : isInReach(plan, slot, at, f, slack + (WINDOWED.includes(f.does) ? STAY_M : 0))
+  f.does === 'shop' ? isInItsPart(plan, slot, at, f, slack) : isInReach(plan, slot, at, f, slack + (WINDOWED.includes(f.does) ? STAY_M : 0))
 /** The way to face from (x, z) to look at a thing: at what of it is nearest. */
 export function facingTo(f: Fixture, slot: number, at: { x: number; z: number }) {
   const o = originOf(slot)
   const [x, z] = [at.x - o.x, at.z - o.z]
-  const to = farFrom(f, x, z) ? nearestOf(f, x, z) : { x: f.x + f.w / 2, z: f.z + f.d / 2 }
+  const part = nearestPart(f, x, z)
+  const to = farFrom(part, x, z) ? nearestOf(part, x, z) : { x: part.x + part.w / 2, z: part.z + part.d / 2 }
   return Math.atan2(to.x - x, to.z - z)
 }
 /** How far who faces `facing` is turned from an area, 0 to 1 (a quarter turn, or more): from what of it is nearest and from what is most before them, half each. */
@@ -182,14 +228,15 @@ export function fixtureNear(plan: RoomPlan, slot: number, at: { x: number; z: nu
   let [best, least]: [Fixture | null, number] = [null, Infinity]
   for (const f of plan.fixtures) {
     if (!f.does || !isInReach(plan, slot, at, f)) continue
-    const rank = farFrom(f, x, z) - (isBefore(f, x, z) ? BEFORE : 0) + (at.facing === undefined ? 0 : UNFACED * turnedFrom(f, x, z, at.facing))
+    const { facing } = at
+    const rank = farFromThing(f, x, z) - (isBefore(f, x, z) ? BEFORE : 0) + (facing === undefined ? 0 : UNFACED * Math.min(...partsOf(f).filter((p) => farFrom(p, x, z) < USE_R).map((p) => turnedFrom(p, x, z, facing))))
     if (rank < least) [best, least] = [f, rank]
   }
   return best
 }
 
 /** Whether one may stand on a cell of a room: from its corner. */
-export const isFreeIn = (plan: RoomPlan, x: number, z: number) => x >= 0 && z >= 0 && x < plan.w && z < plan.d && !plan.walls.some((a) => isOver(a, x, z)) && !plan.fixtures.some((f) => !f.isFlat && isOver(f, x, z))
+export const isFreeIn = (plan: RoomPlan, x: number, z: number) => x >= 0 && z >= 0 && x < plan.w && z < plan.d && !plan.walls.some((a) => isOver(a, x, z)) && !plan.fixtures.some((f) => !f.isFlat && partsOf(f).some((p) => isOver(p, x, z)))
 const isOver = (a: Area, x: number, z: number) => x >= a.x && x < a.x + a.w && z >= a.z && z < a.z + a.d
 /** The free cells at least so far from the door. */
 export function cellsFarIn(plan: RoomPlan, far: number): [x: number, z: number][] {
@@ -208,22 +255,30 @@ const WAY_STEP = 0.2
  */
 export function wayToThing(plan: RoomPlan, slot: number, at: { x: number; z: number }, f: Fixture): { x: number; z: number }[] | null {
   const o = originOf(slot)
+  return wayIn(plan, slot, at, (c) => (!isInReach(plan, slot, c, f) ? null : isBefore(f, c.x - o.x, c.z - o.z) ? 'there' : 'nearly'))
+}
+/** The way in a room to a point of it, in the world. */
+export const wayToPoint = (plan: RoomPlan, slot: number, at: { x: number; z: number }, to: { x: number; z: number }) => {
+  const way = wayIn(plan, slot, at, (c) => (Math.abs(c.x - to.x) <= 0.5 && Math.abs(c.z - to.z) <= 0.5 ? 'there' : null))
+  return way && [...way.slice(0, -1), { x: to.x, z: to.z }]
+}
+/** The way to the nearest cell that is there, or, with none, the first that nearly is: told of each by its middle. */
+function wayIn(plan: RoomPlan, slot: number, at: { x: number; z: number }, isThere: (cell: { x: number; z: number }) => 'there' | 'nearly' | null): { x: number; z: number }[] | null {
+  const o = originOf(slot)
   const middle = (c: readonly number[]) => ({ x: o.x + c[0] + 0.5, z: o.z + c[1] + 0.5 })
   const clamp = (v: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(v)))
   const from = [clamp(at.x - o.x, plan.w), clamp(at.z - o.z, plan.d)]
   const cells: number[][] = [from]
   const cameFrom = new Map<string, number[] | null>([[from.join(), null]])
-  const isThere = (c: number[]) => isInReach(plan, slot, middle(c), f)
   let end: number[] | null = null
   let beside: number[] | null = null
   for (const c of cells) {
-    if (isFreeIn(plan, c[0], c[1]) && isThere(c)) {
-      if (isBefore(f, c[0] + 0.5, c[1] + 0.5)) {
-        end = c
-        break
-      }
-      beside ??= c
+    const is = isFreeIn(plan, c[0], c[1]) ? isThere(middle(c)) : null
+    if (is === 'there') {
+      end = c
+      break
     }
+    if (is) beside ??= c
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const n = [c[0] + dx, c[1] + dz]
       if (cameFrom.has(n.join()) || !isFreeIn(plan, n[0], n[1])) continue

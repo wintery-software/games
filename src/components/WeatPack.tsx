@@ -16,7 +16,8 @@ import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { GearName, QualityMark } from '@/components/WeatGearName'
 import { QUALITY_TEXT } from '@/components/weatQuality'
-import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, swingCost, takesOf, type Weapon } from '@/weat/gear'
+import { partsGive } from '@/weat/forge'
+import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, stackKg, swingCost, takesOf, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf, type Told } from '@/weat/gains'
 import type { StatId } from '@/weat/weaponAffixes'
 import type { Gun } from '@/weat/guns'
@@ -26,7 +27,7 @@ import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
 import { loadMost, loadOf, overload } from '@/weat/stats'
-import { BAR, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL, WORDS } from '@/weat/style'
+import { BAR, BETTER, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL, WORDS, WORSE } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -320,7 +321,7 @@ const BESIDE: readonly (readonly WearPlace[])[] = [
 ]
 /** What is worn: the player's own figure in it, each place beside its part of the body; an empty one says which it is. `drag`: what is dragged from one, or over it. Without `onPick` they only tell of themselves. */
 export function WornSlots({ play, of, worn, on, pictureOf, onPick, drag }: { play: Play; /** Whose; none: the player's own. */ of?: string; worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: Drag }) {
-  const figure = useMemo(() => play.figureIn(worn, of), [play, of, WEAR_PLACES.map((place) => worn[place]).join()])
+  const figure = useMemo(() => play.figureIn(worn, of), [play, of, play.genderOf(of), WEAR_PLACES.map((place) => worn[place]).join()])
   const [left, right] = BESIDE.map((places, side) => (
     <div key={side} className="flex w-12 flex-col justify-between gap-2">
       {places.map((place) => {
@@ -535,7 +536,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
                 )}
               </div>
             </div>
-            {stack ? <Facts stack={stack} /> : <FactGrid facts={[['重量', `${+many.reduce((kg, i) => kg + gearIn(own.pack[i]!).kg * own.pack[i]!.n, 0).toFixed(3)} kg`]]} />}
+            {stack ? <Facts stack={stack} /> : <FactGrid facts={[['重量', `${+many.reduce((kg, i) => kg + stackKg(own.pack[i]!), 0).toFixed(3)} kg`]]} />}
           </>
         )}
       </div>
@@ -594,22 +595,20 @@ export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape
   )
 }
 
-/** What is no good of all an affix does. */
-const WORSE = 'text-destructive'
 /** How much affixes add, or take off, after what they do it to. */
-const Gain = ({ gain, isWorse }: Pick<Told, 'gain' | 'isWorse'>) => gain && <> <span className={cn('whitespace-nowrap', isWorse && WORSE)}>({gain})</span></>
+const Gain = ({ gain, isWorse }: Pick<Told, 'gain' | 'isWorse'>) => gain && <> <span className={cn('whitespace-nowrap', isWorse ? WORSE : BETTER)}>({gain})</span></>
 /** A number, with what is told of it: its sign, its bounds, its unit. */
 const NUMBER = /([+−]?\d[\d.~]*(?:%|°|\u00a0(?:秒|kg|分钟))?)/
 
 type OfAffix = { id: AffixId; by?: number; stack?: Stack }
 /** An affix's name, in the colour of how good it is (`by`: none told, in none). */
 export const AffixName = ({ id, by }: Omit<OfAffix, 'stack'>) => <span className={cn('font-medium whitespace-nowrap', by !== undefined && QUALITY_TEXT[affixQuality({ id, by })])}>{affixName(id)}</span>
-/** All one does, one thing after another, the numbers alone in full colour (the user's choice, 2026-12-23), or in red where it is for the worse; and, of a thing that has it (`stack`), how much each comes to. */
+/** All one does, one thing after another, the numbers alone in a colour, green, or red where it is for the worse (the user's choice, 2026-12-23); and, of a thing that has it (`stack`), how much each comes to. */
 export const AffixDoes = ({ id, by, stack, className = 'flex-wrap gap-x-3' }: OfAffix & { className?: string }) => (
   <span className={cn('flex tabular-nums', className)}>
     {toldOf(id, by, stack).map(({ text, gain, isWorse }) => (
       <span key={text} className="break-keep">
-        {text.split(NUMBER).map((part, i) => part && <span key={i} className={cn(i % 2 ? 'whitespace-nowrap' : 'text-muted-foreground', i % 2 && isWorse && WORSE)}>{part}</span>)}
+        {text.split(NUMBER).map((part, i) => part && <span key={i} className={cn(i % 2 ? ['whitespace-nowrap', isWorse ? WORSE : BETTER] : 'text-muted-foreground')}>{part}</span>)}
         <Gain gain={gain} isWorse={isWorse} />
       </span>
     ))}
@@ -696,13 +695,14 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
     ]
   }
   if (gear.is === 'clothing') return [...clothingFacts(gear), weight]
-  if (gear.is === 'ammo' || gear.is === 'material') return [weight]
+  if (gear.is === 'material') return [['强化成功率', `+${percentText(partsGive(stack.q ?? 0))}`], weight]
+  if (gear.is === 'ammo') return [weight]
   if (gear.is === 'gun') {
     const bare = gearIn(plain) as Gun
     return [
       ['伤害', and(bare.pellets > 1 ? `${bare.damage} × ${bare.pellets}` : `${bare.damage}`, 'damage')],
       ['射程', and(`${bare.range} m`, 'range')],
-      ['射击速度', and(rateText(bare.everyS), 'rate')],
+      ['射速', and(rateText(bare.everyS), 'rate')],
       ['弹药', gearOf(gear.ammo).name],
       ['装弹量', leftText(stack.loaded, gear.holds)],
       ['装填时间', and(`${bare.reloadS} 秒`, 'reload')],
@@ -710,9 +710,9 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       ['声响范围', and(`${bare.heard} m`, 'heard')],
       ['耐久度', leftText(stack.left, gear.hits)],
       ['重量', and(`${bare.kg} kg`, 'kg')],
+      ...(stack.loaded ? [['含弹重量', `${+stackKg(stack).toFixed(2)} kg`] as const] : []),
       ['击退', and(`${bare.push} m`, 'push')],
       ['穿透', and(`${bare.through} 个`, 'through')],
-      ...(gear.bursts ? [['炸膛几率', `${+(gear.bursts * 100).toFixed(1)}%`] as const] : []),
     ]
   }
   const fresh = freshness(stack, now, isInFridge)

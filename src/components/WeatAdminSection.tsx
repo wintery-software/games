@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
+import { askToSignIn, signOut } from '@/components/account'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 
@@ -9,6 +10,24 @@ import { FieldError } from '@/components/ui/field'
 type What = 'tips' | 'guns'
 /** The value as the server has it; null while it was never edited. */
 export type Kept<T> = { value: T | null; version: number }
+
+/** What is there in place of a section that did not come, and of one this account may not edit. */
+export const NotLoaded = ({ onAgain }: { onAgain: () => void }) => (
+  <div className="flex flex-col items-start gap-3 py-3">
+    <p className="text-muted-foreground">加载失败</p>
+    <Button variant="outline" onClick={onAgain}>
+      重试
+    </Button>
+  </div>
+)
+export const NotAdmin = () => (
+  <div className="flex flex-col items-start gap-3 py-3">
+    <p className="text-muted-foreground">此账号不是管理员</p>
+    <Button variant="outline" onClick={() => void signOut().then(() => askToSignIn('/weat/admin/', () => {}))}>
+      更换账号
+    </Button>
+  </div>
+)
 
 /** A section, once what it edits has come. `children`: made anew each time that is loaded (`onStale`: again). */
 export function Section<T>({ what, children }: { what: What; children: (kept: Kept<T>, onStale: () => void) => ReactNode }) {
@@ -23,16 +42,8 @@ export function Section<T>({ what, children }: { what: What; children: (kept: Ke
   }, [what])
   useEffect(() => void load(), [load])
   if (!kept) return null
-  if (kept === 'failed')
-    return (
-      <div className="flex flex-col items-start gap-3 py-3">
-        <p className="text-muted-foreground">加载失败</p>
-        <Button variant="outline" onClick={() => void load()}>
-          重试
-        </Button>
-      </div>
-    )
-  if (!kept.canEdit) return <p className="py-3 text-muted-foreground">此账号不是管理员</p>
+  if (kept === 'failed') return <NotLoaded onAgain={() => void load()} />
+  if (!kept.canEdit) return <NotAdmin />
   return <div key={loads}>{children(kept, () => void load())}</div>
 }
 

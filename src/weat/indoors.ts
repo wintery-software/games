@@ -10,6 +10,7 @@ import type { FromWorld, Inside, News } from './net'
 import { comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { isInArea } from './places'
 import { ROOM_ACTS } from './roomActs'
+import type { Paper, PaperInfo } from './range'
 import { cellsFarIn, entryOf, FLOOR_Y, isInUse, isLeaving, originOf, roomChunk, slotAt, type Fixture, type Place, type RoomAt, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import type { Rest } from './spots'
@@ -52,6 +53,7 @@ type Host = {
   time: () => number
   now: () => number
   rnd: () => number
+  luck: () => number
   /** Put somewhere at once, and told of it. */
   tell: (news: News) => void
   place: (p: Here, at: { x: number; y: number; z: number; facing: number }, inside: InRoom | null) => void
@@ -66,6 +68,13 @@ type Host = {
   rest: (p: Here, fixture: string, how: Rest) => void
   /** What is kept of a room has changed. */
   keep: (place: string) => void
+  /** Why nothing is sold to them now, if nothing is (staff.ts). */
+  refuses: (p: Here) => string | null
+  /** The papers of a room's range, and the one before them there made otherwise (range.ts). */
+  papersIn: (slot: number) => PaperInfo[]
+  paper: (p: Here, to: Partial<Paper>) => void
+  /** No one is in a room any more. */
+  left: (slot: number) => void
 }
 
 export class Indoors {
@@ -96,7 +105,11 @@ export class Indoors {
 
   planFor = (p: Here): RoomPlan | null => (p.inside && !p.isDown ? planOf(p.inside.place) : null)
   /** For the page. */
-  infoOf = ({ inside: r }: Here): Inside['room'] => r && { place: r.place, slot: r.slot, out: { x: r.out.x, z: r.out.z } }
+  infoOf = ({ inside: r }: Here): Inside['room'] => {
+    if (!r) return null
+    const papers = this.host.papersIn(r.slot)
+    return { place: r.place, slot: r.slot, out: { x: r.out.x, z: r.out.z }, ...(papers.length && { papers }) }
+  }
   keptOf(p: Here): KeptIn | undefined {
     if (!p.inside || p.isDown) return undefined
     const { x, z } = originOf(p.inside.slot)
@@ -224,6 +237,7 @@ export class Indoors {
   /** They are in it no more, however they went. */
   gone(p: Here, { place, slot }: RoomAt) {
     if (this.othersIn(slot, p)) return
+    this.host.left(slot)
     this.slots.delete(slot)
     const { x, z } = originOf(slot)
     const zombies = this.host.horde().clearIf((q) => isAmongRooms(q.x, q.z) && slotAt(q.x, q.z) === slot)
@@ -267,12 +281,15 @@ export class Indoors {
     if (!at) return
     const { fixture, place } = at
     const { host } = this
+    const refused = fixture.does === 'shop' && host.refuses(p)
+    if (refused) return host.no(p, refused)
     const state = this.states.get(place.id) ?? {}
     this.states.set(place.id, state)
     if (fixture.does) ROOM_ACTS[fixture.does]?.(p, ask && typeof ask === 'object' ? (ask as Record<string, unknown>) : {}, {
       time: host.time(),
       now: host.now(),
       rnd: host.rnd,
+      luck: host.luck(),
       place,
       fixture,
       packNew: () => host.packNew(p),
@@ -284,6 +301,7 @@ export class Indoors {
       rest: (how) => host.rest(p, fixture.id, how),
       no: (text) => host.no(p, text),
       show: (what) => host.say(p, { t: 'shows', fixture: fixture.id, what }),
+      paper: (to) => host.paper(p, to),
       state,
       stateNew: () => host.keep(place.id),
     })

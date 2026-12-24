@@ -4,11 +4,13 @@ import { Location01Icon, SkullIcon } from '@hugeicons/core-free-icons'
 import { colourOf } from '@/components/colours'
 import { partsOf } from '@/components/mapIcons'
 import { drawBadge, drawPlayer, drawZombies, drawZones } from '@/components/mapMarks'
+import type { TurnCompass } from '@/components/WeatCompass'
 import { drawRoom } from '@/components/weatRoomMap'
+import { SmallMap, SQUARE_PX } from '@/components/weatSmallMap'
 import { isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
 import { type Landmark, landmarksOf } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
-import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, type Over, SMALL_BADGE_PX } from '@/weat/mapNames'
+import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, type Over } from '@/weat/mapNames'
 import type { Play, RoomNow } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { DRAG_RAD } from '@/weat/turning'
@@ -18,7 +20,7 @@ import { isHard } from '@/weat/zones'
 // (WeatMap.tsx) and the dev panel's (WeatDev.tsx) are drawn, dragged and zoomed by this.
 
 /** The middle of what is shown, how large (CSS pixels to a metre), and how far it is turned (rad, the way a clock goes). */
-export type View = { x: number; z: number; scale: number; turn: number; /** The room the player is in, to be drawn instead of the land: how much of it is seen is its own matter (weat/roomMap.ts). */ room?: RoomNow | null }
+export type View = { x: number; z: number; scale: number; turn: number; /** The room the player is in, to be drawn instead of the land: how much of it is seen is its own matter (weat/roomMap.ts). */ room?: RoomNow | null; /** Drawn as the whole map is, though nothing is written on it. */ isWhole?: boolean }
 
 const SCALE_MAX = 6
 /** A finger, or the mouse, is dragging once it has gone so far (px); until then it is a tap. */
@@ -37,6 +39,8 @@ const OVER_STEP_PX = 4
 /** So near the middle of a place's icon (px), it is pressed. */
 const BADGE_R_PX = 20
 const MARK_R_PX = 4
+/** Half a place's plate on the small map, and half the player's home there (px). */
+const PLATE_R_PX = 11
 /** The zombies within so far of the player are shown (m). */
 const ZOMBIES_R = 100
 /** Where the player last fell: a white skull so large (drawn on a square of 24). */
@@ -89,11 +93,13 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs},${play.level},${JSON.stringify(play.rises)}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
-      const dpr = devicePixelRatio
+      const isSmall = !names && !view.isWhole
+      const dpr = isSmall ? 1 / SQUARE_PX : devicePixelRatio
       if (el.width !== Math.round(w * dpr)) el.width = Math.round(w * dpr)
       if (el.height !== Math.round(h * dpr)) el.height = Math.round(h * dpr)
-      if (room) return drawRoom(g, room, view.turn, w, dpr, arrowPx)
+      if (room) return drawRoom(g, room, view.turn, w)
       if (play.flat !== flat) [landmarks, flat, laid] = [landmarksOf(play.flat), play.flat, '']
+      if (isSmall) return drawSmall(g, play, view, me, w, landmarks, zombies)
       if (names) {
         // What lies over the names, to a few pixels: they are laid out anew only once it has gone so far.
         const over = (p: Place, r: number, up = 0): Over => {
@@ -112,35 +118,69 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
   }, [play, canvas, names, arrowPx])
 }
 
-function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, names: MapNames | null, landmarks: readonly Landmark[], arrowPx: number, marks: Mark[], zombies: Place[]) {
-  g.setTransform(dpr, 0, 0, dpr, 0, 0)
-  g.clearRect(0, 0, w, h)
-  g.translate(w / 2, h / 2)
+/** The land, and the way they are led along, on a canvas whose middle is its zero. */
+function drawLand(g: CanvasRenderingContext2D, play: Play, view: View, isSmooth: boolean) {
   g.save()
   g.rotate(view.turn)
   g.scale(view.scale, view.scale)
-  // (Its cells are seen once they are large enough to be.)
-  g.imageSmoothingEnabled = view.scale * dpr < 3
+  g.imageSmoothingEnabled = isSmooth
   g.imageSmoothingQuality = 'high'
   for (const { x, z, canvas, picture } of play.mapSheets) {
     if (picture) g.drawImage(picture, x - view.x, z - view.z, PART_SIZE, PART_SIZE)
     if (canvas.width) g.drawImage(canvas, x - view.x, z - view.z)
   }
   g.restore()
+}
+
+/** The way they are led along. */
+function drawRoute(g: CanvasRenderingContext2D, play: Play, at: (x: number, z: number) => [number, number]) {
+  const { route } = play
+  if (!route) return
+  g.beginPath()
+  for (const p of route) g.lineTo(...at(p.x, p.z))
+  g.lineJoin = g.lineCap = 'round'
+  g.lineWidth = ROUTE_PX + ROUTE_RIM_PX * 2
+  g.strokeStyle = colourOf('map-route-edge')
+  g.stroke()
+  g.lineWidth = ROUTE_PX
+  g.strokeStyle = colourOf('highlight')
+  g.stroke()
+}
+
+/** The small map: round, in squares (weatSmallMap.ts), with nothing written on it. */
+function drawSmall(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, size: number, landmarks: readonly Landmark[], zombies: Place[]) {
+  const map = new SmallMap(g, size)
+  const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, view.turn)
+  map.begin()
+  drawLand(g, play, view, true)
+  map.dim()
+  drawRoute(g, play, at)
+  // Those near by, the first in rank where two would lie over each other; the player's home always, if only the way it lies.
+  const there: (readonly [number, number])[] = []
+  for (const { id, kind, x, z } of landmarks) {
+    const isOwn = id === play.flat
+    const is = at(x, z)
+    if (!isOwn && Math.hypot(...is) > size / 2) continue
+    const [px, py] = isOwn ? map.inSight(is, PLATE_R_PX) : is
+    if (there.some(([a, b]) => Math.hypot(px - a, py - b) < 2 * PLATE_R_PX)) continue
+    there.push([px, py])
+    map.sign(kind, [px, py])
+  }
+  map.zombies(zombies.map(({ x, z }) => at(x, z)))
+  if (play.fellAt) map.skull(at(play.fellAt.x, play.fellAt.z))
+  if (play.mark) map.pin(at(play.mark.x, play.mark.z))
+  map.end(at(me.x, me.z), headingOnMap(me.facing, view.turn))
+}
+
+function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, names: MapNames | null, landmarks: readonly Landmark[], arrowPx: number, marks: Mark[], zombies: Place[]) {
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  g.clearRect(0, 0, w, h)
+  g.translate(w / 2, h / 2)
+  // (Its cells are seen once they are large enough to be.)
+  drawLand(g, play, view, view.scale * dpr < 3)
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, view.turn)
 
-  const route = play.route
-  if (route) {
-    g.beginPath()
-    for (const p of route) g.lineTo(...at(p.x, p.z))
-    g.lineJoin = g.lineCap = 'round'
-    g.lineWidth = ROUTE_PX + ROUTE_RIM_PX * 2
-    g.strokeStyle = colourOf('map-route-edge')
-    g.stroke()
-    g.lineWidth = ROUTE_PX
-    g.strokeStyle = colourOf('highlight')
-    g.stroke()
-  }
+  drawRoute(g, play, at)
 
   if (names) {
     drawZones(g, at)
@@ -178,18 +218,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
       drawBadge(g, of.kind, [x + ox, y + oy], BADGE_PX)
       text?.lines.forEach((line, i) => write(line, text.x + ox, text.y + oy + (i - (text.lines.length - 1) / 2) * LINE_PX))
     }
-  } else {
-    // Those near by, the first in rank where two would lie over each other; the player's home always, if only the way it lies.
-    const there: [number, number][] = []
-    for (const { id, kind, x, z } of landmarks) {
-      const [px, py] = at(x, z)
-      const rim = w / 2 - SMALL_BADGE_PX / 2 - 2
-      const over = Math.max(1, Math.hypot(px, py) / rim)
-      if ((over > 1 && id !== play.flat) || there.some(([a, b]) => Math.hypot(px - a, py - b) < SMALL_BADGE_PX + 2)) continue
-      there.push([px / over, py / over])
-      drawBadge(g, kind, [px / over, py / over], SMALL_BADGE_PX)
-    }
-  }
+  } else for (const { kind, x, z, rank } of landmarks) if (!rank) drawBadge(g, kind, at(x, z), BADGE_PX)
 
   g.lineWidth = 2
   g.strokeStyle = colourOf('foreground')
@@ -203,11 +232,10 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
 
   drawZombies(g, zombies.map(({ x, z }) => at(x, z)))
 
-  /** An icon of the kit (on a square of 24), filled and outlined; on the small map, which is round, off it, at the rim, the way it lies. */
+  /** An icon of the kit (on a square of 24), filled and outlined. */
   const sign = (px: number, py: number, size: number, shape: string, color: string, inside: () => void) => {
-    const over = names ? 1 : Math.max(1, Math.hypot(px, py) / (w / 2 - size / 2 - 2))
     g.save()
-    g.translate(px / over, py / over)
+    g.translate(px, py)
     g.scale(size / 24, size / 24)
     g.translate(-12, -12)
     g.lineJoin = g.lineCap = 'round'
@@ -257,7 +285,7 @@ export function useMapSheet(
   /** How far it is to be turned; and, by a key held, which way it goes on turning. */
   const turn = useRef(NORTH_UP)
   const spin = useRef(0)
-  const needle = useRef<HTMLSpanElement>(null)
+  const needle = useRef<TurnCompass>(null)
   const pointers = useMemo(() => new Map<number, { x: number; y: number }>(), [])
   /** Where the first finger came down, for as long as it may be a tap. */
   const tap = useRef<{ x: number; y: number } | null>(null)
@@ -287,7 +315,7 @@ export function useMapSheet(
       turn.current += spin.current * TURN_V * dt
       const left = turn.current - v.turn
       v.turn = Math.abs(left) < 1e-3 ? turn.current : v.turn + left * (1 - Math.exp(-dt * GLIDE_K))
-      if (needle.current) needle.current.style.rotate = `${northOnMap(v.turn).toFixed(3)}rad`
+      needle.current?.(northOnMap(v.turn))
       if (goal.current) {
         const to = goal.current === 'player' ? me : goal.current
         const k = 1 - Math.exp(-dt * GLIDE_K)

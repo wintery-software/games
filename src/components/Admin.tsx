@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { askToSignIn, useAccount } from '@/components/account'
+import AdminLog from '@/components/AdminLog'
 import { go } from '@/components/nav'
 import Reports, { when } from '@/components/Reports'
 import { Badge } from '@/components/ui/badge'
@@ -11,14 +12,14 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 // The admin screen (/admin/; worker/admin.ts), for the site's admins: the players' reports of problems (Reports.tsx),
-// the admins, and on a dev server its tools. The super admin (SUPER_ADMIN_ID) names and removes the admins, found by
+// the admins, what they and the site itself have done (AdminLog.tsx), and on a dev server its tools. The super admin (SUPER_ADMIN_ID) names and removes the admins, found by
 // their account's name or id; an admin sees who they are. Any other account is shown its id.
 
 type Admin = { id: string; name: string; addedAt: number }
 type Found = { id: string; username: string; name: string; createdAt: number; isAdmin: boolean; isSuper: boolean }
 /** `isDev`: on a local server, where the ranks are the dev sign-in's usernames (worker/admin.ts), not named here. */
 type Me = { isAdmin: boolean; isSuper: boolean; isDev?: boolean; superAdmin: { id: string; name: string } | null; admins: Admin[] }
-type Part = 'reports' | 'admins' | 'tools'
+type Part = 'reports' | 'admins' | 'log' | 'tools'
 
 
 const json = (method: string, body?: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -128,7 +129,7 @@ function Tools() {
         卡牌管理器
       </Button>
       <Button variant="outline" onClick={() => go('/weat/admin/')}>
-        Weat 后台
+        Weat 管理员后台
       </Button>
     </div>
   )
@@ -180,11 +181,13 @@ export default function AdminScreen() {
               <TabsList>
                 <TabsTrigger value="reports">问题反馈</TabsTrigger>
                 <TabsTrigger value="admins">管理员</TabsTrigger>
+                <TabsTrigger value="log">操作记录</TabsTrigger>
                 {DEV_PANEL_ENABLED && <TabsTrigger value="tools">工具</TabsTrigger>}
               </TabsList>
             </Tabs>
             {part === 'reports' && <Reports />}
             {part === 'admins' && <Admins me={user.id} it={it} onChange={load} />}
+            {part === 'log' && <AdminLog />}
             {part === 'tools' && <Tools />}
           </>
         )}

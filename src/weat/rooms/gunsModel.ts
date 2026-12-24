@@ -8,7 +8,7 @@ import type { RoomLook } from '../roomModel'
 import { write } from '../signs'
 import { laidIn } from './floors'
 import { BLACK, box, CLOTH, light, line, looksOf, type Make, PAPER, pistol, rifle, row, STEEL, STEEL_DARK, stock, WOOD, WOOD_DARK } from './shopParts'
-import { RANGE_D } from './shops'
+import { FARS_M, LANE_W, LANES, RANGE_D, WIRE_X } from '../range'
 
 const PINE = '#c08a4a'
 const BOARD = '#7d5330'
@@ -196,21 +196,12 @@ const signIn = (b: Builder, x: number, z: number) => b.in(x, 2.05, z, 0, () => {
   for (const s of [-1, 1]) box(b, 0.012, 0.35, 0.012, STEEL, s * 0.62, 0.86, 0)
   for (const [text, high, y] of [['GUN DEPARTMENT', 0.095, 0.7], ['PLEASE SIGN IN', 0.095, 0.53], ['HERE', 0.3, 0.12]] as const) write(b, '#25301c', { text, high, thick: high > 0.2 ? 0.22 : 0.17 }, 0, y, 0.015)
 })
-/** A sheet with a figure on it, on its wire, holes about its middle. */
-const paper = (b: Builder, x: number, z: number) => {
-  for (const s of [-1, 1]) box(b, 0.03, 0.55, 0.03, STEEL_DARK, x + s * 0.2, 1.95, z)
-  b.box(0.58, 1, 0.02, b.pick([PAPER, '#e4d6b4']), x, 0.95, z, b.span(-0.08, 0.08), 0)
-  box(b, 0.34, 0.5, 0.012, BLACK, x, 1.05, z + 0.012)
-  b.part('tube', BLACK, x, 1.68, z + 0.012, 0.09, 0.012, 0.09, Math.PI / 2)
-  for (let i = 0; i < 6; i++) box(b, 0.03, 0.03, 0.01, PAPER, x + b.span(-0.13, 0.13), b.span(1.15, 1.5), z + 0.022)
-}
-
 export const GUNS_LOOK: RoomLook = {
   floor: '#97938a',
   wall: '#ddd9cf',
   trim: '#3b4046',
   cap: '#c9c4b7',
-  laid: laidIn([{ at: [0, 28, 30, 38], c: '#2d3a50' }, { at: [0, 0, 30, RANGE_D], c: '#8e877a', by: 0.05 }], { c: '#a6a49d', by: 0.03 }),
+  laid: laidIn([{ at: [24, 27, 30, 32], c: '#3b4046' }, { at: [0, 28, 30, 40], c: '#2d3a50' }, { at: [0, 0, 30, RANGE_D], c: '#8e877a', by: 0.05 }], { c: '#a6a49d', by: 0.03 }),
   fixture: looksOf(GUNS),
   hung: [
     // Tan boards along the lanes, and what the shots go into.
@@ -223,22 +214,18 @@ export const GUNS_LOOK: RoomLook = {
   ],
   more: (b) => {
     signIn(b, 8.6, 30.1)
-    // Yellow across the floor at each five yards, spent brass thick near the booths and thinner on.
-    for (const z of [4.5, 9.1, 13.7, 18.2, 22.2]) line(b, YELLOW, 0, z, 30, 0.09)
+    // Yellow across the floor at each distance a paper is sent to, spent brass thick near the booths and thinner on.
+    for (const far of FARS_M) line(b, YELLOW, 0, RANGE_D - far, 30, 0.09)
     line(b, '#b5303a', 0, 24.9, 30, 0.1)
     for (let i = 0; i < 260; i++) b.box(0.05, 0.016, 0.016, b.pick(['#d2a640', '#b98f35', '#a8a29a']), b.span(0.2, 29.8), 0, RANGE_D - 0.1 - b.rnd() ** 2 * 9, b.span(0, 3), 0.05)
     for (let i = 0; i < 40; i++) b.box(0.05, 0.016, 0.016, '#d2a640', b.span(0.2, 29.8), 0, b.span(24.1, 25.6), b.span(0, 3), 0.05)
     for (let i = 0; i < 60; i++) b.part('clump', b.pick(['#242526', '#2f3031', '#1c1d1e']), b.span(0, 30), 0.02, b.span(0.4, 1.4), 0.3, 0.12, 0.25)
-    // The wires each paper runs on.
-    for (let i = 0; i < 20; i++) {
-      const x = i * 1.5 + 0.8
-      box(b, 0.035, 0.035, RANGE_D - 1.5, STEEL_DARK, x, 2.5, RANGE_D / 2 + 0.5)
-      if (b.rnd() < 0.7) paper(b, x, b.pick([4.5, 9, 13.5, 18, 21]) + b.span(-0.8, 0.8))
-    }
+    // The wires each paper runs on (paperModel.ts).
+    for (let i = 0; i < LANES; i++) box(b, 0.035, 0.035, RANGE_D - 1.5, STEEL_DARK, i * LANE_W + WIRE_X, 2.5, RANGE_D / 2 + 0.5)
   },
   lamps: [
     [9.5, 2.8, 31.2],
-    [21, 2.8, 32.5],
+    [21, 2.8, 33.5],
     [7.5, 2.8, 25],
     [22.5, 2.8, 25],
     [8, 2.8, 15],

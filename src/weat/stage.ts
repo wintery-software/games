@@ -28,9 +28,10 @@ import { type Grain, grained } from './grain'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Grid } from './grid'
 import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
 import type { Pose } from './falling'
-import { GEAR_KINDS, type GearKind } from './gear'
+import { GEAR, GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
 import { gearModel, isLong } from './gearModel'
+import type { Gender } from './gender'
 import type { Item } from './hotbar'
 import { cellOf, kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
@@ -41,6 +42,7 @@ import { holdOf, Motion, type Going } from './motion'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
+import { FROM_ABOVE, pictureScene } from './pictureScene'
 import { Outside } from './outside'
 import { HOME_FLOORS, Ride } from './ride'
 import { Gate } from './gateModel'
@@ -59,6 +61,10 @@ import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
 import { PLAYER_H } from './walk'
 import { ROOF_SINKS, ROOF_SINKS_PARS, Veil, veilIn, VEIL_PARS } from './veil'
+import type { SwingDoor } from './swing'
+import { PaperModel } from './paperModel'
+import type { Paper } from './range'
+import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
 import { buildOf, isShared, LOOKS, zombieGeometry } from './zombieModel'
 import { ZOMBIE_KINDS, zombieOf, type ZombieKind } from './zombies'
@@ -104,7 +110,6 @@ const RISES = 1 / Math.tan(RAISED)
 /** Where light comes from that is not the sun's: the moon's, and an item's own picture's. */
 /** Where a person is looked at from, for their picture: before them, a little to a side and over them. */
 const PERSON_VIEW = new T.Vector3(0.42, 0.24, 1).normalize()
-const FROM_ABOVE = new T.Vector3(-17, 42, 25).normalize()
 /** The sun is drawn no lower than this (degrees), and shadows are followed no farther (units): as far as they would be are they no more told apart. */
 const SUN_LOW_DEG = 3
 const SHADOW_L_MAX = 120
@@ -213,13 +218,6 @@ export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** What a picture of a thing by itself is drawn on, and the thing in the light it is drawn in. */
 const pictureTarget = (w: number, h: number) => new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
-function pictureScene(...o: T.Object3D[]) {
-  const scene = new T.Scene()
-  const sun = new T.DirectionalLight('#ffe9c4', 3.2)
-  sun.position.copy(FROM_ABOVE)
-  scene.add(...o, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
-  return scene
-}
 /** A mesh, or points, or lines: what has a shape and a material. */
 const isDrawable = (o: T.Object3D): o is T.Mesh => 'geometry' in o && 'material' in o
 /** A door, by the middle of its foot, so wide and so high, facing `turn` (rad). */
@@ -228,8 +226,10 @@ const DOOR_T = 0.08
 /** From where one comes into a room back to its door (m). */
 const EXIT_BACK = 1.13
 const doorGeometry = ({ x, y, z, w, h, turn }: DoorAt) => new T.BoxGeometry(w, h, DOOR_T).rotateY(turn).translate(x, y + h / 2, z)
+/** A thing longer than that is named where one is at it, not at its middle (m). */
+const LONG = 3.2
 /** Something there is something to do with: its shape, for its outline, and where it is. `hung`: what of it hangs on a wall, seen only with that. */
-type Thing = { mesh: T.Mesh; box: T.Box3; hung?: { mesh: T.Mesh; side: Side } }
+type Thing = { mesh: T.Mesh; box: T.Box3; /** Of each of its pieces, where it is several. */ parts?: readonly T.Box3[]; hung?: { mesh: T.Mesh; side: Side } }
 
 export class Stage {
   readonly scene = new T.Scene()
@@ -311,7 +311,7 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; /** Those within it that swing. */ swings: SwingModel[]; /** The papers of its range. */ papers: PaperModel | null; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
   /** What there is something to do with now, by its id: of the room; or on the land the doors near, and the wreck at hand. */
   private things = new Map<string, Thing>()
   private wreckId: string | null = null
@@ -538,6 +538,17 @@ export class Stage {
       else this.cover(c)
     }
   }
+  /** A lane's paper in the room's range (range.ts), as it is now; `isAtOnce`: it is there already, and does not run there. */
+  setPaper(lane: number, paper: Paper, isAtOnce = false) {
+    this.room?.papers?.set(lane, paper, isAtOnce)
+  }
+  /** Where the middle of it is now. */
+  paperOf = (lane: number) => this.room?.papers?.at(lane)
+  /** How far the room's swinging doors are open now (swing.ts). */
+  openSwings(doors: readonly SwingDoor[]) {
+    this.room?.swings.forEach((m, i) => m.open(doors[i]?.at ?? 0))
+  }
+
   /** Tells the sky how high a drawn square stands, while it is near: of those farther off, there only for their shadows, it has no room to know. */
   private cover(c: number) {
     const [x, z] = cornerOf(c)
@@ -658,8 +669,9 @@ export class Stage {
       g.boundingSphere = box.getBoundingSphere(new T.Sphere())
       return g
     }
-    for (const [id, { own, hung }] of parts) {
+    for (const [id, { own, parts: pieces, hung }] of parts) {
       const thing = this.addThing(id, partOf(all, own))
+      if (pieces.length > 1) thing.parts = pieces.map((points) => partOf(all, points).boundingBox!)
       if (!hung) continue
       const part = this.thingMesh(partOf(outer.find((w) => w.side === hung.side)!.mesh.geometry, hung.own))
       thing.mesh.add(part)
@@ -672,9 +684,11 @@ export class Stage {
     const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
     const baths = places.map((p) => new BathModel(p, (g) => this.mesh(g)))
     const door = new Gate(frame, { frame: DOOR, boards: DOOR }, (g) => this.mesh(g))
-    group.add(this.mesh(all), door.group, ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
+    const swings = (room.plan.swings ?? []).map((s) => new SwingModel(s, room.slot, (g) => this.mesh(g)))
+    const papers = room.plan.zones?.some((z) => z.id === 'range') ? new PaperModel(room.slot, (g) => this.mesh(g)) : null
+    group.add(this.mesh(all), door.group, ...swings.map((m) => m.group), ...(papers ? [papers.group] : []), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, lamps, mirrors, baths, panes, open }
+    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, swings, papers, lamps, mirrors, baths, panes, open }
   }
   /** The wreck out on the land whose trunk is at hand (trunks.ts): the whole of it is outlined, its name is over the trunk; null: none. */
   setWreck(at: { trunk: Fixture; car: ParkedCar } | null) {
@@ -712,7 +726,7 @@ export class Stage {
     return thing
   }
   /** The thing there is something to do with at a point of the page; or, by a finger, that is not so fine, the nearest no farther off than `slackPx`. */
-  thingAt(px: number, py: number, slackPx = 0): string | null {
+  thingAt(px: number, py: number, slackPx = 0, by?: { x: number; z: number }): string | null {
     const { o, d } = this.ray(px, py)
     const ray = new T.Raycaster(o, d)
     ray.layers.set(THING_LAYER)
@@ -724,17 +738,20 @@ export class Stage {
     if (best || !slackPx) return best
     least = slackPx
     for (const id of this.things.keys()) {
-      const at = this.thingOnPage(id)!
+      const at = this.thingOnPage(id, by)!
       const far = Math.hypot(at.x - px, at.y - py)
       if (far < least) [best, least] = [id, far]
     }
     return best
   }
-  /** Where the middle of such a thing is on the page (px), and the top of it. */
-  thingOnPage(id: string) {
-    const box = this.things.get(id)?.box
-    if (!box) return null
-    const { x, y, z } = box.getCenter(new T.Vector3())
+  /** Where the middle of such a thing is on the page (px), and the top of it: of a long one, or one of several pieces, what of it is before who is at it (`by`). */
+  thingOnPage(id: string, by?: { x: number; z: number }) {
+    const thing = this.things.get(id)
+    if (!thing) return null
+    const far = (b: T.Box3) => (by ? Math.hypot(Math.max(b.min.x - by.x, 0, by.x - b.max.x), Math.max(b.min.z - by.z, 0, by.z - b.max.z)) : 0)
+    const box = thing.parts?.reduce((a, b) => (far(b) < far(a) ? b : a)) ?? thing.box
+    const { x: middleX, y, z: middleZ } = box.getCenter(new T.Vector3())
+    const [x, z] = by ? ([['x', middleX], ['z', middleZ]] as const).map(([k, middle]) => (box.max[k] - box.min[k] > LONG ? T.MathUtils.clamp(by[k], box.min[k], box.max[k]) : middle)) : [middleX, middleZ]
     return { ...this.toPage(x, y, z), top: this.toPage(x, box.max.y, z).y }
   }
   /** Where one stands in a bath, under its shower, and the way they face then; null: there is no such bath. */
@@ -790,10 +807,10 @@ export class Stage {
     mesh.customDepthMaterial = this.bodyShadow
     return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL] }
   }
-  person(id: string): PersonModel {
+  person(id: string, worn?: Worn, gender?: Gender): PersonModel {
     const g = new T.Group() as PersonModel
     const [grip, load] = [new T.Group(), new T.Group()]
-    g.userData = { ...this.body(personGeometry(id), new Motion(null, idHash(id) % 997)), grip, load, held: null }
+    g.userData = { ...this.body(personGeometry(id, worn, gender), new Motion(null, idHash(id) % 997)), grip, load, held: null }
     grip.position.set(0, -FOREARM_L, 0.02)
     g.userData.bones.foreR.add(grip)
     load.position.copy(LOAD_AT)
@@ -802,10 +819,10 @@ export class Stage {
     this.scene.add(g)
     return g
   }
-  /** Someone in what they have on now. */
-  dress(p: PersonModel, id: string, worn: Worn) {
+  /** Someone in what they have on now, and as they look now. */
+  dress(p: PersonModel, id: string, worn: Worn, gender?: Gender) {
     p.userData.mesh.geometry.dispose()
-    p.userData.mesh.geometry = personGeometry(id, worn)
+    p.userData.mesh.geometry = personGeometry(id, worn, gender)
   }
   /** What is in someone's hand; null: nothing. */
   hold(p: PersonModel, kind: HeldKind | null) {
@@ -1200,6 +1217,7 @@ export class Stage {
     const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
     this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
+    this.room?.papers?.move(dt)
     for (const m of this.room?.baths ?? []) m.turn(dt, m.place.id === this.bath?.id ? this.bath.bathing : null, this.effects)
     if (this.room) {
       this.outside.turn(dt, day, sun, this.sky.now)
@@ -1282,10 +1300,9 @@ export class Stage {
   // ── The lift ──
 
   /** Someone gets into the lift, as they are; from then on it is what is seen, as far as the ride says. */
-  board(ride: Ride, { id, worn, held }: Boarding) {
+  board(ride: Ride, { id, worn, gender, held }: Boarding) {
     this.leaveLift()
-    const p = this.person(id)
-    this.dress(p, id, worn)
+    const p = this.person(id, worn, gender)
     this.hold(p, held)
     this.lift.take(p)
     this.liftTarget.setSize(this.target.width, this.target.height)
@@ -1564,8 +1581,8 @@ export class Stage {
   /** As it is pictured: a weapon across it, from the lower left. */
   private posed(kind: GearKind): Sitter {
     const mesh = new T.Mesh(this.gearGeometry(kind), this.material)
-    // (Its flat side to the eye, then leaning in the picture's own plane.)
-    const turn = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), isLong(kind) ? -Math.PI / 4 : Math.PI / 8)
+    // (Its flat side to the eye, a gun's sights up, then leaning in the picture's own plane.)
+    const turn = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), GEAR[kind].is === 'gun' ? (Math.PI * 3) / 4 : isLong(kind) ? -Math.PI / 4 : Math.PI / 8)
     if (isLong(kind)) turn.premultiply(new T.Quaternion().setFromAxisAngle(ITEM_VIEW, -Math.PI / 4))
     mesh.quaternion.copy(turn)
     mesh.updateMatrixWorld()
@@ -1585,9 +1602,8 @@ export class Stage {
     return picture
   }
   /** A picture of a person by themselves, all of them, in what they have on. */
-  personPicture(id: string, worn: Worn, w = 40, h = 80) {
-    const p = this.person(id)
-    this.dress(p, id, worn)
+  personPicture(id: string, worn: Worn, gender?: Gender, w = 40, h = 80) {
+    const p = this.person(id, worn, gender)
     p.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(p, true)
     const size = box.getSize(new T.Vector3())

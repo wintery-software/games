@@ -7,7 +7,7 @@ import { type Kept, World } from '@/weat/game'
 import { chunkOf, SQUARES, HEIGHT, ROOMS_X } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
 import { doingsOf } from '@/weat/doings'
-import { cellsFarIn, entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isFreeIn, isInReach, isInUse, isLeaving, originOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
+import { cellsFarIn, entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isFreeIn, isInReach, isInUse, isLeaving, originOf, partsOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
 import { PLACES, planOf, ROOMS } from '@/weat/rooms/all'
 import { SHOP_ROOMS } from '@/weat/rooms/shops'
 import { SHOP_LOOKS } from '@/weat/rooms/shopsModel'
@@ -108,8 +108,10 @@ describe('every room', () => {
         expect(fixtureNear(plan, 0, { ...p, facing: facingTo(f, 0, p) })?.id, `${f.id} from ${x}, ${z}`).toBe(f.id)
       }
       for (const off of [0.32, 0.6, 0.9]) {
-        for (let x = f.x + 0.1; x < f.x + f.w; x += 0.2) at(x, f.z - off), at(x, f.z + f.d + off)
-        for (let z = f.z + 0.1; z < f.z + f.d; z += 0.2) at(f.x - off, z), at(f.x + f.w + off, z)
+        for (const p of partsOf(f)) {
+          for (let x = p.x + 0.1; x < p.x + p.w; x += 0.2) at(x, p.z - off), at(x, p.z + p.d + off)
+          for (let z = p.z + 0.1; z < p.z + p.d; z += 0.2) at(p.x - off, z), at(p.x + p.w + off, z)
+        }
       }
       expect(from, f.id).toBeGreaterThan(0)
     }
@@ -290,6 +292,8 @@ describe('a window opened at a thing', () => {
     expect(isInReach(plan, 3, far, shop)).toBe(false)
     expect(isInUse(plan, 3, far, shop)).toBe(true)
     expect(isInUse(plan, 4, far, shop)).toBe(false)
+    // (Its range is another part of it.)
+    expect(isInUse(plan, 3, { x: o.x + 5, z: o.z + 10 }, shop)).toBe(false)
     expect(isInUse(plan, 3, { x: 100, z: 100 }, shop)).toBe(false)
   })
   test('stays open some steps from a cupboard, and no farther', () => {

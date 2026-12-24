@@ -1,15 +1,17 @@
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowExpand01Icon, ArrowShrink02Icon, Cancel01Icon, DragDropIcon, Gps01Icon, Location01Icon, RotateCcwIcon, RotateCwIcon, TriangleIcon } from '@hugeicons/core-free-icons'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowExpand01Icon, ArrowShrink02Icon, Cancel01Icon, DragDropIcon, Gps01Icon, Location01Icon, RotateCcwIcon, RotateCwIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { useDock, useIsInUse, useWindowKeys } from '@/components/FloatingWindow'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
+import { Compass, type TurnCompass } from '@/components/WeatCompass'
+import { SQUARE_PX } from '@/components/weatSmallMap'
 import { PIN_PX, useMap, useMapSheet } from '@/components/useWeatMap'
 import { cn } from '@/lib/utils'
 import { toLatLon } from '@/weat/geo'
 import { mapTurnOf, northOnMap } from '@/weat/map'
 import type { Play } from '@/weat/play'
-import { GROUND, LABEL, SMALL } from '@/weat/style'
+import { LABEL } from '@/weat/style'
 
 // Weat's map: a small one, round, always in the corner, of what is round the player; and the whole of it, opened from there,
 // to drag, to turn and to zoom, in a window or over all of the screen. Both show the picture the game keeps of the area (weat/map.ts), and its places on it
@@ -20,64 +22,35 @@ import { GROUND, LABEL, SMALL } from '@/weat/style'
 const SMALL_SCALE = 1.1
 /** The player's latitude and longitude to so many digits. */
 const PLACE_DIGITS = 4
-/** North is up, near enough: the cosine of a degree or so. */
-const NORTH_COS = 0.9998
+/** They are told anew so often (ms). */
+const TOLD_EACH_MS = 250
 /** So near the middle of the pin (px), it is the pin that is pressed. */
 const PIN_R_PX = 22
 
-/** What is round the player, in a circle, or the room they are in; pressed, the whole map opens. At its rim the compass: pressed, the camera turns back to north (`onNorth`; none, no compass). On a plate at its foot, where the player is, and `children`. (`className` gives its width.) */
+/** What is round the player, in a circle, or the room they are in; pressed, the whole map opens. Half on its rim, at the lower left, the compass: pressed, the camera turns back to north (`onNorth`; none, no compass); and at the lower right, its picture's middle on the rim, `children`: the weather. (`className` gives its width.) */
 export function Minimap({ play, className, isHidden = false, onOpen, onNorth, children }: { play: Play; className?: string; /** Out of sight for a while. */ isHidden?: boolean; onOpen: () => void; onNorth?: () => void; children?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const needle = useRef<HTMLSpanElement>(null)
-  const compass = useRef<HTMLDivElement>(null)
-  const [lat, lon] = [useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null)]
+  const needle = useRef<TurnCompass>(null)
   const next = () => {
     const { x, z, turn: cameraTurn } = play.where()!
     const turn = mapTurnOf(cameraTurn)
-    if (needle.current) needle.current.style.rotate = `${northOnMap(turn).toFixed(3)}rad`
-    compass.current?.toggleAttribute('data-north', Math.cos(northOnMap(turn)) > NORTH_COS)
-    const at = toLatLon(x, z)
-    write(lat.current, at.lat.toFixed(PLACE_DIGITS))
-    write(lon.current, at.lon.toFixed(PLACE_DIGITS))
+    needle.current?.(northOnMap(turn))
     return { x, z, scale: SMALL_SCALE, turn, room: play.roomNow() }
   }
-  useMap(play, canvas, next, null, 7)
+  useMap(play, canvas, next, null, 0)
   return (
     <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
-      <button type="button" data-map="" aria-label="地图" aria-keyshortcuts="M" className={cn('block aspect-square w-full rounded-full p-[3px]', GROUND)} onClick={onOpen}>
-        <canvas ref={canvas} className="block size-full rounded-full" />
+      <button type="button" aria-label="地图" aria-keyshortcuts="M" data-map="" className="block aspect-square w-full rounded-full" onClick={onOpen}>
+        <canvas ref={canvas} className="block size-full [image-rendering:pixelated]" />
       </button>
-      {/* (A plate at the map's foot, over its rim, so that the two are one.) */}
-      <GlassCard className={cn('relative mx-auto -mt-1.5 w-fit min-w-14 flex-col gap-0 overflow-hidden rounded-lg p-0 text-[11px] leading-4 tabular-nums', GROUND)}>
-        {/* (On one line under the large map, on two under a phone's, their points in line; held sideways, on the open map alone.) */}
-        <p className="flex gap-x-2 px-3 pt-1 max-sm:flex-col max-sm:items-end landscape-phone:hidden">
-          <span ref={lat} />
-          <span ref={lon} />
-        </p>
-        {children}
-      </GlassCard>
-      {/* (Outside the rim, touching it: what shows on the rim is not under it, and it is clear of the plate.) */}
+      {/* (Where a line at half a right angle from the middle meets the rim.) */}
       {onNorth && (
-        <div ref={compass} className="group/compass pointer-events-none absolute inset-x-0 top-0 aspect-square">
-          {/* (On a phone held sideways only while there is something for it to do.) */}
-          <GlassButton aria-label="转回正北" className="landscape-phone:group-data-north/compass:invisible pointer-events-auto absolute top-[58%] -left-9 w-10 !px-0" onClick={onNorth}>
-            <Needle needle={needle} />
-          </GlassButton>
-        </div>
+        <GlassButton aria-label="转回正北" className="absolute top-[85.4%] left-[14.6%] size-fit !h-auto -translate-x-1/2 -translate-y-1/2 rounded-full border-0 !bg-transparent !p-0" onClick={onNorth}>
+          <Compass needle={needle} square={SQUARE_PX} />
+        </GlassButton>
       )}
+      <div className="absolute top-[85.4%] left-[85.4%] -translate-x-1/2">{children}</div>
     </div>
-  )
-}
-
-/** Where north is: a point that goes round the word, turned as the map is by whoever draws it; the word stays upright. */
-export function Needle({ needle }: { needle: RefObject<HTMLSpanElement | null> }) {
-  return (
-    <span className={cn('relative flex size-full items-center justify-center', SMALL)}>
-      <span ref={needle} className="absolute inset-0 flex justify-center pt-0.5">
-        <HugeiconsIcon icon={TriangleIcon} className="!size-2.5 text-danger [&_path]:fill-current" />
-      </span>
-      北
-    </span>
   )
 }
 
@@ -92,7 +65,7 @@ export function MapButtons({ needle, onTurn, onNorth, onPlayer, size = 'md', cla
         <HugeiconsIcon icon={RotateCwIcon} />
       </GlassButtonGroupItem>
       <GlassButtonGroupItem aria-label="转回正北" className="rounded-none" onClick={onNorth}>
-        <Needle needle={needle} />
+        <Compass needle={needle} />
       </GlassButtonGroupItem>
       <GlassButtonGroupItem aria-label="我的位置" className="rounded-none" onClick={onPlayer}>
         <HugeiconsIcon icon={Gps01Icon} />
@@ -103,6 +76,23 @@ export function MapButtons({ needle, onTurn, onNorth, onPlayer, size = 'md', cla
 
 function write(el: HTMLElement | null, text: string) {
   if (el && el.textContent !== text) el.textContent = text
+}
+
+/** The player's latitude and longitude. */
+function Coordinates({ play, className }: { play: Play; className?: string }) {
+  const text = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const tell = () => {
+      const me = play.where()
+      if (!me) return
+      const { lat, lon } = toLatLon(me.x, me.z)
+      write(text.current, `${lat.toFixed(PLACE_DIGITS)}  ${lon.toFixed(PLACE_DIGITS)}`)
+    }
+    tell()
+    const timer = setInterval(tell, TOLD_EACH_MS)
+    return () => clearInterval(timer)
+  }, [play])
+  return <span ref={text} className={cn(LABEL, 'whitespace-pre', className)} />
 }
 
 /** Whether the whole map was last seen over all of the screen. */
@@ -209,6 +199,7 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
   return (
     <>
       <canvas ref={canvas} className="block size-full touch-none select-none" {...hears} />
+      <Coordinates play={play} className="absolute top-(--edge-t) left-(--edge-l)" />
       {/* (On the same ground as the buttons that turn it: bare, as in other panels, they would be lost on the map.) */}
       <div className="absolute top-(--edge-t) right-(--edge-r) flex gap-2">
         {/* (The map itself is dragged, and it has no head: the window is moved by this.) */}
