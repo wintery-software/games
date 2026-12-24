@@ -11,10 +11,11 @@ import { BACK_FROM, goneFar, pushOf, within } from './farLook'
 import { dailyMost, type Goals, NO_POINTS, poweredAt, stageAt } from './alliance'
 import { grownBy, levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
-import { EYE_MEANT, healthOf, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
-import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
+import { type BikeKind, bikeOf, goesByLegs, rideEffort, RIDES } from './bikes'
+import { type CarHarm, EYE_MEANT, healthOf, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
+import { drive, DRIVE_ZOOM, powerOf, RIDE_ZOOM, ridePowerOf, RIDER_H, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
 import type { Server } from './bust'
-import { CAR_L, CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
+import { CAR_L, CAR_PART, type CarInfo, DRAG_AT, DRAG_K, hasEngine, HOLD_UP_R, inCar, isRidden, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
 import type { As, Look } from './look'
 import { isIdle, WORK, nextOf } from './work'
@@ -99,7 +100,7 @@ import { shadowsOf, Stage, type CarModel, type MachineModel, type PersonModel, t
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { GROUND, KEY, LABEL, NO_OFFER, OFFER, REACH } from './style'
-import { rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
+import { exert, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { eyesOf, isGone, lossOf, meantHigh } from './taxiEyes'
 import { carInWay, MUZZLE_H, muzzleAt, riseTo, type Target, wayOfShot, wayToCar } from './shot'
 import { bodyTimes, effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
@@ -127,7 +128,7 @@ export type Opened = Extract<FromWorld, { t: 'code' }>
 /** A room, who in it is the player, and its robots, for its map. */
 export type RoomNow = { plan: RoomPlan; slot: number; /** Of no use to the player now: `Play.isIdle`. */ isIdle: (f: Fixture) => boolean; /** The thing they are led to. */ to: Fixture | null; me: { x: number; z: number; facing: number }; robots: { x: number; z: number }[] }
 /** What the controls show. */
-export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** What takes its time at a thing: a box searched, or what they are treated for. */ timed: TimedThing | null; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number; /** How its windows are, as PANES go. */ panes: PaneState[] } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; friends: FriendsNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
+export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** What takes its time at a thing: a box searched, or what they are treated for. */ timed: TimedThing | null; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. `bike`: it is one of those on two wheels. */ drives: { bike?: BikeKind; health: number; fuel: number; /** How its windows are, as PANES go. */ panes: PaneState[] } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; friends: FriendsNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
 /** One in the list of who is in the world. */
 export type Listed = { id: string; name: string } & Partial<Profile>
 /** What the keys pressed in are its own, not the game's: a field, a dialog that holds the page, a menu. */
@@ -1434,7 +1435,7 @@ export class Play {
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {
-      if (!m.left && this.fuel && this.wheel && !isElectric(this.cars.get(this.wheel.id)?.look ?? 0)) this.sound('engine-stop', this.wheel.x, this.wheel.y, this.wheel.z)
+      if (!m.left && this.fuel && this.wheel && hasEngine(this.cars.get(this.wheel.id)?.look ?? 0)) this.sound('engine-stop', this.wheel.x, this.wheel.y, this.wheel.z)
       this.fuel = m.left
       this.tellWheel()
     } else if (m.t === 'carBack') {
@@ -2194,7 +2195,8 @@ export class Play {
       const part = Math.abs(c.x - me.x) < 4 && Math.abs(c.z - me.z) < 4 && partAt(c, me)
       if (!part) continue
       const id = `${part} ${c.id}`
-      return this.near?.id === id ? this.near : { id, kind: part === 'seat' ? part : 'carTrunk', does: part === 'seat' ? 'drive' : 'search', name: part === 'seat' ? 'weat.thing.car' : 'weat.thing.trunk', x: c.x, z: c.z, w: 0, d: 0, faces: 'south' }
+      const bike = bikeOf(c.look)
+      return this.near?.id === id ? this.near : { id, kind: part === 'seat' ? part : 'carTrunk', does: part === 'trunk' ? 'search' : bike ? 'ride' : 'drive', name: part === 'trunk' ? 'weat.thing.trunk' : bike ? `weat.bike.${bike}` : 'weat.thing.car', x: c.x, z: c.z, w: 0, d: 0, faces: 'south' }
     }
     return null
   }
@@ -2863,10 +2865,21 @@ export class Play {
     if (off.length) this.sound(off.some((e) => e.is === 'radar') ? 'radar-break' : 'camera-break', x, y, z)
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'car-hit', x, y, z)
+    if (isRidden(c)) return this.bikeHarmed(c, was, isOn)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y, c.z, 1, `${c.id}`, c), this.sound('car-door-shut', c.x, c.y, c.z, 1, `${c.id}`, c, DOOR_SHUTS_MS / 1000)
-    if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y, c.z, 1, `${c.id}`, c)
+    if (harm.driver !== was.driver && !harm.burnS && hasEngine(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y, c.z, 1, `${c.id}`, c)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
     if (was.driver === 'machine' && harm.burnS && !was.burnS) this.sound('taxi-destroyed', c.x, c.y, c.z, 1, `${c.id}`, c)
+  }
+  /** The same of one on two wheels: got on or off, and fallen over. */
+  private bikeHarmed(c: CarHere, was: CarHarm, isOn: boolean) {
+    const { harm } = c
+    const isHeavy = hasEngine(c.look)
+    if (harm.flat & ~was.flat) this.effects.dust(c.x, c.y + 0.2, c.z), this.sound('tyre-burst', c.x, c.y, c.z)
+    if (harm.isFallen && !was.isFallen) this.sound(isHeavy ? 'motorcycle-fall' : 'bicycle-fall', c.x, c.y + 0.3, c.z, 1, `${c.id}`, c)
+    if (!isHeavy || harm.driver === was.driver || harm.burnS) return
+    if (harm.driver === 'player') harm.who === this.me?.id && !this.fuel ? undefined : this.sound('motorcycle-start', c.x, c.y, c.z, 1, `${c.id}`, c)
+    else if (isOn) this.sound('engine-stop', c.x, c.y, c.z, 1, `${c.id}`, c)
   }
   // ── At the wheel ──
 
@@ -2880,9 +2893,18 @@ export class Play {
       this.errand = this.press = null
       this.stopFilling()
       this.leaveThings()
-      this.stage.setZoom(this.zoom * DRIVE_ZOOM)
+      this.stage.setZoom(this.zoom * this.wheelZoom)
     }
     this.tellWheel()
+  }
+  /** What they ride; null: nothing, or a car. */
+  private get ridden() {
+    const c = this.wheel && this.cars.get(this.wheel.id)
+    return (c && bikeOf(c.look)) ?? null
+  }
+  /** (The slower they go, the less far they have to see.) */
+  private get wheelZoom() {
+    return !this.wheel ? 1 : this.ridden && this.ridden !== 'motorcycle' ? RIDE_ZOOM : DRIVE_ZOOM
   }
   private leaveWheel() {
     if (!this.wheel) return
@@ -2895,7 +2917,7 @@ export class Play {
   }
   private tellWheel() {
     const c = this.wheel && this.cars.get(this.wheel.id)
-    if (c) this.hears.shown({ drives: { health: c.harm.health / healthOf(c.look), fuel: this.fuel, panes: PANES.map((_, i) => paneOf(c.harm, i)) } })
+    if (c) this.hears.shown({ drives: { bike: bikeOf(c.look), health: c.harm.health / healthOf(c.look), fuel: this.fuel, panes: PANES.map((_, i) => paneOf(c.harm, i)) } })
   }
   getOut() {
     this.link.send({ t: 'alight' })
@@ -2913,6 +2935,8 @@ export class Play {
   }
   /** Whether they give gas at the wheel: the engine sounds of it. */
   private isPulling = false
+  /** Whether they tread the pedals of what they ride, or push it. */
+  private isTreading = false
   /** When it last was tried to start without fuel (ms). */
   private crankedAt = -Infinity
   private driveOn(dt: number, now: number, x: number, z: number, isKnown: boolean) {
@@ -2921,9 +2945,12 @@ export class Play {
     const wheel = this.steered(d, x, z)
     this.isPulling = !!wheel.gas && !wheel.isBraking && wheel.gas * d.v >= 0
     // (With nothing in its tank it only tries to start.)
-    if (wheel.gas && !d.v && this.fuel <= 0 && !c.harm.burnS && !isElectric(c.look) && now - this.crankedAt > CRANK_EVERY_MS) (this.crankedAt = now), this.sound('car-no-fuel', d.x, d.y + 0.6, d.z)
+    if (wheel.gas && !d.v && this.fuel <= 0 && !c.harm.burnS && hasEngine(c.look) && now - this.crankedAt > CRANK_EVERY_MS) (this.crankedAt = now), this.sound('car-no-fuel', d.x, d.y + 0.6, d.z)
+    const bike = bikeOf(c.look)
+    this.isTreading = !!bike && this.isPulling && wheel.gas > 0 && RIDES[bike].effort > 0 && (this.fuel <= 0 || RIDES[bike].helped > 0)
+    const power = bike ? ridePowerOf(c.look, c.harm, this.fuel, this.paceBy(this.slowing).value, this.stamina.isTired) : powerOf(c.harm, this.fuel, c.look)
     // (Not on before the ground there has come.)
-    const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel, c.look), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
+    const hit = isKnown && dt ? drive(d, c.look, wheel, power, dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
     const { y, facing, tilt, v } = d
     Object.assign(c, { x: d.x, y, z: d.z, facing, tilt, v, tx: d.x, ty: y, tz: d.z, tf: facing, tt: tilt })
     this.putCar(c, dt)
@@ -2932,10 +2959,10 @@ export class Play {
     if (isHit) this.sound(hit.v < HEAVY_CRASH_V ? 'car-crash-light' : 'car-crash-heavy', d.x, y, d.z, Math.min(1, 0.2 + hit.v / 16)), this.stage.jolt(Math.min(0.8, hit.v / CRASH_JOLT_V))
     if (!isHit && now - this.sentAt < SEND_EVERY_MS) return
     this.sentAt = now
-    this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })
+    this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(this.isTreading && { isTrodden: true }), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })
   }
   private putCar(c: CarHere, dt: number) {
-    this.stage.putCar(c.model, this.footing?.drive(c, dt) ?? c, { v: c.v, driver: c.harm.driver, steer: c.id === this.wheel?.id ? this.wheel.steer : undefined }, dt)
+    this.stage.putCar(c.model, this.footing?.drive(c, dt) ?? c, { v: c.v, driver: c.harm.driver, isFallen: c.harm.isFallen, ...(c.id === this.wheel?.id && { steer: this.wheel.steer, isTrodden: this.isPulling }) }, dt)
   }
   /** The car someone drives, as it is drawn. */
   private carOf(id: string) {
@@ -2943,16 +2970,23 @@ export class Play {
     return null
   }
 
+  /** Whether they sit in one, and are not to be struck themselves. */
+  private isInCar(id: string) {
+    const c = this.carOf(id)
+    return !!c && !isRidden(c)
+  }
+
   /** What hangs over a car, and goes up from it, for the state it is in. */
   private turnHarm(c: CarHere, dt: number) {
     const { harm } = c
     const lost = 1 - harm.health / healthOf(c.look)
-    this.stage.burnCar(c.model, harm.isWreck ? 0.35 : harm.burnS ? 1 : null)
-    if (!harm.isWreck && lost > FUMES_AT && (c.fumeS -= dt) < 0) {
-      const k = (lost - FUMES_AT) / (1 - FUMES_AT)
-      c.fumeS = 0.22 - 0.14 * k
-      const at = inCar(c, 1.6, 0)
-      this.effects.fume(at.x, c.y + 0.95, at.z, k)
+    const k = isRidden(c) ? (hasEngine(c.look) ? 0.6 : 0) : 1
+    this.stage.burnCar(c.model, !k ? null : harm.isWreck ? 0.35 * k : harm.burnS ? k : null)
+    if (k && !harm.isWreck && lost > FUMES_AT && (c.fumeS -= dt) < 0) {
+      const much = (lost - FUMES_AT) / (1 - FUMES_AT)
+      c.fumeS = 0.22 - 0.14 * much
+      const at = inCar(c, isRidden(c) ? 0 : 1.6, 0)
+      this.effects.fume(at.x, c.y + (isRidden(c) ? 0.6 : 0.95), at.z, much)
     }
     if (harm.eyes && !harm.isWreck && (c.sparkS -= dt) < 0) {
       c.sparkS = SPARKS_S[0] + (SPARKS_S[1] - SPARKS_S[0]) * Math.random() ** 2
@@ -3524,7 +3558,7 @@ export class Play {
     // (Fallen, the camera is not theirs.)
     if (this.fallen) return
     this.zoom = Math.max(this.leastZoom, Math.min(this.stage.zoomSeeing(seenFrom('view/nearest')), zoom))
-    this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
+    this.stage.setZoom(this.zoom * this.wheelZoom)
   }
   /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, on whatever is there unless its `y` is told, or, null, at the player. */
   setView({ wide, turn, look }: { wide: number; turn: number; look: { x: number; z: number; y?: number } | null }) {
@@ -4026,7 +4060,7 @@ export class Play {
   private targets(): Target[] {
     const robots = [...this.robots.values()].map((z) => ({ at: z, h: robotOf(z.kind).h }))
     const mates = new Set(this.team.members.map((m) => m.id))
-    const people = [...this.players.values()].filter((p) => this.isFair(p) && !p.isDown && !p.proofS && !p.passing && !mates.has(p.id) && !this.carOf(p.id)).map((p) => ({ at: p, h: PLAYER_H }))
+    const people = [...this.players.values()].filter((p) => this.isFair(p) && !p.isDown && !p.proofS && !p.passing && !mates.has(p.id) && !this.isInCar(p.id)).map((p) => ({ at: p, h: PLAYER_H }))
     return [...robots, ...people]
   }
   /** The car whose driver they have their gun on, and when that was last shown (ms). */
@@ -4602,13 +4636,16 @@ export class Play {
       if (this.resting) this.resting.s += dt
       if (this.spot) middle = this.settle(me.model, { x: me.x, y: me.y - this.rise, z: me.z }, this.spot, dt)
       if (this.spot && !this.spot.k && !this.spot.isIn) this.spot = null
+      const rides = this.ridden && this.cars.get(this.wheel!.id)!.model
+      this.stage.mount(me.model, rides)
       this.aimGun(now, dt)
       this.stage.move(me.model, { facing: this.spot?.isIn ? this.spot.facing : me.facing, vx: (dt ? (me.x - was.x) / dt : 0) + drawn.x, vz: (dt ? (me.z - was.z) / dt : 0) + drawn.z, vy: me.vy, stride: me.stride, step: me.step, leap: this.leap }, dt)
       if (this.bath) this.turnBath(this.bath, dt)
       this.comeDown(me.model)
       this.redS = Math.max(0, this.redS - clockDt)
       this.stage.redden(me.model, this.redS > 0, this.shineOf(me, isProof(this.own.effects), dt))
-      me.model.visible = !this.wheel && !this.passing?.isHidden
+      if (rides) this.stage.carry(me.model, rides)
+      me.model.visible = (!this.wheel || !!rides) && !this.passing?.isHidden
       if (this.body) middle = this.fallOn(me.model, this.body, dt)
       const { x, z } = me.model.position
       this.using(me.id, x, me.y - this.rise + PLAYER_H + RING_UP - (me.model.userData.motion.rest?.k ?? 0) * SEATED_DOWN, z, dt)
@@ -4646,20 +4683,21 @@ export class Play {
       const isUp = this.grid.floorUnder(p.x, p.z, p.y + 0.1) < p.y - 0.15 && Math.abs(p.ty - p.y) > 0.06
       p.leap = toward(p.leap ?? 0, isUp ? 1 : 0, 1 - Math.exp(-dt * LEAP_K))
       this.settleOther(p, dt)
+      const car = this.carOf(id)
+      this.stage.mount(p.model, car && isRidden(car) ? car.model : null)
       this.stage.move(p.model, { facing: p.spot?.isIn ? p.spot.facing : p.facing, ...speedOf(p, fromX, fromY, fromZ, dt), stride: p.stride, step: p.step, leap: p.leap }, dt)
       this.using(p.id, p.x, (p.drawnY ?? p.y) + PLAYER_H + RING_OVER_NAME, p.z, dt)
       this.comeDown(p.model)
-      if (!p.isDown && !p.model.userData.motion.isFloored) this.ears.walked(p, p.isMoving || p.passing ? Math.hypot(p.x - fromX, p.z - fromZ) / dt : 0, isUp, (p.y - fromY) / dt, this.grid, air.white, air.rain)
+      if (!car && !p.isDown && !p.model.userData.motion.isFloored) this.ears.walked(p, p.isMoving || p.passing ? Math.hypot(p.x - fromX, p.z - fromZ) / dt : 0, isUp, (p.y - fromY) / dt, this.grid, air.white, air.rain)
       p.redS = Math.max(0, p.redS - dt)
       this.stage.redden(p.model, p.redS > 0, this.shineOf(p, p.proofS > 0, dt))
       p.proofS = Math.max(0, p.proofS - dt)
       if (p.body) this.fallOn(p.model, p.body, dt)
       p.model.visible = (!p.isDown && !p.passing?.isHidden) || !!p.body
       // (At a wheel, they are seen in the car: carModel.ts.)
-      const car = this.carOf(id)
-      if (car) p.model.visible = false
+      if (car && !isRidden(car)) p.model.visible = false
       this.stage.outline(p.model, !p.isDown && Math.hypot(p.x - me.x, p.z - me.z) < OUTLINE_R ? 'other' : null)
-      const over = p.isDown || p.passing?.isHidden ? null : car ? { x: car.x, y: car.y + sizeOf(car.look).h + 0.45, z: car.z } : { x: p.x, y: (p.drawnY ?? p.y) + PLAYER_H + 0.25, z: p.z }
+      const over = p.isDown || p.passing?.isHidden ? null : car ? { x: car.x, y: car.y + (isRidden(car) ? RIDER_H + 0.25 : sizeOf(car.look).h + 0.45), z: car.z } : { x: p.x, y: (p.drawnY ?? p.y) + PLAYER_H + 0.25, z: p.z }
       // (Not over what is told of the car they are in.)
       const isTold = !!over && !!p.profile && Math.hypot(p.x - me.x, p.z - me.z) < OVERHEAD_R && !(car && car.barS > 0)
       if (isTold) {
@@ -4677,7 +4715,7 @@ export class Play {
       p.speech = this.speakOn(p.speech, over, SPEECH_OVER_NAME_PX + nameUp, dt, said)
     }
     const mine = this.carOf(me.id)
-    this.speech = this.speakOn(this.speech, mine ? { x: mine.x, y: mine.y + sizeOf(mine.look).h + 0.1, z: mine.z } : { x: me.x, y: me.y - this.rise + PLAYER_H + 0.1, z: me.z }, SPEECH_OVER_HEAD_PX, dt, said)
+    this.speech = this.speakOn(this.speech, mine ? { x: mine.x, y: mine.y + (isRidden(mine) ? RIDER_H : sizeOf(mine.look).h) + 0.1, z: mine.z } : { x: me.x, y: me.y - this.rise + PLAYER_H + 0.1, z: me.z }, SPEECH_OVER_HEAD_PX, dt, said)
     this.rowsUp(said.map(({ speech, x, y }) => ({ row: speech.row, word: speech.word, x, y })), dt)
     this.turnRobots(dt, told)
     this.nearsCordon()
@@ -5059,7 +5097,7 @@ export class Play {
     return this.navigation.left
   }
   /** The cars that stand about: the way goes round them. */
-  private standing = () => [...this.cars.values()].filter((c) => c.id !== this.wheel?.id && (c.harm.isWreck || c.harm.driver === 'out' || c.harm.driver === 'dead') && Math.abs(c.v) < 0.5)
+  private standing = () => [...this.cars.values()].filter((c) => c.id !== this.wheel?.id && !c.harm.isFallen && (c.harm.isWreck || c.harm.driver === 'out' || c.harm.driver === 'dead') && Math.abs(c.v) < 0.5)
   private isAsMade = (x: number, z: number) => {
     const c = chunkOf(x, z)
     return !this.changed.has(c) && !this.scars.has(c)
@@ -5204,7 +5242,9 @@ export class Play {
       Object.assign(c, { x: toward(c.x, c.tx, near), y: toward(c.y, c.ty, near), z: toward(c.z, c.tz, near), facing: turnTo(c.facing, c.tf, near), tilt: toward(c.tilt, c.tt, near) })
       if (Math.hypot(c.tx - c.x, c.tz - c.z) > 8) Object.assign(c, { x: c.tx, y: c.ty, z: c.tz, facing: c.tf })
       this.putCar(c, dt)
-      this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
+      const rider = isRidden(c) && c.harm.who && this.players.get(c.harm.who)
+      if (rider) this.stage.carry(rider.model, c.model)
+      this.stage.outline(c.model, !isRidden(c) && this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
     }
     this.hears.cars([...this.cars.values()].flatMap((c): CarHeard[] => {
@@ -5214,15 +5254,16 @@ export class Play {
       const { id, look, v } = c
       const isBraking = c.model.userData.braking.isLit
       const on = isRolling && groundAt(this.grid, c, this.stage.sky.white.value, this.stage.sky.now.rain)
+      const isPulling = isOwn ? this.isPulling : !isBraking && Math.abs(v) > 1
       // (Those the city's people drive brake as they always do, and never skid.)
-      const tyres = on ? tyresOf({ v, far, on, isBraking: isBraking && c.harm.driver === 'player', steer: isOwn ? this.wheel!.steer : 0 }) : QUIET
-      return [{ id, look, v, at: c, isOwn, isRunning, isPulling: isOwn ? this.isPulling : !isBraking && Math.abs(v) > 1, tyres }]
+      const tyres = on ? tyresOf({ v, far, on, isBraking: isBraking && c.harm.driver === 'player', steer: isOwn ? this.wheel!.steer : 0, look, isPulling }) : QUIET
+      return [{ id, look, v, at: c, isOwn, isRunning, isPulling, tyres }]
     }))
   }
   /** How much of the city lies between the player and a sound. */
   private veilOf = (at: Place) => veilBetween(this.grid, this.me!, at)
   /** Whether its engine runs: with someone in it, until it burns; the player's own, as long as it has fuel. */
-  private isRunning = ({ id, harm }: CarHere) => (isDriven(harm) || harm.driver === 'player') && !harm.isWreck && !harm.burnS && (id !== this.wheel?.id || this.fuel > 0)
+  private isRunning = ({ id, look, harm }: CarHere) => (isDriven(harm) || harm.driver === 'player') && !harm.isWreck && !harm.burnS && !goesByLegs(look) && (id !== this.wheel?.id || this.fuel > 0)
   /** `told`: the players whose level and health are told, whom no robot's lie over. */
   private turnRobots(dt: number, told: ToldHere[]) {
     const isDark = !this.room && dayAt(this.now) < DARK_DAY
@@ -5321,7 +5362,9 @@ export class Play {
     if (this.resting?.how === 'sleep') return sleepOn(this.stamina, this.resting.s, dt), this.hears.stamina(this.stamina)
     if (this.resting?.how === 'sit') sitOn(this.stamina, dt)
     if (this.being.isTireless) return
-    spend(this.stamina, gait, dt, rest(this.own, this.restsHere).value, stepEffort(this.own).value)
+    const bike = this.isTreading && this.ridden
+    if (bike) exert(this.stamina, rideEffort(bike, this.wheel!.v, this.wheel!.tilt, this.fuel) * dt * stepEffort(this.own).value)
+    else spend(this.stamina, gait, dt, rest(this.own, this.restsHere).value, stepEffort(this.own).value)
     if (this.stamina.left !== was) this.hears.stamina(this.stamina)
   }
 

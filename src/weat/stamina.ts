@@ -66,6 +66,8 @@ function take(s: Stamina, n: number) {
   s.left = Math.min(s.most, s.left - spent)
   if (!s.left) s.isTired = true
 }
+/** So much spent on something that goes on: pedals trodden. */
+export const exert = take
 /** So much spent at once, on a swing. */
 export function strain(s: Stamina, n: number) {
   take(s, n)

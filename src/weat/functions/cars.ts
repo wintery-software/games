@@ -2,8 +2,11 @@
 
 import { CAR_STANDS, crashShare, driveHealth, healthOf, isEngineAt, leaks, PANES, shotShare, sideShare, throughDoor, throughGlass, unharmed } from '../carHarm'
 import { BrakeLamps } from '../brakeLamps'
+import { BIKES, BIKE_KINDS, type BikeKind, groundShare, leanOf, RIDES, rideBurnt, rideEffort, rideNoise, rideShare, RIDING } from '../bikes'
+import { STANDS, STANDS_SIDE } from '../bikeStands'
 import { TAXI_HUNT } from '../driverless'
 import { AXLE, isTaxi as isTaxiLook, TAXI_KINDS, taxiLook } from '../cars'
+import { STAMINA_MAX } from '../stamina'
 import { HEALTH_MAX } from '../day'
 import { burnt, crashCost, crashHarm, DRIVE, filled, isShattering, leapHarm, LEAP, paceOn, powerOf, ramHarmTo, ramHarmToRobot, steerMost, weakness } from '../driving'
 import { type Gun, GUNS, leftAt, mostOf, PIERCE } from '../guns'
@@ -11,7 +14,7 @@ import { DOWN, downBy } from '../traffic'
 import { ROBOT_KINDS, robotOf } from '../robots'
 import { type Eye, eyeHealth, eyesOf, TAXIS_HAVE } from '../taxiEyes'
 import { BODY_TERM, BODY_TIMES, type GameFunction, HEALTH, KMH, over, share, until } from './kinds'
-import { GUN_KINDS, gunInput, pickNamed, pickOf, ROBOT_INPUT } from './words'
+import { bikeWord, GUN_KINDS, gunInput, pickNamed, pickOf, ROBOT_INPUT } from './words'
 
 /** As the page moves a car: this often (s). */
 const DT = 1 / 60
@@ -46,8 +49,107 @@ const EYE_WORDS: Record<Eye['is'], string> = { radar: '车顶激光雷达', corn
 
 /** One that has lost so much of its health on one side. */
 const dented = (look: number, side: number, lost: number) => ({ ...wholeCar, health: healthOf(look) * (1 - lost), dents: PANES.map((_, i) => (i === side ? lost : 0)) })
+const DEG = Math.PI / 180
+/** The same of one on two wheels: how fast it goes on the level with nothing the matter with its rider, `share` of it. */
+const rideMost = (kind: BikeKind, isSoft: boolean, slope: number, left: number, isTired = false) => RIDES[kind].v * groundShare(kind, isSoft, -slope * DEG) * rideShare(kind, 1, left, isTired)
+/** What goes on two wheels, each its own numbers. */
+const RIDDEN = BIKE_KINDS.map((kind): GameFunction => {
+  const { goesBy } = BIKES[kind]
+  const now = () => RIDES[kind]
+  const store = goesBy === 'fuel' ? '油量' : '电量'
+  return {
+    id: `ride-${kind}`,
+    name: bikeWord(kind),
+    group: 'cars',
+    formula: [
+      '[加速度] = {pull} × (1 − {fades} × ([车速] ÷ [最高车速])²)',
+      '[最高车速] = {v} × [地面系数] × [坡度系数] × [骑手系数]，[后退] {backV}',
+      '[地面系数]：[铺装路面] 1，[草地与泥土] {soft}；[坡度系数] = 1 − {climb} × sin([上坡角度])',
+      '[最大转向角] = {most} ÷ (1 + [车速] ÷ {halfV})',
+      ...(goesBy === 'legs' ? ['[每秒体力消耗] = {effort} × ([车速] ÷ {v})^1.5 × [坡度影响] × [负重影响]'] : goesBy === 'battery' ? ['[每秒体力消耗] = {effort} × ([车速] ÷ {v})^1.5 × [坡度影响] × [负重影响]，[有电时] × {helped}', '[每秒电量消耗] = [车速] ÷ {m}，[电量耗尽后的速度系数] = {empty}'] : ['[每秒油量消耗] = [车速] ÷ {m} + 1 ÷ {s}']),
+      '[噪音范围] = {noiseR} + {noiseV} × [车速]',
+    ],
+    params: {
+      v: { name: '最高车速', unit: '米/秒' },
+      backV: { name: '后退车速', unit: '米/秒' },
+      pull: { name: '起步加速度', unit: '米/秒²' },
+      fades: { name: '最高车速时的加速度降幅', ...share },
+      brake: { name: '制动减速度', unit: '米/秒²' },
+      roll: { name: '滑行减速度', unit: '米/秒²' },
+      most: { name: '静止时的最大转向角', unit: '弧度' },
+      halfV: { name: '转向角减半的车速', unit: '米/秒' },
+      soft: { name: '草地与泥土上的速度', ...share },
+      climb: { name: '坡度影响' },
+      effort: { name: '全速骑行每秒体力消耗' },
+      helped: { name: '有电时的体力消耗', ...share },
+      empty: { name: '能源耗尽后的速度', ...share },
+      m: { name: `满${store}行驶距离`, unit: '米' },
+      s: { name: `满${store}怠速时间`, unit: '秒' },
+      health: { name: '车辆' + HEALTH },
+      noiseR: { name: '静止时的噪音范围', unit: '米' },
+      noiseV: { name: '每米/秒车速增加的噪音范围', unit: '米' },
+    },
+    curves: [
+      { name: '坡度与最高车速', x: { name: '上坡角度', unit: '度', from: -10, to: 15 }, y: { name: '最高车速', unit: '公里/小时' }, lines: () => [{ name: '铺装路面', of: (deg) => rideMost(kind, false, deg, 1) * KMH }, { name: '草地与泥土', of: (deg) => rideMost(kind, true, deg, 1) * KMH }] },
+      { name: '车速与噪音范围', x: { name: '车速', unit: '公里/小时', from: 0, to: 80 }, y: { name: '噪音范围', unit: '米' }, lines: () => [{ name: '噪音范围', of: (kmh) => rideNoise(kind, kmh / KMH) }] },
+    ],
+    trial: {
+      inputs: [{ key: 'slope', name: '上坡角度', unit: '度', first: 0, from: -10, to: 15, step: 1 }, { key: 'left', name: goesBy === 'legs' ? '体力' : store, ...share, first: 1, from: 0, to: 1, step: 0.01 }],
+      facts: ({ slope, left }) => {
+        const [isTired, held] = goesBy === 'legs' ? [left <= 0, 1] : [false, left]
+        const most = rideMost(kind, false, slope, held, isTired)
+        const costs = rideEffort(kind, most, -slope * DEG, held)
+        const burns = rideBurnt(kind, most, 1)
+        return [
+          { name: '铺装路面最高车速', unit: '公里/小时', value: most * KMH },
+          { name: '草地与泥土最高车速', unit: '公里/小时', value: rideMost(kind, true, slope, held, isTired) * KMH },
+          { name: '全速骑行至体力耗尽', unit: '秒', value: costs > 0 ? STAMINA_MAX / costs : null, none: '不会耗尽' },
+          ...(goesBy === 'legs' ? [] : [{ name: `满${store}全速行驶时间`, unit: '秒', value: burns > 0 && held > 0 ? 1 / burns : null, none: '不消耗' }]),
+          { name: '最大倾斜角', unit: '度', value: leanOf(kind, most, now().most / (1 + most / now().halfV)) / DEG },
+        ]
+      },
+    },
+  }
+})
 
 export const CARS: readonly GameFunction[] = [
+  ...RIDDEN,
+  {
+    id: 'riding',
+    name: '两轮车辆的摔倒',
+    group: 'cars',
+    formula: ['[撞击车速] > {throwV}：骑手被甩出，车辆倒地', '[离车车速] > {fallV}：车辆倒地', '[体力耗尽后的骑行速度] = [原速度] × {tired}', '[下坡最高车速] ≤ [平路最高车速] × {downhill}'],
+    params: { tired: { name: '体力耗尽后的速度', ...share }, downhill: { name: '下坡最高车速倍率' }, throwV: { name: '甩出骑手的撞击车速', unit: '米/秒' }, fallV: { name: '车辆倒地的离车车速', unit: '米/秒' } },
+    trial: {
+      inputs: [speedInput(30)],
+      facts: ({ kmh }) => {
+        const v = kmh / KMH
+        return [
+          { name: '甩出时骑手受到的伤害', value: v > RIDING.throwV ? leapHarm(v) : null, none: '不会甩出' },
+          { name: '离车时受到的伤害', value: v > LEAP.from ? leapHarm(v) : null, none: '不受伤害' },
+          { name: '离车时车辆是否倒地', value: v > RIDING.fallV ? 1 : null, none: '不倒地' },
+        ]
+      },
+    },
+  },
+  {
+    id: 'bikeStands',
+    name: '街道上的两轮车辆',
+    group: 'cars',
+    formula: ['[每个区域出现概率] = {chance}', '[某种车辆的占比] = [该车辆权重] ÷ [全部权重之和]', '骑走后 {againMin} 分钟内不再出现'],
+    params: {
+      chance: { name: '每个区域出现概率', ...share },
+      ...Object.fromEntries(BIKE_KINDS.map((kind) => [kind, { name: `${bikeWord(kind)}权重` }])),
+      againMin: { name: '再次出现的间隔', unit: '分钟' },
+    },
+    trial: {
+      inputs: [{ key: 'n', name: '区域数', unit: '个', first: 256, from: 1, to: 2000, step: 1 }],
+      facts: ({ n }) => {
+        const all = BIKE_KINDS.reduce((sum, kind) => sum + STANDS[kind], 0)
+        return [{ name: '面积', unit: '平方公里', value: (n * STANDS_SIDE ** 2) / 1e6 }, ...BIKE_KINDS.map((kind) => ({ name: `${bikeWord(kind)}停放处`, unit: '处', value: all ? (n * STANDS.chance * STANDS[kind]) / all : 0 }))]
+      },
+    },
+  },
   {
     id: 'drive',
     name: '汽车加速与制动',

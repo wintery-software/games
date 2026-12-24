@@ -253,6 +253,7 @@ export default {
     sentry: 'Sentry Gun',
   },
   taxi: { driverless: 'Driverless Taxi', twoSeater: 'Two-Seat Driverless Taxi' },
+  bike: { roadBike: 'Road Bike', mountainBike: 'Mountain Bike', electricBike: 'Electric Mountain Bike', scooter: 'Electric Scooter', motorcycle: 'Motorcycle' },
   /** What they see with (taxiEyes.ts). */
   taxiEye: { radar: 'Lidar', camera: 'Cameras' },
   attribute: {
@@ -264,7 +265,7 @@ export default {
   },
   weather: { clear: 'Clear', cloudy: 'Partly cloudy', overcast: 'Overcast', fog: 'Fog', rain: 'Rain', snow: 'Snow', storm: 'Thunderstorm' },
   wear: { head: 'Head', body: 'Body', vest: 'Vest', legs: 'Legs', feet: 'Feet', back: 'Back' },
-  kind: { fresh: 'Fresh', food: 'Food', drink: 'Drinks', medicine: 'Medicine', gun: 'Guns', ammo: 'Ammo', weapon: 'Weapons', clothing: 'Clothing', material: 'Materials', robot: 'Robots', effect: 'Effects' },
+  kind: { fresh: 'Fresh', food: 'Food', drink: 'Drinks', medicine: 'Medicine', gun: 'Guns', ammo: 'Ammo', weapon: 'Weapons', clothing: 'Clothing', material: 'Materials', robot: 'Robots', vehicle: 'Two-Wheelers', effect: 'Effects' },
   gearGroup: { pistol: 'Pistols', submachineGun: 'Submachine Guns', shotgun: 'Shotguns', rifle: 'Rifles', huntingRifle: 'Hunting Rifles', marksmanRifle: 'Marksman Rifles', sniperRifle: 'Sniper Rifles', blade: 'Bladed Weapons', blunt: 'Blunt Weapons' },
   thing: {
     clerk: 'Clerk', crates: 'Crates', pallet: 'Pallet',
@@ -273,5 +274,5 @@ export default {
     doctor: 'Doctor', engineerPower: 'Power Engineer', engineerComms: 'Communications Engineer', engineerNetwork: 'Network Engineer', engineerTraining: 'Model Training Engineer', surgery: 'Operating Table', lane: 'Lane', counter: 'Counter', coolers: 'Coolers', supplies: 'Supplies', fittingRoom: 'Fitting Room', exit: 'Exit', car: 'Car', coins: 'Coins',
   },
   place: { alliance: 'WEAT Combat Center', aid: 'WEAT Aid Station', 'aid-downtown': 'Saint James Park WEAT Aid Station' },
-  do: { talk: 'Talk', haul: 'Pick Up', stow: 'Put Down', putBack: 'Put Back', enter: 'Enter', leave: 'Leave', open: 'Open', putFood: 'Store All Food', putClothes: 'Store All Clothes', cook: 'Cook', forge: 'Upgrade', sleep: 'Sleep', sit: 'Sit', bathe: 'Take a Shower', shop: 'Shop', search: 'Search', emptied: 'Emptied', treat: 'Get Treated', surgery: 'Gender-Affirming Surgery', newPaper: 'New Target', drive: 'Drive', change: 'Change', getUp: 'Get Up', standUp: 'Stand Up' },
+  do: { talk: 'Talk', haul: 'Pick Up', stow: 'Put Down', putBack: 'Put Back', enter: 'Enter', leave: 'Leave', open: 'Open', putFood: 'Store All Food', putClothes: 'Store All Clothes', cook: 'Cook', forge: 'Upgrade', sleep: 'Sleep', sit: 'Sit', bathe: 'Take a Shower', shop: 'Shop', search: 'Search', emptied: 'Emptied', treat: 'Get Treated', surgery: 'Gender-Affirming Surgery', newPaper: 'New Target', drive: 'Drive', ride: 'Ride', change: 'Change', getUp: 'Get Up', standUp: 'Stand Up' },
 }

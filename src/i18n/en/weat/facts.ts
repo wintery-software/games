@@ -59,6 +59,8 @@ export default {
     callRange: 'Siren range',
     inflicts: 'Inflicts',
     weakPoint: 'Weak point',
+    offRoadPace: 'Off-road speed',
+    rideRange: 'Travel range',
     criticalChance: 'Critical chance',
     bleedChance: 'Bleed chance',
     stunChance: 'Stun chance',

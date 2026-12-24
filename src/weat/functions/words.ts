@@ -4,6 +4,7 @@
 import facts from '../../i18n/zh-CN/weat/facts'
 import names from '../../i18n/zh-CN/weat/names'
 import things from '../../i18n/zh-CN/weat/things'
+import type { BikeKind } from '../bikes'
 import { SOURCE_LOCALE } from '../../i18n/locales'
 import { byName, inGroups } from '../../shared/nameOrder'
 import { WEAPON_KINDS, type GearKind } from '../gear'
@@ -27,6 +28,7 @@ export const affixWord = (id: AffixId) => names.affix[id]
 export const effectWord = (kind: EffectKind) => names.effect[kind]
 /** (What a gender is given by is called the same for each.) */
 export const surgeryWord = (what: Surgery) => `${things.surgery[what]}${what === 'female' ? '（男变女）' : what === 'male' ? '（女变男）' : ''}`
+export const bikeWord = (kind: BikeKind) => names.bike[kind]
 export const robotWord = (kind: RobotKind) => names.robot[kind]
 export const boxWord = (kind: BoxKind) => names.thing[kind]
 export const placeWord = (id: string) => givenName(id) ?? (names.place as Record<string, string>)[id] ?? placeOfId(id)?.name ?? id

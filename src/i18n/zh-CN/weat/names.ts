@@ -262,6 +262,8 @@ export default {
   },
   /** The taxis that drive themselves (cars.ts). */
   taxi: { driverless: '无人驾驶出租车', twoSeater: '双座无人驾驶出租车' },
+  /** What goes on two wheels (bikes.ts). */
+  bike: { roadBike: '公路车', mountainBike: '山地车', electricBike: '电助力山地车', scooter: '电动滑板车', motorcycle: '摩托车' },
   /** What they see with (taxiEyes.ts). */
   taxiEye: { radar: '激光雷达', camera: '摄像头' },
   /** attributes.ts */
@@ -276,7 +278,7 @@ export default {
   /** The parts of the body things are worn on. */
   wear: { head: '头部', body: '上身', vest: '护甲', legs: '下身', feet: '足部', back: '背部' },
   /** What a thing is: the shelves of a shop, and the sections of the codex. */
-  kind: { fresh: '生鲜', food: '食品', drink: '饮料', medicine: '药品', gun: '枪械', ammo: '弹药', weapon: '武器', clothing: '服装', material: '材料', robot: '智械', effect: '状态' },
+  kind: { fresh: '生鲜', food: '食品', drink: '饮料', medicine: '药品', gun: '枪械', ammo: '弹药', weapon: '武器', clothing: '服装', material: '材料', robot: '智械', vehicle: '两轮车辆', effect: '状态' },
   /** What the weapons are listed under, by sort (gearGroups.ts). */
   gearGroup: { pistol: '手枪', submachineGun: '冲锋枪', shotgun: '霰弹枪', rifle: '步枪', huntingRifle: '猎枪', marksmanRifle: '精确射手步枪', sniperRifle: '狙击枪', blade: '近战利器', blunt: '近战钝器' },
   /** What stands in the rooms and in the streets. */
@@ -289,5 +291,5 @@ export default {
   /** Places with no name of their own on a sign, by their id (rooms/*.ts). WEAT, the alliance's name, is written so in every language. */
   place: { alliance: 'WEAT 作战中心', aid: 'WEAT 救护站', 'aid-downtown': 'Saint James Park WEAT 救护站' },
   /** What there is to do with a thing (doings.ts). */
-  do: { talk: '交谈', haul: '搬起', stow: '放置', putBack: '放回', enter: '进入', leave: '离开', open: '打开', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹饪', forge: '强化', sleep: '睡觉', sit: '坐下', bathe: '洗澡', shop: '购物', search: '搜索', emptied: '已搜空', treat: '治疗', surgery: '性别重置手术', newPaper: '更换靶纸', drive: '驾驶', change: '更衣', getUp: '起床', standUp: '起身' },
+  do: { talk: '交谈', haul: '搬起', stow: '放置', putBack: '放回', enter: '进入', leave: '离开', open: '打开', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹饪', forge: '强化', sleep: '睡觉', sit: '坐下', bathe: '洗澡', shop: '购物', search: '搜索', emptied: '已搜空', treat: '治疗', surgery: '性别重置手术', newPaper: '更换靶纸', drive: '驾驶', ride: '骑行', change: '更衣', getUp: '起床', standUp: '起身' },
 } as const

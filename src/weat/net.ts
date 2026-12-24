@@ -4,6 +4,7 @@ import type { TaxiDoes } from './driverless'
 import type { Said } from '../i18n/keys'
 import type { Gave, Goals } from './alliance'
 import type { AttributeKind, Points } from './attributes'
+import type { BikeKind } from './bikes'
 import type { CarHarm } from './carHarm'
 import type { CarInfo } from './cars'
 import type { Channel } from './chat'
@@ -251,6 +252,8 @@ export type DevAsk =
   | { do: 'robot'; kind: RobotKind }
   /** A taxi that drives itself, on a lane near by: the tall one, or the golden one for two. */
   | { do: 'taxi'; isGolden?: boolean }
+  /** One on two wheels, a few steps ahead. */
+  | { do: 'bike'; kind: BikeKind }
 
 export type CarAim = { car: number; along: number; across: number; high: number; /** How far aside of it the barrel points as it goes off (rad), and up, for each metre. */ aside?: number; lift?: number }
 
@@ -288,8 +291,8 @@ export type ToWorld =
   | { t: 'reload' }
   /** The gun in hand held on whoever drives a car, from now on; or on no one (null). */
   | { t: 'aim'; car: number | null }
-  /** The car they drive is there, going so fast; and has run into something, that hard, and into that car. */
-  | { t: 'drive'; x: number; y: number; z: number; facing: number; tilt: number; v: number; hit?: { v: number; car: number | null } }
+  /** The car they drive is there, going so fast; and has run into something, that hard, and into that car. `isTrodden`: on two wheels, they tread the pedals, or push. */
+  | { t: 'drive'; x: number; y: number; z: number; facing: number; tilt: number; v: number; isTrodden?: true; hit?: { v: number; car: number | null } }
   | { t: 'alight' }
   | { t: 'hand'; slot: number }
   | { t: 'use'; slot: number }

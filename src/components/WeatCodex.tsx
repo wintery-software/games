@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useState } from 'react'
-import { Apple01Icon, BaseballBatIcon, BulletIcon, FirstAidKitIcon, GunIcon, HeartPulseIcon, NutIcon, Robot01Icon, TShirtIcon } from '@hugeicons/core-free-icons'
+import { Apple01Icon, BaseballBatIcon, BicycleIcon, BulletIcon, FirstAidKitIcon, GunIcon, HeartPulseIcon, NutIcon, Robot01Icon, TShirtIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -13,6 +13,7 @@ import { factsOf as effectFactsOf } from '@/components/WeatEffects'
 import { QualityMark } from '@/components/WeatGearName'
 import { factsOf as gearFactsOf, Picture, type PictureOf, rateText } from '@/components/WeatPack'
 import { QUALITY_TEXT } from '@/components/weatQuality'
+import { type BikeKind, BIKES, rideNoise, RIDES } from '@/weat/bikes'
 import { healthOf } from '@/weat/carHarm'
 import { TAXI_KINDS, taxiLook, type TaxiKind } from '@/weat/cars'
 import { CODEX, CODEX_ENTRIES, type CodexEntry, type CodexSection, entriesByKind, entriesOf, type MachineKind } from '@/weat/codex'
@@ -23,7 +24,7 @@ import { effectOf } from '@/weat/effectKinds'
 import { gearOf, type GearKind, isGraded } from '@/weat/gear'
 import type { Play } from '@/weat/play'
 import { QUALITIES, type Quality } from '@/weat/quality'
-import { effectName, gearName, kindName, qualityWord, robotName, taxiName } from '@/weat/say'
+import { bikeName, effectName, gearName, kindName, qualityWord, robotName, taxiName } from '@/weat/say'
 import { NOTE } from '@/weat/style'
 import { UNKNOWN_ICON } from '@/weat/unknownIcon'
 import { ROBOT_LEVEL_MAX, type RobotInfo, type RobotKind, robotOf } from '@/weat/robots'
@@ -34,12 +35,14 @@ import { ROBOT_LEVEL_MAX, type RobotInfo, type RobotKind, robotOf } from '@/weat
 
 const isTaxi = (kind: MachineKind): kind is TaxiKind => (TAXI_KINDS as readonly MachineKind[]).includes(kind)
 
-const machinePictures = new WeakMap<Play, Map<MachineKind, string>>()
+const isRiddenKind = (kind: MachineKind | BikeKind): kind is BikeKind => kind in BIKES
+
+const machinePictures = new WeakMap<Play, Map<MachineKind | BikeKind, string>>()
 /** Each machine's picture, taken once by the stage. */
-function machinePictureOf(play: Play, kind: MachineKind) {
-  const pictures = machinePictures.get(play) ?? new Map<MachineKind, string>()
+function machinePictureOf(play: Play, kind: MachineKind | BikeKind) {
+  const pictures = machinePictures.get(play) ?? new Map<MachineKind | BikeKind, string>()
   machinePictures.set(play, pictures)
-  if (!pictures.has(kind)) pictures.set(kind, isTaxi(kind) ? play.stage.taxiPicture(kind) : play.stage.robotPicture(kind))
+  if (!pictures.has(kind)) pictures.set(kind, isRiddenKind(kind) ? play.stage.bikePicture(kind) : isTaxi(kind) ? play.stage.taxiPicture(kind) : play.stage.robotPicture(kind))
   return pictures.get(kind)
 }
 
@@ -68,6 +71,20 @@ const taxiFacts = (kind: TaxiKind): FactRow[] => [
   [t('weat.fact.pace'), `${TAXI_HUNT.v} m/s`],
   [t('weat.fact.weakPoint'), t(kind === 'driverless' ? 'weat.taxiEye.radar' : 'weat.taxiEye.camera')],
 ]
+
+/** What is told of one on two wheels: as fast as it goes on the level, and what it takes of its rider then. */
+function bikeFacts(kind: BikeKind): FactRow[] {
+  const { v, soft, health, effort, helped, m } = RIDES[kind]
+  const cost = +(BIKES[kind].goesBy === 'legs' ? effort : effort * helped).toFixed(2)
+  return [
+    [t('weat.fact.health'), health],
+    [t('weat.fact.pace'), `${v} m/s`],
+    [t('weat.fact.offRoadPace'), `${+(v * soft).toFixed(1)} m/s`],
+    ...(m ? [[t('weat.fact.rideRange'), `${+(m / 1000).toFixed(1)} km`] as const] : []),
+    ...(cost ? [[t('weat.fact.staminaCost'), `${cost}/s`] as const] : []),
+    [t('weat.fact.heard'), `${Math.round(rideNoise(kind, v))} m`],
+  ]
+}
 
 /** A thing in every quality of it met: a row for each with what is its own, one under another, then once what is the same in all there are. */
 function GradedFacts({ kind, met, isInTwo }: { kind: GearKind; met: readonly Quality[]; isInTwo: boolean }) {
@@ -110,6 +127,7 @@ function GradedFacts({ kind, met, isInTwo }: { kind: GearKind; met: readonly Qua
 /** What is told of each kind of a section, and its picture. */
 function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { name: string; facts: () => readonly FactRow[]; picture: () => ReactNode; graded?: GearKind }[] {
   if (section.of === 'robot') return section.kinds.map((k) => ({ name: isTaxi(k) ? taxiName(k) : robotName(k), facts: () => (isTaxi(k) ? taxiFacts(k) : robotFactsOf(k)), picture: () => <Picture src={machinePictureOf(play, k)} className="size-16" /> }))
+  if (section.of === 'vehicle') return section.kinds.map((k) => ({ name: bikeName(k), facts: () => bikeFacts(k), picture: () => <Picture src={machinePictureOf(play, k)} className="size-16" /> }))
   if (section.of === 'gear') return section.kinds.map((k) => ({ name: gearName(k), facts: () => gearFactsOf({ kind: k, n: 1 }), picture: () => <Picture src={pictureOf(k)} className="relative size-9" />, ...(isGraded(k) && { graded: k }) }))
   return section.kinds.map((k) => ({
     name: effectName(k),
@@ -150,7 +168,7 @@ function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: 
   const kinds = shownOf(section, play, pictureOf)
   const [picked, setPicked] = useState<number | null>(null)
   const at = picked ?? metOf.findIndex((of) => of.length)
-  const isLarge = section.of === 'robot'
+  const isLarge = section.of === 'robot' || section.of === 'vehicle'
   const height = isLarge ? '!h-18' : 'h-12'
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!e.key.startsWith('Arrow')) return
@@ -198,6 +216,7 @@ function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: 
 
 const ICONS: Record<CodexSection['key'], IconSvgElement> = {
   robot: Robot01Icon,
+  vehicle: BicycleIcon,
   weapon: BaseballBatIcon,
   gun: GunIcon,
   ammo: BulletIcon,

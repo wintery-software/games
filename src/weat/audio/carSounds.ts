@@ -1,8 +1,7 @@
 // The cars that are heard, each from where it is: its engine or its motor (engine.ts), and its tyres; higher as it comes
 // nearer, lower as it goes.
 
-import { isElectric, isTallCar, makeOf } from '../cars'
-import { Engine, ENGINES, Motor, type Turns } from '../engine'
+import { type Turns, turnsOf } from '../engine'
 import { farOf, nearestOf, nearness, shiftOf, type Place } from '../mixer'
 import { load } from '../recordings'
 import { STILL, type Tyres } from '../tyres'
@@ -48,7 +47,7 @@ onSilence((c) => {
 
 /** Its engine, begun; null, while its recordings are not there. */
 function startEngine(c: AudioContext, { look, v, isPulling }: CarHeard, into: AudioNode): CarHere['engine'] {
-  const turns: Turns = isElectric(look) ? new Motor() : new Engine(ENGINES[makeOf(look)], isTallCar(look))
+  const turns = turnsOf(look)
   const all = turns.loops.map(({ file }) => loopRecording(c, file))
   if (!all.every((r) => !!r)) return null
   const at = turns.turnsAt(v, isPulling, c.currentTime)

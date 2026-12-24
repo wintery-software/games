@@ -1,9 +1,11 @@
 // A car a player drives: how it pulls, brakes and turns, what stops it, and what it burns. The page moves its own with
 // this, frame by frame; the server checks where it says it is, and does the rest (game.ts).
 
+import { bikeOf, groundShare, RIDES, rideShare } from './bikes'
 import { CAR_STANDS, driveHealth, healthOf, type CarHarm } from './carHarm'
-import { AXLE, deepIn, sizeOf, type CarInfo } from './cars'
+import { axleOf, deepIn, sizeOf, type CarInfo } from './cars'
 import { HEIGHT, type Grid } from './grid'
+import { isGrass, kindOf } from './kinds'
 import { numbers } from './numbers'
 
 /** `v`: how fast it goes, backwards under 0 (m/s); `steer`: how far its front wheels are turned, to its left (rad). */
@@ -15,6 +17,8 @@ export type Wheel = { gas: number; steer: number; isBraking: boolean }
 
 /** The world is seen from so much farther off by one who drives. */
 export const DRIVE_ZOOM = 0.7
+/** Slower on two wheels, one needs to see less far. */
+export const RIDE_ZOOM = 0.85
 /** As fast as it goes, forward and back (m/s); how it pulls, brakes, and rolls to a stop (m/s²); and how much less it pulls as it comes to its fastest. */
 export const DRIVE = numbers('drive', { v: [2, 45], backV: [1, 20], pull: [0.5, 30], fades: [0, 0.95], brake: [1, 40], roll: [0.1, 15] })
 /** Its wheels turn so far (rad), less the faster it goes (at so many m/s, half), and so soon (1/s). */
@@ -22,6 +26,8 @@ const STEER = numbers('steer', { most: [0.1, 1.2], halfV: [1, 60], soon: [0.5, 3
 /** Up a kerb, no higher, and through what is no higher over that (m). */
 const KERB = 0.55
 const BODY_H = 1.3
+/** Whoever rides one on two wheels is so high (m). */
+export const RIDER_H = 1.75
 /** What is before its wheels, or behind them, is so much lower to it: a step it comes to is not climbed yet. */
 const NOSE_UP = 0.3
 /** What it runs into throws it back at so much of its speed. */
@@ -48,6 +54,11 @@ export function powerOf(harm: CarHarm, fuel: number, look: number) {
   if (fuel <= 0 || harm.burnS || harm.isWreck || !harm.health) return 0
   return weakness((driveHealth(look, harm) / healthOf(look)) * CAR_STANDS.health) * (harm.flat ? WEAK.flat : 1)
 }
+/** The same of one on two wheels: that, and how much whoever rides it gets out of it (bikes.ts `rideShare`). */
+export function ridePowerOf(look: number, harm: CarHarm, left: number, legs: number, isTired: boolean) {
+  const bike = bikeOf(look)
+  return bike ? powerOf(harm, 1, look) * rideShare(bike, legs, left, isTired) : powerOf(harm, left, look)
+}
 /** Slower than `from` nothing comes of running into something (m/s); faster, it costs a car `each` for the square of all past `off`. Faster than `shatterV`, its window there breaks, and whoever is in it is hurt, `harm` for each m/s past `harmOff`. */
 const CRASH = numbers('crash', { from: [0, 30], off: [0, 30], each: [0, 30], shatterV: [0, 45], harmOff: [0, 45], harm: [0, 50] })
 export const isShattering = (v: number) => v > CRASH.shatterV
@@ -63,22 +74,28 @@ export const leapHarm = (v: number) => Math.max(0, v - LEAP.from) * LEAP.each
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 /** The places of its body that are tried (m), and how large each is. */
 const TRY_R = 0.32
-function floorsAt({ x, z, facing }: Driven, from: Floors, grid: Grid): Floors {
-  const [sin, cos] = [Math.sin(facing) * AXLE, Math.cos(facing) * AXLE]
+const BIKE_TRY_R = 0.24
+function floorsAt({ x, z, facing }: Driven, from: Floors, axle: number, grid: Grid): Floors {
+  const [sin, cos] = [Math.sin(facing) * axle, Math.cos(facing) * axle]
   return [grid.floorUnder(x + sin, z + cos, Math.min(HEIGHT, from[0] + KERB)), grid.floorUnder(x - sin, z - cos, Math.min(HEIGHT, from[1] + KERB))]
 }
 /** How many of them have no room there. */
 function blockedAt(c: Driven, [front, back]: Floors, look: number, grid: Grid) {
   const { l, w } = sizeOf(look)
   const [sin, cos] = [Math.sin(c.facing), Math.cos(c.facing)]
-  const [halfL, halfW] = [l / 2 - TRY_R, w / 2 - TRY_R]
+  const axle = axleOf(look)
+  // (One on two wheels is narrower than what is tried: it goes where someone on foot does.)
+  const bike = bikeOf(look)
+  const r = bike ? BIKE_TRY_R : TRY_R
+  const [halfL, halfW] = [l / 2 - r, bike ? 0 : w / 2 - r]
+  const high = bike ? RIDER_H : BODY_H
   let n = 0
   for (let i = 0; i <= 6; i++) {
     const along = -halfL + (halfL * i) / 3
-    const y = (front + back) / 2 + ((front - back) / (AXLE * 2)) * along + KERB + (i % 6 ? 0 : NOSE_UP)
-    for (const across of i % 6 ? [-halfW, halfW] : [-halfW, 0, halfW]) {
+    const y = (front + back) / 2 + ((front - back) / (axle * 2)) * along + KERB + (i % 6 ? 0 : NOSE_UP)
+    for (const across of bike ? [0] : i % 6 ? [-halfW, halfW] : [-halfW, 0, halfW]) {
       const [x, z] = [c.x + sin * along + cos * across, c.z + cos * along - sin * across]
-      if (!grid.isOpen(x, z) || grid.isBlocked(x - TRY_R, y, z - TRY_R, x + TRY_R, y + BODY_H - KERB - (i % 6 ? 0 : NOSE_UP), z + TRY_R)) n++
+      if (!grid.isOpen(x, z) || grid.isBlocked(x - r, y, z - r, x + r, y + high - KERB - (i % 6 ? 0 : NOSE_UP), z + r)) n++
     }
   }
   return n
@@ -86,6 +103,8 @@ function blockedAt(c: Driven, [front, back]: Floors, look: number, grid: Grid) {
 /** The first of the other cars it would be deeper in there than where it is. */
 const carIn = (next: Driven, now: Driven, look: number, others: Iterable<CarInfo>) => {
   for (const o of others) {
+    // (What goes on two wheels is no wall to anything: a car knocks it over, traffic.ts.)
+    if (bikeOf(o.look)) continue
     const { deep } = deepIn({ ...next, look }, o)
     if (deep && deep > deepIn({ ...now, look }, o).deep) return o
   }
@@ -108,34 +127,45 @@ export function stickWheel({ facing }: Driven, x: number, z: number, push: numbe
   return { gas: Math.min(1, push) * (isBack ? -1 : 1), steer: clamp(steer * much, -1, 1) }
 }
 
+/** How one of that look goes, and steers. */
+export type Going = Record<'v' | 'backV' | 'pull' | 'fades' | 'brake' | 'roll', number>
+export const goingOf = (look: number): Going => { const bike = bikeOf(look); return bike ? RIDES[bike] : DRIVE }
+/** Whether it is on grass, earth or sand. */
+export function isSoftAt(grid: Grid, { x, y, z }: { x: number; y: number; z: number }) {
+  const cell = grid.get(Math.floor(x), Math.max(0, Math.floor(y - 0.12)), Math.floor(z))
+  const kind = kindOf(cell)
+  return isGrass(cell) || kind === 'dirt' || kind === 'sand' || kind === 'gravel'
+}
+
 /** How fast it goes `dt` s on. */
-export function paceOn(v: number, { gas, isBraking }: Pick<Wheel, 'gas' | 'isBraking'>, power: number, dt: number) {
+export function paceOn(v: number, { gas, isBraking }: Pick<Wheel, 'gas' | 'isBraking'>, power: number, dt: number, by: Going = DRIVE) {
   // (Against the way it goes, the pedal is its brake.)
   const isAgainst = gas * v < 0 && Math.abs(v) > 0.5
-  if (isBraking || isAgainst) return v - Math.sign(v) * Math.min(Math.abs(v), DRIVE.brake * (isBraking ? 1 : Math.abs(gas)) * dt)
-  const most = (gas < 0 ? DRIVE.backV : DRIVE.v) * power
-  if (gas && power && Math.abs(v) < most) return clamp(v + gas * DRIVE.pull * (1 - (Math.abs(v) / most) ** 2 * DRIVE.fades) * dt, -most, most)
-  return v - Math.sign(v) * Math.min(Math.abs(v), DRIVE.roll * (Math.abs(v) > most ? 2 : 1) * dt)
+  if (isBraking || isAgainst) return v - Math.sign(v) * Math.min(Math.abs(v), by.brake * (isBraking ? 1 : Math.abs(gas)) * dt)
+  const most = (gas < 0 ? by.backV : by.v) * power
+  if (gas && power && Math.abs(v) < most) return clamp(v + gas * by.pull * (1 - (Math.abs(v) / most) ** 2 * by.fades) * dt, -most, most)
+  return v - Math.sign(v) * Math.min(Math.abs(v), by.roll * (Math.abs(v) > most ? 2 : 1) * dt)
 }
 /** How far its wheels turn at the most, so fast (rad). */
-export const steerMost = (v: number) => STEER.most / (1 + Math.abs(v) / STEER.halfV)
+export const steerMost = (v: number, { most, halfV }: Record<'most' | 'halfV', number> = STEER) => most / (1 + Math.abs(v) / halfV)
 
 /** Drives it on: how hard it ran into something (m/s; 0: it did not), and into which car, if one. */
 export function drive(c: Driven, look: number, wheel: Wheel, power: number, dt: number, grid: Grid, others: Iterable<CarInfo>): { v: number; car: number | null } {
-  c.v = paceOn(c.v, wheel, power, dt)
-  c.steer += (wheel.steer * steerMost(c.v) - c.steer) * (1 - Math.exp(-dt * STEER.soon))
+  const [bike, axle] = [bikeOf(look), axleOf(look)]
+  c.v = paceOn(c.v, wheel, bike ? power * groundShare(bike, isSoftAt(grid, c), c.tilt) : power, dt, goingOf(look))
+  c.steer += (wheel.steer * steerMost(c.v, bike && RIDES[bike]) - c.steer) * (1 - Math.exp(-dt * STEER.soon))
   let hit = { v: 0, car: null as number | null }
-  c.floors ??= floorsAt(c, [c.y, c.y], grid)
+  c.floors ??= floorsAt(c, [c.y, c.y], axle, grid)
   const isStuck = blockedAt(c, c.floors, look, grid) > 0
   const steps = Math.max(1, Math.ceil((Math.abs(c.v) * dt) / 0.25))
   for (let i = 0; i < steps; i++) {
     const s = (c.v * dt) / steps
     const was = isStuck ? blockedAt(c, c.floors!, look, grid) : 0
-    const next = { ...c, facing: c.facing + (s * Math.tan(c.steer)) / (AXLE * 2) }
+    const next = { ...c, facing: c.facing + (s * Math.tan(c.steer)) / (axle * 2) }
     next.x += Math.sin(next.facing) * s
     next.z += Math.cos(next.facing) * s
     const o = carIn(next, c, look, others)
-    next.floors = floorsAt(next, c.floors!, grid)
+    next.floors = floorsAt(next, c.floors!, axle, grid)
     const n = blockedAt(next, next.floors, look, grid)
     // (Out of what it is in already, it may go; no farther into it.)
     const isShut = o || n > was
@@ -149,7 +179,7 @@ export function drive(c: Driven, look: number, wheel: Wheel, power: number, dt: 
   const [front, back] = c.floors!
   const k = 1 - Math.exp(-dt * SPRING_K)
   c.y += ((front + back) / 2 - c.y) * k
-  c.tilt += (Math.atan2(back - front, AXLE * 2) - c.tilt) * k
+  c.tilt += (Math.atan2(back - front, axle * 2) - c.tilt) * k
   return hit
 }
 
