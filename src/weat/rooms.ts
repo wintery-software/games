@@ -5,7 +5,7 @@
 // Rooms lie in the same coordinates as the land, past its east edge, each in a place of its own (`slot`): so walking,
 // blows, zombies and things on the ground go on in them as they do outside.
 
-import { CHUNK, CHUNK_CELLS, cornerOf, HEIGHT, inChunk, ROOMS_D, ROOMS_X } from './grid'
+import { CHUNK, CHUNK_CELLS, cornerOf, HEIGHT, inChunk, isAmongRooms, ROOMS_D, ROOMS_X } from './grid'
 import { cellOf } from './kinds'
 import type { GateKind } from './passage'
 import type { ZombieKind } from './zombies'
@@ -153,6 +153,12 @@ export function isInReach(plan: RoomPlan, slot: number, at: { x: number; z: numb
   const to = nearestOf(f, from.x, from.z)
   return ![...plan.walls, ...(plan.thinWalls ?? [])].some((wall) => isCrossed(wall, from, to))
 }
+/** What opens a window (components/WeatRoom.tsx) and is used in it from a little farther off than it is opened: by so much (m). */
+const WINDOWED: readonly (string | undefined)[] = ['cupboard', 'fridge', 'dress', 'cook', 'forge', 'treat']
+const STAY_M = 1.7
+/** Whether a thing in a room is still used by who stands there, its window open: what a shop sells, all over the shop; else near it, and through no wall. The page shuts the window by it, and the server hears by it what is asked there. */
+export const isInUse = (plan: RoomPlan, slot: number, at: { x: number; z: number }, f: Fixture, slack = 0) =>
+  f.does === 'shop' ? isAmongRooms(at.x, at.z) && slotAt(at.x, at.z) === slot : isInReach(plan, slot, at, f, slack + (WINDOWED.includes(f.does) ? STAY_M : 0))
 /** The way to face from (x, z) to look at a thing: at what of it is nearest. */
 export function facingTo(f: Fixture, slot: number, at: { x: number; z: number }) {
   const o = originOf(slot)

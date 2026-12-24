@@ -9,5 +9,5 @@ export type SettingsSection = PaneSection
 export type SettingsDeed = PaneDeed
 
 export default function SettingsPanel(props: { open: boolean; onOpenChange: (open: boolean) => void; sections: SettingsSection[]; deeds?: SettingsDeed[] }) {
-  return <PanesDialog title="设置" {...props} />
+  return <PanesDialog name="settings" title="设置" {...props} />
 }

@@ -722,6 +722,10 @@ html {
 .weat :is(.cursor-grab, [role='dialog'] [data-place][data-has]) {
   cursor: var(--pointer-open);
 }
+/* (By its head a window is dragged: FloatingWindow.tsx.) */
+.weat [data-window]:not([data-docked], [data-full-screen]) [data-window-head] {
+  cursor: var(--pointer-open);
+}
 .weat .cursor-grab:active {
   cursor: var(--pointer-shut);
 }

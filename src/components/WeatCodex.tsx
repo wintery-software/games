@@ -148,6 +148,7 @@ export function CodexDialog({ open, onOpenChange, codex, play, pictureOf }: { op
   const count = (entries: readonly CodexEntry[]) => <Count n={entries.filter((e) => met.has(e)).length} of={entries.length} />
   return (
     <PanesDialog
+      name="codex"
       open={open}
       onOpenChange={onOpenChange}
       title="图鉴"

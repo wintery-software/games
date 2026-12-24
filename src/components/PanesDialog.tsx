@@ -29,8 +29,8 @@ function step(box: HTMLElement, by: number) {
   all[Math.max(0, Math.min(all.length - 1, at + by))]?.focus()
 }
 
-/** `note`: told beside the title. */
-export function PanesDialog({ open, onOpenChange, title, note, sections, deeds = [] }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; note?: ReactNode; sections: PaneSection[]; deeds?: PaneDeed[] }) {
+/** `note`: told beside the title. `name`: by which its place is kept, where it floats (FloatingWindow.tsx). */
+export function PanesDialog({ name, open, onOpenChange, title, note, sections, deeds = [] }: { name?: string; open: boolean; onOpenChange: (open: boolean) => void; title: string; note?: ReactNode; sections: PaneSection[]; deeds?: PaneDeed[] }) {
   const isOnePane = useUprightPhone()
   const [key, setKey] = useState(sections[0].key)
   /** In one pane: whether it is the chosen kind's own, not the kinds'. */
@@ -133,7 +133,7 @@ export function PanesDialog({ open, onOpenChange, title, note, sections, deeds =
   )
 
   return (
-    <GlassDialog open={open} onOpenChange={onOpenChange}>
+    <GlassDialog data-window={name} open={open} onOpenChange={onOpenChange}>
       <GlassDialogContent
         initialFocus={toChosen}
         className={cn(
@@ -164,7 +164,7 @@ export function PanesDialog({ open, onOpenChange, title, note, sections, deeds =
         ) : (
           <div className="grid min-h-0 flex-1 grid-cols-[208px_1fr] landscape-phone:grid-cols-[176px_1fr]">
             <div className="flex min-h-0 flex-col border-r border-current/10 pt-5 landscape-phone:pt-3">
-              <div className="flex items-baseline justify-between px-6 pb-3 landscape-phone:pb-2">
+              <div data-window-head="" className="flex items-baseline justify-between px-6 pb-3 landscape-phone:pb-2">
                 <GlassDialogTitle>{title}</GlassDialogTitle>
                 {note}
               </div>

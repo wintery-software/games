@@ -45,7 +45,7 @@ import { homeFloorOf, Ride } from './ride'
 import { ringIn } from './ring'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
-import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
+import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { raised, readS, type Told } from './rows'
@@ -77,8 +77,18 @@ export type RoomNow = { plan: RoomPlan; slot: number; me: { x: number; z: number
 export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
 /** One in the list of who is in the world. */
 export type Listed = { id: string; name: string } & Partial<Profile>
-/** What the keys pressed in are its own, not the game's: but for a panel played beside (`data-beside`). */
-export const NOT_PLAYED = 'input, textarea, [role=dialog]:not([data-beside]), [role=menu]'
+/** What the keys pressed in are its own, not the game's: a field, a dialog that holds the page, a menu. */
+const NOT_PLAYED = 'input:not([type=range]), textarea, [contenteditable], [role=dialog]:not([data-beside]), [role=alertdialog]:not([data-beside]), [role=menu], [role=listbox]'
+/** What a control come to with Tab, in a window beside the game (`data-beside`), has for itself: all else is the game's there too. */
+const CONTROL_KEYS = ['Space', 'Enter', 'NumpadEnter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
+/** Whether a key pressed is the game's. */
+export function isPlayed(e: KeyboardEvent) {
+  const el = e.target as HTMLElement | null
+  if (!el?.closest) return true
+  if (el.closest(NOT_PLAYED)) return false
+  const beside = el.closest('[data-beside]')
+  return !beside || beside === el || !CONTROL_KEYS.includes(e.code)
+}
 type Speech = { word: HTMLElement; leftS: number; row: Row }
 export type Said = Omit<Extract<FromWorld, { t: 'chat' }>, 't'>
 /** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
@@ -107,8 +117,8 @@ export type Hearing = {
   outdated: () => void
   /** They ride a lift: it is all that is seen (`on`), goes (`out`), and they are out of it (null). */
   riding: (ride: 'on' | 'out' | null) => void
-  /** A thing in the room is put to use, by its id. */
-  using: (thing: string) => void
+  /** A thing is put to use; null: they are away from the one whose window is open. */
+  using: (thing: Fixture | null) => void
   /** The player is struck: how much health it took. */
   hurt: (damage: number) => void
   /** The player's stamina, as it changes. */
@@ -521,6 +531,16 @@ export class Play {
   /** What of the page is kept clear of in a room; and as it is now, on its way there. */
   private clear: Clear = { left: 0, top: 0, right: 0, bottom: 0 }
   private clearNow: Clear | null = null
+  /** What a window leaves of a phone's page, for the player to be seen in the middle of; the last there was; and how far they are on the way there, 0 to 1. */
+  private beside: Clear | null = null
+  private besideLast: Clear = { left: 0, top: 0, right: 0, bottom: 0 }
+  private besideK = 0
+  /** The thing whose window was opened last, and is used for as long as they stay by it (`isInUse`). */
+  private opened: Fixture | null = null
+  /** The door they are asked at whether to live there. */
+  private claimAt: Fixture | null = null
+  /** Whether a window has this key for itself now. */
+  isKeyTaken: (code: string) => boolean = () => false
   /** The bath they are in: how far from where they stand they are drawn (units), and how fast they go there. */
   private bath: { id: string; bathing: Bathing; x: number; z: number; went: { x: number; z: number } } | null = null
   /** A code stone too far off to open, or a thing in the room something is to be done with: walked to first. */
@@ -1299,6 +1319,11 @@ export class Play {
     this.zoomTo(plan.isPrivate ? whole : Math.max(this.zoomOut, whole))
     this.roomZoom = this.zoom
   }
+  /** What a window docked on a phone leaves of the page; null: there is none. */
+  setBeside(beside: Clear | null) {
+    this.beside = beside
+    if (beside) this.besideLast = beside
+  }
   /** What of the page is clear, for a room to lie in. */
   setClear(clear: Clear) {
     this.clear = clear
@@ -1314,6 +1339,8 @@ export class Play {
     this.hears.shown({ near })
   }
   private leaveThings() {
+    this.leaveOpened()
+    this.claimAt = null
     this.setNear(null)
     this.setMenu(null)
     this.setLit(null)
@@ -1329,8 +1356,19 @@ export class Play {
     this.menu = menu
     this.hears.shown({ menu })
   }
+  /** Whether one was open. */
   closeMenu() {
+    const { isMenuOpen } = this
     this.setMenu(null)
+    return isMenuOpen
+  }
+  get isMenuOpen() {
+    return !!this.menu
+  }
+  private leaveOpened() {
+    if (!this.opened) return
+    this.opened = null
+    this.hears.using(null)
   }
   /** Which thing is lit and named: the one whose menu is open, or they are on their way to, or point at; else the one at hand. */
   private light() {
@@ -1340,7 +1378,7 @@ export class Play {
     this.setLit(this.bath || this.isAway || this.resting?.how === 'sleep' ? null : (this.menu ?? errand ?? this.pointed ?? (this.resting ? null : this.near)))
     const at = this.lit && this.thingOnPage(this.lit.id)
     if (at && this.litName) this.putWord(this.litName, at.x, at.top - NAME_OVER_PX)
-    if (this.litKey) this.litKey.hidden = this.lit !== this.near || !!this.menu
+    if (this.litKey) this.litKey.hidden = this.lit !== this.near || !!this.menu || this.isKeyTaken('KeyF')
     if (this.wayOut && this.lit?.does === 'leave') this.wayOut.style.visibility = 'hidden'
     for (const [e, pin] of this.pins) this.putPin(e, pin)
     this.tellWay()
@@ -1488,7 +1526,8 @@ export class Play {
     this.setNear(thing)
     if (thing.does === 'bathe') return this.bathe(thing)
     this.askThing(thing.id, ask)
-    this.hears.using(thing.id)
+    this.opened = this.room ? thing : null
+    this.hears.using(thing)
   }
   /** Into the bath: only to be seen (bathing.ts). They stand by it all the while, and are drawn in it. */
   private bathe(thing: Fixture) {
@@ -1522,7 +1561,7 @@ export class Play {
   /** In or out by a door; at flats, with no home yet, they are asked first whether to live there. */
   private goThrough(thing: Fixture) {
     const place = placeOfId(this.doorOf(thing)?.place ?? '')
-    if (place && planOf(place.id).isPrivate && !this.own.flat) return this.hears.shown({ claims: place.name })
+    if (place && planOf(place.id).isPrivate && !this.own.flat) return (this.claimAt = thing), this.hears.shown({ claims: place.name })
     this.sendMe()
     this.link.send({ t: thing.does as 'enter' | 'leave' })
     // (At once here; the server's word follows.)
@@ -1633,6 +1672,7 @@ export class Play {
     if (this.room) {
       const { plan, slot } = this.room
       this.setNear(this.thingAtHand(this.room))
+      if (this.opened && !isInUse(plan, slot, me, this.opened)) this.leaveOpened()
       const { x, z, facing } = entryOf(plan, slot)
       if (this.wayOut) this.setWord(this.wayOut, x - Math.sin(facing) * 1.2, FLOOR_Y + 0.5, z - Math.cos(facing) * 1.2)
       return
@@ -1642,6 +1682,7 @@ export class Play {
     const door = doorAt(this.doors, me)
     const thing = door ? this.doorThings[this.doors.indexOf(door)] : this.carThing()
     this.setThingOutside(thing, thing ? null : trunkNear(this.grid, me))
+    if (this.claimAt && this.near?.id !== this.claimAt.id) (this.claimAt = null), this.hears.shown({ claims: null })
   }
   private lookForDoors(now: number) {
     this.aboutAt = now
@@ -2386,7 +2427,7 @@ export class Play {
 
   private onKey = (e: KeyboardEvent) => {
     const isDown = e.type === 'keydown'
-    if (isDown && (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.(NOT_PLAYED))) return
+    if (isDown && (e.ctrlKey || e.metaKey || e.altKey || !isPlayed(e) || this.isKeyTaken(e.code))) return
     const key = e.code
     // (From a sleep, at any key; F is the menu's: useNear.)
     if (isDown && !e.repeat && key !== 'KeyF' && (this.resting?.how === 'sleep' || GO_KEYS.includes(key)) && this.rouse() && key === 'Space') return e.preventDefault()
@@ -3167,6 +3208,17 @@ export class Play {
   }
   /** In a room the camera shows the room, but for as `near` as it has come to one who falls. */
   private middleAt(dt: number, near: number) {
+    const { beside, seen } = this
+    const at = this.middleOf(dt, near)
+    this.besideK = toward(this.besideK, beside ? 1 : 0, 1 - Math.exp(-dt * CLEAR_K))
+    if (this.besideK < 0.001) return at
+    // (With a window docked on a phone, the player in the middle of what it leaves; but not one who falls, whose picture is another.)
+    const { left, top, right, bottom } = this.besideLast
+    const by = this.stage.overGround((right - left) / 2, (bottom - top) / 2)
+    const k = this.besideK * (1 - near)
+    return { x: toward(at.x, seen.x + by.x, k), z: toward(at.z, seen.z + by.z, k) }
+  }
+  private middleOf(dt: number, near: number) {
     const { seen, clear } = this
     if (!this.room || this.look) return (this.clearNow = null), { x: seen.x, z: seen.z }
     const k = this.clearNow ? 1 - Math.exp(-dt * CLEAR_K) : 1

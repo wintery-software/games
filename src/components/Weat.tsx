@@ -6,6 +6,7 @@ import { cn } from 'cn'
 
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
+import { FloatingWindows, useDock, useOfWindows, useWindows } from '@/components/FloatingWindow'
 import GameBase from '@/components/GameBase'
 import {
   GlassButton,
@@ -64,13 +65,14 @@ import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
-import { type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
+import { type Fallen, isPlayed, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, GROUND, LABEL, MARK } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
+import type { Fixture } from '@/weat/rooms'
 import { shadowsOf } from '@/weat/stage'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
@@ -96,6 +98,8 @@ const BEAT_MS = 380
 const DAWN_MS = 600
 /** And, before the player is up again, to go into it (ms). */
 const DUSK_MS = 320
+/** With a window at the right of a phone held sideways, the player is seen over the stick: so much of the height is its. */
+const STICK_SHARE = 0.4
 /** What is over the world goes out of sight as the player falls, and is back once they are up. */
 const HIDING = 'transition-opacity duration-500 ease-out inert:opacity-0'
 const LOW_HEALTH = 30
@@ -123,10 +127,23 @@ const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_A
 /** All its tips take turns: from one thing to the next they show at once. */
 export default function Weat() {
   return (
-    <TipGroup>
-      <Game />
-    </TipGroup>
+    <FloatingWindows places={WINDOW_PLACES}>
+      <TipGroup>
+        <Game />
+      </TipGroup>
+    </FloatingWindows>
   )
+}
+/** Where each window is until it is moved: at the sides, the player in sight between them. */
+const WINDOW_PLACES = {
+  thing: { x: 0, y: 0.5 },
+  pack: { x: 1, y: 0.5 },
+  player: { x: 0, y: 0.5 },
+  codex: { x: 0, y: 0.5 },
+  settings: { x: 0, y: 0.5 },
+  map: { x: 1, y: 0.5 },
+  mate: { x: 0, y: 0.5 },
+  online: { x: 0, y: 0.15 },
 }
 
 function Game() {
@@ -174,7 +191,6 @@ function Game() {
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
   const [isCodexOpen, setIsCodexOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   /** Who is in the world, to be asked into the team; and the one of it whose screen is open. */
   const [isOnlineOpen, setIsOnlineOpen] = useState(false)
   const [mateAt, setMateAt] = useState<string | null>(null)
@@ -189,11 +205,12 @@ function Game() {
   const [isFalling, setIsFalling] = useState(false)
   /** On their way up: into the dark first. */
   const [isRising, setIsRising] = useState(false)
-  /** The thing in a room whose panel is open: only while one is at it. */
-  const [using, setUsing] = useState<string | null>(null)
+  /** The thing in a room whose window is open: for as long as one stays by it (Play.opened). */
+  const [used, setUsed] = useState<Fixture | null>(null)
   const { near } = shown
-  const panel = near?.does ? PANELS[near.does] : undefined
-  const isUsing = !!near && using === near.id && panel?.is === 'dialog'
+  const panelOf = (thing: Fixture | null) => (thing?.does ? PANELS[thing.does] : undefined)
+  const [beside, usedPanel] = [panelOf(near), panelOf(used)]
+  const isUsing = usedPanel?.is === 'dialog'
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
@@ -205,7 +222,10 @@ function Game() {
   /** Told that they come in downtown, for they will not tell where they are. */
   const [isRefused, setIsRefused] = useState(false)
   const isAway = isFalling || !!ride
-  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || (isMateOpen && !!mate) || !!code || isRefused
+  // (Windows cover nothing: the game goes on beside them.)
+  const windows = useWindows()!
+  const isBlocked = !!useOfWindows((all) => all.isBlocked)
+  const isCovered = isLoading || isAway || isBlocked
 
   useEffect(() => {
     const made = new Play(
@@ -229,7 +249,7 @@ function Game() {
           if (settingsNow().effects) say(words)
         },
         engines: (running) => playEngines(settingsNow().effects ? running : []),
-        using: setUsing,
+        using: setUsed,
         moved: (isDark, { inMs = 0, isBack = false } = {}) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
           dark.current?.animate([{ opacity: isDark && inMs ? 0 : 1 }, { opacity: isDark ? 1 : 0 }], { duration: isDark ? inMs : DAWN_MS, easing: isDark ? 'ease-in' : 'ease-out', fill: 'forwards' })
@@ -277,7 +297,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsing(null)
+          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null)
         },
       },
       areaOf(),
@@ -332,6 +352,32 @@ function Game() {
     play?.setCovered(isCovered)
   }, [play, isCovered])
 
+  useEffect(() => {
+    if (!play) return
+    play.isKeyTaken = windows.takes
+    windows.onEscape = () => play.closeMenu()
+  }, [play, windows])
+  // On a phone the player is seen beside the window.
+  const dock = useDock()
+  const docked = useOfWindows((all) => (dock ? (all.all.at(-1)?.el ?? null) : null))
+  useEffect(() => {
+    if (!play || !docked) return
+    const tell = () => {
+      const page = box.current!.getBoundingClientRect()
+      const { offsetTop, offsetLeft, offsetHeight } = docked
+      const foot = page.bottom - (hotbar.current?.getBoundingClientRect().top ?? page.bottom)
+      play.setBeside(dock === 'top' ? { left: 0, right: 0, top: offsetTop + offsetHeight, bottom: foot } : { left: column.current?.getBoundingClientRect().left ?? 0, right: page.right - offsetLeft, top: 0, bottom: page.height * STICK_SHARE })
+    }
+    tell()
+    const ro = new ResizeObserver(tell)
+    ro.observe(docked)
+    ro.observe(box.current!)
+    return () => {
+      ro.disconnect()
+      play.setBeside(null)
+    }
+  }, [play, dock, docked])
+
   // The first time, into the world where they are on the earth, if that is on the map; downtown, if they will not tell (once the map has it, and they know).
   const ask = useCallback(async () => {
     const spot = await askSpot()
@@ -355,26 +401,26 @@ function Game() {
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isPlayerOpen && !isCodexOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.(NOT_PLAYED)))) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || isCovered || !isPlayed(e)) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
       // (Over the open pack a number picks its place there too: WeatPack.tsx.)
       // (Beside a thing's open menu a number picks of that.)
-      if (slot && play?.pickDoing(+slot[1] - 1)) return
+      if (slot && play?.pickDoing(+slot[1] - 1)) return e.preventDefault()
       if (slot && !RULES.isBuildable) return isBagOpen ? undefined : play?.turnHand(+slot[1] - 1)
       if (slot) return setAt(+slot[1] - 1)
-      const isInPanel = isBagOpen || isPlayerOpen || isCodexOpen
-      if (e.code === 'KeyB' && !isMapOpen && !isCodexOpen) setIsBagOpen(!isBagOpen), setIsPlayerOpen(false)
-      else if (e.code === 'KeyC' && !isMapOpen && !isCodexOpen && !RULES.isBuildable) setIsPlayerOpen(!isPlayerOpen), setIsBagOpen(false)
-      else if (e.code === 'KeyJ' && !RULES.isBuildable && !isMapOpen && (isCodexOpen || !isInPanel)) setIsCodexOpen(!isCodexOpen)
-      else if (e.code === 'KeyM' && !isInPanel) setIsMapOpen(!isMapOpen)
-      else if (e.code === 'KeyT' && !isInPanel && !isMapOpen) setIsOnlineOpen((was) => !was)
-      else if (e.code === 'KeyF' && !isInPanel && !isMapOpen) play?.useNear()
+      if (e.code === 'KeyB') setIsBagOpen(!isBagOpen)
+      else if (e.code === 'KeyC' && !RULES.isBuildable) setIsPlayerOpen(!isPlayerOpen)
+      else if (e.code === 'KeyJ' && !RULES.isBuildable) setIsCodexOpen(!isCodexOpen)
+      else if (e.code === 'KeyM') setIsMapOpen(!isMapOpen)
+      else if (e.code === 'KeyT') setIsOnlineOpen((was) => !was)
+      // (F is the window's in use where it has something for it; it shuts the window of the thing at hand, too.)
+      else if (e.code === 'KeyF') windows.takes('KeyF') || (isUsing && near?.id === used!.id ? setUsed(null) : play?.useNear())
       else if (e.code === 'Escape') play?.closeMenu()
-      else if (e.code === 'KeyR' && !isInPanel && !isMapOpen) play?.reload()
+      else if (e.code === 'KeyR') play?.reload()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [isBagOpen, isPlayerOpen, isCodexOpen, isMapOpen, isCovered, setAt, play])
+  }, [isBagOpen, isPlayerOpen, isCodexOpen, isMapOpen, isUsing, used, near, isCovered, setAt, play, windows])
 
   // Enter opens the chat, whatever was pressed last with the mouse; a button come to with Tab it presses, as ever.
   const isTabbed = useRef(false)
@@ -384,7 +430,7 @@ function Game() {
       if (e.key === 'Tab') isTabbed.current = true
       if (e.key !== 'Enter' || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isCovered || !shown.isReady) return
       const el = e.target as HTMLElement | null
-      if (el?.closest?.(NOT_PLAYED) || (isTabbed.current && el?.closest?.('button, a'))) return
+      if (!isPlayed(e) || (isTabbed.current && el?.closest?.('button, a'))) return
       e.preventDefault()
       setIsChatOpen(true)
     }
@@ -506,13 +552,13 @@ function Game() {
   const inHand = shown.own.pack[at]
   const [handWord, handName] = RULES.isBuildable ? ['', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '空手']
   const bagCell = (
-    <GlassButtonGroupItem aria-label="背包" className={cn('relative w-full min-w-0', placeLook(false))} onMouseDown={keepNoFocus} onClick={() => setIsBagOpen(true)}>
+    <GlassButtonGroupItem aria-label="背包" className={cn('relative w-full min-w-0', placeLook(false))} onMouseDown={keepNoFocus} onClick={() => setIsBagOpen(!isBagOpen)}>
       <HugeiconsIcon icon={Backpack01Icon} />
       <FreePoints own={shown.own} className="top-0.5 right-0.5" />
     </GlassButtonGroupItem>
   )
   const bagButton = (
-    <GlassButton size="lg" aria-label="背包" aria-keyshortcuts="B" className={cn(ROUND, 'relative')} onClick={() => setIsBagOpen(true)}>
+    <GlassButton size="lg" aria-label="背包" aria-keyshortcuts="B" className={cn(ROUND, 'relative')} onClick={() => setIsBagOpen(!isBagOpen)}>
       <HugeiconsIcon icon={Backpack01Icon} />
       {/* (Where the player's own button has no room, the way to them is through the bag.) */}
       {isNarrow && <FreePoints own={shown.own} />}
@@ -521,17 +567,17 @@ function Game() {
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
   const codexButton = shown.isReady && !isLoading && !RULES.isBuildable && (
-    <GlassButton size="lg" aria-label="图鉴" aria-keyshortcuts="J" inert={isAway} className={cn(ROUND, HIDING)} onClick={() => setIsCodexOpen(true)}>
+    <GlassButton size="lg" aria-label="图鉴" aria-keyshortcuts="J" inert={isAway} className={cn(ROUND, HIDING)} onClick={() => setIsCodexOpen(!isCodexOpen)}>
       <HugeiconsIcon icon={BookOpen01Icon} />
     </GlassButton>
   )
   const playerButton = !RULES.isBuildable && (
-    <GlassButton size="lg" aria-label="人物" aria-keyshortcuts="C" className={cn(ROUND, 'relative')} onClick={() => setIsPlayerOpen(true)}>
+    <GlassButton size="lg" aria-label="人物" aria-keyshortcuts="C" className={cn(ROUND, 'relative')} onClick={() => setIsPlayerOpen(!isPlayerOpen)}>
       <HugeiconsIcon icon={UserIcon} />
       <FreePoints own={shown.own} />
     </GlassButton>
   )
-  const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
+  const propsOf = (fixture: Fixture): PanelProps => ({ fixture, own: shown.own, play: play!, shows: shown.shows[fixture.id], ask: (what) => play!.askThing(fixture.id, what), onClose: () => setUsed(null), pictureOf: gearPictureOf })
   const coins = () =>
     !RULES.isBuildable && (
       <Tip side="top" content={<Details name="金币" value={shown.own.coins} />}>
@@ -649,10 +695,10 @@ function Game() {
       footAlign={isNarrow ? 'under' : 'end'}
       isFootHidden={isAway}
       settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
-      onCover={setIsSettingsOpen}
     >
       <div
         ref={box}
+        data-world=""
         className="fixed inset-0 touch-none overflow-hidden bg-[#0f1720] select-none"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
@@ -692,9 +738,9 @@ function Game() {
       />
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
-      {play && panel?.is === 'beside' && panelProps && !shown.menu && (
-        <AtThing key={near!.id} play={play} thing={near!.id}>
-          <panel.View {...panelProps} />
+      {play && near && beside?.is === 'beside' && !shown.menu && (
+        <AtThing key={near.id} play={play} thing={near.id}>
+          <beside.View {...propsOf(near)} />
         </AtThing>
       )}
       {pad.sidewaysStick && sideways && (
@@ -735,7 +781,7 @@ function Game() {
           play={play}
           isHidden={isAway}
           className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:w-24"
-          onOpen={() => setIsMapOpen(true)}
+          onOpen={() => setIsMapOpen(!isMapOpen)}
           onNorth={() => play.faceNorth()}
         >
           {shown.weather && <WeatherNow weather={shown.weather} />}
@@ -759,15 +805,15 @@ function Game() {
           )}
         />
       )}
-      <GlassDialog open={isMapOpen} onOpenChange={setIsMapOpen}>
+      <GlassDialog data-window="map" open={isMapOpen} onOpenChange={setIsMapOpen}>
         {play && <WholeMap play={play} />}
       </GlassDialog>
 
-      <GlassDialog open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
-        {play && <PackDialog {...{ play, own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => (setIsBagOpen(false), setIsPlayerOpen(true))} onCodex={sideways ? () => (setIsBagOpen(false), setIsCodexOpen(true)) : undefined} />}
+      <GlassDialog data-window="pack" open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
+        {play && <PackDialog {...{ play, own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => setIsPlayerOpen(true)} onCodex={sideways ? () => setIsCodexOpen(true) : undefined} />}
       </GlassDialog>
-      <GlassDialog open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
-        {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => (setIsPlayerOpen(false), setIsBagOpen(true))} />}
+      <GlassDialog data-window="player" open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
+        {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => setIsBagOpen(true)} />}
       </GlassDialog>
       {play && mate && <MateDialog open={isMateOpen} onOpenChange={setIsMateOpen} mate={mate} name={shown.team.members.find((m) => m.id === mateAt)?.name ?? ''} {...{ play, pictureOf: gearPictureOf }} />}
       {play && <CodexDialog open={isCodexOpen} onOpenChange={setIsCodexOpen} {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
@@ -796,8 +842,8 @@ function Game() {
         </GlassDialogContent>
       </GlassDialog>
 
-      <GlassDialog open={isUsing} onOpenChange={(on) => !on && setUsing(null)}>
-        {isUsing && panel && panelProps && <panel.View key={near!.id} {...panelProps} />}
+      <GlassDialog data-window="thing" open={isUsing} onOpenChange={(on) => !on && setUsed(null)}>
+        {isUsing && play && <usedPanel.View key={used!.id} {...propsOf(used!)} />}
       </GlassDialog>
       <ClaimDialog
         name={shown.claims}
