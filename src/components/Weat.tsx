@@ -550,7 +550,7 @@ function Game() {
     const places = {
       '--dev-fps-column-top': `calc(var(--bar) + ${Math.max(60, top)}px)`,
       ...(sideways && {
-        '--dev-fps-line-top': `calc(env(safe-area-inset-top) + ${Math.max(40, top)}px)`,
+        '--dev-fps-line-top': `calc(env(safe-area-inset-top) + ${Math.max(50, top)}px)`,
         '--dev-fps-line-left': 'calc(var(--side) + 8px)',
         '--dev-fps-line-shift': '0px',
         '--dev-fps-line-width': '248px',
