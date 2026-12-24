@@ -58,7 +58,7 @@
   "ride-scooter": { "v": 6.9, "backV": 0.6, "pull": 2.4, "fades": 0.6, "brake": 5, "roll": 0.5, "most": 0.6, "halfV": 3.5, "soft": 0.4, "climb": 2.4, "effort": 0.24, "helped": 0, "empty": 0.4, "m": 2500, "s": 0, "health": 140, "noiseR": 1, "noiseV": 0.4 },
   "ride-motorcycle": { "v": 22, "backV": 1, "pull": 7, "fades": 0.75, "brake": 9, "roll": 1, "most": 0.6, "halfV": 5, "soft": 0.5, "climb": 0.6, "effort": 0, "helped": 0, "empty": 0, "m": 7000, "s": 2400, "health": 420, "noiseR": 18, "noiseV": 1.6 },
   "riding": { "tired": 0.5, "downhill": 1.35, "throwV": 5, "fallV": 2.5 },
-  "bikeStands": { "chance": 0.5, "roadBike": 24, "mountainBike": 20, "electricBike": 16, "scooter": 26, "motorcycle": 14, "againMin": 30 },
+  "bikeStands": { "chance": 0.7, "roadBike": 24, "mountainBike": 20, "electricBike": 16, "scooter": 26, "motorcycle": 14, "againMin": 30 },
   "crash": { "from": 3.5, "off": 2.5, "each": 1.1, "shatterV": 10, "harmOff": 7, "harm": 4 },
   "leap": { "from": 4, "each": 3 },
   "varied": { "least": 0.85, "more": 0.3 },

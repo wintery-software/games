@@ -2,6 +2,7 @@
 // all, told by the squares of the land. Which are out just now is the traffic's to say (traffic.ts).
 
 import { BIKE_KINDS, type BikeKind } from './bikes'
+import { isByFence } from './fences'
 import { isInside, type Grid } from './grid'
 import { isGrass, kindOf } from './kinds'
 import { numbers } from './numbers'
@@ -23,7 +24,7 @@ const LONG = 1.1
 const HIGH = 1.8
 const EVEN = 0.3
 /** So many lanes' places of a square are tried. */
-const TRIES = 8
+const TRIES = 20
 
 export type BikeStand = { key: string; kind: BikeKind; x: number; y: number; z: number; facing: number; /** In its battery or its tank, of a full one. */ left: number }
 type Dots = readonly { x: number; z: number; v: number }[]
@@ -95,7 +96,7 @@ export function standsIn(i: number, k: number, { grid, near, dots, isTurn, farOf
         const p = beside(off + IN, kind === 'scooter' ? m * APART : 0)
         return { key: `${i}/${k}/${m}`, kind, ...p, y: grid.floorUnder(p.x, p.z, y + 0.7), facing: kind === 'scooter' ? facing + Math.PI / 2 : facing, left }
       })
-      const free = all.filter((s) => isPavement(cellUnder(grid, s.x, s.y, s.z)) && isRoomFor(grid, s) && farOf(s.x, s.z) > 2.2)
+      const free = all.filter((s) => isPavement(cellUnder(grid, s.x, s.y, s.z)) && isRoomFor(grid, s) && !isByFence(s.x, s.z) && farOf(s.x, s.z) > 2.2)
       if (free.length) return free
       break
     }
