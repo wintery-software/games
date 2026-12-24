@@ -2,7 +2,8 @@
 // other. Both are played so fast that they turn alike, so it is one engine, turning faster in each gear and slower
 // again in the next. Each make has an engine and gears of its own.
 
-import type { Make } from './cars'
+import { bikeOf, BIKES } from './bikes'
+import { isElectric, isTallCar, makeOf, type Make } from './cars'
 
 /** A recording, and how often the engine fires in it (Hz), as sounds.json has it: in another put in its place it is found (recordings.ts). */
 type Loop = { file: string; hz: number }
@@ -15,13 +16,16 @@ export type EngineKind = {
   /** How fast it goes in each gear before the next (m/s); in the last, never so fast. */
   gears: readonly number[]
 }
-const loops = (make: Make, idle: number, run: number) => ({ idle: { file: `vehicles/engine-${make}-idle-loop`, hz: idle }, run: { file: `vehicles/engine-${make}-run-loop`, hz: run } })
-export const ENGINES: Record<Make, EngineKind> = {
-  japanese: { ...loops('japanese', 28, 84), idleHz: 27, shiftHz: 112, gears: [4.6, 8.4, 12.6, 19] },
-  korean: { ...loops('korean', 37, 98), idleHz: 34, shiftHz: 116, gears: [5, 9, 13.6, 20] },
-  german: { ...loops('german', 50, 95), idleHz: 44, shiftHz: 128, gears: [5.4, 9.8, 14.4, 20] },
+const loops = (of: string, idle: number, run: number) => ({ idle: { file: `vehicles/${of}-idle-loop`, hz: idle }, run: { file: `vehicles/${of}-run-loop`, hz: run } })
+/** A car's by its make (cars.ts `makeOf`), and a motorcycle's. */
+export const ENGINES: Record<Make | 'motorcycle', EngineKind> = {
+  japanese: { ...loops('engine-japanese', 28, 84), idleHz: 27, shiftHz: 112, gears: [4.6, 8.4, 12.6, 19] },
+  korean: { ...loops('engine-korean', 37, 98), idleHz: 34, shiftHz: 116, gears: [5, 9, 13.6, 20] },
+  german: { ...loops('engine-german', 50, 95), idleHz: 44, shiftHz: 128, gears: [5.4, 9.8, 14.4, 20] },
   // (Large and unhurried: few gears, and early into the next.)
-  american: { ...loops('american', 48, 95), idleHz: 43, shiftHz: 104, gears: [6.4, 11.8, 20] },
+  american: { ...loops('engine-american', 48, 95), idleHz: 43, shiftHz: 104, gears: [6.4, 11.8, 20] },
+  // (Two cylinders, that turn high before each of its six gears: of these a street takes four.)
+  motorcycle: { ...loops('motorcycle', 22, 80), idleHz: 25, shiftHz: 112, gears: [6.5, 11, 16, 23] },
 }
 
 /** Into a lower gear only this much slower than it went into the higher one, so that it does not go to and fro between two. */
@@ -91,4 +95,17 @@ export class Motor implements Turns {
     const k = Math.min(1, speed / MOTOR_FULL_V) * (isPulling ? MOTOR_PULLS_K : MOTOR_ROLLS_K) * (1 - 0.35 * Math.min(1, speed / top))
     return [{ rate: (from + (to - from) * Math.min(1.2, speed / top)) / MOTOR.hz, k }]
   }
+}
+/** The small one of a scooter, or that helps whoever treads: so much of a car's is heard, and nothing as it is let roll. */
+const SMALL_MOTOR_K = 0.45
+class SmallMotor extends Motor {
+  override turnsAt(v: number, isPulling: boolean) {
+    return super.turnsAt(v, isPulling).map(({ rate, k }) => ({ rate, k: isPulling ? k * SMALL_MOTOR_K : 0 }))
+  }
+}
+/** What is heard to go round in one of that look. */
+export function turnsOf(look: number): Turns {
+  const bike = bikeOf(look)
+  if (bike) return BIKES[bike].goesBy === 'fuel' ? new Engine(ENGINES.motorcycle) : new SmallMotor()
+  return isElectric(look) ? new Motor() : new Engine(ENGINES[makeOf(look)], isTallCar(look))
 }

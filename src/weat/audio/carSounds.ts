@@ -1,8 +1,7 @@
 // The cars that are heard, each from where it is: its engine or its motor (engine.ts), and its tyres; higher as it comes
 // nearer, lower as it goes.
 
-import { isElectric, isTallCar, makeOf } from '../cars'
-import { Engine, ENGINES, Motor, type Turns } from '../engine'
+import { type Turns, turnsOf } from '../engine'
 import { farOf, nearestOf, nearness, shiftOf, type Place } from '../mixer'
 import { load } from '../recordings'
 import { STILL, type Tyres } from '../tyres'
@@ -14,6 +13,10 @@ import { ENGINE, LOOPS } from './registry'
 /** One: whose (its id, and how it looks), where it is, how fast it goes (m/s), whether its engine runs and is given gas, whether the player sits in it, and what its tyres do (as loud as they are from there). */
 export type CarHeard = { id: number; look: number; at: Place; v: number; isRunning: boolean; isPulling: boolean; isOwn: boolean; tyres: Tyres }
 const TYRES = Object.keys(STILL) as (keyof Tyres)[]
+/** A bicycle's hub ticks as it was recorded at this speed (m/s), and faster or slower with it, between these. */
+const FREEWHEEL_V = 4
+const FREEWHEEL_RATES = [0.6, 1.9] as const
+const ticksAt = (v: number) => Math.min(FREEWHEEL_RATES[1], Math.max(FREEWHEEL_RATES[0], Math.abs(v) / FREEWHEEL_V))
 /** So many are heard at once, the nearest, each by itself. */
 const CARS_MOST = 4
 /** How soon one is gone that runs no more (s). */
@@ -44,7 +47,7 @@ onSilence((c) => {
 
 /** Its engine, begun; null, while its recordings are not there. */
 function startEngine(c: AudioContext, { look, v, isPulling }: CarHeard, into: AudioNode): CarHere['engine'] {
-  const turns: Turns = isElectric(look) ? new Motor() : new Engine(ENGINES[makeOf(look)], isTallCar(look))
+  const turns = turnsOf(look)
   const all = turns.loops.map(({ file }) => loopRecording(c, file))
   if (!all.every((r) => !!r)) return null
   const at = turns.turnsAt(v, isPulling, c.currentTime)
@@ -99,7 +102,7 @@ export function setCars(all: readonly CarHeard[]) {
     path.at = at
     path.turn(e.isOwn ? MOVES_S : TURNS_S)
     const shift = shiftOf(is.goesV)
-    for (const name of TYRES) turnLoop(c, `${e.id} ${name}`, name, e.tyres[name], () => path.into, Math.round(shift * 200) / 200)
+    for (const name of TYRES) turnLoop(c, `${e.id} ${name}`, name, e.tyres[name], () => path.into, Math.round(shift * (name === 'freewheel' ? ticksAt(e.v) : 1) * 200) / 200)
     if (!e.isRunning || e.far >= ENGINE.heard) endEngine(c, is)
     else is.engine ??= startEngine(c, e, path.into)
     if (!is.engine || now < is.engine.from) continue

@@ -28,6 +28,9 @@ export const paintOf = (look: number) => Math.floor((look - BIKES_FROM) / BIKE_K
 /** Which of them one is, by its look; undefined: it is a car. */
 export const bikeOf = (look: number): BikeKind | undefined => (look < BIKES_FROM ? undefined : BIKE_KINDS[(look - BIKES_FROM) % BIKE_KINDS.length])
 export const isBike = (look: number) => bikeOf(look) !== undefined
+export const goesByLegs = (look: number) => isBike(look) && BIKES[bikeOf(look)!].goesBy === 'legs'
+/** The others are stood on, or sat on with one's feet up. */
+export const hasPedals = (kind: BikeKind) => kind !== 'scooter' && kind !== 'motorcycle'
 
 /**
  * How each goes: `v`, `backV`, `pull`, `fades`, `brake`, `roll`: as a car's (driving.ts). `most`, `halfV`: how far it

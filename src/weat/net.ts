@@ -31,6 +31,7 @@ import type { PaperInfo } from './range'
 import type { RoomAt } from './rooms'
 import type { Rest } from './spots'
 import type { TalkKey } from './talk'
+import type { FriendAct, FriendNo, FriendsNow, Whom } from '../shared/friends'
 import type { TeamNow } from './teams'
 import type { Weather } from './weather'
 import type { RobotKind } from './robots'
@@ -45,7 +46,7 @@ export type PlayerInfo = { id: string; name: string; x: number; y: number; z: nu
 export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'robot' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: RobotKind; gear?: GearKind; effect?: EffectKind }
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many robots, and what those brought in. */
 export type Life = { s: number; dug: number; put: number; felled: number; slain: number; coins: number }
-export type RobotInfoNow = { id: number; kind: RobotKind; level: number; x: number; y: number; z: number; facing: number; health: number }
+export type RobotInfoNow = { id: number; kind: RobotKind; level: number; x: number; y: number; z: number; facing: number; health: number; /** Its siren is on (`robotCalls`). */ isCalling?: true }
 export type DropKind = GearKind | 'coins'
 /** What is seen in someone's hands: what they have in hand, or a crate they are moving (work.ts). */
 export type HeldKind = GearKind | 'crate'
@@ -126,6 +127,8 @@ export type News =
   | { t: 'robot'; robot: RobotInfoNow }
   | { t: 'robotGone'; id: number }
   | { t: 'robotBlow'; id: number; what: 'strike' | 'spray' | 'burst' | 'call'; s: number }
+  /** Its siren is on, for as long as it is after someone; or off. */
+  | { t: 'robotCalls'; id: number; is: boolean }
   /** (`is`: struck twice as hard; or it only bleeds, from a blow before. `isStunned`: it stands still for a moment.) */
   | { t: 'robotHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true; isLeap?: true }
   | { t: 'robotDied'; id: number; by: string | null }
@@ -212,6 +215,9 @@ export type FromWorld =
   /** Told in a channel, by no one. */
   | { t: 'note'; channel: Channel; said: Said }
   | ({ t: 'team' } & TeamNow)
+  /** The player's friends, as they now are; and what became of asking one (`ask`: as the page numbered it). */
+  | ({ t: 'friends' } & FriendsNow)
+  | { t: 'befriended'; ask: number; no: FriendNo | null }
   /** One of the player's team is so now: told as it changes, and as either comes into the team. */
   | ({ t: 'mate' } & Mate)
   /** A `ping` answered, with the time it was asked at. */
@@ -311,6 +317,9 @@ export type ToWorld =
   | { t: 'invite'; id: string }
   | { t: 'answer'; id: string; isYes: boolean }
   | { t: 'quitTeam' }
+  /** To ask one to be friends, numbered by the page; what else is done with a friend, or with one who has asked or been asked. Heard by worker/weat.ts, not by the world. */
+  | { t: 'befriend'; ask: number; whom: Whom }
+  | { t: 'friend'; id: string; act: FriendAct }
   /** To be answered at once, for how long the way there and back takes: `at`, the page's own time (ms). Heard by worker/weat.ts, not by the world. */
   | { t: 'ping'; at: number }
   | ({ t: 'dev' } & DevAsk)

@@ -60,7 +60,7 @@ export default {
     },
     chat: {
       title: 'Chat',
-      keys: 'Press [Enter] to open the chat\nPress it again to send\nPress [Tab] to switch between Team, Nearby and Local\nPress [T] to invite players to your team',
+      keys: 'Press [Enter] to open the chat\nPress it again to send\nPress [Tab] to switch between Team, Nearby and Local\nPress [T] to invite players to your team\nPress [O] to manage your friends',
       touch: 'Tap the chat button to open the chat\nThe channels are Team, Nearby and Local\nTap the number of players at the upper left to invite them to your team',
     },
   },

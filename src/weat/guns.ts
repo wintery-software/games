@@ -16,26 +16,27 @@ import { numbers, numbersAt, presetOf } from './numbers'
  * `feed`: how it is filled: by magazines that come off it, unless told; a clip goes in whole, and flies out with the last round. `isManual`: worked by hand for each round. `isAutomatic`: fires for as long as it is held; any other, a round for each pull, `everyS` being as fast as a finger can.
  * `isOld`: from a war long over: where one is found, it is well worn (loot.ts).
  * `airMiss`: so much more of its shots miss, fired by one who has jumped and is not down yet (a share; `asideOf`).
+ * `recoil`: the free recoil energy of one shot (J), of its bullet's and its powder's weight and speed over the gun's weight, less what a brake it is made with takes: the M82's three fifths, the AXMC's two (recoil.ts).
  * `critical`, `rending` and `moreXp`: as a weapon's (gear.ts).
  */
-export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
-export type Ammo = { is: 'ammo'; kg: number; stack: number }
+export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; recoil: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
+export type Ammo = { is: 'ammo'; kg: number }
 
-const ammo = (kg: number, stack: number): Ammo => ({ is: 'ammo', kg, stack })
+const ammo = (kg: number): Ammo => ({ is: 'ammo', kg })
 export const AMMO = {
-  rimfireRounds: ammo(0.0035, 200),
-  pistolRounds: ammo(0.012, 100),
-  magnumRounds: ammo(0.016, 60),
-  shells: ammo(0.045, 40),
-  rifleRounds: ammo(0.025, 40),
-  carbineRounds: ammo(0.012, 90),
-  shortRifleRounds: ammo(0.016, 90),
-  blackoutRounds: ammo(0.017, 90),
-  heavyPistolRounds: ammo(0.021, 100),
-  longRifleRounds: ammo(0.023, 40),
-  springfieldRounds: ammo(0.027, 40),
-  sniperRounds: ammo(0.045, 30),
-  heavyRounds: ammo(0.115, 20),
+  rimfireRounds: ammo(0.0035),
+  pistolRounds: ammo(0.012),
+  magnumRounds: ammo(0.016),
+  shells: ammo(0.045),
+  rifleRounds: ammo(0.025),
+  carbineRounds: ammo(0.012),
+  shortRifleRounds: ammo(0.016),
+  blackoutRounds: ammo(0.017),
+  heavyPistolRounds: ammo(0.021),
+  longRifleRounds: ammo(0.023),
+  springfieldRounds: ammo(0.027),
+  sniperRounds: ammo(0.045),
+  heavyRounds: ammo(0.115),
 } satisfies Record<string, Ammo>
 export type AmmoKind = keyof typeof AMMO
 
