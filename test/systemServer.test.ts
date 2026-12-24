@@ -16,6 +16,7 @@ import { gearOf, kgOf, newStack, PACK_SLOTS, type GearKind, type Pack } from '@/
 import { type Gift, giftsOf, giveTo } from '@/weat/gifts'
 import { newStore } from '@/weat/home'
 import { loadMost } from '@/weat/stats'
+import { TIPS } from '@/weat/tips'
 
 type Env = Parameters<typeof handleWeatGifts>[1] & { SUPER_ADMIN_ID?: string }
 const winter: User = { id: 'u1', username: 'winter', name: '甲', chips: 0, totalChips: 0, claims: 0 }
@@ -69,7 +70,7 @@ test('what admins do is written down with it, once, and nothing that was not don
   expect(await told()).toEqual([
     ['winter', 'reportDone', '反馈 7', 'ok'],
     ['winter', 'tips', '新增 2 条，删除 1 条', 'ok'],
-    ['winter', 'tips', '新增 2 条', 'ok'],
+    ['winter', 'tips', `新增 2 条，删除 ${TIPS.length} 条`, 'ok'],
     ['winter', 'adminRemoved', '乙（player）', 'ok'],
     ['winter', 'adminAdded', '乙（player）', 'ok'],
   ])
