@@ -44,7 +44,7 @@ function GenderPage({ play, gender, onGender, onNext }: { play: Play; gender: Ge
         {GENDERS.map((g, i) => (
           <div key={g} className="flex flex-col gap-2">
             {/* (The figure chooses too: to a keyboard and a reader the button is all there is.) */}
-            <div className={cn('pixel-cell flex justify-center py-2', gender === g && 'outline-2 outline-chosen')} onClick={() => onGender(g)}>
+            <div data-pressable="" className={cn('pixel-cell flex justify-center py-2', gender === g && 'outline-2 outline-chosen')} onClick={() => onGender(g)}>
               <img src={figures[i]} width={FIGURE_W * 2} height={FIGURE_H * 2} alt="" draggable={false} className={FIGURE} />
             </div>
             <GlassButton size="md" aria-pressed={gender === g} className={cn(gender === g && CHOSEN)} onClick={() => onGender(g)}>

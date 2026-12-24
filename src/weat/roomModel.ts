@@ -26,6 +26,10 @@ export type RoomLook = {
   fixture: (b: Builder, f: Fixture, w: number, d: number) => void
   /** Anything more that lies or hangs in it, from the room's corner. */
   more?: (b: Builder, plan: RoomPlan) => void
+  /** What of it is clear glass, from the room's corner: all behind it is seen. */
+  clear?: (b: Builder, plan: RoomPlan) => void
+  /** Bars about a fixture (`of`) and over it, so high, drawn from the room's corner: seen through where they stand before the player. */
+  cage?: { of: string; h: number; model: (b: Builder, plan: RoomPlan) => void }
   /** What hangs on its outer walls, and is seen only with them: `at`, its middle along the wall (x or z, from the room's corner); drawn there from the floor up, into the room toward +z. `of`: the fixture it is a part of, to who points at it. */
   hung?: readonly { side: Side; at: number; of?: string; model: (b: Builder) => void }[]
   /** Where its lamps are, from the room's corner (at most LAMPS of stage.ts give their light). */
@@ -54,14 +58,14 @@ const HALL_D = 1.1
 const MAT = '#4b5563'
 
 /** A room's parts: what is always seen, and each outer wall, seen only from inside. */
-export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][]; mirrors: MirrorPlan[]; baths: BathPlace[]; /** What its door hangs in. */ door: Frame; /** Of what there is something to do with, by its id: which points of `inside` are its own, from one to before another; and of a wall, where a part of it hangs there. */ things: Map<string, { own: Points; /** And of each of its pieces. */ parts: readonly Points[]; hung?: { side: Side; own: Points } }> }
+export type RoomParts = { inside: Builder; /** Its clear glass. */ clear: Builder; /** Its bars, and the box they stand about, in the world. */ cage: { bars: Builder; from: [number, number, number]; to: [number, number, number] } | null; walls: Record<Side, Builder>; lamps: [number, number, number][]; mirrors: MirrorPlan[]; baths: BathPlace[]; /** What its door hangs in. */ door: Frame; /** Of what there is something to do with, by its id: which points of `inside` are its own, from one to before another; and of a wall, where a part of it hangs there. */ things: Map<string, { own: Points; /** And of each of its pieces. */ parts: readonly Points[]; hung?: { side: Side; own: Points } }> }
 type Points = readonly [from: number, to: number]
 
 export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
   const look = LOOKS[plan.look]
   const { x: ox, z: oz } = originOf(slot)
   const { w: W, d: D, h: H, door } = plan
-  const inside = new Builder(slot + 5)
+  const [inside, clear] = [new Builder(slot + 5), new Builder(slot + 7)]
   const things: RoomParts['things'] = new Map()
   const baths: BathPlace[] = []
   const walls = Object.fromEntries(SIDES.map((s) => [s, new Builder(slot + 6)])) as Record<Side, Builder>
@@ -98,6 +102,15 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
     }
     look.more?.(inside, plan)
   })
+  from(clear, () => look.clear?.(clear, plan))
+  let cage: RoomParts['cage'] = null
+  if (look.cage) {
+    const { of, h, model } = look.cage
+    const { x, z, w, d } = plan.fixtures.find((f) => f.id === of)!
+    const bars = new Builder(slot + 8)
+    from(bars, () => model(bars, plan))
+    cage = { bars, from: [ox + x, FLOOR_Y, oz + z], to: [ox + x + w, FLOOR_Y + h, oz + z + d] }
+  }
   for (const side of SIDES) {
     const b = walls[side]
     const isAcross = side === 'north' || side === 'south'
@@ -146,7 +159,7 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
   })
   const { x: gx, z: gz, nx, nz } = roomGate(plan, slot)
   const frame: Frame = { x: gx + nx * DOOR_BACK, y: FLOOR_Y, z: gz + nz * DOOR_BACK, turn: Math.atan2(-nx, -nz), w: door.w, h: DOOR_H, rise: 0, kind: 'pull' }
-  return { inside, walls, things, baths, door: frame, lamps: (look.lamps ?? []).map(([x, y, z]) => [ox + x, FLOOR_Y + y, oz + z]), mirrors: (look.mirrors ?? []).map((m) => ({ ...m, x: ox + m.x, y: FLOOR_Y + m.y, z: oz + m.z, by: { ...m.by, x: ox + m.by.x, z: oz + m.by.z } })) }
+  return { inside, clear, cage, walls, things, baths, door: frame, lamps: (look.lamps ?? []).map(([x, y, z]) => [ox + x, FLOOR_Y + y, oz + z]), mirrors: (look.mirrors ?? []).map((m) => ({ ...m, x: ox + m.x, y: FLOOR_Y + m.y, z: oz + m.z, by: { ...m.by, x: ox + m.by.x, z: oz + m.by.z } })) }
 }
 
 /** The way each outer wall looks: into the room. */

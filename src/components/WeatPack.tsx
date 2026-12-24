@@ -1,5 +1,5 @@
-import { type MouseEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
@@ -9,6 +9,8 @@ import { useSettings } from '@/components/useSettings'
 import { AffixRule, clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
 import { type FloatingWindow, useFloatingWindow, useIsInUse, useWindowKeys } from '@/components/FloatingWindow'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
+import { TimeRing } from '@/components/WeatRing'
+import { RIGHT_BUTTON } from '@/components/WeatStop'
 import { listOf, richOf, t } from '@/i18n'
 import { affixCategory, affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
 import type { EffectKind } from '@/weat/effectKinds'
@@ -24,7 +26,7 @@ import { freshness } from '@/weat/home'
 import type { Own, Sheet } from '@/weat/net'
 import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
-import { goRound, RING } from '@/weat/ring'
+import { isGoing } from '@/weat/ring'
 import { affixName, categoryName, effectName, gearName, wearName } from '@/weat/say'
 import { loadMost, loadOf, overload } from '@/weat/stats'
 import { BARE_BAR, BETTER, KEY, LABEL, NAME, NOTE, PANEL, SMALL, WORDS, WORSE } from '@/weat/style'
@@ -52,7 +54,6 @@ const COLD_BAR = 'bg-cold'
 const LOOK_AGAIN_MS = 30_000
 const MINUTE_MS = 60_000
 const HOUR_MS = 3_600_000
-const SECOND_MS = 1000
 const DAY_MS = 86_400_000
 /** Pressed and moved so far, a thing is dragged. */
 const DRAG_PX = 6
@@ -60,28 +61,6 @@ const DRAG_PX = 6
 export type PictureOf = (kind: GearKind) => string | undefined
 
 export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', EDGE, className)} />
-
-/** Round a thing being eaten or put to use, or a box being searched, for as long as it takes. */
-export function UseRing({ using: { s, from }, className }: { using: Pick<Using, 's' | 'from'>; className?: string }) {
-  const arc = useRef<SVGCircleElement>(null)
-  useEffect(() => {
-    const going = goRound(arc.current!, s, (performance.now() - from) / SECOND_MS)
-    return () => going.cancel()
-  }, [s, from])
-  const clip = useId()
-  const circle = { cx: 20, cy: 20, r: RING.r, strokeWidth: RING.width, fill: 'none', pathLength: 1 }
-  return (
-    <svg viewBox={RING.viewBox} aria-hidden className={cn('pointer-events-none absolute top-1/2 left-1/2 !size-10 max-w-full -translate-1/2 -rotate-90', className)}>
-      <clipPath id={clip}>
-        <path d={RING.squares} transform={RING.toBox} />
-      </clipPath>
-      <g clipPath={`url(#${clip})`}>
-        <circle {...circle} className="stroke-shade/40" />
-        <circle ref={arc} {...circle} className="stroke-using [stroke-dasharray:1]" />
-      </g>
-    </svg>
-  )
-}
 
 /** The time now, while food is shown, whose time runs out. */
 function useFoodClock(stack: Stack | null) {
@@ -114,14 +93,15 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
   const gear = stack && gearIn(stack)
   const now = useFoodClock(stack)
   const bar = stack && barOf(stack, now, isInFridge)
+  const isUsed = isGoing(using) && using.slot === i
   return (
     <Tip side={tipSide} isTapped={false} content={gear && <Details name={<GearName stack={stack!} />} facts={factsOf(stack!, now, isInFridge)} affixes={affixFacts(stack!)} />}>
       <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={stack ? gearName(stack.kind) : t('weat.pack.empty')} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
         <QualityMark q={stack?.q} isOn={isOn} />
-        {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', (drag?.from === place || (drag && drag.from !== null && drag.others?.includes(place))) && 'opacity-30')} />}
+        {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isUsed && 'invisible', isSpoiled(stack, now) && 'grayscale', (drag?.from === place || (drag && drag.from !== null && drag.others?.includes(place))) && 'opacity-30')} />}
+        {using?.slot === i && <TimeRing time={using} picture={stack ? pictureOf(stack.kind) : undefined} className="pointer-events-none absolute inset-0 grid place-items-center" />}
         {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5', isOn ? COUNT_CHOSEN : COUNT)}>{i + 1}</span>}
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', isOn ? COUNT_CHOSEN : COUNT)}>{stack.loaded ?? stack.n}</span>}
-        {using?.slot === i && <UseRing using={using} />}
         {bar && (
           <span className={cn(BARE_BAR, 'absolute inset-x-1.5 bottom-1 h-1', isOn && 'bg-shade/40')}>
             <span className={cn('block h-full', bar.colour, isOn && bar.colour === COLD_BAR && 'bg-cold-chosen')} style={{ width: `${bar.share * 100}%` }} />
@@ -132,11 +112,32 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
   )
 }
 
+/** The mouse's right button on a thing uses it at once, as the button under the pack does, whatever is in hand staying there; a weapon goes in hand. (While something is used, it breaks that off: useStopByMouse.) */
+function useByMouse(e: MouseEvent, { play, own, using, onPick }: { play: Play; own: Own; using: Using | null; onPick?: (slot: number) => void }) {
+  const place = placeOf(e.target as Element)
+  if (e.button !== RIGHT_BUTTON || isGoing(using) || place === null || !kindAt(own, place)) return
+  if (typeof place !== 'number') return play.undress(place as WearPlace)
+  // (Picked first: the button of the one picked before lets go as it leaves, HoldToUse.)
+  flushSync(() => onPick?.(place))
+  const gear = gearIn(own.pack[place]!)
+  if (gear.is === 'clothing') play.wear(place)
+  else if (gear.is === 'weapon' || gear.is === 'gun') {
+    const free = own.pack.slice(0, HAND_SLOTS).indexOf(null)
+    const to = place < HAND_SLOTS ? place : free < 0 ? Math.max(0, own.hand) : free
+    if (to !== place) play.moveGear(place, to), onPick?.(to)
+    play.takeInHand(to)
+  } else if (isRemedy(gear)) {
+    if (!play.isHeldToUse) return play.consume(place)
+    play.setUse(place)
+    addEventListener('mouseup', () => play.setUse(null), { once: true })
+  }
+}
+
 type BarProps = { own: Own; using: Using | null; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void }
 /** The nine things at hand, the one in hand lit. That pressed again is put away (Play.pressHand). */
-export function PackBar({ own, using, isNumbered, pictureOf, onTake, tipSide, className }: BarProps & { tipSide?: 'top' | 'left'; className?: string }) {
+export function PackBar({ play, own, using, isNumbered, pictureOf, onTake, tipSide, className }: BarProps & { /** None: only to be looked at (a lesson's). */ play?: Play | null; tipSide?: 'top' | 'left'; className?: string }) {
   return (
-    <GlassButtonGroup size="lg" aria-label={t('weat.pack.hotbar')} className={cn(PLACES, className)}>
+    <GlassButtonGroup size="lg" aria-label={t('weat.pack.hotbar')} className={cn(PLACES, className)} onMouseDown={(e: MouseEvent) => play && useByMouse(e, { play, own, using })}>
       {own.pack.slice(0, HAND_SLOTS).map((stack, i) => (
         <Slot key={i} {...{ stack, i, isNumbered, using, pictureOf, tipSide }} isOn={i === own.hand} onPick={() => onTake(i)} />
       ))}
@@ -417,13 +418,14 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
     if (on) play.undress(on)
     else if (!isUsable) return
     else if (gear.is === 'clothing') play.wear(at)
-    else if (using?.slot === at) play.stopConsuming()
+    else if (isUsing) play.stopConsuming()
     else play.consume(at)
   }
   const discard = () => {
     for (const i of many) play.discard(i)
     setPicked([])
   }
+  const isUsing = isGoing(using) && using.slot === at
   // The keys of the buttons under the pack, while it is the window in use: F, held where things are used by holding (with nothing to use, it is the world's), and G.
   const isInUse = useIsInUse()
   useWindowKeys(on || isUsable ? ['KeyF', 'KeyG'] : ['KeyG'])
@@ -481,7 +483,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
         </GlassButton>
         {drag.dragged}
       </DialogHead>
-      <div className="grid gap-3 sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem] landscape-phone:gap-2">
+      <div className="grid gap-3 sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem] landscape-phone:gap-2" onMouseDown={(e) => drag.from === null && useByMouse(e, { play, own, using, onPick: pickAt })}>
         <div className="flex min-w-0 flex-col gap-3 landscape-phone:gap-2">
           {slots(0, HAND_SLOTS)}
           <div className="flex flex-col gap-1">{[1, 2].map((row) => slots(row * HAND_SLOTS, (row + 1) * HAND_SLOTS))}</div>
@@ -508,7 +510,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
                     </HoldToUse>
                   ) : (
                     <GlassButton size="md" material="tinted" aria-keyshortcuts="F" className={ACCENT} onClick={useIt}>
-                      {t(gear.is === 'clothing' ? 'weat.pack.putOn' : using?.slot === at ? 'weat.pack.stop' : 'weat.pack.use')}
+                      {t(gear.is === 'clothing' ? 'weat.pack.putOn' : isUsing ? 'weat.pack.stop' : 'weat.pack.use')}
                       {keyOf('F')}
                     </GlassButton>
                   ))
