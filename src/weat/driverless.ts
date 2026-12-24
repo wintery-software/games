@@ -25,6 +25,8 @@ export type Hunt = {
   /** It backs up for so long yet; it has not come on for so long, though it would (s). */
   backS: number
   stuckS: number
+  /** So many times it has run into something since it last went freely: each time it backs up farther. */
+  bumps: number
   /** So far aside of where it means to go it turns, for what is in its way (rad); and when it looks again. */
   aside: number
   lookAt: number
@@ -32,7 +34,7 @@ export type Hunt = {
   steer: number
   floors?: Driven['floors']
 }
-export const calm = (): Hunt => ({ who: null, since: 0, goAt: 0, seenAt: 0, last: { x: 0, y: 0, z: 0 }, restUntil: 0, backS: 0, stuckS: 0, aside: 0, lookAt: 0, steer: 0 })
+export const calm = (): Hunt => ({ who: null, since: 0, goAt: 0, seenAt: 0, last: { x: 0, y: 0, z: 0 }, restUntil: 0, backS: 0, stuckS: 0, bumps: 0, aside: 0, lookAt: 0, steer: 0 })
 
 /** Of the cars that come, so many are one (0 to 1); none within so far of another (m), or of where one was lately: gone, or destroyed (s). */
 export const TAXI_SHARE = 0.05
@@ -61,6 +63,8 @@ const BEHIND_R = 13
 const BACK_S = 1.7
 /** Not come on for so long, it backs off (s). */
 const STUCK_S = 0.7
+/** Faster than this it goes freely (m/s). */
+const FREE_V = 6
 const LOOK_EVERY_S = 0.2
 /** The ways past what is in its way, the least first (rad); how high a step it takes (m); its eyes are so high (m). */
 const ASIDE = [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.4, -1.4]
@@ -148,7 +152,8 @@ function steerTo(c: Taxi, to: { x: number; z: number }, v: number, power: number
   Object.assign(hunt, { steer: d.steer, floors: d.floors })
   hunt.stuckS = !isBacking && Math.abs(c.v) < 0.6 ? hunt.stuckS + dt : 0
   // (What is behind it stops it too: on, then.)
-  if (hit.v) hunt.backS = isBacking ? 0 : BACK_S * 0.7
+  if (hit.v) hunt.backS = isBacking ? 0 : BACK_S * (0.7 + 0.4 * Math.min(3, hunt.bumps++))
+  if (c.v > FREE_V) hunt.bumps = 0
   return hit
 }
 /** At whoever it is after, or where it saw them last. */
