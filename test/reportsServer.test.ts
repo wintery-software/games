@@ -63,6 +63,8 @@ describe('reports', () => {
     expect((await call(reader, 'POST', `/${a.id}`, { isDone: true })).status).toBe(200)
     expect(((await call(reader, 'GET', '?open=1')).json.reports as ReportRead[]).map((r) => r.id)).toEqual([b.id])
     expect(((await call(reader, 'GET', `?before=${b.id}`)).json.reports as ReportRead[]).map((r) => [r.id, r.isDone])).toEqual([[a.id, true]])
+    expect((await call(reader, 'GET', '?time=1h')).json.reports).toHaveLength(2)
+    expect((await call(reader, 'GET', `?time=1-${a.createdAt}`)).json.reports).toEqual([])
   })
 
   test('at most REPORTS_A_DAY_MAX a day from one account', async () => {

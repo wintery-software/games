@@ -20,12 +20,13 @@ import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
 import { levelOf } from '../src/weat/attributes'
 import { giverAt } from '../src/weat/errands'
+import type { Stretch, TimeRange } from '../src/shared/timeRange'
 import { FIRST_AREA, isLand, LAND_PARTS, PART_SIZE } from '../src/weat/grid'
 import type { GearKind } from '../src/weat/gear'
 import { type Change, changeHeld, type Result } from '../src/weat/changes'
 import type { PutOut, ToWorld } from '../src/weat/net'
 import { renewKept } from '../src/weat/oldKept'
-import { type Range, TICK_MS, type WorldPerformance } from '../src/weat/performance'
+import { TICK_MS, type WorldPerformance } from '../src/weat/performance'
 import type { Shop } from '../src/weat/shops'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
@@ -58,7 +59,6 @@ const REPLACED: PutOut = { code: 'replaced' }
 
 type Env = { ASSETS: Fetcher; DB: D1Database; /** Set on a dev machine alone (auth.ts). */ DEV_ORIGINS?: string; /** Of that machine's server, for the memory it uses (weatMeter.ts). */ DEV_INSPECTOR?: string }
 
-const MONTH_MS = 30 * 86_400_000
 
 export class WeatArea extends DurableObject<Env> {
   private world!: World
@@ -187,16 +187,16 @@ export class WeatArea extends DurableObject<Env> {
     const players = [...all.values()].map((p) => ({ id: p.id, level: levelOf(p.xp ?? 0).level, coins: p.coins ?? 0, at: { x: p.x, z: p.z }, place: p.inRoom?.place ?? null, isOnline: this.world.players.has(p.id), visit: visits.get(p.id) ?? null }))
     return { players, active: this.history.activeOn(fromDay, aheadMin) }
   }
-  async player(id: string): Promise<OnePlayer> {
+  async player(id: string, time: Stretch): Promise<OnePlayer> {
     const kept = await this.ctx.storage.get<Player>(`player:${id}`)
     if (kept) renewKept(kept)
     const here = this.world.players.get(id)
-    return { player: here ? structuredClone(this.world.playerKept(here)) : (kept ?? null), isOnline: !!here, isDown: !!here?.isDown, visits: this.history.visitsOf(id), month: this.history.coinsOf(id, Date.now() - MONTH_MS) }
+    return { player: here ? structuredClone(this.world.playerKept(here)) : (kept ?? null), isOnline: !!here, isDown: !!here?.isDown, visits: this.history.visitsOf(id), coins: this.history.coinsOf(id, time) }
   }
-  async notesOf(id: string, of: HistoryKind, before?: number) {
+  async notesOf(id: string, of: HistoryKind, time: Stretch, before?: number) {
     // (What is not kept yet, too.)
     await this.save()
-    return this.history.notesOf(id, of, before)
+    return this.history.notesOf(id, of, time, before)
   }
 
   /** Puts a player out, and tells them why; whether they were here. */
@@ -434,7 +434,7 @@ export class WeatArea extends DurableObject<Env> {
   }
 
   /** How the server does (weatPerformance.ts). */
-  async performance(range: Range): Promise<WorldPerformance> {
+  async performance(range: TimeRange | null): Promise<WorldPerformance> {
     const { parts } = this.land
     const at = [...this.world.players.values()].map((p) => p.inside?.out ?? p)
     const isIn = (n: number, from: number) => n >= from && n < from + PART_SIZE

@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { when } from '@/components/Reports'
+import { ALL_TIME, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { LOG_PAGE, type LogEntry, RESULTS, TASKS } from '@/shared/adminLog'
+import { timeText } from '@/shared/timeRange'
 
 // What admins and the site itself have done (worker/adminLog.ts), newest first, on the admin screen (Admin.tsx).
 
 type State = { entries: LogEntry[]; isMore: boolean } | 'failed' | null
 
 export default function AdminLog() {
+  const time = useTimeRange(ALL_TIME)
   const [state, setState] = useState<State>(null)
   const [busy, setBusy] = useState(false)
   const load = useCallback(async (before?: number) => {
     setBusy(true)
     try {
-      const res = await fetch(`/api/admin/log${before ? `?before=${before}` : ''}`, { cache: 'no-store' })
+      const res = await fetch(`/api/admin/log?${new URLSearchParams({ ...(time && { time: timeText(time) }), ...(before && { before: `${before}` }) })}`, { cache: 'no-store' })
       if (!res.ok) return setState('failed')
       const { entries } = (await res.json()) as { entries: LogEntry[] }
       setState((s) => ({ entries: [...(before && s && s !== 'failed' ? s.entries : []), ...entries], isMore: entries.length === LOG_PAGE }))
@@ -25,7 +28,7 @@ export default function AdminLog() {
     } finally {
       setBusy(false)
     }
-  }, [])
+  }, [time])
   useEffect(() => {
     void load()
   }, [load])
@@ -42,6 +45,9 @@ export default function AdminLog() {
   if (!state) return null
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex">
+        <TimeRangePicker offer={ALL_TIME} />
+      </div>
       {state.entries.length === 0 && <p className="text-muted-foreground">暂无记录</p>}
       <ItemGroup className="gap-2">
         {state.entries.map(({ id, user, task, detail, result, createdAt }) => (

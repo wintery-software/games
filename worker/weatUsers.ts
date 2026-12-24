@@ -12,6 +12,7 @@
 //
 // 403 to anyone but the super admin (admin.ts), 404 if there is no such account. Nobody bans, mutes or puts out themself.
 
+import { stretchAsked } from '../src/shared/timeRange'
 import { type Change, changeOf, type Result } from '../src/weat/changes'
 import { FIRST_AREA } from '../src/weat/grid'
 import { type Account, HISTORY_KINDS, type HistoryKind, type OnePlayer, REASON_MOST, type SanctionKind, type UserNow, type UsersNow } from '../src/weat/users'
@@ -63,12 +64,12 @@ export async function handleWeatUsers(request: Request, env: EconomyEnv, by: Use
   if (!user) return no('user', 404)
   const isSelf = id === by.id
   if (!what && method === 'GET') {
-    const [sanctions, one] = await Promise.all([sanctionsOf(env.DB, id), world().player(id)])
+    const [sanctions, one] = await Promise.all([sanctionsOf(env.DB, id), world().player(id, stretchAsked(url))])
     return Response.json({ ...(one as OnePlayer), user: { ...user, ...sanctions }, isSelf } satisfies UserNow)
   }
   if (what === 'notes' && method === 'GET') {
     const of = url.searchParams.get('of') ?? ''
-    return Object.hasOwn(HISTORY_KINDS, of) ? Response.json({ notes: await world().notesOf(id, of as HistoryKind, number('before')) }) : no('of')
+    return Object.hasOwn(HISTORY_KINDS, of) ? Response.json({ notes: await world().notesOf(id, of as HistoryKind, stretchAsked(url), number('before')) }) : no('of')
   }
 
   const asked = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
@@ -85,7 +86,7 @@ export async function handleWeatUsers(request: Request, env: EconomyEnv, by: Use
   if (isSelf) return no('self')
   if (what === 'kick' && method === 'POST') {
     // (Not there, it is not done, and not written down.)
-    if (!((await world().player(id)) as OnePlayer).isOnline) return answer('away')
+    if (!((await world().player(id, stretchAsked(url))) as OnePlayer).isOnline) return answer('away')
     await logged(env.DB, done('kick'), () => world().putOut(id, { code: 'kicked' }))
     return answer('ok')
   }

@@ -15,6 +15,7 @@
 //   DELETE /api/admin/admins/:id   to the super admin, that one an admin no longer: { ok }
 //   (On a local server the last two are 409: the ranks there are the usernames.)
 
+import { stretchAsked } from '../src/shared/timeRange'
 import { accountTold, logIf, readLog } from './adminLog'
 import type { AuthEnv, User } from './auth'
 import { SYSTEM_ID } from './system'
@@ -75,7 +76,7 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
   }
   if (part === 'log' && !id && request.method === 'GET') {
     if (!(await isAdmin(env, user))) return Response.json({ error: 'admin' }, { status: 403 })
-    return Response.json({ entries: await readLog(env.DB, Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER, url.searchParams.get('task'), url.searchParams.get('about')) })
+    return Response.json({ entries: await readLog(env.DB, Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER, url.searchParams.get('task'), url.searchParams.get('about'), stretchAsked(url)) })
   }
   if (!isSuperAdmin(env, user)) return Response.json({ error: 'super' }, { status: 403 })
   if (part === 'users' && !id && request.method === 'GET') {

@@ -154,7 +154,8 @@ export const isOver = (state: TaskState) => state === 'replaced' || state === 'c
 export type AssetTask = { id: number; asset: string; wish: string; cause: string | null; state: TaskState; notes: string[]; told: string | null; rev: string | null; pictures: boolean; addedAt: number; changedAt: number }
 /** `today`: so many were begun in the last 24 hours. `seenAt`: when the maker last asked for one. */
 export type Making = { isOn: boolean; aDay: number; today: number; seenAt: number | null }
-export type AssetsNow = { tasks: AssetTask[]; making: Making; canEdit: boolean }
+/** `runs`: when each making of one was begun (ms), the last first. */
+export type AssetsNow = { tasks: AssetTask[]; making: Making; runs: number[]; canEdit: boolean }
 export const WISH_MOST = 1000
 export const A_DAY = [1, 2, 3, 5, 10] as const
 export const SIDES = ['before', 'after'] as const
