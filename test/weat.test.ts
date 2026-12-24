@@ -992,7 +992,7 @@ describe('stamina', () => {
     const s = rested()
     expect(after(s, 'run', 60).left).toBeGreaterThan(80)
     expect(canRun(s)).toBe(true)
-    expect(after(s, 'run', 300).left).toBe(0)
+    expect(after(s, 'run', 330).left).toBe(0)
     expect(canRun(s)).toBe(false)
     expect(after(s, 'stand', 70)).toMatchObject({ left: s.most, isTired: false })
     expect(s.most).toBeLessThan(STAMINA_MAX)

@@ -4,14 +4,13 @@ import { cn } from 'cn'
 
 import { Icon } from '@/components/Icon'
 import { GlassButton, Tip } from '@/components/kit'
-import { clockText, Details, type FactRow, rateText } from '@/components/WeatDetails'
+import { causeFact, clockText, Details, type FactRow, rateText } from '@/components/WeatDetails'
 import { listOf, t } from '@/i18n'
 import { effectIcon } from '@/weat/effectIcons'
 import { powerBounds } from '@/weat/affixes'
 import { effectOf, EFFECT_KINDS, shareLeft, type EffectKind, type Effects, type Powers, type Spans } from '@/weat/effectKinds'
 import { GEAR_KINDS, gearOf } from '@/weat/gear'
 import { effectName, gearName, placeName, powerFact } from '@/weat/say'
-import { BETTER, WORSE } from '@/weat/style'
 
 // What the player is under, on the screen: a picture for each (weat/effectIcons.ts), what is left of its time a shade
 // over it that a hand sweeps away clockwise, as over a skill that is not ready; all else is in its tip.
@@ -103,7 +102,7 @@ function EffectIcon({ kind, left, span, power, side }: { kind: EffectKind; left:
 }
 
 /** What each one is under gives or takes of their health. */
-export const healthFacts = (effects: Effects): FactRow[] => EFFECT_KINDS.flatMap((k) => (k in effects && effectOf(k).health ? [[effectName(k), rateText(effectOf(k).health!), effectOf(k).health! > 0 ? BETTER : WORSE] as const] : []))
+export const healthFacts = (effects: Effects): FactRow[] => EFFECT_KINDS.flatMap((k) => (k in effects && effectOf(k).health ? [causeFact(effectName(k), effectOf(k).health!, rateText(effectOf(k).health!))] : []))
 
 const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`
 
@@ -116,13 +115,13 @@ export function factsOf(kind: EffectKind, left?: number | null, power?: number):
     return 'cures' in gear && gear.cures?.includes(kind)
   }).map(gearName)
   return [
-    ...(health ? [[t('weat.fact.health'), `${rateText(health)}${least ? ` (≥${least})` : ''}`] as const] : []),
-    ...(rest ? [[t('weat.fact.rest'), `${signed(Math.round((rest - 1) * 100))}%`] as const] : []),
-    ...(pace ? [[t('weat.fact.pace'), `${signed(Math.round((pace - 1) * 100))}%`] as const] : []),
-    ...(isLame || isCaught ? [[t('weat.fact.sprinting'), '0%'] as const] : []),
-    ...(isNumb ? [[t('weat.fact.sprinting'), '100%'] as const] : []),
-    ...(isProof ? [[t('weat.fact.guard'), '100%'] as const] : []),
-    ...(does ? [does] : []),
+    ...(health ? [causeFact(t('weat.fact.health'), health, `${rateText(health)}${least ? ` (≥${least})` : ''}`)] : []),
+    ...(rest ? [causeFact(t('weat.fact.rest'), rest - 1, `${signed(Math.round((rest - 1) * 100))}%`)] : []),
+    ...(pace ? [causeFact(t('weat.fact.pace'), pace - 1, `${signed(Math.round((pace - 1) * 100))}%`)] : []),
+    ...(isLame || isCaught ? [causeFact(t('weat.fact.sprinting'), -1, '0%')] : []),
+    ...(isNumb ? [causeFact(t('weat.fact.sprinting'), 1, '100%')] : []),
+    ...(isProof ? [causeFact(t('weat.fact.guard'), 1, '100%')] : []),
+    ...(does ? [causeFact(does[0], 1, does[1])] : []),
     ...(left === undefined || isThere ? [] : [[t('weat.fact.timeLeft'), left === null ? '∞' : clockText(Math.ceil(left))] as const]),
     ...(isGood || isThere ? [] : [[t('weat.fact.treatment'), listOf([...cures, placeName('aid')])] as const]),
   ]

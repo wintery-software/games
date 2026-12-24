@@ -52,12 +52,13 @@ describe('what a survivor comes to', () => {
     // (More health than there is of oneself is a share of that.)
     expect(pace({ ...self(), points: { physique: 10 }, health: 130 }).value).toBe(1)
   })
-  test('a step takes the more the more is carried, as much as ever under a usual load', () => {
+  test('a step takes the more the more is carried, and with nothing carried no more or less', () => {
     const at = (kg: number) => stepEffort({ ...self(), kg }).value
-    expect(at(0)).toBeCloseTo(70 / 75)
-    expect(at(5)).toBe(1)
-    expect(at(20)).toBeCloseTo(1.2)
-    expect(stepEffort({ ...self(), kg: 20, effects: { tireless: 9 }, powers: { tireless: 0.3 } }).value).toBeCloseTo(1.2 * 0.7)
+    expect(at(0)).toBe(1)
+    expect(at(5)).toBeCloseTo(75 / 70)
+    expect(at(20)).toBeCloseTo(90 / 70)
+    expect(stepEffort({ ...self(), kg: 7 }).parts).toEqual([['weat.fact.load', expect.closeTo(0.1)]])
+    expect(stepEffort({ ...self(), kg: 20, effects: { tireless: 9 }, powers: { tireless: 0.3 } }).value).toBeCloseTo((90 / 70) * 0.7)
   })
   test('stamina comes back more slowly to who is hurt', () => {
     const one = rest({ health: 25, effects: {} })

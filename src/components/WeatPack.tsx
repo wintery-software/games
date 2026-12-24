@@ -6,7 +6,7 @@ import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
 import { useSettings } from '@/components/useSettings'
-import { AffixRule, clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
+import { AffixRule, causeFact, clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
 import { type FloatingWindow, useFloatingWindow, useIsInUse, useWindowKeys } from '@/components/FloatingWindow'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { listOf, richOf, t } from '@/i18n'
@@ -644,12 +644,12 @@ export function Load({ own }: { own: Sheet }) {
 /** So many in a second, from how long one takes (s). */
 export const rateText = (everyS: number) => t('weat.unit.perSecond', { n: +(1 / everyS).toFixed(2) })
 export const percentText = (share: number) => `${Math.round(share * 100)}%`
-const clothingFacts = (c: Clothing): [string, string][] => [
+const clothingFacts = (c: Clothing): FactRow[] => [
   [t('weat.fact.place'), wearName(c.place)],
-  ...(c.guard ? [[t('weat.fact.guard'), percentText(c.guard)] as [string, string]] : []),
-  ...(c.cover ? [[t('weat.fact.cover'), percentText(c.cover)] as [string, string]] : []),
-  ...(c.pace ? [[t('weat.fact.pace'), `${c.pace > 0 ? '+' : '−'}${percentText(Math.abs(c.pace))}`] as [string, string]] : []),
-  ...(c.carryKg ? [[t('weat.fact.loadMost'), `+${c.carryKg} kg`] as [string, string]] : []),
+  ...(c.guard ? [[t('weat.fact.guard'), percentText(c.guard)] as const] : []),
+  ...(c.cover ? [[t('weat.fact.cover'), percentText(c.cover)] as const] : []),
+  ...(c.pace ? [causeFact(t('weat.fact.pace'), c.pace, `${c.pace > 0 ? '+' : '−'}${percentText(Math.abs(c.pace))}`)] : []),
+  ...(c.carryKg ? [[t('weat.fact.loadMost'), `+${c.carryKg} kg`] as const] : []),
 ]
 /** So many are left of the most there can be; not told how many: a thing of its kind, no one's. What never wears out says so. */
 const leftText = (left: number | undefined, most: number) => (most === Infinity ? t('weat.unit.neverBreaks') : left === undefined ? `${most}` : `${Math.min(left, most)} / ${most}`)

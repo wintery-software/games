@@ -5,7 +5,7 @@ import { DialogHead } from '@/components/DialogHead'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogContent, Tip } from '@/components/kit'
 import { Coins } from '@/components/WeatCoins'
-import { Details, type FactRow, rateText as perSecond, StaminaText } from '@/components/WeatDetails'
+import { causeFact, Details, type FactRow, rateText as perSecond, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import { AffixList, Load, percentText, Picture, type PictureOf, rateText, WornSlots } from '@/components/WeatPack'
 import { type Key, t, textOf } from '@/i18n'
@@ -33,8 +33,8 @@ const shareText = (share: number) => `${+(Math.abs(share) * 100).toFixed(1)}%`
 const signed = (v: number, text: string) => `${v > 0 ? '+' : '−'}${text}`
 /** Better or worse than of itself. */
 const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? BETTER : WORSE)
-/** What a number is made of, each better or worse; `isLessBetter`: of a number that is the better the less it is. */
-const causesOf = (parts: readonly Part[], text: (by: number) => string, isLessBetter = false): FactRow[] => parts.map(([name, by]) => [textOf([name]), text(by), by > 0 === isLessBetter ? WORSE : BETTER])
+/** What a number is made of, each in its colour. */
+const causesOf = (parts: readonly Part[], text: (by: number) => string, isLessBetter = false): FactRow[] => parts.map(([name, by]) => causeFact(textOf([name]), by, text(by), isLessBetter))
 const shares = (parts: readonly Part[], isLessBetter?: boolean) => causesOf(parts, (by) => signed(by, shareText(by)), isLessBetter)
 
 /** (What one carries always slows one a little: only a pace under this is told as a bad one.) */
@@ -107,7 +107,7 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
         </div>
         <Rows>
           <Row name={t('weat.fact.health')} value={`${of.health} / ${health.value}`} facts={[...(health.parts.length ? [[t('weat.fact.base'), `${HEALTH_MAX}`] as const] : []), ...causesOf(health.parts, (by) => `+${by}`), ...(own ? [] : healthFacts(of.effects))]} />
-          {stamina && <Row name={t('weat.fact.stamina')} value={<StaminaText left={stamina.left} most={stamina.most} />} facts={[[t('weat.fact.walking'), perSecond(-WALK_COST * step.value)], [t('weat.fact.sprinting'), perSecond(-RUN_COST * step.value)], ...shares(step.parts, true)]} />}
+          {stamina && <Row name={t('weat.fact.stamina')} value={<StaminaText left={stamina.left} most={stamina.most} />} facts={[[t('weat.fact.walking'), perSecond(-WALK_COST * step.value)], [t('weat.fact.sprinting'), perSecond(-RUN_COST * step.value)], ...causesOf(step.parts, (by) => `${t('weat.fact.staminaCost')} ${signed(by, shareText(by))}`, true)]} />}
           <Row name={t('weat.fact.load')} value={<Load own={of} />} facts={[[t('weat.fact.base'), `${LIGHT_KG} kg`], ...causesOf(load.parts, (kg) => `+${kg} kg`)]} />
           <Row name={t('weat.fact.guard')} value={percentText(kept.value)} facts={shares(kept.parts)} />
           <Row name={t('weat.fact.cover')} value={percentText(covered.value)} facts={shares(covered.parts)} />
@@ -250,10 +250,10 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
 
 const Rows = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-x-6 max-sm:gap-x-4">{children}</div>
 
-/** One number: its name and what it is now; what it is made of is in its tip, or, as `causes`, under it for all to see. */
+/** One number: its name and what it is now; what it is made of is in its tip (under it, off the attributes over them all), or, as `causes`, under it for all to see. */
 function Row({ name, value, tone, facts = [], causes }: { name: string; value: ReactNode; tone?: string; facts?: readonly FactRow[]; causes?: readonly FactRow[] }) {
   const row = (
-    <Tip content={facts.length ? <Details name={name} facts={facts} /> : undefined}>
+    <Tip side="bottom" content={facts.length ? <Details name={name} facts={facts} /> : undefined}>
       <div className={cn('flex h-8 items-center justify-between gap-2 whitespace-nowrap landscape-phone:h-7', BODY)}>
         <span className={NOTE}>{name}</span>
         <span className={cn('font-medium tabular-nums', tone)}>{value}</span>
@@ -265,7 +265,7 @@ function Row({ name, value, tone, facts = [], causes }: { name: string; value: R
     <div role="group" aria-label={name} className="flex min-w-0 flex-col">
       {row}
       {causes.length > 0 && (
-        <dl className={cn('flex flex-col gap-1 pb-1.5', NOTE)}>
+        <dl className={cn('flex flex-col gap-1 ps-3 pb-1.5', NOTE)}>
           {causes.map(([what, by, className]) => (
             <div key={`${what} ${by}`} className="flex items-baseline justify-between gap-2">
               <dt className={WHOLE}>{what}</dt>

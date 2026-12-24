@@ -6,10 +6,13 @@ import { cn } from 'cn'
 import { freePoints } from '@/weat/attributes'
 import type { Own } from '@/weat/net'
 import { STAMINA_MAX, type Stamina } from '@/weat/stamina'
-import { SMALL } from '@/weat/style'
+import { BETTER, SMALL, WORSE } from '@/weat/style'
 
 /** `drawn`: its name as it is drawn, where it is more than grey words. */
 export type FactRow = readonly [name: string, value: ReactNode, className?: string, drawn?: ReactNode]
+
+/** One thing that makes a number more or less by `by`, told as `text`: in the colour of better or worse. `isLessBetter`: of a number that is the better the less it is. */
+export const causeFact = (name: string, by: number, text: ReactNode, isLessBetter = false): FactRow => [name, text, by ? (by > 0 === isLessBetter ? WORSE : BETTER) : undefined]
 
 export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
