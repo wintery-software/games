@@ -55,6 +55,7 @@ import { Online, TeamPlates } from '@/components/WeatTeam'
 import { JournalDialog, TasksNow } from '@/components/WeatTasks'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { TakesTime } from '@/components/WeatSites'
+import { StopUsing, useStopByMouse } from '@/components/WeatStop'
 import { Readings, weatSettings } from '@/components/WeatSettings'
 import { WeatherNow } from '@/components/WeatWeather'
 import { holdPreload } from '@/components/preload'
@@ -364,6 +365,7 @@ function Game() {
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold' }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump, settings.useBy])
+  useStopByMouse(play, !!shown.using)
   useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {
@@ -772,6 +774,8 @@ function Game() {
       />
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
+      {/* (Used by holding, it is broken off by letting go.) */}
+      {play && shown.using && settings.useBy !== 'hold' && !isAway && <StopUsing play={play} isTouch={pad.isShown} />}
       {play && shown.surgery && (
         <AtThing play={play} thing={shown.surgery.thing}>
           <TakesTime name={t('weat.site.surgery')} icon={HospitalBed01Icon} s={SURGERY_S} from={shown.surgery.from} />
