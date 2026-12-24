@@ -25,9 +25,7 @@ export const SPOTS = {
   mcdonalds: { name: brandOf("McDonald's"), x: 302, z: 524, r: 40 },
   caltrain: { name: 'Santa Clara Caltrain Station', x: 542.5, z: 848.5, r: 40 },
   bank: { name: brandOf('Bank of America'), x: 598.5, z: 984, r: 40 },
-  att: { name: brandOf('AT&T'), x: 81, z: 456, r: 40 },
   costco: { name: brandOf('Costco'), x: 160, z: 588, r: 45 },
-  lexus: { name: brandOf('Lexus of Stevens Creek'), x: 215, z: 246, r: 45 },
   police: { name: 'Santa Clara Police Department', x: 323, z: 948, r: 50 },
   postOffice: { name: 'Saint James Park Post Office', x: 4741, z: 163, r: 40 },
   pedro: { name: brandOf('San Pedro Square Market'), x: 4694, z: 440, r: 45 },
@@ -44,7 +42,7 @@ type Goods = readonly (readonly [kind: GearKind, n: number])[]
 const SUPPLIES: Goods = [['bandage', 3], ['painkiller', 2], ['splint', 2], ['antibiotics', 1], ['water', 6], ['sportsDrink', 3], ['energyBar', 5], ['jerky', 3], ['cannedBeans', 3], ['soupCan', 3], ['tunaCan', 3]]
 const ARMS: Goods = [['pistolRounds', 20], ['shells', 10], ['magnumRounds', 12], ['baton', 1], ['bat', 1], ['crowbar', 1], ['wrench', 1]]
 
-const NEAR_GATEWAY: readonly SpotId[] = ['mcdonalds', 'caltrain', 'bank', 'att', 'costco', 'lexus', 'police']
+const NEAR_GATEWAY: readonly SpotId[] = ['mcdonalds', 'caltrain', 'bank', 'costco', 'police']
 /** Who gives them (rooms.ts `giver`), each by their place (rooms/all.ts): what is asked for there, where one is sent, and to which others things are taken. (Downtown there is no way from to any other: grid.ts `isJoined`.) */
 const GIVERS: Record<string, { goods: Goods; spots: readonly SpotId[]; to: readonly string[] }> = {
   aid: { goods: SUPPLIES, spots: NEAR_GATEWAY, to: ['costco-gas', 'reeds'] },
@@ -65,8 +63,8 @@ type Task =
 export type Offer = Task & { id: string; giver: string; pay: number }
 /** One taken: how much of it is done. (Of what is gathered, what is in the pack counts: `doneOf`.) */
 export type Errand = Offer & { done: number }
-/** As it is kept now, of one kept as it was before 2026-12-24. */
-export const renewErrand = ({ board, ...e }: Errand & { board?: string }) => (board ? { ...e, giver: board } : e) as Errand
+/** As it is kept now, of one kept as it was before 2026-12-24; null: where it sends one is nowhere to go any more. */
+export const renewErrand = ({ board, ...e }: Errand & { board?: string }) => ('spot' in e && !Object.hasOwn(SPOTS, e.spot) ? null : board ? { ...e, giver: board } : e) as Errand | null
 /** Those a player has taken in a half hour. */
 export type ErrandsTaken = { round: number; ids: string[] }
 

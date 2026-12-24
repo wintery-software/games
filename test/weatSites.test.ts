@@ -15,6 +15,7 @@ import type { ActHost } from '@/weat/roomActs'
 import { ROOM_ACTS } from '@/weat/roomActs'
 import { entryOf, FLOOR_Y, fixtureNear, originOf, partsOf, ROOM_MAX, roomChunk, type RoomPlan } from '@/weat/rooms'
 import { planOf } from '@/weat/rooms/all'
+import { LANDMARKS } from '@/weat/landmarks'
 import { SITE_ROOMS, SITES } from '@/weat/rooms/sites'
 import type { SearchShown } from '@/weat/siteActs'
 import './weatEconomy'
@@ -25,11 +26,17 @@ const NOW = Date.UTC(2026, 11, 23)
 describe('the places left behind', () => {
   const land = withAidStation(bareLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))))
   const grid = new Grid((c) => land.chunk(c))
-  test.each(SITES.map((s) => [s.id, s] as const))('%s has a way in from the street', (_, site) => {
+  test.each(SITES.filter((s) => !s.isShut).map((s) => [s.id, s] as const))('%s has a way in from the street', (_, site) => {
     expect(planOf(site.id)).toBeDefined()
     const doors = doorsOf(land, [site])
     expect(doors.length).toBeGreaterThan(0)
     expect(doors.some((d) => outOf(grid, d))).toBe(true)
+  })
+  test('one that is no more has no name, no mark on the map and no way in', () => {
+    const shut = SITES.filter((s) => s.isShut)
+    expect(shut.map((s) => s.id)).toEqual(['lexus', 'att', 'si-bone'])
+    expect(doorsOf(land, shut)).toEqual([])
+    for (const { id, name } of shut) expect([name, LANDMARKS.some((l) => l.id === id)]).toEqual([undefined, false])
   })
   test('the aid station is near where one comes into the world, and there is one of it', () => {
     const [door, ...more] = doorsOf(land, [SITES[0]])

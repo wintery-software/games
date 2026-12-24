@@ -4,7 +4,7 @@
 // to another screen is a button that calls `go`.
 
 import { GAMES as FLASH_GAMES, hrefOf, parentOf, SERIES as FLASH_SERIES, seriesHrefOf } from '@/flash/games'
-import type { Locale } from '@/i18n/locales'
+import { ALL_LOCALES, type Locale } from '@/i18n/locales'
 import { refreshByItself } from '@/shared/newVersion'
 
 /** The site's own icon. */
@@ -43,7 +43,7 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   // On the dev server only (CardRoomMenu.tsx).
   '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
   // The world everyone shares (weat/). (Its bar holds the player's state in the middle instead.)
-  '/weat/': { title: 'Weat · Games', parent: '/', game: true, isBackInMenu: true, icon: '/icons/weat/icon.png', locales: ['zh-CN', 'en'], color: '#0f1720' },
+  '/weat/': { title: 'Weat · Games', parent: '/', game: true, isBackInMenu: true, icon: '/icons/weat/icon.png', locales: ALL_LOCALES, color: '#0f1720' },
   // What Weat tells, edited: on a test server only (WeatAdmin.tsx).
   '/weat/admin/': { title: 'Weat 管理员后台 · Games', name: 'Weat 管理员后台', parent: '/admin/', isBare: true, color: '#040303' },
   // The Flash games (flash/games.json), and the series' menus they are in.

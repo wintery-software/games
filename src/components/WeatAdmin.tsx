@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, History, LayoutDashboard, MessageSquareQuote, Package, ShieldCheck, Store } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
@@ -17,6 +17,7 @@ import { WeatAdminRates } from '@/components/WeatAdminRates'
 import { Section } from '@/components/WeatAdminSection'
 import { WeatAdminShops } from '@/components/WeatAdminShops'
 import { WeatAdminTips } from '@/components/WeatAdminTips'
+import { type Translating, useTranslation } from '@/components/WeatAdminTranslation'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { GunEdits } from '@/weat/gunEdits'
 import { placeName } from '@/weat/say'
@@ -40,16 +41,24 @@ const ECONOMY: readonly AdminPage[] = [
   { id: 'rates', name: '报酬与费用', icon: Banknote, isWide: true, View: WeatAdminRates },
   { id: 'market', name: '实际物价', icon: ChartNoAxesCombined, isWide: true, View: WeatAdminMarket },
 ]
-const CONTENT: readonly AdminPage[] = [
-  { id: 'guns', name: '枪械', icon: Crosshair, View: ({ isOpen }) => <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale, isOpen }} />}</Section> },
-  { id: 'tips', name: '提示文案', icon: MessageSquareQuote, View: () => <Section<EditedTips> what="tips">{(kept, onStale) => <WeatAdminTips {...{ kept, onStale }} />}</Section> },
+const Guns = ({ isOpen }: { isOpen: boolean }) => <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale, isOpen }} />}</Section>
+/** The translating of the tips goes on whichever page is shown. */
+const TranslatingNow = createContext<Translating | null>(null)
+function Tips() {
+  const translating = useContext(TranslatingNow)!
+  return <Section<EditedTips> what="tips">{(kept, onStale) => <WeatAdminTips {...{ kept, onStale, translating }} />}</Section>
+}
+/** `untranslated`: so many of the tips wait to be translated. */
+const contentOf = (untranslated: number): readonly AdminPage[] => [
+  { id: 'guns', name: '枪械', icon: Crosshair, View: Guns },
+  { id: 'tips', name: '提示文案', icon: MessageSquareQuote, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, View: WeatAdminLuck },
 ]
 const LOG: AdminPage = { id: 'log', name: '操作记录', icon: History, isWide: true, View: WeatAdminLog }
-const GROUPS: readonly AdminGroup[] = [
+const groupsOf = (untranslated: number): readonly AdminGroup[] => [
   { name: 'Weat', pages: [OVERVIEW] },
   { name: '经济', pages: ECONOMY },
-  { name: '内容', pages: CONTENT },
+  { name: '内容', pages: contentOf(untranslated) },
   { name: '系统', pages: [LOG] },
 ]
 const WAYS: readonly AdminWay[] = [
@@ -60,6 +69,7 @@ const WAYS: readonly AdminWay[] = [
 export default function WeatAdmin() {
   const { user } = useAccount()
   const [isHere, setIsHere] = useState(false)
+  const translating = useTranslation(DEV_PANEL_ENABLED && !!user)
   // (What it shows of the game is as the game is plain; and so are its own popovers.)
   useForcedLook('plain')
   useEffect(() => {
@@ -80,7 +90,9 @@ export default function WeatAdmin() {
   return (
     user && (
       <WeatAdminData key={user.id}>
-        <AdminShell name="Weat 管理员后台" groups={GROUPS} ways={WAYS} first="overview" aliases={{ prices: 'shops' }} />
+        <TranslatingNow.Provider value={translating}>
+          <AdminShell name="Weat 管理员后台" groups={groupsOf(translating.now?.waiting.length ?? 0)} ways={WAYS} first="overview" aliases={{ prices: 'shops' }} />
+        </TranslatingNow.Provider>
       </WeatAdminData>
     )
   )
