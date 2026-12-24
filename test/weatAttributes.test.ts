@@ -1,6 +1,9 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { ATTRIBUTE_KINDS, type AttributeKind, freePoints, LEVEL_MAX, levelOf, POINTS_MAX, resetCost, xpMost, xpAt } from '@/weat/attributes'
+import { FUNCTIONS } from '@/weat/functions'
+import { givenOf } from '@/weat/functions/kinds'
+import { setNumbers } from '@/weat/numbers'
+import { ATTRIBUTE_KINDS, type AttributeKind, freePoints, levelMost, levelOf, POINTS_MAX, resetCost, xpMost, xpAt } from '@/weat/attributes'
 import { HEALTH_MAX } from '@/weat/day'
 import { type Kept, type Player, World } from '@/weat/game'
 import { GEAR, newStack, SWING } from '@/weat/gear'
@@ -29,15 +32,31 @@ const improve = (w: World, attribute: AttributeKind, n = 1) => { for (let i = 0;
 describe('levels', () => {
   test('each begins where the last ends, and takes more; the last has no next', () => {
     expect(levelOf(0)).toEqual({ level: 1, into: 0, need: xpAt(2) })
-    for (let l = 2; l <= LEVEL_MAX; l++) {
+    for (let l = 2; l <= levelMost(); l++) {
       expect(levelOf(xpAt(l)).level).toBe(l)
       expect(levelOf(xpAt(l) - 1).level).toBe(l - 1)
     }
-    expect(levelOf(xpMost())).toEqual({ level: LEVEL_MAX, into: 0, need: 0 })
+    expect(levelOf(xpMost())).toEqual({ level: levelMost(), into: 0, need: 0 })
+    expect(levelOf(xpMost() - 1).level).toBe(levelMost() - 1)
+  })
+  test('the last level may be set, and the points stay as many as there is where to put them', () => {
+    setNumbers({ levels: { last: 60 } })
+    expect(levelOf(xpMost()).level).toBe(60)
+    expect(freePoints(xpMost(), {})).toBe(ATTRIBUTE_KINDS.length * POINTS_MAX)
+    setNumbers({ levels: { last: 10 } })
+    expect(levelOf(1e9)).toEqual({ level: 10, into: 0, need: 0 })
+    setNumbers({})
+    expect(levelMost()).toBe(50)
+  })
+  test('the last level is months away, at four hours a day and two robots of its own worth a minute', () => {
+    const levels = FUNCTIONS.find((f) => f.id === 'levels')!.trial!
+    const days = levels.facts!(givenOf(levels, { kills: 120, hours: 4 })).at(-1)!
+    expect(days.unit).toBe('天')
+    expect(days.value).toBeGreaterThan(80)
   })
   test('by the last level there is a point for all there is to put them on', () => {
     expect(freePoints(xpMost(), {})).toBe(ATTRIBUTE_KINDS.length * POINTS_MAX)
-    expect(LEVEL_MAX).toBe(50)
+    expect(levelMost()).toBe(50)
   })
 })
 
