@@ -3,7 +3,7 @@
 
 import { existsSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
-import { beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { type AssetsNow, assetsOf, type AssetsOver, madeOf, touchedByGuns, touchedByName } from '@/weat/assets'
 import { GEAR_KINDS, gearOf, type GearKind } from '@/weat/gear'
@@ -24,6 +24,7 @@ beforeEach(() => {
   sqlite = migrated()
   env = { DB: d1(sqlite), DEV_ORIGINS: 'http://x' } as unknown as Env
 })
+afterEach(() => void vi.useRealTimers())
 const ask = async (by: User | typeof SYSTEM_ID, method: string, path = '', body?: object) => {
   const r = await handleWeatAssets(new Request(`http://x/api/weat/assets${path}`, { method, headers: WHY, ...(body && { body: body instanceof Uint8Array ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }) }), env, by)
   return { status: r?.status ?? 0, json: r?.headers.get('Content-Type')?.includes('json') ? await r.json() : r && new Uint8Array(await r.arrayBuffer()) } as { status: number; json: any }
@@ -83,6 +84,17 @@ test('none is made until that is turned on, and no more than so many in 24 hours
   // (Those of before are told of their own time, but count no longer.)
   expect((await now()).making.today).toBe(1)
   expect([await over(), await over('?time=1d')]).toMatchObject([{ rows: [], total: 0, runs: 2 }, { runs: 1 }])
+})
+
+test('taken twice in one millisecond, each is another task, and each is counted once', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  await add(['sign/reeds', 'gear/ak47', 'paint/cars'])
+  await ask(winter, 'PUT', '/making', { isOn: true, aDay: 2 })
+  const taken = await Promise.all([make(), make(), make()])
+  expect(taken.map((r) => r.json.task?.asset)).toEqual(['sign/reeds', 'gear/ak47', undefined])
+  expect(sqlite.prepare('SELECT task FROM weat_asset_runs').all().map((r) => r.task)).toEqual(taken.slice(0, 2).map((r) => r.json.task.id))
+  expect((await now()).making.today).toBe(2)
+  expect(await states()).toEqual([['paint/cars', 'waiting'], ['gear/ak47', 'making'], ['sign/reeds', 'making']])
 })
 
 test('made, it is looked at, sent back with a word, made again, and put in the game only once an admin says so', async () => {

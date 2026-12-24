@@ -141,6 +141,7 @@ async function moved(db: D1Database, act: Act, id: number, from: TaskState, to: 
   return results.length ? Response.json({ ok: true }) : bad('state', 409)
 }
 
+const FIRST_WAITING = `SELECT id FROM weat_asset_tasks WHERE state = 'waiting' ORDER BY id LIMIT 1`
 /** What the maker is to do: put in the game what was approved, whether tasks are made by themselves or not; else make the first that waits, if they are, and there is one left of those in 24 hours. */
 async function next(env: AdminEnv, now: number) {
   const { DB: db } = env
@@ -150,14 +151,16 @@ async function next(env: AdminEnv, now: number) {
   ])
   const approved = await db.prepare(`SELECT ${TASK} WHERE t.state = 'approved' ORDER BY t.changed_at LIMIT 1`).first<Row>()
   if (approved) return { task: taskOf(approved), made: madeOfTask(approved.asset), isApproved: true }
-  const [{ results }] = await audited<{ id: number }>(db, await systemAct(env, 'system', '按顺序开始制作'), [
+  // (The run first, if one is left, then its own task, if there was a run: told by the time, two takes in one millisecond
+  // would be told of each other's.)
+  const [, { results }] = await audited<{ id: number }>(db, await systemAct(env, 'system', '按顺序开始制作'), [
     db
       .prepare(
-        `UPDATE weat_asset_tasks SET state = 'making', changed_at = ?1 WHERE id = (SELECT id FROM weat_asset_tasks WHERE state = 'waiting' ORDER BY id LIMIT 1)
-         AND EXISTS (SELECT 1 FROM weat_asset_making WHERE is_on AND a_day > (SELECT COUNT(*) FROM weat_asset_runs WHERE begun_at > ?2)) RETURNING id`,
+        `INSERT INTO weat_asset_runs (task, begun_at) SELECT id, ?1 FROM weat_asset_tasks WHERE id = (${FIRST_WAITING})
+         AND EXISTS (SELECT 1 FROM weat_asset_making WHERE is_on AND a_day > (SELECT COUNT(*) FROM weat_asset_runs WHERE begun_at > ?2))`,
       )
       .bind(now, now - DAY_MS),
-    db.prepare(`INSERT INTO weat_asset_runs (task, begun_at) SELECT id, ?1 FROM weat_asset_tasks WHERE state = 'making' AND changed_at = ?1`).bind(now),
+    db.prepare(`UPDATE weat_asset_tasks SET state = 'making', changed_at = ? WHERE changes() > 0 AND id = (${FIRST_WAITING}) RETURNING id`).bind(now),
   ])
   if (!results.length) return { task: null }
   const task = taskOf((await db.prepare(`SELECT ${TASK} WHERE t.id = ?`).bind(results[0].id).first<Row>())!)
