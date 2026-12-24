@@ -42,6 +42,8 @@ function ticksOf({ from, to, names, isShare, isWhole }: Axis) {
   if (from) return [from, ...roundsTo(to, 6).filter((v) => v > from && v <= to)]
   return roundsTo(to, isShare ? 5 : 6).filter((v) => v <= to)
 }
+/** What a line across is at: there is no room for long numbers. */
+const levelText = ({ isShare }: Curve['y'], v: number) => (!isShare && v >= 10_000 ? textOf({ unit: '万' }, v / 10_000) : textOf({ isShare }, v))
 const placeText = (axis: Axis, x: number) => axis.names?.[x - axis.from] ?? textOf(axis, x)
 
 /** A line's name before it: dashed, as it is now; whole, as in the draft. */
@@ -90,7 +92,7 @@ export function CurveChart({ curve, kept, draft, className }: { curve: Curve; ke
         <LineChart data={rows} accessibilityLayer margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="x" type="number" domain={[x.from, x.to]} ticks={ticksOf(x)} interval="preserveStartEnd" tickLine={false} axisLine={false} tickMargin={8} minTickGap={12} tickFormatter={(at: number) => placeText({ ...x, unit: undefined }, at)} />
-          <YAxis width={56} domain={[0, levels.at(-1)!]} ticks={levels} interval={0} tickLine={false} axisLine={false} tickFormatter={(v: number) => textOf({ isShare: y.isShare }, v)} />
+          <YAxis width={56} domain={[0, levels.at(-1)!]} ticks={levels} interval={0} tickLine={false} axisLine={false} tickFormatter={(v: number) => levelText(y, v)} />
           <ChartTooltip isAnimationActive={false} content={({ active, payload }) => (active && payload?.length ? <Seen row={payload[0].payload as Row} {...{ x, y, names, hasChanged }} /> : null)} />
           {hasChanged && names.map((name, k) => <Line key={`was ${name}`} dataKey={`was${k}`} type={type} stroke={COLOURS[k]} strokeOpacity={0.7} strokeWidth={2} strokeDasharray="4 4" dot={false} activeDot={false} isAnimationActive={false} />)}
           {names.map((name, k) => (
