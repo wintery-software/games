@@ -6,7 +6,7 @@ import * as z from 'zod'
 import { sendAdmin } from '@/components/AuditReason'
 import { PageTurner, usePages } from '@/components/Pages'
 import { when } from '@/components/Reports'
-import { Badge } from '@/components/ui/badge'
+import { StateBadge, type Standing } from '@/components/StateBadge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -14,6 +14,7 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/componen
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { VerdictButton } from '@/components/VerdictButton'
 import { Figure, Figures, Part, Tells, Unknown, useNow } from '@/components/WeatAdminParts'
 import ICON_SOURCE from '@/components/weatIcons.ts?raw'
 import { A_DAY, ASSET_KINDS, type AssetsNow, type AssetsOver, type AssetTask, assetTold, kindOf, type Making, mayAct, SIDES, subjectOf, TASK_ACTS, TASK_STATES, type TaskAct, type TaskState, WISH_MOST } from '@/weat/assets'
@@ -76,13 +77,8 @@ export const AssetsContext = createContext<Assets | null>(null)
 /** So many await an admin's word. */
 export const readyIn = ({ now }: Assets) => (now && now !== 'failed' ? now.tasks.filter((t) => t.state === 'ready').length : 0)
 
-const DOTS: Partial<Record<TaskState, string>> = { waiting: 'bg-muted-foreground', astra: 'bg-muted-foreground', making: 'bg-chosen', approved: 'bg-chosen', ready: 'bg-warning', replaced: 'bg-good' }
-export const State = ({ state }: { state: TaskState }) => (
-  <Badge variant={state === 'failed' ? 'destructive' : 'outline'} className="shrink-0">
-    {DOTS[state] && <span aria-hidden className={`size-1.5 rounded-full ${DOTS[state]}`} />}
-    {TASK_STATES[state]}
-  </Badge>
-)
+const STANDINGS: Record<TaskState, Standing> = { waiting: 'waiting', ready: 'waiting', astra: 'going', making: 'going', approved: 'going', replaced: 'done', failed: 'failed', cancelled: 'none' }
+export const State = ({ state }: { state: TaskState }) => <StateBadge is={STANDINGS[state]}>{TASK_STATES[state]}</StateBadge>
 
 /** What is asked for: what awaits a word, what is being made, and whether that goes on by itself. */
 export function OpenTasks({ tasks, making, over }: AssetsNow & { over: AssetsOver | 'failed' | null }) {
@@ -217,12 +213,12 @@ function Ready({ task }: { task: AssetTask }) {
         <Button variant="ghost" className="mr-auto" disabled={isBusy} onClick={() => void act('cancel')}>
           {TASK_ACTS.cancel.name}
         </Button>
-        <Button variant="outline" disabled={isBusy} onClick={() => setIsReturning(true)}>
+        <VerdictButton is="no" disabled={isBusy} onClick={() => setIsReturning(true)}>
           {TASK_ACTS.return.name}
-        </Button>
-        <Button disabled={isBusy} onClick={() => void act('approve')}>
+        </VerdictButton>
+        <VerdictButton is="yes" disabled={isBusy} onClick={() => void act('approve')}>
           {TASK_ACTS.approve.name}
-        </Button>
+        </VerdictButton>
       </div>
       <Dialog open={isReturning} onOpenChange={setIsReturning}>
         <DialogContent showCloseButton={false} className={DIALOG}>
@@ -263,7 +259,7 @@ function MakingPart({ making: { isOn, aDay, today, seenAt } }: { making: Making 
       <Tells name="24 小时内已使用">
         {today} / {aDay}
       </Tells>
-      <Tells name="制作程序">{seenAt && now - seenAt < MAKER_GONE_MS ? '已连接' : '未连接'}</Tells>
+      <Tells name="制作程序">{seenAt && now - seenAt < MAKER_GONE_MS ? <StateBadge is="done">已连接</StateBadge> : <StateBadge is="none">未连接</StateBadge>}</Tells>
     </Part>
   )
 }
@@ -342,7 +338,7 @@ export function WishForm({ name, done, first = '', isIdle, onDone, children }: {
   )
 }
 
-export const Confirmed = ({ sound }: { sound?: Sound }) => sound?.verdict === 'confirmed' && <Badge variant="outline">已确认</Badge>
+export const Confirmed = ({ sound }: { sound?: Sound }) => sound?.verdict === 'confirmed' && <StateBadge is="done">已确认</StateBadge>
 // ── What a change has touched ──
 
 type Asked = { assets: readonly string[]; cause: string }

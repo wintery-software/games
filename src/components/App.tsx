@@ -1,3 +1,4 @@
+import '@/components/pageErrors'
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react'
 import { flushSync } from 'react-dom'
 
