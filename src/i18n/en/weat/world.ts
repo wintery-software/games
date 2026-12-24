@@ -63,7 +63,7 @@ export default {
   menu: { resume: 'Return to Game', keys: 'How to Play', unstick: 'Get Unstuck', endLife: 'Kill Character', endLifeAsk: 'Kill Your Character?', endLifeText: 'You will lose every item, all clothing and all coins you carry' },
   camera: { north: 'Face North', forward: 'Face Forward', free: 'Free Look' },
   soundKind: { guns: 'Guns', people: 'People', machines: 'Machines', cars: 'Vehicles', surroundings: 'Surroundings', talk: 'Dialogue', page: 'Interface' },
-  map: { controls: 'Map controls', turnLeft: 'Turn left', turnRight: 'Turn right', north: 'Face north', me: 'My location', larger: 'Enlarge', smaller: 'Shrink', move: 'Move window' },
+  map: { controls: 'Map controls', turnLeft: 'Turn left', turnRight: 'Turn right', north: 'Face north', me: 'My location', larger: 'Enlarge', smaller: 'Shrink', move: 'Move window', zoom: 'Minimap zoom' },
   replaced: { title: 'Signed in Elsewhere', enter: 'Play Here' },
   putOut: { kicked: 'Removed by an Admin', banned: 'Account Banned', reason: 'Reason', until: 'Until', forGood: 'Permanent', leave: 'Leave Game' },
   refused: {
