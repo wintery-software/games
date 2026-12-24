@@ -6,7 +6,7 @@ export default {
     ingredients: 'Not enough ingredients',
     stock: 'Not enough in stock',
     shopCoins: 'The shop is short of coins',
-    errandNew: 'The errands have changed',
+    errandNew: 'The tasks have changed',
     goodsNew: 'The goods have changed',
     priceNew: 'The price has changed',
     packFull: 'Backpack is full',

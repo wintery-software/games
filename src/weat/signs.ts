@@ -41,15 +41,15 @@ export const SIGNS: Readonly<Record<string, Sign>> = {
   reeds: {
     wall: [[-2191.3, -738], [-2204.1, -729.9]],
     along: 7.6,
-    w: 11.6,
-    h: 1.04,
+    w: 13.6,
+    h: 0.95,
     y: 2.72,
     board: '#1d2023',
     letters: '#fff1da',
     lines: [
-      { text: RANGE[0], high: 0.74, y: 0.15, thick: 0.2, lean: 0.2 },
-      { text: '⌖', high: 0.74, y: 0.15, thick: 0.13 },
-      { text: RANGE[1], high: 0.5, y: 0.15, thick: 0.2 },
+      { text: RANGE[0], high: 0.65, y: 0.15, thick: 0.2, lean: 0.2 },
+      { text: '⌖', high: 0.65, y: 0.15, thick: 0.13 },
+      { text: RANGE[1], high: 0.44, y: 0.15, thick: 0.2 },
     ],
   },
 }

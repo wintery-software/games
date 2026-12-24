@@ -33,7 +33,7 @@ export function shelfOf(kind: GearKind): Shelf {
 }
 
 /** What is sold by the box: how many in one, at its one price. */
-const BOX: Partial<Record<GearKind, number>> = { rimfireRounds: 25, pistolRounds: 10, magnumRounds: 10, shells: 5, rifleRounds: 5, carbineRounds: 20, shortRifleRounds: 20, blackoutRounds: 20, heavyPistolRounds: 10, longRifleRounds: 5, sniperRounds: 5, heavyRounds: 5 }
+const BOX: Partial<Record<GearKind, number>> = { rimfireRounds: 25, pistolRounds: 10, magnumRounds: 10, shells: 5, rifleRounds: 5, carbineRounds: 20, shortRifleRounds: 20, blackoutRounds: 20, heavyPistolRounds: 10, longRifleRounds: 5, springfieldRounds: 5, mauserRounds: 5, sniperRounds: 5, heavyRounds: 5 }
 export const boxOf = (kind: GearKind) => BOX[kind] ?? 1
 /** What one of a thing is worth, new and plain; 0: no shop knows it. */
 export const worthOf = (kind: GearKind) => (valueOf(kind) ?? 0) / boxOf(kind)
@@ -61,6 +61,11 @@ const [RARE_LACK, RAREST_LACK] = [0.75, 0.92]
 export const LACKS: Partial<Record<GearKind, number>> = {
   ...Object.fromEntries((['ak47', 'ddm4', 'mcx', 'mp5', 'staccato', 'vector', 'm14'] as const).map((k) => [k, RARE_LACK])),
   ...Object.fromEntries((['sr25', 'svd', 'axmc', 'm82'] as const).map((k) => [k, RAREST_LACK])),
+  // (The old ones come by ones and twos.)
+  mosin: 0.6,
+  sks: 0.6,
+  garand: RARE_LACK,
+  kar98k: RARE_LACK,
   glock18: 0.985,
 }
 /** What one lot of a thing is worth, about (coins): of what is dear there are few. */
