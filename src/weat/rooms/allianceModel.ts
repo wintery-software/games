@@ -1,6 +1,8 @@
 // What stands in the alliance's command tent (rooms/sites.ts `alliance`): each a model of its real size (m), its foot on
 // the floor under its middle and its front to +z, `w` wide and `d` deep. And its four engineers, before what is theirs.
 
+import { GOAL_IDS, type GoalId } from '../alliance'
+import { drawEyes } from '../figure'
 import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
 
@@ -30,9 +32,10 @@ const papers = (b: Builder, n: number, w: number, d: number, y: number) => {
   for (let i = 0; i < n; i++) b.box(0.21, 0.006, 0.29, PAPER, b.span(-w / 2, w / 2), y + i * 0.003, b.span(-d / 2, d / 2), b.span(-0.8, 0.8), 0.03)
 }
 
-/** Someone who stands there, their arms before them; `on`: what they wear and hold. */
-type Looks = { skin: string; hair: string; top: string; trousers: string; boots: string; more: (b: Builder) => void }
-const person = (b: Builder, { skin, hair, top, trousers, boots, more }: Looks) => {
+/** Someone who stands there, their arms before them; `more`: what they wear and hold. */
+type Looks = { skin: string; hair: string; top: string; trousers: string; boots: string; hasGlasses?: boolean; more: (b: Builder, head: Builder) => void }
+/** `head`: as the clerk's (stationModel.ts). */
+const person = (b: Builder, { skin, hair, top, trousers, boots, hasGlasses, more }: Looks, head = b, isShut = false) => {
   for (const s of [-1, 1]) {
     box(b, 0.145, 0.8, 0.16, trousers, s * 0.082, 0.1, 0)
     box(b, 0.12, 0.11, 0.27, boots, s * 0.085, 0, 0.04)
@@ -44,64 +47,64 @@ const person = (b: Builder, { skin, hair, top, trousers, boots, more }: Looks) =
   box(b, 0.32, 0.12, 0.2, trousers, 0, 0.88, 0)
   box(b, 0.34, 0.42, 0.21, top, 0, 0.98, 0)
   box(b, 0.1, 0.09, 0.1, skin, 0, 1.39, 0)
-  box(b, 0.16, 0.2, 0.18, skin, 0, 1.47, 0.01)
-  box(b, 0.18, 0.15, 0.07, hair, 0, 1.5, -0.07)
-  for (const s of [-1, 1]) box(b, 0.026, 0.035, 0.01, '#241d22', s * 0.036, 1.57, 0.102)
-  more(b)
+  box(head, 0.16, 0.2, 0.18, skin, 0, 1.47, 0.01)
+  box(head, 0.18, 0.15, 0.07, hair, 0, 1.5, -0.07)
+  if (!hasGlasses) drawEyes(head, isShut, 1.57)
+  more(b, head)
 }
 
-export const ALLIANCE: Record<string, Make> = {
-  // ── The four of them ──
+const ENGINEERS: Record<GoalId, Looks> = {
   // In a helmet and a bright vest, with the readings on a board.
-  'engineer-power': (b) =>
-    person(b, { skin: '#c98f66', hair: '#241d1a', top: '#3c4a5a', trousers: '#4d4634', boots: '#7a5b3a', more: (b) => {
-      box(b, 0.36, 0.36, 0.235, '#e08a2c', 0, 1.02, 0)
-      for (const x of [-0.1, 0.1]) box(b, 0.045, 0.37, 0.245, '#e7e4c6', x, 1.015, 0)
-      box(b, 0.37, 0.045, 0.245, '#e7e4c6', 0, 1.08, 0)
-      box(b, 0.215, 0.1, 0.235, '#e9c341', 0, 1.63, 0)
-      box(b, 0.22, 0.02, 0.33, '#e9c341', 0, 1.625, 0.03)
-      box(b, 0.09, 0.14, 0.1, '#3a3027', -0.21, 0.8, 0.02)
-      b.part('box', WOOD, 0, 1.13, 0.33, 0.26, 0.34, 0.018, -0.9)
-      b.part('box', PAPER, 0, 1.142, 0.336, 0.22, 0.28, 0.012, -0.9)
-    } }),
+  power: { skin: '#c98f66', hair: '#241d1a', top: '#3c4a5a', trousers: '#4d4634', boots: '#7a5b3a', more: (b, head) => {
+    box(b, 0.36, 0.36, 0.235, '#e08a2c', 0, 1.02, 0)
+    for (const x of [-0.1, 0.1]) box(b, 0.045, 0.37, 0.245, '#e7e4c6', x, 1.015, 0)
+    box(b, 0.37, 0.045, 0.245, '#e7e4c6', 0, 1.08, 0)
+    box(head, 0.215, 0.1, 0.235, '#e9c341', 0, 1.63, 0)
+    box(head, 0.22, 0.02, 0.33, '#e9c341', 0, 1.625, 0.03)
+    box(b, 0.09, 0.14, 0.1, '#3a3027', -0.21, 0.8, 0.02)
+    b.part('box', WOOD, 0, 1.13, 0.33, 0.26, 0.34, 0.018, -0.9)
+    b.part('box', PAPER, 0, 1.142, 0.336, 0.22, 0.28, 0.012, -0.9)
+  } },
   // A headset over long hair tied back; a handset held.
-  'engineer-comms': (b) =>
-    person(b, { skin: '#e8b990', hair: '#7a4526', top: OLIVE, trousers: OLIVE_DARK, boots: '#2b2824', more: (b) => {
-      box(b, 0.18, 0.06, 0.21, '#7a4526', 0, 1.64, 0)
-      box(b, 0.075, 0.3, 0.06, '#7a4526', 0, 1.36, -0.13)
-      for (const s of [-1, 1]) (box(b, 0.05, 0.1, 0.09, DARK, s * 0.105, 1.52, 0), box(b, 0.016, 0.12, 0.03, DARK, s * 0.108, 1.6, 0))
-      box(b, 0.235, 0.018, 0.03, DARK, 0, 1.71, 0)
-      b.beam([0.11, 1.55, 0.03], [0.045, 1.505, 0.14], 0.016, DARK)
-      for (const s of [-1, 1]) box(b, 0.1, 0.09, 0.02, OLIVE_DARK, s * 0.09, 1.2, 0.105)
-      box(b, 0.05, 0.03, 0.012, CYAN, -0.09, 1.31, 0.107)
-      box(b, 0.075, 0.2, 0.05, DARK, -0.115, 1.06, 0.3)
-      box(b, 0.014, 0.18, 0.014, DARK, -0.14, 1.26, 0.3)
-    } }),
+  comms: { skin: '#e8b990', hair: '#7a4526', top: OLIVE, trousers: OLIVE_DARK, boots: '#2b2824', more: (b, head) => {
+    box(head, 0.18, 0.06, 0.21, '#7a4526', 0, 1.64, 0)
+    box(head, 0.075, 0.3, 0.06, '#7a4526', 0, 1.36, -0.13)
+    for (const s of [-1, 1]) (box(head, 0.05, 0.1, 0.09, DARK, s * 0.105, 1.52, 0), box(head, 0.016, 0.12, 0.03, DARK, s * 0.108, 1.6, 0))
+    box(head, 0.235, 0.018, 0.03, DARK, 0, 1.71, 0)
+    head.beam([0.11, 1.55, 0.03], [0.045, 1.505, 0.14], 0.016, DARK)
+    for (const s of [-1, 1]) box(b, 0.1, 0.09, 0.02, OLIVE_DARK, s * 0.09, 1.2, 0.105)
+    box(b, 0.05, 0.03, 0.012, CYAN, -0.09, 1.31, 0.107)
+    box(b, 0.075, 0.2, 0.05, DARK, -0.115, 1.06, 0.3)
+    box(b, 0.014, 0.18, 0.014, DARK, -0.14, 1.26, 0.3)
+  } },
   // A cap, short sleeves over long ones, a coil of cable at the shoulder and a tester in the hands.
-  'engineer-network': (b) =>
-    person(b, { skin: '#a8734d', hair: '#1c1815', top: '#2f4a63', trousers: '#3b3f45', boots: '#4a3b2c', more: (b) => {
-      box(b, 0.2, 0.08, 0.22, '#8c3f34', 0, 1.65, 0)
-      box(b, 0.17, 0.02, 0.12, '#8c3f34', 0, 1.65, 0.15)
-      box(b, 0.36, 0.2, 0.225, '#46688a', 0, 1.2, 0)
-      box(b, 0.34, 0.05, 0.22, '#2a221b', 0, 0.96, 0)
-      const round = (i: number) => [0.08 + Math.cos((i * Math.PI) / 4) * 0.1, 1.22 + Math.sin((i * Math.PI) / 4) * 0.13, 0.13] as const
-      for (let i = 0; i < 8; i++) b.beam([...round(i)], [...round(i + 1)], 0.035, CABLES[2])
-      box(b, 0.2, 0.05, 0.15, '#d9b23a', 0, 1.1, 0.32)
-      lit(b, 0.12, 0.05, CYAN, 0, 1.15, 0.4)
-    } }),
+  network: { skin: '#a8734d', hair: '#1c1815', top: '#2f4a63', trousers: '#3b3f45', boots: '#4a3b2c', more: (b, head) => {
+    box(head, 0.2, 0.08, 0.22, '#8c3f34', 0, 1.65, 0)
+    box(head, 0.17, 0.02, 0.12, '#8c3f34', 0, 1.65, 0.15)
+    box(b, 0.36, 0.2, 0.225, '#46688a', 0, 1.2, 0)
+    box(b, 0.34, 0.05, 0.22, '#2a221b', 0, 0.96, 0)
+    const round = (i: number) => [0.08 + Math.cos((i * Math.PI) / 4) * 0.1, 1.22 + Math.sin((i * Math.PI) / 4) * 0.13, 0.13] as const
+    for (let i = 0; i < 8; i++) b.beam([...round(i)], [...round(i + 1)], 0.035, CABLES[2])
+    box(b, 0.2, 0.05, 0.15, '#d9b23a', 0, 1.1, 0.32)
+    lit(b, 0.12, 0.05, CYAN, 0, 1.15, 0.4)
+  } },
   // Glasses, a grey jumper under a pale coat, and a computer on the arm.
-  'engineer-training': (b) =>
-    person(b, { skin: '#d9a57c', hair: '#1b1a1c', top: '#d5d8d4', trousers: '#2d3540', boots: '#3a3b40', more: (b) => {
-      box(b, 0.18, 0.07, 0.21, '#1b1a1c', 0, 1.64, 0)
-      box(b, 0.35, 0.34, 0.225, '#d5d8d4', 0, 0.68, 0)
-      box(b, 0.1, 0.72, 0.012, '#59616b', 0, 0.69, 0.114)
-      for (const s of [-1, 1]) box(b, 0.062, 0.05, 0.012, DARK, s * 0.04, 1.555, 0.108)
-      for (const s of [-1, 1]) box(b, 0.05, 0.036, 0.014, '#a9c9d2', s * 0.04, 1.562, 0.11)
-      box(b, 0.07, 0.1, 0.012, CYAN, 0.1, 1.1, 0.113)
-      box(b, 0.34, 0.02, 0.24, STEEL_DARK, 0, 1.115, 0.32)
-      b.part('box', STEEL_DARK, 0, 1.23, 0.45, 0.34, 0.23, 0.016, 0.25)
-      b.part('box', CYAN, 0, 1.23, 0.44, 0.3, 0.19, 0.012, 0.25, 0, 0, 0.6, 0)
-    } }),
+  training: { skin: '#d9a57c', hair: '#1b1a1c', top: '#d5d8d4', trousers: '#2d3540', boots: '#3a3b40', hasGlasses: true, more: (b, head) => {
+    box(head, 0.18, 0.07, 0.21, '#1b1a1c', 0, 1.64, 0)
+    box(b, 0.35, 0.34, 0.225, '#d5d8d4', 0, 0.68, 0)
+    box(b, 0.1, 0.72, 0.012, '#59616b', 0, 0.69, 0.114)
+    for (const s of [-1, 1]) box(head, 0.062, 0.05, 0.012, DARK, s * 0.04, 1.555, 0.108)
+    for (const s of [-1, 1]) box(head, 0.05, 0.036, 0.014, '#a9c9d2', s * 0.04, 1.562, 0.11)
+    box(b, 0.07, 0.1, 0.012, CYAN, 0.1, 1.1, 0.113)
+    box(b, 0.34, 0.02, 0.24, STEEL_DARK, 0, 1.115, 0.32)
+    b.part('box', STEEL_DARK, 0, 1.23, 0.45, 0.34, 0.23, 0.016, 0.25)
+    b.part('box', CYAN, 0, 1.23, 0.44, 0.3, 0.19, 0.012, 0.25, 0, 0, 0.6, 0)
+  } },
+}
+export const engineer = (of: GoalId) => (b: Builder, head = b, isShut = false) => person(b, ENGINEERS[of], head, isShut)
+
+export const ALLIANCE: Record<string, Make> = {
+  ...Object.fromEntries(GOAL_IDS.map((of) => [`engineer-${of}`, (b: Builder) => engineer(of)(b)])),
 
   // ── What feeds the camp ──
   switchboard: (b, w, d) => {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { ALL_LOCALES } from '@/i18n/locales'
-import { isTip, nextTip, OTHER_LOCALES, PAGE_TIPS, readTips, type Said, SAID, setTips, TIP_MAX, TIPS, TIPS_MAX, tipsOf, toldOf } from '@/weat/tips'
+import { grumblesOf, isTip, nextTip, OTHER_LOCALES, PAGE_TIPS, readTips, ROLES, type Said, SAID, setTips, TIP_MAX, TIPS, TIPS_MAX, tipsOf, toldOf, withGrumbles } from '@/weat/tips'
 
 const saidOf = (text: string) => Object.fromEntries(OTHER_LOCALES.map((l) => [l, `${l} ${text}`])) as Said
 const synced = (...texts: string[]) => texts.map((text) => ({ text, isSynced: true }))
@@ -52,5 +52,24 @@ it('reads what was kept before any was translated: synced, but for what is only 
 })
 
 it('has a whole translation of each of its lines that is synced', () => {
-  expect(PAGE_TIPS.source.filter((tip) => tip.isSynced).map((tip) => tip.text)).toEqual([...SAID.keys()])
+  expect(withGrumbles(PAGE_TIPS).source.filter((tip) => tip.isSynced).map((tip) => tip.text)).toEqual([...SAID.keys()])
+})
+
+describe('what those who serve mutter', () => {
+  const page = grumblesOf(PAGE_TIPS, (text) => SAID.get(text))
+  it('is several lines each in Chinese and English, as short as the guide’s, none of them told by two', () => {
+    for (const by of ROLES)
+      for (const locale of ['zh-CN', 'en'] as const) {
+        expect(page[by][locale].length).toBeGreaterThanOrEqual(8)
+        expect(page[by][locale].filter((line) => !isTip(line, locale) || /[。.]|[，,].*[，,]/.test(line) || line.length > (locale === 'zh-CN' ? 20 : 70))).toEqual([])
+      }
+    const all = ROLES.flatMap((by) => page[by]['zh-CN'])
+    expect(new Set([...all, ...TIPS['zh-CN']]).size).toBe(all.length + TIPS['zh-CN'].length)
+  })
+  it('is kept in the guide’s list, and told apart from it; whoever has none there has the page’s', () => {
+    const tips = tipsOf({ source: [...synced('甲'), { text: '乙', isSynced: true, by: 'doctor' }], own: { en: ['Mine'] } })!
+    expect(toldOf(tips, saidOf)).toMatchObject({ 'zh-CN': ['甲'], en: ['Mine', 'en 甲'] })
+    expect(grumblesOf(tips, (text) => SAID.get(text) ?? saidOf(text))).toEqual({ ...page, doctor: expect.objectContaining({ 'zh-CN': ['乙'], en: ['en 乙'] }) })
+    expect(tipsOf({ source: [{ text: '乙', isSynced: true, by: 'nobody' }], own: {} })).toBe(null)
+  })
 })

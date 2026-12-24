@@ -1,8 +1,9 @@
 // The survival guide's lines in Weat (src/weat/tips.ts), as edited on its admin page: /api/weat/tips (weatEdits.ts). The
-// answer to a GET has them as they are told too: `told`, a list for each language, with those translated by now.
+// answer to a GET has them as they are told too: `told`, a list for each language, with those translated by now; and once
+// they were edited `grumbles`, the same for whoever mutters some of them.
 
 import { LOCALES } from '../src/i18n/locales'
-import { type EditedTips, OTHER_LOCALES, PAGE_TIPS, readTips, tipsOf, toldOf } from '../src/weat/tips'
+import { type EditedTips, grumblesOf, OTHER_LOCALES, PAGE_TIPS, readTips, tipsOf, toldOf, withGrumbles } from '../src/weat/tips'
 import type { User } from './auth'
 import { handleEdited } from './weatEdits'
 import { forget, translationsOf } from './weatTranslation'
@@ -35,6 +36,7 @@ export async function handleWeatTips(request: Request, env: TranslatorEnv, user:
   if (!answer || request.method !== 'GET') return answer
   const edited = (await answer.json()) as { tips: EditedTips | null; version: number; canEdit: boolean }
   const tips = edited.tips ?? PAGE_TIPS
-  const { said } = await translationsOf(env.DB, tips)
-  return Response.json({ ...edited, told: toldOf(tips, (text) => said.get(text)) })
+  const { said } = await translationsOf(env.DB, withGrumbles(tips))
+  const saidOf = (text: string) => said.get(text)
+  return Response.json({ ...edited, told: toldOf(tips, saidOf), ...(edited.tips && { grumbles: grumblesOf(tips, saidOf) }) })
 }

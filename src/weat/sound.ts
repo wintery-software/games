@@ -10,7 +10,7 @@ import { isElectric, isTallCar, makeOf, MAKES, type Make } from './cars'
 import { echoOf, type Size } from './echo'
 import { Engine, ENGINES, Motor, type Turns } from './engine'
 import { ACTS, type Fell, type GunAct } from './gunSounds'
-import type { Around, Bird, Ground, Rowing, Sound, Stuff } from './hear'
+import { ASIDES, type Around, type Bird, type Ground, type Rowing, type Sound, type Stuff } from './hear'
 import { APART_MS, farOf, isDulled, Lately, leastOf, MIDDLE_K, nearestOf, nearness, shiftOf, sideOf, throughAir, type Ear, type Place } from './mixer'
 import { bagOf, lastsOf, MUTTER, mutterOf, type Mood, type Syllable, type Voice } from './mutter'
 import type { RoomZoneId } from './rooms'
@@ -60,6 +60,7 @@ export const WAYS: Record<Sound, Way> = {
   fall: { file: 'player/body-fall', gain: 0.6, heard: 26, isClear: true },
   rise: { file: 'player/respawn', gain: 0.2, heard: 16, isClear: true, stray: 0 },
   thunder: { file: 'ambience/thunder', gain: 0.6, heard: 70 },
+  ...each('npc', ASIDES, (a) => ({ file: `npc/npc-${a}`, gain: 0.16, heard: 8 })),
   leg: { file: 'machines/leg-step', gain: 0.3, heard: 22 },
   sheep: { file: 'ambience/sheep', gain: 0.26, heard: 16 },
   say: { file: 'machines/speak', gain: 0.3, heard: 16 },
