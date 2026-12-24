@@ -3,7 +3,7 @@ import { cn } from 'cn'
 
 import { signOut, useAccount } from '@/components/account'
 import { CHOSEN } from '@/components/accent'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, RangeSlider, Switch } from '@/components/kit'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassSelect, RangeSlider, Switch } from '@/components/kit'
 import Rename from '@/components/Rename'
 import { useSettings } from '@/components/useSettings'
 import { localeNow, localesNow, t } from '@/i18n'
@@ -43,6 +43,18 @@ export function SettingsChoice<K extends string>({ name, options, disabled, valu
           </GlassButtonGroupItem>
         ))}
       </GlassButtonGroup>
+    </SettingsRow>
+  )
+}
+
+/** A row with one of many to pick, from a list that opens. */
+export function SettingsSelect<K extends string>({ name, options, value, onChange }: { name: string; options: readonly { key: K; name: string }[]; value: K; onChange: (value: K) => void }) {
+  return (
+    <SettingsRow name={name}>
+      {/* (Its keys are the list's own, not the panel's.) */}
+      <span role="group" aria-label={name} onKeyDown={(e) => e.stopPropagation()} className="shrink-0">
+        <GlassSelect label={name} className="!w-44 gap-0 [&>:first-child]:sr-only" options={options.map(({ key, name }) => ({ value: key, label: name }))} value={value} onValueChange={(v) => v && onChange(v as K)} />
+      </span>
     </SettingsRow>
   )
 }
@@ -87,7 +99,7 @@ export function SoundSettings() {
 /** The language, of those the screen is written in, each by its own name. */
 export function LanguageSettings() {
   const [, change] = useSettings()
-  return <SettingsChoice name={t('shared.settings.language')} options={localesNow().map((key) => ({ key, name: LOCALES[key] }))} value={localeNow()} onChange={(locale) => change({ locale })} />
+  return <SettingsSelect name={t('shared.settings.language')} options={localesNow().map((key) => ({ key, name: LOCALES[key] }))} value={localeNow()} onChange={(locale) => change({ locale })} />
 }
 
 /** The account signed in: its username, which stays; its nickname, which may be changed; and the way out of it. */
