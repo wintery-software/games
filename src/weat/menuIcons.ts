@@ -46,16 +46,16 @@ export const MENU_ART = {
     ..................
     ..kkkkkkkkkkkkkk..
     .kRrrrrrrrrrrrrrk.
-    .kRrrrkkkkkkrrrrk.
-    .kRrrkcccccgkrrrk.
-    .kRrkccccccggkrrk.
-    .kRrkckkcckkgkrrk.
-    .kRrkckwcckwgkrrk.
-    .kRrkcccccgggkrrk.
-    .kRrkcgkkkkgGkrrk.
-    .kRrrkgkwkwGkrrrk.
-    .kRrrrkgggGkrrrrk.
-    .kRrrrrkkkkrrrrrk.
+    .kRrrrrrkkrrrrrrk.
+    .kRrrrrkyYkrrrrrk.
+    .kRrrkkkkkkkkrrrk.
+    .kRrkwwwwwwwWkrrk.
+    .kRkkwkkkkkkWkkrk.
+    .kRkSwkrkkrkWSkrk.
+    .kRkkwkkkkkkWkkrk.
+    .kRrkwwwwwwWWkrrk.
+    .kRrkwkSkSkWWkrrk.
+    .kRrrkkkkkkkkrrrk.
     .kRRkkkkkkkkkkkkk.
     .kRkwwwwwwwwwwwWk.
     .kRkWWWWWWWWWWWWk.

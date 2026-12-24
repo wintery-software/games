@@ -72,9 +72,6 @@ const CLIPS = {
 
   swing: many('sfx2', 'sfx100v2_air_03*.7', 'sfx100v2_air_03*.8', 'sfx100v2_air_03*.62'),
   strike: [...many('sfx', 'hit_03', 'hit_04'), ...many('sfx2', 'sfx100v2_hit_01', 'sfx100v2_hit_02')],
-  slain: many('mud', 'mud_03*.8', 'mud_05*.8', 'mud_04*.85'),
-  spit: many('water', 'slime_04', 'slime_06'),
-  burst: many('water', 'slime_09*.6', 'slime_13*.6'),
   eat: many('sfx', 'paper_01', 'paper_02'),
   treat: many('sfx', 'paper_03*.85', 'paper_04*.85'),
 }

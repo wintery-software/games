@@ -11,7 +11,7 @@ import { BACK_FROM, goneFar, pushOf, within } from './farLook'
 import { type Goals, NO_POINTS, poweredAt, stageAt } from './alliance'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
-import { CAR_HEALTH, paneOf, PANES, spotOf, type PaneState } from './carHarm'
+import { CAR_HEALTH, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
@@ -95,6 +95,7 @@ import { SHOPS } from './shops'
 import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { robotOf, type RobotKind } from './robots'
+import { chipsOf, isOut } from './robotShell'
 import { RobotVoices } from './robotVoices'
 import { isHard, type Rises } from './zones'
 import { newCode } from '@/shared/codes'
@@ -231,6 +232,8 @@ const CRANK_EVERY_MS = 4500
 const CRASH_JOLT_V = 18
 /** From here on a crash is heard as a heavy one (m/s). */
 const HEAVY_CRASH_V = 8
+/** So near where a car runs into something, a robot is what it ran into (m). */
+const RAMMED_R = 1.1
 /** Someone run into slows it so. */
 const RAM_K = 0.82
 /** A `ping` unanswered for so long is asked again (ms). */
@@ -299,6 +302,8 @@ const MEANT_PX = 44
 const MEANT_R = 1.6
 /** A dead one falls, lies, and is gone, all in so long (s); how long its health is shown after a blow. */
 const DEAD_S = 3
+/** Its wreck smokes for so long (s). */
+const SMOKES_S = 2.4
 const SINK_S = 0.6
 const BAR_S = 3
 /** With so much of its health gone smoke comes from under a car's hood. */
@@ -1188,7 +1193,7 @@ export class Play {
     }
     for (const [id, x, y, z, f, tilt, v] of m.cars) {
       const c = this.cars.get(id)
-      if (c) Object.assign(c, { tx: x, ty: y, tz: z, tf: f, tt: tilt, v, brakeS: (c.harm.driver === 'in' || c.harm.driver === 'player') && (v < c.v - BRAKE_V || v < 0.3) ? BRAKE_S : c.brakeS })
+      if (c) Object.assign(c, { tx: x, ty: y, tz: z, tf: f, tt: tilt, v, brakeS: (isDriven(c.harm) || c.harm.driver === 'player') && (v < c.v - BRAKE_V || v < 0.3) ? BRAKE_S : c.brakeS })
     }
   }
   private told(m: Exclude<FromWorld, { t: 'tick' }>) {
@@ -1385,7 +1390,7 @@ export class Play {
       else if (z) this.robotGone(z)
     } else if (n.t === 'robotBlow') {
       const z = this.robots.get(n.id)
-      if (z) (z.blowS = n.s), z.model.userData.motion.blow(n.what, n.s), this.voices.blow(n.what, z)
+      if (z) (z.blowS = n.s), z.model.userData.motion.blow(n.what, n.s), this.voices.blow(n.what, z, n.s)
     } else if (n.t === 'robotHurt') this.robotHurt(n)
     else if (n.t === 'robotDied') {
       const z = this.robots.get(n.id)
@@ -1399,14 +1404,15 @@ export class Play {
       const by = n.by === this.me?.id ? this.me : n.by ? this.players.get(n.by) : null
       if (by) this.thrownBack(z.model, by, z, 1)
       this.dead.push(z)
-      this.sound('slain', z.x, z.y, z.z)
+      const { h, burst } = robotOf(z.kind, z.level)
+      if (!burst) this.effects.wreck(z.x, z.y, z.z, h, chipsOf(z.kind, z.id, z.level)), this.sound('robot-death', z.x, z.y, z.z)
     } else if (n.t === 'rises') this.rises = n.rises
-    else if (n.t === 'spray') this.effects.spray(n.from, n.to, n.s), this.sound('spray', ...n.from)
+    else if (n.t === 'spray') this.effects.spray(n.from, n.to, n.s), this.sound('robot-spray', ...n.from)
     else if (n.t === 'burst') {
       this.effects.burst(n.x, n.y, n.z, n.r)
       const far = this.me ? Math.hypot(this.me.x - n.x, this.me.z - n.z) : 99
       if (far < 14) this.stage.jolt(0.7 * (1 - far / 14))
-      this.sound('burst', n.x, n.y, n.z)
+      this.sound('robot-burst', n.x, n.y, n.z)
       // (What is left of it.)
       for (const z of this.dead) if (z.deadS! < 0.1 && robotOf(z.kind, z.level).burst && Math.hypot(z.x - n.x, z.z - n.z) < 1) z.model.visible = false
     } else if (n.t === 'drop') this.addDrop(n.drop)
@@ -1422,7 +1428,8 @@ export class Play {
       if (c) this.honked(c, n.isLong)
     } else if (n.t === 'carHarm') this.carHarmed(n)
     else if (n.t === 'ram') {
-      this.sound('ram', n.x, n.y, n.z, Math.min(1, 0.3 + n.v / 16))
+      const isRobot = [...this.robots.values(), ...this.dead].some((z) => Math.hypot(z.x - n.x, z.z - n.z) < RAMMED_R)
+      this.sound(isRobot ? 'ram-metal' : 'ram', n.x, n.y, n.z, Math.min(1, 0.3 + n.v / 16))
       if (n.car === this.wheel?.id) (this.wheel.v *= RAM_K), this.stage.jolt(n.v / CRASH_JOLT_V / 2)
     }
     else if (n.t === 'knocked') this.knocked(n)
@@ -2276,7 +2283,7 @@ export class Play {
     if (!this.isCatchingUp) setTimeout(() => this.sound('hurt', n.x, n.y, n.z), HURT_LATE_MS)
     const p = this.players.get(n.id)
     // (Struck by a player: as a robot is.)
-    if (n.by) this.landed(n.by, n)
+    if (n.by) this.landed(n.by, n, false)
     // (Thrown back by that player, or by the nearest robot.)
     const who = p ?? (n.id === this.me?.id ? this.me : null)
     let [from, near]: [{ x: number; z: number } | null, number] = [null, STRUCK_R]
@@ -2305,32 +2312,32 @@ export class Play {
     const by = n.by === this.me?.id ? this.me : n.by ? this.players.get(n.by) : null
     // (As its blow is broken off: horde.ts.)
     const isWound = n.is === 'bleeding'
-    if ((mass < 1.7 || n.isStunned) && !burst && !isWound) z.model.userData.motion.stop(), (z.blowS = 0)
+    if ((mass < 1.7 || n.isStunned) && !burst && !isWound) z.model.userData.motion.stop(), this.voices.stops(z.id), (z.blowS = 0)
     if (by && !isWound) this.thrownBack(z.model, by, z, joltOf(n.damage) / Math.sqrt(mass))
     z.health = n.health
     z.redS = RED_S * 0.6
     z.barS = BAR_S
-    this.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
+    this.effects.dent(z.x, z.y + h * 0.6, z.z, n.damage, chipsOf(z.kind, z.id, z.level))
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
       this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`), lastsS: LOSS_S })
       if (!isWound && this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500), (this.joltedFor = this.swungAt)
     }
     if (!isWound && n.health > 0) this.voices.hurt(z)
-    if (!isWound) this.landed(n.by, { x: z.x, y: z.y, z: z.z, damage: n.damage })
+    if (!isWound) this.landed(n.by, { x: z.x, y: z.y, z: z.z, damage: n.damage }, true)
   }
-  /** The sound of a blow that lands, by what whoever struck has in hand. */
-  private landed(by: string | null, { x, y, z, damage }: { x: number; y: number; z: number; damage: number }) {
+  /** The sound of a blow that lands, on a robot or on someone, by what whoever struck has in hand. */
+  private landed(by: string | null, { x, y, z, damage }: { x: number; y: number; z: number; damage: number }, isRobot: boolean) {
     const other = by && this.players.get(by)
     const held = by === this.me?.id ? this.inHand : other ? strikesWith(other.model) : null
-    if (isBlade(held)) this.sound('strike-blade', x, y, z)
-    else if (held && gearOf(held).is === 'gun') this.sound('impact-body', x, y, z)
+    if (isBlade(held)) this.sound(isRobot ? 'strike-blade-metal' : 'strike-blade', x, y, z)
+    else if (held && gearOf(held).is === 'gun') this.sound(isRobot ? 'impact-metal' : 'impact-body', x, y, z)
     else if (by && isFists(held)) this.sound('strike-fist', x, y, z)
-    else this.sound('strike', x, y, z, Math.min(1, 0.55 + damage / 90))
+    else this.sound(isRobot ? 'strike-metal' : 'strike', x, y, z, Math.min(1, 0.55 + damage / 90))
   }
   private addRobot(z: RobotInfoNow) {
     if (this.robots.has(z.id)) return
-    this.robots.set(z.id, { ...z, tx: z.x, ty: z.y, tz: z.z, tf: z.facing, leftS: 0, stride: z.id, step: 0, isMoving: false, model: this.stage.robot(z.kind, z.id), redS: 0, isAfter: 0, blowS: 0, bar: null, barS: 0, deadS: null })
+    this.robots.set(z.id, { ...z, tx: z.x, ty: z.y, tz: z.z, tf: z.facing, leftS: 0, stride: z.id, step: 0, isMoving: false, model: this.stage.robot(z.kind, z.id, z.level), redS: 0, isAfter: 0, blowS: 0, bar: null, barS: 0, deadS: null })
   }
   private robotGone(z: RobotHere) {
     this.stage.remove(z.model)
@@ -4361,7 +4368,7 @@ export class Play {
     }))))
   }
   /** Whether its engine runs: with someone in it, until it burns; the player's own, as long as it has fuel. */
-  private isRunning = ({ id, harm }: CarHere) => (harm.driver === 'in' || harm.driver === 'player') && !harm.isWreck && !harm.burnS && (id !== this.wheel?.id || this.fuel > 0)
+  private isRunning = ({ id, harm }: CarHere) => (isDriven(harm) || harm.driver === 'player') && !harm.isWreck && !harm.burnS && (id !== this.wheel?.id || this.fuel > 0)
   private turnRobots(dt: number) {
     const isDark = !this.room && dayAt(this.now) < DARK_DAY
     const near = 1 - Math.exp(-dt * 11)
@@ -4414,7 +4421,10 @@ export class Play {
       this.poseRobot(z, STILL, dt)
       this.comeDown(z.model)
       const sunk = Math.max(0, z.deadS! - DEAD_S) / SINK_S
-      z.model.position.y -= sunk * 0.6
+      // (Smoke, thinner and thinner, from where it was hit.)
+      const { h } = robotOf(z.kind, z.level)
+      if (z.model.visible && z.deadS! < SMOKES_S && Math.random() < dt * 5 * (1 - z.deadS! / SMOKES_S)) this.effects.fume(z.x, z.y + 0.35, z.z, 0.6, 0.45)
+      z.model.position.y -= sunk * Math.max(0.6, h * 0.75)
       if (sunk < 1) continue
       this.stage.remove(z.model)
       this.dead.splice(this.dead.indexOf(z), 1)
@@ -4430,8 +4440,8 @@ export class Play {
   }
   private poseRobot(z: RobotHere, v: Speed, dt: number) {
     z.model.position.set(z.x, z.under ? z.y : this.standOf(z, dt), z.z)
-    this.stage.move(z.model, { facing: z.facing, ...v, stride: z.stride, step: z.deadS === null ? z.step / z.model.scale.y : 0, leap: 0, isAfter: z.isAfter, deadS: z.deadS }, dt)
-    this.stage.redden(z.model, z.redS > 0)
+    this.stage.move(z.model, { facing: z.facing, ...v, stride: z.stride, step: z.step, leap: 0, isAfter: z.isAfter, deadS: z.deadS }, dt)
+    this.stage.redden(z.model, z.redS > 0, isOut(z.deadS))
   }
 
   /** How many times as fast stamina comes back where the player is. */
