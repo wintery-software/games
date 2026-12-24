@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { d1, migrated } from './d1'
 
 import { handleAuth, type AuthEnv } from '../worker/auth'
+import { SYSTEM_ID } from '../worker/system'
 
 const SITE = 'https://games.wintery.io'
 
@@ -26,7 +27,7 @@ test('a new account with Google is made once its username and name are given, an
     await ask('/api/auth/google?back=/settings/')
     return (await ask(`/api/auth/google/callback?code=c&state=${cookies.get('gstate')}`))!.headers.get('Location')
   }
-  const users = () => db.prepare('SELECT username, name FROM users').all().map((u) => ({ ...u }))
+  const users = () => db.prepare('SELECT username, name FROM users WHERE id <> ?').all(SYSTEM_ID).map((u) => ({ ...u }))
 
   const make = async (username: string, name: string) => (await ask('/api/auth/google/new', { username, name }))!.status
 
@@ -55,6 +56,7 @@ test('on a local server a username alone signs in, but never `system`', async ()
   const ask = async (path: string, body: object) => (await handleAuth(new Request(SITE + path, { method: 'POST', headers: { Origin: SITE }, body: JSON.stringify(body) }), env))!
   expect((await ask('/api/auth/dev', { username: 'winter' })).status).toBe(200)
   for (const username of ['system', ' System ']) expect((await ask('/api/auth/dev', { username })).status).toBe(400)
-  expect((await ask('/api/auth/passkey/new', { username: 'system', name: '甲' })).status).toBe(400)
-  expect(db.prepare('SELECT username FROM users').all().map((u) => u.username)).toEqual(['winter'])
+  expect((await ask('/api/auth/passkey/new', { username: 'system', name: '甲' })).status).toBe(409)
+  expect(db.prepare('SELECT username FROM users').all().map((u) => u.username)).toEqual(['system', 'winter'])
+  expect(db.prepare('SELECT user_id FROM sessions').all().some((s) => s.user_id === SYSTEM_ID)).toBe(false)
 })
