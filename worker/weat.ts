@@ -27,7 +27,7 @@ import { giverAt } from '../src/weat/errands'
 import type { Stretch, TimeRange } from '../src/shared/timeRange'
 import { FIRST_AREA, isLand, LAND_PARTS, PART_SIZE } from '../src/weat/grid'
 import type { GearKind } from '../src/weat/gear'
-import { type Change, changeHeld, heldOf, type Result } from '../src/weat/changes'
+import { type Change, changeHeld, COINS_MOST, heldOf, type Result } from '../src/weat/changes'
 import type { PutOut, ToWorld } from '../src/weat/net'
 import { renewKept } from '../src/weat/oldKept'
 import { TICK_MS, type WorldPerformance } from '../src/weat/performance'
@@ -36,6 +36,7 @@ import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
 import type { HistoryKind, OnePlayer, PlayerNow, Sanctions } from '../src/weat/users'
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
+import { makeAllFull } from '../src/weat/whole'
 import { type Act, type Entry, entriesBetween, pending, sendPending, systemAct } from './audit'
 import { actOnFriend, befriend, friendsOf } from './friends'
 import { contribute, modelKept, STAGE_REASON } from './weatAlliance'
@@ -203,6 +204,10 @@ export class WeatArea extends DurableObject<Env> {
       const at = change.to && this.world.beforeDoor(change.to)
       if (!at) return change.to ? 'room' : 'away'
       Object.assign(kept, at, { inRoom: undefined, land: this.land.id })
+    } else if (change.do === 'full') {
+      const { coins = 0 } = kept
+      if (!makeAllFull(kept, Date.now(), COINS_MOST)) return 'room'
+      if (kept.coins > coins) this.world.noteChange(id, kept.coins - coins)
     } else {
       const result = changeHeld(kept, change, Date.now())
       if (result !== 'ok') return result
