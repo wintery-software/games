@@ -86,7 +86,7 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
       <div className="flex flex-col items-center gap-3">
         {chosen ? <Attribute kind={chosen} {...{ of, own, play }} /> : <WornSlots play={play} of={'id' in of ? of.id : undefined} worn={of.worn} on={null} pictureOf={pictureOf} />}
         <EffectIcons own={of} className="w-48 justify-center" />
-        <Level {...{ of, own, play }} />
+        {own ? <Reset own={own} play={play} /> : <Level of={of} />}
       </div>
       <div className="flex min-w-0 flex-col gap-3 max-sm:gap-2 landscape-phone:gap-2">
         <div className="grid grid-cols-4 gap-2">
@@ -120,27 +120,32 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
   )
 }
 
-/** Their level, and how far they are to the next; at home, the way to have all their points back. */
-function Level({ of, own, play }: { of: Sheet; own?: Own; play: Play }) {
+/** Another's level, and how far they are to the next. (One's own is always on the screen: Weat.tsx.) */
+function Level({ of }: { of: Sheet }) {
   const { level, into, need } = levelOf(of.xp)
-  const cost = resetCost(of.points)
   return (
-    <>
-      <div className="flex w-48 flex-col gap-1.5">
-        <div className="flex items-baseline justify-between">
-          <span className={NAME}>等级 {level}</span>
-          {need > 0 && <span className={NOTE}>{into} / {need}</span>}
-        </div>
-        <div role="meter" aria-label="经验" aria-valuemin={0} aria-valuemax={need || 1} aria-valuenow={need ? into : 1} className={cn(BAR, 'h-1.5')}>
-          <div className="h-full bg-sky-300" style={{ width: `${need ? (into / need) * 100 : 100}%` }} />
-        </div>
+    <div className="flex w-48 flex-col gap-1.5">
+      <div className="flex items-baseline justify-between">
+        <span className={NAME}>等级 {level}</span>
+        {need > 0 && <span className={NOTE}>{into} / {need}</span>}
       </div>
-      {own && play.isHome && cost > 0 && (
-        <GlassButton size="md" className="w-48 gap-2" disabled={own.coins < cost} onClick={() => play.resetPoints()}>
-          重置 <Coins n={cost} />
-        </GlassButton>
-      )}
-    </>
+      <div role="meter" aria-label="经验" aria-valuemin={0} aria-valuemax={need || 1} aria-valuenow={need ? into : 1} className={cn(BAR, 'h-1.5')}>
+        <div className="h-full bg-sky-300" style={{ width: `${need ? (into / need) * 100 : 100}%` }} />
+      </div>
+    </div>
+  )
+}
+
+/** At home, the way to have all their points back. */
+function Reset({ own, play }: { own: Own; play: Play }) {
+  const cost = resetCost(own.points)
+  return (
+    play.isHome &&
+    cost > 0 && (
+      <GlassButton size="md" className="w-48 gap-2" disabled={own.coins < cost} onClick={() => play.resetPoints()}>
+        重置 <Coins n={cost} />
+      </GlassButton>
+    )
   )
 }
 
@@ -219,7 +224,7 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
           <Row name="射击速度" value={rateText(gun.everyS)} />
           <Row name="射程" value={`${gun.range} m`} />
           <Row name="散布" value={`${+spread.toFixed(1)}°`} facts={[['行走', `${+(spread * STRAY_WALK).toFixed(1)}°`], ['疾跑', `${+(spread * STRAY_RUN).toFixed(1)}°`], ...shares(wide.parts)]} />
-          <Row name="装填" value={`${+(gun.reloadS * slow.value).toFixed(1)} 秒`} facts={shares(slow.parts)} />
+          <Row name="装填时间" value={`${+(gun.reloadS * slow.value).toFixed(1)} 秒`} facts={shares(slow.parts)} />
         </Rows>
       ) : (
         <Rows>
@@ -229,7 +234,7 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
           <Row name="体力消耗" value={`${+(swingCost(weapon) * eased.value).toFixed(2)}`} tone={toneOf(2 - eased.value)} facts={shares(eased.parts)} />
         </Rows>
       )}
-      {isArmed && <AffixList affixes={pack[hand]!.affixes} is={gun ? 'gun' : 'weapon'} stack={pack[hand]!} className="grid-cols-1!" />}
+      {isArmed && <AffixList affixes={pack[hand]!.affixes} stack={pack[hand]!} className="grid-cols-1!" />}
     </div>
   )
 }

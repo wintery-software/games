@@ -85,7 +85,7 @@ const [COSTGO, SECOND] = ['#c8662a', '#34495a']
 const STORE = nameOf('Costco').toUpperCase()
 const PUMPS = nameOf('Costco Gasoline').toUpperCase().split(' ')
 const HOUSE = nameOf('ORLO Apartments').split(' ')[0]
-const [LEAN, THICK] = [0.16, 0.27]
+const [LEAN, THICK] = [0.16, 0.23]
 /** The four sides of the roof over the pumps, each from its left end as it is seen from outside. */
 const ROOF: readonly Point[] = [[199.94, 693.46], [200.66, 655.29], [182.75, 655.05], [182.09, 693.16]]
 /** `foot`: how high what its `y` is told from is (y). */
@@ -165,7 +165,7 @@ export const GLYPHS: Readonly<Record<string, readonly [number, readonly (readonl
   D: [0.7, [[[0, 0.5], [0, 1], [0.48, 1], [0.7, 0.8], [0.7, 0.2], [0.48, 0], [0, 0], [0, 0.5]]]],
   E: [0.6, [[[0.6, 1], [0, 1], [0, 0], [0.6, 0]], [[0, 0.5], [0.52, 0.5]]]],
   F: [0.58, [[[0.58, 1], [0, 1], [0, 0]], [[0, 0.5], [0.5, 0.5]]]],
-  G: [0.7, [[[0.7, 0.76], [0.7, 0.82], [0.52, 1], [0.18, 1], [0, 0.82], [0, 0.18], [0.18, 0], [0.52, 0], [0.7, 0.18], [0.7, 0.46], [0.4, 0.46]]]],
+  G: [0.7, [[[0.7, 0.82], [0.52, 1], [0.18, 1], [0, 0.82], [0, 0.18], [0.18, 0], [0.52, 0], [0.7, 0.18], [0.7, 0.42], [0.4, 0.42]]]],
   H: [0.7, [[[0, 0], [0, 1]], [[0.7, 0], [0.7, 1]], [[0, 0.5], [0.7, 0.5]]]],
   I: [0, [[[0, 0], [0, 1]]]],
   J: [0.56, [[[0.56, 1], [0.56, 0.18], [0.38, 0], [0.18, 0], [0, 0.18], [0, 0.26]]]],
