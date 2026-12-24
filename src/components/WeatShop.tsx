@@ -1,9 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
-import { Icon } from '@/components/Icon'
-import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
 import { useNews } from '@/components/useNews'
@@ -12,13 +9,14 @@ import { GearName } from '@/components/WeatGearName'
 import { Facts, Picture } from '@/components/WeatPack'
 import { SellView } from '@/components/WeatSell'
 import type { PanelProps } from '@/components/WeatRoom'
+import { TradeRow } from '@/components/WeatTrade'
 import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { richOf, t } from '@/i18n'
 import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { shelfIn } from '@/weat/rooms/shops'
 import { kindName, placeName, thingName } from '@/weat/say'
 import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, SHELVES, shelfOf, shopOf, truckOf, type SaleAsk, type Shelf, type Shop, type ShopAsk, type ShopShows, type Stock } from '@/weat/shops'
-import { NAME, NOTE, PANEL, PANEL_SMALL, PICKED_FROM, PICKING, VALUE, WHOLE } from '@/weat/style'
+import { NAME, NOTE, PANEL, PANEL_SMALL, PICK, PICKED, PICKED_FROM, PICKED_TOLD, PICKING, VALUE, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
@@ -38,7 +36,7 @@ const ON_CHOSEN = (inside: ReactNode) => <span className="text-chosen-foreground
 /** (Until what is there is known, no more than its name.) */
 export const isShopKnown = (shows: unknown) => !!shopOf((shows as Partial<ShopShows> | null)?.shop) && !!(shows as ShopShows).stock
 /** How large the window is. (What is in it is laid out by its width.) */
-export const SHOP_WINDOW = cn(PANEL, '@container flex h-[min(88dvh,760px)] w-[min(94vw,920px)] flex-col sm:h-[min(82dvh,620px)] landscape-phone:h-[calc(100dvh-1rem)]')
+export const SHOP_WINDOW = cn(PANEL, '@container flex h-[min(88dvh,760px)] w-[min(94vw,920px)] flex-col sm:h-[min(82dvh,620px)] landscape-phone:h-[calc(100dvh-1rem)] max-sm:gap-3 max-sm:py-4 max-sm:[--window-least:min(31rem,100dvh_-_12rem)]')
 
 export const ShopPanel = (props: PanelProps) => (
   <GlassDialogContent className={isShopKnown(props.shows) ? SHOP_WINDOW : PANEL_SMALL}>
@@ -116,8 +114,8 @@ export function ShopView({ fixture, own, play, shows, ask, pictureOf }: Omit<Pan
             const left = leftAt(stock, k)
             const q = qualityOf(k)
             return (
-              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col justify-start gap-1 !px-2 py-2.5', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => setPicked(k)}>
-                <Picture src={pictureOf(k)} className={cn('size-10', !left && 'grayscale')} />
+              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn(PICK, placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => setPicked(k)}>
+                <Picture src={pictureOf(k)} className={cn('size-10 max-sm:size-8', !left && 'grayscale')} />
                 <span className={cn(WHOLE, 'max-w-full text-center text-[13px] leading-4')}>
                   <GearName stack={{ kind: k, q }} isPlain={k === kind} />
                   {boxText(k)}
@@ -157,28 +155,17 @@ function Buying({ shop, stock, kind, own, now, isAsked, bought, onBuy }: { shop:
   // (Bought: one again.)
   useNews(bought, () => bought && setMany(1))
   return (
-    <div className="flex shrink-0 flex-col gap-3 @xl:w-72 landscape-phone:w-76 landscape-phone:gap-2">
+    <div className={PICKED}>
       <span className={NAME}>
         <GearName stack={{ kind, q: quality }} />
         {boxText(kind)}
       </span>
-      <div className="min-h-0 @xl:flex-1 @xl:overflow-y-auto landscape-phone:flex-1 landscape-phone:overflow-y-auto">
+      <div className={PICKED_TOLD}>
         <Facts stack={newStack(kind, now, 1, quality)} className="@xl:grid-cols-2 landscape-phone:grid-cols-3" />
       </div>
-      <div className="flex items-center gap-2">
-        <GlassButton size="lg" aria-label={t('weat.shop.fewer')} className="w-12 !px-0" disabled={n <= 1} onClick={() => setMany(n - 1)}>
-          <Icon icon={MinusSignIcon} />
-        </GlassButton>
-        <span className="min-w-8 text-center text-[17px] font-semibold tabular-nums" aria-label={t('weat.shop.amount')}>
-          {n}
-        </span>
-        <GlassButton size="lg" aria-label={t('weat.shop.more')} className="w-12 !px-0" disabled={n >= most} onClick={() => setMany(n + 1)}>
-          <Icon icon={PlusSignIcon} />
-        </GlassButton>
-        <GlassButton size="lg" material="tinted" className={cn('min-w-0 flex-1', ACCENT)} disabled={!!lack || isAsked} onClick={() => onBuy({ kind, n, q: quality, price })}>
-          {lack ?? t('weat.shop.buy', { price: price * n })}
-        </GlassButton>
-      </div>
+      <TradeRow {...{ n, most, lack, isAsked }} onMany={setMany} onTrade={() => onBuy({ kind, n, q: quality, price })}>
+        {t('weat.shop.buy', { price: price * n })}
+      </TradeRow>
     </div>
   )
 }

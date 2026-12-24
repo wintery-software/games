@@ -83,18 +83,14 @@ import { printWith } from './signs'
 import type { Paper } from './range'
 import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
+import { heightThatCounts } from './zoom'
 import { isShared, LOOKS, robotBody, robotGeometry, type RobotBody } from './robotModel'
 import { ROBOT_KINDS, type RobotKind } from './robots'
 
 const TUNED = weatTuning.values
 
-/** So much of the world is seen from its foot to its head, from the nearest and from the farthest (m), in a window of any size (the user's word, 2026-12-24). */
-export const NEAREST = 5
-export const FARTHEST = 25
 /** How tall one who stands is on the picture (m), seen from as high as the camera is. */
 const STANDS_H = 1.57
-/** A picture taller than so many times its width is taken as no taller: a phone held upright sees far enough to its sides. */
-const TALL = 1.5
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
@@ -1377,7 +1373,7 @@ export class Stage {
   zoomFor(h: number, share: number) {
     return (share * Math.min(this.css.w, this.css.h) * this.dpr) / this.scale / h / this.unitAt1
   }
-  /** The zoom at which so much is seen from the picture's foot to its head (m; of one much taller than wide, of so much of it as TALL says). */
+  /** The zoom at which so much is seen from the picture's foot to its head (m; zoom.ts). */
   zoomSeeing(metres: number) {
     return STANDS_H / (TUNED.playerShare / 100) / metres
   }
@@ -1407,7 +1403,7 @@ export class Stage {
   /** Small pixels to a unit, at a zoom of 1. */
   private get unitAt1() {
     const { w, h } = this.css
-    const px = this.unitPx ?? ((TUNED.playerShare / 100) * Math.min(h, w * TALL)) / STANDS_H
+    const px = this.unitPx ?? ((TUNED.playerShare / 100) * heightThatCounts(w, h)) / STANDS_H
     return (px * this.dpr) / this.scale
   }
   /** CSS pixels to a metre across the picture, wherever in it: nothing is smaller for being farther off. */
