@@ -11,6 +11,8 @@ import * as T from 'three'
 import type { Shadows, Sharpness } from '@/shared/settings'
 import type { PictureQuality } from './autoPicture'
 import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
+import { SKIN_PARS, SKIN_VERTEX } from './carSkin'
+import carSkins from './carSkins.png?url'
 import type { CarHarm } from './carHarm'
 import { BODIES, LOADS, type ParkedCar } from './cars'
 import type { Worn } from './clothes'
@@ -28,7 +30,7 @@ import { type Grain, grained } from './grain'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Grid } from './grid'
 import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
 import type { Pose } from './falling'
-import { GEAR, GEAR_KINDS, type GearKind } from './gear'
+import { GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
 import { gearModel, isGun, isLong } from './gearModel'
 import type { Gender } from './gender'
@@ -42,6 +44,7 @@ import { holdOf, Motion, type Going } from './motion'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
+import { picturesOf, pictureTarget, posed, type Sitter } from './pictures'
 import { FROM_ABOVE, pictureScene } from './pictureScene'
 import { Outside } from './outside'
 import { HOME_FLOORS, Ride } from './ride'
@@ -101,8 +104,6 @@ const PIECE_REACH = 6
 /** The sky knows the land so far round the player each way (units): half of its own COVER, less a square. */
 const COVER_R = 112
 const RAISED = Math.PI / 6
-/** From an item to where its own picture is taken from. */
-const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED), Math.cos(RAISED) * Math.SQRT1_2)
 /** Before its own picture is taken a zombie has gone so long, to stand as it does on its way (s). */
 const ZOMBIE_POSED_S = 1
 /** Where light comes from that is not the sun's: the moon's, and an item's own picture's. */
@@ -145,9 +146,6 @@ const FIRE_NIGHT = 1.5
 const FIRE_DAY = 0.5
 const CHOOSE_EVERY_S = 0.4
 const ROOM_LAMP_REACH = 7
-/** A thing's picture is so large (px); so many are taken side by side. */
-const PICTURE_PX = 44
-const PICTURES_ACROSS = 16
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
 /** How high the middle of a body that lies is (units). */
 const BODY_T = 0.11
@@ -201,8 +199,6 @@ const SOFT_K = 24
 const CRISP_K = 9
 
 type Point = { x: number; y: number; z: number }
-/** What a picture is taken of: its middle, and half the height of what is seen. */
-type Sitter = { mesh: T.Object3D; middle: T.Vector3; r: number }
 type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 /** Someone's body, on its bones: what the right is of comes first of its legs and arms. `grip`: what the right hand holds, turned about it. */
 type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion }
@@ -211,11 +207,9 @@ const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
 export type ZombieModel = T.Group & { userData: Figure }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
-export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; seen: string } }
+export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; seen: string } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
-/** What a picture of a thing by itself is drawn on, and the thing in the light it is drawn in. */
-const pictureTarget = (w: number, h: number) => new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
 /** A mesh, or points, or lines: what has a shape and a material. */
 const isDrawable = (o: T.Object3D): o is T.Mesh => 'geometry' in o && 'material' in o
 /** A door, by the middle of its foot, so wide and so high, facing `turn` (rad). */
@@ -334,6 +328,10 @@ export class Stage {
   /** What is about to be put down, seen through. */
   private ghost: { cell: number; mesh: T.Mesh } | null = null
   private ghostMaterial: T.MeshLambertMaterial
+  private glassMaterial: T.MeshLambertMaterial
+  /** What the cars are painted with (carSkin.ts), once it has come. */
+  private skins = { value: new T.Texture() }
+  private skinned: Promise<void>
   private sheepGeometry = sheepModel()
   private bombGeometry = bombModel()
   private gear = new Map<DropKind | HeldKind, T.BufferGeometry>()
@@ -379,10 +377,18 @@ export class Stage {
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = T.PCFShadowMap
     const tiles = makeTiles()
+    this.skinned = new T.TextureLoader().loadAsync(carSkins).then(
+      (t) => {
+        Object.assign(t, { flipY: false, colorSpace: T.NoColorSpace, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true })
+        this.skins.value = t
+      },
+      () => {},
+    )
     this.landMaterial = this.glowing(new T.MeshLambertMaterial({ map: tiles.color, normalMap: tiles.relief, normalScale: new T.Vector2(0.9, 0.9), vertexColors: true, color: new T.Color(TINT_MAX, TINT_MAX, TINT_MAX) }), 'sampledDiffuseColor.a', 'sampledDiffuseColor.rgb', true)
     this.material = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
     this.thingsMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', true)
     this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
+    this.glassMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.55 }), 'vColor.a', 'vColor.rgb')
     this.bodyMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
     this.hurtMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
     for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial]) m.shadowSide = T.FrontSide
@@ -432,6 +438,12 @@ export class Stage {
       Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
       if (isLand) (s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SOIL_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoil = soil;')), (s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SOIL_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SOILED}`))
+      // (A car's body is painted with its pictures; what has none, with its colours alone.)
+      if (!isLand) {
+        s.uniforms.skins = this.skins
+        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SKIN_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = aSkin;')
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SKIN_PARS}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = skinned(diffuseColor.rgb);')
+      }
       if (isLands && !isLand) for (const k of ['vertexShader', 'fragmentShader'] as const) s[k] = s[k].replace('#include <common>', `#include <common>\n${k === 'vertexShader' ? 'attribute vec2 stem;' : ''} varying vec2 vStem;`)
       if (isLands && !isLand) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStem = stem;')
       if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')
@@ -467,9 +479,9 @@ export class Stage {
     this.ground = { c: -1, y: 0 }
     this.viewed = ''
   }
-  /** The land's ways in that lead somewhere: they are lit, and no others. */
-  setEntrances(doors: readonly Door[]) {
-    if (this.tones && this.land) this.entrances.set(this.land, doors, this.thingsMaterial, VEIL_LAYER)
+  /** The land's ways in that lead somewhere: they are lit, and no others; nor one that `isDark`, into what is shut for now. */
+  setEntrances(doors: readonly Door[], isDark?: (d: Door) => boolean) {
+    if (this.tones && this.land) this.entrances.set(this.land, doors.map((d) => (isDark?.(d) ? { ...d, isDark: true } : d)), this.thingsMaterial, VEIL_LAYER)
   }
   /** Whether what faces so is seen from the front. */
   isFaced = ({ nx, nz }: { nx: number; nz: number }) => nx * this.toCamera.x + nz * this.toCamera.z > 0
@@ -926,7 +938,7 @@ export class Stage {
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
     const { body, lamps, brakes } = carParts(look)
-    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), seen: '' }
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, seen: '' }
     g.userData.brakes.visible = false
     g.add(g.userData.body, g.userData.lamps, g.userData.brakes)
     // (Its nose down the way it goes, whichever that is.)
@@ -952,6 +964,18 @@ export class Stage {
       if (!isCarPart(m.geometry)) m.geometry.dispose()
       m.geometry = parts[k]
     }
+    const was = g.userData.glass
+    if (was) was.geometry.dispose(), g.remove(was)
+    g.userData.glass = parts.glass && this.glassOf(parts.glass)
+    if (!g.userData.glass) return
+    g.userData.glass.layers.mask = g.userData.body.layers.mask
+    g.add(g.userData.glass)
+  }
+  /** (The light goes in through it.) */
+  private glassOf(g: T.BufferGeometry) {
+    const m = new T.Mesh(g, this.glassMaterial)
+    m.receiveShadow = true
+    return m
   }
   /** One burns, so much of it flame; null: it does not. */
   burnCar(g: CarModel, flame: number | null) {
@@ -1369,7 +1393,7 @@ export class Stage {
     const leafy = leaves && this.leaves.mesh(leaves)
     // (And a room's window.)
     const pane = this.outside.mesh([{ x: 0, y: 0, z: 0, out: [0, 1], w: 1, h: 1, open: 1 }])
-    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, pane, ...(leafy ? [leafy] : []))
+    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, pane, this.glassOf(things.geometry), ...(leafy ? [leafy] : []))
     this.effects.all(0, 0, 0)
     // As they are for their shadows, and as the figure; and by themselves.
     const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
@@ -1389,7 +1413,7 @@ export class Stage {
     this.gl.setRenderTarget(this.liftTarget)
     all.push(this.compileLift())
     this.gl.setRenderTarget(null)
-    await Promise.all(all)
+    await Promise.all([...all, this.skinned])
     target.dispose()
   }
   /** A mirror as in a bathroom, never seen: while it is kept, so are the shaders of the others. */
@@ -1605,20 +1629,8 @@ export class Stage {
   /** Of all of it, at once: each read back from the graphics card by itself, as it is picked up, would hold up that frame. */
   private takeGearPictures() {
     if (this.gearPictures.size) return
-    const pictures = this.picturesOf(GEAR_KINDS.map((kind) => this.posed(kind)))
+    const pictures = this.picturesOf(GEAR_KINDS.map((kind) => posed(kind, new T.Mesh(this.gearGeometry(kind), this.material))))
     GEAR_KINDS.forEach((kind, i) => this.gearPictures.set(kind, pictures[i]))
-  }
-  /** As it is pictured: a weapon across it, from the lower left. */
-  private posed(kind: GearKind): Sitter {
-    const mesh = new T.Mesh(this.gearGeometry(kind), this.material)
-    // (Its flat side to the eye, a gun's sights up, then leaning in the picture's own plane.)
-    const turn = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), GEAR[kind].is === 'gun' ? (Math.PI * 3) / 4 : isLong(kind) ? -Math.PI / 4 : Math.PI / 8)
-    if (isLong(kind)) turn.premultiply(new T.Quaternion().setFromAxisAngle(ITEM_VIEW, -Math.PI / 4))
-    mesh.quaternion.copy(turn)
-    mesh.updateMatrixWorld()
-    const box = new T.Box3().setFromObject(mesh, true)
-    const size = box.getSize(new T.Vector3())
-    return { mesh, middle: box.getCenter(new T.Vector3()), r: Math.max(0.17, Math.max(Math.hypot(size.x, size.z) * 0.72, size.y) * 0.56) }
   }
   /** The same of a zombie, as it comes for someone. */
   zombiePicture(kind: ZombieKind, px = 72) {
@@ -1642,47 +1654,7 @@ export class Stage {
     return picture
   }
   /** `w` and `h`: each picture's pixels. */
-  private picturesOf(sitters: Sitter[], w = PICTURE_PX, h = w, view = ITEM_VIEW) {
-    const [across, down] = [Math.min(sitters.length, PICTURES_ACROSS), Math.ceil(sitters.length / PICTURES_ACROSS)]
-    const target = pictureTarget(across * w, down * h)
-    const scene = pictureScene()
-    const clear = this.gl.getClearColor(new T.Color())
-    const alpha = this.gl.getClearAlpha()
-    this.gl.setClearColor('#000000', 0)
-    target.scissorTest = true
-    const cornerAt = (i: number) => [(i % PICTURES_ACROSS) * w, Math.floor(i / PICTURES_ACROSS) * h] as const
-    sitters.forEach(({ mesh, middle, r }, i) => {
-      const camera = new T.OrthographicCamera((-r * w) / h, (r * w) / h, r, -r, 0.1, 20)
-      camera.position.copy(middle).addScaledVector(view, 8)
-      camera.lookAt(middle)
-      target.viewport.set(...cornerAt(i), w, h)
-      target.scissor.set(...cornerAt(i), w, h)
-      this.gl.setRenderTarget(target)
-      scene.add(mesh)
-      this.gl.render(scene, camera)
-      scene.remove(mesh)
-    })
-    const data = new Uint8Array(target.width * target.height * 4)
-    this.gl.readRenderTargetPixels(target, 0, 0, target.width, target.height, data)
-    this.gl.setRenderTarget(null)
-    this.gl.setClearColor(clear, alpha)
-    target.dispose()
-    const c = document.createElement('canvas')
-    c.width = w
-    c.height = h
-    const g = c.getContext('2d', { willReadFrequently: true })!
-    const image = g.createImageData(w, h)
-    return sitters.map((_, i) => {
-      const [x0, y0] = cornerAt(i)
-      // (Read from the foot up.)
-      for (let y = 0; y < h; y++) {
-        const from = ((y0 + h - 1 - y) * target.width + x0) * 4
-        image.data.set(data.subarray(from, from + w * 4), y * w * 4)
-      }
-      g.putImageData(image, 0, 0)
-      return c.toDataURL()
-    })
-  }
+  private picturesOf = (sitters: Sitter[], w?: number, h?: number, view?: T.Vector3) => picturesOf(this.gl, sitters, w, h, view)
 
   get triangles() {
     return this.gl.info.render.triangles

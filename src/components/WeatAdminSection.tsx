@@ -64,15 +64,17 @@ export function useKeeping(what: What, from: number) {
   return { keep, trouble, isEverKept: () => version.current > 0 }
 }
 
-/** Closing the page asks first while something is not kept yet. */
-export function useAskBeforeLeaving(form: { state: { isDefaultValue: boolean } }) {
+/** Closing the page asks first while something is not kept yet: in a form, or as it says (`isLeft`). */
+export function useAskBeforeLeaving(form: { state: { isDefaultValue: boolean } } | { isLeft: boolean }) {
+  const isLeft = 'isLeft' in form ? form.isLeft : null
+  const own = 'state' in form ? form : null
   useEffect(() => {
     const ask = (e: BeforeUnloadEvent) => {
-      if (!form.state.isDefaultValue) e.preventDefault()
+      if (isLeft ?? !own!.state.isDefaultValue) e.preventDefault()
     }
     addEventListener('beforeunload', ask)
     return () => removeEventListener('beforeunload', ask)
-  }, [form])
+  }, [own, isLeft])
 }
 
 /** The row over a section, which stays as the rest is scrolled: its name, how many there are, and its buttons; and what went wrong. */

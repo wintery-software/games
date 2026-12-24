@@ -50,7 +50,7 @@ export default {
     },
     camera: {
       title: 'Camera',
-      keys: '[Scroll] to zoom\nHold [Q] or [E] to turn the camera\nHold [Right Click] and drag to turn the camera\nHold [Middle Click] and drag to move the camera',
+      keys: '[Scroll] to zoom\nHold [Q] or [E] to turn the camera\nHold [Right Click] and drag to turn the camera\nHold [Middle Click] and drag to move the camera\nPress [V] to switch between free and face forward, kept apart for walking and driving',
       touch: 'Pinch or spread two fingers to zoom\nTwist two fingers to turn the camera\nDrag two fingers to move the camera',
     },
     map: {

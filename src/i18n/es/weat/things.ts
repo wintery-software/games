@@ -35,10 +35,12 @@ export default {
     add: 'Mejorar',
     reset: 'Cambiar',
   },
+  hours: { allDay: 'Abierto 24 horas', closed: 'Cerrado', suspended: 'Cerrado por ahora', opensAt: 'Abre a las {time}', opensOn: 'Abre {day} a las {time}', tomorrow: 'mañana', day: { sun: 'dom', mon: 'lun', tue: 'mar', wed: 'mié', thu: 'jue', fri: 'vie', sat: 'sáb' } },
   shop: {
     restock: 'Se repone en <v>{n} min</v>',
     shelves: 'Estantes',
     left: 'Quedan <v>{n}</v>',
+    empty: 'Nada a la venta',
     soldOut: 'Agotado',
     amount: 'Cantidad',
     fewer: 'Menos',
