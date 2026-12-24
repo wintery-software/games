@@ -12,6 +12,8 @@ import { devScene } from '@/shared/devFps'
 import type { Shadows, Sharpness } from '@/shared/settings'
 import type { PictureQuality } from './autoPicture'
 import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
+import { RollingWheels } from './carWheels'
+import { turned } from './driving'
 import { SKIN_PARS, SKIN_VERTEX } from './carSkin'
 import carSkins from './carSkins.png?url'
 import type { CarHarm } from './carHarm'
@@ -225,7 +227,7 @@ const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
 export type ZombieModel = T.Group & { userData: Figure }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
-export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; seen: string } }
+export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** A mesh, or points, or lines: what has a shape and a material. */
@@ -981,19 +983,23 @@ export class Stage {
   }
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
-    const { body, lamps, brakes } = carParts(look)
-    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, seen: '' }
+    const { body, lamps, brakes, wheels } = carParts(look)
+    const rolling = new RollingWheels(wheels)
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, was: null, seen: '' }
     g.userData.brakes.visible = false
-    g.add(g.userData.body, g.userData.lamps, g.userData.brakes)
+    g.add(g.userData.body, g.userData.lamps, g.userData.brakes, g.userData.wheels)
     // (Its nose down the way it goes, whichever that is.)
     g.rotation.order = 'YXZ'
     this.scene.add(g)
     this.cars.add(g)
     return g
   }
-  /** A car where it is; `isBraking`: its brake lamps lit. */
-  putCar(g: CarModel, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, isBraking: boolean) {
+  /** A car where it is, its wheels rolled on from where it was; `isBraking`: its brake lamps lit; `steer`: how its wheels are held (rad, to its left), where that is known. */
+  putCar(g: CarModel, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, isBraking: boolean, steer?: number) {
     g.userData.brakes.visible = isBraking
+    const { was, rolling } = g.userData
+    if (was) rolling.roll((x - was.x) * Math.sin(facing) + (z - was.z) * Math.cos(facing), turned(facing - was.facing), steer)
+    g.userData.was = { x, z, facing }
     g.position.set(x, y, z)
     g.rotation.set(tilt, facing, 0)
   }
@@ -1008,6 +1014,8 @@ export class Stage {
       if (!isCarPart(m.geometry)) m.geometry.dispose()
       m.geometry = parts[k]
     }
+    g.userData.wheels.geometry.dispose()
+    g.userData.wheels.geometry = (g.userData.rolling = new RollingWheels(parts.wheels, g.userData.rolling)).geometry
     const was = g.userData.glass
     if (was) was.geometry.dispose(), g.remove(was)
     g.userData.glass = parts.glass && this.glassOf(parts.glass)
@@ -1314,7 +1322,7 @@ export class Stage {
     }
     this.entrances.light(this.room ? null : day, this.look)
     const slow = dt * this.pace
-    this.effects.move(slow)
+    this.effects.move(slow, this.toCamera, this.unit, day)
     const half = { w: this.camera.right, h: this.camera.top }
     if (!this.room) {
       this.choseS -= dt
@@ -1500,8 +1508,8 @@ export class Stage {
     for (const kind of ZOMBIE_KINDS)
       for (let look = 0; look < LOOKS; look++) yield put(zombieGeometry(kind, look))
     for (let look = 0; look < BODIES * LOADS; look++) {
-      const { body, lamps, brakes } = carParts(look)
-      yield put(body, lamps, brakes)
+      const { body, lamps, brakes, wheels } = carParts(look)
+      yield put(body, lamps, brakes, wheels.geometry)
     }
     for (const kind of [...GEAR_KINDS, 'coins', 'crate'] as const) yield put(this.gearGeometry(kind))
   }
