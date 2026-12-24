@@ -5,13 +5,14 @@ import type { ZombieKind } from '../src/weat/zombies'
 import { ZombieVoices, type ZombieSound } from '../src/weat/zombieVoices'
 
 const DT = 1 / 60
+const EAR = { x: 0, y: 0, z: 0 }
 /** So many of a kind for so long (s), and what is heard of them, when. */
 function heard(kind: ZombieKind, { n = 1, s = 60, v = 0, isAfter = (_t: number) => false }) {
   const all: { name: ZombieSound; at: number }[] = []
   let [at, seed] = [0, 7]
   const voices = new ZombieVoices((name) => all.push({ name, at }), () => (seed = (seed * 16807) % 2147483647) / 2147483647)
   for (; at < s; at += DT) {
-    voices.pass(DT)
+    voices.pass(DT, EAR)
     for (let id = 1; id <= n; id++) voices.turn({ id, kind, x: 0, y: 0, z: 0, v, stride: at * v * 2, isAfter: isAfter(at) }, DT)
   }
   return { all, voices, of: (name: ZombieSound) => all.filter((h) => h.name === name) }
@@ -45,11 +46,18 @@ describe('zombies', () => {
   test('striking all at once are heard one at a time', () => {
     const { of, voices } = heard('walker', { s: 0.1 })
     for (let i = 0; i < 5; i++) voices.blow('strike', { x: 0, y: 0, z: 0 })
-    voices.pass(2)
+    voices.pass(2, EAR)
     voices.blow('strike', { x: 0, y: 0, z: 0 })
     voices.blow('scream', { x: 0, y: 0, z: 0 })
     expect(of('zombie-attack')).toHaveLength(2)
     expect(of('zombie-scream')).toHaveLength(1)
+  })
+  test('out of earshot take no turn of one that is near', () => {
+    const { of, voices } = heard('walker', { s: 0.1 })
+    voices.blow('strike', { x: 30, y: 0, z: 0 })
+    expect(of('zombie-attack')).toHaveLength(0)
+    voices.blow('strike', { x: 2, y: 0, z: 0 })
+    expect(of('zombie-attack')).toHaveLength(1)
   })
   test('hurt over and over, are not heard each time', () => {
     const { of, voices } = heard('walker', { s: 0.1 })

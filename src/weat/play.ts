@@ -4356,7 +4356,7 @@ export class Play {
     const near = 1 - Math.exp(-dt * 11)
     const people = [...(this.fallen ? [] : [this.me!]), ...[...this.players.values()].filter((p) => !p.isDown)]
     const levels: { word: HTMLElement; x: number; y: number; far: number }[] = []
-    this.voices.pass(dt)
+    this.voices.pass(dt, this.me!)
     for (const z of this.zombies.values()) {
       const [fromX, fromY, fromZ] = [z.x, z.y, z.z]
       if (z.isGone) this.gather(z, dt)

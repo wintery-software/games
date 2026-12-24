@@ -26,6 +26,9 @@ const ATTACKS_APART_S = 1.1
 /** One is heard to be hurt so often at the most (s). */
 const HURT_S = 0.7
 
+/** From farther off than this they are not heard (m, as sound.ts has it), and so never take the turn of one that is. */
+const HEARD_R = { groan: 18, alert: 20, attack: 14 }
+
 type Kept = { groanS: number; calmS: number; snarlS: number; dragS: number; hurtS: number; foot: number }
 
 export class ZombieVoices {
@@ -33,6 +36,7 @@ export class ZombieVoices {
   private groanedS = GROANS_APART_S
   private alertedS = ALERTS_APART_S
   private attackedS = ATTACKS_APART_S
+  private ear = { x: 0, y: 0, z: 0 }
 
   constructor(
     /** One is heard, from there. */
@@ -47,8 +51,11 @@ export class ZombieVoices {
     return k
   }
 
-  /** Before those of a frame. */
-  pass(dt: number) {
+  private isHeard = ({ x, y, z }: Pick<Heard, 'x' | 'y' | 'z'>, r: number) => Math.hypot(x - this.ear.x, y - this.ear.y, z - this.ear.z) < r
+
+  /** Before those of a frame; `ear`: where who hears them is. */
+  pass(dt: number, ear: { x: number; y: number; z: number }) {
+    this.ear = { x: ear.x, y: ear.y, z: ear.z }
     this.groanedS += dt
     this.alertedS += dt
     this.attackedS += dt
@@ -62,7 +69,7 @@ export class ZombieVoices {
     if (kind === 'crawler' && (k.dragS -= dt) <= 0 && v > DRAG_V) (k.dragS = DRAG_S), this.sound('zombie-drag', x, y, z)
     if (!isAfter) {
       k.calmS += dt
-      if ((k.groanS -= dt) > 0 || this.groanedS < GROANS_APART_S) return
+      if ((k.groanS -= dt) > 0 || this.groanedS < GROANS_APART_S || !this.isHeard({ x, y, z }, HEARD_R.groan)) return
       k.groanS = this.between(GROAN_S)
       this.groanedS = 0
       return this.sound('zombie-groan', x, y, z)
@@ -71,7 +78,7 @@ export class ZombieVoices {
     k.calmS = 0
     if (kind === 'runner') {
       if ((k.snarlS -= dt) <= 0 && v > RUNS_V) (k.snarlS = this.between(SNARL_S)), this.sound('zombie-snarl', x, y, z)
-    } else if (isNew && this.alertedS >= ALERTS_APART_S) (this.alertedS = 0), this.sound('zombie-alert', x, y, z)
+    } else if (isNew && this.alertedS >= ALERTS_APART_S && this.isHeard({ x, y, z }, HEARD_R.alert)) (this.alertedS = 0), this.sound('zombie-alert', x, y, z)
   }
   /** One is hurt, and lives. */
   hurt({ id, x, y, z }: Pick<Heard, 'id' | 'x' | 'y' | 'z'>) {
@@ -83,7 +90,7 @@ export class ZombieVoices {
   /** One begins a blow. */
   blow(what: 'strike' | 'spit' | 'burst' | 'scream', { x, y, z }: Pick<Heard, 'x' | 'y' | 'z'>) {
     if (what === 'scream') return this.sound('zombie-scream', x, y, z)
-    if (what !== 'strike' || this.attackedS < ATTACKS_APART_S) return
+    if (what !== 'strike' || this.attackedS < ATTACKS_APART_S || !this.isHeard({ x, y, z }, HEARD_R.attack)) return
     this.attackedS = 0
     this.sound('zombie-attack', x, y, z)
   }
