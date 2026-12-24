@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react'
+import { Fragment, type ReactNode, useMemo, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { Minus, Plus, Search } from 'lucide-react'
 import * as z from 'zod'
@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EVERYWHERE, sellsOf } from '@/weat/economy'
 import { GEAR_KINDS, type GearKind } from '@/weat/gear'
 import { FOLLOWED } from '@/weat/market'
-import { gearName, kindName, placeName } from '@/weat/say'
+import { gearGrouped, gearListed, gearName, kindName, named, placeName } from '@/weat/say'
 import { askedFor, boxOf, leftAt, priceAt, type Shelf, SHELVES, shelfOf, type Shop, SHOPS, STOCK_MOST, usualPriceAt, worthOf } from '@/weat/shops'
 import { dateAt } from '@/weat/sun'
 
@@ -41,6 +41,23 @@ export const Good = ({ kind, note }: { kind: GearKind; note?: ReactNode }) => (
   </div>
 )
 
+/** Things in a table (`kinds`, a page of `all`, listed as say.ts has it), under the names of their groups, if there are several in all. `span`: how many columns it has. */
+export function GroupedRows({ kinds, all, span, children }: { kinds: readonly GearKind[]; all: readonly GearKind[]; span: number; children: (kind: GearKind) => ReactNode }) {
+  const isOne = gearGrouped(all).length < 2
+  return gearGrouped(kinds).map(({ name, kinds: own }) => (
+    <Fragment key={name}>
+      {!isOne && (
+        <TableRow className="hover:bg-transparent">
+          <TableHead scope="colgroup" colSpan={span} className="h-11 pb-2 pl-0! align-bottom text-xs text-muted-foreground">
+            {name}
+          </TableHead>
+        </TableRow>
+      )}
+      {own.map(children)}
+    </Fragment>
+  ))
+}
+
 /** For a switch at a table's end: what of it may be touched ends with the table, which would else scroll sideways. */
 export const SWITCH_AT_END = 'after:right-0'
 /** What is asked for a thing, under its base price: on a phone, where it has no column of its own. */
@@ -58,9 +75,7 @@ function useGoods(list: string, isSold: (kind: GearKind) => boolean, first: Show
   const [shelf, setShelf] = useState<Shelf | 'all'>('all')
   const [show, setShow] = useState<Show>(first)
   const typed = words.trim().toLowerCase()
-  const goods = [...GEAR_KINDS]
-    .sort((a, b) => SHELVES.indexOf(shelfOf(a)) - SHELVES.indexOf(shelfOf(b)))
-    .filter((k) => (shelf === 'all' || shelfOf(k) === shelf) && (show === 'all' || isSold(k) === (show === 'sold')) && (!typed || goodName(k).toLowerCase().includes(typed)))
+  const goods = gearListed(GEAR_KINDS).filter((k) => (shelf === 'all' || shelfOf(k) === shelf) && (show === 'all' || isSold(k) === (show === 'sold')) && (!typed || goodName(k).toLowerCase().includes(typed)))
   const shelves = [{ value: 'all', label: '全部类别' }, ...SHELVES.map((s) => ({ value: s, label: kindName(s) }))]
   const shows = [
     { value: 'sold', label: '在售' },
@@ -101,7 +116,7 @@ function useGoods(list: string, isSold: (kind: GearKind) => boolean, first: Show
       </Select>
     </div>
   )
-  return { ...usePages(list, goods, GOODS_PAGE, [typed, shelf, show].join('/')), filters }
+  return { ...usePages(list, goods, GOODS_PAGE, [typed, shelf, show].join('/')), all: goods, filters }
 }
 const NONE = <p className="py-6 text-center text-sm text-muted-foreground">无符合条件的商品</p>
 
@@ -150,44 +165,38 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {goods.rows.map((k) => {
-              const isOn = at(shop.id, sellsOf(k)) === 1
-              const own = at(shop.id, k)
-              const usual = usualPriceAt(shop, k)
-              return (
-                <TableRow key={k}>
-                  <TableCell className="w-full pl-0!">
-                    <Good
-                      kind={k}
-                      note={
-                        <span className="text-xs text-muted-foreground">
-                          {kindName(shelfOf(k))}
-                          <span className="block tabular-nums md:hidden">今日售出 {sold[k] ?? 0}</span>
-                        </span>
-                      }
-                    />
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <ValueButton place={shop.id} item={k} name={gearName(k)} steps={<PriceSteps place={shop.id} kind={k} />} shown={usual ? <Money n={usual} className="font-normal text-muted-foreground" /> : undefined} tells={isOn && <Tells name="售价">{<Money n={priceAt(shop, k)} />}</Tells>}>
-                      <label className="flex items-center justify-between gap-3">
-                        使用通用基准价
-                        <Switch checked={own === null} disabled={!usual && own === null} onCheckedChange={(isUsual) => set(shop.id, k, isUsual ? null : (was(shop.id, k) ?? Math.max(0.01, +usual.toFixed(2))))} />
-                      </label>
-                    </ValueButton>
-                    {isOn && <AskedBelow n={priceAt(shop, k)} />}
-                  </TableCell>
-                  <TableCell className="text-right max-md:hidden">{isOn && <Money n={priceAt(shop, k)} className="align-middle" />}</TableCell>
-                  <TableCell className="text-right">{was(shop.id, sellsOf(k)) === 1 ? <StockButton shop={shop.id} kind={k} n={leftAt(live.stock, k)} /> : <span className="px-3 text-muted-foreground">0</span>}</TableCell>
-                  <TableCell className="text-right tabular-nums max-md:hidden">{sold[k] ?? 0}</TableCell>
-                  <TableCell className="pr-0! text-right">
-                    <span className="inline-flex items-center gap-2">
-                      <Changed edit={editOf(shop.id, sellsOf(k))} />
-                      <Switch className={SWITCH_AT_END} aria-label={`上架${gearName(k)}`} checked={isOn} onCheckedChange={(to) => set(shop.id, sellsOf(k), to ? 1 : 0)} />
-                    </span>
-                  </TableCell>
-                </TableRow>
-              )
-            })}
+            <GroupedRows kinds={goods.rows} all={goods.all} span={6}>
+              {(k) => {
+                const isOn = at(shop.id, sellsOf(k)) === 1
+                const own = at(shop.id, k)
+                const usual = usualPriceAt(shop, k)
+                return (
+                  <TableRow key={k}>
+                    <TableCell className="w-full pl-0!">
+                      <Good kind={k} note={<span className="text-xs text-muted-foreground tabular-nums md:hidden">今日售出 {sold[k] ?? 0}</span>} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <ValueButton place={shop.id} item={k} name={gearName(k)} steps={<PriceSteps place={shop.id} kind={k} />} shown={usual ? <Money n={usual} className="font-normal text-muted-foreground" /> : undefined} tells={isOn && <Tells name="售价">{<Money n={priceAt(shop, k)} />}</Tells>}>
+                        <label className="flex items-center justify-between gap-3">
+                          使用通用基准价
+                          <Switch checked={own === null} disabled={!usual && own === null} onCheckedChange={(isUsual) => set(shop.id, k, isUsual ? null : (was(shop.id, k) ?? Math.max(0.01, +usual.toFixed(2))))} />
+                        </label>
+                      </ValueButton>
+                      {isOn && <AskedBelow n={priceAt(shop, k)} />}
+                    </TableCell>
+                    <TableCell className="text-right max-md:hidden">{isOn && <Money n={priceAt(shop, k)} className="align-middle" />}</TableCell>
+                    <TableCell className="text-right">{was(shop.id, sellsOf(k)) === 1 ? <StockButton shop={shop.id} kind={k} n={leftAt(live.stock, k)} /> : <span className="px-3 text-muted-foreground">0</span>}</TableCell>
+                    <TableCell className="text-right tabular-nums max-md:hidden">{sold[k] ?? 0}</TableCell>
+                    <TableCell className="pr-0! text-right">
+                      <span className="inline-flex items-center gap-2">
+                        <Changed edit={editOf(shop.id, sellsOf(k))} />
+                        <Switch className={SWITCH_AT_END} aria-label={`上架${gearName(k)}`} checked={isOn} onCheckedChange={(to) => set(shop.id, sellsOf(k), to ? 1 : 0)} />
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                )
+              }}
+            </GroupedRows>
           </TableBody>
         </Table>
       ) : (
@@ -279,7 +288,10 @@ function StockForm({ shop, kind, n, onDone }: { shop: string; kind: GearKind; n:
 export const WeatAdminGoods = () => <WithDraft>{() => <AllGoods />}</WithDraft>
 function AllGoods() {
   const { at, isHeld } = useDraft()
-  const sellers = useMemo(() => Object.fromEntries(GEAR_KINDS.map((k) => [k, SHOPS.filter((s) => at(s.id, sellsOf(k)) === 1)])) as unknown as Record<GearKind, Shop[]>, [at])
+  const sellers = useMemo(() => {
+    const shops = named(SHOPS, (s) => placeName(s.id))
+    return Object.fromEntries(GEAR_KINDS.map((k) => [k, shops.filter((s) => at(s.id, sellsOf(k)) === 1)])) as unknown as Record<GearKind, Shop[]>
+  }, [at])
   const goods = useGoods('goods', (k) => sellers[k].length > 0, 'all')
   return (
     <>
@@ -291,49 +303,49 @@ function AllGoods() {
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-0!">名称</TableHead>
-                <TableHead className="max-md:hidden">类别</TableHead>
                 <TableHead className="max-md:hidden">在售商家</TableHead>
                 <TableHead className="text-right max-md:pr-0!">基准价</TableHead>
                 <TableHead className="pr-0! text-right max-md:hidden">售价</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {goods.rows.map((k) => (
-                <TableRow key={k}>
-                  <TableCell className="w-full pl-0!">
-                    <Good
-                      kind={k}
-                      note={
-                        <>
-                          <span className="text-xs text-muted-foreground md:hidden">
-                            {kindName(shelfOf(k))} · {sellers[k].map((s) => placeName(s.id)).join('、') || '未售'}
-                          </span>
-                          {FOLLOWED[k] && !isHeld(EVERYWHERE, k) && <Badge variant="secondary">跟随实际物价</Badge>}
-                        </>
-                      }
-                    />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground max-md:hidden">{kindName(shelfOf(k))}</TableCell>
-                  <TableCell className="max-md:hidden">
-                    <div className="max-lg:w-56 max-lg:whitespace-normal">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</div>
-                  </TableCell>
-                  <TableCell className="text-right max-md:pr-0!">
-                    <ValueButton
-                      place={EVERYWHERE}
-                      item={k}
-                      name={gearName(k)}
-                      steps={<PriceSteps place={EVERYWHERE} kind={k} />}
-                      tells={sellers[k].map((s) => (
-                        <Tells key={s.id} name={placeName(s.id)}>
-                          <Money n={priceAt(s, k)} />
-                        </Tells>
-                      ))}
-                    />
-                    {worthOf(k) > 0 && <AskedBelow n={askedFor(worthOf(k) * boxOf(k))} />}
-                  </TableCell>
-                  <TableCell className="pr-0! text-right max-md:hidden">{worthOf(k) > 0 && <Money n={askedFor(worthOf(k) * boxOf(k))} className="align-middle" />}</TableCell>
-                </TableRow>
-              ))}
+              <GroupedRows kinds={goods.rows} all={goods.all} span={4}>
+                {(k) => (
+                  <TableRow key={k}>
+                    <TableCell className="w-full pl-0!">
+                      <Good
+                        kind={k}
+                        note={
+                          <>
+                            <span className="text-xs text-muted-foreground md:hidden">
+                              {sellers[k].map((s) => placeName(s.id)).join('、') || '未售'}
+                            </span>
+                            {FOLLOWED[k] && !isHeld(EVERYWHERE, k) && <Badge variant="secondary">跟随实际物价</Badge>}
+                          </>
+                        }
+                      />
+                    </TableCell>
+                    <TableCell className="max-md:hidden">
+                      <div className="max-lg:w-56 max-lg:whitespace-normal">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</div>
+                    </TableCell>
+                    <TableCell className="text-right max-md:pr-0!">
+                      <ValueButton
+                        place={EVERYWHERE}
+                        item={k}
+                        name={gearName(k)}
+                        steps={<PriceSteps place={EVERYWHERE} kind={k} />}
+                        tells={sellers[k].map((s) => (
+                          <Tells key={s.id} name={placeName(s.id)}>
+                            <Money n={priceAt(s, k)} />
+                          </Tells>
+                        ))}
+                      />
+                      {worthOf(k) > 0 && <AskedBelow n={askedFor(worthOf(k) * boxOf(k))} />}
+                    </TableCell>
+                    <TableCell className="pr-0! text-right max-md:hidden">{worthOf(k) > 0 && <Money n={askedFor(worthOf(k) * boxOf(k))} className="align-middle" />}</TableCell>
+                  </TableRow>
+                )}
+              </GroupedRows>
             </TableBody>
           </Table>
         ) : (

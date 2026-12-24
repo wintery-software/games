@@ -6,6 +6,7 @@
   python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin (or public/weat/city, see PART_FOLDER) and src/weat/land.json
   python scripts/weat-map.py block <folder>   the same, only what is drawn finely (weat_town.py, weat_block.py) made anew
   python scripts/weat-map.py checks <folder>    what there is to look through of it on Weat's admin page: src/weat/mapChecks.json (`make` does this too)
+  python scripts/weat-map.py facts <folder>   what is told of the part on the admin page: src/weat/landFacts.json (`make` and `block` do this too)
   python scripts/weat-map.py calibrate <folder> what the map has wrong there: scripts/weat-calibrated.json (weat_calibrate.py)
   python scripts/weat-map.py places <folder…> what each place is called, for the maps: src/weat/places.json
   python scripts/weat-map.py fences <folder…> where its fences and walls go, as lines: src/weat/fences.json (weat-fences.mjs)
@@ -349,6 +350,70 @@ def checks(folder):
         q = slice(PAD * AIR, (PAD + PART_SIZE) * AIR)
         Image.fromarray(np.ascontiguousarray(a[q, q, :3].transpose(1, 0, 2))).save(f'{air}/{PART[0]}_{PART[1]}-{year}.webp', quality=70, method=6)
     print('checks', PART, len(out), sum('isIn' in q for q in out), 'in the land')
+
+def facts(folder):
+    """What the part is made of and how much is on it: src/weat/landFacts.json. Weat's admin page tells it (WeatAdminLand.tsx)."""
+    import datetime
+    from shapely.geometry import box
+    from weat_calibrate import is_built
+    ways, areas, _ = read_map(folder)
+    square = box(PAD, PAD, PAD + PART_SIZE, PAD + PART_SIZE)
+    names = defaultdict(float)
+    length = 0
+    for t, g, _ in ways:
+        # (The ways one drives on, but not those to a door or among parked cars.)
+        if t.get('highway') not in {**WIDE, **WIDE_FAR} or not g.intersects(square): continue
+        m = g.intersection(square).length
+        length += m
+        kind = t['highway'].removesuffix('_link')
+        if t.get('name'): names[t['name'], GREATEST.index(kind) if kind in GREATEST else len(GREATEST)] += m
+    best = {}
+    for (n, rank), m in names.items(): best[n] = max(best.get(n, (-9, 0)), (-rank, m))
+    file = next((p['file'] for p in LAND_TOLD()['parts'] if (p['x'], p['z']) == PART), LAND_TOLD()['file'])
+    path = f'{ROOT}/src/weat/landFacts.json'
+    all_ = json.load(open(path)) if os.path.exists(path) else {}
+    was = all_.get(','.join(map(str, PART)), {})
+    # (Of what has not changed it is not told that it was made anew.)
+    made_at = datetime.datetime.fromtimestamp(os.path.getmtime(f'{ROOT}/public/weat/{file}'), datetime.timezone.utc).strftime('%Y-%m-%dT%H:%MZ')
+    with open(f'{folder}/osm.json') as f: head = f.read(2000)
+    told = dict(
+        file=file,
+        bytes=os.path.getsize(f'{ROOT}/public/weat/{file}'),
+        madeAt=was['madeAt'] if was.get('file') == file else made_at,
+        buildings=sum(is_built(t) and not g.is_empty and square.contains(g.representative_point()) for t, g, _ in areas),
+        corrected=sum('isIn' in c for c in json.load(open(f'{ROOT}/src/weat/mapChecks.json')).get(','.join(map(str, PART)), [])),
+        roadsKm=round(length / 1000, 1),
+        roads=sorted(best, key=lambda n: best[n], reverse=True)[:ROADS_TOLD],
+        osmOn=json.loads('"' + head.split('"timestamp_osm_base": "')[1][:10] + '"'),
+        photoOn=photographed(folder),
+        lidarIn=int(LIDAR_YEAR),
+    )
+    all_[','.join(map(str, PART))] = told
+    with open(path, 'w') as f: f.write('{\n' + ',\n'.join(f'  {json.dumps(p)}: {json.dumps(v, ensure_ascii=False)}' for p, v in sorted(all_.items())) + '\n}\n')
+    print('facts', PART, {k: v for k, v in told.items() if k not in ('file', 'lidarIn')})
+
+ROADS_TOLD = 4
+GREATEST = ('motorway', 'trunk', 'primary', 'secondary', 'tertiary')
+LAND_TOLD = lambda: json.load(open(f'{ROOT}/src/weat/land.json'))
+
+def photographed(folder):
+    """The days the newest photographs of the part were taken, the last first (fetch_air takes them so)."""
+    import requests
+    from pyproj import Transformer
+    from shapely.geometry import Polygon, shape
+    back = Transformer.from_crs(32610, 4326, always_xy=True)
+    ring = [back.transform(*to_utm(x, z)) for x, z in ((PAD, PAD), (PAD + PART_SIZE, PAD), (PAD + PART_SIZE, PAD + PART_SIZE), (PAD, PAD + PART_SIZE))]
+    left = whole = Polygon(ring)
+    r = requests.post('https://planetarycomputer.microsoft.com/api/stac/v1/search', json={'collections': ['naip'], 'bbox': whole.bounds, 'limit': 100}, headers={'User-Agent': 'voxel-map-maker/1.0'}, timeout=60)
+    r.raise_for_status()
+    days = []
+    for item in sorted(r.json()['features'], key=lambda i: i['properties']['datetime'], reverse=True):
+        more = left.intersection(shape(item['geometry']))
+        # (Of a sliver at the edge of a photograph nothing is told.)
+        if more.area > 0.001 * whole.area and item['properties']['datetime'][:10] not in days: days.append(item['properties']['datetime'][:10])
+        left = left.difference(more)
+        if left.is_empty: break
+    return days
 
 # ── Making ──
 
@@ -1450,6 +1515,6 @@ def fences(*folders):
     subprocess.run(['node', os.path.join(ROOT, 'scripts/weat-fences.mjs')], input=json.dumps(lines), text=True, check=True)
 
 if __name__ == '__main__':
-    DO = {'fetch': fetch, 'calibrate': calibrate, 'checks': checks, 'make': lambda folder: (make(folder), block(folder), checks(folder)), 'block': block, 'places': places, 'fences': fences}
+    DO = {'fetch': fetch, 'calibrate': calibrate, 'checks': checks, 'facts': facts, 'make': lambda folder: (make(folder), block(folder), checks(folder), facts(folder)), 'block': lambda folder: (block(folder), facts(folder)), 'places': places, 'fences': fences}
     if len(sys.argv) < 3 or sys.argv[1] not in DO: sys.exit(__doc__)
     DO[sys.argv[1]](*sys.argv[2:])
