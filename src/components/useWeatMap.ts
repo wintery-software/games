@@ -25,7 +25,7 @@ import { isHard } from '@/weat/zones'
 // (WeatMap.tsx) and the dev panel's (WeatDev.tsx) are drawn, dragged and zoomed by this.
 
 /** The middle of what is shown, how large (CSS pixels to a metre), and how far it is turned (rad, the way a clock goes). */
-export type View = { x: number; z: number; scale: number; turn: number; /** The room the player is in, to be drawn instead of the land: how much of it is seen is its own matter (weat/roomMap.ts). */ room?: RoomNow | null; /** Drawn as the whole map is, though nothing is written on it. */ isWhole?: boolean }
+export type View = { x: number; z: number; scale: number; turn: number; /** The room the player is in, to be drawn instead of the land: how much of it is seen is its own matter (weat/roomMap.ts). */ room?: RoomNow | null; /** But for how near the small map is (weat/mapZoom.ts). */ zoom?: number; /** Drawn as the whole map is, though nothing is written on it. */ isWhole?: boolean }
 
 const SCALE_MAX = 6
 /** The wall round the land is so wide on the whole map (px), and what lies beyond it so much darker. */
@@ -112,7 +112,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       if (!view) return
       const { room } = view
       const robots = room ? room.robots : play.robotsNear(ROBOTS_R)
-      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${shopNamesAt()},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs},${play.level},${JSON.stringify(play.rises)}` + robots.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale * 100, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${shopNamesAt()},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs},${play.level},${JSON.stringify(play.rises)}` + robots.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const isSmall = !names && !view.isWhole
@@ -121,7 +121,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       if (dpr !== textAt) write(dpr)
       if (el.width !== Math.round(w * dpr)) el.width = Math.round(w * dpr)
       if (el.height !== Math.round(h * dpr)) el.height = Math.round(h * dpr)
-      if (room) return drawRoom(g, room, view.turn, w)
+      if (room) return drawRoom(g, room, view.turn, w, view.zoom)
       if (play.flat !== flat || shopNamesAt() !== named) [landmarks, flat, named, laid] = [placesOnMap(play.flat), play.flat, shopNamesAt(), '']
       if (isSmall) return drawSmall(g, play, view, me, w, landmarks, robots)
       if (names) {

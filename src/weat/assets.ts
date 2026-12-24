@@ -59,6 +59,7 @@ export const ICON_GROUPS = {
   bullet: { name: '其他', where: '装填进度', files: ['src/weat/bulletIcon.ts'] },
   unknown: { name: '其他', where: '图鉴中尚未发现的条目', files: ['src/weat/unknownIcon.ts'] },
   ghost: { name: '其他', where: '倒下后的画面', files: ['src/weat/ghostIcon.ts'] },
+  kill: { name: '击杀提示', where: '小地图下方的击杀提示', files: ['src/weat/killIcons.ts'] },
   interface: { name: '界面', where: '按钮与窗口', files: ['src/components/weatIcons.ts'] },
 } as const satisfies Record<string, { name: string; where: string; files: readonly string[] }>
 export type IconGroup = keyof typeof ICON_GROUPS

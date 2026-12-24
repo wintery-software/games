@@ -43,7 +43,9 @@ export type RestsOn = { fixture: string; how: Rest }
 export type Profile = { level: number; healthMost: number; city: string | null }
 export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: HeldKind | null; worn: Worn; /** None: one who chose none (look.ts genderOf, lookOf). */ gender?: Gender; look?: Look; /** One of those out of a car (folk.ts), no player. */ isFolk?: true; /** None: they are on their feet. */ on?: RestsOn; /** (Of a player only.) */ profile?: Profile }
 /** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a robot, of which kind; another player, with what in hand (none: bare hands); a car, or one that blew up; or what they were under (effectKinds.ts). */
-export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'robot' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: RobotKind; gear?: GearKind; effect?: EffectKind }
+export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'robot' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: RobotKind; gear?: GearKind; effect?: EffectKind; /** The last of it was a critical blow. */ is?: 'critical' }
+/** The same without whose doing it was: how a robot was killed. (`player`: by one's own hand.) */
+export type Means = Omit<Cause, 'by'>
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many robots, and what those brought in. */
 export type Life = { s: number; dug: number; put: number; felled: number; slain: number; coins: number }
 export type RobotInfoNow = { id: number; kind: RobotKind; level: number; x: number; y: number; z: number; facing: number; health: number; /** Its siren is on (`robotCalls`). */ isCalling?: true }
@@ -133,7 +135,7 @@ export type News =
   | { t: 'robotCalls'; id: number; is: boolean }
   /** (`is`: struck twice as hard; or it only bleeds, from a blow before. `isStunned`: it stands still for a moment.) */
   | { t: 'robotHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true; isLeap?: true }
-  | { t: 'robotDied'; id: number; by: string | null }
+  | { t: 'robotDied'; id: number; by: string | null; /** Of one someone killed: how. */ means?: Means }
   /** The papers of a range (range.ts) that are now otherwise: in the room at that place. */
   | { t: 'papers'; slot: number; papers: PaperInfo[] }
   /** One who works in a room holds their gun on someone, for so long (s); or says something to them (staff.ts). */

@@ -174,6 +174,11 @@ export const WAYS: Record<Sound, SoundWay> = {
     'taxi-reverse': { file: 'vehicles/taxi-reverse', gain: 0.36, heard: 40 },
     'taxi-rest': { file: 'vehicles/taxi-rest', gain: 0.24, heard: 28 },
     'taxi-destroyed': { file: 'vehicles/taxi-destroyed', gain: 0.5, heard: 40, rank: MUST },
+    // (What it sees with is shot off: the large radar on its roof, or a camera or a small one at a corner; and where one was, wires short, again and again.)
+    'radar-break': { file: 'vehicles/radar-break', gain: 0.46, heard: 32, rank: MUST },
+    'camera-break': { file: 'vehicles/camera-break', gain: 0.36, heard: 24, rank: MUST },
+    'taxi-astray': { file: 'vehicles/taxi-astray', gain: 0.36, heard: 32, rank: MUST },
+    sparks: { file: 'vehicles/sparks', gain: 0.12, heard: 12, rank: BESIDES },
     'ram-metal': { file: 'vehicles/hit-robot', gain: 0.5, heard: 34, rank: MUST },
   }),
   ...of('surroundings', {

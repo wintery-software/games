@@ -157,7 +157,7 @@ describe.each(TAXIS)('the taxi %i', (look) => {
     const facing = Math.atan2(-Math.cos(c.facing), Math.sin(c.facing))
     expect(w.traffic.struckBy(p, facing, { reach: 1.6, arcDeg: 90, damage: 999 } as never, 1)).toBe(true)
     expect(c.harm.eyes).toBe(2)
-    w.traffic.blast(c.x, c.y, c.z, 4, 1, null)
+    w.traffic.blast(c.x, c.y, c.z, 4, 1, null, 'bomb')
     expect(c.harm.eyes).toBe((1 << eyes.length) - 1)
   })
 })
