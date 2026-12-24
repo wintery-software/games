@@ -6,7 +6,7 @@ import { beforeAll, expect, test } from 'vitest'
 
 import { CAR_HEALTH, isDriven } from '@/weat/carHarm'
 import { BODIES, isElectric, isTaxi, LOADS, partAt, TAXI } from '@/weat/cars'
-import { WARN_S } from '@/weat/driverless'
+import { TAXI_XP, WARN_S } from '@/weat/driverless'
 import { World } from '@/weat/game'
 import { HEIGHT } from '@/weat/grid'
 import LANES from '@/weat/lanes.json'
@@ -139,6 +139,7 @@ test('no one gets into it, and shots destroy it: it burns, blows up, and none co
   expect(shots).toBeGreaterThan(8)
   expect(shots).toBeLessThan(20)
   expect(c.harm.isWreck).toBe(true)
+  expect(p.xp).toBe(TAXI_XP)
   // (What it leaves is parts, and nothing else.)
   for (const d of w.drops.values()) expect(d.kind).toBe('parts')
   expect(news.some((n) => n.t === 'carHarm' && n.harm.isWreck)).toBe(true)

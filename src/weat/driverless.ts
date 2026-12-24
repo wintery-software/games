@@ -42,6 +42,8 @@ export const TAXI_APART = 280
 export const QUIET_S = { gone: 90, destroyed: 240 } as const
 /** What a player does to one counts so many times: it has no one in it to be frightened. */
 export const TAXI_HARM = 1.5
+/** Whoever destroys one has so much experience for it. */
+export const TAXI_XP = 60
 /** It sees so far, by day and by night (m); one it is after, a little farther. */
 const SEE_R = 35
 const KEEP_R = 55
