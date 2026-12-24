@@ -6,8 +6,8 @@ import PLACES from './places.json'
 /** How far from the middle of a street is still on it, or right by it (cells). */
 const STREET_NEAR = 25
 
-/** `at`: x and z by turns. */
-function isWithin(at: number[], x: number, z: number) {
+/** Whether (x, z) is inside a line that closes on itself. `at`: its x and z by turns. */
+export function isWithin(at: readonly number[], x: number, z: number) {
   let is = false
   for (let i = 0, j = at.length - 2; i < at.length; j = i, i += 2) if (at[i + 1] > z !== at[j + 1] > z && x < ((at[j] - at[i]) * (z - at[i + 1])) / (at[j + 1] - at[i + 1]) + at[i]) is = !is
   return is

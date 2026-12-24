@@ -1,0 +1,231 @@
+import { describe, expect, test } from 'vitest'
+import { errandDoings, workDoings } from '@/weat/doings'
+import { afterKill, afterWay, errandAct, wayBack } from '@/weat/errandActs'
+import { BOARD_IDS, boardAt, doneOf, type Errand, ERRANDS_EVERY_MS, ERRANDS_MOST, endOf, offersOf, openOffers, roundOf, spotOf, SPOTS, type SpotId } from '@/weat/errands'
+import { World, type Player } from '@/weat/game'
+import { type GearKind, newStack, PACK_SLOTS } from '@/weat/gear'
+import { Grid, HEIGHT, isJoined } from '@/weat/grid'
+import { Indoors } from '@/weat/indoors'
+import { parkPlanes } from '@/weat/parkPlanes'
+import { reachableNear } from '@/weat/rising'
+import { ROOM_ACTS, type ActHost } from '@/weat/roomActs'
+import { placeOfId, planOf } from '@/weat/rooms/all'
+import { boxOf, goodsOf, priceAt, SHOPS } from '@/weat/shops'
+import { survivorsLand } from '@/weat/shut'
+import { solidsOf } from '@/weat/solids'
+import { CRATE_COST, CRATES_MOST, PAY_CRATE } from '@/weat/work'
+import { VILLAGE } from './weatVillage'
+import { wholeLand } from './weatWholeLand'
+
+const NOW = Date.UTC(2026, 11, 23, 20)
+const ROUNDS = Array.from({ length: 60 }, (_, i) => roundOf(NOW) + i)
+const PLAYERS = ['a', 'b', 'c', 'd', 'e']
+const EVERY = BOARD_IDS.flatMap((board) => PLAYERS.flatMap((id) => ROUNDS.map((round) => offersOf(board, id, round))))
+
+/** Someone at a board, and what is done there. */
+function at(board = 'aid', p = { id: 'a', coins: 0, pack: Array.from({ length: PACK_SLOTS }, () => null) } as unknown as Player) {
+  const [no, marks]: [string[], unknown[]] = [[], []]
+  const host = { now: NOW, place: placeOfId(board)!, no: (t: string) => no.push(t), mark: (m: unknown) => marks.push(m), earn: (n: number) => void (p.coins += n), packNew: () => {}, ownNew: () => {} } as unknown as ActHost
+  return { p, no, marks, host, ask: (what: Record<string, unknown>, now = NOW) => errandAct(p, what, { ...host, now }), doings: (now = NOW) => errandDoings(board, p.id, { errand: p.errand ?? null, errandsTaken: p.errandsTaken, pack: p.pack }, now) }
+}
+const errand = (is: Errand['is'], board = 'aid') => {
+  const one = EVERY.flat().find((o) => o.is === is && o.board === board)!
+  return { ...one, done: 0 } as Errand
+}
+
+describe('what a board has', () => {
+  test('is the same for whoever asks, another for each player and each half hour', () => {
+    const of = (id: string, round: number) => JSON.stringify(offersOf('aid', id, round).map(({ id: _, ...o }) => o))
+    expect(of('a', ROUNDS[0])).toBe(of('a', ROUNDS[0]))
+    expect(new Set(ROUNDS.map((r) => of('a', r))).size).toBeGreaterThan(40)
+    expect(new Set(PLAYERS.map((id) => of(id, ROUNDS[0]))).size).toBeGreaterThan(3)
+  })
+  test('is all four kinds in turn, each worth a coin or more, and one player’s half hour never a fortune', () => {
+    expect(new Set(EVERY.flat().map((o) => o.is))).toEqual(new Set(['gather', 'clear', 'scout', 'carry']))
+    for (const o of EVERY.flat()) expect(o.pay, JSON.stringify(o)).toBeGreaterThanOrEqual(5)
+    const best = PLAYERS.flatMap((id) => ROUNDS.map((r) => BOARD_IDS.flatMap((b) => offersOf(b, id, r)).map((o) => o.pay).sort((a, b) => b - a).slice(0, ERRANDS_MOST).reduce((a, b) => a + b, 0)))
+    expect(Math.max(...best)).toBeLessThan(300)
+  })
+  test('never pays more for goods than any shop asks for them', () => {
+    for (const o of EVERY.flat()) {
+      if (o.is !== 'gather') continue
+      const cheapest = Math.min(...SHOPS.filter((s) => goodsOf(s.kind).includes(o.kind)).map((s) => priceAt(s.kind, o.kind) / boxOf(o.kind)))
+      expect(o.pay, o.kind).toBeLessThan(cheapest * o.n)
+    }
+  })
+})
+
+test('no one is sent where there is no way to', () => {
+  for (const o of EVERY.flat()) {
+    if (o.is === 'gather') continue
+    expect(isJoined(boardAt(o.board), o.is === 'carry' ? boardAt(o.to) : spotOf(o.spot)), o.id).toBe(true)
+  }
+})
+
+describe('at the board', () => {
+  test('one is taken at a time, so many in a half hour; one given up does not come again', () => {
+    const { p, ask, doings } = at()
+    const first = doings()
+    expect(first.every((d) => d.coins && d.ask?.take)).toBe(true)
+    for (let i = 0; i < ERRANDS_MOST; i++) {
+      const [one] = doings()
+      ask(one.ask!)
+      expect(p.errand?.id).toBe(one.ask!.take)
+      const other = first.find((d) => d.ask!.take !== p.errand!.id)!
+      ask(other.ask!)
+      expect(p.errand?.id).toBe(one.ask!.take)
+      ask({ quits: true })
+      expect(p.errand).toBeNull()
+      expect(doings().some((d) => d.ask?.take === one.ask!.take)).toBe(false)
+    }
+    expect(doings()).toMatchObject([{ isOff: true }])
+    expect(openOffers('costco-gas', 'a', p.errandsTaken, roundOf(NOW))).toEqual([])
+    expect(p.coins).toBe(0)
+    expect(doings(NOW + ERRANDS_EVERY_MS).every((d) => d.coins)).toBe(true)
+  })
+  test('one seen before the half hour was over is not to be had after', () => {
+    const { p, no, ask, doings } = at()
+    ask(doings()[0].ask!, NOW + ERRANDS_EVERY_MS)
+    expect(p.errand).toBeUndefined()
+    expect(no).toEqual(['差事已更新'])
+  })
+  test('what is gathered is handed in where it was asked for, the plainest of it, and paid once', () => {
+    const e = errand('gather') as Extract<Errand, { is: 'gather' }>
+    const { p, ask } = at()
+    p.errand = e
+    p.pack[0] = { ...newStack(e.kind, NOW, 1), q: 2 }
+    ask({ isDone: true })
+    expect([p.coins, p.errand]).toEqual([0, e])
+    p.pack[1] = newStack(e.kind, NOW, e.n)
+    at('reeds', p).ask({ isDone: true })
+    expect(p.coins).toBe(0)
+    ask({ isDone: true })
+    ask({ isDone: true })
+    expect([p.coins, p.errand, p.pack[0]!.n, p.pack[1]]).toEqual([e.pay, null, 1, null])
+  })
+  test('what is spoiled does not count', () => {
+    const e = { ...errand('gather'), kind: 'jerky' as GearKind, n: 1 } as Errand
+    const pack = [newStack('jerky', NOW)]
+    expect(doneOf(e, pack, NOW)).toBe(1)
+    expect(doneOf(e, pack, pack[0].until! + 1)).toBe(0)
+  })
+  test('what is carried is handed in where it goes, and nowhere else', () => {
+    const e = errand('carry')
+    const { p, ask } = at()
+    p.errand = e
+    ask({ isDone: true })
+    expect(p.coins).toBe(0)
+    at(endOf(e), p).ask({ isDone: true })
+    expect([p.coins, p.errand]).toEqual([e.pay, null])
+  })
+})
+
+describe('out on one', () => {
+  test('only those killed at the place count, until there are enough', () => {
+    let e = errand('clear') as Extract<Errand, { is: 'clear' }>
+    const spot = spotOf(e.spot)
+    const p = () => ({ errand: e }) as Player
+    expect(afterKill(p(), { x: spot.x + spot.r + 5, z: spot.z })).toBeNull()
+    expect(afterWay(p(), spot)).toBeNull()
+    for (let i = 1; i <= e.n; i++) {
+      expect(wayBack(e, [], NOW)).toBeNull()
+      e = afterKill(p(), spot) as typeof e
+      expect(e.done).toBe(i)
+    }
+    expect(afterKill(p(), spot)).toBeNull()
+    expect(wayBack(e, [], NOW)).toEqual(boardAt(e.board))
+  })
+  test('a place is scouted by coming to it', () => {
+    const e = errand('scout') as Extract<Errand, { is: 'scout' }>
+    const spot = spotOf(e.spot)
+    expect(afterWay({ errand: e } as Player, { x: spot.x + 60, z: spot.z })).toBeNull()
+    expect(afterWay({ errand: e } as Player, spot)).toMatchObject({ done: 1 })
+    expect(afterKill({ errand: e } as Player, spot)).toBeNull()
+  })
+  test('it is kept while one is away; what is carried is lost with one’s life, all else is not', () => {
+    const make = () => new World({} as never, VILLAGE, undefined, () => 0.5, () => NOW, undefined, { isBuildable: false, hasZombies: false })
+    for (const is of ['carry', 'gather'] as const) {
+      const w = make()
+      const p = w.join('a', 'a')
+      Object.assign(p, { x: 47.5, z: 47.5, y: w.grid.floorUnder(47.5, 47.5, HEIGHT), sparedUntil: 0 })
+      p.errand = errand(is)
+      const kept = structuredClone(w.playerKept(p))
+      expect(make().join('a', 'a', kept).errand).toEqual(p.errand)
+      p.health = 1
+      w.blast(p.x, p.y, p.z + 1, 3, null, { what: 'bomb', by: null })
+      expect(p.isDown).toBe(true)
+      expect(!!p.errand).toBe(is === 'gather')
+    }
+  })
+})
+
+describe('crates to be moved', () => {
+  const act = (p: Player, does: 'haul' | 'stow', now = NOW) => {
+    const spent: number[] = []
+    ROOM_ACTS[does](p, {}, { now, packNew: () => {}, strain: (n: number) => spent.push(n), earn: (n: number) => void (p.coins += n) } as unknown as ActHost)
+    return spent
+  }
+  test('one at a time, each paid for where it is wanted, so many in a half hour', () => {
+    const { p } = at()
+    act(p, 'stow')
+    expect(p.coins).toBe(0)
+    for (let i = 0; i < CRATES_MOST + 3; i++) act(p, 'haul'), act(p, 'stow')
+    expect(p.coins).toBe(CRATES_MOST * PAY_CRATE)
+    expect(p.isLoaded).toBe(false)
+    expect(workDoings('haul', p as never, NOW)[0].isOff).toBe(true)
+    expect(act(p, 'haul', NOW + ERRANDS_EVERY_MS)).toEqual([CRATE_COST])
+    act(p, 'stow', NOW + ERRANDS_EVERY_MS)
+    expect(p.coins).toBe((CRATES_MOST + 1) * PAY_CRATE)
+  })
+  test('put back, it is paid for no more', () => {
+    const { p } = at()
+    act(p, 'haul'), act(p, 'haul'), act(p, 'stow')
+    expect(p.coins).toBe(0)
+  })
+  test('bring in less than the least of the errands taken would', () => {
+    const errands = EVERY.map((offers) => offers.reduce((sum, o) => sum + o.pay, 0))
+    expect(CRATES_MOST * PAY_CRATE).toBeLessThan(errands.reduce((a, b) => a + b, 0) / errands.length)
+  })
+  test('is put down for anything else done with one’s hands, and is seen meanwhile', () => {
+    const w = new World({} as never, VILLAGE, undefined, () => 0.5, () => NOW, undefined, { isBuildable: false, hasZombies: false })
+    const p = w.join('a', 'a')
+    p.isLoaded = true
+    expect(w.infoOf(p).holds).toBe('crate')
+    w.hear('a', { t: 'me', x: p.x, y: p.y, z: p.z, facing: 0, isMoving: true, isRunning: true })
+    expect([p.isLoaded, p.isRunning]).toEqual([true, false])
+    w.hear('a', { t: 'hand', slot: 1 })
+    expect(p.isLoaded).toBe(false)
+  })
+  test('stand wherever there is a board but the gun shop’s, and where they go, away from them', () => {
+    for (const id of BOARD_IDS.filter((b) => b !== 'reeds')) {
+      const { fixtures } = planOf(id)
+      const [from, to] = (['haul', 'stow'] as const).map((does) => fixtures.find((f) => f.does === does)!)
+      expect(Math.hypot(from.x - to.x, from.z - to.z), id).toBeGreaterThan(8)
+    }
+  })
+})
+
+describe('on the land', async () => {
+  const land = survivorsLand(parkPlanes(await wholeLand()))
+  const grid = new Grid(land.chunk, solidsOf(land))
+  const { outsNear } = new Indoors(land, { grid: () => grid } as never)
+  const reached = (at: { x: number; z: number }) => {
+    const steps = reachableNear(grid, land.roads, outsNear, at)
+    for (;;) {
+      const { done, value } = steps.next()
+      if (done) return value
+    }
+  }
+  test.each(Object.keys(SPOTS) as SpotId[])('%s can be come to, near enough to be there', (id) => {
+    const spot = spotOf(id)
+    const goal = reached(spot)
+    expect(Math.hypot(goal.x - spot.x, goal.z - spot.z)).toBeLessThan(24)
+    expect(afterWay({ errand: { is: 'scout', spot: id, n: 1, done: 0 } } as unknown as Player, goal)).not.toBeNull()
+  }, 60_000)
+  test.each(BOARD_IDS)('the board of %s stands in a room that is safe, behind a door there is a way to', (id) => {
+    const plan = planOf(id)
+    expect(plan.isSafe && plan.fixtures.some((f) => f.does === 'errand')).toBe(true)
+    const goal = reached(boardAt(id))
+    expect(Math.hypot(goal.x - boardAt(id).x, goal.z - boardAt(id).z)).toBeLessThan(8)
+  }, 60_000)
+})
