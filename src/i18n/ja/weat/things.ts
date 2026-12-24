@@ -35,10 +35,12 @@ export default {
     add: '強化',
     reset: '再抽選',
   },
+  hours: { allDay: '24 時間営業', closed: '営業終了', suspended: '休業中', opensAt: '{time} 開店', opensOn: '{day} {time} 開店', tomorrow: '明日', day: { sun: '日', mon: '月', tue: '火', wed: '水', thu: '木', fri: '金', sat: '土' } },
   shop: {
     restock: '<v>{n} 分</v>後に入荷',
     shelves: '棚',
     left: '残り <v>{n}</v>',
+    empty: '商品はありません',
     soldOut: '売り切れ',
     amount: '数量',
     fewer: '減らす',

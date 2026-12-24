@@ -82,7 +82,7 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
   const [end, setEnd] = useState<HTMLElement | null>(null)
   const [own, setOwn] = useState(0)
   const value = useMemo(() => ({ slots: { back, start, middle, end }, ownBack: (by: number) => setOwn((n) => n + by) }), [back, start, middle, end])
-  const { name, parent, game = false, isBackInMenu = false } = SCREENS[path]
+  const { name, parent, game = false, isBackInMenu = false, isBare = false } = SCREENS[path]
   const c = game ? COLUMN : { header: '', slot: '', name: '', middle: '' }
   // The home screen and the rooms' menus: their search and their settings, at the end.
   const isMenu = !game && path !== '/settings/' && path !== '/admin/' && (path.split('/').filter(Boolean).length <= 1 || !!SCREENS[path]?.isMenu)
@@ -104,7 +104,7 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
     <Bar.Provider value={value}>
       {children}
       {/* Over the screens as a menu changes (global.css), as it is over them the rest of the time. */}
-      <header
+      {!isBare && <header
         data-game={game || undefined}
         className={`pointer-events-none fixed inset-x-0 top-0 z-30 flex h-(--bar) items-end gap-3 pr-[max(4vw,20px,env(safe-area-inset-right))] pl-[max(4vw,20px,env(safe-area-inset-left))] ${c.header}`}
         style={{ viewTransitionName: 'bar' }}
@@ -134,7 +134,7 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
             </GlassButton>
           </div>
         )}
-      </header>
+      </header>}
       {isSearching && (
         <Suspense fallback={null}>
           <Search onClose={() => setSearching(false)} />

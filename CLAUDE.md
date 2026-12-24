@@ -36,6 +36,7 @@ Every screen that is not one players use (the dev panel, editors, managers, tool
 - Icons are lucide (`lucide-react`), as in shadcn's docs.
 - The screen's root has the class `shadcn` (with `dark` for a dark one): shadcn's radii and border colours hold only inside it, so the glass controls keep theirs (`global.css`).
 - Never mix the two kits on one screen.
+- What admins manage is a page of the dashboard, in `AdminShell` (`src/components/AdminShell.tsx`; Weat's is `WeatAdmin.tsx`): its name, icon and group are listed there, what is done on it goes in its head (`PageActions`). It shows values as they are, not a field for each; one is changed in a popover beside it, with the control that suits it, and what it comes to in the game is shown with it.
 
 ## Games: GameBase
 

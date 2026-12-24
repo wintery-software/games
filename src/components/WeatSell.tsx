@@ -32,8 +32,8 @@ export function SellView({ shop, cash, pack, now, isAsked, onSell, pictureOf }: 
   const coins = offerFor(shop, s, n, now)
   const isShort = coins > cash
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row landscape-phone:flex-row">
-      <div role="group" aria-label={t('weat.pack.title')} className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-3 landscape-phone:grid-cols-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 @xl:flex-row landscape-phone:flex-row">
+      <div role="group" aria-label={t('weat.pack.title')} className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain @xl:grid-cols-3 landscape-phone:grid-cols-3">
         {here.map(({ s: k, at: i }) => (
           <GlassButton key={i} size="lg" aria-pressed={i === at} className={cn('!h-auto min-w-0 flex-col justify-start gap-1 !px-2 py-2.5', placeLook(i === at))} onMouseDown={keepNoFocus} onClick={() => (setPicked(i), setMany(k.n))}>
             <Picture src={pictureOf(k.kind)} className="size-10" />
@@ -45,15 +45,15 @@ export function SellView({ shop, cash, pack, now, isAsked, onSell, pictureOf }: 
           </GlassButton>
         ))}
       </div>
-      <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-76 landscape-phone:gap-2">
+      <div className="flex shrink-0 flex-col gap-3 @xl:w-72 landscape-phone:w-76 landscape-phone:gap-2">
         <div className="flex items-baseline gap-3">
           <span className={cn(NAME, 'mr-auto')}>
             <GearName stack={s} />
           </span>
           <span className={NOTE}>{t.rich('weat.shop.coins', { n: cash })}</span>
         </div>
-        <div className="min-h-0 sm:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
-          <Facts stack={s} className="sm:grid-cols-2 landscape-phone:grid-cols-3" />
+        <div className="min-h-0 @xl:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
+          <Facts stack={s} className="@xl:grid-cols-2 landscape-phone:grid-cols-3" />
         </div>
         <div className="flex items-center gap-2">
           <GlassButton size="lg" aria-label={t('weat.shop.fewer')} className="w-12 !px-0" disabled={n <= least} onClick={() => setMany(n - 1)}>
