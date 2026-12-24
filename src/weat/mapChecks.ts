@@ -6,6 +6,8 @@ export type Ring = readonly (readonly [x: number, z: number])[]
 export const CHECK_KINDS = ['new', 'joined', 'moved', 'height', 'kind', 'gone'] as const
 /** One that is missing, a part that is, one that lies elsewhere, one of another height, one of another kind, and one that stands no longer. */
 export type CheckKind = (typeof CHECK_KINDS)[number]
+/** As the admin screens call them. */
+export const CHECK_NAMES: Record<CheckKind, string> = { new: '缺失建筑', joined: '缺失的扩建部分', moved: '位置偏移', height: '高度有误', kind: '类型有误', gone: '已拆除' }
 
 /** `id`: its kind, and which it is. In metres, as all of the world. */
 export type MapCheck = {
@@ -35,7 +37,7 @@ export const kindOf = ({ id }: Pick<MapCheck, 'id'>) => id.slice(0, id.indexOf('
 export const wantsHeight = (c: MapCheck) => kindOf(c) === 'height' && c.high === undefined
 
 export const [LEAST_HIGH, MOST_HIGH] = [2, 200]
-const MOST = 5000
+const MOST = 20_000
 const NAME = new RegExp(`^(${CHECK_KINDS.join('|')})/(\\d{1,14}|-?\\d{1,6},-?\\d{1,6})$`)
 /** What was sent, if it is that. */
 export function verdictsOf(v: unknown): Verdicts | null {

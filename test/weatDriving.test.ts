@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 
 import { CAR_HEALTH, paneOf, unharmed } from '@/weat/carHarm'
 import { inCar, ofCar, outOfCar, sizeOf } from '@/weat/cars'
-import { burnt, crashCost, drive, DRIVE_V, FILL_S, isAtPumps, powerOf, type Driven, type Wheel } from '@/weat/driving'
+import { burnt, crashCost, drive, DRIVE, filled, isAtPumps, powerOf, type Driven, type Wheel } from '@/weat/driving'
 import { World } from '@/weat/game'
 import { HEIGHT } from '@/weat/grid'
 import LANES from '@/weat/lanes.json'
@@ -195,8 +195,8 @@ describe('how it drives', () => {
     board(w, c)
     let most = 0
     const { own } = ride(w, c, 9, GAS, (d) => (most = Math.max(most, d.v)))
-    expect(most).toBeGreaterThan(DRIVE_V * 0.75)
-    expect(most).toBeLessThanOrEqual(DRIVE_V + 0.01)
+    expect(most).toBeGreaterThan(DRIVE.v * 0.75)
+    expect(most).toBeLessThanOrEqual(DRIVE.v + 0.01)
     // (The world never had to put it back.)
     expect(own.some((m) => m.t === 'carBack')).toBe(false)
     ride(w, c, 2, { ...REST, isBraking: true })
@@ -254,7 +254,7 @@ describe('how it drives', () => {
     ride(w, c, 6, GAS)
     expect(c.harm.health).toBeLessThan(CAR_HEALTH - 40)
     expect(o.harm.health).toBeLessThan(CAR_HEALTH - 40)
-    expect(crashCost(DRIVE_V)).toBeLessThan(CAR_HEALTH * 0.4)
+    expect(crashCost(DRIVE.v)).toBeLessThan(CAR_HEALTH * 0.4)
   })
 })
 
@@ -276,9 +276,9 @@ describe('its fuel', () => {
     stand(w, p, c)
     c.fuel = 0.1
     expect(isAtPumps(c)).toBe(true)
-    run(w, FILL_S / 2)
+    run(w, (1 / filled(1)) / 2)
     expect(c.fuel).toBeGreaterThan(0.5)
-    run(w, FILL_S)
+    run(w, (1 / filled(1)))
     expect(c.fuel).toBeGreaterThan(0.99)
   })
 })

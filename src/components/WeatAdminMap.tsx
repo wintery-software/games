@@ -14,7 +14,7 @@ import { CheckMap, type Layer } from '@/components/WeatAdminMapView'
 import { Tells } from '@/components/WeatAdminParts'
 import { type Kept, Section, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
 import { toLatLon } from '@/weat/geo'
-import { type CheckKind, type CheckState, kindOf, LEAST_HIGH, type MapCheck, MOST_HIGH, stateOf, type Verdict, type Verdicts, wantsHeight } from '@/weat/mapChecks'
+import { CHECK_NAMES, type CheckState, kindOf, LEAST_HIGH, type MapCheck, MOST_HIGH, stateOf, type Verdict, type Verdicts, wantsHeight } from '@/weat/mapChecks'
 import BY_PART from '@/weat/mapChecks.json'
 
 // The buildings of Weat's map on its admin page (WeatAdmin.tsx): those the land has otherwise than OpenStreetMap, and those
@@ -23,7 +23,6 @@ import BY_PART from '@/weat/mapChecks.json'
 
 const CHECKS = Object.values(BY_PART).flat() as unknown as readonly MapCheck[]
 
-const KIND_NAMES: Record<CheckKind, string> = { new: '缺失建筑', joined: '缺失的扩建部分', moved: '位置偏移', height: '高度有误', kind: '类型有误', gone: '已拆除' }
 const STATE_NAMES: Record<CheckState, string> = { open: '待判定', coming: '待加入地图', going: '待从地图撤销', in: '已在地图中', out: '不采纳' }
 const STATE_DOTS: Record<CheckState, string> = { open: 'bg-warning', coming: 'bg-chosen', going: 'bg-chosen', in: 'bg-good', out: 'bg-muted-foreground' }
 /** What is looked through at once. */
@@ -143,7 +142,7 @@ function MapPage({ kept, onStale, at }: { kept: Kept<Verdicts>; onStale: () => v
         {picked && (
           <Card className="self-start">
             <CardHeader>
-              <CardTitle className="self-center">{KIND_NAMES[kindOf(picked)]}</CardTitle>
+              <CardTitle className="self-center">{CHECK_NAMES[kindOf(picked)]}</CardTitle>
               <CardAction className="flex items-center gap-1">
                 <Button variant="ghost" size="icon-sm" aria-label="上一处" disabled={checks.length < 2} onClick={() => step(-1)}>
                   <ChevronLeft />

@@ -1,10 +1,13 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { Minus, Plus, Search } from 'lucide-react'
 import * as z from 'zod'
 
+import { sendAdmin, unlessAsked } from '@/components/AuditReason'
+import { PageTurner, usePages } from '@/components/Pages'
 import { DraftActions, useDraft, useLive, WithDraft, type AdminShop } from '@/components/WeatAdminDraft'
 import { Changed, Money, Part, Tells, useNow, ValueButton } from '@/components/WeatAdminParts'
+import { useGearPicture } from '@/components/useGearPicture'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -17,27 +20,20 @@ import { EVERYWHERE, sellsOf } from '@/weat/economy'
 import { GEAR_KINDS, type GearKind } from '@/weat/gear'
 import { FOLLOWED } from '@/weat/market'
 import { gearName, kindName, placeName } from '@/weat/say'
-import { boxOf, leftAt, priceAt, type Shelf, SHELVES, shelfOf, type Shop, SHOPS, STOCK_MOST, usualPriceAt } from '@/weat/shops'
+import { askedFor, boxOf, leftAt, priceAt, type Shelf, SHELVES, shelfOf, type Shop, SHOPS, STOCK_MOST, usualPriceAt, worthOf } from '@/weat/shops'
 import { dateAt } from '@/weat/sun'
 
 // The things there are to buy, on Weat's admin page (WeatAdmin.tsx): in one shop, what it sells, for how much, and how much of
 // it there is; and what each costs everywhere. A list to look through, each number in it changed beside it.
 
-/** Their pictures, as the game takes them (weat/pictures.ts): once the page has been drawn. */
-export function useGearPictures() {
-  const [pictures, setPictures] = useState<Record<GearKind, string> | null>(null)
-  useEffect(() => {
-    let isGone = false
-    void import('@/weat/pictures').then((m) => isGone || setPictures(m.gearPictures()))
-    return () => void (isGone = true)
-  }, [])
-  return pictures
-}
-
 const goodName = (kind: GearKind) => gearName(kind) + (boxOf(kind) > 1 ? ` ×${boxOf(kind)}` : '')
-export const Good = ({ kind, picture, note }: { kind: GearKind; picture?: string; note?: ReactNode }) => (
+export function GearPicture({ kind, className }: { kind: GearKind; className?: string }) {
+  const picture = useGearPicture(kind)
+  return picture && <img src={picture} alt="" draggable={false} className={className} />
+}
+export const Good = ({ kind, note }: { kind: GearKind; note?: ReactNode }) => (
   <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted sm:size-9">{picture && <img src={picture} alt="" draggable={false} className="size-7 sm:size-8" />}</span>
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted sm:size-9"><GearPicture kind={kind} className="size-7 sm:size-8" /></span>
     <span className="flex min-w-0 flex-col whitespace-normal">
       <span className="leading-5 break-words max-sm:wrap-anywhere">{goodName(kind)}</span>
       {note}
@@ -45,9 +41,10 @@ export const Good = ({ kind, picture, note }: { kind: GearKind; picture?: string
   </div>
 )
 
+const GOODS_PAGE = 20
 type Show = 'sold' | 'unsold' | 'all'
 /** Which of the things are listed: by a name, a shelf, and whether they are sold. */
-function useGoods(isSold: (kind: GearKind) => boolean, first: Show) {
+function useGoods(list: string, isSold: (kind: GearKind) => boolean, first: Show) {
   const [words, setWords] = useState('')
   const [shelf, setShelf] = useState<Shelf | 'all'>('all')
   const [show, setShow] = useState<Show>(first)
@@ -95,7 +92,7 @@ function useGoods(isSold: (kind: GearKind) => boolean, first: Show) {
       </Select>
     </div>
   )
-  return { goods, filters }
+  return { ...usePages(list, goods, GOODS_PAGE, [typed, shelf, show].join('/')), filters }
 }
 const NONE = <p className="py-6 text-center text-sm text-muted-foreground">无符合条件的商品</p>
 
@@ -123,20 +120,20 @@ function PriceSteps({ place, kind }: { place: string; kind: GearKind }) {
 /** What one shop sells. */
 export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
   const { at, was, set, isChanged } = useDraft()
-  const pictures = useGearPictures()
   const now = useNow()
   // (One taken off the list stays in sight until that is kept.)
   const isSold = (k: GearKind) => at(shop.id, sellsOf(k)) === 1 || was(shop.id, sellsOf(k)) === 1
-  const { goods, filters } = useGoods(isSold, 'sold')
+  const goods = useGoods('stock', isSold, 'sold')
   const sold = live.books[dateAt(now)]?.sold ?? {}
   return (
     <Part name="商品">
-      {filters}
-      {goods.length ? (
+      {goods.filters}
+      {goods.total ? (
         <Table className="max-sm:[&_:is(td,th)]:px-1">
           <TableHeader>
             <TableRow>
               <TableHead className="pl-0!">名称</TableHead>
+              <TableHead className="text-right">基准价</TableHead>
               <TableHead className="text-right">售价</TableHead>
               <TableHead className="text-right">库存</TableHead>
               <TableHead className="text-right max-md:hidden">今日售出</TableHead>
@@ -144,23 +141,24 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {goods.map((k) => {
+            {goods.rows.map((k) => {
               const isOn = at(shop.id, sellsOf(k)) === 1
               const own = at(shop.id, k)
               const usual = usualPriceAt(shop, k)
               return (
                 <TableRow key={k}>
                   <TableCell className="w-full pl-0!">
-                    <Good kind={k} picture={pictures?.[k]} note={<span className="text-xs text-muted-foreground max-sm:hidden">{kindName(shelfOf(k))}</span>} />
+                    <Good kind={k} note={<span className="text-xs text-muted-foreground max-sm:hidden">{kindName(shelfOf(k))}</span>} />
                   </TableCell>
                   <TableCell className="text-right">
-                    <ValueButton place={shop.id} item={k} name={gearName(k)} steps={<PriceSteps place={shop.id} kind={k} />} shown={usual ? <Money n={usual} className="font-normal text-muted-foreground" /> : undefined} tells={isOn && <Tells name="游戏内售价">{<Money n={priceAt(shop, k)} />}</Tells>}>
+                    <ValueButton place={shop.id} item={k} name={gearName(k)} steps={<PriceSteps place={shop.id} kind={k} />} shown={usual ? <Money n={usual} className="font-normal text-muted-foreground" /> : undefined} tells={isOn && <Tells name="售价">{<Money n={priceAt(shop, k)} />}</Tells>}>
                       <label className="flex items-center justify-between gap-3">
-                        使用通用售价
+                        使用通用基准价
                         <Switch checked={own === null} disabled={!usual && own === null} onCheckedChange={(isUsual) => set(shop.id, k, isUsual ? null : (was(shop.id, k) ?? Math.max(0.01, +usual.toFixed(2))))} />
                       </label>
                     </ValueButton>
                   </TableCell>
+                  <TableCell className="text-right">{isOn && <Money n={priceAt(shop, k)} className="align-middle" />}</TableCell>
                   <TableCell className="text-right">{was(shop.id, sellsOf(k)) === 1 ? <StockButton shop={shop.id} kind={k} n={leftAt(live.stock, k)} /> : <span className="px-3 text-muted-foreground">0</span>}</TableCell>
                   <TableCell className="text-right tabular-nums max-md:hidden">{sold[k] ?? 0}</TableCell>
                   <TableCell className="pr-0! text-right">
@@ -177,6 +175,7 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
       ) : (
         NONE
       )}
+      <PageTurner of={goods} />
     </Part>
   )
 }
@@ -185,7 +184,7 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
 function StockButton({ shop, kind, n }: { shop: string; kind: GearKind; n: number }) {
   const [isOpen, setIsOpen] = useState(false)
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover open={isOpen} onOpenChange={unlessAsked(setIsOpen)}>
       <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums max-sm:px-2 sm:min-w-14" aria-label={`${gearName(kind)}库存：修改`} />}>{n || <span className="text-destructive">售罄</span>}</PopoverTrigger>
       <PopoverContent align="end" className="shadcn w-64">
         <PopoverTitle>{gearName(kind)}库存</PopoverTitle>
@@ -203,7 +202,8 @@ function StockForm({ shop, kind, n, onDone }: { shop: string; kind: GearKind; n:
     validators: { onChange: STOCK_SCHEMA },
     onSubmit: async ({ value }) => {
       setHasFailed(false)
-      const res = await fetch(`/api/weat/shops/${shop}/stock`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, n: +value.n }) }).catch(() => null)
+      const res = await sendAdmin(`/api/weat/shops/${shop}/stock`, { kind, n: +value.n })
+      if (res === undefined) return
       if (!res?.ok) return setHasFailed(true)
       await reload()
       onDone()
@@ -261,33 +261,35 @@ function StockForm({ shop, kind, n, onDone }: { shop: string; kind: GearKind; n:
 export const WeatAdminGoods = () => <WithDraft>{() => <AllGoods />}</WithDraft>
 function AllGoods() {
   const { at, isHeld } = useDraft()
-  const pictures = useGearPictures()
   const sellers = useMemo(() => Object.fromEntries(GEAR_KINDS.map((k) => [k, SHOPS.filter((s) => at(s.id, sellsOf(k)) === 1)])) as unknown as Record<GearKind, Shop[]>, [at])
-  const { goods, filters } = useGoods((k) => sellers[k].length > 0, 'all')
+  const goods = useGoods('goods', (k) => sellers[k].length > 0, 'all')
   return (
     <>
       <DraftActions />
-      <Part name="商品通用价格">
-        {filters}
-        {goods.length ? (
+      <Part name="商品通用基准价">
+        {goods.filters}
+        {goods.total ? (
           <Table className="max-sm:[&_:is(td,th)]:px-1">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-0!">名称</TableHead>
                 <TableHead className="max-md:hidden">类别</TableHead>
                 <TableHead className="max-sm:hidden">在售商家</TableHead>
-                <TableHead className="pr-0! text-right">价格</TableHead>
+                <TableHead className="text-right">基准价</TableHead>
+                <TableHead className="pr-0! text-right">售价</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {goods.map((k) => (
+              {goods.rows.map((k) => (
                 <TableRow key={k}>
                   <TableCell className="w-full pl-0!">
-                    <Good kind={k} picture={pictures?.[k]} note={FOLLOWED[k] && !isHeld(EVERYWHERE, k) && <Badge variant="secondary">跟随实际物价</Badge>} />
+                    <Good kind={k} note={FOLLOWED[k] && !isHeld(EVERYWHERE, k) && <Badge variant="secondary">跟随实际物价</Badge>} />
                   </TableCell>
                   <TableCell className="text-muted-foreground max-md:hidden">{kindName(shelfOf(k))}</TableCell>
-                  <TableCell className="max-sm:hidden">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</TableCell>
-                  <TableCell className="pr-0! text-right">
+                  <TableCell className="max-sm:hidden">
+                    <div className="max-lg:w-56 max-lg:whitespace-normal">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</div>
+                  </TableCell>
+                  <TableCell className="text-right">
                     <ValueButton
                       place={EVERYWHERE}
                       item={k}
@@ -300,6 +302,7 @@ function AllGoods() {
                       ))}
                     />
                   </TableCell>
+                  <TableCell className="pr-0! text-right">{worthOf(k) > 0 && <Money n={askedFor(worthOf(k) * boxOf(k))} className="align-middle" />}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -307,6 +310,7 @@ function AllGoods() {
         ) : (
           NONE
         )}
+        <PageTurner of={goods} />
       </Part>
     </>
   )

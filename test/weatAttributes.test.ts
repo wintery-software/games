@@ -1,9 +1,9 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { ATTRIBUTE_KINDS, type AttributeKind, freePoints, LEVEL_MAX, levelOf, POINTS_MAX, resetCost, XP_MAX, xpAt } from '@/weat/attributes'
+import { ATTRIBUTE_KINDS, type AttributeKind, freePoints, LEVEL_MAX, levelOf, POINTS_MAX, resetCost, xpMost, xpAt } from '@/weat/attributes'
 import { HEALTH_MAX } from '@/weat/day'
 import { type Kept, type Player, World } from '@/weat/game'
-import { GEAR, newStack, TIRED_K } from '@/weat/gear'
+import { GEAR, newStack, SWING } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import { Sandbox } from '@/weat/sandbox'
 import { healthMost, loadMost, melee, might, pace, reloading, rest, straying, swinging } from '@/weat/stats'
@@ -33,10 +33,10 @@ describe('levels', () => {
       expect(levelOf(xpAt(l)).level).toBe(l)
       expect(levelOf(xpAt(l) - 1).level).toBe(l - 1)
     }
-    expect(levelOf(XP_MAX)).toEqual({ level: LEVEL_MAX, into: 0, need: 0 })
+    expect(levelOf(xpMost())).toEqual({ level: LEVEL_MAX, into: 0, need: 0 })
   })
   test('there are points for two of all the attributes', () => {
-    expect(freePoints(XP_MAX, {})).toBe(2 * POINTS_MAX)
+    expect(freePoints(xpMost(), {})).toBe(2 * POINTS_MAX)
     expect(ATTRIBUTE_KINDS).toHaveLength(5)
   })
 })
@@ -59,7 +59,7 @@ describe('what points do', () => {
   test('what a dish gives adds to what the points do', () => {
     const one = { pack: [], worn: {}, effects: { strong: 9, hearty: 9 }, powers: { strong: 0.15, hearty: 6 }, points: { strength: 10 } }
     expect(melee(one, false)).toEqual({ value: expect.closeTo(1.35), parts: [['weat.attribute.strength', 0.2], ['weat.effect.strong', 0.15]] })
-    expect(melee(one, true).value).toBeCloseTo(1.35 * TIRED_K)
+    expect(melee(one, true).value).toBeCloseTo(1.35 * SWING.tiredForce)
     expect(loadMost(one).value).toBe(10 + 10 + 6)
     // A gun shoots no harder for a strong arm.
     expect(might(one).value).toBeCloseTo(1.15)
@@ -92,7 +92,7 @@ describe('in the world', () => {
     const p = put(w)
     improve(w, 'strength', 3)
     expect(p.points).toEqual({ strength: 1 })
-    p.xp = XP_MAX
+    p.xp = xpMost()
     improve(w, 'strength', 15)
     improve(w, 'toString' as AttributeKind)
     expect(p.points).toEqual({ strength: POINTS_MAX })

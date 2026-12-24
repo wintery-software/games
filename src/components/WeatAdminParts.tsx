@@ -5,6 +5,7 @@ import { RotateCcw, TriangleAlert } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import * as z from 'zod'
 
+import { useIsPageOpen } from '@/components/AdminShell'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,24 +15,27 @@ import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/
 import { Item, ItemActions, ItemContent, ItemTitle } from '@/components/ui/item'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
+import { type TimeOffer, useTimeRange } from '@/components/TimeRangePicker'
 import { type AdminShop, useDraft } from '@/components/WeatAdminDraft'
+import { datesIn } from '@/shared/timeRange'
 import { COIN_ICON } from '@/weat/coinIcon'
 import { type EconomyItem, hourOf } from '@/weat/economy'
 import { economyTextOf, economyValueFrom, fieldOf } from '@/weat/economyFields'
 import { hoursFrom, isOpenAt, isSuspended, piecesOf } from '@/weat/hours'
 import type { Level } from '@/weat/performance'
-import { type Day, noTrade } from '@/weat/shopBooks'
+import { BOOKS_KEPT_DAYS, type Day, noTrade } from '@/weat/shopBooks'
 import { dateAt, minutesAt } from '@/weat/sun'
 
 // What the pages of Weat's admin screen (WeatAdmin.tsx) are made of: figures, charts of days, a shop's day, and a
 // number told as a value and changed in a popover.
 
 export const Coin = () => <img src={COIN_ICON} alt="" draggable={false} className="pointer-events-none size-4 shrink-0 [image-rendering:pixelated]" />
+export const told = (n: number) => (+n.toFixed(2)).toLocaleString('zh-CN')
 /** So many coins, or whatever a number of the economy is told in. */
 export const Money = ({ n, className }: { n: number; className?: string }) => (
   <span className={cn('inline-flex items-center gap-1 whitespace-nowrap tabular-nums', className)} aria-label={`${n} 金币`}>
     <Coin />
-    {(+n.toFixed(2)).toLocaleString('zh-CN')}
+    {told(n)}
   </span>
 )
 export function Value({ item, value }: { item: EconomyItem; value: number }) {
@@ -45,13 +49,16 @@ export function Value({ item, value }: { item: EconomyItem; value: number }) {
   )
 }
 
-/** The time, as it goes on. */
+/** The time, as it goes on while its page is shown. */
 export function useNow(everyMs = 10_000) {
   const [now, setNow] = useState(Date.now)
+  const isOpen = useIsPageOpen()
   useEffect(() => {
+    if (!isOpen) return
+    setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), everyMs)
     return () => clearInterval(timer)
-  }, [everyMs])
+  }, [everyMs, isOpen])
   return now
 }
 
@@ -92,24 +99,24 @@ export const Part = ({ name, action, className, children }: { name: ReactNode; a
 
 // ── What was traded ──
 
-const SHOWN_DAYS = 14
+/** The books of the shops are kept by the day. */
+export const TRADE_TIME: TimeOffer = { first: '30d', finest: '1d', keptDays: BOOKS_KEPT_DAYS }
+/** The days shown of a page that goes by days, today by the clocks there the last there may be. */
+export function useDates(offer: TimeOffer, now: number): readonly string[] {
+  const range = useTimeRange(offer)!
+  const text = datesIn(range, now, dateAt, offer.keptDays).join()
+  return useMemo(() => (text ? text.split(',') : []), [text])
+}
 const TRADE_CONFIG = { earned: { label: '营业额', color: 'var(--chosen)' }, paid: { label: '收购支出', color: 'var(--muted-foreground)' } } satisfies ChartConfig
-export const tradeOn = (shops: readonly AdminShop[], date: string): Day =>
-  shops.reduce((sum, { books }) => {
-    const day = books[date]
-    return day ? { ...sum, earned: sum.earned + day.earned, paid: sum.paid + day.paid } : sum
-  }, noTrade())
-const dayBefore = (date: string, days: number) => new Date(Date.parse(`${date}T00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
+export const tradeOn = (shops: readonly AdminShop[], dates: readonly string[]): Day =>
+  shops.flatMap(({ books }) => dates.map((date) => books[date])).reduce((sum: Day, day) => (day ? { ...sum, earned: sum.earned + day.earned, paid: sum.paid + day.paid } : sum), noTrade())
 export const dayText = (date: string) => `${+date.slice(5, 7)} 月 ${+date.slice(8)} 日`
 
-/** The days a chart of days shows, today the last. */
-export const daysShown = (today: string) => Array.from({ length: SHOWN_DAYS }, (_, i) => dayBefore(today, SHOWN_DAYS - 1 - i))
 export const dayTick = (date: string) => `${+date.slice(5, 7)}/${+date.slice(8)}`
 
 /** What shops took in and paid out, day by day. */
-export function TradeChart({ shops, now }: { shops: readonly AdminShop[]; now: number }) {
-  const today = dateAt(now)
-  const days = useMemo(() => daysShown(today).map((date) => ({ date, ...tradeOn(shops, date) })), [shops, today])
+export function TradeChart({ shops, dates }: { shops: readonly AdminShop[]; dates: readonly string[] }) {
+  const days = useMemo(() => dates.map((date) => ({ date, ...tradeOn(shops, [date]) })), [shops, dates])
   if (!days.some((d) => d.earned || d.paid)) return <p className="flex h-24 items-center justify-center text-sm text-muted-foreground">暂无交易</p>
   return (
     <ChartContainer config={TRADE_CONFIG} className="aspect-auto h-52 w-full">

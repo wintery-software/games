@@ -2,7 +2,7 @@
 
 import { beforeEach, expect, it } from 'vitest'
 
-import { d1, migrated } from './d1'
+import { auditOf, d1, migrated, WHY } from './d1'
 
 import type { User } from '../worker/auth'
 import { handleWeatChecks } from '../worker/weatChecks'
@@ -43,11 +43,12 @@ type Env = Parameters<typeof handleWeatChecks>[1]
 const winter: User = { id: 'u1', username: 'winter', name: '甲', chips: 0, totalChips: 0, claims: 0 }
 const player: User = { id: 'u2', username: 'player', name: '乙', chips: 0, totalChips: 0, claims: 0 }
 let env: Env
+let db: ReturnType<typeof migrated>
 beforeEach(() => {
-  env = { DB: d1(migrated()), DEV_ORIGINS: 'http://localhost:4321' } as unknown as Env
+  env = { DB: d1((db = migrated())), DEV_ORIGINS: 'http://localhost:4321' } as unknown as Env
 })
 const call = async (user: User, method: string, body?: unknown) => {
-  const r = (await handleWeatChecks(new Request('http://x/api/weat/checks', { method, body: body === undefined ? undefined : JSON.stringify(body) }), env, user))!
+  const r = (await handleWeatChecks(new Request('http://x/api/weat/checks', { method, headers: WHY, body: body === undefined ? undefined : JSON.stringify(body) }), env, user))!
   return { status: r.status, json: (await r.json().catch(() => null)) as unknown }
 }
 it('keeps what an admin decides, and tells of it in the log', async () => {
@@ -55,8 +56,7 @@ it('keeps what an admin decides, and tells of it in the log', async () => {
   expect(await call(winter, 'PUT', { checks: { 'new/1,2': true, 'gone/7': false }, version: 0 })).toEqual({ status: 200, json: { version: 1 } })
   expect((await call(winter, 'PUT', { checks: { 'gone/7': false }, version: 1 })).status).toBe(200)
   expect((await call(winter, 'GET')).json).toEqual({ checks: { 'gone/7': false }, version: 2, canEdit: true })
-  const { results } = await env.DB.prepare(`SELECT detail FROM admin_log WHERE task = 'checks' ORDER BY id`).all<{ detail: string }>()
-  expect(results.map((r) => r.detail)).toEqual(['采纳 1 处，不采纳 1 处', '撤回判定 1 处'])
+  expect(auditOf(db)).toEqual([['u1', 'building', 'gone/7', 'value', null, 0], ['u1', 'building', 'new/1,2', 'value', null, 1], ['u1', 'building', 'new/1,2', 'value', 1, null]])
 })
 it('takes nothing from a player, and none from an older edit', async () => {
   expect((await call(player, 'PUT', { checks: {}, version: 0 })).status).toBe(403)
