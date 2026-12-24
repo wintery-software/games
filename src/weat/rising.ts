@@ -27,6 +27,54 @@ const CLIMB = 1.01
 const LEVEL = 0.51
 
 type Roads = readonly (readonly [number, number])[]
+type Road = Roads[number]
+
+/** The roads are kept by blocks of so many metres a side, for the nearest to be found among a few of them, not among all the land has. */
+const ROADS_BLOCK = 64
+type RoadsByBlock = { blocks: Map<number, { road: Road; n: number }[]>; from: [number, number]; to: [number, number] }
+const byBlock = new WeakMap<Roads, RoadsByBlock>()
+const blockOf = (v: number) => Math.floor(v / ROADS_BLOCK)
+const blockKey = (i: number, k: number) => i * 65536 + k
+/** How far it is to the middle of a road's cell. */
+const farOfRoad = (x: number, z: number, [rx, rz]: Road) => Math.hypot(rx + 0.5 - x, rz + 0.5 - z)
+
+/** The roads by block, sorted once for each list of them. */
+function blocksOf(roads: Roads): RoadsByBlock {
+  const known = byBlock.get(roads)
+  if (known) return known
+  const all: RoadsByBlock = { blocks: new Map(), from: [Infinity, Infinity], to: [-Infinity, -Infinity] }
+  roads.forEach((road, n) => {
+    const [i, k] = [blockOf(road[0] + 0.5), blockOf(road[1] + 0.5)]
+    const key = blockKey(i, k)
+    const block = all.blocks.get(key)
+    if (block) block.push({ road, n })
+    else all.blocks.set(key, [{ road, n }])
+    all.from = [Math.min(all.from[0], i), Math.min(all.from[1], k)]
+    all.to = [Math.max(all.to[0], i), Math.max(all.to[1], k)]
+  })
+  byBlock.set(roads, all)
+  return all
+}
+
+/** The road nearest to (x, z), the first of those as near; none: there are none. Looked for in the blocks round it, the nearest first. */
+export function nearestRoad(roads: Roads, x: number, z: number): Road | undefined {
+  const { blocks, from, to } = blocksOf(roads)
+  const [i, k] = [blockOf(x), blockOf(z)]
+  const reach = Math.max(i - from[0], to[0] - i, k - from[1], to[1] - k)
+  let best: { road: Road; n: number } | undefined
+  let bestFar = Infinity
+  for (let r = 0; r <= reach; r++) {
+    for (let di = -r; di <= r; di++)
+      for (let dk = -r; dk <= r; dk += Math.abs(di) === r ? 1 : 2 * r)
+        for (const one of blocks.get(blockKey(i + di, k + dk)) ?? []) {
+          const far = farOfRoad(x, z, one.road)
+          if (far < bestFar || (far === bestFar && one.n < best!.n)) (best = one), (bestFar = far)
+        }
+    // (Whatever lies beyond these blocks is farther than that.)
+    if (bestFar <= r * ROADS_BLOCK) break
+  }
+  return best?.road
+}
 
 /** The height of the ground at a cell's middle, if one can stand there under the open sky, on the ground itself (not on a roof, a car, a plane or a wall) and dry; else null. */
 export function groundAt(grid: Grid, x: number, z: number): number | null {
@@ -53,9 +101,10 @@ function isWayOut(grid: Grid, roads: Roads, from: Point) {
 }
 /** The same, a cell at a time. `seen`: the cells already found to have no way there; those looked at are added. */
 function* wayOut(grid: Grid, roads: Roads, from: Point, seen: Set<string>, cells: number): Generator<void, boolean> {
-  let to = roads[0]
-  const farOf = (x: number, z: number, [rx, rz] = to) => Math.hypot(rx + 0.5 - x, rz + 0.5 - z)
-  for (const road of roads) if (farOf(from.x, from.z, road) < farOf(from.x, from.z)) to = road
+  // (Not by going through all of them: this is done for each place looked at, many in a tick.)
+  const to = nearestRoad(roads, from.x, from.z)
+  if (!to) return false
+  const farOf = (x: number, z: number) => farOfRoad(x, z, to)
   // (The cells nearest to it first, by whole metres.)
   const open: Point[][] = []
   const come = (p: Point) => {

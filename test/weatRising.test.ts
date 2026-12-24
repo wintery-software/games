@@ -4,7 +4,7 @@ import { World } from '@/weat/game'
 import { chunkOf, Grid, HEIGHT, PART_SIZE } from '@/weat/grid'
 import { LANDMARKS } from '@/weat/landmarks'
 import { parkPlanes } from '@/weat/parkPlanes'
-import { groundAt, riseNear, RISE_R } from '@/weat/rising'
+import { groundAt, nearestRoad, riseNear, RISE_R } from '@/weat/rising'
 import { boundsOfArea } from '@/weat/places'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
@@ -53,6 +53,34 @@ describe('up again near where one fell', () => {
       const p = riseNear(grid, land.roads, mob, land.birthplace, rnd)!
       expect(Math.min(...mob.map((q) => far(p, q)))).toBeGreaterThan(14)
     }
+  }, 60_000)
+
+  test('the road a way is looked for to is the nearest of them all, the first of those as near', () => {
+    const rnd = seeded(11)
+    const roads = Array.from({ length: 2000 }, () => [Math.floor((rnd() - 0.5) * 3000), Math.floor((rnd() - 0.5) * 3000)] as [number, number])
+    // (One where another is already: the one before it is the nearest.)
+    roads.push([roads[5][0], roads[5][1]])
+    const farOf = (x: number, z: number, [rx, rz]: readonly number[]) => Math.hypot(rx + 0.5 - x, rz + 0.5 - z)
+    const nearest = (x: number, z: number) => roads.reduce((a, b) => (farOf(x, z, b) < farOf(x, z, a) ? b : a))
+    const asked = [[roads[5][0] + 0.5, roads[5][1] + 0.5], ...Array.from({ length: 500 }, () => [(rnd() - 0.5) * 6000, (rnd() - 0.5) * 6000])]
+    for (const [x, z] of asked) expect(nearestRoad(roads, x, z), `${x}, ${z}`).toBe(nearest(x, z))
+    expect(nearestRoad([], 0, 0)).toBeUndefined()
+  })
+  test("a fall reads each of the land's roads once at most, however many places are tried", () => {
+    // (Each place tried looks for its way to the nearest: by going through all of them, a tick took seconds.)
+    let reads = 0
+    const roads = new Proxy(land.roads, {
+      get(to, key, by) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++
+        return Reflect.get(to, key, by)
+      },
+    })
+    // (Robots all about: no place is quiet, and as many good ones as there are to be are tried.)
+    const { x, z } = land.birthplace
+    const mob = Array.from({ length: 25 * 25 }, (_, i) => ({ x: x - 240 + (i % 25) * 20, z: z - 240 + Math.floor(i / 25) * 20 }))
+    const rnd = seeded(7)
+    for (let i = 0; i < 2; i++) expect(riseNear(grid, roads, mob, land.birthplace, rnd)).not.toBeNull()
+    expect(reads).toBeLessThan(2 * land.roads.length)
   }, 60_000)
 
   const none = { start: () => ({ asks: [], error: null }), step: () => ({ asks: [], error: null }), end: () => {} } as never
