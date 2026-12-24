@@ -2,7 +2,6 @@ export default {
   player: {
     title: 'Personaje',
     levelNow: 'Nivel <v>{n}</v>',
-    levelMost: 'Nivel máximo',
     xp: 'Experiencia',
     pointsFree: 'Puntos disponibles',
     improve: 'Subir',

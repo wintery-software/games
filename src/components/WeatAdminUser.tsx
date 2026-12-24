@@ -21,7 +21,7 @@ import { GearName } from '@/components/WeatGearName'
 import { textOf } from '@/i18n'
 import type { Paged } from '@/shared/paging'
 import { timeText } from '@/shared/timeRange'
-import { ATTRIBUTE_KINDS, freePoints, levelOf, POINTS_MAX } from '@/weat/attributes'
+import { ATTRIBUTE_KINDS, freePoints, levelOf, POINTS_MAX, xpText } from '@/weat/attributes'
 import type { Where } from '@/weat/changes'
 import { WEAR_PLACES, type WearPlace } from '@/weat/clothes'
 import { EFFECT_KINDS, effectOf } from '@/weat/effectKinds'
@@ -177,7 +177,7 @@ const Laid = ({ kind, of: { reason, until }, onLift }: { kind: (typeof SANCTIONS
 )
 
 function State({ player: p, isOnline, isDown }: { player: Player; isOnline: boolean; isDown: boolean }) {
-  const { level, into, need } = levelOf(p.xp ?? 0)
+  const { level } = levelOf(p.xp ?? 0)
   const self = { ...p, points: p.points ?? {}, worn: p.worn ?? {}, effects: p.effects ?? {} }
   const effects = EFFECT_KINDS.filter((k) => k in self.effects)
   const stamina = p.stamina && `${Math.round(p.stamina.left)} / ${Math.round(p.stamina.most)}`
@@ -186,7 +186,7 @@ function State({ player: p, isOnline, isDown }: { player: Player; isOnline: bool
   return (
     <>
       <Figures>
-        <Figure name="等级" note={need > 0 ? `经验 ${into} / ${need}` : '已满级'}>
+        <Figure name="等级" note={`经验 ${xpText(p.xp ?? 0)}`}>
           {level}
         </Figure>
         <Figure name="金币">

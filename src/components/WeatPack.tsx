@@ -104,7 +104,7 @@ export function WeightSwitch({ className }: { className?: string }) {
   return (
     <label className={cn(NOTE, 'flex shrink-0 items-center gap-2 whitespace-nowrap', className)} onMouseDown={keepNoFocus}>
       {/* (Pressed as the switch is; a label's own press would leave the switch the focus, and Space with it.) */}
-      <span onClick={(e) => (e.preventDefault(), show(!isWeightShown))}>{t('weat.pack.showWeight')}</span>
+      <span data-pressable="" onClick={(e) => (e.preventDefault(), show(!isWeightShown))}>{t('weat.pack.showWeight')}</span>
       <Switch label={t('weat.pack.showWeight')} checked={isWeightShown} onChange={show} />
     </label>
   )

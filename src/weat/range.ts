@@ -3,6 +3,7 @@
 // someone in the room.
 
 import { FLOOR_Y, originOf } from './rooms'
+import { RISE_MOST } from './shot'
 
 /** How far down the room the lanes' trays are, from its far wall (m); and how many lanes there are, each so wide, its wire so far in. */
 export const RANGE_D = 23
@@ -30,8 +31,6 @@ export const HOLE = { color: '#101112', w: 0.02, edge: { color: '#e6f04a', w: 0.
 const HOLES_MOST = 60
 /** However far a gun is any use, on a range its shot goes to the end of it (m). */
 export const RANGE_M = 40
-/** The most a shot is aimed up or down there, for each metre. */
-export const RISE_MOST = 0.35
 
 /** From the middle of the sheet, to the right and up, as who fires at it sees it (m). */
 export type Hole = readonly [x: number, y: number]
