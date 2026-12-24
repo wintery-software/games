@@ -484,7 +484,7 @@ export class Veil {
   /** A building is new: each of its columns is seen through as far as it was, of whichever it was, and goes on from there. */
   private begin(i: number, was: Was | null) {
     const b = this.buildings[i]!
-    const { at, part, buildings } = was ?? this
+    const { at, part, buildings }: Was = was ?? { at: this.at, part: this.part, buildings: this.buildings }
     const slots = b.columns.map((c) => slotOf(...columnAt(c)))
     const gone = slots.map((slot) => ((buildings[at[slot]]?.k ?? 0) * part[slot]) / 255)
     b.k = gone.reduce((most, k) => Math.max(most, k), 0)
