@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { HEALTH_MAX, type Rules, THROW_REACH } from '@/weat/day'
 import { World, type Kept } from '@/weat/game'
 import { MIDDLE, toLatLon, toWorld } from '@/weat/geo'
-import { chunkOf, fromText, Grid, HEIGHT, packChunk, PART_SIZE, toText, unpackChunk } from '@/weat/grid'
+import { chunkOf, fromText, Grid, HEIGHT, LAND_FROM, LAND_TO, packChunk, PART_SIZE, toText, unpackChunk } from '@/weat/grid'
 import { DAY_BIRDS, Ears, groundAt, NIGHT_BIRDS, stuffOf, waterNear, type Around } from '@/weat/hear'
 import { HOTBAR_DEFAULT, HOTBAR_SLOTS, itemName, keyOf, placeItem, readHotbar, type Item } from '@/weat/hotbar'
 import { cellOf, countOf, DRY_GRASS, GRASS, kindOf, MATERIAL_KEYS, sinkOf, SOIL } from '@/weat/kinds'
@@ -463,7 +463,7 @@ describe('what players do', () => {
     expect(wayIn(roads, { x: 700, z: 800 }, () => 0)).toBe(3)
     // From a worse zone, the nearest one can begin in.
     expect(wayIn(roads, { x: 530, z: 230 }, () => 0)).toBe(0)
-    for (const [x, z] of [[50, -1], [50, PART_SIZE], [NaN, 5]]) expect(wayIn(roads, { x, z })).toBeNull()
+    for (const [x, z] of [[50, LAND_FROM[1] - 1], [50, LAND_TO[1]], [NaN, 5]]) expect(wayIn(roads, { x, z })).toBeNull()
   })
 
   test('a stone is taken over by whoever writes over it, its machine with it', () => {
@@ -969,8 +969,9 @@ describe('what is heard', () => {
     const bleats: number[] = []
     let s = 0
     const ears = new Ears((name) => (name === 'sheep' || name.startsWith('bird-')) && bleats.push(s), () => {})
+    const grid = new Grid()
     const flock = Array.from({ length: 12 }, (_, i) => ({ x: 8 + i / 2, y: 8, z: 12 }))
-    for (; s < 36_000; s++) ears.turn(1, { x: 10, y: 8, z: 10 }, new Grid(), [], flock, air)
+    for (; s < 36_000; s++) ears.turn(1, { x: 10, y: 8, z: 10 }, grid, [], flock, air)
     for (let i = 1; i < bleats.length; i++) expect(bleats[i] - bleats[i - 1]).toBeGreaterThanOrEqual(178)
   })
   test('many kinds of bird by day, owls alone by night, none at dusk or in the rain', () => {

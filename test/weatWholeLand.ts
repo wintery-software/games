@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 
-import { LAND_PARTS, PART_SIZE } from '@/weat/grid'
+import { LAND_PARTS, PART_SIZE, PART_SQUARES } from '@/weat/grid'
 import { type Land, LAND_URL, LAND_URLS, readLand } from '@/weat/land'
 
 export const PARTS_HERE = LAND_PARTS.filter((_, i) => !LAND_URLS[i].startsWith('/weat/city/'))
@@ -15,7 +15,8 @@ export const isHere = (x: number, z: number, by = 0) => PARTS_HERE.some(([x0, z0
 export async function wholeLand() {
   const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))), async (url) => new Response(readFileSync(`public${url}`)))
   await land.parts!.round(PARTS_HERE.map(([x, z]) => ({ x: x + PART_SIZE / 2, z: z + PART_SIZE / 2 })))
-  // (Nor do its roads lead into the others.)
+  // (It ends where they do: no square waits for the part beside it, and no road leads into one.)
+  land.parts!.isReady = (c) => land.parts!.isHere(Math.floor(c / PART_SQUARES))
   return { ...land, roads: land.roads.filter(([x, z]) => isHere(x, z)) }
 }
 /** Its squares, those that wait for a part that is not here not known, as in the game. */
