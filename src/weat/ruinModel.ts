@@ -6,7 +6,7 @@ import type { SignalLight } from './signals'
 
 type Lie = (x: number, z: number) => number | null
 type Solid = readonly [x: number, z: number, w: number, d: number, h: number, y?: number]
-type Look = { /** The room it takes: across (its x) and deep (its z). */ w: number; d: number; /** What of it is in the way, from its middle; none: it is walked over. */ solids?: readonly Solid[]; draw: (b: Builder, long?: number) => void }
+type Look = { /** The room it takes: across (its x) and deep (its z). */ w: number; d: number; /** What of it is in the way, from its middle; none: it is walked over. */ solids?: readonly Solid[]; /** Whoever is on foot gets through it, slowly and cut by it (effectKinds.ts `wire`); to all else it is in the way. */ isWire?: true; draw: (b: Builder, long?: number) => void }
 /** What lies: how far it reaches (m), and how it is laid, `lie` being how high the ground is at a place (null: none is open there). */
 type Spill = { r: number; lay: (b: Builder, x: number, z: number, turn: number, lie: Lie) => void }
 
@@ -148,7 +148,7 @@ export const STANDS = {
   block: { w: 1, d: 1, solids: [[0, 0, 1, 1, 0.9]], draw: (b) => { b.box(1, 0.9, 1, b.pick(CONCRETE), 0, 0, 0); b.box(0.3, 0.06, 0.08, RUST[0], 0, 0.9, 0) } },
   sandbags: { w: 2.8, d: 0.7, solids: [[0, 0, 2.7, 0.62, 0.9]], draw: (b) => bags(b, 2.75, 5) },
   sandbagsLow: { w: 2.2, d: 0.7, solids: [[0, 0, 2.1, 0.62, 0.5]], draw: (b) => { bags(b, 2.2, 3); for (let i = 0; i < 3; i++) b.part('box', b.pick(SAND), b.span(-1, 1), 0.1, b.span(0.5, 0.9), 0.56, 0.2, 0.4, 0, b.rnd() * 3, 0) } },
-  wire: { w: 3.2, d: 0.9, solids: [[0, 0, 3.2, 0.7, 0.85]], draw: (b) => coil(b, 3.2) },
+  wire: { w: 3.2, d: 0.9, solids: [[0, 0, 3.2, 0.7, 0.85]], isWire: true, draw: (b) => coil(b, 3.2) },
   /** A police line's trestle. */
   trestle: { w: 2.4, d: 0.6, solids: [[0, 0, 2.4, 0.4, 1]], draw: (b) => {
     for (const s of [-1, 1]) b.beam([s, 0, -0.28], [s, 0.95, 0], 0.08, WOOD[0]), b.beam([s, 0, 0.28], [s, 0.95, 0], 0.08, WOOD[0])

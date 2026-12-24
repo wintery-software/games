@@ -8,8 +8,8 @@ import type { GateKind } from './passage'
 import type { Place, Side } from './rooms'
 import { floorAt, isBlockedAt } from './walk'
 
-/** A way in: the middle of its foot, the way it faces (out of the building), how wide it is, and how high where it is drawn (m); and what opens in it. */
-export type Door = { place: string; kind: GateKind; x: number; y: number; z: number; nx: number; nz: number; w: number; h?: number }
+/** A way in: the middle of its foot, the way it faces (out of the building), how wide it is, and how high where it is drawn (m); and what opens in it. `isDark`: what it leads into is shut for now. */
+export type Door = { place: string; kind: GateKind; x: number; y: number; z: number; nx: number; nz: number; w: number; h?: number; isDark?: boolean }
 
 export const FACES: Record<Side, [x: number, z: number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }
 /** A door is at hand from so far before it to so far in, and so far past either side of it (m): in a hurry, too. One stands so far before it, come out. */

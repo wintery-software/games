@@ -1,6 +1,6 @@
 import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, DashboardSquare01Icon, FavouriteIcon, FlashIcon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, DashboardSquare01Icon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -21,6 +21,7 @@ import {
   GlassTextarea,
   Tip,
   TipGroup,
+  toast,
 } from '@/components/kit'
 import { useLandscapePhone, useMedia, useNarrow } from '@/components/layout'
 import { useForcedLook } from '@/components/look'
@@ -29,7 +30,7 @@ import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
 import { useIsAdmin } from '@/components/useIsAdmin'
-import { settingsNow, useSettings } from '@/components/useSettings'
+import { changeSettings, settingsNow, useSettings } from '@/components/useSettings'
 import { Chat, ChatButton, useChat } from '@/components/WeatChat'
 import { Lessons } from '@/components/WeatLessons'
 import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
@@ -40,6 +41,7 @@ import { Fell } from '@/components/WeatFell'
 import { Keyed } from '@/components/WeatKey'
 import { GenderDialog } from '@/components/WeatGender'
 import { RefusedDialog } from '@/components/WeatRefused'
+import { Replaced } from '@/components/WeatReplaced'
 import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
@@ -63,13 +65,14 @@ import { t } from '@/i18n'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { keepPage } from '@/shared/keepPage'
-import { refreshByItself } from '@/shared/newVersion'
+import { keepPageWhile, newerNow, refresh, refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { gunAt } from '@/weat/gear'
 import { SURGERY_S } from '@/weat/medical'
 import { namePartsOf } from '@/weat/say'
 import { healthMost } from '@/weat/stats'
+import { carIcon, STATUS_ICONS } from '@/weat/statusIcons'
 import { levelOf } from '@/weat/attributes'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
@@ -80,7 +83,9 @@ import { type Fallen, isPlayed, NOTHING, type Opened, PAPER_PIN, Play, type Show
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
+import { STILL } from '@/weat/tyres'
+import { fetchSounds, hearFromCar, hushMutter, loadSounds, mutter, playEngines, playSound, setAcoustics, setAround, setTyres, setVolume, slowSounds } from '@/weat/sound'
+import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, CONTROL, FIGURE, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import type { Fixture } from '@/weat/rooms'
@@ -190,7 +195,7 @@ function Game() {
   const words = useRef<HTMLDivElement>(null)
   const red = useRef<HTMLDivElement>(null)
   const dark = useRef<HTMLDivElement>(null)
-  const heart = useRef<HTMLSpanElement>(null)
+  const heart = useRef<HTMLImageElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
@@ -235,22 +240,31 @@ function Game() {
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
+  /** It is there for one who is to be up again after a fall. */
+  const [isAgain, setIsAgain] = useState(false)
   /** In a lift: nothing but it is there (play.ts, `riding`). */
   const leaving = useRef<() => unknown>(() => {})
   const [ride, setRide] = useState<'on' | 'out' | null>(null)
   const [trouble, setTrouble] = useState<Trouble | null>(null)
   const loaded = useRef<HTMLDivElement>(null)
   /** Told that they come in downtown, for they will not tell where they are. */
+  useEffect(() => {
+    if (!isUsing) play?.hushTalk()
+  }, [play, isUsing])
   const [isRefused, setIsRefused] = useState(false)
   /** Before they are in the world for the first time; and, new here, before they are asked where they are. */
   const isChoosing = shown.isReady && !shown.own.gender
-  const isAway = isFalling || !!ride
+  /** On another device or page now: this one stands still. */
+  const [isReplaced, setIsReplaced] = useState(false)
+  const isAway = isFalling || !!ride || isReplaced
   // (Windows cover nothing: the game goes on beside them.)
   const windows = useWindows()!
   const isBlocked = !!useOfWindows((all) => all.isBlocked)
   const isCovered = isLoading || isAway || isBlocked
 
   useEffect(() => {
+    const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null))
+    const silence = () => (setAround(SILENT), playEngines([]), setTyres(STILL), setAcoustics(null), hush(), slowSounds(false))
     const made = new Play(
       canvas.current!,
       words.current!,
@@ -267,12 +281,17 @@ function Game() {
         sound: (name, far, k, zone) => {
           if (settingsNow().effects) playSound(name, far, k, zone)
         },
+        mutter: (who, how) => {
+          if (settingsNow().effects) mutter(who, how)
+        },
+        hush: hushMutter,
         acoustics: setAcoustics,
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
         say: (words) => {
           if (settingsNow().effects) say(words)
         },
         engines: (running) => playEngines(settingsNow().effects ? running : []),
+        tyres: (now) => setTyres(settingsNow().effects ? now : STILL),
         using: setUsed,
         moved: (isDark, { inMs = 0, isBack = false } = {}) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
@@ -287,7 +306,18 @@ function Game() {
           setTrouble(trouble)
         },
         entered: () => (setIsLoading(false), fetchSounds()),
+        rising: (is) => {
+          setIsLoading(is)
+          if (is) setIsLoadingGone(false), setIsAgain(true)
+        },
         outdated: () => refreshByItself({ isNeeded: true }),
+        replaced: (is) => {
+          setIsReplaced(is)
+          if (!is) return
+          closeAll()
+          setIsSettingsOpen(false)
+          silence()
+        },
         riding: (ride) => {
           setRide(ride)
           // (The ride is a loading too: refreshed in place of it.)
@@ -314,7 +344,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null)
+          if (is) closeAll()
         },
       },
       areaOf(),
@@ -334,14 +364,13 @@ function Game() {
       ro.disconnect()
       unload()
       release()
-      setAround(SILENT)
-      playEngines([])
-      setAcoustics(null)
-      hush()
-      slowSounds(false)
+      silence()
       made.end()
     }
   }, [])
+
+  const isInCar = !!shown.drives
+  useEffect(() => (hearFromCar(isInCar), () => hearFromCar(false)), [isInCar])
 
   useEffect(() => {
     if (!play) return
@@ -364,6 +393,7 @@ function Game() {
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold' }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump, settings.useBy])
+  useEffect(() => play?.setForward({ walking: settings.walkingCamera === 'forward', driving: settings.drivingCamera === 'forward' }), [play, settings.walkingCamera, settings.drivingCamera])
   useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {
@@ -374,6 +404,7 @@ function Game() {
     if (!play) return
     play.isKeyTaken = windows.takes
     windows.onEscape = () => play.closeMenu()
+    windows.onDrag = (is) => void (play.isDrawnAfterPage = is)
   }, [play, windows])
   // On a phone the player is seen beside the window.
   const dock = useDock()
@@ -426,8 +457,11 @@ function Game() {
   }, [play, ask, shown.isReady, shown.isNew, isChoosing])
 
   // In the world, the page is not left by a key pressed by accident.
-  useEffect(() => (isLoading ? undefined : keepPage()), [isLoading])
+  useEffect(() => (isLoading || isReplaced ? undefined : keepPage()), [isLoading, isReplaced])
+  // (Refreshed by itself, it would take them from where they play now.)
+  useEffect(() => (isReplaced ? keepPageWhile(() => true) : undefined), [isReplaced])
 
+  const toldCamera = useRef<ReturnType<typeof notify> | null>(null)
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -448,6 +482,14 @@ function Game() {
       else if (e.code === 'KeyF') windows.takes('KeyF') || (isUsing && near?.id === used!.id ? setUsed(null) : play?.useNear())
       else if (e.code === 'Escape') play?.closeMenu()
       else if (e.code === 'KeyR') play?.reload()
+      else if (e.code === 'KeyV' && play) {
+        const key = play.isDriving ? 'drivingCamera' : 'walkingCamera'
+        const camera = settingsNow()[key] === 'free' ? 'forward' : 'free'
+        changeSettings({ [key]: camera })
+        // (Pressed again, only the last is told.)
+        if (toldCamera.current !== null) toast.dismiss(toldCamera.current)
+        toldCamera.current = notify(t(`weat.settings.${camera}`), 1500)
+      }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
@@ -583,7 +625,7 @@ function Game() {
   }, [at])
 
   const inHand = shown.own.pack[at]
-  const [handWord, handName] = RULES.isBuildable ? ['', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', t('weat.player.emptyHanded')]
+  const [beforeWord, handWord, afterWord] = RULES.isBuildable ? ['', '', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '', t('weat.player.emptyHanded')]
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
   const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => OPENS[entry]((was) => !was)} />
@@ -600,11 +642,11 @@ function Game() {
   /** Health and stamina: each on its own plate, or, `isBare`, both on one. */
   const vitals = (isBare = false) => (
     <>
-      <Meter label={t('weat.fact.health')} icon={FavouriteIcon} iconRef={heart} className="text-destructive" share={shown.own.health / healthMost(shown.own).value} details={healthDetails} isBare={isBare}>
+      <Meter label={t('weat.fact.health')} icon={STATUS_ICONS.health} iconRef={heart} share={shown.own.health / healthMost(shown.own).value} details={healthDetails} isBare={isBare}>
         <div className={cn(FILL, 'bg-health-lost transition-[width] delay-300 duration-500 ease-out')} />
         <div className={cn(FILL, 'bg-danger transition-[width] duration-150 ease-out')} />
       </Meter>
-      <Meter label={t('weat.fact.stamina')} icon={FlashIcon} barRef={stamina} className="text-stamina-icon" details={<StaminaDetails now={staminaNow} />} isBare={isBare}>
+      <Meter label={t('weat.fact.stamina')} icon={STATUS_ICONS.stamina} barRef={stamina} details={<StaminaDetails now={staminaNow} />} isBare={isBare}>
         <div className={cn(FILL, 'bg-stamina group-data-tired:bg-stamina/45')} />
         <div className={WORN} />
       </Meter>
@@ -613,10 +655,8 @@ function Game() {
   const carMeters = (className?: string) =>
     shown.drives && (
       <div className={cn('flex gap-1.5', className)}>
-        <Meter label={t('weat.hud.meters.car')} title={t('weat.hud.meters.car')} share={shown.drives.health} details={<Details name={t('weat.hud.meters.car')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.health)]]} />}>
-          <div className={cn(FILL, 'bg-vehicle transition-[width] duration-150 ease-out')} />
-        </Meter>
-        <Meter label={t('weat.hud.meters.fuel')} title={t('weat.hud.meters.fuel')} share={shown.drives.fuel} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
+        <CarMeter {...shown.drives} />
+        <Meter label={t('weat.hud.meters.fuel')} icon={STATUS_ICONS.fuel} share={shown.drives.fuel} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
           <div className={cn(FILL, 'bg-fuel transition-[width] duration-500 ease-out')} />
         </Meter>
       </div>
@@ -627,8 +667,9 @@ function Game() {
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-36')}>
         {!isColumn && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : `bottom-full mb-2 ${OVER_BAR}`)}>
+          {beforeWord}
           {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
-          {handName}
+          {afterWord}
         </span>
         {!isColumn && (
           <>
@@ -660,7 +701,7 @@ function Game() {
       dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
       refresh={{
-        isBusy: () => !play || isLoading || play.isBusy,
+        isBusy: () => !play || isLoading || isReplaced || play.isBusy,
         isEndless: true,
         leave,
         // (Held upright, in the middle of what the small map leaves.)
@@ -811,7 +852,7 @@ function Game() {
             <div className={cn('flex h-12 flex-col justify-center gap-1 px-2.5', CONTROL, GROUND)}>
               <div className="flex items-center gap-2">
                 {!RULES.isBuildable && <Level xp={shown.own.xp} className={FIGURE} />}
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">{vitals(true)}</div>
+                <div className="flex min-w-0 flex-1 flex-col">{vitals(true)}</div>
               </div>
               {!RULES.isBuildable && <Experience xp={shown.own.xp} isBare />}
             </div>
@@ -819,7 +860,7 @@ function Game() {
         </div>
       )}
 
-      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
+      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isAgain={isAgain} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (
@@ -928,7 +969,7 @@ function Game() {
 
       {play && (
         <GenderDialog
-          open={isChoosing}
+          open={isChoosing && !isReplaced}
           play={play}
           onChoose={(gender) => {
             // (Held at once: with the word of it back from the server they would be in the world.)
@@ -938,7 +979,7 @@ function Game() {
         />
       )}
       <RefusedDialog
-        open={isRefused}
+        open={isRefused && !isReplaced}
         onAllowed={ask}
         onEnter={() => {
           setAsking(false)
@@ -947,7 +988,8 @@ function Game() {
         }}
       />
 
-      {fallen && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
+      {fallen && !isReplaced && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
+      {isReplaced && <Replaced isLoading={isLoading} onEnter={() => (newerNow() ? void refresh({ leave: () => play!.leave() }) : play!.takeOver())} />}
 
       <GlassDialog open={!!code} onOpenChange={(on) => !on && setCode(null)}>
         {code && play && <CodeStone key={code.id} code={code} play={play} onClose={() => setCode(null)} />}
@@ -975,23 +1017,44 @@ const FILL = 'absolute inset-y-0 left-0 w-(--left)'
 const WORN =
   'absolute inset-y-0 right-0 w-(--worn,0%) bg-secondary bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--stamina)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
-/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon` or `title`: what tells which it is. One that changes with every picture is written to by `barRef`. `details`: its tip. `isBare`: on a panel that has the ground and the tip for it. */
-function Meter({ label, title, icon, iconRef, barRef, barClassName, className, share = 1, details, isBare, children }: { label: string; title?: ReactNode; icon?: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; barClassName?: string; className?: string; share?: number; details: ReactNode; isBare?: boolean; children: ReactNode }) {
+/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon`: the picture that tells which it is (weat/statusIcons.ts), with `iconLabel` where it tells more than that. One that changes with every picture is written to by `barRef`. `details`: its tip. `isBare`: on a panel that has the ground and the tip for it. */
+function Meter({ label, icon, iconLabel = '', iconRef, barRef, barClassName, share = 1, details, isBare, children }: { label: string; icon?: string; iconLabel?: string; iconRef?: Ref<HTMLImageElement>; barRef?: Ref<HTMLDivElement>; barClassName?: string; share?: number; details: ReactNode; isBare?: boolean; children: ReactNode }) {
   const percent = Math.max(0, Math.min(1, share)) * 100
   const meter = (
     // (Taller to a finger than it looks.)
-    <div className={cn('relative flex items-center gap-1.5', !isBare && ['flex-1 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND], className)}>
-      {(icon || title) && (
-        <span ref={iconRef} className="text-[13px] leading-[14px] font-medium whitespace-nowrap tabular-nums">
-          {icon ? <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" /> : title}
-        </span>
-      )}
+    <div className={cn('relative flex items-center gap-1.5', !isBare && ['flex-1 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND])}>
+      {/* (A px of the picture to a px of the screen; the plate no higher for it than the number beside it.) */}
+      {icon && <img ref={iconRef} src={icon} alt={iconLabel} draggable={false} className={cn('pointer-events-none size-4 [image-rendering:pixelated]', !isBare && '-my-px')} />}
       <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className={cn(BAR, 'group relative h-2 flex-1', barClassName)} style={{ '--left': `${percent}%` } as CSSProperties}>
         {children}
       </div>
     </div>
   )
   return isBare ? meter : <Tip side="top" content={details}>{meter}</Tip>
+}
+
+const PANE_TEXT: Record<PaneState, string> = { whole: '', cracked: 'text-warning', broken: 'text-danger' }
+/** How the car one drives is: its health, told by the car seen from above, each of its windows in the colour of how it is: through a broken one, who is in it is struck. */
+function CarMeter({ health, panes }: { health: number; panes: readonly PaneState[] }) {
+  const looks = panes.join()
+  const icon = useMemo(() => carIcon(looks.split(',') as PaneState[]), [looks])
+  const windows = panes.map((state, i) => [t(`weat.hud.windows.sides.${PANES[i]}`), t(`weat.hud.windows.states.${state}`), PANE_TEXT[state]] as const)
+  return (
+    <Meter
+      label={t('weat.hud.meters.car')}
+      icon={icon}
+      iconLabel={`${t('weat.hud.windows.name')}: ${windows.map(([side, state]) => `${side} ${state}`).join(', ')}`}
+      share={health}
+      details={
+        <div className="space-y-2">
+          <Details name={t('weat.hud.meters.car')} facts={[[t('weat.hud.meters.now'), percentOf(health)]]} />
+          <Details name={t('weat.hud.windows.name')} facts={windows} />
+        </div>
+      }
+    >
+      <div className={cn(FILL, 'bg-vehicle transition-[width] duration-150 ease-out')} />
+    </Meter>
+  )
 }
 
 /** The player's level: the number alone, before their health (the user's choice, 2026-12-23: as in Dota, with no word). */

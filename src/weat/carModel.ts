@@ -1,16 +1,19 @@
 // The cars people flee in (traffic.ts), as they are drawn: the parked ones' bodies (model.ts `car`), what was tied to
 // the roof in a hurry, and their lamps, which are meshes of their own: lit by night, and as they brake. Each is built
 // once and shared by all that look so; one that something has happened to (carHarm.ts) is built for itself (wreckModel.ts).
+// Only one with a player at its wheel has windows one sees through (carBody.ts).
 
 import type * as T from 'three'
 
-import { CAR_HEALTH, PANES, SEAT, type CarHarm } from './carHarm'
+import { carLamps } from './carBody'
+import { designOf } from './carDesigns'
+import { CAR_HEALTH, paneOf, PANES, SEAT, type CarHarm } from './carHarm'
 import { BODIES, isTallCar, sizeOf } from './cars'
 import { Builder, car, genderOf, tonesOf } from './model'
 import { wreck, type Harm } from './wreckModel'
 
-/** `lamps`: before and behind, lit by night; `brakes`: lit as it slows. */
-type Parts = { body: T.BufferGeometry; lamps: T.BufferGeometry; brakes: T.BufferGeometry }
+/** `lamps`: before and behind, lit by night; `brakes`: lit as it slows; `glass`: windows one sees through. */
+export type CarParts = { body: T.BufferGeometry; lamps: T.BufferGeometry; brakes: T.BufferGeometry; glass: T.BufferGeometry | null }
 
 const ROPE = '#c9b98d'
 /** From the middle of the roof back, how high it is, and what lies on it. */
@@ -43,16 +46,18 @@ function load(b: Builder, kind: number, y: number, z: number) {
 const DENTS = 4
 const lostOf = ({ health }: CarHarm) => Math.floor((1 - health / CAR_HEALTH) * DENTS) / DENTS
 /** How a car looks that has been harmed so: the same for all the harm that is seen the same. */
-export const seenHarm = (h: CarHarm) => (h.isWreck ? 'wreck' : h.flat || h.glass || h.driver !== 'in' || lostOf(h) ? `${h.flat} ${h.glass} ${h.driver} ${h.who ?? ''} ${lostOf(h)}` : '')
+export const seenHarm = (h: CarHarm) => (h.isWreck ? 'wreck' : h.flat || h.glass || h.cracked || h.driver !== 'in' || lostOf(h) ? `${h.flat} ${h.glass} ${h.cracked ?? 0} ${h.driver} ${h.who ?? ''} ${lostOf(h)}` : '')
+/** How much of a window is gone (wreckModel.ts). */
+const GONE = { whole: 0, cracked: 0.4, broken: 1 }
 /** Its dents and all else that is broken; `id`: each car's are its own. */
 function harmOf(id: number, h: CarHarm): Harm {
   const lost = lostOf(h)
   const some = (n: number) => ((Math.imul(id * 31 + n * 7 + 1, 2654435761) >>> 0) % 1000) / 1000
   const isGone = (bits: number, i: number) => (bits & (1 << i) ? 1 : 0)
   if (h.isWreck) return { burnt: 1, front: 0.3 + some(1) * 0.4, back: some(2) * 0.6, left: some(3) * 0.4, right: some(4) * 0.4, hood: 0.5 + some(5) * 0.5, trunk: some(6), doors: [some(7), some(8), some(9) * 0.6, some(10) * 0.6] }
-  const glass = Object.fromEntries(PANES.map((k, i) => [k, isGone(h.glass, i)]))
+  const glass = Object.fromEntries(PANES.map((k, i) => [k, GONE[paneOf(h, i)]]))
   const flat = (i: number) => isGone(h.flat, i) * 0.8
-  return { front: lost * (0.25 + some(1) * 0.35), back: lost * some(2) * 0.5, left: lost * some(3) * 0.8, right: lost * some(4) * 0.8, glass, tyres: [flat(0), flat(1), flat(2), flat(3)], doors: [h.driver === 'out' ? 0.95 : 0, 0, 0, 0] }
+  return { dust: 0, front: lost * (0.25 + some(1) * 0.35), back: lost * some(2) * 0.5, left: lost * some(3) * 0.8, right: lost * some(4) * 0.8, glass, tyres: [flat(0), flat(1), flat(2), flat(3)], doors: [h.driver === 'out' ? 0.95 : 0, 0, 0, 0] }
 }
 
 /** Whoever drives it, at the wheel; or dead, down on it. */
@@ -73,31 +78,34 @@ function sit(b: Builder, id: string, isDead: boolean, gender = genderOf(id)) {
   b.part('tube', '#1b1d1f', SEAT.across, 0.9, SEAT.along + 0.42, 0.17, 0.03, 0.17, 1.15)
 }
 
-function build(look: number, id = 0, harm: CarHarm | null = null): Parts {
+function build(look: number, id = 0, harm: CarHarm | null = null): CarParts {
   const [body, lamps, brakes] = [new Builder(look + 11), new Builder(1), new Builder(1)]
   const kind = look % BODIES
   const isTall = isTallCar(kind)
   const h = harm && harmOf(id, harm)
-  if (h) wreck(body, kind, h)
+  const design = designOf(kind)
+  const glass = design && harm?.driver === 'player' && !harm.isWreck ? new Builder(1) : null
+  if (h) wreck(body, kind, h, glass)
   else car(body, kind)
   if (harm && harm.driver !== 'out' && !harm.isWreck) sit(body, harm.who ?? `driver ${id}`, harm.driver === 'dead', harm.gender)
-  if (!harm?.isWreck) load(body, Math.floor(look / BODIES), isTall ? 1.69 : 1.41, isTall ? -0.75 : -0.5)
+  if (!harm?.isWreck) load(body, Math.floor(look / BODIES), ...(design?.loadAt ?? ([isTall ? 1.69 : 1.41, isTall ? -0.75 : -0.5] as const)))
   // (Just over the unlit ones it is drawn with; pushed in with its ends.)
   const end = sizeOf(kind).l / 2 + 0.03
   const [front, back] = [(h?.front ?? 0) * 0.75, (h?.back ?? 0) * 0.65]
-  if (!harm?.isWreck)
+  if (design && !harm?.isWreck) carLamps(design, h ?? {}, !!glass, lamps, brakes)
+  else if (!harm?.isWreck)
     for (const s of [-1, 1]) {
       if (s < 0 || front < 0.25) lamps.part('box', '#fff3d0', s * 0.66, 0.615, end - front, 0.36, 0.12, 0.03, 0, 0, 0, 2.2, 0)
       lamps.part('box', '#c01c14', s * 0.68, 0.66, back - end, 0.34, 0.1, 0.03, 0, 0, 0, 0.9, 0)
       brakes.part('box', '#ff2a1c', s * 0.68, 0.66, back - end - 0.01, 0.38, 0.15, 0.03, 0, 0, 0, 2.4, 0)
     }
-  return { body: body.geometry(), lamps: lamps.geometry(), brakes: brakes.geometry() }
+  return { body: body.geometry(), lamps: lamps.geometry(), brakes: brakes.geometry(), glass: glass && glass.count ? glass.geometry() : null }
 }
 /** One that has been harmed: its own, no other's. */
 export const harmedParts = (look: number, id: number, harm: CarHarm) => build(look, id, harm)
 
-const made = new Map<number, Parts>()
-export function carParts(look: number): Parts {
+const made = new Map<number, CarParts>()
+export function carParts(look: number): CarParts {
   let parts = made.get(look)
   if (!parts) made.set(look, (parts = build(look)))
   return parts

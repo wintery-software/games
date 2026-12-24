@@ -198,7 +198,7 @@ export class Grid {
   /** How high what stands on the land reaches in the box from (x0, z0) to (x1, z1), of what ends at or under `from`: 0, nothing does. (However thin, one stands on it.) */
   solidUnder(x0: number, z0: number, x1: number, z1: number, from: number) {
     let floor = 0
-    for (let x = Math.floor(x0); x <= Math.floor(x1); x++) for (let z = Math.floor(z0); z <= Math.floor(z1); z++) for (const s of this.solidsAt(x, z)) if (s.top <= from + 1e-6 && s.top > floor && meets(s, x0, z0, x1, z1)) floor = s.top
+    for (let x = Math.floor(x0); x <= Math.floor(x1); x++) for (let z = Math.floor(z0); z <= Math.floor(z1); z++) for (const s of this.solidsAt(x, z)) if (!s.isWire && s.top <= from + 1e-6 && s.top > floor && meets(s, x0, z0, x1, z1)) floor = s.top
     return floor
   }
   /** The planes that reach into the box from (x0, z0) to (x1, z1), or nearly. */
@@ -236,13 +236,18 @@ export class Grid {
       const h = highOver(car, x, z)
       for (const top of [car.y + h, car.y + Math.min(h, car.size.hood)]) if (h && top <= from + 1e-6) floor = Math.max(floor, top)
     }
-    for (const s of this.solidsAt(cx, cz)) if (s.top <= from + 1e-6 && isOver(s, x, z)) floor = Math.max(floor, s.top)
+    for (const s of this.solidsAt(cx, cz)) if (!s.isWire && s.top <= from + 1e-6 && isOver(s, x, z)) floor = Math.max(floor, s.top)
     for (const p of this.planesNear(x, z)) for (const [, to] of spansAt(p, x, z)) if (p.y + to <= from + 1e-6) floor = Math.max(floor, p.y + to)
     return floor
   }
 
-  /** Whether anything solid is in the box from (x0, y0, z0) to (x1, y1, z1). The area's edge is a wall. */
-  isBlocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+  /** Whether there is razor wire in the box from (x0, y0, z0) to (x1, y1, z1). */
+  hasWire(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+    for (let x = Math.floor(x0); x <= Math.floor(x1); x++) for (let z = Math.floor(z0); z <= Math.floor(z1); z++) for (const s of this.solidsAt(x, z)) if (s.isWire && y0 < s.top && y1 > s.y && meets(s, x0, z0, x1, z1)) return true
+    return false
+  }
+  /** Whether anything solid is in the box from (x0, y0, z0) to (x1, y1, z1). The area's edge is a wall. `isOnFoot`: for one who walks, whom wire does not stop. */
+  isBlocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, isOnFoot = false) {
     const e = 1e-4
     if (y0 < 0) return true
     for (let x = Math.floor(x0 + e); x <= Math.floor(x1 - e); x++)
@@ -254,7 +259,7 @@ export class Grid {
           const h = isShaped(cells[column + y]) ? 0 : heightOf(cells[column + y])
           if (h && y0 + e < y + h) return true
         }
-        for (const s of this.solidsAt(x, z)) if (y0 + e < s.top && y1 - e > s.y && meets(s, x0 + e, z0 + e, x1 - e, z1 - e)) return true
+        for (const s of this.solidsAt(x, z)) if (!(isOnFoot && s.isWire) && y0 + e < s.top && y1 - e > s.y && meets(s, x0 + e, z0 + e, x1 - e, z1 - e)) return true
       }
     // (0: it is not over that place. Whoever stands lower than its wheels, beside its kerb, is not in it.)
     const isUnder = (h: number, y: number) => h > 0 && y0 + e < y + h

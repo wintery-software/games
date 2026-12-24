@@ -11,6 +11,8 @@ import { GENDERS, type Gender } from './gender'
 import { hash } from './land'
 import { buildPlane } from './planeModel'
 import { harmAt } from './ruin'
+import { carBody } from './carBody'
+import { designOf } from './carDesigns'
 import { wreck } from './wreckModel'
 
 const TAU = Math.PI * 2
@@ -66,6 +68,8 @@ export class Builder {
   private at: number[] = []
   private normal: number[] = []
   private color: number[] = []
+  /** Where in the cars' pictures each point is (carSkin.ts), as far as there are any that are; 0: nowhere. */
+  private skin: number[] = []
   /** The cell of the tree each point is of, along x and z; −1: of none. */
   private stem: number[] = []
   private stack = [new T.Matrix4()]
@@ -107,8 +111,9 @@ export class Builder {
       this.stem.push(this.isTree ? Math.floor(this.root.x) : -1, this.isTree ? Math.floor(this.root.z) : -1)
     }
   }
-  /** Faces of its own, three corners each, and which way each corner faces; in one colour, `glow` as of a part. */
-  faces(c: string, at: readonly number[], normal: readonly number[], glow = 0) {
+  /** Faces of its own, three corners each, and which way each corner faces; in one colour, `glow` as of a part; `skin`: painted with a car's picture, where in it each is. */
+  faces(c: string, at: readonly number[], normal: readonly number[], glow = 0, skin?: readonly number[]) {
+    if (skin) this.skinned(...skin)
     m.copy(this.stack.at(-1)!)
     n3.getNormalMatrix(m)
     const [r, g, b] = rgbOf(c)
@@ -120,6 +125,10 @@ export class Builder {
       this.color.push(r, g, b, 1 - glow / 2.55)
       this.stem.push(-1, -1)
     }
+  }
+  private skinned(...skin: number[]) {
+    while (this.skin.length < this.count * 2) this.skin.push(0)
+    this.skin.push(...skin)
   }
   /** A box standing on y. */
   box(w: number, h: number, d: number, c: string, x: number, y: number, z: number, ry = 0, jitter?: number) {
@@ -168,6 +177,7 @@ export class Builder {
 
   /** All of another's shapes, as they stand. */
   add(b: Builder) {
+    if (b.skin.length) this.skinned(...b.skin)
     for (const [mine, theirs] of [[this.at, b.at], [this.normal, b.normal], [this.color, b.color], [this.stem, b.stem]]) for (let i = 0; i < theirs.length; i++) mine.push(theirs[i])
     this.panes.push(...b.panes)
   }
@@ -182,6 +192,11 @@ export class Builder {
     g.setAttribute('normal', new T.BufferAttribute(normal, 3, true))
     g.setAttribute('color', new T.BufferAttribute(new Uint8Array(color.buffer), 4, true))
     g.setAttribute('stem', new T.BufferAttribute(new Int16Array(this.stem), 2))
+    if (this.skin.length) {
+      const skin = new Uint16Array(this.count * 2)
+      for (let i = 0; i < this.skin.length; i++) skin[i] = Math.round(this.skin[i] * 65535)
+      g.setAttribute('aSkin', new T.BufferAttribute(skin, 2, true))
+    }
     return g
   }
 }
@@ -537,6 +552,8 @@ export const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058
 /** A car, its front to +z, as large as cars.ts says, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
 export const car = (b: Builder, look: number) => {
   const c = CAR_COLOURS[look % 8]
+  const design = designOf(look)
+  if (design) return carBody(b, design, c)
   const { w, l, h, from } = sizeOf(look)
   const glass = '#2b3840'
   b.box(w, 0.42, l, c, 0, 0.3, 0, 0, 0)

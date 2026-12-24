@@ -91,7 +91,7 @@ function EffectIcon({ kind, left, span, power, side }: { kind: EffectKind; left:
       <GlassButton size="lg" aria-label={name} className="w-11 bg-transparent !px-0 hover:bg-transparent aria-expanded:bg-transparent">
         <EffectPicture kind={kind} left={left} span={span} className="size-9 rounded-lg ring-[1.5px]">
           {/* It does not go by itself: it must be treated. */}
-          {left === null && (
+          {left === null && !effectOf(kind).isThere && (
             <span className={cn(MARK, 'absolute -right-1 -bottom-1 grid size-4 place-items-center bg-untreated text-foreground')}>
               <HugeiconsIcon icon={Add01Icon} strokeWidth={4} className="size-3" />
             </span>
@@ -110,7 +110,7 @@ const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`
 /** What it does (`power`: of so much; none: between which bounds), how long it has left (if someone is under it), and what ends it. */
 export function factsOf(kind: EffectKind, left?: number | null, power?: number): FactRow[] {
   const does = powerFact(kind, power ?? powerBounds(kind) ?? 0)
-  const { isGood, health, least, rest, isLame, isNumb, isProof } = effectOf(kind)
+  const { isGood, health, least, rest, isLame, isNumb, isProof, isCaught, isThere, pace } = effectOf(kind)
   const cures = GEAR_KINDS.filter((g) => {
     const gear = gearOf(g)
     return 'cures' in gear && gear.cures?.includes(kind)
@@ -118,11 +118,12 @@ export function factsOf(kind: EffectKind, left?: number | null, power?: number):
   return [
     ...(health ? [[t('weat.fact.health'), `${rateText(health)}${least ? ` (≥${least})` : ''}`] as const] : []),
     ...(rest ? [[t('weat.fact.rest'), `${signed(Math.round((rest - 1) * 100))}%`] as const] : []),
-    ...(isLame ? [[t('weat.fact.sprinting'), '0%'] as const] : []),
+    ...(pace ? [[t('weat.fact.pace'), `${signed(Math.round((pace - 1) * 100))}%`] as const] : []),
+    ...(isLame || isCaught ? [[t('weat.fact.sprinting'), '0%'] as const] : []),
     ...(isNumb ? [[t('weat.fact.sprinting'), '100%'] as const] : []),
     ...(isProof ? [[t('weat.fact.guard'), '100%'] as const] : []),
     ...(does ? [does] : []),
-    ...(left === undefined ? [] : [[t('weat.fact.timeLeft'), left === null ? '∞' : clockText(Math.ceil(left))] as const]),
-    ...(isGood ? [] : [[t('weat.fact.treatment'), listOf([...cures, placeName('aid')])] as const]),
+    ...(left === undefined || isThere ? [] : [[t('weat.fact.timeLeft'), left === null ? '∞' : clockText(Math.ceil(left))] as const]),
+    ...(isGood || isThere ? [] : [[t('weat.fact.treatment'), listOf([...cures, placeName('aid')])] as const]),
   ]
 }
