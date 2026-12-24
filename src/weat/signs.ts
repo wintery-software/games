@@ -310,23 +310,20 @@ function printed(c: string): Printed {
   const known = PRINTED.get(c)
   if (known) return known
   const { em, foot } = IS_SQUARE.test(c) ? SQUARE_SCRIPT : OTHER_SCRIPT
-  const ink = typeof document === 'undefined' ? null : inkOf(c)
+  if (!inkOf) return { w: SPACE, at: [] }
+  const ink = inkOf(c, PRINT_PX)
   const one = em / PRINT_PX
-  const made: Printed = ink ? { w: ink.w * one, at: squaresOf(ink.rows).flatMap(([i, j, w, h]) => box(i * one, (PRINT_PX - j - h) * one - foot, w * one, h * one)) } : { w: SPACE, at: [] }
+  const made: Printed = { w: ink.w * one, at: squaresOf(ink.rows).flatMap(([i, j, w, h]) => box(i * one, (PRINT_PX - j - h) * one - foot, w * one, h * one)) }
   PRINTED.set(c, made)
   return made
 }
 /** Two triangles, turned to who reads them. */
 const box = (x: number, y: number, w: number, h: number): Point[] => [[x, y], [x + w, y], [x + w, y + h], [x, y], [x + w, y + h], [x, y + h]]
-/** A letter in the page's font: how wide it is (squares), and which squares have ink, row by row from the top; the line they stand on is under the row PRINT_PX (what hangs under it comes after). */
-function inkOf(c: string): { w: number; rows: boolean[][] } {
-  const canvas = Object.assign(document.createElement('canvas'), { width: PRINT_PX * 2, height: PRINT_PX * 1.4 })
-  const g = canvas.getContext('2d', { willReadFrequently: true })!
-  g.font = `700 ${PRINT_PX}px ${getComputedStyle(document.body).fontFamily}`
-  g.fillText(c, 0, PRINT_PX)
-  const { data, width, height } = g.getImageData(0, 0, canvas.width, canvas.height)
-  return { w: g.measureText(c).width, rows: Array.from({ length: height }, (_, j) => Array.from({ length: width }, (_, i) => data[(j * width + i) * 4 + 3] > 127)) }
-}
+/** A letter in the page's font: how wide it is (squares), and which squares have ink, row by row from the top; the line they stand on is under the row `px` (what hangs under it comes after). */
+export type InkOf = (letter: string, px: number) => { w: number; rows: boolean[][] }
+let inkOf: InkOf | null = null
+/** (The page says how: print.ts.) */
+export const printWith = (how: InkOf) => void (inkOf = how)
 /** Squares as few boxes: each run of a row, as far down as the rows have the same run. [column, row, how wide, how high] */
 export function squaresOf(rows: readonly (readonly boolean[])[]): [number, number, number, number][] {
   const all: [number, number, number, number][] = []
