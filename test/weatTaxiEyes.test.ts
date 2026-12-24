@@ -4,7 +4,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { CAR_HEALTH, healthOf, spotOf, unharmed } from '@/weat/carHarm'
+import { CAR_STANDS, healthOf, spotOf, unharmed } from '@/weat/carHarm'
 import { harmedParts, seenHarm } from '@/weat/carModel'
 import { inCar, sizeOf, TAXI, TAXIS, TWO_SEATER } from '@/weat/cars'
 import { calm, newsOf } from '@/weat/driverless'
@@ -96,8 +96,8 @@ describe.each(TAXIS)('the taxi %i', (look) => {
   })
   test('it stands far more than any other car', () => {
     expect(meeting(look).c.harm.health).toBe(healthOf(look))
-    expect(healthOf(look)).toBeGreaterThanOrEqual(CAR_HEALTH * 2)
-    expect(healthOf(0)).toBe(CAR_HEALTH)
+    expect(healthOf(look)).toBeGreaterThanOrEqual(CAR_STANDS.health * 2)
+    expect(healthOf(0)).toBe(CAR_STANDS.health)
   })
   test('each that is shot off is seen to be', () => {
     const whole = { ...unharmed(look), driver: 'machine' as const }

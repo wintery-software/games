@@ -1,12 +1,14 @@
 // The game's own words, in the Chinese the admin page is in: the server, which writes them in the log, has no player whose
 // language they would be in.
 
+import facts from '../../i18n/zh-CN/weat/facts'
 import names from '../../i18n/zh-CN/weat/names'
 import things from '../../i18n/zh-CN/weat/things'
 import type { BikeKind } from '../bikes'
 import { SOURCE_LOCALE } from '../../i18n/locales'
 import { byName, inGroups } from '../../shared/nameOrder'
 import { WEAPON_KINDS, type GearKind } from '../gear'
+import type { AffixId } from '../affixes'
 import { GEAR_GROUPS, type GearGroup, gearGroupOf, isArmGroup } from '../gearGroups'
 import { GUNS, type GunKind } from '../guns'
 import type { EffectKind } from '../effectKinds'
@@ -16,9 +18,13 @@ import type { BoxKind } from '../loot'
 import { ROBOT_KINDS, type RobotKind } from '../robots'
 import { placeOfId } from '../rooms/all'
 import { givenName } from '../shopNames'
+import { type Armed, type StatId, statName } from '../weaponAffixes'
 import type { Input } from './kinds'
 
 export const gearWord = (kind: GearKind) => names.gear[kind]
+/** What a number of a weapon's is called (weaponAffixes.ts); and what a part, or what is of a dish, is. */
+export const statWord = (stat: StatId, is: Armed['is']) => facts.fact[statName(stat, is).slice('weat.fact.'.length) as keyof typeof facts.fact]
+export const affixWord = (id: AffixId) => names.affix[id]
 export const effectWord = (kind: EffectKind) => names.effect[kind]
 /** (What a gender is given by is called the same for each.) */
 export const surgeryWord = (what: Surgery) => `${things.surgery[what]}${what === 'female' ? '（男变女）' : what === 'male' ? '（女变男）' : ''}`

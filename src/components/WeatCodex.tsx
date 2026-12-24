@@ -17,7 +17,7 @@ import { type BikeKind, BIKES, rideNoise, RIDES } from '@/weat/bikes'
 import { healthOf } from '@/weat/carHarm'
 import { TAXI_KINDS, taxiLook, type TaxiKind } from '@/weat/cars'
 import { CODEX, CODEX_ENTRIES, type CodexEntry, type CodexSection, entriesByKind, entriesOf, type MachineKind } from '@/weat/codex'
-import { HUNT_V } from '@/weat/driverless'
+import { TAXI_HUNT } from '@/weat/driverless'
 import { RAM, ramHarmTo } from '@/weat/driving'
 import { effectIcon } from '@/weat/effectIcons'
 import { effectOf } from '@/weat/effectKinds'
@@ -67,8 +67,8 @@ function robotFactsOf(kind: RobotKind): FactRow[] {
 /** What is told of a taxi. The harm is of the slowest that does any, to its fastest. */
 const taxiFacts = (kind: TaxiKind): FactRow[] => [
   [t('weat.fact.health'), healthOf(taxiLook(kind))],
-  [t('weat.fact.damage'), [RAM.from, HUNT_V].map((v) => Math.round(ramHarmTo(v))).join('–')],
-  [t('weat.fact.pace'), `${HUNT_V} m/s`],
+  [t('weat.fact.damage'), [RAM.from, TAXI_HUNT.v].map((v) => Math.round(ramHarmTo(v))).join('–')],
+  [t('weat.fact.pace'), `${TAXI_HUNT.v} m/s`],
   [t('weat.fact.weakPoint'), t(kind === 'driverless' ? 'weat.taxiEye.radar' : 'weat.taxiEye.camera')],
 ]
 

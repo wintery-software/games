@@ -12,12 +12,12 @@ import { Good, GroupedRows } from '@/components/WeatAdminGoods'
 import { Figure, Figures, Money, Part, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { EVERYWHERE, type Rate, RATES } from '@/weat/economy'
 import { RATE_NAMES } from '@/weat/economyFields'
-import { GIVER_IDS, offersOf, roundOf } from '@/weat/errands'
+import { ERRANDS, GIVER_IDS, offersOf, roundOf } from '@/weat/errands'
 import { GEAR_KINDS, type GearKind } from '@/weat/gear'
 import { classOf, type PriceClass } from '@/weat/priceRates'
 import { gearListed } from '@/weat/say'
 import { askedFor, worthOf } from '@/weat/shops'
-import { cratePay, CRATES_MOST } from '@/weat/work'
+import { cratePay, WORK } from '@/weat/work'
 
 // How dear the crisis has made things (weat/priceRates.ts), on Weat's admin page (WeatAdmin.tsx): a rate for each class of them,
 // drawn along a slider, and beside them what everything of the class picked cost and will cost; and above, what a player
@@ -50,8 +50,8 @@ function PriceRates() {
         <Figure name="水、罐头与绷带">
           <Money n={NEEDS.reduce((sum, k) => sum + askedFor(worthOf(k)), 0)} />
         </Figure>
-        <Figure name="每半小时搬运报酬上限">
-          <Money n={cratePay() * CRATES_MOST} />
+        <Figure name={`每 ${ERRANDS.everyMin} 分钟搬运报酬上限`}>
+          <Money n={cratePay() * WORK.most} />
         </Figure>
         <Figure name="每项差事平均报酬">
           <Money n={errandPay(round)} />

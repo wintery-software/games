@@ -9,15 +9,19 @@ import type { As } from './look'
 import { numbers } from './numbers'
 import { eyeIn, eyesOf, meantHigh, TAXIS_HAVE } from './taxiEyes'
 
-/** Much more than anyone has: it takes a gun or an explosive. */
-export const CAR_HEALTH = 800
+/**
+ * What a car stands: its `health`, much more than anyone has, so that it takes a gun or an explosive; a window's (`pane`: a
+ * lone walker beats on it some 20 s); its `driver`'s. `ram`: each one it runs into costs it so much of the harm done to
+ * them. A blow breaks a window beside it so often (`smash`), and a blade cuts a tyre so often (`slash`). Out of health it
+ * burns for so long (`burnS`), then blows up, so far round (`blastR`, m) and so hard of a bomb's (`blastForce`).
+ */
+export const CAR_STANDS = numbers('carStands', { health: [1, 20000], pane: [1, 5000], driver: [1, 5000], ram: [0, 5], smash: [0, 1], slash: [0, 1], burnS: [0.5, 60], blastR: [0.5, 20], blastForce: [0, 3] })
 /** That of a car by its look: a taxi of the machines stands far more, and what goes on two wheels less. */
 export const healthOf = (look: number) => {
   const [kind, bike] = [taxiOf(look), bikeOf(look)]
   if (bike) return RIDES[bike].health
-  return kind ? TAXIS_HAVE[kind] : CAR_HEALTH
+  return kind ? TAXIS_HAVE[kind] : CAR_STANDS.health
 }
-export const DRIVER_HEALTH = 100
 export const PANES = ['front', 'back', 'left', 'right'] as const
 /** In fours: the front left, the front right, the back left, the back right. */
 export const TYRES = 4
@@ -32,8 +36,7 @@ export const unharmed = (look = 0): CarHarm => ({ health: healthOf(look), flat: 
 /** How a window is. */
 export type PaneState = 'whole' | 'cracked' | 'broken'
 export const paneOf = ({ glass, cracked = 0 }: Pick<CarHarm, 'glass' | 'cracked'>, i: number): PaneState => (glass & (1 << i) ? 'broken' : cracked & (1 << i) ? 'cracked' : 'whole')
-/** A window takes so much of what beats on it before it breaks: a lone walker some 20 s. With this share of it left, it is cracked. */
-export const PANE_HEALTH = 120
+/** With this share of what a window stands left, it is cracked. */
 export const CRACKED_AT = 0.6
 /** The window on the side of it that a place is at, as the car has that. */
 export function paneTo(look: number, { along, across }: { along: number; across: number }) {

@@ -5,17 +5,11 @@ import type { Player } from '../game'
 import { addTo, isSpoiled, move as moveIn, newStack, type GearKind, type Pack, type Stack } from '../gear'
 import { chilled, isKeptIn, newStore, warmed, type CookShows, type StoreKind, type StoreShows } from '../home'
 import { rollQuality, type Quality } from '../quality'
-import { INGREDIENTS, RECIPES } from '../recipes'
+import { COOKING, dishLuck, INGREDIENTS, RECIPES } from '../recipes'
 import type { Act } from '../roomActs'
 import { forge } from './forge'
 import { planOf } from '../rooms/all'
 import { strain } from '../stamina'
-
-/** What cooking takes of one's stamina. */
-const COOK_COST = 0.6
-/** How good a dish of the plainest things may be (quality.ts); and so much more for each step up of what goes in it, taken together. */
-const COOK_LUCK = 2
-const COOK_LUCK_MORE = 0.5
 
 /** What each store takes nothing but, and that there is none of it, in the words of a refusal. */
 const ONLY = { cupboard: 'weat.no.onlyFood', fridge: 'weat.no.onlyFood', dress: 'weat.no.onlyClothes' } as const
@@ -95,13 +89,13 @@ const cook: Act = (p, { make }, host) => {
   const [pack, cupboard, fridge] = all().map((slots) => slots.map((s) => s && { ...s }))
   const good = takeAll([pack, cupboard, fridge], recipe.needs, host.now)
   if (good === null) return host.no('weat.no.ingredients'), show()
-  const quality = rollQuality(COOK_LUCK + COOK_LUCK_MORE * good, host.rnd)
+  const quality = rollQuality(dishLuck(good), host.rnd)
   const affixes = rollFoodAffixes(recipe.main, quality, host.rnd)
   if (addTo(pack, newStack(recipe.makes, host.now, recipe.n, quality, affixes), host.now)) host.no('weat.no.packFull')
   else {
     p.pack = pack
     p.store = { ...storeOf(p), cupboard, fridge }
-    strain(p.stamina, COOK_COST)
+    strain(p.stamina, COOKING.cost)
     host.tellStamina()
     host.packNew()
     return show(recipe.makes, quality, affixes)

@@ -18,7 +18,7 @@ import { CLOTHES, isClothing, WEAR_PLACES, type Clothing, type ClothingKind, typ
 import { GearName, QualityMark } from '@/components/WeatGearName'
 import { QUALITY_TEXT } from '@/components/weatQuality'
 import { partsGive } from '@/weat/forge'
-import { type Gear, gearIn, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, isSupply, lastsOf, movesTogether, placeFor, type Stack, stackKg, swingCost, takesOf, type Weapon } from '@/weat/gear'
+import { type Gear, gearIn, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, isSupply, lastsOf, movesTogether, placeFor, type Stack, stackKg, swingCost, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf, type Told } from '@/weat/gains'
 import type { StatId } from '@/weat/weaponAffixes'
 import { type Gun, mostOf } from '@/weat/guns'
@@ -742,7 +742,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
   // (What an affix gives is told with it.)
   const gives = (Object.entries(gear.gives ?? {}) as [EffectKind, number][]).filter(([k]) => !isOfAffix(k))
   return [
-    [t('weat.fact.takes'), t('weat.unit.seconds', { n: takesOf(gear) })],
+    [t('weat.fact.takes'), t('weat.unit.seconds', { n: gear.takesS })],
     ...(gear.health ? [[t('weat.fact.health'), `+${gear.health}`] as [string, string]] : []),
     ...(gear.stamina ? [[t('weat.fact.stamina'), `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [[t('weat.fact.cures'), listOf(gear.cures.map(effectName))] as [string, string]] : []),

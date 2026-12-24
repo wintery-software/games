@@ -2,6 +2,7 @@
 
 import { nameOf } from '../brands'
 import type { Place, RoomPlan } from '../rooms'
+import { numbersAt, presetOf } from '../numbers'
 
 export const INNER_WALL_T = 0.16
 
@@ -57,10 +58,12 @@ export const HOME: RoomPlan = {
   ],
   isSafe: true,
   isPrivate: true,
-  heals: 0.4,
-  rests: 3,
+  heals: presetOf('home').heals,
+  sitHeals: presetOf('home').sit,
+  rests: presetOf('home').rests,
   light: 'warm',
 }
+numbersAt('home', { heals: [HOME, 'heals', 0, 10], sit: [HOME, 'sitHeals', 0, 20], rests: [HOME, 'rests', 0, 20] })
 
 /** The buildings with flats. */
 export const HOMES: Place[] = [

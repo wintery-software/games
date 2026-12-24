@@ -11,6 +11,7 @@ import { said, type Said } from '../i18n/keys'
 import DEFAULTS from './alliance.json'
 import { type AllianceItem, type Economy, EVERYWHERE, valueOf } from './economy'
 import type { Errand } from './errands'
+import { numbers } from './numbers'
 import { dateAt } from './sun'
 import { ZONE_IDS, type ZoneId, zoneOf } from './zones'
 
@@ -40,20 +41,12 @@ export function stageAt(goal: GoalId, points: number, stages: readonly number[] 
 }
 
 /** The zones each stage of power lights, those about where players come in first. */
-export const POWERED: readonly (readonly ZoneId[])[] = (
-  [
-    ['gateway', 'crossroads'],
-    ['highline', 'station', 'police'],
-    ['martin', 'reed', 'scott', 'benton', 'winchester'],
-    ['saintJames', 'plaza', 'university', 'saratoga', 'kiely', 'bowers', 'pruneridge', 'stevensCreek'],
-    ['airport', 'central', 'duane', 'bayshore', 'lawrence', 'lochinvar', 'oakmead', 'arques', 'montague', 'trimble', 'agnew', 'tasman', 'missionCollege', 'greatAmerica', 'patrickHenry'],
-  ] satisfies ZoneId[][]
-).map((stage: ZoneId[]) => stage.filter((id) => ZONE_IDS.includes(id)))
+export const POWERED: readonly (readonly ZoneId[])[] = DEFAULTS.power.map((stage) => stage.filter((id): id is ZoneId => (ZONE_IDS as string[]).includes(id)))
 export const poweredAt = (stage: number): ReadonlySet<ZoneId> => new Set(POWERED.slice(0, stage).flat())
 
 /** How far off what is said near by is heard with no links at all (m); and with so many stages of them. */
-export const NEAR_R = 500
-export const nearR = (stage: number) => NEAR_R + stage * (valueOf('alliance/chatMetres') ?? 0)
+export const CHAT = numbers('chat', { r: [1, 100_000] })
+export const nearR = (stage: number) => CHAT.r + stage * (valueOf('alliance/chatMetres') ?? 0)
 
 // ── What each player adds ──
 

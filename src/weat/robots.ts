@@ -2,7 +2,7 @@
 
 import type { EffectKind } from './effectKinds'
 import { gearOf, newStack, type GearKind, type Stack } from './gear'
-import { numbers, numbersAt, onNumbers, presetOf } from './numbers'
+import { type KindOf, numbers, numbersAt, onNumbers, presetFor, presetOf } from './numbers'
 import { rollQuality } from './quality'
 
 /**
@@ -32,6 +32,8 @@ export type RobotInfo = {
   burst?: { r: number; damage: number }
   /** Its siren calls those within so far (m). */
   callR?: number
+  /** So many times as many of it by night. */
+  byNight?: number
   /** How likely it leaves something, how good that is (`luck`: quality.ts; 1 without it), what, by how many shares each has, and how many things (`things`; one without it): from, and so many more at the most. `parts`: the same of its parts, where those are what it leaves. */
   dropChance: number
   luck?: number
@@ -40,15 +42,7 @@ export type RobotInfo = {
   parts?: Many
 }
 type Shares = Partial<Record<GearKind, number>>
-type Many = readonly [least: number, more: number]
-
-/** What a courier was on its way with. (It is most of the food and medicine that robots leave: many carry none.) */
-const GOODS: Shares = {
-  water: 14, energyBar: 12, chips: 8, soda: 8, jerky: 6, cannedBeans: 6, apple: 5, bread: 4, sportsDrink: 6, sandwich: 4, duckNeck: 3,
-  bandage: 16, painkiller: 4, splint: 3, antibiotics: 3, firstAidKit: 1.5,
-}
-/** What one with hands may hold. */
-const HELD: Shares = { kitchenKnife: 3, fryingPan: 3, wrench: 3, bat: 3, golfClub: 2, crowbar: 2, shovel: 2, machete: 1, baton: 1, fireAxe: 0.5, sledgehammer: 0.4, katana: 0.2 }
+type Many = [least: number, more: number]
 
 const WOUNDS = presetOf('wounds')
 const CUT = { effect: 'bleeding', chance: WOUNDS.bleeding, s: WOUNDS.bleedingS } as const
@@ -71,22 +65,28 @@ numbersAt('wounds', {
 })
 
 /** What of a kind is among its function's numbers. */
-const HAS = ['health', 'damage', 'everyS', 'v', 'xp', 'share', 'fromS', 'dropChance', 'luck'] as const
-const own = (kind: string) => {
-  const preset: Record<(typeof HAS)[number], number> = presetOf(`robot-${kind}` as 'robot-humanoid')
-  return Object.fromEntries(HAS.map((what) => [what, preset[what]])) as typeof preset
+const HAS = ['health', 'damage', 'everyS', 'reach', 'v', 'strollV', 'mass', 'xp', 'share', 'fromS', 'dropChance', 'luck'] as const
+const own = (kind: KindOf<'drops'>) => {
+  const preset: Record<(typeof HAS)[number], number> = presetOf(`robot-${kind}`)
+  const { least, more, partsLeast, partsMore, ...drops } = presetFor('drops', kind)
+  return {
+    ...(Object.fromEntries(HAS.map((what) => [what, preset[what]])) as typeof preset),
+    drops: { ...drops } as Shares,
+    ...(least !== undefined && { things: [least, more] satisfies Many }),
+    ...(partsLeast !== undefined && { parts: [partsLeast, partsMore] satisfies Many }),
+  }
 }
-const [COURIER, CHARGER, SPRAYER, DEMOLISHER] = [presetOf('robot-courier'), presetOf('robot-charger'), presetOf('robot-sprayer'), presetOf('robot-demolisher')]
+const [COURIER, CHARGER, SPRAYER, PATROL, DEMOLISHER] = [presetOf('robot-courier'), presetOf('robot-charger'), presetOf('robot-sprayer'), presetOf('robot-patrol'), presetOf('robot-demolisher')]
 export const ROBOTS = {
-  humanoid: { ...own('humanoid'), strollV: 0.5, reach: 0.95, mass: 1, h: 1.7, gives: [CUT, FILTH], drops: { ...HELD, parts: 26, bandage: 4 }, parts: [1, 1] },
-  courier: { ...own('courier'), strollV: 0.3, reach: 0.9, mass: 0.7, h: 0.6, gives: [{ effect: 'bleeding', chance: COURIER.bleeding, s: COURIER.bleedingS }, FILTH], drops: GOODS, things: [2, 1] },
-  hound: { ...own('hound'), strollV: 0.8, reach: 0.95, mass: 0.8, h: 0.95, gives: [CUT, FILTH, GASH], drops: { parts: 1 }, parts: [1, 2] },
-  charger: { ...own('charger'), strollV: 0.4, reach: 1.2, mass: 1.6, h: 1.65, burst: { r: CHARGER.burstR, damage: CHARGER.burstDamage }, drops: { parts: 1 }, parts: [3, 3] },
-  sprayer: { ...own('sprayer'), strollV: 0.5, reach: 0.95, mass: 0.9, h: 1.6, gives: [{ effect: 'poison', chance: SPRAYER.poison, s: 0 }, NERVE_DAMAGE], sprayR: 8, drops: { antibiotics: 20, parts: 40 }, parts: [1, 2] },
-  patrol: { ...own('patrol'), strollV: 0.4, reach: 0.95, mass: 0.8, h: 1.6, gives: [CUT], callR: 40, drops: { painkiller: 30, bandage: 30, splint: 10, parts: 20 }, parts: [1, 2] },
-  riot: { ...own('riot'), strollV: 0.5, reach: 1, mass: 1.8, h: 1.75, guard: presetOf('robot-riot').guard, gives: [CUT, NERVE_DAMAGE], drops: { baton: 90, firstAidKit: 25, pistolRounds: 40, bandage: 20, parts: 60 }, parts: [2, 2] },
-  sentry: { ...own('sentry'), strollV: 0.1, reach: 0, mass: 8, h: 1.25, drops: { parts: 1 } },
-  demolisher: { ...own('demolisher'), strollV: 0.4, reach: 1.25, mass: 3.5, h: 2.1, gives: [{ effect: 'fracture', chance: DEMOLISHER.fracture, s: 0 }, TRAUMA, GASH], drops: { sledgehammer: 20, fireAxe: 20, firstAidKit: 25, parts: 60 }, parts: [5, 5] },
+  humanoid: { ...own('humanoid'), h: 1.7, gives: [CUT, FILTH] },
+  courier: { ...own('courier'), h: 0.6, gives: [{ effect: 'bleeding', chance: COURIER.bleeding, s: COURIER.bleedingS }, FILTH] },
+  hound: { ...own('hound'), byNight: presetOf('robot-hound').byNight, h: 0.95, gives: [CUT, FILTH, GASH] },
+  charger: { ...own('charger'), h: 1.65, burst: { r: CHARGER.burstR, damage: CHARGER.burstDamage } },
+  sprayer: { ...own('sprayer'), h: 1.6, gives: [{ effect: 'poison', chance: SPRAYER.poison, s: 0 }, NERVE_DAMAGE], sprayR: SPRAYER.sprayR },
+  patrol: { ...own('patrol'), h: 1.6, gives: [CUT], callR: PATROL.callR },
+  riot: { ...own('riot'), h: 1.75, guard: presetOf('robot-riot').guard, gives: [CUT, NERVE_DAMAGE] },
+  sentry: { ...own('sentry'), h: 1.25 },
+  demolisher: { ...own('demolisher'), h: 2.1, gives: [{ effect: 'fracture', chance: DEMOLISHER.fracture, s: 0 }, TRAUMA, GASH] },
 } satisfies Record<string, RobotInfo>
 
 /** How high over what it stands on the muzzles of a sentry's gun are, and how far out (m). */
@@ -100,15 +100,26 @@ for (const kind of ROBOT_KINDS) {
     health: [is, 'health', 1, 5000, 'whole'],
     damage: [is, 'damage', 0, 500, 'whole'],
     everyS: [is, 'everyS', 0.3, 20],
+    reach: [is, 'reach', 0, 5],
     v: [is, 'v', 0.1, 8],
+    strollV: [is, 'strollV', 0, 8],
+    mass: [is, 'mass', 0.1, 20],
     xp: [is, 'xp', 0, 1000, 'whole'],
     share: [is, 'share', 0, 200],
     fromS: [is, 'fromS', 0, 3600, 'whole'],
     dropChance: [is, 'dropChance', 0, 1],
     luck: [is, 'luck', 0, 10],
     ...(is.burst && { burstDamage: [is.burst, 'damage', 0, 500, 'whole'] as const, burstR: [is.burst, 'r', 0.5, 12] as const }),
+    ...(is.sprayR !== undefined && { sprayR: [is, 'sprayR', 1, 30] as const }),
+    ...(is.callR !== undefined && { callR: [is, 'callR', 0, 200] as const }),
+    ...(is.byNight !== undefined && { byNight: [is, 'byNight', 0, 20] as const }),
     ...(is.guard !== undefined && { guard: [is, 'guard', 0, 1] as const }),
     ...Object.fromEntries((is.gives ?? []).filter((g) => !SHARED.includes(g)).flatMap((g) => [[g.effect, [g, 'chance', 0, 1] as const], ...(g.s ? [[`${g.effect}S`, [g, 's', 0, 3600, 'whole'] as const] as const] : [])])),
+  })
+  numbersAt(`drops-${kind}`, {
+    ...(is.things && { least: [is.things, 0, 0, 20, 'whole'] as const, more: [is.things, 1, 0, 20, 'whole'] as const }),
+    ...(is.parts && { partsLeast: [is.parts, 0, 1, 100, 'whole'] as const, partsMore: [is.parts, 1, 0, 100, 'whole'] as const }),
+    ...Object.fromEntries(Object.keys(is.drops).map((what) => [what, [is.drops, what, 0, 100] as const])),
   })
 }
 
@@ -184,8 +195,8 @@ export function dropsOf(kind: RobotKind, now: number, rnd: () => number, level =
 export function nextKind(s: number, night: boolean, rnd: () => number, times: Partial<Record<RobotKind, number>> = {}): RobotKind {
   const shares: Partial<Record<RobotKind, number>> = {}
   for (const k of ROBOT_KINDS) {
-    const { share, fromS } = robotOf(k)
-    if (s >= fromS) shares[k] = share * (night && k === 'hound' ? 2 : 1) * (times[k] ?? 1)
+    const { share, fromS, byNight = 1 } = robotOf(k)
+    if (s >= fromS) shares[k] = share * (night ? byNight : 1) * (times[k] ?? 1)
   }
   return pick(shares, rnd)
 }

@@ -7,8 +7,8 @@
 
 import { bikeLook, bikeOf, BIKES, isBike, PAINTS, RIDING, type BikeKind } from './bikes'
 import { isRoomFor, STANDS, STANDS_SIDE, standsIn, type BikeStand } from './bikeStands'
-import { crashShare, DRIVER_HEALTH, driveHealth, CRACKED_AT, healthOf, isDriven, isEngineAt, leaks, PANE_HEALTH, paneOf, paneTo, shotShare, sideShare, throughDoor, throughGlass, TYRES, PANES, unharmed, type Struck } from './carHarm'
-import { calm, chase, giveUp, goAstray, goFor, goHome, type Hunt, isHunting, isSeenBy, lose, lossOfTaxi, newsOf, QUIET_S, TAXI_APART, TAXI_SHARE, watch } from './driverless'
+import { crashShare, CAR_STANDS, driveHealth, CRACKED_AT, healthOf, isDriven, isEngineAt, leaks, paneOf, paneTo, shotShare, sideShare, throughDoor, throughGlass, TYRES, PANES, unharmed, type Struck } from './carHarm'
+import { calm, chase, giveUp, goAstray, goFor, goHome, type Hunt, isHunting, isSeenBy, lose, lossOfTaxi, newsOf, TAXI_APART, TAXI_HUNT, watch } from './driverless'
 import { crashCost, crashHarm, drive, goingOf, isShattering, leapHarm, RAM, ramHarm, ramHarmTo, ramHarmToRobot } from './driving'
 import { AXLE, axleOf, BODIES, CAR_L, CAR_W, deepIn, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, taxiOf, TAXIS, type CarInfo, type TaxiKind } from './cars'
 import { BLAST, blastAt, varied } from './harm'
@@ -214,14 +214,8 @@ const FLAT_S = 3.5
 const COAST = 2.6
 /** With so little of its health left, it goes only so fast, of what it is driven at. */
 const WEAK = [[0.2, 0.45], [0.45, 0.72]] as const
-/** Out of health it burns for so long, then blows up (s); a wreck stays until no one is so near (m). */
-const BURN_S = 4.5
+/** A wreck stays until no one is so near (m). */
 const WRECK_GO_R = 60
-/** Each one it runs into costs it so much of the harm done to them. */
-const RAM_COST = 0.25
-/** A blow: a window beside it breaks so often, a tyre cut by a blade so often. */
-const SMASH = 0.45
-const SLASH = 0.35
 /** A blow so near to one of the things a taxi sees with strikes that (m); not the one on its roof, higher than this. */
 const EYE_STRUCK_R = 0.55
 const EYE_STRUCK_H = 1.3
@@ -417,7 +411,7 @@ export class Traffic {
   }
   private drop(c: Car) {
     this.letGo(c)
-    if (c.harm.driver === 'machine' && !c.harm.isWreck) this.hush(c, QUIET_S.gone)
+    if (c.harm.driver === 'machine' && !c.harm.isWreck) this.hush(c, TAXI_HUNT.goneS)
     this.all.delete(c.id)
     if (c.stand) this.out.delete(c.stand)
     this.host.tell({ t: 'carGone', id: c.id })
@@ -452,7 +446,7 @@ export class Traffic {
         const near = ((to.x - from.x) * (p.x - at.x) + (to.z - from.z) * (p.z - at.z)) / Math.hypot(p.x - at.x, p.z - at.z)
         if (!best || near > best.near) best = { lane, i, near }
       }
-      if (best) this.add(best.lane, best.i, this.isTaxiDue(p) && rnd() < TAXI_SHARE ? TAXIS[Math.floor(rnd() * TAXIS.length)] : undefined)
+      if (best) this.add(best.lane, best.i, this.isTaxiDue(p) && rnd() < TAXI_HUNT.share ? TAXIS[Math.floor(rnd() * TAXIS.length)] : undefined)
     }
   }
   private isTaxiDue(p: { x: number; z: number }) {
@@ -599,7 +593,7 @@ export class Traffic {
         this.host.ram(rider.id, ramHarmTo(v), { x: went.x * 0.55 + at.x * 4, z: went.z * 0.55 + at.z * 4 }, Math.max(1, this.downFor(v)), by)
         if (rider.id === c.hunt.who) giveUp(c, this.time)
       }
-      this.wear(c, ramHarm(v) * RAM_COST * 0.6, o, null)
+      this.wear(c, ramHarm(v) * CAR_STANDS.ram * 0.6, o, null)
       c.v *= BIKES[bikeOf(o.look)!].goesBy === 'fuel' ? 0.8 : 0.92
     }
   }
@@ -617,7 +611,7 @@ export class Traffic {
     const strikes = (p: { id: string | number; x: number; y: number; z: number }, mass: number) => {
       c.struck.set(p.id, this.time)
       this.host.tell({ t: 'ram', car: c.id, x: round(p.x), y: round(p.y), z: round(p.z), v: round(v * hits) })
-      this.wear(c, ramHarm(v) * RAM_COST * mass, p, null)
+      this.wear(c, ramHarm(v) * CAR_STANDS.ram * mass, p, null)
       const side = (p.x - c.x) * cos - (p.z - c.z) * sin < 0 ? -1 : 1
       const push = { x: sin * v * 0.4 + cos * side * 2.4, z: cos * v * 0.4 - sin * side * 2.4 }
       if (who && v > RIDING.throwV && mass >= BIKE_STOPS_MASS) this.throwOff(c, v * 0.7)
@@ -658,7 +652,7 @@ export class Traffic {
   /** One of that look, nowhere yet. */
   private made(look: number): Car {
     const { rnd } = this.host
-    return { id: this.ids++, look, x: 0, z: 0, y: 0, facing: 0, tilt: 0, v: 0, way: [], lane: -1, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: 0, thinkAt: 0, temper: 'calm', mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: unharmed(look), panes: PANES.map(() => PANE_HEALTH), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: 1, trunk: {}, budget: 0, toldAt: 0, backUntil: -Infinity, struckAt: -Infinity, hunt: calm() }
+    return { id: this.ids++, look, x: 0, z: 0, y: 0, facing: 0, tilt: 0, v: 0, way: [], lane: -1, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: 0, thinkAt: 0, temper: 'calm', mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: unharmed(look), panes: PANES.map(() => CAR_STANDS.pane), driverHealth: CAR_STANDS.driver, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: 1, trunk: {}, budget: 0, toldAt: 0, backUntil: -Infinity, struckAt: -Infinity, hunt: calm() }
   }
   /** One on a lane, at the i-th of its places, going as fast as it is driven there; `taxi`: which of the machines' it is, if one. */
   add(lane: number, i = 0, taxi?: number): Car {
@@ -1174,7 +1168,7 @@ export class Traffic {
         const isDown = v / mass >= DOWN.v
         this.host.knock(z, ramHarmToRobot(v), { x: sin * v * 0.9 + cos * side * 3.6, z: cos * v * 0.9 - sin * side * 3.6 }, isDown ? this.downFor(v) : 0, by)
         if (isDown) this.headOn(c, z)
-        this.strike(c, end, ramHarm(v) * RAM_COST * mass, z, null)
+        this.strike(c, end, ramHarm(v) * CAR_STANDS.ram * mass, z, null)
         v = Math.abs((c.v *= 0.82))
       } else this.host.shove(z, out.x, out.z)
     }
@@ -1190,7 +1184,7 @@ export class Traffic {
       this.host.ram(p.id, ramHarmTo(v), { x: sin * v * 0.55 + cos * side * 4, z: cos * v * 0.55 - sin * side * 4 }, v >= DOWN.v ? this.downFor(v) : 0, by)
       if (v >= DOWN.v) this.headOn(c, p)
       if (p.id === c.hunt.who) giveUp(c, this.time)
-      this.strike(c, end, ramHarm(v) * RAM_COST, p, null)
+      this.strike(c, end, ramHarm(v) * CAR_STANDS.ram, p, null)
       v = Math.abs((c.v *= 0.85))
     }
     if (c.struck.size > 20) for (const [id, at] of c.struck) if (at < this.time - STRUCK_S) c.struck.delete(id)
@@ -1264,7 +1258,7 @@ export class Traffic {
     const bike = bikeOf(c.look)
     if (!harm.health && bike && BIKES[bike].goesBy !== 'fuel') return this.breakUp(c)
     // (One that finds its way no more has it from whoever saw to that, whatever it runs into.)
-    if (!harm.health && !harm.burnS) (harm.burnS = BURN_S), (c.litBy = by ?? c.hunt.lostBy)
+    if (!harm.health && !harm.burnS) (harm.burnS = CAR_STANDS.burnS), (c.litBy = by ?? c.hunt.lostBy)
     if (by) this.frighten(c, by, true)
     // (Who strikes one has it after them, wherever they are, but on a side it does not see to.)
     const who = isTaxi && by && !lossOfTaxi(c) && c.hunt.who === null && !harm.burnS ? this.host.people().find((p) => p.id === by && !p.isSpared && !p.isFolk && isSeenBy(c, p)) : undefined
@@ -1285,7 +1279,7 @@ export class Traffic {
     if (!isOpen) {
       c.panes[pane] -= damage
       if (c.panes[pane] <= 0) c.harm.glass |= 1 << pane
-      else if (c.panes[pane] <= PANE_HEALTH * CRACKED_AT) c.harm.cracked = (c.harm.cracked ?? 0) | (1 << pane)
+      else if (c.panes[pane] <= CAR_STANDS.pane * CRACKED_AT) c.harm.cracked = (c.harm.cracked ?? 0) | (1 << pane)
     }
     const { l, w } = sizeOf(c.look)
     const [along, across] = [[l * 0.2, 0], [-l * 0.3, 0], [0, w / 2], [0, -w / 2]][pane]
@@ -1321,7 +1315,7 @@ export class Traffic {
     Object.assign(c.harm, { burnS: 0, isWreck: true, health: 0, flat: (1 << TYRES) - 1, glass: (1 << PANES.length) - 1, driver: c.harm.driver === 'in' || c.harm.driver === 'dead' ? 'dead' : 'out' })
     c.v = 0
     this.letGo(c)
-    if (isTaxiLook(c.look)) this.hush(c, QUIET_S.destroyed)
+    if (isTaxiLook(c.look)) this.hush(c, TAXI_HUNT.destroyedS)
     this.harmed.set(c, { x: c.x, y: c.y + 0.5, z: c.z })
     this.host.blow(c.x, c.y + 0.5, c.z, c.litBy)
     // (Of a machine a player has destroyed there are parts left, beside it.)
@@ -1365,8 +1359,8 @@ export class Traffic {
       if (far > w.reach || (far > 0.1 && (dx * Math.sin(facing) + dz * Math.cos(facing)) / far < Math.cos((w.arcDeg / 2) * (Math.PI / 180)))) continue
       const isBeside = Math.abs(at.across) > wide / 2 - 0.01
       const damage = w.damage * k * varied(this.host.rnd)
-      if (w.isSharp && isBeside && Math.abs(Math.abs(at.along) - axleOf(c.look)) < 0.45 && this.host.rnd() < SLASH) this.flatten(c, tyreAt(c.look, at.along, at.across))
-      else if (isBeside && at.along > from && at.along < to && damage > 12 && this.host.rnd() < SMASH) c.harm.glass |= 1 << PANES.indexOf(at.across > 0 ? 'left' : 'right')
+      if (w.isSharp && isBeside && Math.abs(Math.abs(at.along) - axleOf(c.look)) < 0.45 && this.host.rnd() < CAR_STANDS.slash) this.flatten(c, tyreAt(c.look, at.along, at.across))
+      else if (isBeside && at.along > from && at.along < to && damage > 12 && this.host.rnd() < CAR_STANDS.smash) c.harm.glass |= 1 << PANES.indexOf(at.across > 0 ? 'left' : 'right')
       const eyes = eyesOf(c.look).map((e, i) => ({ i, ...e, off: Math.hypot(e.along - at.along, e.across - at.across) })).filter((e) => e.high < EYE_STRUCK_H && e.off < EYE_STRUCK_R)
       if (eyes.length) this.strikeEye(c, eyes.reduce((a, b) => (b.off < a.off ? b : a)).i, damage, p.id)
       this.strike(c, paneTo(c.look, at), damage, spot, p.id)

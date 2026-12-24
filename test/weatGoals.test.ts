@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'vitest'
 
-import { dailyMost, GOAL_IDS, GOALS, NEAR_R, nearR, POWERED, poweredAt, stageAt, stageItem, stagesOf } from '@/weat/alliance'
+import { CHAT, dailyMost, GOAL_IDS, GOALS, nearR, POWERED, poweredAt, stageAt, stageItem, stagesOf } from '@/weat/alliance'
 import { errandAct } from '@/weat/errandActs'
 import { type Errand, GIVER_IDS, giverAt, giverOf, offersOf, openOffers, roundOf, spotOf, wayOf } from '@/weat/errands'
 import { World } from '@/weat/game'
@@ -39,7 +39,7 @@ describe('how far a goal is', () => {
     expect(POWERED).toHaveLength(GOALS.power)
     expect(POWERED.flat().sort()).toEqual([...ZONE_IDS].sort())
     expect([...poweredAt(1)]).toEqual([...POWERED[0]])
-    expect([nearR(0), nearR(2)]).toEqual([NEAR_R, NEAR_R + 500])
+    expect([nearR(0), nearR(2)]).toEqual([CHAT.r, CHAT.r + 500])
   })
 })
 
@@ -138,7 +138,7 @@ describe('what everyone together has done', () => {
     const { w, p } = withEngineer()
     const b = w.join('b', 'B')
     const hears = () => (w.drain(), w.hear('a', { t: 'chat', channel: 'near', text: '嗨' }), w.drain().each.filter(({ msg }) => msg.t === 'chat').map(({ to }) => to))
-    b.x = p.x + NEAR_R + 200
+    b.x = p.x + CHAT.r + 200
     b.z = p.z
     expect(hears()).toEqual(['a'])
     w.setGoals({ points: { ...NONE, comms: stagesOf('comms')[0] }, model: 'M' })

@@ -36,8 +36,10 @@ export function shelfOf(kind: GearKind): Shelf {
 }
 
 /** What is sold by the box: how many in one, at its one price. */
-const BOX: Partial<Record<GearKind, number>> = { rimfireRounds: 25, pistolRounds: 10, magnumRounds: 10, shells: 5, rifleRounds: 5, carbineRounds: 20, shortRifleRounds: 20, blackoutRounds: 20, heavyPistolRounds: 10, longRifleRounds: 5, springfieldRounds: 5, sniperRounds: 5, heavyRounds: 5 }
-export const boxOf = (kind: GearKind) => BOX[kind] ?? 1
+export function boxOf(kind: GearKind) {
+  const gear = gearOf(kind)
+  return gear.is === 'ammo' ? gear.box : 1
+}
 /** What one of a thing is worth now, new and plain; 0: no shop knows it. */
 export const worthOf = (kind: GearKind) => ((valueOf(kind) ?? 0) * priceRateOf(kind)) / boxOf(kind)
 
@@ -56,29 +58,29 @@ export function priceAt(shop: Shop, good: GearKind, q: Quality = 0): number {
 /** The least one of a thing is to be had for anywhere: no one gives more for it, whatever the prices are. */
 export const cheapest = (kind: GearKind, q: Quality = 0) => Math.min(...SHOPS.map((s) => priceAt(s, kind, q) / boxOf(kind) || Infinity))
 
-/** From one truck to the next. */
-export const TRUCK_EVERY_MS = 30 * 60_000
-/** How often a truck brings none of a thing: of what is cheap, and of what is dear. */
-const LACK = [0.12, 0.45] as const
-const DEAR = 200
+/** An admin may say it has so many of a thing at the most (worker/weatShops.ts). */
+export const STOCK_MOST = 999
+/**
+ * What a truck brings. `everyMin`: from one to the next. `lackCheap` and `lackDear`: how often it brings none of a thing, of what costs next
+ * to nothing and of what costs `dear` or more. `lotWorth`: what one lot of a thing is worth, about (coins): of what is
+ * dear there are few, and never more than `lotMost`; nor less than `lotLeast` (a share) of that. `luck`: how good it all is
+ * (quality.ts): a shop has little that is better than plain.
+ */
+export const TRUCK = numbers('truck', { everyMin: [1, 1440, 'whole'], lackCheap: [0, 1], lackDear: [0, 1], dear: [1, 100_000], lotWorth: [1, 1_000_000], lotMost: [1, STOCK_MOST, 'whole'], lotLeast: [0, 1], luck: [0, 10] })
+export const truckEveryMs = () => TRUCK.everyMin * 60_000
 /** And of a gun, the rarer the dearer the real one is, whatever is asked for it here. (Edited too: gunEdits.ts.) */
 export const LACKS: Partial<Record<GearKind, number>> = gunDefaults('lack')
-/** What one lot of a thing is worth, about (coins): of what is dear there are few. */
-const LOT_WORTH = 420
-const LOT_MAX = 40
-/** A shop has little that is better than plain. */
-const SHOP_LUCK = 0.75
 
-export const truckOf = (now: number) => Math.floor(now / TRUCK_EVERY_MS)
-export const nextTruckAt = (now: number) => (truckOf(now) + 1) * TRUCK_EVERY_MS
+export const truckOf = (now: number) => Math.floor(now / truckEveryMs())
+export const nextTruckAt = (now: number) => (truckOf(now) + 1) * truckEveryMs()
 
 const lotOf = (shop: Shop, good: GearKind) => [...`${shop.id}/${good}`].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7)
 /** How good all are of a thing that a truck brought a shop. */
-export const qualityOf = (shop: Shop, good: GearKind, truck: number): Quality => (isGraded(good) ? rollQuality(SHOP_LUCK, () => hash(lotOf(shop, good) + 2, truck)) : 0)
+export const qualityOf = (shop: Shop, good: GearKind, truck: number): Quality => (isGraded(good) ? rollQuality(TRUCK.luck, () => hash(lotOf(shop, good) + 2, truck)) : 0)
 /** How often a truck brings none of a thing. */
 export function lackOf(good: GearKind) {
   if (LACKS[good] !== undefined) return LACKS[good]
-  return LACK[0] + (LACK[1] - LACK[0]) * Math.min(1, (valueOf(good) ?? 0) / DEAR)
+  return TRUCK.lackCheap + (TRUCK.lackDear - TRUCK.lackCheap) * Math.min(1, (valueOf(good) ?? 0) / TRUCK.dear)
 }
 /** How many of a thing a truck brings a shop, by its price before the crisis. */
 export function broughtTo(shop: Shop, good: GearKind, truck: number) {
@@ -86,8 +88,8 @@ export function broughtTo(shop: Shop, good: GearKind, truck: number) {
   if (!price || !sellsAt(shop, good)) return 0
   const lot = lotOf(shop, good)
   if (hash(lot, truck) < lackOf(good)) return 0
-  const most = Math.min(LOT_MAX, (LOT_WORTH / price / PRICE_TIMES[qualityOf(shop, good, truck)]) * (valueOf('shop/stockRate', shop.id) ?? 0))
-  return Math.max(1, Math.round(most * (0.4 + 0.6 * hash(lot + 1, truck))))
+  const most = Math.min(TRUCK.lotMost, (TRUCK.lotWorth / price / PRICE_TIMES[qualityOf(shop, good, truck)]) * (valueOf('shop/stockRate', shop.id) ?? 0))
+  return Math.max(1, Math.round(most * (TRUCK.lotLeast + (1 - TRUCK.lotLeast) * hash(lot + 1, truck))))
 }
 
 /** The coins a truck brings a shop for what it takes. */
@@ -101,8 +103,6 @@ export function stockNow(shop: Shop, kept: Stock | undefined, now: number): Stoc
   const goods = Object.fromEntries(goodsOf(shop).flatMap((k) => (broughtTo(shop, k, truck) ? [[k, { n: broughtTo(shop, k, truck), q: qualityOf(shop, k, truck) }]] : [])))
   return { truck, goods, cash: cashOf(shop) }
 }
-/** An admin may say it has so many of a thing at the most (worker/weatShops.ts). */
-export const STOCK_MOST = 999
 export const leftAt = ({ goods }: Stock, good: GearKind) => goods[good]?.n ?? 0
 
 // ── What a shop takes ──

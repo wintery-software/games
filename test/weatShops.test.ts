@@ -16,7 +16,7 @@ import { fixtureNear, originOf, partsOf, USE_R } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { SHOP_PLACES, SHOP_ROOMS, shelfIn } from '@/weat/rooms/shops'
 import { shopAct } from '@/weat/shopActs'
-import { boxOf, broughtTo, BUY_MAX, goodsOf, leftAt, nextTruckAt, offerFor, priceAt, qualityOf, type SaleAsk, shelfOf, SHOPS, stockNow, TRUCK_EVERY_MS, truckOf, type ShopAsk, type ShopShows } from '@/weat/shops'
+import { boxOf, broughtTo, BUY_MAX, goodsOf, leftAt, nextTruckAt, offerFor, priceAt, qualityOf, type SaleAsk, shelfOf, SHOPS, stockNow, truckEveryMs, truckOf, type ShopAsk, type ShopShows } from '@/weat/shops'
 import { setEconomy } from '@/weat/economy'
 import { ECONOMY } from './weatEconomy'
 
@@ -64,7 +64,7 @@ describe('what is on the shelves', () => {
     expect(leftAt(stock, good)).toBe(broughtTo(AID, good, truckOf(NOW)))
     stock.goods[good]!.n -= 3
     expect(leftAt(stockNow(AID, stock, NOW), good)).toBe(broughtTo(AID, good, truckOf(NOW)) - 3)
-    expect(nextTruckAt(NOW) - NOW).toBeLessThanOrEqual(TRUCK_EVERY_MS)
+    expect(nextTruckAt(NOW) - NOW).toBeLessThanOrEqual(truckEveryMs())
     expect(leftAt(stockNow(AID, stock, nextTruckAt(NOW)), good)).toBe(broughtTo(AID, good, truckOf(NOW) + 1))
   })
   test('another price changes nothing of what is there already', () => {
@@ -137,7 +137,7 @@ describe('buying', () => {
   })
   test('rounds come by the box', () => {
     let now = NOW
-    while (!broughtTo(REEDS, 'pistolRounds', truckOf(now))) now += TRUCK_EVERY_MS
+    while (!broughtTo(REEDS, 'pistolRounds', truckOf(now))) now += truckEveryMs()
     const { p, buy } = at(REEDS, now)
     p.coins = priceAt(REEDS, 'pistolRounds')
     buy('pistolRounds', 1)

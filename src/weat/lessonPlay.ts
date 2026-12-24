@@ -11,7 +11,7 @@ import { drive, DRIVE_ZOOM, stickWheel, type Driven, type Wheel } from './drivin
 import { stepOn } from './gait'
 import { besideOf, sideOf } from './filling'
 import { type Food, gearOf, isSwallowed, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
-import { type GunKind, MUZZLE_V } from './guns'
+import { type GunKind, GUNS } from './guns'
 import { Grid, HEIGHT } from './grid'
 import { MUZZLE_H, muzzleAt } from './shot'
 import { doingsOf, type Doing } from './doings'
@@ -327,7 +327,7 @@ export class LessonPlay {
       const [sin, cos] = [Math.sin(me.facing), Math.cos(me.facing)]
       const kind = held!.kind as GunKind
       const { x, y, z } = muzzleAt(me, me.facing, 0, this.stage.muzzleOut(kind))
-      this.stage.effects.shot([x, y, z], [[me.x + sin * SHOT_L, me.y + MUZZLE_H, me.z + cos * SHOT_L]], MUZZLE_V[kind])
+      this.stage.effects.shot([x, y, z], [[me.x + sin * SHOT_L, me.y + MUZZLE_H, me.z + cos * SHOT_L]], GUNS[kind].muzzleV)
       this.stage.jolt(0.06)
       return this.put(this.shown.hand, { ...held!, loaded: Math.max(0, held!.loaded! - 1) })
     }
