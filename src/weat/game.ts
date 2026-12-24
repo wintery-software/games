@@ -184,7 +184,7 @@ export const NOBODY = { id: 'nobody', name: '无名氏' }
 
 export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; spans?: Spans; powers?: Powers; stamina: Stamina; worn: Worn; /** Where they last fell, until they have been back; in a room, where one comes out of it. */ fellAt?: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark?: { x: number; z: number } | null; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** What they keep there; none: nothing yet. */ store?: HomeKept; /** What they have met (codex.ts); none: nothing yet. */ codex?: CodexEntry[]; /** Their experience, and the points on their attributes (attributes.ts); none: nothing yet. */ xp?: number; points?: Points; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
-export type Here = Player & { inside: InRoom | null; codex: CodexEntry[]; xp: number; points: Points } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Their page is still loading: no one meets them until it says they are here. */ isComing: boolean; /** They ride a lift, until then at the latest: no one meets them before they are out of it. */ rideUntil: number; /** On their way through a door (indoors.ts); and how many times more nothing harms them on such a way, as it was then. */ passing: Passing | null; guards: { n: number; at: number }; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; at: number } | null; usedAt: number; sparedUntil: number; /** Knocked off their feet, until then; and the car they are dragged under. */ flooredUntil: number; under: number | null; /** What of their stamina they were last told. */ toldStamina: number; /** The car whose driver they have a gun on. */ aimsAt: number | null; /** The car they drive. */ drives: number | null; isFolk: boolean }
+export type Here = Player & { inside: InRoom | null; codex: CodexEntry[]; xp: number; points: Points } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Their page is still loading: no one meets them until it says they are here. */ isComing: boolean; /** They ride a lift, until then at the latest: no one meets them before they are out of it. */ rideUntil: number; /** On their way through a door (indoors.ts); and how many times more nothing harms them on such a way, as it was then. */ passing: Passing | null; guards: { n: number; at: number }; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; stack: Stack; at: number } | null; usedAt: number; sparedUntil: number; /** Knocked off their feet, until then; and the car they are dragged under. */ flooredUntil: number; under: number | null; /** What of their stamina they were last told. */ toldStamina: number; /** The car whose driver they have a gun on. */ aimsAt: number | null; /** The car they drive. */ drives: number | null; isFolk: boolean }
 /** What someone is eating or putting to use, from where in their pack; begun, and done (s). */
 type Use = { slot: number; stack: Stack; from: number; at: number }
 /** Laid down: some of one thing, or coins. */
@@ -1035,7 +1035,7 @@ export class World {
   }
   private takeInHand(p: Here, slot: number) {
     if (slot !== NO_SLOT && (!isSlot(slot) || slot >= HAND_SLOTS)) return
-    if (slot !== p.hand) this.stopUse(p)
+    if (slot !== p.hand) this.stopUse(p), (p.reload = null)
     p.hand = slot
     this.packNew(p)
   }
@@ -1125,12 +1125,12 @@ export class World {
     if (!countOf(p.pack, g.ammo)) return this.no(p, `${gearOf(g.ammo).name}不足`)
     this.stopUse(p)
     const s = round(g.reloadS * reloading(p).value)
-    p.reload = { slot: p.hand, at: this.time + s }
-    this.news.push({ t: 'reloads', id: p.id, s })
+    p.reload = { slot: p.hand, stack: p.pack[p.hand]!, at: this.time + s }
+    this.news.push({ t: 'reloads', id: p.id, slot: p.hand, s })
   }
   private reloaded(p: Here) {
-    const { slot, at } = p.reload!
-    if (slot !== p.hand || !gunAt(p.pack, slot)) return void (p.reload = null)
+    const { slot, stack, at } = p.reload!
+    if (slot !== p.hand || p.pack[slot] !== stack) return void (p.reload = null)
     if (this.time < at) return
     p.reload = null
     load(p.pack, slot)
