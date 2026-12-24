@@ -9,7 +9,7 @@ import { FENCE_LINES } from '@/weat/allianceBase'
 import { isOldFence, stretchesAlong } from '@/weat/fences'
 import FENCES from '@/weat/fences.json'
 import { World } from '@/weat/game'
-import { chunkOf, CHUNK, Grid, HEIGHT } from '@/weat/grid'
+import { chunkOf, CHUNK, Grid, HEIGHT, isLand } from '@/weat/grid'
 import type { Stand } from '@/weat/ruin'
 import { Sandbox } from '@/weat/sandbox'
 import { survivorsLand } from '@/weat/shut'
@@ -32,7 +32,8 @@ const LINES = [...FENCES.fences.map((l) => ['railing', pairs(l)] as const), ...F
 const SQUARES = new Set(LINES.flatMap(([, l]) => l.slice(1).flatMap(([x, z], i) => {
   const [a, b] = l[i]
   const n = Math.ceil(Math.hypot(x - a, z - b))
-  return Array.from({ length: n + 1 }, (_, k) => chunkOf(Math.floor(a + ((x - a) * k) / n), Math.floor(b + ((z - b) * k) / n)))
+  // (One may end on the land's very edge.)
+  return Array.from({ length: n + 1 }, (_, k) => [Math.floor(a + ((x - a) * k) / n), Math.floor(b + ((z - b) * k) / n)] as const).filter((at) => isLand(...at)).map((at) => chunkOf(...at))
 })))
 const stretches = [...SQUARES].flatMap((c) => land.standsOf!(c).filter((s) => s.stretch)) as Extract<Stand, { stretch: object }>[]
 /** The left and the right end of one: where it is, and how high. */
