@@ -64,6 +64,7 @@ export default {
     burstRange: '自爆范围',
     callRange: '警报范围',
     inflicts: '造成状态',
+    weakPoint: '弱点',
     // What goes on two wheels: on grass and earth, and how far a full battery or tank goes.
     offRoadPace: '越野速度',
     rideRange: '续航里程',

@@ -7,8 +7,8 @@
 
 import { bikeLook, bikeOf, BIKES, isBike, PAINTS, RIDING, type BikeKind } from './bikes'
 import { isRoomFor, STANDS, STANDS_SIDE, standsIn, type BikeStand } from './bikeStands'
-import { CAR_HEALTH, crashShare, DRIVER_HEALTH, driveHealth, CRACKED_AT, healthOf, isDriven, isEngineAt, leaks, PANE_HEALTH, paneOf, paneTo, shotShare, sideShare, throughDoor, throughGlass, TYRES, PANES, unharmed, type Struck } from './carHarm'
-import { calm, chase, giveUp, goFor, goHome, type Hunt, isHunting, newsOf, QUIET_S, TAXI_APART, TAXI_HARM, TAXI_SHARE, watch } from './driverless'
+import { crashShare, DRIVER_HEALTH, driveHealth, CRACKED_AT, healthOf, isDriven, isEngineAt, leaks, PANE_HEALTH, paneOf, paneTo, shotShare, sideShare, throughDoor, throughGlass, TYRES, PANES, unharmed, type Struck } from './carHarm'
+import { calm, chase, giveUp, goAstray, goFor, goHome, type Hunt, isHunting, isSeenBy, lose, lossOfTaxi, newsOf, QUIET_S, TAXI_APART, TAXI_SHARE, watch } from './driverless'
 import { crashCost, crashHarm, drive, goingOf, isShattering, leapHarm, RAM, ramHarm, ramHarmTo, ramHarmToRobot } from './driving'
 import { AXLE, axleOf, BODIES, CAR_L, CAR_W, deepIn, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, taxiOf, TAXIS, type CarInfo, type TaxiKind } from './cars'
 import { BLAST, blastAt, varied } from './harm'
@@ -24,6 +24,7 @@ import { numbers } from './numbers'
 import { carInWay } from './shot'
 import { streetAt } from './street'
 import { robotOf } from './robots'
+import { eyeHealth, eyesOf, isGone, lossOf } from './taxiEyes'
 
 /** `at`: x and z, one place after another; `to`: the lanes it leads into (none: out of the area); `v`: as fast as it is driven (m/s). */
 export type Lane = { at: number[]; to: number[]; v: number; isTurn?: number }
@@ -220,6 +221,9 @@ const RAM_COST = 0.25
 /** A blow: a window beside it breaks so often, a tyre cut by a blade so often. */
 const SMASH = 0.45
 const SLASH = 0.35
+/** A blow so near to one of the things a taxi sees with strikes that (m); not the one on its roof, higher than this. */
+const EYE_STRUCK_R = 0.55
+const EYE_STRUCK_H = 1.3
 /** One dead at the wheel lies on the horn so often. */
 const SLUMP = 0.45
 /** Drivers who stop with a player under them, and for how long (s). */
@@ -654,9 +658,10 @@ export class Traffic {
   add(lane: number, i = 0, taxi?: number): Car {
     const { rnd } = this.host
     const isTaxi = taxi !== undefined
+    const look = taxi ?? Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS))
     const way = this.dots(lane).slice(i).map((d, k) => ({ ...d, at: k * DOT }))
     const { x, z, v } = way[0]
-    const c: Car = { ...this.made(taxi ?? Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS))), x, z, y: laneAt(this.host.grid(), this.lanes, this.dots, lane, i), v, way, lane, vTo: v, temper: isTaxi ? 'calm' : this.temper(), harm: isTaxi ? { ...unharmed(), driver: 'machine' } : unharmed(), fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd() }
+    const c: Car = { ...this.made(look), x, z, y: laneAt(this.host.grid(), this.lanes, this.dots, lane, i), v, way, lane, vTo: v, temper: isTaxi ? 'calm' : this.temper(), harm: isTaxi ? { ...unharmed(look), driver: 'machine' } : unharmed(look), fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd() }
     this.measure(c.way, 0)
     this.goOn(c)
     this.place(c)
@@ -1016,16 +1021,19 @@ export class Traffic {
   // ── A taxi of the machines (driverless.ts) ──
 
   private watchFor(c: Car, all: Walking[]) {
-    if (watch(c, all, this.time, this.host.grid())) this.host.tell({ t: 'honk', id: c.id, isLong: true })
+    const isLost = !!lossOfTaxi(c)
+    if (!isLost && watch(c, all, this.time, this.host.grid())) this.host.tell({ t: 'honk', id: c.id, isLong: true })
     // (Off its lane it goes, and has none until it is back on one.)
-    if (c.way.length && isHunting(c, this.time)) (c.way = []), Object.assign(c, { side: 0, sideTo: 0, sideV: 0, stuckS: 0 }), Object.assign(c.hunt, { steer: 0, floors: undefined })
+    if (c.way.length && (isLost || isHunting(c, this.time))) (c.way = []), Object.assign(c, { side: 0, sideTo: 0, sideV: 0, stuckS: 0 }), Object.assign(c.hunt, { steer: 0, floors: undefined })
   }
   /** Off its lane: after someone, or on its way back to one. */
   private prowl(c: Car, all: Walking[], dt: number) {
     const [grid, others, power] = [this.host.grid(), this.others(c), this.powerOf(c)]
     const was = { x: c.x, z: c.z }
     let hit = { v: 0, car: null as number | null }
-    if (isHunting(c, this.time)) hit = chase(c, all, power, dt, this.time, grid, others)
+    const loss = lossOfTaxi(c)
+    if (loss) hit = goAstray(c, loss, power, dt, this.time, grid, others, this.host.rnd)
+    else if (isHunting(c, this.time)) hit = chase(c, all, power, dt, this.time, grid, others)
     else {
       const at = this.homeOf(c)
       if (at && this.joins(c, at)) return
@@ -1221,7 +1229,7 @@ export class Traffic {
   /** How much of its speed it still has in it. */
   private powerOf({ look, harm, flatAt }: Car) {
     if (!isDriven(harm) || harm.burnS || harm.isWreck) return 0
-    const weak = WEAK.find(([least]) => driveHealth(look, harm) < CAR_HEALTH * least)?.[1] ?? 1
+    const weak = WEAK.find(([least]) => driveHealth(look, harm) < healthOf(look) * least)?.[1] ?? 1
     if (harm.driver === 'machine') return weak * (harm.flat ? TAXI_FLAT_K : 1)
     return weak * (harm.flat ? Math.max(0, 1 - (this.time - flatAt) / FLAT_S) : 1)
   }
@@ -1242,17 +1250,18 @@ export class Traffic {
     if (damage > 0) this.takeOff(c)
     const isTaxi = harm.driver === 'machine'
     const was = harm.health
-    harm.health = Math.max(0, was - damage * (isTaxi && by ? TAXI_HARM : 1))
+    harm.health = Math.max(0, was - damage)
     const lost = (was - harm.health) / healthOf(c.look)
     harm.dents = PANES.map((_, i) => (harm.dents?.[i] ?? 0) + (side === null ? lost / PANES.length : side === i ? lost : 0))
     if (side !== null) c.fuel = Math.max(0, c.fuel - leaks(c.look, side, lost))
     // (With no fuel in it, it is only broken.)
     const bike = bikeOf(c.look)
     if (!harm.health && bike && BIKES[bike].goesBy !== 'fuel') return this.breakUp(c)
-    if (!harm.health && !harm.burnS) (harm.burnS = BURN_S), (c.litBy = by)
+    // (One that finds its way no more has it from whoever saw to that, whatever it runs into.)
+    if (!harm.health && !harm.burnS) (harm.burnS = BURN_S), (c.litBy = by ?? c.hunt.lostBy)
     if (by) this.frighten(c, by, true)
-    // (Who strikes one has it after them, wherever they are.)
-    const who = isTaxi && by && c.hunt.who === null && !harm.burnS ? this.host.people().find((p) => p.id === by && !p.isSpared && !p.isFolk) : undefined
+    // (Who strikes one has it after them, wherever they are, but on a side it does not see to.)
+    const who = isTaxi && by && !lossOfTaxi(c) && c.hunt.who === null && !harm.burnS ? this.host.people().find((p) => p.id === by && !p.isSpared && !p.isFolk && isSeenBy(c, p)) : undefined
     if (who) goFor(c, who, this.time)
     this.harmed.set(c, { x: at.x, y: at.y, z: at.z })
   }
@@ -1276,6 +1285,16 @@ export class Traffic {
     const [along, across] = [[l * 0.2, 0], [-l * 0.3, 0], [0, w / 2], [0, -w / 2]][pane]
     this.strike(c, pane, damage, { ...inCar(c, along, across), y: c.y + 1 }, null)
     return isOpen
+  }
+  /** One of the things a taxi sees with struck so hard: enough of that, and it is off. */
+  private strikeEye(c: Car, at: number, damage: number, by: string | null) {
+    const { harm, hunt } = c
+    if (harm.isWreck || isGone(harm.eyes ?? 0, at)) return
+    hunt.taken[at] = (hunt.taken[at] ?? 0) + damage
+    if (hunt.taken[at] < eyeHealth(eyesOf(c.look)[at])) return
+    const couldFind = !lossOf(c.look, harm.eyes)
+    harm.eyes = (harm.eyes ?? 0) | (1 << at)
+    if (couldFind && lossOf(c.look, harm.eyes)) lose(c, by, this.time)
   }
   private hurtDriver(c: Car, damage: number, by: string | null) {
     if (c.harm.who) return this.host.hurt(c.harm.who, damage, by)
@@ -1313,6 +1332,7 @@ export class Traffic {
   private shot(c: Car, at: Struck, damage: number, spot: { x: number; y: number; z: number }, by: string, pierce = 0) {
     const onPlayers = c.harm.who ? SHOT.onPlayers : 1
     if (at.part === 'tyre') this.flatten(c, at.at)
+    if (at.part === 'eye') this.strikeEye(c, at.at, damage, by)
     if (at.part === 'pane') {
       const isWhole = paneOf(c.harm, at.at) !== 'broken'
       c.harm.glass |= 1 << at.at
@@ -1323,7 +1343,7 @@ export class Traffic {
     // (A taxi of the machines has no one behind its windows, but what steers it.)
     const share = shotShare(at.part === 'pane' && c.harm.driver === 'machine' ? 'body' : at.part, pierce)
     if (at.part === 'body') this.strike(c, at.side, damage * share, spot, by)
-    else this.wear(c, damage * share, spot, by, at.part === 'pane' ? at.at : PANES.indexOf(at.at % 2 ? 'right' : 'left'))
+    else this.wear(c, damage * share, spot, by, at.part === 'eye' ? null : at.part === 'pane' ? at.at : PANES.indexOf(at.at % 2 ? 'right' : 'left'))
   }
   /** A weapon swung at whatever car is in its reach, that way: whether one was struck. */
   struckBy(p: { id: string; x: number; y: number; z: number }, facing: number, w: Weapon, k: number) {
@@ -1341,6 +1361,8 @@ export class Traffic {
       const damage = w.damage * k * varied(this.host.rnd)
       if (w.isSharp && isBeside && Math.abs(Math.abs(at.along) - axleOf(c.look)) < 0.45 && this.host.rnd() < SLASH) this.flatten(c, tyreAt(c.look, at.along, at.across))
       else if (isBeside && at.along > from && at.along < to && damage > 12 && this.host.rnd() < SMASH) c.harm.glass |= 1 << PANES.indexOf(at.across > 0 ? 'left' : 'right')
+      const eyes = eyesOf(c.look).map((e, i) => ({ i, ...e, off: Math.hypot(e.along - at.along, e.across - at.across) })).filter((e) => e.high < EYE_STRUCK_H && e.off < EYE_STRUCK_R)
+      if (eyes.length) this.strikeEye(c, eyes.reduce((a, b) => (b.off < a.off ? b : a)).i, damage, p.id)
       this.strike(c, paneTo(c.look, at), damage, spot, p.id)
       return true
     }
@@ -1361,6 +1383,7 @@ export class Traffic {
       // (Whoever rides on two wheels is thrown by it as anyone else is, game.ts.)
       if (isBike(c.look)) c.harm.who || this.topple(c, ((c.x - x) / (Math.hypot(c.x - x, c.z - z) || 1)) * 6 * k, ((c.z - z) / (Math.hypot(c.x - x, c.z - z) || 1)) * 6 * k)
       else this.hurtDriver(c, BLAST.people * k, by)
+      for (const i of eyesOf(c.look).keys()) this.strikeEye(c, i, BLAST.cars * k, by)
       this.wear(c, BLAST.cars * k, { x: c.x, y: c.y + 0.5, z: c.z }, by, paneTo(c.look, { along, across }))
     }
   }

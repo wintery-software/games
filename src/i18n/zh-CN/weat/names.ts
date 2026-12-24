@@ -263,6 +263,8 @@ export default {
   taxi: { driverless: '无人驾驶出租车', twoSeater: '双座无人驾驶出租车' },
   /** What goes on two wheels (bikes.ts). */
   bike: { roadBike: '公路车', mountainBike: '山地车', electricBike: '电助力山地车', scooter: '电动滑板车', motorcycle: '摩托车' },
+  /** What they see with (taxiEyes.ts). */
+  taxiEye: { radar: '激光雷达', camera: '摄像头' },
   /** attributes.ts */
   attribute: {
     strength: '力量',

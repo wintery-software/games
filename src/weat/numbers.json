@@ -52,6 +52,7 @@
   "offer": { "oldFood": 0.5 },
   "drive": { "v": 17, "backV": 5, "pull": 4.6, "fades": 0.7, "brake": 11, "roll": 1.4 },
   "steer": { "most": 0.6, "halfV": 8, "soon": 7 },
+  "taxis": { "driverless": 2400, "twoSeater": 2000, "radar": 600, "corner": 300, "camera": 450, "nearM": 10, "straysS": 25, "faltersS": 10 },
   "brakeLamps": { "on": 3, "off": 2 },
   "carWeak": { "badly": 0.2, "badlyV": 0.5, "hurt": 0.45, "hurtV": 0.75, "flat": 0.4 },
   "fuel": { "m": 9000, "s": 2400, "fillS": 9 },

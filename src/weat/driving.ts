@@ -47,12 +47,12 @@ export const FILL_V = 0.6
 export const filled = (dt: number) => dt / FUEL.fillS
 export const isAtPumps = ({ x, z }: { x: number; z: number }) => x > PUMPS.x0 && x < PUMPS.x1 && z > PUMPS.z0 && z < PUMPS.z1
 
-/** How much of its speed so much health leaves it, of so much when nothing ails it. */
-export const weakness = (health: number, full = CAR_HEALTH) => (health < full * WEAK.badly ? WEAK.badlyV : health < full * WEAK.hurt ? WEAK.hurtV : 1)
+/** How much of its speed so much health leaves it. */
+export const weakness = (health: number) => (health < CAR_HEALTH * WEAK.badly ? WEAK.badlyV : health < CAR_HEALTH * WEAK.hurt ? WEAK.hurtV : 1)
 /** How much of its speed it still has in it. */
 export function powerOf(harm: CarHarm, fuel: number, look: number) {
   if (fuel <= 0 || harm.burnS || harm.isWreck || !harm.health) return 0
-  return weakness(driveHealth(look, harm), healthOf(look)) * (harm.flat ? WEAK.flat : 1)
+  return weakness((driveHealth(look, harm) / healthOf(look)) * CAR_HEALTH) * (harm.flat ? WEAK.flat : 1)
 }
 /** The same of one on two wheels: that, and how much whoever rides it gets out of it (bikes.ts `rideShare`). */
 export function ridePowerOf(look: number, harm: CarHarm, left: number, legs: number, isTired: boolean) {

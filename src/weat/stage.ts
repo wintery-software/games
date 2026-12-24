@@ -75,6 +75,7 @@ import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
 import { lightOf, type SignalLight } from './signals'
 import type { ZoneId } from './zones'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
+import { lossOf } from './taxiEyes'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
@@ -199,6 +200,8 @@ const BEAM_SOFT = 0.6
 const BEAM_COLOR = '#ffe6b8'
 /** That of a taxi of the machines, red as its lamps. */
 const TAXI_BEAM_COLOR = '#ff2a16'
+/** The lamps of one that finds its way no more go on and off once in so long (ms). */
+const BLINK_MS = 900
 const FIGURE_LAYER = 2
 /** The things there is something to do with, in a room or the doors out on the land, each by itself: never drawn but for its outline, and met by the pointer. */
 const THING_LAYER = 3
@@ -261,7 +264,7 @@ const LIES_UP = 0.4
 const [LEAN_K, FALL_K, MOUNT_K] = [9, 7, 9]
 const MOUNTED_V = 0.7
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
-export type CarModel = T.Group & { userData: { body: T.Mesh; /** On two wheels: none of its own. */ lamps?: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling?: RollingWheels; /** On two wheels, what moves of it instead; how far it leans to its left (rad); and how far whoever rides it is up on it, a foot off the ground (0 to 1). */ bike?: { kind: BikeKind; moves: BikeWheels; lean: number; k: number; /** Its lamp is lit once it is dark. */ isLit: boolean }; braking: BrakeLamps; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean } }
+export type CarModel = T.Group & { userData: { body: T.Mesh; /** On two wheels: none of its own. */ lamps?: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling?: RollingWheels; /** On two wheels, what moves of it instead; how far it leans to its left (rad); and how far whoever rides it is up on it, a foot off the ground (0 to 1). */ bike?: { kind: BikeKind; moves: BikeWheels; lean: number; k: number; /** Its lamp is lit once it is dark. */ isLit: boolean }; braking: BrakeLamps; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean; /** A taxi that finds its way no more (taxiEyes.ts). */ isLost: boolean } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** A mesh, or points, or lines: what has a shape and a material. */
@@ -1190,7 +1193,7 @@ export class Stage {
     if (kind) return this.bike(g, look, kind)
     const { body, lamps, brakes, wheels } = carParts(look)
     const rolling = new RollingWheels(wheels)
-    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, braking: new BrakeLamps(), was: null, seen: '', isTaxi: isTaxi(look) }
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, braking: new BrakeLamps(), was: null, seen: '', isTaxi: isTaxi(look), isLost: false }
     g.userData.brakes.visible = false
     g.add(g.userData.body, g.userData.lamps!, g.userData.brakes, g.userData.wheels)
     // (Its nose down the way it goes, whichever that is.)
@@ -1202,7 +1205,7 @@ export class Stage {
   private bike(g: CarModel, look: number, kind: BikeKind) {
     const { body, brakes, moving } = bikeParts(look)
     const moves = new BikeWheels(moving)
-    g.userData = { body: this.mesh(body), brakes: this.mesh(brakes), wheels: this.mesh(moves.geometry), bike: { kind, moves, lean: STANDS_LEAN, k: 0, isLit: false }, glass: null, braking: new BrakeLamps(), was: null, seen: '', isTaxi: false }
+    g.userData = { body: this.mesh(body), brakes: this.mesh(brakes), wheels: this.mesh(moves.geometry), bike: { kind, moves, lean: STANDS_LEAN, k: 0, isLit: false }, glass: null, braking: new BrakeLamps(), was: null, seen: '', isTaxi: false, isLost: false }
     g.userData.brakes.visible = false
     g.add(g.userData.body, g.userData.brakes, g.userData.wheels)
     g.rotation.order = 'YXZ'
@@ -1257,7 +1260,8 @@ export class Stage {
   /** A car as it is, harmed so. */
   harmCar(g: CarModel, look: number, id: number, harm: CarHarm) {
     const { bike } = g.userData
-    const seen = bike ? seenBike(harm) : seenHarm(harm)
+    g.userData.isLost = !harm.isWreck && !!lossOf(look, harm.eyes)
+    const seen = bike ? seenBike(harm) : seenHarm(harm, look)
     if (seen === g.userData.seen) return
     g.userData.seen = seen
     if (bike) {
@@ -1548,9 +1552,11 @@ export class Stage {
   private lightCars(day: number) {
     const dark = T.MathUtils.smoothstep(1 - day, 0.35, 0.8)
     const near = [...this.cars].filter((c) => c.visible && c.userData.seen !== 'wreck' && (!c.userData.bike || c.userData.bike.isLit)).sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
-    for (const c of near) if (c.userData.lamps) c.userData.lamps.visible = dark > 0
+    // (One that finds its way no more blinks them, whatever the hour.)
+    const isBlinkOn = performance.now() % BLINK_MS < BLINK_MS / 2
+    for (const c of near) if (c.userData.lamps) c.userData.lamps.visible = c.userData.isLost ? isBlinkOn : dark > 0
     this.beams.forEach((l, i) => {
-      l.intensity = near[i] ? BEAM * dark : 0
+      l.intensity = (near[i]?.userData.lamps?.visible ?? near[i]?.userData.bike?.isLit) ? BEAM * dark : 0
       Object.assign(l, { distance: BEAM_REACH, angle: BEAM_RAD, penumbra: BEAM_SOFT }).color.set(near[i]?.userData.isTaxi ? TAXI_BEAM_COLOR : BEAM_COLOR)
       if (!near[i]) return
       near[i].updateMatrixWorld()
@@ -2053,7 +2059,7 @@ export class Stage {
   taxiPicture(kind: TaxiKind, px = 72) {
     const look = taxiLook(kind)
     const car = this.car(look)
-    this.harmCar(car, look, 0, { ...unharmed(), driver: 'machine' })
+    this.harmCar(car, look, 0, { ...unharmed(look), driver: 'machine' })
     car.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(car, true)
     const size = box.getSize(new T.Vector3())
