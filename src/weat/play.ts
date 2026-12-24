@@ -1958,7 +1958,6 @@ export class Play {
     if (at && this.litName) this.putWord(this.litName, at.x, at.top - NAME_OVER_PX)
     if (this.wayOut && this.lit?.does === 'leave') this.wayOut.style.visibility = 'hidden'
     for (const [e, pin] of this.pins) this.putPin(e, pin)
-    this.tellWay()
   }
   /** What the mouse's pointer is, by what a press would do where it is. */
   private turnPointer() {
@@ -4487,6 +4486,8 @@ export class Play {
       if (me.model && this.darkAt === null && !this.lift) this.film.write(dt, this.moving(), me, { x: me.x + middle.x, y: me.y - this.rise - low + CHEST_H, z: me.z + middle.z }, me.model.userData.held)
       this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, spin)
     }
+    // (By the picture just drawn: it stands still on the place however the camera goes.)
+    if (!isFallen) this.tellWay()
     const isRoundAsked = !!this.gettingUp && performance.now() - this.gettingUp.from < RISE_ROUND_MOST_MS
     const isThere = this.darkAt === null || (isRoundAsked ? this.stage.isWholeRound : this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z)))
     if (this.gettingUp) this.hears.loading(Math.min((performance.now() - this.gettingUp.from) / RISE_LEAST_MS, isThere ? 1 : RISE_WAITS_AT), null)

@@ -52,10 +52,20 @@ describe('the way to a marked place', () => {
         expect((p.x - from.x) * dx + (p.y - from.y) * dy).toBeGreaterThan(20)
       }
   })
-  it('begins at the edge nearest a player who is off the page', () => {
-    const p = at({ x: 196, y: -500 }, UPRIGHT, { x: 900, y: 400 })
-    expect(p.x + w / 2).toBeLessThanOrEqual(381 + 1e-6)
-    expect(p.y - h).toBeGreaterThanOrEqual(54 - 1e-6)
+  it('is on the way there from the middle of the page, the player off it', () => {
+    const p = at({ x: -900, y: 400 }, UPRIGHT, { x: 900, y: 400 })
+    expect(p.x).toBeCloseTo(12 + w / 2)
+    expect(p.y).toBeCloseTo(400)
+  })
+})
+
+describe('a player under the interface', () => {
+  it('leaves the pin clear of it all the same', () => {
+    const c = { ...UPRIGHT, boxes: [...UPRIGHT.boxes, { left: 12, top: 160, right: 130, bottom: 330 }] }
+    for (let a = 0; a < 360; a++) {
+      const p = at({ x: 100 + Math.cos((a * Math.PI) / 180) * 9000, y: 280 + Math.sin((a * Math.PI) / 180) * 9000 }, c, { x: 100, y: 280 })
+      expect(isMet(p, c)).toBe(false)
+    }
   })
 })
 
@@ -64,15 +74,17 @@ describe('the pin from picture to picture', () => {
     const edge = new Edge()
     const bare = { ...UPRIGHT, boxes: [] }
     const to = { x: 196, y: -4000 }
-    expect(edge.place('a', to, PLAYER, bare, 0).y).toBeCloseTo(94)
-    // Something comes to lie there, down to 200.
+    // Something lies there, down to 200; then it is gone.
     const under = { ...bare, boxes: [{ left: 100, top: 54, right: 300, bottom: 200 }] }
-    const y = [16, 100, 200, 1000].map((now) => edge.place('a', to, PLAYER, under, now).y)
-    expect(y[0]).toBeLessThan(160)
-    expect(y).toEqual([...y].sort((a, b) => a - b))
-    expect(y[3]).toBeCloseTo(248)
+    expect(edge.place('a', to, PLAYER, under, 0).y).toBeCloseTo(248)
+    const y = [16, 100, 200, 1000].map((now) => edge.place('a', to, PLAYER, bare, now).y)
+    expect(y[0]).toBeGreaterThan(200)
+    expect(y).toEqual([...y].sort((a, b) => b - a))
+    expect(y[3]).toBeCloseTo(94)
+    // Back again: clear of it at once.
+    expect(edge.place('a', to, PLAYER, under, 1016).y).toBeCloseTo(248)
     // Another place: there at once.
-    expect(edge.place('b', { x: 196, y: 300 }, PLAYER, under, 1016)).toEqual({ x: 196, y: 300 })
+    expect(edge.place('b', { x: 196, y: 300 }, PLAYER, under, 1032)).toEqual({ x: 196, y: 300 })
   })
   it('stays on a place that is seen as the player walks', () => {
     const edge = new Edge()
