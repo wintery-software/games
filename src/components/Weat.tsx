@@ -21,12 +21,11 @@ import {
   GlassTextarea,
   Tip,
   TipGroup,
-  toast,
 } from '@/components/kit'
 import { useLandscapePhone, useMedia, useNarrow } from '@/components/layout'
 import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
-import { type PadZone, usePad } from '@/components/Pad'
+import { usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
 import { useIsAdmin } from '@/components/useIsAdmin'
@@ -104,11 +103,14 @@ const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8, runPx: 48 }, butto
 const GUN_PAD: PadLayout = { ...PAD, buttons: ['fire', 'jump', 'reload', 'aim'] }
 /** At the wheel of a car. */
 const DRIVING_PAD: PadLayout = { ...PAD, buttons: ['brake', 'getOut'] }
-/** Where a thumb calls the stick up: shares of the screen, from its lower left. */
-const ZONE_UPRIGHT = { w: 0.42, h: 0.28 }
-const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
-/** The stick lies over the world: seen through. */
-const SEEN_THROUGH = '[&_[data-slot=card]]:bg-shade/40'
+/** The stick lies over the world: seen through, and what is beside its round is the world's to touch. */
+const STICK = '!pointer-events-none *:pointer-events-auto [&_[data-slot=card]]:bg-shade/40'
+/** Two fingers so soon after each other (ms) and so near (px) are one hand's, turning or zooming the picture, though one of them lands on the stick. */
+const PAIR_MS = 100
+const PAIR_PX = 200
+type Landed = { id: number; x: number; y: number; at: number; on: EventTarget }
+const isPair = (e: React.PointerEvent, o: Landed | null) => !!o && e.pointerType === 'touch' && e.timeStamp - o.at < PAIR_MS && Math.hypot(e.clientX - o.x, e.clientY - o.y) < PAIR_PX
+const landedOf = (e: React.PointerEvent): Landed => ({ id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, on: e.target })
 /** How long the red of a blow takes to go, the heart to beat at it, and the picture to come out of the dark after a fall (ms). */
 const HURT_MS = 700
 const BEAT_MS = 380
@@ -354,6 +356,7 @@ function Game() {
           slowSounds(is)
           if (is) closeAll()
         },
+        camera: (mode, camera) => changeSettings({ [`${mode}Camera`]: camera }),
       },
       areaOf(),
     )
@@ -413,7 +416,7 @@ function Game() {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold' }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump, settings.useBy])
   useStopByMouse(play, !!shown.using)
-  useEffect(() => play?.setForward({ walking: settings.walkingCamera === 'forward', driving: settings.drivingCamera === 'forward' }), [play, settings.walkingCamera, settings.drivingCamera])
+  useEffect(() => play?.setCameras({ walking: settings.walkingCamera, driving: settings.drivingCamera }), [play, settings.walkingCamera, settings.drivingCamera])
   useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {
@@ -481,7 +484,6 @@ function Game() {
   // (Refreshed by itself, it would take them from where they play now.)
   useEffect(() => (outBy ? keepPageWhile(() => true) : undefined), [outBy])
 
-  const toldCamera = useRef<ReturnType<typeof notify> | null>(null)
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -500,15 +502,14 @@ function Game() {
       else if (e.code === 'KeyT') setIsOnlineOpen((was) => !was)
       // (F is the window's in use where it has something for it; it shuts the window of the thing at hand, too.)
       else if (e.code === 'KeyF') windows.takes('KeyF') || (isUsing && near?.id === used!.id ? setUsed(null) : play?.useNear())
+      // (In the pack, and where it lies beside a store or a shop, not what is in hand.)
+      else if (e.code === 'KeyG') isUsing || windows.takes('KeyG') || e.defaultPrevented || play?.discardHand()
       else if (e.code === 'Escape') play?.closeMenu()
       else if (e.code === 'KeyR') play?.reload()
       else if (e.code === 'KeyV' && play) {
-        const key = play.isDriving ? 'drivingCamera' : 'walkingCamera'
-        const camera = settingsNow()[key] === 'free' ? 'forward' : 'free'
-        changeSettings({ [key]: camera })
+        const camera = play.turnCompass()
         // (Pressed again, only the last is told.)
-        if (toldCamera.current !== null) toast.dismiss(toldCamera.current)
-        toldCamera.current = notify(t(`weat.settings.${camera}`), 1500)
+        notify(t(`weat.camera.${camera}`), 1500, 'camera')
       }
     }
     addEventListener('keydown', onKey)
@@ -592,29 +593,9 @@ function Game() {
     },
     [play],
   )
-  const [zone, setZone] = useState<PadZone | null>(null)
-  const stickPage = useRef<HTMLDivElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const hotbar = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const find = () => {
-      const share = sideways ? ZONE_SIDEWAYS : ZONE_UPRIGHT
-      const { left, right: w, bottom: h } = stickPage.current!.getBoundingClientRect()
-      // (Clear of the hotbar: over it on a phone held upright, beside it on a larger screen.)
-      const bar = hotbar.current?.getBoundingClientRect()
-      const bottom = isTight && bar ? bar.top : h
-      const right = Math.min(w * share.w, isTight || sideways || !bar ? Infinity : bar.left)
-      setZone({ left, top: bottom - h * share.h, right, bottom })
-    }
-    find()
-    // (The page as it is laid out, not by `resize` and `innerWidth`: an iPhone may tell the old sizes for a while after it is turned.)
-    const ro = new ResizeObserver(find)
-    ro.observe(stickPage.current!)
-    // (The effects over the meters make it taller as they come, and are to be tapped.)
-    if (hotbar.current) ro.observe(hotbar.current)
-    return () => ro.disconnect()
-  }, [sideways, isTight, shown.isReady])
-  const pad = usePad(shown.drives ? DRIVING_PAD : gunAt(shown.own.pack, shown.own.hand) ? GUN_PAD : PAD, onHold, zone)
+  const pad = usePad(shown.drives ? DRIVING_PAD : gunAt(shown.own.pack, shown.own.hand) ? GUN_PAD : PAD, onHold)
 
   // The world under a finger or the mouse.
   const pointOf = (e: React.PointerEvent) => {
@@ -622,6 +603,22 @@ function Game() {
     return [e.clientX - r.left, e.clientY - r.top] as const
   }
   const isTouch = (e: React.PointerEvent) => e.pointerType === 'touch'
+  /** The finger last landed on the world, and on the stick, while it is down. */
+  const onWorld = useRef<Landed | null>(null)
+  const onStick = useRef<Landed | null>(null)
+  const lifted = (e: React.PointerEvent) => {
+    for (const on of [onWorld, onStick]) if (on.current?.id === e.pointerId) on.current = null
+  }
+  const stickHandlers = {
+    onPointerDownCapture: (e: React.PointerEvent) => {
+      if (!isPair(e, onWorld.current)) return void (onStick.current = landedOf(e))
+      e.stopPropagation()
+      box.current!.setPointerCapture(e.pointerId)
+      play?.pointerDown(e.pointerId, ...pointOf(e), true)
+    },
+    onPointerUpCapture: lifted,
+    onPointerCancelCapture: lifted,
+  }
   // (Listened to by hand: only so can it keep the browser from zooming the page.)
   useEffect(() => {
     const el = box.current!
@@ -739,7 +736,7 @@ function Game() {
       }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       topLeft={{ upright: null, sideways: <div inert={isAway} className={cn(HIDING, 'mt-2')}>{chatButton}</div> }}
-      bottomLeft={{ upright: pad.bottomLeft ? <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> : !isTight && chatButton, sideways: null }}
+      bottomLeft={{ upright: pad.bottomLeft ? <div className={STICK} {...stickHandlers}>{pad.bottomLeft.upright}</div> : !isTight && chatButton, sideways: null }}
       bottom={{
         upright: (
           // (The menu ends the screen's last row: beside the nine, or, with no room for that, under them, clear of the pad.)
@@ -804,11 +801,20 @@ function Game() {
           // (The others move the camera as they are dragged: play.ts.)
           if (e.button) return play?.dragFrom(...pointOf(e), e.button === 2)
           ;(document.activeElement as HTMLElement | null)?.blur?.()
+          const stick = onStick.current
+          if (stick && isPair(e, stick)) {
+            // (The stick is told to let go: taken so soon, it may not have had hold of the finger yet, and would not hear that it lost it.)
+            stick.on.dispatchEvent(new PointerEvent('pointercancel', { pointerId: stick.id, pointerType: 'touch', bubbles: true }))
+            e.currentTarget.setPointerCapture(stick.id)
+            const r = e.currentTarget.getBoundingClientRect()
+            play?.pointerDown(stick.id, stick.x - r.left, stick.y - r.top, true)
+          }
+          if (isTouch(e)) onWorld.current = landedOf(e)
           play?.pointerDown(e.pointerId, ...pointOf(e), isTouch(e))
         }}
         onPointerMove={(e) => play?.pointerMove(e.pointerId, ...pointOf(e), isTouch(e), e.buttons)}
-        onPointerUp={(e) => play?.pointerUp(e.pointerId)}
-        onPointerCancel={(e) => play?.pointerUp(e.pointerId, true)}
+        onPointerUp={(e) => (lifted(e), play?.pointerUp(e.pointerId))}
+        onPointerCancel={(e) => (lifted(e), play?.pointerUp(e.pointerId, true))}
         onPointerLeave={() => play?.pointerOut()}
         onContextMenu={(e) => e.preventDefault()}
         // (Nor does the middle button scroll the page.)
@@ -830,8 +836,6 @@ function Game() {
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-shade opacity-0" />
       </div>
       {play && shown.isReady && <Guide play={play} isHidden={isAway} />}
-      {/* The page, but for the column at the left: where the stick's room is measured (its padding tells of a safe area that comes late). */}
-      <div ref={stickPage} className="pointer-events-none invisible fixed inset-0 pb-[env(safe-area-inset-bottom)] landscape-phone:left-(--side)" />
       {/* What of the page is clear, for a room to lie in: beside the small map (held sideways, the nine beside it), or, upright, under it. */}
       <div
         ref={clear}
@@ -857,7 +861,7 @@ function Game() {
         </AtThing>
       )}
       {pad.sidewaysStick && sideways && (
-        <div ref={column} inert={isAway} className={cn(HIDING, 'fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', SEEN_THROUGH)}>
+        <div ref={column} inert={isAway} className={cn(HIDING, 'fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', STICK)} {...stickHandlers}>
           {pad.sidewaysStick}
         </div>
       )}
@@ -922,7 +926,8 @@ function Game() {
           isHidden={isAway}
           className="fixed top-[calc(var(--bar)-48px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-31 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:w-28"
           onOpen={() => setIsMapOpen(!isMapOpen)}
-          onNorth={() => play.faceNorth()}
+          isKeyed={!isTouched}
+          onCompass={() => play.turnCompass()}
         >
           {shown.weather && <WeatherNow weather={shown.weather} />}
         </Minimap>

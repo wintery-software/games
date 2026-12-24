@@ -14,8 +14,6 @@ export default {
   control: 'Controles',
   walkingCamera: 'Cámara a pie',
   drivingCamera: 'Cámara al conducir',
-  free: 'Libre',
-  forward: 'Hacia delante',
   autoClimb: 'Trepar automáticamente',
   use: 'Usar objetos',
   press: 'Pulsar',

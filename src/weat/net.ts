@@ -217,7 +217,7 @@ export type PutOut = { code: 'replaced' | 'kicked' } | { code: 'banned'; reason:
 export type DevAsk =
   /** To stand there, on top of whatever is there. */
   | { do: 'go'; x: number; z: number }
-  /** To be well, with all there is to build with. */
+  /** To be well, with all there is to build with; or, where nothing is built, with the best of each sort of gear (bestKit.ts). */
   | { do: 'fill' }
   /** To be hurt by nothing, never tired, never short of rounds, and to walk so many times as fast. */
   | { do: 'be'; isSafe: boolean; isTireless?: boolean; hasEndlessRounds?: boolean; speed: number }

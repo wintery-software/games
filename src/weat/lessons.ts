@@ -94,6 +94,13 @@ const items = (isHeld: boolean): Script => function* (t) {
   yield 0.8
   // Put away again.
   yield* t.press('3', '2', () => t.take(NO_SLOT))
+  if (!t.isTouch) {
+    // The pistol thrown away.
+    yield 0.6
+    yield* t.press('2', '1', () => t.take(1))
+    yield 0.6
+    yield* t.press('G', '1', () => t.put(1, null))
+  }
   yield AGAIN_S
 }
 
@@ -265,17 +272,19 @@ const camera: Script = function* (t) {
 }
 
 const map: Script = function* (t) {
-  t.place([0, 0], [0, -1])
+  t.place([0, 0], [1, 0])
   yield 0.5
   yield* t.press('M', 'map', () => t.show({ panel: 'map' }))
   yield 1.5
   yield* t.press('M', 'close', () => t.show({ panel: null }))
   yield 0.4
-  // Turned away, and back to north by the compass.
+  // Turned away, and by the compass back to north; and once more, to the way they face.
   yield* t.during(0.6, (k) => t.turnTo(NORTH_TURN + 0.7 * k))
   yield 0.2
   yield* t.move('compass', 0.6)
   yield* t.click(() => t.faceNorth())
+  yield 1
+  yield* t.click(() => t.faceForward())
   yield AGAIN_S
 }
 
@@ -306,7 +315,7 @@ export const LESSONS: Lesson[] = [
   { key: 'move', caps: [['W', ''], ['Shift', 'A', 'S', 'D']], has: ['stick'], script: move },
   { key: 'jump', caps: [['space']], has: ['jump', 'attack'], script: jump },
   { key: 'attack', caps: [['left']], has: ['jump', 'attack'], script: attack },
-  { key: 'items', caps: [['1', '2', '3', 'left']], has: ['bar', 'attack'], script: items(false), scriptByHolding: items(true) },
+  { key: 'items', caps: [['1', '2', '3', 'left', 'G']], has: ['bar', 'attack'], script: items(false), scriptByHolding: items(true) },
   { key: 'reload', caps: [['left', 'R', 'Z']], has: ['bar', 'attack'], script: reload },
   { key: 'pack', caps: [['B', 'left', 'Ctrl', 'Shift', '3', 'F', 'G']], has: ['bag'], script: pack },
   { key: 'indoors', caps: [['F']], has: [], script: indoors },

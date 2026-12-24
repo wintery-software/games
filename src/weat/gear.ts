@@ -151,7 +151,7 @@ export const isSpoiled = (s: Stack, now: number) => s.until !== undefined && now
 
 /** Whether two go in one place: of one kind, and as good as each other in all they do. */
 type Like = Pick<Stack, 'kind' | 'q' | 'affixes'>
-const isAlike = (a: Like, b: Like) => a.kind === b.kind && (a.q ?? 0) === (b.q ?? 0) && affixKey(a) === affixKey(b)
+export const isAlike = (a: Like, b: Like) => a.kind === b.kind && (a.q ?? 0) === (b.q ?? 0) && affixKey(a) === affixKey(b)
 export const affixKey = ({ affixes = [] }: Like) => affixes.map(({ id, by }) => `${id} ${by}`).join()
 /** How many of a kind, of that quality, there is room for. */
 export const roomFor = (pack: Pack, kind: GearKind, q: Quality = 0) => pack.reduce((n, s) => n + (!s ? stackOf(kind) : isAlike(s, { kind, q }) ? Math.max(0, stackOf(kind) - s.n) : 0), 0)
