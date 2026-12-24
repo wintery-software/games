@@ -49,8 +49,6 @@ export const GUNS = {
   mp5: gun('pistolRounds', { kg: 3.1, damage: 85, range: 28, spreadDeg: 2, everyS: 0.075, holds: 30, reloadS: 1.6, push: 0.3, hits: 1200, heard: 30 }),
   // (Cheap for all it holds.)
   p320: gun('pistolRounds', { kg: 0.8, damage: 88, range: 21, spreadDeg: 2.8, everyS: 0.27, holds: 17, reloadS: 1.7, push: 0.45, hits: 700, heard: 32, isLong: false }),
-  // (Small: light, soon filled and not heard so far, but it holds little and strays.)
-  p365: gun('pistolRounds', { kg: 0.5, damage: 79, range: 15, spreadDeg: 4, everyS: 0.28, holds: 10, reloadS: 1.35, push: 0.35, hits: 600, heard: 26, isLong: false }),
   pdp: gun('pistolRounds', { kg: 0.72, damage: 84, range: 22, spreadDeg: 2, everyS: 0.26, holds: 18, reloadS: 1.6, push: 0.4, hits: 800, heard: 32, isLong: false }),
   // (Fires for as long as it is held, as the submachine guns do, all at the real one's rate; and is empty in a moment.)
   glock18: gun('pistolRounds', { kg: 0.67, damage: 80, range: 17, spreadDeg: 6, everyS: 0.05, holds: 19, reloadS: 1.6, push: 0.25, hits: 1000, heard: 34, isLong: false }),

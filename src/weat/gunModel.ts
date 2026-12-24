@@ -7,11 +7,11 @@ import { BRASS } from './gunParts'
 import { GunMaker } from './gunShapes'
 import { axmc, huntingRifle, m14, m82, rimfireRifle, shotgun, svd, t3x } from './huntingGunModel'
 import type { Builder } from './model'
-import { glock18, p320, p365, pdp, pistol, revolver, staccato } from './pistolModel'
+import { glock18, p320, pdp, pistol, revolver, staccato } from './pistolModel'
 import { ak47, ar15, ddm4, mcx, mp5, sr25, vector } from './rifleModel'
 import { MUZZLE_OUT } from './shot'
 
-const GUNS_MADE: Record<GunKind, (m: GunMaker) => void> = { rimfireRifle, huntingRifle, shotgun, ar15, ak47, mcx, ddm4, t3x, mp5, p320, p365, pdp, glock18, staccato, vector, sr25, m14, svd, axmc, m82, pistol, revolver }
+const GUNS_MADE: Record<GunKind, (m: GunMaker) => void> = { rimfireRifle, huntingRifle, shotgun, ar15, ak47, mcx, ddm4, t3x, mp5, p320, pdp, glock18, staccato, vector, sr25, m14, svd, axmc, m82, pistol, revolver }
 const all = (isFull: boolean) => Object.fromEntries(Object.entries(GUNS_MADE).map(([kind, make]) => [kind, (b: Builder) => make(new GunMaker(b, isFull))])) as Record<GunKind, (b: Builder) => void>
 /** In full: for the hands of a player, and to be looked at by itself. */
 export const GUN_MODELS = all(true)

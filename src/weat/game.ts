@@ -25,7 +25,7 @@ import { ON_PLAYERS, type GunKind } from './guns'
 import { powerBounds } from './affixes'
 import { type Gift, giveTo } from './gifts'
 import { isLuckSet, luckAt, type LuckSet } from './luck'
-import { renewAffixes } from './oldAffixes'
+import { renewKept } from './oldKept'
 import { Folk, packOf, type One } from './folk'
 import { laneAt, Papers, RANGE_M, RISE_MOST } from './range'
 import { sightIn, type Sight } from './sight'
@@ -329,7 +329,7 @@ export class World {
   ) {
     this.luckSet = isLuckSet(kept?.luck) ? kept.luck : null
     const land = (this.land = rules.isBuildable ? made : survivorsLand(made))
-    for (const [key, value] of Object.entries(kept ?? {})) if (/^(room|drop):/.test(key)) renewAffixes(value)
+    for (const [key, value] of Object.entries(kept ?? {})) if (/^(room|drop):/.test(key)) renewKept(value)
     this.horde = new Horde({
       grid: () => this.grid,
       roads: land.roads,
@@ -472,7 +472,12 @@ export class World {
       this.dirty.add('sheep')
       this.dirty.add('meta')
     }
-    for (const [key, value] of Object.entries(kept ?? {})) if (key.startsWith('drop:')) this.relay(+key.slice(5), value as LyingKept, meta?.land === land.id)
+    for (const [key, value] of Object.entries(kept ?? {})) {
+      if (!key.startsWith('drop:')) continue
+      // (Nothing is left of some: oldKept.ts.)
+      if ((value as LyingKept).stack) this.relay(+key.slice(5), value as LyingKept, meta?.land === land.id)
+      else this.gone.add(key)
+    }
     // (The oldest first, as they were laid.)
     this.drops = new Map([...this.drops].sort(([a], [b]) => a - b))
     this.wasNight = isNight(this.now())
@@ -564,7 +569,7 @@ export class World {
       this.teams.came(was)
       return was
     }
-    renewAffixes(kept)
+    renewKept(kept)
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
     const isNew = !kept
     const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }

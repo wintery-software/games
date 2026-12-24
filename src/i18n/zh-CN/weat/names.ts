@@ -116,7 +116,6 @@ export default {
     mcx: `${nameOf('SIG Sauer')} MCX 步枪`,
     mp5: `${nameOf('Heckler & Koch')} MP5 冲锋枪`,
     p320: `${nameOf('SIG Sauer')} P320 手枪`,
-    p365: `${nameOf('SIG Sauer')} P365 手枪`,
     pdp: `${nameOf('Walther')} PDP 手枪`,
     glock18: `${nameOf('Glock')} 18 全自动手枪`,
     staccato: `${nameOf('Staccato')} 2011 手枪`,

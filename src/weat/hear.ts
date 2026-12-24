@@ -36,7 +36,6 @@ const each = (of: 'cylinder' | 'shell' | 'round', which: readonly (1 | 2 | 3)[],
 export const CHANGES: Record<GunKind, Change> = {
   pistol: PISTOL,
   p320: PISTOL,
-  p365: PISTOL,
   pdp: PISTOL,
   glock18: PISTOL,
   staccato: PISTOL,

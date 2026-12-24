@@ -113,7 +113,6 @@ export default {
     mcx: `${nameOf('SIG Sauer')} MCX Rifle`,
     mp5: `${nameOf('Heckler & Koch')} MP5 Submachine Gun`,
     p320: `${nameOf('SIG Sauer')} P320 Pistol`,
-    p365: `${nameOf('SIG Sauer')} P365 Pistol`,
     pdp: `${nameOf('Walther')} PDP Pistol`,
     glock18: `${nameOf('Glock')} 18 Machine Pistol`,
     staccato: `${nameOf('Staccato')} 2011 Pistol`,

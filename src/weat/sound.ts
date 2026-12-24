@@ -111,7 +111,6 @@ export const WAYS: Record<Sound, Way> = {
   'gun-mcx': { file: 'weat/gun-mcx.mp3', gain: 0.4, heard: 40 },
   'gun-mp5': { file: 'weat/gun-mp5.mp3', gain: 0.37, heard: 50 },
   'gun-p320': { file: 'weat/gun-p320.mp3', gain: 0.5, heard: 60 },
-  'gun-p365': { file: 'weat/gun-p365.mp3', gain: 0.42, heard: 52 },
   'gun-pdp': { file: 'weat/gun-pdp.mp3', gain: 0.5, heard: 60 },
   'gun-glock18': { file: 'weat/gun-glock18.mp3', gain: 0.32, heard: 58 },
   'gun-staccato': { file: 'weat/gun-staccato.mp3', gain: 0.48, heard: 60 },
