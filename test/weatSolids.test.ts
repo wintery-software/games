@@ -3,12 +3,12 @@
 
 import { expect, test } from 'vitest'
 
-import { Grid, HEIGHT, LAND_FROM, LAND_TO } from '@/weat/grid'
+import { Grid, HEIGHT, PART_SIZE } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
 import { meets, solidsOf, type Solid } from '@/weat/solids'
 import { survivorsLand } from '@/weat/shut'
 import { floorAt, isBlockedAt, PLAYER_R, walk, type Walker } from '@/weat/walk'
-import { wholeLand } from './weatWholeLand'
+import { PARTS_HERE, wholeLand } from './weatWholeLand'
 
 const land = survivorsLand(await wholeLand())
 const solids = solidsOf(land)
@@ -79,9 +79,9 @@ test('nothing of what stands about is sunk in the ground', () => {
   const grid = gridOf()
   const seen = new Set<object>()
   const sunk: string[] = []
-  for (let x = LAND_FROM[0]; x < LAND_TO[0]; x++)
-    for (let z = LAND_FROM[1]; z < LAND_TO[1]; z++)
-      for (const s of solids.at(x, z)) {
+  for (const [x0, z0] of PARTS_HERE)
+    for (let n = 0; n < PART_SIZE ** 2; n++)
+      for (const s of solids.at(x0 + Math.floor(n / PART_SIZE), z0 + (n % PART_SIZE))) {
         if (seen.has(s)) continue
         seen.add(s)
         // (What is told to lie flat, or on a slope's own edge, is not looked at.)
