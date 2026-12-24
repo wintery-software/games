@@ -11,8 +11,6 @@ import type { Quality } from './quality'
 import { type Armed, openTo } from './weaponAffixes'
 
 const BEST: Quality = 4
-/** How many of a thing the dev panel fills up to, where as many go in one place (`stackOf`). */
-export const FILL_N = 99
 
 /** What a long gun is, by what it fires; a short one is a handgun, whatever it fires. */
 const LONG_GUNS: Record<AmmoKind, 'submachineGun' | 'shotgun' | 'rifle' | 'marksmanRifle' | 'sniperRifle'> = {
@@ -56,13 +54,13 @@ export function fullyFitted(kind: GearKind, now: number): Stack {
 
 const clothingWorth = (c: Clothing) => c.guard + c.cover + c.pace + c.carryKg / LOAD.lightKg
 
-/** The best of each sort: one gun of each, full, with what it fires; one weapon; every medicine, which each does what no other does; one thing to eat and one to drink; parts. And what to wear, in each place. */
+/** The best of each sort: one gun of each, full, with a full stack of what it fires; one weapon; every medicine, which each does what no other does; one thing to eat and one to drink; parts. And what to wear, in each place. */
 export function bestKit(now: number): { stacks: Stack[]; worn: Worn } {
   const kinds = (is: ReturnType<typeof gearOf>['is']) => GEAR_KINDS.filter((k) => gearOf(k).is === is)
   const strongest = (all: readonly GearKind[]) => most(all.map((k) => fullyFitted(k, now)), (s) => powerOf(gearIn(s) as Armed))
   const sorts = Map.groupBy(kinds('gun'), (k) => gunSort(gearOf(k) as Gun))
   const guns = [...sorts.values()].map(strongest)
-  const full = (k: GearKind) => newStack(k, now, Math.min(FILL_N, stackOf(k)), BEST)
+  const full = (k: GearKind) => newStack(k, now, stackOf(k), BEST)
   const foods = Map.groupBy(kinds('food').filter((k) => !Object.hasOwn(TO_COOK, k)), (k) => 'isDrink' in gearOf(k))
   const nourishing = (k: GearKind) => { const f = gearOf(k); return f.is === 'food' ? f.health + f.stamina : 0 }
   return {

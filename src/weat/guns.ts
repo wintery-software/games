@@ -20,23 +20,23 @@ import { numbers, numbersAt, presetOf } from './numbers'
  * `critical`, `rending` and `moreXp`: as a weapon's (gear.ts).
  */
 export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; recoil: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
-export type Ammo = { is: 'ammo'; kg: number; stack: number }
+export type Ammo = { is: 'ammo'; kg: number }
 
-const ammo = (kg: number, stack: number): Ammo => ({ is: 'ammo', kg, stack })
+const ammo = (kg: number): Ammo => ({ is: 'ammo', kg })
 export const AMMO = {
-  rimfireRounds: ammo(0.0035, 200),
-  pistolRounds: ammo(0.012, 100),
-  magnumRounds: ammo(0.016, 60),
-  shells: ammo(0.045, 40),
-  rifleRounds: ammo(0.025, 40),
-  carbineRounds: ammo(0.012, 90),
-  shortRifleRounds: ammo(0.016, 90),
-  blackoutRounds: ammo(0.017, 90),
-  heavyPistolRounds: ammo(0.021, 100),
-  longRifleRounds: ammo(0.023, 40),
-  springfieldRounds: ammo(0.027, 40),
-  sniperRounds: ammo(0.045, 30),
-  heavyRounds: ammo(0.115, 20),
+  rimfireRounds: ammo(0.0035),
+  pistolRounds: ammo(0.012),
+  magnumRounds: ammo(0.016),
+  shells: ammo(0.045),
+  rifleRounds: ammo(0.025),
+  carbineRounds: ammo(0.012),
+  shortRifleRounds: ammo(0.016),
+  blackoutRounds: ammo(0.017),
+  heavyPistolRounds: ammo(0.021),
+  longRifleRounds: ammo(0.023),
+  springfieldRounds: ammo(0.027),
+  sniperRounds: ammo(0.045),
+  heavyRounds: ammo(0.115),
 } satisfies Record<string, Ammo>
 export type AmmoKind = keyof typeof AMMO
 
