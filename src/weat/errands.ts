@@ -40,14 +40,14 @@ export const SPOTS = {
 export type SpotId = keyof typeof SPOTS
 export const spotOf = (id: SpotId): Spot => SPOTS[id]
 /** By the name an admin gave it, if one did. */
-const spotName = (id: SpotId) => givenName(id) ?? SPOTS[id].name
+export const spotName = (id: SpotId) => givenName(id) ?? SPOTS[id].name
 
 type Goods = readonly (readonly [kind: GearKind, n: number])[]
 /** What is lived on, and what is fought with: so many of a thing at once. */
-const SUPPLIES: Goods = [['bandage', 3], ['painkiller', 2], ['splint', 2], ['antibiotics', 1], ['water', 6], ['sportsDrink', 3], ['energyBar', 5], ['jerky', 3], ['cannedBeans', 3], ['soupCan', 3], ['tunaCan', 3]]
+export const SUPPLIES: Goods = [['bandage', 3], ['painkiller', 2], ['splint', 2], ['antibiotics', 1], ['water', 6], ['sportsDrink', 3], ['energyBar', 5], ['jerky', 3], ['cannedBeans', 3], ['soupCan', 3], ['tunaCan', 3]]
 const ARMS: Goods = [['pistolRounds', 20], ['shells', 10], ['magnumRounds', 12], ['baton', 1], ['bat', 1], ['crowbar', 1], ['wrench', 1]]
 
-const NEAR_GATEWAY: readonly SpotId[] = ['mcdonalds', 'caltrain', 'bank', 'costco', 'police']
+export const NEAR_GATEWAY: readonly SpotId[] = ['mcdonalds', 'caltrain', 'bank', 'costco', 'police']
 type Giver = { goods: Goods; spots: readonly SpotId[]; to: readonly string[] }
 /** Who gives them (rooms.ts `giver`), each by their place (rooms/all.ts): what is asked for there, where one is sent, and to which others things are taken. (Downtown there is no way from to any other: grid.ts `isJoined`.) */
 const GIVERS: Record<string, Giver> = {
@@ -71,7 +71,7 @@ export const giverAt = (id: string): At => placeOfId(placeOf(id))!.doors![0]
 export const giverOf = (place: string, { engineer }: Pick<Fixture, 'engineer'>) => engineer ?? place
 
 /** `gather`: so much of a thing brought; `clear`: so many robots killed there; `scout`: there and back; `carry`: something taken to another of them, lost with one's life. */
-type Task =
+export type Task =
   | { is: 'gather'; kind: GearKind; n: number }
   | { is: 'clear'; spot: SpotId; n: number }
   | { is: 'scout'; spot: SpotId; n: 1 }
@@ -88,7 +88,7 @@ export type ErrandsTaken = { round: number; ids: string[] }
 export const ERRANDS_EVERY_MS = 30 * 60_000
 /** So many a player may take in that time, wherever; the engineers' are not among them, but bounded by the day (alliance.ts). */
 export const ERRANDS_MOST = 3
-const CLEAR_N = 4
+export const CLEAR_N = 4
 
 export const roundOf = (now: number) => Math.floor(now / ERRANDS_EVERY_MS)
 export const nextRoundAt = (now: number) => (roundOf(now) + 1) * ERRANDS_EVERY_MS
@@ -99,7 +99,7 @@ function hardAt({ x, z }: At) {
   return id ? 1 + payOf('pay/level') * ((zoneOf(id).from + zoneOf(id).to) / 2 - 1) : 1
 }
 const farBetween = (a: At, b: At) => Math.hypot(a.x - b.x, a.z - b.z)
-function payFor(giver: string, task: Task) {
+export function payFor(giver: string, task: Task) {
   if (task.is === 'gather') return Math.floor(Math.min(worthOf(task.kind) * payOf('pay/gather'), cheapest(task.kind)) * task.n)
   if (task.is === 'clear') return Math.round(payOf('pay/kill') * task.n * hardAt(spotOf(task.spot)))
   if (task.is === 'scout') return Math.round((payOf('pay/scout') + payOf('pay/scoutMetre') * farBetween(giverAt(giver), spotOf(task.spot))) * hardAt(spotOf(task.spot)))

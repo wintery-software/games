@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { richOf, textOf } from '@/i18n'
 import { affixName } from '@/weat/say'
-import { affixCategory, affixesMost, affixFrom, affixQuality, BLEED_HARM, BLEED_S, rollFoodAffixes, rollWeaponAffix, type Affix } from '@/weat/affixes'
+import { affixCategory, affixesMost, affixFrom, affixQuality, STRIKES, rollFoodAffixes, rollWeaponAffix, type Affix } from '@/weat/affixes'
 import { type Effects, give, type Powers } from '@/weat/effectKinds'
 import { AFFIX_COST, BENCH_MOST, benchCost, chanceOf, lookOf, partsFor, partsIn, scrapOf, type ForgeShows } from '@/weat/forge'
 import { type Player, World } from '@/weat/game'
@@ -510,9 +510,9 @@ describe('in a fight', () => {
   test('one bleeding goes on losing health, and is then theirs who struck it', () => {
     const f = fight(withOne('knife', 'groovedBlade', 0.2), always)
     const was = f.z.health
-    f.go(BLEED_S + 2)
-    expect(was - f.z.health).toBeCloseTo(BLEED_S * BLEED_HARM)
-    expect(f.hurts().filter((n) => n.t === 'robotHurt' && n.is === 'bleeding')).toHaveLength(BLEED_S)
+    f.go(STRIKES.bleedS + 2)
+    expect(was - f.z.health).toBeCloseTo(STRIKES.bleedS * STRIKES.bleedHarm)
+    expect(f.hurts().filter((n) => n.t === 'robotHurt' && n.is === 'bleeding')).toHaveLength(STRIKES.bleedS)
     const g = fight(withOne('knife', 'groovedBlade', 0.2), always)
     g.z.health = 2
     expect(g.go(2).news.some((n) => n.t === 'robotDied' && n.by === 'a')).toBe(true)

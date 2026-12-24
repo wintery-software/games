@@ -1,7 +1,7 @@
 // The prices of Weat's food following the real ones (src/weat/market.ts). Once a month `system` asks the US Bureau of
 // Labor Statistics for its indexes, and changes each price by as many hundredths as its index has moved, by the same act
 // as everyone else (weatEconomy.ts). A price a person has set stays as it is; one that would move by more than
-// CHANGE_MOST waits for an admin to agree.
+// `MARKET.changeMost` waits for an admin to agree.
 //
 //   GET  /api/weat/market   { rows: MarketRow[], readAt, canEdit }: to an admin all of them; to anyone else none
 //   POST /api/weat/market   { act: 'read' }, asked by `system`: { changed, waiting }, or 502 if nothing could be read;
@@ -10,13 +10,15 @@
 // Asked for by a cron on the site (wrangler.toml), and on a local server, where none runs, by scripts/weat-market.mjs.
 
 import { EVERYWHERE } from '../src/weat/economy'
-import { CHANGE_MOST, FOLLOWED, type MarketRow, type Month, monthText, nextValue, type Series } from '../src/weat/market'
+import { FOLLOWED, isToAgree, type MarketRow, type Month, monthText, nextValue, type Series } from '../src/weat/market'
 import type { GearKind } from '../src/weat/gear'
+import { withNumbers } from '../src/weat/numbers'
 import { isAdmin } from './admin'
 import { logIf } from './adminLog'
 import type { User } from './auth'
 import { SYSTEM_ID } from './system'
 import { changeEconomy, type EconomyEnv, tellEconomy } from './weatEconomy'
+import { numberEditsKept } from './weatFunctions'
 import { gearTold } from './weatNames'
 
 const BLS_URL = 'https://api.bls.gov/publicAPI/v1/timeseries/data/'
@@ -53,7 +55,6 @@ const rowsOf = async (db: D1Database) =>
 
 type Waiting = MarketRow & { value: number; nextMonth: Month; nextLevel: number }
 const isWaiting = <R extends MarketRow>(r: R): r is R & Waiting => r.nextMonth !== null && r.value !== null && !r.isHeld
-const shareOf = (r: Waiting) => Math.abs(r.nextLevel / r.level - 1)
 
 /** Changes these prices as their indexes have moved; whether they were. */
 const take = (db: D1Database, by: string, rows: readonly Waiting[]) =>
@@ -91,7 +92,8 @@ export async function followMarket(env: EconomyEnv) {
     env.DB.prepare(`${GOES_ON} AND (next_level = level OR item NOT IN (SELECT item FROM weat_economy WHERE place = ? AND value IS NOT NULL AND NOT is_held))`).bind(EVERYWHERE),
   ])
   const waiting = (await rowsOf(env.DB)).filter(isWaiting)
-  const now = waiting.filter((r) => shareOf(r) <= CHANGE_MOST)
+  const kept = await numberEditsKept(env.DB)
+  const now = withNumbers(kept, () => waiting.filter((r) => !isToAgree(r)))
   // (Should one have been changed since it was looked at, all of them wait for the next time.)
   const isTaken = now.length > 0 && (await take(env.DB, SYSTEM_ID, now))
   if (isTaken) await tellEconomy(env)
