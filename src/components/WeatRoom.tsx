@@ -52,7 +52,7 @@ export function AtThing({ play, thing, children }: { play: Play; thing: string; 
   const at = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => play.pin(at.current!, thing), [play, thing])
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden">
+    <div data-at-thing="" className="pointer-events-none fixed inset-0 z-21 overflow-hidden">
       <div ref={at} className="absolute top-0 left-0 w-max">
         {children}
       </div>

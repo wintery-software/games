@@ -79,6 +79,7 @@ export default {
     days: '{n} 天',
     targets: '{n} 个',
     metres: '{n} 米',
+    kilometres: '{n} 公里',
     /** Holes in a paper at the range. */
     hits: '{n} 发',
     hoursAndMinutes: '{hours} 小时 {minutes} 分',

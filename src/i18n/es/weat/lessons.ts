@@ -30,8 +30,8 @@ export default {
     },
     reload: {
       title: 'Armas',
-      keys: 'Apunta a un objetivo\n[Clic izquierdo] para disparar\nPulsa [R] para recargar\nMantén [Z] para apuntar lejos y mueve el cursor para mirar alrededor',
-      touch: 'Toca el botón de disparar para tirar al más cercano\nToca un objetivo para dispararle\nToca el botón de recargar para recargar\nToca el botón de apuntar para apuntar lejos, mueve la palanca para mirar alrededor y toca otra vez para volver',
+      keys: 'Apunta a un objetivo\n[Clic izquierdo] para disparar; mantenlo con un arma automática\nPulsa [R] para recargar\nMantén [Z] para apuntar lejos y mueve el cursor para mirar alrededor',
+      touch: 'Toca el botón de disparar para tirar al más cercano; mantenlo con un arma automática\nMantén pulsado un objetivo para apuntarle\nToca el botón de recargar para recargar\nToca el botón de apuntar para apuntar lejos, mueve la palanca para mirar alrededor y toca otra vez para volver',
     },
     pack: {
       title: 'Mochila',
