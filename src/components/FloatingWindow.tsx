@@ -253,7 +253,7 @@ const DOCKED = {
 }
 
 /** `data-full-screen`: it takes all of the screen, and stays there. */
-export function WindowContent({ children, className, ...rest }: Omit<Dialog.Popup.Props, 'className' | 'ref' | 'style'> & { className?: string; 'data-full-screen'?: string }) {
+export function WindowContent({ children, className, initialFocus, ...rest }: Omit<Dialog.Popup.Props, 'className' | 'ref' | 'style'> & { className?: string; 'data-full-screen'?: string }) {
   const { windows, places } = useContext(FloatsContext)!
   const w = useFloatingWindow()!
   const phone = useDock()
@@ -342,7 +342,7 @@ export function WindowContent({ children, className, ...rest }: Omit<Dialog.Popu
   return (
     <Dialog.Portal>
       <Dialog.Popup
-        initialFocus={firstFocus}
+        initialFocus={initialFocus ?? firstFocus}
         finalFocus={false}
         {...rest}
         ref={setEl}
