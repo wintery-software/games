@@ -21,6 +21,10 @@ const VOICES: Record<string, Voice> = {
   aid: { high: 1.46, pace: 1.04, lilt: 1 },
   'aid-downtown': { high: 0.86, pace: 0.88, lilt: 0.8 },
   'costco-gas': { high: 1.08, pace: 1.1, lilt: 1.15 },
+  // (The alliance's engineers: alliance.ts.)
+  power: { high: 0.92, pace: 0.96, lilt: 0.9 },
+  comms: { high: 1.52, pace: 1.12, lilt: 1.1 },
+  training: { high: 1.14, pace: 1.06, lilt: 0.95 },
 }
 /** Of anyone else a man's voice is somewhere in here, and a woman's. */
 const MAN = [0.84, 1.14] as const

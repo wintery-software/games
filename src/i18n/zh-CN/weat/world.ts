@@ -23,7 +23,7 @@ export default {
   alliance: {
     title: '联盟目标',
     goal: { power: '恢复供电', comms: '恢复通信', training: '训练模型' },
-    stage: '阶段 {stage} / {n}',
+    stage: '阶段 <v>{stage} / {n}</v>',
     /** What the next stage brings: the zones lit, how far one is heard, how far the model is. */
     lights: '点亮路灯',
     chat: '附近频道距离',

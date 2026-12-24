@@ -6,7 +6,7 @@
 //                            by whom, the most first; to anyone but an admin none of it
 //   PUT /api/weat/alliance   { model, was }: another name for the model: 409 if it is no longer called what it was seen to be
 
-import { type Contribution, GOAL_IDS, type GoalPoints, NO_POINTS, STEPS } from '../src/weat/alliance'
+import { type AllianceDay, type AllianceNow, type AlliancePlayer, type Contribution, GOAL_IDS, type GoalPoints, MODEL_MOST, NO_POINTS, STEPS } from '../src/weat/alliance'
 import { FIRST_AREA } from '../src/weat/grid'
 import { dateAt } from '../src/weat/sun'
 import zhCN from '../src/i18n/zh-CN/weat/world'
@@ -16,14 +16,9 @@ import type { User } from './auth'
 import { SYSTEM_ID } from './system'
 import { type EconomyEnv, tellEconomy } from './weatEconomy'
 
-export const MODEL_MOST = 40
 /** So many of the days and of the players are told, the last and the first. */
 const DAYS_MOST = 30
 const PLAYERS_MOST = 50
-
-export type AllianceDay = { day: string } & GoalPoints
-export type AlliancePlayer = { id: string; name: string | null; username: string | null; today: number } & GoalPoints
-export type AllianceNow = { model: string; points: GoalPoints; days: AllianceDay[]; players: AlliancePlayer[]; count: number; canEdit: boolean }
 
 /** Of each goal its points, as so many columns. */
 const EACH = GOAL_IDS.map((goal) => `SUM(iif(goal = '${goal}', points, 0)) AS ${goal}`).join(', ')
@@ -47,7 +42,7 @@ export async function contribute(db: D1Database, area: string, given: readonly C
   return Object.fromEntries(GOAL_IDS.map((goal) => [goal, now?.[goal] ?? NO_POINTS[goal]])) as GoalPoints
 }
 
-export const modelKept = async (db: D1Database): Promise<string> => (await db.prepare('SELECT model FROM weat_alliance WHERE id = 1').first<string>('model')) ?? ''
+export const modelKept = async (db: D1Database): Promise<string> => (await db.prepare('SELECT model FROM weat_alliance WHERE id = 1').first<{ model: string }>())?.model ?? ''
 
 const { goal: GOAL, step: STEP } = zhCN.alliance
 /** A stage is done: in the log, as of the site itself. */

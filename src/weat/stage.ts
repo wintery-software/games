@@ -59,6 +59,7 @@ import { harmAt, struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
 import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
 import { lightOf, type SignalLight } from './signals'
+import type { ZoneId } from './zones'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
@@ -126,6 +127,8 @@ const LOWEST_Y = 8
 const SUN_HIGH = 0.8
 const SUN_MORE_MAX = 1.15
 const LAMPS = 6
+/** The street lamps come on once it is no brighter than this (0 to 1). */
+const STREETS_DAY = 0.5
 /** The light in a room (rooms.ts): from over it, and from all round; its lamps', and what gives light of itself. */
 const ROOM_LIGHTS = {
   bright: { sun: 2.1, sunColor: '#fff8ee', air: 1.9, airColor: '#f3f6fb', groundColor: '#a59c90', lamp: 8, glow: 1 },
@@ -314,7 +317,9 @@ export class Stage {
   private outlined = new Map<T.Object3D, Outline>()
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
-  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[] }>()
+  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[]; streets: { zone: ZoneId; lit: T.Mesh; lamps: Lamp[] }[] }>()
+  /** The zones whose street lamps burn by night. */
+  powered: ReadonlySet<ZoneId> = new Set()
   private stale = new Set<number>()
   /** Those the sky knows the height of. */
   private covered = new Set<number>()
@@ -670,17 +675,27 @@ export class Stage {
       }
       return { crossing, way, lit: { red: burning('red'), yellow: burning('yellow'), green: burning('green') } }
     })
-    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns, signals })
+    const streets = model.streets.map(({ zone, lit, lamps }) => {
+      const m = new T.Mesh(lit, this.material)
+      m.visible = m.matrixAutoUpdate = false
+      this.scene.add(m)
+      return { zone, lit: m, lamps }
+    })
+    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns, signals, streets })
   }
   private drop(c: number) {
     const was = this.chunks.get(c)
     if (!was) return
-    for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit))]) if (m) this.scene.remove(m), this.kept.remove(m), m.geometry.dispose()
+    for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit)), ...was.streets.map((s) => s.lit)]) if (m) this.scene.remove(m), this.kept.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
     this.burning.delete(c)
     this.covered.delete(c)
   }
 
+  /** The street lamps burn by night where there is power. */
+  private lightStreets(day: number) {
+    for (const { streets } of this.chunks.values()) for (const { zone, lit } of streets) lit.visible = !this.room && day < STREETS_DAY && this.powered.has(zone)
+  }
   /** The traffic lights change, as they are at a time (ms). */
   turnSignals(ms: number) {
     for (const { signals } of this.chunks.values()) for (const { crossing, way, lit } of signals) {
@@ -1236,8 +1251,9 @@ export class Stage {
     this.glow.value = 1.7 - 0.85 * day
     this.night.value = TUNED.windows * (1 - day)
     const isUnder = isCovered(this.grid, Math.floor(this.look.x), this.look.y, Math.floor(this.look.z))
+    this.lightStreets(day)
     // The nearest lamps give their light; the rest only glow. (Not those under a roof, but for one who is under it too: they would light the top of it.)
-    const lamps = day >= 1 ? [] : [...this.chunks.values()].flatMap((c) => c.lamps).filter((l) => !l.isIndoors || isUnder).map(({ at: p, isIndoors }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day, color: isIndoors ? ROOM_LAMP_COLOR : LAMP_COLOR }))
+    const lamps = day >= 1 ? [] : [...this.chunks.values()].flatMap((c) => [...c.lamps, ...c.streets.flatMap((s) => (s.lit.visible ? s.lamps : []))]).filter((l) => !l.isIndoors || isUnder).map(({ at: p, isIndoors }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day, color: isIndoors ? ROOM_LAMP_COLOR : LAMP_COLOR }))
     // (Fires too: theirs is seen by day as well, a little. One far off goes before a lamp as far off: one sees that it lights what is about it.)
     const before = (far: number) => Math.max(far * FIRE_BEFORE, Math.min(far, FIRE_BEFORE_R ** 2))
     const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: before(at.distanceToSquared(this.look)), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day), color: FIRE_COLOR }))

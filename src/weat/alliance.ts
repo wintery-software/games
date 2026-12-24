@@ -18,8 +18,6 @@ export const GOALS = { power: 5, comms: 4, training: 5 } as const
 export type GoalId = keyof typeof GOALS
 export const GOAL_IDS = Object.keys(GOALS) as GoalId[]
 export const isGoal = (id: string): id is GoalId => Object.hasOwn(GOALS, id)
-/** Where the engineers are (rooms/all.ts). */
-export const ALLIANCE_PLACE = 'alliance'
 
 export type GoalPoints = Record<GoalId, number>
 /** How far it all has come: the points of each goal; and what the model is called. */
@@ -74,6 +72,14 @@ export const pointsFor = (is: Errand['is']) => (is === 'carry' ? 0 : (valueOf(`a
 /** What a player has added to a goal in a day, all told: as it is kept until the database has it (which then has no less: weatAlliance.ts). */
 export type Contribution = { id: string; goal: GoalId; day: string; points: number }
 export const contributionKey = ({ id, goal, day }: Contribution) => `${id}/${goal}/${day}`
+
+// ── What its admins are told (worker/weatAlliance.ts) ──
+
+export const MODEL_MOST = 40
+export type AllianceDay = { day: string } & GoalPoints
+export type AlliancePlayer = { id: string; name: string | null; username: string | null; today: number } & GoalPoints
+/** `count`: of all who have added anything; `players`: those who have added the most. */
+export type AllianceNow = { model: string; points: GoalPoints; days: AllianceDay[]; players: AlliancePlayer[]; count: number; canEdit: boolean }
 
 // ── What everyone is told ──
 

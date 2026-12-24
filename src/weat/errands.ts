@@ -7,7 +7,7 @@
 // more than ERRANDS_MOST in each half hour, from all of them together: what a player can earn so is bounded.
 
 import { said, type Messages, type Said } from '../i18n/keys'
-import { ALLIANCE_PLACE, type GoalId, isGoal, pointsFor } from './alliance'
+import { type GoalId, isGoal, pointsFor } from './alliance'
 import { nameOf as brandOf } from './brands'
 import { payOf } from './economy'
 import { givenName } from './shopNames'
@@ -15,6 +15,7 @@ import { isSpoiled, type GearKind, type Pack } from './gear'
 import { hash } from './land'
 import type { Fixture } from './rooms'
 import { placeOfId } from './rooms/all'
+import { ALLIANCE_ID } from './rooms/sites'
 import { cheapest, worthOf } from './shops'
 import { zoneAt, zoneOf } from './zones'
 
@@ -61,7 +62,7 @@ const ENGINEERS: Record<GoalId, Giver> = {
   training: { goods: [['gpu', 1], ['circuitBoard', 2]], spots: NEAR_GATEWAY, to: [] },
 }
 /** The place someone who gives them is at. */
-const placeOf = (giver: string) => (isGoal(giver) ? ALLIANCE_PLACE : giver)
+const placeOf = (giver: string) => (isGoal(giver) ? ALLIANCE_ID : giver)
 export const giverAt = (id: string): At => placeOfId(placeOf(id))!.doors![0]
 /** Whose errands are given out at a thing in a room there: an engineer's of their goal, else the place's. */
 export const giverOf = (place: string, { engineer }: Pick<Fixture, 'engineer'>) => engineer ?? place

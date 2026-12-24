@@ -16,7 +16,7 @@ export default {
   alliance: {
     title: 'Alliance Goals',
     goal: { power: 'Restore Power', comms: 'Restore Communications', training: 'Train the Model' },
-    stage: 'Stage {stage} / {n}',
+    stage: 'Stage <v>{stage} / {n}</v>',
     lights: 'Streetlights',
     chat: 'Nearby chat range',
     metres: '{n} m',
