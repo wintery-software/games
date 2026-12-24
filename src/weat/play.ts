@@ -48,6 +48,7 @@ import { CLIP_OUT_S, FALLS_R, FALLS_S, fellOn, fillingOf, firedOf, GUN_SOUNDS, g
 import { type Economy, setEconomy } from './economy'
 import { isOpenAt } from './hours'
 import { givenName, setShopNames, type ShopNames } from './shopNames'
+import { type CarNameEdits, setCarNames } from './carNames'
 import { type GunEdits, setGunEdits } from './gunEdits'
 import { type NumberEdits, setNumbers } from './numbers'
 import { mostAside, type Gun, type GunKind, MUZZLE_V } from './guns'
@@ -1113,12 +1114,13 @@ export class Play {
   }
 
   /** From now on the page goes by these, as the server does. A world that runs in the page itself (`host`) shares them with it, and tells of none that are not so there already: what it does not know of, a page beside it does (what all costs, on the admin's). */
-  private goBy({ guns, numbers, economy, names }: { guns?: GunEdits; numbers?: NumberEdits; economy?: Economy; names?: ShopNames }) {
+  private goBy({ guns, numbers, economy, names, carNames }: { guns?: GunEdits; numbers?: NumberEdits; economy?: Economy; names?: ShopNames; carNames?: CarNameEdits }) {
     if (this.host) return
     if (guns) setGunEdits(guns)
     if (numbers) setNumbers(numbers)
     if (economy) setEconomy(economy)
     if (names) setShopNames(names)
+    if (carNames) setCarNames(carNames)
   }
 
   private hello(m: Extract<FromWorld, { t: 'hello' }>, land: Land) {
@@ -1172,7 +1174,7 @@ export class Play {
     this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, step: 0, model }
     this.myProfile = m.you.profile
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
-    this.goBy({ guns: m.guns, numbers: m.numbers ?? {}, economy: m.economy, names: m.shopNames ?? {} })
+    this.goBy({ guns: m.guns, numbers: m.numbers ?? {}, economy: m.economy, names: m.shopNames ?? {}, carNames: m.carNames ?? {} })
     this.zoomAgain()
     this.turnShops()
     this.own = m.own
@@ -1574,7 +1576,7 @@ export class Play {
       if (p) this.mutter(n.id, p, n.what === 'thanks' ? 'thanks' : 'refuses', text, true)
     } else if (n.t === 'talks') this.talks(n)
     else if (n.t === 'papers') n.slot === this.room?.slot && (this.carried(n.papers), this.setPapers(n.papers))
-    else if (n.t === 'guns' || n.t === 'numbers') this.goBy(n)
+    else if (n.t === 'guns' || n.t === 'numbers' || n.t === 'carNames') this.goBy(n)
     else if (n.t === 'economy') this.goBy(n), this.turnShops(), this.turnLamps(), this.zoomAgain()
     else if (n.t === 'goals') (this.goals = n.goals), this.turnLamps(), this.hears.shown({ own: this.own })
     else if (n.t === 'shopNames') this.goBy(n), this.turnShops()
@@ -4833,6 +4835,14 @@ export class Play {
   where() {
     const at = this.room?.out ?? this.me
     return this.me && { x: at!.x, z: at!.z, facing: this.me.facing, turn: this.stage.turning.at }
+  }
+  /** What the player is in: the place, by its id (the alliance's base is one out of doors too), and the car they drive, by its look; null before the world is there. */
+  whereabouts() {
+    const { room, me } = this
+    if (!me) return null
+    const { x, z } = room?.out ?? me
+    const place = room ? room.place : !RULES.isBuildable && isInBase(x, z) ? 'alliance' : null
+    return { x, z, place, isInside: !!room, look: (this.wheel && this.cars.get(this.wheel.id)?.look) ?? null }
   }
   /** The room the player is in, as it is now; null: they are out on the land. */
   roomNow(): RoomNow | null {

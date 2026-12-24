@@ -65,6 +65,7 @@ import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/comp
 import { TimeRing } from '@/components/WeatRing'
 import { StopUsing, useStopByMouse } from '@/components/WeatStop'
 import { Scale } from '@/components/WeatScale'
+import { WeatWhereabouts } from '@/components/WeatWhereabouts'
 import { Readings, weatSettings } from '@/components/WeatSettings'
 import { EndLifeDialog, SystemMenu } from '@/components/WeatSystemMenu'
 import { WeatherNow } from '@/components/WeatWeather'
@@ -770,6 +771,8 @@ function Game() {
   const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} askedBy={shown.friends.asking.length} isKeyed={!pad.isShown} onOpen={(entry) => (entry === 'social' ? turnSocial('friends') : (entry === 'settings' && pad.isShown ? setIsMenuOpen : OPENS[entry])((was) => !was))} />
   /** Over what is at the lower right, however the screen is held. */
   const scale = play && <Scale zoomed={zoomed} pxPerMetre={() => play.stage.pxPerMetre} className="!absolute right-0 bottom-full mb-2" />
+  /** And over that, where they are now, as they come there; in its place on the lowest of screens, where there is no room for both. */
+  const whereabouts = play && !RULES.isBuildable && <WeatWhereabouts play={play} isSeen={isLoadingGone && !isAway} className="!absolute right-0 bottom-full mb-10 landscape-phone:mb-14 [@media(max-height:360px)]:!mb-2" />
   const propsOf = (fixture: Fixture): PanelProps => ({ fixture, own: shown.own, play: play!, shows: shown.shows[fixture.id], timed: shown.timed, ask: (what) => play!.askThing(fixture.id, what), onClose: () => setUsed(null), pictureOf: gearPictureOf })
   const coins = () =>
     !RULES.isBuildable && (
@@ -868,6 +871,7 @@ function Game() {
         upright: (
           <div className="relative flex flex-col items-end gap-3">
             {scale}
+            {whereabouts}
             {pad.bottomRight?.upright}
             {!isTight && (
               <div className="flex gap-2">
@@ -880,6 +884,7 @@ function Game() {
         sideways: (
           <div className="!pointer-events-none relative flex items-end gap-8 *:pointer-events-auto max-[720px]:gap-4">
             {scale}
+            {whereabouts}
             {menu}
             {/* (Two side by side, as wide as what is over them, a third over the first; the menu well clear of them.) */}
             {pad.bottomRight ? (

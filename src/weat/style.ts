@@ -44,6 +44,8 @@ export const CORNER = 'landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-p
 
 /** Words with no ground, over the world: a line of the ground's colour round each letter. */
 export const OVER = 'text-popover-foreground pixel-outline [--outline:var(--popover)]'
+/** The same for what is there but a moment, to be read at a glance. */
+export const OVER_BRIEFLY = 'text-popover-foreground pixel-outline-wide [--outline:var(--popover)]'
 /** The same over a picture that may be light under them, darkened: a soft edge. */
 export const EDGED = '[--edge:color-mix(in_oklab,var(--scrim)_80%,transparent)] [text-shadow:0_0_2px_var(--edge),0_1px_10px_var(--edge)]'
 /** A number that something makes better, or worse. */

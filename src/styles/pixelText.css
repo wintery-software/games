@@ -126,3 +126,18 @@
     var(--in) 0 var(--outline), var(--out) 0 var(--outline),
     var(--in) var(--out) var(--outline), 0 var(--out) var(--outline), var(--out) var(--out) var(--outline);
 }
+/* The same, two squares wide: for words that stand on the world a moment, over whatever is there, leaves and all. */
+.pixel-outline-wide {
+  --in: calc(-1 * var(--letter-square, 1px));
+  --out: var(--letter-square, 1px);
+  --in-2: calc(2 * var(--in));
+  --out-2: calc(2 * var(--out));
+  text-shadow:
+    var(--in) var(--in) var(--outline), 0 var(--in) var(--outline), var(--out) var(--in) var(--outline),
+    var(--in) 0 var(--outline), var(--out) 0 var(--outline),
+    var(--in) var(--out) var(--outline), 0 var(--out) var(--outline), var(--out) var(--out) var(--outline),
+    var(--in) var(--in-2) var(--outline), 0 var(--in-2) var(--outline), var(--out) var(--in-2) var(--outline),
+    var(--in-2) var(--in) var(--outline), var(--out-2) var(--in) var(--outline), var(--in-2) 0 var(--outline),
+    var(--out-2) 0 var(--outline), var(--in-2) var(--out) var(--outline), var(--out-2) var(--out) var(--outline),
+    var(--in) var(--out-2) var(--outline), 0 var(--out-2) var(--outline), var(--out) var(--out-2) var(--outline);
+}

@@ -5,7 +5,8 @@ import { listOf, localeNow, t, textOf } from '@/i18n'
 import type { Locale } from '@/i18n/locales'
 import type { AffixId } from './affixes'
 import type { AttributeKind } from './attributes'
-import type { TaxiKind } from './cars'
+import { carName } from './carNames'
+import { type TaxiKind, taxiOf } from './cars'
 import type { WearPlace } from './clothes'
 import type { CodexSection } from './codex'
 import type { Doing } from './doings'
@@ -41,6 +42,11 @@ export function placeName(id: string): string {
   if (given) return given
   const key = `weat.place.${id}`
   return t.has(key) ? t(key as 'weat.place.aid') : (placeOfId(id)?.name ?? '')
+}
+/** A car's, by its look: the same in every language; a taxi goes by what it is. */
+export function vehicleName(look: number): string {
+  const taxi = taxiOf(look)
+  return carName(look) ?? (taxi ? taxiName(taxi) : '')
 }
 /** What may be done at a thing (doings.ts). */
 export const doingName = ({ name, values }: Doing) => textOf([name, values])
