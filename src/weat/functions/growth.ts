@@ -1,15 +1,16 @@
 // Levels, points and what robots are at each, on the admin page.
 
-import { ATTRIBUTES, gainOf, levelMost, levelOf, POINTS_MAX, xpAt } from '../attributes'
+import { ATTRIBUTES, gainOf, grownBy, levelMost, levelOf, POINTS_MAX, xpAt } from '../attributes'
 import { GUARD, guardHits } from '../cordonGuns'
 import { HEALTH_MAX } from '../day'
 import { gearOf, type Weapon, WEAPON_KINDS } from '../gear'
 import { roundOf } from '../horde'
 import { numberKeys } from '../numbers'
 import { dropsOf, isCounted, ROBOT_KINDS, ROBOT_LEVEL_MAX, robotOf, type RobotKind, shareOf, xpOf } from '../robots'
-import { healthMost, melee, rest, straying, reloading, swinging } from '../stats'
+import { healthMost, melee, rest, staminaMost, straying, reloading, swinging } from '../stats'
+import { STAMINA_MAX } from '../stamina'
 import { isSteady, leftOf, upFor, ZONE_IDS, zoneOf, ZoneRises, type ZonesKept } from '../zones'
-import { type GameFunction, HEALTH, type Param, share, until } from './kinds'
+import { type Fact, type GameFunction, HEALTH, type Param, share, until } from './kinds'
 import { effectWord, gearWord, pickOf, ROBOT_INPUT, robotWord, WEAPON_INPUT } from './words'
 
 const DAY_MS = 24 * 3600_000
@@ -22,6 +23,17 @@ const POINTS_AXIS = { name: '点数', from: 0, to: POINTS_MAX, isWhole: true }
 /** Those that rise. */
 const RISING_ZONES = ZONE_IDS.filter((id) => !isSteady(id))
 const riseOf = (id: (typeof ZONE_IDS)[number]) => zoneOf(id).most! - zoneOf(id).to
+
+/** The most health of a player of that level, with so many points on their physique. */
+const healthAt = (level: number, physique = 0) => healthMost({ xp: xpAt(level), effects: {}, points: { physique } }).value
+/** What one blow of its does (or, of what bursts, that): of a kind at a level. */
+const harmBy = (kind: RobotKind, level: number) => robotOf(kind, level).burst?.damage ?? robotOf(kind, level).damage
+/** How many of them such a player falls to, with nothing on; null: to none. */
+const blowsTo = (kind: RobotKind, robotLevel: number, health: number) => {
+  // (The wall's gun fires so many at once.)
+  const harm = harmBy(kind, robotLevel) * (kind === 'sentry' ? GUARD.shots : 1)
+  return harm > 0 ? Math.ceil(health / harm) : null
+}
 
 /** What one killed brings a player of that level, among robots of their own level, each kind as often as it comes. */
 function usualXp(level: number) {
@@ -66,6 +78,42 @@ export const GROWTH: readonly GameFunction[] = [
     },
   },
   {
+    id: 'vigour',
+    name: `${HEALTH}与体力上限`,
+    group: 'growth',
+    formula: [
+      `[${HEALTH}上限] = ${HEALTH_MAX} + {health} × [等级进度] ^ {power} + [体格] × {physique}`,
+      `[体力上限] = ${STAMINA_MAX} + {stamina} × [等级进度] ^ {power}`,
+      '[等级进度] = ([等级] − 1) ÷ ({last} − 1)',
+    ],
+    params: { health: { name: `满级增加的${HEALTH}上限` }, stamina: { name: '满级增加的体力上限' }, power: { name: '成长指数' } },
+    others: { physique: { name: `体格：每点${HEALTH}上限`, now: () => ATTRIBUTES.physique.each.health }, last: { name: '满级', unit: '级', now: levelMost } },
+    curves: [
+      { name: `等级与${HEALTH}上限`, x: PLAYER_AXIS, y: { name: `${HEALTH}上限` }, lines: () => [0, POINTS_MAX / 2, POINTS_MAX].map((physique) => ({ name: `体格 ${physique}`, of: (level) => healthAt(level, physique) })) },
+      { name: '等级与体力上限', x: PLAYER_AXIS, y: { name: '体力上限' }, lines: () => [{ name: '体力上限', of: (level) => staminaMost({ xp: xpAt(level) }).value }] },
+      {
+        name: '等级与同等级智械击倒玩家所需次数（体格 0）',
+        x: PLAYER_AXIS,
+        y: { name: '次数', unit: '次' },
+        lines: () => (['humanoid', 'hound', 'riot', 'demolisher'] as const).map((kind) => ({ name: robotWord(kind), of: (level) => blowsTo(kind, Math.min(level, ROBOT_LEVEL_MAX), healthAt(level)) })),
+      },
+    ],
+    trial: {
+      inputs: [PLAYER_LEVEL, { key: 'physique', name: '体格', unit: '点', first: 0, from: 0, to: POINTS_MAX, step: 1 }, ROBOT_LEVEL],
+      facts: ({ player, physique, level }) => {
+        const health = healthAt(player, physique)
+        const next = player < levelMost() ? (what: 'health' | 'stamina') => grownBy(what, player + 1) - grownBy(what, player) : () => null
+        return [
+          { name: `${HEALTH}上限`, value: health },
+          { name: '体力上限', value: staminaMost({ xp: xpAt(player) }).value },
+          { name: `升至下一级增加的${HEALTH}上限`, value: next('health'), none: '已满级' },
+          { name: '升至下一级增加的体力上限', value: next('stamina'), none: '已满级' },
+          ...ROBOT_KINDS.map((kind): Fact => ({ name: `被${robotWord(kind)}击倒所需次数`, unit: '次', value: blowsTo(kind, level, health), none: '不受伤害' })),
+        ]
+      },
+    },
+  },
+  {
     id: 'attributes',
     name: '属性加成',
     group: 'growth',
@@ -98,8 +146,8 @@ export const GROWTH: readonly GameFunction[] = [
         return [
           { name: '近战伤害', ...share, value: melee({ effects: {}, points }, false).value },
           { name: '攻击速度', ...share, value: swinging({ points }, false).value },
-          { name: `${HEALTH}上限`, value: healthMost({ effects: {}, points }).value },
-          { name: '体力恢复倍率', ...share, value: rest({ health: healthMost({ effects: {}, points }).value, effects: {}, points }).value },
+          { name: `1 级时的${HEALTH}上限`, value: healthMost({ xp: 0, effects: {}, points }).value },
+          { name: '体力恢复倍率', ...share, value: rest({ xp: 0, health: healthMost({ xp: 0, effects: {}, points }).value, effects: {}, points }).value },
           { name: '散布', ...share, value: straying({ points }).value },
           { name: '装填时间', ...share, value: reloading({ points }).value },
           { name: '强化成功率', ...share, value: gainOf(points, 'craft') },
@@ -267,7 +315,7 @@ function robotShown(kind: RobotKind): GameFunction {
     ...(first.guard !== undefined && { guard: { name: '正面受到的伤害比例', ...share } }),
     ...Object.fromEntries((first.gives ?? []).flatMap(({ effect }) => [[effect, { name: `${effectWord(effect)}概率`, ...share }], [`${effect}S`, { name: `${effectWord(effect)}时间`, unit: '秒' }]]).filter(([key]) => own.includes(key as string))),
   }
-  const harmOf = (level: number) => robotOf(kind, level).burst?.damage ?? robotOf(kind, level).damage
+  const harmOf = (level: number) => harmBy(kind, level)
   return {
     id: `robot-${kind}`,
     name: robotWord(kind),
@@ -289,7 +337,7 @@ function robotShown(kind: RobotKind): GameFunction {
           { name: HEALTH, value: is.health },
           { name: '击毁所需攻击次数', unit: '次', value: n, none: '无法击毁' },
           { name: '击毁所需时间', unit: '秒', value: n && (n - 1) * w.everyS, none: '无法击毁' },
-          { name: `玩家（${HEALTH} ${HEALTH_MAX}）可承受次数`, unit: '次', value: harmOf(level) > 0 ? Math.ceil(HEALTH_MAX / harmOf(level)) : null, none: '不受伤害' },
+          { name: '击倒同等级玩家（体格 0）所需次数', unit: '次', value: blowsTo(kind, level, healthAt(level)), none: '不受伤害' },
           { name: '出现概率', ...share, value: all ? is.share / all : 0 },
         ]
       },

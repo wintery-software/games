@@ -13,7 +13,7 @@ import { climbOf, shakeOf, thrownAfter } from '../recoil'
 import { ROBOT_KINDS, ROBOT_LEVEL_MAX, robotOf, woundsBy } from '../robots'
 import { STRUCK_R } from '../shot'
 import { healthRate, melee, strayAt, strayNow, swinging } from '../stats'
-import { type Fact, type GameFunction, HEALTH, over, share, until } from './kinds'
+import { BODY_TERM, BODY_TIMES, type Fact, type GameFunction, HEALTH, over, share, until } from './kinds'
 import { effectWord, gearWord, GUN_KINDS, gunInput, pickGear, pickNamed, pickOf, ROBOT_INPUT, robotWord, WEAPON_INPUT } from './words'
 
 const AMMO_KINDS = Object.keys(AMMO) as AmmoKind[]
@@ -22,7 +22,7 @@ const BOMB_R = 2.7
 /** Where the numbers that only take health away, second by second, begin with a name. */
 const LOSING: readonly EffectKind[] = ['bleeding', 'hemorrhage', 'poison', 'infection']
 /** So much health is left a second later. */
-const aSecondUnder = (effect: EffectKind, health: number) => health + healthRate({ effects: { [effect]: null }, worn: {}, health }, effect)
+const aSecondUnder = (effect: EffectKind, health: number) => health + healthRate({ xp: 0, effects: { [effect]: null }, worn: {}, health }, effect)
 const FOODS = GEAR_KINDS.filter((k) => gearOf(k).is === 'food')
 const woundsOf = (robot: number, rnd: () => number) => woundsBy(ROBOT_KINDS[robot], rnd).map((g) => effectWord(g.effect))
 const LEVEL_INPUT = { key: 'level', name: '智械等级', first: 1, from: 1, to: ROBOT_LEVEL_MAX, step: 1 }
@@ -216,7 +216,8 @@ export const COMBAT: readonly GameFunction[] = [
     id: 'blast',
     name: '爆炸伤害',
     group: 'combat',
-    formula: ['[伤害] = [中心伤害] × [威力] × max(0, 1 − [距离] ÷ ([爆炸半径] + {over}))', '中心伤害：[玩家] {people}，[智械] {robots}，[车辆] {cars}'],
+    formula: ['[伤害] = [中心伤害] × [威力] × max(0, 1 − [距离] ÷ ([爆炸半径] + {over}))', `中心伤害：[玩家] {people} × ${BODY_TIMES}，[智械] {robots}，[车辆] {cars}`],
+    terms: [BODY_TERM],
     params: { people: { name: '对玩家的中心伤害' }, robots: { name: '对智械的中心伤害' }, cars: { name: '对车辆的中心伤害' }, over: { name: '超出爆炸半径的范围', unit: '米' } },
     curves: [
       {
@@ -277,7 +278,7 @@ export const COMBAT: readonly GameFunction[] = [
     id: 'grave',
     name: '重击造成的伤势',
     group: 'combat',
-    formula: ['[伤害] 低于 {least} 时不造成伤势', '[概率] = [伤害] × [每点伤害的概率] × (1 − [衣物防护])', '[坠落骨折] {fallFracture}；[枪击大出血] {gunHemorrhage}；[近战骨折] {playerFracture}', '车辆撞击：[骨折] {carFracture}，[大出血] {carHemorrhage}，[内伤] {carTrauma}', '爆炸：[大出血] {blastHemorrhage}，[骨折] {blastFracture}'],
+    formula: ['[伤害] 低于 {least} 时不造成伤势', '[概率] = [伤害] × [每点伤害的概率] × (1 − [衣物防护])', `坠落、车辆与爆炸的 [伤害] 不乘 ${BODY_TIMES}`, '[坠落骨折] {fallFracture}；[枪击大出血] {gunHemorrhage}；[近战骨折] {playerFracture}', '车辆撞击：[骨折] {carFracture}，[大出血] {carHemorrhage}，[内伤] {carTrauma}', '爆炸：[大出血] {blastHemorrhage}，[骨折] {blastFracture}'],
     params: {
       least: { name: '最低伤害' },
       fallFracture: { name: '坠落：每点伤害骨折概率', ...share },
@@ -320,8 +321,10 @@ export const COMBAT: readonly GameFunction[] = [
     formula: [
       `每秒${HEALTH}变化：[流血] {bleeding}，[大出血] {hemorrhage}，[中毒] {poison}，[伤口感染] {infection}，[神经损伤] {nerveDamage}，[铁丝网] {wire}，[饱足] {fed}`,
       `${HEALTH}降至下限后不再减少：[大出血] {hemorrhageLeast}，[中毒] {poisonLeast}，[伤口感染] {infectionLeast}，[神经损伤] {nerveDamageLeast}`,
+      `除 [饱足] 外，每秒变化与下限均 × ${BODY_TIMES}`,
       '体力恢复：[伤口感染] × {infectionRest}，[内伤] × {trauma}，[神经损伤] × {nerveDamageRest}，[精力充沛] × {energized}',
     ],
+    terms: [BODY_TERM],
     params: {
       bleeding: { name: `流血：每秒${HEALTH}` },
       hemorrhage: { name: `大出血：每秒${HEALTH}` },

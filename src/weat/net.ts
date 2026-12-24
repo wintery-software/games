@@ -197,7 +197,7 @@ export type FromWorld =
   | { t: 'carBack'; x: number; y: number; z: number; facing: number; tilt: number }
   /** Met for the first time (codex.ts). */
   | { t: 'met'; entries: CodexEntry[] }
-  | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; isTired: boolean }
+  | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; /** And rested. */ full: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
   | { t: 'got'; coins?: number; /** For one of the alliance's goals. */ points?: number; kind?: GearKind; q?: Quality; n?: number; x: number; y: number; z: number }
   /** The player has fallen: how, and the life it ended; and where they will be up again, which is when they ask (`rise`), once their page has that place. */

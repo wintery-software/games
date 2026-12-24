@@ -178,7 +178,7 @@ describe('groceries', () => {
 
 describe('the most health, once what lowered it is gone', () => {
   const wounds = () => ({ hemorrhage: null, fracture: null, poison: null })
-  const most = (p: Player) => healthMost({ effects: p.effects, points: p.points ?? {} }).value
+  const most = (p: Player) => healthMost({ effects: p.effects, points: p.points ?? {}, xp: p.xp ?? 0 }).value
   test('one who fell gravely wounded has all of it again, and nothing ails them', () => {
     const { w, p } = make()
     p.effects = wounds()

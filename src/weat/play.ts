@@ -9,7 +9,7 @@ import { keptAside } from './aside'
 import { groundOf } from './fine'
 import { BACK_FROM, goneFar, pushOf, within } from './farLook'
 import { dailyMost, type Goals, NO_POINTS, poweredAt, stageAt } from './alliance'
-import { levelOf, type AttributeKind } from './attributes'
+import { grownBy, levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { EYE_MEANT, healthOf, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
@@ -102,7 +102,7 @@ import { GROUND, KEY, LABEL, NO_OFFER, OFFER, REACH } from './style'
 import { rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { eyesOf, isGone, lossOf, meantHigh } from './taxiEyes'
 import { carInWay, MUZZLE_H, muzzleAt, riseTo, type Target, wayOfShot, wayToCar } from './shot'
-import { effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
+import { bodyTimes, effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
 import { CHEST_H, FALLS_V, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, SWIM_K, WALK, walk, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
@@ -1413,7 +1413,7 @@ export class Play {
     } else if (m.t === 'own') {
       const { t: _t, ...own } = m
       const { level } = levelOf(own.xp)
-      if (this.me && level > levelOf(this.own.xp).level) this.gain(this.word(LEVEL, t('weat.world.levelUp', { n: level })), this.me.x, this.me.y + 2.6, this.me.z), this.sound('level', this.me.x, this.me.y, this.me.z)
+      if (this.me && level > levelOf(this.own.xp).level) this.rose(this.me, levelOf(this.own.xp).level, level)
       const isStruck = this.redS > 0
       const dressed = own.health > 0 && !isStruck && wearSound(this.own.worn, own.worn)
       if (dressed) this.soundHere(dressed)
@@ -1424,9 +1424,9 @@ export class Play {
       this.hears.shown({ own, held: !!own.heldBy })
     } else if (m.t === 'met') this.hears.shown({ codex: (this.codex = [...this.codex, ...m.entries]) })
     else if (m.t === 'stamina') {
-      const { left, most, isTired } = m
+      const { left, most, full, isTired } = m
       const isOff = Math.abs(left - this.stamina.left) > STAMINA_OFF || isTired !== this.stamina.isTired
-      this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, isTired }
+      this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, full, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
       if (m.points) this.gain(this.word(LEVEL, t('weat.alliance.points', { n: m.points })), m.x, m.y + 2.9, m.z)
@@ -2719,7 +2719,12 @@ export class Play {
     else if (who) for (const z of this.robots.values()) if (Math.hypot(z.x - who.x, z.z - who.z) < near) (from = z), (near = Math.hypot(z.x - who.x, z.z - who.z))
     if (who) this.thrownBack(who.model, from ?? { x: who.x + Math.sin(who.facing), z: who.z + Math.cos(who.facing) }, who, joltOf(n.damage * 1.6))
     if (p) p.redS = RED_S
-    else if (n.id === this.me?.id) (this.redS = RED_S), (this.beset = performance.now()), this.stage.jolt(0.2 + n.damage / 200), this.hears.hurt(n.damage)
+    else if (n.id === this.me?.id) (this.redS = RED_S), (this.beset = performance.now()), this.hurtBy(n.damage / bodyTimes(this.own))
+  }
+  /** The player is hurt: so much of what health there is at first. */
+  private hurtBy(damage: number) {
+    this.stage.jolt(0.2 + damage / 200)
+    this.hears.hurt(damage)
   }
   /** Someone struck from there: how their body takes it. */
   private thrownBack(model: PersonModel | RobotModel | null, from: { x: number; z: number }, at: { x: number; z: number }, k: number) {
@@ -2732,6 +2737,15 @@ export class Play {
     // (The more to read, the longer all of them stay, but for one that is going already.)
     const rows = this.losses.filter((l) => l.row)
     for (const l of rows) if (l.lastsS - l.s > FADE_S) l.lastsS = Math.max(l.lastsS, readS(rows.length))
+  }
+  /** Of a higher level: which, and how much more health and stamina there can be for it. */
+  private rose({ x, y, z }: Point, from: number, level: number) {
+    this.gain(this.word(LEVEL, t('weat.world.levelUp', { n: level })), x, y + 2.6, z)
+    for (const [what, name] of [['health', 'weat.fact.healthMost'], ['stamina', 'weat.fact.staminaMost']] as const) {
+      const more = grownBy(what, level) - grownBy(what, from)
+      if (more > 0) this.gain(this.word(GROWN, `${t(name)} +${more}`), x, y + 2.6, z)
+    }
+    this.sound('level', x, y, z)
   }
   private gainOf({ kind, q, n }: Pick<Drop, 'kind' | 'q' | 'n'>, x: number, y: number, z: number) {
     this.gain(kind === 'coins' ? this.word(COINS, `+${n}`) : this.gearWord(GOT, { kind, q, n }), x, y, z)
@@ -5406,5 +5420,7 @@ const LEAPT = 'text-[24px] font-bold leading-none tabular-nums text-highlight pi
 const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound pixel-outline [--outline:var(--harm-edge)]'
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins pixel-outline [--outline:var(--coins-edge)]'
 const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight pixel-outline [--outline:var(--word-edge)]'
+/** What a new level brings. */
+const GROWN = 'text-[15px] font-semibold leading-none tabular-nums text-good pixel-outline [--outline:var(--word-edge)]'
 const GOT = 'text-[15px] font-semibold leading-none text-foreground pixel-outline [--outline:var(--word-edge)]'
 const FULL = 'text-[15px] font-semibold leading-none text-danger pixel-outline [--outline:var(--word-edge)]'
