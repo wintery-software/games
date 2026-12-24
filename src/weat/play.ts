@@ -32,7 +32,7 @@ import { swingingOf, SWING_SIDE } from './motion'
 import { lengthOf, voiceOf, type Mood } from './mutter'
 import { isStaff, isTied } from './staffModel'
 import { Navigation, type Leading, type Word } from './navigation'
-import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, placeFor, stackOf, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
+import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, LEAP_COST, LEAP_STAGGER_S, move, placeFor, stackOf, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { BULLET_ICON } from './bulletIcon'
@@ -44,7 +44,7 @@ import { setEconomy } from './economy'
 import { isOpenAt } from './hours'
 import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
-import { type Gun, type GunKind, MUZZLE_V } from './guns'
+import { mostAside, type Gun, type GunKind, MUZZLE_V } from './guns'
 import { Ears, groundAt, stuffOf, type Around, type Sound } from './hear'
 import { actLong, nextPickup, type Muttered, type Running } from './sound'
 import { ROLL_V, TYRES_FAR, tyresOf, type Tyres } from './tyres'
@@ -87,7 +87,7 @@ import { rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from '
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
-import { CHEST_H, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, SWIM_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { CHEST_H, FALLS_V, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, SWIM_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
@@ -397,6 +397,10 @@ const INDOOR_DAY = 0.45
 /** Thrown by a car, one slows so soon (1/s), is off the ground so fast (m/s), and has no way of their own while faster than this (m/s). */
 const THROWN_K = 3.2
 const THROWN_UP_V = 2.6
+/** A blow coming down from a jump: so many times a body's dust where it strikes, and so hard a jolt; and how hard one stumbles whose blow struck nothing. */
+const LEAP_DUST = 2.2
+const LEAP_JOLT = 0.3
+const STUMBLE = 0.6
 const THROWN_V_MIN = 1.5
 /** A car slower than it was by this much (m/s) between two words of the server brakes: its lamps are lit so long (s). */
 const BRAKE_V = 0.25
@@ -620,6 +624,8 @@ export class Play {
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
   private isAttacking = false
   private swungAt = -Infinity
+  /** A blow on the way down from a jump struck nothing: until when they stagger (ms). */
+  private staggersUntil = -Infinity
   /** The trigger pulled, and not fired yet: when (ms), and at what point of the page (null: at the nearest). */
   private pull: { at: number; point: { x: number; y: number } | null } | null = null
   /** Food and medicine are used only for as long as what began it is held (the settings). */
@@ -1351,8 +1357,9 @@ export class Play {
     } else if (n.t === 'hurt') this.hurt(n)
     else if (n.t === 'swing') {
       const p = this.players.get(n.id)
-      if (p) (p.proofS = 0), this.swept(p, p.model, strikesWith(p.model), n.facing)
-    } else if (n.t === 'shoots') this.shotDue(n)
+      if (p) (p.proofS = 0), this.swept(p, p.model, strikesWith(p.model), n.facing, n.isLeap)
+    } else if (n.t === 'leapt') this.leapt(n)
+    else if (n.t === 'shoots') this.shotDue(n)
     else if (n.t === 'reloads') this.reloading(n)
     else if (n.t === 'aims') this.players.get(n.id)?.model.userData.motion.shoot(n.s, 0)
     else if (n.t === 'says') {
@@ -2347,7 +2354,7 @@ export class Play {
     this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
-      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`), lastsS: LOSS_S })
+      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : n.isLeap ? LEAPT : BLOW, `${n.damage}`), lastsS: LOSS_S })
       if (!isWound && this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500), (this.joltedFor = this.swungAt)
     }
     if (!isWound && n.health > 0) this.voices.hurt(z)
@@ -2946,7 +2953,7 @@ export class Play {
   jump() {
     if (this.rouse()) return
     if (this.own.heldBy) this.link.send({ t: 'free' })
-    else if (!this.isFloored && !this.wheel) this.isJump = true
+    else if (!this.isFloored && !this.wheel && performance.now() >= this.staggersUntil) this.isJump = true
   }
   /** The button that stops the car they drive, held or let go. */
   setBrake(isDown: boolean) {
@@ -3307,7 +3314,7 @@ export class Play {
     if ((this.resting || this.useHeld) && !isFirst) return
     if (!this.isDining && this.rouse()) return
     const { me } = this
-    if (!me || this.fallen || this.isFloored || this.isAway) return
+    if (!me || this.fallen || this.isFloored || this.isAway || now < this.staggersUntil) return
     const { pack, hand } = this.own
     // (At the wheel they have no hand free for a weapon.)
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
@@ -3330,8 +3337,9 @@ export class Play {
     this.facedUntil = now + Math.min(FACE_MAX_MS, Math.max(FACE_MS, w.everyS * 1000 + 80))
     this.sendMe()
     this.link.send({ t: 'swing', facing: +facing.toFixed(3) })
-    if (!this.being.isTireless) strain(this.stamina, swingCost(w) * effort(this.own).value), this.hears.stamina(this.stamina)
-    this.swept(me, me.model, this.inHand, facing)
+    const isLeap = this.air === 'falls'
+    if (!this.being.isTireless) strain(this.stamina, swingCost(w) * (isLeap ? LEAP_COST : 1) * effort(this.own).value), this.hears.stamina(this.stamina)
+    this.swept(me, me.model, this.inHand, facing, isLeap)
   }
   private get hasGun() {
     return !!gunAt(this.own.pack, this.own.hand)
@@ -3403,7 +3411,7 @@ export class Play {
     const reach = isAtRange ? Math.max(RANGE_M, g.range) : g.range
     if (point && !this.wasMoving && now >= this.facedUntil) me.facing = turnTo(me.facing, facing, 1 - Math.exp(-dt * AIM_TURN_K))
     if (!hasSight(stack!.affixes)) return (this.strays = 0), this.stage.aimLine.show(null)
-    const strays = g.spreadDeg * strayNow(this.own, { isMoving: this.wasMoving, isRunning: this.wasRunning }) * (Math.PI / 180)
+    const strays = mostAside(g, strayNow(this.own, { isMoving: this.wasMoving, isRunning: this.wasRunning }), !!this.air)
     this.strays = this.strays ? toward(this.strays, strays, 1 - Math.exp(-dt * STRAY_K)) : strays
 
     const cars = [...this.cars.values()]
@@ -3694,14 +3702,30 @@ export class Play {
     return { x: o.x + d.x * t, y: me.y + this.farUp, z: o.z + d.z * t }
   }
   /** A swing begun, seen and heard. */
-  private swept(p: { x: number; y: number; z: number }, model: PersonModel | null, held: GearKind | null, facing: number) {
+  private swept(p: { x: number; y: number; z: number }, model: PersonModel | null, held: GearKind | null, facing: number, isLeap = false) {
     // (What another's has besides is not told: it is seen to go as far as a plain one.)
     const w = p === this.me ? weaponAt(this.own.pack, this.own.hand) : weaponAt([held && { kind: held, n: 1 }], 0)
     this.stage.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
     if (isBlade(held)) this.sound('swing-blade', p.x, p.y, p.z)
     else if (isFists(held)) this.sound('swing-fist', p.x, p.y, p.z)
     else this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
-    model?.userData.motion.swing(swingingOf(held), w.kg, facing, w.hands === 2)
+    const how = swingingOf(held)
+    model?.userData.motion.swing(isLeap && how === 'across' ? 'down' : how, w.kg, facing, w.hands === 2)
+  }
+  /** Whether the player has jumped and is not down yet, as the world has it (game.ts `falls`). */
+  private get air() {
+    const me = this.me!
+    return me.isGrounded || !this.isAloft || isWetAt(this.grid, me.y) ? null : me.vy < -FALLS_V ? 'falls' : 'rises'
+  }
+  /** What came of a blow on the way down from a jump: the ground gives where it struck; or they stumble on after it. */
+  private leapt({ id, facing, isHit }: Extract<News, { t: 'leapt' }>) {
+    const isMe = id === this.me?.id
+    const p = isMe ? this.me : this.players.get(id)
+    if (!p) return
+    const [x, z] = [Math.sin(facing), Math.cos(facing)]
+    if (isHit) return this.stage.effects.thud(p.x + x, this.grid.floorUnder(p.x, p.z, p.y + 0.1), p.z + z, LEAP_DUST), void (isMe && this.stage.jolt(LEAP_JOLT))
+    p.model?.userData.motion.strike(x, z, STUMBLE)
+    if (isMe) this.staggersUntil = performance.now() + LEAP_STAGGER_S * 1000
   }
 
   private use(a: Aim, hand: Item, isFirst: boolean) {
@@ -3876,7 +3900,7 @@ export class Play {
     }
     if (push) this.setMenu(null), (this.used = null)
     const pushed = { x: dx, z: dz }
-    if (this.wheel || this.isFloored || Math.hypot(this.thrown.x, this.thrown.z) > THROWN_V_MIN) (dx = 0), (dz = 0)
+    if (this.wheel || this.isFloored || Math.hypot(this.thrown.x, this.thrown.z) > THROWN_V_MIN || (me.isGrounded && now < this.staggersUntil)) (dx = 0), (dz = 0)
     const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
     if (this.bath && (isMoving || this.isJump || this.isAttacking)) this.bath.bathing.leave()
@@ -4679,6 +4703,8 @@ const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground [p
 const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
 /** And one that did twice the harm; and what a wound goes on doing. */
 const CRITICAL = 'text-[26px] font-bold leading-none tabular-nums text-critical [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--critical-edge)]'
+/** One struck coming down from a jump. */
+const LEAPT = 'text-[24px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
 const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--harm-edge)]'
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--coins-edge)]'
 const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
