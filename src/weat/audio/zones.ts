@@ -19,23 +19,24 @@ const GONE_S = 0.35
 
 type Way = { into: GainNode; hz: BiquadFilterNode; gain: GainNode }
 /** A zone: the way of each kind of sound in it to the desk, made as the first of it is heard; and as they are let through now. */
-type Zone = { desk: Desk; ways: Map<SoundKind, Way>; echo: ConvolverNode | null; now: Heard }
+type Zone = { desk: Desk; ways: Map<`${SoundKind}${'' | ' bright'}`, Way>; echo: ConvolverNode | null; now: Heard }
 const zones = new Map<RoomZoneId, Zone>()
 onSilence((c) => {
   if (!c) zones.clear()
 })
 
-function wayOf(zone: Zone, kind: SoundKind) {
-  const is = zone.ways.get(kind)
+function wayOf(zone: Zone, kind: SoundKind, isBright = false) {
+  const key = `${kind}${isBright ? ' bright' : ''}` as const
+  const is = zone.ways.get(key)
   if (is) return is
   const { c, strips } = zone.desk
   const [into, hz, gain] = [c.createGain(), c.createBiquadFilter(), c.createGain()]
   hz.type = 'lowpass'
   hz.frequency.value = zone.now.hz
   gain.gain.value = zone.now.gain
-  into.connect(hz).connect(gain).connect(strips[kind].into)
+  into.connect(hz).connect(gain).connect(strips[kind][isBright ? 'bright' : 'into'])
   const made = { into, hz, gain }
-  zone.ways.set(kind, made)
+  zone.ways.set(key, made)
   return made
 }
 function echoIn(zone: Zone, size: Size) {
@@ -78,9 +79,9 @@ export function setAcoustics(now: { heard: Acoustics; echoes: ReadonlyMap<RoomZo
 }
 
 /** Where a sound of that kind goes that is made in the zone; null: there is no such zone now. */
-export function zoneOut(desk: Desk, id: RoomZoneId | null | undefined, kind: SoundKind): AudioNode | null {
+export function zoneOut(desk: Desk, id: RoomZoneId | null | undefined, kind: SoundKind, isBright = false): AudioNode | null {
   const zone = id ? zones.get(id) : undefined
-  return zone?.desk === desk ? wayOf(zone, kind).into : null
+  return zone?.desk === desk ? wayOf(zone, kind, isBright).into : null
 }
 export const isEchoing = (id: RoomZoneId | null | undefined) => !!(id && zones.get(id)?.echo)
 /** So much of a sound rings on there, `share` of as far off as it is heard. (Wherever in it one stands, the walls give back as much; but where it is no more heard, nor are they.) */

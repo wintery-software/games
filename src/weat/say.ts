@@ -26,6 +26,8 @@ import type { RobotKind } from './robots'
 namesIn(localeNow)
 
 export const gearName = (kind: GearKind) => t(`weat.gear.${kind}`)
+/** What a thing weighs (kg), where there is room for a number alone: to the 0.1 kg the load is told in, always with its decimal, which tells it from a count; what is lighter, in one figure. */
+export const weightText = (kg: number) => (kg >= 0.1 ? kg.toFixed(1) : `${+kg.toPrecision(1)}`)
 export const effectName = (kind: EffectKind) => t(`weat.effect.${kind}`)
 export const robotName = (kind: RobotKind) => t(`weat.robot.${kind}`)
 export const taxiName = (kind: TaxiKind) => t(`weat.taxi.${kind}`)
