@@ -21,9 +21,17 @@ const HOUR = timeIn({ hour: '2-digit', minute: '2-digit' })
 const WEEKDAY = timeIn({ weekday: 'short' })
 const MOMENT = timeIn({ month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' })
 
-/** The least the picture shows either way, and the step its bounds go by. */
-const STEP = 5
-const boundsOf = (values: number[]): [number, number] => [Math.min(-STEP, Math.floor(Math.min(...values) / STEP) * STEP), Math.max(STEP, Math.ceil(Math.max(...values) / STEP) * STEP)]
+/** The lines across it: at whole steps from none, each way as far as it goes and at least one. */
+const STEPS = [5, 10, 20, 25]
+const LINES_MOST = 5
+function linesFor(values: number[]) {
+  const [low, high] = [Math.min(...values), Math.max(...values)]
+  const lines = STEPS.map((step) => {
+    const [from, to] = [Math.min(-1, Math.floor(low / step)), Math.max(1, Math.ceil(high / step))]
+    return Array.from({ length: to - from + 1 }, (_, i) => (from + i) * step + 0)
+  })
+  return lines.find((l) => l.length <= LINES_MOST) ?? lines.at(-1)!
+}
 
 export function LuckChart({ policy, news, manual, className }: { policy: LuckPolicy; news: LuckNews; manual: number | null; className?: string }) {
   const [span, setSpan] = useState<Span>('day')
@@ -38,7 +46,7 @@ export function LuckChart({ policy, news, manual, className }: { policy: LuckPol
     const formula = r.kind === 'formula' && r.isOn ? luckFormula(r.text) : null
     return formula && isFormula(formula) && formula.names.has(v)
   }))
-  const [low, high] = boundsOf(points.map((p) => p.percent))
+  const lines = linesFor(points.map((p) => p.percent))
   return (
     <div className="flex flex-col gap-3">
       <ToggleGroup aria-label="预览范围" value={[span]} onValueChange={([to]) => to && setSpan(to as Span)} variant="outline" size="sm" spacing={0} className="self-end">
@@ -52,7 +60,7 @@ export function LuckChart({ policy, news, manual, className }: { policy: LuckPol
         <AreaChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="at" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={ticks} tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} tickFormatter={(at: number) => (span === 'day' ? HOUR : WEEKDAY).format(at)} />
-          <YAxis domain={[low, high]} width={44} tickLine={false} axisLine={false} tickMargin={4} tickCount={5} allowDecimals={false} tickFormatter={percentText} />
+          <YAxis domain={[lines[0], lines.at(-1)!]} ticks={lines} interval={0} width={44} tickLine={false} axisLine={false} tickMargin={4} tickFormatter={percentText} />
           <ReferenceLine y={0} stroke="var(--muted-foreground)" strokeOpacity={0.6} />
           <ChartTooltip
             isAnimationActive={false}

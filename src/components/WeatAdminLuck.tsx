@@ -179,7 +179,8 @@ function Rules({ policy, news, steps, sum, isIdle, onPolicy }: { policy: LuckPol
                   </ItemMedia>
                   <ItemContent className="min-w-0">
                     <ItemTitle>{name}</ItemTitle>
-                    <ItemDescription className={cn(rule.kind === 'formula' && 'font-mono')}>{[whenText(rule), givesText(rule), rule.join !== 'add' && JOIN_NAMES[rule.join]].filter(Boolean).join(' · ')}</ItemDescription>
+                    <ItemDescription className={cn(rule.kind === 'formula' && 'font-mono')}>{whenText(rule)}</ItemDescription>
+                    <ItemDescription className="empty:hidden">{[givesText(rule), rule.join !== 'add' && JOIN_NAMES[rule.join]].filter(Boolean).join(' · ')}</ItemDescription>
                     {step.isOld && <p className="text-sm text-destructive">{step.gave === null ? '当前无法得出数值' : `当前无法得出数值，采用上一个有效值 ${percentText(step.gave)}`}</p>}
                   </ItemContent>
                   <ItemActions className="shrink-0">

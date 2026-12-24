@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { type RefObject, useRef, useState } from 'react'
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { X } from 'lucide-react'
 
@@ -62,6 +62,7 @@ const wrongIn = (rule: LuckRule) => {
 export function LuckRuleDialog({ kind, rule, policy, news, onDone, onClose }: { kind: RuleKind; rule: LuckRule | null; policy: LuckPolicy; news: LuckNews; onDone: (rule: LuckRule) => void; onClose: () => void }) {
   const [was] = useState(() => ({ id: rule?.id ?? crypto.randomUUID(), isOn: rule?.isOn ?? true, seed: rule?.kind === 'random' ? rule.seed : crypto.getRandomValues(new Uint32Array(1))[0] >>> 1 }))
   const [first] = useState(() => draftOf(rule))
+  const formula = useRef<HTMLTextAreaElement>(null)
   const form = useForm({
     defaultValues: first,
     validationLogic: revalidateLogic(),
@@ -92,7 +93,7 @@ export function LuckRuleDialog({ kind, rule, policy, news, onDone, onClose }: { 
             {kind === 'festival' && (
               <form.Field name="festivals">
                 {(field) => (
-                  <Field data-invalid={!field.state.meta.isValid}>
+                  <Field>
                     <Festivals chosen={field.state.value} onChosen={field.handleChange} />
                     {!field.state.meta.isValid && <FieldError errors={field.state.meta.errors} />}
                   </Field>
@@ -103,7 +104,7 @@ export function LuckRuleDialog({ kind, rule, policy, news, onDone, onClose }: { 
             {kind === 'weather' && (
               <form.Field name="weathers">
                 {(field) => (
-                  <Field data-invalid={!field.state.meta.isValid}>
+                  <Field>
                     <FieldLabel>天气</FieldLabel>
                     <ToggleGroup aria-label="天气" multiple variant="outline" value={field.state.value} onValueChange={(to) => field.handleChange(WEATHER_KEYS.filter((w) => to.includes(w)))} className="flex-wrap">
                       {WEATHER_KEYS.map((w) => (
@@ -154,7 +155,7 @@ export function LuckRuleDialog({ kind, rule, policy, news, onDone, onClose }: { 
             </form.Subscribe>
             {kind === 'formula' && (
               <form.Field name="text">
-                {(field) => <FormulaField text={field.state.value} errors={field.state.meta.isValid ? undefined : field.state.meta.errors} onText={field.handleChange} {...{ policy, news }} id={was.id} />}
+                {(field) => <FormulaField ref={formula} text={field.state.value} errors={field.state.meta.isValid ? undefined : field.state.meta.errors} onText={field.handleChange} news={news} />}
               </form.Field>
             )}
             {kind === 'random' && (
@@ -224,6 +225,7 @@ export function LuckRuleDialog({ kind, rule, policy, news, onDone, onClose }: { 
               </form.Field>
             </div>
             <form.Subscribe selector={(s) => s.values}>{(d) => <LuckChart policy={withIt(d)} news={news} manual={null} className="aspect-auto h-36 w-full" />}</form.Subscribe>
+            {kind === 'formula' && <form.Subscribe selector={(s) => s.values.text}>{(text) => <FormulaWords input={formula} onText={(to) => form.setFieldValue('text', to)} {...{ text, policy, news }} id={was.id} />}</form.Subscribe>}
           </FieldGroup>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
@@ -253,7 +255,7 @@ function Festivals({ chosen, onChosen }: { chosen: Festival[]; onChosen: (all: F
   ].map(({ name, all }) => (
     <FieldSet key={name} className="gap-2">
       <FieldLegend variant="label">{name}</FieldLegend>
-      <ToggleGroup aria-label={name} multiple variant="outline" value={chosen.filter((f) => all.includes(f))} onValueChange={(to) => onChosen(FESTIVAL_KEYS.filter((f) => (all.includes(f) ? to.includes(f) : chosen.includes(f))))} className="grid w-full grid-cols-2 sm:grid-cols-3">
+      <ToggleGroup aria-label={name} multiple variant="outline" value={chosen.filter((f) => all.includes(f))} onValueChange={(to) => onChosen(FESTIVAL_KEYS.filter((f) => (all.includes(f) ? to.includes(f) : chosen.includes(f))))} className="grid w-full grid-cols-1 sm:grid-cols-2">
         {all.map((f) => {
           const on = nextDay(f, today)
           return (
@@ -312,14 +314,30 @@ function Days({ days, onDays }: { days: number[]; onDays: (all: number[]) => voi
 }
 
 const shown = (v: number) => `${Math.round(v * 100) / 100}`.replace('-', '−')
-function FormulaField({ id, text, errors, policy, news, onText }: { id: string; text: string; errors?: unknown[]; policy: LuckPolicy; news: LuckNews; onText: (text: string) => void }) {
-  const input = useRef<HTMLTextAreaElement>(null)
-  /** What the rules before this one come to: what its formula would find now. */
-  const at = policy.rules.findIndex((r) => r.id === id)
-  const before = luckBy({ ...policy, rules: at < 0 ? policy.rules : policy.rules.slice(0, at) }, news.facts, news.last).sum
-  const values = variablesNow(news.facts, before)
+function FormulaField({ ref, text, errors, news, onText }: { ref: RefObject<HTMLTextAreaElement | null>; text: string; errors?: unknown[]; news: LuckNews; onText: (text: string) => void }) {
   const formula = text.trim() ? luckFormula(text) : null
-  const now = formula && isFormula(formula) ? luckBy({ rules: [{ id, name: '', isOn: true, kind: 'formula', join: 'add', text }], low: -PERCENT_MOST, high: PERCENT_MOST }, news.facts, {}).steps[0] : null
+  const now = formula && isFormula(formula) ? luckBy({ rules: [{ id: 'now', name: '', isOn: true, kind: 'formula', join: 'add', text }], low: -PERCENT_MOST, high: PERCENT_MOST }, news.facts).steps[0] : null
+  return (
+    <Field>
+      <Textarea ref={ref} aria-label="公式" rows={2} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" className="font-mono" placeholder="isWeekend ? 10 : 0" aria-invalid={!!errors || (!!formula && !now)} value={text} onChange={(e) => onText(e.target.value)} />
+      <div role="status" className="min-h-5 text-sm">
+        {now && !now.isOld && (
+          <span className="text-muted-foreground">
+            当前结果 <span className="font-medium text-foreground tabular-nums">{percentText(now.gave!)}</span>
+          </span>
+        )}
+        {now?.isOld && <span className="text-destructive">当前无法得出数值</span>}
+        {formula && !isFormula(formula) && <span className="text-destructive">{formulaErrorText(formula.error)}</span>}
+        {!formula && !!errors && <span className="text-destructive">请输入公式</span>}
+      </div>
+    </Field>
+  )
+}
+/** All a formula may be made of, with what each is now: pressed, it is put where the caret is. */
+function FormulaWords({ input, id, text, policy, news, onText }: { input: RefObject<HTMLTextAreaElement | null>; id: string; text: string; policy: LuckPolicy; news: LuckNews; onText: (text: string) => void }) {
+  // (What the rules before this one come to is what its formula would find.)
+  const at = policy.rules.findIndex((r) => r.id === id)
+  const values = variablesNow(news.facts, luckBy({ ...policy, rules: at < 0 ? policy.rules : policy.rules.slice(0, at) }, news.facts, news.last).sum)
   const put = (what: string, back = 0) => {
     const el = input.current!
     const [from, to] = [el.selectionStart, el.selectionEnd]
@@ -330,20 +348,6 @@ function FormulaField({ id, text, errors, policy, news, onText }: { id: string; 
   const name = 'h-auto min-h-8 w-full justify-start gap-2 px-2 py-1 font-normal'
   return (
     <>
-      <Field data-invalid={!!errors}>
-        <FieldLabel htmlFor="luck-formula">公式</FieldLabel>
-        <Textarea ref={input} id="luck-formula" rows={2} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" className="font-mono" placeholder="isWeekend ? 10 : 0" aria-invalid={!!errors || (!!formula && !now)} value={text} onChange={(e) => onText(e.target.value)} />
-        <div role="status" className="min-h-5 text-sm">
-          {now && !now.isOld && (
-            <span className="text-muted-foreground">
-              当前结果 <span className="font-medium text-foreground tabular-nums">{percentText(now.gave!)}</span>
-            </span>
-          )}
-          {now?.isOld && <span className="text-destructive">当前无法得出数值</span>}
-          {formula && !isFormula(formula) && <span className="text-destructive">{formulaErrorText(formula.error)}</span>}
-          {!formula && !!errors && <span className="text-destructive">请输入公式</span>}
-        </div>
-      </Field>
       <FieldSet className="gap-2">
         <FieldLegend variant="label">变量</FieldLegend>
         <div className="grid grid-cols-1 gap-x-4 rounded-2xl border p-1.5 sm:grid-cols-2">

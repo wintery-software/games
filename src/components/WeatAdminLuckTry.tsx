@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { QUALITY_TEXT } from '@/components/weatQuality'
 import { POINTS_MAX } from '@/weat/attributes'
@@ -109,10 +110,10 @@ export function LuckTry({ luck }: { luck: number }) {
               const [was, now] = [chanceOf(i, none), chanceOf(i, odds)]
               return (
                 <TableRow key={i}>
-                  <TableCell>{nthName(i)}</TableCell>
+                  <TableCell className="pl-0">{nthName(i)}</TableCell>
                   <TableCell className={NUMBER}>{whole(was)}</TableCell>
                   <TableCell className={`${NUMBER} font-medium`}>{whole(now)}</TableCell>
-                  <TableCell>
+                  <TableCell className="pr-0">
                     <Bars {...{ was, now }} />
                   </TableCell>
                 </TableRow>
@@ -121,7 +122,8 @@ export function LuckTry({ luck }: { luck: number }) {
           </TableBody>
         </Table>
       </CardContent>
-      <CardHeader className="border-t pt-(--card-spacing)">
+      <Separator />
+      <CardHeader>
         <CardTitle>模拟强化</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
@@ -163,13 +165,13 @@ export function LuckTry({ luck }: { luck: number }) {
 /** `isIn`: a part of the row over it. */
 const Row = ({ name, color, was, now, n, isIn }: { name: string; color?: string; was: number; now: number; n: number; isIn?: boolean }) => (
   <TableRow>
-    <TableCell className={isIn ? `pl-6 ${color ?? ''}` : 'font-medium'}>{name}</TableCell>
+    <TableCell className={isIn ? `pl-4 ${color ?? ''}` : 'pl-0 font-medium'}>{name}</TableCell>
     {[was, now].map((v, i) => (
       <TableCell key={i} className={`${NUMBER} ${i ? 'font-medium' : ''}`}>
         {count(v)} <span className="block text-xs font-normal text-muted-foreground sm:ml-1 sm:inline-block sm:w-12">{share(v / n)}</span>
       </TableCell>
     ))}
-    <TableCell>
+    <TableCell className="pr-0">
       <Bars was={was / n} now={now / n} />
     </TableCell>
   </TableRow>

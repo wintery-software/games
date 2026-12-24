@@ -144,8 +144,10 @@ export class WeatArea extends DurableObject<Env> {
   }
 
   /** The luck there is, and what it is by (weatLuck.ts). */
-  luck(): LuckNow {
+  async luck(): Promise<LuckNow> {
     const { world } = this
+    // (With nobody there it is not asked for: rules may go by it.)
+    if (Date.now() >= this.weatherAt) await this.askWeather(Date.now())
     return { set: world.luckSet, policy: world.luckPolicy, version: this.luckVersion, now: world.luck, last: world.luckByRules().last, facts: world.luckFacts() }
   }
   /** As an admin sets it: null, and nothing done, if it has been set anew since the version they saw. */
