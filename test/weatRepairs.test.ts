@@ -8,6 +8,10 @@ import { cannotRepair, duringStart, issueName, issuesOf, type Met, nightAfter, n
 const none = { world: 0, save: 0, send: 0, hear: 0, land: 0 }
 const stall = (at: number, ms: number, took: object | null = {}): PerformanceEvent => ({ at, kind: 'stall', ms, took: took && { ...none, ...took } })
 
+test('one long standstill of the machine is no worse than what comes again and again', () => {
+  const often = Array.from({ length: 9 }, (_, i) => stall(100_000 + i * 5000, 900, { world: 700 }))
+  expect(issuesOf([stall(50_000, 27_705, { send: 13_920 }), ...often], []).map((i) => i.id)).toEqual(['stall-world', 'stall-send'])
+})
 test('what another service did not answer is no fault of the code, unless a page says so', () => {
   const [weather] = issuesOf([{ at: 1, kind: 'error', where: 'weather', text: 'Error: Network connection failed: failed to lookup address information' }], [])
   expect(cannotRepair(weather)).toContain('外部服务')
