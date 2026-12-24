@@ -52,7 +52,7 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
               <ItemTitle>
                 {it.superAdmin.name}
                 {it.superAdmin.id === me ? '（你）' : ''}
-                <Badge variant="secondary">超级管理员</Badge>
+                <Badge variant="outline">超级管理员</Badge>
               </ItemTitle>
               <ItemDescription className="font-mono">{it.superAdmin.id}</ItemDescription>
             </ItemContent>

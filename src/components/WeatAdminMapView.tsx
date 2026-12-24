@@ -7,7 +7,7 @@ import type { CheckState, MapCheck, Ring } from '@/weat/mapChecks'
 // Weat's land on its admin page of buildings (WeatAdminMap.tsx), as the game's map has it or as it was photographed, with the
 // buildings to look through drawn over it, and one pressed.
 
-const COLOURS: Record<CheckState, string> = { open: 'warning', coming: 'chosen', going: 'chosen', in: 'good', out: 'muted-foreground' }
+const COLOURS: Record<CheckState, string> = { open: 'warning', coming: 'chosen', going: 'chosen', in: 'good', out: 'danger' }
 /** One chosen fills so much of the picture, and is never shown larger than so (px to a metre). */
 const FILLS = 0.3
 const SCALE_SHOWN = 7

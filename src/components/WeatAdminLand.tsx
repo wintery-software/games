@@ -1,10 +1,9 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
-import { cn } from 'cn'
 import { ExternalLink, X } from 'lucide-react'
 
 import { putInAddress, useInAddress } from '@/components/address'
 import { colourOf } from '@/components/colours'
-import { Badge } from '@/components/ui/badge'
+import { StateBadge } from '@/components/StateBadge'
 import { Button } from '@/components/ui/button'
 import { Part, Tells } from '@/components/WeatAdminParts'
 import { bytesText, countText } from '@/components/WeatAdminPerformanceChart'
@@ -201,10 +200,7 @@ function PartFacts({ now, part, onClose }: { now: Performance; part: number; onC
     <div className="flex flex-col gap-3 lg:max-h-[36rem] xl:max-h-[38rem] lg:overflow-y-auto lg:pr-1">
       <div className="flex items-center gap-2">
         <h2 className="font-semibold tabular-nums">{partName(part)}</h2>
-        <Badge variant="outline">
-          <span aria-hidden className={cn('size-1.5 rounded-full', is.isHere ? 'bg-chosen' : 'bg-muted-foreground')} />
-          {is.isHere ? '已载入' : '未载入'}
-        </Badge>
+        <StateBadge is={is.isHere ? 'done' : 'none'}>{is.isHere ? '已载入' : '未载入'}</StateBadge>
         <Button variant="ghost" size="icon-sm" aria-label="关闭" className="ml-auto" onClick={onClose}>
           <X />
         </Button>
