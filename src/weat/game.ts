@@ -1351,7 +1351,8 @@ export class World {
     this.stopUse(p)
     const s = round(g.reloadS * reloading(p).value)
     p.reload = { slot: p.hand, stack: p.pack[p.hand]!, at: this.time + s }
-    this.news.push({ t: 'reloads', id: p.id, slot: p.hand, s })
+    const { loaded } = p.pack[p.hand]!
+    this.news.push({ t: 'reloads', id: p.id, slot: p.hand, s, n: Math.min(g.holds - loaded!, countOf(p.pack, g.ammo)), ...(!loaded && { isEmpty: true }) })
   }
   private reloaded(p: Here) {
     const { slot, stack, at } = p.reload!

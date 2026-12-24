@@ -8,21 +8,25 @@ import type { Acoustics } from './acoustics'
 import { isElectric, isTallCar, makeOf, MAKES, type Make } from './cars'
 import { echoOf, type Size } from './echo'
 import { Engine, ENGINES, Motor, type Turns } from './engine'
+import { ACTS, type Fell, type GunAct } from './gunSounds'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
 import { bagOf, lastsOf, MUTTER, mutterOf, type Mood, type Syllable, type Voice } from './mutter'
 import type { RoomZoneId } from './rooms'
 import { fetchAll, load, recordingOf, secondsOf, type Recording } from './recordings'
 import type { Tyres } from './tyres'
 
-/** How a sound is played: which recording (its name in public/assets/sounds), how loud close by, how far off it is heard (units), and how fast; `isPickup`: each is heard, however many at once (`PICKUPS`); `isClear`: heard as it is while all else is slow and dull. */
-type Way = { file: string; gain: number; heard: number; rate?: number; isPickup?: boolean; isClear?: boolean }
+/** How a sound is played: which recording (its name in public/assets/sounds), how loud close by, how far off it is heard (units), and how fast, and how much faster or slower by chance (a share; `STRAY`); `isPickup`: each is heard, however many at once (`PICKUPS`); `isClear`: heard as it is while all else is slow and dull. */
+type Way = { file: string; gain: number; heard: number; rate?: number; stray?: number; isPickup?: boolean; isClear?: boolean }
 const STUFFS: Stuff[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass']
 /** A step, walking: only just heard (the user's wish, 2026-12-22), and on all ground about as loud to the ear (which hears a dull thud less than a crunch). */
 const STEP_GAIN: Record<Ground, number> = { stone: 0.04, asphalt: 0.051, wet: 0.018, plant: 0.015, dry: 0.023, earth: 0.049, gravel: 0.037, sand: 0.018, wood: 0.091, metal: 0.051, glass: 0.044, snow: 0.012, water: 0.023 }
 const GROUNDS = Object.keys(STEP_GAIN) as Ground[]
 const STEPS: Partial<Record<Ground, string>> = { plant: 'grass', dry: 'dry-grass', wet: 'wet-pavement', water: 'shallow-water' }
 const stepOf = (g: Ground) => `footsteps/step-${STEPS[g] ?? g}`
-const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) => Way) => Object.fromEntries(of.map((k) => [`${verb}-${k}`, way(k)])) as Record<`${V}-${K}`, Way>
+const each = <K extends string, V extends string>(verb: V, of: readonly K[], way: (k: K) => Way) => Object.fromEntries(of.map((k) => [`${verb}-${k}`, way(k)])) as Record<`${V}-${K}`, Way>
+
+/** A case on hard ground rings; elsewhere it hardly does. */
+const CASE_GAIN: Record<Fell, number> = { hard: 0.2, metal: 0.17, wood: 0.3, soft: 0.22, water: 0.14 }
 
 /** Quiet, all of them. (The ear hears low calls less.) */
 const BIRD_GAIN: Record<Bird, number> = { crow: 0.1, pigeon: 0.18, 'collared-dove': 0.15, 'mourning-dove': 0.15, finch: 0.08, sparrow: 0.07, jay: 0.07, chaffinch: 0.08, 'horned-owl': 0.22, 'screech-owl': 0.14 }
@@ -49,7 +53,7 @@ export const WAYS: Record<Sound, Way> = {
   // (The blow one falls by, heard by them alone; and a body meeting the ground.)
   death: { file: 'player/death-blow', gain: 1, heard: 10, isClear: true },
   fall: { file: 'player/body-fall', gain: 0.6, heard: 26, isClear: true },
-  rise: { file: 'player/respawn', gain: 0.22, heard: 16 },
+  rise: { file: 'player/respawn', gain: 0.2, heard: 16, isClear: true, stray: 0 },
   thunder: { file: 'ambience/thunder', gain: 0.6, heard: 70 },
   leg: { file: 'machines/leg-step', gain: 0.3, heard: 22 },
   sheep: { file: 'ambience/sheep', gain: 0.26, heard: 16 },
@@ -84,69 +88,43 @@ export const WAYS: Record<Sound, Way> = {
   eat: { file: 'player/eat', gain: 0.3, heard: 8 },
   drink: { file: 'player/drink', gain: 0.26, heard: 8 },
   treat: { file: 'player/use-medicine', gain: 0.2, heard: 8 },
-  // (A pistol's: its magazine dropped; and the next one put in and the slide racked, as `CHANGES` (hear.ts) has it.)
-  'reload-pistol-drop': { file: 'guns/pistol-magazine-out', gain: 0.7, heard: 10 },
-  'reload-pistol': { file: 'guns/pistol-magazine-in', gain: 0.3, heard: 10 },
-  // (A rifle's and a submachine gun's, the same way; and that of one with a bolt worked by hand.)
-  'reload-rifle-out': { file: 'guns/rifle-magazine-out', gain: 0.18, heard: 10 },
-  'reload-rifle': { file: 'guns/rifle-magazine-in', gain: 0.3, heard: 10 },
-  'reload-bolt-out': { file: 'guns/bolt-rifle-magazine-out', gain: 0.26, heard: 10 },
-  'reload-hunting-out': { file: 'guns/hunting-rifle-bolt-open', gain: 0.26, heard: 10 },
-  'reload-bolt': { file: 'guns/bolt-rifle-magazine-in', gain: 0.3, heard: 10 },
-  'reload-marksman-out': { file: 'guns/marksman-magazine-out', gain: 0.22, heard: 10 },
-  'reload-marksman': { file: 'guns/marksman-magazine-in', gain: 0.3, heard: 10 },
-  'reload-heavy-out': { file: 'guns/heavy-rifle-magazine-out', gain: 0.3, heard: 12 },
-  'reload-heavy': { file: 'guns/heavy-rifle-magazine-in', gain: 0.38, heard: 12 },
-  // (A revolver's cases, its rounds and its cylinder; a shotgun's shells and its pump; rounds pressed in from above, and the bolt shut on them.)
-  'reload-cylinder-out': { file: 'guns/revolver-cases-out', gain: 0.32, heard: 10 },
-  'reload-cylinder': { file: 'guns/revolver-cylinder-shut', gain: 0.34, heard: 10 },
-  'reload-cylinder-round': { file: 'guns/revolver-round-in', gain: 0.36, heard: 8 },
-  'reload-shell': { file: 'guns/shotgun-pump', gain: 0.38, heard: 10 },
-  'reload-shell-round': { file: 'guns/shotgun-shell-in', gain: 0.36, heard: 8 },
-  'reload-round': { file: 'guns/hunting-rifle-bolt-shut', gain: 0.32, heard: 10 },
-  'reload-round-round': { file: 'guns/hunting-rifle-round-in', gain: 0.34, heard: 8 },
-  // (The old soldiers': each its own; and the note of the empty clip that the last shot flings out.)
-  'reload-garand': { file: 'guns/garand-clip-in', gain: 0.32, heard: 10 },
-  'reload-garand-out': { file: 'guns/garand-bolt-open', gain: 0.32, heard: 10 },
-  'reload-mosin': { file: 'guns/mosin-bolt-shut', gain: 0.32, heard: 10 },
-  'reload-mosin-out': { file: 'guns/mosin-bolt-open', gain: 0.32, heard: 10 },
-  'reload-mosin-clip': { file: 'guns/mosin-clip-in', gain: 0.32, heard: 10 },
-  'reload-kar98k': { file: 'guns/kar98k-bolt-shut', gain: 0.32, heard: 10 },
-  'reload-kar98k-out': { file: 'guns/kar98k-bolt-open', gain: 0.32, heard: 10 },
-  'reload-kar98k-clip': { file: 'guns/kar98k-clip-in', gain: 0.32, heard: 10 },
-  'reload-sks': { file: 'guns/sks-bolt-shut', gain: 0.32, heard: 10 },
-  'reload-sks-out': { file: 'guns/sks-bolt-open', gain: 0.32, heard: 10 },
-  'reload-sks-clip': { file: 'guns/sks-clip-in', gain: 0.32, heard: 10 },
-  'reload-m1911': { file: 'guns/m1911-magazine-in', gain: 0.32, heard: 10 },
-  'reload-m1911-out': { file: 'guns/m1911-magazine-out', gain: 0.32, heard: 10 },
+  // (Each step of a gun, as it works, is worked and is filled: gunSounds.ts; and the note of the empty clip that a Garand's last shot flings out.)
+  ...each('act', Object.keys(ACTS) as GunAct[], (a) => ({ file: `guns/${a}`, gain: ACTS[a], heard: 10, stray: 0.03 })),
   'clip-ping': { file: 'guns/garand-clip-ping', gain: 0.26, heard: 16 },
+  // (Its case flung out, and falling: far under the shot. And its bullet, passing by or striking home.)
+  'case-eject': { file: 'guns/case-eject', gain: 0.45, heard: 7, stray: 0.07 },
+  ...each('case', Object.keys(CASE_GAIN) as Fell[], (on) => ({ file: `guns/case-${on}`, gain: CASE_GAIN[on], heard: 7, stray: 0.07 })),
+  ...each('shell', ['hard', 'soft', 'wood', 'metal'] as const, (on) => ({ file: `guns/shell-${on}`, gain: 0.2, heard: 7, stray: 0.07 })),
+  'bullet-pass': { file: 'guns/bullet-pass', gain: 0.7, heard: 9, stray: 0.05 },
+  'bullet-ricochet': { file: 'guns/bullet-ricochet', gain: 0.45, heard: 30, stray: 0.05 },
+  ...each('impact', ['stone', 'metal', 'wood', 'glass', 'earth', 'water', 'body'] as const, (of) => ({ file: `guns/impact-${of}`, gain: of === 'glass' ? 1 : 0.6, heard: 28, stray: 0.05 })),
   'gun-empty': { file: 'guns/dry-fire', gain: 0.24, heard: 6 },
-  'gun-rimfireRifle': { file: 'guns/rimfire-rifle-shot', gain: 0.35, heard: 45 },
-  'gun-pistol': { file: 'guns/pistol-shot', gain: 0.5, heard: 60 },
-  'gun-revolver': { file: 'guns/revolver-shot', gain: 0.6, heard: 65 },
-  'gun-shotgun': { file: 'guns/shotgun-shot', gain: 0.65, heard: 70 },
-  'gun-huntingRifle': { file: 'guns/hunting-rifle-shot', gain: 0.65, heard: 80 },
-  'gun-t3x': { file: 'guns/t3x-shot', gain: 0.62, heard: 80 },
-  'gun-ar15': { file: 'guns/ar15-shot', gain: 0.55, heard: 72 },
-  'gun-ddm4': { file: 'guns/ddm4-shot', gain: 0.55, heard: 72 },
-  'gun-ak47': { file: 'guns/ak47-shot', gain: 0.62, heard: 76 },
-  'gun-mcx': { file: 'guns/mcx-shot', gain: 0.4, heard: 40 },
-  'gun-mp5': { file: 'guns/mp5-shot', gain: 0.37, heard: 50 },
-  'gun-p320': { file: 'guns/p320-shot', gain: 0.5, heard: 60 },
-  'gun-pdp': { file: 'guns/pdp-shot', gain: 0.5, heard: 60 },
-  'gun-glock18': { file: 'guns/glock18-shot', gain: 0.32, heard: 58 },
-  'gun-staccato': { file: 'guns/staccato-shot', gain: 0.48, heard: 60 },
-  'gun-vector': { file: 'guns/vector-shot', gain: 0.33, heard: 55 },
-  'gun-sr25': { file: 'guns/sr25-shot', gain: 0.6, heard: 78 },
-  'gun-m14': { file: 'guns/m14-shot', gain: 0.62, heard: 80 },
-  'gun-svd': { file: 'guns/svd-shot', gain: 0.62, heard: 80 },
-  'gun-axmc': { file: 'guns/axmc-shot', gain: 0.7, heard: 90 },
-  'gun-m82': { file: 'guns/m82-shot', gain: 0.8, heard: 100 },
-  'gun-garand': { file: 'guns/garand-shot', gain: 0.68, heard: 80 },
-  'gun-mosin': { file: 'guns/mosin-shot', gain: 0.74, heard: 82 },
-  'gun-kar98k': { file: 'guns/kar98k-shot', gain: 0.7, heard: 80 },
-  'gun-sks': { file: 'guns/sks-shot', gain: 0.75, heard: 76 },
-  'gun-m1911': { file: 'guns/m1911-shot', gain: 0.62, heard: 60 },
+  'gun-rimfireRifle': { file: 'guns/rimfire-rifle-shot', gain: 0.35, heard: 45, stray: 0.009 },
+  'gun-pistol': { file: 'guns/pistol-shot', gain: 0.5, heard: 60, stray: 0.009 },
+  'gun-revolver': { file: 'guns/revolver-shot', gain: 0.6, heard: 65, stray: 0.009 },
+  'gun-shotgun': { file: 'guns/shotgun-shot', gain: 0.65, heard: 70, stray: 0.009 },
+  'gun-huntingRifle': { file: 'guns/hunting-rifle-shot', gain: 0.65, heard: 80, stray: 0.009 },
+  'gun-t3x': { file: 'guns/t3x-shot', gain: 0.62, heard: 80, stray: 0.009 },
+  'gun-ar15': { file: 'guns/ar15-shot', gain: 0.55, heard: 72, stray: 0.009 },
+  'gun-ddm4': { file: 'guns/ddm4-shot', gain: 0.55, heard: 72, stray: 0.009 },
+  'gun-ak47': { file: 'guns/ak47-shot', gain: 0.62, heard: 76, stray: 0.009 },
+  'gun-mcx': { file: 'guns/mcx-shot', gain: 0.4, heard: 40, stray: 0.009 },
+  'gun-mp5': { file: 'guns/mp5-shot', gain: 0.37, heard: 50, stray: 0.009 },
+  'gun-p320': { file: 'guns/p320-shot', gain: 0.5, heard: 60, stray: 0.009 },
+  'gun-pdp': { file: 'guns/pdp-shot', gain: 0.5, heard: 60, stray: 0.009 },
+  'gun-glock18': { file: 'guns/glock18-shot', gain: 0.32, heard: 58, stray: 0.009 },
+  'gun-staccato': { file: 'guns/staccato-shot', gain: 0.48, heard: 60, stray: 0.009 },
+  'gun-vector': { file: 'guns/vector-shot', gain: 0.33, heard: 55, stray: 0.009 },
+  'gun-sr25': { file: 'guns/sr25-shot', gain: 0.6, heard: 78, stray: 0.009 },
+  'gun-m14': { file: 'guns/m14-shot', gain: 0.62, heard: 80, stray: 0.009 },
+  'gun-svd': { file: 'guns/svd-shot', gain: 0.62, heard: 80, stray: 0.009 },
+  'gun-axmc': { file: 'guns/axmc-shot', gain: 0.7, heard: 90, stray: 0.009 },
+  'gun-m82': { file: 'guns/m82-shot', gain: 0.8, heard: 100, stray: 0.009 },
+  'gun-garand': { file: 'guns/garand-shot', gain: 0.68, heard: 80, stray: 0.009 },
+  'gun-mosin': { file: 'guns/mosin-shot', gain: 0.74, heard: 82, stray: 0.009 },
+  'gun-kar98k': { file: 'guns/kar98k-shot', gain: 0.7, heard: 80, stray: 0.009 },
+  'gun-sks': { file: 'guns/sks-shot', gain: 0.75, heard: 76, stray: 0.009 },
+  'gun-m1911': { file: 'guns/m1911-shot', gain: 0.62, heard: 60, stray: 0.009 },
   // (Those of a car someone drives. As it goes, it is `playEngines`.)
   ...each('engine-start', [...MAKES], (m) => ({ file: `vehicles/engine-${m}-start`, gain: 0.13, heard: 20 })),
   'engine-stop': { file: 'vehicles/engine-stop', gain: 0.11, heard: 20 },
@@ -223,7 +201,9 @@ const IN_CAR_S = 0.15
 let volume = 1
 /** The world's, playing now, and how fast each is played. */
 const playing = new Map<AudioBufferSourceNode, number>()
-const played = new Map<Sound, { at: number; cut: number }>()
+const played = new Map<string, { at: number; cut: number }>()
+/** No two of one kind are quite as fast as each other: by so much, faster or slower. */
+const STRAY = 0.06
 /** When the last thing picked up is heard (ms). */
 let pickupAt = -Infinity
 /** For a thing picked up now: how long until it is heard (ms), and how loud (0 to 1). */
@@ -351,25 +331,28 @@ export const loadSounds = () =>
 
 /** How long one is heard (s); none, while its recording is not there. */
 export const longOf = (name: Sound) => secondsOf(WAYS[name].file) / (WAYS[name].rate ?? 1)
-/** Plays one, `far` units away, `k` (0 to 1) as hard as it can be; `zone`: of the room they are in, where it is. */
-export function playSound(name: Sound, far: number, k = 1, zone: RoomZoneId | null = null) {
+/** How long one of a gun's steps is heard (s). */
+export const actLong = (act: GunAct) => longOf(`act-${act}`)
+/** Plays one, `far` units away, `k` (0 to 1) as hard as it can be; `zone`: of the room they are in, where it is; `who`: whose it is, where two at once are both heard. */
+export function playSound(name: Sound, far: number, k = 1, zone: RoomZoneId | null = null, who = '') {
   const c = audio()
   const way = WAYS[name]
   if (!c || c.state !== 'running' || far > way.heard) return
   const recording = recordingOf(way.file)
   const now = performance.now()
-  const last = played.get(name)
+  const whose = `${name} ${who}`
+  const last = played.get(whose)
   if (!recording || (!way.isPickup && last && now - last.at < (name.startsWith('gun-') ? SHOT_APART_MS : APART_MS))) return
   const { lateMs, k: many } = way.isPickup ? pickupIn(now) : { lateMs: 0, k: 1 }
   // Any of its recordings but the last one played.
   const { takes } = recording
   const cut = takes.length < 2 ? 0 : last ? (last.cut + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length : Math.floor(Math.random() * takes.length)
   const take = takes[cut]
-  played.set(name, { at: now, cut })
+  played.set(whose, { at: now, cut })
   const { out } = chainOf(c)
   const source = c.createBufferSource()
   source.buffer = take.buffer
-  const rate = (way.rate ?? 1) * (0.94 + Math.random() * 0.12)
+  const rate = (way.rate ?? 1) * (1 + (Math.random() * 2 - 1) * (way.stray ?? STRAY))
   if (way.isClear) source.playbackRate.value = rate * (isSlow ? CLEAR_RATE : 1)
   else begin(source, rate)
   const gain = c.createGain()
@@ -395,10 +378,9 @@ const MUTTER_GAIN = { to: 0.3, by: 0.14 }
 const MUTTER_HEARD = 12
 /** To who is spoken to it is never weaker than from here (m): along a long counter, whoever answers may stand far off. */
 const MUTTER_ACROSS = 3
-/** A syllable begins and ends so softly (s), and the mouth is widest so far through it. */
-const MUTTER_IN_S = 0.014
-const MUTTER_OUT_S = 0.055
-const MUTTER_OPEN = 0.4
+/** A syllable begins and ends so softly (s): short, so as not to swallow its consonants. */
+const MUTTER_IN_S = 0.003
+const MUTTER_OUT_S = 0.01
 /** Between what one of them has just said and the next (s). */
 const MUTTER_REST_S = 0.12
 let bag: { n: number; draw: () => number } | null = null
@@ -408,20 +390,16 @@ const muttering = new Map<string, { c: AudioContext; mood: Mood; until: number; 
 export type Muttered = { voice: Voice; mood: Mood; n: number; far: number; isToMe: boolean; zone: RoomZoneId | null }
 
 /** One syllable into `out`, from `at` on, its source for whoever would stop it. */
-export function playSyllable(c: BaseAudioContext, { buffer, from: first }: Recording['takes'][number], { s, from, to, k, open, shut }: Syllable, at: number, out: AudioNode, slow = 1) {
-  const [source, mouth, gain] = [c.createBufferSource(), c.createBiquadFilter(), c.createGain()]
+export function playSyllable(c: BaseAudioContext, { buffer, from: first }: Recording['takes'][number], { s, from, to, k }: Syllable, at: number, out: AudioNode, slow = 1) {
+  const [source, gain] = [c.createBufferSource(), c.createGain()]
   source.buffer = buffer
   source.playbackRate.setValueAtTime(from * slow, at)
   source.playbackRate.linearRampToValueAtTime(to * slow, at + s)
-  mouth.type = 'lowpass'
-  mouth.frequency.setValueAtTime(shut, at)
-  mouth.frequency.exponentialRampToValueAtTime(open, at + s * MUTTER_OPEN)
-  mouth.frequency.exponentialRampToValueAtTime(shut, at + s)
   gain.gain.setValueAtTime(0, at)
   gain.gain.linearRampToValueAtTime(k, at + MUTTER_IN_S)
   gain.gain.setValueAtTime(k, at + s - MUTTER_OUT_S)
   gain.gain.linearRampToValueAtTime(0, at + s)
-  source.connect(mouth).connect(gain).connect(out)
+  source.connect(gain).connect(out)
   source.start(at, first)
   source.stop(at + s)
   return source

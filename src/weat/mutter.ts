@@ -8,19 +8,19 @@ import KIND from './mutter.json'
 
 /** In what tone something is said: to who comes; asking something of them; turning them away; and once something is settled. */
 export type Mood = 'greets' | 'asks' | 'refuses' | 'thanks'
-/** `high`: how high, to a man's of 1; `pace`: how fast; `lilt`: how far it goes up and down; `mouth`: how wide it opens. */
-export type Voice = { high: number; pace: number; lilt: number; mouth: number }
-/** One syllable: which of the recording's; when, and for how long (s); how fast it is played as it begins and ends; how loud (0 to 1); and what is let through as the mouth opens, at its most and shut (Hz). */
-export type Syllable = { cut: number; at: number; s: number; from: number; to: number; k: number; open: number; shut: number }
+/** `high`: how high, to a man's of 1; `pace`: how fast; `lilt`: how far it goes up and down. */
+export type Voice = { high: number; pace: number; lilt: number }
+/** One syllable: which of the recording's; when, and for how long (s); how fast it is played as it begins and ends; and how loud (0 to 1). */
+export type Syllable = { cut: number; at: number; s: number; from: number; to: number; k: number }
 
 const WAY = KIND.way
-export const MUTTER = { file: 'npc/npc-talk-gurgle' }
+export const MUTTER = { file: 'npc/npc-talk-chirp' }
 
 /** Those who always serve at one place, by it: a woman of some age, an old man, a young man. */
 const VOICES: Record<string, Voice> = {
-  aid: { high: 1.46, pace: 1.04, lilt: 1, mouth: 1.1 },
-  'aid-downtown': { high: 0.86, pace: 0.88, lilt: 0.8, mouth: 0.9 },
-  'costco-gas': { high: 1.08, pace: 1.1, lilt: 1.15, mouth: 1 },
+  aid: { high: 1.46, pace: 1.04, lilt: 1 },
+  'aid-downtown': { high: 0.86, pace: 0.88, lilt: 0.8 },
+  'costco-gas': { high: 1.08, pace: 1.1, lilt: 1.15 },
 }
 /** Of anyone else a man's voice is somewhere in here, and a woman's. */
 const MAN = [0.84, 1.14] as const
@@ -31,7 +31,7 @@ export function voiceOf(id: string, isWoman = false): Voice {
   const h = Math.imul(idHash(id) ^ (idHash(id) >>> 13), 0x5bd1e995) >>> 0
   const share = (from: number) => ((h >>> from) % 64) / 63
   const [low, high] = isWoman ? WOMAN : MAN
-  return { high: low + (high - low) * share(0), pace: 0.9 + share(6) * 0.24, lilt: 0.8 + share(12) * 0.4, mouth: 0.88 + share(18) * 0.24 }
+  return { high: low + (high - low) * share(0), pace: 0.9 + share(6) * 0.24, lilt: 0.8 + share(12) * 0.4 }
 }
 
 /** What is said with no text to go by is so many syllables long, by its tone; and nothing is shorter or longer than so many. */
@@ -62,11 +62,11 @@ const TONES: Record<Mood, Tone> = {
   // High and light, down at the end.
   thanks: { high: (t) => 1.16 - 0.16 * t, glides: (t) => (t < 0.5 ? 1.08 : 0.92), k: 0.85, pace: 1.08 },
 }
-/** No two syllables are quite as high, as long or as loud. */
-const STRAY = { high: 0.05, s: 0.14, k: 0.18 }
-/** One in so many is held longer, and one so long is said in two halves, with a breath between (s). */
-const HELD = { every: 5, k: 1.45 }
-const BREATH = { from: 7, s: 0.13 }
+/** No two syllables are quite as high or as loud. */
+const STRAY = { high: 0.04, k: 0.18 }
+/** So many are said in a row, somewhere between, and then a short rest (s). */
+const ROW = [4, 7] as const
+const REST_S = [0.07, 0.13] as const
 
 /** A bag of them all, in any order, drawn from until it is empty: none is heard twice in a row. */
 export function bagOf(n: number, rnd: () => number) {
@@ -89,22 +89,23 @@ export function bagOf(n: number, rnd: () => number) {
 export function mutterOf(voice: Voice, mood: Mood, n: number, draw: () => number, rnd: () => number, longOf: (cut: number) => number): Syllable[] {
   const tone = TONES[mood]
   const stray = (by: number) => 1 + (rnd() * 2 - 1) * by
-  const pace = voice.pace * tone.pace
-  const breath = n >= BREATH.from ? Math.ceil(n / 2) : -1
+  const between = ([least, most]: readonly number[]) => least + rnd() * (most - least)
+  // (Slower or quicker is told by what is between them more than by them: each is a sound of its own, heard whole.)
+  const pace = (voice.pace * tone.pace) ** 2
   let at = 0
+  let left = Math.round(between(ROW))
   return Array.from({ length: n }, (_, i) => {
     const isLast = i === n - 1
     const t = n > 1 ? i / (n - 1) : 1
-    if (i === breath) at += BREATH.s / pace
     const lilt = (v: number) => 1 + (v - 1) * voice.lilt
     const from = WAY.rate * voice.high ** WAY.spread * lilt(tone.high(t, isLast)) * stray(STRAY.high)
     const to = from * lilt(tone.glides(t, isLast))
-    const isHeld = isLast || rnd() * HELD.every < 1
-    const long = (stray(STRAY.s) * (isHeld ? HELD.k : 1)) / pace
     const cut = draw()
-    const s = Math.min(WAY.s * long, (longOf(cut) - 0.02) / Math.max(from, to))
-    const one = { cut, at, s, from, to, k: tone.k * stray(STRAY.k) * (isLast ? 0.85 : 1), open: WAY.mouth[1] * voice.mouth * voice.high ** 0.4 * stray(0.25), shut: WAY.mouth[0] * voice.high ** 0.4 }
-    at += Math.max(WAY.everyS * long, s * 0.9)
+    const s = (longOf(cut) * 2) / (from + to)
+    const one = { cut, at, s, from, to, k: tone.k * stray(STRAY.k) * (isLast ? 0.85 : 1) }
+    at += s + between(WAY.gapS) / pace
+    // (No rest before the last one alone.)
+    if (!--left && n - i > 2) (at += between(REST_S) / pace), (left = Math.round(between(ROW)))
     return one
   })
 }

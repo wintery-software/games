@@ -38,13 +38,14 @@ import { BULLET_ICON } from './bulletIcon'
 import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import { besideOf, sideOf, turnRound, type Side } from './filling'
 import { muzzleOf } from './gunModel'
+import { CLIP_OUT_S, FALLS_R, FALLS_S, fellOn, fillingOf, firedOf, GUN_SOUNDS, gunSoundsOf, passOf, struckOf, type Due } from './gunSounds'
 import { setEconomy } from './economy'
 import { isOpenAt } from './hours'
 import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
-import { changeOf, CLIP_OUT_S, Ears, fillingOf, groundAt, stuffOf, type Around, type Sound } from './hear'
-import { longOf, type Muttered, type Running } from './sound'
+import { Ears, groundAt, stuffOf, type Around, type Sound } from './hear'
+import { actLong, type Muttered, type Running } from './sound'
 import { ROLL_V, TYRES_FAR, tyresOf, type Tyres } from './tyres'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
@@ -139,7 +140,7 @@ export type Hearing = {
   chat: (m: ChatLine) => void
   /** One is heard, so far off (units), so hard (0 to 1). */
   /** `zone`: of the room they are in, where it is. */
-  sound: (name: Sound, far: number, k?: number, zone?: RoomZoneId | null) => void
+  sound: (name: Sound, far: number, k?: number, zone?: RoomZoneId | null, who?: string) => void
   /** Someone who is no player says something: who, so far off, and how (sound.ts `mutter`). */
   mutter: (who: string, how: Muttered) => void
   /** They say no more; none: no one does. */
@@ -218,6 +219,11 @@ const PICTURE_KEY = 'games:weat-picture'
 const AHEAD_S = 0.42
 /** It runs into something so hard (m/s) that it is told; and so many of these are a whole jolt. */
 const CRASH_V = 2.5
+/** A shot that ends so near someone, or a car's middle, is on them (m); two of its pellets so near each other are heard as one; and of the cases out of a gun at once so many are heard to fall. */
+const ON_BODY_R = 0.75
+const ON_CAR_R = 2.7
+const SIDE_BY_SIDE_R = 1.6
+const CASES_MOST = 6
 /** A car's door is shut again so long after it is opened; and one with an empty tank is heard to be tried so often at the most (ms). */
 const DOOR_SHUTS_MS = 620
 const CRANK_EVERY_MS = 4500
@@ -1425,8 +1431,9 @@ export class Play {
       else if (this.me?.id === n.id) {
         Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
         if (this.gettingUp) this.gettingUp.isUp = true
+        // (Heard by them alone.)
+        this.sound('rise', n.x, n.y, n.z)
       }
-      this.sound('rise', n.x, n.y, n.z)
     } else if (n.t === 'weather') this.setWeather(n.weather, false)
     else if (n.t === 'bolt') this.bolt(n.x, n.y, n.z)
     else if (n.t === 'tablet') {
@@ -2306,6 +2313,7 @@ export class Play {
     const other = by && this.players.get(by)
     const held = by === this.me?.id ? this.inHand : other ? strikesWith(other.model) : null
     if (isBlade(held)) this.sound('strike-blade', x, y, z)
+    else if (held && gearOf(held).is === 'gun') this.sound('impact-body', x, y, z)
     else if (by && isFists(held)) this.sound('strike-fist', x, y, z)
     else this.sound('strike', x, y, z, Math.min(1, 0.55 + damage / 90))
   }
@@ -2566,8 +2574,8 @@ export class Play {
     return { x: cx, z: cz, ...toLatLon(cx + 0.5, cz + 0.5), y: isGrowth(kindOf(cells[column + y])) ? y : y + heightOf(cells[column + y]), top: cells[column + top] ? cellName(cells[column + top]) : null, chunk: c, isDrawn: this.stage.isDrawn(c), isLoaded, isChanged, isKnown }
   }
 
-  private sound(name: Sound, x: number, y: number, z: number, k?: number) {
-    if (this.me && this.isIn && !this.lift && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k, this.room && roomZoneAt(this.room.plan, this.room.slot, { x, z }))
+  private sound(name: Sound, x: number, y: number, z: number, k?: number, who?: string) {
+    if (this.me && this.isIn && !this.lift && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k, this.room && roomZoneAt(this.room.plan, this.room.slot, { x, z }), who)
   }
 
   /** What is over a zombie: its level, and a bar under that. */
@@ -3372,22 +3380,70 @@ export class Play {
     if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, kickOf(g))
     const out = muzzleOf(n.kind, g.isLong)
     this.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
-    this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
+    this.sound(`gun-${n.kind}`, p.x, p.y, p.z, 1, n.id)
+    const sounds = GUN_SOUNDS[n.kind]
+    const due = firedOf(sounds, g.everyS, actLong).map((d) => ({ ...d, at: this.time + d.at }))
+    const was = this.acts.get(n.id)
+    // (Of a gun that works by itself, faster than the page draws, each time is heard.)
+    this.acts.set(n.id, { kind: n.kind, isFired: true, due: was?.isFired && sounds.cycle ? [...was.due, ...due] : due })
+    this.bullets(n, { x: p.x + Math.sin(n.facing) * out, y: p.y + MUZZLE_H, z: p.z + Math.cos(n.facing) * out }, isMe)
     if (n.isClipOut) setTimeout(() => this.me && this.sound('clip-ping', p.x, p.y, p.z), CLIP_OUT_S * 1000)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
   }
-  /** The guns that are being filled: by whose, which, and what is still to be heard of it, and when (`time`). */
-  private fillings = new Map<string, { kind: string; due: { sound: Sound; at: number }[] }>()
+  /** How the ground is now: how much of it is white, and how hard it rains. */
+  private underfoot = { white: 0, rain: 0 }
+  /** Where a shot's bullets go: past the player, if another fired them; and into what they strike, whose own word it is not (someone, or a car, tells of it itself). */
+  private bullets({ id, ends }: Extract<News, { t: 'shoots' }>, from: { x: number; y: number; z: number }, isMe: boolean) {
+    const struck: { x: number; y: number; z: number }[] = []
+    let hasPassed = isMe
+    for (const [x, y, z] of ends) {
+      const to = { x, y, z }
+      const by = hasPassed ? null : passOf(from, to, { x: this.me!.x, y: this.me!.y + MUZZLE_H, z: this.me!.z })
+      if (by) (hasPassed = true), this.sound('bullet-pass', by.x, by.y, by.z, 1, id)
+      // (Of a shotgun's, those that strike side by side are one.)
+      if (struck.some((o) => Math.hypot(o.x - x, o.y - y, o.z - z) < SIDE_BY_SIDE_R) || this.isOnBody(to)) continue
+      const hit = struckOf(this.grid, from, to)
+      if (!hit) continue
+      struck.push(to)
+      this.sound(`impact-${hit.of}`, x, y, z, 1, id)
+      if (hit.isGrazed) this.sound('bullet-ricochet', x, y, z, 1, id)
+    }
+  }
+  /** Whether that is on someone, or on a car. */
+  private isOnBody({ x, z }: { x: number; z: number }) {
+    const isBy = (r: number) => (o: { x: number; z: number }) => Math.hypot(o.x - x, o.z - z) < r
+    return [this.me!, ...this.players.values(), ...this.zombies.values(), ...this.dead].some(isBy(ON_BODY_R)) || [...this.cars.values()].some(isBy(ON_CAR_R))
+  }
+  /** So many cases out of someone's gun: flung out, and each falling to the ground at their right. (Once out they fall, whatever becomes of who fired.) */
+  private cases(p: { x: number; y: number; z: number; facing: number }, kind: string, n: number) {
+    const { cycle, hand, isShell } = gunSoundsOf(kind)!
+    if (cycle || hand) this.sound('case-eject', p.x, p.y, p.z)
+    const between = ([least, most]: readonly [number, number]) => least + Math.random() * (most - least)
+    for (let i = 0; i < Math.min(n, CASES_MOST); i++) {
+      const [r, way] = [between(FALLS_R), p.facing + (Math.random() - 0.5)]
+      const at = { x: p.x - Math.cos(way) * r, y: p.y, z: p.z + Math.sin(way) * r }
+      setTimeout(() => this.me && this.sound(fellOn(groundAt(this.grid, at, this.underfoot.white, this.underfoot.rain), isShell), at.x, at.y, at.z), (between(FALLS_S) + i * 0.07) * 1000)
+    }
+  }
+  /** The guns that are being filled, or have just been fired (`isFired`): by whose, which, and which steps are still to be heard, and when (`time`). */
+  private acts = new Map<string, { kind: string; isFired?: true; due: Due[] }>()
   /** What of them is due is heard, unless whoever it was has broken off. */
-  private fill() {
-    for (const [id, { kind, due }] of this.fillings) {
-      if (due.length && this.time < due[0].at) continue
-      const next = due.shift()
-      if (!due.length) this.fillings.delete(id)
+  private workGuns() {
+    for (const [id, { kind, isFired, due }] of this.acts) {
       const isMe = id === this.me?.id
-      const p = isMe ? this.me! : this.players.get(id)
-      if (!p || (isMe ? this.fallen || performance.now() > this.loadedAt : (p as Person).isDown || (p as Person).holds !== kind)) this.fillings.delete(id)
-      else if (next) this.sound(next.sound, p.x, p.y, p.z)
+      const theirs = this.players.get(id)
+      const p = isMe ? this.me! : theirs
+      const isOver = isMe ? this.fallen || this.inHand !== kind || (!isFired && performance.now() > this.loadedAt) : theirs?.isDown || theirs?.holds !== kind
+      if (!p || isOver) {
+        this.acts.delete(id)
+        continue
+      }
+      while (due.length && this.time >= due[0].at) {
+        const { act, cases, k } = due.shift()!
+        this.sound(`act-${act}`, p.x, p.y, p.z, k, id)
+        if (cases) this.cases(p, kind, cases)
+      }
+      if (!due.length) this.acts.delete(id)
     }
   }
   private reloading(n: Extract<News, { t: 'reloads' }>) {
@@ -3396,9 +3452,8 @@ export class Play {
     // (Something else is in hand since they asked: the server will hear of it.)
     if (!p || (isMe && n.slot !== this.own.hand)) return
     const kind = isMe ? this.inHand : (p as Person).holds
-    const change = changeOf(kind)
-    if (change) this.fillings.set(n.id, { kind: kind!, due: fillingOf(change, n.s, longOf).map(({ sound, at }) => ({ sound, at: this.time + at })) })
-    else this.fillings.delete(n.id)
+    const sounds = gunSoundsOf(kind)
+    if (sounds) this.acts.set(n.id, { kind: kind!, due: fillingOf(sounds, n.s, { n: n.n, isEmpty: !!n.isEmpty }, actLong).map((d) => ({ ...d, at: this.time + d.at })) })
     p.model?.userData.motion.reload(n.s)
     if (isMe) this.beginFilling(n.slot, n.s)
   }
@@ -3594,7 +3649,7 @@ export class Play {
     this.stage.pace = clockDt ? dt / clockDt : 1
     this.time += dt
     while (this.fallen && this.later[0]?.at <= this.fallen.worldS) this.see(this.later.shift()!.m)
-    this.fill()
+    this.workGuns()
     // The machines first: what they do moves who stands on them.
     const k = 1 - Math.exp(-dt * 10)
     for (const t of this.tablets.values()) {
@@ -3730,6 +3785,7 @@ export class Play {
     const { rain, snow, storm, wind } = this.stage.sky.now
     const air = this.room ? { day: INDOOR_DAY, rain: 0, snow: 0, storm: 0, white: 0, windV: 0 } : { day: dayAt(this.now), rain, snow, storm, white, windV: wind.length() }
     // (Against a wall, the feet are still.)
+    this.underfoot = air
     if (!isStill || isPassing) this.ears.walked(me, went > WALK_V * dt * 0.1 ? went / dt : 0, !me.isGrounded, me.vy, this.grid, air.white, air.rain)
 
     // (Where they land is told at once: a fall ends there.)

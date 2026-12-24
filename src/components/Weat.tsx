@@ -286,8 +286,8 @@ function Game() {
         },
         said: (text) => notify(text),
         chat: hearChat,
-        sound: (name, far, k, zone) => {
-          if (settingsNow().effects) playSound(name, far, k, zone)
+        sound: (name, far, k, zone, who) => {
+          if (settingsNow().effects) playSound(name, far, k, zone, who)
         },
         mutter: (who, how) => {
           if (settingsNow().effects) mutter(who, how)
