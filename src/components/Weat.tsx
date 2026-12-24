@@ -81,6 +81,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
+import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, CONTROL, FIGURE, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import type { Fixture } from '@/weat/rooms'
@@ -585,7 +586,7 @@ function Game() {
   }, [at])
 
   const inHand = shown.own.pack[at]
-  const [handWord, handName] = RULES.isBuildable ? ['', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', t('weat.player.emptyHanded')]
+  const [beforeWord, handWord, afterWord] = RULES.isBuildable ? ['', '', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '', t('weat.player.emptyHanded')]
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
   const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => OPENS[entry]((was) => !was)} />
@@ -621,6 +622,7 @@ function Game() {
         <Meter label={t('weat.hud.meters.fuel')} title={t('weat.hud.meters.fuel')} share={shown.drives.fuel} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
           <div className={cn(FILL, 'bg-fuel transition-[width] duration-500 ease-out')} />
         </Meter>
+        <CarWindows panes={shown.drives.panes} />
       </div>
     )
   /** The nine at hand, and, but for a phone held sideways (`isBlock`: beside the small map, three by three, without them), the meters over them. */
@@ -629,8 +631,9 @@ function Game() {
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isBlock && 'w-36')}>
         {!isBlock && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isBlock ? 'top-full right-0 mt-2' : `bottom-full mb-2 ${OVER_BAR}`)}>
+          {beforeWord}
           {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
-          {handName}
+          {afterWord}
         </span>
         {!isBlock && (
           <>
@@ -795,7 +798,7 @@ function Game() {
       {/* The player's own, held sideways: at the foot, between the stick and the menu; one tip for all of a panel no higher than the menu. */}
       {sideways && shown.isReady && (
         <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed z-10 mx-auto flex max-w-80 flex-col gap-1.5 *:pointer-events-auto', BETWEEN)}>
-          {carMeters('flex-wrap *:min-w-24')}
+          {carMeters('flex-wrap [&>*:not(:last-child)]:min-w-20')}
           <div className="flex self-start">{coins()}</div>
           <Tip
             side="top"
@@ -831,9 +834,9 @@ function Game() {
           <Readings play={play} className="landscape-phone:flex-col" />
         </div>
       )}
-      {/* How a driver is led: at the top, in the middle; on a phone held upright, in the corner, over the team. */}
-      {play && shown.leads && !isNarrow && (
-        <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+12px)] left-1/2 z-10 -translate-x-1/2 landscape-phone:top-[max(8px,env(safe-area-inset-top))]', HIDING)}>
+      {/* How a driver is led: at the top, in the middle; on a phone held upright, in the corner, over the team; held sideways, beside the nine (below). */}
+      {play && shown.leads && !isNarrow && !sideways && (
+        <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+12px)] left-1/2 z-10 -translate-x-1/2', HIDING)}>
           <Navigator play={play} leads={shown.leads} />
         </div>
       )}
@@ -842,7 +845,7 @@ function Game() {
         <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+8px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[calc(var(--side)+8px)]', HIDING)}>
           {isNarrow && <Navigator play={play} leads={shown.leads} className="mb-2 max-w-[calc(100vw-2*max(4vw,20px)-104px-44px)]" />}
           <TeamPlates team={shown.team} mates={shown.mates} id={play.myId} onOpen={(id) => (setMateAt(id), setIsMateOpen(true))} />
-          {(shown.own.errand || shown.own.job) && <TasksNow own={shown.own} now={play.earthNow} className="mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-44px))]" />}
+          {(shown.own.errand || shown.own.job) && <TasksNow own={shown.own} now={play.earthNow} className={cn('mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-44px))]', sideways && isLed && 'max-w-32')} />}
         </div>
       )}
       {/* In the corner at the top right, level with what is at the left. */}
@@ -862,9 +865,12 @@ function Game() {
           {bar('w-36 grid-cols-3', true)}
         </div>
       )}
-      {/* (Held sideways, beside the nine; else over the meters.) */}
-      {sideways && shown.isReady && !isAway && (
-        <EffectIcons own={shown.own} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+284px)] z-10 flex-row-reverse flex-nowrap" />
+      {/* What the player is under, held sideways: beside the nine, below how a driver is led, which keeps clear of the team and the tasks (128 px); else over the meters. */}
+      {play && sideways && shown.isReady && (
+        <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed top-[max(8px,env(safe-area-inset-top))] right-[calc(max(12px,env(safe-area-inset-right))+284px)] z-10 flex flex-col items-end gap-2', plates || tasks ? 'left-[calc(var(--side)+144px)]' : 'left-[calc(var(--side)+8px)]')}>
+          <Navigator play={play} leads={shown.leads} className="max-w-full" />
+          <EffectIcons own={shown.own} tipSide="bottom" className="pointer-events-auto -mt-1.5 flex-row-reverse flex-nowrap" />
+        </div>
       )}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
       {play && shown.isReady && (
@@ -996,6 +1002,27 @@ function Meter({ label, title, icon, iconRef, barRef, barClassName, className, s
     </div>
   )
   return isBare ? meter : <Tip side="top" content={details}>{meter}</Tip>
+}
+
+/** The edge of the car, from above, that each window is (as PANES go). */
+const PANE_EDGES: readonly Record<PaneState, string>[] = [
+  { whole: 'border-t-vehicle', cracked: 'border-t-warning', broken: 'border-t-danger' },
+  { whole: 'border-b-vehicle', cracked: 'border-b-warning', broken: 'border-b-danger' },
+  { whole: 'border-l-vehicle', cracked: 'border-l-warning', broken: 'border-l-danger' },
+  { whole: 'border-r-vehicle', cracked: 'border-r-warning', broken: 'border-r-danger' },
+]
+const PANE_TEXT: Record<PaneState, string> = { whole: '', cracked: 'text-warning', broken: 'text-danger' }
+/** The windows of the car one drives, seen from above, its front up: through a broken one, who is in it is struck. */
+function CarWindows({ panes }: { panes: readonly PaneState[] }) {
+  const facts = panes.map((state, i) => [t(`weat.hud.windows.sides.${PANES[i]}`), t(`weat.hud.windows.states.${state}`), PANE_TEXT[state]] as const)
+  return (
+    <Tip side="top" content={<Details name={t('weat.hud.windows.name')} facts={facts} />}>
+      <div className={cn('relative flex items-center justify-center gap-1.5 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND)}>
+        <span className="text-[13px] leading-[14px] font-medium whitespace-nowrap">{t('weat.hud.windows.name')}</span>
+        <div role="img" aria-label={facts.map(([side, state]) => `${side} ${state}`).join(', ')} className={cn('h-3.5 w-3 rounded-[3px] border-[3px]', panes.map((state, i) => PANE_EDGES[i][state]))} />
+      </div>
+    </Tip>
+  )
 }
 
 /** The player's level: the number alone, before their health (the user's choice, 2026-12-23: as in Dota, with no word). */
