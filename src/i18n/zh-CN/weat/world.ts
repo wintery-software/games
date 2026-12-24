@@ -52,6 +52,7 @@ export default {
     heldTouch: '点按跳跃按钮挣脱',
   },
   /** The whole map, and what turns it. */
+  camera: { north: '面向正北', forward: '面向前方', free: '自由视角' },
   map: { controls: '地图控制', turnLeft: '向左旋转', turnRight: '向右旋转', north: '转回正北', me: '我的位置', larger: '放大', smaller: '缩小', move: '移动窗口' },
   /** For one who does not let the page know where they are. */
   /** The account plays on another device or page now: what this one says. */

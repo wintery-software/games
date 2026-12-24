@@ -4,11 +4,11 @@ import { cn } from 'cn'
 
 import { fpsNow } from '@/components/reportFacts'
 import type { SettingsSection } from '@/components/SettingsPanel'
-import { SettingsChoice, SettingsGroup, SettingsSwitch } from '@/components/SettingsRows'
+import { SettingsChoice, SettingsGroup, SettingsSelect, SettingsSwitch } from '@/components/SettingsRows'
 import { useSettings } from '@/components/useSettings'
 import { MapSources, SoundSources } from '@/components/WeatSources'
 import { t } from '@/i18n'
-import { type Camera, CAMERAS, type Shadows, SHADOWS, type Sharpness, SHARPNESSES, USE_BY, type UseBy } from '@/shared/settings'
+import { CAMERAS, type Shadows, SHADOWS, type Sharpness, SHARPNESSES, USE_BY, type UseBy } from '@/shared/settings'
 import type { Play } from '@/weat/play'
 import type { PictureQuality } from '@/weat/autoPicture'
 import { CORNER, LABEL } from '@/weat/style'
@@ -22,7 +22,7 @@ const READ_EVERY_MS = 1000
 const DISPLAY = { isFpsShown: 'fps', isLatencyShown: 'latency' } as const
 /** What there is to pick from, each by its name. */
 const named = <K extends Named>(keys: readonly K[]) => keys.map((key) => ({ key, name: t(`weat.settings.${key as Named}`) }))
-type Named = Sharpness | Shadows | UseBy | Camera
+type Named = Sharpness | Shadows | UseBy
 
 /** Weat's own settings, by kind. `picture`: how finely the world is drawn now; `pad`: how the pad's ways are held, where there is a pad; `lessons`: how it is played. */
 export const weatSettings = ({ picture, pad, lessons }: { picture: PictureQuality; pad?: ReactNode; lessons: ReactNode }): SettingsSection[] => [
@@ -67,7 +67,7 @@ function Playing() {
   return (
     <>
       {(['walkingCamera', 'drivingCamera'] as const).map((key) => (
-        <SettingsChoice key={key} name={t(`weat.settings.${key}`)} options={named(CAMERAS)} value={settings[key]} onChange={(camera) => change({ [key]: camera })} />
+        <SettingsSelect key={key} name={t(`weat.settings.${key}`)} options={CAMERAS.map((camera) => ({ key: camera, name: t(`weat.camera.${camera}`) }))} value={settings[key]} onChange={(camera) => change({ [key]: camera })} />
       ))}
       <SettingsSwitch name={t('weat.settings.autoClimb')} isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
       <SettingsChoice name={t('weat.settings.use')} options={named(USE_BY)} value={settings.useBy} onChange={(useBy) => change({ useBy })} />
