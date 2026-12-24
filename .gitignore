@@ -9,6 +9,9 @@ dist/
 # Films of the scenes, uploaded to R2 (scripts/upload-films.mjs)
 /films/
 
+# The parts of Weat's city beyond the first six, too large to keep with the code (src/weat/land.ts)
+/public/weat/city/
+
 # Blender's own backups
 *.blend[0-9]
 __pycache__/

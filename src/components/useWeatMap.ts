@@ -10,7 +10,7 @@ import { useLocale } from '@/i18n'
 import { isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
 import type { Landmark } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
-import { type MapNames, namesOn, type Over, type Writing } from '@/weat/mapNames'
+import { type MapNames, namesOn, type Over, sightOf, type Writing } from '@/weat/mapNames'
 import { type CanvasText, canvasText, pixelFontsReady } from '@/shared/pixelText'
 import { PIN, SKULL } from '@/weat/mapSigns'
 import type { Play, RoomNow } from '@/weat/play'
@@ -127,8 +127,9 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
           return { x: Math.round(x / OVER_STEP_PX) * OVER_STEP_PX, y: Math.round((y - up) / OVER_STEP_PX) * OVER_STEP_PX, r }
         }
         const overs = [over(me, ARROW_R_PX), ...(play.mark ? [over(play.mark, PIN_PX / 2, PIN_PX / 2)] : []), ...(play.fellAt ? [over(play.fellAt, SKULL_PX / 2)] : [])]
-        const as = JSON.stringify([view.scale, view.turn, overs, play.rises])
-        if (as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, writingNow(), overs, play.rises)), (laid = as)
+        const sight = sightOf(view.x, view.z, view.scale, view.turn, w, h)
+        const as = JSON.stringify([view.scale, view.turn, overs, play.rises, sight])
+        if (as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, writingNow(), overs, play.rises, sight)), (laid = as)
       }
       g.font = text.font
       draw(g, play, view, me, w, h, dpr, text, names?.current ?? null, landmarks, now.current.marks, robots)

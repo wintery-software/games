@@ -73,11 +73,29 @@ function walker(points: [number, number][]) {
   return { at, length: ends[ends.length - 1] }
 }
 
+/** A piece of the map: its middle, and half its size (px). */
+export type Sight = { x: number; y: number; w: number; h: number }
+const EVERYWHERE: Sight = { x: 0, y: 0, w: Infinity, h: Infinity }
+
 /** Something drawn over the map, that hides what is written under it: its middle, and half its size (px). */
 export type Over = { x: number; y: number; r: number }
 
-/** All that is written on the map, `scale` px to a metre and turned so. No name goes under `overs`, where there is another place for it. */
-export function namesOn(landmarks: readonly Landmark[], scale: number, turn: number, writing: Writing, overs: readonly Over[] = [], rises: Rises = {}): MapNames {
+/** The streets, each with the circle it lies in (m). */
+const STREETS_IN = STREETS.map((s) => {
+  const [xs, zs] = [0, 1].map((k) => s.at.filter((_, i) => i % 2 === k))
+  const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
+  return { ...s, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2 }
+})
+/** Names are laid out for what is in sight and so much more to every side, anew once that has moved so far (px). */
+const SIGHT_STEP_PX = 512
+/** What is to be laid out of the map for a view of it so large, with (x, z) in its middle. */
+export function sightOf(x: number, z: number, scale: number, turn: number, w: number, h: number): Sight {
+  const [mx, my] = toMap(x * scale, z * scale, turn).map((v) => Math.round(v / SIGHT_STEP_PX) * SIGHT_STEP_PX)
+  return { x: mx, y: my, w: w / 2 + SIGHT_STEP_PX, h: h / 2 + SIGHT_STEP_PX }
+}
+
+/** All that is written on the map, `scale` px to a metre and turned so. No name goes under `overs`, where there is another place for it. `sight`: only there are streets named; a whole city has too many. */
+export function namesOn(landmarks: readonly Landmark[], scale: number, turn: number, writing: Writing, overs: readonly Over[] = [], rises: Rises = {}, sight: Sight = EVERYWHERE): MapNames {
   const { widthOf, namePx, linePx } = writing
   const taken: Box[] = []
   const isFree = (box: Box) => !taken.some((o) => isOver(box, o))
@@ -116,7 +134,8 @@ export function namesOn(landmarks: readonly Landmark[], scale: number, turn: num
   const putStreets = () => {
     // (Twice as far apart, or half, and never in between: so the names stay where they are as the map grows.)
     const step = 2 ** Math.round(Math.log2(AGAIN_PX / scale)) * scale
-    const lines = STREETS.map(({ name, at }) => {
+    const isInSight = (x: number, y: number, r = 0) => Math.abs(x - sight.x) <= sight.w + r && Math.abs(y - sight.y) <= sight.h + r
+    const lines = STREETS_IN.filter((s) => isInSight(...toMap(s.x * scale, s.z * scale, turn), s.r * scale)).map(({ name, at }) => {
       const points: [number, number][] = []
       for (let i = 0; i < at.length; i += 2) points.push(toMap(at[i] * scale, at[i + 1] * scale, turn))
       return { name, ...walker(points) }
@@ -128,7 +147,9 @@ export function namesOn(landmarks: readonly Landmark[], scale: number, turn: num
         const middle = length / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * step
         ASIDE.map((k) => middle + k * step).some((l) => {
           if (l < w / 2 || l > length - w / 2) return false
-          const [[ax, ay], [x, y], [bx, by]] = [at(l - w / 2), at(l), at(l + w / 2)]
+          const [x, y] = at(l)
+          if (!isInSight(x, y)) return false
+          const [[ax, ay], [bx, by]] = [at(l - w / 2), at(l + w / 2)]
           const along = Math.atan2(by - ay, bx - ax)
           const isBent = [0.25, 0.5, 0.75].some((k) => {
             const [px, py] = at(l + (k - 0.5) * w)

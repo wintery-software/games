@@ -8,7 +8,7 @@ import { withPits } from '@/weat/scar'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
 import { BLOCK, FLOOR, ground, whole } from './weatStreets'
-import { wholeLand } from './weatWholeLand'
+import { isHere, wholeLand } from './weatWholeLand'
 
 const told = (r: Route | null) => r?.steps.map((s) => `${s.turn}${s.name ? ` ${s.name}` : ''}`)
 
@@ -57,13 +57,10 @@ describe('the streets of the map', async () => {
   const by = (id: string) => whole(roads.route(grid, from, LANDMARKS.find((l) => l.id === id)!.to))!
   it('are clear, all of them, as the land was made', () => {
     // (One that is not goes among SHUT in scripts/weat_roads.py: play.ts takes them all for clear where nothing has changed since.)
-    expect(roads.shutOn(grid)).toEqual([])
+    expect(roads.shutOn(grid, (x, z) => !isHere(x, z, 8))).toEqual([])
   }, 120_000)
   it('lead to the places there are', () => {
     expect(by('mcdonalds').steps.map((s) => s.name).slice(0, 2)).toEqual(['West Brokaw Road', 'Coleman Avenue'])
-    for (const id of ['costco', 'costco-gas', 'orlo', 'alba', 'aid', 'reeds']) expect(by(id).steps.at(-1)!.turn, id).toBe('arrive')
-  })
-  it('lead as near as a car gets to what is across the railway', () => {
-    for (const id of ['police', 'station']) expect(by(id).steps.at(-1)!.turn, id).toBe('walk')
+    for (const id of ['costco', 'costco-gas', 'orlo', 'alba', 'aid', 'reeds', 'police', 'station']) expect(by(id).steps.at(-1)!.turn, id).toBe('arrive')
   })
 })

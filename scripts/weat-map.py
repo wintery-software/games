@@ -3,7 +3,7 @@
 
   uv venv && uv pip install numpy scipy pillow shapely pyproj requests laspy lazrs rasterio contourpy duckdb
   python scripts/weat-map.py fetch <folder>   what is there, into a folder (some 750 MB); what the folder has already is not asked for again
-  python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin and src/weat/land.json
+  python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin (or public/weat/city, see PART_FOLDER) and src/weat/land.json
   python scripts/weat-map.py block <folder>   the same, only what is drawn finely (weat_town.py, weat_block.py) made anew
   python scripts/weat-map.py checks <folder>    what there is to look through of it on Weat's admin page: src/weat/mapChecks.json (`make` does this too)
   python scripts/weat-map.py calibrate <folder> what the map has wrong there: scripts/weat-calibrated.json (weat_calibrate.py)
@@ -25,18 +25,22 @@ Where it lies is told by CENTRE and TURN_DEG, the same as in src/weat/geo.ts: me
 that the town's streets go along x and z.
 """
 import gzip, hashlib, io, json, math, os, pickle, struct, sys
+from collections import defaultdict
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
+import weat_sure  # (before any shape is cut)
 from weat_corrections import corrected, raised
 from weat_part import IS_FIRST, PAD, PART, PART_SIZE, risen, sea_at, SIZE
-from weat_fine import ease, ramp
+from weat_fine import ease, pass_under, ramp
 
 CENTRE = (594362, 4134887)
 TURN_DEG = 31.88
 COS, SIN = math.cos(math.radians(TURN_DEG)), math.sin(math.radians(TURN_DEG))
 HEIGHT, CHUNK = 64, 16
 # Where a part's own first cell lies from the first part's middle.
+# In public/weat: the first six parts are kept with the code; the city's others are too large for that, and lie in a folder of their own (.gitignore).
+PART_FOLDER = '' if tuple(PART) in ((0, 0), (-1024, 0), (-1024, -1024), (-2048, -1024), (-3072, -1024), (4608, -256)) else 'city/'
 FROM = tuple(PART_SIZE / 2 - p + PAD for p in PART)
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 MARGIN = 48
@@ -162,14 +166,15 @@ def fetch_air(folder, s, around, year=None, name='air'):
         print(item['id'], f'{bare.mean():.1%} bare before, {(~out.any(0)).mean():.1%} after')
     np.save(f'{folder}/{name}.npy', out.transpose(2, 1, 0))
 
-def measured(folder, areas):
-    """The lidar's points, each at its height on the land (y); a building's roof all from the same y = 0, that of its middle, so that a level one stays level."""
+# So many of the lidar's points are taken at a time: a part has some 35 million.
+STRETCH = 1 << 21
+
+def measured(folder, areas, only=None):
+    """The lidar's points (those of the class `only`), a stretch of them at a time, each at its height on the land (y); a building's roof all from the same y = 0, that of its middle, so that a level one stays level."""
     from PIL import Image, ImageDraw
-    X, Z, H, C = np.load(f'{folder}/lidar.npy', mmap_mode='r')
-    q = (X >= 0) & (X < SIZE) & (Z >= 0) & (Z < SIZE)
-    X, Z, H, C = X[q], Z[q], H[q], C[q]
-    sea = sea_at(X, Z)
-    if np.ptp(sea) > 0:
+    points = np.load(f'{folder}/lidar.npy', mmap_mode='r')
+    own = None
+    if np.ptp(sea_at(*np.mgrid[0:SIZE + 1:16, 0:SIZE + 1:16])) > 0:
         im = Image.new('F', (SIZE * AIR, SIZE * AIR), float('nan'))
         d = ImageDraw.Draw(im)
         for t, g, _ in areas:
@@ -177,17 +182,23 @@ def measured(folder, areas):
             at = float(sea_at(g.centroid.x, g.centroid.y))
             for p in getattr(g, 'geoms', [g]):
                 if p.geom_type == 'Polygon': d.polygon([(x * AIR, z * AIR) for x, z in p.buffer(1).exterior.coords], fill=at)
-        roof = C == 6
-        own = np.asarray(im)[(Z[roof] * AIR).astype(int), (X[roof] * AIR).astype(int)]
-        sea[roof] = np.where(np.isnan(own), sea[roof], own)
-    return X, Z, risen(H - sea).astype(np.float32), C
+        own = np.asarray(im)
+    for n in range(0, points.shape[1], STRETCH):
+        X, Z, H, C = np.array(points[:, n:n + STRETCH])
+        q = (X >= 0) & (X < SIZE) & (Z >= 0) & (Z < SIZE)
+        if only is not None: q &= C == only
+        X, Z, H, C = X[q], Z[q], H[q], C[q]
+        sea = sea_at(X, Z)
+        if own is not None:
+            roof = C == 6
+            of = own[(Z[roof] * AIR).astype(int), (X[roof] * AIR).astype(int)]
+            sea[roof] = np.where(np.isnan(of), sea[roof], of)
+        yield X, Z, risen(H - sea).astype(np.float32), C
 
 def roofs(folder, areas):
     """How high the roofs are (y), at each point of a fine grid that the lidar has a roof's point in."""
-    X, Z, H, C = measured(folder, areas)
-    q = C == 6
     top = np.full((SIZE * AIR, SIZE * AIR), -np.inf, np.float32)
-    np.maximum.at(top, ((X[q] * AIR).astype(int), (Z[q] * AIR).astype(int)), H[q])
+    for X, Z, H, _ in measured(folder, areas, 6): np.maximum.at(top, ((X * AIR).astype(int), (Z * AIR).astype(int)), H)
     top[~np.isfinite(top)] = np.nan
     return top
 
@@ -331,11 +342,12 @@ def checks(folder):
     told[','.join(map(str, PART))] = sorted(out, key=lambda q: (q['z'] // 60, q['x']))
     row = lambda v: json.dumps(v, separators=(',', ':'), ensure_ascii=False)
     with open(path, 'w') as f: f.write('{\n' + ',\n'.join(f' {row(p)}: [\n' + ',\n'.join('  ' + row(q) for q in l) + '\n ]' for p, l in sorted(told.items())) + '\n}\n')
-    os.makedirs(f'{ROOT}/public/weat/air', exist_ok=True)
+    air = f'{ROOT}/public/weat/{PART_FOLDER}air'
+    os.makedirs(air, exist_ok=True)
     for year, name in (('2020', 'air-then'), ('2024', 'air')):
         a = np.load(f'{folder}/{name}.npy', mmap_mode='r')
         q = slice(PAD * AIR, (PAD + PART_SIZE) * AIR)
-        Image.fromarray(np.ascontiguousarray(a[q, q, :3].transpose(1, 0, 2))).save(f'{ROOT}/public/weat/air/{PART[0]}_{PART[1]}-{year}.webp', quality=70, method=6)
+        Image.fromarray(np.ascontiguousarray(a[q, q, :3].transpose(1, 0, 2))).save(f'{air}/{PART[0]}_{PART[1]}-{year}.webp', quality=70, method=6)
     print('checks', PART, len(out), sum('isIn' in q for q in out), 'in the land')
 
 # ── Making ──
@@ -369,16 +381,19 @@ def make(folder):
         return (slice(x0, x1), slice(z0, z1)), a >= least
 
     # ── How high it is ──
-    X, Z, H, C = measured(folder, areas)
-    I = X.astype(np.int64) * SIZE + Z.astype(np.int64)
-    def mean_of(m):
-        n = np.bincount(I[m], minlength=SIZE * SIZE)
-        s = np.bincount(I[m], H[m], SIZE * SIZE)
-        return np.where(n > 0, s / np.maximum(n, 1), np.nan).reshape(SIZE, SIZE)
-    def top_of(m):
-        g = np.full(SIZE * SIZE, -np.inf)
-        np.maximum.at(g, I[m], H[m])
-        return np.where(np.isfinite(g), g, np.nan).reshape(SIZE, SIZE)
+    KINDS = dict(ground=(2,), deck=(17,), roof=(6,), leaf=(3, 4, 5))
+    count, total = {k: np.zeros(SIZE * SIZE) for k in ('ground', 'deck')}, {k: np.zeros(SIZE * SIZE) for k in ('ground', 'deck')}
+    highest = {k: np.full(SIZE * SIZE, -np.inf) for k in ('roof', 'leaf', 'any')}
+    for X, Z, H, C in measured(folder, areas):
+        I = X.astype(np.int64) * SIZE + Z.astype(np.int64)
+        for k in count:
+            m = np.isin(C, KINDS[k])
+            np.add.at(count[k], I[m], 1), np.add.at(total[k], I[m], H[m])
+        for k in highest:
+            m = np.isin(C, KINDS[k]) if k in KINDS else ~np.isin(C, (7, 18))
+            np.maximum.at(highest[k], I[m], H[m])
+    mean_of = lambda k: np.where(count[k] > 0, total[k] / np.maximum(count[k], 1), np.nan).reshape(SIZE, SIZE)
+    top_of = lambda k: np.where(np.isfinite(highest[k]), highest[k], np.nan).reshape(SIZE, SIZE)
     def filled(g):
         """Where nothing was measured, as it is round there."""
         g = g.copy()
@@ -390,12 +405,12 @@ def make(folder):
             q = gap & (w > 0.02)
             g[q] = v[q] / w[q]
         return g
-    ground = filled(mean_of(C == 2))
+    ground = filled(mean_of('ground'))
     smooth = nd.gaussian_filter(nd.median_filter(ground, 5), 2)
-    deck_z = mean_of(C == 17)
-    roof_z = top_of(C == 6)
-    leaf_z = top_of((C == 3) | (C == 4) | (C == 5))
-    any_z = top_of((C != 7) & (C != 18))
+    deck_z = mean_of('deck')
+    roof_z = top_of('roof')
+    leaf_z = top_of('leaf')
+    any_z = top_of('any')
 
     # ── What covers the ground ──
     naip = np.asarray(Image.open(f'{folder}/naip.tif'), np.float32)
@@ -590,6 +605,19 @@ def make(folder):
         highs[l] = np.round(nd.gaussian_filter(filled(seen_), 1.5) * 2) / 2
         mask &= nd.binary_dilation(np.isfinite(seen_), iterations=3) | over
     if not IS_FIRST:
+        # (Pieces of one street after another are one, however wide each: a bridge may begin where one ends.)
+        below = defaultdict(list)
+        for t, g, _ in ways:
+            if is_up(t) or t.get('tunnel') or t.get('area') == 'yes': continue
+            k = t.get('highway')
+            if k == 'service' or k in WIDE: below[t.get('name', k)].append((g, width_of(t)))
+            elif k in ('footway', 'cycleway', 'path', 'pedestrian'): below['on foot'].append((g, 2.2))
+            elif t.get('railway') == 'rail': below['rail'].append((g, 5))
+        joined = lambda gs: linemerge(gs) if len(gs) > 1 else gs[0]
+        below = [(m, max(w for _, w in gs)) for gs in below.values() for q in [joined([g for g, _ in gs])] for m in getattr(q, 'geoms', [q])]
+        lowest = np.full((SIZE, SIZE), np.inf)
+        for l, mask in masks.items(): lowest[mask] = np.minimum(lowest[mask], highs[l][mask])
+        pass_under(level, np.where(np.isfinite(lowest), lowest, np.nan), below)
         ups = [np.where(mask & (highs[l] - level >= 0.6), highs[l], np.nan) for l, mask in masks.items()]
         ease(level, street & ~np.logical_or.reduce([np.isfinite(d) for d in ups] or [np.zeros_like(street)]))
         for d in ups: ramp(level, street, d)
@@ -611,6 +639,7 @@ def make(folder):
 
     # ── The bridges ──
     deck = np.zeros((SIZE, SIZE), bool)
+    laid = deck.copy()
     walk_tops = {0: level}
     walk_top = level
     # The walls along their edges, in pieces a metre long: from where to where, and how high the bridge is there.
@@ -630,6 +659,7 @@ def make(folder):
         walk_tops[l] = np.where(is_up_there, high, level)
         walk_top = np.where(is_up_there, high, walk_top)
         deck |= mask
+        laid |= is_up_there
         ends = unary_union([LineString([g.interpolate(d - 0.4 if d else 0), g.interpolate(d if d else 0.4)]).buffer(b.area / g.length / 2 - 0.5, cap_style='flat') for k, b, g in decks if k == l and g.length > 1 for d in (0, g.length)])
         shape = unary_union([b for k, b, _ in decks if k == l]).buffer(1.3, join_style='mitre').buffer(-1.6, join_style='mitre')
         for p in getattr(shape, 'geoms', [shape]):
@@ -989,9 +1019,8 @@ def make(folder):
     meta['roads'] = ways_in
     meta['bridgeWalls'] = bridge_walls
     meta['streets'] = street & ~deck
+    meta['decks'] = laid
     with open(f'{folder}/land.pickle', 'wb') as f: pickle.dump((cells, lines, meta, level), f)
-    block(folder)
-    checks(folder)
 
 def block(folder):
     """All that is drawn finer than its cells (weat_town.py, and the part told by hand, weat_block.py), laid into the land `make` left in the folder; and the land's file."""
@@ -1004,12 +1033,15 @@ def block(folder):
     fine = Fine(weat_block.tones_of(cell))
     ways, areas, nodes = read_map(folder)
     town = weat_town.make(fine, cells, lines, meta, level, tools, dict(ways=ways, areas=areas, nodes=nodes, width_of=width_of, WIDE=WIDE), np.load(f'{folder}/air.npy'), raised(roofs(folder, areas), areas, level), weat_block.region() if IS_FIRST else box(0, 0, 0.1, 0.1))
-    corners = {}
     if IS_FIRST:
         weat_block.make(fine, cells, lines, meta, level, tools, town)
-        corners = weat_under.make(fine, cells, lines, meta, level, tools)
+        dug, ramps, edge = weat_under.make(fine, cells, lines, meta, level, tools)
+        town['flat'] = town['flat'] | dug
     fine.corners, fine.over = weat_smooth.surfaces(level, town['flat'], town['ways_on'], town['bridges'])
-    for (x, z), y in corners.items(): fine.corners[x, z] = y
+    # (Of a surface of their own: the ground beside them is higher, and goes by its own corners.)
+    if IS_FIRST:
+        fine.over.append(ramps)
+        for q, y in edge.items(): fine.corners[q] = y
     meta.pop('bridgeWalls', None)
     lines = weat_smooth.draw(fine, cells, lines, level, town['bridges'], town['under'])
     write(cells, lines, {**meta, 'tones': fine.tones.list, 'trims': {k: fine.tones[k] for k in ('glass', 'coping', 'louvre', 'shutter', 'frame', 'metal', 'bronze', 'bay')}}, fine.bytes())
@@ -1271,7 +1303,7 @@ def stairs(cells, m, floors, storey, rooms, x0, z0, nd, what, to_roof):
 # ── The file (src/weat/land.ts) ──
 
 # Lands a world may still be kept on: what its players made is carried over from them (src/weat/carry.ts).
-LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin', 'c499b5d18f8b.bin', 'ba9464432ff4.bin', 'f834b902785a.bin', '93b3a84cb150.bin', '6571f6351631.bin', '36dd4f383c06.bin']
+LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin', 'c499b5d18f8b.bin', 'ba9464432ff4.bin', 'f834b902785a.bin', '93b3a84cb150.bin', '6571f6351631.bin', '36dd4f383c06.bin', '9195c693ed20.bin']
 
 def cropped(cells, lines, meta, fine):
     """A part without the margin it was made with."""
@@ -1327,9 +1359,9 @@ def write(cells, lines, meta, fine):
     text = json.dumps(meta, separators=(',', ':')).encode()
     data = struct.pack('<I', len(text)) + text + bytes(tops) + part_of(packed) + part_of(painted) + part_of(fine)
     small = gzip.compress(data, 9, mtime=0)
-    name = f'{hashlib.sha256(data).hexdigest()[:12]}.bin'
+    name = f'{PART_FOLDER}{hashlib.sha256(data).hexdigest()[:12]}.bin'
     folder = os.path.join(ROOT, 'public/weat')
-    os.makedirs(folder, exist_ok=True)
+    os.makedirs(os.path.join(folder, PART_FOLDER), exist_ok=True)
     # (The first is the land's own file; the others are its parts.)
     told = os.path.join(ROOT, 'src/weat/land.json')
     land = json.load(open(told))
@@ -1339,8 +1371,8 @@ def write(cells, lines, meta, fine):
     parts.sort(key=lambda p: (-p['x'], -p['z']))
     used = {land['file'], *(p['file'] for p in parts), *LANDS_BEFORE}
     open(os.path.join(folder, name), 'wb').write(small)
-    for old in os.listdir(folder):
-        if old.endswith('.bin') and old not in used: os.remove(os.path.join(folder, old))
+    for old in os.listdir(os.path.join(folder, PART_FOLDER)):
+        if old.endswith('.bin') and PART_FOLDER + old not in used: os.remove(os.path.join(folder, PART_FOLDER + old))
     row = lambda v: json.dumps(v, separators=(',', ':'))
     open(told, 'w').write('{\n  "file": ' + row(land['file']) + (f',\n  "whole": {row(land["whole"])}' if 'whole' in land else '') + ',\n  "parts": [\n' + ',\n'.join('    ' + row(p) for p in parts) + '\n  ]\n}\n')
     print(name, f'{len(data) / 1e6:.1f} MB, {len(small) / 1e6:.2f} MB zipped')
@@ -1418,6 +1450,6 @@ def fences(*folders):
     subprocess.run(['node', os.path.join(ROOT, 'scripts/weat-fences.mjs')], input=json.dumps(lines), text=True, check=True)
 
 if __name__ == '__main__':
-    DO = {'fetch': fetch, 'calibrate': calibrate, 'checks': checks, 'make': make, 'block': block, 'places': places, 'fences': fences}
+    DO = {'fetch': fetch, 'calibrate': calibrate, 'checks': checks, 'make': lambda folder: (make(folder), block(folder), checks(folder)), 'block': block, 'places': places, 'fences': fences}
     if len(sys.argv) < 3 or sys.argv[1] not in DO: sys.exit(__doc__)
     DO[sys.argv[1]](*sys.argv[2:])

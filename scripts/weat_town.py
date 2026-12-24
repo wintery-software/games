@@ -505,7 +505,9 @@ def build(fine, cells, level, town, photo, roof, about, tools, taken):
         p = p.simplify(0.15).buffer(0)
         over = unary_union([q for q, _ in done if q.intersects(p)])
         if p.intersection(over).area > 0.5 * p.area and t[BUILT] != 'roof': continue
-        p = max(polygons(p.difference(over.buffer(0.02))), key=lambda q: q.area)
+        p = max(polygons(p.difference(over.buffer(0.02))), key=lambda q: q.area, default=None)
+        # (A canopy may lie all under another roof.)
+        if p is None: continue
         about['others'] = unary_union([every[k] for k in near.query(p.buffer(8))]).difference(g.buffer(0.3))
         rng = np.random.default_rng(i % 2 ** 32)
         ring = [level[int(np.clip(q.x, 0, SIZE - 1)), int(np.clip(q.y, 0, SIZE - 1))] for q in (p.buffer(2.5).exterior.interpolate(d) for d in np.arange(0, p.buffer(2.5).exterior.length, 2))]
@@ -871,7 +873,6 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     new = level.copy()
     weight = np.zeros(level.shape); target = np.zeros(level.shape)
     decks = np.zeros_like(skip)
-    top_of = np.where(cells != 0, np.arange(cells.shape[2]), 0)
     for t, g, _ in buildings:
         if t[BUILT] == 'roof': continue
         q, a = coverage(g.intersection(LAND).buffer(10), 2)
@@ -893,7 +894,7 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     # (Under a bridge it stays as it is, and so does the bridge.)
     bridges = weat_smooth.Bridges(town['ways'], town['width_of'], town['WIDE'])
     new[bridges.under] = level[bridges.under]
-    bridges.find(cells, level, skip)
+    bridges.find(cells, level, skip, meta.pop('decks', None))
     keep = streets.copy() if streets is not None else np.zeros_like(skip)
     for g in [g.buffer(3 if t.get('railway') else 1.6) for t, g, _ in town['ways'] if (t.get('railway') == 'rail' or t.get('highway') in ('footway', 'cycleway', 'path')) and not t.get('bridge')]:
         q, a = coverage(g, 4)

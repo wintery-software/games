@@ -21,6 +21,8 @@ from weat_part import IS_FIRST
 from weat_fine import CHUNK, HEIGHT, SIDES, STEP, convex, coverage, polygons
 
 FLOOR, ROOF, GROUND = 12, 15, 16
+# (A corner nearer a cell's height than this is taken for its own: src/weat/fine.ts.)
+CORNER_MOST = 1.6
 # The way under the tracks, from side to side.
 WEST, EAST = 482, 487
 TUBE_L = 4
@@ -99,7 +101,7 @@ def round_it(new):
     new[s] = np.where(c >= 0.5, np.maximum(new[s], GROUND), new[s])
 
 def make(fine, cells, lines, meta, level, tools):
-    """Digs it and draws it. Gives back how high the ground's corners are where it slopes (and where it does not: nan)."""
+    """Digs it and draws it. Gives back which cells are its own; how high their corners are where it slopes (nan: it does not); and the corners of the ground that ends at its walls, which know nothing of the slope under them."""
     parts, pit, tunnel = regions()
     tones = fine.tones
     concrete = tones.cells['pale']
@@ -256,14 +258,16 @@ def make(fine, cells, lines, meta, level, tools):
                 for k in (0, 1):
                     h = r['high'](x + i, z + k) if r and r['slopes'] else top[(x, z)] if r else ground[x, z]
                     wanted.setdefault((x + i, z + k), []).append((h, bool(r and r['slopes']), r is None))
-    corners = {}
+    high = np.full((level.shape[0] + 1, level.shape[1] + 1), np.nan)
+    edge = {}
     for q, hs in wanted.items():
         if all(is_ground for _, _, is_ground in hs): continue
-        slopes = [h for h, s, _ in hs if s]
-        if not slopes: corners[q] = np.nan; continue
-        h = max(slopes)
-        corners[q] = np.nan if any(0.02 < abs(h - o) < 0.85 for o, _, _ in hs) else h
-    return corners
+        slopes, flats, grounds = [h for h, s, _ in hs if s], [h for h, s, g in hs if not s and not g], [h for h, _, g in hs if g]
+        if grounds and max(grounds) - min(grounds) < 0.02 and all(abs(h - grounds[0]) > CORNER_MOST for h in flats): edge[q] = grounds[0]
+        # (Where the ground is not told, a slope so near under it would be taken for its own.)
+        elif any(abs(h - max(slopes)) <= CORNER_MOST for h in grounds if slopes): continue
+        if slopes and not any(0.02 < abs(max(slopes) - h) < 0.85 for h in flats): high[q] = max(slopes)
+    return owner >= 0, high, edge
 
 def runs(c, beside, r, ground):
     """The stretches of a region's edge along each of which one thing is beside it, higher than it is: (a, b, how high at a point)."""

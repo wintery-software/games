@@ -9,10 +9,11 @@ import math, struct
 from collections import defaultdict
 import numpy as np
 import shapely
+from scipy import ndimage
 from shapely import STRtree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
-from shapely.ops import unary_union
+from shapely.ops import substring, unary_union
 
 from weat_part import SIZE
 
@@ -26,6 +27,8 @@ SIDES = ((1, 0), (0, 1), (-1, 0), (0, -1))
 # How wide the squares are that a building's walls are looked up by, in cells.
 SQUARE = 32
 PARAPET, INFILL, BELT, GROUND, AWNING, INNER_A, INNER_B, SOLID = 1, 2, 4, 8, 16, 32, 64, 128
+# No piece of a wall is longer (m): the file tells its cells by a byte each way from their square.
+LONGEST = 60
 
 
 class Tones:
@@ -95,6 +98,38 @@ def ramp(level, street, deck):
             beside[q] += 0.5
             raised |= q
     level[m] = beside[m]
+
+def pass_under(level, deck, ways):
+    """
+    A way that goes under a bridge (`ways`: each line, and how wide) goes on there as it lies on either side of it: under
+    a bridge no ground is measured, and what is filled in from round there is as high as the banks the bridge stands on.
+    `deck`: how high the lowest bridge is, NaN off them.
+    """
+    is_over = ndimage.binary_dilation(np.isfinite(deck), iterations=2)
+    for g, w in ways:
+        at = np.arange(0, g.length, 1.0)
+        x, z = np.floor(shapely.get_coordinates(shapely.line_interpolate_point(g, at))).astype(int).T
+        is_in = (x >= 0) & (x < SIZE) & (z >= 0) & (z < SIZE)
+        x, z = np.clip(x, 0, SIZE - 1), np.clip(z, 0, SIZE - 1)
+        # (Between two bridges side by side there is little to go by: they are gone under as one.)
+        under = is_over[x, z] & is_in
+        parts, n = ndimage.label(under | ndimage.binary_closing(np.pad(under, UNDER_FROM * 2), iterations=UNDER_FROM + 1)[UNDER_FROM * 2:-UNDER_FROM * 2])
+        for i in range(1, n + 1):
+            run = np.nonzero(parts == i)[0]
+            a, b = run[0] - UNDER_FROM, run[-1] + UNDER_FROM
+            if a < 0 or b >= len(at) or not is_in[[a, b]].all() or is_over[x[[a, b]], z[[a, b]]].any(): continue
+            ends = level[x[[a, b]], z[[a, b]]]
+            over = deck[x[run], z[run]]
+            if not np.isfinite(over).any() or np.nanmin(over) - ends.max() < UNDER_LEAST: continue
+            (sx, sz), c = coverage(substring(g, at[a], at[b]).buffer(w / 2 + 0.6, cap_style='flat'), 4)
+            X, Z = np.nonzero(c >= 0.3)
+            X, Z = X + sx.start, Z + sz.start
+            along = shapely.line_locate_point(g, shapely.points(X + 0.5, Z + 0.5))
+            level[X, Z] = np.minimum(level[X, Z], np.round(np.interp(along, at[[a, b]], ends) * 2) / 2)
+
+# How far from under a bridge the ground is as it was measured, and how high over a way the bridge is at least (m).
+UNDER_FROM = 5
+UNDER_LEAST = 3
 
 def coverage(g, K=8, size=SIZE):
     """How much of each cell a shape covers, on a grid `size` wide: where it begins, and a grid of it."""
@@ -403,7 +438,14 @@ class Fine:
                         # (The walls beside it reach a little out before the wall as it is drawn: their sides are not seen.)
                         for q, (dx, dz) in enumerate(SIDES):
                             if dx * SIDES[k][0] + dz * SIDES[k][1] == 0 and 0 <= x - dx < SIZE and 0 <= z - dz < SIZE and cells[x - dx, z - dz, base + y0] & 63 == self.tones.cells['wall'] & 63: extra.append((x - dx, z - dz, q))
-                self.pieces.append(dict(kind=PIECES.index(kind), tone=self.tones[tone], trim=self.tones[trim], flags=flags, a=w['a'], b=w['b'], y=base + y0, h=y1 - y0, columns=[*columns, *extra]))
+                # (A long plain wall in lengths: a square tells of cells no farther than so from it.)
+                n = math.ceil(math.dist(w['a'], w['b']) / LONGEST) if kind == 'blank' else 1
+                (ax, az), (bx, bz) = w['a'], w['b']
+                along = lambda x, z: min(n - 1, max(0, int(((x + 0.5 - ax) * (bx - ax) + (z + 0.5 - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2) * n)))
+                at = lambda i: (ax + (bx - ax) * i / n, az + (bz - az) * i / n)
+                for o in range(n):
+                    corner = flags & ~((INNER_A if o else 0) | (INNER_B if o < n - 1 else 0))
+                    self.pieces.append(dict(kind=PIECES.index(kind), tone=self.tones[tone], trim=self.tones[trim], flags=corner, a=at(o) if o else w['a'], b=at(o + 1) if o < n - 1 else w['b'], y=base + y0, h=y1 - y0, columns=[*columns, *extra] if n == 1 else [q for q in columns if along(*q[:2]) == o]))
 
         # (What a way in was cut through is no longer another wall's. Only the walls about this building and the one before can have changed.)
         def place(i, columns):
@@ -554,8 +596,11 @@ class Fine:
             for c in {home, *(of(x, z) for x, z, _ in p['columns'])}:
                 x0, z0 = c // n * CHUNK, c % n * CHUNK
                 q = lambda v, o: round((v - o) * STEP)
-                out = struct.pack('<BBBBhhhhBBB', p['kind'] | (0 if c == home and not p.get('is_hidden') else 128), p['tone'], p['trim'], p['flags'], q(p['a'][0], x0), q(p['a'][1], z0), q(p['b'][0], x0), q(p['b'][1], z0), p['y'], p['h'], len(p['columns']))
-                for x, z, k in p['columns']: out += bytes([x - x0 + 64, z - z0 + 64, k])
+                # (Those of a bridge, under one piece, may lie far from one another: a square needs but its own.)
+                columns = [w for w in p['columns'] if of(*w[:2]) == c] if p.get('is_hidden') else p['columns']
+                if not columns and p.get('is_hidden'): continue
+                out = struct.pack('<BBBBhhhhBBB', p['kind'] | (0 if c == home and not p.get('is_hidden') else 128), p['tone'], p['trim'], p['flags'], *((0, 0, 0, 0) if p.get('is_hidden') else (q(p['a'][0], x0), q(p['a'][1], z0), q(p['b'][0], x0), q(p['b'][1], z0))), p['y'], p['h'], len(columns))
+                for x, z, k in columns: out += bytes([x - x0 + 64, z - z0 + 64, k])
                 pieces[c].append(out)
         for x, z, y, w, d, h, tone, turn, (ux, uy, uz) in self.boxes:
             c = of(ux, uz)

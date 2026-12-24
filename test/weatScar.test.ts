@@ -32,7 +32,8 @@ const [X, Z] = [47.5, 47.5]
 const road = () => city.roads.map(([x, z]) => [x + 0.5, z + 0.5]).find(([x, z]) => {
   const w = make(city)
   const y = topAt(w, x, z)
-  return [-4, 0, 4].every((dx) => [-4, 0, 4].every((dz) => topAt(w, x + dx, z + dz) === y))
+  // (Those of the other parts are not here.)
+  return y > 0 && [-4, 0, 4].every((dx) => [-4, 0, 4].every((dz) => topAt(w, x + dx, z + dz) === y))
 })!
 
 describe('what an explosion leaves is there for good', () => {

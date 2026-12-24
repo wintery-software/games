@@ -16,7 +16,7 @@ import { survivorsLand } from '@/weat/shut'
 import { MUZZLE_H } from '@/weat/shot'
 import { metAt, solidsOf } from '@/weat/solids'
 import { isBlockedAt } from '@/weat/walk'
-import { wholeLand } from './weatWholeLand'
+import { isHere, wholeLand } from './weatWholeLand'
 
 const made = await wholeLand()
 const land = survivorsLand(made)
@@ -33,7 +33,7 @@ const SQUARES = new Set(LINES.flatMap(([, l]) => l.slice(1).flatMap(([x, z], i) 
   const [a, b] = l[i]
   const n = Math.ceil(Math.hypot(x - a, z - b))
   // (One may end on the land's very edge.)
-  return Array.from({ length: n + 1 }, (_, k) => [Math.floor(a + ((x - a) * k) / n), Math.floor(b + ((z - b) * k) / n)] as const).filter((at) => isLand(...at)).map((at) => chunkOf(...at))
+  return Array.from({ length: n + 1 }, (_, k) => [Math.floor(a + ((x - a) * k) / n), Math.floor(b + ((z - b) * k) / n)] as const).filter((at) => isLand(...at) && isHere(...at)).map((at) => chunkOf(...at))
 })))
 const stretches = [...SQUARES].flatMap((c) => land.standsOf!(c).filter((s) => s.stretch)) as Extract<Stand, { stretch: object }>[]
 /** The left and the right end of one: where it is, and how high. */
@@ -44,13 +44,17 @@ test('each stretch begins where the last one ends, but for the ends of the line'
   const key = (x: number, z: number) => `${Math.round(x)},${Math.round(z)}`
   const by = Map.groupBy(ends, (e) => key(e.x, e.z))
   const loose = ends.filter((e) => {
-    if (e.isEnd) return false
+    // (One that goes on into a part that is not kept with the code ends with the land.)
+    if (e.isEnd || !isHere(e.x, e.z, 3)) return false
     const near = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((k) => by.get(key(e.x + i, e.z + k)) ?? []))
     return !near.some((o) => o !== e && Math.hypot(o.x - e.x, o.z - e.z) < 0.02)
   })
   expect(loose).toEqual([])
   // (Every line is as long as it was told.)
-  const long = LINES.reduce((sum, [, l]) => sum + l.slice(1).reduce((n, [x, z], i) => n + Math.hypot(x - l[i][0], z - l[i][1]), 0), 0)
+  const long = LINES.flatMap(([, l]) => l.slice(1).flatMap(([x, z], i) => {
+    const [far, n] = [Math.hypot(x - l[i][0], z - l[i][1]), 100]
+    return Array.from({ length: n }, (_, k) => (isHere(l[i][0] + ((x - l[i][0]) * (k + 0.5)) / n, l[i][1] + ((z - l[i][1]) * (k + 0.5)) / n) ? far / n : 0))
+  })).reduce((sum, far) => sum + far, 0)
   expect(stretches.reduce((n, s) => n + s.stretch.l, 0)).toBeGreaterThan(long * 0.995)
 })
 
@@ -115,10 +119,11 @@ test('a robot goes round the end of one to whoever is behind it, and strikes no 
 }, 60_000)
 
 test('one sees and shoots between its bars, and no wall lets either through', () => {
-  for (const s of stretches.filter((_, i) => i % 7 === 0)) {
+  for (const s of stretches) {
     const [nx, nz] = [Math.sin(s.turn), Math.cos(s.turn)]
     const [low, high] = [Math.min(...s.stretch.rise), Math.max(...s.stretch.rise)]
-    const across = (up: number) => solidsOf(land).at(Math.floor(s.x), Math.floor(s.z)).filter((o) => Math.hypot(o.x - s.x, o.z - s.z) < s.stretch.l && Math.abs(Math.sin(Math.atan2(o.sin, o.cos) + s.turn)) < 1e-3).map((o) => metAt(o, { x: s.x - nx, y: s.y + up, z: s.z - nz, dx: nx, dz: nz, rise: 0 })).some((far) => far < 2)
+    // (A gate drawn aside behind it is another thing.)
+    const across = (up: number) => solidsOf(land).at(Math.floor(s.x), Math.floor(s.z)).filter((o) => Math.hypot(o.x - s.x, o.z - s.z) < s.stretch.l && Math.abs(Math.sin(Math.atan2(o.sin, o.cos) + s.turn)) < 1e-3).map((o) => metAt(o, { x: s.x - nx, y: s.y + up, z: s.z - nz, dx: nx, dz: nz, rise: 0 })).some((far) => far < 1.5)
     if (s.kind === 'lowWall') expect(across(low + 0.5), `${s.x} ${s.z}`).toBe(true)
     else expect(across(high + MUZZLE_H), `${s.kind} ${s.x} ${s.z}`).toBe(false)
     if (s.kind === 'campFence') expect(across(low + 0.5), `${s.x} ${s.z}`).toBe(true)

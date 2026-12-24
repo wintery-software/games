@@ -11,7 +11,7 @@ import { Builder, buildCell } from '@/weat/model'
 import { overOf, parkPlanes } from '@/weat/parkPlanes'
 import { PARKED, planeOf, PLANES, spansOver, type PlaneKind } from '@/weat/planes'
 import { floorAt, isBlockedAt } from '@/weat/walk'
-import { wholeLand } from './weatWholeLand'
+import { isLaneHere, wholeLand } from './weatWholeLand'
 
 const bare = await wholeLand()
 const land = parkPlanes(bare)
@@ -53,7 +53,7 @@ test('nothing of the land is lost, and all of a plane is under the top of its sq
 test('none stands in another, on a street, or where someone comes in', () => {
   const at = new Set(cells.map(({ x, z }) => x * PART_SIZE + z))
   for (const [x, z] of land.roads) expect(at.has(x * PART_SIZE + z)).toBe(false)
-  for (const lane of LANES) for (let i = 0; i < lane.at.length; i += 2) for (const { x, z } of cells) if (Math.abs(x - lane.at[i]) < 3 && Math.abs(z - lane.at[i + 1]) < 3) throw new Error(`a plane at ${x} ${z} is on a street`)
+  for (const lane of LANES.filter(isLaneHere)) for (let i = 0; i < lane.at.length; i += 2) for (const { x, z } of cells) if (Math.abs(x - lane.at[i]) < 3 && Math.abs(z - lane.at[i + 1]) < 3) throw new Error(`a plane at ${x} ${z} is on a street`)
   // (By their outlines, seen from above.)
   const over = PARKED.map((p) => {
     const way = Math.round((Math.atan2(p.dx, p.dz) * 16) / Math.PI) * (Math.PI / 16)

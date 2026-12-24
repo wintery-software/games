@@ -8,7 +8,7 @@ import { withAllianceBase } from '@/weat/allianceBase'
 import { BODIES } from '@/weat/cars'
 import { doorsOf } from '@/weat/doors'
 import { World } from '@/weat/game'
-import { chunkOf, cornerOf, Grid, HEIGHT, SQUARES } from '@/weat/grid'
+import { chunkOf, cornerOf, Grid, HEIGHT } from '@/weat/grid'
 import { GROWTHS, lookOf } from '@/weat/kinds'
 import LANES from '@/weat/lanes.json'
 import { PLACES } from '@/weat/rooms/all'
@@ -21,12 +21,13 @@ import { shutLand, survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
 import type { Lane } from '@/weat/traffic'
 import { isBlockedAt } from '@/weat/walk'
-import { wholeLand } from './weatWholeLand'
+import { isLaneHere, SQUARES_HERE, wholeLand } from './weatWholeLand'
 
 const made = await wholeLand()
 const land = survivorsLand(made)
-const lanes: readonly Lane[] = LANES
-const squares = Array.from({ length: SQUARES }, (_, c) => c)
+/** Those that lie on the parts kept with the code, by their numbers. */
+const lanes = (LANES as readonly Lane[]).flatMap((lane, n) => (isLaneHere(lane) ? [{ ...lane, n }] : []))
+const squares = SQUARES_HERE
 const doors = doorsOf(made, PLACES)
 const standsOf = land.standsOf!
 /** What the alliance has built, which is not the war's. */
@@ -120,8 +121,8 @@ test('the pits are there, and one walks out of each', () => {
 test('every lane is driven to its end, round all that stands in it', () => {
   const stuck: string[] = []
   const hit = new Set<number>()
-  lanes.forEach(({ at }, lane) => {
-    if (lane % LANES_EACH) return
+  lanes.forEach(({ at, n: lane }, i) => {
+    if (i % LANES_EACH) return
     const w = new World(sandbox, made, undefined, () => 0.5, () => NOON, undefined, { isBuildable: false, hasRobots: false, hasCars: true })
     Object.assign(w.traffic, { come: () => {} })
     const p = w.join('a', 'a')

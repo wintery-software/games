@@ -202,7 +202,13 @@ def calibrate(folder, areas, ways, others, kept=()):
     whole = box(0, 0, SIZE, SIZE)
     own = whole if IS_FIRST else box(PAD, PAD, SIZE - PAD, SIZE - PAD)
     there = lambda x, z: [round(float(x) - PAD + PART[0], 2), round(float(z) - PAD + PART[1], 2)]
-    ring = lambda g: [there(x, z) for x, z in max(getattr(g, 'geoms', [g]), key=lambda p: p.area).exterior.coords[:-1]]
+    def ring(g):
+        # (Pinched to nothing at a corner, an outline may cross itself once it is rounded: there it is parted, and the larger half is the building.)
+        for by in (0, 0.1, 0.2, 0.4, 0.8):
+            p = g.buffer(-by, join_style='mitre').buffer(by, join_style='mitre') if by else g
+            told = [there(x, z) for x, z in max(getattr(p, 'geoms', [p]), key=lambda p: p.area).exterior.coords[:-1]]
+            if Polygon(told).is_valid: break
+        return told
     out = dict(moved={}, roofs={}, new=[], doubts=[])
     def doubt(what, g, **more): out['doubts'].append(dict(what=what, at=there(*g.representative_point().coords[0]), area=round(g.area), **more))
 

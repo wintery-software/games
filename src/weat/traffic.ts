@@ -16,6 +16,7 @@ import type { Weapon } from './gear'
 import type { As } from './look'
 import type { Robot } from './horde'
 import LANES from './lanes.json'
+import { linesOf } from './lines'
 import type { News } from './net'
 import { numbers } from './numbers'
 import { carInWay } from './shot'
@@ -287,33 +288,19 @@ export function dotsOf({ at, v }: Lane) {
   return dots
 }
 
-/** From where to where each lane goes: most are nowhere near a place, and need not be looked at. */
-const boxes = new WeakMap<readonly Lane[], (readonly [x0: number, z0: number, x1: number, z1: number])[]>()
-function boxesOf(lanes: readonly Lane[]) {
-  const known = boxes.get(lanes)
-  if (known) return known
-  const all = lanes.map(({ at }) => {
-    const [xs, zs] = [at.filter((_, i) => !(i & 1)), at.filter((_, i) => i & 1)]
-    return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] as const
-  })
-  boxes.set(lanes, all)
-  return all
-}
-const farOfBox = (x: number, z: number, [x0, z0, x1, z1]: readonly [number, number, number, number]) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))
-
 /** How far (x, z) is from the middle of the nearest lane there is (m). */
-export function farOfLane(x: number, z: number, lanes: readonly Lane[] = LANES) {
-  let least = Infinity
-  const near = boxesOf(lanes)
-  for (const [n, { at }] of lanes.entries())
-    if (farOfBox(x, z, near[n]) ** 2 < least) for (let i = 2; i < at.length; i += 2) {
+export const farOfLane = (x: number, z: number, lanes: readonly Lane[] = LANES) =>
+  linesOf(lanes).least(x, z, (n) => {
+    const { at } = lanes[n]
+    let least = Infinity
+    for (let i = 2; i < at.length; i += 2) {
       const [ax, az] = [at[i - 2], at[i - 1]]
       const [dx, dz] = [at[i] - ax, at[i + 1] - az]
       const k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1)
       least = Math.min(least, (ax + dx * k - x) ** 2 + (az + dz * k - z) ** 2)
     }
-  return Math.sqrt(least)
-}
+    return Math.sqrt(least)
+  })
 
 /** So many lanes' places are kept. */
 const LANES_KEPT = 600
@@ -424,7 +411,7 @@ export class Traffic {
       for (const c of this.all.values()) if (isDriven(c.harm) && !c.harm.flat && Math.hypot(c.x - p.x, c.z - p.z) < GO_R) n++
       if (n >= ROUND[night ? 1 : 0]) continue
       // Any place on a lane out of sight; of a few, the one that leads nearest to them.
-      const about = boxesOf(this.lanes).flatMap((box, lane) => (farOfBox(p.x, p.z, box) < COME_R[1] ? [lane] : []))
+      const about = linesOf(this.lanes).near(p.x, p.z, COME_R[1])
       let best: { lane: number; i: number; near: number } | null = null
       for (let tries = 0, found = 0; about.length && tries < 400 && found < 4; tries++) {
         const lane = about[Math.floor(rnd() * about.length)]
@@ -453,8 +440,8 @@ export class Traffic {
   /** One comes along the nearest lane there is so far from them (from the dev panel). */
   callTaxi(p: { x: number; z: number }, look: number) {
     let best: { lane: number; i: number; far: number } | null = null
-    for (const [lane, box] of boxesOf(this.lanes).entries())
-      if (this.lanes[lane].to.length && farOfBox(p.x, p.z, box) < CALLED_R[1])
+    for (const lane of linesOf(this.lanes).near(p.x, p.z, CALLED_R[1]))
+      if (this.lanes[lane].to.length)
         for (const [i, d] of this.dots(lane).entries()) {
           const far = Math.hypot(d.x - p.x, d.z - p.z)
           if (far > CALLED_R[0] && far < (best?.far ?? CALLED_R[1]) && this.isClear(lane, i)) best = { lane, i, far }
@@ -866,9 +853,9 @@ export class Traffic {
     const known = this.home.get(c)
     if (known && this.time - known.at < HOME_EVERY_S) return known
     let best: { lane: number; i: number; at: number; cost: number } | null = null
-    boxesOf(this.lanes).forEach((box, lane) => {
+    linesOf(this.lanes).near(c.x, c.z, HOME_R).forEach((lane) => {
+      if (!this.lanes[lane].to.length) return
       const dots = this.dots(lane)
-      if (farOfBox(c.x, c.z, box) > HOME_R || !this.lanes[lane].to.length) return
       for (let i = 0; i < dots.length - 1; i++) {
         const far = Math.hypot(dots[i].x - c.x, dots[i].z - c.z)
         if (far > HOME_R || far > (best?.cost ?? Infinity)) continue

@@ -6,18 +6,18 @@ import { expect, test } from 'vitest'
 import { lookOf } from '@/weat/look'
 import { effectOf, withWire } from '@/weat/effectKinds'
 import { World } from '@/weat/game'
-import { HEIGHT, SQUARES } from '@/weat/grid'
+import { HEIGHT } from '@/weat/grid'
 import type { News } from '@/weat/net'
 import { NOTHING } from '@/weat/play'
 import { groundAt } from '@/weat/rising'
 import { survivorsLand } from '@/weat/shut'
 import { pace } from '@/weat/stats'
 import { floorAt, isBlockedAt, isInWire, WALK, walk, type Walker } from '@/weat/walk'
-import { wholeLand } from './weatWholeLand'
+import { SQUARES_HERE, wholeLand } from './weatWholeLand'
 
 const made = await wholeLand()
 const land = survivorsLand(made)
-const rolls = Array.from({ length: SQUARES }, (_, c) => land.standsOf!(c)).flat().filter((s) => s.kind === 'wire')
+const rolls = SQUARES_HERE.flatMap((c) => land.standsOf!(c)).filter((s) => s.kind === 'wire')
 const none = { start: () => ({ asks: [], error: null }), step: () => ({ asks: [], error: null }), end: () => {} } as never
 const make = () => new World(none, made, undefined, () => 0.5, () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasRobots: false })
 

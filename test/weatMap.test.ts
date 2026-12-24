@@ -8,7 +8,7 @@ import { cellOf, GRASS } from '@/weat/kinds'
 import { nameOf } from '@/weat/brands'
 import { HOMES } from '@/weat/rooms/home'
 import { fromMap, headingOnMap, LandMap, mapTurnOf, NORTH_UP, northOnMap, scaleLine, toMap } from '@/weat/map'
-import { BADGE_PX, namesOn } from '@/weat/mapNames'
+import { BADGE_PX, namesOn as namesIn, sightOf } from '@/weat/mapNames'
 import { namesAt } from '@/weat/places'
 import { placesOnMap } from '@/weat/say'
 
@@ -39,10 +39,11 @@ function meadow(more: [x: number, y: number, z: number, cell: number][] = [], is
 test('the parts about one are drawn, each square once, and no farther', () => {
   const { map, drawn } = meadow()
   expect(map.version).toBe(drawn.size / CHUNK ** 2)
-  for (let x = 0; x < PART_SIZE; x += 9) for (let z = 0; z < PART_SIZE; z += 9) if (!drawn.has([x, z].join())) throw new Error(`${x},${z} is not drawn`)
+  // (But for its last corner, which waits for a part farther off.)
+  for (let x = 0; x < PART_SIZE; x += 9) for (let z = 0; z < PART_SIZE; z += 9) if (Math.min(x, z) < PART_SIZE - CHUNK && !drawn.has([x, z].join())) throw new Error(`${x},${z} is not drawn`)
   const about = LAND_PARTS.filter(([x, z]) => x >= -PART_SIZE && x <= PART_SIZE && z >= -PART_SIZE && z <= PART_SIZE)
   expect(map.version).toBeLessThanOrEqual(about.length * PART_SQUARES)
-})
+}, 30_000)
 
 test('what is built is on it once it is told of, and what is high has an edge', () => {
   const { map, built, at } = meadow()
@@ -101,6 +102,8 @@ test('the arrow points where the player faces', () => {
 test('what is written on the map lies over nothing else, however large it is and however turned', () => {
   const all = placesOnMap('orlo')
   const writing = { widthOf: (text: string) => text.length * 7, namePx: 12, linePx: 14 }
+  // (As much of the city as is on a screen, as in the game.)
+  const namesOn = (of: typeof all, scale: number, turn: number, w: typeof writing, overs: Parameters<typeof namesIn>[4] = []) => namesIn(of, scale, turn, w, overs, {}, sightOf(500, 500, scale, turn, 1440, 900))
   const corners = ({ x, y, w, h, turn = 0 }: { x: number; y: number; w: number; h: number; turn?: number }) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]) => [x + ((i * w) / 2) * Math.cos(turn) - ((k * h) / 2) * Math.sin(turn), y + ((i * w) / 2) * Math.sin(turn) + ((k * h) / 2) * Math.cos(turn)])
   /** Points all over a box. */
   const dots = (b: Parameters<typeof corners>[0]) => {
@@ -115,7 +118,7 @@ test('what is written on the map lies over nothing else, however large it is and
     for (const turn of [NORTH_UP, 0.4, 2, -1.1]) {
       const { places, streets } = namesOn(all, scale, turn, writing)
       const boxes = [...places.map(({ x, y }) => ({ x, y, w: BADGE_PX, h: BADGE_PX })), ...places.flatMap(({ text: t }) => (t ? [{ x: t.x, y: t.y, w: t.w, h: t.lines.length * writing.linePx }] : [])), ...streets.map(({ x, y, w, turn }) => ({ x, y, w, h: writing.namePx, turn }))]
-      boxes.forEach((a, i) => boxes.forEach((b, k) => i !== k && expect(dots(a).some((d) => isIn(b, d))).toBe(false)))
+      boxes.forEach((a, i) => boxes.forEach((b, k) => i !== k && Math.hypot(a.x - b.x, a.y - b.y) < a.w + a.h + b.w + b.h && expect(dots(a).some((d) => isIn(b, d))).toBe(false)))
       // Their home is always there, and with its name; no street's name is upside down.
       expect(places[0]).toMatchObject({ of: { id: 'orlo', kind: 'home' }, text: { lines: expect.anything() } })
       for (const s of streets) expect(Math.abs(s.turn)).toBeLessThanOrEqual(Math.PI / 2)

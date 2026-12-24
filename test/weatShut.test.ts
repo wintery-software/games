@@ -8,12 +8,12 @@ import { doorsOf, outOf } from '@/weat/doors'
 import { wayDowntown } from '@/weat/downtown'
 import { type Runner, World } from '@/weat/game'
 import { newStack } from '@/weat/gear'
-import { Grid, HEIGHT, isLand, LAND_FROM, LAND_TO } from '@/weat/grid'
+import { Grid, HEIGHT, LAND_FROM, LAND_TO } from '@/weat/grid'
 import { PLACES } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
 import { floorAt, isBlockedAt } from '@/weat/walk'
-import { wholeLand } from './weatWholeLand'
+import { isHere, wholeLand } from './weatWholeLand'
 
 const made = await wholeLand()
 const land = survivorsLand(made)
@@ -44,7 +44,7 @@ test('no one gets into a building on the land itself, and every door with a room
       const [x, y, z] = placeOf(at)
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const [nx, nz] = [x + dx, z + dz]
-        if (!isLand(nx, nz)) continue
+        if (!isHere(nx, nz)) continue
         const isUp = isBlockedAt(grid, [], nx, y, nz)
         const to = floorAt(grid, [], nx, nz, isUp ? y + 1.01 : y).y
         if (!isUp || (to > y && !isBlockedAt(grid, [], nx, to, nz) && !isBlockedAt(grid, [], x, to, z))) come(nx, to, nz, at)

@@ -1,7 +1,8 @@
 // The land as it was before anyone came: some square kilometres of a real town, each metre of them a cell. It is made
 // once, from open maps and measurements, by scripts/weat-map.py, each part of it (grid.ts, LAND_PARTS) a file of its own
-// (public/weat). The first part is always here; the others come as someone comes near them, and go again (Parts). A
-// square is unpacked as it is needed. From then on the area is what its players made of it.
+// (public/weat; those in its folder `city` are too large to be kept with the code, and lie where the site is served from).
+// The first part is always here; the others come as someone comes near them, and go again (Parts). A square is unpacked
+// as it is needed. From then on the area is what its players made of it.
 
 import { readFine, tonesFrom, type FineSquare, type Tone, type Trims } from './fine'
 import { CHUNK, CHUNK_CELLS, chunkOf, cornerOf, inChunk, LAND_PARTS, PART_SIZE, PART_SQUARES, unpackChunk } from './grid'
