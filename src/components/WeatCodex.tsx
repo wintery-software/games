@@ -7,7 +7,7 @@ import { CHOSEN } from '@/components/accent'
 import { GlassButton } from '@/components/kit'
 import { useUprightPhone } from '@/components/layout'
 import { PanesDialog } from '@/components/PanesDialog'
-import { AffixRule, Details, type FactRow } from '@/components/WeatDetails'
+import { Details, type FactRow } from '@/components/WeatDetails'
 import { factsOf as effectFactsOf } from '@/components/WeatEffects'
 import { QualityMark } from '@/components/WeatGearName'
 import { factsOf as gearFactsOf, Picture, type PictureOf } from '@/components/WeatPack'
@@ -49,17 +49,15 @@ function zombieFactsOf({ health, damage, v, everyS, coins, gives, guard, spitR, 
   ]
 }
 
-/** A thing in every quality of it met: once what is the same in all there are, then a row for each with what is its own, one under another. */
+/** A thing in every quality of it met: a row for each with what is its own, one under another, then once what is the same in all there are. */
 function GradedFacts({ kind, met, isInTwo }: { kind: GearKind; met: readonly Quality[]; isInTwo: boolean }) {
   const each = QUALITIES.map((q) => gearFactsOf({ kind, n: 1, q }))
   const valueIn = (q: Quality, name: string) => each[q].find(([n]) => n === name)?.[1]
   const isSame = ([name, value]: FactRow) => QUALITIES.every((q) => valueIn(q, name) === value)
   const own = each[0].filter((f) => !isSame(f)).map(([name]) => name)
   return (
-    <>
-      <Details name={gearOf(kind).name} value={<Count n={met.length} of={QUALITIES.length} />} facts={each[0].filter(isSame)} isInTwo={isInTwo} />
-      <AffixRule className="my-1.5" />
-      <table className="text-left text-[13px] leading-5 whitespace-nowrap tabular-nums">
+    <Details name={gearOf(kind).name} value={<Count n={met.length} of={QUALITIES.length} />} facts={each[0].filter(isSame)} isInTwo={isInTwo}>
+      <table className="w-fit text-left text-[13px] leading-5 whitespace-nowrap tabular-nums">
         <thead>
           <tr>
             <td />
@@ -85,7 +83,7 @@ function GradedFacts({ kind, met, isInTwo }: { kind: GearKind; met: readonly Qua
           ))}
         </tbody>
       </table>
-    </>
+    </Details>
   )
 }
 

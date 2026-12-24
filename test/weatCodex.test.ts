@@ -58,7 +58,7 @@ describe('what a player has met', () => {
   test('a thing of a better quality is met in that quality alone, whatever affixes it has', () => {
     const w = make()
     const p = put(w)
-    addTo(p.pack, newStack('katana', NOON, 1, 3, [{ id: 'sharp', by: 10 }]))
+    addTo(p.pack, newStack('katana', NOON, 1, 3, [{ id: 'honedEdge', by: 0.15 }]))
     addTo(p.pack, newStack('bread', NOON, 1, 1))
     addTo(p.pack, newStack('water', NOON, 1, 4))
     w.dev('a', { do: 'effect', effect: 'fed', s: 60 })

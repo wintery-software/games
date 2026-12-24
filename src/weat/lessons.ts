@@ -92,7 +92,7 @@ const items = (isHeld: boolean): Script => function* (t) {
 
 const reload: Script = function* (t) {
   const { holds, reloadS } = gearOf('pistol') as Gun
-  t.place([-2, 0], [1, 0])
+  t.place([-1.4, 0], [1, 0])
   t.carry({ 0: thing('pistol', 1, 2), 1: thing('pistolRounds', 30) })
   yield 0.6
   if (!t.isTouch) yield* t.move(t.middle, 0.5)
@@ -102,7 +102,7 @@ const reload: Script = function* (t) {
   }
   yield 0.5
   yield* t.press('R', 'reload', () => t.fill(reloadS))
-  yield reloadS - 0.2
+  yield reloadS
   t.fill(null)
   t.put(0, thing('pistol', 1, holds))
   t.put(1, thing('pistolRounds', 30 - holds))
