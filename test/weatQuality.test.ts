@@ -9,6 +9,7 @@ import { lootOf } from '@/weat/loot'
 import type { News } from '@/weat/net'
 import { PRICE_TIMES, QUALITIES, rollQuality, type Quality } from '@/weat/quality'
 import { Sandbox } from '@/weat/sandbox'
+import { priceRateOf } from '@/weat/priceRates'
 import { broughtTo, goodsOf, priceAt, qualityOf, SHOPS, truckOf } from '@/weat/shops'
 import './weatEconomy'
 import { dropsOf } from '@/weat/robots'
@@ -161,7 +162,9 @@ describe('what is come by', () => {
         seen.add(q)
         if (!isGraded(good)) expect(q).toBe(0)
         expect(priceAt(shop, good, q) / priceAt(shop, good)).toBeCloseTo(PRICE_TIMES[q], 0)
-        if (q === 4) expect(broughtTo(shop, good, truck) * priceAt(shop, good, q)).toBeLessThan(Math.max(1000, priceAt(shop, good, q) + 1))
+        // (So much worth of a thing a truck brings goes by its price before the crisis: dearer times make nothing scarcer.)
+        const before = priceAt(shop, good, q) / priceRateOf(good)
+        if (q === 4) expect(broughtTo(shop, good, truck) * before).toBeLessThan(Math.max(1000, before + 1))
       }
     expect(seen).toEqual(new Set(QUALITIES))
   })
