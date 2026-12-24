@@ -23,9 +23,9 @@ describe('the numbers of the guns', () => {
         expect(gunNumberFrom(k, f, gunTextOf(f, GUN_DEFAULTS[k][f])), `${k} ${f}`).toBe(GUN_DEFAULTS[k][f])
       }
   })
-  it('are read from what is typed, a share from hundredths, and from nothing else', () => {
-    expect([gunNumberFrom('pistol', 'damage', ' 95.5 '), gunNumberFrom('pistol', 'lack', '2.5'), gunNumberFrom('pistol', 'everyS', '.2')]).toEqual([95.5, 0.025, 0.2])
-    for (const [f, text] of [['damage', ''], ['damage', '0'], ['damage', '1e3'], ['damage', '-5'], ['damage', '九'], ['holds', '1.5'], ['lack', '101']] as const) expect(gunNumberFrom('pistol', f, text), text).toBe(null)
+  it('are read from what is typed, a share from hundredths and the time between shots from how many a minute, and from nothing else', () => {
+    expect([gunNumberFrom('pistol', 'damage', ' 95.5 '), gunNumberFrom('pistol', 'lack', '2.5'), gunNumberFrom('pistol', 'everyS', '300')]).toEqual([95.5, 0.025, 0.2])
+    for (const [f, text] of [['damage', ''], ['damage', '0'], ['damage', '1e3'], ['damage', '-5'], ['damage', '九'], ['holds', '1.5'], ['lack', '101'], ['everyS', '0'], ['everyS', '5']] as const) expect(gunNumberFrom('pistol', f, text), text).toBe(null)
   })
   it('once edited hold in the hand, in the shop and in the boxes, whatever the quality; and are as they were again', () => {
     const was = structuredClone(GUNS)

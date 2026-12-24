@@ -54,7 +54,7 @@ export default {
     arrows: '方向键',
     ways: { up: '上', right: '右', down: '下', left: '左' },
     act: {
-      fire: '射击', attack: '攻击', skill: '绝招', guard: '防御', special: '特殊武器', swap: '切换武器', reload: '装填', interact: '互动',
+      fire: '射击', aim: '瞄准远处', attack: '攻击', skill: '绝招', guard: '防御', special: '特殊武器', swap: '切换武器', reload: '装填', interact: '互动',
       restart: '重新开始', jump: '跳', brake: '刹车', getOut: '下车', bomb: '炸弹', pause: '暂停', confirm: '确定', cancel: '取消',
     },
   },

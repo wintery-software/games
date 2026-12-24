@@ -40,10 +40,13 @@ export default {
     add: '强化',
     reset: '重置',
   },
+  /** At a shop's door, under its name: in as few words as there are. */
+  hours: { allDay: '24 小时营业', closed: '已打烊', suspended: '暂停营业', opensAt: '{time} 开门', opensOn: '{day} {time} 开门', tomorrow: '明日', day: { sun: '周日', mon: '周一', tue: '周二', wed: '周三', thu: '周四', fri: '周五', sat: '周六' } },
   shop: {
     restock: '<v>{n} 分钟</v>后补货',
     shelves: '货架',
     left: '剩余 <v>{n}</v>',
+    empty: '暂无商品',
     soldOut: '售罄',
     amount: '数量',
     fewer: '减少',

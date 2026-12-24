@@ -4,7 +4,7 @@
 import { MIDDLE, turned } from './geo'
 
 /** The clocks people there go by. */
-const TIME_ZONE = 'America/Los_Angeles'
+export const TIME_ZONE = 'America/Los_Angeles'
 const RAD = Math.PI / 180
 const DAY_MS = 86_400_000
 /** Noon of the first of January 2000, which the sun's numbers count from (UTC). */
@@ -58,6 +58,23 @@ export function minutesAt(ms: number) {
   clock ??= new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   const [h, m] = clock.format(ms).split(':').map(Number)
   return h * 60 + m
+}
+let calendar: Intl.DateTimeFormat | null = null
+/** The day there: as its date is written (2026-12-24). */
+export function dateAt(ms: number) {
+  calendar ??= new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+  return calendar.format(ms)
+}
+/** And of the week, Sunday the first (0 to 6). */
+export const weekdayAt = (ms: number) => new Date(`${dateAt(ms)}T00:00Z`).getUTCDay()
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+let fullClock: Intl.DateTimeFormat | null = null
+/** What a clock with its calendar says there. `weekday`: 1 to 7, from Monday on. */
+export type Clock = { year: number; month: number; day: number; weekday: number; hour: number; minute: number }
+export function clockAt(ms: number): Clock {
+  fullClock ??= new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+  const of = Object.fromEntries(fullClock.formatToParts(ms).map(({ type, value }) => [type, value]))
+  return { year: +of.year, month: +of.month, day: +of.day, weekday: DAYS.indexOf(of.weekday) + 1, hour: +of.hour, minute: +of.minute }
 }
 /** The time today, by those clocks, so many minutes into the day. */
 export const timeAt = (ms: number, minutes: number) => ms + (minutes - minutesAt(ms)) * 60_000

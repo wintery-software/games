@@ -52,9 +52,11 @@ export function powerOf(harm: CarHarm, fuel: number) {
   if (fuel <= 0 || harm.burnS || harm.isWreck || !harm.health) return 0
   return (WEAK.find(([least]) => harm.health < CAR_HEALTH * least)?.[1] ?? 1) * (harm.flat ? FLAT_K : 1)
 }
-/** What running into something at `v` costs it; and whoever is in it. */
+/** Run into something faster than this (m/s), its window there breaks. */
+export const SHATTER_V = 10
+/** What running into something at `v` costs it; and whoever is in it, once it is hard enough to break the window. */
 export const crashCost = (v: number) => (v < 3.5 ? 0 : 1.1 * (v - 2.5) ** 2)
-export const crashHarm = (v: number) => (v < 8 ? 0 : (v - 7) * 4)
+export const crashHarm = (v: number) => (v <= SHATTER_V ? 0 : (v - 7) * 4)
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 /** The places of its body that are tried (m), and how large each is. */
@@ -96,14 +98,16 @@ function carIn(c: Driven, look: number, others: Iterable<CarInfo>) {
 /** A stick pushed so far off the way it goes (rad) backs it up; otherwise its wheels are turned so much for each radian off. */
 const STICK_BACK = 2.2
 const STICK_STEER = 1.8
+/** The same while the camera follows the car: a stick held aside is its wheel held aside, not a way it comes to. */
+export const STICK_STEER_HELD = 0.8
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 /** What a stick asks of it, that says which way to go over the ground, pushed so far (0 to 1). */
-export function stickWheel({ facing }: Driven, x: number, z: number, push: number): Omit<Wheel, 'isBraking'> {
+export function stickWheel({ facing }: Driven, x: number, z: number, push: number, much = STICK_STEER): Omit<Wheel, 'isBraking'> {
   const off = turned(Math.atan2(x, z) - facing)
   // (Backing up, its back goes that way.)
   const isBack = Math.abs(off) > STICK_BACK
   const steer = isBack ? -turned(off + Math.PI) : off
-  return { gas: Math.min(1, push) * (isBack ? -1 : 1), steer: clamp(steer * STICK_STEER, -1, 1) }
+  return { gas: Math.min(1, push) * (isBack ? -1 : 1), steer: clamp(steer * much, -1, 1) }
 }
 
 /** Drives it on: how hard it ran into something (m/s; 0: it did not), and into which car, if one. */

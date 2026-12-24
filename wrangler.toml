@@ -72,6 +72,15 @@ class_name = "WeatArea"
 tag = "v6"
 new_sqlite_classes = ["WeatArea"]
 
+# The one object that has the survival guide's new lines translated, every so often (worker/weatTranslator.ts).
+[[durable_objects.bindings]]
+name = "WEAT_TRANSLATOR"
+class_name = "WeatTranslator"
+
+[[migrations]]
+tag = "v7"
+new_sqlite_classes = ["WeatTranslator"]
+
 # Accounts (migrations/): applied by CI before each deploy.
 [[d1_databases]]
 binding = "DB"

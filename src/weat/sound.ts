@@ -1,166 +1,179 @@
 // Plays the world's sounds, quieter the farther off they are, and what goes on round the player (rain, wind,
-// water, machines), each going round and turned up and down as told. All are real recordings: some the other games
-// already have, the rest cut by scripts/weat-sounds.mjs, which names their sources (the cars' by
-// scripts/weat-car-sounds.mjs, an engine's by scripts/weat-engine-sounds.mjs, a lift's by
-// scripts/weat-lift-sounds.mjs, a door's by scripts/weat-door-sounds.mjs); the rain is "Rain (loopable)" by
-// Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
+// water, machines), each going round and turned up and down as told. Each is a file, or some takes of one, in
+// public/assets/sounds, by the name it has here: what each is, and what it is to sound like, is in sounds.json there,
+// and how one is replaced in its README.md. recordings.ts loads them.
 
 import { audio, onAudio } from '@/components/audio'
-import { bytes } from '@/layouts/files'
 import type { Acoustics } from './acoustics'
-import { MAKES, type Make } from './cars'
+import { isElectric, isTallCar, makeOf, MAKES, type Make } from './cars'
 import { echoOf, type Size } from './echo'
-import { ENGINE_LOOPS, engineAt } from './engine'
+import { Engine, ENGINES, Motor, type Turns } from './engine'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
+import { bagOf, lastsOf, MUTTER, mutterOf, type Mood, type Syllable, type Voice } from './mutter'
 import type { RoomZoneId } from './rooms'
-import sheet from './sounds.json'
+import { fetchAll, load, recordingOf, secondsOf, type Recording } from './recordings'
+import type { Tyres } from './tyres'
 
-/** The file with the short sounds, and the one with the birds'; and where each lies in its own: [from, how long] (s). */
-const SHEET = `weat/${sheet.files.clips}`
-const BIRD_SHEET = `weat/${sheet.files.birds}`
-export const CUTS: Record<string, number[][]> = { ...sheet.clips, ...sheet.birds }
-
-/** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file; `isPickup`: each is heard, however many at once (`PICKUPS`). (`sheet`: when it is not the one all are in; `isClear`: heard as it is while all else is slow and dull.) */
-type Way = { gain: number; heard: number; rate?: number; of?: string; file?: string; sheet?: string; isPickup?: boolean; isClear?: boolean }
+/** How a sound is played: which recording (its name in public/assets/sounds), how loud close by, how far off it is heard (units), and how fast; `isPickup`: each is heard, however many at once (`PICKUPS`); `isClear`: heard as it is while all else is slow and dull. */
+type Way = { file: string; gain: number; heard: number; rate?: number; isPickup?: boolean; isClear?: boolean }
 const STUFFS: Stuff[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass']
 /** A step, walking: only just heard (the user's wish, 2026-12-22), and on all ground about as loud to the ear (which hears a dull thud less than a crunch). */
 const STEP_GAIN: Record<Ground, number> = { stone: 0.04, asphalt: 0.051, wet: 0.018, plant: 0.015, dry: 0.023, earth: 0.049, gravel: 0.037, sand: 0.018, wood: 0.091, metal: 0.051, glass: 0.044, snow: 0.012, water: 0.023 }
 const GROUNDS = Object.keys(STEP_GAIN) as Ground[]
+const STEPS: Partial<Record<Ground, string>> = { plant: 'grass', dry: 'dry-grass', wet: 'wet-pavement', water: 'shallow-water' }
+const stepOf = (g: Ground) => `footsteps/step-${STEPS[g] ?? g}`
 const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) => Way) => Object.fromEntries(of.map((k) => [`${verb}-${k}`, way(k)])) as Record<`${V}-${K}`, Way>
 
 /** Quiet, all of them. (The ear hears low calls less.) */
 const BIRD_GAIN: Record<Bird, number> = { crow: 0.1, pigeon: 0.18, 'collared-dove': 0.15, 'mourning-dove': 0.15, finch: 0.08, sparrow: 0.07, jay: 0.07, chaffinch: 0.08, 'horned-owl': 0.22, 'screech-owl': 0.14 }
 
-/** A car's horn by where it was made, pressed for a moment and held. (One recording for all until each has its own.) */
-const HORN: Way = { file: 'weat/car-horn.mp3', gain: 0.22, heard: 44 }
-const HORNS: Record<Make, { short: Way; long: Way }> = {
-  japanese: { short: HORN, long: HORN },
-  american: { short: { ...HORN, rate: 0.86 }, long: { ...HORN, rate: 0.86 } },
-  german: { short: { ...HORN, rate: 0.93 }, long: { ...HORN, rate: 0.93 } },
-  korean: { short: { ...HORN, rate: 1.06 }, long: { ...HORN, rate: 1.06 } },
-}
+/** A car's horn by where it was made, pressed for a moment and held. */
+const horn = (make: Make, how: 'short' | 'long'): Way => ({ file: `vehicles/horn-${make}-${how}`, gain: 0.2, heard: 44 })
 
 export const WAYS: Record<Sound, Way> = {
-  ...each('step', GROUNDS, (g) => ({ gain: STEP_GAIN[g], heard: 6 })),
+  ...each('step', GROUNDS, (g) => ({ file: stepOf(g), gain: STEP_GAIN[g], heard: 6 })),
   // (Running, a foot falls harder, and is off again sooner.)
-  ...each('run', GROUNDS, (g) => ({ gain: STEP_GAIN[g] * 1.4, heard: 10, rate: 1.1, of: `step-${g}` })),
-  ...each('jump', GROUNDS, (g) => ({ gain: STEP_GAIN[g] * 1.4, heard: 10, rate: 1.12, of: `step-${g}` })),
-  ...each('land', GROUNDS, (g) => ({ gain: STEP_GAIN[g] * 3, heard: 16, rate: 0.82, of: `step-${g}` })),
-  ...each('hit', STUFFS, () => ({ gain: 0.32, heard: 14 })),
-  ...each('break', STUFFS, () => ({ gain: 0.42, heard: 16 })),
-  ...each('put', STUFFS, () => ({ gain: 0.38, heard: 14 })),
-  'break-stone': { file: 'anycube/smash.mp3', gain: 0.5, heard: 16 },
-  'put-stone': { file: 'anycube/land.mp3', gain: 0.5, heard: 14 },
-  splash: { gain: 0.6, heard: 20 },
-  fuse: { gain: 0.1, heard: 16 },
-  blast: { file: 'cards/bomb.mp3', gain: 0.75, heard: 45 },
-  shot: { file: 'anycube/impact.mp3', gain: 0.45, heard: 28 },
-  hurt: { file: 'cards/minion-hit.mp3', gain: 0.75, heard: 20 },
-  // (The blow one falls by, heard by them alone; and a body meeting the ground: scripts/weat-fall-sounds.mjs.)
-  death: { file: 'weat/death.mp3', gain: 1, heard: 10, isClear: true },
-  fall: { file: 'weat/body-fall.mp3', gain: 0.6, heard: 26, isClear: true },
-  rise: { file: 'anycube/portal.mp3', gain: 0.22, heard: 16 },
-  thunder: { file: 'cards/vfx-lightning.mp3', gain: 0.6, heard: 70 },
-  leg: { gain: 0.3, heard: 22 },
-  sheep: { gain: 0.26, heard: 16 },
-  say: { gain: 0.3, heard: 16 },
-  start: { gain: 0.4, heard: 14 },
-  swing: { gain: 0.16, heard: 12 },
-  strike: { gain: 0.5, heard: 18 },
-  'swing-blade': { gain: 0.17, heard: 12 },
-  'strike-blade': { gain: 0.36, heard: 18 },
-  'swing-fist': { gain: 0.15, heard: 10 },
-  'strike-fist': { gain: 0.42, heard: 16 },
-  slain: { gain: 0.5, heard: 20 },
-  spit: { gain: 0.3, heard: 20 },
-  burst: { gain: 0.6, heard: 34 },
+  ...each('run', GROUNDS, (g) => ({ file: stepOf(g), gain: STEP_GAIN[g] * 1.4, heard: 10, rate: 1.1 })),
+  ...each('jump', GROUNDS, (g) => ({ file: stepOf(g), gain: STEP_GAIN[g] * 1.4, heard: 10, rate: 1.12 })),
+  ...each('land', GROUNDS, (g) => ({ file: stepOf(g), gain: STEP_GAIN[g] * 3, heard: 16, rate: 0.82 })),
+  ...each('hit', STUFFS, (of) => ({ file: `blocks/${of}-hit`, gain: 0.32, heard: 14 })),
+  ...each('break', STUFFS, (of) => ({ file: `blocks/${of}-break`, gain: 0.42, heard: 16 })),
+  ...each('put', STUFFS, (of) => ({ file: `blocks/${of}-place`, gain: 0.38, heard: 14 })),
+  'break-stone': { file: 'blocks/stone-break', gain: 0.5, heard: 16 },
+  'put-stone': { file: 'blocks/stone-place', gain: 0.5, heard: 14 },
+  splash: { file: 'player/water-splash', gain: 0.6, heard: 20 },
+  fuse: { file: 'explosions/bomb-fuse', gain: 0.1, heard: 16 },
+  blast: { file: 'explosions/explosion', gain: 0.75, heard: 45 },
+  shot: { file: 'machines/cannon-shot', gain: 0.45, heard: 28 },
+  hurt: { file: 'player/hurt', gain: 0.75, heard: 20 },
+  // (The blow one falls by, heard by them alone; and a body meeting the ground.)
+  death: { file: 'player/death-blow', gain: 1, heard: 10, isClear: true },
+  fall: { file: 'player/body-fall', gain: 0.6, heard: 26, isClear: true },
+  rise: { file: 'player/respawn', gain: 0.22, heard: 16 },
+  thunder: { file: 'ambience/thunder', gain: 0.6, heard: 70 },
+  leg: { file: 'machines/leg-step', gain: 0.3, heard: 22 },
+  sheep: { file: 'ambience/sheep', gain: 0.26, heard: 16 },
+  say: { file: 'machines/speak', gain: 0.3, heard: 16 },
+  start: { file: 'machines/start', gain: 0.4, heard: 14 },
+  swing: { file: 'melee/blunt-swing', gain: 0.16, heard: 12 },
+  strike: { file: 'melee/blunt-hit', gain: 0.5, heard: 18 },
+  'swing-blade': { file: 'melee/blade-swing', gain: 0.12, heard: 12 },
+  'strike-blade': { file: 'melee/blade-hit', gain: 0.36, heard: 18 },
+  'swing-fist': { file: 'melee/fist-swing', gain: 0.15, heard: 10 },
+  'strike-fist': { file: 'melee/fist-hit', gain: 0.42, heard: 16 },
+  slain: { file: 'zombies/death', gain: 0.5, heard: 20 },
+  spit: { file: 'zombies/spitter-spit', gain: 0.3, heard: 20 },
+  burst: { file: 'zombies/bloater-burst', gain: 0.6, heard: 34 },
   // (Coins are picked up as anything else is.)
-  pick: { gain: 0.28, heard: 8, isPickup: true },
-  coins: { gain: 0.28, heard: 8, isPickup: true, of: 'pick' },
-  eat: { gain: 0.3, heard: 8 },
-  treat: { gain: 0.3, heard: 8 },
+  pick: { file: 'player/pick-up', gain: 0.28, heard: 8, isPickup: true },
+  coins: { file: 'player/pick-up', gain: 0.28, heard: 8, isPickup: true },
+  eat: { file: 'player/eat', gain: 0.3, heard: 8 },
+  treat: { file: 'player/use-medicine', gain: 0.2, heard: 8 },
   // (A pistol's: its magazine dropped; and the next one put in and the slide racked, as `CHANGES` (hear.ts) has it.)
-  'reload-pistol-drop': { file: 'weat/reload-pistol-drop.mp3', gain: 0.7, heard: 10 },
-  'reload-pistol': { file: 'weat/reload-pistol.mp3', gain: 0.3, heard: 10 },
+  'reload-pistol-drop': { file: 'guns/pistol-magazine-out', gain: 0.7, heard: 10 },
+  'reload-pistol': { file: 'guns/pistol-magazine-in', gain: 0.3, heard: 10 },
   // (A rifle's and a submachine gun's, the same way; and that of one with a bolt worked by hand.)
-  'reload-rifle-out': { file: 'weat/reload-rifle-out.mp3', gain: 0.18, heard: 10 },
-  'reload-rifle': { file: 'weat/reload-rifle.mp3', gain: 0.3, heard: 10 },
-  'reload-bolt-out': { file: 'weat/reload-bolt-out.mp3', gain: 0.26, heard: 10 },
-  'reload-bolt': { file: 'weat/reload-bolt.mp3', gain: 0.3, heard: 10 },
-  'reload-marksman-out': { file: 'weat/reload-marksman-out.mp3', gain: 0.22, heard: 10 },
-  'reload-marksman': { file: 'weat/reload-marksman.mp3', gain: 0.3, heard: 10 },
-  'reload-heavy-out': { file: 'weat/reload-heavy-out.mp3', gain: 0.3, heard: 12 },
-  'reload-heavy': { file: 'weat/reload-heavy.mp3', gain: 0.38, heard: 12 },
+  'reload-rifle-out': { file: 'guns/rifle-magazine-out', gain: 0.18, heard: 10 },
+  'reload-rifle': { file: 'guns/rifle-magazine-in', gain: 0.3, heard: 10 },
+  'reload-bolt-out': { file: 'guns/bolt-rifle-magazine-out', gain: 0.26, heard: 10 },
+  'reload-hunting-out': { file: 'guns/hunting-rifle-bolt-open', gain: 0.26, heard: 10 },
+  'reload-bolt': { file: 'guns/bolt-rifle-magazine-in', gain: 0.3, heard: 10 },
+  'reload-marksman-out': { file: 'guns/marksman-magazine-out', gain: 0.22, heard: 10 },
+  'reload-marksman': { file: 'guns/marksman-magazine-in', gain: 0.3, heard: 10 },
+  'reload-heavy-out': { file: 'guns/heavy-rifle-magazine-out', gain: 0.3, heard: 12 },
+  'reload-heavy': { file: 'guns/heavy-rifle-magazine-in', gain: 0.38, heard: 12 },
   // (A revolver's cases, its rounds and its cylinder; a shotgun's shells and its pump; rounds pressed in from above, and the bolt shut on them.)
-  'reload-cylinder-out': { file: 'weat/reload-cylinder-out.mp3', gain: 0.32, heard: 10 },
-  'reload-cylinder': { file: 'weat/reload-cylinder.mp3', gain: 0.34, heard: 10 },
-  ...each('reload-cylinder', ['1', '2', '3'], (n) => ({ file: `weat/reload-cylinder-${n}.mp3`, gain: 0.36, heard: 8 })),
-  'reload-shell': { file: 'weat/reload-shell.mp3', gain: 0.38, heard: 10 },
-  ...each('reload-shell', ['1', '2', '3'], (n) => ({ file: `weat/reload-shell-${n}.mp3`, gain: 0.36, heard: 8 })),
-  'reload-round': { file: 'weat/reload-round.mp3', gain: 0.32, heard: 10 },
-  ...each('reload-round', ['1', '2', '3'], (n) => ({ file: `weat/reload-round-${n}.mp3`, gain: 0.34, heard: 8 })),
+  'reload-cylinder-out': { file: 'guns/revolver-cases-out', gain: 0.32, heard: 10 },
+  'reload-cylinder': { file: 'guns/revolver-cylinder-shut', gain: 0.34, heard: 10 },
+  'reload-cylinder-round': { file: 'guns/revolver-round-in', gain: 0.36, heard: 8 },
+  'reload-shell': { file: 'guns/shotgun-pump', gain: 0.38, heard: 10 },
+  'reload-shell-round': { file: 'guns/shotgun-shell-in', gain: 0.36, heard: 8 },
+  'reload-round': { file: 'guns/hunting-rifle-bolt-shut', gain: 0.32, heard: 10 },
+  'reload-round-round': { file: 'guns/hunting-rifle-round-in', gain: 0.34, heard: 8 },
   // (The old soldiers': each its own; and the note of the empty clip that the last shot flings out.)
-  ...each('reload', ['garand', 'garand-out', 'mosin', 'mosin-out', 'mosin-clip', 'kar98k', 'kar98k-out', 'kar98k-clip', 'sks', 'sks-out', 'sks-clip', 'm1911', 'm1911-out'], (n) => ({ file: `weat/reload-${n}.mp3`, gain: 0.32, heard: 10 })),
-  'clip-ping': { file: 'weat/clip-ping.mp3', gain: 0.26, heard: 16 },
-  'gun-rimfireRifle': { file: 'weat/gun-rimfireRifle.mp3', gain: 0.35, heard: 45 },
-  'gun-pistol': { file: 'weat/gun-pistol.mp3', gain: 0.5, heard: 60 },
-  'gun-revolver': { file: 'weat/gun-revolver.mp3', gain: 0.6, heard: 65 },
-  'gun-shotgun': { file: 'weat/gun-shotgun.mp3', gain: 0.65, heard: 70 },
-  'gun-huntingRifle': { file: 'weat/gun-huntingRifle.mp3', gain: 0.65, heard: 80 },
-  'gun-t3x': { file: 'weat/gun-t3x.mp3', gain: 0.62, heard: 80 },
-  'gun-ar15': { file: 'weat/gun-ar15.mp3', gain: 0.55, heard: 72 },
-  'gun-ddm4': { file: 'weat/gun-ddm4.mp3', gain: 0.55, heard: 72 },
-  'gun-ak47': { file: 'weat/gun-ak47.mp3', gain: 0.62, heard: 76 },
-  'gun-mcx': { file: 'weat/gun-mcx.mp3', gain: 0.4, heard: 40 },
-  'gun-mp5': { file: 'weat/gun-mp5.mp3', gain: 0.37, heard: 50 },
-  'gun-p320': { file: 'weat/gun-p320.mp3', gain: 0.5, heard: 60 },
-  'gun-p365': { file: 'weat/gun-p365.mp3', gain: 0.42, heard: 52 },
-  'gun-pdp': { file: 'weat/gun-pdp.mp3', gain: 0.5, heard: 60 },
-  'gun-glock18': { file: 'weat/gun-glock18.mp3', gain: 0.32, heard: 58 },
-  'gun-staccato': { file: 'weat/gun-staccato.mp3', gain: 0.48, heard: 60 },
-  'gun-vector': { file: 'weat/gun-vector.mp3', gain: 0.33, heard: 55 },
-  'gun-sr25': { file: 'weat/gun-sr25.mp3', gain: 0.6, heard: 78 },
-  'gun-m14': { file: 'weat/gun-m14.mp3', gain: 0.62, heard: 80 },
-  'gun-svd': { file: 'weat/gun-svd.mp3', gain: 0.62, heard: 80 },
-  'gun-axmc': { file: 'weat/gun-axmc.mp3', gain: 0.7, heard: 90 },
-  'gun-m82': { file: 'weat/gun-m82.mp3', gain: 0.8, heard: 100 },
-  'gun-garand': { file: 'weat/gun-garand.mp3', gain: 0.68, heard: 80 },
-  'gun-mosin': { file: 'weat/gun-mosin.mp3', gain: 0.74, heard: 82 },
-  'gun-kar98k': { file: 'weat/gun-kar98k.mp3', gain: 0.7, heard: 80 },
-  'gun-sks': { file: 'weat/gun-sks.mp3', gain: 0.75, heard: 76 },
-  'gun-m1911': { file: 'weat/gun-m1911.mp3', gain: 0.62, heard: 60 },
-  // (Those of a car someone drives: scripts/weat-engine-sounds.mjs. As it goes, it is `playEngines`.)
-  'engine-start': { file: 'weat/engine-start.mp3', gain: 0.3, heard: 24 },
-  'engine-stop': { file: 'weat/engine-stop.mp3', gain: 0.26, heard: 20 },
-  'tyre-burst': { file: 'weat/tyre-burst.mp3', gain: 0.6, heard: 36 },
-  // (The doors of shops and garages: scripts/weat-door-sounds.mjs.)
-  'door-open': { file: 'weat/door-open.mp3', gain: 0.24, heard: 12 },
-  'door-shut': { file: 'weat/door-shut.mp3', gain: 0.24, heard: 12 },
-  'shutter-up': { file: 'weat/shutter-up.mp3', gain: 0.28, heard: 18 },
-  'shutter-down': { file: 'weat/shutter-down.mp3', gain: 0.28, heard: 18 },
-  ...each('horn', [...MAKES], (m) => HORNS[m].short),
-  ...(Object.fromEntries(MAKES.map((m) => [`horn-${m}-long`, HORNS[m].long])) as Record<`horn-${Make}-long`, Way>),
-  // (In a lift, heard by who rides it alone: scripts/weat-lift-sounds.mjs.)
-  'lift-shut': { file: 'weat/lift-shut.mp3', gain: 0.32, heard: 10 },
-  'lift-ding': { file: 'weat/lift-ding.mp3', gain: 0.22, heard: 10 },
-  'lift-open': { file: 'weat/lift-open.mp3', gain: 0.32, heard: 10 },
-  ram: { file: 'anycube/impact.mp3', gain: 0.5, heard: 30, rate: 0.75 },
-  ...each('bird', Object.keys(BIRD_GAIN) as Bird[], (b) => ({ gain: BIRD_GAIN[b], heard: 40, sheet: BIRD_SHEET })),
+  'reload-garand': { file: 'guns/garand-clip-in', gain: 0.32, heard: 10 },
+  'reload-garand-out': { file: 'guns/garand-bolt-open', gain: 0.32, heard: 10 },
+  'reload-mosin': { file: 'guns/mosin-bolt-shut', gain: 0.32, heard: 10 },
+  'reload-mosin-out': { file: 'guns/mosin-bolt-open', gain: 0.32, heard: 10 },
+  'reload-mosin-clip': { file: 'guns/mosin-clip-in', gain: 0.32, heard: 10 },
+  'reload-kar98k': { file: 'guns/kar98k-bolt-shut', gain: 0.32, heard: 10 },
+  'reload-kar98k-out': { file: 'guns/kar98k-bolt-open', gain: 0.32, heard: 10 },
+  'reload-kar98k-clip': { file: 'guns/kar98k-clip-in', gain: 0.32, heard: 10 },
+  'reload-sks': { file: 'guns/sks-bolt-shut', gain: 0.32, heard: 10 },
+  'reload-sks-out': { file: 'guns/sks-bolt-open', gain: 0.32, heard: 10 },
+  'reload-sks-clip': { file: 'guns/sks-clip-in', gain: 0.32, heard: 10 },
+  'reload-m1911': { file: 'guns/m1911-magazine-in', gain: 0.32, heard: 10 },
+  'reload-m1911-out': { file: 'guns/m1911-magazine-out', gain: 0.32, heard: 10 },
+  'clip-ping': { file: 'guns/garand-clip-ping', gain: 0.26, heard: 16 },
+  'gun-rimfireRifle': { file: 'guns/rimfire-rifle-shot', gain: 0.35, heard: 45 },
+  'gun-pistol': { file: 'guns/pistol-shot', gain: 0.5, heard: 60 },
+  'gun-revolver': { file: 'guns/revolver-shot', gain: 0.6, heard: 65 },
+  'gun-shotgun': { file: 'guns/shotgun-shot', gain: 0.65, heard: 70 },
+  'gun-huntingRifle': { file: 'guns/hunting-rifle-shot', gain: 0.65, heard: 80 },
+  'gun-t3x': { file: 'guns/t3x-shot', gain: 0.62, heard: 80 },
+  'gun-ar15': { file: 'guns/ar15-shot', gain: 0.55, heard: 72 },
+  'gun-ddm4': { file: 'guns/ddm4-shot', gain: 0.55, heard: 72 },
+  'gun-ak47': { file: 'guns/ak47-shot', gain: 0.62, heard: 76 },
+  'gun-mcx': { file: 'guns/mcx-shot', gain: 0.4, heard: 40 },
+  'gun-mp5': { file: 'guns/mp5-shot', gain: 0.37, heard: 50 },
+  'gun-p320': { file: 'guns/p320-shot', gain: 0.5, heard: 60 },
+  'gun-pdp': { file: 'guns/pdp-shot', gain: 0.5, heard: 60 },
+  'gun-glock18': { file: 'guns/glock18-shot', gain: 0.32, heard: 58 },
+  'gun-staccato': { file: 'guns/staccato-shot', gain: 0.48, heard: 60 },
+  'gun-vector': { file: 'guns/vector-shot', gain: 0.33, heard: 55 },
+  'gun-sr25': { file: 'guns/sr25-shot', gain: 0.6, heard: 78 },
+  'gun-m14': { file: 'guns/m14-shot', gain: 0.62, heard: 80 },
+  'gun-svd': { file: 'guns/svd-shot', gain: 0.62, heard: 80 },
+  'gun-axmc': { file: 'guns/axmc-shot', gain: 0.7, heard: 90 },
+  'gun-m82': { file: 'guns/m82-shot', gain: 0.8, heard: 100 },
+  'gun-garand': { file: 'guns/garand-shot', gain: 0.68, heard: 80 },
+  'gun-mosin': { file: 'guns/mosin-shot', gain: 0.74, heard: 82 },
+  'gun-kar98k': { file: 'guns/kar98k-shot', gain: 0.7, heard: 80 },
+  'gun-sks': { file: 'guns/sks-shot', gain: 0.75, heard: 76 },
+  'gun-m1911': { file: 'guns/m1911-shot', gain: 0.62, heard: 60 },
+  // (Those of a car someone drives. As it goes, it is `playEngines`.)
+  ...each('engine-start', [...MAKES], (m) => ({ file: `vehicles/engine-${m}-start`, gain: 0.13, heard: 20 })),
+  'engine-stop': { file: 'vehicles/engine-stop', gain: 0.11, heard: 20 },
+  'car-door-open': { file: 'vehicles/door-open', gain: 0.3, heard: 14 },
+  'car-door-shut': { file: 'vehicles/door-shut', gain: 0.36, heard: 18 },
+  'car-no-fuel': { file: 'vehicles/engine-no-fuel', gain: 0.2, heard: 18 },
+  'car-glass-crack': { file: 'vehicles/window-crack', gain: 0.4, heard: 22 },
+  'car-glass-break': { file: 'vehicles/window-shatter', gain: 0.42, heard: 16 },
+  'car-hit': { file: 'vehicles/body-damaged', gain: 0.32, heard: 14 },
+  'car-crash-light': { file: 'vehicles/crash-light', gain: 0.5, heard: 30 },
+  'car-crash-heavy': { file: 'vehicles/crash-heavy', gain: 0.5, heard: 30 },
+  'tyre-burst': { file: 'vehicles/tire-burst', gain: 0.6, heard: 36 },
+  // (The doors of shops and garages.)
+  'door-open': { file: 'buildings/door-open', gain: 0.24, heard: 12 },
+  'door-shut': { file: 'buildings/door-shut', gain: 0.24, heard: 12 },
+  'shutter-up': { file: 'buildings/shutter-up', gain: 0.28, heard: 18 },
+  'shutter-down': { file: 'buildings/shutter-down', gain: 0.28, heard: 18 },
+  ...each('horn', [...MAKES], (m) => horn(m, 'short')),
+  ...(Object.fromEntries(MAKES.map((m) => [`horn-${m}-long`, horn(m, 'long')])) as Record<`horn-${Make}-long`, Way>),
+  // (In a lift, heard by who rides it alone.)
+  'lift-shut': { file: 'buildings/elevator-door-shut', gain: 0.32, heard: 10 },
+  'lift-ding': { file: 'buildings/elevator-ding', gain: 0.22, heard: 10 },
+  'lift-open': { file: 'buildings/elevator-door-open', gain: 0.32, heard: 10 },
+  // (Someone run into by a car.)
+  ram: { file: 'vehicles/hit-person', gain: 0.5, heard: 30 },
+  ...each('bird', Object.keys(BIRD_GAIN) as Bird[], (b) => ({ file: `ambience/bird-${b}`, gain: BIRD_GAIN[b], heard: 40 })),
 }
 
-const fileOf = (w: Way) => w.file ?? w.sheet ?? SHEET
-
-/** What goes round: its file, how loud at its most, how long it takes to turn (s), how fast it is played, and where in the file it goes round (s; there is a little over at each end, as decoders add their own). */
-const [FROM, TO] = [0, 1]
-const LOOPS: Record<keyof Around, { file: string; gain: number; turnS: number; rate?: number; at: number[] }> = {
-  rain: { file: 'weat/rain.mp3', gain: 0.32, turnS: 0.8, at: [0.5, 26.5] },
-  wind: { file: 'weat/wind.mp3', gain: 0.22, turnS: 2, at: sheet.loops.wind },
-  water: { file: 'weat/water.mp3', gain: 0.2, turnS: 0.6, at: sheet.loops.water },
-  wheels: { file: 'weat/wheels.mp3', gain: 0.4, turnS: 0.2, at: sheet.loops.wheels },
-  shower: { file: 'weat/shower.mp3', gain: 0.3, turnS: 0.25, at: [0.5, 5.3] },
-  // (A small propeller's, slowed to a big one's.)
-  propeller: { file: 'weat/propeller.mp3', gain: 0.35, turnS: 0.3, rate: 0.55, at: sheet.loops.propeller },
-  lift: { file: 'weat/lift.mp3', gain: 0.3, turnS: 0.12, at: [0.5, 11] },
+/** What goes on, louder and quieter: round the player, and the tyres of the cars near. */
+type Looping = keyof Around | keyof Tyres
+/** What goes round: its recording, how loud at its most, and how long it takes to turn (s). (Where it goes round is found in it: take.ts.) */
+export const LOOPS: Record<Looping, { file: string; gain: number; turnS: number }> = {
+  rain: { file: 'ambience/rain-loop', gain: 0.32, turnS: 0.8 },
+  wind: { file: 'ambience/wind-loop', gain: 0.22, turnS: 2 },
+  water: { file: 'ambience/water-loop', gain: 0.2, turnS: 0.6 },
+  wheels: { file: 'machines/wheels-loop', gain: 0.4, turnS: 0.2 },
+  shower: { file: 'buildings/shower-loop', gain: 0.2, turnS: 0.25 },
+  propeller: { file: 'machines/propeller-loop', gain: 0.35, turnS: 0.3 },
+  lift: { file: 'buildings/elevator-ride-loop', gain: 0.3, turnS: 0.12 },
+  roll: { file: 'vehicles/roll-road-loop', gain: 0.11, turnS: 0.15 },
+  rollRough: { file: 'vehicles/roll-rough-loop', gain: 0.16, turnS: 0.15 },
+  skid: { file: 'vehicles/skid-road-loop', gain: 0.26, turnS: 0.06 },
+  skidRough: { file: 'vehicles/skid-rough-loop', gain: 0.28, turnS: 0.06 },
 }
 /** Under this it is not heard, and its recording not fetched for it. */
 const HEARD_MIN = 0.02
@@ -183,15 +196,16 @@ const SLOWS_S = 0.3
 const WAKES_S = 0.25
 
 /** `out`: where the world's sounds go, through `dull`; `clear`: where one goes that is no part of it. */
-let chain: { c: AudioContext; out: AudioNode; clear: AudioNode; loud: GainNode; dull: BiquadFilterNode; far: GainNode; loops: Map<keyof Around, GainNode | null> } | null = null
+let chain: { c: AudioContext; out: AudioNode; clear: AudioNode; loud: GainNode; dull: BiquadFilterNode; far: GainNode; loops: Map<Looping, GainNode | null> } | null = null
 let isSlow = false
+/** Whether the player sits in a car: what is outside, and its engine, comes to them through its body and its windows. */
+let isInCar = false
+const IN_CAR_HZ = 1600
+const IN_CAR_S = 0.15
 /** How loud all of it is, 0 to 1, as the player has it. */
 let volume = 1
 /** The world's, playing now, and how fast each is played. */
 const playing = new Map<AudioBufferSourceNode, number>()
-/** What is decoded belongs to no context, and is kept. */
-const buffers = new Map<string, AudioBuffer>()
-const asked = new Map<string, Promise<AudioBuffer | null>>()
 const played = new Map<Sound, { at: number; cut: number }>()
 /** When the last thing picked up is heard (ms). */
 let pickupAt = -Infinity
@@ -201,18 +215,6 @@ export function pickupIn(now: number) {
   const k = at - pickupAt < PICKUPS.soundMs ? PICKUPS.gain : 1
   pickupAt = at
   return { lateMs: at - now, k }
-}
-
-export function fetched(c: AudioContext, file: string) {
-  let is = asked.get(file)
-  if (!is) {
-    is = bytes(`/sounds/${file}`)
-      .then((b) => c.decodeAudioData(b))
-      .then((b) => (buffers.set(file, b), b))
-      .catch(() => (asked.delete(file), null))
-    asked.set(file, is)
-  }
-  return is
 }
 
 function chainOf(c: AudioContext) {
@@ -226,7 +228,7 @@ function chainOf(c: AudioContext) {
   soft.connect(even).connect(loud).connect(c.destination)
   const dull = c.createBiquadFilter()
   dull.type = 'lowpass'
-  dull.frequency.value = isSlow ? SLOW_HZ : SOFT_HZ * 2
+  dull.frequency.value = dullHz()
   const far = c.createGain()
   far.gain.value = isSlow ? SLOW_GAIN : 1
   dull.connect(far).connect(soft)
@@ -298,51 +300,63 @@ export function setVolume(percent: number) {
   volume = (percent / 100) ** 2
   if (chain && chain.c.state !== 'closed') chain.loud.gain.setTargetAtTime(volume, chain.c.currentTime, 0.03)
 }
+const dullHz = () => (isSlow ? SLOW_HZ : isInCar ? IN_CAR_HZ : SOFT_HZ * 2)
+/** The player gets into a car, or out of it. */
+export function hearFromCar(is: boolean) {
+  if (is === isInCar) return
+  isInCar = is
+  if (chain && chain.c.state !== 'closed') chain.dull.frequency.setTargetAtTime(dullHz(), chain.c.currentTime, IN_CAR_S)
+}
 /** The world slows about the player, and all of its sounds with it, those that play too; or is as it was. */
 export function slowSounds(is: boolean) {
   if (is === isSlow) return
   isSlow = is
+  if (is) hushMutter()
   if (!chain || chain.c.state === 'closed') return
   const { c, dull, far } = chain
   const [now, s] = [c.currentTime, is ? SLOWS_S : WAKES_S]
-  dull.frequency.setTargetAtTime(is ? SLOW_HZ : SOFT_HZ * 2, now, s)
+  dull.frequency.setTargetAtTime(dullHz(), now, s)
   far.gain.setTargetAtTime(is ? SLOW_GAIN : 1, now, s)
   for (const [source, rate] of playing) source.playbackRate.setTargetAtTime(rate * (is ? SLOW_RATE : 1), now, s)
 }
 
+/** Those heard once at a time; what goes round is fetched as it is first heard. */
+const SOUNDS = new Set([...Object.values(WAYS).map((w) => w.file), MUTTER.file])
 /** Fetches them all, that they are there once there is sound to play. */
 export const fetchSounds = () => {
-  for (const w of Object.values(WAYS)) void bytes(`/sounds/${fileOf(w)}`).catch(() => {})
+  fetchAll(SOUNDS)
 }
 /** Loads them once there is sound to play; returns what stops waiting for it. */
 export const loadSounds = () =>
   onAudio((c) => {
-    for (const file of new Set(Object.values(WAYS).map(fileOf))) void fetched(c, file)
+    for (const id of SOUNDS) void load(c, id)
   })
 
+/** How long one is heard (s); none, while its recording is not there. */
+export const longOf = (name: Sound) => secondsOf(WAYS[name].file) / (WAYS[name].rate ?? 1)
 /** Plays one, `far` units away, `k` (0 to 1) as hard as it can be; `zone`: of the room they are in, where it is. */
 export function playSound(name: Sound, far: number, k = 1, zone: RoomZoneId | null = null) {
   const c = audio()
   const way = WAYS[name]
   if (!c || c.state !== 'running' || far > way.heard) return
-  const buffer = buffers.get(fileOf(way))
+  const recording = recordingOf(way.file)
   const now = performance.now()
   const last = played.get(name)
-  if (!buffer || (!way.isPickup && last && now - last.at < (name.startsWith('gun-') ? SHOT_APART_MS : APART_MS))) return
+  if (!recording || (!way.isPickup && last && now - last.at < (name.startsWith('gun-') ? SHOT_APART_MS : APART_MS))) return
   const { lateMs, k: many } = way.isPickup ? pickupIn(now) : { lateMs: 0, k: 1 }
   // Any of its recordings but the last one played.
-  const cuts = way.file ? null : CUTS[way.of ?? name]
-  let cut = 0
-  if (cuts && cuts.length > 1) cut = last ? (last.cut + 1 + Math.floor(Math.random() * (cuts.length - 1))) % cuts.length : Math.floor(Math.random() * cuts.length)
+  const { takes } = recording
+  const cut = takes.length < 2 ? 0 : last ? (last.cut + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length : Math.floor(Math.random() * takes.length)
+  const take = takes[cut]
   played.set(name, { at: now, cut })
   const { out } = chainOf(c)
   const source = c.createBufferSource()
-  source.buffer = buffer
+  source.buffer = take.buffer
   const rate = (way.rate ?? 1) * (0.94 + Math.random() * 0.12)
   if (way.isClear) source.playbackRate.value = rate * (isSlow ? CLEAR_RATE : 1)
   else begin(source, rate)
   const gain = c.createGain()
-  gain.gain.value = way.gain * k * many * (1 - far / way.heard) ** 1.6
+  gain.gain.value = way.gain * recording.k * k * many * (1 - far / way.heard) ** 1.6
   const by = way.isClear || !zone ? undefined : zones.get(zone)
   source.connect(gain).connect(way.isClear ? chain!.clear : by?.c === c ? by.into : out)
   if (by?.c === c && by.rings) {
@@ -350,97 +364,188 @@ export function playSound(name: Sound, far: number, k = 1, zone: RoomZoneId | nu
     gain.gain.value *= louder
     // (Wherever in it one stands, the walls give back as much.)
     const sent = c.createGain()
-    sent.gain.value = way.gain * k * many * rings
+    sent.gain.value = way.gain * recording.k * k * many * rings
     source.connect(sent).connect(by.rings)
   }
   const at = c.currentTime + lateMs / 1000
-  if (cuts) source.start(at, cuts[cut][0], cuts[cut][1] + 0.05)
-  else source.start(at)
+  source.start(at, take.from)
+}
+
+// ── What people mutter ──
+
+/** How loud to who is spoken to, and to anyone else about; and how far off it is heard (m). */
+const MUTTER_GAIN = { to: 0.3, by: 0.14 }
+const MUTTER_HEARD = 12
+/** To who is spoken to it is never weaker than from here (m): along a long counter, whoever answers may stand far off. */
+const MUTTER_ACROSS = 3
+/** A syllable begins and ends so softly (s), and the mouth is widest so far through it. */
+const MUTTER_IN_S = 0.014
+const MUTTER_OUT_S = 0.055
+const MUTTER_OPEN = 0.4
+/** Between what one of them has just said and the next (s). */
+const MUTTER_REST_S = 0.12
+let bag: { n: number; draw: () => number } | null = null
+/** What each says now, by who they are: in what tone, its syllables that are yet to end, each when (by the context's clock), and how long all of it goes on. */
+const muttering = new Map<string, { c: AudioContext; mood: Mood; until: number; syllables: { source: AudioBufferSourceNode; at: number; until: number }[] }>()
+
+export type Muttered = { voice: Voice; mood: Mood; n: number; far: number; isToMe: boolean; zone: RoomZoneId | null }
+
+/** One syllable into `out`, from `at` on, its source for whoever would stop it. */
+export function playSyllable(c: BaseAudioContext, { buffer, from: first }: Recording['takes'][number], { s, from, to, k, open, shut }: Syllable, at: number, out: AudioNode, slow = 1) {
+  const [source, mouth, gain] = [c.createBufferSource(), c.createBiquadFilter(), c.createGain()]
+  source.buffer = buffer
+  source.playbackRate.setValueAtTime(from * slow, at)
+  source.playbackRate.linearRampToValueAtTime(to * slow, at + s)
+  mouth.type = 'lowpass'
+  mouth.frequency.setValueAtTime(shut, at)
+  mouth.frequency.exponentialRampToValueAtTime(open, at + s * MUTTER_OPEN)
+  mouth.frequency.exponentialRampToValueAtTime(shut, at + s)
+  gain.gain.setValueAtTime(0, at)
+  gain.gain.linearRampToValueAtTime(k, at + MUTTER_IN_S)
+  gain.gain.setValueAtTime(k, at + s - MUTTER_OUT_S)
+  gain.gain.linearRampToValueAtTime(0, at + s)
+  source.connect(mouth).connect(gain).connect(out)
+  source.start(at, first)
+  source.stop(at + s)
+  return source
+}
+
+/** Someone says something: who, in what tone, so many syllables of it, `far` off; `isToMe`: to the player. (The same again while they still say it is not said twice; anything else comes once they have broken off.) */
+export function mutter(who: string, { voice, mood, n, far, isToMe, zone }: Muttered) {
+  const c = audio()
+  const recording = recordingOf(MUTTER.file)
+  if (!c || c.state !== 'running' || !recording || (far > MUTTER_HEARD && !isToMe)) return
+  const was = muttering.get(who)
+  const isSaying = was?.c === c && was.until > c.currentTime
+  if (isSaying && was.mood === mood) return
+  if (isSaying) hushMutter(who)
+  const from = Math.max(c.currentTime + 0.02, isSaying ? was.until + MUTTER_REST_S : 0)
+  const { takes } = recording
+  if (bag?.n !== takes.length) bag = { n: takes.length, draw: bagOf(takes.length, Math.random) }
+  const said = mutterOf(voice, mood, n, bag.draw, Math.random, (cut) => takes[cut].s)
+  const by = zone ? zones.get(zone) : undefined
+  const loud = c.createGain()
+  loud.gain.value = recording.k * (isToMe ? MUTTER_GAIN.to : MUTTER_GAIN.by) * (1 - (isToMe ? Math.min(far, MUTTER_ACROSS) : far) / MUTTER_HEARD) ** 1.6
+  loud.connect(by?.c === c ? by.into : chainOf(c).out)
+  const slow = isSlow ? SLOW_RATE : 1
+  muttering.set(who, {
+    c,
+    mood,
+    until: from + lastsOf(said),
+    syllables: said.map((one) => {
+      const at = from + one.at
+      const source = playSyllable(c, takes[one.cut], one, at, loud, slow)
+      return { source, at, until: at + one.s }
+    }),
+  })
+}
+/** Whoever it is says no more: the syllable they are at is still heard to its end. (None: all of them.) */
+export function hushMutter(who?: string) {
+  for (const [id, is] of muttering) {
+    if (who !== undefined && id !== who) continue
+    const now = is.c.currentTime
+    const going = is.syllables.filter((one) => one.at <= now)
+    for (const one of is.syllables) if (one.at > now) one.source.disconnect()
+    Object.assign(is, { syllables: going, until: Math.min(is.until, Math.max(now, going.at(-1)?.until ?? now)) })
+    if (is.until <= now) muttering.delete(id)
+  }
 }
 
 /** What goes on round the player now. A recording is fetched the first time it is heard. */
-export function setAround(a: Around) {
+export const setAround = (a: Around) => turnLoops(a)
+/** What the tyres of the cars near do now. */
+export function setTyres(t: Tyres) {
+  turnLoops(t)
+  // (Once a car rolls, all of them are fetched: a skid is over before its recording could come.)
+  if (areTyresAsked || !Object.values(t).some((k) => k >= HEARD_MIN)) return
+  const c = audio()
+  if (c) (areTyresAsked = true), (Object.keys(t) as (keyof Tyres)[]).forEach((name) => void load(c, LOOPS[name].file))
+}
+let areTyresAsked = false
+function turnLoops(all: Partial<Record<Looping, number>>) {
   const c = audio()
   if (!c || c.state !== 'running') return
   const { loops, out } = chainOf(c)
-  for (const name of Object.keys(LOOPS) as (keyof Around)[]) {
+  for (const [name, now] of Object.entries(all) as [Looping, number][]) {
     const l = LOOPS[name]
-    const k = a[name] < HEARD_MIN ? 0 : a[name]
+    const k = now < HEARD_MIN ? 0 : now
     if (!loops.has(name)) {
       if (!k) continue
       loops.set(name, null)
-      void fetched(c, l.file).then((buffer) => {
-        if (!buffer) return loops.delete(name)
+      void load(c, l.file).then((recording) => {
+        if (!recording) return loops.delete(name)
+        const [{ buffer, s }] = recording.takes
         const source = c.createBufferSource()
-        Object.assign(source, { buffer, loop: true, loopStart: l.at[FROM], loopEnd: l.at[TO] })
-        begin(source, l.rate ?? 1)
+        Object.assign(source, { buffer, loop: true })
+        begin(source, 1)
         const gain = c.createGain()
         gain.gain.value = 0
         source.connect(gain).connect(out)
         // (Not always from its beginning.)
-        source.start(0, l.at[FROM] + Math.random() * (l.at[TO] - l.at[FROM]))
+        source.start(0, Math.random() * s)
         loops.set(name, gain)
       })
     }
-    loops.get(name)?.gain.setTargetAtTime(l.gain * k ** 0.8, c.currentTime, l.turnS)
+    loops.get(name)?.gain.setTargetAtTime(l.gain * (recordingOf(l.file)?.k ?? 1) * k ** 0.8, c.currentTime, l.turnS)
   }
 }
 
-/** An engine running: whose (its car's id), how fast it goes (m/s), whether it is given gas, and how far off (m). */
-export type Engine = { id: number; v: number; isPulling: boolean; far: number }
+/** An engine running: whose (its car's id, and how it looks), how fast it goes (m/s), whether it is given gas, and how far off (m). */
+export type Running = { id: number; look: number; v: number; isPulling: boolean; far: number }
 const ENGINE_GAIN = 0.2
 const ENGINE_FAR = 40
 /** So many are heard at once, the nearest. */
 const ENGINES_MAX = 3
 /** How soon it turns faster or slower, and is louder or quieter; and how soon one is gone that runs no more (s). */
-const ENGINE_TURNS_S = 0.12
+const ENGINE_TURNS_S = 0.09
 const ENGINE_GONE_S = 0.08
 /** One that stands is first heard so late (s): it may have only now been started, and that is a sound of its own. */
-const ENGINE_CATCHES_S = 0.7
-type Part = { source: AudioBufferSourceNode; gain: GainNode }
-const PARTS = ['idle', 'run'] as const
-const engines = new Map<number, { c: AudioContext; from: number; idle: Part; run: Part }>()
+const ENGINE_CATCHES_S = 1.1
+/** `rateK` and `k`: how much faster, and louder, its recording is to be played than the one its engine was made by. */
+type Part = { source: AudioBufferSourceNode; gain: GainNode; rateK: number; k: number }
+const engines = new Map<number, { c: AudioContext; from: number; engine: Turns; parts: Part[] }>()
 
 /** The engines that run now, told every frame: each new one begins, one no more among them ends. */
-export function playEngines(running: readonly Engine[]) {
+export function playEngines(running: readonly Running[]) {
   const c = audio()
   const heard = c?.state === 'running' ? running.filter((e) => e.far < ENGINE_FAR).sort((a, b) => a.far - b.far).slice(0, ENGINES_MAX) : []
   for (const [id, is] of engines) {
     if (is.c === c && heard.some((e) => e.id === id)) continue
     engines.delete(id)
     if (is.c.state === 'closed') continue
-    for (const part of PARTS) is[part].gain.gain.setTargetAtTime(0, is.c.currentTime, ENGINE_GONE_S), is[part].source.stop(is.c.currentTime + ENGINE_GONE_S * 6)
+    for (const { gain, source } of is.parts) gain.gain.setTargetAtTime(0, is.c.currentTime, ENGINE_GONE_S), source.stop(is.c.currentTime + ENGINE_GONE_S * 6)
   }
   if (!c || !heard.length) return
   const now = c.currentTime
-  for (const { id, v, isPulling, far } of heard) {
-    const at = engineAt(v, isPulling)
+  for (const { id, look, v, isPulling, far } of heard) {
     let is = engines.get(id)
     if (!is) {
-      const part = (name: (typeof PARTS)[number]): Part | null => {
-        const { file, at: [loopStart, loopEnd] } = ENGINE_LOOPS[name]
-        const buffer = buffers.get(file)
-        if (!buffer) return void fetched(c, file), null
+      const engine = isElectric(look) ? new Motor() : new Engine(ENGINES[makeOf(look)], isTallCar(look))
+      const all = engine.loops.map(({ file }) => recordingOf(file) ?? void load(c, file))
+      if (!all.every((r) => !!r)) continue
+      const turns = engine.turnsAt(v, isPulling, now)
+      const parts = engine.loops.map(({ hz }, i): Part => {
+        const { takes, k, hz: found = hz } = all[i]
+        const rateK = hz / found
         const source = c.createBufferSource()
-        Object.assign(source, { buffer, loop: true, loopStart, loopEnd })
-        begin(source, at[name].rate)
+        Object.assign(source, { buffer: takes[0].buffer, loop: true })
+        begin(source, turns[i].rate * rateK)
         const gain = c.createGain()
         gain.gain.value = 0
         source.connect(gain).connect(chainOf(c).out)
-        return { source, gain }
-      }
-      const [idle, run] = PARTS.map(part)
-      if (!idle || !run) continue
-      for (const [i, { source }] of [idle, run].entries()) source.start(0, ENGINE_LOOPS[PARTS[i]].at[0])
-      is = { c, from: Math.abs(v) < 1 ? now + ENGINE_CATCHES_S : now, idle, run }
+        source.start(0)
+        return { source, gain, rateK, k }
+      })
+      is = { c, from: Math.abs(v) < 1 ? now + ENGINE_CATCHES_S : now, engine, parts }
       engines.set(id, is)
     }
     if (now < is.from) continue
-    for (const part of PARTS) {
-      const { source, gain } = is[part]
-      playing.set(source, at[part].rate)
-      source.playbackRate.setTargetAtTime(at[part].rate * (isSlow ? SLOW_RATE : 1), now, ENGINE_TURNS_S)
-      gain.gain.setTargetAtTime(ENGINE_GAIN * at[part].k * (1 - far / ENGINE_FAR) ** 1.6, now, ENGINE_TURNS_S)
+    for (const [i, turning] of is.engine.turnsAt(v, isPulling, now).entries()) {
+      const { source, gain, rateK, k: louder } = is.parts[i]
+      const [rate, k] = [turning.rate * rateK, turning.k * louder]
+      playing.set(source, rate)
+      source.playbackRate.setTargetAtTime(rate * (isSlow ? SLOW_RATE : 1), now, ENGINE_TURNS_S)
+      gain.gain.setTargetAtTime(ENGINE_GAIN * k * (1 - far / ENGINE_FAR) ** 1.6, now, ENGINE_TURNS_S)
     }
   }
 }

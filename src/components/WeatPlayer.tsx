@@ -14,7 +14,7 @@ import { HEALTH_MAX } from '@/weat/day'
 import { isLame } from '@/weat/effectKinds'
 import { GearName } from '@/components/WeatGearName'
 import { FISTS, gunAt, LIGHT_KG, swingCost, weaponAt } from '@/weat/gear'
-import { STRAY_RUN, STRAY_WALK } from '@/weat/guns'
+import { mostOf, STRAY_RUN, STRAY_WALK } from '@/weat/guns'
 import type { Mate, Own, Sheet } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { REST_GAIN, RUN_COST, type Stamina, WALK_COST } from '@/weat/stamina'
@@ -226,7 +226,8 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
           <Row name={t('weat.fact.damage')} value={`${damage(gun.damage * strong.value)}${gun.pellets > 1 ? ` × ${gun.pellets}` : ''}`} tone={toneOf(strong.value)} facts={shares(strong.parts)} />
           <Row name={t('weat.fact.fireRate')} value={rateText(gun.everyS)} />
           <Row name={t('weat.fact.range')} value={`${gun.range} m`} />
-          <Row name={t('weat.fact.spread')} value={`${+spread.toFixed(1)}°`} facts={[[t('weat.fact.walking'), `${+(spread * STRAY_WALK).toFixed(1)}°`], [t('weat.fact.sprinting'), `${+(spread * STRAY_RUN).toFixed(1)}°`], ...shares(wide.parts)]} />
+          <Row name={t('weat.fact.rangeMost')} value={`${mostOf(gun)} m`} />
+          <Row name={t('weat.fact.spread')} value={`${+spread.toFixed(2)}°`} facts={[[t('weat.fact.walking'), `${+(spread * STRAY_WALK).toFixed(2)}°`], [t('weat.fact.sprinting'), `${+(spread * STRAY_RUN).toFixed(2)}°`], ...shares(wide.parts)]} />
           <Row name={t('weat.fact.reloadTime')} value={t('weat.unit.seconds', { n: +(gun.reloadS * slow.value).toFixed(1) })} facts={shares(slow.parts)} />
         </Rows>
       ) : (

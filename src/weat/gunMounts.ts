@@ -33,7 +33,6 @@ export const GUN_MOUNTS: Record<GunKind, Partial<Record<Mount, At>> & { sight: A
   pistol: { sight: [0, -0.012, -0.0335], muzzle: [0, 0.21, -0.0165], laser: [0, 0.172, 0.0225], magazine: [0, -0.03, 0.146] },
   glock18: { sight: [0, -0.01, -0.0325], muzzle: [0, 0.227, -0.0165], laser: [0, 0.18, 0.0225], magazine: [0, -0.03, 0.146] },
   p320: { sight: [0, -0.012, -0.04], muzzle: [0, 0.227, -0.0195], laser: [0, 0.18, 0.024], magazine: [0, -0.03, 0.157] },
-  p365: { sight: [0, -0.02, -0.0365], muzzle: [0, 0.147, -0.0175], laser: [0, 0.125, 0.014], magazine: [0, -0.015, 0.136] },
   pdp: { sight: [0, -0.012, -0.0364], muzzle: [0, 0.21, -0.0175], laser: [0, 0.17, 0.026], magazine: [0, -0.03, 0.167] },
   staccato: { sight: [0, -0.01, -0.035], muzzle: [0, 0.227, -0.0175], laser: [0, 0.165, 0.0225], magazine: [0, -0.03, 0.165] },
   m1911: { sight: [0, -0.01, -0.031], muzzle: [0, 0.228, -0.0125], magazine: [0, -0.06, 0.165] },

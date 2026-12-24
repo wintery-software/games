@@ -1,8 +1,8 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Search01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 
+import { Icon } from '@/components/Icon'
 import { GlassButton } from '@/components/kit'
 import { go, SCREENS } from '@/components/nav'
 import { BackButton, Brand } from '@/components/ui'
@@ -82,7 +82,7 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
   const [end, setEnd] = useState<HTMLElement | null>(null)
   const [own, setOwn] = useState(0)
   const value = useMemo(() => ({ slots: { back, start, middle, end }, ownBack: (by: number) => setOwn((n) => n + by) }), [back, start, middle, end])
-  const { name, parent, game = false, isBackInMenu = false } = SCREENS[path]
+  const { name, parent, game = false, isBackInMenu = false, isBare = false } = SCREENS[path]
   const c = game ? COLUMN : { header: '', slot: '', name: '', middle: '' }
   // The home screen and the rooms' menus: their search and their settings, at the end.
   const isMenu = !game && path !== '/settings/' && path !== '/admin/' && (path.split('/').filter(Boolean).length <= 1 || !!SCREENS[path]?.isMenu)
@@ -104,7 +104,7 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
     <Bar.Provider value={value}>
       {children}
       {/* Over the screens as a menu changes (global.css), as it is over them the rest of the time. */}
-      <header
+      {!isBare && <header
         data-game={game || undefined}
         className={`pointer-events-none fixed inset-x-0 top-0 z-30 flex h-(--bar) items-end gap-3 pr-[max(4vw,20px,env(safe-area-inset-right))] pl-[max(4vw,20px,env(safe-area-inset-left))] ${c.header}`}
         style={{ viewTransitionName: 'bar' }}
@@ -127,14 +127,14 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
         {isMenu && (
           <div className={`${SLOT} h-12 shrink-0 gap-3`}>
             <GlassButton size="lg" material="clear" aria-label="搜索" onClick={() => setSearching(true)} className="w-12 !px-0">
-              <HugeiconsIcon icon={Search01Icon} />
+              <Icon icon={Search01Icon} />
             </GlassButton>
             <GlassButton size="lg" material="clear" aria-label="设置" onClick={() => go('/settings/')} className="w-12 !px-0">
-              <HugeiconsIcon icon={Settings01Icon} />
+              <Icon icon={Settings01Icon} />
             </GlassButton>
           </div>
         )}
-      </header>
+      </header>}
       {isSearching && (
         <Suspense fallback={null}>
           <Search onClose={() => setSearching(false)} />

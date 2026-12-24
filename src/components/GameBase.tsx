@@ -1,8 +1,8 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { ArrowLeft01Icon, LanguageSquareIcon, Logout01Icon, MessageQuestionIcon, Refresh01Icon, Settings01Icon, Share03Icon, UserIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 
 import { BarBack, BarEnd, BarMiddle, BarStart } from '@/components/Bar'
+import { Icon } from '@/components/Icon'
 import { signOut, useAccount } from '@/components/account'
 import DevPanel from '@/components/DevPanel'
 import { GlassButton, followGlass, GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger, GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger, GlassToast, GlassToaster, GlassToastTitle } from '@/components/kit'
@@ -302,7 +302,7 @@ function RoomCode({ room }: { room: Room }) {
   const narrow = useNarrow()
   const alone = sideways || (!!room.icon && narrow)
   return (
-    <GlassButton size="lg" material="clear" className={alone ? 'w-12 !px-0' : ''} icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={t('shared.room.share', { code: room.code })} onClick={() => share(room.link)}>
+    <GlassButton size="lg" material="clear" className={alone ? 'w-12 !px-0' : ''} icon={<Icon icon={Share03Icon} />} aria-label={t('shared.room.share', { code: room.code })} onClick={() => share(room.link)}>
       {!alone && (
         <>
           <span className="font-normal text-muted-foreground max-sm:hidden">{t('shared.room.name')}</span>
@@ -319,7 +319,7 @@ function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boole
   return (
     <GlassDropdownMenu over="edge" onOpenChange={onCover}>
       <GlassDropdownMenuTrigger className="h-12 w-12 px-0" aria-label={t('shared.do.back')}>
-        <HugeiconsIcon icon={ArrowLeft01Icon} />
+        <Icon icon={ArrowLeft01Icon} />
       </GlassDropdownMenuTrigger>
       {/* The harmless one first: it opens where the button was, under a second tap. */}
       <GlassDropdownMenuContent side="bottom" align="start">
@@ -387,7 +387,7 @@ function SettingsMenu({
         <>
           {!own && (
             <GlassButton size="lg" aria-label={t('shared.settings.title')} className="w-12 !px-0" onClick={() => cover(true)}>
-              <HugeiconsIcon icon={Settings01Icon} />
+              <Icon icon={Settings01Icon} />
             </GlassButton>
           )}
           <SettingsPanel
@@ -410,7 +410,7 @@ function SettingsMenu({
       ) : (
         <GlassMenu onOpenChange={onCover}>
           <GlassMenuTrigger aria-label={t('shared.settings.title')} className="w-12 px-0">
-            <HugeiconsIcon icon={Settings01Icon} />
+            <Icon icon={Settings01Icon} />
           </GlassMenuTrigger>
           {/* Held sideways, from the bottom of the bar's column (Bar.tsx), out to its right. */}
           <GlassMenuContent side={sideways ? 'right' : 'bottom'} align="end">

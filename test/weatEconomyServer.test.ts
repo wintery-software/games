@@ -3,7 +3,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { TERMS } from '@/weat/economy'
+import { HOURS, TERMS } from '@/weat/economy'
 import { economyTextOf, economyValueFrom, isEconomyValue } from '@/weat/economyFields'
 import { SHOPS } from '@/weat/shops'
 import type { User } from '../worker/auth'
@@ -38,7 +38,7 @@ describe('what is there from the start', () => {
       expect(isEconomyValue(place, item, value), `${place} ${item}`).toBe(true)
       expect(economyValueFrom(place, item as 'water', economyTextOf(item as 'water', value)), `${place} ${item}`).toBe(value)
     }
-    for (const s of SHOPS) for (const t of TERMS) expect(ECONOMY[s.id][t], `${s.id} ${t}`).toBeDefined()
+    for (const s of SHOPS) for (const t of [...TERMS, ...HOURS]) expect(ECONOMY[s.id][t], `${s.id} ${t}`).toBeDefined()
     for (const [place, items] of Object.entries(ECONOMY)) for (const item of Object.keys(items)) if (item.startsWith('sells/')) expect(ECONOMY[''][item.slice(6)], `${place} ${item}`).toBeGreaterThan(0)
     expect(sqlite.prepare('SELECT id FROM weat_shops').all().map((s) => s.id).sort()).toEqual(SHOPS.map((s) => s.id).sort())
   })
@@ -63,8 +63,18 @@ describe('an admin', () => {
     const was = await economyKept(env.DB)
     expect([was.aid['sells/water'], was.aid['sells/pistol'], was.reeds['shop/takesAll']]).toEqual([1, undefined, 0])
     expect((await call(winter, [{ place: 'aid', item: 'sells/pistol', value: 1, was: null }, { place: 'aid', item: 'sells/water', value: 0, was: 1 }, { place: 'reeds', item: 'shop/takesAll', value: 1, was: 0 }])).status).toBe(200)
-    expect(log()[0].detail).toBe('军方临时救护站：Block 19 手枪 上架、瓶装水 下架；Reeds Indoor Shooting Range：收购所有物品 开启')
+    expect(log()[0].detail).toBe('军方临时救护站：上架 Block 19 手枪，下架 瓶装水；Reeds Indoor Shooting Range：收购所有物品 开启')
     for (const c of [{ place: '', item: 'sells/water', value: 1, was: null }, { place: 'aid', item: 'sells/water', value: 2, was: 0 }, { place: 'aid', item: 'sells/water', value: null, was: 0 }, { place: 'aid', item: 'sells/nothing', value: 1, was: null }]) expect((await call(winter, [c])).status, JSON.stringify(c)).toBe(400)
+  })
+  it('sets when a shop is open', async () => {
+    expect((await call(winter, [{ place: 'aid', item: 'hours/1', value: 9002100, was: 2400 }, { place: 'aid', item: 'hours/0', value: 0, was: 2400 }, { place: 'reeds', item: 'shop/isOpen', value: 0, was: 1 }])).status).toBe(200)
+    expect(log()[0].detail).toBe('军方临时救护站：周一 24 小时营业 → 09:00–21:00、周日 24 小时营业 → 休息；Reeds Indoor Shooting Range：暂停营业')
+    for (const c of [{ value: 9002500 }, { value: 9000900 }, { value: null }]) expect((await call(winter, [{ place: 'aid', item: 'hours/2', was: 2400, ...c }])).status).toBe(400)
+    expect((await call(winter, [{ place: '', item: 'hours/2', value: 0, was: null }])).status).toBe(400)
+  })
+  it('tells the days as one if they are alike', async () => {
+    expect((await call(winter, HOURS.map((item) => ({ place: 'aid', item, value: 9002100, was: 2400 })))).status).toBe(200)
+    expect(log()[0].detail).toBe('军方临时救护站：每日 24 小时营业 → 09:00–21:00')
   })
   it('changes what is paid and what is charged too', async () => {
     expect((await call(winter, [{ place: '', item: 'pay/gather', value: 0.6, was: 0.7 }, { place: '', item: 'fee/surgery', value: 50_000, was: 60_000 }])).status).toBe(200)

@@ -96,7 +96,7 @@ describe('clothes', () => {
     p.worn = best
     p.health = 100
     p.sparedUntil = 0
-    w.horde['host'].hurt('a', 20, { what: 'zombie', by: null, kind: 'walker' })
+    w.horde['host'].hurt('a', 20, { what: 'zombie', by: null, kind: 'walker' }, p)
     expect(p.health).toBeCloseTo(100 - 20 * (1 - guardOf(best)))
     w.horde['host'].give('a', 'bleeding', 5)
     expect(p.effects).toEqual({})

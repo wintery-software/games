@@ -5,7 +5,7 @@ import { BLEED_HARM, BLEED_S, CRITICAL_TIMES, STUN_S } from './affixes'
 import { ofCar, sizeOf } from './cars'
 import { biteOf, effectOf, isBiteDue, type EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
-import type { Gun } from './guns'
+import { type Gun, leftAt, leftOnPlayers } from './guns'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
 import type { Cause, News, ZombieInfoNow } from './net'
 import { isOpen, wayOfShot } from './shot'
@@ -59,12 +59,15 @@ type Host = {
   /** The level of one that comes up in a zone, by lot. */
   levelIn: (zone: ZoneId) => number
   prey: () => Prey[]
+  /** The places far off that players look at along a gun, and how long each has lived. */
+  eyes: () => { x: number; z: number; livedS: number }[]
   /** The other players someone's weapon may strike; and one of them struck by it, and thrown so far (m). */
   foes: (by: string) => (Point & { id: string })[]
   strike: (id: string, by: string, damage: number, push: { x: number; z: number }) => void
   /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
   car: (from: Point, x: number, z: number, rise: number, range: number) => { far: number; hit: (damage: number, by: string) => void } | null
-  hurt: (id: string, damage: number, cause: Cause) => void
+  /** Struck from there; whether it got to them (the windows of a car keep it off). */
+  hurt: (id: string, damage: number, cause: Cause, from: { x: number; z: number }) => boolean
   give: (id: string, effect: EffectKind, s: number) => void
   tell: (news: News) => void
   /** One is dead: by whom (null: no one's doing); it brings in so much more (a share). */
@@ -85,6 +88,11 @@ export const ZOMBIES_MAX = 120
 /** Those within so far of someone are round them (m). One more comes so often (s). */
 const ROUND_R = 78
 const COME_EVERY_S = 1.4
+/** Round a place far off that someone looks at there are as many; a new one, so far from where they looked before (m), has them at once, no farther from its middle than that, and any after come up out of the picture, so far from its middle, and so often (s). */
+const EYE_NEW_R = 60
+const EYE_AT_ONCE_R = 45
+const EYE_COME_R = [38, 72] as const
+const EYE_EVERY_S = 0.4
 /** How far they see (m), by day and by night, in front of them; and hear: someone who walks, who runs, and a blow. */
 const SEE_R = [20, 13] as const
 const SEE_COS = -0.2
@@ -197,15 +205,21 @@ class Field {
   }
 }
 
+/** How many are round one who has lived so long. */
+const roundOf = (livedS: number, night: boolean) => (ROUND[0] + (ROUND[1] - ROUND[0]) * Math.min(1, livedS / ROUND_FULL_S)) * (night ? NIGHT_TIMES : 1)
+
 const climbOf = (z: Zombie) => (z.kind === 'crawler' ? CRAWL_CLIMB : CLIMB)
 const round = (v: number) => Math.round(v * 100) / 100
 
 export class Horde {
   all = new Map<number, Zombie>()
-  private spits: { at: number; x: number; y: number; z: number; damage: number; kind: ZombieKind }[] = []
+  private spits: { at: number; x: number; y: number; z: number; damage: number; kind: ZombieKind; from: { x: number; z: number } }[] = []
   private fields = new Map<string, Field>()
   private time = 0
   private comeAt = 0
+  private eyeAt = 0
+  /** The places looked at that have had theirs. */
+  private met: { x: number; z: number }[] = []
   private ids = 1
 
   constructor(private host: Host) {}
@@ -307,11 +321,11 @@ export class Horde {
       for (const { target: body, far } of shot.struck) {
         const z = body.zombie
         const guard = z && Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3 ? (zombieOf(z.kind, z.level).guard ?? 1) : 1
-        const damage = g.damage * (0.85 + this.host.rnd() * 0.3) * (1 - Math.max(0, far / g.range - 0.5)) * guard
+        const damage = g.damage * (0.85 + this.host.rnd() * 0.3) * leftAt(g, far) * (z ? guard : leftOnPlayers(far))
         const was = struck.get(body)
         struck.set(body, { damage: (was?.damage ?? 0) + damage, fx, fz })
       }
-      shot.car?.hit(g.damage * (0.85 + this.host.rnd() * 0.3) * (1 - Math.max(0, shot.car.far / g.range - 0.5)), p.id)
+      shot.car?.hit(g.damage * (0.85 + this.host.rnd() * 0.3) * leftAt(g, shot.car.far), p.id)
       return shot.end
     })
     for (const [body, { damage, fx, fz }] of struck) {
@@ -407,16 +421,16 @@ export class Horde {
     const hard = (p: Point) => Math.max(0, 1 - Math.hypot(p.x - z.x, p.y - z.y, p.z - z.z) / (burst.r + 0.6)) ** 0.7
     for (const p of this.host.prey()) {
       if (!hard(p)) continue
-      this.host.hurt(p.id, burst.damage * hard(p), { what: 'zombie', kind: z.kind, by: null })
-      this.host.give(p.id, 'poison', 12)
+      if (this.host.hurt(p.id, burst.damage * hard(p), { what: 'zombie', kind: z.kind, by: null }, z)) this.host.give(p.id, 'poison', 12)
     }
     for (const o of [...this.all.values()]) if (o !== z && hard(o)) this.strike(o, burst.damage * 1.5 * hard(o), by)
   }
 
-  tick(dt: number, night: boolean) {
+  /** `isPlaced`: none come, or go, by themselves. */
+  tick(dt: number, night: boolean, isPlaced = false) {
     this.time += dt
     const prey = this.host.prey()
-    this.come(prey.filter((p) => !p.isFolk), night)
+    if (!isPlaced) this.come(prey.filter((p) => !p.isFolk), night), this.comeFar(prey, night)
     for (const id of this.fields.keys()) if (!prey.some((p) => p.id === id)) this.fields.delete(id)
     for (const z of [...this.all.values()]) if (z.bleeds) this.bleed(z, dt)
     // (Told as a wound's: it breaks off no blow of theirs.)
@@ -426,7 +440,7 @@ export class Horde {
     for (const s of [...this.spits]) {
       if (this.time < s.at) continue
       this.spits.splice(this.spits.indexOf(s), 1)
-      for (const p of prey) if (Math.hypot(p.x - s.x, p.z - s.z) < SPIT_R && Math.abs(p.y + 0.8 - s.y) < 1.6) this.bite(s.kind, p, s.damage)
+      for (const p of prey) if (Math.hypot(p.x - s.x, p.z - s.z) < SPIT_R && Math.abs(p.y + 0.8 - s.y) < 1.6) this.bite(s.kind, p, s.damage, s.from)
     }
   }
 
@@ -435,11 +449,12 @@ export class Horde {
   private come(prey: Prey[], night: boolean) {
     const { rnd, roads } = this.host
     const farOf = (p: { x: number; z: number }) => Math.min(...prey.map((q) => Math.hypot(q.x - p.x, q.z - p.z)))
-    for (const z of [...this.all.values()]) if (farOf(z) > GO_R) this.drop(z)
+    const eyes = this.host.eyes()
+    for (const z of [...this.all.values()]) if (farOf(z) > GO_R && eyes.every((e) => Math.hypot(e.x - z.x, e.z - z.z) > GO_R)) this.drop(z)
     if (this.time < this.comeAt || this.all.size >= ZOMBIES_MAX) return
     this.comeAt = this.time + COME_EVERY_S
     for (const p of prey) {
-      const most = (ROUND[0] + (ROUND[1] - ROUND[0]) * Math.min(1, p.livedS / ROUND_FULL_S)) * (night ? NIGHT_TIMES : 1)
+      const most = roundOf(p.livedS, night)
       let n = 0
       for (const z of this.all.values()) if (Math.hypot(z.x - p.x, z.z - p.z) < ROUND_R) n++
       if (n >= most) continue
@@ -449,16 +464,42 @@ export class Horde {
       this.comeAt += rnd() * COME_EVERY_S
       // Alone, or a few together.
       const many = Math.min(Math.ceil(most - n), rnd() < 0.3 ? 3 : rnd() < 0.5 ? 2 : 1)
-      for (let i = 0; i < many && this.all.size < ZOMBIES_MAX; i++) {
-        const [zx, zz] = [x + 0.5 + (rnd() - 0.5) * 3, z + 0.5 + (rnd() - 0.5) * 3]
-        const y = this.host.grid().floorUnder(zx, zz, HEIGHT)
-        if (!this.isRoom(zx, y, zz, 1.7)) continue
-        // (Whoever is where the levels stand still meets none of the next zone's.)
-        const here = zoneAt(p.x, p.z)
-        const zone = here && isSteady(here) ? here : zoneAt(zx, zz)
-        this.add(nextKind(p.livedS, night, rnd, zone ? zoneOf(zone).kinds : undefined), zx, y, zz, { level: zone ? this.host.levelIn(zone) : 1, zone })
+      // (Whoever is where the levels stand still meets none of the next zone's.)
+      const here = zoneAt(p.x, p.z)
+      for (let i = 0; i < many && this.all.size < ZOMBIES_MAX; i++) this.comeUp(x, z, p.livedS, night, here && isSteady(here) ? here : null)
+    }
+  }
+  /** Those round a place far off that is looked at along a gun: they are no nearer to anyone than any others come up. */
+  private comeFar(prey: Prey[], night: boolean) {
+    const eyes = this.host.eyes()
+    this.met = this.met.filter((m) => eyes.some((e) => Math.hypot(e.x - m.x, e.z - m.z) <= EYE_NEW_R))
+    const isDue = this.time >= this.eyeAt
+    if (isDue) this.eyeAt = this.time + EYE_EVERY_S
+    for (const e of eyes) {
+      const isMet = this.met.some((m) => Math.hypot(e.x - m.x, e.z - m.z) <= EYE_NEW_R)
+      if (isMet ? !isDue : !this.host.grid().isKnown(e.x, e.z)) continue
+      if (!isMet) this.met.push({ x: e.x, z: e.z })
+      let left = Math.ceil(roundOf(e.livedS, night))
+      for (const z of this.all.values()) if (Math.hypot(z.x - e.x, z.z - e.z) < ROUND_R) left--
+      if (left <= 0) continue
+      const near = this.host.roads.filter(([x, z]) => {
+        const far = Math.hypot(x - e.x, z - e.z)
+        return (isMet ? far > EYE_COME_R[0] && far < EYE_COME_R[1] : far < EYE_AT_ONCE_R) && this.host.grid().isKnown(x, z) && prey.every((p) => Math.hypot(p.x - x, p.z - z) > COME_R[0])
+      })
+      for (let i = 0; i < (isMet ? 1 : left) && near.length && this.all.size < ZOMBIES_MAX; i++) {
+        const [x, z] = near[Math.floor(this.host.rnd() * near.length)]
+        this.comeUp(x, z, e.livedS, night)
       }
     }
+  }
+  /** One more on the road there, or beside it, where there is room; `steady`: of that zone, whatever zone it comes up in. */
+  private comeUp(x: number, z: number, livedS: number, night: boolean, steady: ZoneId | null = null) {
+    const { rnd } = this.host
+    const [zx, zz] = [x + 0.5 + (rnd() - 0.5) * 3, z + 0.5 + (rnd() - 0.5) * 3]
+    const y = this.host.grid().floorUnder(zx, zz, HEIGHT)
+    if (!this.isRoom(zx, y, zz, 1.7)) return
+    const zone = steady ?? zoneAt(zx, zz)
+    this.add(nextKind(livedS, night, rnd, zone ? zoneOf(zone).kinds : undefined), zx, y, zz, { level: zone ? this.host.levelIn(zone) : 1, zone })
   }
   private isRoom(x: number, y: number, z: number, h: number, isOnFoot = false) {
     return !this.host.grid().isBlocked(x - R, y, z - R, x + R, y + h, z + R, isOnFoot)
@@ -631,14 +672,14 @@ export class Horde {
     }
     if (!p) return
     const far = what === 'strike' ? farTo(z, p) : Math.hypot(p.x - z.x, p.z - z.z)
-    if (what === 'strike') return far < info.reach + LATE_REACH && Math.abs(p.y - z.y) < 1.6 ? this.bite(z.kind, p, info.damage) : undefined
+    if (what === 'strike') return far < info.reach + LATE_REACH && Math.abs(p.y - z.y) < 1.6 ? this.bite(z.kind, p, info.damage, z) : undefined
     // It spits at where they are now: who moves on is missed.
     const s = Math.max(0.35, far / SPIT_V)
-    this.spits.push({ at: this.time + s, x: p.x, y: p.y + 0.8, z: p.z, damage: info.damage, kind: z.kind })
+    this.spits.push({ at: this.time + s, x: p.x, y: p.y + 0.8, z: p.z, damage: info.damage, kind: z.kind, from: { x: z.x, z: z.z } })
     this.host.tell({ t: 'spit', from: [round(z.x), round(z.y + 1.5), round(z.z)], to: [round(p.x), round(p.y + 0.3), round(p.z)], s: round(s) })
   }
-  private bite(kind: ZombieKind, p: Prey, damage: number) {
-    this.host.hurt(p.id, damage * (0.85 + this.host.rnd() * 0.3), { what: 'zombie', kind, by: null })
+  private bite(kind: ZombieKind, p: Prey, damage: number, from: { x: number; z: number }) {
+    if (!this.host.hurt(p.id, damage * (0.85 + this.host.rnd() * 0.3), { what: 'zombie', kind, by: null }, from)) return
     for (const g of zombieOf(kind).gives ?? []) if (this.host.rnd() < g.chance) this.host.give(p.id, g.effect, g.s)
   }
 }

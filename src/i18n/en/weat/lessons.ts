@@ -21,17 +21,17 @@ export default {
     },
     items: {
       title: 'Items',
-      keys: 'Press [1] to [9] to take an item in hand\nPress again to put it away\n[Left Click] to use it',
-      touch: 'Tap the hotbar to take an item in hand\nTap again to put it away\nTap the attack button to use it',
-      sideways: 'Tap the item in hand to open the hotbar and choose\nChoose it again to put it away\nTap the attack button to use it',
+      keys: 'Press [1] to [9] to take an item in hand\nPress again to put it away\n[Left Click] to use it\n[Right Click] to cancel while using it',
+      touch: 'Tap the hotbar to take an item in hand\nTap again to put it away\nTap the attack button to use it\nTap Cancel to stop using it',
+      sideways: 'Tap the item in hand to open the hotbar and choose\nChoose it again to put it away\nTap the attack button to use it\nTap Cancel to stop using it',
       keysHeld: 'Press [1] to [9] to take an item in hand\nPress again to put it away\nHold [Left Click] to use it',
       touchHeld: 'Tap the hotbar to take an item in hand\nTap again to put it away\nHold the attack button to use it',
       sidewaysHeld: 'Tap the item in hand to open the hotbar and choose\nChoose it again to put it away\nHold the attack button to use it',
     },
     reload: {
       title: 'Guns',
-      keys: 'Point at a target\n[Left Click] to shoot\nPress [R] to reload',
-      touch: 'Tap the fire button to shoot the nearest target\nTap a target to shoot at it\nTap the reload button to reload',
+      keys: 'Point at a target\n[Left Click] to shoot\nPress [R] to reload\nHold [Z] to aim far, and move the pointer to look around',
+      touch: 'Tap the fire button to shoot the nearest target\nTap a target to shoot at it\nTap the reload button to reload\nTap the aim button to aim far, push the stick to look around, and tap again to return',
     },
     pack: {
       title: 'Backpack',
@@ -50,7 +50,7 @@ export default {
     },
     camera: {
       title: 'Camera',
-      keys: '[Scroll] to zoom\nHold [Q] or [E] to turn the camera\nHold [Right Click] and drag to turn the camera\nHold [Middle Click] and drag to move the camera',
+      keys: '[Scroll] to zoom\nHold [Q] or [E] to turn the camera\nHold [Right Click] and drag to turn the camera\nHold [Middle Click] and drag to move the camera\nPress [V] to switch between free and face forward, kept apart for walking and driving',
       touch: 'Pinch or spread two fingers to zoom\nTwist two fingers to turn the camera\nDrag two fingers to move the camera',
     },
     map: {

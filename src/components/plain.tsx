@@ -8,6 +8,7 @@ import { toast as sonnerToast } from 'sonner'
 import { cn } from 'cn'
 
 import { AlertRoot, useFloatingWindow, useWindows, WindowContent, WindowRoot } from '@/components/FloatingWindow'
+import { useLook } from '@/components/look'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -159,6 +160,7 @@ export function GlassTextarea({ className = '', onValueChange, onChange, ...rest
 
 export function GlassSelect({ label, options, value, defaultValue, onValueChange, placeholder, disabled, name, tempo, className = '' }: Any) {
   const items = options.map((o: Any) => ({ value: o.value, label: o.label }))
+  const isPixel = useLook() === 'pixel'
   return (
     <div className={cn('flex flex-col', className)}>
       <span>{label}</span>
@@ -166,7 +168,7 @@ export function GlassSelect({ label, options, value, defaultValue, onValueChange
         <SelectTrigger className="h-12 w-full">
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className={isPixel ? 'pixel-panel' : undefined}>
           {options.map((o: Any) => (
             <SelectItem key={o.value} value={o.value} disabled={o.disabled}>
               {o.label}
@@ -194,8 +196,8 @@ export function RangeSlider({ value, onChange, min = 0, max = 100, step = 1, lab
   )
 }
 
-export function Switch({ checked, onChange, label, disabled, name }: Any) {
-  return <ShadcnSwitch aria-label={label || undefined} checked={checked} onCheckedChange={(v: boolean) => onChange?.(v)} disabled={disabled} name={name} />
+export function Switch({ checked, onChange, label, disabled, name, className }: Any) {
+  return <ShadcnSwitch className={className} aria-label={label || undefined} checked={checked} onCheckedChange={(v: boolean) => onChange?.(v)} disabled={disabled} name={name} />
 }
 
 // ---- Search: shadcn's Command, the field over its list, the layers as toggles under the field (one at a time, or
@@ -381,6 +383,7 @@ export function Tip({ content, children, side = 'top', isTapped = true }: { cont
   const isTouch = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const isShown = isOpen && !!content
+  const isPixel = useLook() === 'pixel'
   useEffect(() => {
     if (!isShown) return
     const onDown = (e: PointerEvent) => {
@@ -401,7 +404,7 @@ export function Tip({ content, children, side = 'top', isTapped = true }: { cont
         onClick={() => isTapped && isTouch.current && setIsOpen(!wasOpen.current)}
       />
       {content && (
-        <TooltipContent side={side} sideOffset={8} className={TIP}>
+        <TooltipContent side={side} sideOffset={8} className={cn(TIP, isPixel && 'pixel-label [&>[data-side]]:hidden')}>
           {content}
         </TooltipContent>
       )}

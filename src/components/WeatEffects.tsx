@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { Add01Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { Icon } from '@/components/Icon'
 import { GlassButton, Tip } from '@/components/kit'
 import { clockText, Details, type FactRow, rateText } from '@/components/WeatDetails'
 import { listOf, t } from '@/i18n'
@@ -11,7 +11,6 @@ import { powerBounds } from '@/weat/affixes'
 import { effectOf, EFFECT_KINDS, shareLeft, type EffectKind, type Effects, type Powers, type Spans } from '@/weat/effectKinds'
 import { GEAR_KINDS, gearOf } from '@/weat/gear'
 import { effectName, gearName, placeName, powerFact } from '@/weat/say'
-import { MARK } from '@/weat/style'
 
 // What the player is under, on the screen: a picture for each (weat/effectIcons.ts), what is left of its time a shade
 // over it that a hand sweeps away clockwise, as over a skill that is not ready; all else is in its tip.
@@ -66,7 +65,7 @@ export function EffectMarks({ of: { effects, spans }, className }: { of: { effec
   return (
     <span className={cn('flex flex-wrap gap-1', className)}>
       {under.map(({ kind, left }) => (
-        <EffectPicture key={kind} kind={kind} left={left} span={spans[kind]} className={cn(MARK, 'size-4 ring-1', COMES)} />
+        <EffectPicture key={kind} kind={kind} left={left} span={spans[kind]} className={cn('size-4.5 ring-1', COMES)} />
       ))}
     </span>
   )
@@ -76,8 +75,8 @@ function EffectPicture({ kind, left, span, className, children }: { kind: Effect
   const share = shareLeft(left, span)
   return (
     <span className={cn('relative block', effectOf(kind).isGood ? 'ring-good' : 'ring-destructive', className)}>
-      <img src={effectIcon(kind)} alt={effectName(kind)} draggable={false} className="pointer-events-none size-full rounded-[inherit]" />
-      {share !== null && <span className="absolute inset-0 rounded-[inherit]" style={{ background: sweep(share) }} />}
+      <img src={effectIcon(kind)} alt={effectName(kind)} draggable={false} className="pointer-events-none size-full" />
+      {share !== null && <span className="absolute inset-0" style={{ background: sweep(share) }} />}
       {children}
     </span>
   )
@@ -89,11 +88,11 @@ function EffectIcon({ kind, left, span, power, side }: { kind: EffectKind; left:
     <Tip side={side} content={<Details name={name} facts={factsOf(kind, left, power)} />}>
       {/* (The button is larger than its picture, for a finger.) */}
       <GlassButton size="lg" aria-label={name} className="w-11 bg-transparent !px-0 hover:bg-transparent aria-expanded:bg-transparent">
-        <EffectPicture kind={kind} left={left} span={span} className="size-9 rounded-lg ring-[1.5px]">
+        <EffectPicture kind={kind} left={left} span={span} className="size-9 ring-2">
           {/* It does not go by itself: it must be treated. */}
           {left === null && !effectOf(kind).isThere && (
-            <span className={cn(MARK, 'absolute -right-1 -bottom-1 grid size-4 place-items-center bg-untreated text-foreground')}>
-              <HugeiconsIcon icon={Add01Icon} strokeWidth={4} className="size-3" />
+            <span className={cn('absolute -right-1 -bottom-1 grid size-4 place-items-center bg-untreated text-foreground')}>
+              <Icon icon={Add01Icon} />
             </span>
           )}
         </EffectPicture>
