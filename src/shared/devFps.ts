@@ -44,10 +44,11 @@ export function devFps(on = fpsShown()) {
   if (box) return
   const el = (box = document.createElement('div'))
   // (On a phone held upright a line of it is as wide as the screen, over the buttons at its corners: a column there, at the left, clear of the bar.
-  // Under an open dialog there are none to press, and the column would lie on the dialog: a line again, over it; but for one that is all of the screen.
+  // Under an open dialog there are none to press, and the column would lie on the dialog: a line again; but for one that is all of the screen.
+  // Over the screens, under every dialog, window, menu and tip (z-50 and up): those are read and pressed.
   // A game with things of its own in either place sets it elsewhere, by the two variables on the page's root.)
   el.className =
-    'pointer-events-none fixed top-[var(--dev-fps-line-top,calc(env(safe-area-inset-top)+4px))] left-1/2 z-[99999] flex -translate-x-1/2 gap-x-2.5 rounded-[8px] bg-popover px-2 py-1 text-[13px] leading-4 font-medium whitespace-pre text-popover-foreground tabular-nums ring-1 ring-foreground/10 landscape-phone:in-[body:has([data-slot=tooltip-content])]:invisible max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:top-[var(--dev-fps-column-top,calc(var(--bar)+60px))] max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:left-[max(4vw,20px,env(safe-area-inset-left))] max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:translate-x-0 max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:flex-col'
+    'pointer-events-none fixed top-[var(--dev-fps-line-top,calc(env(safe-area-inset-top)+4px))] left-1/2 z-40 flex -translate-x-1/2 gap-x-2.5 rounded-[8px] bg-popover px-2 py-1 text-[13px] leading-4 font-medium whitespace-pre text-popover-foreground tabular-nums ring-1 ring-foreground/10 max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:top-[var(--dev-fps-column-top,calc(var(--bar)+60px))] max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:left-[max(4vw,20px,env(safe-area-inset-left))] max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:translate-x-0 max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:flex-col'
   document.body.appendChild(el)
   // Each frame's time and the gap before it, over the last LOOKBACK_WINDOW_MS (a ring, never more than MAX_FRAMES of
   // them), and each second's frame rate over that time.
