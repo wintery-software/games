@@ -145,7 +145,7 @@ const LAMP_COLOR = '#ffab4f'
 /** A fire's light for a lamp's, by night and by day; and how often the nearest are chosen (s). */
 const FIRE_NIGHT = 1.5
 const FIRE_DAY = 0.5
-const FIRE_COLOR = '#ff8a3c'
+const FIRE_COLOR = '#ff9c48'
 /** How much nearer than it is a fire is taken to be, among the lamps that are lit. */
 const FIRE_BEFORE = 0.45
 const CHOOSE_EVERY_S = 0.4

@@ -36,6 +36,9 @@ const OPACITY_HERE = 0.15
 /** How high the films are simulated as (m), and what they come out of is wide: at a size of 1. */
 const WINDOW_W = 1.45
 const FOOT_R = { ground: 0.75, blaze: 1.45, window: 0.45 } as const
+/** Where the flames of what burns in a car are seen to begin, over it: at its windows; and how far before it they are drawn. */
+const CAR_UP = 0.2
+const CAR_PULL = 1.7
 /** How much more its light comes and goes than how bright the film is. */
 const FLICKER = 2.6
 /** How steeply one looks down: a film is as high as it is seen, what stands is so much higher. */
@@ -77,9 +80,9 @@ void main() {
   s = (s - vOwn.w) / (1. - vOwn.w);
   if (s < .05) discard;
   vec3 c = mix(vec3(.38, .03, .003), vec3(1., .16, .012), smoothstep(.08, .38, s));
-  c = mix(c, vec3(1.6, .47, .042), smoothstep(.36, .66, s));
-  c = mix(c, vec3(2.1, .98, .16), smoothstep(.64, .88, s));
-  c = mix(c, vec3(2.4, 1.6, .55), smoothstep(.88, 1., s));
+  c = mix(c, vec3(1.7, .47, .035), smoothstep(.38, .7, s));
+  c = mix(c, vec3(2.1, .9, .11), smoothstep(.7, .92, s));
+  c = mix(c, vec3(2.4, 1.5, .42), smoothstep(.92, 1., s));
   float a = smoothstep(.04, .5, s) * vOwn.z;
   gl_FragColor = vec4(c * a, a * .9);
 }`
@@ -224,27 +227,25 @@ export class Fires {
       const many = !isFlaming ? 0 : isSimple ? 1 : kind === 'blaze' ? HEAP_FLAMES : kind === 'ground' && scale > 0.7 ? FLAMES_EACH : 1
       for (let i = 0; i < many; i++) {
         const mine = fract(i * 0.618 + phase)
-        const k = scale * (i ? 0.42 + mine * 0.22 : 1)
+        const k = scale * (i === 0 ? 1 : i === 1 ? 0.52 + mine * 0.26 : 0.3 + mine * 0.18)
         // (Beside the great one the small ones, where they are seen: to its left and its right, and a little before it.)
         const [aside, before] = i ? [(i % 2 ? 1 : -1) * FOOT_R[kind] * scale * (0.55 + mine * 0.35), FOOT_R[kind] * scale * (0.2 + mine * 0.4)] : [0, 0]
-        const w = wide * (f.wall ? f.wall.w / WINDOW_W : k)
+        const w = wide * (f.wall ? (f.wall.w * 0.94) / WINDOW_W : k)
         const h = ((wide * TILE_H) / TILE_W) * k * STANDS
-        // Across the picture; on a wall, along the wall, but turned a little to who looks: it is not flat.
+        // Across the picture; on a wall, along it, its foot on the sill.
         let [ax, az] = [right.x, right.z]
         let [x, z] = [f.x + right.x * aside + toCamera.x * before, f.z + right.z * aside + toCamera.z * before]
-        let pull = f.isInCar ? 0.35 * k : (FOOT_R[kind] * k) / Math.cos(Math.PI / 6) + 0.05
+        // (Out of a car, over all of it: its roof would cut the flames straight across.)
+        let pull = f.isInCar ? CAR_PULL : (FOOT_R[kind] * k) / Math.cos(Math.PI / 6) + 0.05
         if (f.wall) {
           const { nx, nz } = f.wall
           const along = nz * right.x - nx * right.z
-          ;[ax, az] = [nz * Math.sign(along || 1) + right.x * 0.45, -nx * Math.sign(along || 1) + right.z * 0.45]
-          const long = Math.hypot(ax, az)
-          ;[ax, az] = [ax / long, az / long]
+          ;[ax, az] = [nz * Math.sign(along || 1), -nx * Math.sign(along || 1)]
           ;[x, z] = [f.x + nx * 0.12, f.z + nz * 0.12]
-          // (As far out as its end would go into the wall.)
-          pull = 0.12 + Math.abs(ax * nx + az * nz) * w * 0.4
+          pull = 0.15
         }
         const flip = mine > 0.5 ? -1 : 1
-        foot.setXYZW(n, x, f.y, z, pull)
+        foot.setXYZW(n, x, f.y + (f.isInCar ? CAR_UP : 0), z, pull)
         way.setXYZW(n, ax * w * flip, az * w * flip, h, under)
         own.setXYZW(n, KINDS.indexOf(kind), frameAt(this.time, i ? mine : phase), it.left, f.wall ? 0 : (1 - f.flame) * 0.12)
         const over = f.wall ? 0.35 : 1
