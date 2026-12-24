@@ -9,19 +9,23 @@ import { go } from '@/components/nav'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { type Locale, LOCALES } from '@/i18n/locales'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
-import { TIP_MAX, TIPS, TIPS_MAX } from '@/weat/tips'
+import { type EditedTips, TIP_MAX, TIPS, TIPS_MAX } from '@/weat/tips'
 
 // Weat's own admin page (/weat/admin/), on a test server only, for its admins (worker/admin.ts): what the game tells and
 // holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. So far the
 // survival guide's lines (worker/weatTips.ts); more to edit is another section under it.
 
-/** The list as the server has it; `tips` null while it was never edited. */
-type Kept = { tips: string[] | null; version: number; canEdit: boolean }
+/** The lists as the server has them; `tips` null while none was ever edited. */
+type Kept = { tips: EditedTips | null; version: number; canEdit: boolean }
 
-const SCHEMA = z.object({
+const LOCALE_IDS = Object.keys(LOCALES) as Locale[]
+
+const schemaOf = (most: number) => z.object({
   tips: z
-    .array(z.string().trim().min(1, '请输入文案').max(TIP_MAX, `最多 ${TIP_MAX} 个字`))
+    .array(z.string().trim().min(1, '请输入文案').max(most, `最多 ${most} 个字符`))
     .min(1, '至少保留一条')
     .max(TIPS_MAX, `最多 ${TIPS_MAX} 条`)
     .superRefine((tips, ctx) => {
@@ -34,23 +38,23 @@ const SCHEMA = z.object({
     }),
 })
 
-/** The survival guide's lines, all in one form: edited in place, added at the top, taken out, and kept together. `onStale`: loads them again. */
-function Tips({ kept, onStale }: { kept: Kept; onStale: () => void }) {
+/** The survival guide's lines in one language, all in one form: edited in place, added at the top, taken out, and kept together. `onKept`: the lists as they are then; `onStale`: loads them again. */
+function Tips({ locale, kept, onKept, onStale }: { locale: Locale; kept: Kept; onKept: (kept: Kept) => void; onStale: () => void }) {
   const list = useRef<HTMLDivElement>(null)
-  const version = useRef(kept.version)
   const [trouble, setTrouble] = useState<'stale' | 'failed' | null>(null)
   const form = useForm({
-    defaultValues: { tips: [...(kept.tips ?? TIPS)] },
+    defaultValues: { tips: [...(kept.tips?.[locale] ?? TIPS[locale])] },
     validationLogic: revalidateLogic(),
-    validators: { onDynamic: SCHEMA },
+    validators: { onDynamic: schemaOf(TIP_MAX[locale]) },
     onSubmitInvalid: () => requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()),
     onSubmit: async ({ value, formApi }) => {
       setTrouble(null)
       const tips = value.tips.map((tip) => tip.trim())
-      const res = await fetch('/api/weat/tips', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tips, version: version.current }) }).catch(() => null)
+      const all = { ...kept.tips, [locale]: tips }
+      const res = await fetch('/api/weat/tips', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tips: all, version: kept.version }) }).catch(() => null)
       if (!res?.ok) return setTrouble(res?.status === 409 ? 'stale' : 'failed')
-      version.current = ((await res.json()) as { version: number }).version
       formApi.reset({ tips })
+      onKept({ ...kept, tips: all, version: ((await res.json()) as { version: number }).version })
     },
   })
   // Closing the page asks first while something is not kept yet.
@@ -93,7 +97,7 @@ function Tips({ kept, onStale }: { kept: Kept; onStale: () => void }) {
                 <form.Subscribe selector={(s) => [s.isSubmitting, s.isDefaultValue] as const}>
                   {([isBusy, isKept]) => (
                     <Button type="submit" disabled={isBusy || isKept}>
-                      {isKept && version.current > 0 ? '已保存' : '保存'}
+                      {isKept && kept.tips?.[locale] ? '已保存' : '保存'}
                     </Button>
                   )}
                 </form.Subscribe>
@@ -122,7 +126,7 @@ function Tips({ kept, onStale }: { kept: Kept; onStale: () => void }) {
                             aria-label={`第 ${i + 1} 条`}
                             aria-invalid={isInvalid}
                             autoComplete="off"
-                            maxLength={TIP_MAX}
+                            maxLength={TIP_MAX[locale]}
                             value={tip.state.value ?? ''}
                             onBlur={tip.handleBlur}
                             onChange={(e) => tip.handleChange(e.target.value)}
@@ -183,7 +187,25 @@ export default function WeatAdmin() {
             </Button>
           </div>
         )}
-        {user && kept && kept !== 'failed' && (kept.canEdit ? <Tips key={loads} kept={kept} onStale={() => void load()} /> : <p className="text-muted-foreground">此账号不是管理员</p>)}
+        {user && kept && kept !== 'failed' && (kept.canEdit ? (
+          <Tabs key={loads} defaultValue={LOCALE_IDS[0]}>
+            <TabsList aria-label="语言">
+              {LOCALE_IDS.map((locale) => (
+                <TabsTrigger key={locale} value={locale}>
+                  {LOCALES[locale]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            {/* (Each stays as it is while the other is seen.) */}
+            {LOCALE_IDS.map((locale) => (
+              <TabsContent key={locale} value={locale} keepMounted>
+                <Tips locale={locale} kept={kept} onKept={setKept} onStale={() => void load()} />
+              </TabsContent>
+            ))}
+          </Tabs>
+        ) : (
+          <p className="text-muted-foreground">此账号不是管理员</p>
+        ))}
       </div>
     </div>
   )

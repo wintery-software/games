@@ -14,6 +14,7 @@ export default {
     noClothes: 'No clothes in your backpack',
     rested: 'You are already rested',
     broken: '{thing} broke',
+    burst: '{thing} blew up in your hands',
     ammo: 'Not enough {ammo}',
     noNeed: 'No need for {thing}',
     noHome: 'You have no home yet',

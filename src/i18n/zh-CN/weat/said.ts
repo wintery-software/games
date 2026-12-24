@@ -16,6 +16,7 @@ export default {
     noClothes: '背包内无衣物',
     rested: '体力充沛，无需休息',
     broken: '{thing}已损坏',
+    burst: '{thing}炸膛',
     ammo: '{ammo}不足',
     noNeed: '无需使用{thing}',
     noHome: '尚未认领住所',

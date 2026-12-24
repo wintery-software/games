@@ -57,7 +57,7 @@ export function onLocale(l: () => void) {
 }
 
 /** The language now, and draws again when it changes. */
-export const useLocale = () => useSyncExternalStore(onLocale, localeNow, () => SOURCE_LOCALE)
+export const useLocale = (): Locale => useSyncExternalStore(onLocale, localeNow, () => SOURCE_LOCALE)
 
 function choose() {
   const chosen = settingsNow().locale

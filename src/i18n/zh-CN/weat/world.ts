@@ -22,6 +22,8 @@ export default {
     jump: '跳',
     map: '地图',
     loading: '加载',
+    /** Before a line of the survival guide (tips.ts); a space after it where the language has one. */
+    didYouKnow: '你知道吗：',
     held: '按 [空格] 挣脱',
     heldTouch: '点按跳跃按钮挣脱',
   },

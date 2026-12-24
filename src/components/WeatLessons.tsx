@@ -17,11 +17,13 @@ import { t } from '@/i18n'
 import { CHANNELS } from '@/weat/chat'
 import { type GearKind, gunAt, HAND_SLOTS, type Stack } from '@/weat/gear'
 import type { Land } from '@/weat/land'
+import { BULLET_ICON } from '@/weat/bulletIcon'
 import { type Control, LESSON_REST, LessonPlay, type LessonShown, thing } from '@/weat/lessonPlay'
 import { capName, type Lesson, LESSONS, lessonText } from '@/weat/lessons'
 import { mapTurnOf, NORTH_UP, northOnMap } from '@/weat/map'
 import { NOTHING, type Play } from '@/weat/play'
-import { BAR, BODY, CONTROL, GROUND, KEY, LABEL, NAME } from '@/weat/style'
+import { ringIn } from '@/weat/ring'
+import { BODY, CONTROL, GROUND, KEY, LABEL, NAME } from '@/weat/style'
 
 // How Weat is played: a small stage where the thing chosen is done over and over (weat/lessons.ts), as anycube's lessons
 // are, with the keys, the mouse or the finger that does it shown over it. Its controls are pictures of the game's.
@@ -123,6 +125,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
       <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
       <div inert className="absolute inset-0">
         {has('map') && <SmallMap play={play} turnOf={() => scene.current?.stage.turning.at ?? 0} isOpen={shown.panel === 'map'} />}
+        {shown.fill && <FillRing {...shown.fill} />}
         {shown.thing && !shown.panel && <Thing {...shown.thing} isKeyed={!isTouch} />}
         {shown.panel === 'pack' && (
           <Panel>
@@ -167,11 +170,6 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
           )}
           {has('bar') && (
             <div className="relative w-full">
-              {shown.fillS !== null && (
-                <div className={cn(BAR, 'absolute bottom-full left-1/2 mb-24 h-1.5 w-24 -translate-x-1/2 bg-popover')}>
-                  <Fill s={shown.fillS} />
-                </div>
-              )}
               <PackBar own={own} using={shown.using} isNumbered={!isTouch} pictureOf={pictureOf} onTake={() => {}} className="w-full" />
             </div>
           )}
@@ -253,11 +251,16 @@ function ChatNow({ channel, text, said }: NonNullable<LessonShown['chat']>) {
   )
 }
 
-/** A bar that fills in `s`. */
-function Fill({ s }: { s: number }) {
-  const bar = useRef<HTMLDivElement>(null)
-  useEffect(() => void bar.current?.animate([{ width: '0%' }, { width: '100%' }], { duration: s * 1000, fill: 'forwards' }), [s])
-  return <div ref={bar} className="h-full w-0 bg-sky-300" />
+/** The ring of a gun being filled, beside whoever fills it. */
+function FillRing({ s, x, y }: NonNullable<LessonShown['fill']>) {
+  const at = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const e = document.createElement('div')
+    at.current!.append(e)
+    ringIn(e, BULLET_ICON, s)
+    return () => e.remove()
+  }, [s])
+  return <div ref={at} className="absolute -translate-1/2" style={{ left: x, top: y }} />
 }
 
 /** The small map in its corner, turned as the lesson's camera is; `isOpen`, all of the picture. */

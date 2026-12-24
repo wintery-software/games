@@ -48,6 +48,7 @@ export default {
     inflicts: 'Inflicts',
     criticalChance: 'Critical chance',
     bleedChance: 'Bleed chance',
+    burstChance: 'Blowup chance',
     stunChance: 'Stun chance',
     killXp: 'Kill experience',
     through: 'Pierce',

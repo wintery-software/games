@@ -675,6 +675,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       [t('weat.fact.weight'), and(`${bare.kg} kg`, 'kg')],
       [t('weat.fact.push'), and(`${bare.push} m`, 'push')],
       [t('weat.fact.through'), and(t('weat.unit.targets', { n: bare.through }), 'through')],
+      ...(gear.bursts ? [[t('weat.fact.burstChance'), `${+(gear.bursts * 100).toFixed(1)}%`] as const] : []),
     ]
   }
   const fresh = freshness(stack, now, isInFridge)

@@ -69,14 +69,14 @@ const TOOLS = ['src/components/WeatDev.tsx', 'src/components/WeatAdmin.tsx', 'sr
 /** What is built, and the code that builds it: in Chinese only for as long as none of it is in the game (src/weat/day.ts, `RULES`). */
 const BUILDING = ['hotbar', 'kinds', 'machine', 'sandbox', 'script', 'stoneWords'].map((f) => `src/weat/${f}.ts`)
 /** Not yet in every language: a file goes from here once it is, and none is added. */
-const NOT_YET: string[] = ['src/components/WeatMap.tsx', 'src/components/WeatWeather.tsx', 'src/weat/tips.ts', 'src/weat/weather.ts']
+const NOT_YET: string[] = ['src/components/WeatMap.tsx', 'src/components/WeatWeather.tsx', 'src/weat/weather.ts']
 
 const files = () => [...globSync('src/components/Weat*.tsx'), ...globSync('src/weat/**/*.ts'), 'worker/weat.ts', ...SHARED.flatMap((f) => globSync(`${f}.ts*`))].filter((f) => ![...TOOLS, ...BUILDING].includes(f)).sort()
 
 /** Attributes read out or shown, and names that hold what is. */
 const SHOWN = new Set(['aria-label', 'label', 'title', 'placeholder', 'alt', 'name'])
 /** Words that are the same in every language: units, marks, names. */
-const SAME = /\b(FPS|ms|kg|m\/s|km\/h|dev|Weat|OpenStreetMap|Downtown San José)\b/g
+const SAME = /\b(FPS|ms|kg|m\/s|km\/h|dev|Weat|OpenStreetMap(?: contributors)?|Downtown San José)\b/g
 
 type Node = { type: string; start: number; [k: string]: unknown }
 

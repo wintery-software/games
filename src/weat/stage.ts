@@ -56,6 +56,7 @@ import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
+import { PLAYER_H } from './walk'
 import { ROOF_SINKS, ROOF_SINKS_PARS, Veil, veilIn, VEIL_PARS } from './veil'
 import { wreck } from './wreckModel'
 import { buildOf, isShared, LOOKS, zombieGeometry } from './zombieModel'
@@ -1513,6 +1514,11 @@ export class Stage {
   toPage(x: number, y: number, z: number) {
     const v = new T.Vector3(x, y, z).project(this.camera)
     return { x: (v.x * 0.5 + 0.5) * this.css.w, y: (0.5 - v.y * 0.5) * this.css.h }
+  }
+  /** One who stands there, on the page: their middle, how far over it their head is, and how long a metre is (px). */
+  bodyOnPage({ x, y, z }: Point) {
+    const at = this.toPage(x, y + PLAYER_H / 2, z)
+    return { ...at, head: at.y - this.toPage(x, y + PLAYER_H, z).y, metre: this.toPage(x + this.right.x, y + PLAYER_H / 2, z + this.right.z).x - at.x }
   }
   /** The line of sight through a point of the page: from where it comes over the world, and its way. */
   ray(px: number, py: number) {

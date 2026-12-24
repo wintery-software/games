@@ -55,6 +55,7 @@ export default {
     // What the parts put on a weapon change besides.
     criticalChance: '暴击几率',
     bleedChance: '流血几率',
+    burstChance: '炸膛几率',
     stunChance: '停顿几率',
     killXp: '击杀经验',
     through: '穿透',

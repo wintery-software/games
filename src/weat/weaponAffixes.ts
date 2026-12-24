@@ -65,6 +65,8 @@ const isHandgun = (_: GearKind, g: Armed) => g.is === 'gun' && !g.isLong
 const isBulletGun = (_: GearKind, g: Armed) => g.is === 'gun' && g.ammo !== 'shells'
 const isSharp = (_: GearKind, g: Armed) => g.is === 'weapon' && g.isSharp
 const isBlunt = (_: GearKind, g: Armed) => g.is === 'weapon' && !g.isSharp
+/** (Asked of gear.ts only when called: it reads this file before it has made its own `isBlade`, which taken here as it is would be nothing yet.) */
+const isBladed = (kind: GearKind) => isBlade(kind)
 /** (An axe is sharp, but has a shaft.) */
 const isShafted = (kind: GearKind, g: Armed) => g.is === 'weapon' && !isBlade(kind)
 
@@ -117,13 +119,13 @@ const PARTS = {
   // ── What cuts ──
   honedEdge: { category: 'edge', fits: isSharp, effects: [['damage', 0.08, 0.15], ['hits', -0.1, -0.05]] },
   razorEdge: { category: 'edge', fits: isSharp, effects: [['critical', 0.1, 0.18], ['hits', -0.2, -0.1]] },
-  serratedEdge: { category: 'edge', fits: isBlade, effects: [['rending', 0.2, 0.35], ['rate', -0.08, -0.04]] },
+  serratedEdge: { category: 'edge', fits: isBladed, effects: [['rending', 0.2, 0.35], ['rate', -0.08, -0.04]] },
 
-  groovedBlade: { category: 'body', fits: isBlade, effects: [['rending', 0.15, 0.3], ['kg', -0.05, -0.1]] },
-  longBlade: { category: 'body', fits: isBlade, effects: [['reach', 0.12, 0.22], ['kg', 0.2, 0.1], ['rate', -0.08, -0.04]] },
-  thickBlade: { category: 'body', fits: isBlade, effects: [['damage', 0.06, 0.12], ['push', 0.2, 0.4], ['kg', 0.3, 0.15]] },
-  hollowBlade: { category: 'body', fits: isBlade, effects: [['rate', 0.06, 0.12], ['kg', -0.15, -0.3], ['hits', -0.2, -0.1]] },
-  carbonSteelBlade: { category: 'body', fits: isBlade, isWornOnly: true, effects: [['hits', 0.3, 0.6]] },
+  groovedBlade: { category: 'body', fits: isBladed, effects: [['rending', 0.15, 0.3], ['kg', -0.05, -0.1]] },
+  longBlade: { category: 'body', fits: isBladed, effects: [['reach', 0.12, 0.22], ['kg', 0.2, 0.1], ['rate', -0.08, -0.04]] },
+  thickBlade: { category: 'body', fits: isBladed, effects: [['damage', 0.06, 0.12], ['push', 0.2, 0.4], ['kg', 0.3, 0.15]] },
+  hollowBlade: { category: 'body', fits: isBladed, effects: [['rate', 0.06, 0.12], ['kg', -0.15, -0.3], ['hits', -0.2, -0.1]] },
+  carbonSteelBlade: { category: 'body', fits: isBladed, isWornOnly: true, effects: [['hits', 0.3, 0.6]] },
 
   // ── What strikes ──
   thickFace: { category: 'face', fits: isBlunt, effects: [['damage', 0.1, 0.18], ['push', 0.15, 0.3], ['kg', 0.2, 0.1], ['rate', -0.08, -0.04]] },
@@ -138,7 +140,7 @@ const PARTS = {
   // ── Both ──
   cordWrap: { category: 'grip', fits: isMelee, effects: [['rate', 0.05, 0.1], ['effort', -0.05, -0.1]] },
   dampedGrip: { category: 'grip', fits: isMelee, effects: [['effort', -0.15, -0.3]] },
-  longGrip: { category: 'grip', fits: isBlade, effects: [['reach', 0.1, 0.2], ['effort', 0.15, 0.08]] },
+  longGrip: { category: 'grip', fits: isBladed, effects: [['reach', 0.1, 0.2], ['effort', 0.15, 0.08]] },
 
   forwardWeight: { category: 'weight', fits: isMelee, effects: [['damage', 0.06, 0.12], ['push', 0.2, 0.4], ['effort', 0.2, 0.1]] },
   balancedWeight: { category: 'weight', fits: isMelee, effects: [['critical', 0.08, 0.15], ['effort', -0.05, -0.1]] },
