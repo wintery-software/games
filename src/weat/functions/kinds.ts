@@ -20,7 +20,7 @@ export type Curve = { name: string; x: Axis; y: Told & { name: string }; lines: 
 export type Bars = { name: string; y: Told; of: () => readonly { name: string; value: number }[] }
 
 /** What is given to try it with: a number, or one of several. `first`: what it is as long as it is not set; asked with the rest where it goes by that. */
-export type Input = Told & { key: string; name: string; first: number | ((given: Given) => number) } & ({ from: number; to: number; step: number } | { options: readonly { value: number; name: string }[] })
+export type Input = Told & { key: string; name: string; first: number | ((given: Given) => number) } & ({ from: number; to: number; step: number } | { options: readonly { value: number; name: string; /** What it is listed under. */ group?: string }[] })
 export type Given = Readonly<Record<string, number>>
 /** What comes of it; null: there is none (`none`: in words). */
 export type Fact = Told & { name: string; value: number | string | null; none?: string }

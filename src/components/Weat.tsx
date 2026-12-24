@@ -33,6 +33,7 @@ import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
 import { useIsAdmin } from '@/components/useIsAdmin'
 import { changeSettings, settingsNow, useSettings } from '@/components/useSettings'
+import { useWeatPointers } from '@/components/useWeatPointers'
 import { Chat, ChatButton, useChat } from '@/components/WeatChat'
 import { Kills, useKills } from '@/components/WeatKills'
 import { LessonsDialog } from '@/components/WeatLessons'
@@ -84,12 +85,11 @@ import { gunAt } from '@/weat/gear'
 import { namePartsOf } from '@/weat/say'
 import { healthLost, healthMost } from '@/weat/stats'
 import { carIcon, STATUS_ICONS } from '@/weat/statusIcons'
-import { levelOf } from '@/weat/attributes'
+import { levelOf, xpText } from '@/weat/attributes'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own, PutOut } from '@/weat/net'
-import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
 import { nextZoom } from '@/weat/mapZoom'
 import { type Fallen, isPlayed, NOTHING, type Opened, PAPER_PIN, Play, type Shown, type TimedThing, type Trouble } from '@/weat/play'
 import { OPENING_KEY } from '@/weat/opening'
@@ -207,17 +207,14 @@ const WINDOW_PLACES = {
 function Game() {
   // Never glass: the picture under the controls moves with every step. In squares, as the world is.
   useForcedLook('pixel')
+  useWeatPointers()
   useLayoutEffect(() => {
     const root = document.documentElement
     root.classList.add('weat')
-    layPointers(root)
-    const unwatch = watchDisabled()
     const undoText = writeInPixels()
     return () => {
       undoText()
       root.classList.remove('weat')
-      unwatch()
-      holdPointer(null)
     }
   }, [])
   const sideways = useLandscapePhone()
@@ -878,7 +875,8 @@ function Game() {
         upright: (
           <div className="relative flex flex-col items-end gap-3">
             {scale}
-            {pad.bottomRight?.upright}
+            {/* (A gun's four beside the stick: closer on a narrow phone, and with no room for them all the last over the first.) */}
+            {pad.bottomRight && <div className="[&>div]:flex-wrap-reverse max-[400px]:[&>div]:gap-2">{pad.bottomRight.upright}</div>}
             {!isTight && (
               <div className="flex gap-2">
                 {pad.isShown && chatButton}
@@ -1275,8 +1273,7 @@ function Experience({ xp, isBare }: { xp: number; isBare?: boolean }) {
   )
 }
 function ExperienceDetails({ xp }: { xp: number }) {
-  const { into, need } = levelOf(xp)
-  return <Details name={t('weat.player.xp')} value={need ? `${into} / ${need}` : t('weat.player.levelMost')} />
+  return <Details name={t('weat.player.xp')} value={xpText(xp)} />
 }
 
 const percentOf = (share: number) => `${Math.ceil(share * 100)}%`

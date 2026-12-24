@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { FUNCTIONS } from '@/weat/functions'
 import { givenOf } from '@/weat/functions/kinds'
 import { setNumbers } from '@/weat/numbers'
-import { ATTRIBUTE_KINDS, type AttributeKind, freePoints, gainOf, grownBy, levelMost, levelOf, POINTS_MAX, resetCost, xpMost, xpAt } from '@/weat/attributes'
+import { ATTRIBUTE_KINDS, type AttributeKind, freePoints, gainOf, grownBy, levelMost, levelOf, POINTS_MAX, resetCost, xpAt, xpMost, xpText } from '@/weat/attributes'
 import { HEALTH_MAX } from '@/weat/day'
 import { type Kept, type Player, World } from '@/weat/game'
 import { GEAR, newStack, SWING } from '@/weat/gear'
@@ -36,15 +36,27 @@ describe('levels', () => {
       expect(levelOf(xpAt(l)).level).toBe(l)
       expect(levelOf(xpAt(l) - 1).level).toBe(l - 1)
     }
-    expect(levelOf(xpMost())).toEqual({ level: levelMost(), into: 0, need: 0 })
+    expect(levelOf(xpMost())).toEqual({ level: levelMost(), into: xpMost() - xpAt(levelMost() - 1), need: 0 })
     expect(levelOf(xpMost() - 1).level).toBe(levelMost() - 1)
+  })
+  test('at the last level it stays where it is, with a dash for what the next takes', () => {
+    const [, last] = xpText(xpMost() - 1).split(' / ')
+    expect([xpText(xpAt(2) + 5), xpText(xpMost())]).toEqual([`5 / ${xpAt(3) - xpAt(2)}`, `${last} / -`])
+    const w = make()
+    const p = put(w)
+    p.xp = xpMost()
+    const z = w.horde.add('hound', p.x, p.y, p.z + 1)!
+    z.health = 1
+    w.hear('a', { t: 'swing', facing: 0 })
+    expect(p.life.slain).toBe(1)
+    expect(p.xp).toBe(xpMost())
   })
   test('the last level may be set, and the points stay as many as there is where to put them', () => {
     setNumbers({ levels: { last: 60 } })
     expect(levelOf(xpMost()).level).toBe(60)
     expect(freePoints(xpMost(), {})).toBe(ATTRIBUTE_KINDS.length * POINTS_MAX)
     setNumbers({ levels: { last: 10 } })
-    expect(levelOf(1e9)).toEqual({ level: 10, into: 0, need: 0 })
+    expect(levelOf(1e9)).toEqual({ level: 10, into: xpAt(10) - xpAt(9), need: 0 })
     setNumbers({})
     expect(levelMost()).toBe(50)
   })

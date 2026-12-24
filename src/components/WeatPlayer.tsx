@@ -9,7 +9,7 @@ import { causeFact, Details, type FactRow, HealthText, rateText as perSecond, St
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import { AffixList, Load, percentText, Picture, type PictureOf, rateText, WornSlots } from '@/components/WeatPack'
 import { type Key, t, textOf } from '@/i18n'
-import { ATTRIBUTE_KINDS, ATTRIBUTES, type AttributeKind, freePoints, type Gains, levelOf, POINTS_MAX, resetCost } from '@/weat/attributes'
+import { ATTRIBUTE_KINDS, ATTRIBUTES, type AttributeKind, freePoints, type Gains, levelOf, POINTS_MAX, resetCost, xpText } from '@/weat/attributes'
 import { HEALTH_MAX } from '@/weat/day'
 import { GearName } from '@/components/WeatGearName'
 import { FISTS, gunAt, LOAD, swingCost, weaponAt } from '@/weat/gear'
@@ -135,7 +135,7 @@ function Level({ of }: { of: Sheet }) {
     <div className="flex w-48 flex-col gap-1.5">
       <div className="flex items-baseline justify-between">
         <span className={cn(NAME, WORDS)}>{t.rich('weat.player.levelNow', { n: level })}</span>
-        {need > 0 && <span className={cn(NOTE, VALUE)}>{into} / {need}</span>}
+        <span className={cn(NOTE, VALUE)}>{xpText(of.xp)}</span>
       </div>
       <div role="meter" aria-label={t('weat.player.xp')} aria-valuemin={0} aria-valuemax={need || 1} aria-valuenow={need ? into : 1} className={cn(BAR, 'h-1.5')}>
         <div className="h-full bg-highlight" style={{ width: `${need ? (into / need) * 100 : 100}%` }} />

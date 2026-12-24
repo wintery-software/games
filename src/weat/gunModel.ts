@@ -10,7 +10,6 @@ import type { Builder } from './model'
 import { garand } from './oldGunModel'
 import { glock18, p320, pdp, pistol, revolver, staccato } from './pistolModel'
 import { ak47, ar15, ddm4, mcx, mp5, sr25, vector } from './rifleModel'
-import { MUZZLE_OUT } from './shot'
 
 const GUNS_MADE: Record<GunKind, (m: GunMaker) => void> = { rimfireRifle, huntingRifle, shotgun, ar15, ak47, mcx, ddm4, t3x, mp5, p320, pdp, glock18, staccato, vector, sr25, m14, svd, axmc, m82, pistol, revolver, garand }
 const all = (isFull: boolean) => Object.fromEntries(Object.entries(GUNS_MADE).map(([kind, make]) => [kind, (b: Builder) => make(new GunMaker(b, isFull))])) as Record<GunKind, (b: Builder) => void>
@@ -28,9 +27,6 @@ const rounds = (b: Builder, c: string, w: number, r: number, h: number, tip: str
     b.part('cone', tip, x, h * 0.85, 0.11, r * 0.95, h * 0.32, r * 0.95)
   }
 }
-/** How far before whoever holds it a gun's muzzle is (m): any pistol's, any long one's, and those longer or shorter. */
-const MUZZLES: Partial<Record<GunKind, number>> = { vector: 1, mcx: 1, mp5: 1, m14: 1.35, sr25: 1.35, svd: 1.42, axmc: 1.45, m82: 1.45, garand: 1.35 }
-export const muzzleOf = (kind: GunKind, isLong: boolean) => MUZZLES[kind] ?? MUZZLE_OUT[isLong ? 'long' : 'short']
 export const AMMO_MODELS: Record<AmmoKind, (b: Builder) => void> = {
   rimfireRounds: (b) => rounds(b, '#3b7a57', 0.2, 0.017, 0.11, '#8d9399'),
   pistolRounds: (b) => rounds(b, '#3b62a8', 0.24, 0.026, 0.12, '#b8733f'),

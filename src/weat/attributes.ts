@@ -59,10 +59,16 @@ function levels() {
 export const xpAt = (level: number) => levels()[Math.max(1, Math.min(level, LEVELS.last)) - 1]
 export const xpMost = () => xpAt(LEVELS.last)
 
-/** The level so much experience comes to, how much of it is on the way to the next, and how much that takes (0: there is none). */
+/** The level so much experience comes to, how much of it is on the way to the next, and how much that takes. At the last there is no next (0), and it stays at what that level took (the user's choice, 2026-12-24). */
 export function levelOf(xp: number): { level: number; into: number; need: number } {
   const next = levels().findIndex((from) => from > xp)
-  return next < 0 ? { level: LEVELS.last, into: 0, need: 0 } : { level: next, into: xp - xpAt(next), need: xpFor(next) }
+  return next < 0 ? { level: LEVELS.last, into: xpFor(LEVELS.last - 1), need: 0 } : { level: next, into: xp - xpAt(next), need: xpFor(next) }
+}
+
+/** How far one is to the next level, as it is told everywhere: with no next, a dash for what it takes. */
+export function xpText(xp: number) {
+  const { into, need } = levelOf(xp)
+  return `${into} / ${need || '-'}`
 }
 
 /**
