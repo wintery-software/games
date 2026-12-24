@@ -33,6 +33,7 @@ export type Harm = {
 }
 
 const GLASS = '#2b3840'
+const CRACK = '#a9bcc4'
 const INSIDE = '#14171a'
 const SEAT = '#2f3336'
 const STEEL = '#4b4d4f'
@@ -123,7 +124,10 @@ export function wreck(b: Builder, look: number, harm: Harm = {}, glassTo: Builde
       b.beam([s * (wide / 2 + 0.03), WAIST_Y - 0.04, rear + 0.05], [s * (wide / 2 - 0.03), top - 0.04, roof[0]], 0.1, c())
       const gone = isBurnt ? 1 : s > 0 ? glass.left : glass.right
       const pane = (z0: number, z1: number) => {
-        if (gone < 0.5) b.part('box', GLASS, s * (wide / 2 + 0.005), WAIST_Y + cab / 2, (z0 + z1) / 2, 0.03, cab, z1 - z0, 0, 0, s * 0.05, 0, 0)
+        if (gone < 0.5) {
+          b.part('box', GLASS, s * (wide / 2 + 0.005), WAIST_Y + cab / 2, (z0 + z1) / 2, 0.03, cab, z1 - z0, 0, 0, s * 0.05, 0, 0)
+          if (gone > 0.05) for (let i = 0; i < 5; i++) b.part('box', CRACK, s * (wide / 2 + 0.03), WAIST_Y + cab * b.span(0.3, 0.7), b.span(z0 + 0.2, z1 - 0.2), 0.02, 0.03, b.span(0.2, 0.45), b.span(-1.2, 1.2), 0, 0, 0, 0)
+        }
         // (A little of it still stands along the sill.)
         else if (!isBurnt) for (let z = z0 + 0.1; z < z1 - 0.05; z += 0.22) if (b.rnd() < 0.6) b.part('box', GLASS, s * (wide / 2 + 0.01), WAIST_Y + 0.04, z, 0.02, b.span(0.08, 0.22), 0.12, b.span(-0.5, 0.5), 0, 0, 0, 0)
       }
@@ -136,7 +140,7 @@ export function wreck(b: Builder, look: number, harm: Harm = {}, glassTo: Builde
       if (gone < 0.5) at(0.5, 0, wide - 0.06, Math.hypot(dy, dz))
       else if (!isBurnt) for (let x = -wide / 2 + 0.12; x < wide / 2; x += 0.26) if (b.rnd() < 0.65) at(0.1, x, 0.16, b.span(0.12, 0.26))
       // (Cracked all over, and white with it.)
-      if (gone > 0.05 && gone < 0.5) for (let i = 0; i < 7; i++) b.part('box', '#a9bcc4', b.span(-0.5, 0.5), WAIST_Y + dy * 0.5 + 0.03, z0 + dz * b.span(0.35, 0.65), 0.03, 0.03, b.span(0.2, 0.5), Math.atan2(-dy, dz), b.span(-1.2, 1.2), 0, 0, 0)
+      if (gone > 0.05 && gone < 0.5) for (let i = 0; i < 7; i++) b.part('box', CRACK, b.span(-0.5, 0.5), WAIST_Y + dy * 0.5 + 0.03, z0 + dz * b.span(0.35, 0.65), 0.03, 0.03, b.span(0.2, 0.5), Math.atan2(-dy, dz), b.span(-1.2, 1.2), 0, 0, 0)
     }
     slant(DASH, roof[1], isBurnt ? 1 : glass.front)
     slant(rear, roof[0], isBurnt ? 1 : glass.back)
