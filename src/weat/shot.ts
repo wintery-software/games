@@ -86,7 +86,8 @@ export function wayOfShot<T extends Target, C extends { far: number }>(grid: Sig
   }
   const at = (far: number) => ({ x: p.x + fx * far, y: from.y + rise * far, z: p.z + fz * far })
   if (car && isOpen(grid, from, at(car.far))) return { struck, car, end: at(car.far) }
-  // (Fired downward, it comes to the ground.)
-  const most = rise < 0 ? Math.min(g.range, MUZZLE_H / -rise) : g.range
+  // (Fired downward, it comes to the ground; and where that falls away, to wherever it is met.)
+  const level = rise < 0 ? at(Math.min(g.range, MUZZLE_H / -rise)) : null
+  const most = level && isSolid(grid, level.x, p.y - 0.1, level.z) ? Math.min(g.range, MUZZLE_H / -rise) : g.range
   return { struck, car: null, end: at(wallIn(grid, from, fx, fz, rise, most)) }
 }
