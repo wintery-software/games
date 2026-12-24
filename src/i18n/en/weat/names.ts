@@ -244,6 +244,7 @@ export default {
     physique: 'Physique',
     marksmanship: 'Aim',
   },
+  weather: { clear: 'Clear', cloudy: 'Partly cloudy', overcast: 'Overcast', fog: 'Fog', rain: 'Rain', snow: 'Snow', storm: 'Thunderstorm' },
   wear: { head: 'Head', body: 'Body', vest: 'Vest', legs: 'Legs', feet: 'Feet', back: 'Back' },
   kind: { fresh: 'Fresh', food: 'Food', drink: 'Drinks', medicine: 'Medicine', gun: 'Guns', ammo: 'Ammo', weapon: 'Weapons', clothing: 'Clothing', material: 'Materials', zombie: 'Zombies', effect: 'Effects' },
   thing: {

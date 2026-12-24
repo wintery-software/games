@@ -17,9 +17,9 @@ import { altitudeOf } from '@/weat/geo'
 import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
 import { QUALITIES } from '@/weat/quality'
-import { effectName, zombieName } from '@/weat/say'
+import { effectName, weatherName, zombieName } from '@/weat/say'
 import { ZOMBIE_KINDS } from '@/weat/zombies'
-import { WEATHER_KEYS, WEATHERS, type WeatherKind } from '@/weat/weather'
+import { WEATHER_KEYS, type WeatherKind } from '@/weat/weather'
 
 // Weat's own part of the dev panel (DevPanel.tsx), in shadcn/ui as the rest of it: where the player is and what the
 // picture takes, the hour and the weather looked at (on this page alone), the map to go anywhere by, and what the
@@ -80,7 +80,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
           <ToggleGroup aria-label="天气" variant="outline" size="sm" className="flex-wrap" value={state.weather ? [state.weather] : []} onValueChange={([k]) => act(() => play.tryWeather((k as WeatherKind | undefined) ?? null))}>
             {WEATHER_KEYS.map((k) => (
               <ToggleGroupItem key={k} value={k}>
-                {WEATHERS[k]}
+                {weatherName(k)}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>

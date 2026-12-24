@@ -9,17 +9,8 @@ export const PLACE = { name: 'Santa Clara', latitude: +MIDDLE.lat.toFixed(4), lo
 /** Whose data they are, in the words its licence asks for (https://open-meteo.com/en/licence). */
 export const SOURCE = { text: 'Weather data by Open-Meteo.com', url: 'https://open-meteo.com/' }
 
-export const WEATHERS = {
-  clear: '晴',
-  cloudy: '多云',
-  overcast: '阴',
-  fog: '雾',
-  rain: '雨',
-  snow: '雪',
-  storm: '雷雨',
-} as const
-export type WeatherKind = keyof typeof WEATHERS
-export const WEATHER_KEYS = Object.keys(WEATHERS) as WeatherKind[]
+export const WEATHER_KEYS = ['clear', 'cloudy', 'overcast', 'fog', 'rain', 'snow', 'storm'] as const
+export type WeatherKind = (typeof WEATHER_KEYS)[number]
 
 export type Weather = {
   kind: WeatherKind

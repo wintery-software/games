@@ -13,12 +13,14 @@ import { placeOfId } from './rooms/all'
 import type { Shelf } from './shops'
 import type { Quality } from './quality'
 import type { Category } from './weaponAffixes'
+import type { WeatherKind } from './weather'
 import type { ZombieKind } from './zombies'
 
 export const gearName = (kind: GearKind) => t(`weat.gear.${kind}`)
 export const effectName = (kind: EffectKind) => t(`weat.effect.${kind}`)
 export const zombieName = (kind: ZombieKind) => t(`weat.zombie.${kind}`)
 export const attributeName = (kind: AttributeKind) => t(`weat.attribute.${kind}`)
+export const weatherName = (kind: WeatherKind) => t(`weat.weather.${kind}`)
 export const wearName = (place: WearPlace) => t(`weat.wear.${place}`)
 export const kindName = (kind: Shelf | CodexSection['key']) => t(`weat.kind.${kind}`)
 export const affixName = (id: AffixId) => t(`weat.affix.${id}`)

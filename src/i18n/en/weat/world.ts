@@ -17,6 +17,7 @@ export default {
     jump: 'Jump',
     map: 'Map',
     loading: 'Loading',
+    weather: 'Weather: {kind}, {temperature}°C',
     didYouKnow: 'Did you know? ',
     held: 'Press [Space] to break free',
     heldTouch: 'Tap the jump button to break free',

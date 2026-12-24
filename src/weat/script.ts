@@ -6,7 +6,7 @@
 // world (game.ts) checks every ask, whatever the code is.
 
 import { MATERIALS, PARTS } from './kinds'
-import { WEATHERS, type WeatherKind } from './weather'
+import type { WeatherKind } from './weather'
 
 /** Something a script's eye sees, or `me.owner`. */
 export type Seen = { kind: 'player' | 'sheep' | 'machine'; id: string; name: string; x: number; y: number; z: number }
@@ -203,7 +203,7 @@ me.claw.grab(羊或玩家)　me.claw.drop()　me.claw.holding　me.claw.dig(位�
 三、规则、时间和天气
 rule.gravity(0.1 到 3)　rule.speed(0.3 到 3)：改写代码碑周围 8 格内的重力和走路速度
 every(秒, 函数)　on('hit' | 'night' | 'day' | 'weather', 函数)　world.time　world.isNight　distance(a, b)　log(...)
-world.weather（与现实天气一致）：${Object.entries(WEATHERS).map(([k, name]) => `'${k}' ${name}`).join('、')}；天气变化时触发 on('weather', 函数)
+world.weather（与现实天气一致）：'clear' 晴、'cloudy' 多云、'overcast' 阴、'fog' 雾、'rain' 雨、'snow' 雪、'storm' 雷雨；天气变化时触发 on('weather', 函数)
 
 例子：
 ${EXAMPLES.drone.code}

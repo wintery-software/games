@@ -253,6 +253,7 @@ export default {
     physique: '体格',
     marksmanship: '射术',
   },
+  weather: { clear: '晴', cloudy: '多云', overcast: '阴', fog: '雾', rain: '雨', snow: '雪', storm: '雷雨' },
   /** The parts of the body things are worn on. */
   wear: { head: '头部', body: '上身', vest: '护甲', legs: '下身', feet: '足部', back: '背部' },
   /** What a thing is: the shelves of a shop, and the sections of the codex. */

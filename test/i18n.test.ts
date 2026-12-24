@@ -69,7 +69,7 @@ const TOOLS = ['src/components/WeatDev.tsx', 'src/components/WeatAdmin.tsx', 'sr
 /** What is built, and the code that builds it: in Chinese only for as long as none of it is in the game (src/weat/day.ts, `RULES`). */
 const BUILDING = ['hotbar', 'kinds', 'machine', 'sandbox', 'script', 'stoneWords'].map((f) => `src/weat/${f}.ts`)
 /** Not yet in every language: a file goes from here once it is, and none is added. */
-const NOT_YET: string[] = ['src/components/WeatMap.tsx', 'src/components/WeatWeather.tsx', 'src/weat/weather.ts']
+const NOT_YET: string[] = ['src/components/WeatMap.tsx']
 
 const files = () => [...globSync('src/components/Weat*.tsx'), ...globSync('src/weat/**/*.ts'), 'worker/weat.ts', ...SHARED.flatMap((f) => globSync(`${f}.ts*`))].filter((f) => ![...TOOLS, ...BUILDING].includes(f)).sort()
 

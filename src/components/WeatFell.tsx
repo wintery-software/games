@@ -4,7 +4,8 @@ import { cn } from 'cn'
 import { ACCENT } from '@/components/accent'
 import { GlassButton } from '@/components/kit'
 import { WeatTip } from '@/components/WeatTip'
-import { t } from '@/i18n'
+import { t, useLocale } from '@/i18n'
+import type { Locale } from '@/i18n/locales'
 import { RULES } from '@/weat/day'
 import { DEATH_WORD } from '@/weat/deathWord'
 import { GHOST_ICON } from '@/weat/ghostIcon'
@@ -28,13 +29,16 @@ const EDGED = '[text-shadow:0_0_2px_rgb(0_0_0/0.8),0_1px_10px_rgb(0_0_0/0.8)]'
 /** The ghost floats only after a while, one square up and down (ms). */
 const FLOAT_AFTER_MS = 1000
 const FLOAT_MS = 2400
-const WORDS = DEATH_WORD.map((rows) => ({ src: pictureOfSquares(rows), w: rows[0].length, h: rows.length }))
+const partsOf = (locale: Locale) => DEATH_WORD[locale].map((rows) => ({ src: pictureOfSquares(rows), w: rows[0].length, h: rows.length }))
+/** (Made once, before it is needed: it is there at once.) */
+const WORDS = { 'zh-CN': partsOf('zh-CN'), en: partsOf('en') }
 /** So many squares of it, on the page. */
 const squares = (n: number) => `calc(var(--square) * ${n})`
 
 /** The word itself, in squares as large as `--square`. */
 function Word() {
   const ghost = useRef<HTMLImageElement>(null)
+  const locale = useLocale()
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     ghost.current!.animate([{ translate: '0 0' }, { translate: `0 ${squares(-1)}` }, { translate: '0 0' }], { duration: FLOAT_MS, delay: FLOAT_AFTER_MS, easing: 'steps(2, jump-none)', iterations: Infinity })
@@ -44,7 +48,7 @@ function Word() {
     <div aria-hidden className="flex flex-col items-center gap-[calc(var(--square)*2)] [--square:3px] sm:[--square:4px] landscape-phone:[--square:2px]">
       <img ref={ghost} src={GHOST_ICON} alt="" decoding="sync" draggable={false} className={picture} style={{ width: squares(16), height: squares(16) }} />
       <div className="relative flex items-start gap-[calc(var(--square)*2)]">
-        {WORDS.map(({ src, w, h }, i) => (
+        {WORDS[locale].map(({ src, w, h }, i) => (
           <img key={i} src={src} alt="" decoding="sync" draggable={false} className={picture} style={{ width: squares(w), height: squares(h) }} />
         ))}
       </div>
