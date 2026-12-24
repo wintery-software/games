@@ -58,6 +58,8 @@ const OFF_V = 5
 const PLACES_MAX = 40000
 const MORE_S = 7
 const DROP = 1.2
+/** The places looked at between one of a street's and the next: so much of the way is left. */
+const BETWEEN = [0.75, 0.5, 0.25]
 /** The place gone to is reached on foot from so near (m), and, with no room for a car there (it lies in the middle of a house), from farther off; so fast (m/s). */
 const WALK_R = [14, 30, 46] as const
 const WALK_V = 1.4
@@ -327,7 +329,12 @@ export class Roads {
         y ??= grid.isKnown(x, z) ? this.streetAt(grid, n, i) : null
         let more = 0
         if (y !== null) {
-          const at: number = y
+          // (The ground between the two places is gone over too: a slope that goes up by half a cell at a time goes up by more than a kerb from one of them to the next.)
+          let at: number = y
+          for (const k of BETWEEN) {
+            const floor = grid.floorUnder(x + (dots[i - 1].x - x) * k, z + (dots[i - 1].z - z) * k, Math.min(HEIGHT, at + KERB))
+            if (Math.abs(floor - at) < DROP) at = floor
+          }
           const side = SIDES.findIndex((q) => this.roomAt(grid, x - uz * q, z + ux * q, ux, uz, at, []) !== null)
           if (side < 0) more = wasShut ? 0 : SHUT_S
           else if (side) more = ASIDE_S
