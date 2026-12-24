@@ -259,6 +259,6 @@ export default {
     cupboard: '찬장', fridge: '냉장고', stove: '가스레인지', diningChair: '식탁 의자', workbench: '작업대', sofa: '소파', wardrobe: '옷장', bed: '침대', chair: '의자', bathtub: '욕조',
     doctor: '의사', surgery: '수술대', lane: '사로', counter: '카운터', coolers: '냉장 진열대', supplies: '물자 보급소', fittingRoom: '탈의실', exit: '출구', car: '자동차', coins: '코인',
   },
-  place: { aid: '연합 구호소', 'aid-downtown': 'Saint James Park 연합 구호소' },
+  place: { aid: 'WEAT 구호소', 'aid-downtown': 'Saint James Park WEAT 구호소' },
   do: { talk: '대화', haul: '들기', stow: '내려놓기', putBack: '되돌려 놓기', enter: '들어가기', leave: '나가기', open: '열기', putFood: '음식 모두 넣기', putClothes: '의류 모두 넣기', cook: '요리', forge: '강화', sleep: '자기', sit: '앉기', bathe: '샤워하기', shop: '쇼핑', search: '수색', treat: '치료', surgery: '성별 확정 수술', stopSurgery: '수술 중단', newPaper: '표적지 교체', drive: '운전', change: '갈아입기', getUp: '일어나기', standUp: '일어서기' },
 }

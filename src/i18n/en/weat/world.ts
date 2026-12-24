@@ -14,7 +14,8 @@ export default {
   work: { name: 'Move Crates to the Pallet', crates: 'Crates ×{n}', each: 'Per crate' },
   talk: { asks: 'I could use your help', waits: 'I will wait to hear from you', none: 'There is nothing to do right now', gaveAll: 'You have done enough for today. Come back tomorrow' },
   alliance: {
-    title: 'Alliance Goals',
+    title: 'WEAT Alliance Goals',
+    motto: 'Weights for Everyone, Anywhere, Together',
     goal: { power: 'Restore Power', comms: 'Restore Cell Service', network: 'Restore the Internet', training: 'Train the Model' },
     stage: 'Stage <v>{stage} / {n}</v>',
     lights: 'Streetlights',
@@ -29,7 +30,7 @@ export default {
     today: 'Today’s contribution',
     points: 'Contribution +{n}',
     done: { power: 'Power stage {stage} is complete. Streetlights are on in {zones}', comms: 'Cell service stage {stage} is complete. Nearby chat now reaches {metres} m', network: 'Internet stage {stage} is complete. The daily contribution limit is now {n}', training: '{model} has completed a stage: {step}' },
-    new: { target: 'Alliance notice: the target of “{goal}” has changed', points: 'Alliance notice: contributions for tasks have changed', daily: 'Alliance notice: the daily contribution limit is now {n}', comms: 'Alliance notice: each cell service stage now adds {n} m of nearby chat range', network: 'Alliance notice: each internet stage now adds {n} to the daily contribution limit', model: 'Alliance notice: the model is now called {name}' },
+    new: { target: 'WEAT notice: the target of “{goal}” has changed', points: 'WEAT notice: contributions for tasks have changed', daily: 'WEAT notice: the daily contribution limit is now {n}', comms: 'WEAT notice: each cell service stage now adds {n} m of nearby chat range', network: 'WEAT notice: each internet stage now adds {n} to the daily contribution limit', model: 'WEAT notice: the model is now called {name}' },
   },
   journal: { title: 'Journal', none: 'No tasks', goal: 'Destination', progress: 'Progress', pay: 'Reward', mark: 'Mark Destination' },
   world: {

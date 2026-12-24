@@ -259,6 +259,6 @@ export default {
     cupboard: 'Alacena', fridge: 'Nevera', stove: 'Cocina', diningChair: 'Silla de comedor', workbench: 'Banco de trabajo', sofa: 'Sofá', wardrobe: 'Armario', bed: 'Cama', chair: 'Silla', bathtub: 'Bañera',
     doctor: 'Médico', surgery: 'Mesa de operaciones', lane: 'Puesto de tiro', counter: 'Mostrador', coolers: 'Neveras', supplies: 'Suministros', fittingRoom: 'Probador', exit: 'Salida', car: 'Coche', coins: 'Monedas',
   },
-  place: { aid: 'Puesto médico de la Alianza', 'aid-downtown': 'Puesto médico de la Alianza de Saint James Park' },
+  place: { aid: 'Puesto médico de WEAT', 'aid-downtown': 'Puesto médico de WEAT de Saint James Park' },
   do: { talk: 'Hablar', haul: 'Levantar', stow: 'Dejar', putBack: 'Devolver', enter: 'Entrar', leave: 'Salir', open: 'Abrir', putFood: 'Guardar toda la comida', putClothes: 'Guardar toda la ropa', cook: 'Cocinar', forge: 'Mejorar', sleep: 'Dormir', sit: 'Sentarse', bathe: 'Ducharse', shop: 'Comprar', search: 'Registrar', treat: 'Recibir tratamiento', surgery: 'Afirmación de género', stopSurgery: 'Detener la operación', newPaper: 'Diana nueva', drive: 'Conducir', change: 'Cambiarse', getUp: 'Levantarse', standUp: 'Ponerse de pie' },
 }

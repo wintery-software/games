@@ -267,6 +267,6 @@ export default {
     cupboard: 'Cupboard', fridge: 'Fridge', stove: 'Stove', diningChair: 'Dining Chair', workbench: 'Workbench', sofa: 'Sofa', wardrobe: 'Wardrobe', bed: 'Bed', chair: 'Chair', bathtub: 'Bathtub',
     doctor: 'Doctor', engineerPower: 'Power Engineer', engineerComms: 'Communications Engineer', engineerNetwork: 'Network Engineer', engineerTraining: 'Model Training Engineer', surgery: 'Operating Table', lane: 'Lane', counter: 'Counter', coolers: 'Coolers', supplies: 'Supplies', fittingRoom: 'Fitting Room', exit: 'Exit', car: 'Car', coins: 'Coins',
   },
-  place: { alliance: 'Alliance Combat Center', aid: 'Alliance Aid Station', 'aid-downtown': 'Saint James Park Alliance Aid Station' },
+  place: { alliance: 'WEAT Combat Center', aid: 'WEAT Aid Station', 'aid-downtown': 'Saint James Park WEAT Aid Station' },
   do: { talk: 'Talk', haul: 'Pick Up', stow: 'Put Down', putBack: 'Put Back', enter: 'Enter', leave: 'Leave', open: 'Open', putFood: 'Store All Food', putClothes: 'Store All Clothes', cook: 'Cook', forge: 'Upgrade', sleep: 'Sleep', sit: 'Sit', bathe: 'Take a Shower', shop: 'Shop', search: 'Search', emptied: 'Emptied', treat: 'Get Treated', surgery: 'Gender-Affirming Surgery', newPaper: 'New Target', drive: 'Drive', change: 'Change', getUp: 'Get Up', standUp: 'Stand Up' },
 }

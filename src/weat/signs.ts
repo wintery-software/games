@@ -88,7 +88,7 @@ const closedLines = (at: string, high = 0.2, y = 0.17): Line[] => [
 ]
 /**
  * Those of the stores that are shut (`isShut`, rooms/shops.ts), with no light in them; each was left in its own way.
- * Costco was cleared and closed by the army, which says on the shutter where its goods are now.
+ * Costco was cleared and closed by the alliance, which says on the shutter where its goods are now.
  */
 export const SHUT_SIGNS: Readonly<Record<string, readonly Sign[]>> = {
   costco: [
@@ -102,9 +102,9 @@ export const SHUT_SIGNS: Readonly<Record<string, readonly Sign[]>> = {
       letters: '#2a2c2e',
       isStacked: true,
       isDark: true,
-      lines: closedLines('ARMY AID STATION'),
+      lines: closedLines('WEAT AID STATION'),
       of: 'aid',
-      // (Larger than the army's own: it may be in a script that small letters cannot be read in.)
+      // (Larger than the alliance's own: it may be in a script that small letters cannot be read in.)
       named: (name) => closedLines(name, 0.3, 0.13),
     },
   ],

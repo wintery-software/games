@@ -27,7 +27,7 @@ export default {
     trousers: { black: '黑色', umber: '深棕色', brown: '棕色', khaki: '卡其色', grey: '灰色', navy: '藏青色', denim: '牛仔蓝' },
   },
   /** The world's own people, by whom they are (say.ts `folkName`). */
-  folk: { staff: '店员', driver: '司机', guard: '联盟警卫' },
+  folk: { staff: '店员', driver: '司机', guard: 'WEAT 警卫' },
   /** What those who work in a shop say (staff.ts). */
   staff: { putAway: '请立即收起枪械', thanks: '谢谢配合', getOut: '请立即离开' },
   team: {

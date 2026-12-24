@@ -21,7 +21,7 @@ export default {
     cloth: { red: 'Red', yellow: 'Yellow', green: 'Green', teal: 'Teal', blue: 'Blue', purple: 'Purple', cream: 'Cream' },
     trousers: { black: 'Black', umber: 'Dark brown', brown: 'Brown', khaki: 'Khaki', grey: 'Gray', navy: 'Navy', denim: 'Denim' },
   },
-  folk: { staff: 'Shop Clerk', driver: 'Driver', guard: 'Alliance Guard' },
+  folk: { staff: 'Shop Clerk', driver: 'Driver', guard: 'WEAT Guard' },
   staff: { putAway: 'Put your gun away, now', thanks: 'Thank you', getOut: 'Get out, now' },
   team: {
     title: 'Team',
