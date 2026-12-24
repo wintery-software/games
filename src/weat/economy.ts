@@ -71,7 +71,6 @@ export function economyFrom(rows: readonly EconomyRow[]): Economy {
 
 let now = ECONOMY_DEFAULTS
 export const setEconomy = (economy: Economy) => void (now = economy)
-export const economyNow = () => now
 /** What comes of `fn` were these numbers otherwise; after it they are as they were. (It may wait for nothing.) */
 export function withEconomy<T>(others: Record<string, Partial<Record<EconomyItem, number>>>, fn: () => T): T {
   const was = now
