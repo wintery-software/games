@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MessageSquareQuote, Package, ShieldCheck, Store, Users } from 'lucide-react'
+import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MessageSquareQuote, Package, Palette, ShieldCheck, Store, Users } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
@@ -7,6 +7,7 @@ import { useForcedLook } from '@/components/look'
 import { go, screenOf } from '@/components/nav'
 import { Button } from '@/components/ui/button'
 import { WeatAdminAlliance } from '@/components/WeatAdminAlliance'
+import { AssetsAsked, AssetsContext, readyIn, useAssets, WeatAdminAssets } from '@/components/WeatAdminAssets'
 import { ShopName, WeatAdminData } from '@/components/WeatAdminDraft'
 import { WeatAdminGoods } from '@/components/WeatAdminGoods'
 import { WeatAdminGuns } from '@/components/WeatAdminGuns'
@@ -30,7 +31,7 @@ import type { EditedTips } from '@/weat/tips'
 // does (worker/weatPerformance.ts); on a test server all: what the game tells and holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. A page of the shell
 // (AdminShell.tsx) for each thing: how the world is, the shops and what all costs (worker/weatShops.ts, weatEconomy.ts), the
 // guns' numbers and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), how far the
-// alliance's goals are (worker/weatAlliance.ts), and what was done; and, for the super admin, the players (worker/weatUsers.ts).
+// alliance's goals are (worker/weatAlliance.ts), what is to be made anew by hand (worker/weatAssets.ts), and what was done; and, for the super admin, the players (worker/weatUsers.ts).
 
 /** The game, as it was left for this page (its area too), if it was. */
 const toGame = () => {
@@ -54,19 +55,20 @@ function Tips() {
   const translating = useContext(TranslatingNow)!
   return <Section<EditedTips> what="tips">{(kept, onStale) => <WeatAdminTips {...{ kept, onStale, translating }} />}</Section>
 }
-/** `untranslated`: so many of the tips wait to be translated. */
-const contentOf = (untranslated: number): readonly AdminPage[] => [
+/** `untranslated`: so many of the tips wait to be translated. `ready`: so many assets await an admin's word. */
+const contentOf = (untranslated: number, ready: number): readonly AdminPage[] => [
   { id: 'alliance', name: '联盟目标', icon: Goal, isWide: true, View: WeatAdminAlliance },
   { id: 'guns', name: '枪械', icon: Crosshair, isWide: true, View: Guns },
   { id: 'tips', name: '提示文案', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },
+  { id: 'assets', name: '素材任务', icon: Palette, isWide: true, badge: ready > 0 && <span aria-label={`待确认 ${ready} 项`}>{ready}</span>, View: WeatAdminAssets },
 ]
 const PERFORMANCE: AdminPage = { id: 'performance', name: '性能', icon: Gauge, isWide: true, View: WeatAdminPerformance }
 const LOG: AdminPage = { id: 'log', name: '操作记录', icon: History, isWide: true, View: WeatAdminLog }
-const groupsOf = (untranslated: number, isSuper: boolean): readonly AdminGroup[] => [
+const groupsOf = (untranslated: number, ready: number, isSuper: boolean): readonly AdminGroup[] => [
   { name: 'Weat', pages: isSuper ? [OVERVIEW, USERS] : [OVERVIEW] },
   { name: '经济', pages: ECONOMY },
-  { name: '内容', pages: contentOf(untranslated) },
+  { name: '内容', pages: contentOf(untranslated, ready) },
   { name: '系统', pages: [PERFORMANCE, LOG] },
 ]
 const ON_SITE: readonly AdminGroup[] = [{ name: '系统', pages: [PERFORMANCE] }]
@@ -80,6 +82,7 @@ export default function WeatAdmin() {
   const { isSuper } = useRank()
   const [isHere, setIsHere] = useState(false)
   const translating = useTranslation(DEV_PANEL_ENABLED && !!user)
+  const assets = useAssets(DEV_PANEL_ENABLED && !!user)
   // (What it shows of the game is as the game is plain; and so are its own popovers.)
   useForcedLook('plain')
   useEffect(() => setIsHere(true), [])
@@ -99,7 +102,10 @@ export default function WeatAdmin() {
     user && (
       <WeatAdminData key={user.id}>
         <TranslatingNow.Provider value={translating}>
-          <AdminShell name="Weat 管理员后台" groups={groupsOf(translating.now?.waiting.length ?? 0, isSuper)} ways={WAYS} first="overview" aliases={{ prices: 'shops' }} />
+          <AssetsContext.Provider value={assets}>
+            <AdminShell name="Weat 管理员后台" groups={groupsOf(translating.now?.waiting.length ?? 0, readyIn(assets), isSuper)} ways={WAYS} first="overview" aliases={{ prices: 'shops' }} />
+            <AssetsAsked />
+          </AssetsContext.Provider>
         </TranslatingNow.Provider>
       </WeatAdminData>
     )
