@@ -261,6 +261,8 @@ export class Stage {
   /** The way to it, and how far a shadow falls for each unit of height (along x and z). */
   private toSun = FROM_ABOVE.clone()
   private casts = { x: 0, z: 0 }
+  /** The way to it as it last shone, how large a pixel of its shadow map was, and a place where four of them meet. */
+  private shone = { toSun: new T.Vector3(), step: 0, from: new T.Vector3() }
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
   private lamps = Array.from({ length: LAMPS }, () => new T.PointLight(LAMP_COLOR, 0, TUNED.lampReach, 1.6))
   /** What the cars nearest light before them by night. */
@@ -1472,7 +1474,7 @@ export class Stage {
     this.scene.background = background
   }
 
-  /** The sun over what is looked at, moved by whole pixels of its shadow map, so the shadows' edges keep still. */
+  /** The sun over what is looked at, moved by whole pixels of its shadow map, so the shadows' edges keep still; as it goes on in the sky, those pixels turn about where it shone last, so that the edges near there do too. */
   private shine(at: T.Vector3) {
     const { toSun } = this
     const { shadow, target, position } = this.sun
@@ -1480,8 +1482,10 @@ export class Stage {
     const side = new T.Vector3(0, 1, 0).cross(toSun).normalize()
     const over = new T.Vector3().crossVectors(toSun, side)
     const step = (r * 2) / shadow.mapSize.x
-    const [a, b, c] = [side, over, toSun].map((v) => at.dot(v))
-    target.position.set(0, 0, 0).addScaledVector(side, Math.round(a / step) * step).addScaledVector(over, Math.round(b / step) * step).addScaledVector(toSun, c)
+    const { from } = this.shone
+    if (!this.shone.toSun.equals(toSun) || this.shone.step !== step) from.copy(target.position), this.shone.toSun.copy(toSun), (this.shone.step = step)
+    const [a, b, c] = [side, over, toSun].map((v) => at.dot(v) - from.dot(v))
+    target.position.copy(from).addScaledVector(side, Math.round(a / step) * step).addScaledVector(over, Math.round(b / step) * step).addScaledVector(toSun, c)
     // (So far off that all whose shadow is followed is before it.)
     const far = Math.ceil(r + Math.min((HEIGHT - LOWEST_Y) / toSun.y, SHADOW_L_MAX / Math.hypot(toSun.x, toSun.z) + HEIGHT))
     position.copy(target.position).addScaledVector(toSun, far)
