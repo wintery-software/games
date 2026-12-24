@@ -25,6 +25,7 @@ describe('a quality', () => {
     expect(names('duckNeck')).toEqual(['鸭脖', '美味鸭脖', '招牌鸭脖', '极品鸭脖', '绝味鸭脖'])
     expect(names('katana')).toEqual(['武士刀', '稀有武士刀', '罕见武士刀', '传说武士刀', '不朽武士刀'])
     expect(gearIn({ kind: 'pistol', q: 3 }).name).toBe('传说 Block 19 手枪')
+    expect(names('parts')).toEqual(['零件', '稀有零件', '罕见零件', '传说零件', '不朽零件'])
     // (The word alone is coloured.)
     expect(namePartsOf({ kind: 'duckNeck', q: 4 })).toEqual(['绝味', '鸭脖'])
     expect(namePartsOf({ kind: 'pistol', q: 3 })).toEqual(['传说', ' Block 19 手枪'])
@@ -41,14 +42,15 @@ describe('a quality', () => {
           // (Raw, it makes one no more ill.)
           expect(more.gives?.poison, kind).toBe((gearOf(kind) as Food).gives?.poison)
           expect([more.roomDays, more.cures, more.kg]).toEqual([(less as Food).roomDays, (less as Food).cures, less.kg])
-        } else {
+        } else if (more.is === 'material') expect({ ...more, name: '' }).toEqual({ ...less, name: '' })
+        else {
           expect((more as Weapon).damage, kind).toBeGreaterThan((less as Weapon).damage)
           expect((more as Weapon).hits, kind).toBeGreaterThan((less as Weapon).hits)
           expect([(more as Weapon).everyS, more.kg]).toEqual([(less as Weapon).everyS, less.kg])
         }
       }
   })
-  test('is had by weapons, guns and food alone', () => {
+  test('is had by weapons, guns, their parts and food alone', () => {
     for (const kind of ['bandage', 'cap', 'shells', 'water'] as const) expect(newStack(kind, NOW, 1, 4)).toEqual(newStack(kind, NOW, 1))
     expect(newStack('bat', NOW)).not.toHaveProperty('q')
     // What was kept before there was any is of the plainest.
