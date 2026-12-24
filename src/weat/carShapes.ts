@@ -2,13 +2,15 @@
 // as a line round it seen from above, and how far each height of it lies in from that line; all else on it (lamps, gaps,
 // trim) is laid on the same surface. What has struck it bends all of it alike, before it is turned into triangles.
 //
-// As the guns (gunShapes.ts), each is told once and made two ways: in full, for a car a player is driving; and simply, for
-// all others (on the road, parked, wrecked): the same outline, without what is small on it.
+// Each is told once and made two ways: finely (carFine.ts), for the pictures the cars are painted with (carSkin.ts); and,
+// with those on it, of as few shapes as its outline takes (carBody.ts), as the game draws it.
 //
 // Its front to +z, its left to +x, as the cars go (cars.ts).
 
 import * as T from 'three'
 
+import type { SkinState } from './carFine'
+import { type Skin, skinAt, type SkinView, viewOf } from './carSkin'
 import type { Builder } from './model'
 
 export type Corner = readonly [x: number, y: number, z: number]
@@ -45,30 +47,52 @@ export const hinge = (at: Corner, axis: 'x' | 'y', by: number) => {
 
 export class CarMaker {
   private places: ((p: Corner) => Corner)[] = []
-  /** `bend`: where each point of it has been pushed to. `glass`: where glass one sees through goes; none: it is drawn as the rest, dark. */
+  /** The pictures what is made now is painted with, and in which state it shows it; null: it has its colour alone. */
+  state: SkinState | null = null
+  /** `bend`: where each point of it has been pushed to. `skin`: the pictures of it. */
   constructor(
     readonly b: Builder,
-    readonly isFull: boolean,
     private readonly bend: (p: Corner) => Corner = (p) => p,
-    readonly glass: Builder | null = null,
+    private readonly skin: Skin | null = null,
   ) {}
+  /** The picture it is painted with, if not the one that shows best what faces its way. */
+  view: SkinView | null = null
+  /** It is seen from its side or its ends, however much it leans. */
+  isUpright = false
+  /** How much light it gives of its own (Builder). */
+  glow = 0
+  /** What `f` makes, painted so. */
+  as(state: SkinState | null, f: () => void) {
+    const was = this.state
+    this.state = state
+    f()
+    this.state = was
+  }
   /** What `f` makes, moved with something that swings. */
   moved(place: (p: Corner) => Corner, f: () => void) {
     this.places.push(place)
     f()
     this.places.pop()
   }
-  private put(to: Builder, c: Colour, at: readonly Corner[], normal: readonly Corner[]) {
+  /** `own`: the same corners before anything was bent, by which it is painted. */
+  private put(to: Builder, c: Colour, at: readonly Corner[], normal: readonly Corner[], own: readonly Corner[], state = this.state) {
     let [p, n] = [at, normal]
     for (const place of this.places.toReversed()) {
       n = n.map((v, i) => minus(place([p[i][0] + v[0], p[i][1] + v[1], p[i][2] + v[2]]), place(p[i])))
       p = p.map(place)
     }
     const mid = (i: 0 | 1 | 2) => (at[0][i] + at[1][i] + at[2][i]) / 3
-    to.faces(typeof c === 'string' ? c : c([mid(0), mid(1), mid(2)]), p.flat(), n.flat())
+    let skin: number[] | undefined
+    if (this.skin && state) {
+      const flat = long(cross(minus(own[1], own[0]), minus(own[2], own[0])))
+      const s = normal.reduce((sum, v) => sum + dot(v, flat), 0) < 0 ? -1 : 1
+      const view = this.view ?? viewOf([flat[0] * s, this.isUpright ? 0 : flat[1] * s, flat[2] * s])
+      skin = own.flatMap((q) => skinAt(this.skin!, state, view, q))
+    }
+    to.faces(typeof c === 'string' ? c : c([mid(0), mid(1), mid(2)]), p.flat(), n.flat(), this.glow, skin)
   }
-  /** A surface through rows of points, round where it turns a little; it faces away from `from`. `isOff`: the squares left out. */
-  sheet(c: Colour, rows: readonly (readonly Corner[])[], from: Corner, isOff: (row: number, i: number) => boolean = () => false, to = this.b) {
+  /** A surface through rows of points, round where it turns a little; it faces away from `from`. `isOff`: the squares left out; `stateOf`: those painted otherwise. */
+  sheet(c: Colour, rows: readonly (readonly Corner[])[], from: Corner, isOff: (row: number, i: number) => boolean = () => false, stateOf: (row: number, i: number) => SkinState | null = () => this.state) {
     const p = rows.map((r) => r.map(this.bend))
     const [R, N] = [p.length - 1, p[0].length - 1]
     const face: Corner[][] = []
@@ -103,7 +127,8 @@ export class CarMaker {
           const flat = cross(minus(b, a), minus(d, a))
           if (Math.hypot(...flat) < 1e-7) continue
           const [, k, l] = dot(flat, own) < 0 ? [three[0], three[2], three[1]] : three
-          this.put(to, c, [a, q[k], q[l]], [n[three[0]], n[k], n[l]])
+          const corner = (j: number) => rows[at[j][0]][at[j][1]]
+          this.put(this.b, c, [a, q[k], q[l]], [n[three[0]], n[k], n[l]], [corner(three[0]), corner(k), corner(l)], stateOf(r, i))
         }
       }
   }
@@ -114,7 +139,7 @@ export class CarMaker {
       return T.ShapeUtils.isClockWise(v) === isLeft ? v.reverse() : v
     }
     const [rim, cuts] = [wound(outline, true), holes.map((h) => wound(h, false))]
-    const all = [rim, ...cuts].flat().map((v) => this.bend(on([v.x, v.y])))
+    const all = [rim, ...cuts].flat().map((v) => on([v.x, v.y]))
     for (const [i, j, k] of T.ShapeUtils.triangulateShape(rim, cuts)) this.three(c, all[i], all[j], all[k], out, to)
   }
   /** A line `by` wide round an outline, outside it. */
@@ -133,19 +158,30 @@ export class CarMaker {
     })
     outline.forEach((p, i) => this.quad(c, on(p), on(outline[(i + 1) % n]), on(outer[(i + 1) % n]), on(outer[i]), out))
   }
-  private three(c: Colour, a: Corner, b: Corner, d: Corner, out: Corner, to = this.b) {
+  private three(c: Colour, p: Corner, q: Corner, r: Corner, out: Corner, to = this.b) {
+    const [a, b, d] = [p, q, r].map(this.bend)
     const n = long(cross(minus(b, a), minus(d, a)))
     const isOut = dot(n, out) >= 0
     const own: Corner = isOut ? n : [-n[0], -n[1], -n[2]]
-    this.put(to, c, isOut ? [a, b, d] : [a, d, b], [own, own, own])
+    this.put(to, c, isOut ? [a, b, d] : [a, d, b], [own, own, own], isOut ? [p, q, r] : [p, r, q])
   }
   /** One of three corners, and one of four, bent as the rest. */
   tri(c: Colour, a: Corner, b: Corner, d: Corner, out: Corner) {
-    this.three(c, this.bend(a), this.bend(b), this.bend(d), out)
+    this.three(c, a, b, d, out)
   }
   quad(c: Colour, a: Corner, b: Corner, d: Corner, e: Corner, out: Corner) {
     this.tri(c, a, b, d, out)
     this.tri(c, a, d, e, out)
+  }
+  /** A flat one round `mid`, through what is about it; painted as if that were the middle of the car, on its ground. */
+  disc(rim: readonly Corner[], mid: Corner, out: Corner) {
+    const own = (p: Corner): Corner => [0, p[1] - mid[1], p[2] - mid[2]]
+    for (let i = 1; i < rim.length - 1; i++) {
+      const [a, b, c] = [rim[0], rim[i], rim[i + 1]]
+      const isOut = dot(cross(minus(b, a), minus(c, a)), out) >= 0
+      const at = isOut ? [a, b, c] : [a, c, b]
+      this.put(this.b, '#ffffff', at, [out, out, out], at.map(own))
+    }
   }
   /** A box about its middle, leaning back by `lean` (rad); without its underside. */
   box(c: Colour, x: number, y: number, z: number, w: number, h: number, d: number, lean = 0) {

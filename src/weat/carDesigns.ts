@@ -7,7 +7,7 @@ import { BODIES } from './cars'
 
 /** Laid on its side: from `u[0]` to `u[1]` round it from the middle of its nose, its lower and its upper edge over the ground at either end. */
 export type Patch = { u: Flat; low: Flat; high: Flat }
-type Trim = Patch & { c: string; off?: number; /** On the full one only. */ isFine?: boolean }
+type Trim = Patch & { c: string; off?: number }
 
 export type CarDesign = {
   /** A body of its size (cars.ts). */
@@ -97,16 +97,16 @@ const SALOON: CarDesign = {
   trims: [
     // The great mouth under its nose, and a thin line over it from lamp to lamp.
     { c: DARK, u: [0, 0.52], low: [0.29, 0.33], high: [0.52, 0.47] },
-    { c: DARK, u: [0, 0.44], low: [0.6, 0.605], high: [0.63, 0.635], isFine: true },
-    { c: PLASTIC, u: [0, 0.6], low: [0.335, 0.36], high: [0.35, 0.372], off: 0.012, isFine: true },
-    { c: PLASTIC, u: [0, 0.58], low: [0.4, 0.41], high: [0.414, 0.42], off: 0.012, isFine: true },
-    { c: PLASTIC, u: [0, 0.55], low: [0.46, 0.45], high: [0.474, 0.46], off: 0.012, isFine: true },
-    { c: DARK, u: [0.66, 0.86], low: [0.34, 0.33], high: [0.47, 0.5], isFine: true },
-    { c: WHITE, u: [0.7, 0.8], low: [0.39, 0.39], high: [0.425, 0.43], off: 0.014, isFine: true },
+    { c: DARK, u: [0, 0.44], low: [0.6, 0.605], high: [0.63, 0.635] },
+    { c: PLASTIC, u: [0, 0.6], low: [0.335, 0.36], high: [0.35, 0.372], off: 0.012 },
+    { c: PLASTIC, u: [0, 0.58], low: [0.4, 0.41], high: [0.414, 0.42], off: 0.012 },
+    { c: PLASTIC, u: [0, 0.55], low: [0.46, 0.45], high: [0.474, 0.46], off: 0.012 },
+    { c: DARK, u: [0.66, 0.86], low: [0.34, 0.33], high: [0.47, 0.5] },
+    { c: WHITE, u: [0.7, 0.8], low: [0.39, 0.39], high: [0.425, 0.43], off: 0.014 },
     { c: PLASTIC, u: [5.02, 5.95], low: [0.25, 0.25], high: [0.37, 0.4] },
-    { c: RED, u: [5.02, 5.2], low: [0.42, 0.42], high: [0.45, 0.45], isFine: true },
-    { c: CHROME, u: [5.62, 5.95], low: [0.845, 0.845], high: [0.862, 0.862], off: 0.012, isFine: true },
-    { c: PLASTIC, u: [1.75, 4.05], low: [0.205, 0.205], high: [0.245, 0.245], isFine: true },
+    { c: RED, u: [5.02, 5.2], low: [0.42, 0.42], high: [0.45, 0.45] },
+    { c: CHROME, u: [5.62, 5.95], low: [0.845, 0.845], high: [0.862, 0.862], off: 0.012 },
+    { c: PLASTIC, u: [1.75, 4.05], low: [0.205, 0.205], high: [0.245, 0.245] },
   ],
   plateY: 0.62,
   exhausts: [-0.52],
@@ -155,17 +155,17 @@ const UTILITY: CarDesign = {
     // Its grille, from lamp to lamp, with a bar across; and the guard under it.
     { c: DARK, u: [0, 0.48], low: [0.62, 0.64], high: [0.83, 0.83] },
     { c: CHROME, u: [0, 0.48], low: [0.71, 0.72], high: [0.745, 0.75], off: 0.016 },
-    ...[0.65, 0.685, 0.775, 0.8].map((y): Trim => ({ c: PLASTIC, u: [0, 0.47], low: [y, y], high: [y + 0.012, y + 0.012], off: 0.013, isFine: true })),
-    { c: DARK, u: [0, 0.6], low: [0.3, 0.3], high: [0.47, 0.45], isFine: true },
+    ...[0.65, 0.685, 0.775, 0.8].map((y): Trim => ({ c: PLASTIC, u: [0, 0.47], low: [y, y], high: [y + 0.012, y + 0.012], off: 0.013 })),
+    { c: DARK, u: [0, 0.6], low: [0.3, 0.3], high: [0.47, 0.45] },
     { c: '#8b9195', u: [0, 0.42], low: [0.215, 0.23], high: [0.29, 0.29], off: 0.02 },
-    { c: WHITE, u: [0.72, 0.84], low: [0.42, 0.42], high: [0.47, 0.47], off: 0.012, isFine: true },
+    { c: WHITE, u: [0.72, 0.84], low: [0.42, 0.42], high: [0.47, 0.47], off: 0.012 },
     // The cladding along its foot.
     { c: PLASTIC, u: [0.6, 1.3], low: [0.21, 0.21], high: [0.4, 0.42], off: 0.008 },
     { c: PLASTIC, u: [2.18, 4.12], low: [0.21, 0.21], high: [0.36, 0.36], off: 0.008 },
     { c: PLASTIC, u: [4.98, 6.2], low: [0.21, 0.21], high: [0.47, 0.47], off: 0.008 },
-    { c: RED, u: [5.12, 5.3], low: [0.4, 0.4], high: [0.435, 0.435], off: 0.014, isFine: true },
-    { c: CHROME, u: [5.62, 6.2], low: [0.8, 0.8], high: [0.825, 0.825], off: 0.012, isFine: true },
-    { c: '#8b9195', u: [5.75, 6.2], low: [0.215, 0.215], high: [0.28, 0.28], off: 0.018, isFine: true },
+    { c: RED, u: [5.12, 5.3], low: [0.4, 0.4], high: [0.435, 0.435], off: 0.014 },
+    { c: CHROME, u: [5.62, 6.2], low: [0.8, 0.8], high: [0.825, 0.825], off: 0.012 },
+    { c: '#8b9195', u: [5.75, 6.2], low: [0.215, 0.215], high: [0.28, 0.28], off: 0.018 },
   ],
   plateY: 0.63,
   exhausts: [0.55, -0.55],
@@ -177,4 +177,6 @@ const UTILITY: CarDesign = {
 
 /** Which of them each body is (cars.ts, by its size and its make); those not told are still the plain ones. */
 const DESIGN_OF: readonly (CarDesign | null)[] = [SALOON, null, SALOON, null, null, SALOON, null, null, SALOON, null, SALOON, null, UTILITY, null, UTILITY, null]
+/** All there are, in the order their pictures lie in (carSkin.ts). */
+export const designs: readonly CarDesign[] = [SALOON, UTILITY]
 export const designOf = (look: number) => DESIGN_OF[look % BODIES]

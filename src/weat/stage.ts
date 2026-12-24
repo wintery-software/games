@@ -11,6 +11,8 @@ import * as T from 'three'
 import type { Shadows, Sharpness } from '@/shared/settings'
 import type { PictureQuality } from './autoPicture'
 import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
+import { SKIN_PARS, SKIN_VERTEX } from './carSkin'
+import carSkins from './carSkins.png?url'
 import type { CarHarm } from './carHarm'
 import { BODIES, LOADS, type ParkedCar } from './cars'
 import type { Worn } from './clothes'
@@ -335,6 +337,9 @@ export class Stage {
   private ghost: { cell: number; mesh: T.Mesh } | null = null
   private ghostMaterial: T.MeshLambertMaterial
   private glassMaterial: T.MeshLambertMaterial
+  /** What the cars are painted with (carSkin.ts), once it has come. */
+  private skins = { value: new T.Texture() }
+  private skinned: Promise<void>
   private sheepGeometry = sheepModel()
   private bombGeometry = bombModel()
   private gear = new Map<DropKind | HeldKind, T.BufferGeometry>()
@@ -380,6 +385,13 @@ export class Stage {
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = T.PCFShadowMap
     const tiles = makeTiles()
+    this.skinned = new T.TextureLoader().loadAsync(carSkins).then(
+      (t) => {
+        Object.assign(t, { flipY: false, colorSpace: T.NoColorSpace, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true })
+        this.skins.value = t
+      },
+      () => {},
+    )
     this.landMaterial = this.glowing(new T.MeshLambertMaterial({ map: tiles.color, normalMap: tiles.relief, normalScale: new T.Vector2(0.9, 0.9), vertexColors: true, color: new T.Color(TINT_MAX, TINT_MAX, TINT_MAX) }), 'sampledDiffuseColor.a', 'sampledDiffuseColor.rgb', true)
     this.material = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
     this.thingsMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', true)
@@ -434,6 +446,12 @@ export class Stage {
       Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
       if (isLand) (s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SOIL_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoil = soil;')), (s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SOIL_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SOILED}`))
+      // (A car's body is painted with its pictures; what has none, with its colours alone.)
+      if (!isLand) {
+        s.uniforms.skins = this.skins
+        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SKIN_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = aSkin;')
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SKIN_PARS}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = skinned(diffuseColor.rgb);')
+      }
       if (isLands && !isLand) for (const k of ['vertexShader', 'fragmentShader'] as const) s[k] = s[k].replace('#include <common>', `#include <common>\n${k === 'vertexShader' ? 'attribute vec2 stem;' : ''} varying vec2 vStem;`)
       if (isLands && !isLand) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStem = stem;')
       if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')
@@ -1399,7 +1417,7 @@ export class Stage {
     this.gl.setRenderTarget(this.liftTarget)
     all.push(this.compileLift())
     this.gl.setRenderTarget(null)
-    await Promise.all(all)
+    await Promise.all([...all, this.skinned])
     target.dispose()
   }
   /** (With someone in it.) */

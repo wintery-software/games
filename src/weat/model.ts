@@ -68,6 +68,8 @@ export class Builder {
   private at: number[] = []
   private normal: number[] = []
   private color: number[] = []
+  /** Where in the cars' pictures each point is (carSkin.ts), as far as there are any that are; 0: nowhere. */
+  private skin: number[] = []
   /** The cell of the tree each point is of, along x and z; −1: of none. */
   private stem: number[] = []
   private stack = [new T.Matrix4()]
@@ -109,8 +111,9 @@ export class Builder {
       this.stem.push(this.isTree ? Math.floor(this.root.x) : -1, this.isTree ? Math.floor(this.root.z) : -1)
     }
   }
-  /** Faces of its own, three corners each, and which way each corner faces; in one colour, `glow` as of a part. */
-  faces(c: string, at: readonly number[], normal: readonly number[], glow = 0) {
+  /** Faces of its own, three corners each, and which way each corner faces; in one colour, `glow` as of a part; `skin`: painted with a car's picture, where in it each is. */
+  faces(c: string, at: readonly number[], normal: readonly number[], glow = 0, skin?: readonly number[]) {
+    if (skin) this.skinned(...skin)
     m.copy(this.stack.at(-1)!)
     n3.getNormalMatrix(m)
     const [r, g, b] = rgbOf(c)
@@ -122,6 +125,10 @@ export class Builder {
       this.color.push(r, g, b, 1 - glow / 2.55)
       this.stem.push(-1, -1)
     }
+  }
+  private skinned(...skin: number[]) {
+    while (this.skin.length < this.count * 2) this.skin.push(0)
+    this.skin.push(...skin)
   }
   /** A box standing on y. */
   box(w: number, h: number, d: number, c: string, x: number, y: number, z: number, ry = 0, jitter?: number) {
@@ -170,6 +177,7 @@ export class Builder {
 
   /** All of another's shapes, as they stand. */
   add(b: Builder) {
+    if (b.skin.length) this.skinned(...b.skin)
     for (const [mine, theirs] of [[this.at, b.at], [this.normal, b.normal], [this.color, b.color], [this.stem, b.stem]]) for (let i = 0; i < theirs.length; i++) mine.push(theirs[i])
     this.panes.push(...b.panes)
   }
@@ -180,6 +188,10 @@ export class Builder {
     g.setAttribute('normal', new T.BufferAttribute(Int8Array.from(this.normal, (n) => Math.round(n * 127)), 3, true))
     g.setAttribute('color', new T.BufferAttribute(Uint8Array.from(this.color, (c) => Math.max(0, Math.min(255, Math.round(c * 255)))), 4, true))
     g.setAttribute('stem', new T.BufferAttribute(Int16Array.from(this.stem), 2))
+    if (this.skin.length) {
+      while (this.skin.length < this.count * 2) this.skin.push(0)
+      g.setAttribute('aSkin', new T.BufferAttribute(Uint16Array.from(this.skin, (v) => Math.round(v * 65535)), 2, true))
+    }
     return g
   }
 }

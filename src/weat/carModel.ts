@@ -1,7 +1,7 @@
 // The cars people flee in (traffic.ts), as they are drawn: the parked ones' bodies (model.ts `car`), what was tied to
 // the roof in a hurry, and their lamps, which are meshes of their own: lit by night, and as they brake. Each is built
 // once and shared by all that look so; one that something has happened to (carHarm.ts) is built for itself (wreckModel.ts).
-// Only one with a player at its wheel is made in full, with windows one sees through (carBody.ts).
+// Only one with a player at its wheel has windows one sees through (carBody.ts).
 
 import type * as T from 'three'
 
@@ -82,16 +82,15 @@ function build(look: number, id = 0, harm: CarHarm | null = null): CarParts {
   const isTall = isTallCar(kind)
   const h = harm && harmOf(id, harm)
   const design = designOf(kind)
-  const isFull = !!design && harm?.driver === 'player' && !harm.isWreck
-  const glass = isFull ? new Builder(1) : null
-  if (h) wreck(body, kind, h, isFull, glass)
+  const glass = design && harm?.driver === 'player' && !harm.isWreck ? new Builder(1) : null
+  if (h) wreck(body, kind, h, glass)
   else car(body, kind)
   if (harm && harm.driver !== 'out' && !harm.isWreck) sit(body, harm.who ?? `driver ${id}`, harm.driver === 'dead', harm.gender)
   if (!harm?.isWreck) load(body, Math.floor(look / BODIES), ...(design?.loadAt ?? ([isTall ? 1.69 : 1.41, isTall ? -0.75 : -0.5] as const)))
   // (Just over the unlit ones it is drawn with; pushed in with its ends.)
   const end = sizeOf(kind).l / 2 + 0.03
   const [front, back] = [(h?.front ?? 0) * 0.75, (h?.back ?? 0) * 0.65]
-  if (design && !harm?.isWreck) carLamps(design, h ?? {}, lamps, brakes)
+  if (design && !harm?.isWreck) carLamps(design, h ?? {}, !!glass, lamps, brakes)
   else if (!harm?.isWreck)
     for (const s of [-1, 1]) {
       if (s < 0 || front < 0.25) lamps.part('box', '#fff3d0', s * 0.66, 0.615, end - front, 0.36, 0.12, 0.03, 0, 0, 0, 2.2, 0)
