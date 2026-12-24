@@ -272,14 +272,15 @@ export const WEAT_ICONS: ReadonlyMap<IconSvgElement, SquareIcon> = new Map<IconS
   [
     MouseRightClick03Icon,
     art(`
-      .#####.
+      ..###..
+      .#.###.
       #..####
       #..####
       #######
       #.....#
       #.....#
-      #.....#
-      .#####.`),
+      .#...#.
+      ..###..`),
   ],
 
   // What points at something in a lesson: a line round it, and its fill.
