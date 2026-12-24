@@ -159,9 +159,9 @@ const USE_EVERY_S = 0.3
 const SPOILED_K = 0.4
 const SPOILED_CHANCE = 0.5
 const SPOILED_S = 25
-/** Off the ground, one has jumped who has been so far over where they stood; and comes down once so far under the highest they have been (m). */
-const ROSE_MIN = 0.05
-const FELL_MIN = 0.02
+/** So far over the ground, and over where they stood, one has jumped; and comes down once so far under the highest they have been (m). */
+const ROSE_MIN = 0.02
+const FELL_MIN = 0.005
 /** A swing may come so much sooner than its time: the page's clock is not the server's. */
 const EARLY_K = 0.85
 /** A shot may come so much sooner than that (s), for the world goes by in steps and two sent apart may be heard at once; the next then waits as much longer. */
@@ -217,7 +217,7 @@ export const NOBODY = { id: 'nobody', name: NOBODY_NAME }
 
 export type Player = { id: string; name: string; /** Chosen before they are first in the world (gender.ts); none: not yet. */ gender?: Gender; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; spans?: Spans; powers?: Powers; stamina: Stamina; worn: Worn; /** Where they last fell, until they have been back; in a room, where one comes out of it. */ fellAt?: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark?: { x: number; z: number } | null; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand?: Errand | null; errandsTaken?: ErrandsTaken; /** What they have moved in a half hour (work.ts), and whether they have a crate in their hands (not kept). */ work?: Work; isLoaded?: boolean; /** The place whose crates they have taken on to move. */ job?: string | null; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** What they keep there; none: nothing yet. */ store?: HomeKept; /** How good their workbench there is (forge.ts); none: as it came. */ bench?: number; /** What they have met (codex.ts); none: nothing yet. */ codex?: CodexEntry[]; /** Their experience, and the points on their attributes (attributes.ts); none: nothing yet. */ xp?: number; points?: Points; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
-export type Here = Player & { inside: InRoom | null; codex: CodexEntry[]; xp: number; points: Points } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; /** What they fire takes no round, and filling a gun neither rounds nor time. */ hasEndlessRounds: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Their page is still loading: no one meets them until it says they are here. */ isComing: boolean; /** They ride a lift, until then at the latest: no one meets them before they are out of it. */ rideUntil: number; /** On their way through a door (indoors.ts); and how many times more nothing harms them on such a way, as it was then. */ passing: Passing | null; guards: { n: number; at: number }; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; stack: Stack; at: number } | null; usedAt: number; sparedUntil: number; /** Knocked off their feet, until then; and the car they are dragged under. */ flooredUntil: number; under: number | null; /** What of their stamina they were last told. */ toldStamina: number; /** The car whose driver they have a gun on. */ aimsAt: number | null; /** The place far off they look at along their gun (`eyeOf`). */ eye: { x: number; z: number } | null; /** The car they drive. */ drives: number | null; isFolk: boolean; /** Where they stood last (y); whether they have jumped from there and are not down yet; and, a blow on the way down having struck nothing, until when they stagger. */ stoodY?: number; air?: 'rises' | 'falls' | null; staggersUntil?: number }
+export type Here = Player & { inside: InRoom | null; codex: CodexEntry[]; xp: number; points: Points } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; /** What they fire takes no round, and filling a gun neither rounds nor time. */ hasEndlessRounds: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Their page is still loading: no one meets them until it says they are here. */ isComing: boolean; /** They ride a lift, until then at the latest: no one meets them before they are out of it. */ rideUntil: number; /** On their way through a door (indoors.ts); and how many times more nothing harms them on such a way, as it was then. */ passing: Passing | null; guards: { n: number; at: number }; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; stack: Stack; at: number } | null; usedAt: number; sparedUntil: number; /** Knocked off their feet, until then; and the car they are dragged under. */ flooredUntil: number; under: number | null; /** What of their stamina they were last told. */ toldStamina: number; /** The car whose driver they have a gun on. */ aimsAt: number | null; /** The place far off they look at along their gun (`eyeOf`). */ eye: { x: number; z: number } | null; /** The car they drive. */ drives: number | null; isFolk: boolean; /** Whether they have jumped, and are not down yet; where they stood last and the highest they have been since (y); and, a blow on the way down having struck nothing, until when they stagger. */ air?: 'rises' | 'falls' | null; leap?: { stoodY: number; topY: number }; staggersUntil?: number }
 /** What someone is eating or putting to use, from where in their pack; begun, and done (s). */
 type Use = { slot: number; stack: Stack; from: number; at: number }
 /** Laid down: some of one thing, or coins. */
@@ -316,6 +316,8 @@ export class World {
   private gone = new Set<string>()
   private scriptAt = 0
   private wasNight = false
+  /** Where players have fallen, and the room it was in, until they are up again: they see what goes on there meanwhile, so it goes on. */
+  private lying = new Map<string, Point & { slot: number | null }>()
   /** Since when cars have shut someone in. */
   private shutSince = new Map<string, number>()
   private shutAskedAt = 0
@@ -379,6 +381,7 @@ export class World {
       rnd,
       levelIn: this.levelIn,
       prey: () => this.everyone().filter((p) => !this.indoors.planFor(p)?.isSafe).map(this.preyOf),
+      lying: () => [...this.lying.values()],
       eyes: () => [...this.players.values()].flatMap((p) => { const at = this.eyeOf(p); return at ? { ...at, livedS: p.life.s } : [] }),
       // (Not where it is safe, nor just up again; nor one's own team.)
       foes: (by) => this.foesIn(by) ?? this.everyone().filter((p) => p.id !== by && !this.teams.isMate(by, p.id) && p.drives === null && !isProof(p.effects) && !isGuarded(p) && !this.indoors.planFor(p)?.isSafe),
@@ -394,6 +397,7 @@ export class World {
     this.traffic = new Traffic({
       grid: () => this.grid,
       rnd,
+      lying: () => [...this.lying.values()],
       // (Cars are on the roads by the time one whose page is loading is here.)
       people: () => [...this.everyone(), ...[...this.players.values()].filter((p) => this.isAway(p) && !p.isDown)].map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, isFolk: p.isFolk, isSpared: this.isAway(p) || !!p.passing || this.time < p.sparedUntil, isLying: this.time < p.flooredUntil, isUnder: p.under !== null, isDriving: p.drives !== null })),
       zombies: () => this.horde.all.values(),
@@ -412,6 +416,7 @@ export class World {
       grid: () => this.grid,
       rnd,
       players: () => this.standing().filter((p) => !p.inside),
+      lying: () => [...this.lying.values()],
       zombies: () => this.horde.all.values(),
       cars: () => this.traffic.all.values(),
       isFloored: this.isFloored,
@@ -426,6 +431,7 @@ export class World {
       rnd,
       now: this.now,
       players: () => this.standing().filter((p) => p.inside),
+      isSeenByFallen: (slot) => [...this.lying.values()].some((p) => p.slot === slot),
       planOf,
       make: (id, at, inside, own) => this.newFolk(id, at, { ...own, coins: 0, inside: { ...inside, out: at } }),
       shoot: (p, facing) => this.shoot(p, facing),
@@ -714,6 +720,7 @@ export class World {
     this.news.push({ t: 'went', id })
     this.teams.went(id)
     this.chat.gone()
+    this.lying.delete(id)
     const keep = this.playerKept(p)
     if (p.inside) this.indoors.gone(p, p.inside)
     return keep
@@ -1239,10 +1246,11 @@ export class World {
     for (const { id, body: b } of this.tablets.values()) if (b && Math.hypot(b.x - p.x, b.z - p.z) < BODY_FAR) for (const [x, y, z, cell] of b.pieces) boxes.push({ id, x: b.x + x, y: b.y + y, z: b.z + z, h: heightOf(cell) || 1 })
     const floor = floorAt(this.grid, boxes, p.x, p.z, p.y + 0.05)
     const isWet = isWetAt(this.grid, p.y)
+    const leap = (p.leap ??= { stoodY: p.y, topY: p.y })
+    if (isWet || p.y - floor.y <= (floor.on ? RIDE_LAG : ROSE_MIN)) (leap.stoodY = leap.topY = p.y), (p.air = null)
+    else (leap.topY = Math.max(leap.topY, p.y)), (p.air = leap.topY - leap.stoodY <= ROSE_MIN ? null : leap.topY - p.y > FELL_MIN ? 'falls' : 'rises')
     // (A machine going down is a little ahead of who rides it.)
-    if (!isWet && floor.y < p.y - (floor.on ? RIDE_LAG : 0.1)) return void (p.air = p.fallFrom - (p.stoodY ?? p.fallFrom) < ROSE_MIN ? null : p.fallFrom - p.y > FELL_MIN ? 'falls' : 'rises')
-    p.air = null
-    p.stoodY = p.y
+    if (!isWet && floor.y < p.y - (floor.on ? RIDE_LAG : 0.1)) return
     const [high, by] = [p.fallFrom - floor.y, p.droppedBy]
     p.fallFrom = p.y
     p.droppedBy = null
@@ -1804,6 +1812,7 @@ export class World {
     this.spill(p)
     this.loseCarried(p)
     if (p.isFolk) return void Object.assign(p, { isDown: true, isMoving: false, isRunning: false, under: null, reload: null })
+    this.lying.set(p.id, { x: p.x, y: p.y, z: p.z, slot: p.inside?.slot ?? null })
     const from = p.inside?.out ?? p
     p.fellAt = { x: round(from.x), z: round(from.z) }
     if (!this.isLeftAt(p)) p.fellAt = null
@@ -1844,6 +1853,7 @@ export class World {
   }
   private rise(p: Here) {
     p.isDown = false
+    this.lying.delete(p.id)
     // (Something may have gone off there since.)
     this.placeAt(p, this.nearTo(p))
     p.sparedUntil = this.time + PROOF_S

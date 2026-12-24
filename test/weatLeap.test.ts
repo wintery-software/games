@@ -7,6 +7,7 @@ import { asideOf, GUNS, mostAside, STRAY_RUN } from '@/weat/guns'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { STRUCK_R } from '@/weat/shot'
+import { FALLS_V, GRAVITY, JUMP_V } from '@/weat/walk'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -54,6 +55,20 @@ describe('a blow struck coming down from a jump', () => {
       expect(plain.news.some((n) => n.t === 'leapt')).toBe(false)
     }
     expect([GEAR.knife.leap, GEAR.shovel.leap > 0.5, GEAR.sledgehammer.leap > GEAR.shovel.leap]).toEqual([0.5, true, true])
+  })
+  test('is one, and a shot in the air is wide, from the moment the page has it so, whenever it last told where they were', () => {
+    const up = (s: number) => JUMP_V * s - (GRAVITY * s * s) / 2
+    const seen = (s: number, last: number) => {
+      const { p, at } = make('knife')
+      for (let t = last % 0.1; t < s; t += 0.1) at(up(t))
+      at(up(s))
+      return p.air
+    }
+    const [falls, down] = [(JUMP_V + FALLS_V) / GRAVITY, (2 * JUMP_V) / GRAVITY]
+    for (let last = 0; last < 0.1; last += 0.01) {
+      expect(seen(1 / 60, last)).toBe('rises')
+      for (const s of [falls, down - 0.01]) expect(seen(s, last), `${s} ${last}`).toBe('falls')
+    }
   })
   test('is none for one who steps off a slab, or is down again', () => {
     expect(struck('knife', [-0.2, -0.4]).news.some((n) => n.t === 'leapt')).toBe(false)

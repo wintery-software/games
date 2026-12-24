@@ -30,6 +30,8 @@ import { zombieOf } from './zombies'
 /** Where on the land it is played: a street by the park, level and with nothing in the way (units, from the birthplace). */
 const SPOT = { x: 46, z: -28 }
 const ZOOM = 1.6
+/** CSS pixels to a unit at a zoom of 1. */
+const UNIT_PX = 26
 const DAY = { height: 46, azimuth: 205 }
 const CHEST_H = 1
 const TURN_K = 16
@@ -133,6 +135,7 @@ export class LessonPlay {
   ) {
     this.grid = new Grid((c) => land.chunk(c), solidsOf(land))
     this.stage = new Stage(canvas, this.grid)
+    this.stage.unitPx = UNIT_PX
     this.stage.setGrid(this.grid, land)
     this.home = { x: land.birthplace.x + SPOT.x, z: land.birthplace.z + SPOT.z }
     this.model = this.stage.person('lesson')
@@ -322,7 +325,7 @@ export class LessonPlay {
       return this.put(this.shown.hand, { ...held!, loaded: Math.max(0, held!.loaded! - 1) })
     }
     const w = weaponAt(this.shown.pack, this.shown.hand)
-    this.model.userData.motion.swing(swingingOf(held?.kind ?? null), w.kg, me.facing)
+    this.model.userData.motion.swing(swingingOf(held?.kind ?? null), w.kg, me.facing, w.hands === 2)
     this.stage.effects.sweep(me.x, me.y + 0.95, me.z, me.facing, w.reach, (w.arcDeg * Math.PI) / 180)
     this.blowS = LAND_S
   }
