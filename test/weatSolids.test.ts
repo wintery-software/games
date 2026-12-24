@@ -40,7 +40,7 @@ test('a wall at a slant is slid along, past where its pieces do not quite meet; 
   const [cos, sin] = [Math.cos(0.4), Math.sin(0.4)]
   // (Two pieces of one wall, the first a centimetre nearer to who walks by it.)
   const pieces = [0, 1].map((i): Solid => ({ x: 20 + cos * i * 8 + sin * 0.01 * (1 - i), z: 20 + sin * i * 8 - cos * 0.01 * (1 - i), y: 16, top: 18, cos, sin, w: 4, d: 0.1, under: [20, 15, 20] }))
-  const grid = new Grid(undefined, { at: () => pieces })
+  const grid = new Grid(undefined, { walls: () => [], at: () => pieces })
   // (Of a tone: what stands about is only there with a cell of the drawn land under it.)
   for (let x = 10; x < 40; x++) for (let z = 10; z < 40; z++) grid.set(x, 15, z, cellOf('dirt') | (1 << 11))
   const go = (dx: number, dz: number, dt: number) => {

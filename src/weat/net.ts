@@ -129,7 +129,7 @@ export type News =
   | { t: 'spit'; from: [number, number, number]; to: [number, number, number]; s: number }
   | { t: 'burst'; x: number; y: number; z: number; r: number }
   | { t: 'drop'; drop: Drop }
-  | { t: 'dropGone'; id: number; /** Someone has it now. */ isTaken?: true }
+  | { t: 'dropGone'; id: number; /** Who has it now. */ by?: string }
   /** A car comes along a road; is gone, far from all; sounds its horn; runs into someone or something here, so fast. */
   | { t: 'car'; car: CarInfo }
   | { t: 'carGone'; id: number }
@@ -241,6 +241,10 @@ export type ToWorld =
   /** To come in at one of the roads' places (land.ts `roads`), and again there after each fall. */
   | { t: 'arrive'; road: number }
   | { t: 'rise' }
+  /** Stuck where they are: to be put somewhere safe close by. */
+  | { t: 'unstick' }
+  /** To end their own life: as any other death. */
+  | { t: 'endLife' }
   /** The gender one is, chosen once (gender.ts). */
   | { t: 'gender'; gender: Gender }
   /** The page has loaded what is round the player: they are in the world from now on. */

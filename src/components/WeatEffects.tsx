@@ -6,7 +6,7 @@ import { Icon } from '@/components/Icon'
 import { GlassButton, Tip } from '@/components/kit'
 import { causeFact, clockText, Details, type FactRow, rateText } from '@/components/WeatDetails'
 import { listOf, t } from '@/i18n'
-import { effectIcon } from '@/weat/effectIcons'
+import { effectIcon, postponedIcon } from '@/weat/effectIcons'
 import { powerBounds } from '@/weat/affixes'
 import { effectOf, EFFECT_KINDS, shareLeft, type EffectKind, type Effects, type Powers, type Spans } from '@/weat/effectKinds'
 import { GEAR_KINDS, gearOf } from '@/weat/gear'
@@ -44,10 +44,10 @@ function useLeft(effects: Effects) {
 }
 
 const COMES = 'animate-in duration-200 fade-in-0 zoom-in-75'
-/** Those the player is under. */
-export function EffectIcons({ own: { effects, spans, powers }, tipSide = 'top', className }: { own: { effects: Effects; spans: Spans; powers: Powers }; tipSide?: 'top' | 'bottom'; className?: string }) {
+/** Those the player is under. `update`: a new version put off, what its mark does; none: no mark. */
+export function EffectIcons({ own: { effects, spans, powers }, update, tipSide = 'top', className }: { own: { effects: Effects; spans: Spans; powers: Powers }; update?: (() => void) | null; tipSide?: 'top' | 'bottom'; className?: string }) {
   const under = useLeft(effects)
-  if (!under.length) return null
+  if (!under.length && !update) return null
   return (
     <ul aria-label={t('weat.kind.effect')} className={cn('flex flex-wrap', className)}>
       {under.map(({ kind, left }) => (
@@ -55,7 +55,24 @@ export function EffectIcons({ own: { effects, spans, powers }, tipSide = 'top', 
           <EffectIcon kind={kind} left={left} span={spans[kind]} power={powers[kind]} side={tipSide} />
         </li>
       ))}
+      {update && (
+        <li className={cn('flex', COMES)}>
+          <Postponed side={tipSide} onRefresh={update} />
+        </li>
+      )}
     </ul>
+  )
+}
+/** A new version put off, kept in sight: pressed, the page refreshes; by a finger, at the second tap. */
+function Postponed({ side, onRefresh }: { side: 'top' | 'bottom'; onRefresh: () => void }) {
+  const name = t('weat.hud.postponed.name')
+  const [isTouched, setIsTouched] = useState(false)
+  return (
+    <Tip side={side} onPress={onRefresh} content={<Details name={name} facts={[[t('shared.do.refresh'), t(isTouched ? 'weat.hud.postponed.tapAgain' : 'weat.hud.postponed.press')]]} />}>
+      <GlassButton size="lg" aria-label={name} className="w-11 bg-transparent !px-0 hover:bg-transparent aria-expanded:bg-transparent" onPointerEnter={(e) => setIsTouched(e.pointerType === 'touch')}>
+        <img src={postponedIcon()} alt="" draggable={false} className="pointer-events-none size-9 ring-2 ring-chosen" />
+      </GlassButton>
+    </Tip>
   )
 }
 /** The same of another, small, to be seen at a glance: on their plate (WeatTeam.tsx). What each does is told on their own screen. */
