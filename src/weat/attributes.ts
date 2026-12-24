@@ -22,7 +22,7 @@ export const ATTRIBUTES = {
     load: [strength.each, 'load', 0, 20],
     pace: [agility.each, 'pace', 0, 0.1],
     swing: [agility.each, 'swing', 0, 0.3],
-    health: [physique.each, 'health', 0, 50, 'whole'],
+    health: [physique.each, 'health', 0, 100, 'whole'],
     rest: [physique.each, 'rest', 0, 0.5],
     stray: [marksmanship.each, 'stray', -0.09, 0],
     reload: [marksmanship.each, 'reload', -0.09, 0],
@@ -64,6 +64,14 @@ export function levelOf(xp: number): { level: number; into: number; need: number
   const next = levels().findIndex((from) => from > xp)
   return next < 0 ? { level: LEVELS.last, into: 0, need: 0 } : { level: next, into: xp - xpAt(next), need: xpFor(next) }
 }
+
+/**
+ * What the levels themselves bring, with no point put anywhere: so much more health and stamina there can be by the last
+ * one, and how that comes on the way there (`power` 1: as much with every level; more: the later ones bring more).
+ */
+const VIGOUR = numbers('vigour', { health: [0, 2000, 'whole'], stamina: [0, 1000, 'whole'], power: [0.2, 4] })
+export type Vigour = 'health' | 'stamina'
+export const grownBy = (what: Vigour, level: number) => Math.round(VIGOUR[what] * ((Math.min(level, LEVELS.last) - 1) / (LEVELS.last - 1)) ** VIGOUR.power)
 
 const spentOf = (points: Points) => ATTRIBUTE_KINDS.reduce((n, k) => n + (points[k] ?? 0), 0)
 /** One for each level, the first too, as long as there is where to put it; those not put anywhere yet. (Should levels have come to take more since, none.) */

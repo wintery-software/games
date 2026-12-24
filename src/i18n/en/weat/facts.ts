@@ -31,6 +31,7 @@ export default {
     healing: 'Health recovery',
     rest: 'Recovery',
     healthMost: 'Max health',
+    staminaMost: 'Max stamina',
     loadMost: 'Max load',
     meleeDamage: 'Melee damage',
     rangedSpread: 'Ranged spread',

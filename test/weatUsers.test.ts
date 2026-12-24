@@ -11,7 +11,7 @@ import { BENCH_MOST } from '@/weat/forge'
 import { countOf, gearOf, isAlike, newPack, newStack, type Pack, stackOf } from '@/weat/gear'
 import type { Gun } from '@/weat/guns'
 import { rested } from '@/weat/stamina'
-import { healthMost } from '@/weat/stats'
+import { healthMost, staminaMost } from '@/weat/stats'
 import { makeAllFull, type Whole } from '@/weat/whole'
 import { HEIGHT } from '@/weat/grid'
 import { newStore } from '@/weat/home'
@@ -74,8 +74,8 @@ describe('everything of theirs at its most', () => {
     expect(levelOf(p.xp!)).toEqual({ level: levelMost(), into: 0, need: 0 })
     expect(p.points).toEqual(Object.fromEntries(ATTRIBUTE_KINDS.map((k) => [k, POINTS_MAX])))
     expect(freePoints(p.xp!, p.points!)).toBe(0)
-    expect([p.coins, p.bench, p.effects, p.stamina]).toEqual([500, BENCH_MOST, {}, rested()])
-    expect(p.health).toBe(healthMost({ effects: {}, points: p.points }).value)
+    expect([p.coins, p.bench, p.effects, p.stamina]).toEqual([500, BENCH_MOST, {}, rested(staminaMost({ xp: p.xp! }).value)])
+    expect(p.health).toBe(healthMost({ effects: {}, points: p.points, xp: p.xp! }).value)
     expect(new Set(p.codex)).toEqual(new Set(CODEX_ENTRIES))
     expect(p.pack[0]).toEqual(newStack('knife', NOW))
     expect(p.pack[1]).toMatchObject({ kind: 'pistol', q: 3, loaded: (gearOf('pistol') as Gun).holds })

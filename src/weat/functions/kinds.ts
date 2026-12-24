@@ -2,6 +2,7 @@
 // called, how it is written, what is drawn of it, and what may be tried with it. What is drawn and tried is always the
 // game's own function, called there; none of it is written again here.
 
+import { HEALTH_MAX } from '../day'
 import type { Quality } from '../quality'
 
 /** How a number is told. `isShare`: kept as a share of 1, and told in hundredths. */
@@ -41,6 +42,9 @@ export type Other = Param & { now: () => number }
 export type GameFunction = { id: string; name: string; group: GroupId; formula: readonly string[]; terms?: readonly { name: string; text: string }[]; params: Readonly<Record<string, Param>>; others?: Readonly<Record<string, Other>>; pages?: readonly { id: string; name: string }[]; curves?: readonly Curve[]; bars?: readonly Bars[]; trial?: Trial }
 
 export const HEALTH = '血量'
+/** What is told of a body as if it had the health of the first level (stats.ts `bodyTimes`), and what it is then for one who has more. */
+export const BODY_TIMES = '[血量上限倍数]'
+export const BODY_TERM = { name: '血量上限倍数', text: `玩家的血量上限 ÷ ${HEALTH_MAX}。各等级玩家损失的比例相同。` }
 export const share: Told = { isShare: true }
 export const times: Told = { unit: '倍' }
 

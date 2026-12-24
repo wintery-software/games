@@ -99,7 +99,7 @@ import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import type { Fixture } from '@/weat/rooms'
 import { shadowsOf } from '@/weat/stage'
-import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
+import { rested, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
 import { NO_FRIENDS } from '@/shared/friends'
 import { weatTuning } from '@/weat/tuning'
@@ -135,7 +135,8 @@ const DUSK_MS = 320
 const STICK_SHARE = 0.4
 /** What is over the world goes out of sight as the player falls, and is back once they are up. */
 const HIDING = 'transition-opacity duration-500 ease-out inert:opacity-0'
-const LOW_HEALTH = 30
+/** Under this much of all the health there can be, the edges are red. */
+const LOW_HEALTH = 0.3
 /** How long the name of the thing just taken in hand is shown (ms). */
 const NAME_MS = 1600
 /** How long the loading screen waits for a new player to say whether the page may know where they are (ms). */
@@ -400,10 +401,10 @@ function Game() {
         },
         // (Many times a second: written to the bar itself.)
         stamina: (now) => {
-          const { left, most, isTired } = (staminaNow.current = now)
-          const share = `${(left / STAMINA_MAX) * 100}`
+          const { left, most, full, isTired } = (staminaNow.current = now)
+          const share = `${(left / full) * 100}`
           stamina.current?.style.setProperty('--left', `${share}%`)
-          stamina.current?.style.setProperty('--worn', `${100 - (most / STAMINA_MAX) * 100}%`)
+          stamina.current?.style.setProperty('--worn', `${100 - (most / full) * 100}%`)
           stamina.current?.toggleAttribute('data-tired', isTired)
           stamina.current?.setAttribute('aria-valuenow', `${Math.round(+share)}`)
         },
@@ -781,7 +782,7 @@ function Game() {
     )
   const lost = healthLost(shown.own).value
   const healthFull = healthMost(shown.own).value + lost
-  const healthDetails = <Details name={t('weat.fact.health')} value={<HealthText of={shown.own} />} facts={healthFacts(shown.own.effects)} />
+  const healthDetails = <Details name={t('weat.fact.health')} value={<HealthText of={shown.own} />} facts={healthFacts(shown.own)} />
   /** Health and stamina: each on its own plate, or, `isBare`, both on one. */
   const vitals = (isBare = false) => (
     <>
@@ -941,7 +942,7 @@ function Game() {
       >
         <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
         {/* Struck: red comes in from the edges; near the end of one's health it stays. */}
-        <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isAway && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
+        <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isAway && shown.own.health < healthFull * LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
         <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
         <div ref={words} data-moving="" data-keyed={pad.isShown ? undefined : ''} inert={isAway} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
         {/* Asleep: slowly darker, never all black. */}
@@ -1271,12 +1272,12 @@ const percentOf = (share: number) => `${Math.ceil(share * 100)}%`
 const TIP_EVERY_MS = 200
 /** Stamina in numbers: what there is of what there can be, and what only a bed gives back. */
 function StaminaDetails({ now }: { now: RefObject<Stamina> }) {
-  const [{ left, most }, setShown] = useState(now.current)
+  const [{ left, most, full }, setShown] = useState(now.current)
   useEffect(() => {
     const timer = setInterval(() => setShown({ ...now.current }), TIP_EVERY_MS)
     return () => clearInterval(timer)
   }, [now])
-  return <Details name={t('weat.fact.stamina')} value={<StaminaText left={left} most={most} />} />
+  return <Details name={t('weat.fact.stamina')} value={<StaminaText left={left} most={most} full={full} />} />
 }
 
 /** How many of an item the player has left to use; null: it is not used up. */

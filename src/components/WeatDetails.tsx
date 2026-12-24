@@ -5,7 +5,7 @@ import { cn } from 'cn'
 
 import { freePoints } from '@/weat/attributes'
 import type { Own } from '@/weat/net'
-import { STAMINA_MAX, type Stamina } from '@/weat/stamina'
+import type { Stamina } from '@/weat/stamina'
 import { healthLost, healthMost } from '@/weat/stats'
 import { BETTER, SMALL, WORSE } from '@/weat/style'
 
@@ -30,8 +30,8 @@ const LeftText = ({ left, most, lost }: { left: number; most: number; lost: numb
     {lost > 0 && <span className="text-stamina"> (-{lost})</span>}
   </>
 )
-export const StaminaText = ({ left, most }: Pick<Stamina, 'left' | 'most'>) => <LeftText left={Math.round(left)} most={Math.round(most)} lost={STAMINA_MAX - Math.round(most)} />
-export const HealthText = ({ of }: { of: Pick<Own, 'health' | 'effects' | 'points'> }) => <LeftText left={of.health} most={healthMost(of).value} lost={healthLost(of).value} />
+export const StaminaText = ({ left, most, full }: Pick<Stamina, 'left' | 'most' | 'full'>) => <LeftText left={Math.round(left)} most={Math.round(most)} lost={full - Math.round(most)} />
+export const HealthText = ({ of }: { of: Pick<Own, 'health' | 'effects' | 'points' | 'xp'> }) => <LeftText left={of.health} most={healthMost(of).value} lost={healthLost(of).value} />
 
 /** On the corner of a button (`relative`) that leads there: how many things wait for the player; none: nothing. */
 export function Due({ n, className = '-top-1 -right-1' }: { n: number; className?: string }) {

@@ -75,8 +75,8 @@ import { bedNear, type Rest, spotsOf } from './spots'
 import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, soften, squaresOf, unpackScar, withPits, type GroundReader, type Pit, type Scar } from './scar'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { survivorsLand } from './shut'
-import { addStamina, canRun, type Gait, isRested, rested, resumed, sitOn, sleepOn, spend, type Stamina, strain } from './stamina'
-import { effort, guard, healthMost, healthRate, loadOf, melee, might, reloading, rest, stepEffort, strayNow, swinging } from './stats'
+import { addStamina, canRun, type Gait, growTo, isRested, rested, resumed, sitOn, sleepOn, spend, type Stamina, strain } from './stamina'
+import { bodyTimes, effort, guard, healsHere, healthMost, healthRate, loadOf, melee, might, reloading, rest, staminaMost, stepEffort, strayNow, swinging } from './stats'
 import { MUZZLE_H, wayToCar } from './shot'
 import { clockAt, isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, WALK, type Boxes } from './walk'
@@ -192,6 +192,8 @@ const ARRIVE_EVERY_S = 10
 const UPROOT_DEEP = 0.2
 /** What a player comes with. */
 const KIT: Bag = { dirt: 20, wood: 80, stone: 40, brick: 40, straw: 30, glass: 12, iron: 50, steel: 6, alloy: 2, crystal: 8, sand: 6 }
+/** What does as much harm to a body, as a share of it, however much health there is (stats.ts `bodyTimes`): all but blows and shots. */
+const OF_BODY: ReadonlySet<Cause['what']> = new Set(['fall', 'car', 'carBlast', 'bomb', 'powder', 'cannon'])
 /** What clothes keep off. */
 const WOUNDS: ReadonlySet<EffectKind> = new Set(['bleeding', 'hemorrhage', 'fracture', 'infection'])
 /** A car blows up, so far round, so hard of a bomb's. */
@@ -435,7 +437,7 @@ export class World {
       knock: (z, damage, push, downS, by) => (this.runsInto(by), this.horde.knock(z, damage, push, downS, by)),
       shove: (z, dx, dz) => this.horde.shove(z, dx, dz),
       ram: (id, damage, push, downS, by) => (this.runsInto(by), this.ram(this.someone(id)!, this.isOwnMate(id, by) ? 0 : damage, push, downS, { what: 'car', by: this.nameOf(by) })),
-      hurt: (id, damage, by) => { const p = this.someone(id); if (p && !this.isOwnMate(id, by)) this.hurt(p, damage, { what: by ? 'player' : 'car', by: this.nameOf(by) }) },
+      hurt: (id, damage, by, isBlast) => { const p = this.someone(id); if (p && !this.isOwnMate(id, by)) this.hurt(p, damage, { what: by ? 'player' : 'car', by: this.nameOf(by) }, undefined, isBlast || !by) },
       alight: (id) => this.alight(this.players.get(id)!),
       pin: (who, car, s) => ('kind' in who ? (this.horde.all.has(who.id) && this.horde.pin(who, car, s), true) : this.pin(who.id, car, s)),
       drag: (who, to, facing, damage, by) => ('kind' in who ? this.horde.drag(who, to, facing, damage, by) : this.drag(who.id, to, this.isOwnMate(who.id, by) ? 0 : damage, by)),
@@ -856,7 +858,7 @@ export class World {
   /** (In a room, the city is that of its door.) */
   private profileOf({ xp, effects, points, inside, x, z }: Here): Profile {
     const at = inside?.out ?? { x, z }
-    return { level: levelOf(xp).level, healthMost: healthMost({ effects, points }).value, city: cityOf(at.x, at.z) }
+    return { level: levelOf(xp).level, healthMost: healthMost({ xp, effects, points }).value, city: cityOf(at.x, at.z) }
   }
   private tellProfiles() {
     if (this.time < this.profileAt) return
@@ -1252,7 +1254,7 @@ export class World {
       p.isSafe = !!m.isSafe
       p.isTireless = !!m.isTireless
       p.hasEndlessRounds = !!m.hasEndlessRounds
-      if (p.isTireless) p.stamina = rested()
+      if (p.isTireless) p.stamina = rested(staminaMost(p).value)
       if (p.isSafe) Object.assign(p, { health: healthMost(p).value, isMoved: true }), this.ownNew(p)
       p.pace = Math.min(PACE_MAX, Math.max(1, m.speed))
     } else if (m.do === 'blast' && isFiniteAll(m.r)) {
@@ -1268,7 +1270,8 @@ export class World {
       p.pack[p.hand] = newStack(s.kind, this.now(), s.n, m.q)
       this.packNew(p)
     } else if (m.do === 'level' && Number.isInteger(m.level)) {
-      Object.assign(p, { xp: xpAt(m.level), points: {}, health: Math.min(p.health, HEALTH_MAX), isMoved: true })
+      Object.assign(p, { xp: xpAt(m.level), points: {}, isMoved: true })
+      p.health = Math.min(p.health, healthMost(p).value)
       this.ownNew(p)
     } else if (m.do === 'taxi') this.traffic.callTaxi(p, m.isGolden ? TWO_SEATER : TAXI)
     else if (m.do === 'robot' && isRobotKind(m.kind)) {
@@ -1915,7 +1918,11 @@ export class World {
   /** So much experience more. */
   private learn(p: Here | undefined, xp: number) {
     if (!p) return
+    const was = healthMost(p).value
     p.xp = Math.min(xpMost(), p.xp + xp)
+    // (What a level adds, they have at once.)
+    const more = healthMost(p).value - was
+    if (more) (p.health += more), (p.isMoved = true)
     this.ownNew(p)
   }
   /** A robot is dead: what it is worth to whoever did it, with so much more experience, and what it had on it on the ground. */
@@ -1944,7 +1951,7 @@ export class World {
   }
   private tellStamina(p: Here) {
     p.toldStamina = p.stamina.left
-    this.say(p.id, { t: 'stamina', left: round(p.stamina.left), most: round(p.stamina.most), isTired: p.stamina.isTired })
+    this.say(p.id, { t: 'stamina', left: round(p.stamina.left), most: round(p.stamina.most), full: p.stamina.full, isTired: p.stamina.isTired })
   }
   /** What a second does to someone: their stamina, and what they are under. */
   private live(p: Here, dt: number) {
@@ -1955,6 +1962,7 @@ export class World {
     const gait: Gait = p.isRunning ? 'run' : p.isMoving && isHeard ? 'walk' : 'stand'
     const plan = this.indoors.planFor(p)
     const resting = this.resting.get(p.id)
+    if (growTo(p.stamina, staminaMost(p).value)) this.tellStamina(p)
     if (resting?.how === 'sit') sitOn(p.stamina, dt)
     if (resting?.how === 'sleep') {
       sleepOn(p.stamina, resting.s, dt)
@@ -1967,7 +1975,7 @@ export class World {
     const heals = healsIn(plan, resting?.how)
     if (heals && p.health < most) {
       const was = Math.ceil(p.health)
-      p.health = Math.min(most, p.health + heals * dt)
+      p.health = Math.min(most, p.health + healsHere(p, heals) * dt)
       if (Math.ceil(p.health) !== was) this.ownNew(p), (p.isMoved = true)
     }
     const isCaught = p.drives === null && p.under === null && isInWire(this.grid, p)
@@ -2103,11 +2111,13 @@ export class World {
     this.unworn(p, broken)
     this.wornNew(p)
   }
-  private hurt(p: Here, damage: number, cause: Cause, is?: 'critical') {
+  /** `isOfBody`: told for who can have as much health as at first, and takes so much more of who can have more (stats.ts `bodyTimes`). */
+  private hurt(p: Here, damage: number, cause: Cause, is?: 'critical', isOfBody = OF_BODY.has(cause.what)) {
     if (damage <= 0 || this.isSpared(p)) return
+    const taken = isOfBody ? damage * bodyTimes(p) : damage
     const at = { x: round(p.x), y: round(p.y), z: round(p.z) }
-    this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.max(1, Math.min(damage, p.health))), ...(cause.what === 'player' && { by: cause.by!.id }), ...(is && { is }) })
-    p.health -= damage
+    this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.max(1, Math.min(taken, p.health))), ...(cause.what === 'player' && { by: cause.by!.id }), ...(is && { is }) })
+    p.health -= taken
     if (cause.what !== 'effect' && cause.what !== 'fall') p.foughtAt = this.time
     // (Bleeding, one can still put on a bandage.)
     if (cause.what !== 'effect' || p.health <= 0) this.stopUse(p), this.arise(p)
@@ -2143,7 +2153,7 @@ export class World {
   private makeWhole(p: Here) {
     p.effects = {}
     p.health = healthMost(p).value
-    p.stamina = rested()
+    p.stamina = rested(staminaMost(p).value)
   }
   /** What so hard a blow may leave them with, but for what their clothes keep off. */
   private maim(p: Here, damage: number, { what, gear }: Cause) {

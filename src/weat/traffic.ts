@@ -98,7 +98,7 @@ type Host = {
   /** Someone run into: so hard, thrown so fast, and knocked off their feet for so long (s; 0: they are not). */
   ram: (id: string, damage: number, push: { x: number; z: number }, downS: number, by: string | null) => void
   /** The player at its wheel hurt, by whom; thrown out of it, before it blows up. */
-  hurt: (id: string, damage: number, by: string | null) => void
+  hurt: (id: string, damage: number, by: string | null, isBlast?: boolean) => void
   alight: (id: string) => void
   /** One of either dragged under a car from now on, or let go of (null) and down for `s` more; whether they are. */
   pin: (who: Robot | Walking, car: number | null, s: number) => boolean
@@ -1045,8 +1045,8 @@ export class Traffic {
     this.wear(c, damage, { ...inCar(c, along, across), y: c.y + 1 }, null)
     return isOpen
   }
-  private hurtDriver(c: Car, damage: number, by: string | null) {
-    if (c.harm.who) return this.host.hurt(c.harm.who, damage, by)
+  private hurtDriver(c: Car, damage: number, by: string | null, isBlast = false) {
+    if (c.harm.who) return this.host.hurt(c.harm.who, damage, by, isBlast)
     if (c.harm.driver !== 'in' || (c.driverHealth -= damage) > 0) return
     c.harm.driver = 'dead'
     c.honksLeft = 0
@@ -1119,7 +1119,7 @@ export class Traffic {
       // (Its windows on that side go, and, near enough, all of them.)
       c.harm.glass |= k > 0.45 ? (1 << PANES.length) - 1 : 1 << paneTo(c.look, { along, across })
       if (k > 0.55) this.flatten(c, (along > 0 ? 0 : 2) + (across > 0 ? 0 : 1))
-      this.hurtDriver(c, BLAST.people * k, by)
+      this.hurtDriver(c, BLAST.people * k, by, true)
       this.wear(c, BLAST.cars * k, { x: c.x, y: c.y + 0.5, z: c.z }, by)
     }
   }

@@ -36,6 +36,7 @@ export default {
     healing: '血量恢复',
     rest: '体力恢复',
     healthMost: '血量上限',
+    staminaMost: '体力上限',
     loadMost: '负重上限',
     meleeDamage: '近战伤害',
     rangedSpread: '远程散布',
