@@ -13,9 +13,22 @@ export const PANES = ['front', 'back', 'left', 'right'] as const
 export const TYRES = 4
 /** At the wheel; dead at it; gone from it; or a player is at it. */
 export type Driver = 'in' | 'dead' | 'out' | 'player'
-/** `flat` and `glass`: which tyres are, and which windows are broken, a bit each (as TYRES and PANES go); `burnS`: alight, it blows up in so long (s; 0: it is not); `isWreck`: it has. */
-export type CarHarm = { health: number; flat: number; glass: number; driver: Driver; burnS: number; isWreck: boolean; /** Windows that are cracked, not broken, as `glass`. */ cracked?: number; /** The player at its wheel, and how they look. */ who?: string; gender?: Gender }
+/** `flat`, `glass` and `cracked`: which tyres are, and which windows are broken, or cracked and soon to break, a bit each (as TYRES and PANES go); `burnS`: alight, it blows up in so long (s; 0: it is not); `isWreck`: it has. */
+export type CarHarm = { health: number; flat: number; glass: number; cracked?: number; driver: Driver; burnS: number; isWreck: boolean; /** The player at its wheel, and how they look. */ who?: string; gender?: Gender }
 export const unharmed = (): CarHarm => ({ health: CAR_HEALTH, flat: 0, glass: 0, driver: 'in', burnS: 0, isWreck: false })
+
+/** How a window is. */
+export type PaneState = 'whole' | 'cracked' | 'broken'
+export const paneOf = ({ glass, cracked = 0 }: Pick<CarHarm, 'glass' | 'cracked'>, i: number): PaneState => (glass & (1 << i) ? 'broken' : cracked & (1 << i) ? 'cracked' : 'whole')
+/** A window takes so much of what beats on it before it breaks: a lone walker some 20 s. With this share of it left, it is cracked. */
+export const PANE_HEALTH = 120
+export const CRACKED_AT = 0.6
+/** The window on the side of it that a place is at, as the car has that. */
+export function paneTo(look: number, { along, across }: { along: number; across: number }) {
+  const { l, w } = sizeOf(look)
+  const isAtEnd = Math.abs(along) - l / 2 > Math.abs(across) - w / 2
+  return PANES.indexOf(isAtEnd ? (along > 0 ? 'front' : 'back') : across > 0 ? 'left' : 'right')
+}
 
 /** Where the driver sits, from a car's middle: to its front, and to its left (m). */
 export const SEAT = { along: 0.1, across: 0.38 }

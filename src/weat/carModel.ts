@@ -7,7 +7,7 @@ import type * as T from 'three'
 
 import { carLamps } from './carBody'
 import { designOf } from './carDesigns'
-import { CAR_HEALTH, PANES, SEAT, type CarHarm } from './carHarm'
+import { CAR_HEALTH, paneOf, PANES, SEAT, type CarHarm } from './carHarm'
 import { BODIES, isTallCar, sizeOf } from './cars'
 import { Builder, car, genderOf, tonesOf } from './model'
 import { wreck, type Harm } from './wreckModel'
@@ -47,13 +47,15 @@ const DENTS = 4
 const lostOf = ({ health }: CarHarm) => Math.floor((1 - health / CAR_HEALTH) * DENTS) / DENTS
 /** How a car looks that has been harmed so: the same for all the harm that is seen the same. */
 export const seenHarm = (h: CarHarm) => (h.isWreck ? 'wreck' : h.flat || h.glass || h.cracked || h.driver !== 'in' || lostOf(h) ? `${h.flat} ${h.glass} ${h.cracked ?? 0} ${h.driver} ${h.who ?? ''} ${lostOf(h)}` : '')
+/** How much of a window is gone (wreckModel.ts). */
+const GONE = { whole: 0, cracked: 0.4, broken: 1 }
 /** Its dents and all else that is broken; `id`: each car's are its own. */
 function harmOf(id: number, h: CarHarm): Harm {
   const lost = lostOf(h)
   const some = (n: number) => ((Math.imul(id * 31 + n * 7 + 1, 2654435761) >>> 0) % 1000) / 1000
   const isGone = (bits: number, i: number) => (bits & (1 << i) ? 1 : 0)
   if (h.isWreck) return { burnt: 1, front: 0.3 + some(1) * 0.4, back: some(2) * 0.6, left: some(3) * 0.4, right: some(4) * 0.4, hood: 0.5 + some(5) * 0.5, trunk: some(6), doors: [some(7), some(8), some(9) * 0.6, some(10) * 0.6] }
-  const glass = Object.fromEntries(PANES.map((k, i) => [k, isGone(h.glass, i) || isGone(h.cracked ?? 0, i) * 0.3]))
+  const glass = Object.fromEntries(PANES.map((k, i) => [k, GONE[paneOf(h, i)]]))
   const flat = (i: number) => isGone(h.flat, i) * 0.8
   return { dust: 0, front: lost * (0.25 + some(1) * 0.35), back: lost * some(2) * 0.5, left: lost * some(3) * 0.8, right: lost * some(4) * 0.8, glass, tyres: [flat(0), flat(1), flat(2), flat(3)], doors: [h.driver === 'out' ? 0.95 : 0, 0, 0, 0] }
 }

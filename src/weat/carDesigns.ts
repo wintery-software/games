@@ -32,7 +32,8 @@ export type CarDesign = {
   /** From where to where its doors are, the front one and the back one. */
   doorsAt: readonly [Flat, Flat]
   handleY: number
-  handle: 'paint' | 'dark'
+  /** (`flush`: only their edge is seen.) */
+  handle: 'paint' | 'dark' | 'flush'
   /** The windows of a side, and the door each is in. */
   windows: readonly { edge: readonly Flat[]; door: 0 | 1 | null }[]
   /** Dark posts between them. */
@@ -50,6 +51,8 @@ export type CarDesign = {
   loadAt: readonly [y: number, z: number]
   /** Its back opens whole, with the window. */
   isHatch: boolean
+  /** Its roof is glass, from its front window to its back one. */
+  isGlassRoof?: boolean
   hasRails: boolean
   rail: string
 }
@@ -175,8 +178,59 @@ const UTILITY: CarDesign = {
   rail: PLASTIC,
 }
 
+/** An electric saloon, as half the streets here have: a closed nose, a cabin far forward under one arch of glass, flush handles, covered wheels. */
+const ELECTRIC: CarDesign = {
+  look: 6,
+  plan: [[0, 2.3], [0.36, 2.27], [0.62, 2.175], [0.79, 2.02], [0.865, 1.82], [0.89, 1.55], [0.9, 1.2], [0.9, 0.4], [0.9, -1.2], [0.892, -1.75], [0.855, -2.02], [0.76, -2.18], [0.58, -2.265], [0.3, -2.298], [0, -2.3]],
+  top: [[-2.3, 1.005], [-2.05, 1.01], [-1.7, 0.99], [-0.4, 0.935], [1.08, 0.885], [1.6, 0.835], [2.0, 0.745], [2.3, 0.615]],
+  side: [[0, 0.07], [0.12, 0.025], [0.3, 0.008], [0.55, 0], [0.78, 0.004], [0.9, 0.035], [1, 0.1]],
+  nose: [[0, 0.15], [0.18, 0.04], [0.42, 0], [0.62, 0.012], [0.82, 0.07], [0.94, 0.15], [1, 0.23]],
+  tail: [[0, 0.13], [0.2, 0.03], [0.42, 0], [0.62, 0.035], [0.9, 0.05], [0.97, 0.03], [1, 0.05]],
+  cabin: [[1.08, 0.87], [0.18, 1.355], [-0.95, 1.35], [-1.74, 0.985]],
+  roof: [[0.18, 1.355], [-0.12, 1.39], [-0.55, 1.392], [-0.95, 1.35]],
+  cabinW: [0.775, 0.56],
+  roofUp: 0.045,
+  crown: 0.04,
+  doorsAt: [[0.8, -0.3], [-0.3, -1.03]],
+  handleY: 0.77,
+  handle: 'flush',
+  windows: [
+    { edge: [[0.82, 0.945], [0.12, 1.318], [-0.27, 1.348], [-0.27, 0.955]], door: 0 },
+    { edge: [[-0.35, 0.955], [-0.35, 1.348], [-0.86, 1.305], [-1.32, 1.075], [-1.26, 0.985]], door: 1 },
+  ],
+  posts: [-0.31],
+  spokes: { many: 5, w: 0.11, isTwin: false },
+  lamp: { u: [0.46, 1.08], low: [0.565, 0.64], high: [0.62, 0.725] },
+  tailLamp: { u: [4.98, 5.56], low: [0.745, 0.76], high: [0.875, 0.87] },
+  lampLines: [
+    { c: WHITE, u: [0.48, 1.04], low: [0.6, 0.692], high: [0.618, 0.714] },
+    { c: '#59636a', u: [0.6, 0.9], low: [0.592, 0.632], high: [0.606, 0.668] },
+  ],
+  tailLines: [
+    { c: RED, u: [5.0, 5.08], low: [0.755, 0.755], high: [0.865, 0.865] },
+    { c: RED, u: [5.0, 5.52], low: [0.84, 0.838], high: [0.865, 0.86] },
+    { c: '#d9dee0', u: [5.3, 5.5], low: [0.77, 0.775], high: [0.8, 0.805] },
+  ],
+  trims: [
+    // Only a low slit for air, and its dark foot.
+    { c: DARK, u: [0, 0.5], low: [0.265, 0.275], high: [0.355, 0.34] },
+    { c: PLASTIC, u: [0, 0.66], low: [0.205, 0.21], high: [0.25, 0.255] },
+    { c: DARK, u: [0.76, 0.86], low: [0.36, 0.36], high: [0.46, 0.47] },
+    { c: PLASTIC, u: [5.0, 5.95], low: [0.21, 0.21], high: [0.4, 0.42] },
+    { c: RED, u: [5.04, 5.18], low: [0.45, 0.45], high: [0.475, 0.475] },
+    { c: PLASTIC, u: [1.75, 4.05], low: [0.205, 0.205], high: [0.235, 0.235] },
+  ],
+  plateY: 0.62,
+  exhausts: [],
+  loadAt: [1.42, -0.42],
+  isHatch: false,
+  isGlassRoof: true,
+  hasRails: false,
+  rail: PLASTIC,
+}
+
 /** Which of them each body is (cars.ts, by its size and its make); those not told are still the plain ones. */
-const DESIGN_OF: readonly (CarDesign | null)[] = [SALOON, null, SALOON, null, null, SALOON, null, null, SALOON, null, SALOON, null, UTILITY, null, UTILITY, null]
+const DESIGN_OF: readonly (CarDesign | null)[] = [SALOON, null, SALOON, null, null, SALOON, ELECTRIC, null, SALOON, null, SALOON, null, UTILITY, null, UTILITY, null]
 /** All there are, in the order their pictures lie in (carSkin.ts). */
-export const designs: readonly CarDesign[] = [SALOON, UTILITY]
+export const designs: readonly CarDesign[] = [SALOON, UTILITY, ELECTRIC]
 export const designOf = (look: number) => DESIGN_OF[look % BODIES]

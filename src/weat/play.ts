@@ -8,8 +8,8 @@ import { onLocale, t, textOf } from '@/i18n'
 import { keptAside } from './aside'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
-import { CAR_HEALTH, spotOf } from './carHarm'
-import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
+import { CAR_HEALTH, paneOf, PANES, spotOf, type PaneState } from './carHarm'
+import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import { drive, DRIVE_ZOOM, powerOf, stickWheel, type Driven, type Wheel } from './driving'
 import type { Gender } from './gender'
 import { isIdle, LOADED_PACE, nextOf } from './work'
@@ -92,7 +92,7 @@ export type Opened = Extract<FromWorld, { t: 'code' }>
 /** A room, who in it is the player, and its zombies, for its map. */
 export type RoomNow = { plan: RoomPlan; slot: number; /** Of no use to the player now: `Play.isIdle`. */ isIdle: (f: Fixture) => boolean; /** The thing they are led to. */ to: Fixture | null; me: { x: number; z: number; facing: number }; zombies: { x: number; z: number }[] }
 /** What the controls show. */
-export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing they are operated on in, since when (ms). */ surgery: { thing: string; from: number } | null; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
+export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing they are operated on in, since when (ms). */ surgery: { thing: string; from: number } | null; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number; /** How its windows are, as PANES go. */ panes: PaneState[] } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
 /** One in the list of who is in the world. */
 export type Listed = { id: string; name: string } & Partial<Profile>
 /** What the keys pressed in are its own, not the game's: a field, a dialog that holds the page, a menu. */
@@ -1032,7 +1032,7 @@ export class Play {
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {
-      if (!m.left && this.fuel && this.wheel) this.sound('engine-stop', this.wheel.x, this.wheel.y, this.wheel.z)
+      if (!m.left && this.fuel && this.wheel && !isElectric(this.cars.get(this.wheel.id)?.look ?? 0)) this.sound('engine-stop', this.wheel.x, this.wheel.y, this.wheel.z)
       this.fuel = m.left
       this.tellWheel()
     } else if (m.t === 'carBack') {
@@ -2095,10 +2095,9 @@ export class Play {
     if (harm.health < was.health) c.barS = BAR_S
     const { effects } = this.stage
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
-    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound('hit-metal', x, y, z)
-    if ((harm.cracked ?? 0) & ~(was.cracked ?? 0)) this.sound('car-glass-crack', x, y, z)
+    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'hit-metal', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y + 1, c.z), setTimeout(() => this.sound('car-door-shut', c.x, c.y + 1, c.z), DOOR_SHUTS_MS)
-    if (harm.driver !== was.driver && !harm.burnS && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y + 1, c.z)
+    if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y + 1, c.z)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
   }
   // ── At the wheel ──
@@ -2123,7 +2122,7 @@ export class Play {
   }
   private tellWheel() {
     const c = this.wheel && this.cars.get(this.wheel.id)
-    if (c) this.hears.shown({ drives: { health: c.harm.health / CAR_HEALTH, fuel: this.fuel } })
+    if (c) this.hears.shown({ drives: { health: c.harm.health / CAR_HEALTH, fuel: this.fuel, panes: PANES.map((_, i) => paneOf(c.harm, i)) } })
   }
   getOut() {
     this.link.send({ t: 'alight' })
@@ -3814,7 +3813,7 @@ export class Play {
       this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
     }
-    this.hears.engines([...this.cars.values()].filter(this.isRunning).map((c) => ({ id: c.id, look: c.look, v: c.v, isPulling: c.id === this.wheel?.id ? this.isPulling : c.brakeS <= 0 && Math.abs(c.v) > 1, far: Math.hypot(c.x - me.x, c.z - me.z) })))
+    this.hears.engines([...this.cars.values()].filter((c) => this.isRunning(c) && !isElectric(c.look)).map((c) => ({ id: c.id, look: c.look, v: c.v, isPulling: c.id === this.wheel?.id ? this.isPulling : c.brakeS <= 0 && Math.abs(c.v) > 1, far: Math.hypot(c.x - me.x, c.z - me.z) })))
     this.hears.tyres(tyresOf([...this.cars.values()].map((c) => ({ ...c, far: Math.hypot(c.x - me.x, c.z - me.z) })).filter((c) => Math.abs(c.v) > ROLL_V[0] && c.far < TYRES_FAR).map((c) => ({
       v: c.v,
       far: c.far,
