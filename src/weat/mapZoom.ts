@@ -8,7 +8,7 @@ export const ZOOM_FIRST = 0
 const STOPS = [1, 0.5, 0, -0.5, -1]
 /** CSS pixels to a metre of the land at first; and so many times that at the nearest, and as much less at the farthest. */
 const LAND_SCALE = 1.1
-const LAND_TIMES = 4
+const LAND_TIMES = 3
 /** The same of a room, which is seen from nearer by itself (roomMap.ts). */
 const ROOM_TIMES = 2
 /** As good as at a stop. */
