@@ -9,6 +9,7 @@
     "film": "node scripts/film.mjs",
     "deploy": "wrangler deploy",
     "test": "vitest run",
+    "sounds": "node scripts/sounds.mjs",
     "translations": "node scripts/translations.mjs",
     "benchmark": "BENCHMARK=1 vitest run --silent=false",
     "films:upload": "node scripts/upload-films.mjs",

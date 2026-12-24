@@ -58,6 +58,7 @@ import { Online, TeamPlates } from '@/components/WeatTeam'
 import { JournalDialog, TasksNow } from '@/components/WeatTasks'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { TakesTime } from '@/components/WeatSites'
+import { StopUsing, useStopByMouse } from '@/components/WeatStop'
 import { Readings, weatSettings } from '@/components/WeatSettings'
 import { WeatherNow } from '@/components/WeatWeather'
 import { holdPreload } from '@/components/preload'
@@ -126,6 +127,8 @@ const NAME_MS = 1600
 const ASK_MOST_MS = 20_000
 const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,color-mix(in_oklab,var(--struck)_75%,transparent)_100%)]'
 const ROUND = 'w-12 !px-0'
+/** Held sideways, the nine: from the right edge the small map lies (112 px), 11 px more of its compass, and a gap; what lies beside the nine (144 px) is 284 px from that edge. */
+const BESIDE_MAP = 'right-[calc(max(12px,env(safe-area-inset-right))+132px)]'
 /** Held sideways, what lies between the stick (12 px beside the column, 136 px wide) and the menu (240 px, on a small phone 144 px, beside the pad's buttons), 8 px clear of both. */
 const BETWEEN =
   'bottom-[max(8px,env(safe-area-inset-bottom))] left-[calc(var(--side)+156px)] right-[calc(max(12px,env(safe-area-inset-right))+384px)] max-[720px]:right-[calc(max(12px,env(safe-area-inset-right))+272px)]'
@@ -139,9 +142,9 @@ const WHEEL_PX_MAX = 120
 /** Two fingers on a trackpad, told as a wheel with Ctrl, turn it so much less. */
 const PINCH_TIMES = 6
 
-/** The dev panel, a small button when shut: at the right, under the small map and what is under it, clear of what lies at the left; held sideways, over the menu, beside the column, where, open, it takes the screen's height. */
+/** The dev panel, a small button when shut: at the right, under the small map and what is under it, clear of what lies at the left; held sideways, over the menu, beside the small map, where, open, it takes the screen's height. */
 const DEV_AT =
-  '[--dev-top:calc(var(--bar)+184px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+136px)] landscape-phone:[--dev-top:calc(100dvh-108px-env(safe-area-inset-bottom))] landscape-phone:max-[720px]:[--dev-top:calc(100dvh-156px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+144px+12px)] landscape-phone:data-open:[--dev-top:8px] landscape-phone:max-[720px]:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
+  '[--dev-top:calc(var(--bar)+184px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+136px)] landscape-phone:[--dev-top:calc(100dvh-108px-env(safe-area-inset-bottom))] landscape-phone:max-[720px]:[--dev-top:calc(100dvh-156px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+132px)] landscape-phone:data-open:[--dev-top:8px] landscape-phone:max-[720px]:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
@@ -396,6 +399,7 @@ function Game() {
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold' }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump, settings.useBy])
+  useStopByMouse(play, !!shown.using)
   useEffect(() => play?.setForward({ walking: settings.walkingCamera === 'forward', driving: settings.drivingCamera === 'forward' }), [play, settings.walkingCamera, settings.drivingCamera])
   useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
@@ -664,17 +668,17 @@ function Game() {
         </Meter>
       </div>
     )
-  /** The nine at hand, and, but for a phone held sideways (`isColumn`: its column holds only them, three by three), the meters over them. */
-  const bar = (className: string, isColumn = false) =>
+  /** The nine at hand, and, but for a phone held sideways (`isBlock`: beside the small map, three by three, without them), the meters over them. */
+  const bar = (className: string, isBlock = false) =>
     shown.isReady && (
-      <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-36')}>
-        {!isColumn && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
-        <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : `bottom-full mb-2 ${OVER_BAR}`)}>
+      <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isBlock && 'w-36')}>
+        {!isBlock && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
+        <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isBlock ? 'top-full right-0 mt-2' : `bottom-full mb-2 ${OVER_BAR}`)}>
           {beforeWord}
           {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
           {afterWord}
         </span>
-        {!isColumn && (
+        {!isBlock && (
           <>
             <div className="flex gap-1.5">
               {!RULES.isBuildable && (
@@ -694,7 +698,7 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} />
         ) : (
-          <PackBar own={shown.own} using={shown.using} isNumbered={!pad.isShown} pictureOf={gearPictureOf} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} className={className} tipSide={isColumn ? 'left' : 'top'} />
+          <PackBar own={shown.own} using={shown.using} isNumbered={!pad.isShown} pictureOf={gearPictureOf} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} className={className} tipSide={isBlock ? 'left' : 'top'} />
         )}
       </div>
     )
@@ -727,23 +731,7 @@ function Game() {
             )}
           </div>
         ),
-        sideways: (
-          <>
-            {bar('w-36 grid-cols-3', true)}
-            {!pad.isShown && (
-              <div className="flex gap-2">
-                {!RULES.isBuildable && (
-                  <GlassButton size="lg" aria-label={t('weat.hud.attack')} className={ROUND} onPointerDown={() => play?.setAttack(true)} onPointerUp={() => play?.setAttack(false)} onPointerLeave={() => play?.setAttack(false)}>
-                    <Icon icon={PunchIcon} />
-                  </GlassButton>
-                )}
-                <GlassButton size="lg" aria-label={t('weat.hud.jump')} className={ROUND} onClick={() => play?.jump()}>
-                  <Icon icon={ArrowUpDoubleIcon} />
-                </GlassButton>
-              </div>
-            )}
-          </>
-        ),
+        sideways: null,
       }}
       bottomRight={{
         upright: (
@@ -761,7 +749,20 @@ function Game() {
           <div className="!pointer-events-none flex items-end gap-8 *:pointer-events-auto max-[720px]:gap-4">
             {menu}
             {/* (Two side by side, as wide as what is over them, a third over the first; the menu well clear of them.) */}
-            {pad.bottomRight && <div className="w-26 [&>div]:flex-row-reverse [&>div]:flex-wrap-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>}
+            {pad.bottomRight ? (
+              <div className="w-26 [&>div]:flex-row-reverse [&>div]:flex-wrap-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>
+            ) : (
+              <div className="flex gap-2">
+                {!RULES.isBuildable && (
+                  <GlassButton size="lg" aria-label={t('weat.hud.attack')} className={ROUND} onPointerDown={() => play?.setAttack(true)} onPointerUp={() => play?.setAttack(false)} onPointerLeave={() => play?.setAttack(false)}>
+                    <Icon icon={PunchIcon} />
+                  </GlassButton>
+                )}
+                <GlassButton size="lg" aria-label={t('weat.hud.jump')} className={ROUND} onClick={() => play?.jump()}>
+                  <Icon icon={ArrowUpDoubleIcon} />
+                </GlassButton>
+              </div>
+            )}
           </div>
         ),
       }}
@@ -809,13 +810,15 @@ function Game() {
       {play && shown.isReady && <Guide play={play} isHidden={isAway} />}
       {/* The page, but for the column at the left: where the stick's room is measured (its padding tells of a safe area that comes late). */}
       <div ref={stickPage} className="pointer-events-none invisible fixed inset-0 pb-[env(safe-area-inset-bottom)] landscape-phone:left-(--side)" />
-      {/* What of the page is clear, for a room to lie in: beside the small map, or, upright, under it. */}
+      {/* What of the page is clear, for a room to lie in: beside the small map (held sideways, the nine beside it), or, upright, under it. */}
       <div
         ref={clear}
-        className="pointer-events-none invisible fixed top-[calc(var(--bar)+8px)] right-[calc(max(4vw,20px,env(safe-area-inset-right))+204px)] bottom-[calc(var(--foot,0px)+8px)] left-[max(12px,env(safe-area-inset-left))] portrait:top-[calc(var(--bar)+156px)] portrait:right-3 portrait:max-sm:top-[calc(var(--bar)+128px)] portrait:max-sm:right-2 portrait:max-sm:left-2 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+144px+12px+112px+28px)] landscape-phone:bottom-2 landscape-phone:left-[calc(var(--side)+8px)]"
+        className="pointer-events-none invisible fixed top-[calc(var(--bar)+8px)] right-[calc(max(4vw,20px,env(safe-area-inset-right))+204px)] bottom-[calc(var(--foot,0px)+8px)] left-[max(12px,env(safe-area-inset-left))] portrait:top-[calc(var(--bar)+156px)] portrait:right-3 portrait:max-sm:top-[calc(var(--bar)+128px)] portrait:max-sm:right-2 portrait:max-sm:left-2 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+284px)] landscape-phone:bottom-2 landscape-phone:left-[calc(var(--side)+8px)]"
       />
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
+      {/* (Used by holding, it is broken off by letting go.) */}
+      {play && shown.using && settings.useBy !== 'hold' && !isAway && <StopUsing play={play} isTouch={pad.isShown} />}
       {play && shown.surgery && (
         <AtThing play={play} thing={shown.surgery.thing}>
           <TakesTime name={t('weat.site.surgery')} icon={HospitalBed01Icon} s={SURGERY_S} from={shown.surgery.from} />
@@ -876,9 +879,9 @@ function Game() {
           <Readings play={play} className="landscape-phone:flex-col" />
         </div>
       )}
-      {/* How a driver is led: at the top, in the middle; on a phone held upright, in the corner, over the team. */}
-      {play && shown.leads && !isNarrow && (
-        <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+12px)] left-1/2 z-10 -translate-x-1/2 landscape-phone:top-[max(8px,env(safe-area-inset-top))]', HIDING)}>
+      {/* How a driver is led: at the top, in the middle; on a phone held upright, in the corner, over the team; held sideways, beside the nine (below). */}
+      {play && shown.leads && !isNarrow && !sideways && (
+        <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+12px)] left-1/2 z-10 -translate-x-1/2', HIDING)}>
           <Navigator play={play} leads={shown.leads} />
         </div>
       )}
@@ -887,24 +890,32 @@ function Game() {
         <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+8px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[calc(var(--side)+8px)]', HIDING)}>
           {isNarrow && <Navigator play={play} leads={shown.leads} className="mb-2 max-w-[calc(100vw-2*max(4vw,20px)-104px-44px)]" />}
           <TeamPlates team={shown.team} mates={shown.mates} id={play.myId} onOpen={(id) => (setMateAt(id), setIsMateOpen(true))} />
-          {(shown.own.errand || shown.own.job) && <TasksNow own={shown.own} now={play.earthNow} className="mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-44px))]" />}
+          {(shown.own.errand || shown.own.job) && <TasksNow own={shown.own} now={play.earthNow} className={cn('mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-44px))]', sideways && isLed && 'max-w-32')} />}
         </div>
       )}
-      {/* In the corner at the top right, level with what is at the left; held sideways, by the column. */}
+      {/* In the corner at the top right, level with what is at the left. */}
       {play && shown.isReady && (
         <Minimap
           play={play}
           isHidden={isAway}
-          className="fixed top-[calc(var(--bar)-48px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-31 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+144px+12px)] landscape-phone:w-28"
+          className="fixed top-[calc(var(--bar)-48px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-31 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:w-28"
           onOpen={() => setIsMapOpen(!isMapOpen)}
           onNorth={() => play.faceNorth()}
         >
           {shown.weather && <WeatherNow weather={shown.weather} />}
         </Minimap>
       )}
-      {/* (Held sideways, beside the small map; else over the meters.) */}
-      {sideways && shown.isReady && !isAway && (
-        <EffectIcons own={shown.own} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+144px+12px+112px+8px)] z-10 flex-row-reverse flex-nowrap" />
+      {sideways && (
+        <div inert={isAway} className={cn(HIDING, 'fixed top-[max(8px,env(safe-area-inset-top))] z-10', BESIDE_MAP)}>
+          {bar('w-36 grid-cols-3', true)}
+        </div>
+      )}
+      {/* What the player is under, held sideways: beside the nine, below how a driver is led, which keeps clear of the team and the tasks (128 px); else over the meters. */}
+      {play && sideways && shown.isReady && (
+        <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed top-[max(8px,env(safe-area-inset-top))] right-[calc(max(12px,env(safe-area-inset-right))+284px)] z-10 flex flex-col items-end gap-2', plates || tasks ? 'left-[calc(var(--side)+144px)]' : 'left-[calc(var(--side)+8px)]')}>
+          <Navigator play={play} leads={shown.leads} className="max-w-full" />
+          <EffectIcons own={shown.own} tipSide="bottom" className="pointer-events-auto -mt-1.5 flex-row-reverse flex-nowrap" />
+        </div>
       )}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
       {play && shown.isReady && (

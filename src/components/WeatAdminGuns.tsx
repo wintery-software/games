@@ -1,16 +1,19 @@
-import { useContext, useRef, useState } from 'react'
+import { lazy, Suspense, useContext, useRef, useState } from 'react'
+import { cn } from 'cn'
 import { revalidateLogic, useForm } from '@tanstack/react-form'
-import { RotateCcw } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import * as z from 'zod'
 
+import { PageActions } from '@/components/AdminShell'
 import { Front } from '@/components/Bar'
 import { Button } from '@/components/ui/button'
-import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
+import { Card } from '@/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { type Kept, SectionHead, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
-import { WeatGunView } from '@/components/WeatGunView'
-import { GUN_DEFAULTS, GUN_FIELD_GROUPS, GUN_FIELD_KEYS, GUN_FIELDS, GUN_KINDS, type GunEdits, type GunFieldKey, gunEditsOf, gunNumberFrom, gunTextOf } from '@/weat/gunEdits'
+import { type Kept, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
+import { Changed, Part } from '@/components/WeatAdminParts'
+import { GunNumber } from '@/components/WeatGunNumber'
+import { GUN_DEFAULTS, GUN_FIELD_GROUPS, GUN_FIELD_KEYS, GUN_FIELDS, GUN_KINDS, type GunEdits, type GunFieldKey, type GunNumbers, gunEditsOf, gunNumberFrom, gunTextOf } from '@/weat/gunEdits'
 import type { GunKind } from '@/weat/guns'
 import { gearName } from '@/weat/say'
 
@@ -31,11 +34,39 @@ const boundsText = (field: GunFieldKey) => {
 }
 const SCHEMA = z.object({ guns: z.object(eachGun((k) => z.object(eachField((f) => z.string().refine((text) => gunNumberFrom(k, f, text) !== null, boundsText(f)))))) })
 
+/** What is typed, as edits; a number that may not be is left as it is in the code. (The same as long as nothing in it changes: what is tried by it begins anew with each other.) */
+const editsOf = (texts: Texts) => {
+  const edits: GunEdits = {}
+  for (const k of GUN_KINDS)
+    for (const f of GUN_FIELD_KEYS) {
+      const v = gunNumberFrom(k, f, texts[k][f])
+      if (v !== null && v !== GUN_DEFAULTS[k][f]) ((edits[k] ??= {}) as Partial<GunNumbers>)[f] = v
+    }
+  return edits
+}
+const useEdits = () => {
+  const last = useRef({ told: '{}', edits: {} as GunEdits })
+  return (texts: Texts) => {
+    const edits = editsOf(texts)
+    const told = JSON.stringify(edits)
+    if (told !== last.current.told) last.current = { told, edits }
+    return last.current.edits
+  }
+}
+
+const NO_EDITS: GunEdits = {}
+/** (With all of the game's code.) */
+const WeatGunTrial = lazy(() => import('@/components/WeatGunTrial'))
+const PICTURE = 'relative h-56 shrink-0 bg-background @max-2xl:sticky @max-2xl:top-0 @max-2xl:z-10 @2xl:h-80 landscape-phone:h-44 landscape-phone:@2xl:h-44'
+const FORM = 'weat-guns'
+
 /** The guns' numbers, all in one form: one gun is shown at a time, and all are kept together. */
 export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>; onStale: () => void; /** Its tab is the one shown. */ isOpen: boolean }) {
   const isFront = useContext(Front)
   const fields = useRef<HTMLDivElement>(null)
   const [kind, setKind] = useState<GunKind>(GUN_KINDS[0])
+  const [opened, setOpened] = useState<readonly string[]>([])
+  const editsNow = useEdits()
   const { keep, trouble, isEverKept } = useKeeping('guns', kept.version)
   const form = useForm({
     defaultValues: { guns: textsOf(kept.value ?? {}) },
@@ -55,7 +86,9 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
   const toDefault = (k: GunKind) => GUN_FIELD_KEYS.forEach((f) => form.setFieldValue(`guns.${k}.${f}`, DEFAULT_TEXTS[k][f]))
   return (
     <form
+      id={FORM}
       noValidate
+      className="@container flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault()
         void form.handleSubmit()
@@ -64,20 +97,25 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
       <form.Subscribe selector={(s) => ({ guns: s.values.guns, isBusy: s.isSubmitting, isKept: s.isDefaultValue })}>
         {({ guns, isBusy, isKept }) => {
           const edited = GUN_KINDS.filter((k) => !isPlain(k, guns[k]))
-          const mark = (k: GunKind) => edited.includes(k) && <span className="my-auto ml-auto size-1.5 shrink-0 rounded-full bg-primary" role="img" aria-label="已修改" />
+          const mark = (k: GunKind) => edited.includes(k) && (
+            <span className="my-auto ml-auto flex">
+              <Changed />
+            </span>
+          )
           return (
             <>
-              <SectionHead name="枪械" count={GUN_KINDS.length} {...{ trouble, onStale }}>
+              <PageActions>
                 <Button type="button" variant="outline" disabled={!edited.length} onClick={() => edited.forEach(toDefault)}>
                   全部恢复默认
                 </Button>
-                <Button type="submit" disabled={isBusy || isKept}>
+                <Button type="submit" form={FORM} disabled={isBusy || isKept}>
                   {isKept && isEverKept() ? '已保存' : '保存'}
                 </Button>
-              </SectionHead>
-              <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
+              </PageActions>
+              <TroubleNote {...{ trouble, onStale }} />
+              <div className="flex flex-col gap-4 @2xl:grid @2xl:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] @2xl:gap-x-6 @5xl:grid-cols-[12.5rem_minmax(0,11fr)_minmax(0,9fr)]">
                 <Select items={GUN_KINDS.map((k) => ({ value: k, label: gearName(k) }))} value={kind} onValueChange={(k) => k && setKind(k)}>
-                  <SelectTrigger aria-label="枪械" className="w-full sm:hidden">
+                  <SelectTrigger aria-label="枪械" className="w-full @2xl:col-span-2 @5xl:hidden">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -89,7 +127,7 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
                     ))}
                   </SelectContent>
                 </Select>
-                <div className="hidden w-56 shrink-0 flex-col gap-0.5 self-start sm:flex">
+                <div className="hidden flex-col gap-0.5 self-start @5xl:flex">
                   {GUN_KINDS.map((k) => (
                     <Button key={k} type="button" variant={k === kind ? 'secondary' : 'ghost'} aria-pressed={k === kind} className="w-full justify-start" onClick={() => setKind(k)}>
                       <span className="truncate">{gearName(k)}</span>
@@ -97,60 +135,65 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
                     </Button>
                   ))}
                 </div>
-                <div className="flex min-w-0 flex-1 flex-col gap-4">
-                  <div className="flex min-h-8 items-center justify-end gap-2">
-                    <h3 className="mr-auto font-medium max-sm:sr-only">{gearName(kind)}</h3>
+                {/* (On a phone held upright the picture alone stays, over the numbers as they are changed.) */}
+                <div className="contents @2xl:sticky @2xl:top-4 @2xl:-mx-1 @2xl:flex @2xl:max-h-[calc(100dvh-5.25rem)] @2xl:flex-col @2xl:gap-4 @2xl:self-start @2xl:overflow-y-auto @2xl:overscroll-contain @2xl:px-1 @2xl:[scrollbar-width:thin] @2xl:pb-1">
+                  {/* (The page is kept while the game is played: nothing of the graphics card's is.) */}
+                  {isFront && isOpen ? (
+                    <Suspense fallback={<div className={cn(PICTURE, 'rounded-2xl bg-muted')} />}>
+                      <WeatGunTrial {...{ kind, kept: kept.value ?? NO_EDITS }} edits={editsNow(guns)} className={PICTURE} />
+                    </Suspense>
+                  ) : (
+                    <div className={cn(PICTURE, 'rounded-2xl bg-muted')} />
+                  )}
+                </div>
+                <div key={kind} ref={fields} className="flex min-w-0 flex-col gap-4">
+                  <div className="flex min-h-8 items-center gap-2">
+                    <h3 className="mr-auto truncate font-medium">{gearName(kind)}</h3>
                     <Button type="button" variant="outline" disabled={!edited.includes(kind)} onClick={() => toDefault(kind)}>
                       恢复默认
                     </Button>
                   </div>
-                  {/* (The page is kept while the game is played: nothing of the graphics card's is.) */}
-                  {isFront && isOpen && <WeatGunView kind={kind} />}
-                  <div key={kind} ref={fields} className="mt-2 flex flex-col gap-6">
-                    {GUN_FIELD_GROUPS.map((group) => (
-                      <FieldSet key={group.name}>
-                        <FieldLegend variant="label">{group.name}</FieldLegend>
-                        <FieldGroup className="grid grid-cols-2 items-start gap-x-3 gap-y-4">
-                          {(Object.keys(group.fields) as GunFieldKey[]).map((f) => (
-                            <form.Field key={f} name={`guns.${kind}.${f}`}>
-                              {(field) => {
-                                const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                                const id = `weat-gun-${f}`
-                                const was = DEFAULT_TEXTS[kind][f]
-                                return (
-                                  <Field data-invalid={isInvalid} className="gap-1.5">
-                                    <FieldLabel htmlFor={id}>{GUN_FIELDS[f].name}</FieldLabel>
-                                    <InputGroup>
-                                      <InputGroupInput
-                                        id={id}
-                                        name={field.name}
-                                        inputMode="decimal"
-                                        autoComplete="off"
-                                        aria-invalid={isInvalid}
-                                        value={field.state.value}
-                                        onBlur={field.handleBlur}
-                                        onChange={(e) => field.handleChange(e.target.value)}
-                                      />
-                                      <InputGroupAddon align="inline-end">
-                                        {GUN_FIELDS[f].unit && <InputGroupText>{GUN_FIELDS[f].unit}</InputGroupText>}
-                                        {gunNumberFrom(kind, f, field.state.value) !== GUN_DEFAULTS[kind][f] && (
-                                          <InputGroupButton size="xs" className="font-mono" aria-label={`${GUN_FIELDS[f].name}恢复默认值 ${was}`} onClick={() => field.handleChange(was)}>
-                                            <RotateCcw />
-                                            {was}
-                                          </InputGroupButton>
-                                        )}
-                                      </InputGroupAddon>
-                                    </InputGroup>
-                                    {isInvalid && <FieldError errors={field.state.meta.errors} />}
-                                  </Field>
-                                )
-                              }}
-                            </form.Field>
-                          ))}
-                        </FieldGroup>
-                      </FieldSet>
-                    ))}
-                  </div>
+                  {GUN_FIELD_GROUPS.map((group) => {
+                    const own = Object.keys(group.fields) as GunFieldKey[]
+                    const rows = (
+                      <div className="flex flex-col gap-2">
+                        {own.map((f) => (
+                          <form.Field key={f} name={`guns.${kind}.${f}`}>
+                            {(field) => (
+                              <GunNumber
+                                {...{ kind, f }}
+                                name={field.name}
+                                text={field.state.value}
+                                errors={field.state.meta.isTouched && !field.state.meta.isValid ? field.state.meta.errors : null}
+                                onBlur={field.handleBlur}
+                                onChange={field.handleChange}
+                              />
+                            )}
+                          </form.Field>
+                        ))}
+                      </div>
+                    )
+                    if (!('isSeldom' in group))
+                      return (
+                        <Part key={group.name} name={group.name}>
+                          {rows}
+                        </Part>
+                      )
+                    const isWrong = own.some((f) => gunNumberFrom(kind, f, guns[kind][f]) === null)
+                    const isChanged = own.some((f) => gunNumberFrom(kind, f, guns[kind][f]) !== GUN_DEFAULTS[kind][f])
+                    return (
+                      <Collapsible key={group.name} open={isWrong || opened.includes(group.name)} onOpenChange={(is) => setOpened((was) => (is ? [...was, group.name] : was.filter((name) => name !== group.name)))}>
+                        <Card>
+                          <CollapsibleTrigger render={<Button type="button" variant="ghost" className="group -my-1.5 mx-3 justify-start gap-2 text-base" />}>
+                            {group.name}
+                            {isChanged && <Changed />}
+                            <ChevronRight className="ml-auto transition-transform group-data-panel-open:rotate-90" />
+                          </CollapsibleTrigger>
+                          <CollapsibleContent className="px-(--card-spacing)">{rows}</CollapsibleContent>
+                        </Card>
+                      </Collapsible>
+                    )
+                  })}
                 </div>
               </div>
             </>
