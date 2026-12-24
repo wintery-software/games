@@ -152,3 +152,15 @@ export function drive(c: Driven, look: number, wheel: Wheel, power: number, dt: 
   c.tilt += (Math.atan2(back - front, AXLE * 2) - c.tilt) * k
   return hit
 }
+
+/**
+ * From `from` on (m/s), whatever a car runs into is hurt: `least`, and `each` for the square of how fast it goes; a person no more than
+ * `most`: one who is well lives through it, however fast. `robots`: so many times that a robot. `lying`: what it does to
+ * one it goes over, of what it does to one standing. `drag`: dragged along, one is hurt so much for each m/s, again and again (traffic.ts).
+ */
+export const RAM = numbers('ram', { from: [0.5, 30], least: [0, 100], each: [0, 10], most: [0, 1000], robots: [0, 20], lying: [0, 5], drag: [0, 20] })
+/** The harm done by a car so fast. */
+export const ramHarm = (v: number) => (v < RAM.from ? 0 : RAM.each * v * v + RAM.least)
+/** The same to a person, standing or lying; and to a robot. */
+export const ramHarmTo = (v: number, isLying = false) => Math.min(RAM.most, ramHarm(v) * (isLying ? RAM.lying : 1))
+export const ramHarmToRobot = (v: number, isLying = false) => ramHarm(v) * RAM.robots * (isLying ? RAM.lying : 1)

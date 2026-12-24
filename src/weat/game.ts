@@ -441,7 +441,7 @@ export class World {
       drag: (who, to, facing, damage, by) => ('kind' in who ? this.horde.drag(who, to, facing, damage, by) : this.drag(who.id, to, this.isOwnMate(who.id, by) ? 0 : damage, by)),
       blow: (x, y, z, by) => this.blast(x, y, z, CAR_BLAST_R, by, { what: 'carBlast', by: null }, { force: CAR_BLAST_FORCE }),
       // (Parts, as a robot that carries nothing else.)
-      leaves: ({ x, y, z }, by) => { this.learn(this.players.get(by), TAXI_XP); const zone = zoneAt(x, z); for (const stack of dropsOf('charger', this.now(), rnd, zone ? this.levelIn(zone) : 1)) this.lay(stack, x, y, z) },
+      leaves: (taxi, { x, y, z }, by) => { const p = this.players.get(by); this.learn(p, TAXI_XP); if (p) this.met(p, [`robot:${taxi}`]); const zone = zoneAt(x, z); for (const stack of dropsOf('charger', this.now(), rnd, zone ? this.levelIn(zone) : 1)) this.lay(stack, x, y, z) },
       out: (c, mood, by) => this.getOut(c, mood, by),
       tell: (news) => this.news.push(news),
     })

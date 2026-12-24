@@ -1,5 +1,6 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { TAXI_KINDS } from '@/weat/cars'
 import { CODEX, CODEX_ENTRIES } from '@/weat/codex'
 import { EFFECT_KINDS } from '@/weat/effectKinds'
 import { type Kept, type Player, World } from '@/weat/game'
@@ -32,7 +33,7 @@ function met(w: World) {
 }
 
 test('every kind there is has its place in the codex, once, and a thing that comes in qualities in each of them', () => {
-  const all = [...ROBOT_KINDS.map((k) => `robot:${k}`), ...GEAR_KINDS.flatMap((k) => (isGraded(k) ? QUALITIES : [0]).map((q) => (q ? `gear:${k}:${q}` : `gear:${k}`))), ...EFFECT_KINDS.map((k) => `effect:${k}`)]
+  const all = [...[...ROBOT_KINDS, ...TAXI_KINDS].map((k) => `robot:${k}`), ...GEAR_KINDS.flatMap((k) => (isGraded(k) ? QUALITIES : [0]).map((q) => (q ? `gear:${k}:${q}` : `gear:${k}`))), ...EFFECT_KINDS.map((k) => `effect:${k}`)]
   expect([...CODEX_ENTRIES].sort()).toEqual(all.sort())
   for (const { key, kinds } of CODEX) expect(kinds.length, key).toBeGreaterThan(0)
 })

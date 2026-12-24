@@ -157,10 +157,21 @@ test('no one gets into it, and shots destroy it: it burns, blows up, and none co
   expect(shots).toBeLessThan(20)
   expect(c.harm.isWreck).toBe(true)
   expect(p.xp).toBe(TAXI_XP)
+  expect(p.codex.filter((e) => e.startsWith('robot:'))).toEqual(['robot:driverless'])
   // (What it leaves is parts, and nothing else.)
   for (const d of w.drops.values()) expect(d.kind).toBe('parts')
   expect(news.some((n) => n.t === 'carHarm' && n.harm.isWreck)).toBe(true)
   expect((w.traffic as unknown as { isTaxiDue: (p: object) => boolean }).isTaxiDue(p)).toBe(false)
+})
+test('the codex has each for whoever destroys it, the golden one by itself, and for no one if none did', () => {
+  for (const [look, by, met] of [[TWO_SEATER, 'a', ['robot:twoSeater']], [TAXI, null, []]] as const) {
+    const { w, c, p } = meeting(33, 0, 3, look)
+    p.isSafe = true
+    w.traffic.wear(c, CAR_HEALTH, c, by)
+    run(w, 6)
+    expect(c.harm.isWreck).toBe(true)
+    expect(p.codex.filter((e) => e.startsWith('robot:'))).toEqual(met)
+  }
 })
 test('one who shoots at it from afar has it after them', () => {
   const { w, c, p } = meeting(48)

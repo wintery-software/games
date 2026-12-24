@@ -259,6 +259,8 @@ export default {
     riot: '防暴机',
     demolisher: '拆除机',
   },
+  /** The taxis that drive themselves (cars.ts). */
+  taxi: { driverless: '无人驾驶出租车', twoSeater: '双座无人驾驶出租车' },
   /** attributes.ts */
   attribute: {
     strength: '力量',

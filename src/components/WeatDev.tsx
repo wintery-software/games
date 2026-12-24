@@ -20,7 +20,7 @@ import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
 import { QUALITIES } from '@/weat/quality'
 import { soundState } from '@/weat/sound'
-import { effectName, weatherName, robotName } from '@/weat/say'
+import { effectName, weatherName, robotName, taxiName } from '@/weat/say'
 import { ROBOT_KINDS } from '@/weat/robots'
 import { WEATHER_KEYS, type WeatherKind } from '@/weat/weather'
 
@@ -170,10 +170,10 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
                 </Button>
               ))}
               <Button variant="secondary" size="sm" onClick={() => play.ask({ do: 'taxi' })}>
-                无人驾驶出租车
+                {taxiName('driverless')}
               </Button>
               <Button variant="secondary" size="sm" onClick={() => play.ask({ do: 'taxi', isGolden: true })}>
-                双座无人驾驶出租车
+                {taxiName('twoSeater')}
               </Button>
             </div>
           </section>

@@ -13,13 +13,17 @@ import { factsOf as effectFactsOf } from '@/components/WeatEffects'
 import { QualityMark } from '@/components/WeatGearName'
 import { factsOf as gearFactsOf, Picture, type PictureOf, rateText } from '@/components/WeatPack'
 import { QUALITY_TEXT } from '@/components/weatQuality'
-import { CODEX, CODEX_ENTRIES, type CodexEntry, type CodexSection, entriesByKind, entriesOf } from '@/weat/codex'
+import { CAR_HEALTH } from '@/weat/carHarm'
+import { TAXI_KINDS, type TaxiKind } from '@/weat/cars'
+import { CODEX, CODEX_ENTRIES, type CodexEntry, type CodexSection, entriesByKind, entriesOf, type MachineKind } from '@/weat/codex'
+import { HUNT_V } from '@/weat/driverless'
+import { RAM, ramHarmTo } from '@/weat/driving'
 import { effectIcon } from '@/weat/effectIcons'
 import { effectOf } from '@/weat/effectKinds'
 import { gearOf, type GearKind, isGraded } from '@/weat/gear'
 import type { Play } from '@/weat/play'
 import { QUALITIES, type Quality } from '@/weat/quality'
-import { effectName, gearName, kindName, qualityWord, robotName } from '@/weat/say'
+import { effectName, gearName, kindName, qualityWord, robotName, taxiName } from '@/weat/say'
 import { NOTE } from '@/weat/style'
 import { UNKNOWN_ICON } from '@/weat/unknownIcon'
 import { ROBOT_LEVEL_MAX, type RobotInfo, type RobotKind, robotOf } from '@/weat/robots'
@@ -28,12 +32,14 @@ import { ROBOT_LEVEL_MAX, type RobotInfo, type RobotKind, robotOf } from '@/weat
 // right, a picture each, and what is told of the one picked; of one not met there is only a question mark. A thing that
 // comes in qualities has one place, marked with the best of them met, and all of them met are told of together.
 
-const robotPictures = new WeakMap<Play, Map<RobotKind, string>>()
-/** Each robot's picture, taken once by the stage. */
-function robotPictureOf(play: Play, kind: RobotKind) {
-  const pictures = robotPictures.get(play) ?? new Map<RobotKind, string>()
-  robotPictures.set(play, pictures)
-  if (!pictures.has(kind)) pictures.set(kind, play.stage.robotPicture(kind))
+const isTaxi = (kind: MachineKind): kind is TaxiKind => (TAXI_KINDS as readonly MachineKind[]).includes(kind)
+
+const machinePictures = new WeakMap<Play, Map<MachineKind, string>>()
+/** Each machine's picture, taken once by the stage. */
+function machinePictureOf(play: Play, kind: MachineKind) {
+  const pictures = machinePictures.get(play) ?? new Map<MachineKind, string>()
+  machinePictures.set(play, pictures)
+  if (!pictures.has(kind)) pictures.set(kind, isTaxi(kind) ? play.stage.taxiPicture(kind) : play.stage.robotPicture(kind))
   return pictures.get(kind)
 }
 
@@ -54,6 +60,13 @@ function robotFactsOf(kind: RobotKind): FactRow[] {
     ...(gives ? [[t('weat.fact.inflicts'), listOf(gives.map((g) => effectName(g.effect)))] as const] : []),
   ]
 }
+
+/** What is told of a taxi: they are all alike. The harm is of the slowest that does any, to its fastest. */
+const taxiFacts = (): FactRow[] => [
+  [t('weat.fact.health'), CAR_HEALTH],
+  [t('weat.fact.damage'), [RAM.from, HUNT_V].map((v) => Math.round(ramHarmTo(v))).join('–')],
+  [t('weat.fact.pace'), `${HUNT_V} m/s`],
+]
 
 /** A thing in every quality of it met: a row for each with what is its own, one under another, then once what is the same in all there are. */
 function GradedFacts({ kind, met, isInTwo }: { kind: GearKind; met: readonly Quality[]; isInTwo: boolean }) {
@@ -95,7 +108,7 @@ function GradedFacts({ kind, met, isInTwo }: { kind: GearKind; met: readonly Qua
 
 /** What is told of each kind of a section, and its picture. */
 function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { name: string; facts: () => readonly FactRow[]; picture: () => ReactNode; graded?: GearKind }[] {
-  if (section.of === 'robot') return section.kinds.map((k) => ({ name: robotName(k), facts: () => robotFactsOf(k), picture: () => <Picture src={robotPictureOf(play, k)} className="size-16" /> }))
+  if (section.of === 'robot') return section.kinds.map((k) => ({ name: isTaxi(k) ? taxiName(k) : robotName(k), facts: () => (isTaxi(k) ? taxiFacts() : robotFactsOf(k)), picture: () => <Picture src={machinePictureOf(play, k)} className="size-16" /> }))
   if (section.of === 'gear') return section.kinds.map((k) => ({ name: gearName(k), facts: () => gearFactsOf({ kind: k, n: 1 }), picture: () => <Picture src={pictureOf(k)} className="relative size-9" />, ...(isGraded(k) && { graded: k }) }))
   return section.kinds.map((k) => ({
     name: effectName(k),
