@@ -10,6 +10,7 @@ import { Tracers } from './tracers'
 const CHIPS = 420
 const PUFFS = 220
 const LIGHTS = 2
+const LIGHT_COLOR = '#ffb060'
 const G = 14
 const WOUND = ['#e5383b', '#b3202a', '#f26b6b']
 /** What a sprayer sprays, in how many drops at once, and the mist of it; and what is left of a battery. */
@@ -35,7 +36,7 @@ export class Effects {
   private puffs: (Puff | null)[] = Array(PUFFS).fill(null)
   private nextBit = 0
   private nextPuff = 0
-  readonly lights = Array.from({ length: LIGHTS }, () => new T.PointLight('#ffb060', 0, 14, 1.4))
+  readonly lights = Array.from({ length: LIGHTS }, () => new T.PointLight(LIGHT_COLOR, 0, 14, 1.4))
   private shells: Shell[] = []
   private shellGeometry = new T.IcosahedronGeometry(0.16, 1)
   private shellMaterial = new T.MeshLambertMaterial({ color: '#2b2f36' })
@@ -280,6 +281,17 @@ export class Effects {
       this.shells.splice(this.shells.indexOf(s), 1)
       if (s.mesh.geometry === this.sprayGeometry) this.splash(at[0], at[1], at[2])
     }
+  }
+  /** What shines by itself (risingLight.ts) gives its light by these too: the nearest to `look`, but where something brighter has just gone off. After `move`. */
+  lightBy(shining: Iterable<{ at: T.Vector3; k: number; color: T.Color }>, look: T.Vector3) {
+    for (const l of this.lights) l.color.set(LIGHT_COLOR)
+    const near = [...shining].sort((a, b) => a.at.distanceToSquared(look) - b.at.distanceToSquared(look))
+    this.lights.forEach((l, i) => {
+      if (!near[i] || near[i].k < l.intensity) return
+      l.position.copy(near[i].at)
+      l.color.copy(near[i].color)
+      l.intensity = near[i].k
+    })
   }
   /** Those that are there, as they are now, one after another from the first of each kind: no more than those are drawn. */
   private pack() {
