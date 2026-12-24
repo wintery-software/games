@@ -133,7 +133,7 @@ export type News =
   | { t: 'spray'; from: [number, number, number]; to: [number, number, number]; s: number }
   | { t: 'burst'; x: number; y: number; z: number; r: number }
   | { t: 'drop'; drop: Drop }
-  | { t: 'dropGone'; id: number; /** Someone has it now. */ isTaken?: true }
+  | { t: 'dropGone'; id: number; /** Who has it now. */ by?: string }
   /** A car comes along a road; is gone, far from all; sounds its horn; runs into someone or something here, so fast. */
   | { t: 'car'; car: CarInfo }
   | { t: 'carGone'; id: number }

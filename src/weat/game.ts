@@ -56,7 +56,7 @@ import { SURGERY_S } from './medical'
 import { SITE_ACTS } from './siteActs'
 import { Traffic, type Car } from './traffic'
 import type { Land } from './land'
-import { LIES_MS } from './lying'
+import { LIES_MS, PICK_R } from './lying'
 import type { CoinsBy, Note, Noted } from './notes'
 import { solidsOf } from './solids'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
@@ -151,7 +151,10 @@ const SPARED_R = 14
 const BLOW_V = 3.2
 /** The most things that lie on the ground; how near one is picked up (m), and how soon after it was laid down. (For how long they lie: lying.ts.) */
 const DROPS_MAX = 600
-const PICK_R = 1
+/** Thrown away, a thing lies so far off (m): out of reach (`PICK_R`), so that a step to it takes it up again. */
+const DISCARD_R = 1.6
+/** Which way it goes from where they face (rad): the first where there is room. */
+const DISCARD_WAYS = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI]
 const PICK_AFTER_S = 1.5
 /** Come so near to where they last fell (m), a player has been back there: it is no longer marked. */
 const BACK_R = 5
@@ -1674,8 +1677,14 @@ export class World {
     const s = isSlot(slot) && p.pack[slot]
     if (!s) return
     p.pack[slot] = null
-    this.lay(s, p.x + Math.sin(p.facing) * 0.8, p.y, p.z + Math.cos(p.facing) * 0.8).by = p.id
+    const [x, z] = DISCARD_WAYS.map((way) => [p.x + Math.sin(p.facing + way) * DISCARD_R, p.z + Math.cos(p.facing + way) * DISCARD_R]).find(([x, z]) => this.isOpenTo(p, x, z)) ?? [p.x, p.z]
+    this.lay(s, x, p.y, z).by = p.id
     this.packNew(p)
+  }
+  /** Whether a thing let go of there comes to lie at (x, z): not behind a wall nor over an edge. */
+  private isOpenTo(at: { x: number; y: number; z: number }, x: number, z: number) {
+    if (this.grid.isBlocked(Math.min(x, at.x) - 0.1, at.y + 0.6, Math.min(z, at.z) - 0.1, Math.max(x, at.x) + 0.1, at.y + 1, Math.max(z, at.z) + 0.1)) return false
+    return Math.abs(this.grid.floorUnder(x, z, at.y + 1) - this.grid.floorUnder(at.x, at.z, at.y + 1)) < 1
   }
   /** Something laid on the ground at about (x, z). */
   private lay(stack: Laid, x: number, y: number, z: number, of?: string): Lying {
@@ -1686,10 +1695,10 @@ export class World {
     if (this.drops.size > DROPS_MAX) this.unlay(this.drops.values().next().value!)
     return lying
   }
-  private unlay({ id, of }: Lying, isTaken = false) {
+  private unlay({ id, of }: Lying, by?: string) {
     this.drops.delete(id)
     this.dirty.add(`drop:${id}`)
-    this.news.push({ t: 'dropGone', id, ...(isTaken && { isTaken }) })
+    this.news.push({ t: 'dropGone', id, by })
     const p = of && this.players.get(of)
     if (p && p.fellAt && !this.isLeftAt(p)) (p.fellAt = null), this.ownNew(p)
   }
@@ -1710,12 +1719,10 @@ export class World {
     // (Fallen in a room, before the door they came in by.)
     const at = (!isStaff && p.inside?.out) || p
     all.forEach((stack, i) => {
-      // (Each a little farther round than the last; none behind a wall or over an edge.)
+      // (Each a little farther round than the last.)
       const r = i && 0.3 + Math.sqrt(i) * 0.3
       const [x, z] = [at.x + Math.cos(i * 2.4) * r, at.z + Math.sin(i * 2.4) * r]
-      const isOpen = !this.grid.isBlocked(Math.min(x, at.x) - 0.1, at.y + 0.6, Math.min(z, at.z) - 0.1, Math.max(x, at.x) + 0.1, at.y + 1, Math.max(z, at.z) + 0.1)
-      const isLevel = Math.abs(this.grid.floorUnder(x, z, at.y + 1) - this.grid.floorUnder(at.x, at.z, at.y + 1)) < 1
-      this.lay(stack, ...(isOpen && isLevel ? ([x, at.y, z] as const) : ([at.x, at.y, at.z] as const)), p.id)
+      this.lay(stack, ...(this.isOpenTo(at, x, z) ? ([x, at.y, z] as const) : ([at.x, at.y, at.z] as const)), p.id)
     })
     Object.assign(p, { pack: newPack(this.now()), hand: 0, coins: 0, worn: {}, wornLeft: {}, reload: null })
     this.wornNew(p)
@@ -1739,14 +1746,17 @@ export class World {
       if (d.by && !near.some((q) => q.id === d.by)) d.by = undefined
       const p = this.time >= d.from && near.find((q) => q.id !== d.by)
       const left = p ? this.take(p, d.stack) : d.stack.n
-      if (p && left < d.stack.n) {
-        const n = d.stack.n - left
-        this.say(p.id, { t: 'got', ...(d.kind === 'coins' ? { coins: n } : { kind: d.kind, n, q: dropInfo(d).q }), x: d.x, y: d.y, z: d.z })
-        this.packNew(p)
-        d.stack.n = d.n = left
-        this.dirty.add(`drop:${d.id}`)
+      if (!p || left === d.stack.n) continue
+      this.packNew(p)
+      if (!left) {
+        this.unlay(d, p.id)
+        continue
       }
-      if (!left) this.unlay(d, true)
+      // (No room for all of it: the rest lies on.)
+      if (d.kind !== 'coins') this.say(p.id, { t: 'got', kind: d.kind, n: d.stack.n - left, q: dropInfo(d).q, x: d.x, y: d.y, z: d.z })
+      d.stack.n = d.n = left
+      this.dirty.add(`drop:${d.id}`)
+      this.news.push({ t: 'dropGone', id: d.id }, { t: 'drop', drop: dropInfo(d) })
     }
   }
   /** Coins paid them, for an errand done or a thing sold. */
