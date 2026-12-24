@@ -2833,7 +2833,7 @@ export class Play {
     // (With nothing in its tank it only tries to start.)
     if (wheel.gas && !d.v && this.fuel <= 0 && !c.harm.burnS && !isElectric(c.look) && now - this.crankedAt > CRANK_EVERY_MS) (this.crankedAt = now), this.sound('car-no-fuel', d.x, d.y + 0.6, d.z)
     // (Not on before the ground there has come.)
-    const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
+    const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel, c.look), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
     const { y, facing, tilt, v } = d
     Object.assign(c, { x: d.x, y, z: d.z, facing, tilt, v, tx: d.x, ty: y, tz: d.z, tf: facing, tt: tilt })
     this.putCar(c, dt)
