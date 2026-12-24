@@ -337,7 +337,7 @@ describe('fighting', () => {
         expect(p).toMatchObject({ fellAt: null, coins: 0 })
         const gone = w.drain().all.news.filter((n) => n.t === 'dropGone')
         expect(gone).toHaveLength(4)
-        expect(gone.some((n) => n.isTaken)).toBe(false)
+        expect(gone.some((n) => n.by)).toBe(false)
       })
       test('over a restart, with no one in the world', () => {
         const w = at()

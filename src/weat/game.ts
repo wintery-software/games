@@ -1515,10 +1515,10 @@ export class World {
     if (this.drops.size > DROPS_MAX) this.unlay(this.drops.values().next().value!)
     return lying
   }
-  private unlay({ id, of }: Lying, isTaken = false) {
+  private unlay({ id, of }: Lying, by?: string) {
     this.drops.delete(id)
     this.dirty.add(`drop:${id}`)
-    this.news.push({ t: 'dropGone', id, ...(isTaken && { isTaken }) })
+    this.news.push({ t: 'dropGone', id, by })
     const p = of && this.players.get(of)
     if (p && p.fellAt && !this.isLeftAt(p)) (p.fellAt = null), this.ownNew(p)
   }
@@ -1568,14 +1568,17 @@ export class World {
       if (d.by && !near.some((q) => q.id === d.by)) d.by = undefined
       const p = this.time >= d.from && near.find((q) => q.id !== d.by)
       const left = p ? this.take(p, d.stack) : d.stack.n
-      if (p && left < d.stack.n) {
-        const n = d.stack.n - left
-        this.say(p.id, { t: 'got', ...(d.kind === 'coins' ? { coins: n } : { kind: d.kind, n, q: dropInfo(d).q }), x: d.x, y: d.y, z: d.z })
-        this.packNew(p)
-        d.stack.n = d.n = left
-        this.dirty.add(`drop:${d.id}`)
+      if (!p || left === d.stack.n) continue
+      this.packNew(p)
+      if (!left) {
+        this.unlay(d, p.id)
+        continue
       }
-      if (!left) this.unlay(d, true)
+      // (No room for all of it: the rest lies on.)
+      if (d.kind !== 'coins') this.say(p.id, { t: 'got', kind: d.kind, n: d.stack.n - left, q: dropInfo(d).q, x: d.x, y: d.y, z: d.z })
+      d.stack.n = d.n = left
+      this.dirty.add(`drop:${d.id}`)
+      this.news.push({ t: 'dropGone', id: d.id }, { t: 'drop', drop: dropInfo(d) })
     }
   }
   /** Coins paid them, for an errand done or a thing sold. */

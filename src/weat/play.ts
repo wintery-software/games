@@ -46,7 +46,7 @@ import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { Ears, groundAt, stuffOf, type Around, type Sound } from './hear'
-import { actLong, type Muttered, type Running } from './sound'
+import { actLong, nextPickup, type Muttered, type Running } from './sound'
 import { ROLL_V, TYRES_FAR, tyresOf, type Tyres } from './tyres'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
@@ -199,7 +199,7 @@ type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone:
 /** The player's gun being filled, in that place of the pack; `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
 type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; side: Side | null; round: number }
 type ZombieHere = Mover & { id: number; kind: ZombieKind; level: number; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level, and while it is being hurt how much health it has. */ bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
-type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
+type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number; /** Who has it now, when it sets out for them (ms), and, once it has, from where. */ taken?: { by: string; at: number; from?: T.Vector3 } }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
 type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
 type SheepHere = Mover & { model: T.Mesh }
@@ -321,8 +321,8 @@ const HELD_K = 0.6
 const WEDGED_S = 0.3
 /** The name of what lies there, the nearest of it, is shown so near (m). */
 const DROP_NAME_R = 5
-/** Someone so near a thing that is gone from there has picked it up (m). */
-const PICK_UP_R = 1.2
+/** A thing picked up is with who has it in so long (ms). */
+const TAKEN_MS = 180
 /** The page's own count of stamina, off by more than this, is set to the server's at once. */
 const STAMINA_OFF = 6
 /** How long lying down takes, sitting down, and getting up (s); and how high they step over the edge of the bed (m). */
@@ -1222,7 +1222,7 @@ export class Play {
       this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
-      this.gain(m.coins ? this.word(COINS, `+${m.coins}`) : this.gearWord(GOT, { kind: m.kind!, q: m.q, n: m.n! }), m.x, m.y + (m.coins ? 2.9 : 1.3), m.z)
+      this.gainOf(m.coins ? { kind: 'coins', n: m.coins } : { kind: m.kind!, q: m.q, n: m.n! }, m.x, m.y + (m.coins ? 2.9 : 1.3), m.z)
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {
@@ -1415,7 +1415,7 @@ export class Play {
       // (What is left of it.)
       for (const z of this.dead) if (z.deadS! < 0.1 && zombieOf(z.kind, z.level).burst && Math.hypot(z.x - n.x, z.z - n.z) < 1) z.model.visible = false
     } else if (n.t === 'drop') this.addDrop(n.drop)
-    else if (n.t === 'dropGone') this.dropGone(n.id, n.isTaken)
+    else if (n.t === 'dropGone') this.dropGone(n.id, n.by)
     else if (n.t === 'car') this.addCar(n.car)
     else if (n.t === 'carGone') {
       const c = this.cars.get(n.id)
@@ -2299,6 +2299,9 @@ export class Play {
     const rows = this.losses.filter((l) => l.row)
     for (const l of rows) if (l.lastsS - l.s > FADE_S) l.lastsS = Math.max(l.lastsS, readS(rows.length))
   }
+  private gainOf({ kind, q, n }: Pick<Drop, 'kind' | 'q' | 'n'>, x: number, y: number, z: number) {
+    this.gain(kind === 'coins' ? this.word(COINS, `+${n}`) : this.gearWord(GOT, { kind, q, n }), x, y, z)
+  }
   private zombieHurt(n: Extract<News, { t: 'zombieHurt' }>) {
     const z = this.zombies.get(n.id)
     if (!z) return
@@ -2500,13 +2503,36 @@ export class Play {
     if (c) c.bar?.remove(), this.stage.remove(c.model), this.cars.delete(id)
     if (this.wheel?.id === id) this.leaveWheel()
   }
-  private dropGone(id: number, isTaken = false) {
+  /** It is gone from there; `by`: to whoever has it now, those of a heap one just after another, each with its sound. */
+  private dropGone(id: number, by?: string) {
     const d = this.drops.get(id)
     if (!d) return
+    if (by && !this.isCatchingUp) {
+      const now = performance.now()
+      const last = Math.max(-Infinity, ...[...this.drops.values()].map(({ taken }) => (taken?.by === by ? taken.at : -Infinity)))
+      d.taken = { by, at: nextPickup(last, now) }
+      if (by === this.me?.id) this.sound(d.kind === 'coins' ? 'coins' : 'pick', d.x, d.y, d.z)
+      return
+    }
     this.stage.remove(d.model)
     d.label.remove()
-    if (isTaken) for (const p of this.players.values()) if (Math.hypot(p.x - d.x, p.z - d.z) < PICK_UP_R) p.model.userData.motion.pickUp()
     this.drops.delete(id)
+  }
+  /** Picked up: to who has it, faster and faster, once it is its turn. */
+  private takenOn(d: DropHere, taken: NonNullable<DropHere['taken']>) {
+    const isMine = taken.by === this.me?.id
+    const model = isMine ? this.me!.model : this.players.get(taken.by)?.model
+    const k = (performance.now() - taken.at) / TAKEN_MS
+    if (!model) return this.dropGone(d.id)
+    if (k < 0) return
+    if (!taken.from) {
+      taken.from = d.model.position.clone()
+      model.userData.motion.pickUp()
+      if (isMine) this.gainOf(d, d.x, d.y + (d.kind === 'coins' ? 2.9 : 1.3), d.z)
+    }
+    if (k >= 1) return this.dropGone(d.id)
+    const { x, y, z } = model.position
+    d.model.position.set(x, y + CHEST_H, z).lerp(taken.from, 1 - k * k)
   }
   private setWeather(weather: Weather, isNow: boolean) {
     this.weather = weather
@@ -3930,6 +3956,11 @@ export class Play {
       d.t += dt
       d.model.rotation.y = d.t * 0.8
       d.model.visible = isLyingSeen(d.goesAt - this.earthNow)
+      if (d.taken) {
+        d.label.style.visibility = 'hidden'
+        this.takenOn(d, d.taken)
+        continue
+      }
       if (d.hop) this.hopOn(d, d.hop, dt)
       else {
         d.lainS += dt
