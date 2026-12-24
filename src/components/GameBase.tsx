@@ -11,6 +11,7 @@ import Rename from '@/components/Rename'
 import ReportProblem, { type ReportPlace, screenFacts } from '@/components/ReportProblem'
 import { watchGame } from '@/components/reportFacts'
 import { go, held, SCREENS, screenOf } from '@/components/nav'
+import { useInstalled } from '@/components/installed'
 import NewVersion, { type RefreshWhen } from '@/components/NewVersion'
 import RefreshDialog, { useRefreshPage } from '@/components/RefreshPage'
 import SettingsPanel, { type SettingsDeed, type SettingsSection } from '@/components/SettingsPanel'
@@ -368,7 +369,10 @@ function SettingsMenu({
   const { user } = useAccount()
   const [renaming, setRenaming] = useState(false)
   const [reporting, setReporting] = useState(false)
-  const { ask: onRefresh, dialog: refreshDialog } = useRefreshPage(refresh)
+  // (The browser's own button is not there where the site runs as an app.)
+  const isInstalled = useInstalled()
+  const { ask, dialog: refreshDialog } = useRefreshPage(refresh)
+  const onRefresh = isInstalled ? ask : null
   const sideways = useLandscapePhone()
   const [isOpenHere, setIsOpenHere] = useState(false)
   const isOpen = own ? own.is : isOpenHere
