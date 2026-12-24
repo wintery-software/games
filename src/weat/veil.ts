@@ -30,6 +30,8 @@ const SIGHT = 110
 const LINGER_S = 0.25
 /** How fast a column comes to a building seen through already, or leaves it, for how fast that itself is. */
 const PART_K = 0.5
+/** So long a stairwell, or any other opening in a building, may be: whoever is in it is in the building (units). */
+const WELL = 10
 /** What is so near a wall is on it (units). */
 const ON_WALL = 0.7
 const LOOK_EVERY_S = 0.08
@@ -42,9 +44,10 @@ const POINTS = [[PLAYER_H - 0.15, 0], [CHEST_H, 0], [0.6, 0], [CHEST_H, PLAYER_R
 
 /** Where a building is seen through from, over its foot, over the floor the player is on, and over the ceiling. */
 const CUT = { foot: 0.05, floor: 0.15, ceiling: 0.02, out: 0.6 }
-/** Nothing seen through comes or goes at once. A column goes as it comes before the player, from so far before them and over so much more (units); a ceiling that is another height comes to it so fast (m/s). */
+/** Nothing seen through comes or goes at once. A column goes as it comes before the player, from so far before them and over so much more (units). A floor or a ceiling that is another height is that by and by, in place of those before it, so many of them at a time; one so little higher or lower is the same, moved (units). */
 const BEFORE = { from: 0.3, over: 0.6 }
-const CEILING_V = 16
+const LEVELS = 4
+const SAME_LEVEL = 0.3
 /** The same over the floor, of what stands on it (a car): all of it. */
 const THING_FLOOR = -0.01
 /** How far a column, all of it, is before the player (0 to 1): `place` is anywhere in it; and whether it is at all. */
@@ -162,6 +165,31 @@ function capsOf(at: number[], normal: number[], cap: number[]) {
   return g
 }
 
+/** How high a floor is, or a ceiling, as it changes: the last of `all` now, more and more (`k`, 0 to 1), and those it was before still, less and less. */
+class Levels {
+  private all: { at: number; k: number }[] = [{ at: 0, k: 1 }]
+  /** A step toward `to`, so much of what is left of the way (1: all of it). */
+  go(to: number, share: number) {
+    let last = this.all[this.all.length - 1]
+    if (share < 1 && last.at !== to && Math.abs(last.at - to) >= SAME_LEVEL) {
+      // (One it was before is it again from as far as it is that still.)
+      const back = this.all.find((l) => l.at === to)
+      this.all = this.all.filter((l) => l !== back)
+      if (!back && this.all.length === LEVELS) this.all.splice(this.all.reduce((least, l, i, all) => (l.k < all[least].k ? i : least), 0), 1)
+      this.all.push((last = back ?? { at: to, k: 0 }))
+    } else last.at = to
+    for (const l of this.all) if (l !== last) l.k = l.k * (1 - share) < 0.02 ? 0 : l.k * (1 - share)
+    this.all = this.all.filter((l) => l === last || l.k)
+    last.k = 1 - this.all.reduce((sum, l) => (l === last ? sum : sum + l.k), 0)
+  }
+  get lowest() {
+    return Math.min(...this.all.map((l) => l.at))
+  }
+  tell(at: T.Vector4, k: T.Vector4) {
+    for (let i = 0; i < LEVELS; i++) at.setComponent(i, this.all[i]?.at ?? 0), k.setComponent(i, this.all[i]?.k ?? 0)
+  }
+}
+
 export class Veil {
   /** Which building stands in each column: 0, none; or its place in `built`. */
   private at = new Uint8Array(SPAN * SPAN)
@@ -186,9 +214,14 @@ export class Veil {
     /** What the player stands in: the same. */
     veilOpened: { value: Array.from({ length: SHELTERS_MAX }, () => new T.Vector3()) },
     veilOpenedK: { value: Array<number>(SHELTERS_MAX).fill(0) },
-    /** The player's middle; and how high the floor they are on is, and the ceiling over it, and how far there is one (0 to 1): under the open sky, in a way under the ground, all that is behind them is there. */
+    /** The player's middle. */
     veilMe: { value: new T.Vector3() },
-    veilStorey: { value: new T.Vector3() },
+    /** How high the floor they are on is, and the ceiling over it: the one now, and those it comes in place of (`Levels`), with how far each is it still. And how far there is a ceiling (0 to 1): under the open sky, in a way under the ground, all that is behind them is there. */
+    veilFloor: { value: new T.Vector4() },
+    veilFloorK: { value: new T.Vector4(1) },
+    veilCeiling: { value: new T.Vector4() },
+    veilCeilingK: { value: new T.Vector4(1) },
+    veilRoof: { value: 0 },
     /** How much of what is seen through is left (0 to 1). */
     veilLeft: { value: 0 },
     /** Whether anything is seen through now (1), or nothing. */
@@ -197,6 +230,8 @@ export class Veil {
   /** The faces of what is cut: the walls' tops, and the sides of what stands against them. The land has none there, as they are not seen while it is whole. */
   readonly caps: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>
   private capped = ''
+  private floor = new Levels()
+  private ceiling = new Levels()
   private time = 0
   private lookedAt = -1
   private foot = 0
@@ -279,7 +314,7 @@ export class Veil {
     this.buildings.forEach((b, i) => {
       if (!b) return
       if (!step(b)) this.drop(i)
-      const isInside = b.low !== undefined || (!!me && this.at[slotOf(Math.floor(me.x), Math.floor(me.z))] === i)
+      const isInside = b.low !== undefined || (!!me && this.isAbout(i, me))
       b.inside += ((isInside ? 1 : 0) - b.inside) * ease
       if (Math.abs((isInside ? 1 : 0) - b.inside) < 0.01) b.inside = isInside ? 1 : 0
       this.uniforms.veilBuilt.value[i].set(b.k, b.foot, b.inside, b.low === undefined ? 0 : 1)
@@ -304,8 +339,8 @@ export class Veil {
 
   /** Makes the faces of what is cut, when that, or how high it is cut, has changed. */
   private cap(grid: Grid, topAt: (x: number, z: number) => number) {
-    const { veilStorey } = this.uniforms
-    const { x: floor, y: ceiling, z: over } = veilStorey.value
+    // (From one to the next: no higher than what is all there.)
+    const [floor, ceiling, over] = [this.floor.lowest, this.ceiling.lowest, this.uniforms.veilRoof.value]
     const now = this.buildings.map((b, i) => b && `${i} ${b.columns[0]} ${b.columns.length} ${b.foot} ${b.inside && b.inside < 1} ${b.inside ? `${floor} ${over > 0 && ceiling}` : ''}`).join() + this.landAt
     if (now === this.capped) return
     this.capped = now
@@ -363,12 +398,15 @@ export class Veil {
   }
   /** The ceiling over them is so high now; null: there is none, and what is over it comes back. The next one is where it is at once, if nothing is cut by the last any more. */
   private roof(dt: number, speed: number, ceiling: number | null) {
-    const { value } = this.uniforms.veilStorey
+    const { veilFloor, veilFloorK, veilCeiling, veilCeilingK, veilRoof } = this.uniforms
+    const share = this.isOn ? 1 - Math.exp(-dt * speed) : 1
+    this.floor.go(this.foot, share)
+    if (ceiling !== null) this.ceiling.go(ceiling, veilRoof.value ? share : 1)
+    this.floor.tell(veilFloor.value, veilFloorK.value)
+    this.ceiling.tell(veilCeiling.value, veilCeilingK.value)
     const to = ceiling === null ? 0 : 1
-    if (ceiling !== null) value.y = value.z && this.isOn ? value.y + T.MathUtils.clamp(ceiling - value.y, -dt * CEILING_V, dt * CEILING_V) : ceiling
-    value.x = this.foot
-    value.z += (to - value.z) * (this.isOn ? 1 - Math.exp(-dt * speed) : 1)
-    if (Math.abs(to - value.z) < 0.01) value.z = to
+    veilRoof.value += (to - veilRoof.value) * share
+    if (Math.abs(to - veilRoof.value) < 0.01) veilRoof.value = to
   }
   /** (In a way under the ground, where it is open to the sky, there is none: what is behind them is all there.) */
   private ceilingOver(me: Place, grid: Grid, isSunk: boolean) {
@@ -473,9 +511,15 @@ export class Veil {
     const { columns } = found
     // (What of it is lower than their feet hides nothing of them: it stays.)
     const after = this.afterOf(columns, was)
-    const isInside = columns.includes(columnOf(Math.floor(me.x), Math.floor(me.z)))
-    this.buildings[i] = { columns, foot: this.floorOf({ columns, foot: Math.max(found.foot, this.foot) }, grid), k: 0, inside: after?.inside ?? (isInside ? 1 : 0), seenAt: this.time, after }
+    this.buildings[i] = { columns, foot: this.floorOf({ columns, foot: Math.max(found.foot, this.foot) }, grid), k: 0, inside: 0, seenAt: this.time, after }
     this.begin(i, was)
+    this.buildings[i]!.inside = after?.inside ?? (this.isAbout(i, me) ? 1 : 0)
+  }
+  /** Whether the player is in a building: in a column of it, or with it on every side, as on the stairs up through a floor of it. */
+  private isAbout(i: number, me: Place) {
+    const [x, z] = [Math.floor(me.x), Math.floor(me.z)]
+    const isIts = (dx: number, dz: number) => this.at[slotOf(x + dx, z + dz)] === i
+    return isIts(0, 0) || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => { for (let n = 1; n <= WELL; n++) if (isIts(dx * n, dz * n)) return true; return false })
   }
   /** Sees into the way under the ground they are in: from its floor up before them, and from its ceiling up behind. */
   private seeWay(me: Place, d: T.Vector3, ground: number, grid: Grid, was: Was | null) {
@@ -566,8 +610,10 @@ const OUT = 1.45
 
 /** How much of what is over a player's ceiling is left, of what is left of the rest: they are in the middle of it. */
 const OVERHEAD_K = 0.45
+/** How far what is so high is over a floor or a ceiling (0 to 1). */
+const goneOver = (y: string, of: string) => `dot(vec4(greaterThan(vec4(${y}), ${of})), ${of}K)`
 /** How far what is at a place (`y`: how high) of a building `b` is seen through, that is `gone` so far: all of it over its foot; or, for a player in it, what is before them from their floor up, and all over their ceiling. */
-const cutAt = (place: string, y: string, floor: number, ceiling: number) => `float about = max(${y} > veilStorey.x + ${floor.toFixed(2)} ? ${beforeBy(place)} : 0., ${y} > veilStorey.y + ${ceiling.toFixed(2)} ? veilStorey.z : 0.);
+const cutAt = (place: string, y: string, floor: number, ceiling: number) => `float about = max(${goneOver(`${y} - ${floor.toFixed(2)}`, 'veilFloor')} * ${beforeBy(place)}, ${goneOver(`${y} - ${ceiling.toFixed(2)}`, 'veilCeiling')} * veilRoof);
     veiled = gone * mix(${y} > b.y + ${CUT.foot} ? 1. : 0., about, b.z) * (1. - veilLeft * mix(1., ${OVERHEAD_K}, b.z));`
 
 /**
@@ -575,7 +621,7 @@ const cutAt = (place: string, y: string, floor: number, ceiling: number) => `flo
  * (`isVeil`), over which the finished picture lays it (stage.ts).
  */
 export const VEIL_PARS = /* glsl */ `
-uniform sampler2D veilAt, veilOpen; uniform vec4 veilBuilt[${BUILDINGS_MAX + 1}]; uniform vec3 veilMe, veilWay, veilStorey; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, isVeilOn, veilLeft;
+uniform sampler2D veilAt, veilOpen; uniform vec4 veilBuilt[${BUILDINGS_MAX + 1}]; uniform vec4 veilFloor, veilFloorK, veilCeiling, veilCeilingK; uniform float veilRoof; uniform vec3 veilMe, veilWay; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, isVeilOn, veilLeft;
 uniform vec3 veilOpened[${SHELTERS_MAX}]; uniform float veilOpenedK[${SHELTERS_MAX}];
 float veiled = 0.;`
 /** For the shadow of the land: what stands on a roof sinks into the building as that is seen through, and its shadow with it. (Straight down, so that a corner of it past the roof's edge draws nothing out over the ground.) */
@@ -629,7 +675,7 @@ if (isVeilOn > .5) {
 /** The same for the leaves (foliage.ts), each asked once: by the tree it is on, all of it. Those not in what is drawn now are put out of the picture. */
 export const VEIL_LEAVES = {
   pars: /* glsl */ `
-uniform sampler2D veilAt; uniform vec4 veilBuilt[${BUILDINGS_MAX + 1}]; uniform vec3 veilMe, veilWay, veilStorey; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, veilLeft;
+uniform sampler2D veilAt; uniform vec4 veilBuilt[${BUILDINGS_MAX + 1}]; uniform vec4 veilFloor, veilFloorK, veilCeiling, veilCeilingK; uniform float veilRoof; uniform vec3 veilMe, veilWay; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, veilLeft;
 varying float vVeiled;`,
   main: /* glsl */ `
 {
