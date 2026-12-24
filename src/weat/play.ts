@@ -24,6 +24,7 @@ import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { doingsOf, offeredOf, type Doing } from './doings'
+import { type Clearing, Edge } from './edge'
 import { giverOf, isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
@@ -90,7 +91,7 @@ import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
 import { sightIn } from './sight'
 import { SwingDoors } from './swing'
-import { FARTHEST, NEAREST, shadowsOf, Stage, type CarModel, type MachineModel, type PersonModel, type RobotModel } from './stage'
+import { shadowsOf, Stage, type CarModel, type MachineModel, type PersonModel, type RobotModel } from './stage'
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { GROUND, KEY, LABEL, NO_OFFER, OFFER, REACH } from './style'
@@ -111,6 +112,7 @@ import { robotOf, type RobotKind } from './robots'
 import { chipsOf, isOut } from './robotShell'
 import { RobotVoices } from './robotVoices'
 import { isHard, type Rises } from './zones'
+import { seenFrom } from './zoom'
 import { newCode } from '@/shared/codes'
 import { Link } from '@/shared/online'
 import { wholePixel } from '@/shared/pixelText'
@@ -227,8 +229,8 @@ type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: Ring['end
 type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; until: number; isNone: boolean; side: Side | null; round: number }
 type RobotHere = Mover & { id: number; kind: RobotKind; level: number; health: number; model: RobotModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level and its health; `barS`: hurt just now, and told from farther off. */ bar: Overhead | null; barS: number; /** Dead: for how long (s). */ deadS: number | null }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number; isDown?: boolean } | null; /** How long it has lain (s). */ lainS: number; /** Who has it now, when it sets out for them (ms), and, once it has, from where. */ taken?: { by: string; at: number; from?: T.Vector3 }; /** They stand by it with no room for it, and have been shown. */ isRefused?: boolean }
-/** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
-type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; /** A taxi of the machines that goes for someone now: heard to, for as long. */ isCharging?: boolean; /** When it was last heard to stop and back. */ backedAt?: number; bar: Overhead | null; barS: number; fumeS: number }
+/** `t…`: where it is by the last word of the server, driven on since. */
+type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; /** A taxi of the machines that goes for someone now: heard to, for as long. */ isCharging?: boolean; /** When it was last heard to stop and back. */ backedAt?: number; bar: Overhead | null; barS: number; fumeS: number }
 /** A level and health over someone, there on the page (px). */
 type ToldHere = { bar: Overhead; x: number; y: number; far: number; isFirst: boolean }
 type SheepHere = Mover & { model: T.Mesh }
@@ -393,10 +395,8 @@ const SEATED_DOWN = 0.36
 /** A fallen player is drawn so large: from head to foot, such a share of the picture's shorter side; but no less than so many times as large as before. */
 const FALLEN_SHARE = 0.34
 const FALLEN_TIMES_MIN = 1.4
-/** The marked place shows where it is within an oval round the middle, clear of all that lies over the world; beyond it, on its rim, the way it lies: how far it reaches each way, of the page's width and height. */
-const WAY_IN = { wide: [0.4, 0.3], upright: [0.4, 0.18], sideways: [0.24, 0.3] }
-/** In a room it is so far within the page's edges, all of it in sight. */
-const WAY_IN_ROOM_PX = { sides: 32, top: 72, foot: 24 }
+/** What of the page is clear for the pin that leads the way is looked at anew so often (ms). */
+const CLEARING_EVERY_MS = 200
 /** The picture makes room for the words by such a share of its height, or, on a phone held sideways, of its width. */
 const FALLEN_UP = 0.27
 const FALLEN_LEFT = 0.32
@@ -445,9 +445,6 @@ const LEAP_DUST = 2.2
 const LEAP_JOLT = 0.3
 const STUMBLE = 0.6
 const THROWN_V_MIN = 1.5
-/** A car slower than it was by this much (m/s) between two words of the server brakes: its lamps are lit so long (s). */
-const BRAKE_V = 0.25
-const BRAKE_S = 0.35
 /** After one driver's horn no other's is heard for so long (ms): the street is never loud with them. One about to run into the player is heard sooner. What one driver presses again within so long is all one; each press is a little quieter. */
 const HORN_EVERY_MS = 20_000
 const HORN_NEAR_EVERY_MS = 6000
@@ -632,6 +629,10 @@ export class Play {
   /** What leads them to the place marked while they drive. */
   private navigation: Navigation
   private wayHeard: ((way: { x: number; y: number; far: number } | null) => void) | null = null
+  /** What of the page is clear for the pin that leads there, as last looked at, and when; and the pin. */
+  private clearingOf: ((far: number) => Clearing) | null = null
+  private clearing: (Clearing & { at: number }) | null = null
+  private edge = new Edge()
   private wayOut: HTMLElement | null = null
   private endLocale: () => void
   private keysAt: EventTarget
@@ -1164,6 +1165,7 @@ export class Play {
     this.myProfile = m.you.profile
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
     this.goBy({ guns: m.guns, numbers: m.numbers ?? {}, economy: m.economy, names: m.shopNames ?? {} })
+    this.zoomAgain()
     this.turnShops()
     this.own = m.own
     this.dressMe(m.own)
@@ -1364,7 +1366,7 @@ export class Play {
     }
     for (const [id, x, y, z, f, tilt, v] of m.cars) {
       const c = this.cars.get(id)
-      if (c) Object.assign(c, { tx: x, ty: y, tz: z, tf: f, tt: tilt, v, brakeS: (isDriven(c.harm) || c.harm.driver === 'player') && (v < c.v - BRAKE_V || v < 0.3) ? BRAKE_S : c.brakeS })
+      if (c) Object.assign(c, { tx: x, ty: y, tz: z, tf: f, tt: tilt, v })
     }
   }
   private told(m: Exclude<FromWorld, { t: 'tick' }>) {
@@ -1547,7 +1549,7 @@ export class Play {
     } else if (n.t === 'talks') this.talks(n)
     else if (n.t === 'papers') n.slot === this.room?.slot && (this.carried(n.papers), this.setPapers(n.papers))
     else if (n.t === 'guns' || n.t === 'numbers') this.goBy(n)
-    else if (n.t === 'economy') this.goBy(n), this.turnShops(), this.turnLamps()
+    else if (n.t === 'economy') this.goBy(n), this.turnShops(), this.turnLamps(), this.zoomAgain()
     else if (n.t === 'goals') (this.goals = n.goals), this.turnLamps(), this.hears.shown({ own: this.own })
     else if (n.t === 'shopNames') this.goBy(n), this.turnShops()
     else if (n.t === 'holds') {
@@ -1633,7 +1635,9 @@ export class Play {
       if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p), (p.wornNext = null)
       if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z }), this.shineOver(p, n)
       else if (this.me?.id === n.id) {
-        Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
+        // (For the first time, their loading screen has just gone, and they may be on their way.)
+        if (n.isFirst) this.shineOver(this.me, this.me)
+        else Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
         if (this.gettingUp) this.gettingUp.isUp = true
       }
     } else if (n.t === 'weather') this.setWeather(n.weather, false)
@@ -1981,7 +1985,6 @@ export class Play {
     if (at && this.litName) this.putWord(this.litName, at.x, at.top - NAME_OVER_PX)
     if (this.wayOut && this.lit?.does === 'leave') this.wayOut.style.visibility = 'hidden'
     for (const [e, pin] of this.pins) this.putPin(e, pin)
-    this.tellWay()
   }
   /** What the mouse's pointer is, by what a press would do where it is. */
   private turnPointer() {
@@ -2714,7 +2717,7 @@ export class Play {
   }
   private addCar(c: CarInfo) {
     if (this.cars.has(c.id)) return
-    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), brakeS: 0, bar: null, barS: 0, fumeS: 0 })
+    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), bar: null, barS: 0, fumeS: 0 })
     this.stage.harmCar(this.cars.get(c.id)!.model, c.look, c.id, c.harm)
   }
   /** A car struck: what of it is broken by that is seen and heard. */
@@ -2794,7 +2797,7 @@ export class Play {
     // (Not on before the ground there has come.)
     const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
     const { y, facing, tilt, v } = d
-    Object.assign(c, { x: d.x, y, z: d.z, facing, tilt, v, tx: d.x, ty: y, tz: d.z, tf: facing, tt: tilt, brakeS: Math.abs(v) > 0.3 && (wheel.isBraking || wheel.gas * v < 0) ? BRAKE_S : 0 })
+    Object.assign(c, { x: d.x, y, z: d.z, facing, tilt, v, tx: d.x, ty: y, tz: d.z, tf: facing, tt: tilt })
     this.putCar(c, dt)
     Object.assign(this.me!, { x: d.x, y, z: d.z, facing, vy: 0, isGrounded: true, on: null })
     const isHit = hit.v > CRASH_V
@@ -2804,7 +2807,7 @@ export class Play {
     this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })
   }
   private putCar(c: CarHere, dt: number) {
-    this.stage.putCar(c.model, this.footing?.drive(c, dt) ?? c, c.brakeS > 0, c.id === this.wheel?.id ? this.wheel.steer : undefined)
+    this.stage.putCar(c.model, this.footing?.drive(c, dt) ?? c, { v: c.v, driver: c.harm.driver, steer: c.id === this.wheel?.id ? this.wheel.steer : undefined }, dt)
   }
   /** The car someone drives, as it is drawn. */
   private carOf(id: string) {
@@ -3359,13 +3362,18 @@ export class Play {
   }
   /** (All of one's home is seen, though it be from farther off.) */
   private get leastZoom() {
-    const least = this.stage.zoomSeeing(FARTHEST)
+    const least = this.stage.zoomSeeing(seenFrom('view/farthest'))
     return this.room?.plan.isPrivate ? Math.min(least, this.stage.zoomOf(this.room.plan, this.clear)) : least
+  }
+  /** Within what may be seen now, that having been set anew. */
+  private zoomAgain() {
+    if (this.room && this.zoom === this.roomZoom) this.fitRoom()
+    else this.zoomTo(this.zoom)
   }
   private zoomTo(zoom: number) {
     // (Fallen, the camera is not theirs.)
     if (this.fallen) return
-    this.zoom = Math.max(this.leastZoom, Math.min(this.stage.zoomSeeing(NEAREST), zoom))
+    this.zoom = Math.max(this.leastZoom, Math.min(this.stage.zoomSeeing(seenFrom('view/nearest')), zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
   /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
@@ -4554,6 +4562,8 @@ export class Play {
       if (me.model && this.darkAt === null && !this.lift) this.film.write(dt, this.moving(), me, { x: me.x + middle.x, y: me.y - this.rise - low + CHEST_H, z: me.z + middle.z }, me.model.userData.held)
       this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, spin)
     }
+    // (By the picture just drawn: it stands still on the place however the camera goes.)
+    if (!isFallen) this.tellWay()
     const isRoundAsked = !!this.gettingUp && performance.now() - this.gettingUp.from < RISE_ROUND_MOST_MS
     const isThere = this.darkAt === null || (isRoundAsked ? this.stage.isWholeRound : this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z)))
     if (this.gettingUp) this.hears.loading(Math.min((performance.now() - this.gettingUp.from) / RISE_LEAST_MS, isThere ? 1 : RISE_WAITS_AT), null)
@@ -4788,10 +4798,11 @@ export class Play {
     this.own = { ...this.own, mark: at }
     this.link.send({ t: 'mark', at })
   }
-  /** Tells, with every picture, where on the page the marked place is, or the way to it, and how far (m); null: none to show. Until the answer is called. */
-  followMark(hear: NonNullable<Play['wayHeard']>) {
+  /** Tells, with every picture, where on the page the marked place is, or the way to it, and how far (m); null: none to show. `clearingOf` is asked now and then what of the page is clear for it, so far from there. Until the answer is called. */
+  followMark(hear: NonNullable<Play['wayHeard']>, clearingOf: NonNullable<Play['clearingOf']>) {
     this.wayHeard = hear
-    return () => void (this.wayHeard = null)
+    this.clearingOf = clearingOf
+    return () => void (this.wayHeard = this.clearingOf = this.clearing = null)
   }
   /** The way they are led along, all that is left of it; null: none. */
   get route() {
@@ -4814,29 +4825,31 @@ export class Play {
   private get driven() {
     return { grid: this.grid, wrecks: this.standing, isAsMade: this.isAsMade }
   }
+  /** Where the pin that leads the way is: on the place, or, out of sight, at the edge of what of the page is clear, on the way there from the player. */
   private tellWay() {
+    if (!this.wayHeard) return
+    const to = this.room ? this.wayInRoom() : this.wayToMark()
+    const now = performance.now()
+    if (to && !(now - (this.clearing?.at ?? -Infinity) < CLEARING_EVERY_MS)) this.clearing = { ...this.clearingOf!(to.far), at: now }
+    if (!to) return this.edge.clear(), this.wayHeard(null)
+    const { x, z } = this.me!
+    const at = this.edge.place(to.of, to, this.stage.toPage(x, this.seen.y, z), this.clearing!, now)
+    // (Led along the streets, only the place itself, once it is seen: not towards it over the houses.)
+    const isThere = Math.hypot(at.x - to.x, at.y - to.y) < 1
+    this.wayHeard(!isThere && !this.room && this.navigation.isOnTheWay ? null : { ...at, far: to.far })
+  }
+  private wayToMark() {
     const { mark } = this
     const me = this.where()
-    if (this.room) return this.wayHeard?.(this.wayInRoom())
-    if (!mark || !me) return this.wayHeard?.(null)
-    const { clientWidth: w, clientHeight: h } = this.words
-    const p = this.stage.toPage(mark.x, this.seen.y, mark.z)
-    const [x, y] = [p.x - w / 2, p.y - h / 2]
-    const [rx, ry] = isLandscapePhone() ? WAY_IN.sideways : h > w ? WAY_IN.upright : WAY_IN.wide
-    const over = Math.max(1, Math.hypot(x / (w * rx), y / (h * ry)))
-    // (Led along the streets, only the place itself, once it is seen: not towards it over the houses.)
-    if (over > 1 && this.navigation.isOnTheWay) return this.wayHeard?.(null)
-    this.wayHeard?.({ x: w / 2 + x / over, y: h / 2 + y / over, far: Math.hypot(mark.x - me.x, mark.z - me.z) })
+    return mark && me && { of: `${mark.x} ${mark.z}`, ...this.stage.toPage(mark.x, this.seen.y, mark.z), far: Math.hypot(mark.x - me.x, mark.z - me.z) }
   }
-  /** The same of what they are led to in a room: over the thing itself wherever it is seen, else at the page's edge. */
+  /** The same of what they are led to in a room: over the thing itself. */
   private wayInRoom() {
     const { leadsTo, room, me } = this
     const at = leadsTo && this.stage.thingOnPage(leadsTo.id)
     // (Lit, it has its name there.)
     if (!at || this.lit?.id === leadsTo.id) return null
-    const { clientWidth: w, clientHeight: h } = this.words
-    const { sides, top, foot } = WAY_IN_ROOM_PX
-    return { x: Math.max(sides, Math.min(w - sides, at.x)), y: Math.max(top, Math.min(h - foot, at.top)), far: farFromThing(leadsTo, room!.slot, me!) }
+    return { of: leadsTo.id, x: at.x, y: at.top, far: farFromThing(leadsTo, room!.slot, me!) }
   }
   /** Where the robots near the player are. */
   robotsNear(r: number) {
@@ -4945,7 +4958,6 @@ export class Play {
       c.z += onZ
       Object.assign(c, { x: toward(c.x, c.tx, near), y: toward(c.y, c.ty, near), z: toward(c.z, c.tz, near), facing: turnTo(c.facing, c.tf, near), tilt: toward(c.tilt, c.tt, near) })
       if (Math.hypot(c.tx - c.x, c.tz - c.z) > 8) Object.assign(c, { x: c.tx, y: c.ty, z: c.tz, facing: c.tf })
-      c.brakeS = Math.max(0, c.brakeS - dt)
       this.putCar(c, dt)
       this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
@@ -4954,11 +4966,12 @@ export class Play {
       const [isOwn, isRunning, far] = [c.id === this.wheel?.id, this.isRunning(c), Math.hypot(c.x - me.x, c.z - me.z)]
       const isRolling = Math.abs(c.v) > ROLL_V[0] && far < TYRES_FAR
       if (!isRunning && !isRolling) return []
-      const { id, look, v, brakeS } = c
+      const { id, look, v } = c
+      const isBraking = c.model.userData.braking.isLit
       const on = isRolling && groundAt(this.grid, c, this.stage.sky.white.value, this.stage.sky.now.rain)
       // (Those the city's people drive brake as they always do, and never skid.)
-      const tyres = on ? tyresOf({ v, far, on, isBraking: brakeS > 0 && c.harm.driver === 'player', steer: isOwn ? this.wheel!.steer : 0 }) : QUIET
-      return [{ id, look, v, at: c, isOwn, isRunning, isPulling: isOwn ? this.isPulling : brakeS <= 0 && Math.abs(v) > 1, tyres }]
+      const tyres = on ? tyresOf({ v, far, on, isBraking: isBraking && c.harm.driver === 'player', steer: isOwn ? this.wheel!.steer : 0 }) : QUIET
+      return [{ id, look, v, at: c, isOwn, isRunning, isPulling: isOwn ? this.isPulling : !isBraking && Math.abs(v) > 1, tyres }]
     }))
   }
   /** How much of the city lies between the player and a sound. */

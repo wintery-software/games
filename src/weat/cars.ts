@@ -64,6 +64,24 @@ export function outOfCar(p: Point, r: number, h: number, car: Point & { facing: 
   return { x: cos * side * inW, z: -sin * side * inW }
 }
 
+type Placed = Point & { facing: number; look: number }
+/** How deep two cars are in each other (m; 0: they are not), and which way that is shortest, from the one to the other. */
+export function deepIn(a: Placed, b: Placed): { deep: number; x: number; z: number } {
+  const none = { deep: 0, x: 0, z: 0 }
+  const [dx, dz] = [b.x - a.x, b.z - a.z]
+  if (Math.abs(b.y - a.y) > 1.5 || Math.hypot(dx, dz) > CAR_L * 1.2) return none
+  const boxes = [a, b].map(({ facing, look }) => ({ sin: Math.sin(facing), cos: Math.cos(facing), l: sizeOf(look).l / 2, w: sizeOf(look).w / 2 }))
+  let least = { deep: Infinity, x: 0, z: 0 }
+  for (const { sin, cos } of boxes)
+    for (const [x, z] of [[sin, cos], [cos, -sin]]) {
+      const off = dx * x + dz * z
+      const deep = boxes.reduce((sum, o) => sum + o.l * Math.abs(o.sin * x + o.cos * z) + o.w * Math.abs(o.cos * x - o.sin * z), 0) - Math.abs(off)
+      if (deep <= 0) return none
+      if (deep < least.deep) least = { deep, x: off < 0 ? -x : x, z: off < 0 ? -z : z }
+    }
+  return least
+}
+
 /** A parked car: where its middle is, on the ground. */
 export type ParkedCar = Point & { sin: number; cos: number; size: CarSize; look: number }
 /** How high a parked car is over a place, from the ground it stands on (0: it is not there); under the roof it is all car. */
