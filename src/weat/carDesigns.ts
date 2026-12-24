@@ -736,3 +736,8 @@ const DESIGN_OF: readonly CarDesign[] = [SALOON, MUSCLE, SALOON, SPORTING, WEDGE
 /** All there are, in the order their pictures lie in (carSkin.ts). */
 export const designs: readonly CarDesign[] = [SALOON, UTILITY, ELECTRIC, MUSCLE, SPORTING, WEDGE, STATELY, FASTBACK, PLAIN, CROSSOVER, WAGON]
 export const designOf = (look: number) => DESIGN_OF[look % BODIES]
+
+/** How many slits a lid over a wheel has, by which one sees it turn. */
+export const LID_SLITS = 6
+/** Into how many like parts its rims are told. */
+export const partsOf = (d: CarDesign) => (d.hasLids ? LID_SLITS : d.spokes.many || 1)

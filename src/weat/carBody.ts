@@ -188,8 +188,13 @@ function pane(m: CarMaker, to: Builder, edge: readonly Flat[], on: (p: Flat, off
     }
 }
 
-/** `paint`: its colour, whatever has become of it since told already (dust, wear). `glassTo`: it is a player's, and there goes its glass. */
-export function carBody(b: Builder, d: CarDesign, paint: string, harm: Harm = {}, glassTo: Builder | null = null) {
+/** A wheel that rolls: which of the corners are its own, the middle of its face, and how large it is. */
+export type WheelAt = { from: number; to: number; x: number; y: number; z: number; r: number; isFront: boolean }
+/** Where the wheels of one that goes are put, to be turned (carWheels.ts). */
+export type WheelsTo = { b: Builder; each: WheelAt[] }
+
+/** `paint`: its colour, whatever has become of it since told already (dust, wear). `glassTo`: it is a player's, and there goes its glass. `wheelsTo`: it goes, and there go its wheels, all but those without air. */
+export function carBody(b: Builder, d: CarDesign, paint: string, harm: Harm = {}, glassTo: Builder | null = null, wheelsTo: WheelsTo | null = null) {
   const { burnt = 0, front = 0, back = 0, left = 0, right = 0, hood = 0, trunk = 0, tyres = [0, 0, 0, 0], doors = [0, 0, 0, 0] } = harm
   const isFull = !!glassTo
   const isBurnt = burnt > 0.5
@@ -345,17 +350,25 @@ export function carBody(b: Builder, d: CarDesign, paint: string, harm: Harm = {}
     if (!isBurnt) m.as(null, () => [[front, d.lamp], [back, d.tailLamp]].forEach(([k, at]) => lampSides(k as number).gone.forEach((s) => patch(m, l, hullOf(l, isStruck, isFull), DARK, at as CarDesign['lamp'], 0.03, s))))
   })
   // Its wheels stand on the ground, whatever has become of the rest.
-  const on = new CarMaker(b, undefined, skin)
-  ;[[1, AXLE], [-1, AXLE], [1, -AXLE], [-1, -AXLE]].forEach(([s, z], i) => wheel(on, half, s, z - (z > 0 ? front * 0.22 : -back * 0.2), isBurnt ? 1 : tyres[i], isBurnt, isFull ? 14 : 8, wheelOf(d)))
+  ;[[1, AXLE], [-1, AXLE], [1, -AXLE], [-1, -AXLE]].forEach(([s, axle], i) => {
+    const [z, r] = [axle - (axle > 0 ? front * 0.22 : -back * 0.2), wheelOf(d)]
+    const isRolling = !!wheelsTo && !isBurnt && !tyres[i]
+    const to = isRolling ? wheelsTo.b : b
+    const from = to.count
+    wheel(new CarMaker(to, undefined, skin), half, s, z, isBurnt ? 1 : tyres[i], isBurnt, isFull ? 14 : isRolling ? 10 : 8, r, isRolling)
+    if (isRolling) wheelsTo.each.push({ from, to: to.count, x: s * (half + WHEEL_OUT), y: r, z, r, isFront: axle > 0 })
+  })
 }
 
-/** One of its wheels: its tyre without air (`flat`), or gone from about 1 on. Only what of it is not in the car is drawn. */
-function wheel(m: CarMaker, half: number, s: number, z: number, flat: number, isBurnt: boolean, n: number, whole: number) {
+/** So far out of the car's side its wheels' faces are (m). */
+const WHEEL_OUT = 0.004
+/** One of its wheels: its tyre without air (`flat`), or gone from about 1 on. Only what of it is not in the car is drawn, but of one that rolls all. */
+function wheel(m: CarMaker, half: number, s: number, z: number, flat: number, isBurnt: boolean, n: number, whole: number, isRolling: boolean) {
   const isBare = flat > 0.95
   const r = isBare ? 0.215 : whole
   // Without air it lies on the ground, wide.
   const y = isBare ? r : whole - flat * 0.1
-  const x = s * (half + 0.004 + (isBare ? -0.05 : flat * 0.035))
+  const x = s * (half + WHEEL_OUT + (isBare ? -0.05 : flat * 0.035))
   const at = (i: number, x: number): Corner => {
     const a = ((i + 0.5) / n) * TURN
     return [x, Math.max(0.002, y + Math.sin(a) * r), z + Math.cos(a) * r]
@@ -365,7 +378,7 @@ function wheel(m: CarMaker, half: number, s: number, z: number, flat: number, is
   const own = new CarMaker(m.b)
   m.disc(Array.from({ length: n }, (_, i) => at(i, x)), [x, y, z], [s, 0, 0])
   // (Of its tread only the lower half: the rest is within.)
-  for (let i = Math.floor(n / 2) - 1; i < n; i++) {
+  for (let i = isRolling ? 0 : Math.floor(n / 2) - 1; i < n; i++) {
     const a = ((i + 1) / n) * TURN
     own.quad(isBare ? STEEL : RUBBER, at(i, x), at(i + 1, x), at(i + 1, x - s * 0.2), at(i, x - s * 0.2), [0, Math.sin(a), Math.cos(a)])
   }

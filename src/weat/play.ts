@@ -2459,7 +2459,7 @@ export class Play {
     this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })
   }
   private putCar(c: CarHere, dt: number) {
-    this.stage.putCar(c.model, this.footing?.drive(c, dt) ?? c, c.brakeS > 0)
+    this.stage.putCar(c.model, this.footing?.drive(c, dt) ?? c, c.brakeS > 0, c.id === this.wheel?.id ? this.wheel.steer : undefined)
   }
   /** The car someone drives, as it is drawn. */
   private carOf(id: string) {

@@ -11,7 +11,7 @@ import { GENDERS, type Gender } from './gender'
 import { hash } from './land'
 import { buildPlane } from './planeModel'
 import { harmAt } from './ruin'
-import { carBody } from './carBody'
+import { carBody, type WheelsTo } from './carBody'
 import { designOf } from './carDesigns'
 import { wreck } from './wreckModel'
 
@@ -552,7 +552,7 @@ export const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058
 /** Of what colour a car is, by its look. */
 export const paintOf = (look: number) => CAR_COLOURS[(look % BODIES) % CAR_COLOURS.length]
 /** A car, its front to +z, as large as cars.ts says, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
-export const car = (b: Builder, look: number) => carBody(b, designOf(look), paintOf(look))
+export const car = (b: Builder, look: number, wheelsTo: WheelsTo | null = null) => carBody(b, designOf(look), paintOf(look), {}, null, wheelsTo)
 
 /** Whether a cell is drawn by a model of its own, not as a cube of the land (chunk.ts). */
 export function hasModel(cell: number) {
