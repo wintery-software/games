@@ -257,6 +257,40 @@ textarea.pixel-field {
   }
 }
 
+/* A critical blow (src/weat/play.ts): its number leaps out and settles, and sparks fly where it struck, eight pictures
+   baked by vfx/weat/spark.py. */
+.critical-number {
+  animation: critical-number 0.3s ease-out;
+}
+@keyframes critical-number {
+  from {
+    transform: scale(0.8);
+  }
+  30% {
+    transform: scale(1.6);
+  }
+}
+.critical-spark {
+  width: 96px;
+  height: 96px;
+  /* (Words stand on their point; this is round it.) */
+  margin-top: 48px;
+  background: var(--critical);
+  mask: url('../weat/spark.svg') 0 0 / 800% 100% no-repeat;
+  animation: critical-spark 0.36s steps(8, jump-none) forwards;
+}
+@keyframes critical-spark {
+  to {
+    mask-position: 100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .critical-number,
+  .critical-spark {
+    animation: none;
+  }
+}
+
 /* The part of a bar that is not to be had: grey stripes at 45 degrees, a square lower for each square across. */
 .pixel-barred {
   background: var(--barred-ground);

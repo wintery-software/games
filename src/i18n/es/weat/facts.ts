@@ -78,7 +78,7 @@ export default {
     changes: '{stat} <v>{by}</v>',
     strong: '<v>+{n}</v> de daño durante <v>{minutes} min</v>',
     tough: '<v>+{n}</v> de resistencia al daño durante <v>{minutes} min</v>',
-    tireless: '<v>−{n}</v> de gasto de energía durante <v>{minutes} min</v>',
+    tireless: '<v>-{n}</v> de gasto de energía durante <v>{minutes} min</v>',
     filling: 'La saciedad dura <v>{n}</v> más',
     refreshing: 'Inmunidad al veneno durante <v>{minutes} min</v>',
     hearty: '<v>+{n} kg</v> de carga máxima durante <v>{minutes} min</v>',

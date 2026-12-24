@@ -57,6 +57,20 @@ describe('player against player', () => {
     expect(news.find((n) => n.t === 'hurt')).toMatchObject({ id: 'b', by: 'a' })
     expect(news.find((n) => n.t === 'thrown')).toMatchObject({ id: 'b', isLow: true, z: expect.any(Number) })
   })
+  test('a critical blow or shot at a player is told as one', () => {
+    for (const [kind, id, act] of [['bat', 'balancedWeight', swing], ['pistol', 'laser', shoot]] as const) {
+      const told = (by: number) => {
+        const w = make()
+        const a = put(w, 'a', 0, kind)
+        put(w, 'b', 1.2)
+        a.pack[0] = { ...a.pack[0]!, affixes: [{ id, by }] }
+        act(w, 'a')
+        return run(w, 0.1).news.find((n) => n.t === 'hurt')
+      }
+      expect(told(1)).toMatchObject({ by: 'a', is: 'critical' })
+      expect(told(0)).not.toHaveProperty('is')
+    }
+  })
   test('one sweep strikes robots and players alike, no more than it can', () => {
     const w = make()
     put(w, 'a', 0, 'knife')

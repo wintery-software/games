@@ -125,7 +125,7 @@ function EffectIcon({ kind, left, span, facts, side }: { kind: EffectKind; left:
 /** What each one is under gives or takes of their health. */
 export const healthFacts = (effects: Effects): FactRow[] => EFFECT_KINDS.flatMap((k) => (k in effects && effectOf(k).health ? [causeFact(effectName(k), effectOf(k).health!, rateText(effectOf(k).health!))] : []))
 
-const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`
+const signed = (v: number) => `${v > 0 ? '+' : '-'}${Math.abs(v)}`
 const lossText = (kind: EffectKind) => `${signed(-Math.round(lossOf(kind) * 100))}%`
 /** How much less health one can have for all they are under, and for each of it. */
 const weaknessFacts = (own: Pick<Own, 'effects' | 'points'>): FactRow[] => {
