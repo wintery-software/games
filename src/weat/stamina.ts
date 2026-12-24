@@ -15,7 +15,6 @@ export const STAMINA_MAX = 100
  */
 export const STAMINA = numbers(
   'stamina',
-  { run: 0.2613, walk: 0.014, rest: 1.5, wear: 0.1, wearMost: 0.4, mostMin: 15, tiredUntil: 20, tiredShare: 0.6, breathS: 1.2 },
   { run: [0, 20], walk: [0, 10], rest: [0.05, 50], wear: [0, 1], wearMost: [0, 1], mostMin: [5, 100], tiredUntil: [1, 100], tiredShare: [0.05, 1], breathS: [0, 20] },
 )
 /** Which numbers these are: one worn under others, before they were made what they are, begins rested. */
@@ -35,7 +34,7 @@ export function addStamina(s: Stamina, n: number) {
   if (s.left >= Math.min(STAMINA.tiredUntil, s.most * STAMINA.tiredShare)) s.isTired = false
 }
 /** A sleep: so long before anything comes back (s); and how long it is in all for one worn all the way. Sat down, what there can be comes back too, only `sitTimes` slower than asleep. */
-export const SLEEP = numbers('sleep', { dozeS: 3, sleepS: 20, sitTimes: 5 }, { dozeS: [0, 10], sleepS: [11, 600], sitTimes: [1, 100] })
+export const SLEEP = numbers('sleep', { dozeS: [0, 10], sleepS: [11, 600], sitTimes: [1, 100] })
 export const isRested = (s: Stamina) => s.most >= STAMINA_MAX && s.left >= STAMINA_MAX
 /** `dt` seconds more of a sleep that has gone on for `sleptS`. */
 export function sleepOn(s: Stamina, sleptS: number, dt: number) {

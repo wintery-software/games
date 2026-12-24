@@ -13,6 +13,7 @@ import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { CAR_HEALTH, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
+import type { Server } from './bust'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
 import type { As, Look } from './look'
@@ -51,7 +52,7 @@ import { type NumberEdits, setNumbers } from './numbers'
 import { mostAside, type Gun, type GunKind, MUZZLE_V } from './guns'
 import { CUES, heardAt, LEAVE_S, OPENING_SOUNDS, tracksAt } from './opening'
 import { OpeningScene } from './openingScene'
-import { Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
+import { ASIDES, Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
 import type { Ear, Place } from './mixer'
 import { actLong, nextPickup, type CarHeard, type How, type Muttered, type RowHeard } from './sound'
 import { ROLL_V, STILL as QUIET, TYRES_FAR, tyresOf } from './tyres'
@@ -61,7 +62,7 @@ import { Following } from './following'
 import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isAmongRooms, isInside, placeOf, isLand, LAND_PARTS, PART_SIZE, partAt as landPartAt, SQUARES, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
-import { counted, LAND_URL, landFrom, PICTURES, type Land } from './land'
+import { counted, LAND_URL, landFrom, PICTURES, WHOLE_PICTURE, type Land } from './land'
 import { isLyingSeen, PICK_R } from './lying'
 import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
@@ -76,7 +77,7 @@ import { shineOn, type Shine } from './risingLight'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
 import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
-import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, healsIn, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
+import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, healsIn, isInReach, isInUse, isServed, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { SURGERY_S } from './medical'
@@ -225,8 +226,8 @@ type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: Ring['end
 type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; until: number; isNone: boolean; side: Side | null; round: number }
 type RobotHere = Mover & { id: number; kind: RobotKind; level: number; health: number; model: RobotModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level and its health; `barS`: hurt just now, and told from farther off. */ bar: Overhead | null; barS: number; /** Dead: for how long (s). */ deadS: number | null }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number; /** Who has it now, when it sets out for them (ms), and, once it has, from where. */ taken?: { by: string; at: number; from?: T.Vector3 }; /** They stand by it with no room for it, and have been shown. */ isRefused?: boolean }
-/** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
-type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; /** A taxi of the machines that goes for someone now: heard to, for as long. */ isCharging?: boolean; /** When it was last heard to stop and back. */ backedAt?: number; bar: Overhead | null; barS: number; fumeS: number }
+/** `t…`: where it is by the last word of the server, driven on since. */
+type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; /** A taxi of the machines that goes for someone now: heard to, for as long. */ isCharging?: boolean; /** When it was last heard to stop and back. */ backedAt?: number; bar: Overhead | null; barS: number; fumeS: number }
 /** A level and health over someone, there on the page (px). */
 type ToldHere = { bar: Overhead; x: number; y: number; far: number; isFirst: boolean }
 type SheepHere = Mover & { model: T.Mesh }
@@ -443,9 +444,6 @@ const LEAP_DUST = 2.2
 const LEAP_JOLT = 0.3
 const STUMBLE = 0.6
 const THROWN_V_MIN = 1.5
-/** A car slower than it was by this much (m/s) between two words of the server brakes: its lamps are lit so long (s). */
-const BRAKE_V = 0.25
-const BRAKE_S = 0.35
 /** After one driver's horn no other's is heard for so long (ms): the street is never loud with them. One about to run into the player is heard sooner. What one driver presses again within so long is all one; each press is a little quieter. */
 const HORN_EVERY_MS = 20_000
 const HORN_NEAR_EVERY_MS = 6000
@@ -473,6 +471,8 @@ const MAP_ASK_EVERY_MS = 250
 /** The sun moves on in the picture so often (ms). */
 const SUN_EVERY_MS = 5000
 const MAP_DRAW_MS = 2
+/** A part's picture is kept so long after a map last showed it (ms). */
+const PICTURE_KEPT_MS = 30_000
 /** How fast a step up is risen to, and the pose of a jump taken (1/s). */
 const RISE_K = 14
 const LEAP_K = 18
@@ -533,6 +533,9 @@ const PUT_MOST_MS = 3000
 
 type Speed = { vx: number; vy: number; vz: number }
 const STILL: Speed = { vx: 0, vy: 0, vz: 0 }
+/** So many of their mutterings are followed by a sigh or the like, so long after they begin (s). */
+const ASIDE_SHARE = 0.4
+const ASIDE_IN_S = 2.4
 const speedOf = (at: { x: number; y: number; z: number }, x: number, y: number, z: number, dt: number): Speed => (dt ? { vx: (at.x - x) / dt, vy: (at.y - y) / dt, vz: (at.z - z) / dt } : STILL)
 /** From one word of the server to the next takes so long, and a little (s): whoever it tells of goes evenly from place to place meanwhile, not in jerks. */
 const GLIDE_S = 0.12
@@ -578,7 +581,9 @@ export class Play {
   private landing: Promise<Land>
   private grid = new Grid(() => null)
   /** The area from above, as it is known, each part of the land on a canvas a pixel to a cell; under it, once it has come, the part's picture as it was made. */
-  readonly mapSheets = LAND_PARTS.map(([x, z]) => ({ x, z, canvas: document.createElement('canvas'), picture: null as HTMLImageElement | null }))
+  readonly mapSheets = LAND_PARTS.map(([x, z]) => ({ x, z, canvas: document.createElement('canvas'), picture: null as HTMLImageElement | null, asked: null as HTMLImageElement | null, seenAt: 0 }))
+  /** All of the land in one picture, a quarter as fine: what the map shows from farther off. */
+  private mapWhole: HTMLImageElement | null = null
   readonly map: LandMap
   /** How far the land's zones are up (zones.ts). */
   rises: Rises = {}
@@ -858,12 +863,7 @@ export class Play {
       const { canvas } = this.mapSheets[part]
       if (!canvas.width) canvas.width = canvas.height = PART_SIZE
       canvas.getContext('2d')!.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z)
-    }, (part) => !!this.mapSheets[part].picture)
-    if (!host) this.mapSheets.forEach((sheet, i) => {
-      const picture = new Image()
-      picture.onload = () => ((sheet.picture = picture), this.map.version++)
-      picture.src = PICTURES[i]
-    })
+    }, (part) => !host && (this.mapSheets[part].asked === null || !!this.mapSheets[part].picture))
     this.stage.isCovered = true
     this.models = host ? null : this.stage.models()
     void this.stage.compile().catch(() => {}).then(() => (this.isCompiled = true))
@@ -886,6 +886,29 @@ export class Play {
     this.keysAt.addEventListener('keydown', this.onKey as EventListener)
     this.keysAt.addEventListener('keyup', this.onKey as EventListener)
     this.keysAt.addEventListener('blur', this.letGo)
+  }
+
+  private pictureFrom(url: string, came: (picture: HTMLImageElement) => void) {
+    const picture = new Image()
+    picture.onload = () => (came(picture), this.map.version++)
+    picture.src = url
+    return picture
+  }
+  /** The picture of all the land, once it has come: asked for as it is first wanted. */
+  get wholePicture() {
+    if (!this.host) this.mapWhole ??= this.pictureFrom(WHOLE_PICTURE, () => {})
+    return this.mapWhole?.complete && this.mapWhole.naturalWidth ? this.mapWhole : null
+  }
+  /** A part's own, the same; those no map has shown for long go again. */
+  partPicture(i: number) {
+    const now = performance.now()
+    const sheet = this.mapSheets[i]
+    sheet.seenAt = now
+    if (!this.host && !sheet.asked) {
+      sheet.asked = this.pictureFrom(PICTURES[i], (picture) => (sheet.picture = picture))
+      for (const other of this.mapSheets) if (other.picture && now - other.seenAt > PICTURE_KEPT_MS) other.picture = other.asked = null
+    }
+    return sheet.picture
   }
 
   /** Asks the server how far it is: `latencyMs`, once it has answered. One question at a time. */
@@ -1114,7 +1137,7 @@ export class Play {
     }, solidsOf(land))
     this.scars.clear()
     this.navigation.stop()
-    this.navigation.roads.forget()
+    this.navigation.forget()
     const scarOf = (c: number) => this.scars.get(c) ?? land.pitsOf?.(c) ?? null
     this.stage.setGrid(this.grid, land, scarOf)
     this.footing = new Footing(this.grid, land, scarOf)
@@ -1335,7 +1358,7 @@ export class Play {
     }
     for (const [id, x, y, z, f, tilt, v] of m.cars) {
       const c = this.cars.get(id)
-      if (c) Object.assign(c, { tx: x, ty: y, tz: z, tf: f, tt: tilt, v, brakeS: (isDriven(c.harm) || c.harm.driver === 'player') && (v < c.v - BRAKE_V || v < 0.3) ? BRAKE_S : c.brakeS })
+      if (c) Object.assign(c, { tx: x, ty: y, tz: z, tf: f, tt: tilt, v })
     }
   }
   private told(m: Exclude<FromWorld, { t: 'tick' }>) {
@@ -1432,7 +1455,7 @@ export class Play {
   private setScar(c: number, scar?: string) {
     if (scar) this.scars.set(c, unpackScar(fromText(scar)))
     else this.scars.delete(c)
-    this.navigation.roads.forget()
+    this.navigation.forget()
     this.stage.touchSquare(c)
   }
 
@@ -1448,7 +1471,7 @@ export class Play {
         }
         const was = this.grid.get(x, y, z)
         this.grid.set(x, y, z, cell)
-        this.navigation.roads.forget()
+        this.navigation.forget()
         this.changed.set(c, null)
         this.stage.touch(x, z)
         this.map.touch(x, z)
@@ -1581,7 +1604,9 @@ export class Play {
       if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p), (p.wornNext = null)
       if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z }), this.shineOver(p, n)
       else if (this.me?.id === n.id) {
-        Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
+        // (For the first time, their loading screen has just gone, and they may be on their way.)
+        if (n.isFirst) this.shineOver(this.me, this.me)
+        else Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
         if (this.gettingUp) this.gettingUp.isUp = true
       }
     } else if (n.t === 'weather') this.setWeather(n.weather, false)
@@ -1866,17 +1891,52 @@ export class Play {
     const { room } = this
     const thing = room?.slot === slot && room.plan.fixtures.find((f) => f.id === fixture)
     if (!thing) return
-    const { x, z } = originOf(slot)
-    const at: Place = { x: x + thing.x + thing.w / 2, y: FLOOR_Y, z: z + thing.z + thing.d / 2 }
+    const at = this.midThing(slot, thing)
     const isToMe = to === this.me?.id
     const them = (isToMe ? this.me : this.players.get(to)) ?? at
-    const [near] = room.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => Math.hypot(a.x - them.x, a.z - them.z) - Math.hypot(b.x - them.x, b.z - them.z)) : []
+    const near = this.staffBy(them)
     const who = near?.id ?? thing.engineer ?? room.place
     // (No one is left to say it.)
     if (room.plan.staff && !near) return
     if (isToMe) this.talking = who
     this.mutter(who, near ?? at, mood, said && t(said), isToMe)
   }
+  private midThing(slot: number, thing: Fixture): Place {
+    const { x, z } = originOf(slot)
+    return { x: x + thing.x + thing.w / 2, y: FLOOR_Y, z: z + thing.z + thing.d / 2 }
+  }
+  /** Whoever of a room's staff is nearest. */
+  private staffBy({ x, z }: { x: number; z: number }) {
+    const farOf = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z)
+    return this.room?.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => farOf(a) - farOf(b))[0] : undefined
+  }
+  /** Whoever serves them at a thing in the room; null: no one does. */
+  servedBy({ kind, does, engineer }: Fixture): Server | null {
+    const { room, me } = this
+    if (!room || !me || !isServed(does)) return null
+    if (room.plan.staff) {
+      const near = this.staffBy(me)
+      return near ? { role: 'guns', id: near.id } : null
+    }
+    if (engineer) return { role: engineer, id: engineer }
+    if (kind === 'issue') return { role: 'soldier', id: `${room.place}-issue` }
+    const giver = room.plan.fixtures.find((f) => f.giver)
+    return giver ? { role: giver.kind === 'doctor' ? 'doctor' : 'clerk', id: room.place } : null
+  }
+  /** They mutter something to themselves at that thing, heard by no one else. */
+  grumble({ id }: Server, thing: Fixture, text: string) {
+    if (!this.room) return
+    this.talking = id
+    const at = this.players.get(id) ?? this.midThing(this.room.slot, thing)
+    this.mutter(id, at, 'grumbles', text, true)
+    if (Math.random() < ASIDE_SHARE) this.sound(`npc-${ASIDES[Math.floor(Math.random() * ASIDES.length)]}`, at.x, at.y, at.z, undefined, id, undefined, ASIDE_IN_S)
+  }
+  /** Their pictures at a window (bust.ts). */
+  bustOf(server: Server) {
+    if (this.bust?.id !== server.id) this.bust = { id: server.id, images: this.stage.bust(server) }
+    return this.bust.images
+  }
+  private bust: { id: string; images: ImageData[] } | null = null
   private mutter(who: string, { x, y, z }: Place, mood: Mood, text: string | undefined, isToMe: boolean) {
     const { me, room } = this
     if (!me || !room || !this.isIn || this.isCatchingUp) return
@@ -2620,7 +2680,7 @@ export class Play {
   }
   private addCar(c: CarInfo) {
     if (this.cars.has(c.id)) return
-    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), brakeS: 0, bar: null, barS: 0, fumeS: 0 })
+    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), bar: null, barS: 0, fumeS: 0 })
     this.stage.harmCar(this.cars.get(c.id)!.model, c.look, c.id, c.harm)
   }
   /** A car struck: what of it is broken by that is seen and heard. */
@@ -2700,7 +2760,7 @@ export class Play {
     // (Not on before the ground there has come.)
     const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
     const { y, facing, tilt, v } = d
-    Object.assign(c, { x: d.x, y, z: d.z, facing, tilt, v, tx: d.x, ty: y, tz: d.z, tf: facing, tt: tilt, brakeS: Math.abs(v) > 0.3 && (wheel.isBraking || wheel.gas * v < 0) ? BRAKE_S : 0 })
+    Object.assign(c, { x: d.x, y, z: d.z, facing, tilt, v, tx: d.x, ty: y, tz: d.z, tf: facing, tt: tilt })
     this.putCar(c, dt)
     Object.assign(this.me!, { x: d.x, y, z: d.z, facing, vy: 0, isGrounded: true, on: null })
     const isHit = hit.v > CRASH_V
@@ -2710,7 +2770,7 @@ export class Play {
     this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })
   }
   private putCar(c: CarHere, dt: number) {
-    this.stage.putCar(c.model, this.footing?.drive(c, dt) ?? c, c.brakeS > 0, c.id === this.wheel?.id ? this.wheel.steer : undefined)
+    this.stage.putCar(c.model, this.footing?.drive(c, dt) ?? c, { v: c.v, driver: c.harm.driver, steer: c.id === this.wheel?.id ? this.wheel.steer : undefined }, dt)
   }
   /** The car someone drives, as it is drawn. */
   private carOf(id: string) {
@@ -4813,7 +4873,6 @@ export class Play {
       c.z += onZ
       Object.assign(c, { x: toward(c.x, c.tx, near), y: toward(c.y, c.ty, near), z: toward(c.z, c.tz, near), facing: turnTo(c.facing, c.tf, near), tilt: toward(c.tilt, c.tt, near) })
       if (Math.hypot(c.tx - c.x, c.tz - c.z) > 8) Object.assign(c, { x: c.tx, y: c.ty, z: c.tz, facing: c.tf })
-      c.brakeS = Math.max(0, c.brakeS - dt)
       this.putCar(c, dt)
       this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
@@ -4822,11 +4881,12 @@ export class Play {
       const [isOwn, isRunning, far] = [c.id === this.wheel?.id, this.isRunning(c), Math.hypot(c.x - me.x, c.z - me.z)]
       const isRolling = Math.abs(c.v) > ROLL_V[0] && far < TYRES_FAR
       if (!isRunning && !isRolling) return []
-      const { id, look, v, brakeS } = c
+      const { id, look, v } = c
+      const isBraking = c.model.userData.braking.isLit
       const on = isRolling && groundAt(this.grid, c, this.stage.sky.white.value, this.stage.sky.now.rain)
       // (Those the city's people drive brake as they always do, and never skid.)
-      const tyres = on ? tyresOf({ v, far, on, isBraking: brakeS > 0 && c.harm.driver === 'player', steer: isOwn ? this.wheel!.steer : 0 }) : QUIET
-      return [{ id, look, v, at: c, isOwn, isRunning, isPulling: isOwn ? this.isPulling : brakeS <= 0 && Math.abs(v) > 1, tyres }]
+      const tyres = on ? tyresOf({ v, far, on, isBraking: isBraking && c.harm.driver === 'player', steer: isOwn ? this.wheel!.steer : 0 }) : QUIET
+      return [{ id, look, v, at: c, isOwn, isRunning, isPulling: isOwn ? this.isPulling : !isBraking && Math.abs(v) > 1, tyres }]
     }))
   }
   /** How much of the city lies between the player and a sound. */

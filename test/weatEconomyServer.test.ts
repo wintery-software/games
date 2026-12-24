@@ -36,7 +36,13 @@ const log = () => auditOf(sqlite)
 const values = () => log().flatMap(([, , place, item, was, now]) => (`${item}`.startsWith('held/') ? [] : [[place, item, was, now]]))
 const water = { place: '', item: 'water', value: 9, was: 6 }
 
+const rows = () => sqlite.prepare('SELECT place, item, value, is_held FROM weat_economy').all().map((r) => ({ ...r }))
+
 describe('what is there from the start', () => {
+  it('is all as by default, and none of it in the database: a new number goes into economy.json, not into a migration', async () => {
+    expect(rows()).toEqual([])
+    expect(await economyKept(env.DB)).toEqual(ECONOMY)
+  })
   it('may all be so, with every term of every shop', () => {
     for (const [place, items] of Object.entries(ECONOMY)) for (const [item, value] of Object.entries(items)) {
       expect(isEconomyValue(place, item, value), `${place} ${item}`).toBe(true)
@@ -51,8 +57,7 @@ describe('what is there from the start', () => {
 describe('an admin', () => {
   it('sees all of it and changes any; the world hears of it, and the log tells it', async () => {
     const { json } = await call(winter)
-    expect(json.canEdit).toBe(true)
-    expect(json.rows).toContainEqual({ place: '', item: 'water', value: 6, isHeld: false })
+    expect(json).toEqual({ rows: [], canEdit: true })
     expect((await call(winter, [water, { place: 'aid', item: 'shop/buyRate', value: 0.25, was: 0.2 }, { place: 'aid', item: 'soda', value: 3, was: null }])).status).toBe(200)
     const now = await economyKept(env.DB)
     expect([now[''].water, now.aid['shop/buyRate'], now.aid.soda, heard]).toEqual([9, 0.25, 3, ['city']])
@@ -66,6 +71,16 @@ describe('an admin', () => {
       ['u1', 'shop', 'aid', 'held/soda', 0, 1],
     ])
   })
+  it('puts one back as it is by default, and nothing is kept of it', async () => {
+    expect((await call(winter, [water, { place: 'aid', item: 'soda', value: 3, was: null }])).status).toBe(200)
+    expect((await call(winter, [{ ...water, value: 6, was: 9 }])).status).toBe(200)
+    expect(rows()).toEqual([{ place: 'aid', item: 'soda', value: 3, is_held: 1 }])
+    expect((await call(winter, [{ place: 'aid', item: 'soda', value: null, was: 3 }])).status).toBe(200)
+    expect([rows(), await economyKept(env.DB)]).toEqual([[], ECONOMY])
+    // (What is unset that is set by default is kept as that.)
+    expect((await call(winter, [{ ...water, value: null }])).status).toBe(200)
+    expect(rows()).toEqual([{ place: '', item: 'water', value: null, is_held: 1 }])
+  })
   it('makes all of the changes or none, if one is no longer what it was seen to be', async () => {
     expect((await call(winter, [{ place: '', item: 'soda', value: 8, was: 7 }, { ...water, was: 5 }])).status).toBe(409)
     expect([(await economyKept(env.DB))[''], log(), heard]).toEqual([ECONOMY[''], [], []])
@@ -73,8 +88,8 @@ describe('an admin', () => {
   it('sets what a shop sells, and whether it takes all', async () => {
     const was = await economyKept(env.DB)
     expect([was.aid['sells/water'], was.aid['sells/pistol'], was.reeds['shop/takesAll']]).toEqual([1, undefined, 0])
-    expect((await call(winter, [{ place: 'aid', item: 'sells/pistol', value: 1, was: null }, { place: 'aid', item: 'sells/water', value: 0, was: 1 }, { place: 'reeds', item: 'shop/takesAll', value: 1, was: 0 }])).status).toBe(200)
-    expect(values()).toEqual([['aid', 'sells/pistol', null, 1], ['aid', 'sells/water', 1, 0], ['reeds', 'shop/takesAll', 0, 1]])
+    expect((await call(winter, [{ place: 'aid', item: 'sells/pistol', value: 1, was: 0 }, { place: 'aid', item: 'sells/water', value: 0, was: 1 }, { place: 'reeds', item: 'shop/takesAll', value: 1, was: 0 }])).status).toBe(200)
+    expect(values()).toEqual([['aid', 'sells/pistol', 0, 1], ['aid', 'sells/water', 1, 0], ['reeds', 'shop/takesAll', 0, 1]])
     for (const c of [{ place: '', item: 'sells/water', value: 1, was: null }, { place: 'aid', item: 'sells/water', value: 2, was: 0 }, { place: 'aid', item: 'sells/water', value: null, was: 0 }, { place: 'aid', item: 'sells/nothing', value: 1, was: null }]) expect((await call(winter, [c])).status, JSON.stringify(c)).toBe(400)
   })
   it('sets when a shop is open', async () => {

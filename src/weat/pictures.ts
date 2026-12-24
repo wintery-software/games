@@ -32,7 +32,7 @@ export function posed(kind: GearKind, mesh: T.Mesh): Sitter {
 }
 
 /** All at once: each read back from the graphics card by itself would hold up a frame. */
-export function picturesOf(gl: T.WebGLRenderer, sitters: Sitter[], w = PICTURE_PX, h = w, view = ITEM_VIEW) {
+export function imagesOf(gl: T.WebGLRenderer, sitters: Sitter[], w: number, h: number, view: T.Vector3) {
   const [across, down] = [Math.min(sitters.length, PICTURES_ACROSS), Math.ceil(sitters.length / PICTURES_ACROSS)]
   const target = pictureTarget(across * w, down * h)
   const scene = pictureScene()
@@ -57,21 +57,24 @@ export function picturesOf(gl: T.WebGLRenderer, sitters: Sitter[], w = PICTURE_P
   gl.setRenderTarget(null)
   gl.setClearColor(clear, alpha)
   target.dispose()
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  const g = c.getContext('2d', { willReadFrequently: true })!
-  const image = g.createImageData(w, h)
   return sitters.map((_, i) => {
     const [x0, y0] = cornerAt(i)
+    const image = new ImageData(w, h)
     // (Read from the foot up.)
     for (let y = 0; y < h; y++) {
       const from = ((y0 + h - 1 - y) * target.width + x0) * 4
       image.data.set(data.subarray(from, from + w * 4), y * w * 4)
     }
-    g.putImageData(image, 0, 0)
-    return c.toDataURL()
+    return image
   })
+}
+/** The same, each as an address. */
+export function picturesOf(gl: T.WebGLRenderer, sitters: Sitter[], w = PICTURE_PX, h = w, view = ITEM_VIEW) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const g = c.getContext('2d', { willReadFrequently: true })!
+  return imagesOf(gl, sitters, w, h, view).map((image) => (g.putImageData(image, 0, 0), c.toDataURL()))
 }
 
 let own: { gl: T.WebGLRenderer; material: T.Material } | null = null

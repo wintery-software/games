@@ -2,7 +2,7 @@
 // this, frame by frame; the server checks where it says it is, and does the rest (game.ts).
 
 import { CAR_HEALTH, type CarHarm } from './carHarm'
-import { AXLE, outOfCar, sizeOf, type CarInfo } from './cars'
+import { AXLE, deepIn, sizeOf, type CarInfo } from './cars'
 import { HEIGHT, isInside, type Grid } from './grid'
 import { numbers } from './numbers'
 
@@ -16,9 +16,9 @@ export type Wheel = { gas: number; steer: number; isBraking: boolean }
 /** The world is seen from so much farther off by one who drives. */
 export const DRIVE_ZOOM = 0.7
 /** As fast as it goes, forward and back (m/s); how it pulls, brakes, and rolls to a stop (m/s²); and how much less it pulls as it comes to its fastest. */
-export const DRIVE = numbers('drive', { v: 17, backV: 5, pull: 4.6, fades: 0.7, brake: 11, roll: 1.4 }, { v: [2, 45], backV: [1, 20], pull: [0.5, 30], fades: [0, 0.95], brake: [1, 40], roll: [0.1, 15] })
+export const DRIVE = numbers('drive', { v: [2, 45], backV: [1, 20], pull: [0.5, 30], fades: [0, 0.95], brake: [1, 40], roll: [0.1, 15] })
 /** Its wheels turn so far (rad), less the faster it goes (at so many m/s, half), and so soon (1/s). */
-const STEER = numbers('steer', { most: 0.6, halfV: 8, soon: 7 }, { most: [0.1, 1.2], halfV: [1, 60], soon: [0.5, 30] })
+const STEER = numbers('steer', { most: [0.1, 1.2], halfV: [1, 60], soon: [0.5, 30] })
 /** Up a kerb, no higher, and through what is no higher over that (m). */
 const KERB = 0.55
 const BODY_H = 1.3
@@ -28,10 +28,10 @@ const NOSE_UP = 0.3
 const BOUNCE = 0.22
 const SPRING_K = 9
 /** With so little of its health left, or a flat tyre, it only goes so fast, of what it could. */
-const WEAK = numbers('carWeak', { badly: 0.2, badlyV: 0.5, hurt: 0.45, hurtV: 0.75, flat: 0.4 }, { badly: [0, 1], badlyV: [0.05, 1], hurt: [0, 1], hurtV: [0.05, 1], flat: [0.05, 1] })
+const WEAK = numbers('carWeak', { badly: [0, 1], badlyV: [0.05, 1], hurt: [0, 1], hurtV: [0.05, 1], flat: [0.05, 1] })
 
 /** A full tank takes it so far (m), and lasts so long, standing (s). */
-const FUEL = numbers('fuel', { m: 9000, s: 2400, fillS: 9 }, { m: [100, 500_000], s: [60, 100_000], fillS: [0.5, 600] })
+const FUEL = numbers('fuel', { m: [100, 500_000], s: [60, 100_000], fillS: [0.5, 600] })
 /** What `dt` s at `v` burn of a tank. */
 export const burnt = (v: number, dt: number) => (Math.abs(v) * dt) / FUEL.m + dt / FUEL.s
 /** Standing by the pumps it fills up by itself: there, no faster than this (m/s), and so long from empty (`FUEL.fillS`). */
@@ -49,14 +49,14 @@ export function powerOf(harm: CarHarm, fuel: number) {
   return weakness(harm.health) * (harm.flat ? WEAK.flat : 1)
 }
 /** Slower than `from` nothing comes of running into something (m/s); faster, it costs a car `each` for the square of all past `off`. Faster than `shatterV`, its window there breaks, and whoever is in it is hurt, `harm` for each m/s past `harmOff`. */
-const CRASH = numbers('crash', { from: 3.5, off: 2.5, each: 1.1, shatterV: 10, harmOff: 7, harm: 4 }, { from: [0, 30], off: [0, 30], each: [0, 30], shatterV: [0, 45], harmOff: [0, 45], harm: [0, 50] })
+const CRASH = numbers('crash', { from: [0, 30], off: [0, 30], each: [0, 30], shatterV: [0, 45], harmOff: [0, 45], harm: [0, 50] })
 export const isShattering = (v: number) => v > CRASH.shatterV
 /** What running into something at `v` costs it; and whoever is in it, once it is hard enough to break the window. */
 export const crashCost = (v: number) => (v < CRASH.from ? 0 : CRASH.each * Math.max(0, v - CRASH.off) ** 2)
 export const crashHarm = (v: number) => (isShattering(v) ? Math.max(0, v - CRASH.harmOff) * CRASH.harm : 0)
 
 /** Out of one that goes faster than this (m/s), they are thrown down; and hurt so much for each m/s more. */
-export const LEAP = numbers('leap', { from: 4, each: 3 }, { from: [0, 45], each: [0, 50] })
+export const LEAP = numbers('leap', { from: [0, 45], each: [0, 50] })
 /** What leaving one that goes so fast takes. */
 export const leapHarm = (v: number) => Math.max(0, v - LEAP.from) * LEAP.each
 
@@ -83,16 +83,11 @@ function blockedAt(c: Driven, [front, back]: Floors, look: number, grid: Grid) {
   }
   return n
 }
-/** The first of the other cars it is in, there. */
-function carIn(c: Driven, look: number, others: Iterable<CarInfo>) {
-  const { l, w } = sizeOf(look)
-  const [sin, cos] = [Math.sin(c.facing), Math.cos(c.facing)]
+/** The first of the other cars it would be deeper in there than where it is. */
+const carIn = (next: Driven, now: Driven, look: number, others: Iterable<CarInfo>) => {
   for (const o of others) {
-    if (Math.abs(o.x - c.x) > 6 || Math.abs(o.z - c.z) > 6 || Math.abs(o.y - c.y) > 1.5) continue
-    for (const along of [l / 2, 0, -l / 2]) for (const across of [-w / 2, 0, w / 2]) {
-      const p = { x: c.x + sin * along + cos * across, y: o.y, z: c.z + cos * along - sin * across }
-      if (outOfCar(p, 0, 1, o)) return o
-    }
+    const { deep } = deepIn({ ...next, look }, o)
+    if (deep && deep > deepIn({ ...now, look }, o).deep) return o
   }
   return null
 }
@@ -139,11 +134,11 @@ export function drive(c: Driven, look: number, wheel: Wheel, power: number, dt: 
     const next = { ...c, facing: c.facing + (s * Math.tan(c.steer)) / (AXLE * 2) }
     next.x += Math.sin(next.facing) * s
     next.z += Math.cos(next.facing) * s
-    const o = carIn(next, look, others)
+    const o = carIn(next, c, look, others)
     next.floors = floorsAt(next, c.floors!, grid)
     const n = blockedAt(next, next.floors, look, grid)
     // (Out of what it is in already, it may go; no farther into it.)
-    const isShut = (o && !carIn(c, look, [o])) || n > was
+    const isShut = o || n > was
     if (isShut) {
       hit = { v: Math.abs(c.v), car: o?.id ?? null }
       c.v *= -BOUNCE

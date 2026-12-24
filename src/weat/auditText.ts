@@ -11,13 +11,19 @@ import { GUN_FIELDS, gunTextOf, type GunFieldKey } from './gunEdits'
 import { functionOf, FUNCTIONS } from './functions'
 import { textOf } from './functions/kinds'
 import { FESTIVAL_NAMES, JOIN_NAMES, KIND_NAMES, WEATHER_NAMES, WHEN_NAMES, dayText, percentText } from './luckPolicy'
+import { CHECK_NAMES } from './mapChecks'
 import { monthText, type Month } from './market'
 import type { Quality } from './quality'
 import { gearName, placeName, stackName } from './say'
+import type { Role } from './tips'
 import { assetTold, TASK_STATES } from './assets'
 
-const TYPES: Record<string, string> = { user: '用户', report: '问题反馈', economy: '经济', shop: '商家', market: '实际物价', gun: '枪械', function: '函数', alliance: '联盟目标', tip: '提示文案', asset: '素材', luck: '运气', past: '早期记录' }
+const TYPES: Record<string, string> = { user: '用户', report: '问题反馈', economy: '经济', shop: '商家', market: '实际物价', gun: '枪械', function: '函数', building: '地图建筑', alliance: '联盟目标', tip: '提示文案', asset: '素材', luck: '运气', past: '早期记录' }
 export const typeText = (type: string) => TYPES[type] ?? type
+
+/** Where a line of the guide is told: as one waits, or by whom. */
+export type Place = 'tip' | Role
+export const PLACE_NAMES: Record<Place, string> = { tip: '加载提示', clerk: '店员', guns: '枪店店员', soldier: '物资供应处士兵', doctor: '医生', power: '电力工程师', comms: '通信工程师', network: '网络工程师', training: '模型训练工程师' }
 
 const nameIn = (names: Readonly<Record<string, string>>, key: AuditValue) => (key !== null && Object.hasOwn(names, key) ? names[key] : null)
 const gear = (kind: string) => (isGear(kind) ? gearName(kind) : kind)
@@ -30,6 +36,7 @@ export function objectText(type: string, object: string, name: string | null): s
   if (type === 'market' || type === 'gun') return gear(object)
   if (type === 'function') return functionOf(object)?.name ?? object
   if (type === 'asset') return assetTold(object, placeName, gearName)
+  if (type === 'building') return object.replace(/^\w+\//, (kind) => `${nameIn(CHECK_NAMES, kind.slice(0, -1)) ?? kind} `)
   if (type === 'luck') return object.slice(object.indexOf('/') + 1)
   return object
 }
@@ -41,7 +48,8 @@ const NAMES: Record<string, Record<string, string>> = {
   shop: { id: '商家', name: '中文名称', nameOther: '其他语言名称', owner: '所有者' },
   market: { series: '物价指数', level: '当前指数', nextLevel: '待确认指数' },
   alliance: { model: '模型名称' },
-  tip: { isSynced: '同步至其他语言', order: '顺序', trouble: '翻译失败原因', everyHours: '翻译周期', translate: '立即翻译' },
+  building: { value: '判定' },
+  tip: { isSynced: '同步至其他语言', by: '位置', order: '顺序', trouble: '翻译失败原因', everyHours: '翻译周期', translate: '立即翻译' },
   asset: { state: '状态', wish: '制作要求', cause: '来源', notes: '退回意见', told: '制作说明', rev: '制作提交', 'picture/before': '修改前图片', 'picture/after': '修改后图片', isOn: '自动制作', aDay: '24 小时上限' },
   luck: {
     set: '手动运气', now: '当前运气', low: '下限', high: '上限', order: '顺序', name: '名称', isOn: '启用', join: '合并方式', kind: '类型', percent: '数值', festivals: '节日', days: '日期', weathers: '天气', when: '时段',
@@ -91,6 +99,7 @@ const listOf = (v: string) => {
 }
 /** As it was or is; null: there was none, or is none. */
 export function valueText(type: string, attribute: string, v: AuditValue, object = ''): string | null {
+  if (v === null && type === 'tip' && attribute === 'by') return PLACE_NAMES.tip
   if (v === null) return type === 'luck' && attribute.endsWith('set') ? '按规则' : null
   const of = attribute.replace(AREA, '')
   const item = type === 'economy' || type === 'shop' ? itemOf(of) : null
@@ -98,11 +107,14 @@ export function valueText(type: string, attribute: string, v: AuditValue, object
   if (item && typeof v === 'number') return `${economyTextOf(item, v)}${unitOf(fieldOf(item).unit)}`
   if (type === 'gun' && typeof v === 'number' && Object.hasOwn(GUN_FIELDS, of)) return `${gunTextOf(of as GunFieldKey, v)}${unitOf(GUN_FIELDS[of as GunFieldKey].unit)}`
   if (type === 'function' && typeof v === 'number') return textOf(functionOf(object)?.params[of] ?? {}, v)
+  // (Yes, no, or how high it really is: never so low as 1 m.)
+  if (type === 'building') return v === 1 ? '采纳' : v === 0 ? '不采纳' : `采纳，高度 ${v} m`
   if (type === 'user' && of.endsWith('/until')) return v === 'forever' ? '永久' : new Date(v).toLocaleString('zh-CN', { hour12: false })
   if (type === 'user' && of === 'position') return /^-?\d+, /.test(`${v}`) ? `${v}` : placeName(`${v}`)
   if (type === 'market' && of !== 'series') return `${v}`.replace(/^(\d{4}M\d\d) /, (_, month) => `${monthText(month as Month)}：`)
   if (type === 'asset' && of === 'state') return nameIn(TASK_STATES, v) ?? `${v}`
   if (type === 'asset' && of.startsWith('picture/')) return `${Math.ceil(+v / 1024)} KB`
+  if (type === 'tip' && of === 'by') return nameIn(PLACE_NAMES, v) ?? `${v}`
   if (type === 'tip' && of === 'everyHours') return v ? `每 ${v} 小时` : '关闭'
   if (type === 'tip' && of === 'translate') return '已开始'
   if (type === 'luck') {

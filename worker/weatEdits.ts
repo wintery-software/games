@@ -1,5 +1,5 @@
 // What is edited of Weat on its admin page (WeatAdmin.tsx), one kind of thing after another: each is one value, kept
-// whole as JSON in a table of its own with a single row (migrations/0010, 0011, 0030), so it outlasts every update. It is
+// whole as JSON in a table of its own with a single row (migrations/0010, 0011, 0030, 0034), so it outlasts every update. It is
 // edited on a local server only (DEV_ORIGINS), by its admins (admin.ts).
 //
 //   GET /api/weat/<what>    { <what>, version, canEdit }: as last edited, null if it never was (version 0)
@@ -10,8 +10,8 @@ import { type Act, actOf, audited, noReason } from './audit'
 import { isAdmin, type AdminEnv } from './admin'
 import type { User } from './auth'
 
-/** `what`: its name in the path, the table and the messages. `of`: as it is kept, or null if it is not that. `read`: what was kept, as it holds now. `defaults`: what holds where nothing is kept, for the log (audit.ts). */
-export type Edited<T> = { what: 'tips' | 'guns' | 'functions'; of: (v: unknown) => T | null; read?: (v: unknown) => T | null; defaults?: unknown }
+/** `what`: its name in the path, the table and the messages. `of`: as it is kept, or null if it is not that. `read`: what was kept, as it holds now. `keep`: what is kept of it, if not all. `defaults`: what holds where nothing is kept, for the log (audit.ts). */
+export type Edited<T> = { what: 'tips' | 'guns' | 'functions' | 'checks'; of: (v: unknown) => T | null; read?: (v: unknown) => T | null; keep?: (v: T) => unknown; defaults?: unknown }
 
 export async function readEdited<T>(db: D1Database, { what, read }: Edited<T>): Promise<{ value: T | null; version: number }> {
   const row = await db.prepare(`SELECT ${what} AS value, version FROM weat_${what} WHERE id = 1`).first<{ value: string; version: number }>()
@@ -22,7 +22,7 @@ export async function readEdited<T>(db: D1Database, { what, read }: Edited<T>): 
 
 /** The answer to `request`, or null if it is not about this. `onKept`: once an edit is kept. */
 export async function handleEdited<T>(request: Request, env: AdminEnv, user: User, edited: Edited<T>, onKept?: (act: Act) => Promise<unknown>): Promise<Response | null> {
-  const { what, of, defaults } = edited
+  const { what, of, keep = (v) => v, defaults } = edited
   if (new URL(request.url).pathname !== `/api/weat/${what}`) return null
   if (request.method === 'GET') {
     const { value, version } = await readEdited(env.DB, edited)
@@ -41,7 +41,7 @@ export async function handleEdited<T>(request: Request, env: AdminEnv, user: Use
      SELECT 1, ?1, 1, ?3, ?4 WHERE ?2 = 0 OR EXISTS (SELECT 1 FROM weat_${what})
      ON CONFLICT (id) DO UPDATE SET ${what} = excluded.${what}, version = version + 1, edited_by = excluded.edited_by, edited_at = excluded.edited_at WHERE version = ?2
      RETURNING version`,
-  ).bind(JSON.stringify(value), body.version, user.id, act.at)
+  ).bind(JSON.stringify(keep(value)), body.version, user.id, act.at)
   const [{ results }] = await audited<{ version: number }>(env.DB, act, [change], defaults)
   const row = results[0]
   if (!row) return Response.json({ error: 'version' }, { status: 409 })

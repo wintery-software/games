@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest'
 
 import EN from '@/i18n/en'
 import ES from '@/i18n/es'
+import GRUMBLES from '@/i18n/grumbles.json'
 import JA from '@/i18n/ja'
 import KO from '@/i18n/ko'
-import TIPS from '@/i18n/tips'
+import TIPS from '@/i18n/tips.json'
 import { flat } from '@/i18n/translated'
 import ZH_CN from '@/i18n/zh-CN'
 import ZH_TW from '@/i18n/zh-TW'
@@ -25,7 +26,7 @@ const FILES = [...[...COMPONENTS, ...SHARED].map((f) => join('src/components', f
 
 describe("the letters of Weat's interface", () => {
   it('has every character its texts are written in', () => {
-    const texts = [...[ZH_CN, EN, ZH_TW, JA, KO, ES].flatMap((messages) => [...flat(messages as typeof EN)].filter(([key]) => /^(weat|shared)\./.test(key)).map(([, text]) => text)), ...TIPS.flatMap((tip) => Object.values(tip))]
+    const texts = [...[ZH_CN, EN, ZH_TW, JA, KO, ES].flatMap((messages) => [...flat(messages as typeof EN)].filter(([key]) => /^(weat|shared)\./.test(key)).map(([, text]) => text)), ...[...TIPS, ...Object.values(GRUMBLES).flat()].flatMap((tip) => Object.values(tip))]
     expect(texts.length).toBeGreaterThan(1000)
     const lacking = new Set(texts.flatMap((text) => [...text].filter((c) => c.trim() && !has(c))))
     expect([...lacking], 'not in the font: say it with another (- for −, > for ›)').toEqual([])
