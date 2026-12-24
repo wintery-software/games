@@ -8,6 +8,7 @@ import { HEIGHT } from '@/weat/grid'
 import { Sandbox } from '@/weat/sandbox'
 import { healthMost, loadMost, melee, might, pace, reloading, rest, straying, swinging } from '@/weat/stats'
 import { ZOMBIES } from '@/weat/zombies'
+import './weatEconomy'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox

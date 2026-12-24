@@ -10,8 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { WeatAdminMarket } from '@/components/WeatAdminMarket'
 import { NotAdmin, NotLoaded, SectionHead, type Trouble, useAskBeforeLeaving } from '@/components/WeatAdminSection'
 import { type EconomyChange, economyFrom, type EconomyItem, type EconomyKept, EVERYWHERE, setEconomy } from '@/weat/economy'
-import { ECONOMY_PLACES, economyTextOf, economyValueFrom, fieldOf, isTerm, itemsAt } from '@/weat/economyFields'
-import type { GearKind } from '@/weat/gear'
+import { ECONOMY_PLACES, economyTextOf, economyValueFrom, fieldOf, isPrice, itemsAt } from '@/weat/economyFields'
 import { FOLLOWED } from '@/weat/market'
 import { gearName, kindName, placeName } from '@/weat/say'
 import { boxOf, SHELVES, shelfOf, shopOf, usualPriceAt } from '@/weat/shops'
@@ -29,12 +28,14 @@ const PANES = [...ECONOMY_PLACES, MARKET]
 const HERE = Object.fromEntries(PANES.map((place) => [place, ALL.filter((a) => a.place === place)]))
 
 const whereName = (pane: string) => (pane === MARKET ? '实际物价' : pane === EVERYWHERE ? '通用价格' : placeName(pane))
-const nameOf = (item: EconomyItem) => (isTerm(item) ? fieldOf(item).name! : gearName(item) + (boxOf(item) > 1 ? ` ×${boxOf(item)}` : ''))
-/** What is set in a place, in groups: a shop's terms, then what it sells, by the shelves. */
+const nameOf = (item: EconomyItem) => (isPrice(item) ? gearName(item) + (boxOf(item) > 1 ? ` ×${boxOf(item)}` : '') : fieldOf(item).name!)
+/** What is set in a place, in groups: a shop's terms; what is paid and charged; then what things cost, by the shelves. */
 const groupsAt = (place: string) =>
   [
-    { name: '经营', items: HERE[place].filter(({ item }) => isTerm(item)) },
-    ...SHELVES.map((s) => ({ name: kindName(s), items: HERE[place].filter(({ item }) => !isTerm(item) && shelfOf(item) === s) })),
+    { name: '经营', items: HERE[place].filter(({ item }) => item.startsWith('shop/')) },
+    { name: '差事与工作报酬', items: HERE[place].filter(({ item }) => item.startsWith('pay/')) },
+    { name: '费用', items: HERE[place].filter(({ item }) => item.startsWith('fee/')) },
+    ...SHELVES.map((s) => ({ name: kindName(s), items: HERE[place].filter(({ item }) => isPrice(item) && shelfOf(item) === s) })),
   ].filter((g) => g.items.length)
 
 const boundsText = (item: EconomyItem) => {
@@ -161,7 +162,7 @@ function EconomyForm({ values, pane, setPane, onStale }: { values: Values; pane:
                                       name={field.name}
                                       inputMode="decimal"
                                       autoComplete="off"
-                                      placeholder={shop && !isTerm(item) ? economyTextOf(item, usualPriceAt(shop, item as GearKind)) : undefined}
+                                      placeholder={shop && isPrice(item) ? economyTextOf(item, usualPriceAt(shop, item)) : undefined}
                                       aria-invalid={isInvalid}
                                       value={field.state.value}
                                       onBlur={field.handleBlur}

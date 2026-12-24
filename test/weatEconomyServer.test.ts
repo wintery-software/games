@@ -57,13 +57,17 @@ describe('an admin', () => {
     expect((await call(winter, [{ place: '', item: 'soda', value: 8, was: 7 }, { ...water, was: 5 }])).status).toBe(409)
     expect([(await economyKept(env.DB))[''], log(), heard]).toEqual([ECONOMY[''], [], []])
   })
+  it('changes what is paid and what is charged too', async () => {
+    expect((await call(winter, [{ place: '', item: 'pay/gather', value: 0.6, was: 0.7 }, { place: '', item: 'fee/surgery', value: 50_000, was: 60_000 }])).status).toBe(200)
+    expect(log()[0].detail).toBe('收集：物品价格的比例 70% → 60%、性别重置手术 60000 → 50000')
+  })
   it('takes a price away again', async () => {
     expect((await call(winter, [{ ...water, value: null }])).status).toBe(200)
     expect((await economyKept(env.DB))[''].water).toBeUndefined()
     expect((await call(winter, [{ ...water, was: null }])).status).toBe(200)
   })
   it('sets nothing that may not be', async () => {
-    for (const c of [{ ...water, value: -1 }, { ...water, value: '9' }, { ...water, value: 1e9 }, { ...water, item: 'nothing' }, { ...water, item: 'shop/cash' }, { ...water, place: 'moon' }, { place: 'aid', item: 'shop/cash', value: null, was: 90 }, { place: 'aid', item: 'shop/cash', value: 1.5, was: 90 }, { place: 'aid', item: 'pistol', value: 5, was: null }, null]) expect((await call(winter, [c])).status, JSON.stringify(c)).toBe(400)
+    for (const c of [{ ...water, value: -1 }, { ...water, value: '9' }, { ...water, value: 1e9 }, { ...water, item: 'nothing' }, { ...water, item: 'shop/cash' }, { ...water, place: 'moon' }, { place: 'aid', item: 'shop/cash', value: null, was: 90 }, { place: '', item: 'fee/surgery', value: null, was: 60000 }, { place: 'aid', item: 'pay/crate', value: 1, was: null }, { place: '', item: 'pay/crate', value: 1.5, was: 2 }, { place: 'aid', item: 'shop/cash', value: 1.5, was: 90 }, { place: 'aid', item: 'pistol', value: 5, was: null }, null]) expect((await call(winter, [c])).status, JSON.stringify(c)).toBe(400)
     expect((await call(winter, [water, water])).status).toBe(400)
     expect((await call(winter, [])).status).toBe(400)
   })

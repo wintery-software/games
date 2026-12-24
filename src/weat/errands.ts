@@ -8,6 +8,7 @@
 
 import { said, type Messages, type Said } from '../i18n/keys'
 import { nameOf as brandOf } from './brands'
+import { payOf } from './economy'
 import { isSpoiled, type GearKind, type Pack } from './gear'
 import { hash } from './land'
 import { placeOfId } from './rooms/all'
@@ -71,29 +72,21 @@ export const ERRANDS_EVERY_MS = 30 * 60_000
 export const ERRANDS_MOST = 3
 const CLEAR_N = 4
 
-/** What is gathered brings in so much of what it is worth: more than it is sold for (shops.ts `offerFor`), less than it is bought for. */
-const GATHER_K = 0.7
-/** So much for each killed; and for a way, so much and so much more for each metre there. */
-const PAY_KILL = 8
-const PAY_SCOUT = [10, 0.04] as const
-const PAY_CARRY = [14, 0.01] as const
-
 export const roundOf = (now: number) => Math.floor(now / ERRANDS_EVERY_MS)
 export const nextRoundAt = (now: number) => (roundOf(now) + 1) * ERRANDS_EVERY_MS
 
 /** So many times the pay, by how strong the zombies there are as their zone begins: so much more for each level. (Not by how far it has risen since: the pay is one for the whole half hour.) */
-const PAY_LEVEL = 0.1
 function hardAt({ x, z }: At) {
   const id = zoneAt(x, z)
-  return id ? 1 + PAY_LEVEL * ((zoneOf(id).from + zoneOf(id).to) / 2 - 1) : 1
+  return id ? 1 + payOf('pay/level') * ((zoneOf(id).from + zoneOf(id).to) / 2 - 1) : 1
 }
 const farBetween = (a: At, b: At) => Math.hypot(a.x - b.x, a.z - b.z)
-function payOf(board: string, task: Task) {
-  if (task.is === 'gather') return Math.floor(Math.min(worthOf(task.kind) * GATHER_K, cheapest(task.kind)) * task.n)
-  if (task.is === 'clear') return Math.round(PAY_KILL * task.n * hardAt(spotOf(task.spot)))
-  if (task.is === 'scout') return Math.round((PAY_SCOUT[0] + PAY_SCOUT[1] * farBetween(boardAt(board), spotOf(task.spot))) * hardAt(spotOf(task.spot)))
+function payFor(board: string, task: Task) {
+  if (task.is === 'gather') return Math.floor(Math.min(worthOf(task.kind) * payOf('pay/gather'), cheapest(task.kind)) * task.n)
+  if (task.is === 'clear') return Math.round(payOf('pay/kill') * task.n * hardAt(spotOf(task.spot)))
+  if (task.is === 'scout') return Math.round((payOf('pay/scout') + payOf('pay/scoutMetre') * farBetween(boardAt(board), spotOf(task.spot))) * hardAt(spotOf(task.spot)))
   const [from, to] = [boardAt(board), boardAt(task.to)]
-  return Math.round((PAY_CARRY[0] + PAY_CARRY[1] * farBetween(from, to)) * Math.max(hardAt(from), hardAt(to)))
+  return Math.round((payOf('pay/carry') + payOf('pay/carryMetre') * farBetween(from, to)) * Math.max(hardAt(from), hardAt(to)))
 }
 const seedOf = (text: string) => [...text].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 11)
 
@@ -111,7 +104,7 @@ export function offersOf(board: string, player: string, round: number): Offer[] 
     ...(spot ? [sent(spot, isClear)] : []),
     to.length ? { is: 'carry', to: draw(to, 4), n: 1 } : sent(draw(spots.filter((s) => s !== spot), 4), !isClear),
   ]
-  return tasks.map((task, i) => ({ ...task, id: `${round}/${board}/${i}`, board, pay: payOf(board, task) }))
+  return tasks.map((task, i) => ({ ...task, id: `${round}/${board}/${i}`, board, pay: payFor(board, task) }))
 }
 /** Those a player has taken in the half hour that is now. */
 export const takenNow = (taken: ErrandsTaken | undefined, round: number): ErrandsTaken => (taken?.round === round ? taken : { round, ids: [] })

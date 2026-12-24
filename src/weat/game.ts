@@ -19,7 +19,7 @@ import { carry } from './carry'
 import { Chat } from './chat'
 import { cityOf } from './cities'
 import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
-import { type Economy, setEconomy } from './economy'
+import { type Economy, setEconomy, feeOf } from './economy'
 import { setGunEdits, type GunEdits } from './gunEdits'
 import { ON_PLAYERS, type GunKind } from './guns'
 import { powerBounds } from './affixes'
@@ -40,7 +40,7 @@ import { SEAT } from './carHarm'
 import { burnt, DRIVE_V, FILL_S, FILL_V, isAtPumps } from './driving'
 import { Horde, isZombieKind, type Prey, type Zombie } from './horde'
 import { GUARDS_MOST, Indoors, type InRoom, type KeptIn, type Passing } from './indoors'
-import { SURGERY_COINS, SURGERY_S } from './medical'
+import { SURGERY_S } from './medical'
 import { SITE_ACTS } from './siteActs'
 import { Traffic, type Car } from './traffic'
 import type { Land } from './land'
@@ -1352,8 +1352,9 @@ export class World {
   }
   /** The surgery over: paid for only now, and at once with it. */
   private operate(p: Here) {
-    if (p.gender && p.coins >= SURGERY_COINS) {
-      p.coins -= SURGERY_COINS
+    const fee = feeOf('fee/surgery')
+    if (p.gender && p.coins >= fee) {
+      p.coins -= fee
       this.becomes(p, otherGender(p.gender))
     }
     this.arise(p)
