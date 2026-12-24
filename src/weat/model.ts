@@ -4,7 +4,7 @@
 import * as T from 'three'
 
 import type { Item } from './hotbar'
-import { cellOf, facingOf, growthOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, type Material, type Part } from './kinds'
+import { cellOf, facingOf, growthOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, trunkOf, type Material, type Part } from './kinds'
 import { BODIES } from './cars'
 import { Foliage, rollOf, type Root, type Spray } from './foliage'
 import { GENDERS, type Gender } from './gender'
@@ -451,7 +451,7 @@ const leafy = (b: Builder, kind: Spray, leaves: readonly string[], x: number, y:
 /** A tree `h` high with a crown `r` wide to each side: its trunk, that forks into limbs, and at the end of each a bough of leaves; they stand in tiers, one over another, with air between. */
 const tree = (b: Builder, h: number, r: number, look = 0) => {
   const of = b.pick(SPECIES[look])
-  const thick = Math.min(0.42, 0.07 + h * 0.025)
+  const thick = trunkOf('tree', h)
   const crownH = Math.max(1.3, Math.min(h * 0.74, r * of.high))
   const foot = h - crownH
   const tiers = Math.max(2, Math.min(6, Math.round(crownH / 1.5)))
@@ -486,8 +486,8 @@ const tree = (b: Builder, h: number, r: number, look = 0) => {
 /** A pine: whorls of branches that hang a little, the higher the shorter, with air between. */
 const pine = (b: Builder, h: number, r: number) => {
   const c = b.pick([['#2c5a41', '#356849', '#417652'], ['#33644a', '#3d7355', '#4a8060'], ['#27503d', '#305e47', '#3b6b52']])
-  const thick = 0.08 + h * 0.013
-  b.part('cone', '#54392a', 0, h * 0.48, 0, thick * 1.3, h * 0.96, thick * 1.3)
+  const thick = trunkOf('pine', h)
+  b.part('cone', '#54392a', 0, h * 0.48, 0, thick, h * 0.96, thick)
   const n = Math.round(Math.max(4, Math.min(15, h * 0.95)))
   const size = Math.min(1.15, 0.6 + r * 0.16)
   for (let i = 0; i < n; i++) {
