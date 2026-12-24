@@ -7,6 +7,7 @@ import * as T from 'three'
 import { chunkOf, columnAt, columnOf, type Grid, HEIGHT, isSomewhere } from './grid'
 import type { Crown } from './chunk'
 import { OVER_ROOF_H } from './fine'
+import { type Grain, grained } from './grain'
 import { heightOf, isCar, isGrowth, isPlane, kindOf, toneOf } from './kinds'
 import { CHEST_H, PLAYER_H, PLAYER_R } from './walk'
 
@@ -181,13 +182,14 @@ export class Veil {
   private landAt = 0
 
   /** `toCamera`: the way to the camera, kept up to date by whose it is. */
-  constructor(private toCamera: T.Vector3) {
+  constructor(private toCamera: T.Vector3, grain: Grain = { value: new T.Vector2() }) {
     this.uniforms.veilAt.value.wrapS = this.uniforms.veilAt.value.wrapT = T.RepeatWrapping
     this.uniforms.veilOpen.value.wrapS = this.uniforms.veilOpen.value.wrapT = T.RepeatWrapping
     this.caps = new T.Mesh(capsOf([0, 0, 0], [0, 1, 0], [CAP.all]), new T.MeshLambertMaterial({ color: CAP_COLOR }))
     this.caps.frustumCulled = false
     this.caps.receiveShadow = true
     this.caps.material.onBeforeCompile = (s) => {
+      grained(s, grain)
       Object.assign(s.uniforms, { veilMe: this.uniforms.veilMe, veilWay: { value: toCamera } })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cap; varying float vCap; varying vec3 vPlace, vOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCap = cap; vPlace = transformed; vOut = normal;')
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 veilMe, veilWay; varying float vCap; varying vec3 vPlace, vOut;').replace(

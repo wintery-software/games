@@ -63,7 +63,7 @@ export type InGame = { quit: () => void; away: boolean }
  *
  * In the top bar, the same in every game: the way back (the bar's own with nothing in progress, `inGame`
  * null; else a menu to quit the game, or to step away from it; for a screen with `isBackInMenu`, nav.ts, none: 退出游戏 is in the settings menu); at the end the room's code to share (`room`, while others may still join),
- * then the settings, a menu (or, for a game with many, given as `settings` in place of `menu`, a dialog in two panes): the player's settings every game shares (`music` for a game that has music),
+ * then the settings, a menu (or, for a game with many, given as `settings` in place of `menu`, a dialog in two panes, which a game with a menu of its own opens from there, by `settingsOpen`): the player's settings every game shares (`music` for a game that has music),
  * then the game's own items (`menu`), then 遇到问题, a report of a problem met in the game (ReportProblem.tsx), sent
  * with what the page knows then and what the game adds (`report`), and last the account. `onCover` hears a menu open over the game, and close.
  *
@@ -88,6 +88,7 @@ export default function GameBase({
   menu,
   settings: sections,
   deeds,
+  settingsOpen,
   topLeft,
   top,
   topRight,
@@ -112,6 +113,8 @@ export default function GameBase({
   settings?: SettingsSection[]
   /** Done from that dialog, before 遇到问题. */
   deeds?: SettingsDeed[]
+  /** With `settings`, for a game whose own menu leads to them: whether they are open. The bar has no button for them then. */
+  settingsOpen?: { is: boolean; onChange: (is: boolean) => void }
   footLift?: number
   footAlign?: 'center' | 'end' | 'under'
   /** The foot goes out of sight for a while, a scene being played out over the game; it keeps its place. */
@@ -182,6 +185,7 @@ export default function GameBase({
           music={music}
           sections={sections}
           deeds={deeds}
+          own={settingsOpen}
           isClosed={isFootHidden}
           onCover={onCover}
           onQuit={isBackInMenu ? (inGame?.quit ?? (() => go(parent))) : undefined}
@@ -335,6 +339,7 @@ function SettingsMenu({
   music,
   sections,
   deeds = [],
+  own,
   isClosed,
   onCover,
   onQuit,
@@ -346,6 +351,7 @@ function SettingsMenu({
   music: boolean
   sections?: SettingsSection[]
   deeds?: SettingsDeed[]
+  own?: { is: boolean; onChange: (is: boolean) => void }
   /** A scene is played out over the game: the dialog goes. */
   isClosed: boolean
   onCover?: (open: boolean) => void
@@ -363,9 +369,11 @@ function SettingsMenu({
   const [reporting, setReporting] = useState(false)
   const { ask: onRefresh, dialog: refreshDialog } = useRefreshPage(refresh)
   const sideways = useLandscapePhone()
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpenHere, setIsOpenHere] = useState(false)
+  const isOpen = own ? own.is : isOpenHere
   const cover = (is: boolean) => {
-    setIsOpen(is)
+    if (own) own.onChange(is)
+    else setIsOpenHere(is)
     onCover?.(is)
   }
   useEffect(() => {
@@ -376,9 +384,11 @@ function SettingsMenu({
     <>
       {sections ? (
         <>
-          <GlassButton size="lg" aria-label="设置" className="w-12 !px-0" onClick={() => cover(true)}>
-            <HugeiconsIcon icon={Settings01Icon} />
-          </GlassButton>
+          {!own && (
+            <GlassButton size="lg" aria-label="设置" className="w-12 !px-0" onClick={() => cover(true)}>
+              <HugeiconsIcon icon={Settings01Icon} />
+            </GlassButton>
+          )}
           <SettingsPanel
             open={isOpen}
             onOpenChange={cover}
