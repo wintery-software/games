@@ -14,12 +14,13 @@ import { CAR_HEALTH, spotOf } from './carHarm'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import { drive, DRIVE_ZOOM, powerOf, stickWheel, type Driven, type Wheel } from './driving'
 import type { Gender } from './gender'
-import { LOADED_PACE } from './work'
+import { isIdle, LOADED_PACE, nextOf } from './work'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, News, Own, PlayerInfo, Profile, RestsOn, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
-import { doingsOf, errandDoings, workDoings, type Doing } from './doings'
+import { doingsOf, type Doing } from './doings'
+import { isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
@@ -38,7 +39,7 @@ import { muzzleOf } from './gunModel'
 import { setEconomy } from './economy'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
-import { changeOf, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
+import { changeOf, CLIP_OUT_S, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
@@ -57,7 +58,7 @@ import { ringIn } from './ring'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
 import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
-import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
+import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { raised, readS, type Told } from './rows'
@@ -90,7 +91,7 @@ import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** A room, who in it is the player, and its zombies, for its map. */
-export type RoomNow = { plan: RoomPlan; slot: number; me: { x: number; z: number; facing: number }; zombies: { x: number; z: number }[] }
+export type RoomNow = { plan: RoomPlan; slot: number; /** Of no use to the player now: `Play.isIdle`. */ isIdle: (f: Fixture) => boolean; /** The thing they are led to. */ to: Fixture | null; me: { x: number; z: number; facing: number }; zombies: { x: number; z: number }[] }
 /** What the controls show. */
 export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing they are operated on in, since when (ms). */ surgery: { thing: string; from: number } | null; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
 /** One in the list of who is in the world. */
@@ -301,6 +302,8 @@ const FALLEN_SHARE = 0.34
 const FALLEN_TIMES_MIN = 1.4
 /** The marked place shows where it is within an oval round the middle, clear of all that lies over the world; beyond it, on its rim, the way it lies: how far it reaches each way, of the page's width and height. */
 const WAY_IN = { wide: [0.4, 0.3], upright: [0.4, 0.18], sideways: [0.24, 0.3] }
+/** In a room it is so far within the page's edges, all of it in sight. */
+const WAY_IN_ROOM_PX = { sides: 32, top: 72, foot: 24 }
 /** The picture makes room for the words by such a share of its height, or, on a phone held sideways, of its width. */
 const FALLEN_UP = 0.27
 const FALLEN_LEFT = 0.32
@@ -1545,7 +1548,7 @@ export class Play {
   private pick(x: number, y: number, slackPx = 0): Fixture | null {
     const id = this.stage.thingAt(x, y, slackPx, this.me ?? undefined)
     const thing = id && (this.room ? this.room.plan.fixtures : [...this.doorsNear, ...(this.near ? [this.near] : [])]).find((f) => f.id === id)
-    if (!thing) return null
+    if (!thing || this.isIdle(thing)) return null
     const door = this.doorOf(thing)
     return !door || thing === this.near || door.nx * this.stage.toCamera.x + door.nz * this.stage.toCamera.z > 0 ? thing : null
   }
@@ -1619,9 +1622,7 @@ export class Play {
   /** What there is to do with a thing. */
   doingsWith(thing: Fixture): readonly Doing[] {
     if (this.resting?.thing.id === thing.id) return [GET_UP[this.resting.how]]
-    if (thing.does === 'errand' && this.room) return errandDoings(this.room.place, this.myId, this.own, Date.now() + this.aheadMs)
-    if (thing.does === 'haul' || thing.does === 'stow') return workDoings(thing.does, this.own, Date.now() + this.aheadMs)
-    return doingsOf(thing, this.room?.plan, this.own.pack, this.own.coins)
+    return doingsOf(thing, this.room?.plan, this.own)
   }
   /** The thing at hand put to use: what there is to do with it done, or its menu opened; with its menu open, the first of it. */
   useNear() {
@@ -1629,9 +1630,8 @@ export class Play {
     const thing = this.menu ?? this.resting?.thing ?? this.near
     if (!thing || this.fallen || this.isFloored || this.isAway) return
     const doings = this.doingsWith(thing)
-    // (What is paid for is seen before it is taken; but crate after crate is moved without a menu.)
-    const isSeenFirst = !!(doings[0].coins ?? doings[0].price) && thing.does !== 'haul' && thing.does !== 'stow'
-    if (this.menu || (doings.length === 1 && !doings[0].isOff && !isSeenFirst)) this.do(thing, doings[0])
+    // (What is paid for is seen before it is taken.)
+    if (this.menu || (doings.length === 1 && !doings[0].isOff && !doings[0].price)) this.do(thing, doings[0])
     else this.setMenu(thing)
   }
   /** The menu that is open: of what there is to do, that at its place `i`. Whether there was one open. */
@@ -1655,12 +1655,26 @@ export class Play {
     if (way) this.errand = { thing, doing, way, stuckS: 0 }
   }
   private isAtHand = (thing: Fixture) => this.near?.id === thing.id || (!!this.room && isInReach(this.room.plan, this.room.slot, this.me!, thing))
+  /** Of what the work moves, and not theirs to touch now: it only stands there (work.ts). */
+  private isIdle = (thing: Fixture) => isIdle(thing, this.own, this.room?.place)
+  /** What in this room they are led to: who an errand is handed in to; or, at work, the crates, or where the one in hand is wanted. */
+  private get leadsTo(): Fixture | null {
+    const { room, own } = this
+    if (!room) return null
+    const isHandedIn = !!own.errand && !own.isLoaded && isDue(own.errand, room.place, own.pack, this.earthNow)
+    if (!isHandedIn && own.job !== room.place) return null
+    return room.plan.fixtures.find((f) => (isHandedIn ? f.giver : f.does === nextOf(own))) ?? null
+  }
+  /** Whose room they are in: its place's id. */
+  get place() {
+    return this.room?.place
+  }
   /** Of the things in the room within reach: the one in use, else the one pointed at, else the one they face. */
   private thingAtHand({ plan, slot }: NonNullable<Play['room']>) {
     const { used, pointed } = this
-    if (used && ((pointed && pointed !== used.pointed) || !isInReach(plan, slot, this.me!, used.thing))) this.used = null
+    if (used && (this.isIdle(used.thing) || (pointed && pointed !== used.pointed) || !isInReach(plan, slot, this.me!, used.thing))) this.used = null
     if (this.used) return this.used.thing
-    return pointed && isInReach(plan, slot, this.me!, pointed) ? pointed : fixtureNear(plan, slot, this.me!)
+    return pointed && isInReach(plan, slot, this.me!, pointed) ? pointed : fixtureNear(plan, slot, this.me!, this.isIdle)
   }
   private doNow(thing: Fixture, { ask }: Doing) {
     const me = this.me!
@@ -1670,8 +1684,10 @@ export class Play {
     this.setNear(thing)
     if (thing.does === 'bathe') return this.bathe(thing)
     this.askThing(thing.id, ask)
-    this.opened = this.room ? thing : null
-    this.hears.using(thing)
+    // (Talked to, a person has a window of their own.)
+    const used = thing.giver && ask?.talks ? { ...thing, does: 'talk', name: thing.giver } : thing
+    this.opened = this.room ? used : null
+    this.hears.using(used)
   }
   /** Into the bath: only to be seen (bathing.ts). They stand by it all the while, and are drawn in it. */
   private bathe(thing: Fixture) {
@@ -3039,6 +3055,7 @@ export class Play {
     const out = muzzleOf(n.kind, g.isLong)
     this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
+    if (n.isClipOut) setTimeout(() => this.me && this.sound('clip-ping', p.x, p.y, p.z), CLIP_OUT_S * 1000)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
   }
   /** The guns that are being filled: by whose, which, and what is still to be heard of it, and when (`time`). */
@@ -3670,7 +3687,7 @@ export class Play {
     // (On the way in or out they are not in it, or not any more.)
     if (!room || !me || !isAmongRooms(me.x, me.z) || slotAt(me.x, me.z) !== room.slot) return null
     const zombies = [...this.zombies.values()].filter((z) => isAmongRooms(z.x, z.z) && slotAt(z.x, z.z) === room.slot).map(({ x, z }) => ({ x, z }))
-    return { plan: room.plan, slot: room.slot, me: { x: me.x, z: me.z, facing: me.facing }, zombies }
+    return { plan: room.plan, slot: room.slot, isIdle: this.isIdle, to: this.leadsTo, me: { x: me.x, z: me.z, facing: me.facing }, zombies }
   }
   /** Where the player last fell; null: they have not, or have been back there since. */
   get fellAt() {
@@ -3687,6 +3704,10 @@ export class Play {
   /** The building they have their home in. */
   get flat() {
     return this.own.flat
+  }
+  /** The errand they are on, or their work, given up. */
+  quit(what: 'errand' | 'work') {
+    this.link.send({ t: 'quit', what })
   }
   setMark(at: { x: number; z: number } | null) {
     this.own = { ...this.own, mark: at }
@@ -3721,7 +3742,8 @@ export class Play {
   private tellWay() {
     const { mark } = this
     const me = this.where()
-    if (!mark || !me || this.room) return this.wayHeard?.(null)
+    if (this.room) return this.wayHeard?.(this.wayInRoom())
+    if (!mark || !me) return this.wayHeard?.(null)
     const { clientWidth: w, clientHeight: h } = this.words
     const p = this.stage.toPage(mark.x, this.seen.y, mark.z)
     const [x, y] = [p.x - w / 2, p.y - h / 2]
@@ -3730,6 +3752,16 @@ export class Play {
     // (Led along the streets, only the place itself, once it is seen: not towards it over the houses.)
     if (over > 1 && this.navigation.isOnTheWay) return this.wayHeard?.(null)
     this.wayHeard?.({ x: w / 2 + x / over, y: h / 2 + y / over, far: Math.hypot(mark.x - me.x, mark.z - me.z) })
+  }
+  /** The same of what they are led to in a room: over the thing itself wherever it is seen, else at the page's edge. */
+  private wayInRoom() {
+    const { leadsTo, room, me } = this
+    const at = leadsTo && this.stage.thingOnPage(leadsTo.id)
+    // (Lit, it has its name there.)
+    if (!at || this.lit?.id === leadsTo.id) return null
+    const { clientWidth: w, clientHeight: h } = this.words
+    const { sides, top, foot } = WAY_IN_ROOM_PX
+    return { x: Math.max(sides, Math.min(w - sides, at.x)), y: Math.max(top, Math.min(h - foot, at.top)), far: farFromThing(leadsTo, room!.slot, me!) }
   }
   /** Where the zombies near the player are. */
   zombiesNear(r: number) {
@@ -3934,7 +3966,7 @@ export class Play {
   }
 
   /** The time on the earth, as the server has it (ms). */
-  private get earthNow() {
+  get earthNow() {
     return Date.now() + this.aheadMs
   }
   /** The time day and night go by (ms). */
@@ -4006,7 +4038,7 @@ const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears), (url) => fetch(url))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
 /** What someone is seen to strike with. */
 const strikesWith = ({ userData: { held } }: PersonModel): GearKind | null => (held === 'crate' ? null : held)
-export const NOTHING: Own = { gender: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, isLoaded: false, flat: null, xp: 0, points: {} }
+export const NOTHING: Own = { gender: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, job: null, isLoaded: false, flat: null, xp: 0, points: {} }
 
 /** What `id` fell to, by its name alone; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {

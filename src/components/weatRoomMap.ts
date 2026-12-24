@@ -18,7 +18,7 @@ const EXIT_R_PX = 11
 type Box = { x: number; z: number; w: number; d: number }
 
 /** What of a room is drawn, each over the ones before it, within the room (m). `thin`: the least anything is across. */
-function boxesOf(plan: RoomNow['plan'], thin: number): (Box & { color: string })[] {
+function boxesOf({ plan, isIdle }: RoomNow, thin: number): (Box & { color: string })[] {
   const thick = ({ x, z, w, d }: Box): Box => {
     const [wide, deep] = [Math.max(w, thin), Math.max(d, thin)]
     return { x: x + (w - wide) / 2, z: z + (d - deep) / 2, w: wide, d: deep }
@@ -29,7 +29,7 @@ function boxesOf(plan: RoomNow['plan'], thin: number): (Box & { color: string })
     { x: -WALL_T, z: -WALL_T, w: plan.w + 2 * WALL_T, d: plan.d + 2 * WALL_T, color: wall },
     { x: 0, z: 0, w: plan.w, d: plan.d, color: floor },
     { ...pick(exitOf(plan)), color: floor },
-    ...plan.fixtures.filter((f) => !f.isFlat && f.kind !== 'exit').flatMap((f) => partsOf(f).map((part) => ({ ...pick(part), color: f.does ? used : thing }))),
+    ...plan.fixtures.filter((f) => !f.isFlat && f.kind !== 'exit').flatMap((f) => partsOf(f).map((part) => ({ ...pick(part), color: f.does && !isIdle(f) ? used : thing }))),
     ...plan.walls.map((w) => ({ ...pick(w), color: wall })),
     ...(plan.thinWalls ?? []).map((w) => ({ ...thick(pick(w)), color: wall })),
   ]
@@ -37,14 +37,15 @@ function boxesOf(plan: RoomNow['plan'], thin: number): (Box & { color: string })
 const pick = ({ x, z, w, d }: Box): Box => ({ x, z, w, d })
 
 /** On a round map of `size` px across, turned so: each square the colour of what is at its middle, none between two. */
-export function drawRoom(g: CanvasRenderingContext2D, { plan, slot, me, zombies }: RoomNow, turn: number, size: number) {
+export function drawRoom(g: CanvasRenderingContext2D, room: RoomNow, turn: number, size: number) {
+  const { plan, slot, me, zombies, to } = room
   const view = viewOfRoom(plan, slot, me, size / 2 - RIM_T * SQUARE_PX)
   const o = originOf(slot)
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, turn)
   const map = new SmallMap(g, size)
   map.begin()
   const outside = colourOf('popover')
-  const boxes = boxesOf(plan, THIN_PX / view.scale).reverse()
+  const boxes = boxesOf(room, THIN_PX / view.scale).reverse()
   map.fill((right, down) => {
     const [x, z] = fromMap(right / view.scale, down / view.scale, turn)
     const [px, pz] = [x + view.x - o.x, z + view.z - o.z]
@@ -55,5 +56,6 @@ export function drawRoom(g: CanvasRenderingContext2D, { plan, slot, me, zombies 
   const exit = exitOn(plan, slot)
   map.sign('exit', map.inSight(at(exit.x, exit.z), EXIT_R_PX))
   map.zombies(zombies.map((z) => at(z.x, z.z)))
+  if (to) map.pin(at(o.x + to.x + to.w / 2, o.z + to.z + to.d / 2))
   map.end(at(me.x, me.z), headingOnMap(me.facing, turn))
 }

@@ -9,7 +9,7 @@
 //
 // Asked for by a player signed in, or by a script that acts as `system` (system.ts).
 
-import { ECONOMY_PLACES, economyTextOf, fieldOf, isEconomyValue } from '../src/weat/economyFields'
+import { ECONOMY_PLACES, economyTextOf, fieldOf, isEconomyValue, soldIn } from '../src/weat/economyFields'
 import { type Economy, type EconomyChange, economyFrom, type EconomyItem, type EconomyKept, type EconomyRow, EVERYWHERE } from '../src/weat/economy'
 import type { GearKind } from '../src/weat/gear'
 import { FIRST_AREA } from '../src/weat/grid'
@@ -24,12 +24,17 @@ export async function economyKept(db: D1Database): Promise<Economy> {
   return economyFrom((await db.prepare('SELECT place, item, value FROM weat_economy').all<EconomyRow>()).results)
 }
 
-const nameOf = (item: EconomyItem) => fieldOf(item).name ?? gearTold(item as GearKind)
 const valueTold = (item: EconomyItem, v: number | null) => (v === null ? '未设定' : economyTextOf(item, v) + (fieldOf(item).isShare ? '%' : ''))
+const changeTold = ({ item, value, was }: { item: EconomyItem } & EconomyChange) => {
+  const sold = soldIn(item)
+  if (sold) return `${gearTold(sold)} ${value ? '上架' : '下架'}`
+  const { name = gearTold(item as GearKind), isSwitch } = fieldOf(item)
+  return isSwitch ? `${name} ${value ? '开启' : '关闭'}` : `${name} ${valueTold(item, was)} → ${valueTold(item, value)}`
+}
 /** What was changed, in words, by where it holds. */
 const told = (changes: readonly EconomyChange[]) =>
   ECONOMY_PLACES.map((place) => {
-    const here = changes.filter((c) => c.place === place).map((c) => `${nameOf(c.item as EconomyItem)} ${valueTold(c.item as EconomyItem, c.was)} → ${valueTold(c.item as EconomyItem, c.value)}`)
+    const here = changes.filter((c) => c.place === place).map((c) => changeTold({ ...c, item: c.item as EconomyItem }))
     return here.length ? `${place === EVERYWHERE ? '' : `${placeTold(place)}：`}${here.join('、')}` : ''
   })
     .filter(Boolean)

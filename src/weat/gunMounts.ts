@@ -24,11 +24,17 @@ export const GUN_MOUNTS: Record<GunKind, Partial<Record<Mount, At>> & { sight: A
   svd: { sight: [0, 0.09, -0.047], muzzle: [0, 0.846, -0.0155], magazine: [0, 0.152, 0.008] },
   axmc: { sight: [0, 0.08, -0.059], muzzle: [0, 0.882, -0.018], foregrip: [0, 0.36, 0.0145], laser: [0.0325, 0.615, -0.018], magazine: [0, 0.125, 0.055], stock: [0, -0.112, -0.004] },
   m82: { sight: [0, 0.08, -0.062], muzzle: [0, 0.918, -0.013], laser: [0.0265, 0.541, -0.02], magazine: [0, 0.125, 0.06] },
+  // (On what a clip is pushed in through, before it, or over the bolt.)
+  garand: { sight: [0, 0.198, -0.0285], muzzle: [0, 0.84, -0.0145] },
+  mosin: { sight: [0, 0.18, -0.0255], muzzle: [0, 0.935, -0.016] },
+  kar98k: { sight: [0, 0.21, -0.0245], muzzle: [0, 0.84, -0.0155] },
+  sks: { sight: [0, 0.02, -0.031], muzzle: [0, 0.775, -0.0135] },
   // (A dot stands on the slide before the rear sight.)
   pistol: { sight: [0, -0.012, -0.0335], muzzle: [0, 0.21, -0.0165], laser: [0, 0.172, 0.0225], magazine: [0, -0.03, 0.146] },
   glock18: { sight: [0, -0.01, -0.0325], muzzle: [0, 0.227, -0.0165], laser: [0, 0.18, 0.0225], magazine: [0, -0.03, 0.146] },
   p320: { sight: [0, -0.012, -0.04], muzzle: [0, 0.227, -0.0195], laser: [0, 0.18, 0.024], magazine: [0, -0.03, 0.157] },
   pdp: { sight: [0, -0.012, -0.0364], muzzle: [0, 0.21, -0.0175], laser: [0, 0.17, 0.026], magazine: [0, -0.03, 0.167] },
   staccato: { sight: [0, -0.01, -0.035], muzzle: [0, 0.227, -0.0175], laser: [0, 0.165, 0.0225], magazine: [0, -0.03, 0.165] },
+  m1911: { sight: [0, -0.01, -0.031], muzzle: [0, 0.228, -0.0125], magazine: [0, -0.06, 0.165] },
   revolver: { sight: [0, 0.06, -0.044], muzzle: [0, 0.2935, -0.021], laser: [0.0145, 0.25, 0.006] },
 }

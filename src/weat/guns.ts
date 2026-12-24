@@ -1,7 +1,7 @@
 // The guns a survivor may buy, and what is loaded in them: each holds what the real one leaves its maker with (no law
 // of California's on how many is kept any more). The page and the server go by the same; how a shot goes is horde.ts's (`shoot`).
-// Each is made after a real one that sells well, neither the cheapest of its sort nor the dearest: its number is the real
-// one's, the maker's name before it is not (brands.ts).
+// Each is made after a real one that sells well, neither the cheapest of its sort nor the dearest: its number and
+// the maker's name before it are the real ones only where neither is a trade mark (brands.ts; i18n's names.ts).
 
 /**
  * `kg`: with its magazine in it, empty, as its maker weighs it: the rounds in it weigh besides (`kgOf`, gear.ts).
@@ -10,10 +10,11 @@
  * to half. No shot goes farther than RANGE_CAP, whatever the real one's does. `spreadDeg`: how far a shot may stray,
  * standing still: at the farthest about half of them strike whoever stands there. `through`: how many one shot goes through. `holds`: rounds, and `reloadS` to fill it.
  * `hits`: how many shots it lasts. `heard`: how far off a shot is (m).
- * `feed`: how it is filled: by magazines that come off it, unless told. `isManual`: worked by hand for each round.
+ * `feed`: how it is filled: by magazines that come off it, unless told; a clip goes in whole, and flies out with the last round. `isManual`: worked by hand for each round.
+ * `isOld`: from a war long over: where one is found, it is well worn (loot.ts).
  * `critical`, `rending` and `moreXp`: as a weapon's (gear.ts).
  */
-export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal'; isManual?: boolean; critical?: number; rending?: number; moreXp?: number }
+export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
 export type Ammo = { is: 'ammo'; kg: number; stack: number }
 
 const ammo = (kg: number, stack: number): Ammo => ({ is: 'ammo', kg, stack })
@@ -28,6 +29,8 @@ export const AMMO = {
   blackoutRounds: ammo(0.017, 90),
   heavyPistolRounds: ammo(0.021, 100),
   longRifleRounds: ammo(0.023, 40),
+  springfieldRounds: ammo(0.027, 40),
+  mauserRounds: ammo(0.0265, 40),
   sniperRounds: ammo(0.045, 30),
   heavyRounds: ammo(0.115, 20),
 } satisfies Record<string, Ammo>
@@ -65,6 +68,12 @@ export const GUNS = {
   // (A sniper's. The one is all but never wide, its bolt worked by hand; the other goes through nearly anything, as heavy as it is loud.)
   axmc: gun('sniperRounds', { kg: 7.4, damage: 520, range: 500, rangeMost: 1500, spreadDeg: 0.07, everyS: 1.2, holds: 10, reloadS: 2.6, through: 5, push: 2, hits: 900, heard: 60, isManual: true }),
   m82: gun('heavyRounds', { kg: 14.8, damage: 850, range: 500, rangeMost: 1800, spreadDeg: 0.11, everyS: 0.9, holds: 10, reloadS: 3.4, through: 8, push: 3, hits: 800, heard: 80 }),
+  // (The old soldiers': plain, heavy and sound; each holds little, and is filled from clips.)
+  garand: gun('springfieldRounds', { kg: 4.31, damage: 240, range: 400, rangeMost: 600, spreadDeg: 0.17, everyS: 0.36, holds: 8, reloadS: 1.9, through: 2, push: 1.2, hits: 1200, heard: 52, feed: 'clip', isOld: true }),
+  mosin: gun('longRifleRounds', { kg: 4, damage: 300, range: 500, rangeMost: 850, spreadDeg: 0.15, everyS: 1.5, holds: 5, reloadS: 3, through: 3, push: 1.3, hits: 1500, heard: 54, feed: 'internal', isManual: true, isOld: true }),
+  kar98k: gun('mauserRounds', { kg: 3.9, damage: 290, range: 500, rangeMost: 1000, spreadDeg: 0.11, everyS: 1.3, holds: 5, reloadS: 2.2, through: 3, push: 1.2, hits: 1200, heard: 52, feed: 'internal', isManual: true, isOld: true }),
+  sks: gun('shortRifleRounds', { kg: 3.85, damage: 165, range: 400, rangeMost: 400, spreadDeg: 0.26, everyS: 0.34, holds: 10, reloadS: 2.6, through: 2, push: 0.9, hits: 1200, heard: 46, feed: 'internal', isOld: true }),
+  m1911: gun('heavyPistolRounds', { kg: 1.11, damage: 105, range: 50, rangeMost: 50, spreadDeg: 1.5, everyS: 0.3, holds: 7, reloadS: 1.7, push: 0.6, hits: 900, heard: 32, isLong: false, isOld: true }),
 } satisfies Record<string, Gun>
 export type GunKind = keyof typeof GUNS
 

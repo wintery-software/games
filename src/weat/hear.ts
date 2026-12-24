@@ -16,7 +16,7 @@ export type Ground = Stuff | 'dry' | 'gravel' | 'asphalt' | 'wet' | 'snow' | 'wa
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | `reload-pistol${'' | '-drop'}` | `reload-${'rifle' | 'bolt' | 'marksman' | 'heavy' | 'cylinder'}${'' | '-out'}` | `reload-${'cylinder' | 'shell' | 'round'}-${1 | 2 | 3}` | 'reload-shell' | 'reload-round' | `horn-${Make}` | `horn-${Make}-long` | 'ram' | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | 'engine-start' | 'engine-stop' | 'tyre-burst' | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
+export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | `reload-pistol${'' | '-drop'}` | `reload-${'rifle' | 'bolt' | 'marksman' | 'heavy' | 'cylinder'}${'' | '-out'}` | `reload-${'cylinder' | 'shell' | 'round'}-${1 | 2 | 3}` | 'reload-shell' | 'reload-round' | `reload-${'garand' | 'mosin' | 'kar98k' | 'sks' | 'm1911'}${'' | '-out'}` | `reload-${'mosin' | 'kar98k' | 'sks'}-clip` | 'clip-ping' | `horn-${Make}` | `horn-${Make}-long` | 'ram' | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | 'engine-start' | 'engine-stop' | 'tyre-burst' | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
 /** What goes on all the time, each from 0 (not heard) to 1. */
 export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number; /** The lift one rides. */ lift: number }
 export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0, shower: 0, lift: 0 }
@@ -58,7 +58,15 @@ export const CHANGES: Record<GunKind, Change> = {
   shotgun: { each: each('shell', [1, 2, 3, 1, 2], 0, 0.26), in: 'reload-shell', inS: 0.68 },
   // (Its bolt opened, its rounds pressed in from above, and its bolt shut.)
   huntingRifle: { out: 'reload-bolt-out', each: each('round', [1, 2, 3, 2, 1], 0.75, 0.22), in: 'reload-round', inS: 0.57 },
+  // (The old soldiers': each by itself. What is left in it out, or its bolt opened; all its rounds pressed in at once from a clip; and its bolt shut.)
+  garand: { out: 'reload-garand-out', in: 'reload-garand', inS: 0.65 },
+  mosin: { out: 'reload-mosin-out', each: { of: ['reload-mosin-clip'], from: 0.95, s: 0.29 }, in: 'reload-mosin', inS: 0.42 },
+  kar98k: { out: 'reload-kar98k-out', each: { of: ['reload-kar98k-clip'], from: 0.7, s: 0.22 }, in: 'reload-kar98k', inS: 0.48 },
+  sks: { out: 'reload-sks-out', each: { of: ['reload-sks-clip'], from: 0.75, s: 0.25 }, in: 'reload-sks', inS: 0.3 },
+  m1911: { out: 'reload-m1911-out', in: 'reload-m1911', inS: 0.52 },
 }
+/** How long after a gun's last shot its empty clip is heard to fly out (s). */
+export const CLIP_OUT_S = 0.13
 export const changeOf = (kind: string | null | undefined): Change | undefined => (CHANGES as Record<string, Change>)[kind ?? '']
 /** How soon after it is racked it can be fired (s). */
 const SLIDE_REST_S = 0.1

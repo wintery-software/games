@@ -181,7 +181,7 @@ describe('the affixes of before', () => {
     const kept = { pack, store: { box: [old('bat', 0, { silent: 0.3 }), newStack('burger', NOW, 1, 0, [{ id: 'strong', by: 0.2 }])] }, chunk: new Uint8Array(9) }
     renewAffixes(kept)
     const names = (s: Stack | null) => s!.affixes!.map((a) => affixName(a.id))
-    expect(names(pack[0])).toEqual(['精磨刃口', '平衡配重', '血槽刃身', '特氟龙涂层', '加长握柄'])
+    expect(names(pack[0])).toEqual(['精磨刃口', '平衡配重', '血槽刃身', '低摩擦涂层', '加长握柄'])
     expect(names(pack[2])).toEqual(['高压弹', '扩容弹匣', '防滑握把', '激光指示器'])
     expect(names(pack[3])).toEqual(['防锈涂层', '带刺护手'])
     for (const s of pack) for (const a of s?.affixes ?? []) expect(affixQuality(a), a.id).toBe(4)

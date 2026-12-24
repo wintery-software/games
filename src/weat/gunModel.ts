@@ -1,4 +1,4 @@
-// The guns' models (rifleModel.ts, huntingGunModel.ts, pistolModel.ts) and their rounds', of their real sizes (m), the small
+// The guns' models (rifleModel.ts, huntingGunModel.ts, oldGunModel.ts, pistolModel.ts) and their rounds', of their real sizes (m), the small
 // ones a little larger. A gun is held as a weapon is (gearModel.ts): its barrel up from the hand, its sights to the back
 // (−z), its butt and trigger below.
 
@@ -7,11 +7,12 @@ import { BRASS } from './gunParts'
 import { GunMaker } from './gunShapes'
 import { axmc, huntingRifle, m14, m82, rimfireRifle, shotgun, svd, t3x } from './huntingGunModel'
 import type { Builder } from './model'
-import { glock18, p320, pdp, pistol, revolver, staccato } from './pistolModel'
+import { garand, kar98k, mosin, sks } from './oldGunModel'
+import { glock18, m1911, p320, pdp, pistol, revolver, staccato } from './pistolModel'
 import { ak47, ar15, ddm4, mcx, mp5, sr25, vector } from './rifleModel'
 import { MUZZLE_OUT } from './shot'
 
-const GUNS_MADE: Record<GunKind, (m: GunMaker) => void> = { rimfireRifle, huntingRifle, shotgun, ar15, ak47, mcx, ddm4, t3x, mp5, p320, pdp, glock18, staccato, vector, sr25, m14, svd, axmc, m82, pistol, revolver }
+const GUNS_MADE: Record<GunKind, (m: GunMaker) => void> = { rimfireRifle, huntingRifle, shotgun, ar15, ak47, mcx, ddm4, t3x, mp5, p320, pdp, glock18, staccato, vector, sr25, m14, svd, axmc, m82, pistol, revolver, garand, mosin, kar98k, sks, m1911 }
 const all = (isFull: boolean) => Object.fromEntries(Object.entries(GUNS_MADE).map(([kind, make]) => [kind, (b: Builder) => make(new GunMaker(b, isFull))])) as Record<GunKind, (b: Builder) => void>
 /** In full: for the hands of a player, and to be looked at by itself. */
 export const GUN_MODELS = all(true)
@@ -28,7 +29,7 @@ const rounds = (b: Builder, c: string, w: number, r: number, h: number, tip: str
   }
 }
 /** How far before whoever holds it a gun's muzzle is (m): any pistol's, any long one's, and those longer or shorter. */
-const MUZZLES: Partial<Record<GunKind, number>> = { vector: 1, mcx: 1, mp5: 1, m14: 1.35, sr25: 1.35, svd: 1.42, axmc: 1.45, m82: 1.45 }
+const MUZZLES: Partial<Record<GunKind, number>> = { vector: 1, mcx: 1, mp5: 1, m14: 1.35, sr25: 1.35, svd: 1.42, axmc: 1.45, m82: 1.45, garand: 1.35, mosin: 1.42, kar98k: 1.33 }
 export const muzzleOf = (kind: GunKind, isLong: boolean) => MUZZLES[kind] ?? MUZZLE_OUT[isLong ? 'long' : 'short']
 export const AMMO_MODELS: Record<AmmoKind, (b: Builder) => void> = {
   rimfireRounds: (b) => rounds(b, '#3b7a57', 0.2, 0.017, 0.11, '#8d9399'),
@@ -44,6 +45,9 @@ export const AMMO_MODELS: Record<AmmoKind, (b: Builder) => void> = {
   blackoutRounds: (b) => rounds(b, '#3d4348', 0.24, 0.022, 0.17, '#2b2f33'),
   heavyPistolRounds: (b) => rounds(b, '#b8892b', 0.26, 0.032, 0.13, '#b8733f'),
   longRifleRounds: (b) => rounds(b, '#7a4a2f', 0.26, 0.025, 0.25, '#b8733f', '#8d8a62'),
+  // (A clip of eight's box; a dull one, from long ago.)
+  springfieldRounds: (b) => rounds(b, '#5d6b45', 0.26, 0.025, 0.26, '#b8733f'),
+  mauserRounds: (b) => rounds(b, '#b9a27a', 0.26, 0.025, 0.24, '#8d9399'),
   sniperRounds: (b) => rounds(b, '#4b5a3a', 0.28, 0.03, 0.32, '#8d9399'),
   heavyRounds: (b) => rounds(b, '#5b6470', 0.32, 0.038, 0.4, '#3a6a9a'),
 }

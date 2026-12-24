@@ -2,6 +2,7 @@
 // and how long it takes. A box is the same for everyone: emptied by one, it is empty for all until it fills again.
 
 import { gearOf, newStack, type GearKind, type Stack } from './gear'
+import type { Gun } from './guns'
 import { rollQuality } from './quality'
 import { pick } from './zombies'
 
@@ -17,13 +18,13 @@ export const BOXES = {
   tools: { s: 5, finds: [1, 2], shares: { wrench: 10, crowbar: 7, sledgehammer: 2.5, shovel: 3, machete: 1.5, fireAxe: 1, workPants: 2.5, workBoots: 2.5, motorHelmet: 1 } },
   desk: { s: 3, finds: [0, 1], shares: { energyBar: 6, painkiller: 5, chips: 4, chocolate: 4, coldBrew: 4, golfClub: 1.5, daypack: 1 } },
   medicine: { s: 5, finds: [1, 3], shares: { bandage: 12, painkiller: 9, splint: 5, antibiotics: 5, firstAidKit: 3 } },
-  locker: { s: 4, finds: [0, 2], shares: { baton: 5, bandage: 6, water: 5, energyBar: 6, bat: 3, sportsDrink: 3, painkiller: 3, pistolRounds: 3, hoodie: 3, jeans: 2, sneakers: 2, daypack: 2, leatherJacket: 1 } },
-  evidence: { luck: 1.6, s: 7, finds: [1, 2], shares: { machete: 6, katana: 2.5, bat: 6, crowbar: 5, kitchenKnife: 5, sledgehammer: 2, painkiller: 4, revolver: 2, magnumRounds: 3, ak47: 0.7, shortRifleRounds: 1.5, staccato: 0.3, glock18: 0.08, vector: 0.35, svd: 0.15, heavyPistolRounds: 1, longRifleRounds: 0.8 } },
+  locker: { s: 4, finds: [0, 2], shares: { baton: 5, bandage: 6, water: 5, energyBar: 6, bat: 3, sportsDrink: 3, painkiller: 3, pistolRounds: 3, hoodie: 3, jeans: 2, sneakers: 2, daypack: 2, leatherJacket: 1, m1911: 0.2 } },
+  evidence: { luck: 1.6, s: 7, finds: [1, 2], shares: { machete: 6, katana: 2.5, bat: 6, crowbar: 5, kitchenKnife: 5, sledgehammer: 2, painkiller: 4, revolver: 2, magnumRounds: 3, ak47: 0.7, shortRifleRounds: 1.5, staccato: 0.3, glock18: 0.08, vector: 0.35, svd: 0.15, heavyPistolRounds: 1, longRifleRounds: 0.8, m1911: 0.7, sks: 0.5, mosin: 0.5, garand: 0.3, kar98k: 0.25, springfieldRounds: 0.6, mauserRounds: 0.5 } },
   equipment: { luck: 1.9, s: 9, finds: [2, 3], shares: { baton: 10, stunBaton: 7, ram: 2.5, firstAidKit: 7, stabVest: 7, bandage: 5, fireAxe: 2, splint: 3, pistol: 3, shotgun: 1.5, ar15: 0.8, mp5: 0.6, p320: 1.5, pdp: 0.7, glock18: 0.05, m14: 0.4, sr25: 0.2, axmc: 0.08, m82: 0.06, pistolRounds: 8, shells: 5, carbineRounds: 3, rifleRounds: 1.5, sniperRounds: 0.3, heavyRounds: 0.3 } },
-  // (A car's, by the way: gone through by others before, more often than not.)
-  trunk: { s: 3, finds: [0, 1], shares: { water: 8, soda: 4, chips: 4, energyBar: 4, cannedBeans: 3, bandage: 5, painkiller: 2, firstAidKit: 0.6, wrench: 5, crowbar: 3, bat: 2, golfClub: 1.5, shovel: 1.5, sneakers: 1.5, hoodie: 2, daypack: 1.5, hikingPack: 0.4, pistolRounds: 1 } },
+  // (A car's, by the way: gone through by others before, more often than not. In a few there is an old gun, off the wall or out of the closet of a home.)
+  trunk: { s: 3, finds: [0, 1], shares: { water: 8, soda: 4, chips: 4, energyBar: 4, cannedBeans: 3, bandage: 5, painkiller: 2, firstAidKit: 0.6, wrench: 5, crowbar: 3, bat: 2, golfClub: 1.5, shovel: 1.5, sneakers: 1.5, hoodie: 2, daypack: 1.5, hikingPack: 0.4, pistolRounds: 1, m1911: 0.12, mosin: 0.1, sks: 0.1, garand: 0.05, kar98k: 0.03, heavyPistolRounds: 0.3, longRifleRounds: 0.2, shortRifleRounds: 0.2 } },
   // (That of one still driven until just now: packed to flee.)
-  carTrunk: { s: 4, finds: [1, 3], shares: { water: 9, cannedBeans: 6, jerky: 5, energyBar: 5, soupCan: 4, bandage: 4, painkiller: 3, wrench: 5, crowbar: 4, bat: 3, hoodie: 3, jeans: 2, sneakers: 2, daypack: 2.5, hikingPack: 0.8, firstAidKit: 1.5 } },
+  carTrunk: { s: 4, finds: [1, 3], shares: { water: 9, cannedBeans: 6, jerky: 5, energyBar: 5, soupCan: 4, bandage: 4, painkiller: 3, wrench: 5, crowbar: 4, bat: 3, hoodie: 3, jeans: 2, sneakers: 2, daypack: 2.5, hikingPack: 0.8, firstAidKit: 1.5, m1911: 0.35, mosin: 0.3, sks: 0.3, garand: 0.15, kar98k: 0.1, heavyPistolRounds: 0.6, longRifleRounds: 0.4, shortRifleRounds: 0.4, springfieldRounds: 0.3, mauserRounds: 0.25 } },
 } satisfies Record<string, Box>
 export type BoxKind = keyof typeof BOXES
 export const boxOf = (kind: BoxKind): Box => BOXES[kind]
@@ -32,6 +33,8 @@ export const boxOf = (kind: BoxKind): Box => BOXES[kind]
 export const REFILL_MS = [25 * 60_000, 45 * 60_000] as const
 /** A weapon left behind has been used, food has lain there for a while: so much of what it lasts is left, from and to. */
 const LEFT = [0.45, 1] as const
+/** An old gun has been through a war, and many hands since: so much of it is left. */
+const OLD_LEFT = [0.2, 0.65] as const
 /** Of what is found by the piece, up to so many at once. */
 const MANY_MAX = 3
 const MANY: ReadonlySet<GearKind> = new Set<GearKind>(['bandage', 'painkiller', 'energyBar', 'jerky', 'water', 'soda'])
@@ -47,8 +50,11 @@ export function lootOf(kind: BoxKind, now: number, rnd: () => number): Stack[] {
   for (let n = between(finds, rnd); n > 0; n--) {
     const what = pick(shares, rnd)
     const stack = newStack(what, now, gearOf(what).is === 'ammo' ? between(ROUNDS, rnd) : MANY.has(what) ? between([1, MANY_MAX], rnd) : 1, rollQuality(luck, rnd))
-    const left = LEFT[0] + rnd() * (LEFT[1] - LEFT[0])
-    if (gearOf(what).is === 'weapon' && stack.left) stack.left = Math.ceil(stack.left * left)
+    const gear = gearOf(what)
+    const isOldGun = gear.is === 'gun' && !!(gear as Gun).isOld
+    const [least, most] = isOldGun ? OLD_LEFT : LEFT
+    const left = least + rnd() * (most - least)
+    if ((gear.is === 'weapon' || isOldGun) && stack.left) stack.left = Math.ceil(stack.left * left)
     else if (stack.until !== undefined) stack.until = Math.round(now + (stack.until - now) * left)
     stacks.push(stack)
   }

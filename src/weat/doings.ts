@@ -4,15 +4,14 @@
 
 import type { Key, Said } from '../i18n/keys'
 import { type Fee, feeOf } from './economy'
-import { doneOf, errandSaid, type Errand, type ErrandsTaken, isDue, nextRoundAt, type Offer, openOffers, roundOf } from './errands'
 import type { Pack } from './gear'
 import { isKeptIn, type StoreKind } from './home'
 import { FARS_M } from './range'
 import type { Fixture, RoomPlan } from './rooms'
-import { cratePay, CRATES_MOST, isWorkLeft, movedNow, type Work } from './work'
+import type { Working } from './work'
 
-/** `name`, `values`: what it is called. `ask`: what is asked of the thing's act; nothing: what it does by itself. `isOff`: there is nothing to do it with now. `coins`: what it brings in. `price`: what it costs. */
-export type Doing = { name: Key; values?: Said[1]; ask?: Record<string, unknown>; isOff?: boolean; coins?: number; price?: number }
+/** `name`, `values`: what it is called. `ask`: what is asked of the thing's act; nothing: what it does by itself. `isOff`: there is nothing to do it with now. `price`: what it costs. */
+export type Doing = { name: Key; values?: Said[1]; ask?: Record<string, unknown>; isOff?: boolean; price?: number }
 type Listed = Omit<Doing, 'price'> & { price?: Fee }
 
 /** By a fixture's `does`, the first what it is there for. */
@@ -29,9 +28,6 @@ const DOINGS: Record<string, readonly Listed[]> = {
   // (Only to be seen: the page does it by itself, bathing.ts.)
   bathe: [{ name: 'weat.do.bathe' }],
   shop: [{ name: 'weat.do.shop' }],
-  // (What there is on it is each player's own: `errandDoings`.)
-  errand: [{ name: 'weat.do.view' }],
-  // (And these are as much of it as they have done: `workDoings`.)
   haul: [{ name: 'weat.do.haul' }],
   stow: [{ name: 'weat.do.stow' }],
   search: [{ name: 'weat.do.search' }],
@@ -40,39 +36,20 @@ const DOINGS: Record<string, readonly Listed[]> = {
   drive: [{ name: 'weat.do.drive' }],
   lane: [{ name: 'weat.do.newPaper' }, ...FARS_M.map((far) => ({ name: 'weat.unit.metres' as const, values: { n: far }, ask: { far } }))],
 }
+/** Where someone gives out errands and work, after what else there is to do: their panel (components/WeatTasks.tsx). */
+const TALK: Doing = { name: 'weat.do.talk', ask: { talks: true } }
+const PUT_BACK: readonly Doing[] = [{ name: 'weat.do.putBack' }]
 /** (A shop's changing room keeps nothing.) */
 const CHANGE: readonly Doing[] = [{ name: 'weat.do.change' }]
 
-/** `plan`: the room the thing is in; none: out on the land, where the doors are. `pack` and `coins`: what the player has with them. */
-export function doingsOf({ does }: Fixture, plan?: RoomPlan, pack?: Pack, coins = Infinity): readonly Doing[] {
+/** What of what a player has tells what they may do. */
+type Has = { pack: Pack; coins: number } & Pick<Working, 'isLoaded'>
+/** `plan`: the room the thing is in; none: out on the land, where the doors are. `own`: what the player has with them. */
+export function doingsOf({ does, giver }: Fixture, plan?: RoomPlan, own?: Has): readonly Doing[] {
   if (does === 'dress' && !plan?.isPrivate) return CHANGE
-  const doings = ((does && DOINGS[does]) || []).map(({ price, ...doing }): Doing => (price ? { ...doing, price: feeOf(price) } : doing))
-  if (!pack) return doings
+  if (does === 'haul' && own?.isLoaded) return PUT_BACK
+  const doings = [...((does && DOINGS[does]) || []).map(({ price, ...doing }): Doing => (price ? { ...doing, price: feeOf(price) } : doing)), ...(giver ? [TALK] : [])]
+  if (!own) return doings
+  const { pack, coins } = own
   return doings.map((doing) => (coins < (doing.price ?? 0) || (doing.ask?.putAll && !pack.some((s) => s && isKeptIn(does as StoreKind, s.kind))) ? { ...doing, isOff: true } : doing))
-}
-
-const MINUTE_MS = 60_000
-const named = (offer: Offer) => {
-  const [name, values] = errandSaid(offer)
-  return { name, values }
-}
-const renewed = (now: number): Doing => ({ name: 'weat.errand.renewed', values: { n: Math.ceil((nextRoundAt(now) - now) / MINUTE_MS) }, isOff: true })
-/** At a board of errands (errands.ts), by its place's id: those to be taken, or what may be done about the one `player` is on. */
-export function errandDoings(board: string, player: string, { errand, errandsTaken, pack }: { errand: Errand | null; errandsTaken?: ErrandsTaken; pack: Pack }, now: number): readonly Doing[] {
-  if (errand) {
-    const first: Doing = isDue(errand, board, pack, now)
-      ? { name: 'weat.errand.handIn', ask: { isDone: true }, coins: errand.pay }
-      : { ...(errand.n > 1 ? { name: 'weat.errand.soFar' as const, values: { errand: errandSaid(errand), done: doneOf(errand, pack, now), n: errand.n } } : named(errand)), isOff: true, coins: errand.pay }
-    return [first, { name: 'weat.errand.quit', ask: { quits: true } }]
-  }
-  const offers = openOffers(board, player, errandsTaken, roundOf(now))
-  if (offers.length) return offers.map((o) => ({ ...named(o), ask: { take: o.id }, coins: o.pay }))
-  return [renewed(now)]
-}
-/** At the crates to be moved (work.ts), and where they are wanted. */
-export function workDoings(does: 'haul' | 'stow', { work, isLoaded }: { work?: Work; isLoaded: boolean }, now: number): readonly Doing[] {
-  if (does === 'haul' && isLoaded) return [{ name: 'weat.do.putBack' }]
-  if (!isLoaded && !isWorkLeft(work, now)) return [renewed(now)]
-  if (does === 'haul') return [{ name: 'weat.errand.soFar', values: { errand: ['weat.do.haul'], done: movedNow(work, now), n: CRATES_MOST }, coins: cratePay() }]
-  return [{ name: 'weat.do.stow', coins: cratePay(), isOff: !isLoaded }]
 }
