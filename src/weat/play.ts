@@ -46,7 +46,7 @@ import { setEconomy } from './economy'
 import { isOpenAt } from './hours'
 import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
-import type { Gun, GunKind } from './guns'
+import { type Gun, type GunKind, MUZZLE_V } from './guns'
 import { CUES, heardAt, tracksAt } from './opening'
 import { OpeningScene } from './openingScene'
 import { Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
@@ -2781,6 +2781,13 @@ export class Play {
   answer(id: string, isYes: boolean) {
     this.link.send({ t: 'answer', id, isYes })
   }
+  /** Stuck: to be put somewhere safe close by, if the server will. */
+  unstick() {
+    this.link.send({ t: 'unstick' })
+  }
+  endLife() {
+    this.link.send({ t: 'endLife' })
+  }
   quitTeam() {
     this.link.send({ t: 'quitTeam' })
   }
@@ -3562,7 +3569,7 @@ export class Play {
     if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, kickOf(g))
     // (Held against a wall, its muzzle is no farther out than that.)
     const out = Math.min(muzzleOf(n.kind, g.isLong), ...n.ends.map(([x, , z]) => Math.hypot(x - p.x, z - p.z)))
-    this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
+    this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends, MUZZLE_V[n.kind])
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z, 1, n.id)
     const sounds = GUN_SOUNDS[n.kind]
     const due = firedOf(sounds, g.everyS, actLong).map((d) => ({ ...d, at: this.time + d.at }))

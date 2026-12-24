@@ -11,6 +11,7 @@ import { drive, DRIVE_ZOOM, stickWheel, type Driven, type Wheel } from './drivin
 import { stepOn } from './gait'
 import { besideOf, sideOf } from './filling'
 import { type Food, gearOf, isSwallowed, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
+import { type GunKind, MUZZLE_V } from './guns'
 import { Grid, HEIGHT } from './grid'
 import { MUZZLE_H } from './shot'
 import { doingsOf } from './doings'
@@ -321,7 +322,7 @@ export class LessonPlay {
       this.model.userData.motion.shoot(SHOT_S, KICK)
       const [sin, cos] = [Math.sin(me.facing), Math.cos(me.facing)]
       const at = (far: number): [number, number, number] => [me.x + sin * far, me.y + MUZZLE_H, me.z + cos * far]
-      this.stage.effects.shot(at(0.8), [at(SHOT_L)])
+      this.stage.effects.shot(at(0.8), [at(SHOT_L)], MUZZLE_V[held!.kind as GunKind])
       this.stage.jolt(0.06)
       return this.put(this.shown.hand, { ...held!, loaded: Math.max(0, held!.loaded! - 1) })
     }

@@ -252,6 +252,10 @@ export type ToWorld =
   /** To come in at one of the roads' places (land.ts `roads`), and again there after each fall. */
   | { t: 'arrive'; road: number }
   | { t: 'rise' }
+  /** Stuck where they are: to be put somewhere safe close by. */
+  | { t: 'unstick' }
+  /** To end their own life: as any other death. */
+  | { t: 'endLife' }
   /** The gender one is, chosen once (gender.ts). */
   | { t: 'gender'; gender: Gender }
   /** The page has loaded what is round the player: they are in the world from now on. */

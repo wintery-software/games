@@ -1467,7 +1467,7 @@ export class Stage {
     }
     this.entrances.light(isOnLand && poweredAt(this.town, x, z) > 0.5 ? day : null, this.look)
     const slow = dt * this.pace
-    this.effects.move(slow)
+    this.effects.move(slow, this.toCamera, this.unit, day)
     const half = { w: this.camera.right, h: this.camera.top }
     if (isOnLand) {
       this.choseS -= dt
