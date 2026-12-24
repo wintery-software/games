@@ -7,10 +7,13 @@ import { beforeEach, expect, test } from 'vitest'
 import { attributeText, objectText, valueText } from '@/weat/auditText'
 import { changeHeld, heldOf } from '@/weat/changes'
 import { newStack, PACK_SLOTS, type Pack } from '@/weat/gear'
+import { type EconomyChange, economyDefault } from '@/weat/economy'
 import { GUN_DEFAULTS } from '@/weat/gunEdits'
+import { type EditedTips, PAGE_TIPS, tipEditsOf } from '@/weat/tips'
 import { type Act, actOf, auditChoices, audited, entriesBetween, pending, readAudit, sendPending } from '../worker/audit'
 import type { User } from '../worker/auth'
 import { SYSTEM_ID } from '../worker/system'
+import { changeEconomy } from '../worker/weatEconomy'
 import { auditOf, d1, migrated, WHY } from './d1'
 
 const winter: User = { id: 'u1', username: 'winter', name: '甲', chips: 0, totalChips: 0, claims: 0 }
@@ -23,8 +26,8 @@ beforeEach(() => {
   db.prepare("INSERT INTO users (id, username, name, created_at) VALUES ('u1', 'winter', '甲', 0)").run()
   env = { DB: d1(db) as unknown as D1Database }
 })
-const rename = (model: string) => env.DB.prepare('UPDATE weat_alliance SET model = ?').bind(model)
-const model = () => db.prepare('SELECT model FROM weat_alliance').get()!.model
+const rename = (model: string) => env.DB.prepare('INSERT INTO weat_alliance (id, model) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET model = excluded.model').bind(model)
+const model = () => db.prepare('SELECT model FROM weat_alliance').get()?.model ?? null
 
 test('a row is never changed, taken away or put in the place of another', async () => {
   await audited(env.DB, act(), [rename('X')])
@@ -68,6 +71,49 @@ test('of numbers kept as what is another than the game’s own, it tells both, a
     ['update', 'ak47', 'damage', damage, 99],
     ['restore', 'ak47', 'damage', 99, damage],
   ])
+})
+
+test('of the economy it tells what was changed from its default, and what goes by it again', async () => {
+  const change = (value: number | null, was: number | null, request: string, more: { place?: string; item?: string } = {}) => changeEconomy(env.DB, act({ request }), true, [{ place: '', item: 'water', value, was, ...more } as EconomyChange])
+  const [water, sells] = [economyDefault('', 'water'), { place: 'aid', item: 'sells/pistol' }]
+  expect(await change(9, water, 'a')).toBe(true)
+  expect(await change(water, 9, 'b')).toBe(true)
+  expect(await change(1, 0, 'c', sells)).toBe(true)
+  expect(await change(0, 1, 'd', sells)).toBe(true)
+  const told = db.prepare("SELECT request, action, attribute, before, after FROM audit_log WHERE source = 'page' AND attribute NOT LIKE 'held/%' ORDER BY id").all().map((r) => Object.values(r))
+  expect(told).toEqual([
+    ['a', 'update', 'water', water, 9],
+    ['b', 'restore', 'water', 9, water],
+    ['c', 'update', 'sells/pistol', 0, 1],
+    ['d', 'restore', 'sells/pistol', 1, 0],
+  ])
+})
+
+test('of the guide it tells each line that was changed from its default, or goes by it again, and no other', async () => {
+  const keep = async (tips: EditedTips, request: string) => {
+    await audited(env.DB, act({ request }), [env.DB.prepare('INSERT INTO weat_tips (id, tips, version, edited_by, edited_at) VALUES (1, ?, 1, ?, 0) ON CONFLICT (id) DO UPDATE SET tips = excluded.tips').bind(JSON.stringify(tipEditsOf(tips)), 'u1')], PAGE_TIPS)
+    return db.prepare("SELECT action, object, attribute, before, after FROM audit_log WHERE source = 'page' AND request = ? ORDER BY attribute, object").all(request).map((r) => Object.values(r)).filter(([, , attribute]) => attribute !== 'order')
+  }
+  const [first, ...rest] = PAGE_TIPS.source
+  const own = { text: '甲', isSynced: true }
+  expect(await keep({ source: [own, ...rest], own: { en: ['Mine'] } }, 'a')).toEqual([
+    ['create', 'Mine', 'en', null, 'Mine'],
+    ['delete', first.text, 'isSynced', +first.isSynced, null],
+    ['create', '甲', 'isSynced', null, 1],
+    ['delete', first.text, 'zh-CN', first.text, null],
+    ['create', '甲', 'zh-CN', null, '甲'],
+  ])
+  expect(await keep({ source: [{ ...first, isSynced: !first.isSynced }, ...rest], own: {} }, 'b')).toEqual([
+    ['delete', 'Mine', 'en', 'Mine', null],
+    ['create', first.text, 'isSynced', null, +!first.isSynced],
+    ['delete', '甲', 'isSynced', 1, null],
+    ['restore', first.text, 'zh-CN', null, first.text],
+    ['delete', '甲', 'zh-CN', '甲', null],
+  ])
+  expect(await keep(PAGE_TIPS, 'c')).toEqual([['restore', first.text, 'isSynced', +!first.isSynced, +first.isSynced]])
+  // (As it was kept before: all of it.)
+  db.prepare('UPDATE weat_tips SET tips = ?').run(JSON.stringify({ source: [own, ...PAGE_TIPS.source], own: {} }))
+  expect(await keep(PAGE_TIPS, 'd')).toEqual([['delete', '甲', 'isSynced', 1, null], ['delete', '甲', 'zh-CN', '甲', null]])
 })
 
 test('nothing is changed without a reason, said in a header', async () => {
@@ -130,6 +176,7 @@ test('it is told in words', () => {
   expect([attributeText('user', 'pack/water'), attributeText('user', 'try:coins'), valueText('user', 'ban/until', 'forever')]).toEqual(['背包：瓶装水', '金币（try）', '永久'])
   expect([objectText('luck', 'a/节日', null), valueText('luck', 'days', '[704]'), valueText('luck', 'set', null)]).toEqual(['节日', '7月4日', '按规则'])
   expect([valueText('gun', 'lack', 0.5), valueText('market', 'level', '2026M11 312.5')]).toEqual(['50%', '2026 年 11 月：312.5'])
+  expect([objectText('building', 'height/7', null), attributeText('building', 'value'), valueText('building', 'value', 12.5), valueText('building', 'value', 0)]).toEqual(['高度有误 7', '判定', '采纳，高度 12.5 m', '不采纳'])
   expect([attributeText('new', 'thing'), objectText('new', 'x', null), valueText('new', 'thing', 3)]).toEqual(['thing', 'x', '3'])
 })
 
@@ -145,6 +192,7 @@ const NOT_TOLD: Record<string, readonly string[]> = {
   weat_guns: ['id', 'version', 'edited_by', 'edited_at'],
   weat_functions: ['id', 'version', 'edited_by', 'edited_at'],
   weat_tips: ['id', 'version', 'edited_by', 'edited_at'],
+  weat_checks: ['id', 'version', 'edited_by', 'edited_at'],
   weat_alliance: ['id'],
   weat_economy: ['set_by', 'set_at'],
   weat_translations: ['at', 'tried_at'],

@@ -70,10 +70,10 @@ export const overload = (self: Eased & Pick<Self, 'pack' | 'kg'>) => {
 // What one carries, one's health and one's stamina each slow one, from the first of it on and with no step anywhere.
 // (Soldiers with 21.6 kg on them sprint at 0.76 of their speed: Treloar & Billing 2011.)
 /** The most that wounds and weariness take of one's pace, and wounds of how fast stamina comes back: little at first, the more the less is left. */
-const HURT = numbers('hurt', { slows: 0.2, wearySlows: 0.15, rests: 0.25 }, { slows: [0, 0.9], wearySlows: [0, 0.9], rests: [0, 0.95] })
+const HURT = numbers('hurt', { slows: [0, 0.9], wearySlows: [0, 0.9], rests: [0, 0.95] })
 const lack = (left: number, most: number) => (1 - Math.min(1, Math.max(0, left / most))) ** 2
 /** One's own weight (kg): with nothing carried a step takes as it is told in stamina.ts, and the more the more is moved besides. */
-const STEP = numbers('step', { bodyKg: 70 }, { bodyKg: [20, 200] })
+const STEP = numbers('step', { bodyKg: [20, 200] })
 /** (So little that it would be told as nothing is not told.) */
 const partOf = (name: Key, times: number): Part[] => (Math.abs(times - 1) < 0.0005 ? [] : [[name, times - 1]])
 /** How many times as fast as of oneself one goes; `stamina`: so much of it is left; `now`: what else slows one for the moment, by what one does and where one is. Numbed, one feels no wounds. */

@@ -1,6 +1,7 @@
 // What stands in the booth at Costco's petrol station (shops.ts): the keepers' cage, with their desk and what works the
 // pumps in it, and the little it sells.
 
+import { drawEyes } from '../figure'
 import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
 import type { RoomPlan } from '../rooms'
@@ -21,17 +22,18 @@ const WAY_OUT = { w: 0.94, h: 2.1, x: 1.93 }
 const OPEN = { w: 1.3, from: 1.2, to: 2 }
 const TILL_W = 3
 
-/** One who works there, standing with their back to -z. */
-const clerk = (b: Builder) => {
+/** One who works there, standing with their back to -z. `head`: what of them is built there, if it is to move by itself (bust.ts). */
+export const clerk = (b: Builder, head = b, isShut = false) => {
   const [SHIRT, SKIN] = ['#8f3a36', '#c98f68']
   for (const x of [-0.08, 0.08]) box(b, 0.14, 0.88, 0.16, '#3b4350', x, 0, 0)
   box(b, 0.36, 0.6, 0.2, SHIRT, 0, 0.8, 0)
   box(b, 0.28, 0.42, 0.22, BLACK, 0, 0.82, 0.005)
   for (const s of [-1, 1]) (b.beam([s * 0.22, 1.36, 0], [s * 0.2, 1.06, 0.16], 0.1, SHIRT), box(b, 0.08, 0.08, 0.1, SKIN, s * 0.2, 1.01, 0.2))
   box(b, 0.11, 0.07, 0.11, SKIN, 0, 1.4, 0)
-  box(b, 0.17, 0.2, 0.18, '#d09a74', 0, 1.46, 0.01)
-  box(b, 0.2, 0.08, 0.2, '#4a3326', 0, 1.63, -0.01)
-  box(b, 0.2, 0.17, 0.05, '#4a3326', 0, 1.48, -0.09)
+  box(head, 0.17, 0.2, 0.18, '#d09a74', 0, 1.46, 0.01)
+  box(head, 0.2, 0.08, 0.2, '#4a3326', 0, 1.63, -0.01)
+  box(head, 0.2, 0.17, 0.05, '#4a3326', 0, 1.48, -0.09)
+  drawEyes(head, isShut, 1.56)
 }
 
 /** A side of the cage, `w` along x about its middle: plates of steel to the waist; and over them, thick bars laced across. */

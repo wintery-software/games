@@ -13,6 +13,7 @@ import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { CAR_HEALTH, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
+import type { Server } from './bust'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
 import type { As, Look } from './look'
@@ -51,7 +52,7 @@ import { type NumberEdits, setNumbers } from './numbers'
 import { mostAside, type Gun, type GunKind, MUZZLE_V } from './guns'
 import { CUES, heardAt, LEAVE_S, OPENING_SOUNDS, tracksAt } from './opening'
 import { OpeningScene } from './openingScene'
-import { Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
+import { ASIDES, Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
 import type { Ear, Place } from './mixer'
 import { actLong, nextPickup, type CarHeard, type How, type Muttered, type RowHeard } from './sound'
 import { ROLL_V, STILL as QUIET, TYRES_FAR, tyresOf } from './tyres'
@@ -61,7 +62,7 @@ import { Following } from './following'
 import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isAmongRooms, isInside, placeOf, isLand, LAND_PARTS, PART_SIZE, partAt as landPartAt, SQUARES, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
-import { counted, LAND_URL, landFrom, PICTURES, type Land } from './land'
+import { counted, LAND_URL, landFrom, PICTURES, WHOLE_PICTURE, type Land } from './land'
 import { isLyingSeen, PICK_R } from './lying'
 import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
@@ -76,7 +77,7 @@ import { shineOn, type Shine } from './risingLight'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
 import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
-import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, healsIn, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
+import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, healsIn, isInReach, isInUse, isServed, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { SURGERY_S } from './medical'
@@ -111,6 +112,7 @@ import { RobotVoices } from './robotVoices'
 import { isHard, type Rises } from './zones'
 import { newCode } from '@/shared/codes'
 import { Link } from '@/shared/online'
+import { wholePixel } from '@/shared/pixelText'
 import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
@@ -472,6 +474,8 @@ const MAP_ASK_EVERY_MS = 250
 /** The sun moves on in the picture so often (ms). */
 const SUN_EVERY_MS = 5000
 const MAP_DRAW_MS = 2
+/** A part's picture is kept so long after a map last showed it (ms). */
+const PICTURE_KEPT_MS = 30_000
 /** How fast a step up is risen to, and the pose of a jump taken (1/s). */
 const RISE_K = 14
 const LEAP_K = 18
@@ -532,6 +536,9 @@ const PUT_MOST_MS = 3000
 
 type Speed = { vx: number; vy: number; vz: number }
 const STILL: Speed = { vx: 0, vy: 0, vz: 0 }
+/** So many of their mutterings are followed by a sigh or the like, so long after they begin (s). */
+const ASIDE_SHARE = 0.4
+const ASIDE_IN_S = 2.4
 const speedOf = (at: { x: number; y: number; z: number }, x: number, y: number, z: number, dt: number): Speed => (dt ? { vx: (at.x - x) / dt, vy: (at.y - y) / dt, vz: (at.z - z) / dt } : STILL)
 /** From one word of the server to the next takes so long, and a little (s): whoever it tells of goes evenly from place to place meanwhile, not in jerks. */
 const GLIDE_S = 0.12
@@ -577,7 +584,9 @@ export class Play {
   private landing: Promise<Land>
   private grid = new Grid(() => null)
   /** The area from above, as it is known, each part of the land on a canvas a pixel to a cell; under it, once it has come, the part's picture as it was made. */
-  readonly mapSheets = LAND_PARTS.map(([x, z]) => ({ x, z, canvas: document.createElement('canvas'), picture: null as HTMLImageElement | null }))
+  readonly mapSheets = LAND_PARTS.map(([x, z]) => ({ x, z, canvas: document.createElement('canvas'), picture: null as HTMLImageElement | null, asked: null as HTMLImageElement | null, seenAt: 0 }))
+  /** All of the land in one picture, a quarter as fine: what the map shows from farther off. */
+  private mapWhole: HTMLImageElement | null = null
   readonly map: LandMap
   /** How far the land's zones are up (zones.ts). */
   rises: Rises = {}
@@ -857,12 +866,7 @@ export class Play {
       const { canvas } = this.mapSheets[part]
       if (!canvas.width) canvas.width = canvas.height = PART_SIZE
       canvas.getContext('2d')!.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z)
-    }, (part) => !!this.mapSheets[part].picture)
-    if (!host) this.mapSheets.forEach((sheet, i) => {
-      const picture = new Image()
-      picture.onload = () => ((sheet.picture = picture), this.map.version++)
-      picture.src = PICTURES[i]
-    })
+    }, (part) => !host && (this.mapSheets[part].asked === null || !!this.mapSheets[part].picture))
     this.stage.isCovered = true
     this.models = host ? null : this.stage.models()
     void this.stage.compile().catch(() => {}).then(() => (this.isCompiled = true))
@@ -885,6 +889,29 @@ export class Play {
     this.keysAt.addEventListener('keydown', this.onKey as EventListener)
     this.keysAt.addEventListener('keyup', this.onKey as EventListener)
     this.keysAt.addEventListener('blur', this.letGo)
+  }
+
+  private pictureFrom(url: string, came: (picture: HTMLImageElement) => void) {
+    const picture = new Image()
+    picture.onload = () => (came(picture), this.map.version++)
+    picture.src = url
+    return picture
+  }
+  /** The picture of all the land, once it has come: asked for as it is first wanted. */
+  get wholePicture() {
+    if (!this.host) this.mapWhole ??= this.pictureFrom(WHOLE_PICTURE, () => {})
+    return this.mapWhole?.complete && this.mapWhole.naturalWidth ? this.mapWhole : null
+  }
+  /** A part's own, the same; those no map has shown for long go again. */
+  partPicture(i: number) {
+    const now = performance.now()
+    const sheet = this.mapSheets[i]
+    sheet.seenAt = now
+    if (!this.host && !sheet.asked) {
+      sheet.asked = this.pictureFrom(PICTURES[i], (picture) => (sheet.picture = picture))
+      for (const other of this.mapSheets) if (other.picture && now - other.seenAt > PICTURE_KEPT_MS) other.picture = other.asked = null
+    }
+    return sheet.picture
   }
 
   /** Asks the server how far it is: `latencyMs`, once it has answered. One question at a time. */
@@ -1113,7 +1140,7 @@ export class Play {
     }, solidsOf(land))
     this.scars.clear()
     this.navigation.stop()
-    this.navigation.roads.forget()
+    this.navigation.forget()
     const scarOf = (c: number) => this.scars.get(c) ?? land.pitsOf?.(c) ?? null
     this.stage.setGrid(this.grid, land, scarOf)
     this.footing = new Footing(this.grid, land, scarOf)
@@ -1431,7 +1458,7 @@ export class Play {
   private setScar(c: number, scar?: string) {
     if (scar) this.scars.set(c, unpackScar(fromText(scar)))
     else this.scars.delete(c)
-    this.navigation.roads.forget()
+    this.navigation.forget()
     this.stage.touchSquare(c)
   }
 
@@ -1447,7 +1474,7 @@ export class Play {
         }
         const was = this.grid.get(x, y, z)
         this.grid.set(x, y, z, cell)
-        this.navigation.roads.forget()
+        this.navigation.forget()
         this.changed.set(c, null)
         this.stage.touch(x, z)
         this.map.touch(x, z)
@@ -1865,17 +1892,52 @@ export class Play {
     const { room } = this
     const thing = room?.slot === slot && room.plan.fixtures.find((f) => f.id === fixture)
     if (!thing) return
-    const { x, z } = originOf(slot)
-    const at: Place = { x: x + thing.x + thing.w / 2, y: FLOOR_Y, z: z + thing.z + thing.d / 2 }
+    const at = this.midThing(slot, thing)
     const isToMe = to === this.me?.id
     const them = (isToMe ? this.me : this.players.get(to)) ?? at
-    const [near] = room.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => Math.hypot(a.x - them.x, a.z - them.z) - Math.hypot(b.x - them.x, b.z - them.z)) : []
+    const near = this.staffBy(them)
     const who = near?.id ?? thing.engineer ?? room.place
     // (No one is left to say it.)
     if (room.plan.staff && !near) return
     if (isToMe) this.talking = who
     this.mutter(who, near ?? at, mood, said && t(said), isToMe)
   }
+  private midThing(slot: number, thing: Fixture): Place {
+    const { x, z } = originOf(slot)
+    return { x: x + thing.x + thing.w / 2, y: FLOOR_Y, z: z + thing.z + thing.d / 2 }
+  }
+  /** Whoever of a room's staff is nearest. */
+  private staffBy({ x, z }: { x: number; z: number }) {
+    const farOf = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z)
+    return this.room?.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => farOf(a) - farOf(b))[0] : undefined
+  }
+  /** Whoever serves them at a thing in the room; null: no one does. */
+  servedBy({ kind, does, engineer }: Fixture): Server | null {
+    const { room, me } = this
+    if (!room || !me || !isServed(does)) return null
+    if (room.plan.staff) {
+      const near = this.staffBy(me)
+      return near ? { role: 'guns', id: near.id } : null
+    }
+    if (engineer) return { role: engineer, id: engineer }
+    if (kind === 'issue') return { role: 'soldier', id: `${room.place}-issue` }
+    const giver = room.plan.fixtures.find((f) => f.giver)
+    return giver ? { role: giver.kind === 'doctor' ? 'doctor' : 'clerk', id: room.place } : null
+  }
+  /** They mutter something to themselves at that thing, heard by no one else. */
+  grumble({ id }: Server, thing: Fixture, text: string) {
+    if (!this.room) return
+    this.talking = id
+    const at = this.players.get(id) ?? this.midThing(this.room.slot, thing)
+    this.mutter(id, at, 'grumbles', text, true)
+    if (Math.random() < ASIDE_SHARE) this.sound(`npc-${ASIDES[Math.floor(Math.random() * ASIDES.length)]}`, at.x, at.y, at.z, undefined, id, undefined, ASIDE_IN_S)
+  }
+  /** Their pictures at a window (bust.ts). */
+  bustOf(server: Server) {
+    if (this.bust?.id !== server.id) this.bust = { id: server.id, images: this.stage.bust(server) }
+    return this.bust.images
+  }
+  private bust: { id: string; images: ImageData[] } | null = null
   private mutter(who: string, { x, y, z }: Place, mood: Mood, text: string | undefined, isToMe: boolean) {
     const { me, room } = this
     if (!me || !room || !this.isIn || this.isCatchingUp) return
@@ -2047,7 +2109,7 @@ export class Play {
     const x = keep(at.x, left + reach('left', pin.x), right + reach('right', pin.x), clientWidth)
     const y = keep(at.y, top + reach('top', pin.y), bottom + reach('bottom', pin.y), clientHeight)
     Object.assign(pin, { x, y })
-    e.style.transform = `translate(${x}px, ${y}px)`
+    e.style.transform = `translate(${wholePixel(x)}px, ${wholePixel(y)}px)`
   }
   /** What there is to do with a thing. */
   doingsWith(thing: Fixture): readonly Doing[] {
@@ -3119,7 +3181,7 @@ export class Play {
     const off = RING_PX / 2 + BY_RING_PX
     const isRight = x + off + e.offsetWidth + PIN_IN_PX <= this.page.w
     e.style.visibility = 'visible'
-    e.style.transform = `translate(${(isRight ? x + off : x - off - e.offsetWidth).toFixed(1)}px, ${(y - RING_PX / 2 - e.offsetHeight / 2).toFixed(1)}px)`
+    e.style.transform = `translate(${wholePixel(isRight ? x + off : x - off - e.offsetWidth)}px, ${wholePixel(y - RING_PX / 2 - e.offsetHeight / 2)}px)`
   }
   /** Moved here at once, as the server will. */
   moveGear(from: number, to: number) {
@@ -4982,7 +5044,7 @@ export class Play {
   /** At a point of the page: over it. */
   private putWord(e: HTMLElement, x: number, y: number) {
     e.style.visibility = x < -80 || y < -40 || x > this.page.w + 80 || y > this.page.h + 40 ? 'hidden' : 'visible'
-    e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`
+    e.style.transform = `translate(${wholePixel(x)}px, ${wholePixel(y)}px) translate(-50%, -100%)`
   }
 
   /** Where the player is, for a report of a problem. */
@@ -5023,20 +5085,20 @@ const DARK_DAY = 0.3
 const PRESSED_LABEL = `${LABEL} ${REACH} pointer-events-auto group-data-keyed/words:pointer-events-none`
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
-const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--harm-edge)]'
+const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger pixel-outline [--outline:var(--harm-edge)]'
 /** What a player says: over them, with a point to it, and no longer than four lines (all of it is in the chat). */
 const SPEECH = `z-10 w-max max-w-60 !whitespace-normal ${GROUND} pixel-tail px-3 py-1.5 text-[15px] leading-5`
 const SPEECH_TEXT = 'line-clamp-4 wrap-anywhere'
 const BUBBLE = `max-w-60 !whitespace-normal ${GROUND} px-3 py-1.5 text-[15px] leading-5 w-max`
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
-const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--word-edge)]'
+const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground pixel-outline [--outline:var(--word-edge)]'
 const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
 /** And one that did twice the harm; and what a wound goes on doing. */
-const CRITICAL = 'text-[26px] font-bold leading-none tabular-nums text-critical [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--critical-edge)]'
+const CRITICAL = 'text-[26px] font-bold leading-none tabular-nums text-critical pixel-outline [--outline:var(--critical-edge)]'
 /** One struck coming down from a jump. */
-const LEAPT = 'text-[24px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
-const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--harm-edge)]'
-const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--coins-edge)]'
-const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
-const GOT = 'text-[15px] font-semibold leading-none text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
-const FULL = 'text-[15px] font-semibold leading-none text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
+const LEAPT = 'text-[24px] font-bold leading-none tabular-nums text-highlight pixel-outline [--outline:var(--word-edge)]'
+const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound pixel-outline [--outline:var(--harm-edge)]'
+const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins pixel-outline [--outline:var(--coins-edge)]'
+const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight pixel-outline [--outline:var(--word-edge)]'
+const GOT = 'text-[15px] font-semibold leading-none text-foreground pixel-outline [--outline:var(--word-edge)]'
+const FULL = 'text-[15px] font-semibold leading-none text-danger pixel-outline [--outline:var(--word-edge)]'

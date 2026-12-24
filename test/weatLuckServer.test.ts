@@ -53,6 +53,9 @@ describe('luck as an admin sets it', () => {
     ])
     expect(luckEntries({ set: 0.2, policy: now }, { set: 0.2, policy: { ...now, rules: now.rules.slice(1) } }).filter((e) => e.object === 'b/晴天').every((e) => e.after === null)).toBe(true)
     expect(luckEntries({ set: null, policy }, { set: null, policy })).toEqual([])
+    const [first] = FIRST_POLICY.rules
+    const back = luckEntries({ set: 0.2, policy: { ...FIRST_POLICY, low: -20, rules: FIRST_POLICY.rules.slice(1) } }, { set: null, policy: FIRST_POLICY })
+    expect([back.every((e) => e.action === 'restore'), back.some((e) => e.object.startsWith(`${first.id}/`))]).toEqual([true, true])
   })
   it('is told in the log as it changes by its rules', () => {
     const made = luckBy(policy, { at: Date.parse('2026-12-25T12:00:00-08:00'), weather: FAIR, online: 0, killsToday: 0 })

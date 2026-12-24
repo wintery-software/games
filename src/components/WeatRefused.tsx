@@ -60,7 +60,7 @@ function Plan() {
         <span
           key={name}
           style={put(x, y)}
-          className="absolute w-17 text-balance -translate-x-1/2 -translate-y-1/2 text-center text-[11px] leading-[13px] font-semibold text-foreground [-webkit-text-stroke:3px_var(--popover)] [paint-order:stroke_fill]"
+          className="absolute w-17 text-balance -translate-x-1/2 -translate-y-1/2 text-center text-[11px] leading-[13px] font-semibold text-foreground pixel-outline [--outline:var(--popover)]"
         >
           {name}
         </span>

@@ -8,6 +8,7 @@
 // farther off (`nearR`); each player may add more in a day (`dailyMost`); and the model has come one step further, which is only told.
 
 import { said, type Said } from '../i18n/keys'
+import DEFAULTS from './alliance.json'
 import { type AllianceItem, type Economy, EVERYWHERE, valueOf } from './economy'
 import type { Errand } from './errands'
 import { dateAt } from './sun'
@@ -77,6 +78,8 @@ export const contributionKey = ({ id, goal, day }: Contribution) => `${id}/${goa
 
 // ── What its admins are told (worker/weatAlliance.ts) ──
 
+/** What the model is called unless an admin has given it another name. */
+export const MODEL_DEFAULT = DEFAULTS.model
 export const MODEL_MOST = 40
 export type AllianceDay = { day: string } & GoalPoints
 export type AlliancePlayer = { id: string; name: string | null; username: string | null; /** In the time asked for. */ lately: number } & GoalPoints
