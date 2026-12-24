@@ -191,6 +191,11 @@ const PICTURE_KEY = 'games:weat-picture'
 const AHEAD_S = 0.42
 /** It runs into something so hard (m/s) that it is told; and so many of these are a whole jolt. */
 const CRASH_V = 2.5
+/** From this on it is heard as a heavy crash (m/s). */
+const HEAVY_V = 8
+/** A car's door is shut again so long after it is opened; and one with an empty tank is heard to be tried so often at the most (ms). */
+const DOOR_SHUTS_MS = 620
+const CRANK_EVERY_MS = 4500
 const CRASH_JOLT_V = 18
 /** Someone run into slows it so. */
 const RAM_K = 0.82
@@ -2089,10 +2094,10 @@ export class Play {
     if (harm.isWreck || this.isCatchingUp) return void (c.barS = 0)
     if (harm.health < was.health) c.barS = BAR_S
     const { effects } = this.stage
-    if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('break-glass', x, y, z)
+    if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound('hit-metal', x, y, z)
     if ((harm.cracked ?? 0) & ~(was.cracked ?? 0)) this.sound('car-glass-crack', x, y, z)
-    if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('put-metal', c.x, c.y + 1, c.z)
+    if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y + 1, c.z), setTimeout(() => this.sound('car-door-shut', c.x, c.y + 1, c.z), DOOR_SHUTS_MS)
     if (harm.driver !== was.driver && !harm.burnS && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y + 1, c.z)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
   }
@@ -2133,11 +2138,15 @@ export class Play {
   }
   /** Whether they give gas at the wheel: the engine sounds of it. */
   private isPulling = false
+  /** When it last was tried to start without fuel (ms). */
+  private crankedAt = -Infinity
   private driveOn(dt: number, now: number, x: number, z: number, isKnown: boolean) {
     const d = this.wheel!
     const c = this.cars.get(d.id)!
     const wheel = this.steered(d, x, z)
     this.isPulling = !!wheel.gas && !wheel.isBraking && wheel.gas * d.v >= 0
+    // (With nothing in its tank it only tries to start.)
+    if (wheel.gas && !d.v && this.fuel <= 0 && !c.harm.burnS && now - this.crankedAt > CRANK_EVERY_MS) (this.crankedAt = now), this.sound('car-no-fuel', d.x, d.y + 0.6, d.z)
     // (Not on before the ground there has come.)
     const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
     const { y, facing, tilt, v } = d
@@ -2145,7 +2154,7 @@ export class Play {
     this.putCar(c, dt)
     Object.assign(this.me!, { x: d.x, y, z: d.z, facing, vy: 0, isGrounded: true, on: null })
     const isHit = hit.v > CRASH_V
-    if (isHit) this.sound('ram', d.x, y, d.z, Math.min(1, 0.2 + hit.v / 16)), this.stage.jolt(Math.min(0.8, hit.v / CRASH_JOLT_V))
+    if (isHit) this.sound(hit.v < HEAVY_V ? 'car-hit-light' : 'car-hit-heavy', d.x, y, d.z, Math.min(1, 0.35 + (hit.v % HEAVY_V) / HEAVY_V)), this.stage.jolt(Math.min(0.8, hit.v / CRASH_JOLT_V))
     if (!isHit && now - this.sentAt < SEND_EVERY_MS) return
     this.sentAt = now
     this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })

@@ -25,7 +25,7 @@ const DULL = 'highpass=f=60,lowpass=f=2600,lowpass=f=3600'
 const GLASS = 'highpass=f=200,treble=g=-6:f=4500,lowpass=f=6000'
 const HIT = 'highpass=f=55,lowpass=f=3200,lowpass=f=4200'
 
-const CHOSEN = { 'car-skid': 2, 'car-skid-rough': 1, 'car-roll': 1, 'car-roll-rough': 2, 'car-glass-crack': 2 }
+const CHOSEN = { 'car-skid': 2, 'car-skid-rough': 1, 'car-roll': 1, 'car-roll-rough': 2, 'car-glass-crack': 2, 'car-door-open': 1, 'car-door-shut': 1, 'car-glass-break': 1, 'car-hit-light': 1, 'car-hit-heavy': 1, 'car-no-fuel': 1 }
 const loop = (of, at, filter, lapS = 0.6) => ({ of, at, filter, lapS })
 const once = (of, at, filter, outS, inS = 0.004) => ({ of, at, filter, inS, outS })
 const OPTIONS = {

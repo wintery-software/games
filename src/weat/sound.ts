@@ -32,14 +32,8 @@ const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) 
 /** Quiet, all of them. (The ear hears low calls less.) */
 const BIRD_GAIN: Record<Bird, number> = { crow: 0.1, pigeon: 0.18, 'collared-dove': 0.15, 'mourning-dove': 0.15, finch: 0.08, sparrow: 0.07, jay: 0.07, chaffinch: 0.08, 'horned-owl': 0.22, 'screech-owl': 0.14 }
 
-/** A car's horn by where it was made, pressed for a moment and held. (Of the Japanese and the Korean, the ones the user chose; the others have one recording between them until theirs are found.) */
-const HORN: Way = { file: 'weat/car-horn.mp3', gain: 0.22, heard: 44 }
-const HORNS: Record<Make, { short: Way; long: Way }> = {
-  japanese: { short: { ...HORN, file: 'weat/horn-japanese-short.mp3', gain: 0.2 }, long: { ...HORN, file: 'weat/horn-japanese-long.mp3', gain: 0.19 } },
-  american: { short: { ...HORN, rate: 0.86 }, long: { ...HORN, rate: 0.86 } },
-  german: { short: { ...HORN, rate: 0.93 }, long: { ...HORN, rate: 0.93 } },
-  korean: { short: { ...HORN, file: 'weat/horn-korean-short.mp3', gain: 0.2 }, long: { ...HORN, file: 'weat/horn-korean-long.mp3', gain: 0.2 } },
-}
+/** A car's horn by where it was made, pressed for a moment and held. */
+const horn = (make: Make, how: 'short' | 'long'): Way => ({ file: `weat/horn-${make}-${how}.mp3`, gain: 0.2, heard: 44 })
 
 export const WAYS: Record<Sound, Way> = {
   ...each('step', GROUNDS, (g) => ({ gain: STEP_GAIN[g], heard: 6 })),
@@ -133,6 +127,12 @@ export const WAYS: Record<Sound, Way> = {
   // (Those of a car someone drives: scripts/weat-engine-sounds.mjs, and what each make has of its own, scripts/weat-car-engines.mjs. As it goes, it is `playEngines`.)
   ...each('engine-start', [...MAKES], (m) => ({ file: `weat/engine-${m}-start.mp3`, gain: 0.17, heard: 20 })),
   'engine-stop': { file: 'weat/engine-stop.mp3', gain: 0.26, heard: 20 },
+  'car-door-open': { file: 'weat/car-door-open.mp3', gain: 0.3, heard: 14 },
+  'car-door-shut': { file: 'weat/car-door-shut.mp3', gain: 0.36, heard: 18 },
+  'car-no-fuel': { file: 'weat/car-no-fuel.mp3', gain: 0.2, heard: 18 },
+  'car-hit-light': { file: 'weat/car-hit-light.mp3', gain: 0.4, heard: 26 },
+  'car-hit-heavy': { file: 'weat/car-hit-heavy.mp3', gain: 0.6, heard: 40 },
+  'car-glass-break': { file: 'weat/car-glass-break.mp3', gain: 0.45, heard: 26 },
   'car-glass-crack': { file: 'weat/car-glass-crack.mp3', gain: 0.4, heard: 22 },
   'tyre-burst': { file: 'weat/tyre-burst.mp3', gain: 0.6, heard: 36 },
   // (The doors of shops and garages: scripts/weat-door-sounds.mjs.)
@@ -140,12 +140,13 @@ export const WAYS: Record<Sound, Way> = {
   'door-shut': { file: 'weat/door-shut.mp3', gain: 0.24, heard: 12 },
   'shutter-up': { file: 'weat/shutter-up.mp3', gain: 0.28, heard: 18 },
   'shutter-down': { file: 'weat/shutter-down.mp3', gain: 0.28, heard: 18 },
-  ...each('horn', [...MAKES], (m) => HORNS[m].short),
-  ...(Object.fromEntries(MAKES.map((m) => [`horn-${m}-long`, HORNS[m].long])) as Record<`horn-${Make}-long`, Way>),
+  ...each('horn', [...MAKES], (m) => horn(m, 'short')),
+  ...(Object.fromEntries(MAKES.map((m) => [`horn-${m}-long`, horn(m, 'long')])) as Record<`horn-${Make}-long`, Way>),
   // (In a lift, heard by who rides it alone: scripts/weat-lift-sounds.mjs.)
   'lift-shut': { file: 'weat/lift-shut.mp3', gain: 0.32, heard: 10 },
   'lift-ding': { file: 'weat/lift-ding.mp3', gain: 0.22, heard: 10 },
   'lift-open': { file: 'weat/lift-open.mp3', gain: 0.32, heard: 10 },
+  // (Someone run into by a car.)
   ram: { file: 'anycube/impact.mp3', gain: 0.5, heard: 30, rate: 0.75 },
   ...each('bird', Object.keys(BIRD_GAIN) as Bird[], (b) => ({ gain: BIRD_GAIN[b], heard: 40, sheet: BIRD_SHEET })),
 }
