@@ -98,7 +98,9 @@ describe('a robot of a higher level', () => {
     for (const kind of ROBOT_KINDS) {
       const [first, last] = [robotOf(kind), robotOf(kind, ROBOT_LEVEL_MAX)]
       expect(last.health).toBeGreaterThan(first.health * 2)
-      expect(last.xp).toBeGreaterThan(first.xp * 2)
+      // (What holds the wall round the land is no way to grow: it gives nothing.)
+      if (kind === 'sentry') expect(last.xp).toBe(0)
+      else expect(last.xp).toBeGreaterThan(first.xp * 2)
       // (Money is earned, not taken off the dead.)
       expect(last.dropChance).toBeLessThanOrEqual(1)
       expect(Math.max(last.damage, last.burst?.damage ?? 0) * 1.15).toBeLessThan(HEALTH_MAX)

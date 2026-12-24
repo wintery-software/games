@@ -8,7 +8,7 @@
 
 import { CAR_W, ofCar, outOfCar, type CarInfo } from './cars'
 import { drive, DRIVE, type Driven } from './driving'
-import { isInside, type Grid } from './grid'
+import type { Grid } from './grid'
 import { isOpen } from './shot'
 import { type Loss, lossOf, seesTo, TAXIS_HAVE } from './taxiEyes'
 
@@ -161,7 +161,7 @@ function freeAhead(c: Taxi, facing: number, most: number, grid: Grid, others: re
   let y = c.y
   for (let far = 1.5; far < most; far++) {
     const [x, z] = [c.x + sin * far, c.z + cos * far]
-    if (!isInside(Math.floor(x), 0, Math.floor(z))) return far
+    if (!grid.isOpen(x, z)) return far
     const floor = grid.floorUnder(x, z, y + KERB)
     if (y - floor > KERB || grid.isBlocked(x - half, floor + KERB, z - half, x + half, floor + 1.4, z + half)) return far
     if (others.some((o) => Math.abs(o.y - floor) < 1.5 && Math.hypot(o.x - x, o.z - z) < 5 && outOfCar({ x, y: o.y, z }, half, 1, o))) return far

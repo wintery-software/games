@@ -21,6 +21,8 @@ import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGr
 import { carry } from './carry'
 import { Chat } from './chat'
 import { cityOf } from './cities'
+import { isByCordon } from './cordon'
+import { CordonArmy } from './cordonArmy'
 import { CLOTHES, coverOf, isClothing, leftAfter, type WearPlace, type Worn, type WornLeft, WEAR_PLACES } from './clothes'
 import { type Economy, setEconomy } from './economy'
 import type { Books, ShopNow } from './shopBooks'
@@ -110,6 +112,8 @@ const UNSAID_V = 0.5
 const ASIDE_MOST = 0.4
 /** An explosion leaves no pit so near the combat centre's fences (so many times the pit's radius); and one from before them runs out so far from them (m). */
 const PIT_CLEAR_K = 1.5
+/** The combat centre's ground, and what the wall round the land stands on, which nothing breaks up. */
+const isKeptGround = (x: number, z: number, by: number) => isInBase(x, z, by) || isByCordon(x, z, by + 1)
 const PIT_FADE_M = 2
 /** How often it is seen whether a player's level or city is another. */
 const PROFILE_EVERY_S = 1
@@ -274,6 +278,8 @@ export const squaresKept = (kept: Kept) => placesOf(kept, true).flatMap(({ x, z 
 /** How far off one is put who cannot stand where they were (cells). */
 const NEAR_MOST = 12
 const OUTDOORS_MOST = 90
+/** No one is put nearer to the wall round the land than this (m). */
+const WALL_FREE = 6
 const newLife = (): Life => ({ s: 0, dug: 0, put: 0, felled: 0, slain: 0, coins: 0 })
 const round = (v: number) => Math.round(v * 100) / 100
 /** Never kept: who goes and comes back to the world has it no more. */
@@ -310,7 +316,11 @@ export class World {
   sheep: Sheep[] = []
   tablets = new Map<string, Live>()
   readonly land: Land
+  /** The places on its roads that one gets to. */
+  private openRoads: Land['roads']
   readonly horde: Horde
+  /** Those that hold the wall round the land. */
+  private readonly army: CordonArmy
   readonly indoors: Indoors
   readonly traffic: Traffic
   readonly folk: Folk
@@ -411,10 +421,11 @@ export class World {
     this.luckLast = (kept?.luckLast as LuckLast | undefined) ?? {}
     this.killed = (kept?.killed as { day: string; n: number } | undefined) ?? { day: '', n: 0 }
     const land = (this.land = rules.isBuildable ? made : survivorsLand(made))
+    this.openRoads = land.roads.filter(([x, z]) => !land.isOpen || [-WALL_FREE, WALL_FREE].every((d) => land.isOpen!(x + d, z + d) && land.isOpen!(x + d, z - d)))
     for (const [key, value] of Object.entries(kept ?? {})) if (/^(room|drop):/.test(key)) renewKept(value)
     this.horde = new Horde({
       grid: () => this.grid,
-      roads: rules.isBuildable ? land.roads : land.roads.filter(([x, z]) => !isInBase(x, z, 2)),
+      roads: rules.isBuildable ? land.roads : this.openRoads.filter(([x, z]) => !isInBase(x, z, 2)),
       rnd,
       levelIn: this.levelIn,
       prey: () => this.everyone().filter((p) => !this.indoors.planFor(p)?.isSafe).map(this.preyOf),
@@ -478,6 +489,15 @@ export class World {
       shoot: (p, facing) => this.shoot(p, facing),
       reload: (p) => this.reload(p),
       tell: (news) => this.news.push(news),
+    })
+    this.army = new CordonArmy({
+      grid: () => this.grid,
+      land,
+      rnd,
+      whereabouts: () => this.whereabouts(),
+      robots: () => this.horde.all,
+      add: (...all) => this.horde.add(...all),
+      drop: (z) => this.horde.drop(z),
     })
     this.guards = new Guards({
       grid: () => this.grid,
@@ -689,6 +709,10 @@ export class World {
     const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
     const p: Here = { aimsAt: null, eye: null, drives: null, isFolk: false, inside: null, flat: kept?.flat ?? null, freedAt: kept?.freedAt, endedAt: kept?.endedAt, foughtAt: -FIGHT_S, stays: { x: at.x, z: at.z, from: this.time }, store: kept?.store ?? newStore(), bench: kept?.bench, codex: kept?.codex ?? [], xp: kept?.xp ?? 0, points: kept?.points ?? {}, id, name, gender: kept?.gender, look: kept?.look, surgery: kept?.surgery, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, isComing, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, hasEndlessRounds: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, rideUntil: 0, passing: null, guards: { n: GUARDS_MOST, at: 0 }, reload: null, usedAt: -99, sparedUntil: isComing ? this.time + LOADING_MOST_S : isNew ? this.time + PROOF_S : 0, flooredUntil: 0, under: null, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, spans: kept?.spans ?? {}, powers: kept?.powers ?? {}, stamina: resumed(kept?.stamina), worn: kept?.worn ?? {}, wornLeft: kept?.wornLeft, fellAt: kept?.land === this.land.id ? kept.fellAt : null, mark: kept?.land === this.land.id ? kept.mark : null, errand: kept?.errand && renewErrand(kept.errand), errandsTaken: kept?.errandsTaken, gave: kept?.gave, work: kept?.work, job: kept?.job }
     // (Built on since, or the land made again: as near to where they were as they can stand.)
+    if (!this.grid.isOpen(p.x, p.z)) {
+      const { x, z } = this.withinWall(p)
+      Object.assign(p, { x, z, y: this.grid.floorUnder(x, z, HEIGHT) })
+    }
     if (kept && kept.land !== this.land.id) Object.assign(p, this.outdoors(p))
     if (kept?.land !== this.land.id || this.isIn(p.x, p.y, p.z)) Object.assign(p, this.nearTo(p))
     p.fallFrom = p.y
@@ -821,10 +845,17 @@ export class World {
         }
     return { x, y, z }
   }
+  /** A place, or, of one beyond the wall round the land, the nearest on a road within it. */
+  private withinWall(at: { x: number; z: number }) {
+    if (this.grid.isOpen(at.x, at.z)) return at
+    const farOf = ([x, z]: readonly [number, number]) => Math.hypot(x - at.x, z - at.z)
+    const [x, z] = this.openRoads.reduce((a, b) => (farOf(b) < farOf(a) ? b : a))
+    return { x: x + 0.5, z: z + 0.5 }
+  }
   /** Where a player comes in. */
   private homeOf({ home }: Pick<Here, 'home'>) {
     if (home === null) return this.birthplace()
-    const [x, z] = [this.land.roads[home][0] + 0.5, this.land.roads[home][1] + 0.5]
+    const { x, z } = this.withinWall({ x: this.land.roads[home][0] + 0.5, z: this.land.roads[home][1] + 0.5 })
     // (Far off by now, and no longer here.)
     if (!this.grid.isKnown(x, z)) return this.birthplace()
     return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
@@ -949,7 +980,7 @@ export class World {
 
   private isIn(x: number, y: number, z: number, slack = 0, isOnFoot = false) {
     const r = PLAYER_R - slack
-    return this.grid.isBlocked(x - r, y + slack, z - r, x + r, y + PLAYER_H - slack, z + r, isOnFoot)
+    return !this.grid.isOpen(x, z) || this.grid.isBlocked(x - r, y + slack, z - r, x + r, y + PLAYER_H - slack, z + r, isOnFoot)
   }
   private say(to: string, msg: FromWorld) {
     this.toEach.push({ to, msg })
@@ -1257,7 +1288,7 @@ export class World {
     const p = this.players.get(id)
     if (!p || p.isDown) return
     if (m.do === 'go') {
-      if (!isFiniteAll(m.x, m.z) || !isInside(Math.floor(m.x), 0, Math.floor(m.z))) return
+      if (!isFiniteAll(m.x, m.z) || !this.grid.isOpen(m.x, m.z)) return
       this.letGo(p.id)
       this.placeAt(p, { x: m.x, z: m.z, y: this.grid.floorUnder(m.x, m.z, HEIGHT) })
     } else if (m.do === 'fill') {
@@ -1421,7 +1452,7 @@ export class World {
     if (at && (!isFiniteAll(at.x, at.z) || !isInside(Math.floor(at.x), 0, Math.floor(at.z)))) return
     p.mark = at && { x: round(at.x), z: round(at.z) }
     this.marking.delete(p.id)
-    if (p.mark && this.land.roads.length) this.marking.set(p.id, reachableNear(this.grid, this.land.roads, this.indoors.outsNear, p.mark)), this.moveMark(p)
+    if (p.mark && this.openRoads.length) this.marking.set(p.id, reachableNear(this.grid, this.openRoads, this.indoors.outsNear, p.mark)), this.moveMark(p)
     this.dirty.add(`player:${p.id}`)
     this.ownNew(p)
   }
@@ -1457,7 +1488,7 @@ export class World {
       p.freedAt = this.now()
       return this.putAt(p, { x, y, z })
     }
-    this.freeing.set(p.id, freeNear(this.grid, this.land.roads, [...this.horde.all.values()], p))
+    this.freeing.set(p.id, freeNear(this.grid, this.openRoads, [...this.horde.all.values()], p))
   }
   /** How long yet until something last done then may be done again (minutes; 0: now). */
   private minutesTo = (at: number | undefined, everyMs: number) => (at === undefined ? 0 : Math.max(0, Math.ceil((at + everyMs - this.now()) / 60_000)))
@@ -1478,7 +1509,7 @@ export class World {
       if (!done) continue
       this.freeing.delete(p.id)
       p.freedAt = this.now()
-      return this.placeAt(p, value ?? riseNear(this.grid, this.land.roads, [...this.horde.all.values()], p, this.rnd) ?? this.homeOf(p))
+      return this.placeAt(p, value ?? riseNear(this.grid, this.openRoads, [...this.horde.all.values()], p, this.rnd) ?? this.homeOf(p))
     }
   }
   private moved(p: Here, m: Extract<ToWorld, { t: 'me' }>) {
@@ -1971,6 +2002,8 @@ export class World {
     // (What the combat centre's guards kill leaves nothing: no one lives off them.)
     if (by && this.guards.all.has(by)) return
     const p = by && this.players.get(by)
+    // (Nor do those that hold the wall round the land: there is no end to them.)
+    if (z.post) return p ? this.met(p, [`robot:${z.kind}`]) : undefined
     if (p) {
       const day = this.today()
       this.killed = { day, n: this.killed.day === day ? this.killed.n + 1 : 1 }
@@ -2183,7 +2216,7 @@ export class World {
     this.note(p, { is: 'fell', cause, life, ...p.fellAt })
     if (!this.isLeftAt(p)) p.fellAt = null
     // (Kept as they will be, and where they will be up again; fallen in a room, near its door.)
-    const place = riseNear(this.grid, this.land.roads, [...this.horde.all.values()], from, this.rnd) ?? this.homeOf(p)
+    const place = riseNear(this.grid, this.openRoads, [...this.horde.all.values()], from, this.rnd) ?? this.homeOf(p)
     this.makeWhole(p)
     Object.assign(p, place, { isMoving: false, isRunning: false, isDown: true, under: null, flooredUntil: 0, life: newLife() })
     // (They stay down, and out of all harm, until their page has the place and asks: `rise`.)
@@ -2277,7 +2310,7 @@ export class World {
   /** An explosion's pit and dust left on the ground, for good. */
   private scar(x: number, y: number, z: number, pit: Pit) {
     // (A room's floor takes none; nor does the combat centre's ground, which is kept.)
-    if (!isInside(x, y, z) || (!this.rules.isBuildable && isInBase(x, z, pit.r * PIT_CLEAR_K))) return
+    if (!isInside(x, y, z) || (!this.rules.isBuildable && isKeptGround(x, z, pit.r * PIT_CLEAR_K))) return
     const ground = this.ground()
     const squares = squaresOf(x, z, pit).filter((c) => {
       // (On top of a pit the land was made with.)
@@ -2345,7 +2378,7 @@ export class World {
         for (let j = Math.max(1, Math.floor(y - r)); j <= Math.floor(y + r); j++) {
           const cell = this.grid.get(i, j, k)
           const kind = kindOf(cell)
-          if (!kind || (ground && isInBase(i + 0.5, k + 0.5, 1))) continue
+          if (!kind || (ground && isKeptGround(i + 0.5, k + 0.5, 1))) continue
           // (The ground gets a pit, below.)
           if (ground && j < (ground.at(i, k)?.length ?? 0)) continue
           const d = Math.hypot(i + 0.5 - x, j + 0.5 - y, k + 0.5 - z)
@@ -2889,6 +2922,7 @@ export class World {
       this.holdUp(p)
       this.runs(p, dt)
     }
+    if (this.rules.hasRobots === true && this.land.isOpen) this.army.tick(dt)
     if (this.rules.hasRobots) this.horde.tick(dt, night, this.rules.hasRobots === 'placed')
     if (this.rules.hasCars) this.traffic.tick(dt, night), this.folk.tick(dt), this.freeShutIn()
     this.turnSwings(dt)
