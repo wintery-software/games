@@ -1571,7 +1571,9 @@ export class Play {
       if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p), (p.wornNext = null)
       if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z }), this.shineOver(p, n)
       else if (this.me?.id === n.id) {
-        Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
+        // (For the first time, their loading screen has just gone, and they may be on their way.)
+        if (n.isFirst) this.shineOver(this.me, this.me)
+        else Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
         if (this.gettingUp) this.gettingUp.isUp = true
       }
     } else if (n.t === 'weather') this.setWeather(n.weather, false)
