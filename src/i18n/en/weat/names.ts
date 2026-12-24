@@ -251,6 +251,7 @@ export default {
     riot: 'Riot Unit',
     demolisher: 'Demolisher',
   },
+  taxi: { driverless: 'Driverless Taxi', twoSeater: 'Two-Seat Driverless Taxi' },
   attribute: {
     strength: 'Strength',
     agility: 'Agility',

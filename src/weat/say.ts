@@ -5,6 +5,7 @@ import { listOf, localeNow, t, textOf } from '@/i18n'
 import type { Locale } from '@/i18n/locales'
 import type { AffixId } from './affixes'
 import type { AttributeKind } from './attributes'
+import type { TaxiKind } from './cars'
 import type { WearPlace } from './clothes'
 import type { CodexSection } from './codex'
 import type { Doing } from './doings'
@@ -27,6 +28,7 @@ namesIn(localeNow)
 export const gearName = (kind: GearKind) => t(`weat.gear.${kind}`)
 export const effectName = (kind: EffectKind) => t(`weat.effect.${kind}`)
 export const robotName = (kind: RobotKind) => t(`weat.robot.${kind}`)
+export const taxiName = (kind: TaxiKind) => t(`weat.taxi.${kind}`)
 export const attributeName = (kind: AttributeKind) => t(`weat.attribute.${kind}`)
 export const weatherName = (kind: WeatherKind) => t(`weat.weather.${kind}`)
 export const wearName = (place: WearPlace) => t(`weat.wear.${place}`)

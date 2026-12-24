@@ -17,8 +17,8 @@ import { turned } from './driving'
 import { SKIN_PARS, SKIN_VERTEX } from './carSkin'
 import carSkins from './carSkins.png?url'
 import { BrakeLamps } from './brakeLamps'
-import type { CarHarm, Driver } from './carHarm'
-import { BODIES, isTaxi, LOADS, type ParkedCar } from './cars'
+import { type CarHarm, type Driver, unharmed } from './carHarm'
+import { BODIES, isTaxi, LOADS, type ParkedCar, taxiLook, type TaxiKind } from './cars'
 import type { Worn } from './clothes'
 import type { Bathing } from './bathing'
 import { BathModel, headOf } from './bathModel'
@@ -1964,6 +1964,18 @@ export class Stage {
     const size = box.getSize(new T.Vector3())
     const [picture] = this.picturesOf([{ mesh: robot, middle: box.getCenter(new T.Vector3()), r: Math.max(Math.hypot(size.x, size.z) * 0.6, size.y) * 0.54 }], px, px, PERSON_VIEW)
     this.remove(robot)
+    return picture
+  }
+  /** The same of a taxi that drives itself: no one in it, its lamps lit. */
+  taxiPicture(kind: TaxiKind, px = 72) {
+    const look = taxiLook(kind)
+    const car = this.car(look)
+    this.harmCar(car, look, 0, { ...unharmed(), driver: 'machine' })
+    car.updateMatrixWorld(true)
+    const box = new T.Box3().setFromObject(car, true)
+    const size = box.getSize(new T.Vector3())
+    const [picture] = this.picturesOf([{ mesh: car, middle: box.getCenter(new T.Vector3()), r: (size.x + size.z) * 0.36 }], px)
+    this.remove(car)
     return picture
   }
   /** A picture of a person by themselves, all of them, in what they have on; `isBack`: from behind. */

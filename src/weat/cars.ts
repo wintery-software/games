@@ -22,7 +22,13 @@ export const LOADS = 4
 /** The taxis that drove themselves, and now are machines (driverless.ts): looks of their own, after all of those. The tall one has on its roof what it sees with; the golden one is for two, without a wheel to steer it by. */
 export const TAXI = BODIES * LOADS
 export const TWO_SEATER = TAXI + 1
-export const TAXIS: readonly number[] = [TAXI, TWO_SEATER]
+const TAXI_LOOKS = { driverless: TAXI, twoSeater: TWO_SEATER } as const
+export type TaxiKind = keyof typeof TAXI_LOOKS
+export const TAXI_KINDS = Object.keys(TAXI_LOOKS) as readonly TaxiKind[]
+export const taxiLook = (kind: TaxiKind): number => TAXI_LOOKS[kind]
+export const TAXIS: readonly number[] = TAXI_KINDS.map(taxiLook)
+/** Which of them one is, by its look; undefined: a car of another kind. */
+export const taxiOf = (look: number) => TAXI_KINDS.find((kind) => taxiLook(kind) === look)
 export const isTaxi = (look: number) => look >= TAXI
 /** Where a car was made, each with a horn of its own (sound.ts): by its body, so that one that looks the same sounds the same. As many of each as on the streets here. */
 export const MAKES = ['japanese', 'american', 'german', 'korean'] as const

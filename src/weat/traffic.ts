@@ -7,8 +7,8 @@
 
 import { CAR_HEALTH, DRIVER_HEALTH, CRACKED_AT, isDriven, PANE_HEALTH, paneOf, paneTo, THROUGH_GLASS, TYRES, PANES, unharmed, type Struck } from './carHarm'
 import { calm, chase, giveUp, goFor, goHome, type Hunt, isHunting, newsOf, QUIET_S, TAXI_APART, TAXI_HARM, TAXI_SHARE, watch } from './driverless'
-import { crashCost, crashHarm, drive, DRIVE, isShattering } from './driving'
-import { AXLE, BODIES, CAR_L, CAR_W, deepIn, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, TAXIS, type CarInfo } from './cars'
+import { crashCost, crashHarm, drive, DRIVE, isShattering, RAM, ramHarm, ramHarmTo, ramHarmToRobot } from './driving'
+import { AXLE, BODIES, CAR_L, CAR_W, deepIn, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, taxiOf, TAXIS, type CarInfo, type TaxiKind } from './cars'
 import { BLAST, blastAt, varied } from './harm'
 import { SHOT } from './guns'
 import { isInside, type Grid } from './grid'
@@ -107,7 +107,7 @@ type Host = {
   /** One blows up there. */
   blow: (x: number, y: number, z: number, by: string | null) => void
   /** What a taxi of the machines leaves, and is worth to whoever destroyed it. */
-  leaves: (at: { x: number; y: number; z: number }, by: string) => void
+  leaves: (taxi: TaxiKind, at: { x: number; y: number; z: number }, by: string) => void
   /** Its driver gets out, to run from someone or to fight them. */
   out: (c: Car, mood: 'flees' | 'fights', by: string | null) => void
 }
@@ -183,12 +183,6 @@ const CRAWL_V = 1.5
 const CRAWL_R = 8
 /** What it runs into is hurt again only after so long (s). */
 const STRUCK_S = 0.8
-/**
- * From `from` on (m/s), what it runs into is hurt: `least`, and `each` for the square of how fast it goes; a person no more than
- * `most`: one who is well lives through it, however fast. `robots`: so many times that a robot. `lying`: what it does to
- * one it goes over, of what it does to one standing. `drag`: dragged along, one is hurt so much for each m/s, every `DRAG_EVERY_S`.
- */
-const RAM = numbers('ram', { from: [0.5, 30], least: [0, 100], each: [0, 10], most: [0, 1000], robots: [0, 20], lying: [0, 5], drag: [0, 20] })
 /** A robot before a taxi of the machines is pushed so far aside at once, at the most (m). */
 const ASIDE_MOST = 0.5
 /** Run into this fast for each man's weight (m/s), one goes down: for so long, and so much longer for each m/s, and that much more at random (s). */
@@ -268,11 +262,6 @@ const CALLED_R = [24, 70] as const
 
 const round = (v: number) => Math.round(v * 100) / 100
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
-/** The harm done by a car so fast. */
-export const ramHarm = (v: number) => (v < RAM.from ? 0 : RAM.each * v * v + RAM.least)
-/** The same to a person, standing or lying; and to a robot. */
-export const ramHarmTo = (v: number, isLying = false) => Math.min(RAM.most, ramHarm(v) * (isLying ? RAM.lying : 1))
-export const ramHarmToRobot = (v: number, isLying = false) => ramHarm(v) * RAM.robots * (isLying ? RAM.lying : 1)
 /** How long one it knocks off their feet is down (s). */
 export const downBy = (v: number, rnd: () => number) => DOWN.s + v * DOWN.eachS + rnd() * DOWN.moreS
 
@@ -1091,7 +1080,8 @@ export class Traffic {
     this.harmed.set(c, { x: c.x, y: c.y + 0.5, z: c.z })
     this.host.blow(c.x, c.y + 0.5, c.z, c.litBy)
     // (Of a machine a player has destroyed there are parts left, beside it.)
-    if (isTaxiLook(c.look) && c.litBy) this.host.leaves({ ...inCar(c, 0, sizeOf(c.look).w / 2 + 0.7), y: c.y }, c.litBy)
+    const taxi = taxiOf(c.look)
+    if (taxi && c.litBy) this.host.leaves(taxi, { ...inCar(c, 0, sizeOf(c.look).w / 2 + 0.7), y: c.y }, c.litBy)
   }
   /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
   inWay(from: { x: number; y: number; z: number }, x: number, z: number, rise: number, range: number) {
