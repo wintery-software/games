@@ -4,9 +4,9 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { outOf } from './weat-sound-out.mjs'
 
 export const RATE = 44100
-const OUT = new URL('../public/sounds/weat/', import.meta.url).pathname
 /** As loud to an ear (its loudest 50 ms, what is low counting little). */
 const LOUD = 0.12
 const PEAK_MAX = 0.9
@@ -133,7 +133,7 @@ export function writeOptions(options, chosen, make, all) {
       const by = Math.min(LOUD / loud, PEAK_MAX / peak)
       console.log('   peak', (peak * by).toFixed(2), 'loud', (loud * by).toFixed(3), `${(a.length / RATE).toFixed(2)} s`)
       const save = (path) => ffmpeg([...PIPE, '-i', '-', '-map_metadata', '-1', '-codec:a', 'libmp3lame', '-b:a', '96k', path], bytes(a.map((v) => v * by)))
-      if (isChosen) save(join(OUT, `${name}.mp3`))
+      if (isChosen) save(outOf(name))
       if (all) save(join(all, `${name}-${i + 1}.mp3`))
     })
 }

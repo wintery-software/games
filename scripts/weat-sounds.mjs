@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Weat's sounds, cut from free recordings (all CC0) into public/sounds/weat: the short ones in one file,
-// sounds.mp3, and the birds in another, bird-calls.mp3, with where each lies in it (s) in src/weat/sounds.json; and the
-// loops, a file each.
+// Weat's sounds, cut from free recordings (all CC0) into public/assets/sounds, a file each, and of what has more than one
+// take, a file for each of them.
 //
 //   node scripts/weat-sounds.mjs <folder>
 //
@@ -26,17 +25,13 @@
 // Each is softened above 5 kHz, starts on its sound, fades out, and is as loud as the others.
 
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { outOf } from './weat-sound-out.mjs'
 
 const from = process.argv[2]
 if (!from) throw new Error('node scripts/weat-sounds.mjs <folder of recordings>')
-const OUT = new URL('../public/sounds/weat/', import.meta.url).pathname
-const JSON_OUT = new URL('../src/weat/sounds.json', import.meta.url).pathname
 const RATE = 44100
-/** Between two in the one file (s): some decoders put a little of their own before it. */
-const GAP_S = 0.15
 /** The loudest 50 ms of a short sound, and the whole of a loop (root mean square). */
 const LOUD = 0.2
 const LOOP_LOUD = 0.1
@@ -153,7 +148,8 @@ const LOOPS = {
   wind: { of: 'bsb/0908', at: 5.5, s: 28, soft: 1600 },
   water: { of: 'sfx2/sfx100v2_loop_water_02', at: 0, s: 7.4, soft: 4000 },
   wheels: { of: 'sfx2/sfx100v2_loop_machine_01', at: 0, s: 6.2, soft: 3000 },
-  propeller: { of: 'bsb/3546', at: 8, s: 9, soft: 3000 },
+  // (A small propeller's, slowed to a big one's.)
+  propeller: { of: 'bsb/3546', at: 8, s: 16.3, soft: 1650, rate: 0.55 },
 }
 const LOOP_OVER_S = 1.2
 /** More of it at each end of the file: a decoder may add its own there. */
@@ -229,7 +225,7 @@ function over(a, b, at) {
   }
   return out
 }
-const save = (a, file, bits) => ffmpeg(['-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', '-', '-b:a', bits, join(OUT, file)], Buffer.from(a.buffer, a.byteOffset, a.byteLength))
+const save = (a, name, bits, take) => ffmpeg(['-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', '-', '-b:a', bits, outOf(name, take)], Buffer.from(a.buffer, a.byteOffset, a.byteLength))
 
 const all = Object.entries(CLIPS).map(([name, specs]) => [name, specs.map((c) => clip(c, isSwelling(name, c)))])
 for (const [name, clips] of Object.entries(LAYERED)) all.push([name, clips.map((layers) => layered(name, layers))])
@@ -241,30 +237,12 @@ for (const [name, clips] of Object.entries(LAYERED)) all.push([name, clips.map((
   for (let i = 0; i < a.length; i++) a[i] *= Math.min(1, i / (RATE * 0.05), (a.length - 1 - i) / (RATE * 0.05))
   all.push(['fuse', [scale(a, LOUD / rms(a))]])
 }
-/** Lays them one after another in a file; where each lies in it. */
-function lay(all, file, bits) {
-  const where = {}
-  const laid = []
-  let at = GAP_S
-  for (const [name, clips] of all)
-    where[name] = clips.map((c) => {
-      laid.push([at, c])
-      const is = [+at.toFixed(3), +(c.length / RATE).toFixed(3)]
-      at += c.length / RATE + GAP_S
-      return is
-    })
-  const sheet = new Float32Array(Math.ceil(at * RATE))
-  for (const [s, c] of laid) sheet.set(c, Math.round(+s.toFixed(3) * RATE))
-  save(sheet, file, bits)
-  console.log(`${file}: ${laid.length} clips, ${at.toFixed(1)} s`)
-  return where
-}
-const clips = lay(all, 'sounds.mp3', '80k')
-const birds = lay(Object.entries(BIRDS).map(([name, b]) => [name, b.of.map((c) => clip(c, false, b.band))]), 'bird-calls.mp3', '64k')
+const saveAll = (name, clips, bits) => clips.forEach((c, i) => save(c, name, bits, clips.length > 1 && i + 1))
+for (const [name, clips] of all) saveAll(name, clips, '80k')
+for (const [name, b] of Object.entries(BIRDS)) saveAll(name, b.of.map((c) => clip(c, false, b.band)), '64k')
 
-const loops = {}
 for (const [name, l] of Object.entries(LOOPS)) {
-  const a = read(l.of, { at: l.at, s: l.s + LOOP_OVER_S, soft: l.soft })
+  const a = read(l.of, { at: l.at, s: (l.s + LOOP_OVER_S) * (l.rate ?? 1), soft: l.soft, rate: l.rate })
   const n = Math.round(l.s * RATE)
   // What comes after its end is laid over its start.
   const round = a.slice(0, n)
@@ -275,10 +253,5 @@ for (const [name, l] of Object.entries(LOOPS)) {
   const spare = Math.round(LOOP_SPARE_S * RATE)
   const out = new Float32Array(n + spare * 2)
   for (let i = 0; i < out.length; i++) out[i] = round[(i - spare + n) % n]
-  save(scale(out, LOOP_LOUD / rms(out)), `${name}.mp3`, '56k')
-  loops[name] = [LOOP_SPARE_S, +(LOOP_SPARE_S + n / RATE).toFixed(3)]
+  save(scale(out, LOOP_LOUD / rms(out)), name, '56k')
 }
-/** Where each sound lies goes with the one file it lies in: the page asks for that very file, never one it kept from before. */
-const versionOf = (file) => createHash('sha256').update(readFileSync(join(OUT, file))).digest('hex').slice(0, 8)
-const files = { clips: `sounds.mp3?v=${versionOf('sounds.mp3')}`, birds: `bird-calls.mp3?v=${versionOf('bird-calls.mp3')}` }
-writeFileSync(JSON_OUT, `${JSON.stringify({ files, clips, birds, loops }, null, 1).replace(/\[\s+([\d.]+),\s+([\d.]+)\s+\]/g, '[$1, $2]')}\n`)

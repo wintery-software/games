@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The doors of Weat's shops and garages, cut from free recordings of real doors into public/sounds/weat:
+// The doors of Weat's shops and garages, cut from free recordings of real doors into public/assets/sounds:
 // door-open.mp3 and door-shut.mp3, one of glass or metal; shutter-up.mp3 and shutter-down.mp3, one that rolls up.
 //
 //   node scripts/weat-door-sounds.mjs <folder of recordings> [<folder for every option>]

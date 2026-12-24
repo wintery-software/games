@@ -42,7 +42,7 @@ import { setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { changeOf, CLIP_OUT_S, Ears, fillingOf, groundAt, stuffOf, type Around, type Sound } from './hear'
-import type { Muttered, Running } from './sound'
+import { longOf, type Muttered, type Running } from './sound'
 import { ROLL_V, TYRES_FAR, tyresOf, type Tyres } from './tyres'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
@@ -213,6 +213,8 @@ const CRASH_V = 2.5
 const DOOR_SHUTS_MS = 620
 const CRANK_EVERY_MS = 4500
 const CRASH_JOLT_V = 18
+/** From here on a crash is heard as a heavy one (m/s). */
+const HEAVY_CRASH_V = 8
 /** Someone run into slows it so. */
 const RAM_K = 0.82
 /** A `ping` unanswered for so long is asked again (ms). */
@@ -2322,8 +2324,8 @@ export class Play {
     if (harm.isWreck || this.isCatchingUp) return void (c.barS = 0)
     if (harm.health < was.health) c.barS = BAR_S
     const { effects } = this
-    if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('break-glass', x, y, z)
-    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'hit-metal', x, y, z)
+    if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
+    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'car-hit', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y + 1, c.z), setTimeout(() => this.sound('car-door-shut', c.x, c.y + 1, c.z), DOOR_SHUTS_MS)
     if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y + 1, c.z)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
@@ -2388,7 +2390,7 @@ export class Play {
     this.putCar(c, dt)
     Object.assign(this.me!, { x: d.x, y, z: d.z, facing, vy: 0, isGrounded: true, on: null })
     const isHit = hit.v > CRASH_V
-    if (isHit) this.sound('ram', d.x, y, d.z, Math.min(1, 0.2 + hit.v / 16)), this.stage.jolt(Math.min(0.8, hit.v / CRASH_JOLT_V))
+    if (isHit) this.sound(hit.v < HEAVY_CRASH_V ? 'car-crash-light' : 'car-crash-heavy', d.x, y, d.z, Math.min(1, 0.2 + hit.v / 16)), this.stage.jolt(Math.min(0.8, hit.v / CRASH_JOLT_V))
     if (!isHit && now - this.sentAt < SEND_EVERY_MS) return
     this.sentAt = now
     this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })
@@ -3317,7 +3319,7 @@ export class Play {
     if (!p || (isMe && n.slot !== this.own.hand)) return
     const kind = isMe ? this.inHand : (p as Person).holds
     const change = changeOf(kind)
-    if (change) this.fillings.set(n.id, { kind: kind!, due: fillingOf(change, n.s).map(({ sound, at }) => ({ sound, at: this.time + at })) })
+    if (change) this.fillings.set(n.id, { kind: kind!, due: fillingOf(change, n.s, longOf).map(({ sound, at }) => ({ sound, at: this.time + at })) })
     else this.fillings.delete(n.id)
     p.model?.userData.motion.reload(n.s)
     if (isMe) this.beginFilling(n.slot, n.s)

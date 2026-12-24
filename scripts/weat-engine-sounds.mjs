@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A driven car in Weat, cut from free recordings of real ones into public/sounds/weat: engine-start.mp3 and
+// A driven car in Weat, cut from free recordings of real ones into public/assets/sounds: engine-start.mp3 and
 // engine-stop.mp3; engine-idle.mp3 and engine-run.mp3, which go round, and which src/weat/engine.ts turns up, down
 // and faster with the car; and tyre-burst.mp3.
 //

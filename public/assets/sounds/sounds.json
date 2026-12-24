@@ -1,0 +1,1524 @@
+{
+ "about": "Weat 全部音效的清单：每条的名称即文件名（variants 大于 1 时，文件名以 -1、-2 …… 结尾）。README.md 由此生成：npm run sounds。",
+ "format": {
+  "type": "mp3",
+  "sampleRate": 44100,
+  "channels": 1,
+  "kbps": 128,
+  "peakDb": -1
+ },
+ "rules": [
+  "每个文件只含一个声音，单声道，44.1 kHz，MP3 128 kbps（最低 96 kbps），峰值不超过 −1 dB。",
+  "近距离、干声：几乎无混响与回声。远近、室内回声与车内的沉闷感均由游戏处理。",
+  "高频柔和：游戏会减弱 4.5 kHz 以上的部分，因此声音的主体与细节应落在 4.5 kHz 以下，仍须清晰，不得沉闷。",
+  "真实感优先，听感须如实地录音；不得有电子合成器质感，不得似敲钟。",
+  "不含人声、语言与音乐（NPC 咕噜声与丧尸的喉音除外，但均不得含可辨认的语言）。",
+  "单次声音：开头不留静音，10 毫秒内起音；自然收尾，不得硬切。",
+  "循环声音（文件名以 -loop 结尾）：首尾无缝，全程音量与音色均匀，不含单独突出的事件。",
+  "同一声音的多个变体须明显出自同一来源，但彼此不同；响度一致。",
+  "时长为目前文件的时长，除另有要求外，可在其 0.7 至 1.5 倍之间；枪械装填的声音不宜更长，否则会超出装填时间。",
+  "音量无需与现有文件一致，游戏会自动匹配；同一声音的各变体之间须一致。"
+ ],
+ "folders": {
+  "guns": "枪械：射击与装填",
+  "melee": "近战",
+  "zombies": "丧尸",
+  "player": "玩家",
+  "footsteps": "脚步",
+  "vehicles": "车辆",
+  "explosions": "爆炸",
+  "buildings": "建筑：门、卷帘门、电梯、淋浴",
+  "ambience": "环境：天气、鸟类",
+  "npc": "NPC",
+  "blocks": "方块（建造功能，暂停）",
+  "machines": "机器（建造功能，暂停）"
+ },
+ "sounds": {
+  "guns/pistol-shot": {
+   "seconds": 0.49,
+   "level": 0.282,
+   "verdict": "unheard",
+   "when": "9 毫米手枪开火，每发一声",
+   "sound": "紧实清脆的 9 毫米枪声，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/p320-shot": {
+   "seconds": 0.42,
+   "level": 0.209,
+   "verdict": "unheard",
+   "when": "9 毫米全尺寸手枪（Q320）开火，每发一声",
+   "sound": "9 毫米枪声，比普通手枪略沉、略饱满，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/p365-shot": {
+   "seconds": 0.28,
+   "level": 0.261,
+   "verdict": "unheard",
+   "when": "9 毫米微型手枪（P365）开火，每发一声",
+   "sound": "短枪管的 9 毫米枪声，更短、更尖脆但不刺耳，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/pdp-shot": {
+   "seconds": 0.48,
+   "level": 0.196,
+   "verdict": "unheard",
+   "when": "9 毫米手枪（QDQ）开火，每发一声",
+   "sound": "9 毫米枪声，利落，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/glock18-shot": {
+   "seconds": 0.2,
+   "level": 0.295,
+   "verdict": "unheard",
+   "when": "全自动手枪，每秒约 20 发开火，每发一声",
+   "sound": "单发声音，极短（0.2 秒以内收尾），连续叠加时仍能分辨每一发"
+  },
+  "guns/staccato-shot": {
+   "seconds": 0.34,
+   "level": 0.245,
+   "verdict": "unheard",
+   "when": "9 毫米竞赛手枪开火，每发一声",
+   "sound": "9 毫米枪声，厚实而干净，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/m1911-shot": {
+   "seconds": 0.44,
+   "level": 0.195,
+   "verdict": "unheard",
+   "when": ".45 口径老式手枪（M1911）开火，每发一声",
+   "sound": ".45 口径，低沉饱满，比 9 毫米更钝，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/revolver-shot": {
+   "seconds": 0.83,
+   "level": 0.333,
+   "verdict": "unheard",
+   "when": ".357 左轮手枪开火，每发一声",
+   "sound": "马格南枪声，比 9 毫米响亮厚重得多，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/mp5-shot": {
+   "seconds": 0.37,
+   "level": 0.233,
+   "verdict": "unheard",
+   "when": "9 毫米冲锋枪（MQ5），每秒约 13 发开火，每发一声",
+   "sound": "单发声音，短促、紧密，连续叠加时不混成一片"
+  },
+  "guns/vector-shot": {
+   "seconds": 0.26,
+   "level": 0.306,
+   "verdict": "unheard",
+   "when": ".45 冲锋枪（Vecta），每秒约 20 发开火，每发一声",
+   "sound": "单发声音，短、低沉而闷实，连续叠加时仍能分辨每一发"
+  },
+  "guns/rimfire-rifle-shot": {
+   "seconds": 0.31,
+   "level": 0.29,
+   "verdict": "unheard",
+   "when": ".22 小口径步枪开火，每发一声",
+   "sound": "轻而干脆的一声，明显小于其他枪"
+  },
+  "guns/ar15-shot": {
+   "seconds": 0.63,
+   "level": 0.226,
+   "verdict": "unheard",
+   "when": "5.56 毫米步枪（AR）开火，每发一声",
+   "sound": "尖利有力的步枪声，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/ddm4-shot": {
+   "seconds": 0.49,
+   "level": 0.206,
+   "verdict": "unheard",
+   "when": "5.56 毫米步枪（BBM4）开火，每发一声",
+   "sound": "与 AR 步枪同口径，更紧实、更干净，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/ak47-shot": {
+   "seconds": 0.55,
+   "level": 0.23,
+   "verdict": "unheard",
+   "when": "7.62×39 毫米步枪（AK）开火，每发一声",
+   "sound": "比 5.56 毫米更低沉、更粗粝，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/mcx-shot": {
+   "seconds": 0.64,
+   "level": 0.212,
+   "verdict": "unheard",
+   "when": ".300 BLK 步枪（ZCX，带消音器）开火，每发一声",
+   "sound": "消音后的步枪：低而闷的一声，带枪机动作的金属声"
+  },
+  "guns/sks-shot": {
+   "seconds": 0.49,
+   "level": 0.166,
+   "verdict": "unheard",
+   "when": "7.62×39 毫米老式半自动步枪（SKS）开火，每发一声",
+   "sound": "与 AK 同口径，枪管更长，声音更饱满，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/garand-shot": {
+   "seconds": 0.66,
+   "level": 0.195,
+   "verdict": "unheard",
+   "when": ".30-06 老式半自动步枪（M1 加兰德）开火，每发一声",
+   "sound": "厚重响亮的全威力步枪声，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/sr25-shot": {
+   "seconds": 0.51,
+   "level": 0.222,
+   "verdict": "unheard",
+   "when": "7.62×51 毫米精确射手步枪（SR-25）开火，每发一声",
+   "sound": "有力、紧实的全威力步枪声，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/m14-shot": {
+   "seconds": 0.69,
+   "level": 0.232,
+   "verdict": "unheard",
+   "when": "7.62×51 毫米步枪（M14）开火，每发一声",
+   "sound": "厚重的全威力步枪声，比 SR-25 更粗，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/svd-shot": {
+   "seconds": 0.69,
+   "level": 0.242,
+   "verdict": "unheard",
+   "when": "7.62×54 毫米精确射手步枪（SVD）开火，每发一声",
+   "sound": "厚重、略长的全威力步枪声，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/hunting-rifle-shot": {
+   "seconds": 0.84,
+   "level": 0.249,
+   "verdict": "unheard",
+   "when": ".308 栓动猎枪开火，每发一声",
+   "sound": "一声响亮厚实的猎枪声，不含拉栓声，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/t3x-shot": {
+   "seconds": 0.95,
+   "level": 0.247,
+   "verdict": "unheard",
+   "when": ".308 栓动步枪（T4x）开火，每发一声",
+   "sound": "响亮的步枪声，约 0.45 秒后接一次轻快的拉栓声"
+  },
+  "guns/mosin-shot": {
+   "seconds": 0.87,
+   "level": 0.201,
+   "verdict": "unheard",
+   "when": "7.62×54 毫米老式栓动步枪（莫辛－纳甘）开火，每发一声",
+   "sound": "粗重响亮的步枪声，约 0.6 秒后接一次生涩的拉栓声"
+  },
+  "guns/kar98k-shot": {
+   "seconds": 0.85,
+   "level": 0.219,
+   "verdict": "unheard",
+   "when": "7.92 毫米老式栓动步枪（98k）开火，每发一声",
+   "sound": "厚重响亮的步枪声，约 0.6 秒后接一次顺滑的拉栓声"
+  },
+  "guns/axmc-shot": {
+   "seconds": 1.38,
+   "level": 0.254,
+   "verdict": "unheard",
+   "when": ".338 狙击步枪（AXMC）开火，每发一声",
+   "sound": "极有力、低沉的一声，约 0.9 秒后接一次扎实的拉栓声"
+  },
+  "guns/m82-shot": {
+   "seconds": 1.16,
+   "level": 0.269,
+   "verdict": "unheard",
+   "when": ".50 反器材步枪（86）开火，每发一声",
+   "sound": "全部枪中最重的一声：低频冲击强烈，略带枪机后座声，仍须短尾"
+  },
+  "guns/shotgun-shot": {
+   "seconds": 0.68,
+   "level": 0.191,
+   "verdict": "unheard",
+   "when": "12 号泵动霰弹枪开火，每发一声",
+   "sound": "宽厚猛烈的一声，不含上膛声，近距离、干声，起音迅猛，尾音短，不含远处回声"
+  },
+  "guns/garand-clip-ping": {
+   "seconds": 0.35,
+   "level": 0.198,
+   "verdict": "unheard",
+   "when": "M1 加兰德打完最后一发 0.13 秒后，空弹夹弹出",
+   "sound": "钢制弹夹弹出的一声「叮」：单音，清亮而不尖锐，很快消失"
+  },
+  "guns/pistol-magazine-out": {
+   "seconds": 0.11,
+   "level": 0.023,
+   "verdict": "unheard",
+   "when": "各型手枪开始装填：弹匣脱落",
+   "sound": "塑料与金属的弹匣滑出，极短",
+   "note": "开始装填时立即播放"
+  },
+  "guns/pistol-magazine-in": {
+   "seconds": 0.77,
+   "level": 0.199,
+   "verdict": "confirmed",
+   "when": "各型手枪装填结束：推入弹匣，拉套筒",
+   "sound": "推入弹匣的一声，随即套筒后拉并复位；复位声落在文件末尾",
+   "words": "1 可以，但是是手枪，步枪和狙击枪的呢"
+  },
+  "guns/m1911-magazine-out": {
+   "seconds": 0.12,
+   "level": 0.108,
+   "verdict": "unheard",
+   "when": "M1911 开始装填：弹匣脱落",
+   "sound": "全钢弹匣滑出"
+  },
+  "guns/m1911-magazine-in": {
+   "seconds": 0.51,
+   "level": 0.115,
+   "verdict": "unheard",
+   "when": "M1911 装填结束：推入弹匣，释放套筒",
+   "sound": "全钢手枪，声音比现代手枪更沉；套筒复位声落在末尾"
+  },
+  "guns/rifle-magazine-out": {
+   "seconds": 0.18,
+   "level": 0.096,
+   "verdict": "unheard",
+   "when": "AR、AK 等步枪与冲锋枪开始装填：取下弹匣",
+   "sound": "弹匣卡榫松开，弹匣抽出"
+  },
+  "guns/rifle-magazine-in": {
+   "seconds": 0.76,
+   "level": 0.199,
+   "verdict": "unheard",
+   "when": "同上，装填结束：插入弹匣，拉枪机",
+   "sound": "插入弹匣的一声，随即枪机后拉并复位；复位声落在末尾"
+  },
+  "guns/marksman-magazine-out": {
+   "seconds": 0.29,
+   "level": 0.178,
+   "verdict": "unheard",
+   "when": "SR-25、M14、SVD 开始装填：取下弹匣",
+   "sound": "比普通步枪更重的弹匣抽出"
+  },
+  "guns/marksman-magazine-in": {
+   "seconds": 0.88,
+   "level": 0.178,
+   "verdict": "unheard",
+   "when": "同上，装填结束：插入弹匣，拉枪机",
+   "sound": "更沉的弹匣与枪机声；复位声落在末尾"
+  },
+  "guns/bolt-rifle-magazine-out": {
+   "seconds": 0.61,
+   "level": 0.179,
+   "verdict": "unheard",
+   "when": "T4x、AXMC 开始装填：拉开枪栓，取下弹匣",
+   "sound": "旋转枪栓抬起、后拉，精密而干净"
+  },
+  "guns/bolt-rifle-magazine-in": {
+   "seconds": 0.98,
+   "level": 0.178,
+   "verdict": "unheard",
+   "when": "同上，装填结束：插入弹匣，推回枪栓",
+   "sound": "插入弹匣，枪栓前推并下压；闭锁声落在末尾"
+  },
+  "guns/heavy-rifle-magazine-out": {
+   "seconds": 0.5,
+   "level": 0.213,
+   "verdict": "unheard",
+   "when": "86 反器材步枪开始装填：取下弹匣",
+   "sound": "大型钢制弹匣抽出，沉重"
+  },
+  "guns/heavy-rifle-magazine-in": {
+   "seconds": 1.18,
+   "level": 0.178,
+   "verdict": "unheard",
+   "when": "86 反器材步枪装填结束：插入弹匣，拉枪机",
+   "sound": "沉重的弹匣插入，粗大的枪机后拉并复位；复位声落在末尾"
+  },
+  "guns/revolver-cases-out": {
+   "seconds": 1.2,
+   "level": 0.159,
+   "verdict": "unheard",
+   "when": "左轮开始装填：转轮摆出，弹壳落地",
+   "sound": "转轮摆出，退壳杆一推，数枚铜壳散落"
+  },
+  "guns/revolver-round-in": {
+   "variants": 3,
+   "seconds": 0.16,
+   "level": 0.089,
+   "verdict": "unheard",
+   "when": "左轮逐发装弹，每发一声",
+   "sound": "一枚子弹滑入弹巢，极短、轻"
+  },
+  "guns/revolver-cylinder-shut": {
+   "seconds": 0.38,
+   "level": 0.171,
+   "verdict": "unheard",
+   "when": "左轮装填结束：转轮合上",
+   "sound": "转轮合拢并锁定的一声金属扣合，落在末尾"
+  },
+  "guns/shotgun-shell-in": {
+   "variants": 3,
+   "seconds": 0.24,
+   "level": 0.093,
+   "verdict": "unheard",
+   "when": "霰弹枪逐发装弹，每发一声",
+   "sound": "塑壳霰弹推入管状弹仓，带弹簧阻力"
+  },
+  "guns/shotgun-pump": {
+   "seconds": 0.68,
+   "level": 0.145,
+   "verdict": "unheard",
+   "when": "霰弹枪装填结束：推拉护木上膛",
+   "sound": "护木后拉、前推，两段有力的机械声；第二声落在末尾"
+  },
+  "guns/hunting-rifle-bolt-open": {
+   "seconds": 0.61,
+   "level": 0.179,
+   "verdict": "unheard",
+   "when": "猎枪开始装填：拉开枪栓",
+   "sound": "枪栓抬起、后拉"
+  },
+  "guns/hunting-rifle-round-in": {
+   "variants": 3,
+   "seconds": 0.2,
+   "level": 0.104,
+   "verdict": "unheard",
+   "when": "猎枪逐发压弹，每发一声",
+   "sound": "一枚步枪弹压入弹仓，轻而短"
+  },
+  "guns/hunting-rifle-bolt-shut": {
+   "seconds": 0.56,
+   "level": 0.173,
+   "verdict": "unheard",
+   "when": "猎枪装填结束：推回枪栓",
+   "sound": "枪栓前推并下压；闭锁声落在末尾"
+  },
+  "guns/garand-bolt-open": {
+   "seconds": 0.42,
+   "level": 0.187,
+   "verdict": "unheard",
+   "when": "M1 加兰德开始装填：拉开枪机",
+   "sound": "导杆后拉并锁定，厚重"
+  },
+  "guns/garand-clip-in": {
+   "seconds": 0.65,
+   "level": 0.132,
+   "verdict": "unheard",
+   "when": "M1 加兰德装填结束：压入弹夹，枪机复位",
+   "sound": "八发弹夹压入，枪机猛然前冲；复位声落在末尾"
+  },
+  "guns/mosin-bolt-open": {
+   "seconds": 0.44,
+   "level": 0.148,
+   "verdict": "unheard",
+   "when": "莫辛－纳甘开始装填：拉开枪栓",
+   "sound": "生涩的老式枪栓抬起、后拉"
+  },
+  "guns/mosin-clip-in": {
+   "seconds": 0.28,
+   "level": 0.108,
+   "verdict": "unheard",
+   "when": "莫辛－纳甘：桥夹压弹",
+   "sound": "五发子弹由桥夹一次压入弹仓"
+  },
+  "guns/mosin-bolt-shut": {
+   "seconds": 0.42,
+   "level": 0.162,
+   "verdict": "unheard",
+   "when": "莫辛－纳甘装填结束：推回枪栓",
+   "sound": "枪栓前推并下压；闭锁声落在末尾"
+  },
+  "guns/kar98k-bolt-open": {
+   "seconds": 0.33,
+   "level": 0.202,
+   "verdict": "unheard",
+   "when": "98k 开始装填：拉开枪栓",
+   "sound": "顺滑的老式枪栓抬起、后拉"
+  },
+  "guns/kar98k-clip-in": {
+   "seconds": 0.21,
+   "level": 0.146,
+   "verdict": "unheard",
+   "when": "98k：桥夹压弹",
+   "sound": "五发子弹由桥夹一次压入弹仓"
+  },
+  "guns/kar98k-bolt-shut": {
+   "seconds": 0.47,
+   "level": 0.171,
+   "verdict": "unheard",
+   "when": "98k 装填结束：推回枪栓",
+   "sound": "枪栓前推并下压；闭锁声落在末尾"
+  },
+  "guns/sks-bolt-open": {
+   "seconds": 0.25,
+   "level": 0.135,
+   "verdict": "unheard",
+   "when": "SKS 开始装填：拉开枪机",
+   "sound": "枪机后拉并锁定"
+  },
+  "guns/sks-clip-in": {
+   "seconds": 0.24,
+   "level": 0.113,
+   "verdict": "unheard",
+   "when": "SKS：桥夹压弹",
+   "sound": "十发子弹由桥夹压入弹仓"
+  },
+  "guns/sks-bolt-shut": {
+   "seconds": 0.3,
+   "level": 0.196,
+   "verdict": "unheard",
+   "when": "SKS 装填结束：枪机复位",
+   "sound": "枪机前冲复位，短而有力"
+  },
+  "melee/blade-swing": {
+   "variants": 3,
+   "seconds": 0.19,
+   "level": 0.191,
+   "verdict": "redo",
+   "when": "挥动刀具",
+   "sound": "只有破风声，短而轻，无金属声",
+   "words": "太响",
+   "note": "音量已在游戏中调低"
+  },
+  "melee/blade-hit": {
+   "variants": 3,
+   "seconds": 0.36,
+   "level": 0.19,
+   "verdict": "redo",
+   "when": "刀具砍中丧尸或玩家",
+   "sound": "刀刃切入血肉，湿而闷，不含惨叫",
+   "words": "不像"
+  },
+  "melee/blunt-swing": {
+   "variants": 3,
+   "seconds": 0.33,
+   "level": 0.192,
+   "verdict": "redo",
+   "when": "挥动球棒、撬棍、斧头等",
+   "sound": "沉重物体的破风声；越重的武器播放得越响",
+   "note": "试听页已确认改用原来的复活声，尚未换上"
+  },
+  "melee/blunt-hit": {
+   "variants": 4,
+   "seconds": 0.22,
+   "level": 0.186,
+   "verdict": "unheard",
+   "when": "钝器击中丧尸或玩家",
+   "sound": "硬物砸中身体的闷响，力度足"
+  },
+  "melee/fist-swing": {
+   "variants": 4,
+   "seconds": 0.22,
+   "level": 0.189,
+   "verdict": "confirmed",
+   "when": "空手挥拳",
+   "sound": "衣袖与空气的轻响"
+  },
+  "melee/fist-hit": {
+   "variants": 4,
+   "seconds": 0.28,
+   "level": 0.19,
+   "verdict": "confirmed",
+   "when": "拳头击中身体",
+   "sound": "厚实、低沉的一拳，无尖锐成分"
+  },
+  "footsteps/step-stone": {
+   "variants": 5,
+   "seconds": 0.33,
+   "level": 0.184,
+   "verdict": "confirmed",
+   "when": "在水泥、砖石、瓷砖上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "硬底短促、干燥的一步；一步一声，不得包含两步"
+  },
+  "footsteps/step-asphalt": {
+   "variants": 5,
+   "seconds": 0.71,
+   "level": 0.189,
+   "verdict": "confirmed",
+   "when": "在沥青路上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "比水泥更钝，略带砂砾感；一步一声，不得包含两步"
+  },
+  "footsteps/step-wet-pavement": {
+   "variants": 5,
+   "seconds": 0.42,
+   "level": 0.183,
+   "verdict": "confirmed",
+   "when": "在雨天的硬地面上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "硬地上一层薄水，轻微水声；一步一声，不得包含两步"
+  },
+  "footsteps/step-grass": {
+   "variants": 6,
+   "seconds": 0.36,
+   "level": 0.175,
+   "verdict": "confirmed",
+   "when": "在草地上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "柔软的草叶轻擦；一步一声，不得包含两步"
+  },
+  "footsteps/step-dry-grass": {
+   "variants": 5,
+   "seconds": 0.86,
+   "level": 0.132,
+   "verdict": "confirmed",
+   "when": "在枯草地上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "枯草脆响；一步一声，不得包含两步"
+  },
+  "footsteps/step-earth": {
+   "variants": 5,
+   "seconds": 0.4,
+   "level": 0.189,
+   "verdict": "confirmed",
+   "when": "在泥土上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "松软的闷响；一步一声，不得包含两步"
+  },
+  "footsteps/step-gravel": {
+   "variants": 6,
+   "seconds": 0.75,
+   "level": 0.114,
+   "verdict": "confirmed",
+   "when": "在碎石、木屑上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "碎石受压，颗粒清晰；一步一声，不得包含两步"
+  },
+  "footsteps/step-sand": {
+   "variants": 6,
+   "seconds": 0.66,
+   "level": 0.149,
+   "verdict": "confirmed",
+   "when": "在沙地上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "细沙下陷；一步一声，不得包含两步"
+  },
+  "footsteps/step-wood": {
+   "variants": 5,
+   "seconds": 0.24,
+   "level": 0.19,
+   "verdict": "confirmed",
+   "when": "在木地板上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "空心木板；一步一声，不得包含两步"
+  },
+  "footsteps/step-metal": {
+   "variants": 5,
+   "seconds": 0.23,
+   "level": 0.189,
+   "verdict": "redo",
+   "when": "在金属板上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "鞋底踏在金属板上，略空，不清脆；一步一声，不得包含两步",
+   "words": "不像"
+  },
+  "footsteps/step-glass": {
+   "variants": 5,
+   "seconds": 0.11,
+   "level": 0.177,
+   "verdict": "confirmed",
+   "when": "在玻璃上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "踏在厚玻璃上，短促；一步一声，不得包含两步"
+  },
+  "footsteps/step-snow": {
+   "variants": 6,
+   "seconds": 0.36,
+   "level": 0.191,
+   "verdict": "confirmed",
+   "when": "在积雪上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "积雪受压；一步一声，不得包含两步"
+  },
+  "footsteps/step-shallow-water": {
+   "variants": 5,
+   "seconds": 1.02,
+   "level": 0.137,
+   "verdict": "confirmed",
+   "when": "在浅水上行走，每步一声；奔跑、起跳、落地使用同一组，由游戏改变快慢和音量",
+   "sound": "脚踩入浅水；一步一声，不得包含两步"
+  },
+  "player/hurt": {
+   "seconds": 0.46,
+   "level": 0.251,
+   "verdict": "confirmed",
+   "when": "玩家受到伤害",
+   "sound": "身体受击的闷响，不含人声"
+  },
+  "player/death-blow": {
+   "seconds": 1.94,
+   "level": 0.232,
+   "verdict": "redo",
+   "when": "自己死亡的瞬间，仅自己可闻，画面同时放慢",
+   "sound": "沉重的一击，低频余韵渐弱",
+   "words": "2，但是长一点"
+  },
+  "player/body-fall": {
+   "seconds": 0.6,
+   "level": 0.227,
+   "verdict": "redo",
+   "when": "玩家或丧尸的身体倒地",
+   "sound": "身体落在地面的闷响，带少量沙土声",
+   "words": "不像"
+  },
+  "player/respawn": {
+   "seconds": 0.44,
+   "level": 0.351,
+   "verdict": "redo",
+   "when": "玩家复活",
+   "sound": "极轻的一声",
+   "words": "不是很需要复活音效，哪个游戏有复活音效？",
+   "note": "可不制作"
+  },
+  "player/pick-up": {
+   "variants": 5,
+   "seconds": 0.1,
+   "level": 0.19,
+   "verdict": "redo",
+   "when": "捡起物品或金币，每件一声",
+   "sound": "低而短的一声「咚」，连续多声时不得嘈杂",
+   "words": "太闷"
+  },
+  "player/eat": {
+   "variants": 2,
+   "seconds": 0.5,
+   "level": 0.16,
+   "verdict": "redo",
+   "when": "开始进食",
+   "sound": "连咬两口食物",
+   "note": "试听页已确认「连咬两口」，尚未换上"
+  },
+  "player/use-medicine": {
+   "variants": 2,
+   "seconds": 0.6,
+   "level": 0.189,
+   "verdict": "redo",
+   "when": "开始使用药品或绷带",
+   "sound": "轻轻摇动药瓶，倒出药片",
+   "words": "药瓶 太响了",
+   "note": "音量已在游戏中调低"
+  },
+  "player/water-splash": {
+   "variants": 3,
+   "seconds": 0.7,
+   "level": 0.164,
+   "verdict": "confirmed",
+   "when": "从高处落入水中",
+   "sound": "身体入水"
+  },
+  "zombies/death": {
+   "variants": 3,
+   "seconds": 0.57,
+   "level": 0.183,
+   "verdict": "confirmed",
+   "when": "丧尸被击倒",
+   "sound": "湿重、破碎的倒下声，不含喊叫"
+  },
+  "zombies/spitter-spit": {
+   "variants": 2,
+   "seconds": 0.3,
+   "level": 0.149,
+   "verdict": "confirmed",
+   "when": "喷吐者吐出毒液",
+   "sound": "黏液喷出"
+  },
+  "zombies/bloater-burst": {
+   "variants": 2,
+   "seconds": 0.72,
+   "level": 0.134,
+   "verdict": "redo",
+   "when": "膨胀者爆开",
+   "sound": "充满液体的身体爆裂，湿、厚、有冲击力",
+   "words": "不像"
+  },
+  "explosions/explosion": {
+   "seconds": 1.88,
+   "level": 0.24,
+   "verdict": "redo",
+   "when": "车辆等爆炸",
+   "sound": "近处的真实爆炸：先有清晰的冲击，再有低频与碎屑，不闷",
+   "words": "太闷"
+  },
+  "explosions/bomb-fuse": {
+   "seconds": 2.2,
+   "level": 0.154,
+   "verdict": "redo",
+   "when": "炸弹引信燃烧",
+   "sound": "引信嘶嘶燃烧，均匀",
+   "words": "太闷",
+   "isPaused": true
+  },
+  "vehicles/engine-japanese-start": {
+   "seconds": 2.48,
+   "level": 0.143,
+   "verdict": "confirmed",
+   "when": "玩家坐进日系车并点火",
+   "sound": "起动机转动，引擎点着后进入怠速；现代新车，不得吵闹"
+  },
+  "vehicles/engine-japanese-idle-loop": {
+   "seconds": 5.97,
+   "loop": true,
+   "hz": 28,
+   "level": 0.134,
+   "verdict": "confirmed",
+   "when": "日系车停着或慢行",
+   "sound": "四缸引擎怠速，转速全程恒定，不含加速"
+  },
+  "vehicles/engine-japanese-run-loop": {
+   "seconds": 3.41,
+   "loop": true,
+   "hz": 84,
+   "level": 0.128,
+   "verdict": "confirmed",
+   "when": "日系车行驶，与怠速按车速混合；换挡与加减速由游戏完成",
+   "sound": "与怠速为同一台引擎，中等转速，全程恒定，不含加速或换挡"
+  },
+  "vehicles/horn-japanese-short": {
+   "seconds": 0.42,
+   "level": 0.157,
+   "verdict": "confirmed",
+   "when": "日系车受阻的司机短按喇叭",
+   "sound": "2020 年代日系轿车的喇叭，短按一下"
+  },
+  "vehicles/horn-japanese-long": {
+   "seconds": 1.4,
+   "level": 0.158,
+   "verdict": "confirmed",
+   "when": "日系车长按喇叭，或司机伏在方向盘上",
+   "sound": "与短按为同一个喇叭，长按约 1.4 秒"
+  },
+  "vehicles/engine-korean-start": {
+   "seconds": 2.82,
+   "level": 0.186,
+   "verdict": "confirmed",
+   "when": "玩家坐进韩系车并点火",
+   "sound": "起动机转动，引擎点着后进入怠速；现代新车，不得吵闹"
+  },
+  "vehicles/engine-korean-idle-loop": {
+   "seconds": 9.91,
+   "loop": true,
+   "hz": 37,
+   "level": 0.169,
+   "verdict": "confirmed",
+   "when": "韩系车停着或慢行",
+   "sound": "四缸引擎怠速，转速全程恒定，不含加速"
+  },
+  "vehicles/engine-korean-run-loop": {
+   "seconds": 4.27,
+   "loop": true,
+   "hz": 98,
+   "level": 0.1,
+   "verdict": "confirmed",
+   "when": "韩系车行驶，与怠速按车速混合；换挡与加减速由游戏完成",
+   "sound": "与怠速为同一台引擎，中等转速，全程恒定，不含加速或换挡"
+  },
+  "vehicles/horn-korean-short": {
+   "seconds": 0.42,
+   "level": 0.164,
+   "verdict": "confirmed",
+   "when": "韩系车受阻的司机短按喇叭",
+   "sound": "2020 年代韩系轿车的喇叭，短按一下"
+  },
+  "vehicles/horn-korean-long": {
+   "seconds": 1.4,
+   "level": 0.164,
+   "verdict": "confirmed",
+   "when": "韩系车长按喇叭，或司机伏在方向盘上",
+   "sound": "与短按为同一个喇叭，长按约 1.4 秒"
+  },
+  "vehicles/engine-german-start": {
+   "seconds": 2.55,
+   "level": 0.15,
+   "verdict": "confirmed",
+   "when": "玩家坐进德系车并点火",
+   "sound": "起动机转动，引擎点着后进入怠速；现代新车，不得吵闹"
+  },
+  "vehicles/engine-german-idle-loop": {
+   "seconds": 8.65,
+   "loop": true,
+   "hz": 50,
+   "level": 0.167,
+   "verdict": "confirmed",
+   "when": "德系车停着或慢行",
+   "sound": "六缸引擎怠速，转速全程恒定，不含加速"
+  },
+  "vehicles/engine-german-run-loop": {
+   "seconds": 11.21,
+   "loop": true,
+   "hz": 95,
+   "level": 0.136,
+   "verdict": "confirmed",
+   "when": "德系车行驶，与怠速按车速混合；换挡与加减速由游戏完成",
+   "sound": "与怠速为同一台引擎，中等转速，全程恒定，不含加速或换挡"
+  },
+  "vehicles/horn-german-short": {
+   "seconds": 0.42,
+   "level": 0.164,
+   "verdict": "confirmed",
+   "when": "德系车受阻的司机短按喇叭",
+   "sound": "2020 年代德系轿车的喇叭，短按一下"
+  },
+  "vehicles/horn-german-long": {
+   "seconds": 1.4,
+   "level": 0.164,
+   "verdict": "confirmed",
+   "when": "德系车长按喇叭，或司机伏在方向盘上",
+   "sound": "与短按为同一个喇叭，长按约 1.4 秒"
+  },
+  "vehicles/engine-american-start": {
+   "seconds": 2.55,
+   "level": 0.139,
+   "verdict": "confirmed",
+   "when": "玩家坐进美系车并点火",
+   "sound": "起动机转动，引擎点着后进入怠速；现代新车，不得吵闹"
+  },
+  "vehicles/engine-american-idle-loop": {
+   "seconds": 5.99,
+   "loop": true,
+   "hz": 48,
+   "level": 0.152,
+   "verdict": "confirmed",
+   "when": "美系车停着或慢行",
+   "sound": "八缸引擎怠速，转速全程恒定，不含加速"
+  },
+  "vehicles/engine-american-run-loop": {
+   "seconds": 3.53,
+   "loop": true,
+   "hz": 95,
+   "level": 0.116,
+   "verdict": "confirmed",
+   "when": "美系车行驶，与怠速按车速混合；换挡与加减速由游戏完成",
+   "sound": "与怠速为同一台引擎，中等转速，全程恒定，不含加速或换挡"
+  },
+  "vehicles/horn-american-short": {
+   "seconds": 0.42,
+   "level": 0.172,
+   "verdict": "confirmed",
+   "when": "美系车受阻的司机短按喇叭",
+   "sound": "2020 年代美系轿车的喇叭，短按一下"
+  },
+  "vehicles/horn-american-long": {
+   "seconds": 1.4,
+   "level": 0.172,
+   "verdict": "confirmed",
+   "when": "美系车长按喇叭，或司机伏在方向盘上",
+   "sound": "与短按为同一个喇叭，长按约 1.4 秒"
+  },
+  "vehicles/engine-stop": {
+   "seconds": 1.27,
+   "level": 0.388,
+   "verdict": "confirmed",
+   "when": "非电动车熄火，各车型共用",
+   "sound": "引擎停转，很快安静"
+  },
+  "vehicles/engine-no-fuel": {
+   "seconds": 3.18,
+   "level": 0.124,
+   "verdict": "confirmed",
+   "when": "燃油耗尽仍踩油门，至多每 4.5 秒一次",
+   "sound": "起动机空转，未能点火"
+  },
+  "vehicles/motor-electric-loop": {
+   "seconds": 3.45,
+   "loop": true,
+   "hz": 307,
+   "level": 0.106,
+   "verdict": "confirmed",
+   "when": "电动车行驶，越快播放得越快",
+   "sound": "电动机负载运转的柔和鸣声，音高全程恒定"
+  },
+  "vehicles/door-open": {
+   "seconds": 0.62,
+   "level": 0.164,
+   "verdict": "confirmed",
+   "when": "有人上车或下车",
+   "sound": "轿车车门解锁并拉开"
+  },
+  "vehicles/door-shut": {
+   "seconds": 0.6,
+   "level": 0.148,
+   "verdict": "confirmed",
+   "when": "开门 0.62 秒后",
+   "sound": "轿车车门关上，厚实"
+  },
+  "vehicles/window-crack": {
+   "seconds": 0.38,
+   "level": 0.138,
+   "verdict": "confirmed",
+   "when": "车窗出现裂纹但未碎",
+   "sound": "玻璃开裂的短促一声"
+  },
+  "vehicles/window-shatter": {
+   "variants": 2,
+   "seconds": 0.29,
+   "level": 0.187,
+   "verdict": "redo",
+   "when": "车窗整块碎裂",
+   "sound": "钢化玻璃：一声短促爆裂，随即大量细小颗粒洒落，0.8 至 1.5 秒；不是大片玻璃或瓶子摔碎",
+   "words": "钢化玻璃碎掉不是这些声音"
+  },
+  "vehicles/crash-light": {
+   "seconds": 0.47,
+   "level": 0.195,
+   "verdict": "redo",
+   "when": "车辆较慢撞上物体（速度变化 8 米/秒以下）",
+   "sound": "塑料保险杠受撞的空闷声，加塑料轻响，0.3 至 0.6 秒；不是金属撞击",
+   "words": "bumper不是塑料吗？"
+  },
+  "vehicles/crash-heavy": {
+   "seconds": 0.47,
+   "level": 0.195,
+   "verdict": "redo",
+   "when": "车辆高速撞上物体（速度变化 8 米/秒以上）",
+   "sound": "保险杠碎裂、钣金变形、少量碎片落地，0.8 至 1.5 秒；不得有低频轰鸣或爆炸感",
+   "words": "你这些像爆炸了"
+  },
+  "vehicles/hit-person": {
+   "seconds": 0.47,
+   "level": 0.195,
+   "verdict": "redo",
+   "when": "车辆撞到人或丧尸",
+   "sound": "车头撞上身体的闷响",
+   "words": "不像"
+  },
+  "vehicles/body-damaged": {
+   "variants": 4,
+   "seconds": 0.26,
+   "level": 0.183,
+   "verdict": "confirmed",
+   "when": "车身受损，车窗无变化",
+   "sound": "薄钢板受击的短促一声"
+  },
+  "vehicles/tire-burst": {
+   "seconds": 1,
+   "level": 0.277,
+   "verdict": "redo",
+   "when": "轮胎被击破",
+   "sound": "短促的爆裂，随后漏气缓慢而长",
+   "note": "试听页已确认「短促一下，漏气慢而长」，尚未换上"
+  },
+  "vehicles/roll-road-loop": {
+   "seconds": 4.96,
+   "loop": true,
+   "level": 0.122,
+   "verdict": "confirmed",
+   "when": "硬质路面行驶，越快越响",
+   "sound": "轮胎在平整路面滚动，均匀"
+  },
+  "vehicles/roll-rough-loop": {
+   "seconds": 4.25,
+   "loop": true,
+   "level": 0.091,
+   "verdict": "redo",
+   "when": "在泥土、草地、沙砾上行驶，越快越响",
+   "sound": "轮胎持续碾过碎石，颗粒清晰，不含引擎声",
+   "words": "太闷"
+  },
+  "vehicles/skid-road-loop": {
+   "seconds": 2.46,
+   "loop": true,
+   "level": 0.099,
+   "verdict": "redo",
+   "when": "硬质路面急刹或高速急转",
+   "sound": "轮胎持续尖擦，音高平稳，清晰而不刺耳",
+   "words": "太闷"
+  },
+  "vehicles/skid-rough-loop": {
+   "seconds": 2.09,
+   "loop": true,
+   "level": 0.113,
+   "verdict": "redo",
+   "when": "在泥土、草地、沙砾上急刹或急转",
+   "sound": "车轮在松软地面滑动，土石飞溅，颗粒清晰",
+   "words": "太闷"
+  },
+  "buildings/door-open": {
+   "seconds": 0.43,
+   "level": 0.16,
+   "verdict": "redo",
+   "when": "拉开商店或公寓的门",
+   "sound": "金属框玻璃门：把手与门锁弹开，门轴轻响",
+   "words": "金属门，你这些像塑料"
+  },
+  "buildings/door-shut": {
+   "seconds": 0.29,
+   "level": 0.203,
+   "verdict": "redo",
+   "when": "商店或公寓的门合上",
+   "sound": "同一扇金属门合上，低而短",
+   "words": "2，但不是很像"
+  },
+  "buildings/shutter-up": {
+   "seconds": 1.05,
+   "level": 0.141,
+   "verdict": "redo",
+   "when": "车库或店铺的卷帘门升起",
+   "sound": "金属卷帘持续卷起，到顶停住，约 2 至 3 秒",
+   "words": "太短"
+  },
+  "buildings/shutter-down": {
+   "seconds": 1.03,
+   "level": 0.159,
+   "verdict": "redo",
+   "when": "卷帘门落下",
+   "sound": "金属卷帘放下，末尾触地，约 2 至 3 秒",
+   "words": "太短"
+  },
+  "buildings/elevator-door-open": {
+   "seconds": 1.77,
+   "level": 0.19,
+   "verdict": "redo",
+   "when": "公寓电梯门打开",
+   "sound": "2020 年代新公寓的电梯：门平稳滑开，安静",
+   "words": "不像 26 年的电梯"
+  },
+  "buildings/elevator-door-shut": {
+   "seconds": 2.21,
+   "level": 0.19,
+   "verdict": "redo",
+   "when": "公寓电梯门关闭",
+   "sound": "同一部新电梯：门平稳滑拢，轻轻合上",
+   "words": "你这个像 100 年前的电梯，这些是新公寓啊"
+  },
+  "buildings/elevator-ding": {
+   "seconds": 1.67,
+   "level": 0.073,
+   "verdict": "redo",
+   "when": "电梯到站",
+   "sound": "新式电梯的提示音，短而柔和，不似敲钟",
+   "words": "每一层楼都要叮"
+  },
+  "buildings/elevator-ride-loop": {
+   "seconds": 10.5,
+   "loop": true,
+   "level": 0.042,
+   "verdict": "redo",
+   "when": "乘坐电梯期间，随速度变响",
+   "sound": "新电梯轿厢内的低沉运行声，安静均匀",
+   "words": "不像 26 年的电梯"
+  },
+  "buildings/shower-loop": {
+   "seconds": 4.8,
+   "loop": true,
+   "level": 0.076,
+   "verdict": "redo",
+   "when": "在家洗澡",
+   "sound": "淋浴水流落在瓷砖上，柔和",
+   "words": "太响",
+   "note": "音量已在游戏中调低"
+  },
+  "ambience/rain-loop": {
+   "seconds": 26,
+   "loop": true,
+   "level": 0.085,
+   "verdict": "redo",
+   "when": "下雨期间持续，随雨势变响",
+   "sound": "户外的雨声，雨点可辨，不闷",
+   "words": "太闷"
+  },
+  "ambience/wind-loop": {
+   "seconds": 28,
+   "loop": true,
+   "level": 0.096,
+   "verdict": "confirmed",
+   "when": "有风时每隔数分钟响起 8 至 11 秒",
+   "sound": "开阔处的风声，起伏柔和"
+  },
+  "ambience/water-loop": {
+   "seconds": 7.4,
+   "loop": true,
+   "level": 0.095,
+   "verdict": "confirmed",
+   "when": "靠近水边",
+   "sound": "水轻拍岸边"
+  },
+  "ambience/thunder": {
+   "seconds": 2.72,
+   "level": 0.342,
+   "verdict": "confirmed",
+   "when": "雷雨时闪电之后",
+   "sound": "一声雷，低沉滚动"
+  },
+  "ambience/bird-crow": {
+   "variants": 2,
+   "seconds": 1.43,
+   "level": 0.191,
+   "verdict": "confirmed",
+   "when": "白天偶尔一声，每 3 至 6 分钟至多一次",
+   "sound": "短嘴鸦（乌鸦）的真实叫声，一次鸣叫，背景干净"
+  },
+  "ambience/bird-pigeon": {
+   "variants": 2,
+   "seconds": 2.55,
+   "level": 0.188,
+   "verdict": "confirmed",
+   "when": "白天偶尔一声，每 3 至 6 分钟至多一次",
+   "sound": "原鸽的真实叫声，一次鸣叫，背景干净"
+  },
+  "ambience/bird-collared-dove": {
+   "variants": 3,
+   "seconds": 2.53,
+   "level": 0.191,
+   "verdict": "confirmed",
+   "when": "白天偶尔一声，每 3 至 6 分钟至多一次",
+   "sound": "灰斑鸠的真实叫声，一次鸣叫，背景干净"
+  },
+  "ambience/bird-mourning-dove": {
+   "variants": 2,
+   "seconds": 3.77,
+   "level": 0.19,
+   "verdict": "confirmed",
+   "when": "白天偶尔一声，每 3 至 6 分钟至多一次",
+   "sound": "哀鸽的真实叫声，一次鸣叫，背景干净"
+  },
+  "ambience/bird-finch": {
+   "variants": 2,
+   "seconds": 3.13,
+   "level": 0.188,
+   "verdict": "confirmed",
+   "when": "白天偶尔一声，每 3 至 6 分钟至多一次",
+   "sound": "家朱雀的真实叫声，一次鸣叫，背景干净"
+  },
+  "ambience/bird-sparrow": {
+   "variants": 3,
+   "seconds": 1.78,
+   "level": 0.19,
+   "verdict": "confirmed",
+   "when": "白天偶尔一声，每 3 至 6 分钟至多一次",
+   "sound": "白冠带鹀的真实叫声，一次鸣叫，背景干净"
+  },
+  "ambience/bird-jay": {
+   "seconds": 2.08,
+   "level": 0.191,
+   "verdict": "confirmed",
+   "when": "白天偶尔一声，每 3 至 6 分钟至多一次",
+   "sound": "西丛鸦的真实叫声，一次鸣叫，背景干净"
+  },
+  "ambience/bird-chaffinch": {
+   "variants": 2,
+   "seconds": 2.99,
+   "level": 0.188,
+   "verdict": "confirmed",
+   "when": "白天偶尔一声，每 3 至 6 分钟至多一次",
+   "sound": "苍头燕雀的真实叫声，一次鸣叫，背景干净"
+  },
+  "ambience/bird-horned-owl": {
+   "variants": 2,
+   "seconds": 2.51,
+   "level": 0.188,
+   "verdict": "confirmed",
+   "when": "夜间偶尔一声，每 3 至 6 分钟至多一次",
+   "sound": "大角鸮（猫头鹰）的真实叫声，一次鸣叫，背景干净"
+  },
+  "ambience/bird-screech-owl": {
+   "seconds": 1.6,
+   "level": 0.19,
+   "verdict": "confirmed",
+   "when": "夜间偶尔一声，每 3 至 6 分钟至多一次",
+   "sound": "西部角鸮（猫头鹰）的真实叫声，一次鸣叫，背景干净"
+  },
+  "ambience/sheep": {
+   "variants": 3,
+   "seconds": 0.66,
+   "level": 0.189,
+   "verdict": "confirmed",
+   "when": "绵羊偶尔叫一声",
+   "sound": "绵羊叫",
+   "isPaused": true
+  },
+  "npc/npc-talk-gurgle": {
+   "variants": 16,
+   "seconds": 0.39,
+   "level": 0.207,
+   "verdict": "redo",
+   "when": "与 NPC 对话时，随机取用数个音节连成一句",
+   "sound": "每个文件一个音节：低沉柔和的喉音或哼鸣，音高平稳，基频约 110 Hz；不含可辨认的语言，不使用 Minecraft 的音频",
+   "note": "目标效果：如 Minecraft 村民般的咕噜声；此前试听的几种风格均未采用。游戏按人物将音高调至 0.8 至 1.7 倍，各文件音高须一致"
+  },
+  "blocks/plant-hit": {
+   "variants": 2,
+   "seconds": 0.53,
+   "level": 0.169,
+   "verdict": "redo",
+   "when": "挖掘植物方块，每下一声",
+   "sound": "草叶、枝条，短促",
+   "note": "试听页已确认新的版本，尚未换上",
+   "isPaused": true
+  },
+  "blocks/plant-break": {
+   "variants": 2,
+   "seconds": 0.56,
+   "level": 0.16,
+   "verdict": "redo",
+   "when": "植物方块被挖掉",
+   "sound": "植物碎裂或散落",
+   "note": "试听页已确认新的版本，尚未换上",
+   "isPaused": true
+  },
+  "blocks/plant-place": {
+   "variants": 2,
+   "seconds": 0.6,
+   "level": 0.192,
+   "verdict": "redo",
+   "when": "放下植物方块",
+   "sound": "植物放稳的一声",
+   "note": "试听页已确认新的版本，尚未换上",
+   "isPaused": true
+  },
+  "blocks/earth-hit": {
+   "variants": 4,
+   "seconds": 0.16,
+   "level": 0.168,
+   "verdict": "redo",
+   "when": "挖掘泥土方块，每下一声",
+   "sound": "铁锹铲入泥土，短促",
+   "note": "试听页已确认新的版本，尚未换上",
+   "isPaused": true
+  },
+  "blocks/earth-break": {
+   "variants": 4,
+   "seconds": 0.32,
+   "level": 0.178,
+   "verdict": "redo",
+   "when": "泥土方块被挖掉",
+   "sound": "泥土碎裂或散落",
+   "note": "试听页已确认新的版本，尚未换上",
+   "isPaused": true
+  },
+  "blocks/earth-place": {
+   "variants": 3,
+   "seconds": 0.13,
+   "level": 0.18,
+   "verdict": "redo",
+   "when": "放下泥土方块",
+   "sound": "泥土放稳的一声",
+   "note": "试听页已确认新的版本，尚未换上",
+   "isPaused": true
+  },
+  "blocks/sand-hit": {
+   "variants": 2,
+   "seconds": 0.38,
+   "level": 0.131,
+   "verdict": "confirmed",
+   "when": "挖掘沙子方块，每下一声",
+   "sound": "铲沙，短促",
+   "isPaused": true
+  },
+  "blocks/sand-break": {
+   "variants": 2,
+   "seconds": 0.56,
+   "level": 0.142,
+   "verdict": "confirmed",
+   "when": "沙子方块被挖掉",
+   "sound": "沙子碎裂或散落",
+   "isPaused": true
+  },
+  "blocks/sand-place": {
+   "variants": 2,
+   "seconds": 0.42,
+   "level": 0.161,
+   "verdict": "confirmed",
+   "when": "放下沙子方块",
+   "sound": "沙子放稳的一声",
+   "isPaused": true
+  },
+  "blocks/stone-hit": {
+   "variants": 3,
+   "seconds": 0.49,
+   "level": 0.097,
+   "verdict": "redo",
+   "when": "挖掘石头方块，每下一声",
+   "sound": "镐子敲击石头，短促",
+   "note": "试听页已确认新的版本，尚未换上",
+   "isPaused": true
+  },
+  "blocks/stone-break": {
+   "seconds": 0.28,
+   "level": 0.129,
+   "verdict": "redo",
+   "when": "石头方块被挖掉",
+   "sound": "石头碎裂或散落",
+   "note": "试听页已确认新的版本，尚未换上",
+   "isPaused": true
+  },
+  "blocks/stone-place": {
+   "seconds": 0.25,
+   "level": 0.15,
+   "verdict": "redo",
+   "when": "放下石头方块",
+   "sound": "石头放稳的一声",
+   "note": "试听页已确认新的版本，尚未换上",
+   "isPaused": true
+  },
+  "blocks/wood-hit": {
+   "variants": 4,
+   "seconds": 0.21,
+   "level": 0.176,
+   "verdict": "redo",
+   "when": "挖掘木头方块，每下一声",
+   "sound": "斧头劈木头，短促",
+   "words": "不像",
+   "isPaused": true
+  },
+  "blocks/wood-break": {
+   "variants": 3,
+   "seconds": 0.34,
+   "level": 0.169,
+   "verdict": "redo",
+   "when": "木头方块被挖掉",
+   "sound": "木头碎裂或散落",
+   "words": "不像",
+   "isPaused": true
+  },
+  "blocks/wood-place": {
+   "variants": 4,
+   "seconds": 0.19,
+   "level": 0.188,
+   "verdict": "redo",
+   "when": "放下木头方块",
+   "sound": "木头放稳的一声",
+   "words": "不像",
+   "isPaused": true
+  },
+  "blocks/metal-hit": {
+   "variants": 4,
+   "seconds": 0.26,
+   "level": 0.183,
+   "verdict": "confirmed",
+   "when": "挖掘金属方块，每下一声",
+   "sound": "敲击金属，短促",
+   "isPaused": true
+  },
+  "blocks/metal-break": {
+   "variants": 3,
+   "seconds": 0.34,
+   "level": 0.19,
+   "verdict": "confirmed",
+   "when": "金属方块被挖掉",
+   "sound": "金属碎裂或散落",
+   "isPaused": true
+  },
+  "blocks/metal-place": {
+   "variants": 3,
+   "seconds": 0.49,
+   "level": 0.186,
+   "verdict": "confirmed",
+   "when": "放下金属方块",
+   "sound": "金属放稳的一声",
+   "isPaused": true
+  },
+  "blocks/glass-hit": {
+   "seconds": 0.23,
+   "level": 0.19,
+   "verdict": "confirmed",
+   "when": "挖掘玻璃方块，每下一声",
+   "sound": "敲击玻璃，短促",
+   "isPaused": true
+  },
+  "blocks/glass-break": {
+   "variants": 2,
+   "seconds": 0.29,
+   "level": 0.187,
+   "verdict": "confirmed",
+   "when": "玻璃方块被挖掉",
+   "sound": "玻璃碎裂或散落",
+   "isPaused": true
+  },
+  "blocks/glass-place": {
+   "seconds": 0.12,
+   "level": 0.19,
+   "verdict": "confirmed",
+   "when": "放下玻璃方块",
+   "sound": "玻璃放稳的一声",
+   "isPaused": true
+  },
+  "machines/leg-step": {
+   "variants": 2,
+   "seconds": 0.66,
+   "level": 0.186,
+   "verdict": "unheard",
+   "when": "机械腿落地",
+   "sound": "沉重的金属足落地",
+   "isPaused": true
+  },
+  "machines/wheels-loop": {
+   "seconds": 6.2,
+   "loop": true,
+   "level": 0.095,
+   "verdict": "redo",
+   "when": "机器的车轮转动",
+   "sound": "轮胎压过碎石路",
+   "note": "试听页已确认「轮胎压过碎石路」，尚未换上",
+   "isPaused": true
+  },
+  "machines/propeller-loop": {
+   "seconds": 16.3,
+   "loop": true,
+   "level": 0.095,
+   "verdict": "confirmed",
+   "when": "机器的螺旋桨转动",
+   "sound": "大型螺旋桨均匀转动",
+   "isPaused": true
+  },
+  "machines/cannon-shot": {
+   "seconds": 0.36,
+   "level": 0.183,
+   "verdict": "redo",
+   "when": "机器发射炮弹",
+   "sound": "低沉的炮声",
+   "words": "这是啥东西啊没见过",
+   "isPaused": true
+  },
+  "machines/speak": {
+   "variants": 2,
+   "seconds": 0.09,
+   "level": 0.125,
+   "verdict": "unheard",
+   "when": "机器说话，气泡出现",
+   "sound": "极短、轻的一声",
+   "isPaused": true
+  },
+  "machines/start": {
+   "variants": 2,
+   "seconds": 0.08,
+   "level": 0.136,
+   "verdict": "unheard",
+   "when": "机器的代码启动",
+   "sound": "开关按下",
+   "isPaused": true
+  }
+ },
+ "wanted": {
+  "guns/dry-fire": {
+   "when": "弹匣已空仍扣扳机",
+   "sound": "击针空击的一声轻响"
+  },
+  "zombies/walker-groan": {
+   "when": "普通丧尸在附近游荡，每隔数秒至十余秒",
+   "sound": "低沉、拖长的喉音，非语言，约 1 至 2 秒，3 个变体"
+  },
+  "zombies/walker-alert": {
+   "when": "丧尸发现玩家",
+   "sound": "突然急促的低吼，3 个变体"
+  },
+  "zombies/walker-attack": {
+   "when": "丧尸扑打",
+   "sound": "短促的嘶吼，3 个变体"
+  },
+  "zombies/walker-hurt": {
+   "when": "丧尸中弹或被击中",
+   "sound": "短促的闷哼，3 个变体"
+  },
+  "zombies/runner-snarl": {
+   "when": "奔跑者追赶",
+   "sound": "急促、粗重的喘息与嘶吼"
+  },
+  "zombies/screamer-scream": {
+   "when": "尖叫者召集丧尸",
+   "sound": "一声长啸，约 1.5 至 2 秒，凄厉但高频须收敛"
+  },
+  "zombies/brute-step": {
+   "when": "巨型丧尸走近，每步一声",
+   "sound": "沉重的脚步，地面微震"
+  },
+  "zombies/crawler-drag": {
+   "when": "爬行者移动",
+   "sound": "衣物与肢体在地面拖行"
+  },
+  "ambience/fire-loop": {
+   "when": "靠近燃烧的火堆或车辆",
+   "sound": "持续的火焰燃烧声，噼啪轻微，循环"
+  },
+  "buildings/search": {
+   "when": "翻找柜子、货架与车辆",
+   "sound": "翻动杂物，约 1 秒"
+  },
+  "player/drink": {
+   "when": "饮用饮料",
+   "sound": "开罐与吞咽，约 1 秒"
+  },
+  "player/level-up": {
+   "when": "玩家升级",
+   "sound": "低调、温暖的一声提示，不似敲钟"
+  },
+  "ui/buy": {
+   "when": "购买或出售成交",
+   "sound": "纸币与收银抽屉的轻响"
+  },
+  "ui/click": {
+   "when": "按下界面按钮",
+   "sound": "极短、极轻的一声"
+  }
+ }
+}

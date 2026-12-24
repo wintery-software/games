@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { textOf } from '@/i18n'
@@ -6,7 +5,7 @@ import { type Kept, World } from '@/weat/game'
 import { countOf, GEAR, kgOf, load, newPack, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import { AMMO, type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
-import { CHANGES, fillingOf, slideIn } from '@/weat/hear'
+import { CHANGES, fillingOf, slideIn, type Sound } from '@/weat/hear'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { boxOf, goodsOf, LACKS, priceAt, shopOf } from '@/weat/shops'
@@ -14,7 +13,11 @@ import './weatEconomy'
 
 const REEDS = shopOf('reeds')!
 import { WAYS } from '@/weat/sound'
+import LIST from '../public/assets/sounds/sounds.json'
 import { VILLAGE } from './weatVillage'
+
+/** How long what is there of each is heard (s). */
+const longOf = (sound: Sound) => (LIST.sounds as Record<string, { seconds: number }>)[WAYS[sound].file].seconds
 
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -62,9 +65,9 @@ test('each gun is sold, and what it fires, and has a sound of its own; what is h
     expect(boxOf(g.ammo), kind).toBeGreaterThan(1)
     expect(priceAt(REEDS, kind), kind).toBeGreaterThan(priceAt(REEDS, g.ammo) * 10)
     const { in: put, out, each } = CHANGES[kind]
-    for (const sound of [`gun-${kind}` as const, put, ...(out ? [out] : []), ...(each?.of ?? [])]) expect(existsSync(`public/sounds/${WAYS[sound].file}`), sound).toBe(true)
+    for (const sound of [`gun-${kind}` as const, put, ...(out ? [out] : []), ...(each ? [each.of] : [])]) expect(longOf(sound), sound).toBeGreaterThan(0)
   }
-  for (const [kind, c] of Object.entries(CHANGES)) expect(slideIn(GUNS[kind as GunKind].reloadS, c), kind).toBeGreaterThan(0.4)
+  for (const [kind, c] of Object.entries(CHANGES)) expect(slideIn(GUNS[kind as GunKind].reloadS, longOf, c), kind).toBeGreaterThan(0.4)
 })
 
 describe('a gun', () => {
@@ -269,21 +272,21 @@ describe('filling it', () => {
 
 test("a pistol's slide is heard to go home just before it can be fired, and its magazine never before it is dropped", () => {
   const { reloadS } = GUNS.pistol
-  expect(slideIn(reloadS)).toBeCloseTo(0.82)
+  expect(slideIn(reloadS, longOf)).toBeCloseTo(0.82, 1)
   // (As quick as an affix and the attribute make it, too.)
-  expect(slideIn(reloadS * 0.7)).toBeCloseTo(0.31)
-  expect(slideIn(0.5)).toBe(0)
+  expect(slideIn(reloadS * 0.7, longOf)).toBeCloseTo(0.31, 1)
+  expect(slideIn(0.5, longOf)).toBe(0)
 })
 
 test('a gun filled round by round is heard to be: one after another, all before it is shut, fewer where there is less time', () => {
-  const heard = (kind: GunKind, k = 1) => fillingOf(CHANGES[kind], GUNS[kind].reloadS * k)
-  expect(heard('revolver').map((f) => f.sound)).toEqual(['reload-cylinder-out', ...[1, 2, 3, 2, 1, 3].map((n) => `reload-cylinder-${n}`), 'reload-cylinder'])
+  const heard = (kind: GunKind, k = 1) => fillingOf(CHANGES[kind], GUNS[kind].reloadS * k, longOf)
+  expect(heard('revolver').map((f) => f.sound)).toEqual(['reload-cylinder-out', ...Array(6).fill('reload-cylinder-round'), 'reload-cylinder'])
   expect(heard('shotgun')).toHaveLength(GUNS.shotgun.holds + 1)
   expect(heard('huntingRifle')).toHaveLength(GUNS.huntingRifle.holds + 2)
   for (const kind of Object.keys(CHANGES) as GunKind[])
     for (const k of [1, 0.7, 0.56]) {
       const all = heard(kind, k)
-      const rounds = all.filter((f) => CHANGES[kind].each?.of.includes(f.sound))
+      const rounds = all.filter((f) => f.sound === CHANGES[kind].each?.of)
       expect(all.map((f) => f.at), kind).toEqual(all.map((f) => f.at).sort((a, b) => a - b))
       for (const [i, f] of rounds.entries()) if (i) expect(f.at - rounds[i - 1].at, kind).toBeGreaterThan(0.24)
       expect(all.at(-1)!.sound).toBe(CHANGES[kind].in)

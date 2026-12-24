@@ -4,8 +4,8 @@
 
 import type { Make } from './cars'
 
-/** A recording: its file, where in it it goes round (s), and how often the engine fires in it (Hz). (scripts/weat-car-engines.mjs says the last two; of the American, scripts/weat-engine-sounds.mjs.) */
-type Loop = { file: string; at: readonly [number, number]; hz: number }
+/** A recording, and how often the engine fires in it (Hz), as sounds.json has it: in another put in its place it is found (recordings.ts). */
+type Loop = { file: string; hz: number }
 export type EngineKind = {
   idle: Loop
   run: Loop
@@ -15,13 +15,13 @@ export type EngineKind = {
   /** How fast it goes in each gear before the next (m/s); in the last, never so fast. */
   gears: readonly number[]
 }
-const loops = (make: Make, idle: [to: number, hz: number], run: [to: number, hz: number]) => ({ idle: { file: `weat/engine-${make}-idle.mp3`, at: [0.5, idle[0]] as const, hz: idle[1] }, run: { file: `weat/engine-${make}-run.mp3`, at: [0.5, run[0]] as const, hz: run[1] } })
+const loops = (make: Make, idle: number, run: number) => ({ idle: { file: `vehicles/engine-${make}-idle-loop`, hz: idle }, run: { file: `vehicles/engine-${make}-run-loop`, hz: run } })
 export const ENGINES: Record<Make, EngineKind> = {
-  japanese: { ...loops('japanese', [6.468, 28], [3.91, 84]), idleHz: 27, shiftHz: 112, gears: [4.6, 8.4, 12.6, 19] },
-  korean: { ...loops('korean', [10.413, 37], [2.607, 98]), idleHz: 34, shiftHz: 116, gears: [5, 9, 13.6, 20] },
-  german: { ...loops('german', [9.154, 50], [11.713, 95]), idleHz: 44, shiftHz: 128, gears: [5.4, 9.8, 14.4, 20] },
+  japanese: { ...loops('japanese', 28, 84), idleHz: 27, shiftHz: 112, gears: [4.6, 8.4, 12.6, 19] },
+  korean: { ...loops('korean', 37, 98), idleHz: 34, shiftHz: 116, gears: [5, 9, 13.6, 20] },
+  german: { ...loops('german', 50, 95), idleHz: 44, shiftHz: 128, gears: [5.4, 9.8, 14.4, 20] },
   // (Large and unhurried: few gears, and early into the next.)
-  american: { idle: { file: 'weat/engine-idle.mp3', at: [0.5, 6.489], hz: 48 }, run: { file: 'weat/engine-run.mp3', at: [0.5, 4.025], hz: 95 }, idleHz: 43, shiftHz: 104, gears: [6.4, 11.8, 20] },
+  american: { ...loops('american', 48, 95), idleHz: 43, shiftHz: 104, gears: [6.4, 11.8, 20] },
 }
 
 /** Into a lower gear only this much slower than it went into the higher one, so that it does not go to and fro between two. */
@@ -76,7 +76,7 @@ export class Engine implements Turns {
 }
 
 /** An electric car's motor: one recording of a motor under load, played faster the faster the car goes, as it has no gears. Standing, it is silent; under gas it sings, let roll it is only just heard, and at speed its tyres are over it. */
-export const MOTOR: Loop = { file: 'weat/motor-electric.mp3', at: [0.5, 3.952], hz: 307 }
+export const MOTOR: Loop = { file: 'vehicles/motor-electric-loop', hz: 307 }
 /** How often it turns past its magnets (Hz): as it moves off, and at `v` (m/s), on from which it is only a little quieter. */
 const MOTOR_HZ = { from: 62, to: 384, v: 20 } as const
 /** As loud as it gets by this speed (m/s), and how loud it is then (of 1). */

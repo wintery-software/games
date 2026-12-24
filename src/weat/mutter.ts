@@ -1,7 +1,7 @@
 // How those who may be talked to in the rooms sound as they say something (the user, 2026-12-24: as in Minecraft): no
 // words, a muttering, as long as what is said. Each has a voice of their own, always the same, and says each thing in
-// its tone. Which syllables, when, how high and how loud is worked out here; sound.ts plays them. They are cut by
-// scripts/weat-mutter-sounds.mjs, of one kind or another: which, and how that kind is spoken, is in mutter.json.
+// its tone. Which syllables, when, how high and how loud is worked out here; sound.ts plays them. Each is a file
+// of its own (public/assets/sounds/npc); how their kind is spoken is in mutter.json.
 
 import { idHash } from './model'
 import KIND from './mutter.json'
@@ -14,7 +14,7 @@ export type Voice = { high: number; pace: number; lilt: number; mouth: number }
 export type Syllable = { cut: number; at: number; s: number; from: number; to: number; k: number; open: number; shut: number }
 
 const WAY = KIND.way
-export const MUTTER = { file: 'weat/npc/npc-talk-gurgle.mp3', cuts: KIND.cuts }
+export const MUTTER = { file: 'npc/npc-talk-gurgle' }
 
 /** Those who always serve at one place, by it: a woman of some age, an old man, a young man. */
 const VOICES: Record<string, Voice> = {
@@ -85,8 +85,8 @@ export function bagOf(n: number, rnd: () => number) {
   }
 }
 
-/** Something said: so many syllables in that tone by that voice. */
-export function mutterOf(voice: Voice, mood: Mood, n: number, draw: () => number, rnd: () => number): Syllable[] {
+/** Something said: so many syllables in that tone by that voice. `longOf`: how long each of the recorded ones is (s). */
+export function mutterOf(voice: Voice, mood: Mood, n: number, draw: () => number, rnd: () => number, longOf: (cut: number) => number): Syllable[] {
   const tone = TONES[mood]
   const stray = (by: number) => 1 + (rnd() * 2 - 1) * by
   const pace = voice.pace * tone.pace
@@ -102,7 +102,7 @@ export function mutterOf(voice: Voice, mood: Mood, n: number, draw: () => number
     const isHeld = isLast || rnd() * HELD.every < 1
     const long = (stray(STRAY.s) * (isHeld ? HELD.k : 1)) / pace
     const cut = draw()
-    const s = Math.min(WAY.s * long, (KIND.cuts[cut][1] - 0.02) / Math.max(from, to))
+    const s = Math.min(WAY.s * long, (longOf(cut) - 0.02) / Math.max(from, to))
     const one = { cut, at, s, from, to, k: tone.k * stray(STRAY.k) * (isLast ? 0.85 : 1), open: WAY.mouth[1] * voice.mouth * voice.high ** 0.4 * stray(0.25), shut: WAY.mouth[0] * voice.high ** 0.4 }
     at += Math.max(WAY.everyS * long, s * 0.9)
     return one
