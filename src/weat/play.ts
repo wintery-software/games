@@ -2816,6 +2816,10 @@ export class Play {
   discard(slot: number) {
     this.link.send({ t: 'discard', slot })
   }
+  /** What is in hand, all of it. (Not while a crate is in their hands, nor lying down.) */
+  discardHand() {
+    if (this.inHand && !this.own.isLoaded && (!this.resting || this.resting.how === 'sit')) this.discard(this.own.hand)
+  }
   /** What is in a place of the pack put on; what is worn in a place taken off. */
   wear(slot: number) {
     this.link.send({ t: 'wear', slot })
@@ -2971,8 +2975,8 @@ export class Play {
     const isDown = e.type === 'keydown'
     if (isDown && (e.ctrlKey || e.metaKey || e.altKey || !isPlayed(e) || this.isKeyTaken(e.code))) return
     const key = e.code
-    // (From a sleep, at any key; F is the menu's: useNear.)
-    if (isDown && !e.repeat && key !== 'KeyF' && (this.resting?.how === 'sleep' || GO_KEYS.includes(key)) && this.rouse() && key === 'Space') return e.preventDefault()
+    // (From a sleep, at any key; F is the menu's: useNear. G does no more than that then.)
+    if (isDown && !e.repeat && key !== 'KeyF' && (this.resting?.how === 'sleep' || GO_KEYS.includes(key)) && this.rouse() && ['Space', 'KeyG'].includes(key)) return e.preventDefault()
     if (GO_KEYS.includes(key) && key !== 'Space') {
       if (isDown) this.keys.add(key), (this.errand = null), (this.isPointing &&= e.repeat)
       else this.keys.delete(key)
