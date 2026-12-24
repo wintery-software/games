@@ -5,7 +5,7 @@ import type { AttributeKind, Points } from './attributes'
 import type { CarHarm } from './carHarm'
 import type { CarInfo } from './cars'
 import type { Channel } from './chat'
-import type { WearPlace, Worn } from './clothes'
+import type { WearPlace, Worn, WornLeft } from './clothes'
 import type { CodexEntry } from './codex'
 import type { EffectKind, Effects, Powers, Spans } from './effectKinds'
 import type { Errand, ErrandsTaken } from './errands'
@@ -154,10 +154,10 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; effects: Effects; spans: Spans; powers: Powers; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
+export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; effects: Effects; spans: Spans; powers: Powers; worn: Worn; wornLeft?: WornLeft; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
 
 /** What a player's own screen tells of how they are (components/WeatPlayer.tsx). */
-export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'xp' | 'points'> & { kg?: number }
+export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'wornLeft' | 'xp' | 'points'> & { kg?: number }
 /** The same of a mate: of their pack only what is in their hand, and what all of it weighs. */
 export type Mate = Sheet & { id: string }
 

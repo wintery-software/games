@@ -132,6 +132,16 @@ const folded: Record<(typeof CLOTHES)[ClothingKind]['place'], (b: Builder, tone:
 const HATS: Partial<Record<ClothingKind, Make>> = {
   cap: (b) => (b.part('ball', '#2f4d78', 0, 0.06, 0, 0.17, 0.14, 0.18), box(b, 0.24, 0.02, 0.17, '#e9e6de', 0.05, 0, 0.22)),
   motorHelmet: (b) => (b.part('ball', '#26292d', 0, 0.18, 0, 0.19, 0.19, 0.21), box(b, 0.3, 0.1, 0.1, '#7fb0c8', 0.15, 0, 0.14), box(b, 0.24, 0.08, 0.14, '#33373c', 0, 0, 0.12)),
+  ballisticHelmet: (b) => {
+    box(b, 0.34, 0.16, 0.38, '#8c7a55', 0.12), box(b, 0.27, 0.05, 0.3, '#8c7a55', 0.28), box(b, 0.34, 0.14, 0.12, '#8c7a55', 0, 0, -0.13)
+    box(b, 0.36, 0.04, 0.2, '#17191b', 0.15), box(b, 0.08, 0.08, 0.03, '#17191b', 0.18, 0, 0.2)
+  },
+  plateCarrier: (b) => {
+    box(b, 0.4, 0.44, 0.2, '#8c7a55'), box(b, 0.5, 0.2, 0.16, '#8c7a55', 0.02)
+    for (const s of [-1, 1]) box(b, 0.1, 0.12, 0.18, '#8c7a55', 0.44, s * 0.13)
+    for (const x of [-0.12, 0, 0.12]) box(b, 0.1, 0.17, 0.05, '#17191b', 0.05, x, 0.12)
+    box(b, 0.18, 0.06, 0.02, '#e6e2d6', 0.32, -0.06, 0.11)
+  },
   hikingPack: (b) => (folded.back(b, '#c2662b', '#26282b'), b.part('tube', '#4a5a48', 0, 0.62, 0, 0.09, 0.42, 0.09, 0, 0, Math.PI / 2)),
 }
 export const CLOTHES_MODELS = Object.fromEntries(Object.entries(CLOTHES).map(([kind, c]) => [kind, HATS[kind as ClothingKind] ?? ((b: Builder) => folded[c.place](b, c.tone, c.trim))])) as Record<ClothingKind, Make>

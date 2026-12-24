@@ -35,7 +35,7 @@ afterEach(() => setEconomy(ECONOMY))
 const good = goodsOf(AID).find((k) => broughtTo(AID, k, truckOf(NOW)) >= 5 && !qualityOf(AID, k, truckOf(NOW)) && stackOf(k) >= 5)!
 
 /** The police's own, only found; and what comes of a weapon taken apart. */
-const UNSOLD = ['stunBaton', 'ram', 'parts']
+const UNSOLD = ['stunBaton', 'ram', 'parts', 'ballisticHelmet', 'plateCarrier']
 
 describe('what is on the shelves', () => {
   test('the army gives out all one lives on but what is cooked at home and nothing to fight with, each shop sells only its own', () => {

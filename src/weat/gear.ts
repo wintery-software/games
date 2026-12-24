@@ -97,6 +97,8 @@ export const takesOf = (gear: Food | Medicine) => gear.takesS ?? Math.min(TAKES_
 const TAKES_S_MAX = 9
 /** Meanwhile one does not run, and walks only so fast. */
 export const USING_PACE = 0.5
+/** How much a thing stands before it is broken: strikes, shots, or harm; none: it never is. */
+export const lastsOf = (gear: Gear) => (gear.is === 'weapon' || gear.is === 'gun' ? (gear.hits < Infinity ? gear.hits : undefined) : gear.is === 'clothing' ? gear.lasts : undefined)
 export const isRemedy = (gear: Gear): gear is Food | Medicine => gear.is === 'food' || gear.is === 'medicine'
 /** It goes to the mouth. */
 export const isSwallowed = (gear: Food | Medicine) => gear.is === 'food' || !!gear.isSwallowed
@@ -115,7 +117,7 @@ export const stackOf = (kind: GearKind) => {
   return 'stack' in gear ? gear.stack : 1
 }
 
-/** Some of one thing: a weapon with how many hits it has left (none told: it is never worn), a gun with how many shots and how many rounds in it; food with when it goes bad (ms, as Date.now). `q`: its quality; none: the plainest. `affixes`: what it has besides (affixes.ts), never changed in place. */
+/** Some of one thing: a weapon with how many hits it has left (none told: it is never worn), a gun with how many shots and how many rounds in it; armour with how much harm it still stands; food with when it goes bad (ms, as Date.now). `q`: its quality; none: the plainest. `affixes`: what it has besides (affixes.ts), never changed in place. */
 export type Stack = { kind: GearKind; n: number; q?: Quality; affixes?: readonly Affix[]; left?: number; loaded?: number; until?: number }
 export type Pack = (Stack | null)[]
 /** The first nine are at hand, on the keys 1 to 9. */
@@ -129,6 +131,7 @@ export const newStack = (kind: GearKind, now: number, n = 1, quality: Quality = 
   const what = { kind, ...(quality && isGraded(kind) && { q: quality }), ...(affixes.length && { affixes }) }
   const gear = gearIn(what)
   if (gear.is === 'weapon' || gear.is === 'gun') return { ...what, n: 1, ...(gear.hits < Infinity && { left: gear.hits }), ...(gear.is === 'gun' && { loaded: 0 }) }
+  if (gear.is === 'clothing') return { ...what, n, ...(gear.lasts && { left: gear.lasts }) }
   return gear.is === 'food' ? { ...what, n, until: now + gear.roomDays * DAY_MS } : { ...what, n }
 }
 /** A weapon with these affixes in place of its own, and as worn as it was: the same share left of what it lasts. */

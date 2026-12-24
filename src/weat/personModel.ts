@@ -1,5 +1,6 @@
 // A person's body, on its bones (figure.ts): what they came in, and over it what they have on (clothes.ts).
 
+import { drawHelmet, drawPlates } from './armourModel'
 import { CLOTHES, type WearPlace, type Worn } from './clothes'
 import { ANKLE_H, Body, FOREARM_L, THIGH_L, UPPER_ARM_L } from './figure'
 import { isStaff, staffGeometry } from './staffModel'
@@ -58,13 +59,15 @@ export function personGeometry(id: string, worn: Worn = {}, gender: Gender = gen
     if (isWoman) chest.box(0.03, 0.105, 0.052, top.trim, 0, 1.2, 0.086, 0, 0)
   }
   if (!isWoman || top) hips.box(wide.hips + 0.02, 0.06, 0.21, legs?.trim ?? '#4b3424', 0, isWoman ? 0.91 : 0.85, 0)
-  if (vest) chest.box(isWoman ? 0.3 : 0.35, 0.4, 0.25, vest.tone, 0, 0.98, 0), [1.04, 1.16, 1.28].forEach((y) => chest.box(isWoman ? 0.26 : 0.3, 0.035, 0.265, vest.trim, 0, y, 0))
+  if (worn.vest === 'plateCarrier') drawPlates(chest, vest!.tone)
+  else if (vest) chest.box(isWoman ? 0.3 : 0.35, 0.4, 0.25, vest.tone, 0, 0.98, 0), [1.04, 1.16, 1.28].forEach((y) => chest.box(isWoman ? 0.26 : 0.3, 0.035, 0.265, vest.trim, 0, y, 0))
   head.box(isWoman ? 0.09 : 0.11, 0.09, isWoman ? 0.09 : 0.11, '#d9a57c', 0, 1.39, 0, 0, 0)
   head.box(0.16, 0.2, 0.18, SKIN, 0, 1.48, 0.01, 0, 0)
   head.box(0.18, 0.06, 0.21, hair, 0, 1.64, 0)
   head.box(0.18, 0.15, 0.07, hair, 0, 1.5, -0.07)
   if (isWoman) longHair(head, hair, h, isHidden)
   if (isHidden) head.box(0.25, 0.27, 0.27, hat!.tone, 0, 1.45, 0), head.box(0.2, 0.09, 0.03, '#7fb0c8', 0, 1.55, 0.135)
+  else if (worn.head === 'ballisticHelmet') drawHelmet(head, hat!.tone)
   else if (hat) {
     head.box(isWoman ? 0.225 : 0.21, 0.09, 0.23, hat.tone, 0, 1.64, 0)
     if (worn.head === 'cap') head.box(0.17, 0.02, 0.12, hat.trim, 0, 1.64, 0.16)
