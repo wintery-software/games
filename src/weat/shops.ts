@@ -44,7 +44,7 @@ export const PRICES: Partial<Record<GearKind, number>> = {
   cap: 15, beanie: 18, bikeHelmet: 60, motorHelmet: 170, tee: 15, hoodie: 45, denimJacket: 90, leatherJacket: 220, stabVest: 320, jeans: 50, joggers: 45, workPants: 95, sneakers: 110, hikingBoots: 130, workBoots: 120, daypack: 90, hikingPack: 260,
   // (A gun is what the real one is in a shop there, in dollars, at the end of 2026; and no shop asks more or less for it.)
   rimfireRifle: 360, pistol: 600, revolver: 850, shotgun: 530, huntingRifle: 1170, t3x: 800, ar15: 1130, ak47: 1270, ddm4: 2010, mcx: 2500, mp5: 3000,
-  p320: 650, p365: 550, pdp: 700, staccato: 2500, glock18: 20000, vector: 1600, sr25: 6500, m14: 1900, svd: 8500, axmc: 8200, m82: 9500,
+  p320: 650, p365: 550, pdp: 700, staccato: 2500, glock18: 20000, vector: 1600, sr25: 6500, m14: 4400, svd: 8500, axmc: 8200, m82: 9500,
   rimfireRounds: 14, pistolRounds: 16, magnumRounds: 26, shells: 18, rifleRounds: 24, carbineRounds: 20, shortRifleRounds: 22, blackoutRounds: 34, heavyPistolRounds: 24, longRifleRounds: 26, sniperRounds: 60, heavyRounds: 75,
 }
 
