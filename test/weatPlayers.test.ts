@@ -11,7 +11,8 @@ import { ON_PLAYERS } from '@/weat/guns'
 import type { FromWorld, News } from '@/weat/net'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
-import { causeText, deathText } from '@/weat/play'
+import { deathText } from '@/weat/play'
+import { causeText } from '@/weat/say'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
