@@ -60,7 +60,7 @@ export function WeatAdminGuns({ kept, onStale }: { kept: Kept<GunEdits>; onStale
       <form.Subscribe selector={(s) => ({ guns: s.values.guns, isBusy: s.isSubmitting, isKept: s.isDefaultValue })}>
         {({ guns, isBusy, isKept }) => {
           const edited = GUN_KINDS.filter((k) => !isPlain(k, guns[k]))
-          const mark = (k: GunKind) => edited.includes(k) && <span className="ml-auto size-1.5 shrink-0 rounded-full bg-primary" role="img" aria-label="已修改" />
+          const mark = (k: GunKind) => edited.includes(k) && <span className="my-auto ml-auto size-1.5 shrink-0 rounded-full bg-primary" role="img" aria-label="已修改" />
           return (
             <>
               <SectionHead name="枪械" count={GUN_KINDS.length} {...{ trouble, onStale }}>
@@ -94,8 +94,8 @@ export function WeatAdminGuns({ kept, onStale }: { kept: Kept<GunEdits>; onStale
                   ))}
                 </div>
                 <div key={kind} ref={fields} className="flex min-w-0 flex-1 flex-col gap-6">
-                  <div className="flex min-h-8 items-center gap-2">
-                    <h3 className="mr-auto font-medium">{GUNS[kind].name}</h3>
+                  <div className="flex min-h-8 items-center justify-end gap-2">
+                    <h3 className="mr-auto font-medium max-sm:sr-only">{GUNS[kind].name}</h3>
                     <Button type="button" variant="outline" disabled={!edited.includes(kind)} onClick={() => toDefault(kind)}>
                       恢复默认
                     </Button>
