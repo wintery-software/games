@@ -1,43 +1,37 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { ChevronsUpDown, Download, Plus } from 'lucide-react'
+import { Download } from 'lucide-react'
 import * as z from 'zod'
 
-import { PageActions } from '@/components/AdminShell'
 import { when } from '@/components/Reports'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { Figure, Figures, Part, Tells, useNow } from '@/components/WeatAdminParts'
-import { NotAdmin, NotLoaded } from '@/components/WeatAdminSection'
-import { A_DAY, ASSET_KINDS, type AssetKind, assetsOf, type AssetsNow, type AssetTask, assetTold, isOver, kindOf, type Making, mayAct, SIDES, subjectOf, TASK_ACTS, TASK_STATES, type TaskAct, type TaskState, WISH_MOST } from '@/weat/assets'
-import { GEAR_KINDS } from '@/weat/gear'
+import { A_DAY, ASSET_KINDS, type AssetsNow, type AssetTask, assetTold, isOver, kindOf, type Making, mayAct, SIDES, subjectOf, TASK_ACTS, TASK_STATES, type TaskAct, type TaskState, WISH_MOST } from '@/weat/assets'
 import { gearName, placeName } from '@/weat/say'
 
-// What of Weat is to be made anew by hand (weat/assets.ts; worker/weatAssets.ts), on its admin page (WeatAdmin.tsx): the
+// What of Weat is to be made anew by hand (weat/assets.ts; worker/weatAssets.ts), on its admin page (WeatAdmin.tsx; what there is: WeatAdminLibrary.tsx): the
 // tasks and how each stands, how a thing was and would be, side by side, and whether they are made by themselves. A change on
 // another page that leaves something as it was, though it no longer fits, asks here which of it is to be made (`askAssets`).
 
-const assetName = (asset: string) => assetTold(asset, placeName, gearName)
+export const assetName = (asset: string) => assetTold(asset, placeName, gearName)
 
 // ── The sounds there are ──
 
-type Sound = { seconds: number; verdict?: string; variants?: number; when: string; sound: string }
+export type Sound = { seconds: number; verdict?: string; variants?: number; when: string; sound: string }
 let sounds: Promise<Record<string, Sound>> | null = null
 export const soundsListed = (): Promise<Record<string, Sound>> =>
   (sounds ??= fetch('/assets/sounds/sounds.json')
     .then((res) => res.json() as Promise<{ sounds: Record<string, Sound> }>)
     .then((list) => list.sounds)
     .catch(() => ((sounds = null), {})))
-function useSounds() {
+export function useSounds() {
   const [all, setAll] = useState<Record<string, Sound>>({})
   useEffect(() => void soundsListed().then(setAll), [])
   return all
@@ -78,32 +72,19 @@ export const AssetsContext = createContext<Assets | null>(null)
 export const readyIn = ({ now }: Assets) => (now && now !== 'failed' ? now.tasks.filter((t) => t.state === 'ready').length : 0)
 
 const DOTS: Partial<Record<TaskState, string>> = { waiting: 'bg-muted-foreground', astra: 'bg-muted-foreground', making: 'bg-chosen', approved: 'bg-chosen', ready: 'bg-warning', replaced: 'bg-good' }
-const State = ({ state }: { state: TaskState }) => (
+export const State = ({ state }: { state: TaskState }) => (
   <Badge variant={state === 'failed' ? 'destructive' : 'outline'} className="shrink-0">
     {DOTS[state] && <span aria-hidden className={`size-1.5 rounded-full ${DOTS[state]}`} />}
     {TASK_STATES[state]}
   </Badge>
 )
 
-export function WeatAdminAssets() {
-  const { now, load } = useContext(AssetsContext)!
-  const [isAdding, setIsAdding] = useState(false)
-  if (now === 'failed') return <NotLoaded onAgain={() => void load()} />
-  if (!now) return null
-  if (!now.canEdit) return <NotAdmin />
-  const { tasks, making } = now
+/** What is asked for: what awaits a word, what is being made, and whether that goes on by itself. */
+export function OpenTasks({ tasks, making }: AssetsNow) {
   const count = (state: TaskState) => tasks.filter((t) => t.state === state).length
   const ready = tasks.filter((t) => t.state === 'ready')
-  const open = tasks.filter((t) => !isOver(t.state) && t.state !== 'ready')
-  const over = tasks.filter((t) => isOver(t.state))
   return (
     <>
-      <PageActions>
-        <Button size="sm" onClick={() => setIsAdding(true)}>
-          <Plus />
-          新增任务
-        </Button>
-      </PageActions>
       <Figures>
         <Figure name="待确认">{ready.length}</Figure>
         <Figure name="制作中">{count('making') + count('approved')}</Figure>
@@ -116,49 +97,25 @@ export function WeatAdminAssets() {
         <Ready key={`${t.id} ${t.changedAt}`} task={t} />
       ))}
       <div className="grid items-start gap-4 lg:gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <Tabs defaultValue="open" className="min-w-0 gap-4">
-          <div className="flex items-center justify-between gap-3">
-            <TabsList>
-              <TabsTrigger value="open" className="sm:px-4">
-                进行中
-              </TabsTrigger>
-              <TabsTrigger value="over" className="sm:px-4">
-                已结束
-              </TabsTrigger>
-            </TabsList>
-            <SoundList tasks={tasks.filter((t) => t.state === 'astra')} />
-          </div>
-          {(
-            [
-              ['open', open],
-              ['over', over],
-            ] as const
-          ).map(([value, list]) => (
-            <TabsContent key={value} value={value}>
-              {list.length ? (
-                <ItemGroup className="gap-2">
-                  {list.map((t) => (
-                    <OneTask key={t.id} task={t} />
-                  ))}
-                </ItemGroup>
-              ) : (
-                <p className="py-10 text-center text-sm text-muted-foreground">暂无任务</p>
-              )}
-            </TabsContent>
-          ))}
-        </Tabs>
+        <Part name="队列" action={<SoundList tasks={tasks.filter((t) => t.state === 'astra')} />}>
+          <TaskList tasks={tasks.filter((t) => !isOver(t.state) && t.state !== 'ready')} />
+        </Part>
         <MakingPart making={making} />
       </div>
-      <Dialog open={isAdding} onOpenChange={setIsAdding}>
-        <DialogContent showCloseButton={false} className={DIALOG}>
-          <DialogTitle>新增任务</DialogTitle>
-          <TaskForm taken={tasks.filter((t) => !isOver(t.state)).map((t) => t.asset)} onDone={() => setIsAdding(false)} />
-        </DialogContent>
-      </Dialog>
     </>
   )
 }
-const DIALOG = 'shadcn max-h-[calc(100%-1rem)] overflow-y-auto max-sm:top-[max(1rem,env(safe-area-inset-top))] max-sm:translate-y-0 landscape-phone:top-2 landscape-phone:translate-y-0'
+export const TaskList = ({ tasks }: { tasks: readonly AssetTask[] }) =>
+  tasks.length ? (
+    <ItemGroup className="gap-2">
+      {tasks.map((t) => (
+        <OneTask key={t.id} task={t} />
+      ))}
+    </ItemGroup>
+  ) : (
+    <p className="py-10 text-center text-sm text-muted-foreground">暂无任务</p>
+  )
+export const DIALOG = 'shadcn max-h-[calc(100%-1rem)] overflow-y-auto max-sm:top-[max(1rem,env(safe-area-inset-top))] max-sm:translate-y-0 landscape-phone:top-2 landscape-phone:translate-y-0'
 
 /** What was asked for, and what came of it. */
 function Told({ task: { wish, cause, notes, told, state } }: { task: AssetTask }) {
@@ -325,7 +282,7 @@ function SoundList({ tasks }: { tasks: readonly AssetTask[] }) {
   )
 }
 
-// ── A new one ──
+// ── What is asked for, in words ──
 
 const wishField = (name: string) => z.string().trim().min(1, `请输入${name}`).max(WISH_MOST, `最多 ${WISH_MOST} 个字符`)
 function WishField({ id, name, value, errors, onBlur, onChange }: { id: string; name: string; value: string; errors: ({ message?: string } | undefined)[]; onBlur: () => void; onChange: (v: string) => void }) {
@@ -338,7 +295,7 @@ function WishField({ id, name, value, errors, onBlur, onChange }: { id: string; 
   )
 }
 /** Something said in words, and sent. `children`: what is chosen over it. */
-function WishForm({ name, done, first = '', isIdle, onDone, children }: { name: string; done: string; first?: string; /** There is nothing to send yet. */ isIdle?: boolean; onDone: (wish: string) => Promise<boolean>; children?: ReactNode }) {
+export function WishForm({ name, done, first = '', isIdle, onDone, children }: { name: string; done: string; first?: string; /** There is nothing to send. */ isIdle?: boolean; onDone: (wish: string) => Promise<boolean>; children?: ReactNode }) {
   const id = useId()
   const [hasFailed, setHasFailed] = useState(false)
   const form = useForm({
@@ -374,51 +331,7 @@ function WishForm({ name, done, first = '', isIdle, onDone, children }: { name: 
   )
 }
 
-const Confirmed = ({ sound }: { sound?: Sound }) => sound?.verdict === 'confirmed' && <Badge variant="outline">已确认</Badge>
-/** One asset, chosen among all, and what is to become of it. `taken`: those with a task open. */
-function TaskForm({ taken, onDone }: { taken: readonly string[]; onDone: () => void }) {
-  const { send } = useContext(AssetsContext)!
-  const id = useId()
-  const all = useSounds()
-  const [asset, setAsset] = useState<string | null>(null)
-  const [isOpen, setIsOpen] = useState(false)
-  const free = [...assetsOf(GEAR_KINDS), ...Object.keys(all).map((s) => `sound/${s}`)].filter((a) => !taken.includes(a))
-  return (
-    <WishForm name="制作要求" done="加入队列" isIdle={!asset} onDone={async (wish) => (await send('', { assets: [asset], wish })) && (onDone(), true)}>
-      <Field className="gap-1.5">
-        <FieldLabel htmlFor={id}>素材</FieldLabel>
-        <Popover open={isOpen} onOpenChange={setIsOpen}>
-          <PopoverTrigger render={<Button id={id} type="button" variant="outline" className="w-full justify-between" />}>
-            <span className="truncate">{asset ? assetName(asset) : '请选择'}</span>
-            <ChevronsUpDown className="text-muted-foreground" />
-          </PopoverTrigger>
-          <PopoverContent align="start" className="shadcn w-(--anchor-width) p-1">
-            {/* (What holds the words as typed: not every one that has their letters somewhere.) */}
-            <Command filter={(value, words) => +value.toLowerCase().includes(words.trim().toLowerCase())}>
-              <CommandInput placeholder="搜索" />
-              <CommandList>
-                <CommandEmpty>无符合条件的素材</CommandEmpty>
-                {(Object.keys(ASSET_KINDS) as AssetKind[]).map((kind) => (
-                  <CommandGroup key={kind} heading={ASSET_KINDS[kind]}>
-                    {free
-                      .filter((a) => kindOf(a) === kind)
-                      .map((a) => (
-                        <CommandItem key={a} value={`${assetName(a)} ${a}`} data-checked={a === asset} onSelect={() => (setAsset(a), setIsOpen(false))}>
-                          <span className="truncate">{assetName(a)}</span>
-                          <Confirmed sound={kind === 'sound' ? all[subjectOf(a)] : undefined} />
-                        </CommandItem>
-                      ))}
-                  </CommandGroup>
-                ))}
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
-      </Field>
-    </WishForm>
-  )
-}
-
+export const Confirmed = ({ sound }: { sound?: Sound }) => sound?.verdict === 'confirmed' && <Badge variant="outline">已确认</Badge>
 // ── What a change has touched ──
 
 type Asked = { assets: readonly string[]; cause: string }

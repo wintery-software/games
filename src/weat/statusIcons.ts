@@ -78,5 +78,6 @@ const CAR_ART = art(`
     ..SwwwwwwwsssS..
     ...SSSSSSSSSS...`)
 const PANE_INKS: Record<PaneState, string> = { whole: 'b', cracked: 'y', broken: 'r' }
-/** The car's picture, each window in the colour of how it is. */
-export const carIcon = (panes: readonly PaneState[]) => pictureOfSquares(CAR_ART.map((row) => row.replace(/\d/g, (n) => PANE_INKS[panes[+n - 1]])))
+/** The car's rows, each window in the colour of how it is; and its picture. */
+export const carRows = (panes: readonly PaneState[]) => CAR_ART.map((row) => row.replace(/\d/g, (n) => PANE_INKS[panes[+n - 1]]))
+export const carIcon = (panes: readonly PaneState[]) => pictureOfSquares(carRows(panes))
