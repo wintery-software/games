@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { affixCategory, affixesMost, affixQuality } from '../src/weat/affixes'
-import { bestKit, FILL_N, gunSort, packWith } from '../src/weat/bestKit'
+import { bestKit, gunSort, packWith } from '../src/weat/bestKit'
 import { WEAR_PLACES } from '../src/weat/clothes'
-import { countOf, gearIn, gearOf, isGraded, newPack, newStack, PACK_SLOTS, stackOf } from '../src/weat/gear'
+import { addTo, countOf, GEAR_KINDS, gearIn, type GearKind, gearOf, isGraded, move, newPack, newStack, PACK_SLOTS, stackOf } from '../src/weat/gear'
 import type { Gun } from '../src/weat/guns'
 
 const NOW = 1e12
@@ -46,12 +46,16 @@ test('it goes into a full pack, plain weapons making way and nothing else lost',
   expect(again.pack[0]!.loaded).toBe((gearIn(again.pack[0]!) as Gun).holds)
 })
 
-test('of what goes many in one place there are 99, or as many as go there; and whoever had more keeps them', () => {
-  expect(FILL_N).toBe(99)
-  const many = stacks.filter((s) => stackOf(s.kind) > 1)
-  expect(many.some((s) => stackOf(s.kind) > FILL_N)).toBe(true)
-  for (const s of many) expect([s.kind, s.n]).toEqual([s.kind, Math.min(FILL_N, stackOf(s.kind))])
-  const rounds = many.find((s) => stackOf(s.kind) > FILL_N)!
-  const had = (n: number) => countOf(packWith(stacks, [{ ...rounds, n }]).pack, rounds.kind)
-  expect([had(1), had(stackOf(rounds.kind))]).toEqual([FILL_N, stackOf(rounds.kind)])
+test('of all that is used up 99 go in one place, and the dev panel gives as many; whoever had more there keeps them all', () => {
+  const isOne = (k: GearKind) => ['weapon', 'gun', 'clothing'].includes(gearOf(k).is)
+  for (const k of GEAR_KINDS) expect([k, stackOf(k)]).toEqual([k, isOne(k) ? 1 : 99])
+  for (const s of stacks) expect([s.kind, s.n]).toEqual([s.kind, stackOf(s.kind)])
+  // (Kept from when 200 rounds went in one place.)
+  const old = () => newPack(NOW).map((s, i) => (i === 1 ? newStack('pistolRounds', NOW, 200) : s))
+  expect(countOf(packWith(stacks, old()).pack, 'pistolRounds')).toBe(200)
+  const pack = old()
+  addTo(pack, newStack('pistolRounds', NOW, 5))
+  expect(countOf(pack, 'pistolRounds')).toBe(205)
+  move(pack, 1, 4)
+  expect(pack[4]).toMatchObject({ kind: 'pistolRounds', n: 200 })
 })

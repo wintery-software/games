@@ -19,7 +19,7 @@ import { attributeName, gearName, placeName, stackName } from './say'
 import type { Role } from './tips'
 import { assetTold, TASK_STATES } from './assets'
 
-const TYPES: Record<string, string> = { user: '用户', report: '问题反馈', economy: '经济', shop: '商家', market: '实际物价', gun: '枪械', function: '函数', building: '地图建筑', alliance: '联盟目标', tip: '提示文案', asset: '素材', luck: '运气', past: '早期记录' }
+const TYPES: Record<string, string> = { user: '用户', report: '问题反馈', economy: '经济', shop: '商家', market: '实际物价', gun: '枪械', function: '函数', building: '地图建筑', alliance: '联盟目标', tip: '文本', asset: '素材', luck: '运气', past: '早期记录' }
 export const typeText = (type: string) => TYPES[type] ?? type
 
 /** Where a line of the guide is told: as one waits, or by whom. */
@@ -42,6 +42,8 @@ export function objectText(type: string, object: string, name: string | null): s
   return object
 }
 
+/** What was done before 0032, by a name it had then: as it is called now. (What is in the log never changes.) */
+const PAST_NAMES: Record<string, string> = { 编辑提示文案: '编辑文本' }
 const WHERE: Record<string, string> = { pack: '背包', worn: '穿戴', cupboard: '橱柜', fridge: '冰箱', dress: '衣柜' }
 const NAMES: Record<string, Record<string, string>> = {
   user: { isAdmin: '管理员', isOnline: '在线', coins: '金币', position: '位置', level: '等级', bench: '工作台等级', codex: '图鉴已解锁', 'ban/until': '封禁期限', 'ban/reason': '封禁原因', 'mute/until': '禁言期限', 'mute/reason': '禁言原因' },
@@ -73,7 +75,7 @@ export function attributeText(type: string, attribute: string, object?: string):
   const [head, area] = AREA.exec(attribute) ?? []
   if (head) return `${attributeText(type, attribute.slice(head.length), object)}（${area}）`
   if (type === 'function') return [...new Set((object ? [functionOf(object)] : FUNCTIONS).flatMap((f) => f?.params[attribute]?.name ?? []))].join('、') || attribute
-  const known = nameIn(NAMES[type] ?? {}, attribute)
+  const known = nameIn(type === 'past' ? PAST_NAMES : (NAMES[type] ?? {}), attribute)
   if (known) return known
   const [first, ...rest] = attribute.split('/')
   const last = rest.join('/')
