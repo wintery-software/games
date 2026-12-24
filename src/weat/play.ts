@@ -15,6 +15,7 @@ import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, 
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
 import { isIdle, LOADED_PACE, nextOf } from './work'
+import type { Camera } from '../shared/settings'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, News, Own, PlayerInfo, Profile, RestsOn, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
@@ -179,7 +180,11 @@ export type Hearing = {
   fell: (f: Fallen | null) => void
   /** The player falls: the world slows about them, until they are up again. */
   falling: (isFalling: boolean) => void
+  /** What the camera keeps straight up from now on, on foot or at the wheel: by the compass, or as they turned it by hand. */
+  camera: (mode: keyof Cameras, camera: Camera) => void
 }
+/** The camera on foot, and at the wheel. */
+export type Cameras = Record<'walking' | 'driving', Camera>
 export type Fallen = { id: string; cause: Cause; life: Life }
 
 /** `t…`: where they are by the last word of the server, and how long they still take to get there (s). */
@@ -442,6 +447,9 @@ const BACK_K = 9
 /** So long after a blow or a shot, or after the mouse has moved with a gun in hand, they still aim (ms): the camera that follows them keeps still. */
 const AIMS_MS = 1500
 const AIMS_MOVED_MS = 1000
+/** Turned so far by hand (rad), the camera is theirs; and so near north it is at north. */
+const BY_HAND = (2 * Math.PI) / 180
+const AT_NORTH = Math.PI / 180
 
 /** The shapes with no front: a material's facing is its look (tiles.ts), the first as it is put down. */
 const UNTURNED: Shape[] = ['block', 'slab', 'pillar']
@@ -510,8 +518,10 @@ export class Play {
   paused = false
   /** A step up is jumped for the player as they come to it (their setting). */
   isAutoJump = true
-  /** Whether the camera turns until the way they go is straight up (following.ts), on foot and at the wheel. */
-  private follows = { walking: false, driving: false }
+  /** What the camera has straight up, on foot and at the wheel: north; the way they go, which it turns after (following.ts); or whatever they turned it to by hand. */
+  private cameras: Cameras = { walking: 'free', driving: 'free' }
+  /** How far they have turned it by hand while it was to turn after them (rad). */
+  private byHand = 0
   private following = new Following()
   /** How far it was turned on foot, when they got into the car. */
   private turnOnFoot = 0
@@ -2385,7 +2395,7 @@ export class Play {
       const { x, y, z, facing, tilt } = c
       this.wheel = { id: c.id, x, y, z, facing, tilt, v: 0, steer: 0 }
       this.turnOnFoot = this.stage.turning.goal
-      if (this.follows.driving) this.faceForward()
+      this.keepTo(this.cameras.driving)
       this.isAttacking = this.isBraking = false
       this.errand = this.press = null
       this.stopFilling()
@@ -2398,8 +2408,9 @@ export class Play {
     if (!this.wheel) return
     this.wheel = null
     this.stage.setZoom(this.zoom)
-    // (What the car has turned by itself is turned back for one whose camera on foot stays as it is.)
-    if (this.follows.driving && !this.follows.walking) this.stage.turning.face(this.turnOnFoot)
+    // (What was turned for the car alone is turned back for one whose camera on foot stays as it is.)
+    if (this.cameras.walking === 'north') this.faceNorth()
+    else if (this.cameras.walking === 'free' && this.cameras.driving !== 'free') this.stage.turning.face(this.turnOnFoot)
     this.hears.shown({ drives: null })
   }
   private tellWheel() {
@@ -2920,16 +2931,50 @@ export class Play {
   get isDriving() {
     return !!this.wheel
   }
-  /** Whether the camera keeps the way they go straight up, on foot and at the wheel. */
-  setForward(follows: { walking: boolean; driving: boolean }) {
-    const was = this.follows
-    this.follows = follows
-    const mode = this.wheel ? 'driving' : 'walking'
-    if (follows[mode] && !was[mode]) this.faceForward()
+  /** What the camera is to have straight up, on foot and at the wheel, as it was kept. */
+  setCameras(cameras: Cameras) {
+    const was = this.cameras
+    this.cameras = cameras
+    if (this.me && !this.room && cameras[this.mode] !== was[this.mode]) this.keepTo(cameras[this.mode])
+  }
+  private get mode() {
+    return this.wheel ? 'driving' : 'walking'
+  }
+  private keepTo(camera: Camera) {
+    this.byHand = 0
+    if (camera === 'north') this.faceNorth()
+    else if (camera === 'forward') this.faceForward()
+  }
+  /** What is straight up now. (A room is not turned after them: only north is told there.) */
+  get camera(): Camera {
+    if (!this.room && this.cameras[this.mode] === 'forward') return 'forward'
+    const off = this.stage.turning.goal - NORTH_TURN
+    return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < AT_NORTH ? 'north' : 'free'
+  }
+  /** What the compass turns it to: north, and from there the way they face. */
+  get nextCamera() {
+    return this.camera === 'north' ? 'forward' : 'north'
+  }
+  /** The compass is pressed: turned to that, and kept so; in a room, turned once. What it is now. */
+  turnCompass() {
+    const camera = this.nextCamera
+    this.keepTo(camera)
+    if (!this.room) this.keepCamera(camera)
+    return camera
+  }
+  private keepCamera(camera: Camera) {
+    if (this.cameras[this.mode] === camera) return
+    this.cameras = { ...this.cameras, [this.mode]: camera }
+    this.hears.camera(this.mode, camera)
+  }
+  /** They have turned the camera so far by hand: from then on it is as they turn it. */
+  private turnedByHand(rad: number) {
+    this.byHand += Math.abs(rad)
+    if (this.byHand > BY_HAND && !this.room && !this.fallen) this.keepCamera('free')
   }
   /** Turns the camera at once until the way they face is straight up, unless they are on their way on foot: then it comes after them. */
   private faceForward() {
-    if (this.me && !this.room && !this.fallen && !this.lift && (this.wheel || !this.wasMoving)) this.stage.turning.face((this.wheel ?? this.me).facing - Math.PI - FIRST_WAY)
+    if (this.me && !this.fallen && !this.lift && (this.wheel || this.room || !this.wasMoving)) this.stage.turning.face((this.wheel ?? this.me).facing - Math.PI - FIRST_WAY)
   }
   /** Turns the camera until the earth's north is straight up. */
   faceNorth() {
@@ -2944,7 +2989,12 @@ export class Play {
     this.isBack = false
     this.asideV = { x: 0, z: 0 }
   }
+  private turnBy(rad: number) {
+    this.stage.turning.by(rad)
+    this.turnedByHand(rad)
+  }
   private letCameraGo() {
+    this.byHand = 0
     this.fingers = this.drag = null
     this.stage.turning.letGo()
   }
@@ -3034,7 +3084,7 @@ export class Play {
     if (!isTouch) {
       const isMove = !!(buttons & MOVE_BUTTON)
       if (this.drag && isMove) this.moveCamera(x - this.drag.x, y - this.drag.y)
-      else if (this.drag && buttons & TURN_BUTTON) this.stage.turning.by((this.drag.x - x) * DRAG_RAD)
+      else if (this.drag && buttons & TURN_BUTTON) this.turnBy((this.drag.x - x) * DRAG_RAD)
       if (buttons & (MOVE_BUTTON | TURN_BUTTON)) this.drag = { x, y, isMove }
       else if (this.drag) this.letCameraGo()
     }
@@ -3045,7 +3095,7 @@ export class Play {
       const [a, b] = [...this.pointers.values()]
       const did = this.fingers.move(a, b)
       if (did.zoom !== 1) this.zoomBy(did.zoom)
-      if (did.turn) this.stage.turning.by(did.turn)
+      if (did.turn) this.turnBy(did.turn)
       return this.moveCamera(did.x, did.y)
     }
     if (this.press?.id === id) Object.assign(this.press, { x, y })
@@ -3665,7 +3715,7 @@ export class Play {
     }
 
     this.turnCars(dt)
-    this.following.isOn = this.wheel ? this.follows.driving : this.follows.walking
+    this.following.isOn = this.cameras[this.mode] === 'forward'
 
     const { fallen } = this
     const isFallen = !!fallen
@@ -3686,7 +3736,7 @@ export class Play {
     // (Less what the camera has turned for it already, if it follows them.)
     const pushWay = push ? Math.atan2(-sx, sy) : null
     const goes = this.following.wayOf(this.wheel ? null : pushWay)
-    if (this.following.isOn && !this.wheel && push) [sx, sy] = [-Math.sin(goes) * push, Math.cos(goes) * push]
+    if (!this.wheel && push && goes !== pushWay) [sx, sy] = [-Math.sin(goes) * push, Math.cos(goes) * push]
     let [dx, dz] = [sx * rightX + sy * rightZ, sx * rightZ - sy * rightX]
     if (push > 1) (dx /= push), (dz /= push)
     if (this.errand && !push) {
@@ -3977,11 +4027,13 @@ export class Play {
       }
     }
     this.stage.turnSignals(this.earthNow)
+    const spin = isFallen ? 0 : key('KeyQ') - key('KeyE')
+    if (spin) this.turnedByHand(BY_HAND * 2)
     this.stage.turning.lead = this.leadCamera(clockDt, now, went >= WALK_V * dt * 0.1 && !isStill && !isPassing ? pushWay : null)
     if (isSeenAgain) this.seeAgain(fallen, clockDt, day)
     else {
       if (me.model && this.darkAt === null && !this.lift) this.film.write(dt, this.moving(), me, { x: me.x + middle.x, y: me.y - this.rise - low + CHEST_H, z: me.z + middle.z }, me.model.userData.held)
-      this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
+      this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, spin, this.isMachineMet)
     }
     const isRoundAsked = !!this.gettingUp && performance.now() - this.gettingUp.from < RISE_ROUND_MOST_MS
     const isThere = this.darkAt === null || (isRoundAsked ? this.stage.isWholeRound : this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z)))
@@ -3996,7 +4048,7 @@ export class Play {
   /** How the camera is to turn after them, `push` being the way they are pushed and go on foot; null: not at all. */
   private leadCamera(dt: number, now: number, push: number | null) {
     const { following, wheel, stage, aside } = this
-    following.went(stage.turning.led)
+    following.went(stage.turning.led, stage.turning.glided)
     const isAside = !this.isBack && Math.hypot(aside.x, aside.z) > 1
     const isHeld = stage.turning.isTaken || !!this.drag || !!this.fingers || isAside || this.aims(now)
     // (A room is seen whole, whichever way round; and the fallen have a camera of their own.)
