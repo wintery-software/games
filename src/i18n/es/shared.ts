@@ -39,7 +39,7 @@ export default {
     nameLong: 'Usa {most} caracteres como máximo',
   },
   report: {
-    title: 'Informar de un problema',
+    title: 'Reportar problema',
     placeholder: 'Describe el problema',
     send: 'Enviar',
     sent: 'Informe enviado',
