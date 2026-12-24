@@ -44,7 +44,7 @@ describe('luck as an admin sets it', () => {
     // (Set between the look and the change: in the log as begun.)
     const late = (name: string): LuckArea => ({ ...areaOf(name), setLuck: async () => null })
     expect((await call(winter, 'PUT', { set: 0.1, policy, version: 1 }, '', late)).status).toBe(409)
-    expect((await readLog(env.DB, 99)).map((e) => e.result)).toEqual([null, 'ok'])
+    expect((await readLog(env.DB, 1)).rows.map((e) => e.result)).toEqual([null, 'ok'])
     expect(areas).toMatchObject({ city: { set: 0.2 } })
   })
   it('is in the log once it is set, and as begun if it was not', async () => {
@@ -53,11 +53,11 @@ describe('luck as an admin sets it', () => {
     await call(player, 'PUT', { set: 0.1, policy, version: 1 })
     const failing = (name: string): LuckArea => ({ ...areaOf(name), setLuck: () => Promise.reject(new Error('gone')) })
     await expect(call(winter, 'PUT', { set: 0.1, policy, version: 1 }, '', failing)).rejects.toThrow()
-    const log = await readLog(env.DB, 99)
+    const { rows: log } = await readLog(env.DB, 1)
     expect(log.map((e) => [e.task, e.detail, e.result])).toEqual([['luck', '手动 +10%', null], ['luck', '节日（圣诞节、7月4日，+10%，按比例增减）；范围 −20% 至 +30%（try）', 'ok'], ['luck', '手动 −20%', 'ok']])
     const { createdAt } = log[0]
-    expect(await readLog(env.DB, 99, null, null, { from: createdAt, to: createdAt + 1 })).toContainEqual(log[0])
-    expect(await readLog(env.DB, 99, null, null, { from: 0, to: log[2].createdAt })).toEqual([])
+    expect((await readLog(env.DB, 1, null, null, { from: createdAt, to: createdAt + 1 })).rows).toContainEqual(log[0])
+    expect(await readLog(env.DB, 1, null, null, { from: 0, to: log[2].createdAt })).toEqual({ rows: [], total: 0 })
   })
   it('is told in the log as it changes by its rules', () => {
     const made = luckBy(policy, { at: Date.parse('2026-12-25T12:00:00-08:00'), weather: FAIR, online: 0, killsToday: 0 })

@@ -5,9 +5,10 @@ import { when } from '@/components/Reports'
 import { TimeRangePicker } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { useLive, WithDraft } from '@/components/WeatAdminDraft'
-import { askLog, By, Done } from '@/components/WeatAdminLog'
+import { By, Done, logPath } from '@/components/WeatAdminLog'
 import { DayBar, Figure, Figures, Money, Part, ShopState, told, TRADE_TIME, TradeChart, tradeOn, useDates, useNow } from '@/components/WeatAdminParts'
 import { type LogEntry, TASKS } from '@/shared/adminLog'
+import type { Paged } from '@/shared/paging'
 import { hoursAtDoor, placeName } from '@/weat/say'
 import { isOpenAt } from '@/weat/hours'
 import { SHOPS } from '@/weat/shops'
@@ -30,7 +31,9 @@ function Overview({ isOpen }: { isOpen: boolean }) {
     void fetch('/api/weat/luck', { cache: 'no-store' })
       .then(async (res) => res.ok && setLuck(((await res.json()) as { now: number }).now))
       .catch(() => {})
-    void askLog('all').then((entries) => entries && setLog(entries.slice(0, RECENT)))
+    void fetch(logPath('all'), { cache: 'no-store' })
+      .then(async (res) => res.ok && setLog(((await res.json()) as Paged<LogEntry>).rows.slice(0, RECENT)))
+      .catch(() => {})
   }, [isOpen, at])
   const dates = useDates(TRADE_TIME, now)
   const percent = luck === null ? null : Math.round(luck * 100)

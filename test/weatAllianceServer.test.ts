@@ -4,7 +4,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, test } from 'vitest'
 
-import type { AllianceNow, Contribution } from '@/weat/alliance'
+import type { Paged } from '@/shared/paging'
+import type { AllianceNow, AlliancePlayer, Contribution } from '@/weat/alliance'
 import { dateAt } from '@/weat/sun'
 import type { User } from '../worker/auth'
 import { contribute, handleWeatAlliance, logStage } from '../worker/weatAlliance'
@@ -24,6 +25,7 @@ beforeEach(() => {
   for (const u of [winter, player]) sqlite.prepare('INSERT INTO users (id, username, name, chips, created_at) VALUES (?, ?, ?, 0, 0)').run(u.id, u.username, u.name)
   env = { DB: d1(sqlite), DEV_ORIGINS: 'http://localhost:4321', WEAT_AREAS: { getByName: (name: string) => ({ economyChanged: async () => void heard.push(name) }) } } as unknown as Env
 })
+const players = async (by: User, query = '') => (await handleWeatAlliance(new Request(`http://x/api/weat/alliance/players${query}`), env, by))!.json() as Promise<Paged<AlliancePlayer>>
 const call = async (by: User, put?: unknown, time = '') => {
   const r = (await handleWeatAlliance(new Request(`http://x/api/weat/alliance${time}`, put === undefined ? {} : { method: 'PUT', body: JSON.stringify(put) }), env, by))!
   return { status: r.status, json: (await r.json()) as AllianceNow }
@@ -43,12 +45,14 @@ test('an admin sees it by day and by player, the most first; no one else does', 
   const { json } = await call(winter)
   expect(json).toMatchObject({ model: 'The Commons 0.1', points: { power: 15, comms: 30, network: 0, training: 0 }, count: 2, canEdit: true })
   expect(json.days).toEqual([{ day: before, ...NONE, comms: 30 }, { day: today, ...NONE, power: 15 }])
-  expect(json.players).toEqual([{ id: 'u2', name: 'player', username: 'player', lately: 35, power: 5, comms: 30, network: 0, training: 0 }, { id: 'u1', name: 'winter', username: 'winter', lately: 10, power: 10, comms: 0, network: 0, training: 0 }])
+  expect(await players(winter)).toEqual({ total: 2, rows: [{ id: 'u2', name: 'player', username: 'player', lately: 35, power: 5, comms: 30, network: 0, training: 0 }, { id: 'u1', name: 'winter', username: 'winter', lately: 10, power: 10, comms: 0, network: 0, training: 0 }] })
+  expect(await players(winter, '?page=2')).toEqual({ rows: [], total: 2 })
+  expect(await players(player)).toEqual({ rows: [], total: 0 })
   // (Of a day alone, all there is still.)
   const day = (await call(winter, undefined, '?time=1d')).json
   expect(day.days).toEqual([{ day: today, ...NONE, power: 15 }])
-  expect(day.players.map((p) => [p.id, p.lately, p.comms])).toEqual([['u2', 5, 30], ['u1', 10, 0]])
-  expect((await call(player)).json).toEqual({ model: '', points: NONE, days: [], players: [], count: 0, canEdit: false })
+  expect((await players(winter, '?time=1d')).rows.map((p) => [p.id, p.lately, p.comms])).toEqual([['u2', 5, 30], ['u1', 10, 0]])
+  expect((await call(player)).json).toEqual({ model: '', points: NONE, days: [], count: 0, canEdit: false })
 })
 test('an admin gives the model another name, once, in the log, and the world hears of it', async () => {
   const log = () => sqlite.prepare('SELECT user_id, task, detail FROM admin_log').all().map((r) => ({ ...r }))

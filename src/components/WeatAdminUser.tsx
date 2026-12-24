@@ -1,15 +1,16 @@
-import { type ReactNode, useCallback, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 import { PageActions } from '@/components/AdminShell'
+import { AskedPages, useAskedPages } from '@/components/Pages'
 import { ALL_TIME, type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useGearPictures } from '@/components/WeatAdminGoods'
-import { askLog, LogTable, Pages, STACKED, usePages } from '@/components/WeatAdminLog'
+import { GearPicture } from '@/components/WeatAdminGoods'
+import { logPath, LogTable, STACKED } from '@/components/WeatAdminLog'
 import { Figure, Figures, Money, Part, Tells } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { type Act, SANCTIONED, UserAct } from '@/components/WeatAdminUserActs'
@@ -17,6 +18,7 @@ import { minuteOf, Standings, useAsked, whereabouts } from '@/components/WeatAdm
 import { GearName } from '@/components/WeatGearName'
 import { textOf } from '@/i18n'
 import { LOG_PAGE, type LogEntry } from '@/shared/adminLog'
+import type { Paged } from '@/shared/paging'
 import { timeText } from '@/shared/timeRange'
 import { ATTRIBUTE_KINDS, freePoints, levelOf, POINTS_MAX } from '@/weat/attributes'
 import type { Where } from '@/weat/changes'
@@ -47,14 +49,13 @@ export function OneUser({ id, isOpen }: { id: string; isOpen: boolean }) {
   /** So many things done here: what is told of the past is then asked for anew. */
   const [done, setDone] = useState(0)
   const [tab, setTab] = useState('now')
-  const pictures = useGearPictures()
   if (got === 'failed') return <NotLoaded onAgain={() => void reload()} />
   if (!got) return null
   const { user, player, isSelf, isOnline } = got
   const none = <p className="py-6 text-center text-sm text-muted-foreground">该用户尚未进入游戏</p>
   const tabs: [id: string, name: string, shown: ReactNode][] = [
     ['now', '概况', <Now key="now" of={got} onAct={setAct} />],
-    ['things', '物品', player ? <Things key="things" {...{ player, pictures }} onAct={setAct} /> : none],
+    ['things', '物品', player ? <Things key="things" player={player} onAct={setAct} /> : none],
     ['coins', '金币', player ? <Coins key={done} {...{ id, player, isOpen }} flow={got.coins} onAct={setAct} /> : none],
     ['lives', '战斗', player ? <Lives key="lives" {...{ id, player, isOpen }} /> : none],
     ['log', '操作记录', <Log key={done} {...{ id, isOpen }} />],
@@ -85,7 +86,7 @@ export function OneUser({ id, isOpen }: { id: string; isOpen: boolean }) {
           </TabsContent>
         ))}
       </Tabs>
-      {act && <UserAct act={act} user={user} coins={player?.coins ?? 0} pictures={pictures} onDone={() => (setDone((n) => n + 1), void reload())} onClose={() => setAct(null)} />}
+      {act && <UserAct act={act} user={user} coins={player?.coins ?? 0} onDone={() => (setDone((n) => n + 1), void reload())} onClose={() => setAct(null)} />}
     </>
   )
 }
@@ -267,7 +268,7 @@ const Visits = ({ visits, isOnline }: { visits: readonly Visit[]; isOnline: bool
 const PLACES: Record<Where, string> = { pack: '背包', worn: '穿戴', cupboard: '橱柜', fridge: '冰箱', dress: '衣柜' }
 type Held = { slot: number | WearPlace; stack: Stack }
 const heldIn = (pack: Pack): Held[] => pack.flatMap((stack, slot) => (stack ? [{ slot, stack }] : []))
-function Things({ player: p, pictures, onAct }: { player: Player; pictures: Record<string, string> | null; onAct: (act: Act) => void }) {
+function Things({ player: p, onAct }: { player: Player; onAct: (act: Act) => void }) {
   const worn = WEAR_PLACES.flatMap((slot): Held[] => (p.worn?.[slot] ? [{ slot, stack: { kind: p.worn[slot]!, n: 1 } }] : []))
   const all: [Where, Held[], number][] = [['pack', heldIn(p.pack), p.pack.length], ['worn', worn, WEAR_PLACES.length], ...(Object.keys(STORES) as (keyof typeof STORES)[]).map((w): [Where, Held[], number] => [w, heldIn(p.store?.[w] ?? []), STORES[w]])]
   return (
@@ -296,7 +297,7 @@ function Things({ player: p, pictures, onAct }: { player: Player; pictures: Reco
             <ul className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">
               {held.map(({ slot, stack }) => (
                 <li key={slot} className="flex min-h-12 items-center gap-2.5 text-sm">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">{pictures && <img src={pictures[stack.kind]} alt="" draggable={false} className="size-8" />}</span>
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted"><GearPicture kind={stack.kind} className="size-8" /></span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="leading-5">
                       <GearName stack={stack} />
@@ -329,17 +330,7 @@ function aboutOf(s: Stack) {
 
 function useNotes(id: string, of: HistoryKind, isOpen: boolean) {
   const time = useTimeRange(NOTED_TIME)
-  return usePages<Kept>(
-    useCallback(
-      async (before) => {
-        const res = await fetch(`/api/weat/users/${id}/notes?of=${of}${time ? `&time=${timeText(time)}` : ''}${before ? `&before=${before.no}` : ''}`, { cache: 'no-store' }).catch(() => null)
-        return res?.ok ? ((await res.json()) as { notes: Kept[] }).notes : null
-      },
-      [id, of, time],
-    ),
-    HISTORY_PAGE,
-    isOpen,
-  )
+  return useAskedPages<Paged<Kept>>(of, `/api/weat/users/${id}/notes?of=${of}${time ? `&time=${timeText(time)}` : ''}`, HISTORY_PAGE, isOpen)
 }
 
 const WHY: Record<CoinsBy['why'], string> = { errand: '任务报酬', work: '搬运报酬', found: '拾取', lost: '倒下掉落', surgery: '手术', points: '重置属性', admin: '管理员调整', sale: '出售', purchase: '购买', treatment: '治疗' }
@@ -371,7 +362,7 @@ function Coins({ id, player, flow, isOpen, onAct }: { id: string; player: Player
           </Button>
         }
       >
-        <Pages of={notes}>
+        <AskedPages of={notes}>
           {(all) => (
             <Table>
               <TableHeader className="max-md:hidden">
@@ -402,7 +393,7 @@ function Coins({ id, player, flow, isOpen, onAct }: { id: string; player: Player
               </TableBody>
             </Table>
           )}
-        </Pages>
+        </AskedPages>
       </Part>
     </>
   )
@@ -422,7 +413,7 @@ function Lives({ id, player: { life }, isOpen }: { id: string; player: Player; i
         </Figure>
       </Figures>
       <Part name="战斗记录">
-        <Pages of={notes}>
+        <AskedPages of={notes}>
           {(all) => (
             <ul className="-my-2 flex flex-col divide-y">
               {all.map(
@@ -443,7 +434,7 @@ function Lives({ id, player: { life }, isOpen }: { id: string; player: Player; i
               )}
             </ul>
           )}
-        </Pages>
+        </AskedPages>
       </Part>
     </>
   )
@@ -451,10 +442,10 @@ function Lives({ id, player: { life }, isOpen }: { id: string; player: Player; i
 
 function Log({ id, isOpen }: { id: string; isOpen: boolean }) {
   const time = useTimeRange(ALL_TIME)
-  const log = usePages(useCallback((before?: LogEntry) => askLog('all', { time, before: before?.id, about: id }), [id, time]), LOG_PAGE, isOpen)
+  const log = useAskedPages<Paged<LogEntry>>('log', logPath('all', { time, about: id }), LOG_PAGE, isOpen)
   return (
     <Part name="操作记录">
-      <Pages of={log}>{(entries) => <LogTable entries={entries} />}</Pages>
+      <AskedPages of={log}>{(entries) => <LogTable entries={entries} />}</AskedPages>
     </Part>
   )
 }

@@ -38,7 +38,7 @@ beforeEach(() => {
   env = { DB: d1(db), DEV_ORIGINS: 'http://x', SYSTEM_KEY: KEY, WEAT_AREAS: { getByName: (area: string) => ({ change: (...a: unknown[]) => (given.push([area, ...a]), answer()) }) } } as unknown as Env
 })
 const status = async (r: Promise<Response | null>) => (await r)!.status
-const log = async (user = winter) => ((await (await handleAdmin(new Request('http://x/api/admin/log'), env, user))!.json()) as { entries: LogEntry[] }).entries
+const log = async (user = winter) => ((await (await handleAdmin(new Request('http://x/api/admin/log'), env, user))!.json()) as { rows: LogEntry[] }).rows
 const told = async () => (await log()).map(({ user, task, detail, result }) => [user.username, task, detail, result])
 const give = (body: object, key: string | null = KEY) =>
   handleWeatGifts(new Request('http://x/api/weat/gifts', { method: 'POST', headers: key ? { Authorization: `Bearer ${key}` } : {}, body: JSON.stringify({ run: 'r1', to: 'player', things: [{ kind: 'bandage', n: 3 }], ...body }) }), env)

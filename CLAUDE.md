@@ -39,6 +39,7 @@ Every screen that is not one players use (the dev panel, editors, managers, tool
 - Never mix the two kits on one screen.
 - What admins manage is a page of the dashboard, in `AdminShell` (`src/components/AdminShell.tsx`; Weat's is `WeatAdmin.tsx`): its name, icon and group are listed there, what is done on it goes in its head (`PageActions`). It shows values as they are, not a field for each; one is changed in a popover beside it, with the control that suits it, and what it comes to in the game is shown with it.
 - What an admin page tells of time is told of the stretch chosen in its head: `TimeRangePicker` and `useTimeRange` (`src/components/TimeRangePicker.tsx`), kept in the address for every page, offering no more than the data is kept for. Never a fixed number of days, nor another control.
+- A long list there is told a page at a time (`src/components/Pages.tsx`), its page in the address: what the server keeps is asked for by the page (`useAskedPages`; the answer is `Paged`, `src/shared/paging.ts`), what the page has all of is cut there (`usePages`), and `PageTurner` is under it. Never one that grows as it is scrolled or by a button. A thing's picture is taken only where it is shown (`useGearPicture`).
 
 ## Games: GameBase
 

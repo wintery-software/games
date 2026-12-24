@@ -1,6 +1,7 @@
-import { Fragment, type ReactNode, useCallback, useEffect, useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 
 import { SCREENS } from '@/components/nav'
+import { AskedPages, useAskedPages } from '@/components/Pages'
 import { ALL_TIME, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -8,6 +9,7 @@ import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader,
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { t } from '@/i18n'
 import { REPORTS_PAGE, type ReportRead } from '@/shared/report'
+import type { Paged } from '@/shared/paging'
 import { timeText } from '@/shared/timeRange'
 
 // The reports of problems players met in the games (遇到问题, ReportProblem.tsx; worker/reports.ts), newest first,
@@ -15,7 +17,6 @@ import { timeText } from '@/shared/timeRange'
 // device, how smoothly it drew, its network and where in the game they were, and all the page sent, to open. Each may be marked dealt with.
 
 type Shown = 'open' | 'all'
-type State = { reports: ReportRead[]; isMore: boolean } | 'failed' | null
 
 
 /** A moment in this browser's time, to the millisecond: 2026-12-19 18:43:12.345. */
@@ -175,36 +176,11 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
 export default function Reports() {
   const time = useTimeRange(ALL_TIME)
   const [shown, setShown] = useState<Shown>('open')
-  const [state, setState] = useState<State>(null)
-  const [busy, setBusy] = useState(false)
-
-  const load = useCallback(
-    async (before?: number) => {
-      setBusy(true)
-      try {
-        const res = await fetch(`/api/reports?${new URLSearchParams({ ...(shown === 'open' && { open: '1' }), ...(time && { time: timeText(time) }), ...(before && { before: `${before}` }) })}`, { cache: 'no-store' })
-        if (!res.ok) return setState('failed')
-        const { reports } = (await res.json()) as { reports: ReportRead[] }
-        setState((s) => ({ reports: [...(before && s && typeof s === 'object' ? s.reports : []), ...reports], isMore: reports.length === REPORTS_PAGE }))
-      } catch {
-        setState('failed')
-      } finally {
-        setBusy(false)
-      }
-    },
-    [shown, time],
-  )
-  useEffect(() => {
-    void load()
-  }, [load])
-
+  const reports = useAskedPages<Paged<ReportRead>>('reports', `/api/reports?${new URLSearchParams({ ...(shown === 'open' && { open: '1' }), ...(time && { time: timeText(time) }) })}`, REPORTS_PAGE, true)
   const done = async (r: ReportRead, isDone: boolean) => {
     const res = await fetch(`/api/reports/${r.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isDone }) })
-    if (!res.ok) return
-    setState((s) => (s && typeof s === 'object' ? { ...s, reports: s.reports.map((x) => (x.id === r.id ? { ...x, isDone } : x)) } : s))
+    if (res.ok) await reports.reload()
   }
-
-  const list = state && typeof state === 'object' ? state : null
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -216,21 +192,9 @@ export default function Reports() {
         </Tabs>
         <TimeRangePicker offer={ALL_TIME} />
       </div>
-      {state === 'failed' && (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-muted-foreground">加载失败</p>
-          <Button variant="outline" onClick={() => void load()}>
-            重试
-          </Button>
-        </div>
-      )}
-      {list && list.reports.length === 0 && <p className="text-muted-foreground">{shown === 'open' ? '没有未处理的反馈' : '暂无反馈'}</p>}
-      {list?.reports.map((r) => <ReportCard key={r.id} report={r} onDone={(isDone) => done(r, isDone)} />)}
-      {list?.isMore && (
-        <Button variant="outline" disabled={busy} onClick={() => void load(list.reports[list.reports.length - 1].id)}>
-          加载更多
-        </Button>
-      )}
+      <AskedPages of={reports} none={shown === 'open' ? '没有未处理的反馈' : '暂无反馈'}>
+        {(rows) => rows.map((r) => <ReportCard key={r.id} report={r} onDone={(isDone) => done(r, isDone)} />)}
+      </AskedPages>
     </div>
   )
 }

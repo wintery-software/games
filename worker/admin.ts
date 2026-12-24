@@ -10,11 +10,12 @@
 //   GET    /api/admin              { isAdmin, isSuper, superAdmin: { id, name } | null, admins: Admin[] } (to an admin;
 //                                  to anyone else { isAdmin: false, isSuper: false, superAdmin: null, admins: [] })
 //   GET    /api/admin/users?q=     to the super admin: { users: Found[] }, the accounts whose name holds q, or whose id or username is q
-//   GET    /api/admin/log?before=ID&task=TASK&about=ACCOUNT  { entries: LogEntry[] } (adminLog.ts), newest first; 403 to anyone but an admin
+//   GET    /api/admin/log?task=TASK&about=ACCOUNT&time=3h&page=1  { rows: LogEntry[], total } (adminLog.ts), newest first; 403 to anyone but an admin
 //   POST   /api/admin/admins       { id }: to the super admin, that account made an admin: { ok }; 404 if there is none
 //   DELETE /api/admin/admins/:id   to the super admin, that one an admin no longer: { ok }
 //   (On a local server the last two are 409: the ranks there are the usernames.)
 
+import { pageAsked } from '../src/shared/paging'
 import { stretchAsked } from '../src/shared/timeRange'
 import { accountTold, logIf, readLog } from './adminLog'
 import type { AuthEnv, User } from './auth'
@@ -76,7 +77,7 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
   }
   if (part === 'log' && !id && request.method === 'GET') {
     if (!(await isAdmin(env, user))) return Response.json({ error: 'admin' }, { status: 403 })
-    return Response.json({ entries: await readLog(env.DB, Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER, url.searchParams.get('task'), url.searchParams.get('about'), stretchAsked(url)) })
+    return Response.json(await readLog(env.DB, pageAsked(url), url.searchParams.get('task'), url.searchParams.get('about'), stretchAsked(url)))
   }
   if (!isSuperAdmin(env, user)) return Response.json({ error: 'super' }, { status: 403 })
   if (part === 'users' && !id && request.method === 'GET') {

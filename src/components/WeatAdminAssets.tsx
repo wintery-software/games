@@ -3,9 +3,9 @@ import { useForm } from '@tanstack/react-form'
 import { Download } from 'lucide-react'
 import * as z from 'zod'
 
+import { PageTurner, usePages } from '@/components/Pages'
 import { when } from '@/components/Reports'
 import { Badge } from '@/components/ui/badge'
-import { ALL_TIME, useTimeRange } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -13,10 +13,9 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/componen
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { Figure, Figures, Part, Tells, useNow } from '@/components/WeatAdminParts'
+import { Figure, Figures, Part, Tells, Unknown, useNow } from '@/components/WeatAdminParts'
 import ICON_SOURCE from '@/components/weatIcons.ts?raw'
-import { stretchOf } from '@/shared/timeRange'
-import { A_DAY, ASSET_KINDS, type AssetsNow, type AssetTask, assetTold, isOver, kindOf, type Making, mayAct, SIDES, subjectOf, TASK_ACTS, TASK_STATES, type TaskAct, type TaskState, WISH_MOST } from '@/weat/assets'
+import { A_DAY, ASSET_KINDS, type AssetsNow, type AssetsOver, type AssetTask, assetTold, kindOf, type Making, mayAct, SIDES, subjectOf, TASK_ACTS, TASK_STATES, type TaskAct, type TaskState, WISH_MOST } from '@/weat/assets'
 import { iconOf } from '@/weat/iconList'
 import { gearName, placeName } from '@/weat/say'
 
@@ -43,6 +42,7 @@ export function useSounds() {
 
 // ── The tasks, as they are now ──
 
+const [READY_PAGE, QUEUE_PAGE] = [3, 10]
 const LOOK_BUSY_MS = 8000
 const LOOK_MS = 30_000
 export type Assets = { now: AssetsNow | 'failed' | null; load: () => Promise<void>; send: (path: string, body: object, method?: string) => Promise<boolean> }
@@ -83,33 +83,29 @@ export const State = ({ state }: { state: TaskState }) => (
   </Badge>
 )
 
-/** When what is over was so. */
-export function useIsThen() {
-  const range = useTimeRange(ALL_TIME)
-  const { from, to } = range ? stretchOf(range, Date.now()) : { from: 0, to: Infinity }
-  return (at: number) => at >= from && at < to
-}
 /** What is asked for: what awaits a word, what is being made, and whether that goes on by itself. */
-export function OpenTasks({ tasks, making, runs }: AssetsNow) {
-  const isThen = useIsThen()
+export function OpenTasks({ tasks, making, over }: AssetsNow & { over: AssetsOver | 'failed' | null }) {
   const count = (state: TaskState) => tasks.filter((t) => t.state === state).length
-  const ready = tasks.filter((t) => t.state === 'ready')
+  const ready = usePages('ready', tasks.filter((t) => t.state === 'ready'), READY_PAGE)
+  const queue = usePages('queue', tasks.filter((t) => t.state !== 'ready'), QUEUE_PAGE)
   return (
     <>
       <Figures>
-        <Figure name="待确认">{ready.length}</Figure>
+        <Figure name="待确认">{ready.total}</Figure>
         <Figure name="制作中">{count('making') + count('approved')}</Figure>
         <Figure name="等待">{count('waiting')}</Figure>
-        <Figure name="制作次数" note={`已替换 ${tasks.filter((t) => t.state === 'replaced' && isThen(t.changedAt)).length}`}>
-          {runs.filter(isThen).length}
+        <Figure name="制作次数" note={over && over !== 'failed' && `已替换 ${over.replaced}`}>
+          {over && (over === 'failed' ? <Unknown /> : over.runs)}
         </Figure>
       </Figures>
-      {ready.map((t) => (
+      {ready.rows.map((t) => (
         <Ready key={`${t.id} ${t.changedAt}`} task={t} />
       ))}
+      <PageTurner of={ready} />
       <div className="grid items-start gap-4 lg:gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <Part name="队列" action={<SoundList tasks={tasks.filter((t) => t.state === 'astra')} />}>
-          <TaskList tasks={tasks.filter((t) => !isOver(t.state) && t.state !== 'ready')} />
+          <TaskList tasks={queue.rows} />
+          <PageTurner of={queue} />
         </Part>
         <MakingPart making={making} />
       </div>

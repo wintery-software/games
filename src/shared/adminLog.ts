@@ -33,4 +33,4 @@ export const RESULTS: Record<string, string> = { room: '空间不足', down: '�
 export type LogEntry = { id: number; user: { id: string; username: string | null; name: string | null }; task: Task; detail: string; result: string | null; createdAt: number }
 
 /** So many at a time, newest first. */
-export const LOG_PAGE = 30
+export const LOG_PAGE = 20

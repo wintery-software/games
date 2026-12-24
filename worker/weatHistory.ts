@@ -2,6 +2,7 @@
 // notes (src/weat/notes.ts), and each time they were there, on what device. Read by the admin page (weatUsers.ts).
 
 import type { Note, Noted } from '../src/weat/notes'
+import { beforePage, type Paged } from '../src/shared/paging'
 import { DAY_MS, type Stretch } from '../src/shared/timeRange'
 import { HISTORY_KEPT_DAYS, HISTORY_KINDS, HISTORY_PAGE, type HistoryKind, type Kept, type Visit } from '../src/weat/users'
 
@@ -57,11 +58,14 @@ export class History {
     this.on.delete(player)
   }
 
-  /** Of a player in that time, from before that one on. */
-  notesOf(player: string, of: HistoryKind, { from, to }: Stretch, before = Number.MAX_SAFE_INTEGER): Kept[] {
+  /** Of a player in that time, the last first. */
+  notesOf(player: string, of: HistoryKind, { from, to }: Stretch, page = 1): Paged<Kept> {
     const [one, other = one] = HISTORY_KINDS[of] as readonly string[]
-    const rows = this.sql.exec('SELECT no, at, note FROM notes WHERE player = ? AND kind IN (?, ?) AND no < ? AND at >= ? AND at < ? ORDER BY no DESC LIMIT ?', player, one, other, before, from, to, HISTORY_PAGE).toArray()
-    return rows.map(({ no, at, note }) => ({ ...(JSON.parse(note as string) as Noted), no: no as number, at: at as number }))
+    const which = 'FROM notes WHERE player = ? AND kind IN (?, ?) AND at >= ? AND at < ?'
+    const asked = [player, one, other, from, to]
+    const rows = this.sql.exec(`SELECT no, at, note ${which} ORDER BY no DESC LIMIT ? OFFSET ?`, ...asked, HISTORY_PAGE, beforePage(page, HISTORY_PAGE)).toArray()
+    const [{ n }] = this.sql.exec(`SELECT COUNT(*) AS n ${which}`, ...asked).toArray()
+    return { rows: rows.map(({ no, at, note }) => ({ ...(JSON.parse(note as string) as Noted), no: no as number, at: at as number })), total: n as number }
   }
   /** What came in and went out in that time. */
   coinsOf(player: string, { from, to }: Stretch): { earned: number; spent: number } {
