@@ -38,6 +38,7 @@ import type { Gender } from './gender'
 import type { Item } from './hotbar'
 import { cellOf, kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
+import { KeptShadows } from './keptShadows'
 import { Lift, type Boarding } from './liftModel'
 import { Mirror } from './mirror'
 import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel, type Pane } from './model'
@@ -91,6 +92,9 @@ export const shadowsOf = (chosen: Shadows | null) => chosen ?? (matchMedia('(poi
 
 /** The shadow map's reach goes by steps (units), so the shadows' edges keep still as the picture zooms. */
 const SHADOW_STEP = 8
+/** So far past the picture they reach (units): until the picture has gone as far, the shadow map stays where it is, and what stands still is not drawn into it again. As it moves, it goes ahead of the picture by such a share of that. */
+const SHADOW_AHEAD = 7
+const SHADOW_LEAD = 0.7
 const SHADOW_R_MAX = 112
 /** How long the drawing of squares may take of a frame (ms): while the picture is covered; of those in it; and of those only a turn of the camera, or a walk, would bring into it. */
 const COVERED_BUILD_MS = 26
@@ -268,6 +272,7 @@ export class Stage {
   /** The way to it, and how far a shadow falls for each unit of height (along x and z). */
   private toSun = FROM_ABOVE.clone()
   private casts = { x: 0, z: 0 }
+  private kept: KeptShadows
   /** The way to it as it last shone, how large a pixel of its shadow map was, and a place where four of them meet. */
   private shone = { toSun: new T.Vector3(), step: 0, from: new T.Vector3() }
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
@@ -402,6 +407,7 @@ export class Stage {
     for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial]) m.shadowSide = T.FrontSide
     // (The far walls of a building too: no thread of sun gets through where two pieces of its near ones meet.)
     this.landMaterial.shadowSide = T.DoubleSide
+    this.kept = new KeptShadows(this.gl, this.scene, this.sun)
     this.landShadow.onBeforeCompile = (s) => {
       const { veilAt, veilBuilt } = this.veil.uniforms
       Object.assign(s.uniforms, { veilAt, veilBuilt })
@@ -489,7 +495,12 @@ export class Stage {
   }
   /** The land's ways in that lead somewhere: they are lit, and no others; nor one that `isDark`, into what is shut for now. */
   setEntrances(doors: readonly Door[], isDark?: (d: Door) => boolean) {
-    if (this.tones && this.land) this.entrances.set(this.land, doors.map((d) => (isDark?.(d) ? { ...d, isDark: true } : d)), this.thingsMaterial, VEIL_LAYER)
+    if (!this.tones || !this.land) return
+    const still = () => this.entrances.gates.flatMap((g) => g.meshes)
+    for (const m of still()) this.kept.remove(m)
+    this.entrances.set(this.land, doors.map((d) => (isDark?.(d) ? { ...d, isDark: true } : d)), this.thingsMaterial, VEIL_LAYER)
+    for (const m of still()) this.kept.add(m)
+    this.kept.touch()
   }
   /** Whether what faces so is seen from the front. */
   isFaced = ({ nx, nz }: { nx: number; nz: number }) => nx * this.toCamera.x + nz * this.toCamera.z > 0
@@ -497,7 +508,7 @@ export class Stage {
   frameOf = (door: number) => this.entrances.gates[door]?.frame ?? null
   /** How far each door is open now, by its place among the ways in, or the room's own (0 to 1): the rest are shut. */
   openDoors(open: ReadonlyMap<number | 'room', number>) {
-    this.entrances.gates.forEach((g, i) => g.open(open.get(i) ?? 0))
+    this.entrances.gates.forEach((g, i) => g.open(open.get(i) ?? 0) && this.kept.touch())
     this.room?.door.open(open.get('room') ?? 0)
   }
   /** A cell changed: its square, and any other whose sides it opens or hides, are drawn again. */
@@ -644,7 +655,8 @@ export class Stage {
     const things = this.mesh(model.things)
     things.material = this.thingsMaterial
     const leaves = model.leaves && this.leaves.mesh(model.leaves)
-    for (const m of [land, things, leaves]) if (m) (m.matrixAutoUpdate = false), m.layers.enable(VEIL_LAYER), this.scene.add(m)
+    for (const m of [land, things, leaves]) if (m) (m.matrixAutoUpdate = false), m.layers.enable(VEIL_LAYER), this.scene.add(m), this.kept.add(m, m === leaves)
+    this.kept.came(land)
     this.veil.touch()
     const signals = model.signals.map(({ crossing, way, lit }) => {
       const burning = (light: SignalLight) => {
@@ -660,7 +672,7 @@ export class Stage {
   private drop(c: number) {
     const was = this.chunks.get(c)
     if (!was) return
-    for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit))]) if (m) this.scene.remove(m), m.geometry.dispose()
+    for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit))]) if (m) this.scene.remove(m), this.kept.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
     this.burning.delete(c)
     this.covered.delete(c)
@@ -676,7 +688,8 @@ export class Stage {
 
   /** A room to be looked into; null: the land again, which is kept as it was drawn. */
   setRoom(room: { plan: RoomPlan; slot: number } | null) {
-    if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose()), this.room.mirrors.forEach((m) => m.end())
+    this.kept.touch()
+    if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && (this.kept.remove(o), o.geometry.dispose())), this.room.mirrors.forEach((m) => m.end())
     this.room = this.bath = null
     this.setWreck(null)
     this.setDoors([])
@@ -720,7 +733,9 @@ export class Stage {
     const door = new Gate(frame, { frame: DOOR, boards: DOOR }, (g) => this.mesh(g))
     const swings = (room.plan.swings ?? []).map((s) => new SwingModel(s, room.slot, (g) => this.mesh(g)))
     const papers = room.plan.zones?.some((z) => z.id === 'range') ? new PaperModel(room.slot, (g) => this.mesh(g)) : null
-    group.add(this.mesh(all), door.group, ...swings.map((m) => m.group), ...(papers ? [papers.group] : []), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
+    const still = this.mesh(all)
+    this.kept.add(still)
+    group.add(still, door.group, ...swings.map((m) => m.group), ...(papers ? [papers.group] : []), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
     this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, swings, papers, lamps, mirrors, baths, panes, open }
   }
@@ -1127,8 +1142,7 @@ export class Stage {
     const { shadow } = this.sun
     if (shadow.mapSize.x === SHADOW_MAP[shadows]) return
     shadow.mapSize.setScalar(SHADOW_MAP[shadows])
-    shadow.map?.dispose()
-    shadow.map = null
+    this.kept.forget()
   }
   /** The zoom to come to, smoothly. */
   setZoom(zoom: number) {
@@ -1174,7 +1188,7 @@ export class Stage {
     const [w, h] = [this.target.width / this.unit / 2, this.target.height / this.unit / 2]
     Object.assign(this.camera, { left: -w, right: w, top: h, bottom: -h })
     this.camera.updateProjectionMatrix()
-    const r = Math.min(SHADOW_R_MAX, Math.ceil((Math.hypot(w, h * 2) + 7) / SHADOW_STEP) * SHADOW_STEP)
+    const r = Math.min(SHADOW_R_MAX, Math.ceil((Math.hypot(w, h * 2) + SHADOW_AHEAD) / SHADOW_STEP) * SHADOW_STEP)
     if (r === this.sun.shadow.camera.right) return
     Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r })
     this.sun.shadow.camera.updateProjectionMatrix()
@@ -1315,6 +1329,7 @@ export class Stage {
     this.canvas.style.transform = `translate(${rest(U - u) - over}px, ${-rest(V - v) - over}px)`
     this.aimLine.move(dt, this.right, this.up, this.unit, this.room ? 1 : day)
     this.shine(at)
+    this.kept.move(slow, this.room ? '' : this.veil.sunk)
     this.leaves.move(slow, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
     const fog = this.post.uniforms
     fog.fog.value = this.room ? 0 : this.sky.now.fog
@@ -1477,6 +1492,9 @@ export class Stage {
   *rehearse() {
     const { scene } = this
     this.samples.position.copy(this.look)
+    // (Whatever flies, again: what `compile` threw may have come down.)
+    this.effects.clear()
+    this.effects.all(0, 0, 0)
     this.samples.traverse((o) => (o.layers.enable(VEIL_LAYER), o.layers.enable(FIGURE_LAYER)))
     // (What is drawn with one shader, whichever thing it is of.)
     const kinds = new Map<string, T.Mesh[]>()
@@ -1507,6 +1525,7 @@ export class Stage {
   }
   /** These, in sight or not, drawn as they are, through the veil and as the figure; and nothing else. */
   private drawOnly(some: ReadonlySet<T.Object3D>) {
+    this.kept.touch()
     const were: [T.Object3D, boolean, boolean, number][] = []
     this.scene.traverse((o) => {
       were.push([o, o.visible, o.frustumCulled, o.layers.mask])
@@ -1519,6 +1538,7 @@ export class Stage {
     this.gl.render(this.scene, this.camera)
     this.drawApart(true, [FIGURE_LAYER])
     for (const [o, isVisible, isCulled, mask] of were) (o.visible = isVisible), (o.frustumCulled = isCulled), (o.layers.mask = mask)
+    this.kept.touch()
   }
 
   /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
@@ -1542,13 +1562,16 @@ export class Stage {
   private drawApart(isOn: boolean, outlined: readonly number[]) {
     const { background } = this.scene
     this.scene.background = null
-    this.gl.shadowMap.autoUpdate = false
+    // (Nothing has moved since the picture itself was drawn: neither shadows, places nor joints are worked out again.)
+    this.gl.shadowMap.autoUpdate = this.scene.matrixWorldAutoUpdate = false
+    const { render } = this.gl.info
+    const again = () => (render.frame--, this.gl.render(this.scene, this.camera))
     this.gl.setClearColor('#000000', 0)
     if (isOn) {
       this.isVeil.value = 1
       this.camera.layers.set(VEIL_LAYER)
       this.gl.setRenderTarget(this.veilTarget)
-      this.gl.render(this.scene, this.camera)
+      again()
       this.isVeil.value = 0
     }
     this.gl.setRenderTarget(this.figureTarget)
@@ -1558,7 +1581,7 @@ export class Stage {
       this.scene.overrideMaterial = material
       this.camera.layers.disableAll()
       for (const layer of layers) this.camera.layers.enable(layer)
-      this.gl.render(this.scene, this.camera)
+      again()
     }
     const others = new Set(this.outlined.values())
     for (const who of ['foe', 'other', 'foeInDark'] as const) if (others.has(who) && (isOn || who === 'foeInDark')) outline(this.flats[who], [OUTLINES[who]])
@@ -1567,6 +1590,7 @@ export class Stage {
     this.scene.overrideMaterial = null
     this.camera.layers.set(0)
     this.scene.background = background
+    this.scene.matrixWorldAutoUpdate = true
   }
 
   /** The sun over what is looked at, moved by whole pixels of its shadow map, so the shadows' edges keep still; as it goes on in the sky, those pixels turn about where it shone last, so that the edges near there do too. */
@@ -1578,11 +1602,16 @@ export class Stage {
     const over = new T.Vector3().crossVectors(toSun, side)
     const step = (r * 2) / shadow.mapSize.x
     const { from } = this.shone
-    if (!this.shone.toSun.equals(toSun) || this.shone.step !== step) from.copy(target.position), this.shone.toSun.copy(toSun), (this.shone.step = step)
-    const [a, b, c] = [side, over, toSun].map((v) => at.dot(v) - from.dot(v))
+    const isSame = this.shone.toSun.equals(toSun) && this.shone.step === step
+    if (!isSame) from.copy(target.position), this.shone.toSun.copy(toSun), (this.shone.step = step)
+    // (Gone no farther from where it is than it reaches over the picture, it stays: the shadows of what stands still are there.)
+    const gone = [side, over, toSun].map((v) => at.dot(v) - target.position.dot(v))
+    if (isSame && Math.max(Math.abs(gone[0]), Math.abs(gone[1])) < SHADOW_AHEAD && Math.abs(gone[2]) < SHADOW_AHEAD * 2) return
+    const isWalked = isSame && Math.hypot(...gone) < SHADOW_AHEAD * 4
+    const [a, b, c] = [side, over, toSun].map((v, i) => at.dot(v) - from.dot(v) + (isWalked ? T.MathUtils.clamp(gone[i], -SHADOW_AHEAD, SHADOW_AHEAD) * SHADOW_LEAD : 0))
     target.position.copy(from).addScaledVector(side, Math.round(a / step) * step).addScaledVector(over, Math.round(b / step) * step).addScaledVector(toSun, c)
     // (So far off that all whose shadow is followed is before it.)
-    const far = Math.ceil(r + Math.min((HEIGHT - LOWEST_Y) / toSun.y, SHADOW_L_MAX / Math.hypot(toSun.x, toSun.z) + HEIGHT))
+    const far = Math.ceil(r + Math.min((HEIGHT - LOWEST_Y) / toSun.y, SHADOW_L_MAX / Math.hypot(toSun.x, toSun.z) + HEIGHT) + SHADOW_AHEAD * 4)
     position.copy(target.position).addScaledVector(toSun, far)
     shadow.bias = TUNED.shadowBias / (far + r)
     shadow.normalBias = TUNED.shadowNormalBias

@@ -166,6 +166,8 @@ export class Veil {
     veilStorey: { value: new T.Vector2() },
     /** How much of what is seen through is left (0 to 1). */
     veilLeft: { value: 0 },
+    /** Whether anything is seen through now (1), or nothing. */
+    isVeilOn: { value: 0 },
   }
   /** The faces of what is cut: the walls' tops, and the sides of what stands against them. The land has none there, as they are not seen while it is whole. */
   readonly caps: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>
@@ -205,6 +207,10 @@ export class Veil {
   /** Whether anything is seen through now. */
   get isOn() {
     return this.buildings.some((b) => b && b.k > 0) || this.trees.some((t) => t && t.k > 0)
+  }
+  /** How far what stands on the roofs has sunk (ROOF_SINKS), told in one word: another once any of it is lower or higher. */
+  get sunk() {
+    return this.buildings.map((b, i) => (b && b.low === undefined ? `${i} ${b.columns[0]} ${b.k}` : '')).join()
   }
   /** Whether anything of a square of the land may be seen through now: the others need not be drawn for it. */
   isIn(square: number) {
@@ -261,6 +267,7 @@ export class Veil {
       const { at, up } = t.crown
       this.uniforms.veilTrees.value[i].set(at.x, at.z, at.y - up * 1.5)
     })
+    this.uniforms.isVeilOn.value = this.isOn ? 1 : 0
   }
 
   /** Makes the faces of what is cut, when that, or how high it is cut, has changed. */
@@ -465,7 +472,7 @@ const OVERHEAD_K = 0.45
  * (`isVeil`), over which the finished picture lays it (stage.ts).
  */
 export const VEIL_PARS = /* glsl */ `
-uniform sampler2D veilAt, veilOpen; uniform vec3 veilBuilt[${BUILDINGS_MAX + 1}], veilMe, veilWay; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, veilLeft; uniform vec2 veilStorey;
+uniform sampler2D veilAt, veilOpen; uniform vec3 veilBuilt[${BUILDINGS_MAX + 1}], veilMe, veilWay; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, isVeilOn, veilLeft; uniform vec2 veilStorey;
 float veiled = 0.;`
 /** For the shadow of the land: what stands on a roof sinks into the building as that is seen through, and its shadow with it. (Straight down, so that a corner of it past the roof's edge draws nothing out over the ground.) */
 export const ROOF_SINKS_PARS = `attribute vec3 soil; uniform sampler2D veilAt; uniform vec3 veilBuilt[${BUILDINGS_MAX + 1}];`
@@ -476,7 +483,8 @@ if (soil.z > .5) {
 }`
 /** `hasTrees`: a tree's trunk and limbs are in it, each point with the cell its tree is in (`vStem`): of a tree, all is seen through or nothing. */
 export const veilIn = (hasTrees: boolean) => /* glsl */ `
-{
+// (Nothing seen through: nothing to ask.)
+if (isVeilOn > .5) {
   vec3 n = normalize((vec4(vNormal, 0.) * viewMatrix).xyz);
   vec2 of = vPlace.xz - n.xz * .02;
   int i = int(texture2D(veilAt, of / ${SPAN.toFixed(1)}).r * 255. + .5);

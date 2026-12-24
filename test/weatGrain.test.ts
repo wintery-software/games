@@ -1,11 +1,17 @@
-import { Vector2 } from 'three'
+import { ShaderChunk, Vector2 } from 'three'
 import { expect, it } from 'vitest'
 
-import { grained, SHADOW_PARS } from '@/weat/grain'
+import { grained, LIT, SHADOW_PARS } from '@/weat/grain'
 
 it('tells the grain of every soft shadow by its place on the land, never on the screen', () => {
   expect(SHADOW_PARS.match(/interleavedGradientNoise\( gl_FragCoord\.xy \+ grainAt \)/g)?.length).toBeGreaterThan(0)
   expect(SHADOW_PARS).not.toMatch(/interleavedGradientNoise\( gl_FragCoord\.xy \)/)
+})
+
+it('works out no light that is out', () => {
+  for (const kind of ['point', 'spot', 'directional']) expect(LIT).toMatch(new RegExp(`if \\( ${kind}Lights\\[ i \\]\\.color != vec3\\( 0\\.0 \\) \\) \\{\\s+${kind}Light = ${kind}Lights`))
+  // (Nothing else of three's own is changed.)
+  expect(LIT.replaceAll(/if \( \w+Lights\[ i \]\.color != vec3\( 0\.0 \) \) \{\s+/g, '').replaceAll(/\}\s+(?=\}\s+#pragma unroll_loop_end)/g, '').replaceAll(/\s+/g, ' ')).toBe(ShaderChunk.lights_fragment_begin.replaceAll(/\s+/g, ' '))
 })
 
 it('gives a material that takes shadows the grain as it goes, not a copy of it', () => {
