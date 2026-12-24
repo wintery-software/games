@@ -71,6 +71,7 @@ import { LandMap, NORTH_TURN } from './map'
 import { upClear } from './names'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
+import { climbOf, shakeOf } from './recoil'
 import { clearOf, NAME_UP_PX, Overhead, OVERHEAD_R } from './overhead'
 import { homeFloorOf, Ride } from './ride'
 import { Film, turnFor, type Shot } from './replay'
@@ -228,7 +229,7 @@ type Person = Mover & { id: string; worn: Worn; gender?: Gender; look?: Look; /*
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: Ring['end'] | null; overS: number }
 /** The player's gun being filled, or with nothing left to fill it (`isNone`), in that place of the pack, `until` then (ms); `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
 type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; until: number; isNone: boolean; side: Side | null; round: number }
-type RobotHere = Mover & { id: number; kind: RobotKind; level: number; health: number; model: RobotModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level and its health; `barS`: hurt just now, and told from farther off. */ bar: Overhead | null; barS: number; /** Dead: for how long (s). */ deadS: number | null }
+type RobotHere = Mover & { id: number; kind: RobotKind; level: number; health: number; /** Its siren is on. */ isCalling?: boolean; model: RobotModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level and its health; `barS`: hurt just now, and told from farther off. */ bar: Overhead | null; barS: number; /** Dead: for how long (s). */ deadS: number | null }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number; isDown?: boolean } | null; /** How long it has lain (s). */ lainS: number; /** Who has it now, when it sets out for them (ms), and, once it has, from where. */ taken?: { by: string; at: number; from?: T.Vector3 }; /** They stand by it with no room for it, and have been shown. */ isRefused?: boolean }
 /** `t…`: where it is by the last word of the server, driven on since. */
 type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; /** A taxi of the machines that goes for someone now: heard to, for as long. */ isCharging?: boolean; /** When it was last heard to stop and back. */ backedAt?: number; bar: Overhead | null; barS: number; fumeS: number }
@@ -554,8 +555,6 @@ function glide(m: Mover, dt: number) {
 function drawnUnder(m: Mover, at: { x: number; y: number; z: number; facing: number } | null) {
   if (at) Object.assign(m, at, { tx: at.x, ty: at.y, tz: at.z, tf: at.facing, leftS: 0 })
 }
-/** How hard a gun kicks (1: a rifle's kick). */
-const kickOf = (g: Gun) => Math.min(1.5, 0.4 + (g.damage * g.pellets) / 235)
 /** How hard a blow of so much damage throws a body about (1: a good one). */
 const joltOf = (damage: number) => Math.min(1.5, 0.35 + damage / 45)
 
@@ -1612,6 +1611,9 @@ export class Play {
     } else if (n.t === 'robotBlow') {
       const z = this.robots.get(n.id)
       if (z) (z.blowS = n.s), z.model.userData.motion.blow(n.what, n.s), this.voices.blow(n.what, z, n.s)
+    } else if (n.t === 'robotCalls') {
+      const z = this.robots.get(n.id)
+      if (z) z.isCalling = n.is
     } else if (n.t === 'robotHurt') this.robotHurt(n)
     else if (n.t === 'robotDied') {
       const z = this.robots.get(n.id)
@@ -2854,7 +2856,7 @@ export class Play {
     // (With nothing in its tank it only tries to start.)
     if (wheel.gas && !d.v && this.fuel <= 0 && !c.harm.burnS && !isElectric(c.look) && now - this.crankedAt > CRANK_EVERY_MS) (this.crankedAt = now), this.sound('car-no-fuel', d.x, d.y + 0.6, d.z)
     // (Not on before the ground there has come.)
-    const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
+    const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel, c.look), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
     const { y, facing, tilt, v } = d
     Object.assign(c, { x: d.x, y, z: d.z, facing, tilt, v, tx: d.x, ty: y, tz: d.z, tf: facing, tt: tilt })
     this.putCar(c, dt)
@@ -2901,7 +2903,7 @@ export class Play {
     if (does === 'backs') c.backedAt = now
     this.sound(({ locks: 'taxi-lock', backs: 'taxi-reverse', rests: 'taxi-rest' } as const)[does], c.x, c.y, c.z, 1, `${id}`, c)
   }
-  /** What goes on piece by piece about the player: robots' wheels, tracks and rotors, and taxis that go for someone. */
+  /** What goes on piece by piece about the player: robots' feet, wheels, tracks, rotors and sirens, and taxis that go for someone. */
   private turnRows() {
     const robots = this.voices.going.map(({ sound, id, x, y, z }): RowHeard => ({ name: sound, who: `${id}`, at: { x, y, z } }))
     const taxis = [...this.cars.values()].filter((c) => c.isCharging && c.harm.driver === 'machine' && this.isRunning(c)).map((c): RowHeard => ({ name: 'taxi-charge', who: `${c.id}`, at: c }))
@@ -3804,7 +3806,7 @@ export class Play {
     this.facedUntil = now + FACE_MS * 2
     this.sendMe()
     this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(isHeld && { isHeld }), ...(aim ? { aim } : rise && { rise: +rise.toFixed(4) }) })
-    me.model?.userData.motion.shoot(SHOT_S, kickOf(g))
+    me.model?.userData.motion.shoot(SHOT_S, climbOf(g))
   }
   /** What a gun is fired at with no point, nor anyone near; null: the way they face. */
   mainAim: { x: number; z: number } | null = null
@@ -3971,7 +3973,8 @@ export class Play {
     const p = isMe ? this.me! : this.players.get(n.id)
     if (!p) return
     const g = gearOf(n.kind) as Gun
-    if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, kickOf(g))
+    const kicks = { recoil: n.recoil ?? g.recoil }
+    if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, climbOf(kicks))
     // (Held against a wall, its muzzle is no farther out than that.)
     const out = Math.min(muzzleOf(n.kind, g.isLong), ...n.ends.map(([x, , z]) => Math.hypot(x - p.x, z - p.z)))
     this.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends, MUZZLE_V[n.kind])
@@ -3983,7 +3986,7 @@ export class Play {
     this.acts.set(n.id, { kind: n.kind, isFired: true, due: was?.isFired && sounds.cycle ? [...was.due, ...due] : due })
     this.bullets(n, { x: p.x + Math.sin(n.facing) * out, y: p.y + MUZZLE_H, z: p.z + Math.cos(n.facing) * out }, isMe)
     if (n.isClipOut) this.sound('clip-ping', p.x, p.y, p.z, 1, n.id, p, CLIP_OUT_S)
-    if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
+    if (isMe) this.stage.recoil(n.facing, shakeOf(kicks))
   }
   /** How the ground is now: how much of it is white, and how hard it rains. */
   private underfoot = { white: 0, rain: 0 }
@@ -5069,7 +5072,7 @@ export class Play {
       z.isAfter = toward(z.isAfter, isAfter ? 1 : 0, 1 - Math.exp(-dt * 6))
       if (isAfter && this.me && Math.hypot(this.me.x - z.x, this.me.z - z.z) < AFTER_R) this.beset = performance.now()
       z.blowS -= dt
-      this.voices.turn({ id: z.id, kind: z.kind, x: z.x, y: z.y, z: z.z, v: dt ? Math.hypot(z.x - fromX, z.z - fromZ) / dt : 0, stride: z.stride, isAfter }, dt)
+      this.voices.turn({ id: z.id, kind: z.kind, x: z.x, y: z.y, z: z.z, v: dt ? Math.hypot(z.x - fromX, z.z - fromZ) / dt : 0, stride: z.stride, isAfter, isCalling: !!z.isCalling }, dt)
       this.poseRobot(z, speedOf(z, fromX, fromY, fromZ, dt), dt)
       this.comeDown(z.model)
       this.stage.outline(z.model, Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < OUTLINE_R ? (isDark ? 'foeInDark' : 'foe') : null)

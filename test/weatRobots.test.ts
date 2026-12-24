@@ -4,7 +4,7 @@ import { lookOf } from '@/weat/look'
 import { HEALTH_MAX, type Rules } from '@/weat/day'
 import { type Effects, give, isLame, restOf } from '@/weat/effectKinds'
 import { type Kept, World } from '@/weat/game'
-import { addTo, FISTS, GEAR, gearOf, isSpoiled, move, newPack, newStack, type Pack, PACK_SLOTS, swingCost, takesOf, weaponAt } from '@/weat/gear'
+import { addTo, FISTS, GEAR, gearOf, isSpoiled, move, newPack, newStack, type Pack, PACK_SLOTS, STACK_N, swingCost, takesOf, weaponAt } from '@/weat/gear'
 import { chunkOf, HEIGHT } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
 import { isLyingSeen, LIES_MS } from '@/weat/lying'
@@ -152,6 +152,20 @@ describe('fighting', () => {
     expect(p.life.slain).toBeGreaterThan(0)
     expect(told.some((m) => m.t === 'got' && m.coins)).toBe(false)
     expect(p.pack[0]!.left).toBeLessThan(left)
+  })
+  test('a patrol calls for as long as it is after someone: its siren is on from its first call until it has lost them, and whoever comes meanwhile is told', () => {
+    const w = make(undefined, LOCKED)
+    const p = put(w, X, Z)
+    w.horde.all.clear()
+    const z = robotAt(w, 'patrol', X, Z + 8)
+    const calls = (s: number) => run(w, s, () => (p.health = HEALTH_MAX)).news.flatMap((n) => (n.t === 'robotCalls' && n.id === z.id ? [n.is] : []))
+    // (Longer than from one call to the next.)
+    expect(calls(30)).toEqual([true])
+    expect(w.horde.infoOf(z).isCalling).toBe(true)
+    // (Out of its sight, and not so far that it is let go.)
+    p.x += 60
+    expect(calls(15)).toEqual([false])
+    expect(w.horde.infoOf(z).isCalling).toBeUndefined()
   })
   test('a swing strikes what is before one and in reach, no more', () => {
     const w = locked()
@@ -405,8 +419,8 @@ describe('what is carried', () => {
   })
   test('goes on others of its kind, then in the first empty place, and what does not fit is left', () => {
     const pack = newPack(NOON)
-    expect(addTo(pack, newStack('water', NOON, 7))).toBe(0)
-    expect(pack.slice(1, 3).map((s) => s?.n)).toEqual([5, 2])
+    expect(addTo(pack, newStack('water', NOON, STACK_N + 2))).toBe(0)
+    expect(pack.slice(1, 3).map((s) => s?.n)).toEqual([STACK_N, 2])
     const full: Pack = Array.from({ length: PACK_SLOTS }, () => newStack('knife', NOON))
     expect(addTo(full, newStack('water', NOON, 3))).toBe(3)
   })
