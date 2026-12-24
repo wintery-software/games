@@ -39,7 +39,7 @@ import { type Grain, grained } from './grain'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Grid } from './grid'
 import { figureOf, FOREARM_L, type Bones } from './figure'
 import type { Pose } from './falling'
-import { GEAR_KINDS, type GearKind } from './gear'
+import { GEAR, GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
 import { gearModel, isGun, isLong } from './gearModel'
 import type { As } from './look'
@@ -89,6 +89,7 @@ import { printWith } from './signs'
 import type { Paper } from './range'
 import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
+import { weaponMark } from './weaponMark'
 import { heightThatCounts } from './zoom'
 import { isShared, LOOKS, robotBody, robotGeometry, type RobotBody } from './robotModel'
 import { ROBOT_KINDS, type RobotKind } from './robots'
@@ -425,6 +426,7 @@ export class Stage {
   /** The guns in full, each made as a player first has it in hand (`hold`). */
   private fullGuns = new Map<HeldKind, T.BufferGeometry>()
   private gearPictures = new Map<GearKind, string>()
+  private weaponMarks = new Map<GearKind, string[]>()
   private legGeometry: T.BufferGeometry
   private bladesGeometry: T.BufferGeometry
   /** The canvas's size on the page, a small pixel's in the screen's, and small pixels to a unit. */
@@ -2037,6 +2039,12 @@ export class Stage {
   gearPicture(kind: GearKind) {
     if (!this.gearPictures.size) this.takeGearPictures()
     return this.gearPictures.get(kind)!
+  }
+  /** A weapon from its side, in squares (weaponMark.ts): made as it is first asked for. */
+  weaponMark(kind: GearKind) {
+    let rows = this.weaponMarks.get(kind)
+    if (!rows) this.weaponMarks.set(kind, (rows = weaponMark(this.gearGeometry(kind), GEAR[kind].is === 'gun')))
+    return rows
   }
   /** Of all of it, at once: each read back from the graphics card by itself, as it is picked up, would hold up that frame. */
   private takeGearPictures() {

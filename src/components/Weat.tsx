@@ -34,6 +34,7 @@ import { useCoarse } from '@/components/useCoarse'
 import { useIsAdmin } from '@/components/useIsAdmin'
 import { changeSettings, settingsNow, useSettings } from '@/components/useSettings'
 import { Chat, ChatButton, useChat } from '@/components/WeatChat'
+import { Kills, useKills } from '@/components/WeatKills'
 import { LessonsDialog } from '@/components/WeatLessons'
 import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
@@ -145,6 +146,8 @@ const NAME_MS = 1600
 const ASK_MOST_MS = 20_000
 const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,color-mix(in_oklab,var(--struck)_75%,transparent)_100%)]'
 const ROUND = 'w-12 !px-0'
+/** Under the small map, and what hangs over its rim. */
+const UNDER_MAP = 'top-[calc(var(--bar)+132px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:top-[calc(var(--bar)+96px)] landscape-phone:top-[calc(max(8px,env(safe-area-inset-top))+152px)] landscape-phone:right-[max(12px,env(safe-area-inset-right))]'
 /** Held sideways, the nine: from the right edge lie the small map's bar (28 px), the small map (112 px), 11 px more of its compass, and a gap; what lies beside the nine (144 px) is 312 px from that edge. */
 const BESIDE_MAP = 'right-[calc(max(12px,env(safe-area-inset-right))+160px)]'
 /** Held sideways, what lies between the stick (12 px beside the column, 136 px wide) and the menu (144 px, beside the pad's buttons), 8 px clear of both. */
@@ -160,9 +163,9 @@ const WHEEL_PX_MAX = 120
 /** Two fingers on a trackpad, told as a wheel with Ctrl, turn it so much less. */
 const PINCH_TIMES = 6
 
-/** The dev panel, a small button when shut: at the right, under the small map and what is under it, clear of what lies at the left; held sideways, over the menu, beside the small map, where, open, it takes the screen's height. */
+/** The dev panel, a small button when shut: at the right, under the small map and the lines of who was killed, clear of what lies at the left; held sideways, over the menu, beside those lines; open, beside the small map, where it takes the screen's height. */
 const DEV_AT =
-  '[--dev-top:calc(var(--bar)+184px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+136px)] landscape-phone:[--dev-top:calc(100dvh-156px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+160px)] landscape-phone:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
+  '[--dev-top:calc(var(--bar)+290px)] data-open:[--dev-top:calc(var(--bar)+184px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+254px)] max-sm:data-open:[--dev-top:calc(var(--bar)+136px)] landscape-phone:[--dev-top:calc(100dvh-156px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+225px)] landscape-phone:data-open:right-[calc(max(12px,env(safe-area-inset-right))+160px)] landscape-phone:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
 
 /** What takes its time at a thing, by its name and its icon, in the ring there. */
 const TIMED = {
@@ -268,6 +271,8 @@ function Game() {
   const mate = mateAt === null ? undefined : shown.mates.get(mateAt)
   const chat = useChat()
   const { setIsOpen: setIsChatOpen, hear: hearChat } = chat
+  // (Held sideways four are what there is room for, over the menu.)
+  const { lines: kills, hear: hearKill } = useKills(sideways ? 4 : undefined)
   const isTouched = useCoarse()
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
@@ -342,6 +347,7 @@ function Game() {
           } else setCode(o)
         },
         said: (text) => notify(text),
+        killed: hearKill,
         chat: hearChat,
         ear: hearFrom,
         sound: playSound,
@@ -1057,6 +1063,10 @@ function Game() {
         >
           {shown.weather && <WeatherNow weather={shown.weather} />}
         </Minimap>
+      )}
+      {/* Under it, who was killed by whom: there for one who has fallen too, but not while they see again how. */}
+      {play && shown.isReady && !isLoading && !ride && !outBy && !isOpening && !surgery && !isReplaying && (
+        <Kills play={play} lines={kills} className={cn('fixed z-10', UNDER_MAP)} />
       )}
       {sideways && (
         <div inert={isAway} className={cn(HIDING, 'fixed top-[max(8px,env(safe-area-inset-top))] z-10', BESIDE_MAP)}>

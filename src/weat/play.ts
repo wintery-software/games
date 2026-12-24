@@ -20,7 +20,7 @@ import type { Gender } from './gender'
 import type { As, Look } from './look'
 import { isIdle, LOADED_PACE, nextOf } from './work'
 import type { Camera } from '../shared/settings'
-import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, News, Own, PlayerInfo, Profile, PutOut, RestsOn, TabletInfo, ToWorld, Uses, RobotInfoNow } from './net'
+import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, Means, News, Own, PlayerInfo, Profile, PutOut, RestsOn, TabletInfo, ToWorld, Uses, RobotInfoNow } from './net'
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
@@ -66,6 +66,7 @@ import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIG
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
 import { counted, LAND_URL, landFrom, PICTURES, WHOLE_PICTURE, type Land } from './land'
+import { type Kill, isTold, killOf, type Who } from './kills'
 import { isLyingSeen, PICK_R } from './lying'
 import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
@@ -108,7 +109,7 @@ import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { DRAG_RAD, FIRST_WAY } from './turning'
-import { causeText, doingNames, folkName, gearName, hoursAtDoor, namePartsOf, thingName } from './say'
+import { doingNames, folkName, gearName, hoursAtDoor, namePartsOf, robotName, thingName } from './say'
 import { SHOPS } from './shops'
 import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
@@ -160,6 +161,8 @@ export type Hearing = {
   shown: (s: Partial<Shown>) => void
   opened: (o: Opened) => void
   said: (text: string) => void
+  /** Someone was killed that the player is told of (kills.ts). */
+  killed: (kill: Kill) => void
   /** A message in one of the channels, the player's own too. */
   chat: (m: ChatLine) => void
   /** Who hears: where they are, and how the picture is turned. Every frame, before all that is heard in it. */
@@ -1630,6 +1633,7 @@ export class Play {
       z.model.userData.motion.stop()
       const by = n.by === this.me?.id ? this.me : n.by ? this.players.get(n.by) : null
       if (by) this.thrownBack(z.model, by, z, 1)
+      if (n.by && n.means) this.tellKill({ id: n.by, name: '' }, { id: `${n.id}`, name: robotName(z.kind), side: 'none', robot: z.kind }, n.means)
       this.dead.push(z)
       const { h, burst } = robotOf(z.kind, z.level)
       if (!burst) this.effects.wreck(z.x, z.y, z.z, h, chipsOf(z.kind, z.id, z.level)), this.sound('robot-death', z.x, z.y, z.z, 1, `${z.id}`)
@@ -1748,14 +1752,24 @@ export class Play {
     this.effects.thud(x + Math.sin(way) * PLAYER_H * 0.5, y, z + Math.cos(way) * PLAYER_H * 0.5)
     this.sound('fall', x, y, z, 0.6)
   }
+  /** Whoever that is, as a line of what happened tells of them. `name`: theirs, should they be here no more. */
+  private whoIs(id: string, name: string): Who {
+    const isMe = id === this.me?.id
+    const folk = folkName(id)
+    return { id, name: folk ?? (isMe ? this.me!.name : (this.players.get(id)?.name ?? name)), side: isMe ? 'me' : folk ? 'none' : this.team.members.some((m) => m.id === id) ? 'mate' : 'player' }
+  }
+  private tellKill(by: Cause['by'], of: Kill['of'], means: Means) {
+    const kill = killOf(by && this.whoIs(by.id, by.name), of, means)
+    if (isTold(kill)) this.hears.killed(kill)
+  }
   /** Someone falls, driven from what did it. */
   private died({ id, x, y, z, cause }: Extract<News, { t: 'died' }>) {
     this.effects.fall(x, y, z)
     const p = this.players.get(id)
     if (p) {
       Object.assign(p, { isDown: true, tx: x, ty: y, tz: z, under: null, body: this.laid(this.bodyAt({ x, y, z, facing: p.facing }, cause, null), p.model) })
-      this.said(deathText(folkName(p.id) ?? p.name, cause, id, this.me?.id))
     }
+    this.tellKill(cause.by, this.whoIs(id, ''), cause)
     const { me } = this
     if (id !== me?.id) return
     this.leaveWheel()
@@ -5296,19 +5310,6 @@ const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer)
 /** What someone is seen to strike with. */
 const strikesWith = ({ userData: { held } }: PersonModel): GearKind | null => (held === 'crate' ? null : held)
 export const NOTHING: Own = { gender: null, look: null, surgery: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, job: null, isLoaded: false, flat: null, xp: 0, points: {} }
-
-/** The same as a line of what happened to `name`. */
-export function deathText(name: string, cause: Cause, id: string, me?: string) {
-  const { what, by } = cause
-  if (what === 'effect') return t('weat.died.ofEffect', { name, cause: causeText(cause, id, me) })
-  if (what === 'fall' && !by) return t('weat.died.fell', { name })
-  if (by && what !== 'robot' && what !== 'car' && what !== 'carBlast') {
-    if (by.id === id) return t('weat.died.bySelf', { name })
-    if (by.id === me) return t('weat.died.byYou', { name })
-    if (!folkName(by.id)) return t('weat.died.byPlayer', { name, by: by.name })
-  }
-  return t('weat.died.byThing', { name, by: causeText(cause, id, me) })
-}
 
 /** How far over a thing its name is (px); and in it the key that uses it, where there is a keyboard. */
 const NAME_OVER_PX = 6

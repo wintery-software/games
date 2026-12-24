@@ -14,6 +14,7 @@ import { compassSquares } from './compass'
 import { effectRows } from './effectIcons'
 import { EFFECT_KINDS } from './effectKinds'
 import { GHOST } from './ghostIcon'
+import { CRITICAL_ART, KILL_ART, type KillIcon } from './killIcons'
 import type { LandmarkKind } from './landmarks'
 import { arrowSquares, HOME, PIN, PLATE_T, ROBOT, SIGNS, SKULL } from './mapSigns'
 import { MENU_ART } from './menuIcons'
@@ -72,6 +73,7 @@ function onPlate(kind: string, sign: readonly string[]) {
 type Drawn = [key: string, name: string, picture: Omit<WeatIcon, 'asset' | 'name'>]
 const named = (at: string, first: string) => (t.has(at) ? t(at as 'weat.pack.title') : first)
 const MAP_NAMES: Partial<Record<LandmarkKind | 'exit', string>> = { flats: '公寓', fuel: '加油站', guns: '枪店', aid: '救护站', police: '警察局', station: '车站', underpass: '地下通道', food: '餐饮', garage: '车库', warehouse: '仓库', office: '办公楼', bank: '银行', clinic: '诊所', store: '商店', shut: '停业地点', exit: '出口' }
+const KILL_NAMES: Record<KillIcon, string> = { self: '自杀', fists: '徒手', strike: '智械攻击', spray: '喷洒', blast: '爆炸', car: '车辆撞击', fall: '坠落' }
 const POINTER_NAMES: Record<string, string> = { plain: '默认', use: '可使用', attack: '攻击', sight: '瞄准', open: '可拖动', shut: '拖动中', no: '不可用', text: '文字输入' }
 
 /** `source`: the text of components/weatIcons.ts, where the interface's icons have their names: Hugeicons' own, which the icons themselves do not tell. */
@@ -100,6 +102,7 @@ const GROUPS: Record<IconGroup, (source: string) => Drawn[]> = {
   bullet: () => [['bullet', '子弹', drawn(BULLET, 1)]],
   unknown: () => [['unknown', '未知', drawn(UNKNOWN)]],
   ghost: () => [['ghost', '幽灵', drawn(GHOST)]],
+  kill: () => [...Object.entries(KILL_ART).map(([k, rows]): Drawn => [k, KILL_NAMES[k as KillIcon], drawn(rows, 1, ONE_INK)]), ['critical', '暴击', drawn(CRITICAL_ART, 1, ONE_INK)]],
   interface: (source) => {
     const names = [...source.matchAll(/^ {2}(?:\[| {2})(\w+Icon),/gm)].map((m) => m[1])
     return [...WEAT_ICONS.values()].map((is, i) => [names[i], names[i], typeof is === 'string' ? ofPath(is) : drawn(is, SQUARE_PX, ONE_INK)])
