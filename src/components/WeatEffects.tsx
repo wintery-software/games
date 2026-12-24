@@ -4,7 +4,7 @@ import { cn } from 'cn'
 
 import { Icon } from '@/components/Icon'
 import { GlassButton, Tip } from '@/components/kit'
-import { clockText, Details, type FactRow, rateText } from '@/components/WeatDetails'
+import { causeFact, clockText, Details, type FactRow, rateText } from '@/components/WeatDetails'
 import { listOf, t, textOf } from '@/i18n'
 import { effectIcon, postponedIcon } from '@/weat/effectIcons'
 import { powerBounds } from '@/weat/affixes'
@@ -123,7 +123,7 @@ function EffectIcon({ kind, left, span, facts, side }: { kind: EffectKind; left:
 }
 
 /** What each one is under gives or takes of their health. */
-export const healthFacts = (effects: Effects): FactRow[] => EFFECT_KINDS.flatMap((k) => (k in effects && effectOf(k).health ? [[effectName(k), rateText(effectOf(k).health!)] as const] : []))
+export const healthFacts = (effects: Effects): FactRow[] => EFFECT_KINDS.flatMap((k) => (k in effects && effectOf(k).health ? [causeFact(effectName(k), effectOf(k).health!, rateText(effectOf(k).health!))] : []))
 
 const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`
 const lossText = (kind: EffectKind) => `${signed(-Math.round(lossOf(kind) * 100))}%`
@@ -142,15 +142,15 @@ export function factsOf(kind: EffectKind, left?: number | null, power?: number):
     return 'cures' in gear && gear.cures?.includes(kind)
   }).map(gearName)
   return [
-    ...(health ? [[t('weat.fact.health'), `${rateText(health)}${least ? ` (≥${least})` : ''}`] as const] : []),
-    ...(lossOf(kind) ? [[t('weat.fact.healthMost'), lossText(kind)] as const] : []),
-    ...(kind === 'weakened' ? EFFECT_KINDS.filter((k) => lossOf(k)).map((k) => [effectName(k), lossText(k)] as const) : []),
-    ...(rest ? [[t('weat.fact.rest'), `${signed(Math.round((rest - 1) * 100))}%`] as const] : []),
-    ...(pace ? [[t('weat.fact.pace'), `${signed(Math.round((pace - 1) * 100))}%`] as const] : []),
-    ...(isLame || isCaught ? [[t('weat.fact.sprinting'), '0%'] as const] : []),
-    ...(isNumb ? [[t('weat.fact.sprinting'), '100%'] as const] : []),
-    ...(isProof ? [[t('weat.fact.guard'), '100%'] as const] : []),
-    ...(does ? [does] : []),
+    ...(health ? [causeFact(t('weat.fact.health'), health, `${rateText(health)}${least ? ` (≥${least})` : ''}`)] : []),
+    ...(lossOf(kind) ? [causeFact(t('weat.fact.healthMost'), -1, lossText(kind))] : []),
+    ...(kind === 'weakened' ? EFFECT_KINDS.filter((k) => lossOf(k)).map((k) => causeFact(effectName(k), -1, lossText(k))) : []),
+    ...(rest ? [causeFact(t('weat.fact.rest'), rest - 1, `${signed(Math.round((rest - 1) * 100))}%`)] : []),
+    ...(pace ? [causeFact(t('weat.fact.pace'), pace - 1, `${signed(Math.round((pace - 1) * 100))}%`)] : []),
+    ...(isLame || isCaught ? [causeFact(t('weat.fact.sprinting'), -1, '0%')] : []),
+    ...(isNumb ? [causeFact(t('weat.fact.sprinting'), 1, '100%')] : []),
+    ...(isProof ? [causeFact(t('weat.fact.guard'), 1, '100%')] : []),
+    ...(does ? [causeFact(does[0], 1, does[1])] : []),
     ...(left === undefined || isThere ? [] : [[t('weat.fact.timeLeft'), left === null ? '∞' : clockText(Math.ceil(left))] as const]),
     ...(isGood || isThere ? [] : [[t('weat.fact.treatment'), listOf([...cures, placeName('aid')])] as const]),
   ]

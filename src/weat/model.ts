@@ -7,7 +7,6 @@ import type { Item } from './hotbar'
 import { cellOf, facingOf, growthOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, trunkOf, type Material, type Part } from './kinds'
 import { BODIES, TWO_SEATER } from './cars'
 import { Foliage, rollOf, type Root, type Spray } from './foliage'
-import { GENDERS, type Gender } from './gender'
 import { hash } from './land'
 import { buildPlane } from './planeModel'
 import { harmAt } from './ruin'
@@ -647,16 +646,7 @@ function solid(b: Builder, k: Material) {
 
 // ── What moves ──
 
-const HAIR = ['#4a2f22', '#2d2527', '#c99a45', '#a8492c', '#d8d2c8', '#6b4a30']
-const CLOTH = ['#b5443c', '#3f6ea8', '#4f8a55', '#d19a3a', '#7d559c', '#d9cbb0', '#36808a']
-const TROUSERS = ['#4a4038', '#3a4458', '#6a5238']
 export const idHash = (id: string) => [...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7)
-export function tonesOf(id: string) {
-  const h = idHash(id)
-  return [HAIR[h % HAIR.length], CLOTH[(h >>> 4) % CLOTH.length], TROUSERS[(h >>> 8) % TROUSERS.length], '#e8b990']
-}
-/** The gender of one who chooses none: whoever drives a car, in it and out of it. */
-export const genderOf = (id: string): Gender => GENDERS[(idHash(id) >>> 12) % GENDERS.length]
 export function sheepModel() {
   const b = new Builder(5)
   for (let i = 0; i < 22; i++) b.part('bit', '#ece6d8', b.span(-0.17, 0.17), b.span(0.34, 0.62), b.span(-0.3, 0.3), b.span(0.15, 0.22), undefined, undefined, b.rnd() * 3, b.rnd() * 3)

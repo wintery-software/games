@@ -10,7 +10,17 @@ export default {
     fists: 'Fists',
     emptyHanded: 'Empty-Handed',
   },
-  gender: { title: 'Choose Your Character', text: 'Gender can later be changed only by surgery', gender: 'Gender', female: 'Female', male: 'Male', enter: 'Enter', done: 'Gender-affirming surgery complete' },
+  gender: { title: 'Choose Your Character', text: 'Gender can later be changed only by surgery', gender: 'Gender', female: 'Female', male: 'Male', next: 'Next', done: 'Gender-affirming surgery complete' },
+  look: {
+    title: 'Choose Your Look',
+    enter: 'Enter',
+    part: { cut: 'Style', hair: 'Hair', skin: 'Skin', cloth: 'Top', trousers: 'Pants' },
+    cut: { short: 'Short', bob: 'Bob', tail: 'Ponytail', long: 'Long' },
+    hair: { black: 'Black', brown: 'Dark brown', chestnut: 'Chestnut', auburn: 'Auburn', blonde: 'Blonde', silver: 'Silver', pink: 'Pink' },
+    skin: { porcelain: 'Porcelain', light: 'Light', honey: 'Honey', tan: 'Tan', brown: 'Brown', dark: 'Dark', deep: 'Deep' },
+    cloth: { red: 'Red', yellow: 'Yellow', green: 'Green', teal: 'Teal', blue: 'Blue', purple: 'Purple', cream: 'Cream' },
+    trousers: { black: 'Black', umber: 'Dark brown', brown: 'Brown', khaki: 'Khaki', grey: 'Gray', navy: 'Navy', denim: 'Denim' },
+  },
   folk: { staff: 'Shop Clerk', driver: 'Driver', guard: 'Alliance Guard' },
   staff: { putAway: 'Put your gun away, now', thanks: 'Thank you', getOut: 'Get out, now' },
   team: {
