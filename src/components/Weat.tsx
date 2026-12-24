@@ -85,7 +85,7 @@ import { type Fallen, isPlayed, NOTHING, type Opened, PAPER_PIN, Play, type Show
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setRows, setVolume, slowSounds } from '@/weat/sound'
 import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
@@ -271,7 +271,7 @@ function Game() {
 
   useEffect(() => {
     const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null))
-    const silence = () => (setAround(SILENT), setCars([]), setAcoustics(null), hush(), slowSounds(false))
+    const silence = () => (setAround(SILENT), setCars([]), setRows([]), setAcoustics(null), hush(), slowSounds(false))
     const made = new Play(
       canvas.current!,
       words.current!,
@@ -299,6 +299,7 @@ function Game() {
           if (settingsNow().effects) say(words)
         },
         cars: (now) => setCars(settingsNow().effects ? now : []),
+        rows: (now) => setRows(settingsNow().effects ? now : []),
         using: setUsed,
         moved: (isDark, { inMs = 0, isBack = false } = {}) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())

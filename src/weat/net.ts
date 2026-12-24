@@ -1,5 +1,6 @@
 // What the page and the world on the server say to each other (worker/weat.ts), as JSON.
 
+import type { TaxiDoes } from './driverless'
 import type { Said } from '../i18n/keys'
 import type { AttributeKind, Points } from './attributes'
 import type { CarHarm } from './carHarm'
@@ -134,6 +135,8 @@ export type News =
   | { t: 'car'; car: CarInfo }
   | { t: 'carGone'; id: number }
   | { t: 'honk'; id: number; isLong: boolean }
+  /** What a taxi of the machines does now about whoever it is after (driverless.ts). */
+  | { t: 'taxi'; id: number; does: TaxiDoes }
   | { t: 'ram'; car: number; x: number; y: number; z: number; v: number }
   /** A car is struck here, and is now so. */
   | { t: 'carHarm'; id: number; harm: CarHarm; x: number; y: number; z: number }

@@ -46,7 +46,7 @@ import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { Ears, groundAt, stuffOf, type Around, type Sound } from './hear'
 import type { Ear, Place } from './mixer'
-import { actLong, type CarHeard, type How, type Muttered } from './sound'
+import { actLong, type CarHeard, type How, type Muttered, type RowHeard } from './sound'
 import { ROLL_V, STILL as QUIET, TYRES_FAR, tyresOf } from './tyres'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
@@ -156,6 +156,8 @@ export type Hearing = {
   say: (words: Word[]) => void
   /** The cars about the player that are heard, every frame: their engines and their tyres. */
   cars: (now: readonly CarHeard[]) => void
+  /** What goes on piece by piece now, every frame: a robot's wheels, a taxi that comes at someone. */
+  rows: (now: readonly RowHeard[]) => void
   /** The player is somewhere else at once: it is dark (`isDark`; in so long, ms), until that is there to be seen; `isBack`: come back after the link dropped. */
   moved: (isDark: boolean, how?: { inMs?: number; isBack?: boolean }) => void
   /** Before they are in the world: how much of what they will see is there (0 to 1), and what has gone wrong, if anything has. */
@@ -197,7 +199,7 @@ type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; side: Side
 type RobotHere = Mover & { id: number; kind: RobotKind; level: number; health: number; model: RobotModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level, and while it is being hurt how much health it has. */ bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
-type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
+type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; /** A taxi of the machines that goes for someone now: heard to, for as long. */ isCharging?: boolean; /** When it was last heard to stop and back. */ backedAt?: number; bar: HTMLElement | null; barS: number; fumeS: number }
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
@@ -223,6 +225,8 @@ const CRASH_V = 2.5
 /** A shot that ends so near someone, or a car's middle, is on them (m); two of its pellets so near each other are heard as one; and of the cases out of a gun at once so many are heard to fall. */
 const ON_BODY_R = 0.75
 const ON_CAR_R = 2.7
+/** It stops and backs with a sound of its own that goes on for so long (ms): not begun again before. */
+const BACKED_MS = 1800
 /** A gun's step is told to be heard so much before its time (s): two frames of a screen that draws sixty a second. */
 const ACTS_AHEAD_S = 0.034
 const SIDE_BY_SIDE_R = 1.6
@@ -800,7 +804,7 @@ export class Play {
     this.landing = this.askForLand()
     this.navigation = new Navigation({ shown: (leads) => hears.shown({ leads }), say: hears.say })
     this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
-    this.voices = new RobotVoices((name, x, y, z) => this.sound(name, x, y, z))
+    this.voices = new RobotVoices((name, { id, x, y, z }) => this.sound(name, x, y, z, 1, `${id}`, this.robots.get(id)))
     const onLink = (isUp: boolean) => {
       this.latencyMs = this.pingAt = null
       hears.shown({ isUp })
@@ -1400,7 +1404,7 @@ export class Play {
       if (by) this.thrownBack(z.model, by, z, 1)
       this.dead.push(z)
       const { h, burst } = robotOf(z.kind, z.level)
-      if (!burst) this.effects.wreck(z.x, z.y, z.z, h, chipsOf(z.kind, z.id, z.level)), this.sound('robot-death', z.x, z.y, z.z)
+      if (!burst) this.effects.wreck(z.x, z.y, z.z, h, chipsOf(z.kind, z.id, z.level)), this.sound('robot-death', z.x, z.y, z.z, 1, `${z.id}`)
     } else if (n.t === 'rises') this.rises = n.rises
     else if (n.t === 'spray') this.effects.spray(n.from, n.to, n.s), this.sound('robot-spray', ...n.from)
     else if (n.t === 'burst') {
@@ -1421,7 +1425,8 @@ export class Play {
     else if (n.t === 'honk') {
       const c = this.cars.get(n.id)
       if (c) this.honked(c, n.isLong)
-    } else if (n.t === 'carHarm') this.carHarmed(n)
+    } else if (n.t === 'taxi') this.taxiDoes(n)
+    else if (n.t === 'carHarm') this.carHarmed(n)
     else if (n.t === 'ram') {
       const isRobot = [...this.robots.values(), ...this.dead].some((z) => Math.hypot(z.x - n.x, z.z - n.z) < RAMMED_R)
       this.sound(isRobot ? 'ram-metal' : 'ram', n.x, n.y, n.z, Math.min(1, 0.3 + n.v / 16))
@@ -1724,7 +1729,7 @@ export class Play {
     const thing = room?.slot === slot && room.plan.fixtures.find((f) => f.id === fixture)
     if (!thing) return
     const { x, z } = originOf(slot)
-    const at = { x: x + thing.x + thing.w / 2, z: z + thing.z + thing.d / 2 }
+    const at: Place = { x: x + thing.x + thing.w / 2, y: FLOOR_Y, z: z + thing.z + thing.d / 2 }
     const isToMe = to === this.me?.id
     const them = (isToMe ? this.me : this.players.get(to)) ?? at
     const [near] = room.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => Math.hypot(a.x - them.x, a.z - them.z) - Math.hypot(b.x - them.x, b.z - them.z)) : []
@@ -2386,6 +2391,7 @@ export class Play {
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y, c.z, 1, `${c.id}`, c), setTimeout(() => this.sound('car-door-shut', c.x, c.y, c.z, 1, `${c.id}`, c), DOOR_SHUTS_MS)
     if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y, c.z, 1, `${c.id}`, c)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
+    if (was.driver === 'machine' && harm.burnS && !was.burnS) this.sound('taxi-destroyed', c.x, c.y, c.z, 1, `${c.id}`, c)
   }
   // ── At the wheel ──
 
@@ -2478,6 +2484,22 @@ export class Play {
       ;(c.bar.firstChild as HTMLElement).style.width = `${(1 - lost) * 100}%`
       this.setWord(c.bar, c.x, c.y + sizeOf(c.look).h + 0.3, c.z)
     } else if (c.bar) c.bar.remove(), (c.bar = null)
+  }
+  /** A taxi of the machines is about something else: heard once; and as long as it goes for someone (turnRows). */
+  private taxiDoes({ id, does }: Extract<News, { t: 'taxi' }>) {
+    const c = this.cars.get(id)
+    if (!c) return
+    c.isCharging = does === 'charges'
+    const now = performance.now()
+    if (does === 'charges' || (does === 'backs' && now - (c.backedAt ?? -Infinity) < BACKED_MS)) return
+    if (does === 'backs') c.backedAt = now
+    this.sound(({ locks: 'taxi-lock', backs: 'taxi-reverse', rests: 'taxi-rest' } as const)[does], c.x, c.y, c.z, 1, `${id}`, c)
+  }
+  /** What goes on piece by piece about the player: robots' wheels, tracks and rotors, and taxis that go for someone. */
+  private turnRows() {
+    const robots = this.voices.going.map(({ sound, id, x, y, z }): RowHeard => ({ name: sound, who: `${id}`, at: { x, y, z } }))
+    const taxis = [...this.cars.values()].filter((c) => c.isCharging && c.harm.driver === 'machine' && this.isRunning(c)).map((c): RowHeard => ({ name: 'taxi-charge', who: `${c.id}`, at: c }))
+    this.hears.rows([...robots, ...taxis])
   }
   /** A driver sounds the horn: heard, unless the street has been loud enough for now. */
   private honked(c: CarInfo, isLong: boolean) {
@@ -3883,6 +3905,7 @@ export class Play {
     this.speech = this.speakOn(this.speech, mine ? { x: mine.x, y: mine.y + sizeOf(mine.look).h + 0.1, z: mine.z } : { x: me.x, y: me.y - this.rise + PLAYER_H + 0.1, z: me.z }, SPEECH_OVER_HEAD_PX, dt, said)
     this.rowsUp(said.map(({ speech, x, y }) => ({ row: speech.row, word: speech.word, x, y })), dt)
     this.turnRobots(dt)
+    this.turnRows()
     let named: DropHere | null = null
     let namedR = DROP_NAME_R
     for (const d of this.drops.values()) {
@@ -4384,7 +4407,7 @@ export class Play {
       z.isAfter = toward(z.isAfter, isAfter ? 1 : 0, 1 - Math.exp(-dt * 6))
       if (isAfter && this.me && Math.hypot(this.me.x - z.x, this.me.z - z.z) < AFTER_R) this.beset = performance.now()
       z.blowS -= dt
-      this.voices.turn({ id: z.id, kind: z.kind, x: z.x, y: z.y, z: z.z, v: dt ? Math.hypot(z.x - fromX, z.z - fromZ) / dt : 0, stride: z.stride, isAfter }, dt)
+      this.voices.turn({ id: z.id, kind: z.kind, x: z.x, y: z.y, z: z.z, v: dt ? Math.hypot(z.x - fromX, z.z - fromZ) / dt : 0, isAfter }, dt)
       this.poseRobot(z, speedOf(z, fromX, fromY, fromZ, dt), dt)
       this.comeDown(z.model)
       this.stage.outline(z.model, Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < OUTLINE_R ? (isDark ? 'foeInDark' : 'foe') : null)

@@ -10,7 +10,7 @@ import { isElectric, isTallCar, makeOf, MAKES, type Make } from './cars'
 import { echoOf, type Size } from './echo'
 import { Engine, ENGINES, Motor, type Turns } from './engine'
 import { ACTS, type Fell, type GunAct } from './gunSounds'
-import type { Around, Bird, Ground, Sound, Stuff } from './hear'
+import type { Around, Bird, Ground, Rowing, Sound, Stuff } from './hear'
 import { APART_MS, farOf, isDulled, Lately, leastOf, MIDDLE_K, nearestOf, nearness, shiftOf, sideOf, throughAir, type Ear, type Place } from './mixer'
 import { bagOf, lastsOf, MUTTER, mutterOf, type Mood, type Syllable, type Voice } from './mutter'
 import type { RoomZoneId } from './rooms'
@@ -67,24 +67,21 @@ export const WAYS: Record<Sound, Way> = {
   'strike-blade': { file: 'melee/blade-hit', gain: 0.36, heard: 18 },
   'swing-fist': { file: 'melee/fist-swing', gain: 0.15, heard: 10 },
   'strike-fist': { file: 'melee/fist-hit', gain: 0.42, heard: 16 },
-  // (A robot struck, by the same; until those are made, as a car or a man is.)
-  'strike-metal': { file: 'melee/blunt-hit-metal', until: 'vehicles/body-damaged', gain: 0.5, heard: 18 },
-  'strike-blade-metal': { file: 'melee/blade-hit-metal', until: 'melee/blade-hit', gain: 0.36, heard: 18 },
+  // (A robot struck, by the same.)
+  'strike-metal': { file: 'melee/blunt-hit-metal', gain: 0.5, heard: 18 },
+  'strike-blade-metal': { file: 'melee/blade-hit-metal', gain: 0.36, heard: 18 },
   // (What is heard of the robots, as robotVoices.ts has it: under the player's own weapons, and never a din.)
   'robot-idle': { file: 'robots/idle', gain: 0.16, heard: 18 },
   'robot-alert': { file: 'robots/alert', gain: 0.28, heard: 20 },
   'robot-attack': { file: 'robots/attack', gain: 0.28, heard: 14 },
   'robot-hurt': { file: 'robots/hurt', gain: 0.24, heard: 16 },
-  'robot-death': { file: 'robots/death', until: 'vehicles/crash-light', gain: 0.4, heard: 22 },
+  'robot-death': { file: 'robots/death', gain: 0.4, heard: 22 },
   'robot-run': { file: 'robots/hound-run', gain: 0.24, heard: 20 },
-  'robot-roll': { file: 'robots/courier-roll', gain: 0.14, heard: 10 },
-  'robot-rotor': { file: 'robots/sprayer-rotor', gain: 0.2, heard: 24 },
   'robot-spray': { file: 'robots/sprayer-spray', gain: 0.3, heard: 20 },
   'robot-siren': { file: 'robots/patrol-siren', gain: 0.42, heard: 50 },
   'robot-vent': { file: 'robots/charger-vent', gain: 0.4, heard: 22 },
-  'robot-burst': { file: 'robots/charger-burst', until: 'explosions/explosion', gain: 0.6, heard: 40 },
-  'robot-tracks': { file: 'robots/demolisher-tracks', gain: 0.32, heard: 22 },
-  'robot-hammer': { file: 'robots/demolisher-strike', until: 'vehicles/crash-heavy', gain: 0.45, heard: 28 },
+  'robot-burst': { file: 'robots/charger-burst', gain: 0.6, heard: 40 },
+  'robot-hammer': { file: 'robots/demolisher-strike', gain: 0.45, heard: 28 },
   // (Coins are picked up as anything else is.)
   pick: { file: 'player/pick-up', gain: 0.28, heard: 8, isPickup: true },
   coins: { file: 'player/pick-up', gain: 0.28, heard: 8, isPickup: true },
@@ -158,7 +155,11 @@ export const WAYS: Record<Sound, Way> = {
   'lift-open': { file: 'buildings/elevator-door-open', gain: 0.32, heard: 10 },
   // (Someone run into by a car.)
   ram: { file: 'vehicles/hit-person', gain: 0.5, heard: 30 },
-  'ram-metal': { file: 'vehicles/hit-robot', until: 'vehicles/crash-light', gain: 0.5, heard: 34 },
+  'taxi-lock': { file: 'vehicles/taxi-lock', gain: 0.4, heard: 45 },
+  'taxi-reverse': { file: 'vehicles/taxi-reverse', gain: 0.36, heard: 40 },
+  'taxi-rest': { file: 'vehicles/taxi-rest', gain: 0.24, heard: 28 },
+  'taxi-destroyed': { file: 'vehicles/taxi-destroyed', gain: 0.5, heard: 40 },
+  'ram-metal': { file: 'vehicles/hit-robot', gain: 0.5, heard: 34 },
   ...each('bird', Object.keys(BIRD_GAIN) as Bird[], (b) => ({ file: `ambience/bird-${b}`, gain: BIRD_GAIN[b], heard: 40 })),
 }
 
@@ -178,6 +179,13 @@ export const LOOPS: Record<Looping, { file: string; gain: number; turnS: number 
   rollRough: { file: 'vehicles/roll-rough-loop', gain: 0.16, turnS: 0.15 },
   skid: { file: 'vehicles/skid-road-loop', gain: 0.26, turnS: 0.06 },
   skidRough: { file: 'vehicles/skid-rough-loop', gain: 0.28, turnS: 0.06 },
+}
+/** What goes on piece by piece, each following on the last at the very moment, so often (s): made for that, they fade in and out into one another, and are never played faster or slower. */
+export const ROWS: Record<Rowing, { file: string; gain: number; heard: number; everyS: number }> = {
+  'robot-roll': { file: 'robots/courier-roll', gain: 0.14, heard: 10, everyS: 1.4 },
+  'robot-rotor': { file: 'robots/sprayer-rotor', gain: 0.2, heard: 24, everyS: 2 },
+  'robot-tracks': { file: 'robots/demolisher-tracks', gain: 0.32, heard: 22, everyS: 1 },
+  'taxi-charge': { file: 'vehicles/taxi-charge', gain: 0.34, heard: 45, everyS: 2.5 },
 }
 /** Under this it is not heard, and its recording not fetched for it. */
 const HEARD_MIN = 0.02
@@ -211,6 +219,9 @@ const playing = new Map<AudioBufferSourceNode, number>()
 const lately = new Lately()
 /** Which take of each was played last, by whose it was: the next is another. */
 const cuts = new Map<string, number>()
+/** (Of whoever is long gone it need not be known.) */
+const CUTS_MOST = 1000
+const cutAfter = (last: number | undefined, n: number) => (n < 2 ? 0 : last !== undefined ? (last + 1 + Math.floor(Math.random() * (n - 1))) % n : Math.floor(Math.random() * n))
 /** No two of one kind are quite as fast as each other: by so much, faster or slower (half a semitone). */
 const STRAY = 0.03
 /** When the last thing picked up is heard (ms). */
@@ -240,7 +251,7 @@ function chainOf(c: AudioContext) {
   dull.connect(far).connect(soft)
   playing.clear()
   // (What was made for another context is no more.)
-  for (const all of [voices, muttering, loops, cars, arounds]) all.clear()
+  for (const all of [voices, muttering, loops, cars, arounds, rows]) all.clear()
   return (chain = { c, out: dull, clear: soft, loud, dull, far })
 }
 
@@ -310,6 +321,10 @@ class Path {
     turnTo(this.c, this.into.gain, this.told, now.k, s)
     turnTo(this.c, this.pan.pan, this.told, now.side, s)
     if (this.dull) turnTo(this.c, this.dull.frequency, this.told, now.hz, s)
+  }
+  /** What still comes this way is gone so soon (s). */
+  fade(s: number) {
+    this.into.gain.setTargetAtTime(0, this.c.currentTime, s)
   }
   /** Nothing comes this way any more. */
   end() {
@@ -411,11 +426,13 @@ export function slowSounds(is: boolean) {
   const [now, s] = [c.currentTime, is ? SLOWS_S : WAKES_S]
   dull.frequency.setTargetAtTime(dullHz(), now, s)
   far.gain.setTargetAtTime(is ? SLOW_GAIN : 1, now, s)
+  // (What is still to follow was to come by the other pace: begun anew.)
+  for (const id of rows.keys()) endRow(c, id)
   for (const [source, rate] of playing) source.playbackRate.setTargetAtTime(rate * (is ? SLOW_RATE : 1), now, s)
 }
 
 /** Those heard once at a time; what goes round is fetched as it is first heard. */
-const SOUNDS = new Set([...Object.values(WAYS).map((w) => w.file), MUTTER.file])
+const SOUNDS = new Set([...[...Object.values(WAYS), ...Object.values(ROWS)].map((w) => w.file), MUTTER.file])
 /** Fetches them all, that they are there once there is sound to play. */
 export const fetchSounds = () => {
   fetchAll(SOUNDS)
@@ -441,7 +458,7 @@ const VOICES_MOST = typeof matchMedia === 'function' && matchMedia('(pointer: co
 /** One that gives way is gone so soon (s). */
 const GIVES_WAY_S = 0.02
 /** What one must hear, and what is only there besides: a case that falls, a step, a bird; and one's own before another's. */
-const RANKS: readonly (readonly [RegExp, number])[] = [[/^(gun|bullet|horn|robot-(alert|attack|siren|vent|burst|hammer)|car-crash|ram|blast|fuse|hurt|death|rise)/, 4], [/^(case|shell|step|run|land|jump|bird|act|car-hit|impact|robot-idle)/, 1]]
+const RANKS: readonly (readonly [RegExp, number])[] = [[/^(gun|bullet|horn|robot-(alert|attack|siren|vent|burst|hammer)|taxi-(lock|destroyed)|car-crash|ram|blast|fuse|hurt|death|rise)/, 4], [/^(case|shell|step|run|land|jump|bird|act|car-hit|impact|robot-idle)/, 1]]
 const OWN_RANK = 4
 const rankOf = (name: Sound, isOwn: boolean) => (RANKS.find(([of]) => of.test(name))?.[1] ?? 2) * (isOwn ? OWN_RANK : 1)
 
@@ -494,8 +511,8 @@ export function playSound(name: Sound, at: Place | null, { k = 1, zone = null, w
   // Any of its recordings but the last one played.
   const { takes } = recording
   const [whose, n] = [`${name} ${who}`, takes.length]
-  const last = cuts.get(whose)
-  const cut = n < 2 ? 0 : last !== undefined ? (last + 1 + Math.floor(Math.random() * (n - 1))) % n : Math.floor(Math.random() * n)
+  const cut = cutAfter(cuts.get(whose), n)
+  if (cuts.size > CUTS_MOST) cuts.clear()
   cuts.set(whose, cut)
   const take = takes[cut]
   const source = c.createBufferSource()
@@ -521,7 +538,7 @@ export function playSound(name: Sound, at: Place | null, { k = 1, zone = null, w
   tell({ cut, rate, side: isOwn || !ear ? 0 : sideOf(ear, at), k: loud })
 }
 /** What is heard now, and what was told last. */
-export const soundState = () => ({ voices: voices.size, most: VOICES_MOST, loops: loops.size, cars: cars.size, told })
+export const soundState = () => ({ voices: voices.size, most: VOICES_MOST, loops: loops.size, cars: cars.size, rows: rows.size, told })
 
 // ── What people mutter ──
 
@@ -679,6 +696,58 @@ export function setAround({ from, ...all }: Around) {
   }
 }
 
+/** One that goes on piece by piece now: what makes it, and where that is. */
+export type RowHeard = { name: Rowing; who: string; at: Place }
+/** `next`: when the next piece begins (by the context's clock); `pieces`: those that sound, or are still to. */
+type Row = { path: Path; far: number; next: number; cut?: number; pieces: { source: AudioBufferSourceNode; at: number }[] }
+const rows = new Map<string, Row>()
+/** So many are heard at once, the nearest. */
+const ROWS_MOST = 6
+/** A piece is given to the audio so long before its time (s): a picture that comes late does not hold it up. */
+const ROW_AHEAD_S = 0.5
+/** One that goes on no more is gone so soon (s). */
+const ROW_GONE_S = 0.08
+
+function endRow(c: AudioContext, id: string) {
+  const is = rows.get(id)
+  if (!is) return
+  rows.delete(id)
+  const now = c.currentTime
+  is.path.fade(ROW_GONE_S)
+  for (const { source, at } of is.pieces) at > now ? (source.stop(), source.disconnect()) : source.stop(now + ROW_GONE_S * 5)
+}
+/** All of them now, told every frame: one that is not among them breaks off, and what was to follow with it. */
+export function setRows(all: readonly RowHeard[]) {
+  const c = audio()
+  if (!c || c.state !== 'running') return
+  const { out } = chainOf(c)
+  const there = all.map((r) => ({ ...r, id: `${r.name} ${r.who}`, far: ear ? farOf(ear, r.at) : 0 })).filter((r) => r.far < ROWS[r.name].heard)
+  const heard = nearestOf(there, ROWS_MOST, (r) => rows.has(r.id))
+  for (const id of rows.keys()) if (!heard.some((r) => r.id === id)) endRow(c, id)
+  for (const [i, { id, name, who, at, far }] of heard.entries()) {
+    const { file, gain, heard: most, everyS } = ROWS[name]
+    const recording = loopRecording(c, file)
+    if (!recording) continue
+    let is = rows.get(id)
+    if (!is) rows.set(id, (is = { path: new Path(c, out, { at, loud: gain * recording.k, heard: most, isFading: true, veil: veilOf(at), mayDull: true }), far, next: 0, cut: cuts.get(`${name} ${who}`), pieces: [] }))
+    if (i === looked % heard.length) is.path.veil = veilOf(at)
+    is.path.at = at
+    is.path.turn(ENGINE_TURNS_S)
+    if (is.next > c.currentTime + ROW_AHEAD_S) continue
+    // (Too late for its time, it begins now.)
+    const from = Math.max(is.next, c.currentTime + 0.02)
+    is.cut = cutAfter(is.cut, recording.takes.length)
+    cuts.set(`${name} ${who}`, is.cut)
+    const source = c.createBufferSource()
+    source.buffer = recording.takes[is.cut].buffer
+    begin(source, 1)
+    source.connect(is.path.into)
+    source.start(from)
+    is.pieces = [...is.pieces.filter((p) => p.at + everyS * 2 > c.currentTime), { source, at: from }]
+    is.next = from + everyS / (isSlow ? SLOW_RATE : 1)
+  }
+}
+
 /** A car that is heard: whose (its id, and how it looks), where it is, how fast it goes (m/s), whether its engine runs and is given gas, whether the player sits in it, and what its tyres do (as loud as they are from there). */
 export type CarHeard = { id: number; look: number; at: Place; v: number; isRunning: boolean; isPulling: boolean; isOwn: boolean; tyres: Tyres }
 const ENGINE_GAIN = 0.2
@@ -698,7 +767,7 @@ type Part = { source: AudioBufferSourceNode; gain: GainNode; rateK: number; k: n
 /** `goesV`: how fast it goes away (m/s). */
 type CarHere = { path: Path; far: number; at: number; goesV: number; engine: { from: number; turns: Turns; parts: Part[] } | null }
 const cars = new Map<number, CarHere>()
-/** Whose turn it is to be looked for behind a wall: one a frame. */
+/** Whose turn it is to be looked for behind a wall, by turns: one a frame. */
 let looked = 0
 let areTyresAsked = false
 
@@ -745,7 +814,7 @@ export function setCars(all: readonly CarHeard[]) {
   }
   // (Once a car rolls, all of them are fetched: a skid is over before its recording could come.)
   if (!areTyresAsked && heard.some(isRolling)) (areTyresAsked = true), (Object.keys(STILL) as (keyof Tyres)[]).forEach((name) => void load(c, LOOPS[name].file))
-  looked = (looked + 1) % CARS_MOST
+  looked++
   for (const [i, e] of heard.entries()) {
     const at = e.isOwn && ear ? ear : e.at
     let is = cars.get(e.id)
@@ -758,7 +827,7 @@ export function setCars(all: readonly CarHeard[]) {
       Object.assign(is, { far: e.far, at: now })
     }
     if (e.isOwn) path.veil = 0
-    else if (i === looked) path.veil = veilOf(at)
+    else if (i === looked % heard.length) path.veil = veilOf(at)
     path.at = at
     path.turn(e.isOwn ? MOVES_S : ENGINE_TURNS_S)
     const shift = shiftOf(is.goesV)

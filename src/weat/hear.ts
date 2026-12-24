@@ -10,7 +10,7 @@ import { DRY_GRASS, isGrass, kindOf, plainOf, type Kind } from './kinds'
 import type { Piece } from './machine'
 import { farOf, type Place } from './mixer'
 import { isWetAt } from './walk'
-import type { RobotSound } from './robotVoices'
+import type { RobotGoing, RobotSound } from './robotVoices'
 
 /** What a thing sounds made of; and what a foot can fall on besides. */
 export type Stuff = 'plant' | 'earth' | 'sand' | 'stone' | 'wood' | 'metal' | 'glass'
@@ -19,7 +19,9 @@ export type Ground = Stuff | 'dry' | 'gravel' | 'asphalt' | 'wet' | 'snow' | 'wa
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'strike-metal' | 'strike-blade-metal' | RobotSound | 'pick' | 'coins' | 'trade' | 'level' | 'press' | 'search' | 'eat' | 'drink' | 'treat' | 'gun-empty' | `act-${GunAct}` | 'clip-ping' | 'case-eject' | `case-${Fell}` | `shell-${Exclude<Fell, 'water'>}` | 'bullet-pass' | 'bullet-ricochet' | `impact-${Struck | 'body'}` | `horn-${Make}` | `horn-${Make}-long` | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | `engine-start-${Make}` | 'engine-stop' | 'tyre-burst' | `car-${'glass-crack' | 'glass-break' | 'hit' | 'crash-light' | 'crash-heavy' | 'door-open' | 'door-shut' | 'no-fuel'}` | 'ram' | 'ram-metal' | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
+export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'strike-metal' | 'strike-blade-metal' | RobotSound | 'pick' | 'coins' | 'trade' | 'level' | 'press' | 'search' | 'eat' | 'drink' | 'treat' | 'gun-empty' | `act-${GunAct}` | 'clip-ping' | 'case-eject' | `case-${Fell}` | `shell-${Exclude<Fell, 'water'>}` | 'bullet-pass' | 'bullet-ricochet' | `impact-${Struck | 'body'}` | `horn-${Make}` | `horn-${Make}-long` | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | `engine-start-${Make}` | 'engine-stop' | 'tyre-burst' | `car-${'glass-crack' | 'glass-break' | 'hit' | 'crash-light' | 'crash-heavy' | 'door-open' | 'door-shut' | 'no-fuel'}` | 'ram' | 'ram-metal' | `taxi-${'lock' | 'reverse' | 'rest' | 'destroyed'}` | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
+/** What goes on piece by piece, for as long as what makes it does (sound.ts, ROWS). */
+export type Rowing = RobotGoing | 'taxi-charge'
 /** What goes on all the time, each from 0 (not heard) to 1. */
 export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number; /** The lift one rides. */ lift: number; /** The fire nearest. */ fire: number; /** Where it comes from, of what does not come from all round. */ from?: From }
 type From = Partial<Record<'water' | 'wheels' | 'propeller' | 'fire', Place>>
