@@ -11,6 +11,7 @@ import TIPS from '@/i18n/tips.json'
 import { flat } from '@/i18n/translated'
 import ZH_CN from '@/i18n/zh-CN'
 import ZH_TW from '@/i18n/zh-TW'
+import { DEV_SURFACE } from '@/shared/devTools'
 import { textSizes } from '@/shared/pixelText'
 
 // Weat is written in letters of squares (styles/pixelText.css): what its texts may hold, and the sizes they may have.
@@ -39,6 +40,12 @@ describe("the letters of Weat's interface", () => {
     const unknown = [...sizes].filter((size) => !CSS.includes(`.${size.replace(/[[\]:]/g, '\\$&')}`) && !/^md:text-(sm|\[16px\])$/.test(size))
     expect(unknown).toEqual([])
     expect(code.match(/[−›]|-webkit-text-stroke/g)).toBeNull()
+  })
+
+  it("leaves out the developer's tools: the panel and the readout of the frame rate, both shadcn's own", () => {
+    expect(CSS).toContain(':root.weat :not(:root.weat .shadcn, :root.weat .shadcn *)')
+    expect(DEV_SURFACE.split(' ')).toContain('shadcn')
+    for (const file of ['src/components/DevPanel.tsx', 'src/shared/devFps.ts']) expect(readFileSync(file, 'utf8'), file).toMatch(/lassName ?=\s*\{?`\$\{DEV_SURFACE\} /)
   })
 
   it('has a square of whole pixels on every screen, and sizes near those asked for', () => {
