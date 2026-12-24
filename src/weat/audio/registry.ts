@@ -15,9 +15,9 @@ import type { Tyres } from '../tyres'
  * (m), and how fast, and how much faster or slower by chance (a share; `STRAY`). `rank`: how much it matters beside how
  * loud it is, where there are too many (`COMMON`). `apartMs`: two of one thing nearer to each other than this are one
  * (mixer.ts, `APART_MS`). `isPickup`: each is heard, however many at once (once.ts). `isClear`: heard as it is while all
- * else is slow and dull.
+ * else is slow and dull. `isBright`: not softened, for what is high and clear by nature (desk.ts).
  */
-type Way = { file: string; gain: number; heard: number; rate?: number; stray?: number; rank?: number; apartMs?: number; isPickup?: boolean; isClear?: boolean }
+type Way = { file: string; gain: number; heard: number; rate?: number; stray?: number; rank?: number; apartMs?: number; isPickup?: boolean; isClear?: boolean; isBright?: boolean }
 export type SoundWay = Way & { kind: SoundKind }
 
 /** What one must hear; any other; and what is only there besides: a step, a case that falls, a bird. */
@@ -107,7 +107,7 @@ export const WAYS: Record<Sound, SoundWay> = {
     drink: { file: 'player/drink', gain: 0.26, heard: 8 },
     treat: { file: 'player/use-medicine', gain: 0.2, heard: 8 },
     // (Over the sound of the blow or the round that lands so.)
-    critical: { file: 'player/critical-hit', gain: 0.36, heard: 18, rank: MUST },
+    critical: { file: 'player/critical-hit', gain: 0.36, heard: 18, rank: MUST, isBright: true },
     'strike-heavy': { file: 'melee/heavy-hit', gain: 0.6, heard: 22, rank: MUST },
     'strike-heavy-metal': { file: 'melee/heavy-hit-metal', gain: 0.6, heard: 24, rank: MUST },
     wire: { file: 'player/razor-wire', gain: 0.24, heard: 12, apartMs: WIRE_APART_MS },
@@ -131,6 +131,8 @@ export const WAYS: Record<Sound, SoundWay> = {
     // (What is heard of the robots, as robotVoices.ts has it: under the player's own weapons, and never a din.)
     'robot-idle': { file: 'robots/idle', gain: 0.16, heard: 18, rank: BESIDES },
     'robot-alert': { file: 'robots/alert', gain: 0.28, heard: 20, rank: MUST },
+    // (Each kind but the one like a man has beeps of its own.)
+    ...each('alert', ['hound', 'courier', 'patrol', 'riot', 'demolisher', 'charger'], (kind) => ({ file: `robots/alert-${kind}`, gain: 0.22, heard: 20, rank: MUST, isBright: true })),
     'robot-attack': { file: 'robots/attack', gain: 0.28, heard: 14, rank: MUST },
     'robot-hurt': { file: 'robots/hurt', gain: 0.24, heard: 16 },
     'robot-death': { file: 'robots/death', gain: 0.4, heard: 22 },
@@ -139,9 +141,10 @@ export const WAYS: Record<Sound, SoundWay> = {
     // (Once, in the opening: in the world these two go on, ROWS.)
     'robot-run': { file: 'robots/hound-run', gain: 0.24, heard: 20 },
     'robot-siren': { file: 'robots/patrol-siren', gain: 0.42, heard: 50, rank: MUST },
+    'siren-stop': { file: 'robots/siren-stop', gain: 0.46, heard: 40, rank: MUST },
     'robot-spray': { file: 'robots/sprayer-spray', gain: 0.3, heard: 20 },
-    'drone-alert': { file: 'robots/drone-alert', gain: 0.26, heard: 24, rank: MUST },
-    'drone-dive': { file: 'robots/drone-dive', gain: 0.32, heard: 24, rank: MUST },
+    'drone-alert': { file: 'robots/drone-alert', gain: 0.22, heard: 24, rank: MUST, isBright: true },
+    'drone-dive': { file: 'robots/drone-dive', gain: 0.26, heard: 24, rank: MUST, isBright: true },
     'drone-crash': { file: 'robots/drone-crash', gain: 0.36, heard: 24 },
     'robot-vent': { file: 'robots/charger-vent', gain: 0.4, heard: 22, rank: MUST },
     'robot-burst': { file: 'robots/charger-burst', gain: 0.6, heard: 40, rank: MUST },
@@ -150,6 +153,9 @@ export const WAYS: Record<Sound, SoundWay> = {
   ...of('cars', {
     // (Those of a car someone drives. As it goes, it is `setCars`.)
     ...each('engine-start', [...MAKES], (m) => ({ file: `vehicles/engine-${m}-start`, gain: 0.13, heard: 20 })),
+    'motorcycle-start': { file: 'vehicles/motorcycle-start', gain: 0.13, heard: 20 },
+    'motorcycle-fall': { file: 'vehicles/motorcycle-fall', gain: 0.45, heard: 28, rank: MUST },
+    'bicycle-fall': { file: 'vehicles/bicycle-fall', gain: 0.34, heard: 20 },
     'engine-stop': { file: 'vehicles/engine-stop', gain: 0.11, heard: 20 },
     'car-door-open': { file: 'vehicles/door-open', gain: 0.3, heard: 14 },
     'car-door-shut': { file: 'vehicles/door-shut', gain: 0.36, heard: 18 },
@@ -236,6 +242,7 @@ export const LOOPS: Record<Looping, Loop & { kind: SoundKind }> = {
     rollRough: { file: 'vehicles/roll-rough-loop', gain: 0.16, turnS: 0.15 },
     skid: { file: 'vehicles/skid-road-loop', gain: 0.26, turnS: 0.06 },
     skidRough: { file: 'vehicles/skid-rough-loop', gain: 0.28, turnS: 0.06 },
+    freewheel: { file: 'vehicles/bicycle-freewheel-loop', gain: 0.09, turnS: 0.06 },
   }),
 }
 /**
@@ -244,13 +251,15 @@ export const LOOPS: Record<Looping, Loop & { kind: SoundKind }> = {
  * `everyS`). `most`: of these so many are heard, the nearest, however much else goes on about the player; the rest have
  * their number together (goingOn.ts).
  */
-export const ROWS: Record<Rowing, { kind: SoundKind; file: string; gain: number; heard: number; everyS?: number; most?: number }> = {
+export const ROWS: Record<Rowing, { kind: SoundKind; file: string; gain: number; heard: number; everyS?: number; most?: number; isBright?: boolean }> = {
   'robot-run': { kind: 'machines', file: 'robots/hound-run', gain: 0.24, heard: 20, everyS: 2.4 },
-  'robot-siren': { kind: 'machines', file: 'robots/patrol-siren-loop', gain: 0.34, heard: 50, most: 2 },
+  // (Carrying far while it looks for someone or follows from afar; quick, and under the shots, once it is upon them.)
+  'siren-wail': { kind: 'machines', file: 'robots/siren-wail-loop', gain: 0.36, heard: 60, most: 2 },
+  'siren-yelp': { kind: 'machines', file: 'robots/siren-yelp-loop', gain: 0.26, heard: 40, most: 2 },
   'robot-roll': { kind: 'machines', file: 'robots/courier-roll', gain: 0.14, heard: 10, everyS: 1.4 },
   'robot-rotor': { kind: 'machines', file: 'robots/sprayer-rotor', gain: 0.2, heard: 24, everyS: 2 },
-  'drone-hover': { kind: 'machines', file: 'robots/drone-hover', gain: 0.18, heard: 24, everyS: 2 },
-  'drone-rush': { kind: 'machines', file: 'robots/drone-rush', gain: 0.24, heard: 28, everyS: 2 },
+  'drone-hover': { kind: 'machines', file: 'robots/drone-hover', gain: 0.13, heard: 24, everyS: 2, isBright: true },
+  'drone-rush': { kind: 'machines', file: 'robots/drone-rush', gain: 0.18, heard: 28, everyS: 2, isBright: true },
   'robot-tracks': { kind: 'machines', file: 'robots/demolisher-tracks', gain: 0.32, heard: 22, everyS: 1 },
   'taxi-charge': { kind: 'cars', file: 'vehicles/taxi-charge', gain: 0.34, heard: 45, everyS: 5 },
 }

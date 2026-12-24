@@ -5,8 +5,9 @@ import { AXLE } from './cars'
 import type { Ground } from './hear'
 import { nearness } from './mixer'
 
-export type Tyres = { roll: number; rollRough: number; skid: number; skidRough: number }
-export const STILL: Tyres = { roll: 0, rollRough: 0, skid: 0, skidRough: 0 }
+/** `freewheel`: the ticking of a bicycle's hub as it rolls and no one treads. */
+export type Tyres = { roll: number; rollRough: number; skid: number; skidRough: number; freewheel: number }
+export const STILL: Tyres = { roll: 0, rollRough: 0, skid: 0, skidRough: 0, freewheel: 0 }
 /** A car that goes: how fast (m/s), how far off (m), what it is on, whether it brakes, and, for the player's own, how far its wheels are turned (rad). */
 export type Rolling = { v: number; far: number; on: Ground; isBraking: boolean; steer: number }
 
