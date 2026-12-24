@@ -1,4 +1,4 @@
-// The combat centre of the Resistance Alliance: the park across from Orlo, fenced in about its aid station, and south of
+// The combat centre of WEAT, the alliance: the park across from Orlo, fenced in about its aid station, and south of
 // it, over the street that stays everyone's, the camp itself, on what was empty ground: its gate, the command tent
 // (its inside: rooms/sites.ts `alliance`), what feeds it, what it is heard by, and what the model is trained on. All of
 // it lies over the land, for the page and the server alike; how it looks: allianceBaseModel.ts; who keeps it, and what

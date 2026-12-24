@@ -259,6 +259,6 @@ export default {
     cupboard: '櫥櫃', fridge: '冰箱', stove: '灶台', diningChair: '餐椅', workbench: '工作台', sofa: '沙發', wardrobe: '衣櫃', bed: '床', chair: '椅子', bathtub: '浴缸',
     doctor: '醫師', surgery: '手術台', lane: '靶位', counter: '櫃台', coolers: '冷藏櫃', supplies: '物資供應處', fittingRoom: '更衣處', exit: '出口', car: '汽車', coins: '金幣',
   },
-  place: { aid: '聯盟救護站', 'aid-downtown': 'Saint James Park 聯盟救護站' },
+  place: { aid: 'WEAT 救護站', 'aid-downtown': 'Saint James Park WEAT 救護站' },
   do: { talk: '交談', haul: '搬起', stow: '放置', putBack: '放回', enter: '進入', leave: '離開', open: '開啟', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹飪', forge: '強化', sleep: '睡覺', sit: '坐下', bathe: '洗澡', shop: '購物', search: '搜尋', treat: '治療', surgery: '性別重置手術', stopSurgery: '中止手術', newPaper: '更換靶紙', drive: '駕駛', change: '更衣', getUp: '起床', standUp: '起身' },
 }

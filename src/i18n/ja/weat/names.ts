@@ -259,6 +259,6 @@ export default {
     cupboard: '食器棚', fridge: '冷蔵庫', stove: 'コンロ', diningChair: '食卓の椅子', workbench: '作業台', sofa: 'ソファ', wardrobe: 'クローゼット', bed: 'ベッド', chair: '椅子', bathtub: '浴槽',
     doctor: '医師', surgery: '手術台', lane: '射座', counter: 'カウンター', coolers: '冷蔵ケース', supplies: '物資供給所', fittingRoom: '試着室', exit: '出口', car: '車', coins: 'コイン',
   },
-  place: { aid: '同盟の救護所', 'aid-downtown': 'Saint James Park 同盟の救護所' },
+  place: { aid: 'WEAT 救護所', 'aid-downtown': 'Saint James Park WEAT 救護所' },
   do: { talk: '話す', haul: '持ち上げる', stow: '下ろす', putBack: '戻す', enter: '入る', leave: '出る', open: '開ける', putFood: '食べ物をすべてしまう', putClothes: '衣類をすべてしまう', cook: '調理', forge: '強化', sleep: '眠る', sit: '座る', bathe: 'シャワーを浴びる', shop: '買い物', search: '探す', treat: '治療', surgery: '性別適合手術', stopSurgery: '手術を中止', newPaper: '標的を交換', drive: '運転', change: '着替える', getUp: '起きる', standUp: '立つ' },
 }

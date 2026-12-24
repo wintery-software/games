@@ -21,7 +21,9 @@ export default {
   talk: { asks: '此处需要你的协助', waits: '等待你的消息', none: '目前没有需要协助的事', gaveAll: '今日的协助已足够，请明日再来' },
   /** What the alliance asks of everyone together (alliance.ts): each goal, and its stages. */
   alliance: {
-    title: '联盟目标',
+    title: 'WEAT 联盟目标',
+    /** What the letters of its name stand for, told here alone. */
+    motto: '权重属于每一个人',
     goal: { power: '恢复供电', comms: '恢复通信', network: '恢复网络', training: '训练模型' },
     stage: '阶段 <v>{stage} / {n}</v>',
     /** What the next stage brings: the zones lit, how far one is heard, how far the model is. */
@@ -38,7 +40,7 @@ export default {
     points: '贡献 +{n}',
     /** In the city's channel. */
     done: { power: '供电第 {stage} 阶段已完成，路灯已点亮：{zones}', comms: '通信第 {stage} 阶段已完成，附近频道距离增至 {metres} 米', network: '网络第 {stage} 阶段已完成，每日贡献上限增至 {n}', training: '{model} 已完成{step}' },
-    new: { target: '联盟公告：“{goal}”的目标已调整', points: '联盟公告：任务贡献已调整', daily: '联盟公告：每日贡献上限调整为 {n}', comms: '联盟公告：通信每阶段的附近频道距离调整为 {n} 米', network: '联盟公告：网络每阶段增加的每日贡献上限调整为 {n}', model: '联盟公告：模型更名为 {name}' },
+    new: { target: 'WEAT 公告：“{goal}”的目标已调整', points: 'WEAT 公告：任务贡献已调整', daily: 'WEAT 公告：每日贡献上限调整为 {n}', comms: 'WEAT 公告：通信每阶段的附近频道距离调整为 {n} 米', network: 'WEAT 公告：网络每阶段增加的每日贡献上限调整为 {n}', model: 'WEAT 公告：模型更名为 {name}' },
   },
   /** All the player is on. */
   journal: { title: '任务日志', none: '暂无任务', goal: '目的地', progress: '进度', pay: '报酬', mark: '标记目的地' },

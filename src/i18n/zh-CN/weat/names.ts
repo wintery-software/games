@@ -281,8 +281,8 @@ export default {
     cupboard: '橱柜', fridge: '冰箱', stove: '灶台', diningChair: '餐椅', workbench: '工作台', sofa: '沙发', wardrobe: '衣柜', bed: '床', chair: '椅子', bathtub: '浴缸',
     doctor: '医生', engineerPower: '电力工程师', engineerComms: '通信工程师', engineerNetwork: '网络工程师', engineerTraining: '模型训练工程师', surgery: '手术台', lane: '靶位', counter: '柜台', coolers: '冷柜', supplies: '物资供应处', fittingRoom: '更衣处', exit: '出口', car: '汽车', coins: '金币',
   },
-  /** Places with no name of their own on a sign, by their id (rooms/*.ts). */
-  place: { alliance: '联盟作战中心', aid: '联盟救护站', 'aid-downtown': 'Saint James Park 联盟救护站' },
+  /** Places with no name of their own on a sign, by their id (rooms/*.ts). WEAT, the alliance's name, is written so in every language. */
+  place: { alliance: 'WEAT 作战中心', aid: 'WEAT 救护站', 'aid-downtown': 'Saint James Park WEAT 救护站' },
   /** What there is to do with a thing (doings.ts). */
   do: { talk: '交谈', haul: '搬起', stow: '放置', putBack: '放回', enter: '进入', leave: '离开', open: '打开', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹饪', forge: '强化', sleep: '睡觉', sit: '坐下', bathe: '洗澡', shop: '购物', search: '搜索', emptied: '已搜空', treat: '治疗', surgery: '性别重置手术', newPaper: '更换靶纸', drive: '驾驶', change: '更衣', getUp: '起床', standUp: '起身' },
 } as const

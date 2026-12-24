@@ -171,7 +171,7 @@ test('it is read newest first, by who, what, which version and when', async () =
 })
 
 test('it is told in words', () => {
-  expect([objectText('shop', 'aid', null), attributeText('shop', 'shop/buyRate'), valueText('shop', 'shop/buyRate', 0.25)]).toEqual(['联盟救护站', '收购价比例', '25%'])
+  expect([objectText('shop', 'aid', null), attributeText('shop', 'shop/buyRate'), valueText('shop', 'shop/buyRate', 0.25)]).toEqual(['WEAT 救护站', '收购价比例', '25%'])
   expect([attributeText('economy', 'held/water'), valueText('economy', 'held/water', 1)]).toEqual(['瓶装水：价格：手动设定', '是'])
   expect([attributeText('user', 'pack/water'), attributeText('user', 'try:coins'), valueText('user', 'ban/until', 'forever')]).toEqual(['背包：瓶装水', '金币（try）', '永久'])
   expect([objectText('luck', 'a/节日', null), valueText('luck', 'days', '[704]'), valueText('luck', 'set', null)]).toEqual(['节日', '7月4日', '按规则'])
