@@ -6,7 +6,7 @@ import { cn } from 'cn'
 import { Icon, SquareIcons } from '@/components/Icon'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
-import { FloatingWindows, useDock, useOfWindows, useWindows } from '@/components/FloatingWindow'
+import { FloatingWindows, isEscapeLeft, useDock, useOfWindows, useWindows } from '@/components/FloatingWindow'
 import { besideWindows, type Box } from '@/components/windowPlace'
 import GameBase from '@/components/GameBase'
 import {
@@ -33,7 +33,7 @@ import { useCoarse } from '@/components/useCoarse'
 import { useIsAdmin } from '@/components/useIsAdmin'
 import { changeSettings, settingsNow, useSettings } from '@/components/useSettings'
 import { Chat, ChatButton, useChat } from '@/components/WeatChat'
-import { Lessons } from '@/components/WeatLessons'
+import { LessonsDialog } from '@/components/WeatLessons'
 import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
@@ -61,6 +61,7 @@ import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/comp
 import { TakesTime } from '@/components/WeatSites'
 import { StopUsing, useStopByMouse } from '@/components/WeatStop'
 import { Readings, weatSettings } from '@/components/WeatSettings'
+import { EndLifeDialog, SystemMenu } from '@/components/WeatSystemMenu'
 import { WeatherNow } from '@/components/WeatWeather'
 import { holdPreload } from '@/components/preload'
 import { prepareUiSound } from '@/components/uiSound'
@@ -174,6 +175,7 @@ const WINDOW_PLACES = {
   player: { x: 0, y: 0.5 },
   codex: { x: 0, y: 0.5 },
   journal: { x: 0, y: 0.5 },
+  lessons: { x: 0, y: 0.5 },
   settings: { x: 0, y: 0.5 },
   map: { x: 1, y: 0.5 },
   mate: { x: 0, y: 0.5 },
@@ -228,6 +230,11 @@ function Game() {
   const [isJournalOpen, setIsJournalOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  /** The menu Escape opens, and how the game is played, which is opened from it. */
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const [isLessonsOpen, setIsLessonsOpen] = useState(false)
+  /** Asked whether they mean to end their life. */
+  const [isEnding, setIsEnding] = useState(false)
   const OPENS: Record<MenuEntry, Dispatch<SetStateAction<boolean>>> = { player: setIsPlayerOpen, pack: setIsBagOpen, journal: setIsJournalOpen, codex: setIsCodexOpen, settings: setIsSettingsOpen }
   /** Who is in the world, to be asked into the team; and the one of it whose screen is open. */
   const [isOnlineOpen, setIsOnlineOpen] = useState(false)
@@ -275,7 +282,7 @@ function Game() {
   const isCovered = isLoading || isAway || isBlocked
 
   useEffect(() => {
-    const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null))
+    const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsMenuOpen(false), setIsLessonsOpen(false), setIsEnding(false), setIsChatOpen(false), setCode(null), setUsed(null))
     const silence = () => (setAround(SILENT), playEngines([]), setTyres(STILL), setAcoustics(null), hush(), slowSounds(false))
     const made = new Play(
       canvas.current!,
@@ -507,7 +514,6 @@ function Game() {
       else if (e.code === 'KeyF') windows.takes('KeyF') || (isUsing && near?.id === used!.id ? setUsed(null) : play?.useNear())
       // (In the pack, and where it lies beside a store or a shop, not what is in hand.)
       else if (e.code === 'KeyG') isUsing || windows.takes('KeyG') || e.defaultPrevented || play?.discardHand()
-      else if (e.code === 'Escape') play?.closeMenu()
       else if (e.code === 'KeyR') play?.reload()
       else if (e.code === 'KeyV' && play) {
         const camera = play.turnCompass()
@@ -518,6 +524,16 @@ function Game() {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [isBagOpen, isPlayerOpen, isCodexOpen, isJournalOpen, isMapOpen, isUsing, used, near, isCovered, setAt, play, windows])
+
+  // Escape shuts what is open, one thing with each press, and with nothing open brings up the menu. (Heard before the windows hear it, while those it shuts are still there.)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isCovered || !shown.isReady || !isPlayed(e) || !isEscapeLeft(windows, e)) return
+      if (!play?.closeMenu()) setIsMenuOpen(true)
+    }
+    addEventListener('keydown', onKey, true)
+    return () => removeEventListener('keydown', onKey, true)
+  }, [isCovered, shown.isReady, play, windows])
 
   // Enter opens the chat, whatever was pressed last with the mouse; a button come to with Tab it presses, as ever.
   const isTabbed = useRef(false)
@@ -668,7 +684,7 @@ function Game() {
   const [beforeWord, handWord, afterWord] = RULES.isBuildable ? ['', '', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '', t('weat.player.emptyHanded')]
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
-  const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => OPENS[entry]((was) => !was)} />
+  const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => (entry === 'settings' && pad.isShown ? setIsMenuOpen : OPENS[entry])((was) => !was)} />
   const propsOf = (fixture: Fixture): PanelProps => ({ fixture, own: shown.own, play: play!, shows: shown.shows[fixture.id], ask: (what) => play!.askThing(fixture.id, what), onClose: () => setUsed(null), pictureOf: gearPictureOf })
   const coins = () =>
     !RULES.isBuildable && (
@@ -736,10 +752,11 @@ function Game() {
       </div>
     )
 
+  const quit = () => go('/')
   return (
     <GameBase
       dev={dev}
-      inGame={{ quit: () => go('/'), away: false }}
+      inGame={{ quit, away: false }}
       refresh={refreshWhen}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       topLeft={{ upright: null, sideways: <div inert={isAway} className={cn(HIDING, 'mt-2')}>{chatButton}</div> }}
@@ -794,7 +811,7 @@ function Game() {
       }}
       footAlign={isTight ? 'under' : 'end'}
       isFootHidden={isAway}
-      settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
+      settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting }) : []}
       // (There on a test server only: WeatAdmin.tsx.)
       deeds={DEV_PANEL_ENABLED && isAdmin ? [{ key: 'admin', name: t('weat.settings.admin'), icon: DashboardSquare01Icon, onSelect: () => go('/weat/admin/') }] : []}
       settingsOpen={{ is: isSettingsOpen, onChange: setIsSettingsOpen }}
@@ -978,6 +995,9 @@ function Game() {
       {play && mate && <MateDialog open={isMateOpen} onOpenChange={setIsMateOpen} mate={mate} name={shown.team.members.find((m) => m.id === mateAt)?.name ?? ''} {...{ play, pictureOf: gearPictureOf }} />}
       {play && <CodexDialog open={isCodexOpen} onOpenChange={setIsCodexOpen} {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
       {play && <JournalDialog open={isJournalOpen} onOpenChange={setIsJournalOpen} play={play} own={shown.own} />}
+      <SystemMenu open={isMenuOpen} onOpenChange={setIsMenuOpen} onSettings={() => setIsSettingsOpen(true)} onLessons={() => setIsLessonsOpen(true)} onUnstick={() => play?.unstick()} onEndLife={() => setIsEnding(true)} onQuit={quit} />
+      <EndLifeDialog open={isEnding} onOpenChange={setIsEnding} onEndLife={() => play?.endLife()} />
+      {play && <LessonsDialog open={isLessonsOpen} onOpenChange={setIsLessonsOpen} play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} />}
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
           <DialogHead title={t('weat.pack.title')} />

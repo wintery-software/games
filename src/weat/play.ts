@@ -32,7 +32,7 @@ import { swingingOf, SWING_SIDE } from './motion'
 import { lengthOf, voiceOf, type Mood } from './mutter'
 import { isStaff, isTied } from './staffModel'
 import { Navigation, type Leading, type Word } from './navigation'
-import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
+import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, placeFor, stackOf, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { BULLET_ICON } from './bulletIcon'
@@ -46,7 +46,7 @@ import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { Ears, groundAt, stuffOf, type Around, type Sound } from './hear'
-import { actLong, type Muttered, type Running } from './sound'
+import { actLong, nextPickup, type Muttered, type Running } from './sound'
 import { ROLL_V, TYRES_FAR, tyresOf, type Tyres } from './tyres'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
@@ -55,7 +55,7 @@ import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIG
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
 import { counted, LAND_URL, landFrom, PICTURES, type Land } from './land'
-import { isLyingSeen } from './lying'
+import { isLyingSeen, PICK_R } from './lying'
 import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
 import { upClear } from './names'
@@ -199,7 +199,7 @@ type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone:
 /** The player's gun being filled, or with nothing left to fill it (`isNone`), in that place of the pack, `until` then (ms); `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
 type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; until: number; isNone: boolean; side: Side | null; round: number }
 type ZombieHere = Mover & { id: number; kind: ZombieKind; level: number; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level and its health; `barS`: hurt just now, and told from farther off. */ bar: Overhead | null; barS: number; /** Dead: for how long (s). */ deadS: number | null }
-type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
+type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number; /** Who has it now, when it sets out for them (ms), and, once it has, from where. */ taken?: { by: string; at: number; from?: T.Vector3 }; /** They stand by it with no room for it, and have been shown. */ isRefused?: boolean }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
 type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; bar: Overhead | null; barS: number; fumeS: number }
 /** A level and health over someone, there on the page (px). */
@@ -323,8 +323,8 @@ const HELD_K = 0.6
 const WEDGED_S = 0.3
 /** The name of what lies there, the nearest of it, is shown so near (m). */
 const DROP_NAME_R = 5
-/** Someone so near a thing that is gone from there has picked it up (m). */
-const PICK_UP_R = 1.2
+/** A thing picked up is with who has it in so long (ms). */
+const TAKEN_MS = 180
 /** The page's own count of stamina, off by more than this, is set to the server's at once. */
 const STAMINA_OFF = 6
 /** How long lying down takes, sitting down, and getting up (s); and how high they step over the edge of the bed (m). */
@@ -1203,7 +1203,7 @@ export class Play {
       this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
-      this.gain(m.coins ? this.word(COINS, `+${m.coins}`) : this.gearWord(GOT, { kind: m.kind!, q: m.q, n: m.n! }), m.x, m.y + (m.coins ? 2.9 : 1.3), m.z)
+      this.gainOf(m.coins ? { kind: 'coins', n: m.coins } : { kind: m.kind!, q: m.q, n: m.n! }, m.x, m.y + (m.coins ? 2.9 : 1.3), m.z)
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {
@@ -1394,7 +1394,7 @@ export class Play {
       // (What is left of it.)
       for (const z of this.dead) if (z.deadS! < 0.1 && zombieOf(z.kind, z.level).burst && Math.hypot(z.x - n.x, z.z - n.z) < 1) z.model.visible = false
     } else if (n.t === 'drop') this.addDrop(n.drop)
-    else if (n.t === 'dropGone') this.dropGone(n.id, n.isTaken)
+    else if (n.t === 'dropGone') this.dropGone(n.id, n.by)
     else if (n.t === 'car') this.addCar(n.car)
     else if (n.t === 'carGone') this.carGone(n.id)
     else if (n.t === 'honk') {
@@ -2269,6 +2269,9 @@ export class Play {
     const rows = this.losses.filter((l) => l.row)
     for (const l of rows) if (l.lastsS - l.s > FADE_S) l.lastsS = Math.max(l.lastsS, readS(rows.length))
   }
+  private gainOf({ kind, q, n }: Pick<Drop, 'kind' | 'q' | 'n'>, x: number, y: number, z: number) {
+    this.gain(kind === 'coins' ? this.word(COINS, `+${n}`) : this.gearWord(GOT, { kind, q, n }), x, y, z)
+  }
   private zombieHurt(n: Extract<News, { t: 'zombieHurt' }>) {
     const z = this.zombies.get(n.id)
     if (!z) return
@@ -2469,13 +2472,46 @@ export class Play {
     if (c) c.bar?.remove(), this.stage.remove(c.model), this.cars.delete(id)
     if (this.wheel?.id === id) this.leaveWheel()
   }
-  private dropGone(id: number, isTaken = false) {
+  /** It is gone from there; `by`: to whoever has it now, those of a heap one just after another, each with its sound. */
+  private dropGone(id: number, by?: string) {
     const d = this.drops.get(id)
     if (!d) return
+    if (by && !this.isCatchingUp) {
+      const now = performance.now()
+      const last = Math.max(-Infinity, ...[...this.drops.values()].map(({ taken }) => (taken?.by === by ? taken.at : -Infinity)))
+      d.taken = { by, at: nextPickup(last, now) }
+      if (by === this.me?.id) this.sound(d.kind === 'coins' ? 'coins' : 'pick', d.x, d.y, d.z)
+      return
+    }
     this.stage.remove(d.model)
     d.label.remove()
-    if (isTaken) for (const p of this.players.values()) if (Math.hypot(p.x - d.x, p.z - d.z) < PICK_UP_R) p.model.userData.motion.pickUp()
     this.drops.delete(id)
+  }
+  /** By them, but their pack is full: it leaps, and falls back; of all that lie there, one says why. */
+  private refuse(d: DropHere, isBy: boolean) {
+    const { kind } = d
+    const isRefused = isBy && kind !== 'coins' && placeFor(this.own.pack, kind) < 0 && !this.own.pack.some((s) => s!.kind === kind && s!.n < stackOf(kind))
+    if (isRefused && !d.isRefused) {
+      if (![...this.drops.values()].some((o) => o.isRefused)) this.gain(this.word(FULL, t('weat.no.packFull')), d.x, d.y + 1.3, d.z)
+      d.hop = { x: d.x, y: d.y + 0.05, z: d.z, s: 0 }
+    }
+    d.isRefused = isRefused
+  }
+  /** Picked up: to who has it, faster and faster, once it is its turn. */
+  private takenOn(d: DropHere, taken: NonNullable<DropHere['taken']>) {
+    const isMine = taken.by === this.me?.id
+    const model = isMine ? this.me!.model : this.players.get(taken.by)?.model
+    const k = (performance.now() - taken.at) / TAKEN_MS
+    if (!model) return this.dropGone(d.id)
+    if (k < 0) return
+    if (!taken.from) {
+      taken.from = d.model.position.clone()
+      model.userData.motion.pickUp()
+      if (isMine) this.gainOf(d, d.x, d.y + (d.kind === 'coins' ? 2.9 : 1.3), d.z)
+    }
+    if (k >= 1) return this.dropGone(d.id)
+    const { x, y, z } = model.position
+    d.model.position.set(x, y + CHEST_H, z).lerp(taken.from, 1 - k * k)
   }
   private setWeather(weather: Weather, isNow: boolean) {
     this.weather = weather
@@ -2625,6 +2661,13 @@ export class Play {
   }
   answer(id: string, isYes: boolean) {
     this.link.send({ t: 'answer', id, isYes })
+  }
+  /** Stuck: to be put somewhere safe close by, if the server will. */
+  unstick() {
+    this.link.send({ t: 'unstick' })
+  }
+  endLife() {
+    this.link.send({ t: 'endLife' })
   }
   quitTeam() {
     this.link.send({ t: 'quitTeam' })
@@ -3930,6 +3973,11 @@ export class Play {
       d.t += dt
       d.model.rotation.y = d.t * 0.8
       d.model.visible = isLyingSeen(d.goesAt - this.earthNow)
+      if (d.taken) {
+        d.label.style.visibility = 'hidden'
+        this.takenOn(d, d.taken)
+        continue
+      }
       if (d.hop) this.hopOn(d, d.hop, dt)
       else {
         d.lainS += dt
@@ -3938,6 +3986,7 @@ export class Play {
       d.label.style.visibility = 'hidden'
       const r = Math.hypot(d.x - me.x, d.z - me.z)
       if (!d.hop && r < namedR) (named = d), (namedR = r)
+      this.refuse(d, r < PICK_R && Math.abs(d.y - me.y) < 1.5)
     }
     // (Of a heap, one name alone: more would lie over each other.)
     if (named) this.nameDrop(named)
@@ -4540,3 +4589,4 @@ const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound [paint
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--coins-edge)]'
 const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
 const GOT = 'text-[15px] font-semibold leading-none text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
+const FULL = 'text-[15px] font-semibold leading-none text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'

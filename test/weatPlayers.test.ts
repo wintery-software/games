@@ -73,6 +73,21 @@ describe('player against player', () => {
     expect(z2.health).toBeLessThan(full)
     expect(b2.health).toBeLessThan(HEALTH_MAX)
   })
+  test('a heap is taken up whole at once, each told by whom; what there is no room for lies on', () => {
+    const w = make()
+    const a = put(w, 'a')
+    a.pack.fill(newStack('bat', 0))
+    const most = GEAR.bandage.stack
+    a.pack[1] = newStack('bandage', 0, most - 2)
+    w.drain()
+    const lay = (kind: GearKind, n?: number) => (w as unknown as { lay: (stack: unknown, x: number, y: number, z: number) => { id: number } }).lay(kind === 'bandage' ? newStack(kind, 0, n) : { kind: 'coins', n: 3 }, X, a.y, Z).id
+    const [coins, few, more] = [lay('coins' as GearKind), lay('bandage', 1), lay('bandage', 3)]
+    const { news, told } = run(w, 2)
+    expect(news.flatMap((n) => (n.t === 'dropGone' && n.by ? [n] : []))).toEqual([coins, few].map((id) => ({ t: 'dropGone', id, by: 'a' })))
+    expect(told.flatMap(({ msg }) => (msg.t === 'got' ? [msg] : []))).toMatchObject([{ kind: 'bandage', n: 1 }])
+    expect(news.filter((n) => n.t === 'drop').at(-1)).toMatchObject({ drop: { id: more, n: 2 } })
+    expect([a.coins, a.pack[1]!.n]).toEqual([3, most])
+  })
   test('a pistol’s shot strikes the first in its way, zombie or player', () => {
     const w = make()
     put(w, 'a', 0, 'pistol')
