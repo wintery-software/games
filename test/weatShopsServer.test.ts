@@ -44,7 +44,7 @@ describe('the shops', () => {
     expect((await call(winter, 'PUT', '/aid', { name: none, was: none })).status).toBe(409)
     expect((await call(winter, 'PUT', '/aid', { name: none, was: name })).status).toBe(200)
     expect(await shopNamesKept(env.DB)).toEqual({})
-    expect(log().map((l) => l.detail)).toEqual(['名称：军方临时救护站（默认） → 东区救护站 / East Aid Station', '名称：东区救护站 / East Aid Station → 军方临时救护站（默认）'])
+    expect(log().map((l) => l.detail)).toEqual(['名称：联盟救护站（默认） → 东区救护站 / East Aid Station', '名称：东区救护站 / East Aid Station → 联盟救护站（默认）'])
   })
   it('take no name that is none, and no stock that may not be', async () => {
     for (const zh of ['', ' 甲', '甲'.repeat(41), 3]) expect((await call(winter, 'PUT', '/aid', { name: { zh, other: null }, was: none })).status, `${zh}`).toBe(400)
@@ -54,6 +54,6 @@ describe('the shops', () => {
   })
   it('have so many of a thing', async () => {
     expect((await call(winter, 'POST', '/aid/stock', { kind: 'water', n: 12 })).status).toBe(200)
-    expect([did, log()]).toEqual([[['aid', 'water', 12]], [{ task: 'shop', detail: '军方临时救护站：瓶装水 库存设为 12', result: 'ok' }]])
+    expect([did, log()]).toEqual([[['aid', 'water', 12]], [{ task: 'shop', detail: '联盟救护站：瓶装水 库存设为 12', result: 'ok' }]])
   })
 })

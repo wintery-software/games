@@ -106,6 +106,8 @@ const KEEP_S = 9
 const WINDUP_S = { strike: 0.45, spray: 0.7, burst: 0.9, call: 0.8 }
 const LATE_REACH = 0.35
 const SPRAY_V = 11
+/** It sprays from so high (m). */
+const NOZZLE_Y = 1
 const SPRAY_R = 0.95
 const CALL_EVERY_S = 14
 /** One climbs so high (m), a crawler less, and drops so far. */
@@ -676,7 +678,7 @@ export class Horde {
     // It sprays at where they are now: who moves on is missed.
     const s = Math.max(0.35, far / SPRAY_V)
     this.sprays.push({ at: this.time + s, x: p.x, y: p.y + 0.8, z: p.z, damage: info.damage, kind: z.kind, from: { x: z.x, z: z.z } })
-    this.host.tell({ t: 'spray', from: [round(z.x), round(z.y + 1.5), round(z.z)], to: [round(p.x), round(p.y + 0.3), round(p.z)], s: round(s) })
+    this.host.tell({ t: 'spray', from: [round(z.x), round(z.y + NOZZLE_Y), round(z.z)], to: [round(p.x), round(p.y + 0.3), round(p.z)], s: round(s) })
   }
   private bite(kind: RobotKind, p: Prey, damage: number, from: { x: number; z: number }) {
     if (!this.host.hurt(p.id, damage * (0.85 + this.host.rnd() * 0.3), { what: 'robot', kind, by: null }, from)) return

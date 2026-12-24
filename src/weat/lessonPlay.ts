@@ -25,6 +25,7 @@ import { solidsOf } from './solids'
 import { type CarModel, type PersonModel, Stage, type RobotModel } from './stage'
 import { GRAVITY, JUMP_V, RUN_K, WALK_V } from './walk'
 import { robotOf } from './robots'
+import { chipsOf, isOut } from './robotShell'
 
 /** Where on the land it is played: a street by the park, level and with nothing in the way (units, from the birthplace). */
 const SPOT = { x: 46, z: -28 }
@@ -342,7 +343,7 @@ export class LessonPlay {
     z.model.userData.motion.strike((z.x - me.x) / (this.farOff || 1), (z.z - me.z) / (this.farOff || 1), 1)
     const far = this.farOff || 1
     z.push = { x: ((z.x - me.x) / far) * w.push, z: ((z.z - me.z) / far) * w.push }
-    this.stage.effects.gore(z.x, z.y + 0.95, z.z, w.damage)
+    this.stage.effects.dent(z.x, z.y + 0.95, z.z, w.damage, chipsOf('humanoid', 3, 1))
     if (z.health <= 0) z.deadS = 0
   }
 
@@ -552,7 +553,7 @@ export class LessonPlay {
     stepOn(z, went, dt)
     z.model.position.set(z.x, z.y, z.z)
     this.stage.move(z.model, { facing: z.facing, vx: dt ? (z.x - was.x) / dt : 0, vz: dt ? (z.z - was.z) / dt : 0, vy: 0, stride: z.stride, step: z.deadS === null ? z.step : 0, leap: 0, isAfter: far < AFTER_R ? 1 : 0, deadS: z.deadS }, dt)
-    this.stage.redden(z.model, z.redS > 0)
+    this.stage.redden(z.model, z.redS > 0, isOut(z.deadS))
   }
 }
 

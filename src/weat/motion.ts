@@ -1,22 +1,23 @@
-// How a body moves: a person's and a robot's, on the same bones (figure.ts). What it does lies in three layers, one over
+// How a body on two legs moves: a person's, and a robot's that is shaped so, on the same bones (figure.ts; the other
+// robots': robotMotion.ts). What it does lies in three layers, one over
 // another: how it goes (its steps, gait.ts, or its rest); what it is doing (a swing, a shot, a claw, a hand put out),
 // told as a few poses it is drawn to one after another; and what is done to it (a blow, a hard landing). No part of it
 // ever stops dead: each is drawn on from the place and the speed it has, and only nears its rest.
 
+import { Fall } from './fall'
 import { ANKLE_H, LEG_H, SHIN_L, THIGH_L, type Bones } from './figure'
 import { footAt, runOf, type Foot } from './gait'
 import { gearOf, type GearKind } from './gear'
 import type { HeldKind } from './net'
-import type { RobotKind } from './robots'
 
 const { abs, acos, atan2, cos, exp, hypot, max, min, PI, sin } = Math
 
 /**
  * What of a body is moved (units, rad). `…Pitch`: over to the front; `…Yaw`: to the left; `…Roll`: over to the right.
  * An arm: how far it is raised to the front, and held out from the side; an elbow, a knee: how far it is bent. `grip`: how
- * what is in the hand is turned, from along the arm. `swell`: how far what hangs on the trunk is blown up.
+ * what is in the hand is turned, from along the arm.
  */
-const JOINTS = ['hipX', 'hipY', 'hipZ', 'hipPitch', 'hipYaw', 'hipRoll', 'chestPitch', 'chestYaw', 'chestRoll', 'headPitch', 'headYaw', 'headRoll', 'armR', 'outR', 'elbowR', 'armL', 'outL', 'elbowL', 'grip', 'swell'] as const
+const JOINTS = ['hipX', 'hipY', 'hipZ', 'hipPitch', 'hipYaw', 'hipRoll', 'chestPitch', 'chestYaw', 'chestRoll', 'headPitch', 'headYaw', 'headRoll', 'armR', 'outR', 'elbowR', 'armL', 'outL', 'elbowL', 'grip'] as const
 type Joint = (typeof JOINTS)[number]
 const N = JOINTS.length
 const J = Object.fromEntries(JOINTS.map((n, i) => [n, i])) as Record<Joint, number>
@@ -31,8 +32,6 @@ const smooth = (a: number, b: number, v: number) => {
   return k * k * (3 - 2 * k)
 }
 const turnOf = (a: number, b: number) => atan2(sin(b - a), cos(b - a))
-/** How far over what topples is, `k` of the time it takes: ever faster. */
-const toppled = (k: number) => 0.12 * k + 0.88 * k ** 2.5
 
 // ── What they do ──
 
@@ -151,37 +150,30 @@ const PICK_UP: Beat[] = [
 
 // ── How the robots go ──
 
+/** The robots that go on two legs. */
+export type OnTwoLegs = 'humanoid' | 'riot'
 /**
- * `knee`: how low it goes on bent knees; `stoop` and `head`: how far its trunk hangs over and its head after it; `loll`: its
+ * `knee`: how low it goes on bent knees; `stoop` and `head`: how far its trunk leans over and its head after it; `loll`: its
  * head to one side; `sway`: how far it rocks over each foot; `lurch`: how far it falls into every other step; `lift`: how high
  * each foot goes, of a person's; `swing`: its arms with its steps; `twitch`: what never leaves it still. `hang`: its arms as it
- * wanders, and `reach`, out for someone: the right, its elbow, the left, its elbow, and how far apart. `wide`: its feet.
+ * wanders, and `reach`, as it goes for someone: the right, its elbow, the left, its elbow, and how far apart. `wide`: its feet.
  */
 type Manner = { knee: number; stoop: number; head: number; loll: number; sway: number; lurch: number; lift: readonly [number, number]; swing: number; twitch: number; hang: readonly number[]; reach: readonly number[]; wide: number }
-const MANNERS: Record<Exclude<RobotKind, 'courier'>, Manner> = {
-  humanoid: { knee: 0.025, stoop: 0.2, head: 0.22, loll: 0.24, sway: 0.09, lurch: 0.16, lift: [0.9, 0.2], swing: 0.22, twitch: 0.6, hang: [0.16, 0.25, 0.02, 0.4, 0.1], reach: [1.35, 0.2, 1.05, 0.6, 0.04], wide: 0.015 },
-  hound: { knee: 0.06, stoop: 0.3, head: -0.16, loll: 0.08, sway: 0.05, lurch: 0.05, lift: [1.1, 1], swing: 0.75, twitch: 1.6, hang: [0.35, 0.7, 0.2, 0.9, 0.14], reach: [0.75, 0.9, 0.7, 0.95, 0.16], wide: 0 },
-  charger: { knee: 0.03, stoop: -0.08, head: 0.2, loll: 0.1, sway: 0.17, lurch: 0.03, lift: [0.5, 0.5], swing: 0.18, twitch: 0.3, hang: [0.1, 0.35, 0.05, 0.3, 0.42], reach: [0.95, 0.5, 0.85, 0.65, 0.34], wide: 0.06 },
-  sprayer: { knee: 0.06, stoop: 0.5, head: -0.42, loll: 0.1, sway: 0.06, lurch: 0.08, lift: [0.8, 0.6], swing: 0.12, twitch: 0.9, hang: [0.45, 1.1, 0.35, 1.25, 0.1], reach: [0.95, 0.95, 0.75, 1.15, 0.12], wide: 0.01 },
-  patrol: { knee: 0, stoop: -0.03, head: 0.12, loll: 0.42, sway: 0.07, lurch: 0.02, lift: [0.4, 0.4], swing: 0.08, twitch: 1.3, hang: [-0.12, 0.05, -0.05, 0.1, 0.06], reach: [0.75, 1.05, 0.5, 1.3, 0.2], wide: -0.02 },
-  riot: { knee: 0.045, stoop: 0.12, head: 0.12, loll: 0.06, sway: 0.08, lurch: 0.07, lift: [0.7, 0.45], swing: 0.2, twitch: 0.35, hang: [0.2, 0.5, 0.12, 0.45, 0.2], reach: [1.2, 0.55, 0.85, 1, 0.1], wide: 0.035 },
-  demolisher: { knee: 0.07, stoop: 0.3, head: -0.12, loll: 0.05, sway: 0.13, lurch: 0.06, lift: [0.8, 0.8], swing: 0.45, twitch: 0.3, hang: [0.25, 0.45, 0.15, 0.4, 0.3], reach: [0.85, 0.7, 0.7, 0.8, 0.28], wide: 0.03 },
+// (The riot robot's left forearm is level at all times: its shield stands on it.)
+const MANNERS: Record<OnTwoLegs, Manner> = {
+  humanoid: { knee: 0.02, stoop: 0.07, head: 0.03, loll: 0, sway: 0.035, lurch: 0, lift: [1, 1], swing: 0.4, twitch: 0.15, hang: [0.04, 0.3, 0.04, 0.3, 0.07], reach: [0.75, 1.05, 0.6, 1.15, 0.1], wide: 0 },
+  riot: { knee: 0.045, stoop: 0.1, head: 0.05, loll: 0, sway: 0.05, lurch: 0, lift: [0.8, 0.8], swing: 0.14, twitch: 0.1, hang: [0.12, 0.6, 0.3, 1.25, 0.14], reach: [0.9, 1, 0.55, 1.12, 0.1], wide: 0.03 },
 }
+/** One worn by months out there: a leg dragged, a head that hangs to one side. */
+const LIMPS: Pick<Manner, 'loll' | 'lurch' | 'lift' | 'twitch' | 'sway'> = { loll: 0.17, lurch: 0.1, lift: [1, 0.25], twitch: 0.7, sway: 0.07 }
 /** Its blow lands so soon after it is let go (s), and its arms are through it so long. */
-const LAND_S = 0.11
-const THROUGH_S = 0.2
-type Blow = 'strike' | 'spray' | 'burst' | 'call'
+export const LAND_S = 0.11
+export const THROUGH_S = 0.2
+export type Blow = 'strike' | 'spray' | 'burst' | 'call'
 /** A blow's poses: drawn back until just before it lands, at `s`; through; and on. */
-function blowOf(kind: RobotKind, what: Blow, s: number): Beat[] {
-  const wind = max(0.05, s - LAND_S)
-  const both = (back: Pose, through: Pose, k = 13): Beat[] => [{ s: wind, k, pose: back }, { s: THROUGH_S, k: 40, pose: through }]
-  if (what === 'call') return [{ s: 0.16, k: 16, pose: { chestPitch: 0.35, headPitch: 0.4, armR: 0.3, armL: 0.3, elbowR: 1.4, elbowL: 1.4, hipY: -0.06 } }, { s: s + 0.35, k: 15, pose: { chestPitch: -0.42, headPitch: -0.6, headRoll: 0, armR: 0.25, armL: 0.25, outR: 1.05, outL: 1.05, elbowR: 0.7, elbowL: 0.7, hipZ: 0.05 } }]
-  if (what === 'burst') return [{ s: s + 0.2, k: 4.5, pose: { swell: 1, armR: 0.3, armL: 0.3, outR: 1, outL: 1, chestPitch: -0.3, headPitch: -0.35, hipY: -0.03 } }]
-  if (what === 'spray') return both({ chestPitch: -0.32, headPitch: -0.55, armR: 0.1, armL: 0.1, elbowR: 1.5, elbowL: 1.5, swell: 0.9, hipZ: -0.05 }, { chestPitch: 0.62, headPitch: -0.3, armR: -0.3, armL: -0.3, elbowR: 0.5, elbowL: 0.5, swell: 0, hipZ: 0.1 })
-  if (kind === 'courier') return both({ chestPitch: -0.62, headPitch: -0.6, armR: 3.1, elbowR: 0.8, armL: 2.2, elbowL: 0.4 }, { chestPitch: -0.22, headPitch: -0.7, armR: 2.55, elbowR: 0, armL: 2.3, elbowL: 0.4 })
-  if (kind === 'demolisher') return both({ armR: 2.85, armL: 2.8, outR: 0.12, outL: 0.12, elbowR: 0.95, elbowL: 0.95, chestPitch: -0.22, headPitch: -0.1, hipY: 0.03, hipZ: -0.08 }, { armR: 0.75, armL: 0.75, outR: -0.12, outL: -0.12, elbowR: 0.1, elbowL: 0.1, chestPitch: 0.62, headPitch: -0.35, hipY: -0.16, hipZ: 0.14 }, 11)
-  if (kind === 'hound') return both({ armR: 1.1, armL: 0.9, outR: 0.5, outL: 0.5, elbowR: 1.7, elbowL: 1.7, chestPitch: 0.1, headPitch: -0.2, hipY: -0.11, hipZ: -0.06 }, { armR: 1.6, armL: 1.45, outR: -0.15, outL: -0.15, elbowR: 0.05, elbowL: 0.05, chestPitch: 0.5, headPitch: -0.45, hipY: -0.05, hipZ: 0.2 }, 16)
-  if (kind === 'riot') return both({ armR: 2.5, outR: 0.5, elbowR: 1.2, armL: 1, elbowL: 1.5, chestYaw: -0.6, chestPitch: -0.08, hipZ: -0.05 }, { armR: 0.8, outR: -0.35, elbowR: 0.1, armL: 0.6, elbowL: 1.4, chestYaw: 0.55, chestPitch: 0.4, hipY: -0.08, hipZ: 0.12 })
+function blowOf(kind: OnTwoLegs, s: number): Beat[] {
+  const both = (back: Pose, through: Pose): Beat[] => [{ s: max(0.05, s - LAND_S), k: 13, pose: back }, { s: THROUGH_S, k: 40, pose: through }]
+  if (kind === 'riot') return both({ armR: 2.5, outR: 0.5, elbowR: 1.2, armL: 0.75, elbowL: 0.8, chestYaw: -0.35, chestPitch: -0.08, hipZ: -0.05 }, { armR: 0.8, outR: -0.35, elbowR: 0.1, armL: 0.3, elbowL: 1.6, chestYaw: 0.4, chestPitch: 0.3, hipY: -0.08, hipZ: 0.12 })
   return both({ armR: 2.25, outR: 0.55, elbowR: 0.95, armL: 1.5, elbowL: 0.5, chestYaw: -0.5, chestPitch: -0.1, headPitch: -0.2, headRoll: 0, hipZ: -0.05 }, { armR: 0.85, outR: -0.45, elbowR: 0.1, armL: 1.15, elbowL: 0.15, chestYaw: 0.5, chestPitch: 0.42, headPitch: -0.3, headRoll: 0, hipZ: 0.14, hipY: -0.04 })
 }
 
@@ -210,16 +202,6 @@ const SHUFFLE_MAX = 0.3
 const SEAT_T = 0.09
 const SEAT_FOOT = 0.42
 const BACK_T = 0.12
-/** A dead one is down in so long (s), and comes up from the ground once more, so far (of a quarter turn), for so long (s). */
-const TOPPLE_S = 0.62
-const BOUNCE = 0.045
-const BOUNCE_S = 0.2
-/** One knocked down gets up again in so long (s): the last of the time it is down for. */
-export const GET_UP_S = 0.9
-/** Thrown, its middle is off the ground so high (units), and for so long (s). */
-const LOFT = 0.42
-const LOFT_S = 0.5
-
 export type Going = {
   /** Where it faces, and how fast it goes along x and z, and up (rad, units/s). */
   facing: number
@@ -249,6 +231,7 @@ export class Motion {
   /** Turning where it stands: how far along its steps, and how long each. */
   private shuffle = 0
   private shuffleStep = 0
+  private stepL = 0
   private isAir = false
   private fallV = 0
   // Each joint's pose; what it is doing, how fast that goes, how much of it is seen; and what is done to it.
@@ -283,18 +266,21 @@ export class Motion {
   private isMirrored: boolean
   /** The way a dead one falls: on its face (1), or on its back (−1); and how. */
   private fallWay = 0
-  /** Knocked off its feet: for how long (s), when it begins to get up, how high it was thrown (0 to 1), and whether it has come down. */
-  private floored: { s: number; upAt: number; loft: number; hasLanded: boolean } | null = null
+  private fall = new Fall()
+  private manner: Manner | null
 
-  /** `kind`: of robot; null: a person. `seed`: no two alike. */
+  /** `kind`: of robot; null: a person. `seed`: no two alike. `isLimping`: a robot worn so. */
   constructor(
-    private kind: RobotKind | null,
+    private kind: OnTwoLegs | null,
     seed: number,
+    isLimping = false,
   ) {
     const part = sin(seed * 12.9898) * 43758.5453
     this.seed = part - Math.floor(part)
     this.t = this.seed * 100
-    this.isMirrored = !!kind && this.seed > 0.5
+    // (The riot robot has its shield on the left.)
+    this.isMirrored = kind === 'humanoid' && this.seed > 0.5
+    this.manner = kind && { ...MANNERS[kind], ...(isLimping && LIMPS) }
   }
 
   // ── What they are told to do ──
@@ -337,8 +323,8 @@ export class Motion {
     if (this.beat < 0) this.play(PICK_UP)
   }
   /** One of them raises its arms to a blow that lands in `s`. */
-  blow(what: Blow, s: number) {
-    if (this.kind) this.play(blowOf(this.kind, what, s))
+  blow(_what: Blow, s: number) {
+    if (this.kind) this.play(blowOf(this.kind, s))
   }
   /** What it was at is broken off. */
   stop() {
@@ -351,7 +337,7 @@ export class Motion {
   strike(x: number, z: number, k: number) {
     const [s, c] = [sin(this.yaw), cos(this.yaw)]
     const [front, left] = [x * s + z * c, x * c - z * s]
-    if (k > 0 && !this.floored) this.fallWay = front > 0.2 ? 1 : -1
+    if (k > 0 && !this.fall.isFloored) this.fallWay = front > 0.2 ? 1 : -1
     this.push('chestPitch', 10 * front * k)
     this.push('chestRoll', -8 * left * k)
     this.push('chestYaw', (this.seed > 0.5 ? 4 : -4) * k)
@@ -364,43 +350,26 @@ export class Motion {
   }
   /** Knocked off its feet, the way (x, z) goes in the world: up again in `s`. `loft`: how high it is thrown, 0 to 1. */
   knock(x: number, z: number, s: number, loft = 0) {
-    const upAt = max(TOPPLE_S, s - GET_UP_S)
     this.stop()
-    const f = this.floored
-    // (Down already, it stays there longer; half up, it falls from where it is.)
-    if (f && f.s < f.upAt) return void (f.upAt = max(f.upAt, f.s + upAt - TOPPLE_S))
     const v = hypot(x, z) || 1
-    if (!f) this.strike(x / v, z / v, 1)
-    let from = 0
-    while (f && from < 1 && toppled(from) < this.over) from += 0.02
-    this.floored = { s: from * TOPPLE_S, upAt, loft: f ? 0 : loft, hasLanded: false }
+    if (!this.fall.isFloored) this.strike(x / v, z / v, 1)
+    this.fall.knock(s, loft)
   }
   /** Held down where it lies, until told (`free`). */
-  pin() {
-    if (this.floored) this.floored.upAt = Infinity
-  }
+  pin = () => this.fall.pin()
   /** Let go: up again in `s`. */
-  free(s: number) {
-    if (this.floored) this.floored.upAt = this.floored.s + max(0, s - GET_UP_S)
-  }
+  free = (s: number) => this.fall.free(s)
   /** On its feet at once. */
-  stand() {
-    this.floored = null
-    this.over = this.limp = this.give = 0
-  }
+  stand = () => this.fall.stand()
   get isFloored() {
-    return !!this.floored
+    return this.fall.isFloored
   }
   /** How far over it is, 0 to 1; and whether on its face. */
   get lying() {
-    return { over: this.over, isOnFace: this.fallWay > 0 }
+    return { over: this.fall.over, isOnFace: this.fallWay > 0 }
   }
   /** Knocked down, it meets the ground now. */
-  lands() {
-    const f = this.floored
-    if (!f || f.hasLanded || f.s < TOPPLE_S) return false
-    return (f.hasLanded = true)
-  }
+  lands = () => this.fall.lands()
   private push(joint: Joint, v: number) {
     this.hitV[J[joint]] += v
     this.isHit = true
@@ -434,9 +403,9 @@ export class Motion {
     if (this.isNew) (this.yaw = o.facing), (this.isNew = false)
     this.turn(dt, o)
     this.goAt(dt, o)
-    const isDead = o.deadS !== undefined && o.deadS !== null
-    if (this.kind === 'courier') this.crawl(o)
-    else this.go(dt, o)
+    // (Dead, it does not stop in the middle of a step.)
+    this.stepL = (o.deadS ?? null) === null ? o.step : this.stepL * exp(-dt * 14)
+    this.go(dt, o, this.stepL)
     // (Whatever the trunk turns to, the eyes stay on what is before it.)
     const p = this.pose
     const facing = p[J.hipYaw] + p[J.chestYaw]
@@ -444,8 +413,8 @@ export class Motion {
     this.aside(dt)
     p[J.headYaw] -= (p[J.hipYaw] + p[J.chestYaw] - facing) * 0.8
     this.done(dt)
-    if (this.floored) this.down(dt, this.floored, isDead)
-    else if (isDead) this.fall(o.deadS!)
+    const falls = this.fall.step(dt, o.deadS ?? null)
+    if (falls) this.lie(falls)
     this.hang(dt)
   }
   private turn(dt: number, o: Going) {
@@ -482,13 +451,12 @@ export class Motion {
   }
 
   /** On its feet: how they go, and all of it with them. */
-  private go(dt: number, o: Going) {
-    const { pose: p, t, seed } = this
-    const manner = this.kind && this.kind !== 'courier' ? MANNERS[this.kind] : null
-    const isShuffle = o.step < 0.12 && this.shuffleStep > o.step
+  private go(dt: number, o: Going, stepL: number) {
+    const { pose: p, t, seed, manner } = this
+    const isShuffle = stepL < 0.12 && this.shuffleStep > stepL
     const at = isShuffle ? this.shuffle : o.stride + (this.isMirrored ? PI : 0)
-    const step = max(o.step, this.shuffleStep)
-    const run = manner && this.kind !== 'hound' ? 0 : runOf(step)
+    const step = max(stepL, this.shuffleStep)
+    const run = manner ? 0 : runOf(step)
     const isIn = min(1, step / 0.6)
     const after = o.isAfter ?? 0
     const v = max(0.01, hypot(this.front, this.left))
@@ -508,7 +476,8 @@ export class Motion {
       if (manner && manner.lift[side] < 0.3) f.down += (f.y > 0.001 ? 0.35 : 0) * isIn * smooth(0, 0.03, f.y)
     }
 
-    const breath = sin(t * (manner ? 1.1 : 1.7))
+    // (A robot does not breathe.)
+    const breath = manner ? 0 : sin(t * 1.7)
     const slow = sin(t * 0.43 + seed * 9)
     const sway = (manner?.sway ?? 0.045) * isIn
     const knee = 0.003 + (manner?.knee ?? 0) * (0.45 + 0.55 * isIn)
@@ -530,11 +499,10 @@ export class Motion {
     p[J.headYaw] = ahead * 0.45 - (p[J.hipYaw] + p[J.chestYaw] - ahead * 0.3) * 0.85 + about
     p[J.headPitch] = -(p[J.chestPitch] + p[J.hipPitch]) * 0.7 + 0.02
     p[J.headRoll] = -(p[J.chestRoll] + p[J.hipRoll]) * 0.7
-    p[J.swell] = 0
 
     // Each arm goes against the leg of its side, a little after it, and bends as it comes forward.
     const late = cos(at - 0.22)
-    if (manner) this.lumber(manner, late, s, isIn, after, step)
+    if (manner) this.stride(manner, late, s, isIn, after)
     else {
       this.carry(dt)
       const h = this.carried
@@ -552,67 +520,31 @@ export class Motion {
     if (this.rest) this.settle(this.rest.seatH, this.rest.k, breath)
     if (o.leap > 0.001) this.fly(o)
   }
-  /** One of them: how it lurches, and its arms. */
-  private lumber(m: Manner, late: number, s: number, isIn: number, after: number, step: number) {
+  /** One of them: how it goes, and its arms. */
+  private stride(m: Manner, late: number, s: number, isIn: number, after: number) {
     const { pose: p, t, seed } = this
     const is = (a: number, b: number) => mix(a, b, after)
     // (It falls into the step on its good foot, and drags the other after.)
     const fallen = max(0, s) ** 2 * isIn
     const twitch = m.twitch * (sin(t * 7.3 + seed * 40) * sin(t * 2.1 + seed * 11)) ** 3
     const drift = sin(t * 1.35 + seed * 30)
-    const run = this.kind === 'hound' ? smooth(0.9, 1.4, step) : 0
     p[J.hipY] -= fallen * m.lurch * 0.16
     p[J.hipX] -= fallen * m.lurch * 0.12
-    p[J.chestPitch] += m.stoop * is(1, 0.85) + fallen * m.lurch + drift * 0.03 + run * 0.12
+    p[J.chestPitch] += m.stoop * is(1, 0.85) + fallen * m.lurch + drift * 0.01
     p[J.chestRoll] += fallen * m.lurch * 0.6 + twitch * 0.12
-    p[J.chestYaw] += drift * 0.05 + twitch * 0.1
+    p[J.chestYaw] += drift * 0.02 + twitch * 0.1
     p[J.headPitch] = m.head * is(1, 0.2) - m.stoop * is(0.2, 0.75) - fallen * m.lurch * 0.5 + twitch * 0.1
     p[J.headRoll] = m.loll * is(1, 0.55) * (1 + drift * 0.25) - fallen * m.lurch * 0.4 + twitch * 0.25
     p[J.headYaw] = p[J.headYaw] * 0.6 + drift * 0.12 * (1 - after) + twitch * 0.2
     const [r, l] = [-late * m.swing * isIn, late * m.swing * isIn]
-    // (Out for someone, the hands grope, one and then the other.)
-    const grope = sin(t * 3.1 + seed * 17) * after * (1 - run)
-    p[J.armR] = is(m.hang[0], m.reach[0]) + r * is(1, 0.35 + run) + grope * 0.14 + drift * 0.04
-    p[J.elbowR] = max(0, is(m.hang[1], m.reach[1]) - grope * 0.16 + twitch * 0.35 + r * run * 0.4)
-    p[J.armL] = is(m.hang[2], m.reach[2]) + l * is(1, 0.35 + run) - grope * 0.14 - drift * 0.04
-    p[J.elbowL] = max(0, is(m.hang[3], m.reach[3]) + grope * 0.16 - twitch * 0.35 + l * run * 0.4)
+    // (Ready to take hold, one hand and then the other.)
+    const grope = sin(t * 3.1 + seed * 17) * after
+    p[J.armR] = is(m.hang[0], m.reach[0]) + r * is(1, 0.35) + grope * 0.08
+    p[J.elbowR] = max(0, is(m.hang[1], m.reach[1]) - grope * 0.08 + twitch * 0.2)
+    p[J.armL] = is(m.hang[2], m.reach[2]) + l * is(1, 0.35) - grope * 0.08
+    p[J.elbowL] = max(0, is(m.hang[3], m.reach[3]) + grope * 0.08 - twitch * 0.2)
     p[J.outR] = m.hang[4] + (m.reach[4] - m.hang[4]) * after + fallen * m.lurch * 0.5
-    p[J.outL] = m.hang[4] + (m.reach[4] - m.hang[4]) * after + drift * 0.03
-  }
-  /** On its belly: one arm out and drawn in, then the other, and the legs after it. */
-  private crawl(o: Going) {
-    const { pose: p, t, seed } = this
-    const at = o.stride
-    const isIn = min(1, o.step / 0.6)
-    const [s, c] = [sin(at), cos(at)]
-    const drift = sin(t * 1.3 + seed * 30)
-    const twitch = (sin(t * 6.1 + seed * 40) * sin(t * 1.9 + seed * 11)) ** 3
-    // (It comes on as an arm is drawn in.)
-    const heave = sin(2 * at - 0.5) * isIn
-    p.fill(0)
-    p[J.hipY] = -LEG_H + 0.15 + heave * 0.012
-    p[J.hipZ] = -0.1 + heave * 0.05
-    p[J.hipPitch] = 1.46
-    p[J.hipRoll] = s * 0.12 * isIn
-    p[J.hipYaw] = c * 0.13 * isIn
-    p[J.chestPitch] = -0.3 - heave * 0.07 - (o.isAfter ?? 0) * 0.12 + drift * 0.02
-    p[J.chestRoll] = -s * 0.2 * isIn + drift * 0.03
-    p[J.chestYaw] = c * 0.12 * isIn
-    p[J.headPitch] = -0.72 + heave * 0.12 + twitch * 0.2
-    p[J.headRoll] = drift * 0.14 + twitch * 0.4
-    p[J.headYaw] = -c * 0.16 * isIn + drift * 0.1
-    for (const [side, way] of [['R', 1], ['L', -1]] as const) {
-      const pull = c * way
-      p[J[`arm${side}`]] = 2.25 + pull * 0.6 * isIn - drift * way * 0.05
-      p[J[`elbow${side}`]] = 0.75 - pull * 0.6 * isIn
-      p[J[`out${side}`]] = 0.3 + s * way * 0.16 * isIn
-    }
-    // Its legs trail, one still helping: of each, how far out it lies, and how far its knee is bent.
-    const [a, b] = this.feet
-    a.x = -0.12 - max(0, -c) * 0.35 * isIn
-    b.x = 0.09 + s * 0.05 * isIn
-    a.y = 0.12 + max(0, -c) * 0.7 * isIn
-    b.y = 0.08 + max(0, c) * 0.1 * isIn
+    p[J.outL] = m.hang[4] + (m.reach[4] - m.hang[4]) * after
   }
   /** Off the ground: up with a knee before it, and down with both legs under it and its arms out. */
   private fly(o: Going) {
@@ -749,76 +681,41 @@ export class Motion {
     }
   }
 
-  // ── A dead one ──
+  // ── A dead one, and one knocked down ──
 
-  /** How far over it is, 0 to 1; and how far its legs have given way. */
-  private over = 0
-  private limp = 0
-  private give = 0
-  private fall(s: number) {
-    const k = min(1, s / TOPPLE_S)
-    const after = s - TOPPLE_S
-    this.over = toppled(k) - (after > 0 && after < BOUNCE_S ? BOUNCE * sin((after / BOUNCE_S) * PI) : 0)
-    this.limp = smooth(0, 0.3, k)
-    this.give = sin(min(1, k * 1.05) * PI)
-    this.lie(k, 1 - exp(-max(0, after) * 8))
-  }
-  /** One knocked down: it falls, lies there, and gets up; dead, it does not. */
-  private down(dt: number, f: NonNullable<Motion['floored']>, isDead: boolean) {
-    f.s += dt
-    const p = this.pose
-    const u = isDead ? 0 : (f.s - f.upAt) / GET_UP_S
-    if (u >= 1) return this.stand()
-    if (u <= 0) {
-      this.fall(f.s)
-      const up = min(1, f.s / LOFT_S)
-      p[J.hipY] += f.loft * LOFT * 4 * up * (1 - up)
-      return
-    }
-    // (Its knees under it first, then up off its hands: slow to begin and to end.)
-    const k = 1 - smooth(0, 1, u)
-    this.over = k
-    this.limp = 1 - smooth(0.45, 1, u)
-    this.give = sin(u * PI)
-    this.lie(k, k)
-    const to = (n: Joint, v: number) => (p[J[n]] = mix(p[J[n]], v, this.limp * this.give))
-    if (this.kind === 'courier') return
-    if (this.fallWay > 0) to('chestPitch', -0.45), to('headPitch', -0.4), to('armR', 1.35), to('armL', 1.2), to('elbowR', 0.35), to('elbowL', 0.5)
-    else to('chestPitch', 0.85), to('headPitch', 0.35), to('armR', -0.7), to('armL', 0.7), to('elbowR', 0.2), to('elbowL', 0.5)
-  }
-  /** Its joints as it topples, `k` of the way, and comes to rest on the ground, 0 to 1. */
-  private lie(k: number, rest: number) {
+  /** Its joints as it topples and comes to rest on the ground; and as it gets up again. */
+  private lie(how: 'down' | 'up') {
     const { pose: p, seed } = this
-    const isCrawler = this.kind === 'courier'
+    const { over, limp, give, k, rest, up } = this.fall
     const way = this.fallWay || (seed > 0.6 ? 1 : -1)
     this.fallWay = way
-    const to = (n: Joint, v: number) => (p[J[n]] = mix(p[J[n]], v, this.limp))
+    const to = (n: Joint, v: number) => (p[J[n]] = mix(p[J[n]], v, limp))
     to('headYaw', (seed - 0.5) * 1.4 * rest)
     to('chestYaw', (seed - 0.5) * 0.5 * k)
     to('chestRoll', 0)
     to('hipRoll', 0)
-    if (isCrawler) {
-      to('chestPitch', 0.02)
-      to('headPitch', 0.05)
-      to('hipY', -LEG_H + 0.11)
-      to('armR', 3), to('armL', 3.05), to('elbowR', 0.1), to('elbowL', 0.2), to('outR', 0.35), to('outL', 1.1)
-      return
-    }
-    const round = this.over * (PI / 2)
+    // (One with a shield comes to lie on it, or under it.)
+    const isShielded = this.kind === 'riot'
+    const round = over * (PI / 2)
     to('hipPitch', way * round)
-    p[J.hipY] = mix(p[J.hipY], -LEG_H + LEG_H * cos(round) * (1 - 0.3 * this.give) + (this.kind === 'charger' && way > 0 ? 0.24 : 0.12) * this.over, this.limp)
-    p[J.hipZ] = mix(p[J.hipZ], way * LEG_H * sin(round) * 0.72, this.limp)
-    p[J.hipX] = mix(p[J.hipX], 0, this.limp)
-    to('chestPitch', way * 0.32 * this.give * (1 - rest))
-    to('headPitch', way > 0 ? -0.5 * this.give : 0.5 * this.give * (1 - rest))
+    p[J.hipY] = mix(p[J.hipY], -LEG_H + LEG_H * cos(round) * (1 - 0.3 * give) + (isShielded && way > 0 ? 0.36 : 0.12) * over, limp) + up
+    p[J.hipZ] = mix(p[J.hipZ], way * LEG_H * sin(round) * 0.72, limp)
+    p[J.hipX] = mix(p[J.hipX], 0, limp)
+    to('chestPitch', way * 0.32 * give * (1 - rest))
+    to('headPitch', way > 0 ? -0.5 * give : 0.5 * give * (1 - rest))
     // The arms are left behind, and fall last: over the head of one on its face, and beside one on its back.
-    const flat = smooth(0.4, 1, this.over)
+    const flat = smooth(0.4, 1, over)
     to('armR', way > 0 ? mix(0.9 * k, 3, flat) : mix(1.3 * k, 0.08, rest))
-    to('armL', way > 0 ? mix(0.6 * k, 0.1, flat) : mix(0.9 * k, 0.05, rest))
+    to('armL', isShielded ? 0.2 : way > 0 ? mix(0.6 * k, 0.1, flat) : mix(0.9 * k, 0.05, rest))
     to('outR', mix(0.45 * k, way > 0 ? 0.35 : 0.9 + seed * 0.4, rest))
-    to('outL', mix(0.6 * k, 0.5, rest))
+    to('outL', isShielded ? -0.1 : mix(0.6 * k, 0.5, rest))
     to('elbowR', mix(0.5, 0.12, rest))
-    to('elbowL', mix(0.5, 0.08, rest))
+    to('elbowL', isShielded ? 1.4 : mix(0.5, 0.08, rest))
+    if (how === 'down') return
+    // (Its knees under it first, then up off its hands.)
+    const push = (n: Joint, v: number) => (p[J[n]] = mix(p[J[n]], v, limp * give))
+    if (way > 0) push('chestPitch', -0.45), push('headPitch', -0.4), push('armR', 1.35), push('armL', 1.2), push('elbowR', 0.35), push('elbowL', 0.5)
+    else push('chestPitch', 0.85), push('headPitch', 0.35), push('armR', -0.7), push('armL', 0.7), push('elbowR', 0.2), push('elbowL', 0.5)
   }
 
   // ── The bones ──
@@ -835,27 +732,19 @@ export class Motion {
     b.head.rotation.set(p[J.headPitch], p[J.headYaw] * m, p[J.headRoll] * m)
     const l = this.loose
     b.loose.rotation.set(clamp(((p[J.hipPitch] + p[J.chestPitch]) * 0.5 - hipY * 2.4 - l.x) * 0.5, -0.3, 0.3), 0, clamp((l.z - (p[J.chestRoll] + p[J.hipRoll]) * 1.1) * 0.8, -0.3, 0.3) * m)
-    const swell = 1 + p[J.swell] * (this.kind === 'sprayer' ? 0.25 : 0.38 + sin(this.t * 38) * 0.03)
-    b.loose.scale.set(swell, mix(1, swell, 0.6), swell)
     // (At rest, the pack is off their back.)
     if (this.rest) b.loose.scale.setScalar(max(0.001, 1 - smooth(0.1, 0.5, this.rest.k)))
+    else b.loose.scale.setScalar(1)
     b[`arm${R}`].rotation.set(-p[J.armR], 0, -p[J.outR] * m)
     b[`fore${R}`].rotation.x = -p[J.elbowR]
     b[`arm${L}`].rotation.set(-p[J.armL], 0, p[J.outL] * m)
     b[`fore${L}`].rotation.x = -p[J.elbowL]
     if (grip) grip.rotation.x = p[J.grip]
-    const isLying = this.kind === 'courier'
     for (const side of [0, 1] as const) {
       const f = this.feet[side]
       const on = side ? L : R
       const [leg, shin, foot] = [b[`leg${on}`], b[`shin${on}`], b[`foot${on}`]]
       const outward = side ? 1 : -1
-      if (isLying) {
-        leg.rotation.set(0.05, 0, f.x * m)
-        shin.rotation.x = f.y
-        foot.rotation.x = 0.9
-        continue
-      }
       // To where the foot is: the ankle higher as it stands on its toes, or its heel.
       const down = f.down
       const y = LEG_H + hipY - ANKLE_H - f.y - (down > 0 ? sin(down) * 0.13 : -sin(down) * 0.05)
@@ -864,13 +753,13 @@ export class Motion {
       const far = min(hypot(z, y), THIGH_L + SHIN_L - 0.003)
       const knee = PI - acos(clamp((THIGH_L * THIGH_L + SHIN_L * SHIN_L - far * far) / (2 * THIGH_L * SHIN_L), -1, 1))
       const front = atan2(z, y) + acos(clamp((THIGH_L * THIGH_L + far * far - SHIN_L * SHIN_L) / (2 * THIGH_L * far), -1, 1))
-      const [over, k] = [this.limp, this.give]
-      const bend = mix(knee, 1.15 * k * (side ? 1 : 0.8) + (side ? 0.5 : 0.12) * this.over, over)
-      const thigh = mix(front + pitch, 0.62 * k + (side ? 0.28 : 0.06) * this.over, over)
-      leg.rotation.set(-thigh, outward * 0.07 * m, (mix(atan2(x, max(0.2, y)) - p[J.hipRoll], outward * 0.16 * this.over, over)) * m)
+      const { limp, give: k, over } = this.fall
+      const bend = mix(knee, 1.15 * k * (side ? 1 : 0.8) + (side ? 0.5 : 0.12) * over, limp)
+      const thigh = mix(front + pitch, 0.62 * k + (side ? 0.28 : 0.06) * over, limp)
+      leg.rotation.set(-thigh, outward * 0.07 * m, (mix(atan2(x, max(0.2, y)) - p[J.hipRoll], outward * 0.16 * over, limp)) * m)
       shin.rotation.x = bend
       // (On their back, the toes point up.)
-      foot.rotation.x = mix(mix(down + front - knee, 0.5 * this.over, over), 0.25, this.rest?.seatH === null ? this.rest.k : 0)
+      foot.rotation.x = mix(mix(down + front - knee, 0.5 * over, limp), 0.25, this.rest?.seatH === null ? this.rest.k : 0)
     }
   }
 }

@@ -121,5 +121,5 @@ test('what a shop trades is written down by the day, for so many days', () => {
 
 test('a shop is called what an admin named it', () => {
   setShopNames({ aid: { zh: '救护站', other: 'Aid' } })
-  expect([placeName('aid'), placeName('aid-downtown')]).toEqual(['救护站', 'Saint James Park 军方临时救护站'])
+  expect([placeName('aid'), placeName('aid-downtown')]).toEqual(['救护站', 'Saint James Park 联盟救护站'])
 })
