@@ -312,6 +312,9 @@ const ON_IT_R = 4
 const RING_UP = 0.3
 const RING_OVER_NAME = 0.72
 const RING_OVER_S = 0.6
+/** How large it is, and how far from it what stands beside it (px). */
+const RING_PX = 40
+const BY_RING_PX = 10
 /** On a seat a head is so much lower (m). */
 const SEATED_DOWN = 0.36
 /** A fallen player is drawn so large: from head to foot, such a share of the picture's shorter side; but no less than so many times as large as before. */
@@ -530,6 +533,8 @@ export class Play {
   private menu: Fixture | null = null
   /** What stands on the page at a thing in the room, and where it was put last (px). */
   private pins = new Map<HTMLElement, { thing: string; x: number; y: number }>()
+  /** What stands beside the ring of what the player eats or puts to use. */
+  private ringPin: HTMLElement | null = null
   /** What leads them to the place marked while they drive. */
   private navigation: Navigation
   private wayHeard: ((way: { x: number; y: number; far: number } | null) => void) | null = null
@@ -636,7 +641,7 @@ export class Play {
   private fingers: Fingers | null = null
   private drag: { x: number; y: number; isMove: boolean } | null = null
   /** A press on the world that is, unless it moves, one on the thing in the room under it. */
-  private click: { x: number; y: number; isTouch: boolean } | null = null
+  private click: { x: number; y: number; isTouch: boolean; isStop?: boolean } | null = null
   /** How far from the player the camera has been moved to look elsewhere; whether it is on its way back. */
   private aside = { x: 0, z: 0 }
   private isBack = false
@@ -1777,6 +1782,11 @@ export class Play {
     this.putPin(e, pin)
     return () => void this.pins.delete(e)
   }
+  /** Keeps something of the page beside the ring of what the player eats or puts to use, until the answer is called. */
+  pinToRing(e: HTMLElement) {
+    this.ringPin = e
+    return () => void (this.ringPin === e && (this.ringPin = null))
+  }
   /** Where a thing is on the page (px), and the top of it: one in the room, or a part of a car. */
   private thingOnPage(id: string) {
     const sheet = id === PAPER_PIN && this.lane !== null && this.stage.paperOf(this.lane)
@@ -2746,6 +2756,14 @@ export class Play {
     if (!u) return
     if (!u.end && (u.overS += dt) > RING_OVER_S) return void this.uses.delete(id)
     this.setWord(u.ring, x, y, z)
+    if (id === this.me?.id && u.end && this.ringPin) this.putByRing(this.ringPin, this.stage.toPage(x, y, z))
+  }
+  /** At the right of a ring whose foot is there on the page, or at its left where there is no room. */
+  private putByRing(e: HTMLElement, { x, y }: { x: number; y: number }) {
+    const off = RING_PX / 2 + BY_RING_PX
+    const isRight = x + off + e.offsetWidth + PIN_IN_PX <= this.page.w
+    e.style.visibility = 'visible'
+    e.style.transform = `translate(${(isRight ? x + off : x - off - e.offsetWidth).toFixed(1)}px, ${(y - RING_PX / 2 - e.offsetHeight / 2).toFixed(1)}px)`
   }
   /** Moved here at once, as the server will. */
   moveGear(from: number, to: number) {
@@ -2950,11 +2968,11 @@ export class Play {
     this.tapped = null
     if (!isTouch) this.act(performance.now())
   }
-  /** Another of the mouse's buttons than the left is pressed; `isRight`: the right one, that means the thing under it unless it is dragged. */
+  /** Another of the mouse's buttons than the left is pressed; `isRight`: the right one, that means the thing under it unless it is dragged, or, while something is eaten or put to use, that this be broken off. */
   dragFrom(x: number, y: number, isRight: boolean) {
     if (this.fallen) return
     this.drag = { x, y, isMove: !isRight }
-    if (isRight) this.click = { x, y, isTouch: false }
+    if (isRight) this.click = { x, y, isTouch: false, isStop: !!this.me && !!this.usedBy(this.me.id) }
   }
   /** `buttons`: the mouse's, held. */
   pointerMove(id: number, x: number, y: number, isTouch: boolean, buttons = 0) {
@@ -2988,7 +3006,7 @@ export class Play {
     this.pointers.delete(id)
     if (this.drag || (this.fingers && this.pointers.size < 2)) this.letCameraGo()
     if (this.click) {
-      if (!isCancelled) this.pressThing(this.click)
+      if (!isCancelled) this.click.isStop ? this.stopConsuming() : this.pressThing(this.click)
       this.click = null
     }
     if (this.press?.id !== id) return
@@ -3112,7 +3130,10 @@ export class Play {
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
     const gear = pack[hand] && gearIn(pack[hand])
     if (gear?.is === 'gun') return this.shoot(now, point, gear)
-    if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') return isFirst ? this.consumeHeld(hand, now) : undefined
+    if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') {
+      // (Pressed again while something is eaten, it neither breaks that off nor begins another.)
+      return isFirst && (this.isHeldToUse || !this.usedBy(me.id)) ? this.consumeHeld(hand, now) : undefined
+    }
     const w = weaponAt(pack, hand)
     if (now - this.swungAt < (w.everyS * 1000) / swinging(this.own, this.stamina.isTired).value) return
     this.swungAt = now
