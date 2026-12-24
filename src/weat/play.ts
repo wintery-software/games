@@ -24,6 +24,7 @@ import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { doingsOf, offeredOf, type Doing } from './doings'
+import { type Clearing, Edge } from './edge'
 import { giverOf, isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
@@ -392,10 +393,8 @@ const SEATED_DOWN = 0.36
 /** A fallen player is drawn so large: from head to foot, such a share of the picture's shorter side; but no less than so many times as large as before. */
 const FALLEN_SHARE = 0.34
 const FALLEN_TIMES_MIN = 1.4
-/** The marked place shows where it is within an oval round the middle, clear of all that lies over the world; beyond it, on its rim, the way it lies: how far it reaches each way, of the page's width and height. */
-const WAY_IN = { wide: [0.4, 0.3], upright: [0.4, 0.18], sideways: [0.24, 0.3] }
-/** In a room it is so far within the page's edges, all of it in sight. */
-const WAY_IN_ROOM_PX = { sides: 32, top: 72, foot: 24 }
+/** What of the page is clear for the pin that leads the way is looked at anew so often (ms). */
+const CLEARING_EVERY_MS = 200
 /** The picture makes room for the words by such a share of its height, or, on a phone held sideways, of its width. */
 const FALLEN_UP = 0.27
 const FALLEN_LEFT = 0.32
@@ -626,6 +625,10 @@ export class Play {
   /** What leads them to the place marked while they drive. */
   private navigation: Navigation
   private wayHeard: ((way: { x: number; y: number; far: number } | null) => void) | null = null
+  /** What of the page is clear for the pin that leads there, as last looked at, and when; and the pin. */
+  private clearingOf: ((far: number) => Clearing) | null = null
+  private clearing: (Clearing & { at: number }) | null = null
+  private edge = new Edge()
   private wayOut: HTMLElement | null = null
   private endLocale: () => void
   private keysAt: EventTarget
@@ -1954,7 +1957,6 @@ export class Play {
     if (at && this.litName) this.putWord(this.litName, at.x, at.top - NAME_OVER_PX)
     if (this.wayOut && this.lit?.does === 'leave') this.wayOut.style.visibility = 'hidden'
     for (const [e, pin] of this.pins) this.putPin(e, pin)
-    this.tellWay()
   }
   /** What the mouse's pointer is, by what a press would do where it is. */
   private turnPointer() {
@@ -4483,6 +4485,8 @@ export class Play {
       if (me.model && this.darkAt === null && !this.lift) this.film.write(dt, this.moving(), me, { x: me.x + middle.x, y: me.y - this.rise - low + CHEST_H, z: me.z + middle.z }, me.model.userData.held)
       this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, spin)
     }
+    // (By the picture just drawn: it stands still on the place however the camera goes.)
+    if (!isFallen) this.tellWay()
     const isRoundAsked = !!this.gettingUp && performance.now() - this.gettingUp.from < RISE_ROUND_MOST_MS
     const isThere = this.darkAt === null || (isRoundAsked ? this.stage.isWholeRound : this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z)))
     if (this.gettingUp) this.hears.loading(Math.min((performance.now() - this.gettingUp.from) / RISE_LEAST_MS, isThere ? 1 : RISE_WAITS_AT), null)
@@ -4717,10 +4721,11 @@ export class Play {
     this.own = { ...this.own, mark: at }
     this.link.send({ t: 'mark', at })
   }
-  /** Tells, with every picture, where on the page the marked place is, or the way to it, and how far (m); null: none to show. Until the answer is called. */
-  followMark(hear: NonNullable<Play['wayHeard']>) {
+  /** Tells, with every picture, where on the page the marked place is, or the way to it, and how far (m); null: none to show. `clearingOf` is asked now and then what of the page is clear for it, so far from there. Until the answer is called. */
+  followMark(hear: NonNullable<Play['wayHeard']>, clearingOf: NonNullable<Play['clearingOf']>) {
     this.wayHeard = hear
-    return () => void (this.wayHeard = null)
+    this.clearingOf = clearingOf
+    return () => void (this.wayHeard = this.clearingOf = this.clearing = null)
   }
   /** The way they are led along, all that is left of it; null: none. */
   get route() {
@@ -4743,29 +4748,31 @@ export class Play {
   private get driven() {
     return { grid: this.grid, wrecks: this.standing, isAsMade: this.isAsMade }
   }
+  /** Where the pin that leads the way is: on the place, or, out of sight, at the edge of what of the page is clear, on the way there from the player. */
   private tellWay() {
+    if (!this.wayHeard) return
+    const to = this.room ? this.wayInRoom() : this.wayToMark()
+    const now = performance.now()
+    if (to && !(now - (this.clearing?.at ?? -Infinity) < CLEARING_EVERY_MS)) this.clearing = { ...this.clearingOf!(to.far), at: now }
+    if (!to) return this.edge.clear(), this.wayHeard(null)
+    const { x, z } = this.me!
+    const at = this.edge.place(to.of, to, this.stage.toPage(x, this.seen.y, z), this.clearing!, now)
+    // (Led along the streets, only the place itself, once it is seen: not towards it over the houses.)
+    const isThere = Math.hypot(at.x - to.x, at.y - to.y) < 1
+    this.wayHeard(!isThere && !this.room && this.navigation.isOnTheWay ? null : { ...at, far: to.far })
+  }
+  private wayToMark() {
     const { mark } = this
     const me = this.where()
-    if (this.room) return this.wayHeard?.(this.wayInRoom())
-    if (!mark || !me) return this.wayHeard?.(null)
-    const { clientWidth: w, clientHeight: h } = this.words
-    const p = this.stage.toPage(mark.x, this.seen.y, mark.z)
-    const [x, y] = [p.x - w / 2, p.y - h / 2]
-    const [rx, ry] = isLandscapePhone() ? WAY_IN.sideways : h > w ? WAY_IN.upright : WAY_IN.wide
-    const over = Math.max(1, Math.hypot(x / (w * rx), y / (h * ry)))
-    // (Led along the streets, only the place itself, once it is seen: not towards it over the houses.)
-    if (over > 1 && this.navigation.isOnTheWay) return this.wayHeard?.(null)
-    this.wayHeard?.({ x: w / 2 + x / over, y: h / 2 + y / over, far: Math.hypot(mark.x - me.x, mark.z - me.z) })
+    return mark && me && { of: `${mark.x} ${mark.z}`, ...this.stage.toPage(mark.x, this.seen.y, mark.z), far: Math.hypot(mark.x - me.x, mark.z - me.z) }
   }
-  /** The same of what they are led to in a room: over the thing itself wherever it is seen, else at the page's edge. */
+  /** The same of what they are led to in a room: over the thing itself. */
   private wayInRoom() {
     const { leadsTo, room, me } = this
     const at = leadsTo && this.stage.thingOnPage(leadsTo.id)
     // (Lit, it has its name there.)
     if (!at || this.lit?.id === leadsTo.id) return null
-    const { clientWidth: w, clientHeight: h } = this.words
-    const { sides, top, foot } = WAY_IN_ROOM_PX
-    return { x: Math.max(sides, Math.min(w - sides, at.x)), y: Math.max(top, Math.min(h - foot, at.top)), far: farFromThing(leadsTo, room!.slot, me!) }
+    return { of: leadsTo.id, x: at.x, y: at.top, far: farFromThing(leadsTo, room!.slot, me!) }
   }
   /** Where the robots near the player are. */
   robotsNear(r: number) {
