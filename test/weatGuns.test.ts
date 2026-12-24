@@ -196,7 +196,8 @@ describe('filling it', () => {
     p.pack[0]!.loaded = 0
     w.hear('a', { t: 'shoot', facing: 0 })
     run(0.1)
-    expect(no).toEqual(['.357 子弹不足'])
+    // (The page shows it at the player; no word is sent.)
+    expect(no).toEqual([])
   })
   test('is given up for another thing in hand', () => {
     const { w, p, run } = make('shotgun', 0, 10)

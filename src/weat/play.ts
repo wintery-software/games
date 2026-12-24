@@ -62,7 +62,7 @@ import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { homeFloorOf, Ride } from './ride'
 import { Film, turnFor, type Shot } from './replay'
-import { ringIn } from './ring'
+import { noneIn, ringIn } from './ring'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
 import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
@@ -89,7 +89,7 @@ import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { DRAG_RAD, FIRST_WAY } from './turning'
-import { effectName, folkName, hoursAtDoor, namePartsOf, thingName, zombieName } from './say'
+import { effectName, folkName, gearName, hoursAtDoor, namePartsOf, thingName, zombieName } from './say'
 import { SHOPS } from './shops'
 import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
@@ -191,8 +191,8 @@ type Settled = Spot & { isBack: boolean; k: number; isIn: boolean }
 type Person = Mover & { id: string; worn: Worn; gender?: Gender; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
-/** The player's gun being filled, in that place of the pack; `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
-type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; side: Side | null; round: number }
+/** The player's gun being filled, or with nothing left to fill it (`isNone`), in that place of the pack, `until` then (ms); `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
+type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; until: number; isNone: boolean; side: Side | null; round: number }
 type ZombieHere = Mover & { id: number; kind: ZombieKind; level: number; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level, and while it is being hurt how much health it has. */ bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
@@ -334,6 +334,8 @@ const ON_IT_R = 4
 const RING_UP = 0.3
 const RING_OVER_NAME = 0.72
 const RING_OVER_S = 0.6
+/** That there is nothing left to fill a gun with is shown for so long after it was last tried (ms). */
+const NONE_MS = 1200
 /** How large it is, and how far from it what stands beside it (px). */
 const RING_PX = 40
 const BY_RING_PX = 10
@@ -3356,7 +3358,9 @@ export class Play {
   reload() {
     const now = performance.now()
     const g = gunAt(this.own.pack, this.own.hand)
-    if (!g || this.wheel || now < this.loadedAt || now - this.reloadAskedAt < RELOAD_ASK_MS || this.own.pack[this.own.hand]!.loaded! >= g.holds) return
+    if (!g || this.wheel || now < this.loadedAt || this.own.pack[this.own.hand]!.loaded! >= g.holds) return
+    if (!this.being.hasEndlessRounds && !countOf(this.own.pack, g.ammo)) return this.showNone(g, now)
+    if (now - this.reloadAskedAt < RELOAD_ASK_MS) return
     this.reloadAskedAt = now
     this.link.send({ t: 'reload' })
   }
@@ -3460,12 +3464,21 @@ export class Play {
   /** What is in hand being filled, or just filled. */
   private fillRing: FillHere | null = null
   private beginFilling(slot: number, s: number) {
-    this.fillRing?.ring.remove()
     this.loadedAt = performance.now() + s * 1000
+    this.showFilling(slot, this.loadedAt, t('weat.hud.reloading'), (ring) => ringIn(ring, BULLET_ICON, s))
+  }
+  /** There is nothing left to fill what is in hand with. */
+  private showNone(g: Gun, now: number) {
+    const f = this.fillRing
+    if (f?.isNone && f.end) f.until = now + NONE_MS
+    else this.showFilling(this.own.hand, now + NONE_MS, t('weat.no.ammo', { ammo: gearName(g.ammo) }), (ring) => noneIn(ring, BULLET_ICON), true)
+  }
+  private showFilling(slot: number, until: number, label: string, drawnIn: (ring: HTMLElement) => FillHere['end'], isNone = false) {
+    this.fillRing?.ring.remove()
     const ring = this.word('')
     ring.role = 'status'
-    ring.ariaLabel = t('weat.hud.reloading')
-    this.fillRing = { slot, kind: this.own.pack[slot]?.kind, ring, end: ringIn(ring, BULLET_ICON, s), overS: 0, side: null, round: 0 }
+    ring.ariaLabel = label
+    this.fillRing = { slot, kind: this.own.pack[slot]?.kind, ring, end: drawnIn(ring), until, isNone, overS: 0, side: null, round: 0 }
   }
   /** It is broken off, and its ring gone at once. */
   private stopFilling() {
@@ -3479,7 +3492,7 @@ export class Play {
     const f = this.fillRing
     if (!f) return
     if (f.slot !== this.own.hand || f.kind !== this.own.pack[f.slot]?.kind) return this.stopFilling()
-    if (f.end && now >= this.loadedAt) f.end(true), (f.end = null)
+    if (f.end && now >= f.until) f.end(true), (f.end = null)
     if (!f.end && (f.overS += dt) > RING_OVER_S) return void (this.fillRing = null)
     const body = this.stage.bodyOnPage(at)
     const { facing } = this.me!
