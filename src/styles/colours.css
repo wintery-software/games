@@ -67,6 +67,12 @@
   --harm-edge: #450a0a;
   --word-edge: #0f172a;
 
+  /* The alliance's goals, each by itself in a chart. */
+  --goal-power: #d28e05;
+  --goal-comms: #338ced;
+  --goal-network: #e76624;
+  --goal-training: #00a888;
+
   --channel-team: var(--color-sky-300);
   --channel-near: var(--color-emerald-300);
   --channel-city: var(--color-amber-300);
@@ -94,6 +100,7 @@
   --map-exit: #15803d;
   --map-fuel: #a16207;
   --map-guns: #7f1d1d;
+  --map-alliance: #3f6212;
   --map-aid: #dc2626;
   --map-police: #1d4ed8;
   --map-food: #ea580c;

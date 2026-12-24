@@ -17,8 +17,8 @@ type Remedy = { kg: number; health: number; stamina: number; takesS?: number; gi
 export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number; /** Drunk, not chewed. */ isDrink?: true }
 /** `isSwallowed`: taken by mouth, not put on. */
 export type Medicine = Remedy & { is: 'medicine'; isSwallowed?: boolean }
-/** What weapons are made better with: taken out of others at the workbench, as good as those were. */
-export type Material = { is: 'material'; kg: number; stack: number }
+/** What weapons are made better with: taken out of others at the workbench, as good as those were. Or (`isSupply`) what the alliance's engineers ask for (alliance.ts): one is as good as another, and no shop has or takes any. */
+export type Material = { is: 'material'; kg: number; stack: number; isSupply?: true }
 export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing | Material
 
 const weapon = (damage: number, reach: number, arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', damage, reach, arcDeg, everyS, hits, kg, push, most, isSharp })
@@ -65,6 +65,10 @@ export const GEAR = {
   ...AMMO,
 
   parts: { is: 'material', kg: 0.02, stack: 100 },
+  cable: { is: 'material', kg: 0.8, stack: 10, isSupply: true },
+  battery: { is: 'material', kg: 1.5, stack: 5, isSupply: true },
+  circuitBoard: { is: 'material', kg: 0.3, stack: 10, isSupply: true },
+  gpu: { is: 'material', kg: 1.2, stack: 5, isSupply: true },
 } satisfies Record<string, Gear>
 
 export type GearKind = keyof typeof GEAR
@@ -72,7 +76,8 @@ export const gearOf = (kind: GearKind): Gear => GEAR[kind]
 export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
 /** Weapons, guns, food and parts are of one quality or another (quality.ts); water is water. */
-export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food', 'material'].includes(gearOf(kind).is) && kind !== 'water'
+export const isSupply = (gear: Gear) => gear.is === 'material' && !!gear.isSupply
+export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food', 'material'].includes(gearOf(kind).is) && kind !== 'water' && !isSupply(gearOf(kind))
 const gradedAll = new Map<string, Gear>()
 let affixedAll = new WeakMap<readonly Affix[], Gear>()
 /** What a thing is of itself has been edited (gunEdits.ts): what it comes to is made anew. */

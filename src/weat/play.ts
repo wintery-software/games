@@ -8,6 +8,7 @@ import { onLocale, t, textOf } from '@/i18n'
 import { keptAside } from './aside'
 import { groundOf } from './fine'
 import { BACK_FROM, goneFar, pushOf, within } from './farLook'
+import { dailyMost, type Goals, NO_POINTS, poweredAt, stageAt } from './alliance'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { CAR_HEALTH, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
@@ -20,7 +21,7 @@ import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { doingsOf, type Doing } from './doings'
-import { isDue } from './errands'
+import { giverOf, isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
@@ -536,6 +537,8 @@ export class Play {
   readonly map: LandMap
   /** How far the land's zones are up (zones.ts). */
   rises: Rises = {}
+  /** How far the alliance's goals have come (alliance.ts), and what the model is called. */
+  goals: Goals = { points: NO_POINTS, model: '' }
   /** The whole of it is looked at. */
   isMapOpen = false
   /** Where on the land they were last. */
@@ -1067,6 +1070,8 @@ export class Play {
     for (const s of m.sheep) this.addSheep(...s)
     for (const z of m.robots) this.addRobot(z)
     this.rises = m.rises ?? {}
+    this.goals = m.goals
+    this.turnLamps()
     for (const d of m.drops) this.addDrop(d)
     for (const c of m.cars) this.addCar(c)
     this.leaveWheel()
@@ -1221,7 +1226,8 @@ export class Play {
       this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
-      this.gain(m.coins ? this.word(COINS, `+${m.coins}`) : this.gearWord(GOT, { kind: m.kind!, q: m.q, n: m.n! }), m.x, m.y + (m.coins ? 2.9 : 1.3), m.z)
+      const isPaid = !!m.coins || !!m.points
+      this.gain(m.points ? this.word(LEVEL, t('weat.alliance.points', { n: m.points })) : m.coins ? this.word(COINS, `+${m.coins}`) : this.gearWord(GOT, { kind: m.kind!, q: m.q, n: m.n! }), m.x, m.y + (isPaid ? 2.9 : 1.3), m.z)
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {
@@ -1362,7 +1368,8 @@ export class Play {
     } else if (n.t === 'talks') this.talks(n)
     else if (n.t === 'papers') n.slot === this.room?.slot && this.setPapers(n.papers)
     else if (n.t === 'guns') setGunEdits(n.guns)
-    else if (n.t === 'economy') setEconomy(n.economy), this.turnShops()
+    else if (n.t === 'economy') setEconomy(n.economy), this.turnShops(), this.turnLamps()
+    else if (n.t === 'goals') (this.goals = n.goals), this.turnLamps(), this.hears.shown({ own: this.own })
     else if (n.t === 'shopNames') setShopNames(n.names), this.turnShops()
     else if (n.t === 'holds') {
       const p = this.players.get(n.id)
@@ -1733,7 +1740,7 @@ export class Play {
     const isToMe = to === this.me?.id
     const them = (isToMe ? this.me : this.players.get(to)) ?? at
     const [near] = room.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => Math.hypot(a.x - them.x, a.z - them.z) - Math.hypot(b.x - them.x, b.z - them.z)) : []
-    const who = near?.id ?? room.place
+    const who = near?.id ?? thing.engineer ?? room.place
     // (No one is left to say it.)
     if (room.plan.staff && !near) return
     if (isToMe) this.talking = who
@@ -1813,6 +1820,14 @@ export class Play {
     this.doorsNow = this.doorsAre()
   }
   /** What the shops' doors and signs are drawn by: whether each is open, and the name it was given. */
+  /** The street lamps burn where there is power again. */
+  /** How many points one may add to the alliance's goals in a day now. */
+  get dailyMost() {
+    return dailyMost(stageAt('network', this.goals.points.network).stage)
+  }
+  private turnLamps() {
+    this.stage.powered = poweredAt(stageAt('power', this.goals.points.power).stage)
+  }
   private doorsAre = () => JSON.stringify(SHOPS.map((s) => [isOpenAt(s.id, this.earthNow), givenName(s.id)]))
   /** Shops open and shut by the clock, or as they are told to; what their doors say of it is said anew. */
   private turnShops() {
@@ -1920,9 +1935,9 @@ export class Play {
   private get leadsTo(): Fixture | null {
     const { room, own } = this
     if (!room) return null
-    const isHandedIn = !!own.errand && !own.isLoaded && isDue(own.errand, room.place, own.pack, this.earthNow)
-    if (!isHandedIn && own.job !== room.place) return null
-    return room.plan.fixtures.find((f) => (isHandedIn ? f.giver : f.does === nextOf(own))) ?? null
+    const { errand } = own
+    const taker = errand && !own.isLoaded ? room.plan.fixtures.find((f) => f.giver && isDue(errand, giverOf(room.place, f), own.pack, this.earthNow)) : undefined
+    return taker ?? (own.job === room.place ? room.plan.fixtures.find((f) => f.does === nextOf(own)) : undefined) ?? null
   }
   /** Whose room they are in: its place's id. */
   get place() {

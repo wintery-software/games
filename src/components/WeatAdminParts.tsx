@@ -100,18 +100,22 @@ export const tradeOn = (shops: readonly AdminShop[], date: string): Day =>
     return day ? { ...sum, earned: sum.earned + day.earned, paid: sum.paid + day.paid } : sum
   }, noTrade())
 const dayBefore = (date: string, days: number) => new Date(Date.parse(`${date}T00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
-const dayText = (date: string) => `${+date.slice(5, 7)} 月 ${+date.slice(8)} 日`
+export const dayText = (date: string) => `${+date.slice(5, 7)} 月 ${+date.slice(8)} 日`
+
+/** The days a chart of days shows, today the last. */
+export const daysShown = (today: string) => Array.from({ length: SHOWN_DAYS }, (_, i) => dayBefore(today, SHOWN_DAYS - 1 - i))
+export const dayTick = (date: string) => `${+date.slice(5, 7)}/${+date.slice(8)}`
 
 /** What shops took in and paid out, day by day. */
 export function TradeChart({ shops, now }: { shops: readonly AdminShop[]; now: number }) {
   const today = dateAt(now)
-  const days = useMemo(() => Array.from({ length: SHOWN_DAYS }, (_, i) => dayBefore(today, SHOWN_DAYS - 1 - i)).map((date) => ({ date, ...tradeOn(shops, date) })), [shops, today])
+  const days = useMemo(() => daysShown(today).map((date) => ({ date, ...tradeOn(shops, date) })), [shops, today])
   if (!days.some((d) => d.earned || d.paid)) return <p className="flex h-24 items-center justify-center text-sm text-muted-foreground">暂无交易</p>
   return (
     <ChartContainer config={TRADE_CONFIG} className="aspect-auto h-52 w-full">
       <BarChart data={days} accessibilityLayer barGap={2} margin={{ left: 0, right: 0 }}>
         <CartesianGrid vertical={false} />
-        <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} tickFormatter={(d: string) => `${+d.slice(5, 7)}/${+d.slice(8)}`} />
+        <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} tickFormatter={dayTick} />
         <YAxis width={44} tickLine={false} axisLine={false} allowDecimals={false} tickFormatter={(n: number) => n.toLocaleString('zh-CN')} />
         <ChartTooltip content={<ChartTooltipContent labelFormatter={(_, items) => dayText(items[0].payload.date)} />} />
         <ChartLegend content={<ChartLegendContent />} />

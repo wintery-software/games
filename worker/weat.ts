@@ -14,12 +14,13 @@ import { newVariant } from 'quickjs-emscripten-core'
 
 import wasm from '../node_modules/@jitl/quickjs-ng-wasmfile-release-sync/dist/emscripten-module.wasm'
 import { isUserId } from '../src/shared/codes'
+import type { Contribution } from '../src/weat/alliance'
 import { placesOf, World, type Kept, type Player } from '../src/weat/game'
 import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
 import { levelOf } from '../src/weat/attributes'
 import { giverAt } from '../src/weat/errands'
-import { isLand, LAND_PARTS, PART_SIZE } from '../src/weat/grid'
+import { FIRST_AREA, isLand, LAND_PARTS, PART_SIZE } from '../src/weat/grid'
 import type { GearKind } from '../src/weat/gear'
 import { type Change, changeHeld, type Result } from '../src/weat/changes'
 import type { PutOut, ToWorld } from '../src/weat/net'
@@ -32,6 +33,7 @@ import type { HistoryKind, OnePlayer, PlayerNow, Sanctions } from '../src/weat/u
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
 import { logged } from './adminLog'
 import { SYSTEM_ID } from './system'
+import { contribute, logStage, modelKept } from './weatAlliance'
 import { economyKept } from './weatEconomy'
 import { gunEditsKept } from './weatGuns'
 import { deviceOf, History } from './weatHistory'
@@ -95,6 +97,7 @@ export class WeatArea extends DurableObject<Env> {
       this.luckVersion = (kept.luckVersion as number | undefined) ?? 0
       this.luckTold = kept.luckTold as number | undefined
       await Promise.all([this.gunsEdited(), this.economyChanged()])
+      await this.contributed([...this.world.given.values()])
       const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
       // (Of another place: asked for anew.)
       if (known?.place === PLACE.name) (this.world.weather = known.weather), (this.weatherAt = known.at + WEATHER_EVERY_MS)
@@ -112,15 +115,33 @@ export class WeatArea extends DurableObject<Env> {
     }
   }
 
-  /** What all costs, and what the shops are called, is as it now is in the database (weatEconomy.ts, weatShops.ts); as it was, should that not be known. */
+  /** What all costs, and what the shops and the alliance's model are called, is as it now is in the database (weatEconomy.ts, weatShops.ts, weatAlliance.ts); as it was, should that not be known. */
   async economyChanged() {
     try {
-      const [economy, names] = await Promise.all([economyKept(this.env.DB), shopNamesKept(this.env.DB)])
+      const [economy, names, model] = await Promise.all([economyKept(this.env.DB), shopNamesKept(this.env.DB), modelKept(this.env.DB)])
       this.world.setEconomy(economy)
       this.world.setShopNames(names)
+      this.world.setGoals({ model })
     } catch (e) {
       this.failed('economy', e)
     }
+  }
+
+  /** One after another, for the last to be told to be how it is. */
+  private contributing: Promise<void> = Promise.resolve()
+  /** What players have added to the alliance's goals, as it is kept here, is written in the database (weatAlliance.ts); by that, how far the goals have come. Should it not be, it stays kept, and is written the next time. */
+  private contributed(given: readonly Contribution[] = []) {
+    return (this.contributing = this.contributing.then(async () => {
+      try {
+        const area = this.ctx.id.name ?? FIRST_AREA
+        const points = await contribute(this.env.DB, area, given)
+        this.world.written(given)
+        this.world.setGoals({ points })
+        for (const done of this.world.completed.splice(0)) await logStage(this.env.DB, area, done)
+      } catch (e) {
+        console.warn('alliance:', e)
+      }
+    }))
   }
 
   /**
@@ -209,7 +230,7 @@ export class WeatArea extends DurableObject<Env> {
     const name = decodeURIComponent(request.headers.get('X-User-Name') ?? '')
     if (!isUserId(id)) return new Response('Bad request', { status: 400 })
     // (Before anything of theirs is looked at: nobody comes or goes between that and their coming in.)
-    const [{ ban }] = await Promise.all([this.sanctions(id), this.gunsEdited(), this.economyChanged()])
+    const [{ ban }] = await Promise.all([this.sanctions(id), this.gunsEdited(), this.economyChanged(), this.contributed()])
     const lastPage = await this.ctx.storage.get<string>(`seat:${id}`)
     const was = this.world.players.has(id) ? null : await this.ctx.storage.get<Player>(`player:${id}`)
     if (was) await this.land.parts?.round([was])
@@ -441,6 +462,7 @@ export class WeatArea extends DurableObject<Env> {
 
   /** What has changed, and `more`, written; all of it in one go. */
   private async save(more?: Kept) {
+    const given = [...this.world.given.values()]
     const kept = Object.entries({ ...this.world.save(), ...more })
     const notes = this.world.takeNotes()
     const began = performance.now()
@@ -452,5 +474,6 @@ export class WeatArea extends DurableObject<Env> {
       for (let i = 0; i < stays.length; i += PUT_MAX) await tx.put(Object.fromEntries(stays.slice(i, i + PUT_MAX)))
     })
     this.meter.saved(performance.now() - began)
+    if (given.length) await this.contributed(given)
   }
 }

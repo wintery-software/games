@@ -6,7 +6,7 @@ import { doorsOf, outOf } from '@/weat/doors'
 import { type Said, textOf } from '@/i18n'
 import type { Say } from '@/i18n/keys'
 import type { Player } from '@/weat/game'
-import { DAY_MS, GEAR_KINDS, gearOf, HAND_SLOTS, isGear, newStack, PACK_SLOTS, stackOf } from '@/weat/gear'
+import { DAY_MS, GEAR_KINDS, gearOf, HAND_SLOTS, isGear, isSupply, newStack, PACK_SLOTS, stackOf } from '@/weat/gear'
 import { QUALITIES } from '@/weat/quality'
 import { Grid } from '@/weat/grid'
 import { bareLand, LAND_URL, readLand } from '@/weat/land'
@@ -34,8 +34,8 @@ afterEach(() => setEconomy(ECONOMY))
 /** Something there is enough of, that stacks. */
 const good = goodsOf(AID).find((k) => broughtTo(AID, k, truckOf(NOW)) >= 5 && !qualityOf(AID, k, truckOf(NOW)) && stackOf(k) >= 5)!
 
-/** The police's own, only found; and what comes of a weapon taken apart. */
-const UNSOLD = ['stunBaton', 'ram', 'parts', 'ballisticHelmet', 'plateCarrier']
+/** The police's own, only found; what comes of a weapon taken apart; and what the alliance's engineers ask for. */
+const UNSOLD = ['stunBaton', 'ram', 'parts', 'ballisticHelmet', 'plateCarrier', ...GEAR_KINDS.filter((k) => isSupply(gearOf(k)))]
 
 describe('what is on the shelves', () => {
   test('the army gives out all one lives on but what is cooked at home and nothing to fight with, each shop sells only its own', () => {

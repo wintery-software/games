@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, History, LayoutDashboard, MessageSquareQuote, Package, ShieldCheck, Store, Users } from 'lucide-react'
+import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MessageSquareQuote, Package, ShieldCheck, Store, Users } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
 import { useForcedLook } from '@/components/look'
 import { go, screenOf } from '@/components/nav'
 import { Button } from '@/components/ui/button'
+import { WeatAdminAlliance } from '@/components/WeatAdminAlliance'
 import { ShopName, WeatAdminData } from '@/components/WeatAdminDraft'
 import { WeatAdminGoods } from '@/components/WeatAdminGoods'
 import { WeatAdminGuns } from '@/components/WeatAdminGuns'
@@ -28,8 +29,8 @@ import type { EditedTips } from '@/weat/tips'
 // Weat's own admin page (/weat/admin/), for its admins (worker/admin.ts). On the site it has but one page, how the server
 // does (worker/weatPerformance.ts); on a test server all: what the game tells and holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. A page of the shell
 // (AdminShell.tsx) for each thing: how the world is, the shops and what all costs (worker/weatShops.ts, weatEconomy.ts), the
-// guns' numbers and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), and what was done; and, for the super
-// admin, the players (worker/weatUsers.ts).
+// guns' numbers and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), how far the
+// alliance's goals are (worker/weatAlliance.ts), and what was done; and, for the super admin, the players (worker/weatUsers.ts).
 
 /** The game, as it was left for this page (its area too), if it was. */
 const toGame = () => {
@@ -55,6 +56,7 @@ function Tips() {
 }
 /** `untranslated`: so many of the tips wait to be translated. */
 const contentOf = (untranslated: number): readonly AdminPage[] => [
+  { id: 'alliance', name: '联盟目标', icon: Goal, isWide: true, View: WeatAdminAlliance },
   { id: 'guns', name: '枪械', icon: Crosshair, isWide: true, View: Guns },
   { id: 'tips', name: '提示文案', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },

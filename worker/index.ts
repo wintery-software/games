@@ -12,7 +12,7 @@
 // /api/weat/translation (worker/weatTranslator.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), what
 // all costs there at /api/weat/economy (worker/weatEconomy.ts), how that follows real prices at /api/weat/market
 // (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), its players at /api/weat/users (worker/weatUsers.ts),
-// the luck there is in its world at /api/weat/luck (worker/weatLuck.ts),
+// the goals they share at /api/weat/alliance (worker/weatAlliance.ts), the luck there is in its world at /api/weat/luck (worker/weatLuck.ts),
 // and how the server does as it runs it at /api/weat/performance (worker/weatPerformance.ts).
 //
 // The player is the one signed in (the cookie).
@@ -34,6 +34,7 @@ import { handleReports } from './reports'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
 import { WeatArea } from './weat'
+import { handleWeatAlliance } from './weatAlliance'
 import { handleWeatPerformance, type PerformanceEnv } from './weatPerformance'
 import { handleWeatEconomy } from './weatEconomy'
 import { handleWeatGuns } from './weatGuns'
@@ -142,6 +143,9 @@ export default {
     // Its shops: what they are called, have and have traded (weatShops.ts).
     const shops = await handleWeatShops(request, env, user)
     if (shops) return shops
+    // How far its players have brought the alliance's goals (weatAlliance.ts).
+    const alliance = await handleWeatAlliance(request, env, user)
+    if (alliance) return alliance
     // Its players, as the super admin manages them (weatUsers.ts).
     const users = await handleWeatUsers(request, env, user)
     if (users) return users
