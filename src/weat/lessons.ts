@@ -8,6 +8,7 @@ import { gearOf, NO_SLOT } from './gear'
 import type { Gun } from './guns'
 import { type Script, thing } from './lessonPlay'
 import { NORTH_TURN } from './map'
+import { nextZoom, ZOOM_FIRST, ZOOM_LEAST, ZOOM_MOST } from './mapZoom'
 import { DRAG_RAD } from './turning'
 
 export type Lesson = {
@@ -277,6 +278,20 @@ const map: Script = function* (t) {
   yield* t.press('M', 'map', () => t.show({ panel: 'map' }))
   yield 1.5
   yield* t.press('M', 'close', () => t.show({ panel: null }))
+  yield 0.5
+  // The small one farther, then nearer, and as it was.
+  if (t.isTouch) {
+    yield* t.move('zoom', 0.5)
+    for (const [from, to] of [[ZOOM_FIRST, ZOOM_LEAST], [ZOOM_LEAST, ZOOM_MOST], [ZOOM_MOST, ZOOM_FIRST]]) yield* t.during(0.35 * Math.abs(to - from) + 0.35, (k) => (t.show({ mapZoom: from + (to - from) * k }), t.point([t.placeOf('zoom')], true)))
+    t.point([t.placeOf('zoom')], false)
+  } else {
+    let zoom = ZOOM_FIRST
+    do {
+      zoom = nextZoom(zoom)
+      yield* t.press('N', 'zoom', () => t.show({ mapZoom: zoom }))
+      yield 0.35
+    } while (zoom !== ZOOM_FIRST)
+  }
   yield 0.4
   // Turned away, and by the compass back to north; and once more, to the way they face.
   yield* t.during(0.6, (k) => t.turnTo(NORTH_TURN + 0.7 * k))
@@ -321,6 +336,6 @@ export const LESSONS: Lesson[] = [
   { key: 'indoors', caps: [['F']], has: [], script: indoors },
   { key: 'drive', caps: [['W', ''], ['F', 'space', 'A', 'S', 'D']], has: ['stick', 'car'], script: driving },
   { key: 'camera', caps: [['wheel', 'Q', 'E', 'V', 'right', 'middle']], has: [], script: camera },
-  { key: 'map', caps: [['M', 'left']], has: ['map'], script: map },
+  { key: 'map', caps: [['M', 'N', 'left']], has: ['map'], script: map },
   { key: 'chat', caps: [['enter', 'Tab']], has: ['chat'], script: chat },
 ]

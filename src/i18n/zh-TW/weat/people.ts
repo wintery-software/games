@@ -52,7 +52,6 @@ export default {
     fell: '{name} 從高處墜落',
     byPlayer: '{name} 被 {by} 擊倒',
     byThing: '{name} 被{by}擊倒',
-    byYou: '{name} 被你擊倒',
     bySelf: '{name} 被自己擊倒',
   },
 }
