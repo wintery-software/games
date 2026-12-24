@@ -4,7 +4,7 @@
 import { STRIKES } from './affixes'
 import { ofCar, sizeOf } from './cars'
 import { biteOf, effectOf, isBiteDue, type EffectKind } from './effectKinds'
-import type { Weapon } from './gear'
+import type { GearKind, Weapon } from './gear'
 import { asideOf, type Gun, leftAt, leftOnPlayers } from './guns'
 import { BLAST, blastAt, varied } from './harm'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
