@@ -2186,6 +2186,56 @@
    "when": "玩家的攻击造成暴击，与原有命中声同时播放，枪械与近战共用",
    "sound": "短促而有分量的重击：起音干脆，低中频饱满，带一点紧实的断裂感，随即收住；叠在原有命中声之上仍可辨认。高频不刺耳，几乎无混响，连续数次播放不杂乱；不得似敲钟、电子提示音或枪声",
    "verdict": "unheard"
+  },
+  "vehicles/bicycle-fall": {
+   "seconds": 0.93,
+   "level": 0.2,
+   "when": "自行车或滑板车倒在路面",
+   "sound": "车架与车把着地，轻微金属碰撞，随即收住",
+   "verdict": "unheard"
+  },
+  "vehicles/bicycle-freewheel-loop": {
+   "seconds": 4,
+   "loop": true,
+   "level": 0.2,
+   "whole": 4,
+   "when": "自行车滑行、不踩踏板时",
+   "sound": "飞轮棘爪的细密嗒嗒声，约每秒 25 下，速度全程恒定；轻，高频不刺耳",
+   "verdict": "unheard"
+  },
+  "vehicles/motorcycle-fall": {
+   "seconds": 1.47,
+   "level": 0.2,
+   "when": "摩托车侧倒在路面并短距离滑行",
+   "sound": "沉重，带塑料与金属刮擦，随即收住",
+   "verdict": "unheard"
+  },
+  "vehicles/motorcycle-idle-loop": {
+   "seconds": 6,
+   "loop": true,
+   "level": 0.134,
+   "whole": 6,
+   "hz": 22,
+   "when": "摩托车停着或慢行",
+   "sound": "同一台并列双缸引擎怠速，转速全程恒定，不含加速",
+   "verdict": "unheard"
+  },
+  "vehicles/motorcycle-run-loop": {
+   "seconds": 4,
+   "loop": true,
+   "level": 0.12,
+   "whole": 4,
+   "hz": 80,
+   "when": "摩托车行驶，与怠速按车速混合；换挡与加减速由游戏完成",
+   "sound": "与怠速为同一台引擎，中等转速，全程恒定，不含加速或换挡",
+   "verdict": "unheard"
+  },
+  "vehicles/motorcycle-start": {
+   "seconds": 2,
+   "level": 0.15,
+   "when": "玩家跨上摩托车并点火",
+   "sound": "起动机转动，引擎点着后进入怠速；650 cc 并列双缸，现代街车，不得吵闹。结尾自然过渡到同一引擎的怠速",
+   "verdict": "unheard"
   }
  },
  "wanted": {}

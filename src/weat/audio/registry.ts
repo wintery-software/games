@@ -150,6 +150,9 @@ export const WAYS: Record<Sound, SoundWay> = {
   ...of('cars', {
     // (Those of a car someone drives. As it goes, it is `setCars`.)
     ...each('engine-start', [...MAKES], (m) => ({ file: `vehicles/engine-${m}-start`, gain: 0.13, heard: 20 })),
+    'motorcycle-start': { file: 'vehicles/motorcycle-start', gain: 0.13, heard: 20 },
+    'motorcycle-fall': { file: 'vehicles/motorcycle-fall', gain: 0.45, heard: 28, rank: MUST },
+    'bicycle-fall': { file: 'vehicles/bicycle-fall', gain: 0.34, heard: 20 },
     'engine-stop': { file: 'vehicles/engine-stop', gain: 0.11, heard: 20 },
     'car-door-open': { file: 'vehicles/door-open', gain: 0.3, heard: 14 },
     'car-door-shut': { file: 'vehicles/door-shut', gain: 0.36, heard: 18 },
@@ -236,6 +239,7 @@ export const LOOPS: Record<Looping, Loop & { kind: SoundKind }> = {
     rollRough: { file: 'vehicles/roll-rough-loop', gain: 0.16, turnS: 0.15 },
     skid: { file: 'vehicles/skid-road-loop', gain: 0.26, turnS: 0.06 },
     skidRough: { file: 'vehicles/skid-rough-loop', gain: 0.28, turnS: 0.06 },
+    freewheel: { file: 'vehicles/bicycle-freewheel-loop', gain: 0.09, turnS: 0.06 },
   }),
 }
 /**
