@@ -32,7 +32,7 @@ const standsOf = land.standsOf!
 /** What the alliance has built, which is not the war's. */
 const built = withAllianceBase(made).standsOf!
 const isIn = (boxes: readonly (readonly number[])[], x: number, z: number) => boxes.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1)
-/** Every lane is driven with ALL_LANES=1 (20 minutes); else one in so many. */
+/** Every lane is driven with ALL_LANES=1 (half an hour); else one in so many. */
 const LANES_EACH = process.env.ALL_LANES ? 1 : 29
 const NOON = Date.UTC(2026, 11, 21, 20)
 let sandbox: Sandbox
@@ -140,7 +140,7 @@ test('every lane is driven to its end, round all that stands in it', () => {
   expect(stuck).toEqual([])
   // (A few scrape along something as they swerve.)
   expect(hit.size / (lanes.length / LANES_EACH)).toBeLessThan(0.07)
-}, 300_000)
+}, process.env.ALL_LANES ? 3_600_000 : 300_000)
 function lengthOf(at: number[]) {
   let far = 0
   for (let i = 2; i < at.length; i += 2) far += Math.hypot(at[i] - at[i - 2], at[i + 1] - at[i - 1])
