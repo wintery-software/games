@@ -1530,7 +1530,7 @@ export class Play {
       if (by) this.thrownBack(z.model, by, z, 1)
       this.dead.push(z)
       const { h, burst } = robotOf(z.kind, z.level)
-      if (!burst) this.stage.effects.wreck(z.x, z.y, z.z, h, chipsOf(z.kind, z.id, z.level)), this.sound('robot-death', z.x, z.y, z.z, 1, `${z.id}`)
+      if (!burst) this.effects.wreck(z.x, z.y, z.z, h, chipsOf(z.kind, z.id, z.level)), this.sound('robot-death', z.x, z.y, z.z, 1, `${z.id}`)
     } else if (n.t === 'rises') this.rises = n.rises
     else if (n.t === 'spray') this.effects.spray(n.from, n.to, n.s), this.sound('robot-spray', ...n.from)
     else if (n.t === 'burst') {
@@ -3889,7 +3889,7 @@ export class Play {
     const p = isMe ? this.me : this.players.get(id)
     if (!p) return
     const [x, z] = [Math.sin(facing), Math.cos(facing)]
-    if (isHit) return this.stage.effects.thud(p.x + x, this.grid.floorUnder(p.x, p.z, p.y + 0.1), p.z + z, LEAP_DUST), void (isMe && this.stage.jolt(LEAP_JOLT))
+    if (isHit) return this.effects.thud(p.x + x, this.grid.floorUnder(p.x, p.z, p.y + 0.1), p.z + z, LEAP_DUST), void (isMe && this.stage.jolt(LEAP_JOLT))
     p.model?.userData.motion.strike(x, z, STUMBLE)
     if (isMe) this.staggersUntil = performance.now() + LEAP_STAGGER_S * 1000
   }
@@ -4816,7 +4816,7 @@ export class Play {
       const sunk = Math.max(0, z.deadS! - DEAD_S) / SINK_S
       // (Smoke, thinner and thinner, from where it was hit.)
       const { h } = robotOf(z.kind, z.level)
-      if (z.model.visible && z.deadS! < SMOKES_S && Math.random() < dt * 5 * (1 - z.deadS! / SMOKES_S)) this.stage.effects.fume(z.x, z.y + 0.35, z.z, 0.6, 0.45)
+      if (z.model.visible && z.deadS! < SMOKES_S && Math.random() < dt * 5 * (1 - z.deadS! / SMOKES_S)) this.effects.fume(z.x, z.y + 0.35, z.z, 0.6, 0.45)
       z.model.position.y -= sunk * Math.max(0.6, h * 0.75)
       if (sunk < 1) continue
       this.takeOff(z.model)
