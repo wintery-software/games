@@ -1,6 +1,7 @@
-// The army's aid station, the only one on the map: a tent on the lawn of the park by the birthplace, a wall of sandbags before it. (The
-// county put a Federal Medical Station up in the convention centre in 2020; the map has no hospital of its own.) It is
-// laid over the land, which has none, by the page and the server alike: cells to walk against, drawn finer than they are.
+// The army's aid stations: a tent each, a wall of sandbags before it; one on the lawn of the park by the birthplace, one
+// downtown on that of Saint James Park. (The county put a Federal Medical Station up in the convention centre in 2020; the
+// map has no hospital of its own.) They are laid over the land, which has none, by the page and the server alike: cells to
+// walk against, drawn finer than they are.
 
 import { Color } from 'three'
 
@@ -9,21 +10,24 @@ import { CHUNK, chunkOf, cornerOf, inChunk } from './grid'
 import { cellOf, type Material } from './kinds'
 import type { Land } from './land'
 
-/** Each tent, inside one square of the land: its corner, so wide and so deep (m). */
+/** Each, by its place (rooms/sites.ts), inside one square of the land: its corner, so wide and so deep (m); and `y`, where the ground's own top cell is, there half a cube. */
 const TENTS = [
-  { x: 498, z: 553, w: 12, d: 6 },
+  { id: 'aid', x: 498, y: 13, z: 553, w: 12, d: 6 },
+  { id: 'aid-downtown', x: 4744, y: 5, z: 88, w: 12, d: 6 },
 ] as const
-/** Where the ground's own top cell is, here half a cube; and how high the walls and the ridge are over that cell's foot. */
-const GROUND_Y = 13
+type Tent = (typeof TENTS)[number]
+/** How high the walls and the ridge are over that cell's foot. */
 const WALL_H = 3
 const RIDGE_H = 4.5
 /** How far the roof comes out over the walls. */
 const EAVE = 0.35
-/** Where the sandbags lie, and where they are two high: along the front, open before each way in. */
-const BAGS_Z = 563
-const BAGS: readonly (readonly [from: number, to: number])[] = [[497, 501], [507, 511]]
-/** Where one goes in: the front of each tent, its middle. */
-export const AID_DOORS = TENTS.map((t) => ({ x: t.x + t.w / 2, z: t.z + t.d + 0.6 }))
+/** Where the sandbags lie: along the front, so far before it, open before the way in. */
+const bagsOf = ({ x, z, w, d }: Tent) => ({ z: z + d + 4, rows: [[x - 1, x + 3], [x + w - 3, x + w + 1]] as const })
+/** Where one goes in: the middle of its front. */
+export function aidDoorOf(id: Tent['id']) {
+  const t = TENTS.find((one) => one.id === id)!
+  return { x: t.x + t.w / 2, z: t.z + t.d + 0.6 }
+}
 
 /** The looks it has besides the land's own (fine.ts `Tone`). */
 const COLORS = { canvas: '#666b45', canvasDark: '#4c5134', white: '#e9e7dc', inside: '#20231a', bag: '#a08f68', steel: '#6d7469' } as const
@@ -37,18 +41,21 @@ const own = (kind: Material) => cellOf(kind) | LANDS_OWN
 type Cell = [x: number, y: number, z: number, cell: number]
 const cells = (): Cell[] => {
   const all: Cell[] = []
-  for (const { x, z, w, d } of TENTS) for (let i = x; i < x + w; i++) for (let k = z; k < z + d; k++) for (let y = 0; y < WALL_H; y++) all.push([i, GROUND_Y + y, k, own('plaster')])
-  for (const [a, b] of BAGS) for (let i = a; i <= b; i++) all.push([i, GROUND_Y, BAGS_Z, own('sand')])
+  for (const t of TENTS) {
+    for (let i = t.x; i < t.x + t.w; i++) for (let k = t.z; k < t.z + t.d; k++) for (let y = 0; y < WALL_H; y++) all.push([i, t.y + y, k, own('plaster')])
+    const bags = bagsOf(t)
+    for (const [a, b] of bags.rows) for (let i = a; i <= b; i++) all.push([i, t.y, bags.z, own('sand')])
+  }
   return all
 }
 
 /** What is drawn of a tent, from its square's corner. */
-function drawTent({ x, z, w, d }: (typeof TENTS)[number], tone: (look: Look) => number): Pick<FineSquare, 'pieces' | 'boxes' | 'slopes'> {
+function drawTent({ x, y: groundY, z, w, d }: Tent, tone: (look: Look) => number): Pick<FineSquare, 'pieces' | 'boxes' | 'slopes'> {
   const [a, b] = [x % CHUNK, z % CHUNK]
-  const under: [number, number, number] = [a, GROUND_Y + WALL_H - 1, b]
-  const [low, high, mid] = [GROUND_Y + WALL_H - 0.12, GROUND_Y + RIDGE_H, b + d / 2]
+  const under: [number, number, number] = [a, groundY + WALL_H - 1, b]
+  const [low, high, mid] = [groundY + WALL_H - 0.12, groundY + RIDGE_H, b + d / 2]
   // (Each wall from its left foot to its right one, seen from outside; and the sides of cells it covers: +x, +z, -x, -z.)
-  const wall = (ax: number, az: number, bx: number, bz: number, side: number, over: number[]) => ({ kind: 'blank' as const, isElsewhere: false, tone: tone('canvas'), trim: 0, flags: 0, ax, az, bx, bz, y: GROUND_Y, h: WALL_H, over: over.flatMap((_, i) => (i % 2 ? [] : [over[i], over[i + 1], side])) })
+  const wall = (ax: number, az: number, bx: number, bz: number, side: number, over: number[]) => ({ kind: 'blank' as const, isElsewhere: false, tone: tone('canvas'), trim: 0, flags: 0, ax, az, bx, bz, y: groundY, h: WALL_H, over: over.flatMap((_, i) => (i % 2 ? [] : [over[i], over[i + 1], side])) })
   const row = (n: number, at: (i: number) => [number, number]) => Array.from({ length: n }, (_, i) => at(i)).flat()
   const pieces = [
     wall(a, b + d, a + w, b + d, 1, row(w, (i) => [a + i, b + d - 1])),
@@ -65,7 +72,7 @@ function drawTent({ x, z, w, d }: (typeof TENTS)[number], tone: (look: Look) => 
     sheet('canvasDark', [r - EAVE, low, front - EAVE, r - EAVE, low, back + EAVE, r - EAVE, high, mid]),
     sheet('canvasDark', [l + EAVE, low, back + EAVE, l + EAVE, low, front - EAVE, l + EAVE, high, mid]),
   ]
-  const box = (look: Look, bx: number, bz: number, y: number, bw: number, bd: number, h: number) => ({ x: bx, z: bz, y: y + GROUND_Y + WALL_H, w: bw, d: bd, h, tone: tone(look), turn: 0, under })
+  const box = (look: Look, bx: number, bz: number, y: number, bw: number, bd: number, h: number) => ({ x: bx, z: bz, y: y + groundY + WALL_H, w: bw, d: bd, h, tone: tone(look), turn: 0, under })
   const [door, face] = [a + w / 2, b + d]
   const boxes = [
     // The way in: dark, its flaps tied back, a frame of poles; and a white cross on each side of it.
@@ -81,17 +88,18 @@ function drawTent({ x, z, w, d }: (typeof TENTS)[number], tone: (look: Look) => 
   return { pieces, boxes, slopes }
 }
 
-/** The bags of a wall of them, laid across one another, in the square (cx, cz) is the corner of. */
-function drawBags(cx: number, cz: number, tone: (look: Look) => number): FineSquare['boxes'] {
-  if (BAGS_Z < cz || BAGS_Z >= cz + CHUNK) return []
-  return BAGS.flatMap(([from, to]) =>
+/** The bags of a tent's wall of them, laid across one another, in the square (cx, cz) is the corner of. */
+function drawBags(tent: Tent, cx: number, cz: number, tone: (look: Look) => number): FineSquare['boxes'] {
+  const bags = bagsOf(tent)
+  if (bags.z < cz || bags.z >= cz + CHUNK) return []
+  return bags.rows.flatMap(([from, to]) =>
     Array.from({ length: to - from + 1 }, (_, i) => from + i)
       .filter((x) => x >= cx && x < cx + CHUNK)
-      .flatMap((x) => [0, 1, 2].flatMap((row) => [0.25, 0.75].map((u, j) => ({ x: x - cx + u + (row % 2 ? 0.12 : -0.06), z: BAGS_Z - cz + 0.5 + (j ? 0.03 : -0.03), y: GROUND_Y + 0.46 + row * 0.2, w: 0.5, d: 0.62 - row * 0.05, h: 0.21, tone: tone('bag'), turn: (j - 0.5) * 0.08, under: [x - cx, GROUND_Y, BAGS_Z - cz] as [number, number, number] })))),
+      .flatMap((x) => [0, 1, 2].flatMap((row) => [0.25, 0.75].map((u, j) => ({ x: x - cx + u + (row % 2 ? 0.12 : -0.06), z: bags.z - cz + 0.5 + (j ? 0.03 : -0.03), y: tent.y + 0.46 + row * 0.2, w: 0.5, d: 0.62 - row * 0.05, h: 0.21, tone: tone('bag'), turn: (j - 0.5) * 0.08, under: [x - cx, tent.y, bags.z - cz] as [number, number, number] })))),
   )
 }
 
-/** The land with the aid station on it. */
+/** The land with the aid stations on it. */
 export function withAidStation(land: Land): Land {
   const at = new Map<number, Cell[]>()
   for (const c of cells()) {
@@ -109,7 +117,7 @@ export function withAidStation(land: Land): Land {
       for (const [x, y, z, cell] of at.get(c) ?? []) square[inChunk(x, y, z)] = cell
       return square
     },
-    topOf: (c) => Math.max(land.topOf(c), at.has(c) ? GROUND_Y + Math.ceil(RIDGE_H) : 0),
+    topOf: (c) => Math.max(land.topOf(c), ...(at.get(c) ?? []).map(([, y]) => y + Math.ceil(RIDGE_H))),
     isFine: (c) => at.has(c) || land.isFine(c),
     fineOf: (c) => {
       const fine = land.fineOf(c)
@@ -117,7 +125,7 @@ export function withAidStation(land: Land): Land {
       const [cx, cz] = cornerOf(c)
       const base: FineSquare = fine ?? { high: null, tops: new Map(), pieces: [], boxes: [], slopes: [] }
       const made = TENTS.filter((t) => chunkOf(t.x, t.z) === c).map((t) => drawTent(t, tone))
-      return { ...base, pieces: [...base.pieces, ...made.flatMap((m) => m.pieces)], boxes: [...base.boxes, ...made.flatMap((m) => m.boxes), ...drawBags(cx, cz, tone)], slopes: [...base.slopes, ...made.flatMap((m) => m.slopes)] }
+      return { ...base, pieces: [...base.pieces, ...made.flatMap((m) => m.pieces)], boxes: [...base.boxes, ...made.flatMap((m) => m.boxes), ...TENTS.flatMap((t) => drawBags(t, cx, cz, tone))], slopes: [...base.slopes, ...made.flatMap((m) => m.slopes)] }
     },
   }
 }

@@ -34,15 +34,15 @@ export function ringIn(e: HTMLElement, picture: string, s: number, goneS = 0) {
     svg.append(c)
     return c
   }
-  circle('stroke-white/20')
-  const arc = circle('stroke-sky-300 [stroke-dasharray:1]')
+  circle('stroke-foreground/20')
+  const arc = circle('stroke-highlight [stroke-dasharray:1]')
   box.append(img, svg)
   e.append(box)
   const going = goRound(arc, s, goneS)
   return (isDone: boolean) => {
     if (isDone) going.finish()
     else going.pause()
-    arc.setAttribute('class', cn('[stroke-dasharray:1]', isDone ? 'stroke-emerald-400' : 'stroke-red-500'))
+    arc.setAttribute('class', cn('[stroke-dasharray:1]', isDone ? 'stroke-good' : 'stroke-danger'))
     const last = isDone
       ? [{ opacity: 1, scale: 1 }, { opacity: 1, scale: 1.15, offset: 0.4 }, { opacity: 0, scale: 1.2 }]
       : [{ opacity: 1, translate: '0' }, { opacity: 1, translate: '-4px', offset: 0.2 }, { opacity: 1, translate: '4px', offset: 0.5 }, { opacity: 0, translate: '0' }]

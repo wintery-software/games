@@ -10,7 +10,7 @@ import { keepNoFocus } from '@/components/weatPlace'
 import type { Mate } from '@/weat/net'
 import type { Listed, Play } from '@/weat/play'
 import { healthMost } from '@/weat/stats'
-import { BAR, BODY, CONTROL, CORNER, GROUND, LABEL, NOTE, SMALL } from '@/weat/style'
+import { BAR, BODY, CONTROL, CORNER, GROUND, LABEL, NOTE, SMALL, VALUE } from '@/weat/style'
 import { TEAM_MAX, type TeamNow } from '@/weat/teams'
 
 // The player's team in Weat (weat/teams.ts), in the corner at the top left: under how many are in the world, one plate
@@ -71,8 +71,8 @@ function Person({ name, level, city, children }: Listed & { children: ReactNode 
         <span className="truncate leading-5">{name}</span>
         {level && (
           <span className={cn(NOTE, 'truncate')}>
-            等级 {level}
-            {city && ` · ${city}`}
+            等级 <span className={VALUE}>{level}</span>
+            {city && <> · <span className={VALUE}>{city}</span></>}
           </span>
         )}
       </span>
@@ -110,11 +110,11 @@ function Plate({ name, mate, isHere, onOpen }: { name: string; mate?: Mate; isHe
       <span className={cn(CONTROL, GROUND, 'flex h-9.5 w-32 flex-col justify-center gap-1 px-2')}>
         <span className="flex items-center justify-between gap-2 text-[13px] leading-4 font-medium">
           <span className="min-w-0 truncate">{name}</span>
-          {isHere ? mate && <span className={cn(SMALL, share < LOW && 'text-red-400')}>{mate.health}</span> : <span className={NOTE}>离线</span>}
+          {isHere ? mate && <span className={cn(SMALL, share < LOW && 'text-destructive')}>{mate.health}</span> : <span className={NOTE}>离线</span>}
         </span>
         {isHere && (
           <span className={cn(BAR, 'block h-1.5')}>
-            <span className="block h-full bg-red-500 transition-[width] duration-150 ease-out" style={{ width: `${share * 100}%` }} />
+            <span className="block h-full bg-danger transition-[width] duration-150 ease-out" style={{ width: `${share * 100}%` }} />
           </span>
         )}
       </span>
