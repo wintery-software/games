@@ -138,7 +138,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
         )}
       </div>
 
-      <Card size="sm">
+      <Card size="sm" className="shrink-0">
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -206,7 +206,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
       </Card>
       <Part
         name="对比"
-        className="@max-2xl:order-1"
+        className="shrink-0 @max-2xl:order-1"
         action={
           <Select items={againsts} value={against} onValueChange={(to) => to && setAgainst(to as typeof against)}>
             <SelectTrigger aria-label="对比对象" className="min-w-32">
