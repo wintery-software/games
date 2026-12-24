@@ -251,13 +251,13 @@ export default {
   wear: { head: 'Head', body: 'Body', vest: 'Vest', legs: 'Legs', feet: 'Feet', back: 'Back' },
   kind: { fresh: 'Fresh', food: 'Food', drink: 'Drinks', medicine: 'Medicine', gun: 'Guns', ammo: 'Ammo', weapon: 'Weapons', clothing: 'Clothing', material: 'Materials', zombie: 'Zombies', effect: 'Effects' },
   thing: {
-    errands: 'Errands', crates: 'Crates to Move', pallet: 'Drop-Off',
+    clerk: 'Clerk', crates: 'Crates', pallet: 'Pallet',
     till: 'Register', shelf: 'Shelf', coldRoom: 'Cooler', kitchen: 'Kitchen Counter', crate: 'Crate', tools: 'Tool Cabinet', desk: 'Desk', medicine: 'Medicine Cabinet', locker: 'Locker', evidence: 'Evidence Locker', equipment: 'Police Gear Locker', trunk: 'Trunk', carTrunk: 'Trunk',
     cupboard: 'Cupboard', fridge: 'Fridge', stove: 'Stove', diningChair: 'Dining Chair', workbench: 'Workbench', sofa: 'Sofa', wardrobe: 'Wardrobe', bed: 'Bed', chair: 'Chair', bathtub: 'Bathtub',
     doctor: 'Army Doctor', surgery: 'Operating Table', lane: 'Lane', counter: 'Counter', coolers: 'Coolers', supplies: 'Supplies', fittingRoom: 'Fitting Room', exit: 'Exit', car: 'Car', coins: 'Coins',
   },
   place: { aid: 'Army Aid Station', 'aid-downtown': 'Saint James Park Army Aid Station' },
-  do: { view: 'View', haul: 'Pick Up', stow: 'Put Down', putBack: 'Put Back', enter: 'Enter', leave: 'Leave', open: 'Open', putFood: 'Store All Food', putClothes: 'Store All Clothes', cook: 'Cook', forge: 'Upgrade', sleep: 'Sleep', sit: 'Sit', bathe: 'Take a Shower', shop: 'Shop', search: 'Search', treat: 'Get Treated', surgery: 'Gender Reassignment Surgery', stopSurgery: 'Stop Surgery', newPaper: 'New Target', drive: 'Drive', change: 'Change', getUp: 'Get Up', standUp: 'Stand Up' },
+  do: { talk: 'Talk', haul: 'Pick Up', stow: 'Put Down', putBack: 'Put Back', enter: 'Enter', leave: 'Leave', open: 'Open', putFood: 'Store All Food', putClothes: 'Store All Clothes', cook: 'Cook', forge: 'Upgrade', sleep: 'Sleep', sit: 'Sit', bathe: 'Take a Shower', shop: 'Shop', search: 'Search', treat: 'Get Treated', surgery: 'Gender Reassignment Surgery', stopSurgery: 'Stop Surgery', newPaper: 'New Target', drive: 'Drive', change: 'Change', getUp: 'Get Up', standUp: 'Stand Up' },
   city: {
     Campbell: 'Campbell',
     Cupertino: 'Cupertino',

@@ -11,9 +11,9 @@ export const thing = (kind: string, id: string, x: number, z: number, w: number,
 export const shelf = (kind: string, of: Shelf, id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `${of}-${id}`, kind, x, z, w, d, faces, name: `weat.kind.${of}`, does: 'shop' })
 /** A till, behind its bars: all the shop has. */
 const till = (id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `till-${id}`, kind: 'till', x, z, w, d, faces, name: 'weat.thing.till', does: 'shop' })
-/** Where what is asked for is written up (errands.ts). */
-export const errandBoard = (x: number, z: number, faces: 'east' | 'west'): Fixture => ({ id: 'errands', kind: 'errandBoard', x, z, w: 1, d: 2, faces, name: 'weat.thing.errands', does: 'errand' })
-/** What is to be moved (work.ts), and where to. */
+/** Where whoever serves gives out errands and work, too. */
+const served = (f: Fixture): Fixture => ({ ...f, giver: 'weat.thing.clerk' })
+/** What is to be moved (work.ts), and where to: they only stand there until the work is taken. */
 export const crates = (x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: 'crates', kind: 'crates', x, z, w, d, faces, name: 'weat.thing.crates', does: 'haul' })
 export const pallet = (x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: 'pallet', kind: 'pallet', x, z, w, d, faces, name: 'weat.thing.pallet', does: 'stow' })
 /** One no higher than the waist: shots go over it. */
@@ -36,10 +36,9 @@ const STATION: RoomPlan = {
     wholeOf('coolers', 'weat.thing.coolers', [shelf('cooler', 'drink', 'cold', 0, 0, 3, 1, 'south'), shelf('cooler', 'fresh', 'cold', 3, 0, 2, 1, 'south')]),
     thing('pumpDesk', 'one', 6, 0, 4, 1, 'south'),
     wholeOf('food-shelves', 'weat.kind.food', [shelf('shelf', 'food', 'one', 2, 2, 4, 1, 'south'), shelf('shelf', 'food', 'two', 2, 4, 4, 1, 'south')]),
-    till('one', 9, 2, 1, 3, 'west'),
+    served(till('one', 9, 2, 1, 3, 'west')),
     shelf('stand', 'medicine', 'stand', 0, 2, 1, 1, 'east'),
     thing('extinguishers', 'one', 0, 4, 1, 1, 'east'),
-    errandBoard(0, 5, 'east'),
     crates(8, 7, 2, 1, 'north'),
     pallet(0, 3, 1, 1, 'east'),
     thing('cones', 'one', 10, 7, 1, 1, 'north'),
@@ -83,14 +82,14 @@ const GUNS: RoomPlan = {
     ...[3, 13].map((x) => low(thing('gunBench', `${x}`, x, 26, 5, 1, 'north'))),
     low(thing('brass', 'one', 21, 26, 1, 1, 'north')),
     // The counter, and the wall behind it: one thing to who buys there.
-    wholeOf('counter', 'weat.thing.counter', [
+    served(wholeOf('counter', 'weat.thing.counter', [
       low(shelf('showcase', 'gun', 'case', 3, 30, 4, 1, 'south')),
       low(shelf('showcase', 'gun', 'case7', 7, 30, 4, 1, 'south')),
       low(shelf('showcase', 'ammo', 'case', 11, 30, 4, 1, 'south')),
       low(till('one', 15, 30, 2, 1, 'south')),
       ...[2, 5, 8, 11].map((x) => shelf('gunwall', 'gun', `wall${x}`, x, 28, 3, 1, 'south')),
       shelf('gunwall', 'weapon', 'wall14', 14, 28, 3, 1, 'south'),
-    ]),
+    ])),
     // What else is sold, and what is mended.
     thing('gridwall', 'one', 18, 28, 3, 1, 'south'),
     thing('gridwall', 'two', 21, 28, 3, 1, 'south'),
@@ -101,7 +100,6 @@ const GUNS: RoomPlan = {
     low(thing('workbench', 'one', 0, 33, 1, 3, 'east')),
     thing('boards', 'south', 11, 39, 2, 1, 'north'),
     thing('boards', 'south2', 16, 39, 2, 1, 'north'),
-    errandBoard(29, 36, 'west'),
     low(thing('sandbags', 'door', 29, 38, 1, 2, 'west')),
   ],
   staff: {

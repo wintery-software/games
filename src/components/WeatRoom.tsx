@@ -7,6 +7,7 @@ import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDi
 import { Coins } from '@/components/WeatCoins'
 import { ShopPanel } from '@/components/WeatShop'
 import { SITE_PANELS } from '@/components/WeatSites'
+import { TalkView } from '@/components/WeatTasks'
 import { t } from '@/i18n'
 import type { GearKind } from '@/weat/gear'
 import type { Own } from '@/weat/net'
@@ -37,6 +38,7 @@ export type Panel = { is: 'dialog' | 'beside'; View: (props: PanelProps) => Reac
 
 export const PANELS: Record<string, Panel> = {
   ...SITE_PANELS,
+  talk: { is: 'dialog', View: TalkView },
   shop: { is: 'dialog', View: ShopPanel },
   cupboard: { is: 'dialog', View: StoreDialog },
   fridge: { is: 'dialog', View: StoreDialog },
@@ -61,9 +63,6 @@ export function AtThing({ play, thing, children }: { play: Play; thing: string; 
 /** How far from a thing's middle what there is to do with it stands (px), and how long after each the next one comes (ms). */
 const RING_PX = 40
 const RING_EACH_MS = 35
-/** In a list: how far under it the first is, and from one to the next (a finger finds each). */
-const LIST_PX = 20
-const LIST_EACH_PX = 48
 /** Where each stands, of so many: from the right, round under the thing, to the left (its name is over it); more than three go on up both sides. */
 const ringAt = (i: number, n: number) => {
   const over = n > 3 ? Math.PI / 5 : 0
@@ -78,8 +77,6 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
   const doings = play.doingsWith(thing)
   /** (A tap that opened the menu ends in a click on whatever has come under the finger: only what is pressed anew is meant.) */
   const isPressed = useRef(false)
-  /** (Those with coins to them have long names: one under another.) */
-  const isList = doings.some((doing) => doing.coins)
   return (
     <AtThing play={play} thing={thing.id}>
       {doings.map((doing, i) => {
@@ -87,7 +84,7 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
         const [x, y] = [Math.cos(angle), Math.sin(angle)]
         return (
           // (Each reaches outward from the ring: its near side is on it. A press on one that is off goes no farther, to the world.)
-          <div key={doingName(doing)} role="group" aria-label={thingName(thing)} className="pointer-events-auto absolute" style={{ transform: isList ? `translate(-50%, ${LIST_PX + i * LIST_EACH_PX}px)` : `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
+          <div key={doingName(doing)} role="group" aria-label={thingName(thing)} className="pointer-events-auto absolute" style={{ transform: `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
             <GlassButton
               size="sm"
               material={i ? 'clear' : 'tinted'}
@@ -99,7 +96,7 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
               onClick={(e) => (isPressed.current || !e.detail) && play.do(thing, doing)}
             >
               {doingName(doing)}
-              {!!(doing.coins ?? doing.price) && <Coins n={(doing.coins ?? doing.price)!} />}
+              {!!doing.price && <Coins n={doing.price} />}
               {isKeyed && <kbd className={KEY}>{i ? i + 1 : 'F'}</kbd>}
             </GlassButton>
           </div>

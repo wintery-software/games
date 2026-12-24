@@ -52,7 +52,7 @@ import { QUALITY_TEXT } from '@/components/weatQuality'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { MateDialog, PlayerDialog } from '@/components/WeatPlayer'
 import { Online, TeamPlates } from '@/components/WeatTeam'
-import { ErrandNow } from '@/components/WeatErrand'
+import { JournalDialog, TasksNow } from '@/components/WeatTasks'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { TakesTime } from '@/components/WeatSites'
 import { Readings, weatSettings } from '@/components/WeatSettings'
@@ -153,6 +153,7 @@ const WINDOW_PLACES = {
   pack: { x: 1, y: 0.5 },
   player: { x: 0, y: 0.5 },
   codex: { x: 0, y: 0.5 },
+  journal: { x: 0, y: 0.5 },
   settings: { x: 0, y: 0.5 },
   map: { x: 1, y: 0.5 },
   mate: { x: 0, y: 0.5 },
@@ -204,9 +205,10 @@ function Game() {
   const [isBagOpen, setIsBagOpen] = useState(false)
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
   const [isCodexOpen, setIsCodexOpen] = useState(false)
+  const [isJournalOpen, setIsJournalOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  const OPENS: Record<MenuEntry, Dispatch<SetStateAction<boolean>>> = { player: setIsPlayerOpen, pack: setIsBagOpen, codex: setIsCodexOpen, settings: setIsSettingsOpen }
+  const OPENS: Record<MenuEntry, Dispatch<SetStateAction<boolean>>> = { player: setIsPlayerOpen, pack: setIsBagOpen, journal: setIsJournalOpen, codex: setIsCodexOpen, settings: setIsSettingsOpen }
   /** Who is in the world, to be asked into the team; and the one of it whose screen is open. */
   const [isOnlineOpen, setIsOnlineOpen] = useState(false)
   const [mateAt, setMateAt] = useState<string | null>(null)
@@ -309,7 +311,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null)
+          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null)
         },
       },
       areaOf(),
@@ -435,7 +437,8 @@ function Game() {
       if (slot) return setAt(+slot[1] - 1)
       if (e.code === 'KeyB') setIsBagOpen(!isBagOpen)
       else if (e.code === 'KeyC' && !RULES.isBuildable) setIsPlayerOpen(!isPlayerOpen)
-      else if (e.code === 'KeyJ' && !RULES.isBuildable) setIsCodexOpen(!isCodexOpen)
+      else if (e.code === 'KeyJ' && !RULES.isBuildable) setIsJournalOpen(!isJournalOpen)
+      else if (e.code === 'KeyK' && !RULES.isBuildable) setIsCodexOpen(!isCodexOpen)
       else if (e.code === 'KeyM') setIsMapOpen(!isMapOpen)
       else if (e.code === 'KeyT') setIsOnlineOpen((was) => !was)
       // (F is the window's in use where it has something for it; it shuts the window of the thing at hand, too.)
@@ -445,7 +448,7 @@ function Game() {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [isBagOpen, isPlayerOpen, isCodexOpen, isMapOpen, isUsing, used, near, isCovered, setAt, play, windows])
+  }, [isBagOpen, isPlayerOpen, isCodexOpen, isJournalOpen, isMapOpen, isUsing, used, near, isCovered, setAt, play, windows])
 
   // Enter opens the chat, whatever was pressed last with the mouse; a button come to with Tab it presses, as ever.
   const isTabbed = useRef(false)
@@ -793,7 +796,7 @@ function Game() {
         <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+8px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[calc(var(--side)+8px)]', HIDING)}>
           {isNarrow && <Navigator play={play} leads={shown.leads} className="mb-2 max-w-[calc(100vw-2*max(4vw,20px)-104px-44px)]" />}
           <TeamPlates team={shown.team} mates={shown.mates} id={play.myId} onOpen={(id) => (setMateAt(id), setIsMateOpen(true))} />
-          {shown.own.errand && <ErrandNow errand={shown.own.errand} pack={shown.own.pack} className="mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-44px))]" />}
+          {(shown.own.errand || shown.own.job) && <TasksNow own={shown.own} now={play.earthNow} className="mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-44px))]" />}
         </div>
       )}
       {/* In the corner at the top right, level with what is at the left; held sideways, by the column. */}
@@ -838,6 +841,7 @@ function Game() {
       </GlassDialog>
       {play && mate && <MateDialog open={isMateOpen} onOpenChange={setIsMateOpen} mate={mate} name={shown.team.members.find((m) => m.id === mateAt)?.name ?? ''} {...{ play, pictureOf: gearPictureOf }} />}
       {play && <CodexDialog open={isCodexOpen} onOpenChange={setIsCodexOpen} {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
+      {play && <JournalDialog open={isJournalOpen} onOpenChange={setIsJournalOpen} play={play} own={shown.own} />}
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
           <DialogHead title={t('weat.pack.title')} />

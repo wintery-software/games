@@ -13,7 +13,8 @@ import { KEY } from '@/weat/style'
 const ENTRIES = {
   player: { name: 'weat.player.title', key: 'C' },
   pack: { name: 'weat.pack.title', key: 'B' },
-  codex: { name: 'weat.codex.title', key: 'J' },
+  journal: { name: 'weat.journal.title', key: 'J' },
+  codex: { name: 'weat.codex.title', key: 'K' },
   settings: { name: 'shared.settings.title', key: undefined },
 } as const satisfies Partial<Record<keyof typeof MENU_ICONS, unknown>>
 export type MenuEntry = keyof typeof ENTRIES
@@ -25,7 +26,7 @@ export const MenuPicture = ({ of, className }: { of: MenuEntry; className?: stri
 /** `isKeyed`: played with a keyboard. */
 export function Menu({ own, isKeyed, onOpen, className }: { own: Pick<Own, 'xp' | 'points'>; isKeyed: boolean; onOpen: (entry: MenuEntry) => void; className?: string }) {
   return (
-    <GlassButtonGroup size="lg" aria-label={t('weat.hud.menu')} className={cn(PLACES, 'w-48 shrink-0 grid-cols-4', className)}>
+    <GlassButtonGroup size="lg" aria-label={t('weat.hud.menu')} className={cn(PLACES, 'w-60 shrink-0 grid-cols-5', className)}>
       {ALL.map((entry) => {
         const { name: named, key } = ENTRIES[entry]
         const name = t(named)

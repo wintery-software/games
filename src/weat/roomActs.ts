@@ -10,7 +10,7 @@ import { FARS_M, type Paper } from './range'
 import { shopAct } from './shopActs'
 import type { Rest } from './spots'
 import { SITE_ACTS } from './siteActs'
-import { haulAct, stowAct } from './workActs'
+import { haulAct, stowAct, workAct } from './workActs'
 
 /** What an act may do in the world. What it changes of the player, it says it has (`packNew`, `ownNew`). */
 export type ActHost = {
@@ -49,7 +49,7 @@ export const ROOM_ACTS: Record<string, Act> = {
   ...SITE_ACTS,
   shop: shopAct,
   lane: (_, { far }, host) => host.paper(far === undefined ? { holes: [] } : FARS_M.some((m) => m === far) ? { far: far as number } : {}),
-  errand: errandAct,
+  talk: (p, ask, host) => (ask.works === true ? workAct : errandAct)(p, ask, host),
   haul: haulAct,
   stow: stowAct,
   ...HOME_ACTS,

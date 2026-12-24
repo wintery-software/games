@@ -8,7 +8,7 @@ export default {
     ingredients: '食材不足',
     stock: '库存不足',
     shopCoins: '商店金币不足',
-    errandNew: '差事已更新',
+    errandNew: '任务已更新',
     goodsNew: '商品已更新',
     packFull: '背包已满',
     packRoom: '背包空间不足',
