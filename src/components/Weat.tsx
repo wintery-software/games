@@ -859,7 +859,7 @@ function Game() {
       {/* (Used by holding, it is broken off by letting go.) */}
       {play && isGoing(shown.using) && settings.useBy !== 'hold' && !isAway && <StopUsing play={play} isTouch={pad.isShown} />}
       {play && shown.timed && (
-        <AtThing key={shown.timed.thing} play={play} thing={shown.timed.thing}>
+        <AtThing play={play} thing={shown.timed.thing}>
           <TimeRing time={shown.timed} label={t(TIMED[shown.timed.does].name)} className="absolute -translate-1/2">
             <Icon icon={TIMED[shown.timed.does].icon} />
           </TimeRing>
