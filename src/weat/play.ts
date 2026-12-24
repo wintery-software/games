@@ -47,7 +47,9 @@ import { isOpenAt } from './hours'
 import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
-import { Ears, groundAt, stuffOf, type Around, type Sound } from './hear'
+import { CUES, heardAt, tracksAt } from './opening'
+import { OpeningScene } from './openingScene'
+import { Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
 import type { Ear, Place } from './mixer'
 import { actLong, type CarHeard, type How, type Muttered, type RowHeard } from './sound'
 import { ROLL_V, STILL as QUIET, TYRES_FAR, tyresOf } from './tyres'
@@ -173,6 +175,8 @@ export type Hearing = {
   outdated: () => void
   /** The world has the player no more, on this page (`why`), which stands still until they are back on it (null). */
   putOut: (why: PutOut | null) => void
+  /** The opening is shown in place of the world (`is`), or is over; how far it is, `opening` says. */
+  openingShown: (is: boolean) => void
   /** They ride a lift: it is all that is seen (`on`), goes (`out`), and they are out of it (null). */
   riding: (ride: 'on' | 'out' | null) => void
   /** A thing is put to use; null: they are away from the one whose window is open. */
@@ -750,6 +754,12 @@ export class Play {
   private share = 0
   /** Since when it is dark, somewhere else (ms); null: it is not. */
   private darkAt: number | null = null
+  /** How the crisis began, while it is shown: nothing else is seen, and the world goes on. */
+  opening: OpeningScene | null = null
+  /** It is to be shown before they choose who they are: the page's, for one who has not seen it. */
+  isOpeningDue = false
+  /** What goes on being heard of it. */
+  private openingHeard: Partial<Around> | null = null
   /** The lift they ride, since when (ms), and how many pictures of what is at its other end were drawn unseen, one after another each in good time, and in all. */
   private lift: { ride: Ride; at: number; smooth: number; all: number } | null = null
   /** They are on their way through a door; and the doors that anyone has opened, till they are shut again. */
@@ -920,8 +930,9 @@ export class Play {
       const s = (now - this.last) / 1000
       const dt = Math.min(0.1, s)
       this.last = now
-      if (this.outBy) return
-      if (!this.isIn) this.load(dt, now)
+      if (this.outBy) return this.opening?.end()
+      if (this.opening) this.turnOpening(dt, now)
+      else if (!this.isIn) this.load(dt, now)
       else if (this.me && !this.paused) {
         this.turn(dt, now)
         // (Under a panel or a ride of the lift the picture is not what it is in play.)
@@ -1124,6 +1135,7 @@ export class Play {
     // (Put down somewhere else meanwhile, there is more to do; the bar only waits.)
     this.share = Math.max(this.share, share)
     this.hears.loading(this.share, this.trouble)
+    if (me && this.rehearsed === 1 && this.isOpeningDue && !this.own.gender) return void this.playOpening()
     if (!me || this.rehearsed < 1 || (squares < 1 && !isLate)) return
     this.turn(dt, now)
     this.smooth = { n: dt * 1000 < SMOOTH_MS ? this.smooth.n + 1 : 0, all: this.smooth.all + 1 }
@@ -1137,6 +1149,60 @@ export class Play {
     // (Each time they come it is at north, unless they left it otherwise on this page.)
     if (!this.wheel && this.camera === 'north') this.keepCamera('north')
     this.hears.entered()
+  }
+  /** How the crisis began (opening.ts), in place of the world, from its beginning; whether it is, for nothing is in its way. */
+  playOpening() {
+    if (this.opening || !this.land || !this.me || (this.isIn && this.isBusy)) return false
+    this.isOpeningDue = false
+    this.letPointersGo()
+    this.stage.isCovered = false
+    this.opening = new OpeningScene(
+      { stage: this.stage, land: this.land, grid: () => this.grid, footing: () => this.footing, isUpright: () => this.page.h > this.page.w, moving: () => this.moving(), isStill: isStillPreferred() },
+      this.zoom,
+    )
+    this.hears.cars([])
+    this.hears.rows([])
+    this.hears.acoustics(null)
+    this.hears.hush()
+    this.hears.openingShown(true)
+    return true
+  }
+  private turnOpening(dt: number, now: number) {
+    const opening = this.opening!
+    const was = opening.s
+    // (Harmed, or fallen, they are back in the world at once.)
+    if (this.isIn && this.isBusy) opening.end()
+    else {
+      opening.turn(dt)
+      this.stage.turnSignals(this.earthNow)
+    }
+    if (opening.isOver) return this.endOpening()
+    const heard = heardAt(opening.s)
+    if (heard !== this.openingHeard) this.hears.around({ ...SILENT, ...(this.openingHeard = heard) })
+    this.look = opening.place
+    this.seen = { ...this.look, y: 0 }
+    // (Heard from the middle of the picture, and each so far into it.)
+    const right = this.stage.right
+    this.hears.ear({ ...this.seen, right })
+    const into = (far: number) => (far ? { x: this.look!.x + right.z * far, y: 0, z: this.look!.z - right.x * far } : null)
+    for (const { at, name, far, k } of CUES) if (was < at && opening.s >= at) this.hears.sound(name, into(far), { k })
+    const tracks = tracksAt(opening.s)
+    this.hears.rows(tracks ? [{ name: 'robot-tracks', who: 'opening', at: into(tracks)! }] : [])
+    this.askLand(now)
+  }
+  private endOpening() {
+    this.opening = this.openingHeard = this.look = null
+    this.hears.around(SILENT)
+    this.hears.rows([])
+    if (this.tried) this.showWeather(sampleOf(this.tried), true)
+    else if (this.weather) this.showWeather(this.weather, true)
+    if (this.me) this.seen = { x: this.me.x, y: this.me.y, z: this.me.z }
+    // (What is round them may have been forgotten meanwhile.)
+    this.stage.isCovered = true
+    this.saidAt = performance.now()
+    this.hears.openingShown(false)
+    if (this.isIn && !this.fallen) this.cover()
+    else if (this.isIn) this.stage.isCovered = false
   }
   /** They are somewhere else: dark, until that is there to be seen. */
   private cover(isBack = false) {
@@ -2562,7 +2628,7 @@ export class Play {
     if (!this.tried) this.showWeather(weather, isNow)
   }
   private showWeather(weather: Weather, isNow: boolean) {
-    this.stage.sky.set(weather, isNow)
+    if (!this.opening) this.stage.sky.set(weather, isNow)
     this.hears.shown({ weather })
   }
   private bolt(x: number, y: number, z: number) {
@@ -2638,7 +2704,7 @@ export class Play {
 
   /** One is heard from there. `who`: whose it is, where two of a kind at once are two; `of`: what makes it, if it goes along with that; `inS`: only so soon. */
   private sound(name: Sound, x: number, y: number, z: number, k?: number, who?: string, of?: Place, inS?: number) {
-    if (this.me && this.isIn && !this.lift && !this.isCatchingUp) this.hears.sound(name, { x, y, z }, { k, who, of, inS, zone: this.room && roomZoneAt(this.room.plan, this.room.slot, { x, z }) })
+    if (this.me && this.isIn && !this.lift && !this.opening && !this.isCatchingUp) this.hears.sound(name, { x, y, z }, { k, who, of, inS, zone: this.room && roomZoneAt(this.room.plan, this.room.slot, { x, z }) })
   }
 
   /** What is over a robot: its level, and a bar under that. */

@@ -36,6 +36,9 @@ const BIRD_GAIN: Record<Bird, number> = { crow: 0.1, pigeon: 0.18, 'collared-dov
 /** A car's horn by where it was made, pressed for a moment and held. */
 const horn = (make: Make, how: 'short' | 'long'): Way => ({ file: `vehicles/horn-${make}-${how}`, gain: 0.2, heard: 44 })
 
+/** Those named for more than the moment they are of. */
+const OPENING_FILES: Record<string, string> = { repair: 'lamp-repair', power: 'power-return' }
+
 export const WAYS: Record<Sound, Way> = {
   ...each('step', GROUNDS, (g) => ({ file: stepOf(g), gain: STEP_GAIN[g], heard: 6 })),
   // (Running, a foot falls harder, and is off again sooner.)
@@ -70,6 +73,8 @@ export const WAYS: Record<Sound, Way> = {
   // (A robot struck, by the same.)
   'strike-metal': { file: 'melee/blunt-hit-metal', gain: 0.5, heard: 18 },
   'strike-blade-metal': { file: 'melee/blade-hit-metal', gain: 0.36, heard: 18 },
+  // (The opening's: opening.ts has when.)
+  ...each('opening', ['escape', 'blackout', 'repair', 'power', 'typing', 'ranks'], (what) => ({ file: `opening/${OPENING_FILES[what] ?? what}`, gain: 0.5, heard: 60, stray: 0 })),
   // (What is heard of the robots, as robotVoices.ts has it: under the player's own weapons, and never a din.)
   'robot-idle': { file: 'robots/idle', gain: 0.16, heard: 18 },
   'robot-alert': { file: 'robots/alert', gain: 0.28, heard: 20 },
@@ -175,6 +180,9 @@ export const LOOPS: Record<Looping, { file: string; gain: number; turnS: number 
   propeller: { file: 'machines/propeller-loop', gain: 0.35, turnS: 0.3 },
   lift: { file: 'buildings/elevator-ride-loop', gain: 0.3, turnS: 0.12 },
   fire: { file: 'ambience/fire-loop', gain: 0.24, turnS: 0.5 },
+  servers: { file: 'opening/server-hall-loop', gain: 0.3, turnS: 0.6 },
+  march: { file: 'opening/machine-march-loop', gain: 0.3, turnS: 0.6 },
+  computers: { file: 'opening/cellar-loop', gain: 0.22, turnS: 0.6 },
   roll: { file: 'vehicles/roll-road-loop', gain: 0.11, turnS: 0.15 },
   rollRough: { file: 'vehicles/roll-rough-loop', gain: 0.16, turnS: 0.15 },
   skid: { file: 'vehicles/skid-road-loop', gain: 0.26, turnS: 0.06 },

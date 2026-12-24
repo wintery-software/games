@@ -1,6 +1,6 @@
 import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, DashboardSquare01Icon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, ClapperboardIcon, DashboardSquare01Icon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
 import { Icon, SquareIcons } from '@/components/Icon'
@@ -40,6 +40,7 @@ import { Fell } from '@/components/WeatFell'
 import { Keyed } from '@/components/WeatKey'
 import { GenderDialog } from '@/components/WeatGender'
 import { RefusedDialog } from '@/components/WeatRefused'
+import { Opening } from '@/components/WeatOpening'
 import { WeatPutOut } from '@/components/WeatPutOut'
 import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
@@ -81,6 +82,7 @@ import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS,
 import type { Own, PutOut } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
 import { type Fallen, isPlayed, NOTHING, type Opened, PAPER_PIN, Play, type Shown, type Trouble } from '@/weat/play'
+import { OPENING_KEY } from '@/weat/opening'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
@@ -265,7 +267,10 @@ function Game() {
   const isChoosing = shown.isReady && !shown.own.gender
   /** On another device or page now: this one stands still. */
   const [outBy, setOutBy] = useState<PutOut | null>(null)
-  const isAway = isFalling || !!ride || !!outBy
+  /** How the crisis began: still to be shown to one who is new here; and shown now. */
+  const [isOpeningDue, setIsOpeningDue] = useState(() => !localStorage.getItem(OPENING_KEY))
+  const [isOpening, setIsOpening] = useState(false)
+  const isAway = isFalling || !!ride || !!outBy || isOpening
   // (Windows cover nothing: the game goes on beside them.)
   const windows = useWindows()!
   const isBlocked = !!useOfWindows((all) => all.isBlocked)
@@ -328,6 +333,12 @@ function Game() {
           setIsSettingsOpen(false)
           silence()
         },
+        openingShown: (is) => {
+          setIsOpening(is)
+          if (is) return closeAll(), setIsSettingsOpen(false)
+          localStorage.setItem(OPENING_KEY, '1')
+          setIsOpeningDue(false)
+        },
         riding: (ride) => {
           setRide(ride)
           // (The ride is a loading too: refreshed in place of it.)
@@ -369,6 +380,7 @@ function Game() {
     // (Nor is anything of the other games' fetched, or made, while this one is played.)
     const release = holdPreload()
     prepareUiSound()
+    made.isOpeningDue = !localStorage.getItem(OPENING_KEY)
     made.start()
     setPlay(made)
     return () => {
@@ -727,7 +739,7 @@ function Game() {
       dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
       refresh={{
-        isBusy: () => !play || isLoading || !!outBy || play.isBusy,
+        isBusy: () => !play || isLoading || !!outBy || isOpening || play.isBusy,
         isEndless: true,
         leave,
         // (Held upright, in the middle of what the small map leaves.)
@@ -789,7 +801,10 @@ function Game() {
       isFootHidden={isAway}
       settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
       // (There on a test server only: WeatAdmin.tsx.)
-      deeds={DEV_PANEL_ENABLED && isAdmin ? [{ key: 'admin', name: t('weat.settings.admin'), icon: DashboardSquare01Icon, onSelect: () => go('/weat/admin/') }] : []}
+      deeds={[
+        { key: 'opening', name: t('weat.opening.watch'), icon: ClapperboardIcon, onSelect: () => play?.playOpening() || notify(t('weat.opening.busy')) },
+        ...(DEV_PANEL_ENABLED && isAdmin ? [{ key: 'admin', name: t('weat.settings.admin'), icon: DashboardSquare01Icon, onSelect: () => go('/weat/admin/') }] : []),
+      ]}
       settingsOpen={{ is: isSettingsOpen, onChange: setIsSettingsOpen }}
     >
       <div
@@ -892,7 +907,7 @@ function Game() {
         </div>
       )}
 
-      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isAgain={isAgain} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
+      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isAgain={isAgain} isAside={isOpening} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (
@@ -1010,7 +1025,7 @@ function Game() {
 
       {play && (
         <GenderDialog
-          open={isChoosing && !outBy}
+          open={isChoosing && !isOpeningDue && !isOpening && !outBy}
           play={play}
           onChoose={(gender) => {
             // (Held at once: with the word of it back from the server they would be in the world.)
@@ -1029,6 +1044,7 @@ function Game() {
         }}
       />
 
+      {play && isOpening && !outBy && <Opening play={play} />}
       {fallen && !outBy && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
       {outBy && <WeatPutOut why={outBy} isLoading={isLoading} onEnter={() => (newerNow() ? void refresh({ leave: () => play!.leave() }) : play!.takeOver())} />}
 
