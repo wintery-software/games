@@ -29,7 +29,7 @@ import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { type Grain, grained } from './grain'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Grid } from './grid'
-import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
+import { figureOf, FOREARM_L, type Bones } from './figure'
 import type { Pose } from './falling'
 import { GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
@@ -43,6 +43,7 @@ import { Lift, type Boarding } from './liftModel'
 import { Mirror } from './mirror'
 import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel, type Pane } from './model'
 import { holdOf, Motion, type Going } from './motion'
+import { STYLES, styleFrom } from './robotShell'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
@@ -73,8 +74,8 @@ import { printWith } from './signs'
 import type { Paper } from './range'
 import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
-import { buildOf, isShared, LOOKS, robotGeometry } from './robotModel'
-import { ROBOT_KINDS, robotOf, type RobotKind } from './robots'
+import { isShared, LOOKS, robotBody, robotGeometry, type RobotBody } from './robotModel'
+import { ROBOT_KINDS, type RobotKind } from './robots'
 
 const TUNED = weatTuning.values
 
@@ -213,11 +214,11 @@ const CRISP_K = 9
 type Point = { x: number; y: number; z: number }
 type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 /** Someone's body, on its bones: what the right is of comes first of its legs and arms. `grip`: what the right hand holds, turned about it. */
-type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion }
+type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion; /** Its bones turned as its motion has them now. */ bend: () => void }
 /** Where a crate is held, from where the chest turns (m). */
 const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
-export type RobotModel = T.Group & { userData: Figure }
+export type RobotModel = T.Group & { userData: RobotBody }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
 export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; seen: string } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
@@ -292,6 +293,8 @@ export class Stage {
   /** The bodies' (figure.ts), as they are, and red all over; and what their shadows are drawn with. Their own: a material that goes from what has bones to what has none and back is made ready anew each time. */
   private bodyMaterial: T.MeshLambertMaterial
   private hurtMaterial: T.MeshLambertMaterial
+  /** A robot's whose lights are out. */
+  private outMaterial: T.MeshLambertMaterial
   private bodyShadow = new T.MeshDepthMaterial()
   private landShadow = new T.MeshDepthMaterial({ side: T.DoubleSide })
   private leaves: LeafMaterials
@@ -407,7 +410,8 @@ export class Stage {
     this.glassMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.55 }), 'vColor.a', 'vColor.rgb')
     this.bodyMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
     this.hurtMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
-    for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial]) m.shadowSide = T.FrontSide
+    this.outMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), '1.', 'vColor.rgb', false, this.bodyGrain)
+    for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial, this.outMaterial]) m.shadowSide = T.FrontSide
     // (The far walls of a building too: no thread of sun gets through where two pieces of its near ones meet.)
     this.landMaterial.shadowSide = T.DoubleSide
     this.kept = new KeptShadows(this.gl, this.scene, this.sun)
@@ -854,16 +858,16 @@ export class Stage {
 
   // ── What moves ──
 
-  private body(geometry: T.BufferGeometry, motion: Motion, build?: Build) {
-    const { mesh, bones } = figureOf(geometry, this.bodyMaterial, build)
+  private body(geometry: T.BufferGeometry, motion: Motion, grip: T.Group): Figure {
+    const { mesh, bones } = figureOf(geometry, this.bodyMaterial)
     mesh.customDepthMaterial = this.bodyShadow
-    return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL] }
+    return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL], bend: () => motion.bend(bones, grip) }
   }
   /** Someone; `isPlayer`: what they have in hand is made in full. */
   person(id: string, worn?: Worn, gender?: Gender, isPlayer = false): PersonModel {
     const g = new T.Group() as PersonModel
     const [grip, load] = [new T.Group(), new T.Group()]
-    g.userData = { ...this.body(personGeometry(id, worn, gender), new Motion(null, idHash(id) % 997)), grip, load, held: null, isPlayer }
+    g.userData = { ...this.body(personGeometry(id, worn, gender), new Motion(null, idHash(id) % 997), grip), grip, load, held: null, isPlayer }
     grip.position.set(0, -FOREARM_L, 0.02)
     g.userData.bones.foreR.add(grip)
     load.position.copy(LOAD_AT)
@@ -905,19 +909,19 @@ export class Stage {
     return g
   }
 
-  robot(kind: RobotKind, id: number): RobotModel {
+  robot(kind: RobotKind, id: number, level = 1): RobotModel {
     const g = new T.Group() as RobotModel
-    g.userData = this.body(robotGeometry(kind, id), new Motion(kind, id), buildOf(kind))
+    g.userData = robotBody(kind, id, level, this.bodyMaterial)
+    g.userData.mesh.customDepthMaterial = this.bodyShadow
     g.add(g.userData.mesh)
-    if (kind === 'demolisher') g.scale.setScalar(robotOf(kind).h / 1.72)
     this.scene.add(g)
     return g
   }
   /** Someone's body on by `dt` (motion.ts), as they go now. */
   move(p: PersonModel | RobotModel, going: Going, dt: number) {
-    const { motion, bones } = p.userData
+    const { motion } = p.userData
     motion.step(dt, going)
-    motion.bend(bones, 'grip' in p.userData ? p.userData.grip : null)
+    p.userData.bend()
     p.rotation.y = motion.yaw
   }
   /** A thing lying on the ground; one better than plain in a ring of its quality's colour, a mark laid over the world as a name is. */
@@ -965,9 +969,9 @@ export class Stage {
     for (const [n, k, lies] of [['shinR', 0.6, 0.06], ['shinL', 1.3, isForward ? 0.35 : 0.95]] as const) b[n].rotation.x = mix(b[n].rotation.x, mix(k * fling, lies, rest), limp)
     for (const n of ['footR', 'footL'] as const) b[n].rotation.x = mix(b[n].rotation.x, isForward ? 0.9 * rest : 0.3, limp)
   }
-  /** Red all over, or as they are. */
-  redden(p: PersonModel | RobotModel, isHurt: boolean) {
-    p.userData.mesh.material = isHurt ? this.hurtMaterial : this.bodyMaterial
+  /** Red all over, or as they are; `isOut`: a robot, its lights out. */
+  redden(p: PersonModel | RobotModel, isHurt: boolean, isOut = false) {
+    p.userData.mesh.material = isHurt ? this.hurtMaterial : isOut ? this.outMaterial : this.bodyMaterial
   }
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
@@ -1424,14 +1428,15 @@ export class Stage {
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) land.setAttribute(name, new T.Float32BufferAttribute(size * 3, size))
     const tree = new Builder(1)
     buildCell(tree, cellOf('tree'), 0, 0, 0)
-    const [things, one, hurt] = [this.mesh(tree.geometry()), this.robot('humanoid', 0), this.robot('humanoid', 0)]
+    const [things, one, hurt, out] = [this.mesh(tree.geometry()), this.robot('humanoid', 0), this.robot('humanoid', 0), this.robot('humanoid', 0)]
     things.material = this.thingsMaterial
     this.redden(hurt, true)
+    this.redden(out, false, true)
     const leaves = tree.foliage.geometry()
     const leafy = leaves && this.leaves.mesh(leaves)
     // (And a room's window.)
     const pane = this.outside.mesh([{ x: 0, y: 0, z: 0, out: [0, 1], w: 1, h: 1, open: 1 }])
-    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, pane, this.glassOf(things.geometry), ...(leafy ? [leafy] : []))
+    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, out, pane, this.glassOf(things.geometry), ...(leafy ? [leafy] : []))
     this.effects.all(0, 0, 0)
     // As they are for their shadows, and as the figure; and by themselves.
     const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
@@ -1484,7 +1489,7 @@ export class Stage {
   *models() {
     const put = (...all: T.BufferGeometry[]) => void this.samples.add(...all.map((g) => this.mesh(g)))
     for (const kind of ROBOT_KINDS)
-      for (let look = 0; look < LOOKS; look++) yield put(robotGeometry(kind, look))
+      for (const style of STYLES) for (let look = 0; look < LOOKS; look++) yield put(robotGeometry(kind, look, styleFrom(style)))
     for (let look = 0; look < BODIES * LOADS; look++) {
       const { body, lamps, brakes } = carParts(look)
       yield put(body, lamps, brakes)

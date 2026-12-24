@@ -22,7 +22,7 @@
  "folders": {
   "guns": "枪械：射击与装填",
   "melee": "近战",
-  "zombies": "丧尸",
+  "robots": "敌对机器",
   "player": "玩家",
   "footsteps": "脚步",
   "vehicles": "车辆",
@@ -705,31 +705,6 @@
    "verdict": "confirmed",
    "when": "从高处落入水中",
    "sound": "身体入水"
-  },
-  "zombies/death": {
-   "variants": 3,
-   "seconds": 0.57,
-   "level": 0.183,
-   "verdict": "confirmed",
-   "when": "丧尸被击倒",
-   "sound": "湿重、破碎的倒下声，不含喊叫"
-  },
-  "zombies/spitter-spit": {
-   "variants": 2,
-   "seconds": 0.3,
-   "level": 0.149,
-   "verdict": "confirmed",
-   "when": "喷吐者吐出毒液",
-   "sound": "黏液喷出"
-  },
-  "zombies/bloater-burst": {
-   "variants": 2,
-   "seconds": 0.72,
-   "level": 0.134,
-   "verdict": "redo",
-   "when": "膨胀者爆开",
-   "sound": "充满液体的身体爆裂，湿、厚、有冲击力",
-   "words": "不像"
   },
   "explosions/explosion": {
    "seconds": 2.16,
@@ -1791,67 +1766,76 @@
    "when": "按下界面按钮",
    "sound": "极短、极轻的一声",
    "verdict": "unheard"
-  },
-  "zombies/brute-step": {
-   "seconds": 1.04,
-   "level": 0.2,
-   "when": "巨型丧尸走近，每步一声",
-   "sound": "沉重的脚步，地面微震",
-   "verdict": "unheard"
-  },
-  "zombies/crawler-drag": {
-   "seconds": 0.99,
-   "level": 0.2,
-   "when": "爬行者移动",
-   "sound": "衣物与肢体在地面拖行",
-   "verdict": "unheard"
-  },
-  "zombies/runner-snarl": {
-   "seconds": 2.83,
-   "level": 0.2,
-   "when": "奔跑者追赶",
-   "sound": "急促、粗重的喘息与嘶吼",
-   "verdict": "unheard"
-  },
-  "zombies/screamer-scream": {
-   "seconds": 1.96,
-   "level": 0.2,
-   "when": "尖叫者召集丧尸",
-   "sound": "一声长啸，约 1.5 至 2 秒，凄厉但高频须收敛",
-   "verdict": "unheard"
-  },
-  "zombies/walker-alert": {
-   "variants": 3,
-   "seconds": 0.53,
-   "level": 0.2,
-   "when": "丧尸发现玩家",
-   "sound": "突然急促的低吼，3 个变体",
-   "verdict": "unheard"
-  },
-  "zombies/walker-attack": {
-   "variants": 3,
-   "seconds": 0.82,
-   "level": 0.2,
-   "when": "丧尸扑打",
-   "sound": "短促的嘶吼，3 个变体",
-   "verdict": "unheard"
-  },
-  "zombies/walker-groan": {
-   "variants": 3,
-   "seconds": 1.91,
-   "level": 0.2,
-   "when": "普通丧尸在附近游荡，每隔数秒至十余秒",
-   "sound": "低沉、拖长的喉音，非语言，约 1 至 2 秒，3 个变体",
-   "verdict": "unheard"
-  },
-  "zombies/walker-hurt": {
-   "variants": 3,
-   "seconds": 0.36,
-   "level": 0.2,
-   "when": "丧尸中弹或被击中",
-   "sound": "短促的闷哼，3 个变体",
-   "verdict": "unheard"
   }
  },
- "wanted": {}
+ "wanted": {
+  "robots/idle": {
+   "when": "人形机与防暴机在附近巡行，每隔数秒至十余秒一次",
+   "sound": "数个小型伺服电机依次转动，关节轻响，低沉、克制，不刺耳。约 1.4 秒，3 个变体"
+  },
+  "robots/alert": {
+   "when": "机器发现玩家",
+   "sound": "摄像头转动后停住，继电器吸合，电机骤然加速；不得使用电子提示音。约 0.6 秒，3 个变体"
+  },
+  "robots/attack": {
+   "when": "机器挥臂攻击",
+   "sound": "伺服电机全速带动金属手臂挥出，末端有短促的机械限位声。约 0.5 秒，3 个变体"
+  },
+  "robots/hurt": {
+   "when": "机器受击但未被击毁",
+   "sound": "塑料与薄金属外壳受击，内部零件松动，伴有极短的电弧噼啪声。约 0.4 秒，3 个变体"
+  },
+  "robots/death": {
+   "when": "机器被击毁",
+   "sound": "电机断电后转速骤降，随后金属与塑料机身倒地，零件散落。约 1.3 秒，3 个变体"
+  },
+  "robots/hound-run": {
+   "when": "机器犬追赶玩家",
+   "sound": "四只硬质橡胶足快速交替踏在沥青上，每步伴有短促的关节电机声，节奏急促。约 2.4 秒，3 个变体"
+  },
+  "robots/courier-roll": {
+   "when": "配送车行驶，每 1.4 秒一次，前后相接",
+   "sound": "六个小橡胶轮滚过沥青，轮毂电机低鸣；首尾渐弱，便于相接。约 1.4 秒，2 个变体"
+  },
+  "robots/sprayer-rotor": {
+   "when": "喷洒机悬停与飞行，每 2 秒一次，前后相接",
+   "sound": "六旋翼农用无人机在数米外悬停，桨声低沉浑厚，高频收敛；首尾渐弱，便于相接。约 2 秒，2 个变体"
+  },
+  "robots/sprayer-spray": {
+   "when": "喷洒机喷出农药",
+   "sound": "水泵加压，喷嘴喷出一股液雾，短促有力。约 0.6 秒，2 个变体"
+  },
+  "robots/patrol-siren": {
+   "when": "巡逻机召集附近的机器",
+   "sound": "警用扬声器发出的一段升降调警笛，约 2 秒，响亮但高频收敛。约 2 秒，2 个变体"
+  },
+  "robots/charger-vent": {
+   "when": "充电车即将爆炸",
+   "sound": "电池外壳鼓裂，高压气体急速泄出，声势逐渐增强。约 0.9 秒，2 个变体"
+  },
+  "robots/charger-burst": {
+   "when": "充电车电池爆炸",
+   "sound": "锂电池组连续爆燃：先有一声厚实的爆裂，随后数声较小的爆响与燃烧声。约 1.6 秒，2 个变体"
+  },
+  "robots/demolisher-tracks": {
+   "when": "拆除机行进，每次履带转动一声",
+   "sound": "钢制履带碾过沥青，沉重，伴有液压泵的低鸣。约 1 秒，3 个变体"
+  },
+  "robots/demolisher-strike": {
+   "when": "拆除机以破碎锤击打",
+   "sound": "液压缸推动破碎锤，两至三次密集而沉重的撞击。约 0.7 秒，2 个变体"
+  },
+  "melee/blade-hit-metal": {
+   "when": "刀具击中机器",
+   "sound": "刀刃划过并切入薄金属外壳，短促，不似敲钟。约 0.35 秒，3 个变体"
+  },
+  "melee/blunt-hit-metal": {
+   "when": "钝器击中机器",
+   "sound": "沉重的钝器砸凹金属外壳，声音厚实，余响极短。约 0.4 秒，3 个变体"
+  },
+  "vehicles/hit-robot": {
+   "when": "车辆撞上机器",
+   "sound": "车头撞击金属与塑料机身，碎片弹落在地。约 0.9 秒，2 个变体"
+  }
+ }
 }
