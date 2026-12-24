@@ -13,30 +13,8 @@ import { shadowsOf } from '@/weat/stage'
 /** What the picture shows: so wide (m), turned so, and what is in its middle (null: the player). */
 export type View = Parameters<Play['setView']>[0]
 
-const nothing = () => {}
-const DEAF: Hearing = {
-  shown: nothing,
-  opened: nothing,
-  said: nothing,
-  chat: nothing,
-  sound: nothing,
-  acoustics: nothing,
-  around: nothing,
-  say: nothing,
-  engines: nothing,
-  moved: nothing,
-  loading: nothing,
-  entered: nothing,
-  outdated: nothing,
-  riding: nothing,
-  using: nothing,
-  hurt: nothing,
-  stamina: nothing,
-  fell: nothing,
-  falling: nothing,
-  rising: nothing,
-  tyres: nothing,
-}
+/** Of all the game tells its page, only this is heard. */
+const hearingOnly = (some: Partial<Hearing>) => new Proxy(some, { get: (all, what) => all[what as keyof Hearing] ?? (() => {}) }) as Hearing
 
 export function WeatPreview({
   hostOf,
@@ -72,8 +50,7 @@ export function WeatPreview({
     const made = new Play(
       canvas.current!,
       words.current!,
-      {
-        ...DEAF,
+      hearingOnly({
         sound: (...heard) => {
           if (now.current.isLoud) playSound(...heard)
         },
@@ -83,7 +60,7 @@ export function WeatPreview({
           setPlay(made)
           now.current.onPlay?.(made)
         },
-      },
+      }),
       undefined,
       now.current.hostOf(el),
     )
