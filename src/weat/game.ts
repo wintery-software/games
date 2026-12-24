@@ -15,7 +15,7 @@ import { isGender, type Gender } from './gender'
 import { lookFrom, type Look } from './look'
 import { freePoints, isAttribute, levelOf, POINTS_MAX, resetCost, xpAt, xpMost, type Points } from './attributes'
 import { groundOf } from './fine'
-import { bestKit, packWith } from './bestKit'
+import { bestKit, FILL_N, packWith } from './bestKit'
 import { CHUNK, chunkOf, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, isLand, packChunk, SQUARES, toText, unpackChunk } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import { carry } from './carry'
@@ -123,8 +123,7 @@ const RIDE_LAG = 0.9
 const FALL_V = 7
 /** How far a player may have gone since they were last heard of, at most: a link that stops for a second does not put a runner back. */
 const BUDGET_MAX = 9
-/** How much of each material the dev panel gives. */
-const FILL_N = 999
+/** How many coins the dev panel fills up to. */
 const FILL_COINS = 5000
 const SHELL_ENERGY = 15
 const SHELL_EVERY_S = 1.5
