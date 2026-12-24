@@ -11,7 +11,7 @@ import { TalkView } from '@/components/WeatTasks'
 import { t } from '@/i18n'
 import type { GearKind } from '@/weat/gear'
 import type { Own } from '@/weat/net'
-import type { Play } from '@/weat/play'
+import type { Play, TimedThing } from '@/weat/play'
 import type { Fixture } from '@/weat/rooms'
 import { doingName, placeName, thingName } from '@/weat/say'
 import { KEY, PANEL_SMALL, VALUE } from '@/weat/style'
@@ -25,6 +25,8 @@ export type PanelProps = {
   play: Play
   /** What the thing last had to show (`show` of weat/roomActs.ts); undefined: nothing yet. */
   shows: unknown
+  /** What takes its time at a thing now. */
+  timed: TimedThing | null
   /** Asks something of it: its act on the server hears it. */
   ask: (what?: Record<string, unknown>) => void
   onClose: () => void
@@ -97,6 +99,7 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
             >
               {doingName(doing)}
               {!!doing.price && <Coins n={doing.price} />}
+              {!!doing.waitMin && <span className="tabular-nums">{t('weat.unit.minutes', { n: doing.waitMin })}</span>}
               {isKeyed && <kbd className={KEY}>{i ? i + 1 : 'F'}</kbd>}
             </GlassButton>
           </div>

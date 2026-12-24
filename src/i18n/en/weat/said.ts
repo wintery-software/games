@@ -18,7 +18,6 @@ export default {
     noFood: 'No food in your backpack',
     noClothes: 'No clothes in your backpack',
     broken: '{thing} broke',
-    tableTaken: 'The operating table is in use',
     staffRefuses: 'The clerk refuses to serve you',
     noStaff: 'No one is here to serve you',
     closed: 'Closed',

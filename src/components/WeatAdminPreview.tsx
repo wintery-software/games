@@ -74,7 +74,7 @@ export function ShopPreview({ shop, now }: { shop: AdminShop; now: number }) {
             {/* (Its title and its X are a dialog's.) */}
             <GlassDialog open modal={false}>
               <SquareIcons value={WEAT_ICONS}>
-                <ShopView key={shop.id} fixture={TILL} own={CUSTOMER} play={SILENT} shows={{ shop: shop.id, stock: shop.stock }} ask={() => {}} onClose={() => {}} pictureOf={(k) => pictures?.[k]} />
+                <ShopView key={shop.id} fixture={TILL} own={CUSTOMER} play={SILENT} shows={{ shop: shop.id, stock: shop.stock }} timed={null} ask={() => {}} onClose={() => {}} pictureOf={(k) => pictures?.[k]} />
               </SquareIcons>
             </GlassDialog>
           </div>

@@ -14,6 +14,7 @@ import type { Errand, ErrandsTaken } from './errands'
 import type { Working } from './work'
 import type { GearKind, Pack } from './gear'
 import type { Gender } from './gender'
+import type { Operation } from './medical'
 import type { Economy } from './economy'
 import type { ShopNames } from './shopNames'
 import type { GunEdits } from './gunEdits'
@@ -162,7 +163,7 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; /** What they have added to the alliance's goals. */ gave?: Gave; effects: Effects; spans: Spans; powers: Powers; worn: Worn; wornLeft?: WornLeft; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
+export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; /** What they have added to the alliance's goals. */ gave?: Gave; effects: Effects; /** What they are operated on for: till then they do nothing. */ surgery: Operation | null; spans: Spans; powers: Powers; worn: Worn; wornLeft?: WornLeft; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
 
 /** What a player's own screen tells of how they are (components/WeatPlayer.tsx). */
 export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'wornLeft' | 'xp' | 'points'> & { kg?: number }
@@ -195,8 +196,8 @@ export type FromWorld =
   | ({ t: 'room'; x: number; y: number; z: number; facing: number } & Inside)
   /** What the thing they use in a room has to show (`act`), for its panel. */
   | { t: 'shows'; fixture: string; what: unknown }
-  /** The player lies down in that thing, to sleep or for surgery, or sits down on it; and is up again: slept until they were rested, or before. */
-  | { t: 'rests'; fixture: string; how: Rest }
+  /** The player lies down in that thing, to sleep or for surgery, or sits down on it; or comes to in it, who will get up at `at`; and is up again: slept until they were rested, or before. */
+  | { t: 'rests'; fixture: string; how: Rest; at?: { x: number; z: number } }
   | { t: 'gotUp'; isRested: boolean }
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }

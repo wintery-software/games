@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
+import { FirstAidKitIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
+import { Icon } from '@/components/Icon'
 import { GlassButton, GlassCard, GlassDialogContent } from '@/components/kit'
 import { Coins } from '@/components/WeatCoins'
 import { Picture } from '@/components/WeatPack'
 import { GearName } from '@/components/WeatGearName'
+import { TimeRing } from '@/components/WeatRing'
 import type { Panel, PanelProps } from '@/components/WeatRoom'
 import { t } from '@/i18n'
-import { billsOf, type Treatment } from '@/weat/medical'
+import { billsOf, isSurgery, type Treatment, waitFor } from '@/weat/medical'
+import { isGoing } from '@/weat/ring'
 import { effectName } from '@/weat/say'
 import type { SearchShown } from '@/weat/siteActs'
-import { GROUND, PANEL_SMALL, WHOLE } from '@/weat/style'
+import { GROUND, NOTE, PANEL_SMALL, WHOLE } from '@/weat/style'
 
 // What is done in the places left behind (weat/siteActs.ts), on the screen: a box searched, at the box, while the world
 // goes on; and the doctor's bill at the aid station.
@@ -59,7 +63,7 @@ function SearchView({ shows, pictureOf }: PanelProps) {
 }
 
 const treatedName = (what: Treatment) => (what === 'wounds' ? t('weat.site.wounds') : effectName(what))
-function TreatView({ own, ask }: PanelProps) {
+function TreatView({ own, play, fixture, timed }: PanelProps) {
   const bills = billsOf(own)
   return (
     <GlassDialogContent className={PANEL_SMALL}>
@@ -71,10 +75,17 @@ function TreatView({ own, ask }: PanelProps) {
           {bills.map(({ what, coins }) => (
             <li key={what} className="flex min-h-10 items-center gap-3 text-[15px]">
               <span className="flex-1 font-medium">{treatedName(what)}</span>
+              {isSurgery(what) && <span className={NOTE}>{t('weat.unit.minutes', { n: waitFor(what) })}</span>}
               <Coins n={coins} />
-              <GlassButton size="md" material="tinted" className={ACCENT} aria-label={t('weat.site.treatFor', { what: treatedName(what) })} disabled={own.coins < coins} onClick={() => ask({ what })}>
-                {t('weat.site.treat')}
-              </GlassButton>
+              {timed?.does === 'treat' && timed.what === what ? (
+                <TimeRing time={timed} label={t('weat.site.treatFor', { what: treatedName(what) })} className="grid w-16 place-items-center">
+                  <Icon icon={FirstAidKitIcon} />
+                </TimeRing>
+              ) : (
+                <GlassButton size="md" material="tinted" className={cn(ACCENT, 'min-w-16')} aria-label={t('weat.site.treatFor', { what: treatedName(what) })} disabled={own.coins < coins || isGoing(timed)} onClick={() => play.treat(fixture.id, what)}>
+                  {t(isSurgery(what) ? 'weat.site.surgery' : 'weat.site.treat')}
+                </GlassButton>
+              )}
             </li>
           ))}
         </ul>

@@ -10,7 +10,7 @@ import { GEAR, gearOf, isGear, newPack, newStack, PACK_SLOTS } from '@/weat/gear
 import { Grid } from '@/weat/grid'
 import { bareLand, LAND_URL, readLand } from '@/weat/land'
 import { BOXES, boxOf, lootOf, REFILL_MS, type BoxKind } from '@/weat/loot'
-import { billsOf, treat } from '@/weat/medical'
+import { beginSurgery, billsOf, endSurgery, treat } from '@/weat/medical'
 import type { ActHost } from '@/weat/roomActs'
 import { ROOM_ACTS } from '@/weat/roomActs'
 import { entryOf, FLOOR_Y, fixtureNear, originOf, partsOf, ROOM_MAX, roomChunk, type RoomPlan } from '@/weat/rooms'
@@ -150,7 +150,11 @@ describe('the aid station', () => {
     expect(Object.values(GEAR).some((g) => 'cures' in g && (g.cures as readonly string[])?.includes('nerveDamage'))).toBe(false)
     expect(effectOf('nerveDamage').isLasting).toBe(true)
     expect(billsOf(p).map((b) => b.what)).toEqual(['nerveDamage', 'bleeding', 'wounds'])
-    expect(treat(p, 'nerveDamage')).toBe(true)
+    // (That is surgery: paid for as it begins, and they are well once it is over.)
+    expect(treat(p, 'nerveDamage')).toBe(false)
+    expect(beginSurgery(p, 'nerveDamage', NOW)).toBeGreaterThan(0)
+    expect(p.effects).toHaveProperty('nerveDamage')
+    endSurgery(p)
     expect(p.effects).toEqual({ bleeding: 12, fed: 30 })
     expect(p.coins).toBe(10)
     expect(treat(p, 'wounds')).toBe(false)

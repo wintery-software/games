@@ -287,5 +287,5 @@ export default {
   /** Places with no name of their own on a sign, by their id (rooms/*.ts). */
   place: { alliance: '联盟作战中心', aid: '联盟救护站', 'aid-downtown': 'Saint James Park 联盟救护站' },
   /** What there is to do with a thing (doings.ts). */
-  do: { talk: '交谈', haul: '搬起', stow: '放置', putBack: '放回', enter: '进入', leave: '离开', open: '打开', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹饪', forge: '强化', sleep: '睡觉', sit: '坐下', bathe: '洗澡', shop: '购物', search: '搜索', treat: '治疗', surgery: '性别重置手术', stopSurgery: '中止手术', newPaper: '更换靶纸', drive: '驾驶', change: '更衣', getUp: '起床', standUp: '起身' },
+  do: { talk: '交谈', haul: '搬起', stow: '放置', putBack: '放回', enter: '进入', leave: '离开', open: '打开', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹饪', forge: '强化', sleep: '睡觉', sit: '坐下', bathe: '洗澡', shop: '购物', search: '搜索', treat: '治疗', surgery: '性别重置手术', newPaper: '更换靶纸', drive: '驾驶', change: '更衣', getUp: '起床', standUp: '起身' },
 } as const

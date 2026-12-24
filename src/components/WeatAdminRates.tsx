@@ -4,17 +4,17 @@ import { ItemGroup } from '@/components/ui/item'
 import { DraftActions, useDraft, WithDraft } from '@/components/WeatAdminDraft'
 import { Money, Part, type Range, Row, Tells, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { t, textOf } from '@/i18n'
-import { EVERYWHERE, type Fee, FEES, type Loss, LOSSES, type Pay, PAYS } from '@/weat/economy'
+import { EVERYWHERE, type Fee, FEES, type Loss, LOSSES, type Pay, PAYS, type Wait, WAITS } from '@/weat/economy'
 import { fieldOf } from '@/weat/economyFields'
 import { errandSaid, GIVER_IDS, offersOf, roundOf } from '@/weat/errands'
 import { placeName } from '@/weat/say'
 import { CRATES_MOST } from '@/weat/work'
 
-// What errands and work pay, what is charged for what is done for one, and what wounds take of the most health, on Weat's admin page (WeatAdmin.tsx); beside
+// What errands and work pay, what is charged for what is done for one, what wounds take of the most health, and how long surgery is waited for, on Weat's admin page (WeatAdmin.tsx); beside
 // them the errands there are to be had now, as they would then pay.
 
 const LOSS: Range = { from: 0, to: 0.9, step: 0.01 }
-const RANGES: Record<Pay | Fee | Loss, Range> = {
+const RANGES: Record<Pay | Fee | Loss | Wait, Range> = {
   'pay/gather': { from: 0, to: 1, step: 0.01 },
   'pay/kill': { from: 0, to: 100, step: 1 },
   'pay/scout': { from: 0, to: 200, step: 5 },
@@ -34,9 +34,10 @@ const RANGES: Record<Pay | Fee | Loss, Range> = {
   'fee/surgery': { from: 0, to: 100_000, step: 1000 },
   'fee/point': { from: 0, to: 1000, step: 10 },
   ...(Object.fromEntries(LOSSES.map((l) => [l, LOSS])) as Record<Loss, Range>),
+  'wait/surgery': { from: 0, to: 10, step: 0.5 },
 }
 /** What some of them come to, for so much of what they are paid or charged for. */
-const EXAMPLES: Partial<Record<Pay | Fee | Loss, readonly [name: string, times: number]>> = {
+const EXAMPLES: Partial<Record<Pay | Fee | Loss | Wait, readonly [name: string, times: number]>> = {
   'pay/kill': ['4 台智械', 4],
   'pay/scoutMetre': ['500 米', 500],
   'pay/carryMetre': ['500 米', 500],
@@ -48,11 +49,11 @@ const EXAMPLES: Partial<Record<Pay | Fee | Loss, readonly [name: string, times: 
 export const WeatAdminRates = () => <WithDraft>{() => <Rates />}</WithDraft>
 function Rates() {
   const { at } = useDraft()
-  const tellsOf = (item: Pay | Fee | Loss): ReactNode => {
+  const tellsOf = (item: Pay | Fee | Loss | Wait): ReactNode => {
     const [name, times] = EXAMPLES[item] ?? []
     return name && <Tells name={name}><Money n={Math.round((at(EVERYWHERE, item) ?? 0) * times!)} /></Tells>
   }
-  const listOf = (items: readonly (Pay | Fee | Loss)[]) => (
+  const listOf = (items: readonly (Pay | Fee | Loss | Wait)[]) => (
     <ItemGroup className="gap-0">
       {items.map((item) => (
         <Row key={item} name={fieldOf(item).name!} tells={tellsOf(item)}>
@@ -68,6 +69,7 @@ function Rates() {
         <Part name="差事与工作报酬">{listOf(PAYS)}</Part>
         <Part name="费用">{listOf(FEES)}</Part>
         <Part name="伤病降低的血量上限">{listOf(LOSSES)}</Part>
+        <Part name="现实等待时间">{listOf(WAITS)}</Part>
         <OffersNow />
       </div>
     </>

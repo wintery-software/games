@@ -19,6 +19,9 @@ export type Fee = (typeof FEES)[number]
 /** What share of the most health one can have each effect takes until it is treated (stats.ts), and the most they take together. */
 export const LOSSES = ['loss/hemorrhage', 'loss/fracture', 'loss/infection', 'loss/trauma', 'loss/poison', 'loss/nerveDamage', 'loss/most'] as const
 export type Loss = (typeof LOSSES)[number]
+/** How long one waits, on the earth, for each hour that surgery takes (min; medical.ts). */
+export const WAITS = ['wait/surgery'] as const
+export type Wait = (typeof WAITS)[number]
 /** What the alliance asks of everyone together (alliance.ts): how many points each stage of its goals takes, what an errand of it is worth, how many a player may add in a day and how many more with each stage of the network, and how much farther (m) each stage of the links has one heard who speaks near by. */
 export const ALLIANCE = [
   'alliance/power/1', 'alliance/power/2', 'alliance/power/3', 'alliance/power/4', 'alliance/power/5',
@@ -36,7 +39,7 @@ export const hourOf = (day: number): Hour => HOURS[day]
 export type Sells = `sells/${GearKind}`
 export const sellsOf = (kind: GearKind): Sells => `sells/${kind}`
 /** A thing's kind: what it costs, by the box where it comes so. */
-export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee | Loss | AllianceItem
+export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee | Loss | Wait | AllianceItem
 
 /** What holds everywhere is of no place; of a shop, by its id (shops.ts), its terms, its hours, and the prices that are its own. */
 export const EVERYWHERE = ''
@@ -60,5 +63,6 @@ export const valueOf = (item: EconomyItem, place = EVERYWHERE): number | undefin
 /** (Not told of yet, nothing is paid, and nothing can be paid for.) */
 export const payOf = (pay: Pay) => valueOf(pay) ?? 0
 export const feeOf = (fee: Fee) => valueOf(fee) ?? Infinity
+export const waitOf = (wait: Wait) => valueOf(wait) ?? 0
 /** (Of an effect that takes none, 0.) */
 export const lossOf = (what: string) => valueOf(`loss/${what}` as Loss) ?? 0

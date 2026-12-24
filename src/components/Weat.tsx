@@ -1,6 +1,6 @@
 import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, BulletIcon, ClapperboardIcon, DashboardSquare01Icon, HospitalBed01Icon, PunchIcon, Search01Icon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, BulletIcon, ClapperboardIcon, DashboardSquare01Icon, FirstAidKitIcon, PunchIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
 import { Icon, SquareIcons } from '@/components/Icon'
@@ -51,6 +51,7 @@ import { Menu, type MenuEntry } from '@/components/WeatMenu'
 import { Details, HealthText, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
+import { Surgery } from '@/components/WeatSurgery'
 import { PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
 import { QUALITY_TEXT } from '@/components/weatQuality'
 import { WEAT_ICONS } from '@/components/weatIcons'
@@ -159,7 +160,7 @@ const DEV_AT =
 /** What takes its time at a thing, by its name and its icon, in the ring there. */
 const TIMED = {
   search: { name: 'weat.site.searching', icon: Search01Icon },
-  surgery: { name: 'weat.site.surgery', icon: HospitalBed01Icon },
+  treat: { name: 'weat.site.treatment', icon: FirstAidKitIcon },
 } as const satisfies Record<TimedThing['does'], object>
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
@@ -290,14 +291,19 @@ function Game() {
   /** How the crisis began: still to be shown to one who is new here; and shown now. */
   const [isOpeningDue, setIsOpeningDue] = useState(() => !localStorage.getItem(OPENING_KEY))
   const [isOpening, setIsOpening] = useState(false)
-  const isAway = isFalling || !!ride || !!outBy || isOpening
+  /** Under the knife. */
+  const { surgery } = shown.own
+  const isAway = isFalling || !!ride || !!outBy || isOpening || !!surgery
   // (Windows cover nothing: the game goes on beside them.)
   const windows = useWindows()!
   const isBlocked = !!useOfWindows((all) => all.isBlocked)
   const isCovered = isLoading || isAway || isBlocked
 
+  const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsMenuOpen(false), setIsLessonsOpen(false), setIsEnding(false), setIsChatOpen(false), setCode(null), setUsed(null))
   useEffect(() => {
-    const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsMenuOpen(false), setIsLessonsOpen(false), setIsEnding(false), setIsChatOpen(false), setCode(null), setUsed(null))
+    if (surgery) closeAll()
+  }, [!surgery])
+  useEffect(() => {
     const silence = () => (setAround(SILENT), setCars([]), setRows([]), setAcoustics(null), hush(), slowSounds(false))
     const made = new Play(
       canvas.current!,
@@ -738,7 +744,7 @@ function Game() {
   const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => (entry === 'settings' && pad.isShown ? setIsMenuOpen : OPENS[entry])((was) => !was)} />
   /** Over what is at the lower right, however the screen is held. */
   const scale = play && <Scale zoomed={zoomed} pxPerMetre={() => play.stage.pxPerMetre} className="!absolute right-0 bottom-full mb-2" />
-  const propsOf = (fixture: Fixture): PanelProps => ({ fixture, own: shown.own, play: play!, shows: shown.shows[fixture.id], ask: (what) => play!.askThing(fixture.id, what), onClose: () => setUsed(null), pictureOf: gearPictureOf })
+  const propsOf = (fixture: Fixture): PanelProps => ({ fixture, own: shown.own, play: play!, shows: shown.shows[fixture.id], timed: shown.timed, ask: (what) => play!.askThing(fixture.id, what), onClose: () => setUsed(null), pictureOf: gearPictureOf })
   const coins = () =>
     !RULES.isBuildable && (
       <Tip side="top" content={<Details name={t('weat.fact.coins')} value={shown.own.coins} />}>
@@ -930,7 +936,8 @@ function Game() {
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {/* (Used by holding, it is broken off by letting go.) */}
       {play && isGoing(shown.using) && settings.useBy !== 'hold' && !isAway && <StopUsing play={play} isTouch={pad.isShown} />}
-      {play && shown.timed && (
+      {/* (Its panel open, a thing has it there.) */}
+      {play && shown.timed && used?.id !== shown.timed.thing && (
         <AtThing play={play} thing={shown.timed.thing}>
           <TimeRing time={shown.timed} label={t(TIMED[shown.timed.does].name)} className="absolute -translate-1/2">
             <Icon icon={TIMED[shown.timed.does].icon} />
@@ -980,6 +987,8 @@ function Game() {
       )}
 
       {!isLoadingGone && <Loading of={() => canvas.current!} fill={loaded} trouble={trouble} isAgain={isAgain} isAside={isOpening} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
+
+      {play && <Surgery of={outBy ? null : surgery} now={() => play.earthNow} onQuit={quit} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (
