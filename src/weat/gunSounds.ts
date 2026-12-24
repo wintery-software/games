@@ -2,8 +2,8 @@
 // and falling on whatever is there; how it is filled, step by step; and its bullet, passing by and striking home. Each
 // is one step alone, shared by the guns that work alike. play.ts asks it what is due and when; sound.ts plays it.
 
-import { heightOf } from './kinds'
-import type { Grid } from './grid'
+import { heightOf, isTree, kindOf } from './kinds'
+import { type Grid, isShaped } from './grid'
 import { type Ground, stuffOf } from './hear'
 import type { GunKind } from './guns'
 import { isWetAt } from './walk'
@@ -172,17 +172,29 @@ export type Struck = 'stone' | 'metal' | 'wood' | 'glass' | 'earth' | 'water'
 const STRUCK = { stone: 'stone', metal: 'metal', wood: 'wood', glass: 'glass', earth: 'earth', sand: 'earth', plant: 'earth' } as const
 /** At so flat an angle at the most, off stone or metal, a bullet flies on (the share of its way that goes into it). */
 const GRAZES = 0.34
+/** So far on is what it strikes looked for, so often (m); and so many cells down is a tree's, or a car's. */
+const BEYOND = [0.04, 0.34, 0.64, 0.94, 1.24, 1.54]
+const DOWN = 4
+function cellBeyond(grid: Pick<Grid, 'get'>, to: Point, [dx, dy, dz]: readonly [number, number, number]) {
+  for (const more of BEYOND) {
+    const [x, y, z] = [to.x + dx * more, to.y + dy * more, to.z + dz * more].map(Math.floor)
+    for (let down = 0; down < DOWN; down++) {
+      const cell = grid.get(x, y - down, z)
+      if (cell && (down ? isShaped(cell) || isTree(kindOf(cell)) : to.y + dy * more < y + heightOf(cell))) return cell
+      if (cell) break
+    }
+  }
+  return 0
+}
 /** What of the land a bullet strikes where it ends, and whether it only grazes it; null: it ends in the air. */
 export function struckOf(grid: Pick<Grid, 'get' | 'waterY'>, from: Point, to: Point): { of: Struck; isGrazed: boolean } | null {
   const [dx, dy, dz] = [to.x - from.x, to.y - from.y, to.z - from.z]
   const far = Math.hypot(dx, dy, dz)
   if (far < 0.1) return null
   if (grid.waterY && isWetAt(grid as Grid, to.y)) return { of: 'water', isGrazed: false }
-  // (Where it ends is told to the centimetre: a little farther is inside.)
-  const at = (more: number) => [to.x + (dx / far) * more, to.y + (dy / far) * more, to.z + (dz / far) * more] as const
-  const [x, y, z] = at(0.04)
-  const cell = grid.get(Math.floor(x), Math.floor(y), Math.floor(z))
-  if (!cell || y >= Math.floor(y) + heightOf(cell)) return null
+  // (It ends at a wall, a trunk or a car as that is drawn: the cell it is held in lies a little farther on, and may be lower.)
+  const cell = cellBeyond(grid, to, [dx / far, dy / far, dz / far])
+  if (!cell) return null
   const of = STRUCK[stuffOf(cell)]
   const off = (v: number) => Math.abs(v - Math.round(v))
   const into = Math.abs(off(to.x) < off(to.z) ? dx : dz) / far

@@ -113,6 +113,8 @@ export const isGrass = (cell: number) => plainOf(cell) === GRASS || plainOf(cell
  * crown is (m; 0: a small one), and which way a car or a plane faces, or where from a `carBody` the car's middle is.
  */
 export const treeOf = (cell: number) => ({ h: cell >> 11, r: 0.8 + ((cell >> 6) & 7) * 0.8 })
+/** A trunk's radius at its foot (m), of a tree `h` high. */
+export const trunkOf = (kind: 'tree' | 'pine' | 'palm', h: number) => (kind === 'palm' ? 0.21 : kind === 'pine' ? (0.08 + h * 0.013) * 1.3 : Math.min(0.42, 0.07 + h * 0.025))
 /** Which of its looks a tree has: 0, an old one's thick crown; 1, a young street tree's, light and open. */
 export const growthOf = (cell: number) => (cell >> 9) & 3
 /** The colour a whole block of the land's own is in, where it is drawn finer (fine.ts): its place among the land's tones; 0, none, as of all a player puts down. */
