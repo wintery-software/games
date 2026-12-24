@@ -7,22 +7,22 @@
 import { affixesMost, type Affix } from './affixes'
 import { gainOf, type Points } from './attributes'
 import { affixKey, gearOf, type Pack, type Stack } from './gear'
-import { numbersAt } from './numbers'
+import { numbersAt, presetOf, presetsOf } from './numbers'
 import { QUALITIES, type Quality } from './quality'
 
 /** What the first affix of a weapon costs in parts, and each after it; and the same to have that one made another. */
-export const AFFIX_COST = [5, 10, 20, 35, 50]
+export const AFFIX_COST = presetsOf('forgeCosts', 'affix')
 /** How often each succeeds of itself, with the plainest parts at a bench as it came. */
-const AFFIX_CHANCE = [0.9, 0.75, 0.6, 0.45, 0.3]
+const AFFIX_CHANCE = presetsOf('forge', 'chance')
 /** So much oftener with parts of each quality; and with the bench each level better. */
-const PARTS_MORE = [0, 0.05, 0.1, 0.15, 0.25]
+const PARTS_MORE = [0, ...presetsOf('forge', 'parts')]
 /** (`least`: however unlucky one is, it may succeed.) */
-const CHANCE = { bench: 0.05, least: 0.05 }
+const CHANCE = { bench: presetOf('forge').bench, least: presetOf('forge').least }
 /** What the bench costs in parts, of any quality, from each level to the next. */
-const BENCH_COST = [20, 50, 100, 200]
+const BENCH_COST = presetsOf('forgeCosts', 'bench')
 export const BENCH_MOST = BENCH_COST.length + 1
 /** What comes of a weapon taken apart, by its quality: so many parts of that same quality. */
-const SCRAP = [2, 5, 10, 20, 40]
+const SCRAP = presetsOf('forgeCosts', 'scrap')
 const each = <T extends readonly unknown[]>(what: string, of: number[], from: number, ...bounds: T) => Object.fromEntries(of.flatMap((_, i) => (i < from ? [] : [[`${what}${i + 1}`, [of, i, ...bounds] as const]])))
 numbersAt('forge', { ...each('chance', AFFIX_CHANCE, 0, 0, 1), bench: [CHANCE, 'bench', 0, 0.5], ...each('parts', PARTS_MORE, 1, 0, 1), least: [CHANCE, 'least', 0.01, 1] })
 numbersAt('forgeCosts', { ...each('affix', AFFIX_COST, 0, 1, 5000, 'whole' as const), ...each('bench', BENCH_COST, 0, 1, 5000, 'whole' as const), ...each('scrap', SCRAP, 0, 0, 5000, 'whole' as const) })
