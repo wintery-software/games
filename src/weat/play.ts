@@ -4157,7 +4157,7 @@ export class Play {
     const spin = isFallen ? 0 : key('KeyQ') - key('KeyE')
     if (spin) this.turnedByHand(BY_HAND * 2)
     this.stage.turning.lead = this.leadCamera(clockDt, now, went >= WALK_V * dt * 0.1 && !isStill && !isPassing ? pushWay : null)
-    this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, spin, this.isMachineMet)
+    this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, spin)
     const isRoundAsked = !!this.gettingUp && performance.now() - this.gettingUp.from < RISE_ROUND_MOST_MS
     const isThere = this.darkAt === null || (isRoundAsked ? this.stage.isWholeRound : this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z)))
     if (this.gettingUp) this.hears.loading(Math.min((performance.now() - this.gettingUp.from) / RISE_LEAST_MS, isThere ? 1 : RISE_WAITS_AT), null)
@@ -4565,16 +4565,6 @@ export class Play {
       const top = floorAt(this.grid, boxes, me.x, me.z, me.y + 2.2).y
       if (top > me.y && !isBlockedAt(this.grid, boxes, me.x, top, me.z)) return Object.assign(me, { y: top })
     }
-  }
-
-  /** Whether a machine is on the way from a point near the player to the camera. */
-  private isMachineMet = (p: { x: number; y: number; z: number }, d: { x: number; y: number; z: number }) => {
-    const boxes = this.boxesNear(this.me!.x, this.me!.y + 2, this.me!.z, 8)
-    for (let s = 0.5; boxes.length && s < 12; s += 0.25) {
-      const [x, y, z] = [p.x + d.x * s, p.y + d.y * s, p.z + d.z * s]
-      if (boxes.some((b) => x > b.x && x < b.x + 1 && z > b.z && z < b.z + 1 && y > b.y && y < b.y + b.h)) return true
-    }
-    return false
   }
 
   /** The name of what lies on the ground, over all that is said of the thing at hand where they would meet. */
