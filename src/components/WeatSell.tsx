@@ -45,7 +45,7 @@ export function SellView({ shop, sold, pack, now, isAsked, onSell, pictureOf }: 
           </GlassButton>
         ))}
       </div>
-      <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-72 landscape-phone:gap-2">
+      <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-76 landscape-phone:gap-2">
         <div className="flex items-baseline gap-3">
           <span className={cn(NAME, 'mr-auto')}>
             <GearName stack={s} />
