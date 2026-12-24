@@ -3,7 +3,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { cn } from 'cn'
 
 import { useLandscapePhone, useNarrow } from '@/components/layout'
-import { atShare, clearOf, keptOnPage, type Point, shareOf } from '@/components/windowPlace'
+import { atShare, type Box, clearOf, keptOnPage, type Point, shareOf } from '@/components/windowPlace'
 import { holdPointer } from '@/weat/pointers'
 
 // Dialogs that float over a game that goes on: a game that wraps its screen in <FloatingWindows> has every GlassDialog in
@@ -51,6 +51,8 @@ export type FloatingWindow = {
   /** Its box, and where its corner is. */
   el: HTMLElement | null
   at: Point | null
+  /** What of the page it covers (px), since it was last put down; null: docked, or over all of it. */
+  box: Box | null
 }
 
 export class Windows {
@@ -121,7 +123,13 @@ export class Windows {
   shows(w: FloatingWindow, el: HTMLElement | null) {
     if (w.el === el) return
     w.el = el
-    if (!el) w.at = null
+    if (!el) w.at = w.box = null
+    this.tell()
+  }
+  /** Put down somewhere, or of another size. */
+  covers(w: FloatingWindow, box: Box) {
+    if (w.box && w.box.x === box.x && w.box.y === box.y && w.box.w === box.w && w.box.h === box.h) return
+    w.box = box
     this.tell()
   }
   alert(is: boolean) {
@@ -224,7 +232,7 @@ export function AlertRoot({ open, children, ...rest }: Dialog.Root.Props) {
 export function WindowRoot({ name, open = false, onOpenChange, children, ...rest }: Dialog.Root.Props & { name?: Name }) {
   const windows = useWindows()!
   const from = useFloatingWindow()
-  const [w] = useState<FloatingWindow>(() => ({ name, from, close: () => {}, keys: new Set(), el: null, at: null }))
+  const [w] = useState<FloatingWindow>(() => ({ name, from, close: () => {}, keys: new Set(), el: null, at: null, box: null }))
   const change = (is: boolean, details: Dialog.Root.ChangeEventDetails) => {
     if (!is && details.reason === 'escape-key' && !windows.isEscaped(w, details.event)) return details.cancel()
     onOpenChange?.(is, details)
@@ -272,10 +280,12 @@ export function WindowContent({ children, className, initialFocus, ...rest }: Om
     if (!isFull) w.at = at
     e.style.left = `${at.x}px`
     e.style.top = `${at.y}px`
+    if (!isFull && !drag.current) windows.covers(w, { ...at, ...sizeOf(e) })
   }
   useLayoutEffect(() => {
     windows.shows(w, el)
     if (!el) return
+    if (dock || isFull) w.box = null
     if (dock) {
       el.style.left = el.style.top = ''
       return
@@ -335,6 +345,7 @@ export function WindowContent({ children, className, initialFocus, ...rest }: Om
     if (drag.current?.id !== e.pointerId) return
     drag.current = null
     holdPointer(null)
+    if (el && w.at) windows.covers(w, { ...w.at, ...sizeOf(el) })
     if (el && w.name && w.at) keepPlace(w.name, shareOf(w.at, sizeOf(el), page()))
   }
   // (As it opens the focus stays where it is, for the game's keys; but in a field, if it has one.)

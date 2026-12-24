@@ -551,7 +551,7 @@ export class Play {
   /** What of the page is kept clear of in a room; and as it is now, on its way there. */
   private clear: Clear = { left: 0, top: 0, right: 0, bottom: 0 }
   private clearNow: Clear | null = null
-  /** What a window leaves of a phone's page, for the player to be seen in the middle of; the last there was; and how far they are on the way there, 0 to 1. */
+  /** What windows leave of the page, for the player to be seen in the middle of; the last there was, on its way to that; and how far they are on the way there, 0 to 1. */
   private beside: Clear | null = null
   private besideLast: Clear = { left: 0, top: 0, right: 0, bottom: 0 }
   private besideK = 0
@@ -1344,10 +1344,9 @@ export class Play {
     this.zoomTo(plan.isPrivate ? whole : Math.max(this.zoomOut, whole))
     this.roomZoom = this.zoom
   }
-  /** What a window docked on a phone leaves of the page; null: there is none. */
+  /** What the windows cover of the page, at each side of the room in whose middle the player is to be seen; null: they are seen as ever. */
   setBeside(beside: Clear | null) {
     this.beside = beside
-    if (beside) this.besideLast = beside
   }
   /** What of the page is clear, for a room to lie in. */
   setClear(clear: Clear) {
@@ -3372,7 +3371,8 @@ export class Play {
     const at = this.middleOf(dt, near)
     this.besideK = toward(this.besideK, beside ? 1 : 0, 1 - Math.exp(-dt * CLEAR_K))
     if (this.besideK < 0.001) return at
-    // (With a window docked on a phone, the player in the middle of what it leaves; but not one who falls, whose picture is another.)
+    for (const side of ['left', 'top', 'right', 'bottom'] as const) if (beside) this.besideLast[side] = this.besideK < 0.05 ? beside[side] : toward(this.besideLast[side], beside[side], 1 - Math.exp(-dt * CLEAR_K))
+    // (The player in the middle of what the windows leave; but not one who falls, whose picture is another.)
     const { left, top, right, bottom } = this.besideLast
     const by = this.stage.overGround((right - left) / 2, (bottom - top) / 2)
     const k = this.besideK * (1 - near)

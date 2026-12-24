@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { type FloatingWindow, Windows } from '@/components/FloatingWindow'
-import { APART_PX, atShare, clearOf, EDGE_PX, keptOnPage, shareOf } from '@/components/windowPlace'
+import { APART_PX, atShare, besideWindows, clearOf, EDGE_PX, keptOnPage, shareOf } from '@/components/windowPlace'
 
 const PAGE = { w: 1280, h: 800 }
 const SIZE = { w: 400, h: 300 }
@@ -29,9 +29,27 @@ describe('where a window stands', () => {
   })
 })
 
+describe('where the player is seen beside the windows', () => {
+  const page = { w: 1440, h: 900 }
+  const shop = { x: 12, y: 140, w: 920, h: 620 }
+  it('is in the middle while no window is over it', () => {
+    expect(besideWindows([], page)).toBe(0)
+    expect(besideWindows([{ x: 12, y: 200, w: 400, h: 500 }], page)).toBe(0)
+    expect(besideWindows([{ x: 500, y: 12, w: 400, h: 200 }], page)).toBe(0)
+  })
+  it('is beside one over it, no farther off than it must be', () => {
+    expect(720 + besideWindows([shop], page)!).toBe(932 + 110)
+    expect(720 + besideWindows([{ x: 508, y: 140, w: 920, h: 620 }], page)!).toBe(508 - 110)
+  })
+  it('is between two, and nowhere where they leave no room', () => {
+    expect(720 + besideWindows([shop, { x: 1140, y: 100, w: 288, h: 700 }], page)!).toBe((932 + 1140) / 2)
+    expect(besideWindows([shop, { x: 748, y: 236, w: 680, h: 428 }], page)).toBeNull()
+  })
+})
+
 describe('the windows open', () => {
   const windowOf = (windows: Windows, name: string, from: FloatingWindow | null = null) => {
-    const w: FloatingWindow = { name, from, close: () => windows.remove(w), keys: new Set([name]), el: null, at: null }
+    const w: FloatingWindow = { name, from, close: () => windows.remove(w), keys: new Set([name]), el: null, at: null, box: null }
     windows.add(w)
     return w
   }

@@ -7,6 +7,7 @@ import { cn } from 'cn'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { FloatingWindows, useDock, useOfWindows, useWindows } from '@/components/FloatingWindow'
+import { besideWindows, type Box } from '@/components/windowPlace'
 import GameBase from '@/components/GameBase'
 import {
   GlassButton,
@@ -361,6 +362,15 @@ function Game() {
   // On a phone the player is seen beside the window.
   const dock = useDock()
   const docked = useOfWindows((all) => (dock ? (all.all.at(-1)?.el ?? null) : null))
+  // On a larger screen, clear of them: seen from the side of those that would cover them.
+  const covered = useOfWindows((all) => (dock ? '' : JSON.stringify(all.all.flatMap((w) => w.box ?? []))))
+  useEffect(() => {
+    const boxes: Box[] = covered ? JSON.parse(covered) : []
+    const by = boxes.length ? besideWindows(boxes, { w: innerWidth, h: innerHeight }) : null
+    if (by === null) return
+    play?.setBeside({ left: Math.max(0, by * 2), right: Math.max(0, -by * 2), top: 0, bottom: 0 })
+    return () => play?.setBeside(null)
+  }, [play, covered])
   useEffect(() => {
     if (!play || !docked) return
     const tell = () => {
