@@ -6,6 +6,7 @@ import { AFFIX_COST, benchCost, BENCH_MOST, chanceOf, type Odds, scrapOf } from 
 import { gearOf, type GearKind, newStack, type Weapon } from '../gear'
 import { type Gun, GUNS } from '../guns'
 import { BOX_KINDS, type BoxKind, boxOf, lootOf, refillMs } from '../loot'
+import { numberKeys } from '../numbers'
 import { graded, PRICE_TIMES, QUALITIES, type Quality, qualityShares, rollQuality } from '../quality'
 import { dropsOf } from '../robots'
 import type { Food } from '../gear'
@@ -163,12 +164,13 @@ export const CHANCES: readonly GameFunction[] = [
     id: 'found',
     name: '搜索所得物品状态',
     group: 'chance',
-    formula: ['[剩余耐久或保质期] = {least} 至 {most} 之间随机', '[老式枪械剩余耐久] = {oldLeast} 至 {oldMost} 之间随机', '[弹药数量] = {roundsLeast} 至 {roundsMost} 之间随机'],
+    formula: ['[剩余耐久或保质期] = {least} 至 {most} 之间随机', '[老式枪械剩余耐久] = {oldLeast} 至 {oldMost} 之间随机', '[弹药数量] = {roundsLeast} 至 {roundsMost} 之间随机', '绷带、止痛药、饮水与零食：[数量] = 1 至 {many} 之间随机'],
     params: {
       least: { name: '最低剩余比例', ...share },
       most: { name: '最高剩余比例', ...share },
       oldLeast: { name: '老式枪械最低剩余比例', ...share },
       oldMost: { name: '老式枪械最高剩余比例', ...share },
+      many: { name: '绷带、止痛药、饮水与零食最多数量', unit: '件' },
       roundsLeast: { name: '最少弹药数', unit: '发' },
       roundsMost: { name: '最多弹药数', unit: '发' },
     },
@@ -212,7 +214,7 @@ function affixChances() {
 const BOX_NAMES: Partial<Record<BoxKind, string>> = { trunk: '停放车辆后备箱', carTrunk: '逃难车辆后备箱' }
 export const BOXES_SHOWN: readonly GameFunction[] = BOX_KINDS.map((kind) => {
   const shares = () => Object.entries(boxOf(kind).shares) as [GearKind, number][]
-  const own = shares().filter(([what]) => !(what in GUNS))
+  const own = shares().filter(([what]) => numberKeys(`box-${kind}`).includes(what))
   return {
     id: `box-${kind}`,
     name: BOX_NAMES[kind] ?? boxWord(kind),

@@ -1,0 +1,22 @@
+{
+  "things": {
+    "rate/water": ["water"],
+    "rate/staples": ["bread", "sandwich", "rice", "pasta", "cannedBeans", "soupCan", "tunaCan"],
+    "rate/produce": ["apple", "banana", "orange", "lettuce", "tomato", "potato", "onion"],
+    "rate/cold": ["milk", "cheese", "eggs", "groundBeef", "steak", "chicken", "salmon", "bacon", "hotDogs", "duckNeck", "frozenPizza"],
+    "rate/drugs": ["painkiller", "antibiotics"],
+    "rate/armor": ["bikeHelmet", "motorHelmet", "ballisticHelmet", "stabVest", "plateCarrier"],
+    "rate/travel": ["sneakers", "hikingBoots", "workBoots", "daypack", "hikingPack"],
+    "rate/sports": ["bat", "golfClub"],
+    "rate/electronics": ["stunBaton"]
+  },
+  "others": {
+    "food": "rate/processed",
+    "medicine": "rate/firstAid",
+    "gun": "rate/guns",
+    "ammo": "rate/ammo",
+    "weapon": "rate/tools",
+    "clothing": "rate/clothes",
+    "material": "rate/tools"
+  }
+}

@@ -9,6 +9,7 @@ import { type Curve, givenOf, textOf } from '@/weat/functions/kinds'
 import { World } from '@/weat/game'
 import { boundsOf, firstOf, functionIds, mayBe, type NumberEdits, numberEditsOf, numberKeys, setNumbers, withNumbers } from '@/weat/numbers'
 import PRESETS from '@/weat/numbers.json'
+import THINGS from '@/weat/things.json'
 import { Sandbox } from '@/weat/sandbox'
 import { fallHarm } from '@/weat/walk'
 import './weatEconomy'
@@ -76,8 +77,8 @@ describe.each(FUNCTIONS.map((f) => [f.id, f] as const))('%s', (id, f) => {
   })
 })
 
-it('has by default what numbers.json says, and nothing is there that no function goes by', () => {
-  expect(NUMBER_DEFAULTS).toEqual(PRESETS)
+it('has by default what numbers.json and things.json say, and nothing is there that no function goes by', () => {
+  expect(NUMBER_DEFAULTS).toEqual({ ...PRESETS, ...THINGS })
 })
 
 it('is as edited, and as it was once more', () => {

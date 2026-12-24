@@ -1,10 +1,10 @@
 // The errands (差事) there are: what is asked by those who work at the places still open, and what it brings in. Coins come
 // from these, from work and from trade alone, never from a robot (the user, 2026-12-23). The page and the server go by
-// the same: what each has for a player is drawn anew every half hour, by whose it is and when, so it need not be
+// the same: what each has for a player is drawn anew every so often (`ERRANDS.everyMin`), by whose it is and when, so it need not be
 // told. What is done about one is in errandActs.ts, and how it stands on the screen in components/WeatTasks.tsx.
 //
 // None pays for what is bought: goods asked for bring in less than any shop takes for them. And one player takes no
-// more than ERRANDS_MOST in each half hour, from all of them together: what a player can earn so is bounded.
+// more than `ERRANDS.most` in each of those, from all of them together: what a player can earn so is bounded.
 
 import { said, type Messages, type Said } from '../i18n/keys'
 import { type GoalId, isGoal, pointsFor } from './alliance'
@@ -13,6 +13,7 @@ import { payOf } from './economy'
 import { givenName } from './shopNames'
 import { isSpoiled, type GearKind, type Pack } from './gear'
 import { hash } from './land'
+import { type At as NumberAt, numbers, numbersAt, presetOf } from './numbers'
 import type { Fixture } from './rooms'
 import { placeOfId } from './rooms/all'
 import { ALLIANCE_ID } from './rooms/sites'
@@ -42,10 +43,16 @@ export const spotOf = (id: SpotId): Spot => SPOTS[id]
 /** By the name an admin gave it, if one did. */
 export const spotName = (id: SpotId) => givenName(id) ?? SPOTS[id].name
 
-type Goods = readonly (readonly [kind: GearKind, n: number])[]
+type Goods = Readonly<Partial<Record<GearKind, number>>>
+type KindId = `errand${Capitalize<GoalId>}`
+const goodsOf = (id: 'errandSupplies' | 'errandArms' | KindId): Goods => {
+  const of: Record<string, number> = { ...presetOf(id) }
+  numbersAt(id, Object.fromEntries(Object.keys(of).map((kind) => [kind, [of, kind, 1, 999, 'whole'] satisfies NumberAt])))
+  return of as Goods
+}
 /** What is lived on, and what is fought with: so many of a thing at once. */
-export const SUPPLIES: Goods = [['bandage', 3], ['painkiller', 2], ['splint', 2], ['antibiotics', 1], ['water', 6], ['sportsDrink', 3], ['energyBar', 5], ['jerky', 3], ['cannedBeans', 3], ['soupCan', 3], ['tunaCan', 3]]
-const ARMS: Goods = [['pistolRounds', 20], ['shells', 10], ['magnumRounds', 12], ['baton', 1], ['bat', 1], ['crowbar', 1], ['wrench', 1]]
+export const SUPPLIES = goodsOf('errandSupplies')
+const ARMS = goodsOf('errandArms')
 
 export const NEAR_GATEWAY: readonly SpotId[] = ['mcdonalds', 'caltrain', 'bank', 'costco', 'police']
 type Giver = { goods: Goods; spots: readonly SpotId[]; to: readonly string[] }
@@ -59,10 +66,10 @@ const GIVERS: Record<string, Giver> = {
 export const GIVER_IDS = Object.keys(GIVERS)
 /** And the alliance's engineers (alliance.ts), each by their goal: what is to be built with is found in what lies about, and is in no shop. */
 const ENGINEERS: Record<GoalId, Giver> = {
-  power: { goods: [['cable', 3], ['battery', 2]], spots: NEAR_GATEWAY, to: [] },
-  comms: { goods: [['circuitBoard', 2], ['cable', 3]], spots: NEAR_GATEWAY, to: [] },
-  network: { goods: [['circuitBoard', 3], ['cable', 4]], spots: NEAR_GATEWAY, to: [] },
-  training: { goods: [['gpu', 1], ['circuitBoard', 2]], spots: NEAR_GATEWAY, to: [] },
+  power: { goods: goodsOf('errandPower'), spots: NEAR_GATEWAY, to: [] },
+  comms: { goods: goodsOf('errandComms'), spots: NEAR_GATEWAY, to: [] },
+  network: { goods: goodsOf('errandNetwork'), spots: NEAR_GATEWAY, to: [] },
+  training: { goods: goodsOf('errandTraining'), spots: NEAR_GATEWAY, to: [] },
 }
 /** The place someone who gives them is at. */
 const placeOf = (giver: string) => (isGoal(giver) ? ALLIANCE_ID : giver)
@@ -76,24 +83,23 @@ export type Task =
   | { is: 'clear'; spot: SpotId; n: number }
   | { is: 'scout'; spot: SpotId; n: 1 }
   | { is: 'carry'; to: string; n: 1 }
-/** `giver`: at which place it was asked for, or for which goal (alliance.ts); `points`: what it adds to that, in place of any pay; `id`: in which half hour, by whom and which of theirs. */
+/** `giver`: at which place it was asked for, or for which goal (alliance.ts); `points`: what it adds to that, in place of any pay; `id`: in which round, by whom and which of theirs. */
 export type Offer = Task & { id: string; giver: string; pay: number; points?: number }
 /** One taken: how much of it is done. (Of what is gathered, what is in the pack counts: `doneOf`.) */
 export type Errand = Offer & { done: number }
 /** As it is kept now, of one kept as it was before 2026-12-24; null: where it sends one is nowhere to go any more. */
 export const renewErrand = ({ board, ...e }: Errand & { board?: string }) => ('spot' in e && !Object.hasOwn(SPOTS, e.spot) ? null : board ? { ...e, giver: board } : e) as Errand | null
-/** Those a player has taken in a half hour. */
+/** Those a player has taken in a round. */
 export type ErrandsTaken = { round: number; ids: string[] }
 
-export const ERRANDS_EVERY_MS = 30 * 60_000
-/** So many a player may take in that time, wherever; the engineers' are not among them, but bounded by the day (alliance.ts). */
-export const ERRANDS_MOST = 3
-export const CLEAR_N = 4
+/** `everyMin`: from when to when they are given out anew. `most`: so many a player may take in that time, wherever; the engineers' are not among them, but bounded by the day (alliance.ts). `clear`: so many robots are to be killed. */
+export const ERRANDS = numbers('errands', { everyMin: [1, 1440, 'whole'], most: [0, 100, 'whole'], clear: [1, 100, 'whole'] })
+export const errandsEveryMs = () => ERRANDS.everyMin * 60_000
 
-export const roundOf = (now: number) => Math.floor(now / ERRANDS_EVERY_MS)
-export const nextRoundAt = (now: number) => (roundOf(now) + 1) * ERRANDS_EVERY_MS
+export const roundOf = (now: number) => Math.floor(now / errandsEveryMs())
+export const nextRoundAt = (now: number) => (roundOf(now) + 1) * errandsEveryMs()
 
-/** So many times the pay, by how strong the robots there are as their zone begins: so much more for each level. (Not by how far it has risen since: the pay is one for the whole half hour.) */
+/** So many times the pay, by how strong the robots there are as their zone begins: so much more for each level. (Not by how far it has risen since: the pay is one for the whole round.) */
 function hardAt({ x, z }: At) {
   const id = zoneAt(x, z)
   return id ? 1 + payOf('pay/level') * ((zoneOf(id).from + zoneOf(id).to) / 2 - 1) : 1
@@ -108,15 +114,15 @@ export function payFor(giver: string, task: Task) {
 }
 const seedOf = (text: string) => [...text].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 11)
 
-/** What is asked of a player at a place in a half hour: something to gather, somewhere to go, something to take elsewhere; or, with nowhere to take it, somewhere else to go. */
+/** What is asked of a player at a place in a round: something to gather, somewhere to go, something to take elsewhere; or, with nowhere to take it, somewhere else to go. */
 export function offersOf(giver: string, player: string, round: number): Offer[] {
   const { goods, spots, to } = isGoal(giver) ? ENGINEERS[giver] : GIVERS[giver]
   const seed = seedOf(`${giver}/${player}`)
   const draw = <T,>(all: readonly T[], i: number) => all[Math.min(all.length - 1, Math.floor(hash(seed + i, round) * all.length))]
-  const [kind, n] = draw(goods, 1)
+  const [kind, n] = draw(Object.entries(goods) as [GearKind, number][], 1)
   const spot = spots.length ? draw(spots, 2) : null
   const isClear = hash(seed + 3, round) < 0.5
-  const sent = (spot: SpotId, isClear: boolean): Task => (isClear ? { is: 'clear', spot, n: CLEAR_N } : { is: 'scout', spot, n: 1 })
+  const sent = (spot: SpotId, isClear: boolean): Task => (isClear ? { is: 'clear', spot, n: ERRANDS.clear } : { is: 'scout', spot, n: 1 })
   const tasks: Task[] = [
     { is: 'gather', kind, n },
     ...(spot ? [sent(spot, isClear)] : []),
@@ -124,12 +130,12 @@ export function offersOf(giver: string, player: string, round: number): Offer[] 
   ]
   return tasks.map((task, i) => ({ ...task, id: `${round}/${giver}/${i}`, giver, ...(isGoal(giver) ? { pay: 0, points: pointsFor(task.is) } : { pay: payFor(giver, task) }) }))
 }
-/** Those a player has taken in the half hour that is now. */
+/** Those a player has taken in the round that is now. */
 export const takenNow = (taken: ErrandsTaken | undefined, round: number): ErrandsTaken => (taken?.round === round ? taken : { round, ids: [] })
 /** Of what is asked there, what is still to be taken by them. */
 export function openOffers(giver: string, player: string, taken: ErrandsTaken | undefined, round: number): Offer[] {
   const { ids } = takenNow(taken, round)
-  const isOver = !isGoal(giver) && ids.filter((id) => !isGoal(id.split('/')[1])).length >= ERRANDS_MOST
+  const isOver = !isGoal(giver) && ids.filter((id) => !isGoal(id.split('/')[1])).length >= ERRANDS.most
   return isOver ? [] : offersOf(giver, player, round).filter((o) => !ids.includes(o.id))
 }
 

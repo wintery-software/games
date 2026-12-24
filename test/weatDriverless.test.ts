@@ -6,7 +6,7 @@ import { beforeAll, expect, test } from 'vitest'
 
 import { healthOf, isDriven } from '@/weat/carHarm'
 import { BODIES, isElectric, isTaxi, LOADS, partAt, TAXI, TAXIS, TWO_SEATER } from '@/weat/cars'
-import { TAXI_XP, WARN_S } from '@/weat/driverless'
+import { TAXI_HUNT } from '@/weat/driverless'
 import { World } from '@/weat/game'
 import { HEIGHT } from '@/weat/grid'
 import { OPEN_LANES } from '@/weat/openLanes'
@@ -85,7 +85,7 @@ test('it sounds its horn at a player it sees, then leaves its lane and runs into
     if (!struckAt && p.health < 100) struckAt = s
   })
   expect(honkedAt).toBeGreaterThan(0)
-  expect(struckAt).toBeGreaterThan(honkedAt + WARN_S)
+  expect(struckAt).toBeGreaterThan(honkedAt + TAXI_HUNT.warnS)
   expect(p.health).toBeGreaterThan(20)
   // (Having struck them it leaves them alone for a while.)
   expect(c.hunt.who).toBeNull()
@@ -157,7 +157,7 @@ test('no one gets into it, and shots destroy it: it burns, blows up, and none co
   expect(shots).toBeGreaterThan(healthOf(c.look) / 100)
   expect(shots).toBeLessThan((healthOf(c.look) / 100) * 3)
   expect(c.harm.isWreck).toBe(true)
-  expect(p.xp).toBe(TAXI_XP)
+  expect(p.xp).toBe(TAXI_HUNT.xp)
   expect(p.codex.filter((e) => e.startsWith('robot:'))).toEqual(['robot:driverless'])
   // (What it leaves is parts, and nothing else.)
   for (const d of w.drops.values()) expect(d.kind).toBe('parts')

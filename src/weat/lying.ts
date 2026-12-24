@@ -1,7 +1,10 @@
 // What lies on the ground, thrown away or left by whoever died there: for how long, and how it is seen to go.
 
+import { numbers } from './numbers'
+
 /** How long a thing lies there (ms, the earth's own time, whether or not anyone is in the world). */
-export const LIES_MS = 10 * 60_000
+const LYING = numbers('lying', { min: [1, 1440] })
+export const liesMs = () => LYING.min * 60_000
 /** A thing so near is picked up (m). */
 export const PICK_R = 1
 /** It blinks for so long before it is gone (ms), so many times a second as it begins and as it ends. */

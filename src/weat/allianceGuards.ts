@@ -11,6 +11,7 @@ import { gunAt, newStack, type Stack } from './gear'
 import { HEIGHT, type Grid } from './grid'
 import type { News } from './net'
 import { isOpen, MUZZLE_H } from './shot'
+import { GUARDS } from './staff'
 import { WALK, walk, type Walker } from './walk'
 
 type Spot = readonly [x: number, z: number]
@@ -53,15 +54,11 @@ const COME_R = 90
 const GO_R = 110
 /** Higher than any ground there, and lower than a tower's floor. */
 const UNDER_TOWERS_Y = 17
-const HEALTH = 200
 const GUN = 'ar15'
 /** They fire at a robot so near the fences, and so far from themselves; from a tower, farther (m). */
 const NEAR_FENCE_R = 8
-const FIRE_R = 26
-const TOWER_FIRE_R = 44
 /** How often they look for one, and from one shot to the next (s); how far to either side it goes, at the most (rad). */
 const LOOK_EVERY_S = 0.4
-const EVERY_S = [0.9, 1.7] as const
 const ERROR_RAD = 0.045
 const AIMS_S = 1.2
 /** Looking one way for so long, and on a round now and then standing still (s). */
@@ -110,7 +107,7 @@ export class Guards {
       const faces = 'round' in post ? 0 : post.faces
       const gun = newStack(GUN, this.host.now())
       // (Nothing they have wears out, or is ever empty.)
-      const p = this.host.make(`guard ${i}`, { x, y, z, facing: faces }, { health: HEALTH, pack: [{ ...gun, left: undefined, loaded: gunAt([gun], 0)!.holds }] })
+      const p = this.host.make(`guard ${i}`, { x, y, z, facing: faces }, { health: GUARDS.health, pack: [{ ...gun, left: undefined, loaded: gunAt([gun], 0)!.holds }] })
       Object.assign(p, { isSafe: true, hasEndlessRounds: true })
       this.all.set(p.id, { p, post, next, stuckS: 0, restsUntil: 0, looksUntil: 0, looks: faces, aimsUntil: 0, strikeAt: 0, lookAt: this.host.rnd() * LOOK_EVERY_S, target: null, walker: { x, y, z, vy: 0, isGrounded: true, on: null } })
     }
@@ -134,7 +131,7 @@ export class Guards {
   /** The nearest robot they may fire at, by its number. */
   private targetOf({ p, post }: One) {
     const isUp = 'at' in post && post.isUp
-    let [near, best]: [number, number | null] = [isUp ? TOWER_FIRE_R : FIRE_R, null]
+    let [near, best]: [number, number | null] = [isUp ? GUARDS.towerFar : GUARDS.far, null]
     for (const [id, z] of this.host.robots()) {
       const far = Math.hypot(z.x - p.x, z.z - p.z)
       if (far >= near || !isInBase(z.x, z.z, NEAR_FENCE_R) || !isOpen(this.host.grid(), { x: p.x, y: p.y + MUZZLE_H, z: p.z }, { x: z.x, y: z.y + 1, z: z.z })) continue
@@ -150,7 +147,7 @@ export class Guards {
     if (this.time >= o.aimsUntil) o.strikeAt = Math.max(o.strikeAt, this.time + 0.35 + this.host.rnd() * 0.5)
     if (this.time >= o.aimsUntil - AIMS_S / 3) (o.aimsUntil = this.time + AIMS_S), this.host.tell({ t: 'aims', id: p.id, s: AIMS_S })
     if (this.time < o.strikeAt) return { faces }
-    o.strikeAt = this.time + this.span(EVERY_S)
+    o.strikeAt = this.time + this.span([GUARDS.everyLeastS, GUARDS.everyMostS])
     p.facing = faces
     this.host.shoot(p, faces + (this.host.rnd() - this.host.rnd()) * ERROR_RAD, (target.y + 1 - p.y - MUZZLE_H) / Math.max(1, Math.hypot(dx, dz)))
     return { faces }

@@ -4,7 +4,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { CAR_HEALTH, paneOf, unharmed } from '@/weat/carHarm'
+import { CAR_STANDS, paneOf, unharmed } from '@/weat/carHarm'
 import { inCar, ofCar, outOfCar, sizeOf } from '@/weat/cars'
 import { burnt, crashCost, drive, DRIVE, filled, isAtPumps, powerOf, type Driven, type Wheel } from '@/weat/driving'
 import { World } from '@/weat/game'
@@ -220,7 +220,7 @@ describe('how it drives', () => {
   test('one with little health left, or a flat, goes slower; with no fuel, or alight, not at all', () => {
     const whole = unharmed()
     expect(powerOf(whole, 0.5, 0)).toBe(1)
-    expect(powerOf({ ...whole, health: CAR_HEALTH * 0.1 }, 0.5, 0)).toBeLessThan(0.6)
+    expect(powerOf({ ...whole, health: CAR_STANDS.health * 0.1 }, 0.5, 0)).toBeLessThan(0.6)
     expect(powerOf({ ...whole, flat: 1 }, 0.5, 0)).toBeLessThan(0.6)
     expect(powerOf(whole, 0, 0)).toBe(0)
     expect(powerOf({ ...whole, burnS: 2 }, 0.5, 0)).toBe(0)
@@ -232,7 +232,7 @@ describe('how it drives', () => {
     let hits = 0
     for (let i = 0; i < 6 && !hits; i++) {
       const { d } = ride(w, c, 3, (d) => ({ ...GAS, steer: d.v > 6 ? 0.6 : 0 }))
-      if (c.harm.health < CAR_HEALTH) hits++
+      if (c.harm.health < CAR_STANDS.health) hits++
       const r = 0.2
       expect(w.grid.isBlocked(d.x - r, d.y + 0.8, d.z - r, d.x + r, d.y + 1.3, d.z + r)).toBe(false)
     }
@@ -253,9 +253,9 @@ describe('how it drives', () => {
     Object.assign(o, { v: 0, vTo: 0, thinkAt: Infinity })
     board(w, c)
     ride(w, c, 6, GAS)
-    expect(c.harm.health).toBeLessThan(CAR_HEALTH - 40)
-    expect(o.harm.health).toBeLessThan(CAR_HEALTH - 40)
-    expect(crashCost(DRIVE.v)).toBeLessThan(CAR_HEALTH * 0.4)
+    expect(c.harm.health).toBeLessThan(CAR_STANDS.health - 40)
+    expect(o.harm.health).toBeLessThan(CAR_STANDS.health - 40)
+    expect(crashCost(DRIVE.v)).toBeLessThan(CAR_STANDS.health * 0.4)
   })
 })
 
@@ -326,7 +326,7 @@ describe('whoever is in its way', () => {
     board(w, c)
     for (const side of [2, -2]) { const at = inCar(c, 0, side); w.horde.add('humanoid', at.x, w.grid.floorUnder(at.x, at.z, c.y + 2), at.z) }
     run(w, 9)
-    expect(c.harm.health).toBeLessThan(CAR_HEALTH)
+    expect(c.harm.health).toBeLessThan(CAR_STANDS.health)
     expect(p.health).toBe(100)
     c.harm.glass = 4
     run(w, 9)
@@ -356,7 +356,7 @@ describe('whoever is in its way', () => {
       const at = inCar(c, 0, kind === 'sprayer' ? 6 : 2)
       w.horde.add(kind, at.x, w.grid.floorUnder(at.x, at.z, c.y + 2), at.z)
       run(w, 8)
-      expect(c.harm.health).toBeLessThan(CAR_HEALTH)
+      expect(c.harm.health).toBeLessThan(CAR_STANDS.health)
       expect([p.health, p.effects]).toEqual([100, {}])
     }
   })
@@ -366,7 +366,7 @@ describe('whoever is in its way', () => {
       board(w, c)
       c.v = v
       w.traffic.crash(c, v, null, null)
-      expect(c.harm.health).toBeLessThan(CAR_HEALTH)
+      expect(c.harm.health).toBeLessThan(CAR_STANDS.health)
       expect(p.health < 100).toBe(c.harm.glass > 0)
       expect(p.health < 100).toBe(v > 10)
     }
