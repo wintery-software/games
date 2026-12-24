@@ -11,7 +11,7 @@
 // waits are at /api/weat/tips (worker/weatTips.ts), their translations at
 // /api/weat/translation (worker/weatTranslator.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), what
 // all costs there at /api/weat/economy (worker/weatEconomy.ts), how that follows real prices at /api/weat/market
-// (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), and the luck there is in its world at /api/weat/luck (worker/weatLuck.ts).
+// (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), its players at /api/weat/users (worker/weatUsers.ts), and the luck there is in its world at /api/weat/luck (worker/weatLuck.ts).
 //
 // The player is the one signed in (the cookie).
 //
@@ -38,6 +38,7 @@ import { handleWeatLuck, type LuckArea } from './weatLuck'
 import { followMarket, handleWeatMarket } from './weatMarket'
 import { handleWeatShops } from './weatShops'
 import { handleWeatTips } from './weatTips'
+import { handleWeatUsers } from './weatUsers'
 import { handleWeatTranslation, type TranslatorEnv, WeatTranslator } from './weatTranslator'
 import { handleWeatGifts } from './weatGifts'
 import { isSystem, SYSTEM_ID, type SystemEnv } from './system'
@@ -138,6 +139,9 @@ export default {
     // Its shops: what they are called, have and have traded (weatShops.ts).
     const shops = await handleWeatShops(request, env, user)
     if (shops) return shops
+    // Its players, as the super admin manages them (weatUsers.ts).
+    const users = await handleWeatUsers(request, env, user)
+    if (users) return users
     // The luck there is in its world (weatLuck.ts).
     const luck = await handleWeatLuck(request, env, user, (name) => env.WEAT_AREAS.getByName(name) as unknown as LuckArea)
     if (luck) return luck

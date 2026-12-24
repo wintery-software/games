@@ -6,6 +6,7 @@ import { errandAct } from './errandActs'
 import type { Player } from './game'
 import { HOME_ACTS } from './roomActs/home'
 import type { Fixture, Place } from './rooms'
+import type { CoinsBy } from './notes'
 import { FARS_M, type Paper } from './range'
 import { shopAct } from './shopActs'
 import type { Rest } from './spots'
@@ -25,8 +26,9 @@ export type ActHost = {
   /** Their pack or what is in hand is another; their health, coins, effects or what they own is. */
   packNew: () => void
   ownNew: () => void
-  /** They are paid so many coins; and a place is marked for them on the map (null: none). */
-  earn: (coins: number) => void
+  /** They are paid so many coins; so many of theirs are gone, for that, and are written down; and a place is marked for them on the map (null: none). */
+  earn: (coins: number, by: CoinsBy) => void
+  spent: (coins: number, by: CoinsBy) => void
   mark: (at: { x: number; z: number } | null) => void
   tellStamina: () => void
   /** So much of their stamina is spent at once. */

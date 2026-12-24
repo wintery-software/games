@@ -26,7 +26,7 @@ import { leftAt, type Shop, SHOPS, type Stock, stockNow } from './shops'
 import { setGunEdits, type GunEdits } from './gunEdits'
 import { ON_PLAYERS, type GunKind } from './guns'
 import { powerBounds } from './affixes'
-import { type Gift, giveTo } from './gifts'
+import { type Change, changeHeld, type Result } from './changes'
 import { FIRST_POLICY, isLuckSet, LUCK_EVERY_MS, luckBy, type LuckFacts, type LuckLast, type LuckMade, type LuckPolicy, type LuckSet, stampOf } from './luck'
 import { policyFrom } from './luckPolicy'
 import { renewKept } from './oldKept'
@@ -40,6 +40,7 @@ import { afterKill, afterWay, wayBack } from './errandActs'
 import { quitWork } from './workActs'
 import { type Errand, type ErrandsTaken, renewErrand } from './errands'
 import { newStore, type HomeKept } from './home'
+import { outOf } from './doors'
 import { CAR_PART, HOLD_UP_R, inCar, outOfCar, sizeOf } from './cars'
 import { TAXI_XP } from './driverless'
 import { SEAT } from './carHarm'
@@ -51,6 +52,7 @@ import { SITE_ACTS } from './siteActs'
 import { Traffic, type Car } from './traffic'
 import type { Land } from './land'
 import { LIES_MS } from './lying'
+import type { CoinsBy, Note, Noted } from './notes'
 import { solidsOf } from './solids'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Work } from './work'
@@ -297,6 +299,10 @@ export class World {
   private shells: Shell[] = []
   private hits = new Map<string, { n: number; at: number }>()
   private news: News[] = []
+  /** What is to be written down of the players (notes.ts), and not kept yet. */
+  private notes: Note[] = []
+  /** Whom an admin has silenced, until when (ms; null: for good). */
+  readonly mutes = new Map<string, number | null>()
   /** Cells changed and not told yet. */
   private changed = new Map<number, number>()
   /** The squares that are not as the land began, packed; one that has changed since is in `dirty` too. */
@@ -449,7 +455,8 @@ export class World {
       say: (p, msg) => this.say(p.id, msg),
       packNew: (p) => this.packNew(p),
       ownNew: (p) => this.ownNew(p),
-      earn: (p, coins) => this.earn(p, coins),
+      earn: (p, coins, by) => this.earn(p, coins, by),
+      spent: (p, coins, by) => this.note(p, { is: 'coins', coins: -coins, by }),
       mark: (p, at) => this.mark(p, at),
       tellStamina: (p) => this.tellStamina(p),
       strain: (p, n) => {
@@ -479,7 +486,7 @@ export class World {
         for (const { id: member } of this.teams.all.get(id)?.members ?? []) this.mateNew.add(member)
       },
     })
-    this.chat = new Chat<Here>({ players: this.players, isMate: this.teams.isMate, time: () => this.time, say: (to, msg) => this.say(to, msg) })
+    this.chat = new Chat<Here>({ players: this.players, isMate: this.teams.isMate, isMuted: this.isMuted, time: () => this.time, say: (to, msg) => this.say(to, msg) })
     for (const [key, value] of Object.entries(kept ?? {})) if (key.startsWith('room:')) this.indoors.states.set(key.slice(5), value as Record<string, unknown>)
     this.grid = new Grid((c) => {
       if (c >= SQUARES) return this.indoors.chunk(c)
@@ -1026,14 +1033,45 @@ export class World {
     this.news.push({ t: 'shopNames', names })
   }
 
-  /** Gives one who is here things (worker/weat.ts, give). */
-  giveGifts(id: string, gifts: readonly Gift[]): 'ok' | 'room' | 'down' {
+  /** Changes something of one who is here (worker/weat.ts, change). */
+  change(id: string, change: Change): Result {
     const p = this.players.get(id)!
     if (p.isDown) return 'down'
-    if (!giveTo(p, gifts, this.now())) return 'room'
+    const at = { x: round(p.x), y: round(p.y), z: round(p.z) }
+    if (change.do === 'move') {
+      const to = change.to === null ? (p.inside?.out ?? openNear(p, this.waysBy(p)) ?? this.nearTo(p)) : this.beforeDoor(change.to)
+      if (!to) return 'room'
+      this.letGo(id)
+      this.placeAt(p, to)
+      Object.assign(p, { rideUntil: 0, sparedUntil: Math.max(p.sparedUntil, this.time + SPARED_S) })
+      this.horde.clear(p, SPARED_R)
+      return 'ok'
+    }
+    const result = changeHeld(p, change, this.now())
+    if (result !== 'ok') return result
+    if (change.do === 'coins') this.noteChange(id, change.n)
+    if (change.do === 'take' && change.from === 'worn') this.wornNew(p)
     this.packNew(p)
-    for (const { kind, n, q } of gifts) this.say(id, { t: 'got', kind, n, q, x: round(p.x), y: round(p.y), z: round(p.z) })
+    this.ownNew(p)
+    if (change.do === 'give') for (const { kind, n, q } of change.gifts) this.say(id, { t: 'got', kind, n, q, ...at })
+    if (change.do === 'coins' && change.n > 0) this.say(id, { t: 'got', coins: change.n, ...at })
     return 'ok'
+  }
+  /** An admin has given one, here or not, so many coins, or taken them. */
+  noteChange = (id: string, coins: number) => void this.notes.push({ id, at: this.now(), is: 'coins', coins, by: { why: 'admin' } })
+  /** Where one stands before the door of a place; null: there is no room, or no such door. */
+  beforeDoor(place: string) {
+    const door = this.indoors.doors.find((d) => d.place === place)
+    return door ? outOf(this.grid, door) : null
+  }
+  private note(p: Here, noted: Noted) {
+    if (!p.isFolk) this.notes.push({ ...noted, id: p.id, at: this.now() })
+  }
+  /** What is to be written down since the last time it was asked for. */
+  takeNotes = () => this.notes.splice(0)
+  private isMuted = (id: string) => {
+    const until = this.mutes.get(id)
+    return until !== undefined && (until === null || until > this.now())
   }
 
   /** What the dev panel asks (net.ts DevAsk). On a dev machine only: whoever calls this sees to that. */
@@ -1121,7 +1159,8 @@ export class World {
       rest: () => {},
       packNew: () => this.packNew(p),
       ownNew: () => this.ownNew(p),
-      earn: (coins) => this.earn(p, coins),
+      earn: (coins, by) => this.earn(p, coins, by),
+      spent: () => {},
       mark: (at) => this.mark(p, at),
       tellStamina: () => this.tellStamina(p),
       strain: () => {},
@@ -1441,6 +1480,7 @@ export class World {
     const fee = feeOf('fee/surgery')
     if (p.gender && p.coins >= fee) {
       p.coins -= fee
+      this.note(p, { is: 'coins', coins: -fee, by: { why: 'surgery' } })
       this.becomes(p, otherGender(p.gender))
     }
     this.arise(p)
@@ -1498,6 +1538,7 @@ export class World {
     if (!cost || !this.indoors.planFor(p)?.isPrivate) return
     if (p.coins < cost) return this.no(p, 'weat.no.coins')
     p.coins -= cost
+    this.note(p, { is: 'coins', coins: -cost, by: { why: 'points' } })
     p.points = {}
     p.health = Math.min(p.health, healthMost(p).value)
     p.isMoved = true
@@ -1560,6 +1601,7 @@ export class World {
   private take(p: Here, stack: Laid) {
     if (stack.kind !== 'coins') return addToPack(p.pack, stack)
     p.coins += stack.n
+    this.note(p, { is: 'coins', coins: stack.n, by: { why: 'found' } })
     return 0
   }
   private pickUp() {
@@ -1584,7 +1626,8 @@ export class World {
     }
   }
   /** Coins paid them, for an errand done or a thing sold. */
-  private earn(p: Here, coins: number) {
+  private earn(p: Here, coins: number, by: CoinsBy) {
+    this.note(p, { is: 'coins', coins, by })
     p.coins += coins
     p.life.coins += coins
     this.say(p.id, { t: 'got', coins, x: round(p.x), y: round(p.y), z: round(p.z) })
@@ -1793,15 +1836,17 @@ export class World {
     this.letGo(p.id)
     const by = cause.by && cause.by.id !== p.id && this.players.get(cause.by.id)
     this.staff.fell(p.id)
-    if (by && !p.isFolk) by.life.felled++, this.dirty.add(`player:${by.id}`)
+    if (by && !p.isFolk) by.life.felled++, this.note(by, { is: 'felled', who: { id: p.id, name: p.name } }), this.dirty.add(`player:${by.id}`)
     const life = { ...p.life, s: Math.floor(p.life.s) }
     this.alight(p, 'stands')
     this.setDown(p)
+    if (p.coins) this.note(p, { is: 'coins', coins: -p.coins, by: { why: 'lost' } })
     this.spill(p)
     this.loseCarried(p)
     if (p.isFolk) return void Object.assign(p, { isDown: true, isMoving: false, isRunning: false, under: null, reload: null })
     const from = p.inside?.out ?? p
     p.fellAt = { x: round(from.x), z: round(from.z) }
+    this.note(p, { is: 'fell', cause, life, ...p.fellAt })
     if (!this.isLeftAt(p)) p.fellAt = null
     // (Kept as they will be, and where they will be up again; fallen in a room, near its door.)
     const place = riseNear(this.grid, this.land.roads, [...this.horde.all.values()], from, this.rnd) ?? this.homeOf(p)

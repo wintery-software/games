@@ -12,12 +12,20 @@ export const TASKS = {
   economy: '调整经营设置',
   shop: '管理商家',
   market: '跟随物价',
-  gift: '赠送物品',
+  gift: '发放物品',
+  take: '收回物品',
+  coins: '调整金币',
+  move: '传送角色',
+  kick: '强制下线',
+  ban: '封禁',
+  unban: '解除封禁',
+  mute: '禁言',
+  unmute: '解除禁言',
 } as const
 export type Task = keyof typeof TASKS
 
 /** How it went, but for 'ok'; null: begun, and not known to be done. */
-export const RESULTS: Record<string, string> = { room: '空间不足', down: '玩家已倒下', stranger: '玩家未进入过游戏' }
+export const RESULTS: Record<string, string> = { room: '空间不足', down: '玩家已倒下', stranger: '玩家未进入过游戏', gone: '物品已变动', coins: '金币不足', away: '玩家已离线' }
 
 export type LogEntry = { id: number; user: { id: string; username: string | null; name: string | null }; task: Task; detail: string; result: string | null; createdAt: number }
 
