@@ -7,6 +7,7 @@ import { inCar, partPlace, sizeOf, type CarInfo } from './cars'
 import type { Channel } from './chat'
 import { drive, DRIVE_ZOOM, stickWheel, type Driven, type Wheel } from './driving'
 import { stepOn } from './gait'
+import { besideOf, sideOf } from './filling'
 import { type Food, gearOf, isSwallowed, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
 import { Grid, HEIGHT } from './grid'
 import { MUZZLE_H } from './shot'
@@ -66,8 +67,8 @@ export type LessonShown = {
   dragged: number | null
   /** The thing of the room that is lit: its name and where it is on the picture (px), its middle and its top; and, its menu open, what there is to do with it. */
   thing: { name: string; x: number; y: number; top: number; doings: readonly string[] | null } | null
-  /** The gun is being filled: for how long (s). */
-  fillS: number | null
+  /** The gun is being filled: for how long (s), and where the ring of it is on the picture (px), its middle. */
+  fill: { s: number; x: number; y: number } | null
   /** What is being eaten or put to use. */
   using: Using | null
   /** The chat: the channel, what is written in its field (null: it is shut), and what has been said. */
@@ -75,7 +76,7 @@ export type LessonShown = {
   /** At the wheel: the screen has a car's buttons. */
   isDriving: boolean
 }
-export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, picked: [], dragged: null, thing: null, fillS: null, using: null, chat: null, isDriving: false }
+export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, picked: [], dragged: null, thing: null, fill: null, using: null, chat: null, isDriving: false }
 
 /** What a lesson does, step by step: each step gives how long until the next (s); 0, the next frame. */
 export type Script = (t: LessonPlay) => Generator<number, void>
@@ -324,8 +325,11 @@ export class LessonPlay {
   }
   /** The gun in hand filled, in so long (s); null: it is. */
   fill(s: number | null) {
-    if (s) this.model.userData.motion.reload(s)
-    this.show({ fillS: s })
+    if (!s) return this.show({ fill: null })
+    this.model.userData.motion.reload(s)
+    const { stage, me } = this
+    const aim = Math.sin(me.facing) * stage.right.x + Math.cos(me.facing) * stage.right.z
+    this.show({ fill: { s, ...besideOf(sideOf(aim, 0, null) < 0 ? 1 : 0, stage.bodyOnPage(me)) } })
   }
   private land() {
     const { zombie: z, me } = this

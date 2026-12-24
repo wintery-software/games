@@ -155,7 +155,7 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
               ))}
             </ul>
             <Facts stack={newStack(recipe.makes, Date.now(), recipe.n)} className="sm:grid-cols-3 landscape-phone:grid-cols-3" />
-            <AffixList affixes={[{ id: affixFrom(recipe.main)! }]} is="food" className="grid-cols-1!" />
+            <AffixList affixes={[{ id: affixFrom(recipe.main)! }]} className="grid-cols-1!" />
           </div>
         )}
       </div>
