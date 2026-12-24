@@ -2,7 +2,6 @@ export default {
   player: {
     title: '人物',
     levelNow: '等級 <v>{n}</v>',
-    levelMost: '滿級',
     xp: '經驗',
     pointsFree: '可用屬性點',
     improve: '提升',

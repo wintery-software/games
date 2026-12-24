@@ -5,7 +5,6 @@ export default {
     title: '人物',
     /** On the bar, by itself. */
     levelNow: '等级 <v>{n}</v>',
-    levelMost: '满级',
     xp: '经验',
     pointsFree: '可用属性点',
     improve: '提升',

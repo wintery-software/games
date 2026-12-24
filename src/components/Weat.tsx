@@ -82,7 +82,7 @@ import { gunAt } from '@/weat/gear'
 import { namePartsOf } from '@/weat/say'
 import { healthLost, healthMost } from '@/weat/stats'
 import { carIcon, STATUS_ICONS } from '@/weat/statusIcons'
-import { levelOf } from '@/weat/attributes'
+import { levelOf, xpText } from '@/weat/attributes'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
@@ -1261,8 +1261,7 @@ function Experience({ xp, isBare }: { xp: number; isBare?: boolean }) {
   )
 }
 function ExperienceDetails({ xp }: { xp: number }) {
-  const { into, need } = levelOf(xp)
-  return <Details name={t('weat.player.xp')} value={need ? `${into} / ${need}` : t('weat.player.levelMost')} />
+  return <Details name={t('weat.player.xp')} value={xpText(xp)} />
 }
 
 const percentOf = (share: number) => `${Math.ceil(share * 100)}%`
