@@ -1,17 +1,19 @@
 // The signs drawn over shops' ways in (signs.ts): each over a door of its shop, on the wall the land has there.
 
 
+import { Color } from 'three'
 import { expect, test } from 'vitest'
 
 import { doorsOf } from '@/weat/doors'
-import { chunkOf, cornerOf } from '@/weat/grid'
+import { chunkOf, cornerOf, squaresIn } from '@/weat/grid'
 import { Builder } from '@/weat/model'
 import { PLACES } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
-import { drawSign, GLYPHS, SHUT_SIGNS, SIGNS, widthOf } from '@/weat/signs'
+import { drawSign, GLYPHS, SHUT_SIGNS, SIGNS, unlettered, WALL_SIGNS, widthOf } from '@/weat/signs'
 import { wholeLand } from './weatWholeLand'
 
-const land = survivorsLand(await wholeLand())
+const made = await wholeLand()
+const land = survivorsLand(made)
 const doors = doorsOf(land, PLACES)
 
 test.each(Object.entries(SIGNS))('%s: its sign is over its door, on its wall, with its name on it', (id, sign) => {
@@ -57,4 +59,37 @@ test.each(Object.entries(SHUT_SIGNS))('%s is shut: no way in, what is written on
     const color = model.geometry().getAttribute('color')
     for (let i = 0; i < color.count; i++) expect(color.getW(i)).toBe(1)
   }
+})
+
+test('the real names on the land\'s walls are off, and the game\'s are within the walls they were on', () => {
+  const bare = unlettered(made)
+  const slopesOf = (of: typeof made, x: number, z: number) => of.fineOf(chunkOf(x, z))?.slopes.length ?? 0
+  // (The store's front, its corner, its side, the pumps' roof, the flats' way in and their corner.)
+  for (const [x, z] of [[104, 594.7], [155, 594], [152.5, 676], [190, 655], [541.5, 502.7], [573, 400.9]]) expect(slopesOf(bare, x, z), `${x} ${z}`).toBeLessThan(slopesOf(made, x, z))
+  expect(slopesOf(bare, 165, 638)).toBe(slopesOf(made, 165, 638))
+  for (const sign of WALL_SIGNS) {
+    const [[ax, az], [bx, bz]] = sign.wall
+    const long = Math.hypot(bx - ax, bz - az)
+    expect(sign.along - sign.w / 2).toBeGreaterThan(-0.6)
+    expect(sign.along + sign.w / 2).toBeLessThan(long + 0.6)
+    for (const l of sign.lines) for (const c of l.text) expect(c === ' ' || c in GLYPHS, c).toBe(true)
+    const model = new Builder(1)
+    drawSign(model, sign, sign.foot)
+    const at = model.geometry().getAttribute('position')
+    // Along the wall, before it, and no longer than there is room for.
+    for (let i = 0; i < at.count; i++) {
+      const [dx, dz] = [at.getX(i) - ax, at.getZ(i) - az]
+      expect(Math.abs((dx * (bx - ax) + dz * (bz - az)) / long - sign.along)).toBeLessThan(sign.w / 2 + 0.2)
+      expect((dz * (bx - ax) - dx * (bz - az)) / long).toBeCloseTo(sign.out!, 3)
+    }
+  }
+})
+
+test('nothing of the real letters is left on the store, the pumps\' roof and the flats', () => {
+  const bare = unlettered(made)
+  // (Of these colours there are only letters there.)
+  const tones = new Set(made.tones.flatMap(({ color }, i) => (['#2563a6', '#dba63f', '#7d5a24'].includes(`#${new Color().fromArray(color).getHexString()}`) ? [i] : [])))
+  const left = (of: typeof made) => [[20, 580, 210, 700], [500, 390, 590, 510]].flatMap(([ax, az, bx, bz]) => [...squaresIn(ax, az, bx, bz)]).reduce((sum, c) => sum + (of.fineOf(c)?.slopes.filter((s) => tones.has(s.tone)).length ?? 0), 0)
+  expect(left(made)).toBeGreaterThan(300)
+  expect(left(bare)).toBe(0)
 })

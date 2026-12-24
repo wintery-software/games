@@ -4,8 +4,9 @@
 import { expect, test } from 'vitest'
 
 import { doorAt, doorsOf, outOf } from '@/weat/doors'
-import { entranceModel } from '@/weat/entrances'
+import { drawWallSigns, entranceModel } from '@/weat/entrances'
 import { Grid, HEIGHT } from '@/weat/grid'
+import { Builder } from '@/weat/model'
 import { PLACES } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
@@ -31,11 +32,12 @@ test('every door one can go in at is lit, and nothing far from one is', () => {
   for (const [x, , z] of lit) expect(Math.min(...doors.map((d) => Math.hypot(x - d.x, z - d.z) - d.w / 2))).toBeLessThan(12)
 })
 
-test('the letters over a door shine with it, those over a shut one do not', () => {
-  const over = (list: typeof doors) => litOf(entranceModel(land, list).model).filter(([, y]) => y > 16)
-  const front = doors.filter((d) => d.place === 'orlo' && Math.hypot(d.x - 542.4, d.z - 501.6) < 1)
-  expect(front).toHaveLength(1)
-  expect(over(front).length).toBeGreaterThan(20)
+test('the name over the flats\' way in shines, those on the shut store do not', () => {
+  const walls = new Builder(1)
+  drawWallSigns(walls, land)
+  const lit = litOf(walls)
+  expect(lit.length).toBeGreaterThan(20)
+  for (const [x, , z] of lit) expect(Math.hypot(x - 541.4, z - 501.6)).toBeLessThan(4)
   expect(entranceModel(land, []).model.count).toBe(0)
 })
 

@@ -1,6 +1,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { World } from '@/weat/game'
+import { nameOf } from '@/weat/brands'
 import { addTo, GEAR_KINDS, gearIn, gearOf, isGraded, move, namePartsOf, newStack, type Food, type Pack, PACK_SLOTS, roomFor, type Weapon } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import { lootOf } from '@/weat/loot'
@@ -24,10 +25,10 @@ describe('a quality', () => {
     const names = (kind: Parameters<typeof gearOf>[0]) => QUALITIES.map((q) => gearIn({ kind, q }).name)
     expect(names('duckNeck')).toEqual(['鸭脖', '美味鸭脖', '招牌鸭脖', '极品鸭脖', '绝味鸭脖'])
     expect(names('katana')).toEqual(['武士刀', '稀有武士刀', '罕见武士刀', '传说武士刀', '不朽武士刀'])
-    expect(gearIn({ kind: 'pistol', q: 3 }).name).toBe('传说 Block 19 手枪')
+    expect(gearIn({ kind: 'pistol', q: 3 }).name).toBe(`传说 ${nameOf('Glock')} 19 手枪`)
     // (The word alone is coloured.)
     expect(namePartsOf({ kind: 'duckNeck', q: 4 })).toEqual(['绝味', '鸭脖'])
-    expect(namePartsOf({ kind: 'pistol', q: 3 })).toEqual(['传说', ' Block 19 手枪'])
+    expect(namePartsOf({ kind: 'pistol', q: 3 })).toEqual(['传说', ` ${nameOf('Glock')} 19 手枪`])
     expect(namePartsOf({ kind: 'bat' })).toEqual(['', '棒球棍'])
     expect(namePartsOf({ kind: 'bandage' })).toEqual(['', gearOf('bandage').name])
   })

@@ -14,6 +14,7 @@ import { LEVEL_MAX } from '@/weat/attributes'
 import { PACE_MAX, RULES } from '@/weat/day'
 import { EFFECT_KINDS, effectOf, type EffectKind } from '@/weat/effectKinds'
 import { altitudeOf } from '@/weat/geo'
+import { nameIfListed } from '@/weat/brands'
 import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
 import { QUALITIES, qualityWord } from '@/weat/quality'
@@ -109,6 +110,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
         <h2 className="font-medium">角色</h2>
         <Choice name="无限血量" id="weat-dev-safe" isOn={isSafe} onChange={(on) => act(() => play.ask({ do: 'be', isSafe: on, speed }))} />
         <Choice name="无限体力" id="weat-dev-tireless" isOn={state.isTireless} onChange={(on) => act(() => play.setTireless(on))} />
+        <Choice name="无限子弹" id="weat-dev-rounds" isOn={state.hasEndlessRounds} onChange={(on) => act(() => play.ask({ do: 'be', isSafe, hasEndlessRounds: on, speed }))} />
         <Row name="移动速度" id="weat-dev-speed" isOwn={speed !== 1} onBack={() => act(() => play.ask({ do: 'be', isSafe, speed: 1 }))} value={`${speed} 倍`}>
           <Slider id="weat-dev-speed" min={1} max={PACE_MAX} step={1} value={[speed]} onValueChange={(v) => act(() => play.ask({ do: 'be', isSafe, speed: first(v) }))} />
         </Row>
@@ -293,7 +295,7 @@ function PlaceFacts({ play, x, z }: { play: Play; x: number; z: number }) {
   const { area, street } = useMemo(() => namesAt(cell.x + 0.5, cell.z + 0.5), [cell.x, cell.z])
   return (
     <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
-      {area && <Fact name="地点" isWords>{area}</Fact>}
+      {area && <Fact name="地点" isWords>{nameIfListed(area) ?? area}</Fact>}
       {street && <Fact name="道路" isWords>{street}</Fact>}
       <CopyFact name="经纬度" text={`${lat.toFixed(6)}, ${lon.toFixed(6)}`} />
       <CopyFact name="格子" text={`${cell.x}, ${isKnown ? y : '?'}, ${cell.z}`} />

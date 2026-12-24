@@ -244,6 +244,26 @@ describe('filling it', () => {
     expect(q.pack.find((s) => s?.kind === 'revolver')?.loaded).toBe(4)
     expect(countOf(q.pack, 'magnumRounds')).toBe(9)
   })
+  test('with endless rounds, the dev panel’s, takes none and no time, for whoever has them and no one else', () => {
+    const { w, p, run, shots } = make('pistol', 0, 20)
+    const q = w.join('b', '乙')
+    Object.assign(q, { x: X - 9, z: Z, y: p.y, sparedUntil: 0, hand: 0 })
+    q.pack[0] = { ...newStack('pistol', NOON), loaded: 3 }
+    w.dev('a', { do: 'be', isSafe: false, hasEndlessRounds: true, speed: 1 })
+    for (let i = 0; i < 30; i++) {
+      for (const id of ['a', 'b']) w.hear(id, { t: 'shoot', facing: id === 'a' ? Math.PI / 2 : -Math.PI / 2 })
+      run(0.4)
+    }
+    expect(shots()).toBe(33)
+    expect([p.pack[0]!.loaded, p.pack[5]!.n]).toEqual([GUNS.pistol.holds, 20])
+    expect(q.pack[0]!.loaded).toBe(0)
+    p.pack[0]!.loaded = 2
+    w.hear('a', { t: 'reload' })
+    expect([p.pack[0]!.loaded, p.reload, p.pack[5]!.n]).toEqual([GUNS.pistol.holds, null, 20])
+    w.dev('a', { do: 'be', isSafe: false, speed: 1 })
+    w.hear('a', { t: 'shoot', facing: 0 })
+    expect(p.pack[0]!.loaded).toBe(GUNS.pistol.holds - 1)
+  })
   test('comes from all the stacks there are', () => {
     const pack = newPack(NOON)
     pack[1] = newStack('shotgun', NOON)

@@ -15,6 +15,7 @@ const OAK = '#c09a6a'
 const OAK_DARK = '#9b7748'
 const YELLOW = '#f2b51d'
 const RED = '#b9262b'
+const AMBER = '#d9772b'
 const CHAR = '#3b3e41'
 const FOOD = ['#c98a3c', '#a5522d', '#e0b04a', '#7fa24a', '#c8402f']
 const SCREEN = '#23303a'
@@ -29,13 +30,10 @@ const meal = (b: Builder, x: number, y: number, z: number) =>
     if (b.rnd() < 0.7) (b.box(0.09, 0.09, 0.04, RED, 0.06, 0.015, -0.05, 0.3), b.box(0.08, 0.05, 0.03, '#e8c25a', 0.06, 0.09, -0.05, 0.3))
     if (b.rnd() < 0.7) (b.tube(WHITE, 0.15, 0.1, 0.07, 0.04, 0.17), b.tube(DARK, 0.15, 0.19, 0.07, 0.042, 0.012))
   })
-/** The arches, `h` high, flat and before `z`. */
-const arches = (b: Builder, x: number, y: number, z: number, h: number, c = YELLOW) => {
-  const [n, r] = [9, h * 0.28]
-  for (const s of [-1, 1]) {
-    const at = (i: number) => { const a = Math.PI * (i / n); return [x + s * r + Math.cos(a) * r, y + Math.sin(a) ** 0.8 * h, z] }
-    for (let i = 0; i < n; i++) b.beam(at(i), at(i + 1), h * 0.1, c)
-  }
+/** The letter on their wall, `h` high, flat and before `z`: two peaks of straight strokes, not the chain's arches. */
+const peaks = (b: Builder, x: number, y: number, z: number, h: number, c = AMBER) => {
+  const at = [[-0.62, 0], [-0.4, 1], [0, 0.34], [0.4, 1], [0.62, 0]].map(([u, v]): [number, number, number] => [x + u * h, y + v * h, z])
+  for (let i = 0; i + 1 < at.length; i++) b.beam(at[i], at[i + 1], h * 0.13, c)
 }
 /** A steel table with a shelf under it. */
 const bench = (b: Builder, w: number, d: number, y = 0.88) => {
@@ -308,7 +306,7 @@ export const MCDONALDS_LOOK: Omit<RoomLook, 'more'> = {
     { side: 'south', at: 9.4, model: window(2.8, true) },
     { side: 'south', at: 19, model: window(2.8) },
     { side: 'south', at: 23.4, model: window(2.8) },
-    { side: 'west', at: 10.5, model: (b) => (slats(b, 6.8), arches(b, 0, 1.1, 0.06, 1.3)) },
+    { side: 'west', at: 10.5, model: (b) => (slats(b, 6.8), peaks(b, 0, 1.1, 0.06, 1.3)) },
     { side: 'east', at: 10.5, model: window(4) },
     // The window for the cars, its two leaves slid apart.
     { side: 'north', at: 20.5, model: (b) => {

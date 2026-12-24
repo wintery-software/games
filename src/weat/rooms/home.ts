@@ -1,5 +1,6 @@
 // A player's home: a flat with one bedroom, the same for everyone, reached from any building of flats.
 
+import { nameOf } from '../brands'
 import type { Place, RoomPlan } from '../rooms'
 
 export const INNER_WALL_T = 0.16
@@ -63,6 +64,6 @@ export const HOME: RoomPlan = {
 
 /** The buildings with flats. */
 export const HOMES: Place[] = [
-  { id: 'orlo', room: 'home', name: 'ORLO Apartments', area: 'ORLO Apartments', by: ['door', 'gate', 'garage'] },
-  { id: 'alba', room: 'home', name: 'ALBA Apartments', area: 'ALBA Apartments', by: ['door', 'gate', 'garage'] },
+  { id: 'orlo', room: 'home', name: nameOf('ORLO Apartments'), area: 'ORLO Apartments', by: ['door', 'gate', 'garage'] },
+  { id: 'alba', room: 'home', name: nameOf('ALBA Apartments'), area: 'ALBA Apartments', by: ['door', 'gate', 'garage'] },
 ]

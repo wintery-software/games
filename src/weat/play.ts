@@ -30,6 +30,7 @@ import { BULLET_ICON } from './bulletIcon'
 import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import { besideOf, sideOf, turnRound, type Side } from './filling'
 import { muzzleOf } from './gunModel'
+import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { BOXES } from './loot'
 import { changeOf, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
@@ -70,6 +71,7 @@ import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { DRAG_RAD } from './turning'
+import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
 import { isHard, type Rises } from './zones'
@@ -596,8 +598,8 @@ export class Play {
   latencyMs: number | null = null
   /** When the `ping` not yet answered was asked. */
   private pingAt: number | null = null
-  /** The dev panel's, told to the server: hurt by nothing, and so many times as fast; and, for this page to see to, never tired. */
-  private being = { isSafe: false, isTireless: false, speed: 1 }
+  /** The dev panel's, told to the server: hurt by nothing, never short of rounds, and so many times as fast; and, for this page to see to, never tired. */
+  private being = { isSafe: false, isTireless: false, hasEndlessRounds: false, speed: 1 }
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -804,6 +806,7 @@ export class Play {
     this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, step: 0, model }
     this.myProfile = m.you.profile
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
+    setGunEdits(m.guns)
     this.own = m.own
     this.dressMe(m.own)
     for (const p of m.players) this.addPlayer(p)
@@ -816,7 +819,7 @@ export class Play {
     this.leaveWheel()
     this.stage.hold(model, this.inHand)
     for (const u of m.uses) this.begun(u)
-    if (this.being.isSafe || this.being.isTireless || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
+    if (this.being.isSafe || this.being.isTireless || this.being.hasEndlessRounds || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
     this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.countPlayers(), people: this.people(), held: !!this.own.heldBy })
     this.saidAt ||= performance.now()
     // (Come back, the land is drawn anew.)
@@ -1090,6 +1093,7 @@ export class Play {
       if (p) (p.proofS = 0), this.swept(p, p.model, strikesWith(p.model), n.facing)
     } else if (n.t === 'shoots') this.shotDue(n)
     else if (n.t === 'reloads') this.reloading(n)
+    else if (n.t === 'guns') setGunEdits(n.guns)
     else if (n.t === 'holds') {
       const p = this.players.get(n.id)
       if (p) (p.holds = n.kind), this.stage.hold(p.model, this.usedBy(n.id) ?? n.kind)
@@ -2687,7 +2691,7 @@ export class Play {
     const me = this.me!
     if (now < this.loadedAt || now - this.swungAt < g.everyS * 1000) return
     const { pack, hand } = this.own
-    if (!pack[hand]!.loaded) return this.reload()
+    if (!pack[hand]!.loaded && !this.being.hasEndlessRounds) return this.reload()
     this.swungAt = now
     const { facing, aim } = this.aimWithGun(point, g)
     me.facing = facing
@@ -2714,7 +2718,7 @@ export class Play {
   }
   /** How far a shot strays now to either side (rad), as it is shown. */
   private strays = 0
-  /** Shows where a shot of the gun in hand would go; one who stands turns that way. */
+  /** One who stands turns to where they aim the gun in hand; with a sight on it, where a shot of it would go is shown. */
   private showAim(now: number, dt: number) {
     const me = this.me!
     const stack = this.own.pack[this.own.hand]
@@ -2723,6 +2727,7 @@ export class Play {
     if (!g || point === undefined) return (this.strays = 0), this.stage.aimLine.show(null)
     const { facing, rise } = this.aimWithGun(point, g)
     if (point && !this.wasMoving && now >= this.facedUntil) me.facing = turnTo(me.facing, facing, 1 - Math.exp(-dt * AIM_TURN_K))
+    if (!hasSight(stack!.affixes)) return (this.strays = 0), this.stage.aimLine.show(null)
     const strays = g.spreadDeg * strayNow(this.own, { isMoving: this.wasMoving, isRunning: this.wasRunning }) * (Math.PI / 180)
     this.strays = this.strays ? toward(this.strays, strays, 1 - Math.exp(-dt * STRAY_K)) : strays
 
@@ -2798,7 +2803,7 @@ export class Play {
   pressHand() {
     const { pack, hand } = this.own
     const g = gunAt(pack, hand)
-    if (g && performance.now() >= this.loadedAt && pack[hand]!.loaded! < g.holds && countOf(pack, g.ammo)) this.reload()
+    if (g && performance.now() >= this.loadedAt && pack[hand]!.loaded! < g.holds && (this.being.hasEndlessRounds || countOf(pack, g.ammo))) this.reload()
     else this.turnHand(hand)
   }
   /** The gun in hand filled from the pack. */
