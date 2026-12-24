@@ -140,8 +140,21 @@ const cooler: Make = (b, w, d, of) => {
   for (let i = 0; i <= doors; i++) box(b, 0.055, H - 0.22, 0.05, STEEL_DARK, -w / 2 + 0.03 + ((w - 0.06) * i) / doors, 0.22, d * 0.47)
   for (let i = 0; i < doors; i++) box(b, 0.035, 0.5, 0.05, BLACK, -w / 2 + ((i + 0.86) * w) / doors, 0.9, d * 0.5)
 }
-/** The till: a counter, all of it caged, with a gap to pay and be served through. */
-const till: Make = (b, w, d) => {
+/** One who works there, standing with their back to -z. */
+const clerk = (b: Builder) => {
+  const [SHIRT, SKIN] = ['#8f3a36', '#c98f68']
+  for (const x of [-0.08, 0.08]) box(b, 0.14, 0.88, 0.16, '#3b4350', x, 0, 0)
+  box(b, 0.36, 0.6, 0.2, SHIRT, 0, 0.8, 0)
+  box(b, 0.28, 0.42, 0.22, BLACK, 0, 0.82, 0.005)
+  for (const s of [-1, 1]) (b.beam([s * 0.22, 1.36, 0], [s * 0.2, 1.06, 0.16], 0.1, SHIRT), box(b, 0.08, 0.08, 0.1, SKIN, s * 0.2, 1.01, 0.2))
+  box(b, 0.11, 0.07, 0.11, SKIN, 0, 1.4, 0)
+  box(b, 0.17, 0.2, 0.18, '#d09a74', 0, 1.46, 0.01)
+  box(b, 0.2, 0.08, 0.2, '#4a3326', 0, 1.63, -0.01)
+  box(b, 0.2, 0.17, 0.05, '#4a3326', 0, 1.48, -0.09)
+}
+/** The till: a counter, all of it caged, with a gap to pay and be served through, by whoever is there (`giver`). */
+const till: Make = (b, w, d, _, { giver }) => {
+  if (giver) b.in(0, 0, -d / 2 + 0.2, 0, () => clerk(b))
   const [front, H] = [d / 2 - 0.08, 2.3]
   box(b, w, 0.95, d * 0.55, '#56616b', 0, 0, d * 0.2)
   box(b, w, 0.06, d * 0.62, WOOD, 0, 0.95, d * 0.18)
@@ -200,24 +213,6 @@ const stand: Make = (b, w, d, of) => {
   box(b, w * 0.7, 0.22, 0.08, '#c2352b', 0, 1.8, -d * 0.2)
 }
 
-/** A board on its feet, with what is asked for pinned to it. */
-const errandBoard: Make = (b, w, d) => {
-  const z = -d * 0.2
-  for (const s of [-1, 1]) {
-    box(b, 0.07, 2, 0.07, WOOD_DARK, s * (w / 2 - 0.1), 0, z)
-    b.beam([s * (w / 2 - 0.1), 0.04, z - 0.2], [s * (w / 2 - 0.1), 0.04, z + 0.36], 0.07, WOOD_DARK)
-  }
-  box(b, w - 0.2, 1.16, 0.05, WOOD, 0, 0.8, z)
-  for (const y of [0.78, 1.94]) box(b, w - 0.14, 0.07, 0.09, WOOD_DARK, 0, y, z)
-  // (Sheets, not all straight, a pin in each; and one torn off.)
-  for (const [i, y] of [1.42, 0.9].entries())
-    row(b, w - 0.34, 0.4, i ? 0.75 : 1, (x, n) => {
-      const [h, tilt] = [b.span(0.36, 0.44), b.span(-0.07, 0.07)]
-      b.part('box', b.pick([PAPER, PAPER, '#e9dfb8', '#d5e0e4']), x, y + h / 2, z + 0.034, 0.3, h, 0.012, 0, 0, tilt)
-      for (let l = 0; l < 3; l++) b.part('box', '#8b8f8c', x - 0.02, y + h * 0.64 - l * 0.08, z + 0.042, 0.2 - l * 0.03, 0.02, 0.006, 0, 0, tilt)
-      b.part('box', (n + i) % 2 ? '#c2352b' : BLUE, x, y + h - 0.03, z + 0.05, 0.04, 0.04, 0.03)
-    })
-}
 /** Slats on their blocks, to stand goods on: how high. */
 const slats = (b: Builder, w: number, d: number) => {
   for (const s of [-1, 0, 1]) box(b, w * 0.92, 0.09, 0.09, WOOD_DARK, 0, 0, s * (d / 2 - 0.1))
@@ -231,7 +226,7 @@ const stacked = (b: Builder, w: number, d: number, y: number, up: number, isLoos
 }
 const crates: Make = (b, w, d) => stacked(b, w, d, slats(b, w, d), 3, 0.4)
 const pallet: Make = (b, w, d) => stacked(b, w, d, slats(b, w, d), 1, 0.5)
-const SHARED: Record<string, Make> = { cooler, till, boards, sandbags, barricade, stand, errandBoard, crates, pallet }
+const SHARED: Record<string, Make> = { cooler, till, boards, sandbags, barricade, stand, crates, pallet }
 
 /** A long gun, lying along x, its muzzle toward +x. */
 export const rifle = (b: Builder, x: number, y: number, z: number, isWooden: boolean) => {

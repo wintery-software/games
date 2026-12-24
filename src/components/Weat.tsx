@@ -52,7 +52,7 @@ import { QUALITY_TEXT } from '@/components/weatQuality'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { MateDialog, PlayerDialog } from '@/components/WeatPlayer'
 import { Online, TeamPlates } from '@/components/WeatTeam'
-import { ErrandNow } from '@/components/WeatErrand'
+import { JournalDialog, TasksNow } from '@/components/WeatTasks'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { TakesTime } from '@/components/WeatSites'
 import { Readings, weatSettings } from '@/components/WeatSettings'
@@ -120,11 +120,11 @@ const NAME_MS = 1600
 const ASK_MOST_MS = 20_000
 const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,color-mix(in_oklab,var(--struck)_75%,transparent)_100%)]'
 const ROUND = 'w-12 !px-0'
-/** Held sideways, what lies between the stick (12 px beside the column, 136 px wide) and the menu (192 px, beside the pad's buttons), 8 px clear of both. */
+/** Held sideways, what lies between the stick (12 px beside the column, 136 px wide) and the menu (240 px, on a small phone 144 px, beside the pad's buttons), 8 px clear of both. */
 const BETWEEN =
-  'bottom-[max(8px,env(safe-area-inset-bottom))] left-[calc(var(--side)+156px)] right-[calc(max(12px,env(safe-area-inset-right))+336px)] max-[720px]:right-[calc(max(12px,env(safe-area-inset-right))+320px)]'
-/** The nine (432 px) in the middle, and at each side as much as the menu takes (192 px), with the gaps. */
-const TIGHT = '(max-width: 855.98px)'
+  'bottom-[max(8px,env(safe-area-inset-bottom))] left-[calc(var(--side)+156px)] right-[calc(max(12px,env(safe-area-inset-right))+384px)] max-[720px]:right-[calc(max(12px,env(safe-area-inset-right))+272px)]'
+/** The nine (432 px) in the middle, and at each side as much as the menu takes (240 px), with the gaps. */
+const TIGHT = '(max-width: 951.98px)'
 const WAY: Record<Way, [number, number]> = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }
 /** How much nearer or farther a turn of the wheel is, to a pixel of it; a line of it (px), as some browsers count; and the most one turn counts for (px). */
 const ZOOM_EACH_PX = 0.0016
@@ -135,7 +135,7 @@ const PINCH_TIMES = 6
 
 /** The dev panel, a small button when shut: at the right, under the small map and what is under it, clear of what lies at the left; held sideways, over the menu, beside the column, where, open, it takes the screen's height. */
 const DEV_AT =
-  '[--dev-top:calc(var(--bar)+184px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+136px)] landscape-phone:[--dev-top:calc(100dvh-108px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+144px+12px)] landscape-phone:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
+  '[--dev-top:calc(var(--bar)+184px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+136px)] landscape-phone:[--dev-top:calc(100dvh-108px-env(safe-area-inset-bottom))] landscape-phone:max-[720px]:[--dev-top:calc(100dvh-156px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+144px+12px)] landscape-phone:data-open:[--dev-top:8px] landscape-phone:max-[720px]:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
@@ -156,6 +156,7 @@ const WINDOW_PLACES = {
   pack: { x: 1, y: 0.5 },
   player: { x: 0, y: 0.5 },
   codex: { x: 0, y: 0.5 },
+  journal: { x: 0, y: 0.5 },
   settings: { x: 0, y: 0.5 },
   map: { x: 1, y: 0.5 },
   mate: { x: 0, y: 0.5 },
@@ -207,9 +208,10 @@ function Game() {
   const [isBagOpen, setIsBagOpen] = useState(false)
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
   const [isCodexOpen, setIsCodexOpen] = useState(false)
+  const [isJournalOpen, setIsJournalOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  const OPENS: Record<MenuEntry, Dispatch<SetStateAction<boolean>>> = { player: setIsPlayerOpen, pack: setIsBagOpen, codex: setIsCodexOpen, settings: setIsSettingsOpen }
+  const OPENS: Record<MenuEntry, Dispatch<SetStateAction<boolean>>> = { player: setIsPlayerOpen, pack: setIsBagOpen, journal: setIsJournalOpen, codex: setIsCodexOpen, settings: setIsSettingsOpen }
   /** Who is in the world, to be asked into the team; and the one of it whose screen is open. */
   const [isOnlineOpen, setIsOnlineOpen] = useState(false)
   const [mateAt, setMateAt] = useState<string | null>(null)
@@ -312,7 +314,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null)
+          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null)
         },
       },
       areaOf(),
@@ -438,7 +440,8 @@ function Game() {
       if (slot) return setAt(+slot[1] - 1)
       if (e.code === 'KeyB') setIsBagOpen(!isBagOpen)
       else if (e.code === 'KeyC' && !RULES.isBuildable) setIsPlayerOpen(!isPlayerOpen)
-      else if (e.code === 'KeyJ' && !RULES.isBuildable) setIsCodexOpen(!isCodexOpen)
+      else if (e.code === 'KeyJ' && !RULES.isBuildable) setIsJournalOpen(!isJournalOpen)
+      else if (e.code === 'KeyK' && !RULES.isBuildable) setIsCodexOpen(!isCodexOpen)
       else if (e.code === 'KeyM') setIsMapOpen(!isMapOpen)
       else if (e.code === 'KeyT') setIsOnlineOpen((was) => !was)
       // (F is the window's in use where it has something for it; it shuts the window of the thing at hand, too.)
@@ -448,7 +451,7 @@ function Game() {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [isBagOpen, isPlayerOpen, isCodexOpen, isMapOpen, isUsing, used, near, isCovered, setAt, play, windows])
+  }, [isBagOpen, isPlayerOpen, isCodexOpen, isJournalOpen, isMapOpen, isUsing, used, near, isCovered, setAt, play, windows])
 
   // Enter opens the chat, whatever was pressed last with the mouse; a button come to with Tab it presses, as ever.
   const isTabbed = useRef(false)
@@ -470,18 +473,19 @@ function Game() {
     }
   }, [isCovered, shown.isReady, setIsChatOpen])
 
-  // (The dev panel's frame rate: upright under how a driver is led, 96 px at the most, and the team's plates, which are 44 px one from the next; held sideways over the player's own at the foot, a car's meters too.)
+  // (The dev panel's frame rate: upright under how a driver is led, 96 px at the most, the team's plates, which are 44 px one from the next, and the player's tasks, 52 px; held sideways over the player's own at the foot, a car's meters too.)
   const plates = Math.max(0, shown.team.members.length - 1)
   const isLed = !!shown.leads
+  const tasks = [shown.own.errand, shown.own.job].filter(Boolean).length
   const isDriving = !!shown.drives
   const isAdmin = useIsAdmin()
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) return
     const { style } = document.documentElement
-    style.setProperty('--dev-fps-column-top', `calc(var(--bar) + ${Math.max(60, 14 + 44 * plates + (isLed ? 96 : 0))}px)`)
-    if (sideways) style.setProperty('--dev-fps-line-top', `calc(100dvh - ${isDriving ? 186 : 122}px - env(safe-area-inset-bottom))`)
+    style.setProperty('--dev-fps-column-top', `calc(var(--bar) + ${Math.max(60, 14 + 44 * plates + 52 * tasks + (isLed ? 96 : 0))}px)`)
+    if (sideways) style.setProperty('--dev-fps-line-top', `calc(100dvh - ${isDriving || innerWidth <= 720 ? 186 : 122}px - env(safe-area-inset-bottom))`)
     return () => ['--dev-fps-column-top', '--dev-fps-line-top'].forEach((name) => style.removeProperty(name))
-  }, [plates, isLed, isDriving, sideways])
+  }, [plates, tasks, isLed, isDriving, sideways])
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} onRefused={() => setIsRefused(true)} /> }), [play])
 
   /** Into the dark; over once it is. */
@@ -839,7 +843,7 @@ function Game() {
         <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+8px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[calc(var(--side)+8px)]', HIDING)}>
           {isNarrow && <Navigator play={play} leads={shown.leads} className="mb-2 max-w-[calc(100vw-2*max(4vw,20px)-104px-44px)]" />}
           <TeamPlates team={shown.team} mates={shown.mates} id={play.myId} onOpen={(id) => (setMateAt(id), setIsMateOpen(true))} />
-          {shown.own.errand && <ErrandNow errand={shown.own.errand} pack={shown.own.pack} className="mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-44px))]" />}
+          {(shown.own.errand || shown.own.job) && <TasksNow own={shown.own} now={play.earthNow} className="mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-44px))]" />}
         </div>
       )}
       {/* In the corner at the top right, level with what is at the left; held sideways, by the column. */}
@@ -884,6 +888,7 @@ function Game() {
       </GlassDialog>
       {play && mate && <MateDialog open={isMateOpen} onOpenChange={setIsMateOpen} mate={mate} name={shown.team.members.find((m) => m.id === mateAt)?.name ?? ''} {...{ play, pictureOf: gearPictureOf }} />}
       {play && <CodexDialog open={isCodexOpen} onOpenChange={setIsCodexOpen} {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
+      {play && <JournalDialog open={isJournalOpen} onOpenChange={setIsJournalOpen} play={play} own={shown.own} />}
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
           <DialogHead title={t('weat.pack.title')} />

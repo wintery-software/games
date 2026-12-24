@@ -271,7 +271,7 @@ export default {
   kind: { fresh: '生鲜', food: '食品', drink: '饮料', medicine: '药品', gun: '枪械', ammo: '弹药', weapon: '武器', clothing: '服装', material: '材料', zombie: '丧尸', effect: '状态' },
   /** What stands in the rooms and in the streets. */
   thing: {
-    errands: '差事', crates: '待搬货箱', pallet: '货位',
+    clerk: '店员', crates: '货箱', pallet: '托盘',
     till: '收银台', shelf: '货架', coldRoom: '冷柜', kitchen: '厨台', crate: '货箱', tools: '工具柜', desk: '办公桌', medicine: '药柜', locker: '储物柜', evidence: '证物柜', equipment: '警用装备柜', trunk: '后备箱', carTrunk: '后备箱',
     cupboard: '橱柜', fridge: '冰箱', stove: '灶台', diningChair: '餐椅', workbench: '工作台', sofa: '沙发', wardrobe: '衣柜', bed: '床', chair: '椅子', bathtub: '浴缸',
     doctor: '军医', surgery: '手术台', lane: '靶位', counter: '柜台', coolers: '冷柜', supplies: '物资供应处', fittingRoom: '更衣处', exit: '出口', car: '汽车', coins: '金币',
@@ -279,7 +279,7 @@ export default {
   /** Places with no name of their own on a sign, by their id (rooms/*.ts). */
   place: { aid: '军方临时救护站', 'aid-downtown': 'Saint James Park 军方临时救护站' },
   /** What there is to do with a thing (doings.ts). */
-  do: { view: '查看', haul: '搬起', stow: '放置', putBack: '放回', enter: '进入', leave: '离开', open: '打开', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹饪', forge: '强化', sleep: '睡觉', sit: '坐下', bathe: '洗澡', shop: '购物', search: '搜索', treat: '治疗', surgery: '性别重置手术', stopSurgery: '中止手术', newPaper: '更换靶纸', drive: '驾驶', change: '更衣', getUp: '起床', standUp: '起身' },
+  do: { talk: '交谈', haul: '搬起', stow: '放置', putBack: '放回', enter: '进入', leave: '离开', open: '打开', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹饪', forge: '强化', sleep: '睡觉', sit: '坐下', bathe: '洗澡', shop: '购物', search: '搜索', treat: '治疗', surgery: '性别重置手术', stopSurgery: '中止手术', newPaper: '更换靶纸', drive: '驾驶', change: '更衣', getUp: '起床', standUp: '起身' },
   /** The cities round, by their own names (cities.json). */
   city: {
     Campbell: '坎贝尔',

@@ -286,7 +286,9 @@ export class Indoors {
     if (refused) return host.no(p, refused)
     const state = this.states.get(place.id) ?? {}
     this.states.set(place.id, state)
-    if (fixture.does) ROOM_ACTS[fixture.does]?.(p, ask && typeof ask === 'object' ? (ask as Record<string, unknown>) : {}, {
+    const asked = ask && typeof ask === 'object' ? (ask as Record<string, unknown>) : {}
+    const does = fixture.giver && asked.talks === true ? 'talk' : fixture.does
+    if (does) ROOM_ACTS[does]?.(p, asked, {
       time: host.time(),
       now: host.now(),
       rnd: host.rnd,
