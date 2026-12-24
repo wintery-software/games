@@ -1215,7 +1215,8 @@ export class World {
       this.placeAt(p, { x: m.x, z: m.z, y: this.grid.floorUnder(m.x, m.z, HEIGHT) })
     } else if (m.do === 'fill') {
       for (const k of MATERIAL_KEYS) p.bag[k] = Math.max(p.bag[k] ?? 0, FILL_N)
-      Object.assign(p, { bombs: BOMBS_MAX, health: healthMost(p).value, stamina: rested(), effects: {}, isMoved: true })
+      this.makeWhole(p)
+      Object.assign(p, { bombs: BOMBS_MAX, isMoved: true })
       if (!this.rules.isBuildable) {
         p.coins = Math.max(p.coins, FILL_COINS)
         this.stopUse(p)
@@ -1632,12 +1633,13 @@ export class World {
     const cures = (gear.cures ?? []).filter((k) => k in p.effects)
     const isBad = isSpoiled(s, this.now())
     const k = isBad ? SPOILED.gives : 1
-    p.health = Math.min(healthMost(p).value, p.health + gear.health * k)
     addStamina(p.stamina, gear.stamina * k)
     if (!isBad) {
       for (const e of cures) delete p.effects[e]
       for (const [e, seconds] of Object.entries(gear.gives ?? {}) as [EffectKind, number][]) give(p.effects, e, seconds, p.spans, gear.powers?.[e], (p.powers ??= {}))
     } else if (this.rnd() < SPOILED.chance) give(p.effects, 'poison', 0, p.spans)
+    // (After what it cures: the most health goes by that.)
+    p.health = Math.min(healthMost(p).value, p.health + gear.health * k)
     takeOne(p.pack, slot)
     p.isMoved = true
     this.tellStamina(p)
@@ -2089,9 +2091,16 @@ export class World {
     if (!this.isLeftAt(p)) p.fellAt = null
     // (Kept as they will be, and where they will be up again; fallen in a room, near its door.)
     const place = riseNear(this.grid, this.land.roads, [...this.horde.all.values()], from, this.rnd) ?? this.homeOf(p)
-    Object.assign(p, place, { health: healthMost(p).value, isMoving: false, isRunning: false, isDown: true, under: null, flooredUntil: 0, life: newLife(), effects: {}, stamina: rested() })
+    this.makeWhole(p)
+    Object.assign(p, place, { isMoving: false, isRunning: false, isDown: true, under: null, flooredUntil: 0, life: newLife() })
     // (They stay down, and out of all harm, until their page has the place and asks: `rise`.)
     this.say(p.id, { t: 'fell', cause, life, at: { x: round(p.x), y: round(p.y), z: round(p.z) } })
+  }
+  /** Nothing ails them, and they have all the health and stamina there is. (The effects first: the most health goes by them.) */
+  private makeWhole(p: Here) {
+    p.effects = {}
+    p.health = healthMost(p).value
+    p.stamina = rested()
   }
   /** What so hard a blow may leave them with, but for what their clothes keep off. */
   private maim(p: Here, damage: number, { what, gear }: Cause) {
