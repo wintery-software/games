@@ -6,7 +6,7 @@
 import type { Blow } from './motion'
 import type { RobotKind } from './robots'
 
-export type RobotSound = `robot-${'idle' | 'alert' | 'attack' | 'hurt' | 'death' | 'run' | 'spray' | 'siren' | 'vent' | 'burst' | 'hammer' | 'step' | 'heavy-step'}` | `alert-${Exclude<RobotKind, 'humanoid' | 'sprayer' | 'sentry'>}` | 'siren-stop' | `drone-${'alert' | 'dive' | 'crash'}`
+export type RobotSound = `robot-${'idle' | 'alert' | 'attack' | 'hurt' | 'death' | 'run' | 'spray' | 'siren' | 'vent' | 'burst' | 'hammer' | 'step' | 'heavy-step'}` | `alert-${Exclude<RobotKind, 'humanoid' | 'sprayer'>}` | 'siren-stop' | `drone-${'alert' | 'dive' | 'crash'}`
 /** What goes on for as long as one does. */
 export type RobotGoing = `robot-${'roll' | 'rotor' | 'tracks' | 'run'}` | `siren-${'wail' | 'yelp'}` | `drone-${'hover' | 'rush'}`
 
@@ -36,7 +36,7 @@ const IDLES_APART_S = 3
 const CALM_S = 8
 const ALERTS_APART_S = 0.6
 /** What each kind lets be heard as it comes after someone: that of what flies is the smallest and highest. */
-const ALERTS: Record<RobotKind, RobotSound> = { humanoid: 'robot-alert', sentry: 'robot-alert', sprayer: 'drone-alert', hound: 'alert-hound', courier: 'alert-courier', patrol: 'alert-patrol', riot: 'alert-riot', demolisher: 'alert-demolisher', charger: 'alert-charger' }
+const ALERTS: Record<RobotKind, RobotSound> = { humanoid: 'robot-alert', sentry: 'alert-sentry', sprayer: 'drone-alert', hound: 'alert-hound', courier: 'alert-courier', patrol: 'alert-patrol', riot: 'alert-riot', demolisher: 'alert-demolisher', charger: 'alert-charger' }
 /** The order to stop takes so long (s), and the siren goes on after it; quick once it is nearer than this to who hears it, and long again farther than that (m). An order is not given again until the siren has been off for so long (s). */
 const STOP_S = 1.5
 const YELP_R = [12, 16] as const
@@ -135,7 +135,7 @@ export class RobotVoices {
   blow(what: Blow, { id, kind, x, y, z }: One & { kind: RobotKind }, s: number) {
     const one = { id, x, y, z }
     // (A gun is heard to find someone before it fires.)
-    if (what === 'aim') return this.sound('robot-alert', one)
+    if (what === 'aim') return (this.of(id).calmS = 0), this.sound(ALERTS[kind], one)
     if (what === 'burst') return this.sound('robot-vent', one)
     if (what !== 'strike' || this.attackedS < ATTACKS_APART_S || !this.isHeard({ x, y, z }, HEARD_R.attack)) return
     this.attackedS = 0

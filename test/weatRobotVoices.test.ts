@@ -41,11 +41,15 @@ describe('robots', () => {
     expect(heard('humanoid', { v: 1.3, isAfter: () => true }).goes('robot-run')).toBe(0)
   })
   test('sound an alarm of their own kind as they come after someone', () => {
-    // (But for the guns on the wall round the land, which have the plain one till they have a sound of their own.)
-    const kinds = ROBOT_KINDS.filter((kind) => kind !== 'sentry')
-    const alarms = kinds.map((kind) => heard(kind, { s: 2, isAfter: () => true }).all.map((h) => h.name).filter((name) => name.includes('alert')))
+    const alarms = ROBOT_KINDS.map((kind) => heard(kind, { s: 2, isAfter: () => true }).all.map((h) => h.name).filter((name) => name.includes('alert')))
     for (const of of alarms) expect(of).toHaveLength(1)
-    expect(new Set(alarms.flat()).size).toBe(kinds.length)
+    expect(new Set(alarms.flat()).size).toBe(ROBOT_KINDS.length)
+  })
+  test('warn once as a gun of the wall takes aim, however long it is after someone', () => {
+    const { voices, of } = heard('sentry', { s: 0.1 })
+    voices.blow('aim', { id: 1, kind: 'sentry', x: 6, y: 0, z: 0 }, 1.2)
+    for (let at = 0; at < 1.2; at += DT) voices.pass(DT, EAR), voices.turn({ id: 1, kind: 'sentry', x: 6, y: 0, z: 0, v: 0, stride: 0, isAfter: true }, DT)
+    expect(of('alert-sentry')).toHaveLength(1)
   })
   test('with a siren order to stop first, then wail from afar and yelp close by, for as long as it is on', () => {
     const { voices, of } = heard('patrol', { s: 0.1 })
