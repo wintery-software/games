@@ -2,12 +2,12 @@
 // station, and the shops and yards nobody came back to. Which building each is, and how the room behind its door is laid
 // out (rooms.ts). What is found in them: ../loot.ts; what is done in them: ../siteActs.ts.
 
-import { AID_DOORS } from '../aidStation'
+import { aidDoorOf } from '../aidStation'
 import { nameOf } from '../brands'
 import { boxOf, type BoxKind } from '../loot'
 import type { Fixture, Place, RoomPlan, Side } from '../rooms'
 import type { ZombieKind } from '../zombies'
-import { shelf, thing } from './shops'
+import { crates, errandBoard, pallet, shelf, thing } from './shops'
 
 /** How many zombies are in a room as it fills, from and to; and of which kinds, by shares. */
 type Haunt = { n: readonly [number, number]; kinds: Partial<Record<ZombieKind, number>> }
@@ -22,7 +22,7 @@ const officers: Haunt = { n: [7, 9], kinds: { walker: 45, riot: 32, runner: 14, 
 
 export const AID_ID = 'aid'
 export const SITES: readonly Site[] = [
-  { id: AID_ID, room: 'aid', name: '军方临时救护站', doors: AID_DOORS.map(({ x, z }) => ({ x, z, faces: 'south', w: 2 })) },
+  { id: AID_ID, room: 'aid', name: '军方临时救护站', doors: [{ ...aidDoorOf('aid'), faces: 'south', w: 2 }] },
   { id: 'police', room: 'police', name: 'Santa Clara Police Department', area: 'Santa Clara Police Department', haunt: officers },
   { id: 'mcdonalds', room: 'mcdonalds', name: nameOf("McDonald's"), area: "McDonald's", isKnown: true, haunt: some },
   { id: 'fiorillos', room: 'restaurant', name: nameOf('Fiorillo’s'), area: 'Fiorillo’s', haunt: some },
@@ -38,6 +38,7 @@ export const SITES: readonly Site[] = [
   { id: 'dental', room: 'clinic', name: nameOf('Coleman Family Dental'), doors: [{ x: 391.5, z: 509.6, faces: 'north', w: 3.6 }], haunt: few },
   { id: 'si-bone', room: 'clinic', name: nameOf('SI-BONE'), doors: [{ x: 862.5, z: 917, faces: 'south', w: 4 }], haunt: some },
   { id: 'airfield', room: 'store', name: nameOf('Airfield Supply Company'), area: 'Airfield Supply Company', haunt: some },
+  { id: 'aid-downtown', room: 'aid', name: 'Saint James Park 军方临时救护站', doors: [{ ...aidDoorOf('aid-downtown'), faces: 'south', w: 2 }] },
 ]
 
 // ── The rooms ──
@@ -61,12 +62,12 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
       stand('supplies', 5, 0, 4, 1),
       ...[0, 3, 11].map((x) => stand('cot', x, 0, 1, 2)),
       ...[0, 2, 11, 13].map((x) => stand('cot', x, 5, 1, 2, 'north')),
-      stand('drip', 1, 0, 1, 1), stand('drip', 12, 0, 1, 1),
+      stand('drip', 1, 0, 1, 1), stand('drip', 12, 0, 1, 1), errandBoard(13, 2, 'west'), crates(9, 7, 2, 1, 'north'),
       // Past the partition: what the army took over from the stores that shut, given out for coins.
       shelf('stores', 'food', 'one', 15, 0, 3, 1, 'south'), shelf('stores', 'medicine', 'one', 18, 0, 2, 1, 'south'), shelf('stores', 'drink', 'one', 20, 0, 2, 1, 'south'), shelf('cooler', 'fresh', 'one', 22, 0, 3, 1, 'south'),
       shelf('rail', 'clothing', 'one', 16, 3, 3, 1, 'south'), shelf('folded', 'clothing', 'two', 20, 3, 2, 1, 'south'), shelf('shoes', 'clothing', 'three', 24, 2, 1, 3, 'west'),
       { ...thing('issue', 'one', 16, 6, 4, 1, 'south'), name: '物资供应处', does: 'shop' },
-      { ...thing('fitting', 'one', 23, 6, 2, 2, 'west'), name: '更衣处', does: 'dress' }, thing('mirror', 'one', 24, 5, 1, 1, 'west'),
+      { ...thing('fitting', 'one', 23, 6, 2, 2, 'west'), name: '更衣处', does: 'dress' }, thing('mirror', 'one', 24, 5, 1, 1, 'west'), pallet(21, 7, 1, 1, 'north'),
     ],
   },
   // After its own tour: the lobby with the desk in its arch and the stairs; behind the desk the records, and dispatch. To the

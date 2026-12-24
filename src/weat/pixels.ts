@@ -20,6 +20,8 @@ const INKS: Record<string, string> = {
   a: '#f2b377',
   o: '#cf7a3c',
   O: '#8f4a22',
+  s: '#a3afbd',
+  S: '#66717f',
 }
 
 /** Its rows, as they are written one under another. */

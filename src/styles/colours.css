@@ -1,0 +1,138 @@
+/* The interface's colours, each once, by what it means: every colour on a screen is one of these or of shadcn's
+   (global.css), and no component names another (test/interfaceColours.test.ts). The default text is `foreground`, the
+   words round a value `muted-foreground`, harm and what cannot be had `destructive`. A canvas reads them by `colourOf`
+   (components/colours.ts). */
+
+/* The accent: the one to press, and the one chosen; `lit`, under the mouse. */
+:root {
+  --chosen: var(--color-sky-200);
+  --chosen-lit: var(--color-sky-300);
+  --chosen-foreground: var(--color-sky-950);
+  /* `destructive`, to be read on it. */
+  --chosen-destructive: var(--color-red-700);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chosen: var(--color-sky-300);
+    --chosen-lit: var(--color-sky-200);
+  }
+}
+.dark {
+  --chosen: var(--color-sky-300);
+  --chosen-lit: var(--color-sky-200);
+}
+
+/* Weat's own: its page is always dark. */
+:root {
+  /* Told apart from the rest: how far something is, where to go, what may be had. */
+  --highlight: var(--color-sky-300);
+  --good: var(--color-emerald-400);
+  --warning: var(--color-amber-400);
+  /* Harm as a bar, a mark or a number over the world. */
+  --danger: var(--color-red-500);
+  --struck: var(--color-red-700);
+  --untreated: var(--color-red-600);
+
+  /* What lies over the picture to darken it; and what is behind it before there is one. */
+  --shade: var(--color-slate-950);
+  --scrim: #000;
+  --world: #0f1720;
+
+  /* Bars. */
+  --health-lost: var(--color-red-100);
+  --stamina: var(--color-amber-400);
+  --stamina-icon: var(--color-amber-300);
+  --experience: var(--color-sky-300);
+  --vehicle: var(--color-slate-300);
+  --fuel: var(--color-sky-400);
+  --unworn: var(--color-emerald-500);
+  --cold: var(--color-sky-400);
+  --cold-chosen: var(--color-sky-700);
+  --using: var(--color-sky-500);
+
+  /* Numbers over the world, and the line round each. */
+  --critical: var(--color-amber-300);
+  --critical-edge: #7c2d12;
+  --coins: var(--color-amber-300);
+  --coins-edge: #451a03;
+  --wound: var(--color-red-300);
+  --harm-edge: #450a0a;
+  --word-edge: #0f172a;
+
+  --channel-team: var(--color-sky-300);
+  --channel-near: var(--color-emerald-300);
+  --channel-city: var(--color-amber-300);
+
+  /* How good a thing is (weat/quality.ts): its name, and the place it is in. */
+  --quality-1: var(--color-blue-400);
+  --quality-2: var(--color-purple-400);
+  --quality-3: var(--color-orange-400);
+  --quality-4: var(--color-red-400);
+  --quality-cell-1: var(--color-blue-500);
+  --quality-cell-2: var(--color-purple-500);
+  --quality-cell-3: var(--color-orange-500);
+  --quality-cell-4: var(--color-red-500);
+
+  /* The map: the player, the way they are led, a room's plan, the dev panel's dots, and each trade's icon. */
+  --map-player: #0284c7;
+  --map-route-edge: #075985;
+  --map-wall: #d4d4d4;
+  --map-floor: #404040;
+  --map-thing: #6b6b6b;
+  --map-used: #a3a3a3;
+  --map-other: #64748b;
+  --map-look: #f59e0b;
+  --map-place: #a855f7;
+  --map-exit: #15803d;
+  --map-fuel: #a16207;
+  --map-guns: #7f1d1d;
+  --map-aid: #dc2626;
+  --map-police: #1d4ed8;
+  --map-food: #ea580c;
+  --map-garage: #64748b;
+  --map-warehouse: #78553a;
+  --map-office: #6d28d9;
+  --map-bank: #4d7c0f;
+  --map-clinic: #db2777;
+  --map-store: #0e7490;
+}
+
+@theme inline {
+  --color-chosen: var(--chosen);
+  --color-chosen-lit: var(--chosen-lit);
+  --color-chosen-foreground: var(--chosen-foreground);
+  --color-chosen-destructive: var(--chosen-destructive);
+  --color-highlight: var(--highlight);
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-struck: var(--struck);
+  --color-untreated: var(--untreated);
+  --color-shade: var(--shade);
+  --color-scrim: var(--scrim);
+  --color-world: var(--world);
+  --color-health-lost: var(--health-lost);
+  --color-stamina: var(--stamina);
+  --color-stamina-icon: var(--stamina-icon);
+  --color-experience: var(--experience);
+  --color-vehicle: var(--vehicle);
+  --color-fuel: var(--fuel);
+  --color-unworn: var(--unworn);
+  --color-cold: var(--cold);
+  --color-cold-chosen: var(--cold-chosen);
+  --color-using: var(--using);
+  --color-critical: var(--critical);
+  --color-coins: var(--coins);
+  --color-wound: var(--wound);
+  --color-channel-team: var(--channel-team);
+  --color-channel-near: var(--channel-near);
+  --color-channel-city: var(--channel-city);
+  --color-quality-1: var(--quality-1);
+  --color-quality-2: var(--quality-2);
+  --color-quality-3: var(--quality-3);
+  --color-quality-4: var(--quality-4);
+  --color-quality-cell-1: var(--quality-cell-1);
+  --color-quality-cell-2: var(--quality-cell-2);
+  --color-quality-cell-3: var(--quality-cell-3);
+  --color-quality-cell-4: var(--quality-cell-4);
+}
