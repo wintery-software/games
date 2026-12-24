@@ -313,7 +313,7 @@ export const LESSONS: Lesson[] = [
   { key: 'move', caps: [['W', ''], ['Shift', 'A', 'S', 'D']], has: ['stick'], script: move },
   { key: 'jump', caps: [['space']], has: ['jump', 'attack'], script: jump },
   { key: 'attack', caps: [['left']], has: ['jump', 'attack'], script: attack },
-  { key: 'items', caps: [['1', '2', '3', 'left', 'G']], has: ['bar', 'attack'], script: items(false), scriptByHolding: items(true) },
+  { key: 'items', caps: [['1', '2', '3', 'left', 'right', 'G']], has: ['bar', 'attack'], script: items(false), scriptByHolding: items(true) },
   { key: 'reload', caps: [['left', 'R', 'Z']], has: ['bar', 'attack'], script: reload },
   { key: 'pack', caps: [['B', 'left', 'Ctrl', 'Shift', '3', 'F', 'right', 'G']], has: ['bag'], script: pack },
   { key: 'indoors', caps: [['F']], has: [], script: indoors },
