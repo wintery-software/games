@@ -9,8 +9,8 @@ import { keptAside } from './aside'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { CAR_HEALTH, paneOf, PANES, spotOf, type PaneState } from './carHarm'
-import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
+import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
 import { isIdle, LOADED_PACE, nextOf } from './work'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, News, Own, PlayerInfo, Profile, RestsOn, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
@@ -37,8 +37,9 @@ import { muzzleOf } from './gunModel'
 import { setEconomy } from './economy'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
-import { changeOf, CLIP_OUT_S, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
+import { changeOf, CLIP_OUT_S, Ears, fillingOf, groundAt, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
+import { ROLL_V, TYRES_FAR, tyresOf, type Tyres } from './tyres'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
 import { Following } from './following'
@@ -132,6 +133,8 @@ export type Hearing = {
   say: (words: Word[]) => void
   /** The engines that run about the player now, every frame. */
   engines: (running: readonly Engine[]) => void
+  /** What the tyres of the cars near do now, every frame. */
+  tyres: (now: Tyres) => void
   /** The player is somewhere else at once: it is dark (`isDark`; in so long, ms), until that is there to be seen; `isBack`: come back after the link dropped. */
   moved: (isDark: boolean, how?: { inMs?: number; isBack?: boolean }) => void
   /** Before they are in the world: how much of what they will see is there (0 to 1), and what has gone wrong, if anything has. */
@@ -1073,7 +1076,7 @@ export class Play {
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {
-      if (!m.left && this.fuel && this.wheel) this.sound('engine-stop', this.wheel.x, this.wheel.y, this.wheel.z)
+      if (!m.left && this.fuel && this.wheel && !isElectric(this.cars.get(this.wheel.id)?.look ?? 0)) this.sound('engine-stop', this.wheel.x, this.wheel.y, this.wheel.z)
       this.fuel = m.left
       this.tellWheel()
     } else if (m.t === 'carBack') {
@@ -2168,9 +2171,9 @@ export class Play {
     if (harm.health < was.health) c.barS = BAR_S
     const { effects } = this
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('break-glass', x, y, z)
-    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'hit-glass' : 'hit-metal', x, y, z)
+    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'hit-metal', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('put-metal', c.x, c.y + 1, c.z)
-    if (harm.driver !== was.driver && !harm.burnS && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? 'engine-start' : 'engine-stop', c.x, c.y + 1, c.z)
+    if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? 'engine-start' : 'engine-stop', c.x, c.y + 1, c.z)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
   }
   // ── At the wheel ──
@@ -3992,7 +3995,15 @@ export class Play {
       this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
     }
-    this.hears.engines([...this.cars.values()].filter(this.isRunning).map((c) => ({ id: c.id, v: c.v, isPulling: c.id === this.wheel?.id && this.isPulling, far: Math.hypot(c.x - me.x, c.z - me.z) })))
+    this.hears.engines([...this.cars.values()].filter((c) => this.isRunning(c) && !isElectric(c.look)).map((c) => ({ id: c.id, v: c.v, isPulling: c.id === this.wheel?.id && this.isPulling, far: Math.hypot(c.x - me.x, c.z - me.z) })))
+    this.hears.tyres(tyresOf([...this.cars.values()].map((c) => ({ ...c, far: Math.hypot(c.x - me.x, c.z - me.z) })).filter((c) => Math.abs(c.v) > ROLL_V[0] && c.far < TYRES_FAR).map((c) => ({
+      v: c.v,
+      far: c.far,
+      on: groundAt(this.grid, c, this.stage.sky.white.value, this.stage.sky.now.rain),
+      // (Those the city's people drive brake as they always do, and never skid.)
+      isBraking: c.brakeS > 0 && c.harm.driver === 'player',
+      steer: c.id === this.wheel?.id ? this.wheel.steer : 0,
+    }))))
   }
   /** Whether its engine runs: with someone in it, until it burns; the player's own, as long as it has fuel. */
   private isRunning = ({ id, harm }: CarHere) => (harm.driver === 'in' || harm.driver === 'player') && !harm.isWreck && !harm.burnS && (id !== this.wheel?.id || this.fuel > 0)
