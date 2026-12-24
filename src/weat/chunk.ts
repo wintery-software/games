@@ -378,6 +378,11 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
     else {
       const [of, long, y] = [s.signal === undefined ? null : SIGNALS[s.signal], s.signal === undefined ? undefined : armOf(SIGNALS[s.signal]).long, slope(s.x, s.z, s.y)]
       one.in(s.x, y, s.z, s.turn, () => lookOfStand(s.kind as Exclude<Stand['kind'], keyof typeof SPILLS>).draw(one, long))
+      const { lamp } = lookOfStand(s.kind as Exclude<Stand['kind'], keyof typeof SPILLS>)
+      if (lamp) {
+        const [sin, cos] = [Math.sin(s.turn), Math.cos(s.turn)]
+        lamps.push({ at: new T.Vector3(s.x + lamp[0] * cos + lamp[2] * sin, y + lamp[1], s.z - lamp[0] * sin + lamp[2] * cos), isIndoors: false })
+      }
       const lit = (light: SignalLight) => {
         const lens = new Builder(s.seed)
         lens.in(s.x, y, s.z, s.turn, () => signalLit(lens, long!, light))

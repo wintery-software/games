@@ -4,6 +4,7 @@
 // land itself. The page and the server alike lay this over the land's file.
 
 import { withAidStation } from './aidStation'
+import { withAllianceBase } from './allianceBase'
 import { doorsOf, type Door } from './doors'
 import { CHUNK, chunkOf, cornerOf, inChunk, isLand } from './grid'
 import { cellOf } from './kinds'
@@ -99,7 +100,7 @@ export function shutLand(land: Land, open: readonly Door[]): Land {
 }
 
 export function survivorsLand(made: Land): Land {
-  const land = withAidStation(unlettered(bareLand(made)))
+  const land = withAllianceBase(withAidStation(unlettered(bareLand(made))))
   const doors = doorsOf(land, PLACES)
   return withRuin(shutLand(land, doors), doors)
 }

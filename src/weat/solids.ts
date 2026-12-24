@@ -23,7 +23,7 @@ const solidsOfStand = (s: Stand): Solid[] => {
   if (isSpill(s.kind)) return []
   const [sin, cos] = [Math.sin(s.turn), Math.cos(s.turn)]
   const { solids = [], isWire } = lookOfStand(s.kind)
-  return solids.map(([u, v, w, d, h]) => ({ ...solidOf(s.x + u * cos + v * sin, s.z - u * sin + v * cos, s.y, w, d, h, -s.turn, s.under), ...(isWire && { isWire }) }))
+  return solids.map(([u, v, w, d, h, y = 0]) => ({ ...solidOf(s.x + u * cos + v * sin, s.z - u * sin + v * cos, s.y + y, w, d, h, -s.turn, s.under), ...(isWire && { isWire }) }))
 }
 
 export const isOver = (s: Solid, x: number, z: number) => {

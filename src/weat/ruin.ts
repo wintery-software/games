@@ -6,6 +6,7 @@
 // that everyone has the same, and it lies over any later make of the land. Where the war went is told in ruinPlaces.ts:
 // near there it is thick, and the lanes behind are nearly quiet.
 
+import { isInBase } from './allianceBase'
 import { BODIES, sizeOf } from './cars'
 import type { Door } from './doors'
 import { windowOf, type FineSquare } from './fine'
@@ -21,7 +22,7 @@ import { armOf, SIGNALS, SIGNALS_BEFORE } from './signals'
 import { harmFrom, type Harm } from './wreckModel'
 
 /** This make of it: another has another number, and what players' explosions have done is carried over to it (carry.ts). */
-export const RUIN = 1
+export const RUIN = 2
 
 /** Something that stands or lies there: where its middle is, on the ground at `y`, and the cell it is there with. */
 export type Stand = { kind: StandKind | SpillKind; x: number; y: number; z: number; turn: number; seed: number; under: readonly [x: number, y: number, z: number]; /** A traffic light: which of them (signals.ts). */ signal?: number }
@@ -136,6 +137,8 @@ export const struckAt = (() => {
     return all
   }
   return (x: number, z: number) => {
+    // (The alliance has put it right.)
+    if (isInBase(x, z)) return 0
     let k = 0
     const [struck, streets] = nearOf(x, z)
     for (const s of struck) k = Math.max(k, s.k * Math.min(1, 1.35 * (1 - Math.hypot(x - s.x, z - s.z) / s.r)))
@@ -746,7 +749,7 @@ const hole = harm.glass === 'burnt' && chance < 0.03 + k * 0.045 ? windowOf(p) :
     },
     pitsOf: pits,
     grimeOf,
-    standsOf: (c) => make(c).stands,
+    standsOf: (c) => [...(land.standsOf?.(c) ?? []), ...make(c).stands],
     firesOf: (c) => make(c).fires,
     get columns() {
       return COLUMNS.flatMap((c, n) => columnOf(c, n) ?? [])
