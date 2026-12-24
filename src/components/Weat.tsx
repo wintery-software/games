@@ -289,6 +289,7 @@ function Game() {
   /** On another device or page now: this one stands still. */
   const [outBy, setOutBy] = useState<PutOut | null>(null)
   /** How the crisis began: still to be shown to one who is new here; and shown now. */
+  // (Shown to those not in the world yet: whoever has chosen a gender, and only their look is to be chosen, goes on without.)
   const [isOpeningDue, setIsOpeningDue] = useState(() => !localStorage.getItem(OPENING_KEY))
   const [isOpening, setIsOpening] = useState(false)
   const isAway = isFalling || !!ride || !!outBy || isOpening
@@ -1102,7 +1103,7 @@ function Game() {
 
       {play && (
         <LookDialog
-          open={isChoosing && !isOpeningDue && !isOpening && !outBy}
+          open={isChoosing && !(isOpeningDue && !shown.own.gender) && !isOpening && !outBy}
           play={play}
           gender={shown.own.gender}
           onChoose={(gender, look) => {
