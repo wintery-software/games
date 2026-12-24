@@ -325,7 +325,7 @@ export class LessonPlay {
       return this.put(this.shown.hand, { ...held!, loaded: Math.max(0, held!.loaded! - 1) })
     }
     const w = weaponAt(this.shown.pack, this.shown.hand)
-    this.model.userData.motion.swing(swingingOf(held?.kind ?? null), w.kg, me.facing)
+    this.model.userData.motion.swing(swingingOf(held?.kind ?? null), w.kg, me.facing, w.hands === 2)
     this.stage.effects.sweep(me.x, me.y + 0.95, me.z, me.facing, w.reach, (w.arcDeg * Math.PI) / 180)
     this.blowS = LAND_S
   }
