@@ -125,7 +125,7 @@ describe('a car that is shot at', () => {
   })
   test('with its driver dead it rolls to a stop', () => {
     const { w, c } = scene({ isStill: false })
-    w.traffic['hurtDriver'](c, 200, 'a')
+    w.traffic['hurtDriver'](c, 200, 'a', 'player')
     run(w, 9)
     expect(c.v).toBeLessThan(0.05)
   })

@@ -52,7 +52,6 @@ export default {
     fell: '{name} が転落しました',
     byPlayer: '{name} が {by} に倒されました',
     byThing: '{name} が{by}に倒されました',
-    byYou: '{name} を倒しました',
     bySelf: '{name} が自滅しました',
   },
 }
