@@ -26,7 +26,7 @@ export const VARIABLE_NAMES: Record<Variable, string> = {
   weather: '天气', temperature: '气温（°C）', wind: '风速（m/s）', cloud: '云量（0 至 1）', rainfall: '降水强度（0 至 1）', online: '在线人数', killsToday: '今日击杀数', random: '随机数（每小时）', luck: '此前结果（%）',
 }
 
-export const percentText = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v * 10) / 10)}%`
+export const percentText = (v: number) => `${v > 0 ? '+' : v < 0 ? '-' : ''}${Math.abs(Math.round(v * 10) / 10)}%`
 export const dayText = (md: number) => `${Math.floor(md / 100)}月${md % 100}日`
 const momentText = (stamp: string) => `${dayText(+stamp.slice(5, 7) * 100 + +stamp.slice(8, 10))} ${stamp.slice(11)}`
 

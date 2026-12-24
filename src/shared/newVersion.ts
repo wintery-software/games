@@ -36,11 +36,13 @@ const KEPT = 'games:refreshed'
 export type Newer = { version: string; at: number; isUnfit: boolean }
 
 /** The version of this page; null on the dev server, which has none. */
-function ownVersion() {
-  const v = typeof document === 'undefined' ? null : document.querySelector<HTMLMetaElement>('meta[name=version]')?.content
+function ownVersion(name: string) {
+  const v = typeof document === 'undefined' ? null : document.querySelector<HTMLMetaElement>(`meta[name=${name}]`)?.content
   return v && !v.startsWith('%') ? v : null
 }
-const OWN = ownVersion()
+const OWN = ownVersion('version')
+/** The number of Weat's version this page is of (src/weat/VERSIONING.md). */
+export const WEAT_VERSION = ownVersion('weat-version')
 
 let newer: Newer | null = null
 const listeners = new Set<() => void>()

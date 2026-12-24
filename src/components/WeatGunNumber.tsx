@@ -73,7 +73,7 @@ export function GunNumber({ kind, f, kept, name, text, errors, onBlur, onChange 
         <PopoverContent align="end" className="shadcn">
           <div className="flex min-h-6 items-center gap-2">
             <PopoverTitle>{label}</PopoverTitle>
-            {more !== 0 && <span className="text-sm text-muted-foreground tabular-nums">{`${more > 0 ? '+' : '−'}${Math.abs(more)}%`}</span>}
+            {more !== 0 && <span className="text-sm text-muted-foreground tabular-nums">{`${more > 0 ? '+' : '-'}${Math.abs(more)}%`}</span>}
           </div>
           <Field data-invalid={!!errors} className="gap-1.5">
             <FieldLabel htmlFor={id} className="sr-only">

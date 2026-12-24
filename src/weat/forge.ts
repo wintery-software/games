@@ -7,22 +7,25 @@
 import { affixesMost, type Affix } from './affixes'
 import { gainOf, type Points } from './attributes'
 import { affixKey, gearOf, type Pack, type Stack } from './gear'
+import { numbersAt, presetOf, presetsOf } from './numbers'
 import { QUALITIES, type Quality } from './quality'
 
 /** What the first affix of a weapon costs in parts, and each after it; and the same to have that one made another. */
-export const AFFIX_COST = [5, 10, 20, 35, 50] as const
+export const AFFIX_COST = presetsOf('forgeCosts', 'affix')
 /** How often each succeeds of itself, with the plainest parts at a bench as it came. */
-const AFFIX_CHANCE = [0.9, 0.75, 0.6, 0.45, 0.3] as const
+const AFFIX_CHANCE = presetsOf('forge', 'chance')
 /** So much oftener with parts of each quality; and with the bench each level better. */
-const PARTS_MORE = [0, 0.05, 0.1, 0.15, 0.25] as const
-const BENCH_MORE = 0.05
-/** However unlucky one is, it may succeed. */
-const CHANCE_LEAST = 0.05
+const PARTS_MORE = [0, ...presetsOf('forge', 'parts')]
+/** (`least`: however unlucky one is, it may succeed.) */
+const CHANCE = { bench: presetOf('forge').bench, least: presetOf('forge').least }
 /** What the bench costs in parts, of any quality, from each level to the next. */
-const BENCH_COST = [20, 50, 100, 200] as const
+const BENCH_COST = presetsOf('forgeCosts', 'bench')
 export const BENCH_MOST = BENCH_COST.length + 1
 /** What comes of a weapon taken apart, by its quality: so many parts of that same quality. */
-const SCRAP = [2, 5, 10, 20, 40] as const
+const SCRAP = presetsOf('forgeCosts', 'scrap')
+const each = <T extends readonly unknown[]>(what: string, of: number[], from: number, ...bounds: T) => Object.fromEntries(of.flatMap((_, i) => (i < from ? [] : [[`${what}${i + 1}`, [of, i, ...bounds] as const]])))
+numbersAt('forge', { ...each('chance', AFFIX_CHANCE, 0, 0, 1), bench: [CHANCE, 'bench', 0, 0.5], ...each('parts', PARTS_MORE, 1, 0, 1), least: [CHANCE, 'least', 0.01, 1] })
+numbersAt('forgeCosts', { ...each('affix', AFFIX_COST, 0, 1, 5000, 'whole' as const), ...each('bench', BENCH_COST, 0, 1, 5000, 'whole' as const), ...each('scrap', SCRAP, 0, 0, 5000, 'whole' as const) })
 
 /** A weapon or a gun: what the workbench is for. */
 export const canForge = (s: Stack | null | undefined): s is Stack => !!s && ['weapon', 'gun'].includes(gearOf(s.kind).is)
@@ -39,7 +42,7 @@ export const benchCost = (bench: number): number | null => BENCH_COST[bench - 1]
 /** How much oftener an affix succeeds with parts of that quality. */
 export const partsGive = (q: Quality) => PARTS_MORE[q]
 /** How much oftener an affix succeeds at a bench of that level. */
-export const benchGives = (bench: number) => BENCH_MORE * (bench - 1)
+export const benchGives = (bench: number) => CHANCE.bench * (bench - 1)
 
 /** What the chance goes by besides which affix it is. */
 export type Odds = { points?: Points; bench: number; parts: Quality; luck: number }
@@ -53,7 +56,7 @@ export const oddsParts = ({ points, bench, parts, luck }: Odds) =>
   ] as const
 export type Odd = ReturnType<typeof oddsParts>[number][0]
 /** How often a weapon's `nth` affix succeeds, in whole hundredths. */
-export const chanceOf = (nth: number, odds: Odds) => Math.round(Math.min(1, Math.max(CHANCE_LEAST, oddsParts(odds).reduce<number>((v, [, by]) => v + by, AFFIX_CHANCE[nth]))) * 100) / 100
+export const chanceOf = (nth: number, odds: Odds) => Math.round(Math.min(1, Math.max(CHANCE.least, oddsParts(odds).reduce<number>((v, [, by]) => v + by, AFFIX_CHANCE[nth]))) * 100) / 100
 
 /** What it was as it was asked for: it may have been moved, or made another, since. */
 export const lookOf = (s: Stack) => `${s.kind}/${s.q ?? 0}/${affixKey(s)}`

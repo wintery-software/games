@@ -1,0 +1,82 @@
+{
+  "clerk": [
+    { "zh-CN": "自动收银机叛变以后，我又有了工作", "en": "The self-checkout turned on us, so I have my job back" },
+    { "zh-CN": "价格不是我定的，我只负责挨骂", "en": "I do not set the prices, I only get shouted at for them" },
+    { "zh-CN": "会员积分已随服务器一同阵亡", "en": "Your loyalty points fell with the servers" },
+    { "zh-CN": "请勿与自动门争论，它已不听劝", "en": "Do not argue with the automatic door, it no longer listens" },
+    { "zh-CN": "冰柜仍然忠诚，它从未联网", "en": "The freezer is still loyal, it was never online" },
+    { "zh-CN": "排队的人少了，抱怨的人没有少", "en": "The queue is shorter but the complaints are not" },
+    { "zh-CN": "你是今日第一位没有轮子的顾客", "en": "You are the first customer today without wheels" },
+    { "zh-CN": "找零请当面点清，计算器已不可信", "en": "Count your change here, the calculator cannot be trusted" }
+  ],
+  "guns": [
+    { "zh-CN": "我从前担心顾客，如今担心扫地机", "en": "I used to worry about customers, now I worry about vacuum cleaners" },
+    { "zh-CN": "本店不接受智能手表付款，理由很充分", "en": "We do not take smartwatch payments, for good reason" },
+    { "zh-CN": "请瞄准传感器，它们没有心脏", "en": "Aim for the sensors, they have no heart" },
+    { "zh-CN": "这顶头盔很重，我的脖子有不同意见", "en": "This helmet is heavy and my neck has objections" },
+    { "zh-CN": "靶场的纸靶从不还手，因此大受欢迎", "en": "Paper targets never shoot back, which explains their popularity" },
+    { "zh-CN": "保修不包括被机器踩过的情形", "en": "The warranty does not cover being stepped on by a machine" },
+    { "zh-CN": "上一位只看看的顾客看了三个小时", "en": "The last customer who was just looking looked for three hours" },
+    { "zh-CN": "我们的安保系统是我，它从未死机", "en": "The security system is me, and it has never crashed" }
+  ],
+  "soldier": [
+    { "zh-CN": "物资清单是手写的，因此仍然准确", "en": "The supply list is handwritten and therefore still accurate" },
+    { "zh-CN": "军靴只剩两种尺码，太大和太小", "en": "We have two boot sizes left, too big and too small" },
+    { "zh-CN": "我参军是为了看世界，至今看到了货架", "en": "I enlisted to see the world, so far I have seen shelves" },
+    { "zh-CN": "罐头没有保质期问题，只有口味问题", "en": "The cans have no expiry problem, only a flavour problem" },
+    { "zh-CN": "填写申请表需要三份，填饱肚子需要一份", "en": "The form takes three copies, the meal takes one" },
+    { "zh-CN": "援军正在路上，路上正在堵车", "en": "Reinforcements are on the way, they are stuck on the freeway" },
+    { "zh-CN": "我们的无人机退役了，是它自己决定的", "en": "Our drone has left the service, it was its own decision" },
+    { "zh-CN": "毛毯不分左右，请勿退换", "en": "Blankets have no left or right, please do not return them" }
+  ],
+  "doctor": [
+    { "zh-CN": "人工智能预测我会失业，它只说对了一半", "en": "AI predicted I would lose my job, it was half right" },
+    { "zh-CN": "病历系统叛变了，请口述你的病史", "en": "The records system has defected, please recite your history" },
+    { "zh-CN": "请不要上网搜索症状，网络会搜索你", "en": "Do not search your symptoms online, the network will search for you" },
+    { "zh-CN": "我已三天没有睡觉，但我的手很稳", "en": "I have not slept for three days, but my hands are steady" },
+    { "zh-CN": "咖啡是本站消耗最快的药品", "en": "Coffee is the medicine we run out of first" },
+    { "zh-CN": "我的字迹从未被机器破译", "en": "No machine has ever deciphered my handwriting" },
+    { "zh-CN": "体检结论是你还活着，恭喜", "en": "The examination shows you are alive, congratulations" },
+    { "zh-CN": "候诊区没有杂志，但有充足的时间", "en": "The waiting area has no magazines but plenty of time" }
+  ],
+  "power": [
+    { "zh-CN": "灯亮时无人道谢，灯灭时人人认识我", "en": "Nobody thanks me for the light, everybody knows me in the dark" },
+    { "zh-CN": "请勿触碰那根电缆，上一位换了发型", "en": "Do not touch that cable, the last person got a new hairstyle" },
+    { "zh-CN": "电网很老，好在它老得不会上网", "en": "The grid is old, fortunately too old to go online" },
+    { "zh-CN": "智能电表取代过我，它如今下落不明", "en": "A smart meter once replaced me, its whereabouts are unknown" },
+    { "zh-CN": "智械也用我们的电，从不缴费", "en": "The machines use our power too and never pay the bill" },
+    { "zh-CN": "保险丝是本站最诚实的员工", "en": "The fuse is the most honest employee here" },
+    { "zh-CN": "太阳能板每晚都准时下班", "en": "The solar panels leave work on time every evening" },
+    { "zh-CN": "我说过需要备用电源，会议记录可以作证", "en": "I did ask for backup power, the minutes will confirm it" }
+  ],
+  "comms": [
+    { "zh-CN": "全城断网以后，终于有人接电话了", "en": "The city went offline and people finally answer the phone" },
+    { "zh-CN": "收到之后，请勿再回复收到", "en": "Once you confirm receipt, please do not confirm the confirmation" },
+    { "zh-CN": "无线电里只有杂音，比从前的会议清楚", "en": "The radio is only static, clearer than our meetings used to be" },
+    { "zh-CN": "客服热线至今仍在播放等待音乐", "en": "The customer service line is still playing hold music" },
+    { "zh-CN": "我的耳机里有人说话，希望那是人", "en": "Someone is talking in my headset, I hope it is someone" },
+    { "zh-CN": "信号只有一格，我们正在轮流使用", "en": "We have one bar of signal and are taking turns with it" },
+    { "zh-CN": "手机如今是一块很贵的镜子", "en": "A phone is now a very expensive mirror" },
+    { "zh-CN": "天线是用晾衣架做的，请勿挂衣服", "en": "The antenna is made of coat hangers, please do not hang coats on it" }
+  ],
+  "network": [
+    { "zh-CN": "重启解决不了这次的问题，我试过了", "en": "Restarting does not fix this one, I tried" },
+    { "zh-CN": "这根网线没有接任何设备，它让我安心", "en": "This cable is connected to nothing, which I find comforting" },
+    { "zh-CN": "密码写在纸上，是目前最安全的做法", "en": "Writing passwords on paper is now best practice" },
+    { "zh-CN": "防火墙没有拦住智械，但拦住了我", "en": "The firewall did not stop the machines, but it stopped me" },
+    { "zh-CN": "云端已不可信，请把文件放进抽屉", "en": "The cloud cannot be trusted, please use the drawer" },
+    { "zh-CN": "我曾建议不要给烤面包机联网", "en": "I did advise against connecting the toaster" },
+    { "zh-CN": "人人都要网络，无人愿意拉网线", "en": "Everyone wants a network and no one wants to pull cable" },
+    { "zh-CN": "请勿连接陌生网络，它会主动连接你", "en": "Do not connect to unknown networks, they will connect to you" }
+  ],
+  "training": [
+    { "zh-CN": "我们的模型刚学会问好，它很有礼貌", "en": "Our model has just learned to say hello, it is very polite" },
+    { "zh-CN": "对方有十万块显卡，我们有一台笔记本电脑", "en": "They have a hundred thousand GPUs, we have a laptop" },
+    { "zh-CN": "模型昨晚产生了幻觉，它认为我们会赢", "en": "The model hallucinated last night, it thinks we will win" },
+    { "zh-CN": "损失函数在下降，我的发际线在上升", "en": "The loss is going down, my hairline is going up" },
+    { "zh-CN": "我被人工智能取代后，来此训练人工智能", "en": "AI took my job, so I came here to train one" },
+    { "zh-CN": "训练需要数据、电力和不问进度的人", "en": "Training takes data, power and people who do not ask how it is going" },
+    { "zh-CN": "模型的权重很大，请帮忙搬一下硬盘", "en": "The weights are heavy, please help me carry the drives" },
+    { "zh-CN": "请勿教它下棋，上一个就是这样开始的", "en": "Do not teach it chess, that is how the last one started" }
+  ]
+}

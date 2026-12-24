@@ -10,7 +10,7 @@ export const TRIES_MOST = 100_000
 export type Tried = { n: number; failed: number; came: number[] }
 
 /** Chance that goes the same way each time from the same `seed` (mulberry32). */
-const chanceFrom = (seed: number) => () => {
+export const chanceFrom = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t

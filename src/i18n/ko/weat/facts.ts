@@ -78,7 +78,7 @@ export default {
     changes: '{stat} <v>{by}</v>',
     strong: '피해 <v>+{n}</v>, <v>{minutes}분</v>',
     tough: '피해 감소 <v>+{n}</v>, <v>{minutes}분</v>',
-    tireless: '기력 소모 <v>−{n}</v>, <v>{minutes}분</v>',
+    tireless: '기력 소모 <v>-{n}</v>, <v>{minutes}분</v>',
     filling: '포만 시간 <v>+{n}</v>',
     refreshing: '중독 면역, <v>{minutes}분</v>',
     hearty: '최대 무게 <v>+{n} kg</v>, <v>{minutes}분</v>',

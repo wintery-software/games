@@ -7,6 +7,8 @@ import type { RoomLook } from '../roomModel'
 import { isFreeIn, type RoomPlan } from '../rooms'
 import { ALLIANCE_LOOK } from './allianceModel'
 import { wreck } from '../wreckModel'
+import { BANK_LOOK, isOfBank } from './bankModel'
+import { ESCAPE_LOOK, isOfEscape } from './escapeModel'
 import { floors, POLICE, POLICE_HUNG, wainscot } from './policeModel'
 import { isMcdonalds, MCDONALDS_LOOK } from './mcdonaldsModel'
 import { isRelief, reliefFixture } from './shopsModel'
@@ -284,7 +286,8 @@ export const SITE_LOOKS: Record<string, RoomLook> = {
   garage: left({ floor: '#8b8c89', wall: '#b9bcb8', trim: '#3f6a94', laid: 'plain', lamps: [[5, 2.7, 6], [15, 2.6, 2.5]] }),
   warehouse: left({ floor: '#92928c', wall: '#a9afb0', trim: '#c7962f', laid: 'plain', lamps: [[12, 3.4, 5], [4, 3.4, 13], [21, 3.4, 12]] }),
   office: left({ floor: '#7f8a93', wall: '#d3d1c7', trim: '#6b6f70', laid: 1, lamps: [[4, 2.6, 4], [13, 2.6, 2.5], [9, 2.6, 8.5]] }),
-  bank: left({ floor: '#b5aa95', wall: '#d5cdb9', trim: '#6b4a30', laid: 1, lamps: [[8, 2.6, 7.5], [9, 2.6, 1.5]] }),
+  bank: { ...BANK_LOOK, fixture: (b, f, w, d) => (isOfBank(f.kind) ? BANK_LOOK.fixture : fixture)(b, f, w, d), more: litter },
+  escape: { ...ESCAPE_LOOK, fixture: (b, f, w, d) => (isOfEscape(f.kind) ? ESCAPE_LOOK.fixture : fixture)(b, f, w, d), more: litter },
   clinic: left({ floor: '#b3bfbf', wall: '#d5ddda', trim: '#4a8c90', laid: 0.5, lamps: [[7, 2.6, 7], [3, 2.6, 2]] }),
   store: left({ floor: '#b1ada2', wall: '#cbc7b8', trim: '#6d6a60', laid: 0.5, lamps: [[8, 2.6, 7], [7, 2.6, 1]] }),
 }

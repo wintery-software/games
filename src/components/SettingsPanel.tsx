@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import { type PaneDeed, PanesDialog, type PaneSection } from '@/components/PanesDialog'
 import { t } from '@/i18n'
 
@@ -9,6 +11,7 @@ export type SettingsSection = PaneSection
 /** Something done from the settings, under the kinds of them. */
 export type SettingsDeed = PaneDeed
 
-export default function SettingsPanel(props: { open: boolean; onOpenChange: (open: boolean) => void; sections: SettingsSection[]; deeds?: SettingsDeed[] }) {
+/** `note`: told beside its title. */
+export default function SettingsPanel(props: { note?: ReactNode; open: boolean; onOpenChange: (open: boolean) => void; sections: SettingsSection[]; deeds?: SettingsDeed[] }) {
   return <PanesDialog name="settings" title={t('shared.settings.title')} {...props} />
 }

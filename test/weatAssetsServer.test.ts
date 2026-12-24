@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, test } from 'vitest'
 
-import { type AssetsNow, assetsOf, madeOf, touchedByGuns, touchedByName } from '@/weat/assets'
+import { type AssetsNow, assetsOf, type AssetsOver, madeOf, touchedByGuns, touchedByName } from '@/weat/assets'
 import { GEAR_KINDS, gearOf, type GearKind } from '@/weat/gear'
 import { GUN_DEFAULTS } from '@/weat/gunEdits'
 import { GUN_SOUNDS } from '@/weat/gunSounds'
@@ -13,7 +13,7 @@ import { placeOfId, planOf } from '@/weat/rooms/all'
 import type { User } from '../worker/auth'
 import { SYSTEM_ID } from '../worker/system'
 import { handleWeatAssets } from '../worker/weatAssets'
-import { d1, migrated } from './d1'
+import { d1, migrated, WHY } from './d1'
 
 type Env = Parameters<typeof handleWeatAssets>[1]
 const user = (id: string, username: string): User => ({ id, username, name: username, chips: 0, totalChips: 0, claims: 0 })
@@ -25,10 +25,11 @@ beforeEach(() => {
   env = { DB: d1(sqlite), DEV_ORIGINS: 'http://x' } as unknown as Env
 })
 const ask = async (by: User | typeof SYSTEM_ID, method: string, path = '', body?: object) => {
-  const r = await handleWeatAssets(new Request(`http://x/api/weat/assets${path}`, { method, ...(body && { body: body instanceof Uint8Array ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }) }), env, by)
+  const r = await handleWeatAssets(new Request(`http://x/api/weat/assets${path}`, { method, headers: WHY, ...(body && { body: body instanceof Uint8Array ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }) }), env, by)
   return { status: r?.status ?? 0, json: r?.headers.get('Content-Type')?.includes('json') ? await r.json() : r && new Uint8Array(await r.arrayBuffer()) } as { status: number; json: any }
 }
 const now = async () => (await ask(winter, 'GET')).json as AssetsNow
+const over = async (query = '') => (await ask(winter, 'GET', `/over${query}`)).json as AssetsOver
 const states = async () => (await now()).tasks.map((t) => [t.asset, t.state])
 const add = (assets: string[], wish = '重画') => ask(winter, 'POST', '', { assets, wish })
 const make = () => ask(SYSTEM_ID, 'POST', '/next')
@@ -79,6 +80,9 @@ test('none is made until that is turned on, and no more than so many in 24 hours
   expect((await make()).json).toEqual({ task: null })
   sqlite.prepare('UPDATE weat_asset_runs SET begun_at = begun_at - 86400001').run()
   expect((await make()).json.task.asset).toBe('gear/ak47')
+  // (Those of before are told of their own time, but count no longer.)
+  expect((await now()).making.today).toBe(1)
+  expect([await over(), await over('?time=1d')]).toMatchObject([{ rows: [], total: 0, runs: 2 }, { runs: 1 }])
 })
 
 test('made, it is looked at, sent back with a word, made again, and put in the game only once an admin says so', async () => {
@@ -105,10 +109,12 @@ test('made, it is looked at, sent back with a word, made again, and put in the g
   await ask(winter, 'PUT', '/making', { isOn: false, aDay: 3 })
   expect((await make()).json).toMatchObject({ task: { id, rev: REV }, isApproved: true })
   expect((await ask(SYSTEM_ID, 'POST', `/${id}/done`, { state: 'replaced', told: '已改' })).status).toBe(200)
-  expect((await now()).tasks[0]).toMatchObject({ state: 'replaced', pictures: true, told: '已改' })
+  expect((await now()).tasks).toEqual([])
+  expect(await over()).toMatchObject({ rows: [{ state: 'replaced', pictures: true, told: '已改' }], total: 1, runs: 2, replaced: 1 })
+  expect(await over('?page=2')).toMatchObject({ rows: [], total: 1 })
   expect((await act('cancel')).status).toBe(409)
-  const log = sqlite.prepare("SELECT detail FROM admin_log WHERE task = 'asset'").all().map((r) => r.detail)
-  expect(log).toEqual(['新增：Reeds Indoor Shooting Range 招牌', '自动制作：开启，每 24 小时最多 3 项', '制作完成：Reeds Indoor Shooting Range 招牌', '退回修改：Reeds Indoor Shooting Range 招牌（再大一些）', '制作完成：Reeds Indoor Shooting Range 招牌', '同意替换：Reeds Indoor Shooting Range 招牌', '自动制作：关闭', '已替换：Reeds Indoor Shooting Range 招牌'])
+  const log = sqlite.prepare("SELECT source, attribute, before, after FROM audit_log WHERE attribute IN ('state', 'isOn', 'notes') ORDER BY id").all().map((r) => Object.values(r).join(' '))
+  expect(log).toEqual(['page state  waiting', 'page isOn 0 1', 'system state waiting making', 'system state making ready', 'page state ready waiting', 'page notes  ["再大一些"]', 'system state waiting making', 'system state making ready', 'page state ready approved', 'page isOn 1 0', 'system state approved replaced'])
 })
 
 test('cancelled as it is made, what is made is not taken; broken off, it has failed and may be made again', async () => {

@@ -4,6 +4,7 @@
 // the maker's name before it are the real ones only where neither is a trade mark (brands.ts; i18n's names.ts).
 
 import NUMBERS from './guns.json'
+import { numbers, numbersAt, presetOf } from './numbers'
 
 /**
  * `kg`: with its magazine in it, empty, as its maker weighs it: the rounds in it weigh besides (`kgOf`, gear.ts).
@@ -98,27 +99,21 @@ export const MUZZLE_V: Record<GunKind, number> = {
   ar15: 960, ddm4: 950, mcx: 310, ak47: 715, huntingRifle: 820, t3x: 810, sr25: 785, m14: 850, svd: 830, axmc: 880, m82: 850, garand: 850,
 }
 
-/** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. */
-export const ON_PLAYERS = 0.4
-export const ON_CARS = 0.4
+/** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. `strayWalk` and `strayRun`: so many times as far a shot strays from someone walking, and running. `fallsFrom`: past so much of the farthest it is of use, what it does falls off. `playersFar`: another player is struck so far off in full (m); farther, in proportion less, for they see no one so far. */
+export const SHOT = numbers('shot', { onPlayers: [0, 3], onCars: [0, 3], strayWalk: [0, 20], strayRun: [0, 20], fallsFrom: [0, 1], playersFar: [1, 800] })
 
 /** No shot goes farther (m): of the places on the land's roads, nine in ten see no farther than about so along any of them (measured, 2026-12-23), and each square metre looked at has to be here. */
 export const RANGE_CAP = 800
 /** How far a gun could be of use with the best scope. */
 export const mostOf = (g: Pick<Gun, 'range' | 'rangeMost'>) => Math.min(RANGE_CAP, Math.max(g.range, g.rangeMost))
 /** What is left of a shot's harm so far off: past half of the farthest it is of use it falls off, to half. */
-export const leftAt = (g: Pick<Gun, 'range' | 'rangeMost'>, far: number) => 1 - Math.max(0, Math.min(1, far / Math.max(g.range, g.rangeMost)) - 0.5)
-/** Another player is struck so far off in full (m): farther, in proportion less, for they see no one so far. */
-const PLAYERS_FAR = 60
-export const leftOnPlayers = (far: number) => Math.min(1, PLAYERS_FAR / Math.max(1, far))
-
-/** So many times as far a shot strays from someone walking, and running. */
-export const STRAY_WALK = 1.8
-export const STRAY_RUN = 3.5
+export const leftAt = (g: Pick<Gun, 'range' | 'rangeMost'>, far: number) => 1 - Math.max(0, Math.min(1, far / Math.max(g.range, g.rangeMost)) - SHOT.fallsFrom)
+export const leftOnPlayers = (far: number) => Math.min(1, SHOT.playersFar / Math.max(1, far))
 
 type Strays = Pick<Gun, 'spreadDeg' | 'airMiss'>
 /** A shot that misses only for being fired in the air goes so far aside (degrees): past whoever is aimed at from about a metre off on. */
-const WIDE_DEG = [20, 32] as const
+const WIDE_DEG = [presetOf('aside').least, presetOf('aside').most]
+numbersAt('aside', { least: [WIDE_DEG, 0, 0, 90], most: [WIDE_DEG, 1, 0, 90] })
 const RAD = Math.PI / 180
 /** How far aside a shot may go at the most (rad): `stray` times as far as the gun's own; or, fired in the air, wide. */
 export const mostAside = (g: Strays, stray: number, isInAir: boolean) => Math.max(g.spreadDeg * stray, isInAir && g.airMiss ? WIDE_DEG[1] : 0) * RAD

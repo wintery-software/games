@@ -2,15 +2,26 @@
 // streets go along its cells: every cell has a latitude and a longitude of its own, one metre in it is one there, and
 // another area made the same way joins on edge to edge. (scripts/weat-map.py makes the land by the same numbers.)
 
-import { LAND_PARTS, PART_SIZE, partAt } from './grid'
+import { PART_SIZE } from './grid'
 
 /** The middle of the land's first part, in UTM metres; and how far x is turned from the east toward the south (z, from the south toward the west). */
 const CENTRE = { east: 594_362, north: 4_134_887 }
 const TURN_DEG = 31.88
 const ZONE_LONGITUDE = -123
-/** How high the sea is (y): on each part of the land (LAND_PARTS), those not told as on the first. */
-const SEA_Y = [-4]
-SEA_Y[LAND_PARTS.findIndex(([x]) => x === 4608)] = -20
+/**
+ * The height above the sea (m) that is y = 0 at a place. The city rises by 60 m from north to south, and there are but 64
+ * cells up: so what is y = 0 rises with it, too evenly to be seen (scripts/weat_part.py has the same). Where the land was
+ * made first it is 4 m all over; downtown lies by itself, at 20.
+ */
+function seaAt(x: number, z: number) {
+  if (x >= DOWNTOWN_X) return 20
+  const south = Math.max(0, z - RISES_FROM)
+  const even = (v: number) => (v = Math.max(0, Math.min(1, v))) * v * (3 - 2 * v)
+  return 4 + SLOPE * (south < 512 ? south ** 2 / 1024 : south - 256) - 5 * even((-RISES_FROM - z) / 2048) - 3 * even((-3200 - x) / 2048)
+}
+const DOWNTOWN_X = 4608
+const RISES_FROM = 1152
+const SLOPE = 0.007
 
 // The ellipsoid (WGS 84), and Krüger's series for the transverse Mercator, good to well under a millimetre here.
 const A = 6_378_137
@@ -64,7 +75,7 @@ export function toLatLon(x: number, z: number): LatLon {
 }
 
 /** How high above the sea a place on the land is (m). */
-export const altitudeOf = (x: number, y: number, z: number) => y - (SEA_Y[partAt(x, z)] ?? SEA_Y[0])
+export const altitudeOf = (x: number, y: number, z: number) => y + seaAt(x, z)
 
 /** The middle of the area: whose weather it has. */
 export const MIDDLE: LatLon = toLatLon(PART_SIZE / 2, PART_SIZE / 2)

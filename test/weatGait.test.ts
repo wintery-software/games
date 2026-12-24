@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { footAt, stepOf, stepOn, type Foot } from '@/weat/gait'
-import { RUN_K, WALK_V } from '@/weat/walk'
+import { WALK } from '@/weat/walk'
 
 const DT = 1 / 120
 /** One who goes at `v` for so long (s): how far they are and where each foot is, each frame. */
@@ -18,10 +18,10 @@ function gone(v: number, s: number) {
 
 describe('a step', () => {
   test('is long: two a second walking, under three running', () => {
-    expect(WALK_V / stepOf(WALK_V)).toBeCloseTo(1.9, 1)
-    expect((WALK_V * RUN_K) / stepOf(WALK_V * RUN_K)).toBeLessThan(2.9)
+    expect(WALK.v / stepOf(WALK.v)).toBeCloseTo(1.9, 1)
+    expect((WALK.v * WALK.runTimes) / stepOf(WALK.v * WALK.runTimes)).toBeLessThan(2.9)
   })
-  test.each([0.5, 1.35, WALK_V, 3.9, WALK_V * RUN_K])('at %s m/s a foot on the ground stays where it is, and none jumps', (v) => {
+  test.each([0.5, 1.35, WALK.v, 3.9, WALK.v * WALK.runTimes])('at %s m/s a foot on the ground stays where it is, and none jumps', (v) => {
     const frames = gone(v, 4).slice(120)
     for (const side of [0, 1])
       frames.slice(1).forEach(({ feet }, i) => {
@@ -33,7 +33,7 @@ describe('a step', () => {
       })
   })
   test('is heard as the foot comes down', () => {
-    const frames = gone(WALK_V, 4).slice(120)
+    const frames = gone(WALK.v, 4).slice(120)
     let steps = 0
     frames.slice(1).forEach((f, i) => {
       if (f.n === frames[i].n) return

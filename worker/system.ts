@@ -1,6 +1,6 @@
 // `system`: the site's own account (migrations/0012), for what is done with no person at it. No one signs in as it
 // (auth.ts, signIn), and it is no admin: it may do only what has been written for it, each a request of its own that
-// asks `isSystem` (weatGifts.ts). What it does is in the admins' log (adminLog.ts).
+// asks `isSystem` (weatGifts.ts). What it does is in the audit log (audit.ts).
 //
 // The server's own code acts as it by its id. A script does by a key, SYSTEM_KEY, sent as `Authorization: Bearer <key>`:
 // on a local server only (in .env.local there, never deployed).

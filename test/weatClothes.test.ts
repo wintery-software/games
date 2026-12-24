@@ -2,11 +2,14 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { textOf } from '@/i18n'
 import { carryOf, CLOTHES, coverOf, guardOf, paceOf, WEAR_PLACES } from '@/weat/clothes'
+import { HEALTH_MAX } from '@/weat/day'
 import { type Player, World } from '@/weat/game'
 import { gearOf, HAND_SLOTS, isSpoiled, lastsOf, newStack, PACK_SLOTS, roomFor, stackOf } from '@/weat/gear'
 import { GROCERIES } from '@/weat/groceries'
 import type { FromWorld } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
+import { healthMost } from '@/weat/stats'
+import './weatEconomy'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -170,5 +173,35 @@ describe('groceries', () => {
     pack[1] = { ...newStack('milk', NOON), n: 1 }
     expect(roomFor(pack, 'milk')).toBe(2 * stackOf('milk') - 1)
     expect(gearOf('milk').kg).toBeGreaterThan(0)
+  })
+})
+
+describe('the most health, once what lowered it is gone', () => {
+  const wounds = () => ({ hemorrhage: null, fracture: null, poison: null })
+  const most = (p: Player) => healthMost({ effects: p.effects, points: p.points ?? {} }).value
+  test('one who fell gravely wounded has all of it again, and nothing ails them', () => {
+    const { w, p } = make()
+    p.effects = wounds()
+    expect(most(p)).toBeLessThan(HEALTH_MAX)
+    p.health = 1
+    ;(p as Player & { fallFrom: number }).fallFrom = p.y + 30
+    w.hear('a', { t: 'me', x: p.x, y: p.y, z: p.z, facing: 0, isMoving: false })
+    expect([p.effects, p.health]).toEqual([{}, HEALTH_MAX])
+  })
+  test('so has one the dev panel fills', () => {
+    const { w, p } = make()
+    Object.assign(p, { effects: wounds(), health: 20 })
+    w.dev('a', { do: 'fill' })
+    expect([p.effects, p.health]).toEqual([{}, HEALTH_MAX])
+  })
+  test('what a remedy gives is up to what one can have when it has cured', () => {
+    const { w, p } = make()
+    p.effects = wounds()
+    p.health = most(p)
+    p.pack[2] = newStack('firstAidKit', NOON)
+    w.hear('a', { t: 'use', slot: 2 })
+    for (let i = 0; i < 400 && p.pack[2]; i++) w.tick(0.05)
+    expect(p.effects).toEqual({ fracture: null })
+    expect(p.health).toBe(most(p))
   })
 })

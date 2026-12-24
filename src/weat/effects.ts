@@ -51,10 +51,12 @@ export class Effects {
   private scale = new T.Vector3()
   private color = new T.Color()
 
-  constructor() {
-    const lit = new T.MeshLambertMaterial({ flatShading: true })
-    this.chips = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), lit, CHIPS)
-    this.smoke = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), lit, PUFFS)
+  /** `lit`: makes a material one that the land's own light falls on. */
+  constructor(lit: (m: T.MeshLambertMaterial) => void = () => {}) {
+    const matter = new T.MeshLambertMaterial({ flatShading: true })
+    for (const m of [matter, this.shellMaterial, this.sprayMaterial]) lit(m)
+    this.chips = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), matter, CHIPS)
+    this.smoke = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), matter, PUFFS)
     this.fire = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial(), PUFFS)
     for (const x of [this.chips, this.smoke, this.fire]) {
       // (Its colours are there from the first: a shader is made for them.)

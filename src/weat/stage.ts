@@ -21,7 +21,7 @@ import { BODIES, isTaxi, LOADS, type ParkedCar } from './cars'
 import type { Worn } from './clothes'
 import type { Bathing } from './bathing'
 import { BathModel, headOf } from './bathModel'
-import { buildingChunk, isCovered, TINT_MAX, type ChunkModel, type Crown, type Lamp, type Tones } from './chunk'
+import { buildingChunk, TINT_MAX, type ChunkModel, type Crown, type Lamp, type Tones } from './chunk'
 import type { Door } from './doors'
 import { AimLine } from './aimLine'
 import { Effects } from './effects'
@@ -42,9 +42,11 @@ import type { Item } from './hotbar'
 import { cellOf, kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
 import { KeptShadows } from './keptShadows'
+import { LampLight } from './lampLight'
 import { Lift, type Boarding } from './liftModel'
 import { Mirror } from './mirror'
 import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel, type Pane } from './model'
+import { poweredAt, type Power } from './power'
 import { holdOf, Motion, type Going } from './motion'
 import { STYLES, styleFrom } from './robotShell'
 import { boundsOf, type Piece } from './machine'
@@ -110,6 +112,8 @@ const RIDING_BUILD_MS = 7
 const RUSHED_BUILD_MS = 10
 const BUILD_MS = 5
 const ROUND_BUILD_MS = 2.5
+/** The same for the lamps' light (lampLight.ts): a lamp or two. */
+const LAMPS_MS = 1.5
 /** Squares this far out of the picture (units) are drawn ahead; so far out of it whichever way the camera is turned, while no others wait; and those farther than that are let go. */
 const AHEAD = 10
 const ROUND_AHEAD = 24
@@ -162,9 +166,9 @@ const LAMP_COLOR = '#ffab4f'
 const FIRE_NIGHT = 1.5
 const FIRE_DAY = 0.36
 const FIRE_COLOR = '#ff9c48'
-/** How much nearer than it is a fire is taken to be, among the lamps that are lit; but never nearer than so far (units): what is about the player is lit by what is nearest. */
-const FIRE_BEFORE = 0.45
-const FIRE_BEFORE_R = 20
+/** What burns farther off than this lights nothing (units); and from so far before that on it fades. */
+const FIRE_R = 38
+const FIRE_FADES = 8
 const CHOOSE_EVERY_S = 0.4
 const ROOM_LAMP_REACH = 7
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
@@ -226,27 +230,8 @@ vec4 tiled(sampler2D tiles, vec2 at) {
   }
   return vec4(sum.rgb * .25, one.a);
 }`
-/** What of the town has current, from a place on outward, as far as `r` (m): it `goes` out so far, or `comes` back; null: all of it has. */
-export type Power = { x: number; z: number; r: number; is: 'going' | 'coming' } | null
-/** It goes and comes by pieces of the town so large, each a little sooner or later than its neighbours (m); and at each so fast. */
-const POWER_PIECE = 7
-const POWER_LATE = 2.2
-const POWER_EDGE = 2.5
-const POWERED = `
-uniform vec4 power;
-float powered(vec2 at) {
-  if (power.w == 0.) return 1.;
-  vec2 piece = floor(at / ${POWER_PIECE.toFixed(1)});
-  float k = smoothstep(power.z - ${POWER_EDGE.toFixed(1)}, power.z, distance(at, power.xy) + mod(piece.x * 3. + piece.y * 5., 7.) * ${POWER_LATE.toFixed(1)});
-  return power.w > 0. ? 1. - k : k;
-}`
-/** The same, of one place (0 to 1). */
-function poweredAt(power: Power, x: number, z: number) {
-  if (!power) return 1
-  const late = ((((Math.floor(x / POWER_PIECE) * 3 + Math.floor(z / POWER_PIECE) * 5) % 7) + 7) % 7) * POWER_LATE
-  const k = T.MathUtils.smoothstep(Math.hypot(x - power.x, z - power.z) + late, power.r - POWER_EDGE, power.r)
-  return power.is === 'coming' ? 1 - k : k
-}
+/** The street lamps of a zone in a square of the land: what of them burns, and whether it does. */
+type Street = { zone: ZoneId; lit: T.Mesh; lamps: Lamp[]; isLit: boolean }
 /** How a set of the opening's is lit (openingScene.ts): from over it, from all round, and by its lamps; and how bright what gives light of itself is. */
 export type SetLight = { sun: number; sunColor: string; air: number; airColor: string; groundColor: string; glow: number; reach: number; lamps: readonly { x: number; y: number; z: number; k: number; color: string }[] }
 
@@ -324,7 +309,9 @@ export class Stage {
   /** The way to it as it last shone, how large a pixel of its shadow map was, and a place where four of them meet. */
   private shone = { toSun: new T.Vector3(), step: 0, from: new T.Vector3() }
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
+  /** A room's lamps; and out on the land what burns, whose light flickers. (The lamps that stand there: lampLight.ts.) */
   private lamps = Array.from({ length: LAMPS }, () => new T.PointLight(LAMP_COLOR, 0, TUNED.lampReach, 1.6))
+  private lampLight = new LampLight(LAMP_COLOR, ROOM_LAMP_COLOR)
   /** What the cars nearest light before them by night. */
   private beams = Array.from({ length: BEAMS }, () => new T.SpotLight(BEAM_COLOR, 0, BEAM_REACH, BEAM_RAD, BEAM_SOFT, 1.1))
   private outside = new Outside()
@@ -348,14 +335,12 @@ export class Stage {
   private glow = { value: 1 }
   /** How brightly the lamps behind the windows burn. */
   private night = { value: 0 }
-  /** What of the town has current (`Power`). */
-  private power = { value: new T.Vector4() }
   private soft = { value: 0 }
   /** Where the picture's grain lies on the land (grain.ts); and on what goes with the picture itself, the bodies: the player's stays in its middle. */
   private grain: Grain = { value: new T.Vector2() }
   private bodyGrain: Grain = { value: new T.Vector2() }
   /** What hides the player, seen through; whether it is what is drawn now; and the player, seen or not. */
-  private veil = new Veil(this.toCamera, this.grain)
+  private veil = new Veil(this.toCamera, this.grain, this.lampLight.uniforms)
   /** How high the ground is in the square asked for last. */
   private ground = { c: -1, y: 0 }
   private isVeil = { value: 0 }
@@ -365,7 +350,9 @@ export class Stage {
   private outlined = new Map<T.Object3D, Outline>()
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
-  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; shelters: Shelter[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[]; streets: { zone: ZoneId; lit: T.Mesh; lamps: Lamp[] }[] }>()
+  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; shelters: Shelter[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[]; streets: Street[] }>()
+  /** How bright the day was last (0 to 1). */
+  private day = 1
   /** The zones whose street lamps burn by night. */
   powered: ReadonlySet<ZoneId> = new Set()
   private stale = new Set<number>()
@@ -484,10 +471,10 @@ export class Stage {
       Object.assign(s.uniforms, { veilAt, veilBuilt })
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${ROOF_SINKS_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${ROOF_SINKS}`)
     }
-    this.leaves = new LeafMaterials({ white: this.sky.white, cover: this.sky.cover }, this.veil, this.isVeil, { pars: SNOW_PARS, lies: SNOW_LIES }, this.grain)
+    this.leaves = new LeafMaterials({ white: this.sky.white, cover: this.sky.cover }, this.veil, this.isVeil, { pars: SNOW_PARS, lies: SNOW_LIES }, this.grain, this.lampLight.uniforms)
     this.legGeometry = this.geometryOf(legModel)
     this.bladesGeometry = this.geometryOf(bladesModel)
-    this.effects = new Effects()
+    this.effects = new Effects((m) => (m.onBeforeCompile = (s) => grained(s, this.bodyGrain, this.lampLight.uniforms)))
     this.risings = new RisingLights()
 
     this.scene.background = new T.Color('#0f1d27')
@@ -522,8 +509,8 @@ export class Stage {
   private glowing(m: T.MeshLambertMaterial, alpha: string, color: string, isLands = false, grain = this.grain) {
     const isLand = alpha.startsWith('sampled')
     m.onBeforeCompile = (s) => {
-      grained(s, grain)
-      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { power: this.power }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
+      grained(s, grain, this.lampLight.uniforms)
+      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
       if (isLand) (s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SOIL_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoil = soil;')), (s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SOIL_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SOILED}`))
       // (A car's body is painted with its pictures; what has none, with its colours alone.)
@@ -536,7 +523,7 @@ export class Stage {
       if (isLands && !isLand) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStem = stem;')
       if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')
       if (isLand) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${TILED}`).replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = tiled(map, vMapUv); diffuseColor *= sampledDiffuseColor;').replace('#include <normal_fragment_maps>', 'vec3 mapN = tiled(normalMap, vNormalMapUv).xyz * 2. - 1.; mapN.xy *= normalScale; normal = normalize(tbn * mapN);')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night;\n${SNOW_PARS}\n${isLands ? VEIL_PARS + POWERED : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${isLands ? veilIn(!isLand) : ''}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night;\n${SNOW_PARS}\n${isLands ? VEIL_PARS : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${isLands ? veilIn(!isLand) : ''}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
       if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight -= totalEmissiveRadiance * (1. - powered(vPlace.xz));\n#include <opaque_fragment>')
     }
     m.customProgramCacheKey = () => `${alpha} ${isLands}`
@@ -704,6 +691,7 @@ export class Stage {
     this.turnSun(sun)
     this.survey()
     this.renew()
+    this.lampLight.step(this.look, this.grid, this.gl, COVERED_BUILD_MS / 2)
     const near = [...this.inView, ...this.round.filter((c) => !this.outOfRound(c))]
     return near.length ? near.filter((c) => this.chunks.has(c)).length / near.length : 0
   }
@@ -737,14 +725,15 @@ export class Stage {
   }
   /** Whether all that is in the picture is drawn. */
   get isWhole() {
-    return !!this.room || this.inView.length > 0 && this.inView.every((c) => this.chunks.has(c) || this.outOf(c) > 0)
+    return !!this.room || this.inView.length > 0 && this.inView.every((c) => this.chunks.has(c) || this.outOf(c) > 0) && this.lampLight.isDone
   }
   /** The same, whichever way the camera is turned. */
   get isWholeRound() {
     return this.isWhole && this.round.every((c) => this.chunks.has(c) || this.outOfRound(c) > 0)
   }
   private put(c: number, model: ChunkModel) {
-    this.drop(c)
+    const isChanged = this.chunks.has(c)
+    this.clear(c)
     const land = new T.Mesh(model.land, this.landMaterial)
     land.castShadow = land.receiveShadow = true
     land.customDepthMaterial = this.landShadow
@@ -769,11 +758,16 @@ export class Stage {
       lit.computeBoundingSphere()
       m.visible = m.matrixAutoUpdate = false
       this.scene.add(m)
-      return { zone, lit: m, lamps }
+      return { zone, lit: m, lamps, isLit: this.isStreetLit(zone, lit) }
     })
     this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns, shelters: model.shelters, signals, streets })
+    this.lampLight.set(c, this.lampsOf(c), isChanged)
   }
   private drop(c: number) {
+    this.lampLight.set(c, [])
+    this.clear(c)
+  }
+  private clear(c: number) {
     const was = this.chunks.get(c)
     if (!was) return
     for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit)), ...was.streets.map((s) => s.lit)]) if (m) this.scene.remove(m), this.kept.remove(m), m.geometry.dispose()
@@ -783,11 +777,26 @@ export class Stage {
   }
 
   /** The street lamps burn by night where there is power. */
+  private isStreetLit(zone: ZoneId, lit: T.BufferGeometry) {
+    const { x, z } = lit.boundingSphere!.center
+    return this.day < STREETS_DAY && (this.hasStreets || this.powered.has(zone)) && poweredAt(this.town, x, z) > 0.5
+  }
   private lightStreets(day: number) {
-    for (const { streets } of this.chunks.values()) for (const { zone, lit } of streets) {
-      const { x, z } = lit.geometry.boundingSphere!.center
-      lit.visible = !this.room && !this.set && day < STREETS_DAY && (this.hasStreets || this.powered.has(zone)) && poweredAt(this.town, x, z) > 0.5
+    this.day = day
+    for (const [c, { streets }] of this.chunks) {
+      let isChanged = false
+      for (const s of streets) {
+        const isLit = this.isStreetLit(s.zone, s.lit.geometry)
+        if (isLit !== s.isLit) (s.isLit = isLit), (isChanged = true)
+        s.lit.visible = isLit && !this.room && !this.set
+      }
+      if (isChanged) this.lampLight.set(c, this.lampsOf(c))
     }
+  }
+  /** The lamps in a square of the land that burn. */
+  private lampsOf(c: number) {
+    const { lamps, streets } = this.chunks.get(c)!
+    return [...lamps, ...streets.flatMap((s) => (s.isLit ? s.lamps : []))]
   }
   /** The traffic lights change, as they are at a time (ms). */
   turnSignals(ms: number) {
@@ -801,7 +810,7 @@ export class Stage {
   setPower(power: Power, hasStreets = false) {
     this.town = power
     this.hasStreets = hasStreets
-    this.power.value.set(power?.x ?? 0, power?.z ?? 0, power?.r ?? 0, !power ? 0 : power.is === 'coming' ? 1 : -1)
+    this.lampLight.uniforms.power.value.set(power?.x ?? 0, power?.z ?? 0, power?.r ?? 0, !power ? 0 : power.is === 'coming' ? 1 : -1)
   }
   /** A set of the opening's is what is seen, so lit; null: the land. */
   setSet(set: SetLight | null) {
@@ -850,7 +859,7 @@ export class Stage {
     this.sky.hide(!!room)
     this.fires.group.visible = !room
     this.risings.clear()
-    for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
+    for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : FIRE_COLOR)
     if (!room) return
     const { inside, clear, cage: caged, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
     const group = new T.Group()
@@ -990,7 +999,7 @@ export class Stage {
     this.air.groundColor.set(groundColor)
     this.air.intensity = air
     this.glow.value = glow
-    this.night.value = 0
+    this.night.value = this.lampLight.uniforms.lampK.value = 0
     this.lamps.forEach((l, i) => {
       l.intensity = lamps[i]?.k ?? 0
       l.distance = reach
@@ -1013,7 +1022,7 @@ export class Stage {
     this.air.groundColor.set(k.groundColor)
     this.air.intensity = k.air * lit(NO_DAY.air)
     this.glow.value = k.glow
-    this.night.value = 0
+    this.night.value = this.lampLight.uniforms.lampK.value = 0
     this.lamps.forEach((l, i) => {
       l.intensity = lamps[i] ? k.lamp * lit(NO_DAY.lamp, DAY_LAMP) : 0
       l.distance = ROOM_LAMP_REACH
@@ -1443,20 +1452,17 @@ export class Stage {
     ;(this.post.uniforms.fogColor.value as T.Color).copy(mix('#1d2740', '#aebfcb').multiplyScalar(1 - 0.45 * Math.max(rain, storm)))
     this.glow.value = 1.7 - 0.85 * day
     this.night.value = TUNED.windows * (1 - day)
-    const isUnder = isCovered(this.grid, Math.floor(this.look.x), this.look.y, Math.floor(this.look.z))
     this.lightStreets(day)
-    // The nearest lamps give their light; the rest only glow. (Not those under a roof, but for one who is under it too: they would light the top of it.)
-    const lamps: { p: T.Vector3; far: number; k: number; color: string }[] = day >= 1 ? [] : [...this.chunks.values()].flatMap((c) => [...c.lamps, ...c.streets.flatMap((s) => (s.lit.visible ? s.lamps : []))]).filter((l) => !l.isIndoors || isUnder).map(({ at: p, isIndoors }) => ({ p, far: p.distanceToSquared(this.look), k: (1 - day) * poweredAt(this.town, p.x, p.z), color: isIndoors ? ROOM_LAMP_COLOR : LAMP_COLOR })).filter((l) => l.k > 0)
-    // (Fires too: theirs is seen by day as well, a little. One far off goes before a lamp as far off: one sees that it lights what is about it.)
-    const before = (far: number) => Math.max(far * FIRE_BEFORE, Math.min(far, FIRE_BEFORE_R ** 2))
-    const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: before(at.distanceToSquared(this.look)), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day), color: FIRE_COLOR }))
-    const near = [...lamps, ...fires].sort((a, b) => a.far - b.far)
+    this.lampLight.uniforms.lampK.value = TUNED.lamp * (1 - day)
+    // The nearest fires give their light, by day as well, a little; the others only glow. The farther of them fade as they are left for nearer ones: none goes out at once.
+    const fires = [...this.fires.lights()].map(({ at, k }) => ({ at, far: at.distanceTo(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day) })).sort((a, b) => a.far - b.far)
+    const end = Math.min(FIRE_R, fires[this.lamps.length]?.far ?? FIRE_R)
     this.lamps.forEach((l, i) => {
-      l.intensity = near[i] && near[i].far < 700 ? TUNED.lamp * near[i].k : 0
+      const fire = fires[i]
+      l.intensity = fire ? TUNED.lamp * fire.k * T.MathUtils.clamp((end - fire.far) / FIRE_FADES, 0, 1) : 0
       l.distance = TUNED.lampReach
-      if (!near[i]) return
-      l.position.copy(near[i].p).addScaledVector(this.toCamera, 0.6)
-      l.color.set(near[i].color)
+      if (fire) l.position.copy(fire.at).addScaledVector(this.toCamera, 0.6)
+      l.color.set(FIRE_COLOR)
     })
   }
 
@@ -1495,6 +1501,7 @@ export class Stage {
       this.turnSun(sun)
       this.survey()
       this.renew()
+      this.lampLight.step(this.look, this.grid, this.gl, this.isCovered ? COVERED_BUILD_MS / 2 : LAMPS_MS)
     }
     // (In a room nothing is seen through but the bars of a cage.)
     this.lookThroughCage()
@@ -1992,6 +1999,7 @@ export class Stage {
     this.veil.caps.material.dispose()
     this.aimLine.dispose()
     this.leaves.end()
+    this.lampLight.dispose()
     this.lift.end()
     this.liftTarget.dispose()
     this.fires.end()

@@ -35,7 +35,7 @@ import { SettingsChoice } from '@/components/SettingsRows'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
 import { t } from '@/i18n'
-import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type PadStyle, type Stick, type Way, isRunAt, PAD_STYLES, pacedHold, WAYS, waysOf } from '@/shared/pad'
+import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type PadPoint, type PadStyle, type Stick, type Way, isRunAt, PAD_STYLES, pacedHold, pointOf, WAYS, waysOf } from '@/shared/pad'
 
 // The pad a game is played with on a phone (shared/pad.ts): a stick under the left thumb and a round button
 // for each of the game's actions under the right, each holding its action for as long as it is pressed. Any
@@ -122,15 +122,16 @@ const PRESSED = CHOSEN
  * the buttons in the column at the right, and the stick (`sidewaysStick`) for the game to put at the left of its
  * table, at the foot: no column of GameBase's lies under the left thumb. And its item in the settings (`menu`), for
  * GameBase's `menu`, or as a row of a settings dialog (`setting`): a stick or four arrows. A thumb anywhere in `zone` (the room the game leaves at the lower left)
- * calls the stick up under it, as a phone game's stick does; it rests at its place until then.
+ * calls the stick up under it, as a phone game's stick does; it rests at its place until then. With the stick, not the
+ * arrows, `onPoint` hears where the thumb points, after the ways it holds.
  */
-export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode; setting?: ReactNode } {
+export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null, onPoint?: PadPoint): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode; setting?: ReactNode } {
   const isCoarse = useCoarse()
   const isKeyboard = useKeyboardPlaying()
   const hold = usePacedHold(onHold, layout.leastHoldMs)
   // (A game played with the finger alone has no pad.)
   if (!isCoarse || isKeyboard || (!layout.stick && !layout.buttons.length)) return { isShown: false, sidewaysStick: null }
-  const stick = layout.stick && <PadWays stick={layout.stick} onHold={hold} zone={zone} />
+  const stick = layout.stick && <PadWays stick={layout.stick} onHold={hold} zone={zone} onPoint={onPoint} />
   // Held sideways, a column at the right: the one used most at its foot.
   const column = <div className="flex flex-col-reverse items-center gap-3"><PadButtons buttons={layout.buttons} onHold={hold} /></div>
   return {
@@ -202,7 +203,7 @@ export function PadSetting() {
  * from the middle holds that way, so a thumb slides from one arrow to the next as it does round the stick, and
  * with eight ways a corner between two arrows holds both.
  */
-export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold; zone?: PadZone | null }) {
+export function PadWays({ stick, onHold, zone, onPoint }: { stick: Stick; onHold: PadHold; zone?: PadZone | null; onPoint?: PadPoint }) {
   const [{ pad: style }] = useSettings()
   const isPixel = useLook() === 'pixel'
   const box = useRef<HTMLDivElement>(null)
@@ -239,6 +240,7 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
     const y = e.clientY - f.y
     place(x, y)
     hold(waysOf(x, y, stick, held.current))
+    if (style === 'stick') onPoint?.(...pointOf(x, y, held.current))
     run(isRunAt(Math.hypot(x, y), stick.runPx && (style === 'stick' ? stick.runPx : ARROWS_RUN_PX), isRunning.current))
   }
   const end = () => {
