@@ -18,7 +18,6 @@ export default {
     onlyClothes: '{store}仅可存放衣物',
     noFood: '背包内无食物',
     noClothes: '背包内无衣物',
-    rested: '体力充沛，无需休息',
     broken: '{thing}已损坏',
     tableTaken: '手术台使用中',
     staffRefuses: '店员拒绝交易',
