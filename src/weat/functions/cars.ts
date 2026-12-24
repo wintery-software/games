@@ -12,7 +12,7 @@ import { type Gun, GUNS, leftAt, mostOf, PIERCE } from '../guns'
 import { DOWN, downBy } from '../traffic'
 import { ROBOT_KINDS, robotOf } from '../robots'
 import { type Eye, eyeHealth, eyesOf, TAXIS_HAVE } from '../taxiEyes'
-import { type GameFunction, HEALTH, KMH, over, share, until } from './kinds'
+import { BODY_TERM, BODY_TIMES, type GameFunction, HEALTH, KMH, over, share, until } from './kinds'
 import { bikeWord, GUN_KINDS, gunInput, pickNamed, pickOf, ROBOT_INPUT } from './words'
 
 /** As the page moves a car: this often (s). */
@@ -368,7 +368,8 @@ export const CARS: readonly GameFunction[] = [
     id: 'crash',
     name: '碰撞伤害',
     group: 'cars',
-    formula: ['[车速] 低于 {from} 时无损伤', '[车辆损伤] = {each} × max(0, [车速] − {off})² × [受击面倍数]', '[车速] 高于 {shatterV} 时车窗破碎，[乘员伤害] = max(0, [车速] − {harmOff}) × {harm}'],
+    formula: ['[车速] 低于 {from} 时无损伤', '[车辆损伤] = {each} × max(0, [车速] − {off})² × [受击面倍数]', `[车速] 高于 {shatterV} 时车窗破碎，[乘员伤害] = max(0, [车速] − {harmOff}) × {harm} × ${BODY_TIMES}`],
+    terms: [BODY_TERM],
     params: {
       from: { name: '造成损伤的最低车速', unit: '米/秒' },
       off: { name: '车辆损伤的车速扣减', unit: '米/秒' },
@@ -396,7 +397,8 @@ export const CARS: readonly GameFunction[] = [
     id: 'ram',
     name: '车辆撞击伤害',
     group: 'cars',
-    formula: ['[车速] 低于 {from} 时无伤害', '[伤害] = {least} + {each} × [车速]²，对玩家不超过 {most}', '对智械 × {robots}，对倒地者 × {lying}', '[拖行伤害] = [车速] × {drag}'],
+    formula: ['[车速] 低于 {from} 时无伤害', '[伤害] = {least} + {each} × [车速]²，对玩家不超过 {most}', `对玩家 × ${BODY_TIMES}，对智械 × {robots}，对倒地者 × {lying}`, `[拖行伤害] = [车速] × {drag}，对玩家 × ${BODY_TIMES}`],
+    terms: [BODY_TERM],
     params: {
       from: { name: '造成伤害的最低车速', unit: '米/秒' },
       least: { name: '基础伤害' },
@@ -448,7 +450,8 @@ export const CARS: readonly GameFunction[] = [
     id: 'leap',
     name: '跳车伤害',
     group: 'cars',
-    formula: ['[伤害] = max(0, [车速] − {from}) × {each}'],
+    formula: [`[伤害] = max(0, [车速] − {from}) × {each} × ${BODY_TIMES}`],
+    terms: [BODY_TERM],
     params: { from: { name: '安全跳车的最高车速', unit: '米/秒' }, each: { name: '超出部分每米/秒的伤害' } },
     curves: [{ name: '车速与伤害', x: SPEED, y: { name: '伤害' }, lines: () => [{ name: '伤害', of: (kmh) => leapHarm(kmh / KMH) }] }],
     trial: {

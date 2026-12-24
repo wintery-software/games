@@ -178,7 +178,7 @@ const Laid = ({ kind, of: { reason, until }, onLift }: { kind: (typeof SANCTIONS
 
 function State({ player: p, isOnline, isDown }: { player: Player; isOnline: boolean; isDown: boolean }) {
   const { level } = levelOf(p.xp ?? 0)
-  const self = { ...p, points: p.points ?? {}, worn: p.worn ?? {}, effects: p.effects ?? {} }
+  const self = { ...p, xp: p.xp ?? 0, points: p.points ?? {}, worn: p.worn ?? {}, effects: p.effects ?? {} }
   const effects = EFFECT_KINDS.filter((k) => k in self.effects)
   const stamina = p.stamina && `${Math.round(p.stamina.left)} / ${Math.round(p.stamina.most)}`
   const inHand = p.hand === NO_SLOT ? null : p.pack[p.hand]

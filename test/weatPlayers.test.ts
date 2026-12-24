@@ -269,7 +269,7 @@ describe('who is in the world', () => {
     run(w, 2)
     b.xp = xpAt(4)
     const told = () => run(w, 2).news.filter((n) => n.t === 'profile')
-    expect(told()).toEqual([{ t: 'profile', id: 'b', profile: { level: 4, healthMost: HEALTH_MAX, city } }])
+    expect(told()).toEqual([{ t: 'profile', id: 'b', profile: { level: 4, healthMost: healthMost({ xp: b.xp, effects: {} }).value, city } }])
     expect(told()).toEqual([])
     // (And of how much health they can have, which is told over their head.)
     b.points = { physique: 1 }
