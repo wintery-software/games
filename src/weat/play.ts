@@ -42,7 +42,7 @@ import { setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { changeOf, CLIP_OUT_S, Ears, fillingOf, groundAt, stuffOf, type Around, type Sound } from './hear'
-import type { Muttered, Running } from './sound'
+import { longOf, type Muttered, type Running } from './sound'
 import { ROLL_V, TYRES_FAR, tyresOf, type Tyres } from './tyres'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
@@ -92,6 +92,7 @@ import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
 import { isHard, type Rises } from './zones'
+import { newCode } from '@/shared/codes'
 import { Link } from '@/shared/online'
 import type * as T from 'three'
 
@@ -120,11 +121,11 @@ export type ChatLine = Omit<Extract<FromWorld, { t: 'chat' }>, 't'> | Omit<Extra
 /** What a picture of the game beside the game itself has in place of the server (preview/local.ts): the land, what is said and heard, and where keys are for it: while that has the focus. */
 export type Host = {
   land: Land
-  link: (hear: (m: FromWorld) => void, onLink: (isUp: boolean) => void) => { send(m: ToWorld): void; close(): void }
+  link: (hear: (m: FromWorld) => void, onLink: (isUp: boolean) => void) => { send(m: ToWorld): void; close(): void; again?(): void }
   keys: HTMLElement
 }
 /** What keeps the player out of the world. */
-export type Trouble = 'weat.world.landFailed' | 'weat.world.outdated' | 'weat.world.elsewhere'
+export type Trouble = 'weat.world.landFailed' | 'weat.world.outdated'
 /** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
 export type Using = { slot: number; s: number; from: number }
 export type Hearing = {
@@ -160,6 +161,8 @@ export type Hearing = {
   rising: (isRising: boolean) => void
   /** The page is of another land than the server's: only a refresh gets them in. */
   outdated: () => void
+  /** The player is on another page now, and this one stands still (`is`), until they are back on it. */
+  replaced: (is: boolean) => void
   /** They ride a lift: it is all that is seen (`on`), goes (`out`), and they are out of it (null). */
   riding: (ride: 'on' | 'out' | null) => void
   /** A thing is put to use; null: they are away from the one whose window is open. */
@@ -203,6 +206,8 @@ const NOWHERE_S = 4
 const FIGHT_MS = 10_000
 /** The camera as it was, kept in the tab over a refresh. */
 const VIEW_KEPT = 'games:weat-view'
+/** Which page this is, kept in the tab over a refresh. */
+const PAGE_KEPT = 'games:weat-page'
 /** The step of the picture left to the game (autoPicture.ts), kept for the next time on this device. */
 const PICTURE_KEY = 'games:weat-picture'
 
@@ -214,6 +219,8 @@ const CRASH_V = 2.5
 const DOOR_SHUTS_MS = 620
 const CRANK_EVERY_MS = 4500
 const CRASH_JOLT_V = 18
+/** From here on a crash is heard as a heavy one (m/s). */
+const HEAVY_CRASH_V = 8
 /** Someone run into slows it so. */
 const RAM_K = 0.82
 /** A `ping` unanswered for so long is asked again (ms). */
@@ -763,7 +770,12 @@ export class Play {
       this.latencyMs = this.pingAt = null
       hears.shown({ isUp })
     }
-    this.link = host ? host.link((m) => void this.heard(m), onLink) : new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), onLink)
+    if (host) this.link = host.link((m) => void this.heard(m), onLink)
+    else {
+      this.comeBack()
+      this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), onLink, () => `?page=${this.pageId}${this.isHad ? '&back=1' : ''}`)
+      addEventListener('pagehide', this.keepPage)
+    }
     this.endLocale = onLocale(this.reword)
     this.keysAt = host?.keys ?? window
     this.keysAt.addEventListener('keydown', this.onKey as EventListener)
@@ -802,6 +814,33 @@ export class Play {
     } catch {}
   }
 
+  // ── One page at a time (worker/weatPages.ts) ──
+
+  /** Which page this is, for the server to tell it from the player's others. */
+  private pageId: string = newCode() + newCode()
+  /** The player has been on this page: its link comes back only if they are on no other since. */
+  private isHad = false
+  private isReplaced = false
+  /** Refreshed: the same page still. */
+  private comeBack() {
+    try {
+      const kept = sessionStorage.getItem(PAGE_KEPT)
+      sessionStorage.removeItem(PAGE_KEPT)
+      const [how] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+      if (kept && how?.type === 'reload') (this.pageId = kept), (this.isHad = true)
+    } catch {}
+  }
+  private keepPage = () => {
+    try {
+      if (this.isHad && !this.isReplaced) sessionStorage.setItem(PAGE_KEPT, this.pageId)
+    } catch {}
+  }
+  /** Here again, from wherever the player is now. */
+  takeOver() {
+    this.isHad = false
+    this.link.again?.()
+  }
+
   start() {
     this.last = performance.now()
     /** The picture put off till after the page's own; null: none is. */
@@ -826,6 +865,7 @@ export class Play {
       const s = (now - this.last) / 1000
       const dt = Math.min(0.1, s)
       this.last = now
+      if (this.isReplaced) return
       if (!this.isIn) this.load(dt, now)
       else if (this.me && !this.paused) {
         this.turn(dt, now)
@@ -846,6 +886,7 @@ export class Play {
     this.keysAt.removeEventListener('keydown', this.onKey as EventListener)
     this.keysAt.removeEventListener('keyup', this.onKey as EventListener)
     this.keysAt.removeEventListener('blur', this.letGo)
+    removeEventListener('pagehide', this.keepPage)
     this.link.close()
     this.stage.end()
     this.words.replaceChildren()
@@ -864,6 +905,8 @@ export class Play {
   resize(w: number, h: number) {
     this.page = { w, h }
     this.stage.resize(w, h)
+    // (Its canvas is empty at another size.)
+    if (this.isReplaced && this.isIn) this.turn(0.001, performance.now()), this.hears.replaced(true)
   }
 
   // ── What the server says ──
@@ -878,7 +921,16 @@ export class Play {
   private queue: FromWorld[] | null = null
   /** (ms.) */
   private heldUntil = 0
+  /** How many times they have been let in, or taken from here. */
+  private greeted = 0
   private async heard(m: FromWorld) {
+    if (m.t === 'error') {
+      this.greeted++
+      this.queue = null
+      this.isReplaced = true
+      this.letGo()
+      return this.hears.replaced(true)
+    }
     if (m.t === 'pong') {
       if (m.at === this.pingAt) this.pingAt = null
       this.latencyMs = performance.now() - m.at
@@ -887,6 +939,8 @@ export class Play {
     if (m.t === 'hello') {
       // (What comes while the land is on its way waits for it.)
       this.queue = []
+      this.isHad = true
+      const greeted = ++this.greeted
       while (!this.land) {
         const { landing } = this
         try {
@@ -895,11 +949,12 @@ export class Play {
         } catch {
           this.trouble = 'weat.world.landFailed'
           await new Promise((r) => setTimeout(r, LAND_AGAIN_MS))
-          if (this.isEnded) return
+          if (this.isEnded || this.greeted !== greeted) return
           if (this.landing === landing) this.landing = this.askForLand()
         }
       }
-      if (this.isEnded) return
+      if (this.isEnded || this.greeted !== greeted) return
+      if (this.isReplaced) (this.isReplaced = false), this.hears.replaced(false)
       if (m.land !== this.land.id) return this.hears.outdated(), this.fail('weat.world.outdated')
       this.hello(m, this.land)
       const queue = this.queue ?? []
@@ -1175,7 +1230,6 @@ export class Play {
     else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life, at: m.at }
     else if (m.t === 'no') this.hears.said(textOf(m.said))
-    else if (m.t === 'error') this.fail('weat.world.elsewhere')
     else if (m.t === 'chat') {
       this.hears.chat(m)
       this.speak(m.id, m.text)
@@ -2277,8 +2331,8 @@ export class Play {
     if (harm.isWreck || this.isCatchingUp) return void (c.barS = 0)
     if (harm.health < was.health) c.barS = BAR_S
     const { effects } = this
-    if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('break-glass', x, y, z)
-    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'hit-metal', x, y, z)
+    if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
+    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'car-hit', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y + 1, c.z), setTimeout(() => this.sound('car-door-shut', c.x, c.y + 1, c.z), DOOR_SHUTS_MS)
     if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y + 1, c.z)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
@@ -2343,7 +2397,7 @@ export class Play {
     this.putCar(c, dt)
     Object.assign(this.me!, { x: d.x, y, z: d.z, facing, vy: 0, isGrounded: true, on: null })
     const isHit = hit.v > CRASH_V
-    if (isHit) this.sound('ram', d.x, y, d.z, Math.min(1, 0.2 + hit.v / 16)), this.stage.jolt(Math.min(0.8, hit.v / CRASH_JOLT_V))
+    if (isHit) this.sound(hit.v < HEAVY_CRASH_V ? 'car-crash-light' : 'car-crash-heavy', d.x, y, d.z, Math.min(1, 0.2 + hit.v / 16)), this.stage.jolt(Math.min(0.8, hit.v / CRASH_JOLT_V))
     if (!isHit && now - this.sentAt < SEND_EVERY_MS) return
     this.sentAt = now
     this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })
@@ -3285,7 +3339,7 @@ export class Play {
     if (!p || (isMe && n.slot !== this.own.hand)) return
     const kind = isMe ? this.inHand : (p as Person).holds
     const change = changeOf(kind)
-    if (change) this.fillings.set(n.id, { kind: kind!, due: fillingOf(change, n.s).map(({ sound, at }) => ({ sound, at: this.time + at })) })
+    if (change) this.fillings.set(n.id, { kind: kind!, due: fillingOf(change, n.s, longOf).map(({ sound, at }) => ({ sound, at: this.time + at })) })
     else this.fillings.delete(n.id)
     p.model?.userData.motion.reload(n.s)
     if (isMe) this.beginFilling(n.slot, n.s)

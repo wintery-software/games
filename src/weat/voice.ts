@@ -3,11 +3,17 @@
 // meanwhile waits, only the newest of it, and is not said at all once it is late.
 
 import { audio } from '@/components/audio'
+import { bytes } from '@/layouts/files'
 import type { Word } from './navigation'
-import { aside, fetched } from './sound'
+import { aside } from './sound'
 import CUTS from './voice.json'
 
-const FILE = 'weat/navigation.mp3'
+const FILE = '/assets/voice/navigation.mp3'
+let recorded: Promise<AudioBuffer> | null = null
+function decoded(c: AudioContext) {
+  recorded ??= bytes(FILE).then((b) => c.decodeAudioData(b))
+  return recorded.catch(() => (recorded = null))
+}
 const GAIN = 1
 /** Between two phrases of one thing said, and between two things (s). */
 const COMMA_S = 0.06
@@ -47,7 +53,7 @@ async function goOn() {
   clearTimeout(timer)
   const c = audio()
   if (!c || c.state !== 'running') return void (waiting = null)
-  const buffer = await fetched(c, FILE)
+  const buffer = await decoded(c)
   if (!waiting || !buffer) return
   const leftS = until - c.currentTime
   if (leftS > 0 && leftS < 30) return void (timer = window.setTimeout(() => void goOn(), leftS * 1000))

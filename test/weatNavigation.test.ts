@@ -120,7 +120,7 @@ describe('the voice', () => {
     const words: Word[] = ['planning', 'start', 'ahead300', 'ahead200', 'ahead100', 'then', 'there', ...turns.map((t) => `turn-${t}` as const)]
     for (const w of words) expect(cutsOf([w]), `${w}`).toHaveLength(1)
     for (const { name } of ROADS as { name?: string }[]) if (name) expect(cutsOf([{ onto: name }]), name).toHaveLength(1)
-    expect(existsSync('public/sounds/weat/navigation.mp3')).toBe(true)
+    expect(existsSync('public/assets/voice/navigation.mp3')).toBe(true)
   })
   it('has none over another', () => {
     const cuts = Object.values(CUTS as unknown as Record<string, number[]>).sort((a, b) => a[0] - b[0])
