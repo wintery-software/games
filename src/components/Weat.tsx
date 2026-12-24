@@ -80,7 +80,8 @@ import { type Fallen, isPlayed, NOTHING, type Opened, PAPER_PIN, Play, type Show
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
+import { STILL } from '@/weat/tyres'
+import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setTyres, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, CONTROL, FIGURE, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import type { Fixture } from '@/weat/rooms'
@@ -273,6 +274,7 @@ function Game() {
           if (settingsNow().effects) say(words)
         },
         engines: (running) => playEngines(settingsNow().effects ? running : []),
+        tyres: (now) => setTyres(settingsNow().effects ? now : STILL),
         using: setUsed,
         moved: (isDark, { inMs = 0, isBack = false } = {}) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
@@ -336,6 +338,7 @@ function Game() {
       release()
       setAround(SILENT)
       playEngines([])
+      setTyres(STILL)
       setAcoustics(null)
       hush()
       slowSounds(false)

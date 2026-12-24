@@ -2,7 +2,7 @@
 // water, machines), each going round and turned up and down as told. All are real recordings: some the other games
 // already have, the rest cut by scripts/weat-sounds.mjs, which names their sources (the cars' by
 // scripts/weat-car-sounds.mjs, an engine's by scripts/weat-engine-sounds.mjs, a lift's by
-// scripts/weat-lift-sounds.mjs, a door's by scripts/weat-door-sounds.mjs); the rain is "Rain (loopable)" by
+// scripts/weat-lift-sounds.mjs, tyres' by scripts/weat-car-effects.mjs, a door's by scripts/weat-door-sounds.mjs); the rain is "Rain (loopable)" by
 // Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
@@ -14,6 +14,7 @@ import { ENGINE_LOOPS, engineAt } from './engine'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
 import type { RoomZoneId } from './rooms'
 import sheet from './sounds.json'
+import type { Tyres } from './tyres'
 
 /** The file with the short sounds, and the one with the birds'; and where each lies in its own: [from, how long] (s). */
 const SHEET = `weat/${sheet.files.clips}`
@@ -132,6 +133,7 @@ export const WAYS: Record<Sound, Way> = {
   // (Those of a car someone drives: scripts/weat-engine-sounds.mjs. As it goes, it is `playEngines`.)
   'engine-start': { file: 'weat/engine-start.mp3', gain: 0.3, heard: 24 },
   'engine-stop': { file: 'weat/engine-stop.mp3', gain: 0.26, heard: 20 },
+  'car-glass-crack': { file: 'weat/car-glass-crack.mp3', gain: 0.4, heard: 22 },
   'tyre-burst': { file: 'weat/tyre-burst.mp3', gain: 0.6, heard: 36 },
   // (The doors of shops and garages: scripts/weat-door-sounds.mjs.)
   'door-open': { file: 'weat/door-open.mp3', gain: 0.24, heard: 12 },
@@ -150,9 +152,11 @@ export const WAYS: Record<Sound, Way> = {
 
 const fileOf = (w: Way) => w.file ?? w.sheet ?? SHEET
 
+/** What goes on, louder and quieter: round the player, and the tyres of the cars near. */
+type Looping = keyof Around | keyof Tyres
 /** What goes round: its file, how loud at its most, how long it takes to turn (s), how fast it is played, and where in the file it goes round (s; there is a little over at each end, as decoders add their own). */
 const [FROM, TO] = [0, 1]
-const LOOPS: Record<keyof Around, { file: string; gain: number; turnS: number; rate?: number; at: number[] }> = {
+const LOOPS: Record<Looping, { file: string; gain: number; turnS: number; rate?: number; at: number[] }> = {
   rain: { file: 'weat/rain.mp3', gain: 0.32, turnS: 0.8, at: [0.5, 26.5] },
   wind: { file: 'weat/wind.mp3', gain: 0.22, turnS: 2, at: sheet.loops.wind },
   water: { file: 'weat/water.mp3', gain: 0.2, turnS: 0.6, at: sheet.loops.water },
@@ -161,6 +165,11 @@ const LOOPS: Record<keyof Around, { file: string; gain: number; turnS: number; r
   // (A small propeller's, slowed to a big one's.)
   propeller: { file: 'weat/propeller.mp3', gain: 0.35, turnS: 0.3, rate: 0.55, at: sheet.loops.propeller },
   lift: { file: 'weat/lift.mp3', gain: 0.3, turnS: 0.12, at: [0.5, 11] },
+  // (Tyres: scripts/weat-car-effects.mjs.)
+  roll: { file: 'weat/car-roll.mp3', gain: 0.11, turnS: 0.15, at: [0.5, 11.473] },
+  rollRough: { file: 'weat/car-roll-rough.mp3', gain: 0.16, turnS: 0.15, at: [0.5, 4.87] },
+  skid: { file: 'weat/car-skid.mp3', gain: 0.26, turnS: 0.06, at: [0.5, 4.563] },
+  skidRough: { file: 'weat/car-skid-rough.mp3', gain: 0.28, turnS: 0.06, at: [0.5, 2.487] },
 }
 /** Under this it is not heard, and its recording not fetched for it. */
 const HEARD_MIN = 0.02
@@ -183,7 +192,7 @@ const SLOWS_S = 0.3
 const WAKES_S = 0.25
 
 /** `out`: where the world's sounds go, through `dull`; `clear`: where one goes that is no part of it. */
-let chain: { c: AudioContext; out: AudioNode; clear: AudioNode; loud: GainNode; dull: BiquadFilterNode; far: GainNode; loops: Map<keyof Around, GainNode | null> } | null = null
+let chain: { c: AudioContext; out: AudioNode; clear: AudioNode; loud: GainNode; dull: BiquadFilterNode; far: GainNode; loops: Map<Looping, GainNode | null> } | null = null
 let isSlow = false
 /** How loud all of it is, 0 to 1, as the player has it. */
 let volume = 1
@@ -359,13 +368,23 @@ export function playSound(name: Sound, far: number, k = 1, zone: RoomZoneId | nu
 }
 
 /** What goes on round the player now. A recording is fetched the first time it is heard. */
-export function setAround(a: Around) {
+export const setAround = (a: Around) => turnLoops(a)
+/** What the tyres of the cars near do now. */
+export function setTyres(t: Tyres) {
+  turnLoops(t)
+  // (Once a car rolls, all of them are fetched: a skid is over before its recording could come.)
+  if (areTyresAsked || !Object.values(t).some((k) => k >= HEARD_MIN)) return
+  const c = audio()
+  if (c) (areTyresAsked = true), (Object.keys(t) as (keyof Tyres)[]).forEach((name) => void fetched(c, LOOPS[name].file))
+}
+let areTyresAsked = false
+function turnLoops(all: Partial<Record<Looping, number>>) {
   const c = audio()
   if (!c || c.state !== 'running') return
   const { loops, out } = chainOf(c)
-  for (const name of Object.keys(LOOPS) as (keyof Around)[]) {
+  for (const [name, now] of Object.entries(all) as [Looping, number][]) {
     const l = LOOPS[name]
-    const k = a[name] < HEARD_MIN ? 0 : a[name]
+    const k = now < HEARD_MIN ? 0 : now
     if (!loops.has(name)) {
       if (!k) continue
       loops.set(name, null)
