@@ -2,6 +2,7 @@ import { type DragEvent, useMemo } from 'react'
 import { cn } from 'cn'
 import { X } from 'lucide-react'
 
+import { draggedAs } from '@/components/dragWithMouse'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
@@ -18,7 +19,6 @@ import { type Armed, isWeaponAffix, statName, statOf, type StatId, type WeaponAf
 
 /** What a part is dragged as: it is dropped on the weapon, or off it. */
 const DRAGGED = 'application/x-weat-affix'
-const dragged = (id: WeaponAffixId) => ({ draggable: true, onDragStart: (e: DragEvent) => (e.dataTransfer.setData(DRAGGED, id), (e.dataTransfer.effectAllowed = 'move')) })
 /** Where a part may be dropped, and what comes of it. */
 export const dropsPart = (onPart: (id: WeaponAffixId) => void) => ({
   onDragOver: (e: DragEvent) => e.dataTransfer.types.includes(DRAGGED) && e.preventDefault(),
@@ -66,7 +66,7 @@ export function WeatArmFit({ kind, edits, fit: asked, partsQ, onPartsQ, onFit }:
           const id = a.id as WeaponAffixId
           const own = affixQuality(a)
           return (
-            <li key={id} {...dragged(id)} className="flex cursor-grab items-start gap-2 rounded-lg border px-3 py-2 text-sm active:cursor-grabbing">
+            <li key={id} {...draggedAs(DRAGGED, id)} className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
               <div className="min-w-0 grow">
                 <div className={cn('leading-7 font-medium', QUALITY_TEXT[own])}>{affixName(id)}</div>
                 <div className="flex flex-wrap gap-x-3">
@@ -112,7 +112,7 @@ export function WeatArmFit({ kind, edits, fit: asked, partsQ, onPartsQ, onFit }:
                 const isOn = affixes.some((a) => a.id === id)
                 const isOff = !isOn && !fitted(of, id, partsQ)
                 return (
-                  <Button key={id} type="button" size="sm" variant={isOn ? 'secondary' : 'outline'} aria-pressed={isOn} disabled={isOff} className={QUALITY_TEXT[partsQ]} onClick={() => (isOn ? take(id) : put(id))} {...(!isOff && dragged(id))}>
+                  <Button key={id} type="button" size="sm" variant={isOn ? 'secondary' : 'outline'} aria-pressed={isOn} disabled={isOff} className={QUALITY_TEXT[partsQ]} onClick={() => (isOn ? take(id) : put(id))} {...(!isOff && draggedAs(DRAGGED, id))}>
                     {affixName(id)}
                   </Button>
                 )

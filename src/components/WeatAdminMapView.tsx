@@ -108,6 +108,16 @@ export function CheckMap({ layer, checks, stateOf, picked, isStill, onPick, labe
       const r = el.getBoundingClientRect()
       return { x: e.clientX - r.left, y: e.clientY - r.top }
     }
+    /** The one at a point of the picture, or the nearest to it. */
+    const checkAt = (at: { x: number; y: number }) => {
+      const v = view.current
+      if (!v) return null
+      const [x, z] = [v.x + (at.x - w / 2) / v.scale, v.z + (at.y - h / 2) / v.scale]
+      const far = (c: MapCheck) => (isInside(c.shape, x, z) ? 0 : Math.hypot(c.x - x, c.z - z) * v.scale)
+      return now.current.checks.reduce<[MapCheck, number] | null>((b, c) => (far(c) < (b?.[1] ?? NEAR_PX) ? [c, far(c)] : b), null)?.[0] ?? null
+    }
+    /** The hand over one that a press picks; else what the class says, the open hand or the closed one. */
+    const tellPointer = (e: PointerEvent) => void (el.style.cursor = now.current.onPick && checkAt(spot(e)) ? 'pointer' : '')
     const onDown = (e: PointerEvent) => {
       if (e.button) return
       if (!fingers.size) [gone, wasMany] = [0, false]
@@ -118,6 +128,7 @@ export function CheckMap({ layer, checks, stateOf, picked, isStill, onPick, labe
     const onMove = (e: PointerEvent) => {
       const was = fingers.get(e.pointerId)
       const v = view.current
+      if (!was && e.pointerType === 'mouse') tellPointer(e)
       if (!was || !v) return
       const is = spot(e)
       const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1]
@@ -125,6 +136,7 @@ export function CheckMap({ layer, checks, stateOf, picked, isStill, onPick, labe
       gone += Math.hypot(is.x - was.x, is.y - was.y)
       fingers.set(e.pointerId, is)
       if (gone < DRAG_FROM_PX && !other) return
+      el.style.cursor = ''
       goal.current = null
       view.current = { ...v, x: v.x - (is.x - was.x) / share / v.scale, z: v.z - (is.y - was.y) / share / v.scale }
       if (other) zoom(Math.hypot(is.x - other.x, is.y - other.y) / Math.max(1, Math.hypot(was.x - other.x, was.y - other.y)), (is.x + other.x) / 2, (is.y + other.y) / 2)
@@ -132,14 +144,8 @@ export function CheckMap({ layer, checks, stateOf, picked, isStill, onPick, labe
     }
     const onUp = (e: PointerEvent) => {
       if (!fingers.delete(e.pointerId) || fingers.size || wasMany || e.type !== 'pointerup' || gone >= DRAG_FROM_PX) return
-      const v = view.current
-      if (!v) return
-      const at = spot(e)
-      const [x, z] = [v.x + (at.x - w / 2) / v.scale, v.z + (at.y - h / 2) / v.scale]
-      const { checks, onPick } = now.current
-      const far = (c: MapCheck) => (isInside(c.shape, x, z) ? 0 : Math.hypot(c.x - x, c.z - z) * v.scale)
-      const best = checks.reduce<[MapCheck, number] | null>((b, c) => (far(c) < (b?.[1] ?? NEAR_PX) ? [c, far(c)] : b), null)
-      if (best) onPick?.(best[0])
+      const best = checkAt(spot(e))
+      if (best) now.current.onPick?.(best)
     }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()

@@ -730,6 +730,14 @@ html {
       cursor: pointer;
     }
   }
+  /* What is dragged: the open hand, and the closed one while it is held. */
+  :is([draggable='true'], [data-slot='slider-thumb']):not(:where(:disabled, [data-disabled])) {
+    cursor: grab;
+  }
+  :is([draggable='true'], [data-slot='slider-thumb']):not(:where(:disabled, [data-disabled])):active,
+  [data-slot='slider']:has([data-dragging]) * {
+    cursor: grabbing;
+  }
   .shadcn {
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
@@ -764,6 +772,12 @@ html {
   @variant pressable {
     cursor: pointer;
   }
+}
+
+/* A thing dragged across the page (dragWithMouse.ts): the closed hand over all it passes, a game's picture too. */
+:root[data-dragging],
+:root[data-dragging] * {
+  cursor: grabbing !important;
 }
 
 /* Weat's own pointers (src/weat/pointers.ts), over all the controls' own: in no layer, so they win. Over the world, play.ts says which. */
