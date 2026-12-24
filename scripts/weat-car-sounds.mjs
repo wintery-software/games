@@ -3,7 +3,7 @@
 //   0388  a car goes by at 50 km/h, once
 //   0850  a car's horn, two short ones, one after the other
 // The horns by make, horn-<make>-short.mp3 and -long.mp3, were cut the same way from https://freesound.org/s/571322/
-// (a Honda Civic's) and https://freesound.org/s/164627/, both CC0: a short press, and one held.
+// (a Honda Civic's), 164627 (Korean), 505322 (a Mercedes S63's) and 732545 (a Ford Fiesta's), all CC0: a short press, and one held.
 // Softened, and as loud as the others (scripts/weat-sounds.mjs).
 
 import { spawnSync } from 'node:child_process'
