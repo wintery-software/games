@@ -91,7 +91,8 @@ export function heightsOf(land: Pick<Land, 'chunk' | 'fineOf'>) {
 }
 
 const pairs = (flat: readonly number[]): Point[] => Array.from({ length: flat.length / 2 }, (_, i) => [flat[i * 2], flat[i * 2 + 1]])
-const LINES = [...FENCES.fences.map((l) => ['railing', pairs(l)] as const), ...FENCES.walls.map((l) => ['lowWall', pairs(l)] as const)]
+/** The land's own, each by its kind. */
+export const LINES = [...FENCES.fences.map((l) => ['railing', pairs(l)] as const), ...FENCES.walls.map((l) => ['lowWall', pairs(l)] as const)]
 
 /** The land with its own fences and walls along their lines, in place of what its cells had for them. */
 export function withFences(land: Land): Land {
