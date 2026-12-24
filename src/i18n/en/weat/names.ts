@@ -263,7 +263,7 @@ export default {
   kind: { fresh: 'Fresh', food: 'Food', drink: 'Drinks', medicine: 'Medicine', gun: 'Guns', ammo: 'Ammo', weapon: 'Weapons', clothing: 'Clothing', material: 'Materials', robot: 'Robots', effect: 'Effects' },
   thing: {
     clerk: 'Clerk', crates: 'Crates', pallet: 'Pallet',
-    till: 'Register', shelf: 'Shelf', coldRoom: 'Cooler', kitchen: 'Kitchen Counter', crate: 'Crate', tools: 'Tool Cabinet', desk: 'Desk', medicine: 'Medicine Cabinet', locker: 'Locker', evidence: 'Evidence Locker', equipment: 'Police Gear Locker', trunk: 'Trunk', carTrunk: 'Trunk',
+    till: 'Register', shelf: 'Shelf', coldRoom: 'Cooler', kitchen: 'Kitchen Counter', crate: 'Crate', tools: 'Tool Cabinet', desk: 'Desk', medicine: 'Medicine Cabinet', locker: 'Locker', evidence: 'Evidence Locker', deposit: 'Safe Deposit Boxes', safe: 'Safe', equipment: 'Police Gear Locker', trunk: 'Trunk', carTrunk: 'Trunk',
     cupboard: 'Cupboard', fridge: 'Fridge', stove: 'Stove', diningChair: 'Dining Chair', workbench: 'Workbench', sofa: 'Sofa', wardrobe: 'Wardrobe', bed: 'Bed', chair: 'Chair', bathtub: 'Bathtub',
     doctor: 'Doctor', engineerPower: 'Power Engineer', engineerComms: 'Communications Engineer', engineerNetwork: 'Network Engineer', engineerTraining: 'Model Training Engineer', surgery: 'Operating Table', lane: 'Lane', counter: 'Counter', coolers: 'Coolers', supplies: 'Supplies', fittingRoom: 'Fitting Room', exit: 'Exit', car: 'Car', coins: 'Coins',
   },

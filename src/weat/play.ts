@@ -35,7 +35,7 @@ import { lengthOf, voiceOf, type Mood } from './mutter'
 import { isInBase } from './allianceBase'
 import { isStaff, isTied } from './staffModel'
 import { Navigation, type Leading, type Word } from './navigation'
-import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, LEAP_COST, LEAP_STAGGER_S, move, placeFor, stackOf, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
+import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, placeFor, stackOf, SWING, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { BULLET_ICON } from './bulletIcon'
@@ -47,6 +47,7 @@ import { setEconomy } from './economy'
 import { isOpenAt } from './hours'
 import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
+import { setNumbers } from './numbers'
 import { mostAside, type Gun, type GunKind, MUZZLE_V } from './guns'
 import { CUES, heardAt, LEAVE_S, OPENING_SOUNDS, tracksAt } from './opening'
 import { OpeningScene } from './openingScene'
@@ -95,7 +96,7 @@ import { rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from '
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
-import { CHEST_H, FALLS_V, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_K, SWIM_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { CHEST_H, FALLS_V, floorAt, freeNear, isBlockedAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, SWIM_K, WALK, walk, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
@@ -1122,6 +1123,7 @@ export class Play {
     this.myProfile = m.you.profile
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
     setGunEdits(m.guns)
+    setNumbers(m.numbers ?? {})
     setEconomy(m.economy)
     setShopNames(m.shopNames ?? {})
     this.turnShops()
@@ -1494,6 +1496,7 @@ export class Play {
     } else if (n.t === 'talks') this.talks(n)
     else if (n.t === 'papers') n.slot === this.room?.slot && this.setPapers(n.papers)
     else if (n.t === 'guns') setGunEdits(n.guns)
+    else if (n.t === 'numbers') setNumbers(n.numbers)
     else if (n.t === 'economy') setEconomy(n.economy), this.turnShops(), this.turnLamps()
     else if (n.t === 'goals') (this.goals = n.goals), this.turnLamps(), this.hears.shown({ own: this.own })
     else if (n.t === 'shopNames') setShopNames(n.names), this.turnShops()
@@ -3544,7 +3547,7 @@ export class Play {
     this.sendMe()
     this.link.send({ t: 'swing', facing: +facing.toFixed(3) })
     const isLeap = this.air === 'falls'
-    if (!this.being.isTireless) strain(this.stamina, swingCost(w) * (isLeap ? LEAP_COST : 1) * effort(this.own).value), this.hears.stamina(this.stamina)
+    if (!this.being.isTireless) strain(this.stamina, swingCost(w) * (isLeap ? SWING.leapCost : 1) * effort(this.own).value), this.hears.stamina(this.stamina)
     this.swept(me, me.model, this.inHand, facing, isLeap)
   }
   private get hasGun() {
@@ -3931,7 +3934,7 @@ export class Play {
     const [x, z] = [Math.sin(facing), Math.cos(facing)]
     if (isHit) return this.effects.thud(p.x + x, this.grid.floorUnder(p.x, p.z, p.y + 0.1), p.z + z, LEAP_DUST), void (isMe && this.stage.jolt(LEAP_JOLT))
     p.model?.userData.motion.strike(x, z, STUMBLE)
-    if (isMe) this.staggersUntil = performance.now() + LEAP_STAGGER_S * 1000
+    if (isMe) this.staggersUntil = performance.now() + SWING.leapStaggerS * 1000
   }
 
   private use(a: Aim, hand: Item, isFirst: boolean) {
@@ -4118,7 +4121,7 @@ export class Play {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * this.paceBy(this.slowing).value
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? WALK.runTimes : 1) * this.being.speed * this.paceBy(this.slowing).value
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -4131,7 +4134,7 @@ export class Play {
       const steps = Math.max(1, Math.ceil((dt / 0.02) * this.being.speed))
       for (let i = 0; i < steps; i++) walk(me, dx, dz, this.isJump && i === 0, this.isAutoJump, dt / steps, this.grid, boxes, rules)
       this.shoved(dt, boxes)
-      const isWedged = isMoving && Math.hypot(me.x - was.x, me.z - was.z) < WALK_V * dt * 0.1 && isBlockedAt(this.grid, boxes, me.x, me.y + 0.02, me.z)
+      const isWedged = isMoving && Math.hypot(me.x - was.x, me.z - was.z) < WALK.v * dt * 0.1 && isBlockedAt(this.grid, boxes, me.x, me.y + 0.02, me.z)
       this.wedgedS = isWedged ? this.wedgedS + dt : 0
       if (this.wedgedS > WEDGED_S) Object.assign(me, freeNear(this.grid, boxes, me)), (this.wedgedS = 0)
       if (now < this.facedUntil) {
@@ -4164,17 +4167,17 @@ export class Play {
     this.leap = toward(this.leap, me.isGrounded || isStill ? 0 : 1, 1 - Math.exp(-dt * LEAP_K))
     const went = Math.hypot(me.x - was.x, me.z - was.z)
     if (!isFallen && dt) this.going = { x: (me.x - was.x) / dt, z: (me.z - was.z) / dt }
-    if (this.errand) this.errand.stuckS = went < WALK_V * dt * 0.2 ? this.errand.stuckS + dt : 0
+    if (this.errand) this.errand.stuckS = went < WALK.v * dt * 0.2 ? this.errand.stuckS + dt : 0
     const drawn = this.bath?.went ?? { x: 0, z: 0 }
     stepOn(me, isStill && !isPassing ? 0 : went + Math.hypot(drawn.x, drawn.z) * dt, dt)
     // (Against a wall, no one runs.)
-    this.tire(!isMoving || went <= WALK_V * dt * 0.1 ? 'stand' : isRunning ? 'run' : 'walk', dt)
+    this.tire(!isMoving || went <= WALK.v * dt * 0.1 ? 'stand' : isRunning ? 'run' : 'walk', dt)
     const white = this.stage.sky.white.value
     const { rain, snow, storm, wind } = this.stage.sky.now
     const air = this.room ? { day: INDOOR_DAY, rain: 0, snow: 0, storm: 0, white: 0, windV: 0 } : { day: dayAt(this.now), rain, snow, storm, white, windV: wind.length() }
     // (Against a wall, the feet are still.)
     this.underfoot = air
-    if (!isStill || isPassing) this.ears.walked(me, went > WALK_V * dt * 0.1 ? went / dt : 0, !me.isGrounded, me.vy, this.grid, air.white, air.rain)
+    if (!isStill || isPassing) this.ears.walked(me, went > WALK.v * dt * 0.1 ? went / dt : 0, !me.isGrounded, me.vy, this.grid, air.white, air.rain)
 
     // (Where they land is told at once: a fall ends there.)
     const isLanded = this.wasUp && me.isGrounded
@@ -4233,7 +4236,7 @@ export class Play {
         const { facing, ...at } = p.passing.at
         Object.assign(p, at, { facing: turnTo(p.facing, facing, near) })
       }
-      stepOn(p, p.isMoving || p.passing ? Math.min(Math.hypot(p.x - fromX, p.z - fromZ), WALK_V * RUN_K * 3 * dt) : 0, dt)
+      stepOn(p, p.isMoving || p.passing ? Math.min(Math.hypot(p.x - fromX, p.z - fromZ), WALK.v * WALK.runTimes * 3 * dt) : 0, dt)
       if (p.under) drawnUnder(p, this.dragged(p.under, p.model, dt))
       p.model.position.set(p.x, p.under ? p.y : this.standOf(p, dt), p.z)
       const isUp = this.grid.floorUnder(p.x, p.z, p.y + 0.1) < p.y - 0.15 && Math.abs(p.ty - p.y) > 0.06

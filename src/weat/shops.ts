@@ -5,6 +5,7 @@
 import { rateOf, sellsOf, valueOf } from './economy'
 import { DAY_MS, GEAR_KINDS, gearIn, gearOf, isGraded, isSpoiled, lastsOf, type GearKind, type Stack } from './gear'
 import { hash } from './land'
+import { numbers } from './numbers'
 import { priceRateOf } from './priceRates'
 import { PRICE_TIMES, rollQuality, type Quality } from './quality'
 
@@ -114,7 +115,9 @@ export const leftAt = ({ goods }: Stock, good: GearKind) => goods[good]?.n ?? 0
 const NOT_TAKEN: ReadonlySet<GearKind> = new Set<GearKind>(['knife'])
 const takesIn = (shop: Shop, good: GearKind) => !NOT_TAKEN.has(good) && worthOf(good) > 0 && (valueOf('shop/takesAll', shop.id) === 1 || sellsAt(shop, good))
 /** Food soon to go bad is still worth so much of its price. */
-const OLD_FOOD_K = 0.5
+const OFFER = numbers('offer', { oldFood: 0.5 }, { oldFood: [0, 1] })
+/** So much of its price food is worth, with such a share left of the time it keeps. */
+export const freshTimes = (left: number) => OFFER.oldFood + (1 - OFFER.oldFood) * left
 /** What a shop gives for `n` of a stack: less for what is worn or old, nothing for what is spoiled; and never more for one than all the coins it may have, or than it is to be had for. */
 export function offerFor(shop: Shop, s: Stack, n: number, now: number): number {
   if (!takesIn(shop, s.kind) || isSpoiled(s, now)) return 0
@@ -122,7 +125,7 @@ export function offerFor(shop: Shop, s: Stack, n: number, now: number): number {
   const fresh = gear.is === 'food' && s.until !== undefined ? Math.min(1, (s.until - now) / (gear.roomDays * DAY_MS)) : 1
   const lasts = lastsOf(gear)
   const whole = lasts && s.left !== undefined ? Math.min(1, s.left / lasts) : 1
-  const each = worthOf(s.kind) * PRICE_TIMES[s.q ?? 0] * (valueOf('shop/buyRate', shop.id) ?? 0) * whole * (OLD_FOOD_K + (1 - OLD_FOOD_K) * fresh)
+  const each = worthOf(s.kind) * PRICE_TIMES[s.q ?? 0] * (valueOf('shop/buyRate', shop.id) ?? 0) * whole * freshTimes(fresh)
   return Math.floor(Math.min(cashOf(shop), cheapest(s.kind, s.q), each) * n)
 }
 
