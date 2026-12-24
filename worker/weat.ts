@@ -17,15 +17,17 @@ import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
 import { isLand } from '../src/weat/grid'
 import { type Gift, giveTo } from '../src/weat/gifts'
-import type { LuckSet } from '../src/weat/luck'
 import type { ToWorld } from '../src/weat/net'
 import { renewAffixes } from '../src/weat/oldAffixes'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
+import { logged } from './adminLog'
+import { SYSTEM_ID } from './system'
 import { send } from './table'
 import { economyKept } from './weatEconomy'
 import { gunEditsKept } from './weatGuns'
+import { changeTold, type LuckAsk, type LuckNow } from './weatLuck'
 
 const TICK_MS = 100
 const SAVE_EVERY_MS = 5000
@@ -49,6 +51,9 @@ export class WeatArea extends DurableObject<Env> {
   /** When the weather is next asked for. */
   private weatherAt = 0
   private heard = new Map<WebSocket, number>()
+  /** Which setting of the luck it is by; and what the log last said it was. */
+  private luckVersion = 0
+  private luckTold: number | undefined
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -65,6 +70,8 @@ export class WeatArea extends DurableObject<Env> {
       // (What is carried over from the land it was, and what lies about, is put down on the parts it is on.)
       await land.parts?.round(placesOf(kept, !!was))
       this.world = new World(sandbox, land, kept, undefined, undefined, was)
+      this.luckVersion = (kept.luckVersion as number | undefined) ?? 0
+      this.luckTold = kept.luckTold as number | undefined
       await Promise.all([this.gunsEdited(), this.economyChanged()])
       const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
       // (Of another place: asked for anew.)
@@ -136,15 +143,34 @@ export class WeatArea extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client })
   }
 
-  /** The luck there is, and as an admin sets it (weatLuck.ts); null: it goes by itself. */
-  async luck() {
-    return { set: this.world.luckSet, now: this.world.luck }
+  /** The luck there is, and what it is by (weatLuck.ts). */
+  luck(): LuckNow {
+    const { world } = this
+    return { set: world.luckSet, policy: world.luckPolicy, version: this.luckVersion, now: world.luck, last: world.luckByRules().last, facts: world.luckFacts() }
   }
-  async setLuck(set: LuckSet) {
-    if (set === null) await this.ctx.storage.delete('luck')
-    else await this.ctx.storage.put('luck', set)
+  /** As an admin sets it: null, and nothing done, if it has been set anew since the version they saw. */
+  async setLuck({ set, policy, version }: LuckAsk): Promise<LuckNow | null> {
+    if (version !== this.luckVersion) return null
+    this.luckVersion++
     this.world.luckSet = set
+    this.world.luckPolicy = policy
+    // (All in one go; no one hears of the change before it is kept. What it now is, is in the log as set, not as changed by itself.)
+    this.luckTold = this.world.luck
+    await this.ctx.storage.put({ luck: set, luckPolicy: policy, luckVersion: this.luckVersion, luckTold: this.luckTold })
     return this.luck()
+  }
+  /** Luck that has changed by its rules is written down in the admins' log, as done by the site itself. */
+  private async tellLuck() {
+    const { luck } = this.world
+    const was = this.luckTold
+    if (luck === was) return
+    this.luckTold = luck
+    try {
+      const detail = changeTold(was, luck, this.world.luckPolicy, this.world.luckByRules(), this.ctx.id.name)
+      await logged(this.env.DB, { by: SYSTEM_ID, task: 'luckChange', detail, at: Date.now() }, () => this.ctx.storage.put('luckTold', luck))
+    } catch (e) {
+      console.warn('luck:', e)
+    }
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
@@ -198,6 +224,7 @@ export class WeatArea extends DurableObject<Env> {
     if (now >= this.weatherAt) void this.askWeather(now)
     this.land.parts?.tend(this.world.whereabouts())
     this.world.tick(dt)
+    void this.tellLuck()
     // (What has marked the land for good is kept at once.)
     if (this.world.isMarked) {
       this.savedAt = now

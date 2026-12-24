@@ -1,109 +1,245 @@
 import { useCallback, useEffect, useState } from 'react'
-import { revalidateLogic, useForm } from '@tanstack/react-form'
-import * as z from 'zod'
+import { useForm } from '@tanstack/react-form'
+import { ArrowDown, ArrowUp, CalendarClock, CloudSun, Clock, Dices, Ellipsis, type LucideIcon, PartyPopper, Pencil, Pin, Plus, SquareFunction, Trash2 } from 'lucide-react'
+import { cn } from 'cn'
 
 import { Button } from '@/components/ui/button'
-import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
+import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
 import { Switch } from '@/components/ui/switch'
-import { NotAdmin, NotLoaded, useAskBeforeLeaving } from '@/components/WeatAdminSection'
-import { LUCK_SET_MOST, type LuckSet } from '@/weat/luck'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { LuckChart, type LuckNews } from '@/components/WeatAdminLuckChart'
+import { LuckRuleDialog } from '@/components/WeatAdminLuckRule'
+import { LuckTry } from '@/components/WeatAdminLuckTry'
+import { PercentRange, PercentSlider } from '@/components/WeatAdminPercent'
+import { NotAdmin, NotLoaded, type Trouble, useAskBeforeLeaving } from '@/components/WeatAdminSection'
+import { luckBy, type LuckPolicy, type LuckRule, type LuckSet, type LuckStep, PERCENT_MOST, type RuleKind } from '@/weat/luck'
+import { givesText, hasRoom, JOIN_NAMES, KIND_NAMES, percentText, ruleName, whenText } from '@/weat/luckPolicy'
 
-// Weat's luck on its admin page (WeatAdmin.tsx): the world itself keeps it (worker/weatLuck.ts).
+// Weat's luck on its admin page (WeatAdmin.tsx): what it is and will be, the rules it goes by, one after another, or the
+// one it stays at, and what it does. All here is reckoned as the server will (weat/luck.ts), with what is not kept yet;
+// the world itself keeps it (worker/weatLuck.ts).
 
-type LuckNow = { set: LuckSet; now: number }
-type Kept = LuckNow & { canEdit: boolean }
-const LUCK_MOST = LUCK_SET_MOST * 100
-const LUCK_SCHEMA = z.object({
-  isAuto: z.boolean(),
-  percent: z.string().trim().regex(/^[+-]?\d+$/, '请输入整数').refine((v) => Math.abs(Number(v)) <= LUCK_MOST, `范围为 −${LUCK_MOST} 至 ${LUCK_MOST}`),
-})
-const luckValues = ({ set, now }: LuckNow) => ({ isAuto: set === null, percent: `${Math.round(now * 100)}` })
-const askLuck = async <T extends LuckNow>(init?: RequestInit) => {
-  const res = await fetch('/api/weat/luck', { cache: 'no-store', ...init }).catch(() => null)
-  return res?.ok ? ((await res.json()) as T) : null
-}
+type Kept = LuckNews & { set: LuckSet; policy: LuckPolicy; version: number; now: number; canEdit: boolean }
+type Values = { isManual: boolean; manual: number; policy: LuckPolicy }
+const valuesOf = ({ set, policy, now }: Kept): Values => ({ isManual: set !== null, manual: Math.round((set ?? now) * 100), policy })
+const HEARD_EVERY_MS = 60_000
 
-/** The luck there is at every workbench (weat/luck.ts): by itself, or as it is set here. */
+const ICONS: Record<RuleKind, LucideIcon> = { fixed: Pin, festival: PartyPopper, weather: CloudSun, hours: Clock, random: Dices, formula: SquareFunction, event: CalendarClock }
+const KINDS = Object.keys(KIND_NAMES) as RuleKind[]
+
+const askLuck = async (init?: RequestInit) => fetch('/api/weat/luck', { cache: 'no-store', ...init }).catch(() => null)
+
 export function WeatAdminLuck() {
-  const [luck, setLuck] = useState<Kept | 'failed' | null>(null)
-  const load = useCallback(async () => setLuck((await askLuck<Kept>()) ?? 'failed'), [])
+  const [kept, setKept] = useState<Kept | 'failed' | null>(null)
+  // (Loaded again, the form is made anew.)
+  const [loads, setLoads] = useState(0)
+  const load = useCallback(async () => {
+    const res = await askLuck()
+    setKept(res?.ok ? ((await res.json()) as Kept) : 'failed')
+    setLoads((n) => n + 1)
+  }, [])
   useEffect(() => void load(), [load])
-  if (!luck) return null
-  if (luck === 'failed') return <NotLoaded onAgain={() => void load()} />
-  return luck.canEdit ? <LuckForm luck={luck} /> : <NotAdmin />
+  if (!kept) return null
+  if (kept === 'failed') return <NotLoaded onAgain={() => void load()} />
+  return kept.canEdit ? <LuckForm key={loads} kept={kept} onStale={() => void load()} /> : <NotAdmin />
 }
 
-function LuckForm({ luck }: { luck: LuckNow }) {
-  const [hasFailed, setHasFailed] = useState(false)
+function LuckForm({ kept, onStale }: { kept: Kept; onStale: () => void }) {
+  const [trouble, setTrouble] = useState<Trouble>(null)
+  const [version, setVersion] = useState(kept.version)
+  /** What the world is like now, heard of again and again while the page is looked at. */
+  const [heard, setHeard] = useState<LuckNews & { now: number }>(kept)
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      if (document.hidden) return
+      const res = await askLuck()
+      if (res?.ok) setHeard((await res.json()) as Kept)
+    }, HEARD_EVERY_MS)
+    return () => clearInterval(timer)
+  }, [])
   const form = useForm({
-    defaultValues: luckValues(luck),
-    validationLogic: revalidateLogic(),
-    validators: { onDynamic: LUCK_SCHEMA },
+    defaultValues: valuesOf(kept),
     onSubmit: async ({ value, formApi }) => {
-      setHasFailed(false)
-      const set: LuckSet = value.isAuto ? null : Number(value.percent) / 100
-      const now = await askLuck({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set }) })
-      if (!now) return setHasFailed(true)
-      formApi.reset(luckValues(now))
+      setTrouble(null)
+      const set: LuckSet = value.isManual ? value.manual / 100 : null
+      const res = await askLuck({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set, policy: value.policy, version }) })
+      if (!res?.ok) return setTrouble(res?.status === 409 ? 'stale' : 'failed')
+      const now = (await res.json()) as Kept
+      setVersion(now.version)
+      setHeard({ ...now, forecast: heard.forecast })
+      formApi.reset({ ...value, policy: now.policy })
     },
   })
   useAskBeforeLeaving(form)
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
-      <FieldSet className="gap-4">
-        <FieldLegend className="sr-only">运气</FieldLegend>
-        <div className="flex items-center gap-2 pt-3">
-          <h2 aria-hidden="true" className="mr-auto font-medium">
-            运气
-          </h2>
-          <form.Subscribe selector={(s) => [s.isSubmitting, s.isDefaultValue] as const}>
-            {([isBusy, isKept]) => (
-              <Button type="submit" disabled={isBusy || isKept}>
-                保存
-              </Button>
-            )}
-          </form.Subscribe>
+      <form.Subscribe selector={(s) => ({ values: s.values, isBusy: s.isSubmitting, isKept: s.isDefaultValue })}>
+        {({ values: { isManual, manual, policy }, isBusy, isKept }) => {
+          const made = luckBy(policy, heard.facts, heard.last)
+          const luck = isManual ? manual / 100 : made.luck
+          return (
+            <div className="flex flex-col gap-4">
+              <div className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 bg-background px-1 py-3">
+                <div className="flex items-center gap-2">
+                  <h2 className="mr-auto font-medium">运气</h2>
+                  <Button type="button" disabled={isBusy || isKept} onClick={() => void form.handleSubmit()}>
+                    保存
+                  </Button>
+                </div>
+                {trouble === 'failed' && <FieldError>保存失败</FieldError>}
+                {trouble === 'stale' && (
+                  <FieldError className="flex items-center gap-2">
+                    内容已在其他页面修改
+                    <Button type="button" variant="outline" size="sm" onClick={onStale}>
+                      重新加载
+                    </Button>
+                  </FieldError>
+                )}
+              </div>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm font-normal text-muted-foreground">{isKept ? '当前运气' : '保存后的运气'}</CardTitle>
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-4xl font-semibold tabular-nums">{percentText(luck * 100)}</span>
+                    {!isKept && (
+                      <span className="text-muted-foreground">
+                        当前 <span className="text-foreground tabular-nums">{percentText(heard.now * 100)}</span>
+                      </span>
+                    )}
+                  </div>
+                  <CardAction>
+                    <ToggleGroup aria-label="运气来源" variant="outline" spacing={0} value={[isManual ? 'manual' : 'auto']} onValueChange={([to]) => to && form.setFieldValue('isManual', to === 'manual')}>
+                      <ToggleGroupItem value="auto">按策略</ToggleGroupItem>
+                      <ToggleGroupItem value="manual">手动</ToggleGroupItem>
+                    </ToggleGroup>
+                  </CardAction>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-4">
+                  {isManual && <PercentSlider label="运气" value={manual} most={PERCENT_MOST} onValue={(v) => form.setFieldValue('manual', v)} />}
+                  <LuckChart policy={policy} news={heard} manual={isManual ? manual : null} />
+                </CardContent>
+              </Card>
+              <Rules policy={policy} news={heard} steps={made.steps} sum={made.sum} isIdle={isManual} onPolicy={(to) => form.setFieldValue('policy', to)} />
+              <LuckTry luck={luck} />
+            </div>
+          )
+        }}
+      </form.Subscribe>
+  )
+}
+
+/** `isIdle`: luck is set by hand, and does not go by them. */
+function Rules({ policy, news, steps, sum, isIdle, onPolicy }: { policy: LuckPolicy; news: LuckNews; steps: LuckStep[]; sum: number; isIdle: boolean; onPolicy: (policy: LuckPolicy) => void }) {
+  const [edited, setEdited] = useState<{ kind: RuleKind; rule: LuckRule | null } | null>(null)
+  const { rules, low, high } = policy
+  const setRules = (to: LuckRule[]) => onPolicy({ ...policy, rules: to })
+  const moved = (i: number, by: number) => {
+    const to = [...rules]
+    ;[to[i], to[i + by]] = [to[i + by], to[i]]
+    setRules(to)
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>策略</CardTitle>
+        {isIdle && <p className="text-sm text-muted-foreground">手动设定期间不生效</p>}
+        <CardAction>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button type="button" variant="outline" disabled={!hasRoom(rules)} />}>
+              <Plus data-icon="inline-start" />
+              添加
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-40">
+              {KINDS.map((kind) => {
+                const Icon = ICONS[kind]
+                return (
+                  <DropdownMenuItem key={kind} onClick={() => setEdited({ kind, rule: null })}>
+                    <Icon />
+                    {KIND_NAMES[kind]}
+                  </DropdownMenuItem>
+                )
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {rules.length > 0 && (
+          <ItemGroup className="gap-2">
+            {rules.map((rule, i) => {
+              const Icon = ICONS[rule.kind]
+              const step = steps[i]
+              const name = ruleName(rule)
+              return (
+                <Item key={rule.id} variant="outline" size="sm" role="listitem" className="flex-nowrap">
+                  <ItemMedia variant="icon">
+                    <Icon className={cn(step.gave === null && 'text-muted-foreground')} />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle>{name}</ItemTitle>
+                    <ItemDescription className={cn(rule.kind === 'formula' && 'font-mono')}>{[whenText(rule), givesText(rule), rule.join !== 'add' && JOIN_NAMES[rule.join]].filter(Boolean).join(' · ')}</ItemDescription>
+                    {step.isOld && <p className="text-sm text-destructive">{step.gave === null ? '当前无法得出数值' : `当前无法得出数值，采用上一个有效值 ${percentText(step.gave)}`}</p>}
+                  </ItemContent>
+                  <ItemActions className="shrink-0">
+                    <span className={cn('w-14 text-right tabular-nums', step.gave === null ? 'text-muted-foreground' : 'font-medium')}>{step.gave === null ? (rule.isOn ? '未生效' : '') : percentText(step.by)}</span>
+                    <Switch aria-label={name} checked={rule.isOn} onCheckedChange={(isOn) => setRules(rules.map((r) => (r === rule ? { ...r, isOn } : r)))} />
+                    <DropdownMenu>
+                      <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label={`${name}：更多操作`} />}>
+                        <Ellipsis />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-32">
+                        <DropdownMenuItem onClick={() => setEdited({ kind: rule.kind, rule })}>
+                          <Pencil />
+                          编辑
+                        </DropdownMenuItem>
+                        <DropdownMenuItem disabled={i === 0} onClick={() => moved(i, -1)}>
+                          <ArrowUp />
+                          上移
+                        </DropdownMenuItem>
+                        <DropdownMenuItem disabled={i === rules.length - 1} onClick={() => moved(i, 1)}>
+                          <ArrowDown />
+                          下移
+                        </DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onClick={() => setRules(rules.filter((r) => r !== rule))}>
+                          <Trash2 />
+                          删除
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </ItemActions>
+                </Item>
+              )
+            })}
+          </ItemGroup>
+        )}
+        <div className="flex justify-between gap-3 font-medium">
+          <span>合计</span>
+          <span className="tabular-nums">
+            {percentText(sum)}
+            {(sum < low || sum > high) && <span className="font-normal text-muted-foreground"> 限制为 </span>}
+            {(sum < low || sum > high) && percentText(sum < low ? low : high)}
+          </span>
         </div>
-        <FieldGroup className="gap-4">
-          <form.Field name="isAuto">
-            {(field) => (
-              <Field orientation="horizontal">
-                <FieldLabel htmlFor="luck-auto">自动变化</FieldLabel>
-                <Switch id="luck-auto" checked={field.state.value} onCheckedChange={field.handleChange} />
-              </Field>
-            )}
-          </form.Field>
-          <form.Subscribe selector={(s) => s.values.isAuto}>
-            {(isAuto) => (
-              <form.Field name="percent">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid} data-disabled={isAuto}>
-                      <FieldLabel htmlFor="luck-percent">强化成功率加成</FieldLabel>
-                      <InputGroup>
-                        <InputGroupInput id="luck-percent" name={field.name} inputMode="text" autoComplete="off" disabled={isAuto} aria-invalid={isInvalid} value={field.state.value} onBlur={field.handleBlur} onChange={(e) => field.handleChange(e.target.value)} />
-                        <InputGroupAddon align="inline-end">
-                          <InputGroupText>%</InputGroupText>
-                        </InputGroupAddon>
-                      </InputGroup>
-                      {isInvalid && <FieldError errors={field.state.meta.errors} />}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-            )}
-          </form.Subscribe>
-          {hasFailed && <FieldError>保存失败</FieldError>}
-        </FieldGroup>
-      </FieldSet>
-    </form>
+      </CardContent>
+      <CardFooter className="border-t">
+        <Field>
+          <FieldLabel>运气上下限</FieldLabel>
+          <PercentRange label="运气上下限" {...{ low, high }} most={PERCENT_MOST} onValue={(a, b) => onPolicy({ ...policy, low: a, high: b })} />
+        </Field>
+      </CardFooter>
+      {edited && (
+        <LuckRuleDialog
+          {...edited}
+          {...{ policy, news }}
+          onClose={() => setEdited(null)}
+          onDone={(rule) => {
+            setRules(edited.rule ? rules.map((r) => (r.id === rule.id ? rule : r)) : [...rules, rule])
+            setEdited(null)
+          }}
+        />
+      )}
+    </Card>
   )
 }

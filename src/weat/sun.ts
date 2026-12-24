@@ -4,7 +4,7 @@
 import { MIDDLE, turned } from './geo'
 
 /** The clocks people there go by. */
-const TIME_ZONE = 'America/Los_Angeles'
+export const TIME_ZONE = 'America/Los_Angeles'
 const RAD = Math.PI / 180
 const DAY_MS = 86_400_000
 /** Noon of the first of January 2000, which the sun's numbers count from (UTC). */
@@ -58,6 +58,15 @@ export function minutesAt(ms: number) {
   clock ??= new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   const [h, m] = clock.format(ms).split(':').map(Number)
   return h * 60 + m
+}
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+let calendar: Intl.DateTimeFormat | null = null
+/** What a clock with its calendar says there. `weekday`: 1 to 7, from Monday on. */
+export type Clock = { year: number; month: number; day: number; weekday: number; hour: number; minute: number }
+export function clockAt(ms: number): Clock {
+  calendar ??= new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+  const of = Object.fromEntries(calendar.formatToParts(ms).map(({ type, value }) => [type, value]))
+  return { year: +of.year, month: +of.month, day: +of.day, weekday: DAYS.indexOf(of.weekday) + 1, hour: +of.hour, minute: +of.minute }
 }
 /** The time today, by those clocks, so many minutes into the day. */
 export const timeAt = (ms: number, minutes: number) => ms + (minutes - minutesAt(ms)) * 60_000

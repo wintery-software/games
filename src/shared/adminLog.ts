@@ -8,6 +8,7 @@ export const TASKS = {
   tips: '编辑提示文案',
   guns: '编辑枪械',
   luck: '设定运气',
+  luckChange: '运气变化',
   economy: '调整价格',
   market: '跟随物价',
   gift: '赠送物品',
