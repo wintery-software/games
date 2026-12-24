@@ -116,6 +116,9 @@ const PAIR_PX = 200
 type Landed = { id: number; x: number; y: number; at: number; on: EventTarget }
 const isPair = (e: React.PointerEvent, o: Landed | null) => !!o && e.pointerType === 'touch' && e.timeStamp - o.at < PAIR_MS && Math.hypot(e.clientX - o.x, e.clientY - o.y) < PAIR_PX
 const landedOf = (e: React.PointerEvent): Landed => ({ id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, on: e.target })
+/** The stick lifted so soon (ms), and moved no farther (px, less than it takes to walk): a tap, for what is under it. */
+const TAP_MS = 300
+const TAP_PX = STICK_DEFAULTS.deadPx
 /** How long the red of a blow takes to go, the heart to beat at it, and the picture to come out of the dark after a fall (ms). */
 const HURT_MS = 700
 const BEAT_MS = 380
@@ -615,6 +618,7 @@ function Game() {
     },
     [play],
   )
+  /** The stick's own. */
   const column = useRef<HTMLDivElement>(null)
   const hotbar = useRef<HTMLDivElement>(null)
   const hasGun = !!gunAt(shown.own.pack, shown.own.hand)
@@ -633,15 +637,38 @@ function Game() {
     for (const on of [onWorld, onStick]) if (on.current?.id === e.pointerId) on.current = null
   }
   const stickHandlers = {
+    ref: column,
     onPointerDownCapture: (e: React.PointerEvent) => {
       if (!isPair(e, onWorld.current)) return void (onStick.current = landedOf(e))
       e.stopPropagation()
       box.current!.setPointerCapture(e.pointerId)
       play?.pointerDown(e.pointerId, ...pointOf(e), true)
     },
-    onPointerUpCapture: lifted,
+    onPointerUpCapture: (e: React.PointerEvent) => {
+      const from = onStick.current
+      lifted(e)
+      if (from?.id === e.pointerId && !ways.current.size && e.timeStamp - from.at < TAP_MS && Math.hypot(e.clientX - from.x, e.clientY - from.y) < TAP_PX) play?.tapUnder(...pointOf(e))
+    },
     onPointerCancelCapture: lifted,
   }
+  // What is over the stick's round and stands at a thing (`data-at-thing`) is pressed, not the stick; dragged on, that finger is the stick's after all.
+  useEffect(() => {
+    let from: PointerEvent | null = null
+    const onDown = (e: PointerEvent) => {
+      const r = e.pointerType === 'touch' && (e.target as Element).closest('[data-at-thing]') && column.current?.firstElementChild?.getBoundingClientRect()
+      if (r && Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width / 2) from = e
+    }
+    const onMove = (e: PointerEvent) => {
+      if (from?.pointerId !== e.pointerId || Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < TAP_PX) return
+      const { pointerId, pointerType, clientX, clientY } = from
+      from = null
+      column.current?.firstElementChild?.dispatchEvent(new PointerEvent('pointerdown', { pointerId, pointerType, clientX, clientY, bubbles: true, cancelable: true }))
+    }
+    const onUp = (e: PointerEvent) => void (from?.pointerId === e.pointerId && (from = null))
+    const on = { pointerdown: onDown, pointermove: onMove, pointerup: onUp, pointercancel: onUp }
+    for (const [name, hear] of Object.entries(on)) addEventListener(name, hear as EventListener, true)
+    return () => Object.entries(on).forEach(([name, hear]) => removeEventListener(name, hear as EventListener, true))
+  }, [])
   // (Listened to by hand: only so can it keep the browser from zooming the page.)
   useEffect(() => {
     const el = box.current!
@@ -893,7 +920,7 @@ function Game() {
         </AtThing>
       )}
       {pad.sidewaysStick && sideways && (
-        <div ref={column} inert={isAway} className={cn(HIDING, 'fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', STICK)} {...stickHandlers}>
+        <div inert={isAway} className={cn(HIDING, 'fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', STICK)} {...stickHandlers}>
           {pad.sidewaysStick}
         </div>
       )}
