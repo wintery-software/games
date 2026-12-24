@@ -77,6 +77,8 @@ export default {
   /** For one who does not let the page know where they are. */
   /** The account plays on another device or page now: what this one says. */
   replaced: { title: '账号已在别处登录', enter: '重新进入' },
+  /** Put out by an admin, or banned. */
+  putOut: { kicked: '已被管理员强制下线', banned: '账号已被封禁', reason: '原因', until: '解封时间', forGood: '永久', leave: '离开游戏' },
   refused: {
     title: '未获得定位权限',
     text: '你将随机出现在 Downtown San José',

@@ -16,14 +16,17 @@ import type { Contribution } from '../src/weat/alliance'
 import { placesOf, World, type Kept, type Player } from '../src/weat/game'
 import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
+import { levelOf } from '../src/weat/attributes'
+import { giverAt } from '../src/weat/errands'
 import { FIRST_AREA, isLand } from '../src/weat/grid'
 import type { GearKind } from '../src/weat/gear'
-import { type Gift, giveTo } from '../src/weat/gifts'
-import type { ToWorld } from '../src/weat/net'
+import { type Change, changeHeld, type Result } from '../src/weat/changes'
+import type { PutOut, ToWorld } from '../src/weat/net'
 import { renewKept } from '../src/weat/oldKept'
 import type { Shop } from '../src/weat/shops'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
+import type { HistoryKind, OnePlayer, PlayerNow, Sanctions } from '../src/weat/users'
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
 import { logged } from './adminLog'
 import { SYSTEM_ID } from './system'
@@ -31,12 +34,16 @@ import { send } from './table'
 import { contribute, logStage, modelKept } from './weatAlliance'
 import { economyKept } from './weatEconomy'
 import { gunEditsKept } from './weatGuns'
+import { deviceOf, History } from './weatHistory'
 import { changeTold, type LuckAsk, type LuckNow } from './weatLuck'
 import { askedBy, Pages } from './weatPages'
+import { sanctionsOf } from './weatSanctions'
 import { shopNamesKept } from './weatShops'
 
 const TICK_MS = 100
 const SAVE_EVERY_MS = 5000
+/** How often it is written down that those who are there still are. */
+const SEEN_EVERY_MS = 60_000
 /** The most messages heard from one socket in a second. */
 const HEARD_A_S_MAX = 50
 /** How often the real weather is asked for; after no answer, sooner; and how long an answer is waited for. */
@@ -45,8 +52,11 @@ const WEATHER_AGAIN_MS = 2 * 60_000
 const WEATHER_WAIT_MS = 8000
 /** The most keys one write to the storage takes. */
 const PUT_MAX = 128
+const REPLACED: PutOut = { code: 'replaced' }
 
 type Env = { ASSETS: Fetcher; DB: D1Database; /** Set on a dev machine alone (auth.ts). */ DEV_ORIGINS?: string }
+
+const MONTH_MS = 30 * 86_400_000
 
 export class WeatArea extends DurableObject<Env> {
   private world!: World
@@ -61,6 +71,8 @@ export class WeatArea extends DurableObject<Env> {
   private luckVersion = 0
   private luckTold: number | undefined
   private pages = new Pages<WebSocket>()
+  private history!: History
+  private seenAt = 0
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -77,6 +89,7 @@ export class WeatArea extends DurableObject<Env> {
       // (What is carried over from the land it was, and what lies about, is put down on the parts it is on.)
       await land.parts?.round(placesOf(kept, !!was))
       this.world = new World(sandbox, land, kept, undefined, undefined, was)
+      this.history = new History(ctx.storage.sql, Date.now())
       this.luckVersion = (kept.luckVersion as number | undefined) ?? 0
       this.luckTold = kept.luckTold as number | undefined
       await Promise.all([this.gunsEdited(), this.economyChanged()])
@@ -128,25 +141,84 @@ export class WeatArea extends DurableObject<Env> {
   }
 
   /**
-   * Gives a player things (weatGifts.ts), here or not, once for each `run`: its name is kept in the same write as they
-   * are. 'ok', also if they were given before; or why none was: 'room', no room for all; 'down', they have fallen;
-   * 'stranger', they were never here.
+   * Changes something of a player (weatGifts.ts, weatUsers.ts), here or not, once for each `run`: its name is kept in the
+   * same write as that is. 'ok', also if it was made before; or why it was not: 'room', no room for all; 'down', they have
+   * fallen; 'stranger', they were never here; 'gone', it is not there any more; 'coins', they have fewer; 'away', they
+   * are not here, and have to be.
    */
-  async give(run: string, id: string, gifts: Gift[]): Promise<'ok' | 'room' | 'down' | 'stranger'> {
+  async change(run: string, id: string, change: Change): Promise<Result> {
     const key = `run:${run}`
     if (await this.ctx.storage.get(key)) return 'ok'
     const done = { [key]: { to: id, at: Date.now() } }
+    // (The land there, before anything of theirs is looked at.)
+    if (change.do === 'move' && change.to) await this.land.parts?.round([giverAt(change.to)])
+    const kept = this.world.players.has(id) ? undefined : await this.ctx.storage.get<Player>(`player:${id}`)
+    // (Asked again: they may have come meanwhile.)
     if (this.world.players.has(id)) {
-      const result = this.world.giveGifts(id, gifts)
-      if (result === 'ok') await this.save(done)
+      const result = this.world.change(id, change)
+      if (result === 'ok') await this.save({ ...done, [`player:${id}`]: structuredClone(this.world.playerKept(this.world.players.get(id)!)) })
       return result
     }
-    const kept = await this.ctx.storage.get<Player>(`player:${id}`)
     if (!kept) return 'stranger'
     renewKept(kept)
-    if (!giveTo(kept, gifts, Date.now())) return 'room'
-    await this.ctx.storage.put({ ...done, [`player:${id}`]: kept })
+    if (change.do === 'move') {
+      const at = change.to && this.world.beforeDoor(change.to)
+      if (!at) return change.to ? 'room' : 'away'
+      Object.assign(kept, at, { inRoom: undefined, land: this.land.id })
+    } else {
+      const result = changeHeld(kept, change, Date.now())
+      if (result !== 'ok') return result
+      if (change.do === 'coins') this.world.noteChange(id, change.n)
+    }
+    await this.save({ ...done, [`player:${id}`]: kept })
     return 'ok'
+  }
+
+  /** Every player there has been (weatUsers.ts), and how many were here on each day. (All of them are read: a few thousand at most.) */
+  async players(fromDay: number, aheadMin: number): Promise<{ players: PlayerNow[]; active: Record<number, number> }> {
+    const kept = await this.ctx.storage.list<Player>({ prefix: 'player:' })
+    const visits = this.history.lastVisits()
+    const here = [...this.world.players.values()].map((p) => this.world.playerKept(p))
+    const all = new Map([...kept.values(), ...here].map((p) => [p.id, p]))
+    const players = [...all.values()].map((p) => ({ id: p.id, level: levelOf(p.xp ?? 0).level, coins: p.coins ?? 0, at: { x: p.x, z: p.z }, place: p.inRoom?.place ?? null, isOnline: this.world.players.has(p.id), visit: visits.get(p.id) ?? null }))
+    return { players, active: this.history.activeOn(fromDay, aheadMin) }
+  }
+  async player(id: string): Promise<OnePlayer> {
+    const kept = await this.ctx.storage.get<Player>(`player:${id}`)
+    if (kept) renewKept(kept)
+    const here = this.world.players.get(id)
+    return { player: here ? structuredClone(this.world.playerKept(here)) : (kept ?? null), isOnline: !!here, isDown: !!here?.isDown, visits: this.history.visitsOf(id), month: this.history.coinsOf(id, Date.now() - MONTH_MS) }
+  }
+  async notesOf(id: string, of: HistoryKind, before?: number) {
+    // (What is not kept yet, too.)
+    await this.save()
+    return this.history.notesOf(id, of, before)
+  }
+
+  /** Puts a player out, and tells them why; whether they were here. */
+  async putOut(id: string, why: PutOut) {
+    const ws = this.pages.socketOf(id)
+    if (!ws) return false
+    this.refuse(ws, why)
+    await this.goes(id, ws)
+    return true
+  }
+  /** What a player may not do is so as it now is in the database (weatSanctions.ts). */
+  async sanctioned(id: string) {
+    const { ban } = await this.sanctions(id)
+    if (ban) await this.putOut(id, { code: 'banned', ...ban })
+  }
+  /** (None, should it not be known.) */
+  private async sanctions(id: string): Promise<Sanctions> {
+    try {
+      const all = await sanctionsOf(this.env.DB, id)
+      if (all.mute) this.world.mutes.set(id, all.mute.until)
+      else this.world.mutes.delete(id)
+      return all
+    } catch (e) {
+      console.warn('sanctions:', e)
+      return {}
+    }
   }
 
   async fetch(request: Request) {
@@ -154,7 +226,7 @@ export class WeatArea extends DurableObject<Env> {
     const name = decodeURIComponent(request.headers.get('X-User-Name') ?? '')
     if (!isUserId(id)) return new Response('Bad request', { status: 400 })
     // (Before anything of theirs is looked at: nobody comes or goes between that and their coming in.)
-    await Promise.all([this.gunsEdited(), this.economyChanged(), this.contributed()])
+    const [{ ban }] = await Promise.all([this.sanctions(id), this.gunsEdited(), this.economyChanged(), this.contributed()])
     const lastPage = await this.ctx.storage.get<string>(`seat:${id}`)
     const was = this.world.players.has(id) ? null : await this.ctx.storage.get<Player>(`player:${id}`)
     if (was) await this.land.parts?.round([was])
@@ -163,27 +235,28 @@ export class WeatArea extends DurableObject<Env> {
     // (From here on all at once: of two that come together the later one stays.)
     const [client, server] = Object.values(new WebSocketPair())
     const asked = askedBy(request.url)
-    const { isLet, old } = this.pages.take(id, asked, server, lastPage)
-    if (old) this.replaced(old)
+    const { isLet, old } = ban ? { isLet: false } : this.pages.take(id, asked, server, lastPage)
+    if (old) this.refuse(old, REPLACED)
     if (!isLet) {
       // Accepted only to say why, then closed.
       server.accept()
-      this.replaced(server)
+      this.refuse(server, ban ? { code: 'banned', ...ban } : REPLACED)
       return new Response(null, { status: 101, webSocket: client })
     }
     if (asked.page !== lastPage) void this.ctx.storage.put(`seat:${id}`, asked.page)
     this.ctx.acceptWebSocket(server, [id])
     const player = this.world.join(id, name, kept, true)
+    this.history.came(id, deviceOf(request.headers.get('User-Agent') ?? ''), Date.now())
     send(server, this.world.hello(player))
     this.begin()
     return new Response(null, { status: 101, webSocket: client })
   }
 
-  /** The player is on another page now: this one is told, and no longer heard. */
-  private replaced(ws: WebSocket) {
-    send(ws, { t: 'error', code: 'replaced' })
+  /** A page that does not have the player, or no longer: it is told why, and not heard any more. */
+  private refuse(ws: WebSocket, why: PutOut) {
+    send(ws, { t: 'error', ...why })
     try {
-      ws.close(4000, 'replaced')
+      ws.close(4000, why.code)
     } catch {
       // Closed already.
     }
@@ -254,11 +327,14 @@ export class WeatArea extends DurableObject<Env> {
   }
 
   async webSocketClose(ws: WebSocket) {
+    await this.goes(this.ctx.getTags(ws)[0], ws)
+  }
+  private async goes(id: string, ws: WebSocket) {
     this.heard.delete(ws)
-    const id = this.ctx.getTags(ws)[0]
     // (On another page since, or on another socket of the same: still here.)
     if (!this.pages.close(id, ws)) return
     const player = this.world.leave(id)
+    this.history.went(id, Date.now())
     // (With all else that has changed: what they had laid down or taken up is never in two places, or in none.)
     if (player) await this.save({ [`player:${id}`]: player })
     if (this.world.players.size) return
@@ -305,6 +381,7 @@ export class WeatArea extends DurableObject<Env> {
       }
       for (const m of own) send(ws, m)
     }
+    if (now - this.seenAt > SEEN_EVERY_MS) (this.seenAt = now), this.history.seen(now)
     if (now - this.savedAt > SAVE_EVERY_MS) {
       this.savedAt = now
       void this.save()
@@ -330,7 +407,9 @@ export class WeatArea extends DurableObject<Env> {
   private async save(more?: Kept) {
     const given = [...this.world.given.values()]
     const kept = Object.entries({ ...this.world.save(), ...more })
+    const notes = this.world.takeNotes()
     await this.ctx.storage.transaction(async (tx) => {
+      this.history.write(notes)
       const gone = kept.filter(([, v]) => v === null).map(([k]) => k)
       for (let i = 0; i < gone.length; i += PUT_MAX) await tx.delete(gone.slice(i, i + PUT_MAX))
       const stays = kept.filter(([, v]) => v !== null)

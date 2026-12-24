@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Goal, History, LayoutDashboard, MessageSquareQuote, Package, ShieldCheck, Store } from 'lucide-react'
+import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Goal, History, LayoutDashboard, MessageSquareQuote, Package, ShieldCheck, Store, Users } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
@@ -19,6 +19,8 @@ import { Section } from '@/components/WeatAdminSection'
 import { WeatAdminShops } from '@/components/WeatAdminShops'
 import { WeatAdminTips } from '@/components/WeatAdminTips'
 import { type Translating, useTranslation } from '@/components/WeatAdminTranslation'
+import { WeatAdminUsers } from '@/components/WeatAdminUsers'
+import { useRank } from '@/components/useIsAdmin'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { GunEdits } from '@/weat/gunEdits'
 import type { EditedTips } from '@/weat/tips'
@@ -26,8 +28,8 @@ import type { EditedTips } from '@/weat/tips'
 // Weat's own admin page (/weat/admin/), on a test server only, for its admins (worker/admin.ts): what the game tells and
 // holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. A page of the shell
 // (AdminShell.tsx) for each thing: how the world is, the shops and what all costs (worker/weatShops.ts, weatEconomy.ts), the
-// guns' numbers and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), how far the alliance's goals
-// are (worker/weatAlliance.ts), and what was done.
+// guns' numbers and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), how far the
+// alliance's goals are (worker/weatAlliance.ts), and what was done; and, for the super admin, the players (worker/weatUsers.ts).
 
 /** The game, as it was left for this page (its area too), if it was. */
 const toGame = () => {
@@ -36,6 +38,8 @@ const toGame = () => {
 }
 
 const OVERVIEW: AdminPage = { id: 'overview', name: '概览', icon: LayoutDashboard, isWide: true, View: WeatAdminOverview }
+/** (The super admin's only.) */
+const USERS: AdminPage = { id: 'users', name: '用户', icon: Users, isWide: true, nameOf: () => '详情', View: WeatAdminUsers }
 const ECONOMY: readonly AdminPage[] = [
   { id: 'shops', name: '商家', icon: Store, isWide: true, nameOf: (id) => <ShopName id={id} />, View: WeatAdminShops },
   { id: 'goods', name: '商品价格', icon: Package, isWide: true, View: WeatAdminGoods },
@@ -57,8 +61,8 @@ const contentOf = (untranslated: number): readonly AdminPage[] => [
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },
 ]
 const LOG: AdminPage = { id: 'log', name: '操作记录', icon: History, isWide: true, View: WeatAdminLog }
-const groupsOf = (untranslated: number): readonly AdminGroup[] => [
-  { name: 'Weat', pages: [OVERVIEW] },
+const groupsOf = (untranslated: number, isSuper: boolean): readonly AdminGroup[] => [
+  { name: 'Weat', pages: isSuper ? [OVERVIEW, USERS] : [OVERVIEW] },
   { name: '经济', pages: ECONOMY },
   { name: '内容', pages: contentOf(untranslated) },
   { name: '系统', pages: [LOG] },
@@ -70,6 +74,7 @@ const WAYS: readonly AdminWay[] = [
 
 export default function WeatAdmin() {
   const { user } = useAccount()
+  const { isSuper } = useRank()
   const [isHere, setIsHere] = useState(false)
   const translating = useTranslation(DEV_PANEL_ENABLED && !!user)
   // (What it shows of the game is as the game is plain; and so are its own popovers.)
@@ -93,7 +98,7 @@ export default function WeatAdmin() {
     user && (
       <WeatAdminData key={user.id}>
         <TranslatingNow.Provider value={translating}>
-          <AdminShell name="Weat 管理员后台" groups={groupsOf(translating.now?.waiting.length ?? 0)} ways={WAYS} first="overview" aliases={{ prices: 'shops' }} />
+          <AdminShell name="Weat 管理员后台" groups={groupsOf(translating.now?.waiting.length ?? 0, isSuper)} ways={WAYS} first="overview" aliases={{ prices: 'shops' }} />
         </TranslatingNow.Provider>
       </WeatAdminData>
     )

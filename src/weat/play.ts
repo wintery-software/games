@@ -16,7 +16,7 @@ import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, 
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
 import { isIdle, LOADED_PACE, nextOf } from './work'
-import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, News, Own, PlayerInfo, Profile, RestsOn, TabletInfo, ToWorld, Uses, RobotInfoNow } from './net'
+import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, News, Own, PlayerInfo, Profile, PutOut, RestsOn, TabletInfo, ToWorld, Uses, RobotInfoNow } from './net'
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
@@ -90,7 +90,7 @@ import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { DRAG_RAD, FIRST_WAY } from './turning'
-import { effectName, folkName, hoursAtDoor, namePartsOf, thingName, robotName } from './say'
+import { causeText, folkName, hoursAtDoor, namePartsOf, thingName } from './say'
 import { SHOPS } from './shops'
 import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
@@ -167,8 +167,8 @@ export type Hearing = {
   rising: (isRising: boolean) => void
   /** The page is of another land than the server's: only a refresh gets them in. */
   outdated: () => void
-  /** The player is on another page now, and this one stands still (`is`), until they are back on it. */
-  replaced: (is: boolean) => void
+  /** The world has the player no more, on this page (`why`), which stands still until they are back on it (null). */
+  putOut: (why: PutOut | null) => void
   /** They ride a lift: it is all that is seen (`on`), goes (`out`), and they are out of it (null). */
   riding: (ride: 'on' | 'out' | null) => void
   /** A thing is put to use; null: they are away from the one whose window is open. */
@@ -856,7 +856,7 @@ export class Play {
   private pageId: string = newCode() + newCode()
   /** The player has been on this page: its link comes back only if they are on no other since. */
   private isHad = false
-  private isReplaced = false
+  private outBy: PutOut | null = null
   /** Refreshed: the same page still. */
   private comeBack() {
     try {
@@ -868,7 +868,7 @@ export class Play {
   }
   private keepPage = () => {
     try {
-      if (this.isHad && !this.isReplaced) sessionStorage.setItem(PAGE_KEPT, this.pageId)
+      if (this.isHad && !this.outBy) sessionStorage.setItem(PAGE_KEPT, this.pageId)
     } catch {}
   }
   /** Here again, from wherever the player is now. */
@@ -901,7 +901,7 @@ export class Play {
       const s = (now - this.last) / 1000
       const dt = Math.min(0.1, s)
       this.last = now
-      if (this.isReplaced) return
+      if (this.outBy) return
       if (!this.isIn) this.load(dt, now)
       else if (this.me && !this.paused) {
         this.turn(dt, now)
@@ -942,7 +942,7 @@ export class Play {
     this.page = { w, h }
     this.stage.resize(w, h)
     // (Its canvas is empty at another size.)
-    if (this.isReplaced && this.isIn) this.turn(0.001, performance.now()), this.hears.replaced(true)
+    if (this.outBy && this.isIn) this.turn(0.001, performance.now()), this.hears.putOut(this.outBy)
   }
 
   // ── What the server says ──
@@ -963,9 +963,9 @@ export class Play {
     if (m.t === 'error') {
       this.greeted++
       this.queue = null
-      this.isReplaced = true
+      this.outBy = m
       this.letGo()
-      return this.hears.replaced(true)
+      return this.hears.putOut(m)
     }
     if (m.t === 'pong') {
       if (m.at === this.pingAt) this.pingAt = null
@@ -990,7 +990,7 @@ export class Play {
         }
       }
       if (this.isEnded || this.greeted !== greeted) return
-      if (this.isReplaced) (this.isReplaced = false), this.hears.replaced(false)
+      if (this.outBy) (this.outBy = null), this.hears.putOut(null)
       if (m.land !== this.land.id) return this.hears.outdated(), this.fail('weat.world.outdated')
       this.hello(m, this.land)
       const queue = this.queue ?? []
@@ -4540,14 +4540,6 @@ const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer)
 const strikesWith = ({ userData: { held } }: PersonModel): GearKind | null => (held === 'crate' ? null : held)
 export const NOTHING: Own = { gender: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, job: null, isLoaded: false, flat: null, xp: 0, points: {} }
 
-/** What `id` fell to, by its name alone; `me`: the player at this page. */
-export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {
-  if (what === 'robot') return kind ? robotName(kind) : t('weat.cause.robot')
-  if (what === 'car' || what === 'carBlast') return t('weat.cause.car')
-  if (what === 'effect') return effect ? effectName(effect) : t('weat.cause.wounds')
-  if (by) return by.id === id ? t('weat.cause.self') : by.id === me ? t('weat.cause.you') : (folkName(by.id) ?? by.name)
-  return t(`weat.cause.${what === 'cannon' ? 'machine' : what === 'fall' || what === 'powder' ? what : 'bomb'}`)
-}
 /** The same as a line of what happened to `name`. */
 export function deathText(name: string, cause: Cause, id: string, me?: string) {
   const { what, by } = cause

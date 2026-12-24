@@ -59,6 +59,7 @@ export default {
   },
   map: { controls: 'Map controls', turnLeft: 'Turn left', turnRight: 'Turn right', north: 'Face north', me: 'My location', larger: 'Enlarge', smaller: 'Shrink', move: 'Move window' },
   replaced: { title: 'Signed in Elsewhere', enter: 'Play Here' },
+  putOut: { kicked: 'Removed by an Admin', banned: 'Account Banned', reason: 'Reason', until: 'Until', forGood: 'Permanent', leave: 'Leave Game' },
   refused: {
     title: 'Location Not Allowed',
     text: 'You will appear somewhere in Downtown San José',

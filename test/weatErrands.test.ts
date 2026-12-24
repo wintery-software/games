@@ -25,7 +25,7 @@ const EVERY = GIVER_IDS.flatMap((giver) => PLAYERS.flatMap((id) => ROUNDS.map((r
 /** Someone with who gives them out, and what is asked there. */
 function at(giver = 'aid', p = { id: 'a', coins: 0, pack: Array.from({ length: PACK_SLOTS }, () => null) } as unknown as Player) {
   const [no, marks]: [string[], unknown[]] = [[], []]
-  const host = { now: NOW, place: placeOfId(giver)!, fixture: {}, no: (t: string) => no.push(t), mark: (m: unknown) => marks.push(m), earn: (n: number) => void (p.coins += n), packNew: () => {}, ownNew: () => {} } as unknown as ActHost
+  const host = { now: NOW, place: placeOfId(giver)!, fixture: {}, no: (t: string) => no.push(t), mark: (m: unknown) => marks.push(m), earn: (n: number) => void (p.coins += n), spent: () => {}, packNew: () => {}, ownNew: () => {} } as unknown as ActHost
   return { p, no, marks, host, ask: (what: Record<string, unknown>, now = NOW) => errandAct(p, what, { ...host, now }), offers: (now = NOW) => openOffers(giver, p.id, p.errandsTaken, roundOf(now)) }
 }
 const errand = (is: Errand['is'], giver = 'aid') => {
@@ -177,7 +177,7 @@ describe('out on one', () => {
 describe('crates to be moved', () => {
   const act = (p: Player, does: 'talk' | 'haul' | 'stow', now = NOW, place = 'aid') => {
     const spent: number[] = []
-    ROOM_ACTS[does](p, { works: true }, { now, place: { id: place }, packNew: () => {}, ownNew: () => {}, strain: (n: number) => spent.push(n), earn: (n: number) => void (p.coins += n) } as unknown as ActHost)
+    ROOM_ACTS[does](p, { works: true }, { now, place: { id: place }, packNew: () => {}, ownNew: () => {}, strain: (n: number) => spent.push(n), earn: (n: number) => void (p.coins += n), spent: () => {} } as unknown as ActHost)
     return spent
   }
   const isIdleTo = (p: Player, does: string, place = 'aid') => isIdle({ does }, { job: p.job ?? null, isLoaded: !!p.isLoaded }, place)

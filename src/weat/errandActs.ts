@@ -28,7 +28,7 @@ export const errandAct: Act = (p, { take, isDone }, host) => {
     if (errand.is === 'gather') takeOut(p.pack, errand.kind, errand.n, host.now), host.packNew()
     p.errand = null
     if (host.fixture.engineer) host.contribute(host.fixture.engineer, Math.min(left, errand.points ?? 0))
-    else host.earn(errand.pay)
+    else host.earn(errand.pay, { why: 'errand' })
     host.mark(null)
     return host.ownNew()
   }

@@ -29,6 +29,7 @@ export default {
     tooOften: 'Too many attempts. Try again later',
     chatTooOften: 'Too many messages. Try again later',
     noTeam: 'You are not on a team',
+    muted: 'Your account is muted',
     teamFull: 'The team is full',
     theyHaveTeam: 'They are already on a team',
     leaveTeamFirst: 'Leave your current team first',
