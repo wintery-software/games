@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The engines of Weat's cars (src/weat/engine.ts), another for each make, cut from free recordings of real ones into
-// public/sounds/weat: engine-<make>-start.mp3; and engine-<make>-idle.mp3 and
+// public/assets/sounds: engine-<make>-start.mp3; and engine-<make>-idle.mp3 and
 // engine-<make>-run.mp3, which go round.
 //
 //   node scripts/weat-car-engines.mjs <folder of recordings> [<folder for every option>]
