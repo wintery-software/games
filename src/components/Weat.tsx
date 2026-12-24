@@ -68,6 +68,7 @@ import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/comp
 import { TimeRing } from '@/components/WeatRing'
 import { StopUsing, useStopByMouse } from '@/components/WeatStop'
 import { Scale } from '@/components/WeatScale'
+import { WeatWhereabouts } from '@/components/WeatWhereabouts'
 import { Readings, weatSettings } from '@/components/WeatSettings'
 import { EndLifeDialog, SystemMenu } from '@/components/WeatSystemMenu'
 import { WeatherNow } from '@/components/WeatWeather'
@@ -779,6 +780,8 @@ function Game() {
   const isNamedByPad = isTight && !!pad.bottomRight
   /** Over what is at the lower right, however the screen is held. */
   const scale = play && <Scale zoomed={zoomed} pxPerMetre={() => play.stage.pxPerMetre} className={isNamedByPad ? '' : '!absolute right-0 bottom-full mb-2'} />
+  /** And over that, where they are now, as they come there; in its place on the lowest of screens, where there is no room for both. */
+  const whereabouts = play && !RULES.isBuildable && <WeatWhereabouts play={play} isSeen={isLoadingGone && !isAway} className={isNamedByPad ? '' : '!absolute right-0 bottom-full mb-10 landscape-phone:mb-14 [@media(max-height:360px)]:!mb-2'} />
   /** What is in hand, told for a moment: over the nine, or, where the pad lies on them (`isNamedByPad`), over its buttons, in more lines sooner than over the stick. */
   const named = (className: string) => (
     <span ref={name} data-in-hand="" className={cn(LABEL, 'pointer-events-none opacity-0', className)}>
@@ -878,14 +881,11 @@ function Game() {
       bottomRight={{
         upright: (
           <div className="relative flex flex-col items-end gap-3">
-            {isNamedByPad ? (
-              <div className="pointer-events-none absolute right-0 bottom-full mb-2 flex w-max flex-col items-end gap-2">
-                {scale}
-                {named('max-w-[calc(100vw-172px)] text-right text-balance whitespace-normal')}
-              </div>
-            ) : (
-              scale
-            )}
+            <div className={isNamedByPad ? 'pointer-events-none absolute right-0 bottom-full mb-2 flex w-max flex-col items-end gap-2' : 'contents'}>
+              {whereabouts}
+              {scale}
+              {isNamedByPad && named('max-w-[calc(100vw-172px)] text-right text-balance whitespace-normal')}
+            </div>
             {/* (A gun's four beside the stick: closer on a narrow phone, and with no room for them all the last over the first.) */}
             {pad.bottomRight && <div className="[&>div]:flex-wrap-reverse max-[400px]:[&>div]:gap-2">{pad.bottomRight.upright}</div>}
             {!isTight && (
@@ -899,6 +899,7 @@ function Game() {
         sideways: (
           <div className="!pointer-events-none relative flex items-end gap-8 *:pointer-events-auto max-[720px]:gap-4">
             {scale}
+            {whereabouts}
             {menu}
             {/* (Two side by side, as wide as what is over them, a third over the first; the menu well clear of them.) */}
             {pad.bottomRight ? (

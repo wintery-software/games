@@ -35,6 +35,13 @@ export const TAXIS: readonly number[] = TAXI_KINDS.map(taxiLook)
 /** Which of them one is, by its look; undefined: a car of another kind. */
 export const taxiOf = (look: number) => TAXI_KINDS.find((kind) => taxiLook(kind) === look)
 export const isTaxi = (look: number) => look === TAXI || look === TWO_SEATER
+/** The kinds of car there are, but for the taxis, which are no one's to get in: each drawn after a real one (carDesigns.ts), with a name of its own (carNames.json). */
+export const CAR_KINDS = ['saloon', 'muscle', 'sporting', 'wedge', 'electric', 'stately', 'fastback', 'plain', 'utility', 'crossover', 'wagon'] as const
+export type CarKind = (typeof CAR_KINDS)[number]
+/** Which each body is of. */
+export const KIND_OF: readonly CarKind[] = ['saloon', 'muscle', 'saloon', 'sporting', 'wedge', 'saloon', 'electric', 'stately', 'saloon', 'fastback', 'saloon', 'plain', 'utility', 'crossover', 'utility', 'wagon']
+/** Of a car, by its look; null: a taxi, or what goes on two wheels (bikes.ts). */
+export const carKindOf = (look: number): CarKind | null => (isTaxi(look) || isBike(look) ? null : KIND_OF[look % BODIES])
 /** Where a car was made, each with a horn of its own (sound.ts): by its body, so that one that looks the same sounds the same. As many of each as on the streets here. */
 export const MAKES = ['japanese', 'american', 'german', 'korean'] as const
 export type Make = (typeof MAKES)[number]

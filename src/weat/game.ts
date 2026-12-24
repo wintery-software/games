@@ -27,6 +27,7 @@ import { CLOTHES, coverOf, isClothing, leftAfter, type WearPlace, type Worn, typ
 import { type Economy, setEconomy } from './economy'
 import type { Books, ShopNow } from './shopBooks'
 import type { ShopNames } from './shopNames'
+import type { CarNameEdits } from './carNames'
 import { leftAt, type Shop, SHOPS, type Stock, stockNow } from './shops'
 import { setGunEdits, type GunEdits } from './gunEdits'
 import { GUNS, type GunKind, SHOT } from './guns'
@@ -295,6 +296,7 @@ export class World {
   /** What all costs, as told to the pages. */
   private economy: Economy = {}
   private shopNames: ShopNames = {}
+  private carNames: CarNameEdits = {}
   /** What has been added to the alliance's goals and the database may not have yet (alliance.ts), as it is kept; the server writes it there. */
   readonly given = new Map<string, Contribution>()
   /** How far the goals have come, by the database; null: not known yet. */
@@ -972,6 +974,7 @@ export class World {
       economy: this.economy,
       goals: this.goals,
       shopNames: this.shopNames,
+      carNames: this.carNames,
     }
   }
 
@@ -1227,6 +1230,13 @@ export class World {
     if (JSON.stringify(names) === JSON.stringify(this.shopNames)) return
     this.shopNames = names
     this.news.push({ t: 'shopNames', names })
+  }
+
+  /** The cars go by these names from now on (carNames.ts). */
+  setCarNames(names: CarNameEdits) {
+    if (JSON.stringify(names) === JSON.stringify(this.carNames)) return
+    this.carNames = names
+    this.news.push({ t: 'carNames', carNames: names })
   }
 
   /** Changes something of one who is here (worker/weat.ts, change). */

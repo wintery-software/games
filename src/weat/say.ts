@@ -6,8 +6,9 @@ import type { Locale } from '@/i18n/locales'
 import { byName, inGroups } from '@/shared/nameOrder'
 import type { AffixId } from './affixes'
 import type { AttributeKind } from './attributes'
-import type { BikeKind } from './bikes'
-import type { TaxiKind } from './cars'
+import { type BikeKind, bikeOf } from './bikes'
+import { carName } from './carNames'
+import { type TaxiKind, taxiOf } from './cars'
 import type { WearPlace } from './clothes'
 import type { CodexSection } from './codex'
 import type { Doing } from './doings'
@@ -48,6 +49,11 @@ export function placeName(id: string): string {
   if (given) return given
   const key = `weat.place.${id}`
   return t.has(key) ? t(key as 'weat.place.aid') : (placeOfId(id)?.name ?? '')
+}
+/** Of what one drives or rides, by its look: a car's own, the same in every language; a taxi and what has two wheels go by what they are. */
+export function vehicleName(look: number): string {
+  const [taxi, bike] = [taxiOf(look), bikeOf(look)]
+  return carName(look) ?? (bike ? bikeName(bike) : taxi ? taxiName(taxi) : '')
 }
 /** Things of any sort as they are listed: by their names in the player's language. */
 export const named = <T>(all: readonly T[], nameOf: (one: T) => string) => byName(all, nameOf, localeNow())

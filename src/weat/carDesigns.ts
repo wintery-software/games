@@ -3,7 +3,7 @@
 // is on any of them. carBody.ts puts them together.
 
 import type { Flat } from './carShapes'
-import { BODIES, isTaxi, TAXI, TWO_SEATER } from './cars'
+import { type CarKind, carKindOf, TAXI, TWO_SEATER } from './cars'
 
 /** Laid on its side: from `u[0]` to `u[1]` round it from the middle of its nose, its lower and its upper edge over the ground at either end. */
 export type Patch = { u: Flat; low: Flat; high: Flat }
@@ -838,11 +838,14 @@ const GOLDEN: CarDesign = {
   rail: PLASTIC,
 }
 
-/** Which of them each body is (cars.ts, by its size and its make). */
-const DESIGN_OF: readonly CarDesign[] = [SALOON, MUSCLE, SALOON, SPORTING, WEDGE, SALOON, ELECTRIC, STATELY, SALOON, FASTBACK, SALOON, PLAIN, UTILITY, CROSSOVER, UTILITY, WAGON]
+/** How each kind is drawn. */
+const DESIGN_OF: Readonly<Record<CarKind, CarDesign>> = { saloon: SALOON, muscle: MUSCLE, sporting: SPORTING, wedge: WEDGE, electric: ELECTRIC, stately: STATELY, fastback: FASTBACK, plain: PLAIN, utility: UTILITY, crossover: CROSSOVER, wagon: WAGON }
 /** All there are, in the order their pictures lie in (carSkin.ts). */
 export const designs: readonly CarDesign[] = [SALOON, UTILITY, ELECTRIC, DRIVERLESS, MUSCLE, SPORTING, WEDGE, STATELY, FASTBACK, PLAIN, CROSSOVER, WAGON, GOLDEN]
-export const designOf = (look: number) => (look === TWO_SEATER ? GOLDEN : isTaxi(look) ? DRIVERLESS : DESIGN_OF[look % BODIES])
+export const designOf = (look: number) => {
+  const kind = carKindOf(look)
+  return kind ? DESIGN_OF[kind] : look === TWO_SEATER ? GOLDEN : DRIVERLESS
+}
 
 /** How many slits a lid over a wheel has, by which one sees it turn. */
 export const LID_SLITS = 6

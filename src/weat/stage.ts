@@ -18,8 +18,7 @@ import { BikeWheels } from './bikeWheels'
 import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
 import { RollingWheels } from './carWheels'
 import { turned } from './driving'
-import { SKIN_PARS, SKIN_VERTEX } from './carSkin'
-import carSkins from './carSkins.png?url'
+import { loadSkins, paintSkins } from './carPaint'
 import { BrakeLamps } from './brakeLamps'
 import { type CarHarm, type Driver, unharmed } from './carHarm'
 import { BODIES, isTaxi, LOADS, type ParkedCar, taxiLook, type TaxiKind } from './cars'
@@ -472,11 +471,8 @@ export class Stage {
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = T.PCFShadowMap
     const tiles = makeTiles()
-    this.skinned = new T.TextureLoader().loadAsync(carSkins).then(
-      (t) => {
-        Object.assign(t, { flipY: false, colorSpace: T.NoColorSpace, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true })
-        this.skins.value = t
-      },
+    this.skinned = loadSkins().then(
+      (t) => void (this.skins.value = t),
       () => {},
     )
     this.landMaterial = this.glowing(new T.MeshLambertMaterial({ map: tiles.color, normalMap: tiles.relief, normalScale: new T.Vector2(0.9, 0.9), vertexColors: true, color: new T.Color(TINT_MAX, TINT_MAX, TINT_MAX) }), 'sampledDiffuseColor.a', 'sampledDiffuseColor.rgb', true)
@@ -542,11 +538,7 @@ export class Stage {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
       if (isLand) (s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SOIL_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoil = soil;')), (s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SOIL_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SOILED}`))
       // (A car's body is painted with its pictures; what has none, with its colours alone.)
-      if (!isLand) {
-        s.uniforms.skins = this.skins
-        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SKIN_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = aSkin;')
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SKIN_PARS}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = skinned(diffuseColor.rgb);')
-      }
+      if (!isLand) paintSkins(s, this.skins)
       if (isLands && !isLand) for (const k of ['vertexShader', 'fragmentShader'] as const) s[k] = s[k].replace('#include <common>', `#include <common>\n${k === 'vertexShader' ? 'attribute vec2 stem;' : ''} varying vec2 vStem;`)
       if (isLands && !isLand) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStem = stem;')
       if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')

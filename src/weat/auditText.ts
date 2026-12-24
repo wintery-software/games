@@ -9,6 +9,7 @@ import { EVERYWHERE, type EconomyItem } from './economy'
 import { SHOPS } from './shops'
 import { isGear, type GearKind } from './gear'
 import { GUN_FIELDS, gunTextOf, type GunFieldKey } from './gunEdits'
+import { isCarKind, realCar } from './carNames'
 import { functionOf, FUNCTIONS } from './functions'
 import { textOf } from './functions/kinds'
 import { FESTIVAL_NAMES, JOIN_NAMES, KIND_NAMES, WEATHER_NAMES, WHEN_NAMES, dayText, percentText } from './luckPolicy'
@@ -20,7 +21,7 @@ import type { Role } from './tips'
 import { assetTold, TASK_STATES } from './assets'
 import { type Checks, checksText, REPAIR_STATES } from './repairs'
 
-const TYPES: Record<string, string> = { user: '用户', report: '问题反馈', economy: '经济', shop: '商家', market: '实际物价', gun: '枪械', function: '函数', building: '地图建筑', alliance: '联盟目标', tip: '文本', asset: '素材', repair: '自动修复', luck: '运气', past: '早期记录' }
+const TYPES: Record<string, string> = { user: '用户', report: '问题反馈', economy: '经济', shop: '商家', market: '实际物价', gun: '枪械', car: '车辆', function: '函数', building: '地图建筑', alliance: '联盟目标', tip: '文本', asset: '素材', repair: '自动修复', luck: '运气', past: '早期记录' }
 export const typeText = (type: string) => TYPES[type] ?? type
 
 /** Where a line of the guide is told: as one waits, or by whom. */
@@ -37,6 +38,7 @@ export function objectText(type: string, object: string, name: string | null): s
   if (type === 'shop') return placeName(object)
   if (type === 'market' || type === 'gun') return gear(object)
   if (type === 'function') return functionOf(object)?.name ?? object
+  if (type === 'car') return isCarKind(object) ? realCar(object) : object
   if (type === 'asset') return assetTold(object, placeName, gearName)
   if (type === 'building') return object.replace(/^\w+\//, (kind) => `${nameIn(CHECK_NAMES, kind.slice(0, -1)) ?? kind} `)
   if (type === 'luck') return object.slice(object.indexOf('/') + 1)
@@ -53,6 +55,7 @@ const NAMES: Record<string, Record<string, string>> = {
   market: { series: '物价指数', level: '当前指数', nextLevel: '待确认指数' },
   alliance: { model: '模型名称' },
   building: { value: '判定' },
+  car: { brand: '品牌', model: '型号' },
   tip: { isSynced: '同步至其他语言', by: '位置', order: '顺序', trouble: '翻译失败原因', everyHours: '翻译周期', translate: '立即翻译' },
   asset: { state: '状态', wish: '制作要求', cause: '来源', notes: '退回意见', told: '制作说明', rev: '制作提交', 'picture/before': '修改前图片', 'picture/after': '修改后图片', isOn: '自动制作', aDay: '24 小时上限' },
   repair: { isOn: '每日夜间运行', usdADay: '每日费用上限', run: '立即运行', found: '问题种类', usd: '费用', told: '说明', state: '状态', cause: '原因', change: '修改内容', files: '修改文件', checks: '检查结果', rev: '修复提交' },

@@ -43,6 +43,7 @@ import { handleWeatAssets } from './weatAssets'
 import { handleWeatChecks } from './weatChecks'
 import { handleWeatPerformance, type PerformanceEnv } from './weatPerformance'
 import { handleWeatEconomy } from './weatEconomy'
+import { handleWeatCars } from './weatCars'
 import { handleWeatFunctions } from './weatFunctions'
 import { handleWeatGuns } from './weatGuns'
 import { handleWeatLuck, type LuckArea } from './weatLuck'
@@ -149,7 +150,7 @@ const site = {
       return Response.json({ user: { ...user, claims: 0 } })
     }
     // What is edited of Weat: the survival guide's lines (weatTips.ts) and their translations (weatTranslator.ts), the guns' numbers (weatGuns.ts), those the functions go by (weatFunctions.ts), and what of its map is so (weatChecks.ts).
-    const edited = (await handleWeatTips(request, env, user)) ?? (await handleWeatTranslation(request, env, user)) ?? (await handleWeatGuns(request, env, user)) ?? (await handleWeatFunctions(request, env, user)) ?? (await handleWeatChecks(request, env, user))
+    const edited = (await handleWeatTips(request, env, user)) ?? (await handleWeatTranslation(request, env, user)) ?? (await handleWeatGuns(request, env, user)) ?? (await handleWeatFunctions(request, env, user)) ?? (await handleWeatChecks(request, env, user)) ?? (await handleWeatCars(request, env, user))
     if (edited) return edited
     // What all costs there, as its admins and shops' owners change it (weatEconomy.ts), and as it follows real prices (weatMarket.ts).
     const economy = (await handleWeatEconomy(request, env, user)) ?? (await handleWeatMarket(request, env, user))
