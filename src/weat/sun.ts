@@ -59,5 +59,13 @@ export function minutesAt(ms: number) {
   const [h, m] = clock.format(ms).split(':').map(Number)
   return h * 60 + m
 }
+let calendar: Intl.DateTimeFormat | null = null
+/** The day there: as its date is written (2026-12-24). */
+export function dateAt(ms: number) {
+  calendar ??= new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+  return calendar.format(ms)
+}
+/** And of the week, Sunday the first (0 to 6). */
+export const weekdayAt = (ms: number) => new Date(`${dateAt(ms)}T00:00Z`).getUTCDay()
 /** The time today, by those clocks, so many minutes into the day. */
 export const timeAt = (ms: number, minutes: number) => ms + (minutes - minutesAt(ms)) * 60_000

@@ -32,7 +32,7 @@ Each tip is shown right after a lead-in meaning "Did you know?". The joke is alw
 - Carry the joke over, not the words. Say it as a native writer of that language would write it, deadpan, in plain everyday words. If a line is a known saying or meme there, use the wording people know it by.
 - Never explain the joke, wink at it, or add anything to it: no exclamation marks, no emoji.
 - One line each, no full stop at the end, at most one comma. English and Spanish begin with a capital letter; Japanese is in the plain form (常体), Korean in the plain form (-다).
-- zh-TW is what is said in Taiwan, not only its characters.
+- zh-TW is what is said in Taiwan, not only its characters. A zombie (丧尸) is 喪屍 there, as everywhere in the game.
 - Characters at the most: ${OTHER_LOCALES.map((l) => `${l} ${TIP_MAX[l]}`).join(', ')}. Shorter is better.
 
 Examples:

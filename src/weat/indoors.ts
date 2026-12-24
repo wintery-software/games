@@ -6,6 +6,7 @@ import { doorAt, doorsOf, outOf, type Door } from './doors'
 import type { Here } from './game'
 import { CHUNK, cornerOf, isAmongRooms, SQUARES, type Grid } from './grid'
 import type { From, Horde } from './horde'
+import { isOpenAt } from './hours'
 import type { Land } from './land'
 import type { Mood } from './mutter'
 import type { FromWorld, Inside, News } from './net'
@@ -28,6 +29,8 @@ export type Passing = { way: Way | 'away'; until: number; isGuarded: boolean; do
 export type KeptIn = { place: string; x: number; y: number; z: number }
 
 const round = (v: number) => Math.round(v * 1000) / 1000
+/** What one is served with at a shop, in its hours alone (hours.ts). */
+const SERVED: ReadonlySet<string> = new Set(['shop', 'treat', 'surgery'])
 
 /** The page may be so far from where the server has it (m). */
 const SLACK = 1
@@ -143,6 +146,7 @@ export class Indoors {
     if (!door) return
     const plan = planOf(door.place)
     if (plan.isPrivate && !p.flat) return this.host.no(p, 'weat.no.noHome')
+    if (!isOpenAt(door.place, this.host.now())) return this.host.no(p, 'weat.no.closed')
     this.pass(p, 'in', goIn(gateOf(door), p).takes, this.guard(p), this.doors.indexOf(door))
   }
   /** Whether nothing harms them on a way they begin now. */
@@ -288,6 +292,11 @@ export class Indoors {
     if (refused) {
       if (refused === 'weat.no.staffRefuses') this.talks(p, fixture, place, 'refuses')
       return host.no(p, refused)
+    }
+    // (Whoever is still in as it shuts is served no more; what is of the talk, or their own work, goes on.)
+    if (SERVED.has(fixture.does ?? '') && (ask as { talks?: unknown } | null)?.talks !== true && !isOpenAt(place.id, host.now())) {
+      this.talks(p, fixture, place, 'refuses')
+      return host.no(p, 'weat.no.closed')
     }
     const state = this.states.get(place.id) ?? {}
     this.states.set(place.id, state)

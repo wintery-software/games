@@ -22,11 +22,11 @@ export async function logged<T>(db: D1Database, { by, task, detail, at }: Done, 
   return done
 }
 
-/** The log, newest first, LOG_PAGE at a time, from before that entry on. */
-export async function readLog(db: D1Database, before: number): Promise<LogEntry[]> {
+/** The log, newest first, LOG_PAGE at a time, from before that entry on; `task`: of that alone. */
+export async function readLog(db: D1Database, before: number, task: string | null = null): Promise<LogEntry[]> {
   const { results } = await db
-    .prepare('SELECT l.id, l.user_id, u.username, u.name, l.task, l.detail, l.result, l.created_at FROM admin_log l LEFT JOIN users u ON u.id = l.user_id WHERE l.id < ? ORDER BY l.id DESC LIMIT ?')
-    .bind(before, LOG_PAGE)
+    .prepare('SELECT l.id, l.user_id, u.username, u.name, l.task, l.detail, l.result, l.created_at FROM admin_log l LEFT JOIN users u ON u.id = l.user_id WHERE l.id < ?1 AND (?2 IS NULL OR l.task = ?2) ORDER BY l.id DESC LIMIT ?3')
+    .bind(before, task, LOG_PAGE)
     .all<{ id: number; user_id: string; username: string | null; name: string | null; task: Task; detail: string; result: string | null; created_at: number }>()
   return results.map((r) => ({ id: r.id, user: { id: r.user_id, username: r.username, name: r.name }, task: r.task, detail: r.detail, result: r.result, createdAt: r.created_at }))
 }
