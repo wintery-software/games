@@ -3,7 +3,7 @@ import { useForm } from '@tanstack/react-form'
 import { Minus, Plus, Search } from 'lucide-react'
 import * as z from 'zod'
 
-import { sendAdmin } from '@/components/AuditReason'
+import { sendAdmin, unlessAsked } from '@/components/AuditReason'
 import { PageTurner, usePages } from '@/components/Pages'
 import { DraftActions, useDraft, useLive, WithDraft, type AdminShop } from '@/components/WeatAdminDraft'
 import { Changed, Money, Part, Tells, useNow, ValueButton } from '@/components/WeatAdminParts'
@@ -184,7 +184,7 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
 function StockButton({ shop, kind, n }: { shop: string; kind: GearKind; n: number }) {
   const [isOpen, setIsOpen] = useState(false)
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover open={isOpen} onOpenChange={unlessAsked(setIsOpen)}>
       <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums max-sm:px-2 sm:min-w-14" aria-label={`${gearName(kind)}库存：修改`} />}>{n || <span className="text-destructive">售罄</span>}</PopoverTrigger>
       <PopoverContent align="end" className="shadcn w-64">
         <PopoverTitle>{gearName(kind)}库存</PopoverTitle>

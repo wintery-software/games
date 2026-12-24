@@ -27,6 +27,9 @@ export function sendAdmin(path: string, body?: unknown, { method = 'POST', reaso
   return reason ? send(reason) : new Promise((done) => ask({ send, done }))
 }
 
+/** For a popover whose form asks: it is not put away by the dialog over it, and what was written in it is there still if nothing comes of it. */
+export const unlessAsked = (set: (isOpen: boolean) => void) => (isOpen: boolean) => void (asked || set(isOpen))
+
 export function ReasonAsked() {
   const now = useSyncExternalStore(subscribe, () => asked, () => null)
   return now && <ReasonForm {...now} />
