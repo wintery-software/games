@@ -1,6 +1,6 @@
 // What a recording says of itself, so that any file put in the place of another plays as it should: where its sound
 // begins and ends, how loud it is, where it may go round, and how often an engine in it fires. recordings.ts asks it of
-// what the page has decoded, scripts/weat-sound-files.mjs of the files as they are. (Nothing is imported here: the script reads it too.)
+// what the page has decoded, scripts/sounds.mjs of the files as they are. (Nothing is imported here: the script reads it too.)
 
 /** Under this a sample is nothing: what a decoder or an encoder has put before it and after it. */
 const NOTHING = 0.0015
