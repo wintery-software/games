@@ -4,7 +4,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { CAR_HEALTH, unharmed } from '@/weat/carHarm'
+import { CAR_HEALTH, paneOf, unharmed } from '@/weat/carHarm'
 import { inCar, ofCar, outOfCar, sizeOf } from '@/weat/cars'
 import { burnt, crashCost, drive, DRIVE_V, FILL_S, isAtPumps, powerOf, type Driven, type Wheel } from '@/weat/driving'
 import { World } from '@/weat/game'
@@ -330,6 +330,45 @@ describe('whoever is in its way', () => {
     c.harm.glass = 4
     run(w, 9)
     expect(p.health).toBeLessThan(100)
+  })
+  test('a window keeps off what beats on its side, whatever the others are, until it breaks; and is seen to crack first', () => {
+    const { w, c, p } = scene()
+    board(w, c)
+    c.harm.glass = 1 | 2 | 8
+    const at = inCar(c, 0, 2)
+    w.horde.add('walker', at.x, w.grid.floorUnder(at.x, at.z, c.y + 2), at.z)
+    let isCracked = false
+    for (let i = 0; i < 60 && paneOf(c.harm, 2) !== 'broken'; i++) {
+      run(w, 1)
+      isCracked ||= paneOf(c.harm, 2) === 'cracked'
+      expect([p.health, p.effects]).toEqual([100, {}])
+    }
+    expect(isCracked).toBe(true)
+    expect(c.harm.glass & 4).toBe(4)
+    run(w, 9)
+    expect(p.health).toBeLessThan(100)
+  })
+  test('one that bursts or spits beside whole windows does them no harm, nor poisons them', () => {
+    for (const kind of ['bloater', 'spitter'] as const) {
+      const { w, c, p } = scene()
+      board(w, c)
+      const at = inCar(c, 0, kind === 'spitter' ? 6 : 2)
+      w.horde.add(kind, at.x, w.grid.floorUnder(at.x, at.z, c.y + 2), at.z)
+      run(w, 8)
+      expect(c.harm.health).toBeLessThan(CAR_HEALTH)
+      expect([p.health, p.effects]).toEqual([100, {}])
+    }
+  })
+  test('what it runs into harms whoever is in it only if that breaks the window', () => {
+    for (const v of [5, 8.5, 9.9, 10.5, 17]) {
+      const { w, c, p } = scene()
+      board(w, c)
+      c.v = v
+      w.traffic.crash(c, v, null, null)
+      expect(c.harm.health).toBeLessThan(CAR_HEALTH)
+      expect(p.health < 100).toBe(c.harm.glass > 0)
+      expect(p.health < 100).toBe(v > 10)
+    }
   })
   test('it blows up under them: they are thrown out of it, and hurt', () => {
     const { w, c, p } = scene()

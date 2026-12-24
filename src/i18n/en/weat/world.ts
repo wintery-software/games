@@ -28,6 +28,7 @@ export default {
   hud: {
     menu: 'Menu',
     meters: { car: 'Condition', fuel: 'Fuel', now: 'Current' },
+    windows: { name: 'Windows', sides: { front: 'Front', back: 'Rear', left: 'Left', right: 'Right' }, states: { whole: 'Intact', cracked: 'Cracked', broken: 'Broken' } },
     reloading: 'Reloading',
     level: 'Level ',
     attack: 'Attack',
