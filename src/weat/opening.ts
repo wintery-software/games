@@ -60,7 +60,7 @@ export const SCENES: readonly Scene[] = [
       { x: 0.7, z: -0.2, wide: 14, turn: -0.3, raised: 0.56 },
     ],
   },
-  { key: 'dawn', sun: { height: 16, azimuth: 210 }, day: [0.62, 1], cloud: 0.1, fog: 0.08, wind: [1.2, 0.4], from: 57.5, to: 68.6, eyes: [{ x: 560.5, z: 513.2, wide: 23, ...ACROSS }, { x: 581.5, z: 513.2, wide: 23, ...ACROSS }] },
+  { key: 'dawn', sun: { height: 16, azimuth: 210 }, day: [0.62, 1], cloud: 0.1, fog: 0.08, wind: [1.2, 0.4], from: 57.5, to: 70, eyes: [{ x: 560.5, z: 513.2, wide: 23, ...ACROSS }, { x: 581.5, z: 513.2, wide: 23, ...ACROSS }] },
 ]
 export const OPENING_S = SCENES.at(-1)!.to
 
@@ -81,10 +81,14 @@ export const BLACKOUT_S = 6.8
 export const BLACKOUT_V = 13
 export const RELIT_S = 7
 export const RELIT_V = 9
+/** The ranks at the end of the street come on (s); they stand still a moment more, and set out as one: their first three steps are heard as they fall (s after). */
+export const RANKS_S = 65
+export const RANKS_OFF_S = 1.27
+export const RANKS_V = 1.024
 
 /** What is heard, one sound at a time: when (s), and how far off (m). */
 export const CUES: readonly { at: number; name: Sound; far: number; k?: number }[] = [
-  { at: ESCAPE_S, name: 'opening-escape', far: 0 },
+  { at: 11, name: 'opening-escape', far: 0 },
   ...running(ESCAPE_S + 1, 3, 'run-stone', 3),
   ...running(15.8, 3.4, 'run-asphalt', 3),
   { at: 16.6, name: 'robot-siren', far: 24 },
@@ -96,7 +100,7 @@ export const CUES: readonly { at: number; name: Sound; far: number; k?: number }
   { at: 39, name: 'opening-power', far: 0 },
   { at: 47, name: 'opening-typing', far: 6 },
   { at: 52, name: 'opening-typing', far: 6 },
-  { at: 64.9, name: 'opening-ranks', far: 0 },
+  { at: RANKS_S, name: 'opening-ranks', far: 0 },
 ]
 /** Some who run: their steps, from when on (s) and for how long. */
 function running(from: number, s: number, name: Sound, far: number) {

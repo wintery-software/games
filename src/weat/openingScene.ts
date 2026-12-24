@@ -11,7 +11,7 @@ import type { Gender } from './gender'
 import type { Grid } from './grid'
 import type { Land } from './land'
 import type { HeldKind } from './net'
-import { BLACKOUT_S, BLACKOUT_V, darkAt, DIP_S, ESCAPE_S, eyeAt, type Eye, mix, OPENING_S, RELIT_S, RELIT_V, type Scene, sceneAt, type SceneKey, SCENES, SCREEN_ASPECT, UPRIGHT_K, WIDE_K_MAX } from './opening'
+import { BLACKOUT_S, BLACKOUT_V, darkAt, DIP_S, ESCAPE_S, eyeAt, type Eye, mix, OPENING_S, RANKS_OFF_S, RANKS_S, RANKS_V, RELIT_S, RELIT_V, type Scene, sceneAt, type SceneKey, SCENES, SCREEN_ASPECT, UPRIGHT_K, WIDE_K_MAX } from './opening'
 import { buildCamp, buildCellar, buildHall, BULB, CORE, goneAt, type Hall, SEAT_H, SEATS } from './openingSets'
 import type { RobotKind } from './robots'
 import type { CarModel, PersonModel, Power, RobotModel, SetLight, Stage } from './stage'
@@ -105,9 +105,9 @@ const ROBOTS: Record<SceneKey, readonly RobotRole[]> = {
   dawn: RANKS.map(({ row, file, n }): RobotRole => ({
     kind: file === 0 && row === 2 ? 'demolisher' : (['humanoid', 'humanoid', 'riot', 'hound', 'humanoid', 'patrol', 'humanoid', 'courier'] as const)[(n * 5 + file) % 8],
     path: [[579 + file * 2.4 + (row % 2) * 0.7, 511.6 + row * 1.6], [540, 511.6 + row * 1.6]],
-    v: 1,
+    v: RANKS_V,
     level: 3 + ((n * 7) % 16),
-    from: 7.4 + file * 0.16,
+    from: RANKS_S + RANKS_OFF_S - SCENES.at(-1)!.from,
     faces: WEST,
   })),
 }
