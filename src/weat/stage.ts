@@ -59,6 +59,7 @@ import { entryOf, FLOOR_Y, originOf, type Fixture, type RoomPlan, type Side } fr
 import { lookInto, sizeOfRoom, type Clear } from './roomView'
 import { harmAt, struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
+import type { Shelter } from './shelter'
 import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
 import { lightOf, type SignalLight } from './signals'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
@@ -192,8 +193,15 @@ const OUTLINES = { own: FIGURE_LAYER, foe: 4, other: 5, foeInDark: 6 } as const
 export type Outline = keyof typeof OUTLINES
 const FOE = [1, 0.13, 0.07] as const
 const OUTLINE_COLORS = { own: [0.2, 0.65, 0.97], foe: FOE, other: [0.4, 0.95, 0.3], foeInDark: FOE } as const
-/** What the outlined are drawn with, for the finished picture to tell by its alpha: the player, or a thing (1), over all others, whoever is before them; one outlined only where covered (0.5); or there and where seen (0.7). */
-const flatOf = (who: Outline) => new T.MeshBasicMaterial({ color: new T.Color(...OUTLINE_COLORS[who]), opacity: who === 'own' ? 1 : who === 'foeInDark' ? 0.7 : 0.5, blending: T.NoBlending, depthTest: who !== 'own' })
+type Apart = Outline | 'thing'
+const layerOf = (who: Apart) => (who === 'thing' ? THING_LAYER : OUTLINES[who])
+/** What tells them apart in the finished picture, by its alpha: a thing is outlined all round; the player, over all others, wherever anything covers them; a foe in the dark, seen or seen through something; the others, where what is seen through covers them. */
+const APART_ALPHAS = { thing: 1, own: 0.9, foeInDark: 0.7, foe: 0.5, other: 0.5 } as const satisfies Record<Apart, number>
+/** What they are drawn with. (Whoever is before the player leaves them as they are drawn: they come first, and what they are on is marked.) */
+const flatOf = (who: Apart) =>
+  new T.MeshBasicMaterial({ color: new T.Color(...OUTLINE_COLORS[who === 'thing' ? 'own' : who]), opacity: APART_ALPHAS[who], blending: T.NoBlending, depthTest: who !== 'thing', stencilWrite: true, stencilRef: 1, ...(who === 'own' ? { stencilZPass: T.ReplaceStencilOp } : { stencilFunc: T.NotEqualStencilFunc }) })
+/** How far the player reaches from their middle with what they hold, and their car (m). */
+const OWN_R = { figure: 2.4, car: 5 }
 
 /**
  * A tile's colour or relief: the pixel of it that is met, or, by `soft`, the middle of the four round it that a small
@@ -314,13 +322,12 @@ export class Stage {
   private ground = { c: -1, y: 0 }
   private isVeil = { value: 0 }
   private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
-  private flat = flatOf('own')
-  private flats = { foe: flatOf('foe'), other: flatOf('other'), foeInDark: flatOf('foeInDark') }
+  private flats = { own: flatOf('own'), thing: flatOf('thing'), foe: flatOf('foe'), other: flatOf('other'), foeInDark: flatOf('foeInDark') }
   /** The zombies, people and cars that are outlined now, and as what. */
   private outlined = new Map<T.Object3D, Outline>()
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
-  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[] }>()
+  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; shelters: Shelter[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[] }>()
   private stale = new Set<number>()
   /** Those the sky knows the height of. */
   private covered = new Set<number>()
@@ -445,11 +452,13 @@ export class Stage {
     this.target = target(T.HalfFloatType)
     this.veilTarget = target(T.HalfFloatType)
     this.figureTarget = target(T.UnsignedByteType)
+    this.figureTarget.stencilBuffer = true
+    Object.assign(this.figureTarget.depthTexture!, { type: T.UnsignedInt248Type, format: T.DepthStencilFormat })
     this.liftTarget = target(T.HalfFloatType)
     // (All of them: with others, the land would take shaders of its own there.)
     for (const l of [this.sun, this.air, ...this.lamps, ...this.beams, ...this.effects.lights, ...this.entrances.lights]) l.layers.enable(VEIL_LAYER)
     this.sky.group.traverse((o) => o instanceof T.Light && o.layers.enable(VEIL_LAYER))
-    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, figureZ: { value: this.figureTarget.depthTexture }, outline: { value: 0 }, covered: { value: 0 }, drain: { value: 0 }, grainAt: this.grain, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
+    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, figureZ: { value: this.figureTarget.depthTexture }, outline: { value: 0 }, own: { value: 0 }, ownAt: { value: new T.Vector4() }, ownY: { value: 0 }, covered: { value: 0 }, drain: { value: 0 }, grainAt: this.grain, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.untune = weatTuning.on((k) => {
       if (k === 'playerShare') this.fit()
@@ -679,7 +688,7 @@ export class Stage {
       }
       return { crossing, way, lit: { red: burning('red'), yellow: burning('yellow'), green: burning('green') } }
     })
-    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns, signals })
+    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns, shelters: model.shelters, signals })
   }
   private drop(c: number) {
     const was = this.chunks.get(c)
@@ -777,7 +786,7 @@ export class Stage {
     for (const d of doors) this.addThing(d.id, doorGeometry(d))
   }
   private thingMesh(g: T.BufferGeometry) {
-    const mesh = new T.Mesh(g, this.flat)
+    const mesh = new T.Mesh(g, this.flats.thing)
     mesh.layers.set(THING_LAYER)
     return mesh
   }
@@ -1118,6 +1127,9 @@ export class Stage {
   private *crowns() {
     for (const { crowns } of this.chunks.values()) yield* crowns
   }
+  private *shelters() {
+    for (const { shelters } of this.chunks.values()) yield* shelters
+  }
   /** A cell framed: the one to be dug, or the one something is about to be put in (`cell`: what), shown there. */
   frame(at: { x: number; y: number; z: number; look: 'here' | 'far' | 'no'; cell?: number; isBehind?: boolean } | null) {
     this.mark.visible = !!at
@@ -1298,8 +1310,8 @@ export class Stage {
     this.up.crossVectors(this.toCamera, this.right)
   }
 
-  /** Draws the world as it is now, `dt` s on (what is in it goes at its own `pace`), looking at (x, y, z); `keys`: which way they turn it (turning.ts); `isMet`: whether something that moves is on the way from a point to the camera. */
-  draw(x: number, y: number, z: number, day: number, sun: { height: number; azimuth: number }, dt: number, keys = 0, isMet: (p: Point, d: Point) => boolean = () => false) {
+  /** Draws the world as it is now, `dt` s on (what is in it goes at its own `pace`), looking at (x, y, z); `keys`: which way they turn it (turning.ts). */
+  draw(x: number, y: number, z: number, day: number, sun: { height: number; azimuth: number }, dt: number, keys = 0) {
     this.approach(dt)
     const isTurned = this.turning.step(dt, keys)
     if (isTurned) this.orient()
@@ -1310,11 +1322,11 @@ export class Stage {
       this.survey()
       this.renew()
     }
-    // (Nothing hides them in a room but the bars of a cage.)
+    // (In a room nothing is seen through but the bars of a cage.)
     this.lookThroughCage()
     const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
-    this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
+    this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), () => this.shelters(), figure ? this.groundAt(figure.x, figure.z) : 0)
     this.room?.papers?.move(dt)
     for (const m of this.room?.baths ?? []) m.turn(dt, m.place.id === this.bath?.id ? this.bath.bathing : null, this.effects)
     if (this.room) {
@@ -1419,11 +1431,11 @@ export class Stage {
     const { width, height } = this.target
     if (this.liftTarget.width !== width || this.liftTarget.height !== height) this.liftTarget.setSize(width, height)
     this.lift.set(ride, width, height)
-    const { t, z, isLaid, outline, fog, drain, share } = this.post.uniforms
-    const was = [t, z, isLaid, outline, fog, drain, share].map((u) => [u, u.value] as const)
+    const { t, z, isLaid, outline, own, covered, fog, drain, share } = this.post.uniforms
+    const was = [t, z, isLaid, outline, own, covered, fog, drain, share].map((u) => [u, u.value] as const)
     Object.assign(t, { value: this.liftTarget.texture })
     Object.assign(z, { value: this.liftTarget.depthTexture })
-    for (const u of [isLaid, outline, fog, drain]) u.value = 0
+    for (const u of [isLaid, outline, own, covered, fog, drain]) u.value = 0
     share.value = ride.share
     this.gl.shadowMap.autoUpdate = true
     this.gl.setRenderTarget(this.liftTarget)
@@ -1462,7 +1474,7 @@ export class Stage {
     // As they are for their shadows, and as the figure; and by themselves.
     const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
     const [apart, alone] = [new T.Group(), new T.Group()]
-    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), new T.Mesh(land, this.landShadow), body(this.bodyShadow), new T.Mesh(things.geometry, this.flat), body(this.flat))
+    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), new T.Mesh(land, this.landShadow), body(this.bodyShadow), new T.Mesh(things.geometry, this.flats.own), body(this.flats.own))
     if (leafy?.customDepthMaterial) apart.add(new T.Mesh(leafy.geometry, leafy.customDepthMaterial))
     alone.add(new T.Mesh(things.geometry, this.material), body(this.bodyMaterial))
     // (A shader is of what it draws to, too: a picture of a thing, the world's own, then the screen.)
@@ -1565,7 +1577,7 @@ export class Stage {
     this.gl.shadowMap.autoUpdate = true
     this.gl.setRenderTarget(this.target)
     this.gl.render(this.scene, this.camera)
-    this.drawApart(true, [FIGURE_LAYER])
+    this.drawApart(true, ['own'])
     for (const [o, isVisible, isCulled, mask] of were) (o.visible = isVisible), (o.frustumCulled = isCulled), (o.layers.mask = mask)
     this.kept.touch()
   }
@@ -1579,26 +1591,36 @@ export class Stage {
     room.cage.hides = !!figure && CAGED_AT.some((h) => new T.Ray(at.set(figure.x, figure.y + h, figure.z), this.toCamera).intersectsBox(box))
     mesh.material = room.cage.hides ? this.clearMaterial : this.material
   }
-  /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
+  /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. (The player always: whether anything covers them, and what of them, is told by the picture alone, whatever it is.) */
   private reveal() {
-    const { isLaid, outline, covered } = this.post.uniforms
+    const { isLaid, outline, own, covered } = this.post.uniforms
     const isOn = this.veil.isOn
-    const isThing = [...this.things.values()].some((t) => t.mesh.visible)
-    const isCaged = !!this.room?.cage?.hides
-    const isFigure = this.room ? isCaged : !!this.figure && (isOn || this.veil.isHidden)
-    const isHidden = isThing || isCaged || (this.veil.isHidden && !!this.figure)
+    const others = new Set(this.outlined.values())
+    const isInDark = !this.room && others.has('foeInDark')
+    const apart: Apart[] = []
+    if (TUNED.outlinePx && this.figure && (this.figure.model.visible || others.has('own'))) apart.push('own')
+    if (isOn) for (const who of ['foe', 'other'] as const) if (others.has(who)) apart.push(who)
+    if (isInDark) apart.push('foeInDark')
+    if ([...this.things.values()].some((t) => t.mesh.visible)) apart.push('thing')
     isLaid.value = isOn ? 1 : 0
-    outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
-    const isInDark = !this.room && [...this.outlined.values()].includes('foeInDark')
+    outline.value = apart.includes('thing') ? THING_OUTLINE_PX : 0
+    own.value = apart.includes('own') ? TUNED.outlinePx : 0
     covered.value = isOn || isInDark ? TUNED.outlinePx : 0
-    // (Hidden by the very wall whose door it is, the player is outlined with it.)
-    const others = isOn ? [...this.chunks].filter(([c]) => !this.veil.isIn(c)).flatMap(([, { land, things, leaves }]) => (leaves ? [land, things, leaves] : [land, things])) : []
-    for (const m of others) m.visible = false
-    if (isOn || isHidden || isInDark) this.drawApart(isOn, [...(isThing ? [THING_LAYER] : []), ...(isFigure || (!isThing && this.figure) ? [FIGURE_LAYER] : [])])
-    for (const m of others) m.visible = true
+    if (own.value) this.placeOwn(this.figure!, others.has('own') ? OWN_R.car : OWN_R.figure)
+    const elsewhere = isOn ? [...this.chunks].filter(([c]) => !this.veil.isIn(c)).flatMap(([, { land, things, leaves }]) => (leaves ? [land, things, leaves] : [land, things])) : []
+    for (const m of elsewhere) m.visible = false
+    if (isOn || apart.length) this.drawApart(isOn, apart)
+    for (const m of elsewhere) m.visible = true
   }
-  /** `outlined`: the layers of what is drawn round, seen through or not: a thing there is something to do with, whoever is the figure. */
-  private drawApart(isOn: boolean, outlined: readonly number[]) {
+  /** Where in the picture the player is, no farther from their middle than `r` (m): their outline is looked for there alone. */
+  private placeOwn({ x, y, z }: Point, r: number) {
+    const { ownAt, ownY } = this.post.uniforms
+    const { position, right: w, top: h } = this.camera
+    const at = new T.Vector3(x, y + PLAYER_H / 2, z).sub(position)
+    ownAt.value.set(0.5 + at.dot(this.right) / (2 * w), 0.5 + at.dot(this.up) / (2 * h), r / (2 * w), r / (2 * h))
+    ownY.value = y
+  }
+  private drawApart(isOn: boolean, apart: readonly Apart[]) {
     const { background } = this.scene
     this.scene.background = null
     // (Nothing has moved since the picture itself was drawn: neither shadows, places nor joints are worked out again.)
@@ -1616,15 +1638,11 @@ export class Stage {
     this.gl.setRenderTarget(this.figureTarget)
     this.gl.clear()
     this.gl.autoClear = false
-    const outline = (material: T.Material, layers: readonly number[]) => {
-      this.scene.overrideMaterial = material
-      this.camera.layers.disableAll()
-      for (const layer of layers) this.camera.layers.enable(layer)
+    for (const who of apart) {
+      this.scene.overrideMaterial = this.flats[who]
+      this.camera.layers.set(layerOf(who))
       again()
     }
-    const others = new Set(this.outlined.values())
-    for (const who of ['foe', 'other', 'foeInDark'] as const) if (others.has(who) && (isOn || who === 'foeInDark')) outline(this.flats[who], [OUTLINES[who]])
-    if (outlined.length) outline(this.flat, outlined)
     this.gl.autoClear = true
     this.scene.overrideMaterial = null
     this.camera.layers.set(0)
@@ -1761,7 +1779,7 @@ export class Stage {
     })
     for (const g of [...this.gear.values(), ...this.fullGuns.values()]) g.dispose()
     for (const t of [this.veilTarget, this.figureTarget]) t.dispose()
-    for (const m of [this.flat, ...Object.values(this.flats)]) m.dispose()
+    for (const m of Object.values(this.flats)) m.dispose()
     this.veil.caps.geometry.dispose()
     this.veil.caps.material.dispose()
     this.aimLine.dispose()
@@ -1781,8 +1799,11 @@ export class Stage {
 const LEAF_LINE = 2.4
 /** Where the picture's alpha is less, a flame is before what is there (fires.ts), and no line is drawn. */
 const FLAME_ALPHA = 0.35
-/** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; for one who has fallen, the colours gone (`drain`) and the edges dark; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between (their grain on the land: grain.ts). */
-const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure,figureZ;uniform vec2 px,drift,grainAt;uniform float fog,isLaid,outline,covered,drain,share;uniform vec3 fogColor,eye,across,up,toCamera;
+/** The player is covered by what is so far before them, and no lower than this over their feet (m): grass and a kerb cover nothing. */
+const HIDES_FROM = 0.15
+const HIDES_H = 0.35
+/** The small picture, finished: what hides the player laid over it, and the outline of whatever of them is covered; fog, thickest low on the land and drifting with the wind; for one who has fallen, the colours gone (`drain`) and the edges dark; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between (their grain on the land: grain.ts). */
+const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure,figureZ;uniform vec2 px,drift,grainAt;uniform float fog,isLaid,outline,own,ownY,covered,drain,share;uniform vec4 ownAt;uniform vec3 fogColor,eye,across,up,toCamera;
 float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 const mat3 A=mat3(.4122,.2119,.0883,.5363,.6807,.2817,.0514,.1074,.6300),B=mat3(.2105,1.978,.0259,.7936,-2.4286,.7828,-.0041,.4506,-.8087);
@@ -1792,14 +1813,17 @@ float bayer(vec2 p){ivec2 i=ivec2(mod(p,4.));int m[16]=int[16](0,8,2,10,12,4,14,
 float e(vec2 o){return texture2D(veilZ,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
 vec4 g(vec2 o){return texture2D(figure,u+o*px);}
 bool isCovered(vec2 o){float w=d(o);return texture2D(veil,u+o*px).a>0.&&e(o)<w&&texture2D(figureZ,u+o*px).r*${(FAR - NEAR).toFixed(1)}<w+.3;}
+bool isHid(vec2 o){float w=isLaid>0.?min(d(o),e(o)):d(o);return texture2D(figureZ,u+o*px).r*${(FAR - NEAR).toFixed(1)}-w>${HIDES_FROM.toFixed(2)}&&eye.y+up.y*((u+o*px).y*2.-1.)-toCamera.y*(w+${NEAR.toFixed(1)})>ownY+${HIDES_H.toFixed(2)};}
 bool isShown(vec2 o,float a){return isLaid>0.&&isCovered(o)||a>.6&&texture2D(figureZ,u+o*px).r*${(FAR - NEAR).toFixed(1)}<d(o)+.3;}
 vec3 low(vec3 c){return c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));}
 void main(){vec4 seen=texture2D(t,u);vec3 c=low(seen.rgb);
 float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(seen.a>${FLAME_ALPHA}&&far-here>(seen.a<.6?${LEAF_LINE}:.8)&&max(bend(vec2(1.,0.)),bend(vec2(0.,1.)))>1.1)c*=.55;
-float who=isLaid>0.||outline>0.||covered>0.?g(vec2(0.)).a:0.,me=who>.9||who>.3&&isLaid>0.&&isCovered(vec2(0.))?1.:0.;
+bool isBy=own>0.&&abs(u.x-ownAt.x)<ownAt.z&&abs(u.y-ownAt.y)<ownAt.w;
+float who=isLaid>0.||outline>0.||covered>0.||isBy?g(vec2(0.)).a:0.,me=who>.8||who>.3&&isLaid>0.&&isCovered(vec2(0.))?1.:0.;
 if(isLaid>0.){vec4 v=texture2D(veil,u);float w=e(vec2(0.));if(v.a>0.&&w<here){v.rgb=low(v.rgb);if(max(max(e(vec2(1.,0.)),e(vec2(-1.,0.))),e(vec2(0.,1.)))-w>.8)v.rgb*=.5;
 c=here>${(FAR - NEAR - 1).toFixed(1)}?v.rgb*.5:mix(v.rgb,c,mix(v.a,1.,me*.7));}}
-if((outline>0.||covered>0.)&&who<.9){vec3 line;float o=0.;for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++){float r=i*i+j*j-.5;if(r>max(outline*outline,covered*covered))continue;vec4 q=g(vec2(i,j));if(q.a>.9&&r<=outline*outline)o=1.,line=q.rgb;else if(o<.5&&q.a>.3&&q.a<.9&&who<.3&&r<=covered*covered&&isShown(vec2(i,j),q.a))o=.5,line=q.rgb;}if(o>0.)c=line;}
+if((outline>0.||covered>0.||isBy)&&(who<.8||who>.95)){vec3 line;float o=0.,most=max(max(outline*outline,covered*covered),isBy?own*own:0.);for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++){float r=i*i+j*j-.5;if(r>most)continue;vec4 q=g(vec2(i,j));
+if(q.a>.95){if(who<.8&&r<=outline*outline)o=1.,line=q.rgb;}else if(q.a>.8){if(isBy&&r<=own*own&&isHid(vec2(i,j)))o=1.,line=q.rgb;}else if(o<.5&&q.a>.3&&who<.3&&r<=covered*covered&&isShown(vec2(i,j),q.a))o=.5,line=q.rgb;}if(o>0.)c=line;}
 if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-toCamera*(here+${NEAR.toFixed(1)});
 vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
 vec3 l=B*pow(max(A*c,0.),vec3(1./3.));if(drain>0.){l.yz*=1.-.9*drain;l.x*=1.-drain*(.04+.45*smoothstep(.45,1.35,length(u*2.-1.)));}float b=bayer(gl_FragCoord.xy+grainAt);l.yz*=.93;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;

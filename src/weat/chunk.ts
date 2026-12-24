@@ -13,6 +13,7 @@ import type { Grime, Stand } from './ruin'
 import { isSpill, lookOfStand, signalLit, SPILLS } from './ruinModel'
 import { apart } from './laid'
 import { deepAt, dustAt, groundReader, markOn, type Made, type Scar } from './scar'
+import { shelterOf, type Shelter } from './shelter'
 import { armOf, SIGNALS, type SignalLight } from './signals'
 import { fineTile, tileAt, tileOf, TILE_VARIANTS } from './tiles'
 
@@ -30,7 +31,7 @@ const FILE_SIDE = [-1, 0, 1, 2, 3]
 /** The land's colours are kept over this, to go a little over 1 (the material's own colour puts it back: stage.ts). */
 export const TINT_MAX = 1.5
 
-export type ChunkModel = { land: T.BufferGeometry; things: T.BufferGeometry; /** The leaves of its trees and bushes (foliage.ts); null: it has none. */ leaves: T.BufferGeometry | null; /** The lamps in it, and the trees' crowns: each its middle, and how far it reaches round and up. */ lamps: Lamp[]; crowns: Crown[]; signals: SignalModel[] }
+export type ChunkModel = { land: T.BufferGeometry; things: T.BufferGeometry; /** The leaves of its trees and bushes (foliage.ts); null: it has none. */ leaves: T.BufferGeometry | null; /** The lamps in it, and the trees' crowns: each its middle, and how far it reaches round and up. */ lamps: Lamp[]; crowns: Crown[]; /** What stands in it that someone may be under (shelter.ts). */ shelters: Shelter[]; signals: SignalModel[] }
 /** A lamp; `isIndoors`: under a roof, as in a garage. */
 export type Lamp = { at: T.Vector3; isIndoors: boolean }
 /** What burns of a traffic light (signals.ts), by what it shows. */
@@ -111,6 +112,7 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
   const lamps: Lamp[] = []
   const signals: SignalModel[] = []
   const crowns: Crown[] = []
+  const shelters: Shelter[] = []
   const b = new Builder(c + 1)
   const E = 0.002
   /** How much dirt (0) and soot (1) lies at a place on the ground (soil.ts lays them). */
@@ -377,7 +379,10 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
     if (isSpill(s.kind)) SPILLS[s.kind].lay(one, s.x, s.z, s.turn, lieAt(s.y))
     else {
       const [of, long, y] = [s.signal === undefined ? null : SIGNALS[s.signal], s.signal === undefined ? undefined : armOf(SIGNALS[s.signal]).long, slope(s.x, s.z, s.y)]
+      one.standsAt(s.x, s.z)
       one.in(s.x, y, s.z, s.turn, () => lookOfStand(s.kind as Exclude<Stand['kind'], keyof typeof SPILLS>).draw(one, long))
+      const shelter = shelterOf(one.corners, { x: s.x, y, z: s.z })
+      if (shelter) shelters.push(shelter)
       const lit = (light: SignalLight) => {
         const lens = new Builder(s.seed)
         lens.in(s.x, y, s.z, s.turn, () => signalLit(lens, long!, light))
@@ -402,7 +407,7 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
   yield
   const things = b.geometry()
   yield
-  return { land, things, leaves: b.foliage.geometry(), lamps, crowns, signals }
+  return { land, things, leaves: b.foliage.geometry(), lamps, crowns, shelters, signals }
 }
 
 const GREENS = ['#6b9f45', '#7fb050', '#548a3c', '#8fbb5c']

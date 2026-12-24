@@ -37,6 +37,8 @@ export default {
     base: 'Base',
     walking: 'Walking',
     sprinting: 'Sprinting',
+    airMiss: 'Miss chance in the air',
+    leapStrike: 'Jump attack damage',
     still: 'Standing',
     indoors: 'Resting indoors',
     tired: 'Out of stamina',
