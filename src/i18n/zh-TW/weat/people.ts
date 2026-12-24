@@ -10,7 +10,7 @@ export default {
     fists: '拳頭',
     emptyHanded: '空手',
   },
-  gender: { title: '選擇性別', text: '進入後僅可透過手術更改', gender: '性別', female: '女', male: '男', enter: '進入', done: '性別重置手術已完成' },
+  gender: { title: '選擇角色', text: '進入後僅可透過手術更改性別', gender: '性別', female: '女', male: '男', enter: '進入', done: '性別重置手術已完成' },
   folk: { staff: '店員', driver: '司機' },
   staff: { putAway: '請立即收起槍械', thanks: '謝謝配合', getOut: '請立即離開' },
   team: {

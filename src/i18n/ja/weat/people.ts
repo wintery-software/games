@@ -10,7 +10,7 @@ export default {
     fists: '素手',
     emptyHanded: '素手',
   },
-  gender: { title: '性別を選択', text: '開始後は手術でのみ変更できます', gender: '性別', female: '女性', male: '男性', enter: '開始', done: '性別適合手術が完了しました' },
+  gender: { title: 'キャラクターを選択', text: '開始後、性別は手術でのみ変更できます', gender: '性別', female: '女性', male: '男性', enter: '開始', done: '性別適合手術が完了しました' },
   folk: { staff: '店員', driver: '運転手' },
   staff: { putAway: 'ただちに銃をしまってください', thanks: 'ご協力ありがとうございます', getOut: 'ただちに退店してください' },
   team: {

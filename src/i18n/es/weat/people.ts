@@ -10,7 +10,7 @@ export default {
     fists: 'Puños',
     emptyHanded: 'Manos vacías',
   },
-  gender: { title: 'Elige tu género', text: 'Después solo se puede cambiar con una operación', gender: 'Género', female: 'Mujer', male: 'Hombre', enter: 'Entrar', done: 'La cirugía de reasignación de género ha terminado' },
+  gender: { title: 'Elige tu personaje', text: 'Después, el género solo se puede cambiar con una operación', gender: 'Género', female: 'Mujer', male: 'Hombre', enter: 'Entrar', done: 'La cirugía de afirmación de género ha terminado' },
   folk: { staff: 'Personal de la tienda', driver: 'Conductor' },
   staff: { putAway: 'Guarda el arma ahora mismo', thanks: 'Gracias', getOut: 'Sal de aquí ahora mismo' },
   team: {

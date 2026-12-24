@@ -10,7 +10,7 @@ export default {
     fists: '맨주먹',
     emptyHanded: '맨손',
   },
-  gender: { title: '성별 선택', text: '시작한 뒤에는 수술로만 바꿀 수 있습니다', gender: '성별', female: '여성', male: '남성', enter: '시작', done: '성별 재지정 수술이 완료되었습니다' },
+  gender: { title: '캐릭터 선택', text: '시작한 뒤 성별은 수술로만 바꿀 수 있습니다', gender: '성별', female: '여성', male: '남성', enter: '시작', done: '성별 확정 수술이 완료되었습니다' },
   folk: { staff: '점원', driver: '운전자' },
   staff: { putAway: '즉시 총을 넣으세요', thanks: '협조해 주셔서 감사합니다', getOut: '즉시 나가세요' },
   team: {

@@ -257,7 +257,7 @@ export default {
     doctor: 'Médico militar', surgery: 'Mesa de operaciones', lane: 'Puesto de tiro', counter: 'Mostrador', coolers: 'Neveras', supplies: 'Suministros', fittingRoom: 'Probador', exit: 'Salida', car: 'Coche', coins: 'Monedas',
   },
   place: { aid: 'Puesto médico militar', 'aid-downtown': 'Puesto médico militar de Saint James Park' },
-  do: { view: 'Ver', haul: 'Levantar', stow: 'Dejar', putBack: 'Devolver', enter: 'Entrar', leave: 'Salir', open: 'Abrir', putFood: 'Guardar toda la comida', putClothes: 'Guardar toda la ropa', cook: 'Cocinar', forge: 'Mejorar', sleep: 'Dormir', sit: 'Sentarse', bathe: 'Ducharse', shop: 'Comprar', search: 'Registrar', treat: 'Recibir tratamiento', surgery: 'Reasignación de género', stopSurgery: 'Detener la operación', newPaper: 'Diana nueva', drive: 'Conducir', change: 'Cambiarse', getUp: 'Levantarse', standUp: 'Ponerse de pie' },
+  do: { view: 'Ver', haul: 'Levantar', stow: 'Dejar', putBack: 'Devolver', enter: 'Entrar', leave: 'Salir', open: 'Abrir', putFood: 'Guardar toda la comida', putClothes: 'Guardar toda la ropa', cook: 'Cocinar', forge: 'Mejorar', sleep: 'Dormir', sit: 'Sentarse', bathe: 'Ducharse', shop: 'Comprar', search: 'Registrar', treat: 'Recibir tratamiento', surgery: 'Afirmación de género', stopSurgery: 'Detener la operación', newPaper: 'Diana nueva', drive: 'Conducir', change: 'Cambiarse', getUp: 'Levantarse', standUp: 'Ponerse de pie' },
   city: {
     Campbell: 'Campbell',
     Cupertino: 'Cupertino',
