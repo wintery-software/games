@@ -56,6 +56,8 @@ export type PadStyle = (typeof PAD_STYLES)[number]
 
 /** What the pad tells the game: `action` held down (`isDown`), or let go. */
 export type PadHold = (action: Held, isDown: boolean) => void
+/** And, to a game that goes any way round, not by the ways alone, where the thumb on the stick points while it holds one: (x, y) a unit long, y up; (0, 0): nowhere. */
+export type PadPoint = (x: number, y: number) => void
 
 /** The ways' slices round the stick, each with its middle's angle (rad, y down) and the ways it holds. */
 const SLICES: Record<4 | 8, { angle: number; ways: Way[] }[]> = {
@@ -92,6 +94,12 @@ export function waysOf(x: number, y: number, stick: Stick, held: readonly Way[] 
   const kept = slices.find((s) => s.ways.length === held.length && s.ways.every((w) => held.includes(w)))
   if (kept && apart(angle, kept.angle) <= Math.PI / stick.ways + (stick.keepDeg * Math.PI) / 180) return kept.ways
   return slices.reduce((a, b) => (apart(angle, b.angle) < apart(angle, a.angle) ? b : a)).ways
+}
+
+/** Where a thumb at (x, y) from the stick's middle (y down) points, while it holds some way (`PadPoint`). */
+export function pointOf(x: number, y: number, held: readonly Way[]): [x: number, y: number] {
+  const far = Math.hypot(x, y)
+  return held.length && far ? [x / far, -y / far] : [0, 0]
 }
 
 /** How far back in a thumb that runs comes before it only walks (px): one resting at the edge does not do each in turn. */

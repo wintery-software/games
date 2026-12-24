@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest'
 import { PAD_BUTTONS } from '@/components/Pad'
 import { GAMES } from '@/flash/games'
 import { t } from '@/i18n'
-import { type Action, BUTTON_ACTIONS, isRunAt, pacedHold, type PadClock, STICK_DEFAULTS, waysOf } from '@/shared/pad'
+import { type Action, BUTTON_ACTIONS, isRunAt, pacedHold, type PadClock, pointOf, STICK_DEFAULTS, waysOf } from '@/shared/pad'
 
 const STICK_4 = { ...STICK_DEFAULTS, ways: 4 } as const
 const STICK_8 = { ...STICK_DEFAULTS, ways: 8 } as const
@@ -25,6 +25,16 @@ describe('the pad', () => {
     expect(waysOf(30, -30, STICK_8)).toEqual(['right', 'up'])
     expect(waysOf(-30, 30, STICK_8)).toEqual(['left', 'down'])
     expect(waysOf(-40, 1, STICK_8)).toEqual(['left'])
+  })
+
+  test('the stick: where a thumb points, any way round, while it holds a way', () => {
+    expect(pointOf(3, -2, [])).toEqual([0, 0])
+    for (const deg of [0, 10, 100, 200, 350]) {
+      const [x, y] = [25 * Math.cos((deg * Math.PI) / 180), 25 * Math.sin((deg * Math.PI) / 180)]
+      const [px, py] = pointOf(x, y, waysOf(x, y, STICK_8))
+      expect(Math.hypot(px, py)).toBeCloseTo(1, 9)
+      expect(Math.atan2(-py, px)).toBeCloseTo(Math.atan2(y, x), 9)
+    }
   })
 
   test('a game with nothing said of its stick has the default feel', () => {
