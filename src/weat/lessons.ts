@@ -308,7 +308,7 @@ export const LESSONS: Lesson[] = [
   { key: 'attack', caps: [['left']], has: ['jump', 'attack'], script: attack },
   { key: 'items', caps: [['1', '2', '3', 'left']], has: ['bar', 'attack'], script: items(false), scriptByHolding: items(true) },
   { key: 'reload', caps: [['left', 'R', 'Z']], has: ['bar', 'attack'], script: reload },
-  { key: 'pack', caps: [['B', 'left', 'Ctrl', 'Shift', '3', 'F', 'G']], has: ['bag'], script: pack },
+  { key: 'pack', caps: [['B', 'left', 'Ctrl', 'Shift', '3', 'F', 'right', 'G']], has: ['bag'], script: pack },
   { key: 'indoors', caps: [['F']], has: [], script: indoors },
   { key: 'drive', caps: [['W', ''], ['F', 'space', 'A', 'S', 'D']], has: ['stick', 'car'], script: driving },
   { key: 'camera', caps: [['wheel', 'Q', 'E', 'V', 'right', 'middle']], has: [], script: camera },

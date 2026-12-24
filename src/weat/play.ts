@@ -3179,11 +3179,14 @@ export class Play {
     // (At the wheel they have no hand free for a weapon.)
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
     const gear = pack[hand] && gearIn(pack[hand])
-    if (gear?.is === 'gun') return this.shoot(now, point, gear, isFirst)
+    const isUsing = !!this.usedBy(me.id)
+    if (gear?.is === 'gun') return isUsing ? undefined : this.shoot(now, point, gear, isFirst)
     if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') {
       // (Pressed again while something is eaten, it neither breaks that off nor begins another.)
-      return isFirst && (this.isHeldToUse || !this.usedBy(me.id)) ? this.consumeHeld(hand, now) : undefined
+      return isFirst && (this.isHeldToUse || !isUsing) ? this.consumeHeld(hand, now) : undefined
     }
+    // (Nor is a weapon used while something is eaten: their hands are full.)
+    if (isUsing) return
     const w = weaponAt(pack, hand)
     if (now - this.swungAt < (w.everyS * 1000) / swinging(this.own, this.stamina.isTired).value) return
     this.swungAt = now

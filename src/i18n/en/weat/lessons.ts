@@ -35,7 +35,7 @@ export default {
     },
     pack: {
       title: 'Backpack',
-      keys: 'Press [B] to open the backpack\nDrag an item to move it, or out of the backpack to drop it\nPress [Ctrl] + [1] to [9] to put the item under the pointer in the hotbar\nHold [Ctrl] or [Shift] and click to select several items\nPress [F] to use, [G] to drop\nPress [C] for your character, [J] for the codex',
+      keys: 'Press [B] to open the backpack\nDrag an item to move it, or out of the backpack to drop it\nPress [Ctrl] + [1] to [9] to put the item under the pointer in the hotbar\nHold [Ctrl] or [Shift] and click to select several items\nPress [F] or [Right Click] to use, [G] to drop\nPress [C] for your character, [J] for the codex',
       touch: 'Tap the backpack icon at the bottom right to open it\nDrag an item to move it, or out of the backpack to drop it\nYour character is to its left, the codex and settings to its right',
     },
     indoors: {
