@@ -27,6 +27,7 @@ import { AimLine } from './aimLine'
 import { Effects } from './effects'
 import { Entrances } from './entrances'
 import { Fires } from './fires'
+import { RisingLights } from './risingLight'
 import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { type Grain, grained } from './grain'
@@ -36,7 +37,7 @@ import type { Pose } from './falling'
 import { GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
 import { gearModel, isGun, isLong } from './gearModel'
-import type { Gender } from './gender'
+import type { As } from './look'
 import type { Item } from './hotbar'
 import { cellOf, kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
@@ -284,6 +285,7 @@ type Thing = { mesh: T.Mesh; box: T.Box3; /** Of each of its pieces, where it is
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
+  readonly risings: RisingLights
   /** Where a shot of the player's own would go. */
   readonly aimLine = new AimLine()
   /** The ways in that lead somewhere, lit. */
@@ -300,6 +302,8 @@ export class Stage {
   readonly turning = new Turning(NORTH_TURN)
   /** From what is looked at to the camera, and the picture's right and up, in the world, as it is turned now. */
   readonly toCamera = new T.Vector3()
+  /** How high over the ground the camera stands (rad): always the same, but in what is seen again (`cut`) and where the opening leads it. */
+  private raised = RAISED
   readonly right = new T.Vector3()
   private up = new T.Vector3()
   readonly sky = new Sky(this.right)
@@ -338,6 +342,9 @@ export class Stage {
   private hurtMaterial: T.MeshLambertMaterial
   /** A robot's whose lights are out. */
   private outMaterial: T.MeshLambertMaterial
+  /** Those of who has just got up again and shines, each as brightly as they do; and those free for the next. */
+  private shining = new Map<T.Object3D, T.MeshLambertMaterial>()
+  private shiningFree: T.MeshLambertMaterial[] = []
   private bodyShadow = new T.MeshDepthMaterial()
   private landShadow = new T.MeshDepthMaterial({ side: T.DoubleSide })
   private leaves: LeafMaterials
@@ -377,8 +384,6 @@ export class Stage {
   private town: Power = null
   /** Its street lamps have theirs wherever they stand, as before the crisis. */
   private hasStreets = false
-  /** How high over the ground the camera is (rad): always as high, but where the opening leads it. */
-  private raised = RAISED
   /** The camera has been led somewhere since the last picture. */
   private isLed = false
   /** Fires lit for a scene. */
@@ -486,6 +491,7 @@ export class Stage {
     this.legGeometry = this.geometryOf(legModel)
     this.bladesGeometry = this.geometryOf(bladesModel)
     this.effects = new Effects()
+    this.risings = new RisingLights()
 
     this.scene.background = new T.Color('#0f1d27')
     this.sun.castShadow = true
@@ -496,7 +502,7 @@ export class Stage {
     this.sun.shadow.camera.near = 0
     this.mark.visible = false
     this.mark.renderOrder = 9
-    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.mark, this.aimLine.group, this.effects.group, this.fires.group, this.entrances.group, this.sky.group, this.veil.caps)
+    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.mark, this.aimLine.group, this.effects.group, this.risings.mesh, this.fires.group, this.entrances.group, this.sky.group, this.veil.caps)
 
     const target = (type: T.TextureDataType) => new T.WebGLRenderTarget(2, 2, { type, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
     this.target = target(T.HalfFloatType)
@@ -619,7 +625,7 @@ export class Stage {
   }
   /** The same, whichever way the camera is turned. (The foot of what is in the picture may be the farther off the taller it is.) */
   private outOfRound(c: number, of: { x: number; z: number } = this.look) {
-    return Math.max(0, this.farOf(c, of) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(RAISED)) - (this.land?.topOf(c) ?? HEIGHT) / Math.tan(RAISED))
+    return Math.max(0, this.farOf(c, of) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(this.raised)) - (this.land?.topOf(c) ?? HEIGHT) / Math.tan(this.raised))
   }
   private farOf(c: number, of: { x: number; z: number } = this.look) {
     const [x, z] = cornerOf(c)
@@ -627,7 +633,7 @@ export class Stage {
   }
   /** Which squares are in the picture, or nearly, the nearest first; those long out of it are let go. */
   private survey() {
-    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
+    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.raised * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
     if (at === this.viewed) return
     this.viewed = at
     this.inView = []
@@ -846,6 +852,7 @@ export class Stage {
     this.setDoors([])
     this.sky.hide(!!room)
     this.fires.group.visible = !room
+    this.risings.clear()
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
     const { inside, clear, cage: caged, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
@@ -1030,10 +1037,10 @@ export class Stage {
     return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL], bend: () => motion.bend(bones, grip) }
   }
   /** Someone; `isPlayer`: what they have in hand is made in full. */
-  person(id: string, worn?: Worn, gender?: Gender, isPlayer = false): PersonModel {
+  person(id: string, worn?: Worn, as?: As, isPlayer = false): PersonModel {
     const g = new T.Group() as PersonModel
     const [grip, load] = [new T.Group(), new T.Group()]
-    g.userData = { ...this.body(personGeometry(id, worn, gender), new Motion(null, idHash(id) % 997), grip), grip, load, held: null, isPlayer }
+    g.userData = { ...this.body(personGeometry(id, worn, as), new Motion(null, idHash(id) % 997), grip), grip, load, held: null, isPlayer }
     grip.position.set(0, -FOREARM_L, 0.02)
     g.userData.bones.foreR.add(grip)
     load.position.copy(LOAD_AT)
@@ -1043,9 +1050,9 @@ export class Stage {
     return g
   }
   /** Someone in what they have on now, and as they look now. */
-  dress(p: PersonModel, id: string, worn: Worn, gender?: Gender) {
+  dress(p: PersonModel, id: string, worn: Worn, as?: As) {
     p.userData.mesh.geometry.dispose()
-    p.userData.mesh.geometry = personGeometry(id, worn, gender)
+    p.userData.mesh.geometry = personGeometry(id, worn, as)
   }
   /** What is in someone's hand; null: nothing. */
   hold(p: PersonModel, kind: HeldKind | null) {
@@ -1135,9 +1142,20 @@ export class Stage {
     for (const [n, k, lies] of [['shinR', 0.6, 0.06], ['shinL', 1.3, isForward ? 0.35 : 0.95]] as const) b[n].rotation.x = mix(b[n].rotation.x, mix(k * fling, lies, rest), limp)
     for (const n of ['footR', 'footL'] as const) b[n].rotation.x = mix(b[n].rotation.x, isForward ? 0.9 * rest : 0.3, limp)
   }
-  /** Red all over, or as they are; `isOut`: a robot, its lights out. */
-  redden(p: PersonModel | RobotModel, isHurt: boolean, isOut = false) {
-    p.userData.mesh.material = isHurt ? this.hurtMaterial : isOut ? this.outMaterial : this.bodyMaterial
+  /** Red all over; a robot, its lights out; shining, `light` (0 to 1); or as they are. */
+  redden(p: PersonModel | RobotModel, isHurt: boolean, light = 0, isOut = false) {
+    p.userData.mesh.material = isHurt ? this.hurtMaterial : isOut ? this.outMaterial : light > 0.01 ? this.shiningOf(p, light) : this.bodyMaterial
+    if (light <= 0.01) this.dull(p)
+  }
+  private shiningOf(p: T.Object3D, light: number) {
+    let m = this.shining.get(p)
+    if (!m) this.shining.set(p, (m = this.shiningFree.pop() ?? this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ffcf80', shadowSide: T.FrontSide }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)))
+    m.emissiveIntensity = light
+    return m
+  }
+  private dull(p: T.Object3D) {
+    const m = this.shining.get(p)
+    if (m) this.shiningFree.push(m), this.shining.delete(p)
   }
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
@@ -1243,11 +1261,14 @@ export class Stage {
     }
     m.userData.blades.forEach((b, i) => (b.rotation.y = i % 2 ? spin : -spin))
   }
-  remove(o: T.Object3D) {
-    this.scene.remove(o)
+  /** `isKept`: it is no more, but still to be shown as it was; till it is removed without that. */
+  remove(o: T.Object3D, isKept = false) {
+    if (!isKept) this.scene.remove(o)
     this.cars.delete(o as CarModel)
     this.alight.delete(o as CarModel)
     this.outlined.delete(o)
+    this.dull(o)
+    if (isKept) return void (o.visible = false)
     o.traverse((m) => {
       if (m instanceof T.SkinnedMesh) m.skeleton.dispose()
       if (m instanceof T.Mesh && ![this.sheepGeometry, this.bombGeometry, this.legGeometry, this.bladesGeometry, ...this.gear.values(), ...this.fullGuns.values()].includes(m.geometry) && !isShared(m.geometry) && !isCarPart(m.geometry)) m.geometry.dispose()
@@ -1492,6 +1513,8 @@ export class Stage {
     this.entrances.light(isOnLand && poweredAt(this.town, x, z) > 0.5 ? day : null, this.look)
     const slow = dt * this.pace
     this.effects.move(slow, this.toCamera, this.unit, day)
+    this.risings.move(slow, this.room ? 0.5 : day, this)
+    this.effects.lightBy(this.risings.lights(), this.look)
     const half = { w: this.camera.right, h: this.camera.top }
     if (isOnLand) {
       this.choseS -= dt
@@ -1564,9 +1587,9 @@ export class Stage {
   // ── The lift ──
 
   /** Someone gets into the lift, as they are; from then on it is what is seen, as far as the ride says. */
-  board(ride: Ride, { id, worn, gender, held }: Boarding) {
+  board(ride: Ride, { id, worn, held, ...as }: Boarding) {
     this.leaveLift()
-    const p = this.person(id, worn, gender)
+    const p = this.person(id, worn, as)
     this.hold(p, held)
     this.lift.take(p)
     this.liftTarget.setSize(this.target.width, this.target.height)
@@ -1609,8 +1632,8 @@ export class Stage {
 
   /** Has every shader the world is drawn with made, many at once, while the page goes on. Of each there is something in the scene, till `rehearse`. */
   async compile() {
-    // (The fires' films, on the graphics card before the first fire is seen.)
-    const films = this.fires.ready.then(() => this.gl.initTexture(this.fires.film))
+    // (The films, on the graphics card before the first fire is seen, or anyone gets up again.)
+    const films = Promise.all([this.fires, this.risings].map((f) => f.ready.then(() => this.gl.initTexture(f.film))))
     const land = new T.BufferGeometry()
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) land.setAttribute(name, new T.Float32BufferAttribute(size * 3, size))
     const tree = new Builder(1)
@@ -1618,13 +1641,14 @@ export class Stage {
     const [things, one, hurt, out] = [this.mesh(tree.geometry()), this.robot('humanoid', 0), this.robot('humanoid', 0), this.robot('humanoid', 0)]
     things.material = this.thingsMaterial
     this.redden(hurt, true)
-    this.redden(out, false, true)
+    this.redden(out, false, 0, true)
     const leaves = tree.foliage.geometry()
     const leafy = leaves && this.leaves.mesh(leaves)
     // (And a room's window.)
     const pane = this.outside.mesh([{ x: 0, y: 0, z: 0, out: [0, 1], w: 1, h: 1, open: 1 }])
     this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, out, pane, this.glassOf(things.geometry), new T.Mesh(things.geometry, this.clearMaterial), ...(leafy ? [leafy] : []))
     this.effects.all(0, 0, 0)
+    this.risings.sample()
     // As they are for their shadows, and as the figure; and by themselves.
     const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
     const [apart, alone] = [new T.Group(), new T.Group()]
@@ -1690,6 +1714,7 @@ export class Stage {
     // (Whatever flies, again: what `compile` threw may have come down.)
     this.effects.clear()
     this.effects.all(0, 0, 0)
+    this.risings.sample()
     this.samples.traverse((o) => (o.layers.enable(VEIL_LAYER), o.layers.enable(FIGURE_LAYER)))
     // (What is drawn with one shader, whichever thing it is of.)
     const kinds = new Map<string, T.Mesh[]>()
@@ -1711,6 +1736,7 @@ export class Stage {
     this.gl.setRenderTarget(null)
     this.gl.render(this.quad, this.quadCamera)
     this.effects.clear()
+    this.risings.clear()
     scene.remove(this.samples)
     this.samples.traverse((o) => o instanceof T.SkinnedMesh && o.skeleton.dispose())
     this.samples.clear()
@@ -1833,13 +1859,19 @@ export class Stage {
 
   /** As it was before a fall: at once at a zoom and turned an angle, with its colours, and nothing in the air. */
   settle(zoom: number, turn: number) {
+    this.cut(zoom, turn)
+    this.drain = 0
+    this.pace = 1
+  }
+  /** Seen from elsewhere at once: a zoom, turned an angle, and so high over the ground (rad); with nothing in the air. */
+  cut(zoom: number, turn: number, raised = RAISED) {
     this.putZoom(zoom)
     this.turning.put(turn)
-    this.raised = RAISED
+    this.raised = raised
     this.orient()
-    this.shake = this.drain = 0
-    this.pace = 1
+    this.shake = 0
     this.effects.clear()
+    this.risings.clear()
   }
   /** Where the camera is with the next picture, led from one to the next (openingScene.ts): a zoom, an angle, and how high over the ground (rad). */
   lead(zoom: number, turn: number, raised: number) {
@@ -1860,7 +1892,7 @@ export class Stage {
 
   /** How far over level ground so much of the page is (px, right and down). */
   overGround(x: number, y: number) {
-    const [across, near] = [x, y / Math.sin(RAISED)].map((v) => (v * this.dpr) / this.scale / this.unit)
+    const [across, near] = [x, y / Math.sin(this.raised)].map((v) => (v * this.dpr) / this.scale / this.unit)
     return { x: this.right.x * across - this.right.z * near, z: this.right.z * across + this.right.x * near }
   }
   /** Where a point of the world is on the page (px from the canvas's box). */
@@ -1910,9 +1942,10 @@ export class Stage {
     this.remove(robot)
     return picture
   }
-  /** A picture of a person by themselves, all of them, in what they have on. */
-  personPicture(id: string, worn: Worn, gender?: Gender, w = 40, h = 80) {
-    const p = this.person(id, worn, gender)
+  /** A picture of a person by themselves, all of them, in what they have on; `isBack`: from behind. */
+  personPicture(id: string, worn: Worn, as?: As, w = 40, h = 80, isBack = false) {
+    const p = this.person(id, worn, as)
+    if (isBack) p.rotation.y = Math.PI
     p.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(p, true)
     const size = box.getSize(new T.Vector3())
@@ -1954,6 +1987,8 @@ export class Stage {
     this.lift.end()
     this.liftTarget.dispose()
     this.fires.end()
+    this.risings.end()
+    for (const m of [...this.shining.values(), ...this.shiningFree]) m.dispose()
     this.landMaterial.map?.dispose()
     this.landMaterial.normalMap?.dispose()
     this.target.dispose()

@@ -4,7 +4,7 @@ import { doingsOf } from '@/weat/doings'
 import { type Player, World } from '@/weat/game'
 import { GENDERS, isGender } from '@/weat/gender'
 import { feeOf } from '@/weat/economy'
-import { genderOf, tonesOf } from '@/weat/model'
+import { genderOf, LOOK_PARTS, LOOKS, lookFrom, lookOf, tonesOf, toneOf, type Look } from '@/weat/look'
 import type { FromWorld } from '@/weat/net'
 import { personGeometry } from '@/weat/personModel'
 import { FLOOR_Y, originOf } from '@/weat/rooms'
@@ -22,6 +22,7 @@ beforeAll(async () => {
   sandbox = await Sandbox.make(variant)
 })
 const [X, Z] = [47.5, 45.5]
+const LOOK: Look = { cut: 'bob', hair: 'pink', skin: 'brown', cloth: 'teal', trousers: 'denim' }
 const TABLE = planOf(AID_ID).fixtures.find((f) => f.does === 'surgery')!
 
 function make() {
@@ -41,7 +42,7 @@ function make() {
   /** Someone in the aid station, at the table there, with so many coins. */
   const patient = (id: string, coins: number, gender: Player['gender'] = 'male') => {
     const p = w.join(id, id)
-    Object.assign(p, { x: X, z: Z, y: w.grid.floorUnder(X, Z, 40), gender, coins })
+    Object.assign(p, { x: X, z: Z, y: w.grid.floorUnder(X, Z, 40), gender, look: LOOK, coins })
     w.hear(id, { t: 'enter' })
     through(w, p)
     const { x, z } = originOf(p.inside!.slot)
@@ -53,29 +54,29 @@ function make() {
   return { w, told, pass, later, patient, lie }
 }
 
-describe('the gender one chooses', () => {
+describe('who one chooses to be', () => {
   test('is needed to be in the world, however long the page takes', () => {
     const { w, told, pass } = make()
     const p = w.join('a', '甲', null, true)
-    expect(w.ownOf(p).gender).toBeNull()
+    expect(w.ownOf(p)).toMatchObject({ gender: null, look: null })
     w.hear('a', { t: 'here' })
     w.hear('a', { t: 'me', x: p.x + 0.2, y: p.y, z: p.z, facing: 0, isMoving: true })
     pass(400)
     expect(p.isComing).toBe(true)
     expect(told().news.some((n) => n.t === 'came')).toBe(false)
-    w.hear('a', { t: 'gender', gender: 'female' })
+    w.hear('a', { t: 'character', gender: 'female', look: LOOK })
     w.hear('a', { t: 'here' })
     expect(p.isComing).toBe(false)
-    expect(told().news.find((n) => n.t === 'came')).toMatchObject({ player: { id: 'a', gender: 'female' } })
+    expect(told().news.find((n) => n.t === 'came')).toMatchObject({ player: { id: 'a', gender: 'female', look: LOOK } })
   })
   test('is chosen once, and only one there is', () => {
     const { w } = make()
     const p = w.join('a', '甲', null, true)
-    w.hear('a', { t: 'gender', gender: 'constructor' as never })
-    expect(p.gender).toBeUndefined()
-    w.hear('a', { t: 'gender', gender: 'female' })
-    w.hear('a', { t: 'gender', gender: 'male' })
-    expect(p.gender).toBe('female')
+    for (const wrong of [{ gender: 'constructor', look: LOOK }, { gender: 'female' }, { gender: 'female', look: { ...LOOK, hair: 'toString' } }, { gender: 'female', look: { ...LOOK, cut: undefined } }]) w.hear('a', { t: 'character', ...wrong } as never)
+    expect([p.gender, p.look]).toEqual([undefined, undefined])
+    w.hear('a', { t: 'character', gender: 'female', look: { ...LOOK, more: 'x'.repeat(99) } as Look })
+    w.hear('a', { t: 'character', gender: 'male', look: { ...LOOK, hair: 'black' } })
+    expect([p.gender, p.look]).toEqual(['female', LOOK])
   })
   test('is kept; and who is kept from before there was any chooses as they come back', () => {
     const { w } = make()
@@ -85,15 +86,32 @@ describe('the gender one chooses', () => {
     const back = make().w.join('a', '甲', old, true)
     expect(back).toMatchObject({ xp: 1234, isComing: true })
     expect(back.gender).toBeUndefined()
+    // (From before there was a look to choose: the look alone, and the gender stays.)
     p.gender = 'female'
-    expect(make().w.join('a', '甲', structuredClone(w.playerKept(p)), true).gender).toBe('female')
+    const { w: later } = make()
+    const of = later.join('a', '甲', structuredClone(w.playerKept(p)), true)
+    later.hear('a', { t: 'here' })
+    expect([of.gender, of.isComing]).toEqual(['female', true])
+    later.hear('a', { t: 'character', gender: 'male', look: LOOK })
+    later.hear('a', { t: 'here' })
+    expect([of.gender, of.look, of.isComing]).toEqual(['female', LOOK, false])
+    expect(make().w.join('a', '甲', structuredClone(later.playerKept(of)), true)).toMatchObject({ gender: 'female', look: LOOK })
   })
   test('is seen: no one looks the same as the other, in anything they wear', () => {
     for (const worn of [{}, { body: 'hoodie', legs: 'jeans', head: 'motorHelmet', vest: 'stabVest', back: 'hikingPack' }] as const)
       for (const id of ['a', 'b', 'c']) {
-        const [a, b] = GENDERS.map((g) => [...personGeometry(id, worn, g).attributes.position.array].join())
+        const [a, b] = GENDERS.map((g) => [...personGeometry(id, worn, { gender: g }).attributes.position.array].join())
         expect(a).not.toBe(b)
       }
+  })
+  test('is seen in every part of it: each cut is a shape of its own, each colour a colour of its own', () => {
+    const drawn = (gender: Player['gender'], look: Look) => {
+      const { position, color } = personGeometry('a', {}, { gender, look }).attributes
+      return `${[...position.array].join()} ${[...color.array].join()}`
+    }
+    for (const gender of GENDERS)
+      for (const part of LOOK_PARTS) expect(new Set(LOOKS[part].map((name) => drawn(gender, { ...LOOK, [part]: name }))).size).toBe(LOOKS[part].length)
+    for (const part of LOOK_PARTS) if (part !== 'cut') expect(LOOKS[part].every((name) => /^#[0-9a-f]{6}$/.test(toneOf(part, name)))).toBe(true)
   })
 })
 
@@ -101,7 +119,7 @@ describe('one who chooses none', () => {
   test('is a woman or a man all the same, about as many of each, in colours there are', () => {
     const ids = Array.from({ length: 400 }, (_, i) => `driver ${i * 37}`)
     const women = ids.filter((id) => genderOf(id) === 'female').length
-    expect(ids.every((id) => isGender(genderOf(id)) && tonesOf(id).every(Boolean))).toBe(true)
+    expect(ids.every((id) => isGender(genderOf(id)) && !!lookFrom(lookOf(id)) && !Object.values(tonesOf(lookOf(id))).includes(undefined as never))).toBe(true)
     expect(women / ids.length).toBeGreaterThan(0.35)
     expect(women / ids.length).toBeLessThan(0.65)
   })
@@ -131,6 +149,7 @@ describe('surgery', () => {
     const { news, to } = told()
     expect(news).toContainEqual({ t: 'gender', id: 'a', gender: 'female' })
     expect(to('a')).toContainEqual({ t: 'rests', fixture: expect.stringContaining('cot'), how: 'lie', at: { x: expect.closeTo(at.x, 2), z: expect.closeTo(at.z, 2) } })
+    expect(w.ownOf(p)).toMatchObject({ gender: 'female', look: LOOK })
     w.hear('a', { t: 'getUp' })
     expect(w.infoOf(p).on).toBeUndefined()
   })

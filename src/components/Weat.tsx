@@ -40,7 +40,7 @@ import WeatDev from '@/components/WeatDev'
 import { Navigator } from '@/components/WeatNavigation'
 import { Fell } from '@/components/WeatFell'
 import { Keyed } from '@/components/WeatKey'
-import { GenderDialog } from '@/components/WeatGender'
+import { LookDialog } from '@/components/WeatLook'
 import { RefusedDialog } from '@/components/WeatRefused'
 import { Opening } from '@/components/WeatOpening'
 import { WeatPutOut } from '@/components/WeatPutOut'
@@ -263,6 +263,7 @@ function Game() {
   const [isFalling, setIsFalling] = useState(false)
   /** On their way up: into the dark first. */
   const [isRising, setIsRising] = useState(false)
+  const [isReplaying, setIsReplaying] = useState(false)
   /** The thing in a room whose window is open: for as long as one stays by it (Play.opened). */
   const [used, setUsed] = useState<Fixture | null>(null)
   const { near } = shown
@@ -285,10 +286,11 @@ function Game() {
   }, [play, isUsing])
   const [isRefused, setIsRefused] = useState(false)
   /** Before they are in the world for the first time; and, new here, before they are asked where they are. */
-  const isChoosing = shown.isReady && !shown.own.gender
+  const isChoosing = shown.isReady && (!shown.own.gender || !shown.own.look)
   /** On another device or page now: this one stands still. */
   const [outBy, setOutBy] = useState<PutOut | null>(null)
   /** How the crisis began: still to be shown to one who is new here; and shown now. */
+  // (Shown to those not in the world yet: whoever has chosen a gender, and only their look is to be chosen, goes on without.)
   const [isOpeningDue, setIsOpeningDue] = useState(() => !localStorage.getItem(OPENING_KEY))
   const [isOpening, setIsOpening] = useState(false)
   /** Under the knife. */
@@ -391,6 +393,7 @@ function Game() {
           // (Behind the words the world goes on, and is heard, as it is.)
           if (f) slowSounds(false)
         },
+        replaying: setIsReplaying,
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
@@ -1108,13 +1111,14 @@ function Game() {
       />
 
       {play && (
-        <GenderDialog
-          open={isChoosing && !isOpeningDue && !isOpening && !outBy}
+        <LookDialog
+          open={isChoosing && !(isOpeningDue && !shown.own.gender) && !isOpening && !outBy}
           play={play}
-          onChoose={(gender) => {
+          gender={shown.own.gender}
+          onChoose={(gender, look) => {
             // (Held at once: with the word of it back from the server they would be in the world.)
             if (shown.isNew || isAsking()) play.hold(ASK_MOST_MS)
-            play.chooseGender(gender)
+            play.chooseLook(gender, look)
           }}
         />
       )}
@@ -1130,7 +1134,7 @@ function Game() {
       />
 
       {play && isOpening && !outBy && <Opening play={play} />}
-      {fallen && !outBy && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
+      {fallen && !outBy && <Fell fallen={fallen} isRising={isRising} isReplaying={isReplaying} onReplay={() => play?.replay()} onRise={rise} />}
       {outBy && <WeatPutOut why={outBy} isLoading={isLoading} onEnter={() => (newerNow() ? void refresh({ leave: () => play!.leave() }) : play!.takeOver())} />}
 
       <GlassDialog open={!!code} onOpenChange={(on) => !on && setCode(null)}>
