@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, History, LayoutDashboard, MessageSquareQuote, Package, ShieldCheck, Store, Users } from 'lucide-react'
+import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, History, LayoutDashboard, MessageSquareQuote, Package, ShieldCheck, Store, Users } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
@@ -13,6 +13,7 @@ import { WeatAdminLog } from '@/components/WeatAdminLog'
 import { WeatAdminLuck } from '@/components/WeatAdminLuck'
 import { WeatAdminMarket } from '@/components/WeatAdminMarket'
 import { WeatAdminOverview } from '@/components/WeatAdminOverview'
+import { WeatAdminPerformance } from '@/components/WeatAdminPerformance'
 import { WeatAdminRates } from '@/components/WeatAdminRates'
 import { Section } from '@/components/WeatAdminSection'
 import { WeatAdminShops } from '@/components/WeatAdminShops'
@@ -24,8 +25,8 @@ import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { GunEdits } from '@/weat/gunEdits'
 import type { EditedTips } from '@/weat/tips'
 
-// Weat's own admin page (/weat/admin/), on a test server only, for its admins (worker/admin.ts): what the game tells and
-// holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. A page of the shell
+// Weat's own admin page (/weat/admin/), for its admins (worker/admin.ts). On the site it has but one page, how the server
+// does (worker/weatPerformance.ts); on a test server all: what the game tells and holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. A page of the shell
 // (AdminShell.tsx) for each thing: how the world is, the shops and what all costs (worker/weatShops.ts, weatEconomy.ts), the
 // guns' numbers and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), and what was done; and, for the super
 // admin, the players (worker/weatUsers.ts).
@@ -58,13 +59,15 @@ const contentOf = (untranslated: number): readonly AdminPage[] => [
   { id: 'tips', name: '提示文案', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },
 ]
+const PERFORMANCE: AdminPage = { id: 'performance', name: '性能', icon: Gauge, isWide: true, View: WeatAdminPerformance }
 const LOG: AdminPage = { id: 'log', name: '操作记录', icon: History, isWide: true, View: WeatAdminLog }
 const groupsOf = (untranslated: number, isSuper: boolean): readonly AdminGroup[] => [
   { name: 'Weat', pages: isSuper ? [OVERVIEW, USERS] : [OVERVIEW] },
   { name: '经济', pages: ECONOMY },
   { name: '内容', pages: contentOf(untranslated) },
-  { name: '系统', pages: [LOG] },
+  { name: '系统', pages: [PERFORMANCE, LOG] },
 ]
+const ON_SITE: readonly AdminGroup[] = [{ name: '系统', pages: [PERFORMANCE] }]
 const WAYS: readonly AdminWay[] = [
   { name: '网站管理员后台', icon: ShieldCheck, onGo: () => go('/admin/') },
   { name: '返回游戏', icon: ArrowLeft, onGo: toGame },
@@ -77,11 +80,8 @@ export default function WeatAdmin() {
   const translating = useTranslation(DEV_PANEL_ENABLED && !!user)
   // (What it shows of the game is as the game is plain; and so are its own popovers.)
   useForcedLook('plain')
-  useEffect(() => {
-    if (!DEV_PANEL_ENABLED) go('/')
-    setIsHere(true)
-  }, [])
-  if (!DEV_PANEL_ENABLED || !isHere) return null
+  useEffect(() => setIsHere(true), [])
+  if (!isHere) return null
   if (user === null)
     return (
       <div className="shadcn dark absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background text-foreground">
@@ -92,6 +92,7 @@ export default function WeatAdmin() {
         </Button>
       </div>
     )
+  if (!DEV_PANEL_ENABLED) return user && <AdminShell key={user.id} name="Weat 管理员后台" groups={ON_SITE} ways={WAYS} first="performance" />
   return (
     user && (
       <WeatAdminData key={user.id}>

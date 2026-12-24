@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { cn } from 'cn'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, TriangleAlert } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import * as z from 'zod'
 
@@ -19,6 +19,7 @@ import { COIN_ICON } from '@/weat/coinIcon'
 import { type EconomyItem, hourOf } from '@/weat/economy'
 import { economyTextOf, economyValueFrom, fieldOf } from '@/weat/economyFields'
 import { hoursFrom, isOpenAt, isSuspended, piecesOf } from '@/weat/hours'
+import type { Level } from '@/weat/performance'
 import { type Day, noTrade } from '@/weat/shopBooks'
 import { dateAt, minutesAt } from '@/weat/sun'
 
@@ -67,6 +68,17 @@ export const Figure = ({ name, children, note }: { name: string; children: React
   </Card>
 )
 export const Figures = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">{children}</div>
+const LEVEL_CLASS: Record<Level, string> = { good: '', warning: 'text-warning', danger: 'text-danger' }
+const LEVEL_NAMES: Record<Level, string> = { good: '', warning: '偏高', danger: '过高' }
+/** A figure in the colour of how it stands, with a sign. */
+export const Leveled = ({ level, children }: { level: Level; children: ReactNode }) => (
+  <span className={cn('inline-flex items-center gap-1.5', LEVEL_CLASS[level])}>
+    {level !== 'good' && <TriangleAlert role="img" aria-label={LEVEL_NAMES[level]} className="size-[0.8em] shrink-0" />}
+    {children}
+  </span>
+)
+/** In place of a figure that cannot be had. */
+export const Unknown = () => <span className="font-normal text-muted-foreground">不可用</span>
 /** One part of a page, under its name. */
 export const Part = ({ name, action, className, children }: { name: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) => (
   <Card className={className}>
