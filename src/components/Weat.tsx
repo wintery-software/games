@@ -311,9 +311,9 @@ function Game() {
           // (A new version: in the dark they are in anyway, once through a door or up again; not back after the link dropped, as it does with each new version: they are told of it, and choose. Nor as it only grows dark: the server has not let them through yet.)
           if (isDark && !inMs && !isBack) refreshByItself({ leave: () => made.leave() })
         },
-        // (With every frame: written to the bar itself.)
+        // (With every frame: written to the logo itself.)
         loading: (share, trouble) => {
-          loaded.current?.style.setProperty('translate', `${(share - 1) * 100}%`)
+          loaded.current?.style.setProperty('--loaded', `${share * 100}%`)
           loaded.current?.setAttribute('aria-valuenow', `${Math.round(share * 100)}`)
           setTrouble(trouble)
         },
@@ -897,7 +897,7 @@ function Game() {
         </div>
       )}
 
-      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isAgain={isAgain} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
+      {!isLoadingGone && <Loading of={() => canvas.current!} fill={loaded} trouble={trouble} isAgain={isAgain} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (

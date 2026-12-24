@@ -1104,7 +1104,7 @@ export class Play {
       if (this.rehearsed === 1) this.map.renew(FIRST_MAP_MS)
     }
     const share = LOADS.land * (this.land ? 1 : this.landShare * 0.95) + LOADS.squares * squares + LOADS.shaders * (isCompiled ? 1 : compiled * 0.95) + LOADS.models * (this.models ? Math.min(1, this.modelsMade / MODELS_N) : 1) + LOADS.rehearsal * this.rehearsed
-    // (Put down somewhere else meanwhile, there is more to do; the bar only waits.)
+    // (Put down somewhere else meanwhile, there is more to do; the logo only waits, as full as it is.)
     this.share = Math.max(this.share, share)
     this.hears.loading(this.share, this.trouble)
     if (!me || this.rehearsed < 1 || (squares < 1 && !isLate)) return
