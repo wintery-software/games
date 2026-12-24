@@ -34,7 +34,7 @@ describe('the places left behind', () => {
   })
   test('one that is no more has no name, no mark on the map and no way in', () => {
     const shut = SITES.filter((s) => s.isShut)
-    expect(shut.map((s) => s.id)).toEqual(['lexus', 'att', 'si-bone'])
+    expect(shut.map((s) => s.id)).toEqual(['german-auto', 'collision', 'lexus', 'masco', 'joseph-george', 'att', 'city-lights', 'dental', 'si-bone', 'airfield'])
     expect(doorsOf(land, shut)).toEqual([])
     for (const { id, name } of shut) expect([name, LANDMARKS.some((l) => l.id === id)]).toEqual([undefined, false])
   })

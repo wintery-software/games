@@ -1272,7 +1272,10 @@ def write(cells, lines, meta, fine):
 # ── What its places are called (src/weat/places.ts) ──
 
 # Businesses there are none of in the game (the user, 2026-12-24): their buildings have no name.
-GONE = {'AT&T', 'AT&T Building', 'Lexus of Stevens Creek', 'SI-BONE'}
+GONE = {
+    'AT&T', 'AT&T Building', 'Lexus of Stevens Creek', 'SI-BONE', 'German Auto Body', '101 Collision Center', 'Masco Sweepers',
+    'Joseph George Distributor', 'City Lights Limousines', 'Coleman Family Dental', 'Airfield Supply Company',
+}
 
 
 def places(*folders):
