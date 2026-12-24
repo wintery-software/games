@@ -10,13 +10,13 @@ import { KEY } from '@/weat/style'
 // Weat's menu: the ways to all of the player's screens, in one row in the corner at the lower right, as in an MMORPG;
 // each a picture drawn for it (weat/menuIcons.ts). Its name, and its key, are in its tip.
 
-export type MenuEntry = keyof typeof MENU_ICONS
 const ENTRIES = {
   player: { name: 'weat.player.title', key: 'C' },
   pack: { name: 'weat.pack.title', key: 'B' },
   codex: { name: 'weat.codex.title', key: 'J' },
   settings: { name: 'shared.settings.title', key: undefined },
-} as const satisfies Record<MenuEntry, unknown>
+} as const satisfies Partial<Record<keyof typeof MENU_ICONS, unknown>>
+export type MenuEntry = keyof typeof ENTRIES
 const ALL = Object.keys(ENTRIES) as MenuEntry[]
 
 /** An entry's picture. */
