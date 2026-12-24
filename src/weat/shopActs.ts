@@ -1,6 +1,6 @@
 // Buying, on the server: at any shelf or counter of a shop (rooms/shops.ts).
 
-import { addTo, isGear, newStack, roomFor } from './gear'
+import { addTo, gunAt, isGear, newStack, NO_SLOT, roomFor } from './gear'
 import type { Act } from './roomActs'
 import { boxOf, BUY_MAX, leftAt, priceAt, qualityOf, shopOf, soldNow, type ShopShows, type Sold } from './shops'
 
@@ -24,7 +24,10 @@ export const shopAct: Act = (p, { kind, n, q = 0 }, host) => {
     p.coins -= cost
     sold.n[kind] = (sold.n[kind] ?? 0) + many
     host.state.sold = sold
+    const wasArmed = !!gunAt(p.pack, p.hand)
     for (let i = 0; i < many; i++) addTo(p.pack, newStack(kind, host.now, boxOf(kind), quality))
+    // (A gun bought goes into the pack, not into an empty hand.)
+    if (!wasArmed && gunAt(p.pack, p.hand)) p.hand = NO_SLOT
     host.stateNew()
     host.packNew()
     host.ownNew()

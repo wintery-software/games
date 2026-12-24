@@ -46,6 +46,9 @@ export type ZoneId = 'shop' | 'lock' | 'range'
 /** `echoes`: hard walls all round, so that what is loud in it is louder, and rings on. */
 export type Zone = { id: ZoneId; at: Area; echoes?: boolean }
 
+/** Where someone who works in a room stands (m, from its corner), and the side of the room they face. */
+export type Post = { x: number; z: number; faces: Side; isAtCounter?: boolean }
+
 export type RoomPlan = {
   /** How it looks: a set of models (roomModel.ts). */
   look: string
@@ -64,6 +67,8 @@ export type RoomPlan = {
   swings?: readonly Swing[]
   /** The parts such doors keep apart, each heard in the others as the doors between let it be (acoustics.ts). */
   zones?: readonly Zone[]
+  /** Those who work there, armed (staff.ts): so many, from the least to the most; where each may stand, and what they face there; and in which of its zones they have no one hold a gun. */
+  staff?: { n: readonly [least: number, most: number]; posts: readonly Post[]; zone: ZoneId }
   /** No zombie comes into it or after who is in it, and no player strikes another there. */
   isSafe: boolean
   /** Each player has one of their own, alone in it. (Else whoever is in it is in the same one.) */
@@ -237,22 +242,30 @@ const WAY_STEP = 0.2
  */
 export function wayToThing(plan: RoomPlan, slot: number, at: { x: number; z: number }, f: Fixture): { x: number; z: number }[] | null {
   const o = originOf(slot)
+  return wayIn(plan, slot, at, (c) => (!isInReach(plan, slot, c, f) ? null : isBefore(f, c.x - o.x, c.z - o.z) ? 'there' : 'nearly'))
+}
+/** The way in a room to a point of it, in the world. */
+export const wayToPoint = (plan: RoomPlan, slot: number, at: { x: number; z: number }, to: { x: number; z: number }) => {
+  const way = wayIn(plan, slot, at, (c) => (Math.abs(c.x - to.x) <= 0.5 && Math.abs(c.z - to.z) <= 0.5 ? 'there' : null))
+  return way && [...way.slice(0, -1), { x: to.x, z: to.z }]
+}
+/** The way to the nearest cell that is there, or, with none, the first that nearly is: told of each by its middle. */
+function wayIn(plan: RoomPlan, slot: number, at: { x: number; z: number }, isThere: (cell: { x: number; z: number }) => 'there' | 'nearly' | null): { x: number; z: number }[] | null {
+  const o = originOf(slot)
   const middle = (c: readonly number[]) => ({ x: o.x + c[0] + 0.5, z: o.z + c[1] + 0.5 })
   const clamp = (v: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(v)))
   const from = [clamp(at.x - o.x, plan.w), clamp(at.z - o.z, plan.d)]
   const cells: number[][] = [from]
   const cameFrom = new Map<string, number[] | null>([[from.join(), null]])
-  const isThere = (c: number[]) => isInReach(plan, slot, middle(c), f)
   let end: number[] | null = null
   let beside: number[] | null = null
   for (const c of cells) {
-    if (isFreeIn(plan, c[0], c[1]) && isThere(c)) {
-      if (isBefore(f, c[0] + 0.5, c[1] + 0.5)) {
-        end = c
-        break
-      }
-      beside ??= c
+    const is = isFreeIn(plan, c[0], c[1]) ? isThere(middle(c)) : null
+    if (is === 'there') {
+      end = c
+      break
     }
+    if (is) beside ??= c
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const n = [c[0] + dx, c[1] + dz]
       if (cameFrom.has(n.join()) || !isFreeIn(plan, n[0], n[1])) continue

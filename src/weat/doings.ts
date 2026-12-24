@@ -4,6 +4,7 @@
 
 import type { Pack } from './gear'
 import { isKeptIn, type StoreKind } from './home'
+import { FARS_M } from './range'
 import type { Fixture, RoomPlan } from './rooms'
 
 /** `ask`: what is asked of the thing's act; nothing: what it does by itself. `isOff`: there is nothing to do it with now. */
@@ -26,6 +27,7 @@ const DOINGS: Record<string, readonly Doing[]> = {
   search: [{ name: '搜索' }],
   treat: [{ name: '治疗' }],
   drive: [{ name: '驾驶' }],
+  lane: [{ name: '更换靶纸' }, ...FARS_M.map((far) => ({ name: `${far} 米`, ask: { far } }))],
 }
 /** (A shop's changing room keeps nothing.) */
 const CHANGE: readonly Doing[] = [{ name: '更衣' }]

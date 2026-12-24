@@ -8,7 +8,7 @@ import type { RoomLook } from '../roomModel'
 import { write } from '../signs'
 import { laidIn } from './floors'
 import { BLACK, box, CLOTH, light, line, looksOf, type Make, PAPER, pistol, rifle, row, STEEL, STEEL_DARK, stock, WOOD, WOOD_DARK } from './shopParts'
-import { RANGE_D } from './shops'
+import { RANGE_D } from '../range'
 
 const PINE = '#c08a4a'
 const BOARD = '#7d5330'

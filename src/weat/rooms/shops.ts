@@ -1,6 +1,7 @@
 // The shops still open (shops.ts), inside: each boarded up and barred, with its shelves to buy from.
 
 import { wholeOf, type Fixture, type Place, type RoomPlan, type Side } from '../rooms'
+import { RANGE_D } from '../range'
 import { SHELF_NAMES, type Shelf } from '../shops'
 
 /** Something that only stands there. */
@@ -9,6 +10,8 @@ export const thing = (kind: string, id: string, x: number, z: number, w: number,
 export const shelf = (kind: string, of: Shelf, id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `${of}-${id}`, kind, x, z, w, d, faces, name: SHELF_NAMES[of], does: 'shop' })
 /** A till, behind its bars: all the shop has. */
 const till = (id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `till-${id}`, kind: 'till', x, z, w, d, faces, name: '收银台', does: 'shop' })
+/** One no higher than the waist: shots go over it. */
+const low = (f: Fixture): Fixture => ({ ...f, isLow: true })
 /** What is on a shelf, by its id; null: a till, or a counter of several shelves (all of a shop's goods are to be had at each). */
 export const shelfIn = (id: string): Shelf | null => {
   const of = id.split('-')[0]
@@ -38,11 +41,9 @@ const STATION: RoomPlan = {
   light: 'bright',
 }
 
-/** So many cells of the gun shop's room, from the north, are its range: 25 yards, and the lanes' booths. */
-export const RANGE_D = 23
 /**
  * Reed's: its shop, the long guns stood along one wall over lit trays of pistols with the glass counters before them;
- * and, through the wall, its range of twenty lanes of 25 yards. Between the two lies a small room with a door at each
+ * and, through the wall, its range of twenty lanes (range.ts). Between the two lies a small room with a door at each
  * end, neither before the other: with both shut, little of one is heard in the other.
  */
 const GUNS: RoomPlan = {
@@ -69,15 +70,15 @@ const GUNS: RoomPlan = {
   ],
   fixtures: [
     // The range: two lanes to each.
-    ...Array.from({ length: 10 }, (_, i) => ({ ...thing('lanes', `${i * 2 + 1}`, i * 3, RANGE_D, 3, 1, 'south'), isLow: true })),
-    ...[3, 13].map((x) => thing('gunBench', `${x}`, x, 26, 5, 1, 'north')),
-    thing('brass', 'one', 21, 26, 1, 1, 'north'),
+    ...Array.from({ length: 10 }, (_, i) => low({ ...thing('lanes', `${i * 2 + 1}`, i * 3, RANGE_D, 3, 1, 'south'), name: '靶位', does: 'lane' })),
+    ...[3, 13].map((x) => low(thing('gunBench', `${x}`, x, 26, 5, 1, 'north'))),
+    low(thing('brass', 'one', 21, 26, 1, 1, 'north')),
     // The counter, and the wall behind it: one thing to who buys there.
     wholeOf('counter', '柜台', [
-      shelf('showcase', 'gun', 'case', 3, 30, 4, 1, 'south'),
-      shelf('showcase', 'gun', 'case7', 7, 30, 4, 1, 'south'),
-      shelf('showcase', 'ammo', 'case', 11, 30, 4, 1, 'south'),
-      till('one', 15, 30, 2, 1, 'south'),
+      low(shelf('showcase', 'gun', 'case', 3, 30, 4, 1, 'south')),
+      low(shelf('showcase', 'gun', 'case7', 7, 30, 4, 1, 'south')),
+      low(shelf('showcase', 'ammo', 'case', 11, 30, 4, 1, 'south')),
+      low(till('one', 15, 30, 2, 1, 'south')),
       ...[2, 5, 8, 11].map((x) => shelf('gunwall', 'gun', `wall${x}`, x, 28, 3, 1, 'south')),
       shelf('gunwall', 'weapon', 'wall14', 14, 28, 3, 1, 'south'),
     ]),
@@ -85,14 +86,27 @@ const GUNS: RoomPlan = {
     thing('gridwall', 'one', 18, 28, 3, 1, 'south'),
     thing('gridwall', 'two', 21, 28, 3, 1, 'south'),
     shelf('stand', 'clothing', 'vests', 21, 31, 2, 1, 'south'),
-    thing('rounds', 'one', 13, 33, 3, 1, 'south'),
-    thing('rounds', 'two', 8, 33, 3, 1, 'south'),
+    low(thing('rounds', 'one', 13, 33, 3, 1, 'south')),
+    low(thing('rounds', 'two', 8, 33, 3, 1, 'south')),
     ...[4, 5, 6].map((x) => thing('safe', `${x}`, x, 39, 1, 1, 'north')),
-    thing('workbench', 'one', 0, 33, 1, 3, 'east'),
+    low(thing('workbench', 'one', 0, 33, 1, 3, 'east')),
     thing('boards', 'south', 11, 39, 2, 1, 'north'),
     thing('boards', 'south2', 16, 39, 2, 1, 'north'),
-    thing('sandbags', 'door', 29, 36, 1, 2, 'west'),
+    low(thing('sandbags', 'door', 29, 36, 1, 2, 'west')),
   ],
+  staff: {
+    n: [3, 5],
+    zone: 'shop',
+    posts: [
+      ...[4.5, 8, 11.5, 15.4].map((x) => ({ x, z: 29.5, faces: 'south' as const, isAtCounter: true })),
+      { x: 1.6, z: 34.5, faces: 'west' },
+      { x: 20.4, z: 29.7, faces: 'north' },
+      { x: 23.5, z: 33.2, faces: 'south' },
+      { x: 26.6, z: 36.8, faces: 'east' },
+      { x: 5.6, z: 37.8, faces: 'south' },
+      { x: 13.5, z: 36.4, faces: 'north' },
+    ],
+  },
   isSafe: true,
   isPrivate: false,
   light: 'warm',

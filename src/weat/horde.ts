@@ -9,6 +9,7 @@ import type { Gun } from './guns'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
 import type { Cause, News, ZombieInfoNow } from './net'
 import { isOpen, wayOfShot } from './shot'
+import type { Sight } from './sight'
 import { floorAt, PLAYER_H } from './walk'
 import { nextKind, zombieOf, ZOMBIE_KINDS, type ZombieKind } from './zombies'
 
@@ -283,9 +284,8 @@ export class Horde {
     this.noise(p, HEAR_BLOW_R)
     return struck.length
   }
-  /** A gun fired by someone at `p` toward `facing`, and up by `rise` for each metre, straying `stray` times as far as it does: where each of its pellets ends. */
-  shoot(p: Point & { id: string }, facing: number, g: Gun, stray: number, rise = 0): Point[] {
-    const grid = this.host.grid()
+  /** A gun fired by someone at `p` toward `facing`, and up by `rise` for each metre, straying `stray` times as far as it does: where each of its pellets ends. `sight`: what stops it, where that is not all there is (sight.ts). */
+  shoot(p: Point & { id: string }, facing: number, g: Gun, stray: number, rise = 0, sight: Sight = this.host.grid()): Point[] {
     const bodies = this.bodiesFor(p.id)
     const struck = new Map<Body, { damage: number; fx: number; fz: number }>()
     const ends = Array.from({ length: g.pellets }, () => {
@@ -293,7 +293,7 @@ export class Horde {
       const way = facing + (this.host.rnd() - this.host.rnd()) * stray * g.spreadDeg * (Math.PI / 180)
       const [fx, fz] = [Math.sin(way), Math.cos(way)]
       const up = rise + ((this.host.rnd() - this.host.rnd()) * stray * g.spreadDeg * (Math.PI / 180)) / 2
-      const shot = wayOfShot(grid, p, way, up, g, bodies, this.host.car)
+      const shot = wayOfShot(sight, p, way, up, g, bodies, this.host.car)
       for (const { target: body, far } of shot.struck) {
         const z = body.zombie
         const guard = z && Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3 ? (zombieOf(z.kind).guard ?? 1) : 1
