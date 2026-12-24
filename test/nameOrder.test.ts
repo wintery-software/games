@@ -42,7 +42,7 @@ describe('the groups gear is listed in', () => {
       if (!('options' in input) || typeof input.first === 'function') continue
       expect(input.options.map((o) => o.value), input.key).toContain(input.first)
       const groups = input.options.map((o) => o.group)
-      expect(groups.filter((g, i) => g !== groups[i - 1]).length, input.key).toBe(new Set(groups).size)
+      expect(groups.filter((g, i) => !i || g !== groups[i - 1]).length, input.key).toBe(new Set(groups).size)
     }
   })
 })
