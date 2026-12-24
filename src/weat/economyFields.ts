@@ -76,7 +76,7 @@ const FIELDS: Record<Term | Hour | Pay | Fee | Loss | Rate | AllianceItem | View
   'loss/most': loss('合计上限'),
   // (Neither may pass the other.)
   'view/nearest': { name: '最近镜头高度', unit: '米', min: 3, max: 10 },
-  'view/farthest': { name: '最远镜头高度', unit: '米', min: 10, max: 30 },
+  'view/farthest': { name: '最远镜头高度', unit: '米', min: 10, max: 40 },
   ...(Object.fromEntries(RATES.map((r) => [r, { name: `物价系数（${RATE_NAMES[r]}）`, unit: '倍', min: 0.01, max: 1000 }])) as Record<Rate, EconomyField>),
   ...(Object.fromEntries(GOAL_IDS.flatMap((goal) => Array.from({ length: GOALS[goal] }, (_, i) => [stageItem(goal, i + 1), points(`${GOAL_NAMES[goal]}：第 ${i + 1} 阶段`)]))) as Record<Exclude<AllianceItem, 'alliance/gather' | 'alliance/clear' | 'alliance/scout' | 'alliance/dailyMost' | 'alliance/chatMetres' | 'alliance/networkMost'>, EconomyField>),
   'alliance/gather': points('交付物资', 1000),
