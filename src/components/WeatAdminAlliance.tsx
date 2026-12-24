@@ -174,6 +174,7 @@ function Players({ players }: { players: readonly AlliancePlayer[] }) {
           <TableRow key={p.id}>
             <TableCell className="w-full max-w-0 truncate pl-0">
               {p.name ?? '已注销'} {p.username && <span className="text-muted-foreground">{p.username}</span>}
+              <span className="block text-xs whitespace-normal text-muted-foreground tabular-nums md:hidden">{GOAL_IDS.map((goal) => `${GOAL_NAMES[goal]} ${told(p[goal])}`).join(' · ')}</span>
             </TableCell>
             {GOAL_IDS.map((goal) => (
               <TableCell key={goal} className="text-right tabular-nums max-md:hidden">
