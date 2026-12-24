@@ -71,7 +71,7 @@ import { t } from '@/i18n'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { keepPage } from '@/shared/keepPage'
-import { isPostponed, keepPageWhile, newerNow, onNewer, refresh, refreshByItself } from '@/shared/newVersion'
+import { isPostponed, keepPageWhile, newerNow, onNewer, refresh, refreshByItself, WEAT_VERSION } from '@/shared/newVersion'
 import { type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { gunAt } from '@/weat/gear'
@@ -878,6 +878,7 @@ function Game() {
         { key: 'opening', name: t('weat.opening.watch'), icon: ClapperboardIcon, onSelect: () => play?.playOpening() || notify(t('weat.opening.busy')) },
         ...(DEV_PANEL_ENABLED && isAdmin ? [{ key: 'admin', name: t('weat.settings.admin'), icon: DashboardSquare01Icon, onSelect: () => go('/weat/admin/') }] : []),
       ]}
+      settingsNote={WEAT_VERSION && <span className="text-sm text-muted-foreground tabular-nums">{WEAT_VERSION}</span>}
       settingsOpen={{ is: isSettingsOpen, onChange: setIsSettingsOpen }}
     >
       <div

@@ -114,6 +114,8 @@ What Weat and the shared parts on its screen say is in `src/i18n`: one folder a 
 
 A build is marked with its version, made from its contents (`scripts/version.mjs`). `protocol` in `src/config/app.json` is the number of the language the pages and the worker speak: raise it by one with any change to the online rooms' or Weat's messages that a page already open would not understand, or be understood in; such a page is refused and refreshes at once. For any other change leave it.
 
+Weat's version number (`0.7.12`) follows `src/weat/VERSIONING.md`: the build counts the last figure from the history (`scripts/weat-version.mjs`), never written by hand; a large update raises `minor` in `src/weat/version.json`. The page has it as `WEAT_VERSION` (`src/shared/newVersion.ts`), the worker by `weatVersion(env)` (`worker/weatVersion.ts`).
+
 ## Checks
 
 - `npx astro sync && npx tsc --noEmit -p .`, `npm test` (about 2 minutes) and `npm run build`. `npm run benchmark` runs long benchmarks and is not needed for ordinary changes.
