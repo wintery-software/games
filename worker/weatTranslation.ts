@@ -130,7 +130,7 @@ export async function translate(env: TranslationEnv): Promise<Run> {
   if (!lines.length) return { at: Date.now(), done: 0, failed: 0, trouble: null }
   if (!env.ANTHROPIC_API_KEY) return { at: Date.now(), done: 0, failed: lines.length, trouble: '未配置 Claude API 密钥' }
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined })
-  const act = await systemAct(env, 'schedule', '翻译新增的提示文案')
+  const act = await systemAct(env, 'schedule', '翻译新增文本')
   const run = { done: 0, failed: 0, trouble: null as string | null }
   for (let i = 0; i < lines.length; i += ASKED_MOST) {
     const outcomes = await ask(client, lines.slice(i, i + ASKED_MOST))

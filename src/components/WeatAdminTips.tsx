@@ -191,11 +191,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
         {/* (Its lines wrap: the table never scrolls sideways, as it would for what a switch can be pressed by past its edge.) */}
         <Part
           className="**:data-[slot=table-container]:overflow-visible"
-          name={
-            <>
-              文案 <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
-            </>
-          }
+          name={<span className="tabular-nums">{count} 条</span>}
           action={
             <div className="flex items-center gap-2">
               {languageSelect}
@@ -208,7 +204,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
         >
           <div className="flex flex-wrap gap-2">
             <InputGroup className="min-w-40 flex-1">
-              <InputGroupInput type="search" aria-label="搜索文案" placeholder="搜索文案" autoComplete="off" value={words} onChange={(e) => setWords(e.target.value)} />
+              <InputGroupInput type="search" aria-label="搜索文本" placeholder="搜索文本" autoComplete="off" value={words} onChange={(e) => setWords(e.target.value)} />
               <InputGroupAddon>
                 <Search />
               </InputGroupAddon>
@@ -242,7 +238,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
             <Table className="max-sm:[&_:is(td,th)]:px-1">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-0!">文案</TableHead>
+                  <TableHead className="pl-0!">文本</TableHead>
                   <TableHead className={isSource ? 'max-sm:hidden' : 'pr-0! text-right max-sm:hidden'}>{isSource ? '状态' : '来源'}</TableHead>
                   {isSource && <TableHead className="pr-0! text-right">同步</TableHead>}
                 </TableRow>
@@ -316,7 +312,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
               </TableBody>
             </Table>
           ) : (
-            <p className="py-6 text-center text-sm text-muted-foreground">无符合条件的文案</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">无符合条件的文本</p>
           )}
           <PageTurner of={lines} />
         </Part>
@@ -324,7 +320,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
       <Dialog open={isEditing} onOpenChange={setIsEditing}>
         {/* (High up on a phone, clear of the keyboard.) */}
         <DialogContent showCloseButton={false} className="shadcn max-h-[calc(100%-1rem)] overflow-y-auto max-sm:top-[max(1rem,env(safe-area-inset-top))] max-sm:translate-y-0 landscape-phone:top-2 landscape-phone:translate-y-0">
-          <DialogTitle>{edited ? '修改文案' : '添加文案'}</DialogTitle>
+          <DialogTitle>{edited ? '修改文本' : '添加文本'}</DialogTitle>
           <TipForm
             key={edited?.id ?? 'new'}
             locale={locale}
@@ -349,10 +345,10 @@ const schemaOf = (locale: Locale, others: readonly string[]) =>
     text: z
       .string()
       .trim()
-      .min(1, '请输入文案')
+      .min(1, '请输入文本')
       .max(TIP_MAX[locale], `最多 ${TIP_MAX[locale]} 个字符`)
       .refine((text) => !text || text.length > TIP_MAX[locale] || isTip(text, locale), '不能换行')
-      .refine((text) => !others.includes(text), '与已有文案重复'),
+      .refine((text) => !others.includes(text), '与已有文本重复'),
     isSynced: z.boolean(),
     place: z.custom<Place>(),
   })
