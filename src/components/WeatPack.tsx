@@ -707,6 +707,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       [t('weat.fact.holds'), leftText(stack.loaded, gear.holds)],
       [t('weat.fact.reloadTime'), and(t('weat.unit.seconds', { n: bare.reloadS }), 'reload')],
       [t('weat.fact.spread'), and(`${bare.spreadDeg}°`, 'spread')],
+      [t('weat.fact.recoil'), and(`${bare.recoil} J`, 'recoil')],
       [t('weat.fact.heard'), and(`${bare.heard} m`, 'heard')],
       [t('weat.fact.durability'), leftText(stack.left, gear.hits)],
       [t('weat.fact.weight'), and(`${bare.kg} kg`, 'kg')],
