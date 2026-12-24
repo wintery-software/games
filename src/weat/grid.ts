@@ -122,13 +122,19 @@ export class Grid {
   /** The cars parked in a square, by its cells. A car is in the way as it stands and is drawn, not as the cells it is held in; so is a plane. */
   private cars = new WeakMap<Uint16Array, ParkedCar[]>()
   private chunks: (Uint16Array | null)[] = Array(SQUARES).fill(null)
+  /** How many squares it holds now. */
+  held = 0
 
   /** `make`: a square's cells as they are now; null while they are not known yet (nothing is in it, and no one gets in). `solids`: what stands on them besides. `waterY`: where water stands on it: whatever is dug lower fills with it (0: it has none). */
   constructor(private make: (c: number) => Uint16Array | null = () => new Uint16Array(CHUNK_CELLS), private solids: Solids | null = null, readonly waterY = 0) {}
 
   /** A square's own cells, made if they are not yet: inChunk says which is which. */
   chunk(c: number) {
-    return (this.chunks[c] ??= this.make(c))
+    const known = this.chunks[c]
+    if (known) return known
+    const made = this.make(c)
+    if (made) (this.chunks[c] = made), this.held++
+    return made
   }
   /** Whether a square has been made and not let go. */
   has(c: number) {
@@ -141,12 +147,8 @@ export class Grid {
   /** Lets go of the squares `isDone` says it may (they are made again as they are next looked at). */
   free(isDone: (c: number) => boolean) {
     this.chunks.forEach((cells, c) => {
-      if (cells && isDone(c)) this.chunks[c] = null
+      if (cells && isDone(c)) (this.chunks[c] = null), this.held--
     })
-  }
-  /** How many squares are held. */
-  get held() {
-    return this.chunks.reduce((n, c) => n + (c ? 1 : 0), 0)
   }
 
   /** What is in a cell; outside the area, nothing. */
