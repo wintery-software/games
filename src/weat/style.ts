@@ -80,3 +80,6 @@ export const PANEL = 'max-h-[82dvh] w-[min(94vw,680px)] overflow-y-auto max-sm:p
 /** What there is to pick from (`PICKED_FROM`) and the one picked: one under the other in a narrow window, the whole of it scrolled once the list has room for its first rows; else side by side, each scrolled by itself. */
 export const PICKING = 'flex flex-auto shrink-0 flex-col gap-3 @xl:min-h-0 @xl:flex-1 @xl:flex-row landscape-phone:min-h-0 landscape-phone:flex-1 landscape-phone:flex-row'
 export const PICKED_FROM = 'grid shrink-0 grow basis-52 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain @xl:min-h-0 @xl:flex-1 @xl:grid-cols-3 landscape-phone:min-h-0 landscape-phone:flex-1 landscape-phone:grid-cols-3'
+/** The one picked: its name, what is told of it (`PICKED_TOLD`: as much as there is room for, the rest scrolled), and, always in sight under that, what is done with it. */
+export const PICKED = 'flex shrink-0 flex-col gap-3 @xl:w-72 landscape-phone:w-76 landscape-phone:gap-2'
+export const PICKED_TOLD = 'min-h-0 @xl:flex-1 @xl:overflow-y-auto @xl:overscroll-contain landscape-phone:flex-1 landscape-phone:overflow-y-auto landscape-phone:overscroll-contain'

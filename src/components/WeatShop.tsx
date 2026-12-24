@@ -18,7 +18,7 @@ import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { shelfIn } from '@/weat/rooms/shops'
 import { kindName, placeName, thingName } from '@/weat/say'
 import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, SHELVES, shelfOf, shopOf, truckOf, type SaleAsk, type Shelf, type Shop, type ShopAsk, type ShopShows, type Stock } from '@/weat/shops'
-import { NAME, NOTE, PANEL, PANEL_SMALL, PICKED_FROM, PICKING, VALUE, WHOLE } from '@/weat/style'
+import { NAME, NOTE, PANEL, PANEL_SMALL, PICKED, PICKED_FROM, PICKED_TOLD, PICKING, VALUE, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
@@ -157,12 +157,12 @@ function Buying({ shop, stock, kind, own, now, isAsked, bought, onBuy }: { shop:
   // (Bought: one again.)
   useNews(bought, () => bought && setMany(1))
   return (
-    <div className="flex shrink-0 flex-col gap-3 @xl:w-72 landscape-phone:w-76 landscape-phone:gap-2">
+    <div className={PICKED}>
       <span className={NAME}>
         <GearName stack={{ kind, q: quality }} />
         {boxText(kind)}
       </span>
-      <div className="min-h-0 @xl:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
+      <div className={PICKED_TOLD}>
         <Facts stack={newStack(kind, now, 1, quality)} className="@xl:grid-cols-2 landscape-phone:grid-cols-3" />
       </div>
       <div className="flex items-center gap-2">

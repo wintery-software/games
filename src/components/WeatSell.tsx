@@ -12,7 +12,7 @@ import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { t } from '@/i18n'
 import type { Pack } from '@/weat/gear'
 import { offerFor, type SaleAsk, type Shop } from '@/weat/shops'
-import { BODY, NAME, NOTE, PICKED_FROM, PICKING, WHOLE } from '@/weat/style'
+import { BODY, NAME, NOTE, PICKED, PICKED_FROM, PICKED_TOLD, PICKING, WHOLE } from '@/weat/style'
 
 // What a shop takes (weat/shops.ts `offerFor`), on the screen: all in the pack that it gives anything for; of one picked,
 // so many at once.
@@ -45,14 +45,14 @@ export function SellView({ shop, cash, pack, now, isAsked, onSell, pictureOf }: 
           </GlassButton>
         ))}
       </div>
-      <div className="flex shrink-0 flex-col gap-3 @xl:w-72 landscape-phone:w-76 landscape-phone:gap-2">
+      <div className={PICKED}>
         <div className="flex items-baseline gap-3">
           <span className={cn(NAME, 'mr-auto')}>
             <GearName stack={s} />
           </span>
           <span className={NOTE}>{t.rich('weat.shop.coins', { n: cash })}</span>
         </div>
-        <div className="min-h-0 @xl:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
+        <div className={PICKED_TOLD}>
           <Facts stack={s} className="@xl:grid-cols-2 landscape-phone:grid-cols-3" />
         </div>
         <div className="flex items-center gap-2">
