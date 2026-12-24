@@ -153,8 +153,9 @@ const LAMP_COLOR = '#ffab4f'
 const FIRE_NIGHT = 1.5
 const FIRE_DAY = 0.36
 const FIRE_COLOR = '#ff9c48'
-/** How much nearer than it is a fire is taken to be, among the lamps that are lit. */
+/** How much nearer than it is a fire is taken to be, among the lamps that are lit; but never nearer than so far (units): what is about the player is lit by what is nearest. */
 const FIRE_BEFORE = 0.45
+const FIRE_BEFORE_R = 20
 const CHOOSE_EVERY_S = 0.4
 const ROOM_LAMP_REACH = 7
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
@@ -1234,11 +1235,11 @@ export class Stage {
     this.night.value = TUNED.windows * (1 - day)
     const isUnder = isCovered(this.grid, Math.floor(this.look.x), this.look.y, Math.floor(this.look.z))
     // The nearest lamps give their light; the rest only glow. (Not those under a roof, but for one who is under it too: they would light the top of it.)
-    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).filter((l) => !l.isIndoors || isUnder).map(({ at: p, isIndoors }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day, color: isIndoors ? ROOM_LAMP_COLOR : LAMP_COLOR }))
-    // (Fires too: theirs is seen by day as well, a little.)
-    const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day), color: FIRE_COLOR }))
-    // (A fire before a lamp a little nearer: one sees that it lights what is about it.)
-    const near = [...lamps, ...fires.map((f) => ({ ...f, far: f.far * FIRE_BEFORE }))].sort((a, b) => a.far - b.far)
+    const lamps = day >= 1 ? [] : [...this.chunks.values()].flatMap((c) => c.lamps).filter((l) => !l.isIndoors || isUnder).map(({ at: p, isIndoors }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day, color: isIndoors ? ROOM_LAMP_COLOR : LAMP_COLOR }))
+    // (Fires too: theirs is seen by day as well, a little. One far off goes before a lamp as far off: one sees that it lights what is about it.)
+    const before = (far: number) => Math.max(far * FIRE_BEFORE, Math.min(far, FIRE_BEFORE_R ** 2))
+    const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: before(at.distanceToSquared(this.look)), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day), color: FIRE_COLOR }))
+    const near = [...lamps, ...fires].sort((a, b) => a.far - b.far)
     this.lamps.forEach((l, i) => {
       l.intensity = near[i] && near[i].far < 700 ? TUNED.lamp * near[i].k : 0
       l.distance = TUNED.lampReach
