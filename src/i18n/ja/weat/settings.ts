@@ -12,6 +12,10 @@ export default {
   fps: 'フレームレート',
   latency: '遅延',
   control: '操作設定',
+  walkingCamera: '徒歩の視点',
+  drivingCamera: '運転の視点',
+  free: '自由',
+  forward: '進行方向に固定',
   autoClimb: '自動でよじ登る',
   use: 'アイテムの使用',
   press: 'クリック',
@@ -20,4 +24,6 @@ export default {
   admin: '管理画面',
   map: '地図データ',
   landFile: '地図ファイル {n}（ODbL）',
+  sounds: '音源',
+  soundFile: '{title}、{author}（{licence}、編集済み）',
 }

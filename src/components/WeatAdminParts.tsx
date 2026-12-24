@@ -206,7 +206,7 @@ export function ValueButton({ place, item, name, range, shown, steps, tells, chi
   const most = Math.max(range?.to ?? 0, before ?? 0)
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums sm:min-w-16" aria-label={`${name}：修改`} />}>
+      <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums max-sm:px-2 sm:min-w-16" aria-label={`${name}：修改`} />}>
         {isChanged(place, item) && <Changed />}
         {value === null ? (shown ?? '未设定') : <Value {...{ item, value }} />}
       </PopoverTrigger>

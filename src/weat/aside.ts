@@ -5,12 +5,12 @@ import { originOf, type RoomPlan } from './rooms'
 
 type Spot = { x: number; z: number }
 
-/** No farther than this from the player (units). */
+/** No farther than this from the player (units), but along a gun (farLook.ts). */
 const ASIDE_MAX = 90
 
 /** How far aside the camera goes that is moved to `aside` from `from`: not over the edge of the land, nor, in a room (they lie past that edge), out of the room. */
-export function keptAside(aside: Spot, from: Spot, room: { plan: RoomPlan; slot: number } | null): Spot {
-  const k = Math.min(1, ASIDE_MAX / (Math.hypot(aside.x, aside.z) || 1))
+export function keptAside(aside: Spot, from: Spot, room: { plan: RoomPlan; slot: number } | null, most = ASIDE_MAX): Spot {
+  const k = Math.min(1, most / (Math.hypot(aside.x, aside.z) || 1))
   const to = { x: from.x + aside.x * k, z: from.z + aside.z * k }
   if (!room) {
     const x = landTo(from.x, to.x, (x) => isLand(x, from.z))

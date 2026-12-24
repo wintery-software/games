@@ -1,5 +1,6 @@
 import { colourOf } from '@/components/colours'
-import { SmallMap, SQUARE_PX } from '@/components/weatSmallMap'
+import { SmallMap } from '@/components/weatSmallMap'
+import { SQUARE_PX } from '@/shared/squares'
 import { RIM_T } from '@/weat/compass'
 import { fromMap, headingOnMap, toMap } from '@/weat/map'
 import type { RoomNow } from '@/weat/play'

@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Location01Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
+import { Pin } from '@/components/WeatMap'
 import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { leavingPage } from '@/shared/keepPage'
 import { PLAN } from '@/weat/downtown'
 import { onAllowed, stepsToAllow } from '@/weat/spot'
-import { CONTROL, NOTE, PANEL_SMALL } from '@/weat/style'
+import { NOTE, PANEL_SMALL } from '@/weat/style'
 
 /** How long the pin stays at a place (ms); and at how many it is at once for whoever wants nothing to move. */
 const STAY_MS = 1100
@@ -55,7 +54,7 @@ function Plan() {
   }, [isStill, places])
   const put = (x: number, y: number) => ({ left: `${x * 100}%`, top: `${y * 100}%` })
   return (
-    <div role="img" aria-label={t('weat.refused.plan')} className={cn('relative aspect-square w-full overflow-hidden landscape-phone:w-[calc(100dvh-3rem)]', CONTROL)}>
+    <div role="img" aria-label={t('weat.refused.plan')} className={cn('relative aspect-square w-full overflow-hidden landscape-phone:w-[calc(100dvh-3.5rem)]')}>
       <img src={src} width={1024} height={1024} alt="" draggable={false} className="size-full" />
       {names.map(([name, x, y]) => (
         <span
@@ -68,10 +67,10 @@ function Plan() {
       ))}
       {(isStill ? places.slice(0, PLACES_STILL) : [places[at]]).map(([x, y]) => (
         <span key={`${x} ${y}`} style={put(x, y)} className="absolute -translate-x-1/2 -translate-y-full">
-          <HugeiconsIcon icon={Location01Icon} className="size-9 animate-in fade-in slide-in-from-top-4 text-popover duration-300 ease-out motion-reduce:animate-none [&_path:first-child]:fill-highlight [&_path:last-child]:fill-current" />
+          <Pin className="animate-in fade-in slide-in-from-top-4 duration-300 ease-out motion-reduce:animate-none" />
         </span>
       ))}
-      <span className="absolute right-1 bottom-1 rounded-lg bg-popover px-1.5 py-0.5 text-[10px] leading-3 text-popover-foreground">© OpenStreetMap contributors</span>
+      <span className="absolute right-1 bottom-1 bg-popover px-1.5 py-0.5 text-[10px] leading-3 text-popover-foreground">© OpenStreetMap contributors</span>
     </div>
   )
 }

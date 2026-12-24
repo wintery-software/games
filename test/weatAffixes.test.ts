@@ -10,11 +10,12 @@ import { type Player, World } from '@/weat/game'
 import { addTo, GEAR_KINDS, gearIn, gearOf, kgOf, newStack, PACK_SLOTS, swingCost, type Food, type Pack, type Stack, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf } from '@/weat/gains'
 import { HEIGHT } from '@/weat/grid'
-import { GUNS, type Gun } from '@/weat/guns'
+import { GUNS, type Gun, mostOf, RANGE_CAP } from '@/weat/guns'
 import type { CookShows } from '@/weat/home'
 import type { FromWorld, News } from '@/weat/net'
 import { renewAffixes } from '@/weat/oldAffixes'
-import { isLuckSet, luckAt } from '@/weat/luck'
+import { FIRST_POLICY, luckBy, type LuckPolicy } from '@/weat/luck'
+import { FAIR } from '@/weat/weather'
 import { QUALITIES, type Quality } from '@/weat/quality'
 import { INGREDIENTS, RECIPES } from '@/weat/recipes'
 import { FLOOR_Y, originOf } from '@/weat/rooms'
@@ -49,8 +50,8 @@ describe('an affix', () => {
     expect(weapon('rustproof', 0.5).hits).toBe(bat.hits * 1.5)
     expect(swingCost(weapon('dampedGrip', -0.3))).toBeCloseTo(swingCost(bat) - 0.12)
     // The drum: at its best and at its worst.
-    expect(gun('drum', 1)).toMatchObject({ holds: 30, kg: 0.8, spreadDeg: 3.45, reloadS: 1.96 })
-    expect(gun('drum', 0.6)).toMatchObject({ holds: 24, kg: 0.9, spreadDeg: 3.75 })
+    expect(gun('drum', 1)).toMatchObject({ holds: 30, kg: 0.8, spreadDeg: 1.725, reloadS: 1.96 })
+    expect(gun('drum', 0.6)).toMatchObject({ holds: 24, kg: 0.9, spreadDeg: 1.875 })
     expect(gun('suppressor', -0.5).heard).toBe(pistol.heard / 2)
     expect((gearIn(withOne('ak47', 'piercing', 0.2)) as Gun).through).toBe(3)
     // What it does to the weight is in what one carries.
@@ -58,11 +59,11 @@ describe('an affix', () => {
   })
   test('is told as what each thing it does comes to, and whether that is for the worse', () => {
     const told = (kind: Stack['kind'], id: Affix['id'], by: number, q?: Stack['q']) => toldOf(id, by, withOne(kind, id, by, q)).map((t) => `${words(t)}${t.gain && ` (${t.gain})`}${t.isWorse ? ' !' : ''}`)
-    expect(told('ar15', 'drum', 1)).toEqual(['装弹量 +100% (+30)', '重量 +20% (+0.65) !', '散布 +15% (+0.21°) !', '装填时间 +15% (+0.3) !'])
+    expect(told('ar15', 'drum', 1)).toEqual(['装弹量 +100% (+30)', '重量 +20% (+0.65) !', '散布 +15% (+0.03°) !', '装填时间 +15% (+0.3) !'])
     expect(told('shotgun', 'hotLoad', 0.18)[0]).toBe('伤害 +18% (+6\u00a0×\u00a08)')
     expect(told('pistol', 'matchTrigger', 0.12)).toEqual(['射速 +12% (+0.4)', '暴击几率 +6%'])
-    expect(told('ak47', 'piercing', 0.1)).toEqual(['射程 +10% (+3)', '穿透 +1', '击退 −30% (−0.27) !'])
-    expect(told('pistol', 'redDot', -0.15)).toEqual(['显示弹道', '散布 −15% (−0.45°)', '射速 +6% (+0.2)'])
+    expect(told('ak47', 'piercing', 0.1)).toEqual(['射程 +10% (+30)', '穿透 +1', '击退 −30% (−0.27) !'])
+    expect(told('pistol', 'redDot', -0.15)).toEqual(['显示弹道', '散布 −15% (−0.225°)', '射速 +6% (+0.2)'])
     // What is never worn is not worn the sooner.
     expect(told('katana', 'honedEdge', 0.15, 3)).toHaveLength(2)
     expect(told('katana', 'honedEdge', 0.15, 4)).toEqual(['伤害 +15% (+12)'])
@@ -71,6 +72,23 @@ describe('an affix', () => {
     expect(words(toldOf('refreshing', 0)[0])).toBe('免疫中毒，5 分钟')
     expect(words(toldOf('filling')[0])).toBe('饱足时间 +50~100%')
     expect(toldOf('filling', 0.5, withOne('pizza', 'filling', 0.5))[0].gain).toMatch(/^\+\d+:\d\d$/)
+  })
+  test('a scope brings a gun nearer to its farthest with each quality, and only the best all the way', () => {
+    for (const kind of ARMS) {
+      const g = gearOf(kind) as Gun
+      if (g.is !== 'gun' || !openTo(kind, g, 0, []).includes('scope')) continue
+      const ranges = [0.15, 0.18, 0.21, 0.24, 0.27, 0.3].map((by) => (gearIn(withOne(kind, 'scope', by)) as Gun).range)
+      const step = (mostOf(g) - g.range) / 5
+      expect(ranges.map((r) => Math.round((r - g.range) / step)), kind).toEqual([1, 2, 3, 4, 5, 5])
+      expect(ranges[3], kind).toBeLessThan(mostOf(g))
+      expect(ranges[5], kind).toBeCloseTo(mostOf(g))
+    }
+    // With a long barrel besides, both are farther; and nothing goes past what there is.
+    const both = gearIn(newStack('ar15', NOW, 1, 4, [{ id: 'scope', by: 0.3 }, { id: 'longBarrel', by: 0.3 }])) as Gun
+    expect([both.range, mostOf(both)]).toEqual([590, 590])
+    expect((gearIn(newStack('m82', NOW, 1, 4, [{ id: 'scope', by: 0.3 }, { id: 'longBarrel', by: 0.3 }])) as Gun).range).toBe(RANGE_CAP)
+    expect(words(toldOf('scope', 0.3, withOne('ar15', 'scope', 0.3))[1])).toBe('射程 +67%')
+    expect(toldOf('scope', 0.3, withOne('ar15', 'scope', 0.3))[1].gain).toBe('+200')
   })
   test('shows where a gun would shoot, if it is something to aim by', () => {
     expect(WEAPON_AFFIX_IDS.filter((id) => hasSight([{ id }]))).toEqual(['redDot', 'scope', 'laser'])
@@ -267,7 +285,7 @@ function atHome(rnd = seeded()) {
 
 describe('the workbench', () => {
   const at = (p: Player, slot = 0) => ({ slot, look: lookOf(p.pack[slot]!) })
-  const seen = { bench: 1, luck: luckAt(NOW) }
+  const seen = { bench: 1, luck: luckBy(FIRST_POLICY, { at: NOW, weather: FAIR, online: 1, killsToday: 0 }).luck }
   /** One more affix, or its `nth` made another, with parts of that quality, at the chance there is. */
   const add = (p: Player, parts: Quality = 0) => ({ ...at(p), do: 'add', parts, chance: chanceOf(p.pack[0]!.affixes?.length ?? 0, { points: p.points, bench: p.bench ?? 1, parts, luck: seen.luck }) })
   const reset = (p: Player, nth: number) => ({ ...add(p), do: 'reset', nth, chance: chanceOf(nth, { points: p.points, bench: p.bench ?? 1, parts: 0, luck: seen.luck }) })
@@ -408,20 +426,31 @@ describe('the workbench', () => {
   })
 })
 
-describe('luck', () => {
-  test('goes by itself, a little either way, another every few hours; or stays as it is set', () => {
-    const all = Array.from({ length: 1000 }, (_, i) => luckAt(NOW + i * 6 * 3600_000))
-    expect(Math.min(...all)).toBe(-0.1)
-    expect(Math.max(...all)).toBe(0.1)
-    expect(Math.abs(all.reduce((a, b) => a + b, 0) / all.length)).toBeLessThan(0.01)
-    for (const v of all) expect(isLuckSet(v)).toBe(true)
-    expect(luckAt(NOW, 0.25)).toBe(0.25)
-    expect(luckAt(NOW, 0)).toBe(0)
-    for (const v of [0.51, -0.6, 0.123, '0.1', undefined, NaN]) expect(isLuckSet(v), `${v}`).toBe(false)
+describe('the luck of a world', () => {
+  const policy = (text: string): LuckPolicy => ({ rules: [{ id: 'f', name: '', isOn: true, join: 'add', kind: 'formula', text }], low: -50, high: 50 })
+  let now = NOW
+  const made = (kept?: Record<string, unknown>) => new World(sandbox, VILLAGE, kept, seeded(), () => now, undefined, { isBuildable: false, hasZombies: false })
+  test('is as it was set, or by its rules, as kept', () => {
+    now = NOW
+    const first = made().luck
+    expect(first).toBe(luckBy(FIRST_POLICY, { at: NOW, weather: FAIR, online: 0, killsToday: 0 }).luck)
+    expect([made({ luck: 0.2 }).luck, made({ luck: 7 }).luck, made({ luckPolicy: policy('7') }).luck, made({ luck: 0.2, luckPolicy: policy('7') }).luck, made({ luckPolicy: policy('x') }).luck]).toEqual([0.2, first, 0.07, 0.2, first])
   })
-  test('is kept by the world as it was set', () => {
-    const made = (kept?: Record<string, unknown>) => new World(sandbox, VILLAGE, kept, seeded(), () => NOW, undefined, { isBuildable: false, hasZombies: false })
-    expect([made().luck, made({ luck: 0.2 }).luck, made({ luck: 7 }).luck]).toEqual([luckAt(NOW), 0.2, luckAt(NOW)])
+  test('is reckoned every ten minutes, and stays at what a formula last came to', () => {
+    now = Math.ceil(NOW / 600_000) * 600_000
+    const w = made({ luckPolicy: policy('12 / online') })
+    w.join('p1', '甲')
+    expect([w.luck, w.save().luckLast]).toEqual([0.12, { f: 12 }])
+    w.join('p2', '乙')
+    now += 599_000
+    expect(w.luck).toBe(0.12)
+    now += 1000
+    expect(w.luck).toBe(0.06)
+    w.leave('p1')
+    w.leave('p2')
+    now += 600_000
+    expect(w.luck).toBe(0.06)
+    expect(made({ luckPolicy: policy('12 / online'), luckLast: { f: 6 } }).luck).toBe(0.06)
   })
 })
 

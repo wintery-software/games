@@ -14,6 +14,7 @@ export default {
   work: { name: '상자를 팔레트로 옮기기', crates: '상자 ×{n}', each: '상자당' },
   talk: { asks: '도움이 필요합니다', waits: '소식을 기다리겠습니다', none: '지금은 부탁할 일이 없습니다' },
   journal: { title: '의뢰 일지', none: '의뢰가 없습니다', goal: '목적지', progress: '진행', pay: '보수', mark: '목적지 표시' },
+  replaced: { title: '다른 곳에서 로그인했습니다', enter: '여기서 플레이' },
   world: {
     came: '{name} 님이 들어왔습니다',
     rested: '기력이 모두 회복되었습니다',
@@ -21,13 +22,13 @@ export default {
     coins: '코인{times}',
     landFailed: '지도를 불러오지 못했습니다. 네트워크를 확인하세요',
     outdated: '월드가 업데이트되었습니다. 페이지를 새로고침하세요',
-    elsewhere: '다른 페이지에서 접속했습니다',
     noBombs: '폭탄이 없습니다. 잠시 후 보충됩니다',
     byCode: '기계는 코드로 만들어집니다',
   },
   hud: {
     menu: '메뉴',
     meters: { car: '차량 상태', fuel: '연료', now: '현재' },
+    windows: { name: '차창', sides: { front: '앞', back: '뒤', left: '왼쪽', right: '오른쪽' }, states: { whole: '온전함', cracked: '금이 감', broken: '깨짐' } },
     reloading: '재장전 중',
     level: '레벨 ',
     attack: '공격',

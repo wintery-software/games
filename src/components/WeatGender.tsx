@@ -6,7 +6,7 @@ import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { GENDERS, type Gender } from '@/weat/gender'
 import type { Play } from '@/weat/play'
-import { CONTROL, PANEL_SMALL } from '@/weat/style'
+import { PANEL_SMALL } from '@/weat/style'
 
 /** A figure's picture (px), shown twice as large. */
 const FIGURE_W = 60
@@ -34,7 +34,7 @@ function Choice({ play, onChoose }: { play: Play; onChoose: (gender: Gender) => 
         {GENDERS.map((g, i) => (
           <div key={g} className="flex flex-col gap-2">
             {/* (The figure chooses too: to a keyboard and a reader the button is all there is.) */}
-            <div className={cn(CONTROL, 'flex justify-center bg-foreground/5 py-2 ring-inset', gender === g && 'ring-2 ring-ring')} onClick={() => setGender(g)}>
+            <div className={cn('pixel-cell flex justify-center py-2', gender === g && 'outline-2 outline-chosen')} onClick={() => setGender(g)}>
               <img src={figures[i]} width={FIGURE_W * 2} height={FIGURE_H * 2} alt="" draggable={false} className="h-56 w-30 object-contain [image-rendering:pixelated] landscape-phone:h-[min(224px,calc(100dvh-232px))]" />
             </div>
             <GlassButton size="md" aria-pressed={gender === g} className={cn(gender === g && CHOSEN)} onClick={() => setGender(g)}>

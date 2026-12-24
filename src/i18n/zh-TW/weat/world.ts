@@ -14,6 +14,7 @@ export default {
   work: { name: '搬運貨箱至棧板', crates: '貨箱 ×{n}', each: '每箱' },
   talk: { asks: '這裡需要你的協助', waits: '等待你的消息', none: '目前沒有需要協助的事' },
   journal: { title: '任務日誌', none: '暫無任務', goal: '目的地', progress: '進度', pay: '報酬', mark: '標記目的地' },
+  replaced: { title: '帳號已在別處登入', enter: '重新進入' },
   world: {
     came: '{name} 進入世界',
     rested: '體力已完全恢復',
@@ -21,13 +22,13 @@ export default {
     coins: '金幣{times}',
     landFailed: '地圖載入失敗，請檢查網路',
     outdated: '世界已更新，請重新整理頁面',
-    elsewhere: '已在其他頁面進入',
     noBombs: '炸彈用完，稍後自動補充',
     byCode: '機器上的東西由程式碼建造',
   },
   hud: {
     menu: '選單',
     meters: { car: '車況', fuel: '油量', now: '目前' },
+    windows: { name: '車窗', sides: { front: '前', back: '後', left: '左', right: '右' }, states: { whole: '完好', cracked: '裂開', broken: '破碎' } },
     reloading: '裝填',
     level: '等級 ',
     attack: '攻擊',

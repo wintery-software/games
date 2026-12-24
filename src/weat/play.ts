@@ -6,6 +6,8 @@ import { acousticsOf, type Acoustics } from './acoustics'
 import type { Point } from './aimLine'
 import { onLocale, t, textOf } from '@/i18n'
 import { keptAside } from './aside'
+import { groundOf } from './fine'
+import { BACK_FROM, goneFar, pushOf, within } from './farLook'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { CAR_HEALTH, paneOf, PANES, spotOf, type PaneState } from './carHarm'
@@ -38,7 +40,7 @@ import { besideOf, sideOf, turnRound, type Side } from './filling'
 import { muzzleOf } from './gunModel'
 import { setEconomy } from './economy'
 import { isOpenAt } from './hours'
-import { setShopNames } from './shopNames'
+import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { changeOf, CLIP_OUT_S, Ears, fillingOf, groundAt, stuffOf, type Around, type Sound } from './hear'
@@ -76,7 +78,7 @@ import { SwingDoors } from './swing'
 import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
-import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
+import { BAR, GROUND, KEY, LABEL } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, pace, rest, stepEffort, strayNow, swinging } from './stats'
@@ -118,6 +120,12 @@ export function isPlayed(e: KeyboardEvent) {
 type Speech = { word: HTMLElement; leftS: number; row: Row }
 /** A line of the chat: what someone said, or what befell the team. */
 export type ChatLine = Omit<Extract<FromWorld, { t: 'chat' }>, 't'> | Omit<Extract<FromWorld, { t: 'note' }>, 't'>
+/** What a picture of the game beside the game itself has in place of the server (preview/local.ts): the land, what is said and heard, and where keys are for it: while that has the focus. */
+export type Host = {
+  land: Land
+  link: (hear: (m: FromWorld) => void, onLink: (isUp: boolean) => void) => { send(m: ToWorld): void; close(): void; again?(): void }
+  keys: HTMLElement
+}
 /** What keeps the player out of the world. */
 export type Trouble = 'weat.world.landFailed' | 'weat.world.outdated'
 /** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
@@ -266,6 +274,13 @@ const SHOT_LATE_MS = 160
 /** A shot fired within so long of when it was due is counted from then (ms). */
 const SHOT_DUE_MS = 40
 const AIM_FAR = 0.7
+const AIM_FAR_M = 24
+/** Looking far off with no mouse, the gun is aimed at whoever is this near the middle of the picture (px). */
+const FAR_MEANT_PX = 70
+/** The server is told where they look so often (ms), and as it has moved so far (m); and the camera goes up and down with the ground there so fast (1/s). */
+const EYE_EVERY_MS = 100
+const EYE_STEP = 1
+const FAR_RISE_K = 4
 const RELOAD_ASK_MS = 600
 /** How far a shot may stray is shown by so many ways it may go, side by side; and as that changes, so soon (1/s). One who stands turns to where they aim this fast (1/s). */
 const STRAY_WAYS = 9
@@ -312,6 +327,9 @@ const ON_IT_R = 4
 const RING_UP = 0.3
 const RING_OVER_NAME = 0.72
 const RING_OVER_S = 0.6
+/** How large it is, and how far from it what stands beside it (px). */
+const RING_PX = 40
+const BY_RING_PX = 10
 /** On a seat a head is so much lower (m). */
 const SEATED_DOWN = 0.36
 /** A fallen player is drawn so large: from head to foot, such a share of the picture's shorter side; but no less than so many times as large as before. */
@@ -524,23 +542,26 @@ export class Play {
   private lit: Fixture | null = null
   private litName: HTMLElement | null = null
   /** Which shops are shut, as their doors are lit; and when that was last looked at (the earth's ms). */
-  private shutNow = ''
+  private doorsNow = ''
   private shopsAt = 0
   private litKey: HTMLElement | null = null
   private menu: Fixture | null = null
   /** What stands on the page at a thing in the room, and where it was put last (px). */
   private pins = new Map<HTMLElement, { thing: string; x: number; y: number }>()
+  /** What stands beside the ring of what the player eats or puts to use. */
+  private ringPin: HTMLElement | null = null
   /** What leads them to the place marked while they drive. */
   private navigation: Navigation
   private wayHeard: ((way: { x: number; y: number; far: number } | null) => void) | null = null
   private wayOut: HTMLElement | null = null
   private endLocale: () => void
+  private keysAt: EventTarget
   /** What explosions have left on the squares' ground (scar.ts): of one that is not at hand, as it was last known. */
   private scars = new Map<number, Scar>()
   private askedAt = new Map<number, number>()
   private wanted = new Set<number>()
   private ears: Ears
-  private link: Link<FromWorld, ToWorld>
+  private link: ReturnType<Host['link']>
   private me: (Walker & Stood & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
   private own: Own = NOTHING
   private team = NO_TEAM
@@ -636,14 +657,19 @@ export class Play {
   private fingers: Fingers | null = null
   private drag: { x: number; y: number; isMove: boolean } | null = null
   /** A press on the world that is, unless it moves, one on the thing in the room under it. */
-  private click: { x: number; y: number; isTouch: boolean } | null = null
+  private click: { x: number; y: number; isTouch: boolean; isStop?: boolean } | null = null
   /** How far from the player the camera has been moved to look elsewhere; whether it is on its way back. */
   private aside = { x: 0, z: 0 }
   private isBack = false
+  /** They look far off along the gun in hand (Z, or the pad's button): since when it is pushed on (s), what the server was last told, and how much higher the ground is there. */
+  private isFarAsked = false
+  private far: { pushedS: number; told: { x: number; z: number } | null; at: number } | null = null
+  private farUp = 0
   private asideV = { x: 0, z: 0 }
   /** What a finger's tap has just done, still framed. */
   private tapped: { frame: NonNullable<Parameters<Stage['frame']>[0]>; until: number } | null = null
   private hover: { x: number; y: number } | null = null
+  private isPointerOut = false
   /** Whether the mouse was moved since they last walked by the keys or went through a door: one left lying points at nothing. */
   private isPointing = false
   /** When the mouse last moved over the world (ms). */
@@ -737,6 +763,7 @@ export class Play {
     private words: HTMLElement,
     private hears: Hearing,
     area: string = FIRST_AREA,
+    private host?: Host,
   ) {
     this.stage = new Stage(canvas, this.grid)
     this.effects = this.film.through(this.stage.effects)
@@ -747,33 +774,32 @@ export class Play {
       if (!canvas.width) canvas.width = canvas.height = PART_SIZE
       canvas.getContext('2d')!.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z)
     })
-    this.mapSheets.forEach((sheet, i) => {
+    if (!host) this.mapSheets.forEach((sheet, i) => {
       const picture = new Image()
       picture.onload = () => ((sheet.picture = picture), this.map.version++)
       picture.src = PICTURES[i]
     })
     this.stage.isCovered = true
-    this.models = this.stage.models()
+    this.models = host ? null : this.stage.models()
     void this.stage.compile().catch(() => {}).then(() => (this.isCompiled = true))
     this.landing = this.askForLand()
     this.navigation = new Navigation({ shown: (leads) => hears.shown({ leads }), say: hears.say })
     this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
-    this.comeBack()
-    this.link = new Link<FromWorld, ToWorld>(
-      '/api/weat',
-      area,
-      (m) => void this.heard(m),
-      (isUp) => {
-        this.latencyMs = this.pingAt = null
-        hears.shown({ isUp })
-      },
-      () => `?page=${this.pageId}${this.isHad ? '&back=1' : ''}`,
-    )
-    addEventListener('pagehide', this.keepPage)
+    const onLink = (isUp: boolean) => {
+      this.latencyMs = this.pingAt = null
+      hears.shown({ isUp })
+    }
+    if (host) this.link = host.link((m) => void this.heard(m), onLink)
+    else {
+      this.comeBack()
+      this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), onLink, () => `?page=${this.pageId}${this.isHad ? '&back=1' : ''}`)
+      addEventListener('pagehide', this.keepPage)
+    }
     this.endLocale = onLocale(this.reword)
-    addEventListener('keydown', this.onKey)
-    addEventListener('keyup', this.onKey)
-    addEventListener('blur', this.letGo)
+    this.keysAt = host?.keys ?? window
+    this.keysAt.addEventListener('keydown', this.onKey as EventListener)
+    this.keysAt.addEventListener('keyup', this.onKey as EventListener)
+    this.keysAt.addEventListener('blur', this.letGo)
   }
 
   /** Asks the server how far it is: `latencyMs`, once it has answered. One question at a time. */
@@ -831,7 +857,7 @@ export class Play {
   /** Here again, from wherever the player is now. */
   takeOver() {
     this.isHad = false
-    this.link.again()
+    this.link.again?.()
   }
 
   start() {
@@ -876,9 +902,9 @@ export class Play {
     this.afterPage.port1.close()
     this.endLocale()
     cancelAnimationFrame(this.raf)
-    removeEventListener('keydown', this.onKey)
-    removeEventListener('keyup', this.onKey)
-    removeEventListener('blur', this.letGo)
+    this.keysAt.removeEventListener('keydown', this.onKey as EventListener)
+    this.keysAt.removeEventListener('keyup', this.onKey as EventListener)
+    this.keysAt.removeEventListener('blur', this.letGo)
     removeEventListener('pagehide', this.keepPage)
     this.link.close()
     this.stage.end()
@@ -905,7 +931,7 @@ export class Play {
   // ── What the server says ──
 
   private isEnded = false
-  private askForLand = () => landed((share) => (this.landShare = share))
+  private askForLand = () => (this.host ? Promise.resolve(this.host.land) : landed((share) => (this.landShare = share)))
   /** What keeps them out: in the place of the world, if they are not in it yet. */
   private fail(why: Trouble) {
     if (this.isIn) this.hears.said(t(why))
@@ -997,7 +1023,7 @@ export class Play {
     this.lightDoors()
     this.later = []
     this.getUp()
-    if (!this.me) this.viewAgain()
+    if (!this.me && !this.host) this.viewAgain()
     this.alight()
     this.passing = null
     this.throughs.clear()
@@ -1645,6 +1671,7 @@ export class Play {
   private point(x: number, y: number) {
     if (x !== this.hover?.x || y !== this.hover.y) (this.isPointing = true), (this.pointedAt = performance.now())
     this.hover = { x, y }
+    this.isPointerOut = false
   }
   private setMenu(menu: Fixture | null) {
     if (this.menu === menu) return
@@ -1758,13 +1785,14 @@ export class Play {
   /** The lit ways in, as they are now: one into a shop that is shut is dark. */
   private lightDoors() {
     this.stage.setEntrances(this.doors, (d) => !isOpenAt(d.place, this.earthNow))
-    this.shutNow = this.shutShops()
+    this.doorsNow = this.doorsAre()
   }
-  private shutShops = () => SHOPS.filter((s) => !isOpenAt(s.id, this.earthNow)).map((s) => s.id).join()
+  /** What the shops' doors and signs are drawn by: whether each is open, and the name it was given. */
+  private doorsAre = () => JSON.stringify(SHOPS.map((s) => [isOpenAt(s.id, this.earthNow), givenName(s.id)]))
   /** Shops open and shut by the clock, or as they are told to; what their doors say of it is said anew. */
   private turnShops() {
     this.shopsAt = this.earthNow
-    if (this.land && this.shutNow !== this.shutShops()) this.lightDoors()
+    if (this.land && this.doorsNow !== this.doorsAre()) this.lightDoors()
     const { lit } = this
     if (lit?.does !== 'enter') return
     this.setLit(null)
@@ -1776,6 +1804,11 @@ export class Play {
     this.pins.set(e, pin)
     this.putPin(e, pin)
     return () => void this.pins.delete(e)
+  }
+  /** Keeps something of the page beside the ring of what the player eats or puts to use, until the answer is called. */
+  pinToRing(e: HTMLElement) {
+    this.ringPin = e
+    return () => void (this.ringPin === e && (this.ringPin = null))
   }
   /** Where a thing is on the page (px), and the top of it: one in the room, or a part of a car. */
   private thingOnPage(id: string) {
@@ -2416,8 +2449,8 @@ export class Play {
       this.effects.fume(at.x, c.y + 0.95, at.z, k)
     }
     if ((c.barS -= dt) > 0) {
-      c.bar ??= this.word(BAR)
-      if (!c.bar.firstChild) c.bar.append(Object.assign(document.createElement('div'), { className: 'h-full rounded-full bg-danger' }))
+      c.bar ??= this.word(HEALTH)
+      if (!c.bar.firstChild) c.bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-danger' }))
       ;(c.bar.firstChild as HTMLElement).style.width = `${(1 - lost) * 100}%`
       this.setWord(c.bar, c.x, c.y + sizeOf(c.look).h + 0.3, c.z)
     } else if (c.bar) c.bar.remove(), (c.bar = null)
@@ -2533,7 +2566,7 @@ export class Play {
   /** What is over a zombie: its level, and a bar under that. */
   private zombieBar(level: number) {
     const all = this.word('flex flex-col items-center gap-1')
-    const [word, bar] = [ZOMBIE_LEVEL, BAR].map((className) => Object.assign(document.createElement('div'), { className }))
+    const [word, bar] = [ZOMBIE_LEVEL, HEALTH].map((className) => Object.assign(document.createElement('div'), { className }))
     word.append(Object.assign(document.createElement('span'), { className: 'text-muted-foreground', textContent: t('weat.hud.level') }), `${level}`)
     bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-danger' }))
     all.append(word, bar)
@@ -2746,6 +2779,14 @@ export class Play {
     if (!u) return
     if (!u.end && (u.overS += dt) > RING_OVER_S) return void this.uses.delete(id)
     this.setWord(u.ring, x, y, z)
+    if (id === this.me?.id && u.end && this.ringPin) this.putByRing(this.ringPin, this.stage.toPage(x, y, z))
+  }
+  /** At the right of a ring whose foot is there on the page, or at its left where there is no room. */
+  private putByRing(e: HTMLElement, { x, y }: { x: number; y: number }) {
+    const off = RING_PX / 2 + BY_RING_PX
+    const isRight = x + off + e.offsetWidth + PIN_IN_PX <= this.page.w
+    e.style.visibility = 'visible'
+    e.style.transform = `translate(${(isRight ? x + off : x - off - e.offsetWidth).toFixed(1)}px, ${(y - RING_PX / 2 - e.offsetHeight / 2).toFixed(1)}px)`
   }
   /** Moved here at once, as the server will. */
   moveGear(from: number, to: number) {
@@ -2853,6 +2894,13 @@ export class Play {
     this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
+  /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
+  setView({ wide, turn, look }: { wide: number; turn: number; look: { x: number; z: number } | null }) {
+    const { w, h } = this.page
+    this.zoom = this.stage.zoomFor(wide, w / Math.min(w, h))
+    this.look = look
+    this.stage.settle(this.zoom, turn)
+  }
   /** They are at the wheel of a car. */
   get isDriving() {
     return !!this.wheel
@@ -2876,6 +2924,7 @@ export class Play {
   private moveCamera(x: number, y: number) {
     if (!x && !y) return
     const by = this.stage.overGround(x, y)
+    if (this.far) return
     this.aside = keptAside({ x: this.aside.x - by.x, z: this.aside.z - by.z }, this.lookedAt, this.room)
     this.isBack = false
     this.asideV = { x: 0, z: 0 }
@@ -2897,7 +2946,7 @@ export class Play {
   private letPointersGo() {
     this.letCameraGo()
     this.press = this.click = null
-    this.isAttacking = this.isUseButton = false
+    this.isAttacking = this.isUseButton = this.isFarAsked = false
     this.keepUsing(performance.now())
     this.pointers.clear()
     this.setMenu(null)
@@ -2916,6 +2965,8 @@ export class Play {
     } else if (['ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE'].includes(key)) {
       if (isDown) this.keys.add(key)
       else this.keys.delete(key)
+    } else if (key === 'KeyZ') {
+      if (!e.repeat) this.setFar(isDown)
     } else if (key === 'Space') {
       if (isDown) e.preventDefault()
       if (isDown) this.keys.add(key)
@@ -2950,11 +3001,11 @@ export class Play {
     this.tapped = null
     if (!isTouch) this.act(performance.now())
   }
-  /** Another of the mouse's buttons than the left is pressed; `isRight`: the right one, that means the thing under it unless it is dragged. */
+  /** Another of the mouse's buttons than the left is pressed; `isRight`: the right one, that means the thing under it unless it is dragged, or, while something is eaten or put to use, that this be broken off. */
   dragFrom(x: number, y: number, isRight: boolean) {
     if (this.fallen) return
     this.drag = { x, y, isMove: !isRight }
-    if (isRight) this.click = { x, y, isTouch: false }
+    if (isRight) this.click = { x, y, isTouch: false, isStop: !!this.me && !!this.usedBy(this.me.id) }
   }
   /** `buttons`: the mouse's, held. */
   pointerMove(id: number, x: number, y: number, isTouch: boolean, buttons = 0) {
@@ -2988,7 +3039,7 @@ export class Play {
     this.pointers.delete(id)
     if (this.drag || (this.fingers && this.pointers.size < 2)) this.letCameraGo()
     if (this.click) {
-      if (!isCancelled) this.pressThing(this.click)
+      if (!isCancelled) this.click.isStop ? this.stopConsuming() : this.pressThing(this.click)
       this.click = null
     }
     if (this.press?.id !== id) return
@@ -3005,7 +3056,9 @@ export class Play {
     this.press = null
   }
   pointerOut() {
-    this.hover = null
+    this.isPointerOut = true
+    // (Pushed on over what lies on the screen's edge, a look far off goes on.)
+    if (!this.far) this.hover = null
   }
 
   /** What is under a point of the page: a machine's piece, or a cell of the land. */
@@ -3112,7 +3165,10 @@ export class Play {
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
     const gear = pack[hand] && gearIn(pack[hand])
     if (gear?.is === 'gun') return this.shoot(now, point, gear)
-    if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') return isFirst ? this.consumeHeld(hand, now) : undefined
+    if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') {
+      // (Pressed again while something is eaten, it neither breaks that off nor begins another.)
+      return isFirst && (this.isHeldToUse || !this.usedBy(me.id)) ? this.consumeHeld(hand, now) : undefined
+    }
     const w = weaponAt(pack, hand)
     if (now - this.swungAt < (w.everyS * 1000) / swinging(this.own, this.stamina.isTired).value) return
     this.swungAt = now
@@ -3142,22 +3198,36 @@ export class Play {
     this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(aim ? { aim } : rise && { rise: +rise.toFixed(4) }) })
     me.model?.userData.motion.shoot(SHOT_S, kickOf(g))
   }
+  /** What a gun is fired at with no point, nor anyone near; null: the way they face. */
+  mainAim: { x: number; z: number } | null = null
+  private get ahead() {
+    const { me, mainAim: at } = this
+    return at ? Math.atan2(at.x - me!.x, at.z - me!.z) : me!.facing
+  }
   /** Where a shot goes that is fired at a point of the page (null: at the nearest). */
   private aimWithGun(point: { x: number; y: number } | null, g: Gun): { facing: number; rise: number; aim: CarAim | null } {
     const me = this.me!
     const paper = this.aimAtPaper(point)
     if (paper) return { aim: null, ...wayToPaper({ x: me.x, y: me.y + MUZZLE_H, z: me.z }, paper) }
     const aim = this.carAt(point)
-    return aim ? { aim, ...wayToCar(me, this.cars.get(aim.car)!, aim) } : { aim, facing: this.wayTo(point, g.range * AIM_FAR) ?? me.facing, rise: 0 }
+    if (aim) return { aim, ...wayToCar(me, this.cars.get(aim.car)!, aim) }
+    const to = this.placeMeant(point, this.reachOf(g, point), point || !this.far ? MEANT_PX : FAR_MEANT_PX)
+    if (!to) return { aim, facing: this.ahead, rise: 0 }
+    const [x, z] = [to.x - me.x, to.z - me.z]
+    // (Far off the ground lies higher, or lower.)
+    return { aim, facing: Math.atan2(x, z), rise: this.far ? (to.y - me.y) / Math.max(1, Math.hypot(x, z)) : 0 }
   }
+  /** How far off someone is aimed at: as far as the gun reaches; with no pointer, no farther than is seen. */
+  private reachOf = (g: Gun, point: object | null) => (point || this.far ? g.range : Math.min(AIM_FAR_M, g.range * AIM_FAR))
   /** What the gun in hand is aimed at now: a point of the page, or, as the attack button would have it, the nearest (null); undefined: at nothing, for a press would not fire it. */
   private gunPoint(g: Gun): { x: number; y: number } | null | undefined {
     if (this.fallen || this.isFloored || this.isAway || this.wheel || this.lift || this.resting || this.bath || this.passing || this.under || this.own.heldBy || this.isCovered || this.drag || !this.canStrike) return undefined
     if (this.isAttacking) return null
     if (this.press) return this.press
+    if (this.far && !this.isMouse) return null
     if (this.hover) return this.pointer === 'sight' ? this.hover : undefined
     // (With no mouse: whom the button would strike, if there is anyone.)
-    return !this.isMouse && (this.isAtRange || this.meant(null, g.range * AIM_FAR)) ? null : undefined
+    return !this.isMouse && (this.isAtRange || this.meant(null, this.reachOf(g, null))) ? null : undefined
   }
   /** How far a shot strays now to either side (rad), as it is shown. */
   private strays = 0
@@ -3361,22 +3431,22 @@ export class Play {
   /** The zombie or the player the pointer is on or by; or, with no point, the nearest zombie in reach, or, with none, the nearest player. */
   private meant(point: { x: number; y: number } | null, reach: number, px = MEANT_PX) {
     const me = this.me!
-    let best: { x: number; z: number } | null = null
+    let best: Point | null = null
     let near = point ? px : reach + MEANT_R
     const look = (z: { x: number; y: number; z: number }, h: number) => {
       const far = Math.hypot(z.x - me.x, z.z - me.z)
-      if (far > Math.max(12, reach) || Math.abs(z.y - me.y) > 3) return
+      if (far > Math.max(12, reach) || Math.abs(z.y - me.y - this.farUp) > 3) return
       const p = point && this.stage.toPage(z.x, z.y + h * 0.5, z.z)
       const off = p ? Math.hypot(p.x - point.x, p.y - point.y) : far
       if (off < near) (near = off), (best = z)
     }
     for (const z of this.zombies.values()) look(z, zombieOf(z.kind, z.level).h)
     if ((point || !best) && this.canStrike) for (const p of this.players.values()) if (this.isFair(p) && !p.isDown && !p.proofS) look(p, PLAYER_H)
-    return best as { x: number; z: number } | null
+    return best as Point | null
   }
   /** The place of a car the pointer is on, if it is on one, and no one is meant who stands by it. */
   private carAt(point: { x: number; y: number } | null): CarAim | null {
-    if (!point || this.room || this.meant(point, 0, MEANT_BY_CAR_PX)) return null
+    if (!point || this.room || this.meant(point, this.far ? Infinity : 0, MEANT_BY_CAR_PX)) return null
     const { o, d } = this.stage.ray(point.x, point.y)
     let best: (CarAim & { far: number }) | null = null
     for (const c of this.cars.values()) {
@@ -3389,13 +3459,20 @@ export class Play {
   /** The way to strike: at what the pointer is on or by (`meant`), or over the ground it is on; or, with no point, at the nearest in reach. */
   private wayTo(point: { x: number; y: number } | null, reach: number) {
     const me = this.me!
+    const to = this.placeMeant(point, reach)
+    return to && Math.atan2(to.x - me.x, to.z - me.z)
+  }
+  private placeMeant(point: { x: number; y: number } | null, reach: number, px = MEANT_PX): Point | null {
+    const me = this.me!
+    // (Looking far off with no pointer, the middle of the picture is it.)
+    point ??= this.far && { x: this.page.w / 2, y: this.page.h / 2 }
     const aim = this.carAt(point)
-    const best = aim ? inCar(this.cars.get(aim.car)!, aim.along, aim.across) : this.meant(point, reach)
-    if (best) return Math.atan2(best.x - me.x, best.z - me.z)
-    if (!point) return null
+    if (aim) return { y: me.y, ...inCar(this.cars.get(aim.car)!, aim.along, aim.across) }
+    const best = this.meant(point, reach, px)
+    if (best || !point) return best
     const { o, d } = this.stage.ray(point.x, point.y)
-    const t = (me.y + CHEST_H * 0.6 - o.y) / d.y
-    return Math.atan2(o.x + d.x * t - me.x, o.z + d.z * t - me.z)
+    const t = (me.y + this.farUp + CHEST_H * 0.6 - o.y) / d.y
+    return { x: o.x + d.x * t, y: me.y + this.farUp, z: o.z + d.z * t }
   }
   /** A swing begun, seen and heard. */
   private swept(p: { x: number; y: number; z: number }, model: PersonModel | null, held: GearKind | null, facing: number) {
@@ -3535,7 +3612,8 @@ export class Play {
     const isStill = !!this.own.heldBy || isFallen || !isKnown || !this.isIn || this.isAway || !!this.under || !!this.wheel || !!this.resting
     const isPassing = !!this.passing
     this.downS = Math.max(0, this.downS - dt)
-    let [sx, sy] = [this.way.x, this.way.y]
+    // (Looking far off, the stick is the camera's.)
+    let [sx, sy] = this.far ? [0, 0] : [this.way.x, this.way.y]
     const key = (...c: string[]) => (!this.isCovered && c.some((q) => this.keys.has(q)) ? 1 : 0)
     sx += key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
     sy += key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown')
@@ -3822,8 +3900,10 @@ export class Play {
     this.lookedAt = this.middleAt(clockDt, fallen?.near ?? 0)
     this.askForMap(now)
     this.askLand(now)
+    const isFar = this.lookFar(now, clockDt)
     // Moved aside, it comes back as they go on; turned the while, too.
-    if (isMoving || isPassing || !me.isGrounded || Math.abs(this.wheel?.v ?? 0) > 1) this.isBack = true
+    if (isFar) this.isBack = false
+    else if (isMoving || isPassing || !me.isGrounded || Math.abs(this.wheel?.v ?? 0) > 1) this.isBack = true
     if (this.isBack && !this.drag?.isMove && !this.fingers) {
       const left = Math.exp(-clockDt * BACK_K)
       for (const k of ['x', 'z'] as const) {
@@ -3837,7 +3917,7 @@ export class Play {
     if (isSeenAgain) this.seeAgain(fallen, clockDt, day)
     else {
       if (me.model && this.darkAt === null && !this.lift) this.film.write(dt, this.moving(), me, { x: me.x + middle.x, y: me.y - this.rise - low + CHEST_H, z: me.z + middle.z }, me.model.userData.held)
-      this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
+      this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
     }
     const isRoundAsked = !!this.gettingUp && performance.now() - this.gettingUp.from < RISE_ROUND_MOST_MS
     const isThere = this.darkAt === null || (isRoundAsked ? this.stage.isWholeRound : this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z)))
@@ -3865,6 +3945,46 @@ export class Play {
     if (this.wheel) return false
     const isMoved = this.isMouse && now - this.pointedAt < AIMS_MOVED_MS && !!gunAt(this.own.pack, this.own.hand)
     return !!this.press || this.isAttacking || isMoved || now < this.facedUntil || now - this.swungAt < AIMS_MS || this.aimsAt.car !== null
+  }
+  /** Along the gun in hand, if they look there, the camera goes on; whether they do. */
+  private lookFar(now: number, dt: number) {
+    const me = this.me!
+    const g = this.isFarAsked && !this.fallen && !this.isFloored && !this.isAway && !this.room && !this.passing && !this.wheel && !this.resting && !this.under && !this.isCovered ? gunAt(this.own.pack, this.own.hand) : null
+    if (!g) {
+      this.farUp = toward(this.farUp, 0, 1 - Math.exp(-dt * FAR_RISE_K))
+      if (!this.far) return false
+      Object.assign(this.stage, { isRushed: false, home: null })
+      if (this.far.told) this.link.send({ t: 'eye', at: null })
+      this.far = null
+      this.isFarAsked = false
+      if (this.isPointerOut) this.hover = null
+      if (Math.hypot(this.aside.x, this.aside.z) > BACK_FROM) (this.aside = within(this.aside, BACK_FROM)), (this.farUp = 0)
+      this.asideV = { x: 0, z: 0 }
+      this.isBack = true
+      return false
+    }
+    const far = (this.far ??= { pushedS: 0, told: null, at: 0 })
+    const { w, h } = this.page
+    const isStill = !!this.press || this.isAttacking || !!this.drag || !!this.fingers
+    const point = this.isMouse ? this.hover : null
+    const push = this.way.x || this.way.y ? this.way : point && !isStill && !this.meant(point, g.range) ? pushOf(point.x, point.y, w, h) : { x: 0, y: 0 }
+    const hard = Math.max(1, Math.hypot(push.x, push.y))
+    far.pushedS = push.x || push.y ? far.pushedS + dt : 0
+    Object.assign(this.stage, { isRushed: far.pushedS > 0, home: { x: this.lookedAt.x, z: this.lookedAt.z } })
+    const { x: rx, z: rz } = this.stage.right
+    if (far.pushedS) this.aside = keptAside(goneFar(this.aside, { x: (push.x * rx + push.y * rz) / hard, z: (push.x * rz - push.y * rx) / hard }, far.pushedS, dt, g.range, this.stage.drawn), this.lookedAt, null, g.range)
+    const at = { x: this.lookedAt.x + this.aside.x, z: this.lookedAt.z + this.aside.z }
+    const ground = this.land && isLand(at.x, at.z) ? groundOf(this.land.fineOf(chunkOf(at.x, at.z))) : 0
+    if (ground) this.farUp = toward(this.farUp, ground - me.y, 1 - Math.exp(-dt * FAR_RISE_K))
+    if (now - far.at > EYE_EVERY_MS && (!far.told || Math.hypot(at.x - far.told.x, at.z - far.told.z) > EYE_STEP)) {
+      Object.assign(far, { told: at, at: now })
+      this.link.send({ t: 'eye', at: { x: +at.x.toFixed(1), z: +at.z.toFixed(1) } })
+    }
+    return true
+  }
+  /** Looking far off along the gun in hand, begun or done with; or the other of the two. */
+  setFar(isFar = !this.isFarAsked) {
+    this.isFarAsked = isFar && !!gunAt(this.own.pack, this.own.hand)
   }
   /** In a room the camera shows the room, but for as `near` as it has come to one who falls. */
   private middleAt(dt: number, near: number) {
@@ -4073,7 +4193,7 @@ export class Play {
     const { me, land, look } = this
     if (!me || !land?.parts) return
     if (isLand(me.x, me.z)) this.outside = { x: me.x, z: me.z }
-    land.parts.tend([me, this.outside ?? me, look ?? me], (part) => {
+    land.parts.tend([me, this.outside ?? me, look ?? me, this.far?.told ?? me], (part) => {
       if (this.land !== land) return
       this.map.touchNew(me.x, me.z)
       if (this.doors.some((d) => landPartAt(d.x, d.z) === part)) this.lightDoors()
@@ -4090,7 +4210,9 @@ export class Play {
     const me = this.me!
     this.grid.free((c) => {
       const [x, z] = cornerOf(c)
-      const isFar = Math.min(Math.hypot(x - me.x, z - me.z), Math.hypot(x - this.seen.x, z - this.seen.z)) > FORGET_FAR
+      // (All the way to where they look, too: what stands there may stop a shot.)
+      const k = Math.max(0, Math.min(1, ((x - me.x) * this.aside.x + (z - me.z) * this.aside.z) / (this.aside.x ** 2 + this.aside.z ** 2 || 1)))
+      const isFar = Math.min(Math.hypot(x - me.x - this.aside.x * k, z - me.z - this.aside.z * k), Math.hypot(x - this.seen.x, z - this.seen.z)) > FORGET_FAR
       if (isFar && this.changed.has(c)) this.changed.set(c, null)
       return isFar
     })
@@ -4367,9 +4489,9 @@ const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--harm-edge)]'
 /** What a player says: over them, with a point to it, and no longer than four lines (all of it is in the chat). */
-const SPEECH = `z-10 w-max max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 after:absolute after:top-full after:left-1/2 after:size-2.5 after:-translate-1/2 after:rotate-45 after:border-r after:border-b after:border-foreground/10 after:bg-popover`
+const SPEECH = `z-10 w-max max-w-60 !whitespace-normal ${GROUND} pixel-tail px-3 py-1.5 text-[15px] leading-5`
 const SPEECH_TEXT = 'line-clamp-4 wrap-anywhere'
-const BUBBLE = `max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 shadow-lg w-max`
+const BUBBLE = `max-w-60 !whitespace-normal ${GROUND} px-3 py-1.5 text-[15px] leading-5 w-max`
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
 const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--word-edge)]'
 const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
@@ -4381,4 +4503,4 @@ const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [p
 const GOT = 'text-[15px] font-semibold leading-none text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
 /** A zombie's level; `data-hard`: far over the player's own. */
 const ZOMBIE_LEVEL = 'text-[12px] font-semibold leading-none tabular-nums text-foreground data-hard:text-destructive [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--popover)]'
-const BAR = `h-1.5 w-11 overflow-hidden ${MARK} ${GROUND} p-px`
+const HEALTH = `${BAR} h-1 w-10`

@@ -52,7 +52,7 @@ export default {
     arrows: 'Arrows',
     ways: { up: 'Up', right: 'Right', down: 'Down', left: 'Left' },
     act: {
-      fire: 'Fire', attack: 'Attack', skill: 'Skill', guard: 'Guard', special: 'Special weapon', swap: 'Switch weapon', reload: 'Reload', interact: 'Interact',
+      fire: 'Fire', aim: 'Aim far', attack: 'Attack', skill: 'Skill', guard: 'Guard', special: 'Special weapon', swap: 'Switch weapon', reload: 'Reload', interact: 'Interact',
       restart: 'Restart', jump: 'Jump', brake: 'Brake', getOut: 'Get out', bomb: 'Bomb', pause: 'Pause', confirm: 'OK', cancel: 'Cancel',
     },
   },

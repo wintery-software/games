@@ -7,10 +7,14 @@ import type { Look } from '@/shared/settings'
 // shadcn/ui. Every control comes from components/kit.tsx, which draws the one chosen; the rest of the site asks
 // here whether there is glass on the page (the 3D scenes keep their pictures for it, and tell it when they change).
 // A screen may keep to one look whatever the player chose (useForcedLook): a Flash game, whose picture changes
-// too fast for glass over it to read, is always plain.
+// too fast for glass over it to read, is always plain; Weat's interface is in squares, `pixel`, a look no other screen
+// has and no player chooses: the plain controls, each in the shape styles/pixel.css has for it.
+
+/** How the controls of a screen look: as the player chose, or as the screen has it. */
+export type ScreenLook = Look | 'pixel'
 
 /** The look a screen keeps to while it is shown; null for the player's. */
-let forced: Look | null = null
+let forced: ScreenLook | null = null
 const forcedListeners = new Set<() => void>()
 const watchForced = (l: () => void) => {
   forcedListeners.add(l)
@@ -22,19 +26,21 @@ const watchForced = (l: () => void) => {
 /** Whether the controls are glass now. */
 export const glassOn = () => (forced ?? settingsNow().look) === 'glass'
 
-/** Whether the controls are glass, and draws again when that changes. */
-export function useGlass() {
+/** How the controls look, and draws again when that changes. */
+export function useLook(): ScreenLook {
   const [settings] = useSettings()
   const kept = useSyncExternalStore(
     watchForced,
     () => forced,
     () => null,
   )
-  return (kept ?? settings.look) === 'glass'
+  return kept ?? settings.look
 }
+/** Whether the controls are glass, and draws again when that changes. */
+export const useGlass = () => useLook() === 'glass'
 
 /** Keeps the controls to `look` while the screen calling it is shown, whatever the player chose. */
-export function useForcedLook(look: Look) {
+export function useForcedLook(look: ScreenLook) {
   useLayoutEffect(() => {
     forced = look
     dressPage()

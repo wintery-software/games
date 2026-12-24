@@ -2,7 +2,8 @@
 // what hangs unlit on the stores that are shut; and the letters on the land's buildings themselves. Each says what the
 // business is called in brands.ts: the land's file has the real names on its walls (weat_block.py, weat_costco.py), which
 // are taken off it (`unlettered`).
-// They are drawn with the lit ways in (entrances.ts), so the land is not made anew for one.
+// They are drawn with the lit ways in (entrances.ts), so the land is not made anew for one: nor for a shop that is given
+// another name (shopNames.ts), which its signs then say.
 
 import { Color } from 'three'
 
@@ -11,6 +12,7 @@ import type { FineSquare } from './fine'
 import { CHUNK, cornerOf } from './grid'
 import type { Land } from './land'
 import type { Builder } from './model'
+import { givenName } from './shopNames'
 
 type Point = readonly [number, number]
 /** A line of letters: how high its capitals are and how far its foot is over the board's (m), how thick its strokes are and how far they lean (of its height). */
@@ -29,13 +31,30 @@ type Sign = {
   /** One after another, side by side; `isStacked`: each where its own `y` has it, in the middle. */
   lines: readonly Line[]
   isStacked?: boolean
+  /** The shop whose name is on it, and its lines with another name given to it. */
+  of?: string
+  named?: (name: string) => readonly Line[]
   /** Without light. */
   isDark?: boolean
 }
 
+/** What is written on it now. */
+export function linesOf(sign: Sign): readonly Line[] {
+  const name = sign.of && givenName(sign.of)
+  return name ? sign.named!(name) : sign.lines
+}
+
 /** A name's first word, and the rest of it in capitals. */
 const inTwo = (name: string) => [name.split(' ')[0], name.split(' ').slice(1).join(' ').toUpperCase()]
-const RANGE = inTwo(nameOf('Reeds Indoor Shooting Range'))
+/** The range's: a sight after its first word. (A name of one word has it after it.) */
+const rangeLines = (name: string): Line[] => {
+  const [first, rest] = inTwo(name)
+  return [
+    { text: first, high: 0.65, y: 0.15, thick: 0.2, lean: 0.2 },
+    { text: '⌖', high: 0.65, y: 0.15, thick: 0.13 },
+    ...(rest ? [{ text: rest, high: 0.44, y: 0.15, thick: 0.2 }] : []),
+  ]
+}
 /** Those of the shops that are open: over their doors. */
 export const SIGNS: Readonly<Record<string, Sign>> = {
   reeds: {
@@ -46,13 +65,17 @@ export const SIGNS: Readonly<Record<string, Sign>> = {
     y: 2.72,
     board: '#1d2023',
     letters: '#fff1da',
-    lines: [
-      { text: RANGE[0], high: 0.65, y: 0.15, thick: 0.2, lean: 0.2 },
-      { text: '⌖', high: 0.65, y: 0.15, thick: 0.13 },
-      { text: RANGE[1], high: 0.44, y: 0.15, thick: 0.2 },
-    ],
+    lines: rangeLines(nameOf('Reeds Indoor Shooting Range')),
+    of: 'reeds',
+    named: rangeLines,
   },
 }
+/** Where a shut store's goods are now. */
+const closedLines = (at: string, high = 0.2, y = 0.17): Line[] => [
+  { text: 'CLOSED', high: 0.56, y: 0.92, thick: 0.22 },
+  { text: 'SUPPLIES AT', high: 0.27, y: 0.52, thick: 0.2 },
+  { text: at.toUpperCase(), high, y, thick: 0.2 },
+]
 /**
  * Those of the stores that are shut (`isShut`, rooms/shops.ts), with no light in them; each was left in its own way.
  * Costco was cleared and closed by the army, which says on the shutter where its goods are now.
@@ -69,11 +92,10 @@ export const SHUT_SIGNS: Readonly<Record<string, readonly Sign[]>> = {
       letters: '#2a2c2e',
       isStacked: true,
       isDark: true,
-      lines: [
-        { text: 'CLOSED', high: 0.56, y: 0.92, thick: 0.22 },
-        { text: 'SUPPLIES AT', high: 0.27, y: 0.52, thick: 0.2 },
-        { text: 'ARMY AID STATION', high: 0.2, y: 0.17, thick: 0.2 },
-      ],
+      lines: closedLines('ARMY AID STATION'),
+      of: 'aid',
+      // (Larger than the army's own: it may be in a script that small letters cannot be read in.)
+      named: (name) => closedLines(name, 0.3, 0.13),
     },
   ],
 }
@@ -83,9 +105,10 @@ export const SHUT_SIGNS: Readonly<Record<string, readonly Sign[]>> = {
 /** Costco's: slate and orange, not its own two colours, nor the three lines before its second word. */
 const [COSTGO, SECOND] = ['#c8662a', '#34495a']
 const STORE = nameOf('Costco').toUpperCase()
-const PUMPS = nameOf('Costco Gasoline').toUpperCase().split(' ')
 const HOUSE = nameOf('ORLO Apartments').split(' ')[0]
 const [LEAN, THICK] = [0.16, 0.23]
+/** The pumps': the first word in the one colour, the others in the other. */
+const pumpLines = (name: string): Line[] => name.toUpperCase().split(' ').map((text, j) => ({ text, high: 0.72, y: 0, thick: j ? 0.24 : THICK, lean: LEAN, ...(j ? { letters: SECOND } : {}) }))
 /** The four sides of the roof over the pumps, each from its left end as it is seen from outside. */
 const ROOF: readonly Point[] = [[199.94, 693.46], [200.66, 655.29], [182.75, 655.05], [182.09, 693.16]]
 /** `foot`: how high what its `y` is told from is (y). */
@@ -100,7 +123,7 @@ export const WALL_SIGNS: readonly (Sign & { foot: number })[] = [
     const long = Math.hypot(b[0] - a[0], b[1] - a[1])
     return (long > 30 ? [0.2, 0.8] : [0.5]).map((k) => ({
       wall: [a, b] as const, along: long * k, foot: 14, y: 4.23, w: 13, h: 0.72, out: 0.07, letters: COSTGO, isDark: true,
-      lines: PUMPS.map((text, j) => ({ text, high: 0.72, y: 0, thick: j ? 0.24 : THICK, lean: LEAN, ...(j ? { letters: SECOND } : {}) })),
+      lines: pumpLines(nameOf('Costco Gasoline')), of: 'costco-gas', named: pumpLines,
     }))
   }),
   // The flats' in brass: standing on the roof over the way in, a darker one behind it; and small beside the corner's doors.
@@ -234,12 +257,15 @@ export function drawSign(model: Builder, sign: Sign, foot: number) {
   const [ux, uz] = [(bx - ax) / long, (bz - az) / long]
   model.in(ax + ux * sign.along, foot + sign.y, az + uz * sign.along, Math.atan2(-uz, ux), () => {
     if (sign.board) model.box(sign.w, sign.h, OUT + IN, sign.board, 0, 0, (OUT - IN) / 2, 0, 0)
-    const wide = sign.lines.map((l) => widthOf(l) + LINE_GAP)
-    // (A name longer than there is room for is written narrower.)
-    const k = Math.min(1, (sign.w - EDGE * 2) / ((sign.isStacked ? Math.max(...wide) : wide.reduce((a, b) => a + b)) - LINE_GAP))
+    const lines = linesOf(sign)
+    const wide = lines.map((l) => widthOf(l) + LINE_GAP)
+    // (A name longer than there is room for is written narrower; each line on its own where they are one over another.)
+    const room = (long: number) => Math.min(1, (sign.w - EDGE * 2) / (long - LINE_GAP))
+    const whole = room(wide.reduce((a, b) => a + b))
     let x = (LINE_GAP - wide.reduce((a, b) => a + b)) / 2
-    for (const [i, l] of sign.lines.entries()) {
+    for (const [i, l] of lines.entries()) {
       if (sign.isStacked) x = (LINE_GAP - wide[i]) / 2
+      const k = sign.isStacked ? room(wide[i]) : whole
       const at = trianglesOf(l).flatMap(([u, v]) => [(x + u) * k, l.y + v, sign.board ? OUT + BEFORE : sign.out!])
       model.faces(l.letters ?? sign.letters, at, at.map((_, j) => (j % 3 === 2 ? 1 : 0)), sign.isDark ? 0 : 1)
       x += wide[i]
@@ -254,7 +280,7 @@ export function write(model: Builder, letters: string, line: Omit<Line, 'y'>, x:
   model.faces(letters, at, at.map((_, i) => (i % 3 === 2 ? 1 : 0)))
 }
 
-const stepOf = (c: string, thick: number) => (c === ' ' ? SPACE : GLYPHS[c][0] + thick + LETTER_GAP)
+const stepOf = (c: string, thick: number) => (c === ' ' ? SPACE : GLYPHS[c] ? GLYPHS[c][0] + thick + LETTER_GAP : printed(c).w + LETTER_GAP)
 /** How long a line of letters is (m). */
 export const widthOf = ({ text, high, thick }: Line) => ([...text].reduce((sum, c) => sum + stepOf(c, thick), 0) - LETTER_GAP) * high
 
@@ -265,10 +291,60 @@ function trianglesOf({ text, high, thick, lean = 0 }: Line): Point[] {
   let x = 0
   for (const c of text) {
     // (The strokes stay within the letter's own height.)
-    for (const line of c === ' ' ? [] : GLYPHS[c][1]) stroke(line.map(([u, v]) => [x + half + u, half + v * (1 - thick)]), half, all)
+    if (c !== ' ' && !GLYPHS[c]) for (const [u, v] of printed(c).at) all.push([x + u, v])
+    for (const line of GLYPHS[c]?.[1] ?? []) stroke(line.map(([u, v]) => [x + half + u, half + v * (1 - thick)]), half, all)
     x += stepOf(c, thick)
   }
   return all.map(([u, v]) => [(u + v * lean) * high, v * high])
+}
+
+// ── What there are no strokes for ──
+// A name an admin gives may be in any script: such a letter is taken from the page's own font, in squares.
+
+/** How many squares a letter's font is high; how high that is, and how far its foot is under the line's (of a capital's height): of a script that fills its square, and of any other. */
+const PRINT_PX = 28
+const [SQUARE_SCRIPT, OTHER_SCRIPT] = [{ em: 1.14, foot: 0.13 }, { em: 1.39, foot: 0 }]
+const IS_SQUARE = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7a3\uf900-\ufaff\uff00-\uffef]/
+type Printed = { w: number; at: readonly Point[] }
+const PRINTED = new Map<string, Printed>()
+function printed(c: string): Printed {
+  const known = PRINTED.get(c)
+  if (known) return known
+  const { em, foot } = IS_SQUARE.test(c) ? SQUARE_SCRIPT : OTHER_SCRIPT
+  if (!inkOf) return { w: SPACE, at: [] }
+  const ink = inkOf(c, PRINT_PX)
+  const one = em / PRINT_PX
+  const made: Printed = { w: ink.w * one, at: squaresOf(ink.rows).flatMap(([i, j, w, h]) => box(i * one, (PRINT_PX - j - h) * one - foot, w * one, h * one)) }
+  PRINTED.set(c, made)
+  return made
+}
+/** Two triangles, turned to who reads them. */
+const box = (x: number, y: number, w: number, h: number): Point[] => [[x, y], [x + w, y], [x + w, y + h], [x, y], [x + w, y + h], [x, y + h]]
+/** A letter in the page's font: how wide it is (squares), and which squares have ink, row by row from the top; the line they stand on is under the row `px` (what hangs under it comes after). */
+export type InkOf = (letter: string, px: number) => { w: number; rows: boolean[][] }
+let inkOf: InkOf | null = null
+/** (The page says how: print.ts.) */
+export const printWith = (how: InkOf) => void (inkOf = how)
+/** Squares as few boxes: each run of a row, as far down as the rows have the same run. [column, row, how wide, how high] */
+export function squaresOf(rows: readonly (readonly boolean[])[]): [number, number, number, number][] {
+  const all: [number, number, number, number][] = []
+  let open = new Map<string, [number, number, number, number]>()
+  for (const [j, row] of rows.entries()) {
+    const next: typeof open = new Map()
+    for (let i = 0; i < row.length; i++) {
+      if (!row[i]) continue
+      const from = i
+      while (row[i + 1]) i++
+      const key = `${from} ${i}`
+      const over = open.get(key)
+      if (over) over[3]++
+      const run = over ?? [from, j, i - from + 1, 1]
+      if (!over) all.push(run)
+      next.set(key, run)
+    }
+    open = next
+  }
+  return all
 }
 
 /** A line of points as a stroke, `half` to each side. */

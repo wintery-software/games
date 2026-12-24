@@ -52,7 +52,7 @@ export default {
     arrows: '方向キー',
     ways: { up: '上', right: '右', down: '下', left: '左' },
     act: {
-      fire: '射撃', attack: '攻撃', skill: '必殺技', guard: 'ガード', special: '特殊武器', swap: '武器切替', reload: 'リロード', interact: '調べる',
+      fire: '射撃', aim: '遠くを狙う', attack: '攻撃', skill: '必殺技', guard: 'ガード', special: '特殊武器', swap: '武器切替', reload: 'リロード', interact: '調べる',
       restart: 'やり直す', jump: 'ジャンプ', brake: 'ブレーキ', getOut: '降りる', bomb: '爆弾', pause: '一時停止', confirm: '決定', cancel: 'キャンセル',
     },
   },
