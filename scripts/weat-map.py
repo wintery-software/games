@@ -1007,12 +1007,15 @@ def block(folder):
     fine = Fine(weat_block.tones_of(cell))
     ways, areas, nodes = read_map(folder)
     town = weat_town.make(fine, cells, lines, meta, level, tools, dict(ways=ways, areas=areas, nodes=nodes, width_of=width_of, WIDE=WIDE), np.load(f'{folder}/air.npy'), raised(roofs(folder, areas), areas, level), weat_block.region() if IS_FIRST else box(0, 0, 0.1, 0.1))
-    corners = {}
     if IS_FIRST:
         weat_block.make(fine, cells, lines, meta, level, tools, town)
-        corners = weat_under.make(fine, cells, lines, meta, level, tools)
+        dug, ramps, edge = weat_under.make(fine, cells, lines, meta, level, tools)
+        town['flat'] = town['flat'] | dug
     fine.corners, fine.over = weat_smooth.surfaces(level, town['flat'], town['ways_on'], town['bridges'])
-    for (x, z), y in corners.items(): fine.corners[x, z] = y
+    # (Of a surface of their own: the ground beside them is higher, and goes by its own corners.)
+    if IS_FIRST:
+        fine.over.append(ramps)
+        for q, y in edge.items(): fine.corners[q] = y
     meta.pop('bridgeWalls', None)
     lines = weat_smooth.draw(fine, cells, lines, level, town['bridges'], town['under'])
     write(cells, lines, {**meta, 'tones': fine.tones.list, 'trims': {k: fine.tones[k] for k in ('glass', 'coping', 'louvre', 'shutter', 'frame', 'metal', 'bronze', 'bay')}}, fine.bytes())
