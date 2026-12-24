@@ -49,10 +49,10 @@ export class Overhead {
     this.told = { level, health, isHard }
   }
 
-  /** Told only where there is room for it; of one being hurt (`isHurt`) the bar is there all the same. */
-  show(isClear: boolean, isHurt: boolean) {
+  /** Told only where there is room for it; of a player, or one being hurt (`isFirst`), the bar is there all the same. */
+  show(isClear: boolean, isFirst: boolean) {
     this.level.classList.toggle('invisible', !isClear)
-    this.bar.classList.toggle('invisible', !isClear && !isHurt)
+    this.bar.classList.toggle('invisible', !isClear && !isFirst)
   }
 
   remove() {
@@ -60,9 +60,9 @@ export class Overhead {
   }
 }
 
-/** Those of a crowd that are told, where they stand on the page (px): the ones being hurt first, then the nearest (`far`, m), none over another. */
-export function clearOf<T extends { x: number; y: number; far: number; isHurt: boolean }>(rows: T[]): Set<T> {
+/** Those of a crowd that are told, where they stand on the page (px): players and the ones being hurt first (`isFirst`), then the nearest (`far`, m), none over another. */
+export function clearOf<T extends { x: number; y: number; far: number; isFirst: boolean }>(rows: T[]): Set<T> {
   const clear: T[] = []
-  for (const one of rows.sort((a, b) => Number(b.isHurt) - Number(a.isHurt) || a.far - b.far)) if (clear.every((o) => Math.abs(o.x - one.x) >= ROW_W_PX || Math.abs(o.y - one.y) >= ROW_H_PX)) clear.push(one)
+  for (const one of rows.sort((a, b) => Number(b.isFirst) - Number(a.isFirst) || a.far - b.far)) if (clear.every((o) => Math.abs(o.x - one.x) >= ROW_W_PX || Math.abs(o.y - one.y) >= ROW_H_PX)) clear.push(one)
   return new Set(clear)
 }

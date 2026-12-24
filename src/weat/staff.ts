@@ -45,6 +45,8 @@ type Host = {
   now: () => number
   /** Those who are up and in a room. */
   players: () => Here[]
+  /** Whether a player lies in that room who has fallen there. */
+  isSeenByFallen: (slot: number) => boolean
   planOf: (place: string) => RoomPlan
   make: (id: string, at: { x: number; y: number; z: number; facing: number }, inside: { place: string; slot: number }, own: { health: number; pack: (Stack | null)[] }) => Here
   shoot: (p: Here, facing: number) => void
@@ -128,7 +130,7 @@ export class Staff {
     for (const [place, crew] of this.crews) {
       if (!crew.isThere) continue
       const here = players.filter((p) => p.inside!.slot === crew.slot)
-      if (!here.length) this.leave(place, crew)
+      if (!here.length && !this.host.isSeenByFallen(crew.slot)) this.leave(place, crew)
       else this.guard(place, crew, here), this.replace(place, crew)
     }
     for (const o of [...this.all.values()]) {

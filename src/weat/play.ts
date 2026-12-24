@@ -63,7 +63,6 @@ import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { clearOf, NAME_UP_PX, Overhead, OVERHEAD_R } from './overhead'
 import { homeFloorOf, Ride } from './ride'
-import { Film, turnFor, type Shot } from './replay'
 import { noneIn, ringIn } from './ring'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
@@ -199,10 +198,12 @@ type Person = Mover & { id: string; worn: Worn; gender?: Gender; /** What they r
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
 /** The player's gun being filled, or with nothing left to fill it (`isNone`), in that place of the pack, `until` then (ms); `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
 type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; until: number; isNone: boolean; side: Side | null; round: number }
-type ZombieHere = Mover & { id: number; kind: ZombieKind; level: number; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level and its health; `barS`: hurt just now, and told from farther off. */ bar: Overhead | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
+type ZombieHere = Mover & { id: number; kind: ZombieKind; level: number; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level and its health; `barS`: hurt just now, and told from farther off. */ bar: Overhead | null; barS: number; /** Dead: for how long (s). */ deadS: number | null }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
-type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; bar: Overhead | null; barS: number; fumeS: number }
+type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; bar: Overhead | null; barS: number; fumeS: number }
+/** A level and health over someone, there on the page (px). */
+type ToldHere = { bar: Overhead; x: number; y: number; far: number; isFirst: boolean }
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
@@ -357,21 +358,6 @@ const WAY_IN_ROOM_PX = { sides: 32, top: 72, foot: 24 }
 /** The picture makes room for the words by such a share of its height, or, on a phone held sideways, of its width. */
 const FALLEN_UP = 0.27
 const FALLEN_LEFT = 0.32
-/** Where the words begin (of the picture's height: WeatFell.tsx); the largest of the shots needs so much over them (of its shorter side). */
-const WORDS_TOP = 0.37
-const WORDS_ROOM = 0.6
-/** How much of the colour stays gone while the fall is seen again. */
-const SEEN_AGAIN_DRAIN = 0.55
-/** One who stands less than this beside the line to the camera is before what it shows (m). */
-const OTHER_SIDE = 0.75
-/** Seen again in a room, it is from no lower than this (rad). */
-const ROOM_RAISED_MIN = Math.PI / 6
-/** Whether a camera sees them is looked at from so far before them, step by step, and so far to either side of them (m). */
-const SIGHT_FROM = 1.5
-const SIGHT_STEP = 0.6
-const SIGHT_SIDE = 0.9
-/** They would rather have no pictures that move by themselves: the last one stays. */
-const isStillPreferred = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 /** A room moves so fast to what is clear of the page as that changes (1/s). */
 const CLEAR_K = 8
 /** Someone who falls goes on as they went, so much of their speed; and from one of them so near (m), or from what threw them faster than this (m/s). */
@@ -448,8 +434,8 @@ const CAME_R = 0.25
 /** How soon the camera, moved aside, is back at the player once they go on (1/s): a spring that does not swing. */
 const BACK_K = 9
 /** So long after a blow or a shot, or after the mouse has moved with a gun in hand, they still aim (ms): the camera that follows them keeps still. */
-const AIMS_MS = 1500
-const AIMS_MOVED_MS = 1000
+const AIMS_MS = 600
+const AIMS_MOVED_MS = 250
 /** Turned so far by hand (rad), the camera is theirs; and so near north it is at north. */
 const BY_HAND = (2 * Math.PI) / 180
 const AT_NORTH = Math.PI / 180
@@ -745,12 +731,6 @@ export class Play {
   /** Fallen: seen as falling.ts says, until they are up again; from what zoom, and turned how far. */
   private fallen: Falling | null = null
   private before = { zoom: 1, turn: 0, round: 0 }
-  /** What went on about the player, kept to be seen again once they have fallen; and how far round the camera has gone in the shot it is at, and which way round each is taken. */
-  private film = new Film()
-  private shotRound = 0
-  private shotTurns = new Map<Shot, number>()
-  /** What flies about, kept with it. */
-  private readonly effects: Stage['effects']
   private body: Body | null = null
   private fellBy: (Pick<Fallen, 'cause' | 'life'> & { at?: { x: number; y: number; z: number } }) | null = null
   /** On their way up again, behind the loading screen: since when (ms), and whether the server has been asked for it, and has them up. Until then they are down in the world, where nothing harms them. */
@@ -787,7 +767,6 @@ export class Play {
     private host?: Host,
   ) {
     this.stage = new Stage(canvas, this.grid)
-    this.effects = this.film.through(this.stage.effects)
     // (A part's canvas takes its room only once something is drawn on it.)
     for (const { canvas } of this.mapSheets) canvas.width = canvas.height = 0
     this.map = new LandMap(this.cellsKnown, (c) => this.land?.linesOf(c) ?? [], (pixels, part, x, z) => {
@@ -1105,7 +1084,7 @@ export class Play {
       if (this.rehearsed === 1) this.map.renew(FIRST_MAP_MS)
     }
     const share = LOADS.land * (this.land ? 1 : this.landShare * 0.95) + LOADS.squares * squares + LOADS.shaders * (isCompiled ? 1 : compiled * 0.95) + LOADS.models * (this.models ? Math.min(1, this.modelsMade / MODELS_N) : 1) + LOADS.rehearsal * this.rehearsed
-    // (Put down somewhere else meanwhile, there is more to do; the bar only waits.)
+    // (Put down somewhere else meanwhile, there is more to do; the logo only waits, as full as it is.)
     this.share = Math.max(this.share, share)
     this.hears.loading(this.share, this.trouble)
     if (!me || this.rehearsed < 1 || (squares < 1 && !isLate)) return
@@ -1125,7 +1104,6 @@ export class Play {
   /** They are somewhere else: dark, until that is there to be seen. */
   private cover(isBack = false) {
     if (!this.isIn) return
-    this.film.clear()
     this.darkAt = performance.now()
     this.stage.isCovered = true
     this.hears.moved(true, { isBack })
@@ -1314,17 +1292,17 @@ export class Play {
         this.changed.set(c, null)
         this.stage.touch(x, z)
         this.map.touch(x, z)
-        if (was && !cell && n.cells.length < 6) this.effects.break(was, x + 0.5, y + 0.2, z + 0.5, 12), this.sound(`break-${stuffOf(was)}`, x, y, z)
+        if (was && !cell && n.cells.length < 6) this.stage.effects.break(was, x + 0.5, y + 0.2, z + 0.5, 12), this.sound(`break-${stuffOf(was)}`, x, y, z)
         else if (cell && !isGrowth(kindOf(cell)) && (!was || isGrowth(kindOf(was)))) this.sound(`put-${stuffOf(cell)}`, x, y, z)
       }
     } else if (n.t === 'scars') {
       // (Asked for again with its cells, once it is let go of; or now, if it is not at hand.)
       for (const [c, scar] of n.scars) this.changed.set(c, null), this.setScar(c, scar)
     } else if (n.t === 'struck') {
-      this.effects.break(n.cell, n.x + 0.5, n.y + 0.4, n.z + 0.5, 5, 1.7)
+      this.stage.effects.break(n.cell, n.x + 0.5, n.y + 0.4, n.z + 0.5, 5, 1.7)
       this.sound(`hit-${stuffOf(n.cell)}`, n.x, n.y, n.z)
     } else if (n.t === 'blast') {
-      this.effects.blast(n.x, n.y, n.z, n.r)
+      this.stage.effects.blast(n.x, n.y, n.z, n.r)
       const far = this.me ? Math.hypot(this.me.x - n.x, this.me.z - n.z) : 99
       if (far < 18) this.stage.jolt((n.r / 3.4) * (1 - far / 18))
       this.sound('blast', n.x, n.y, n.z)
@@ -1334,7 +1312,7 @@ export class Play {
       this.bombs.set(n.id, { model, at: this.time + n.fuse, x: n.x, y: n.y, z: n.z, from: n.from, flightS: Math.hypot(n.x - n.from[0], n.y - n.from[1], n.z - n.from[2]) / THROW_V, flownS: 0 })
       this.sound('fuse', n.x, n.y, n.z)
     } else if (n.t === 'shell') {
-      this.effects.shell(n.from, n.to, n.s)
+      this.stage.effects.shell(n.from, n.to, n.s)
       this.sound('shot', ...n.from)
     } else if (n.t === 'say') {
       const t = this.tablets.get(n.id)
@@ -1388,9 +1366,7 @@ export class Play {
     else if (n.t === 'zombie') this.addZombie(n.zombie)
     else if (n.t === 'zombieGone') {
       const z = this.zombies.get(n.id)
-      // (With no one standing by, the server has none of them stay: the fallen still sees them there.)
-      if (z && this.fallen) z.isGone = true
-      else if (z) this.zombieGone(z)
+      if (z) this.zombieGone(z)
     } else if (n.t === 'zombieBlow') {
       const z = this.zombies.get(n.id)
       if (z) (z.blowS = n.s), z.model.userData.motion.blow(n.what, n.s), this.voices.blow(n.what, z)
@@ -1409,9 +1385,9 @@ export class Play {
       this.dead.push(z)
       this.sound('slain', z.x, z.y, z.z)
     } else if (n.t === 'rises') this.rises = n.rises
-    else if (n.t === 'spit') this.effects.spit(n.from, n.to, n.s), this.sound('spit', ...n.from)
+    else if (n.t === 'spit') this.stage.effects.spit(n.from, n.to, n.s), this.sound('spit', ...n.from)
     else if (n.t === 'burst') {
-      this.effects.burst(n.x, n.y, n.z, n.r)
+      this.stage.effects.burst(n.x, n.y, n.z, n.r)
       const far = this.me ? Math.hypot(this.me.x - n.x, this.me.z - n.z) : 99
       if (far < 14) this.stage.jolt(0.7 * (1 - far / 14))
       this.sound('burst', n.x, n.y, n.z)
@@ -1420,11 +1396,7 @@ export class Play {
     } else if (n.t === 'drop') this.addDrop(n.drop)
     else if (n.t === 'dropGone') this.dropGone(n.id, n.isTaken)
     else if (n.t === 'car') this.addCar(n.car)
-    else if (n.t === 'carGone') {
-      const c = this.cars.get(n.id)
-      if (c && this.fallen) c.isGone = true
-      else this.carGone(n.id)
-    }
+    else if (n.t === 'carGone') this.carGone(n.id)
     else if (n.t === 'honk') {
       const c = this.cars.get(n.id)
       if (c) this.honked(c, n.isLong)
@@ -1513,12 +1485,12 @@ export class Play {
     if (!motion.lands()) return
     const { x, y, z } = model.position
     const way = motion.yaw + (motion.lying.isOnFace ? 0 : Math.PI)
-    this.effects.thud(x + Math.sin(way) * PLAYER_H * 0.5, y, z + Math.cos(way) * PLAYER_H * 0.5)
+    this.stage.effects.thud(x + Math.sin(way) * PLAYER_H * 0.5, y, z + Math.cos(way) * PLAYER_H * 0.5)
     this.sound('fall', x, y, z, 0.6)
   }
   /** Someone falls, driven from what did it. */
   private died({ id, x, y, z, cause }: Extract<News, { t: 'died' }>) {
-    this.effects.fall(x, y, z)
+    this.stage.effects.fall(x, y, z)
     const p = this.players.get(id)
     if (p) {
       Object.assign(p, { isDown: true, tx: x, ty: y, tz: z, under: null, body: this.laid(this.bodyAt({ x, y, z, facing: p.facing }, cause, null), p.model) })
@@ -1535,8 +1507,6 @@ export class Play {
     if (!v) this.thrown = { x: this.going.x * FALLEN_KEEP, z: this.going.z * FALLEN_KEEP }
     this.body = this.laid(this.bodyAt(me, cause, v > FELLED_V ? this.thrown : null), me.model)
     this.fallen = new Falling()
-    this.film.falls()
-    this.shotTurns.clear()
     this.before = { zoom: this.zoom, turn: this.stage.turning.goal, round: 0 }
     this.later = []
     this.errand = this.press = this.fingers = this.drag = null
@@ -1580,7 +1550,7 @@ export class Play {
     const way = b.isLaid ? motion.yaw + (motion.lying.isOnFace ? 0 : Math.PI) : pose.facing + (b.isForward ? 0 : Math.PI)
     const far = Math.sin((b.isLaid ? motion.lying.over : pose.down) * (Math.PI / 2)) * PLAYER_H * 0.5
     const middle = { x: Math.sin(way) * far, z: Math.cos(way) * far }
-    if (!b.isLaid && lands(b)) this.effects.thud(x + middle.x, y, z + middle.z), this.sound('fall', x, y, z)
+    if (!b.isLaid && lands(b)) this.stage.effects.thud(x + middle.x, y, z + middle.z), this.sound('fall', x, y, z)
     return middle
   }
 
@@ -2231,13 +2201,10 @@ export class Play {
     for (const { m } of this.later) this.see(m)
     this.isCatchingUp = false
     this.later = []
-    for (const z of [...this.zombies.values()]) if (z.isGone) this.zombieGone(z)
-    for (const c of [...this.cars.values()]) if (c.isGone) this.carGone(c.id)
     for (const l of this.losses) l.word.remove()
     this.losses = []
     this.thrown = { x: 0, z: 0 }
     this.stage.settle(this.before.zoom, this.before.turn)
-    this.film.clear()
     if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
     if (this.me?.model) this.stage.lay(this.me.model, null), this.me.model.userData.motion.stand()
     this.hears.fell(null)
@@ -2274,7 +2241,7 @@ export class Play {
     return true
   }
   private hurt(n: Extract<News, { t: 'hurt' }>) {
-    this.effects.wound(n.x, n.y, n.z, n.damage)
+    this.stage.effects.wound(n.x, n.y, n.z, n.damage)
     // (From over their name.)
     this.losses.push({ x: n.x, y: n.y + PLAYER_H + 0.75, z: n.z, s: 0, word: this.word(LOSS, `-${n.damage}`), lastsS: LOSS_S })
     if (!this.isCatchingUp) setTimeout(() => this.sound('hurt', n.x, n.y, n.z), HURT_LATE_MS)
@@ -2314,7 +2281,7 @@ export class Play {
     z.health = n.health
     z.redS = RED_S * 0.6
     z.barS = BAR_S
-    this.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
+    this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
       this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`), lastsS: LOSS_S })
@@ -2386,7 +2353,7 @@ export class Play {
     else if (this.wheel?.id === id) this.leaveWheel()
     if (harm.isWreck || this.isCatchingUp) return void (c.barS = 0)
     if (harm.health < was.health) c.barS = BAR_S
-    const { effects } = this
+    const { effects } = this.stage
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'car-hit', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y + 1, c.z), setTimeout(() => this.sound('car-door-shut', c.x, c.y + 1, c.z), DOOR_SHUTS_MS)
@@ -2477,7 +2444,7 @@ export class Play {
       const k = (lost - FUMES_AT) / (1 - FUMES_AT)
       c.fumeS = 0.22 - 0.14 * k
       const at = inCar(c, 1.6, 0)
-      this.effects.fume(at.x, c.y + 0.95, at.z, k)
+      this.stage.effects.fume(at.x, c.y + 0.95, at.z, k)
     }
     if ((c.barS -= dt) > 0) {
       c.bar ??= new Overhead(this.word(''))
@@ -2680,7 +2647,7 @@ export class Play {
       const left = new Set((t.body?.pieces ?? []).map((p) => p.join()))
       const m = here.machine
       let n = 0
-      if (t.body) for (const p of m.pieces) if (!left.has(p.join()) && n++ < 12) this.effects.break(p[3], m.x + p[0] + 0.5, m.y + p[1] + 0.5, m.z + p[2] + 0.5, 6)
+      if (t.body) for (const p of m.pieces) if (!left.has(p.join()) && n++ < 12) this.stage.effects.break(p[3], m.x + p[0] + 0.5, m.y + p[1] + 0.5, m.z + p[2] + 0.5, 6)
       this.stage.remove(m.model)
       here.machine = t.body && { ...m, pieces: t.body.pieces, model: this.stage.machine(t.body.pieces), tx: t.body.x, ty: t.body.y, tz: t.body.z }
     } else if (!here.machine && t.body) here.machine = { x: t.body.x, y: t.body.y, z: t.body.z, tx: t.body.x, ty: t.body.y, tz: t.body.z, dx: 0, dy: 0, dz: 0, far: 0, goingS: 0, pieces: t.body.pieces, model: this.stage.machine(t.body.pieces) }
@@ -2915,10 +2882,14 @@ export class Play {
   zoomBy(k: number) {
     this.zoomTo(this.zoom * k)
   }
+  /** (All of one's home is seen, though it be from farther off.) */
+  private get leastZoom() {
+    return this.room?.plan.isPrivate ? Math.min(ZOOM_MIN, this.stage.zoomOf(this.room.plan, this.clear)) : ZOOM_MIN
+  }
   private zoomTo(zoom: number) {
     // (Fallen, the camera is not theirs.)
     if (this.fallen) return
-    this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom))
+    this.zoom = Math.max(this.leastZoom, Math.min(ZOOM_MAX, zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
   /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
@@ -3230,11 +3201,14 @@ export class Play {
     // (At the wheel they have no hand free for a weapon.)
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
     const gear = pack[hand] && gearIn(pack[hand])
-    if (gear?.is === 'gun') return this.shoot(now, point, gear, isFirst)
+    const isUsing = !!this.usedBy(me.id)
+    if (gear?.is === 'gun') return isUsing ? undefined : this.shoot(now, point, gear, isFirst)
     if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') {
       // (Pressed again while something is eaten, it neither breaks that off nor begins another.)
-      return isFirst && (this.isHeldToUse || !this.usedBy(me.id)) ? this.consumeHeld(hand, now) : undefined
+      return isFirst && (this.isHeldToUse || !isUsing) ? this.consumeHeld(hand, now) : undefined
     }
+    // (Nor is a weapon used while something is eaten: their hands are full.)
+    if (isUsing) return
     const w = weaponAt(pack, hand)
     if (now - this.swungAt < (w.everyS * 1000) / swinging(this.own, this.stamina.isTired).value) return
     this.swungAt = now
@@ -3313,7 +3287,7 @@ export class Play {
     const strays = g.spreadDeg * strayNow(this.own, { isMoving: this.wasMoving, isRunning: this.wasRunning }) * (Math.PI / 180)
     this.strays = this.strays ? toward(this.strays, strays, 1 - Math.exp(-dt * STRAY_K)) : strays
 
-    const cars = [...this.cars.values()].filter((c) => !c.isGone)
+    const cars = [...this.cars.values()]
     const carIn: Parameters<typeof wayOfShot>[6] = (from, x, z, up, range) => carInWay(cars, from, x, z, up, range)?.at ?? null
     const targets = this.targets()
     const out = muzzleOf(stack!.kind as GunKind, g.isLong)
@@ -3431,8 +3405,9 @@ export class Play {
     if (!p) return
     const g = gearOf(n.kind) as Gun
     if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, kickOf(g))
-    const out = muzzleOf(n.kind, g.isLong)
-    this.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
+    // (Held against a wall, its muzzle is no farther out than that.)
+    const out = Math.min(muzzleOf(n.kind, g.isLong), ...n.ends.map(([x, , z]) => Math.hypot(x - p.x, z - p.z)))
+    this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z, 1, n.id)
     const sounds = GUN_SOUNDS[n.kind]
     const due = firedOf(sounds, g.everyS, actLong).map((d) => ({ ...d, at: this.time + d.at }))
@@ -3601,12 +3576,13 @@ export class Play {
   }
   /** A swing begun, seen and heard. */
   private swept(p: { x: number; y: number; z: number }, model: PersonModel | null, held: GearKind | null, facing: number) {
-    const w = weaponAt([held && { kind: held, n: 1 }], 0)
-    this.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
+    // (What another's has besides is not told: it is seen to go as far as a plain one.)
+    const w = p === this.me ? weaponAt(this.own.pack, this.own.hand) : weaponAt([held && { kind: held, n: 1 }], 0)
+    this.stage.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
     if (isBlade(held)) this.sound('swing-blade', p.x, p.y, p.z)
     else if (isFists(held)) this.sound('swing-fist', p.x, p.y, p.z)
     else this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
-    model?.userData.motion.swing(swingingOf(held), w.kg, facing)
+    model?.userData.motion.swing(swingingOf(held), w.kg, facing, w.hands === 2)
   }
 
   private use(a: Aim, hand: Item, isFirst: boolean) {
@@ -3747,6 +3723,7 @@ export class Play {
     const push = Math.hypot(sx, sy)
     // (Less what the camera has turned for it already, if it follows them.)
     const pushWay = push ? Math.atan2(-sx, sy) : null
+    this.following.went(this.stage.turning.led, this.stage.turning.glided)
     const goes = this.following.wayOf(this.wheel ? null : pushWay)
     if (!this.wheel && push && goes !== pushWay) [sx, sy] = [-Math.sin(goes) * push, Math.cos(goes) * push]
     let [dx, dz] = [sx * rightX + sy * rightZ, sx * rightZ - sy * rightX]
@@ -3894,6 +3871,7 @@ export class Play {
     const near = 1 - Math.exp(-dt * 12)
     /** What is being said now, and over whom. */
     const said: Parameters<typeof this.speakOn>[4] = []
+    const told: ToldHere[] = []
     for (const [id, p] of this.players) {
       const [fromX, fromY, fromZ] = [p.x, p.y, p.z]
       glide(p, dt)
@@ -3931,7 +3909,9 @@ export class Play {
       if (isTold) {
         p.bar ??= new Overhead(this.word(''))
         p.bar.tell({ level: p.profile!.level, health: p.health / p.profile!.healthMost, isHard: !p.isMate && isHard(p.profile!.level, this.level) })
-        this.setWord(p.bar.at, over.x, over.y, over.z)
+        const { x, y } = this.stage.toPage(over.x, over.y, over.z)
+        this.putWord(p.bar.at, x, y)
+        told.push({ bar: p.bar, x, y, far: 0, isFirst: true })
       } else if (p.bar) p.bar.remove(), (p.bar = null)
       const nameUp = isTold ? NAME_UP_PX : 0
       if (over) {
@@ -3943,7 +3923,7 @@ export class Play {
     const mine = this.carOf(me.id)
     this.speech = this.speakOn(this.speech, mine ? { x: mine.x, y: mine.y + sizeOf(mine.look).h + 0.1, z: mine.z } : { x: me.x, y: me.y - this.rise + PLAYER_H + 0.1, z: me.z }, SPEECH_OVER_HEAD_PX, dt, said)
     this.rowsUp(said.map(({ speech, x, y }) => ({ row: speech.row, word: speech.word, x, y })), dt)
-    this.turnZombies(dt)
+    this.turnZombies(dt, told)
     let named: DropHere | null = null
     let namedR = DROP_NAME_R
     for (const d of this.drops.values()) {
@@ -4031,8 +4011,7 @@ export class Play {
     const low = this.body ? poseOf(this.body).down * (CHEST_H - 0.3) : 0
     this.seen = { x: toward(this.seen.x, me.x + middle.x, eye), y: toward(this.seen.y, me.y - (this.wheel ? 0 : this.rise) - low, 1 - Math.exp(-clockDt * 5)), z: toward(this.seen.z, me.z + middle.z, eye) }
     if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
-    const isSeenAgain = !!fallen?.isTold && this.film.isKept && !!me.model && !isStillPreferred()
-    const by = fallen && !isSeenAgain ? this.closeUp(fallen) : { x: 0, z: 0 }
+    const by = fallen ? this.closeUp(fallen) : { x: 0, z: 0 }
     this.lookedAt = this.middleAt(clockDt, fallen?.near ?? 0)
     this.askForMap(now)
     this.askLand(now)
@@ -4052,11 +4031,7 @@ export class Play {
     const spin = isFallen ? 0 : key('KeyQ') - key('KeyE')
     if (spin) this.turnedByHand(BY_HAND * 2)
     this.stage.turning.lead = this.leadCamera(clockDt, now, went >= WALK_V * dt * 0.1 && !isStill && !isPassing ? pushWay : null)
-    if (isSeenAgain) this.seeAgain(fallen, clockDt, day)
-    else {
-      if (me.model && this.darkAt === null && !this.lift) this.film.write(dt, this.moving(), me, { x: me.x + middle.x, y: me.y - this.rise - low + CHEST_H, z: me.z + middle.z }, me.model.userData.held)
-      this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, spin, this.isMachineMet)
-    }
+    this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H + this.farUp, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, spin, this.isMachineMet)
     const isRoundAsked = !!this.gettingUp && performance.now() - this.gettingUp.from < RISE_ROUND_MOST_MS
     const isThere = this.darkAt === null || (isRoundAsked ? this.stage.isWholeRound : this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z)))
     if (this.gettingUp) this.hears.loading(Math.min((performance.now() - this.gettingUp.from) / RISE_LEAST_MS, isThere ? 1 : RISE_WAITS_AT), null)
@@ -4070,7 +4045,6 @@ export class Play {
   /** How the camera is to turn after them, `push` being the way they are pushed and go on foot; null: not at all. */
   private leadCamera(dt: number, now: number, push: number | null) {
     const { following, wheel, stage, aside } = this
-    following.went(stage.turning.led, stage.turning.glided)
     const isAside = !this.isBack && Math.hypot(aside.x, aside.z) > 1
     const isHeld = stage.turning.isTaken || !!this.drag || !!this.fingers || isAside || this.aims(now)
     // (A room is seen whole, whichever way round; and the fallen have a camera of their own.)
@@ -4148,10 +4122,10 @@ export class Play {
   }
   private sun = () => sunAt(Math.floor(this.now / SUN_EVERY_MS) * SUN_EVERY_MS)
 
-  /** The camera as the fallen see it: in, and round, and the colours going; how far it looks aside to leave the words room (units over the ground). */
+  /** The camera as the fallen see it: in, and round, and the colours going, then off a little, and what goes on there now; how far it looks aside to leave the words room (units over the ground). */
   private closeUp(f: Falling) {
     const { stage, before } = this
-    stage.setZoom(before.zoom * Math.max(FALLEN_TIMES_MIN, stage.zoomFor(PLAYER_H, FALLEN_SHARE) / before.zoom) ** f.near)
+    stage.setZoom(before.zoom * Math.max(FALLEN_TIMES_MIN, stage.zoomFor(PLAYER_H, FALLEN_SHARE) / before.zoom) ** f.close)
     stage.turning.by(f.round - before.round)
     before.round = f.round
     stage.drain = f.drain
@@ -4161,59 +4135,6 @@ export class Play {
   private besideWords(k: number) {
     const { w, h } = this.page
     return isLandscapePhone() ? this.stage.overGround(w * FALLEN_LEFT * k, 0) : this.stage.overGround(0, h * FALLEN_UP * k)
-  }
-  /** So much smaller one is shown who has only the room over the words, where that is little. */
-  private besideWordsK() {
-    const { w, h } = this.page
-    return isLandscapePhone() ? 1 : Math.min(1, (h * WORDS_TOP) / (Math.min(w, h) * WORDS_ROOM))
-  }
-  /** All that moves and stands about by itself. */
-  private *moving() {
-    if (this.me?.model) yield this.me.model
-    for (const all of [this.players, this.zombies, this.cars, this.drops, this.sheep, this.bombs]) for (const { model } of all.values()) yield model
-    for (const z of this.dead) yield z.model
-  }
-  /** Behind the words: how they fell, from one side after another (replay.ts), `dt` s of the clock on. */
-  private seeAgain(f: Falling, dt: number, day: number) {
-    const { stage, film } = this
-    const model = this.me!.model!
-    const { shot, isNew, round, pace, me, look, held } = film.play(dt)
-    if (isNew) {
-      if (!this.shotTurns.has(shot)) this.shotTurns.set(shot, this.room ? this.before.turn + shot.turn : turnFor(this.before.turn + shot.turn, (turn) => this.sightFrom(look, turn, shot.raised, film.others(model))))
-      // (The walls of a room are open to a camera that looks down into it.)
-      stage.cut(stage.zoomFor(PLAYER_H, shot.share * this.besideWordsK()), this.shotTurns.get(shot)!, this.room ? Math.max(ROOM_RAISED_MIN, shot.raised) : shot.raised)
-      this.shotRound = 0
-    }
-    stage.turning.by(round - this.shotRound)
-    this.shotRound = round
-    // (The colours come back a little: it is there to be seen.)
-    stage.drain = f.drain * SEEN_AGAIN_DRAIN
-    stage.pace = pace
-    stage.hold(model, held)
-    stage.show({ model, ...me, isGrounded: true })
-    const by = this.besideWords(1)
-    const back = film.pose(this.moving())
-    stage.draw(look.x + by.x, look.y, look.z + by.z, day, this.sun(), dt)
-    back()
-  }
-  /** How far there is nothing between a point and a camera turned and raised so (m), neither of the land nor of the `others` who stood about; Infinity: nothing at all. */
-  private sightFrom(at: { x: number; y: number; z: number }, turn: number, raised: number, others: { x: number; y: number; z: number }[]) {
-    const way = FIRST_WAY + turn
-    const [dx, dy, dz] = [Math.sin(way) * Math.cos(raised), Math.sin(raised), Math.cos(way) * Math.cos(raised)]
-    let near = Infinity
-    for (const o of others) {
-      const [x, z] = [o.x - at.x, o.z - at.z]
-      const [on, aside] = [x * Math.sin(way) + z * Math.cos(way), Math.abs(x * Math.cos(way) - z * Math.sin(way))]
-      // (Whoever stands before them, unless the camera looks down over their head.)
-      if (on > 0 && aside < OTHER_SIDE && at.y + Math.tan(raised) * on < o.y + PLAYER_H) near = Math.min(near, on)
-    }
-    if (near < SIGHT_FROM) return near
-    for (let far = SIGHT_FROM; at.y + dy * far < HEIGHT; far += SIGHT_STEP)
-      for (const side of [0, SIGHT_SIDE, -SIGHT_SIDE]) {
-        const [x, y, z] = [at.x + dx * far + Math.cos(way) * side, at.y + dy * far, at.z + dz * far - Math.sin(way) * side]
-        if (this.grid.isKnown(x, z) && this.grid.isBlocked(x - 0.1, y, z - 0.1, x + 0.1, y + 0.2, z + 0.1)) return Math.min(near, far)
-      }
-    return near
   }
   /** Where the player is, the way they face, and how far the camera is turned; null before the world is there. */
   where() {
@@ -4425,15 +4346,14 @@ export class Play {
   }
   /** Whether its engine runs: with someone in it, until it burns; the player's own, as long as it has fuel. */
   private isRunning = ({ id, harm }: CarHere) => (harm.driver === 'in' || harm.driver === 'player') && !harm.isWreck && !harm.burnS && (id !== this.wheel?.id || this.fuel > 0)
-  private turnZombies(dt: number) {
+  /** `told`: the players whose level and health are told, whom no zombie's lie over. */
+  private turnZombies(dt: number, told: ToldHere[]) {
     const isDark = !this.room && dayAt(this.now) < DARK_DAY
     const near = 1 - Math.exp(-dt * 11)
     const people = [...(this.fallen ? [] : [this.me!]), ...[...this.players.values()].filter((p) => !p.isDown)]
-    const told: { bar: Overhead; x: number; y: number; far: number; isHurt: boolean }[] = []
     this.voices.pass(dt, this.me!)
     for (const z of this.zombies.values()) {
       const [fromX, fromY, fromZ] = [z.x, z.y, z.z]
-      if (z.isGone) this.gather(z, dt)
       glide(z, dt)
       z.facing = turnTo(z.facing, z.tf, near)
       if (Math.hypot(z.tx - z.x, z.tz - z.z) > 6) Object.assign(z, { x: z.tx, y: z.ty, z: z.tz })
@@ -4456,11 +4376,11 @@ export class Play {
         z.bar.tell({ level: z.level, health: z.health / health, isHard: isHard(z.level, this.level) })
         const { x, y } = this.stage.toPage(z.x, (z.drawnY ?? z.y) + h + 0.2, z.z)
         this.putWord(z.bar.at, x, y)
-        told.push({ bar: z.bar, x, y, far, isHurt: z.barS > 0 })
+        told.push({ bar: z.bar, x, y, far, isFirst: z.barS > 0 })
       } else if (z.bar) z.bar.remove(), (z.bar = null)
     }
     const clear = clearOf(told)
-    for (const one of told) one.bar.show(clear.has(one), one.isHurt)
+    for (const one of told) one.bar.show(clear.has(one), one.isFirst)
     for (const z of [...this.dead]) {
       z.deadS! += dt
       this.stage.outline(z.model, null)
@@ -4475,14 +4395,6 @@ export class Play {
       this.stage.remove(z.model)
       this.dead.splice(this.dead.indexOf(z), 1)
     }
-  }
-  /** One of them, no longer the server's: slowly to where the player lies. */
-  private gather(z: ZombieHere, dt: number) {
-    const [dx, dz] = [this.me!.x - z.tx, this.me!.z - z.tz]
-    const far = Math.hypot(dx, dz)
-    if (far < 1.3 || far > AFTER_R) return
-    const v = zombieOf(z.kind, z.level).strollV
-    Object.assign(z, { leftS: GLIDE_S, tx: z.tx + (dx / far) * v * dt, tz: z.tz + (dz / far) * v * dt, tf: Math.atan2(dx, dz) })
   }
   private poseZombie(z: ZombieHere, v: Speed, dt: number) {
     z.model.position.set(z.x, z.under ? z.y : this.standOf(z, dt), z.z)
