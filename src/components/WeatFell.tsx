@@ -83,7 +83,7 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
           ))}
         </dl>
         <div className={cn('mt-2 [text-shadow:none] landscape-phone:mt-0', !isReady && 'invisible')}>
-          <GlassButton size="lg" material="tinted" className={cn('w-44', ACCENT, isReady && !isRising && 'pointer-events-auto')} disabled={!isReady || isRising} onClick={onRise}>
+          <GlassButton size="lg" material="tinted" className={cn('w-44', ACCENT, isReady && !isRising && 'pointer-events-auto')} disabled={isRising} onClick={onRise}>
             重生
           </GlassButton>
         </div>
