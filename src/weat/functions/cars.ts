@@ -1,7 +1,8 @@
 // Driving, and what comes of it, on the admin page.
 
-import { CAR_HEALTH, crashShare, driveHealth, DRIVER_HEALTH, healthOf, isEngineAt, leaks, PANES, shotShare, sideShare, throughDoor, throughGlass, unharmed } from '../carHarm'
+import { CAR_STANDS, crashShare, driveHealth, healthOf, isEngineAt, leaks, PANES, shotShare, sideShare, throughDoor, throughGlass, unharmed } from '../carHarm'
 import { BrakeLamps } from '../brakeLamps'
+import { TAXI_HUNT } from '../driverless'
 import { AXLE, isTaxi as isTaxiLook, TAXI_KINDS, taxiLook } from '../cars'
 import { HEALTH_MAX } from '../day'
 import { burnt, crashCost, crashHarm, DRIVE, filled, isShattering, leapHarm, LEAP, paceOn, powerOf, ramHarmTo, ramHarmToRobot, steerMost, weakness } from '../driving'
@@ -67,7 +68,7 @@ export const CARS: readonly GameFunction[] = [
     trial: {
       inputs: [{ key: 'kmh', name: '目标车速', unit: '公里/小时', first: 60, from: 5, to: 160, step: 1 }, { key: 'health', name: '车辆完好程度', ...share, first: 1, from: 0.01, to: 1, step: 0.01 }],
       facts: ({ kmh, health }) => {
-        const power = powerOf({ ...wholeCar, health: health * CAR_HEALTH }, 1, 0)
+        const power = powerOf({ ...wholeCar, health: health * CAR_STANDS.health }, 1, 0)
         const top = DRIVE.v * power
         const canReach = kmh / KMH <= top + 1e-6
         const up = canReach ? took(0, kmh / KMH, GO, power) : null
@@ -138,12 +139,45 @@ export const CARS: readonly GameFunction[] = [
       hurtV: { name: '受损时的车速比例', ...share },
       flat: { name: '轮胎漏气时的车速比例', ...share },
     },
-    curves: [{ name: '完好程度与车速比例', isStepped: true, x: { name: '完好程度', ...share, from: 0, to: 1 }, y: { name: '车速比例', ...share }, lines: () => [{ name: '轮胎完好', of: (h) => (h ? weakness(h * CAR_HEALTH) : 0) }, { name: '轮胎漏气', of: (h) => powerOf({ ...wholeCar, health: h * CAR_HEALTH, flat: 1 }, 1, 0) }] }],
+    curves: [{ name: '完好程度与车速比例', isStepped: true, x: { name: '完好程度', ...share, from: 0, to: 1 }, y: { name: '车速比例', ...share }, lines: () => [{ name: '轮胎完好', of: (h) => (h ? weakness(h * CAR_STANDS.health) : 0) }, { name: '轮胎漏气', of: (h) => powerOf({ ...wholeCar, health: h * CAR_STANDS.health, flat: 1 }, 1, 0) }] }],
     trial: {
       inputs: [{ key: 'health', name: '完好程度', ...share, first: 0.4, from: 0.01, to: 1, step: 0.01 }, pickOf('flat', '轮胎', ['完好', '漏气'])],
       facts: ({ health, flat }) => {
-        const power = powerOf({ ...wholeCar, health: health * CAR_HEALTH, flat }, 1, 0)
+        const power = powerOf({ ...wholeCar, health: health * CAR_STANDS.health, flat }, 1, 0)
         return [{ name: '车速比例', ...share, value: power }, { name: '最高车速', unit: '公里/小时', value: DRIVE.v * power * KMH }]
+      },
+    },
+  },
+  {
+    id: 'carStands',
+    name: '车辆耐久与爆炸',
+    group: 'cars',
+    formula: [
+      `[车辆${HEALTH}] = {health}，[车窗${HEALTH}] = {pane}，[驾驶员${HEALTH}] = {driver}`,
+      '撞击目标时：[车辆损伤] = [目标所受伤害] × {ram}',
+      '近战命中侧面时：[车窗破碎概率] = {smash}，[利器刺破轮胎概率] = {slash}',
+      `[车辆${HEALTH}] 降至 0 后燃烧 {burnS} 后爆炸：[范围] = {blastR}，[强度] = {blastForce}`,
+    ],
+    params: {
+      health: { name: `普通汽车${HEALTH}` },
+      pane: { name: `车窗${HEALTH}` },
+      driver: { name: `驾驶员${HEALTH}` },
+      ram: { name: '撞击目标时的损伤比例', ...share },
+      smash: { name: '车窗破碎概率', ...share },
+      slash: { name: '利器刺破轮胎概率', ...share },
+      burnS: { name: '爆炸前的燃烧时间', unit: '秒' },
+      blastR: { name: '爆炸范围', unit: '米' },
+      blastForce: { name: '爆炸强度', ...share },
+    },
+    pages: [{ id: 'functions/blast', name: '爆炸伤害' }],
+    trial: {
+      inputs: [speedInput(40)],
+      facts: ({ kmh }) => {
+        const cost = ramHarmTo(kmh / KMH) * CAR_STANDS.ram
+        return [
+          { name: '撞击一名玩家的车辆损伤', value: cost },
+          { name: '报废所需撞击次数', unit: '次', value: cost > 0 ? Math.ceil(CAR_STANDS.health / cost) : null, none: '不会报废' },
+        ]
       },
     },
   },
@@ -168,7 +202,7 @@ export const CARS: readonly GameFunction[] = [
       straysS: { name: '失控行驶时间', unit: '秒' },
       faltersS: { name: '反复急停时间', unit: '秒' },
     },
-    bars: [{ name: `车辆${HEALTH}`, y: {}, of: () => [{ name: '普通汽车', value: CAR_HEALTH }, ...TAXI_KINDS.map((k, i) => ({ name: TAXI_WORDS[i], value: healthOf(taxiLook(k)) }))] }],
+    bars: [{ name: `车辆${HEALTH}`, y: {}, of: () => [{ name: '普通汽车', value: CAR_STANDS.health }, ...TAXI_KINDS.map((k, i) => ({ name: TAXI_WORDS[i], value: healthOf(taxiLook(k)) }))] }],
     trial: {
       inputs: [gunInput('ar15'), pickNamed('kind', '车辆', TAXI_WORDS)],
       facts: ({ gun, kind }) => {
@@ -181,6 +215,38 @@ export const CARS: readonly GameFunction[] = [
           { name: '失去导航后的行驶时间', unit: '秒', value: eyes[0].is === 'radar' ? TAXIS_HAVE.straysS : TAXIS_HAVE.faltersS },
         ]
       },
+    },
+  },
+  {
+    id: 'taxiHunt',
+    name: '无人驾驶出租车的追击',
+    group: 'cars',
+    formula: [
+      '[每辆新出现的车辆为无人驾驶出租车的概率] = {share}；附近曾有一辆离开后 {goneS} 内、被摧毁后 {destroyedS} 内不再出现',
+      '发现 {sees} 以内的玩家后鸣笛，{warnS} 后以 {v} 的速度冲撞；目标超出 {keeps} 时视为丢失',
+      '追击满 {mostS} 后停止 {restS}，撞击目标后停止 {restStruckS}',
+      '摧毁一辆获得 {xp} 经验',
+    ],
+    params: {
+      share: { name: '出现概率', ...share },
+      sees: { name: '发现距离', unit: '米' },
+      keeps: { name: '追击距离', unit: '米' },
+      warnS: { name: '鸣笛至冲撞的时间', unit: '秒' },
+      v: { name: '冲撞速度', unit: '米/秒' },
+      mostS: { name: '最长追击时间', unit: '秒' },
+      restS: { name: '追击后的停止时间', unit: '秒' },
+      restStruckS: { name: '撞击后的停止时间', unit: '秒' },
+      goneS: { name: '离开后的间隔时间', unit: '秒' },
+      destroyedS: { name: '被摧毁后的间隔时间', unit: '秒' },
+      xp: { name: '摧毁获得的经验' },
+    },
+    trial: {
+      inputs: [],
+      facts: () => [
+        { name: '冲撞速度', unit: '公里/小时', value: TAXI_HUNT.v * KMH },
+        { name: '冲撞对玩家的伤害', value: ramHarmTo(TAXI_HUNT.v) },
+        { name: '自最远发现距离至命中', unit: '秒', value: TAXI_HUNT.warnS + TAXI_HUNT.sees / TAXI_HUNT.v },
+      ],
     },
   },
   {
@@ -217,7 +283,7 @@ export const CARS: readonly GameFunction[] = [
         return [
           ...all.map(({ name, harm }) => ({ name: `${name}单发伤害`, value: harm })),
           ...all.map(({ name, harm }) => ({ name: `命中${name}击毁所需发数`, unit: '发', value: shots(harm, healthOf(look)), none: '无法击毁' })),
-          ...(isTaxi ? [] : [{ name: '隔车窗击毙驾驶员所需发数', unit: '发', value: shots(one * throughGlass(true, pierce), DRIVER_HEALTH), none: '无法击毙' }, { name: '隔车身击毙驾驶员所需发数', unit: '发', value: shots(door, DRIVER_HEALTH), none: '无法穿透' }]),
+          ...(isTaxi ? [] : [{ name: '隔车窗击毙驾驶员所需发数', unit: '发', value: shots(one * throughGlass(true, pierce), CAR_STANDS.driver), none: '无法击毙' }, { name: '隔车身击毙驾驶员所需发数', unit: '发', value: shots(door, CAR_STANDS.driver), none: '无法穿透' }]),
         ]
       },
     },
@@ -283,8 +349,8 @@ export const CARS: readonly GameFunction[] = [
         const cost = crashCost(kmh / KMH)
         return [
           { name: '车辆损伤', value: cost },
-          { name: '损伤占车辆完好程度的比例', ...share, value: cost / CAR_HEALTH },
-          { name: '报废所需碰撞次数', unit: '次', value: cost > 0 ? Math.ceil(CAR_HEALTH / cost) : null, none: '不会报废' },
+          { name: '损伤占车辆完好程度的比例', ...share, value: cost / CAR_STANDS.health },
+          { name: '报废所需碰撞次数', unit: '次', value: cost > 0 ? Math.ceil(CAR_STANDS.health / cost) : null, none: '不会报废' },
           { name: '乘员伤害', value: crashHarm(kmh / KMH) },
           { name: '车窗', value: isShattering(kmh / KMH) ? '破碎' : '完好' },
         ]

@@ -8,6 +8,7 @@ import { NotAdmin, NotLoaded, type Trouble, useAskBeforeLeaving } from '@/compon
 import { isSame } from '@/shared/same'
 import { type EconomyChange, economyDefault, economyFrom, type EconomyItem, type EconomyKept, setEconomy } from '@/weat/economy'
 import { isFollowing } from '@/weat/market'
+import { type NumberEdits, setNumbers } from '@/weat/numbers'
 import { placeName } from '@/weat/say'
 import { type ShopName as Given, type ShopNames, setShopNames } from '@/weat/shopNames'
 import type { ShopNow } from '@/weat/shopBooks'
@@ -69,7 +70,9 @@ export function WeatAdminData({ children }: { children: ReactNode }) {
   const [live, setLive] = useState<Omit<Live, 'reload'> | 'failed' | null>(null)
 
   const load = useCallback(async () => {
-    const res = await fetch('/api/weat/economy', { cache: 'no-store' }).catch(() => null)
+    // (What is reckoned here goes by the functions' numbers too, as they are kept.)
+    const [res, functions] = await Promise.all(['economy', 'functions'].map((what) => fetch(`/api/weat/${what}`, { cache: 'no-store' }).catch(() => null)))
+    if (functions?.ok) setNumbers(((await functions.json()) as { functions: NumberEdits | null }).functions ?? {})
     if (!res?.ok) return setKept('failed')
     const { rows, canEdit } = (await res.json()) as { rows: EconomyKept[]; canEdit: boolean }
     setKept(canEdit ? new Map(rows.map((r) => [keyOf(r.place, r.item as EconomyItem), r])) : 'stranger')

@@ -1,7 +1,7 @@
 // A car a player drives: how it pulls, brakes and turns, what stops it, and what it burns. The page moves its own with
 // this, frame by frame; the server checks where it says it is, and does the rest (game.ts).
 
-import { CAR_HEALTH, driveHealth, healthOf, type CarHarm } from './carHarm'
+import { CAR_STANDS, driveHealth, healthOf, type CarHarm } from './carHarm'
 import { AXLE, deepIn, sizeOf, type CarInfo } from './cars'
 import { HEIGHT, type Grid } from './grid'
 import { numbers } from './numbers'
@@ -42,11 +42,11 @@ export const filled = (dt: number) => dt / FUEL.fillS
 export const isAtPumps = ({ x, z }: { x: number; z: number }) => x > PUMPS.x0 && x < PUMPS.x1 && z > PUMPS.z0 && z < PUMPS.z1
 
 /** How much of its speed so much health leaves it. */
-export const weakness = (health: number) => (health < CAR_HEALTH * WEAK.badly ? WEAK.badlyV : health < CAR_HEALTH * WEAK.hurt ? WEAK.hurtV : 1)
+export const weakness = (health: number) => (health < CAR_STANDS.health * WEAK.badly ? WEAK.badlyV : health < CAR_STANDS.health * WEAK.hurt ? WEAK.hurtV : 1)
 /** How much of its speed it still has in it. */
 export function powerOf(harm: CarHarm, fuel: number, look: number) {
   if (fuel <= 0 || harm.burnS || harm.isWreck || !harm.health) return 0
-  return weakness((driveHealth(look, harm) / healthOf(look)) * CAR_HEALTH) * (harm.flat ? WEAK.flat : 1)
+  return weakness((driveHealth(look, harm) / healthOf(look)) * CAR_STANDS.health) * (harm.flat ? WEAK.flat : 1)
 }
 /** Slower than `from` nothing comes of running into something (m/s); faster, it costs a car `each` for the square of all past `off`. Faster than `shatterV`, its window there breaks, and whoever is in it is hurt, `harm` for each m/s past `harmOff`. */
 const CRASH = numbers('crash', { from: [0, 30], off: [0, 30], each: [0, 30], shatterV: [0, 45], harmOff: [0, 45], harm: [0, 50] })

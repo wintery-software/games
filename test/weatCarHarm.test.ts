@@ -4,7 +4,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { CAR_HEALTH, driveHealth, PANES, SEAT, spotOf, strikeOf, unharmed, type CarHarm } from '@/weat/carHarm'
+import { CAR_STANDS, driveHealth, PANES, SEAT, spotOf, strikeOf, unharmed, type CarHarm } from '@/weat/carHarm'
 import { harmedParts, seenHarm } from '@/weat/carModel'
 import { AXLE, inCar, sizeOf, taxiLook } from '@/weat/cars'
 import { World } from '@/weat/game'
@@ -94,7 +94,7 @@ describe('a car that is shot at', () => {
       const n = shootAt(w, c, kind, HEAD, 20, () => c.harm.driver === 'dead')
       expect(c.harm.driver).toBe('dead')
       expect(c.harm.glass & (1 << PANES.indexOf('left'))).toBeTruthy()
-      expect(c.harm.health).toBeGreaterThan(CAR_HEALTH * 0.7)
+      expect(c.harm.health).toBeGreaterThan(CAR_STANDS.health * 0.7)
       return n
     }
     const [rifle, pistol] = [shots('huntingRifle'), shots('pistol')]
@@ -159,7 +159,7 @@ describe('a car that is shot at', () => {
     w.hear('a', { t: 'shoot', facing: 0, aim: { car: c.id, along: 0, across: 0, high: 0.6 } })
     const news = run(w, 0.1)
     expect(news.filter((m) => m.t === 'carHarm').length).toBe(1)
-    expect(c.harm.health).toBeLessThan(CAR_HEALTH)
+    expect(c.harm.health).toBeLessThan(CAR_STANDS.health)
   })
   test('what is behind it is not struck', () => {
     const { w, c } = scene()
@@ -208,7 +208,7 @@ describe('each side of a car is another', () => {
     const { w, c } = scene({ look })
     const fuel = (c.fuel = 0.8)
     w.traffic['shot'](c, { far: 1, part: 'body', side, isAtDriver: true }, 400, { x: 0, y: 0, z: 0 }, 'a', pierce)
-    return { lost: CAR_HEALTH - c.harm.health, drive: driveHealth(look, c.harm) / c.harm.health, leaked: fuel - c.fuel, isDead: c.harm.driver === 'dead', dents: c.harm.dents! }
+    return { lost: CAR_STANDS.health - c.harm.health, drive: driveHealth(look, c.harm) / c.harm.health, leaked: fuel - c.fuel, isDead: c.harm.driver === 'dead', dents: c.harm.dents! }
   }
   test('with an engine: that is before it, its tank at the back', () => {
     const [front, back, left] = [hit(0, FRONT), hit(0, BACK), hit(0, LEFT)]
@@ -271,8 +271,8 @@ test('a bat dents it, as much as it would hurt anyone', () => {
   const { w, c, p } = scene({ across: 1.7, kind: 'bat' })
   w.hear('a', { t: 'swing', facing: Math.atan2(c.x - p.x, c.z - p.z) })
   const news = run(w, 0.1)
-  expect(c.harm.health).toBeLessThan(CAR_HEALTH - 5)
-  expect(c.harm.health).toBeGreaterThan(CAR_HEALTH - 80)
+  expect(c.harm.health).toBeLessThan(CAR_STANDS.health - 5)
+  expect(c.harm.health).toBeGreaterThan(CAR_STANDS.health - 80)
   expect(news.some((m) => m.t === 'carHarm')).toBe(true)
 })
 
@@ -305,7 +305,7 @@ describe('what is pointed at on a car', () => {
 test('one that has been harmed is drawn so: only what is seen builds it anew', () => {
   const whole = unharmed()
   expect(seenHarm(whole)).toBe('')
-  expect(seenHarm({ ...whole, health: CAR_HEALTH - 10 })).toBe('')
+  expect(seenHarm({ ...whole, health: CAR_STANDS.health - 10 })).toBe('')
   const states: CarHarm[] = [{ ...whole, flat: 5 }, { ...whole, glass: 4 }, { ...whole, health: 100 }, { ...whole, driver: 'dead' }, { ...whole, driver: 'out' }, { health: 0, flat: 15, glass: 15, driver: 'dead', burnS: 0, isWreck: true }]
   expect(new Set(states.map(seenHarm)).size).toBe(states.length)
   for (const look of [0, 12, 40])

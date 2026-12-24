@@ -63,38 +63,40 @@ export function FunctionTry({ trial, kept, draft }: { trial: Trial; kept: Number
   const hasChanged = now.some((f, i) => factText(f) !== (was[i] && factText(was[i])))
   return (
     <>
-      <Part name="模拟">
-        {trial.inputs.length > 0 && (
-          <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-            {trial.inputs.map((input) => (
-              <InputRow key={input.key} input={input} value={given[input.key]} onValue={(v) => give(input, v)} />
-            ))}
-          </div>
-        )}
-        {now.length > 0 && (
-          <Table>
-            {hasChanged && (
-              <TableHeader>
-                <TableRow>
-                  <TableHead />
-                  <TableHead className={NUMBER}>当前</TableHead>
-                  <TableHead className={`${NUMBER} pr-0`}>调整后</TableHead>
-                </TableRow>
-              </TableHeader>
-            )}
-            <TableBody>
-              {now.map((f, i) => (
-                <TableRow key={f.name}>
-                  <TableCell className="pl-0 whitespace-normal text-muted-foreground">{f.name}</TableCell>
-                  {hasChanged && <TableCell className={NUMBER}>{was[i] && factText(was[i])}</TableCell>}
-                  <TableCell className={`${NUMBER} pr-0 font-medium`}>{factText(f)}</TableCell>
-                </TableRow>
+      {(trial.inputs.length > 0 || now.length > 0 || curve) && (
+        <Part name="模拟">
+          {trial.inputs.length > 0 && (
+            <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+              {trial.inputs.map((input) => (
+                <InputRow key={input.key} input={input} value={given[input.key]} onValue={(v) => give(input, v)} />
               ))}
-            </TableBody>
-          </Table>
-        )}
-        {curve && <CurveChart {...{ curve, kept, draft }} />}
-      </Part>
+            </div>
+          )}
+          {now.length > 0 && (
+            <Table>
+              {hasChanged && (
+                <TableHeader>
+                  <TableRow>
+                    <TableHead />
+                    <TableHead className={NUMBER}>当前</TableHead>
+                    <TableHead className={`${NUMBER} pr-0`}>调整后</TableHead>
+                  </TableRow>
+                </TableHeader>
+              )}
+              <TableBody>
+                {now.map((f, i) => (
+                  <TableRow key={f.name}>
+                    <TableCell className="pl-0 whitespace-normal text-muted-foreground">{f.name}</TableCell>
+                    {hasChanged && <TableCell className={NUMBER}>{was[i] && factText(was[i])}</TableCell>}
+                    <TableCell className={`${NUMBER} pr-0 font-medium`}>{factText(f)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          {curve && <CurveChart {...{ curve, kept, draft }} />}
+        </Part>
+      )}
       {trial.draw && <DrawTry draw={trial.draw} {...{ given, kept, draft }} />}
     </>
   )

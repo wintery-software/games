@@ -6,7 +6,7 @@
 import { said, type Said } from '../i18n/keys'
 import type { EffectKind } from './effectKinds'
 import { gearOf, type Food, type Gear, type GearKind } from './gear'
-import { numbers } from './numbers'
+import { numbers, numbersAt, presetOf } from './numbers'
 import { QUALITIES, rollQuality, type Quality } from './quality'
 import { type Armed, type Category, openTo, partOf, type WeaponAffixId, withParts } from './weaponAffixes'
 
@@ -16,15 +16,23 @@ export const STRIKES = numbers('strikes', { critical: [1, 20], stunS: [0, 20], b
 /** What a dish does besides: an effect for so long (s), or (`fuller`) its own, for longer. `step`: in kilograms it goes by halves. */
 type FoodAffix = { from: number; to: number; step?: number; gives?: EffectKind; s?: number; cures?: readonly EffectKind[] }
 const MINUTE_S = 60
-const gives = (kind: EffectKind, minutes: number, from = 0, to = 0, more: Partial<FoodAffix> = {}): FoodAffix => ({ from, to, gives: kind, s: minutes * MINUTE_S, ...more })
+const DISH = presetOf('dishAffixes')
 const FOOD_AFFIXES = {
-  strong: gives('strong', 5, 0.1, 0.2),
-  tough: gives('tough', 5, 0.1, 0.2),
-  tireless: gives('tireless', 8, 0.15, 0.3),
-  filling: { from: 0.5, to: 1 },
-  refreshing: gives('refreshed', 5, 0, 0, { cures: ['poison'] }),
-  hearty: gives('hearty', 8, 5, 10, { step: 0.5 }),
+  strong: { from: DISH.strong, to: DISH.strongBest, gives: 'strong', s: DISH.strongS },
+  tough: { from: DISH.tough, to: DISH.toughBest, gives: 'tough', s: DISH.toughS },
+  tireless: { from: DISH.tireless, to: DISH.tirelessBest, gives: 'tireless', s: DISH.tirelessS },
+  filling: { from: DISH.filling, to: DISH.fillingBest },
+  refreshing: { from: 0, to: 0, gives: 'refreshed', s: DISH.refreshingS, cures: ['poison'] },
+  hearty: { from: DISH.hearty, to: DISH.heartyBest, step: 0.5, gives: 'hearty', s: DISH.heartyS },
 } satisfies Record<string, FoodAffix>
+const SHARE = [0, 5] as const
+const LASTS = [1, 86_400, 'whole'] as const
+numbersAt('dishAffixes', {
+  ...Object.fromEntries((['strong', 'tough', 'tireless', 'filling'] as const).flatMap((id) => [[id, [FOOD_AFFIXES[id], 'from', ...SHARE]], [`${id}Best`, [FOOD_AFFIXES[id], 'to', ...SHARE]]])),
+  ...Object.fromEntries((['strong', 'tough', 'tireless', 'refreshing', 'hearty'] as const).map((id) => [`${id}S`, [FOOD_AFFIXES[id], 's', ...LASTS]])),
+  hearty: [FOOD_AFFIXES.hearty, 'from', 0, 100],
+  heartyBest: [FOOD_AFFIXES.hearty, 'to', 0, 100],
+})
 export type FoodAffixId = keyof typeof FOOD_AFFIXES
 const FOOD_IDS = Object.keys(FOOD_AFFIXES) as FoodAffixId[]
 
