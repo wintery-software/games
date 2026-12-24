@@ -40,6 +40,7 @@ export const GUN_FIELD_GROUPS = [
       airMiss: own('airMiss', { name: '空中未命中率', isShare: true, unit: '%', min: 0, max: 1 }),
       range: own('range', { name: '机械瞄具射程', unit: '米', min: 1, max: 5000 }),
       rangeMost: own('rangeMost', { name: '最大射程', unit: '米', min: 1, max: 5000, cap: RANGE_CAP }),
+      muzzleV: own('muzzleV', { name: '枪口初速', unit: '米/秒', min: 50, max: 3000 }),
     },
   },
   {

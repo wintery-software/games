@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { afterKill, afterWay, errandAct, wayBack } from '@/weat/errandActs'
-import { GIVER_IDS, giverAt, doneOf, type Errand, ERRANDS_EVERY_MS, ERRANDS_MOST, endOf, offersOf, openOffers, renewErrand, roundOf, spotOf, SPOTS, type SpotId, wayOf } from '@/weat/errands'
+import { GIVER_IDS, giverAt, doneOf, type Errand, errandsEveryMs, ERRANDS, endOf, offersOf, openOffers, renewErrand, roundOf, spotOf, SPOTS, type SpotId, wayOf } from '@/weat/errands'
 import { World, type Player } from '@/weat/game'
 import { type GearKind, newStack, PACK_SLOTS } from '@/weat/gear'
 import { Grid, HEIGHT, isJoined } from '@/weat/grid'
@@ -12,7 +12,7 @@ import { placeOfId, planOf } from '@/weat/rooms/all'
 import { boxOf, goodsOf, priceAt, SHOPS } from '@/weat/shops'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
-import { CRATE_COST, cratePay, CRATES_MOST, isIdle } from '@/weat/work'
+import { WORK, cratePay, isIdle } from '@/weat/work'
 import './weatEconomy'
 import { VILLAGE } from './weatVillage'
 import { wholeLand } from './weatWholeLand'
@@ -43,7 +43,7 @@ describe('what is asked for', () => {
   test('is all four kinds in turn, each worth a coin or more, and one player’s half hour never a fortune', () => {
     expect(new Set(EVERY.flat().map((o) => o.is))).toEqual(new Set(['gather', 'clear', 'scout', 'carry']))
     for (const o of EVERY.flat()) expect(o.pay, JSON.stringify(o)).toBeGreaterThanOrEqual(5)
-    const best = PLAYERS.flatMap((id) => ROUNDS.map((r) => GIVER_IDS.flatMap((b) => offersOf(b, id, r)).map((o) => o.pay).sort((a, b) => b - a).slice(0, ERRANDS_MOST).reduce((a, b) => a + b, 0)))
+    const best = PLAYERS.flatMap((id) => ROUNDS.map((r) => GIVER_IDS.flatMap((b) => offersOf(b, id, r)).map((o) => o.pay).sort((a, b) => b - a).slice(0, ERRANDS.most).reduce((a, b) => a + b, 0)))
     expect(Math.max(...best)).toBeLessThan(3000)
   })
   test('never pays more for goods than any shop asks for them', () => {
@@ -67,7 +67,7 @@ describe('with who gives them out', () => {
     const { p, ask, offers } = at()
     const first = offers()
     expect(first.length).toBeGreaterThan(1)
-    for (let i = 0; i < ERRANDS_MOST; i++) {
+    for (let i = 0; i < ERRANDS.most; i++) {
       const [one] = offers()
       ask({ take: one.id })
       expect(p.errand?.id).toBe(one.id)
@@ -79,11 +79,11 @@ describe('with who gives them out', () => {
     expect(offers()).toEqual([])
     expect(openOffers('costco-gas', 'a', p.errandsTaken, roundOf(NOW))).toEqual([])
     expect(p.coins).toBe(0)
-    expect(offers(NOW + ERRANDS_EVERY_MS).length).toBe(first.length)
+    expect(offers(NOW + errandsEveryMs()).length).toBe(first.length)
   })
   test('one seen before the half hour was over is not to be had after', () => {
     const { p, no, ask, offers } = at()
-    ask({ take: offers()[0].id }, NOW + ERRANDS_EVERY_MS)
+    ask({ take: offers()[0].id }, NOW + errandsEveryMs())
     expect(p.errand).toBeUndefined()
     expect(no).toEqual(['weat.no.errandNew'])
   })
@@ -92,7 +92,7 @@ describe('with who gives them out', () => {
       const [id, round] = PLAYERS.flatMap((id) => ROUNDS.map((r) => [id, r] as const)).find(([id, r]) => offersOf('aid', id, r).some((o) => o.is === is))!
       const one = offersOf('aid', id, round).find((o) => o.is === is)!
       const { p, ask, marks } = at('aid', { ...at().p, id } as Player)
-      ask({ take: one.id }, round * ERRANDS_EVERY_MS)
+      ask({ take: one.id }, round * errandsEveryMs())
       expect(p.errand).toEqual({ ...one, done: 0 })
       expect(marks).toEqual(is === 'gather' ? [] : [wayOf(p.errand!, [], NOW)])
     }
@@ -200,15 +200,15 @@ describe('crates to be moved', () => {
     const { p } = at()
     act(p, 'talk'), act(p, 'stow')
     expect(p.coins).toBe(0)
-    for (let i = 0; i < CRATES_MOST; i++) expect(p.job).toBe('aid'), act(p, 'haul'), act(p, 'stow')
-    expect([p.coins, p.isLoaded, p.job]).toEqual([CRATES_MOST * cratePay(), false, null])
+    for (let i = 0; i < WORK.most; i++) expect(p.job).toBe('aid'), act(p, 'haul'), act(p, 'stow')
+    expect([p.coins, p.isLoaded, p.job]).toEqual([WORK.most * cratePay(), false, null])
     act(p, 'talk'), act(p, 'haul')
     expect([p.isLoaded, p.job]).toEqual([false, null])
-    const next = NOW + ERRANDS_EVERY_MS
+    const next = NOW + errandsEveryMs()
     act(p, 'talk', next)
-    expect(act(p, 'haul', next)).toEqual([CRATE_COST])
+    expect(act(p, 'haul', next)).toEqual([WORK.cost])
     act(p, 'stow', next)
-    expect(p.coins).toBe((CRATES_MOST + 1) * cratePay())
+    expect(p.coins).toBe((WORK.most + 1) * cratePay())
   })
   test('put back, it is paid for no more', () => {
     const { p } = at()
@@ -228,7 +228,7 @@ describe('crates to be moved', () => {
   })
   test('bring in less than the least of the errands taken would', () => {
     const errands = EVERY.map((offers) => offers.reduce((sum, o) => sum + o.pay, 0))
-    expect(CRATES_MOST * cratePay()).toBeLessThan(errands.reduce((a, b) => a + b, 0) / errands.length)
+    expect(WORK.most * cratePay()).toBeLessThan(errands.reduce((a, b) => a + b, 0) / errands.length)
   })
   test('is put down for anything else done with one’s hands, and is seen meanwhile', () => {
     const w = new World({} as never, VILLAGE, undefined, () => 0.5, () => NOW, undefined, { isBuildable: false, hasRobots: false })

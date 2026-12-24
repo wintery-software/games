@@ -2,7 +2,8 @@
 // other. Both are played so fast that they turn alike, so it is one engine, turning faster in each gear and slower
 // again in the next. Each make has an engine and gears of its own.
 
-import type { Make } from './cars'
+import { bikeOf, BIKES } from './bikes'
+import { isElectric, isTallCar, makeOf, type Make } from './cars'
 
 /** A recording, and how often the engine fires in it (Hz), as sounds.json has it: in another put in its place it is found (recordings.ts). */
 type Loop = { file: string; hz: number }
@@ -94,4 +95,17 @@ export class Motor implements Turns {
     const k = Math.min(1, speed / MOTOR_FULL_V) * (isPulling ? MOTOR_PULLS_K : MOTOR_ROLLS_K) * (1 - 0.35 * Math.min(1, speed / top))
     return [{ rate: (from + (to - from) * Math.min(1.2, speed / top)) / MOTOR.hz, k }]
   }
+}
+/** The small one of a scooter, or that helps whoever treads: so much of a car's is heard, and nothing as it is let roll. */
+const SMALL_MOTOR_K = 0.45
+class SmallMotor extends Motor {
+  override turnsAt(v: number, isPulling: boolean) {
+    return super.turnsAt(v, isPulling).map(({ rate, k }) => ({ rate, k: isPulling ? k * SMALL_MOTOR_K : 0 }))
+  }
+}
+/** What is heard to go round in one of that look. */
+export function turnsOf(look: number): Turns {
+  const bike = bikeOf(look)
+  if (bike) return BIKES[bike].goesBy === 'fuel' ? new Engine(ENGINES.motorcycle) : new SmallMotor()
+  return isElectric(look) ? new Motor() : new Engine(ENGINES[makeOf(look)], isTallCar(look))
 }

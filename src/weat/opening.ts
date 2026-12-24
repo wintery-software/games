@@ -102,7 +102,7 @@ export const CUES: readonly { at: number; name: Sound; far: number; k?: number; 
   // (Those who cry out and run are in it.)
   { at: 11, name: 'opening-escape', far: 0 },
   ...running(15.8, 3.4, 'run-asphalt', 3),
-  { at: 16.6, name: 'robot-siren', far: 24 },
+  { at: 16.6, name: 'siren-stop', far: 24 },
   { at: 18.2, name: 'robot-run', far: 6 },
   { at: 22, name: 'opening-blackout', far: 0 },
   { at: 33, name: 'opening-repair', far: 6 },

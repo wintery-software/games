@@ -1,8 +1,7 @@
 // The cars that are heard, each from where it is: its engine or its motor (engine.ts), and its tyres; higher as it comes
 // nearer, lower as it goes.
 
-import { isElectric, isTallCar, makeOf } from '../cars'
-import { Engine, ENGINES, Motor, type Turns } from '../engine'
+import { type Turns, turnsOf } from '../engine'
 import { farOf, nearestOf, nearness, shiftOf, type Place } from '../mixer'
 import { load } from '../recordings'
 import { STILL, type Tyres } from '../tyres'
@@ -29,8 +28,8 @@ const COMES_S = 0.15
 const COMES_MOST_V = 60
 /** `rateK` and `k`: how much faster, and louder, its recording is to be played than the one its engine was made by. */
 type Part = { source: AudioBufferSourceNode; gain: GainNode; rateK: number; k: number }
-/** `goesV`: how fast it goes away (m/s). */
-type CarHere = { path: Path; far: number; at: number; goesV: number; engine: { from: number; turns: Turns; parts: Part[] } | null }
+/** `bright`: the way of what of it is not softened, once it has any; `goesV`: how fast it goes away (m/s). */
+type CarHere = { path: Path; bright: Path | null; far: number; at: number; goesV: number; engine: { from: number; turns: Turns; parts: Part[] } | null }
 const cars = new Map<number, CarHere>()
 export const carsNow = () => ({ cars: cars.size })
 /** Whose turn it is to be looked for behind a wall, by turns: one a frame. */
@@ -48,7 +47,7 @@ onSilence((c) => {
 
 /** Its engine, begun; null, while its recordings are not there. */
 function startEngine(c: AudioContext, { look, v, isPulling }: CarHeard, into: AudioNode): CarHere['engine'] {
-  const turns: Turns = isElectric(look) ? new Motor() : new Engine(ENGINES[makeOf(look)], isTallCar(look))
+  const turns = turnsOf(look)
   const all = turns.loops.map(({ file }) => loopRecording(c, file))
   if (!all.every((r) => !!r)) return null
   const at = turns.turnsAt(v, isPulling, c.currentTime)
@@ -90,7 +89,7 @@ export function setCars(all: readonly CarHeard[]) {
   for (const [i, e] of heard.entries()) {
     const at = e.isOwn && ear ? ear : e.at
     let is = cars.get(e.id)
-    if (!is) cars.set(e.id, (is = { path: new Path(c, strips[ENGINE.kind].into, { at, heard: ENGINE.heard, veil: e.isOwn ? 0 : veilOf(at), mayDull: true }), far: e.far, at: now, goesV: 0, engine: null }))
+    if (!is) cars.set(e.id, (is = { path: new Path(c, strips[ENGINE.kind].into, { at, heard: ENGINE.heard, veil: e.isOwn ? 0 : veilOf(at), mayDull: true }), bright: null, far: e.far, at: now, goesV: 0, engine: null }))
     const { path } = is
     const dt = now - is.at
     if (dt > 0) {
@@ -101,9 +100,11 @@ export function setCars(all: readonly CarHeard[]) {
     if (e.isOwn) path.veil = 0
     else if (i === looked % heard.length) path.veil = veilOf(at)
     path.at = at
-    path.turn(e.isOwn ? MOVES_S : TURNS_S)
+    if (is.bright) Object.assign(is.bright, { at, veil: path.veil })
+    for (const way of [path, is.bright]) way?.turn(e.isOwn ? MOVES_S : TURNS_S)
     const shift = shiftOf(is.goesV)
-    for (const name of TYRES) turnLoop(c, `${e.id} ${name}`, name, e.tyres[name], () => path.into, Math.round(shift * (name === 'freewheel' ? ticksAt(e.v) : 1) * 200) / 200)
+    const intoOf = (name: keyof Tyres) => (LOOPS[name].isBright ? (is.bright ??= new Path(c, strips[ENGINE.kind].bright, { at, heard: ENGINE.heard, veil: path.veil, mayDull: true })) : path).into
+    for (const name of TYRES) turnLoop(c, `${e.id} ${name}`, name, e.tyres[name], () => intoOf(name), Math.round(shift * (name === 'freewheel' ? ticksAt(e.v) : 1) * 200) / 200)
     if (!e.isRunning || e.far >= ENGINE.heard) endEngine(c, is)
     else is.engine ??= startEngine(c, e, path.into)
     if (!is.engine || now < is.engine.from) continue

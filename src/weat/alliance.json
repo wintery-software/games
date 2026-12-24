@@ -1,1 +1,10 @@
-{ "model": "The Commons 0.1" }
+{
+  "model": "The Commons 0.1",
+  "power": [
+    ["gateway", "crossroads"],
+    ["highline", "station", "police"],
+    ["martin", "reed", "scott", "benton", "winchester"],
+    ["saintJames", "plaza", "university", "saratoga", "kiely", "bowers", "pruneridge", "stevensCreek"],
+    ["airport", "central", "duane", "bayshore", "lawrence", "lochinvar", "oakmead", "arques", "montague", "trimble", "agnew", "tasman", "missionCollege", "greatAmerica", "patrickHenry"]
+  ]
+}

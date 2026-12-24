@@ -11,6 +11,7 @@ import { cellOf } from '@/weat/kinds'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { boxOf, goodsOf, LACKS, priceAt, shopOf } from '@/weat/shops'
+import { loadOf, overload, pace, stepEffort } from '@/weat/stats'
 import './weatEconomy'
 
 const REEDS = shopOf('reeds')!
@@ -280,6 +281,21 @@ describe('filling it', () => {
     w.dev('a', { do: 'be', isSafe: false, speed: 1 })
     w.hear('a', { t: 'shoot', facing: 0 })
     expect(p.pack[0]!.loaded).toBe(GUNS.pistol.holds - 1)
+  })
+  test('with endless load, the dev panel’s, nothing carried weighs on whoever has it and no one else, till it is off', () => {
+    const { w, p } = make('pistol', 0, 20)
+    const q = w.join('b', '乙')
+    const most = (o: typeof p) => [pace(w.ownOf(o)).value, stepEffort(w.ownOf(o)).value, overload(w.ownOf(o))]
+    const light = most({ ...p, pack: [] })
+    for (const o of [p, q]) o.pack = [newStack('splint', NOON, 99)]
+    const heavy = most(p)
+    expect(heavy).not.toEqual(light)
+    w.dev('a', { do: 'be', isSafe: false, hasEndlessLoad: true, speed: 1 })
+    expect([most(p), most(q)]).toEqual([light, heavy])
+    // (What it weighs is told as it is.)
+    expect(loadOf(w.ownOf(p))).toBeCloseTo(29.7)
+    w.dev('a', { do: 'be', isSafe: false, speed: 1 })
+    expect(most(p)).toEqual(heavy)
   })
   test('comes from all the stacks there are', () => {
     const pack = newPack(NOON)

@@ -80,15 +80,15 @@ export type RoomPlan = {
   isPrivate: boolean
   /** So much health comes back to who is in it, in a second. */
   heals?: number
+  /** Whoever sits there, so many times as fast. */
+  sitHeals?: number
   /** Stamina comes back so many times as fast to who stands in it. */
   rests?: number
   /** Its lamps: bright, warm, or hardly any. */
   light: 'bright' | 'warm' | 'dim'
 }
-/** Where a room heals, it heals who sits so many times as fast. */
-const SEAT_HEALS = 2
 /** So much health comes back in a second to who is in a room, by how they rest there. */
-export const healsIn = (plan: RoomPlan | null | undefined, how?: Rest) => (plan?.heals ?? 0) * (how === 'sit' ? SEAT_HEALS : 1)
+export const healsIn = (plan: RoomPlan | null | undefined, how?: Rest) => (plan?.heals ?? 0) * (how === 'sit' ? (plan?.sitHeals ?? 1) : 1)
 
 /**
  * A building with a room behind its doors. Its ways in are the ones the land is drawn with (fine.ts), within the area

@@ -4,10 +4,10 @@ import { lookOf } from '@/weat/look'
 import { HEALTH_MAX, type Rules } from '@/weat/day'
 import { type Effects, give, isLame, restOf } from '@/weat/effectKinds'
 import { type Kept, World } from '@/weat/game'
-import { addTo, FISTS, GEAR, gearOf, isSpoiled, move, newPack, newStack, type Pack, PACK_SLOTS, STACK_N, swingCost, takesOf, weaponAt } from '@/weat/gear'
+import { addTo, FISTS, GEAR, gearOf, isSpoiled, move, newPack, newStack, type Pack, PACK_SLOTS, STACKS, swingCost, weaponAt } from '@/weat/gear'
 import { chunkOf, HEIGHT } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
-import { isLyingSeen, LIES_MS } from '@/weat/lying'
+import { isLyingSeen, liesMs } from '@/weat/lying'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { STAMINA_MAX } from '@/weat/stamina'
@@ -338,8 +338,8 @@ describe('fighting', () => {
       test('and then it is gone, and the place is marked no more', () => {
         const w = at()
         const p = fall(w)
-        expect(w.hello(p).drops.every((d) => d.goesAt === NOON + LIES_MS)).toBe(true)
-        now += LIES_MS - 1
+        expect(w.hello(p).drops.every((d) => d.goesAt === NOON + liesMs())).toBe(true)
+        now += liesMs() - 1
         run(w, 1)
         expect(w.drops.size).toBe(4)
         expect(p.fellAt).not.toBeNull()
@@ -359,7 +359,7 @@ describe('fighting', () => {
         fall(w)
         const kept = structuredClone(w.save()) as Kept
         const player = w.leave('a')
-        now += LIES_MS - 1000
+        now += liesMs() - 1000
         expect(at(structuredClone(kept)).join('a', '甲', structuredClone(player)).fellAt).not.toBeNull()
         now += 1000
         const again = at(kept)
@@ -378,7 +378,7 @@ describe('fighting', () => {
         for (const [key, d] of Object.entries(kept)) if (key.startsWith('drop:')) delete (d as { laidAt?: number }).laidAt, Object.assign(d as object, { until: NOON + 24 * 3_600_000 })
         now += 3 * 3_600_000
         const again = at(kept)
-        now += LIES_MS - 1000
+        now += liesMs() - 1000
         // (Started again meanwhile, it is not longer.)
         const once = at({ ...kept, ...(structuredClone(again.save()) as Kept) })
         run(once, 0.2)
@@ -419,8 +419,8 @@ describe('what is carried', () => {
   })
   test('goes on others of its kind, then in the first empty place, and what does not fit is left', () => {
     const pack = newPack(NOON)
-    expect(addTo(pack, newStack('water', NOON, STACK_N + 2))).toBe(0)
-    expect(pack.slice(1, 3).map((s) => s?.n)).toEqual([STACK_N, 2])
+    expect(addTo(pack, newStack('water', NOON, STACKS.n + 2))).toBe(0)
+    expect(pack.slice(1, 3).map((s) => s?.n)).toEqual([STACKS.n, 2])
     const full: Pack = Array.from({ length: PACK_SLOTS }, () => newStack('knife', NOON))
     expect(addTo(full, newStack('water', NOON, 3))).toBe(3)
   })
@@ -443,7 +443,7 @@ describe('what is carried', () => {
     Object.assign(p, { health: 50, effects: { bleeding: 20 } })
     // (Bleeding on meanwhile does not break it off.)
     w.hear('a', { t: 'use', slot: 1 })
-    run(w, takesOf(GEAR.bandage) - 0.5)
+    run(w, GEAR.bandage.takesS - 0.5)
     expect(p.pack[1]!.n).toBe(2)
     expect(p.health).toBeLessThan(50)
     expect(has(run(w, 1).news, 'used')).toBe(true)
@@ -461,7 +461,7 @@ describe('what is carried', () => {
     for (const kind of ['apple', 'water', 'soda'] as const) {
       p.pack[1] = newStack(kind, NOON, 2)
       w.hear('a', { t: 'use', slot: 1 })
-      expect(run(w, takesOf(GEAR[kind]) + 0.2).news, kind).toContainEqual({ t: 'used', id: 'a', isDone: true })
+      expect(run(w, GEAR[kind].takesS + 0.2).news, kind).toContainEqual({ t: 'used', id: 'a', isDone: true })
       expect([p.pack[1]!.n, p.health, p.stamina.left, p.stamina.most], kind).toEqual([1, health, most, most])
     }
     expect(p.effects.energized).toBeGreaterThan(0)
@@ -472,23 +472,23 @@ describe('what is carried', () => {
     p.pack[1] = newStack('energyBar', NOON, 2)
     p.pack[2] = newStack('cannedBeans', NOON)
     p.health = 50
-    expect(takesOf(GEAR.cannedBeans)).toBeGreaterThan(takesOf(GEAR.energyBar))
+    expect(GEAR.cannedBeans.takesS).toBeGreaterThan(GEAR.energyBar.takesS)
     w.hear('a', { t: 'use', slot: 1 })
     const { news } = run(w, 1)
-    expect(news).toContainEqual({ t: 'uses', id: 'a', kind: 'energyBar', slot: 1, s: takesOf(GEAR.energyBar), goneS: 0 })
-    expect(w.hello(p).uses).toEqual([{ t: 'uses', id: 'a', kind: 'energyBar', slot: 1, s: takesOf(GEAR.energyBar), goneS: 1 }])
+    expect(news).toContainEqual({ t: 'uses', id: 'a', kind: 'energyBar', slot: 1, s: GEAR.energyBar.takesS, goneS: 0 })
+    expect(w.hello(p).uses).toEqual([{ t: 'uses', id: 'a', kind: 'energyBar', slot: 1, s: GEAR.energyBar.takesS, goneS: 1 }])
     // No running with one's mouth full; and to ask again is not to begin again.
     w.hear('a', { t: 'me', x: p.x, y: p.y, z: p.z, facing: 0, isMoving: true, isRunning: true })
     expect(p.isRunning).toBe(false)
     w.hear('a', { t: 'use', slot: 1 })
-    expect(run(w, takesOf(GEAR.energyBar)).news).toContainEqual({ t: 'used', id: 'a', isDone: true })
+    expect(run(w, GEAR.energyBar.takesS).news).toContainEqual({ t: 'used', id: 'a', isDone: true })
     expect([p.pack[1]!.n, p.health]).toEqual([1, 54])
     expect(w.hello(p).uses).toEqual([])
     // One thing at a time: the second takes the first's place.
     w.hear('a', { t: 'use', slot: 1 })
     run(w, 1)
     w.hear('a', { t: 'use', slot: 2 })
-    run(w, takesOf(GEAR.cannedBeans) + 0.2)
+    run(w, GEAR.cannedBeans.takesS + 0.2)
     expect([p.pack[1]!.n, p.pack[2]]).toEqual([1, null])
   })
   test('eating is broken off by a blow, a swing, another thing in hand or its being gone, and nothing is used up', () => {
@@ -508,7 +508,7 @@ describe('what is carried', () => {
       w.hear('a', { t: 'use', slot: 1 })
       run(w, 0.5)
       act(w)
-      const { news } = run(w, takesOf(GEAR.cannedBeans) + 1)
+      const { news } = run(w, GEAR.cannedBeans.takesS + 1)
       expect(news, what).toContainEqual({ t: 'used', id: 'a', isDone: false })
       expect(news, what).not.toContainEqual({ t: 'used', id: 'a', isDone: true })
       expect(p.effects.fed, what).toBeUndefined()

@@ -11,11 +11,14 @@ import * as T from 'three'
 import { devScene } from '@/shared/devFps'
 import type { Shadows, Sharpness } from '@/shared/settings'
 import type { PictureQuality } from './autoPicture'
+import { FITS } from './bikeFit'
+import { bikeParts, isBikePart, seenBike } from './bikeModel'
+import { BIKE_LOOKS, bikeLook, bikeOf, BIKES, leanOf, type BikeKind } from './bikes'
+import { BikeWheels } from './bikeWheels'
 import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
 import { RollingWheels } from './carWheels'
 import { turned } from './driving'
-import { SKIN_PARS, SKIN_VERTEX } from './carSkin'
-import carSkins from './carSkins.png?url'
+import { loadSkins, paintSkins } from './carPaint'
 import { BrakeLamps } from './brakeLamps'
 import { type CarHarm, type Driver, unharmed } from './carHarm'
 import { BODIES, isTaxi, LOADS, type ParkedCar, taxiLook, type TaxiKind } from './cars'
@@ -255,8 +258,15 @@ type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.O
 const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
 export type RobotModel = T.Group & { userData: RobotBody }
+/** On two wheels: standing it leans so far on its stand, its bars turned so; lying, it is this far over, and so much higher than its wheels (rad, m). How soon it leans, and falls; and faster than `MOUNTED_V` (m/s) its rider's feet are up. */
+const STANDS_LEAN = 0.09
+const STANDS_STEER = 0.32
+const LIES_LEAN = 1.4
+const LIES_UP = 0.4
+const [LEAN_K, FALL_K, MOUNT_K] = [9, 7, 9]
+const MOUNTED_V = 0.7
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
-export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; braking: BrakeLamps; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean; /** A taxi that finds its way no more (taxiEyes.ts). */ isLost: boolean } }
+export type CarModel = T.Group & { userData: { body: T.Mesh; /** On two wheels: none of its own. */ lamps?: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling?: RollingWheels; /** On two wheels, what moves of it instead; how far it leans to its left (rad); and how far whoever rides it is up on it, a foot off the ground (0 to 1). */ bike?: { kind: BikeKind; moves: BikeWheels; lean: number; k: number; /** Its lamp is lit once it is dark. */ isLit: boolean }; braking: BrakeLamps; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean; /** A taxi that finds its way no more (taxiEyes.ts). */ isLost: boolean } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** A mesh, or points, or lines: what has a shape and a material. */
@@ -461,11 +471,8 @@ export class Stage {
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = T.PCFShadowMap
     const tiles = makeTiles()
-    this.skinned = new T.TextureLoader().loadAsync(carSkins).then(
-      (t) => {
-        Object.assign(t, { flipY: false, colorSpace: T.NoColorSpace, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true })
-        this.skins.value = t
-      },
+    this.skinned = loadSkins().then(
+      (t) => void (this.skins.value = t),
       () => {},
     )
     this.landMaterial = this.glowing(new T.MeshLambertMaterial({ map: tiles.color, normalMap: tiles.relief, normalScale: new T.Vector2(0.9, 0.9), vertexColors: true, color: new T.Color(TINT_MAX, TINT_MAX, TINT_MAX) }), 'sampledDiffuseColor.a', 'sampledDiffuseColor.rgb', true)
@@ -531,11 +538,7 @@ export class Stage {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
       if (isLand) (s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SOIL_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoil = soil;')), (s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SOIL_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SOILED}`))
       // (A car's body is painted with its pictures; what has none, with its colours alone.)
-      if (!isLand) {
-        s.uniforms.skins = this.skins
-        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SKIN_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = aSkin;')
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SKIN_PARS}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = skinned(diffuseColor.rgb);')
-      }
+      if (!isLand) paintSkins(s, this.skins)
       if (isLands && !isLand) for (const k of ['vertexShader', 'fragmentShader'] as const) s[k] = s[k].replace('#include <common>', `#include <common>\n${k === 'vertexShader' ? 'attribute vec2 stem;' : ''} varying vec2 vStem;`)
       if (isLands && !isLand) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStem = stem;')
       if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')
@@ -1194,36 +1197,92 @@ export class Stage {
   }
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
+    const kind = bikeOf(look)
+    if (kind) return this.bike(g, look, kind)
     const { body, lamps, brakes, wheels } = carParts(look)
     const rolling = new RollingWheels(wheels)
     g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, braking: new BrakeLamps(), was: null, seen: '', isTaxi: isTaxi(look), isLost: false }
     g.userData.brakes.visible = false
-    g.add(g.userData.body, g.userData.lamps, g.userData.brakes, g.userData.wheels)
+    g.add(g.userData.body, g.userData.lamps!, g.userData.brakes, g.userData.wheels)
     // (Its nose down the way it goes, whichever that is.)
     g.rotation.order = 'YXZ'
     this.scene.add(g)
     this.cars.add(g)
     return g
   }
-  /** A car where it is, going so fast, `dt` on: its wheels rolled on from where it was, its brake lamps lit as it slows; `steer`: how its wheels are held (rad, to its left), where that is known. */
-  putCar(g: CarModel, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, { v, driver, steer }: { v: number; driver?: Driver; steer?: number }, dt: number) {
-    const { was, rolling, braking } = g.userData
+  private bike(g: CarModel, look: number, kind: BikeKind) {
+    const { body, brakes, moving } = bikeParts(look)
+    const moves = new BikeWheels(moving)
+    g.userData = { body: this.mesh(body), brakes: this.mesh(brakes), wheels: this.mesh(moves.geometry), bike: { kind, moves, lean: STANDS_LEAN, k: 0, isLit: false }, glass: null, braking: new BrakeLamps(), was: null, seen: '', isTaxi: false, isLost: false }
+    g.userData.brakes.visible = false
+    g.add(g.userData.body, g.userData.brakes, g.userData.wheels)
+    g.rotation.order = 'YXZ'
+    this.scene.add(g)
+    this.cars.add(g)
+    return g
+  }
+  /** One on two wheels where it is: leaning into its bends, on its stand, or on its side. */
+  private putBike(g: CarModel, { kind, moves, ...is }: NonNullable<CarModel['userData']['bike']>, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, { v, driver, steer, isFallen, isTrodden }: { v: number; driver?: Driver; steer?: number; isFallen?: boolean; isTrodden?: boolean }, dt: number) {
+    const { was, braking } = g.userData
+    const isRidden = driver === 'player'
+    braking.turn(v, driver, dt)
+    g.userData.brakes.visible = braking.isLit && isRidden
+    if (was) moves.roll((x - was.x) * Math.sin(facing) + (z - was.z) * Math.cos(facing), turned(facing - was.facing), isRidden ? steer : STANDS_STEER, isRidden && (isTrodden ?? !braking.isLit), dt)
+    g.userData.was = { x, z, facing }
+    const k = isRidden ? T.MathUtils.lerp(is.k, Math.abs(v) > MOUNTED_V ? 1 : 0, 1 - Math.exp(-dt * MOUNT_K)) : 0
+    const to = isFallen ? LIES_LEAN : isRidden ? leanOf(kind, v, moves.steer) + (1 - k) * STANDS_LEAN : STANDS_LEAN
+    // (Put there, it is as it is at once.)
+    const lean = was ? T.MathUtils.lerp(is.lean, to, 1 - Math.exp(-dt * (isFallen ? FALL_K : LEAN_K))) : to
+    Object.assign(g.userData.bike!, { k, lean, isLit: isRidden && BIKES[kind].goesBy !== 'legs' })
+    g.position.set(x, y + Math.max(0, Math.sin(lean) - 0.7) * LIES_UP, z)
+    g.rotation.set(tilt, facing, -lean)
+  }
+  /** Someone rides one: how they are to sit on it before they are moved (`move`); null: they do not. */
+  mount(p: PersonModel, g: CarModel | null) {
+    const { motion, grip, load } = p.userData
+    const bike = g?.userData.bike
+    if (!bike) {
+      if (motion.riding) (motion.riding = null), (grip.visible = load.visible = true), p.rotation.set(0, p.rotation.y, 0)
+      return
+    }
+    motion.riding = { fit: FITS[bike.kind], trodden: bike.moves.trodden, steer: bike.moves.steer, k: bike.k }
+    grip.visible = load.visible = false
+  }
+  /** Where what they ride is, once that is put: they lean with it. */
+  carry(p: PersonModel, g: CarModel) {
+    p.rotation.order = 'YXZ'
+    p.position.copy(g.position)
+    p.rotation.copy(g.rotation)
+  }
+  /** A car where it is, going so fast, `dt` on: its wheels rolled on from where it was, its brake lamps lit as it slows; `steer`: how its wheels are held (rad, to its left), where that is known; `isTrodden`: on two wheels, its rider treads the pedals: not told, it is seen from how it goes. */
+  putCar(g: CarModel, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, { v, driver, steer, isFallen, isTrodden }: { v: number; driver?: Driver; steer?: number; isFallen?: boolean; isTrodden?: boolean }, dt: number) {
+    const { was, rolling, braking, bike } = g.userData
+    if (bike) return this.putBike(g, bike, { x, y, z, facing, tilt }, { v, driver, steer, isFallen, isTrodden }, dt)
     braking.turn(v, driver, dt)
     g.userData.brakes.visible = braking.isLit
-    if (was) rolling.roll((x - was.x) * Math.sin(facing) + (z - was.z) * Math.cos(facing), turned(facing - was.facing), steer)
+    if (was) rolling!.roll((x - was.x) * Math.sin(facing) + (z - was.z) * Math.cos(facing), turned(facing - was.facing), steer)
     g.userData.was = { x, z, facing }
     g.position.set(x, y, z)
     g.rotation.set(tilt, facing, 0)
   }
   /** A car as it is, harmed so. */
   harmCar(g: CarModel, look: number, id: number, harm: CarHarm) {
+    const { bike } = g.userData
     g.userData.isLost = !harm.isWreck && !!lossOf(look, harm.eyes)
-    const seen = seenHarm(harm, look)
+    const seen = bike ? seenBike(harm) : seenHarm(harm, look)
     if (seen === g.userData.seen) return
     g.userData.seen = seen
+    if (bike) {
+      const { body, brakes, moving } = bikeParts(look, harm)
+      g.userData.body.geometry = body
+      g.userData.brakes.geometry = brakes
+      g.userData.wheels.geometry.dispose()
+      g.userData.wheels.geometry = (bike.moves = new BikeWheels(moving, bike.moves)).geometry
+      return
+    }
     const parts = harmedParts(look, id, harm)
     for (const k of ['body', 'lamps', 'brakes'] as const) {
-      const m = g.userData[k]
+      const m = g.userData[k]!
       if (!isCarPart(m.geometry)) m.geometry.dispose()
       m.geometry = parts[k]
     }
@@ -1248,7 +1307,7 @@ export class Stage {
     const { x, y, z } = g.position
     const [sin, cos] = [Math.sin(g.rotation.y), Math.cos(g.rotation.y)]
     // (The same one all along: it goes with the car.)
-    this.alight.set(g, Object.assign(this.alight.get(g) ?? { size: 0.9, isColumn: false, isInCar: true }, { x: x + sin * 1.4, y: y + 0.7, z: z + cos * 1.4, flame }))
+    this.alight.set(g, Object.assign(this.alight.get(g) ?? { size: 0.9, isColumn: false, isInCar: true }, g.userData.bike ? { x, y: y + 0.4, z, flame } : { x: x + sin * 1.4, y: y + 0.7, z: z + cos * 1.4, flame }))
   }
   sheep() {
     const m = this.mesh(this.sheepGeometry)
@@ -1308,7 +1367,7 @@ export class Stage {
     if (isKept) return void (o.visible = false)
     o.traverse((m) => {
       if (m instanceof T.SkinnedMesh) m.skeleton.dispose()
-      if (m instanceof T.Mesh && ![this.sheepGeometry, this.bombGeometry, this.legGeometry, this.bladesGeometry, ...this.gear.values(), ...this.fullGuns.values()].includes(m.geometry) && !isShared(m.geometry) && !isCarPart(m.geometry)) m.geometry.dispose()
+      if (m instanceof T.Mesh && ![this.sheepGeometry, this.bombGeometry, this.legGeometry, this.bladesGeometry, ...this.gear.values(), ...this.fullGuns.values()].includes(m.geometry) && !isShared(m.geometry) && !isCarPart(m.geometry) && !isBikePart(m.geometry)) m.geometry.dispose()
     })
   }
 
@@ -1500,16 +1559,16 @@ export class Stage {
   /** The cars' lamps, once it is dark. */
   private lightCars(day: number) {
     const dark = T.MathUtils.smoothstep(1 - day, 0.35, 0.8)
-    const near = [...this.cars].filter((c) => c.visible && c.userData.seen !== 'wreck').sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
+    const near = [...this.cars].filter((c) => c.visible && c.userData.seen !== 'wreck' && (!c.userData.bike || c.userData.bike.isLit)).sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
     // (One that finds its way no more blinks them, whatever the hour.)
     const isBlinkOn = performance.now() % BLINK_MS < BLINK_MS / 2
-    for (const c of near) c.userData.lamps.visible = c.userData.isLost ? isBlinkOn : dark > 0
+    for (const c of near) if (c.userData.lamps) c.userData.lamps.visible = c.userData.isLost ? isBlinkOn : dark > 0
     this.beams.forEach((l, i) => {
-      l.intensity = near[i]?.userData.lamps.visible ? BEAM * dark : 0
+      l.intensity = (near[i]?.userData.lamps?.visible ?? near[i]?.userData.bike?.isLit) ? BEAM * dark : 0
       Object.assign(l, { distance: BEAM_REACH, angle: BEAM_RAD, penumbra: BEAM_SOFT }).color.set(near[i]?.userData.isTaxi ? TAXI_BEAM_COLOR : BEAM_COLOR)
       if (!near[i]) return
       near[i].updateMatrixWorld()
-      near[i].localToWorld(l.position.set(0, 1.15, 2.3))
+      near[i].localToWorld(near[i].userData.bike ? l.position.set(0, 0.95, 0.75) : l.position.set(0, 1.15, 2.3))
       near[i].localToWorld(l.target.position.set(0, 0, 9))
     })
   }
@@ -1748,6 +1807,10 @@ export class Stage {
     for (let look = 0; look < BODIES * LOADS; look++) {
       const { body, lamps, brakes, wheels } = carParts(look)
       yield put(body, lamps, brakes, wheels.geometry)
+    }
+    for (const look of BIKE_LOOKS) {
+      const { body, brakes, moving } = bikeParts(look)
+      yield put(body, brakes, moving.geometry)
     }
     for (const kind of [...GEAR_KINDS, 'coins', 'crate'] as const) yield put(this.gearGeometry(kind))
   }
@@ -2016,6 +2079,16 @@ export class Stage {
     const size = box.getSize(new T.Vector3())
     const [picture] = this.picturesOf([{ mesh: car, middle: box.getCenter(new T.Vector3()), r: (size.x + size.z) * 0.36 }], px)
     this.remove(car)
+    return picture
+  }
+  /** The same of what goes on two wheels. */
+  bikePicture(kind: BikeKind, px = 72) {
+    const bike = this.car(bikeLook(kind))
+    bike.updateMatrixWorld(true)
+    const box = new T.Box3().setFromObject(bike, true)
+    const size = box.getSize(new T.Vector3())
+    const [picture] = this.picturesOf([{ mesh: bike, middle: box.getCenter(new T.Vector3()), r: (size.x + size.z) * 0.4 }], px)
+    this.remove(bike)
     return picture
   }
   /** A picture of a person by themselves, all of them, in what they have on; `isBack`: from behind. */

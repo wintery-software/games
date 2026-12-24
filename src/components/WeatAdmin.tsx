@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MapPinned, MessageSquareQuote, Package, Palette, ShieldCheck, SquareFunction, Store, TrendingUp, Users, Video } from 'lucide-react'
+import { ArrowLeft, Banknote, CarFront, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MapPinned, MessageSquareQuote, Package, Palette, ShieldCheck, SquareFunction, Store, TrendingUp, Users, Video } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { WeatAdminAlliance } from '@/components/WeatAdminAlliance'
 import { AssetsAsked, AssetsContext, readyIn, useAssets } from '@/components/WeatAdminAssets'
 import { WeatAdminCamera } from '@/components/WeatAdminCamera'
+import { WeatAdminCars } from '@/components/WeatAdminCars'
 import { ShopName, WeatAdminData, WithDraft } from '@/components/WeatAdminDraft'
 import { WeatAdminGoods } from '@/components/WeatAdminGoods'
 import { WeatAdminGuns } from '@/components/WeatAdminGuns'
@@ -29,6 +30,7 @@ import { type Translating, useTranslation } from '@/components/WeatAdminTranslat
 import { WeatAdminUsers } from '@/components/WeatAdminUsers'
 import { useRank } from '@/components/useIsAdmin'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
+import type { CarNameEdits } from '@/weat/carNames'
 import type { GunEdits } from '@/weat/gunEdits'
 import type { NumberEdits } from '@/weat/numbers'
 import type { EditedTips } from '@/weat/tips'
@@ -36,7 +38,7 @@ import type { EditedTips } from '@/weat/tips'
 // Weat's own admin page (/weat/admin/), for its admins (worker/admin.ts). On the site it has but one page, how the server
 // does (worker/weatPerformance.ts); on a test server all: what the game tells and holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. A page of the shell
 // (AdminShell.tsx) for each thing: how the world is, the shops and what all costs (worker/weatShops.ts, weatEconomy.ts), the
-// guns' numbers, those the game's functions go by (WeatAdminFunctions.tsx) and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), the map's buildings (worker/weatChecks.ts), how far the
+// guns' numbers, those the game's functions go by (WeatAdminFunctions.tsx) and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), the map's buildings (worker/weatChecks.ts), what the cars are called (worker/weatCars.ts), how far the
 // alliance's goals are (worker/weatAlliance.ts), what is to be made anew by hand (worker/weatAssets.ts), and what was done; and, for the super admin, the players (worker/weatUsers.ts).
 
 /** The game, as it was left for this page (its area too), if it was. */
@@ -56,6 +58,7 @@ const ECONOMY: readonly AdminPage[] = [
   { id: 'market', name: '实际物价', icon: ChartNoAxesCombined, isWide: true, View: WeatAdminMarket },
 ]
 const Guns = ({ isOpen }: { isOpen: boolean }) => <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale, isOpen }} />}</Section>
+const Cars = () => <Section<CarNameEdits> what="cars">{(kept, onStale) => <WeatAdminCars {...{ kept, onStale }} />}</Section>
 /** (With all of the game's code.) */
 const functionsPage = () => import('@/components/WeatAdminFunctions')
 const WeatAdminFunctions = lazy(async () => ({ default: (await functionsPage()).WeatAdminFunctions }))
@@ -84,6 +87,7 @@ function Tips() {
 const contentOf = (untranslated: number, ready: number): readonly AdminPage[] => [
   { id: 'alliance', name: '联盟目标', icon: Goal, isWide: true, View: WeatAdminAlliance },
   { id: 'guns', name: '武器', icon: Crosshair, isWide: true, View: Guns },
+  { id: 'cars', name: '车辆', icon: CarFront, isWide: true, View: Cars },
   {
     id: 'functions',
     name: '函数',

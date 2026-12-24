@@ -2,6 +2,7 @@
 // other gear (gear.ts), and what is worn weighs nothing on one's pace. The page and the server go by the same.
 
 import type { GearKind } from './gear'
+import { type KindOf, presetFor } from './numbers'
 
 export const WEAR_PLACES = ['head', 'body', 'vest', 'legs', 'feet', 'back'] as const
 export type WearPlace = (typeof WEAR_PLACES)[number]
@@ -14,34 +15,34 @@ export type WearPlace = (typeof WEAR_PLACES)[number]
  */
 export type Clothing = { is: 'clothing'; kg: number; place: WearPlace; guard: number; cover: number; pace: number; carryKg: number; tone: string; trim: string; lasts?: number }
 
-const wear = (place: WearPlace, kg: number, tone: string, trim: string, o: Partial<Pick<Clothing, 'guard' | 'cover' | 'pace' | 'carryKg' | 'lasts'>> = {}): Clothing => ({ is: 'clothing', kg, place, tone, trim, guard: 0, cover: 0, pace: 0, carryKg: 0, ...o })
+const wear = (kind: KindOf<'clothes'>, place: WearPlace, tone: string, trim: string): Clothing => ({ is: 'clothing', place, tone, trim, kg: 0, guard: 0, cover: 0, pace: 0, carryKg: 0, ...presetFor('clothes', kind) })
 
 export const CLOTHES = {
-  cap: wear('head', 0.1, '#2f4d78', '#e9e6de', { cover: 0.03 }),
-  beanie: wear('head', 0.1, '#7a3b3b', '#a65a50', { cover: 0.04 }),
-  bikeHelmet: wear('head', 0.3, '#d9d4c7', '#26282b', { guard: 0.05, cover: 0.06 }),
-  motorHelmet: wear('head', 1.5, '#26292d', '#7b868f', { guard: 0.1, cover: 0.12, pace: -0.02 }),
-  ballisticHelmet: wear('head', 1.4, '#8c7a55', '#17191b', { guard: 0.4, cover: 0.3, pace: -0.02, lasts: 1650 }),
+  cap: wear('cap', 'head', '#2f4d78', '#e9e6de'),
+  beanie: wear('beanie', 'head', '#7a3b3b', '#a65a50'),
+  bikeHelmet: wear('bikeHelmet', 'head', '#d9d4c7', '#26282b'),
+  motorHelmet: wear('motorHelmet', 'head', '#26292d', '#7b868f'),
+  ballisticHelmet: wear('ballisticHelmet', 'head', '#8c7a55', '#17191b'),
 
-  tee: wear('body', 0.2, '#d9d4c7', '#b8b2a3', { pace: 0.01 }),
-  hoodie: wear('body', 0.6, '#5b6470', '#434b55', { guard: 0.02, cover: 0.08 }),
-  denimJacket: wear('body', 0.9, '#4a6a92', '#c99a45', { guard: 0.05, cover: 0.15 }),
-  leatherJacket: wear('body', 2, '#33261f', '#7b868f', { guard: 0.09, cover: 0.28, pace: -0.01 }),
+  tee: wear('tee', 'body', '#d9d4c7', '#b8b2a3'),
+  hoodie: wear('hoodie', 'body', '#5b6470', '#434b55'),
+  denimJacket: wear('denimJacket', 'body', '#4a6a92', '#c99a45'),
+  leatherJacket: wear('leatherJacket', 'body', '#33261f', '#7b868f'),
 
-  stabVest: wear('vest', 2.4, '#23272b', '#4a5058', { guard: 0.16, cover: 0.2, pace: -0.02 }),
+  stabVest: wear('stabVest', 'vest', '#23272b', '#4a5058'),
   // (Plates of the highest class there is before, behind and at the sides: no shop has it, only the gun shop's staff.)
-  plateCarrier: wear('vest', 9.5, '#8c7a55', '#17191b', { guard: 0.8, cover: 0.45, pace: -0.06, lasts: 1800 }),
+  plateCarrier: wear('plateCarrier', 'vest', '#8c7a55', '#17191b'),
 
-  jeans: wear('legs', 0.7, '#3b5578', '#c99a45', { guard: 0.02, cover: 0.1 }),
-  joggers: wear('legs', 0.4, '#3a3f46', '#d9d4c7', { pace: 0.02 }),
-  workPants: wear('legs', 1, '#8a7048', '#6a5236', { guard: 0.05, cover: 0.14, pace: -0.01 }),
+  jeans: wear('jeans', 'legs', '#3b5578', '#c99a45'),
+  joggers: wear('joggers', 'legs', '#3a3f46', '#d9d4c7'),
+  workPants: wear('workPants', 'legs', '#8a7048', '#6a5236'),
 
-  sneakers: wear('feet', 0.6, '#e9e6de', '#c2352b', { pace: 0.04 }),
-  hikingBoots: wear('feet', 1.2, '#7a5836', '#26282b', { guard: 0.02, cover: 0.06, pace: 0.02, carryKg: 2 }),
-  workBoots: wear('feet', 1.6, '#a9773f', '#26282b', { guard: 0.04, cover: 0.08 }),
+  sneakers: wear('sneakers', 'feet', '#e9e6de', '#c2352b'),
+  hikingBoots: wear('hikingBoots', 'feet', '#7a5836', '#26282b'),
+  workBoots: wear('workBoots', 'feet', '#a9773f', '#26282b'),
 
-  daypack: wear('back', 0.6, '#36808a', '#26282b', { carryKg: 5 }),
-  hikingPack: wear('back', 1.8, '#c2662b', '#26282b', { carryKg: 12 }),
+  daypack: wear('daypack', 'back', '#36808a', '#26282b'),
+  hikingPack: wear('hikingPack', 'back', '#c2662b', '#26282b'),
 } satisfies Record<string, Clothing>
 
 export type ClothingKind = keyof typeof CLOTHES

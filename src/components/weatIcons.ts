@@ -9,6 +9,7 @@ import {
   ArrowUp01Icon,
   ArrowUpDoubleIcon,
   BaseballBatIcon,
+  BicycleIcon,
   BubbleChatIcon,
   BulletIcon,
   Cancel01Icon,
@@ -166,6 +167,22 @@ export const WEAT_ICONS: ReadonlyMap<IconSvgElement, SquareIcon> = new Map<IconS
       ...######...
       ............
       ...######...`),
+  ],
+  [
+    BicycleIcon,
+    art(`
+      ............
+      ..###..###..
+      ...#.....#..
+      ...######...
+      ...#...##...
+      .###..#.###.
+      #..##.##..##
+      #.#.##.#.#.#
+      #..####..#.#
+      #...#..#...#
+      .###....###.
+      ............`),
   ],
   [
     BaseballBatIcon,

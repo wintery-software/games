@@ -245,7 +245,7 @@ describe('a dish', () => {
     give(effects, 'tough', 300, {}, 0.1, powers)
     give(effects, 'tireless', 300, {}, 0.3, powers)
     give(effects, 'hearty', 300, {}, 5, powers)
-    const self = { health: 100, pack: [newStack('sledgehammer', NOW), newStack('sledgehammer', NOW), newStack('shovel', NOW)], worn: { vest: 'stabVest' as const }, effects, powers }
+    const self = { health: 100, xp: 0, pack: [newStack('sledgehammer', NOW), newStack('sledgehammer', NOW), newStack('shovel', NOW)], worn: { vest: 'stabVest' as const }, effects, powers }
     expect(might(self)).toEqual({ value: 1.25, parts: [['weat.effect.strong', 0.25]] })
     expect(effort(self).value).toBeCloseTo(0.7)
     expect(guard(self).value).toBeCloseTo(1 - 0.84 * 0.9)

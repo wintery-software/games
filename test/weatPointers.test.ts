@@ -38,10 +38,11 @@ describe('the class `weat`', () => {
 // What is pressed is a control, or says that it is pressed (`data-pressable`): by that alone global.css gives it the hand.
 describe('the hand', () => {
   const COMPONENTS = 'src/components'
-  const files = readdirSync(COMPONENTS).filter((f) => /^(Weat(?!Admin).*|DialogHead|FloatingWindow|GameBase|PanesDialog|Settings.*)\.tsx$/.test(f))
-  /** The page's own elements that are no control, each as it is opened, to the `>` that is in no braces. */
+  // (Blackjack's table says by itself what is under the mouse; the dev panel's own handler only lets the keys go.)
+  const files = readdirSync(COMPONENTS).filter((f) => f.endsWith('.tsx') && !['Blackjack.tsx', 'DevPanel.tsx'].includes(f))
+  /** The page's own elements that are no control, and shadcn's rows and cards, each as it is opened, to the `>` that is in no braces. */
   const openedIn = (code: string) =>
-    [...code.matchAll(/<(?:div|span|p|li|ul|ol|img|canvas|section|svg)\b/g)].map(({ index }) => {
+    [...code.matchAll(/<(?:div|span|p|li|ul|ol|img|canvas|section|svg|tr|td|TableRow|TableCell|Card|Item)(?![\w-])/g)].map(({ index }) => {
       let depth = 0
       let end = index
       for (; end < code.length && (depth || code[end] !== '>'); end++) depth += code[end] === '{' ? 1 : code[end] === '}' ? -1 : 0

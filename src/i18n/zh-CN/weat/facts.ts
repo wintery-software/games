@@ -37,6 +37,7 @@ export default {
     healing: '血量恢复',
     rest: '体力恢复',
     healthMost: '血量上限',
+    staminaMost: '体力上限',
     loadMost: '负重上限',
     meleeDamage: '近战伤害',
     rangedSpread: '远程散布',
@@ -65,6 +66,9 @@ export default {
     callRange: '警报范围',
     inflicts: '造成状态',
     weakPoint: '弱点',
+    // What goes on two wheels: on grass and earth, and how far a full battery or tank goes.
+    offRoadPace: '越野速度',
+    rideRange: '续航里程',
     // What the parts put on a weapon change besides.
     criticalChance: '暴击几率',
     bleedChance: '流血几率',

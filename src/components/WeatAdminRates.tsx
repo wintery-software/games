@@ -6,9 +6,9 @@ import { Money, Part, type Range, Row, Tells, useNow, ValueButton } from '@/comp
 import { t, textOf } from '@/i18n'
 import { EVERYWHERE, type Fee, FEES, feeOf, type Loss, LOSSES, type Pay, payOf, PAYS } from '@/weat/economy'
 import { fieldOf } from '@/weat/economyFields'
-import { errandSaid, GIVER_IDS, offersOf, roundOf } from '@/weat/errands'
+import { ERRANDS, errandSaid, GIVER_IDS, offersOf, roundOf } from '@/weat/errands'
 import { placeName } from '@/weat/say'
-import { CRATES_MOST } from '@/weat/work'
+import { WORK } from '@/weat/work'
 
 // What errands and work pay, what is charged for what is done for one, and what wounds take of the most health, on Weat's admin page (WeatAdmin.tsx); beside
 // them the errands there are to be had now, as they would then pay.
@@ -36,23 +36,23 @@ const RANGES: Record<Pay | Fee | Loss, Range> = {
   ...(Object.fromEntries(LOSSES.map((l) => [l, LOSS])) as Record<Loss, Range>),
 }
 /** What some of them come to, for so much of what they are paid or charged for. */
-const EXAMPLES: Partial<Record<Pay | Fee | Loss, readonly [name: string, times: number]>> = {
+const examplesNow = (): Partial<Record<Pay | Fee | Loss, readonly [name: string, times: number]>> => ({
   'pay/kill': ['4 台智械', 4],
   'pay/scout': ['实际报酬', 1],
   'pay/scoutMetre': ['500 米', 500],
   'pay/carry': ['实际报酬', 1],
   'pay/carryMetre': ['500 米', 500],
-  'pay/crate': [`每半小时上限 ${CRATES_MOST} 箱`, CRATES_MOST],
+  'pay/crate': [`每 ${ERRANDS.everyMin} 分钟上限 ${WORK.most} 箱`, WORK.most],
   'fee/health': ['50 点血量', 50],
   'fee/point': ['10 点属性', 10],
-}
+})
 
 export const WeatAdminRates = () => <WithDraft>{() => <Rates />}</WithDraft>
 function Rates() {
   useDraft()
   const comesTo = (item: Pay | Fee | Loss) => ((PAYS as readonly string[]).includes(item) ? payOf(item as Pay) : feeOf(item as Fee))
   const tellsOf = (item: Pay | Fee | Loss): ReactNode => {
-    const [name, times] = EXAMPLES[item] ?? []
+    const [name, times] = examplesNow()[item] ?? []
     return name && <Tells name={name}><Money n={Math.round(comesTo(item) * times!)} /></Tells>
   }
   const listOf = (items: readonly (Pay | Fee | Loss)[]) => (

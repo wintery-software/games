@@ -1,0 +1,13 @@
+{
+  "saloon": { "real": "Toyota Camry", "brand": "Tokyota", "model": "Canary" },
+  "muscle": { "real": "Dodge Charger", "brand": "Dodgem", "model": "Charter" },
+  "sporting": { "real": "BMW 330i", "brand": "BNW", "model": "331i" },
+  "wedge": { "real": "Hyundai Elantra", "brand": "Hyunday", "model": "Elanta" },
+  "electric": { "real": "Tesla Model 3", "brand": "Volt", "model": "Module 3" },
+  "stately": { "real": "Mercedes-Benz C 300", "brand": "Mercado", "model": "C 310" },
+  "fastback": { "real": "Kia K5", "brand": "Kea", "model": "K6" },
+  "plain": { "real": "Volkswagen Jetta", "brand": "Folkswagen", "model": "Jetty" },
+  "utility": { "real": "Ford Explorer", "brand": "Fjord", "model": "Explora" },
+  "crossover": { "real": "Toyota RAV4", "brand": "Tokyota", "model": "ROV4" },
+  "wagon": { "real": "Subaru Forester", "brand": "Subaro", "model": "Forager" }
+}

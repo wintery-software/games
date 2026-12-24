@@ -66,7 +66,7 @@ export default {
   fell: { title: 'You died', cause: 'Cause of death', lived: 'Survived', dug: 'Dug', put: 'Placed', felled: 'Defeated', slain: 'Kills', coins: 'Coins earned', rise: 'Respawn', replay: 'Replay' },
   cause: {
     robot: 'Robot',
-    car: 'Car',
+    car: 'Vehicle',
     wounds: 'Wounds',
     self: 'Yourself',
     you: 'You',

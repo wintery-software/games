@@ -36,6 +36,7 @@ const DOINGS: Record<string, readonly Listed[]> = {
   treat: [{ name: 'weat.do.treat' }],
   surgery: [{ name: 'weat.do.surgery', price: 'fee/surgery' }],
   drive: [{ name: 'weat.do.drive' }],
+  ride: [{ name: 'weat.do.ride' }],
   lane: [{ name: 'weat.do.newPaper' }, ...FARS_M.map((far) => ({ name: 'weat.unit.metres' as const, values: { n: far }, ask: { far } }))],
 }
 /** Where someone gives out errands and work, after what else there is to do: their panel (components/WeatTasks.tsx). */

@@ -12,6 +12,7 @@ import { type Place, useMapSheet } from '@/components/useWeatMap'
 import { MapButtons } from '@/components/WeatMap'
 import { t } from '@/i18n'
 import { levelMost } from '@/weat/attributes'
+import { BIKE_KINDS } from '@/weat/bikes'
 import { PACE_MAX, RULES } from '@/weat/day'
 import { EFFECT_KINDS, effectOf, type EffectKind } from '@/weat/effectKinds'
 import { altitudeOf } from '@/weat/geo'
@@ -20,7 +21,7 @@ import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
 import { QUALITIES } from '@/weat/quality'
 import { soundState } from '@/weat/sound'
-import { effectName, weatherName, robotName, taxiName } from '@/weat/say'
+import { effectName, weatherName, bikeName, robotName, taxiName } from '@/weat/say'
 import { ROBOT_KINDS } from '@/weat/robots'
 import { WEATHER_KEYS, type WeatherKind } from '@/weat/weather'
 
@@ -115,6 +116,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
         <Choice name="无限血量" id="weat-dev-safe" isOn={isSafe} onChange={(on) => act(() => play.ask({ do: 'be', isSafe: on, speed }))} />
         <Choice name="无限体力" id="weat-dev-tireless" isOn={state.isTireless} onChange={(on) => act(() => play.setTireless(on))} />
         <Choice name="无限子弹" id="weat-dev-rounds" isOn={state.hasEndlessRounds} onChange={(on) => act(() => play.ask({ do: 'be', isSafe, hasEndlessRounds: on, speed }))} />
+        <Choice name="无限负重" id="weat-dev-load" isOn={state.hasEndlessLoad} onChange={(on) => act(() => play.ask({ do: 'be', isSafe, hasEndlessLoad: on, speed }))} />
         <Row name="移动速度" id="weat-dev-speed" isOwn={speed !== 1} onBack={() => act(() => play.ask({ do: 'be', isSafe, speed: 1 }))} value={`${speed} 倍`}>
           <Slider id="weat-dev-speed" min={1} max={PACE_MAX} step={1} value={[speed]} onValueChange={(v) => act(() => play.ask({ do: 'be', isSafe, speed: first(v) }))} />
         </Row>
@@ -175,6 +177,17 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
               <Button variant="secondary" size="sm" onClick={() => play.ask({ do: 'taxi', isGolden: true })}>
                 {taxiName('twoSeater')}
               </Button>
+            </div>
+          </section>
+          <Separator />
+          <section className="flex flex-col gap-3">
+            <h2 className="font-medium">放置两轮车辆</h2>
+            <div className="flex flex-wrap gap-2">
+              {BIKE_KINDS.map((kind) => (
+                <Button key={kind} variant="secondary" size="sm" onClick={() => play.ask({ do: 'bike', kind })}>
+                  {bikeName(kind)}
+                </Button>
+              ))}
             </div>
           </section>
         </>

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { VerdictButton } from '@/components/VerdictButton'
 import { DraftActions, useDraft, WithDraft } from '@/components/WeatAdminDraft'
 import { Good, GroupedRows, SWITCH_AT_END } from '@/components/WeatAdminGoods'
 import { Figure, Figures, Money, Part } from '@/components/WeatAdminParts'
@@ -79,12 +80,12 @@ function Market() {
                   {percentText(r.nextLevel! / r.level - 1)}
                 </span>
                 <span className="ml-auto flex gap-2">
-                  <Button variant="outline" size="sm" disabled={isBusy} onClick={() => void act({ act: 'leave', item: r.item, month: r.nextMonth! })}>
+                  <VerdictButton is="no" size="sm" disabled={isBusy} onClick={() => void act({ act: 'leave', item: r.item, month: r.nextMonth! })}>
                     忽略
-                  </Button>
-                  <Button size="sm" disabled={isBusy} onClick={() => void act({ act: 'take', item: r.item, month: r.nextMonth! })}>
+                  </VerdictButton>
+                  <VerdictButton is="yes" size="sm" disabled={isBusy} onClick={() => void act({ act: 'take', item: r.item, month: r.nextMonth! })}>
                     采用
-                  </Button>
+                  </VerdictButton>
                 </span>
               </li>
             ))}

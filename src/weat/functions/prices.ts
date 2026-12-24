@@ -3,13 +3,13 @@
 
 import { EVERYWHERE, payOf, type Rate, rateOf, RATES, sellsOf, valueOf, withEconomy } from '../economy'
 import { RATE_NAMES } from '../economyFields'
-import { CLEAR_N, giverAt, NEAR_GATEWAY, payFor, SPOTS, type Task } from '../errands'
+import { ERRANDS, giverAt, NEAR_GATEWAY, payFor, SPOTS, type Task } from '../errands'
 import { GEAR_KINDS, gearIn, lastsOf, newStack } from '../gear'
 import { changeOf, FOLLOWED, isToAgree, nextValue, SERIES } from '../market'
 import { classOf } from '../priceRates'
 import type { Quality } from '../quality'
 import { cashOf, cheapest, freshTimes, offerFor, priceAt, SHOPS, usualPriceAt, worthOf } from '../shops'
-import { CRATES_MOST, cratePay } from '../work'
+import { WORK, cratePay } from '../work'
 import type { Fact, GameFunction, Given, Input } from './kinds'
 import { share, times } from './kinds'
 import { gearOptions, pickNamed, pickOf, placeWord, QUALITY_WORDS } from './words'
@@ -167,11 +167,11 @@ export const PRICES: readonly GameFunction[] = [
     },
     pages: [{ id: 'rates', name: '报酬与费用' }, { id: 'price-rates', name: '物价系数' }],
     bars: [
-      { name: `清剿 ${CLEAR_N} 台智械的报酬`, y: COINS, of: () => SCOUTED.map(({ spot, name }) => ({ name, value: paid({ is: 'clear', spot, n: CLEAR_N }) })) },
+      { get name() { return `清剿 ${ERRANDS.clear} 台智械的报酬` }, y: COINS, of: () => SCOUTED.map(({ spot, name }) => ({ name, value: paid({ is: 'clear', spot, n: ERRANDS.clear }) })) },
       { name: '侦察报酬', y: COINS, of: () => SCOUTED.map(({ spot, name }) => ({ name, value: paid({ is: 'scout', spot, n: 1 }) })) },
     ],
     trial: {
-      inputs: [pickNamed('spot', '目的地', SCOUTED.map((s) => s.name)), GOOD_INPUT, { key: 'n', name: '搜集件数', unit: '件', first: 3, from: 1, to: 20, step: 1 }, { key: 'killed', name: '清剿数量', unit: '台', first: CLEAR_N, from: 1, to: 20, step: 1 }, INCOME_INPUT, CLASS_INPUT, ALL_INPUT],
+      inputs: [pickNamed('spot', '目的地', SCOUTED.map((s) => s.name)), GOOD_INPUT, { key: 'n', name: '搜集件数', unit: '件', first: 3, from: 1, to: 20, step: 1 }, { key: 'killed', name: '清剿数量', unit: '台', first: () => ERRANDS.clear, from: 1, to: 20, step: 1 }, INCOME_INPUT, CLASS_INPUT, ALL_INPUT],
       facts: (g): Fact[] => {
         const { spot } = SCOUTED[g.spot]
         const [here, there] = [giverAt(GIVER), SPOTS[spot]]
@@ -181,7 +181,7 @@ export const PRICES: readonly GameFunction[] = [
           { name: '清剿', ...COINS, value: paid({ is: 'clear', spot, n: g.killed }) },
           { name: '侦察', ...COINS, value: paid({ is: 'scout', spot, n: 1 }) },
           { name: `运送至${placeWord('reeds')}`, ...COINS, value: paid({ is: 'carry', to: 'reeds', n: 1 }) },
-          { name: `搬运 ${CRATES_MOST} 箱`, ...COINS, value: cratePay() * CRATES_MOST },
+          { name: `搬运 ${WORK.most} 箱`, ...COINS, value: cratePay() * WORK.most },
         ])
       },
     },
