@@ -8,6 +8,7 @@ import type { WearPlace } from './clothes'
 import type { CodexSection } from './codex'
 import { effectOf, type EffectKind } from './effectKinds'
 import { gearOf, isGraded, type Gear, type GearKind, type Stack } from './gear'
+import { type Landmark, landmarksOf } from './landmarks'
 import type { Fixture } from './rooms'
 import { placeOfId } from './rooms/all'
 import type { Shelf } from './shops'
@@ -31,6 +32,8 @@ export function placeName(id: string): string {
   const key = `weat.place.${id}`
   return t.has(key) ? t(key as 'weat.place.aid') : (placeOfId(id)?.name ?? '')
 }
+/** The places on the map of one who lives there, by the names they have in the player's language where they have none of their own. */
+export const placesOnMap = (flat: string | null): readonly Landmark[] => landmarksOf(flat).map((l) => ({ ...l, name: l.name ?? (placeName(l.id) || undefined) }))
 /** What a thing in a room, or a door, is called. */
 export const thingName = ({ name, place }: Pick<Fixture, 'name' | 'place'>) => (place ? placeName(place) : name ? textOf([name]) : '')
 
