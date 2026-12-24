@@ -2,7 +2,6 @@ export default {
   pack: {
     title: 'Backpack',
     hotbar: 'Hotbar',
-    inHand: 'Item in hand',
     worn: 'Worn',
     empty: 'Empty',
     wornThere: '{place}: {thing}',

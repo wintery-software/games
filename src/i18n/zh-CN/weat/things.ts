@@ -4,7 +4,6 @@ export default {
   pack: {
     title: '背包',
     hotbar: '道具栏',
-    inHand: '手中道具',
     worn: '穿戴',
     empty: '空',
     /** A place on the body and what is worn there, read out. */
