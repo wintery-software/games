@@ -104,7 +104,7 @@ describe('an affix', () => {
     expect(affixQuality({ id: 'refreshing', by: 0 })).toBe(1)
     const rnd = seeded()
     const came = new Map<string, Set<number>>()
-    for (let i = 0; i < 40000; i++) {
+    for (let i = 0; i < 100000; i++) {
       const a = rollWeaponAffix(ARMS[i % ARMS.length], 0, [], rnd)
       const [, from, to] = partOf(a.id as WeaponAffixId).effects[0]
       expect(a.by).toBeGreaterThanOrEqual(Math.min(from, to))
