@@ -16,7 +16,7 @@ import { carry } from './carry'
 import { Chat } from './chat'
 import { cityOf } from './cities'
 import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
-import { ON_PLAYERS, type GunKind } from './guns'
+import { BURST, ON_PLAYERS, type Gun, type GunKind } from './guns'
 import { powerBounds } from './affixes'
 import { renewAffixes } from './oldAffixes'
 import { Folk, packOf, type One } from './folk'
@@ -1143,17 +1143,30 @@ export class World {
     const isAtRange = !!room && zoneAt(room, p.inside!.slot, p) === 'range'
     const way = car ? wayToCar(p, car, aim!) : { facing, rise: isAtRange && isFiniteAll(rise) ? Math.max(-RISE_MOST, Math.min(RISE_MOST, rise!)) : 0 }
     facing = way.facing
+    const isBurst = (!!g.bursts && this.rnd() < g.bursts) || undefined
     const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value, ...(isAtRange && { range: Math.max(RANGE_M, g.range) }) }, strayNow(p, p), way.rise, room ? this.sightOf(p.inside!.slot, room) : undefined)
     if (isAtRange) {
       const papers = this.papers.shot(p.inside!.slot, { x: p.x, y: p.y + MUZZLE_H, z: p.z }, ends)
       if (papers.length) this.news.push({ t: 'papers', slot: p.inside!.slot, papers })
     }
     this.staff.heard(p)
-    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]) })
-    if (stack.left === undefined || --stack.left > 0) return this.ownNew(p)
+    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]), ...(isBurst && { isBurst }) })
+    if (stack.left !== undefined) stack.left -= isBurst ? Math.ceil(g.hits * BURST.wears) : 1
+    if (isBurst) this.burst(p, g)
+    if (stack.left === undefined || stack.left > 0) return isBurst ? this.packNew(p) : this.ownNew(p)
     p.pack[p.hand] = null
     this.no(p, `${g.name}已损坏`)
     this.packNew(p)
+  }
+  /** The gun in their hand bursts (`BURST`). */
+  private burst(p: Here, g: Gun) {
+    const stack = p.pack[p.hand]!
+    // (What the pack has no room for stays in the magazine.)
+    if (stack.loaded) stack.loaded = addToPack(p.pack, newStack(g.ammo, this.now(), stack.loaded), this.now())
+    this.horde.blast(p.x, p.y, p.z, BURST.r, BURST.force, p.id)
+    this.horde.noise(p, BURST.heard)
+    this.no(p, `${g.name}炸膛`)
+    this.hurt(p, Math.min(BURST.harm, p.health - 1), { what: 'effect', by: null })
   }
   /** Whoever drives the car they have a gun on sees it, near enough. */
   private holdUp(p: Here) {

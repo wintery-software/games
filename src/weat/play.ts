@@ -28,7 +28,8 @@ import { Bathing } from './bathing'
 import { BULLET_ICON } from './bulletIcon'
 import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import { besideOf, sideOf, turnRound, type Side } from './filling'
-import type { Gun } from './guns'
+import { muzzleOf } from './gunModel'
+import type { Gun, GunKind } from './guns'
 import { QUALITY_COLORS } from './quality'
 import { BOXES } from './loot'
 import { changeOf, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
@@ -63,7 +64,7 @@ import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
-import { carInWay, MUZZLE_H, MUZZLE_OUT, type Target, wayOfShot, wayToCar } from './shot'
+import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, pace, rest, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
@@ -203,6 +204,13 @@ const FACE_MS = 320
 const FACE_MAX_MS = 900
 /** A gun is held out so long after a shot (s); aimed with no pointer, at the nearest within so much of its range; and asked to be filled so often at most (ms). */
 const SHOT_S = 0.6
+/** Shots of one gun that come at once: the least from one to the next (ms), so much of the time it takes between them, and none later than so long (ms). */
+const SHOTS_APART_MS = 72
+const SHOTS_APART_K = 0.9
+const SHOT_LATE_MS = 160
+/** A gun that bursts does so this far before whoever holds it (m), and kicks so hard. */
+const BURST_OUT = 0.55
+const BURST_KICK = 3
 const AIM_FAR = 0.7
 const RELOAD_ASK_MS = 600
 /** How far a shot may stray is shown by so many ways it may go, side by side; and as that changes, so soon (1/s). One who stands turns to where they aim this fast (1/s). */
@@ -1076,7 +1084,7 @@ export class Play {
     else if (n.t === 'swing') {
       const p = this.players.get(n.id)
       if (p) (p.proofS = 0), this.swept(p, p.model, p.model.userData.held, n.facing)
-    } else if (n.t === 'shoots') this.shot(n)
+    } else if (n.t === 'shoots') this.shotDue(n)
     else if (n.t === 'reloads') this.reloading(n)
     else if (n.t === 'holds') {
       const p = this.players.get(n.id)
@@ -2680,7 +2688,7 @@ export class Play {
     const cars = [...this.cars.values()].filter((c) => !c.isGone)
     const carIn: Parameters<typeof wayOfShot>[6] = (from, x, z, up, range) => carInWay(cars, from, x, z, up, range)?.at ?? null
     const targets = this.targets()
-    const out = MUZZLE_OUT[g.isLong ? 'long' : 'short']
+    const out = muzzleOf(stack!.kind as GunKind, g.isLong)
     const muzzle = (way: number, end: { x: number; z: number }) => {
       const by = Math.min(out, Math.hypot(end.x - me.x, end.z - me.z))
       return { x: me.x + Math.sin(way) * by, y: me.y - this.rise + MUZZLE_H, z: me.z + Math.cos(way) * by }
@@ -2760,6 +2768,17 @@ export class Play {
     this.reloadAskedAt = now
     this.link.send({ t: 'reload' })
   }
+  /** When the last shot of whoever it was is seen and heard (ms). */
+  private shotsAt = new Map<string, number>()
+  /** Shots of a fast gun come from the world several at once: each is seen and heard so long after the one before it as it was fired. */
+  private shotDue(n: Extract<News, { t: 'shoots' }>) {
+    const now = performance.now()
+    const apart = Math.max(SHOTS_APART_MS, (gearOf(n.kind) as Gun).everyS * 1000 * SHOTS_APART_K)
+    const late = Math.min(SHOT_LATE_MS, Math.max(0, (this.shotsAt.get(n.id) ?? -Infinity) + apart - now))
+    this.shotsAt.set(n.id, now + late)
+    if (late) setTimeout(() => this.me && this.shot(n), late)
+    else this.shot(n)
+  }
   /** A shot, seen and heard: from the gun of whoever fired it to where each pellet ends. */
   private shot(n: Extract<News, { t: 'shoots' }>) {
     const isMe = n.id === this.me?.id
@@ -2767,10 +2786,16 @@ export class Play {
     if (!p) return
     const g = gearOf(n.kind) as Gun
     if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, kickOf(g))
-    const out = MUZZLE_OUT[g.isLong ? 'long' : 'short']
+    const out = muzzleOf(n.kind, g.isLong)
     this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
+    if (!n.isBurst) return
+    const [x, y, z] = [p.x + Math.sin(n.facing) * BURST_OUT, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * BURST_OUT]
+    this.stage.effects.burstOf(x, y, z)
+    this.sound('gun-burst', x, y, z)
+    p.model?.userData.motion.shoot(SHOT_S, BURST_KICK)
+    if (isMe) this.stage.jolt(0.6)
   }
   /** The guns that are being filled: by whose, which, and what is still to be heard of it, and when (`time`). */
   private fillings = new Map<string, { kind: string; due: { sound: Sound; at: number }[] }>()
