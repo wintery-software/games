@@ -2,7 +2,9 @@ import { type Ref, useEffect, useRef } from 'react'
 
 import { cn } from 'cn'
 import { WeatTip } from '@/components/WeatTip'
+import { t } from '@/i18n'
 import { sceneReady } from '@/layouts/curtain'
+import type { Trouble } from '@/weat/play'
 import { BAR, BODY, MARK } from '@/weat/style'
 
 /** How long it takes to go (ms). */
@@ -13,7 +15,7 @@ const GO_MS = 450
  * looks: the logo, and under it how much of the world is ready (`bar`: written to, many times a second), and a word on
  * being human, another every few seconds, or what keeps the player out (`trouble`). It is what the game shows first (`of`: its canvas), and goes once they are in the world.
  */
-export default function Loading({ of, bar, trouble, isOver, onGone }: { of: () => Element; bar: Ref<HTMLDivElement>; trouble: string | null; isOver: boolean; onGone: () => void }) {
+export default function Loading({ of, bar, trouble, isOver, onGone }: { of: () => Element; bar: Ref<HTMLDivElement>; trouble: Trouble | null; isOver: boolean; onGone: () => void }) {
   const logo = useRef<HTMLImageElement>(null)
   useEffect(() => {
     let raf = 0
@@ -26,19 +28,19 @@ export default function Loading({ of, bar, trouble, isOver, onGone }: { of: () =
   }, [])
   useEffect(() => {
     if (!isOver) return
-    const t = setTimeout(onGone, GO_MS)
-    return () => clearTimeout(t)
+    const timer = setTimeout(onGone, GO_MS)
+    return () => clearTimeout(timer)
   }, [isOver, onGone])
   return (
     <div className={cn('dark fixed inset-0 z-40 grid place-items-center bg-[#0f1720] transition-opacity ease-out', isOver && 'pointer-events-none opacity-0')} style={{ transitionDuration: `${GO_MS}ms` }}>
       <div className="relative flex flex-col items-center gap-6">
         <img ref={logo} src="/icons/weat/logo.png" width={888} height={687} alt="Weat" draggable={false} className="h-auto w-[min(72vw,360px)] landscape-phone:w-[260px]" />
         <div className={cn(BAR, 'relative h-[3px] w-24')}>
-          <div ref={bar} role="progressbar" aria-label="加载" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} className={cn(MARK, 'h-full -translate-x-full bg-sky-300 transition-[translate] duration-200 ease-out')} />
+          <div ref={bar} role="progressbar" aria-label={t('weat.hud.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} className={cn(MARK, 'h-full -translate-x-full bg-sky-300 transition-[translate] duration-200 ease-out')} />
         </div>
         {/* (Off the column: the logo and the bar stay where the page's own have them.) */}
         <div className="absolute top-full left-1/2 mt-6 w-[min(88vw,30rem)] -translate-x-1/2 text-center">
-          {trouble ? <p role="alert" className={cn(BODY, 'text-foreground')}>{trouble}</p> : <WeatTip />}
+          {trouble ? <p role="alert" className={cn(BODY, 'text-foreground')}>{t(trouble)}</p> : <WeatTip />}
         </div>
       </div>
     </div>

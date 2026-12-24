@@ -34,7 +34,7 @@ import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
 import { Navigator } from '@/components/WeatNavigation'
 import { Fell } from '@/components/WeatFell'
-import { Key } from '@/components/WeatKey'
+import { Keyed } from '@/components/WeatKey'
 import { RefusedDialog } from '@/components/WeatRefused'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
@@ -50,13 +50,15 @@ import { Readings, weatSettings } from '@/components/WeatSettings'
 import { WeatherNow } from '@/components/WeatWeather'
 import { holdPreload } from '@/components/preload'
 import { prepareUiSound } from '@/components/uiSound'
+import { t } from '@/i18n'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { keepPage } from '@/shared/keepPage'
 import { refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
-import { gunAt, namePartsOf } from '@/weat/gear'
+import { gunAt } from '@/weat/gear'
+import { namePartsOf } from '@/weat/say'
 import { healthMost } from '@/weat/stats'
 import { levelOf } from '@/weat/attributes'
 import { QUALITY_COLORS } from '@/weat/quality'
@@ -65,7 +67,7 @@ import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
-import { type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
+import { type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown, type Trouble } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
@@ -201,7 +203,7 @@ function Game() {
   /** In a lift: nothing but it is there (play.ts, `riding`). */
   const leaving = useRef<() => unknown>(() => {})
   const [ride, setRide] = useState<'on' | 'out' | null>(null)
-  const [trouble, setTrouble] = useState<string | null>(null)
+  const [trouble, setTrouble] = useState<Trouble | null>(null)
   const loaded = useRef<HTMLDivElement>(null)
   /** Told that they come in downtown, for they will not tell where they are. */
   const [isRefused, setIsRefused] = useState(false)
@@ -217,7 +219,7 @@ function Game() {
         opened: (o) => {
           if (o.isRun && !o.error) {
             setCode(null)
-            notify('代码已运行')
+            notify(t('weat.build.ran'))
           } else setCode(o)
         },
         said: (text) => notify(text),
@@ -322,7 +324,7 @@ function Game() {
 
   useReconnecting(!shown.isUp)
   useEffect(() => {
-    if (shown.held) notify(isTouched ? '点按跳跃按钮挣脱' : <>按 <Key>空格</Key> 挣脱</>, 4000)
+    if (shown.held) notify(isTouched ? t('weat.hud.heldTouch') : <Keyed text={t('weat.hud.held')} />, 4000)
   }, [shown.held])
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold' }, RULES.isBuildable && { hand })
@@ -508,15 +510,15 @@ function Game() {
   }, [at])
 
   const inHand = shown.own.pack[at]
-  const [handWord, handName] = RULES.isBuildable ? ['', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '空手']
+  const [handWord, handName] = RULES.isBuildable ? ['', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', t('weat.player.emptyHanded')]
   const bagCell = (
-    <GlassButtonGroupItem aria-label="背包" className={cn('relative w-full min-w-0', placeLook(false))} onMouseDown={keepNoFocus} onClick={() => setIsBagOpen(true)}>
+    <GlassButtonGroupItem aria-label={t('weat.pack.title')} className={cn('relative w-full min-w-0', placeLook(false))} onMouseDown={keepNoFocus} onClick={() => setIsBagOpen(true)}>
       <HugeiconsIcon icon={Backpack01Icon} />
       <FreePoints own={shown.own} className="top-0.5 right-0.5" />
     </GlassButtonGroupItem>
   )
   const bagButton = (
-    <GlassButton size="lg" aria-label="背包" aria-keyshortcuts="B" className={cn(ROUND, 'relative')} onClick={() => setIsBagOpen(true)}>
+    <GlassButton size="lg" aria-label={t('weat.pack.title')} aria-keyshortcuts="B" className={cn(ROUND, 'relative')} onClick={() => setIsBagOpen(true)}>
       <HugeiconsIcon icon={Backpack01Icon} />
       {/* (Where the player's own button has no room, the way to them is through the bag.) */}
       {isNarrow && <FreePoints own={shown.own} />}
@@ -525,12 +527,12 @@ function Game() {
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
   const codexButton = shown.isReady && !isLoading && !RULES.isBuildable && (
-    <GlassButton size="lg" aria-label="图鉴" aria-keyshortcuts="J" inert={isAway} className={cn(ROUND, HIDING)} onClick={() => setIsCodexOpen(true)}>
+    <GlassButton size="lg" aria-label={t('weat.codex.title')} aria-keyshortcuts="J" inert={isAway} className={cn(ROUND, HIDING)} onClick={() => setIsCodexOpen(true)}>
       <HugeiconsIcon icon={BookOpen01Icon} />
     </GlassButton>
   )
   const playerButton = !RULES.isBuildable && (
-    <GlassButton size="lg" aria-label="人物" aria-keyshortcuts="C" className={cn(ROUND, 'relative')} onClick={() => setIsPlayerOpen(true)}>
+    <GlassButton size="lg" aria-label={t('weat.player.title')} aria-keyshortcuts="C" className={cn(ROUND, 'relative')} onClick={() => setIsPlayerOpen(true)}>
       <HugeiconsIcon icon={UserIcon} />
       <FreePoints own={shown.own} />
     </GlassButton>
@@ -538,7 +540,7 @@ function Game() {
   const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
   const coins = () =>
     !RULES.isBuildable && (
-      <Tip side="top" content={<Details name="金币" value={shown.own.coins} />}>
+      <Tip side="top" content={<Details name={t('weat.fact.coins')} value={shown.own.coins} />}>
         <div className={cn('flex items-center before:absolute before:inset-x-0 before:-inset-y-1.5', LABEL, 'relative')}>
           <Coins n={shown.own.coins} />
         </div>
@@ -557,15 +559,15 @@ function Game() {
           {handWord && <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handWord}</span>}
           {handName}
         </span>
-        <div ref={filling} role="status" aria-label="装填" className={cn(MARK, GROUND, 'pointer-events-none absolute h-1.5 w-24 overflow-hidden opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : `bottom-full mb-9 ${OVER_BAR}`)}>
+        <div ref={filling} role="status" aria-label={t('weat.hud.reloading')} className={cn(MARK, GROUND, 'pointer-events-none absolute h-1.5 w-24 overflow-hidden opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : `bottom-full mb-9 ${OVER_BAR}`)}>
           <div className="h-full w-0 bg-sky-300" />
         </div>
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
-          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / healthMost(shown.own).value} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" value={`${shown.own.health} / ${healthMost(shown.own).value}`} facts={healthFacts(shown.own.effects)} />}>
+          <Meter label={t('weat.fact.health')} icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / healthMost(shown.own).value} tipSide={isColumn ? 'left' : 'top'} details={<Details name={t('weat.fact.health')} value={`${shown.own.health} / ${healthMost(shown.own).value}`} facts={healthFacts(shown.own.effects)} />}>
             <div className={cn(FILL, 'bg-red-100 transition-[width] delay-300 duration-500 ease-out')} />
             <div className={cn(FILL, 'bg-red-500 transition-[width] duration-150 ease-out')} />
           </Meter>
-          <Meter label="体力" icon={FlashIcon} barRef={stamina} className="text-amber-300" tipSide={isColumn ? 'left' : 'top'} details={<StaminaDetails now={staminaNow} />}>
+          <Meter label={t('weat.fact.stamina')} icon={FlashIcon} barRef={stamina} className="text-amber-300" tipSide={isColumn ? 'left' : 'top'} details={<StaminaDetails now={staminaNow} />}>
             <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
             <div className={WORN} />
           </Meter>
@@ -575,10 +577,10 @@ function Game() {
         {isColumn && coins()}
         {shown.drives && (
           <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
-            <Meter label="车况" share={shown.drives.health} tipSide={isColumn ? 'left' : 'top'} details={<Details name="车况" facts={[['当前', percentOf(shown.drives.health)]]} />}>
+            <Meter label={t('weat.hud.meters.car')} share={shown.drives.health} tipSide={isColumn ? 'left' : 'top'} details={<Details name={t('weat.hud.meters.car')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.health)]]} />}>
               <div className={cn(FILL, 'bg-slate-300 transition-[width] duration-150 ease-out')} />
             </Meter>
-            <Meter label="油量" share={shown.drives.fuel} tipSide={isColumn ? 'left' : 'top'} details={<Details name="油量" facts={[['当前', percentOf(shown.drives.fuel)]]} />}>
+            <Meter label={t('weat.hud.meters.fuel')} share={shown.drives.fuel} tipSide={isColumn ? 'left' : 'top'} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
               <div className={cn(FILL, 'bg-sky-400 transition-[width] duration-500 ease-out')} />
             </Meter>
           </div>
@@ -623,11 +625,11 @@ function Game() {
             {!pad.isShown && (
               <div className="flex gap-2">
                 {!RULES.isBuildable && (
-                  <GlassButton size="lg" aria-label="攻击" className={ROUND} onPointerDown={() => play?.setAttack(true)} onPointerUp={() => play?.setAttack(false)} onPointerLeave={() => play?.setAttack(false)}>
+                  <GlassButton size="lg" aria-label={t('weat.hud.attack')} className={ROUND} onPointerDown={() => play?.setAttack(true)} onPointerUp={() => play?.setAttack(false)} onPointerLeave={() => play?.setAttack(false)}>
                     <HugeiconsIcon icon={PunchIcon} />
                   </GlassButton>
                 )}
-                <GlassButton size="lg" aria-label="跳" className={ROUND} onClick={() => play?.jump()}>
+                <GlassButton size="lg" aria-label={t('weat.hud.jump')} className={ROUND} onClick={() => play?.jump()}>
                   <HugeiconsIcon icon={ArrowUpDoubleIcon} />
                 </GlassButton>
               </div>
@@ -777,9 +779,9 @@ function Game() {
       {play && <CodexDialog open={isCodexOpen} onOpenChange={setIsCodexOpen} {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
-          <DialogHead title="背包" />
+          <DialogHead title={t('weat.pack.title')} />
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, isNumbered: !pad.isShown }} onTake={setAt} className="w-full shrink-0" />
-          <div className="flex flex-wrap gap-2" role="group" aria-label="形状">
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('weat.build.shapes')}>
             {SHAPE_KEYS.map((s) => (
               <GlassButton key={s} size="lg" aria-pressed={shape === s} className={cn('gap-1.5 !pr-3.5 !pl-1.5', shape === s && CHOSEN)} onClick={() => cut(s)}>
                 <Picture src={pictureOf({ what: 'block', kind: hand.what === 'block' && isMaterial(hand.kind) ? hand.kind : 'wood', shape: s })} />
@@ -787,15 +789,15 @@ function Game() {
               </GlassButton>
             ))}
           </div>
-          <Things title="材料">
+          <Things title={t('weat.build.materials')}>
             {MATERIAL_KEYS.map((k) => thing({ what: 'block', kind: k, shape }, nameOf(k), `${shown.own.bag[k] ?? 0}`))}
           </Things>
-          <Things title="零件">
+          <Things title={t('weat.build.parts')}>
             {PART_KEYS.map((k) => thing({ what: 'block', kind: k, shape: 'block' }, nameOf(k), bagText(costOf(k))))}
           </Things>
-          <Things title="工具">
-            {thing({ what: 'pickaxe' }, '镐')}
-            {thing({ what: 'bomb' }, '炸弹', `${shown.own.bombs}`)}
+          <Things title={t('weat.build.tools')}>
+            {thing({ what: 'pickaxe' }, t('weat.build.pickaxe'))}
+            {thing({ what: 'bomb' }, t('weat.build.bomb'), `${shown.own.bombs}`)}
           </Things>
         </GlassDialogContent>
       </GlassDialog>
@@ -804,7 +806,7 @@ function Game() {
         {isUsing && panel && panelProps && <panel.View key={near!.id} {...panelProps} />}
       </GlassDialog>
       <ClaimDialog
-        name={shown.claims}
+        place={shown.claims}
         onClaim={() => {
           play?.claim()
           setShown((was) => ({ ...was, claims: null }))
@@ -871,9 +873,9 @@ function Meter({ label, title = label, icon, iconRef, barRef, className, share =
 /** The player's level, and how far they are to the next: at the last there is none, and it is full. */
 function Experience({ xp, tipSide }: { xp: number; tipSide: 'top' | 'left' }) {
   const { level, into, need } = levelOf(xp)
-  const title = <><span className="text-muted-foreground">等级</span> {level}</>
+  const title = <span className="text-muted-foreground">{t.rich('weat.player.levelNow', { n: level })}</span>
   return (
-    <Meter label="经验" title={title} share={need ? into / need : 1} tipSide={tipSide} details={<Details name="经验" value={need ? `${into} / ${need}` : '满级'} />}>
+    <Meter label={t('weat.player.xp')} title={title} share={need ? into / need : 1} tipSide={tipSide} details={<Details name={t('weat.player.xp')} value={need ? `${into} / ${need}` : t('weat.player.levelMost')} />}>
       {/* (A new level begins empty.) */}
       <div key={level} className={cn(FILL, 'bg-experience transition-[width] duration-500 ease-out starting:w-0')} />
     </Meter>
@@ -891,7 +893,7 @@ function StaminaDetails({ now }: { now: RefObject<Stamina> }) {
     const timer = setInterval(() => setShown({ ...now.current }), TIP_EVERY_MS)
     return () => clearInterval(timer)
   }, [now])
-  return <Details name="体力" value={<StaminaText left={left} most={most} />} />
+  return <Details name={t('weat.fact.stamina')} value={<StaminaText left={left} most={most} />} />
 }
 
 /** How many of an item the player has left to use; null: it is not used up. */
@@ -904,7 +906,7 @@ function Picture({ src, className = 'size-9' }: { src?: string; className?: stri
 /** The nine things at hand, the one in hand lit; `end`, one more cell after them. */
 function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className, end }: { slots: readonly Item[]; at: number; own: Own; pictureOf: (item: Item) => string | undefined; isNumbered: boolean; onTake: (slot: number) => void; className?: string; end?: ReactNode }) {
   return (
-    <GlassButtonGroup size="lg" aria-label="道具栏" className={cn(PLACES, className)}>
+    <GlassButtonGroup size="lg" aria-label={t('weat.pack.hotbar')} className={cn(PLACES, className)}>
       {slots.map((item, i) => {
         const left = leftOf(item, own)
         return (
@@ -955,8 +957,8 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
   useEffect(() => setIsBusy(false), [code])
   useEffect(() => {
     if (!isBusy) return
-    const t = setTimeout(() => setIsBusy(false), BUSY_MS)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setIsBusy(false), BUSY_MS)
+    return () => clearTimeout(timer)
   }, [isBusy])
   const write = (next: string) => {
     setText(next.slice(0, CODE_MAX))
@@ -966,40 +968,40 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
   return (
     <GlassDialogContent className="flex w-[min(94vw,720px)] flex-col sm:max-w-none">
       <DialogHead
-        title="代码碑"
+        title={t('weat.build.stone')}
         note={
           <GlassDialogDescription>
-            {code.owner}，{code.isOn ? '运行中' : '已停止'}
+            {t(code.isOn ? 'weat.build.isOn' : 'weat.build.isOff', { owner: code.owner })}
           </GlassDialogDescription>
         }
       />
       <div className="flex flex-wrap items-end gap-2">
-        <GlassSelect label="" className="min-w-28 flex-1 [&_[data-slot=select-trigger]]:h-12" placeholder="示例" options={EXAMPLE_OPTIONS} value={example as string} onValueChange={(v) => void (v && write(EXAMPLES[v as Example].code))} />
+        <GlassSelect label="" className="min-w-28 flex-1 [&_[data-slot=select-trigger]]:h-12" placeholder={t('weat.build.examples')} options={EXAMPLE_OPTIONS} value={example as string} onValueChange={(v) => void (v && write(EXAMPLES[v as Example].code))} />
         <GlassButton
           size="lg"
           onClick={() =>
             void navigator.clipboard.writeText(GUIDE).then(
-              () => notify('已复制'),
-              () => notify('无法写入剪贴板'),
+              () => notify(t('weat.build.copied')),
+              () => notify(t('weat.build.cannotCopy')),
             )
           }
         >
-          复制给 AI
+          {t('weat.build.copyForAi')}
         </GlassButton>
         <GlassButton
           size="lg"
           onClick={() =>
             void navigator.clipboard.readText().then(
-              (t) => write(t.replace(/^\s*```\w*\n([\s\S]*?)```\s*$/, '$1')),
-              () => notify('无法读取剪贴板'),
+              (pasted) => write(pasted.replace(/^\s*```\w*\n([\s\S]*?)```\s*$/, '$1')),
+              () => notify(t('weat.build.cannotPaste')),
             )
           }
         >
-          粘贴
+          {t('weat.build.paste')}
         </GlassButton>
       </div>
       <GlassTextarea
-        aria-label="代码"
+        aria-label={t('weat.build.code')}
         value={text}
         onValueChange={write}
         spellCheck={false}
@@ -1027,13 +1029,13 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
             onClose()
           }}
         >
-          拆除
+          {t('weat.build.raze')}
         </GlassButton>
         <GlassButton disabled={!code.isOn || isBusy} onClick={() => (setIsBusy(true), play.stop(code.id))}>
-          停止
+          {t('weat.build.stop')}
         </GlassButton>
         <GlassButton material="tinted" className={ACCENT} disabled={isBusy || !text.trim()} onClick={() => (setIsBusy(true), play.run(code.id, text))}>
-          运行
+          {t('weat.build.run')}
         </GlassButton>
       </GlassDialogFooter>
     </GlassDialogContent>

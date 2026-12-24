@@ -33,7 +33,7 @@ function met(w: World) {
 test('every kind there is has its place in the codex, once', () => {
   const all = [...ZOMBIE_KINDS.map((k) => `zombie:${k}`), ...GEAR_KINDS.map((k) => `gear:${k}`), ...EFFECT_KINDS.map((k) => `effect:${k}`)]
   expect([...CODEX_ENTRIES].sort()).toEqual(all.sort())
-  for (const { name, kinds } of CODEX) expect([name, kinds.length]).not.toEqual([name, 0])
+  for (const { key, kinds } of CODEX) expect(kinds.length, key).toBeGreaterThan(0)
 })
 
 describe('what a player has met', () => {

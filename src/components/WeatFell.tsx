@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { ACCENT } from '@/components/accent'
 import { GlassButton } from '@/components/kit'
 import { WeatTip } from '@/components/WeatTip'
+import { t } from '@/i18n'
 import { RULES } from '@/weat/day'
 import { DEATH_WORD } from '@/weat/deathWord'
 import { GHOST_ICON } from '@/weat/ghostIcon'
@@ -15,7 +16,7 @@ import { FIGURE } from '@/weat/style'
 
 const spanText = (s: number) => {
   const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60]
-  return h ? `${h} 小时 ${m} 分` : m ? `${m} 分 ${s % 60} 秒` : `${s} 秒`
+  return h ? t('weat.unit.hoursAndMinutes', { hours: h, minutes: m }) : m ? t('weat.unit.minutesAndSeconds', { minutes: m, seconds: s % 60 }) : t('weat.unit.seconds', { n: s })
 }
 /** In two beats, each there at once, in one picture, with no motion (as in GTA: the user's wish, 2026-12-23): the word, its ghost and the dark behind; then, so long after (ms), all that is told under them. */
 const TOLD_MS = 800
@@ -61,15 +62,15 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
   }, [])
   // (Their room is kept for them: nothing moves as they come.)
   const told = !isTold && 'invisible'
-  const lived = [['死因', causeText(cause, id)], ['存活', spanText(life.s)]]
-  const rows = [...lived, ...(RULES.isBuildable ? [['挖掘', life.dug], ['放置', life.put], ['击倒', life.felled]] : [['击杀', life.slain], ['获得金币', life.coins]])]
+  const lived = [[t('weat.fell.cause'), causeText(cause, id)], [t('weat.fell.lived'), spanText(life.s)]]
+  const rows = [...lived, ...(RULES.isBuildable ? [[t('weat.fell.dug'), life.dug], [t('weat.fell.put'), life.put], [t('weat.fell.felled'), life.felled]] : [[t('weat.fell.slain'), life.slain], [t('weat.fell.coins'), life.coins]])]
   return (
     <section aria-labelledby="weat-fell" className={cn('pointer-events-none fixed inset-0 z-10 transition-opacity duration-300', isRising && 'opacity-0')}>
       <div className="absolute inset-0 bg-linear-to-b from-black/25 via-black/55 via-45% to-black/75 landscape-phone:bg-linear-to-r" />
       <div className={cn(EDGED, 'absolute inset-x-4 top-[37%] flex flex-col items-center gap-5 text-center text-foreground landscape-phone:inset-y-0 landscape-phone:right-[max(16px,env(safe-area-inset-right))] landscape-phone:left-[36%] landscape-phone:justify-center landscape-phone:gap-4')}>
         <div>
           <h2 id="weat-fell" role="alert" className="sr-only">
-            你死了
+            {t('weat.fell.title')}
           </h2>
           <Word />
           {!RULES.isBuildable && <WeatTip key={`${isTold}`} className={cn('mt-4 landscape-phone:mt-3', told)} />}
@@ -84,7 +85,7 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
         </dl>
         <div className={cn('mt-2 [text-shadow:none] landscape-phone:mt-0', !isReady && 'invisible')}>
           <GlassButton size="lg" material="tinted" className={cn('w-44', ACCENT, isReady && !isRising && 'pointer-events-auto')} disabled={!isReady || isRising} onClick={onRise}>
-            重生
+            {t('weat.fell.rise')}
           </GlassButton>
         </div>
       </div>

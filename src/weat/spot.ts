@@ -1,6 +1,7 @@
 // Where on earth the player is, by the browser, for them to come into the world there. It stays on this device: the
 // server is told only which public road near it they come in by.
 
+import { t } from '@/i18n'
 import type { LatLon } from './geo'
 import { isLand } from './grid'
 
@@ -51,14 +52,14 @@ export function onAllowed(hear: () => void) {
 }
 
 /** Where the browser is told that the page may know the place, by its makers' own names for each step. */
-export function stepsToAllow(): string[] {
+export function stepsToAllow(): string {
   const { userAgent: ua, maxTouchPoints } = navigator
   // (An iPad says it is a Mac.)
-  if (/iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 1)) return ['设置', 'App', /CriOS/.test(ua) ? 'Chrome' : /FxiOS/.test(ua) ? 'Firefox' : 'Safari 浏览器', '位置']
-  if (/Firefox/.test(ua)) return ['设置', '隐私与安全', '位置']
-  if (/Android/.test(ua)) return ['更多', '网站控件', '权限', '位置信息']
-  if ('userAgentData' in navigator) return ['查看网站信息', '网站设置', '位置信息']
-  return ['Safari 浏览器', '设置', '网站', '位置']
+  if (/iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 1)) return t('weat.refused.steps.ios', { app: /CriOS/.test(ua) ? 'Chrome' : /FxiOS/.test(ua) ? 'Firefox' : t('weat.refused.steps.safari') })
+  if (/Firefox/.test(ua)) return t('weat.refused.steps.firefox')
+  if (/Android/.test(ua)) return t('weat.refused.steps.android')
+  if ('userAgentData' in navigator) return t('weat.refused.steps.chrome')
+  return t('weat.refused.steps.mac')
 }
 
 /** Kept in this tab while a new player has yet to be put anywhere: refreshed meanwhile, the page asks again. */

@@ -66,72 +66,12 @@ test("a player's language is the first of the browser's that there is", () => {
 const SHARED = ['DialogHead', 'GameBase', 'NewVersion', 'Pad', 'PanesDialog', 'RefreshPage', 'Rename', 'ReportProblem', 'SettingsPanel', 'SettingsRows', 'SignIn', 'TextEntry', 'accountForm', 'share', 'status'].map((f) => `src/components/${f}`)
 /** For those who make the game, not players: in Chinese only. */
 const TOOLS = ['src/components/WeatDev.tsx', 'src/components/WeatAdmin.tsx', 'src/weat/tuning.ts']
+/** What is built, and the code that builds it: in Chinese only for as long as none of it is in the game (src/weat/day.ts, `RULES`). */
+const BUILDING = ['hotbar', 'kinds', 'machine', 'sandbox', 'script', 'stoneWords'].map((f) => `src/weat/${f}.ts`)
 /** Not yet in every language: a file goes from here once it is, and none is added. */
-const NOT_YET: string[] = [
-  'src/components/Weat.tsx',
-  'src/components/WeatChat.tsx',
-  'src/components/WeatCodex.tsx',
-  'src/components/WeatCoins.tsx',
-  'src/components/WeatEffects.tsx',
-  'src/components/WeatFell.tsx',
-  'src/components/WeatForge.tsx',
-  'src/components/WeatHome.tsx',
-  'src/components/WeatLessons.tsx',
-  'src/components/WeatLoading.tsx',
-  'src/components/WeatMap.tsx',
-  'src/components/WeatNavigation.tsx',
-  'src/components/WeatPack.tsx',
-  'src/components/WeatPlayer.tsx',
-  'src/components/WeatRefused.tsx',
-  'src/components/WeatRoom.tsx',
-  'src/components/WeatShop.tsx',
-  'src/components/WeatSites.tsx',
-  'src/components/WeatTeam.tsx',
-  'src/components/WeatWeather.tsx',
-  'src/weat/affixes.ts',
-  'src/weat/attributes.ts',
-  'src/weat/chat.ts',
-  'src/weat/cities.ts',
-  'src/weat/clothes.ts',
-  'src/weat/codex.ts',
-  'src/weat/dishes.ts',
-  'src/weat/doings.ts',
-  'src/weat/effectKinds.ts',
-  'src/weat/game.ts',
-  'src/weat/gear.ts',
-  'src/weat/groceries.ts',
-  'src/weat/guns.ts',
-  'src/weat/hotbar.ts',
-  'src/weat/indoors.ts',
-  'src/weat/kinds.ts',
-  'src/weat/lessonPlay.ts',
-  'src/weat/lessons.ts',
-  'src/weat/loot.ts',
-  'src/weat/machine.ts',
-  'src/weat/medical.ts',
-  'src/weat/play.ts',
-  'src/weat/quality.ts',
-  'src/weat/roomActs/forge.ts',
-  'src/weat/roomActs/home.ts',
-  'src/weat/rooms.ts',
-  'src/weat/rooms/home.ts',
-  'src/weat/rooms/shops.ts',
-  'src/weat/rooms/sites.ts',
-  'src/weat/sandbox.ts',
-  'src/weat/script.ts',
-  'src/weat/shopActs.ts',
-  'src/weat/shops.ts',
-  'src/weat/siteActs.ts',
-  'src/weat/spot.ts',
-  'src/weat/stats.ts',
-  'src/weat/teams.ts',
-  'src/weat/tips.ts',
-  'src/weat/trunks.ts',
-  'src/weat/weather.ts',
-  'src/weat/zombies.ts',
-]
+const NOT_YET: string[] = ['src/components/WeatMap.tsx', 'src/components/WeatWeather.tsx', 'src/weat/tips.ts', 'src/weat/weather.ts']
 
-const files = () => [...globSync('src/components/Weat*.tsx'), ...globSync('src/weat/**/*.ts'), 'worker/weat.ts', ...SHARED.flatMap((f) => globSync(`${f}.ts*`))].filter((f) => !TOOLS.includes(f)).sort()
+const files = () => [...globSync('src/components/Weat*.tsx'), ...globSync('src/weat/**/*.ts'), 'worker/weat.ts', ...SHARED.flatMap((f) => globSync(`${f}.ts*`))].filter((f) => ![...TOOLS, ...BUILDING].includes(f)).sort()
 
 /** Attributes read out or shown, and names that hold what is. */
 const SHOWN = new Set(['aria-label', 'label', 'title', 'placeholder', 'alt', 'name'])

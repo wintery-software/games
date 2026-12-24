@@ -3,6 +3,7 @@
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
 import type { Point } from './aimLine'
+import { onLocale, t, textOf } from '@/i18n'
 import { keptAside } from './aside'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
@@ -17,7 +18,7 @@ import { doingsOf, type Doing } from './doings'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
-import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind } from './effectKinds'
+import { EFFECT_KINDS, isLame, isProof, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
 import { Navigation, type Leading, type Word } from './navigation'
@@ -27,7 +28,6 @@ import { Bathing } from './bathing'
 import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import type { Gun } from './guns'
 import { QUALITY_COLORS } from './quality'
-import { BOXES } from './loot'
 import { changeOf, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
 import { Fingers } from './fingers'
@@ -66,6 +66,7 @@ import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { DRAG_RAD } from './turning'
+import { effectName, namePartsOf, thingName, zombieName } from './say'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
 import { Link } from '@/shared/online'
@@ -75,13 +76,16 @@ export type Opened = Extract<FromWorld, { t: 'code' }>
 /** A room, who in it is the player, and its zombies, for its map. */
 export type RoomNow = { plan: RoomPlan; slot: number; me: { x: number; z: number; facing: number }; zombies: { x: number; z: number }[] }
 /** What the controls show. */
-export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
+export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: their place's id. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
 /** One in the list of who is in the world. */
 export type Listed = { id: string; name: string } & Partial<Profile>
 /** What the keys pressed in are its own, not the game's: but for a panel played beside (`data-beside`). */
 export const NOT_PLAYED = 'input, textarea, [role=dialog]:not([data-beside]), [role=menu]'
 type Speech = { word: HTMLElement; leftS: number; row: Row }
-export type Said = Omit<Extract<FromWorld, { t: 'chat' }>, 't'>
+/** A line of the chat: what someone said, or what befell the team. */
+export type ChatLine = Omit<Extract<FromWorld, { t: 'chat' }>, 't'> | Omit<Extract<FromWorld, { t: 'note' }>, 't'>
+/** What keeps the player out of the world. */
+export type Trouble = 'weat.world.landFailed' | 'weat.world.outdated' | 'weat.world.elsewhere'
 /** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
 export type Using = { slot: number; s: number; from: number }
 export type Hearing = {
@@ -89,7 +93,7 @@ export type Hearing = {
   opened: (o: Opened) => void
   said: (text: string) => void
   /** A message in one of the channels, the player's own too. */
-  chat: (m: Said) => void
+  chat: (m: ChatLine) => void
   /** One is heard, so far off (units), so hard (0 to 1). */
   sound: (name: Sound, far: number, k?: number) => void
   /** What goes on round the player now. */
@@ -101,7 +105,7 @@ export type Hearing = {
   /** The player is somewhere else at once: it is dark (`isDark`; in so long, ms), until that is there to be seen; `isBack`: come back after the link dropped. */
   moved: (isDark: boolean, how?: { inMs?: number; isBack?: boolean }) => void
   /** Before they are in the world: how much of what they will see is there (0 to 1), and what has gone wrong, if anything has. */
-  loading: (share: number, trouble: string | null) => void
+  loading: (share: number, trouble: Trouble | null) => void
   /** They are in the world, and see it. */
   entered: () => void
   /** The page is of another land than the server's: only a refresh gets them in. */
@@ -423,6 +427,7 @@ export class Play {
   private navigation: Navigation
   private wayHeard: ((way: { x: number; y: number; far: number } | null) => void) | null = null
   private wayOut: HTMLElement | null = null
+  private endLocale: () => void
   /** What explosions have left on the squares' ground (scar.ts): of one that is not at hand, as it was last known. */
   private scars = new Map<number, Scar>()
   private askedAt = new Map<number, number>()
@@ -543,7 +548,7 @@ export class Play {
   private rehearsed = 0
   private saidAt = 0
   private smooth = { n: 0, all: 0 }
-  private trouble: string | null = null
+  private trouble: Trouble | null = null
   private share = 0
   /** Since when it is dark, somewhere else (ms); null: it is not. */
   private darkAt: number | null = null
@@ -611,6 +616,7 @@ export class Play {
       this.latencyMs = this.pingAt = null
       hears.shown({ isUp })
     })
+    this.endLocale = onLocale(this.reword)
     addEventListener('keydown', this.onKey)
     addEventListener('keyup', this.onKey)
     addEventListener('blur', this.letGo)
@@ -668,6 +674,7 @@ export class Play {
   }
   end() {
     this.isEnded = true
+    this.endLocale()
     cancelAnimationFrame(this.raf)
     removeEventListener('keydown', this.onKey)
     removeEventListener('keyup', this.onKey)
@@ -988,7 +995,8 @@ export class Play {
     else if (m.t === 'chat') {
       this.hears.chat(m)
       this.speak(m.id, m.text)
-    } else if (m.t === 'mate') {
+    } else if (m.t === 'note') this.hears.chat(m)
+    else if (m.t === 'mate') {
       const { t: _t, ...mate } = m
       this.mates = new Map(this.mates).set(mate.id, mate)
       this.hears.shown({ mates: this.mates })
@@ -2092,9 +2100,9 @@ export class Play {
     this.players.get(id)!.label.classList.toggle(MATE, this.team.members.some((m) => m.id === id))
   }
   /** What a player says, over their head for a while: over their name, in it; in place of what they said before. */
-  private speak(id: string | null, text: string) {
-    const p = id === null ? undefined : this.players.get(id)
-    const isMe = !!id && id === this.me?.id
+  private speak(id: string, text: string) {
+    const p = this.players.get(id)
+    const isMe = id === this.me?.id
     if (!p && !isMe) return
     const word = this.word(SPEECH)
     const line = document.createElement('span')

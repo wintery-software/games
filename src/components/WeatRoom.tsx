@@ -6,10 +6,12 @@ import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { ShopPanel } from '@/components/WeatShop'
 import { SITE_PANELS } from '@/components/WeatSites'
+import { t, textOf } from '@/i18n'
 import type { GearKind } from '@/weat/gear'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import type { Fixture } from '@/weat/rooms'
+import { placeName, thingName } from '@/weat/say'
 import { KEY, PANEL_SMALL } from '@/weat/style'
 
 // What there is to do with the things in the rooms behind the map's doors (weat/rooms.ts), on the screen: the menu
@@ -79,7 +81,7 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
         const [x, y] = [Math.cos(angle), Math.sin(angle)]
         return (
           // (Each reaches outward from the ring: its near side is on it. A press on one that is off goes no farther, to the world.)
-          <div key={doing.name} role="group" aria-label={thing.name} className="pointer-events-auto absolute" style={{ transform: `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
+          <div key={doing.name} role="group" aria-label={thingName(thing)} className="pointer-events-auto absolute" style={{ transform: `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
             <GlassButton
               size="sm"
               material={i ? 'clear' : 'tinted'}
@@ -90,7 +92,7 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
               onPointerDown={() => void (isPressed.current = true)}
               onClick={(e) => (isPressed.current || !e.detail) && play.do(thing, doing)}
             >
-              {doing.name}
+              {textOf([doing.name])}
               {isKeyed && <kbd className={KEY}>{i ? i + 1 : 'F'}</kbd>}
             </GlassButton>
           </div>
@@ -101,19 +103,19 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
 }
 
 /** The first time at a building of flats: whether to live there. */
-export function ClaimDialog({ name, onClaim, onClose }: { name: string | null; onClaim: () => void; onClose: () => void }) {
+export function ClaimDialog({ place, onClaim, onClose }: { /** The place's id. */ place: string | null; onClaim: () => void; onClose: () => void }) {
   return (
-    <GlassDialog open={!!name} onOpenChange={(on) => !on && onClose()}>
+    <GlassDialog open={!!place} onOpenChange={(on) => !on && onClose()}>
       <GlassDialogContent className={PANEL_SMALL}>
         <div>
-          <GlassDialogTitle>认领公寓</GlassDialogTitle>
-          <GlassDialogDescription>{name}</GlassDialogDescription>
+          <GlassDialogTitle>{t('weat.claim.title')}</GlassDialogTitle>
+          <GlassDialogDescription>{place && placeName(place)}</GlassDialogDescription>
         </div>
-        <p className="text-[15px] leading-6">认领后即为你唯一的家<br />可从任意公寓的入口或车库进入</p>
+        <p className="text-[15px] leading-6">{t.rich('weat.claim.text', { br: () => <br /> })}</p>
         <GlassDialogFooter>
-          <GlassDialogClose>取消</GlassDialogClose>
+          <GlassDialogClose>{t('shared.do.cancel')}</GlassDialogClose>
           <GlassButton size="md" material="tinted" className={ACCENT} onClick={onClaim}>
-            认领
+            {t('weat.claim.claim')}
           </GlassButton>
         </GlassDialogFooter>
       </GlassDialogContent>

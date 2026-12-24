@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { effectIcon, ICON_SQUARES, ICONS } from '@/weat/effectIcons'
-import { EFFECT_KINDS, type Effects, effectOf, give, shareLeft, type Spans } from '@/weat/effectKinds'
+import { EFFECT_KINDS, type Effects, give, shareLeft, type Spans } from '@/weat/effectKinds'
 
 describe('the pictures of the effects', () => {
   it.each(EFFECT_KINDS)('%s has its own, whole', (kind) => {
     const rows = ICONS[kind]
-    expect(rows, `no picture of ${effectOf(kind).name} in effectIcons.ts`).toBeDefined()
+    expect(rows, `no picture of ${kind} in effectIcons.ts`).toBeDefined()
     expect(rows.map((r) => r.length)).toEqual(Array(ICON_SQUARES).fill(ICON_SQUARES))
     expect(decodeURIComponent(effectIcon(kind))).not.toContain('undefined')
   })

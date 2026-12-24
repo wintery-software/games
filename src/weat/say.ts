@@ -3,7 +3,7 @@
 
 import type { ReactNode } from 'react'
 
-import { listOf, t } from '@/i18n'
+import { listOf, t, textOf } from '@/i18n'
 import { affixGives, boundsOf, STUN_S, type AffixId } from './affixes'
 import type { AttributeKind } from './attributes'
 import type { WearPlace } from './clothes'
@@ -30,7 +30,7 @@ export function placeName(id: string): string {
   return t.has(key) ? t(key as 'weat.place.aid') : (placeOfId(id)?.name ?? '')
 }
 /** What a thing in a room, or a door, is called. */
-export const thingName = ({ name, place }: Pick<Fixture, 'name' | 'place'>) => (place ? placeName(place) : name ? t(name) : '')
+export const thingName = ({ name, place }: Pick<Fixture, 'name' | 'place'>) => (place ? placeName(place) : name ? textOf([name]) : '')
 
 /** Of a graded thing, the word before its name; the plainest has one too. */
 const qualityWord = (is: Gear['is'], q: Quality) => t(`weat.${is === 'food' ? 'foodQuality' : 'quality'}.${q}`)
@@ -64,5 +64,5 @@ export function powerFact(kind: EffectKind, by: number | readonly [number, numbe
   if (keepsOff) return [t('weat.fact.immuneTo'), listOf(keepsOff.map((k) => effectName(k as EffectKind)))]
   if (!power) return null
   const many = (v: number) => (power.unit === '%' ? Math.round(v * 100) : v)
-  return [t(power.of), `${power.sign}${typeof by === 'number' ? many(by) : by.map(many).join('~')}${power.unit}`]
+  return [textOf([power.of]), `${power.sign}${typeof by === 'number' ? many(by) : by.map(many).join('~')}${power.unit}`]
 }

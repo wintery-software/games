@@ -6,6 +6,7 @@ export default {
     worn: 'Worn',
     empty: 'Empty',
     wornThere: '{place}: {thing}',
+    load: 'Load <v>{load}</v>',
     picked: '{n, plural, one {# item} other {# items}} selected',
     use: 'Use',
     stop: 'Cancel',
@@ -19,6 +20,7 @@ export default {
   cook: { cook: 'Cook', dishes: 'Dishes', ingredients: 'Ingredients', made: '{dish} is ready: {affixes}' },
   forge: {
     parts: 'Parts',
+    partsNow: 'Parts <v>{n}</v>',
     partsMore: 'Parts +{n}',
     partsHave: 'Parts {n}/{cost}',
     noWeapons: 'No weapons in your backpack',
@@ -30,9 +32,9 @@ export default {
     reset: 'Reroll',
   },
   shop: {
-    restock: 'Restocks in {n} min',
+    restock: 'Restocks in <v>{n} min</v>',
     shelves: 'Shelves',
-    stock: '{n} in stock',
+    stock: '<v>{n}</v> in stock',
     left: '<v>{n}</v> left',
     soldOut: 'Sold out',
     amount: 'Quantity',

@@ -13,11 +13,12 @@ import { useSettings } from '@/components/useSettings'
 import { Keyed } from '@/components/WeatKey'
 import { Needle } from '@/components/WeatMap'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
-import { CHANNEL_NAMES, CHANNELS } from '@/weat/chat'
+import { t } from '@/i18n'
+import { CHANNELS } from '@/weat/chat'
 import { type GearKind, gunAt, HAND_SLOTS, type Stack } from '@/weat/gear'
 import type { Land } from '@/weat/land'
 import { type Control, LESSON_REST, LessonPlay, type LessonShown, thing } from '@/weat/lessonPlay'
-import { type Lesson, LESSONS } from '@/weat/lessons'
+import { capName, type Lesson, LESSONS, lessonText } from '@/weat/lessons'
 import { mapTurnOf, NORTH_UP, northOnMap } from '@/weat/map'
 import { NOTHING, type Play } from '@/weat/play'
 import { BAR, BODY, CONTROL, GROUND, KEY, LABEL, NAME } from '@/weat/style'
@@ -39,18 +40,20 @@ const IN_FRIDGE: GearKind[] = ['apple', 'water', 'sandwich', 'soda']
 export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boolean; pictureOf: PictureOf }) {
   const [at, setAt] = useState(LESSONS[0])
   const [{ useBy }] = useSettings()
-  const lesson: Lesson = useBy === 'hold' ? { ...at, ...at.byHolding } : at
+  const isHeld = useBy === 'hold'
+  const lesson: Lesson = isHeld && at.scriptByHolding ? { ...at, script: at.scriptByHolding } : at
   const isSideways = useLandscapePhone()
+  const text = lessonText(at, { isTouch, isSideways, isHeld })
   return (
     <div className="flex flex-1 flex-col gap-4 landscape-phone:grid landscape-phone:grid-cols-[1.2fr_1fr]">
       <div className="relative min-h-56 w-full flex-1 overflow-hidden rounded-2xl bg-secondary landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
-        <p className={cn(BODY, 'min-h-36 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? ((isSideways && lesson.sideways) || lesson.touch) : <Keyed text={lesson.keys} />}</p>
-        <div role="group" aria-label="操作" className="grid grid-cols-6 gap-2 landscape-phone:mt-auto landscape-phone:grid-cols-4">
+        <p className={cn(BODY, 'min-h-36 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? text : <Keyed text={text} />}</p>
+        <div role="group" aria-label={t('weat.lesson.how')} className="grid grid-cols-6 gap-2 landscape-phone:mt-auto landscape-phone:grid-cols-4">
           {LESSONS.map((l) => (
             <GlassButton key={l.key} aria-pressed={l === at} className={cn('min-w-0 !px-1', l === at && CHOSEN)} onClick={() => setAt(l)}>
-              {l.title}
+              {t(`weat.lesson.${l.key}.title`)}
             </GlassButton>
           ))}
         </div>
@@ -116,7 +119,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
   )
   const dragged = shown.dragged === null ? null : shown.pack[shown.dragged]
   return (
-    <div ref={box} role="img" aria-label={lesson.title} className="absolute inset-0 select-none">
+    <div ref={box} role="img" aria-label={t(`weat.lesson.${lesson.key}.title`)} className="absolute inset-0 select-none">
       <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
       <div inert className="absolute inset-0">
         {has('map') && <SmallMap play={play} turnOf={() => scene.current?.stage.turning.at ?? 0} isOpen={shown.panel === 'map'} />}
@@ -129,7 +132,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
         )}
         {shown.panel === 'store' && (
           <Panel>
-            <span className={NAME}>冰箱</span>
+            <span className={NAME}>{t('weat.thing.fridge')}</span>
             {slots([...IN_FRIDGE.map((k) => thing(k)), ...Array<null>(HAND_SLOTS - IN_FRIDGE.length).fill(null)], HAND_SLOTS)}
           </Panel>
         )}
@@ -155,7 +158,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
                 <div key={i} className="flex gap-1">
                   {row.map((cap, j) => (
                     <kbd key={j} className={cn(CAP, !cap && 'invisible', shown.held.includes(cap) && CAP_HELD)}>
-                      {cap}
+                      {capName(cap)}
                     </kbd>
                   ))}
                 </div>
@@ -230,7 +233,7 @@ function ChatNow({ channel, text, said }: NonNullable<LessonShown['chat']>) {
   if (text === null)
     return (
       <p className={cn(CONTROL, GROUND, 'self-start px-3 py-1.5 text-[13px] leading-5')}>
-        <span className={CHANNEL_COLOURS[channel]}>[{CHANNEL_NAMES[channel]}] 玩家</span>：{said}
+        <span className={CHANNEL_COLOURS[channel]}>[{t(`weat.chat.channel.${channel}`)}] {t('weat.lesson.player')}</span>{t('weat.chat.says')}{said}
       </p>
     )
   return (
@@ -238,7 +241,7 @@ function ChatNow({ channel, text, said }: NonNullable<LessonShown['chat']>) {
       <GlassButtonGroup className="grid w-full grid-cols-3">
         {CHANNELS.map((c) => (
           <GlassButtonGroupItem key={c} data-place={c === 'city' ? 'channel' : undefined} disabled={c === 'team'} className={cn('w-full', c === channel ? CHOSEN : CHANNEL_COLOURS[c])}>
-            {CHANNEL_NAMES[c]}
+            {t(`weat.chat.channel.${c}`)}
           </GlassButtonGroupItem>
         ))}
       </GlassButtonGroup>

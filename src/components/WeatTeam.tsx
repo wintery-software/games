@@ -7,8 +7,10 @@ import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/kit'
 import { EffectMarks } from '@/components/WeatEffects'
 import { keepNoFocus } from '@/components/weatPlace'
+import { t } from '@/i18n'
 import type { Mate } from '@/weat/net'
 import type { Listed, Play } from '@/weat/play'
+import { cityName } from '@/weat/say'
 import { healthMost } from '@/weat/stats'
 import { BAR, BODY, CONTROL, CORNER, GROUND, LABEL, NOTE, SMALL } from '@/weat/style'
 import { TEAM_MAX, type TeamNow } from '@/weat/teams'
@@ -29,7 +31,7 @@ export function Online({ play, id, count, team, people, isOpen, onOpenChange }: 
   return (
     <GlassPopover open={isOpen} onOpenChange={onOpenChange}>
       <GlassPopoverTrigger
-        aria-label={`在线人数 ${count}`}
+        aria-label={t('weat.team.online', { n: count })}
         aria-keyshortcuts="T"
         onMouseDown={keepNoFocus}
         className={cn(LABEL, CORNER, "relative !h-6 !min-w-0 gap-1 !rounded-lg !border-0 !px-2 before:absolute before:-inset-2.5 before:content-[''] landscape-phone:!h-5 landscape-phone:!px-1.5")}
@@ -38,17 +40,17 @@ export function Online({ play, id, count, team, people, isOpen, onOpenChange }: 
         {count}
       </GlassPopoverTrigger>
       {/* (The keys stay the player's: they walk on with it open.) */}
-      <GlassPopoverContent data-beside="" align="start" initialFocus={KEEP_FOCUS} finalFocus={KEEP_FOCUS} aria-label="在线玩家" onMouseDown={keepNoFocus} className="max-h-[min(24rem,calc(100dvh-5rem))] w-72 gap-3 overflow-y-auto overscroll-contain">
+      <GlassPopoverContent data-beside="" align="start" initialFocus={KEEP_FOCUS} finalFocus={KEEP_FOCUS} aria-label={t('weat.team.players')} onMouseDown={keepNoFocus} className="max-h-[min(24rem,calc(100dvh-5rem))] w-72 gap-3 overflow-y-auto overscroll-contain">
         <ul className="flex flex-col gap-2">
           {listed.map((o) => (
             <Person key={o.id} {...o}>
               {isOurs(o) ? null : invites.some((i) => i.id === o.id) ? (
                 <GlassButton material="tinted" className={ACCENT} onClick={() => play.answer(o.id, true)}>
-                  接受邀请
+                  {t('weat.team.accept')}
                 </GlassButton>
               ) : (
                 <GlassButton disabled={isFull || asked.includes(o.id)} onClick={() => play.invite(o.id)}>
-                  {asked.includes(o.id) ? '已邀请' : '邀请组队'}
+                  {t(asked.includes(o.id) ? 'weat.team.invited' : 'weat.team.invite')}
                 </GlassButton>
               )}
             </Person>
@@ -56,7 +58,7 @@ export function Online({ play, id, count, team, people, isOpen, onOpenChange }: 
         </ul>
         {members.length > 0 && (
           <GlassButton className="text-destructive w-full shrink-0" onClick={() => play.quitTeam()}>
-            退出队伍
+            {t('weat.team.leave')}
           </GlassButton>
         )}
       </GlassPopoverContent>
@@ -71,8 +73,8 @@ function Person({ name, level, city, children }: Listed & { children: ReactNode 
         <span className="truncate leading-5">{name}</span>
         {level && (
           <span className={cn(NOTE, 'truncate')}>
-            等级 {level}
-            {city && ` · ${city}`}
+            {t('weat.player.level', { n: level })}
+            {city && ` · ${cityName(city)}`}
           </span>
         )}
       </span>
@@ -86,7 +88,7 @@ export function TeamPlates({ team, mates, id, onOpen, className }: { team: TeamN
   const others = team.members.filter((m) => m.id !== id)
   if (!others.length) return null
   return (
-    <ul aria-label="队伍" data-team={others.length} className={cn('pointer-events-none flex flex-col items-start gap-1.5', className)}>
+    <ul aria-label={t('weat.team.title')} data-team={others.length} className={cn('pointer-events-none flex flex-col items-start gap-1.5', className)}>
       {others.map((m) => (
         <li key={m.id}>
           <Plate name={m.name} mate={m.isHere ? mates.get(m.id) : undefined} isHere={m.isHere} onOpen={() => onOpen(m.id)} />
@@ -102,7 +104,7 @@ function Plate({ name, mate, isHere, onOpen }: { name: string; mate?: Mate; isHe
   return (
     <GlassButton
       disabled={!mate}
-      aria-label={mate ? `${name}，血量 ${mate.health}` : name}
+      aria-label={mate ? t('weat.team.health', { name, health: mate.health }) : name}
       onMouseDown={keepNoFocus}
       onClick={onOpen}
       className="pointer-events-auto relative !h-auto items-center gap-1.5 !rounded-none bg-transparent !p-0 before:absolute before:-inset-[3px] before:content-[''] hover:bg-transparent"
@@ -110,7 +112,7 @@ function Plate({ name, mate, isHere, onOpen }: { name: string; mate?: Mate; isHe
       <span className={cn(CONTROL, GROUND, 'flex h-9.5 w-32 flex-col justify-center gap-1 px-2')}>
         <span className="flex items-center justify-between gap-2 text-[13px] leading-4 font-medium">
           <span className="min-w-0 truncate">{name}</span>
-          {isHere ? mate && <span className={cn(SMALL, share < LOW && 'text-red-400')}>{mate.health}</span> : <span className={NOTE}>离线</span>}
+          {isHere ? mate && <span className={cn(SMALL, share < LOW && 'text-red-400')}>{mate.health}</span> : <span className={NOTE}>{t('weat.team.offline')}</span>}
         </span>
         {isHere && (
           <span className={cn(BAR, 'block h-1.5')}>

@@ -2,6 +2,8 @@ export default {
   player: {
     title: 'Character',
     level: 'Level {n}',
+    levelNow: 'Level <v>{n}</v>',
+    levelMost: 'Max level',
     xp: 'Experience',
     pointsFree: 'Points available',
     improve: 'Improve',
@@ -19,6 +21,17 @@ export default {
     leave: 'Leave Team',
     offline: 'Offline',
     health: '{name}, health {health}',
+  },
+  chat: {
+    title: 'Chat',
+    channels: 'Channel',
+    channel: { team: 'Team', near: 'Nearby', city: 'Local' },
+    sendTo: 'Message the {channel} channel',
+    says: ': ',
+    invitation: 'Team invitation',
+    invites: 'invites you to their team',
+    refuse: 'Decline',
+    accept: 'Accept',
   },
   fell: { title: 'You died', cause: 'Cause of death', lived: 'Survived', dug: 'Dug', put: 'Placed', felled: 'Defeated', slain: 'Kills', coins: 'Coins earned', rise: 'Respawn' },
   cause: {

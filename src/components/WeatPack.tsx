@@ -10,9 +10,10 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent
 import { useSettings } from '@/components/useSettings'
 import { AffixRule, clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
-import { affixName, affixQuality, affixText, isOfAffix, type AffixId } from '@/weat/affixes'
-import { effectOf, type EffectKind } from '@/weat/effectKinds'
-import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
+import { listOf, t } from '@/i18n'
+import { affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
+import type { EffectKind } from '@/weat/effectKinds'
+import { CLOTHES, isClothing, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { GearName } from '@/components/WeatGearName'
 import { QUALITY_CELL, QUALITY_TEXT } from '@/components/weatQuality'
 import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, takesOf, type Weapon } from '@/weat/gear'
@@ -23,6 +24,7 @@ import type { Own, Sheet } from '@/weat/net'
 import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
+import { affixName, affixText, effectName, gearName, wearName } from '@/weat/say'
 import { loadMost, loadOf, overload } from '@/weat/stats'
 import { BAR, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
 
@@ -107,7 +109,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
   const bar = stack && barOf(stack, now, isInFridge)
   return (
     <Tip side={tipSide} isTapped={false} content={gear && <Details name={<GearName stack={stack!} />} facts={factsOf(stack!, now, isInFridge)} affixes={affixFacts(stack!)} />}>
-      <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
+      <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={stack ? gearName(stack.kind) : t('weat.pack.empty')} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
         {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset max-sm:inset-x-px', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', (drag?.from === place || (drag && drag.from !== null && drag.others?.includes(place))) && 'opacity-30')} />}
         {!stack && empty}
@@ -128,7 +130,7 @@ type BarProps = { own: Own; using: Using | null; isNumbered: boolean; pictureOf:
 /** The nine things at hand, the one in hand lit. That pressed again is put away (Play.pressHand). */
 export function PackBar({ own, using, isNumbered, pictureOf, onTake, tipSide, className }: BarProps & { tipSide?: 'top' | 'left'; className?: string }) {
   return (
-    <GlassButtonGroup size="lg" aria-label="道具栏" className={cn(PLACES, className)}>
+    <GlassButtonGroup size="lg" aria-label={t('weat.pack.hotbar')} className={cn(PLACES, className)}>
       {own.pack.slice(0, HAND_SLOTS).map((stack, i) => (
         <Slot key={i} {...{ stack, i, isNumbered, using, pictureOf, tipSide }} isOn={i === own.hand} onPick={() => onTake(i)} />
       ))}
@@ -150,7 +152,7 @@ export function HandBar({ end, onTake, ...bar }: BarProps & { end: ReactNode }) 
   return (
     <div ref={box} className="relative">
       {isOpen && <PackBar {...bar} className="absolute right-full bottom-0 mr-2 w-42 grid-cols-3" tipSide="left" onTake={(i) => (onTake(i), setIsOpen(false))} />}
-      <GlassButtonGroup size="lg" aria-label="手中道具" className={cn(PLACES, 'w-26 grid-cols-2')}>
+      <GlassButtonGroup size="lg" aria-label={t('weat.pack.inHand')} className={cn(PLACES, 'w-26 grid-cols-2')}>
         <Slot stack={own.pack[own.hand] ?? null} i={own.hand} isOn={isOpen} isNumbered={false} using={using} pictureOf={pictureOf} onPick={() => setIsOpen(!isOpen)} tipSide="left" empty={<HugeiconsIcon icon={HandGripIcon} />} />
         {end}
       </GlassButtonGroup>
@@ -266,7 +268,7 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
       {kind && <Picture src={pictureOf(kind)} className="size-12 -translate-x-1/2 -translate-y-1/2" />}
       {n > 1 && <span className={cn(MARK, ACCENT, SMALL, 'absolute top-2 left-2 px-1 py-0.5')}>{n}</span>}
       {/* (Over it, for a finger hides what is under.) */}
-      {isOut && <span className={cn(LABEL, 'absolute -top-7 left-0 -translate-x-1/2 -translate-y-full text-destructive')}>丢弃</span>}
+      {isOut && <span className={cn(LABEL, 'absolute -top-7 left-0 -translate-x-1/2 -translate-y-full text-destructive')}>{t('weat.pack.discard')}</span>}
     </div>,
     document.body,
   )
@@ -286,10 +288,10 @@ export function WornSlots({ play, of, worn, on, pictureOf, onPick, drag }: { pla
       {places.map((place) => {
         const kind = worn[place]
         return (
-          <GlassButtonGroup key={place} size="lg" aria-label={WEAR_NAMES[place]} className={cn('w-full overflow-hidden', !kind && placeLook(false, dragOver(place, drag)))}>
-            <Tip isTapped={!onPick} side={side ? 'right' : 'left'} content={kind && <Details name={gearOf(kind).name} facts={factsOf({ kind, n: 1 })} />}>
-              <GlassButtonGroupItem data-place={place} data-has={kind ? '' : undefined} aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 !px-0', kind && 'touch-none', kind && placeLook(on === place, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={() => onPick?.(place)}>
-                {kind ? <Picture src={pictureOf(kind)} className={cn('size-9', drag?.from === place && 'opacity-30')} /> : <span className="text-[13px] font-normal">{WEAR_NAMES[place]}</span>}
+          <GlassButtonGroup key={place} size="lg" aria-label={wearName(place)} className={cn('w-full overflow-hidden', !kind && placeLook(false, dragOver(place, drag)))}>
+            <Tip isTapped={!onPick} side={side ? 'right' : 'left'} content={kind && <Details name={gearName(kind)} facts={factsOf({ kind, n: 1 })} />}>
+              <GlassButtonGroupItem data-place={place} data-has={kind ? '' : undefined} aria-label={kind ? t('weat.pack.wornThere', { place: wearName(place), thing: gearName(kind) }) : wearName(place)} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 !px-0', kind && 'touch-none', kind && placeLook(on === place, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={() => onPick?.(place)}>
+                {kind ? <Picture src={pictureOf(kind)} className={cn('size-9', drag?.from === place && 'opacity-30')} /> : <span className="text-[13px] font-normal">{wearName(place)}</span>}
               </GlassButtonGroupItem>
             </Tip>
           </GlassButtonGroup>
@@ -298,7 +300,7 @@ export function WornSlots({ play, of, worn, on, pictureOf, onPick, drag }: { pla
     </div>
   ))
   return (
-    <div role="group" aria-label="穿戴" data-place="worn" className="mx-auto flex h-40 w-48 shrink-0 items-stretch justify-between self-start">
+    <div role="group" aria-label={t('weat.pack.worn')} data-place="worn" className="mx-auto flex h-40 w-48 shrink-0 items-stretch justify-between self-start">
       {left}
       <Picture src={figure} className="h-40 w-20" />
       {right}
@@ -434,7 +436,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer, onCodex }: Pa
   }, [play])
   const keyOf = (key: string) => isNumbered && <kbd className={KEY}>{key}</kbd>
   const slots = (from: number, to: number) => (
-    <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className={cn(PLACES, 'h-auto w-full shrink-0')}>
+    <GlassButtonGroup size="lg" aria-label={t(from ? 'weat.pack.title' : 'weat.pack.hotbar')} className={cn(PLACES, 'h-auto w-full shrink-0')}>
       {own.pack.slice(from, to).map((s, k) => (
         <Slot key={from + k} stack={s} i={from + k} isOn={many.includes(from + k)} drag={dragged} isNumbered={isNumbered && !from} using={using} pictureOf={pictureOf} onPick={(e) => press(from + k, e)} />
       ))}
@@ -442,17 +444,17 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer, onCodex }: Pa
   )
   return (
     <>
-      <DialogHead title="背包">
+      <DialogHead title={t('weat.pack.title')}>
         <span className={NOTE}>
-          负重 <Load own={own} />
+          {t.rich('weat.pack.load', { load: <Load own={own} /> })}
         </span>
         {onCodex && (
           <GlassButton size="md" onClick={onCodex}>
-            图鉴
+            {t('weat.codex.title')}
           </GlassButton>
         )}
         <GlassButton size="md" className="relative" onClick={onPlayer}>
-          人物
+          {t('weat.player.title')}
           <FreePoints own={own} />
         </GlassButton>
         {drag.dragged}
@@ -468,36 +470,36 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer, onCodex }: Pa
         {(gear || many.length > 1) && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className={NAME}>{stack ? <GearName stack={stack} /> : `已选取 ${many.length} 项`}</span>
+              <span className={NAME}>{stack ? <GearName stack={stack} /> : t('weat.pack.picked', { n: many.length })}</span>
               <div className="ml-auto flex gap-2">
                 {on ? (
                   <GlassButton size="md" aria-keyshortcuts="F" onClick={useIt}>
-                    脱下
+                    {t('weat.pack.takeOff')}
                     {keyOf('F')}
                   </GlassButton>
                 ) : (
                   isUsable &&
                   (isHeldToUse ? (
                     <HoldToUse key={at} play={play} slot={at}>
-                      使用
+                      {t('weat.pack.use')}
                       {keyOf('F')}
                     </HoldToUse>
                   ) : (
                     <GlassButton size="md" material="tinted" aria-keyshortcuts="F" className={ACCENT} onClick={useIt}>
-                      {gear.is === 'clothing' ? '穿上' : using?.slot === at ? '取消' : '使用'}
+                      {t(gear.is === 'clothing' ? 'weat.pack.putOn' : using?.slot === at ? 'weat.pack.stop' : 'weat.pack.use')}
                       {keyOf('F')}
                     </GlassButton>
                   ))
                 )}
                 {!on && (
                   <GlassButton size="md" aria-keyshortcuts="G" className="text-destructive" onClick={discard}>
-                    丢弃
+                    {t('weat.pack.discard')}
                     {keyOf('G')}
                   </GlassButton>
                 )}
               </div>
             </div>
-            {stack ? <Facts stack={stack} /> : <FactGrid facts={[['重量', `${+many.reduce((kg, i) => kg + gearIn(own.pack[i]!).kg * own.pack[i]!.n, 0).toFixed(3)} kg`]]} />}
+            {stack ? <Facts stack={stack} /> : <FactGrid facts={[[t('weat.fact.weight'), `${+many.reduce((kg, i) => kg + gearIn(own.pack[i]!).kg * own.pack[i]!.n, 0).toFixed(3)} kg`]]} />}
           </>
         )}
       </div>
@@ -558,17 +560,13 @@ export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape
 
 /** How much affixes add, or take off, after what they do it to. */
 const Gain = ({ children }: { children: string }) => children && <> <span className="whitespace-nowrap">({children})</span></>
-/** A number, with what is told of it: its sign, its bounds, its unit. */
-const NUMBER = /([+−]?\d[\d.~]*(?:%|°|\u00a0(?:秒|kg|分钟))?)/
 
 /** An affix's name, in the colour of how good it is (`by`: none told, in none). */
 export const AffixName = ({ id, by }: { id: AffixId; by?: number }) => <span className={cn('font-medium whitespace-nowrap', by !== undefined && QUALITY_TEXT[affixQuality({ id, by })])}>{affixName(id)}</span>
 /** What one does, the numbers alone in full colour (the user's choice, 2026-12-23); and, of a thing that has it (`stack`), how much that comes to. */
 const AffixDoes = ({ id, by, is, stack }: { id: AffixId; by?: number; is: Gear['is']; stack?: Stack }) => (
   <span className="break-keep tabular-nums">
-    {affixText(id, is, by)
-      .split(NUMBER)
-      .map((part, i) => part && <span key={i} className={i % 2 ? 'whitespace-nowrap' : 'text-muted-foreground'}>{part}</span>)}
+    <span className="text-muted-foreground [&_span]:whitespace-nowrap">{affixText(id, is, by)}</span>
     {stack && by !== undefined && <Gain>{gainOf(stack, id, [{ id, by }])}</Gain>}
   </span>
 )
@@ -583,7 +581,7 @@ export const AffixList = ({ affixes, is, stack, className }: { affixes?: readonl
   !!affixes?.length && (
     <>
       <AffixRule />
-      <ul aria-label="词条" className={cn('grid gap-x-6 gap-y-1 text-[15px] leading-5 sm:grid-cols-2 landscape-phone:grid-cols-2', className)}>
+      <ul aria-label={t('weat.pack.affixes')} className={cn('grid gap-x-6 gap-y-1 text-[15px] leading-5 sm:grid-cols-2 landscape-phone:grid-cols-2', className)}>
         {affixes.map((a) => (
           <li key={a.id}>
             <AffixLine {...a} is={is} stack={stack} />
@@ -604,17 +602,17 @@ export function Load({ own }: { own: Sheet }) {
   )
 }
 /** So many in a second, from how long one takes (s). */
-export const rateText = (everyS: number) => `${+(1 / everyS).toFixed(2)} 次/s`
+export const rateText = (everyS: number) => t('weat.unit.perSecond', { n: +(1 / everyS).toFixed(2) })
 export const percentText = (share: number) => `${Math.round(share * 100)}%`
 const clothingFacts = (c: Clothing): [string, string][] => [
-  ['部位', WEAR_NAMES[c.place]],
-  ...(c.guard ? [['伤害减免', percentText(c.guard)] as [string, string]] : []),
-  ...(c.cover ? [['外伤防护', percentText(c.cover)] as [string, string]] : []),
-  ...(c.pace ? [['移动速度', `${c.pace > 0 ? '+' : '−'}${percentText(Math.abs(c.pace))}`] as [string, string]] : []),
-  ...(c.carryKg ? [['负重上限', `+${c.carryKg} kg`] as [string, string]] : []),
+  [t('weat.fact.place'), wearName(c.place)],
+  ...(c.guard ? [[t('weat.fact.guard'), percentText(c.guard)] as [string, string]] : []),
+  ...(c.cover ? [[t('weat.fact.cover'), percentText(c.cover)] as [string, string]] : []),
+  ...(c.pace ? [[t('weat.fact.pace'), `${c.pace > 0 ? '+' : '−'}${percentText(Math.abs(c.pace))}`] as [string, string]] : []),
+  ...(c.carryKg ? [[t('weat.fact.loadMost'), `+${c.carryKg} kg`] as [string, string]] : []),
 ]
 /** So many are left of the most there can be; not told how many: a thing of its kind, no one's. What never wears out says so. */
-const leftText = (left: number | undefined, most: number) => (most === Infinity ? '永不损坏' : left === undefined ? `${most}` : `${left} / ${most}`)
+const leftText = (left: number | undefined, most: number) => (most === Infinity ? t('weat.unit.neverBreaks') : left === undefined ? `${most}` : `${left} / ${most}`)
 /** A weapon's numbers are told as they are without its affixes, and how much those add after each: 79 (+12). What it has left, of what it lasts or holds, is told of all there is. */
 export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
   const gear: Gear = gearIn(stack)
@@ -625,17 +623,17 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       <Gain>{gainOf(stack, id)}</Gain>
     </>
   )
-  const weight: [string, string] = ['重量', `${+(gear.kg * stack.n).toFixed(3)} kg`]
+  const weight: [string, string] = [t('weat.fact.weight'), `${+(gear.kg * stack.n).toFixed(3)} kg`]
   if (gear.is === 'weapon') {
     const bare = gearIn(plain) as Weapon
     return [
-      ['伤害', and(`${bare.damage}`, 'sharp')],
-      ['攻击距离', and(`${bare.reach} m`, 'long')],
-      ['攻击速度', and(rateText(bare.everyS), 'quick')],
-      ['耐久度', leftText(stack.left, gear.hits)],
+      [t('weat.fact.damage'), and(`${bare.damage}`, 'sharp')],
+      [t('weat.fact.reach'), and(`${bare.reach} m`, 'long')],
+      [t('weat.fact.attackSpeed'), and(rateText(bare.everyS), 'quick')],
+      [t('weat.fact.durability'), leftText(stack.left, gear.hits)],
       weight,
-      ['击退', `${gear.push} m`],
-      ['同时命中', `${gear.most} 个`],
+      [t('weat.fact.push'), `${gear.push} m`],
+      [t('weat.fact.most'), t('weat.unit.targets', { n: gear.most })],
     ]
   }
   if (gear.is === 'clothing') return [...clothingFacts(gear), weight]
@@ -643,14 +641,14 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
   if (gear.is === 'gun') {
     const bare = gearIn(plain) as Gun
     return [
-      ['伤害', and(bare.pellets > 1 ? `${bare.damage} × ${bare.pellets}` : `${bare.damage}`, 'sharp')],
-      ['射程', `${gear.range} m`],
-      ['射击速度', and(rateText(bare.everyS), 'quick')],
-      ['弹药', gearOf(gear.ammo).name],
-      ['装弹量', leftText(stack.loaded, gear.holds)],
-      ['装填', and(`${bare.reloadS} 秒`, 'deft')],
-      ['声响范围', and(`${bare.heard} m`, 'silent')],
-      ['耐久度', leftText(stack.left, gear.hits)],
+      [t('weat.fact.damage'), and(bare.pellets > 1 ? `${bare.damage} × ${bare.pellets}` : `${bare.damage}`, 'sharp')],
+      [t('weat.fact.range'), `${gear.range} m`],
+      [t('weat.fact.fireRate'), and(rateText(bare.everyS), 'quick')],
+      [t('weat.fact.ammo'), gearName(gear.ammo)],
+      [t('weat.fact.holds'), leftText(stack.loaded, gear.holds)],
+      [t('weat.fact.reload'), and(t('weat.unit.seconds', { n: bare.reloadS }), 'deft')],
+      [t('weat.fact.heard'), and(`${bare.heard} m`, 'silent')],
+      [t('weat.fact.durability'), leftText(stack.left, gear.hits)],
       weight,
     ]
   }
@@ -658,20 +656,20 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
   // (What an affix gives is told with it.)
   const gives = (Object.entries(gear.gives ?? {}) as [EffectKind, number][]).filter(([k]) => !isOfAffix(k))
   return [
-    ['用时', `${takesOf(gear)} 秒`],
-    ...(gear.health ? [['血量', `+${gear.health}`] as [string, string]] : []),
-    ...(gear.stamina ? [['体力', `+${gear.stamina}`] as [string, string]] : []),
-    ...(gear.cures?.length ? [['解除', gear.cures.map((k) => effectOf(k).name).join('、')] as [string, string]] : []),
-    ...gives.map(([k, s]) => [effectOf(k).name, clockText(s)] as [string, string]),
-    ...(fresh ? [['保质期', lifeText(fresh.leftMs), fresh.isCold ? COLD_TEXT : undefined] as const] : gear.is === 'food' ? [['保质期', longText(gear.roomDays * DAY_MS)] as const] : []),
+    [t('weat.fact.takes'), t('weat.unit.seconds', { n: takesOf(gear) })],
+    ...(gear.health ? [[t('weat.fact.health'), `+${gear.health}`] as [string, string]] : []),
+    ...(gear.stamina ? [[t('weat.fact.stamina'), `+${gear.stamina}`] as [string, string]] : []),
+    ...(gear.cures?.length ? [[t('weat.fact.cures'), listOf(gear.cures.map(effectName))] as [string, string]] : []),
+    ...gives.map(([k, s]) => [effectName(k), clockText(s)] as [string, string]),
+    ...(fresh ? [[t('weat.fact.shelfLife'), lifeText(fresh.leftMs), fresh.isCold ? COLD_TEXT : undefined] as const] : gear.is === 'food' ? [[t('weat.fact.shelfLife'), longText(gear.roomDays * DAY_MS)] as const] : []),
     weight,
   ]
 }
 /** How long food has left. */
-const lifeText = (ms: number) => (ms <= 0 ? '已变质' : `剩余 ${longText(ms)}`)
+const lifeText = (ms: number) => (ms <= 0 ? t('weat.unit.spoiled') : t('weat.unit.left', { time: longText(ms) }))
 /** So long, in the largest unit there is one of. */
 function longText(ms: number) {
-  if (ms >= DAY_MS) return `${Math.round(ms / DAY_MS)} 天`
-  if (ms >= HOUR_MS) return `${Math.round(ms / HOUR_MS)} 小时`
-  return `${Math.ceil(ms / MINUTE_MS)} 分钟`
+  if (ms >= DAY_MS) return t('weat.unit.days', { n: Math.round(ms / DAY_MS) })
+  if (ms >= HOUR_MS) return t('weat.unit.hours', { n: Math.round(ms / HOUR_MS) })
+  return t('weat.unit.minutes', { n: Math.ceil(ms / MINUTE_MS) })
 }

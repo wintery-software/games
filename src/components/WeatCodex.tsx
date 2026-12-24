@@ -3,18 +3,19 @@ import { Apple01Icon, BaseballBatIcon, BulletIcon, FirstAidKitIcon, GunIcon, Hea
 import type { IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { listOf, t } from '@/i18n'
 import { CHOSEN } from '@/components/accent'
 import { GlassButton } from '@/components/kit'
 import { useUprightPhone } from '@/components/layout'
 import { PanesDialog } from '@/components/PanesDialog'
 import { Details, type FactRow } from '@/components/WeatDetails'
 import { factsOf as effectFactsOf } from '@/components/WeatEffects'
-import { factsOf as gearFactsOf, Picture, type PictureOf } from '@/components/WeatPack'
+import { factsOf as gearFactsOf, Picture, type PictureOf, rateText } from '@/components/WeatPack'
 import { CODEX, CODEX_ENTRIES, type CodexEntry, type CodexSection, entriesOf } from '@/weat/codex'
 import { effectIcon } from '@/weat/effectIcons'
 import { effectOf } from '@/weat/effectKinds'
-import { gearOf } from '@/weat/gear'
 import type { Play } from '@/weat/play'
+import { effectName, gearName, kindName, zombieName } from '@/weat/say'
 import { NOTE } from '@/weat/style'
 import { UNKNOWN_ICON } from '@/weat/unknownIcon'
 import { type ZombieInfo, type ZombieKind, zombieOf } from '@/weat/zombies'
@@ -33,24 +34,24 @@ function zombiePictureOf(play: Play, kind: ZombieKind) {
 
 function zombieFactsOf({ health, damage, v, everyS, coins, gives, guard, spitR, burst, screamR }: ZombieInfo): FactRow[] {
   return [
-    ['血量', `${health}`],
-    ...(damage ? [['伤害', `${damage}`] as const, ['攻击速度', `${+(1 / everyS).toFixed(2)} 次/s`] as const] : []),
-    ['移动速度', `${v} m/s`],
-    ...(guard ? [['正面伤害减免', `${Math.round((1 - guard) * 100)}%`] as const] : []),
-    ...(spitR ? [['喷吐距离', `${spitR} m`] as const] : []),
-    ...(burst ? [['自爆伤害', `${burst.damage}`] as const, ['自爆范围', `${burst.r} m`] as const] : []),
-    ...(screamR ? [['尖叫范围', `${screamR} m`] as const] : []),
-    ...(gives ? [['造成状态', gives.map((g) => effectOf(g.effect).name).join('、')] as const] : []),
-    ['金币', `${coins}`],
+    [t('weat.fact.health'), `${health}`],
+    ...(damage ? [[t('weat.fact.damage'), `${damage}`] as const, [t('weat.fact.attackSpeed'), rateText(everyS)] as const] : []),
+    [t('weat.fact.pace'), `${v} m/s`],
+    ...(guard ? [[t('weat.fact.frontGuard'), `${Math.round((1 - guard) * 100)}%`] as const] : []),
+    ...(spitR ? [[t('weat.fact.spitRange'), `${spitR} m`] as const] : []),
+    ...(burst ? [[t('weat.fact.burstDamage'), `${burst.damage}`] as const, [t('weat.fact.burstRange'), `${burst.r} m`] as const] : []),
+    ...(screamR ? [[t('weat.fact.screamRange'), `${screamR} m`] as const] : []),
+    ...(gives ? [[t('weat.fact.inflicts'), listOf(gives.map((g) => effectName(g.effect)))] as const] : []),
+    [t('weat.fact.coins'), `${coins}`],
   ]
 }
 
 /** What is told of each kind of a section, and its picture. */
 function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { name: string; facts: () => readonly FactRow[]; picture: () => ReactNode }[] {
-  if (section.of === 'zombie') return section.kinds.map((k) => ({ name: zombieOf(k).name, facts: () => zombieFactsOf(zombieOf(k)), picture: () => <Picture src={zombiePictureOf(play, k)} className="size-16" /> }))
-  if (section.of === 'gear') return section.kinds.map((k) => ({ name: gearOf(k).name, facts: () => gearFactsOf({ kind: k, n: 1 }), picture: () => <Picture src={pictureOf(k)} className="size-9" /> }))
+  if (section.of === 'zombie') return section.kinds.map((k) => ({ name: zombieName(k), facts: () => zombieFactsOf(zombieOf(k)), picture: () => <Picture src={zombiePictureOf(play, k)} className="size-16" /> }))
+  if (section.of === 'gear') return section.kinds.map((k) => ({ name: gearName(k), facts: () => gearFactsOf({ kind: k, n: 1 }), picture: () => <Picture src={pictureOf(k)} className="size-9" /> }))
   return section.kinds.map((k) => ({
-    name: effectOf(k).name,
+    name: effectName(k),
     facts: () => effectFactsOf(k),
     picture: () => <img src={effectIcon(k)} alt="" draggable={false} className={cn('pointer-events-none size-9 rounded-lg ring-[1.5px]', effectOf(k).isGood ? 'ring-emerald-400' : 'ring-red-400')} />,
   }))
@@ -115,7 +116,7 @@ function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: 
                 {picture()}
               </GlassButton>
             ) : (
-              <GlassButton key={entries[i]} size="lg" disabled aria-label="未解锁" className={cn('w-full min-w-0 !px-0', height)}>
+              <GlassButton key={entries[i]} size="lg" disabled aria-label={t('weat.codex.locked')} className={cn('w-full min-w-0 !px-0', height)}>
                 <Picture src={UNKNOWN_ICON} className={isLarge ? 'size-12' : 'size-8'} />
               </GlassButton>
             ),
@@ -150,9 +151,9 @@ export function CodexDialog({ open, onOpenChange, codex, play, pictureOf }: { op
     <PanesDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="图鉴"
+      title={t('weat.codex.title')}
       note={count(CODEX_ENTRIES)}
-      sections={CODEX.map((section) => ({ key: section.key, name: section.name, icon: ICONS[section.key], note: count(entriesOf(section)), isFilled: true, content: <Kinds {...{ section, met, play, pictureOf }} /> }))}
+      sections={CODEX.map((section) => ({ key: section.key, name: kindName(section.key), icon: ICONS[section.key], note: count(entriesOf(section)), isFilled: true, content: <Kinds {...{ section, met, play, pictureOf }} /> }))}
     />
   )
 }

@@ -29,7 +29,7 @@ test.each(Object.entries(SIGNS))('%s: its sign is over its door, on its wall, wi
   const way = land.fineOf(chunkOf(door.x, door.z))!.pieces.find((p) => p.kind === 'door' && Math.hypot(x0 + (p.ax + p.bx) / 2 - door.x, z0 + (p.az + p.bz) / 2 - door.z) < 1)!
   for (const [x, z] of [[way.ax, way.az], [way.bx, way.bz]]) expect(Math.abs((z0 + z - az) * ux - (x0 + x - ax) * uz)).toBeLessThan(0.1)
 
-  const name = PLACES.find((p) => p.id === id)!.name
+  const name = PLACES.find((p) => p.id === id)!.name!
   const text = sign.lines.map((l) => l.text).filter((t) => t !== '⌖').join(' ')
   expect(text.toLowerCase()).toBe(name.toLowerCase())
   for (const c of text) expect(c === ' ' || c in GLYPHS, c).toBe(true)

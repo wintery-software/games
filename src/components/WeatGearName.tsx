@@ -1,5 +1,6 @@
 import { QUALITY_TEXT } from '@/components/weatQuality'
-import { namePartsOf, type Stack } from '@/weat/gear'
+import type { Stack } from '@/weat/gear'
+import { namePartsOf } from '@/weat/say'
 
 /** A thing's name: its quality's word in the quality's colour (`isPlain`: in none, on a ground of the accent's), the rest as what is round it. */
 export function GearName({ stack, isPlain }: { stack: Pick<Stack, 'kind' | 'q'>; isPlain?: boolean }) {

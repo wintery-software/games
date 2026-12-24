@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { textOf } from '@/i18n'
 import { type Kept, World } from '@/weat/game'
 import { countOf, GEAR, load, newPack, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
@@ -35,7 +36,7 @@ function make(kind: GunKind, loaded = GUNS[kind].holds, rounds = 0) {
       w.tick(0.1)
       const d = w.drain()
       news.push(...d.all.news)
-      no.push(...d.each.flatMap(({ msg }) => (msg.t === 'no' ? [(msg as Extract<FromWorld, { t: 'no' }>).text] : [])))
+      no.push(...d.each.flatMap(({ msg }) => (msg.t === 'no' ? [textOf((msg as Extract<FromWorld, { t: 'no' }>).said)] : [])))
     }
   }
   return { w, p, news, no, run, zombie: (x: number, z: number, k: 'walker' | 'riot' = 'walker') => w.horde.add(k, x, w.grid.floorUnder(x, z, HEIGHT), z), shots: () => news.filter((n) => n.t === 'shoots').length }

@@ -1,6 +1,9 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { affixesMost, affixFrom, affixQuality, affixText, BLEED_HARM, BLEED_S, openTo, rollFoodAffixes, rollWeaponAffix, type Affix } from '@/weat/affixes'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { textOf } from '@/i18n'
+import { affixText } from '@/weat/say'
+import { affixesMost, affixFrom, affixQuality, BLEED_HARM, BLEED_S, openTo, rollFoodAffixes, rollWeaponAffix, type Affix } from '@/weat/affixes'
 import { type Effects, give, type Powers } from '@/weat/effectKinds'
 import { AFFIX_COST, lookOf, partsIn, scrapOf, type ForgeShows } from '@/weat/forge'
 import { type Player, World } from '@/weat/game'
@@ -18,6 +21,8 @@ import { Sandbox } from '@/weat/sandbox'
 import { effort, guard, loadMost, might, pace } from '@/weat/stats'
 import { zombieOf } from '@/weat/zombies'
 import { through, VILLAGE } from './weatVillage'
+
+const words = (...of: Parameters<typeof affixText>) => renderToStaticMarkup(affixText(...of)).replace(/<[^>]*>/g, '')
 
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -44,12 +49,12 @@ describe('an affix', () => {
     expect(gun('deft', 0.2).reloadS).toBeCloseTo(pistol.reloadS * 0.8)
     expect(gun('roomy', 0.4).holds).toBe(21)
     expect(gun('silent', 0.5).heard).toBe(16)
-    expect(affixText('sharp', 'weapon', 0.12)).toBe('伤害 +12%')
-    expect(affixText('quick', 'gun')).toBe('射击速度 +6~12%')
-    expect(affixText('strong', 'food', 0.15)).toBe('伤害 +15%，5\u00a0分钟')
-    expect(affixText('hearty', 'food', 7.5)).toBe('负重上限 +7.5\u00a0kg，8\u00a0分钟')
-    expect(affixText('refreshing', 'food', 0)).toBe('免疫中毒，5\u00a0分钟')
-    expect(affixText('filling', 'food')).toBe('饱足时间 +50~100%')
+    expect(words('sharp', 'weapon', 0.12)).toBe('伤害 +12%')
+    expect(words('quick', 'gun')).toBe('射击速度 +6~12%')
+    expect(words('strong', 'food', 0.15)).toBe('伤害 +15%，5 分钟')
+    expect(words('hearty', 'food', 7.5)).toBe('负重上限 +7.5 kg，8 分钟')
+    expect(words('refreshing', 'food', 0)).toBe('免疫中毒，5 分钟')
+    expect(words('filling', 'food')).toBe('饱足时间 +50~100%')
   })
   test('is one a weapon may have, none twice, as many as its quality lets it', () => {
     const rnd = seeded()
@@ -103,7 +108,7 @@ describe('an affix', () => {
     // Alone it comes to as much as with the others.
     for (const a of all) expect(gainOf(katana, a.id, [a])).toBe(gainOf(katana, a.id))
     expect(gainOf(withOne('katana', 'sturdy', 0.5, 4), 'sturdy')).toBe('')
-    expect(gainOf(withOne('shotgun', 'sharp', 0.15), 'sharp')).toBe('+5\u00a0×\u00a08')
+    expect(gainOf(withOne('shotgun', 'sharp', 0.15), 'sharp')).toBe('+5 × 8')
     expect(gainOf(withOne('pistol', 'deft', 0.3), 'deft')).toBe('−0.51')
     expect(gainOf(withOne('pistol', 'steady', 0.4), 'steady')).toBe('−1.2°')
     expect(gainOf(withOne('pizza', 'filling', 0.5), 'filling')).toMatch(/^\+\d+:\d\d$/)
@@ -148,7 +153,7 @@ describe('a dish', () => {
     give(effects, 'tireless', 300, {}, 0.3, powers)
     give(effects, 'hearty', 300, {}, 5, powers)
     const self = { health: 100, pack: [newStack('sledgehammer', NOW), newStack('sledgehammer', NOW), newStack('shovel', NOW)], worn: { vest: 'stabVest' as const }, effects, powers }
-    expect(might(self)).toEqual({ value: 1.25, parts: [['强壮', 0.25]] })
+    expect(might(self)).toEqual({ value: 1.25, parts: [['weat.effect.strong', 0.25]] })
     expect(effort(self).value).toBeCloseTo(0.7)
     expect(guard(self).value).toBeCloseTo(1 - 0.84 * 0.9)
     expect(loadMost(self).value).toBe(15)
@@ -180,7 +185,7 @@ function atHome(rnd = seeded()) {
     Object.assign(p, { x: x + f.x + f.w / 2, z: z + f.z + f.d / 2, y: FLOOR_Y })
     w.hear('a', { t: 'act', fixture: f.id, ask: asked })
     const told = w.drain().each.map((e) => e.msg)
-    return { no: told.flatMap((m) => (m.t === 'no' ? [m.text] : [])), shows: told.flatMap((m) => (m.t === 'shows' ? [m.what] : [])).at(-1) }
+    return { no: told.flatMap((m) => (m.t === 'no' ? [textOf(m.said)] : [])), shows: told.flatMap((m) => (m.t === 'shows' ? [m.what] : [])).at(-1) }
   }
   return { w, p, ask }
 }

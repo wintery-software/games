@@ -3,6 +3,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/kit'
+import { cityName } from '@/weat/say'
 import { FIGURE, NOTE } from '@/weat/style'
 import { isNight } from '@/weat/sun'
 import { PLACE, SOURCE, type Weather, WEATHERS } from '@/weat/weather'
@@ -25,7 +26,7 @@ export function WeatherNow({ weather: { kind, temperature } }: { weather: Weathe
         {temperature}°C
       </GlassPopoverTrigger>
       <GlassPopoverContent align="end" className="w-fit gap-1">
-        <GlassPopoverTitle>{PLACE.name}</GlassPopoverTitle>
+        <GlassPopoverTitle>{cityName(PLACE.name)}</GlassPopoverTitle>
         <p className={FIGURE}>
           {WEATHERS[kind]} {temperature}°C
         </p>

@@ -4,6 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
+import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { leavingPage } from '@/shared/keepPage'
 import { PLAN } from '@/weat/downtown'
@@ -23,17 +24,17 @@ export function RefusedDialog({ open, onAllowed: onLet, onEnter }: { open: boole
         {open && <Plan />}
         <div className="flex min-w-0 flex-col gap-5">
           <div className="flex flex-col gap-1.5">
-            <GlassDialogTitle>未获得定位权限</GlassDialogTitle>
-            <GlassDialogDescription className="text-[15px] leading-6 text-foreground">你将随机出现在 Downtown San José</GlassDialogDescription>
-            {open && <p className={NOTE}>开启定位：{stepsToAllow().join(' › ')}</p>}
+            <GlassDialogTitle>{t('weat.refused.title')}</GlassDialogTitle>
+            <GlassDialogDescription className="text-[15px] leading-6 text-foreground">{t('weat.refused.text')}</GlassDialogDescription>
+            {open && <p className={NOTE}>{t('weat.refused.allow', { steps: stepsToAllow() })}</p>}
           </div>
           <GlassDialogFooter className="mt-auto">
             {/* (Refreshed, the page may ask once more, or has heard of what was changed in the settings.) */}
             <GlassButton size="md" onClick={() => (leavingPage(), location.reload())}>
-              重新授权
+              {t('weat.refused.askAgain')}
             </GlassButton>
             <GlassButton size="md" material="tinted" className={ACCENT} onClick={onEnter}>
-              继续进入
+              {t('weat.refused.enter')}
             </GlassButton>
           </GlassDialogFooter>
         </div>
@@ -49,12 +50,12 @@ function Plan() {
   const [isStill] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {
     if (isStill) return
-    const t = setInterval(() => setAt((was) => (was + 1) % places.length), STAY_MS)
-    return () => clearInterval(t)
+    const timer = setInterval(() => setAt((was) => (was + 1) % places.length), STAY_MS)
+    return () => clearInterval(timer)
   }, [isStill, places])
   const put = (x: number, y: number) => ({ left: `${x * 100}%`, top: `${y * 100}%` })
   return (
-    <div role="img" aria-label="Downtown San José 平面地图" className={cn('relative aspect-square w-full overflow-hidden landscape-phone:w-[calc(100dvh-3rem)]', CONTROL)}>
+    <div role="img" aria-label={t('weat.refused.plan')} className={cn('relative aspect-square w-full overflow-hidden landscape-phone:w-[calc(100dvh-3rem)]', CONTROL)}>
       <img src={src} width={1024} height={1024} alt="" draggable={false} className="size-full" />
       {names.map(([name, x, y]) => (
         <span

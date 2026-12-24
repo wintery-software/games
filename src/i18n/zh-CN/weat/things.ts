@@ -9,6 +9,7 @@ export default {
     empty: '空',
     /** A place on the body and what is worn there, read out. */
     wornThere: '{place}：{thing}',
+    load: '负重 <v>{load}</v>',
     picked: '已选取 {n} 项',
     use: '使用',
     stop: '取消',
@@ -22,6 +23,8 @@ export default {
   cook: { cook: '烹饪', dishes: '菜品', ingredients: '食材', made: '已完成{dish}：{affixes}' },
   forge: {
     parts: '零件',
+    /** How many one has. */
+    partsNow: '零件 <v>{n}</v>',
     partsMore: '零件 +{n}',
     partsHave: '零件 {n}/{cost}',
     noWeapons: '背包内无武器',
@@ -33,9 +36,9 @@ export default {
     reset: '重置',
   },
   shop: {
-    restock: '{n} 分钟后补货',
+    restock: '<v>{n} 分钟</v>后补货',
     shelves: '货架',
-    stock: '库存 {n}',
+    stock: '库存 <v>{n}</v>',
     left: '剩余 <v>{n}</v>',
     soldOut: '售罄',
     amount: '数量',

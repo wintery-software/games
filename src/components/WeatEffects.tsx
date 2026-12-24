@@ -5,10 +5,12 @@ import { cn } from 'cn'
 
 import { GlassButton, Tip } from '@/components/kit'
 import { clockText, Details, type FactRow, rateText } from '@/components/WeatDetails'
+import { listOf, t } from '@/i18n'
 import { effectIcon } from '@/weat/effectIcons'
 import { powerBounds } from '@/weat/affixes'
-import { effectOf, EFFECT_KINDS, powerOn, shareLeft, type EffectKind, type Effects, type Powers, type Spans } from '@/weat/effectKinds'
+import { effectOf, EFFECT_KINDS, shareLeft, type EffectKind, type Effects, type Powers, type Spans } from '@/weat/effectKinds'
 import { GEAR_KINDS, gearOf } from '@/weat/gear'
+import { effectName, gearName, placeName, powerFact } from '@/weat/say'
 import { MARK } from '@/weat/style'
 
 // What the player is under, on the screen: a picture for each (weat/effectIcons.ts), what is left of its time a shade
@@ -48,7 +50,7 @@ export function EffectIcons({ own: { effects, spans, powers }, tipSide = 'top', 
   const under = useLeft(effects)
   if (!under.length) return null
   return (
-    <ul aria-label="状态" className={cn('flex flex-wrap', className)}>
+    <ul aria-label={t('weat.kind.effect')} className={cn('flex flex-wrap', className)}>
       {under.map(({ kind, left }) => (
         <li key={kind} className={cn('flex', COMES)}>
           <EffectIcon kind={kind} left={left} span={spans[kind]} power={powers[kind]} side={tipSide} />
@@ -74,7 +76,7 @@ function EffectPicture({ kind, left, span, className, children }: { kind: Effect
   const share = shareLeft(left, span)
   return (
     <span className={cn('relative block', effectOf(kind).isGood ? 'ring-emerald-400' : 'ring-red-400', className)}>
-      <img src={effectIcon(kind)} alt={effectOf(kind).name} draggable={false} className="pointer-events-none size-full rounded-[inherit]" />
+      <img src={effectIcon(kind)} alt={effectName(kind)} draggable={false} className="pointer-events-none size-full rounded-[inherit]" />
       {share !== null && <span className="absolute inset-0 rounded-[inherit]" style={{ background: sweep(share) }} />}
       {children}
     </span>
@@ -82,7 +84,7 @@ function EffectPicture({ kind, left, span, className, children }: { kind: Effect
 }
 
 function EffectIcon({ kind, left, span, power, side }: { kind: EffectKind; left: number | null; span?: number; power?: number; side: 'top' | 'bottom' }) {
-  const { name } = effectOf(kind)
+  const name = effectName(kind)
   return (
     <Tip side={side} content={<Details name={name} facts={factsOf(kind, left, power)} />}>
       {/* (The button is larger than its picture, for a finger.) */}
@@ -101,27 +103,26 @@ function EffectIcon({ kind, left, span, power, side }: { kind: EffectKind; left:
 }
 
 /** What each one is under gives or takes of their health. */
-export const healthFacts = (effects: Effects): FactRow[] => EFFECT_KINDS.flatMap((k) => (k in effects && effectOf(k).health ? [[effectOf(k).name, rateText(effectOf(k).health!)] as const] : []))
+export const healthFacts = (effects: Effects): FactRow[] => EFFECT_KINDS.flatMap((k) => (k in effects && effectOf(k).health ? [[effectName(k), rateText(effectOf(k).health!)] as const] : []))
 
-const AID = '救护站'
 const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`
 
 /** What it does (`power`: of so much; none: between which bounds), how long it has left (if someone is under it), and what ends it. */
 export function factsOf(kind: EffectKind, left?: number | null, power?: number): FactRow[] {
-  const does = powerOn(kind, power ?? powerBounds(kind) ?? 0)
+  const does = powerFact(kind, power ?? powerBounds(kind) ?? 0)
   const { isGood, health, least, rest, isLame, isNumb, isProof } = effectOf(kind)
   const cures = GEAR_KINDS.filter((g) => {
     const gear = gearOf(g)
     return 'cures' in gear && gear.cures?.includes(kind)
-  }).map((g) => gearOf(g).name)
+  }).map(gearName)
   return [
-    ...(health ? [['血量', `${rateText(health)}${least ? ` (≥${least})` : ''}`] as const] : []),
-    ...(rest ? [['体力恢复', `${signed(Math.round((rest - 1) * 100))}%`] as const] : []),
-    ...(isLame ? [['疾跑', '0%'] as const] : []),
-    ...(isNumb ? [['疾跑', '100%'] as const] : []),
-    ...(isProof ? [['伤害减免', '100%'] as const] : []),
+    ...(health ? [[t('weat.fact.health'), `${rateText(health)}${least ? ` (≥${least})` : ''}`] as const] : []),
+    ...(rest ? [[t('weat.fact.rest'), `${signed(Math.round((rest - 1) * 100))}%`] as const] : []),
+    ...(isLame ? [[t('weat.fact.sprinting'), '0%'] as const] : []),
+    ...(isNumb ? [[t('weat.fact.sprinting'), '100%'] as const] : []),
+    ...(isProof ? [[t('weat.fact.guard'), '100%'] as const] : []),
     ...(does ? [does] : []),
-    ...(left === undefined ? [] : [['剩余时间', left === null ? '∞' : clockText(Math.ceil(left))] as const]),
-    ...(isGood ? [] : [['治疗', [...cures, AID].join('、')] as const]),
+    ...(left === undefined ? [] : [[t('weat.fact.timeLeft'), left === null ? '∞' : clockText(Math.ceil(left))] as const]),
+    ...(isGood ? [] : [[t('weat.fact.treatment'), listOf([...cures, placeName('aid')])] as const]),
   ]
 }
