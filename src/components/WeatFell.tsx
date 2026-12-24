@@ -29,8 +29,13 @@ const EDGED = '[--edge:color-mix(in_oklab,var(--scrim)_80%,transparent)] [text-s
 const FLOAT_AFTER_MS = 1000
 const FLOAT_MS = 2400
 const partsOf = (locale: Locale) => DEATH_WORD[locale].map((rows) => ({ src: pictureOfSquares(rows), w: rows[0].length, h: rows.length }))
-/** (Made once, before it is needed: it is there at once.) */
-const WORDS = { 'zh-CN': partsOf('zh-CN'), en: partsOf('en') }
+/** (Each made once.) */
+const words = new Map<Locale, ReturnType<typeof partsOf>>()
+function wordIn(locale: Locale) {
+  const word = words.get(locale) ?? partsOf(locale)
+  words.set(locale, word)
+  return word
+}
 /** So many squares of it, on the page. */
 const squares = (n: number) => `calc(var(--square) * ${n})`
 
@@ -46,8 +51,8 @@ function Word() {
   return (
     <div aria-hidden className="flex flex-col items-center gap-[calc(var(--square)*2)] [--square:3px] sm:[--square:4px] landscape-phone:[--square:2px]">
       <img ref={ghost} src={GHOST_ICON} alt="" decoding="sync" draggable={false} className={picture} style={{ width: squares(16), height: squares(16) }} />
-      <div className="relative flex items-start gap-[calc(var(--square)*2)]">
-        {WORDS[locale].map(({ src, w, h }, i) => (
+      <div className="relative flex items-start justify-center gap-[calc(var(--square)*2)] max-sm:[&:lang(es)]:flex-wrap">
+        {wordIn(locale).map(({ src, w, h }, i) => (
           <img key={i} src={src} alt="" decoding="sync" draggable={false} className={picture} style={{ width: squares(w), height: squares(h) }} />
         ))}
       </div>
