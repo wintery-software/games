@@ -42,9 +42,9 @@
    layout for it (and for a phone held upright). The same query in script: LANDSCAPE_PHONE_QUERY (components/layout.ts). */
 @custom-variant landscape-phone (@media (orientation: landscape) and (max-height: 540px));
 
-/* What a press does something to, by what it is; what is no control to the page (a row, a picture, a place on a canvas) says so by `data-pressable`. Not where it cannot be used. (cmdk writes `data-disabled="false"` on what can.) */
+/* What a press does something to, by what it is; what is no control to the page (a row, a picture, a place on a canvas) says so by `data-pressable`. Not where it cannot be used. (cmdk writes `data-disabled="false"` on what can.) It weighs nothing, so that whatever says more of a thing wins. */
 @custom-variant pressable {
-  &:is(
+  &:where(
       a[href],
       button,
       summary,
