@@ -153,7 +153,7 @@ describe('the surgery', () => {
   })
   test('tells its price before it begins, and there is a place to lie on the table', () => {
     const plan = planOf(AID_ID)
-    expect(doingsOf(TABLE, plan, [], SURGERY_COINS)[0]).toMatchObject({ coins: SURGERY_COINS })
+    expect(doingsOf(TABLE, plan, [], SURGERY_COINS)[0]).toMatchObject({ price: SURGERY_COINS })
     expect(doingsOf(TABLE, plan, [], SURGERY_COINS)[0].isOff).toBeUndefined()
     expect(doingsOf(TABLE, plan, [], SURGERY_COINS - 1)[0].isOff).toBe(true)
     expect(spotsOf(TABLE, { x: 0, z: 0 })).toHaveLength(1)

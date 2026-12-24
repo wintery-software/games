@@ -137,7 +137,7 @@ describe('in the world', () => {
 describe('what is come by', () => {
   test('is now and then better than plain, and never worn from the start past its own', () => {
     const rnd = seeded(5)
-    const all = Array.from({ length: 1500 }, () => [dropOf('brute', NOW, rnd), ...lootOf('equipment', NOW, rnd).stacks, ...lootOf('shelf', NOW, rnd).stacks]).flat().filter((s) => s !== null)
+    const all = Array.from({ length: 1500 }, () => [dropOf('brute', NOW, rnd), ...lootOf('equipment', NOW, rnd), ...lootOf('shelf', NOW, rnd)]).flat().filter((s) => s !== null)
     expect(new Set(all.map((s) => s.q ?? 0))).toEqual(new Set(QUALITIES))
     for (const s of all) {
       const gear = gearIn(s)

@@ -28,7 +28,7 @@ import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Gri
 import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
 import type { Pose } from './falling'
 import { GEAR_KINDS, type GearKind } from './gear'
-import type { DropKind } from './net'
+import type { DropKind, HeldKind } from './net'
 import { gearModel, isLong } from './gearModel'
 import type { Gender } from './gender'
 import type { Item } from './hotbar'
@@ -203,7 +203,9 @@ type Sitter = { mesh: T.Object3D; middle: T.Vector3; r: number }
 type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 /** Someone's body, on its bones: what the right is of comes first of its legs and arms. `grip`: what the right hand holds, turned about it. */
 type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion }
-export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; held: GearKind | null } }
+/** Where a crate is held, from where the chest turns (m). */
+const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
+export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null } }
 export type ZombieModel = T.Group & { userData: Figure }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
 export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; seen: string } }
@@ -329,7 +331,7 @@ export class Stage {
   private ghostMaterial: T.MeshLambertMaterial
   private sheepGeometry = sheepModel()
   private bombGeometry = bombModel()
-  private gear = new Map<DropKind, T.BufferGeometry>()
+  private gear = new Map<DropKind | HeldKind, T.BufferGeometry>()
   private gearPictures = new Map<GearKind, string>()
   private legGeometry: T.BufferGeometry
   private bladesGeometry: T.BufferGeometry
@@ -784,10 +786,12 @@ export class Stage {
   }
   person(id: string, worn?: Worn, gender?: Gender): PersonModel {
     const g = new T.Group() as PersonModel
-    const grip = new T.Group()
-    g.userData = { ...this.body(personGeometry(id, worn, gender), new Motion(null, idHash(id) % 997)), grip, held: null }
+    const [grip, load] = [new T.Group(), new T.Group()]
+    g.userData = { ...this.body(personGeometry(id, worn, gender), new Motion(null, idHash(id) % 997)), grip, load, held: null }
     grip.position.set(0, -FOREARM_L, 0.02)
     g.userData.bones.foreR.add(grip)
+    load.position.copy(LOAD_AT)
+    g.userData.bones.chest.add(load)
     g.add(g.userData.mesh)
     this.scene.add(g)
     return g
@@ -798,21 +802,22 @@ export class Stage {
     p.userData.mesh.geometry = personGeometry(id, worn, gender)
   }
   /** What is in someone's hand; null: nothing. */
-  hold(p: PersonModel, kind: GearKind | null) {
+  hold(p: PersonModel, kind: HeldKind | null) {
     if (p.userData.held === kind) return
     p.userData.held = kind
     p.userData.motion.holds(holdOf(kind))
     p.userData.grip.clear()
+    p.userData.load.clear()
     if (!kind) return
     const m = this.mesh(this.gearGeometry(kind))
-    if (!isLong(kind)) m.scale.setScalar(0.55)
+    if (kind !== 'crate' && !isLong(kind)) m.scale.setScalar(0.55)
     // (Seen through walls with whoever holds it.)
     if (p === this.figure?.model) m.layers.enable(FIGURE_LAYER)
     const outline = this.outlined.get(p)
     if (outline) m.layers.enable(OUTLINES[outline])
-    p.userData.grip.add(m)
+    p.userData[kind === 'crate' ? 'load' : 'grip'].add(m)
   }
-  private gearGeometry(kind: DropKind) {
+  private gearGeometry(kind: DropKind | HeldKind) {
     let g = this.gear.get(kind)
     if (!g) this.gear.set(kind, (g = gearModel(kind)))
     return g
@@ -1373,7 +1378,7 @@ export class Stage {
       const { body, lamps, brakes } = carParts(look)
       yield put(body, lamps, brakes)
     }
-    for (const kind of [...GEAR_KINDS, 'coins'] as const) yield put(this.gearGeometry(kind))
+    for (const kind of [...GEAR_KINDS, 'coins', 'crate'] as const) yield put(this.gearGeometry(kind))
   }
   /** Draws all there is once, in sight or not, every way it is ever drawn, so that the graphics card has it all from then on: with each step those of one kind, and how many steps of all are done by then (0 to 1). */
   *rehearse() {

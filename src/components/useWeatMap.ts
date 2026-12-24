@@ -1,8 +1,9 @@
 import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
 import { Location01Icon, SkullIcon } from '@hugeicons/core-free-icons'
 
+import { colourOf } from '@/components/colours'
 import { partsOf } from '@/components/mapIcons'
-import { drawBadge, drawPlayer, drawZombies, GROUND, INK, OWN } from '@/components/mapMarks'
+import { drawBadge, drawPlayer, drawZombies, drawZones } from '@/components/mapMarks'
 import { drawRoom } from '@/components/weatRoomMap'
 import { isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
 import { type Landmark, landmarksOf } from '@/weat/landmarks'
@@ -11,6 +12,7 @@ import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, type Over, SMALL_BA
 import type { Play, RoomNow } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { DRAG_RAD } from '@/weat/turning'
+import { isHard } from '@/weat/zones'
 
 // Weat's map on a canvas: the picture the game keeps of the area (weat/map.ts), with the player on it. The player's maps
 // (WeatMap.tsx) and the dev panel's (WeatDev.tsx) are drawn, dragged and zoomed by this.
@@ -43,7 +45,6 @@ const [SKULL, ...SKULL_FACE] = partsOf(SkullIcon)
 /** The way they are led along: so wide, with a darker rim so wide on each side (px). */
 const ROUTE_PX = 5
 const ROUTE_RIM_PX = 1.5
-const ROUTE_RIM = '#075985'
 /** The place marked: a pin so large, its point on the place. */
 export const PIN_PX = 26
 const [PIN, PIN_EYE] = partsOf(Location01Icon)
@@ -85,7 +86,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       if (!view) return
       const { room } = view
       const zombies = room ? room.zombies : play.zombiesNear(ZOMBIES_R)
-      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs},${play.level},${JSON.stringify(play.rises)}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const dpr = devicePixelRatio
@@ -100,8 +101,8 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
           return { x: Math.round(x / OVER_STEP_PX) * OVER_STEP_PX, y: Math.round((y - up) / OVER_STEP_PX) * OVER_STEP_PX, r }
         }
         const overs = [over(me, arrowPx), ...(play.mark ? [over(play.mark, PIN_PX / 2, PIN_PX / 2)] : []), ...(play.fellAt ? [over(play.fellAt, SKULL_PX / 2)] : [])]
-        const as = JSON.stringify([view.scale, view.turn, overs])
-        if (as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, widthOf, overs)), (laid = as)
+        const as = JSON.stringify([view.scale, view.turn, overs, play.rises])
+        if (as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, widthOf, overs, play.rises)), (laid = as)
       }
       g.font = font
       draw(g, play, view, me, w, h, dpr, names?.current ?? null, landmarks, arrowPx, now.current.marks, zombies)
@@ -134,22 +135,23 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     for (const p of route) g.lineTo(...at(p.x, p.z))
     g.lineJoin = g.lineCap = 'round'
     g.lineWidth = ROUTE_PX + ROUTE_RIM_PX * 2
-    g.strokeStyle = ROUTE_RIM
+    g.strokeStyle = colourOf('map-route-edge')
     g.stroke()
     g.lineWidth = ROUTE_PX
-    g.strokeStyle = OWN
+    g.strokeStyle = colourOf('highlight')
     g.stroke()
   }
 
   if (names) {
+    drawZones(g, at)
     const [ox, oy] = at(0, 0)
     const isSeen = (x: number, y: number, r: number) => Math.abs(x + ox) < w / 2 + r && Math.abs(y + oy) < h / 2 + r
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.lineJoin = 'round'
     g.lineWidth = 3
-    g.strokeStyle = GROUND
-    g.fillStyle = INK
+    g.strokeStyle = colourOf('popover')
+    g.fillStyle = colourOf('foreground')
     const write = (text: string, x: number, y: number) => (g.strokeText(text, x, y), g.fillText(text, x, y))
     for (const { name, x, y, turn, w: wide } of names.streets) {
       if (!isSeen(x, y, wide)) continue
@@ -158,6 +160,18 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
       g.rotate(turn)
       write(name, 0, 0)
       g.restore()
+    }
+    for (const { word, levels, from, x, y, w: wide } of names.zones) {
+      if (!isSeen(x, y, wide)) continue
+      g.textAlign = 'left'
+      const [left, middle] = [x + ox - wide / 2, y + oy]
+      g.strokeText(word + levels, left, middle)
+      g.fillStyle = colourOf('muted-foreground')
+      g.fillText(word, left, middle)
+      g.fillStyle = colourOf(isHard(from, play.level) ? 'destructive' : 'foreground')
+      g.fillText(levels, left + g.measureText(word).width, middle)
+      g.textAlign = 'center'
+      g.fillStyle = colourOf('foreground')
     }
     for (const { of, x, y, text } of names.places) {
       if (!isSeen(x, y, 200)) continue
@@ -178,7 +192,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   }
 
   g.lineWidth = 2
-  g.strokeStyle = '#fff'
+  g.strokeStyle = colourOf('foreground')
   for (const { x, z, color } of marks) {
     g.beginPath()
     g.arc(...at(x, z), MARK_R_PX, 0, Math.PI * 2)
@@ -197,7 +211,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     g.scale(size / 24, size / 24)
     g.translate(-12, -12)
     g.lineJoin = g.lineCap = 'round'
-    g.strokeStyle = GROUND
+    g.strokeStyle = colourOf('popover')
     g.lineWidth = 4
     g.stroke(new Path2D(shape))
     g.fillStyle = color
@@ -209,14 +223,14 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   // Where they last fell, and the place they have marked.
   if (play.fellAt) {
     const [px, py] = at(play.fellAt.x, play.fellAt.z)
-    sign(px, py, SKULL_PX, SKULL, '#fff', () => {
+    sign(px, py, SKULL_PX, SKULL, colourOf('foreground'), () => {
       for (const d of SKULL_FACE) g.stroke(new Path2D(d))
     })
   }
   if (play.mark) {
     const [px, py] = at(play.mark.x, play.mark.z)
-    sign(px, py - PIN_PX / 2, PIN_PX, PIN, OWN, () => {
-      g.fillStyle = GROUND
+    sign(px, py - PIN_PX / 2, PIN_PX, PIN, colourOf('highlight'), () => {
+      g.fillStyle = colourOf('popover')
       g.fill(new Path2D(PIN_EYE))
     })
   }

@@ -25,7 +25,7 @@ const TOLD_MS = 4000
 export const TakesTime = ({ name, icon, s, from }: { name: string; icon: typeof Search01Icon; s: number; from: number }) => (
   <div role="progressbar" aria-label={name} className={cn(GROUND, 'absolute grid size-12 -translate-1/2 place-items-center rounded-full')}>
     <HugeiconsIcon icon={icon} className="size-5" />
-    <UseRing using={{ s, from }} className="!size-12 [&>:first-child]:stroke-foreground/15 [&>:last-child]:stroke-sky-300" />
+    <UseRing using={{ s, from }} className="!size-12 [&>:first-child]:stroke-foreground/15 [&>:last-child]:stroke-highlight" />
   </div>
 )
 
@@ -63,7 +63,7 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
       aria-live="polite"
     >
       {now.is === 'stopped' && <span className="text-destructive">搜索中断</span>}
-      {(now.is === 'empty' || (now.is === 'found' && !now.got.length && !now.coins && !now.isLeft)) && <span className="text-muted-foreground">空</span>}
+      {(now.is === 'empty' || (now.is === 'found' && !now.got.length && !now.isLeft)) && <span className="text-muted-foreground">未找到物品</span>}
       {now.is === 'found' && (
         <>
           {now.got.map(({ kind, n, q }, i) => (
@@ -75,7 +75,6 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
               <span className="tabular-nums">×{n}</span>
             </span>
           ))}
-          {!!now.coins && <Coins n={now.coins} />}
           {now.isLeft && <span className="text-destructive">背包已满</span>}
         </>
       )}

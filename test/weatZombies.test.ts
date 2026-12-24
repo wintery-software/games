@@ -131,7 +131,7 @@ describe('the land is left as it is', () => {
 
 describe('fighting', () => {
   const locked = () => make(undefined, LOCKED)
-  test('a zombie comes, strikes, and is killed for coins', () => {
+  test('a zombie comes, strikes, and is killed: for experience, never for coins', () => {
     const w = locked()
     const p = put(w, X, Z)
     w.horde.clear(p, 999)
@@ -146,9 +146,10 @@ describe('fighting', () => {
       if (z) w.hear('a', { t: 'swing', facing: Math.atan2(z.x - p.x, z.z - p.z) })
     })
     expect(has(news, 'zombieDied')).toBe(true)
-    expect(p.coins).toBeGreaterThanOrEqual(zombieOf('walker').coins)
+    expect(p.xp).toBeGreaterThanOrEqual(zombieOf('walker').xp)
+    expect(p.coins).toBe(0)
     expect(p.life.slain).toBeGreaterThan(0)
-    expect(told.some((m) => m.t === 'got' && m.coins)).toBe(true)
+    expect(told.some((m) => m.t === 'got' && m.coins)).toBe(false)
     expect(p.pack[0]!.left).toBeLessThan(left)
   })
   test('a swing strikes what is before one and in reach, no more', () => {
