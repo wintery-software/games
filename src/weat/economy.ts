@@ -1,0 +1,33 @@
+// The numbers of Weat's economy: what things cost, on what terms its shops trade. They are of its world and not of its
+// code: kept in the database, one row each (migrations/0013), and changed there alone, by one act for everyone who may
+// (worker/weatEconomy.ts), while the game goes on. The server and every page are told of each change, and go by the same.
+//
+// (It reads nothing else of the game: the tests set it before any of that is there.)
+
+import type { GearKind } from './gear'
+
+/** Of one shop: how many times the price it asks (of all but guns), how many times as much of each thing a truck brings it, so many coins it has from one truck to the next for what it takes, and what share it gives of what a thing is worth. */
+export const TERMS = ['shop/priceRate', 'shop/stockRate', 'shop/cash', 'shop/buyRate'] as const
+export type Term = (typeof TERMS)[number]
+/** A thing's kind: what it costs, by the box where it comes so. */
+export type EconomyItem = GearKind | Term
+
+/** What holds everywhere is of no place; of a shop, by its id (shops.ts), its terms, and the prices that are its own. */
+export const EVERYWHERE = ''
+export type EconomyRow = { place: string; item: string; value: number | null }
+/** As it is kept. `isHeld`: set by a person. */
+export type EconomyKept = EconomyRow & { isHeld: boolean }
+/** `was`: what it was as the change was made up. */
+export type EconomyChange = EconomyRow & { was: number | null }
+export type Economy = Record<string, Record<string, number>>
+
+/** (Null: no longer set.) */
+export function economyFrom(rows: readonly EconomyRow[]): Economy {
+  const economy: Economy = {}
+  for (const { place, item, value } of rows) if (value !== null) (economy[place] ??= {})[item] = value
+  return economy
+}
+
+let now: Economy = {}
+export const setEconomy = (economy: Economy) => void (now = economy)
+export const valueOf = (item: EconomyItem, place = EVERYWHERE): number | undefined => now[place]?.[item]

@@ -17,7 +17,7 @@ import { richOf, t } from '@/i18n'
 import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { shelfIn } from '@/weat/rooms/shops'
 import { kindName, placeName, thingName } from '@/weat/say'
-import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, qualityOf, SHELVES, shelfOf, shopOf, soldNow, type SaleAsk, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
+import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, SHELVES, shelfOf, shopOf, truckOf, type SaleAsk, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
 import { NAME, NOTE, PANEL, PANEL_SMALL, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
@@ -36,7 +36,7 @@ const boxText = (kind: GearKind) => (boxOf(kind) > 1 ? ` ×${boxOf(kind)}` : '')
 const ON_CHOSEN = (inside: ReactNode) => <span className="text-chosen-foreground">{inside}</span>
 
 export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelProps) {
-  const { shop: id, sold: told, bought, isSale } = (shows ?? {}) as Partial<ShopShows>
+  const { shop: id, stock, bought, isSale } = (shows ?? {}) as Partial<ShopShows>
   const shop = shopOf(id)
   const [now, setNow] = useState(Date.now)
   const [shelf, setShelf] = useState<Shelf | null>(shelfIn(fixture.id))
@@ -60,17 +60,23 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
     setMany(1)
   })
 
-  if (!shop) return <GlassDialogContent className={PANEL_SMALL}><DialogHead title={thingName(fixture)} /></GlassDialogContent>
+  // (Another truck has come, or is about to by the server's clock: what it brought is asked for until it is told.)
+  const isOld = !!stock && stock.truck < truckOf(now)
+  useEffect(() => {
+    if (isOld) ask({})
+  }, [isOld, now])
 
-  const goods = goodsOf(shop.kind)
+  if (!shop || !stock) return <GlassDialogContent className={PANEL_SMALL}><DialogHead title={thingName(fixture)} /></GlassDialogContent>
+
+  const goods = goodsOf(shop)
   const shelves = SHELVES.filter((s) => goods.some((k) => shelfOf(k) === s))
   const at = [shelf, LAST_SHELF.get(shop.id)].find((s) => s && shelves.includes(s)) ?? shelves[0]
   const here = goods.filter((k) => shelfOf(k) === at)
-  const sold = soldNow(told, now)
-  const kind = picked && here.includes(picked) ? picked : (here.find((k) => leftAt(shop, k, sold)) ?? here[0])
-  const quality = qualityOf(shop, kind, sold.truck)
-  const price = priceAt(shop.kind, kind, quality)
-  const left = leftAt(shop, kind, sold)
+  const qualityOf = (k: GearKind) => stock.goods[k]?.q ?? 0
+  const kind = picked && here.includes(picked) ? picked : (here.find((k) => leftAt(stock, k)) ?? here[0])
+  const quality = qualityOf(kind)
+  const price = priceAt(shop, kind, quality)
+  const left = leftAt(stock, kind)
   const most = Math.min(BUY_MAX, left, Math.floor(own.coins / price), Math.floor(roomFor(own.pack, kind, quality) / boxOf(kind)))
   const n = Math.max(1, Math.min(many, most))
   const lack = !left ? t('weat.shop.soldOut') : own.coins < price ? t('weat.no.coins') : !most ? t('weat.no.packFull') : null
@@ -89,7 +95,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
           ))}
         </GlassButtonGroup>
       )}
-      {isSelling && <SellView shop={shop} sold={sold} pack={own.pack} now={now} isAsked={askedAt === shows} onSell={trade} pictureOf={pictureOf} />}
+      {isSelling && <SellView shop={shop} cash={stock.cash} pack={own.pack} now={now} isAsked={askedAt === shows} onSell={trade} pictureOf={pictureOf} />}
       {!isSelling && shelves.length > 1 && (
         <GlassButtonGroup size="md" aria-label={t('weat.shop.shelves')} className="flex w-full shrink-0">
           {shelves.map((s) => (
@@ -102,19 +108,19 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
       {!isSelling && <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row landscape-phone:flex-row">
         <div role="group" aria-label={kindName(at)} className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-3 landscape-phone:grid-cols-3">
           {here.map((k) => {
-            const isLeft = leftAt(shop, k, sold)
-            const q = qualityOf(shop, k, sold.truck)
+            const left = leftAt(stock, k)
+            const q = qualityOf(k)
             return (
               <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col justify-start gap-1 !px-2 py-2.5', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
-                <Picture src={pictureOf(k)} className={cn('size-10', !isLeft && 'grayscale')} />
+                <Picture src={pictureOf(k)} className={cn('size-10', !left && 'grayscale')} />
                 <span className={cn(WHOLE, 'max-w-full text-center text-[13px] leading-4')}>
                   <GearName stack={{ kind: k, q }} isPlain={k === kind} />
                   {boxText(k)}
                 </span>
                 <span className="mt-auto flex max-w-full flex-wrap items-center justify-center gap-x-3 text-[13px] leading-4 font-normal tabular-nums">
-                  <Coins n={priceAt(shop.kind, k, q)} />
+                  <Coins n={priceAt(shop, k, q)} />
                   {/* (In the colour of what it is on: the one chosen is light.) */}
-                  {isLeft ? <span className="text-current/70">{richOf(['weat.shop.left', { n: isLeft }], k === kind ? ON_CHOSEN : undefined)}</span> : <span className={k === kind ? 'text-chosen-destructive' : 'text-destructive'}>{t('weat.shop.soldOut')}</span>}
+                  {left ? <span className="text-current/70">{richOf(['weat.shop.left', { n: left }], k === kind ? ON_CHOSEN : undefined)}</span> : <span className={k === kind ? 'text-chosen-destructive' : 'text-destructive'}>{t('weat.shop.soldOut')}</span>}
                 </span>
               </GlassButton>
             )
@@ -138,7 +144,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
             <GlassButton size="lg" aria-label={t('weat.shop.more')} className="w-12 !px-0" disabled={n >= most} onClick={() => setMany(n + 1)}>
               <HugeiconsIcon icon={PlusSignIcon} />
             </GlassButton>
-            <GlassButton size="lg" material="tinted" className={cn('min-w-0 flex-1', ACCENT)} disabled={!!lack || askedAt === shows} onClick={() => trade({ kind, n, q: quality })}>
+            <GlassButton size="lg" material="tinted" className={cn('min-w-0 flex-1', ACCENT)} disabled={!!lack || askedAt === shows} onClick={() => trade({ kind, n, q: quality, price })}>
               {lack ?? t('weat.shop.buy', { price: price * n })}
             </GlassButton>
           </div>

@@ -11,7 +11,7 @@ import { nameOf as brandOf } from './brands'
 import { isSpoiled, type GearKind, type Pack } from './gear'
 import { hash } from './land'
 import { placeOfId } from './rooms/all'
-import { worthOf } from './shops'
+import { cheapest, worthOf } from './shops'
 import { zoneAt, zoneOf } from './zones'
 
 type At = { x: number; z: number }
@@ -89,7 +89,7 @@ function hardAt({ x, z }: At) {
 }
 const farBetween = (a: At, b: At) => Math.hypot(a.x - b.x, a.z - b.z)
 function payOf(board: string, task: Task) {
-  if (task.is === 'gather') return Math.floor(worthOf(task.kind) * task.n * GATHER_K)
+  if (task.is === 'gather') return Math.floor(Math.min(worthOf(task.kind) * GATHER_K, cheapest(task.kind)) * task.n)
   if (task.is === 'clear') return Math.round(PAY_KILL * task.n * hardAt(spotOf(task.spot)))
   if (task.is === 'scout') return Math.round((PAY_SCOUT[0] + PAY_SCOUT[1] * farBetween(boardAt(board), spotOf(task.spot))) * hardAt(spotOf(task.spot)))
   const [from, to] = [boardAt(board), boardAt(task.to)]

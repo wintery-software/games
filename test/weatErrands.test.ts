@@ -14,6 +14,7 @@ import { boxOf, goodsOf, priceAt, SHOPS } from '@/weat/shops'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
 import { CRATE_COST, CRATES_MOST, PAY_CRATE } from '@/weat/work'
+import './weatEconomy'
 import { VILLAGE } from './weatVillage'
 import { wholeLand } from './weatWholeLand'
 
@@ -49,7 +50,7 @@ describe('what a board has', () => {
   test('never pays more for goods than any shop asks for them', () => {
     for (const o of EVERY.flat()) {
       if (o.is !== 'gather') continue
-      const cheapest = Math.min(...SHOPS.filter((s) => goodsOf(s.kind).includes(o.kind)).map((s) => priceAt(s.kind, o.kind) / boxOf(o.kind)))
+      const cheapest = Math.min(...SHOPS.filter((s) => goodsOf(s).includes(o.kind)).map((s) => priceAt(s, o.kind) / boxOf(o.kind)))
       expect(o.pay, o.kind).toBeLessThan(cheapest * o.n)
     }
   })

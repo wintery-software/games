@@ -1,0 +1,97 @@
+// What all costs in Weat as it is changed on the server (worker/weatEconomy.ts), over a D1 made of Node's own SQLite.
+
+import type { DatabaseSync } from 'node:sqlite'
+import { beforeEach, describe, expect, it } from 'vitest'
+
+import { economyTextOf, economyValueFrom, isEconomyValue } from '@/weat/economyFields'
+import { SHOPS } from '@/weat/shops'
+import type { User } from '../worker/auth'
+import { SYSTEM_ID } from '../worker/system'
+import { changeEconomy, economyKept, handleWeatEconomy } from '../worker/weatEconomy'
+import { d1, migrated } from './d1'
+import { ECONOMY } from './weatEconomy'
+
+type Env = Parameters<typeof handleWeatEconomy>[1]
+const user = (id: string, username: string): User => ({ id, username, name: username, chips: 0, totalChips: 0, claims: 0 })
+const [winter, keeper, player] = [user('u1', 'winter'), user('u2', 'keeper'), user('u3', 'player')]
+let sqlite: DatabaseSync
+let env: Env
+let heard: string[]
+beforeEach(() => {
+  heard = []
+  sqlite = migrated()
+  for (const u of [winter, keeper, player]) sqlite.prepare('INSERT INTO users (id, username, name, chips, created_at) VALUES (?, ?, ?, 0, 0)').run(u.id, u.username, u.name)
+  sqlite.prepare('UPDATE weat_shops SET owner_id = ? WHERE id = ?').run(keeper.id, 'reeds')
+  env = { DB: d1(sqlite), DEV_ORIGINS: 'http://localhost:4321', WEAT_AREAS: { getByName: (name: string) => ({ economyChanged: async () => void heard.push(name) }) } } as unknown as Env
+})
+const call = async (by: User | typeof SYSTEM_ID, changes?: unknown) => {
+  const r = (await handleWeatEconomy(new Request('http://x/api/weat/economy', changes === undefined ? {} : { method: 'POST', body: JSON.stringify({ changes }) }), env, by))!
+  return { status: r.status, json: (await r.json()) as { rows: { place: string; item: string; value: number; isHeld: boolean }[]; canEdit: boolean } }
+}
+const log = () => sqlite.prepare('SELECT user_id, task, detail, result FROM admin_log').all().map((r) => ({ ...r }))
+const water = { place: '', item: 'water', value: 9, was: 6 }
+
+describe('what is there from the start', () => {
+  it('may all be so, with every term of every shop', () => {
+    for (const [place, items] of Object.entries(ECONOMY)) for (const [item, value] of Object.entries(items)) {
+      expect(isEconomyValue(place, item, value), `${place} ${item}`).toBe(true)
+      expect(economyValueFrom(place, item as 'water', economyTextOf(item as 'water', value)), `${place} ${item}`).toBe(value)
+    }
+    for (const s of SHOPS) expect(Object.keys(ECONOMY[s.id])).toHaveLength(4)
+    expect(sqlite.prepare('SELECT id FROM weat_shops').all().map((s) => s.id).sort()).toEqual(SHOPS.map((s) => s.id).sort())
+  })
+})
+
+describe('an admin', () => {
+  it('sees all of it and changes any; the world hears of it, and the log tells it', async () => {
+    const { json } = await call(winter)
+    expect(json.canEdit).toBe(true)
+    expect(json.rows).toContainEqual({ place: '', item: 'water', value: 6, isHeld: false })
+    expect((await call(winter, [water, { place: 'aid', item: 'shop/buyRate', value: 0.25, was: 0.2 }, { place: 'aid', item: 'soda', value: 3, was: null }])).status).toBe(200)
+    const now = await economyKept(env.DB)
+    expect([now[''].water, now.aid['shop/buyRate'], now.aid.soda, heard]).toEqual([9, 0.25, 3, ['city']])
+    expect((await call(winter)).json.rows).toContainEqual({ place: '', item: 'water', value: 9, isHeld: true })
+    expect(log()).toEqual([{ user_id: 'u1', task: 'economy', detail: '瓶装水 6 → 9；军方临时救护站：收购价比例 20% → 25%、汽水 未设定 → 3', result: 'ok' }])
+  })
+  it('makes all of the changes or none, if one is no longer what it was seen to be', async () => {
+    expect((await call(winter, [{ place: '', item: 'soda', value: 8, was: 7 }, { ...water, was: 5 }])).status).toBe(409)
+    expect([(await economyKept(env.DB))[''], log(), heard]).toEqual([ECONOMY[''], [], []])
+  })
+  it('takes a price away again', async () => {
+    expect((await call(winter, [{ ...water, value: null }])).status).toBe(200)
+    expect((await economyKept(env.DB))[''].water).toBeUndefined()
+    expect((await call(winter, [{ ...water, was: null }])).status).toBe(200)
+  })
+  it('sets nothing that may not be', async () => {
+    for (const c of [{ ...water, value: -1 }, { ...water, value: '9' }, { ...water, value: 1e9 }, { ...water, item: 'nothing' }, { ...water, item: 'shop/cash' }, { ...water, place: 'moon' }, { place: 'aid', item: 'shop/cash', value: null, was: 90 }, { place: 'aid', item: 'shop/cash', value: 1.5, was: 90 }, { place: 'aid', item: 'pistol', value: 5, was: null }, null]) expect((await call(winter, [c])).status, JSON.stringify(c)).toBe(400)
+    expect((await call(winter, [water, water])).status).toBe(400)
+    expect((await call(winter, [])).status).toBe(400)
+  })
+})
+
+describe('whose shop it is', () => {
+  const own = { place: 'reeds', item: 'pistol', value: 500, was: null }
+  it('sets its prices, and what it asks and gives, and no more', async () => {
+    expect((await call(keeper, [own, { place: 'reeds', item: 'shop/priceRate', value: 1, was: 0.85 }])).status).toBe(200)
+    expect((await economyKept(env.DB)).reeds.pistol).toBe(500)
+    for (const c of [water, { place: 'aid', item: 'water', value: 1, was: null }, { place: 'reeds', item: 'shop/cash', value: 1e6, was: 160 }, { place: 'reeds', item: 'shop/stockRate', value: 9, was: 1.5 }]) expect((await call(keeper, [c])).status, JSON.stringify(c)).toBe(403)
+    expect(log()).toHaveLength(1)
+  })
+  it('no longer does once it is not theirs, even between the asking and the making', async () => {
+    sqlite.exec('UPDATE weat_shops SET owner_id = NULL')
+    expect(await changeEconomy(env.DB, keeper.id, false, [own])).toBe(false)
+    expect((await call(keeper, [own])).status).toBe(403)
+  })
+  it('is no player’s', async () => {
+    expect((await call(player, [own])).status).toBe(403)
+    expect((await call(player)).json).toEqual({ rows: [], canEdit: false })
+  })
+})
+
+it('system changes what no person has set, and leaves what one has', async () => {
+  expect((await call(SYSTEM_ID, [water])).status).toBe(200)
+  expect((await call(SYSTEM_ID, [{ ...water, value: 10, was: 9 }])).status).toBe(200)
+  expect((await call(winter, [{ ...water, value: 11, was: 10 }])).status).toBe(200)
+  expect((await call(SYSTEM_ID, [{ ...water, value: 12, was: 11 }])).status).toBe(409)
+  expect((await economyKept(env.DB))[''].water).toBe(11)
+})

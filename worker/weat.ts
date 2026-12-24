@@ -24,6 +24,7 @@ import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
 import { send } from './table'
+import { economyKept } from './weatEconomy'
 import { gunEditsKept } from './weatGuns'
 
 const TICK_MS = 100
@@ -64,7 +65,7 @@ export class WeatArea extends DurableObject<Env> {
       // (What is carried over from the land it was, and what lies about, is put down on the parts it is on.)
       await land.parts?.round(placesOf(kept, !!was))
       this.world = new World(sandbox, land, kept, undefined, undefined, was)
-      await this.gunsEdited()
+      await Promise.all([this.gunsEdited(), this.economyChanged()])
       const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
       // (Of another place: asked for anew.)
       if (known?.place === PLACE.name) (this.world.weather = known.weather), (this.weatherAt = known.at + WEATHER_EVERY_MS)
@@ -79,6 +80,15 @@ export class WeatArea extends DurableObject<Env> {
       this.world.setGuns(await gunEditsKept(this.env.DB))
     } catch (e) {
       console.warn('guns:', e)
+    }
+  }
+
+  /** What all costs is as it now is in the database (weatEconomy.ts); as it was, should that not be known. */
+  async economyChanged() {
+    try {
+      this.world.setEconomy(await economyKept(this.env.DB))
+    } catch (e) {
+      console.warn('economy:', e)
     }
   }
 
@@ -109,7 +119,7 @@ export class WeatArea extends DurableObject<Env> {
     const name = decodeURIComponent(request.headers.get('X-User-Name') ?? '')
     if (!isUserId(id)) return new Response('Bad request', { status: 400 })
     // (Before anything of theirs is looked at: nobody comes or goes between that and their coming in.)
-    await this.gunsEdited()
+    await Promise.all([this.gunsEdited(), this.economyChanged()])
     const [client, server] = Object.values(new WebSocketPair())
     for (const old of this.ctx.getWebSockets(id)) {
       send(old, { t: 'error', code: 'replaced' })
