@@ -93,7 +93,7 @@ export default {
     fell: '{name} 从高处坠落',
     byPlayer: '{name} 被 {by} 击倒',
     byThing: '{name} 被{by}击倒',
-    byYou: '{name} 被你击倒',
+    byWith: '{by} 使用{how}击倒 {name}',
     bySelf: '{name} 被自己击倒',
   },
 } as const

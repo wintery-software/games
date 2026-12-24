@@ -69,6 +69,7 @@ export default {
     attack: '攻击',
     jump: '跳',
     map: '地图',
+    kills: '击杀提示',
     loading: '加载',
     weather: '天气：{kind} {temperature}°C',
     /** Before a line of the survival guide (tips.ts); a space after it where the language has one. */
