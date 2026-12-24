@@ -5,6 +5,7 @@ import { Crosshair, House, Repeat, RotateCw, Sword, Volume2, VolumeX } from 'luc
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { type SelectGroupOf, SelectGroups } from '@/components/SelectGroups'
 import { Slider } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -16,10 +17,10 @@ import type { GearKind } from '@/weat/gear'
 import { GUN_KINDS, type GunEdits, setGunEdits } from '@/weat/gunEdits'
 import type { NumberEdits } from '@/weat/numbers'
 import type { Play } from '@/weat/play'
-import { LANE } from '@/weat/preview/ground'
+import { GROUND_Y, LANE } from '@/weat/preview/ground'
 import { farOf, type Fit, fitFor, isGunKind, MELEE_KINDS, numbersOf, type Of } from '@/weat/preview/held'
 import { AIM_H, APART, BOARD, ArmTrial, NO_TALLY, type Tally, type Trial } from '@/weat/preview/armTrial'
-import { gearName, robotName } from '@/weat/say'
+import { gearGrouped, gearName, named, robotName } from '@/weat/say'
 import { STRUCK_R } from '@/weat/shot'
 import { FIRST_WAY } from '@/weat/turning'
 import { ROBOT_KINDS } from '@/weat/robots'
@@ -35,7 +36,7 @@ const FAR_LEAST = { gun: 2, weapon: 0.6 }
 /** One struck by what is swung stands no farther beyond its reach than this (m). */
 const BODY = 0.3
 const MANY = [1, 3, 5] as const
-const TARGETS = [{ value: 'board', label: '靶板' }, ...ROBOT_KINDS.map((k) => ({ value: k, label: robotName(k) }))] as const
+const TARGETS = [{ value: 'board', label: '靶板' }, ...named(ROBOT_KINDS, robotName).map((k) => ({ value: k, label: robotName(k) }))] as const
 /** On it only what it may have. */
 const fitting = (of: Of): Of => ({ ...of, fit: fitFor(of) })
 /** A list as wide as what is in it, and no narrower than its button. */
@@ -74,11 +75,18 @@ export default function WeatArmTrial({ kind, edits, kept, fit, drops, className 
   const isGun = isGunKind(kind)
   // (What is on it that another may not have is not on that one.)
   const own = useMemo((): Of => fitting({ kind, edits, fit }), [kind, edits, fit])
-  const againsts: { value: typeof againstAsked; label: string }[] = [
-    ...(isGun ? ([{ value: 'default', label: '默认数值' }, { value: 'kept', label: '已保存的数值' }] as const) : []),
-    ...(!isGun || own.fit.affixes.length ? ([{ value: 'bare', label: '无词条' }] as const) : []),
-    ...(isGun ? GUN_KINDS : MELEE_KINDS).filter((k) => k !== kind).map((k) => ({ value: k, label: gearName(k) })),
+  const againstGroups: SelectGroupOf<typeof againstAsked>[] = [
+    {
+      items: [
+        ...(isGun ? ([{ value: 'default', label: '默认数值' }, { value: 'kept', label: '已保存的数值' }] as const) : []),
+        ...(!isGun || own.fit.affixes.length ? ([{ value: 'bare', label: '无词条' }] as const) : []),
+      ],
+    },
+    ...gearGrouped<GearKind>(isGun ? GUN_KINDS : MELEE_KINDS)
+      .map(({ name, kinds }) => ({ name, items: kinds.filter((k) => k !== kind).map((k) => ({ value: k, label: gearName(k) })) }))
+      .filter(({ items }) => items.length),
   ]
+  const againsts = againstGroups.flatMap(({ items }) => items)
   const { value: against, label: againstName } = againsts.find((a) => a.value === againstAsked) ?? againsts[0]
   const other = useMemo(
     (): Of => (against === 'bare' ? { ...own, fit: { ...own.fit, affixes: [] } } : fitting({ kind, edits, fit, ...(against === 'default' ? { edits: {} } : against === 'kept' ? { edits: kept } : { kind: against }) })),
@@ -128,7 +136,8 @@ export default function WeatArmTrial({ kind, edits, kept, fit, drops, className 
     const near = Math.max(8, w / METRE_PX)
     const wide = isWhole ? Math.max(near, last + ROOM * 2) : near
     const middle = isWhole ? last / 2 : isAtTarget ? (far + last) / 2 : near / 2 - ROOM
-    return { wide, turn: TURN, look: { x: LANE.x + middle, z: LANE.z } }
+    // (Always at the lane, not at the top of a board that stands there.)
+    return { wide, turn: TURN, look: { x: LANE.x + middle, y: GROUND_Y, z: LANE.z } }
   }, [w, isWhole, isAtTarget, far, last])
 
   return (
@@ -251,11 +260,7 @@ export default function WeatArmTrial({ kind, edits, kept, fit, drops, className 
               <SelectValue />
             </SelectTrigger>
             <SelectContent className={LIST}>
-              {againsts.map(({ value, label }) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
+              <SelectGroups groups={againstGroups} />
             </SelectContent>
           </Select>
         }

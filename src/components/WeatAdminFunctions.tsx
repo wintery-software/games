@@ -18,6 +18,7 @@ import { Changed, Part } from '@/components/WeatAdminParts'
 import { type Kept, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
 import { functionOf, FUNCTIONS, GROUP_NAMES, KINDS_SHOWN } from '@/weat/functions'
 import { type GameFunction, type Param, textOf, toldOf } from '@/weat/functions/kinds'
+import { named } from '@/weat/say'
 import { boundsOf, firstOf, mayBe, type NumberEdits, numberEditsOf, numberKeys, setNumbers } from '@/weat/numbers'
 
 // The functions the game goes by, on Weat's admin page (WeatAdmin.tsx): each is written out, drawn, and tried, with the
@@ -116,7 +117,7 @@ function AllFunctions({ base, draft, listed, setListed }: { base: NumberEdits; d
         <section key={group} className="flex flex-col gap-3">
           <h2 className="font-medium">{GROUP_NAMES[group]}</h2>
           <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @4xl:grid-cols-4 @6xl:grid-cols-5">
-            {FUNCTIONS.filter((f) => f.group === group).map((f) => (
+            {named(FUNCTIONS.filter((f) => f.group === group), (f) => f.name).map((f) => (
               <button key={f.id} type="button" className="rounded-2xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => openPage(`functions/${f.id}`)}>
                 <Card size="sm" className="h-full transition-colors hover:bg-accent">
                   <CardHeader>

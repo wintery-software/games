@@ -6,17 +6,16 @@ import { POINTS_MAX } from '../attributes'
 import { BOMB_BLAST_R, HEALTH_MAX } from '../day'
 import { EFFECTS, type EffectKind, effectOf } from '../effectKinds'
 import { FISTS, GEAR_KINDS, gearOf, SPOILED, type Weapon, WEAPON_KINDS } from '../gear'
-import { AMMO, type AmmoKind, asideOf, type Gun, GUNS, type GunKind, leftAt, leftOnPlayers, mostOf, PIERCE, pierced, SHOT } from '../guns'
+import { AMMO, type AmmoKind, asideOf, type Gun, GUNS, leftAt, leftOnPlayers, mostOf, PIERCE, pierced, SHOT } from '../guns'
 import { BLAST, blastAt, gravesOf, varied } from '../harm'
 import { BLOWS, sweepAt } from '../horde'
 import { climbOf, shakeOf, thrownAfter } from '../recoil'
 import { ROBOT_KINDS, ROBOT_LEVEL_MAX, robotOf, woundsBy } from '../robots'
 import { STRUCK_R } from '../shot'
-import { healthRate, melee, strayNow, swinging } from '../stats'
+import { healthRate, melee, strayAt, strayNow, swinging } from '../stats'
 import { type Fact, type GameFunction, HEALTH, over, share, until } from './kinds'
-import { effectWord, gearWord, pickOf, ROBOT_INPUT, robotWord, WEAPON_INPUT } from './words'
+import { effectWord, gearWord, GUN_KINDS, gunInput, pickGear, pickNamed, pickOf, ROBOT_INPUT, robotWord, WEAPON_INPUT } from './words'
 
-const GUN_KINDS = Object.keys(GUNS) as GunKind[]
 const AMMO_KINDS = Object.keys(AMMO) as AmmoKind[]
 /** Where the numbers that only take health away, second by second, begin with a name. */
 const LOSING: readonly EffectKind[] = ['bleeding', 'hemorrhage', 'poison', 'infection']
@@ -97,34 +96,37 @@ export const COMBAT: readonly GameFunction[] = [
       '[伤害] = [单发伤害] × [伤害浮动] × [距离系数]',
       '[距离系数] = 1 − max(0, [距离] ÷ [最大射程] − {fallsFrom})',
       '对玩家：× {onPlayers} × min(1, {playersFar} ÷ [距离])',
-      '散布：步行时 × {strayWalk}，奔跑时 × {strayRun}',
+      '[移动散布倍数]：静止为 1，随 [移动速度] 均匀增大，达到步行速度时为 {strayWalk}，达到奔跑速度时为 {strayRun}',
+      '[散布角度] = [枪械散布] × [移动散布倍数] × [射术系数]',
     ],
     params: {
       onPlayers: { name: '对玩家的伤害比例', ...share },
-      strayWalk: { name: '步行散布倍数', unit: '倍' },
-      strayRun: { name: '奔跑散布倍数', unit: '倍' },
+      strayWalk: { name: '步行速度的散布倍数', unit: '倍' },
+      strayRun: { name: '奔跑速度的散布倍数', unit: '倍' },
       fallsFrom: { name: '伤害开始衰减的射程比例', ...share },
       playersFar: { name: '对玩家的完整伤害距离', unit: '米' },
     },
     curves: [
       { name: '射程比例与距离系数', x: { name: '距离占最大射程的比例', ...share, from: 0, to: 1 }, y: { name: '距离系数', ...share }, lines: () => [{ name: '距离系数', of: (far) => leftAt({ range: 1, rangeMost: 1 }, far) }] },
       { name: '距离与对玩家的伤害比例', x: { name: '距离', unit: '米', from: 0, to: 400 }, y: { name: '伤害比例', ...share }, lines: () => [{ name: '伤害比例', of: (far) => leftOnPlayers(far) * SHOT.onPlayers }] },
+      { name: '移动速度与散布倍数', x: { name: '移动速度', unit: '米/秒', from: 0, to: 8 }, y: { name: '散布倍数', unit: '倍' }, lines: () => [{ name: '散布倍数', of: strayAt }] },
     ],
     trial: {
       inputs: [
-        pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('ar15')),
+        gunInput('ar15'),
         { key: 'far', name: '距离', unit: '米', first: 100, from: 0, to: 800, step: 5 },
-        pickOf('gait', '姿态', ['站立', '步行', '奔跑']),
+        { key: 'v', name: '移动速度', unit: '米/秒', first: 0, from: 0, to: 8, step: 0.1 },
         { key: 'marksmanship', name: '射术', unit: '点', first: 0, from: 0, to: POINTS_MAX, step: 1 },
       ],
-      facts: ({ gun, far, gait, marksmanship }) => {
+      facts: ({ gun, far, v, marksmanship }) => {
         const g: Gun = GUNS[GUN_KINDS[gun]]
         const one = far > mostOf(g) ? 0 : g.damage * leftAt(g, far)
-        const spread = g.spreadDeg * strayNow({ points: { marksmanship } }, { isMoving: gait > 0, isRunning: gait > 1 })
+        const spread = g.spreadDeg * strayNow({ points: { marksmanship } }, v)
         return [
           { name: '对智械的单发伤害', value: one },
           { name: '对玩家的单发伤害', value: one * leftOnPlayers(far) * SHOT.onPlayers },
           { name: '对车身的单发伤害', value: one * shotShare('body', PIERCE[g.ammo]) },
+          { name: '移动散布倍数', unit: '倍', value: strayAt(v) },
           { name: '散布角度', unit: '度', value: spread },
           { name: '最大偏离', unit: '米', value: far * Math.tan((spread * Math.PI) / 180) },
         ]
@@ -140,7 +142,7 @@ export const COMBAT: readonly GameFunction[] = [
     pages: [{ id: 'functions/carShot', name: '枪击车辆伤害' }],
     bars: [{ name: '各弹种穿透力', y: share, of: () => AMMO_KINDS.map((k) => ({ name: gearWord(k), value: PIERCE[k] })) }],
     trial: {
-      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('m82')), LEVEL_INPUT],
+      inputs: [gunInput('m82'), LEVEL_INPUT],
       facts: ({ gun, level }) => {
         const g: Gun = GUNS[GUN_KINDS[gun]]
         const { health, guard = 1 } = robotOf('riot', level)
@@ -173,7 +175,7 @@ export const COMBAT: readonly GameFunction[] = [
     ],
     pages: [{ id: 'guns', name: '武器' }],
     trial: {
-      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('ar15')), { key: 'far', name: '距离', unit: '米', first: 20, from: 1, to: 200, step: 1 }, pickOf('air', '位置', ['地面', '空中'], 1)],
+      inputs: [gunInput('ar15'), { key: 'far', name: '距离', unit: '米', first: 20, from: 1, to: 200, step: 1 }, pickOf('air', '位置', ['地面', '空中'], 1)],
       facts: ({ gun, far }) => [
         { name: '空中未命中率', ...share, value: GUNS[GUN_KINDS[gun]].airMiss },
         { name: '命中允许的偏离角度', unit: '度', value: degrees(Math.atan(STRUCK_R / far)) },
@@ -200,7 +202,7 @@ export const COMBAT: readonly GameFunction[] = [
     ],
     bars: [{ name: '各枪械的画面震动幅度', y: share, of: () => GUN_KINDS.map((k) => ({ name: gearWord(k), value: shakeOf(GUNS[k]) })).sort((a, b) => b.value - a.value) }],
     trial: {
-      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('m82'))],
+      inputs: [gunInput('m82')],
       facts: ({ gun }) => {
         const g: Gun = GUNS[GUN_KINDS[gun]]
         return [{ name: '后坐力', unit: '焦耳', value: g.recoil }, { name: '画面震动幅度', ...share, value: shakeOf(g) }, { name: '枪口上扬力度', unit: '倍', value: climbOf(g) }]
@@ -302,7 +304,7 @@ export const COMBAT: readonly GameFunction[] = [
       },
     ],
     trial: {
-      inputs: [pickOf('by', '来源', GRAVE_CAUSES.map((by) => GRAVE_WORDS[by])), { key: 'damage', name: '伤害', first: 40, from: 0, to: 200, step: 1 }, { key: 'cover', name: '衣物防护', ...share, first: 0, from: 0, to: 0.9, step: 0.01 }],
+      inputs: [pickNamed('by', '来源', GRAVE_CAUSES.map((by) => GRAVE_WORDS[by])), { key: 'damage', name: '伤害', first: 40, from: 0, to: 200, step: 1 }, { key: 'cover', name: '衣物防护', ...share, first: 0, from: 0, to: 0.9, step: 0.01 }],
       facts: ({ by, damage, cover }) => {
         const all = gravesOf(GRAVE_CAUSES[by], damage)
         return all.length ? all.map(([k, chance]) => ({ name: `${effectWord(k)}概率`, ...share, value: chance * (k === 'trauma' ? 1 : 1 - cover) })) : [{ name: '伤势', value: null }]
@@ -349,7 +351,7 @@ export const COMBAT: readonly GameFunction[] = [
       },
     ],
     trial: {
-      inputs: [pickOf('effect', '状态', LOSING.map(effectWord)), { key: 'health', name: HEALTH, first: HEALTH_MAX, from: 1, to: 200, step: 1 }, { key: 's', name: '时间', unit: '秒', first: 60, from: 1, to: 1800, step: 1 }],
+      inputs: [pickNamed('effect', '状态', LOSING.map(effectWord)), { key: 'health', name: HEALTH, first: HEALTH_MAX, from: 1, to: 200, step: 1 }, { key: 's', name: '时间', unit: '秒', first: 60, from: 1, to: 1800, step: 1 }],
       facts: ({ effect, health, s }) => {
         const k = LOSING[effect]
         let left = health
@@ -371,7 +373,7 @@ export const COMBAT: readonly GameFunction[] = [
     params: { gives: { name: '恢复量比例', ...share }, chance: { name: '中毒概率', ...share } },
     bars: [{ name: `变质食物恢复的${HEALTH}`, y: {}, of: () => FOODS.map((k) => ({ name: gearWord(k), value: (gearOf(k) as { health: number }).health * SPOILED.gives })).filter((f) => f.value > 0).sort((a, b) => b.value - a.value).slice(0, 12) }],
     trial: {
-      inputs: [pickOf('food', '食物', FOODS.map(gearWord), FOODS.indexOf('sandwich')), { key: 'n', name: '食用次数', unit: '次', first: 1, from: 1, to: 20, step: 1 }],
+      inputs: [pickGear('food', '食物', FOODS, 'sandwich'), { key: 'n', name: '食用次数', unit: '次', first: 1, from: 1, to: 20, step: 1 }],
       facts: ({ food, n }) => {
         const { health, stamina } = gearOf(FOODS[food]) as { health: number; stamina: number }
         return [

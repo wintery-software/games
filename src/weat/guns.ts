@@ -95,7 +95,7 @@ export const GUNS = Object.fromEntries(
 ) as Record<GunKind, Gun>
 /** One of those that is not its own, of every gun that has it. */
 export const gunDefaults = (of: 'lack' | GunBox) => Object.fromEntries(Object.entries(DEFAULTS).flatMap(([k, n]) => (n[of] === undefined ? [] : [[k, n[of]]]))) as Partial<Record<GunKind, number>>
-/** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, takes so much of it (a car: carHarm.ts). `strayWalk` and `strayRun`: so many times as far a shot strays from someone walking, and running. `fallsFrom`: past so much of the farthest it is of use, what it does falls off. `playersFar`: another player is struck so far off in full (m); farther, in proportion less, for they see no one so far. */
+/** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, takes so much of it (a car: carHarm.ts). `strayWalk` and `strayRun`: so many times as far a shot strays from someone as fast as one walks, and as one runs (stats.ts `strayAt`). `fallsFrom`: past so much of the farthest it is of use, what it does falls off. `playersFar`: another player is struck so far off in full (m); farther, in proportion less, for they see no one so far. */
 export const SHOT = numbers('shot', { onPlayers: [0, 3], strayWalk: [0, 20], strayRun: [0, 20], fallsFrom: [0, 1], playersFar: [1, 800] })
 
 /** How well each round goes through what is in its way, from 0, a pistol's, which steel stops, to 1, which goes through a car. */

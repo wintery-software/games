@@ -13,7 +13,7 @@ import { besideOf, sideOf } from './filling'
 import { type Food, gearOf, isSwallowed, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
 import { type GunKind, GUNS } from './guns'
 import { Grid, HEIGHT } from './grid'
-import { MUZZLE_H } from './shot'
+import { MUZZLE_H, muzzleAt } from './shot'
 import { doingsOf, type Doing } from './doings'
 import type { Land } from './land'
 import { NORTH_TURN } from './map'
@@ -325,8 +325,9 @@ export class LessonPlay {
     if (gear?.is === 'gun') {
       this.model.userData.motion.shoot(SHOT_S, KICK)
       const [sin, cos] = [Math.sin(me.facing), Math.cos(me.facing)]
-      const at = (far: number): [number, number, number] => [me.x + sin * far, me.y + MUZZLE_H, me.z + cos * far]
-      this.stage.effects.shot(at(0.8), [at(SHOT_L)], GUNS[held!.kind as GunKind].muzzleV)
+      const kind = held!.kind as GunKind
+      const { x, y, z } = muzzleAt(me, me.facing, 0, this.stage.muzzleOut(kind))
+      this.stage.effects.shot([x, y, z], [[me.x + sin * SHOT_L, me.y + MUZZLE_H, me.z + cos * SHOT_L]], GUNS[kind].muzzleV)
       this.stage.jolt(0.06)
       return this.put(this.shown.hand, { ...held!, loaded: Math.max(0, held!.loaded! - 1) })
     }

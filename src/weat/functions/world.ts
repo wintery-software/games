@@ -19,7 +19,7 @@ import { GUARDS } from '../staff'
 import { WALK } from '../walk'
 import { cratePay, WORK } from '../work'
 import { type GameFunction, HEALTH, type Param, share, times } from './kinds'
-import { affixWord, effectWord, gearWord, pickOf, placeWord, QUALITY_WORDS } from './words'
+import { affixWord, effectWord, gearWord, pickNamed, pickOf, placeWord, QUALITY_WORDS } from './words'
 
 const METRES = { unit: '米' }
 const SECONDS = { unit: '秒' }
@@ -109,7 +109,7 @@ const asked = Object.entries(TASKED).map(([id, name]): GameFunction => {
   const kinds = numberKeys(id) as GearKind[]
   return { id, name: `搜集差事：${name}`, group: 'trade', formula: [`每项搜集差事从 ${kinds.length} 种物品中随机选取一种`, kinds.map((k) => `[${gearWord(k)}] {${k}}`).join('，')], params: Object.fromEntries(kinds.map((k) => [k, { name: gearWord(k), unit: '件' }])) }
 })
-const SHOP_INPUT = pickOf('shop', '商家', SHOPS.map((s) => placeWord(s.id)))
+const SHOP_INPUT = pickNamed('shop', '商家', SHOPS.map((s) => placeWord(s.id)))
 const GOOD_INPUT = { key: 'good', name: '商品', first: GEAR_KINDS.indexOf('water'), get options() { return GEAR_KINDS.flatMap((k, value) => (valueOf(k) ? [{ value, name: gearWord(k) }] : [])) } }
 export const TRADE: readonly GameFunction[] = [
   {

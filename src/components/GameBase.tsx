@@ -83,7 +83,8 @@ export type InGame = { quit: () => void; away: boolean }
  * the column at the left (Bar.tsx) and the foot the column at the right, the bar's mirrored (var(--end) is
  * where it begins, from the right; global.css), its foot lifted by `footLift` px too. `footAlign` 'end' lines the
  * foot's left and right up with the last row of its middle (a game's buttons), not with the middle of it all;
- * 'under' gives the middle a row of its own, the screen's width, under them.
+ * 'under' gives the middle a row of its own, the screen's width, under them, and the right what the left leaves: never
+ * more, or all of the foot would be wider than the screen (on a narrow phone what is there goes in more rows).
  */
 export default function GameBase({
   dev,
@@ -277,7 +278,7 @@ function Foot({ left, middle, right, lift, align, isHidden }: { left: ReactNode;
     <div
       ref={box}
       inert={isHidden}
-      className={`${HIDING} pointer-events-none fixed inset-x-0 z-20 grid ${align === 'under' ? 'grid-cols-[1fr_1fr] items-end' : align === 'end' ? 'grid-cols-[1fr_auto_1fr] items-end' : 'grid-cols-[1fr_auto_1fr] items-center'} gap-2 px-3 pt-1 ${lift ? '' : 'pb-[calc(max(12px,env(safe-area-inset-bottom))+8px)]'}`}
+      className={`${HIDING} pointer-events-none fixed inset-x-0 z-20 grid ${align === 'under' ? 'grid-cols-[auto_minmax(0,1fr)] items-end' : align === 'end' ? 'grid-cols-[1fr_auto_1fr] items-end' : 'grid-cols-[1fr_auto_1fr] items-center'} gap-2 px-3 pt-1 ${lift ? '' : 'pb-[calc(max(12px,env(safe-area-inset-bottom))+8px)]'}`}
       style={{ bottom: lift }}
     >
       <div className={`${PLACE} justify-self-start`}>{left}</div>

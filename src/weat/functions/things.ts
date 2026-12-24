@@ -12,7 +12,7 @@ import { dropsOf, ROBOT_KINDS, robotOf } from '../robots'
 import { type Armed, type StatId, statOf, WEAPON_AFFIX_IDS, type WeaponAffixId, partOf, withParts } from '../weaponAffixes'
 import { ZONES, type ZoneId, zoneOf } from '../zones'
 import { type Fact, type GameFunction, HEALTH, type Param, share, type Told } from './kinds'
-import { affixWord, effectWord, gearWord, pickOf, QUALITY_WORDS, robotWord, statWord } from './words'
+import { affixWord, effectWord, gearWord, pickGear, pickOf, QUALITY_WORDS, robotWord, statWord } from './words'
 
 const KG = { unit: '千克' }
 const SECONDS = { unit: '秒' }
@@ -116,7 +116,7 @@ function part(id: WeaponAffixId): GameFunction {
     params: Object.fromEntries(stats.flatMap((s) => [[s, { name: `${statWord(s, is)}：最低品质`, ...toldOfStat(s) }], [`${s}Best`, { name: `${statWord(s, is)}：最高品质`, ...toldOfStat(s) }]])),
     ...(on.length && {
       trial: {
-        inputs: [pickOf('weapon', '武器', on.map(gearWord)), QUALITY_INPUT],
+        inputs: [pickGear('weapon', '武器', on, on[0]), QUALITY_INPUT],
         facts: ({ weapon, q }): Fact[] => {
           const bare = gearOf(on[weapon]) as Armed
           const now = withParts(bare, [affixAt(id, q as Quality)])

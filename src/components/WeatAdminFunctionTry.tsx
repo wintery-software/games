@@ -4,6 +4,7 @@ import { Dices } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SelectGroups } from '@/components/SelectGroups'
 import { Slider } from '@/components/ui/slider'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Part } from '@/components/WeatAdminParts'
@@ -33,11 +34,7 @@ function InputRow({ input, value, onValue }: { input: Input; value: number; onVa
             <SelectValue />
           </SelectTrigger>
           <SelectContent className="shadcn">
-            {input.options.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.name}
-              </SelectItem>
-            ))}
+            <SelectGroups groups={[...Map.groupBy(input.options, (o) => o.group)].map(([name, all]) => ({ name, items: all.map((o) => ({ value: o.value, label: o.name })) }))} />
           </SelectContent>
         </Select>
       </Field>

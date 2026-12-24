@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The light that comes down on who gets up again in Weat (src/weat/risingLight.ts): its film, and the rose it leaves on the ground.
+"""The light that comes down on who gets up again in Weat (src/weat/risingLight.ts): its film, and the light that lies about their feet.
 
     uv run --with numpy --with pillow python vfx/weat/rise.py      (or any python that has both)
 
 Writes src/weat/rise.webp and src/weat/riseFrames.json: one grey picture. Above, the pillar's frames, each telling how bright it is at each
-place (its square root); what colour that is, the game says. Below, the rose: a window's tracery, seen from straight above. 1 unit is 1 m.
+place (its square root); what colour that is, the game says. Below, the light on the ground, seen from straight above. 1 unit is 1 m.
 
 The pillar is of some hundreds of threads of light that hang on a round, turning slowly, each with its own light running down it; summed up as
 they are seen from the side. It keeps time with its sound (player/respawn): a thread falls from above, meets the ground as the blow is heard
@@ -23,7 +23,7 @@ W, H = 3.2, 17.0
 STRIKES_S, STANDS_S = 0.21, 1.25
 R = 0.92
 THREADS, MOTES = 260, 60
-ROSE = 256
+POOL = 256
 rng = np.random.default_rng(7)
 
 
@@ -87,47 +87,39 @@ def pillar():
         yield np.sqrt(np.clip(v, 0, 1))[::-1]
 
 
-def rose():
-    """A rose window: twelve petals about a small round, arches in between, and the rounds that hold them."""
-    n = ROSE * 3
-    c = (np.arange(n) + 0.5) / n * 2 - 1
+def pool():
+    """The light on the ground: brightest in its middle, less and less outwards, down to nothing with no edge anywhere. It is a little uneven, softly and in its
+    grain: the finished picture has few steps from dark to bright (stage.ts, POST), and of a light quite even each step would be seen as a ring."""
+    own = np.random.default_rng(11)
+    c = (np.arange(POOL) + 0.5) / POOL * 2 - 1
     x, y = np.meshgrid(c, -c)
-    r, a = np.hypot(x, y), np.arctan2(y, x)
-    v = np.zeros((n, n))
-    line = lambda d, w=0.0115: np.exp(-((d / w) ** 2))
-    for at, k in ((0.17, 0.8), (0.2, 0.5), (0.66, 0.9), (0.9, 1), (0.945, 0.6)):
-        v = np.maximum(v, k * line(r - at))
-    for i in range(12):
-        t = i * np.pi / 6
-        u, s = x * np.cos(t) + y * np.sin(t), -x * np.sin(t) + y * np.cos(t)
-        # A petal: two arcs that meet at both its ends.
-        along = np.clip((u - 0.2) / 0.46, 0, 1)
-        half = 0.105 * np.sin(np.pi * along ** 0.75) ** 0.8
-        v = np.maximum(v, 0.85 * line(np.abs(s) - half) * ((u > 0.2) & (u < 0.66)))
-        t += np.pi / 12
-        cx, cy = 0.78 * np.cos(t), 0.78 * np.sin(t)
-        v = np.maximum(v, 0.75 * line(np.hypot(x - cx, y - cy) - 0.085))
-        v = np.maximum(v, 0.7 * np.exp(-(np.hypot(x - 0.78 * np.cos(t - np.pi / 12), y - 0.78 * np.sin(t - np.pi / 12)) / 0.022) ** 2))
-    v = np.maximum(v, 0.16 * smooth(0.95, 0.0, r))
-    v *= smooth(0.995, 0.965, r)
-    return np.sqrt(np.clip(v.reshape(ROSE, 3, ROSE, 3).mean((1, 3)), 0, 1))
+    r = np.hypot(x, y)
+    soft = np.zeros((POOL, POOL))
+    for _ in range(24):
+        way, waves, at = own.uniform(0, 2 * np.pi), own.uniform(3, 9), own.uniform(0, 2 * np.pi)
+        soft += np.sin((x * np.cos(way) + y * np.sin(way)) * waves + at) / 24**0.5
+    r = r * (1 + 0.04 * soft * smooth(0, 0.4, r))
+    v = 0.62 * np.exp(-((r / 0.32) ** 2)) + 0.38 * np.exp(-((r / 0.52) ** 2))
+    v *= 1 - smooth(0.4, 0.94, r)
+    grain = np.kron(own.uniform(-1, 1, (POOL // 2, POOL // 2)), np.ones((2, 2)))
+    return np.sqrt(np.clip(v * (1 + 0.18 * grain * smooth(0.05, 0.4, r)), 0, 1))
 
 
 if __name__ == '__main__':
     down = (FRAMES + ACROSS - 1) // ACROSS
-    w, h = ACROSS * TILE_W, down * TILE_H + ROSE
+    w, h = ACROSS * TILE_W, down * TILE_H + POOL
     all_ = np.zeros((h, w))
     light = []
     for f, tile in enumerate(pillar()):
         j, i = divmod(f, ACROSS)
         all_[j * TILE_H : (j + 1) * TILE_H, i * TILE_W : (i + 1) * TILE_W] = tile
         light.append(float((tile[-TILE_H // 3 :] ** 2).mean()))
-    all_[h - ROSE :, :ROSE] = rose()
+    all_[h - POOL :, :POOL] = pool()
     image = Image.fromarray((all_ * 255 + 0.5).astype(np.uint8), 'L')
     image.save(os.path.join(TO, 'rise.webp'), quality=84, method=6)
     most = max(light)
     with open(os.path.join(TO, 'riseFrames.json'), 'w') as o:
-        json.dump(dict(fps=FPS, frames=FRAMES, across=ACROSS, tile=[TILE_W, TILE_H], wide=W, high=H, rose=ROSE, strikesS=STRIKES_S, w=w, h=h, light=[round(v / most, 3) for v in light]), o)
+        json.dump(dict(fps=FPS, frames=FRAMES, across=ACROSS, tile=[TILE_W, TILE_H], wide=W, high=H, pool=POOL, strikesS=STRIKES_S, w=w, h=h, light=[round(v / most, 3) for v in light]), o)
         o.write('\n')
     print(w, h, os.path.getsize(os.path.join(TO, 'rise.webp')) // 1024, 'KiB')
     image.save(os.environ['LOOK']) if 'LOOK' in os.environ else None
