@@ -5,6 +5,7 @@ import { go, screenOf } from '@/components/nav'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { WeatAdminGuns } from '@/components/WeatAdminGuns'
+import { WeatAdminLuck } from '@/components/WeatAdminLuck'
 import { Section } from '@/components/WeatAdminSection'
 import { WeatAdminTips } from '@/components/WeatAdminTips'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
@@ -12,9 +13,9 @@ import type { GunEdits } from '@/weat/gunEdits'
 
 // Weat's own admin page (/weat/admin/), on a test server only, for its admins (worker/admin.ts): what the game tells and
 // holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. One section for
-// each thing edited (worker/weatEdits.ts), under its tab: the survival guide's lines, and the guns' numbers.
+// each thing edited (worker/weatEdits.ts), under its tab: the survival guide's lines, the guns' numbers, and the luck there is (worker/weatLuck.ts).
 
-const TABS = ['tips', 'guns'] as const
+const TABS = ['tips', 'guns', 'luck'] as const
 
 /** The game, as it was left for this page (its area too), if it was. */
 const toGame = () => {
@@ -60,6 +61,9 @@ export default function WeatAdmin() {
                 <TabsTrigger value="guns" className="px-3">
                   枪械
                 </TabsTrigger>
+                <TabsTrigger value="luck" className="px-3">
+                  运气
+                </TabsTrigger>
               </TabsList>
               <Button variant="outline" onClick={toGame}>
                 返回游戏
@@ -71,6 +75,9 @@ export default function WeatAdmin() {
             </TabsContent>
             <TabsContent value="guns" keepMounted>
               <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale }} isOpen={tab === 'guns'} />}</Section>
+            </TabsContent>
+            <TabsContent value="luck" keepMounted>
+              <WeatAdminLuck />
             </TabsContent>
           </Tabs>
         )}
