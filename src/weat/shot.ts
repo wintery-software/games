@@ -19,6 +19,7 @@ export const MUZZLE_OUT = { long: 1.15, short: 0.8 }
 /** How wide a body is to a shot, from its middle, and how far beside that one still strikes it; and how far over or under who fires (m). */
 const BODY_R = 0.24
 const AIM_HELP = 0.14
+export const STRUCK_R = BODY_R + AIM_HELP
 const SHOT_RISE = 5
 /** The wall a shot ends at is looked for so finely (m). */
 const LOOK_EVERY = 0.1
@@ -62,7 +63,7 @@ export function wayOfShot<T extends Target, C extends { far: number }>(grid: Sig
   const car = carIn(from, fx, fz, rise, g.range)
   const inWay = targets
     .map((target) => ({ target, far: (target.at.x - p.x) * fx + (target.at.z - p.z) * fz, off: Math.abs((target.at.x - p.x) * fz - (target.at.z - p.z) * fx) }))
-    .filter(({ target, far, off }) => far > -BODY_R && far < Math.min(g.range, car?.far ?? Infinity) && off < BODY_R + AIM_HELP && Math.abs(target.at.y - p.y) < SHOT_RISE)
+    .filter(({ target, far, off }) => far > -BODY_R && far < Math.min(g.range, car?.far ?? Infinity) && off < STRUCK_R && Math.abs(target.at.y - p.y) < SHOT_RISE)
     .sort((a, b) => a.far - b.far)
   const struck: { target: T; far: number }[] = []
   for (const { target, far } of inWay) {

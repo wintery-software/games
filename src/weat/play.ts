@@ -109,6 +109,12 @@ export function isPlayed(e: KeyboardEvent) {
 type Speech = { word: HTMLElement; leftS: number; row: Row }
 /** A line of the chat: what someone said, or what befell the team. */
 export type ChatLine = Omit<Extract<FromWorld, { t: 'chat' }>, 't'> | Omit<Extract<FromWorld, { t: 'note' }>, 't'>
+/** What a picture of the game beside the game itself has in place of the server (preview/local.ts): the land, what is said and heard, and where keys are for it: while that has the focus. */
+export type Host = {
+  land: Land
+  link: (hear: (m: FromWorld) => void, onLink: (isUp: boolean) => void) => { send(m: ToWorld): void; close(): void }
+  keys: HTMLElement
+}
 /** What keeps the player out of the world. */
 export type Trouble = 'weat.world.landFailed' | 'weat.world.outdated' | 'weat.world.elsewhere'
 /** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
@@ -474,12 +480,13 @@ export class Play {
   private wayHeard: ((way: { x: number; y: number; far: number } | null) => void) | null = null
   private wayOut: HTMLElement | null = null
   private endLocale: () => void
+  private keysAt: EventTarget
   /** What explosions have left on the squares' ground (scar.ts): of one that is not at hand, as it was last known. */
   private scars = new Map<number, Scar>()
   private askedAt = new Map<number, number>()
   private wanted = new Set<number>()
   private ears: Ears
-  private link: Link<FromWorld, ToWorld>
+  private link: ReturnType<Host['link']>
   private me: (Walker & Stood & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
   private own: Own = NOTHING
   private team = NO_TEAM
@@ -658,6 +665,7 @@ export class Play {
     private words: HTMLElement,
     private hears: Hearing,
     area: string = FIRST_AREA,
+    private host?: Host,
   ) {
     this.stage = new Stage(canvas, this.grid)
     // (A part's canvas takes its room only once something is drawn on it.)
@@ -667,25 +675,27 @@ export class Play {
       if (!canvas.width) canvas.width = canvas.height = PART_SIZE
       canvas.getContext('2d')!.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z)
     })
-    this.mapSheets.forEach((sheet, i) => {
+    if (!host) this.mapSheets.forEach((sheet, i) => {
       const picture = new Image()
       picture.onload = () => ((sheet.picture = picture), this.map.version++)
       picture.src = PICTURES[i]
     })
     this.stage.isCovered = true
-    this.models = this.stage.models()
+    this.models = host ? null : this.stage.models()
     void this.stage.compile().catch(() => {}).then(() => (this.isCompiled = true))
     this.landing = this.askForLand()
     this.navigation = new Navigation({ shown: (leads) => hears.shown({ leads }), say: hears.say })
     this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
-    this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), (isUp) => {
+    const onLink = (isUp: boolean) => {
       this.latencyMs = this.pingAt = null
       hears.shown({ isUp })
-    })
+    }
+    this.link = host ? host.link((m) => void this.heard(m), onLink) : new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), onLink)
     this.endLocale = onLocale(this.reword)
-    addEventListener('keydown', this.onKey)
-    addEventListener('keyup', this.onKey)
-    addEventListener('blur', this.letGo)
+    this.keysAt = host?.keys ?? window
+    this.keysAt.addEventListener('keydown', this.onKey as EventListener)
+    this.keysAt.addEventListener('keyup', this.onKey as EventListener)
+    this.keysAt.addEventListener('blur', this.letGo)
   }
 
   /** Asks the server how far it is: `latencyMs`, once it has answered. One question at a time. */
@@ -742,9 +752,9 @@ export class Play {
     this.isEnded = true
     this.endLocale()
     cancelAnimationFrame(this.raf)
-    removeEventListener('keydown', this.onKey)
-    removeEventListener('keyup', this.onKey)
-    removeEventListener('blur', this.letGo)
+    this.keysAt.removeEventListener('keydown', this.onKey as EventListener)
+    this.keysAt.removeEventListener('keyup', this.onKey as EventListener)
+    this.keysAt.removeEventListener('blur', this.letGo)
     this.link.close()
     this.stage.end()
     this.words.replaceChildren()
@@ -768,7 +778,7 @@ export class Play {
   // ── What the server says ──
 
   private isEnded = false
-  private askForLand = () => landed((share) => (this.landShare = share))
+  private askForLand = () => (this.host ? Promise.resolve(this.host.land) : landed((share) => (this.landShare = share)))
   /** What keeps them out: in the place of the world, if they are not in it yet. */
   private fail(why: Trouble) {
     if (this.isIn) this.hears.said(t(why))
@@ -848,7 +858,7 @@ export class Play {
     this.stage.setEntrances(this.doors)
     this.later = []
     this.getUp()
-    if (!this.me) this.viewAgain()
+    if (!this.me && !this.host) this.viewAgain()
     this.alight()
     this.passing = null
     this.throughs.clear()
@@ -2604,6 +2614,13 @@ export class Play {
     this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
+  /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
+  setView({ wide, turn, look }: { wide: number; turn: number; look: { x: number; z: number } | null }) {
+    const { w, h } = this.page
+    this.zoom = this.stage.zoomFor(wide, w / Math.min(w, h))
+    this.look = look
+    this.stage.settle(this.zoom, turn)
+  }
   /** Turns the camera until the earth's north is straight up. */
   faceNorth() {
     this.stage.turning.face(NORTH_TURN)
@@ -2878,13 +2895,19 @@ export class Play {
     this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(aim ? { aim } : rise && { rise: +rise.toFixed(4) }) })
     me.model?.userData.motion.shoot(SHOT_S, kickOf(g))
   }
+  /** What a gun is fired at with no point, nor anyone near; null: the way they face. */
+  mainAim: { x: number; z: number } | null = null
+  private get ahead() {
+    const { me, mainAim: at } = this
+    return at ? Math.atan2(at.x - me!.x, at.z - me!.z) : me!.facing
+  }
   /** Where a shot goes that is fired at a point of the page (null: at the nearest). */
   private aimWithGun(point: { x: number; y: number } | null, g: Gun): { facing: number; rise: number; aim: CarAim | null } {
     const me = this.me!
     const paper = this.aimAtPaper(point)
     if (paper) return { aim: null, ...wayToPaper({ x: me.x, y: me.y + MUZZLE_H, z: me.z }, paper) }
     const aim = this.carAt(point)
-    return aim ? { aim, ...wayToCar(me, this.cars.get(aim.car)!, aim) } : { aim, facing: this.wayTo(point, g.range * AIM_FAR) ?? me.facing, rise: 0 }
+    return aim ? { aim, ...wayToCar(me, this.cars.get(aim.car)!, aim) } : { aim, facing: this.wayTo(point, g.range * AIM_FAR) ?? this.ahead, rise: 0 }
   }
   /** What the gun in hand is aimed at now: a point of the page, or, as the attack button would have it, the nearest (null); undefined: at nothing, for a press would not fire it. */
   private gunPoint(g: Gun): { x: number; y: number } | null | undefined {
