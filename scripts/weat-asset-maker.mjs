@@ -17,13 +17,14 @@
 //   WORK      a folder for the worktrees                                     DEPLOY  puts branch $REF on the server
 //   LIGHT     runs a check when the machine has room for it (optional)       CLAUDE  Claude Code (`claude`)
 
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 import { build } from 'esbuild'
 import sharp from 'sharp'
+
+import { Failed, MINUTE_MS, must, onlyOne, repository, run } from './weat-live.mjs'
 
 const { KEY_FILE, SITE = 'http://localhost:9999', REPO, LIVE, WORK, DEPLOY, LIGHT, CLAUDE = 'claude' } = process.env
 if (!KEY_FILE || !REPO || !LIVE || !WORK || !DEPLOY) {
@@ -32,7 +33,7 @@ if (!KEY_FILE || !REPO || !LIVE || !WORK || !DEPLOY) {
 }
 const HERE = fileURLToPath(new URL('../', import.meta.url))
 const KEY = parseEnv(readFileSync(KEY_FILE, 'utf8')).SYSTEM_KEY
-const MINUTE_MS = 60_000
+const { git, liveNow, replace, changedIn, removeWorktree } = repository({ REPO, LIVE, DEPLOY })
 /** What one task may take: of time, and of what it would cost by the API (USD), at which Claude Code stops. */
 const [CLAUDE_MOST_MS, USD_MOST] = [20 * MINUTE_MS, 5]
 
@@ -41,39 +42,6 @@ const ask = async (method, path, body) => {
   const res = await fetch(`${SITE}/api/weat/assets${path}`, { method, headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': isPicture ? 'image/webp' : 'application/json' }, body: isPicture ? body : JSON.stringify(body ?? {}) })
   if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`)
   return res.json()
-}
-/** What it may see of this environment: no keys. */
-const ENV = Object.fromEntries(['HOME', 'PATH', 'LANG', 'TMPDIR', 'USER'].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])))
-const run = (bin, args, { cwd = REPO, mostMs = 10 * MINUTE_MS, input, env = ENV } = {}) => {
-  const r = spawnSync(bin, args, { cwd, env, input, timeout: mostMs, encoding: 'utf8', maxBuffer: 1 << 28 })
-  return { isGood: r.status === 0, out: r.stdout ?? '', all: `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}`.trim() }
-}
-/** Something went wrong that an admin is told. */
-class Failed extends Error {}
-const must = (what, r) => {
-  if (!r.isGood) throw new Failed(`${what}：${r.all.slice(-1200)}`)
-  return r.out.trim()
-}
-const git = (args, cwd = REPO) => run('git', args, { cwd })
-
-/** What the server runs now, brought into the repository. */
-function liveNow() {
-  const live = must('读取测试站版本', git(['rev-parse', 'HEAD'], LIVE))
-  must('读取测试站版本', git(['fetch', '-q', LIVE, 'HEAD']))
-  return live
-}
-const isIn = (rev, of) => git(['merge-base', '--is-ancestor', rev, of]).isGood
-
-function replace({ rev, id }) {
-  // (Looked at first: DEPLOY would leave a merge that does not go through for others to clear up.)
-  if (!isIn(rev, liveNow())) {
-    if (!git(['merge-tree', '--write-tree', liveNow(), rev]).isGood) throw new Failed('与测试站的现有版本冲突，请重新制作')
-    // (By its commit, should the branch have moved on since it was approved.)
-    must('替换', git(['branch', '-f', branchOf(id), rev]))
-    const r = run('bash', [DEPLOY], { mostMs: 60 * MINUTE_MS, env: { ...process.env, SYSTEM_KEY: undefined, REF: branchOf(id) } })
-    if (!isIn(rev, liveNow()) || !r.isGood) throw new Failed(`更新测试站：${r.all.slice(-1200)}`)
-  }
-  return { state: 'replaced', told: null }
 }
 const branchOf = (id) => `weat-asset/${id}`
 
@@ -109,7 +77,7 @@ ${files.map((f) => `- ${f}`).join('\n')}
 async function make({ id, asset, wish, cause, notes, rev }, { files, view }) {
   const root = join(WORK, `${id}`)
   const branch = branchOf(id)
-  const clear = () => (git(['worktree', 'remove', '--force', root]), rmSync(root, { recursive: true, force: true }), git(['worktree', 'prune']))
+  const clear = () => removeWorktree(root)
   clear()
   try {
     must('准备工作目录', git(['worktree', 'add', '-q', '--detach', root, liveNow()]))
@@ -131,7 +99,7 @@ async function make({ id, asset, wish, cause, notes, rev }, { files, view }) {
     } catch {}
     if (!r.isGood || !said || said.is_error) throw new Failed(`Claude 未完成制作：${String(said?.result || r.all).slice(0, 800)}`)
     // (Whatever it was allowed: nothing else may have changed.)
-    const changed = must('核对改动', git(['status', '--porcelain', '-z', '--untracked-files=all', '--no-renames'], root)).split('\0').filter(Boolean).map((l) => l.replace(/^.{1,2} /, ''))
+    const changed = changedIn(root)
     const others = changed.filter((f) => !files.includes(f))
     if (others.length) throw new Failed(`改动超出允许范围：${others.join('、')}`)
     if (!changed.length) throw new Failed(`没有改动。${String(said.result).slice(0, 800)}`)
@@ -162,19 +130,12 @@ async function paint(root, { width, height, data }) {
   writeFileSync(join(root, PAINTED[1]), `${JSON.stringify({ width, height, of: createHash('sha256').update(data).digest('hex') })}\n`)
 }
 
-// One at a time: a task is longer than the timer's round.
-mkdirSync(WORK, { recursive: true })
-const lock = join(WORK, 'lock')
-if (existsSync(lock) && existsSync(`/proc/${readFileSync(lock, 'utf8')}`)) process.exit(0)
-writeFileSync(lock, `${process.pid}`)
-try {
+// One at a time.
+await onlyOne(WORK, async () => {
   const { task, made, isApproved } = await ask('POST', '/next')
-  if (task) {
-    console.log(isApproved ? 'replace' : 'make', task.id, task.asset)
-    const done = await (async () => (isApproved ? replace(task) : make(task, made)))().catch((e) => ({ state: 'failed', told: e instanceof Failed ? e.message : `制作程序出错：${e.message}` }))
-    console.log(done.state, done.told ?? '')
-    await ask('POST', `/${task.id}/done`, { ...done, told: done.told ?? task.told ?? '' })
-  }
-} finally {
-  rmSync(lock, { force: true })
-}
+  if (!task) return
+  console.log(isApproved ? 'replace' : 'make', task.id, task.asset)
+  const done = await (async () => (isApproved ? (replace(task.rev, branchOf(task.id)), { state: 'replaced', told: null }) : make(task, made)))().catch((e) => ({ state: 'failed', told: e instanceof Failed ? e.message : `制作程序出错：${e.message}` }))
+  console.log(done.state, done.told ?? '')
+  await ask('POST', `/${task.id}/done`, { ...done, told: done.told ?? task.told ?? '' })
+})
