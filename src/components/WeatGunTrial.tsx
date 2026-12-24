@@ -2,10 +2,12 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Crosshair, House, Repeat, RotateCw, Volume2, VolumeX } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Part } from '@/components/WeatAdminParts'
 import { WeatGunCompare } from '@/components/WeatGunCompare'
 import { WeatGunView } from '@/components/WeatGunView'
 import { type View, WeatPreview } from '@/components/WeatPreview'
@@ -38,7 +40,7 @@ const fixed = (v: number, n = 0) => v.toLocaleString('zh-CN', { maximumFractionD
  * The gun tried in the game itself, with the numbers as they are typed (`edits`), beside what is kept (`kept`): on the
  * lane, against a board or zombies; and what those numbers come to, against its own before or another gun's.
  */
-export default function WeatGunTrial({ kind, edits, kept, className }: { kind: GunKind; edits: GunEdits; kept: GunEdits; /** Of the picture, and of all under it. */ className: { picture: string; rest: string } }) {
+export default function WeatGunTrial({ kind, edits, kept, className }: { kind: GunKind; edits: GunEdits; kept: GunEdits; /** Of the picture. */ className: string }) {
   const [play, setPlay] = useState<Play | null>(null)
   const [tally, setTally] = useState<Tally>(NO_TALLY)
   const trial = useMemo(() => new GunTrial(setTally), [])
@@ -97,7 +99,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
   const spread = held.edits[held.gun]?.spreadDeg ?? GUN_DEFAULTS[held.gun].spreadDeg
   return (
     <>
-      <div ref={box} className={className.picture}>
+      <div ref={box} className={className}>
         {isModel ? (
           <WeatGunView kind={held.gun} className="size-full" />
         ) : (
@@ -128,75 +130,78 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
         )}
       </div>
 
-      <div className={className.rest}>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            disabled={!play || isGoing}
-            className="touch-none"
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId)
-              play?.setAttack(true)
-            }}
-            onPointerUp={() => play?.setAttack(false)}
-            onPointerCancel={() => play?.setAttack(false)}
-            onKeyDown={(e) => e.key === ' ' && !e.repeat && play?.setAttack(true)}
-            onKeyUp={(e) => e.key === ' ' && play?.setAttack(false)}
-          >
-            <Crosshair data-icon="inline-start" />
-            开火
-          </Button>
-          <Toggle variant="outline" pressed={isGoing} onPressedChange={setIsGoing} disabled={!play}>
-            <Repeat data-icon="inline-start" />
-            连续射击
-          </Toggle>
-          <Button type="button" variant="outline" disabled={!play} onClick={() => play?.reload()}>
-            <RotateCw data-icon="inline-start" />
-            装填
-          </Button>
-          <Button type="button" variant="ghost" size="icon" className="ml-auto" disabled={!play} aria-label="归位" title="归位" onClick={() => trial.again()}>
-            <House />
-          </Button>
-          <Toggle pressed={isLoud} onPressedChange={setIsLoud} aria-label="声音" title="声音">
-            {isLoud ? <Volume2 /> : <VolumeX />}
-          </Toggle>
-        </div>
+      <Card size="sm">
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              disabled={!play || isGoing}
+              className="touch-none"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId)
+                play?.setAttack(true)
+              }}
+              onPointerUp={() => play?.setAttack(false)}
+              onPointerCancel={() => play?.setAttack(false)}
+              onKeyDown={(e) => e.key === ' ' && !e.repeat && play?.setAttack(true)}
+              onKeyUp={(e) => e.key === ' ' && play?.setAttack(false)}
+            >
+              <Crosshair data-icon="inline-start" />
+              开火
+            </Button>
+            <Toggle variant="outline" pressed={isGoing} onPressedChange={setIsGoing} disabled={!play}>
+              <Repeat data-icon="inline-start" />
+              连续射击
+            </Toggle>
+            <Button type="button" variant="outline" disabled={!play} onClick={() => play?.reload()}>
+              <RotateCw data-icon="inline-start" />
+              装填
+            </Button>
+            <Button type="button" variant="ghost" size="icon" className="ml-auto" disabled={!play} aria-label="归位" title="归位" onClick={() => trial.again()}>
+              <House />
+            </Button>
+            <Toggle pressed={isLoud} onPressedChange={setIsLoud} aria-label="声音" title="声音">
+              {isLoud ? <Volume2 /> : <VolumeX />}
+            </Toggle>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Select items={TARGETS} value={set.target} onValueChange={(target) => target && change({ target })}>
-            <SelectTrigger aria-label="目标" className="min-w-28">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {TARGETS.map(({ value, label }) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select items={TARGETS} value={set.target} onValueChange={(target) => target && change({ target })}>
+              <SelectTrigger aria-label="目标" className="min-w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TARGETS.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <ToggleGroup value={[set.isComing ? 'coming' : 'still']} onValueChange={([v]) => v && change({ isComing: v === 'coming' })} spacing={0} variant="outline" aria-label="目标行动" disabled={set.target === 'board'}>
+              <ToggleGroupItem value="still">静止</ToggleGroupItem>
+              <ToggleGroupItem value="coming">来袭</ToggleGroupItem>
+            </ToggleGroup>
+            <ToggleGroup value={[`${set.many}`]} onValueChange={([v]) => v && change({ many: +v })} spacing={0} variant="outline" aria-label="目标数量" disabled={set.target === 'board'}>
+              {MANY.map((n) => (
+                <ToggleGroupItem key={n} value={`${n}`} aria-label={`${n} 个`} className="min-w-9 font-mono">
+                  {n}
+                </ToggleGroupItem>
               ))}
-            </SelectContent>
-          </Select>
-          <ToggleGroup value={[set.isComing ? 'coming' : 'still']} onValueChange={([v]) => v && change({ isComing: v === 'coming' })} spacing={0} variant="outline" aria-label="目标行动" disabled={set.target === 'board'}>
-            <ToggleGroupItem value="still">静止</ToggleGroupItem>
-            <ToggleGroupItem value="coming">来袭</ToggleGroupItem>
-          </ToggleGroup>
-          <ToggleGroup value={[`${set.many}`]} onValueChange={([v]) => v && change({ many: +v })} spacing={0} variant="outline" aria-label="目标数量" disabled={set.target === 'board'}>
-            {MANY.map((n) => (
-              <ToggleGroupItem key={n} value={`${n}`} aria-label={`${n} 个`} className="min-w-9 font-mono">
-                {n}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-        <div className="grid grid-cols-[auto_1fr_4rem] items-center gap-3">
-          <span className="text-sm font-medium">距离</span>
-          <Slider aria-label="距离" min={FAR_LEAST} max={farMost} value={[far]} onValueChange={(v) => change({ far: Array.isArray(v) ? v[0] : v })} />
-          <span className="text-right text-sm">
-            <span className="font-mono">{far}</span> 米
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 border-t pt-4">
-          <span className="text-sm font-medium">对比</span>
+            </ToggleGroup>
+          </div>
+          <div className="grid grid-cols-[auto_1fr_4rem] items-center gap-3">
+            <span className="text-sm font-medium">距离</span>
+            <Slider aria-label="距离" min={FAR_LEAST} max={farMost} value={[far]} onValueChange={(v) => change({ far: Array.isArray(v) ? v[0] : v })} />
+            <span className="text-right text-sm">
+              <span className="font-mono">{far}</span> 米
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+      <Part
+        name="对比"
+        action={
           <Select items={againsts} value={against} onValueChange={(to) => to && setAgainst(to as typeof against)}>
             <SelectTrigger aria-label="对比对象" className="min-w-32">
               <SelectValue />
@@ -209,11 +214,12 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
               ))}
             </SelectContent>
           </Select>
-          <ToggleGroup value={[isOther ? 'other' : 'this']} onValueChange={([v]) => v && setIsOther(v === 'other')} spacing={0} variant="outline" aria-label="预览中使用" className="ml-auto">
-            <ToggleGroupItem value="this">试射当前</ToggleGroupItem>
-            <ToggleGroupItem value="other">试射对比</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
+        }
+      >
+        <ToggleGroup value={[isOther ? 'other' : 'this']} onValueChange={([v]) => v && setIsOther(v === 'other')} spacing={0} variant="outline" aria-label="预览中使用">
+          <ToggleGroupItem value="this">试射当前</ToggleGroupItem>
+          <ToggleGroupItem value="other">试射对比</ToggleGroupItem>
+        </ToggleGroup>
         <WeatGunCompare
           these={{ gun: kind, edits }}
           those={other}
@@ -221,7 +227,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
           target={set.target === 'board' ? 'walker' : set.target}
           far={far}
         />
-      </div>
+      </Part>
     </>
   )
 }
@@ -246,7 +252,7 @@ function Target({ holes, spreadM }: { holes: Tally['holes']; spreadM: number }) 
         </g>
         <circle cx={0} cy={-AIM_H} r={spreadM / 2} fill="none" className="stroke-muted-foreground" strokeWidth={0.03} strokeDasharray="0.12 0.1" />
         {holes.map(([across, high], i) => (
-          <circle key={i} cx={across} cy={-high} r={0.055} className="fill-highlight" />
+          <circle key={i} cx={across} cy={-high} r={0.055} className="fill-chosen" />
         ))}
       </svg>
       <figcaption className="mt-1 flex justify-between gap-2">

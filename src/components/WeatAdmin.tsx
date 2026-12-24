@@ -1,27 +1,32 @@
-import { useEffect, useState } from 'react'
-import { cn } from 'cn'
+import { createContext, useContext, useEffect, useState } from 'react'
+import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, History, LayoutDashboard, MessageSquareQuote, Package, ShieldCheck, Store } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
+import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
+import { useForcedLook } from '@/components/look'
 import { go, screenOf } from '@/components/nav'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { WeatAdminEconomy } from '@/components/WeatAdminEconomy'
+import { WeatAdminData } from '@/components/WeatAdminDraft'
+import { WeatAdminGoods } from '@/components/WeatAdminGoods'
 import { WeatAdminGuns } from '@/components/WeatAdminGuns'
+import { WeatAdminLog } from '@/components/WeatAdminLog'
 import { WeatAdminLuck } from '@/components/WeatAdminLuck'
+import { WeatAdminMarket } from '@/components/WeatAdminMarket'
+import { WeatAdminOverview } from '@/components/WeatAdminOverview'
+import { WeatAdminRates } from '@/components/WeatAdminRates'
 import { Section } from '@/components/WeatAdminSection'
+import { WeatAdminShops } from '@/components/WeatAdminShops'
 import { WeatAdminTips } from '@/components/WeatAdminTips'
-import { useTranslation } from '@/components/WeatAdminTranslation'
+import { type Translating, useTranslation } from '@/components/WeatAdminTranslation'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { GunEdits } from '@/weat/gunEdits'
+import { placeName } from '@/weat/say'
 import type { EditedTips } from '@/weat/tips'
 
 // Weat's own admin page (/weat/admin/), on a test server only, for its admins (worker/admin.ts): what the game tells and
-// holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. One section for
-// each thing edited (worker/weatEdits.ts), under its tab: the survival guide's lines, the guns' numbers,
-// what all costs (worker/weatEconomy.ts), and the luck there is (worker/weatLuck.ts).
-
-const TABS = ['tips', 'guns', 'prices', 'luck'] as const
+// holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. A page of the shell
+// (AdminShell.tsx) for each thing: how the world is, the shops and what all costs (worker/weatShops.ts, weatEconomy.ts), the
+// guns' numbers and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), and what was done.
 
 /** The game, as it was left for this page (its area too), if it was. */
 const toGame = () => {
@@ -29,74 +34,66 @@ const toGame = () => {
   go(from && screenOf(new URL(from, location.href).pathname) === '/weat/' ? from : '/weat/')
 }
 
-/** The tab the address names (`#guns`). */
-const tabNow = () => TABS.find((t) => `#${t}` === location.hash) ?? 'tips'
+const OVERVIEW: AdminPage = { id: 'overview', name: '概览', icon: LayoutDashboard, isWide: true, View: WeatAdminOverview }
+const ECONOMY: readonly AdminPage[] = [
+  { id: 'shops', name: '商家', icon: Store, isWide: true, nameOf: placeName, View: WeatAdminShops },
+  { id: 'goods', name: '商品价格', icon: Package, isWide: true, View: WeatAdminGoods },
+  { id: 'rates', name: '报酬与费用', icon: Banknote, isWide: true, View: WeatAdminRates },
+  { id: 'market', name: '实际物价', icon: ChartNoAxesCombined, isWide: true, View: WeatAdminMarket },
+]
+const Guns = ({ isOpen }: { isOpen: boolean }) => <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale, isOpen }} />}</Section>
+/** The translating of the tips goes on whichever page is shown. */
+const TranslatingNow = createContext<Translating | null>(null)
+function Tips() {
+  const translating = useContext(TranslatingNow)!
+  return <Section<EditedTips> what="tips">{(kept, onStale) => <WeatAdminTips {...{ kept, onStale, translating }} />}</Section>
+}
+/** `untranslated`: so many of the tips wait to be translated. */
+const contentOf = (untranslated: number): readonly AdminPage[] => [
+  { id: 'guns', name: '枪械', icon: Crosshair, isWide: true, View: Guns },
+  { id: 'tips', name: '提示文案', icon: MessageSquareQuote, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
+  { id: 'luck', name: '运气', icon: Clover, View: WeatAdminLuck },
+]
+const LOG: AdminPage = { id: 'log', name: '操作记录', icon: History, isWide: true, View: WeatAdminLog }
+const groupsOf = (untranslated: number): readonly AdminGroup[] => [
+  { name: 'Weat', pages: [OVERVIEW] },
+  { name: '经济', pages: ECONOMY },
+  { name: '内容', pages: contentOf(untranslated) },
+  { name: '系统', pages: [LOG] },
+]
+const WAYS: readonly AdminWay[] = [
+  { name: '网站管理员后台', icon: ShieldCheck, onGo: () => go('/admin/') },
+  { name: '返回游戏', icon: ArrowLeft, onGo: toGame },
+]
 
 export default function WeatAdmin() {
   const { user } = useAccount()
-  const [tab, setTab] = useState<(typeof TABS)[number]>('tips')
+  const [isHere, setIsHere] = useState(false)
   const translating = useTranslation(DEV_PANEL_ENABLED && !!user)
-  const waiting = translating.now?.waiting.length ?? 0
+  // (What it shows of the game is as the game is plain; and so are its own popovers.)
+  useForcedLook('plain')
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) go('/')
-    setTab(tabNow())
+    setIsHere(true)
   }, [])
-  if (!DEV_PANEL_ENABLED) return null
-
-  return (
-    <div className="shadcn dark absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-background text-foreground">
-      <div className={cn('mx-auto flex flex-col gap-4 px-[max(3vw,16px)] pt-3 pb-[max(24px,env(safe-area-inset-bottom))] landscape-phone:pl-[max(3vw,16px,env(safe-area-inset-left))]', tab === 'guns' ? 'max-w-[88rem]' : 'max-w-3xl')}>
-        {user === null && (
-          <div className="flex flex-col items-start gap-3">
-            <p className="text-muted-foreground">请先登录</p>
-            <Button onClick={() => askToSignIn('/weat/admin/', () => {})}>登录</Button>
-          </div>
-        )}
-        {user && (
-          <Tabs
-            key={user.id}
-            value={tab}
-            onValueChange={(to) => {
-              setTab(to)
-              history.replaceState(history.state, '', `#${to}`)
-            }}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <TabsList>
-                <TabsTrigger value="tips" className="px-2.5 sm:px-3">
-                  提示文案
-                  {waiting > 0 && <Badge className="px-1.5" aria-label={`待翻译 ${waiting} 条`}>{waiting}</Badge>}
-                </TabsTrigger>
-                <TabsTrigger value="guns" className="px-2.5 sm:px-3">
-                  枪械
-                </TabsTrigger>
-                <TabsTrigger value="prices" className="px-2.5 sm:px-3">
-                  价格
-                </TabsTrigger>
-                <TabsTrigger value="luck" className="px-2.5 sm:px-3">
-                  运气
-                </TabsTrigger>
-              </TabsList>
-              <Button variant="outline" onClick={toGame}>
-                返回游戏
-              </Button>
-            </div>
-            {/* (Kept as the other is looked at: what is typed there and not kept yet stays.) */}
-            <TabsContent value="tips" keepMounted>
-              <Section<EditedTips> what="tips">{(kept, onStale) => <WeatAdminTips {...{ kept, onStale, translating }} />}</Section>
-            </TabsContent>
-            <TabsContent value="guns" keepMounted>
-              <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale }} isOpen={tab === 'guns'} />}</Section>
-            </TabsContent>
-            <TabsContent value="prices" keepMounted>
-              <WeatAdminEconomy />
-            </TabsContent>
-            <TabsContent value="luck" keepMounted>
-              <WeatAdminLuck />
-            </TabsContent>
-          </Tabs>
-        )}
+  if (!DEV_PANEL_ENABLED || !isHere) return null
+  if (user === null)
+    return (
+      <div className="shadcn dark absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background text-foreground">
+        <p className="text-muted-foreground">请先登录</p>
+        <Button onClick={() => askToSignIn('/weat/admin/', () => {})}>登录</Button>
+        <Button variant="ghost" onClick={toGame}>
+          返回游戏
+        </Button>
       </div>
-    </div>
+    )
+  return (
+    user && (
+      <WeatAdminData key={user.id}>
+        <TranslatingNow.Provider value={translating}>
+          <AdminShell name="Weat 管理员后台" groups={groupsOf(translating.now?.waiting.length ?? 0)} ways={WAYS} first="overview" aliases={{ prices: 'shops' }} />
+        </TranslatingNow.Provider>
+      </WeatAdminData>
+    )
   )
 }

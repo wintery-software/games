@@ -34,6 +34,8 @@ const DEAF: Hearing = {
   stamina: nothing,
   fell: nothing,
   falling: nothing,
+  rising: nothing,
+  tyres: nothing,
 }
 
 export function WeatPreview({

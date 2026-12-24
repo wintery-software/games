@@ -14,12 +14,10 @@
 // An exhaust is nearly all under 100 Hz, which a phone or a laptop does not play: that part is turned down, so the rest of it is heard.
 
 import { join } from 'node:path'
-import { ends, layered, RATE, read, rms, through, writeOptions } from './weat-cut.mjs'
+import { ends, even, layered, read, round, steady, writeOptions } from './weat-cut.mjs'
 
 const [from, all] = process.argv.slice(2)
 if (!from) throw new Error('node scripts/weat-engine-sounds.mjs <folder of recordings> [<folder for every option>]')
-/** What goes round has so much over at each end (s), as decoders add their own. */
-const SPARE_S = 0.5
 
 const EXHAUST = '433584.mp3'
 const INSIDE = 'Starting_a_car_and_driving.ogg'
@@ -73,72 +71,6 @@ const OPTIONS = {
   ],
 }
 
-const at = (a, x) => {
-  const i = Math.floor(x)
-  return i + 1 < a.length ? a[i] + (a[i + 1] - a[i]) * (x - i) : 0
-}
-
-/** Turned evenly: how fast it turns is followed (how far the sound is from itself again), and it is played so much slower or faster. */
-function steady(a, { hz, from: least, to: most }) {
-  const low = through(a, 'lowpass=f=260,lowpass=f=260')
-  const [hop, w] = [Math.round(RATE * 0.02), Math.round(RATE * 0.06)]
-  const found = []
-  for (let i = 0; i + 2 * w < low.length; i += hop) {
-    let best = [-1, hz]
-    for (let lag = Math.floor(RATE / most); lag <= RATE / least && i + w + lag < low.length; lag += 2) {
-      let [c, e, f] = [0, 0, 0]
-      for (let k = i; k < i + w; k += 4) (c += low[k] * low[k + lag]), (e += low[k] ** 2), (f += low[k + lag] ** 2)
-      c /= Math.sqrt(e * f) || 1
-      if (c > best[0] + 0.02) best = [c, RATE / lag]
-    }
-    found.push(best)
-  }
-  // (Of some in a row, the middle one: a slip in one is nothing.)
-  const middle = found.map((_, i) => {
-    const s = found.slice(Math.max(0, i - 3), i + 4).map((f) => f[1])
-    return s.sort((x, y) => x - y)[s.length >> 1]
-  })
-  const smooth = middle.map((_, i) => {
-    const s = middle.slice(Math.max(0, i - 2), i + 3)
-    return s.reduce((x, y) => x + y) / s.length
-  })
-  console.log('   turns at', smooth.filter((_, i) => i % 10 === 0).map((f) => f.toFixed(0)).join(' '), 'sure', (found.reduce((s, f) => s + f[0], 0) / found.length).toFixed(2))
-  const out = []
-  for (let x = 0; x < a.length - 1; x += hz / smooth[Math.min(smooth.length - 1, Math.floor(x / hop))]) out.push(at(a, x))
-  return Float32Array.from(out)
-}
-/** As loud all along. */
-function even(a) {
-  const w = Math.round(RATE * 0.15)
-  const step = w >> 2
-  const all = rms(a, 0, a.length)
-  const by = Array.from({ length: Math.ceil(a.length / step) + 1 }, (_, i) => Math.min(3, all / (rms(a, Math.max(0, i * step - w), Math.min(a.length, i * step + w)) || 1)))
-  return a.map((v, i) => v * at(by, i / step))
-}
-/** Its end laid over its start, where the two waves fit best; and a little of it over at each end. */
-function round(a, lapS) {
-  const lap = Math.round(lapS * RATE)
-  const low = through(a, 'lowpass=f=300')
-  let best = [-2, 0]
-  for (let cut = 0; cut < RATE * 0.05; cut += 2) {
-    const n = a.length - lap - cut
-    let [c, e, f] = [0, 0, 0]
-    for (let k = 0; k < lap; k += 8) (c += low[k] * low[n + k]), (e += low[k] ** 2), (f += low[n + k] ** 2)
-    c /= Math.sqrt(e * f) || 1
-    if (c > best[0]) best = [c, cut]
-  }
-  const n = a.length - lap - best[1]
-  const fit = Math.max(0, best[0])
-  const ring = Float32Array.from({ length: n }, (_, i) => {
-    if (i >= lap) return a[i]
-    const t = i / lap
-    // (What fits adds up; what does not is laid over evenly loud.)
-    return (a[i] * t + a[n + i] * (1 - t)) / Math.sqrt(t * t + (1 - t) ** 2 + 2 * fit * t * (1 - t))
-  })
-  console.log('   joined', best[0].toFixed(2), `goes round ${SPARE_S} to ${(SPARE_S + n / RATE).toFixed(3)}`)
-  const spare = SPARE_S * RATE
-  return Float32Array.from({ length: n + 2 * spare }, (_, i) => ring[(i - spare + 10 * n) % n])
-}
 function made(o) {
   if (o.parts) return layered(from, o.parts)
   let a = read(join(from, o.of), o.at, o.filter)

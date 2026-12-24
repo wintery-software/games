@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
+import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from 'recharts'
 
+import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { GUN_DEFAULTS } from '@/weat/gunEdits'
 import type { Measured, Of } from '@/weat/preview/measure'
 import type { Answer, Ask } from '@/weat/preview/measureWorker'
-import { gearName, zombieName } from '@/weat/say'
+import { zombieName } from '@/weat/say'
 import type { ZombieKind } from '@/weat/zombies'
 
 /** Asked for so long after the last change (ms). */
@@ -85,7 +87,7 @@ export function WeatGunCompare({ these, those, name, target, far }: { these: Of;
                     <span className="font-mono">{told(v, n)}</span>
                     {v !== null && unit && <span className="text-muted-foreground"> {unit}</span>}
                     <div className="mt-1 h-1 w-full">
-                      <div className={cn('h-full rounded-r-full', i ? 'bg-muted-foreground' : 'bg-highlight')} style={{ width: `${((v ?? 0) / most) * 100}%` }} />
+                      <div className={cn('h-full rounded-r-full', i ? 'bg-muted-foreground' : 'bg-chosen')} style={{ width: `${((v ?? 0) / most) * 100}%` }} />
                     </div>
                   </TableCell>
                 ))}
@@ -94,7 +96,7 @@ export function WeatGunCompare({ these, those, name, target, far }: { these: Of;
           })}
         </TableBody>
       </Table>
-      <Curve fars={got.fars} curves={got.curves} far={far} names={['当前', name]} label={`${gearName(these.gun)}各距离每发平均伤害`} />
+      <Curve fars={got.fars} curves={got.curves} {...{ far, name }} />
     </div>
   )
 }
@@ -102,88 +104,28 @@ export function WeatGunCompare({ these, those, name, target, far }: { these: Of;
 /** The mark of the one or the other, as its line is drawn. */
 const Key = ({ isThis = false }: { isThis?: boolean }) => (
   <svg viewBox="0 0 14 4" className="mr-1 inline-block h-1 w-3.5 align-middle" aria-hidden="true">
-    <line x1={1} x2={13} y1={2} y2={2} strokeWidth={2} strokeLinecap="round" strokeDasharray={isThis ? undefined : '3 3.5'} className={isThis ? 'stroke-highlight' : 'stroke-muted-foreground'} />
+    <line x1={1} x2={13} y1={2} y2={2} strokeWidth={2} strokeLinecap="round" strokeDasharray={isThis ? undefined : '3 3.5'} className={isThis ? 'stroke-chosen' : 'stroke-muted-foreground'} />
   </svg>
 )
 
-const [H, LEFT, RIGHT, TOP, FOOT] = [150, 34, 8, 8, 20]
-/** A round number no less than this. */
-const roundUp = (v: number) => {
-  const ten = 10 ** Math.floor(Math.log10(v))
-  return ([1, 2, 3, 4, 5, 6, 8, 10].find((k) => k * ten >= v) ?? 10) * ten
-}
-
 /** What a shot does on the whole at each distance, those that miss counted too. */
-function Curve({ fars, curves, far, names, label }: { fars: readonly number[]; curves: Answer['curves']; far: number; names: readonly [string, string]; label: string }) {
-  const box = useRef<HTMLDivElement>(null)
-  const [w, setW] = useState(320)
-  const [at, setAt] = useState<number | null>(null)
-  useEffect(() => {
-    const ro = new ResizeObserver(([{ contentRect }]) => setW(contentRect.width))
-    ro.observe(box.current!)
-    return () => ro.disconnect()
-  }, [])
-  const mostFar = fars.at(-1)!
-  const top = roundUp(Math.max(1, ...curves.flat()))
-  const x = (m: number) => LEFT + (m / mostFar) * (w - LEFT - RIGHT)
-  const y = (v: number) => TOP + (1 - v / top) * (H - TOP - FOOT)
-  const step = roundUp(mostFar / 6)
-  const ticks = Array.from({ length: Math.floor(mostFar / step) + 1 }, (_, i) => i * step)
-  const line = (curve: readonly number[]) => curve.map((v, i) => `${i ? 'L' : 'M'}${x(fars[i]).toFixed(1)} ${y(v).toFixed(1)}`).join('')
+function Curve({ fars, curves, far, name }: { fars: readonly number[]; curves: Answer['curves']; far: number; name: string }) {
+  const config = { these: { label: '当前', color: 'var(--chosen)' }, those: { label: name, color: 'var(--muted-foreground)' } } satisfies ChartConfig
+  const most = Math.ceil(fars.at(-1)!)
   return (
     <figure>
-      <figcaption className="mb-1 text-sm">各距离每发平均伤害</figcaption>
-      <div
-        ref={box}
-        className="relative"
-        onPointerMove={(e) => {
-          const m = ((e.clientX - e.currentTarget.getBoundingClientRect().left - LEFT) / (w - LEFT - RIGHT)) * mostFar
-          setAt(fars.reduce((best, f, i) => (Math.abs(f - m) < Math.abs(fars[best] - m) ? i : best), 0))
-        }}
-        onPointerLeave={() => setAt(null)}
-      >
-        <svg width={w} height={H} role="img" aria-label={label} className="block">
-          {[0, top / 2, top].map((v) => (
-            <g key={v}>
-              <line x1={LEFT} x2={w - RIGHT} y1={y(v)} y2={y(v)} className="stroke-border" />
-              <text x={LEFT - 6} y={y(v)} dy="0.32em" textAnchor="end" className="fill-muted-foreground font-mono text-[11px]">
-                {v}
-              </text>
-            </g>
-          ))}
-          {ticks.map((m) => (
-            <text key={m} x={x(m)} y={H - 5} textAnchor="middle" className="fill-muted-foreground font-mono text-[11px]">
-              {m}
-            </text>
-          ))}
-          <line x1={x(far)} x2={x(far)} y1={TOP} y2={H - FOOT} className={cn('stroke-foreground/30', far > mostFar && 'hidden')} />
-          <path d={line(curves[1])} fill="none" strokeWidth={2} strokeLinecap="round" strokeDasharray="5 5" className="stroke-muted-foreground" />
-          <path d={line(curves[0])} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="stroke-highlight" />
-          {at !== null && (
-            <>
-              <line x1={x(fars[at])} x2={x(fars[at])} y1={TOP} y2={H - FOOT} className="stroke-foreground/50" />
-              {[1, 0].map((i) => (
-                <circle key={i} cx={x(fars[at])} cy={y(curves[i][at])} r={4} strokeWidth={2} className={cn('stroke-background', i ? 'fill-muted-foreground' : 'fill-highlight')} />
-              ))}
-            </>
-          )}
-        </svg>
-        {at !== null && (
-          <dl className="pointer-events-none absolute top-0 rounded-lg border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground" style={x(fars[at]) > w / 2 ? { right: w - x(fars[at]) + 10 } : { left: x(fars[at]) + 10 }}>
-            <div className="text-muted-foreground">
-              <span className="font-mono">{Math.round(fars[at])}</span> 米
-            </div>
-            {names.map((name, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <dt>
-                  <Key isThis={!i} /> {name}
-                </dt>
-                <dd className="ml-auto font-mono">{told(curves[i][at], 0)}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </div>
+      <figcaption className="mb-2 text-sm">各距离每发平均伤害</figcaption>
+      <ChartContainer config={config} className="aspect-auto h-44 w-full">
+        <LineChart data={fars.map((m, i) => ({ m, these: Math.round(curves[0][i]), those: Math.round(curves[1][i]) }))} accessibilityLayer margin={{ left: 0, right: 8, top: 4 }}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="m" type="number" domain={[0, most]} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(m: number) => `${Math.round(m)} 米`} />
+          <YAxis width={36} tickLine={false} axisLine={false} allowDecimals={false} />
+          <ChartTooltip content={<ChartTooltipContent labelFormatter={(_, items) => `${Math.round(items[0].payload.m)} 米`} />} />
+          {far <= most && <ReferenceLine x={far} stroke="var(--border)" />}
+          <Line dataKey="those" type="linear" stroke="var(--color-those)" strokeWidth={2} strokeDasharray="5 5" dot={false} isAnimationActive={false} />
+          <Line dataKey="these" type="linear" stroke="var(--color-these)" strokeWidth={2} dot={false} isAnimationActive={false} />
+        </LineChart>
+      </ChartContainer>
     </figure>
   )
 }

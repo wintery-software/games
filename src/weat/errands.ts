@@ -9,6 +9,7 @@
 import { said, type Messages, type Said } from '../i18n/keys'
 import { nameOf as brandOf } from './brands'
 import { payOf } from './economy'
+import { givenName } from './shopNames'
 import { isSpoiled, type GearKind, type Pack } from './gear'
 import { hash } from './land'
 import { placeOfId } from './rooms/all'
@@ -123,7 +124,7 @@ export const endOf = (e: Offer) => (e.is === 'carry' ? e.to : e.giver)
 export const isDue = (e: Errand, place: string, pack: Pack, now: number) => place === endOf(e) && (e.is === 'carry' || doneOf(e, pack, now) >= e.n)
 
 /** A place's name: its own, or what it is called here. */
-const placeSaid = (id: string): string | Said => placeOfId(id)!.name ?? said(`weat.place.${id as keyof Messages['weat']['place']}`)
+const placeSaid = (id: string): string | Said => givenName(id) ?? placeOfId(id)!.name ?? said(`weat.place.${id as keyof Messages['weat']['place']}`)
 /** What it is, and about what: the thing, or the place. */
 export function errandSaid(e: Offer): Said {
   if (e.is === 'gather') return said('weat.errand.gather', { thing: said(`weat.gear.${e.kind}`), n: e.n })

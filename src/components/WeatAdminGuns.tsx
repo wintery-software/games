@@ -4,12 +4,14 @@ import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { ChevronRight } from 'lucide-react'
 import * as z from 'zod'
 
+import { PageActions } from '@/components/AdminShell'
 import { Front } from '@/components/Bar'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { type Kept, SectionHead, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
+import { type Kept, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
+import { Changed, Part } from '@/components/WeatAdminParts'
 import { GunNumber } from '@/components/WeatGunNumber'
 import { GUN_DEFAULTS, GUN_FIELD_GROUPS, GUN_FIELD_KEYS, GUN_FIELDS, GUN_KINDS, type GunEdits, type GunFieldKey, type GunNumbers, gunEditsOf, gunNumberFrom, gunTextOf } from '@/weat/gunEdits'
 import type { GunKind } from '@/weat/guns'
@@ -55,8 +57,8 @@ const useEdits = () => {
 const NO_EDITS: GunEdits = {}
 /** (With all of the game's code.) */
 const WeatGunTrial = lazy(() => import('@/components/WeatGunTrial'))
-const PICTURE = 'relative h-56 shrink-0 max-@2xl:sticky max-@2xl:top-14 max-@2xl:z-10 @2xl:h-80 landscape-phone:h-44 landscape-phone:@2xl:h-44'
-const CHANGED = <span className="my-auto ml-auto size-1.5 shrink-0 rounded-full bg-primary" role="img" aria-label="已修改" />
+const PICTURE = 'relative h-56 shrink-0 max-@2xl:sticky max-@2xl:top-0 max-@2xl:z-10 @2xl:h-80 landscape-phone:h-44 landscape-phone:@2xl:h-44'
+const FORM = 'weat-guns'
 
 /** The guns' numbers, all in one form: one gun is shown at a time, and all are kept together. */
 export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>; onStale: () => void; /** Its tab is the one shown. */ isOpen: boolean }) {
@@ -84,8 +86,9 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
   const toDefault = (k: GunKind) => GUN_FIELD_KEYS.forEach((f) => form.setFieldValue(`guns.${k}.${f}`, DEFAULT_TEXTS[k][f]))
   return (
     <form
+      id={FORM}
       noValidate
-      className="@container"
+      className="@container flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault()
         void form.handleSubmit()
@@ -94,18 +97,23 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
       <form.Subscribe selector={(s) => ({ guns: s.values.guns, isBusy: s.isSubmitting, isKept: s.isDefaultValue })}>
         {({ guns, isBusy, isKept }) => {
           const edited = GUN_KINDS.filter((k) => !isPlain(k, guns[k]))
-          const mark = (k: GunKind) => edited.includes(k) && CHANGED
+          const mark = (k: GunKind) => edited.includes(k) && (
+            <span className="my-auto ml-auto flex">
+              <Changed />
+            </span>
+          )
           return (
             <>
-              <SectionHead name="枪械" count={GUN_KINDS.length} {...{ trouble, onStale }}>
+              <PageActions>
                 <Button type="button" variant="outline" disabled={!edited.length} onClick={() => edited.forEach(toDefault)}>
                   全部恢复默认
                 </Button>
-                <Button type="submit" disabled={isBusy || isKept}>
+                <Button type="submit" form={FORM} disabled={isBusy || isKept}>
                   {isKept && isEverKept() ? '已保存' : '保存'}
                 </Button>
-              </SectionHead>
-              <div className="flex flex-col gap-4 @2xl:grid @2xl:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] @2xl:gap-x-8 @5xl:grid-cols-[12.5rem_minmax(0,11fr)_minmax(0,9fr)]">
+              </PageActions>
+              <TroubleNote {...{ trouble, onStale }} />
+              <div className="flex flex-col gap-4 @2xl:grid @2xl:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] @2xl:gap-x-6 @5xl:grid-cols-[12.5rem_minmax(0,11fr)_minmax(0,9fr)]">
                 <Select items={GUN_KINDS.map((k) => ({ value: k, label: gearName(k) }))} value={kind} onValueChange={(k) => k && setKind(k)}>
                   <SelectTrigger aria-label="枪械" className="w-full @2xl:col-span-2 @5xl:hidden">
                     <SelectValue />
@@ -128,17 +136,17 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
                   ))}
                 </div>
                 {/* (On a phone held upright the picture alone stays, over the numbers as they are changed.) */}
-                <div className="contents @2xl:sticky @2xl:top-14 @2xl:flex @2xl:max-h-[calc(100dvh-var(--bar)-4rem)] @2xl:flex-col @2xl:gap-4 @2xl:self-start @2xl:overflow-y-auto @2xl:overscroll-contain @2xl:pb-4">
+                <div className="contents @2xl:sticky @2xl:top-4 @2xl:-mx-1 @2xl:flex @2xl:max-h-[calc(100dvh-5.25rem)] @2xl:flex-col @2xl:gap-4 @2xl:self-start @2xl:overflow-y-auto @2xl:px-1 @2xl:pb-1">
                   {/* (The page is kept while the game is played: nothing of the graphics card's is.) */}
                   {isFront && isOpen ? (
                     <Suspense fallback={<div className={cn(PICTURE, 'rounded-2xl bg-muted')} />}>
-                      <WeatGunTrial {...{ kind, kept: kept.value ?? NO_EDITS }} edits={editsNow(guns)} className={{ picture: PICTURE, rest: 'flex flex-col gap-4' }} />
+                      <WeatGunTrial {...{ kind, kept: kept.value ?? NO_EDITS }} edits={editsNow(guns)} className={PICTURE} />
                     </Suspense>
                   ) : (
                     <div className={cn(PICTURE, 'rounded-2xl bg-muted')} />
                   )}
                 </div>
-                <div key={kind} ref={fields} className="flex min-w-0 flex-col gap-6">
+                <div key={kind} ref={fields} className="flex min-w-0 flex-col gap-4">
                   <div className="flex min-h-8 items-center gap-2">
                     <h3 className="mr-auto truncate font-medium">{gearName(kind)}</h3>
                     <Button type="button" variant="outline" disabled={!edited.includes(kind)} onClick={() => toDefault(kind)}>
@@ -148,7 +156,7 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
                   {GUN_FIELD_GROUPS.map((group) => {
                     const own = Object.keys(group.fields) as GunFieldKey[]
                     const rows = (
-                      <FieldGroup className="gap-3">
+                      <div className="flex flex-col gap-2">
                         {own.map((f) => (
                           <form.Field key={f} name={`guns.${kind}.${f}`}>
                             {(field) => (
@@ -163,25 +171,26 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
                             )}
                           </form.Field>
                         ))}
-                      </FieldGroup>
+                      </div>
                     )
                     if (!('isSeldom' in group))
                       return (
-                        <FieldSet key={group.name}>
-                          <FieldLegend variant="label">{group.name}</FieldLegend>
+                        <Part key={group.name} name={group.name}>
                           {rows}
-                        </FieldSet>
+                        </Part>
                       )
                     const isWrong = own.some((f) => gunNumberFrom(kind, f, guns[kind][f]) === null)
                     const isChanged = own.some((f) => gunNumberFrom(kind, f, guns[kind][f]) !== GUN_DEFAULTS[kind][f])
                     return (
                       <Collapsible key={group.name} open={isWrong || opened.includes(group.name)} onOpenChange={(is) => setOpened((was) => (is ? [...was, group.name] : was.filter((name) => name !== group.name)))}>
-                        <CollapsibleTrigger render={<Button type="button" variant="ghost" className="group -mx-3 w-[calc(100%+1.5rem)] justify-start" />}>
-                          <ChevronRight className="transition-transform group-data-panel-open:rotate-90" />
-                          {group.name}
-                          {isChanged && CHANGED}
-                        </CollapsibleTrigger>
-                        <CollapsibleContent className="pt-3">{rows}</CollapsibleContent>
+                        <Card>
+                          <CollapsibleTrigger render={<Button type="button" variant="ghost" className="group -my-1.5 mx-3 justify-start gap-2 text-base" />}>
+                            {group.name}
+                            {isChanged && <Changed />}
+                            <ChevronRight className="ml-auto transition-transform group-data-panel-open:rotate-90" />
+                          </CollapsibleTrigger>
+                          <CollapsibleContent className="px-(--card-spacing)">{rows}</CollapsibleContent>
+                        </Card>
                       </Collapsible>
                     )
                   })}
