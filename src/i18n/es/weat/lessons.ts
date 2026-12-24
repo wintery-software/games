@@ -21,17 +21,17 @@ export default {
     },
     items: {
       title: 'Objetos',
-      keys: 'Pulsa de [1] a [9] para sacar un objeto\nPulsa otra vez para guardarlo\n[Clic izquierdo] para usarlo',
-      touch: 'Toca la barra para sacar un objeto\nTócalo otra vez para guardarlo\nToca el botón de atacar para usarlo',
-      sideways: 'Toca el objeto en la mano para elegir otro\nElígelo otra vez para guardarlo\nToca el botón de atacar para usarlo',
+      keys: 'Pulsa de [1] a [9] para sacar un objeto\nPulsa otra vez para guardarlo\n[Clic izquierdo] para usarlo\n[Clic derecho] para cancelar mientras lo usas',
+      touch: 'Toca la barra para sacar un objeto\nTócalo otra vez para guardarlo\nToca el botón de atacar para usarlo\nToca Cancelar para dejar de usarlo',
+      sideways: 'Toca el objeto en la mano para elegir otro\nElígelo otra vez para guardarlo\nToca el botón de atacar para usarlo\nToca Cancelar para dejar de usarlo',
       keysHeld: 'Pulsa de [1] a [9] para sacar un objeto\nPulsa otra vez para guardarlo\nMantén [Clic izquierdo] para usarlo',
       touchHeld: 'Toca la barra para sacar un objeto\nTócalo otra vez para guardarlo\nMantén el botón de atacar para usarlo',
       sidewaysHeld: 'Toca el objeto en la mano para elegir otro\nElígelo otra vez para guardarlo\nMantén el botón de atacar para usarlo',
     },
     reload: {
       title: 'Armas',
-      keys: 'Apunta a un objetivo\n[Clic izquierdo] para disparar\nPulsa [R] para recargar',
-      touch: 'Toca el botón de disparar para tirar al más cercano\nToca un objetivo para dispararle\nToca el botón de recargar para recargar',
+      keys: 'Apunta a un objetivo\n[Clic izquierdo] para disparar\nPulsa [R] para recargar\nMantén [Z] para apuntar lejos y mueve el cursor para mirar alrededor',
+      touch: 'Toca el botón de disparar para tirar al más cercano\nToca un objetivo para dispararle\nToca el botón de recargar para recargar\nToca el botón de apuntar para apuntar lejos, mueve la palanca para mirar alrededor y toca otra vez para volver',
     },
     pack: {
       title: 'Mochila',
@@ -50,7 +50,7 @@ export default {
     },
     camera: {
       title: 'Cámara',
-      keys: '[Rueda] para acercar o alejar\nMantén [Q] o [E] para girar la cámara\nMantén [Clic derecho] y arrastra para girar la cámara\nMantén [Clic central] y arrastra para mover la cámara',
+      keys: '[Rueda] para acercar o alejar\nMantén [Q] o [E] para girar la cámara\nMantén [Clic derecho] y arrastra para girar la cámara\nMantén [Clic central] y arrastra para mover la cámara\nPulsa [V] para alternar entre libre y hacia delante, por separado a pie y al conducir',
       touch: 'Separa o junta dos dedos para acercar o alejar\nGira dos dedos para girar la cámara\nArrastra dos dedos para mover la cámara',
     },
     map: {

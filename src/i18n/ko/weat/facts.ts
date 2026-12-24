@@ -6,6 +6,7 @@ export default {
     attackSpeed: '공격 속도',
     fireRate: '발사 속도',
     range: '사거리',
+    rangeMost: '최대 사거리',
     durability: '내구도',
     weight: '무게',
     weightLoaded: '장전 시 무게',

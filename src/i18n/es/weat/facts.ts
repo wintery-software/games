@@ -6,6 +6,7 @@ export default {
     attackSpeed: 'Vel. de ataque',
     fireRate: 'Cadencia',
     range: 'Alcance',
+    rangeMost: 'Alcance máximo',
     durability: 'Durabilidad',
     weight: 'Peso',
     weightLoaded: 'Peso cargada',

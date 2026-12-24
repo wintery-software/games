@@ -52,7 +52,7 @@ export default {
     arrows: 'Flechas',
     ways: { up: 'Arriba', right: 'Derecha', down: 'Abajo', left: 'Izquierda' },
     act: {
-      fire: 'Disparar', attack: 'Atacar', skill: 'Habilidad', guard: 'Defender', special: 'Arma especial', swap: 'Cambiar de arma', reload: 'Recargar', interact: 'Interactuar',
+      fire: 'Disparar', aim: 'Apuntar lejos', attack: 'Atacar', skill: 'Habilidad', guard: 'Defender', special: 'Arma especial', swap: 'Cambiar de arma', reload: 'Recargar', interact: 'Interactuar',
       restart: 'Reiniciar', jump: 'Saltar', brake: 'Frenar', getOut: 'Bajar', bomb: 'Bomba', pause: 'Pausa', confirm: 'Aceptar', cancel: 'Cancelar',
     },
   },

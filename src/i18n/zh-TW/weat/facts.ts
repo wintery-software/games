@@ -6,6 +6,7 @@ export default {
     attackSpeed: '攻擊速度',
     fireRate: '射速',
     range: '射程',
+    rangeMost: '最大射程',
     durability: '耐久度',
     weight: '重量',
     weightLoaded: '含彈重量',
