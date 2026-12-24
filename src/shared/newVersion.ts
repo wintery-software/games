@@ -104,9 +104,14 @@ export function linkRefused() {
 // ── Put off ──
 
 let isLater = false
-/** The player would rather go on: no more is said of it, and the page refreshes by itself only where a scene is loaded anyway (a door, a hand over, another screen); or if it can no longer play. */
-export const putOff = () => void (isLater = true)
+/** The player would rather go on: no more is said of it (but for a mark, where the screen has a place for one: isPostponed), and the page refreshes by itself only where a scene is loaded anyway (a door, a hand over, another screen); or if it can no longer play. */
+export function putOff() {
+  isLater = true
+  for (const fn of listeners) fn()
+}
 export const isPutOff = () => isLater
+/** Whether there is a new version, and it is put off. */
+export const isPostponed = () => isLater && !!newer
 
 // ── Refreshing ──
 

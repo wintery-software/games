@@ -68,18 +68,18 @@ const han = [...new Set(Object.values(sources).join('').match(/[\u3000-\u303f\u4
       <div class="flow flow-c" />
     </div>
     <slot />
-    <!-- The loading screen, from the first paint until the first screen is whole (layouts/boot.ts), and no longer than a few seconds whatever happens. Its icon shows on every load, its bar on the visit's first only; and always under a game's own logo, whose own loading screen goes on from it (WeatLoading.tsx). -->
-    <div id="boot" data-has-logo={logo && ''} aria-hidden="true" class="boot fixed inset-0 z-[200] grid place-items-center" style={`background-color:${color}`}>
+    <!-- The loading screen, from the first paint until the first screen is whole (layouts/boot.ts), and no longer than a few seconds whatever happens. Its icon shows on every load, its bar on the visit's first only; a game's own logo stands alone, and its own loading screen goes on from it (WeatLoading.tsx). -->
+    <div id="boot" aria-hidden="true" class="boot fixed inset-0 z-[200] grid place-items-center" style={`background-color:${color}`}>
       <div class="flex flex-col items-center gap-6">
-        {logo ? <img {...logo} alt="" class="h-auto w-[min(72vw,360px)] landscape-phone:w-[260px]" /> : <img src={SITE_ICON} alt="" width="72" height="72" class="rounded-[18px]" />}
-        <div class="boot-track"><div class="boot-bar" /></div>
+        {logo ? <img {...logo} alt="" class="boot-logo h-auto w-[min(72vw,360px)] landscape-phone:w-[260px]" /> : <img src={SITE_ICON} alt="" width="72" height="72" class="rounded-[18px]" />}
+        {!logo && <div class="boot-track"><div class="boot-bar" /></div>}
       </div>
     </div>
     <script is:inline>
       for (const boot of [document.getElementById('boot')]) {
-        // The icon stays until the page is whole; the bar is for the site's first load only, or under a logo.
+        // The icon stays until the page is whole; the bar is for the site's first load only.
         try {
-          if (sessionStorage.getItem('games:opened') && !('hasLogo' in boot.dataset)) boot.querySelector('.boot-track').remove()
+          if (sessionStorage.getItem('games:opened')) boot.querySelector('.boot-track')?.remove()
           sessionStorage.setItem('games:opened', '1')
         } catch {}
         const open = () => {
