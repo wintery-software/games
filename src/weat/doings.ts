@@ -3,18 +3,19 @@
 // each of them then does is the thing's act on the server (roomActs.ts).
 
 import type { Key, Said } from '../i18n/keys'
+import { type Fee, feeOf } from './economy'
 import type { Pack } from './gear'
 import { isKeptIn, type StoreKind } from './home'
-import { SURGERY_COINS } from './medical'
 import { FARS_M } from './range'
 import type { Fixture, RoomPlan } from './rooms'
 import type { Working } from './work'
 
 /** `name`, `values`: what it is called. `ask`: what is asked of the thing's act; nothing: what it does by itself. `isOff`: there is nothing to do it with now. `price`: what it costs. */
 export type Doing = { name: Key; values?: Said[1]; ask?: Record<string, unknown>; isOff?: boolean; price?: number }
+type Listed = Omit<Doing, 'price'> & { price?: Fee }
 
 /** By a fixture's `does`, the first what it is there for. */
-const DOINGS: Record<string, readonly Doing[]> = {
+const DOINGS: Record<string, readonly Listed[]> = {
   enter: [{ name: 'weat.do.enter' }],
   leave: [{ name: 'weat.do.leave' }],
   cupboard: [{ name: 'weat.do.open' }, { name: 'weat.do.putFood', ask: { putAll: true } }],
@@ -31,7 +32,7 @@ const DOINGS: Record<string, readonly Doing[]> = {
   stow: [{ name: 'weat.do.stow' }],
   search: [{ name: 'weat.do.search' }],
   treat: [{ name: 'weat.do.treat' }],
-  surgery: [{ name: 'weat.do.surgery', price: SURGERY_COINS }],
+  surgery: [{ name: 'weat.do.surgery', price: 'fee/surgery' }],
   drive: [{ name: 'weat.do.drive' }],
   lane: [{ name: 'weat.do.newPaper' }, ...FARS_M.map((far) => ({ name: 'weat.unit.metres' as const, values: { n: far }, ask: { far } }))],
 }
@@ -47,7 +48,7 @@ type Has = { pack: Pack; coins: number } & Pick<Working, 'isLoaded'>
 export function doingsOf({ does, giver }: Fixture, plan?: RoomPlan, own?: Has): readonly Doing[] {
   if (does === 'dress' && !plan?.isPrivate) return CHANGE
   if (does === 'haul' && own?.isLoaded) return PUT_BACK
-  const doings = [...((does && DOINGS[does]) || []), ...(giver ? [TALK] : [])]
+  const doings = [...((does && DOINGS[does]) || []).map(({ price, ...doing }): Doing => (price ? { ...doing, price: feeOf(price) } : doing)), ...(giver ? [TALK] : [])]
   if (!own) return doings
   const { pack, coins } = own
   return doings.map((doing) => (coins < (doing.price ?? 0) || (doing.ask?.putAll && !pack.some((s) => s && isKeptIn(does as StoreKind, s.kind))) ? { ...doing, isOff: true } : doing))

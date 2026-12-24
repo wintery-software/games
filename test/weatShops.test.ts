@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 import { DISHES } from '@/weat/dishes'
 import { doorsOf, outOf } from '@/weat/doors'
 import { type Said, textOf } from '@/i18n'
@@ -15,10 +15,12 @@ import { fixtureNear, originOf, partsOf, USE_R } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { SHOP_PLACES, SHOP_ROOMS, shelfIn } from '@/weat/rooms/shops'
 import { shopAct } from '@/weat/shopActs'
-import { boxOf, broughtTo, BUY_MAX, cashLeft, goodsOf, leftAt, nextTruckAt, offerFor, priceAt, qualityOf, type SaleAsk, shelfOf, SHOPS, soldNow, TRUCK_EVERY_MS, truckOf, type ShopAsk, type ShopShows } from '@/weat/shops'
+import { boxOf, broughtTo, BUY_MAX, goodsOf, leftAt, nextTruckAt, offerFor, priceAt, qualityOf, type SaleAsk, shelfOf, SHOPS, stockNow, TRUCK_EVERY_MS, truckOf, type ShopAsk, type ShopShows } from '@/weat/shops'
+import { setEconomy } from '@/weat/economy'
+import { ECONOMY } from './weatEconomy'
 
 const NOW = Date.UTC(2026, 11, 22, 20)
-const AID = SHOPS[0]
+const [AID, STATION, REEDS] = SHOPS
 /** Someone at a shelf of a shop, and all that is told them. */
 function at(shop = AID, now = NOW, state: Record<string, unknown> = {}) {
   const p = { coins: 0, pack: Array.from({ length: PACK_SLOTS }, () => null) } as unknown as Player
@@ -26,93 +28,126 @@ function at(shop = AID, now = NOW, state: Record<string, unknown> = {}) {
   const shown: ShopShows[] = []
   let kept = 0
   const host = { now, place: PLACES.find((q) => q.id === shop.id)!, state, no: (...of: Parameters<Say>) => no.push(textOf(of as Said)), show: (what: ShopShows) => shown.push(structuredClone(what)), stateNew: () => kept++, packNew: () => {}, ownNew: () => {}, earn: (n: number) => void (p.coins += n) } as unknown as ActHost
-  return { p, no, shown, state, buy: (kind: unknown, n: unknown) => shopAct(p, { kind, n, q: isGear(kind) ? qualityOf(shop, kind, truckOf(now)) : 0 }, host), ask: (what: ShopAsk | SaleAsk) => shopAct(p, what, host), look: () => shopAct(p, {}, host), kept: () => kept }
+  return { p, no, shown, state, buy: (kind: unknown, n: unknown) => shopAct(p, { kind, n, ...(isGear(kind) && { q: qualityOf(shop, kind, truckOf(now)), price: priceAt(shop, kind, qualityOf(shop, kind, truckOf(now))) }) }, host), ask: (what: ShopAsk | SaleAsk) => shopAct(p, what, host), look: () => shopAct(p, {}, host), kept: () => kept }
 }
+afterEach(() => setEconomy(ECONOMY))
 /** Something there is enough of, that stacks. */
-const good = goodsOf('relief').find((k) => broughtTo(AID, k, truckOf(NOW)) >= 5 && !qualityOf(AID, k, truckOf(NOW)) && stackOf(k) >= 5)!
+const good = goodsOf(AID).find((k) => broughtTo(AID, k, truckOf(NOW)) >= 5 && !qualityOf(AID, k, truckOf(NOW)) && stackOf(k) >= 5)!
 
 /** The police's own, only found; and what comes of a weapon taken apart. */
 const UNSOLD = ['stunBaton', 'ram', 'parts']
 
 describe('what is on the shelves', () => {
   test('the army gives out all one lives on but what is cooked at home and nothing to fight with, each shop sells only its own', () => {
-    expect(goodsOf('relief')).toEqual(GEAR_KINDS.filter((k) => !(k in DISHES) && ![...UNSOLD, 'stabVest'].includes(k) && !['gun', 'ammo', 'weapon'].includes(shelfOf(k))))
-    expect(goodsOf('guns')).toEqual(expect.arrayContaining(GEAR_KINDS.filter((k) => ['gun', 'ammo'].includes(shelfOf(k)))))
-    for (const { kind } of SHOPS) for (const k of goodsOf(kind)) expect(priceAt(kind, k), k).toBeGreaterThan(0)
-    expect(goodsOf('guns')).toContain('stabVest')
-    expect(goodsOf('station')).not.toContain('steak')
-    expect(priceAt('station', 'water')).toBeGreaterThan(priceAt('relief', 'water'))
+    expect(goodsOf(AID)).toEqual(GEAR_KINDS.filter((k) => !(k in DISHES) && ![...UNSOLD, 'stabVest'].includes(k) && !['gun', 'ammo', 'weapon'].includes(shelfOf(k))))
+    expect(goodsOf(REEDS)).toEqual(expect.arrayContaining(GEAR_KINDS.filter((k) => ['gun', 'ammo'].includes(shelfOf(k)))))
+    for (const shop of SHOPS) for (const k of goodsOf(shop)) expect(priceAt(shop, k), k).toBeGreaterThan(0)
+    expect(goodsOf(REEDS)).toContain('stabVest')
+    expect(goodsOf(STATION)).not.toContain('steak')
+    expect(priceAt(STATION, 'water')).toBeGreaterThan(priceAt(AID, 'water'))
   })
   test('a truck brings the same to all who look, and another lot the next time', () => {
-    const lots = [0, 1, 2, 3].map((i) => goodsOf('relief').map((k) => broughtTo(AID, k, truckOf(NOW) + i)).join())
+    const lots = [0, 1, 2, 3].map((i) => goodsOf(AID).map((k) => broughtTo(AID, k, truckOf(NOW) + i)).join())
     expect(new Set(lots).size).toBe(4)
-    expect(goodsOf('relief').map((k) => broughtTo(AID, k, truckOf(NOW))).join()).toBe(lots[0])
+    expect(goodsOf(AID).map((k) => broughtTo(AID, k, truckOf(NOW))).join()).toBe(lots[0])
   })
   test('some goods are lacking each time, never most', () => {
     for (let i = 0; i < 20; i++) {
-      const none = goodsOf('relief').filter((k) => !broughtTo(AID, k, truckOf(NOW) + i)).length / goodsOf('relief').length
+      const none = goodsOf(AID).filter((k) => !broughtTo(AID, k, truckOf(NOW) + i)).length / goodsOf(AID).length
       expect(none).toBeGreaterThan(0)
       expect(none).toBeLessThan(0.5)
     }
   })
   test('what is sold is gone until the next truck', () => {
-    const sold = { truck: truckOf(NOW), n: { [good]: 3 } }
-    expect(leftAt(AID, good, soldNow(sold, NOW))).toBe(broughtTo(AID, good, sold.truck) - 3)
+    const stock = stockNow(AID, undefined, NOW)
+    expect(leftAt(stock, good)).toBe(broughtTo(AID, good, truckOf(NOW)))
+    stock.goods[good]!.n -= 3
+    expect(leftAt(stockNow(AID, stock, NOW), good)).toBe(broughtTo(AID, good, truckOf(NOW)) - 3)
     expect(nextTruckAt(NOW) - NOW).toBeLessThanOrEqual(TRUCK_EVERY_MS)
-    expect(soldNow(sold, nextTruckAt(NOW)).n).toEqual({})
+    expect(leftAt(stockNow(AID, stock, nextTruckAt(NOW)), good)).toBe(broughtTo(AID, good, truckOf(NOW) + 1))
+  })
+  test('another price changes nothing of what is there already', () => {
+    const { look, state, shown } = at()
+    look()
+    setEconomy({ ...ECONOMY, '': { ...ECONOMY[''], [good]: 9000 } })
+    at(AID, NOW, state).look()
+    expect(leftAt(state.stock as ShopShows['stock'], good)).toBe(leftAt(shown[0].stock, good))
   })
 })
 
 describe('buying', () => {
   test('takes the coins and the goods at once', () => {
     const { p, buy, shown, kept, state } = at()
-    p.coins = priceAt('relief', good) * 3 + 1
+    p.coins = priceAt(AID, good) * 3 + 1
     buy(good, 3)
     expect(p.coins).toBe(1)
     expect(p.pack[0]).toMatchObject({ kind: good, n: 3 })
-    expect(shown.at(-1)).toMatchObject({ bought: { kind: good, n: 3 }, sold: { n: { [good]: 3 } } })
-    expect(kept()).toBe(1)
+    const left = broughtTo(AID, good, truckOf(NOW)) - 3
+    expect(shown.at(-1)).toMatchObject({ bought: { kind: good, n: 3 }, stock: { goods: { [good]: { n: left } } } })
+    expect(kept()).toBe(2)
     // The next one there finds so many fewer.
     const next = at(AID, NOW, structuredClone(state))
     next.look()
-    expect(next.shown[0].sold.n[good]).toBe(3)
+    expect(leftAt(next.shown[0].stock, good)).toBe(left)
   })
   test('takes nothing where a coin, a place or a piece is wanting', () => {
     const { p, buy, no, state, kept } = at()
+    const stock = stockNow(AID, undefined, NOW)
     const left = broughtTo(AID, good, truckOf(NOW))
-    p.coins = priceAt('relief', good) * 2 - 1
+    p.coins = priceAt(AID, good) * 2 - 1
     buy(good, 2)
     p.coins = 1e6
     buy(good, left + 1)
     p.pack = p.pack.map(() => newStack('bat', NOW))
     buy(good, 1)
     expect(no).toEqual(['金币不足', '库存不足', '背包空间不足'])
-    expect([p.coins, state.sold, kept()]).toEqual([1e6, undefined, 0])
+    expect([p.coins, state.stock, kept()]).toEqual([1e6, stock, 1])
   })
   test('sells it as good as it was seen to be, and nothing else in its stead', () => {
-    const fine = goodsOf('relief').find((k) => qualityOf(AID, k, truckOf(NOW)) && broughtTo(AID, k, truckOf(NOW)))!
+    const fine = goodsOf(AID).find((k) => qualityOf(AID, k, truckOf(NOW)) && broughtTo(AID, k, truckOf(NOW)))!
     const q = qualityOf(AID, fine, truckOf(NOW))
     const { p, ask, no } = at()
-    p.coins = priceAt('relief', fine, q)
-    ask({ kind: fine, n: 1 })
-    expect([no, p.coins]).toEqual([['商品已更新'], priceAt('relief', fine, q)])
-    ask({ kind: fine, n: 1, q })
+    p.coins = priceAt(AID, fine, q)
+    ask({ kind: fine, n: 1, price: p.coins })
+    expect([no, p.coins]).toEqual([['商品已更新'], priceAt(AID, fine, q)])
+    ask({ kind: fine, n: 1, q, price: p.coins })
     expect([p.coins, p.pack[0]]).toEqual([0, newStack(fine, NOW, 1, q)])
   })
+  test('sells it at the price it was seen at, and at no other', () => {
+    const { p, ask, no } = at()
+    p.coins = 1e6
+    const price = priceAt(AID, good)
+    setEconomy({ ...ECONOMY, '': { ...ECONOMY[''], [good]: price + 5 } })
+    ask({ kind: good, n: 1, price })
+    expect([no, p.coins]).toEqual([['价格已更新'], 1e6])
+    ask({ kind: good, n: 1, price: price + 5 })
+    expect(p.coins).toBe(1e6 - price - 5)
+  })
+  test('what has no price is not sold; a shop’s own goes before the one everywhere', () => {
+    const { [good]: price, ...others } = ECONOMY['']
+    setEconomy({ ...ECONOMY, '': others })
+    expect(goodsOf(AID)).not.toContain(good)
+    const { p, ask } = at()
+    p.coins = 1e6
+    ask({ kind: good, n: 1, price: 0 })
+    expect(p.coins).toBe(1e6)
+    setEconomy({ ...ECONOMY, 'costco-gas': { ...ECONOMY['costco-gas'], water: 99 } })
+    expect([priceAt(STATION, 'water'), priceAt(AID, 'water'), price > 0]).toEqual([99, ECONOMY[''].water, true])
+  })
   test('rounds come by the box', () => {
-    const guns = SHOPS.find((s) => s.kind === 'guns')!
     let now = NOW
-    while (!broughtTo(guns, 'pistolRounds', truckOf(now))) now += TRUCK_EVERY_MS
-    const { p, buy } = at(guns, now)
-    p.coins = priceAt('guns', 'pistolRounds')
+    while (!broughtTo(REEDS, 'pistolRounds', truckOf(now))) now += TRUCK_EVERY_MS
+    const { p, buy } = at(REEDS, now)
+    p.coins = priceAt(REEDS, 'pistolRounds')
     buy('pistolRounds', 1)
     expect([p.coins, p.pack[HAND_SLOTS]?.n]).toEqual([0, boxOf('pistolRounds')])
   })
   test('hears nothing that is not a purchase', () => {
-    const { p, buy, state } = at(SHOPS[1])
+    const { p, buy, state } = at(STATION)
+    const stock = stockNow(STATION, undefined, NOW)
     p.coins = 1e6
     for (const [kind, n] of [['steak', 1], ['nothing', 1], [good, 0], [good, -4], [good, 1.5], [good, BUY_MAX + 1], [good, '2'], ['toString', 1]]) buy(kind, n)
-    expect([p.coins, state.sold]).toEqual([1e6, undefined])
+    expect([p.coins, state.stock ?? stock]).toEqual([1e6, stock])
   })
 })
 
@@ -146,9 +181,10 @@ describe('the shops inside', () => {
     }
   })
   test('a shelf shows what stands on it, and the shop has some of that', () => {
-    for (const { id, kind } of SHOPS) {
+    for (const shop of SHOPS) {
+      const { id } = shop
       const plan = planOf(id)
-      for (const f of plan.fixtures.flatMap(partsOf).filter((g) => g.does === 'shop' && shelfIn(g.id))) expect(goodsOf(kind).some((k) => shelfOf(k) === shelfIn(f.id)), `${id} ${f.id}`).toBe(true)
+      for (const f of plan.fixtures.flatMap(partsOf).filter((g) => g.does === 'shop' && shelfIn(g.id))) expect(goodsOf(shop).some((k) => shelfOf(k) === shelfIn(f.id)), `${id} ${f.id}`).toBe(true)
     }
   })
   test('the gun shop’s counter is one thing, all along it, and opens at no shelf of its own', () => {
@@ -169,38 +205,41 @@ describe('the shops inside', () => {
 
 describe('selling', () => {
   test('nothing brings in as much as it costs anywhere, however good it is', () => {
-    const cheapest = (k: (typeof GEAR_KINDS)[number], q: (typeof QUALITIES)[number]) => Math.min(...SHOPS.filter((s) => goodsOf(s.kind).includes(k)).map((s) => priceAt(s.kind, k, q) / boxOf(k)))
-    for (const { kind } of SHOPS)
+    const least = (k: (typeof GEAR_KINDS)[number], q: (typeof QUALITIES)[number]) => Math.min(...SHOPS.filter((s) => goodsOf(s).includes(k)).map((s) => priceAt(s, k, q) / boxOf(k)))
+    for (const shop of SHOPS)
       for (const k of GEAR_KINDS)
-        for (const q of QUALITIES) expect(offerFor(kind, newStack(k, NOW, 10, q), 10, NOW), `${k} at ${kind}`).toBeLessThan(cheapest(k, q) * 10)
+        for (const q of QUALITIES) expect(offerFor(shop, newStack(k, NOW, 10, q), 10, NOW), `${k} at ${shop.id}`).toBeLessThan(least(k, q) * 10)
+    // (Nor with prices that would have it so.)
+    setEconomy({ ...ECONOMY, aid: { ...ECONOMY.aid, water: 1, 'shop/buyRate': 1, 'shop/cash': 1000 } })
+    expect(offerFor(AID, newStack('water', NOW, 10), 10, NOW)).toBe(10)
   })
   test('each shop takes what it sells, the army all that is worth anything; no one what everyone begins with', () => {
-    const gives = (kind: (typeof SHOPS)[number]['kind'], k: (typeof GEAR_KINDS)[number]) => offerFor(kind, newStack(k, NOW, 5), 5, NOW)
-    expect(gives('relief', 'bat')).toBeGreaterThan(0)
-    expect(gives('relief', 'pistol')).toBeGreaterThan(0)
-    expect(gives('guns', 'pistol')).toBeGreaterThan(gives('relief', 'pistol'))
-    expect(gives('guns', 'water')).toBe(0)
-    expect(gives('station', 'bat')).toBe(0)
-    for (const { kind } of SHOPS) for (const k of ['knife', 'parts', ...Object.keys(DISHES)] as (typeof GEAR_KINDS)[number][]) expect(gives(kind, k), k).toBe(0)
+    const gives = (shop: (typeof SHOPS)[number], k: (typeof GEAR_KINDS)[number]) => offerFor(shop, newStack(k, NOW, 5), 5, NOW)
+    expect(gives(AID, 'bat')).toBeGreaterThan(0)
+    expect(gives(AID, 'pistol')).toBeGreaterThan(0)
+    expect(gives(REEDS, 'pistol')).toBeGreaterThan(gives(AID, 'pistol'))
+    expect(gives(REEDS, 'water')).toBe(0)
+    expect(gives(STATION, 'bat')).toBe(0)
+    for (const shop of SHOPS) for (const k of ['knife', 'parts', ...Object.keys(DISHES)] as (typeof GEAR_KINDS)[number][]) expect(gives(shop, k), k).toBe(0)
   })
   test('what is worn, or old, brings in less, and what is spoiled nothing', () => {
     const bat = newStack('bat', NOW)
-    expect(offerFor('guns', { ...bat, left: bat.left! / 2 }, 1, NOW)).toBeLessThan(offerFor('guns', bat, 1, NOW))
+    expect(offerFor(REEDS, { ...bat, left: bat.left! / 2 }, 1, NOW)).toBeLessThan(offerFor(REEDS, bat, 1, NOW))
     const bread = newStack('bread', NOW, 10)
     const gear = gearOf('bread')
     const late = NOW + (gear.is === 'food' ? gear.roomDays : 0) * DAY_MS
-    expect(offerFor('relief', bread, 10, late - 1000)).toBeLessThan(offerFor('relief', bread, 10, NOW))
-    expect(offerFor('relief', bread, 10, late + 1000)).toBe(0)
+    expect(offerFor(AID, bread, 10, late - 1000)).toBeLessThan(offerFor(AID, bread, 10, NOW))
+    expect(offerFor(AID, bread, 10, late + 1000)).toBe(0)
   })
   test('is paid out of the coins the shop has till the next truck, for everyone', () => {
     const state = {}
     const a = at(AID, NOW, state)
     a.p.pack[3] = newStack('water', NOW, 10)
-    const coins = offerFor('relief', a.p.pack[3]!, 4, NOW)
+    const coins = offerFor(AID, a.p.pack[3]!, 4, NOW)
     a.ask({ sells: 3, kind: 'water', n: 4 })
     expect([a.p.coins, a.p.pack[3]!.n, a.shown.at(-1)!.isSale]).toEqual([coins, 6, true])
-    const all = cashLeft(AID, soldNow(undefined, NOW))
-    expect(cashLeft(AID, a.shown.at(-1)!.sold)).toBe(all - coins)
+    const all = stockNow(AID, undefined, NOW).cash
+    expect(a.shown.at(-1)!.stock.cash).toBe(all - coins)
     // (One worth all its coins, to a shop that has paid some of them.)
     const b = at(AID, NOW, state)
     b.p.pack[0] = newStack('mp5', NOW)
@@ -219,7 +258,7 @@ describe('selling', () => {
     expect([p.coins, p.pack[0]!.n]).toEqual([0, 2])
   })
   test('leaves the rounds of a gun with whoever sold it', () => {
-    const { p, ask } = at(SHOPS.find((s) => s.kind === 'guns'))
+    const { p, ask } = at(REEDS)
     p.pack = p.pack.map(() => newStack('knife', NOW))
     p.pack[4] = { ...newStack('pistol', NOW), loaded: 9 }
     ask({ sells: 4, kind: 'pistol', n: 1 })

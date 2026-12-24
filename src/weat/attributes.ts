@@ -2,6 +2,8 @@
 // of it a level, each level a point, and each point goes on one of these. A fall takes none of it. The page and the
 // server go by the same; what the points do to one's numbers is put together with all else in stats.ts.
 
+import { feeOf } from './economy'
+
 /** What each point does: `melee`, to a blow's harm; `load`, kilograms carried with ease; `pace` and `swing`, to how fast one goes and strikes; `health`, to the most there is of it; `rest`, to how fast stamina comes back; `stray` and `reload`, less of a gun's, or of whatever else shoots; `craft`, to how often what one does at the workbench succeeds. */
 export type Gains = Partial<Record<'melee' | 'load' | 'pace' | 'swing' | 'health' | 'rest' | 'stray' | 'reload' | 'craft', number>>
 export const ATTRIBUTES = {
@@ -44,8 +46,7 @@ const spentOf = (points: Points) => ATTRIBUTE_KINDS.reduce((n, k) => n + (points
 /** One for each level, the first too; those not put anywhere yet. */
 export const freePoints = (xp: number, points: Points) => levelOf(xp).level - spentOf(points)
 /** Coins to have all of them back, at home. */
-const RESET_COINS_EACH = 20
-export const resetCost = (points: Points) => spentOf(points) * RESET_COINS_EACH
+export const resetCost = (points: Points) => spentOf(points) * feeOf('fee/point')
 
 /** What all of one's points come to, of one kind of gain. */
 export const gainOf = (points: Points | undefined, what: keyof Gains): number => ATTRIBUTE_KINDS.reduce((v, k) => v + (points?.[k] ?? 0) * ((ATTRIBUTES[k].each as Gains)[what] ?? 0), 0)

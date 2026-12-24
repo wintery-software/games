@@ -13,7 +13,7 @@ import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { placeName, thingName } from '@/weat/say'
 import { BODY, CORNER, LABEL, NAME, NOTE, PANEL_SMALL, VALUE, WHOLE, WORDS } from '@/weat/style'
-import { CRATES_MOST, hasWork, isWorkLeft, movedNow, PAY_CRATE } from '@/weat/work'
+import { cratePay, CRATES_MOST, hasWork, isWorkLeft, movedNow } from '@/weat/work'
 
 // The player's tasks, the errand (weat/errands.ts) and the work (weat/work.ts) they are on, on the screen: in the corner
 // at the top left, under the team; in the journal, all there is to know of each; and with whoever gives them out, those
@@ -37,7 +37,7 @@ function useNow(play: Play) {
 const WorkPay = () => (
   <span className="flex shrink-0 items-center gap-1.5">
     <span className={WORDS}>{t('weat.work.each')}</span>
-    <Coins n={PAY_CRATE} />
+    <Coins n={cratePay()} />
   </span>
 )
 const Progress = ({ done, n }: { done: number; n: number }) => (

@@ -34,6 +34,7 @@ import { BULLET_ICON } from './bulletIcon'
 import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import { besideOf, sideOf, turnRound, type Side } from './filling'
 import { muzzleOf } from './gunModel'
+import { setEconomy } from './economy'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { changeOf, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
@@ -856,11 +857,12 @@ export class Play {
     this.time = m.time
     this.aheadMs = m.now - Date.now()
     this.setWeather(m.weather, true)
-    const model = this.me?.model ?? this.stage.person(m.you.id)
+    const model = this.me?.model ?? this.stage.person(m.you.id, undefined, undefined, true)
     this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, step: 0, model }
     this.myProfile = m.you.profile
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
     setGunEdits(m.guns)
+    setEconomy(m.economy)
     this.own = m.own
     this.dressMe(m.own)
     for (const p of m.players) this.addPlayer(p)
@@ -1152,6 +1154,7 @@ export class Play {
     else if (n.t === 'says') this.speak(n.id, t(`weat.staff.${n.what}`))
     else if (n.t === 'papers') n.slot === this.room?.slot && this.setPapers(n.papers)
     else if (n.t === 'guns') setGunEdits(n.guns)
+    else if (n.t === 'economy') setEconomy(n.economy)
     else if (n.t === 'holds') {
       const p = this.players.get(n.id)
       if (p) (p.holds = n.kind), this.stage.hold(p.model, this.usedBy(n.id) ?? n.kind)
@@ -2355,7 +2358,7 @@ export class Play {
     this.link.send({ t: 'quitTeam' })
   }
   private addPlayer(p: PlayerInfo) {
-    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id, p.worn, p.gender), label: this.word(`${LABEL} empty:hidden`, p.isFolk ? '' : p.name) })
+    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id, p.worn, p.gender, !p.isFolk), label: this.word(`${LABEL} empty:hidden`, p.isFolk ? '' : p.name) })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     this.nameMate(p.id)
   }

@@ -4,6 +4,7 @@
 // a time, in both hands; and no more of them in each half hour, at all the places together, than CRATES_MOST. What is
 // done about it on the server is in workActs.ts.
 
+import { payOf } from './economy'
 import { roundOf } from './errands'
 import type { Fixture } from './rooms'
 import { planOf } from './rooms/all'
@@ -13,7 +14,7 @@ export type Work = { round: number; n: number }
 /** What tells how far they are with it: `job`, the place whose crates they have taken on to move. */
 export type Working = { job: string | null; work?: Work; isLoaded: boolean }
 
-export const PAY_CRATE = 2
+export const cratePay = () => payOf('pay/crate')
 export const CRATES_MOST = 10
 /** What each takes of one's stamina; and with one in hand, no one runs, and one walks so much more slowly. */
 export const CRATE_COST = 3

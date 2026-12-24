@@ -9,7 +9,10 @@ import { AMMO, type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
 import { CHANGES, fillingOf, slideIn } from '@/weat/hear'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
-import { boxOf, goodsOf, LACKS, priceAt } from '@/weat/shops'
+import { boxOf, goodsOf, LACKS, priceAt, shopOf } from '@/weat/shops'
+import './weatEconomy'
+
+const REEDS = shopOf('reeds')!
 import { WAYS } from '@/weat/sound'
 import { VILLAGE } from './weatVillage'
 
@@ -53,11 +56,11 @@ test('a gun does far more than any blow; to a player no more than they can take 
 })
 
 test('each gun is sold, and what it fires, and has a sound of its own; what is heard as it is filled, is there', () => {
-  const sold = goodsOf('guns')
+  const sold = goodsOf(REEDS)
   for (const [kind, g] of Object.entries(GUNS) as [GunKind, Gun][]) {
     expect(sold, kind).toEqual(expect.arrayContaining([kind, g.ammo]))
     expect(boxOf(g.ammo), kind).toBeGreaterThan(1)
-    expect(priceAt('guns', kind), kind).toBeGreaterThan(priceAt('guns', g.ammo) * 10)
+    expect(priceAt(REEDS, kind), kind).toBeGreaterThan(priceAt(REEDS, g.ammo) * 10)
     const { in: put, out, each } = CHANGES[kind]
     for (const sound of [`gun-${kind}` as const, put, ...(out ? [out] : []), ...(each?.of ?? [])]) expect(existsSync(`public/sounds/${WAYS[sound].file}`), sound).toBe(true)
   }
@@ -154,7 +157,7 @@ test('what fires by itself does so as fast as the real one (rounds a minute)', (
 
 test('the pistol that fires by itself is the rarest thing in the shop', () => {
   expect(LACKS.glock18).toBeGreaterThan(0.98)
-  expect(priceAt('guns', 'glock18')).toBe(Math.max(...goodsOf('guns').map((k) => priceAt('guns', k))))
+  expect(priceAt(REEDS, 'glock18')).toBe(Math.max(...goodsOf(REEDS).map((k) => priceAt(REEDS, k))))
 })
 
 describe('filling it', () => {

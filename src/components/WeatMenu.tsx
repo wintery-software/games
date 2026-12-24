@@ -7,7 +7,7 @@ import { MENU_ICONS } from '@/weat/menuIcons'
 import type { Own } from '@/weat/net'
 import { KEY } from '@/weat/style'
 
-// Weat's menu: the ways to all of the player's screens, in one row in the corner at the lower right, as in an MMORPG;
+// Weat's menu: the ways to all of the player's screens, in one row (on a small phone held sideways, two) in the corner at the lower right, as in an MMORPG;
 // each a picture drawn for it (weat/menuIcons.ts). Its name, and its key, are in its tip.
 
 const ENTRIES = {
@@ -26,7 +26,7 @@ export const MenuPicture = ({ of, className }: { of: MenuEntry; className?: stri
 /** `isKeyed`: played with a keyboard. */
 export function Menu({ own, isKeyed, onOpen, className }: { own: Pick<Own, 'xp' | 'points'>; isKeyed: boolean; onOpen: (entry: MenuEntry) => void; className?: string }) {
   return (
-    <GlassButtonGroup size="lg" aria-label={t('weat.hud.menu')} className={cn(PLACES, 'w-60 shrink-0 grid-cols-5', className)}>
+    <GlassButtonGroup size="lg" aria-label={t('weat.hud.menu')} className={cn(PLACES, 'w-60 shrink-0 grid-cols-5 landscape-phone:max-[720px]:w-36 landscape-phone:max-[720px]:grid-cols-3', className)}>
       {ALL.map((entry) => {
         const { name: named, key } = ENTRIES[entry]
         const name = t(named)

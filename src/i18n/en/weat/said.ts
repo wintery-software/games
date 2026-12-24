@@ -8,6 +8,7 @@ export default {
     shopCoins: 'The shop is short of coins',
     errandNew: 'The tasks have changed',
     goodsNew: 'The goods have changed',
+    priceNew: 'The price has changed',
     packFull: 'Backpack is full',
     packRoom: 'Not enough room in your backpack',
     storeFull: '{store} is full',

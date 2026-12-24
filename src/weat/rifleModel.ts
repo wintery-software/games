@@ -1,191 +1,386 @@
-// The rifles made finely (gunModel.ts has the rest), after photographs of the real ones: held as every gun is, the barrel
-// up from the hand (y), the sights to the back (−z), the left side to +x. A third larger than they are, as the other long
-// guns, to be seen in a hand. No maker's mark is on either.
+// The rifles and submachine guns (gunModel.ts), after photographs of the real ones: held as every gun is, the barrel up
+// from the hand (y), the sights to the back (−z), the left side to +x. A third larger than they are, as the other long
+// guns, to be seen in a hand. No maker's mark is on any.
 
-import type { GunKind } from './guns'
-import { leaning, oblong, panels, plate, rail, slab, slot, type Spot } from './gunShapes'
-import type { Builder } from './model'
-
-const BLACK = '#565e67'
-const RUBBER = '#474e56'
-const RIB = '#667079'
-const STEEL = '#8f99a2'
-const TORNADO = '#7c8a94'
-const COYOTE = '#b39468'
-/** What is moulded, not milled: a little redder. */
-const COYOTE_GRIP = '#ab8c60'
-
-/**
- * Where the parts a gun is made better with go (weaponAffixes.ts), for when they are to be seen on it: a glass on the rail,
- * what is screwed to the muzzle, a grip under the handguard, a laser at its left side, a magazine at its well's mouth, a stock.
- */
-export type Mount = 'sight' | 'muzzle' | 'foregrip' | 'laser' | 'magazine' | 'stock'
-export const GUN_MOUNTS = {
-  mcx: { sight: [0, 0.04, -0.066], muzzle: [0, 0.476, -0.014], foregrip: [0, 0.33, 0.0275], laser: [0.026, 0.4, -0.014], magazine: [0, 0.115, 0.08], stock: [0, -0.131, -0.014] },
-  ddm4: { sight: [0, 0.04, -0.06], muzzle: [0, 0.729, -0.017], foregrip: [0, 0.48, 0.012], laser: [0.029, 0.62, -0.017], magazine: [0, 0.103, 0.094], stock: [0, -0.146, -0.017] },
-} satisfies Partial<Record<GunKind, Record<Mount, readonly [x: number, y: number, z: number]>>>
+import { armalitePort, bentGuard, BLACK, BLUED, bore, cage, COYOTE, COYOTE_GRIP, DARK_STEEL, DESERT, DESERT_DARK, foldingSight, GREY, HOLLOW, LAMINATE, LAMINATE_DARK, legs, magazine, port, RED, RIB, ring, RUBBER, squareGuard, STEEL, steelMagazine, TORNADO } from './gunParts'
+import { type GunMaker, leaning, oblong, slot } from './gunShapes'
 
 const EIGHTH = Math.PI / 4
-/** Both sides alike. */
-const both = (f: (side: 1 | -1) => void) => (f(1), f(-1))
-/** A pin's or a screw's head, on both sides of what is `half` wide. */
-const pin = (b: Builder, y: number, z: number, half: number, r = 0.005, c = BLACK) => b.tube(c, 0, y, z, r, half * 2 + 0.003, 0, Math.PI / 2)
-const onSide = (b: Builder, side: 1 | -1, c: string, from: number, to: number, outline: readonly Spot[], bevel = 0) => plate(b, c, side > 0 ? [from, to] : [-to, -from], outline, { bevel })
-
-/** The guard about the trigger, and the trigger, from the magazine's well at `y1` back to the grip at `y0`. */
-const trigger = (b: Builder, c: string, y0: number, y1: number, z: number, h: number) => {
-  slab(b, c, 0.0065, [[y0, z], [y1, z], [y1, z + h * 0.75], [y1 - 0.012, z + h], [y0 + 0.016, z + h], [y0, z + h * 0.7]], { holes: [[[y0 + 0.007, z + 0.001], [y1 - 0.007, z + 0.001], [y1 - 0.007, z + h * 0.68], [y1 - 0.016, z + h - 0.007], [y0 + 0.02, z + h - 0.007], [y0 + 0.007, z + h * 0.65]]] })
-  const y = (y0 + y1) / 2
-  slab(b, STEEL, 0.004, [[y - 0.008, z], [y + 0.004, z], [y + 0.001, z + h * 0.35], [y + 0.007, z + h * 0.65], [y, z + h * 0.65], [y - 0.007, z + h * 0.35]])
-}
-/** A magazine of 30: leaning forward, ribbed, a wider foot. `top` and `foot`: its back and front edges there. */
-const magazine = (b: Builder, c: string, [t0, t1, tz]: readonly [number, number, number], [f0, f1, fz]: readonly [number, number, number], bow: number) => {
-  const at = (k: number): [number, number, number] => [t0 + (f0 - t0) * k - bow * 4 * k * (1 - k), t1 + (f1 - t1) * k - bow * 4 * k * (1 - k), tz + (fz - tz) * k]
-  const steps = [0, 0.33, 0.66, 1].map(at)
-  slab(b, c, 0.0135, [...steps.map(([y, , z]): Spot => [y, z]), ...steps.toReversed().map(([, y, z]): Spot => [y, z - 0.004])], { bevel: 0.003 })
-  for (const k of [0.36, 0.5, 0.64, 0.78]) {
-    const [[a0, a1, az], [c0, c1, cz]] = [at(k), at(k + 0.055)]
-    slab(b, RIB, 0.0152, [[a0 + 0.008, az], [a1 - 0.008, az - 0.004], [c1 - 0.008, cz - 0.004], [c0 + 0.008, cz]])
-  }
-  slab(b, RUBBER, 0.0165, [[f0 - 0.004, fz - 0.008], [f1 + 0.004, fz - 0.012], [f1 + 0.006, fz + 0.004], [f0 - 0.002, fz + 0.008]], { bevel: 0.002 })
-}
-/** The port at the right side the cases fly from, its bolt in it, the lump behind it that turns them away, and the knob that closes it. */
-const port = (b: Builder, c: string, half: number, y0: number, y1: number, z0: number, z1: number) => {
-  onSide(b, -1, RUBBER, half - 0.002, half + 0.001, oblong(y0, y1, z0, z1))
-  onSide(b, -1, STEEL, half, half + 0.0025, oblong(y0 + 0.012, y1 - 0.006, z0 + 0.005, z1 - 0.009))
-  onSide(b, -1, c, half - 0.002, half + 0.0065, [[y0 - 0.026, z0 + 0.004], [y0 - 0.004, z0 - 0.002], [y0 - 0.004, z1 + 0.002], [y0 - 0.014, z1 + 0.002]])
-  // (The lid, let down.)
-  onSide(b, -1, BLACK, half - 0.001, half + 0.005, oblong(y0, y1, z1, z1 + 0.007))
-}
-/** A sight that folds, stood up on the rail: a post between two ears, or a ring to look through. */
-const foldingSight = (b: Builder, y: number, z: number, isFront: boolean) => {
-  slab(b, BLACK, 0.015, oblong(y - 0.017, y + 0.017, z - 0.011, z + 0.003), { bevel: 0.003 })
-  if (isFront) {
-    both((s) => onSide(b, s, BLACK, 0.0075, 0.0115, [[y - 0.008, z - 0.01], [y + 0.008, z - 0.01], [y + 0.005, z - 0.044], [y - 0.005, z - 0.044]]))
-    b.part('box', STEEL, 0, y, z - 0.023, 0.004, 0.005, 0.028)
-  } else {
-    slab(b, BLACK, 0.006, [[y - 0.007, z - 0.01], [y + 0.007, z - 0.01], [y + 0.004, z - 0.024], [y - 0.004, z - 0.024]])
-    // (The ring faces along the barrel.)
-    for (let i = 0; i < 8; i++) {
-      const [a, c] = [i * EIGHTH, (i + 1) * EIGHTH].map((t) => [Math.cos(t) * 0.0095, y, z - 0.033 + Math.sin(t) * 0.0095])
-      b.beam(a, c, 0.005, BLACK)
-    }
-  }
-}
 
 /**
  * The short one, in coyote: a handguard with flat sides and leaning windows over its slots, one rail over all of it, a
  * grip of the same colour, and a thin stock behind a hinge.
  */
-export const mcx = (b: Builder) => {
+export const mcx = (m: GunMaker) => {
   // The receiver, in two halves, and what the magazine goes up into.
-  slab(b, COYOTE, 0.0215, [[-0.108, -0.04], [-0.09, -0.053], [0.19, -0.053], [0.19, 0.012], [-0.09, 0.012], [-0.108, 0]], { bevel: 0.005 })
-  slab(b, COYOTE_GRIP, 0.02, [[-0.092, 0.008], [0.158, 0.008], [0.158, 0.071], [0.07, 0.086], [0.07, 0.052], [-0.03, 0.052], [-0.062, 0.05], [-0.092, 0.026]], { bevel: 0.004 })
-  slab(b, COYOTE_GRIP, 0.0225, [[0.068, 0.076], [0.16, 0.06], [0.161, 0.072], [0.068, 0.089]], { bevel: 0.002 })
-  magazine(b, BLACK, [0.074, 0.156, 0.066], [0.094, 0.178, 0.23], 0.002)
-  trigger(b, COYOTE_GRIP, -0.006, 0.07, 0.05, 0.05)
-  slab(b, COYOTE_GRIP, 0.0175, [[-0.004, 0.048], [-0.014, 0.076], [-0.013, 0.096], [-0.034, 0.18], [-0.1, 0.165], [-0.076, 0.09], [-0.061, 0.066], [-0.075, 0.046]], { bevel: 0.006 })
-  slab(b, BLACK, 0.0165, [[-0.034, 0.178], [-0.1, 0.163], [-0.104, 0.169], [-0.035, 0.185]])
+  m.slab(COYOTE, 0.0215, [[-0.108, -0.04], [-0.09, -0.053], [0.19, -0.053], [0.19, 0.012], [-0.09, 0.012], [-0.108, 0]], { bevel: 0.005 })
+  m.slab(COYOTE_GRIP, 0.02, [[-0.092, 0.008], [0.158, 0.008], [0.158, 0.071], [0.07, 0.086], [0.07, 0.052], [-0.03, 0.052], [-0.062, 0.05], [-0.092, 0.026]], { bevel: 0.004 })
+  m.slab(COYOTE_GRIP, 0.0225, [[0.068, 0.076], [0.16, 0.06], [0.161, 0.072], [0.068, 0.089]], { bevel: 0.002 })
+  magazine(m, BLACK, [0.074, 0.156, 0.066], [0.094, 0.178, 0.23], 0.002)
+  squareGuard(m, COYOTE_GRIP, -0.006, 0.07, 0.05, 0.05)
+  m.slab(COYOTE_GRIP, 0.0175, [[-0.004, 0.048], [-0.014, 0.076], [-0.013, 0.096], [-0.034, 0.18], [-0.1, 0.165], [-0.076, 0.09], [-0.061, 0.066], [-0.075, 0.046]], { bevel: 0.006 })
+  m.slab(BLACK, 0.0165, [[-0.034, 0.178], [-0.1, 0.163], [-0.104, 0.169], [-0.035, 0.185]])
   // Its small works: the bolt's port and handle, the catches and the pins.
-  port(b, COYOTE, 0.0215, 0.05, 0.155, -0.031, 0.002)
-  onSide(b, -1, BLACK, 0.02, 0.029, [[-0.026, -0.022], [0.018, -0.026], [0.018, -0.006], [-0.026, -0.008]], 0.002)
-  onSide(b, 1, BLACK, 0.019, 0.0245, [[0.036, 0.012], [0.05, 0.012], [0.052, 0.036], [0.04, 0.042], [0.034, 0.03]], 0.001)
-  both((s) => onSide(b, s, BLACK, 0.019, 0.025, [[-0.052, 0.025], [-0.02, 0.022], [-0.02, 0.028], [-0.052, 0.033]], 0.001))
-  pin(b, -0.08, 0.008, 0.0215, 0.009)
-  pin(b, 0.148, 0.018, 0.02, 0.006)
-  pin(b, 0.0, 0.034, 0.02, 0.0035)
-  b.part('box', BLACK, 0, -0.095, -0.049, 0.06, 0.017, 0.01)
-  b.part('box', BLACK, 0, -0.068, -0.055, 0.018, 0.045, 0.007)
+  armalitePort(m, COYOTE, 0.0215, 0.05, 0.155, -0.031, 0.002)
+  m.detail(() => {
+    m.side(-1, BLACK, 0.02, 0.029, [[-0.026, -0.022], [0.018, -0.026], [0.018, -0.006], [-0.026, -0.008]], { bevel: 0.002 })
+    m.side(1, BLACK, 0.019, 0.0245, [[0.036, 0.012], [0.05, 0.012], [0.052, 0.036], [0.04, 0.042], [0.034, 0.03]], { bevel: 0.001 })
+    m.sides(BLACK, 0.019, 0.025, [[-0.052, 0.025], [-0.02, 0.022], [-0.02, 0.028], [-0.052, 0.033]], { bevel: 0.001 })
+    m.pin(-0.08, 0.008, 0.0215, 0.009)
+    m.pin(0.148, 0.018, 0.02, 0.006)
+    m.pin(0.0, 0.034, 0.02, 0.0035)
+  })
+  m.box(BLACK, 0, -0.095, -0.049, 0.06, 0.017, 0.01)
+  m.box(BLACK, 0, -0.068, -0.055, 0.018, 0.045, 0.007)
 
   // The handguard: the leaning windows, one large one at the front, and the two rows of slots, to the muzzle.
   const [z, half] = [-0.014, 0.026]
   const windows = [...[0.225, 0.252, 0.279, 0.306].map((y) => leaning(y, -0.019, 0.015, 0.012, 0.004)), slot(0.352, -0.0165, 0.036, 0.019), ...[0.394, 0.419].map((y) => leaning(y, -0.019, 0.014, 0.012, 0.004))]
   const row = (from: number, z: number, n: number) => Array.from({ length: n }, (_, i) => slot(from + i * 0.055, z, 0.042, 0.0095))
-  panels(b, COYOTE, 0, z, half, oblong(0.185, 0.445, -0.031, 0.0275), [...windows, ...row(0.253, 0.009, 4)])
+  m.panels(COYOTE, 0, z, half, oblong(0.185, 0.445, -0.031, 0.0275), [...windows, ...row(0.253, 0.009, 4)])
   // (Below, drawn in on either side to a narrow foot.)
-  panels(b, COYOTE, EIGHTH, 0.0027, 0.0252, oblong(0.2, 0.445, -0.0115, 0.0115), row(0.268, 0, 3))
-  slab(b, COYOTE, 0.0095, oblong(0.2, 0.445, 0.0255, 0.0275))
-  slab(b, COYOTE, 0.026, [[0.158, -0.053], [0.2, -0.053], [0.212, 0.02], [0.2, 0.0275], [0.176, 0.02], [0.158, 0.01]], { bevel: 0.006 })
-  slab(b, COYOTE, 0.026, [[0.188, -0.053], [0.445, -0.053], [0.445, -0.0445], [0.188, -0.0445]], { bevel: 0.006 })
-  pin(b, 0.172, -0.006, 0.026, 0.005)
-  rail(b, COYOTE, -0.045, 0.445, -0.052, 0.014)
+  m.panels(COYOTE, EIGHTH, 0.0027, 0.0252, oblong(0.2, 0.445, -0.0115, 0.0115), row(0.268, 0, 3))
+  m.slab(COYOTE, 0.0095, oblong(0.2, 0.445, 0.0255, 0.0275))
+  m.slab(COYOTE, 0.026, [[0.158, -0.053], [0.2, -0.053], [0.212, 0.02], [0.2, 0.0275], [0.176, 0.02], [0.158, 0.01]], { bevel: 0.006 })
+  m.slab(COYOTE, 0.026, [[0.188, -0.053], [0.445, -0.053], [0.445, -0.0445], [0.188, -0.0445]], { bevel: 0.006 })
+  m.pin(0.172, -0.006, 0.026, 0.005)
+  m.rail(COYOTE, -0.045, 0.445, -0.052, 0.014)
 
   // The barrel, and what is on its end: three prongs, behind them where a silencer is locked on.
-  b.tube(BLACK, 0, 0.33, z, 0.0105, 0.29)
-  b.tube(STEEL, 0, 0.32, z - 0.022, 0.006, 0.24)
-  b.tube(BLACK, 0, 0.482, z, 0.0165, 0.018)
-  b.tube(STEEL, 0, 0.494, z, 0.0135, 0.008)
-  for (let i = 0; i < 3; i++) b.in(0, 0, z, (i * Math.PI * 2) / 3 + 0.5, () => b.part('box', BLACK, 0.0085, 0.51, 0, 0.009, 0.026, 0.0125))
+  m.tube(BLACK, 0.185, 0.475, z, 0.0105)
+  m.detail(() => m.tube(DARK_STEEL, 0.2, 0.44, z - 0.022, 0.006))
+  m.tube(BLACK, 0.473, 0.491, z, 0.0165)
+  if (m.isFull) {
+    m.tube(DARK_STEEL, 0.49, 0.498, z, 0.0135)
+    for (let i = 0; i < 3; i++) m.b.in(0, 0, z, (i * Math.PI * 2) / 3 + 0.5, () => m.box(BLACK, 0.0085, 0.51, 0, 0.009, 0.026, 0.0125))
+  } else m.tube(BLACK, 0.491, 0.523, z, 0.013)
 
   // The hinge, the bar and the butt.
-  slab(b, BLACK, 0.017, [[-0.131, -0.042], [-0.106, -0.042], [-0.106, 0.006], [-0.114, 0.022], [-0.131, 0.022]], { bevel: 0.003 })
-  b.tube(STEEL, 0.017, -0.12, -0.01, 0.006, 0.02, Math.PI / 2)
-  slab(b, COYOTE_GRIP, 0.012, oblong(-0.338, -0.13, -0.033, -0.009), { bevel: 0.003 })
-  slab(b, BLACK, 0.0165, oblong(-0.306, -0.158, -0.038, -0.006), { bevel: 0.005 })
-  slab(b, COYOTE_GRIP, 0.013, [[-0.322, -0.034], [-0.322, -0.006], [-0.337, 0.018], [-0.342, 0.112], [-0.372, 0.112], [-0.368, -0.034]], { bevel: 0.002, holes: [[[-0.332, -0.024], [-0.334, -0.008], [-0.357, 0.002], [-0.357, -0.014]], [[-0.345, 0.012], [-0.348, 0.088], [-0.36, 0.088], [-0.358, 0.012]]] })
-  slab(b, RUBBER, 0.0185, [[-0.364, -0.037], [-0.368, 0.115], [-0.38, 0.11], [-0.386, 0.098], [-0.386, -0.022], [-0.378, -0.037]], { bevel: 0.004 })
+  m.slab(BLACK, 0.017, [[-0.131, -0.042], [-0.106, -0.042], [-0.106, 0.006], [-0.114, 0.022], [-0.131, 0.022]], { bevel: 0.003 })
+  m.detail(() => m.b.tube(DARK_STEEL, 0.017, -0.12, -0.01, 0.006, 0.02, Math.PI / 2))
+  m.slab(COYOTE_GRIP, 0.012, oblong(-0.338, -0.13, -0.033, -0.009), { bevel: 0.003 })
+  m.slab(BLACK, 0.0165, oblong(-0.306, -0.158, -0.038, -0.006), { bevel: 0.005 })
+  m.slab(COYOTE_GRIP, 0.013, [[-0.322, -0.034], [-0.322, -0.006], [-0.337, 0.018], [-0.342, 0.112], [-0.372, 0.112], [-0.368, -0.034]], { bevel: 0.002, open: [[[-0.332, -0.024], [-0.334, -0.008], [-0.357, 0.002], [-0.357, -0.014]], [[-0.345, 0.012], [-0.348, 0.088], [-0.36, 0.088], [-0.358, 0.012]]] })
+  m.slab(RUBBER, 0.0185, [[-0.364, -0.037], [-0.368, 0.115], [-0.38, 0.11], [-0.386, 0.098], [-0.386, -0.022], [-0.378, -0.037]], { bevel: 0.004 })
 
-  foldingSight(b, 0.42, -0.063, true)
-  foldingSight(b, -0.022, -0.063, false)
+  foldingSight(m, 0.42, -0.063, true)
+  foldingSight(m, -0.022, -0.063, false)
 }
 
 /**
  * The long one, in grey: a slim handguard of eight sides, slotted nearly to the muzzle, one rail over all of it, a grip
  * and a stock of black, that with a large opening before the butt.
  */
-export const ddm4 = (b: Builder) => {
+export const ddm4 = (m: GunMaker) => {
   const z = -0.017
   // The receiver, in two halves, and what the magazine goes up into.
-  slab(b, TORNADO, 0.021, [[-0.087, -0.032], [-0.076, -0.046], [0.187, -0.046], [0.187, 0.003], [0.1, 0.011], [-0.06, 0.011], [-0.087, 0.004]], { bevel: 0.006 })
-  slab(b, TORNADO, 0.019, [[-0.093, -0.002], [-0.075, 0.006], [0.158, 0.006], [0.162, 0.028], [0.153, 0.09], [0.055, 0.094], [0.05, 0.053], [-0.02, 0.053], [-0.078, 0.05], [-0.093, 0.03]], { bevel: 0.004 })
-  slab(b, TORNADO, 0.0225, [[0.053, 0.072], [0.157, 0.07], [0.154, 0.092], [0.054, 0.096]], { bevel: 0.003 })
-  magazine(b, BLACK, [0.062, 0.147, 0.076], [0.083, 0.18, 0.226], 0.006)
-  trigger(b, TORNADO, -0.02, 0.054, 0.051, 0.038)
-  slab(b, BLACK, 0.0175, [[-0.016, 0.047], [-0.026, 0.082], [-0.024, 0.098], [-0.047, 0.183], [-0.113, 0.172], [-0.098, 0.115], [-0.076, 0.068], [-0.086, 0.047]], { bevel: 0.007 })
-  slab(b, RUBBER, 0.0186, [[-0.038, 0.09], [-0.032, 0.1], [-0.052, 0.172], [-0.1, 0.163], [-0.086, 0.11]])
+  m.slab(TORNADO, 0.021, [[-0.087, -0.032], [-0.076, -0.046], [0.187, -0.046], [0.187, 0.003], [0.1, 0.011], [-0.06, 0.011], [-0.087, 0.004]], { bevel: 0.006 })
+  m.slab(TORNADO, 0.019, [[-0.093, -0.002], [-0.075, 0.006], [0.158, 0.006], [0.162, 0.028], [0.153, 0.09], [0.055, 0.094], [0.05, 0.053], [-0.02, 0.053], [-0.078, 0.05], [-0.093, 0.03]], { bevel: 0.004 })
+  m.slab(TORNADO, 0.0225, [[0.053, 0.072], [0.157, 0.07], [0.154, 0.092], [0.054, 0.096]], { bevel: 0.003 })
+  magazine(m, BLACK, [0.062, 0.147, 0.076], [0.083, 0.18, 0.226], 0.006)
+  squareGuard(m, TORNADO, -0.02, 0.054, 0.051, 0.038)
+  m.slab(BLACK, 0.0175, [[-0.016, 0.047], [-0.026, 0.082], [-0.024, 0.098], [-0.047, 0.183], [-0.113, 0.172], [-0.098, 0.115], [-0.076, 0.068], [-0.086, 0.047]], { bevel: 0.007 })
+  m.slab(RUBBER, 0.0186, [[-0.038, 0.09], [-0.032, 0.1], [-0.052, 0.172], [-0.1, 0.163], [-0.086, 0.11]])
   // Its small works: the port, the knob that closes the bolt, the catches, the pins and the handle it is loaded by.
-  port(b, TORNADO, 0.021, 0.035, 0.112, -0.031, -0.008)
-  b.beam([-0.02, -0.02, -0.018], [-0.034, -0.034, -0.018], 0.014, BLACK, 0, 'tube')
-  onSide(b, 1, BLACK, 0.018, 0.024, [[0.034, 0.012], [0.05, 0.01], [0.052, 0.03], [0.044, 0.044], [0.036, 0.032]], 0.001)
-  onSide(b, -1, BLACK, 0.018, 0.024, [[0.034, 0.03], [0.048, 0.03], [0.048, 0.042], [0.034, 0.042]], 0.001)
-  onSide(b, 1, BLACK, 0.018, 0.025, [[-0.062, 0.022], [-0.03, 0.019], [-0.03, 0.025], [-0.062, 0.031]], 0.001)
-  pin(b, -0.074, 0.018, 0.019, 0.005)
-  pin(b, 0.147, 0.018, 0.019, 0.005)
-  pin(b, 0.005, 0.032, 0.019, 0.0035)
-  pin(b, -0.028, 0.038, 0.019, 0.0035)
-  b.part('box', BLACK, 0, -0.079, -0.043, 0.062, 0.016, 0.01)
-  b.part('box', BLACK, 0, -0.056, -0.049, 0.016, 0.045, 0.006)
+  armalitePort(m, TORNADO, 0.021, 0.035, 0.112, -0.031, -0.008)
+  m.detail(() => {
+    m.b.beam([-0.02, -0.02, -0.018], [-0.034, -0.034, -0.018], 0.014, BLACK, 0, 'tube')
+    m.side(1, BLACK, 0.018, 0.024, [[0.034, 0.012], [0.05, 0.01], [0.052, 0.03], [0.044, 0.044], [0.036, 0.032]], { bevel: 0.001 })
+    m.side(-1, BLACK, 0.018, 0.024, [[0.034, 0.03], [0.048, 0.03], [0.048, 0.042], [0.034, 0.042]], { bevel: 0.001 })
+    m.side(1, BLACK, 0.018, 0.025, [[-0.062, 0.022], [-0.03, 0.019], [-0.03, 0.025], [-0.062, 0.031]], { bevel: 0.001 })
+    m.pin(-0.074, 0.018, 0.019, 0.005)
+    m.pin(0.147, 0.018, 0.019, 0.005)
+    m.pin(0.005, 0.032, 0.019, 0.0035)
+    m.pin(-0.028, 0.038, 0.019, 0.0035)
+  })
+  m.box(BLACK, 0, -0.079, -0.043, 0.062, 0.016, 0.01)
+  m.box(BLACK, 0, -0.056, -0.049, 0.016, 0.045, 0.006)
 
   // The handguard: slots in every face but the lowest, and the block it is bolted on by.
   const [r, from, to] = [0.029, 0.187, 0.7]
   const face = oblong(from, to, -0.0121, 0.0121)
   const slots = Array.from({ length: 7 }, (_, i) => slot(0.275 + i * 0.0642, 0, 0.046, 0.0105))
-  for (const turn of [0, EIGHTH]) panels(b, TORNADO, turn, z, r, face, slots)
-  panels(b, TORNADO, -EIGHTH, z, r, face)
-  slab(b, TORNADO, 0.0121, oblong(from, to, z + r - 0.004, z + r))
-  slab(b, TORNADO, 0.0125, oblong(from, to, -0.049, -0.043))
-  slab(b, TORNADO, 0.031, [[0.187, -0.036], [0.232, -0.036], [0.24, -0.026], [0.24, 0.0], [0.23, 0.014], [0.187, 0.014]], { bevel: 0.008 })
-  for (const y of [0.2, 0.225]) pin(b, y, -0.012, 0.031, 0.0045)
-  rail(b, TORNADO, -0.04, to, -0.046, 0.014)
+  for (const turn of [0, EIGHTH]) m.panels(TORNADO, turn, z, r, face, slots)
+  m.panels(TORNADO, -EIGHTH, z, r, face)
+  m.slab(TORNADO, 0.0121, oblong(from, to, z + r - 0.004, z + r))
+  m.slab(TORNADO, 0.0125, oblong(from, to, -0.049, -0.043))
+  m.slab(TORNADO, 0.031, [[0.187, -0.036], [0.232, -0.036], [0.24, -0.026], [0.24, 0.0], [0.23, 0.014], [0.187, 0.014]], { bevel: 0.008 })
+  for (const y of [0.2, 0.225]) m.pin(y, -0.012, 0.031, 0.0045)
+  m.rail(TORNADO, -0.04, to, -0.046, 0.014)
 
   // The barrel, the tube for its gas over it, and the cage on its end.
-  b.tube(BLACK, 0, 0.46, z, 0.0105, 0.55)
-  b.tube(STEEL, 0, 0.36, z - 0.017, 0.004, 0.32)
-  b.tube(BLACK, 0, 0.5, z - 0.006, 0.015, 0.035)
-  b.tube(STEEL, 0, 0.731, z, 0.0135, 0.005)
-  b.tube(BLACK, 0, 0.742, z, 0.0155, 0.017)
-  for (let i = 0; i < 5; i++) b.in(0, 0, z, (i * Math.PI * 2) / 5, () => b.part('box', BLACK, 0.0115, 0.76, 0, 0.0065, 0.024, 0.009))
-  b.tube(BLACK, 0, 0.7745, z, 0.0155, 0.006)
+  m.tube(BLACK, 0.185, 0.735, z, 0.0105)
+  m.detail(() => {
+    m.tube(DARK_STEEL, 0.2, 0.52, z - 0.017, 0.004)
+    m.tube(BLACK, 0.4825, 0.5175, z - 0.006, 0.015)
+  })
+  cage(m, BLACK, 0.7335, z)
 
   // The tube behind, its ring, and the stock that slides on it.
-  b.tube(BLACK, 0, -0.21, z, 0.0165, 0.25)
-  b.tube(STEEL, 0, -0.1, z, 0.0215, 0.012)
-  slab(b, BLACK, 0.0165, [[-0.136, -0.037], [-0.375, -0.037], [-0.375, 0.143], [-0.275, 0.143], [-0.215, 0.056], [-0.19, 0.042], [-0.136, 0.022]], { bevel: 0.005, holes: [[[-0.246, 0.026], [-0.342, 0.026], [-0.342, 0.112], [-0.332, 0.12], [-0.302, 0.12]]] })
-  slab(b, RUBBER, 0.0245, [[-0.155, -0.034], [-0.365, -0.034], [-0.365, 0.012], [-0.17, 0.012], [-0.155, 0]], { bevel: 0.008 })
-  slab(b, BLACK, 0.0205, [[-0.182, 0.024], [-0.232, 0.024], [-0.226, 0.052], [-0.208, 0.056]], { bevel: 0.002 })
-  slab(b, RUBBER, 0.0205, [[-0.37, -0.039], [-0.37, 0.147], [-0.38, 0.147], [-0.388, 0.135], [-0.388, -0.03], [-0.382, -0.039]], { bevel: 0.004 })
-  pin(b, -0.352, -0.012, 0.0205, 0.006, STEEL)
+  m.tube(BLACK, -0.335, -0.085, z, 0.0165)
+  m.tube(DARK_STEEL, -0.106, -0.094, z, 0.0215)
+  m.slab(BLACK, 0.0165, [[-0.136, -0.037], [-0.375, -0.037], [-0.375, 0.143], [-0.275, 0.143], [-0.215, 0.056], [-0.19, 0.042], [-0.136, 0.022]], { bevel: 0.005, open: [[[-0.246, 0.026], [-0.342, 0.026], [-0.342, 0.112], [-0.332, 0.12], [-0.302, 0.12]]] })
+  m.slab(RUBBER, 0.0245, [[-0.155, -0.034], [-0.365, -0.034], [-0.365, 0.012], [-0.17, 0.012], [-0.155, 0]], { bevel: 0.008 })
+  m.slab(BLACK, 0.0205, [[-0.182, 0.024], [-0.232, 0.024], [-0.226, 0.052], [-0.208, 0.056]], { bevel: 0.002 })
+  m.slab(RUBBER, 0.0205, [[-0.37, -0.039], [-0.37, 0.147], [-0.38, 0.147], [-0.388, 0.135], [-0.388, -0.03], [-0.382, -0.039]], { bevel: 0.004 })
+  m.pin(-0.352, -0.012, 0.0205, 0.006, DARK_STEEL)
 
-  foldingSight(b, 0.665, -0.06, true)
-  foldingSight(b, -0.018, -0.06, false)
+  foldingSight(m, 0.665, -0.06, true)
+  foldingSight(m, -0.018, -0.06, false)
+}
+
+/** (An M4's shape: a round, ribbed handguard, the front sight a triangle, and the handle over the receiver.) */
+export const ar15 = (m: GunMaker) => {
+  const z = -0.015
+  m.slab(BLUED, 0.021, [[-0.1, -0.03], [-0.09, -0.048], [0.182, -0.048], [0.182, 0.002], [0.09, 0.008], [-0.06, 0.008], [-0.1, 0.0]], { bevel: 0.006 })
+  m.slab(BLACK, 0.019, [[-0.106, -0.004], [0.166, 0.002], [0.165, 0.045], [0.16, 0.085], [0.068, 0.1], [0.052, 0.096], [0.05, 0.057], [-0.076, 0.055], [-0.078, 0.04], [-0.106, 0.018]], { bevel: 0.004 })
+  steelMagazine(m, GREY, [[0.07, 0.09], [0.076, 0.15], [0.087, 0.205], [0.101, 0.256]], [[0.157, 0.08], [0.161, 0.135], [0.171, 0.185], [0.184, 0.234]], 0.0135, [0.32, 0.62])
+  squareGuard(m, BLACK, -0.02, 0.056, 0.054, 0.045)
+  m.slab(RUBBER, 0.0175, [[-0.018, 0.052], [-0.022, 0.095], [-0.035, 0.125], [-0.036, 0.143], [-0.05, 0.146], [-0.068, 0.19], [-0.076, 0.206], [-0.14, 0.192], [-0.144, 0.178], [-0.102, 0.112], [-0.076, 0.065], [-0.08, 0.05]], { bevel: 0.007 })
+  // Its small works.
+  armalitePort(m, BLUED, 0.021, 0.048, 0.158, -0.032, -0.008)
+  m.detail(() => {
+    m.b.beam([-0.018, -0.02, -0.016], [-0.034, -0.036, -0.016], 0.014, BLACK, 0, 'tube')
+    m.side(1, DARK_STEEL, 0.018, 0.0235, [[0.036, 0.012], [0.05, 0.01], [0.052, 0.03], [0.044, 0.044], [0.036, 0.032]], { bevel: 0.001 })
+    m.side(-1, DARK_STEEL, 0.018, 0.0235, slot(0.057, 0.04, 0.02, 0.011))
+    m.side(1, DARK_STEEL, 0.018, 0.025, [[-0.052, 0.03], [-0.02, 0.027], [-0.02, 0.033], [-0.052, 0.038]], { bevel: 0.001 })
+  })
+  for (const [y, at] of [[-0.066, 0.016], [0.155, 0.014], [0.007, 0.042], [-0.035, 0.034]]) m.pin(y, at, 0.019, 0.0045, DARK_STEEL)
+  m.box(BLACK, 0, -0.092, -0.044, 0.062, 0.018, 0.011)
+
+  // The handle over it, with a ring to look through in its back.
+  m.slab(BLUED, 0.0125, [[-0.076, -0.048], [-0.066, -0.09], [-0.052, -0.118], [0, -0.118], [0.166, -0.101], [0.18, -0.09], [0.18, -0.048]], { bevel: 0.004, open: [[[0.006, -0.094], [0.156, -0.086], [0.164, -0.066], [-0.004, -0.066]]] })
+  m.detail(() => {
+    m.sides(BLACK, 0.0125, 0.018, [[-0.058, -0.112], [-0.018, -0.112], [-0.012, -0.078], [-0.062, -0.078]], { bevel: 0.002 })
+    m.b.tube(DARK_STEEL, -0.02, -0.038, -0.105, 0.012, 0.008, 0, Math.PI / 2)
+    ring(m, BLACK, -0.03, -0.12, 0.0075, 0.004)
+    for (const y of [0.02, 0.145]) m.b.tube(BLACK, 0.015, y, -0.056, 0.009, 0.012, 0, Math.PI / 2)
+  })
+
+  // The handguard, ribbed round, between two rings.
+  m.tube(BLUED, 0.182, 0.194, z, 0.026)
+  m.tube(BLACK, 0.192, 0.216, z, 0.036)
+  m.tube(BLACK, 0.214, 0.446, z, m.isFull ? 0.041 : 0.044)
+  m.detail(() => {
+    for (let i = 0; i < 8; i++) m.b.tube(RUBBER, 0, 0.231 + i * 0.0278, z, 0.0452, 0.021)
+    m.sides(BLACK, 0.04, 0.0425, oblong(0.216, 0.444, z - 0.0025, z + 0.0025))
+  })
+  // The front sight, that the gas goes back from.
+  m.slab(BLUED, 0.0085, [[0.45, -0.034], [0.5, -0.107], [0.514, -0.107], [0.518, -0.03], [0.518, 0.002], [0.454, 0.002]], { bevel: 0.002, open: [[[0.474, -0.044], [0.502, -0.086], [0.505, -0.044]]] })
+  m.box(DARK_STEEL, 0, 0.507, -0.112, 0.005, 0.005, 0.012)
+  for (const y of [0.462, 0.508]) m.tube(BLUED, y - 0.008, y + 0.008, z, 0.0165)
+  m.detail(() => m.slab(BLACK, 0.006, oblong(0.504, 0.532, 0, 0.014)))
+  m.tube(BLUED, 0.44, 0.71, z, 0.0105)
+  m.detail(() => (m.tube(BLUED, 0.53, 0.58, z, 0.0125), m.tube(BLUED, 0.63, 0.7, z, 0.0125)))
+  cage(m, BLACK, 0.706, z)
+
+  // The tube behind, and the stock that slides on it.
+  m.tube(BLACK, -0.2, -0.09, z, 0.0165)
+  m.tube(DARK_STEEL, -0.116, -0.104, z, 0.0215)
+  m.slab(BLACK, 0.0165, [[-0.126, -0.04], [-0.362, -0.045], [-0.362, 0.1], [-0.346, 0.139], [-0.334, 0.138], [-0.285, 0.068], [-0.262, 0.052], [-0.176, 0.054], [-0.176, 0.026], [-0.126, 0.014]], { bevel: 0.004, holes: [slot(-0.32, 0.026, 0.036, 0.008)] })
+  m.slab(RUBBER, 0.0235, [[-0.13, -0.036], [-0.35, -0.041], [-0.35, 0.018], [-0.13, 0.013]], { bevel: 0.008 })
+  m.detail(() => {
+    for (const at of [-0.013, -0.002]) for (let i = 0; i < 5; i++) m.sides(BLACK, 0.0235, 0.0248, slot(-0.165 - i * 0.04, at, 0.032, 0.006))
+    m.slab(BLACK, 0.02, [[-0.178, 0.026], [-0.25, 0.032], [-0.278, 0.086], [-0.262, 0.08], [-0.228, 0.056], [-0.178, 0.05]], { bevel: 0.002 })
+  })
+  m.slab(RUBBER, 0.0195, [[-0.356, -0.047], [-0.356, 0.1], [-0.342, 0.14], [-0.352, 0.14], [-0.37, 0.1], [-0.368, -0.04]], { bevel: 0.003 })
+}
+
+/** (Its wood red, its magazine bent like a sickle, a tube for the gas over the barrel, and a tall front sight.) */
+export const ak47 = (m: GunMaker) => {
+  const z = -0.02
+  m.slab(BLUED, 0.019, [[-0.094, -0.044], [0.262, -0.044], [0.262, 0.007], [0.1, 0.012], [-0.094, 0.026]], { bevel: 0.002 })
+  // The cover over it, its ribs, and the block of the rear sight.
+  m.slab(BLACK, 0.0185, [[-0.088, -0.042], [-0.084, -0.05], [-0.056, -0.074], [0.13, -0.073], [0.23, -0.071], [0.23, -0.042]], { bevel: 0.009, isRound: true })
+  m.detail(() => {
+    for (const y of [-0.03, 0.03, 0.09]) m.slab(BLACK, 0.0192, oblong(y, y + 0.006, -0.066, -0.046))
+  })
+  m.slab(BLUED, 0.0165, [[0.226, -0.046], [0.23, -0.076], [0.24, -0.083], [0.312, -0.083], [0.318, -0.046]], { bevel: 0.004 })
+  m.slab(BLACK, 0.0075, [[0.226, -0.094], [0.232, -0.096], [0.306, -0.087], [0.306, -0.081], [0.232, -0.086]])
+  m.detail(() => m.box(BLACK, 0, 0.244, -0.092, 0.022, 0.012, 0.012))
+  // The lever at its right side, the bolt and its handle, and the rivets.
+  port(m, 0.019, [[0.112, -0.05], [0.21, -0.05], [0.21, -0.036], [0.112, -0.036]])
+  m.detail(() => {
+    m.side(-1, BLACK, 0.018, 0.0215, [[-0.02, -0.03], [-0.004, -0.036], [0.024, -0.047], [0.118, -0.036], [0.118, -0.029], [0.02, -0.019], [-0.008, -0.012], [-0.02, -0.018]], { bevel: 0.001 })
+    m.side(-1, BLUED, 0.018, 0.0205, oblong(0.16, 0.25, -0.038, -0.03))
+    m.b.beam([-0.018, 0.216, -0.048], [-0.05, 0.222, -0.054], 0.011, STEEL, 0, 'tube')
+    m.sides(BLACK, 0.0185, 0.0195, slot(0.15, -0.008, 0.026, 0.013))
+  })
+  for (const [y, at] of [[-0.075, -0.03], [-0.04, -0.012], [0.102, -0.016], [0.18, -0.01], [0.245, -0.014], [0.03, -0.008]]) m.pin(y, at, 0.019, 0.004, RIB)
+
+  steelMagazine(m, GREY, [[0.114, 0.006], [0.12, 0.058], [0.138, 0.112], [0.172, 0.168], [0.214, 0.212], [0.258, 0.239]], [[0.196, 0.004], [0.202, 0.045], [0.22, 0.09], [0.246, 0.126], [0.274, 0.152], [0.302, 0.17]], 0.0135, [0.25, 0.5, 0.75], BLUED)
+  m.detail(() => m.slab(BLACK, 0.006, [[0.082, 0.012], [0.102, 0.01], [0.102, 0.044], [0.094, 0.064], [0.088, 0.05], [0.082, 0.05]]))
+  bentGuard(m, BLUED, [[0.006, 0.02], [0.008, 0.052], [0.022, 0.061], [0.07, 0.06], [0.084, 0.05], [0.086, 0.012]])
+  m.slab(DARK_STEEL, 0.004, [[0.024, 0.018], [0.034, 0.018], [0.036, 0.034], [0.046, 0.049], [0.04, 0.052], [0.028, 0.038]])
+  m.slab(LAMINATE, 0.017, [[-0.07, 0.018], [0.006, 0.018], [0.006, 0.043], [-0.012, 0.075], [-0.04, 0.143], [-0.05, 0.154], [-0.09, 0.146], [-0.094, 0.132], [-0.066, 0.068], [-0.064, 0.044], [-0.074, 0.032]], { bevel: 0.007, isRound: true })
+  m.detail(() => m.sides(LAMINATE_DARK, 0.0165, 0.0178, [[-0.052, 0.045], [-0.014, 0.045], [-0.046, 0.136], [-0.082, 0.13]]))
+
+  // Its wood, before and behind, with steel at the ends.
+  m.slab(LAMINATE, 0.0195, [[-0.092, -0.039], [-0.13, -0.034], [-0.185, -0.018], [-0.205, -0.017], [-0.225, -0.023], [-0.4, 0.004], [-0.382, 0.133], [-0.352, 0.128], [-0.25, 0.082], [-0.092, 0.028]], { bevel: 0.009, isRound: true })
+  m.slab(BLUED, 0.0195, [[-0.393, 0.001], [-0.406, 0.004], [-0.388, 0.136], [-0.375, 0.134]], { bevel: 0.002 })
+  m.slab(BLUED, 0.0185, [[-0.09, -0.042], [-0.105, -0.038], [-0.105, 0.03], [-0.09, 0.028]])
+  m.slab(LAMINATE, 0.0215, [[0.262, -0.044], [0.3, -0.046], [0.458, -0.044], [0.458, 0.004], [0.36, 0.01], [0.3, 0.018], [0.272, 0.018], [0.262, 0.01]], { bevel: 0.008, isRound: true })
+  m.slab(LAMINATE, 0.0165, [[0.318, -0.08], [0.458, -0.076], [0.458, -0.048], [0.318, -0.048]], { bevel: 0.009, isRound: true })
+  m.detail(() => m.sides(LAMINATE_DARK, 0.0205, 0.0222, oblong(0.3, 0.44, -0.026, -0.021)))
+  m.slab(BLUED, 0.0195, [[0.456, -0.074], [0.468, -0.074], [0.468, 0.003], [0.456, 0.003]], { bevel: 0.004 })
+
+  // The barrel, the tube for its gas, the rod below, the front sight, and the end cut at a slant.
+  m.tube(BLUED, 0.44, 0.7, z, 0.0105)
+  m.tube(BLUED, 0.46, 0.552, -0.06, 0.009)
+  m.slab(BLUED, 0.0095, [[0.54, -0.071], [0.556, -0.071], [0.588, -0.036], [0.604, -0.034], [0.604, -0.006], [0.572, -0.006], [0.572, -0.03]], { bevel: 0.002 })
+  m.detail(() => {
+    m.tube(DARK_STEEL, 0.462, 0.69, -0.002, 0.0035)
+    m.b.in(0, 0, -0.002, 0, () => m.box(BLUED, 0, 0.505, -0.03, 0.007, 0.006, 0.05))
+  })
+  m.slab(BLACK, 0.0095, [[0.66, -0.036], [0.668, -0.044], [0.67, -0.078], [0.68, -0.083], [0.696, -0.078], [0.7, -0.04], [0.7, -0.005], [0.66, -0.005]], { bevel: 0.002, open: [slot(0.683, -0.051, 0.018, 0.014)] })
+  m.box(DARK_STEEL, 0, 0.685, -0.086, 0.004, 0.005, 0.012)
+  m.slab(BLACK, 0.0115, [[0.7, -0.032], [0.722, -0.032], [0.738, -0.008], [0.7, -0.008]], { bevel: 0.003 })
+}
+
+/** (Short: a thin bent magazine, a round handguard, the tube over the barrel, and a ring about its front sight.) */
+export const mp5 = (m: GunMaker) => {
+  const z = -0.014
+  // The receiver, pressed of steel: a tube for the bolt, a smaller one over it.
+  m.slab(BLUED, 0.0205, [[-0.13, -0.028], [-0.112, -0.064], [-0.076, -0.064], [0.2, -0.05], [0.2, 0.006], [-0.13, 0.002]], { bevel: 0.009, isRound: true })
+  m.tube(BLUED, -0.1, 0.36, -0.05, 0.0135)
+  port(m, 0.0205, slot(0.106, -0.041, 0.046, 0.021))
+  m.detail(() => {
+    m.sides(RIB, 0.0195, 0.0215, oblong(-0.068, 0.126, -0.023, -0.017))
+    m.sides(BLACK, 0.0195, 0.0215, oblong(-0.068, 0.126, -0.013, -0.009))
+    m.slab(BLUED, 0.0225, oblong(0.146, 0.158, -0.03, 0.004))
+  })
+  m.slab(BLACK, 0.0215, [[-0.136, -0.028], [-0.074, -0.028], [-0.074, 0.002], [-0.076, 0.02], [-0.116, 0.027], [-0.134, 0.024]], { bevel: 0.004 })
+  // Of plastic: the grip and what the trigger is in.
+  m.slab(BLACK, 0.0185, [[-0.074, 0], [0.108, 0], [0.114, 0.05], [0.1, 0.058], [0.006, 0.058], [0, 0.095], [-0.018, 0.128], [-0.034, 0.168], [-0.054, 0.17], [-0.094, 0.144], [-0.092, 0.132], [-0.046, 0.062], [-0.042, 0.042], [-0.052, 0.024]], { bevel: 0.007, isRound: true })
+  m.detail(() => {
+    m.sides(RUBBER, 0.018, 0.0193, [[-0.036, 0.066], [-0.004, 0.07], [-0.044, 0.158], [-0.08, 0.138]])
+    m.sides(DARK_STEEL, 0.018, 0.022, [[-0.01, 0.004], [-0.002, 0.004], [0.016, 0.032], [0.008, 0.038]], { bevel: 0.001 })
+    m.sides(RED, 0.018, 0.0195, slot(0.03, 0.03, 0.006, 0.005))
+  })
+  m.pin(-0.09, 0.008, 0.0215, 0.007, DARK_STEEL)
+  m.pin(0.1, 0.029, 0.0185, 0.007, DARK_STEEL)
+  m.pin(0.1, 0.048, 0.0185, 0.0045, DARK_STEEL)
+  bentGuard(m, BLACK, [[-0.002, 0.092], [0.018, 0.104], [0.06, 0.104], [0.07, 0.09], [0.078, 0.056]], 0.007, 0.0075)
+  m.slab(DARK_STEEL, 0.004, [[0.022, 0.056], [0.034, 0.056], [0.034, 0.078], [0.04, 0.092], [0.034, 0.096], [0.024, 0.08]])
+  // The well, the lever before the guard, and the magazine.
+  m.slab(BLUED, 0.0175, [[0.108, 0], [0.162, 0], [0.156, 0.042], [0.116, 0.055]], { bevel: 0.003 })
+  m.detail(() => {
+    m.sides(RIB, 0.0175, 0.0188, [[0.114, 0.008], [0.146, 0.008], [0.146, 0.028], [0.13, 0.036], [0.116, 0.034]])
+    m.slab(BLACK, 0.009, [[0.096, 0.056], [0.106, 0.056], [0.104, 0.07], [0.096, 0.076]])
+  })
+  steelMagazine(m, GREY, [[0.118, 0.045], [0.124, 0.09], [0.14, 0.145], [0.162, 0.192], [0.183, 0.228]], [[0.15, 0.038], [0.157, 0.082], [0.171, 0.13], [0.19, 0.174], [0.21, 0.208]], 0.011, [0.7], BLUED)
+
+  // The handguard, its two dark panels, the ring about the front sight, the barrel.
+  m.slab(BLACK, 0.0235, [[0.2, -0.044], [0.35, -0.046], [0.374, -0.04], [0.374, 0.002], [0.2, 0.006]], { bevel: 0.009, isRound: true })
+  m.detail(() => {
+    for (const [a, c] of [[-0.036, -0.024], [-0.011, -0.001]]) m.sides(RUBBER, 0.0235, 0.0248, oblong(0.21, 0.342, a, c))
+    m.sides(BLUED, 0.0235, 0.0245, slot(0.363, -0.03, 0.012, 0.012))
+  })
+  m.b.beam([0.012, 0.272, -0.052], [0.046, 0.272, -0.062], 0.012, BLACK, 0, m.isFull ? 'tube' : 'box')
+  m.slab(BLUED, 0.0125, [[0.36, -0.058], [0.366, -0.07], [0.384, -0.07], [0.39, -0.05], [0.39, -0.002], [0.374, 0.002]], { bevel: 0.003 })
+  ring(m, BLACK, 0.376, -0.084, 0.0165, 0.0075)
+  m.box(DARK_STEEL, 0, 0.376, -0.078, 0.004, 0.005, 0.018)
+  m.tube(BLUED, 0.38, 0.435, z, 0.0085)
+  m.tube(BLACK, 0.396, 0.412, z, 0.0125)
+  bore(m, 0.4355, z, 0.005)
+  // The rear sight, a drum that is turned.
+  m.slab(BLACK, 0.011, [[-0.058, -0.063], [-0.05, -0.074], [-0.018, -0.074], [-0.012, -0.063]], { bevel: 0.002 })
+  if (m.isFull) m.b.tube(BLACK, 0, -0.034, -0.082, 0.0135, 0.024, 0.5)
+  else m.box(BLACK, 0, -0.034, -0.08, 0.02, 0.026, 0.02)
+
+  // The two bars of the stock, drawn out, and its butt.
+  m.sides(BLUED, 0.0135, 0.0195, oblong(-0.35, -0.12, -0.025, -0.006))
+  m.slab(BLACK, 0.0215, [[-0.35, -0.032], [-0.342, -0.04], [-0.33, -0.036], [-0.33, -0.022], [-0.348, -0.008], [-0.352, 0.03], [-0.362, 0.078], [-0.37, 0.09], [-0.383, 0.088], [-0.387, 0.074], [-0.378, 0.02], [-0.379, -0.034], [-0.37, -0.046]], { bevel: 0.006 })
+}
+
+/** (Its barrel low, in a line with the hand; the body tall over it, and down before the trigger where its bolt goes.) */
+export const vector = (m: GunMaker) => {
+  const z = -0.014
+  // One body: over the hand, down behind the magazine, and back under the trigger to the grip.
+  m.slab(BLACK, 0.0225, [[-0.09, -0.036], [-0.074, -0.052], [-0.058, -0.066], [0.32, -0.066], [0.324, 0.008], [0.232, 0.012], [0.208, 0.034], [0.166, 0.104], [0.17, 0.112], [0.03, 0.117], [-0.03, 0.09], [-0.076, 0.075], [-0.074, 0.05], [-0.058, 0.01], [-0.046, -0.014], [-0.054, -0.03]], { bevel: 0.006, open: [[[0.012, -0.03], [0.062, -0.03], [0.072, -0.02], [0.064, 0.016], [0.044, 0.07], [0.03, 0.094], [0.004, 0.1], [-0.03, 0.08], [-0.022, 0.05], [0, 0.002]]] })
+  m.strip(BLACK, 0.008, [[0.0, 0.002], [0.03, 0.009], [0.064, 0.008]], 0.007)
+  m.slab(DARK_STEEL, 0.004, [[0.018, -0.03], [0.028, -0.03], [0.026, -0.014], [0.032, -0.002], [0.026, 0.0], [0.016, -0.012]])
+  m.sides(RIB, 0.0225, 0.024, [[0.084, -0.004], [0.1, -0.026], [0.15, -0.026], [0.15, 0.006], [0.2, 0.006], [0.186, 0.052], [0.158, 0.1], [0.05, 0.106], [0.046, 0.094]], { bevel: 0.001 })
+  m.detail(() => {
+    // The grip's skin, the long recess before the bolt's way, the letters' place left bare, and the screws.
+    m.sides(RUBBER, 0.022, 0.0238, [[-0.05, 0.002], [-0.022, -0.008], [-0.008, 0.0], [-0.034, 0.06], [-0.042, 0.078], [-0.068, 0.07]], { bevel: 0.0015 })
+    m.sides(BLACK, 0.024, 0.0248, [[0.172, 0.018], [0.182, 0.016], [0.186, 0.022], [0.164, 0.076], [0.152, 0.078], [0.15, 0.07]])
+    m.side(1, DARK_STEEL, 0.022, 0.03, slot(0.268, -0.037, 0.066, 0.011), { bevel: 0.002 })
+    m.sides(HOLLOW, 0.022, 0.0232, slot(0.235, -0.062, 0.04, 0.006))
+    m.sides(DARK_STEEL, 0.022, 0.0265, [[-0.02, -0.052], [-0.004, -0.06], [0.002, -0.054], [-0.012, -0.044]], { bevel: 0.001 })
+  })
+  port(m, 0.0225, [[0.154, -0.024], [0.2, -0.024], [0.2, -0.002], [0.154, -0.002]])
+  for (const [y, at, r] of [[0.08, -0.049, 0.007], [0.16, -0.047, 0.006], [0.028, 0.104, 0.007], [0.1, 0.103, 0.007], [0.12, 0.09, 0.006], [0.245, -0.012, 0.007], [0.302, -0.012, 0.007], [0.245, -0.052, 0.006], [0.14, 0.03, 0.006]]) m.pin(y, at, 0.0245, r, RUBBER)
+  m.slab(GREY, 0.0125, [[0.118, 0.105], [0.164, 0.103], [0.122, 0.242], [0.079, 0.225]], { bevel: 0.003 })
+  m.slab(RUBBER, 0.0145, [[0.082, 0.217], [0.126, 0.233], [0.121, 0.246], [0.076, 0.229]], { bevel: 0.002 })
+  m.detail(() => m.sides(BLACK, 0.0125, 0.0137, [[0.13, 0.118], [0.137, 0.118], [0.102, 0.222], [0.095, 0.219]]))
+  // The rail over all of it, one below the barrel, the sights, the barrel's end.
+  m.rail(BLACK, -0.05, 0.32, -0.065, 0.012)
+  m.rail(BLACK, 0.246, 0.318, 0.009, -0.009)
+  foldingSight(m, 0.284, -0.075, true)
+  foldingSight(m, -0.018, -0.075, false)
+  m.tube(BLUED, 0.32, 0.41, z, 0.0105)
+  m.tube(BLACK, 0.32, 0.334, z, 0.0165)
+  m.detail(() => {
+    for (let i = 0; i < 4; i++) m.tube(DARK_STEEL, 0.382 + i * 0.006, 0.385 + i * 0.006, z, 0.0118)
+    bore(m, 0.4105, z, 0.0065)
+  })
+
+  // The stock that folds to the side: its hinge, its arm, a frame, and the butt.
+  m.slab(BLACK, 0.015, [[-0.106, -0.058], [-0.06, -0.07], [-0.056, -0.034], [-0.098, -0.032]], { bevel: 0.003 })
+  m.pin(-0.075, -0.05, 0.015, 0.011, RUBBER)
+  m.slab(BLACK, 0.0115, [[-0.095, -0.052], [-0.236, -0.053], [-0.246, -0.044], [-0.25, -0.012], [-0.222, -0.012], [-0.214, -0.031], [-0.095, -0.031]], { bevel: 0.003 })
+  m.slab(BLACK, 0.0145, [[-0.292, -0.016], [-0.222, -0.017], [-0.216, 0.0], [-0.25, 0.09], [-0.26, 0.11], [-0.288, 0.118], [-0.292, 0.1]], { bevel: 0.003, open: [[[-0.28, 0.012], [-0.24, 0.012], [-0.262, 0.07], [-0.28, 0.072]]] })
+  for (const at of [-0.005, 0.084]) m.b.beam([0, -0.308, at], [0, -0.284, at], 0.014, DARK_STEEL), m.pin(-0.282, at, 0.0145, 0.008, DARK_STEEL)
+  m.slab(RUBBER, 0.0205, [[-0.336, -0.016], [-0.312, -0.022], [-0.301, -0.014], [-0.301, 0.118], [-0.312, 0.126], [-0.336, 0.118]], { bevel: 0.005 })
+}
+
+/** (An AR grown to a full rifle's round: its magazine straight and deep, a square handguard railed on every side, its barrel long, and two legs.) */
+export const sr25 = (m: GunMaker) => {
+  const z = -0.017
+  m.slab(DESERT, 0.0225, [[-0.116, -0.03], [-0.104, -0.05], [0.166, -0.05], [0.166, 0.002], [0.09, 0.009], [-0.07, 0.009], [-0.116, 0]], { bevel: 0.006 })
+  m.slab(DESERT, 0.0205, [[-0.12, -0.002], [0.16, 0.002], [0.164, 0.064], [0.068, 0.084], [0.056, 0.08], [0.052, 0.054], [-0.075, 0.053], [-0.08, 0.036], [-0.12, 0.018]], { bevel: 0.004 })
+  m.slab(DESERT, 0.0235, [[0.064, 0.066], [0.166, 0.046], [0.167, 0.063], [0.065, 0.085]], { bevel: 0.003 })
+  m.slab(BLACK, 0.0155, [[0.072, 0.07], [0.158, 0.054], [0.172, 0.164], [0.085, 0.178]], { bevel: 0.003 })
+  m.detail(() => {
+    for (const k of [0.25, 0.5, 0.75]) m.slab(RIB, 0.017, [[0.072 + 0.086 * k - 0.004, 0.082], [0.072 + 0.086 * k + 0.004, 0.08], [0.085 + 0.087 * k + 0.004, 0.158], [0.085 + 0.087 * k - 0.004, 0.16]])
+  })
+  m.slab(RUBBER, 0.0175, [[0.08, 0.168], [0.174, 0.153], [0.177, 0.167], [0.083, 0.182]], { bevel: 0.002 })
+  squareGuard(m, DESERT, -0.02, 0.058, 0.052, 0.04)
+  // (Its grip swells for the palm.)
+  m.slab(BLACK, 0.0185, [[-0.018, 0.05], [-0.022, 0.078], [-0.018, 0.1], [-0.034, 0.112], [-0.036, 0.142], [-0.046, 0.158], [-0.05, 0.178], [-0.074, 0.182], [-0.112, 0.168], [-0.108, 0.142], [-0.09, 0.096], [-0.076, 0.068], [-0.08, 0.05]], { bevel: 0.008, isRound: true })
+  armalitePort(m, DESERT, 0.0225, 0.04, 0.15, -0.033, -0.008)
+  m.detail(() => {
+    m.b.beam([-0.02, -0.02, -0.018], [-0.036, -0.036, -0.018], 0.014, BLACK, 0, 'tube')
+    m.side(1, BLACK, 0.0195, 0.025, [[0.036, 0.012], [0.05, 0.01], [0.052, 0.03], [0.044, 0.044], [0.036, 0.032]], { bevel: 0.001 })
+    m.sides(BLACK, 0.0195, 0.0265, [[-0.054, 0.026], [-0.022, 0.023], [-0.022, 0.029], [-0.054, 0.034]], { bevel: 0.001 })
+  })
+  for (const [y, at] of [[-0.076, 0.018], [0.15, 0.014], [0.006, 0.034], [-0.028, 0.04]]) m.pin(y, at, 0.0205, 0.0045)
+  m.box(BLACK, 0, -0.106, -0.045, 0.064, 0.018, 0.011)
+
+  // The handguard: square, a row of round holes along its shoulders, and rails at its sides.
+  m.slab(DESERT, 0.0265, [[0.166, -0.049], [0.6, -0.049], [0.6, 0.012], [0.166, 0.012]], { bevel: 0.008 })
+  m.detail(() => {
+    for (let i = 0; i < 12; i++) m.sides(HOLLOW, 0.0255, 0.0269, slot(0.21 + i * 0.033, -0.0345, 0.016, 0.0115))
+    m.sides(DESERT_DARK, 0.0265, 0.0305, oblong(0.186, 0.596, -0.022, -0.003))
+    for (let i = 0; i < 20; i++) m.sides(DESERT_DARK, 0.03, 0.034, oblong(0.188 + i * 0.0204, 0.2 + i * 0.0204, -0.024, -0.001))
+    // (Ribbed covers over them, where the hand goes.)
+    m.sides(BLACK, 0.03, 0.0365, oblong(0.2, 0.375, -0.026, 0.001), { bevel: 0.002 })
+    for (let i = 0; i < 8; i++) m.sides(RUBBER, 0.036, 0.038, oblong(0.21 + i * 0.0205, 0.218 + i * 0.0205, -0.024, -0.001))
+  })
+  m.slab(DESERT, 0.0285, [[0.166, -0.046], [0.186, -0.046], [0.186, 0.014], [0.166, 0.012]], { bevel: 0.004 })
+  m.rail(BLACK, -0.05, 0.6, -0.049, 0.013)
+  // The block the gas goes back from, the barrel, and its cage.
+  m.slab(BLACK, 0.0155, [[0.604, -0.054], [0.646, -0.054], [0.65, -0.03], [0.65, 0.002], [0.604, 0.002]], { bevel: 0.003 })
+  m.tube(BLUED, 0.59, 0.82, z, 0.0125)
+  m.detail(() => m.tube(BLUED, 0.65, 0.7, z, 0.0145))
+  cage(m, BLACK, 0.816, z, 0.017)
+  foldingSight(m, 0.578, -0.06, true)
+  foldingSight(m, -0.028, -0.06, false)
+  legs(m, 0.565, 0.026, 0.24)
+
+  // A stock that does not move, wider to the butt.
+  m.slab(BLACK, 0.0185, [[-0.118, -0.04], [-0.392, -0.046], [-0.392, 0.1], [-0.36, 0.1], [-0.25, 0.052], [-0.17, 0.028], [-0.118, 0.022]], { bevel: 0.008, isRound: true })
+  m.slab(RUBBER, 0.0205, [[-0.386, -0.049], [-0.402, -0.044], [-0.405, -0.02], [-0.386, 0.102], [-0.36, 0.104], [-0.376, 0.02]], { bevel: 0.004 })
+  m.detail(() => m.sides(RUBBER, 0.0182, 0.0193, [[-0.15, -0.026], [-0.35, -0.03], [-0.348, 0.06], [-0.25, 0.024], [-0.15, 0.008]]))
 }
