@@ -6,9 +6,9 @@ import * as T from 'three'
 
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, type Grid } from './grid'
 import { drawBox, drawPiece, drawSlope, isWhole, slopeAt, topKey, type Face, type FineSquare, type Patch, type Tone, type Trims } from './fine'
-import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, sinkOf, toneOf, treeOf } from './kinds'
+import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, shapeOf, sinkOf, toneOf, treeOf } from './kinds'
 import { fbm, hash, noise, type Line } from './land'
-import { buildCell, Builder, hasModel } from './model'
+import { buildCell, Builder, hasModel, TUBE_L } from './model'
 import type { Grime, Stand } from './ruin'
 import { isSpill, lookOfStand, signalLit, SPILLS } from './ruinModel'
 import { apart } from './laid'
@@ -254,7 +254,7 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
           buildCell(one, cell, x, foot, z)
           b.add(one)
           const kind = kindOf(cell)
-          if (kind === 'lamp') lamps.push({ at: new T.Vector3(x + 0.5, foot + 0.5, z + 0.5), isIndoors: isCovered(grid, x, y, z) })
+          if (kind === 'lamp') lamps.push({ at: new T.Vector3(x + 0.5, foot + 0.5, z + 0.5 + (shapeOf(cell) === 'block' ? 0 : TUBE_L / 2)), isIndoors: isCovered(grid, x, y, z) })
           if (isTree(kind)) {
             const { h, r } = treeOf(cell)
             const tall = h || 3

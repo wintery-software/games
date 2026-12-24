@@ -397,7 +397,7 @@ const PART_MODELS: Record<Part, Make> = {
 }
 
 /** How long a tube on a ceiling is, along z (scripts/weat_under.py puts them so far apart). */
-const TUBE_L = 4
+export const TUBE_L = 4
 /** A lamp of another make: one length of a row of tubes along a ceiling, over it and the cells after it. */
 const tube: Make = (b) => {
   b.box(0.3, 0.05, TUBE_L, '#8b8f92', 0, 0.86, TUBE_L / 2 - 0.5, 0, 0)
