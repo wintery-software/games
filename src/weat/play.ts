@@ -28,6 +28,8 @@ import { type Clearing, Edge } from './edge'
 import { giverOf, isDue } from './errands'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
+import { isByCordon } from './cordon'
+import { GUARD } from './cordonGuns'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isProof, type EffectKind, withWire } from './effectKinds'
 import { type Driven as DrivenHere, Footing, type Stood } from './footing'
@@ -111,7 +113,7 @@ import { doingNames, folkName, gearName, hoursAtDoor, namePartsOf, robotName, th
 import { SHOPS } from './shops'
 import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
-import { robotOf, type RobotKind } from './robots'
+import { robotOf, type RobotKind, SENTRY_MUZZLE } from './robots'
 import { chipsOf, isOut } from './robotShell'
 import { RobotVoices } from './robotVoices'
 import { isHard, type Rises } from './zones'
@@ -263,6 +265,11 @@ const CRASH_V = 2.5
 /** A shot that ends so near someone, or a car's middle, is on them (m); two of its pellets so near each other are heard as one; and of the cases out of a gun at once so many are heard to fall. */
 const ON_BODY_R = 0.75
 const ON_CAR_R = 2.7
+/** The wall round the land is told of so far before its guns fire (m); again, once they have been away from it for so long (s). */
+const CORDON_SAID_M = 14
+const CORDON_SAID_AGAIN_S = 60
+/** The guns on the wall round the land sound, and their bullets fly, as this one's. */
+const SENTRY_SOUND = 'ak47'
 /** It stops and backs with a sound of its own that goes on for so long (ms): not begun again before. */
 const BACKED_MS = 1800
 /** A gun's step is told to be heard so much before its time (s): two frames of a screen that draws sixty a second. */
@@ -870,7 +877,7 @@ export class Play {
   private weather: Weather | null = null
   private tried: WeatherKind | null = null
   /** The dev panel's, on this page alone: somewhere else to look at, and a time kept to (minutes into the day there). */
-  look: { x: number; z: number } | null = null
+  look: { x: number; z: number; y?: number } | null = null
   clock: number | null = null
   /** How long the server's last answer to a `ping` took, there and back (ms); null: none yet on this link. */
   latencyMs: number | null = null
@@ -1630,7 +1637,8 @@ export class Play {
     } else if (n.t === 'robotCalls') {
       const z = this.robots.get(n.id)
       if (z) z.isCalling = n.is
-    } else if (n.t === 'robotHurt') this.robotHurt(n)
+    } else if (n.t === 'robotShot') this.robotShot(n)
+    else if (n.t === 'robotHurt') this.robotHurt(n)
     else if (n.t === 'robotDied') {
       const z = this.robots.get(n.id)
       if (!z) return
@@ -2071,7 +2079,8 @@ export class Play {
     // (A drag of the camera may pass over the controls.)
     if (pointer === 'shut' || this.pointer === 'shut') holdPointer(pointer === 'shut' ? pointer : null)
     this.pointer = pointer
-    this.stage.canvas.style.cursor = cursorOf(pointer)
+    // (On what the picture lies in, not on the picture: that has hold of the mouse while a button is down, and the browser then shows the pointer of nothing else.)
+    this.stage.canvas.parentElement!.style.cursor = cursorOf(pointer)
   }
   /** The thing at a point of the page, or the door: not one seen from behind, through its wall, unless it is at hand. */
   private pick(x: number, y: number, slackPx = 0): Fixture | null {
@@ -2638,6 +2647,14 @@ export class Play {
     this.cover()
     this.hears.falling(false)
     this.hears.stamina((this.stamina = rested()))
+  }
+  /** The wall round the land is not far off: said as they come near it, and again only once they have been away from it for a while. */
+  private cordonAt = -Infinity
+  private nearsCordon() {
+    const { me } = this
+    if (!me || this.room || this.fallen || !isByCordon(me.x, me.z, GUARD.wallM + CORDON_SAID_M)) return
+    if (this.time - this.cordonAt > CORDON_SAID_AGAIN_S) this.said(t('weat.world.cordon'))
+    this.cordonAt = this.time
   }
   private said(text: string) {
     if (!this.isCatchingUp) this.hears.said(text)
@@ -3495,8 +3512,8 @@ export class Play {
     this.zoom = Math.max(this.leastZoom, Math.min(this.stage.zoomSeeing(seenFrom('view/nearest')), zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
-  /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
-  setView({ wide, turn, look }: { wide: number; turn: number; look: { x: number; z: number } | null }) {
+  /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, on whatever is there unless its `y` is told, or, null, at the player. */
+  setView({ wide, turn, look }: { wide: number; turn: number; look: { x: number; z: number; y?: number } | null }) {
     const { w, h } = this.page
     this.zoom = this.stage.zoomFor(wide, w / Math.min(w, h))
     this.look = look
@@ -4094,10 +4111,23 @@ export class Play {
     if (n.isClipOut) this.sound('clip-ping', p.x, p.y, p.z, 1, n.id, p, CLIP_OUT_S)
     if (isMe) this.stage.recoil(n.facing, shakeOf(kicks))
   }
+  /** One of a gun of the wall's: it is seen and heard as anyone's. */
+  private robotShot({ id, to }: Extract<News, { t: 'robotShot' }>) {
+    const z = this.robots.get(id)
+    if (!z) return
+    const way = Math.atan2(to[0] - z.x, to[2] - z.z)
+    const from = { x: z.x + Math.sin(way) * SENTRY_MUZZLE.out, y: z.y + SENTRY_MUZZLE.h, z: z.z + Math.cos(way) * SENTRY_MUZZLE.out }
+    z.tf = way
+    z.blowS = Math.max(z.blowS, 0.8)
+    z.model.userData.motion.blow('shot', 0)
+    this.effects.shot([from.x, from.y, from.z], [to], MUZZLE_V[SENTRY_SOUND])
+    this.sound(`gun-${SENTRY_SOUND}`, from.x, from.y, from.z, 1, `${id}`)
+    this.bullets({ id: `${id}`, ends: [to] }, from, false)
+  }
   /** How the ground is now: how much of it is white, and how hard it rains. */
   private underfoot = { white: 0, rain: 0 }
   /** Where a shot's bullets go: past the player, if another fired them; and into what they strike, whose own word it is not (someone, or a car, tells of it itself). */
-  private bullets({ id, ends }: Extract<News, { t: 'shoots' }>, from: { x: number; y: number; z: number }, isMe: boolean) {
+  private bullets({ id, ends }: Pick<Extract<News, { t: 'shoots' }>, 'id' | 'ends'>, from: { x: number; y: number; z: number }, isMe: boolean) {
     const struck: { x: number; y: number; z: number }[] = []
     let hasPassed = isMe
     for (const [x, y, z] of ends) {
@@ -4636,6 +4666,7 @@ export class Play {
     this.speech = this.speakOn(this.speech, mine ? { x: mine.x, y: mine.y + sizeOf(mine.look).h + 0.1, z: mine.z } : { x: me.x, y: me.y - this.rise + PLAYER_H + 0.1, z: me.z }, SPEECH_OVER_HEAD_PX, dt, said)
     this.rowsUp(said.map(({ speech, x, y }) => ({ row: speech.row, word: speech.word, x, y })), dt)
     this.turnRobots(dt, told)
+    this.nearsCordon()
     this.turnRows()
     let named: DropHere | null = null
     let namedR = DROP_NAME_R
@@ -4731,7 +4762,7 @@ export class Play {
     if (!isFallen && Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 12) Object.assign(this.seen, { x: me.x, y: me.y, z: me.z }), (this.aside = { x: 0, z: 0 })
     const low = this.body ? poseOf(this.body).down * (CHEST_H - 0.3) : 0
     this.seen = { x: toward(this.seen.x, me.x + middle.x, eye), y: toward(this.seen.y, me.y - (this.wheel ? 0 : this.rise) - low, 1 - Math.exp(-clockDt * 5)), z: toward(this.seen.z, me.z + middle.z, eye) }
-    if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
+    if (this.look) this.seen = { ...this.look, y: this.look.y ?? this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
     let by = fallen && !this.isSeenAgain ? this.closeUp(fallen) : { x: 0, z: 0 }
     this.lookedAt = this.middleAt(clockDt, fallen?.near ?? 0)
     this.askForMap(now)

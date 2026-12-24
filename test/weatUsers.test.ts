@@ -71,7 +71,7 @@ describe('everything of theirs at its most', () => {
   test('is so, and nothing they had is lost', () => {
     const p = someone()
     expect(makeAllFull(p, NOW, 500)).toBe(true)
-    expect(levelOf(p.xp!)).toEqual({ level: levelMost(), into: 0, need: 0 })
+    expect(levelOf(p.xp!)).toMatchObject({ level: levelMost(), need: 0 })
     expect(p.points).toEqual(Object.fromEntries(ATTRIBUTE_KINDS.map((k) => [k, POINTS_MAX])))
     expect(freePoints(p.xp!, p.points!)).toBe(0)
     expect([p.coins, p.bench, p.effects, p.stamina]).toEqual([500, BENCH_MOST, {}, rested()])

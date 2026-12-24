@@ -62,6 +62,8 @@ export type Land = {
   isFine: (c: number) => boolean
   tones: Tone[]
   trims: Trims
+  /** Whether anyone gets to (x, z): not beyond the wall round it (cordon.ts); none told: wherever there is land. */
+  isOpen?: (x: number, z: number) => boolean
   /** Which of its parts are here; a land that is all here has none. */
   parts?: Parts
 }
