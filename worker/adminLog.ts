@@ -6,6 +6,9 @@ import { LOG_PAGE, type LogEntry, type Task } from '../src/shared/adminLog'
 /** `by`: the account. `detail`: to what, in words. `at`: when (ms). */
 export type Done = { by: string; task: Task; detail: string; at: number }
 
+/** An account as it is named there. */
+export const accountTold = ({ name, username }: { name: string; username: string }) => (name === username ? name : `${name}（${username}）`)
+
 /** Writes it down if `isSo`, a query, finds anything, which it does only while the change is still to be made: for a batch with the change, before it. */
 export const logIf = (db: D1Database, { by, task, detail, at }: Done, isSo: string, ...args: unknown[]) =>
   db.prepare(`INSERT INTO admin_log (user_id, task, detail, result, created_at) SELECT ?, ?, ?, 'ok', ? WHERE EXISTS (${isSo})`).bind(by, task, detail, at, ...args)

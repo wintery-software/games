@@ -10,6 +10,7 @@
 
 import { FIRST_AREA } from '../src/weat/grid'
 import { giftsOf, giftsTold } from '../src/weat/gifts'
+import { accountTold } from './adminLog'
 import { cleanUsername } from './auth'
 import { isSystem, SYSTEM_ID, type SystemEnv } from './system'
 import type { WeatArea } from './weat'
@@ -28,7 +29,7 @@ export async function handleWeatGifts(request: Request, env: Env): Promise<Respo
   if (typeof area !== 'string' || !/^[a-z0-9-]{1,24}$/.test(area)) return Response.json({ error: 'area' }, { status: 400 })
   const player = await env.DB.prepare('SELECT id, name, username FROM users WHERE username = ?').bind(cleanUsername(to)).first<{ id: string; name: string; username: string }>()
   if (!player) return Response.json({ error: 'to' }, { status: 404 })
-  const detail = `${player.name}（${player.username}）：${giftsTold(gifts)}${area === FIRST_AREA ? '' : `（${area}）`}`
+  const detail = `${accountTold(player)}：${giftsTold(gifts)}${area === FIRST_AREA ? '' : `（${area}）`}`
   // (By this name before, and something else: a mistake.)
   const row = await env.DB.prepare(
     `INSERT INTO admin_log (user_id, task, detail, run, created_at) VALUES (?, 'gift', ?, ?, ?)

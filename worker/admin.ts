@@ -15,7 +15,7 @@
 //   DELETE /api/admin/admins/:id   to the super admin, that one an admin no longer: { ok }
 //   (On a local server the last two are 409: the ranks there are the usernames.)
 
-import { logIf, readLog } from './adminLog'
+import { accountTold, logIf, readLog } from './adminLog'
 import type { AuthEnv, User } from './auth'
 import { SYSTEM_ID } from './system'
 
@@ -49,7 +49,10 @@ export async function isAdmin(env: AdminEnv, user: User | null) {
 }
 
 /** An account as the log names it; null if there is none. */
-const toldOf = async (env: AdminEnv, id: string) => (await env.DB.prepare("SELECT name || '（' || username || '）' AS told FROM users WHERE id = ?").bind(id).first<{ told: string }>())?.told ?? null
+const toldOf = async (env: AdminEnv, id: string) => {
+  const user = await env.DB.prepare('SELECT name, username FROM users WHERE id = ?').bind(id).first<{ name: string; username: string }>()
+  return user && accountTold(user)
+}
 
 /** The admin screen's answer to `request`, or null if it is not its. */
 export async function handleAdmin(request: Request, env: AdminEnv, user: User): Promise<Response | null> {
