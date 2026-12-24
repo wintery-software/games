@@ -1,4 +1,4 @@
-import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type Dispatch, type ReactNode, type Ref, type RefObject, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowUpDoubleIcon, DashboardSquare01Icon, HospitalBed01Icon, PunchIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
@@ -21,12 +21,13 @@ import {
   GlassTextarea,
   Tip,
   TipGroup,
-  toast,
 } from '@/components/kit'
 import { useLandscapePhone, useMedia, useNarrow } from '@/components/layout'
 import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
+import type { RefreshWhen } from '@/components/NewVersion'
 import { usePad } from '@/components/Pad'
+import RefreshDialog, { useRefreshPage } from '@/components/RefreshPage'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
 import { useIsAdmin } from '@/components/useIsAdmin'
@@ -67,7 +68,7 @@ import { t } from '@/i18n'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { keepPage } from '@/shared/keepPage'
-import { keepPageWhile, newerNow, refresh, refreshByItself } from '@/shared/newVersion'
+import { isPostponed, keepPageWhile, newerNow, onNewer, refresh, refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { gunAt } from '@/weat/gear'
@@ -310,9 +311,9 @@ function Game() {
           // (A new version: in the dark they are in anyway, once through a door or up again; not back after the link dropped, as it does with each new version: they are told of it, and choose. Nor as it only grows dark: the server has not let them through yet.)
           if (isDark && !inMs && !isBack) refreshByItself({ leave: () => made.leave() })
         },
-        // (With every frame: written to the bar itself.)
+        // (With every frame: written to the logo itself.)
         loading: (share, trouble) => {
-          loaded.current?.style.setProperty('translate', `${(share - 1) * 100}%`)
+          loaded.current?.style.setProperty('--loaded', `${share * 100}%`)
           loaded.current?.setAttribute('aria-valuenow', `${Math.round(share * 100)}`)
           setTrouble(trouble)
         },
@@ -351,12 +352,15 @@ function Game() {
         fell: (f) => {
           setFallen(f)
           setIsRising(false)
+          // (Behind the words the world goes on, and is heard, as it is.)
+          if (f) slowSounds(false)
         },
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
           if (is) closeAll()
         },
+        camera: (mode, camera) => changeSettings({ [`${mode}Camera`]: camera }),
       },
       areaOf(),
     )
@@ -415,7 +419,7 @@ function Game() {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold' }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump, settings.useBy])
   useStopByMouse(play, !!shown.using)
-  useEffect(() => play?.setForward({ walking: settings.walkingCamera === 'forward', driving: settings.drivingCamera === 'forward' }), [play, settings.walkingCamera, settings.drivingCamera])
+  useEffect(() => play?.setCameras({ walking: settings.walkingCamera, driving: settings.drivingCamera }), [play, settings.walkingCamera, settings.drivingCamera])
   useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {
@@ -483,7 +487,6 @@ function Game() {
   // (Refreshed by itself, it would take them from where they play now.)
   useEffect(() => (isReplaced ? keepPageWhile(() => true) : undefined), [isReplaced])
 
-  const toldCamera = useRef<ReturnType<typeof notify> | null>(null)
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -502,15 +505,14 @@ function Game() {
       else if (e.code === 'KeyT') setIsOnlineOpen((was) => !was)
       // (F is the window's in use where it has something for it; it shuts the window of the thing at hand, too.)
       else if (e.code === 'KeyF') windows.takes('KeyF') || (isUsing && near?.id === used!.id ? setUsed(null) : play?.useNear())
+      // (In the pack, and where it lies beside a store or a shop, not what is in hand.)
+      else if (e.code === 'KeyG') isUsing || windows.takes('KeyG') || e.defaultPrevented || play?.discardHand()
       else if (e.code === 'Escape') play?.closeMenu()
       else if (e.code === 'KeyR') play?.reload()
       else if (e.code === 'KeyV' && play) {
-        const key = play.isDriving ? 'drivingCamera' : 'walkingCamera'
-        const camera = settingsNow()[key] === 'free' ? 'forward' : 'free'
-        changeSettings({ [key]: camera })
+        const camera = play.turnCompass()
         // (Pressed again, only the last is told.)
-        if (toldCamera.current !== null) toast.dismiss(toldCamera.current)
-        toldCamera.current = notify(t(`weat.settings.${camera}`), 1500)
+        notify(t(`weat.camera.${camera}`), 1500, 'camera')
       }
     }
     addEventListener('keydown', onKey)
@@ -549,7 +551,7 @@ function Game() {
     const places = {
       '--dev-fps-column-top': `calc(var(--bar) + ${Math.max(60, top)}px)`,
       ...(sideways && {
-        '--dev-fps-line-top': `calc(env(safe-area-inset-top) + ${Math.max(40, top)}px)`,
+        '--dev-fps-line-top': `calc(env(safe-area-inset-top) + ${Math.max(50, top)}px)`,
         '--dev-fps-line-left': 'calc(var(--side) + 8px)',
         '--dev-fps-line-shift': '0px',
         '--dev-fps-line-width': '248px',
@@ -640,6 +642,17 @@ function Game() {
     return pictures.get(key)
   }
 
+  const refreshWhen: RefreshWhen = {
+    isBusy: () => !play || isLoading || isReplaced || play.isBusy,
+    isEndless: true,
+    leave,
+    // (Held upright, in the middle of what the small map leaves.)
+    row: 'max-sm:pr-[calc(max(4vw,20px,env(safe-area-inset-right))+104px)] landscape-phone:pr-0',
+    button: GROUND,
+  }
+  const { ask: askRefresh, dialog: refreshDialog } = useRefreshPage(refreshWhen)
+  const update = useSyncExternalStore(onNewer, isPostponed, () => false) ? askRefresh : null
+
   const gearPictureOf: PictureOf = (kind) => play?.stage.gearPicture(kind)
 
   // What was just taken in hand, named for a moment.
@@ -692,7 +705,7 @@ function Game() {
   const bar = (className: string, isBlock = false) =>
     shown.isReady && (
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isBlock && 'w-36')}>
-        {!isBlock && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
+        {!isBlock && <EffectIcons own={shown.own} update={update} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isBlock ? 'top-full right-0 mt-2' : `bottom-full mb-2 ${OVER_BAR}`)}>
           {beforeWord}
           {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
@@ -718,7 +731,7 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} />
         ) : (
-          <PackBar own={shown.own} using={shown.using} isNumbered={!pad.isShown} pictureOf={gearPictureOf} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} className={className} tipSide={isBlock ? 'left' : 'top'} />
+          <PackBar play={play} own={shown.own} using={shown.using} isNumbered={!pad.isShown} pictureOf={gearPictureOf} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} className={className} tipSide={isBlock ? 'left' : 'top'} />
         )}
       </div>
     )
@@ -727,14 +740,7 @@ function Game() {
     <GameBase
       dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
-      refresh={{
-        isBusy: () => !play || isLoading || isReplaced || play.isBusy,
-        isEndless: true,
-        leave,
-        // (Held upright, in the middle of what the small map leaves.)
-        row: 'max-sm:pr-[calc(max(4vw,20px,env(safe-area-inset-right))+104px)] landscape-phone:pr-0',
-        button: GROUND,
-      }}
+      refresh={refreshWhen}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       topLeft={{ upright: null, sideways: <div inert={isAway} className={cn(HIDING, 'mt-2')}>{chatButton}</div> }}
       bottomLeft={{ upright: pad.bottomLeft ? <div className={STICK} {...stickHandlers}>{pad.bottomLeft.upright}</div> : !isTight && chatButton, sideways: null }}
@@ -893,7 +899,7 @@ function Game() {
         </div>
       )}
 
-      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isAgain={isAgain} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
+      {!isLoadingGone && <Loading of={() => canvas.current!} fill={loaded} trouble={trouble} isAgain={isAgain} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (
@@ -927,7 +933,8 @@ function Game() {
           isHidden={isAway}
           className="fixed top-[calc(var(--bar)-48px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-31 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:w-28"
           onOpen={() => setIsMapOpen(!isMapOpen)}
-          onNorth={() => play.faceNorth()}
+          isKeyed={!isTouched}
+          onCompass={() => play.turnCompass()}
         >
           {shown.weather && <WeatherNow weather={shown.weather} />}
         </Minimap>
@@ -941,7 +948,7 @@ function Game() {
       {play && sideways && shown.isReady && (
         <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed top-[max(8px,env(safe-area-inset-top))] right-[calc(max(12px,env(safe-area-inset-right))+284px)] z-10 flex flex-col items-end gap-2', plates || tasks ? 'left-[calc(var(--side)+144px)]' : 'left-[calc(var(--side)+8px)]')}>
           <Navigator play={play} leads={shown.leads} className="max-w-full" />
-          <EffectIcons own={shown.own} tipSide="bottom" className="pointer-events-auto -mt-1.5 flex-row-reverse flex-nowrap" />
+          <EffectIcons own={shown.own} update={update} tipSide="bottom" className="pointer-events-auto -mt-1.5 flex-row-reverse flex-nowrap" />
         </div>
       )}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
@@ -1019,6 +1026,7 @@ function Game() {
           }}
         />
       )}
+      <RefreshDialog {...refreshDialog} />
       <RefusedDialog
         open={isRefused && !isReplaced}
         onAllowed={ask}

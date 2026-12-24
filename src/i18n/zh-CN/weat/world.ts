@@ -37,6 +37,8 @@ export default {
   hud: {
     menu: '菜单',
     meters: { car: '车况', fuel: '油量', now: '当前' },
+    /** A new version put off, among what the player is under; how its mark is pressed to refresh. */
+    postponed: { name: '更新推迟', press: '单击', tapAgain: '再次点按' },
     windows: { name: '车窗', sides: { front: '前', back: '后', left: '左', right: '右' }, states: { whole: '完好', cracked: '开裂', broken: '破碎' } },
     reloading: '装填',
     /** Before a zombie's level, or a zone's on the map; a space after it. */
@@ -52,6 +54,7 @@ export default {
     heldTouch: '点按跳跃按钮挣脱',
   },
   /** The whole map, and what turns it. */
+  camera: { north: '面向正北', forward: '面向前方', free: '自由视角' },
   map: { controls: '地图控制', turnLeft: '向左旋转', turnRight: '向右旋转', north: '转回正北', me: '我的位置', larger: '放大', smaller: '缩小', move: '移动窗口' },
   /** For one who does not let the page know where they are. */
   /** The account plays on another device or page now: what this one says. */

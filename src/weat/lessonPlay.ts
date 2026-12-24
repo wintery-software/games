@@ -3,6 +3,7 @@
 // the game. What is pressed for it is shown over the picture by the page (components/WeatLessons.tsx).
 
 import { t } from '@/i18n'
+import type { Camera } from '@/shared/settings'
 import { unharmed, SEAT } from './carHarm'
 import { inCar, partPlace, sizeOf, type CarInfo } from './cars'
 import type { Channel } from './chat'
@@ -30,6 +31,8 @@ import { zombieOf } from './zombies'
 /** Where on the land it is played: a street by the park, level and with nothing in the way (units, from the birthplace). */
 const SPOT = { x: 46, z: -28 }
 const ZOOM = 1.6
+/** CSS pixels to a unit at a zoom of 1. */
+const UNIT_PX = 26
 const DAY = { height: 46, azimuth: 205 }
 const CHEST_H = 1
 const TURN_K = 16
@@ -133,6 +136,7 @@ export class LessonPlay {
   ) {
     this.grid = new Grid((c) => land.chunk(c), solidsOf(land))
     this.stage = new Stage(canvas, this.grid)
+    this.stage.unitPx = UNIT_PX
     this.stage.setGrid(this.grid, land)
     this.home = { x: land.birthplace.x + SPOT.x, z: land.birthplace.z + SPOT.z }
     this.model = this.stage.person('lesson')
@@ -322,7 +326,7 @@ export class LessonPlay {
       return this.put(this.shown.hand, { ...held!, loaded: Math.max(0, held!.loaded! - 1) })
     }
     const w = weaponAt(this.shown.pack, this.shown.hand)
-    this.model.userData.motion.swing(swingingOf(held?.kind ?? null), w.kg, me.facing)
+    this.model.userData.motion.swing(swingingOf(held?.kind ?? null), w.kg, me.facing, w.hands === 2)
     this.stage.effects.sweep(me.x, me.y + 0.95, me.z, me.facing, w.reach, (w.arcDeg * Math.PI) / 180)
     this.blowS = LAND_S
   }
@@ -423,12 +427,24 @@ export class LessonPlay {
     each(1)
   }
   private turn = NORTH_TURN
+  /** What the camera has straight up, as the compass shows it. */
+  camera: Camera = 'north'
   faceNorth() {
-    this.turn = NORTH_TURN
-    this.stage.turning.face(NORTH_TURN)
+    this.face(NORTH_TURN)
+    this.camera = 'north'
+  }
+  /** The way they face straight up. */
+  faceForward() {
+    this.face(this.me.facing - Math.PI - FIRST_WAY)
+    this.camera = 'forward'
+  }
+  private face(rad: number) {
+    this.turn = rad
+    this.stage.turning.face(rad)
   }
   /** The camera turned by hand to an angle (turning.ts). */
   turnTo(rad: number) {
+    this.camera = 'free'
     this.stage.turning.by(rad - this.turn)
     this.turn = rad
   }

@@ -14,8 +14,6 @@ export default {
   control: '控制',
   walkingCamera: '步行鏡頭',
   drivingCamera: '駕車鏡頭',
-  free: '自由視角',
-  forward: '始終朝前',
   autoClimb: '自動攀爬',
   use: '使用道具',
   press: '點按',

@@ -9,7 +9,7 @@ import { INGREDIENTS, RECIPES } from '../recipes'
 import type { Act } from '../roomActs'
 import { forge } from './forge'
 import { planOf } from '../rooms/all'
-import { isRested, strain } from '../stamina'
+import { strain } from '../stamina'
 
 /** What cooking takes of one's stamina. */
 const COOK_COST = 0.6
@@ -109,10 +109,7 @@ const cook: Act = (p, { make }, host) => {
   show()
 }
 
-const sleep: Act = (p, _ask, host) => {
-  if (isRested(p.stamina)) return host.no('weat.no.rested')
-  host.rest('sleep')
-}
+const sleep: Act = (_p, _ask, host) => host.rest('sleep')
 const sit: Act = (_p, _ask, host) => host.rest('sit')
 
 export const HOME_ACTS: Record<string, Act> = { cupboard: store('cupboard'), fridge: store('fridge'), dress: store('dress'), cook, forge, sleep, sit }
