@@ -541,7 +541,7 @@ export class LessonPlay {
     const by = car.way && this.across(car.way)
     const wheel = by ? { ...stickWheel(car, by.x, by.z, Math.hypot(by.x, by.z)), isBraking: false } : car.wheel
     if (dt) drive(car, car.look, wheel, 1, dt, this.grid, [])
-    this.stage.putCar(car.model, car, Math.abs(car.v) > 0.3 && (wheel.isBraking || wheel.gas * car.v < 0))
+    this.stage.putCar(car.model, car, Math.abs(car.v) > 0.3 && (wheel.isBraking || wheel.gas * car.v < 0), car.steer)
     Object.assign(this.me, { x: car.x, y: car.y, z: car.z, floor: car.y })
     const k = 1 - Math.exp(-dt * FOLLOW_K)
     this.gone.x += (car.x - this.home.x - this.gone.x) * k
