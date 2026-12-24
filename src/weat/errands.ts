@@ -93,6 +93,8 @@ const seedOf = (text: string) => [...text].reduce((h, c) => (Math.imul(h, 31) + 
 
 /** What is asked of a player at a place in a half hour: something to gather, somewhere to go, something to take elsewhere; or, with nowhere to take it, somewhere else to go. */
 export function offersOf(giver: string, player: string, round: number): Offer[] {
+  // (Whoever is talked to elsewhere gives out none of these.)
+  if (!Object.hasOwn(GIVERS, giver)) return []
   const { goods, spots, to } = GIVERS[giver]
   const seed = seedOf(`${giver}/${player}`)
   const draw = <T,>(all: readonly T[], i: number) => all[Math.min(all.length - 1, Math.floor(hash(seed + i, round) * all.length))]
