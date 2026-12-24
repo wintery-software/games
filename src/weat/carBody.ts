@@ -411,6 +411,10 @@ function patch(m: CarMaker, l: Lines, { us, heights }: Hull, c: string, { u, low
 }
 /** Which of the two at an end pushed in so far are still there. */
 const lampSides = (k: number) => ({ there: [1, -1].filter((s) => k < 0.35 || (s < 0 && k < 0.7)), gone: [1, -1].filter((s) => !(k < 0.35 || (s < 0 && k < 0.7))) })
+/** Its tail lamps by night glow far less than as it brakes. */
+const TAIL_GLOW = 0.3
+/** Half as wide as its high brake lamp is, and from where to where that is down its back window (m). */
+const HIGH_LAMP = { half: 0.19, down: [0.02, 0.075] } as const
 /** Its lamps, lit, just over the unlit ones: into one mesh and another. `harm`, `isFull`: as it is. `always`: they are red, before too, and never go out. */
 export function carLamps(d: CarDesign, harm: Harm, isFull: boolean, lamps: Builder, brakes: Builder, always: Builder | null = null) {
   const { front = 0, back = 0 } = harm
@@ -423,6 +427,15 @@ export function carLamps(d: CarDesign, harm: Harm, isFull: boolean, lamps: Build
     for (const s of lampSides(k).there) patch(m, l, hull, c, at, off, s)
   }
   if (always) for (const [at, k] of [[d.lamp, front], [d.tailLamp, back]] as const) lit(always, 2, '#ff2412', at, 0.02, k)
-  else lit(lamps, 2.2, '#fff3d0', d.lamp, 0.02, front), lit(lamps, 0.9, '#c01c14', d.tailLamp, 0.02, back)
+  else lit(lamps, 2.2, '#fff3d0', d.lamp, 0.02, front), lit(lamps, TAIL_GLOW, '#c01c14', d.tailLamp, 0.02, back)
   lit(brakes, 2.4, '#ff2a1c', d.tailLamp, 0.03, back)
+  // The third of its brake lamps, in the middle at the head of its back window: the one that is seen from above.
+  if (lampSides(back).gone.length) return
+  const m = new CarMaker(brakes, bend)
+  m.glow = 2.4
+  const [[z0, y0], [z1, y1]] = [d.cabin[2], d.cabin[3]]
+  const far = Math.hypot(z1 - z0, y1 - y0)
+  const [az, ay] = [(z1 - z0) / far, (y1 - y0) / far]
+  // (Just off the glass, up and back.)
+  m.sheet('#ff2a1c', HIGH_LAMP.down.map((v) => [-1, 1].map((q): Corner => [q * HIGH_LAMP.half, y0 + ay * v - az * 0.02, z0 + az * v + ay * 0.02])), [0, 0.6, 0])
 }
