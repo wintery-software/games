@@ -14,7 +14,7 @@ export default {
   work: { name: 'Move Crates to the Pallet', crates: 'Crates ×{n}', each: 'Per crate' },
   talk: { asks: 'I could use your help', waits: 'I will wait to hear from you', none: 'There is nothing to do right now', gaveAll: 'You have done enough for today. Come back tomorrow' },
   alliance: {
-    title: 'WEAT Alliance Goals',
+    title: 'WEAT Goals',
     motto: 'Weights for Everyone, Anywhere, Together',
     goal: { power: 'Restore Power', comms: 'Restore Cell Service', network: 'Restore the Internet', training: 'Train the Model' },
     stage: 'Stage <v>{stage} / {n}</v>',
