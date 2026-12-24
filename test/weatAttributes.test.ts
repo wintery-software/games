@@ -34,8 +34,9 @@ describe('levels', () => {
     }
     expect(levelOf(XP_MAX)).toEqual({ level: LEVEL_MAX, into: 0, need: 0 })
   })
-  test('there are points for half of all there is', () => {
-    expect(freePoints(XP_MAX, {})).toBe((ATTRIBUTE_KINDS.length * POINTS_MAX) / 2)
+  test('there are points for two of all the attributes', () => {
+    expect(freePoints(XP_MAX, {})).toBe(2 * POINTS_MAX)
+    expect(ATTRIBUTE_KINDS).toHaveLength(5)
   })
 })
 

@@ -5,7 +5,7 @@ import type { Player } from './game'
 import { addTo, type GearKind, type Stack } from './gear'
 import type { Quality } from './quality'
 import { boxOf, BOXES, lootOf, REFILL_MS, type BoxKind } from './loot'
-import { treat } from './medical'
+import { SURGERY_COINS, treat } from './medical'
 import type { Act } from './roomActs'
 import { healthMost } from './stats'
 
@@ -61,4 +61,7 @@ const treatAct: Act = (p, ask, host) => {
   else if (p.health < healthMost(p).value || Object.keys(p.effects).length) host.no('金币不足')
 }
 
-export const SITE_ACTS: Record<string, Act> = { search, treat: treatAct }
+/** They lie down for it; it is done, and paid for, once it is over (game.ts). */
+const surgery: Act = (p, _ask, host) => (p.coins < SURGERY_COINS ? host.no('金币不足') : host.rest('surgery'))
+
+export const SITE_ACTS: Record<string, Act> = { search, treat: treatAct, surgery }

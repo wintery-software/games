@@ -8,7 +8,8 @@
 //   GET  /api/<game>/:code       answers { back }: whether this player should go back in
 //
 // The shared world (worker/weat.ts) has areas instead of rooms, at /api/weat/<area>/ws; the lines told in it while one
-// waits are at /api/weat/tips (worker/weatTips.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts).
+// waits are at /api/weat/tips (worker/weatTips.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), and the luck
+// there is in its world at /api/weat/luck (worker/weatLuck.ts).
 //
 // The player is the one signed in (the cookie).
 //
@@ -30,6 +31,7 @@ import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
 import { WeatArea } from './weat'
 import { handleWeatGuns } from './weatGuns'
+import { handleWeatLuck } from './weatLuck'
 import { handleWeatTips } from './weatTips'
 
 export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable, WeatArea }
@@ -116,6 +118,9 @@ export default {
     // What is edited of Weat: the survival guide's lines (weatTips.ts), and the guns' numbers (weatGuns.ts).
     const edited = (await handleWeatTips(request, env, user)) ?? (await handleWeatGuns(request, env, user))
     if (edited) return edited
+    // The luck there is in its world (weatLuck.ts).
+    const luck = await handleWeatLuck(request, env, user, (name) => env.WEAT_AREAS.getByName(name))
+    if (luck) return luck
     // The shared world's areas (weat.ts): one for now. (On a local server, others too, to try things in.)
     const area = url.pathname.match(/^\/api\/weat\/([a-z0-9-]{1,24})\/ws$/)
     if (area) {

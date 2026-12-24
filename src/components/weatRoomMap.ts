@@ -4,7 +4,7 @@ import { RIM_T } from '@/weat/compass'
 import { fromMap, headingOnMap, toMap } from '@/weat/map'
 import type { RoomNow } from '@/weat/play'
 import { exitOn, viewOfRoom } from '@/weat/roomMap'
-import { exitOf, originOf } from '@/weat/rooms'
+import { exitOf, originOf, partsOf } from '@/weat/rooms'
 
 // The small map of the room the player is in: its floor, its walls and what stands in it, out of the plan it is laid out by
 // (weat/rooms.ts), with the way out, the zombies in it and the player.
@@ -29,7 +29,7 @@ function boxesOf(plan: RoomNow['plan'], thin: number): (Box & { color: string })
     { x: -WALL_T, z: -WALL_T, w: plan.w + 2 * WALL_T, d: plan.d + 2 * WALL_T, color: wall },
     { x: 0, z: 0, w: plan.w, d: plan.d, color: floor },
     { ...pick(exitOf(plan)), color: floor },
-    ...plan.fixtures.filter((f) => !f.isFlat && f.kind !== 'exit').map((f) => ({ ...pick(f), color: f.does ? used : thing })),
+    ...plan.fixtures.filter((f) => !f.isFlat && f.kind !== 'exit').flatMap((f) => partsOf(f).map((part) => ({ ...pick(part), color: f.does ? used : thing }))),
     ...plan.walls.map((w) => ({ ...pick(w), color: wall })),
     ...(plan.thinWalls ?? []).map((w) => ({ ...thick(pick(w)), color: wall })),
   ]

@@ -25,6 +25,9 @@ import { NAME, NOTE, PANEL, PANEL_SMALL, VALUE, WHOLE } from '@/weat/style'
 const MINUTE_MS = 60_000
 const LOOK_AGAIN_MS = 1000
 
+/** The shelf each shop was last looked at: a counter with all its goods opens there again. */
+const LAST_SHELF = new Map<string, Shelf>()
+
 /** (What comes by the box: with how many in it.) */
 const boxText = (kind: GearKind) => (boxOf(kind) > 1 ? ` ×${boxOf(kind)}` : '')
 
@@ -57,7 +60,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
 
   const goods = goodsOf(shop.kind)
   const shelves = SHELVES.filter((s) => goods.some((k) => shelfOf(k) === s))
-  const at = shelf && shelves.includes(shelf) ? shelf : shelves[0]
+  const at = [shelf, LAST_SHELF.get(shop.id)].find((s) => s && shelves.includes(s)) ?? shelves[0]
   const here = goods.filter((k) => shelfOf(k) === at)
   const sold = soldNow(told, now)
   const kind = picked && here.includes(picked) ? picked : (here.find((k) => leftAt(shop, k, sold)) ?? here[0])
@@ -86,7 +89,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
       {!isSelling && shelves.length > 1 && (
         <GlassButtonGroup size="md" aria-label="货架" className="flex w-full shrink-0">
           {shelves.map((s) => (
-            <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('min-w-0 flex-1 !px-0', placeLook(s === at))} onMouseDown={keepNoFocus} onClick={() => (setShelf(s), setPicked(null), setMany(1))}>
+            <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('min-w-0 flex-1 !px-0', placeLook(s === at))} onMouseDown={keepNoFocus} onClick={() => (LAST_SHELF.set(shop.id, s), setShelf(s), setPicked(null), setMany(1))}>
               {SHELF_NAMES[s]}
             </GlassButtonGroupItem>
           ))}

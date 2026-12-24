@@ -2,8 +2,8 @@
 
 import type { Fixture, Side } from './rooms'
 
-/** Asleep in a bed, or sat on a seat. */
-export type Rest = 'sleep' | 'sit'
+/** Asleep in a bed, sat on a seat, or under the surgeon's hands. */
+export type Rest = 'sleep' | 'sit' | 'surgery'
 /** The middle of them, and how high what they are on is (m); and the way they face, or, lying, their feet point (rad). */
 export type Spot = { x: number; z: number; h: number; facing: number }
 
@@ -12,6 +12,7 @@ export const TURN: Record<Side, number> = { south: 0, east: Math.PI / 2, north: 
 /** From the middle of the thing, its face to the south. */
 const SPOTS: Record<string, readonly Spot[]> = {
   bed: [-0.4, 0.4].map((x) => ({ x, z: 0.03, h: 0.58, facing: 0 })),
+  surgery: [{ x: 0, z: 0.04, h: 0.88, facing: 0 }],
   sofa: [{ x: -0.1, z: 0.04, h: 0.46, facing: 0 }],
   armchair: [{ x: 0, z: 0.1, h: 0.46, facing: 0 }],
   chair: [{ x: 0, z: -0.24, h: 0.48, facing: -0.25 }],

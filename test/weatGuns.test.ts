@@ -2,9 +2,9 @@ import { existsSync } from 'node:fs'
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { type Kept, World } from '@/weat/game'
-import { countOf, GEAR, load, newPack, newStack } from '@/weat/gear'
+import { countOf, GEAR, kgOf, load, newPack, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
-import { BURST, type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
+import { AMMO, type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
 import { CHANGES, fillingOf, slideIn } from '@/weat/hear'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
@@ -133,42 +133,22 @@ describe('a gun', () => {
   })
 })
 
-describe('a gun that bursts now and then', () => {
-  /** Fired till it bursts. */
-  const burst = (o: { health?: number; isFull?: boolean } = {}) => {
-    const { w, p, run, news, no, zombie } = make('p320', 17, 30)
-    if (o.isFull) for (let i = 1; i < p.pack.length; i++) p.pack[i] = newStack('katana', NOON)
-    const near = zombie(X + 1, Z)
-    near.health = 1000
-    const isBurst = () => news.some((n) => n.t === 'shoots' && n.isBurst)
-    for (let i = 0; i < 3000 && !isBurst(); i++) {
-      Object.assign(p.pack[0]!, { loaded: 17, left: GUNS.p320.hits })
-      if (!o.isFull) p.pack[5] = newStack('pistolRounds', NOON, 30)
-      Object.assign(near, { x: X + 1, z: Z, health: 1000 })
-      Object.assign(p, { x: X, z: Z, health: o.health ?? 50, sparedUntil: 0 })
-      w.hear('a', { t: 'shoot', facing: Math.PI })
-      run(0.1)
-    }
-    expect(isBurst()).toBe(true)
-    return { p, no, near }
-  }
-  test('is only the one, about one shot in a hundred', () => {
-    expect(Object.entries(GUNS).flatMap(([k, g]: [string, Gun]) => (g.bursts ? [[k, g.bursts]] : []))).toEqual([['p320', 0.01]])
-  })
-  test('hurts a little, wears the gun, gives back the rounds, and hurts what is close by', () => {
-    const { p, no, near } = burst()
-    expect(p.health).toBeGreaterThan(50 - BURST.harm - 1)
-    expect(p.health).toBeLessThan(50 - BURST.harm + 1)
-    expect(p.pack[0]).toMatchObject({ kind: 'p320', loaded: 0, left: GUNS.p320.hits - Math.ceil(GUNS.p320.hits * BURST.wears) })
-    expect(countOf(p.pack, 'pistolRounds')).toBe(46)
-    expect(near.health).toBeLessThan(1000)
-    expect(no).toEqual([`${GUNS.p320.name}炸膛`])
-  })
-  test('never kills who fires it, and loses no round', () => {
-    const { p } = burst({ health: 3, isFull: true })
-    expect([p.isDown, p.pack[0]!.loaded]).toEqual([false, 16])
-    expect(p.health).toBeGreaterThan(0)
-  })
+test('a gun weighs what the real one does with its magazine empty, and the rounds in it besides', () => {
+  const { w, p, run } = make('pistol', 0, 100)
+  expect(GUNS.pistol.kg).toBe(0.67)
+  const empty = kgOf(p.pack)
+  // (The rounds only go from the pack into the gun.)
+  load(p.pack, 0)
+  expect(p.pack[0]!.loaded).toBe(15)
+  expect(kgOf(p.pack)).toBeCloseTo(empty)
+  expect(kgOf([p.pack[0]])).toBeCloseTo(0.67 + 15 * AMMO.pistolRounds.kg)
+  w.hear('a', { t: 'shoot', facing: 0 })
+  run(0.1)
+  expect(kgOf(p.pack)).toBeCloseTo(empty - AMMO.pistolRounds.kg)
+})
+test('what fires by itself does so as fast as the real one (rounds a minute)', () => {
+  const perMinute = (k: GunKind) => Math.round(60 / GUNS[k].everyS)
+  expect([perMinute('mp5'), perMinute('vector'), perMinute('glock18')]).toEqual([800, 1200, 1200])
 })
 
 test('the pistol that fires by itself is the rarest thing in the shop', () => {

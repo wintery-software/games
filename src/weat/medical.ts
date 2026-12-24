@@ -23,6 +23,10 @@ export function billsOf({ effects, health, points }: Patient): Bill[] {
   return bills
 }
 
+/** Sex reassignment surgery, on the table there: a tenth of the $45,080 a health plan there pays for one on average (PMC9679590); and how long one lies there. */
+export const SURGERY_COINS = 4500
+export const SURGERY_S = 20
+
 /** Treats someone for one thing; whether it was done (they have it, and the coins). */
 export function treat(p: Patient & { coins: number }, what: unknown): boolean {
   const bill = billsOf(p).find((b) => b.what === what)

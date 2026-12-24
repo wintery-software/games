@@ -35,6 +35,9 @@ export const CORNER = 'landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-p
 
 /** Words with no ground, over the world: a line of the ground's colour round each letter. */
 export const OVER = 'text-popover-foreground [-webkit-text-stroke:3px_var(--popover)] [paint-order:stroke_fill]'
+/** A number that something makes better, or worse. */
+export const BETTER = 'text-good'
+export const WORSE = 'text-destructive'
 
 export const MARK = 'rounded-xs'
 /** A bar: what it runs in, and what of it is full (its colour is its own). */
