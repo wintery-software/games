@@ -2,7 +2,7 @@
 // there), everyone and everything else brought smoothly to where the server says, and what a tap on the world does.
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
-import { acousticsOf, type Acoustics } from './acoustics'
+import { acousticsOf, veilBetween, type Acoustics } from './acoustics'
 import type { Point } from './aimLine'
 import { onLocale, t, textOf } from '@/i18n'
 import { keptAside } from './aside'
@@ -45,8 +45,9 @@ import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { Ears, groundAt, stuffOf, type Around, type Sound } from './hear'
-import { actLong, type Muttered, type Running } from './sound'
-import { ROLL_V, TYRES_FAR, tyresOf, type Tyres } from './tyres'
+import type { Ear, Place } from './mixer'
+import { actLong, type CarHeard, type How, type Muttered } from './sound'
+import { ROLL_V, STILL as QUIET, TYRES_FAR, tyresOf } from './tyres'
 import type { Size } from './echo'
 import { Fingers } from './fingers'
 import { Following } from './following'
@@ -139,9 +140,10 @@ export type Hearing = {
   said: (text: string) => void
   /** A message in one of the channels, the player's own too. */
   chat: (m: ChatLine) => void
-  /** One is heard, so far off (units), so hard (0 to 1). */
-  /** `zone`: of the room they are in, where it is. */
-  sound: (name: Sound, far: number, k?: number, zone?: RoomZoneId | null, who?: string) => void
+  /** Who hears: where they are, and how the picture is turned. Every frame, before all that is heard in it. */
+  ear: (now: Ear) => void
+  /** One is heard from there; null: in the ear, wherever they are. */
+  sound: (name: Sound, at: Place | null, how?: How) => void
   /** Someone who is no player says something: who, so far off, and how (sound.ts `mutter`). */
   mutter: (who: string, how: Muttered) => void
   /** They say no more; none: no one does. */
@@ -152,10 +154,8 @@ export type Hearing = {
   around: (a: Around) => void
   /** Said by the voice that leads a driver. */
   say: (words: Word[]) => void
-  /** The engines that run about the player now, every frame. */
-  engines: (running: readonly Running[]) => void
-  /** What the tyres of the cars near do now, every frame. */
-  tyres: (now: Tyres) => void
+  /** The cars about the player that are heard, every frame: their engines and their tyres. */
+  cars: (now: readonly CarHeard[]) => void
   /** The player is somewhere else at once: it is dark (`isDark`; in so long, ms), until that is there to be seen; `isBack`: come back after the link dropped. */
   moved: (isDark: boolean, how?: { inMs?: number; isBack?: boolean }) => void
   /** Before they are in the world: how much of what they will see is there (0 to 1), and what has gone wrong, if anything has. */
@@ -223,6 +223,8 @@ const CRASH_V = 2.5
 /** A shot that ends so near someone, or a car's middle, is on them (m); two of its pellets so near each other are heard as one; and of the cases out of a gun at once so many are heard to fall. */
 const ON_BODY_R = 0.75
 const ON_CAR_R = 2.7
+/** A gun's step is told to be heard so much before its time (s): two frames of a screen that draws sixty a second. */
+const ACTS_AHEAD_S = 0.034
 const SIDE_BY_SIDE_R = 1.6
 const CASES_MOST = 6
 /** A car's door is shut again so long after it is opened; and one with an empty tank is heard to be tried so often at the most (ms). */
@@ -1125,7 +1127,7 @@ export class Play {
   private board(isUp: boolean) {
     const me = this.me!
     this.letPointersGo()
-    this.lift = { ride: new Ride(isUp, homeFloorOf(me.id), (name) => this.hears.sound(name, 0)), at: performance.now(), smooth: 0, all: 0 }
+    this.lift = { ride: new Ride(isUp, homeFloorOf(me.id), (name) => this.hears.sound(name, null)), at: performance.now(), smooth: 0, all: 0 }
     this.stage.board(this.lift.ride, { id: me.id, worn: this.own.worn, gender: this.own.gender ?? undefined, held: this.inHand })
     this.hears.riding('on')
   }
@@ -1732,10 +1734,10 @@ export class Play {
     if (isToMe) this.talking = who
     this.mutter(who, near ?? at, mood, said && t(said), isToMe)
   }
-  private mutter(who: string, { x, z }: { x: number; z: number }, mood: Mood, text: string | undefined, isToMe: boolean) {
+  private mutter(who: string, { x, y, z }: Place, mood: Mood, text: string | undefined, isToMe: boolean) {
     const { me, room } = this
     if (!me || !room || !this.isIn || this.isCatchingUp) return
-    this.hears.mutter(who, { voice: voiceOf(who, isStaff(who) && isTied(who)), mood, n: lengthOf(mood, text), far: Math.hypot(me.x - x, me.z - z), isToMe, zone: roomZoneAt(room.plan, room.slot, { x, z }) })
+    this.hears.mutter(who, { voice: voiceOf(who, isStaff(who) && isTied(who)), mood, n: lengthOf(mood, text), at: { x, y, z }, isToMe, zone: roomZoneAt(room.plan, room.slot, { x, z }) })
   }
   /** Which thing is lit and named: the one whose menu is open, or they are on their way to, or point at; else the one at hand. */
   private light() {
@@ -2039,7 +2041,7 @@ export class Play {
     for (const g of this.throughs) {
       const sound = g.step(dt)
       const { x, y, z } = g.at
-      if (sound) g === this.passing ? this.hears.sound(sound, 0) : this.sound(sound, x, y, z)
+      if (sound) g === this.passing ? this.hears.sound(sound, null) : this.sound(sound, x, y, z)
       if (g.isOver) this.throughs.delete(g)
       open.set(g.door, Math.max(open.get(g.door) ?? 0, g.open))
     }
@@ -2381,8 +2383,8 @@ export class Play {
     const { effects } = this
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'car-hit', x, y, z)
-    if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y + 1, c.z), setTimeout(() => this.sound('car-door-shut', c.x, c.y + 1, c.z), DOOR_SHUTS_MS)
-    if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y + 1, c.z)
+    if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y, c.z, 1, `${c.id}`, c), setTimeout(() => this.sound('car-door-shut', c.x, c.y, c.z, 1, `${c.id}`, c), DOOR_SHUTS_MS)
+    if (harm.driver !== was.driver && !harm.burnS && !isElectric(c.look) && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? `engine-start-${makeOf(c.look)}` : 'engine-stop', c.x, c.y, c.z, 1, `${c.id}`, c)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
   }
   // ── At the wheel ──
@@ -2487,7 +2489,7 @@ export class Play {
     const isAtMe = Math.hypot(dx, dz) < HORN_NEAR_R && dx * Math.sin(c.facing) + dz * Math.cos(c.facing) > Math.hypot(dx, dz) * 0.9
     if (!isAgain && now - this.horn.at < (isAtMe ? HORN_NEAR_EVERY_MS : HORN_EVERY_MS)) return
     this.horn = { id: c.id, at: now, k: isAgain ? this.horn.k * HORN_AGAIN_K : 1 }
-    this.sound(`horn-${makeOf(c.look)}${isLong ? '-long' : ''}`, c.x, c.y, c.z, this.horn.k)
+    this.sound(`horn-${makeOf(c.look)}${isLong ? '-long' : ''}`, c.x, c.y, c.z, this.horn.k, `${c.id}`, this.cars.get(c.id))
   }
   private carGone(id: number) {
     const c = this.cars.get(id)
@@ -2581,8 +2583,9 @@ export class Play {
     return { x: cx, z: cz, ...toLatLon(cx + 0.5, cz + 0.5), y: isGrowth(kindOf(cells[column + y])) ? y : y + heightOf(cells[column + y]), top: cells[column + top] ? cellName(cells[column + top]) : null, chunk: c, isDrawn: this.stage.isDrawn(c), isLoaded, isChanged, isKnown }
   }
 
-  private sound(name: Sound, x: number, y: number, z: number, k?: number, who?: string) {
-    if (this.me && this.isIn && !this.lift && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k, this.room && roomZoneAt(this.room.plan, this.room.slot, { x, z }), who)
+  /** One is heard from there. `who`: whose it is, where two of a kind at once are two; `of`: what makes it, if it goes along with that; `inS`: only so soon. */
+  private sound(name: Sound, x: number, y: number, z: number, k?: number, who?: string, of?: Place, inS?: number) {
+    if (this.me && this.isIn && !this.lift && !this.isCatchingUp) this.hears.sound(name, { x, y, z }, { k, who, of, inS, zone: this.room && roomZoneAt(this.room.plan, this.room.slot, { x, z }) })
   }
 
   /** What is over a robot: its level, and a bar under that. */
@@ -3394,7 +3397,7 @@ export class Play {
     // (Of a gun that works by itself, faster than the page draws, each time is heard.)
     this.acts.set(n.id, { kind: n.kind, isFired: true, due: was?.isFired && sounds.cycle ? [...was.due, ...due] : due })
     this.bullets(n, { x: p.x + Math.sin(n.facing) * out, y: p.y + MUZZLE_H, z: p.z + Math.cos(n.facing) * out }, isMe)
-    if (n.isClipOut) setTimeout(() => this.me && this.sound('clip-ping', p.x, p.y, p.z), CLIP_OUT_S * 1000)
+    if (n.isClipOut) setTimeout(() => this.me && this.sound('clip-ping', p.x, p.y, p.z, 1, n.id, p), CLIP_OUT_S * 1000)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
   }
   /** How the ground is now: how much of it is white, and how hard it rains. */
@@ -3412,8 +3415,8 @@ export class Play {
       const hit = struckOf(this.grid, from, to)
       if (!hit) continue
       struck.push(to)
-      this.sound(`impact-${hit.of}`, x, y, z, 1, id)
-      if (hit.isGrazed) this.sound('bullet-ricochet', x, y, z, 1, id)
+      this.sound(`impact-${hit.of}`, x, y, z)
+      if (hit.isGrazed) this.sound('bullet-ricochet', x, y, z)
     }
   }
   /** Whether that is on someone, or on a car. */
@@ -3434,7 +3437,7 @@ export class Play {
   }
   /** The guns that are being filled, or have just been fired (`isFired`): by whose, which, and which steps are still to be heard, and when (`time`). */
   private acts = new Map<string, { kind: string; isFired?: true; due: Due[] }>()
-  /** What of them is due is heard, unless whoever it was has broken off. */
+  /** What of them is due is heard, unless whoever it was has broken off: told a frame or two ahead, so that it is heard at its own time and not at a frame's. */
   private workGuns() {
     for (const [id, { kind, isFired, due }] of this.acts) {
       const isMe = id === this.me?.id
@@ -3445,9 +3448,9 @@ export class Play {
         this.acts.delete(id)
         continue
       }
-      while (due.length && this.time >= due[0].at) {
-        const { act, cases, k } = due.shift()!
-        this.sound(`act-${act}`, p.x, p.y, p.z, k, id)
+      while (due.length && this.time + ACTS_AHEAD_S >= due[0].at) {
+        const { act, cases, k, at } = due.shift()!
+        this.sound(`act-${act}`, p.x, p.y, p.z, k, id, p, Math.max(0, at - this.time))
         if (cases) this.cases(p, kind, cases)
       }
       if (!due.length) this.acts.delete(id)
@@ -3656,6 +3659,7 @@ export class Play {
     this.stage.pace = clockDt ? dt / clockDt : 1
     this.time += dt
     while (this.fallen && this.later[0]?.at <= this.fallen.worldS) this.see(this.later.shift()!.m)
+    this.hears.ear({ x: me.x, y: me.y, z: me.z, right: this.stage.right, veilOf: this.room ? undefined : this.veilOf })
     this.workGuns()
     // The machines first: what they do moves who stands on them.
     const k = 1 - Math.exp(-dt * 10)
@@ -3957,7 +3961,7 @@ export class Play {
     this.stage.frame(isStill || !RULES.isBuildable ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })
     const day = dayAt(this.now)
     const machines = [...this.tablets.values()].flatMap((t) => t.machine ?? [])
-    if (this.isIn) this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { ...air, shower: this.bath?.bathing.water, fire: this.room ? 0 : this.stage.fireNear(me) }, this.lift?.ride.hum)
+    if (this.isIn) this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { ...air, shower: this.bath?.bathing.water, fire: this.room ? null : this.stage.fireNear(me) }, this.lift?.ride.hum)
     this.turnLift(clockDt)
 
     // The camera follows them, evenly.
@@ -4346,16 +4350,19 @@ export class Play {
       this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
     }
-    this.hears.engines([...this.cars.values()].filter(this.isRunning).map((c) => ({ id: c.id, look: c.look, v: c.v, isPulling: c.id === this.wheel?.id ? this.isPulling : c.brakeS <= 0 && Math.abs(c.v) > 1, far: Math.hypot(c.x - me.x, c.z - me.z) })))
-    this.hears.tyres(tyresOf([...this.cars.values()].map((c) => ({ ...c, far: Math.hypot(c.x - me.x, c.z - me.z) })).filter((c) => Math.abs(c.v) > ROLL_V[0] && c.far < TYRES_FAR).map((c) => ({
-      v: c.v,
-      far: c.far,
-      on: groundAt(this.grid, c, this.stage.sky.white.value, this.stage.sky.now.rain),
+    this.hears.cars([...this.cars.values()].flatMap((c): CarHeard[] => {
+      const [isOwn, isRunning, far] = [c.id === this.wheel?.id, this.isRunning(c), Math.hypot(c.x - me.x, c.z - me.z)]
+      const isRolling = Math.abs(c.v) > ROLL_V[0] && far < TYRES_FAR
+      if (!isRunning && !isRolling) return []
+      const { id, look, v, brakeS } = c
+      const on = isRolling && groundAt(this.grid, c, this.stage.sky.white.value, this.stage.sky.now.rain)
       // (Those the city's people drive brake as they always do, and never skid.)
-      isBraking: c.brakeS > 0 && c.harm.driver === 'player',
-      steer: c.id === this.wheel?.id ? this.wheel.steer : 0,
-    }))))
+      const tyres = on ? tyresOf({ v, far, on, isBraking: brakeS > 0 && c.harm.driver === 'player', steer: isOwn ? this.wheel!.steer : 0 }) : QUIET
+      return [{ id, look, v, at: c, isOwn, isRunning, isPulling: isOwn ? this.isPulling : brakeS <= 0 && Math.abs(v) > 1, tyres }]
+    }))
   }
+  /** How much of the city lies between the player and a sound. */
+  private veilOf = (at: Place) => veilBetween(this.grid, this.me!, at)
   /** Whether its engine runs: with someone in it, until it burns; the player's own, as long as it has fuel. */
   private isRunning = ({ id, harm }: CarHere) => (harm.driver === 'in' || harm.driver === 'player') && !harm.isWreck && !harm.burnS && (id !== this.wheel?.id || this.fuel > 0)
   private turnRobots(dt: number) {

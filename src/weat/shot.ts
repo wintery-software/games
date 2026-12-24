@@ -22,7 +22,7 @@ const AIM_HELP = 0.14
 export const STRUCK_R = BODY_R + AIM_HELP
 const SHOT_RISE = 5
 
-function isSolid(grid: Sight, x: number, y: number, z: number) {
+export function isSolid(grid: Sight, x: number, y: number, z: number) {
   const h = heightOf(grid.get(Math.floor(x), Math.floor(y), Math.floor(z)))
   return !!h && y < Math.floor(y) + h
 }
