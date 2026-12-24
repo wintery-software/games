@@ -52,9 +52,11 @@ export function powerOf(harm: CarHarm, fuel: number) {
   if (fuel <= 0 || harm.burnS || harm.isWreck || !harm.health) return 0
   return (WEAK.find(([least]) => harm.health < CAR_HEALTH * least)?.[1] ?? 1) * (harm.flat ? FLAT_K : 1)
 }
-/** What running into something at `v` costs it; and whoever is in it. */
+/** Run into something faster than this (m/s), its window there breaks. */
+export const SHATTER_V = 10
+/** What running into something at `v` costs it; and whoever is in it, once it is hard enough to break the window. */
 export const crashCost = (v: number) => (v < 3.5 ? 0 : 1.1 * (v - 2.5) ** 2)
-export const crashHarm = (v: number) => (v < 8 ? 0 : (v - 7) * 4)
+export const crashHarm = (v: number) => (v <= SHATTER_V ? 0 : (v - 7) * 4)
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 /** The places of its body that are tried (m), and how large each is. */
