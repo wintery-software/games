@@ -4,6 +4,7 @@
 
 import type { AmmoKind, GunKind } from './guns'
 import type { Builder } from './model'
+import { MUZZLE_OUT } from './shot'
 
 const BLACK = '#565e67'
 const GREY = '#8a949d'
@@ -395,7 +396,7 @@ const rounds = (b: Builder, c: string, w: number, r: number, h: number, tip: str
 }
 /** How far before whoever holds it a gun's muzzle is (m): any pistol's, any long one's, and those longer or shorter. */
 const MUZZLES: Partial<Record<GunKind, number>> = { vector: 1, m14: 1.35, sr25: 1.35, svd: 1.42, axmc: 1.45, m82: 1.45 }
-export const muzzleOf = (kind: GunKind, isLong: boolean) => MUZZLES[kind] ?? (isLong ? 1.15 : 0.8)
+export const muzzleOf = (kind: GunKind, isLong: boolean) => MUZZLES[kind] ?? MUZZLE_OUT[isLong ? 'long' : 'short']
 export const AMMO_MODELS: Record<AmmoKind, (b: Builder) => void> = {
   rimfireRounds: (b) => rounds(b, '#3b7a57', 0.2, 0.017, 0.11, '#8d9399'),
   pistolRounds: (b) => rounds(b, '#3b62a8', 0.24, 0.026, 0.12, '#b8733f'),
