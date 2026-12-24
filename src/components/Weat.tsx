@@ -89,7 +89,7 @@ import { OPENING_KEY } from '@/weat/opening'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setRows, setVolume, slowSounds } from '@/weat/sound'
+import { breakOff, fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setRows, setVolume, slowSounds } from '@/weat/sound'
 import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
@@ -305,6 +305,7 @@ function Game() {
         sound: (...heard) => {
           if (settingsNow().effects) playSound(...heard)
         },
+        breakOff,
         mutter: (who, how) => {
           if (settingsNow().effects) mutter(who, how)
         },

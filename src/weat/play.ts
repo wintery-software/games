@@ -47,7 +47,7 @@ import { isOpenAt } from './hours'
 import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import { type Gun, type GunKind, MUZZLE_V } from './guns'
-import { CUES, heardAt, tracksAt } from './opening'
+import { CUES, heardAt, LEAVE_S, OPENING_SOUNDS, tracksAt } from './opening'
 import { OpeningScene } from './openingScene'
 import { Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
 import type { Ear, Place } from './mixer'
@@ -149,6 +149,8 @@ export type Hearing = {
   ear: (now: Ear) => void
   /** One is heard from there; null: in the ear, wherever they are. */
   sound: (name: Sound, at: Place | null, how?: How) => void
+  /** Of what is heard, all of these are gone so soon (s). */
+  breakOff: (of: RegExp, s: number) => void
   /** Someone who is no player says something: who, so far off, and how (sound.ts `mutter`). */
   mutter: (who: string, how: Muttered) => void
   /** They say no more; none: no one does. */
@@ -1154,6 +1156,7 @@ export class Play {
   private turnOpening(dt: number, now: number) {
     const opening = this.opening!
     const was = opening.s
+    const wasLeaving = opening.leaving
     // (Harmed, or fallen, they are back in the world at once.)
     if (this.isIn && this.isBusy) opening.end()
     else {
@@ -1161,6 +1164,7 @@ export class Play {
       this.stage.turnSignals(this.earthNow)
     }
     if (opening.isOver) return this.endOpening()
+    if (opening.leaving && !wasLeaving) this.hushOpening()
     const heard = heardAt(opening.s)
     if (heard !== this.openingHeard) this.hears.around({ ...SILENT, ...(this.openingHeard = heard) })
     this.look = opening.place
@@ -1169,14 +1173,18 @@ export class Play {
     const right = this.stage.right
     this.hears.ear({ ...this.seen, right })
     const into = (far: number) => (far ? { x: this.look!.x + right.z * far, y: 0, z: this.look!.z - right.x * far } : null)
-    for (const { at, name, far, k } of CUES) if (was < at && opening.s >= at) this.hears.sound(name, into(far), { k })
+    for (const { at, name, far, ...how } of CUES) if (was < at && opening.s >= at) this.hears.sound(name, into(far), how)
     const tracks = tracksAt(opening.s)
     this.hears.rows(tracks ? [{ name: 'robot-tracks', who: 'opening', at: into(tracks)! }] : [])
     this.askLand(now)
   }
+  private hushOpening() {
+    this.hears.breakOff(OPENING_SOUNDS, LEAVE_S)
+    this.hears.around(SILENT)
+  }
   private endOpening() {
     this.opening = this.openingHeard = this.look = null
-    this.hears.around(SILENT)
+    this.hushOpening()
     this.hears.rows([])
     if (this.tried) this.showWeather(sampleOf(this.tried), true)
     else if (this.weather) this.showWeather(this.weather, true)
