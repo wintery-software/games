@@ -8,6 +8,7 @@ export default {
     shopCoins: 'La tienda no tiene suficientes monedas',
     errandNew: 'Los encargos han cambiado',
     goodsNew: 'Los artículos han cambiado',
+    priceNew: 'El precio ha cambiado',
     packFull: 'La mochila está llena',
     packRoom: 'No hay espacio suficiente en la mochila',
     storeFull: 'Sin espacio: {store}',

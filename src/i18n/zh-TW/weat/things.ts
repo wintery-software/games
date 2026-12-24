@@ -2,7 +2,6 @@ export default {
   pack: {
     title: '背包',
     hotbar: '道具欄',
-    inHand: '手中道具',
     worn: '穿戴',
     empty: '空',
     wornThere: '{place}：{thing}',

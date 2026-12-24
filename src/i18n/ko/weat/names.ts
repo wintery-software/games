@@ -119,7 +119,7 @@ export default {
     staccato: `${nameOf('Staccato')} 2011 권총`,
     vector: `${nameOf('KRISS')} Vector 기관단총`,
     sr25: `${nameOf('Knight’s Armament')} SR-25 지정사수소총`,
-    m14: `${nameOf('Springfield Armory')} M14 지정사수소총`,
+    m14: `${nameOf('Springfield Armory')} M14 EBR 지정사수소총`,
     svd: `${nameOf('Dragunov')} SVD 지정사수소총`,
     axmc: `${nameOf('Accuracy International')} AXMC 저격총`,
     m82: `${nameOf('Barrett')} M82 저격총`,

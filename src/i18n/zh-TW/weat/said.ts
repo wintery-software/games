@@ -8,6 +8,7 @@ export default {
     shopCoins: '商店金幣不足',
     errandNew: '任務已更新',
     goodsNew: '商品已更新',
+    priceNew: '價格已更新',
     packFull: '背包已滿',
     packRoom: '背包空間不足',
     storeFull: '{store}已滿',

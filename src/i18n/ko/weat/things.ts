@@ -2,7 +2,6 @@ export default {
   pack: {
     title: '배낭',
     hotbar: '단축 슬롯',
-    inHand: '손에 든 아이템',
     worn: '착용',
     empty: '비어 있음',
     wornThere: '{place}: {thing}',

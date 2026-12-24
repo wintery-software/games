@@ -2,7 +2,6 @@ export default {
   pack: {
     title: 'バックパック',
     hotbar: 'ホットバー',
-    inHand: '手に持ったアイテム',
     worn: '装備',
     empty: '空き',
     wornThere: '{place}：{thing}',

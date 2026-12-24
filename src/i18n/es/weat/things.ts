@@ -2,7 +2,6 @@ export default {
   pack: {
     title: 'Mochila',
     hotbar: 'Barra de objetos',
-    inHand: 'Objeto en la mano',
     worn: 'Equipado',
     empty: 'Vacío',
     wornThere: '{place}: {thing}',

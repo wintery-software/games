@@ -8,6 +8,7 @@ export default {
     shopCoins: '상점의 코인이 부족합니다',
     errandNew: '의뢰가 갱신되었습니다',
     goodsNew: '상품이 갱신되었습니다',
+    priceNew: '가격이 변경되었습니다',
     packFull: '배낭이 가득 찼습니다',
     packRoom: '배낭 공간이 부족합니다',
     storeFull: '{store} 공간이 가득 찼습니다',

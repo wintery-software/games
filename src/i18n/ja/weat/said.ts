@@ -8,6 +8,7 @@ export default {
     shopCoins: '店のコインが足りません',
     errandNew: '依頼が更新されました',
     goodsNew: '商品が更新されました',
+    priceNew: '価格が変わりました',
     packFull: 'バックパックがいっぱいです',
     packRoom: 'バックパックの空きが足りません',
     storeFull: '{store}がいっぱいです',
