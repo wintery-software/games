@@ -13,8 +13,8 @@ import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { affixCategory, affixName, affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
-import { GearName } from '@/components/WeatGearName'
-import { QUALITY_CELL, QUALITY_TEXT } from '@/components/weatQuality'
+import { GearName, QualityMark } from '@/components/WeatGearName'
+import { QUALITY_TEXT } from '@/components/weatQuality'
 import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, swingCost, takesOf, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf, type Told } from '@/weat/gains'
 import type { StatId } from '@/weat/weaponAffixes'
@@ -109,7 +109,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
   return (
     <Tip side={tipSide} isTapped={false} content={gear && <Details name={<GearName stack={stack!} />} facts={factsOf(stack!, now, isInFridge)} affixes={affixFacts(stack!)} />}>
       <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
-        {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset max-sm:inset-x-px', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
+        <QualityMark q={stack?.q} isOn={isOn} />
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', (drag?.from === place || (drag && drag.from !== null && drag.others?.includes(place))) && 'opacity-30')} />}
         {!stack && empty}
         {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5', isOn ? COUNT_CHOSEN : COUNT)}>{i + 1}</span>}
@@ -463,7 +463,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
         {(gear || many.length > 1) && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className={NAME}>{stack ? <GearName stack={stack} /> : `已选取 ${many.length} 项`}</span>
+              <span className={NAME}>{stack ? <GearName stack={stack} /> : <><span className={WORDS}>已选取</span> {many.length} 项</>}</span>
               <div className="ml-auto flex gap-2">
                 {on ? (
                   <GlassButton size="md" aria-keyshortcuts="F" onClick={useIt}>
@@ -627,12 +627,17 @@ const leftText = (left: number | undefined, most: number) => (most === Infinity 
 export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
   const gear: Gear = gearIn(stack)
   const plain = { kind: stack.kind, q: stack.q }
-  const and = (value: string, stat: StatId) => (
-    <>
-      <span className="whitespace-nowrap">{value}</span>
-      <Gain {...gainOf(stack, stat)} />
-    </>
-  )
+  const and = (value: string, stat: StatId) => {
+    const more = gainOf(stack, stat)
+    return more.gain ? (
+      <>
+        <span className="whitespace-nowrap">{value}</span>
+        <Gain {...more} />
+      </>
+    ) : (
+      value
+    )
+  }
   const weight: [string, string] = ['重量', `${+(gear.kg * stack.n).toFixed(3)} kg`]
   if (gear.is === 'weapon') {
     const bare = gearIn(plain) as Weapon
@@ -671,7 +676,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
   // (What an affix gives is told with it.)
   const gives = (Object.entries(gear.gives ?? {}) as [EffectKind, number][]).filter(([k]) => !isOfAffix(k))
   return [
-    ['用时', `${takesOf(gear)} 秒`],
+    ['使用时间', `${takesOf(gear)} 秒`],
     ...(gear.health ? [['血量', `+${gear.health}`] as [string, string]] : []),
     ...(gear.stamina ? [['体力', `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [['解除', gear.cures.map((k) => effectOf(k).name).join('、')] as [string, string]] : []),

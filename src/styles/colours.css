@@ -8,6 +8,8 @@
   --chosen: var(--color-sky-200);
   --chosen-lit: var(--color-sky-300);
   --chosen-foreground: var(--color-sky-950);
+  /* `destructive`, to be read on it. */
+  --chosen-destructive: var(--color-red-700);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -40,6 +42,7 @@
   --health-lost: var(--color-red-100);
   --stamina: var(--color-amber-400);
   --stamina-icon: var(--color-amber-300);
+  --experience: var(--color-sky-300);
   --vehicle: var(--color-slate-300);
   --fuel: var(--color-sky-400);
   --unworn: var(--color-emerald-500);
@@ -98,6 +101,7 @@
   --color-chosen: var(--chosen);
   --color-chosen-lit: var(--chosen-lit);
   --color-chosen-foreground: var(--chosen-foreground);
+  --color-chosen-destructive: var(--chosen-destructive);
   --color-highlight: var(--highlight);
   --color-good: var(--good);
   --color-warning: var(--warning);
@@ -110,6 +114,7 @@
   --color-health-lost: var(--health-lost);
   --color-stamina: var(--stamina);
   --color-stamina-icon: var(--stamina-icon);
+  --color-experience: var(--experience);
   --color-vehicle: var(--vehicle);
   --color-fuel: var(--fuel);
   --color-unworn: var(--unworn);

@@ -8,8 +8,6 @@
   --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
   /* Counts and clocks on a card table: Inter's digits, proportional (a plain 1). */
   --font-num: "Inter", "Geist", ui-sans-serif, system-ui, sans-serif;
-  /* The bar of experience (Weat.tsx). */
-  --color-experience: var(--color-sky-300);
 }
 
 /* Inter Bold, its ten digits only (SIL Open Font License: fonts/Inter-OFL.txt). */

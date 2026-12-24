@@ -3,6 +3,7 @@ import { DoorOpenIcon } from '@hugeicons/core-free-icons'
 import { colourOf } from '@/components/colours'
 import { colorOf, partsOf, pathOf } from '@/components/mapIcons'
 import type { LandmarkKind } from '@/weat/landmarks'
+import { ZONE_IDS, zoneOf } from '@/weat/zones'
 
 // What Weat's maps draw alike, of the land and of a room: the player, the zombies, and an icon on its plate.
 
@@ -33,6 +34,23 @@ export function drawBadge(g: CanvasRenderingContext2D, kind: LandmarkKind | 'exi
   g.lineWidth = 2
   g.strokeStyle = isHome ? ground : ink
   g.stroke(kind === 'exit' ? (exit ??= new Path2D(partsOf(DoorOpenIcon).join(''))) : pathOf(kind))
+  g.restore()
+}
+
+/** Where one zone (weat/zones.ts) ends and the next begins; `at`: where on the canvas a place is. */
+export function drawZones(g: CanvasRenderingContext2D, at: (x: number, z: number) => readonly [number, number]) {
+  g.save()
+  // (All at once: a line two of them share is no brighter than another.)
+  g.beginPath()
+  for (const id of ZONE_IDS) {
+    zoneOf(id).line.forEach(([x, z], i) => (i ? g.lineTo(...at(x, z)) : g.moveTo(...at(x, z))))
+    g.closePath()
+  }
+  g.globalAlpha = 0.45
+  g.lineWidth = 1.5
+  g.lineJoin = 'round'
+  g.strokeStyle = colourOf('foreground')
+  g.stroke()
   g.restore()
 }
 
