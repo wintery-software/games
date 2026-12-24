@@ -8,7 +8,7 @@
 // heard only once the code plays it: sound.ts.) ffmpeg does the reading.
 
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative } from 'node:path'
 import { boundsOf, hzOf, levelOf, loopOf } from '../src/weat/take.ts'
 
@@ -38,7 +38,13 @@ const from = process.argv.includes('--from') && process.argv[process.argv.indexO
 if (from) {
   const taken = new Map()
   const unknown = []
+  // (One name in two kinds, a wav beside its mp3: the one written last.)
+  const last = new Map()
   for (const f of soundsIn(from)) {
+    const stem = f.slice(0, -extname(f).length), at = statSync(join(from, f)).mtimeMs
+    if (!last.has(stem) || last.get(stem).at < at) last.set(stem, { f, at })
+  }
+  for (const { f } of last.values()) {
     const stem = f.slice(0, -extname(f).length)
     const id = idOf(stem)
     if (id) taken.set(id, [...(taken.get(id) ?? []), { f, n: stem === id ? 0 : Number(stem.slice(id.length + 1)) }])
