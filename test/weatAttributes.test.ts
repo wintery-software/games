@@ -7,7 +7,7 @@ import { GEAR, newStack, TIRED_K } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import { Sandbox } from '@/weat/sandbox'
 import { healthMost, loadMost, melee, might, pace, reloading, rest, straying, swinging } from '@/weat/stats'
-import { ZOMBIES } from '@/weat/zombies'
+import { ROBOTS } from '@/weat/robots'
 import './weatEconomy'
 import { VILLAGE } from './weatVillage'
 
@@ -16,7 +16,7 @@ beforeAll(async () => {
   sandbox = await Sandbox.make(variant)
 })
 const NOON = Date.UTC(2026, 11, 21, 20)
-const make = (kept?: Kept) => new World(sandbox, VILLAGE, kept, () => 0.5, () => NOON, undefined, { isBuildable: false, hasZombies: false })
+const make = (kept?: Kept) => new World(sandbox, VILLAGE, kept, () => 0.5, () => NOON, undefined, { isBuildable: false, hasRobots: false })
 const [X, Z] = [47.5, 47.5]
 function put(w: World, kept?: Player) {
   const p = w.join('a', '甲', kept)
@@ -67,14 +67,14 @@ describe('what points do', () => {
 })
 
 describe('in the world', () => {
-  test('a zombie killed brings experience, and a level a point; a fall takes neither, nor going and coming back', () => {
+  test('a robot killed brings experience, and a level a point; a fall takes neither, nor going and coming back', () => {
     const w = make()
     const p = put(w)
     p.xp = xpAt(3) - 1
-    const z = w.horde.add('runner', p.x, p.y, p.z + 1)!
+    const z = w.horde.add('hound', p.x, p.y, p.z + 1)!
     z.health = 1
     w.hear('a', { t: 'swing', facing: 0 })
-    expect(p.xp).toBe(xpAt(3) - 1 + ZOMBIES.runner.xp)
+    expect(p.xp).toBe(xpAt(3) - 1 + ROBOTS.hound.xp)
     improve(w, 'physique', 5)
     expect(p.points).toEqual({ physique: 3 })
     expect(p.health).toBe(HEALTH_MAX + 9)

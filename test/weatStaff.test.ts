@@ -28,7 +28,7 @@ const DT = 0.1
 /** A world whose one door is Reed's, with someone at the counter, a pistol in the first place of their pack, their hands empty. */
 function make(seed = 3) {
   let now = 0
-  const w = new World(sandbox, VILLAGE, undefined, seeded(seed), () => now, undefined, { isBuildable: false, hasZombies: true })
+  const w = new World(sandbox, VILLAGE, undefined, seeded(seed), () => now, undefined, { isBuildable: false, hasRobots: true })
   const door: Door = { place: 'reeds', x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull' }
   w.indoors.doors = [door]
   const news: News[] = []

@@ -1,4 +1,4 @@
-// How a body moves: a person's and a zombie's, on the same bones (figure.ts). What it does lies in three layers, one over
+// How a body moves: a person's and a robot's, on the same bones (figure.ts). What it does lies in three layers, one over
 // another: how it goes (its steps, gait.ts, or its rest); what it is doing (a swing, a shot, a claw, a hand put out),
 // told as a few poses it is drawn to one after another; and what is done to it (a blow, a hard landing). No part of it
 // ever stops dead: each is drawn on from the place and the speed it has, and only nears its rest.
@@ -7,7 +7,7 @@ import { ANKLE_H, LEG_H, SHIN_L, THIGH_L, type Bones } from './figure'
 import { footAt, runOf, type Foot } from './gait'
 import { gearOf, type GearKind } from './gear'
 import type { HeldKind } from './net'
-import type { ZombieKind } from './zombies'
+import type { RobotKind } from './robots'
 
 const { abs, acos, atan2, cos, exp, hypot, max, min, PI, sin } = Math
 
@@ -149,7 +149,7 @@ const PICK_UP: Beat[] = [
   { s: 0.16, k: 15, pose: { armL: 0.8, elbowL: 1.5, outL: -0.25, chestPitch: 0.16, chestYaw: -0.1, hipY: -0.05 } },
 ]
 
-// ── How the zombies go ──
+// ── How the robots go ──
 
 /**
  * `knee`: how low it goes on bent knees; `stoop` and `head`: how far its trunk hangs over and its head after it; `loll`: its
@@ -158,29 +158,29 @@ const PICK_UP: Beat[] = [
  * wanders, and `reach`, out for someone: the right, its elbow, the left, its elbow, and how far apart. `wide`: its feet.
  */
 type Manner = { knee: number; stoop: number; head: number; loll: number; sway: number; lurch: number; lift: readonly [number, number]; swing: number; twitch: number; hang: readonly number[]; reach: readonly number[]; wide: number }
-const MANNERS: Record<Exclude<ZombieKind, 'crawler'>, Manner> = {
-  walker: { knee: 0.025, stoop: 0.2, head: 0.22, loll: 0.24, sway: 0.09, lurch: 0.16, lift: [0.9, 0.2], swing: 0.22, twitch: 0.6, hang: [0.16, 0.25, 0.02, 0.4, 0.1], reach: [1.35, 0.2, 1.05, 0.6, 0.04], wide: 0.015 },
-  runner: { knee: 0.06, stoop: 0.3, head: -0.16, loll: 0.08, sway: 0.05, lurch: 0.05, lift: [1.1, 1], swing: 0.75, twitch: 1.6, hang: [0.35, 0.7, 0.2, 0.9, 0.14], reach: [0.75, 0.9, 0.7, 0.95, 0.16], wide: 0 },
-  bloater: { knee: 0.03, stoop: -0.08, head: 0.2, loll: 0.1, sway: 0.17, lurch: 0.03, lift: [0.5, 0.5], swing: 0.18, twitch: 0.3, hang: [0.1, 0.35, 0.05, 0.3, 0.42], reach: [0.95, 0.5, 0.85, 0.65, 0.34], wide: 0.06 },
-  spitter: { knee: 0.06, stoop: 0.5, head: -0.42, loll: 0.1, sway: 0.06, lurch: 0.08, lift: [0.8, 0.6], swing: 0.12, twitch: 0.9, hang: [0.45, 1.1, 0.35, 1.25, 0.1], reach: [0.95, 0.95, 0.75, 1.15, 0.12], wide: 0.01 },
-  screamer: { knee: 0, stoop: -0.03, head: 0.12, loll: 0.42, sway: 0.07, lurch: 0.02, lift: [0.4, 0.4], swing: 0.08, twitch: 1.3, hang: [-0.12, 0.05, -0.05, 0.1, 0.06], reach: [0.75, 1.05, 0.5, 1.3, 0.2], wide: -0.02 },
+const MANNERS: Record<Exclude<RobotKind, 'courier'>, Manner> = {
+  humanoid: { knee: 0.025, stoop: 0.2, head: 0.22, loll: 0.24, sway: 0.09, lurch: 0.16, lift: [0.9, 0.2], swing: 0.22, twitch: 0.6, hang: [0.16, 0.25, 0.02, 0.4, 0.1], reach: [1.35, 0.2, 1.05, 0.6, 0.04], wide: 0.015 },
+  hound: { knee: 0.06, stoop: 0.3, head: -0.16, loll: 0.08, sway: 0.05, lurch: 0.05, lift: [1.1, 1], swing: 0.75, twitch: 1.6, hang: [0.35, 0.7, 0.2, 0.9, 0.14], reach: [0.75, 0.9, 0.7, 0.95, 0.16], wide: 0 },
+  charger: { knee: 0.03, stoop: -0.08, head: 0.2, loll: 0.1, sway: 0.17, lurch: 0.03, lift: [0.5, 0.5], swing: 0.18, twitch: 0.3, hang: [0.1, 0.35, 0.05, 0.3, 0.42], reach: [0.95, 0.5, 0.85, 0.65, 0.34], wide: 0.06 },
+  sprayer: { knee: 0.06, stoop: 0.5, head: -0.42, loll: 0.1, sway: 0.06, lurch: 0.08, lift: [0.8, 0.6], swing: 0.12, twitch: 0.9, hang: [0.45, 1.1, 0.35, 1.25, 0.1], reach: [0.95, 0.95, 0.75, 1.15, 0.12], wide: 0.01 },
+  patrol: { knee: 0, stoop: -0.03, head: 0.12, loll: 0.42, sway: 0.07, lurch: 0.02, lift: [0.4, 0.4], swing: 0.08, twitch: 1.3, hang: [-0.12, 0.05, -0.05, 0.1, 0.06], reach: [0.75, 1.05, 0.5, 1.3, 0.2], wide: -0.02 },
   riot: { knee: 0.045, stoop: 0.12, head: 0.12, loll: 0.06, sway: 0.08, lurch: 0.07, lift: [0.7, 0.45], swing: 0.2, twitch: 0.35, hang: [0.2, 0.5, 0.12, 0.45, 0.2], reach: [1.2, 0.55, 0.85, 1, 0.1], wide: 0.035 },
-  brute: { knee: 0.07, stoop: 0.3, head: -0.12, loll: 0.05, sway: 0.13, lurch: 0.06, lift: [0.8, 0.8], swing: 0.45, twitch: 0.3, hang: [0.25, 0.45, 0.15, 0.4, 0.3], reach: [0.85, 0.7, 0.7, 0.8, 0.28], wide: 0.03 },
+  demolisher: { knee: 0.07, stoop: 0.3, head: -0.12, loll: 0.05, sway: 0.13, lurch: 0.06, lift: [0.8, 0.8], swing: 0.45, twitch: 0.3, hang: [0.25, 0.45, 0.15, 0.4, 0.3], reach: [0.85, 0.7, 0.7, 0.8, 0.28], wide: 0.03 },
 }
 /** Its blow lands so soon after it is let go (s), and its arms are through it so long. */
 const LAND_S = 0.11
 const THROUGH_S = 0.2
-type Blow = 'strike' | 'spit' | 'burst' | 'scream'
+type Blow = 'strike' | 'spray' | 'burst' | 'call'
 /** A blow's poses: drawn back until just before it lands, at `s`; through; and on. */
-function blowOf(kind: ZombieKind, what: Blow, s: number): Beat[] {
+function blowOf(kind: RobotKind, what: Blow, s: number): Beat[] {
   const wind = max(0.05, s - LAND_S)
   const both = (back: Pose, through: Pose, k = 13): Beat[] => [{ s: wind, k, pose: back }, { s: THROUGH_S, k: 40, pose: through }]
-  if (what === 'scream') return [{ s: 0.16, k: 16, pose: { chestPitch: 0.35, headPitch: 0.4, armR: 0.3, armL: 0.3, elbowR: 1.4, elbowL: 1.4, hipY: -0.06 } }, { s: s + 0.35, k: 15, pose: { chestPitch: -0.42, headPitch: -0.6, headRoll: 0, armR: 0.25, armL: 0.25, outR: 1.05, outL: 1.05, elbowR: 0.7, elbowL: 0.7, hipZ: 0.05 } }]
+  if (what === 'call') return [{ s: 0.16, k: 16, pose: { chestPitch: 0.35, headPitch: 0.4, armR: 0.3, armL: 0.3, elbowR: 1.4, elbowL: 1.4, hipY: -0.06 } }, { s: s + 0.35, k: 15, pose: { chestPitch: -0.42, headPitch: -0.6, headRoll: 0, armR: 0.25, armL: 0.25, outR: 1.05, outL: 1.05, elbowR: 0.7, elbowL: 0.7, hipZ: 0.05 } }]
   if (what === 'burst') return [{ s: s + 0.2, k: 4.5, pose: { swell: 1, armR: 0.3, armL: 0.3, outR: 1, outL: 1, chestPitch: -0.3, headPitch: -0.35, hipY: -0.03 } }]
-  if (what === 'spit') return both({ chestPitch: -0.32, headPitch: -0.55, armR: 0.1, armL: 0.1, elbowR: 1.5, elbowL: 1.5, swell: 0.9, hipZ: -0.05 }, { chestPitch: 0.62, headPitch: -0.3, armR: -0.3, armL: -0.3, elbowR: 0.5, elbowL: 0.5, swell: 0, hipZ: 0.1 })
-  if (kind === 'crawler') return both({ chestPitch: -0.62, headPitch: -0.6, armR: 3.1, elbowR: 0.8, armL: 2.2, elbowL: 0.4 }, { chestPitch: -0.22, headPitch: -0.7, armR: 2.55, elbowR: 0, armL: 2.3, elbowL: 0.4 })
-  if (kind === 'brute') return both({ armR: 2.85, armL: 2.8, outR: 0.12, outL: 0.12, elbowR: 0.95, elbowL: 0.95, chestPitch: -0.22, headPitch: -0.1, hipY: 0.03, hipZ: -0.08 }, { armR: 0.75, armL: 0.75, outR: -0.12, outL: -0.12, elbowR: 0.1, elbowL: 0.1, chestPitch: 0.62, headPitch: -0.35, hipY: -0.16, hipZ: 0.14 }, 11)
-  if (kind === 'runner') return both({ armR: 1.1, armL: 0.9, outR: 0.5, outL: 0.5, elbowR: 1.7, elbowL: 1.7, chestPitch: 0.1, headPitch: -0.2, hipY: -0.11, hipZ: -0.06 }, { armR: 1.6, armL: 1.45, outR: -0.15, outL: -0.15, elbowR: 0.05, elbowL: 0.05, chestPitch: 0.5, headPitch: -0.45, hipY: -0.05, hipZ: 0.2 }, 16)
+  if (what === 'spray') return both({ chestPitch: -0.32, headPitch: -0.55, armR: 0.1, armL: 0.1, elbowR: 1.5, elbowL: 1.5, swell: 0.9, hipZ: -0.05 }, { chestPitch: 0.62, headPitch: -0.3, armR: -0.3, armL: -0.3, elbowR: 0.5, elbowL: 0.5, swell: 0, hipZ: 0.1 })
+  if (kind === 'courier') return both({ chestPitch: -0.62, headPitch: -0.6, armR: 3.1, elbowR: 0.8, armL: 2.2, elbowL: 0.4 }, { chestPitch: -0.22, headPitch: -0.7, armR: 2.55, elbowR: 0, armL: 2.3, elbowL: 0.4 })
+  if (kind === 'demolisher') return both({ armR: 2.85, armL: 2.8, outR: 0.12, outL: 0.12, elbowR: 0.95, elbowL: 0.95, chestPitch: -0.22, headPitch: -0.1, hipY: 0.03, hipZ: -0.08 }, { armR: 0.75, armL: 0.75, outR: -0.12, outL: -0.12, elbowR: 0.1, elbowL: 0.1, chestPitch: 0.62, headPitch: -0.35, hipY: -0.16, hipZ: 0.14 }, 11)
+  if (kind === 'hound') return both({ armR: 1.1, armL: 0.9, outR: 0.5, outL: 0.5, elbowR: 1.7, elbowL: 1.7, chestPitch: 0.1, headPitch: -0.2, hipY: -0.11, hipZ: -0.06 }, { armR: 1.6, armL: 1.45, outR: -0.15, outL: -0.15, elbowR: 0.05, elbowL: 0.05, chestPitch: 0.5, headPitch: -0.45, hipY: -0.05, hipZ: 0.2 }, 16)
   if (kind === 'riot') return both({ armR: 2.5, outR: 0.5, elbowR: 1.2, armL: 1, elbowL: 1.5, chestYaw: -0.6, chestPitch: -0.08, hipZ: -0.05 }, { armR: 0.8, outR: -0.35, elbowR: 0.1, armL: 0.6, elbowL: 1.4, chestYaw: 0.55, chestPitch: 0.4, hipY: -0.08, hipZ: 0.12 })
   return both({ armR: 2.25, outR: 0.55, elbowR: 0.95, armL: 1.5, elbowL: 0.5, chestYaw: -0.5, chestPitch: -0.1, headPitch: -0.2, headRoll: 0, hipZ: -0.05 }, { armR: 0.85, outR: -0.45, elbowR: 0.1, armL: 1.15, elbowL: 0.15, chestYaw: 0.5, chestPitch: 0.42, headPitch: -0.3, headRoll: 0, hipZ: 0.14, hipY: -0.04 })
 }
@@ -230,7 +230,7 @@ export type Going = {
   stride: number
   step: number
   leap: number
-  /** A zombie's: how far its arms are out for someone, 0 to 1; and, dead, for how long (s). */
+  /** A robot's: how far its arms are out for someone, 0 to 1; and, dead, for how long (s). */
   isAfter?: number
   deadS?: number | null
 }
@@ -286,9 +286,9 @@ export class Motion {
   /** Knocked off its feet: for how long (s), when it begins to get up, how high it was thrown (0 to 1), and whether it has come down. */
   private floored: { s: number; upAt: number; loft: number; hasLanded: boolean } | null = null
 
-  /** `kind`: of zombie; null: a person. `seed`: no two alike. */
+  /** `kind`: of robot; null: a person. `seed`: no two alike. */
   constructor(
-    private kind: ZombieKind | null,
+    private kind: RobotKind | null,
     seed: number,
   ) {
     const part = sin(seed * 12.9898) * 43758.5453
@@ -435,7 +435,7 @@ export class Motion {
     this.turn(dt, o)
     this.goAt(dt, o)
     const isDead = o.deadS !== undefined && o.deadS !== null
-    if (this.kind === 'crawler') this.crawl(o)
+    if (this.kind === 'courier') this.crawl(o)
     else this.go(dt, o)
     // (Whatever the trunk turns to, the eyes stay on what is before it.)
     const p = this.pose
@@ -484,11 +484,11 @@ export class Motion {
   /** On its feet: how they go, and all of it with them. */
   private go(dt: number, o: Going) {
     const { pose: p, t, seed } = this
-    const manner = this.kind && this.kind !== 'crawler' ? MANNERS[this.kind] : null
+    const manner = this.kind && this.kind !== 'courier' ? MANNERS[this.kind] : null
     const isShuffle = o.step < 0.12 && this.shuffleStep > o.step
     const at = isShuffle ? this.shuffle : o.stride + (this.isMirrored ? PI : 0)
     const step = max(o.step, this.shuffleStep)
-    const run = manner && this.kind !== 'runner' ? 0 : runOf(step)
+    const run = manner && this.kind !== 'hound' ? 0 : runOf(step)
     const isIn = min(1, step / 0.6)
     const after = o.isAfter ?? 0
     const v = max(0.01, hypot(this.front, this.left))
@@ -560,7 +560,7 @@ export class Motion {
     const fallen = max(0, s) ** 2 * isIn
     const twitch = m.twitch * (sin(t * 7.3 + seed * 40) * sin(t * 2.1 + seed * 11)) ** 3
     const drift = sin(t * 1.35 + seed * 30)
-    const run = this.kind === 'runner' ? smooth(0.9, 1.4, step) : 0
+    const run = this.kind === 'hound' ? smooth(0.9, 1.4, step) : 0
     p[J.hipY] -= fallen * m.lurch * 0.16
     p[J.hipX] -= fallen * m.lurch * 0.12
     p[J.chestPitch] += m.stoop * is(1, 0.85) + fallen * m.lurch + drift * 0.03 + run * 0.12
@@ -782,14 +782,14 @@ export class Motion {
     this.give = sin(u * PI)
     this.lie(k, k)
     const to = (n: Joint, v: number) => (p[J[n]] = mix(p[J[n]], v, this.limp * this.give))
-    if (this.kind === 'crawler') return
+    if (this.kind === 'courier') return
     if (this.fallWay > 0) to('chestPitch', -0.45), to('headPitch', -0.4), to('armR', 1.35), to('armL', 1.2), to('elbowR', 0.35), to('elbowL', 0.5)
     else to('chestPitch', 0.85), to('headPitch', 0.35), to('armR', -0.7), to('armL', 0.7), to('elbowR', 0.2), to('elbowL', 0.5)
   }
   /** Its joints as it topples, `k` of the way, and comes to rest on the ground, 0 to 1. */
   private lie(k: number, rest: number) {
     const { pose: p, seed } = this
-    const isCrawler = this.kind === 'crawler'
+    const isCrawler = this.kind === 'courier'
     const way = this.fallWay || (seed > 0.6 ? 1 : -1)
     this.fallWay = way
     const to = (n: Joint, v: number) => (p[J[n]] = mix(p[J[n]], v, this.limp))
@@ -806,7 +806,7 @@ export class Motion {
     }
     const round = this.over * (PI / 2)
     to('hipPitch', way * round)
-    p[J.hipY] = mix(p[J.hipY], -LEG_H + LEG_H * cos(round) * (1 - 0.3 * this.give) + (this.kind === 'bloater' && way > 0 ? 0.24 : 0.12) * this.over, this.limp)
+    p[J.hipY] = mix(p[J.hipY], -LEG_H + LEG_H * cos(round) * (1 - 0.3 * this.give) + (this.kind === 'charger' && way > 0 ? 0.24 : 0.12) * this.over, this.limp)
     p[J.hipZ] = mix(p[J.hipZ], way * LEG_H * sin(round) * 0.72, this.limp)
     p[J.hipX] = mix(p[J.hipX], 0, this.limp)
     to('chestPitch', way * 0.32 * this.give * (1 - rest))
@@ -835,7 +835,7 @@ export class Motion {
     b.head.rotation.set(p[J.headPitch], p[J.headYaw] * m, p[J.headRoll] * m)
     const l = this.loose
     b.loose.rotation.set(clamp(((p[J.hipPitch] + p[J.chestPitch]) * 0.5 - hipY * 2.4 - l.x) * 0.5, -0.3, 0.3), 0, clamp((l.z - (p[J.chestRoll] + p[J.hipRoll]) * 1.1) * 0.8, -0.3, 0.3) * m)
-    const swell = 1 + p[J.swell] * (this.kind === 'spitter' ? 0.25 : 0.38 + sin(this.t * 38) * 0.03)
+    const swell = 1 + p[J.swell] * (this.kind === 'sprayer' ? 0.25 : 0.38 + sin(this.t * 38) * 0.03)
     b.loose.scale.set(swell, mix(1, swell, 0.6), swell)
     // (At rest, the pack is off their back.)
     if (this.rest) b.loose.scale.setScalar(max(0.001, 1 - smooth(0.1, 0.5, this.rest.k)))
@@ -844,7 +844,7 @@ export class Motion {
     b[`arm${L}`].rotation.set(-p[J.armL], 0, p[J.outL] * m)
     b[`fore${L}`].rotation.x = -p[J.elbowL]
     if (grip) grip.rotation.x = p[J.grip]
-    const isLying = this.kind === 'crawler'
+    const isLying = this.kind === 'courier'
     for (const side of [0, 1] as const) {
       const f = this.feet[side]
       const on = side ? L : R

@@ -108,7 +108,7 @@ export function TalkView({ fixture, own, play, ask }: PanelProps) {
           </Task>
         )}
         {offers.map((offer) => (
-          <Task key={offer.id} name={textOf(errandSaid(offer))} note={offer.is === 'clear' && t('weat.errand.zombies', { n: offer.n })} pay={<Coins n={offer.pay} />}>
+          <Task key={offer.id} name={textOf(errandSaid(offer))} note={offer.is === 'clear' && t('weat.errand.robots', { n: offer.n })} pay={<Coins n={offer.pay} />}>
             <Take word="weat.errand.take" onClick={() => talk({ take: offer.id })} />
           </Task>
         ))}

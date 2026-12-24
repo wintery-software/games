@@ -47,7 +47,7 @@ type Eased = Under & Pick<Self, 'worn' | 'points'>
 const easeOf = (self: Eased) => carryOf(self.worn) + gainOf(self.points, 'load') + powerOf(self, 'hearty')
 /** So much is carried with ease (kg): the more of it is, the slower one goes. */
 export const loadMost = (self: Eased): Stat => ({ value: LIGHT_KG + easeOf(self), parts: [...pointsOn(self.points, 'load'), ...partsOf(self.worn, 'carryKg'), ...powerPart(self, 'hearty')] })
-/** Under so many times what goes with ease, the quickest zombies are as fast as one runs. */
+/** Under so many times what goes with ease, the quickest robots are as fast as one runs. */
 const HEAVY_TIMES = 2.5
 /** How far what one carries is past what goes with ease: 0, not at all (to the 0.1 kg it is told in); 1, so far that it is `HEAVY_TIMES` as much. */
 export const overload = (self: Eased & Pick<Self, 'pack' | 'kg'>) => {

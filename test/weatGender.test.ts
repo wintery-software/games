@@ -26,7 +26,7 @@ const [X, Z] = [47.5, 45.5]
 const TABLE = planOf(AID_ID).fixtures.find((f) => f.does === 'surgery')!
 
 function make() {
-  const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => Date.UTC(2026, 11, 23), undefined, { isBuildable: false, hasZombies: false })
+  const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => Date.UTC(2026, 11, 23), undefined, { isBuildable: false, hasRobots: false })
   w.indoors.doors = [{ place: AID_ID, x: X, z: Z, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull' }]
   /** What is told of since last asked: to all, and to one. */
   const told = () => {

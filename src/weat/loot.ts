@@ -4,7 +4,7 @@
 import { gearOf, newStack, type GearKind, type Stack } from './gear'
 import type { Gun } from './guns'
 import { rollQuality } from './quality'
-import { pick } from './zombies'
+import { pick } from './robots'
 
 /** `s`: how long it is searched. `finds`: from so many things to so many. `shares`: how often each thing is among them. `luck`: how good they are (quality.ts); 1 without it. */
 type Box = { s: number; finds: readonly [number, number]; shares: Partial<Record<GearKind, number>>; luck?: number }

@@ -10,7 +10,7 @@ import { isLyingSeen, LIES_MS } from '@/weat/lying'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { STAMINA_MAX } from '@/weat/stamina'
-import { dropOf, nextKind, ZOMBIE_KINDS, zombieOf } from '@/weat/zombies'
+import { dropOf, nextKind, ROBOT_KINDS, robotOf } from '@/weat/robots'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -19,9 +19,9 @@ beforeAll(async () => {
 })
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 const NOON = Date.UTC(2026, 11, 21, 20)
-const LOCKED: Rules = { isBuildable: false, hasZombies: true }
+const LOCKED: Rules = { isBuildable: false, hasRobots: true }
 /** The land left as it is; and nothing comes by itself, but where a test asks for it. */
-const make = (kept?: Kept, rules: Rules = { ...LOCKED, hasZombies: false }) => new World(sandbox, VILLAGE, kept, seeded(), () => NOON, undefined, rules)
+const make = (kept?: Kept, rules: Rules = { ...LOCKED, hasRobots: false }) => new World(sandbox, VILLAGE, kept, seeded(), () => NOON, undefined, rules)
 function run(w: World, s: number, each?: () => void) {
   const news: News[] = []
   const told: FromWorld[] = []
@@ -40,7 +40,7 @@ function put(w: World, x: number, z: number) {
   Object.assign(p, { x, z, y: w.grid.floorUnder(x, z, HEIGHT), facing: 0, sparedUntil: 0 })
   return p
 }
-const zombieAt = (w: World, kind: (typeof ZOMBIE_KINDS)[number], x: number, z: number) => w.horde.add(kind, x, w.grid.floorUnder(x, z, HEIGHT), z)
+const robotAt = (w: World, kind: (typeof ROBOT_KINDS)[number], x: number, z: number) => w.horde.add(kind, x, w.grid.floorUnder(x, z, HEIGHT), z)
 /** Open, level ground of the village. */
 const [X, Z] = [47.5, 47.5]
 
@@ -49,7 +49,7 @@ describe('one whose page is still loading', () => {
   test('is met by no one while it does; and by all, a while after it has', () => {
     const w = make(undefined, LOCKED)
     const p = beside(w, X, true)
-    zombieAt(w, 'runner', X + 3, Z)
+    robotAt(w, 'hound', X + 3, Z)
     const loading = run(w, 20)
     expect(p.health).toBe(HEALTH_MAX)
     expect(has(loading.news, 'came')).toBe(false)
@@ -57,7 +57,7 @@ describe('one whose page is still loading', () => {
     expect(p.health).toBe(HEALTH_MAX)
     w.horde.all.clear()
     w.hear('b', { t: 'here' })
-    zombieAt(w, 'runner', X + 3, Z)
+    robotAt(w, 'hound', X + 3, Z)
     expect(has(run(w, 4).news, 'came')).toBe(true)
     expect(p.health).toBe(HEALTH_MAX)
     run(w, 12)
@@ -71,7 +71,7 @@ describe('one whose page is still loading', () => {
       const p = Object.assign(w.join('b', '乙', kept, true), { gender: 'female' as const, x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT) })
       until(w)
       w.horde.all.clear()
-      zombieAt(w, 'runner', X + 3, Z)
+      robotAt(w, 'hound', X + 3, Z)
       run(w, 4)
       return p.health < HEALTH_MAX
     }
@@ -92,7 +92,7 @@ describe('one whose page is still loading', () => {
 
 describe('the land is left as it is', () => {
   test('what was built and broken before is gone, and kept no more', () => {
-    const built = (kept?: Kept) => make(kept, { isBuildable: true, hasZombies: false })
+    const built = (kept?: Kept) => make(kept, { isBuildable: true, hasRobots: false })
     const was = built()
     const p = put(was, X, Z)
     const at = { x: 47, y: p.y - 1, z: 48 }
@@ -131,13 +131,13 @@ describe('the land is left as it is', () => {
 
 describe('fighting', () => {
   const locked = () => make(undefined, LOCKED)
-  test('a zombie comes, strikes, and is killed: for experience, never for coins', () => {
+  test('a robot comes, strikes, and is killed: for experience, never for coins', () => {
     const w = locked()
     const p = put(w, X, Z)
     w.horde.clear(p, 999)
-    zombieAt(w, 'walker', X, Z + 6)
+    robotAt(w, 'humanoid', X, Z + 6)
     const first = run(w, 12)
-    expect(has(first.news, 'zombieBlow')).toBe(true)
+    expect(has(first.news, 'robotBlow')).toBe(true)
     expect(p.health).toBeLessThan(HEALTH_MAX)
     p.isSafe = true
     const left = p.pack[0]!.left!
@@ -145,8 +145,8 @@ describe('fighting', () => {
       const z = [...w.horde.all.values()].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]
       if (z) w.hear('a', { t: 'swing', facing: Math.atan2(z.x - p.x, z.z - p.z) })
     })
-    expect(has(news, 'zombieDied')).toBe(true)
-    expect(p.xp).toBeGreaterThanOrEqual(zombieOf('walker').xp)
+    expect(has(news, 'robotDied')).toBe(true)
+    expect(p.xp).toBeGreaterThanOrEqual(robotOf('humanoid').xp)
     expect(p.coins).toBe(0)
     expect(p.life.slain).toBeGreaterThan(0)
     expect(told.some((m) => m.t === 'got' && m.coins)).toBe(false)
@@ -156,19 +156,19 @@ describe('fighting', () => {
     const w = locked()
     const p = put(w, X, Z)
     w.horde.clear(p, 999)
-    const [near, far, back] = [zombieAt(w, 'walker', X, Z + 1), zombieAt(w, 'walker', X, Z + 3), zombieAt(w, 'walker', X, Z - 1)]
+    const [near, far, back] = [robotAt(w, 'humanoid', X, Z + 1), robotAt(w, 'humanoid', X, Z + 3), robotAt(w, 'humanoid', X, Z - 1)]
     expect(w.horde.swing(p, 0, GEAR.knife, 1)).toBe(1)
-    const full = zombieOf('walker').health
+    const full = robotOf('humanoid').health
     expect(near.health).toBeLessThan(full)
     expect([far.health, back.health]).toEqual([full, full])
   })
   test('a long weapon sweeps through all before one, each less than the one before; a short one strikes one', () => {
     const w = locked()
     const p = put(w, X, Z)
-    const full = zombieOf('brute').health
+    const full = robotOf('demolisher').health
     const lost = (kind: 'knife' | 'katana') => {
       w.horde.clear(p, 999)
-      const ring = [0, -0.6, 0.6, -1.1, 1.1, Math.PI].map((a, i) => zombieAt(w, 'brute', X + Math.sin(a) * (1.2 + i * 0.05), Z + Math.cos(a) * (1.2 + i * 0.05)))
+      const ring = [0, -0.6, 0.6, -1.1, 1.1, Math.PI].map((a, i) => robotAt(w, 'demolisher', X + Math.sin(a) * (1.2 + i * 0.05), Z + Math.cos(a) * (1.2 + i * 0.05)))
       for (const z of ring) z.prey = 'a'
       const n = w.horde.swing(p, 0, GEAR[kind], 1)
       return { n, lost: ring.map((z) => full - z.health), ring }
@@ -207,7 +207,7 @@ describe('fighting', () => {
     p.isSafe = true
     const y = p.y
     for (let x = 43; x <= 51; x++) for (const h of [0, 1, 2]) w.grid.set(x, y + h, 50, cellOf('brick'))
-    const z = zombieAt(w, 'walker', X, Z + 5)
+    const z = robotAt(w, 'humanoid', X, Z + 5)
     w.horde.noise(p, 99)
     run(w, 25, () => w.horde.noise(p, 99))
     expect(Math.hypot(z.x - p.x, z.z - p.z)).toBeLessThan(1.6)
@@ -216,7 +216,7 @@ describe('fighting', () => {
     const w = locked()
     const p = put(w, 8.5, 55.5)
     p.isSafe = true
-    const came = run(w, 60).news.flatMap((n) => (n.t === 'zombie' ? [Math.hypot(n.zombie.x - p.x, n.zombie.z - p.z)] : []))
+    const came = run(w, 60).news.flatMap((n) => (n.t === 'robot' ? [Math.hypot(n.robot.x - p.x, n.robot.z - p.z)] : []))
     expect(came.length).toBeGreaterThan(0)
     expect(Math.min(...came)).toBeGreaterThan(40)
   })
@@ -225,7 +225,7 @@ describe('fighting', () => {
     const p = put(w, X, Z)
     w.horde.clear(p, 999)
     p.pack[0]!.left = 1
-    zombieAt(w, 'brute', X, Z + 1)
+    robotAt(w, 'demolisher', X, Z + 1)
     w.hear('a', { t: 'swing', facing: 0 })
     expect(p.pack[0]).toBeNull()
     expect(weaponAt(p.pack, 0)).toBe(FISTS)
@@ -317,7 +317,7 @@ describe('fighting', () => {
     })
     describe('leaves it for ten minutes of the earth', () => {
       let now = NOON
-      const at = (kept?: Kept) => new World(sandbox, VILLAGE, kept, seeded(), () => now, undefined, { ...LOCKED, hasZombies: false })
+      const at = (kept?: Kept) => new World(sandbox, VILLAGE, kept, seeded(), () => now, undefined, { ...LOCKED, hasRobots: false })
       beforeEach(() => void (now = NOON))
 
       test('and then it is gone, and the place is marked no more', () => {
@@ -465,7 +465,7 @@ describe('what is carried', () => {
   })
   test('eating is broken off by a blow, a swing, another thing in hand or its being gone, and nothing is used up', () => {
     const breaks: [string, (w: World) => void][] = [
-      ['a blow', (w) => zombieAt(w, 'walker', X, Z + 0.8)],
+      ['a blow', (w) => robotAt(w, 'humanoid', X, Z + 0.8)],
       ['a swing', (w) => w.hear('a', { t: 'swing', facing: 0 })],
       ['another in hand', (w) => w.hear('a', { t: 'hand', slot: 3 })],
       ['asked to', (w) => w.hear('a', { t: 'useStop' })],
@@ -537,9 +537,9 @@ describe('the kinds', () => {
   test('each can come in time, and leaves only what there is', () => {
     const rnd = seeded(9)
     const seen = new Set(Array.from({ length: 4000 }, () => nextKind(1200, true, rnd)))
-    expect([...seen].sort()).toEqual([...ZOMBIE_KINDS].sort())
-    expect(new Set(Array.from({ length: 300 }, () => nextKind(0, false, rnd))).has('brute')).toBe(false)
-    for (const k of ZOMBIE_KINDS) for (let i = 0; i < 100; i++) {
+    expect([...seen].sort()).toEqual([...ROBOT_KINDS].sort())
+    expect(new Set(Array.from({ length: 300 }, () => nextKind(0, false, rnd))).has('demolisher')).toBe(false)
+    for (const k of ROBOT_KINDS) for (let i = 0; i < 100; i++) {
       const d = dropOf(k, NOON, rnd)
       if (d) expect(gearOf(d.kind)).toBeTruthy()
     }

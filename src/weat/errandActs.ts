@@ -1,5 +1,5 @@
 // Errands (errands.ts) on the server: taken from who gives them and handed in there, or given up; and what is done about one meanwhile,
-// told by the world (game.ts): a zombie killed, a way gone, a life lost.
+// told by the world (game.ts): a robot killed, a way gone, a life lost.
 
 import { giverAt, doneOf, endOf, isDue, openOffers, roundOf, takenNow, spotOf, wayOf, type Errand } from './errands'
 import type { Player } from './game'
@@ -43,7 +43,7 @@ export const errandAct: Act = (p, { take, isDone }, host) => {
 /** One more of it done. */
 const step = (e: Errand): Errand => ({ ...e, done: Math.min(e.n, e.done + 1) })
 const isAt = (e: Extract<Errand, { spot: unknown }>, at: At, r: number) => Math.hypot(at.x - spotOf(e.spot).x, at.z - spotOf(e.spot).z) < r
-/** What a zombie killed is to who killed it, out on the land at `at` (or in a room behind a door there); null: nothing. */
+/** What a robot killed is to who killed it, out on the land at `at` (or in a room behind a door there); null: nothing. */
 export const afterKill = ({ errand: e }: Player, at: At): Errand | null => (e?.is === 'clear' && e.done < e.n && isAt(e, at, spotOf(e.spot).r) ? step(e) : null)
 /** The same of having come there. */
 export const afterWay = ({ errand: e }: Player, at: At): Errand | null => (e?.is === 'scout' && e.done < e.n && isAt(e, at, THERE_R) ? step(e) : null)

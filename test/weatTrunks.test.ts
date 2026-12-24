@@ -20,7 +20,7 @@ let sandbox: Sandbox
 beforeAll(async () => {
   sandbox = await Sandbox.make(variant)
 })
-const make = (kept?: Record<string, unknown>) => new World(sandbox, land, kept, undefined, () => NOON, undefined, { isBuildable: false, hasZombies: false, hasCars: false })
+const make = (kept?: Record<string, unknown>) => new World(sandbox, land, kept, undefined, () => NOON, undefined, { isBuildable: false, hasRobots: false, hasCars: false })
 /** The wrecks about ORLO, and a place to stand behind each, if there is one. */
 const standAt = (w: World, car: ParkedCar) => {
   for (const [back, over] of [[0.6, 0], [0.5, 0.5], [0.5, -0.5], [-0.4, 1.35], [-0.4, -1.35]]) {

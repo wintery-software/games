@@ -1,5 +1,5 @@
 // The errands (差事) there are: what is asked by those who work at the places still open, and what it brings in. Coins come
-// from these, from work and from trade alone, never from a zombie (the user, 2026-12-23). The page and the server go by
+// from these, from work and from trade alone, never from a robot (the user, 2026-12-23). The page and the server go by
 // the same: what each has for a player is drawn anew every half hour, by whose it is and when, so it need not be
 // told. What is done about one is in errandActs.ts, and how it stands on the screen in components/WeatTasks.tsx.
 //
@@ -53,7 +53,7 @@ const GIVERS: Record<string, { goods: Goods; spots: readonly SpotId[]; to: reado
 export const GIVER_IDS = Object.keys(GIVERS)
 export const giverAt = (id: string): At => placeOfId(id)!.doors![0]
 
-/** `gather`: so much of a thing brought; `clear`: so many zombies killed there; `scout`: there and back; `carry`: something taken to another of them, lost with one's life. */
+/** `gather`: so much of a thing brought; `clear`: so many robots killed there; `scout`: there and back; `carry`: something taken to another of them, lost with one's life. */
 type Task =
   | { is: 'gather'; kind: GearKind; n: number }
   | { is: 'clear'; spot: SpotId; n: number }
@@ -76,7 +76,7 @@ const CLEAR_N = 4
 export const roundOf = (now: number) => Math.floor(now / ERRANDS_EVERY_MS)
 export const nextRoundAt = (now: number) => (roundOf(now) + 1) * ERRANDS_EVERY_MS
 
-/** So many times the pay, by how strong the zombies there are as their zone begins: so much more for each level. (Not by how far it has risen since: the pay is one for the whole half hour.) */
+/** So many times the pay, by how strong the robots there are as their zone begins: so much more for each level. (Not by how far it has risen since: the pay is one for the whole half hour.) */
 function hardAt({ x, z }: At) {
   const id = zoneAt(x, z)
   return id ? 1 + payOf('pay/level') * ((zoneOf(id).from + zoneOf(id).to) / 2 - 1) : 1

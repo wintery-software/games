@@ -70,7 +70,7 @@ describe('the world', () => {
     sandbox = await Sandbox.make(variant)
   })
   it('tells everyone of an edit, once, and whoever comes later', () => {
-    const w = new World(sandbox, VILLAGE, undefined, undefined, () => 0, undefined, { isBuildable: false, hasZombies: false })
+    const w = new World(sandbox, VILLAGE, undefined, undefined, () => 0, undefined, { isBuildable: false, hasRobots: false })
     const p = w.join('a', '甲')
     p.pack = Object.assign(newPack(0), { 0: newStack('pistol', 0) })
     expect(w.hello(p).guns).toEqual({})

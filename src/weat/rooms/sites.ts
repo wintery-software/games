@@ -6,18 +6,18 @@ import { aidDoorOf } from '../aidStation'
 import { nameOf } from '../brands'
 import type { BoxKind } from '../loot'
 import { wholeOf, type Fixture, type Place, type RoomPlan, type Side } from '../rooms'
-import type { ZombieKind } from '../zombies'
+import type { RobotKind } from '../robots'
 import { crates, pallet, shelf, thing } from './shops'
 
-/** How many zombies are in a room as it fills, from and to; and of which kinds, by shares. */
-type Haunt = { n: readonly [number, number]; kinds: Partial<Record<ZombieKind, number>> }
+/** How many robots are in a room as it fills, from and to; and of which kinds, by shares. */
+type Haunt = { n: readonly [number, number]; kinds: Partial<Record<RobotKind, number>> }
 export type Site = Place & { haunt?: Haunt }
 
-const USUAL: Haunt['kinds'] = { walker: 60, crawler: 22, runner: 10, screamer: 3 }
+const USUAL: Haunt['kinds'] = { humanoid: 60, courier: 22, hound: 10, patrol: 3 }
 const few: Haunt = { n: [0, 3], kinds: USUAL }
 const some: Haunt = { n: [2, 4], kinds: USUAL }
 /** Its own people, still in what they wore. */
-const officers: Haunt = { n: [7, 9], kinds: { walker: 45, riot: 32, runner: 14, crawler: 10 } }
+const officers: Haunt = { n: [7, 9], kinds: { humanoid: 45, riot: 32, hound: 14, courier: 10 } }
 
 export const AID_ID = 'aid'
 /** One there was, and is no more (the user, 2026-12-24: only the places they name are in the game): a building like any other, without a name or a way in. It keeps its number in the list of places, by which the rooms after it are known. */

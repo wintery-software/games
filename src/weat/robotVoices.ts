@@ -1,13 +1,13 @@
-// What is heard of the zombies about the player, but for their blows' own noises: a groan now and then from one that
+// What is heard of the robots about the player, but for their blows' own noises: a groan now and then from one that
 // wanders, a growl as one comes after someone, a runner's snarling as it runs them down, a brute's steps and a crawler
 // dragging itself along. However many there are, they never groan all at once. sound.ts plays it.
 
-import type { ZombieKind } from './zombies'
+import type { RobotKind } from './robots'
 
-export type ZombieSound = 'zombie-groan' | 'zombie-alert' | 'zombie-attack' | 'zombie-hurt' | 'zombie-snarl' | 'zombie-scream' | 'zombie-brute-step' | 'zombie-drag'
+export type RobotSound = 'robot-groan' | 'robot-alert' | 'robot-attack' | 'robot-hurt' | 'robot-snarl' | 'robot-call' | 'robot-brute-step' | 'robot-drag'
 
 /** One of them this frame. `v`: how fast it goes (m/s); `stride`: how far through its steps it is (a foot falls each half turn). */
-type Heard = { id: number; kind: ZombieKind; x: number; y: number; z: number; v: number; stride: number; isAfter: boolean }
+type Heard = { id: number; kind: RobotKind; x: number; y: number; z: number; v: number; stride: number; isAfter: boolean }
 
 /** One that wanders groans after so long, somewhere between (s); and no two of them nearer to each other than this. */
 const GROAN_S = [9, 22] as const
@@ -31,7 +31,7 @@ const HEARD_R = { groan: 18, alert: 20, attack: 14 }
 
 type Kept = { groanS: number; calmS: number; snarlS: number; dragS: number; hurtS: number; foot: number }
 
-export class ZombieVoices {
+export class RobotVoices {
   private kept = new Map<number, Kept>()
   private groanedS = GROANS_APART_S
   private alertedS = ALERTS_APART_S
@@ -40,7 +40,7 @@ export class ZombieVoices {
 
   constructor(
     /** One is heard, from there. */
-    private sound: (name: ZombieSound, x: number, y: number, z: number) => void,
+    private sound: (name: RobotSound, x: number, y: number, z: number) => void,
     private rnd: () => number = Math.random,
   ) {}
   private between = ([least, most]: readonly [number, number]) => least + this.rnd() * (most - least)
@@ -64,35 +64,35 @@ export class ZombieVoices {
     const k = this.of(id)
     k.hurtS -= dt
     const foot = Math.floor(stride / Math.PI)
-    if (kind === 'brute' && v && foot !== k.foot && !Number.isNaN(k.foot)) this.sound('zombie-brute-step', x, y, z)
+    if (kind === 'demolisher' && v && foot !== k.foot && !Number.isNaN(k.foot)) this.sound('robot-brute-step', x, y, z)
     k.foot = foot
-    if (kind === 'crawler' && (k.dragS -= dt) <= 0 && v > DRAG_V) (k.dragS = DRAG_S), this.sound('zombie-drag', x, y, z)
+    if (kind === 'courier' && (k.dragS -= dt) <= 0 && v > DRAG_V) (k.dragS = DRAG_S), this.sound('robot-drag', x, y, z)
     if (!isAfter) {
       k.calmS += dt
       if ((k.groanS -= dt) > 0 || this.groanedS < GROANS_APART_S || !this.isHeard({ x, y, z }, HEARD_R.groan)) return
       k.groanS = this.between(GROAN_S)
       this.groanedS = 0
-      return this.sound('zombie-groan', x, y, z)
+      return this.sound('robot-groan', x, y, z)
     }
     const isNew = k.calmS >= CALM_S
     k.calmS = 0
-    if (kind === 'runner') {
-      if ((k.snarlS -= dt) <= 0 && v > RUNS_V) (k.snarlS = this.between(SNARL_S)), this.sound('zombie-snarl', x, y, z)
-    } else if (isNew && this.alertedS >= ALERTS_APART_S && this.isHeard({ x, y, z }, HEARD_R.alert)) (this.alertedS = 0), this.sound('zombie-alert', x, y, z)
+    if (kind === 'hound') {
+      if ((k.snarlS -= dt) <= 0 && v > RUNS_V) (k.snarlS = this.between(SNARL_S)), this.sound('robot-snarl', x, y, z)
+    } else if (isNew && this.alertedS >= ALERTS_APART_S && this.isHeard({ x, y, z }, HEARD_R.alert)) (this.alertedS = 0), this.sound('robot-alert', x, y, z)
   }
   /** One is hurt, and lives. */
   hurt({ id, x, y, z }: Pick<Heard, 'id' | 'x' | 'y' | 'z'>) {
     const k = this.of(id)
     if (k.hurtS > 0) return
     k.hurtS = HURT_S
-    this.sound('zombie-hurt', x, y, z)
+    this.sound('robot-hurt', x, y, z)
   }
   /** One begins a blow. */
-  blow(what: 'strike' | 'spit' | 'burst' | 'scream', { x, y, z }: Pick<Heard, 'x' | 'y' | 'z'>) {
-    if (what === 'scream') return this.sound('zombie-scream', x, y, z)
+  blow(what: 'strike' | 'spray' | 'burst' | 'call', { x, y, z }: Pick<Heard, 'x' | 'y' | 'z'>) {
+    if (what === 'call') return this.sound('robot-call', x, y, z)
     if (what !== 'strike' || this.attackedS < ATTACKS_APART_S || !this.isHeard({ x, y, z }, HEARD_R.attack)) return
     this.attackedS = 0
-    this.sound('zombie-attack', x, y, z)
+    this.sound('robot-attack', x, y, z)
   }
   gone(id: number) {
     this.kept.delete(id)

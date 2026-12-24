@@ -19,38 +19,38 @@ import { effectOf } from '@/weat/effectKinds'
 import { gearOf, type GearKind, isGraded } from '@/weat/gear'
 import type { Play } from '@/weat/play'
 import { QUALITIES, type Quality } from '@/weat/quality'
-import { effectName, gearName, kindName, qualityWord, zombieName } from '@/weat/say'
+import { effectName, gearName, kindName, qualityWord, robotName } from '@/weat/say'
 import { NOTE } from '@/weat/style'
 import { UNKNOWN_ICON } from '@/weat/unknownIcon'
-import { ZOMBIE_LEVEL_MAX, type ZombieInfo, type ZombieKind, zombieOf } from '@/weat/zombies'
+import { ROBOT_LEVEL_MAX, type RobotInfo, type RobotKind, robotOf } from '@/weat/robots'
 
 // The codex (weat/codex.ts) on the screen: its sections at the left, every kind of the one chosen at the
 // right, a picture each, and what is told of the one picked; of one not met there is only a question mark. A thing that
 // comes in qualities has one place, marked with the best of them met, and all of them met are told of together.
 
-const zombiePictures = new WeakMap<Play, Map<ZombieKind, string>>()
-/** Each zombie's picture, taken once by the stage. */
-function zombiePictureOf(play: Play, kind: ZombieKind) {
-  const pictures = zombiePictures.get(play) ?? new Map<ZombieKind, string>()
-  zombiePictures.set(play, pictures)
-  if (!pictures.has(kind)) pictures.set(kind, play.stage.zombiePicture(kind))
+const robotPictures = new WeakMap<Play, Map<RobotKind, string>>()
+/** Each robot's picture, taken once by the stage. */
+function robotPictureOf(play: Play, kind: RobotKind) {
+  const pictures = robotPictures.get(play) ?? new Map<RobotKind, string>()
+  robotPictures.set(play, pictures)
+  if (!pictures.has(kind)) pictures.set(kind, play.stage.robotPicture(kind))
   return pictures.get(kind)
 }
 
 /** What is told of a kind: what grows with its level, from the first of them to the last. */
-function zombieFactsOf(kind: ZombieKind): FactRow[] {
-  const [first, last]: ZombieInfo[] = [zombieOf(kind), zombieOf(kind, ZOMBIE_LEVEL_MAX)]
-  const { damage, everyS, gives, guard, spitR, burst, screamR } = first
-  const range = (of: (info: ZombieInfo) => number) => `${of(first)}–${of(last)}`
+function robotFactsOf(kind: RobotKind): FactRow[] {
+  const [first, last]: RobotInfo[] = [robotOf(kind), robotOf(kind, ROBOT_LEVEL_MAX)]
+  const { damage, everyS, gives, guard, sprayR, burst, callR } = first
+  const range = (of: (info: RobotInfo) => number) => `${of(first)}–${of(last)}`
   return [
-    [t('weat.fact.level'), `1–${ZOMBIE_LEVEL_MAX}`],
+    [t('weat.fact.level'), `1–${ROBOT_LEVEL_MAX}`],
     [t('weat.fact.health'), range((z) => z.health)],
     ...(damage ? [[t('weat.fact.damage'), range((z) => z.damage)] as const, [t('weat.fact.attackSpeed'), rateText(everyS)] as const] : []),
     [t('weat.fact.pace'), `${range((z) => +z.v.toFixed(1))} m/s`],
     ...(guard ? [[t('weat.fact.frontGuard'), `${Math.round((1 - guard) * 100)}%`] as const] : []),
-    ...(spitR ? [[t('weat.fact.spitRange'), `${spitR} m`] as const] : []),
+    ...(sprayR ? [[t('weat.fact.sprayRange'), `${sprayR} m`] as const] : []),
     ...(burst ? [[t('weat.fact.burstDamage'), range((z) => z.burst!.damage)] as const, [t('weat.fact.burstRange'), `${burst.r} m`] as const] : []),
-    ...(screamR ? [[t('weat.fact.screamRange'), `${screamR} m`] as const] : []),
+    ...(callR ? [[t('weat.fact.callRange'), `${callR} m`] as const] : []),
     ...(gives ? [[t('weat.fact.inflicts'), listOf(gives.map((g) => effectName(g.effect)))] as const] : []),
   ]
 }
@@ -95,7 +95,7 @@ function GradedFacts({ kind, met, isInTwo }: { kind: GearKind; met: readonly Qua
 
 /** What is told of each kind of a section, and its picture. */
 function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { name: string; facts: () => readonly FactRow[]; picture: () => ReactNode; graded?: GearKind }[] {
-  if (section.of === 'zombie') return section.kinds.map((k) => ({ name: zombieName(k), facts: () => zombieFactsOf(k), picture: () => <Picture src={zombiePictureOf(play, k)} className="size-16" /> }))
+  if (section.of === 'robot') return section.kinds.map((k) => ({ name: robotName(k), facts: () => robotFactsOf(k), picture: () => <Picture src={robotPictureOf(play, k)} className="size-16" /> }))
   if (section.of === 'gear') return section.kinds.map((k) => ({ name: gearName(k), facts: () => gearFactsOf({ kind: k, n: 1 }), picture: () => <Picture src={pictureOf(k)} className="relative size-9" />, ...(isGraded(k) && { graded: k }) }))
   return section.kinds.map((k) => ({
     name: effectName(k),
@@ -136,7 +136,7 @@ function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: 
   const kinds = shownOf(section, play, pictureOf)
   const [picked, setPicked] = useState<number | null>(null)
   const at = picked ?? metOf.findIndex((of) => of.length)
-  const isLarge = section.of === 'zombie'
+  const isLarge = section.of === 'robot'
   const height = isLarge ? '!h-18' : 'h-12'
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!e.key.startsWith('Arrow')) return
@@ -183,7 +183,7 @@ function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: 
 }
 
 const ICONS: Record<CodexSection['key'], IconSvgElement> = {
-  zombie: SkullIcon,
+  robot: SkullIcon,
   weapon: BaseballBatIcon,
   gun: GunIcon,
   ammo: BulletIcon,

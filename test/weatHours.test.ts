@@ -68,7 +68,7 @@ describe('at a shop that is shut', () => {
   const door: Door = { place: 'aid', x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull' }
   function make(time: string) {
     let now = at(time)
-    const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => now, undefined, { isBuildable: false, hasZombies: true })
+    const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => now, undefined, { isBuildable: false, hasRobots: true })
     w.indoors.doors = [door]
     w.join('a', 'a')
     const p = w.players.get('a')!

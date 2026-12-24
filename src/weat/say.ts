@@ -19,13 +19,13 @@ import { shopOf, type Shelf } from './shops'
 import type { Quality } from './quality'
 import type { Category } from './weaponAffixes'
 import type { WeatherKind } from './weather'
-import type { ZombieKind } from './zombies'
+import type { RobotKind } from './robots'
 
 namesIn(localeNow)
 
 export const gearName = (kind: GearKind) => t(`weat.gear.${kind}`)
 export const effectName = (kind: EffectKind) => t(`weat.effect.${kind}`)
-export const zombieName = (kind: ZombieKind) => t(`weat.zombie.${kind}`)
+export const robotName = (kind: RobotKind) => t(`weat.robot.${kind}`)
 export const attributeName = (kind: AttributeKind) => t(`weat.attribute.${kind}`)
 export const weatherName = (kind: WeatherKind) => t(`weat.weather.${kind}`)
 export const wearName = (place: WearPlace) => t(`weat.wear.${place}`)

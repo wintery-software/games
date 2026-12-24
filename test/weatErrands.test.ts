@@ -158,7 +158,7 @@ describe('out on one', () => {
     expect(afterKill({ errand: e } as Player, spot)).toBeNull()
   })
   test('it is kept while one is away; what is carried is lost with one’s life, all else is not', () => {
-    const make = () => new World({} as never, VILLAGE, undefined, () => 0.5, () => NOW, undefined, { isBuildable: false, hasZombies: false })
+    const make = () => new World({} as never, VILLAGE, undefined, () => 0.5, () => NOW, undefined, { isBuildable: false, hasRobots: false })
     for (const is of ['carry', 'gather'] as const) {
       const w = make()
       const p = w.join('a', 'a')
@@ -216,7 +216,7 @@ describe('crates to be moved', () => {
     expect(p.coins).toBe(0)
   })
   test('given up from anywhere, as an errand is, the crate in hand put down; kept while one is away', () => {
-    const make = () => new World({} as never, VILLAGE, undefined, () => 0.5, () => NOW, undefined, { isBuildable: false, hasZombies: false })
+    const make = () => new World({} as never, VILLAGE, undefined, () => 0.5, () => NOW, undefined, { isBuildable: false, hasRobots: false })
     const w = make()
     const p = w.join('a', 'a')
     Object.assign(p, { job: 'aid', isLoaded: true, errand: errand('gather') })
@@ -231,7 +231,7 @@ describe('crates to be moved', () => {
     expect(CRATES_MOST * cratePay()).toBeLessThan(errands.reduce((a, b) => a + b, 0) / errands.length)
   })
   test('is put down for anything else done with one’s hands, and is seen meanwhile', () => {
-    const w = new World({} as never, VILLAGE, undefined, () => 0.5, () => NOW, undefined, { isBuildable: false, hasZombies: false })
+    const w = new World({} as never, VILLAGE, undefined, () => 0.5, () => NOW, undefined, { isBuildable: false, hasRobots: false })
     const p = w.join('a', 'a')
     p.isLoaded = true
     expect(w.infoOf(p).holds).toBe('crate')

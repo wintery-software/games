@@ -1,5 +1,5 @@
 // The world as the server runs it (worker/weat.ts), with nothing of the server in it: the land, the players and what
-// they carry, the zombies (horde.ts), and what explosions leave on the ground (scar.ts); and, where the land may be built on (day.ts RULES), the sheep, the bombs, and the
+// they carry, the robots (horde.ts), and what explosions leave on the ground (scar.ts); and, where the land may be built on (day.ts RULES), the sheep, the bombs, and the
 // code stones with their machines. Everything a player or a script does comes through here and is checked here. It
 // keeps no clock of its own: `tick` moves it on.
 //
@@ -43,7 +43,7 @@ import { newStore, type HomeKept } from './home'
 import { CAR_PART, HOLD_UP_R, inCar, outOfCar, sizeOf } from './cars'
 import { SEAT } from './carHarm'
 import { burnt, DRIVE_V, FILL_S, FILL_V, isAtPumps } from './driving'
-import { Horde, isZombieKind, type Prey, type Zombie } from './horde'
+import { Horde, isRobotKind, type Prey, type Robot } from './horde'
 import { GUARDS_MOST, Indoors, type InRoom, type KeptIn, type Passing } from './indoors'
 import { SURGERY_S } from './medical'
 import { SITE_ACTS } from './siteActs'
@@ -72,7 +72,7 @@ import { CHEST_H, fallHarm, floorAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_
 import { type Team, Teams } from './teams'
 import { hasWayOut, isShutIn, openNear, type Ways } from './wayOut'
 import { FAIR, type Weather } from './weather'
-import { COUNTS_FROM, dropOf, shareOf, zombieOf } from './zombies'
+import { COUNTS_FROM, dropOf, shareOf, robotOf } from './robots'
 import { levelIn, zoneAt, type ZoneId, ZoneRises, type ZonesKept } from './zones'
 
 export const BOMBS_MAX = 6
@@ -201,7 +201,7 @@ const SHUT_S = 3
 const ENGINE_R = 12
 const ENGINE_V_R = 1.4
 const ENGINE_EVERY_S = 1
-/** Of what a zombie does to a car with someone in it, so much gets to them, once a window is broken. */
+/** Of what a robot does to a car with someone in it, so much gets to them, once a window is broken. */
 const THROUGH_WINDOW = 0.6
 /** What one at the wheel may ask for. */
 const DRIVER_MAY: ReadonlySet<ToWorld['t']> = new Set(['drive', 'alight', 'hand', 'move', 'open', 'use', 'useStop', 'mark', 'quit', 'improve'])
@@ -325,7 +325,7 @@ export class World {
   /** What the rules came to when they were last reckoned (luck.ts, `LUCK_EVERY_MS`), and what their formulas did (`luckLast` of what is kept). */
   private luckMade: (LuckMade & { turn: number }) | null = null
   private luckLast: LuckLast
-  /** How many zombies players have killed today, by the clocks there. */
+  /** How many robots players have killed today, by the clocks there. */
   private killed: { day: string; n: number }
   get luck() {
     return this.luckSet ?? this.luckByRules().luck
@@ -393,7 +393,7 @@ export class World {
       rnd,
       // (Cars are on the roads by the time one whose page is loading is here.)
       people: () => [...this.everyone(), ...[...this.players.values()].filter((p) => this.isAway(p) && !p.isDown)].map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, isFolk: p.isFolk, isSpared: this.isAway(p) || !!p.passing || this.time < p.sparedUntil, isLying: this.time < p.flooredUntil, isUnder: p.under !== null, isDriving: p.drives !== null })),
-      zombies: () => this.horde.all.values(),
+      robots: () => this.horde.all.values(),
       knock: (z, damage, push, downS, by) => (this.runsInto(by), this.horde.knock(z, damage, push, downS, by)),
       shove: (z, dx, dz) => this.horde.shove(z, dx, dz),
       ram: (id, damage, push, downS, by) => (this.runsInto(by), this.ram(this.someone(id)!, this.isOwnMate(id, by) ? 0 : damage, push, downS, { what: 'car', by: this.nameOf(by) })),
@@ -409,7 +409,7 @@ export class World {
       grid: () => this.grid,
       rnd,
       players: () => this.standing().filter((p) => !p.inside),
-      zombies: () => this.horde.all.values(),
+      robots: () => this.horde.all.values(),
       cars: () => this.traffic.all.values(),
       isFloored: this.isFloored,
       shoot: (p, facing) => this.shoot(p, facing),
@@ -852,7 +852,7 @@ export class World {
       players: [...[...this.players.values()].filter((q) => q !== p && !q.isComing), ...this.ownPeople()].map(this.infoOf),
       tablets: [...this.tablets.values()].map(this.tabletInfo),
       sheep: this.sheep.filter((s) => !s.backAt).map((s) => [s.id, round(s.x), round(s.y), round(s.z), round(s.facing)]),
-      zombies: [...this.horde.all.values()].map(this.horde.infoOf),
+      robots: [...this.horde.all.values()].map(this.horde.infoOf),
       rises: this.zones.now,
       drops: [...this.drops.values()].filter((d) => !this.isOver(d)).map(dropInfo),
       cars: [...this.traffic.all.values()].map(this.traffic.infoOf),
@@ -1072,7 +1072,7 @@ export class World {
     } else if (m.do === 'level' && Number.isInteger(m.level)) {
       Object.assign(p, { xp: xpAt(m.level), points: {}, health: Math.min(p.health, HEALTH_MAX), isMoved: true })
       this.ownNew(p)
-    } else if (m.do === 'zombie' && isZombieKind(m.kind)) {
+    } else if (m.do === 'robot' && isRobotKind(m.kind)) {
       const [x, z] = [p.x + Math.sin(p.facing) * 7, p.z + Math.cos(p.facing) * 7]
       if (isInside(Math.floor(x), 0, Math.floor(z))) {
         // (Its zone does not count it.)
@@ -1084,7 +1084,7 @@ export class World {
 
   // ── In a car ──
 
-  /** What of a zombie's blow from there gets to them: all of it; of one in a car, some, where the window on that side is broken, and otherwise nothing. */
+  /** What of a robot's blow from there gets to them: all of it; of one in a car, some, where the window on that side is broken, and otherwise nothing. */
   private throughCar(p: Here, damage: number, from: { x: number; z: number }) {
     const c = p.drives === null ? undefined : this.traffic.all.get(p.drives)
     if (!c) return 1
@@ -1607,20 +1607,20 @@ export class World {
     p.errand = null
     this.mark(p, null)
   }
-  /** A zombie is dead: what it is worth to whoever did it, with so much more experience, and what it had on it on the ground. */
-  private slain(z: Zombie, by: string | null, moreXp = 0) {
+  /** A robot is dead: what it is worth to whoever did it, with so much more experience, and what it had on it on the ground. */
+  private slain(z: Robot, by: string | null, moreXp = 0) {
     const p = by && this.players.get(by)
     if (p) {
       const day = this.today()
       this.killed = { day, n: this.killed.day === day ? this.killed.n + 1 : 1 }
       this.dirty.add('killed')
       const share = shareOf(levelOf(p.xp).level, z.level)
-      p.xp = Math.min(XP_MAX, p.xp + Math.max(1, Math.round(zombieOf(z.kind, z.level).xp * share * (1 + moreXp))))
+      p.xp = Math.min(XP_MAX, p.xp + Math.max(1, Math.round(robotOf(z.kind, z.level).xp * share * (1 + moreXp))))
       if (z.zone && share >= COUNTS_FROM) this.zones.count(z.zone, p.id)
       p.life.slain++
       this.ownNew(p)
       this.errandNew(p, afterKill(p, p.inside?.out ?? p))
-      this.met(p, [`zombie:${z.kind}`])
+      this.met(p, [`robot:${z.kind}`])
     }
     const stack = dropOf(z.kind, this.now(), this.rnd, z.level)
     if (stack) this.lay(stack, z.x, z.y, z.z)
@@ -2479,7 +2479,7 @@ export class World {
       this.holdUp(p)
       this.runs(p, dt)
     }
-    if (this.rules.hasZombies) this.horde.tick(dt, night, this.rules.hasZombies === 'placed')
+    if (this.rules.hasRobots) this.horde.tick(dt, night, this.rules.hasRobots === 'placed')
     if (this.rules.hasCars) this.traffic.tick(dt, night), this.folk.tick(dt), this.freeShutIn()
     this.turnSwings(dt)
     this.staff.tick(dt)
@@ -2522,7 +2522,7 @@ export class World {
     if (this.scarred.size) this.news.unshift({ t: 'scars', scars: [...this.scarred].map((c) => [c, toText(packScar(this.scars.get(c)!))]) })
     this.scarred.clear()
     if (this.changed.size) this.news.unshift({ t: 'cells', cells: [...this.changed] })
-    const moves: Moves = { players: [], sheep: [], bodies: [], zombies: [], cars: [] }
+    const moves: Moves = { players: [], sheep: [], bodies: [], robots: [], cars: [] }
     for (const p of [...this.players.values(), ...this.ownPeople()]) {
       // (Out of a lift, they are seen where they are.)
       const isAway = this.time < p.rideUntil
@@ -2537,7 +2537,7 @@ export class World {
     this.mateNew.clear()
     for (const s of this.sheep) if (s.isMoved && !s.backAt) (s.isMoved = false), moves.sheep.push([s.id, round(s.x), round(s.y), round(s.z), round(s.facing)])
     for (const t of this.tablets.values()) if (t.body?.isMoved) (t.body.isMoved = false), moves.bodies.push([t.id, round(t.body.x), round(t.body.y), round(t.body.z)])
-    for (const z of this.horde.all.values()) if (z.isMoved) (z.isMoved = false), moves.zombies.push([z.id, round(z.x), round(z.y), round(z.z), round(z.facing)])
+    for (const z of this.horde.all.values()) if (z.isMoved) (z.isMoved = false), moves.robots.push([z.id, round(z.x), round(z.y), round(z.z), round(z.facing)])
     for (const { id, x, y, z, facing, tilt, v } of this.traffic.all.values()) moves.cars.push([id, round(x), round(y), round(z), round(facing), round(tilt), round(v)])
     const all = { t: 'tick' as const, time: round(this.time), news: this.news, ...moves }
     // (Packed now, with all that was changed until now: what changes after is told after.)

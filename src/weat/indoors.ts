@@ -1,4 +1,4 @@
-// Who is in which room behind the map's doors (rooms.ts), on the server: in and out, the zombies in them, and what is
+// Who is in which room behind the map's doors (rooms.ts), on the server: in and out, the robots in them, and what is
 // kept of each room. Part of the world (game.ts), which asks it.
 
 import type { Key, SaidArgs } from '../i18n/keys'
@@ -19,7 +19,7 @@ import { PLACES, placeOfId, planOf } from './rooms/all'
 import type { Rest } from './spots'
 import { talkSaid } from './talk'
 import { trunkNear, trunksPlace } from './trunks'
-import { pick, type ZombieKind } from './zombies'
+import { pick, type RobotKind } from './robots'
 import { zoneAt, type ZoneId } from './zones'
 
 export type InRoom = RoomAt & { /** Where they stand once out of it again. */ out: { x: number; y: number; z: number; facing: number }; /** The door they came in by (one of `doors`): they go out by it again. */ door?: number }
@@ -34,7 +34,7 @@ const SERVED: ReadonlySet<string> = new Set(['shop', 'treat', 'surgery'])
 
 /** The page may be so far from where the server has it (m). */
 const SLACK = 1
-/** Come in or out by the door, one is let be by the zombies for so long (s). */
+/** Come in or out by the door, one is let be by the robots for so long (s). */
 const COME_SPARED_S = 3
 /** Down from a home one rides the lift (ride.ts), until the page says they are out of it, or for so long at the most (s). */
 const RIDE_MOST_S = 12
@@ -45,7 +45,7 @@ const EARLY_S = 0.35
 /** Nothing harms them as they go through: so many times one after another, each to be had again after so long (s). (Through a door over and over, one is safe no more.) */
 export const GUARDS_MOST = 2
 export const GUARD_AGAIN_S = 8
-/** A room has all its zombies again so long after it last had (s), once no one is in it; and none is so near its door (cells). */
+/** A room has all its robots again so long after it last had (s), once no one is in it; and none is so near its door (cells). */
 const HAUNT_AGAIN_S = 1200
 const HAUNT_FAR = 5
 
@@ -88,8 +88,8 @@ export class Indoors {
   readonly states = new Map<string, Record<string, unknown>>()
   /** The places of the rooms that are one player's. */
   private slots = new Map<number, { place: string; id: string }>()
-  /** The zombies of the rooms no one is in, as they were left; and when each room last had all of its own. */
-  private asleep = new Map<string, ({ kind: ZombieKind; x: number; z: number } & From)[]>()
+  /** The robots of the rooms no one is in, as they were left; and when each room last had all of its own. */
+  private asleep = new Map<string, ({ kind: RobotKind; x: number; z: number } & From)[]>()
   private hauntedAt = new Map<string, number>()
 
   constructor(
@@ -247,8 +247,8 @@ export class Indoors {
     this.host.left(slot)
     this.slots.delete(slot)
     const { x, z } = originOf(slot)
-    const zombies = this.host.horde().clearIf((q) => isAmongRooms(q.x, q.z) && slotAt(q.x, q.z) === slot)
-    this.asleep.set(place, zombies.map((q) => ({ kind: q.kind, level: q.level, zone: q.zone, x: q.x - x, z: q.z - z })))
+    const robots = this.host.horde().clearIf((q) => isAmongRooms(q.x, q.z) && slotAt(q.x, q.z) === slot)
+    this.asleep.set(place, robots.map((q) => ({ kind: q.kind, level: q.level, zone: q.zone, x: q.x - x, z: q.z - z })))
     // (What was laid down in a room of one's own is not for the next to have it.)
     if (planOf(place).isPrivate) for (const d of this.host.drops.values()) if (isAmongRooms(d.x, d.z) && slotAt(d.x, d.z) === slot) d.laidAt = 0
     this.host.grid().free((c) => c >= SQUARES && slotAt(cornerOf(c)[0], cornerOf(c)[1]) === slot)

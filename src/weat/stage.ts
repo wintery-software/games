@@ -73,8 +73,8 @@ import { printWith } from './signs'
 import type { Paper } from './range'
 import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
-import { buildOf, isShared, LOOKS, zombieGeometry } from './zombieModel'
-import { ZOMBIE_KINDS, zombieOf, type ZombieKind } from './zombies'
+import { buildOf, isShared, LOOKS, robotGeometry } from './robotModel'
+import { ROBOT_KINDS, robotOf, type RobotKind } from './robots'
 
 const TUNED = weatTuning.values
 
@@ -112,8 +112,8 @@ const PIECE_REACH = 6
 /** The sky knows the land so far round the player each way (units): half of its own COVER, less a square. */
 const COVER_R = 112
 const RAISED = Math.PI / 6
-/** Before its own picture is taken a zombie has gone so long, to stand as it does on its way (s). */
-const ZOMBIE_POSED_S = 1
+/** Before its own picture is taken a robot has gone so long, to stand as it does on its way (s). */
+const ROBOT_POSED_S = 1
 /** Where light comes from that is not the sun's: the moon's, and an item's own picture's. */
 /** Where a person is looked at from, for their picture: before them, a little to a side and over them. */
 const PERSON_VIEW = new T.Vector3(0.42, 0.24, 1).normalize()
@@ -217,7 +217,7 @@ type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.O
 /** Where a crate is held, from where the chest turns (m). */
 const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
-export type ZombieModel = T.Group & { userData: Figure }
+export type RobotModel = T.Group & { userData: Figure }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
 export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; seen: string } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
@@ -310,7 +310,7 @@ export class Stage {
   private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
   private flat = flatOf('own')
   private flats = { foe: flatOf('foe'), other: flatOf('other'), foeInDark: flatOf('foeInDark') }
-  /** The zombies, people and cars that are outlined now, and as what. */
+  /** The robots, people and cars that are outlined now, and as what. */
   private outlined = new Map<T.Object3D, Outline>()
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
@@ -905,16 +905,16 @@ export class Stage {
     return g
   }
 
-  zombie(kind: ZombieKind, id: number): ZombieModel {
-    const g = new T.Group() as ZombieModel
-    g.userData = this.body(zombieGeometry(kind, id), new Motion(kind, id), buildOf(kind))
+  robot(kind: RobotKind, id: number): RobotModel {
+    const g = new T.Group() as RobotModel
+    g.userData = this.body(robotGeometry(kind, id), new Motion(kind, id), buildOf(kind))
     g.add(g.userData.mesh)
-    if (kind === 'brute') g.scale.setScalar(zombieOf(kind).h / 1.72)
+    if (kind === 'demolisher') g.scale.setScalar(robotOf(kind).h / 1.72)
     this.scene.add(g)
     return g
   }
   /** Someone's body on by `dt` (motion.ts), as they go now. */
-  move(p: PersonModel | ZombieModel, going: Going, dt: number) {
+  move(p: PersonModel | RobotModel, going: Going, dt: number) {
     const { motion, bones } = p.userData
     motion.step(dt, going)
     motion.bend(bones, 'grip' in p.userData ? p.userData.grip : null)
@@ -966,7 +966,7 @@ export class Stage {
     for (const n of ['footR', 'footL'] as const) b[n].rotation.x = mix(b[n].rotation.x, isForward ? 0.9 * rest : 0.3, limp)
   }
   /** Red all over, or as they are. */
-  redden(p: PersonModel | ZombieModel, isHurt: boolean) {
+  redden(p: PersonModel | RobotModel, isHurt: boolean) {
     p.userData.mesh.material = isHurt ? this.hurtMaterial : this.bodyMaterial
   }
   car(look: number): CarModel {
@@ -1424,7 +1424,7 @@ export class Stage {
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) land.setAttribute(name, new T.Float32BufferAttribute(size * 3, size))
     const tree = new Builder(1)
     buildCell(tree, cellOf('tree'), 0, 0, 0)
-    const [things, one, hurt] = [this.mesh(tree.geometry()), this.zombie('walker', 0), this.zombie('walker', 0)]
+    const [things, one, hurt] = [this.mesh(tree.geometry()), this.robot('humanoid', 0), this.robot('humanoid', 0)]
     things.material = this.thingsMaterial
     this.redden(hurt, true)
     const leaves = tree.foliage.geometry()
@@ -1480,11 +1480,11 @@ export class Stage {
     const all = this.gl.info.programs ?? []
     return all.length ? all.filter((p) => (p as unknown as { isReady: () => boolean }).isReady()).length / all.length : 0
   }
-  /** Has what comes and goes in the world made, one with each step: every zombie, car and thing there is. */
+  /** Has what comes and goes in the world made, one with each step: every robot, car and thing there is. */
   *models() {
     const put = (...all: T.BufferGeometry[]) => void this.samples.add(...all.map((g) => this.mesh(g)))
-    for (const kind of ZOMBIE_KINDS)
-      for (let look = 0; look < LOOKS; look++) yield put(zombieGeometry(kind, look))
+    for (const kind of ROBOT_KINDS)
+      for (let look = 0; look < LOOKS; look++) yield put(robotGeometry(kind, look))
     for (let look = 0; look < BODIES * LOADS; look++) {
       const { body, lamps, brakes } = carParts(look)
       yield put(body, lamps, brakes)
@@ -1684,15 +1684,15 @@ export class Stage {
     const pictures = this.picturesOf(GEAR_KINDS.map((kind) => posed(kind, new T.Mesh(this.gearGeometry(kind), this.material))))
     GEAR_KINDS.forEach((kind, i) => this.gearPictures.set(kind, pictures[i]))
   }
-  /** The same of a zombie, as it comes for someone. */
-  zombiePicture(kind: ZombieKind, px = 72) {
-    const zombie = this.zombie(kind, 0)
-    for (let s = 0; s < ZOMBIE_POSED_S; s += 0.05) this.move(zombie, { facing: 0, vx: 0, vz: 0, vy: 0, stride: 0.9, step: 0.4, leap: 0, isAfter: 0.5 }, 0.05)
-    zombie.updateMatrixWorld(true)
-    const box = new T.Box3().setFromObject(zombie, true)
+  /** The same of a robot, as it comes for someone. */
+  robotPicture(kind: RobotKind, px = 72) {
+    const robot = this.robot(kind, 0)
+    for (let s = 0; s < ROBOT_POSED_S; s += 0.05) this.move(robot, { facing: 0, vx: 0, vz: 0, vy: 0, stride: 0.9, step: 0.4, leap: 0, isAfter: 0.5 }, 0.05)
+    robot.updateMatrixWorld(true)
+    const box = new T.Box3().setFromObject(robot, true)
     const size = box.getSize(new T.Vector3())
-    const [picture] = this.picturesOf([{ mesh: zombie, middle: box.getCenter(new T.Vector3()), r: Math.max(Math.hypot(size.x, size.z) * 0.6, size.y) * 0.54 }], px, px, PERSON_VIEW)
-    this.remove(zombie)
+    const [picture] = this.picturesOf([{ mesh: robot, middle: box.getCenter(new T.Vector3()), r: Math.max(Math.hypot(size.x, size.z) * 0.6, size.y) * 0.54 }], px, px, PERSON_VIEW)
+    this.remove(robot)
     return picture
   }
   /** A picture of a person by themselves, all of them, in what they have on. */

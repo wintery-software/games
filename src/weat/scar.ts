@@ -40,7 +40,7 @@ const DIRT_SLAB = cellOf('dirt', 'slab')
 export type Scar = { /** How much lower the ground is, in parts of a metre (less than 0: higher). */ deep: Int8Array; /** 0 to 255. */ dust: Uint8Array }
 /** An explosion's own: how wide its pit is, and how deep (m). */
 export type Pit = { r: number; deep: number }
-/** What one of a reach leaves; and a zombie's bursting, which is softer. */
+/** What one of a reach leaves; and a robot's bursting, which is softer. */
 export const pitOf = (r: number): Pit => ({ r: r * 0.95, deep: Math.min(PIT_MOST, r * 0.26) })
 export const burstPitOf = (r: number): Pit => ({ r: r * 0.7, deep: r * 0.14 })
 

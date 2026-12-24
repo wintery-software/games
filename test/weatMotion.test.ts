@@ -6,11 +6,11 @@ import { stepOn } from '@/weat/gait'
 import { Motion } from '@/weat/motion'
 import { personGeometry } from '@/weat/personModel'
 import { WALK_V } from '@/weat/walk'
-import { ZOMBIE_KINDS, type ZombieKind } from '@/weat/zombies'
+import { ROBOT_KINDS, type RobotKind } from '@/weat/robots'
 
 const DT = 1 / 60
 /** Someone who goes at `v` (m/s, by the time), told of `events` as their times come: each frame, how each bone is turned, and where the feet are. */
-function seen(kind: ZombieKind | null, s: number, v: (t: number) => number, events: [number, (m: Motion) => void][] = [], deadAt = Infinity) {
+function seen(kind: RobotKind | null, s: number, v: (t: number) => number, events: [number, (m: Motion) => void][] = [], deadAt = Infinity) {
   const motion = new Motion(kind, 3)
   const { mesh, bones } = figureOf(personGeometry('abc'), new MeshBasicMaterial())
   const me = { stride: 0, step: 0 }
@@ -58,7 +58,7 @@ describe('a body', () => {
       for (const f of frames) for (const q of f.bones) expect(Number.isFinite(q.x + q.y + q.z + q.w)).toBe(true)
     }
   })
-  test.each(ZOMBIE_KINDS)('of a %s goes, strikes, is struck and falls with no jump', (kind) => {
+  test.each(ROBOT_KINDS)('of a %s goes, strikes, is struck and falls with no jump', (kind) => {
     const frames = seen(kind, 5, (t) => (t < 2 ? 1.2 : 0), [[2, (m) => m.blow('strike', 0.5)], [2.2, (m) => m.strike(0, -1, 1)], [3, (m) => m.blow('strike', 0.5)], [3.2, (m) => m.strike(0, 1, 1)]], 3.2)
     for (const f of frames) for (const q of f.bones) expect(Number.isFinite(q.x + q.y + q.z + q.w)).toBe(true)
     expect(most(frames)).toBeLessThan(0.75)

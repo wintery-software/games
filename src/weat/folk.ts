@@ -9,10 +9,10 @@ import type { Gun } from './guns'
 import { HEIGHT, type Grid } from './grid'
 import { isOpen } from './shot'
 import { PLAYER_H, PLAYER_R, RUN_K, WALK_V, walk, type Walker } from './walk'
-import { pick } from './zombies'
+import { pick } from './robots'
 
 type Point = { x: number; y: number; z: number }
-/** One of them. `from`: whom they are after, or run from (null: only the zombies). */
+/** One of them. `from`: whom they are after, or run from (null: only the robots). */
 export type One = {
   p: Here
   mood: 'flees' | 'fights'
@@ -33,7 +33,7 @@ type Host = {
   grid: () => Grid
   rnd: () => number
   players: () => Here[]
-  zombies: () => Iterable<Point & { health: number }>
+  robots: () => Iterable<Point & { health: number }>
   cars: () => Iterable<CarInfo>
   /** Whether they are off their feet, or under a car. */
   isFloored: (p: Here) => boolean
@@ -51,7 +51,7 @@ const LIE_S = 45
 const FLEE_K = 0.8
 const CHASE_K = 0.86
 const THINK_EVERY_S = 0.4
-/** They run from zombies so near; and strike at one that is in the way of whoever they are after (m). */
+/** They run from robots so near; and strike at one that is in the way of whoever they are after (m). */
 const MOB_R = 11
 const MOB_NEAR = 2
 /** They lose whoever is farther than this (m), or strike for no longer than this (s). */
@@ -156,7 +156,7 @@ export class Folk {
     // (What is about to bite them comes first.)
     let at: Point = target
     let near = Math.min(MOB_NEAR, Math.hypot(target.x - p.x, target.z - p.z))
-    for (const z of this.host.zombies()) {
+    for (const z of this.host.robots()) {
       const far = Math.hypot(z.x - p.x, z.z - p.z)
       if (far < near && Math.abs(z.y - p.y) < 1.5) (near = far), (at = z)
     }
@@ -192,7 +192,7 @@ export class Folk {
         if (far < r) (x += (dx / far) * k * (1 - far / r)), (z += (dz / far) * k * (1 - far / r))
       }
       for (const q of this.host.players()) if (q.id === o.from) from(q, GONE_R * 1.3, 1.6)
-      for (const q of this.host.zombies()) from(q, MOB_R, 1.4)
+      for (const q of this.host.robots()) from(q, MOB_R, 1.4)
       o.way = this.wayRound(o, Math.atan2(x, z))
     }
     return { way: o.way, k: FLEE_K }

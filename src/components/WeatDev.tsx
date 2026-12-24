@@ -19,8 +19,8 @@ import { nameIfListed } from '@/weat/brands'
 import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
 import { QUALITIES } from '@/weat/quality'
-import { effectName, weatherName, zombieName } from '@/weat/say'
-import { ZOMBIE_KINDS } from '@/weat/zombies'
+import { effectName, weatherName, robotName } from '@/weat/say'
+import { ROBOT_KINDS } from '@/weat/robots'
 import { WEATHER_KEYS, type WeatherKind } from '@/weat/weather'
 
 // Weat's own part of the dev panel (DevPanel.tsx), in shadcn/ui as the rest of it: where the player is and what the
@@ -145,7 +145,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
           ))}
         </div>
       </section>
-      {RULES.hasZombies && (
+      {RULES.hasRobots && (
         <>
           <Separator />
           <section className="flex flex-col gap-3">
@@ -160,11 +160,11 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
           </section>
           <Separator />
           <section className="flex flex-col gap-3">
-            <h2 className="font-medium">生成丧尸</h2>
+            <h2 className="font-medium">生成智械</h2>
             <div className="flex flex-wrap gap-2">
-              {ZOMBIE_KINDS.map((kind) => (
-                <Button key={kind} variant="secondary" size="sm" onClick={() => play.ask({ do: 'zombie', kind })}>
-                  {zombieName(kind)}
+              {ROBOT_KINDS.map((kind) => (
+                <Button key={kind} variant="secondary" size="sm" onClick={() => play.ask({ do: 'robot', kind })}>
+                  {robotName(kind)}
                 </Button>
               ))}
             </div>

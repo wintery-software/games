@@ -7,7 +7,7 @@ export default {
     heart: '正在重新啟動心臟',
     leftFoot: '正在尋找你的左腳',
     hands: '正在區分左手與右手',
-    brain: '正在與喪屍協商歸還大腦',
+    brain: '正在與 The Creator 協商歸還大腦',
     gravity: '正在向重力回報你的位置',
     funeral: '正在辦理葬禮退款',
     same: '正在確認你仍是本人',

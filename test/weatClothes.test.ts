@@ -16,7 +16,7 @@ beforeAll(async () => {
 const NOON = Date.UTC(2026, 11, 21, 20)
 const DAY_MS = 86_400_000
 function make(rnd = () => 0.5) {
-  const w = new World(sandbox, VILLAGE, undefined, rnd, () => NOON, undefined, { isBuildable: false, hasZombies: false })
+  const w = new World(sandbox, VILLAGE, undefined, rnd, () => NOON, undefined, { isBuildable: false, hasRobots: false })
   return { w, p: w.join('a', '甲') }
 }
 const refusals = (w: World) => w.drain().each.flatMap((e) => (e.msg.t === 'no' ? [textOf((e.msg as Extract<FromWorld, { t: 'no' }>).said)] : []))
@@ -96,7 +96,7 @@ describe('clothes', () => {
     p.worn = best
     p.health = 100
     p.sparedUntil = 0
-    w.horde['host'].hurt('a', 20, { what: 'zombie', by: null, kind: 'walker' }, p)
+    w.horde['host'].hurt('a', 20, { what: 'robot', by: null, kind: 'humanoid' }, p)
     expect(p.health).toBeCloseTo(100 - 20 * (1 - guardOf(best)))
     w.horde['host'].give('a', 'bleeding', 5)
     expect(p.effects).toEqual({})

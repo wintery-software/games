@@ -117,7 +117,7 @@ test('every lane is driven to its end, round all that stands in it', () => {
   const hit = new Set<number>()
   lanes.forEach(({ at }, lane) => {
     if (lane % LANES_EACH) return
-    const w = new World(sandbox, made, undefined, () => 0.5, () => NOON, undefined, { isBuildable: false, hasZombies: false, hasCars: true })
+    const w = new World(sandbox, made, undefined, () => 0.5, () => NOON, undefined, { isBuildable: false, hasRobots: false, hasCars: true })
     Object.assign(w.traffic, { come: () => {} })
     const p = w.join('a', 'a')
     Object.assign(p, { x: at[0], z: at[1], y: 12, sparedUntil: Infinity })

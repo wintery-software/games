@@ -27,7 +27,7 @@ import type { Rest } from './spots'
 import type { TalkKey } from './talk'
 import type { TeamNow } from './teams'
 import type { Weather } from './weather'
-import type { ZombieKind } from './zombies'
+import type { RobotKind } from './robots'
 import type { Rises } from './zones'
 
 /** What in a room someone lies or sits on. */
@@ -35,11 +35,11 @@ export type RestsOn = { fixture: string; how: Rest }
 /** What the list of who is in the world tells of a player. `city`: where they are (cities.ts); null: in none. */
 export type Profile = { level: number; city: string | null }
 export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: HeldKind | null; worn: Worn; /** None: one who chose none (model.ts genderOf). */ gender?: Gender; /** One of those out of a car (folk.ts), no player. */ isFolk?: true; /** None: they are on their feet. */ on?: RestsOn; /** (Of a player only.) */ profile?: Profile }
-/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; another player, with what in hand (none: bare hands); a car, or one that blew up; or what they were under (effectKinds.ts). */
-export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; gear?: GearKind; effect?: EffectKind }
-/** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many zombies, and what those brought in. */
+/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a robot, of which kind; another player, with what in hand (none: bare hands); a car, or one that blew up; or what they were under (effectKinds.ts). */
+export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'robot' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: RobotKind; gear?: GearKind; effect?: EffectKind }
+/** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many robots, and what those brought in. */
 export type Life = { s: number; dug: number; put: number; felled: number; slain: number; coins: number }
-export type ZombieInfoNow = { id: number; kind: ZombieKind; level: number; x: number; y: number; z: number; facing: number; health: number }
+export type RobotInfoNow = { id: number; kind: RobotKind; level: number; x: number; y: number; z: number; facing: number; health: number }
 export type DropKind = GearKind | 'coins'
 /** What is seen in someone's hands: what they have in hand, or a crate they are moving (work.ts). */
 export type HeldKind = GearKind | 'crate'
@@ -110,13 +110,13 @@ export type News =
   | { t: 'settles'; id: string; on: RestsOn | null }
   /** A player is of the other gender now. */
   | { t: 'gender'; id: string; gender: Gender }
-  /** A zombie comes; is gone (let go, far from all); begins its blow, which lands in `s`; is struck; dies. */
-  | { t: 'zombie'; zombie: ZombieInfoNow }
-  | { t: 'zombieGone'; id: number }
-  | { t: 'zombieBlow'; id: number; what: 'strike' | 'spit' | 'burst' | 'scream'; s: number }
+  /** A robot comes; is gone (let go, far from all); begins its blow, which lands in `s`; is struck; dies. */
+  | { t: 'robot'; robot: RobotInfoNow }
+  | { t: 'robotGone'; id: number }
+  | { t: 'robotBlow'; id: number; what: 'strike' | 'spray' | 'burst' | 'call'; s: number }
   /** (`is`: struck twice as hard; or it only bleeds, from a blow before. `isStunned`: it stands still for a moment.) */
-  | { t: 'zombieHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true }
-  | { t: 'zombieDied'; id: number; by: string | null }
+  | { t: 'robotHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true }
+  | { t: 'robotDied'; id: number; by: string | null }
   /** The papers of a range (range.ts) that are now otherwise: in the room at that place. */
   | { t: 'papers'; slot: number; papers: PaperInfo[] }
   /** One who works in a room holds their gun on someone, for so long (s); or says something to them (staff.ts). */
@@ -126,7 +126,7 @@ export type News =
   | { t: 'talks'; slot: number; fixture: string; to: string; mood: Mood; said?: TalkKey }
   /** The zones (zones.ts) that are up now, all of them. */
   | { t: 'rises'; rises: Rises }
-  | { t: 'spit'; from: [number, number, number]; to: [number, number, number]; s: number }
+  | { t: 'spray'; from: [number, number, number]; to: [number, number, number]; s: number }
   | { t: 'burst'; x: number; y: number; z: number; r: number }
   | { t: 'drop'; drop: Drop }
   | { t: 'dropGone'; id: number; /** Someone has it now. */ isTaken?: true }
@@ -137,7 +137,7 @@ export type News =
   | { t: 'ram'; car: number; x: number; y: number; z: number; v: number }
   /** A car is struck here, and is now so. */
   | { t: 'carHarm'; id: number; harm: CarHarm; x: number; y: number; z: number }
-  /** A player (a name) or a zombie (a number) is knocked off their feet and thrown, this fast: up again in `s`. */
+  /** A player (a name) or a robot (a number) is knocked off their feet and thrown, this fast: up again in `s`. */
   | { t: 'knocked'; id: string | number; x: number; z: number; s: number }
   /** They are dragged along under a car; or, `car` null, lie where they are again: up in `s`. */
   | { t: 'under'; id: string | number; car: number | null; s: number }
@@ -149,7 +149,7 @@ export type Moves = {
   players: [id: string, x: number, y: number, z: number, facing: number, isMoving: 0 | 1, health: number][]
   sheep: [id: string, x: number, y: number, z: number, facing: number][]
   bodies: [id: string, x: number, y: number, z: number][]
-  zombies: [id: number, x: number, y: number, z: number, facing: number][]
+  robots: [id: number, x: number, y: number, z: number, facing: number][]
   cars: [id: number, x: number, y: number, z: number, facing: number, tilt: number, v: number][]
 }
 
@@ -165,7 +165,7 @@ export type Mate = Sheet & { id: string }
 export type Inside = { room: (RoomAt & { out: { x: number; z: number }; /** Of its range, the papers that are not as they were at first. */ papers?: PaperInfo[] }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits; /** What all costs (economy.ts). */ economy: Economy; /** What the shops are called that were given a name (shopNames.ts). */ shopNames: ShopNames }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; robots: RobotInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits; /** What all costs (economy.ts). */ economy: Economy; /** What the shops are called that were given a name (shopNames.ts). */ shopNames: ShopNames }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
@@ -220,8 +220,8 @@ export type DevAsk =
   | { do: 'quality'; q: Quality }
   /** To be at the beginning of a level, with all its points to put somewhere. */
   | { do: 'level'; level: number }
-  /** A zombie of a kind, close by. */
-  | { do: 'zombie'; kind: ZombieKind }
+  /** A robot of a kind, close by. */
+  | { do: 'robot'; kind: RobotKind }
 
 export type CarAim = { car: number; along: number; across: number; high: number }
 

@@ -7,7 +7,7 @@ export const WEAR_PLACES = ['head', 'body', 'vest', 'legs', 'feet', 'back'] as c
 export type WearPlace = (typeof WEAR_PLACES)[number]
 
 /**
- * `guard`: the share of a zombie's blow it takes off; `cover`: the share of the wounds one would leave that it keeps
+ * `guard`: the share of a robot's blow it takes off; `cover`: the share of the wounds one would leave that it keeps
  * off; `pace`: so much faster (a share) one goes in it; `carryKg`: so much more is carried with ease. `tone` and
  * `trim`: its colours, on whoever wears it.
  */

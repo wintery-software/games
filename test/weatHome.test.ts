@@ -28,7 +28,7 @@ const FITTING = PLACES.find((p) => !planOf(p.id)?.isPrivate && planOf(p.id)?.fix
 /** Someone in a room (their home, unless told), with nothing in their pack; and what they are shown and refused as they ask. */
 function make(place = HOME, kept?: Player) {
   let now = NOW
-  const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => now, undefined, { isBuildable: false, hasZombies: false })
+  const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => now, undefined, { isBuildable: false, hasRobots: false })
   w.indoors.doors = [{ place, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull' }]
   const p = w.join('a', 'a', kept)
   if (!kept) {

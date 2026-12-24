@@ -1,5 +1,5 @@
 // What a survivor may be under for a while, good or bad: what it does each second, and whether it
-// goes by itself. (What gives and ends each is with the thing that does: gear.ts, zombies.ts.)
+// goes by itself. (What gives and ends each is with the thing that does: gear.ts, robots.ts.)
 
 import type { Key } from '../i18n/keys'
 
@@ -12,7 +12,7 @@ export const EFFECTS = {
   fracture: { isGood: false, isLame: true },
   infection: { isGood: false, health: -0.2, least: 25, rest: 0.5, isLasting: true },
   trauma: { isGood: false, rest: 0.6, isMedical: true },
-  virus: { isGood: false, health: -0.12, least: 40, rest: 0.7, isLasting: true, isMedical: true },
+  nerveDamage: { isGood: false, health: -0.12, least: 40, rest: 0.7, isLasting: true, isMedical: true },
   /** In razor wire (ruinModel.ts `isWire`): through a roll of it in about two seconds. */
   wire: { isGood: false, health: -6, everyS: 0.75, pace: 0.35, isCaught: true, isThere: true, isLasting: true },
   energized: { isGood: true, rest: 2 },

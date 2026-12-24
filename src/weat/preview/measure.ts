@@ -5,8 +5,8 @@
 import { gunAt, newStack } from '../gear'
 import { setGunEdits } from '../gunEdits'
 import type { Gun } from '../guns'
-import type { Zombie } from '../horde'
-import type { ZombieKind } from '../zombies'
+import type { Robot } from '../horde'
+import type { RobotKind } from '../robots'
 import { GROUND_Y, LANE } from './ground'
 import { heldStack, type Of } from './held'
 import { ALONG, LocalWorld } from './local'
@@ -28,11 +28,11 @@ let shared: LocalWorld | null = null
 /** One who fires, and one who stands there, on the lane: one after another, in one world, which takes longer to make than to fire in. */
 class Firing {
   private local = (shared ??= new LocalWorld(() => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32))
-  private zombie: Zombie
+  private robot: Robot
   gun!: Gun
-  constructor(private of: Of, private target: ZombieKind, private far: number, private isLasting: boolean) {
+  constructor(private of: Of, private target: RobotKind, private far: number, private isLasting: boolean) {
     seed = SEED
-    this.zombie = this.next()
+    this.robot = this.next()
   }
   /** Another there, and the gun full. */
   next() {
@@ -41,31 +41,31 @@ class Firing {
     me.pack[0] = { ...heldStack(this.of.gun, this.of.scope), left: Infinity }
     this.gun = gunAt(me.pack, 0)!
     world.horde.clearIf(() => true)
-    this.zombie = world.horde.add(this.target, LANE.x + this.far, GROUND_Y, LANE.z)
-    if (this.isLasting) this.zombie.health = Infinity
-    return this.zombie
+    this.robot = world.horde.add(this.target, LANE.x + this.far, GROUND_Y, LANE.z)
+    if (this.isLasting) this.robot.health = Infinity
+    return this.robot
   }
   /** One shot, as soon as it can be, filled first where it is empty: what it did, and when. */
   shot() {
     const { world, me } = this.local
     const gun = me.pack[0]!
-    const { zombie } = this
+    const { robot } = this
     if (!gun.loaded) {
       me.pack[1] = newStack(this.gun.ammo, 0, this.gun.holds)
       this.local.hear({ t: 'reload' })
       while (me.reload) this.go(STEP_S)
     }
     // (Each at one who stands where they stood at first.)
-    Object.assign(zombie, { x: LANE.x + this.far, z: LANE.z, facing: -ALONG, stunS: Infinity, push: { x: 0, z: 0 } })
-    const was = zombie.health
+    Object.assign(robot, { x: LANE.x + this.far, z: LANE.z, facing: -ALONG, stunS: Infinity, push: { x: 0, z: 0 } })
+    const was = robot.health
     let damage = 0
     this.local.heard = (news) => {
-      for (const n of news) if (n.t === 'zombieHurt' && n.is !== 'bleeding') damage += n.damage
+      for (const n of news) if (n.t === 'robotHurt' && n.is !== 'bleeding') damage += n.damage
     }
     const at = world.time
     this.local.hear({ t: 'shoot', facing: ALONG })
     this.go(this.gun.everyS)
-    return { at, damage, isDead: was > 0 && zombie.health <= 0 }
+    return { at, damage, isDead: was > 0 && robot.health <= 0 }
   }
   private go(s: number) {
     for (let left = s; left > 1e-6; left -= STEP_S) this.local.turn(Math.min(STEP_S, left))
@@ -75,7 +75,7 @@ class Firing {
   }
 }
 
-export function measured(of: Of, target: ZombieKind, far: number): Measured {
+export function measured(of: Of, target: RobotKind, far: number): Measured {
   setGunEdits(of.edits)
   const lasting = new Firing(of, target, far, true)
   const from = lasting.time
@@ -103,7 +103,7 @@ export function measured(of: Of, target: ZombieKind, far: number): Measured {
 }
 
 /** What one shot does so far off, those that miss counted too. */
-export function perShotAt(of: Of, target: ZombieKind, far: number): number {
+export function perShotAt(of: Of, target: RobotKind, far: number): number {
   setGunEdits(of.edits)
   const firing = new Firing(of, target, far, true)
   let all = 0

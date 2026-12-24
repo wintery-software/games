@@ -7,7 +7,7 @@ export default {
     heart: '심장을 다시 시작하는 중',
     leftFoot: '왼발을 찾는 중',
     hands: '왼손과 오른손을 구분하는 중',
-    brain: '뇌 반환을 두고 좀비와 협상하는 중',
+    brain: '뇌 반환을 두고 The Creator와 협상하는 중',
     gravity: '중력에 현재 위치를 보고하는 중',
     funeral: '장례비를 환불하는 중',
     same: '여전히 본인인지 확인하는 중',

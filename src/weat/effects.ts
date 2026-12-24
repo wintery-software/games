@@ -11,7 +11,7 @@ const PUFFS = 220
 const LIGHTS = 2
 const G = 14
 const WOUND = ['#e5383b', '#b3202a', '#f26b6b']
-/** A zombie's blood is old; and what is in the ones that spit and burst. */
+/** A robot's blood is old; and what is in the ones that spray and burst. */
 const GORE = ['#6e1c1a', '#4f1a18', '#7a4a3a']
 const BILE = ['#a9cf4a', '#7f9f36', '#c9d95a']
 const PANE = ['#a9c3cc', '#7f9aa3', '#dbe8ec']
@@ -40,8 +40,8 @@ export class Effects {
   private shells: Shell[] = []
   private shellGeometry = new T.IcosahedronGeometry(0.16, 1)
   private shellMaterial = new T.MeshLambertMaterial({ color: '#2b2f36' })
-  private spitGeometry = new T.IcosahedronGeometry(0.13, 0)
-  private spitMaterial = new T.MeshLambertMaterial({ color: BILE[0], emissive: BILE[1], emissiveIntensity: 0.5 })
+  private sprayGeometry = new T.IcosahedronGeometry(0.13, 0)
+  private sprayMaterial = new T.MeshLambertMaterial({ color: BILE[0], emissive: BILE[1], emissiveIntensity: 0.5 })
   private sweeps = Array.from({ length: SWEEPS }, () => ({ mesh: new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(9, 3)), new T.MeshBasicMaterial({ color: '#f4f8fb', transparent: true, side: T.DoubleSide, depthWrite: false })), age: SWEEP_S }))
   private traces = Array.from({ length: TRACES }, () => ({ mesh: new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: '#ffe9ae', transparent: true, depthWrite: false })), age: TRACE_S }))
   private nextTrace = 0
@@ -80,7 +80,7 @@ export class Effects {
   wound(x: number, y: number, z: number, damage: number) {
     for (let i = 0; i < 5 + damage * 0.22; i++) this.chip(WOUND[i % 3], x + (Math.random() - 0.5) * 0.3, y + 0.5 + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.3, 2.2, y)
   }
-  /** A zombie struck; and one that is dead. */
+  /** A robot struck; and one that is dead. */
   gore(x: number, y: number, z: number, damage: number) {
     for (let i = 0; i < 4 + damage * 0.2; i++) this.chip(GORE[i % 3], x + (Math.random() - 0.5) * 0.3, y + Math.random() * 0.4, z + (Math.random() - 0.5) * 0.3, 2.2, y - 0.9)
   }
@@ -90,8 +90,8 @@ export class Effects {
     for (let i = 0; i < 26; i++) this.puff(false, x, y + 0.8, z, r * 1.7, 0.28 + Math.random() * 0.3, 0.9 + Math.random() * 0.8, '#8fa348')
   }
   /** Bile spat from there to here. */
-  spit(from: number[], to: number[], s: number) {
-    const mesh = new T.Mesh(this.spitGeometry, this.spitMaterial)
+  spray(from: number[], to: number[], s: number) {
+    const mesh = new T.Mesh(this.sprayGeometry, this.sprayMaterial)
     mesh.castShadow = true
     this.group.add(mesh)
     this.shells.push({ from, to, s, age: 0, mesh, lift: 0.35 + s * 0.8 })
@@ -165,7 +165,7 @@ export class Effects {
   all(x: number, y: number, z: number) {
     this.sweep(x, y, z, 0, 1, 1)
     this.shot([x, y, z], [[x, y, z + 1]])
-    this.spit([x, y, z], [x, y, z], 1)
+    this.spray([x, y, z], [x, y, z], 1)
     this.shell([x, y, z], [x, y, z], 1)
     this.chip(GORE[0], x, y, z, 1, y)
     for (const p of this.puffs) if (p) p.age = Math.max(0, p.age)
@@ -268,7 +268,7 @@ export class Effects {
       if (k < 1) continue
       this.group.remove(s.mesh)
       this.shells.splice(this.shells.indexOf(s), 1)
-      if (s.mesh.geometry === this.spitGeometry) this.splash(at[0], at[1], at[2])
+      if (s.mesh.geometry === this.sprayGeometry) this.splash(at[0], at[1], at[2])
     }
   }
   /** Those that are there, as they are now, one after another from the first of each kind: no more than those are drawn. */

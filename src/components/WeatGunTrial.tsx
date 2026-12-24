@@ -20,10 +20,10 @@ import { LANE } from '@/weat/preview/ground'
 import { numbersOf, type Of, type Scope, takesScope } from '@/weat/preview/held'
 import { AIM_H, APART, BOARD, GunTrial, NO_TALLY, type Tally, type Trial } from '@/weat/preview/gunTrial'
 import { QUALITIES } from '@/weat/quality'
-import { affixName, gearName, zombieName } from '@/weat/say'
+import { affixName, gearName, robotName } from '@/weat/say'
 import { STRUCK_R } from '@/weat/shot'
 import { FIRST_WAY } from '@/weat/turning'
-import { ZOMBIE_KINDS } from '@/weat/zombies'
+import { ROBOT_KINDS } from '@/weat/robots'
 
 /** The lane lies level across the picture, from left to right. */
 const TURN = -FIRST_WAY
@@ -34,7 +34,7 @@ const METRE_PX = 32
 const ROOM = 3
 const FAR_LEAST = 2
 const MANY = [1, 3, 5] as const
-const TARGETS = [{ value: 'board', label: '靶板' }, ...ZOMBIE_KINDS.map((k) => ({ value: k, label: zombieName(k) }))] as const
+const TARGETS = [{ value: 'board', label: '靶板' }, ...ROBOT_KINDS.map((k) => ({ value: k, label: robotName(k) }))] as const
 /** A list as wide as what is in it, and no narrower than its button. */
 const LIST = 'shadcn w-auto min-w-(--anchor-width)'
 /** What a gun is aimed with: its own sights, or a scope of each quality. */
@@ -46,13 +46,13 @@ const fixed = (v: number, n = 0) => v.toLocaleString('zh-CN', { maximumFractionD
 
 /**
  * The gun tried in the game itself, with the numbers as they are typed (`edits`), beside what is kept (`kept`): on the
- * lane, against a board or zombies; and what those numbers come to, against its own before or another gun's.
+ * lane, against a board or robots; and what those numbers come to, against its own before or another gun's.
  */
 export default function WeatGunTrial({ kind, edits, kept, className }: { kind: GunKind; edits: GunEdits; kept: GunEdits; /** Of the picture. */ className: string }) {
   const [play, setPlay] = useState<Play | null>(null)
   const [tally, setTally] = useState<Tally>(NO_TALLY)
   const trial = useMemo(() => new GunTrial(setTally), [])
-  const [set, setSet] = useState<Omit<Trial, 'gun' | 'scope'>>({ target: 'walker', far: 10, many: 1, isComing: false })
+  const [set, setSet] = useState<Omit<Trial, 'gun' | 'scope'>>({ target: 'humanoid', far: 10, many: 1, isComing: false })
   const change = (some: Partial<typeof set>) => setSet((was) => ({ ...was, ...some }))
   const [isModel, setIsModel] = useState(false)
   const [isLoud, setIsLoud] = useState(false)
@@ -264,7 +264,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
           these={own}
           those={other}
           name={againsts.find((a) => a.value === against)!.label}
-          target={set.target === 'board' ? 'walker' : set.target}
+          target={set.target === 'board' ? 'humanoid' : set.target}
           far={far}
         />
       </Part>

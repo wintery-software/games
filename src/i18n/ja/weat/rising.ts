@@ -7,7 +7,7 @@ export default {
     heart: '心臓を再起動しています',
     leftFoot: '左足を探しています',
     hands: '右手と左手を見分けています',
-    brain: '脳の返却をゾンビと交渉しています',
+    brain: '脳の返却を The Creator と交渉しています',
     gravity: '重力に現在地を報告しています',
     funeral: '葬儀代を返金しています',
     same: '本人であることを確認しています',

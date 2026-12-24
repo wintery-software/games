@@ -1,6 +1,6 @@
 // The body of whoever walks the world, a person or one of them: one shape with joints in it, bent by its bones, so that
 // all of someone is drawn at once, however many joints they have. Its parts are built where they are as one stands
-// upright, each on its bone (model.ts, zombieModel.ts); motion.ts says how the bones are turned.
+// upright, each on its bone (model.ts, robotModel.ts); motion.ts says how the bones are turned.
 
 import * as T from 'three'
 

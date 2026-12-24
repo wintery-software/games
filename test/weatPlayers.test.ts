@@ -20,7 +20,7 @@ beforeAll(async () => {
 })
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 const [X, Z] = [47.5, 47.5]
-const make = () => new World(sandbox, VILLAGE, undefined, seeded(), () => 0, undefined, { isBuildable: false, hasZombies: false })
+const make = () => new World(sandbox, VILLAGE, undefined, seeded(), () => 0, undefined, { isBuildable: false, hasRobots: false })
 /** Someone on the village's square, so far south of its middle, with that in hand. */
 function put(w: World, id: string, dz = 0, holds?: GearKind) {
   const p = Object.assign(w.join(id, id), { x: X, z: Z + dz, y: w.grid.floorUnder(X, Z + dz, HEIGHT), facing: 0, sparedUntil: 0 })
@@ -55,11 +55,11 @@ describe('player against player', () => {
     expect(news.find((n) => n.t === 'hurt')).toMatchObject({ id: 'b', by: 'a' })
     expect(news.find((n) => n.t === 'thrown')).toMatchObject({ id: 'b', isLow: true, z: expect.any(Number) })
   })
-  test('one sweep strikes zombies and players alike, no more than it can', () => {
+  test('one sweep strikes robots and players alike, no more than it can', () => {
     const w = make()
     put(w, 'a', 0, 'knife')
     const b = put(w, 'b', 1.1)
-    const z = w.horde.add('brute', X, b.y, Z + 0.7)
+    const z = w.horde.add('demolisher', X, b.y, Z + 0.7)
     const full = z.health
     swing(w, 'a')
     expect(z.health).toBeLessThan(full)
@@ -67,12 +67,12 @@ describe('player against player', () => {
     const w2 = make()
     put(w2, 'a', 0, 'katana')
     const b2 = put(w2, 'b', 1.1)
-    const z2 = w2.horde.add('brute', X, b2.y, Z + 0.7)
+    const z2 = w2.horde.add('demolisher', X, b2.y, Z + 0.7)
     swing(w2, 'a')
     expect(z2.health).toBeLessThan(full)
     expect(b2.health).toBeLessThan(HEALTH_MAX)
   })
-  test('a pistol’s shot strikes the first in its way, zombie or player', () => {
+  test('a pistol’s shot strikes the first in its way, robot or player', () => {
     const w = make()
     put(w, 'a', 0, 'pistol')
     const [b, c] = [put(w, 'b', 3), put(w, 'c', 5)]
@@ -80,7 +80,7 @@ describe('player against player', () => {
     expect(HEALTH_MAX - b.health).toBeGreaterThan(GEAR.pistol.damage * ON_PLAYERS * 0.8)
     expect(c.health).toBe(HEALTH_MAX)
     const was = b.health
-    const z = w.horde.add('brute', X, b.y, Z + 1.5)
+    const z = w.horde.add('demolisher', X, b.y, Z + 1.5)
     const full = z.health
     run(w, 1)
     Object.assign(z, { x: X, z: Z + 1.5 })
@@ -128,7 +128,7 @@ describe('player against player', () => {
     expect(died).toMatchObject({ id: 'b', cause: { what: 'player' } })
     expect(died!.t === 'died' && died!.cause.gear).toBeUndefined()
   })
-  test('no one strikes another where it is safe; in a building left to the zombies they do', () => {
+  test('no one strikes another where it is safe; in a building left to the robots they do', () => {
     const lost = (isSafe: boolean) => {
       const w = make()
       const place = PLACES.find((p) => planOf(p.id)?.isSafe === isSafe && !planOf(p.id).isPrivate)!.id
@@ -167,7 +167,7 @@ describe('up again after a fall', () => {
     // (The loading screen: however long it takes.)
     const a = Object.assign(put(w, 'a', 0, 'bat'), { x: b.x, y: b.y, z: b.z - 1.2 })
     a.fallFrom = a.y
-    w.horde.add('walker', b.x, b.y, b.z + 1)
+    w.horde.add('humanoid', b.x, b.y, b.z + 1)
     swing(w, 'a')
     run(w, 8)
     expect(b).toMatchObject({ isDown: true, health: HEALTH_MAX })
@@ -181,7 +181,7 @@ describe('up again after a fall', () => {
     const { w, b, beside } = risen()
     expect(PROOF_S).toBe(5)
     swing(w, 'a')
-    w.horde.add('walker', X, b.y, Z + 2)
+    w.horde.add('humanoid', X, b.y, Z + 2)
     run(w, 4.5)
     expect(b.health).toBe(HEALTH_MAX)
     expect(isProof(b.effects)).toBe(true)

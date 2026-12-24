@@ -1,7 +1,7 @@
 import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
 
 import { colourOf } from '@/components/colours'
-import { drawPin, drawPlayer, drawSign, drawSkull, drawZombies, drawZones } from '@/components/mapMarks'
+import { drawPin, drawPlayer, drawSign, drawSkull, drawRobots, drawZones } from '@/components/mapMarks'
 import type { TurnCompass } from '@/components/WeatCompass'
 import { drawRoom } from '@/components/weatRoomMap'
 import { SmallMap } from '@/components/weatSmallMap'
@@ -44,8 +44,8 @@ const BADGE_R_PX = 20
 const MARK_R_PX = 4
 /** Half a place's plate on the small map, and half the player's home there (px). */
 const PLATE_R_PX = 11
-/** The zombies within so far of the player are shown (m). */
-const ZOMBIES_R = 100
+/** The robots within so far of the player are shown (m). */
+const ROBOTS_R = 100
 /** The player's arrow, half its size, and where they last fell, all of it (px). */
 const ARROW_R_PX = 11
 const SKULL_PX = SKULL.length * SQUARE_PX
@@ -92,8 +92,8 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       const view = w && h && me && now.current.next(dt, w, h)
       if (!view) return
       const { room } = view
-      const zombies = room ? room.zombies : play.zombiesNear(ZOMBIES_R)
-      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${shopNamesAt()},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs},${play.level},${JSON.stringify(play.rises)}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const robots = room ? room.robots : play.robotsNear(ROBOTS_R)
+      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${shopNamesAt()},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs},${play.level},${JSON.stringify(play.rises)}` + robots.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const isSmall = !names && !view.isWhole
@@ -102,7 +102,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       if (el.height !== Math.round(h * dpr)) el.height = Math.round(h * dpr)
       if (room) return drawRoom(g, room, view.turn, w)
       if (play.flat !== flat || shopNamesAt() !== named) [landmarks, flat, named, laid] = [placesOnMap(play.flat), play.flat, shopNamesAt(), '']
-      if (isSmall) return drawSmall(g, play, view, me, w, landmarks, zombies)
+      if (isSmall) return drawSmall(g, play, view, me, w, landmarks, robots)
       if (names) {
         // What lies over the names, to a few pixels: they are laid out anew only once it has gone so far.
         const over = (p: Place, r: number, up = 0): Over => {
@@ -114,7 +114,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
         if (as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, widthOf, overs, play.rises)), (laid = as)
       }
       g.font = font
-      draw(g, play, view, me, w, h, dpr, names?.current ?? null, landmarks, now.current.marks, zombies)
+      draw(g, play, view, me, w, h, dpr, names?.current ?? null, landmarks, now.current.marks, robots)
     }
     raf = requestAnimationFrame(turn)
     return () => (cancelAnimationFrame(raf), ro.disconnect())
@@ -151,7 +151,7 @@ function drawRoute(g: CanvasRenderingContext2D, play: Play, at: (x: number, z: n
 }
 
 /** The small map: round, in squares (weatSmallMap.ts), with nothing written on it. */
-function drawSmall(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, size: number, landmarks: readonly Landmark[], zombies: Place[]) {
+function drawSmall(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, size: number, landmarks: readonly Landmark[], robots: Place[]) {
   const map = new SmallMap(g, size)
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, view.turn)
   map.begin()
@@ -169,13 +169,13 @@ function drawSmall(g: CanvasRenderingContext2D, play: Play, view: View, me: { x:
     there.push([px, py])
     map.sign(kind, [px, py])
   }
-  map.zombies(zombies.map(({ x, z }) => at(x, z)))
+  map.robots(robots.map(({ x, z }) => at(x, z)))
   if (play.fellAt) map.skull(at(play.fellAt.x, play.fellAt.z))
   if (play.mark) map.pin(at(play.mark.x, play.mark.z))
   map.end(at(me.x, me.z), headingOnMap(me.facing, view.turn))
 }
 
-function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, names: MapNames | null, landmarks: readonly Landmark[], marks: Mark[], zombies: Place[]) {
+function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, names: MapNames | null, landmarks: readonly Landmark[], marks: Mark[], robots: Place[]) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
   g.clearRect(0, 0, w, h)
   g.translate(w / 2, h / 2)
@@ -233,7 +233,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     g.stroke()
   }
 
-  drawZombies(g, dpr, zombies.map(({ x, z }) => at(x, z)))
+  drawRobots(g, dpr, robots.map(({ x, z }) => at(x, z)))
 
   if (play.fellAt) drawSkull(g, dpr, at(play.fellAt.x, play.fellAt.z))
   if (play.mark) drawPin(g, dpr, at(play.mark.x, play.mark.z))

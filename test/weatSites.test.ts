@@ -146,11 +146,11 @@ describe('searching', () => {
 
 describe('the aid station', () => {
   test('it ends what nothing else does, for coins', () => {
-    const p = { effects: { virus: null, bleeding: 12, fed: 30 } as Effects, health: 60, coins: billsOf({ effects: { virus: null }, health: HEALTH_MAX })[0].coins + 10 }
-    expect(Object.values(GEAR).some((g) => 'cures' in g && (g.cures as readonly string[])?.includes('virus'))).toBe(false)
-    expect(effectOf('virus').isLasting).toBe(true)
-    expect(billsOf(p).map((b) => b.what)).toEqual(['virus', 'bleeding', 'wounds'])
-    expect(treat(p, 'virus')).toBe(true)
+    const p = { effects: { nerveDamage: null, bleeding: 12, fed: 30 } as Effects, health: 60, coins: billsOf({ effects: { nerveDamage: null }, health: HEALTH_MAX })[0].coins + 10 }
+    expect(Object.values(GEAR).some((g) => 'cures' in g && (g.cures as readonly string[])?.includes('nerveDamage'))).toBe(false)
+    expect(effectOf('nerveDamage').isLasting).toBe(true)
+    expect(billsOf(p).map((b) => b.what)).toEqual(['nerveDamage', 'bleeding', 'wounds'])
+    expect(treat(p, 'nerveDamage')).toBe(true)
     expect(p.effects).toEqual({ bleeding: 12, fed: 30 })
     expect(p.coins).toBe(10)
     expect(treat(p, 'wounds')).toBe(false)

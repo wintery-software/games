@@ -49,12 +49,12 @@ export default {
     immuneTo: '免疫',
     timeLeft: '剩余时间',
     treatment: '治疗',
-    // A zombie's.
+    // A robot's.
     frontGuard: '正面伤害减免',
-    spitRange: '喷吐距离',
+    sprayRange: '喷洒距离',
     burstDamage: '自爆伤害',
     burstRange: '自爆范围',
-    screamRange: '尖叫范围',
+    callRange: '警报范围',
     inflicts: '造成状态',
     // What the parts put on a weapon change besides.
     criticalChance: '暴击几率',

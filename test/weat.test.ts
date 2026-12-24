@@ -33,8 +33,8 @@ beforeAll(async () => {
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 /** Noon there, on the shortest day of a year: day, as every world here has it unless it says otherwise. */
 const NOON = Date.UTC(2026, 11, 21, 20)
-/** Built in, and no zombies about. */
-const BUILT: Rules = { isBuildable: true, hasZombies: false }
+/** Built in, and no robots about. */
+const BUILT: Rules = { isBuildable: true, hasRobots: false }
 const make = (kept?: Kept, now = () => NOON, rules = BUILT) => new World(sandbox, VILLAGE, kept, seeded(), now, undefined, rules)
 /** Runs the world on for `s` seconds; all that was told, and what each player was told alone. */
 function run(w: World, s: number, each?: () => void) {

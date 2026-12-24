@@ -7,7 +7,7 @@ export default {
     heart: 'Reiniciando el corazón',
     leftFoot: 'Buscando tu pie izquierdo',
     hands: 'Distinguiendo la mano izquierda de la derecha',
-    brain: 'Negociando la devolución de tu cerebro',
+    brain: 'Negociando con The Creator la devolución de tu cerebro',
     gravity: 'Comunicando tu posición a la gravedad',
     funeral: 'Reembolsando el funeral',
     same: 'Confirmando que sigues siendo tú',

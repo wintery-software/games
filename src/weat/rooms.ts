@@ -3,13 +3,13 @@
 // is), for the server and the page alike; how it looks is another file's (roomModel.ts), the page's alone.
 //
 // Rooms lie in the same coordinates as the land, past its east edge, each in a place of its own (`slot`): so walking,
-// blows, zombies and things on the ground go on in them as they do outside.
+// blows, robots and things on the ground go on in them as they do outside.
 
 import type { Key } from '../i18n/keys'
 import { CHUNK, CHUNK_CELLS, cornerOf, HEIGHT, inChunk, isAmongRooms, ROOMS_D, ROOMS_X } from './grid'
 import { cellOf } from './kinds'
 import type { GateKind } from './passage'
-import type { ZombieKind } from './zombies'
+import type { RobotKind } from './robots'
 
 /** From one room to the next, and how far in from its place's corner a room begins (cells). */
 const PITCH = 128
@@ -71,7 +71,7 @@ export type RoomPlan = {
   zones?: readonly RoomZone[]
   /** Those who work there, armed (staff.ts): so many, from the least to the most; where each may stand, and what they face there; and in which of its zones they have no one hold a gun. */
   staff?: { n: readonly [least: number, most: number]; posts: readonly Post[]; zone: RoomZoneId }
-  /** No zombie comes into it or after who is in it, and no player strikes another there. */
+  /** No robot comes into it or after who is in it, and no player strikes another there. */
   isSafe: boolean
   /** Each player has one of their own, alone in it. (Else whoever is in it is in the same one.) */
   isPrivate: boolean
@@ -102,8 +102,8 @@ export type Place = {
   doors?: { x: number; z: number; faces: Side | readonly [x: number, z: number]; w: number; /** What opens in it: leaves, unless told. */ kind?: GateKind }[]
   /** What is left of a store the war has shut (SHUT_SIGNS in signs.ts, ruinPlaces.ts), or of a place that is no more: no way in leads anywhere. */
   isShut?: boolean
-  /** The zombies in it, once someone comes in: so many, somewhere from the least to the most, and what share of them is of each kind. */
-  haunt?: { n: readonly [least: number, most: number]; kinds: Partial<Record<ZombieKind, number>> }
+  /** The robots in it, once someone comes in: so many, somewhere from the least to the most, and what share of them is of each kind. */
+  haunt?: { n: readonly [least: number, most: number]; kinds: Partial<Record<RobotKind, number>> }
 }
 
 /** The room someone is in: which building's, and where it lies. */

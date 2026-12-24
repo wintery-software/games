@@ -46,7 +46,7 @@ export default {
   fell: { title: '你死了', cause: '死因', lived: '存活', dug: '挖掘', put: '放置', felled: '击倒', slain: '击杀', coins: '获得金币', rise: '重生' },
   /** What felled someone: by itself; and in a line about them. `by` is a name. */
   cause: {
-    zombie: '丧尸',
+    robot: '智械',
     car: '汽车',
     wounds: '伤势',
     self: '自己',

@@ -27,14 +27,14 @@ const RANGES: Record<Pay | Fee, Range> = {
   'fee/infection': { from: 0, to: 1000, step: 5 },
   'fee/fracture': { from: 0, to: 1000, step: 5 },
   'fee/trauma': { from: 0, to: 1000, step: 5 },
-  'fee/virus': { from: 0, to: 5000, step: 50 },
+  'fee/nerveDamage': { from: 0, to: 5000, step: 50 },
   'fee/health': { from: 0, to: 50, step: 1 },
   'fee/surgery': { from: 0, to: 100_000, step: 1000 },
   'fee/point': { from: 0, to: 1000, step: 10 },
 }
 /** What some of them come to, for so much of what they are paid or charged for. */
 const EXAMPLES: Partial<Record<Pay | Fee, readonly [name: string, times: number]>> = {
-  'pay/kill': ['4 只丧尸', 4],
+  'pay/kill': ['4 台智械', 4],
   'pay/scoutMetre': ['500 米', 500],
   'pay/carryMetre': ['500 米', 500],
   'pay/crate': [`每半小时上限 ${CRATES_MOST} 箱`, CRATES_MOST],
@@ -84,7 +84,7 @@ function OffersNow() {
               <li key={o.id} className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-2">
                 <span className="min-w-0">
                   {textOf(errandSaid(o))}
-                  {o.is === 'clear' && <span className="block text-xs text-muted-foreground">{t('weat.errand.zombies', { n: o.n })}</span>}
+                  {o.is === 'clear' && <span className="block text-xs text-muted-foreground">{t('weat.errand.robots', { n: o.n })}</span>}
                 </span>
                 <Money n={o.pay} className="font-medium" />
               </li>

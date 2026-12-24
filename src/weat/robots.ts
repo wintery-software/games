@@ -1,4 +1,4 @@
-// The kinds of zombies, each its own numbers: what horde.ts moves them by, and stage and page show.
+// The kinds of robots, each its own numbers: what horde.ts moves them by, and stage and page show.
 
 import type { EffectKind } from './effectKinds'
 import { gearOf, newStack, type GearKind, type Stack } from './gear'
@@ -10,7 +10,7 @@ import { rollQuality } from './quality'
  * `gives`: what its blow may leave one with: how likely, and for how long (s). `share`: how many of it there are among
  * the rest, once someone has lived so long (`fromS`); `xp`: the experience it brings (attributes.ts); coins it never does (errands.ts).
  */
-export type ZombieInfo = {
+export type RobotInfo = {
   health: number
   v: number
   strollV: number
@@ -25,52 +25,53 @@ export type ZombieInfo = {
   gives?: readonly { effect: EffectKind; chance: number; s: number }[]
   /** Blows from the front do it only so much harm. */
   guard?: number
-  /** It spits at what is so far off (m), and stays there. */
-  spitR?: number
+  /** It sprays at what is so far off (m), and stays there. */
+  sprayR?: number
   /** It bursts as it dies, or beside someone: so far (m), so hard. */
   burst?: { r: number; damage: number }
-  /** Its scream calls those within so far (m). */
-  screamR?: number
+  /** Its siren calls those within so far (m). */
+  callR?: number
   /** How likely it leaves something, how good that is (`luck`: quality.ts; 1 without it), and what it leaves more of than others. */
   dropChance: number
   luck?: number
   drops?: Partial<Record<GearKind, number>>
 }
 
-const SCRATCH = { effect: 'bleeding', chance: 0.12, s: 25 } as const
-const BITE = { effect: 'infection', chance: 0.03, s: 0 } as const
+const CUT = { effect: 'bleeding', chance: 0.12, s: 25 } as const
+/** (Rust and filth in the wound.) */
+const FILTH = { effect: 'infection', chance: 0.03, s: 0 } as const
 /** What only a doctor ends. */
-const VIRUS = { effect: 'virus', chance: 0.05, s: 0 } as const
+const NERVE_DAMAGE = { effect: 'nerveDamage', chance: 0.05, s: 0 } as const
 const TRAUMA = { effect: 'trauma', chance: 0.18, s: 5400 } as const
 
-export const ZOMBIES = {
-  walker: { health: 48, v: 1.35, strollV: 0.5, damage: 9, everyS: 1.5, reach: 0.95, mass: 1, h: 1.7, xp: 10, share: 50, fromS: 0, gives: [SCRATCH, BITE], dropChance: 0.35 },
-  crawler: { health: 26, v: 0.8, strollV: 0.3, damage: 8, everyS: 1.3, reach: 0.9, mass: 0.7, h: 0.6, xp: 8, share: 12, fromS: 30, gives: [{ effect: 'bleeding', chance: 0.35, s: 30 }, BITE], dropChance: 0.25 },
-  runner: { health: 32, v: 3.9, strollV: 0.8, damage: 8, everyS: 1, reach: 0.95, mass: 0.8, h: 1.7, xp: 16, share: 12, fromS: 90, gives: [SCRATCH, BITE], dropChance: 0.4, drops: { sportsDrink: 30, energyBar: 20 } },
-  bloater: { health: 70, v: 1, strollV: 0.4, damage: 0, everyS: 2, reach: 1.2, mass: 1.6, h: 1.7, xp: 20, share: 7, fromS: 150, burst: { r: 2.6, damage: 34 }, dropChance: 0.5, drops: { cannedBeans: 30, sandwich: 20 } },
-  spitter: { health: 40, v: 1.25, strollV: 0.5, damage: 7, everyS: 2.6, reach: 0.95, mass: 0.9, h: 1.7, xp: 20, share: 8, fromS: 180, gives: [{ effect: 'poison', chance: 1, s: 14 }, VIRUS], spitR: 8, dropChance: 0.45, drops: { antibiotics: 12, water: 20 } },
-  screamer: { health: 36, v: 1.7, strollV: 0.4, damage: 6, everyS: 1.2, reach: 0.95, mass: 0.8, h: 1.7, xp: 20, share: 5, fromS: 240, gives: [SCRATCH], screamR: 40, dropChance: 0.5, drops: { painkiller: 30, bandage: 20 } },
-  riot: { health: 110, v: 1.2, strollV: 0.5, damage: 14, everyS: 1.6, reach: 1, mass: 1.8, h: 1.75, xp: 40, share: 6, fromS: 240, guard: 0.4, gives: [SCRATCH, VIRUS], dropChance: 0.8, luck: 1.5, drops: { baton: 90, firstAidKit: 25, pistolRounds: 40 } },
-  brute: { health: 200, v: 1.15, strollV: 0.4, damage: 26, everyS: 2.2, reach: 1.25, mass: 3.5, h: 2.1, xp: 60, share: 4, fromS: 300, gives: [{ effect: 'fracture', chance: 0.2, s: 600 }, TRAUMA], dropChance: 1, luck: 2, drops: { sledgehammer: 20, fireAxe: 20, firstAidKit: 25 } },
-} satisfies Record<string, ZombieInfo>
+export const ROBOTS = {
+  humanoid: { health: 48, v: 1.35, strollV: 0.5, damage: 9, everyS: 1.5, reach: 0.95, mass: 1, h: 1.7, xp: 10, share: 50, fromS: 0, gives: [CUT, FILTH], dropChance: 0.35 },
+  courier: { health: 26, v: 0.8, strollV: 0.3, damage: 8, everyS: 1.3, reach: 0.9, mass: 0.7, h: 0.6, xp: 8, share: 12, fromS: 30, gives: [{ effect: 'bleeding', chance: 0.35, s: 30 }, FILTH], dropChance: 0.25 },
+  hound: { health: 32, v: 3.9, strollV: 0.8, damage: 8, everyS: 1, reach: 0.95, mass: 0.8, h: 1.7, xp: 16, share: 12, fromS: 90, gives: [CUT, FILTH], dropChance: 0.4, drops: { sportsDrink: 30, energyBar: 20 } },
+  charger: { health: 70, v: 1, strollV: 0.4, damage: 0, everyS: 2, reach: 1.2, mass: 1.6, h: 1.7, xp: 20, share: 7, fromS: 150, burst: { r: 2.6, damage: 34 }, dropChance: 0.5, drops: { cannedBeans: 30, sandwich: 20 } },
+  sprayer: { health: 40, v: 1.25, strollV: 0.5, damage: 7, everyS: 2.6, reach: 0.95, mass: 0.9, h: 1.7, xp: 20, share: 8, fromS: 180, gives: [{ effect: 'poison', chance: 1, s: 14 }, NERVE_DAMAGE], sprayR: 8, dropChance: 0.45, drops: { antibiotics: 12, water: 20 } },
+  patrol: { health: 36, v: 1.7, strollV: 0.4, damage: 6, everyS: 1.2, reach: 0.95, mass: 0.8, h: 1.7, xp: 20, share: 5, fromS: 240, gives: [CUT], callR: 40, dropChance: 0.5, drops: { painkiller: 30, bandage: 20 } },
+  riot: { health: 110, v: 1.2, strollV: 0.5, damage: 14, everyS: 1.6, reach: 1, mass: 1.8, h: 1.75, xp: 40, share: 6, fromS: 240, guard: 0.4, gives: [CUT, NERVE_DAMAGE], dropChance: 0.8, luck: 1.5, drops: { baton: 90, firstAidKit: 25, pistolRounds: 40 } },
+  demolisher: { health: 200, v: 1.15, strollV: 0.4, damage: 26, everyS: 2.2, reach: 1.25, mass: 3.5, h: 2.1, xp: 60, share: 4, fromS: 300, gives: [{ effect: 'fracture', chance: 0.2, s: 600 }, TRAUMA], dropChance: 1, luck: 2, drops: { sledgehammer: 20, fireAxe: 20, firstAidKit: 25 } },
+} satisfies Record<string, RobotInfo>
 
-export type ZombieKind = keyof typeof ZOMBIES
-export const ZOMBIE_KINDS = Object.keys(ZOMBIES) as ZombieKind[]
+export type RobotKind = keyof typeof ROBOTS
+export const ROBOT_KINDS = Object.keys(ROBOTS) as RobotKind[]
 
 /** What each level after the first adds, as a share of what one of the first has. (`xp` grows as what a player's own level takes: attributes.ts. `v` keeps the quickest of the last slower than a survivor worn out who runs.) */
 const EACH_LEVEL = { health: 0.1, damage: 0.06, v: 0.005, xp: 0.125, dropChance: 0.02, luck: 0.02 } as const
-export const ZOMBIE_LEVEL_MAX = 20
-const grown = new Map<string, ZombieInfo>()
+export const ROBOT_LEVEL_MAX = 20
+const grown = new Map<string, RobotInfo>()
 /** A kind's numbers, at a level: that of the zone it comes from (zones.ts). */
-export function zombieOf(kind: ZombieKind, level = 1): ZombieInfo {
-  const info: ZombieInfo = ZOMBIES[kind]
+export function robotOf(kind: RobotKind, level = 1): RobotInfo {
+  const info: RobotInfo = ROBOTS[kind]
   if (level <= 1) return info
   const key = `${kind}${level}`
   const known = grown.get(key)
   if (known) return known
   const more = (what: keyof typeof EACH_LEVEL, v: number) => v * (1 + EACH_LEVEL[what] * (level - 1))
   const whole = (what: 'health' | 'damage' | 'xp', v: number) => Math.round(more(what, v))
-  const is: ZombieInfo = {
+  const is: RobotInfo = {
     ...info,
     health: whole('health', info.health),
     damage: whole('damage', info.damage),
@@ -88,8 +89,8 @@ export function zombieOf(kind: ZombieKind, level = 1): ZombieInfo {
 const EVEN_GAP = 3
 const EACH_GAP = 0.2
 const LEAST_WORTH = 0.1
-/** How much of its experience a zombie brings a player: the less, the farther they are past it. */
-export const shareOf = (playerLevel: number, zombieLevel: number) => Math.max(LEAST_WORTH, Math.min(1, 1 - EACH_GAP * (playerLevel - zombieLevel - EVEN_GAP)))
+/** How much of its experience a robot brings a player: the less, the farther they are past it. */
+export const shareOf = (playerLevel: number, robotLevel: number) => Math.max(LEAST_WORTH, Math.min(1, 1 - EACH_GAP * (playerLevel - robotLevel - EVEN_GAP)))
 /** One worth less than so much to them does not count toward its zone's level (zones.ts). */
 export const COUNTS_FROM = 0.5
 
@@ -113,8 +114,8 @@ export function pick<K extends string>(shares: Partial<Record<K, number>>, rnd: 
 }
 
 /** What one leaves as it dies; null: nothing. */
-export function dropOf(kind: ZombieKind, now: number, rnd: () => number, level = 1): Stack | null {
-  const info = zombieOf(kind, level)
+export function dropOf(kind: RobotKind, now: number, rnd: () => number, level = 1): Stack | null {
+  const info = robotOf(kind, level)
   if (rnd() >= info.dropChance) return null
   const shares = { ...COMMON }
   for (const [k, n] of Object.entries(info.drops ?? {}) as [GearKind, number][]) shares[k] = (shares[k] ?? 0) + n
@@ -125,11 +126,11 @@ export function dropOf(kind: ZombieKind, now: number, rnd: () => number, level =
 }
 
 /** Which comes next, for someone who has lived `s` seconds; `times`: so many times as many of a kind as elsewhere. */
-export function nextKind(s: number, night: boolean, rnd: () => number, times: Partial<Record<ZombieKind, number>> = {}): ZombieKind {
-  const shares: Partial<Record<ZombieKind, number>> = {}
-  for (const k of ZOMBIE_KINDS) {
-    const { share, fromS } = zombieOf(k)
-    if (s >= fromS) shares[k] = share * (night && k === 'runner' ? 2 : 1) * (times[k] ?? 1)
+export function nextKind(s: number, night: boolean, rnd: () => number, times: Partial<Record<RobotKind, number>> = {}): RobotKind {
+  const shares: Partial<Record<RobotKind, number>> = {}
+  for (const k of ROBOT_KINDS) {
+    const { share, fromS } = robotOf(k)
+    if (s >= fromS) shares[k] = share * (night && k === 'hound' ? 2 : 1) * (times[k] ?? 1)
   }
   return pick(shares, rnd)
 }
