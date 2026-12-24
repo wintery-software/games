@@ -211,7 +211,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Select items={SCOPES} value={own.scope} onValueChange={setScope} disabled={!takesScope(own)}>
-              <SelectTrigger aria-label="瞄具" className="min-w-44">
+              <SelectTrigger aria-label="瞄具" className="min-w-44 data-placeholder:text-foreground">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className={LIST}>
