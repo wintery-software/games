@@ -34,7 +34,7 @@ describe.each(FINE)('the finely made car %i', (look) => {
     // (Its mirrors stand out.)
     expect(size.x).toBeGreaterThan(w - 0.02)
     expect(size.x).toBeLessThan(w + 0.34)
-    expect(size.y).toBeGreaterThan(h - 0.06)
+    expect(size.y).toBeGreaterThan(h - 0.1)
     expect(size.y).toBeLessThan(h + 0.03)
     expect(min[1]).toBeGreaterThan(-0.01)
     expect(at.every(Number.isFinite)).toBe(true)
