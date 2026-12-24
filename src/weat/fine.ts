@@ -116,12 +116,13 @@ function heightOn(grid: Float32Array, i: number, k: number, x: number, z: number
 
 /** The surface that a cell's top at `y` is of; null: none is known there. */
 function surfaceOf(square: FineSquare, i: number, k: number, y: number) {
-  let best: { grid: Float32Array; off: number } | null = null
+  let best: { grid: Float32Array; known: number; off: number } | null = null
   for (const grid of gridsOf(square)) {
     const corners = [knownAt(grid, i, k), knownAt(grid, i + 1, k), knownAt(grid, i, k + 1), knownAt(grid, i + 1, k + 1)].filter((h) => h)
     if (!corners.length) continue
     const off = Math.abs(corners.reduce((a, b) => a + b, 0) + y * (4 - corners.length) - y * 4) / 4
-    if (off <= OFF_MOST && (!best || off < best.off)) best = { grid, off }
+    // (A cell beside a bridge has corners of it too: it is of the one that knows the most of it.)
+    if (off <= OFF_MOST && (!best || corners.length > best.known || (corners.length === best.known && off < best.off))) best = { grid, known: corners.length, off }
   }
   return best?.grid ?? null
 }

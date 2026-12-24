@@ -285,7 +285,9 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
               // (Where the ground goes on to what is beside it, there is no side; elsewhere it is from where that is drawn up to where its own top is.)
               const [bx, bz] = [x + side.n[0], z + side.n[2]]
               const own = fine ? topOver(x, y, z) : null
-              const next = own && topBeside(bx, own.y, bz)
+              // (Not to what lies over this, as a bridge's end does: there the side is seen from under it.)
+              const over = own && topBeside(bx, own.y, bz)
+              const next = over && over < y + 1 ? over : null
               const ends = [side.at[0], side.at[1]].map((p) => {
                 const [px, pz] = [x + p[0], z + p[2]]
                 return { own: own ? slope(px, pz, own.y, x, z) : null, next: typeof next === 'number' ? slope(px, pz, next, bx, bz) : null }

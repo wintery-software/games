@@ -6,10 +6,11 @@ import math
 from collections import defaultdict
 import numpy as np
 import shapely
+from scipy import ndimage
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
-from weat_fine import CHUNK, SIDES, coverage, polygons
+from weat_fine import CHUNK, SIDES, convex, coverage, polygons
 from weat_part import SIZE
 
 # Two cells side by side are one surface where the one is no more than so much higher (m): more is a wall. A bridge meets
@@ -22,10 +23,12 @@ ROUNDS, WAY_ROUNDS = 5, 90
 # How deep a bridge's side is, and how high the wall along it (m).
 SIDE_H, WALL_H = 1.5, 1.0
 PIER_EVERY, PIER_W, PIER_APART = 24, 1.3, 7
+# It ends on the ground where that is no more than so much lower (m).
+END_STEP = 3
 # How long the ground behind its end is evened out (m).
 BANK_L = 12
 # How steeply it falls off beside that.
-BANK_FALL = 0.6
+BANK_FALL = 1.0
 
 is_up = lambda t: t.get('bridge') == 'yes'
 layer_of = lambda t: int(t['layer']) if t.get('layer', '').isdigit() else 1
@@ -102,7 +105,11 @@ class Bridges:
                     ux, uz = (a.x - b.x) / a.distance(b), (a.y - b.y) / a.distance(b)
                     # (Not where it goes on as another.)
                     if shape.contains(Point(a.x + ux * 1.5, a.y + uz * 1.5)): continue
-                    self.ends.append((a.x, a.y, ux, uz, w, float(np.interp(d, *r)), kind, l))
+                    h = float(np.interp(d, *r))
+                    # (Nor where it ends at a building, high over the ground.)
+                    there = [level[X, Z] for i in range(1, BANK_L + 1) if 0 <= (X := math.floor(a.x + ux * i)) < SIZE and 0 <= (Z := math.floor(a.y + uz * i)) < SIZE]
+                    if there and h - max(there) > END_STEP: continue
+                    self.ends.append((a.x, a.y, ux, uz, w, h, kind, l))
         self.columns = {}
         for (x, z, y2), l in self.at.items(): self.columns.setdefault((x, z), []).append((y2, l))
 
@@ -116,14 +123,16 @@ class Bridges:
             if near: ds.append(d); hs.append(float(np.median(near)))
         if len(ds) < 3: return None
         ds, hs = np.array(ds), np.array(hs)
-        deg = 1 if g.length < 25 else 2 if g.length < 60 else 3
+        # (No farther than it was measured: a curve runs off beyond that.)
+        span = ds[-1] - ds[0]
+        deg = 0 if span < 6 else 1 if span < 25 else 2 if span < 60 else 3
         weight = np.ones(len(ds))
         for _ in range(12):
             fit = np.polyfit(ds / g.length, hs, deg, w=weight)
             off = np.abs(np.polyval(fit, ds / g.length) - hs)
             weight = 1 / np.maximum(0.2, off)
         at = np.arange(0, g.length + 1, 1)
-        out = np.polyval(fit, np.minimum(at / g.length, 1))
+        out = np.clip(np.polyval(fit, np.clip(at, ds[0] - 2, ds[-1] + 2) / g.length), hs.min() - 0.5, hs.max() + 0.5)
         # (A long one follows the land, too: what is left of it, evened out.)
         if g.length > 90:
             left = np.clip(hs - np.polyval(fit, ds / g.length), -2, 2)
@@ -135,7 +144,17 @@ class Bridges:
         """The ground at a bridge's ends, as high as it is there: behind each, down to what the way goes on at; and falling off beside that, but not over the streets and rails there (`keep`)."""
         for (x, z), of in self.lying.items():
             if (x, z) not in self.columns: level[x, z] = round(min(of.values()) * 2) / 2
+        # (Down to those no more steeply than it is still a slope.)
+        keep = keep.copy()
+        for e in self.ends:
+            q, c = coverage(self.strip(e, -1.2, BANK_L + 1, -0.6), 4)
+            keep[q] &= c < 0.5
+        far, (ki, kk) = ndimage.distance_transform_edt(~keep, return_indices=True)
+        most = level[ki, kk] + far * 1.2 if keep.any() else np.full(level.shape, np.inf)
         for x, z, ux, uz, w, h, *_ in self.ends:
+            # (Where the way there is as high as the bridge again, it goes on to that without a dip.)
+            X, Z = math.floor(x + ux * BANK_L), math.floor(z + uz * BANK_L)
+            on = level[X, Z] if 0 <= X < SIZE and 0 <= Z < SIZE and abs(level[X, Z] - h) < END_STEP else None
             r = math.ceil(BANK_L + w)
             for X in range(max(0, math.floor(x) - r), min(SIZE, math.floor(x) + r)):
                 for Z in range(max(0, math.floor(z) - r), min(SIZE, math.floor(z) + r)):
@@ -144,14 +163,19 @@ class Bridges:
                     if skip[X, Z] or (X, Z) in self.columns or (X, Z) in self.lying: continue
                     k = min(1, max(0, along / BANK_L))
                     k = k * k * (3 - 2 * k)
-                    if -1.2 < along < BANK_L and across <= w / 2 + 0.6: level[X, Z] = max(1, round((h * (1 - k) + level[X, Z] * k) * 2) / 2)
+                    if -1.2 < along < BANK_L and across <= w / 2 + 0.6:
+                        to = level[X, Z] if on is None else max(level[X, Z], h + (on - h) * max(0, along) / BANK_L)
+                        level[X, Z] = max(1, round((h * (1 - k) + to * k) * 2) / 2)
                     elif not keep[X, Z]:
                         off = math.hypot(max(0, -along, along - BANK_L), max(0, across - w / 2 - 0.6))
-                        level[X, Z] = max(level[X, Z], round((h * (1 - k) + level[X, Z] * k - off * BANK_FALL) * 2) / 2)
+                        level[X, Z] = max(level[X, Z], round(min(most[X, Z], h * (1 - k) + level[X, Z] * k - off * BANK_FALL) * 2) / 2)
 
-    def low(self):
-        """Where a bridge lies on the ground, at its ends: that much of each, as ground."""
+    def low(self, ways):
+        """Where a bridge lies on the ground, at its ends: that much of each, as ground; and the paved bank under each end, but for the `ways` there (each with its width)."""
         out = []
+        for e in self.ends:
+            bank = self.strip(e, -8, -0.8, -1).intersection(self.shapes[e[7]])
+            out.append(('apron', bank.difference(unary_union([g.buffer(w / 2 + 0.6, cap_style='flat') for g, w in ways if g.distance(Point(e[0], e[1])) > 3 and g.distance(bank) < w]))))
         for l, m in self.masks.items():
             q = m.copy()
             for (x, z, _), k in self.at.items():
@@ -326,17 +350,32 @@ def draw(fine, cells, lines, level, bridges, under):
         xs, zs = np.array(list(mine)).T
         on = unary_union(shapely.box(xs, zs, xs + 1, zs + 1))
         layers = [(kind, bridges.kinds[l, kind]) for kind in ('wall', 'walk', 'road') if (l, kind) in bridges.kinds]
-        # (To the end of its last cells: the ground goes on from there.)
-        ends = [e for e in bridges.ends if e[7] == l]
-        whole = unary_union([bridges.shapes[l], *(bridges.strip(e, -1, 1.5) for e in ends)]).buffer(1.3, join_style='mitre').buffer(-1.3, join_style='mitre')
-        layers += [(e[6], bridges.strip(e, -1, 1.5)) for e in ends]
-        cover = fine.lay(whole.intersection(on.buffer(1.5)), [('road', whole), *layers], mine, paint[l])
+        # (At its ends to the edge of its last cells, all of each: the ground goes on from there.)
+        ends = [(e[6], bridges.strip(e, -1.5, 1.5)) for e in bridges.ends if e[7] == l]
+        whole = unary_union([bridges.shapes[l], *(g for _, g in ends)]).buffer(1.3, join_style='mitre').buffer(-1.3, join_style='mitre')
+        layers += ends
+        past = unary_union([g for _, g in ends]).buffer(0.6, join_style='mitre').difference(on)
+        cover = fine.lay(whole.intersection(on.buffer(1.5)).difference(past), [('road', whole), *layers], mine, paint[l])
         for (x, z), y2 in mine.items():
             tone = tones.cells[cover.get((x, z), 'road')]
             f = y2 // 2
             cells[x, z, f - 1] = tone
             if y2 % 2: cells[x, z, f] = tone | 1 << 6
-            if f - 2 >= math.ceil(level[x, z]): cells[x, z, f - 2] = tones.cells['wall']
+            low = math.ceil(level[x, z])
+            # (Whole, and thinner where the ground is close under it: a cell on the ground hides it.)
+            if f - 2 > low: cells[x, z, f - 2] = tones.cells['wall']
+            if f - 1 != low: continue
+            # (What is seen of that ground beside its edge.)
+            beside = shapely.box(x, z, x + 1, z + 1).difference(whole)
+            if beside.area < 0.02: continue
+            corner = lambda i, k: fine.corners[x + i, z + k] if np.isfinite(fine.corners[x + i, z + k]) and abs(fine.corners[x + i, z + k] - level[x, z]) < 0.8 else level[x, z]
+            at = [[corner(i, k) for k in (0, 1)] for i in (0, 1)]
+            for part in polygons(beside):
+                for c in convex(part):
+                    lies = [(px, (at[0][0] * (1 - pz + z) + at[0][1] * (pz - z)) * (1 - px + x) + (at[1][0] * (1 - pz + z) + at[1][1] * (pz - z)) * (px - x), pz) for px, pz in c]
+                    ring_ = np.array(lies)
+                    if np.cross(ring_, np.roll(ring_, -1, 0)).sum(0)[1] < 0: lies = lies[::-1]
+                    fine.slopes.append((int(cells[x, z, low - 1]) >> 11, lies, [(px - x, pz - z) for px, _, pz in lies], (x, f - 1, z)))
     # ── Their sides ──
     # (Those of the cells, along no true edge, are not drawn: what is seen there is told below.)
     hidden = defaultdict(set)

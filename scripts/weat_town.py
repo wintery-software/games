@@ -884,8 +884,8 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     new[bridges.under] = level[bridges.under]
     bridges.find(cells, level, skip)
     keep = streets.copy() if streets is not None else np.zeros_like(skip)
-    for g in [g for t, g, _ in town['ways'] if t.get('railway') == 'rail' and not t.get('bridge')]:
-        q, a = coverage(g.buffer(3), 4)
+    for g in [g.buffer(3 if t.get('railway') else 1.6) for t, g, _ in town['ways'] if (t.get('railway') == 'rail' or t.get('highway') in ('footway', 'cycleway', 'path')) and not t.get('bridge')]:
+        q, a = coverage(g, 4)
         keep[q] |= a >= 0.5
     bridges.bank(new, skip, keep)
     moved = int((new != level).sum())
@@ -902,7 +902,7 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     # What the ground is of now, where trees stand in paving: a square of earth with a kerb.
     wholes = [g for g, m in done if not m.get('is_lid')]
     free = ~built & ~skip
-    layers += bridges.low()
+    layers += bridges.low([(g, town['width_of'](t)) for t, g in about['roads']] + [(g, 5) for t, g, _ in town['ways'] if t.get('railway') == 'rail' and not t.get('bridge')])
     grown = np.isin(cells & 63, (50, 51, 56)).any(2) & free
     hard = unary_union([about['asphalt'], about['walked']])
     shapely.prepare(hard)
@@ -918,7 +918,7 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
         v = tones.cells[cover.get((x, z), 'apron')]
         f = y2 // 2
         c = cells[x, z]
-        c[:max(0, f - 4)], c[max(0, f - 4):f - 1] = tools['stone'], cell('dirt')
+        c[:max(0, f - 8)], c[max(0, f - 8):f - 1] = tools['stone'], tones.cells['dirt']
         c[f - 1] = v
         if y2 % 2: c[f] = v | 1 << 6
     about['under'] = [(g, town['width_of'](t)) for t, g in about['roads']] + [(g, 5) for t, g, _ in town['ways'] if t.get('railway') == 'rail' and not t.get('bridge')]
