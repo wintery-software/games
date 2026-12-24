@@ -228,6 +228,7 @@ export default {
     infection: 'Infection',
     trauma: 'Internal Injury',
     virus: 'Zombie Virus',
+    wire: 'Razor Wire Cuts',
     energized: 'Energized',
     numb: 'Pain Relief',
     proof: 'Invincible',
