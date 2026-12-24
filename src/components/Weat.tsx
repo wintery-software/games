@@ -351,6 +351,8 @@ function Game() {
         fell: (f) => {
           setFallen(f)
           setIsRising(false)
+          // (Behind the words the world goes on, and is heard, as it is.)
+          if (f) slowSounds(false)
         },
         falling: (is) => {
           setIsFalling(is)
