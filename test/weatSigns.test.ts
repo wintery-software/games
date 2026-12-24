@@ -9,7 +9,7 @@ import { chunkOf, cornerOf, squaresIn } from '@/weat/grid'
 import { Builder } from '@/weat/model'
 import { PLACES } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
-import { setShopNames } from '@/weat/shopNames'
+import { isNamed, setShopNames } from '@/weat/shopNames'
 import { shopOf } from '@/weat/shops'
 import { drawSign, GLYPHS, linesOf, SHUT_SIGNS, SIGNS, squaresOf, unlettered, WALL_SIGNS, widthOf } from '@/weat/signs'
 import { wholeLand } from './weatWholeLand'
@@ -99,14 +99,14 @@ test('nothing of the real letters is left on the store, the pumps\' roof and the
 afterEach(() => setShopNames({}))
 test('a shop given another name has it on every sign of its own, no longer than there is room for', () => {
   const signs = [...Object.values(SIGNS), ...Object.values(SHUT_SIGNS).flat(), ...WALL_SIGNS].filter((s) => s.of)
-  expect(new Set(signs.map((s) => s.of))).toEqual(new Set(['reeds', 'aid', 'costco-gas']))
+  expect(new Set(signs.map((s) => s.of))).toEqual(new Set(['reeds', 'aid', 'costco-gas', 'costco', 'orlo']))
   const before = signs.map(linesOf)
   const name = 'The Longest Name That There Could Ever Be'.slice(0, 40)
   setShopNames(Object.fromEntries(signs.map((s) => [s.of!, { zh: name, other: null }])))
   for (const [i, sign] of signs.entries()) {
-    expect(shopOf(sign.of)).toBeTruthy()
+    expect(shopOf(sign.of) || isNamed(sign.of)).toBeTruthy()
     const text = linesOf(sign).map((l) => l.text).join(' ').toLowerCase()
-    expect(text.replace('⌖ ', '')).toContain(name.toLowerCase())
+    expect(text.replace('⌖ ', '')).toContain((sign.of === 'orlo' ? name.split(' ')[0] : name).toLowerCase())
     const model = new Builder(1)
     drawSign(model, { ...sign, wall: [[0, 0], [100, 0]], along: 50 }, 0)
     const at = model.geometry().getAttribute('position')

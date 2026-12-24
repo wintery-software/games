@@ -248,6 +248,18 @@ export function ease(scarOf: (c: number) => Scar | undefined, x: number, z: numb
   }
   places.forEach((all, at) => all.forEach(([of, i]) => (of[i] = deep[at])))
 }
+/** Leaves so much of a square's scar at each place as `keep` says (0 to 1). */
+export function soften(s: Scar, c: number, keep: (x: number, z: number) => number) {
+  const [x0, z0] = cornerOf(c)
+  for (let i = 0; i < SIDE_N; i++)
+    for (let k = 0; k < SIDE_N; k++) {
+      const at = i * SIDE_N + k
+      if (!s.deep[at] && !s.dust[at]) continue
+      const left = keep(x0 + i / POINTS, z0 + k / POINTS)
+      s.deep[at] = Math.round(s.deep[at] * left)
+      s.dust[at] = Math.round(s.dust[at] * left)
+    }
+}
 /** Holds the ground of a square where it may not be lowered: for a scar carried over to another make of the land. */
 export function hold(s: Scar, c: number, ground: GroundReader) {
   const [x0, z0] = cornerOf(c)

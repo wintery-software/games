@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { ENGINES, MOTOR } from '@/weat/engine'
 import { MUTTER } from '@/weat/mutter'
 import { type Entry, filesOf } from '@/weat/recordings'
-import { LOOPS, WAYS } from '@/weat/sound'
+import { LOOPS, ROWS, WAYS } from '@/weat/sound'
 import { boundsOf, hzOf, levelOf, loopOf } from '@/weat/take'
 import LIST from '../public/assets/sounds/sounds.json'
 
@@ -21,12 +21,14 @@ describe('the files', () => {
   })
   test('are those the code plays, all of them', () => {
     const turning = [MOTOR, ...Object.values(ENGINES).flatMap((e) => [e.idle, e.run])]
-    const played = new Set([...Object.values(WAYS), ...Object.values(LOOPS), ...turning, MUTTER].map((w) => w.file))
+    const played = new Set([...Object.values(WAYS), ...Object.values(ROWS), ...Object.values(LOOPS), ...turning, MUTTER].map((w) => w.file))
     // (One whose file is yet to be made is listed as wanted.)
     expect([...played].sort()).toEqual([...Object.keys(sounds), ...Object.keys(LIST.wanted)].sort())
     for (const { file } of [...Object.values(LOOPS), ...turning]) expect(file).toMatch(/-loop$/), sounds[file] && expect(sounds[file].loop, file).toBe(true)
     for (const { file, hz } of turning) expect(sounds[file].hz, file).toBe(hz)
-    for (const { file } of Object.values(WAYS)) expect(sounds[file]?.loop, file).toBeFalsy()
+    for (const { file } of [...Object.values(WAYS), ...Object.values(ROWS)]) expect(sounds[file]?.loop, file).toBeFalsy()
+    // (Each as long as it is until the next: made to follow on itself.)
+    for (const { file, everyS } of Object.values(ROWS)) expect(Math.abs(sounds[file].seconds - everyS), file).toBeLessThan(0.05)
   })
 })
 

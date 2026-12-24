@@ -93,8 +93,6 @@ export const CUES: readonly { at: number; name: Sound; far: number; k?: number }
   ...running(15.8, 3.4, 'run-asphalt', 3),
   { at: 16.6, name: 'robot-siren', far: 24 },
   { at: 18.2, name: 'robot-run', far: 6 },
-  { at: 20, name: 'robot-tracks', far: 10 },
-  { at: 21, name: 'robot-tracks', far: 8 },
   { at: 22, name: 'opening-blackout', far: 0 },
   { at: 33, name: 'opening-repair', far: 6 },
   { at: 39, name: 'opening-power', far: 0 },
@@ -106,6 +104,8 @@ export const CUES: readonly { at: number; name: Sound; far: number; k?: number }
 function running(from: number, s: number, name: Sound, far: number) {
   return Array.from({ length: Math.round(s * 5) }, (_, i) => ({ at: from + i / 5 + (i % 3) * 0.03, name, far: far + (i / 5) * 2 }))
 }
+/** How far off a demolisher comes along the street on its tracks, `s` in; null: it does not. */
+export const tracksAt = (s: number) => (s >= 20 && s < 22 ? 10 - 2 * (s - 20) : null)
 /** And what goes on being heard, in each scene; on the street, once its lights are out, no more than the wind. */
 export const HEARD: Record<SceneKey, Partial<Around>> = { hall: { servers: 1 }, street: { wind: 0.3, march: 1 }, fire: { wind: 0.12, fire: 0.6 }, cellar: { computers: 1 }, dawn: { wind: 0.6 } }
 const QUIET: Partial<Around> = { wind: 0.3 }

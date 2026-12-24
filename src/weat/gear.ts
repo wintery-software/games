@@ -10,36 +10,46 @@ import { food, GROCERIES, TO_COOK } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
 import { graded, QUALITIES, type Quality } from './quality'
 
-/** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a robot bleeding, or standing; `moreXp`, so much more experience a kill with it brings; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
-export type Weapon = { is: 'weapon'; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; critical?: number; moreXp?: number; rending?: number; stunning?: number; easy?: number }
+/** `damage`: to health, of 100. `reach` (m, from the middle of whoever swings it to the skin of whom it strikes) and `arcDeg`: what a swing covers. `hands`: how many hold it as it is swung. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a robot bleeding, or standing; `moreXp`, so much more experience a kill with it brings; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
+export type Weapon = { is: 'weapon'; damage: number; reach: number; hands: 1 | 2; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; critical?: number; moreXp?: number; rending?: number; stunning?: number; easy?: number }
 /** `gives`: an effect, for so long (s), and `powers`, how strong, of one that may be more or less so. `cures`: those it ends. `takesS`: how long it takes to eat, drink or put on (s); without it, by its weight (`takesOf`). */
 type Remedy = { kg: number; health: number; stamina: number; takesS?: number; gives?: Partial<Record<EffectKind, number>>; powers?: Powers; cures?: readonly EffectKind[]; stack: number }
 export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number; /** Drunk, not chewed. */ isDrink?: true }
 /** `isSwallowed`: taken by mouth, not put on. */
 export type Medicine = Remedy & { is: 'medicine'; isSwallowed?: boolean }
-/** What weapons are made better with: taken out of others at the workbench, as good as those were. */
-export type Material = { is: 'material'; kg: number; stack: number }
+/** What weapons are made better with: taken out of others at the workbench, as good as those were. Or (`isSupply`) what the alliance's engineers ask for (alliance.ts): one is as good as another, and no shop has or takes any. */
+export type Material = { is: 'material'; kg: number; stack: number; isSupply?: true }
 export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing | Material
 
-const weapon = (damage: number, reach: number, arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', damage, reach, arcDeg, everyS, hits, kg, push, most, isSharp })
+/**
+ * How far a blow goes (m), one rule for every weapon and for bare fists. `ARM`: from the middle of the body to the hand, as
+ * it is drawn swinging (motion.ts): with both hands to it the whole trunk goes into the blow, and the hand farther out.
+ * `STEP`: the half step gone in with it. And then all of the weapon that is out past the hand.
+ */
+const ARM = { 1: 0.62, 2: 0.72 } as const
+const STEP = 0.3
+export const reachOf = (hands: 1 | 2, past: number) => Math.round((ARM[hands] + STEP + past) * 20) / 20
+
+/** `held`: by how many hands, and how much of it is out past the hand that leads (m): its real length, which its model has too (gearModel.ts; the smallest are a little larger there, and count as they are seen). */
+const weapon = (damage: number, held: readonly [hands: 1 | 2, past: number], arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', damage, reach: reachOf(...held), hands: held[0], arcDeg, everyS, hits, kg, push, most, isSharp })
 const medicine = (kg: number, health: number, more: Partial<Medicine> = {}): Medicine => ({ is: 'medicine', kg, health, stamina: 0, stack: 5, ...more })
 
 export const GEAR = {
-  knife: weapon(15, 1.25, 70, 0.42, 160, 0.15, 0.25, 1, true),
-  kitchenKnife: weapon(19, 1.35, 70, 0.48, 90, 0.25, 0.25, 1, true),
-  fryingPan: weapon(21, 1.3, 90, 0.72, 140, 1.6, 0.9, 1),
-  baton: weapon(20, 1.55, 90, 0.52, 220, 0.6, 0.6, 1),
-  stunBaton: weapon(27, 1.5, 80, 0.6, 130, 0.7, 1.4, 1),
-  wrench: weapon(24, 1.35, 80, 0.68, 240, 1.4, 0.6, 1),
-  bat: weapon(27, 1.75, 130, 0.78, 110, 0.95, 1.2, 4),
-  crowbar: weapon(28, 1.65, 100, 0.82, 260, 1.8, 0.8, 2),
-  golfClub: weapon(28, 1.95, 140, 0.92, 45, 0.5, 0.9, 4),
-  shovel: weapon(31, 1.95, 130, 1, 150, 2.2, 1.3, 5),
-  machete: weapon(33, 1.65, 110, 0.62, 120, 0.6, 0.35, 3, true),
-  katana: weapon(44, 1.95, 150, 0.7, 70, 1.2, 0.35, 6, true),
-  fireAxe: weapon(50, 1.75, 120, 1.15, 130, 2.7, 1, 4, true),
-  sledgehammer: weapon(64, 1.75, 120, 1.55, 180, 5, 2, 5),
-  ram: weapon(78, 1.5, 70, 2.1, 260, 16, 3, 3),
+  knife: weapon(15, [1, 0.32], 70, 0.42, 160, 0.15, 0.25, 1, true),
+  kitchenKnife: weapon(19, [1, 0.37], 70, 0.48, 90, 0.25, 0.25, 1, true),
+  fryingPan: weapon(21, [1, 0.44], 90, 0.72, 140, 1.6, 0.9, 1),
+  baton: weapon(20, [1, 0.49], 90, 0.52, 220, 0.6, 0.6, 1),
+  stunBaton: weapon(27, [1, 0.4], 80, 0.6, 130, 0.7, 1.4, 1),
+  wrench: weapon(24, [1, 0.41], 80, 0.68, 240, 1.4, 0.6, 1),
+  bat: weapon(27, [2, 0.73], 130, 0.78, 110, 0.95, 1.2, 4),
+  crowbar: weapon(28, [2, 0.72], 100, 0.82, 260, 1.8, 0.8, 2),
+  golfClub: weapon(28, [2, 0.96], 140, 0.92, 45, 0.5, 0.9, 4),
+  shovel: weapon(31, [2, 1.22], 130, 1, 150, 2.2, 1.3, 5),
+  machete: weapon(33, [1, 0.54], 110, 0.62, 120, 0.6, 0.35, 3, true),
+  katana: weapon(44, [2, 0.91], 150, 0.7, 70, 1.2, 0.35, 6, true),
+  fireAxe: weapon(50, [2, 0.74], 120, 1.15, 130, 2.7, 1, 4, true),
+  sledgehammer: weapon(64, [2, 0.74], 120, 1.55, 180, 5, 2, 5),
+  ram: weapon(78, [2, 0.5], 70, 2.1, 260, 16, 3, 3),
 
   water: food(0.5, 0, 22, 730, 730, { takesS: 3, isDrink: true, cures: ['poison'] }),
   soda: food(0.36, 0, 18, 270, 270, { takesS: 3.5, isDrink: true, gives: { energized: 45 } }),
@@ -65,6 +75,10 @@ export const GEAR = {
   ...AMMO,
 
   parts: { is: 'material', kg: 0.02, stack: 100 },
+  cable: { is: 'material', kg: 0.8, stack: 10, isSupply: true },
+  battery: { is: 'material', kg: 1.5, stack: 5, isSupply: true },
+  circuitBoard: { is: 'material', kg: 0.3, stack: 10, isSupply: true },
+  gpu: { is: 'material', kg: 1.2, stack: 5, isSupply: true },
 } satisfies Record<string, Gear>
 
 export type GearKind = keyof typeof GEAR
@@ -72,7 +86,8 @@ export const gearOf = (kind: GearKind): Gear => GEAR[kind]
 export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
 /** Weapons, guns, food and parts are of one quality or another (quality.ts); water is water. */
-export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food', 'material'].includes(gearOf(kind).is) && kind !== 'water'
+export const isSupply = (gear: Gear) => gear.is === 'material' && !!gear.isSupply
+export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food', 'material'].includes(gearOf(kind).is) && kind !== 'water' && !isSupply(gearOf(kind))
 const gradedAll = new Map<string, Gear>()
 let affixedAll = new WeakMap<readonly Affix[], Gear>()
 /** What a thing is of itself has been edited (gunEdits.ts): what it comes to is made anew. */
@@ -97,6 +112,8 @@ export const takesOf = (gear: Food | Medicine) => gear.takesS ?? Math.min(TAKES_
 const TAKES_S_MAX = 9
 /** Meanwhile one does not run, and walks only so fast. */
 export const USING_PACE = 0.5
+/** How much a thing stands before it is broken: strikes, shots, or harm; none: it never is. */
+export const lastsOf = (gear: Gear) => (gear.is === 'weapon' || gear.is === 'gun' ? (gear.hits < Infinity ? gear.hits : undefined) : gear.is === 'clothing' ? gear.lasts : undefined)
 export const isRemedy = (gear: Gear): gear is Food | Medicine => gear.is === 'food' || gear.is === 'medicine'
 /** It goes to the mouth. */
 export const isSwallowed = (gear: Food | Medicine) => gear.is === 'food' || !!gear.isSwallowed
@@ -105,7 +122,7 @@ export const isSwallowed = (gear: Food | Medicine) => gear.is === 'food' || !!ge
 const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
 export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
 /** With nothing in hand, or no weapon. */
-export const FISTS: Weapon = weapon(7, 1.1, 80, 0.35, Infinity, 0, 0.35, 1)
+export const FISTS: Weapon = weapon(7, [1, 0.06], 80, 0.35, Infinity, 0, 0.35, 1)
 /** Whoever holds this strikes with their fists: it is no weapon, and no gun. */
 export const isFists = (kind: GearKind | null) => !kind || !['weapon', 'gun'].includes(gearOf(kind).is)
 
@@ -115,7 +132,7 @@ export const stackOf = (kind: GearKind) => {
   return 'stack' in gear ? gear.stack : 1
 }
 
-/** Some of one thing: a weapon with how many hits it has left (none told: it is never worn), a gun with how many shots and how many rounds in it; food with when it goes bad (ms, as Date.now). `q`: its quality; none: the plainest. `affixes`: what it has besides (affixes.ts), never changed in place. */
+/** Some of one thing: a weapon with how many hits it has left (none told: it is never worn), a gun with how many shots and how many rounds in it; armour with how much harm it still stands; food with when it goes bad (ms, as Date.now). `q`: its quality; none: the plainest. `affixes`: what it has besides (affixes.ts), never changed in place. */
 export type Stack = { kind: GearKind; n: number; q?: Quality; affixes?: readonly Affix[]; left?: number; loaded?: number; until?: number }
 export type Pack = (Stack | null)[]
 /** The first nine are at hand, on the keys 1 to 9. */
@@ -129,6 +146,7 @@ export const newStack = (kind: GearKind, now: number, n = 1, quality: Quality = 
   const what = { kind, ...(quality && isGraded(kind) && { q: quality }), ...(affixes.length && { affixes }) }
   const gear = gearIn(what)
   if (gear.is === 'weapon' || gear.is === 'gun') return { ...what, n: 1, ...(gear.hits < Infinity && { left: gear.hits }), ...(gear.is === 'gun' && { loaded: 0 }) }
+  if (gear.is === 'clothing') return { ...what, n, ...(gear.lasts && { left: gear.lasts }) }
   return gear.is === 'food' ? { ...what, n, until: now + gear.roomDays * DAY_MS } : { ...what, n }
 }
 /** A weapon with these affixes in place of its own, and as worn as it was: the same share left of what it lasts. */
@@ -143,7 +161,7 @@ export const isSpoiled = (s: Stack, now: number) => s.until !== undefined && now
 
 /** Whether two go in one place: of one kind, and as good as each other in all they do. */
 type Like = Pick<Stack, 'kind' | 'q' | 'affixes'>
-const isAlike = (a: Like, b: Like) => a.kind === b.kind && (a.q ?? 0) === (b.q ?? 0) && affixKey(a) === affixKey(b)
+export const isAlike = (a: Like, b: Like) => a.kind === b.kind && (a.q ?? 0) === (b.q ?? 0) && affixKey(a) === affixKey(b)
 export const affixKey = ({ affixes = [] }: Like) => affixes.map(({ id, by }) => `${id} ${by}`).join()
 /** How many of a kind, of that quality, there is room for. */
 export const roomFor = (pack: Pack, kind: GearKind, q: Quality = 0) => pack.reduce((n, s) => n + (!s ? stackOf(kind) : isAlike(s, { kind, q }) ? Math.max(0, stackOf(kind) - s.n) : 0), 0)

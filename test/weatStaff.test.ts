@@ -2,7 +2,7 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { outOf, type Door } from '@/weat/doors'
 import { World } from '@/weat/game'
-import { type GearKind, newStack, NO_SLOT } from '@/weat/gear'
+import { type GearKind, gearOf, lastsOf, newStack, NO_SLOT, type Stack } from '@/weat/gear'
 import { type GunKind, GUNS } from '@/weat/guns'
 import { HEIGHT } from '@/weat/grid'
 import type { FromWorld, News } from '@/weat/net'
@@ -257,7 +257,22 @@ describe('one of them harmed', () => {
     run(5)
     expect(shots()).toBeGreaterThan(m)
   })
-  test('leaves no gun behind, and another comes in their place', () => {
+  test('takes more than a pistol holds, about ten of a carbine’s rounds, and two of the heaviest', () => {
+    const hitsOf = (kind: GunKind) => {
+      const { w, p, enter, staff } = make()
+      enter()
+      const [s] = staff()
+      const { damage } = GUNS[kind]
+      let n = 0
+      while (!s.isDown && n < 99) w['struck'](s, p, damage, { x: 0, z: 0 }), n++
+      return n
+    }
+    expect(hitsOf('pistol')).toBeGreaterThan(GUNS.pistol.holds)
+    expect(hitsOf('ar15')).toBeGreaterThanOrEqual(10)
+    expect(hitsOf('ar15')).toBeLessThanOrEqual(14)
+    expect(hitsOf('m82')).toBe(2)
+  })
+  test('leaves their armour and gun, all worn, and a few rounds; and another comes in their place', () => {
     const t = make()
     const { w, p, enter, at, run, staff, pass } = t
     enter()
@@ -267,8 +282,12 @@ describe('one of them harmed', () => {
     p.hand = 0
     const { id } = fireAt(t)
     const lies = [...w.drops.values()]
-    expect(lies.length).toBeGreaterThan(0)
-    expect(lies.some((d) => d.kind in GUNS)).toBe(false)
+    expect(lies.map((d) => d.kind).sort()).toEqual(['ballisticHelmet', 'pistol', 'pistolRounds', 'plateCarrier'])
+    for (const { kind, stack } of lies) {
+      const lasts = lastsOf(gearOf(kind as GearKind))
+      const { left } = stack as Stack
+      if (lasts) expect(left! / lasts, kind).toBeGreaterThan(0), expect(left! / lasts, kind).toBeLessThan(0.46)
+    }
     // (Whoever did it falls: they are even.)
     p.health = 1
     run(20)

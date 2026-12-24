@@ -346,7 +346,7 @@ export class OpeningScene {
       this.car.visible = s > CAR.from
     }
     if (scene.set) this.lightSet(scene.set, s, eye)
-    stage.setPower(this.power(scene.key, s))
+    stage.setPower(this.power(scene.key, s), scene.key === 'street' || scene.key === 'fire')
     for (const m of this.world.moving()) m.visible = false
     stage.lead(this.zoomOf(eye), eye.turn, eye.raised)
     const at = { x: (off?.x ?? 0) + eye.x, z: (off?.z ?? 0) + eye.z }

@@ -4,6 +4,7 @@
 // until they have put it away, are gone or have fallen. Each is one of the world's own people (game.ts `Here`), as
 // those out of the cars are (folk.ts). None are kept.
 
+import type { Worn } from './clothes'
 import type { Here } from './game'
 import { countOf, gunAt, newStack, NO_SLOT, type Stack } from './gear'
 import type { Grid } from './grid'
@@ -45,16 +46,23 @@ type Host = {
   now: () => number
   /** Those who are up and in a room. */
   players: () => Here[]
+  /** Whether a player lies in that room who has fallen there. */
+  isSeenByFallen: (slot: number) => boolean
   planOf: (place: string) => RoomPlan
-  make: (id: string, at: { x: number; y: number; z: number; facing: number }, inside: { place: string; slot: number }, own: { health: number; pack: (Stack | null)[] }) => Here
+  make: (id: string, at: { x: number; y: number; z: number; facing: number }, inside: { place: string; slot: number }, own: { health: number; pack: (Stack | null)[]; worn: Worn }) => Here
   shoot: (p: Here, facing: number) => void
   reload: (p: Here) => void
   tell: (news: News) => void
 }
 
 const HEALTH = 180
+/** What each has on, the best there is (clothes.ts): whoever brings them down has it, as worn as that has made it. */
+const ARMOUR: Worn = { head: 'ballisticHelmet', vest: 'plateCarrier' }
 const GUN = 'pistol'
 const ROUNDS_MOST = 60
+/** Of one who has fallen: how much of all it lasts their gun still has (a share), and so many rounds. */
+const GUN_LEFT = [0.15, 0.45] as const
+const ROUNDS_LEFT = [4, 13] as const
 /** Others work there after so long (ms); one who fell is replaced after so long (ms), and lies there for so long (s). */
 const SHIFT_MS = 3_600_000
 const REPLACED_MS = 300_000
@@ -120,6 +128,12 @@ export class Staff {
     return crew.watched.has(p.id) ? 'weat.no.staffRefuses' as const : this.upIn(crew.slot).length ? null : 'weat.no.noStaff' as const
   }
 
+  /** What one who has fallen had with them, but for what they wore. */
+  leaves({ pack: [gun] }: Here): Stack[] {
+    const left = Math.max(1, Math.round(gun!.left! * this.span(GUN_LEFT)))
+    return [{ ...gun!, left }, newStack('pistolRounds', this.host.now(), Math.floor(this.span(ROUNDS_LEFT)))]
+  }
+
   tick(dt: number) {
     this.time += dt
     const players = this.host.players()
@@ -128,7 +142,7 @@ export class Staff {
     for (const [place, crew] of this.crews) {
       if (!crew.isThere) continue
       const here = players.filter((p) => p.inside!.slot === crew.slot)
-      if (!here.length) this.leave(place, crew)
+      if (!here.length && !this.host.isSeenByFallen(crew.slot)) this.leave(place, crew)
       else this.guard(place, crew, here), this.replace(place, crew)
     }
     for (const o of [...this.all.values()]) {
@@ -164,7 +178,7 @@ export class Staff {
     const own = crew.plan.staff!.posts[post]
     const there = at ?? { ...this.placeOf(crew, own), y: entryOf(crew.plan, crew.slot).y, facing: FACING[own.faces] }
     const gun = newStack(GUN, this.host.now())
-    const p = this.host.make(id, there, { place, slot: crew.slot }, { health: HEALTH, pack: [{ ...gun, loaded: gunAt([gun], 0)!.holds }, null] })
+    const p = this.host.make(id, there, { place, slot: crew.slot }, { health: HEALTH, pack: [{ ...gun, loaded: gunAt([gun], 0)!.holds }, null], worn: { ...ARMOUR } })
     this.all.set(id, { p, post, restsUntil: this.time + this.span(REST_S), looksUntil: 0, looks: there.facing, way: at ? (wayToPoint(crew.plan, crew.slot, there, this.placeOf(crew, own)) ?? []) : [], thinkAt: 0, strikeAt: 0, late: this.span(LATE_S), aimsUntil: 0, walker: { x: there.x, y: there.y, z: there.z, vy: 0, isGrounded: true, on: null }, goneAt: Infinity })
   }
   private drop(o: One) {

@@ -1,18 +1,21 @@
 // What a war has left standing and lying about the streets (ruin.ts), each built of small shapes. What stands is in the
 // way as `STANDS` says it; what lies (stains, glass, litter) is laid on the ground as it goes, up and down with it.
 
+import { BASE_STANDS } from './allianceBaseModel'
 import type { Builder } from './model'
 import type { SignalLight } from './signals'
 
 type Lie = (x: number, z: number) => number | null
 type Solid = readonly [x: number, z: number, w: number, d: number, h: number, y?: number]
-type Look = { /** The room it takes: across (its x) and deep (its z). */ w: number; d: number; /** What of it is in the way, from its middle; none: it is walked over. */ solids?: readonly Solid[]; /** Whoever is on foot gets through it, slowly and cut by it (effectKinds.ts `wire`); to all else it is in the way. */ isWire?: true; draw: (b: Builder, long?: number) => void }
+export type Look = { /** The room it takes: across (its x) and deep (its z). */ w: number; d: number; /** What of it is in the way, from its middle; none: it is walked over. */ solids?: readonly Solid[]; /** Whoever is on foot gets through it, slowly and cut by it (effectKinds.ts `wire`); to all else it is in the way. */ isWire?: true; /** Where a lamp of it is, from its middle: it lights what is about it by night. */ lamp?: readonly [x: number, y: number, z: number]; draw: (b: Builder, long?: number) => void }
 /** What lies: how far it reaches (m), and how it is laid, `lie` being how high the ground is at a place (null: none is open there). */
 type Spill = { r: number; lay: (b: Builder, x: number, z: number, turn: number, lie: Lie) => void }
 
 const TAU = Math.PI * 2
 /** How much light of its own a traffic light's burning lens gives (model.ts). */
 const SIGNAL_GLOW = 1.5
+/** And a street lamp's. */
+const LAMP_GLOW = 2.4
 const CONCRETE = ['#a19c90', '#8f8b81', '#b1aca0'] as const
 const SAND = ['#a8946c', '#99865f', '#b5a27a', '#8d7b58'] as const
 const OLIVE = '#4b5138'
@@ -62,6 +65,9 @@ function lampPost(b: Builder) {
   b.beam([0, 6.6, 0], [0, 7, 1.7], 0.09, STEEL)
   b.box(0.26, 0.12, 0.62, '#3c4043', 0, 6.95, 1.9, 0, 0)
 }
+/** What of it burns once there is power again, under its head, and where its light comes from. */
+export const LAMP_AT = [0, 6.7, 1.9] as const
+export const lampLit = (b: Builder) => b.part('box', '#ffd9a0', 0, 6.93, 1.92, 0.22, 0.06, 0.5, 0, 0, 0, LAMP_GLOW, 0)
 /** The three dark eyes of a traffic light, facing +z. */
 /** The lights of a traffic light with an arm so long over +z, each its middle, all looking to +x: at the arm's end, half way along a long one, and on its pole. */
 const heads = (long: number) => [[0, 5.45, long - 0.35], ...(long > 7 ? [[0, 5.35, long * 0.55]] : []), [0.22, 3.1, 0]] as const
@@ -139,6 +145,8 @@ function tent(b: Builder) {
 }
 
 export const STANDS = {
+  // (What the alliance has built.)
+  ...BASE_STANDS,
   /** A traffic barrier of concrete. */
   barrier: { w: 3, d: 0.6, solids: [[0, 0, 3, 0.6, 0.82]], draw: (b) => {
     const c = b.pick(CONCRETE)
