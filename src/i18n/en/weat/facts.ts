@@ -56,6 +56,8 @@ export default {
     burstRange: 'Burst range',
     callRange: 'Siren range',
     inflicts: 'Inflicts',
+    offRoadPace: 'Off-road speed',
+    rideRange: 'Travel range',
     criticalChance: 'Critical chance',
     bleedChance: 'Bleed chance',
     stunChance: 'Stun chance',

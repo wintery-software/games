@@ -2,11 +2,14 @@
 // it. Where a shot goes into it is found here, on the car as it is drawn (cars.ts): a tyre, a window and who sits behind
 // it, or its body. The server goes by it (traffic.ts), and the page draws what is told of it.
 
+import { bikeOf, BIKES, RIDES } from './bikes'
 import { AXLE, sizeOf, TWO_SEATER } from './cars'
 import type { As } from './look'
 
 /** Much more than anyone has: it takes a gun or an explosive. */
 export const CAR_HEALTH = 800
+/** What one of that look has when nothing ails it: what goes on two wheels, less. */
+export const healthOf = (look: number) => { const bike = bikeOf(look); return bike ? RIDES[bike].health : CAR_HEALTH }
 export const DRIVER_HEALTH = 100
 export const PANES = ['front', 'back', 'left', 'right'] as const
 /** In fours: the front left, the front right, the back left, the back right. */
@@ -16,8 +19,8 @@ export type Driver = 'in' | 'dead' | 'out' | 'player' | 'machine'
 /** Whether it is driven by someone of the city, or by itself. */
 export const isDriven = ({ driver }: { driver: Driver }) => driver === 'in' || driver === 'machine'
 /** `flat`, `glass` and `cracked`: which tyres are, and which windows are broken, or cracked and soon to break, a bit each (as TYRES and PANES go); `burnS`: alight, it blows up in so long (s; 0: it is not); `isWreck`: it has. */
-export type CarHarm = { health: number; flat: number; glass: number; cracked?: number; driver: Driver; burnS: number; isWreck: boolean; /** The player at its wheel, and how they look. */ who?: string } & As
-export const unharmed = (): CarHarm => ({ health: CAR_HEALTH, flat: 0, glass: 0, driver: 'in', burnS: 0, isWreck: false })
+export type CarHarm = { health: number; flat: number; glass: number; cracked?: number; driver: Driver; burnS: number; isWreck: boolean; /** (On two wheels.) It lies on its side. */ isFallen?: boolean; /** The player at its wheel, and how they look. */ who?: string } & As
+export const unharmed = (look = 0): CarHarm => ({ health: healthOf(look), flat: 0, glass: 0, driver: 'in', burnS: 0, isWreck: false })
 
 /** How a window is. */
 export type PaneState = 'whole' | 'cracked' | 'broken'
@@ -46,6 +49,10 @@ const TYRE_H = 0.68
 /** The windows are so far in from its sides (m). */
 const PANE_IN = 0.1
 
+/** What of one on two wheels a shot strikes: so far to either side of its middle (m), and up to so much of its height: past its bars it goes by. */
+const BIKE_HALF_W = 0.12
+const BIKE_SOLID = 0.8
+
 type Spot = { along: number; across: number; high: number }
 /** How far along the line it is struck; what: its body, one of its tyres, or one of its windows, and then whether whoever drives sits right behind that. */
 export type Struck = { far: number } & ({ part: 'body' } | { part: 'tyre'; at: number } | { part: 'pane'; at: number; isAtDriver: boolean })
@@ -72,9 +79,17 @@ function through(from: Spot, way: Spot, back: number, front: number, half: numbe
 /** What a line strikes of a car, `from` a spot and on by `way` for each metre over the ground, both as the car has them; null: it goes by, or over it. */
 export function strikeOf(look: number, from: Spot, way: Spot, range: number): Struck | null {
   const { w, l, h, hood, from: back, to: front } = sizeOf(look)
-  const body = through(from, way, -l / 2, l / 2, w / 2)
+  const bike = bikeOf(look)
+  const body = through(from, way, -l / 2, l / 2, bike ? BIKE_HALF_W : w / 2)
   if (!body || body.into > range) return null
   const highAt = (far: number) => from.high + way.high * far
+  // (Whoever is on it is struck by themselves.)
+  if (bike) {
+    const [high, along] = [highAt(body.into), from.along + way.along * body.into]
+    if (high < 0 || high > h * BIKE_SOLID) return null
+    const { axle, r } = BIKES[bike]
+    return Math.hypot(Math.abs(along) - axle, high - r) < r * 1.05 ? { far: body.into, part: 'tyre', at: along > 0 ? 0 : 1 } : { far: body.into, part: 'body' }
+  }
   const high = highAt(body.into)
   if (high < 0) return null
   if (high < hood) {
@@ -108,12 +123,13 @@ export function spotOf(look: number, from: Spot, way: Spot): (Spot & { far: numb
     const far = Math.max(r.into, a)
     return far < Math.min(r.out, b) ? far : null
   }
-  const cabin = into(through(from, way, back, front, w / 2 - PANE_IN), hood, h)
+  const cabin = bikeOf(look) ? null : into(through(from, way, back, front, w / 2 - PANE_IN), hood, h)
   const body = into(through(from, way, -l / 2, l / 2, w / 2), 0, hood)
   const far = Math.min(cabin ?? Infinity, body ?? Infinity)
   if (far === Infinity) return null
   const at = { along: from.along + way.along * far, across: from.across + way.across * far, high: from.high + way.high * far, far }
   if (far === cabin) return Math.abs(at.along - SEAT.along - 0.1) < DRIVER_MEANT ? { ...SEAT, high: HEAD_Y, far } : { ...at, high: Math.min(at.high, h - 0.15) }
+  if (bikeOf(look)) return { ...at, high: Math.min(at.high, h * BIKE_SOLID - 0.1) }
   const wheel = Math.abs(Math.abs(at.along) - AXLE)
   if (Math.abs(at.across) > w / 2 - 0.02 && Math.hypot(wheel, at.high - WHEEL_Y) < WHEEL_MEANT_R) return { along: Math.sign(at.along) * AXLE, across: at.across, high: WHEEL_Y, far }
   return at

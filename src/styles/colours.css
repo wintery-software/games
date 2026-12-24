@@ -61,6 +61,7 @@
   --experience: var(--color-sky-300);
   --vehicle: var(--color-slate-300);
   --fuel: var(--color-sky-400);
+  --battery: var(--color-lime-400);
   --unworn: var(--color-emerald-500);
   --cold: var(--color-sky-400);
   --cold-chosen: var(--color-sky-700);
@@ -143,6 +144,7 @@
   --color-experience: var(--experience);
   --color-vehicle: var(--vehicle);
   --color-fuel: var(--fuel);
+  --color-battery: var(--battery);
   --color-unworn: var(--unworn);
   --color-cold: var(--cold);
   --color-cold-chosen: var(--cold-chosen);

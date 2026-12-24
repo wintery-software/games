@@ -6,6 +6,7 @@ import { t } from '@/i18n'
 import { WEAT_ICONS } from '@/components/weatIcons'
 import { SQUARE_PX } from '@/shared/squares'
 import { ICON_GROUPS, type IconGroup, isIcon } from './assets'
+import { BIKE_KINDS } from './bikes'
 import { BULB } from './bulbIcon'
 import { BULLET } from './bulletIcon'
 import { COIN } from './coinIcon'
@@ -20,7 +21,7 @@ import { inkOf, LINE } from './pixels'
 import { POINTER_KEYS, squaresOf } from './pointers'
 import type { Turn } from './roads'
 import { effectName, weatherName } from './say'
-import { carRows, STATUS_ART } from './statusIcons'
+import { bikeRows, carRows, STATUS_ART } from './statusIcons'
 import { TURN_SIGNS, TURN_SIGNS_SMALL } from './turnSigns'
 import { UNKNOWN } from './unknownIcon'
 import { WEATHER_KEYS } from './weather'
@@ -77,8 +78,9 @@ const POINTER_NAMES: Record<string, string> = { plain: '默认', use: '可使用
 const GROUPS: Record<IconGroup, (source: string) => Drawn[]> = {
   menu: () => Object.entries(MENU_ART).map(([k, rows]) => [k, named(k === 'settings' ? 'shared.settings.title' : `weat.${k}.title`, k), drawn(rows)]),
   status: () => [
-    ...Object.entries(STATUS_ART).map(([k, rows]): Drawn => [k, named(k === 'fuel' ? 'weat.hud.meters.fuel' : `weat.fact.${k}`, k), drawn(rows, 1)]),
+    ...Object.entries(STATUS_ART).map(([k, rows]): Drawn => [k, named(k === 'fuel' || k === 'battery' ? `weat.hud.meters.${k}` : `weat.fact.${k}`, k), drawn(rows, 1)]),
     ['car', t('weat.hud.meters.car'), drawn(carRows(['whole']), 1)],
+    ...BIKE_KINDS.map((k): Drawn => [k, t(`weat.bike.${k}`), drawn(bikeRows(k), 1)]),
   ],
   effect: () => EFFECT_KINDS.map((k) => (({ rows, ground }) => [k, effectName(k), drawn(rows, SQUARE_PX, { '.': ground })])(effectRows(k))),
   weather: () => [false, true].flatMap((isNight) => WEATHER_KEYS.map((k): Drawn => [`${k}-${isNight ? 'night' : 'day'}`, `${weatherName(k)}（${isNight ? '夜间' : '日间'}）`, drawn(weatherRows(k, isNight))])),

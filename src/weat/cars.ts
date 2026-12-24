@@ -1,6 +1,7 @@
 // The cars, parked (kinds.ts `car`) and those people flee in, as the server moves them (traffic.ts) and the page shows
 // them: how large each is, the same as it is drawn (model.ts), and what is in its way.
 
+import { BIKES, BIKE_KINDS, bikeOf, BIKES_FROM, isBike } from './bikes'
 import { SEAT, type CarHarm } from './carHarm'
 
 /** A car's body: across, long and high (m); up to `hood` all along it, and higher from `from` to `to`, its cabin (from its middle, its front to +). */
@@ -9,13 +10,17 @@ const LOW: CarSize = { w: 1.8, l: 4.6, h: 1.44, hood: 0.88, from: -1.65, to: 0.9
 const TALL: CarSize = { w: 1.86, l: 4.7, h: 1.72, hood: 0.88, from: -2.2, to: 0.95 }
 const DRIVERLESS: CarSize = { w: 1.86, l: 4.5, h: 1.58, hood: 1, from: -2.05, to: 1.2 }
 const SMALL: CarSize = { w: 1.78, l: 4.2, h: 1.34, hood: 0.9, from: -1.7, to: 0.9 }
-export const isTallCar = (look: number) => !isTaxi(look) && look % BODIES >= 12
-export const sizeOf = (look: number) => (look === TWO_SEATER ? SMALL : isTaxi(look) ? DRIVERLESS : isTallCar(look) ? TALL : LOW)
+/** (One on two wheels has no cabin: it is as high all along it.) */
+const BIKE_SIZES: CarSize[] = BIKE_KINDS.map((kind) => ({ w: BIKES[kind].w, l: BIKES[kind].l, h: BIKES[kind].h, hood: BIKES[kind].h, from: 0, to: 0 }))
+export const isTallCar = (look: number) => look < TAXI && look % BODIES >= 12
+export const sizeOf = (look: number): CarSize => (isBike(look) ? BIKE_SIZES[(look - BIKES_FROM) % BIKE_KINDS.length] : look === TWO_SEATER ? SMALL : isTaxi(look) ? DRIVERLESS : isTallCar(look) ? TALL : LOW)
 /** Those of the largest. */
 export const CAR_W = TALL.w
 export const CAR_L = TALL.l
 /** From its middle to either pair of wheels. */
 export const AXLE = 1.4
+/** The same of one on two wheels, by its look. */
+export const axleOf = (look: number) => (isBike(look) ? BIKES[bikeOf(look)!].axle : AXLE)
 /** The bodies there are (model.ts `car`), and what is tied to a roof (0: nothing). */
 export const BODIES = 16
 export const LOADS = 4
@@ -29,14 +34,17 @@ export const taxiLook = (kind: TaxiKind): number => TAXI_LOOKS[kind]
 export const TAXIS: readonly number[] = TAXI_KINDS.map(taxiLook)
 /** Which of them one is, by its look; undefined: a car of another kind. */
 export const taxiOf = (look: number) => TAXI_KINDS.find((kind) => taxiLook(kind) === look)
-export const isTaxi = (look: number) => look >= TAXI
+export const isTaxi = (look: number) => look === TAXI || look === TWO_SEATER
 /** Where a car was made, each with a horn of its own (sound.ts): by its body, so that one that looks the same sounds the same. As many of each as on the streets here. */
 export const MAKES = ['japanese', 'american', 'german', 'korean'] as const
 export type Make = (typeof MAKES)[number]
 const MAKE_OF: Make[] = ['japanese', 'american', 'japanese', 'german', 'korean', 'japanese', 'american', 'german', 'japanese', 'korean', 'japanese', 'german', 'american', 'japanese', 'american', 'japanese']
 export const makeOf = (look: number): Make => (isTaxi(look) ? 'american' : MAKE_OF[look % BODIES])
 /** Those that go by electricity: no engine is heard of them. */
-export const isElectric = (look: number) => isTaxi(look) || look % BODIES === 6
+export const isElectric = (look: number) => isTaxi(look) || (isBike(look) ? BIKES[bikeOf(look)!].goesBy === 'battery' : look % BODIES === 6)
+
+/** Those with an engine, that is started, runs and burns fuel. */
+export const hasEngine = (look: number) => (isBike(look) ? BIKES[bikeOf(look)!].goesBy === 'fuel' : !isElectric(look))
 
 /** Someone under a car lies so far behind its middle, once dragged there, and that soon (1/s). */
 export const DRAG_AT = -1.85
@@ -56,8 +64,13 @@ export const ofCar = (c: { x: number; z: number; facing: number }, p: { x: numbe
 export type CarInfo = { id: number; look: number; x: number; y: number; z: number; facing: number; tilt: number; v: number; harm: CarHarm }
 type Point = { x: number; y: number; z: number }
 
+/** Whoever drives this one sits in it, and is kept from much; on two wheels they are not. */
+export const isRidden = (c: { look: number } | undefined) => !!c && isBike(c.look)
+
 /** The way out of a car for something round that is in it, `r` wide and `h` high: the shorter one, along it or to a side; null: it is not in it. `k`: how much of the car's own size counts. */
-export function outOfCar(p: Point, r: number, h: number, car: Point & { facing: number; look: number }, k = 1): { x: number; z: number } | null {
+export function outOfCar(p: Point, r: number, h: number, car: Point & { facing: number; look: number; harm?: Pick<CarHarm, 'isFallen'> }, k = 1): { x: number; z: number } | null {
+  // (What lies on its side is stepped over.)
+  if (car.harm?.isFallen) return null
   const size = sizeOf(car.look)
   if (p.y > car.y + size.h || p.y + h < car.y) return null
   const [sin, cos] = [Math.sin(car.facing), Math.cos(car.facing)]
@@ -110,12 +123,15 @@ export function partAt(c: CarInfo, p: Point): 'seat' | 'trunk' | null {
   if (harm.isWreck || harm.burnS || (harm.driver !== 'out' && harm.driver !== 'dead') || Math.abs(c.v) > USED_V || Math.abs(p.y - c.y) > 1.2) return null
   const { along, across } = ofCar(c, p)
   const { l, w } = sizeOf(c.look)
+  // (Got on from either side, or from either end.)
+  if (isBike(c.look)) return Math.hypot(Math.max(0, Math.abs(along) - l / 4), across) < DOOR_R ? 'seat' : null
   if (Math.hypot(along + l / 2, Math.max(0, Math.abs(across) - w / 3)) < TRUNK_R && along < 0.15 - l / 2) return 'trunk'
   return Math.abs(across) - w / 2 < DOOR_R && Math.abs(along - SEAT.along) < DOOR_R ? 'seat' : null
 }
 /** Where that is, for its name and what there is to do with it (`y`: over the ground). */
 export function partPlace(c: CarInfo, part: 'seat' | 'trunk') {
   const { l, h, hood } = sizeOf(c.look)
+  if (isBike(c.look)) return { x: c.x, z: c.z, y: c.y, high: c.harm.isFallen ? 0.45 : h }
   return { ...inCar(c, part === 'seat' ? SEAT.along : -l / 2 + 0.35, 0), y: c.y, high: part === 'seat' ? h : hood }
 }
 /** A gun held on whoever drives a car is seen by them so far off (m). */

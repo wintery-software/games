@@ -5,7 +5,8 @@
 // ever stops dead: each is drawn on from the place and the speed it has, and only nears its rest.
 
 import { Fall } from './fall'
-import { ANKLE_H, LEG_H, SHIN_L, THIGH_L, type Bones } from './figure'
+import type { Fit } from './bikeFit'
+import { ANKLE_H, ARM_X, LEG_H, LEG_X, SHIN_L, SHOULDER_H, THIGH_L, UPPER_ARM_L, type Bones } from './figure'
 import { footAt, runOf, type Foot } from './gait'
 import { gearOf, type GearKind } from './gear'
 import type { HeldKind } from './net'
@@ -201,6 +202,16 @@ const SHUFFLE_MAX = 0.3
 const SEAT_T = 0.09
 const SEAT_FOOT = 0.42
 const BACK_T = 0.12
+/** How high the trunk turns over the hips, and the shoulders over that (units). Riding, so much of its bend is at the hips. */
+const CHEST_UP = 1 - LEG_H
+const SHOULDER_UP = SHOULDER_H - 1
+const RIDE_HIPS = 0.45
+/** Standing still on two wheels, one has a foot on the ground so far out to the left, the hips so far before the saddle and no higher than this. */
+const FOOT_OUT = 0.24
+const OFF_SADDLE = 0.24
+const ASTRIDE_H = 0.8
+/** On two wheels: how they sit on it (bikeFit.ts); how far the cranks are round, and its bars turned to the left (rad); and how far they are up on it, 0 (it stands, a foot on the ground) to 1. */
+export type Riding = { fit: Fit; trodden: number; steer: number; k: number }
 export type Going = {
   /** Where it faces, and how fast it goes along x and z, and up (rad, units/s). */
   facing: number
@@ -250,6 +261,8 @@ export class Motion {
   private fills: Beat[] | null = null
   /** On a seat whose top is so high over the floor (units), or, null, on their back where the body is put; and how far, 0 to 1. */
   rest: { seatH: number | null; k: number } | null = null
+  /** On two wheels, whose place and way the body has. */
+  riding: Riding | null = null
   private beat = -1
   private beatS = 0
   private swings = 0
@@ -517,6 +530,7 @@ export class Motion {
       p[J.grip] = h.grip
     }
     if (this.rest) this.settle(this.rest.seatH, this.rest.k, breath)
+    if (this.riding) this.ride(this.riding, breath)
     if (o.leap > 0.001) this.fly(o)
   }
   /** One of them: how it goes, and its arms. */
@@ -589,6 +603,60 @@ export class Motion {
       to(`arm${side}`, isBack ? 0.1 : 0.42)
       to(`elbow${side}`, isBack ? 0.25 : 0.95)
       to(`out${side}`, isBack ? 0.16 : 0.02)
+    }
+  }
+  /** On two wheels: the hips on its saddle, the feet on its pedals and both hands on its bars, wherever those are now. */
+  private ride({ fit, trodden, steer, k }: Riding, breath: number) {
+    const { pose: p } = this
+    // (One whose left is their right is so on it too.)
+    const m = this.isMirrored ? -1 : 1
+    const { seat, pedals, hands, lean, steers } = fit
+    const stands = 1 - k
+    const push = pedals ? sin(trodden) : 0
+    const hipH = seat ? mix(min(ASTRIDE_H, seat.y + SEAT_T), seat.y + SEAT_T, k) : LEG_H + fit.feet![0].y - ANKLE_H * 0.4 - 0.1 * stands
+    const hipZ = seat ? seat.z + OFF_SADDLE * stands : -0.13
+    const trunk = lean * mix(0.72, 1, k)
+    p[J.hipX] = push * 0.012 * m * k + 0.05 * stands * m
+    p[J.hipY] = hipH - LEG_H
+    p[J.hipZ] = hipZ
+    p[J.hipPitch] = trunk * RIDE_HIPS
+    p[J.hipYaw] = 0
+    p[J.hipRoll] = push * 0.03 * m * k
+    p[J.chestPitch] = trunk * (1 - RIDE_HIPS) + breath * 0.01
+    p[J.chestYaw] = steer * 0.25 * m
+    p[J.chestRoll] = -push * 0.025 * m * k
+    p[J.headPitch] = -trunk * 0.85
+    p[J.headYaw] = steer * 0.5 * m
+    p[J.headRoll] = 0
+    for (const side of [0, 1] as const) {
+      // (`way`: 1 on the left of what they ride.)
+      const way = (side ? 1 : -1) * m
+      const on = pedals ? { x: way * (pedals.x + 0.015), y: pedals.y - way * pedals.crank * cos(trodden) + 0.012, z: pedals.z - way * pedals.crank * sin(trodden) - 0.03 } : fit.feet![way > 0 ? 1 : 0]
+      const isDown = way > 0 ? stands : 0
+      const f = this.feet[side]
+      f.x = (mix(on.x, FOOT_OUT, isDown) - way * LEG_X) * m
+      f.y = mix(on.y, 0, isDown)
+      f.z = mix(on.z, hipZ + 0.06, isDown)
+      f.down = pedals ? mix(0.12 + 0.16 * way * sin(trodden - 0.5), 0, isDown) : 0
+      // The hand to its grip, which goes round with the bars: the elbow bends as far as that is near.
+      const up = { y: cos(steers.back), z: -sin(steers.back) }
+      const from = { x: way * hands.x, y: hands.y - steers.y, z: hands.z - steers.z }
+      const [cs, ss] = [cos(steer), sin(steer)]
+      const along = (from.y * up.y + from.z * up.z) * (1 - cs)
+      const grip = { x: from.x * cs + (up.y * from.z - up.z * from.y) * ss, y: from.y * cs + up.z * from.x * ss + up.y * along + steers.y, z: from.z * cs - up.y * from.x * ss + up.z * along + steers.z }
+      // (As the chest has it: that is bent at the hips, and again over them.)
+      const at = (y: number, z: number, a: number) => [y * cos(a) + z * sin(a), z * cos(a) - y * sin(a)] as const
+      const [hy, hz] = at(grip.y - hipH, grip.z - hipZ, p[J.hipPitch])
+      const [cy, cz] = at(hy - CHEST_UP, hz, p[J.chestPitch])
+      const to = { x: (grip.x - way * ARM_X) * way, y: cy - SHOULDER_UP, z: cz }
+      const far = clamp(hypot(to.x, to.y, to.z), 0.2, UPPER_ARM_L * 2 - 0.005)
+      const elbow = acos(clamp((far * far) / (2 * UPPER_ARM_L * UPPER_ARM_L) - 1, -1, 1))
+      const reach = UPPER_ARM_L * (1 + cos(elbow))
+      const out = Math.asin(clamp(to.x / reach, -0.9, 0.9))
+      const [n, bend] = side ? (['armL', 'elbowL'] as const) : (['armR', 'elbowR'] as const)
+      p[J[n]] = atan2(to.z, -to.y) - atan2(UPPER_ARM_L * sin(elbow), reach * cos(out))
+      p[J[bend]] = elbow
+      p[J[side ? 'outL' : 'outR']] = out
     }
   }
   private carry(dt: number) {

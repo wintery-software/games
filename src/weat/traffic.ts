@@ -5,10 +5,12 @@
 // but that some do with a player under them. The world (game.ts) moves them on and tells the
 // pages; none are kept.
 
+import { bikeLook, bikeOf, BIKES, isBike, PAINTS, RIDING, type BikeKind } from './bikes'
+import { isRoomFor, STANDS, STANDS_SIDE, standsIn, type BikeStand } from './bikeStands'
 import { CAR_HEALTH, DRIVER_HEALTH, CRACKED_AT, isDriven, PANE_HEALTH, paneOf, paneTo, THROUGH_GLASS, TYRES, PANES, unharmed, type Struck } from './carHarm'
 import { calm, chase, giveUp, goFor, goHome, type Hunt, isHunting, newsOf, QUIET_S, TAXI_APART, TAXI_HARM, TAXI_SHARE, watch } from './driverless'
-import { crashCost, crashHarm, drive, DRIVE, isShattering, RAM, ramHarm, ramHarmTo, ramHarmToRobot } from './driving'
-import { AXLE, BODIES, CAR_L, CAR_W, deepIn, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, taxiOf, TAXIS, type CarInfo, type TaxiKind } from './cars'
+import { crashCost, crashHarm, drive, goingOf, isShattering, leapHarm, RAM, ramHarm, ramHarmTo, ramHarmToRobot } from './driving'
+import { AXLE, axleOf, BODIES, CAR_L, CAR_W, deepIn, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, taxiOf, TAXIS, type CarInfo, type TaxiKind } from './cars'
 import { BLAST, blastAt, varied } from './harm'
 import { SHOT } from './guns'
 import { isInside, type Grid } from './grid'
@@ -76,6 +78,9 @@ export type Car = CarInfo & {
   struckAt: number
   /** Of a taxi that drives itself: whom it is after (driverless.ts). */
   hunt: Hunt
+  /** On two wheels: where it was left, until someone rides it off or harms it; and, knocked over, how fast it slides over the ground (m/s). */
+  stand?: string
+  slide?: { x: number; z: number }
 }
 /** Held up or shot at, by whom (null: their car goes no farther); when they act on it, and what they do then, until when; and when a gun was last on them. */
 type Fright = { by: string | null; at: number; does: Reaction | null; until: number; aimedAt: number; isShot: boolean }
@@ -87,6 +92,8 @@ type Host = {
   grid: () => Grid
   /** Whether there are machines about: only then does a taxi of theirs come. */
   hasTaxis: () => boolean
+  /** Whether bicycles and the like stand about; not told: none do. */
+  hasBikes?: () => boolean
   rnd: () => number
   people: () => Walking[]
   /** Where players lie who have fallen: they see the cars there. */
@@ -234,7 +241,8 @@ const FUEL = [0.15, 0.85] as const
 const BUDGET_MAX = 14
 const BUDGET_TIMES = 1.24
 const SILENT_S = 1
-const budgetV = () => DRIVE.v * BUDGET_TIMES
+/** (Down a slope, and with strong legs, one on two wheels is faster than by itself.) */
+const budgetV = (look: number) => goingOf(look).v * BUDGET_TIMES * (isBike(look) ? RIDING.downhill * 1.15 : 1)
 const NO_HANDS = { gas: 0, steer: 0, isBraking: false }
 /** They take so long to act on it (s); one who has stopped sits so long after the gun is gone; one before whom it is held so near gets out (m). */
 const FRIGHT_S = [0.45, 1] as const
@@ -258,10 +266,26 @@ const HOME_EVERY_S = 1
 const HOME_ON = 7
 const HOME_SIDE = 2.4
 const HOME_TURN = 0.3
+/** What stands about on two wheels is set out so far round each player, out of sight of all but one who has only just come there (m), and looked at so often (s); so many are about at the most. */
+const STANDS_R = [58, 112] as const
+const STANDS_EVERY_S = 1
+export const BIKES_MAX = 60
+/** Farther than this since it was last looked at (m), a player has only just come. */
+const JUST_COME = 45
+/** So many squares' stands are kept. */
+const STANDS_KEPT = 400
+/** What it runs into on two wheels is hurt so much, of what a car does: with a motor of its own weight, and without. Whoever is as heavy as this throws its rider off. */
+const BIKE_HITS = { fuel: 0.6, other: 0.3 } as const
+const BIKE_STOPS_MASS = 0.7
+/** Lying on its side it slides to a stop (m/s²); a car sends it off so fast, of how fast that goes. */
+const SLIDE = 7
+const SENT_K = 0.6
 /** One called from the dev panel comes from so far off (m). */
 const CALLED_R = [24, 70] as const
 
 const round = (v: number) => Math.round(v * 100) / 100
+/** Which of its tyres is nearest there (carHarm.ts `flat`). */
+const tyreAt = (look: number, along: number, across: number) => (isBike(look) ? (along > 0 ? 0 : 1) : (along > 0 ? 0 : 2) + (across > 0 ? 0 : 1))
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 /** How long one it knocks off their feet is down (s). */
 export const downBy = (v: number, rnd: () => number) => DOWN.s + v * DOWN.eachS + rnd() * DOWN.moreS
@@ -364,6 +388,7 @@ export class Traffic {
     const farOf = (p: { x: number; z: number }) => Math.min(...players.map((q) => Math.hypot(q.x - p.x, q.z - p.z)))
     for (const c of [...this.all.values()]) if (farOf(c) > (c.harm.isWreck ? WRECK_GO_R : GO_R) || ((c.way.length || c.harm.driver === 'machine') && c.stuckS > GONE_S && farOf(c) > COME_R[0])) this.drop(c)
     this.come(players, farOf, night)
+    this.setOut(all, farOf)
     const robots = [...this.host.robots()]
     for (const c of [...this.all.values()]) {
       if (c.harm.burnS) this.burn(c, dt)
@@ -373,10 +398,16 @@ export class Traffic {
       if (isDriven(c.harm) && c.way.length && this.time >= c.thinkAt) (c.thinkAt = this.time + THINK_EVERY_S), this.think(c, people, robots, night)
       // (Moved by whoever is at its wheel.)
       const isPlayers = c.harm.driver === 'player'
-      if (isPlayers) c.budget = Math.min(BUDGET_MAX, c.budget + budgetV() * dt), this.time - c.toldAt > SILENT_S && (c.v = 0)
+      if (isPlayers) c.budget = Math.min(BUDGET_MAX, c.budget + budgetV(c.look) * dt), this.time - c.toldAt > SILENT_S && (c.v = 0)
+      if (isBike(c.look)) {
+        if (!isPlayers) this.lie(c, dt)
+        this.meetRiding(c, people, robots)
+        continue
+      }
       if (isTaxi && !c.way.length) this.prowl(c, all, dt), this.meet(c, people, robots)
       else if (!isPlayers && !this.move(c, dt)) this.drop(c)
       else this.drag(c, dt), this.meet(c, people, robots)
+      this.knockOver(c, all)
       const does = isTaxi && newsOf(c, this.time)
       if (does) this.host.tell({ t: 'taxi', id: c.id, does })
     }
@@ -386,6 +417,7 @@ export class Traffic {
     this.letGo(c)
     if (c.harm.driver === 'machine' && !c.harm.isWreck) this.hush(c, QUIET_S.gone)
     this.all.delete(c.id)
+    if (c.stand) this.out.delete(c.stand)
     this.host.tell({ t: 'carGone', id: c.id })
   }
 
@@ -393,7 +425,7 @@ export class Traffic {
 
   private come(people: { x: number; z: number }[], farOf: (p: { x: number; z: number }) => number, night: boolean) {
     const { rnd } = this.host
-    if (this.time < this.comeAt || this.all.size >= CARS_MAX) return
+    if (this.time < this.comeAt || this.carsNow().length >= CARS_MAX) return
     this.comeAt = this.time + COME_EVERY_S * (0.5 + rnd())
     for (const p of people) {
       let n = 0
@@ -410,7 +442,7 @@ export class Traffic {
         if (!this.lanes[lane].to.length && this.dots(lane).length - i < GO_ON) continue
         if (this.lanes[lane].isTurn || Math.hypot(at.x - p.x, at.z - p.z) > COME_R[1] || farOf(at) < COME_R[0]) continue
         found++
-        if ([...this.all.values()].some((c) => Math.hypot(c.x - at.x, c.z - at.z) < APART)) continue
+        if (this.carsNow().some((c) => Math.hypot(c.x - at.x, c.z - at.z) < APART)) continue
         // (Nor on a wreck, or so near before one that it could not get round it.)
         if (!this.isClear(lane, i)) continue
         const to = this.dots(lane)[Math.min(this.dots(lane).length - 1, i + 1)]
@@ -452,13 +484,182 @@ export class Traffic {
       return !isStep && !grid.isBlocked(x - CAR_W / 2, floor + KERB, z - CAR_W / 2, x + CAR_W / 2, floor + 1.4, z + CAR_W / 2)
     })
   }
+  /** All but those on two wheels. */
+  private carsNow = () => [...this.all.values()].filter((c) => !isBike(c.look))
+
+  // ── On two wheels ──
+
+  /** Those that are out, by where they stand; and those ridden off, until when none is there again. */
+  private out = new Set<string>()
+  private emptyUntil = new Map<string, number>()
+  private stands = new Map<string, BikeStand[]>()
+  private lookedAt = new Map<string, { x: number; z: number }>()
+  private standsAt = 0
+  private standsOf(i: number, k: number) {
+    const key = `${i}/${k}`
+    const known = this.stands.get(key)
+    if (known) return known
+    const lines = linesOf(this.lanes)
+    const found = standsIn(i, k, { grid: this.host.grid(), near: (x, z, r) => lines.near(x, z, r), dots: this.dots, isTurn: (lane) => !!this.lanes[lane].isTurn, farOf: (x, z) => farOfLane(x, z, this.lanes) })
+    if (this.stands.size >= STANDS_KEPT) this.stands.delete(this.stands.keys().next().value!)
+    this.stands.set(key, found)
+    return found
+  }
+  /** What stands about each player is there before they see the place. */
+  private setOut(people: Walking[], farOf: (p: { x: number; z: number }) => number) {
+    if (!this.host.hasBikes?.() || this.time < this.standsAt) return
+    this.standsAt = this.time + STANDS_EVERY_S
+    for (const [key, until] of this.emptyUntil) if (until < this.time) this.emptyUntil.delete(key)
+    const players = people.filter((p) => !p.isFolk)
+    for (const id of [...this.lookedAt.keys()]) if (!players.some((p) => p.id === id)) this.lookedAt.delete(id)
+    const n = [...this.all.values()].filter((c) => isBike(c.look)).length
+    let room = BIKES_MAX - n
+    for (const p of players) {
+      const was = this.lookedAt.get(p.id)
+      const isJustHere = !was || Math.hypot(was.x - p.x, was.z - p.z) > JUST_COME
+      this.lookedAt.set(p.id, { x: p.x, z: p.z })
+      const [i0, i1, k0, k1] = [p.x - STANDS_R[1], p.x + STANDS_R[1], p.z - STANDS_R[1], p.z + STANDS_R[1]].map((v) => Math.floor(v / STANDS_SIDE))
+      for (let i = i0; i <= i1; i++)
+        for (let k = k0; k <= k1; k++)
+          for (const s of this.standsOf(i, k)) {
+            if (room <= 0 || this.out.has(s.key) || this.emptyUntil.has(s.key) || Math.hypot(s.x - p.x, s.z - p.z) > STANDS_R[1]) continue
+            if ((!isJustHere && farOf(s) < STANDS_R[0]) || !isRoomFor(this.host.grid(), s)) continue
+            this.park(s.kind, s, s.left).stand = s.key
+            this.out.add(s.key)
+            room--
+          }
+    }
+  }
+  /** One left standing there. */
+  park(kind: BikeKind, { x, y, z, facing }: { x: number; y: number; z: number; facing: number }, left: number): Car {
+    const look = bikeLook(kind, Math.floor(this.host.rnd() * PAINTS))
+    const c: Car = { ...this.made(look), x, y, z, facing, harm: { ...unharmed(look), driver: 'out' }, fuel: left }
+    this.all.set(c.id, c)
+    this.host.tell({ t: 'car', car: this.infoOf(c) })
+    return c
+  }
+  /** It is no longer as it was left: none stands there again for a while. */
+  private takeOff(c: Car) {
+    if (!c.stand) return
+    this.out.delete(c.stand)
+    this.emptyUntil.set(c.stand, this.time + STANDS.againMin * 60)
+    delete c.stand
+  }
+  /** With no one on it: it rolls on, or, on its side, slides to a stop. */
+  private lie(c: Car, dt: number) {
+    if (!c.slide) return void this.roll(c, dt)
+    const v = Math.hypot(c.slide.x, c.slide.z)
+    const to = { x: c.x + c.slide.x * dt, z: c.z + c.slide.z * dt }
+    const grid = this.host.grid()
+    const floor = grid.floorUnder(to.x, to.z, c.y + KERB)
+    const isShut = !isInside(Math.floor(to.x), 0, Math.floor(to.z)) || grid.isBlocked(to.x - BODY_R, floor + 0.2, to.z - BODY_R, to.x + BODY_R, floor + 0.8, to.z + BODY_R)
+    if (isShut || v < SLIDE * dt) return void delete c.slide
+    Object.assign(c, to, { y: Math.max(floor, c.y - 6 * dt), facing: c.facing + v * dt * 0.25 })
+    const k = 1 - (SLIDE * dt) / v
+    c.slide = { x: c.slide.x * k, z: c.slide.z * k }
+  }
+  /** Over it goes, off that way so fast; whoever rode it is thrown by whoever tells of it. */
+  private topple(c: Car, x: number, z: number) {
+    this.takeOff(c)
+    c.harm.isFallen = true
+    c.v = 0
+    c.slide = { x, z }
+    this.harmed.set(c, { x: c.x, y: c.y + 0.3, z: c.z })
+  }
+  /** A car goes over what is on two wheels: that is knocked aside, and its rider run into as anyone else is. */
+  private knockOver(c: Car, all: Walking[]) {
+    const v = Math.abs(c.v)
+    if (v < 0.3) return
+    for (const o of this.all.values()) {
+      if (!isBike(o.look) || Math.abs(o.x - c.x) > CAR_L || Math.abs(o.z - c.z) > CAR_L) continue
+      const at = deepIn(c, o)
+      if (!at.deep) continue
+      const rider = o.harm.who && all.find((p) => p.id === o.harm.who)
+      if (rider && rider.isSpared) continue
+      const way = Math.sign(c.v)
+      const went = { x: Math.sin(c.facing) * way * v, z: Math.cos(c.facing) * way * v }
+      // (Out of its way at once, or it would be struck again and again.)
+      const grid = this.host.grid()
+      const [x, z] = [o.x + at.x * at.deep, o.z + at.z * at.deep]
+      if (isInside(Math.floor(x), 0, Math.floor(z)) && !grid.isBlocked(x - BODY_R, o.y + KERB, z - BODY_R, x + BODY_R, o.y + 1, z + BODY_R)) (o.x = x), (o.z = z)
+      if (v < RAM.from || (c.struck.get(-o.id) ?? -Infinity) > this.time - STRUCK_S) continue
+      c.struck.set(-o.id, this.time)
+      const by = c.harm.who ?? null
+      this.host.tell({ t: 'ram', car: c.id, x: round(o.x), y: round(o.y), z: round(o.z), v: round(v) })
+      this.topple(o, went.x * SENT_K + at.x * 2, went.z * SENT_K + at.z * 2)
+      this.wear(o, ramHarm(v) * 2, { x: o.x, y: o.y + 0.5, z: o.z }, by)
+      if (rider) {
+        this.host.ram(rider.id, ramHarmTo(v), { x: went.x * 0.55 + at.x * 4, z: went.z * 0.55 + at.z * 4 }, Math.max(1, this.downFor(v)), by)
+        if (rider.id === c.hunt.who) giveUp(c, this.time)
+      }
+      this.wear(c, ramHarm(v) * RAM_COST * 0.6, o, null)
+      c.v *= BIKES[bikeOf(o.look)!].goesBy === 'fuel' ? 0.8 : 0.92
+    }
+  }
+  /** What one on two wheels rides into; none is on it, and it keeps robots only from walking through it. */
+  private meetRiding(c: Car, people: Walking[], robots: Robot[]) {
+    if (c.harm.isFallen) return
+    const v = Math.abs(c.v)
+    const { who } = c.harm
+    const way = c.v < 0 ? -1 : 1
+    const [sin, cos] = [Math.sin(c.facing) * way, Math.cos(c.facing) * way]
+    const canStrike = (id: string | number) => (c.struck.get(id) ?? -Infinity) < this.time - STRUCK_S
+    const isBefore = (p: { x: number; z: number }) => (p.x - c.x) * sin + (p.z - c.z) * cos > 0
+    const hits = BIKES[bikeOf(c.look)!].goesBy === 'fuel' ? BIKE_HITS.fuel : BIKE_HITS.other
+    /** One of them struck; how heavy they are. */
+    const strikes = (p: { id: string | number; x: number; y: number; z: number }, mass: number) => {
+      c.struck.set(p.id, this.time)
+      this.host.tell({ t: 'ram', car: c.id, x: round(p.x), y: round(p.y), z: round(p.z), v: round(v * hits) })
+      this.wear(c, ramHarm(v) * RAM_COST * mass, p, null)
+      const side = (p.x - c.x) * cos - (p.z - c.z) * sin < 0 ? -1 : 1
+      const push = { x: sin * v * 0.4 + cos * side * 2.4, z: cos * v * 0.4 - sin * side * 2.4 }
+      if (who && v > RIDING.throwV && mass >= BIKE_STOPS_MASS) this.throwOff(c, v * 0.7)
+      else c.v *= 0.7
+      return push
+    }
+    for (const z of robots) {
+      if (z.health <= 0 || z.under !== null || Math.abs(z.x - c.x) > 2.5 || Math.abs(z.z - c.z) > 2.5) continue
+      const { h, mass } = robotOf(z.kind)
+      const isLying = z.downS > 0 || h < 1
+      const out = outOfCar(z, BODY_R, isLying ? LYING_H : h, c, 0.9)
+      if (!out) continue
+      if (v > RAM.from && isBefore(z)) {
+        if (!canStrike(z.id)) continue
+        const isDown = (v * hits * 1.6) / mass >= DOWN.v
+        const push = strikes(z, isLying ? mass * 0.4 : mass)
+        this.host.knock(z, ramHarmToRobot(v, isLying) * hits, push, isDown || isLying ? this.downFor(v * hits) : 0, who ?? null)
+        if (!c.harm.who) return
+      } else if (!who) this.host.shove(z, out.x, out.z)
+    }
+    for (const p of people) {
+      if (!who || p.isSpared || p.isUnder || v < RAM.from || !isBefore(p) || !canStrike(p.id) || !outOfCar(p, BODY_R, p.isLying ? LYING_H : 1.7, c, 0.9)) continue
+      const push = strikes(p, p.isLying ? 0.4 : 1)
+      this.host.ram(p.id, ramHarmTo(v, p.isLying) * hits, push, v * hits * 1.6 >= DOWN.v ? this.downFor(v * hits) : 0, who)
+      if (!c.harm.who) return
+    }
+    if (c.struck.size > 20) for (const [id, at] of c.struck) if (at < this.time - STRUCK_S) c.struck.delete(id)
+  }
+  /** Its rider flies on, and it falls. */
+  private throwOff(c: Car, v: number) {
+    const { who } = c.harm
+    const way = c.v < 0 ? -1 : 1
+    const [x, z] = [Math.sin(c.facing) * way, Math.cos(c.facing) * way]
+    if (who) this.host.ram(who, leapHarm(v), { x: x * v * 0.6, z: z * v * 0.6 }, 1 + v * 0.06, null)
+    this.topple(c, x * v * 0.35, z * v * 0.35)
+  }
+
+  /** One of that look, nowhere yet. */
+  private made(look: number): Car {
+    const { rnd } = this.host
+    return { id: this.ids++, look, x: 0, z: 0, y: 0, facing: 0, tilt: 0, v: 0, way: [], lane: -1, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: 0, thinkAt: 0, temper: 'calm', mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: unharmed(look), panes: PANES.map(() => PANE_HEALTH), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: 1, trunk: {}, budget: 0, toldAt: 0, backUntil: -Infinity, struckAt: -Infinity, hunt: calm() }
+  }
   /** One on a lane, at the i-th of its places, going as fast as it is driven there; `taxi`: which of the machines' it is, if one. */
   add(lane: number, i = 0, taxi?: number): Car {
     const { rnd } = this.host
     const isTaxi = taxi !== undefined
     const way = this.dots(lane).slice(i).map((d, k) => ({ ...d, at: k * DOT }))
     const { x, z, v } = way[0]
-    const c: Car = { id: this.ids++, look: taxi ?? Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: laneAt(this.host.grid(), this.lanes, this.dots, lane, i), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: isTaxi ? 'calm' : this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: isTaxi ? { ...unharmed(), driver: 'machine' } : unharmed(), panes: PANES.map(() => PANE_HEALTH), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd(), trunk: {}, budget: 0, toldAt: 0, backUntil: -Infinity, struckAt: -Infinity, hunt: calm() }
+    const c: Car = { ...this.made(taxi ?? Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS))), x, z, y: laneAt(this.host.grid(), this.lanes, this.dots, lane, i), v, way, lane, vTo: v, temper: isTaxi ? 'calm' : this.temper(), harm: isTaxi ? { ...unharmed(), driver: 'machine' } : unharmed(), fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd() }
     this.measure(c.way, 0)
     this.goOn(c)
     this.place(c)
@@ -541,9 +742,10 @@ export class Traffic {
     /** Those beside it, and how near their middles come to its own as it moves over to them. */
     const beside: { off: number; wide: number }[] = []
     const cars = found(this.others(c), CAR_L * 1.2).flatMap(({ it, ahead, off, way }) => {
+      const [itsW, itsL] = isBike(it.look) ? [sizeOf(it.look).w, sizeOf(it.look).l] : [CAR_W, CAR_L]
       const along = Math.sin(it.facing) * way.x + Math.cos(it.facing) * way.z
-      const wide = CAR_W / 2 + Math.abs(along) * (CAR_W / 2) + (1 - Math.abs(along)) * (CAR_L / 2)
-      const long = CAR_L / 2 + (1 - Math.abs(along)) * (CAR_W / 2) + Math.abs(along) * (CAR_L / 2)
+      const wide = CAR_W / 2 + Math.abs(along) * (itsW / 2) + (1 - Math.abs(along)) * (itsL / 2)
+      const long = CAR_L / 2 + (1 - Math.abs(along)) * (itsW / 2) + Math.abs(along) * (itsL / 2)
       // (Its nose is before its middle, and its back is not past them until all of it is.)
       if (Math.abs(ahead) < long + BESIDE) beside.push({ off, wide })
       if (ahead < 0.5) return []
@@ -646,7 +848,7 @@ export class Traffic {
     if (this.time < c.backUntil) return true
     if (c.stuckS < BACK_AFTER_S || this.time < c.backUntil + BACK_AFTER_S) return false
     const [sin, cos] = [Math.sin(c.facing), Math.cos(c.facing)]
-    const isShut = this.others(c).some((o) => (o.x - c.x) * sin + (o.z - c.z) * cos > 0 && (Math.cos(o.facing - c.facing) < 0.75 || !o.way.length || c.stuckS > JAM_S) && deepIn({ ...c, x: c.x + sin * GAP * 1.5, z: c.z + cos * GAP * 1.5 }, o).deep)
+    const isShut = this.others(c).some((o) => !isBike(o.look) && (o.x - c.x) * sin + (o.z - c.z) * cos > 0 && (Math.cos(o.facing - c.facing) < 0.75 || !o.way.length || c.stuckS > JAM_S) && deepIn({ ...c, x: c.x + sin * GAP * 1.5, z: c.z + cos * GAP * 1.5 }, o).deep)
     if (isShut) c.backUntil = this.time + BACK_S[0] + (BACK_S[1] - BACK_S[0]) * this.host.rnd()
     return isShut
   }
@@ -755,7 +957,7 @@ export class Traffic {
   }
   /** Cars are solid: it goes no deeper into another than it was; along its side it goes on, into it it does not. */
   private keepOut(c: Car, was: Pick<Car, 's' | 'side' | 'x' | 'z' | 'facing'>) {
-    const others = this.others(c).filter((o) => Math.abs(o.x - c.x) < CAR_L * 1.5 && Math.abs(o.z - c.z) < CAR_L * 1.5)
+    const others = this.others(c).filter((o) => !isBike(o.look) && Math.abs(o.x - c.x) < CAR_L * 1.5 && Math.abs(o.z - c.z) < CAR_L * 1.5)
     const met = () => {
       for (const o of others) {
         const at = deepIn(c, o)
@@ -879,10 +1081,13 @@ export class Traffic {
   take(c: Car, by: string, { gender, look }: As) {
     Object.assign(c.harm, { driver: 'player', who: by, gender, look })
     // (Its way is theirs now.)
+    if (c.harm.isFallen) delete c.harm.isFallen, delete c.slide
+    this.takeOff(c)
     Object.assign(c, { way: [], v: 0, struckAt: -Infinity, budget: BUDGET_MAX, toldAt: this.time, fright: null, honksLeft: 0, stuckS: 0, side: 0, sideTo: 0, sideV: 0 })
     this.harmed.set(c, { x: c.x, y: c.y + 0.8, z: c.z })
   }
   leave(c: Car) {
+    if (isBike(c.look) && Math.abs(c.v) > RIDING.fallV) this.topple(c, Math.sin(c.facing) * c.v * 0.7, Math.cos(c.facing) * c.v * 0.7)
     c.harm.driver = 'out'
     delete c.harm.who
     delete c.harm.gender
@@ -894,7 +1099,7 @@ export class Traffic {
     const far = Math.hypot(to.x - c.x, to.z - c.z)
     if (far > c.budget || Math.abs(to.y - c.y) > 4 || !isInside(Math.floor(to.x), 0, Math.floor(to.z)) || this.host.grid().isBlocked(to.x - 0.4, to.y + KERB + 0.2, to.z - 0.4, to.x + 0.4, to.y + 1.2, to.z + 0.4)) return false
     c.budget -= far
-    Object.assign(c, { x: to.x, y: to.y, z: to.z, facing: to.facing, tilt: clamp(to.tilt, -0.8, 0.8), v: clamp(to.v, -budgetV(), budgetV()) })
+    Object.assign(c, { x: to.x, y: to.y, z: to.z, facing: to.facing, tilt: clamp(to.tilt, -0.8, 0.8), v: clamp(to.v, -budgetV(c.look), budgetV(c.look)) })
     c.toldAt = this.time
     return true
   }
@@ -904,15 +1109,17 @@ export class Traffic {
     if (!damage || this.time - c.struckAt < STRUCK_S / 2) return
     c.struckAt = this.time
     const way = c.v < 0 ? 1 : c.v > 0 ? -1 : 1
-    if (isShattering(v)) c.harm.glass |= 1 << PANES.indexOf(way > 0 ? 'front' : 'back')
+    const isRidden = isBike(c.look)
+    if (isShattering(v) && !isRidden) c.harm.glass |= 1 << PANES.indexOf(way > 0 ? 'front' : 'back')
     this.wear(c, damage, { x: c.x + Math.sin(c.facing) * 2 * way, y: c.y + 0.6, z: c.z + Math.cos(c.facing) * 2 * way }, null)
-    if (c.harm.who) this.host.hurt(c.harm.who, crashHarm(v), null)
+    if (isRidden && v > RIDING.throwV) this.throwOff(c, v)
+    else if (c.harm.who && !isRidden) this.host.hurt(c.harm.who, crashHarm(v), null)
     const o = other === null ? undefined : this.all.get(other)
     if (!o || Math.hypot(o.x - c.x, o.z - c.z) > CAR_L * 1.6) return
     // (One that means it hurts whoever is in it.)
     if (c.harm.driver === 'machine' && o.harm.who) this.host.hurt(o.harm.who, crashHarm(v), null)
-    this.wear(o, damage, { x: (o.x + c.x) / 2, y: o.y + 0.6, z: (o.z + c.z) / 2 }, by)
-    o.v *= 0.5
+    this.wear(o, isRidden ? damage * BIKE_HITS.other : damage, { x: (o.x + c.x) / 2, y: o.y + 0.6, z: (o.z + c.z) / 2 }, by)
+    if (!isRidden) o.v *= 0.5
   }
   /** What it has run into. */
   private meet(c: Car, people: Walking[], robots: Robot[]) {
@@ -1022,14 +1229,25 @@ export class Traffic {
   wear(c: Car, damage: number, at: { x: number; y: number; z: number }, by: string | null) {
     const { harm } = c
     if (harm.isWreck) return
+    if (damage > 0) this.takeOff(c)
     const isTaxi = harm.driver === 'machine'
     harm.health = Math.max(0, harm.health - damage * (isTaxi && by ? TAXI_HARM : 1))
+    // (With no fuel in it, it is only broken.)
+    const bike = bikeOf(c.look)
+    if (!harm.health && bike && BIKES[bike].goesBy !== 'fuel') return this.breakUp(c)
     if (!harm.health && !harm.burnS) (harm.burnS = BURN_S), (c.litBy = by)
     if (by) this.frighten(c, by, true)
     // (Who strikes one has it after them, wherever they are.)
     const who = isTaxi && by && c.hunt.who === null && !harm.burnS ? this.host.people().find((p) => p.id === by && !p.isSpared && !p.isFolk) : undefined
     if (who) goFor(c, who, this.time)
     this.harmed.set(c, { x: at.x, y: at.y, z: at.z })
+  }
+  /** On two wheels, and no longer to be ridden. */
+  private breakUp(c: Car) {
+    if (c.harm.who) this.host.alight(c.harm.who)
+    Object.assign(c.harm, { isWreck: true, isFallen: true, health: 0, flat: 3, driver: 'out' })
+    c.v = 0
+    this.harmed.set(c, { x: c.x, y: c.y + 0.3, z: c.z })
   }
   /** Something beats on it from there: the window on that side takes it too, until it breaks. Whether it was broken already, and lets it through to whoever is in it. */
   beaten(c: Car, damage: number, from: { x: number; z: number }) {
@@ -1060,6 +1278,7 @@ export class Traffic {
     c.harm.burnS -= dt
     if (c.harm.burnS > 0) return
     if (c.harm.who) this.host.alight(c.harm.who)
+    if (isBike(c.look)) c.harm.isFallen = true
     Object.assign(c.harm, { burnS: 0, isWreck: true, health: 0, flat: (1 << TYRES) - 1, glass: (1 << PANES.length) - 1, driver: c.harm.driver === 'in' || c.harm.driver === 'dead' ? 'dead' : 'out' })
     c.v = 0
     this.letGo(c)
@@ -1100,7 +1319,7 @@ export class Traffic {
       if (far > w.reach || (far > 0.1 && (dx * Math.sin(facing) + dz * Math.cos(facing)) / far < Math.cos((w.arcDeg / 2) * (Math.PI / 180)))) continue
       const isBeside = Math.abs(at.across) > wide / 2 - 0.01
       const damage = w.damage * k * varied(this.host.rnd)
-      if (w.isSharp && isBeside && Math.abs(Math.abs(at.along) - AXLE) < 0.45 && this.host.rnd() < SLASH) this.flatten(c, (at.along > 0 ? 0 : 2) + (at.across > 0 ? 0 : 1))
+      if (w.isSharp && isBeside && Math.abs(Math.abs(at.along) - axleOf(c.look)) < 0.45 && this.host.rnd() < SLASH) this.flatten(c, tyreAt(c.look, at.along, at.across))
       else if (isBeside && at.along > from && at.along < to && damage > 12 && this.host.rnd() < SMASH) c.harm.glass |= 1 << PANES.indexOf(at.across > 0 ? 'left' : 'right')
       this.wear(c, damage, spot, p.id)
       return true
@@ -1118,8 +1337,10 @@ export class Traffic {
       if (k <= 0) continue
       // (Its windows on that side go, and, near enough, all of them.)
       c.harm.glass |= k > 0.45 ? (1 << PANES.length) - 1 : 1 << paneTo(c.look, { along, across })
-      if (k > 0.55) this.flatten(c, (along > 0 ? 0 : 2) + (across > 0 ? 0 : 1))
-      this.hurtDriver(c, BLAST.people * k, by)
+      if (k > 0.55) this.flatten(c, tyreAt(c.look, along, across))
+      // (Whoever rides on two wheels is thrown by it as anyone else is, game.ts.)
+      if (isBike(c.look)) c.harm.who || this.topple(c, ((c.x - x) / (Math.hypot(c.x - x, c.z - z) || 1)) * 6 * k, ((c.z - z) / (Math.hypot(c.x - x, c.z - z) || 1)) * 6 * k)
+      else this.hurtDriver(c, BLAST.people * k, by)
       this.wear(c, BLAST.cars * k, { x: c.x, y: c.y + 0.5, z: c.z }, by)
     }
   }

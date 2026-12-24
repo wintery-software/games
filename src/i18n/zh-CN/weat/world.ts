@@ -59,7 +59,7 @@ export default {
   /** Round the world as it is played. */
   hud: {
     menu: '菜单',
-    meters: { car: '车况', fuel: '油量', now: '当前' },
+    meters: { car: '车况', fuel: '油量', battery: '电量', now: '当前' },
     /** A new version put off, among what the player is under; how its mark is pressed to refresh. */
     postponed: { name: '更新推迟', press: '单击', tapAgain: '再次点按' },
     windows: { name: '车窗', sides: { front: '前', back: '后', left: '左', right: '右' }, states: { whole: '完好', cracked: '开裂', broken: '破碎' } },

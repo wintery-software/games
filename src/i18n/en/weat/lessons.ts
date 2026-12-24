@@ -45,8 +45,8 @@ export default {
     },
     drive: {
       title: 'Drive',
-      keys: 'Press [F] near an empty car to get in, and again to get out\nPress [W] to go forward, [S] to slow down or reverse\nPress [A] or [D] to steer\nPress [Space] to brake',
-      touch: 'Tap an empty car nearby to get in\nPush the stick where you want to go\nHold the brake button to brake\nTap the exit button to get out',
+      keys: 'Press [F] near an empty car or a two-wheeler to get on, and again to get off\nPress [W] to go forward, [S] to slow down or reverse\nPress [A] or [D] to steer\nPress [Space] to brake',
+      touch: 'Tap an empty car or a two-wheeler nearby to get on\nPush the stick where you want to go\nHold the brake button to brake\nTap the exit button to get out',
     },
     camera: {
       title: 'Camera',
