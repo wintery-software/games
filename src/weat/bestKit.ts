@@ -70,7 +70,7 @@ export function bestKit(now: number): { stacks: Stack[]; worn: Worn } {
       strongest(kinds('weapon')),
       ...kinds('medicine').map(full),
       ...[...foods.values()].map((all) => full(most(all, nourishing))),
-      ...new Set(guns.map((s) => (gearOf(s.kind) as Gun).ammo)).values().map(full),
+      ...[...new Set(guns.map((s) => (gearOf(s.kind) as Gun).ammo))].map(full),
       full('parts'),
     ],
     worn: Object.fromEntries(WEAR_PLACES.map((place) => [place, most(kinds('clothing').filter(isClothing).filter((k) => CLOTHES[k].place === place), (k) => clothingWorth(CLOTHES[k]))])),
