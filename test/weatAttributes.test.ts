@@ -4,6 +4,7 @@ import { FUNCTIONS } from '@/weat/functions'
 import { givenOf } from '@/weat/functions/kinds'
 import { setNumbers } from '@/weat/numbers'
 import { ATTRIBUTE_KINDS, type AttributeKind, freePoints, gainOf, grownBy, levelMost, levelOf, POINTS_MAX, resetCost, xpAt, xpMost, xpText } from '@/weat/attributes'
+import { GUARD } from '@/weat/cordonGuns'
 import { HEALTH_MAX } from '@/weat/day'
 import { type Kept, type Player, World } from '@/weat/game'
 import { GEAR, newStack, SWING } from '@/weat/gear'
@@ -112,7 +113,8 @@ describe('what levels bring', () => {
     for (let l = 1; l <= levelMost(); l++)
       for (const kind of ROBOT_KINDS) {
         const is = robotOf(kind, Math.min(l, ROBOT_LEVEL_MAX))
-        const harm = is.burst?.damage ?? is.damage
+        // (The wall's gun fires so many at once.)
+        const harm = (is.burst?.damage ?? is.damage) * (kind === 'sentry' ? GUARD.shots : 1)
         expect(healthMost(at(l)).value / harm, `${kind} ${l}`).toBeGreaterThan(1.5)
         expect(healthMost(at(l, POINTS_MAX)).value / harm, `${kind} ${l}`).toBeLessThan(35)
       }

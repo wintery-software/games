@@ -29,7 +29,11 @@ const healthAt = (level: number, physique = 0) => healthMost({ xp: xpAt(level), 
 /** What one blow of its does (or, of what bursts, that): of a kind at a level. */
 const harmBy = (kind: RobotKind, level: number) => robotOf(kind, level).burst?.damage ?? robotOf(kind, level).damage
 /** How many of them such a player falls to, with nothing on; null: to none. */
-const blowsTo = (kind: RobotKind, robotLevel: number, health: number) => (harmBy(kind, robotLevel) > 0 ? Math.ceil(health / harmBy(kind, robotLevel)) : null)
+const blowsTo = (kind: RobotKind, robotLevel: number, health: number) => {
+  // (The wall's gun fires so many at once.)
+  const harm = harmBy(kind, robotLevel) * (kind === 'sentry' ? GUARD.shots : 1)
+  return harm > 0 ? Math.ceil(health / harm) : null
+}
 
 /** What one killed brings a player of that level, among robots of their own level, each kind as often as it comes. */
 function usualXp(level: number) {
