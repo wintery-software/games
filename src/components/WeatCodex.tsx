@@ -8,7 +8,7 @@ import { CHOSEN } from '@/components/accent'
 import { GlassButton } from '@/components/kit'
 import { useUprightPhone } from '@/components/layout'
 import { PanesDialog } from '@/components/PanesDialog'
-import { Details, type FactRow, rateText as perSecond } from '@/components/WeatDetails'
+import { Details, type FactRow } from '@/components/WeatDetails'
 import { factsOf as effectFactsOf } from '@/components/WeatEffects'
 import { QualityMark } from '@/components/WeatGearName'
 import { factsOf as gearFactsOf, Picture, type PictureOf, rateText } from '@/components/WeatPack'
@@ -75,13 +75,13 @@ const taxiFacts = (kind: TaxiKind): FactRow[] => [
 /** What is told of one on two wheels: as fast as it goes on the level, and what it takes of its rider then. */
 function bikeFacts(kind: BikeKind): FactRow[] {
   const { v, soft, health, effort, helped, m } = RIDES[kind]
-  const cost = BIKES[kind].goesBy === 'legs' ? effort : effort * helped
+  const cost = +(BIKES[kind].goesBy === 'legs' ? effort : effort * helped).toFixed(2)
   return [
     [t('weat.fact.health'), health],
     [t('weat.fact.pace'), `${v} m/s`],
     [t('weat.fact.offRoadPace'), `${+(v * soft).toFixed(1)} m/s`],
     ...(m ? [[t('weat.fact.rideRange'), `${+(m / 1000).toFixed(1)} km`] as const] : []),
-    ...(cost ? [[t('weat.fact.staminaCost'), perSecond(cost)] as const] : []),
+    ...(cost ? [[t('weat.fact.staminaCost'), `${cost}/s`] as const] : []),
     [t('weat.fact.heard'), `${Math.round(rideNoise(kind, v))} m`],
   ]
 }

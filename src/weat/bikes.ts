@@ -76,5 +76,10 @@ export function rideEffort(kind: BikeKind, v: number, tilt: number, left: number
 export const rideBurnt = (kind: BikeKind, v: number, dt: number) => (RIDES[kind].m ? (Math.abs(v) * dt) / RIDES[kind].m + (RIDES[kind].s ? dt / RIDES[kind].s : 0) : 0)
 /** How far off robots hear it (m); 0: not at all. */
 export const rideNoise = (kind: BikeKind, v: number) => (Math.abs(v) < 0.5 && BIKES[kind].goesBy !== 'fuel' ? 0 : RIDES[kind].noiseR + RIDES[kind].noiseV * Math.abs(v))
+/** No rider leans one farther over (rad): the wide tyres of a motorcycle hold on farther down. */
+const LEANS_MOST = { legs: 0.46, battery: 0.46, fuel: 0.62 }
 /** How far it leans over in a bend (rad; to its left over 0), so fast, its front wheel turned so far. */
-export const leanOf = (kind: BikeKind, v: number, steer: number) => clamp(Math.atan((v * v * Math.tan(steer)) / (BIKES[kind].axle * 2 * 9.81)), -0.72, 0.72)
+export function leanOf(kind: BikeKind, v: number, steer: number) {
+  const most = LEANS_MOST[BIKES[kind].goesBy]
+  return clamp(Math.atan((v * v * Math.tan(steer)) / (BIKES[kind].axle * 2 * 9.81)), -most, most)
+}
