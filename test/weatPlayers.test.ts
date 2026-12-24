@@ -157,8 +157,9 @@ describe('up again after a fall', () => {
     const w = make()
     const b = put(w, 'b', 1.2)
     w.drain()
-    fell(w, b)
-    const told = w.drain().each.flatMap(({ to, msg }) => (to === 'b' && msg.t === 'fell' ? [msg] : []))
+    b.health = 0.5
+    b.effects.bleeding = 60
+    const told = run(w, 3).told.flatMap(({ to, msg }) => (to === 'b' && msg.t === 'fell' ? [msg] : []))
     expect(told).toHaveLength(1)
     const { at } = told[0]
     const near = (p: { x: number; y: number; z: number }) => Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z)
