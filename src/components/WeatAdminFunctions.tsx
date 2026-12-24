@@ -11,6 +11,7 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Slider } from '@/components/ui/slider'
 import { BarsChart, CurveChart, Spark } from '@/components/WeatAdminFunctionChart'
+import { type Edit, editOfAll, editOfValue } from '@/components/WeatAdminDraft'
 import { FunctionTry } from '@/components/WeatAdminFunctionTry'
 import { Changed, Part } from '@/components/WeatAdminParts'
 import { type Kept, TroubleNote, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
@@ -26,7 +27,9 @@ const NONE: NumberEdits = {}
 const valueIn = (edits: NumberEdits, id: string, key: string) => edits[id]?.[key] ?? firstOf(id, key)
 /** (By what is set, not by how it is written.) */
 const isSame = (a: NumberEdits, b: NumberEdits, id: string) => numberKeys(id).every((key) => valueIn(a, id, key) === valueIn(b, id, key))
-const isAsInCode = (edits: NumberEdits, id: string) => isSame(edits, NONE, id)
+const isPreset = (edits: NumberEdits, id: string) => isSame(edits, NONE, id)
+const editOf = (base: NumberEdits, draft: NumberEdits, id: string, key: string) => editOfValue(valueIn(draft, id, key), valueIn(base, id, key), firstOf(id, key))
+const editOfFunction = (base: NumberEdits, draft: NumberEdits, id: string) => editOfAll(numberKeys(id).map((key) => editOf(base, draft, id, key)))
 const withNumber = (edits: NumberEdits, id: string, key: string, v: number) => numberEditsOf({ ...edits, [id]: { ...edits[id], [key]: v } }, true)!
 
 /** What is set on pages of its own. */
@@ -59,7 +62,7 @@ export function WeatAdminFunctions({ kept, onStale, at }: { kept: Kept<NumberEdi
     <div className="@container flex flex-col gap-4 lg:gap-6">
       <PageActions>
         {!shown && (
-          <Button variant="ghost" size="sm" disabled={isBusy || !FUNCTIONS.some((f) => !isAsInCode(draft, f.id))} onClick={() => setDraft(NONE)}>
+          <Button variant="ghost" size="sm" disabled={isBusy || !FUNCTIONS.some((f) => !isPreset(draft, f.id))} onClick={() => setDraft(NONE)}>
             全部恢复默认
           </Button>
         )}
@@ -104,7 +107,7 @@ function AllFunctions({ base, draft }: { base: NumberEdits; draft: NumberEdits }
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-sm">
                       <span className="truncate">{f.name}</span>
-                      {isSame(base, draft, f.id) ? !isAsInCode(draft, f.id) && <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">已调整</span> : <span className="ml-auto shrink-0 text-xs font-normal text-chosen">未保存</span>}
+                      <Changed edit={editOfFunction(base, draft, f.id)} />
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="mt-auto">{(f.curves ?? f.bars) && <Spark curve={f.curves?.[0]} bars={f.bars?.[0]} numbers={draft} />}</CardContent>
@@ -123,7 +126,7 @@ function AllFunctions({ base, draft }: { base: NumberEdits; draft: NumberEdits }
 }
 
 /** A line of the formula: what varies by its name, and its numbers in their places. */
-function Formula({ line, params, valueOf, isChanged }: { line: string; params: Readonly<Record<string, Param>>; valueOf: (key: string) => number; isChanged: (key: string) => boolean }) {
+function Formula({ line, params, valueOf, editOf }: { line: string; params: Readonly<Record<string, Param>>; valueOf: (key: string) => number; editOf: (key: string) => Edit }) {
   return (
     <p className="leading-8 wrap-anywhere">
       {line.split(/(\[[^\]]+\]|\{\w+\})/).map((part, i) => {
@@ -136,7 +139,8 @@ function Formula({ line, params, valueOf, isChanged }: { line: string; params: R
             </Badge>
           )
         return (
-          <Badge key={i} variant="secondary" title={params[key].name} className={`h-6 align-middle text-sm tabular-nums ${isChanged(key) ? 'bg-chosen text-chosen-foreground' : ''}`}>
+          <Badge key={i} variant="secondary" title={params[key].name} className="h-6 align-middle text-sm tabular-nums">
+            <Changed edit={editOf(key)} />
             {textOf(params[key], valueOf(key))}
           </Badge>
         )
@@ -157,7 +161,7 @@ function OneFunction({ f, base, draft, onNumber, onReset }: { f: GameFunction; b
       <Card>
         <CardContent className="flex flex-col gap-1">
           {f.formula.map((line) => (
-            <Formula key={line} {...{ line }} params={{ ...f.params, ...f.others }} valueOf={(key) => f.others?.[key]?.now() ?? valueIn(draft, f.id, key)} isChanged={(key) => key in f.params && valueIn(draft, f.id, key) !== valueIn(base, f.id, key)} />
+            <Formula key={line} {...{ line }} params={{ ...f.params, ...f.others }} valueOf={(key) => f.others?.[key]?.now() ?? valueIn(draft, f.id, key)} editOf={(key) => (key in f.params ? editOf(base, draft, f.id, key) : null)} />
           ))}
         </CardContent>
         {f.terms && (
@@ -204,7 +208,7 @@ function OneFunction({ f, base, draft, onNumber, onReset }: { f: GameFunction; b
           <Part
             name="参数"
             action={
-              <Button variant="ghost" size="sm" disabled={isAsInCode(draft, f.id)} onClick={onReset}>
+              <Button variant="ghost" size="sm" disabled={isPreset(draft, f.id)} onClick={onReset}>
                 恢复默认
               </Button>
             }
@@ -266,7 +270,7 @@ function NumberRow({ id, name: key, param, value, kept, onValue }: { id: string;
               <div className="flex min-h-8 items-center gap-2">
                 <FieldLabel htmlFor={input} className="min-w-0 flex-1">
                   {param.name}
-                  {value !== kept && <Changed />}
+                  <Changed edit={editOfValue(value, kept, first)} />
                 </FieldLabel>
                 {value !== first && (
                   <Button type="button" variant="ghost" size="sm" className="text-muted-foreground tabular-nums" aria-label={`${param.name}：恢复默认`} onClick={() => onValue(first)}>

@@ -3,6 +3,7 @@
 // truck comes every so often; it brings of each thing some, or none, and what is sold is gone until the next.
 
 import { rateOf, sellsOf, valueOf } from './economy'
+import { gunDefaults } from './guns'
 import { DAY_MS, GEAR_KINDS, gearIn, gearOf, isGraded, isSpoiled, lastsOf, type GearKind, type Stack } from './gear'
 import { hash } from './land'
 import { numbers } from './numbers'
@@ -61,12 +62,7 @@ export const TRUCK_EVERY_MS = 30 * 60_000
 const LACK = [0.12, 0.45] as const
 const DEAR = 200
 /** And of a gun, the rarer the dearer the real one is, whatever is asked for it here. (Edited too: gunEdits.ts.) */
-const [RARE_LACK, RAREST_LACK] = [0.75, 0.92]
-export const LACKS: Partial<Record<GearKind, number>> = {
-  ...Object.fromEntries((['ak47', 'ddm4', 'mcx', 'mp5', 'staccato', 'vector', 'm14', 'garand'] as const).map((k) => [k, RARE_LACK])),
-  ...Object.fromEntries((['sr25', 'svd', 'axmc', 'm82'] as const).map((k) => [k, RAREST_LACK])),
-  glock18: 0.985,
-}
+export const LACKS: Partial<Record<GearKind, number>> = gunDefaults('lack')
 /** What one lot of a thing is worth, about (coins): of what is dear there are few. */
 const LOT_WORTH = 420
 const LOT_MAX = 40
@@ -82,7 +78,7 @@ export const qualityOf = (shop: Shop, good: GearKind, truck: number): Quality =>
 /** How often a truck brings none of a thing. */
 export function lackOf(good: GearKind) {
   if (LACKS[good] !== undefined) return LACKS[good]
-  return gearOf(good).is === 'gun' ? LACK[1] : LACK[0] + (LACK[1] - LACK[0]) * Math.min(1, (valueOf(good) ?? 0) / DEAR)
+  return LACK[0] + (LACK[1] - LACK[0]) * Math.min(1, (valueOf(good) ?? 0) / DEAR)
 }
 /** How many of a thing a truck brings a shop, by its price before the crisis. */
 export function broughtTo(shop: Shop, good: GearKind, truck: number) {
@@ -115,7 +111,7 @@ export const leftAt = ({ goods }: Stock, good: GearKind) => goods[good]?.n ?? 0
 const NOT_TAKEN: ReadonlySet<GearKind> = new Set<GearKind>(['knife'])
 const takesIn = (shop: Shop, good: GearKind) => !NOT_TAKEN.has(good) && worthOf(good) > 0 && (valueOf('shop/takesAll', shop.id) === 1 || sellsAt(shop, good))
 /** Food soon to go bad is still worth so much of its price. */
-const OFFER = numbers('offer', { oldFood: 0.5 }, { oldFood: [0, 1] })
+const OFFER = numbers('offer', { oldFood: [0, 1] })
 /** So much of its price food is worth, with such a share left of the time it keeps. */
 export const freshTimes = (left: number) => OFFER.oldFood + (1 - OFFER.oldFood) * left
 /** What a shop gives for `n` of a stack: less for what is worn or old, nothing for what is spoiled; and never more for one than all the coins it may have, or than it is to be had for. */

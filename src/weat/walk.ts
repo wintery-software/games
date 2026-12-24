@@ -9,7 +9,7 @@ export const PLAYER_H = 1.7
 /** Where their arms throw from, and the picture is centred. */
 export const CHEST_H = 1.1
 /** How fast one walks (m/s), and so many times that one runs; and how fast one leaves the ground in a jump (m/s): on the spot, 0.6 m high. */
-export const WALK = numbers('walk', { v: 2, runTimes: 2.7, jumpV: 3.43 }, { v: [0.5, 6], runTimes: [1, 6], jumpV: [0.5, 12] })
+export const WALK = numbers('walk', { v: [0.5, 6], runTimes: [1, 6], jumpV: [0.5, 12] })
 export const GRAVITY = 9.8
 /** So high a jump goes on the spot (m). */
 export const jumpHigh = () => WALK.jumpV ** 2 / (2 * GRAVITY)
@@ -38,7 +38,7 @@ const FALL_V_MAX = 50
 const WET_JUMP_K = 1.12
 
 /** A fall of up to `safe` units does no harm; each more takes `each` health, for gravity as it is: one of 15 m ends a life. */
-const FALL = numbers('fall', { safe: 3, each: 100 / 12 }, { safe: [0, 30], each: [0, 100] })
+const FALL = numbers('fall', { safe: [0, 30], each: [0, 100] })
 /** What a fall of `h` units onto the ground takes. */
 export const fallHarm = (h: number, gravity: number) => Math.max(0, h * gravity - FALL.safe) * FALL.each
 /** Whether someone whose feet are at `y` is in the water: carried by it, and a fall ends softly. */

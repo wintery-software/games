@@ -3,7 +3,7 @@
 // plugs for the ears, glasses, a beard. No two of one crew are dressed the same.
 
 import { drawHelmet, drawPlates } from './armourModel'
-import { ANKLE_H, ARM_X, Body, FOREARM_L, SHOULDER_H, THIGH_L, UPPER_ARM_L } from './figure'
+import { ANKLE_H, ARM_X, Body, drawEyes, FOREARM_L, SHOULDER_H, THIGH_L, UPPER_ARM_L } from './figure'
 import { idHash } from './model'
 
 /** `staff <room> <shift>-<which of them>`. */
@@ -39,7 +39,8 @@ function nextOf(id: string) {
 /** With their hair tied back: a woman, to who hears her. */
 export const isTied = (id: string) => nextOf(id)(HEADS, 9) === 'tied'
 
-export function staffGeometry(id: string) {
+/** `isShut`: their eyes are. */
+export function staffGeometry(id: string, isShut = false) {
   const h = mixed(idHash(id))
   const next = nextOf(id)
   /** One of them of their own. */
@@ -77,7 +78,7 @@ export function staffGeometry(id: string) {
   if (on === 'tied') head.box(0.075, 0.2, 0.06, hair, 0, 1.45, -0.125, 0, 0)
   if (hasBeard) head.box(0.165, 0.07, 0.19, hair, 0, 1.475, 0.012, 0, 0)
   if (hasGlasses) head.box(0.168, 0.04, 0.19, lens, 0, 1.568, 0.014, 0, 0)
-  else for (const s of [-1, 1]) head.box(0.026, 0.035, 0.01, '#241d22', s * 0.036, 1.575, 0.102, 0, 0)
+  else drawEyes(head, isShut)
   if (ears === 'plugs') {
     const plug = own(PLUGS, 21)
     for (const s of [-1, 1]) head.box(0.03, 0.03, 0.03, plug, s * 0.09, 1.56, 0, 0, 0)

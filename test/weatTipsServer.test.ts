@@ -94,6 +94,15 @@ describe('the list kept on the server', () => {
     expect((await tips(player, 'GET')).json).toMatchObject({ tips: { ...synced('丙'), own: { en: ['Mine'] } }, version: 2, canEdit: false, told: { [SOURCE_LOCALE]: ['丙'], en: ['Mine'], ja: [] } })
     expect((await tips(winter, 'GET')).json).toMatchObject({ canEdit: true })
   })
+  it('is kept as what is not as by default', async () => {
+    const [first, ...rest] = PAGE_TIPS.source
+    const kept = async () => JSON.parse((await (env.DB as D1Database).prepare('SELECT tips FROM weat_tips').first<{ tips: string }>())!.tips) as unknown
+    await tips(winter, 'PUT', { tips: { source: [{ ...first, text: '甲' }, ...rest], own: {} }, version: 0 })
+    expect(await kept()).toEqual({ changed: { [first.text]: { text: '甲', isSynced: first.isSynced } }, added: [], own: {} })
+    expect((await tips(winter, 'GET')).json).toMatchObject({ tips: { source: [{ ...first, text: '甲' }, ...rest] } })
+    await tips(winter, 'PUT', { tips: PAGE_TIPS, version: 1 })
+    expect(await kept()).toEqual({ changed: {}, added: [], own: {} })
+  })
   it('is not overwritten by an edit from an older one', async () => {
     expect((await tips(winter, 'PUT', { tips: synced('甲'), version: 3 })).status).toBe(409)
     await tips(winter, 'PUT', { tips: synced('甲'), version: 0 })
