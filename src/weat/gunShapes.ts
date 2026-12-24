@@ -50,7 +50,10 @@ export function plate(b: Builder, color: string, [x0, x1]: readonly [number, num
   const cuts = holes.map((h) => vectors(h, false))
   const all = [face, ...cuts].flat()
   const sides = [[x0, x0 + bevel, -1], [x1, x1 - bevel, 1]] as const
-  for (const t of T.ShapeUtils.triangulateShape(face, cuts)) for (const [x, , way] of sides) f.add(...(t.map((i) => [x, all[i].x, all[i].y]) as [Corner, Corner, Corner]), [way, 0, 0])
+  for (const [x, , way] of sides) {
+    const at = (i: number): Corner => [x, all[i].x, all[i].y]
+    for (const [i, j, k] of T.ShapeUtils.triangulateShape(face, cuts)) f.add(at(i), at(j), at(k), [way, 0, 0])
+  }
   const walls = (v: T.Vector2[], from: number, to: number) =>
     v.forEach((p, i) => {
       const q = v[(i + 1) % v.length]
