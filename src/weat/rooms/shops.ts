@@ -38,7 +38,7 @@ const STATION: RoomPlan = {
   walls: [],
   fixtures: [
     wholeOf('coolers', 'weat.thing.coolers', [shelf('cooler', 'drink', 'cold', 0, 0, 3, 1, 'south'), shelf('cooler', 'fresh', 'cold', 3, 0, 2, 1, 'south')]),
-    thing('cage', 'one', 8, 0, 5, 4, 'south'),
+    { ...thing('cage', 'one', 8, 0, 5, 4, 'south'), isAround: true },
     thing('pumpDesk', 'one', 8, 0, 4, 1, 'south'),
     served(till('one', 9, 3, 3, 1, 'south')),
     wholeOf('food-shelves', 'weat.kind.food', [shelf('shelf', 'food', 'one', 2, 2, 4, 1, 'south'), shelf('shelf', 'food', 'two', 2, 4, 4, 1, 'south')]),
