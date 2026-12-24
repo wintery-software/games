@@ -1,5 +1,6 @@
 // The log of what admins (admin.ts) and the site itself (system.ts) have done, read on the admin screen (AdminLog.tsx).
-// What is changed in the database is written down in the same transaction as the change.
+// What is changed in the database is written down in the same transaction as the change (logIf); what is changed in a
+// game's own world, before it is begun, and then how it went (logged).
 
 import { LOG_PAGE, type LogEntry, type Task } from '../src/shared/adminLog'
 
@@ -12,6 +13,14 @@ export const accountTold = ({ name, username }: { name: string; username: string
 /** Writes it down if `isSo`, a query, finds anything, which it does only while the change is still to be made: for a batch with the change, before it. */
 export const logIf = (db: D1Database, { by, task, detail, at }: Done, isSo: string, ...args: unknown[]) =>
   db.prepare(`INSERT INTO admin_log (user_id, task, detail, result, created_at) SELECT ?, ?, ?, 'ok', ? WHERE EXISTS (${isSo})`).bind(by, task, detail, at, ...args)
+
+/** Writes it down, does it, and writes down that it is done; should it fail, it stays there as begun. */
+export async function logged<T>(db: D1Database, { by, task, detail, at }: Done, act: () => Promise<T>): Promise<T> {
+  const row = await db.prepare('INSERT INTO admin_log (user_id, task, detail, created_at) VALUES (?, ?, ?, ?) RETURNING id').bind(by, task, detail, at).first<{ id: number }>()
+  const done = await act()
+  await db.prepare("UPDATE admin_log SET result = 'ok' WHERE id = ?").bind(row!.id).run()
+  return done
+}
 
 /** The log, newest first, LOG_PAGE at a time, from before that entry on. */
 export async function readLog(db: D1Database, before: number): Promise<LogEntry[]> {

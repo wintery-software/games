@@ -9,12 +9,16 @@
 
 import { FIRST_AREA } from '../src/weat/grid'
 import { isLuckSet, type LuckSet } from '../src/weat/luck'
+import { logged } from './adminLog'
 import { isAdmin, type AdminEnv } from './admin'
 import type { User } from './auth'
 
 export type LuckNow = { set: LuckSet; now: number }
 /** An area of the world, as far as luck goes. */
 type Area = { luck(): Promise<LuckNow>; setLuck(set: LuckSet): Promise<LuckNow> }
+
+/** What it was set to, in words. */
+const told = (set: LuckSet) => (set === null ? '自动变化' : `${set > 0 ? '+' : set < 0 ? '−' : ''}${Math.round(Math.abs(set) * 100)}%`)
 
 /** Luck's answer to `request`, or null if it is not its own. */
 export async function handleWeatLuck(request: Request, env: AdminEnv, user: User, areaOf: (name: string) => Area): Promise<Response | null> {
@@ -28,5 +32,6 @@ export async function handleWeatLuck(request: Request, env: AdminEnv, user: User
   if (!canEdit) return Response.json({ error: 'admin' }, { status: 403 })
   const { set } = ((await request.json().catch(() => null)) ?? {}) as { set?: unknown }
   if (!isLuckSet(set)) return Response.json({ error: 'luck' }, { status: 400 })
-  return Response.json(await areaOf(name).setLuck(set))
+  const detail = told(set) + (name === FIRST_AREA ? '' : `（${name}）`)
+  return Response.json(await logged(env.DB, { by: user.id, task: 'luck', detail, at: Date.now() }, () => areaOf(name).setLuck(set)))
 }

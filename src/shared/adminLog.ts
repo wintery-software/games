@@ -7,6 +7,7 @@ export const TASKS = {
   reportOpen: '标为未处理',
   tips: '编辑提示文案',
   guns: '编辑枪械',
+  luck: '设定运气',
   gift: '赠送物品',
 } as const
 export type Task = keyof typeof TASKS
