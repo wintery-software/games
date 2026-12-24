@@ -1,4 +1,5 @@
 import { type PaneDeed, PanesDialog, type PaneSection } from '@/components/PanesDialog'
+import { t } from '@/i18n'
 
 // A game's settings, all in one dialog in two panes (PanesDialog.tsx): the kinds of settings, and the ones of the kind
 // chosen (made of SettingsRows.tsx).
@@ -9,5 +10,5 @@ export type SettingsSection = PaneSection
 export type SettingsDeed = PaneDeed
 
 export default function SettingsPanel(props: { open: boolean; onOpenChange: (open: boolean) => void; sections: SettingsSection[]; deeds?: SettingsDeed[] }) {
-  return <PanesDialog name="settings" title="设置" {...props} />
+  return <PanesDialog name="settings" title={t('shared.settings.title')} {...props} />
 }

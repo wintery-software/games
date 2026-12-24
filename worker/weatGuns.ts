@@ -2,17 +2,18 @@
 // edit is kept the world hears of it, and tells every page in it: they are so from then on.
 
 import { FIRST_AREA } from '../src/weat/grid'
-import { gearOf, type GearKind } from '../src/weat/gear'
+import type { GearKind } from '../src/weat/gear'
 import { gunEditsOf, type GunEdits } from '../src/weat/gunEdits'
 import type { AdminEnv } from './admin'
 import type { User } from './auth'
 import type { WeatArea } from './weat'
 import { handleEdited, readEdited, type Edited } from './weatEdits'
+import { gearTold } from './weatNames'
 
 /** The guns whose numbers are not what they were. */
 const told = (was: GunEdits | null, now: GunEdits) => {
   const all = Object.keys({ ...was, ...now }) as (keyof GunEdits & GearKind)[]
-  return all.filter((k) => JSON.stringify(was?.[k]) !== JSON.stringify(now[k])).map((k) => gearOf(k).name).join('、') || '无变化'
+  return all.filter((k) => JSON.stringify(was?.[k]) !== JSON.stringify(now[k])).map(gearTold).join('、') || '无变化'
 }
 const GUNS: Edited<GunEdits> = { what: 'guns', of: gunEditsOf, read: (v) => gunEditsOf(v, true), told }
 

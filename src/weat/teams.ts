@@ -3,6 +3,7 @@
 // Part of the world (game.ts), which asks it whether two are mates: they do not hurt one another, and hear each other
 // wherever they are (chat.ts).
 
+import { said, type Key, type Said } from '../i18n/keys'
 import type { FromWorld, ToWorld } from './net'
 
 export const TEAM_MAX = 4
@@ -95,13 +96,13 @@ export class Teams {
   private invite(p: { id: string; name: string }, to: string) {
     const other = this.host.players.get(to)
     if (!other || to === p.id || this.isMate(p.id, to) || this.invites.some((i) => i.by === p.id && i.to === to)) return
-    const no = (text: string) => this.host.say(p.id, { t: 'no', text })
+    const no = (key: Key) => this.host.say(p.id, { t: 'no', said: [key] })
     this.prune(this.of.get(p.id))
     this.prune(this.of.get(to))
-    if (this.of.has(to)) return no('对方已有队伍')
-    if (this.isFull(p.id)) return no('队伍已满')
+    if (this.of.has(to)) return no('weat.no.theyHaveTeam')
+    if (this.isFull(p.id)) return no('weat.no.teamFull')
     const key = `${p.id}>${to}`
-    if ((this.refused.get(key) ?? 0) > this.host.time()) return no('对方刚刚拒绝了邀请，请稍后重试')
+    if ((this.refused.get(key) ?? 0) > this.host.time()) return no('weat.no.justRefused')
     this.refused.delete(key)
     this.invites.push({ by: p.id, to, until: this.host.time() + INVITE_S })
     this.tell(p.id)
@@ -114,23 +115,23 @@ export class Teams {
     if (!isYes) {
       this.refused.set(`${by}>${p.id}`, this.host.time() + REFUSED_S)
       if (this.refused.size > 500) for (const [k, until] of this.refused) if (until <= this.host.time()) this.refused.delete(k)
-      return this.host.say(by, { t: 'no', text: `${p.name} 拒绝了邀请` })
+      return this.host.say(by, { t: 'no', said: said('weat.no.refused', { name: p.name }) })
     }
-    const no = (text: string) => this.host.say(p.id, { t: 'no', text })
-    if (this.of.has(p.id)) return no('请先退出当前队伍')
-    if (this.isFull(by)) return no('队伍已满')
+    const no = (key: Key) => this.host.say(p.id, { t: 'no', said: [key] })
+    if (this.of.has(p.id)) return no('weat.no.leaveTeamFirst')
+    if (this.isFull(by)) return no('weat.no.teamFull')
     const team = this.of.get(by) ?? this.make(other)
     team.members.push({ id: p.id, name: p.name, goneAt: null })
     this.of.set(p.id, team)
     // (No one else need ask them, nor they, who are in a team, whoever is by now.)
     this.unask((i) => i.to === p.id || (i.by === by && this.isMate(by, i.to)))
     this.changed(team)
-    this.note(team, p.name, '加入队伍')
+    this.note(team, said('weat.note.joined', { name: p.name }))
   }
   private quit(id: string) {
     const team = this.of.get(id)
     if (!team) return
-    this.note(team, team.members.find((m) => m.id === id)!.name, '退出队伍')
+    this.note(team, said('weat.note.left', { name: team.members.find((m) => m.id === id)!.name }))
     this.leave(team, [id])
   }
 
@@ -167,8 +168,8 @@ export class Teams {
     for (const m of team.members) this.tell(m.id)
   }
   /** Said in the team's own channel. */
-  private note(team: Team, name: string, text: string) {
-    for (const m of team.members) if (this.host.players.has(m.id)) this.host.say(m.id, { t: 'chat', channel: 'team', id: null, name, text })
+  private note(team: Team, said: Said) {
+    for (const m of team.members) if (this.host.players.has(m.id)) this.host.say(m.id, { t: 'note', channel: 'team', said })
   }
   private tell(id: string) {
     if (!this.host.players.has(id)) return

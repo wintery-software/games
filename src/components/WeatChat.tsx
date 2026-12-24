@@ -3,11 +3,12 @@ import { BubbleChatIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { t, textOf } from '@/i18n'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassInput } from '@/components/kit'
 import { notify } from '@/components/status'
-import { type Channel, CHANNEL_NAMES, CHANNELS, CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, isChannel, Pace, TOO_OFTEN } from '@/weat/chat'
-import type { Play, Said } from '@/weat/play'
+import { type Channel, CHANNELS, CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, isChannel, Pace } from '@/weat/chat'
+import type { ChatLine, Play } from '@/weat/play'
 import { CONTROL, GROUND } from '@/weat/style'
 import type { TeamNow } from '@/weat/teams'
 
@@ -15,7 +16,7 @@ import type { TeamNow } from '@/weat/teams'
 // out of sight by themselves, and, opened (Enter, or its button), the field to write in and all the lines there are.
 // Over it, who asks the player into their team (the team itself: WeatTeam.tsx).
 
-type Line = Said & { key: number; at: number }
+type Line = ChatLine & { key: number; at: number }
 
 /** So many lines are kept; unopened, those of so long ago are shown again beside a new one, and all go out of sight so long after the last (ms). */
 const KEPT_LINES = 100
@@ -31,13 +32,13 @@ let keys = 0
 export function useChat() {
   const [lines, setLines] = useState<Line[]>([])
   const [isOpen, setIsOpen] = useState(false)
-  const hear = useCallback((m: Said) => setLines((was) => [...was.slice(1 - KEPT_LINES), { ...m, key: keys++, at: Date.now() }]), [])
+  const hear = useCallback((m: ChatLine) => setLines((was) => [...was.slice(1 - KEPT_LINES), { ...m, key: keys++, at: Date.now() }]), [])
   return { lines, isOpen, setIsOpen, hear }
 }
 
 export function ChatButton({ onOpen, className }: { onOpen: () => void; className?: string }) {
   return (
-    <GlassButton size="lg" aria-label="聊天" aria-keyshortcuts="Enter" className={cn('w-12 !px-0', className)} onClick={onOpen}>
+    <GlassButton size="lg" aria-label={t('weat.chat.title')} aria-keyshortcuts="Enter" className={cn('w-12 !px-0', className)} onClick={onOpen}>
       <HugeiconsIcon icon={BubbleChatIcon} />
     </GlassButton>
   )
@@ -77,8 +78,8 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, class
   useEffect(() => {
     if (!last || isOpen) return
     setIsFresh(true)
-    const t = setTimeout(() => setIsFresh(false), SHOWN_MS)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setIsFresh(false), SHOWN_MS)
+    return () => clearTimeout(timer)
   }, [last, isOpen])
 
   // The keys held as it opens (the player runs on as they press Enter) write nothing.
@@ -103,7 +104,7 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, class
     if (said) {
       // (Kept, to be sent once it can be.)
       if (!isUp) return
-      if (!(pace.current ??= new Pace(CHAT_BURST, CHAT_EVERY_S)).take(performance.now() / 1000)) return notify(TOO_OFTEN)
+      if (!(pace.current ??= new Pace(CHAT_BURST, CHAT_EVERY_S)).take(performance.now() / 1000)) return notify(t('weat.no.chatTooOften'))
       play.say(channel, said)
     }
     setText('')
@@ -133,14 +134,14 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, class
   return (
     <div ref={box} inert={isHidden} className={cn('pointer-events-none fixed z-30 flex flex-col items-start gap-2 transition-opacity duration-500 ease-out inert:opacity-0', className)}>
       {invite && (
-        <div role="alertdialog" aria-label="组队邀请" className={cn(PANE, 'pointer-events-auto flex max-w-full items-center gap-2 py-1.5 pr-1.5 pl-3')}>
+        <div role="alertdialog" aria-label={t('weat.chat.invitation')} className={cn(PANE, 'pointer-events-auto flex max-w-full items-center gap-2 py-1.5 pr-1.5 pl-3')}>
           <span className="min-w-0 truncate">{invite.name}</span>
-          <span className="shrink-0">邀请组队</span>
+          <span className="shrink-0">{t('weat.chat.invites')}</span>
           <GlassButton className="ml-1 shrink-0" onClick={() => play.answer(invite.id, false)}>
-            拒绝
+            {t('weat.chat.refuse')}
           </GlassButton>
           <GlassButton material="tinted" className={cn('shrink-0', ACCENT)} onClick={() => play.answer(invite.id, true)}>
-            接受
+            {t('weat.chat.accept')}
           </GlassButton>
         </div>
       )}
@@ -148,7 +149,7 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, class
         // (A press on anything of it but the field leaves the field its focus: losing it closes it.)
         <form
           data-chat=""
-          aria-label="聊天"
+          aria-label={t('weat.chat.title')}
           onSubmit={send}
           onMouseDown={(e) => !(e.target as HTMLElement).closest('input') && e.preventDefault()}
           onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && document.hasFocus() && onClose()}
@@ -157,10 +158,10 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, class
           {shown.length > 0 && <Lines lines={shown} className="max-h-40 flex-col-reverse overflow-y-auto overscroll-contain px-1 landscape-phone:max-h-20" />}
           <div className="flex flex-col gap-2 landscape-phone:flex-row">
             <div className="flex items-center gap-2">
-              <GlassButtonGroup aria-label="频道" className="grid min-w-36 flex-1 grid-cols-3">
+              <GlassButtonGroup aria-label={t('weat.chat.channels')} className="grid min-w-36 flex-1 grid-cols-3 [&:lang(en)]:min-w-44">
                 {CHANNELS.map((c) => (
                   <GlassButtonGroupItem key={c} tabIndex={-1} aria-pressed={c === channel} disabled={!open.includes(c)} className={cn('w-full', c === channel ? CHOSEN : CHANNEL_COLOURS[c])} onClick={() => choose(c)}>
-                    {CHANNEL_NAMES[c]}
+                    {t(`weat.chat.channel.${c}`)}
                   </GlassButtonGroupItem>
                 ))}
               </GlassButtonGroup>
@@ -168,7 +169,7 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, class
             <GlassInput
               ref={field as Ref<HTMLInputElement>}
               autoFocus
-              aria-label={`发送至${CHANNEL_NAMES[channel]}频道`}
+              aria-label={t('weat.chat.sendTo', { channel: t(`weat.chat.channel.${channel}`) })}
               className="min-w-0 flex-1"
               value={text}
               maxLength={CHAT_MAX}
@@ -195,10 +196,9 @@ function Lines({ lines, className }: { lines: Line[]; className: string }) {
         {lines.map((l) => (
           <li key={l.key} className="[overflow-wrap:anywhere]">
             <span className={CHANNEL_COLOURS[l.channel]}>
-              [{CHANNEL_NAMES[l.channel]}] {l.name}
+              [{t(`weat.chat.channel.${l.channel}`)}]{'said' in l ? '' : ` ${l.name}`}
             </span>
-            {l.id === null ? ' ' : '：'}
-            {l.text}
+            {'said' in l ? ` ${textOf(l.said)}` : `${t('weat.chat.says')}${l.text}`}
           </li>
         ))}
       </ol>

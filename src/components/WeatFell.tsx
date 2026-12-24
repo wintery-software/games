@@ -4,6 +4,8 @@ import { cn } from 'cn'
 import { ACCENT } from '@/components/accent'
 import { GlassButton } from '@/components/kit'
 import { WeatTip } from '@/components/WeatTip'
+import { t, useLocale } from '@/i18n'
+import type { Locale } from '@/i18n/locales'
 import { RULES } from '@/weat/day'
 import { DEATH_WORD } from '@/weat/deathWord'
 import { GHOST_ICON } from '@/weat/ghostIcon'
@@ -15,7 +17,7 @@ import { FIGURE } from '@/weat/style'
 
 const spanText = (s: number) => {
   const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60]
-  return h ? `${h} 小时 ${m} 分` : m ? `${m} 分 ${s % 60} 秒` : `${s} 秒`
+  return h ? t('weat.unit.hoursAndMinutes', { hours: h, minutes: m }) : m ? t('weat.unit.minutesAndSeconds', { minutes: m, seconds: s % 60 }) : t('weat.unit.seconds', { n: s })
 }
 /** In two beats, each there at once, in one picture, with no motion (as in GTA: the user's wish, 2026-12-23): the word, its ghost and the dark behind; then, so long after (ms), all that is told under them. */
 const TOLD_MS = 800
@@ -27,13 +29,16 @@ const EDGED = '[--edge:color-mix(in_oklab,var(--scrim)_80%,transparent)] [text-s
 /** The ghost floats only after a while, one square up and down (ms). */
 const FLOAT_AFTER_MS = 1000
 const FLOAT_MS = 2400
-const WORDS = DEATH_WORD.map((rows) => ({ src: pictureOfSquares(rows), w: rows[0].length, h: rows.length }))
+const partsOf = (locale: Locale) => DEATH_WORD[locale].map((rows) => ({ src: pictureOfSquares(rows), w: rows[0].length, h: rows.length }))
+/** (Made once, before it is needed: it is there at once.) */
+const WORDS = { 'zh-CN': partsOf('zh-CN'), en: partsOf('en') }
 /** So many squares of it, on the page. */
 const squares = (n: number) => `calc(var(--square) * ${n})`
 
 /** The word itself, in squares as large as `--square`. */
 function Word() {
   const ghost = useRef<HTMLImageElement>(null)
+  const locale = useLocale()
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     ghost.current!.animate([{ translate: '0 0' }, { translate: `0 ${squares(-1)}` }, { translate: '0 0' }], { duration: FLOAT_MS, delay: FLOAT_AFTER_MS, easing: 'steps(2, jump-none)', iterations: Infinity })
@@ -43,7 +48,7 @@ function Word() {
     <div aria-hidden className="flex flex-col items-center gap-[calc(var(--square)*2)] [--square:3px] sm:[--square:4px] landscape-phone:[--square:2px]">
       <img ref={ghost} src={GHOST_ICON} alt="" decoding="sync" draggable={false} className={picture} style={{ width: squares(16), height: squares(16) }} />
       <div className="relative flex items-start gap-[calc(var(--square)*2)]">
-        {WORDS.map(({ src, w, h }, i) => (
+        {WORDS[locale].map(({ src, w, h }, i) => (
           <img key={i} src={src} alt="" decoding="sync" draggable={false} className={picture} style={{ width: squares(w), height: squares(h) }} />
         ))}
       </div>
@@ -61,15 +66,15 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
   }, [])
   // (Their room is kept for them: nothing moves as they come.)
   const told = !isTold && 'invisible'
-  const lived = [['死因', causeText(cause, id)], ['存活', spanText(life.s)]]
-  const rows = [...lived, ...(RULES.isBuildable ? [['挖掘', life.dug], ['放置', life.put], ['击倒', life.felled]] : [['击杀', life.slain], ['获得金币', life.coins]])]
+  const lived = [[t('weat.fell.cause'), causeText(cause, id)], [t('weat.fell.lived'), spanText(life.s)]]
+  const rows = [...lived, ...(RULES.isBuildable ? [[t('weat.fell.dug'), life.dug], [t('weat.fell.put'), life.put], [t('weat.fell.felled'), life.felled]] : [[t('weat.fell.slain'), life.slain], [t('weat.fell.coins'), life.coins]])]
   return (
     <section aria-labelledby="weat-fell" className={cn('pointer-events-none fixed inset-0 z-10 transition-opacity duration-300', isRising && 'opacity-0')}>
       <div className="absolute inset-0 bg-linear-to-b from-scrim/25 via-scrim/55 via-45% to-scrim/75 landscape-phone:bg-linear-to-r" />
       <div className={cn(EDGED, 'absolute inset-x-4 top-[37%] flex flex-col items-center gap-5 text-center text-foreground landscape-phone:inset-y-0 landscape-phone:right-[max(16px,env(safe-area-inset-right))] landscape-phone:left-[36%] landscape-phone:justify-center landscape-phone:gap-4')}>
         <div>
           <h2 id="weat-fell" role="alert" className="sr-only">
-            你死了
+            {t('weat.fell.title')}
           </h2>
           <Word />
           {!RULES.isBuildable && <WeatTip key={`${isTold}`} className={cn('mt-4 landscape-phone:mt-3', told)} />}
@@ -84,7 +89,7 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
         </dl>
         <div className={cn('mt-2 [text-shadow:none] landscape-phone:mt-0', !isReady && 'invisible')}>
           <GlassButton size="lg" material="tinted" className={cn('w-44', ACCENT, isReady && !isRising && 'pointer-events-auto')} disabled={isRising} onClick={onRise}>
-            重生
+            {t('weat.fell.rise')}
           </GlassButton>
         </div>
       </div>

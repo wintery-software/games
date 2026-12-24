@@ -21,8 +21,6 @@ export function giftsOf(v: unknown): Gift[] | null {
   const gifts = v.map(giftOf)
   return gifts.every((g) => g !== null) ? gifts : null
 }
-/** In words. */
-export const giftsTold = (gifts: readonly Gift[]) => gifts.map((g) => `${gearIn(g).name} × ${g.n}`).join('、')
 
 /** Puts them all in, whatever else is known of the player: each into the pack while what is carried stays light, else into the cupboard at home, else into the pack all the same. A gun comes full. False, and nothing given: there is no room for all. */
 export function giveTo(p: Partial<Parameters<typeof loadMost>[0]> & { pack: Pack; store?: HomeKept }, gifts: readonly Gift[], now: number): boolean {

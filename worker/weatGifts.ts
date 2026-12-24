@@ -9,11 +9,12 @@
 // name with the things (weat.ts, give). It is written down before it is begun (adminLog.ts), and then how it went.
 
 import { FIRST_AREA } from '../src/weat/grid'
-import { giftsOf, giftsTold } from '../src/weat/gifts'
+import { giftsOf } from '../src/weat/gifts'
 import { accountTold } from './adminLog'
 import { cleanUsername } from './auth'
 import { isSystem, SYSTEM_ID, type SystemEnv } from './system'
 import type { WeatArea } from './weat'
+import { giftsTold } from './weatNames'
 
 type Env = SystemEnv & { WEAT_AREAS: DurableObjectNamespace<WeatArea> }
 

@@ -19,6 +19,7 @@ import Settings from '@/components/Settings'
 import SignIn from '@/components/SignIn'
 import { uiSound } from '@/components/uiSound'
 import WorldLineToaster from '@/components/WorldLineToaster'
+import { offerLocales, useLocale } from '@/i18n'
 import { booted, fontsReady } from '@/layouts/boot'
 import { watchVersion } from '@/shared/newVersion'
 
@@ -126,12 +127,16 @@ export default function App({ path }: { path: string }) {
   const [scenesOn, setScenesOn] = useState(!SCREENS[pathOf(path)].game)
   const scenesDrawn = useRef<() => void>(() => {})
   const { user, google, dev, asking, isSkipped } = useAccount()
+  // In another language, all of it is drawn again (i18n/).
+  useLocale()
   const now = useRef({ front, next })
   now.current = { front, next }
 
   useEffect(() => {
+    offerLocales(SCREENS[pathOf(path)].locales)
     setClient(true)
     const change = (url: string, cover?: Cover) => {
+      offerLocales(SCREENS[pathOf(url)].locales)
       // A launch under way gives way to whatever comes after it.
       now.current.next?.cover?.lift()
       // A menu's kept screen, or a new one for a game.

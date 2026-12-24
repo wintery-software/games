@@ -8,21 +8,20 @@ import type { Worn } from './clothes'
 import { type Gear, GEAR_KINDS, gearOf, type GearKind, isGraded, type Pack } from './gear'
 import { type HomeKept } from './home'
 import { QUALITIES, type Quality } from './quality'
-import { SHELF_NAMES } from './shops'
 import { ZOMBIE_KINDS, type ZombieKind } from './zombies'
 
 /** One of it, by what it is and its kind, and a thing better than the plainest by its quality too: what is kept, and told. */
 export type CodexEntry = `zombie:${ZombieKind}` | `gear:${GearKind}` | `gear:${GearKind}:${Exclude<Quality, 0>}` | `effect:${EffectKind}`
-export type CodexSection = { key: 'zombie' | Gear['is'] | 'effect'; name: string } & ({ of: 'zombie'; kinds: readonly ZombieKind[] } | { of: 'gear'; kinds: readonly GearKind[] } | { of: 'effect'; kinds: readonly EffectKind[] })
+export type CodexSection = { key: 'zombie' | Gear['is'] | 'effect' } & ({ of: 'zombie'; kinds: readonly ZombieKind[] } | { of: 'gear'; kinds: readonly GearKind[] } | { of: 'effect'; kinds: readonly EffectKind[] })
 
 /** The things' sections, in the order they are shown; one not named here comes after them. */
 const GEAR_ORDER: readonly Gear['is'][] = ['weapon', 'gun', 'ammo', 'medicine', 'food', 'clothing', 'material']
 const gearSections = [...new Set([...GEAR_ORDER, ...GEAR_KINDS.map((k) => gearOf(k).is)])]
 
 export const CODEX: readonly CodexSection[] = [
-  { key: 'zombie', name: '丧尸', of: 'zombie', kinds: ZOMBIE_KINDS },
-  ...gearSections.map((is) => ({ key: is, name: SHELF_NAMES[is], of: 'gear' as const, kinds: GEAR_KINDS.filter((k) => gearOf(k).is === is) })),
-  { key: 'effect', name: '状态', of: 'effect', kinds: EFFECT_KINDS },
+  { key: 'zombie', of: 'zombie', kinds: ZOMBIE_KINDS },
+  ...gearSections.map((is) => ({ key: is, of: 'gear' as const, kinds: GEAR_KINDS.filter((k) => gearOf(k).is === is) })),
+  { key: 'effect', of: 'effect', kinds: EFFECT_KINDS },
 ]
 const gearEntry = (kind: GearKind, q: Quality = 0): CodexEntry => (q && isGraded(kind) ? `gear:${kind}:${q}` : `gear:${kind}`)
 /** The entries of each kind of a section, in the kinds' order: one of each quality it comes in, the plainest first, or one. */

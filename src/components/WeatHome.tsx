@@ -10,11 +10,13 @@ import { GearName } from '@/components/WeatGearName'
 import { AffixList, AffixName, Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
 import { PLACES } from '@/components/weatPlace'
 import type { PanelProps } from '@/components/WeatRoom'
+import { t } from '@/i18n'
 import { affixFrom } from '@/weat/affixes'
 import type { WearPlace } from '@/weat/clothes'
-import { type GearKind, gearIn, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
+import { type GearKind, gearIn, newStack, type Pack, type Stack } from '@/weat/gear'
 import { isKeptIn, type CookShows, type StoreKind, type StoreShows } from '@/weat/home'
 import { RECIPES } from '@/weat/recipes'
+import { gearName, thingName } from '@/weat/say'
 import { NAME, NOTE, PANEL, WHOLE } from '@/weat/style'
 
 // The panels of the things at home (weat/home.ts): where things are kept, the stove and the bed.
@@ -80,12 +82,12 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   )
   return (
     <GlassDialogContent className={PANEL}>
-      <DialogHead title={fixture.name} />
+      <DialogHead title={thingName(fixture)} />
       {drag.dragged}
       <div className={cn('grid gap-3 landscape-phone:gap-2', isWardrobe && 'sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem]')}>
         <div className="grid min-w-0 content-start gap-3 landscape-phone:gap-2">
-          {slots.length > 0 && grid(fixture.name ?? '', 'store', slots, [...slots.keys()])}
-          {grid('背包', 'pack', own.pack, packPlaces)}
+          {slots.length > 0 && grid(thingName(fixture), 'store', slots, [...slots.keys()])}
+          {grid(t('weat.pack.title'), 'pack', own.pack, packPlaces)}
         </div>
         {isWardrobe && <WornSlots play={play} worn={own.worn} on={at?.in === 'worn' ? at.place : null} pictureOf={pictureOf} onPick={(place) => setAt({ in: 'worn', place })} drag={drag} />}
       </div>
@@ -97,10 +99,10 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
                 <GearName stack={stack} />
               </span>
               <div className="flex gap-2">
-                {at.in === 'worn' && <GlassButton size="md" onClick={() => play.undress(at.place)}>脱下</GlassButton>}
-                {at.in === 'pack' && gear.is === 'clothing' && <GlassButton size="md" onClick={() => play.wear(at.i)}>穿上</GlassButton>}
-                {at.in === 'store' && <Do onDo={() => ask({ take: at.i })}>取出</Do>}
-                {at.in === 'pack' && isKept && <Do onDo={() => ask({ put: at.i })}>存入</Do>}
+                {at.in === 'worn' && <GlassButton size="md" onClick={() => play.undress(at.place)}>{t('weat.pack.takeOff')}</GlassButton>}
+                {at.in === 'pack' && gear.is === 'clothing' && <GlassButton size="md" onClick={() => play.wear(at.i)}>{t('weat.pack.putOn')}</GlassButton>}
+                {at.in === 'store' && <Do onDo={() => ask({ take: at.i })}>{t('weat.store.takeOut')}</Do>}
+                {at.in === 'pack' && isKept && <Do onDo={() => ask({ put: at.i })}>{t('weat.store.putIn')}</Do>}
               </div>
             </div>
             <Facts stack={stack} isInFridge={isFridge && at.in === 'store'} />
@@ -128,30 +130,30 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
   }, [shows, order])
   const [id, setId] = useState<string | null>(null)
   const recipe = (order ?? []).find((r) => r.id === id) ?? order?.[0]
-  useNews(shows, () => made && notify(<>已完成<GearName stack={{ kind: made, q }} />：{affixes.map((a, i) => <Fragment key={a.id}>{i > 0 && '、'}<AffixName {...a} /></Fragment>)}</>))
+  useNews(shows, () => made && notify(t.rich('weat.cook.made', { dish: <GearName stack={{ kind: made, q }} />, affixes: <>{affixes.map((a, i) => <Fragment key={a.id}>{i > 0 && t('shared.list.comma')}<AffixName {...a} /></Fragment>)}</> })))
   return (
     <GlassDialogContent className={PANEL}>
-      <DialogHead title={fixture.name} />
+      <DialogHead title={thingName(fixture)} />
       <div className="grid gap-4 sm:grid-cols-[1fr_1fr] landscape-phone:grid-cols-[1fr_1fr] landscape-phone:gap-3">
-        <div role="group" aria-label="菜品" className="grid max-h-[34dvh] auto-rows-min grid-cols-2 gap-2 overflow-y-auto sm:max-h-[56dvh] sm:grid-cols-1 landscape-phone:max-h-[calc(100dvh-6.5rem)] landscape-phone:grid-cols-1">
+        <div role="group" aria-label={t('weat.cook.dishes')} className="grid max-h-[34dvh] auto-rows-min grid-cols-2 gap-2 overflow-y-auto sm:max-h-[56dvh] sm:grid-cols-1 landscape-phone:max-h-[calc(100dvh-6.5rem)] landscape-phone:grid-cols-1">
           {(order ?? []).map((r) => (
             <GlassButton key={r.id} size="lg" aria-pressed={r === recipe} className={cn('!h-auto min-h-12 min-w-0 shrink-0 justify-start gap-2 py-1 !pr-3 !pl-1.5', r === recipe && CHOSEN)} onClick={() => setId(r.id)}>
               <Picture src={pictureOf(r.makes)} className={cn('size-9', !isReady(r) && 'grayscale')} />
-              <span className={cn(WHOLE, 'text-left leading-5')}>{gearOf(r.makes).name}</span>
+              <span className={cn(WHOLE, 'text-left leading-5')}>{gearName(r.makes)}</span>
             </GlassButton>
           ))}
         </div>
         {recipe && (
           <div className="flex min-w-0 flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
-              <span className={NAME}>{gearOf(recipe.makes).name}</span>
-              <Do isOff={!isReady(recipe)} onDo={() => ask({ make: recipe.id })}>烹饪</Do>
+              <span className={NAME}>{gearName(recipe.makes)}</span>
+              <Do isOff={!isReady(recipe)} onDo={() => ask({ make: recipe.id })}>{t('weat.cook.cook')}</Do>
             </div>
-            <ul aria-label="食材" className="flex flex-wrap gap-x-4 gap-y-1.5">
+            <ul aria-label={t('weat.cook.ingredients')} className="flex flex-wrap gap-x-4 gap-y-1.5">
               {(Object.entries(recipe.needs) as [GearKind, number][]).map(([k, n]) => (
                 <li key={k} className="flex items-center gap-1.5 text-[15px] tabular-nums">
                   <Picture src={pictureOf(k)} className="size-7" />
-                  {gearOf(k).name}
+                  {gearName(k)}
                   <span className={cn((has[k] ?? 0) < n && 'text-destructive')}>
                     {has[k] ?? 0}/{n}
                   </span>

@@ -34,7 +34,7 @@ export const errandAct: Act = (p, { take, isDone, quits }, host) => {
   const round = roundOf(host.now)
   const offer = openOffers(board, p.id, p.errandsTaken, round).find((o) => o.id === take)
   // (Seen before the half hour was over, and asked for after.)
-  if (!offer) return host.no('差事已更新')
+  if (!offer) return host.no('weat.no.errandNew')
   p.errandsTaken = { round, ids: [...takenNow(p.errandsTaken, round).ids, offer.id] }
   p.errand = { ...offer, done: 0 }
   if (offer.is === 'carry') host.mark(boardAt(offer.to))

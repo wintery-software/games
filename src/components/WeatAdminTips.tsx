@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { Plus, X } from 'lucide-react'
@@ -7,12 +7,16 @@ import * as z from 'zod'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
-import { type Kept, SectionHead, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
-import { TIP_MAX, TIPS, TIPS_MAX } from '@/weat/tips'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { type Kept, SectionHead, type Trouble, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
+import { type Locale, LOCALES } from '@/i18n/locales'
+import { type EditedTips, TIP_MAX, TIPS, TIPS_MAX } from '@/weat/tips'
 
-const SCHEMA = z.object({
+const LOCALE_IDS = Object.keys(LOCALES) as Locale[]
+
+const schemaOf = (most: number) => z.object({
   tips: z
-    .array(z.string().trim().min(1, '请输入文案').max(TIP_MAX, `最多 ${TIP_MAX} 个字`))
+    .array(z.string().trim().min(1, '请输入文案').max(most, `最多 ${most} 个字符`))
     .min(1, '至少保留一条')
     .max(TIPS_MAX, `最多 ${TIPS_MAX} 条`)
     .superRefine((tips, ctx) => {
@@ -25,14 +29,43 @@ const SCHEMA = z.object({
     }),
 })
 
-/** The survival guide's lines, all in one form: edited in place, added at the top, taken out, and kept together. `onStale`: loads them again. */
-export function WeatAdminTips({ kept, onStale }: { kept: Kept<string[]>; onStale: () => void }) {
+/** The survival guide's lines, a list in each language. `onStale`: loads them again. */
+export function WeatAdminTips({ kept, onStale }: { kept: Kept<EditedTips>; onStale: () => void }) {
+  const { keep, trouble } = useKeeping('tips', kept.version)
+  /** All there are as they are kept now: each list is kept with the others as they were. */
+  const [all, setAll] = useState(kept.value)
+  const keepOne = async (locale: Locale, tips: string[]) => {
+    const now = { ...all, [locale]: tips }
+    if (!(await keep(now))) return false
+    setAll(now)
+    return true
+  }
+  return (
+    <Tabs defaultValue={LOCALE_IDS[0]}>
+      <TabsList aria-label="语言">
+        {LOCALE_IDS.map((locale) => (
+          <TabsTrigger key={locale} value={locale} className="px-3">
+            {LOCALES[locale]}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {/* (Each stays as it is while the other is seen.) */}
+      {LOCALE_IDS.map((locale) => (
+        <TabsContent key={locale} value={locale} keepMounted>
+          <Tips {...{ locale, trouble, onStale }} kept={all?.[locale]} keep={(tips) => keepOne(locale, tips)} />
+        </TabsContent>
+      ))}
+    </Tabs>
+  )
+}
+
+/** Those in one language, all in one form: edited in place, added at the top, taken out, and kept together. `kept`: as last edited, if they ever were. */
+function Tips({ locale, kept, keep, trouble, onStale }: { locale: Locale; kept?: readonly string[]; keep: (tips: string[]) => Promise<boolean>; trouble: Trouble; onStale: () => void }) {
   const list = useRef<HTMLDivElement>(null)
-  const { keep, trouble, isEverKept } = useKeeping('tips', kept.version)
   const form = useForm({
-    defaultValues: { tips: [...(kept.value ?? TIPS)] },
+    defaultValues: { tips: [...(kept ?? TIPS[locale])] },
     validationLogic: revalidateLogic(),
-    validators: { onDynamic: SCHEMA },
+    validators: { onDynamic: schemaOf(TIP_MAX[locale]) },
     onSubmitInvalid: () => requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()),
     onSubmit: async ({ value, formApi }) => {
       const tips = value.tips.map((tip) => tip.trim())
@@ -68,7 +101,7 @@ export function WeatAdminTips({ kept, onStale }: { kept: Kept<string[]>; onStale
               <form.Subscribe selector={(s) => [s.isSubmitting, s.isDefaultValue] as const}>
                 {([isBusy, isKept]) => (
                   <Button type="submit" disabled={isBusy || isKept}>
-                    {isKept && isEverKept() ? '已保存' : '保存'}
+                    {isKept && kept ? '已保存' : '保存'}
                   </Button>
                 )}
               </form.Subscribe>
@@ -86,7 +119,7 @@ export function WeatAdminTips({ kept, onStale }: { kept: Kept<string[]>; onStale
                             aria-label={`第 ${i + 1} 条`}
                             aria-invalid={isInvalid}
                             autoComplete="off"
-                            maxLength={TIP_MAX}
+                            maxLength={TIP_MAX[locale]}
                             value={tip.state.value ?? ''}
                             onBlur={tip.handleBlur}
                             onChange={(e) => tip.handleChange(e.target.value)}

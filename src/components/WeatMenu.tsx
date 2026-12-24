@@ -1,6 +1,7 @@
 import { GlassButtonGroup, GlassButtonGroupItem, Tip } from '@/components/kit'
 import { FreePoints } from '@/components/WeatDetails'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
+import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { MENU_ICONS } from '@/weat/menuIcons'
 import type { Own } from '@/weat/net'
@@ -10,12 +11,12 @@ import { KEY } from '@/weat/style'
 // each a picture drawn for it (weat/menuIcons.ts). Its name, and its key, are in its tip.
 
 export type MenuEntry = keyof typeof MENU_ICONS
-const ENTRIES: Record<MenuEntry, { name: string; key?: string }> = {
-  player: { name: '人物', key: 'C' },
-  pack: { name: '背包', key: 'B' },
-  codex: { name: '图鉴', key: 'J' },
-  settings: { name: '设置' },
-}
+const ENTRIES = {
+  player: { name: 'weat.player.title', key: 'C' },
+  pack: { name: 'weat.pack.title', key: 'B' },
+  codex: { name: 'weat.codex.title', key: 'J' },
+  settings: { name: 'shared.settings.title', key: undefined },
+} as const satisfies Record<MenuEntry, unknown>
 const ALL = Object.keys(ENTRIES) as MenuEntry[]
 
 /** An entry's picture. */
@@ -24,9 +25,10 @@ export const MenuPicture = ({ of, className }: { of: MenuEntry; className?: stri
 /** `isKeyed`: played with a keyboard. */
 export function Menu({ own, isKeyed, onOpen, className }: { own: Pick<Own, 'xp' | 'points'>; isKeyed: boolean; onOpen: (entry: MenuEntry) => void; className?: string }) {
   return (
-    <GlassButtonGroup size="lg" aria-label="菜单" className={cn(PLACES, 'w-48 shrink-0 grid-cols-4', className)}>
+    <GlassButtonGroup size="lg" aria-label={t('weat.hud.menu')} className={cn(PLACES, 'w-48 shrink-0 grid-cols-4', className)}>
       {ALL.map((entry) => {
-        const { name, key } = ENTRIES[entry]
+        const { name: named, key } = ENTRIES[entry]
+        const name = t(named)
         return (
           <Tip
             key={entry}

@@ -4,7 +4,8 @@
 //
 // What makes a number more is added up and applied once; what makes it less is applied one after another.
 
-import { ATTRIBUTE_KINDS, ATTRIBUTES, gainOf, type Gains, type Points } from './attributes'
+import type { Key } from '../i18n/keys'
+import { ATTRIBUTE_KINDS, gainOf, type Gains, type Points } from './attributes'
 import { carryOf, CLOTHES, coverOf, guardOf, paceOf, WEAR_PLACES, type Clothing, type Worn } from './clothes'
 import { HEALTH_MAX } from './day'
 import { EFFECT_KINDS, effectOf, type EffectKind, isNumb, powerOf, type Effects, type Powers } from './effectKinds'
@@ -15,19 +16,20 @@ import { STAMINA_MAX } from './stamina'
 export type Self = { pack: Pack; /** All that is carried (kg), where the whole pack is not told: a mate's (net.ts). */ kg?: number; health: number; worn: Worn; effects: Effects; /** How strong some of the effects are. */ powers?: Powers; points?: Points }
 type Under = Pick<Self, 'effects' | 'powers'>
 /** One thing a number is made of, and what it does to it: kilograms, or a share more or less. */
-export type Part = readonly [name: string, by: number]
+export type Part = readonly [name: Key, by: number]
 /** A number, and what makes it other than it is of itself. */
 export type Stat = { value: number; parts: Part[] }
 
 const partsOf = (worn: Worn, what: 'guard' | 'cover' | 'pace' | 'carryKg'): Part[] =>
   WEAR_PLACES.flatMap((place) => {
-    const c: Clothing | undefined = worn[place] && CLOTHES[worn[place]]
-    return c?.[what] ? [[c.name, c[what]] as const] : []
+    const kind = worn[place]
+    const c: Clothing | undefined = kind && CLOTHES[kind]
+    return c?.[what] ? [[`weat.gear.${kind!}`, c[what]] as const] : []
   })
 const pointsOn = (points: Points | undefined, what: keyof Gains): Part[] =>
   ATTRIBUTE_KINDS.flatMap((k) => {
     const by = gainOf({ [k]: points?.[k] ?? 0 }, what)
-    return by ? [[ATTRIBUTES[k].name, by] as const] : []
+    return by ? [[`weat.attribute.${k}`, by] as const] : []
   })
 type Pointed = Pick<Self, 'points'>
 /** So many times as much as of itself, for the points alone. */
@@ -37,7 +39,7 @@ const times = (points: Points | undefined, what: keyof Gains): Stat => ({ value:
 export const healthMost = ({ points }: Pointed): Stat => ({ value: HEALTH_MAX + gainOf(points, 'health'), parts: pointsOn(points, 'health') })
 
 /** An effect that is more or less strong, as a part of a number: so many times it as it is told. */
-const powerPart = (self: Under, k: EffectKind, sign = 1): Part[] => (powerOf(self, k) ? [[effectOf(k).name, powerOf(self, k) * sign]] : [])
+const powerPart = (self: Under, k: EffectKind, sign = 1): Part[] => (powerOf(self, k) ? [[`weat.effect.${k}`, powerOf(self, k) * sign]] : [])
 
 /** So much is carried (kg). */
 export const loadOf = ({ pack, kg }: Pick<Self, 'pack' | 'kg'>) => kg ?? kgOf(pack)
@@ -67,7 +69,7 @@ const lack = (left: number, most: number) => (1 - Math.min(1, Math.max(0, left /
 const BODY_KG = 70
 const USUAL_KG = 5
 /** (So little that it would be told as nothing is not told.) */
-const partOf = (name: string, times: number): Part[] => (Math.abs(times - 1) < 0.0005 ? [] : [[name, times - 1]])
+const partOf = (name: Key, times: number): Part[] => (Math.abs(times - 1) < 0.0005 ? [] : [[name, times - 1]])
 /** How many times as fast as of oneself one goes; `stamina`: so much of it is left. Numbed, one feels no wounds. */
 export function pace(self: Eased & Pick<Self, 'pack' | 'kg' | 'health'>, stamina = STAMINA_MAX): Stat {
   const laden = 1 / (1 + LOAD_SLOWS * (loadOf(self) / loadMost(self).value) ** LOAD_POWER)
@@ -75,7 +77,7 @@ export function pace(self: Eased & Pick<Self, 'pack' | 'kg' | 'health'>, stamina
   const weary = 1 - WEARY_SLOWS * lack(stamina, STAMINA_MAX)
   return {
     value: laden * hurt * weary * (paceOf(self.worn) + gainOf(self.points, 'pace')),
-    parts: [...partOf('负重', laden), ...partOf('血量', hurt), ...partOf('体力', weary), ...pointsOn(self.points, 'pace'), ...partsOf(self.worn, 'pace')],
+    parts: [...partOf('weat.fact.load', laden), ...partOf('weat.fact.health', hurt), ...partOf('weat.fact.stamina', weary), ...pointsOn(self.points, 'pace'), ...partsOf(self.worn, 'pace')],
   }
 }
 /** The share of a blow, and of the wounds one would leave, that what is worn, and what one is under, keeps off. */
@@ -88,20 +90,20 @@ export const effort = (self: Under): Stat => ({ value: 1 - powerOf(self, 'tirele
 export function stepEffort(self: Under & Pick<Self, 'pack' | 'kg'>): Stat {
   const { value, parts } = effort(self)
   const laden = (BODY_KG + loadOf(self)) / (BODY_KG + USUAL_KG)
-  return { value: value * laden, parts: [...partOf('负重', laden), ...parts] }
+  return { value: value * laden, parts: [...partOf('weat.fact.load', laden), ...parts] }
 }
 /** How many times as fast as of itself stamina comes back; `here`: in the room one is in. */
 export function rest({ health, effects, points }: Pick<Self, 'health' | 'effects' | 'points'>, here = 1): Stat {
-  const under = EFFECT_KINDS.flatMap((k): Part[] => (k in effects && effectOf(k).rest ? [[effectOf(k).name, effectOf(k).rest! - 1]] : []))
+  const under = EFFECT_KINDS.flatMap((k): Part[] => (k in effects && effectOf(k).rest ? [[`weat.effect.${k}`, effectOf(k).rest! - 1]] : []))
   const hurt = 1 - HURT_RESTS * lack(health, healthMost({ points }).value)
   const more = under.reduce((v, [, by]) => v + Math.max(0, by), 1 + gainOf(points, 'rest'))
   return {
     value: under.reduce((v, [, by]) => v * (1 + Math.min(0, by)), more) * hurt * here,
-    parts: [...partOf('血量', hurt), ...pointsOn(points, 'rest'), ...under, ...(here === 1 ? [] : [['室内休息', here - 1] as const])],
+    parts: [...partOf('weat.fact.health', hurt), ...pointsOn(points, 'rest'), ...under, ...(here === 1 ? [] : [['weat.fact.indoors', here - 1] as const])],
   }
 }
 
-const TIRED = '体力耗尽'
+const TIRED = 'weat.fact.tired'
 /** So many times a weapon's harm a blow does, and so many times as often one strikes; `isTired`: run out of stamina. */
 export function melee(self: Under & Pointed, isTired: boolean): Stat {
   const value = might(self).value + gainOf(self.points, 'melee')

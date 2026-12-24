@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { cn } from 'cn'
 
+import { t, useLocale } from '@/i18n'
 import { BULB_ICON } from '@/weat/bulbIcon'
-import { isTold, nextTip, setTips } from '@/weat/tips'
+import { isTold, nextTip, setTips, tipsOf } from '@/weat/tips'
 
 /** How long each is shown (ms). */
 const TIP_MS = 3000
@@ -16,8 +17,8 @@ let hasAsked = false
 async function askTips() {
   try {
     const res = await fetch('/api/weat/tips', { cache: 'no-store', signal: AbortSignal.timeout(ASK_MS) })
-    const { tips } = res.ok ? ((await res.json()) as { tips: string[] | null }) : { tips: null }
-    if (tips?.length) setTips(tips)
+    const tips = res.ok && tipsOf(((await res.json()) as { tips: unknown }).tips)
+    if (tips) setTips(tips)
   } catch {
     // (Told from the list there is.)
   }
@@ -26,16 +27,17 @@ async function askTips() {
 
 /** A line of the survival guide (tips.ts) after 「你知道吗：」, and every three seconds another: the last goes, then the next comes, in the same place. The first is there at once. For the screens on which one only waits; `isOne`: for a short one, the same to its end. */
 export function WeatTip({ className, isOne = false }: { className?: string; isOne?: boolean }) {
-  const [[now, was], setShown] = useState<(string | undefined)[]>(() => [hasAsked ? nextTip() : undefined])
+  const locale = useLocale()
+  const [[now, was], setShown] = useState<(string | undefined)[]>(() => [hasAsked ? nextTip(locale) : undefined])
   useEffect(() => {
     let isHere = true
-    void askTips().then(() => isHere && setShown((shown) => (shown[0] && isTold(shown[0]) ? shown : [nextTip(), shown[0]])))
-    const timer = isOne ? undefined : setInterval(() => hasAsked && setShown(([now]) => [nextTip(), now]), TIP_MS)
+    void askTips().then(() => isHere && setShown((shown) => (shown[0] && isTold(shown[0], locale) ? shown : [nextTip(locale), shown[0]])))
+    const timer = isOne ? undefined : setInterval(() => hasAsked && setShown(([now]) => [nextTip(locale), now]), TIP_MS)
     return () => {
       isHere = false
       clearInterval(timer)
     }
-  }, [isOne])
+  }, [isOne, locale])
   return (
     <p aria-live="off" className={cn('grid min-h-13 justify-items-center text-center text-[15px] leading-6 text-foreground/80 sm:min-h-6 *:[grid-area:1/1]', className)}>
       {was && (
@@ -59,8 +61,8 @@ const LINE = 'flex flex-col items-center gap-1 text-balance sm:flex-row sm:gap-0
 
 /** What comes before each line. */
 const Lead = () => (
-  <span className="flex shrink-0 items-center gap-1.5">
+  <span className="flex shrink-0 items-center gap-1.5 whitespace-pre">
     <img src={BULB_ICON} alt="" draggable={false} className="size-4 [image-rendering:pixelated]" />
-    你知道吗：
+    {t('weat.hud.didYouKnow')}
   </span>
 )

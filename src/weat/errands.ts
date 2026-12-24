@@ -6,10 +6,10 @@
 // None pays for what is bought: goods asked for bring in less than any shop takes for them. And one player takes no
 // more than ERRANDS_MOST in each half hour, at all the boards together: what a player can earn so is bounded.
 
+import { said, type Messages, type Said } from '../i18n/keys'
 import { nameOf as brandOf } from './brands'
-import { gearOf, isSpoiled, type GearKind, type Pack } from './gear'
+import { isSpoiled, type GearKind, type Pack } from './gear'
 import { hash } from './land'
-import type { Place } from './rooms'
 import { placeOfId } from './rooms/all'
 import { worthOf } from './shops'
 import { zoneAt, zoneOf } from './zones'
@@ -129,10 +129,12 @@ export const endOf = (e: Offer) => (e.is === 'carry' ? e.to : e.board)
 /** Whether it can be handed in there. (What is carried is done by being there.) */
 export const isDue = (e: Errand, board: string, pack: Pack, now: number) => board === endOf(e) && (e.is === 'carry' || doneOf(e, pack, now) >= e.n)
 
-const nameOf = (place: string) => (placeOfId(place) as Place).name
-export const ERRAND_WORDS = { gather: '搜集', clear: '清剿', scout: '侦察', carry: '送货' } as const
-/** What it is about: the thing, or the place. */
-export const aboutOf = (e: Offer) => (e.is === 'gather' ? `${gearOf(e.kind).name} ×${e.n}` : e.is === 'carry' ? nameOf(e.to) : spotOf(e.spot).name)
-export const errandName = (e: Offer) => `${ERRAND_WORDS[e.is]} ${aboutOf(e)}`
+/** A place's name: its own, or what it is called here. */
+const placeSaid = (id: string): string | Said => placeOfId(id)!.name ?? said(`weat.place.${id as keyof Messages['weat']['place']}`)
+/** What it is, and about what: the thing, or the place. */
+export function errandSaid(e: Offer): Said {
+  if (e.is === 'gather') return said('weat.errand.gather', { thing: said(`weat.gear.${e.kind}`), n: e.n })
+  return said(`weat.errand.${e.is}`, { place: e.is === 'carry' ? placeSaid(e.to) : spotOf(e.spot).name })
+}
 /** Where one goes with it once it is done. */
-export const endName = (e: Offer) => nameOf(endOf(e))
+export const backSaid = (e: Offer): Said => said('weat.errand.back', { place: placeSaid(endOf(e)) })

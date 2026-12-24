@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { HEALTH_MAX, type Rules } from '@/weat/day'
 import { type Effects, give, isLame, restOf } from '@/weat/effectKinds'
 import { type Kept, World } from '@/weat/game'
-import { addTo, GEAR, gearOf, isSpoiled, move, newPack, newStack, type Pack, PACK_SLOTS, swingCost, takesOf, weaponAt } from '@/weat/gear'
+import { addTo, FISTS, GEAR, gearOf, isSpoiled, move, newPack, newStack, type Pack, PACK_SLOTS, swingCost, takesOf, weaponAt } from '@/weat/gear'
 import { chunkOf, HEIGHT } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
 import { isLyingSeen, LIES_MS } from '@/weat/lying'
@@ -228,7 +228,7 @@ describe('fighting', () => {
     zombieAt(w, 'brute', X, Z + 1)
     w.hear('a', { t: 'swing', facing: 0 })
     expect(p.pack[0]).toBeNull()
-    expect(weaponAt(p.pack, 0).name).toBe('拳头')
+    expect(weaponAt(p.pack, 0)).toBe(FISTS)
   })
   describe('a death', () => {
     const fall = (w: World) => {
@@ -541,7 +541,7 @@ describe('the kinds', () => {
     expect(new Set(Array.from({ length: 300 }, () => nextKind(0, false, rnd))).has('brute')).toBe(false)
     for (const k of ZOMBIE_KINDS) for (let i = 0; i < 100; i++) {
       const d = dropOf(k, NOON, rnd)
-      if (d) expect(gearOf(d.kind).name).toBeTruthy()
+      if (d) expect(gearOf(d.kind)).toBeTruthy()
     }
   })
 })

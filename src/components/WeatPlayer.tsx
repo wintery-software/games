@@ -8,6 +8,7 @@ import { Coins } from '@/components/WeatCoins'
 import { Details, type FactRow, rateText as perSecond, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import { AffixList, Load, percentText, Picture, type PictureOf, rateText, WornSlots } from '@/components/WeatPack'
+import { type Key, t, textOf } from '@/i18n'
 import { ATTRIBUTE_KINDS, ATTRIBUTES, type AttributeKind, freePoints, type Gains, levelOf, POINTS_MAX, resetCost } from '@/weat/attributes'
 import { HEALTH_MAX } from '@/weat/day'
 import { isLame } from '@/weat/effectKinds'
@@ -18,6 +19,7 @@ import type { Mate, Own, Sheet } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { REST_GAIN, RUN_COST, type Stamina, WALK_COST } from '@/weat/stamina'
 import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, stepEffort, straying, swinging } from '@/weat/stats'
+import { attributeName } from '@/weat/say'
 import { BAR, BETTER, BODY, NAME, NOTE, PANEL, VALUE, WORDS, WORSE } from '@/weat/style'
 import { RUN_K, WALK_V } from '@/weat/walk'
 
@@ -30,7 +32,7 @@ const READ_EVERY_MS = 200
 /** To a tenth: what one point does is less than a hundredth. */
 const shareText = (share: number) => `${+(Math.abs(share) * 100).toFixed(1)}%`
 const signed = (v: number, text: string) => `${v > 0 ? '+' : '−'}${text}`
-const shares = (parts: readonly Part[]): FactRow[] => parts.map(([name, by]) => [name, signed(by, shareText(by))])
+const shares = (parts: readonly Part[]): FactRow[] => parts.map(([name, by]) => [textOf([name]), signed(by, shareText(by))])
 /** Better or worse than of itself. */
 const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? BETTER : WORSE)
 
@@ -62,9 +64,9 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
   }, [stamina])
   return (
     <>
-      <DialogHead title="人物">
+      <DialogHead title={t('weat.player.title')}>
         <GlassButton size="md" onClick={onPack}>
-          背包
+          {t('weat.pack.title')}
         </GlassButton>
       </DialogHead>
       <Screen of={own} {...{ own, play, pictureOf }} stamina={now} />
@@ -94,25 +96,25 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
             const isOn = kind === chosen
             return (
               <GlassButton key={kind} size="lg" aria-pressed={isOn} className={cn('w-full min-w-0 gap-1.5 !px-0 tabular-nums max-sm:gap-1', isOn && CHOSEN)} onClick={() => setChosen(isOn ? null : kind)}>
-                <span className={cn(NOTE, isOn && 'text-current')}>{ATTRIBUTES[kind].name}</span>
+                <span className={cn(NOTE, isOn && 'text-current')}>{attributeName(kind)}</span>
                 <span className={cn(!isOn && own && canImprove(own, kind) && 'text-highlight')}>{of.points[kind] ?? 0}</span>
               </GlassButton>
             )
           })}
         </div>
         <Rows>
-          <Row name="血量" value={`${of.health} / ${health.value}`} facts={[...(health.parts.length ? [['基础', `${HEALTH_MAX}`] as const] : []), ...health.parts.map(([name, by]) => [name, `+${by}`] as const), ...healthFacts(of.effects)]} />
-          {stamina && <Row name="体力" value={<StaminaText left={stamina.left} most={stamina.most} />} facts={[['行走', perSecond(-WALK_COST * step.value)], ['疾跑', perSecond(-RUN_COST * step.value)], ...shares(step.parts)]} />}
-          <Row name="负重" value={<Load own={of} />} facts={[['基础', `${LIGHT_KG} kg`], ...load.parts.map(([name, kg]) => [name, `+${kg} kg`] as const)]} />
+          <Row name={t('weat.fact.health')} value={`${of.health} / ${health.value}`} facts={[...(health.parts.length ? [[t('weat.fact.base'), `${HEALTH_MAX}`] as const] : []), ...health.parts.map(([name, by]) => [textOf([name]), `+${by}`] as const), ...healthFacts(of.effects)]} />
+          {stamina && <Row name={t('weat.fact.stamina')} value={<StaminaText left={stamina.left} most={stamina.most} />} facts={[[t('weat.fact.walking'), perSecond(-WALK_COST * step.value)], [t('weat.fact.sprinting'), perSecond(-RUN_COST * step.value)], ...shares(step.parts)]} />}
+          <Row name={t('weat.fact.load')} value={<Load own={of} />} facts={[[t('weat.fact.base'), `${LIGHT_KG} kg`], ...load.parts.map(([name, kg]) => [textOf([name]), `+${kg} kg`] as const)]} />
           <Row
-            name="移动速度"
+            name={t('weat.fact.pace')}
             value={percentText(speed.value)}
             tone={speed.value > SLOW && speed.value < 1 ? '' : toneOf(speed.value)}
-            facts={[['行走', `${(WALK_V * speed.value).toFixed(1)} m/s`], isLame(of.effects) ? ['疾跑', '0 m/s', 'text-destructive'] : ['疾跑', `${(WALK_V * RUN_K * speed.value).toFixed(1)} m/s`], ...shares(speed.parts)]}
+            facts={[[t('weat.fact.walking'), `${(WALK_V * speed.value).toFixed(1)} m/s`], isLame(of.effects) ? [t('weat.fact.sprinting'), '0 m/s', 'text-destructive'] : [t('weat.fact.sprinting'), `${(WALK_V * RUN_K * speed.value).toFixed(1)} m/s`], ...shares(speed.parts)]}
           />
-          <Row name="伤害减免" value={percentText(kept.value)} facts={shares(kept.parts)} />
-          <Row name="外伤防护" value={percentText(covered.value)} facts={shares(covered.parts)} />
-          {resting && <Row name="体力恢复" value={percentText(resting.value)} tone={toneOf(resting.value)} facts={[['静止', perSecond(REST_GAIN * resting.value)], ...shares(resting.parts)]} />}
+          <Row name={t('weat.fact.guard')} value={percentText(kept.value)} facts={shares(kept.parts)} />
+          <Row name={t('weat.fact.cover')} value={percentText(covered.value)} facts={shares(covered.parts)} />
+          {resting && <Row name={t('weat.fact.rest')} value={percentText(resting.value)} tone={toneOf(resting.value)} facts={[[t('weat.fact.still'), perSecond(REST_GAIN * resting.value)], ...shares(resting.parts)]} />}
         </Rows>
         <InHand of={of} isTired={!!stamina?.isTired} pictureOf={pictureOf} />
       </div>
@@ -126,10 +128,10 @@ function Level({ of }: { of: Sheet }) {
   return (
     <div className="flex w-48 flex-col gap-1.5">
       <div className="flex items-baseline justify-between">
-        <span className={NAME}><span className={WORDS}>等级</span> {level}</span>
+        <span className={cn(NAME, WORDS)}>{t.rich('weat.player.levelNow', { n: level })}</span>
         {need > 0 && <span className={cn(NOTE, VALUE)}>{into} / {need}</span>}
       </div>
-      <div role="meter" aria-label="经验" aria-valuemin={0} aria-valuemax={need || 1} aria-valuenow={need ? into : 1} className={cn(BAR, 'h-1.5')}>
+      <div role="meter" aria-label={t('weat.player.xp')} aria-valuemin={0} aria-valuemax={need || 1} aria-valuenow={need ? into : 1} className={cn(BAR, 'h-1.5')}>
         <div className="h-full bg-highlight" style={{ width: `${need ? (into / need) * 100 : 100}%` }} />
       </div>
     </div>
@@ -143,28 +145,29 @@ function Reset({ own, play }: { own: Own; play: Play }) {
     play.isHome &&
     cost > 0 && (
       <GlassButton size="md" className="w-48 gap-2" disabled={own.coins < cost} onClick={() => play.resetPoints()}>
-        重置 <Coins n={cost} />
+        {t('weat.player.reset')} <Coins n={cost} />
       </GlassButton>
     )
   )
 }
 
 /** What a kind of gain is called, and so much of it. */
-const GAINS: Record<keyof Gains, readonly [name: string, text: (v: number) => string]> = {
-  melee: ['近战伤害', shareText],
-  load: ['负重上限', (v) => `${v} kg`],
-  pace: ['移动速度', shareText],
-  swing: ['攻击速度', shareText],
-  health: ['血量上限', (v) => `${v}`],
-  rest: ['体力恢复', shareText],
-  stray: ['远程散布', shareText],
-  reload: ['装填时间', shareText],
-  craft: ['强化成功率', shareText],
+const GAINS: Record<keyof Gains, readonly [name: Key, text: (v: number) => string]> = {
+  melee: ['weat.fact.meleeDamage', shareText],
+  load: ['weat.fact.loadMost', (v) => `${v} kg`],
+  pace: ['weat.fact.pace', shareText],
+  swing: ['weat.fact.attackSpeed', shareText],
+  health: ['weat.fact.healthMost', (v) => `${v}`],
+  rest: ['weat.fact.rest', shareText],
+  stray: ['weat.fact.rangedSpread', shareText],
+  reload: ['weat.fact.reloadTime', shareText],
+  craft: ['weat.fact.forgeChance', shareText],
 }
 const canImprove = ({ xp, points }: Own, kind: AttributeKind) => freePoints(xp, points) > 0 && (points[kind] ?? 0) < POINTS_MAX
 /** The attribute chosen, in the figure's place, so the numbers it changes stay in sight: what its points do, what one more would, and that one put on it. */
 function Attribute({ kind, of, own, play }: { kind: AttributeKind; of: Sheet; own?: Own; play: Play }) {
-  const { name, each } = ATTRIBUTES[kind]
+  const { each } = ATTRIBUTES[kind]
+  const name = attributeName(kind)
   const n = of.points[kind] ?? 0
   const canAdd = !!own && canImprove(own, kind)
   return (
@@ -178,7 +181,7 @@ function Attribute({ kind, of, own, play }: { kind: AttributeKind; of: Sheet; ow
           const [title, text] = GAINS[what]
           return (
             <div key={what} className="flex items-center justify-between gap-2 whitespace-nowrap tabular-nums">
-              <dt className={NOTE}>{title}</dt>
+              <dt className={NOTE}>{textOf([title])}</dt>
               <dd>
                 {signed(by, text(Math.abs(by * n)))}
                 {canAdd && <span className="text-highlight"> → {signed(by, text(Math.abs(by * (n + 1))))}</span>}
@@ -188,14 +191,14 @@ function Attribute({ kind, of, own, play }: { kind: AttributeKind; of: Sheet; ow
         })}
         {canAdd && (
           <div className="flex items-center justify-between gap-2 whitespace-nowrap tabular-nums">
-            <dt className={NOTE}>可用属性点</dt>
+            <dt className={NOTE}>{t('weat.player.pointsFree')}</dt>
             <dd>{freePoints(own.xp, own.points)}</dd>
           </div>
         )}
       </dl>
       {own && canAdd && (
         <GlassButton size="md" material="tinted" className={cn('mt-auto w-full', ACCENT)} onClick={() => play.improve(kind)}>
-          提升
+          {t('weat.player.improve')}
         </GlassButton>
       )}
     </div>
@@ -207,7 +210,6 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
   const { pack, hand } = of
   const gun = gunAt(pack, hand)
   const weapon = weaponAt(pack, hand)
-  const { name } = gun ?? weapon
   const [hard, often, wide, slow] = [melee(of, isTired), swinging(of, isTired), straying(of), reloading(of)]
   const [strong, eased] = [might(of), effort(of)]
   const spread = gun ? gun.spreadDeg * wide.value : 0
@@ -217,22 +219,22 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
     <div className="border-border flex flex-col gap-1.5 border-t pt-3 landscape-phone:pt-2">
       <div className={cn('flex h-8 items-center gap-2', NAME)}>
         {isArmed && <Picture src={pictureOf(pack[hand]!.kind)} className="size-8" />}
-        <span>{isArmed ? <GearName stack={pack[hand]!} /> : name}</span>
+        <span>{isArmed ? <GearName stack={pack[hand]!} /> : t('weat.player.fists')}</span>
       </div>
       {gun ? (
         <Rows>
-          <Row name="伤害" value={`${damage(gun.damage * strong.value)}${gun.pellets > 1 ? ` × ${gun.pellets}` : ''}`} tone={toneOf(strong.value)} facts={shares(strong.parts)} />
-          <Row name="射速" value={rateText(gun.everyS)} />
-          <Row name="射程" value={`${gun.range} m`} />
-          <Row name="散布" value={`${+spread.toFixed(1)}°`} facts={[['行走', `${+(spread * STRAY_WALK).toFixed(1)}°`], ['疾跑', `${+(spread * STRAY_RUN).toFixed(1)}°`], ...shares(wide.parts)]} />
-          <Row name="装填时间" value={`${+(gun.reloadS * slow.value).toFixed(1)} 秒`} facts={shares(slow.parts)} />
+          <Row name={t('weat.fact.damage')} value={`${damage(gun.damage * strong.value)}${gun.pellets > 1 ? ` × ${gun.pellets}` : ''}`} tone={toneOf(strong.value)} facts={shares(strong.parts)} />
+          <Row name={t('weat.fact.fireRate')} value={rateText(gun.everyS)} />
+          <Row name={t('weat.fact.range')} value={`${gun.range} m`} />
+          <Row name={t('weat.fact.spread')} value={`${+spread.toFixed(1)}°`} facts={[[t('weat.fact.walking'), `${+(spread * STRAY_WALK).toFixed(1)}°`], [t('weat.fact.sprinting'), `${+(spread * STRAY_RUN).toFixed(1)}°`], ...shares(wide.parts)]} />
+          <Row name={t('weat.fact.reloadTime')} value={t('weat.unit.seconds', { n: +(gun.reloadS * slow.value).toFixed(1) })} facts={shares(slow.parts)} />
         </Rows>
       ) : (
         <Rows>
-          <Row name="伤害" value={damage(weapon.damage * hard.value)} tone={toneOf(hard.value)} facts={shares(hard.parts)} />
-          <Row name="攻击速度" value={rateText(weapon.everyS / often.value)} tone={toneOf(often.value)} facts={shares(often.parts)} />
-          <Row name="攻击距离" value={`${weapon.reach} m`} />
-          <Row name="体力消耗" value={`${+(swingCost(weapon) * eased.value).toFixed(2)}`} tone={toneOf(2 - eased.value)} facts={shares(eased.parts)} />
+          <Row name={t('weat.fact.damage')} value={damage(weapon.damage * hard.value)} tone={toneOf(hard.value)} facts={shares(hard.parts)} />
+          <Row name={t('weat.fact.attackSpeed')} value={rateText(weapon.everyS / often.value)} tone={toneOf(often.value)} facts={shares(often.parts)} />
+          <Row name={t('weat.fact.reach')} value={`${weapon.reach} m`} />
+          <Row name={t('weat.fact.staminaCost')} value={`${+(swingCost(weapon) * eased.value).toFixed(2)}`} tone={toneOf(2 - eased.value)} facts={shares(eased.parts)} />
         </Rows>
       )}
       {isArmed && <AffixList affixes={pack[hand]!.affixes} stack={pack[hand]!} className="grid-cols-1!" />}

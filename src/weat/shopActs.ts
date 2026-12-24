@@ -11,7 +11,7 @@ function sell(p: Player, shop: Shop, sold: Sold, { sells, kind, n }: SaleAsk, ho
   if (s?.kind !== kind || !Number.isInteger(n) || n < 1 || n > s.n) return false
   const coins = offerFor(shop.kind, s, n, host.now)
   if (!coins) return false
-  if (coins > cashLeft(shop, sold)) return host.no('商店金币不足'), false
+  if (coins > cashLeft(shop, sold)) return host.no('weat.no.shopCoins'), false
   sold.paid = (sold.paid ?? 0) + coins
   host.state.sold = sold
   p.pack[sells] = n < s.n ? { ...s, n: s.n - n } : null
@@ -37,10 +37,10 @@ export const shopAct: Act = (p, { kind, n, q = 0, sells }, host) => {
   const quality = qualityOf(shop, kind, sold.truck)
   const cost = priceAt(shop.kind, kind, quality) * many
   // (Seen before a truck came, and asked for after.)
-  if (q !== quality) host.no('商品已更新')
-  else if (leftAt(shop, kind, sold) < many) host.no('库存不足')
-  else if (p.coins < cost) host.no('金币不足')
-  else if (roomFor(p.pack, kind, quality) < many * boxOf(kind)) host.no('背包空间不足')
+  if (q !== quality) host.no('weat.no.goodsNew')
+  else if (leftAt(shop, kind, sold) < many) host.no('weat.no.stock')
+  else if (p.coins < cost) host.no('weat.no.coins')
+  else if (roomFor(p.pack, kind, quality) < many * boxOf(kind)) host.no('weat.no.packRoom')
   else {
     p.coins -= cost
     sold.n[kind] = (sold.n[kind] ?? 0) + many

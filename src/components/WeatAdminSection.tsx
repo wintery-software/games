@@ -8,6 +8,8 @@ import { FieldError } from '@/components/ui/field'
 // (worker/weatEdits.ts), in one form, kept all at once.
 
 type What = 'tips' | 'guns'
+/** What came between an edit and its being kept. */
+export type Trouble = 'stale' | 'failed' | null
 /** The value as the server has it; null while it was never edited. */
 export type Kept<T> = { value: T | null; version: number }
 
@@ -50,7 +52,7 @@ export function Section<T>({ what, children }: { what: What; children: (kept: Ke
 /** Keeps an edit made from the version there was; `trouble`: what came between. */
 export function useKeeping(what: What, from: number) {
   const version = useRef(from)
-  const [trouble, setTrouble] = useState<'stale' | 'failed' | null>(null)
+  const [trouble, setTrouble] = useState<Trouble>(null)
   /** Whether it is kept. */
   const keep = async (value: unknown) => {
     setTrouble(null)
@@ -74,7 +76,7 @@ export function useAskBeforeLeaving(form: { state: { isDefaultValue: boolean } }
 }
 
 /** The row over a section, which stays as the rest is scrolled: its name, how many there are, and its buttons; and what went wrong. */
-export function SectionHead({ name, count, trouble, onStale, error, children }: { name: string; count: number; trouble: 'stale' | 'failed' | null; onStale: () => void; error?: ReactNode; children: ReactNode }) {
+export function SectionHead({ name, count, trouble, onStale, error, children }: { name: string; count: number; trouble: Trouble; onStale: () => void; error?: ReactNode; children: ReactNode }) {
   return (
     <div className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 bg-background px-1 py-3">
       <div className="flex items-center gap-2">

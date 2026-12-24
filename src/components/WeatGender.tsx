@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
+import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
-import { GENDER_NAMES, GENDERS, type Gender } from '@/weat/gender'
+import { GENDERS, type Gender } from '@/weat/gender'
 import type { Play } from '@/weat/play'
 import { CONTROL, PANEL_SMALL } from '@/weat/style'
 
@@ -26,10 +27,10 @@ function Choice({ play, onChoose }: { play: Play; onChoose: (gender: Gender) => 
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <GlassDialogTitle>选择性别</GlassDialogTitle>
-        <GlassDialogDescription>进入后仅可通过手术更改</GlassDialogDescription>
+        <GlassDialogTitle>{t('weat.gender.title')}</GlassDialogTitle>
+        <GlassDialogDescription>{t('weat.gender.text')}</GlassDialogDescription>
       </div>
-      <div role="group" aria-label="性别" className="grid grid-cols-2 gap-3">
+      <div role="group" aria-label={t('weat.gender.gender')} className="grid grid-cols-2 gap-3">
         {GENDERS.map((g, i) => (
           <div key={g} className="flex flex-col gap-2">
             {/* (The figure chooses too: to a keyboard and a reader the button is all there is.) */}
@@ -37,14 +38,14 @@ function Choice({ play, onChoose }: { play: Play; onChoose: (gender: Gender) => 
               <img src={figures[i]} width={FIGURE_W * 2} height={FIGURE_H * 2} alt="" draggable={false} className="h-56 w-30 object-contain [image-rendering:pixelated] landscape-phone:h-[min(224px,calc(100dvh-232px))]" />
             </div>
             <GlassButton size="md" aria-pressed={gender === g} className={cn(gender === g && CHOSEN)} onClick={() => setGender(g)}>
-              {GENDER_NAMES[g]}
+              {t(`weat.gender.${g}`)}
             </GlassButton>
           </div>
         ))}
       </div>
       <GlassDialogFooter>
         <GlassButton size="md" material="tinted" className={ACCENT} disabled={!gender} onClick={() => gender && onChoose(gender)}>
-          进入
+          {t('weat.gender.enter')}
         </GlassButton>
       </GlassDialogFooter>
     </>

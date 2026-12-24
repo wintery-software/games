@@ -26,7 +26,7 @@ const hasTrunk = (car: ParkedCar) => car.look >= BODIES && !isBurntAt(Math.floor
 const trunkOf = (car: ParkedCar): Fixture => {
   const { x, z } = middleOf(car)
   const faces = Math.abs(car.sin) > Math.abs(car.cos) ? (car.sin > 0 ? 'west' : 'east') : car.cos > 0 ? 'north' : 'south'
-  return { id: `trunk ${Math.floor(car.x)} ${Math.floor(car.y)} ${Math.floor(car.z)}`, kind: 'trunk', name: '后备箱', does: 'search', x: x - TRUNK_SIZE / 2, z: z - TRUNK_SIZE / 2, w: TRUNK_SIZE, d: TRUNK_SIZE, faces }
+  return { id: `trunk ${Math.floor(car.x)} ${Math.floor(car.y)} ${Math.floor(car.z)}`, kind: 'trunk', name: 'weat.thing.trunk', does: 'search', x: x - TRUNK_SIZE / 2, z: z - TRUNK_SIZE / 2, w: TRUNK_SIZE, d: TRUNK_SIZE, faces }
 }
 
 type At = { x: number; y: number; z: number }

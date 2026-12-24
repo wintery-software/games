@@ -34,7 +34,7 @@ export const forge: Act = (p, { slot, look, do: what, nth, parts, chance, bench:
   if (what === 'bench') {
     const cost = benchCost(bench)
     if (cost === null || seen !== bench) return show()
-    if (partsIn(p.pack) < cost) return host.no('零件不足'), show()
+    if (partsIn(p.pack) < cost) return host.no('weat.no.parts'), show()
     spendParts(p.pack, cost)
     p.bench = bench + 1
     host.packNew()
@@ -45,7 +45,7 @@ export const forge: Act = (p, { slot, look, do: what, nth, parts, chance, bench:
   if (!canForge(s) || lookOf(s) !== look) return show()
   if (what === 'scrap') {
     const pack = scrapped(p.pack, slot as number)
-    if (!pack) return host.no('背包已满'), show()
+    if (!pack) return host.no('weat.no.packFull'), show()
     p.pack = pack
     host.packNew()
     return show({ parts: scrapOf(s), q: s.q ?? 0 })
@@ -53,10 +53,10 @@ export const forge: Act = (p, { slot, look, do: what, nth, parts, chance, bench:
   const affixes = s.affixes ?? []
   const at = what === 'add' && isOpen(s) ? affixes.length : what === 'reset' && affixes[nth as number] ? (nth as number) : null
   if (at === null || !isQuality(parts)) return show()
-  if (partsIn(p.pack, parts) < AFFIX_COST[at]) return host.no('零件不足'), show()
+  if (partsIn(p.pack, parts) < AFFIX_COST[at]) return host.no('weat.no.parts'), show()
   // (Never at another chance than the one they saw: luck may have changed since.)
   const odds = chanceOf(at, { points: p.points, bench, parts, luck: host.luck })
-  if (odds !== chance) return host.no('成功概率已变化'), show()
+  if (odds !== chance) return host.no('weat.no.chanceNew'), show()
   spendParts(p.pack, AFFIX_COST[at], parts)
   const hasFailed = host.rnd() >= odds
   if (!hasFailed) {

@@ -1,0 +1,69 @@
+// What the things in Weat's tables are called, in the player's language (src/i18n, weat/names.ts): for the page alone,
+// while drawing. The tables themselves hold no names, and the server says keys (`said`).
+
+import { listOf, t, textOf } from '@/i18n'
+import type { AffixId } from './affixes'
+import type { AttributeKind } from './attributes'
+import type { WearPlace } from './clothes'
+import type { CodexSection } from './codex'
+import type { Doing } from './doings'
+import { effectOf, type EffectKind } from './effectKinds'
+import { gearOf, isGraded, type Gear, type GearKind, type Stack } from './gear'
+import { type Landmark, landmarksOf } from './landmarks'
+import type { Fixture } from './rooms'
+import { placeOfId } from './rooms/all'
+import type { Shelf } from './shops'
+import type { Quality } from './quality'
+import type { Category } from './weaponAffixes'
+import type { WeatherKind } from './weather'
+import type { ZombieKind } from './zombies'
+
+export const gearName = (kind: GearKind) => t(`weat.gear.${kind}`)
+export const effectName = (kind: EffectKind) => t(`weat.effect.${kind}`)
+export const zombieName = (kind: ZombieKind) => t(`weat.zombie.${kind}`)
+export const attributeName = (kind: AttributeKind) => t(`weat.attribute.${kind}`)
+export const weatherName = (kind: WeatherKind) => t(`weat.weather.${kind}`)
+export const wearName = (place: WearPlace) => t(`weat.wear.${place}`)
+export const kindName = (kind: Shelf | CodexSection['key']) => t(`weat.kind.${kind}`)
+export const affixName = (id: AffixId) => t(`weat.affix.${id}`)
+export const categoryName = (category: Category) => t(`weat.category.${category}`)
+export const cityName = (city: string) => (t.has(`weat.city.${city}`) ? t(`weat.city.${city}` as 'weat.city.San Jose') : city)
+/** A place's: its own, as on its sign, or what it is called here. */
+export function placeName(id: string): string {
+  const key = `weat.place.${id}`
+  return t.has(key) ? t(key as 'weat.place.aid') : (placeOfId(id)?.name ?? '')
+}
+/** What may be done at a thing (doings.ts). */
+export const doingName = ({ name, values }: Doing) => textOf([name, values])
+/** The places on the map of one who lives there, by the names they have in the player's language where they have none of their own. */
+export const placesOnMap = (flat: string | null): readonly Landmark[] => landmarksOf(flat).map((l) => ({ ...l, name: l.name ?? (placeName(l.id) || undefined) }))
+/** One of the world's own people, by their id (game.ts `newFolk`); null: a player. */
+export function folkName(id: string): string | null {
+  const of = /^(staff|driver) /.exec(id)?.[1] as 'staff' | 'driver' | undefined
+  return of ? t(`weat.folk.${of}`) : null
+}
+/** What a thing in a room, or a door, is called. */
+export const thingName = ({ name, place }: Pick<Fixture, 'name' | 'place'>) => (place ? placeName(place) : name ? textOf([name]) : '')
+
+/** Of a graded thing, the word before its name; the plainest has one too. */
+export const qualityWord = (is: Gear['is'], q: Quality) => t(`weat.${is === 'food' ? 'foodQuality' : 'quality'}.${q}`)
+/** (Two words stand apart, but for two Chinese ones.) */
+const LATIN_END = /[\x21-\x7e]$/
+const LATIN_START = /^[\x21-\x7e]/
+/** A thing's name in two: its quality's word, which alone has the quality's colour ('' for the plainest), and all after it. */
+export function namePartsOf({ kind, q }: Pick<Stack, 'kind' | 'q'>): [word: string, rest: string] {
+  const name = gearName(kind)
+  if (!q || !isGraded(kind)) return ['', name]
+  const word = qualityWord(gearOf(kind).is, q)
+  return [word, LATIN_END.test(word) || LATIN_START.test(name) ? ` ${name}` : name]
+}
+export const stackName = (stack: Pick<Stack, 'kind' | 'q'>) => namePartsOf(stack).join('')
+
+/** What an effect does more or less of, by so much, or between two bounds: of what, and how much; null: none of that. */
+export function powerFact(kind: EffectKind, by: number | readonly [number, number]): readonly [of: string, many: string] | null {
+  const { power, keepsOff } = effectOf(kind)
+  if (keepsOff) return [t('weat.fact.immuneTo'), listOf(keepsOff.map((k) => effectName(k as EffectKind)))]
+  if (!power) return null
+  const many = (v: number) => (power.unit === '%' ? Math.round(v * 100) : v)
+  return [textOf([power.of]), `${power.sign}${typeof by === 'number' ? many(by) : by.map(many).join('~')}${power.unit}`]
+}

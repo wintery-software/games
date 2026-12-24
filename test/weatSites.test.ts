@@ -24,7 +24,7 @@ const NOW = Date.UTC(2026, 11, 23)
 describe('the places left behind', () => {
   const land = withAidStation(bareLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))))
   const grid = new Grid((c) => land.chunk(c))
-  test.each(SITES.map((s) => [s.name, s] as const))('%s has a way in from the street', (_, site) => {
+  test.each(SITES.map((s) => [s.id, s] as const))('%s has a way in from the street', (_, site) => {
     expect(planOf(site.id)).toBeDefined()
     const doors = doorsOf(land, [site])
     expect(doors.length).toBeGreaterThan(0)

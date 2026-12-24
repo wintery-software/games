@@ -69,8 +69,8 @@ test('what admins do is written down with it, once, and nothing that was not don
   expect([await done(true), await done(true), await done(true, 8)]).toEqual([200, 200, 404])
   expect(await told()).toEqual([
     ['winter', 'reportDone', '反馈 7', 'ok'],
-    ['winter', 'tips', '新增 2 条，删除 1 条', 'ok'],
-    ['winter', 'tips', `新增 2 条，删除 ${TIPS.length} 条`, 'ok'],
+    ['winter', 'tips', '简体中文：新增 2 条，删除 1 条', 'ok'],
+    ['winter', 'tips', `简体中文：新增 2 条，删除 ${TIPS['zh-CN'].length} 条`, 'ok'],
     ['winter', 'adminRemoved', '乙（player）', 'ok'],
     ['winter', 'adminAdded', '乙（player）', 'ok'],
   ])

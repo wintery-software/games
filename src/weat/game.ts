@@ -5,6 +5,8 @@
 //
 // There is no owning anything: whoever stands near may take what lies there, and dig, blow up, or take over whatever is.
 
+import { said, type Key, type SaidArgs } from '../i18n/keys'
+import { lacking, machineOf, NO_ROOM, NOBODY_NAME, SHEEP_NAME, STOPPED, tooLong, tooMany } from './stoneWords'
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { EFFECT_KINDS, effectOf, give, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans } from './effectKinds'
 import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type Pack, type Stack } from './gear'
@@ -199,7 +201,7 @@ const FLOORED_MAY: ReadonlySet<ToWorld['t']> = new Set(['hand', 'move', 'open', 
 /** What one may do with a crate in one's hands (work.ts) and keep it. */
 const LOADED_MAY: ReadonlySet<ToWorld['t']> = new Set(['act', 'aim', 'move', 'useStop', 'improve', 'resetPoints', 'leave'])
 /** Whose the first code stones are. */
-export const NOBODY = { id: 'nobody', name: '无名氏' }
+export const NOBODY = { id: 'nobody', name: NOBODY_NAME }
 
 export type Player = { id: string; name: string; /** Chosen before they are first in the world (gender.ts); none: not yet. */ gender?: Gender; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; spans?: Spans; powers?: Powers; stamina: Stamina; worn: Worn; /** Where they last fell, until they have been back; in a room, where one comes out of it. */ fellAt?: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark?: { x: number; z: number } | null; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand?: Errand | null; errandsTaken?: ErrandsTaken; /** What they have moved in a half hour (work.ts), and whether they have a crate in their hands (not kept). */ work?: Work; isLoaded?: boolean; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** What they keep there; none: nothing yet. */ store?: HomeKept; /** How good their workbench there is (forge.ts); none: as it came. */ bench?: number; /** What they have met (codex.ts); none: nothing yet. */ codex?: CodexEntry[]; /** Their experience, and the points on their attributes (attributes.ts); none: nothing yet. */ xp?: number; points?: Points; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
@@ -378,7 +380,7 @@ export class World {
       now: this.now,
       players: () => this.standing().filter((p) => p.inside),
       planOf,
-      make: (id, at, inside, own) => this.newFolk(id, '店员', at, { ...own, coins: 0, inside: { ...inside, out: at } }),
+      make: (id, at, inside, own) => this.newFolk(id, at, { ...own, coins: 0, inside: { ...inside, out: at } }),
       shoot: (p, facing) => this.shoot(p, facing),
       reload: (p) => this.reload(p),
       tell: (news) => this.news.push(news),
@@ -395,7 +397,7 @@ export class World {
       luck: () => this.luck,
       tell: (news) => this.news.push(news),
       place: (p, at, inside) => this.placeAt(p, at, inside),
-      no: (p, text) => this.no(p, text),
+      no: (p, key, ...values) => this.no(p, key, ...values),
       say: (p, msg) => this.say(p.id, msg),
       packNew: (p) => this.packNew(p),
       ownNew: (p) => this.ownNew(p),
@@ -625,15 +627,15 @@ export class World {
     this.dirty.add(`player:${p.id}`)
     this.say(p.id, { t: 'back', ...at })
   }
-  /** One of the world's own people: with what they have on them, there. */
-  private newFolk(id: string, name: string, at: Point & { facing: number }, own: Pick<Here, 'health' | 'pack' | 'coins'> & { inside?: InRoom }): Here {
-    const p: Here = { aimsAt: null, drives: null, isFolk: true, inside: null, flat: null, store: newStore(), codex: [], xp: 0, points: {}, id, name, isMoving: false, bag: {}, bombs: 0, fallFrom: at.y, droppedBy: null, bombAt: 0, dugAt: 0, budget: 0, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew: false, isComing: false, home: null, arrivedAt: 0, isSafe: false, isTireless: true, hasEndlessRounds: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, rideUntil: 0, passing: null, guards: { n: GUARDS_MOST, at: 0 }, reload: null, usedAt: -99, sparedUntil: 0, flooredUntil: 0, under: null, toldStamina: 0, life: newLife(), hand: 0, effects: {}, spans: {}, powers: {}, stamina: rested(), worn: {}, fellAt: null, ...at, ...own }
+  /** One of the world's own people (the page names them by their id: say.ts `folkName`): with what they have on them, there. */
+  private newFolk(id: string, at: Point & { facing: number }, own: Pick<Here, 'health' | 'pack' | 'coins'> & { inside?: InRoom }): Here {
+    const p: Here = { aimsAt: null, drives: null, isFolk: true, inside: null, flat: null, store: newStore(), codex: [], xp: 0, points: {}, id, name: '', isMoving: false, bag: {}, bombs: 0, fallFrom: at.y, droppedBy: null, bombAt: 0, dugAt: 0, budget: 0, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew: false, isComing: false, home: null, arrivedAt: 0, isSafe: false, isTireless: true, hasEndlessRounds: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, rideUntil: 0, passing: null, guards: { n: GUARDS_MOST, at: 0 }, reload: null, usedAt: -99, sparedUntil: 0, flooredUntil: 0, under: null, toldStamina: 0, life: newLife(), hand: 0, effects: {}, spans: {}, powers: {}, stamina: rested(), worn: {}, fellAt: null, ...at, ...own }
     this.news.push({ t: 'came', player: this.infoOf(p) })
     return p
   }
   /** Whoever drove a car gets out of it, on their own side where there is room. */
   private getOut(c: Car, mood: One['mood'], by: string | null) {
-    this.folk.add(this.newFolk(`driver ${c.id}`, '司机', { ...this.besideOf(c), facing: c.facing + Math.PI / 2 }, { pack: packOf(c.temper, this.now(), this.rnd), coins: 0, health: Math.max(20, c.driverHealth) }), mood, by)
+    this.folk.add(this.newFolk(`driver ${c.id}`, { ...this.besideOf(c), facing: c.facing + Math.PI / 2 }, { pack: packOf(c.temper, this.now(), this.rnd), coins: 0, health: Math.max(20, c.driverHealth) }), mood, by)
   }
   /** Their page has loaded, or has had its time to: they are in the world from now on, as anyone; let be a while only the first time. One who has yet to choose their gender is not. */
   private here(p: Here) {
@@ -701,7 +703,7 @@ export class World {
   }
   private arrive(p: Here, road: number) {
     if (!Number.isInteger(road) || !this.land.roads[road] || p.heldBy || p.inside) return
-    if (this.time - p.arrivedAt < ARRIVE_EVERY_S) return this.no(p, '操作过于频繁，请稍后重试')
+    if (this.time - p.arrivedAt < ARRIVE_EVERY_S) return this.no(p, 'weat.no.tooOften')
     p.home = road
     p.arrivedAt = this.time
     this.loseCarried(p)
@@ -815,8 +817,8 @@ export class World {
   private say(to: string, msg: FromWorld) {
     this.toEach.push({ to, msg })
   }
-  private no(p: Here, text: string) {
-    this.say(p.id, { t: 'no', text })
+  private no<K extends Key>(p: Here, key: K, ...values: SaidArgs<K>) {
+    this.say(p.id, { t: 'no', said: said(key, ...values) })
   }
   private near = (p: Player, x: number, y: number, z: number, reach: number) => Math.hypot(p.x - x, p.y + CHEST_H - y, p.z - z) <= reach
 
@@ -902,7 +904,7 @@ export class World {
     if (m.t !== 'open' && m.t !== 'run' && m.t !== 'stop' && m.t !== 'raze') return
     const t = this.tablets.get(String(m.id))
     if (!t) return
-    if (!this.near(p, t.x + 0.5, t.y + 0.5, t.z + 0.5, OPEN_REACH + 1)) return this.no(p, '离代码碑太远')
+    if (!this.near(p, t.x + 0.5, t.y + 0.5, t.z + 0.5, OPEN_REACH + 1)) return this.no(p, 'weat.no.stoneFar')
     if (m.t === 'open') return this.sayCode(p, t, false)
     if (m.t === 'run') {
       if (typeof m.code !== 'string') return
@@ -1027,7 +1029,7 @@ export class World {
       mark: (at) => this.mark(p, at),
       tellStamina: () => this.tellStamina(p),
       strain: () => {},
-      no: (text) => this.no(p, text),
+      no: (key, ...values) => this.no(p, key, ...values),
       paper: () => {},
       show: (shown) => this.say(p.id, { t: 'shows', fixture: fixture.id, what: shown }),
       state: c.trunk,
@@ -1206,7 +1208,7 @@ export class World {
     const stack = p.pack[p.hand]!
     if (stack.left === undefined || --stack.left > 0) return this.ownNew(p)
     p.pack[p.hand] = null
-    this.no(p, `${w.name}已损坏`)
+    this.no(p, 'weat.no.broken', { thing: [`weat.gear.${stack.kind}`] })
     this.packNew(p)
   }
   private shoot(p: Here, facing: number, aim?: CarAim, rise?: number) {
@@ -1236,7 +1238,7 @@ export class World {
     this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]) })
     if (stack.left === undefined || --stack.left > 0) return this.ownNew(p)
     p.pack[p.hand] = null
-    this.no(p, `${g.name}已损坏`)
+    this.no(p, 'weat.no.broken', { thing: [`weat.gear.${stack.kind}`] })
     this.packNew(p)
   }
   /** Whoever drives the car they have a gun on sees it, near enough. */
@@ -1253,7 +1255,7 @@ export class World {
     const g = gunAt(p.pack, p.hand)
     if (!g || p.reload || p.pack[p.hand]!.loaded! >= g.holds) return
     if (p.hasEndlessRounds) return this.fill(p, p.hand)
-    if (!countOf(p.pack, g.ammo)) return this.no(p, `${gearOf(g.ammo).name}不足`)
+    if (!countOf(p.pack, g.ammo)) return this.no(p, 'weat.no.ammo', { ammo: [`weat.gear.${g.ammo}`] })
     this.stopUse(p)
     const s = round(g.reloadS * reloading(p).value)
     p.reload = { slot: p.hand, stack: p.pack[p.hand]!, at: this.time + s }
@@ -1280,7 +1282,7 @@ export class World {
     if (!isRemedy(gear)) return
     const cures = (gear.cures ?? []).filter((k) => k in p.effects)
     // (Not wasted.)
-    if (!cures.length && !gear.gives && !(gear.health && p.health < healthMost(p).value) && !(gear.stamina && p.stamina.left < p.stamina.most)) return this.no(p, `无需使用${gear.name}`)
+    if (!cures.length && !gear.gives && !(gear.health && p.health < healthMost(p).value) && !(gear.stamina && p.stamina.left < p.stamina.most)) return this.no(p, 'weat.no.noNeed', { thing: [`weat.gear.${s.kind}`] })
     this.stopUse(p)
     p.reload = null
     p.usedAt = this.time
@@ -1318,7 +1320,7 @@ export class World {
   }
   private settleIn(p: Here, fixture: string, how: Rest) {
     // (One at a time under the surgeon's hands.)
-    if (how === 'surgery' && [...this.resting].some(([id, r]) => id !== p.id && r.how === how && this.players.get(id)?.inside?.place === p.inside?.place)) return this.no(p, '手术台使用中')
+    if (how === 'surgery' && [...this.resting].some(([id, r]) => id !== p.id && r.how === how && this.players.get(id)?.inside?.place === p.inside?.place)) return this.no(p, 'weat.no.tableTaken')
     this.stopUse(p)
     this.setDown(p)
     Object.assign(p, { reload: null, isMoving: false, isRunning: false })
@@ -1370,7 +1372,7 @@ export class World {
     const there = isSlot(slot) ? p.pack[slot] : null
     if (there && isClothing(there.kind) && CLOTHES[there.kind].place === at) return this.wear(p, slot as number)
     if (isSlot(slot) && !there) p.pack[slot] = newStack(was, this.now())
-    else if (addToPack(p.pack, newStack(was, this.now()))) return this.no(p, '背包已满')
+    else if (addToPack(p.pack, newStack(was, this.now()))) return this.no(p, 'weat.no.packFull')
     const { [at]: _was, ...worn } = p.worn
     p.worn = worn
     this.wornNew(p)
@@ -1395,7 +1397,7 @@ export class World {
   private resetPoints(p: Here) {
     const cost = resetCost(p.points)
     if (!cost || !this.indoors.planFor(p)?.isPrivate) return
-    if (p.coins < cost) return this.no(p, '金币不足')
+    if (p.coins < cost) return this.no(p, 'weat.no.coins')
     p.coins -= cost
     p.points = {}
     p.health = Math.min(p.health, healthMost(p).value)
@@ -1592,7 +1594,7 @@ export class World {
     const cell = t ? (piece?.[3] ?? 0) : this.grid.get(m.x, m.y, m.z)
     const kind = kindOf(cell)
     if (!kind || !canReach(this.grid, p, x, y, z) || kind === 'tablet') return
-    if (!t && m.y === 0) return this.no(p, '这里挖不动')
+    if (!t && m.y === 0) return this.no(p, 'weat.no.noDigging')
     p.dugAt = this.time
     const key = t ? `${t.id}:${m.x},${m.y},${m.z}` : String(indexOf(m.x, m.y, m.z))
     const was = this.hits.get(key)
@@ -1617,11 +1619,11 @@ export class World {
     if (isGrowth(kind) || !canReach(this.grid, p, x, y, z)) return
     const there = this.grid.get(x, y, z)
     if (there && heightOf(there)) return
-    if (heightOf(cell) && this.standing().some((q) => Math.abs(q.x - x - 0.5) < 0.5 + PLAYER_R - 0.02 && Math.abs(q.z - z - 0.5) < 0.5 + PLAYER_R - 0.02 && q.y < y + 1 && q.y + PLAYER_H > y)) return this.no(p, '这里有人')
-    if (this.bodyAt(x + 0.01, y + 0.01, z + 0.01, x + 0.99, y + 0.99, z + 0.99)) return this.no(p, '这里有机器')
+    if (heightOf(cell) && this.standing().some((q) => Math.abs(q.x - x - 0.5) < 0.5 + PLAYER_R - 0.02 && Math.abs(q.z - z - 0.5) < 0.5 + PLAYER_R - 0.02 && q.y < y + 1 && q.y + PLAYER_H > y)) return this.no(p, 'weat.no.someoneHere')
+    if (this.bodyAt(x + 0.01, y + 0.01, z + 0.01, x + 0.99, y + 0.99, z + 0.99)) return this.no(p, 'weat.no.machineHere')
     const lack = lackOf(p.bag, costOf(kind))
-    if (lack) return this.no(p, `还差${bagText(lack)}`)
-    if (kind === 'tablet' && this.tablets.size >= TABLETS_MAX) return this.no(p, '这一带的代码碑已满')
+    if (lack) return this.no(p, 'weat.no.lacking', { things: bagText(lack) })
+    if (kind === 'tablet' && this.tablets.size >= TABLETS_MAX) return this.no(p, 'weat.no.stonesFull')
     addTo(p.bag, costOf(kind), -1)
     p.life.put++
     this.ownNew(p)
@@ -1928,7 +1930,7 @@ export class World {
 
   /** A player writes over a stone's code and runs it: it, and what it builds, are theirs from then on. */
   private rewrite(p: Here, t: Live, code: string) {
-    if (code.length > CODE_MAX) return this.sayCode(p, t, true, `代码最多 ${CODE_MAX} 个字符`)
+    if (code.length > CODE_MAX) return this.sayCode(p, t, true, tooLong(CODE_MAX))
     const had = t.code
     t.code = code
     const error = this.build(t, p)
@@ -1960,11 +1962,11 @@ export class World {
       const bag = { ...p.bag }
       addTo(bag, had)
       const lack = lackOf(bag, worthOf(pieces))
-      if (lack) return stop(`材料不够，还差${bagText(lack)}`)
-      if ([...this.tablets.values()].filter((q) => q !== t && q.body && q.ownerId === p.id).length >= BODIES_EACH_MAX) return stop(`每人最多同时有 ${BODIES_EACH_MAX} 台机器`)
+      if (lack) return stop(lacking(bagText(lack)))
+      if ([...this.tablets.values()].filter((q) => q !== t && q.body && q.ownerId === p.id).length >= BODIES_EACH_MAX) return stop(tooMany(BODIES_EACH_MAX))
     }
     const spot = pieces.length ? this.spotFor(t, pieces) : null
-    if (pieces.length && !spot) return stop('附近没有足够的空地')
+    if (pieces.length && !spot) return stop(NO_ROOM)
     this.takeApart(t, p)
     if (p) addTo(p.bag, worthOf(pieces), -1), this.ownNew(p)
     t.body = spot && { ...spot, pieces, goal: null, isRandom: false, mode: 'rest', holding: null, energy: ENERGY_MAX, firedAt: 0, saidAt: 0, isMoved: false }
@@ -2019,7 +2021,7 @@ export class World {
     const p = this.players.get(id)
     if (p) return p.isDown ? null : this.seenPlayer(p)
     const s = this.sheep.find((q) => q.id === id && !q.backAt)
-    if (s) return { kind: 'sheep', id: s.id, name: '羊', x: round(s.x), y: round(s.y), z: round(s.z) }
+    if (s) return { kind: 'sheep', id: s.id, name: SHEEP_NAME, x: round(s.x), y: round(s.y), z: round(s.z) }
     return null
   }
 
@@ -2032,7 +2034,7 @@ export class World {
       const isNear = (q: Point) => Math.hypot(q.x - x, q.y - y, q.z - z) <= EYE_REACH
       for (const p of this.standing()) if (isNear(p)) near.push(this.seenPlayer(p))
       for (const s of this.sheep) if (!s.backAt && isNear(s) && s.heldBy !== t.id) near.push(this.seen(s.id)!)
-      for (const o of this.tablets.values()) if (o !== t && o.body && isNear(o.body)) near.push({ kind: 'machine', id: o.id, name: `${o.owner}的机器`, x: round(o.body.x + 0.5), y: round(o.body.y), z: round(o.body.z + 0.5) })
+      for (const o of this.tablets.values()) if (o !== t && o.body && isNear(o.body)) near.push({ kind: 'machine', id: o.id, name: machineOf(o.owner), x: round(o.body.x + 0.5), y: round(o.body.y), z: round(o.body.z + 0.5) })
       near.splice(60)
     }
     const events = t.heard ?? []
@@ -2055,7 +2057,7 @@ export class World {
       if (t.run) this.runner.end(t.run)
       t.run = null
       t.isOn = false
-      if (!turn.isStuck) t.error += '（已停止）'
+      if (!turn.isStuck) t.error += STOPPED
       if (t.body) t.body.mode = t.body.mode === 'fly' ? 'rest' : t.body.mode, (t.body.goal = null)
     }
     this.tabletNew(t)

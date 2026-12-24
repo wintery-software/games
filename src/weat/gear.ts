@@ -1,4 +1,4 @@
-// What a survivor carries: weapons, food and medicine, each with its own numbers, and the pack they are carried in. The
+// What a survivor carries: weapons, food and medicine, each with its own numbers (its name: src/i18n, weat/names.ts), and the pack they are carried in. The
 // page and the server go by the same. Shelf lives are the real ones (USDA FoodKeeper), in days, in a room and in a
 // fridge: the world's days are the earth's own.
 
@@ -8,55 +8,55 @@ import { DISHES } from './dishes'
 import type { EffectKind, Powers } from './effectKinds'
 import { food, GROCERIES, TO_COOK } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
-import { graded, QUALITIES, qualityWord, type Quality } from './quality'
+import { graded, QUALITIES, type Quality } from './quality'
 
 /** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a zombie bleeding, or standing; `moreXp`, so much more experience a kill with it brings; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
-export type Weapon = { is: 'weapon'; name: string; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; critical?: number; moreXp?: number; rending?: number; stunning?: number; easy?: number }
+export type Weapon = { is: 'weapon'; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; critical?: number; moreXp?: number; rending?: number; stunning?: number; easy?: number }
 /** `gives`: an effect, for so long (s), and `powers`, how strong, of one that may be more or less so. `cures`: those it ends. `takesS`: how long it takes to eat, drink or put on (s); without it, by its weight (`takesOf`). */
-type Remedy = { name: string; kg: number; health: number; stamina: number; takesS?: number; gives?: Partial<Record<EffectKind, number>>; powers?: Powers; cures?: readonly EffectKind[]; stack: number }
+type Remedy = { kg: number; health: number; stamina: number; takesS?: number; gives?: Partial<Record<EffectKind, number>>; powers?: Powers; cures?: readonly EffectKind[]; stack: number }
 export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number }
 /** `isSwallowed`: taken by mouth, not put on. */
 export type Medicine = Remedy & { is: 'medicine'; isSwallowed?: boolean }
 /** What weapons are made better with: taken out of others at the workbench, as good as those were. */
-export type Material = { is: 'material'; name: string; kg: number; stack: number }
+export type Material = { is: 'material'; kg: number; stack: number }
 export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing | Material
 
-const weapon = (name: string, damage: number, reach: number, arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', name, damage, reach, arcDeg, everyS, hits, kg, push, most, isSharp })
-const medicine = (name: string, kg: number, health: number, more: Partial<Medicine> = {}): Medicine => ({ is: 'medicine', name, kg, health, stamina: 0, stack: 5, ...more })
+const weapon = (damage: number, reach: number, arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', damage, reach, arcDeg, everyS, hits, kg, push, most, isSharp })
+const medicine = (kg: number, health: number, more: Partial<Medicine> = {}): Medicine => ({ is: 'medicine', kg, health, stamina: 0, stack: 5, ...more })
 
 export const GEAR = {
-  knife: weapon('小刀', 15, 1.25, 70, 0.42, 160, 0.15, 0.25, 1, true),
-  kitchenKnife: weapon('厨刀', 19, 1.35, 70, 0.48, 90, 0.25, 0.25, 1, true),
-  fryingPan: weapon('平底锅', 21, 1.3, 90, 0.72, 140, 1.6, 0.9, 1),
-  baton: weapon('警棍', 20, 1.55, 90, 0.52, 220, 0.6, 0.6, 1),
-  stunBaton: weapon('电击棍', 27, 1.5, 80, 0.6, 130, 0.7, 1.4, 1),
-  wrench: weapon('扳手', 24, 1.35, 80, 0.68, 240, 1.4, 0.6, 1),
-  bat: weapon('棒球棍', 27, 1.75, 130, 0.78, 110, 0.95, 1.2, 4),
-  crowbar: weapon('撬棍', 28, 1.65, 100, 0.82, 260, 1.8, 0.8, 2),
-  golfClub: weapon('高尔夫球杆', 28, 1.95, 140, 0.92, 45, 0.5, 0.9, 4),
-  shovel: weapon('铁铲', 31, 1.95, 130, 1, 150, 2.2, 1.3, 5),
-  machete: weapon('砍刀', 33, 1.65, 110, 0.62, 120, 0.6, 0.35, 3, true),
-  katana: weapon('武士刀', 44, 1.95, 150, 0.7, 70, 1.2, 0.35, 6, true),
-  fireAxe: weapon('消防斧', 50, 1.75, 120, 1.15, 130, 2.7, 1, 4, true),
-  sledgehammer: weapon('大锤', 64, 1.75, 120, 1.55, 180, 5, 2, 5),
-  ram: weapon('破门锤', 78, 1.5, 70, 2.1, 260, 16, 3, 3),
+  knife: weapon(15, 1.25, 70, 0.42, 160, 0.15, 0.25, 1, true),
+  kitchenKnife: weapon(19, 1.35, 70, 0.48, 90, 0.25, 0.25, 1, true),
+  fryingPan: weapon(21, 1.3, 90, 0.72, 140, 1.6, 0.9, 1),
+  baton: weapon(20, 1.55, 90, 0.52, 220, 0.6, 0.6, 1),
+  stunBaton: weapon(27, 1.5, 80, 0.6, 130, 0.7, 1.4, 1),
+  wrench: weapon(24, 1.35, 80, 0.68, 240, 1.4, 0.6, 1),
+  bat: weapon(27, 1.75, 130, 0.78, 110, 0.95, 1.2, 4),
+  crowbar: weapon(28, 1.65, 100, 0.82, 260, 1.8, 0.8, 2),
+  golfClub: weapon(28, 1.95, 140, 0.92, 45, 0.5, 0.9, 4),
+  shovel: weapon(31, 1.95, 130, 1, 150, 2.2, 1.3, 5),
+  machete: weapon(33, 1.65, 110, 0.62, 120, 0.6, 0.35, 3, true),
+  katana: weapon(44, 1.95, 150, 0.7, 70, 1.2, 0.35, 6, true),
+  fireAxe: weapon(50, 1.75, 120, 1.15, 130, 2.7, 1, 4, true),
+  sledgehammer: weapon(64, 1.75, 120, 1.55, 180, 5, 2, 5),
+  ram: weapon(78, 1.5, 70, 2.1, 260, 16, 3, 3),
 
-  water: food('瓶装水', 0.5, 0, 22, 730, 730, { takesS: 3, cures: ['poison'] }),
-  soda: food('汽水', 0.36, 0, 18, 270, 270, { takesS: 3.5, gives: { energized: 45 } }),
-  sportsDrink: food('运动饮料', 0.6, 0, 35, 270, 270, { takesS: 4, gives: { energized: 120 }, cures: ['poison'] }),
-  energyBar: food('能量棒', 0.06, 4, 22, 180, 180, { takesS: 2.5, stack: 10 }),
-  chips: food('薯片', 0.1, 3, 10, 60, 60, { takesS: 5 }),
-  jerky: food('牛肉干', 0.1, 9, 16, 365, 365, { takesS: 6, stack: 10 }),
-  cannedBeans: food('豆子罐头', 0.45, 14, 24, 1095, 1095, { takesS: 8, gives: { fed: 90 } }),
-  bread: food('面包', 0.5, 10, 16, 5, 14, { takesS: 7, gives: { fed: 60 } }),
-  apple: food('苹果', 0.2, 8, 8, 7, 42, { takesS: 4.5, cures: ['poison'] }),
-  sandwich: food('三明治', 0.25, 18, 22, 0.17, 3, { takesS: 5.5, gives: { fed: 120 } }),
+  water: food(0.5, 0, 22, 730, 730, { takesS: 3, cures: ['poison'] }),
+  soda: food(0.36, 0, 18, 270, 270, { takesS: 3.5, gives: { energized: 45 } }),
+  sportsDrink: food(0.6, 0, 35, 270, 270, { takesS: 4, gives: { energized: 120 }, cures: ['poison'] }),
+  energyBar: food(0.06, 4, 22, 180, 180, { takesS: 2.5, stack: 10 }),
+  chips: food(0.1, 3, 10, 60, 60, { takesS: 5 }),
+  jerky: food(0.1, 9, 16, 365, 365, { takesS: 6, stack: 10 }),
+  cannedBeans: food(0.45, 14, 24, 1095, 1095, { takesS: 8, gives: { fed: 90 } }),
+  bread: food(0.5, 10, 16, 5, 14, { takesS: 7, gives: { fed: 60 } }),
+  apple: food(0.2, 8, 8, 7, 42, { takesS: 4.5, cures: ['poison'] }),
+  sandwich: food(0.25, 18, 22, 0.17, 3, { takesS: 5.5, gives: { fed: 120 } }),
 
-  bandage: medicine('绷带', 0.05, 10, { takesS: 4, cures: ['bleeding'], stack: 10 }),
-  firstAidKit: medicine('急救包', 0.6, 55, { takesS: 9, cures: ['bleeding', 'poison'], stack: 3 }),
-  painkiller: medicine('止痛药', 0.03, 0, { takesS: 1.5, isSwallowed: true, gives: { numb: 240 }, stack: 10 }),
-  splint: medicine('夹板', 0.3, 0, { takesS: 7, cures: ['fracture'] }),
-  antibiotics: medicine('抗生素', 0.03, 0, { takesS: 1.5, isSwallowed: true, cures: ['infection'], stack: 10 }),
+  bandage: medicine(0.05, 10, { takesS: 4, cures: ['bleeding'], stack: 10 }),
+  firstAidKit: medicine(0.6, 55, { takesS: 9, cures: ['bleeding', 'poison'], stack: 3 }),
+  painkiller: medicine(0.03, 0, { takesS: 1.5, isSwallowed: true, gives: { numb: 240 }, stack: 10 }),
+  splint: medicine(0.3, 0, { takesS: 7, cures: ['fracture'] }),
+  antibiotics: medicine(0.03, 0, { takesS: 1.5, isSwallowed: true, cures: ['infection'], stack: 10 }),
 
   ...GROCERIES,
   ...DISHES,
@@ -64,7 +64,7 @@ export const GEAR = {
   ...GUNS,
   ...AMMO,
 
-  parts: { is: 'material', name: '零件', kg: 0.02, stack: 100 },
+  parts: { is: 'material', kg: 0.02, stack: 100 },
 } satisfies Record<string, Gear>
 
 export type GearKind = keyof typeof GEAR
@@ -80,7 +80,7 @@ export function forgetGear() {
   gradedAll.clear()
   affixedAll = new WeakMap()
 }
-/** Some of a thing as it is, by its quality and its affixes: its name, and all it does. */
+/** Some of a thing as it is, by its quality and its affixes: all it does. */
 export function gearIn({ kind, q, affixes }: Pick<Stack, 'kind' | 'q' | 'affixes'>): Gear {
   if (!affixes?.length) return gradedIn(kind, q)
   if (!affixedAll.has(affixes)) affixedAll.set(affixes, withAffixes(gradedIn(kind, q), affixes))
@@ -91,12 +91,6 @@ function gradedIn(kind: GearKind, q: Quality = 0): Gear {
   const key = `${kind}/${q}`
   if (!gradedAll.has(key)) gradedAll.set(key, graded(gearOf(kind), q))
   return gradedAll.get(key)!
-}
-/** Its name in two: its quality's word, which alone has the quality's colour ('' for the plainest), and all after it. */
-export function namePartsOf(stack: Pick<Stack, 'kind' | 'q'>): [word: string, rest: string] {
-  const gear = gradedIn(stack.kind, stack.q)
-  const word = gear === gearOf(stack.kind) || !isGraded(stack.kind) ? '' : qualityWord(gear.is, stack.q!)
-  return [word, gear.name.slice(word.length)]
 }
 /** How long one of it takes to eat, drink or put on (s): its own time; or, with none given, longer the heavier it is, to half a second. */
 export const takesOf = (gear: Food | Medicine) => gear.takesS ?? Math.min(TAKES_S_MAX, Math.round((2 + gear.kg * 8) * 2) / 2)
@@ -111,7 +105,7 @@ export const isSwallowed = (gear: Food | Medicine) => gear.is === 'food' || !!ge
 const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
 export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
 /** With nothing in hand, or no weapon. */
-export const FISTS: Weapon = weapon('拳头', 7, 1.1, 80, 0.35, Infinity, 0, 0.35, 1)
+export const FISTS: Weapon = weapon(7, 1.1, 80, 0.35, Infinity, 0, 0.35, 1)
 /** Whoever holds this strikes with their fists: it is no weapon, and no gun. */
 export const isFists = (kind: GearKind | null) => !kind || !['weapon', 'gun'].includes(gearOf(kind).is)
 

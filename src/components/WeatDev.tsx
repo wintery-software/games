@@ -10,16 +10,18 @@ import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { type Place, useMapSheet } from '@/components/useWeatMap'
 import { MapButtons } from '@/components/WeatMap'
+import { t } from '@/i18n'
 import { LEVEL_MAX } from '@/weat/attributes'
 import { PACE_MAX, RULES } from '@/weat/day'
-import { EFFECT_KINDS, effectOf, type EffectKind } from '@/weat/effectKinds'
+import { EFFECT_KINDS, type EffectKind } from '@/weat/effectKinds'
 import { altitudeOf } from '@/weat/geo'
 import { nameIfListed } from '@/weat/brands'
 import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
-import { QUALITIES, qualityWord } from '@/weat/quality'
-import { ZOMBIE_KINDS, zombieOf } from '@/weat/zombies'
-import { WEATHER_KEYS, WEATHERS, type WeatherKind } from '@/weat/weather'
+import { QUALITIES } from '@/weat/quality'
+import { effectName, weatherName, zombieName } from '@/weat/say'
+import { ZOMBIE_KINDS } from '@/weat/zombies'
+import { WEATHER_KEYS, type WeatherKind } from '@/weat/weather'
 
 // Weat's own part of the dev panel (DevPanel.tsx), in shadcn/ui as the rest of it: where the player is and what the
 // picture takes, the hour and the weather looked at (on this page alone), the map to go anywhere by, and what the
@@ -80,7 +82,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
           <ToggleGroup aria-label="天气" variant="outline" size="sm" className="flex-wrap" value={state.weather ? [state.weather] : []} onValueChange={([k]) => act(() => play.tryWeather((k as WeatherKind | undefined) ?? null))}>
             {WEATHER_KEYS.map((k) => (
               <ToggleGroupItem key={k} value={k}>
-                {WEATHERS[k]}
+                {weatherName(k)}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -127,7 +129,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
         <ToggleGroup multiple aria-label="增益与减益" variant="outline" size="sm" className="flex-wrap" value={state.effects} onValueChange={(on) => act(() => play.setEffects(on as EffectKind[], EFFECT_TRY_S))}>
           {EFFECT_KINDS.map((k) => (
             <ToggleGroupItem key={k} value={k}>
-              {effectOf(k).name}
+              {effectName(k)}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -151,7 +153,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
             <div className="flex flex-wrap gap-2">
               {QUALITIES.map((q) => (
                 <Button key={q} variant="secondary" size="sm" onClick={() => play.ask({ do: 'quality', q })}>
-                  {qualityWord('weapon', q)}
+                  {t(`weat.quality.${q}`)}
                 </Button>
               ))}
             </div>
@@ -162,7 +164,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
             <div className="flex flex-wrap gap-2">
               {ZOMBIE_KINDS.map((kind) => (
                 <Button key={kind} variant="secondary" size="sm" onClick={() => play.ask({ do: 'zombie', kind })}>
-                  {zombieOf(kind).name}
+                  {zombieName(kind)}
                 </Button>
               ))}
             </div>

@@ -2,6 +2,7 @@
 // it over and over by a script (lessons.ts). No server, no sound: what each step does is made up here, as it looks in
 // the game. What is pressed for it is shown over the picture by the page (components/WeatLessons.tsx).
 
+import { t } from '@/i18n'
 import { unharmed, SEAT } from './carHarm'
 import { inCar, partPlace, sizeOf, type CarInfo } from './cars'
 import type { Channel } from './chat'
@@ -19,6 +20,7 @@ import type { Using } from './play'
 import { FIRST_WAY } from './turning'
 import { FLOOR_Y, originOf } from './rooms'
 import { HOME } from './rooms/home'
+import { doingName, thingName } from './say'
 import { solidsOf } from './solids'
 import { type CarModel, type PersonModel, Stage, type ZombieModel } from './stage'
 import { GRAVITY, JUMP_V, RUN_K, WALK_V } from './walk'
@@ -235,7 +237,7 @@ export class LessonPlay {
     while (this.to) yield 0
     this.me.facing = Math.atan2(car!.x - this.me.x, car!.z - this.me.z)
     const { x, y, z, high } = partPlace(car!, 'seat')
-    this.show({ thing: { name: '汽车', ...stage.toPage(x, y + high * 0.7, z), top: stage.toPage(x, y + high + 0.15, z).y, doings: null } })
+    this.show({ thing: { name: t('weat.thing.car'), ...stage.toPage(x, y + high * 0.7, z), top: stage.toPage(x, y + high + 0.15, z).y, doings: null } })
   }
   /** Into the car, or out of it. */
   sit(isIn: boolean) {
@@ -264,7 +266,7 @@ export class LessonPlay {
   *brake() {
     if (this.isTouch) yield* this.move('brake', 0.3)
     this.point(this.points, this.isTouch)
-    this.show({ held: ['空格'], pressed: this.isTouch ? 'brake' : null })
+    this.show({ held: ['space'], pressed: this.isTouch ? 'brake' : null })
     this.car!.wheel = { ...NO_HANDS, isBraking: true }
     while (this.car!.v) yield 0
     yield 0.2
@@ -285,7 +287,7 @@ export class LessonPlay {
     this.stage.outlineThing(id)
     const thing = HOME.fixtures.find((f) => f.id === id)
     const at = id && this.stage.thingOnPage(id)
-    this.show({ thing: thing && at ? { name: thing.name!, ...at, doings: isOpen ? doingsOf(thing, HOME).map((d) => d.name) : null } : null })
+    this.show({ thing: thing && at ? { name: thingName(thing), ...at, doings: isOpen ? doingsOf(thing, HOME).map((d) => doingName(d)) : null } : null })
   }
   jump() {
     if (this.me.y <= this.me.floor) this.me.vy = JUMP_V
@@ -368,7 +370,7 @@ export class LessonPlay {
     this.point([find() ?? first], isDown)
   }
   /** The mouse's button, or the finger, down where it is and up again; `cap`: that button, `does`, as it goes down. */
-  *click(does: () => void, cap: string | string[] = '左键') {
+  *click(does: () => void, cap: string | string[] = 'left') {
     this.point(this.points, true)
     this.show({ held: [cap].flat() })
     does()
@@ -401,7 +403,7 @@ export class LessonPlay {
     if (isHeld) {
       if (this.isTouch) yield* this.move('attack', 0.45)
       this.point(this.points, true)
-      this.show(this.isTouch ? { pressed: 'attack' } : { held: ['左键'] })
+      this.show(this.isTouch ? { pressed: 'attack' } : { held: ['left'] })
       begin()
     } else yield* this.use(begin)
     yield s - (isHeld ? 0 : 0.2)

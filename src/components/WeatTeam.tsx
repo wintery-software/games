@@ -8,8 +8,10 @@ import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassDialog, GlassDialogContent } from '@/components/kit'
 import { EffectMarks } from '@/components/WeatEffects'
 import { keepNoFocus } from '@/components/weatPlace'
+import { t } from '@/i18n'
 import type { Mate } from '@/weat/net'
 import type { Listed, Play } from '@/weat/play'
+import { cityName } from '@/weat/say'
 import { healthMost } from '@/weat/stats'
 import { BAR, BODY, CONTROL, CORNER, GROUND, LABEL, NOTE, SMALL, VALUE } from '@/weat/style'
 import { TEAM_MAX, type TeamNow } from '@/weat/teams'
@@ -27,7 +29,7 @@ export function Online({ play, id, count, team, people, isOpen, onOpenChange }: 
   return (
     <>
       <GlassButton
-        aria-label={`在线人数 ${count}`}
+        aria-label={t('weat.team.online', { n: count })}
         aria-keyshortcuts="T"
         aria-expanded={isOpen}
         onClick={() => onOpenChange(!isOpen)}
@@ -39,17 +41,17 @@ export function Online({ play, id, count, team, people, isOpen, onOpenChange }: 
       </GlassButton>
       <GlassDialog data-window="online" open={isOpen} onOpenChange={onOpenChange}>
         <GlassDialogContent className="max-h-[min(28rem,calc(100dvh-5rem))] w-[min(92vw,340px)] gap-4">
-          <DialogHead title="在线玩家" />
+          <DialogHead title={t('weat.team.players')} />
           <ul className="flex flex-col gap-2">
             {listed.map((o) => (
               <Person key={o.id} {...o}>
                 {isOurs(o) ? null : invites.some((i) => i.id === o.id) ? (
                   <GlassButton material="tinted" className={ACCENT} onClick={() => play.answer(o.id, true)}>
-                    接受邀请
+                    {t('weat.team.accept')}
                   </GlassButton>
                 ) : (
                   <GlassButton disabled={isFull || asked.includes(o.id)} onClick={() => play.invite(o.id)}>
-                    {asked.includes(o.id) ? '已邀请' : '邀请组队'}
+                    {t(asked.includes(o.id) ? 'weat.team.invited' : 'weat.team.invite')}
                   </GlassButton>
                 )}
               </Person>
@@ -57,7 +59,7 @@ export function Online({ play, id, count, team, people, isOpen, onOpenChange }: 
           </ul>
           {members.length > 0 && (
             <GlassButton className="text-destructive w-full shrink-0" onClick={() => play.quitTeam()}>
-              退出队伍
+              {t('weat.team.leave')}
             </GlassButton>
           )}
         </GlassDialogContent>
@@ -73,8 +75,8 @@ function Person({ name, level, city, children }: Listed & { children: ReactNode 
         <span className="truncate leading-5">{name}</span>
         {level && (
           <span className={cn(NOTE, 'truncate')}>
-            等级 <span className={VALUE}>{level}</span>
-            {city && <> · <span className={VALUE}>{city}</span></>}
+            {t.rich('weat.player.levelNow', { n: level })}
+            {city && <> · <span className={VALUE}>{cityName(city)}</span></>}
           </span>
         )}
       </span>
@@ -88,7 +90,7 @@ export function TeamPlates({ team, mates, id, onOpen, className }: { team: TeamN
   const others = team.members.filter((m) => m.id !== id)
   if (!others.length) return null
   return (
-    <ul aria-label="队伍" data-team={others.length} className={cn('pointer-events-none flex flex-col items-start gap-1.5', className)}>
+    <ul aria-label={t('weat.team.title')} data-team={others.length} className={cn('pointer-events-none flex flex-col items-start gap-1.5', className)}>
       {others.map((m) => (
         <li key={m.id}>
           <Plate name={m.name} mate={m.isHere ? mates.get(m.id) : undefined} isHere={m.isHere} onOpen={() => onOpen(m.id)} />
@@ -104,7 +106,7 @@ function Plate({ name, mate, isHere, onOpen }: { name: string; mate?: Mate; isHe
   return (
     <GlassButton
       disabled={!mate}
-      aria-label={mate ? `${name}，血量 ${mate.health}` : name}
+      aria-label={mate ? t('weat.team.health', { name, health: mate.health }) : name}
       onMouseDown={keepNoFocus}
       onClick={onOpen}
       className="pointer-events-auto relative !h-auto items-center gap-1.5 !rounded-none bg-transparent !p-0 before:absolute before:-inset-[3px] before:content-[''] hover:bg-transparent"
@@ -112,7 +114,7 @@ function Plate({ name, mate, isHere, onOpen }: { name: string; mate?: Mate; isHe
       <span className={cn(CONTROL, GROUND, 'flex h-9.5 w-32 flex-col justify-center gap-1 px-2')}>
         <span className="flex items-center justify-between gap-2 text-[13px] leading-4 font-medium">
           <span className="min-w-0 truncate">{name}</span>
-          {isHere ? mate && <span className={cn(SMALL, share < LOW && 'text-destructive')}>{mate.health}</span> : <span className={NOTE}>离线</span>}
+          {isHere ? mate && <span className={cn(SMALL, share < LOW && 'text-destructive')}>{mate.health}</span> : <span className={NOTE}>{t('weat.team.offline')}</span>}
         </span>
         {isHere && (
           <span className={cn(BAR, 'block h-1.5')}>

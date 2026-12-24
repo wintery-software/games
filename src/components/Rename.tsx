@@ -8,6 +8,7 @@ import { NAME_SCHEMA } from '@/components/accountForm'
 import { GlassButton, GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
 import TextEntry from '@/components/TextEntry'
 import { Field, FieldGroup } from '@/components/ui/field'
+import { t } from '@/i18n'
 import { NAME_MAX } from '@/shared/account'
 
 const SCHEMA = z.object({ name: NAME_SCHEMA })
@@ -20,7 +21,7 @@ export default function Rename({ open, name, onOpen, onClose }: { open: boolean;
     validators: { onDynamic: SCHEMA },
     onSubmit: async ({ value, formApi }) => {
       if (value.name.trim() === name || (await rename(value.name))) onClose()
-      else formApi.setErrorMap({ onDynamic: { fields: { name: { message: '修改失败' } } } })
+      else formApi.setErrorMap({ onDynamic: { fields: { name: { message: t('shared.account.renameFailed') } } } })
     },
   })
   useEffect(() => {
@@ -32,7 +33,7 @@ export default function Rename({ open, name, onOpen, onClose }: { open: boolean;
   return (
     <GlassDialog open={open} onOpenChange={(o) => !o && !form.state.isSubmitting && onClose()}>
       <GlassDialogContent className="w-[min(92vw,380px)] !gap-6 !p-6 landscape-phone:!gap-4 landscape-phone:!p-4">
-        <GlassDialogTitle>修改昵称</GlassDialogTitle>
+        <GlassDialogTitle>{t('shared.account.rename')}</GlassDialogTitle>
         <form
           noValidate
           onSubmit={(e) => {
@@ -41,15 +42,15 @@ export default function Rename({ open, name, onOpen, onClose }: { open: boolean;
           }}
         >
           <FieldGroup className="landscape-phone:gap-4">
-            <form.Field name="name">{(field) => <TextEntry field={field} label="昵称" maxLength={NAME_MAX} autoComplete="nickname" />}</form.Field>
+            <form.Field name="name">{(field) => <TextEntry field={field} label={t('shared.account.name')} maxLength={NAME_MAX} autoComplete="nickname" />}</form.Field>
             <form.Subscribe selector={(s) => s.isSubmitting}>
               {(busy) => (
                 <Field className="landscape-phone:grid landscape-phone:auto-cols-fr landscape-phone:grid-flow-col">
                   <GlassButton size="lg" material="tinted" type="submit" className={ACCENT} disabled={busy}>
-                    保存
+                    {t('shared.do.save')}
                   </GlassButton>
                   <GlassButton size="lg" material="clear" type="button" onClick={onClose} disabled={busy}>
-                    取消
+                    {t('shared.do.cancel')}
                   </GlassButton>
                 </Field>
               )}

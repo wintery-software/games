@@ -6,11 +6,11 @@ import { altitudeOf, turned } from '@/weat/geo'
 import { CHUNK, CHUNK_CELLS, cornerOf, inChunk, LAND_PARTS, PART_SIZE, PART_SQUARES } from '@/weat/grid'
 import { cellOf, GRASS } from '@/weat/kinds'
 import { nameOf } from '@/weat/brands'
-import { landmarksOf } from '@/weat/landmarks'
 import { HOMES } from '@/weat/rooms/home'
 import { fromMap, headingOnMap, LandMap, mapTurnOf, NORTH_UP, northOnMap, toMap } from '@/weat/map'
 import { BADGE_PX, LINE_PX, NAME_PX, namesOn } from '@/weat/mapNames'
 import { namesAt } from '@/weat/places'
+import { placesOnMap } from '@/weat/say'
 
 /** A flat meadow, 9 deep, with `more` on it; and the map of it, as [red, green, blue] at a place. */
 function meadow(more: [x: number, y: number, z: number, cell: number][] = []) {
@@ -85,7 +85,7 @@ test('the arrow points where the player faces', () => {
 })
 
 test('what is written on the map lies over nothing else, however large it is and however turned', () => {
-  const all = landmarksOf('orlo')
+  const all = placesOnMap('orlo')
   const widthOf = (text: string) => text.length * 7
   const corners = ({ x, y, w, h, turn = 0 }: { x: number; y: number; w: number; h: number; turn?: number }) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]) => [x + ((i * w) / 2) * Math.cos(turn) - ((k * h) / 2) * Math.sin(turn), y + ((i * w) / 2) * Math.sin(turn) + ((k * h) / 2) * Math.cos(turn)])
   /** Points all over a box. */
@@ -120,13 +120,13 @@ test('what is written on the map lies over nothing else, however large it is and
 })
 
 test('on the map are the places of use and those of a name anyone knows, and no small business besides', () => {
-  const named = landmarksOf('orlo').flatMap((l) => l.name ?? [])
+  const named = placesOnMap('orlo').flatMap((l) => l.name ?? [])
   const known = ['ALBA Apartments', 'AT&T', 'Bank of America', 'Costco', 'Costco Gasoline', 'Lexus of Stevens Creek', "McDonald's", 'ORLO Apartments', 'Reeds Indoor Shooting Range'] as const
   expect(named.sort()).toEqual([...known.map(nameOf), 'Saint James Park 军方临时救护站', 'Santa Clara Caltrain Station', 'Santa Clara Police Department', '军方临时救护站'].sort())
 })
 
 test('who has no home yet sees one wherever they may have one; who has, theirs alone', () => {
-  const homes = (flat: string | null) => landmarksOf(flat).filter((l) => l.kind === 'home').map((l) => l.id)
+  const homes = (flat: string | null) => placesOnMap(flat).filter((l) => l.kind === 'home').map((l) => l.id)
   expect(homes(null).sort()).toEqual(HOMES.map((h) => h.id).sort())
   expect(homes('alba')).toEqual(['alba'])
 })

@@ -5,7 +5,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { REPORT_KINDS, REPORTS_PAGE, type ReportRead } from '@/shared/report'
+import { t } from '@/i18n'
+import { REPORTS_PAGE, type ReportRead } from '@/shared/report'
 
 // The reports of problems players met in the games (遇到问题, ReportProblem.tsx; worker/reports.ts), newest first,
 // on the admin screen (Admin.tsx): each with the player's words and kinds, then key: value lines on the account, the
@@ -126,7 +127,7 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
             {report.isDone && <Badge variant="outline">已处理</Badge>}
             {report.kinds.map((k) => (
               <Badge key={k} variant="secondary">
-                {REPORT_KINDS[k]}
+                {t(`shared.report.kind.${k}`)}
               </Badge>
             ))}
           </div>

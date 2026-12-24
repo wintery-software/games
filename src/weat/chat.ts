@@ -1,12 +1,12 @@
 // What players say to one another: the channels, what a message may be, and how often one may speak. The page and the
 // server go by the same; who hears it only the server decides (`Chat`), and only they are sent it.
 
+import { said } from '../i18n/keys'
 import type { FromWorld } from './net'
 
 export const CHANNELS = ['team', 'near', 'city'] as const
 export type Channel = (typeof CHANNELS)[number]
 /** `team`: one's team, wherever they are; `near`: whoever is within NEAR_R; `city`: everyone in the area. */
-export const CHANNEL_NAMES: Record<Channel, string> = { team: '队伍', near: '附近', city: '本地' }
 export const isChannel = (v: unknown): v is Channel => CHANNELS.includes(v as Channel)
 
 /** How far off one is still near (m, over the ground). */
@@ -18,8 +18,6 @@ export const CHAT_BURST = 4
 export const CHAT_EVERY_S = 2
 /** The server lets one more through: the page's messages come in no even time. */
 const SLACK = 1
-
-export const TOO_OFTEN = '发送过于频繁，请稍后重试'
 
 /** What is not to be seen, or turns the text round it about. (The joiner of emoji stays.) */
 const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\u00ad\u061c\u115f\u1160\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0]/gu
@@ -67,12 +65,12 @@ export class Chat<P extends Speaker> {
 
   hear(p: P, channel: unknown, text: unknown) {
     // (Only the beginning of a text far too long is looked at.)
-    const said = isChannel(channel) && typeof text === 'string' && cleanText(text.slice(0, CHAT_MAX * 8))
-    if (!said) return
-    if (channel === 'team' && !this.host.isMate(p.id, p.id)) return this.host.say(p.id, { t: 'no', text: '尚未加入队伍' })
+    const line = isChannel(channel) && typeof text === 'string' && cleanText(text.slice(0, CHAT_MAX * 8))
+    if (!line) return
+    if (channel === 'team' && !this.host.isMate(p.id, p.id)) return this.host.say(p.id, { t: 'no', said: said('weat.no.noTeam') })
     if (!this.paces.has(p.id)) this.paces.set(p.id, new Pace(CHAT_BURST + SLACK, CHAT_EVERY_S))
-    if (!this.paces.get(p.id)!.take(this.host.time())) return this.host.say(p.id, { t: 'no', text: TOO_OFTEN })
-    for (const q of this.host.players.values()) if (this.isHeard(channel as Channel, p, q)) this.host.say(q.id, { t: 'chat', channel: channel as Channel, id: p.id, name: p.name, text: said })
+    if (!this.paces.get(p.id)!.take(this.host.time())) return this.host.say(p.id, { t: 'no', said: said('weat.no.chatTooOften') })
+    for (const q of this.host.players.values()) if (this.isHeard(channel as Channel, p, q)) this.host.say(q.id, { t: 'chat', channel: channel as Channel, id: p.id, name: p.name, text: line })
   }
   private isHeard(channel: Channel, p: P, q: P) {
     if (channel === 'city' || p === q) return true

@@ -1,5 +1,6 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { textOf } from '@/i18n'
 import { DISHES } from '@/weat/dishes'
 import { type Kept, type Player, World } from '@/weat/game'
 import { DAY_MS, GEAR, gearOf, isSpoiled, newStack, stackOf, swingCost, type Food, type GearKind, type Stack } from '@/weat/gear'
@@ -44,7 +45,7 @@ function make(place = HOME, kept?: Player) {
     Object.assign(p, { x: x + f.x + f.w / 2, z: z + f.z + f.d / 2, y: FLOOR_Y })
     w.hear('a', { t: 'act', fixture: f.id, ask: asked })
     const told = w.drain().each.map((e) => e.msg)
-    return { no: told.flatMap((m) => (m.t === 'no' ? [m.text] : [])), shows: told.flatMap((m) => (m.t === 'shows' ? [structuredClone(m.what)] : [])).at(-1), stamina: told.find((m) => m.t === 'stamina'), told }
+    return { no: told.flatMap((m) => (m.t === 'no' ? [textOf(m.said)] : [])), shows: told.flatMap((m) => (m.t === 'shows' ? [structuredClone(m.what)] : [])).at(-1), stamina: told.find((m) => m.t === 'stamina'), told }
   }
   return { w, p, ask, slots: (what: string, asked?: Record<string, unknown>) => (ask(what, asked).shows as StoreShows).slots, pass: (ms: number) => (now += ms) }
 }

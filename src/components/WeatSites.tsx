@@ -10,7 +10,9 @@ import { Coins } from '@/components/WeatCoins'
 import { Picture, UseRing } from '@/components/WeatPack'
 import { GearName } from '@/components/WeatGearName'
 import type { Panel, PanelProps } from '@/components/WeatRoom'
-import { billsOf } from '@/weat/medical'
+import { t } from '@/i18n'
+import { billsOf, type Treatment } from '@/weat/medical'
+import { effectName } from '@/weat/say'
 import type { SearchShown } from '@/weat/siteActs'
 import { CONTROL, GROUND, PANEL_SMALL, WHOLE } from '@/weat/style'
 
@@ -38,7 +40,7 @@ function Searching({ s, onDone }: { s: number; onDone: () => void }) {
     const timer = setTimeout(() => done.current(), s * SECOND_MS)
     return () => clearTimeout(timer)
   }, [s])
-  return <TakesTime name="搜索" icon={Search01Icon} s={s} from={from} />
+  return <TakesTime name={t('weat.site.searching')} icon={Search01Icon} s={s} from={from} />
 }
 
 /** The box one is at, once it is searched: what came of it. (Its name is over it.) */
@@ -62,8 +64,8 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
       className={cn(CONTROL, GROUND, 'absolute left-[max(48px,calc(var(--name,0px)+12px))] flex w-max max-w-56 -translate-y-1/2 flex-col gap-1 !p-3 text-[15px] leading-5 transition-[opacity,visibility] duration-500 ease-out', told === now && 'invisible opacity-0')}
       aria-live="polite"
     >
-      {now.is === 'stopped' && <span className="text-destructive">搜索中断</span>}
-      {(now.is === 'empty' || (now.is === 'found' && !now.got.length && !now.isLeft)) && <span className="text-muted-foreground">未找到物品</span>}
+      {now.is === 'stopped' && <span className="text-destructive">{t('weat.site.broken')}</span>}
+      {(now.is === 'empty' || (now.is === 'found' && !now.got.length && !now.isLeft)) && <span className="text-muted-foreground">{t('weat.site.empty')}</span>}
       {now.is === 'found' && (
         <>
           {now.got.map(({ kind, n, q }, i) => (
@@ -75,34 +77,35 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
               <span className="tabular-nums">×{n}</span>
             </span>
           ))}
-          {now.isLeft && <span className="text-destructive">背包已满</span>}
+          {now.isLeft && <span className="text-destructive">{t('weat.no.packFull')}</span>}
         </>
       )}
     </GlassCard>
   )
 }
 
+const treatedName = (what: Treatment) => (what === 'wounds' ? t('weat.site.wounds') : effectName(what))
 function TreatView({ own, ask }: PanelProps) {
   const bills = billsOf(own)
   return (
     <GlassDialogContent className={PANEL_SMALL}>
-      <DialogHead title="治疗">
+      <DialogHead title={t('weat.site.treatment')}>
         <Coins n={own.coins} />
       </DialogHead>
       {bills.length ? (
         <ul className="flex flex-col gap-2">
-          {bills.map(({ what, name, coins }) => (
+          {bills.map(({ what, coins }) => (
             <li key={what} className="flex min-h-10 items-center gap-3 text-[15px]">
-              <span className="flex-1 font-medium">{name}</span>
+              <span className="flex-1 font-medium">{treatedName(what)}</span>
               <Coins n={coins} />
-              <GlassButton size="md" material="tinted" className={ACCENT} aria-label={`治疗${name}`} disabled={own.coins < coins} onClick={() => ask({ what })}>
-                治疗
+              <GlassButton size="md" material="tinted" className={ACCENT} aria-label={t('weat.site.treatFor', { what: treatedName(what) })} disabled={own.coins < coins} onClick={() => ask({ what })}>
+                {t('weat.site.treat')}
               </GlassButton>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-muted-foreground text-[15px]">无需治疗</p>
+        <p className="text-muted-foreground text-[15px]">{t('weat.site.noTreatment')}</p>
       )}
     </GlassDialogContent>
   )

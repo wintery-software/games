@@ -1,5 +1,6 @@
 // The player's choices, kept in this browser.
 
+import { isLocale, type Locale } from '../i18n/locales'
 import { LEVELS, type Level } from './levels'
 import { PAD_STYLES, type PadStyle } from './pad'
 
@@ -19,6 +20,8 @@ export const USE_BY = ['press', 'hold'] as const
 export type UseBy = (typeof USE_BY)[number]
 
 export type Settings = {
+  /** The language of the screens written in more than one (i18n/); null: the browser's. */
+  locale: Locale | null
   look: Look
   music: boolean
   effects: boolean
@@ -62,7 +65,7 @@ const KEY = 'games:settings'
 const LOOK_KEY = 'games:look'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, useBy: 'press', isFpsShown: false, isLatencyShown: false, isPictureAuto: true, sharpness: 'medium', shadows: null }
+export const DEFAULTS: Settings = { locale: null, look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, useBy: 'press', isFpsShown: false, isLatencyShown: false, isPictureAuto: true, sharpness: 'medium', shadows: null }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.
@@ -73,6 +76,7 @@ export function loadSettings(): Settings {
     const s = { ...base, ...saved, look: (localStorage.getItem(LOOK_KEY) ?? DEFAULTS.look) as Look }
     if (!(CLOCKS as readonly number[]).includes(s.clock)) s.clock = 30
     if (!LEVELS.includes(s.level)) s.level = 'normal'
+    if (!isLocale(s.locale)) s.locale = null
     if (!LOOKS.includes(s.look)) s.look = DEFAULTS.look
     for (const k of ['musicVolume', 'effectsVolume'] as const) if (!(s[k] >= 1 && s[k] <= 100)) s[k] = DEFAULTS[k]
     if (!PAD_STYLES.includes(s.pad)) s.pad = 'stick'

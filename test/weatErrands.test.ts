@@ -87,7 +87,7 @@ describe('at the board', () => {
     const { p, no, ask, doings } = at()
     ask(doings()[0].ask!, NOW + ERRANDS_EVERY_MS)
     expect(p.errand).toBeUndefined()
-    expect(no).toEqual(['差事已更新'])
+    expect(no).toEqual(['weat.no.errandNew'])
   })
   test('what is gathered is handed in where it was asked for, the plainest of it, and paid once', () => {
     const e = errand('gather') as Extract<Errand, { is: 'gather' }>

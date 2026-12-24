@@ -3,6 +3,7 @@ import { ArrowTurnDownIcon, ArrowUp02Icon, ArrowUpLeft01Icon, ArrowUpRight01Icon
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
+import { t } from '@/i18n'
 import type { Leading } from '@/weat/navigation'
 import type { Play } from '@/weat/play'
 import type { Turn } from '@/weat/roads'
@@ -21,7 +22,7 @@ const ICONS: Record<Turn, typeof ArrowUp02Icon> = {
   arrive: Location01Icon,
   walk: WalkingIcon,
 }
-const NAMES: Record<Turn, string> = { left: '左转', right: '右转', keepLeft: '靠左行驶', keepRight: '靠右行驶', back: '掉头', straight: '直行', arrive: '到达目的地', walk: '步行前往目的地' }
+const turnName = (turn: Turn) => t(`weat.way.turn.${turn}`)
 /** Told to so many metres, from so far off on. */
 const STEPS = [
   { from: 100, each: 10 },
@@ -31,7 +32,7 @@ const STEPS = [
 /** As a sign tells it: to ten metres, and to five when near. */
 export function farText(m: number) {
   const { each } = STEPS.find((s) => m >= s.from) ?? STEPS[STEPS.length - 1]
-  return `${Math.round(m / each) * each} 米`
+  return t('weat.unit.metres', { n: Math.round(m / each) * each })
 }
 
 export function Navigator({ play, leads, className }: { play: Play; leads: Leading | null; className?: string }) {
@@ -56,20 +57,20 @@ export function Navigator({ play, leads, className }: { play: Play; leads: Leadi
     return (
       <div role="status" className={cn(plate, NAME)}>
         <HugeiconsIcon icon={isPlanning ? Loading03Icon : leads.is === 'walk' ? WalkingIcon : Location01Icon} className={cn('size-7 shrink-0 text-highlight', isPlanning && 'animate-spin')} />
-        {isPlanning ? '正在规划路线' : leads.is === 'none' ? '无可用路线' : leads.is === 'walk' ? '请步行前往目的地' : '已到达目的地'}
+        {t(`weat.way.${isPlanning ? 'planning' : leads.is === 'none' ? 'none' : leads.is === 'walk' ? 'walk' : 'there'}`)}
       </div>
     )
   }
   const { turn, name, then } = leads
   return (
-    <div role="status" aria-label="导航" className={plate}>
+    <div role="status" aria-label={t('weat.way.title')} className={plate}>
       <Sign turn={turn} className="size-9 text-highlight" />
       <div className="flex min-w-0 flex-col">
         <span ref={far} className={FIGURE} />
-        <span className={cn(NAME, WHOLE, 'leading-5')}>{name ?? NAMES[turn]}</span>
+        <span className={cn(NAME, WHOLE, 'leading-5')}>{name ?? turnName(turn)}</span>
         {then && (
           <span className={cn(NOTE, 'mt-1 flex items-center gap-1')}>
-            然后
+            {t('weat.way.then')}
             <Sign turn={then} className={cn(VALUE, 'size-4')} />
           </span>
         )}
@@ -80,5 +81,5 @@ export function Navigator({ play, leads, className }: { play: Play; leads: Leadi
 
 /** (Back is to the left, across the other side of the street.) */
 function Sign({ turn, className }: { turn: Turn; className?: string }) {
-  return <HugeiconsIcon icon={ICONS[turn]} aria-label={NAMES[turn]} className={cn('shrink-0', turn === 'back' && '-scale-x-100', className)} />
+  return <HugeiconsIcon icon={ICONS[turn]} aria-label={turnName(turn)} className={cn('shrink-0', turn === 'back' && '-scale-x-100', className)} />
 }

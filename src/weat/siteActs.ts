@@ -58,10 +58,10 @@ const treatAct: Act = (p, ask, host) => {
   // (Asked for nothing: come to see what there is.)
   if (ask.what === undefined) return
   if (treat(p, ask.what)) host.ownNew()
-  else if (p.health < healthMost(p).value || Object.keys(p.effects).length) host.no('金币不足')
+  else if (p.health < healthMost(p).value || Object.keys(p.effects).length) host.no('weat.no.coins')
 }
 
 /** They lie down for it; it is done, and paid for, once it is over (game.ts). */
-const surgery: Act = (p, _ask, host) => (p.coins < SURGERY_COINS ? host.no('金币不足') : host.rest('surgery'))
+const surgery: Act = (p, _ask, host) => (p.coins < SURGERY_COINS ? host.no('weat.no.coins') : host.rest('surgery'))
 
 export const SITE_ACTS: Record<string, Act> = { search, treat: treatAct, surgery }

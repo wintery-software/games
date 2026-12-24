@@ -1,6 +1,6 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, NEAR_R, Pace, TOO_OFTEN } from '@/weat/chat'
+import { CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, NEAR_R, Pace } from '@/weat/chat'
 import { type Here, type Kept, World } from '@/weat/game'
 import { newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
@@ -65,7 +65,7 @@ describe('who hears it', () => {
     const [, b] = crowd(w, 'a', 'b', 'c')
     b.x += 900
     w.hear('a', { t: 'chat', channel: 'team', text: '嗨' })
-    expect(told(w).at(-1)).toEqual({ to: 'a', msg: { t: 'no', text: '尚未加入队伍' } })
+    expect(told(w).at(-1)).toEqual({ to: 'a', msg: { t: 'no', said: ['weat.no.noTeam'] } })
     teamUp(w, 'a', 'b')
     told(w)
     w.hear('a', { t: 'chat', channel: 'team', text: '嗨' })
@@ -80,7 +80,7 @@ describe('who hears it', () => {
     for (let i = 0; i < 20; i++) w.hear('a', { t: 'chat', channel: 'city', text: `${i}` })
     const all = told(w)
     expect(all.filter((e) => e.msg.t === 'chat')).toHaveLength(CHAT_BURST + 1)
-    expect(all.at(-1)!.msg).toEqual({ t: 'no', text: TOO_OFTEN })
+    expect(all.at(-1)!.msg).toEqual({ t: 'no', said: ['weat.no.chatTooOften'] })
     for (let i = 0; i < CHAT_EVERY_S * 10 + 1; i++) w.tick(0.1)
     told(w)
     w.hear('a', { t: 'chat', channel: 'city', text: '又' })

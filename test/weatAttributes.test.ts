@@ -57,7 +57,7 @@ describe('what points do', () => {
   })
   test('what a dish gives adds to what the points do', () => {
     const one = { pack: [], worn: {}, effects: { strong: 9, hearty: 9 }, powers: { strong: 0.15, hearty: 6 }, points: { strength: 10 } }
-    expect(melee(one, false)).toEqual({ value: expect.closeTo(1.35), parts: [['力量', 0.2], ['强壮', 0.15]] })
+    expect(melee(one, false)).toEqual({ value: expect.closeTo(1.35), parts: [['weat.attribute.strength', 0.2], ['weat.effect.strong', 0.15]] })
     expect(melee(one, true).value).toBeCloseTo(1.35 * TIRED_K)
     expect(loadMost(one).value).toBe(10 + 10 + 6)
     // A gun shoots no harder for a strong arm.

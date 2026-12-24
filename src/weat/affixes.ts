@@ -3,10 +3,11 @@
 // dish as it is cooked (roomActs/home.ts); what is found or bought has none. The page and the server go by the same:
 // `withAffixes` puts them into a thing's own numbers, after its quality (gear.ts gearIn).
 
-import { effectOf, powerOn, type EffectKind } from './effectKinds'
+import { said, type Said } from '../i18n/keys'
+import type { EffectKind } from './effectKinds'
 import { gearOf, type Food, type Gear, type GearKind } from './gear'
 import { QUALITIES, rollQuality, type Quality } from './quality'
-import { type Armed, CATEGORIES, openTo, partOf, type WeaponAffixId, withParts } from './weaponAffixes'
+import { type Armed, type Category, openTo, partOf, type WeaponAffixId, withParts } from './weaponAffixes'
 
 /** A blow that is one does so many times the harm. */
 export const CRITICAL_TIMES = 2
@@ -16,14 +17,14 @@ export const BLEED_HARM = 3
 export const BLEED_S = 8
 
 /** What a dish does besides: an effect for so long (s), or (`fuller`) its own, for longer. `step`: in kilograms it goes by halves. */
-type FoodAffix = { name: string; from: number; to: number; step?: number; gives?: EffectKind; s?: number; cures?: readonly EffectKind[] }
+type FoodAffix = { from: number; to: number; step?: number; gives?: EffectKind; s?: number; cures?: readonly EffectKind[] }
 const MINUTE_S = 60
-const gives = (kind: EffectKind, minutes: number, from = 0, to = 0, more: Partial<FoodAffix> = {}): FoodAffix => ({ name: effectOf(kind).name, from, to, gives: kind, s: minutes * MINUTE_S, ...more })
+const gives = (kind: EffectKind, minutes: number, from = 0, to = 0, more: Partial<FoodAffix> = {}): FoodAffix => ({ from, to, gives: kind, s: minutes * MINUTE_S, ...more })
 const FOOD_AFFIXES = {
   strong: gives('strong', 5, 0.1, 0.2),
   tough: gives('tough', 5, 0.1, 0.2),
   tireless: gives('tireless', 8, 0.15, 0.3),
-  filling: { name: '饱腹', from: 0.5, to: 1 },
+  filling: { from: 0.5, to: 1 },
   refreshing: gives('refreshed', 5, 0, 0, { cures: ['poison'] }),
   hearty: gives('hearty', 8, 5, 10, { step: 0.5 }),
 } satisfies Record<string, FoodAffix>
@@ -45,14 +46,13 @@ export type AffixId = WeaponAffixId | FoodAffixId
 /** One that a thing has, and how much of it, or of the first thing it does: a share, or kilograms; 0 where there is no more or less of it. */
 export type Affix = { id: AffixId; by: number }
 export const isFoodAffix = (id: AffixId): id is FoodAffixId => Object.hasOwn(FOOD_AFFIXES, id)
-const boundsOf = (id: AffixId): { name: string; from: number; to: number; step?: number } => {
+const boundsOf = (id: AffixId): { from: number; to: number; step?: number } => {
   if (isFoodAffix(id)) return FOOD_AFFIXES[id]
-  const { name, effects } = partOf(id)
-  return { name, from: effects[0][1], to: effects[0][2] }
+  const { effects } = partOf(id)
+  return { from: effects[0][1], to: effects[0][2] }
 }
-export const affixName = (id: AffixId) => boundsOf(id).name
 /** What of a weapon it makes better; a dish's have none. */
-export const affixCategory = (id: AffixId) => (isFoodAffix(id) ? undefined : CATEGORIES[partOf(id).category])
+export const affixCategory = (id: AffixId): Category | undefined => (isFoodAffix(id) ? undefined : partOf(id).category)
 
 /** The most a thing may have, by its quality. */
 const WEAPON_MOST = [1, 2, 3, 4, 5] as const
@@ -108,11 +108,12 @@ function withFoodAffix(food: Food, id: FoodAffixId, by: number): Food {
 
 const share = (v: number) => `${Math.round(v * 100)}%`
 /** What a dish's does; with no `by`, between which bounds. */
-export function foodAffixText(id: FoodAffixId, by?: number): string {
-  const { from, to } = boundsOf(id)
-  if (id === 'filling') return `${effectOf('fed').name}时间 +${by === undefined ? `${from * 100}~${share(to)}` : share(by)}`
-  const { gives: kind, s }: FoodAffix = FOOD_AFFIXES[id]
-  return `${powerOn(kind!, by ?? [from, to])!.join(to ? ' ' : '')}，${s! / MINUTE_S} 分钟`
+export function foodAffixDoes(id: FoodAffixId, by?: number): Said {
+  const { from, to, step, s = 0 }: FoodAffix = FOOD_AFFIXES[id]
+  const n = by === undefined ? (step ? `${from}~${to}` : `${Math.round(from * 100)}~${share(to)}`) : step ? `${by}` : share(by)
+  const minutes = s / MINUTE_S
+  if (id === 'filling') return said('weat.affixDoes.filling', { n })
+  return id === 'refreshing' ? said('weat.affixDoes.refreshing', { minutes }) : said(`weat.affixDoes.${id}`, { n, minutes })
 }
 /** How strong a dish makes an effect: between which bounds; none: it is as it is. */
 export function powerBounds(kind: EffectKind): readonly [from: number, to: number] | undefined {

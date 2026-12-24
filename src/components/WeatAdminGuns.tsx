@@ -11,7 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { type Kept, SectionHead, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
 import { WeatGunView } from '@/components/WeatGunView'
 import { GUN_DEFAULTS, GUN_FIELD_GROUPS, GUN_FIELD_KEYS, GUN_FIELDS, GUN_KINDS, type GunEdits, type GunFieldKey, gunEditsOf, gunNumberFrom, gunTextOf } from '@/weat/gunEdits'
-import { GUNS, type GunKind } from '@/weat/guns'
+import type { GunKind } from '@/weat/guns'
+import { gearName } from '@/weat/say'
 
 /** Each gun's numbers, as they are typed. */
 type Texts = Record<GunKind, Record<GunFieldKey, string>>
@@ -75,14 +76,14 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
                 </Button>
               </SectionHead>
               <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
-                <Select items={GUN_KINDS.map((k) => ({ value: k, label: GUNS[k].name }))} value={kind} onValueChange={(k) => k && setKind(k)}>
+                <Select items={GUN_KINDS.map((k) => ({ value: k, label: gearName(k) }))} value={kind} onValueChange={(k) => k && setKind(k)}>
                   <SelectTrigger aria-label="枪械" className="w-full sm:hidden">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {GUN_KINDS.map((k) => (
                       <SelectItem key={k} value={k}>
-                        {GUNS[k].name}
+                        {gearName(k)}
                         {mark(k)}
                       </SelectItem>
                     ))}
@@ -91,14 +92,14 @@ export function WeatAdminGuns({ kept, onStale, isOpen }: { kept: Kept<GunEdits>;
                 <div className="hidden w-56 shrink-0 flex-col gap-0.5 self-start sm:flex">
                   {GUN_KINDS.map((k) => (
                     <Button key={k} type="button" variant={k === kind ? 'secondary' : 'ghost'} aria-pressed={k === kind} className="w-full justify-start" onClick={() => setKind(k)}>
-                      <span className="truncate">{GUNS[k].name}</span>
+                      <span className="truncate">{gearName(k)}</span>
                       {mark(k)}
                     </Button>
                   ))}
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-4">
                   <div className="flex min-h-8 items-center justify-end gap-2">
-                    <h3 className="mr-auto font-medium max-sm:sr-only">{GUNS[kind].name}</h3>
+                    <h3 className="mr-auto font-medium max-sm:sr-only">{gearName(kind)}</h3>
                     <Button type="button" variant="outline" disabled={!edited.includes(kind)} onClick={() => toDefault(kind)}>
                       恢复默认
                     </Button>

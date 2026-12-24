@@ -24,11 +24,11 @@ describe('what a survivor comes to', () => {
     expect(loadOf({ pack })).toBeCloseTo(20.4)
     const slow = pace(self(pack))
     expect(slow.value).toBeCloseTo(1 / (1 + 0.1 * 2.04 ** 1.5))
-    expect(slow.parts).toEqual([['负重', slow.value - 1]])
+    expect(slow.parts).toEqual([['weat.fact.load', slow.value - 1]])
     expect(overload(self(pack))).toBeCloseTo(10.4 / 15)
     expect(overload(self(Array(5).fill(newStack('ram', NOON))))).toBe(1)
     const eased = self(pack, { back: 'hikingPack' })
-    expect(loadMost(eased)).toEqual({ value: 22, parts: [['登山包', 12]] })
+    expect(loadMost(eased)).toEqual({ value: 22, parts: [['weat.gear.hikingPack', 12]] })
     expect(pace(eased).value).toBeGreaterThan(slow.value)
     expect(pace(eased).value).toBeLessThan(1)
     const under = (kg: number) => pace({ ...self(), kg }).value
@@ -42,7 +42,7 @@ describe('what a survivor comes to', () => {
     const hurt = { ...one, health: 25 }
     expect(pace(hurt).value / pace(one).value).toBeCloseTo(1 - 0.2 * 0.75 ** 2)
     expect(pace(one, 20).value / pace(one).value).toBeCloseTo(1 - 0.15 * 0.8 ** 2)
-    expect(pace(hurt, 20).parts.map(([name]) => name)).toEqual(['负重', '血量', '体力'])
+    expect(pace(hurt, 20).parts.map(([name]) => name)).toEqual(['weat.fact.load', 'weat.fact.health', 'weat.fact.stamina'])
     expect(pace({ ...hurt, effects: { numb: 9 } }).value).toBe(pace(one).value)
     expect(pace({ ...self(), health: 1 }, 0).value).toBeGreaterThan(0.65)
     // Worn all the way, but well and with a full load, one still outruns them all.
@@ -60,18 +60,18 @@ describe('what a survivor comes to', () => {
   test('stamina comes back more slowly to who is hurt', () => {
     const one = rest({ health: 25, effects: {} })
     expect(one.value).toBeCloseTo(1 - 0.25 * 0.75 ** 2)
-    expect(one.parts).toEqual([['血量', one.value - 1]])
+    expect(one.parts).toEqual([['weat.fact.health', one.value - 1]])
     expect(rest({ health: 100, effects: {} }).value).toBe(1)
   })
   test('clothes add up in pace, and each keeps off its share of what the others let through', () => {
     const one = self([], { feet: 'sneakers', vest: 'stabVest', body: 'leatherJacket' })
     expect(pace(one).value).toBeCloseTo(1.01)
     expect(guard(one).value).toBeCloseTo(1 - 0.84 * 0.91)
-    expect(guard(one).parts).toEqual([['皮夹克', 0.09], ['防刺背心', 0.16]])
+    expect(guard(one).parts).toEqual([['weat.gear.leatherJacket', 0.09], ['weat.gear.stabVest', 0.16]])
   })
   test('stamina comes back as what one is under and where one is have it', () => {
     const one = rest({ health: 100, effects: { infection: null, energized: 30, fed: 10 } }, 3)
     expect(one.value).toBeCloseTo(3)
-    expect(one.parts).toEqual([['感染', -0.5], ['精力充沛', 1], ['室内休息', 2]])
+    expect(one.parts).toEqual([['weat.effect.infection', -0.5], ['weat.effect.energized', 1], ['weat.fact.indoors', 2]])
   })
 })

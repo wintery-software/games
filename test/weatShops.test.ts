@@ -3,6 +3,8 @@ import { gunzipSync } from 'node:zlib'
 import { describe, expect, test } from 'vitest'
 import { DISHES } from '@/weat/dishes'
 import { doorsOf, outOf } from '@/weat/doors'
+import { type Said, textOf } from '@/i18n'
+import type { Say } from '@/i18n/keys'
 import type { Player } from '@/weat/game'
 import { DAY_MS, GEAR_KINDS, gearOf, HAND_SLOTS, isGear, newStack, PACK_SLOTS, stackOf } from '@/weat/gear'
 import { QUALITIES } from '@/weat/quality'
@@ -23,7 +25,7 @@ function at(shop = AID, now = NOW, state: Record<string, unknown> = {}) {
   const no: string[] = []
   const shown: ShopShows[] = []
   let kept = 0
-  const host = { now, place: PLACES.find((q) => q.id === shop.id)!, state, no: (t: string) => no.push(t), show: (what: ShopShows) => shown.push(structuredClone(what)), stateNew: () => kept++, packNew: () => {}, ownNew: () => {}, earn: (n: number) => void (p.coins += n) } as unknown as ActHost
+  const host = { now, place: PLACES.find((q) => q.id === shop.id)!, state, no: (...of: Parameters<Say>) => no.push(textOf(of as Said)), show: (what: ShopShows) => shown.push(structuredClone(what)), stateNew: () => kept++, packNew: () => {}, ownNew: () => {}, earn: (n: number) => void (p.coins += n) } as unknown as ActHost
   return { p, no, shown, state, buy: (kind: unknown, n: unknown) => shopAct(p, { kind, n, q: isGear(kind) ? qualityOf(shop, kind, truckOf(now)) : 0 }, host), ask: (what: ShopAsk | SaleAsk) => shopAct(p, what, host), look: () => shopAct(p, {}, host), kept: () => kept }
 }
 /** Something there is enough of, that stacks. */

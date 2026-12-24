@@ -5,12 +5,12 @@
 /** What each point does: `melee`, to a blow's harm; `load`, kilograms carried with ease; `pace` and `swing`, to how fast one goes and strikes; `health`, to the most there is of it; `rest`, to how fast stamina comes back; `stray` and `reload`, less of a gun's, or of whatever else shoots; `craft`, to how often what one does at the workbench succeeds. */
 export type Gains = Partial<Record<'melee' | 'load' | 'pace' | 'swing' | 'health' | 'rest' | 'stray' | 'reload' | 'craft', number>>
 export const ATTRIBUTES = {
-  strength: { name: '力量', each: { melee: 0.02, load: 1 } },
-  agility: { name: '敏捷', each: { pace: 0.005, swing: 0.01 } },
-  physique: { name: '体格', each: { health: 3, rest: 0.04 } },
-  marksmanship: { name: '射术', each: { stray: -0.03, reload: -0.02 } },
-  craft: { name: '技巧', each: { craft: 0.02 } },
-} as const satisfies Record<string, { name: string; each: Gains }>
+  strength: { each: { melee: 0.02, load: 1 } },
+  agility: { each: { pace: 0.005, swing: 0.01 } },
+  physique: { each: { health: 3, rest: 0.04 } },
+  marksmanship: { each: { stray: -0.03, reload: -0.02 } },
+  craft: { each: { craft: 0.02 } },
+} as const satisfies Record<string, { each: Gains }>
 export type AttributeKind = keyof typeof ATTRIBUTES
 export const ATTRIBUTE_KINDS = Object.keys(ATTRIBUTES) as AttributeKind[]
 export const isAttribute = (kind: unknown): kind is AttributeKind => typeof kind === 'string' && Object.hasOwn(ATTRIBUTES, kind)

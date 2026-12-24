@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useInstalled } from '@/components/installed'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import type { RefreshWhen } from '@/components/NewVersion'
+import { t } from '@/i18n'
 import { refresh } from '@/shared/newVersion'
 
 // The page refreshed from the settings, where the site runs as an app of its own (installed.ts): the browser's own
@@ -27,11 +28,11 @@ export default function RefreshDialog({ open, onRefresh, onClose, onCover }: Ret
   return (
     <GlassDialog alert open={open} onOpenChange={(o) => !o && onClose()}>
       <GlassDialogContent>
-        <GlassDialogTitle>游戏正在进行，确定刷新吗？</GlassDialogTitle>
+        <GlassDialogTitle>{t('shared.version.ask')}</GlassDialogTitle>
         <GlassDialogFooter>
-          <GlassDialogClose>取消</GlassDialogClose>
+          <GlassDialogClose>{t('shared.do.cancel')}</GlassDialogClose>
           <GlassDialogClose variant="solid" onClick={onRefresh}>
-            刷新
+            {t('shared.do.refresh')}
           </GlassDialogClose>
         </GlassDialogFooter>
       </GlassDialogContent>

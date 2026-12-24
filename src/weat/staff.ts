@@ -114,10 +114,10 @@ export class Staff {
     return this.all.has(by.id) ? this.host.players().filter((p) => p.inside!.slot === crew.slot && crew.watched.get(p.id)?.isHostile) : this.upIn(crew.slot).map((o) => o.p)
   }
   /** Why they sell nothing to someone now; null: they do. */
-  refuses(p: Here): string | null {
+  refuses(p: Here) {
     const crew = p.inside && this.crews.get(p.inside.place)
     if (!crew) return null
-    return crew.watched.has(p.id) ? '店员拒绝交易' : this.upIn(crew.slot).length ? null : '店内无人'
+    return crew.watched.has(p.id) ? 'weat.no.staffRefuses' as const : this.upIn(crew.slot).length ? null : 'weat.no.noStaff' as const
   }
 
   tick(dt: number) {

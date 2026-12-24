@@ -46,11 +46,12 @@ export type Odds = { points?: Points; bench: number; parts: Quality; luck: numbe
 /** What each of them adds to it. */
 export const oddsParts = ({ points, bench, parts, luck }: Odds) =>
   [
-    ['技巧', gainOf(points, 'craft')],
-    ['工作台', benchGives(bench)],
-    ['零件', partsGive(parts)],
-    ['运气', luck],
+    ['craft', gainOf(points, 'craft')],
+    ['bench', benchGives(bench)],
+    ['parts', partsGive(parts)],
+    ['luck', luck],
   ] as const
+export type Odd = ReturnType<typeof oddsParts>[number][0]
 /** How often a weapon's `nth` affix succeeds, in whole hundredths. */
 export const chanceOf = (nth: number, odds: Odds) => Math.round(Math.min(1, Math.max(CHANCE_LEAST, oddsParts(odds).reduce<number>((v, [, by]) => v + by, AFFIX_CHANCE[nth]))) * 100) / 100
 

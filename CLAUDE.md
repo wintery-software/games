@@ -88,12 +88,23 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 
 - Follow Apple's Human Interface Guidelines.
 - Colours: slate neutrals, with the soft candy sky accent: fill `bg-sky-200` (light) / `bg-sky-300` (dark) with `text-sky-950`; accent text `sky-700` light, `sky-300` dark.
-- No explanatory or filler text in the UI: only what is needed. UI text is formal written Simplified Chinese.
+- No explanatory or filler text in the UI: only what is needed. UI text is written in formal written Simplified Chinese first, then in the other languages (below).
 - Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
 - Sounds (the user's ear, 2026-12-15): real recordings (CC0), never synthesized imitations or human voices; little echo or reverb; no sharp highs (soften above about 5 kHz); a long sound plays to its end, never cut or pressed down by the next one.
 - Gan deng yan's motion never stops dead between steps (the user's rule, 2026-12-15). Where one animation leads into the next (a card flying out, shown, then landing; a card thrown to the table), the first eases out toward rest without reaching it: its speed only nears zero, as an exponential decay does. The next one starts from that exact position and velocity. One continuous curve: no step begins from a standstill or jumps in speed.
 - Gan deng yan's card text uses only the terms defined at the top of `src/cards/gandengyan/skills.ts` (点数, 张数, 牌型, 大小, 轮, 回合, 对手…), each for one thing.
 - A gan deng yan skill card is data only: its parts (`src/cards/gandengyan/ability.ts`: timing, condition, verb, whom, how many) in `skills.ts`, its text written from them. The table (`game.ts`) and the robots (`bot.ts`) never name a card; a new kind of effect is a new verb there, for every card.
+
+## Languages
+
+What Weat and the shared parts on its screen say is in `src/i18n`, in every language there is (`locales.ts`): one folder a language, the same files and keys in each. How it works is at the top of `src/i18n/index.ts`.
+
+- No text a player reads is written in the code. Write it in `src/i18n/zh-CN/…` and in the same place in every other language's folder, and say it with `t('weat.pack.title')`; with values, `t('weat.shop.restock', { minutes: 5 })`, never by joining pieces of text.
+- Messages are ICU: a word that changes with a number is `{n, plural, one {# round} other {# rounds}}` where the language has it. On the page `t.rich` draws what is between `<v>` and `</v>` as a value, in the default text colour.
+- Call `t` while drawing, never at the top of a module: a table there keeps ids, and its names are messages keyed by them.
+- The server sends keys and values, never text.
+- English is short, natural and written, in sentence case; titles and buttons in title case. Real names (shops, makers of guns) stay as they are.
+- `test/i18n.test.ts` fails on a message a language lacks, and on text in the code.
 
 ## Versions
 

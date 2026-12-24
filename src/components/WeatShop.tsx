@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
@@ -13,11 +13,12 @@ import { Facts, Picture } from '@/components/WeatPack'
 import { SellView } from '@/components/WeatSell'
 import type { PanelProps } from '@/components/WeatRoom'
 import { keepNoFocus, placeLook } from '@/components/weatPlace'
+import { richOf, t } from '@/i18n'
 import { newStack, roomFor, type GearKind } from '@/weat/gear'
-import { placeOfId } from '@/weat/rooms/all'
 import { shelfIn } from '@/weat/rooms/shops'
-import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, qualityOf, SHELF_NAMES, SHELVES, shelfOf, shopOf, soldNow, type SaleAsk, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
-import { NAME, NOTE, PANEL, PANEL_SMALL, VALUE, WHOLE } from '@/weat/style'
+import { kindName, placeName, thingName } from '@/weat/say'
+import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, qualityOf, SHELVES, shelfOf, shopOf, soldNow, type SaleAsk, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
+import { NAME, NOTE, PANEL, PANEL_SMALL, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
@@ -30,6 +31,9 @@ const LAST_SHELF = new Map<string, Shelf>()
 
 /** (What comes by the box: with how many in it.) */
 const boxText = (kind: GearKind) => (boxOf(kind) > 1 ? ` ×${boxOf(kind)}` : '')
+
+/** How many are left, on the accent's ground. */
+const ON_CHOSEN = (inside: ReactNode) => <span className="text-chosen-foreground">{inside}</span>
 
 export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelProps) {
   const { shop: id, sold: told, bought, isSale } = (shows ?? {}) as Partial<ShopShows>
@@ -56,7 +60,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
     setMany(1)
   })
 
-  if (!shop) return <GlassDialogContent className={PANEL_SMALL}><DialogHead title={fixture.name} /></GlassDialogContent>
+  if (!shop) return <GlassDialogContent className={PANEL_SMALL}><DialogHead title={thingName(fixture)} /></GlassDialogContent>
 
   const goods = goodsOf(shop.kind)
   const shelves = SHELVES.filter((s) => goods.some((k) => shelfOf(k) === s))
@@ -69,34 +73,34 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
   const left = leftAt(shop, kind, sold)
   const most = Math.min(BUY_MAX, left, Math.floor(own.coins / price), Math.floor(roomFor(own.pack, kind, quality) / boxOf(kind)))
   const n = Math.max(1, Math.min(many, most))
-  const lack = !left ? '售罄' : own.coins < price ? '金币不足' : !most ? '背包已满' : null
+  const lack = !left ? t('weat.shop.soldOut') : own.coins < price ? t('weat.no.coins') : !most ? t('weat.no.packFull') : null
 
   return (
     <GlassDialogContent className={cn(PANEL, 'flex h-[min(88dvh,760px)] w-[min(94vw,920px)] flex-col sm:h-[min(82dvh,620px)] landscape-phone:h-[calc(100dvh-1rem)]')}>
-      <DialogHead title={placeOfId(shop.id)?.name} note={<p className={NOTE}><span className={VALUE}>{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟</span>后补货</p>}>
+      <DialogHead title={placeName(shop.id)} note={<p className={NOTE}>{t.rich('weat.shop.restock', { n: Math.ceil((truckAt - now) / MINUTE_MS) })}</p>}>
         <Coins n={own.coins} className="text-[15px] font-semibold" />
       </DialogHead>
       {isTill && (
-        <GlassButtonGroup size="md" aria-label="交易" className="flex w-full shrink-0">
+        <GlassButtonGroup size="md" aria-label={t('weat.shop.trade')} className="flex w-full shrink-0">
           {[false, true].map((sells) => (
             <GlassButtonGroupItem key={`${sells}`} aria-pressed={sells === isSelling} className={cn('min-w-0 flex-1 !px-0', placeLook(sells === isSelling))} onMouseDown={keepNoFocus} onClick={() => setIsSelling(sells)}>
-              {sells ? '出售' : '购买'}
+              {t(sells ? 'weat.shop.selling' : 'weat.shop.buying')}
             </GlassButtonGroupItem>
           ))}
         </GlassButtonGroup>
       )}
       {isSelling && <SellView shop={shop} sold={sold} pack={own.pack} now={now} isAsked={askedAt === shows} onSell={trade} pictureOf={pictureOf} />}
       {!isSelling && shelves.length > 1 && (
-        <GlassButtonGroup size="md" aria-label="货架" className="flex w-full shrink-0">
+        <GlassButtonGroup size="md" aria-label={t('weat.shop.shelves')} className="flex w-full shrink-0">
           {shelves.map((s) => (
             <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('min-w-0 flex-1 !px-0', placeLook(s === at))} onMouseDown={keepNoFocus} onClick={() => (LAST_SHELF.set(shop.id, s), setShelf(s), setPicked(null), setMany(1))}>
-              {SHELF_NAMES[s]}
+              {kindName(s)}
             </GlassButtonGroupItem>
           ))}
         </GlassButtonGroup>
       )}
       {!isSelling && <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row landscape-phone:flex-row">
-        <div role="group" aria-label={SHELF_NAMES[at]} className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-3 landscape-phone:grid-cols-3">
+        <div role="group" aria-label={kindName(at)} className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-3 landscape-phone:grid-cols-3">
           {here.map((k) => {
             const isLeft = leftAt(shop, k, sold)
             const q = qualityOf(shop, k, sold.truck)
@@ -110,13 +114,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
                 <span className="mt-auto flex max-w-full flex-wrap items-center justify-center gap-x-3 text-[13px] leading-4 font-normal tabular-nums">
                   <Coins n={priceAt(shop.kind, k, q)} />
                   {/* (In the colour of what it is on: the one chosen is light.) */}
-                  {isLeft ? (
-                    <span>
-                      <span className="opacity-70">剩余</span> {isLeft}
-                    </span>
-                  ) : (
-                    <span className={k === kind ? 'text-chosen-destructive' : 'text-destructive'}>售罄</span>
-                  )}
+                  {isLeft ? <span className="text-current/70">{richOf(['weat.shop.left', { n: isLeft }], k === kind ? ON_CHOSEN : undefined)}</span> : <span className={k === kind ? 'text-chosen-destructive' : 'text-destructive'}>{t('weat.shop.soldOut')}</span>}
                 </span>
               </GlassButton>
             )
@@ -131,17 +129,17 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
             <Facts stack={newStack(kind, now, 1, quality)} className="sm:grid-cols-2 landscape-phone:grid-cols-3" />
           </div>
           <div className="flex items-center gap-2">
-            <GlassButton size="lg" aria-label="减少" className="w-12 !px-0" disabled={n <= 1} onClick={() => setMany(n - 1)}>
+            <GlassButton size="lg" aria-label={t('weat.shop.fewer')} className="w-12 !px-0" disabled={n <= 1} onClick={() => setMany(n - 1)}>
               <HugeiconsIcon icon={MinusSignIcon} />
             </GlassButton>
-            <span className="min-w-8 text-center text-[17px] font-semibold tabular-nums" aria-label="数量">
+            <span className="min-w-8 text-center text-[17px] font-semibold tabular-nums" aria-label={t('weat.shop.amount')}>
               {n}
             </span>
-            <GlassButton size="lg" aria-label="增加" className="w-12 !px-0" disabled={n >= most} onClick={() => setMany(n + 1)}>
+            <GlassButton size="lg" aria-label={t('weat.shop.more')} className="w-12 !px-0" disabled={n >= most} onClick={() => setMany(n + 1)}>
               <HugeiconsIcon icon={PlusSignIcon} />
             </GlassButton>
             <GlassButton size="lg" material="tinted" className={cn('min-w-0 flex-1', ACCENT)} disabled={!!lack || askedAt === shows} onClick={() => trade({ kind, n, q: quality })}>
-              {lack ?? `购买 ${price * n}`}
+              {lack ?? t('weat.shop.buy', { price: price * n })}
             </GlassButton>
           </div>
         </div>

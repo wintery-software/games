@@ -17,8 +17,9 @@ const COOK_COST = 0.6
 const COOK_LUCK = 2
 const COOK_LUCK_MORE = 0.5
 
-/** What each store takes, in the words of a refusal. */
-const TAKES = { cupboard: '食物', fridge: '食物', dress: '衣物' } as const
+/** What each store takes nothing but, and that there is none of it, in the words of a refusal. */
+const ONLY = { cupboard: 'weat.no.onlyFood', fridge: 'weat.no.onlyFood', dress: 'weat.no.onlyClothes' } as const
+const NONE = { cupboard: 'weat.no.noFood', fridge: 'weat.no.noFood', dress: 'weat.no.noClothes' } as const
 
 const storeOf = (p: Player) => (p.store ??= newStore())
 
@@ -40,23 +41,22 @@ const store = (kind: StoreKind): Act => (p, { put, putAll, take, move, to }, hos
   // (A changing room keeps nothing: there one only looks at what one wears.)
   if (!planOf(host.place.id)?.isPrivate) return host.show({ slots: [] } satisfies StoreShows)
   const slots = storeOf(p)[kind]
-  const name = host.fixture.name ?? ''
+  const full = () => host.no('weat.no.storeFull', { store: [host.fixture.name!] })
   const isCold = kind === 'fridge'
   const as = (s: Stack) => s
-  const what = TAKES[kind]
   const isIn = (pack: Pack, at: unknown): at is number => Number.isInteger(at) && !!pack[at as number]
   if (isIn(p.pack, put)) {
-    if (!isKeptIn(kind, p.pack[put]!.kind)) host.no(`${name}仅可存放${what}`)
+    if (!isKeptIn(kind, p.pack[put]!.kind)) host.no(ONLY[kind], { store: [host.fixture.name!] })
     else if (carryOver(p.pack, put, slots, host.now, isCold ? chilled : as, true, to)) host.packNew()
-    else host.no(`${name}已满`)
+    else full()
   } else if (putAll === true) {
     const all = p.pack.flatMap((s, i) => (s && isKeptIn(kind, s.kind) ? [i] : []))
     if (all.filter((i) => carryOver(p.pack, i, slots, host.now, isCold ? chilled : as, true)).length) host.packNew()
-    if (!all.length) host.no(`背包内无${what}`)
-    else if (all.some((i) => p.pack[i])) host.no(`${name}已满`)
+    if (!all.length) host.no(NONE[kind])
+    else if (all.some((i) => p.pack[i])) full()
   } else if (isIn(slots, take)) {
     if (carryOver(slots, take, p.pack, host.now, isCold ? warmed : as, false, to)) host.packNew()
-    else host.no('背包已满')
+    else host.no('weat.no.packFull')
   } else if (isIn(slots, move) && Number.isInteger(to) && slots[to as number] !== undefined) {
     moveIn(slots, move, to as number)
     host.packNew()
@@ -94,10 +94,10 @@ const cook: Act = (p, { make }, host) => {
   // On copies, to be theirs only once all of it is done.
   const [pack, cupboard, fridge] = all().map((slots) => slots.map((s) => s && { ...s }))
   const good = takeAll([pack, cupboard, fridge], recipe.needs, host.now)
-  if (good === null) return host.no('食材不足'), show()
+  if (good === null) return host.no('weat.no.ingredients'), show()
   const quality = rollQuality(COOK_LUCK + COOK_LUCK_MORE * good, host.rnd)
   const affixes = rollFoodAffixes(recipe.main, quality, host.rnd)
-  if (addTo(pack, newStack(recipe.makes, host.now, recipe.n, quality, affixes), host.now)) host.no('背包已满')
+  if (addTo(pack, newStack(recipe.makes, host.now, recipe.n, quality, affixes), host.now)) host.no('weat.no.packFull')
   else {
     p.pack = pack
     p.store = { ...storeOf(p), cupboard, fridge }
@@ -110,7 +110,7 @@ const cook: Act = (p, { make }, host) => {
 }
 
 const sleep: Act = (p, _ask, host) => {
-  if (isRested(p.stamina)) return host.no('体力充沛，无需休息')
+  if (isRested(p.stamina)) return host.no('weat.no.rested')
   host.rest('sleep')
 }
 const sit: Act = (_p, _ask, host) => host.rest('sit')

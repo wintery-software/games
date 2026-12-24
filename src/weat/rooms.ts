@@ -5,6 +5,7 @@
 // Rooms lie in the same coordinates as the land, past its east edge, each in a place of its own (`slot`): so walking,
 // blows, zombies and things on the ground go on in them as they do outside.
 
+import type { Key } from '../i18n/keys'
 import { CHUNK, CHUNK_CELLS, cornerOf, HEIGHT, inChunk, isAmongRooms, ROOMS_D, ROOMS_X } from './grid'
 import { cellOf } from './kinds'
 import type { GateKind } from './passage'
@@ -34,11 +35,11 @@ const INWARD: Record<Side, [x: number, z: number]> = { north: [0, 1], east: [-1,
 /**
  * Something that stands in a room, over whole cells: from its north-west corner, `w` along x and `d` along z.
  * `faces`: the side of the room its front is toward. `isFlat`: walked over (a rug). `does`: what one near it may do with it: the
- * name of an act (roomActs.ts) and of its panel (components/WeatRoom.tsx); `name`: as the button and the panel call it.
+ * name of an act (roomActs.ts) and of its panel (components/WeatRoom.tsx); `name`: what the button and the panel call it, `place`: or the place whose door it is (say.ts `thingName`).
  * `isLow`: a shot, and a look, goes over it (sight.ts).
  * `parts`: what it is made of, where it is several pieces used as one (`wholeOf`); it stands where they do, not between them.
  */
-export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: string; does?: string; isFlat?: boolean; isLow?: boolean; parts?: readonly Fixture[] }
+export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: Key; place?: string; does?: string; isFlat?: boolean; isLow?: boolean; parts?: readonly Fixture[] }
 
 /** `joins`: the zones to the north or west of it, and to the south or east; `signs`: what is over it, on its face to each. */
 export type Swing = Area & { id: string; joins: readonly [RoomZoneId, RoomZoneId]; signs?: readonly [string, string] }
@@ -89,8 +90,8 @@ export type Place = {
   id: string
   /** The room: one of ROOMS (rooms/all.ts); none behind the doors of a place that is shut. */
   room: string | null
-  /** What it is called everywhere, on the map, on its sign, at its door and in its panels: a business by its name in brands.ts, a public place by its own. */
-  name: string
+  /** What it is called everywhere, on the map, on its sign, at its door and in its panels: a business by its name in brands.ts, a public place by its own; none: it is called by a message of its own (`weat.place`, say.ts `placeName`). */
+  name?: string
   area?: string
   /** A name anyone knows, a chain's: it is on the player's map. (What is of use in the game always is: landmarks.ts.) */
   isKnown?: boolean
@@ -131,7 +132,7 @@ export function roomZoneAt(plan: RoomPlan, slot: number, at: { x: number; z: num
 const farFrom = (a: Area, x: number, z: number) => Math.hypot(Math.max(a.x - x, 0, x - a.x - a.w), Math.max(a.z - z, 0, z - a.z - a.d))
 
 /** Several pieces that do the same, as one thing: outlined, named and used together, each drawn as it is. */
-export function wholeOf(id: string, name: string, parts: readonly Fixture[]): Fixture {
+export function wholeOf(id: string, name: Key, parts: readonly Fixture[]): Fixture {
   const [x, z] = [Math.min(...parts.map((p) => p.x)), Math.min(...parts.map((p) => p.z))]
   const [w, d] = [Math.max(...parts.map((p) => p.x + p.w)) - x, Math.max(...parts.map((p) => p.z + p.d)) - z]
   return { ...parts[0], id, name, x, z, w, d, parts }
@@ -151,7 +152,7 @@ export function entryOf(plan: RoomPlan, slot: number): Point & { facing: number 
 }
 const FACING: Record<Side, Side> = { north: 'south', east: 'west', south: 'north', west: 'east' }
 /** The way out, as one more of the things in a room there is something to do with (doings.ts): for the page. */
-export const exitOf = (plan: RoomPlan): Fixture => ({ id: 'exit', kind: 'exit', ...doorway(plan), faces: FACING[plan.door.side], name: '出口', does: 'leave' })
+export const exitOf = (plan: RoomPlan): Fixture => ({ id: 'exit', kind: 'exit', ...doorway(plan), faces: FACING[plan.door.side], name: 'weat.thing.exit', does: 'leave' })
 /** Whether the way out is at hand to someone in a room. */
 export function isLeaving(plan: RoomPlan, slot: number, at: { x: number; z: number }, slack = 0) {
   const { x, z } = originOf(slot)

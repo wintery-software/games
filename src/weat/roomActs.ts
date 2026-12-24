@@ -1,6 +1,7 @@
 // What is done with the things in the rooms (rooms.ts: a fixture's `does`), on the server: an act by each name, heard
 // only from someone at that thing. Each kind of room has its acts in a file of its own.
 
+import type { Say } from '../i18n/keys'
 import { errandAct } from './errandActs'
 import type { Player } from './game'
 import { HOME_ACTS } from './roomActs/home'
@@ -33,7 +34,7 @@ export type ActHost = {
   /** They lie down in it to sleep, until they are rested or do anything else; or sit down on it, until they get up. */
   rest: (how: Rest) => void
   /** To this player alone: a refusal in words; or what the thing has to show, for its panel (components/WeatRoom.tsx). */
-  no: (text: string) => void
+  no: Say
   show: (what: unknown) => void
   /** The paper of the lane they are at (range.ts): sent so far off, or a new one there. */
   paper: (to: Partial<Paper>) => void

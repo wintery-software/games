@@ -1,6 +1,9 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { affixCategory, affixesMost, affixFrom, affixName, affixQuality, BLEED_HARM, BLEED_S, rollFoodAffixes, rollWeaponAffix, type Affix } from '@/weat/affixes'
+import { richOf, textOf } from '@/i18n'
+import { affixName } from '@/weat/say'
+import { affixCategory, affixesMost, affixFrom, affixQuality, BLEED_HARM, BLEED_S, rollFoodAffixes, rollWeaponAffix, type Affix } from '@/weat/affixes'
 import { type Effects, give, type Powers } from '@/weat/effectKinds'
 import { AFFIX_COST, BENCH_MOST, benchCost, chanceOf, lookOf, partsFor, partsIn, scrapOf, type ForgeShows } from '@/weat/forge'
 import { type Player, World } from '@/weat/game'
@@ -21,6 +24,8 @@ import { effort, guard, loadMost, might, pace } from '@/weat/stats'
 import { hasSight, openTo, partOf, statOf, WEAPON_AFFIX_IDS, type WeaponAffixId } from '@/weat/weaponAffixes'
 import { zombieOf } from '@/weat/zombies'
 import { through, VILLAGE } from './weatVillage'
+
+const words = ({ does }: ReturnType<typeof toldOf>[number]) => renderToStaticMarkup(richOf(does)).replace(/<[^>]*>/g, '')
 
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -52,7 +57,7 @@ describe('an affix', () => {
     expect(kgOf([withOne('ak47', 'drum', 0.6)])).toBeCloseTo(GUNS.ak47.kg * 1.35)
   })
   test('is told as what each thing it does comes to, and whether that is for the worse', () => {
-    const told = (kind: Stack['kind'], id: Affix['id'], by: number, q?: Stack['q']) => toldOf(id, by, withOne(kind, id, by, q)).map((t) => `${t.text}${t.gain && ` (${t.gain})`}${t.isWorse ? ' !' : ''}`)
+    const told = (kind: Stack['kind'], id: Affix['id'], by: number, q?: Stack['q']) => toldOf(id, by, withOne(kind, id, by, q)).map((t) => `${words(t)}${t.gain && ` (${t.gain})`}${t.isWorse ? ' !' : ''}`)
     expect(told('ar15', 'drum', 1)).toEqual(['装弹量 +100% (+30)', '重量 +20% (+0.65) !', '散布 +15% (+0.21°) !', '装填时间 +15% (+0.3) !'])
     expect(told('shotgun', 'hotLoad', 0.18)[0]).toBe('伤害 +18% (+6\u00a0×\u00a08)')
     expect(told('pistol', 'matchTrigger', 0.12)).toEqual(['射速 +12% (+0.4)', '暴击几率 +6%'])
@@ -61,10 +66,10 @@ describe('an affix', () => {
     // What is never worn is not worn the sooner.
     expect(told('katana', 'honedEdge', 0.15, 3)).toHaveLength(2)
     expect(told('katana', 'honedEdge', 0.15, 4)).toEqual(['伤害 +15% (+12)'])
-    expect(toldOf('strong', 0.15)[0].text).toBe('伤害 +15%，5\u00a0分钟')
-    expect(toldOf('hearty', 7.5)[0].text).toBe('负重上限 +7.5\u00a0kg，8\u00a0分钟')
-    expect(toldOf('refreshing', 0)[0].text).toBe('免疫中毒，5\u00a0分钟')
-    expect(toldOf('filling')[0].text).toBe('饱足时间 +50~100%')
+    expect(words(toldOf('strong', 0.15)[0])).toBe('伤害 +15%，5 分钟')
+    expect(words(toldOf('hearty', 7.5)[0])).toBe('负重上限 +7.5 kg，8 分钟')
+    expect(words(toldOf('refreshing', 0)[0])).toBe('免疫中毒，5 分钟')
+    expect(words(toldOf('filling')[0])).toBe('饱足时间 +50~100%')
     expect(toldOf('filling', 0.5, withOne('pizza', 'filling', 0.5))[0].gain).toMatch(/^\+\d+:\d\d$/)
   })
   test('shows where a gun would shoot, if it is something to aim by', () => {
@@ -223,7 +228,7 @@ describe('a dish', () => {
     give(effects, 'tireless', 300, {}, 0.3, powers)
     give(effects, 'hearty', 300, {}, 5, powers)
     const self = { health: 100, pack: [newStack('sledgehammer', NOW), newStack('sledgehammer', NOW), newStack('shovel', NOW)], worn: { vest: 'stabVest' as const }, effects, powers }
-    expect(might(self)).toEqual({ value: 1.25, parts: [['强壮', 0.25]] })
+    expect(might(self)).toEqual({ value: 1.25, parts: [['weat.effect.strong', 0.25]] })
     expect(effort(self).value).toBeCloseTo(0.7)
     expect(guard(self).value).toBeCloseTo(1 - 0.84 * 0.9)
     expect(loadMost(self).value).toBe(15)
@@ -255,7 +260,7 @@ function atHome(rnd = seeded()) {
     Object.assign(p, { x: x + f.x + f.w / 2, z: z + f.z + f.d / 2, y: FLOOR_Y })
     w.hear('a', { t: 'act', fixture: f.id, ask: asked })
     const told = w.drain().each.map((e) => e.msg)
-    return { no: told.flatMap((m) => (m.t === 'no' ? [m.text] : [])), shows: told.flatMap((m) => (m.t === 'shows' ? [m.what] : [])).at(-1) }
+    return { no: told.flatMap((m) => (m.t === 'no' ? [textOf(m.said)] : [])), shows: told.flatMap((m) => (m.t === 'shows' ? [m.what] : [])).at(-1) }
   }
   return { w, p, ask }
 }

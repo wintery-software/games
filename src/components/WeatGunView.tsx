@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { GUNS, type GunKind } from '@/weat/guns'
+import type { GunKind } from '@/weat/guns'
 import type { GunView } from '@/weat/gunView'
+import { gearName } from '@/weat/say'
 
 /** The gun's model, turned about by hand (weat/gunView.ts). */
 export function WeatGunView({ kind }: { kind: GunKind }) {
@@ -19,5 +20,5 @@ export function WeatGunView({ kind }: { kind: GunKind }) {
     }
   }, [])
   useEffect(() => view?.show(kind), [view, kind])
-  return <div ref={box} role="img" aria-label={`${GUNS[kind].name}模型`} className="relative h-52 overflow-hidden rounded-2xl bg-muted landscape-phone:h-40" />
+  return <div ref={box} role="img" aria-label={`${gearName(kind)}模型`} className="relative h-52 overflow-hidden rounded-2xl bg-muted landscape-phone:h-40" />
 }

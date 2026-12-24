@@ -8,7 +8,7 @@ import { PLACES } from './rooms/all'
 
 /** What sort of place it is: each has an icon of its own (components/mapIcons.ts). */
 export type LandmarkKind = 'home' | 'flats' | 'fuel' | 'guns' | 'aid' | 'police' | 'station' | 'underpass' | 'food' | 'garage' | 'warehouse' | 'office' | 'bank' | 'clinic' | 'store' | 'shut'
-/** `x`, `z`: where it is shown; `to`: where one who goes there is sent (in a building, the world finds its door: rising.ts); `rank`: the less, the sooner it is shown; `name`: none where the map knows none. */
+/** `x`, `z`: where it is shown; `to`: where one who goes there is sent (in a building, the world finds its door: rising.ts); `rank`: the less, the sooner it is shown; `name`: its own; none where it has none, or one that differs by the language (say.ts `placeName`). */
 export type Landmark = { id: string; kind: LandmarkKind; name?: string; x: number; z: number; to: { x: number; z: number }; rank: number }
 
 /** By the room behind its door: what it is, and its rank. One of a room not told here is a shop to search. */

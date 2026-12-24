@@ -7,6 +7,7 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, 
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
 import { SQUARE_PX } from '@/components/weatSmallMap'
 import { PIN_PX, useMap, useMapSheet } from '@/components/useWeatMap'
+import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { toLatLon } from '@/weat/geo'
 import { mapTurnOf, northOnMap } from '@/weat/map'
@@ -40,12 +41,12 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
   useMap(play, canvas, next, null, 0)
   return (
     <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
-      <button type="button" aria-label="地图" aria-keyshortcuts="M" data-map="" className="block aspect-square w-full rounded-full" onClick={onOpen}>
+      <button type="button" aria-label={t('weat.hud.map')} aria-keyshortcuts="M" data-map="" className="block aspect-square w-full rounded-full" onClick={onOpen}>
         <canvas ref={canvas} className="block size-full [image-rendering:pixelated]" />
       </button>
       {/* (Where a line at half a right angle from the middle meets the rim.) */}
       {onNorth && (
-        <GlassButton aria-label="转回正北" className="absolute top-[85.4%] left-[14.6%] size-fit !h-auto -translate-x-1/2 -translate-y-1/2 rounded-full border-0 !bg-transparent !p-0" onClick={onNorth}>
+        <GlassButton aria-label={t('weat.map.north')} className="absolute top-[85.4%] left-[14.6%] size-fit !h-auto -translate-x-1/2 -translate-y-1/2 rounded-full border-0 !bg-transparent !p-0" onClick={onNorth}>
           <Compass needle={needle} square={SQUARE_PX} />
         </GlassButton>
       )}
@@ -57,17 +58,17 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
 /** What turns a map and brings it back, at its lower right: the same on the whole map and the dev panel's. */
 export function MapButtons({ needle, onTurn, onNorth, onPlayer, size = 'md', className }: ReturnType<typeof useMapSheet>['buttons'] & { size?: 'sm' | 'md'; className?: string }) {
   return (
-    <GlassButtonGroup orientation="vertical" size={size} aria-label="地图控制" className={cn('absolute overflow-hidden', className)}>
-      <GlassButtonGroupItem aria-label="向左旋转" aria-keyshortcuts="E" className="rounded-none" onClick={() => onTurn(-1)}>
+    <GlassButtonGroup orientation="vertical" size={size} aria-label={t('weat.map.controls')} className={cn('absolute overflow-hidden', className)}>
+      <GlassButtonGroupItem aria-label={t('weat.map.turnLeft')} aria-keyshortcuts="E" className="rounded-none" onClick={() => onTurn(-1)}>
         <HugeiconsIcon icon={RotateCcwIcon} />
       </GlassButtonGroupItem>
-      <GlassButtonGroupItem aria-label="向右旋转" aria-keyshortcuts="Q" className="rounded-none" onClick={() => onTurn(1)}>
+      <GlassButtonGroupItem aria-label={t('weat.map.turnRight')} aria-keyshortcuts="Q" className="rounded-none" onClick={() => onTurn(1)}>
         <HugeiconsIcon icon={RotateCwIcon} />
       </GlassButtonGroupItem>
-      <GlassButtonGroupItem aria-label="转回正北" className="rounded-none" onClick={onNorth}>
+      <GlassButtonGroupItem aria-label={t('weat.map.north')} className="rounded-none" onClick={onNorth}>
         <Compass needle={needle} />
       </GlassButtonGroupItem>
-      <GlassButtonGroupItem aria-label="我的位置" className="rounded-none" onClick={onPlayer}>
+      <GlassButtonGroupItem aria-label={t('weat.map.me')} className="rounded-none" onClick={onPlayer}>
         <HugeiconsIcon icon={Gps01Icon} />
       </GlassButtonGroupItem>
     </GlassButtonGroup>
@@ -127,7 +128,7 @@ export function WholeMap({ play }: { play: Play }) {
           : 'h-[min(82dvh,720px)] w-[min(94vw,960px)] [--edge-b:12px] [--edge-l:12px] [--edge-r:12px] [--edge-t:12px] landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:w-[calc(100vw-2*max(8px,env(safe-area-inset-left),env(safe-area-inset-right)))]',
       )}
     >
-      <GlassDialogTitle className="sr-only">地图</GlassDialogTitle>
+      <GlassDialogTitle className="sr-only">{t('weat.hud.map')}</GlassDialogTitle>
       <Sheet {...{ play, isFull, onSize }} />
     </GlassDialogContent>
   )
@@ -144,7 +145,7 @@ export function Guide({ play, isHidden = false }: { play: Play; isHidden?: boole
         style.visibility = way ? '' : 'hidden'
         if (!way) return
         style.transform = `translate(${way.x.toFixed(1)}px, ${way.y.toFixed(1)}px) translate(-50%, -100%)`
-        write(far.current, `${Math.round(way.far)} 米`)
+        write(far.current, t('weat.unit.metres', { n: Math.round(way.far) }))
       }),
     [play],
   )
@@ -204,14 +205,14 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
       <div className="absolute top-(--edge-t) right-(--edge-r) flex gap-2">
         {/* (The map itself is dragged, and it has no head: the window is moved by this.) */}
         {!isFull && !isDocked && (
-          <GlassButton aria-label="移动窗口" data-window-grip="" tabIndex={-1} className="cursor-grab w-10 !px-0">
+          <GlassButton aria-label={t('weat.map.move')} data-window-grip="" tabIndex={-1} className="cursor-grab w-10 !px-0">
             <HugeiconsIcon icon={DragDropIcon} />
           </GlassButton>
         )}
-        <GlassButton aria-label={isFull ? '缩小' : '放大'} className="w-10 !px-0" onClick={onSize}>
+        <GlassButton aria-label={t(isFull ? 'weat.map.smaller' : 'weat.map.larger')} className="w-10 !px-0" onClick={onSize}>
           <HugeiconsIcon icon={isFull ? ArrowShrink02Icon : ArrowExpand01Icon} />
         </GlassButton>
-        <GlassDialogClose data-head-close="" aria-label="关闭" className="w-10 !px-0">
+        <GlassDialogClose data-head-close="" aria-label={t('shared.do.close')} className="w-10 !px-0">
           <HugeiconsIcon icon={Cancel01Icon} />
         </GlassDialogClose>
       </div>

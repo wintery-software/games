@@ -1,5 +1,6 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { textOf } from '@/i18n'
 import { carryOf, CLOTHES, coverOf, guardOf, paceOf, WEAR_PLACES } from '@/weat/clothes'
 import { type Player, World } from '@/weat/game'
 import { gearOf, HAND_SLOTS, isSpoiled, newStack, PACK_SLOTS, roomFor, stackOf } from '@/weat/gear'
@@ -18,7 +19,7 @@ function make(rnd = () => 0.5) {
   const w = new World(sandbox, VILLAGE, undefined, rnd, () => NOON, undefined, { isBuildable: false, hasZombies: false })
   return { w, p: w.join('a', '甲') }
 }
-const refusals = (w: World) => w.drain().each.flatMap((e) => (e.msg.t === 'no' ? [(e.msg as Extract<FromWorld, { t: 'no' }>).text] : []))
+const refusals = (w: World) => w.drain().each.flatMap((e) => (e.msg.t === 'no' ? [textOf((e.msg as Extract<FromWorld, { t: 'no' }>).said)] : []))
 
 describe('clothes', () => {
   test('put on, they leave the pack; another in their place sends them back to it', () => {

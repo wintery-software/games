@@ -1,6 +1,7 @@
 // Who is in which room behind the map's doors (rooms.ts), on the server: in and out, the zombies in them, and what is
 // kept of each room. Part of the world (game.ts), which asks it.
 
+import type { Key, SaidArgs } from '../i18n/keys'
 import { doorAt, doorsOf, outOf, type Door } from './doors'
 import type { Here } from './game'
 import { CHUNK, cornerOf, isAmongRooms, SQUARES, type Grid } from './grid'
@@ -57,7 +58,7 @@ type Host = {
   /** Put somewhere at once, and told of it. */
   tell: (news: News) => void
   place: (p: Here, at: { x: number; y: number; z: number; facing: number }, inside: InRoom | null) => void
-  no: (p: Here, text: string) => void
+  no: <K extends Key>(p: Here, key: K, ...values: SaidArgs<K>) => void
   say: (p: Here, msg: FromWorld) => void
   packNew: (p: Here) => void
   ownNew: (p: Here) => void
@@ -69,7 +70,7 @@ type Host = {
   /** What is kept of a room has changed. */
   keep: (place: string) => void
   /** Why nothing is sold to them now, if nothing is (staff.ts). */
-  refuses: (p: Here) => string | null
+  refuses: (p: Here) => 'weat.no.staffRefuses' | 'weat.no.noStaff' | null
   /** The papers of a room's range, and the one before them there made otherwise (range.ts). */
   papersIn: (slot: number) => PaperInfo[]
   paper: (p: Here, to: Partial<Paper>) => void
@@ -139,7 +140,7 @@ export class Indoors {
     const door = !p.inside && !p.passing && doorAt(this.doors, p, SLACK)
     if (!door) return
     const plan = planOf(door.place)
-    if (plan.isPrivate && !p.flat) return this.host.no(p, '尚未认领住所')
+    if (plan.isPrivate && !p.flat) return this.host.no(p, 'weat.no.noHome')
     this.pass(p, 'in', goIn(gateOf(door), p).takes, this.guard(p), this.doors.indexOf(door))
   }
   /** Whether nothing harms them on a way they begin now. */
@@ -299,7 +300,7 @@ export class Indoors {
       tellStamina: () => host.tellStamina(p),
       strain: (n) => host.strain(p, n),
       rest: (how) => host.rest(p, fixture.id, how),
-      no: (text) => host.no(p, text),
+      no: (key, ...values) => host.no(p, key, ...values),
       show: (what) => host.say(p, { t: 'shows', fixture: fixture.id, what }),
       paper: (to) => host.paper(p, to),
       state,

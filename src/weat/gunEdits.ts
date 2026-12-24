@@ -15,9 +15,9 @@ type GunField = Of & { read: (k: GunKind) => number; write: (k: GunKind, v: numb
 type Numbers = { [K in keyof Gun]-?: NonNullable<Gun[K]> extends number ? K : never }[keyof Gun]
 const own = (key: Numbers, of: Of): GunField => ({ ...of, read: (k) => (GUNS[k] as Gun)[key] ?? 0, write: (k, v) => void ((GUNS[k] as Gun)[key] = v) })
 /** How often it is among what a kind of box holds, against all else in it. */
-const inBox = (box: 'locker' | 'evidence' | 'equipment'): GunField => {
+const inBox = (box: 'locker' | 'evidence' | 'equipment', name: string): GunField => {
   const shares: Partial<Record<GunKind, number>> = BOXES[box].shares
-  return { name: `${BOXES[box].name}权重`, min: 0, max: 100, read: (k) => shares[k] ?? 0, write: (k, v) => void (shares[k] = v) }
+  return { name: `${name}权重`, min: 0, max: 100, read: (k) => shares[k] ?? 0, write: (k, v) => void (shares[k] = v) }
 }
 
 /** What may be set of a gun, in the order it is shown in, by what it is about. */
@@ -49,9 +49,9 @@ export const GUN_FIELD_GROUPS = [
     fields: {
       price: { name: '价格', unit: '金币', min: 1, max: 1_000_000, isWhole: true, read: (k) => PRICES[k] ?? 0, write: (k, v) => void (PRICES[k] = v) },
       lack: { name: '枪店缺货率', isShare: true, unit: '%', min: 0, max: 1, read: lackOf, write: (k, v) => void (LACKS[k] = v) },
-      locker: inBox('locker'),
-      evidence: inBox('evidence'),
-      equipment: inBox('equipment'),
+      locker: inBox('locker', '储物柜'),
+      evidence: inBox('evidence', '证物柜'),
+      equipment: inBox('equipment', '警用装备柜'),
     },
   },
 ] as const satisfies readonly { name: string; fields: Record<string, GunField> }[]

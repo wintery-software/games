@@ -7,12 +7,14 @@ import { drawBadge, drawPlayer, drawZombies, drawZones } from '@/components/mapM
 import type { TurnCompass } from '@/components/WeatCompass'
 import { drawRoom } from '@/components/weatRoomMap'
 import { SmallMap, SQUARE_PX } from '@/components/weatSmallMap'
+import { useLocale } from '@/i18n'
 import { isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
-import { type Landmark, landmarksOf } from '@/weat/landmarks'
+import type { Landmark } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
 import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, type Over } from '@/weat/mapNames'
 import type { Play, RoomNow } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
+import { placesOnMap } from '@/weat/say'
 import { DRAG_RAD } from '@/weat/turning'
 import { isHard } from '@/weat/zones'
 
@@ -61,11 +63,12 @@ export type Mark = Place & { color: string }
 export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, next: (dt: number, w: number, h: number) => View | null, names: RefObject<MapNames | null> | null, arrowPx: number, marks: Mark[] = []) {
   const now = useRef({ next, marks })
   now.current = { next, marks }
+  const locale = useLocale()
   useEffect(() => {
     const el = canvas.current!
     const g = el.getContext('2d')!
     let [w, h, raf, last, was] = [0, 0, 0, performance.now(), '']
-    let [landmarks, flat, laid] = [landmarksOf(play.flat), play.flat, '']
+    let [landmarks, flat, laid] = [placesOnMap(play.flat), play.flat, '']
     const font = `600 ${NAME_PX}px ${getComputedStyle(document.body).fontFamily}`
     const widths = new Map<string, number>()
     const widthOf = (text: string) => {
@@ -98,7 +101,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       if (el.width !== Math.round(w * dpr)) el.width = Math.round(w * dpr)
       if (el.height !== Math.round(h * dpr)) el.height = Math.round(h * dpr)
       if (room) return drawRoom(g, room, view.turn, w)
-      if (play.flat !== flat) [landmarks, flat, laid] = [landmarksOf(play.flat), play.flat, '']
+      if (play.flat !== flat) [landmarks, flat, laid] = [placesOnMap(play.flat), play.flat, '']
       if (isSmall) return drawSmall(g, play, view, me, w, landmarks, zombies)
       if (names) {
         // What lies over the names, to a few pixels: they are laid out anew only once it has gone so far.
@@ -115,7 +118,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
     }
     raf = requestAnimationFrame(turn)
     return () => (cancelAnimationFrame(raf), ro.disconnect())
-  }, [play, canvas, names, arrowPx])
+  }, [play, canvas, names, arrowPx, locale])
 }
 
 /** The land, and the way they are led along, on a canvas whose middle is its zero. */

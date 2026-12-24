@@ -10,6 +10,7 @@ import { Section } from '@/components/WeatAdminSection'
 import { WeatAdminTips } from '@/components/WeatAdminTips'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { GunEdits } from '@/weat/gunEdits'
+import type { EditedTips } from '@/weat/tips'
 
 // Weat's own admin page (/weat/admin/), on a test server only, for its admins (worker/admin.ts): what the game tells and
 // holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. One section for
@@ -71,7 +72,7 @@ export default function WeatAdmin() {
             </div>
             {/* (Kept as the other is looked at: what is typed there and not kept yet stays.) */}
             <TabsContent value="tips" keepMounted>
-              <Section<string[]> what="tips">{(kept, onStale) => <WeatAdminTips {...{ kept, onStale }} />}</Section>
+              <Section<EditedTips> what="tips">{(kept, onStale) => <WeatAdminTips {...{ kept, onStale }} />}</Section>
             </TabsContent>
             <TabsContent value="guns" keepMounted>
               <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale }} isOpen={tab === 'guns'} />}</Section>

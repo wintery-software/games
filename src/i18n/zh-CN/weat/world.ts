@@ -1,0 +1,99 @@
+// What is told over the world, and at the way into it.
+
+export default {
+  /** What is asked at the boards of errands (errands.ts). */
+  errand: {
+    gather: '搜集 {thing} ×{n}',
+    clear: '清剿 {place}',
+    scout: '侦察 {place}',
+    carry: '送货 {place}',
+    back: '返回 {place}',
+    soFar: '{errand} · {done} / {n}',
+    handIn: '交付',
+    quit: '放弃',
+    renewed: '{n} 分钟后更新',
+  },
+  world: {
+    came: '{name} 进入世界',
+    rested: '体力已完全恢复',
+    /** Over the player, at a new level. */
+    levelUp: '等级 {n}',
+    /** Coins on the ground, and how many. */
+    coins: '金币{times}',
+    landFailed: '地图加载失败，请检查网络',
+    outdated: '世界已更新，请刷新页面',
+    elsewhere: '已在其他页面进入',
+    noBombs: '炸弹用完，稍后自动补充',
+    byCode: '机器上的东西由代码搭建',
+  },
+  /** Round the world as it is played. */
+  hud: {
+    menu: '菜单',
+    meters: { car: '车况', fuel: '油量', now: '当前' },
+    reloading: '装填',
+    /** Before a zombie's level, or a zone's on the map; a space after it. */
+    level: '等级 ',
+    attack: '攻击',
+    jump: '跳',
+    map: '地图',
+    loading: '加载',
+    weather: '天气：{kind} {temperature}°C',
+    /** Before a line of the survival guide (tips.ts); a space after it where the language has one. */
+    didYouKnow: '你知道吗：',
+    held: '按 [空格] 挣脱',
+    heldTouch: '点按跳跃按钮挣脱',
+  },
+  /** The whole map, and what turns it. */
+  map: { controls: '地图控制', turnLeft: '向左旋转', turnRight: '向右旋转', north: '转回正北', me: '我的位置', larger: '放大', smaller: '缩小', move: '移动窗口' },
+  /** For one who does not let the page know where they are. */
+  refused: {
+    title: '未获得定位权限',
+    text: '你将随机出现在 Downtown San José',
+    allow: '开启定位：{steps}',
+    askAgain: '重新授权',
+    enter: '继续进入',
+    plan: 'Downtown San José 平面地图',
+    /** Where it is allowed, by the makers' own names for each step. */
+    steps: {
+      ios: '设置 › App › {app} › 位置',
+      safari: 'Safari 浏览器',
+      firefox: '设置 › 隐私与安全 › 位置',
+      android: '更多 › 网站控件 › 权限 › 位置信息',
+      chrome: '查看网站信息 › 网站设置 › 位置信息',
+      mac: 'Safari 浏览器 › 设置 › 网站 › 位置',
+    },
+  },
+  /** How a driver is led to the place marked. (What is said aloud is a recording: voice.ts.) */
+  way: {
+    title: '导航',
+    turn: { left: '左转', right: '右转', keepLeft: '靠左行驶', keepRight: '靠右行驶', back: '掉头', straight: '直行', arrive: '到达目的地', walk: '步行前往目的地' },
+    planning: '正在规划路线',
+    none: '无可用路线',
+    walk: '请步行前往目的地',
+    there: '已到达目的地',
+    then: '然后',
+  },
+  /** What is built, and the code that builds (day.ts RULES). */
+  build: {
+    ran: '代码已运行',
+    shapes: '形状',
+    materials: '材料',
+    parts: '零件',
+    tools: '工具',
+    pickaxe: '镐',
+    bomb: '炸弹',
+    stone: '代码碑',
+    isOn: '<v>{owner}</v>，运行中',
+    isOff: '<v>{owner}</v>，已停止',
+    examples: '示例',
+    copied: '已复制',
+    cannotCopy: '无法写入剪贴板',
+    cannotPaste: '无法读取剪贴板',
+    copyForAi: '复制给 AI',
+    paste: '粘贴',
+    code: '代码',
+    raze: '拆除',
+    stop: '停止',
+    run: '运行',
+  },
+} as const
