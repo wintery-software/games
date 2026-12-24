@@ -7,6 +7,7 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, 
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
 import { PIN_PX, useMap, useMapSheet } from '@/components/useWeatMap'
 import { keepNoFocus } from '@/components/weatPlace'
+import { Scale } from '@/components/WeatScale'
 import { t } from '@/i18n'
 import type { Camera } from '@/shared/settings'
 import { SQUARE_PX } from '@/shared/squares'
@@ -50,8 +51,9 @@ export function Minimap({ play, className, isHidden = false, isKeyed = false, on
   useMap(play, canvas, next, null)
   return (
     <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
-      <button type="button" aria-label={t('weat.hud.map')} aria-keyshortcuts="M" data-map="" className="block aspect-square w-full rounded-full" onClick={onOpen}>
-        <canvas ref={canvas} className="block size-full [image-rendering:pixelated]" />
+      <button type="button" aria-label={t('weat.hud.map')} aria-keyshortcuts="M" className="block aspect-square w-full rounded-full" onClick={onOpen}>
+        {/* (The button is what the mouse is over: it ends at the rim, the canvas's corners do not.) */}
+        <canvas ref={canvas} className="pointer-events-none block size-full [image-rendering:pixelated]" />
       </button>
       {/* (Where a line at half a right angle from the middle meets the rim.) */}
       {onCompass && (
@@ -200,13 +202,16 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
     play.isMapOpen = true
     return () => void (play.isMapOpen = false)
   }, [play])
-  const { spin, hears, buttons, pointOn, landmarkAt } = useMapSheet(play, canvas, {
+  const zoomed = useRef<() => void>(null)
+  const { spin, hears, buttons, pxPerMetre, pointOn, landmarkAt } = useMapSheet(play, canvas, {
     onTap: (_, x, y) => {
       if (isPin(x, y)) return play.setMark(null)
       const place = landmarkAt(x, y)
       if (place) play.setMark(place.to)
     },
     onHold: (to, x, y) => play.setMark(isPin(x, y) ? null : to),
+    onZoom: () => zoomed.current?.(),
+    isPressable: (x, y) => isPin(x, y) || !!landmarkAt(x, y),
   })
   const isPin = (x: number, y: number) => {
     if (!play.mark) return false
@@ -232,7 +237,7 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
 
   return (
     <>
-      <canvas ref={canvas} className="block size-full touch-none select-none" {...hears} />
+      <canvas ref={canvas} data-map="" className="block size-full touch-none select-none" {...hears} />
       <Coordinates play={play} className="absolute top-(--edge-t) left-(--edge-l)" />
       {/* (On the same ground as the buttons that turn it: bare, as in other panels, they would be lost on the map.) */}
       <div className="absolute top-(--edge-t) right-(--edge-r) flex gap-2">
@@ -250,9 +255,12 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
         </GlassDialogClose>
       </div>
       <MapButtons {...buttons} className="right-(--edge-r) bottom-(--edge-b)" />
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className={cn('absolute bottom-(--edge-b) left-(--edge-l)', LABEL)}>
-        © OpenStreetMap contributors
-      </a>
+      <div className="pointer-events-none absolute bottom-(--edge-b) left-(--edge-l) flex flex-col items-start gap-2">
+        <Scale zoomed={zoomed} pxPerMetre={pxPerMetre} />
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className={cn('pointer-events-auto', LABEL)}>
+          © OpenStreetMap contributors
+        </a>
+      </div>
     </>
   )
 }

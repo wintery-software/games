@@ -8,8 +8,8 @@ import { GUNS, type Gun, type GunKind } from './guns'
 import { BOXES } from './loot'
 import { LACKS, lackOf } from './shops'
 
-/** `isShare`: kept as a share of 1, and told in hundredths. `isRate`: kept as the seconds between one and the next, and told as how many a minute. */
-type Of = { name: string; unit?: string; min: number; max: number; isWhole?: boolean; isShare?: boolean; isRate?: boolean }
+/** `isShare`: kept as a share of 1, and told in hundredths. `isRate`: kept as the seconds between one and the next, and told as how many a minute. `isSwitch`: on (1) or off (0). */
+type Of = { name: string; unit?: string; min: number; max: number; isWhole?: boolean; isShare?: boolean; isRate?: boolean; isSwitch?: boolean }
 type GunField = Of & { read: (k: GunKind) => number; write: (k: GunKind, v: number) => void }
 
 /** The guns' own numbers. */
@@ -44,6 +44,7 @@ export const GUN_FIELD_GROUPS = [
   {
     name: '射速与弹匣',
     fields: {
+      isAutomatic: { name: '全自动', isSwitch: true, isWhole: true, min: 0, max: 1, read: (k) => +!!(GUNS[k] as Gun).isAutomatic, write: (k, v) => void ((GUNS[k] as Gun).isAutomatic = !!v) },
       everyS: own('everyS', { name: '射速', unit: '发/分', min: 0.05, max: 10, isRate: true }),
       holds: own('holds', { name: '弹匣容量', unit: '发', min: 1, max: 1000, isWhole: true }),
       reloadS: own('reloadS', { name: '装填时间', unit: '秒', min: 0.1, max: 30 }),

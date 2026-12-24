@@ -67,6 +67,7 @@ export default {
     days: '{n, plural, one {# day} other {# days}}',
     targets: '{n}',
     metres: '{n} m',
+    kilometres: '{n} km',
     hits: '{n, plural, one {# hit} other {# hits}}',
     hoursAndMinutes: '{hours} h {minutes} min',
     minutesAndSeconds: '{minutes} min {seconds} s',

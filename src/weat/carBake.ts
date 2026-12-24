@@ -3,7 +3,7 @@
 
 import * as T from 'three'
 
-import { WHEEL_R } from './carBody'
+import { wheelOf } from './carBody'
 import { designs, type CarDesign } from './carDesigns'
 import { BURNT, fineCar, fineWheel, type SkinState, STATES } from './carFine'
 import { ISLANDS, SKIN_PX, STATE_AT, STATE_COUNT, TILE_PX, type SkinView, seenFrom, VIEWS } from './carSkin'
@@ -143,7 +143,7 @@ export function bake(all: readonly CarDesign[] = designs) {
       for (const view of VIEWS) {
         const { w, h } = ISLANDS[view]
         const isWheel = view === 'wheel' || view === 'rim'
-        const picture = taken(isWheel ? shapesOf((b) => b.in(0, view === 'rim' ? -0.215 : -WHEEL_R, 0, 0, () => fineWheel(b, d, view === 'rim', isBurnt))) : car, view)
+        const picture = taken(isWheel ? shapesOf((b) => b.in(0, view === 'rim' ? -0.215 : -wheelOf(d), 0, 0, () => fineWheel(b, d, view === 'rim', isBurnt))) : car, view)
         if (!isWheel) {
           // Where one sees through it, it is dark within.
           if (state === 'whole') outline.set(view, picture.isMet.slice())
