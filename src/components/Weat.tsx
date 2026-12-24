@@ -714,7 +714,7 @@ function Game() {
         <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+8px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[calc(var(--side)+8px)]', HIDING)}>
           {isNarrow && <Navigator play={play} leads={shown.leads} className="mb-2 max-w-[calc(100vw-2*max(4vw,20px)-104px-44px)]" />}
           <TeamPlates team={shown.team} mates={shown.mates} id={play.myId} onOpen={(id) => (setMateAt(id), setIsMateOpen(true))} />
-          {shown.own.errand && <ErrandNow errand={shown.own.errand} pack={shown.own.pack} className="mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-16px))]" />}
+          {shown.own.errand && <ErrandNow errand={shown.own.errand} pack={shown.own.pack} className="mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-44px))]" />}
         </div>
       )}
       {/* In the corner at the top right, level with what is at the left; held sideways, by the column. */}
