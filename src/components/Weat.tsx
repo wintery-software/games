@@ -281,7 +281,9 @@ function Game() {
   const loaded = useRef<HTMLDivElement>(null)
   /** Told that they come in downtown, for they will not tell where they are. */
   useEffect(() => {
-    if (!isUsing) play?.hushTalk()
+    if (!play) return
+    play.isAtWindow = isUsing
+    if (!isUsing) play.hushTalk()
   }, [play, isUsing])
   const [isRefused, setIsRefused] = useState(false)
   /** Before they are in the world for the first time; and, new here, before they are asked where they are. */
