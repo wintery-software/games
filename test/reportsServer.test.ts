@@ -71,11 +71,11 @@ describe('reports', () => {
     expect((await call(other, 'POST', '', { screen: '/x/', kinds: ['lag'], text: '', facts })).status).toBe(200)
   })
 
-  test('on a local server the rank is the username: winter, admin…, or a player; the admins table is not asked', async () => {
+  test('on a local server the rank is the username: winter, or a player; the admins table is not asked', async () => {
     env = { ...env, DEV_ORIGINS: 'http://localhost:4321' }
     const as = (username: string): User => ({ id: `dev-${username}`, username, name: username, chips: 0, totalChips: 0, claims: 0 })
     expect((await call(as('winter'), 'GET')).status).toBe(200)
-    expect((await call(as('admin2'), 'GET')).status).toBe(200)
+    for (const name of ['admin', 'admin2', 'root', 'system']) expect((await call(as(name), 'GET')).status).toBe(403)
     expect((await call(as('tester'), 'GET')).status).toBe(403)
     expect((await call(reader, 'GET')).status).toBe(403)
   })
@@ -116,11 +116,11 @@ describe('admins', () => {
     const db = (env as unknown as { DB: ReturnType<typeof d1> }).DB
     for (const [id, name] of [['r', 'winter'], ['a', 'admin1']]) await db.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, 1)').bind(id, name, name).run()
     const winter: User = { id: 'r', username: 'winter', name: 'winter', chips: 0, totalChips: 0, claims: 0 }
-    expect((await admin(winter, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: true, isDev: true, superAdmin: { id: 'r' }, admins: [{ id: 'a', name: 'admin1' }] })
-    expect((await admin({ ...winter, id: 'a', username: 'admin1', name: 'admin1' }, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: false })
+    expect((await admin(winter, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: true, isDev: true, superAdmin: { id: 'r' }, admins: [] })
+    expect((await admin({ ...winter, id: 'a', username: 'admin1', name: 'admin1' }, 'GET')).json).toMatchObject({ isAdmin: false, isSuper: false })
     expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: false })
     expect((await admin(winter, 'POST', '/admins', { id: player.id })).status).toBe(409)
-    expect(((await admin(winter, 'GET', '/users?q=admin')).json.users as { isAdmin: boolean }[]).map((u) => u.isAdmin)).toEqual([true])
+    expect(((await admin(winter, 'GET', '/users?q=admin')).json.users as { isAdmin: boolean }[]).map((u) => u.isAdmin)).toEqual([false])
   })
 
   test('without SUPER_ADMIN_ID there is no super admin, and the admins still read', async () => {
