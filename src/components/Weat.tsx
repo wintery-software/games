@@ -58,6 +58,7 @@ import { QUALITY_TEXT } from '@/components/weatQuality'
 import { WEAT_ICONS } from '@/components/weatIcons'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { MateDialog, PlayerDialog } from '@/components/WeatPlayer'
+import { SocialDialog, type SocialTab } from '@/components/WeatSocial'
 import { Online, TeamPlates } from '@/components/WeatTeam'
 import { JournalDialog, TasksNow } from '@/components/WeatTasks'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
@@ -100,6 +101,7 @@ import type { Fixture } from '@/weat/rooms'
 import { shadowsOf } from '@/weat/stage'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
+import { NO_FRIENDS } from '@/shared/friends'
 import { weatTuning } from '@/weat/tuning'
 import { isGoing } from '@/weat/ring'
 import { hush, say } from '@/weat/voice'
@@ -142,11 +144,11 @@ const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,color-mix(i
 const ROUND = 'w-12 !px-0'
 /** Held sideways, the nine: from the right edge the small map lies (112 px), 11 px more of its compass, and a gap; what lies beside the nine (144 px) is 284 px from that edge. */
 const BESIDE_MAP = 'right-[calc(max(12px,env(safe-area-inset-right))+132px)]'
-/** Held sideways, what lies between the stick (12 px beside the column, 136 px wide) and the menu (240 px, on a small phone 144 px, beside the pad's buttons), 8 px clear of both. */
+/** Held sideways, what lies between the stick (12 px beside the column, 136 px wide) and the menu (144 px, beside the pad's buttons), 8 px clear of both. */
 const BETWEEN =
-  'bottom-[max(8px,env(safe-area-inset-bottom))] left-[calc(var(--side)+156px)] right-[calc(max(12px,env(safe-area-inset-right))+384px)] max-[720px]:right-[calc(max(12px,env(safe-area-inset-right))+272px)]'
-/** The nine (432 px) in the middle, and at each side as much as the menu takes (240 px), with the gaps. */
-const TIGHT = '(max-width: 951.98px)'
+  'bottom-[max(8px,env(safe-area-inset-bottom))] left-[calc(var(--side)+156px)] right-[calc(max(12px,env(safe-area-inset-right))+288px)] max-[720px]:right-[calc(max(12px,env(safe-area-inset-right))+272px)]'
+/** The nine (432 px) in the middle, and at each side as much as the menu takes (288 px), with the gaps. */
+const TIGHT = '(max-width: 1047.98px)'
 const WAY: Record<Way, [number, number]> = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }
 /** How much nearer or farther a turn of the wheel is, to a pixel of it; a line of it (px), as some browsers count; and the most one turn counts for (px). */
 const ZOOM_EACH_PX = 0.0016
@@ -157,7 +159,7 @@ const PINCH_TIMES = 6
 
 /** The dev panel, a small button when shut: at the right, under the small map and what is under it, clear of what lies at the left; held sideways, over the menu, beside the small map, where, open, it takes the screen's height. */
 const DEV_AT =
-  '[--dev-top:calc(var(--bar)+184px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+136px)] landscape-phone:[--dev-top:calc(100dvh-108px-env(safe-area-inset-bottom))] landscape-phone:max-[720px]:[--dev-top:calc(100dvh-156px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+132px)] landscape-phone:data-open:[--dev-top:8px] landscape-phone:max-[720px]:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
+  '[--dev-top:calc(var(--bar)+184px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+136px)] landscape-phone:[--dev-top:calc(100dvh-156px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+132px)] landscape-phone:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
 
 /** What takes its time at a thing, by its name and its icon, in the ring there. */
 const TIMED = {
@@ -193,7 +195,7 @@ const WINDOW_PLACES = {
   settings: { x: 0, y: 0.5 },
   map: { x: 1, y: 0.5 },
   mate: { x: 0, y: 0.5 },
-  online: { x: 0, y: 0.15 },
+  social: { x: 0, y: 0.15 },
 }
 
 function Game() {
@@ -232,7 +234,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, paper: null, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, timed: null, near: null, menu: null, drives: null, leads: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
+  const [shown, setShown] = useState<Shown>({ isNew: false, paper: null, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, timed: null, near: null, menu: null, drives: null, leads: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, friends: NO_FRIENDS, picture: AUTO_STEPS[0], people: [] })
   const [slots, setSlots] = useState(() => readHotbar(localStorage.getItem(HOTBAR_KEY)))
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -253,9 +255,11 @@ function Game() {
   const [isLessonsOpen, setIsLessonsOpen] = useState(false)
   /** Asked whether they mean to end their life. */
   const [isEnding, setIsEnding] = useState(false)
-  const OPENS: Record<MenuEntry, Dispatch<SetStateAction<boolean>>> = { player: setIsPlayerOpen, pack: setIsBagOpen, journal: setIsJournalOpen, codex: setIsCodexOpen, settings: setIsSettingsOpen }
-  /** Who is in the world, to be asked into the team; and the one of it whose screen is open. */
-  const [isOnlineOpen, setIsOnlineOpen] = useState(false)
+  const OPENS: Record<Exclude<MenuEntry, 'social'>, Dispatch<SetStateAction<boolean>>> = { player: setIsPlayerOpen, pack: setIsBagOpen, journal: setIsJournalOpen, codex: setIsCodexOpen, settings: setIsSettingsOpen }
+  /** Their friends, or who is in the world, to be asked into the team: which is open; and the one of the team whose screen is open. */
+  const [social, setSocial] = useState<SocialTab | null>(null)
+  /** Asked for again, it is shut. */
+  const turnSocial = (tab: SocialTab) => setSocial((was) => (was === tab ? null : tab))
   const [mateAt, setMateAt] = useState<string | null>(null)
   const [isMateOpen, setIsMateOpen] = useState(false)
   const mate = mateAt === null ? undefined : shown.mates.get(mateAt)
@@ -317,7 +321,7 @@ function Game() {
   const isBlocked = !!useOfWindows((all) => all.isBlocked)
   const isCovered = isLoading || isAway || isBlocked
 
-  const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsMenuOpen(false), setIsLessonsOpen(false), setIsEnding(false), setIsChatOpen(false), setCode(null), setUsed(null))
+  const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setSocial(null), setIsMateOpen(false), setIsMenuOpen(false), setIsLessonsOpen(false), setIsEnding(false), setIsChatOpen(false), setCode(null), setUsed(null))
   useEffect(() => {
     if (surgery) closeAll()
   }, [!surgery])
@@ -560,7 +564,8 @@ function Game() {
       else if (e.code === 'KeyJ' && !RULES.isBuildable) setIsJournalOpen(!isJournalOpen)
       else if (e.code === 'KeyK' && !RULES.isBuildable) setIsCodexOpen(!isCodexOpen)
       else if (e.code === 'KeyM') setIsMapOpen(!isMapOpen)
-      else if (e.code === 'KeyT') setIsOnlineOpen((was) => !was)
+      else if (e.code === 'KeyT') turnSocial('players')
+      else if (e.code === 'KeyO') turnSocial('friends')
       // (F is the window's in use where it has something for it; it shuts the window of the thing at hand, too.)
       else if (e.code === 'KeyF') windows.takes('KeyF') || (isUsing && near?.id === used!.id ? setUsed(null) : play?.useNear())
       // (In the pack, and where it lies beside a store or a shop, not what is in hand.)
@@ -621,7 +626,7 @@ function Game() {
         '--dev-fps-line-top': `calc(env(safe-area-inset-top) + ${Math.max(50, top)}px)`,
         '--dev-fps-line-left': 'calc(var(--side) + 8px)',
         '--dev-fps-line-shift': '0px',
-        '--dev-fps-line-width': '248px',
+        '--dev-fps-line-width': '272px',
       }),
     }
     for (const [name, value] of Object.entries(places)) style.setProperty(name, value)
@@ -762,7 +767,7 @@ function Game() {
   const [beforeWord, handWord, afterWord] = RULES.isBuildable ? ['', '', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '', t('weat.player.emptyHanded')]
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
-  const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => (entry === 'settings' && pad.isShown ? setIsMenuOpen : OPENS[entry])((was) => !was)} />
+  const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} askedBy={shown.friends.asking.length} isKeyed={!pad.isShown} onOpen={(entry) => (entry === 'social' ? turnSocial('friends') : (entry === 'settings' && pad.isShown ? setIsMenuOpen : OPENS[entry])((was) => !was))} />
   /** Over what is at the lower right, however the screen is held. */
   const scale = play && <Scale zoomed={zoomed} pxPerMetre={() => play.stage.pxPerMetre} className="!absolute right-0 bottom-full mb-2" />
   const propsOf = (fixture: Fixture): PanelProps => ({ fixture, own: shown.own, play: play!, shows: shown.shows[fixture.id], timed: shown.timed, ask: (what) => play!.askThing(fixture.id, what), onClose: () => setUsed(null), pictureOf: gearPictureOf })
@@ -1018,7 +1023,7 @@ function Game() {
         <div className="pointer-events-none fixed top-[calc(var(--bar)-48px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 flex h-12 items-center gap-1.5 landscape-phone:gap-1 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-start">
           {shown.isReady && !isLoading && (
             <div inert={isAway} className={cn('pointer-events-auto flex', HIDING)}>
-              <Online {...{ play, count: shown.count, team: shown.team, people: shown.people, id: play.myId }} isOpen={isOnlineOpen && !isAway} onOpenChange={setIsOnlineOpen} />
+              <Online count={shown.count} isOpen={social === 'players' && !isAway} onPress={() => turnSocial('players')} />
             </div>
           )}
           <Readings play={play} className="landscape-phone:flex-col" />
@@ -1087,6 +1092,7 @@ function Game() {
       <GlassDialog data-window="player" open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
         {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => setIsBagOpen(true)} />}
       </GlassDialog>
+      {play && <SocialDialog tab={isAway ? null : social} onTab={setSocial} id={play.myId} {...{ play, team: shown.team, friends: shown.friends, people: shown.people }} />}
       {play && mate && <MateDialog open={isMateOpen} onOpenChange={setIsMateOpen} mate={mate} name={shown.team.members.find((m) => m.id === mateAt)?.name ?? ''} {...{ play, pictureOf: gearPictureOf }} />}
       {play && <CodexDialog open={isCodexOpen} onOpenChange={setIsCodexOpen} {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
       {play && <JournalDialog open={isJournalOpen} onOpenChange={setIsJournalOpen} play={play} own={shown.own} />}

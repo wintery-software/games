@@ -1,6 +1,6 @@
 // Levels, points and what robots are at each, on the admin page.
 
-import { ATTRIBUTES, gainOf, LEVEL_MAX, levelOf, POINTS_MAX, xpAt, xpMost } from '../attributes'
+import { ATTRIBUTES, gainOf, levelMost, levelOf, POINTS_MAX, xpAt } from '../attributes'
 import { GUARD, guardHits } from '../cordonGuns'
 import { HEALTH_MAX } from '../day'
 import { gearOf, type Weapon, WEAPON_KINDS } from '../gear'
@@ -13,7 +13,9 @@ import { type GameFunction, HEALTH, type Param, share, until } from './kinds'
 import { effectWord, gearWord, pickOf, ROBOT_INPUT, robotWord, WEAPON_INPUT } from './words'
 
 const DAY_MS = 24 * 3600_000
-const PLAYER_LEVEL = { key: 'player', name: '玩家等级', first: 5, from: 1, to: LEVEL_MAX, step: 1 }
+// (The last level is a number that is set, too: asked for as it now is.)
+const PLAYER_LEVEL = { key: 'player', name: '玩家等级', first: 5, from: 1, get to() { return levelMost() }, step: 1 }
+const PLAYER_AXIS = { name: '等级', from: 1, get to() { return levelMost() }, isWhole: true }
 const ROBOT_LEVEL = { key: 'level', name: '智械等级', first: 5, from: 1, to: ROBOT_LEVEL_MAX, step: 1 }
 const LEVEL_AXIS = { name: '等级', from: 1, to: ROBOT_LEVEL_MAX, isWhole: true }
 const POINTS_AXIS = { name: '点数', from: 0, to: POINTS_MAX, isWhole: true }
@@ -21,27 +23,44 @@ const POINTS_AXIS = { name: '点数', from: 0, to: POINTS_MAX, isWhole: true }
 const RISING_ZONES = ZONE_IDS.filter((id) => !isSteady(id))
 const riseOf = (id: (typeof ZONE_IDS)[number]) => zoneOf(id).most! - zoneOf(id).to
 
+/** What one killed brings a player of that level, among robots of their own level, each kind as often as it comes. */
+function usualXp(level: number) {
+  const all = ROBOT_KINDS.map((kind) => ({ often: robotOf(kind).share, xp: xpOf(kind, Math.min(level, ROBOT_LEVEL_MAX), level) }))
+  const often = all.reduce((n, k) => n + k.often, 0)
+  return often ? all.reduce((n, k) => n + k.often * k.xp, 0) / often : 1
+}
+/** How many have to be killed from the first level to the last. */
+function killsToLast() {
+  let n = 0
+  for (let l = 1; l < levelMost(); l++) n += levelOf(xpAt(l)).need / usualXp(l)
+  return Math.ceil(n)
+}
+
 export const GROWTH: readonly GameFunction[] = [
   {
     id: 'levels',
     name: '升级所需经验',
     group: 'growth',
-    formula: ['[升至下一级所需经验] = {first} + {more} × ([当前等级] − 1)'],
-    params: { first: { name: '升至 2 级所需经验' }, more: { name: '每级增加的经验' } },
-    curves: [{ name: '等级与累计经验', x: { name: '等级', from: 1, to: LEVEL_MAX, isWhole: true }, y: { name: '累计经验' }, lines: () => [{ name: '累计经验', of: (level) => xpAt(level) }] }],
+    formula: ['[升至下一级所需经验] = {first} + {more} × ([当前等级] − 1) ^ {power}', '[当前等级] 最高为 {last}'],
+    terms: [{ name: '1 级升至满级所需天数', text: '各型智械按出现权重计，智械等级与玩家等级相同，且不高于其最高等级。' }],
+    params: { last: { name: '满级', unit: '级' }, first: { name: '升至 2 级所需经验' }, more: { name: '经验增长系数' }, power: { name: '经验增长指数' } },
+    curves: [
+      { name: '等级与累计经验', x: PLAYER_AXIS, y: { name: '累计经验' }, lines: () => [{ name: '累计经验', of: (level) => xpAt(level) }] },
+      { name: '等级与升级所需经验', x: PLAYER_AXIS, y: { name: '经验' }, lines: () => [{ name: '升级所需经验', of: (level) => levelOf(xpAt(level)).need || null }] },
+    ],
     trial: {
-      inputs: [PLAYER_LEVEL, ROBOT_INPUT, ROBOT_LEVEL],
-      facts: ({ player, robot, level }) => {
+      inputs: [PLAYER_LEVEL, ROBOT_INPUT, ROBOT_LEVEL, { key: 'kills', name: '每小时击毁数', unit: '台', first: 120, from: 10, to: 600, step: 10 }, { key: 'hours', name: '每日游戏时长', unit: '小时', first: 4, from: 0.5, to: 12, step: 0.5 }],
+      facts: ({ player, robot, level, kills, hours }) => {
         const kind = ROBOT_KINDS[robot]
         const { need } = levelOf(xpAt(player))
-        // (Each is worth less the farther they are past it.)
-        let [xp, n] = [xpAt(player), 0]
-        while (xp < xpMost() && n < 100_000) (xp += xpOf(kind, level, levelOf(xp).level)), n++
+        const all = killsToLast()
         return [
           { name: '本级所需经验', value: need || null, none: '已满级' },
           { name: '每次击毁的经验', value: xpOf(kind, level, player) },
           { name: '升级所需击毁数', unit: '台', value: need ? Math.ceil(need / xpOf(kind, level, player)) : null, none: '已满级' },
-          { name: '满级所需击毁数', unit: '台', value: need ? n : null, none: '已满级' },
+          { name: '1 级升至满级所需击毁数', unit: '台', value: all },
+          { name: '1 级升至满级所需时长', unit: '小时', value: all / kills },
+          { name: '1 级升至满级所需天数', unit: '天', value: all / kills / hours },
         ]
       },
     },
@@ -92,9 +111,9 @@ export const GROWTH: readonly GameFunction[] = [
     id: 'worth',
     name: '等级差与经验',
     group: 'growth',
-    formula: ['[经验比例] = max({least}, min(1, 1 − {each} × ([玩家等级] − [智械等级] − {evenGap})))', '[经验比例] 不低于 {countsFrom} 时计入区域升级'],
+    formula: [`[经验比例] = max({least}, min(1, 1 − {each} × (min([玩家等级], ${ROBOT_LEVEL_MAX}) − [智械等级] − {evenGap})))`, '[经验比例] 不低于 {countsFrom} 时计入区域升级'],
     params: { evenGap: { name: '不扣减经验的等级差', unit: '级' }, each: { name: '每级扣减比例', ...share }, least: { name: '最低经验比例', ...share }, countsFrom: { name: '计入区域升级的最低经验比例', ...share } },
-    curves: [{ name: '等级差与经验比例', x: { name: '玩家高出的等级', from: 0, to: LEVEL_MAX - 1, isWhole: true }, y: { name: '经验比例', ...share }, lines: () => [{ name: '经验比例', of: (gap) => shareOf(gap, 0) }] }],
+    curves: [{ name: '等级差与经验比例', x: { name: '玩家高出的等级', from: 0, to: ROBOT_LEVEL_MAX - 1, isWhole: true }, y: { name: '经验比例', ...share }, lines: () => [{ name: '经验比例', of: (gap) => shareOf(gap, 0) }] }],
     trial: {
       inputs: [PLAYER_LEVEL, ROBOT_INPUT, ROBOT_LEVEL],
       facts: ({ player, robot, level }) => {

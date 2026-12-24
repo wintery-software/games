@@ -142,8 +142,8 @@ export function robotOf(kind: RobotKind, level = 1): RobotInfo {
 
 /** One so many levels under whoever kills it still brings all its experience; each more takes a share of it, down to the least. */
 const WORTH = numbers('worth', { evenGap: [0, 20, 'whole'], each: [0, 1], least: [0, 1], countsFrom: [0, 1] })
-/** How much of its experience a robot brings a player: the less, the farther they are past it. */
-export const shareOf = (playerLevel: number, robotLevel: number) => Math.max(WORTH.least, Math.min(1, 1 - WORTH.each * (playerLevel - robotLevel - WORTH.evenGap)))
+/** How much of its experience a robot brings a player: the less, the farther they are past it. (Past the last of the robots' levels a player is no farther: theirs end sooner.) */
+export const shareOf = (playerLevel: number, robotLevel: number) => Math.max(WORTH.least, Math.min(1, 1 - WORTH.each * (Math.min(playerLevel, ROBOT_LEVEL_MAX) - robotLevel - WORTH.evenGap)))
 /** The experience one brings them, with so much more by what it was killed with: something, always. */
 export const xpOf = (kind: RobotKind, level: number, playerLevel: number, moreXp = 0) => Math.max(1, Math.round(robotOf(kind, level).xp * shareOf(playerLevel, level) * (1 + moreXp)))
 /** What a blow of its leaves one with. */

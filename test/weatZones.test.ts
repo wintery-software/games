@@ -1,6 +1,6 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { xpAt } from '@/weat/attributes'
+import { levelMost, xpAt } from '@/weat/attributes'
 import { HEALTH_MAX } from '@/weat/day'
 import { PLAN, wayDowntown } from '@/weat/downtown'
 import { World } from '@/weat/game'
@@ -111,6 +111,8 @@ describe('a robot of a higher level', () => {
     expect([shareOf(1, 14), shareOf(5, 2), shareOf(20, 20)]).toEqual([1, 1, 1])
     expect(shareOf(7, 2)).toBeCloseTo(0.6)
     expect(shareOf(20, 2)).toBe(0.1)
+    // Those of the last level are worth all they bring to any player.
+    expect(shareOf(levelMost(), ROBOT_LEVEL_MAX)).toBe(1)
   })
 })
 

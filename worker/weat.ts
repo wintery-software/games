@@ -14,18 +14,20 @@ import { newVariant } from 'quickjs-emscripten-core'
 
 import wasm from '../node_modules/@jitl/quickjs-ng-wasmfile-release-sync/dist/emscripten-module.wasm'
 import { isUserId } from '../src/shared/codes'
+import { FRIEND_ACTS } from '../src/shared/friends'
 import { isSame } from '../src/shared/same'
 import type { Contribution } from '../src/weat/alliance'
 import { placesOf, squaresKept, World, type Kept, type Player } from '../src/weat/game'
 import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
 import { levelOf } from '../src/weat/attributes'
+import { Pace } from '../src/weat/chat'
 import { FIRST_POLICY } from '../src/weat/luck'
 import { giverAt } from '../src/weat/errands'
 import type { Stretch, TimeRange } from '../src/shared/timeRange'
 import { FIRST_AREA, isLand, LAND_PARTS, PART_SIZE } from '../src/weat/grid'
 import type { GearKind } from '../src/weat/gear'
-import { type Change, changeHeld, heldOf, type Result } from '../src/weat/changes'
+import { type Change, changeHeld, COINS_MOST, heldOf, type Result } from '../src/weat/changes'
 import type { PutOut, ToWorld } from '../src/weat/net'
 import { renewKept } from '../src/weat/oldKept'
 import { TICK_MS, type WorldPerformance } from '../src/weat/performance'
@@ -34,7 +36,9 @@ import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
 import type { HistoryKind, OnePlayer, PlayerNow, Sanctions } from '../src/weat/users'
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
+import { makeAllFull } from '../src/weat/whole'
 import { type Act, type Entry, entriesBetween, pending, sendPending, systemAct } from './audit'
+import { actOnFriend, befriend, friendsOf } from './friends'
 import { contribute, modelKept, STAGE_REASON } from './weatAlliance'
 import { economyKept } from './weatEconomy'
 import { numberEditsKept } from './weatFunctions'
@@ -49,6 +53,9 @@ import { shopNamesKept } from './weatShops'
 const SAVE_EVERY_MS = 5000
 /** How often it is written down that those who are there still are. */
 const SEEN_EVERY_MS = 60_000
+/** So much may be done with friends at once by one player, and once more every so often (s). */
+const FRIEND_BURST = 10
+const FRIEND_EVERY_S = 1
 /** The most messages heard from one socket in a second. */
 const HEARD_A_S_MAX = 50
 /** How often the real weather is asked for; after no answer, sooner; and how long an answer is waited for. */
@@ -77,6 +84,10 @@ export class WeatArea extends DurableObject<Env> {
   private pages = new Pages<WebSocket>()
   private history!: History
   private seenAt = 0
+  /** How often each does something with their friends; and, counted up, which telling of them is each one's last. */
+  private friendPaces = new WeakMap<WebSocket, Pace>()
+  private friendsTold = new Map<string, number>()
+  private tellings = 0
   private meter: Meter
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -193,6 +204,10 @@ export class WeatArea extends DurableObject<Env> {
       const at = change.to && this.world.beforeDoor(change.to)
       if (!at) return change.to ? 'room' : 'away'
       Object.assign(kept, at, { inRoom: undefined, land: this.land.id })
+    } else if (change.do === 'full') {
+      const { coins = 0 } = kept
+      if (!makeAllFull(kept, Date.now(), COINS_MOST)) return 'room'
+      if (kept.coins > coins) this.world.noteChange(id, kept.coins - coins)
     } else {
       const result = changeHeld(kept, change, Date.now())
       if (result !== 'ok') return result
@@ -284,6 +299,7 @@ export class WeatArea extends DurableObject<Env> {
     const player = this.world.join(id, name, kept, true)
     this.history.came(id, deviceOf(request.headers.get('User-Agent') ?? ''), Date.now())
     this.send(server, this.world.hello(player))
+    void this.tellFriends(id)
     this.begin()
     return new Response(null, { status: 101, webSocket: client })
   }
@@ -363,6 +379,7 @@ export class WeatArea extends DurableObject<Env> {
       return
     }
     if (m?.t === 'ping') return Number.isFinite(m.at) ? this.send(ws, { t: 'pong', at: m.at }) : undefined
+    if (m?.t === 'befriend' || m?.t === 'friend') return this.hearOfFriend(id, ws, m)
     const to = this.world.leadsTo(m)
     if (to && isLand(to.x, to.z)) await this.land.parts?.round([to]).catch((e) => this.failed('land', e))
     // (Taken over while the land was fetched.)
@@ -376,6 +393,43 @@ export class WeatArea extends DurableObject<Env> {
     }
   }
 
+  /** Friends are the accounts', kept in the database (friends.ts): the world itself knows nothing of them. */
+  private async hearOfFriend(id: string, ws: WebSocket, m: Extract<ToWorld, { t: 'befriend' | 'friend' }>) {
+    let pace = this.friendPaces.get(ws)
+    if (!pace) this.friendPaces.set(ws, (pace = new Pace(FRIEND_BURST, FRIEND_EVERY_S)))
+    const isSoon = !pace.take(Date.now() / 1000)
+    try {
+      if (m.t === 'befriend') {
+        const whom = m.whom as Record<string, unknown> | undefined
+        const by = typeof whom?.id === 'string' ? { id: whom.id } : { username: String(whom?.username ?? '') }
+        const { id: other, no } = isSoon ? ({ id: null, no: 'later' } as const) : await befriend(this.env.DB, id, by)
+        this.send(ws, { t: 'befriended', ask: m.ask, no })
+        if (!no) await Promise.all([this.tellFriends(id), this.tellFriends(other!)])
+      } else if (!isSoon && FRIEND_ACTS.includes(m.act)) {
+        const other = String(m.id)
+        const no = await actOnFriend(this.env.DB, id, other, m.act)
+        if (no) this.send(ws, { t: 'no', said: [`weat.friend.no.${no}`] })
+        await Promise.all([this.tellFriends(id), this.tellFriends(other)])
+      }
+    } catch (e) {
+      this.failed('friends', e)
+    }
+  }
+  /** Tells a player who is here of their friends, as they now are. */
+  private async tellFriends(id: string) {
+    if (!this.pages.socketOf(id)) return
+    const telling = ++this.tellings
+    this.friendsTold.set(id, telling)
+    try {
+      const now = await friendsOf(this.env.DB, id)
+      // (Asked for again meanwhile: only the last is told, which is as new as any.)
+      const ws = this.friendsTold.get(id) === telling && this.pages.socketOf(id)
+      if (ws) this.send(ws, { t: 'friends', ...now })
+    } catch (e) {
+      this.failed('friends', e)
+    }
+  }
+
   async webSocketClose(ws: WebSocket) {
     await this.goes(this.ctx.getTags(ws)[0], ws)
   }
@@ -383,6 +437,7 @@ export class WeatArea extends DurableObject<Env> {
     this.heard.delete(ws)
     // (On another page since, or on another socket of the same: still here.)
     if (!this.pages.close(id, ws)) return
+    this.friendsTold.delete(id)
     const player = this.world.leave(id)
     this.history.went(id, Date.now())
     // (With all else that has changed: what they had laid down or taken up is never in two places, or in none.)

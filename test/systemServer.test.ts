@@ -105,6 +105,12 @@ test('a script gives things by its key alone, on a local server alone', async ()
   expect(given).toEqual([['city', 'r1', player.id, { do: 'give', gifts: [{ kind: 'bandage', n: 3 }] }, expect.objectContaining({ actor: SYSTEM_ID, source: 'system', reason: '测试' })]])
 })
 
+test('or everything at its most, by itself', async () => {
+  expect(await status(give({ isFull: true }))).toBe(400)
+  expect(await status(give({ isFull: true, things: undefined }))).toBe(200)
+  expect(given).toEqual([['city', 'r1', player.id, { do: 'full' }, expect.objectContaining({ actor: SYSTEM_ID, reason: '测试' })]])
+})
+
 test('it tells how it went, and is not given without a reason', async () => {
   answer = async () => 'room'
   expect(await status(give({}))).toBe(409)

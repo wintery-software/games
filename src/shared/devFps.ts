@@ -6,7 +6,7 @@
 // unless turned off in the panel (kept on the device; the panel starts it with the page). With `?off=ao,bloom,shadows,msaa,grain,relight` the
 // camera's passes named are left out (see post.ts), to see what each costs there. Never on the site.
 
-import { DEV_PANEL_ENABLED } from './devTools'
+import { DEV_PANEL_ENABLED, DEV_SURFACE } from './devTools'
 
 export const OFF: Set<string> =
   DEV_PANEL_ENABLED && typeof location !== 'undefined' ? new Set((new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean)) : new Set()
@@ -93,7 +93,7 @@ export function devFps(on = fpsShown()) {
   // A game with things of its own in either place sets it elsewhere, by the variables on the page's root: a narrower line breaks between
   // its groups. On a phone, nor over the chat as one writes in it.)
   el.className =
-    'pointer-events-none fixed top-[var(--dev-fps-line-top,calc(env(safe-area-inset-top)+4px))] left-[var(--dev-fps-line-left,50%)] z-30 flex w-max max-w-[var(--dev-fps-line-width,calc(100vw-16px))] translate-x-[var(--dev-fps-line-shift,-50%)] flex-wrap gap-x-2.5 rounded-[8px] bg-popover px-2 py-1 text-[13px] leading-4 font-medium whitespace-pre text-popover-foreground tabular-nums ring-1 ring-foreground/10 max-sm:portrait:top-[var(--dev-fps-column-top,calc(var(--bar)+60px))] max-sm:portrait:left-[max(4vw,20px,env(safe-area-inset-left))] max-sm:portrait:translate-x-0 max-sm:portrait:flex-col max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
+    `${DEV_SURFACE} pointer-events-none fixed top-[var(--dev-fps-line-top,calc(env(safe-area-inset-top)+4px))] left-[var(--dev-fps-line-left,50%)] z-30 flex w-max max-w-[var(--dev-fps-line-width,calc(100vw-16px))] translate-x-[var(--dev-fps-line-shift,-50%)] flex-wrap gap-x-2.5 px-3 py-1 whitespace-pre tabular-nums max-sm:portrait:top-[var(--dev-fps-column-top,calc(var(--bar)+60px))] max-sm:portrait:left-[max(4vw,20px,env(safe-area-inset-left))] max-sm:portrait:translate-x-0 max-sm:portrait:flex-col max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible`
   document.body.appendChild(el)
   // Each frame's time and the gap before it, over the last LOOKBACK_WINDOW_MS (a ring, never more than MAX_FRAMES of
   // them), and each second's frame rate over that time.

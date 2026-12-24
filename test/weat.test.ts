@@ -5,6 +5,7 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
 import { HEALTH_MAX, type Rules, THROW_REACH } from '@/weat/day'
+import { FILL_N } from '@/weat/bestKit'
 import { World, type Kept } from '@/weat/game'
 import { MIDDLE, toLatLon, toWorld } from '@/weat/geo'
 import { chunkOf, fromText, Grid, HEIGHT, LAND_FROM, LAND_TO, packChunk, PART_SIZE, toText, unpackChunk } from '@/weat/grid'
@@ -320,7 +321,7 @@ describe('what players do', () => {
     expect([p.x, p.z, p.y]).toEqual([80.5, 40.5, w.grid.floorUnder(80.5, 40.5, HEIGHT)])
     expect(run(w, 0.1).told).toContainEqual({ to: 'a', msg: { t: 'back', x: p.x, y: p.y, z: p.z } })
     w.dev('a', { do: 'fill' })
-    expect(MATERIAL_KEYS.every((k) => p.bag[k]! >= 999)).toBe(true)
+    expect(MATERIAL_KEYS.every((k) => p.bag[k]! >= FILL_N)).toBe(true)
     // Ten times as fast, and hurt by nothing; and as anyone again.
     w.dev('a', { do: 'be', isSafe: true, speed: 99 })
     run(w, 2)
