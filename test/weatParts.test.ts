@@ -61,7 +61,7 @@ test('one that does not come is asked for again, not at once', async () => {
 })
 
 test('an earlier make of the land, of one part, is read with nothing where it had none', async () => {
-  const chunk = await squaresOfLand(LAND_URL.split('/').at(-1)!, async (url) => file(url))
+  const chunk = await squaresOfLand(LAND_URL.split('/').at(-1)!, [0], async (url) => file(url))
   expect(chunk(2000).some(Boolean)).toBe(true)
   expect(chunk(PART_SQUARES + 5).some(Boolean)).toBe(false)
 })

@@ -243,7 +243,7 @@ def calibrate(folder, areas, ways, others, kept=()):
         # (A roof that is no longer there says nothing of where the one of now lies.)
         if agrees >= AGREES and not crowded and M.edges(there_, 1) >= 0.7 * M.edges(g, 1) and (like >= 0.3 or stands(like, (M.edges(there_, 0), M.edges(there_, 1)), g.area) and M.edges(there_, 1) > M.edges(g, 1)):
             for k in ks: out['moved'][str(built[k][2])] = [round(dx, 2), round(dz, 2)]
-        elif agrees >= AGREES: doubt('moved', g, id=built[ks[0]][2], by=[round(dx, 2), round(dz, 2)])
+        elif agrees >= AGREES: doubt('moved', g, id=built[ks[0]][2], ids=[built[k][2] for k in ks], by=[round(dx, 2), round(dz, 2)])
 
     # How high, where the lidar saw something else, or nothing.
     for t, g, i in built:

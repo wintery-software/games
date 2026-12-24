@@ -9,7 +9,7 @@
 //
 // Asked for by a cron on the site (wrangler.toml), and on a local server, where none runs, by scripts/weat-market.mjs.
 
-import { EVERYWHERE } from '../src/weat/economy'
+import { economyDefault, EVERYWHERE } from '../src/weat/economy'
 import { FOLLOWED, isToAgree, type MarketRow, type Month, monthText, nextValue, type Series } from '../src/weat/market'
 import type { GearKind } from '../src/weat/gear'
 import { withNumbers } from '../src/weat/numbers'
@@ -17,7 +17,7 @@ import { isAdmin } from './admin'
 import { type Act, actOf, audited, noReason, systemAct } from './audit'
 import type { User } from './auth'
 import { SYSTEM_ID } from './system'
-import { changeEconomy, type EconomyEnv, tellEconomy } from './weatEconomy'
+import { changeEconomy, economyDefaultsOf, type EconomyEnv, tellEconomy } from './weatEconomy'
 import { numberEditsKept } from './weatFunctions'
 
 const BLS_URL = 'https://api.bls.gov/publicAPI/v1/timeseries/data/'
@@ -47,10 +47,10 @@ const GOES_ON = 'UPDATE weat_market SET month = next_month, level = next_level, 
 const rowsOf = async (db: D1Database) =>
   (
     await db
-      .prepare('SELECT m.item, m.series, m.month, m.level, m.next_month AS nextMonth, m.next_level AS nextLevel, e.value, e.is_held AS isHeld, m.read_at AS readAt FROM weat_market m LEFT JOIN weat_economy e ON e.place = ? AND e.item = m.item ORDER BY m.rowid')
+      .prepare('SELECT m.item, m.series, m.month, m.level, m.next_month AS nextMonth, m.next_level AS nextLevel, e.value, e.item IS NULL AS isPreset, e.is_held AS isHeld, m.read_at AS readAt FROM weat_market m LEFT JOIN weat_economy e ON e.place = ? AND e.item = m.item ORDER BY m.rowid')
       .bind(EVERYWHERE)
-      .all<Omit<MarketRow, 'isHeld'> & { isHeld: number | null; readAt: number }>()
-  ).results.map((r) => ({ ...r, isHeld: !!r.isHeld }))
+      .all<Omit<MarketRow, 'isHeld'> & { isPreset: number; isHeld: number | null; readAt: number }>()
+  ).results.map(({ isPreset, ...r }) => ({ ...r, value: isPreset ? economyDefault(EVERYWHERE, r.item) : r.value, isHeld: !!r.isHeld }))
 
 type Waiting = MarketRow & { value: number; nextMonth: Month; nextLevel: number }
 const isWaiting = <R extends MarketRow>(r: R): r is R & Waiting => r.nextMonth !== null && r.value !== null && !r.isHeld
@@ -87,7 +87,7 @@ export async function followMarket(env: EconomyEnv) {
          read_at = excluded.read_at`,
     ).bind(Date.now(), JSON.stringify(read)),
     // What does not move, or is not for it to change, has nothing to wait for.
-    env.DB.prepare(`${GOES_ON} AND (next_level = level OR item NOT IN (SELECT item FROM weat_economy WHERE place = ? AND value IS NOT NULL AND NOT is_held))`).bind(EVERYWHERE),
+    env.DB.prepare(`${GOES_ON} AND (next_level = level OR item IN (SELECT item FROM weat_economy WHERE place = ? AND (value IS NULL OR is_held)))`).bind(EVERYWHERE),
   ])
   const waiting = (await rowsOf(env.DB)).filter(isWaiting)
   const kept = await numberEditsKept(env.DB)
@@ -111,11 +111,21 @@ async function decide(env: EconomyEnv, why: Act, { act, item, month }: { act?: u
   const goesOn = db.prepare(`${GOES_ON} AND item = ?1 AND (?2 IS NULL OR next_month = ?2) RETURNING item`)
   if (act === 'leave' && typeof month === 'string') return (await audited(db, why, [goesOn.bind(item, month)]))[0].results.length > 0
   if (act !== 'follow' && act !== 'hold') return false
-  // (Followed again, it goes on from what it costs now.)
-  const [held] = await audited(db, why, [
-    db.prepare('UPDATE weat_economy SET is_held = ?1 WHERE place = ?2 AND item = ?3 AND is_held <> ?1 RETURNING item').bind(act === 'hold' ? 1 : 0, EVERYWHERE, item),
-    goesOn.bind(item, null),
-  ])
+  const isHeld = act === 'hold'
+  const preset = economyDefault(EVERYWHERE, item)
+  // (Held at what it is by default, it has a row that says so; followed again, it needs none, and goes on from what it costs now.)
+  const [held] = await audited(
+    db,
+    why,
+    [
+      isHeld
+        ? db.prepare('INSERT INTO weat_economy (place, item, value, is_held, set_by, set_at) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT (place, item) DO UPDATE SET is_held = 1 WHERE NOT is_held RETURNING item').bind(EVERYWHERE, item, preset, why.actor, why.at)
+        : db.prepare('UPDATE weat_economy SET is_held = 0 WHERE place = ? AND item = ? AND is_held RETURNING item').bind(EVERYWHERE, item),
+      db.prepare('DELETE FROM weat_economy WHERE place = ? AND item = ? AND NOT is_held AND value IS ?').bind(EVERYWHERE, item, preset),
+      goesOn.bind(item, null),
+    ],
+    economyDefaultsOf([{ place: EVERYWHERE, item }]),
+  )
   return held.results.length > 0
 }
 

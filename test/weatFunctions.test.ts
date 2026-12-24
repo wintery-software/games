@@ -4,10 +4,11 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { attributeText, objectText, valueText } from '@/weat/auditText'
-import { FUNCTIONS } from '@/weat/functions'
+import { FUNCTIONS, NUMBER_DEFAULTS } from '@/weat/functions'
 import { type Curve, givenOf, textOf } from '@/weat/functions/kinds'
 import { World } from '@/weat/game'
 import { boundsOf, firstOf, functionIds, mayBe, type NumberEdits, numberEditsOf, numberKeys, setNumbers, withNumbers } from '@/weat/numbers'
+import PRESETS from '@/weat/numbers.json'
 import { Sandbox } from '@/weat/sandbox'
 import { fallHarm } from '@/weat/walk'
 import './weatEconomy'
@@ -65,7 +66,7 @@ describe.each(FUNCTIONS.map((f) => [f.id, f] as const))('%s', (id, f) => {
   const keys = numberKeys(id)
   const at = (of: (key: string) => number): NumberEdits => ({ [id]: Object.fromEntries(keys.map((key) => [key, of(key)])) })
   const edits: [string, NumberEdits][] = [
-    ['as in the code', {}],
+    ['as by default', {}],
     ['all at their least', at((key) => boundsOf(id, key).min)],
     ['all at their most', at((key) => boundsOf(id, key).max)],
     ...keys.flatMap((key): [string, NumberEdits][] => [[`${key} at its least`, { [id]: { [key]: boundsOf(id, key).min } }], [`${key} at its most`, { [id]: { [key]: boundsOf(id, key).max } }]]),
@@ -73,6 +74,10 @@ describe.each(FUNCTIONS.map((f) => [f.id, f] as const))('%s', (id, f) => {
   it('is a number that can be, wherever in their bounds its numbers are', () => {
     for (const [name, e] of edits) expect(withNumbers(e, () => look(f, 3)), name).toEqual([])
   })
+})
+
+it('has by default what numbers.json says, and nothing is there that no function goes by', () => {
+  expect(NUMBER_DEFAULTS).toEqual(PRESETS)
 })
 
 it('is as edited, and as it was once more', () => {
@@ -86,7 +91,7 @@ it('is as edited, and as it was once more', () => {
   expect(fallHarm(6, 1)).toBeCloseTo(25)
 })
 
-it('keeps only what is not as it is in the code, and takes nothing else', () => {
+it('keeps only what is not as by default, and takes nothing else', () => {
   expect(numberEditsOf({ fall: { safe: 5, each: firstOf('fall', 'each') } })).toEqual({ fall: { safe: 5 } })
   expect(numberEditsOf({ fall: { safe: firstOf('fall', 'safe') } })).toEqual({})
   for (const wrong of [null, [], { fall: { safe: -1 } }, { fall: { safe: Infinity } }, { fall: { safe: NaN } }, { fall: { safe: '5' } }, { fall: { other: 1 } }, { other: {} }, { fall: 3 }, { levels: { first: 10.5 } }]) expect(numberEditsOf(wrong)).toBeNull()

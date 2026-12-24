@@ -11,7 +11,7 @@ import { QUALITIES, rollQuality, type Quality } from './quality'
 import { type Armed, type Category, openTo, partOf, type WeaponAffixId, withParts } from './weaponAffixes'
 
 /** A critical blow does so many times the harm; one stunned stands so long (s); one bleeding loses so much health a second, for so long (s). */
-export const STRIKES = numbers('strikes', { critical: 2, stunS: 1, bleedHarm: 3, bleedS: 8 }, { critical: [1, 20], stunS: [0, 20], bleedHarm: [0, 100], bleedS: [0, 120, 'whole'] })
+export const STRIKES = numbers('strikes', { critical: [1, 20], stunS: [0, 20], bleedHarm: [0, 100], bleedS: [0, 120, 'whole'] })
 
 /** What a dish does besides: an effect for so long (s), or (`fuller`) its own, for longer. `step`: in kilograms it goes by halves. */
 type FoodAffix = { from: number; to: number; step?: number; gives?: EffectKind; s?: number; cures?: readonly EffectKind[] }
@@ -59,7 +59,7 @@ export const affixesMost = (is: Gear['is'], q: Quality = 0) => (is === 'weapon' 
 /** One of which there is no more or less is always of this quality. */
 const EVEN_QUALITY: Quality = 1
 /** The better qualities are so many times as common, at each step up, as among things found (quality.ts). */
-const AFFIXES = numbers('affixes', { luck: 2 }, { luck: [0, 10] })
+const AFFIXES = numbers('affixes', { luck: [0, 10] })
 /** From the least to the most of it there may be, in how many steps. */
 const stepsOf = (id: AffixId) => {
   const { from, to, step = 0.01 } = boundsOf(id)

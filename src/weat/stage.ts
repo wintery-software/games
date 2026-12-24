@@ -52,7 +52,8 @@ import { STYLES, styleFrom } from './robotShell'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
-import { picturesOf, pictureTarget, posed, type Sitter } from './pictures'
+import { BUST_H, BUST_VIEW, BUST_W, bustSitters, type Server } from './bust'
+import { imagesOf, picturesOf, pictureTarget, posed, type Sitter } from './pictures'
 import { FROM_ABOVE, pictureScene } from './pictureScene'
 import { Outside } from './outside'
 import { HOME_FLOORS, Ride } from './ride'
@@ -1963,6 +1964,13 @@ export class Stage {
     const [picture] = this.picturesOf([{ mesh: p, middle: box.getCenter(new T.Vector3()), r: Math.max(size.y * 0.53, ((Math.hypot(size.x, size.z) / 2) * h) / w) }], w, h, PERSON_VIEW)
     this.remove(p)
     return picture
+  }
+  /** Who serves at a window, in each pose they take there. */
+  bust(server: Server) {
+    const sitters = bustSitters(server, this.bodyMaterial)
+    const images = imagesOf(this.gl, sitters, BUST_W, BUST_H, BUST_VIEW)
+    for (const { mesh } of sitters) (mesh.geometry.dispose(), mesh.skeleton.dispose())
+    return images
   }
   /** `w` and `h`: each picture's pixels. */
   private picturesOf = (sitters: Sitter[], w?: number, h?: number, view?: T.Vector3) => picturesOf(this.gl, sitters, w, h, view)
