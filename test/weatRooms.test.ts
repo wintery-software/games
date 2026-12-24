@@ -6,7 +6,7 @@ import { newStack, type Pack } from '@/weat/gear'
 import { type Kept, World } from '@/weat/game'
 import { chunkOf, Grid, SQUARES, HEIGHT, ROOMS_X } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
-import { doingsOf } from '@/weat/doings'
+import { doingsOf, offeredOf } from '@/weat/doings'
 import { MUZZLE_H, wayOfShot } from '@/weat/shot'
 import { sightIn } from '@/weat/sight'
 import { cellsFarIn, entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isFreeIn, isInReach, isInUse, isLeaving, originOf, partsOf, ROOM_MAX, roomChunk, wayToThing, type RoomPlan } from '@/weat/rooms'
@@ -44,6 +44,18 @@ describe('all put in at once', () => {
       expect(offs(does, [null, newStack('eggs', 0)])).toEqual([false, false])
     }
     expect(offs('dress', [newStack('eggs', 0)])).toEqual([false, true])
+  })
+})
+
+describe("what a thing's name offers beside it", () => {
+  const names = (...of: Parameters<typeof doingsOf>) => offeredOf(doingsOf(...of)).map((d) => d.name)
+  test('is what can be done with it now', () => {
+    expect(names({ does: 'search' })).toEqual(['weat.do.search'])
+    expect(names({ does: 'fridge' }, ROOMS.home, { pack: [], coins: 0, isLoaded: false })).toEqual(['weat.do.open'])
+  })
+  test('is no search of a box found empty, and no way into a shop that is shut', () => {
+    expect(names({ does: 'search' }, undefined, undefined, true)).toEqual(['weat.do.emptied'])
+    for (const does of ['search', 'enter']) expect(offeredOf(doingsOf({ does }, undefined, undefined, true)).every((d) => d.isOff)).toBe(true)
   })
 })
 
