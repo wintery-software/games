@@ -1,22 +1,22 @@
 // What is heard of the robots about the player, but for what strikes them: the joints of one that wanders, now and then;
 // a start as one comes after someone; and how each goes: a hound's feet as it runs, a courier's wheels, a sprayer's
-// rotors, a demolisher's tracks. However many there are, it is never a din. sound.ts plays it.
+// rotors, a demolisher's tracks; and a patrol's siren, as long as it is on. However many there are, it is never a din. sound.ts plays it.
 
 import type { RobotKind } from './robots'
 
 export type RobotSound = `robot-${'idle' | 'alert' | 'attack' | 'hurt' | 'death' | 'run' | 'spray' | 'siren' | 'vent' | 'burst' | 'hammer' | 'step' | 'heavy-step'}` | `drone-${'alert' | 'dive' | 'crash'}`
 /** What goes on for as long as one does. */
-export type RobotGoing = `robot-${'roll' | 'rotor' | 'tracks'}` | `drone-${'hover' | 'rush'}`
+export type RobotGoing = `robot-${'roll' | 'rotor' | 'tracks' | 'run' | 'siren'}` | `drone-${'hover' | 'rush'}`
 
 /** One of them this frame. `v`: how fast it goes (m/s). */
-type Heard = { id: number; kind: RobotKind; x: number; y: number; z: number; v: number; /** How far on it is in its walk: a foot falls each half turn. */ stride: number; isAfter: boolean }
+type Heard = { id: number; kind: RobotKind; x: number; y: number; z: number; v: number; /** How far on it is in its walk: a foot falls each half turn. */ stride: number; isAfter: boolean; /** Its siren is on. */ isCalling?: boolean }
 type At = Pick<Heard, 'x' | 'y' | 'z'>
 type One = At & { id: number }
 
-/** A hound's feet as it runs: so many of them at a time, so often (s), at this pace at the least (m/s). */
-const RUNS = { everyS: 2.35, fromV: 1.5 }
 /** What goes on as one does, at this pace at the least (m/s); and it does so still for so long (s) once it is slower. The rest are heard to turn their joints as they wander. */
 const GOES: Partial<Record<RobotKind, { sound: RobotGoing; fromV: number }>> = {
+  // (Its feet, as it runs.)
+  hound: { sound: 'robot-run', fromV: 1.5 },
   courier: { sound: 'robot-roll', fromV: 0.12 },
   sprayer: { sound: 'robot-rotor', fromV: 0 },
   demolisher: { sound: 'robot-tracks', fromV: 0.12 },
@@ -41,7 +41,7 @@ const HURT_S = 0.7
 /** From farther off than this they are not heard (m, as sound.ts has it), and so never take the turn of one that is. */
 const HEARD_R = { idle: 18, alert: 20, attack: 14, step: 14 }
 
-/** `goesS`: until a hound's feet are heard again, or for how long one still goes. */
+/** `goesS`: for how long one still goes. */
 type Kept = { idleS: number; calmS: number; goesS: number; hurtS: number; foot: number | null }
 
 export class RobotVoices {
@@ -82,7 +82,7 @@ export class RobotVoices {
     for (const c of this.coming) if ((c.s -= dt) <= 0) this.sound('robot-hammer', c)
     if (this.coming.length) this.coming = this.coming.filter((c) => c.s > 0)
   }
-  turn({ id, kind, x, y, z, v, stride, isAfter }: Heard, dt: number) {
+  turn({ id, kind, x, y, z, v, stride, isAfter, isCalling }: Heard, dt: number) {
     const one = { id, x, y, z }
     const k = this.of(id)
     k.hurtS -= dt
@@ -91,9 +91,9 @@ export class RobotVoices {
     const [step, foot, was] = [STEPS[kind], Math.floor(stride / Math.PI), k.foot]
     k.foot = foot
     if (step && was !== null && foot !== was && v >= STEP_V && this.steppedS >= STEPS_APART_S && this.isHeard(one, HEARD_R.step)) (this.steppedS = 0), this.sound(step, one)
-    if (kind === 'hound' && k.goesS <= 0 && v >= RUNS.fromV) (k.goesS = RUNS.everyS), this.sound('robot-run', one)
     if (goes && v >= goes.fromV) k.goesS = GOES_ON_S
     if (goes && k.goesS > 0) this.going.push({ ...one, sound: goes.sound })
+    if (isCalling) this.going.push({ ...one, sound: 'robot-siren' })
     if (!isAfter) {
       k.calmS += dt
       if ((goes && !goes.fromV) || (k.idleS -= dt) > 0 || this.idledS < IDLES_APART_S || !this.isHeard({ x, y, z }, HEARD_R.idle)) return
@@ -115,7 +115,6 @@ export class RobotVoices {
   /** One begins a blow, that lands in `s`. */
   blow(what: 'strike' | 'spray' | 'burst' | 'call', { id, kind, x, y, z }: One & { kind: RobotKind }, s: number) {
     const one = { id, x, y, z }
-    if (what === 'call') return this.sound('robot-siren', one)
     if (what === 'burst') return this.sound('robot-vent', one)
     if (what !== 'strike' || this.attackedS < ATTACKS_APART_S || !this.isHeard({ x, y, z }, HEARD_R.attack)) return
     this.attackedS = 0

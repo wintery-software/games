@@ -16,9 +16,10 @@ import { numbers, numbersAt, presetOf } from './numbers'
  * `feed`: how it is filled: by magazines that come off it, unless told; a clip goes in whole, and flies out with the last round. `isManual`: worked by hand for each round. `isAutomatic`: fires for as long as it is held; any other, a round for each pull, `everyS` being as fast as a finger can.
  * `isOld`: from a war long over: where one is found, it is well worn (loot.ts).
  * `airMiss`: so much more of its shots miss, fired by one who has jumped and is not down yet (a share; `asideOf`).
+ * `recoil`: the free recoil energy of one shot (J), of its bullet's and its powder's weight and speed over the gun's weight, less what a brake it is made with takes: the M82's three fifths, the AXMC's two (recoil.ts).
  * `critical`, `rending` and `moreXp`: as a weapon's (gear.ts).
  */
-export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
+export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; recoil: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
 export type Ammo = { is: 'ammo'; kg: number; stack: number }
 
 const ammo = (kg: number, stack: number): Ammo => ({ is: 'ammo', kg, stack })

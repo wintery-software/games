@@ -33,11 +33,12 @@ const LeftText = ({ left, most, lost }: { left: number; most: number; lost: numb
 export const StaminaText = ({ left, most }: Pick<Stamina, 'left' | 'most'>) => <LeftText left={Math.round(left)} most={Math.round(most)} lost={STAMINA_MAX - Math.round(most)} />
 export const HealthText = ({ of }: { of: Pick<Own, 'health' | 'effects' | 'points'> }) => <LeftText left={of.health} most={healthMost(of).value} lost={healthLost(of).value} />
 
-/** On the corner of a button (`relative`) that leads there: how many points there are to put on one's attributes; none: nothing. */
-export function FreePoints({ own, className = '-top-1 -right-1' }: { own: Pick<Own, 'xp' | 'points'>; className?: string }) {
-  const n = freePoints(own.xp, own.points)
+/** On the corner of a button (`relative`) that leads there: how many things wait for the player; none: nothing. */
+export function Due({ n, className = '-top-1 -right-1' }: { n: number; className?: string }) {
   return n > 0 && <span className={cn('absolute min-w-4 bg-chosen px-1 py-0.5 text-center text-chosen-foreground', SMALL, className)}>{n}</span>
 }
+/** The points there are to put on one's attributes. */
+export const FreePoints = ({ own, className }: { own: Pick<Own, 'xp' | 'points'>; className?: string }) => <Due n={freePoints(own.xp, own.points)} className={className} />
 
 /** Between a thing's own numbers and its affixes; short of the whole width (the user's choice, 2026-12-23). */
 export const AffixRule = ({ className }: { className?: string }) => <div aria-hidden className={cn('border-border w-1/2 border-t', className)} />
