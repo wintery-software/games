@@ -58,8 +58,8 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
     fixtures: [
       { ...stand('doctor', 5, 2, 4, 1), name: '军医', does: 'treat' },
       stand('supplies', 5, 0, 4, 1),
-      { ...stand('surgery', 9, 0, 1, 2), name: '手术台', does: 'surgery' },
-      ...[0, 3, 11].map((x) => stand('cot', x, 0, 1, 2)),
+      { ...stand('surgery', 11, 0, 1, 2), name: '手术台', does: 'surgery' },
+      ...[0, 3, 13].map((x) => stand('cot', x, 0, 1, 2)),
       ...[0, 2, 11, 13].map((x) => stand('cot', x, 5, 1, 2, 'north')),
       stand('drip', 1, 0, 1, 1), stand('drip', 12, 0, 1, 1),
       // Past the partition: what the army took over from the stores that shut, given out for coins.
