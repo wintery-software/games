@@ -17,7 +17,6 @@ export default {
     onlyClothes: '{store}には衣類しか入りません',
     noFood: 'バックパックに食べ物がありません',
     noClothes: 'バックパックに衣類がありません',
-    rested: 'スタミナは十分です',
     broken: '{thing}が壊れました',
     tableTaken: '手術台は使用中です',
     staffRefuses: '店員に取引を断られました',

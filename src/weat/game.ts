@@ -270,8 +270,8 @@ export class World {
   players = new Map<string, Here>()
   /** Who is eating or putting something to use. */
   private uses = new Map<string, Use>()
-  /** Who sleeps or sits, and for how long by now (s). */
-  private resting = new Map<string, RestsOn & { s: number }>()
+  /** Who sleeps or sits, and for how long by now (s); `isFull`: rested as they lay down, they sleep till they get up. */
+  private resting = new Map<string, RestsOn & { s: number; isFull: boolean }>()
   sheep: Sheep[] = []
   tablets = new Map<string, Live>()
   readonly land: Land
@@ -1420,7 +1420,7 @@ export class World {
     this.stopUse(p)
     this.setDown(p)
     Object.assign(p, { reload: null, isMoving: false, isRunning: false })
-    this.resting.set(p.id, { fixture, how, s: 0 })
+    this.resting.set(p.id, { fixture, how, s: 0, isFull: isRested(p.stamina) })
     this.say(p.id, { t: 'rests', fixture, how })
     this.news.push({ t: 'settles', id: p.id, on: { fixture, how } })
   }
@@ -1649,7 +1649,7 @@ export class World {
     if (resting?.how === 'sleep') {
       sleepOn(p.stamina, resting.s, dt)
       resting.s += dt
-      if (isRested(p.stamina)) this.arise(p, true)
+      if (!resting.isFull && isRested(p.stamina)) this.arise(p, true)
     } else if (resting?.how === 'surgery') {
       resting.s += dt
       if (resting.s >= SURGERY_S) this.operate(p)
