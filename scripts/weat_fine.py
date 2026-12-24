@@ -554,8 +554,11 @@ class Fine:
             for c in {home, *(of(x, z) for x, z, _ in p['columns'])}:
                 x0, z0 = c // n * CHUNK, c % n * CHUNK
                 q = lambda v, o: round((v - o) * STEP)
-                out = struct.pack('<BBBBhhhhBBB', p['kind'] | (0 if c == home and not p.get('is_hidden') else 128), p['tone'], p['trim'], p['flags'], q(p['a'][0], x0), q(p['a'][1], z0), q(p['b'][0], x0), q(p['b'][1], z0), p['y'], p['h'], len(p['columns']))
-                for x, z, k in p['columns']: out += bytes([x - x0 + 64, z - z0 + 64, k])
+                # (Those of a bridge, under one piece, may lie far from one another: a square needs but its own.)
+                columns = [w for w in p['columns'] if of(*w[:2]) == c] if p.get('is_hidden') else p['columns']
+                if not columns and p.get('is_hidden'): continue
+                out = struct.pack('<BBBBhhhhBBB', p['kind'] | (0 if c == home and not p.get('is_hidden') else 128), p['tone'], p['trim'], p['flags'], *((0, 0, 0, 0) if p.get('is_hidden') else (q(p['a'][0], x0), q(p['a'][1], z0), q(p['b'][0], x0), q(p['b'][1], z0))), p['y'], p['h'], len(columns))
+                for x, z, k in columns: out += bytes([x - x0 + 64, z - z0 + 64, k])
                 pieces[c].append(out)
         for x, z, y, w, d, h, tone, turn, (ux, uy, uz) in self.boxes:
             c = of(ux, uz)
