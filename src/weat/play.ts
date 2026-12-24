@@ -62,6 +62,7 @@ import { upClear } from './names'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { homeFloorOf, Ride } from './ride'
+import { shineOn, type Shine } from './risingLight'
 import { ringIn } from './ring'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
@@ -192,7 +193,7 @@ type Mover = Stood & { x: number; y: number; z: number; tx: number; ty: number; 
 type Under = { car: number; along: number; across: number }
 /** Where someone sits or lies: `isBack`, on their back; how far they are in it, 0 to 1, and whether they stay. */
 type Settled = Spot & { isBack: boolean; k: number; isIn: boolean }
-type Person = Mover & { id: string; worn: Worn; gender?: Gender; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
+type Person = Mover & { id: string; worn: Worn; gender?: Gender; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; /** Shining, just up again. */ shine?: Shine | null; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
 /** The player's gun being filled, in that place of the pack; `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
@@ -261,7 +262,6 @@ const STRUCK_R = 3
 /** How long someone struck is red (s), and the number of what they lost is shown. */
 const RED_S = 0.22
 /** Whom nothing hurts for now is seen and unseen in turn, each for so long (ms). */
-const BLINK_MS = 110
 const LOSS_S = 1
 /** How long any word told over the world takes to go, at its end (s). */
 const FADE_S = 0.33
@@ -564,7 +564,7 @@ export class Play {
   private ears: Ears
   private voices: ZombieVoices
   private link: ReturnType<Host['link']>
-  private me: (Walker & Stood & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
+  private me: (Walker & Stood & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null; shine?: Shine | null }) | null = null
   private own: Own = NOTHING
   private team = NO_TEAM
   private mates: ReadonlyMap<string, Mate> = new Map()
@@ -1409,12 +1409,10 @@ export class Play {
     else if (n.t === 'rose') {
       const p = this.players.get(n.id)
       if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p.gender), (p.wornNext = null)
-      if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z })
+      if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z }), this.shineOver(p, n)
       else if (this.me?.id === n.id) {
         Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
         if (this.gettingUp) this.gettingUp.isUp = true
-        // (Heard by them alone.)
-        this.sound('rise', n.x, n.y, n.z)
       }
     } else if (n.t === 'weather') this.setWeather(n.weather, false)
     else if (n.t === 'bolt') this.bolt(n.x, n.y, n.z)
@@ -2233,7 +2231,22 @@ export class Play {
     // (For the server to know of one who came back meanwhile.)
     this.link.send({ t: 'here' })
     this.hears.rising(false)
+    if (this.me) this.shineOver(this.me, this.me)
     return true
+  }
+  /** The light on someone who gets up again, and its sound, for all about them: from when it is seen, not from when it was. */
+  private shineOver(who: { shine?: Shine | null }, { x, y, z }: Point) {
+    if (this.isCatchingUp) return
+    who.shine = { s: 0, left: 1 }
+    this.stage.risings.add(x, y, z)
+    this.sound('rise', x, y, z)
+  }
+  /** How brightly they shine now. */
+  private shineOf(who: { shine?: Shine | null }, isProof: boolean, dt: number) {
+    if (!who.shine) return 0
+    const k = shineOn(who.shine, isProof, dt)
+    if (who.shine.left < 0.02) who.shine = null
+    return k
   }
   private hurt(n: Extract<News, { t: 'hurt' }>) {
     this.stage.effects.wound(n.x, n.y, n.z, n.damage)
@@ -3833,8 +3846,8 @@ export class Play {
       if (this.bath) this.turnBath(this.bath, dt)
       this.comeDown(me.model)
       this.redS = Math.max(0, this.redS - clockDt)
-      this.stage.redden(me.model, this.redS > 0)
-      me.model.visible = !this.wheel && !this.passing?.isHidden && !(isProof(this.own.effects) && isBlink(now))
+      this.stage.redden(me.model, this.redS > 0, this.shineOf(me, isProof(this.own.effects), dt))
+      me.model.visible = !this.wheel && !this.passing?.isHidden
       if (this.body) middle = this.fallOn(me.model, this.body, dt)
       const { x, z } = me.model.position
       this.using(me.id, x, me.y - this.rise + PLAYER_H + RING_UP - (me.model.userData.motion.rest?.k ?? 0) * SEATED_DOWN, z, dt)
@@ -3876,10 +3889,10 @@ export class Play {
       this.comeDown(p.model)
       if (!p.isDown && !p.model.userData.motion.isFloored) this.ears.walked(p, p.isMoving || p.passing ? Math.hypot(p.x - fromX, p.z - fromZ) / dt : 0, isUp, (p.y - fromY) / dt, this.grid, air.white, air.rain)
       p.redS = Math.max(0, p.redS - dt)
-      this.stage.redden(p.model, p.redS > 0)
+      this.stage.redden(p.model, p.redS > 0, this.shineOf(p, p.proofS > 0, dt))
       p.proofS = Math.max(0, p.proofS - dt)
       if (p.body) this.fallOn(p.model, p.body, dt)
-      p.model.visible = (!p.isDown && !p.passing?.isHidden && !(p.proofS && isBlink(now))) || !!p.body
+      p.model.visible = (!p.isDown && !p.passing?.isHidden) || !!p.body
       // (At a wheel, they are seen in the car: carModel.ts.)
       const car = this.carOf(id)
       if (car) p.model.visible = false
@@ -4462,8 +4475,6 @@ export class Play {
     return me ? { at: [me.x, me.y, me.z].map((v) => +v.toFixed(1)).join(' '), players: this.countPlayers(), triangles: this.stage.triangles } : {}
   }
 }
-
-const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 
 /** The land as it is played on; `hears`: how much of its file has come (0 to 1). */
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears), (url) => fetch(url))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
