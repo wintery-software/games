@@ -11,8 +11,10 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Backs, Changed } from '@/components/WeatAdminParts'
 import { type Kept, TroubleNote, useKeeping } from '@/components/WeatAdminSection'
+import { localeNow } from '@/i18n'
+import { inGroups } from '@/shared/nameOrder'
 import { CAR_NAME_DEFAULTS, CAR_NAME_MOST, CAR_NAME_PARTS, type CarName, type CarNameEdits, carNameEditsOf, nameOfKind, realCar } from '@/weat/carNames'
-import { CAR_KINDS, type CarKind } from '@/weat/cars'
+import { CAR_KINDS, type CarKind, isTallCar, KIND_OF } from '@/weat/cars'
 
 // What the cars are called (weat/carNames.ts), on Weat's admin page (WeatAdmin.tsx): each as it is drawn, its name, and
 // the real one it is drawn after. A name is changed in a popover beside it, and is so in the game at once.
@@ -20,6 +22,8 @@ import { CAR_KINDS, type CarKind } from '@/weat/cars'
 const PART_NAMES: Record<keyof CarName, string> = { brand: '品牌', model: '型号' }
 const partField = z.string().trim().min(1, '不能为空').max(CAR_NAME_MOST, `不超过 ${CAR_NAME_MOST} 个字符`)
 const NAME_SCHEMA = z.object({ brand: partField, model: partField })
+const GROUPS = ['轿车', 'SUV'] as const
+const groupOf = (kind: CarKind) => (isTallCar(KIND_OF.indexOf(kind)) ? 'SUV' : '轿车')
 const toldOf = ({ brand, model }: CarName) => `${brand} ${model}`
 
 let taken: Promise<ReadonlyMap<CarKind, string>> | null = null
@@ -47,17 +51,22 @@ export function WeatAdminCars({ kept, onStale }: { kept: Kept<CarNameEdits>; onS
   return (
     <div className="flex flex-col gap-4">
       <TroubleNote {...{ trouble, onStale }} />
-      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4 xl:grid-cols-4">
-        {CAR_KINDS.map((kind) => (
-          <li key={kind}>
-            <Card size="sm" className="h-full gap-1 px-3">
-              <span className="flex aspect-[3/2] items-center justify-center rounded-xl bg-muted-foreground/40">{pictures.has(kind) && <img src={pictures.get(kind)} alt="" draggable={false} className="size-full object-contain" />}</span>
-              <NameButton {...{ kind, name: nameOfKind(kind, edits), isEdited: !!edits[kind] }} onSave={(name) => save(kind, name)} />
-              <span className="text-sm text-muted-foreground">对应 {realCar(kind)}</span>
-            </Card>
-          </li>
-        ))}
-      </ul>
+      {inGroups(CAR_KINDS, groupOf, GROUPS, (kind) => toldOf(nameOfKind(kind, edits)), localeNow()).map(({ group, all }) => (
+        <section key={group} aria-label={group} className="flex flex-col gap-3">
+          <h2 className="font-medium">{group}</h2>
+          <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4 xl:grid-cols-4">
+            {all.map((kind) => (
+              <li key={kind}>
+                <Card size="sm" className="h-full gap-1 px-3">
+                  <span className="flex aspect-[3/2] items-center justify-center rounded-xl bg-muted-foreground/40">{pictures.has(kind) && <img src={pictures.get(kind)} alt="" draggable={false} className="size-full object-contain" />}</span>
+                  <NameButton {...{ kind, name: nameOfKind(kind, edits), isEdited: !!edits[kind] }} onSave={(name) => save(kind, name)} />
+                  <span className="text-sm text-muted-foreground">对应 {realCar(kind)}</span>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   )
 }
