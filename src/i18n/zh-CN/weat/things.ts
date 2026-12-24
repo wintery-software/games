@@ -46,6 +46,7 @@ export default {
     restock: '<v>{n} 分钟</v>后补货',
     shelves: '货架',
     left: '剩余 <v>{n}</v>',
+    empty: '暂无商品',
     soldOut: '售罄',
     amount: '数量',
     fewer: '减少',

@@ -40,6 +40,7 @@ export default {
     restock: 'Restocks in <v>{n} min</v>',
     shelves: 'Shelves',
     left: '<v>{n}</v> left',
+    empty: 'Nothing for sale',
     soldOut: 'Sold out',
     amount: 'Quantity',
     fewer: 'Fewer',
