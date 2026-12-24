@@ -38,7 +38,7 @@ import WeatDev from '@/components/WeatDev'
 import { Navigator } from '@/components/WeatNavigation'
 import { Fell } from '@/components/WeatFell'
 import { Keyed } from '@/components/WeatKey'
-import { GenderDialog } from '@/components/WeatGender'
+import { LookDialog } from '@/components/WeatLook'
 import { RefusedDialog } from '@/components/WeatRefused'
 import { Replaced } from '@/components/WeatReplaced'
 import { PaperCard } from '@/components/WeatPaper'
@@ -263,7 +263,7 @@ function Game() {
   }, [play, isUsing])
   const [isRefused, setIsRefused] = useState(false)
   /** Before they are in the world for the first time; and, new here, before they are asked where they are. */
-  const isChoosing = shown.isReady && !shown.own.gender
+  const isChoosing = shown.isReady && (!shown.own.gender || !shown.own.look)
   /** On another device or page now: this one stands still. */
   const [isReplaced, setIsReplaced] = useState(false)
   const isAway = isFalling || !!ride || isReplaced
@@ -1008,13 +1008,14 @@ function Game() {
       />
 
       {play && (
-        <GenderDialog
+        <LookDialog
           open={isChoosing && !isReplaced}
           play={play}
-          onChoose={(gender) => {
+          gender={shown.own.gender}
+          onChoose={(gender, look) => {
             // (Held at once: with the word of it back from the server they would be in the world.)
             if (shown.isNew || isAsking()) play.hold(ASK_MOST_MS)
-            play.chooseGender(gender)
+            play.chooseLook(gender, look)
           }}
         />
       )}

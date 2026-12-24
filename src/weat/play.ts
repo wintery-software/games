@@ -14,6 +14,7 @@ import { CAR_HEALTH, paneOf, PANES, spotOf, type PaneState } from './carHarm'
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
+import type { As, Look } from './look'
 import { isIdle, LOADED_PACE, nextOf } from './work'
 import type { Camera } from '../shared/settings'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, HeldKind, Inside, Life, Mate, News, Own, PlayerInfo, Profile, RestsOn, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
@@ -193,7 +194,7 @@ type Mover = Stood & { x: number; y: number; z: number; tx: number; ty: number; 
 type Under = { car: number; along: number; across: number }
 /** Where someone sits or lies: `isBack`, on their back; how far they are in it, 0 to 1, and whether they stay. */
 type Settled = Spot & { isBack: boolean; k: number; isIn: boolean }
-type Person = Mover & { id: string; worn: Worn; gender?: Gender; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
+type Person = Mover & { id: string; worn: Worn; gender?: Gender; look?: Look; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
 /** The player's gun being filled, or with nothing left to fill it (`isNone`), in that place of the pack, `until` then (ms); `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
@@ -1112,7 +1113,7 @@ export class Play {
     this.smooth = { n: dt * 1000 < SMOOTH_MS ? this.smooth.n + 1 : 0, all: this.smooth.all + 1 }
     if (this.smooth.n < SMOOTH_N && this.smooth.all < SMOOTH_MOST_N) return
     // (Nor before they have chosen who they are.)
-    if (now < this.heldUntil || !this.own.gender) return
+    if (now < this.heldUntil || !this.own.gender || !this.own.look) return
     this.isIn = true
     this.stage.isCovered = false
     this.link.send({ t: 'here' })
@@ -1135,7 +1136,7 @@ export class Play {
     const me = this.me!
     this.letPointersGo()
     this.lift = { ride: new Ride(isUp, homeFloorOf(me.id), (name) => this.hears.sound(name, 0)), at: performance.now(), smooth: 0, all: 0 }
-    this.stage.board(this.lift.ride, { id: me.id, worn: this.own.worn, gender: this.own.gender ?? undefined, held: this.inHand })
+    this.stage.board(this.lift.ride, { id: me.id, worn: this.own.worn, gender: this.own.gender, look: this.own.look, held: this.inHand })
     this.hears.riding('on')
   }
   /** Out of the lift: they are in the world again. */
@@ -1373,10 +1374,10 @@ export class Play {
     } else if (n.t === 'wears') {
       const p = this.players.get(n.id)
       if (p?.body) p.wornNext = n.worn
-      else if (p) this.stage.dress(p.model, n.id, (p.worn = n.worn), p.gender)
+      else if (p) this.stage.dress(p.model, n.id, (p.worn = n.worn), p)
     } else if (n.t === 'gender') {
       const p = this.players.get(n.id)
-      if (p) (p.gender = n.gender), this.stage.dress(p.model, n.id, p.worn, n.gender)
+      if (p) (p.gender = n.gender), this.stage.dress(p.model, n.id, p.worn, p)
       else if (n.id === this.me?.id) this.said(t('weat.gender.done'))
     } else if (n.t === 'settles') {
       const p = this.players.get(n.id)
@@ -1440,7 +1441,7 @@ export class Play {
     else if (n.t === 'died') this.died(n)
     else if (n.t === 'rose') {
       const p = this.players.get(n.id)
-      if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p.gender), (p.wornNext = null)
+      if (p?.wornNext) this.stage.dress(p.model, n.id, (p.worn = p.wornNext), p), (p.wornNext = null)
       if (p) this.stage.lay(p.model, null), p.model.userData.motion.stand(), Object.assign(p, { isDown: false, body: null, proofS: PROOF_S, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z })
       else if (this.me?.id === n.id) {
         Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 })
@@ -2670,7 +2671,7 @@ export class Play {
     this.link.send({ t: 'quitTeam' })
   }
   private addPlayer(p: PlayerInfo) {
-    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id, p.worn, p.gender, !p.isFolk), label: this.word(`${LABEL} empty:hidden`, p.isFolk ? '' : p.name) })
+    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id, p.worn, p, !p.isFolk), label: this.word(`${LABEL} empty:hidden`, p.isFolk ? '' : p.name) })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     this.nameMate(p.id)
   }
@@ -2850,23 +2851,24 @@ export class Play {
     this.link.send({ t: 'resetPoints' })
   }
   /** A player's figure in that: their own, or another's. */
-  figureIn = (worn: Worn, id = this.me?.id) => (id === undefined ? undefined : this.stage.personPicture(id, worn, this.genderOf(id)))
+  figureIn = (worn: Worn, id = this.me?.id) => (id === undefined ? undefined : this.stage.personPicture(id, worn, this.asOf(id)))
+  private asOf = (id: string): As | undefined => (id === this.me?.id ? this.own : this.players.get(id))
   /** (Undefined: one who has not chosen.) */
   genderOf = (id = this.me?.id) => (id === this.me?.id ? (this.own.gender ?? undefined) : this.players.get(id!)?.gender)
-  /** The player as they would be, to choose by; `w` and `h`: its pixels. */
-  figureAs = (gender: Gender, w: number, h: number) => (this.me ? this.stage.personPicture(this.me.id, this.own.worn, gender, w, h) : undefined)
+  /** The player as they would be, to choose by, in what they came in; `w` and `h`: its pixels. */
+  figureAs = (as: As, w: number, h: number, isBack = false) => (this.me ? this.stage.personPicture(this.me.id, {}, as, w, h, isBack) : undefined)
   /** Chosen once, before they are in the world. */
-  chooseGender(gender: Gender) {
-    this.link.send({ t: 'gender', gender })
+  chooseLook(gender: Gender, look: Look) {
+    this.link.send({ t: 'character', gender, look })
   }
   /** What the player's own figure is drawn in. */
   private dressed = ''
-  private dressMe({ worn, gender }: Own) {
+  private dressMe({ worn, gender, look }: Own) {
     const { me } = this
-    const as = JSON.stringify([worn, gender])
+    const as = JSON.stringify([worn, gender, look])
     if (!me?.model || as === this.dressed) return
     this.dressed = as
-    this.stage.dress(me.model, me.id, worn, gender ?? undefined)
+    this.stage.dress(me.model, me.id, worn, { gender, look })
   }
   private get inHand(): GearKind | null {
     return this.own.pack[this.own.hand]?.kind ?? null
@@ -4585,7 +4587,7 @@ const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears), (url) => fetch(url))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
 /** What someone is seen to strike with. */
 const strikesWith = ({ userData: { held } }: PersonModel): GearKind | null => (held === 'crate' ? null : held)
-export const NOTHING: Own = { gender: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, job: null, isLoaded: false, flat: null, xp: 0, points: {} }
+export const NOTHING: Own = { gender: null, look: null, bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, errand: null, job: null, isLoaded: false, flat: null, xp: 0, points: {} }
 
 /** What `id` fell to, by its name alone; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {
