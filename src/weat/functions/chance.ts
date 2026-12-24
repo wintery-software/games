@@ -10,7 +10,7 @@ import { graded, PRICE_TIMES, QUALITIES, type Quality, qualityShares, rollQualit
 import { dropsOf } from '../robots'
 import type { Food } from '../gear'
 import { HEALTH, type Draw, type GameFunction, type Param, share } from './kinds'
-import { gearWord, pickOf, QUALITY_WORDS } from './words'
+import { boxWord, gearWord, pickOf, QUALITY_WORDS } from './words'
 
 const qualityOf = (word: string) => (QUALITY_WORDS.includes(word) ? (QUALITY_WORDS.indexOf(word) as Quality) : undefined)
 const byQuality = { among: () => QUALITY_WORDS, qualityOf } satisfies Partial<Draw>
@@ -208,13 +208,14 @@ function affixChances() {
   return came.map((c) => c / n)
 }
 
-const BOX_NAMES: Record<BoxKind, string> = { till: '收银台', shelf: '货架', coldRoom: '冷柜', kitchen: '厨台', crate: '货箱', tools: '工具柜', desk: '办公桌', medicine: '药柜', locker: '储物柜', evidence: '证物柜', equipment: '警用装备柜', trunk: '停放车辆后备箱', carTrunk: '逃难车辆后备箱' }
+/** (A car's trunk is called the same in the game, whether it stands there or was driven until just now.) */
+const BOX_NAMES: Partial<Record<BoxKind, string>> = { trunk: '停放车辆后备箱', carTrunk: '逃难车辆后备箱' }
 export const BOXES_SHOWN: readonly GameFunction[] = BOX_KINDS.map((kind) => {
   const shares = () => Object.entries(boxOf(kind).shares) as [GearKind, number][]
   const own = shares().filter(([what]) => !(what in GUNS))
   return {
     id: `box-${kind}`,
-    name: BOX_NAMES[kind],
+    name: BOX_NAMES[kind] ?? boxWord(kind),
     group: 'boxes',
     formula: ['[物品数] = {least} 至 {most} 之间随机', '[某物品的概率] = [该物品权重] ÷ [权重总和]', '[品质系数] = {luck}'],
     params: { s: { name: '搜索时间', unit: '秒' }, least: { name: '最少物品数', unit: '件' }, most: { name: '最多物品数', unit: '件' }, luck: { name: '品质系数' }, ...Object.fromEntries(own.map(([what]) => [what, { name: `${gearWord(what)}权重` }])) },

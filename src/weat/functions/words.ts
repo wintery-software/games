@@ -5,6 +5,7 @@ import names from '../../i18n/zh-CN/weat/names'
 import { WEAPON_KINDS, type GearKind } from '../gear'
 import type { EffectKind } from '../effectKinds'
 import { QUALITIES } from '../quality'
+import type { BoxKind } from '../loot'
 import { ROBOT_KINDS, type RobotKind } from '../robots'
 import { placeOfId } from '../rooms/all'
 import { givenName } from '../shopNames'
@@ -13,6 +14,7 @@ import type { Input } from './kinds'
 export const gearWord = (kind: GearKind) => names.gear[kind]
 export const effectWord = (kind: EffectKind) => names.effect[kind]
 export const robotWord = (kind: RobotKind) => names.robot[kind]
+export const boxWord = (kind: BoxKind) => names.thing[kind]
 export const placeWord = (id: string) => givenName(id) ?? (names.place as Record<string, string>)[id] ?? placeOfId(id)?.name ?? id
 export const QUALITY_WORDS: readonly string[] = QUALITIES.map((q) => names.quality[q])
 
