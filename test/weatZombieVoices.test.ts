@@ -42,6 +42,15 @@ describe('zombies', () => {
     expect(heard('crawler', { v: 0.8, s: 14 }).of('zombie-drag')).toHaveLength(10)
     expect(heard('crawler', { s: 14 }).of('zombie-drag')).toHaveLength(0)
   })
+  test('striking all at once are heard one at a time', () => {
+    const { of, voices } = heard('walker', { s: 0.1 })
+    for (let i = 0; i < 5; i++) voices.blow('strike', { x: 0, y: 0, z: 0 })
+    voices.pass(2)
+    voices.blow('strike', { x: 0, y: 0, z: 0 })
+    voices.blow('scream', { x: 0, y: 0, z: 0 })
+    expect(of('zombie-attack')).toHaveLength(2)
+    expect(of('zombie-scream')).toHaveLength(1)
+  })
   test('hurt over and over, are not heard each time', () => {
     const { of, voices } = heard('walker', { s: 0.1 })
     for (let i = 0; i < 5; i++) voices.hurt({ id: 1, x: 0, y: 0, z: 0 })

@@ -21,6 +21,8 @@ const RUNS_V = 1.5
 /** A crawler is heard to drag itself on so often, while it moves (s, m/s). */
 const DRAG_S = 1.4
 const DRAG_V = 0.12
+/** Of many striking at once, no two are heard nearer to each other than this (s). */
+const ATTACKS_APART_S = 1.1
 /** One is heard to be hurt so often at the most (s). */
 const HURT_S = 0.7
 
@@ -30,6 +32,7 @@ export class ZombieVoices {
   private kept = new Map<number, Kept>()
   private groanedS = GROANS_APART_S
   private alertedS = ALERTS_APART_S
+  private attackedS = ATTACKS_APART_S
 
   constructor(
     /** One is heard, from there. */
@@ -48,6 +51,7 @@ export class ZombieVoices {
   pass(dt: number) {
     this.groanedS += dt
     this.alertedS += dt
+    this.attackedS += dt
   }
   turn({ id, kind, x, y, z, v, stride, isAfter }: Heard, dt: number) {
     const k = this.of(id)
@@ -78,7 +82,10 @@ export class ZombieVoices {
   }
   /** One begins a blow. */
   blow(what: 'strike' | 'spit' | 'burst' | 'scream', { x, y, z }: Pick<Heard, 'x' | 'y' | 'z'>) {
-    if (what === 'strike' || what === 'scream') this.sound(what === 'strike' ? 'zombie-attack' : 'zombie-scream', x, y, z)
+    if (what === 'scream') return this.sound('zombie-scream', x, y, z)
+    if (what !== 'strike' || this.attackedS < ATTACKS_APART_S) return
+    this.attackedS = 0
+    this.sound('zombie-attack', x, y, z)
   }
   gone(id: number) {
     this.kept.delete(id)
