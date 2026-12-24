@@ -19,6 +19,7 @@ import type { Land } from './land'
 import { NORTH_TURN } from './map'
 import { swingingOf } from './motion'
 import type { Using } from './play'
+import type { Timed } from './ring'
 import { FIRST_WAY } from './turning'
 import { FLOOR_Y, originOf } from './rooms'
 import { HOME } from './rooms/home'
@@ -73,8 +74,8 @@ export type LessonShown = {
   dragged: number | null
   /** The thing of the room that is lit: its name and where it is on the picture (px), its middle and its top; what there is to do with it; and whether its menu is open. */
   thing: { name: string; x: number; y: number; top: number; doings: readonly Doing[]; isOpen: boolean } | null
-  /** The gun is being filled: for how long (s), and where the ring of it is on the picture (px), its middle. */
-  fill: { s: number; x: number; y: number } | null
+  /** The gun is being filled, or was: where the ring of it is on the picture (px), its middle. */
+  fill: (Timed & { x: number; y: number }) | null
   /** What is being eaten or put to use. */
   using: Using | null
   /** The chat: the channel, what is written in its field (null: it is shut), and what has been said. */
@@ -332,11 +333,11 @@ export class LessonPlay {
   }
   /** The gun in hand filled, in so long (s); null: it is. */
   fill(s: number | null) {
-    if (!s) return this.show({ fill: null })
+    if (!s) return this.show({ fill: this.shown.fill && { ...this.shown.fill, isDone: true } })
     this.model.userData.motion.reload(s)
     const { stage, me } = this
     const aim = Math.sin(me.facing) * stage.right.x + Math.cos(me.facing) * stage.right.z
-    this.show({ fill: { s, ...besideOf(sideOf(aim, 0, null) < 0 ? 1 : 0, stage.bodyOnPage(me)) } })
+    this.show({ fill: { s, from: performance.now(), ...besideOf(sideOf(aim, 0, null) < 0 ? 1 : 0, stage.bodyOnPage(me)) } })
   }
   private land() {
     const { zombie: z, me } = this
@@ -414,7 +415,7 @@ export class LessonPlay {
     yield s - (isHeld ? 0 : 0.2)
     motion.stopUse()
     const { kind, n } = pack[hand]!
-    this.show({ using: null, held: [], pressed: null })
+    this.show({ using: this.shown.using && { ...this.shown.using, isDone: true }, held: [], pressed: null })
     this.put(hand, n > 1 ? thing(kind, n - 1) : null)
     this.point(this.points, false)
   }
@@ -473,7 +474,8 @@ export class LessonPlay {
     this.last = performance.now()
     const turn = (now: number) => {
       this.raf = requestAnimationFrame(turn)
-      this.dt = Math.min(FRAME_S_MAX, (now - this.last) / 1000)
+      // (The first picture's time may be before `last`: it is when that picture was begun, and making the stage took a part of it. Back in time the zoom runs away, and the page with it.)
+      this.dt = Math.min(FRAME_S_MAX, Math.max(0, now - this.last) / 1000)
       this.last = now
       this.frame(this.dt)
     }
@@ -540,7 +542,7 @@ export class LessonPlay {
     const by = car.way && this.across(car.way)
     const wheel = by ? { ...stickWheel(car, by.x, by.z, Math.hypot(by.x, by.z)), isBraking: false } : car.wheel
     if (dt) drive(car, car.look, wheel, 1, dt, this.grid, [])
-    this.stage.putCar(car.model, car, Math.abs(car.v) > 0.3 && (wheel.isBraking || wheel.gas * car.v < 0))
+    this.stage.putCar(car.model, car, Math.abs(car.v) > 0.3 && (wheel.isBraking || wheel.gas * car.v < 0), car.steer)
     Object.assign(this.me, { x: car.x, y: car.y, z: car.z, floor: car.y })
     const k = 1 - Math.exp(-dt * FOLLOW_K)
     this.gone.x += (car.x - this.home.x - this.gone.x) * k

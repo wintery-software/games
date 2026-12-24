@@ -37,7 +37,7 @@ export default {
   },
   hours: { allDay: 'Open 24 hours', closed: 'Closed', suspended: 'Closed for now', opensAt: 'Opens {time}', opensOn: 'Opens {day} {time}', tomorrow: 'tomorrow', day: { sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat' } },
   shop: {
-    restock: 'Restocks in <v>{n} min</v>',
+    restock: 'Next restock: <v>in {n} min</v>',
     shelves: 'Shelves',
     left: '<v>{n}</v> left',
     empty: 'Nothing for sale',
