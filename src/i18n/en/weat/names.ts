@@ -257,7 +257,7 @@ export default {
     doctor: 'Army Doctor', surgery: 'Operating Table', lane: 'Lane', counter: 'Counter', coolers: 'Coolers', supplies: 'Supplies', fittingRoom: 'Fitting Room', exit: 'Exit', car: 'Car', coins: 'Coins',
   },
   place: { aid: 'Army Aid Station', 'aid-downtown': 'Saint James Park Army Aid Station' },
-  do: { view: 'View', haul: 'Pick Up', stow: 'Put Down', putBack: 'Put Back', enter: 'Enter', leave: 'Leave', open: 'Open', putFood: 'Store All Food', putClothes: 'Store All Clothes', cook: 'Cook', forge: 'Upgrade', sleep: 'Sleep', sit: 'Sit', bathe: 'Take a Shower', shop: 'Shop', search: 'Search', treat: 'Get Treated', surgery: 'Gender Reassignment Surgery', stopSurgery: 'Stop Surgery', newPaper: 'New Target', drive: 'Drive', change: 'Change', getUp: 'Get Up', standUp: 'Stand Up' },
+  do: { view: 'View', haul: 'Pick Up', stow: 'Put Down', putBack: 'Put Back', enter: 'Enter', leave: 'Leave', open: 'Open', putFood: 'Store All Food', putClothes: 'Store All Clothes', cook: 'Cook', forge: 'Upgrade', sleep: 'Sleep', sit: 'Sit', bathe: 'Take a Shower', shop: 'Shop', search: 'Search', treat: 'Get Treated', surgery: 'Gender-Affirming Surgery', stopSurgery: 'Stop Surgery', newPaper: 'New Target', drive: 'Drive', change: 'Change', getUp: 'Get Up', standUp: 'Stand Up' },
   city: {
     Campbell: 'Campbell',
     Cupertino: 'Cupertino',
