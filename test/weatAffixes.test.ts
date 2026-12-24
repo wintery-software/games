@@ -17,7 +17,7 @@ import { FLOOR_Y, originOf } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { effort, guard, loadMost, might, pace } from '@/weat/stats'
-import { openTo, partOf, statOf, WEAPON_AFFIX_IDS, type WeaponAffixId } from '@/weat/weaponAffixes'
+import { hasSight, openTo, partOf, statOf, WEAPON_AFFIX_IDS, type WeaponAffixId } from '@/weat/weaponAffixes'
 import { zombieOf } from '@/weat/zombies'
 import { through, VILLAGE } from './weatVillage'
 
@@ -56,6 +56,7 @@ describe('an affix', () => {
     expect(told('shotgun', 'hotLoad', 0.18)[0]).toBe('伤害 +18% (+6\u00a0×\u00a08)')
     expect(told('pistol', 'matchTrigger', 0.12)).toEqual(['射击速度 +12% (+0.4)', '暴击几率 +6%'])
     expect(told('ak47', 'piercing', 0.1)).toEqual(['射程 +10% (+3)', '穿透 +1', '击退 −30% (−0.27) !'])
+    expect(told('pistol', 'redDot', -0.15)).toEqual(['显示弹道', '散布 −15% (−0.45°)', '射击速度 +6% (+0.2)'])
     // What is never worn is not worn the sooner.
     expect(told('katana', 'honedEdge', 0.15, 3)).toHaveLength(2)
     expect(told('katana', 'honedEdge', 0.15, 4)).toEqual(['伤害 +15% (+12)'])
@@ -64,6 +65,13 @@ describe('an affix', () => {
     expect(toldOf('refreshing', 0)[0].text).toBe('免疫中毒，5\u00a0分钟')
     expect(toldOf('filling')[0].text).toBe('饱足时间 +50~100%')
     expect(toldOf('filling', 0.5, withOne('pizza', 'filling', 0.5))[0].gain).toMatch(/^\+\d+:\d\d$/)
+  })
+  test('shows where a gun would shoot, if it is something to aim by', () => {
+    expect(WEAPON_AFFIX_IDS.filter((id) => hasSight([{ id }]))).toEqual(['redDot', 'scope', 'laser'])
+    expect(hasSight(withOne('ak47', 'drum', 0.6).affixes)).toBe(false)
+    expect(hasSight(newStack('huntingRifle', NOW).affixes)).toBe(false)
+    // Every gun may have one.
+    for (const kind of ARMS) if (gearOf(kind).is === 'gun') expect(openTo(kind, gearOf(kind) as Gun, 0, []), kind).toContain('redDot')
   })
   test('goes on a place of the weapon that has none yet, as many as its quality lets it', () => {
     const rnd = seeded()
@@ -385,7 +393,7 @@ describe('in a fight', () => {
     expect(f.z.stunS).toBeGreaterThan(0.8)
     expect(fight(withOne('knife', 'spikedGuard', 0.2), never).z.stunS).toBeLessThan(0.5)
   })
-  test('one killed with what counts kills teaches more, and is worth no more coins', () => {
+  test('one killed with what counts kills teaches more, and never brings coins', () => {
     const got = (s: Stack) => {
       const f = fight(s, never)
       f.z.health = 1
@@ -394,6 +402,7 @@ describe('in a fight', () => {
       return [f.p.xp, f.p.coins]
     }
     const [xp, coins] = got(newStack('sledgehammer', NOW))
+    expect(coins).toBe(0)
     expect(xp).toBe(zombieOf('walker').xp)
     expect(got(withOne('sledgehammer', 'killNotches', 0.4))).toEqual([Math.round(xp * 1.4), coins])
   })

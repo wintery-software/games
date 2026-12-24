@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Copy, ExternalLink, RotateCcw, X } from 'lucide-react'
 
+import { colourOf } from '@/components/colours'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
@@ -108,6 +109,7 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
         <h2 className="font-medium">角色</h2>
         <Choice name="无限血量" id="weat-dev-safe" isOn={isSafe} onChange={(on) => act(() => play.ask({ do: 'be', isSafe: on, speed }))} />
         <Choice name="无限体力" id="weat-dev-tireless" isOn={state.isTireless} onChange={(on) => act(() => play.setTireless(on))} />
+        <Choice name="无限子弹" id="weat-dev-rounds" isOn={state.hasEndlessRounds} onChange={(on) => act(() => play.ask({ do: 'be', isSafe, hasEndlessRounds: on, speed }))} />
         <Row name="移动速度" id="weat-dev-speed" isOwn={speed !== 1} onBack={() => act(() => play.ask({ do: 'be', isSafe, speed: 1 }))} value={`${speed} 倍`}>
           <Slider id="weat-dev-speed" min={1} max={PACE_MAX} step={1} value={[speed]} onValueChange={(v) => act(() => play.ask({ do: 'be', isSafe, speed: first(v) }))} />
         </Row>
@@ -236,7 +238,7 @@ function MapSection({ play, state, act }: { play: Play; state: State; act: (what
   const { goTo, hears, buttons } = useMapSheet(play, canvas, {
     openScale: OPEN_SCALE,
     arrowPx: 8,
-    marks: [...state.others.map(({ x, z }) => ({ x, z, color: '#64748b' })), ...(state.look ? [{ ...state.look, color: '#f59e0b' }] : []), ...(place ? [{ ...place, color: '#a855f7' }] : [])],
+    marks: [...state.others.map(({ x, z }) => ({ x, z, color: colourOf('map-other') })), ...(state.look ? [{ ...state.look, color: colourOf('map-look') }] : []), ...(place ? [{ ...place, color: colourOf('map-place') }] : [])],
     onTap: (to, x, y, timeMs) => {
       const was = tapped.current
       const isDouble = timeMs - was.at < DOUBLE_TAP_MS && Math.hypot(x - was.x, y - was.y) < DOUBLE_TAP_PX

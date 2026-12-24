@@ -7,7 +7,7 @@ import { CHOSEN } from '@/components/accent'
 // the keys have come to, and where what is dragged would go; never a ring.
 
 const PLACE = '[--lit:color-mix(in_oklch,var(--secondary),var(--foreground)_10%)] focus-visible:border-transparent focus-visible:bg-(--lit) focus-visible:ring-0 active:not-aria-[haspopup]:translate-y-0 dark:focus-visible:bg-(--lit)'
-const PLACE_CHOSEN = `${CHOSEN} [--lit:var(--color-sky-300)] hover:text-sky-950 dark:[--lit:var(--color-sky-200)] dark:hover:text-sky-950`
+const PLACE_CHOSEN = `${CHOSEN} [--lit:var(--chosen-lit)]`
 const HOVER = 'hover:bg-(--lit) dark:hover:bg-(--lit)'
 const UNDER = 'bg-(--lit) hover:bg-(--lit) dark:bg-(--lit) dark:hover:bg-(--lit)'
 

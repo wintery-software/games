@@ -24,11 +24,12 @@ import { Entrances } from './entrances'
 import { Fires } from './fires'
 import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
+import { type Grain, grained } from './grain'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Grid } from './grid'
 import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
 import type { Pose } from './falling'
 import { GEAR_KINDS, type GearKind } from './gear'
-import type { DropKind } from './net'
+import type { DropKind, HeldKind } from './net'
 import { gearModel, isLong } from './gearModel'
 import type { Item } from './hotbar'
 import { cellOf, kindOf, sinkOf } from './kinds'
@@ -202,7 +203,9 @@ type Sitter = { mesh: T.Object3D; middle: T.Vector3; r: number }
 type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 /** Someone's body, on its bones: what the right is of comes first of its legs and arms. `grip`: what the right hand holds, turned about it. */
 type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion }
-export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; held: GearKind | null } }
+/** Where a crate is held, from where the chest turns (m). */
+const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
+export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null } }
 export type ZombieModel = T.Group & { userData: Figure }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
 export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; seen: string } }
@@ -264,6 +267,8 @@ export class Stage {
   /** The way to it, and how far a shadow falls for each unit of height (along x and z). */
   private toSun = FROM_ABOVE.clone()
   private casts = { x: 0, z: 0 }
+  /** The way to it as it last shone, how large a pixel of its shadow map was, and a place where four of them meet. */
+  private shone = { toSun: new T.Vector3(), step: 0, from: new T.Vector3() }
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
   private lamps = Array.from({ length: LAMPS }, () => new T.PointLight(LAMP_COLOR, 0, TUNED.lampReach, 1.6))
   /** What the cars nearest light before them by night. */
@@ -285,8 +290,11 @@ export class Stage {
   /** How brightly the lamps behind the windows burn. */
   private night = { value: 0 }
   private soft = { value: 0 }
+  /** Where the picture's grain lies on the land (grain.ts); and on what goes with the picture itself, the bodies: the player's stays in its middle. */
+  private grain: Grain = { value: new T.Vector2() }
+  private bodyGrain: Grain = { value: new T.Vector2() }
   /** What hides the player, seen through; whether it is what is drawn now; and the player, seen or not. */
-  private veil = new Veil(this.toCamera)
+  private veil = new Veil(this.toCamera, this.grain)
   /** How high the ground is in the square asked for last. */
   private ground = { c: -1, y: 0 }
   private isVeil = { value: 0 }
@@ -328,7 +336,7 @@ export class Stage {
   private ghostMaterial: T.MeshLambertMaterial
   private sheepGeometry = sheepModel()
   private bombGeometry = bombModel()
-  private gear = new Map<DropKind, T.BufferGeometry>()
+  private gear = new Map<DropKind | HeldKind, T.BufferGeometry>()
   private gearPictures = new Map<GearKind, string>()
   private legGeometry: T.BufferGeometry
   private bladesGeometry: T.BufferGeometry
@@ -373,8 +381,8 @@ export class Stage {
     this.material = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
     this.thingsMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', true)
     this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
-    this.bodyMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
-    this.hurtMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 }), 'vColor.a', 'vColor.rgb')
+    this.bodyMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
+    this.hurtMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 }), 'vColor.a', 'vColor.rgb', false, this.bodyGrain)
     for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial]) m.shadowSide = T.FrontSide
     // (The far walls of a building too: no thread of sun gets through where two pieces of its near ones meet.)
     this.landMaterial.shadowSide = T.DoubleSide
@@ -383,7 +391,7 @@ export class Stage {
       Object.assign(s.uniforms, { veilAt, veilBuilt })
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${ROOF_SINKS_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${ROOF_SINKS}`)
     }
-    this.leaves = new LeafMaterials({ white: this.sky.white, cover: this.sky.cover }, this.veil, this.isVeil, { pars: SNOW_PARS, lies: SNOW_LIES })
+    this.leaves = new LeafMaterials({ white: this.sky.white, cover: this.sky.cover }, this.veil, this.isVeil, { pars: SNOW_PARS, lies: SNOW_LIES }, this.grain)
     this.legGeometry = this.geometryOf(legModel)
     this.bladesGeometry = this.geometryOf(bladesModel)
     this.effects = new Effects()
@@ -407,7 +415,7 @@ export class Stage {
     // (All of them: with others, the land would take shaders of its own there.)
     for (const l of [this.sun, this.air, ...this.lamps, ...this.beams, ...this.effects.lights, ...this.entrances.lights]) l.layers.enable(VEIL_LAYER)
     this.sky.group.traverse((o) => o instanceof T.Light && o.layers.enable(VEIL_LAYER))
-    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, figureZ: { value: this.figureTarget.depthTexture }, outline: { value: 0 }, covered: { value: 0 }, drain: { value: 0 }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
+    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, figureZ: { value: this.figureTarget.depthTexture }, outline: { value: 0 }, covered: { value: 0 }, drain: { value: 0 }, grainAt: this.grain, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.untune = weatTuning.on((k) => {
       if (k === 'unitPx' || k === 'phoneUnitPx') this.fit()
@@ -415,9 +423,10 @@ export class Stage {
   }
 
   /** A material that gives off its own colour where its alpha is under a half, and a lamp's light at night where it is under 1 (tiles.ts); that snow lies on; and, the land's, that is seen through where it hides the player. */
-  private glowing(m: T.MeshLambertMaterial, alpha: string, color: string, isLands = false) {
+  private glowing(m: T.MeshLambertMaterial, alpha: string, color: string, isLands = false, grain = this.grain) {
     const isLand = alpha.startsWith('sampled')
     m.onBeforeCompile = (s) => {
+      grained(s, grain)
       Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
       if (isLand) (s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SOIL_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoil = soil;')), (s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SOIL_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SOILED}`))
@@ -783,10 +792,12 @@ export class Stage {
   }
   person(id: string): PersonModel {
     const g = new T.Group() as PersonModel
-    const grip = new T.Group()
-    g.userData = { ...this.body(personGeometry(id), new Motion(null, idHash(id) % 997)), grip, held: null }
+    const [grip, load] = [new T.Group(), new T.Group()]
+    g.userData = { ...this.body(personGeometry(id), new Motion(null, idHash(id) % 997)), grip, load, held: null }
     grip.position.set(0, -FOREARM_L, 0.02)
     g.userData.bones.foreR.add(grip)
+    load.position.copy(LOAD_AT)
+    g.userData.bones.chest.add(load)
     g.add(g.userData.mesh)
     this.scene.add(g)
     return g
@@ -797,21 +808,22 @@ export class Stage {
     p.userData.mesh.geometry = personGeometry(id, worn)
   }
   /** What is in someone's hand; null: nothing. */
-  hold(p: PersonModel, kind: GearKind | null) {
+  hold(p: PersonModel, kind: HeldKind | null) {
     if (p.userData.held === kind) return
     p.userData.held = kind
     p.userData.motion.holds(holdOf(kind))
     p.userData.grip.clear()
+    p.userData.load.clear()
     if (!kind) return
     const m = this.mesh(this.gearGeometry(kind))
-    if (!isLong(kind)) m.scale.setScalar(0.55)
+    if (kind !== 'crate' && !isLong(kind)) m.scale.setScalar(0.55)
     // (Seen through walls with whoever holds it.)
     if (p === this.figure?.model) m.layers.enable(FIGURE_LAYER)
     const outline = this.outlined.get(p)
     if (outline) m.layers.enable(OUTLINES[outline])
-    p.userData.grip.add(m)
+    p.userData[kind === 'crate' ? 'load' : 'grip'].add(m)
   }
-  private gearGeometry(kind: DropKind) {
+  private gearGeometry(kind: DropKind | HeldKind) {
     let g = this.gear.get(kind)
     if (!g) this.gear.set(kind, (g = gearModel(kind)))
     return g
@@ -1220,6 +1232,7 @@ export class Stage {
     const whole = (k: number, from: number) => Math.round(k - from) + from
     const [U, V] = [whole(u, this.base.u), whole(v, this.base.v)]
     this.rest = { u: U - u, v: V - v }
+    this.grain.value.set(Math.round(U - this.base.u), Math.round(V - this.base.v))
     at.addScaledVector(this.right, (U - u) / this.unit).addScaledVector(this.up, (V - v) / this.unit)
     this.camera.position.copy(at).addScaledVector(this.toCamera, CAMERA_FAR)
     this.camera.up.copy(this.up)
@@ -1373,7 +1386,7 @@ export class Stage {
       const { body, lamps, brakes } = carParts(look)
       yield put(body, lamps, brakes)
     }
-    for (const kind of [...GEAR_KINDS, 'coins'] as const) yield put(this.gearGeometry(kind))
+    for (const kind of [...GEAR_KINDS, 'coins', 'crate'] as const) yield put(this.gearGeometry(kind))
   }
   /** Draws all there is once, in sight or not, every way it is ever drawn, so that the graphics card has it all from then on: with each step those of one kind, and how many steps of all are done by then (0 to 1). */
   *rehearse() {
@@ -1471,7 +1484,7 @@ export class Stage {
     this.scene.background = background
   }
 
-  /** The sun over what is looked at, moved by whole pixels of its shadow map, so the shadows' edges keep still. */
+  /** The sun over what is looked at, moved by whole pixels of its shadow map, so the shadows' edges keep still; as it goes on in the sky, those pixels turn about where it shone last, so that the edges near there do too. */
   private shine(at: T.Vector3) {
     const { toSun } = this
     const { shadow, target, position } = this.sun
@@ -1479,8 +1492,10 @@ export class Stage {
     const side = new T.Vector3(0, 1, 0).cross(toSun).normalize()
     const over = new T.Vector3().crossVectors(toSun, side)
     const step = (r * 2) / shadow.mapSize.x
-    const [a, b, c] = [side, over, toSun].map((v) => at.dot(v))
-    target.position.set(0, 0, 0).addScaledVector(side, Math.round(a / step) * step).addScaledVector(over, Math.round(b / step) * step).addScaledVector(toSun, c)
+    const { from } = this.shone
+    if (!this.shone.toSun.equals(toSun) || this.shone.step !== step) from.copy(target.position), this.shone.toSun.copy(toSun), (this.shone.step = step)
+    const [a, b, c] = [side, over, toSun].map((v) => at.dot(v) - from.dot(v))
+    target.position.copy(from).addScaledVector(side, Math.round(a / step) * step).addScaledVector(over, Math.round(b / step) * step).addScaledVector(toSun, c)
     // (So far off that all whose shadow is followed is before it.)
     const far = Math.ceil(r + Math.min((HEIGHT - LOWEST_Y) / toSun.y, SHADOW_L_MAX / Math.hypot(toSun.x, toSun.z) + HEIGHT))
     position.copy(target.position).addScaledVector(toSun, far)
@@ -1661,8 +1676,8 @@ export class Stage {
 
 /** Among leaves a line is drawn only where they stand so far before what is behind them (units): round a bough, not round each leaf. */
 const LEAF_LINE = 2.4
-/** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; for one who has fallen, the colours gone (`drain`) and the edges dark; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between. */
-const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure,figureZ;uniform vec2 px,drift;uniform float fog,isLaid,outline,covered,drain,share;uniform vec3 fogColor,eye,across,up,toCamera;
+/** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; for one who has fallen, the colours gone (`drain`) and the edges dark; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between (their grain on the land: grain.ts). */
+const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure,figureZ;uniform vec2 px,drift,grainAt;uniform float fog,isLaid,outline,covered,drain,share;uniform vec3 fogColor,eye,across,up,toCamera;
 float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 const mat3 A=mat3(.4122,.2119,.0883,.5363,.6807,.2817,.0514,.1074,.6300),B=mat3(.2105,1.978,.0259,.7936,-2.4286,.7828,-.0041,.4506,-.8087);
@@ -1682,7 +1697,7 @@ c=here>${(FAR - NEAR - 1).toFixed(1)}?v.rgb*.5:mix(v.rgb,c,mix(v.a,1.,me*.7));}}
 if((outline>0.||covered>0.)&&who<.9){vec3 line;float o=0.;for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++){float r=i*i+j*j-.5;if(r>max(outline*outline,covered*covered))continue;vec4 q=g(vec2(i,j));if(q.a>.9&&r<=outline*outline)o=1.,line=q.rgb;else if(o<.5&&q.a>.3&&q.a<.9&&who<.3&&r<=covered*covered&&isShown(vec2(i,j),q.a))o=.5,line=q.rgb;}if(o>0.)c=line;}
 if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-toCamera*(here+${NEAR.toFixed(1)});
 vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
-vec3 l=B*pow(max(A*c,0.),vec3(1./3.));if(drain>0.){l.yz*=1.-.9*drain;l.x*=1.-drain*(.04+.45*smoothstep(.45,1.35,length(u*2.-1.)));}float b=bayer(gl_FragCoord.xy);l.yz*=.93;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;
+vec3 l=B*pow(max(A*c,0.),vec3(1./3.));if(drain>0.){l.yz*=1.-.9*drain;l.x*=1.-drain*(.04+.45*smoothstep(.45,1.35,length(u*2.-1.)));}float b=bayer(gl_FragCoord.xy+grainAt);l.yz*=.93;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;
 vec3 m=mat3(1.,1.,1.,.3963,-.1056,-.0894,.2158,-.0639,-1.2915)*l;m=m*m*m;
 c=mat3(4.0767,-1.2685,-.0042,-3.3077,2.6098,-.7034,.2309,-.3413,1.7076)*m;gl_FragColor=vec4(clamp(c,0.,1.),share);
 #include <colorspace_fragment>

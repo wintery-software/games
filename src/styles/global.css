@@ -1,14 +1,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./colours.css";
 
 @theme {
   --font-sans: "Geist", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
   /* Counts and clocks on a card table: Inter's digits, proportional (a plain 1). */
   --font-num: "Inter", "Geist", ui-sans-serif, system-ui, sans-serif;
-  /* The bar of experience (Weat.tsx). */
-  --color-experience: var(--color-sky-300);
 }
 
 /* Inter Bold, its ten digits only (SIL Open Font License: fonts/Inter-OFL.txt). */
