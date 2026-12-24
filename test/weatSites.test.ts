@@ -118,7 +118,7 @@ describe('searching', () => {
     const rnd = seeded(9)
     for (const kind of Object.keys(BOXES) as BoxKind[])
       for (let i = 0; i < 200; i++)
-        for (const s of lootOf(kind, NOW, rnd).stacks) {
+        for (const s of lootOf(kind, NOW, rnd)) {
           expect(isGear(s.kind) && s.n).toBeGreaterThan(0)
           if (s.left !== undefined) expect(s.left).toBeGreaterThan(0)
           if (s.until !== undefined) expect(s.until).toBeGreaterThan(NOW)

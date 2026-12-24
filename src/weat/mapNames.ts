@@ -1,10 +1,11 @@
 // What is written on the player's map, and where: the icons and the names of its places (landmarks.ts), and the streets'
-// names along them. The whole land's at once, as it is so large and turned so: nothing comes or goes as the map is
+// names along them, and the levels of its zones (zones.ts). The whole land's at once, as it is so large and turned so: nothing comes or goes as the map is
 // dragged. Nothing lies over another: the higher in rank is there first, and what has no room is left out.
 
 import type { Landmark } from './landmarks'
 import { nameTurn, toMap } from './map'
 import { STREETS } from './places'
+import { type Rises, levelsOf, ZONE_IDS, type ZoneId, zoneOf } from './zones'
 
 /** The size of an icon's plate on the whole map and on the small one, of a line of text, and of how high one line is over the next (px). */
 export const BADGE_PX = 24
@@ -33,7 +34,12 @@ type Box = { x: number; y: number; w: number; h: number; turn: number }
 /** `x`, `y`: from where the land's own (0, 0) is on the map, right and down (px). */
 export type PlaceName = { of: Landmark; x: number; y: number; /** Its name, line by line, and the middle of it; none: no room for it, or no name. */ text: { lines: string[]; x: number; y: number; w: number } | null }
 export type StreetName = { name: string; x: number; y: number; turn: number; w: number }
-export type MapNames = { places: PlaceName[]; streets: StreetName[] }
+/** The levels of a zone's zombies: the word, and the number after it. */
+export type ZoneName = { id: ZoneId; word: string; levels: string; from: number; x: number; y: number; w: number }
+export type MapNames = { places: PlaceName[]; streets: StreetName[]; zones: ZoneName[] }
+export const LEVEL_WORD = '等级 '
+/** Tried at so many places round where it would be (px). */
+const ZONE_ASIDE = [[0, 0], [0, 22], [0, -22], [0, 44], [0, -44], [60, 0], [-60, 0]] as const
 
 function isOver(a: Box, b: Box) {
   const [dx, dy] = [b.x - a.x, b.y - a.y]
@@ -72,13 +78,14 @@ function walker(points: [number, number][]) {
 export type Over = { x: number; y: number; r: number }
 
 /** All that is written on the map, `scale` px to a metre and turned so. `widthOf`: how wide a text is (px). No name goes under `overs`, where there is another place for it. */
-export function namesOn(landmarks: readonly Landmark[], scale: number, turn: number, widthOf: (text: string) => number, overs: readonly Over[] = []): MapNames {
+export function namesOn(landmarks: readonly Landmark[], scale: number, turn: number, widthOf: (text: string) => number, overs: readonly Over[] = [], rises: Rises = {}): MapNames {
   const taken: Box[] = []
   const isFree = (box: Box) => !taken.some((o) => isOver(box, o))
   const hidden = overs.map(({ x, y, r }): Box => ({ x, y, w: r, h: r, turn: 0 }))
   const isSeen = (box: Box) => !hidden.some((o) => isOver(box, o))
   const places: PlaceName[] = []
   const streets: StreetName[] = []
+  const zones: ZoneName[] = []
 
   const putPlaces = (of: readonly Landmark[]) => {
     const half = BADGE_PX / 2
@@ -137,8 +144,25 @@ export function namesOn(landmarks: readonly Landmark[], scale: number, turn: num
     }
   }
 
+  const putZones = () => {
+    for (const id of ZONE_IDS) {
+      const { at, line } = zoneOf(id)
+      const { from, to } = levelsOf(id, rises)
+      const levels = `${from}–${to}`
+      const w = widthOf(LEVEL_WORD) + widthOf(levels)
+      const xs = line.map(([x]) => x)
+      if ((Math.max(...xs) - Math.min(...xs)) * scale < w) continue
+      const [x, y] = toMap(at[0] * scale, at[1] * scale, turn)
+      const box = ZONE_ASIDE.map(([dx, dy]): Box => ({ x: x + dx, y: y + dy, w: w / 2, h: NAME_PX / 2, turn: 0 })).find((b) => isFree(b) && isSeen(b))
+      if (!box) continue
+      taken.push(box)
+      zones.push({ id, word: LEVEL_WORD, levels, from, x: box.x, y: box.y, w })
+    }
+  }
+
   putPlaces(landmarks.filter((l) => l.rank < STREETS_RANK))
+  putZones()
   putStreets()
   putPlaces(landmarks.filter((l) => l.rank >= STREETS_RANK))
-  return { places, streets }
+  return { places, streets, zones }
 }

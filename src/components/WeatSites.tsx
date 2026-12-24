@@ -60,7 +60,7 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
       aria-live="polite"
     >
       {now.is === 'stopped' && <span className="text-destructive">搜索中断</span>}
-      {(now.is === 'empty' || (now.is === 'found' && !now.got.length && !now.coins && !now.isLeft)) && <span className="text-muted-foreground">未找到物品</span>}
+      {(now.is === 'empty' || (now.is === 'found' && !now.got.length && !now.isLeft)) && <span className="text-muted-foreground">未找到物品</span>}
       {now.is === 'found' && (
         <>
           {now.got.map(({ kind, n, q }, i) => (
@@ -72,7 +72,6 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
               <span className="tabular-nums">×{n}</span>
             </span>
           ))}
-          {!!now.coins && <Coins n={now.coins} />}
           {now.isLeft && <span className="text-destructive">背包已满</span>}
         </>
       )}
