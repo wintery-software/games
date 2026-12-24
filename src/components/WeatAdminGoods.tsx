@@ -37,9 +37,9 @@ export function useGearPictures() {
 const goodName = (kind: GearKind) => gearName(kind) + (boxOf(kind) > 1 ? ` ×${boxOf(kind)}` : '')
 export const Good = ({ kind, picture, note }: { kind: GearKind; picture?: string; note?: ReactNode }) => (
   <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">{picture && <img src={picture} alt="" draggable={false} className="size-8" />}</span>
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted sm:size-9">{picture && <img src={picture} alt="" draggable={false} className="size-7 sm:size-8" />}</span>
     <span className="flex min-w-0 flex-col whitespace-normal">
-      <span className="leading-5 break-words">{goodName(kind)}</span>
+      <span className="leading-5 break-words max-sm:wrap-anywhere">{goodName(kind)}</span>
       {note}
     </span>
   </div>
@@ -184,7 +184,7 @@ function StockButton({ shop, kind, n }: { shop: string; kind: GearKind; n: numbe
   const [isOpen, setIsOpen] = useState(false)
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
-      <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums sm:min-w-14" aria-label={`${gearName(kind)}库存：修改`} />}>{n || <span className="text-destructive">售罄</span>}</PopoverTrigger>
+      <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums max-sm:px-2 sm:min-w-14" aria-label={`${gearName(kind)}库存：修改`} />}>{n || <span className="text-destructive">售罄</span>}</PopoverTrigger>
       <PopoverContent align="end" className="shadcn w-64">
         <PopoverTitle>{gearName(kind)}库存</PopoverTitle>
         <StockForm {...{ shop, kind, n }} onDone={() => setIsOpen(false)} />
