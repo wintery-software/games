@@ -13,12 +13,14 @@ import { ECONOMY_PLACES, economyTextOf, fieldOf, isEconomyValue, soldIn } from '
 import { type Economy, type EconomyChange, economyFrom, type EconomyItem, type EconomyKept, type EconomyRow, EVERYWHERE } from '../src/weat/economy'
 import type { GearKind } from '../src/weat/gear'
 import { FIRST_AREA } from '../src/weat/grid'
+import type { ShopNames } from '../src/weat/shopNames'
 import { isAdmin, type AdminEnv } from './admin'
 import { logIf } from './adminLog'
 import type { User } from './auth'
 import { SYSTEM_ID } from './system'
 import type { WeatArea } from './weat'
 import { gearTold, placeTold } from './weatNames'
+import { shopNamesKept } from './weatShops'
 
 export async function economyKept(db: D1Database): Promise<Economy> {
   return economyFrom((await db.prepare('SELECT place, item, value FROM weat_economy').all<EconomyRow>()).results)
@@ -29,13 +31,14 @@ const changeTold = ({ item, value, was }: { item: EconomyItem } & EconomyChange)
   const sold = soldIn(item)
   if (sold) return `${gearTold(sold)} ${value ? '上架' : '下架'}`
   const { name = gearTold(item as GearKind), isSwitch } = fieldOf(item)
+  if (item === 'shop/isOpen') return value ? '恢复营业' : '暂停营业'
   return isSwitch ? `${name} ${value ? '开启' : '关闭'}` : `${name} ${valueTold(item, was)} → ${valueTold(item, value)}`
 }
 /** What was changed, in words, by where it holds. */
-const told = (changes: readonly EconomyChange[]) =>
+const told = (changes: readonly EconomyChange[], names: ShopNames) =>
   ECONOMY_PLACES.map((place) => {
     const here = changes.filter((c) => c.place === place).map((c) => changeTold({ ...c, item: c.item as EconomyItem }))
-    return here.length ? `${place === EVERYWHERE ? '' : `${placeTold(place)}：`}${here.join('、')}` : ''
+    return here.length ? `${place === EVERYWHERE ? '' : `${placeTold(place, names)}：`}${here.join('、')}` : ''
   })
     .filter(Boolean)
     .join('；')
@@ -64,9 +67,10 @@ export async function changeEconomy(
 ): Promise<boolean> {
   const asked = JSON.stringify({ by, isAll, changes })
   const at = Date.now()
+  const names = await shopNamesKept(db)
   const isMade = `WITH ${ASKED} ${MAY}`
   const done = await db.batch([
-    logIf(db, { by, task: 'economy', detail: why + told(changes), at }, isMade, asked),
+    logIf(db, { by, task: 'economy', detail: why + told(changes, names), at }, isMade, asked),
     ...(also ? [also(isMade, asked)] : []),
     db
       .prepare(

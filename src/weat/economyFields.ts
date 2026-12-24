@@ -1,23 +1,29 @@
 // What may be set of Weat's economy (economy.ts): each thing's price, what each shop sells and its terms, what is paid and what is charged, within what bounds. For
 // the server, which takes nothing else (worker/weatEconomy.ts), and the admin page's form (components/WeatAdminEconomy.tsx).
 
-import { EVERYWHERE, type EconomyItem, type Fee, FEES, type Pay, PAYS, sellsOf, type Term, TERMS } from './economy'
+import { EVERYWHERE, type EconomyItem, type Fee, FEES, type Hour, HOURS, type Pay, PAYS, sellsOf, type Term, TERMS } from './economy'
 import { GEAR_KINDS, type GearKind } from './gear'
+import { ALL_DAY, hoursFrom, hoursNumber, hoursText, isAllDay, isHoursNumber } from './hours'
 import { SHOPS } from './shops'
 
-/** `isShare`: kept as a share of 1, and told in hundredths. `isSwitch`: 1, or 0 (as good as none). `mayOwn`: whose shop it is may set it too. */
-export type EconomyField = { name?: string; unit: string; min: number; max: number; isWhole?: boolean; isShare?: boolean; isSwitch?: boolean; mayOwn?: boolean }
+/** `isShare`: kept as a share of 1, and told in hundredths. `isSwitch`: 1, or 0 (as good as none). `isHours`: hours.ts. `mayOwn`: whose shop it is may set it too. */
+export type EconomyField = { name?: string; unit: string; min: number; max: number; isWhole?: boolean; isShare?: boolean; isSwitch?: boolean; isHours?: boolean; mayOwn?: boolean }
 
 const PRICE: EconomyField = { unit: '金币', min: 0.01, max: 1_000_000, mayOwn: true }
 const SWITCH: EconomyField = { unit: '', min: 0, max: 1, isWhole: true, isSwitch: true }
 const coins = (name: string, most = 1_000_000): EconomyField => ({ name, unit: '金币', min: 0, max: most, isWhole: true })
 const perMetre = (name: string): EconomyField => ({ name, unit: '金币／米', min: 0, max: 10 })
-const FIELDS: Record<Term | Pay | Fee, EconomyField> = {
+/** The days of the week, Sunday the first. */
+export const DAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const
+const hours = (day: number): EconomyField => ({ name: DAY_NAMES[day], unit: '', min: 0, max: hoursNumber({ from: 24 * 60 - 1, to: 24 * 60 }), isWhole: true, isHours: true, mayOwn: true })
+const FIELDS: Record<Term | Hour | Pay | Fee, EconomyField> = {
   'shop/priceRate': { name: '售价系数', unit: '倍', min: 0.01, max: 100, mayOwn: true },
   'shop/stockRate': { name: '进货系数', unit: '倍', min: 0, max: 100 },
   'shop/cash': coins('每次补货的收购资金'),
   'shop/buyRate': { name: '收购价比例', unit: '%', min: 0, max: 1, isShare: true, mayOwn: true },
   'shop/takesAll': { ...SWITCH, name: '收购所有物品' },
+  'shop/isOpen': { ...SWITCH, name: '营业', mayOwn: true },
+  ...(Object.fromEntries(HOURS.map((h, day) => [h, hours(day)])) as Record<Hour, EconomyField>),
   'pay/gather': { name: '收集：物品价格的比例', unit: '%', min: 0, max: 1, isShare: true },
   'pay/kill': coins('清剿：每只丧尸', 1000),
   'pay/scout': coins('侦察：基本报酬', 1000),
@@ -39,25 +45,38 @@ const FIELDS: Record<Term | Pay | Fee, EconomyField> = {
 
 /** Everywhere there is something to set, and what there. (What no shop sells has its price too: so much is it worth to one that takes it.) */
 export const ECONOMY_PLACES = [EVERYWHERE, ...SHOPS.map((s) => s.id)]
-export const itemsAt = (place: string): EconomyItem[] => (place === EVERYWHERE ? [...PAYS, ...FEES, ...GEAR_KINDS] : [...TERMS, ...GEAR_KINDS.map(sellsOf), ...GEAR_KINDS])
+export const itemsAt = (place: string): EconomyItem[] => (place === EVERYWHERE ? [...PAYS, ...FEES, ...GEAR_KINDS] : [...TERMS, ...HOURS, ...GEAR_KINDS.map(sellsOf), ...GEAR_KINDS])
 /** What is sold or not, if it is about that. */
 export const soldIn = (item: EconomyItem) => (item.startsWith('sells/') ? (item.slice('sells/'.length) as GearKind) : null)
 export const isPrice = (item: EconomyItem): item is GearKind => !Object.hasOwn(FIELDS, item) && !soldIn(item)
-export const fieldOf = (item: EconomyItem): EconomyField => (isPrice(item) ? PRICE : soldIn(item) ? SWITCH : FIELDS[item as Term | Pay | Fee])
+export const fieldOf = (item: EconomyItem): EconomyField => (isPrice(item) ? PRICE : soldIn(item) ? SWITCH : FIELDS[item as Term | Hour | Pay | Fee])
 
 /** Whether it may be so: a price may also not be set, that of a shop's own then as it is everywhere, and that everywhere so that it is not sold. */
 export function isEconomyValue(place: unknown, item: unknown, value: unknown): boolean {
   if (typeof place !== 'string' || !ECONOMY_PLACES.includes(place) || !(itemsAt(place) as unknown[]).includes(item)) return false
   if (value === null) return isPrice(item as EconomyItem)
-  const { min, max, isWhole } = fieldOf(item as EconomyItem)
+  const { min, max, isWhole, isHours } = fieldOf(item as EconomyItem)
+  if (isHours) return typeof value === 'number' && isHoursNumber(value)
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max && (!isWhole || Number.isInteger(value))
 }
 
 /** A value as it is told and typed. */
-export const economyTextOf = (item: EconomyItem, v: number) => `${+(fieldOf(item).isShare ? v * 100 : v).toFixed(4)}`
+export function economyTextOf(item: EconomyItem, v: number): string {
+  const { isShare, isHours } = fieldOf(item)
+  if (!isHours) return `${+(isShare ? v * 100 : v).toFixed(4)}`
+  const h = hoursFrom(v)
+  return h ? (isAllDay(h) ? ALL_DAY_TEXT : hoursText(h)) : SHUT_TEXT
+}
+const [ALL_DAY_TEXT, SHUT_TEXT] = ['24 小时营业', '休息']
+const HOURS_TEXT = /^(\d\d):(\d\d)–(\d\d):(\d\d)$/
+function hoursTyped(typed: string): number {
+  if (typed === ALL_DAY_TEXT || typed === SHUT_TEXT) return hoursNumber(typed === SHUT_TEXT ? null : ALL_DAY)
+  const [, ...at] = HOURS_TEXT.exec(typed)?.map(Number) ?? []
+  return at.length ? hoursNumber({ from: at[0] * 60 + at[1], to: at[2] * 60 + at[3] }) : NaN
+}
 /** What was typed, as a value for that; null: nothing; undefined: it may not be that. */
 export function economyValueFrom(place: string, item: EconomyItem, text: string): number | null | undefined {
   const typed = text.trim()
-  const v = !typed ? null : /^\d*\.?\d+$/.test(typed) ? +(fieldOf(item).isShare ? +typed / 100 : +typed).toFixed(6) : NaN
+  const v = !typed ? null : fieldOf(item).isHours ? hoursTyped(typed) : /^\d*\.?\d+$/.test(typed) ? +(fieldOf(item).isShare ? +typed / 100 : +typed).toFixed(6) : NaN
   return isEconomyValue(place, item, v) ? v : undefined
 }

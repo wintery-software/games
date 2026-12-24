@@ -1,7 +1,7 @@
 // What the things in Weat's tables are called, in the player's language (src/i18n, weat/names.ts): for the page alone,
 // while drawing. The tables themselves hold no names, and the server says keys (`said`).
 
-import { listOf, t, textOf } from '@/i18n'
+import { listOf, localeNow, t, textOf } from '@/i18n'
 import type { AffixId } from './affixes'
 import type { AttributeKind } from './attributes'
 import type { WearPlace } from './clothes'
@@ -12,11 +12,15 @@ import { gearOf, isGraded, type Gear, type GearKind, type Stack } from './gear'
 import { type Landmark, landmarksOf } from './landmarks'
 import type { Fixture } from './rooms'
 import { placeOfId } from './rooms/all'
-import type { Shelf } from './shops'
+import { hoursText, isAllDay, isSuspended, nextOpenAt, openHoursAt } from './hours'
+import { givenName, namesIn } from './shopNames'
+import { shopOf, type Shelf } from './shops'
 import type { Quality } from './quality'
 import type { Category } from './weaponAffixes'
 import type { WeatherKind } from './weather'
 import type { ZombieKind } from './zombies'
+
+namesIn(localeNow)
 
 export const gearName = (kind: GearKind) => t(`weat.gear.${kind}`)
 export const effectName = (kind: EffectKind) => t(`weat.effect.${kind}`)
@@ -28,19 +32,33 @@ export const kindName = (kind: Shelf | CodexSection['key']) => t(`weat.kind.${ki
 export const affixName = (id: AffixId) => t(`weat.affix.${id}`)
 export const categoryName = (category: Category) => t(`weat.category.${category}`)
 export const cityName = (city: string) => (t.has(`weat.city.${city}`) ? t(`weat.city.${city}` as 'weat.city.San Jose') : city)
-/** A place's: its own, as on its sign, or what it is called here. */
+/** A place's: what an admin named it, its own, as on its sign, or what it is called here. */
 export function placeName(id: string): string {
+  const given = givenName(id)
+  if (given) return given
   const key = `weat.place.${id}`
   return t.has(key) ? t(key as 'weat.place.aid') : (placeOfId(id)?.name ?? '')
 }
 /** What may be done at a thing (doings.ts). */
 export const doingName = ({ name, values }: Doing) => textOf([name, values])
 /** The places on the map of one who lives there, by the names they have in the player's language where they have none of their own. */
-export const placesOnMap = (flat: string | null): readonly Landmark[] => landmarksOf(flat).map((l) => ({ ...l, name: l.name ?? (placeName(l.id) || undefined) }))
+export const placesOnMap = (flat: string | null): readonly Landmark[] => landmarksOf(flat).map((l) => ({ ...l, name: givenName(l.id) ?? l.name ?? (placeName(l.id) || undefined) }))
 /** One of the world's own people, by their id (game.ts `newFolk`); null: a player. */
 export function folkName(id: string): string | null {
   const of = /^(staff|driver) /.exec(id)?.[1] as 'staff' | 'driver' | undefined
   return of ? t(`weat.folk.${of}`) : null
+}
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
+/** What a shop's door tells: its hours as it is open, or when it opens next; null: it is no shop's. */
+export function hoursAtDoor(id: string | undefined, ms: number): string | null {
+  if (!shopOf(id)) return null
+  const hours = openHoursAt(id!, ms)
+  if (hours) return isAllDay(hours) ? t('weat.hours.allDay') : hoursText(hours)
+  if (isSuspended(id!)) return t('weat.hours.suspended')
+  const next = nextOpenAt(id!, ms)
+  if (!next) return t('weat.hours.closed')
+  const { inDays, day, time } = next
+  return inDays ? t('weat.hours.opensOn', { day: inDays === 1 ? t('weat.hours.tomorrow') : t(`weat.hours.day.${DAYS[day]}`), time }) : t('weat.hours.opensAt', { time })
 }
 /** What a thing in a room, or a door, is called. */
 export const thingName = ({ name, place }: Pick<Fixture, 'name' | 'place'>) => (place ? placeName(place) : name ? textOf([name]) : '')

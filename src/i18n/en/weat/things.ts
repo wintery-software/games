@@ -35,6 +35,7 @@ export default {
     add: 'Upgrade',
     reset: 'Reroll',
   },
+  hours: { allDay: 'Open 24 hours', closed: 'Closed', suspended: 'Closed for now', opensAt: 'Opens {time}', opensOn: 'Opens {day} {time}', tomorrow: 'tomorrow', day: { sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat' } },
   shop: {
     restock: 'Restocks in <v>{n} min</v>',
     shelves: 'Shelves',

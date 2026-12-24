@@ -35,6 +35,8 @@ import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './fal
 import { besideOf, sideOf, turnRound, type Side } from './filling'
 import { muzzleOf } from './gunModel'
 import { setEconomy } from './economy'
+import { isOpenAt } from './hours'
+import { setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { changeOf, CLIP_OUT_S, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
@@ -79,7 +81,8 @@ import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { DRAG_RAD } from './turning'
-import { effectName, folkName, namePartsOf, thingName, zombieName } from './say'
+import { effectName, folkName, hoursAtDoor, namePartsOf, thingName, zombieName } from './say'
+import { SHOPS } from './shops'
 import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
@@ -314,6 +317,8 @@ const HOP_G = 12
 const HOP_K = 4.5
 /** Which doors are about is looked at again so often (ms); and one that is drawn no higher is outlined so high (m). */
 const DOORS_EVERY_MS = 300
+/** Shops open and shut on the minute. */
+const SHOPS_EVERY_MS = 60_000
 const DOOR_LEAST_H = 2.1
 /** The land's doors, as things there is something to do with: each by its place among them. */
 const DOOR_ID = /^door:(\d+)$/
@@ -465,6 +470,9 @@ export class Play {
   private used: { thing: Fixture; pointed: Fixture | null } | null = null
   private lit: Fixture | null = null
   private litName: HTMLElement | null = null
+  /** Which shops are shut, as their doors are lit; and when that was last looked at (the earth's ms). */
+  private shutNow = ''
+  private shopsAt = 0
   private litKey: HTMLElement | null = null
   private menu: Fixture | null = null
   /** What stands on the page at a thing in the room, and where it was put last (px). */
@@ -845,7 +853,7 @@ export class Play {
     const scarOf = (c: number) => this.scars.get(c) ?? land.pitsOf?.(c) ?? null
     this.stage.setGrid(this.grid, land, scarOf)
     this.footing = new Footing(this.grid, land, scarOf)
-    this.stage.setEntrances(this.doors)
+    this.lightDoors()
     this.later = []
     this.getUp()
     if (!this.me) this.viewAgain()
@@ -863,6 +871,8 @@ export class Play {
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
     setGunEdits(m.guns)
     setEconomy(m.economy)
+    setShopNames(m.shopNames ?? {})
+    this.turnShops()
     this.own = m.own
     this.dressMe(m.own)
     for (const p of m.players) this.addPlayer(p)
@@ -1154,7 +1164,8 @@ export class Play {
     else if (n.t === 'says') this.speak(n.id, t(`weat.staff.${n.what}`))
     else if (n.t === 'papers') n.slot === this.room?.slot && this.setPapers(n.papers)
     else if (n.t === 'guns') setGunEdits(n.guns)
-    else if (n.t === 'economy') setEconomy(n.economy)
+    else if (n.t === 'economy') setEconomy(n.economy), this.turnShops()
+    else if (n.t === 'shopNames') setShopNames(n.names), this.turnShops()
     else if (n.t === 'holds') {
       const p = this.players.get(n.id)
       if (p) (p.holds = n.kind), this.stage.hold(p.model, this.usedBy(n.id) ?? n.kind)
@@ -1499,6 +1510,7 @@ export class Play {
   /** Which thing is lit and named: the one whose menu is open, or they are on their way to, or point at; else the one at hand. */
   private light() {
     const { hover } = this
+    if (Math.floor(this.earthNow / SHOPS_EVERY_MS) !== Math.floor(this.shopsAt / SHOPS_EVERY_MS)) this.turnShops()
     this.pointed = hover && this.isPointing && !this.drag ? this.pick(hover.x, hover.y) : null
     const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
     this.setLit(this.bath || this.isAway || this.isLying ? null : (this.menu ?? errand ?? this.pointed ?? (this.resting ? null : this.near)))
@@ -1551,10 +1563,27 @@ export class Play {
     this.litName = this.litKey = null
     if (!lit?.name && !lit?.place) return
     this.litName = this.word(LABEL, thingName(lit))
+    const hours = lit.does === 'enter' ? hoursAtDoor(lit.place, this.earthNow) : null
     this.litKey = document.createElement('kbd')
     this.litKey.className = KEY_OF_NAME
     this.litKey.textContent = 'F'
     this.litName.append(this.litKey)
+    if (hours) this.litName.append(Object.assign(document.createElement('div'), { className: 'text-[12px] font-normal text-muted-foreground', textContent: hours }))
+  }
+  /** The lit ways in, as they are now: one into a shop that is shut is dark. */
+  private lightDoors() {
+    this.stage.setEntrances(this.doors, (d) => !isOpenAt(d.place, this.earthNow))
+    this.shutNow = this.shutShops()
+  }
+  private shutShops = () => SHOPS.filter((s) => !isOpenAt(s.id, this.earthNow)).map((s) => s.id).join()
+  /** Shops open and shut by the clock, or as they are told to; what their doors say of it is said anew. */
+  private turnShops() {
+    this.shopsAt = this.earthNow
+    if (this.land && this.shutNow !== this.shutShops()) this.lightDoors()
+    const { lit } = this
+    if (lit?.does !== 'enter') return
+    this.setLit(null)
+    this.setLit(lit)
   }
   /** Keeps something of the page at the middle of a thing in the room, all of it on the screen; until the answer is called. */
   pin(e: HTMLElement, thing: string) {
@@ -1709,6 +1738,7 @@ export class Play {
   private goThrough(thing: Fixture) {
     const place = placeOfId(this.doorOf(thing)?.place ?? '')
     if (place && planOf(place.id).isPrivate && !this.own.flat) return (this.claimAt = thing), this.hears.shown({ claims: place.id })
+    if (thing.does === 'enter' && place && !isOpenAt(place.id, this.earthNow)) return this.hears.said(t('weat.no.closed'))
     this.sendMe()
     this.link.send({ t: thing.does as 'enter' | 'leave' })
     // (At once here; the server's word follows.)
@@ -3722,7 +3752,7 @@ export class Play {
     land.parts.tend([me, this.outside ?? me, look ?? me], (part) => {
       if (this.land !== land) return
       this.map.touchNew(me.x, me.z)
-      if (this.doors.some((d) => landPartAt(d.x, d.z) === part)) this.stage.setEntrances(this.doors)
+      if (this.doors.some((d) => landPartAt(d.x, d.z) === part)) this.lightDoors()
     })
   }
   /** Asks for the squares missed, and forgets those far off. */

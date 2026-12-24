@@ -35,6 +35,8 @@ const SIGN_TONES: Record<string, string> = { dba63f: '#ffc247', e3e2da: '#ffeccb
 /** A sign over a door: so high over its foot, no farther out, its middle no farther to a side than the door's edge and this (m); its letters no farther apart. */
 const SIGN = { from: 1.8, to: 9, out: 2.6, aside: 1.2, gap: 1 }
 const [WALL, FENDER, FLOOR, LAMP, GLASS] = ['#ffc27a', '#a8744a', '#c98f58', '#fff3d6', '#ffd292']
+/** The same with the light out in it: what each is made of. */
+const UNLIT: Record<string, string> = { [WALL]: '#6f6b64', [FENDER]: '#5c5750', [FLOOR]: '#5a564f', [LAMP]: '#8a8c8d', [GLASS]: '#3f494f' }
 
 /** Where a door's light comes from: over the middle of its foot, the way it faces, and how wide it is. */
 export type Shine = { x: number; y: number; z: number; nx: number; nz: number; w: number }
@@ -55,7 +57,9 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
     }
     return all
   }
+  let isDark = false
   const quad = (c: string, glow: number, at: readonly number[], n: readonly number[]) => {
+    if (isDark) [c, glow] = [UNLIT[c] ?? c, 0]
     const corner = (i: number) => at.slice(i * 3, i * 3 + 3)
     model.faces(c, [0, 1, 2, 0, 2, 3].flatMap(corner), [0, 1, 2, 3, 4, 5].flatMap(() => n), glow)
   }
@@ -63,6 +67,7 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
   const frames: Frame[] = []
 
   for (const d of doors) {
+    isDark = !!d.isDark
     const squares = squaresAt(d)
     const [ux, uz] = [d.nz, -d.nx]
     let [mine, near]: [{ p: Piece; x0: number; z0: number } | null, number] = [null, SAME]
@@ -116,9 +121,9 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
       const out = face + 0.05
       frames.push({ x: d.x + d.nx * out, y, z: d.z + d.nz * out, turn: Math.atan2(d.nx, d.nz), w: half * 2, h: OPEN_H, rise: 0, kind: d.kind })
     }
-    shine(d, y, squares)
-    if (d.place in SIGNS) drawSign(model, SIGNS[d.place], y)
-    shines.push({ x: d.x, y, z: d.z, nx: d.nx, nz: d.nz, w: d.w })
+    if (!isDark) shine(d, y, squares)
+    if (d.place in SIGNS) drawSign(model, isDark ? { ...SIGNS[d.place], isDark } : SIGNS[d.place], y)
+    if (!isDark) shines.push({ x: d.x, y, z: d.z, nx: d.nx, nz: d.nz, w: d.w })
   }
 
   /** How deep a hall may be: up to the first of the land's own cubes that stands in it, and `most`. */

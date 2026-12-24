@@ -467,9 +467,9 @@ export class Stage {
     this.ground = { c: -1, y: 0 }
     this.viewed = ''
   }
-  /** The land's ways in that lead somewhere: they are lit, and no others. */
-  setEntrances(doors: readonly Door[]) {
-    if (this.tones && this.land) this.entrances.set(this.land, doors, this.thingsMaterial, VEIL_LAYER)
+  /** The land's ways in that lead somewhere: they are lit, and no others; nor one that `isDark`, into what is shut for now. */
+  setEntrances(doors: readonly Door[], isDark?: (d: Door) => boolean) {
+    if (this.tones && this.land) this.entrances.set(this.land, doors.map((d) => (isDark?.(d) ? { ...d, isDark: true } : d)), this.thingsMaterial, VEIL_LAYER)
   }
   /** Whether what faces so is seen from the front. */
   isFaced = ({ nx, nz }: { nx: number; nz: number }) => nx * this.toCamera.x + nz * this.toCamera.z > 0
