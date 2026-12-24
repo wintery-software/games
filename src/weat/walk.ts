@@ -1,7 +1,7 @@
 // How a player walks, a person of a real one's size and strength (a cell is a metre): over the land and the machines on it,
 // up half a cell in their stride, up a whole one by climbing it (as they come to it, where they have it so), falling, and slowly through water. The page moves its own player with this; the server only checks where they say they are.
 
-import { isSomewhere, type Grid } from './grid'
+import type { Grid } from './grid'
 import { numbers } from './numbers'
 
 export const PLAYER_R = 0.25
@@ -92,7 +92,7 @@ export function freeNear(grid: Grid, boxes: Boxes, { x, y, z }: { x: number; y: 
 export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto: boolean, dt: number, grid: Grid, boxes: Boxes, rules: { gravity: number; speed: number }) {
   const isWet = isWetAt(grid, w.y)
   const v = WALK.v * rules.speed * (isWet ? SWIM_K : 1)
-  const isInside = (x: number, z: number) => [-PLAYER_R, PLAYER_R].every((dx) => [-PLAYER_R, PLAYER_R].every((dz) => isSomewhere(x + dx, z + dz)))
+  const isInside = (x: number, z: number) => [-PLAYER_R, PLAYER_R].every((dx) => [-PLAYER_R, PLAYER_R].every((dz) => grid.isOpen(x + dx, z + dz)))
   /** The top of what is in the way at (x, z), if it is at most `most` up and there is room on it and to rise to it. */
   const stepAt = (x: number, z: number, most: number) => {
     const up = floorAt(grid, boxes, x, z, w.y + most, PLAYER_R).y
