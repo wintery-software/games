@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, Backpack01Icon, BookOpen01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, Backpack01Icon, BookOpen01Icon, DashboardSquare01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -26,6 +26,7 @@ import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
+import { useIsAdmin } from '@/components/useIsAdmin'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { Chat, ChatButton, useChat } from '@/components/WeatChat'
 import { Lessons } from '@/components/WeatLessons'
@@ -396,6 +397,7 @@ function Game() {
   // (The dev panel's frame rate: upright under how a driver is led, 96 px at the most, and the team's plates, which are 44 px one from the next; held sideways at the foot, where nothing of the game is.)
   const plates = Math.max(0, shown.team.members.length - 1)
   const isLed = !!shown.leads
+  const isAdmin = useIsAdmin()
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) return
     const { style } = document.documentElement
@@ -643,6 +645,8 @@ function Game() {
       footAlign={isNarrow ? 'under' : 'end'}
       isFootHidden={isAway}
       settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
+      // (There on a test server only: WeatAdmin.tsx.)
+      deeds={DEV_PANEL_ENABLED && isAdmin ? [{ key: 'admin', name: '管理员后台', icon: DashboardSquare01Icon, onSelect: () => go('/weat/admin/') }] : []}
       onCover={setIsSettingsOpen}
     >
       <div

@@ -13,7 +13,7 @@ import { watchGame } from '@/components/reportFacts'
 import { go, held, SCREENS, screenOf } from '@/components/nav'
 import NewVersion, { type RefreshWhen } from '@/components/NewVersion'
 import RefreshDialog, { useRefreshPage } from '@/components/RefreshPage'
-import SettingsPanel, { type SettingsSection } from '@/components/SettingsPanel'
+import SettingsPanel, { type SettingsDeed, type SettingsSection } from '@/components/SettingsPanel'
 import { AccountSettings, SoundSettings } from '@/components/SettingsRows'
 import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
@@ -87,6 +87,7 @@ export default function GameBase({
   music = false,
   menu,
   settings: sections,
+  deeds,
   topLeft,
   top,
   topRight,
@@ -109,6 +110,8 @@ export default function GameBase({
   menu?: ReactNode
   /** The game's own settings, by kind: then there is no menu, but all of the settings in one dialog in two panes (SettingsPanel.tsx), with the sound before them and the account after them. */
   settings?: SettingsSection[]
+  /** Done from that dialog, before 遇到问题. */
+  deeds?: SettingsDeed[]
   footLift?: number
   footAlign?: 'center' | 'end' | 'under'
   /** The foot goes out of sight for a while, a scene being played out over the game; it keeps its place. */
@@ -178,6 +181,7 @@ export default function GameBase({
         <SettingsMenu
           music={music}
           sections={sections}
+          deeds={deeds}
           isClosed={isFootHidden}
           onCover={onCover}
           onQuit={isBackInMenu ? (inGame?.quit ?? (() => go(parent))) : undefined}
@@ -330,6 +334,7 @@ function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boole
 function SettingsMenu({
   music,
   sections,
+  deeds = [],
   isClosed,
   onCover,
   onQuit,
@@ -340,6 +345,7 @@ function SettingsMenu({
 }: {
   music: boolean
   sections?: SettingsSection[]
+  deeds?: SettingsDeed[]
   /** A scene is played out over the game: the dialog goes. */
   isClosed: boolean
   onCover?: (open: boolean) => void
@@ -382,6 +388,7 @@ function SettingsMenu({
               ...(user ? [{ key: 'account', name: '账号', icon: UserIcon, content: <AccountSettings /> }] : []),
             ]}
             deeds={[
+              ...deeds,
               ...(user ? [{ key: 'report', name: '遇到问题', icon: MessageQuestionIcon, onSelect: () => setReporting(true) }] : []),
               ...(onRefresh ? [{ key: 'refresh', name: '刷新', icon: Refresh01Icon, onSelect: onRefresh }] : []),
               ...(onQuit ? [{ key: 'quit', name: '退出游戏', icon: Logout01Icon, isDestructive: true, onSelect: onQuit }] : []),
