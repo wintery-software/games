@@ -48,3 +48,13 @@ test('a new account with Google is made once its username and name are given, an
   expect(await withGoogle()).toBe('/settings/?signin=new')
   expect(await make('snow', '丙')).toBe(409)
 })
+
+test('on a local server a username alone signs in, but never `system`', async () => {
+  const db = migrated()
+  const env = { DB: d1(db), DEV_ORIGINS: SITE } as unknown as AuthEnv
+  const ask = async (path: string, body: object) => (await handleAuth(new Request(SITE + path, { method: 'POST', headers: { Origin: SITE }, body: JSON.stringify(body) }), env))!
+  expect((await ask('/api/auth/dev', { username: 'winter' })).status).toBe(200)
+  for (const username of ['system', ' System ']) expect((await ask('/api/auth/dev', { username })).status).toBe(400)
+  expect((await ask('/api/auth/passkey/new', { username: 'system', name: '甲' })).status).toBe(400)
+  expect(db.prepare('SELECT username FROM users').all().map((u) => u.username)).toEqual(['winter'])
+})

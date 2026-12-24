@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, Backpack01Icon, BookOpen01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, FavouriteIcon, FlashIcon, PunchIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -20,7 +20,7 @@ import {
   Tip,
   TipGroup,
 } from '@/components/kit'
-import { useLandscapePhone, useNarrow } from '@/components/layout'
+import { useLandscapePhone, useMedia, useNarrow } from '@/components/layout'
 import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
@@ -39,10 +39,12 @@ import { RefusedDialog } from '@/components/WeatRefused'
 import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
-import { Details, FreePoints, StaminaText } from '@/components/WeatDetails'
+import { Menu, type MenuEntry } from '@/components/WeatMenu'
+import { Details, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
 import { HandBar, PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
+import { QUALITY_TEXT } from '@/components/weatQuality'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { MateDialog, PlayerDialog } from '@/components/WeatPlayer'
 import { Online, TeamPlates } from '@/components/WeatTeam'
@@ -61,7 +63,6 @@ import { RULES } from '@/weat/day'
 import { gunAt, namePartsOf } from '@/weat/gear'
 import { healthMost } from '@/weat/stats'
 import { levelOf } from '@/weat/attributes'
-import { QUALITY_COLORS } from '@/weat/quality'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
@@ -72,7 +73,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
-import { BAR, GROUND, LABEL } from '@/weat/style'
+import { BAR, GROUND, LABEL, VALUE } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import { shadowsOf } from '@/weat/stage'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
@@ -92,7 +93,7 @@ const DRIVING_PAD: PadLayout = { ...PAD, buttons: ['brake', 'getOut'] }
 const ZONE_UPRIGHT = { w: 0.42, h: 0.28 }
 const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
 /** The stick lies over the world: seen through. */
-const SEEN_THROUGH = '[&_[data-slot=card]]:bg-slate-950/40'
+const SEEN_THROUGH = '[&_[data-slot=card]]:bg-shade/40'
 /** How long the red of a blow takes to go, the heart to beat at it, and the picture to come out of the dark after a fall (ms). */
 const HURT_MS = 700
 const BEAT_MS = 380
@@ -106,8 +107,10 @@ const LOW_HEALTH = 30
 const NAME_MS = 1600
 /** How long the loading screen waits for a new player to say whether the page may know where they are (ms). */
 const ASK_MOST_MS = 20_000
-const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,rgb(185_28_28/0.75)_100%)]'
+const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,color-mix(in_oklab,var(--struck)_75%,transparent)_100%)]'
 const ROUND = 'w-12 !px-0'
+/** The nine (432 px) in the middle, and at each side as much as the menu takes (192 px), with the gaps. */
+const TIGHT = '(max-width: 855.98px)'
 const WAY: Record<Way, [number, number]> = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }
 /** How much nearer or farther a turn of the wheel is, to a pixel of it; a line of it (px), as some browsers count; and the most one turn counts for (px). */
 const ZOOM_EACH_PX = 0.0016
@@ -116,9 +119,9 @@ const WHEEL_PX_MAX = 120
 /** Two fingers on a trackpad, told as a wheel with Ctrl, turn it so much less. */
 const PINCH_TIMES = 6
 
-/** The dev panel, a small button when shut: at the right, under the small map and what is under it, clear of what lies at the left; held sideways, at the foot beside the column, where, open, it takes the screen's height. */
+/** The dev panel, a small button when shut: at the right, under the small map and what is under it, clear of what lies at the left; held sideways, over the menu, beside the column, where, open, it takes the screen's height. */
 const DEV_AT =
-  '[--dev-top:calc(var(--bar)+244px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+196px)] landscape-phone:[--dev-top:calc(100dvh-44px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
+  '[--dev-top:calc(var(--bar)+184px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+136px)] landscape-phone:[--dev-top:calc(100dvh-108px-env(safe-area-inset-bottom))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
@@ -148,6 +151,8 @@ function Game() {
   }, [])
   const sideways = useLandscapePhone()
   const isNarrow = useNarrow() && !sideways
+  /** No room at the foot for the menu beside the nine. */
+  const isTight = useMedia(TIGHT) && !sideways
   const [settings] = useSettings()
   const volume = settings.effects ? settings.effectsVolume : 0
   useEffect(() => setVolume(volume), [volume])
@@ -177,6 +182,9 @@ function Game() {
   const [isCodexOpen, setIsCodexOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  /** What the settings lead to is open: a problem's report, a new page. */
+  const [isBaseCovering, setIsBaseCovering] = useState(false)
+  const OPENS: Record<MenuEntry, (is: boolean) => void> = { player: setIsPlayerOpen, pack: setIsBagOpen, codex: setIsCodexOpen, settings: setIsSettingsOpen }
   /** Who is in the world, to be asked into the team; and the one of it whose screen is open. */
   const [isOnlineOpen, setIsOnlineOpen] = useState(false)
   const [mateAt, setMateAt] = useState<string | null>(null)
@@ -207,7 +215,7 @@ function Game() {
   /** Told that they come in downtown, for they will not tell where they are. */
   const [isRefused, setIsRefused] = useState(false)
   const isAway = isFalling || !!ride
-  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || (isMateOpen && !!mate) || !!code || isRefused
+  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isBaseCovering || (isMateOpen && !!mate) || !!code || isRefused
 
   useEffect(() => {
     const made = new Play(
@@ -396,14 +404,14 @@ function Game() {
     }
   }, [isCovered, shown.isReady, setIsChatOpen])
 
-  // (The dev panel's frame rate: upright under how a driver is led, 96 px at the most, and the team's plates, which are 44 px one from the next; held sideways at the foot, where nothing of the game is.)
+  // (The dev panel's frame rate: upright under how a driver is led, 96 px at the most, and the team's plates, which are 44 px one from the next; held sideways over the menu at the foot.)
   const plates = Math.max(0, shown.team.members.length - 1)
   const isLed = !!shown.leads
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) return
     const { style } = document.documentElement
     style.setProperty('--dev-fps-column-top', `calc(var(--bar) + ${Math.max(60, 14 + 44 * plates + (isLed ? 96 : 0))}px)`)
-    if (sideways) style.setProperty('--dev-fps-line-top', 'calc(100dvh - 28px - env(safe-area-inset-bottom))')
+    if (sideways) style.setProperty('--dev-fps-line-top', 'calc(100dvh - 92px - env(safe-area-inset-bottom))')
     return () => ['--dev-fps-column-top', '--dev-fps-line-top'].forEach((name) => style.removeProperty(name))
   }, [plates, isLed, sideways])
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} onRefused={() => setIsRefused(true)} /> }), [play])
@@ -450,8 +458,8 @@ function Game() {
       const left = sideways ? (column.current?.getBoundingClientRect().left ?? 0) : 0
       // (Clear of the hotbar: over it on a phone held upright, beside it on a larger screen.)
       const bar = hotbar.current?.getBoundingClientRect()
-      const bottom = isNarrow && bar ? bar.top : innerHeight
-      const right = Math.min(innerWidth * share.w, isNarrow || sideways || !bar ? Infinity : bar.left)
+      const bottom = isTight && bar ? bar.top : innerHeight
+      const right = Math.min(innerWidth * share.w, isTight || sideways || !bar ? Infinity : bar.left)
       setZone({ left, top: bottom - innerHeight * share.h, right, bottom })
     }
     find()
@@ -463,7 +471,7 @@ function Game() {
       removeEventListener('resize', find)
       ro.disconnect()
     }
-  }, [sideways, isNarrow, shown.isReady])
+  }, [sideways, isTight, shown.isReady])
   const pad = usePad(shown.drives ? DRIVING_PAD : gunAt(shown.own.pack, shown.own.hand) ? GUN_PAD : PAD, onHold, zone)
 
   // The world under a finger or the mouse.
@@ -505,32 +513,9 @@ function Game() {
 
   const inHand = shown.own.pack[at]
   const [handWord, handName] = RULES.isBuildable ? ['', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '空手']
-  const bagCell = (
-    <GlassButtonGroupItem aria-label="背包" className={cn('relative w-full min-w-0', placeLook(false))} onMouseDown={keepNoFocus} onClick={() => setIsBagOpen(true)}>
-      <HugeiconsIcon icon={Backpack01Icon} />
-      <FreePoints own={shown.own} className="top-0.5 right-0.5" />
-    </GlassButtonGroupItem>
-  )
-  const bagButton = (
-    <GlassButton size="lg" aria-label="背包" aria-keyshortcuts="B" className={cn(ROUND, 'relative')} onClick={() => setIsBagOpen(true)}>
-      <HugeiconsIcon icon={Backpack01Icon} />
-      {/* (Where the player's own button has no room, the way to them is through the bag.) */}
-      {isNarrow && <FreePoints own={shown.own} />}
-    </GlassButton>
-  )
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
-  const codexButton = shown.isReady && !isLoading && !RULES.isBuildable && (
-    <GlassButton size="lg" aria-label="图鉴" aria-keyshortcuts="J" inert={isAway} className={cn(ROUND, HIDING)} onClick={() => setIsCodexOpen(true)}>
-      <HugeiconsIcon icon={BookOpen01Icon} />
-    </GlassButton>
-  )
-  const playerButton = !RULES.isBuildable && (
-    <GlassButton size="lg" aria-label="人物" aria-keyshortcuts="C" className={cn(ROUND, 'relative')} onClick={() => setIsPlayerOpen(true)}>
-      <HugeiconsIcon icon={UserIcon} />
-      <FreePoints own={shown.own} />
-    </GlassButton>
-  )
+  const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => OPENS[entry](true)} />
   const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
   const coins = () =>
     !RULES.isBuildable && (
@@ -542,24 +527,24 @@ function Game() {
     )
   const packBar = (className: string, isColumn: boolean) => {
     const props = { own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf, onTake: (i: number) => (i === at ? play?.pressHand() : setAt(i)) }
-    return isColumn ? <HandBar {...props} end={bagCell} /> : <PackBar {...props} className={className} tipSide="top" />
+    return isColumn ? <HandBar {...props} /> : <PackBar {...props} className={className} tipSide="top" />
   }
-  /** The meters and what is in hand, at the foot; held sideways, one under the other in a column, only what is in hand and the bag at once. */
+  /** The meters and what is in hand, at the foot; held sideways, one under the other in a column, only what is in hand at once. */
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-26')}>
         {!isColumn && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : `bottom-full mb-2 ${OVER_BAR}`)}>
-          {handWord && <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handWord}</span>}
+          {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
           {handName}
         </span>
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
-          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / healthMost(shown.own).value} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" value={`${shown.own.health} / ${healthMost(shown.own).value}`} facts={healthFacts(shown.own.effects)} />}>
-            <div className={cn(FILL, 'bg-red-100 transition-[width] delay-300 duration-500 ease-out')} />
-            <div className={cn(FILL, 'bg-red-500 transition-[width] duration-150 ease-out')} />
+          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-destructive" share={shown.own.health / healthMost(shown.own).value} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" value={`${shown.own.health} / ${healthMost(shown.own).value}`} facts={healthFacts(shown.own.effects)} />}>
+            <div className={cn(FILL, 'bg-health-lost transition-[width] delay-300 duration-500 ease-out')} />
+            <div className={cn(FILL, 'bg-danger transition-[width] duration-150 ease-out')} />
           </Meter>
-          <Meter label="体力" icon={FlashIcon} barRef={stamina} className="text-amber-300" tipSide={isColumn ? 'left' : 'top'} details={<StaminaDetails now={staminaNow} />}>
-            <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
+          <Meter label="体力" icon={FlashIcon} barRef={stamina} className="text-stamina-icon" tipSide={isColumn ? 'left' : 'top'} details={<StaminaDetails now={staminaNow} />}>
+            <div className={cn(FILL, 'bg-stamina group-data-tired:bg-stamina/45')} />
             <div className={WORN} />
           </Meter>
           {!isColumn && coins()}
@@ -569,15 +554,15 @@ function Game() {
         {shown.drives && (
           <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
             <Meter label="车况" share={shown.drives.health} tipSide={isColumn ? 'left' : 'top'} details={<Details name="车况" facts={[['当前', percentOf(shown.drives.health)]]} />}>
-              <div className={cn(FILL, 'bg-slate-300 transition-[width] duration-150 ease-out')} />
+              <div className={cn(FILL, 'bg-vehicle transition-[width] duration-150 ease-out')} />
             </Meter>
             <Meter label="油量" share={shown.drives.fuel} tipSide={isColumn ? 'left' : 'top'} details={<Details name="油量" facts={[['当前', percentOf(shown.drives.fuel)]]} />}>
-              <div className={cn(FILL, 'bg-sky-400 transition-[width] duration-500 ease-out')} />
+              <div className={cn(FILL, 'bg-fuel transition-[width] duration-500 ease-out')} />
             </Meter>
           </div>
         )}
         {RULES.isBuildable ? (
-          <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
+          <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} />
         ) : (
           packBar(className, isColumn)
         )}
@@ -598,16 +583,18 @@ function Game() {
       }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       topLeft={{ upright: null, sideways: <div inert={isAway} className={cn(HIDING, 'mt-2')}>{chatButton}</div> }}
-      // (Held sideways it is in the pack: the columns are for what a fight takes.)
-      topRight={{ upright: codexButton, sideways: null }}
-      bottomLeft={{ upright: pad.bottomLeft ? <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> : !isNarrow && chatButton, sideways: null }}
+      bottomLeft={{ upright: pad.bottomLeft ? <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> : !isTight && chatButton, sideways: null }}
       bottom={{
         upright: (
-          <div className="flex items-end gap-2">
-            {bar(isNarrow ? 'w-[calc(100vw-1.5rem)]' : 'w-108')}
-            {!isNarrow && bagButton}
-            {!isNarrow && playerButton}
-            {!isNarrow && pad.isShown && chatButton}
+          // (The menu ends the screen's last row: beside the nine, or, with no room for that, under them, clear of the pad.)
+          <div className="!pointer-events-none flex flex-col gap-2 *:pointer-events-auto">
+            {bar(isTight ? 'w-[calc(100vw-1.5rem)]' : 'w-108')}
+            {isTight && (
+              <div className="!pointer-events-none flex justify-between *:pointer-events-auto">
+                {chatButton || <span />}
+                {menu}
+              </div>
+            )}
           </div>
         ),
         sideways: (
@@ -631,26 +618,32 @@ function Game() {
       bottomRight={{
         upright: (
           <div className="flex flex-col items-end gap-3">
-            {isNarrow && (
-              <div className="flex gap-3">
-                {chatButton}
-                {bagButton}
+            {pad.bottomRight?.upright}
+            {!isTight && (
+              <div className="flex gap-2">
+                {pad.isShown && chatButton}
+                {menu}
               </div>
             )}
-            {pad.bottomRight?.upright}
           </div>
         ),
-        // (Two side by side, as wide as what is over them, a third over the first.)
-        sideways: pad.bottomRight && <div className="w-26 [&>div]:flex-row-reverse [&>div]:flex-wrap-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>,
+        sideways: (
+          <div className="!pointer-events-none flex items-end gap-8 *:pointer-events-auto">
+            {menu}
+            {/* (Two side by side, as wide as what is over them, a third over the first; the menu well clear of them.) */}
+            {pad.bottomRight && <div className="w-26 [&>div]:flex-row-reverse [&>div]:flex-wrap-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>}
+          </div>
+        ),
       }}
-      footAlign={isNarrow ? 'under' : 'end'}
+      footAlign={isTight ? 'under' : 'end'}
       isFootHidden={isAway}
       settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
-      onCover={setIsSettingsOpen}
+      settingsOpen={{ is: isSettingsOpen, onChange: setIsSettingsOpen }}
+      onCover={setIsBaseCovering}
     >
       <div
         ref={box}
-        className="fixed inset-0 touch-none overflow-hidden bg-[#0f1720] select-none"
+        className="fixed inset-0 touch-none overflow-hidden bg-world select-none"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           // (The others move the camera as they are dragged: play.ts.)
@@ -672,20 +665,20 @@ function Game() {
         <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
         <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isAway} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
         {/* Asleep: slowly darker, never all black. */}
-        <div className={cn('pointer-events-none absolute inset-0 bg-slate-950 transition-opacity ease-in-out', shown.isAsleep ? 'opacity-80 duration-[4000ms]' : 'opacity-0 duration-700')} />
+        <div className={cn('pointer-events-none absolute inset-0 bg-shade transition-opacity ease-in-out', shown.isAsleep ? 'opacity-80 duration-[4000ms]' : 'opacity-0 duration-700')} />
         {/* (Under the lift, whose foot is no lower than this on any screen.) */}
         {ride && (
           <div className={cn('dark pointer-events-none absolute inset-x-4 top-[86%] transition-opacity duration-300', ride === 'out' && 'opacity-0')}>
             <WeatTip isOne />
           </div>
         )}
-        <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
+        <div ref={dark} className="pointer-events-none absolute inset-0 bg-shade opacity-0" />
       </div>
       {play && shown.isReady && <Guide play={play} isHidden={isAway} />}
       {/* What of the page is clear, for a room to lie in: beside the small map, or, upright, under it. */}
       <div
         ref={clear}
-        className="pointer-events-none invisible fixed top-[calc(var(--bar)+8px)] right-[calc(max(4vw,20px,env(safe-area-inset-right))+204px)] bottom-[calc(var(--foot,0px)+8px)] left-[max(12px,env(safe-area-inset-left))] portrait:top-[calc(var(--bar)+216px)] portrait:right-3 portrait:max-sm:top-[calc(var(--bar)+188px)] portrait:max-sm:right-2 portrait:max-sm:left-2 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+44px)] landscape-phone:bottom-2 landscape-phone:left-[calc(var(--side)+8px)]"
+        className="pointer-events-none invisible fixed top-[calc(var(--bar)+8px)] right-[calc(max(4vw,20px,env(safe-area-inset-right))+204px)] bottom-[calc(var(--foot,0px)+8px)] left-[max(12px,env(safe-area-inset-left))] portrait:top-[calc(var(--bar)+156px)] portrait:right-3 portrait:max-sm:top-[calc(var(--bar)+128px)] portrait:max-sm:right-2 portrait:max-sm:left-2 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+44px)] landscape-phone:bottom-2 landscape-phone:left-[calc(var(--side)+8px)]"
       />
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
@@ -729,15 +722,15 @@ function Game() {
         <div inert={isAway} className={cn('pointer-events-none fixed top-[calc(var(--bar)+8px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[calc(var(--side)+8px)]', HIDING)}>
           {isNarrow && <Navigator play={play} leads={shown.leads} className="mb-2 max-w-[calc(100vw-2*max(4vw,20px)-104px-44px)]" />}
           <TeamPlates team={shown.team} mates={shown.mates} id={play.myId} onOpen={(id) => (setMateAt(id), setIsMateOpen(true))} />
-          {shown.own.errand && <ErrandNow errand={shown.own.errand} pack={shown.own.pack} className="mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-16px))]" />}
+          {shown.own.errand && <ErrandNow errand={shown.own.errand} pack={shown.own.pack} className="mt-1.5 max-w-[min(18rem,calc(100vw-2*max(4vw,20px)-104px-44px))]" />}
         </div>
       )}
-      {/* Under the settings at the top right; held sideways, where there are none, in the corner by the column. */}
+      {/* In the corner at the top right, level with what is at the left; held sideways, by the column. */}
       {play && shown.isReady && (
         <Minimap
           play={play}
           isHidden={isAway}
-          className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:w-24"
+          className="fixed top-[calc(var(--bar)-48px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:w-24"
           onOpen={() => setIsMapOpen(true)}
           onNorth={() => play.faceNorth()}
         >
@@ -767,7 +760,7 @@ function Game() {
       </GlassDialog>
 
       <GlassDialog open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
-        {play && <PackDialog {...{ play, own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => (setIsBagOpen(false), setIsPlayerOpen(true))} onCodex={sideways ? () => (setIsBagOpen(false), setIsCodexOpen(true)) : undefined} />}
+        {play && <PackDialog {...{ play, own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => (setIsBagOpen(false), setIsPlayerOpen(true))} />}
       </GlassDialog>
       <GlassDialog open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
         {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => (setIsPlayerOpen(false), setIsBagOpen(true))} />}
@@ -847,7 +840,7 @@ const OVER_BAR = 'left-1/2 -translate-x-1/2 max-sm:right-[176px] max-sm:left-aut
 const FILL = 'absolute inset-y-0 left-0 w-(--left)'
 /** The end of the bar that is not to be had until one has rested: striped, a line where it begins; it draws back as one sleeps or sits. */
 const WORN =
-  'absolute inset-y-0 right-0 w-(--worn,0%) bg-neutral-800 bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--color-amber-400)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
+  'absolute inset-y-0 right-0 w-(--worn,0%) bg-secondary bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--stamina)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
 /** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon`: what tells which it is, else `title`, or its name, does. One that changes with every picture is written to by `barRef`. `details`: its tip. */
 function Meter({ label, title = label, icon, iconRef, barRef, className, share = 1, details, tipSide, children }: { label: string; title?: ReactNode; icon?: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className?: string; share?: number; details: ReactNode; tipSide: 'top' | 'left'; children: ReactNode }) {
@@ -900,8 +893,8 @@ function Picture({ src, className = 'size-9' }: { src?: string; className?: stri
   return src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none [image-rendering:pixelated]', className)} />
 }
 
-/** The nine things at hand, the one in hand lit; `end`, one more cell after them. */
-function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className, end }: { slots: readonly Item[]; at: number; own: Own; pictureOf: (item: Item) => string | undefined; isNumbered: boolean; onTake: (slot: number) => void; className?: string; end?: ReactNode }) {
+/** The nine things at hand, the one in hand lit. */
+function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className }: { slots: readonly Item[]; at: number; own: Own; pictureOf: (item: Item) => string | undefined; isNumbered: boolean; onTake: (slot: number) => void; className?: string }) {
   return (
     <GlassButtonGroup size="lg" aria-label="道具栏" className={cn(PLACES, className)}>
       {slots.map((item, i) => {
@@ -910,11 +903,10 @@ function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className, end 
           <GlassButtonGroupItem key={i} aria-label={itemName(item)} aria-pressed={i === at} aria-keyshortcuts={`${i + 1}`} className={cn('relative w-full min-w-0', placeLook(i === at))} onMouseDown={keepNoFocus} onClick={() => onTake(i)}>
             <Picture src={pictureOf(item)} className={cn('size-9 max-w-full object-contain', left === 0 && 'grayscale')} />
             {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
-            {left !== null && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', COUNT, i === at ? '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-webkit-text-stroke-color:var(--color-sky-300)]' : left === 0 && 'text-red-400')}>{left}</span>}
+            {left !== null && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', i === at ? '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--chosen)]' : COUNT, i !== at && left === 0 && 'text-destructive')}>{left}</span>}
           </GlassButtonGroupItem>
         )
       })}
-      {end}
     </GlassButtonGroup>
   )
 }
@@ -968,7 +960,7 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
         title="代码碑"
         note={
           <GlassDialogDescription>
-            {code.owner}，{code.isOn ? '运行中' : '已停止'}
+            <span className={VALUE}>{code.owner}</span>，{code.isOn ? '运行中' : '已停止'}
           </GlassDialogDescription>
         }
       />

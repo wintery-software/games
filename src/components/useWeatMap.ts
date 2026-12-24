@@ -1,8 +1,9 @@
 import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
 import { Location01Icon, SkullIcon } from '@hugeicons/core-free-icons'
 
+import { colourOf } from '@/components/colours'
 import { partsOf } from '@/components/mapIcons'
-import { DANGER, drawBadge, drawPlayer, drawZombies, drawZones, GROUND, INK, MUTED, OWN } from '@/components/mapMarks'
+import { drawBadge, drawPlayer, drawZombies, drawZones } from '@/components/mapMarks'
 import { drawRoom } from '@/components/weatRoomMap'
 import { isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
 import { type Landmark, landmarksOf } from '@/weat/landmarks'
@@ -44,7 +45,6 @@ const [SKULL, ...SKULL_FACE] = partsOf(SkullIcon)
 /** The way they are led along: so wide, with a darker rim so wide on each side (px). */
 const ROUTE_PX = 5
 const ROUTE_RIM_PX = 1.5
-const ROUTE_RIM = '#075985'
 /** The place marked: a pin so large, its point on the place. */
 export const PIN_PX = 26
 const [PIN, PIN_EYE] = partsOf(Location01Icon)
@@ -135,10 +135,10 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     for (const p of route) g.lineTo(...at(p.x, p.z))
     g.lineJoin = g.lineCap = 'round'
     g.lineWidth = ROUTE_PX + ROUTE_RIM_PX * 2
-    g.strokeStyle = ROUTE_RIM
+    g.strokeStyle = colourOf('map-route-edge')
     g.stroke()
     g.lineWidth = ROUTE_PX
-    g.strokeStyle = OWN
+    g.strokeStyle = colourOf('highlight')
     g.stroke()
   }
 
@@ -150,8 +150,8 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     g.textBaseline = 'middle'
     g.lineJoin = 'round'
     g.lineWidth = 3
-    g.strokeStyle = GROUND
-    g.fillStyle = INK
+    g.strokeStyle = colourOf('popover')
+    g.fillStyle = colourOf('foreground')
     const write = (text: string, x: number, y: number) => (g.strokeText(text, x, y), g.fillText(text, x, y))
     for (const { name, x, y, turn, w: wide } of names.streets) {
       if (!isSeen(x, y, wide)) continue
@@ -166,12 +166,12 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
       g.textAlign = 'left'
       const [left, middle] = [x + ox - wide / 2, y + oy]
       g.strokeText(word + levels, left, middle)
-      g.fillStyle = MUTED
+      g.fillStyle = colourOf('muted-foreground')
       g.fillText(word, left, middle)
-      g.fillStyle = isHard(from, play.level) ? DANGER : INK
+      g.fillStyle = colourOf(isHard(from, play.level) ? 'destructive' : 'foreground')
       g.fillText(levels, left + g.measureText(word).width, middle)
       g.textAlign = 'center'
-      g.fillStyle = INK
+      g.fillStyle = colourOf('foreground')
     }
     for (const { of, x, y, text } of names.places) {
       if (!isSeen(x, y, 200)) continue
@@ -192,7 +192,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   }
 
   g.lineWidth = 2
-  g.strokeStyle = '#fff'
+  g.strokeStyle = colourOf('foreground')
   for (const { x, z, color } of marks) {
     g.beginPath()
     g.arc(...at(x, z), MARK_R_PX, 0, Math.PI * 2)
@@ -211,7 +211,7 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     g.scale(size / 24, size / 24)
     g.translate(-12, -12)
     g.lineJoin = g.lineCap = 'round'
-    g.strokeStyle = GROUND
+    g.strokeStyle = colourOf('popover')
     g.lineWidth = 4
     g.stroke(new Path2D(shape))
     g.fillStyle = color
@@ -223,14 +223,14 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   // Where they last fell, and the place they have marked.
   if (play.fellAt) {
     const [px, py] = at(play.fellAt.x, play.fellAt.z)
-    sign(px, py, SKULL_PX, SKULL, '#fff', () => {
+    sign(px, py, SKULL_PX, SKULL, colourOf('foreground'), () => {
       for (const d of SKULL_FACE) g.stroke(new Path2D(d))
     })
   }
   if (play.mark) {
     const [px, py] = at(play.mark.x, play.mark.z)
-    sign(px, py - PIN_PX / 2, PIN_PX, PIN, OWN, () => {
-      g.fillStyle = GROUND
+    sign(px, py - PIN_PX / 2, PIN_PX, PIN, colourOf('highlight'), () => {
+      g.fillStyle = colourOf('popover')
       g.fill(new Path2D(PIN_EYE))
     })
   }

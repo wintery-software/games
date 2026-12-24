@@ -5,6 +5,7 @@ import { expect, test } from 'vitest'
 import { altitudeOf, turned } from '@/weat/geo'
 import { CHUNK, CHUNK_CELLS, cornerOf, inChunk, LAND_PARTS, PART_SIZE, PART_SQUARES } from '@/weat/grid'
 import { cellOf, GRASS } from '@/weat/kinds'
+import { nameOf } from '@/weat/brands'
 import { landmarksOf } from '@/weat/landmarks'
 import { HOMES } from '@/weat/rooms/home'
 import { fromMap, headingOnMap, LandMap, mapTurnOf, NORTH_UP, northOnMap, toMap } from '@/weat/map'
@@ -120,7 +121,8 @@ test('what is written on the map lies over nothing else, however large it is and
 
 test('on the map are the places of use and those of a name anyone knows, and no small business besides', () => {
   const named = landmarksOf('orlo').flatMap((l) => l.name ?? [])
-  expect(named.sort()).toEqual(['ALBA Apartments', 'AT&T', 'Bank of America', 'Costco', 'Costco Gasoline', 'Lexus of Stevens Creek', 'McDonald’s', 'ORLO Apartments', 'Reed’s Indoor Range', 'Saint James Park 军方临时救护站', 'Santa Clara Caltrain Station', 'Santa Clara Police Department', '军方临时救护站'])
+  const known = ['ALBA Apartments', 'AT&T', 'Bank of America', 'Costco', 'Costco Gasoline', 'Lexus of Stevens Creek', "McDonald's", 'ORLO Apartments', 'Reeds Indoor Shooting Range'] as const
+  expect(named.sort()).toEqual([...known.map(nameOf), 'Saint James Park 军方临时救护站', 'Santa Clara Caltrain Station', 'Santa Clara Police Department', '军方临时救护站'].sort())
 })
 
 test('who has no home yet sees one wherever they may have one; who has, theirs alone', () => {

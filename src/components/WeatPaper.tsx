@@ -1,5 +1,5 @@
 import { FIGURE, HOLE, PAPER, type Paper, RING, SHEET } from '@/weat/range'
-import { GROUND, NOTE } from '@/weat/style'
+import { GROUND, NOTE, VALUE } from '@/weat/style'
 
 /** The paper of the lane the player stands at, large enough to see where each shot went: beside it, over the range. */
 export function PaperCard({ paper: { far, holes } }: { paper: Paper }) {
@@ -20,8 +20,8 @@ export function PaperCard({ paper: { far, holes } }: { paper: Paper }) {
         ))}
       </svg>
       <div className={`mt-1.5 flex justify-between landscape-phone:text-[11px] ${NOTE}`}>
-        <span>{far} 米</span>
-        <span className="text-foreground">{holes.length} 发</span>
+        <span className={VALUE}>{far} 米</span>
+        <span className={VALUE}>{holes.length} 发</span>
       </div>
     </div>
   )

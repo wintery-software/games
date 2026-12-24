@@ -17,7 +17,7 @@ import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { placeOfId } from '@/weat/rooms/all'
 import { shelfIn } from '@/weat/rooms/shops'
 import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, qualityOf, SHELF_NAMES, SHELVES, shelfOf, shopOf, soldNow, type SaleAsk, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
-import { NAME, NOTE, PANEL, PANEL_SMALL, WHOLE } from '@/weat/style'
+import { NAME, NOTE, PANEL, PANEL_SMALL, VALUE, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
@@ -72,8 +72,8 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
   const lack = !left ? '售罄' : own.coins < price ? '金币不足' : !most ? '背包已满' : null
 
   return (
-    <GlassDialogContent className={cn(PANEL, 'flex h-[min(82dvh,620px)] w-[min(94vw,820px)] flex-col landscape-phone:h-[calc(100dvh-1rem)]')}>
-      <DialogHead title={placeOfId(shop.id)?.name} note={<p className={NOTE}>{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟后补货</p>}>
+    <GlassDialogContent className={cn(PANEL, 'flex h-[min(88dvh,760px)] w-[min(94vw,920px)] flex-col sm:h-[min(82dvh,620px)] landscape-phone:h-[calc(100dvh-1rem)]')}>
+      <DialogHead title={placeOfId(shop.id)?.name} note={<p className={NOTE}><span className={VALUE}>{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟</span>后补货</p>}>
         <Coins n={own.coins} className="text-[15px] font-semibold" />
       </DialogHead>
       {isTill && (
@@ -96,33 +96,37 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
         </GlassButtonGroup>
       )}
       {!isSelling && <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row landscape-phone:flex-row">
-        <div role="group" aria-label={SHELF_NAMES[at]} className="grid min-h-0 flex-1 auto-rows-min grid-cols-3 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-4 landscape-phone:grid-cols-4">
+        <div role="group" aria-label={SHELF_NAMES[at]} className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-3 landscape-phone:grid-cols-3">
           {here.map((k) => {
             const isLeft = leftAt(shop, k, sold)
             const q = qualityOf(shop, k, sold.truck)
             return (
-              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col justify-start gap-0.5 !px-1 py-2', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
+              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col justify-start gap-1 !px-2 py-2.5', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
                 <Picture src={pictureOf(k)} className={cn('size-10', !isLeft && 'grayscale')} />
                 <span className={cn(WHOLE, 'max-w-full text-center text-[13px] leading-4')}>
                   <GearName stack={{ kind: k, q }} isPlain={k === kind} />
                   {boxText(k)}
                 </span>
-                <span className="mt-auto flex max-w-full items-center gap-1.5 text-[13px] leading-4 font-normal tabular-nums">
+                <span className="mt-auto flex max-w-full flex-wrap items-center justify-center gap-x-3 text-[13px] leading-4 font-normal tabular-nums">
                   <Coins n={priceAt(shop.kind, k, q)} />
-                  <span className="opacity-70">{isLeft ? `余 ${isLeft}` : '售罄'}</span>
+                  {/* (In the colour of what it is on: the one chosen is light.) */}
+                  {isLeft ? (
+                    <span>
+                      <span className="opacity-70">剩余</span> {isLeft}
+                    </span>
+                  ) : (
+                    <span className={k === kind ? 'text-chosen-destructive' : 'text-destructive'}>售罄</span>
+                  )}
                 </span>
               </GlassButton>
             )
           })}
         </div>
-        <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-72 landscape-phone:gap-2">
-          <div className="flex items-baseline gap-3">
-            <span className={cn(NAME, 'mr-auto')}>
-              <GearName stack={{ kind, q: quality }} />
-              {boxText(kind)}
-            </span>
-            <span className={NOTE}>库存 {left}</span>
-          </div>
+        <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-76 landscape-phone:gap-2">
+          <span className={NAME}>
+            <GearName stack={{ kind, q: quality }} />
+            {boxText(kind)}
+          </span>
           <div className="min-h-0 sm:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
             <Facts stack={newStack(kind, now, 1, quality)} className="sm:grid-cols-2 landscape-phone:grid-cols-3" />
           </div>

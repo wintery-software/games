@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { Coins } from '@/components/WeatCoins'
 import { doneOf, endName, errandName, type Errand } from '@/weat/errands'
 import type { Pack } from '@/weat/gear'
-import { CORNER, LABEL, NOTE, WHOLE } from '@/weat/style'
+import { CORNER, LABEL, NOTE, VALUE, WHOLE } from '@/weat/style'
 
 // The errand the player is on (weat/errands.ts), in the corner at the top left, under the team: what it is and how much
 // of it is done; all done, where to hand it in. Both ways what it brings in.
@@ -17,7 +17,7 @@ export function ErrandNow({ errand, pack, className }: { errand: Errand; pack: P
       <span className="flex items-center gap-3">
         <Coins n={errand.pay} />
         {!isDone && errand.n > 1 && (
-          <span className={NOTE}>
+          <span className={cn(NOTE, VALUE)}>
             {done} / {errand.n}
           </span>
         )}

@@ -11,7 +11,7 @@ import { Facts, Picture, type PictureOf } from '@/components/WeatPack'
 import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import type { Pack } from '@/weat/gear'
 import { cashLeft, offerFor, type SaleAsk, type Shop, type Sold } from '@/weat/shops'
-import { BODY, NAME, NOTE, WHOLE } from '@/weat/style'
+import { BODY, NAME, NOTE, VALUE, WHOLE } from '@/weat/style'
 
 // What a shop takes (weat/shops.ts `offerFor`), on the screen: all in the pack that it gives anything for; of one picked,
 // so many at once.
@@ -33,9 +33,9 @@ export function SellView({ shop, sold, pack, now, isAsked, onSell, pictureOf }: 
   const isShort = coins > cash
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row landscape-phone:flex-row">
-      <div role="group" aria-label="背包" className="grid min-h-0 flex-1 auto-rows-min grid-cols-3 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-4 landscape-phone:grid-cols-4">
+      <div role="group" aria-label="背包" className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-3 landscape-phone:grid-cols-3">
         {here.map(({ s: k, at: i }) => (
-          <GlassButton key={i} size="lg" aria-pressed={i === at} className={cn('!h-auto min-w-0 flex-col justify-start gap-0.5 !px-1 py-2', placeLook(i === at))} onMouseDown={keepNoFocus} onClick={() => (setPicked(i), setMany(k.n))}>
+          <GlassButton key={i} size="lg" aria-pressed={i === at} className={cn('!h-auto min-w-0 flex-col justify-start gap-1 !px-2 py-2.5', placeLook(i === at))} onMouseDown={keepNoFocus} onClick={() => (setPicked(i), setMany(k.n))}>
             <Picture src={pictureOf(k.kind)} className="size-10" />
             <span className={cn(WHOLE, 'max-w-full text-center text-[13px] leading-4')}>
               <GearName stack={k} isPlain={i === at} />
@@ -45,12 +45,12 @@ export function SellView({ shop, sold, pack, now, isAsked, onSell, pictureOf }: 
           </GlassButton>
         ))}
       </div>
-      <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-72 landscape-phone:gap-2">
+      <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-76 landscape-phone:gap-2">
         <div className="flex items-baseline gap-3">
           <span className={cn(NAME, 'mr-auto')}>
             <GearName stack={s} />
           </span>
-          <span className={NOTE}>商店金币 {cash}</span>
+          <span className={NOTE}>商店金币 <span className={VALUE}>{cash}</span></span>
         </div>
         <div className="min-h-0 sm:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
           <Facts stack={s} className="sm:grid-cols-2 landscape-phone:grid-cols-3" />

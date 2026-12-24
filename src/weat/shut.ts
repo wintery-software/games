@@ -10,6 +10,7 @@ import { cellOf } from './kinds'
 import { bareLand, type Land } from './land'
 import { PLACES } from './rooms/all'
 import { withRuin } from './ruin'
+import { unlettered } from './signs'
 
 /** A door of the map this near the middle of a room's own way in (m, besides half its width) is that way in. */
 const SAME = 0.6
@@ -98,7 +99,7 @@ export function shutLand(land: Land, open: readonly Door[]): Land {
 }
 
 export function survivorsLand(made: Land): Land {
-  const land = withAidStation(bareLand(made))
+  const land = withAidStation(unlettered(bareLand(made)))
   const doors = doorsOf(land, PLACES)
   return withRuin(shutLand(land, doors), doors)
 }
