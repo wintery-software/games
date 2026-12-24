@@ -37,14 +37,14 @@ export type Shot = { turn: number; raised: number; share: number; drift: number;
 const RAD = Math.PI / 180
 /** One after another, and again from the first: what led to it, whole; from the side, low; from high over it; and near, from behind. */
 export const SHOTS: readonly Shot[] = [
-  { turn: 150 * RAD, raised: 30 * RAD, share: 0.24, drift: 0.05, from: 2.4, pace: 1, slow: 0.4 },
-  { turn: -80 * RAD, raised: 17 * RAD, share: 0.42, drift: -0.07, from: 0.9, pace: 0.6, slow: 0.26 },
-  { turn: 60 * RAD, raised: 64 * RAD, share: 0.3, drift: 0.1, from: 1.4, pace: 0.8, slow: 0.34 },
-  { turn: 205 * RAD, raised: 22 * RAD, share: 0.6, drift: 0.06, from: 0.5, pace: 0.4, slow: 0.18 },
+  { turn: 150 * RAD, raised: 30 * RAD, share: 0.26, drift: 0.05, from: 2.2, pace: 1, slow: 0.55 },
+  { turn: -80 * RAD, raised: 17 * RAD, share: 0.42, drift: -0.07, from: 0.9, pace: 0.7, slow: 0.42 },
+  { turn: 60 * RAD, raised: 64 * RAD, share: 0.34, drift: 0.1, from: 1.2, pace: 0.9, slow: 0.5 },
+  { turn: 205 * RAD, raised: 22 * RAD, share: 0.52, drift: 0.06, from: 0.6, pace: 0.5, slow: 0.32 },
 ]
 /** Slow from so long before the fall, all of the way so long before it (s); and at the end a shot rests so long. */
 const SLOWS_S = [0.55, 0.12] as const
-const RESTS_S = 0.7
+const RESTS_S = 0.5
 
 /** How fast the film goes `s` after the fall (before it: less than 0): evenly from the one pace to the other. */
 export function paceAt({ pace, slow }: Pick<Shot, 'pace' | 'slow'>, s: number) {
@@ -81,6 +81,12 @@ export class Film {
   /** The player falls, now. */
   falls() {
     this.fellAt = this.s
+  }
+
+  /** Where all the others that moved near them stood as they fell. */
+  others(me: T.Object3D): Point[] {
+    const { a } = this.at(this.fellAt!)
+    return [...a.models].filter(([m]) => m !== me).map(([, { at }]) => ({ x: at[0], y: at[1], z: at[2] }))
   }
 
   /** A frame of the game, `dt` s of the world on: `models`, those that move; the player's feet, what of them a camera would look at, and what they hold. */
@@ -196,7 +202,7 @@ export class Film {
 }
 
 /** Beside the way a shot was to be taken from, others, the nearest first (rad): the first with nothing before what it shows is taken. */
-const BESIDE = [0, 20, -20, 40, -40, 65, -65, 90, -90].map((d) => d * RAD)
+const BESIDE = [0, 20, -20, 40, -40, 65, -65, 90, -90, 120, -120, 150, -150, 180].map((d) => d * RAD)
 /** Which way round the camera stands for a shot: `sightOf`, how far it sees clear from there toward the camera (m); the clearest of them, if none is. */
 export function turnFor(turn: number, sightOf: (turn: number) => number) {
   let best = { turn, far: -1 }

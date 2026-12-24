@@ -66,7 +66,7 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
   const rows = [...lived, ...(RULES.isBuildable ? [[t('weat.fell.dug'), life.dug], [t('weat.fell.put'), life.put], [t('weat.fell.felled'), life.felled]] : [[t('weat.fell.slain'), life.slain], [t('weat.fell.coins'), life.coins]])]
   return (
     <section aria-labelledby="weat-fell" className={cn('pointer-events-none fixed inset-0 z-10 transition-opacity duration-300', isRising && 'opacity-0')}>
-      <div className="absolute inset-0 bg-linear-to-b from-scrim/25 via-scrim/55 via-45% to-scrim/75 landscape-phone:bg-linear-to-r" />
+      <div className="absolute inset-0 bg-linear-to-b from-scrim/0 via-scrim/35 via-50% to-scrim/60 landscape-phone:bg-linear-to-r" />
       <div className={cn(EDGED, 'absolute inset-x-4 top-[37%] flex flex-col items-center gap-5 text-center text-foreground landscape-phone:inset-y-0 landscape-phone:right-[max(16px,env(safe-area-inset-right))] landscape-phone:left-[36%] landscape-phone:justify-center landscape-phone:gap-4')}>
         <div>
           <h2 id="weat-fell" role="alert" className="sr-only">

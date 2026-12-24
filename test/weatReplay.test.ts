@@ -52,8 +52,8 @@ describe('a fall seen again', () => {
     const now = { x: me.position.x, turn: me.rotation.y, arm: arm.rotation.x }
     const seen = film.play(DT)
     const back = film.pose(models)
-    // (The first shot: from 2.4 s before.)
-    expect(me.position.x).toBeCloseTo(x - 2.4 * 2, 1)
+    // (The first shot: from 2.2 s before.)
+    expect(me.position.x).toBeCloseTo(x - 2.2 * 2, 1)
     expect(me.position.x).toBeCloseTo(seen.me.x, 5)
     expect(me.rotation.y).toBeCloseTo(seen.me.x / 4, 3)
     expect(arm.rotation.x).toBeCloseTo(seen.me.x / 2, 3)

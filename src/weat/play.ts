@@ -301,6 +301,13 @@ const WAY_IN_ROOM_PX = { sides: 32, top: 72, foot: 24 }
 /** The picture makes room for the words by such a share of its height, or, on a phone held sideways, of its width. */
 const FALLEN_UP = 0.27
 const FALLEN_LEFT = 0.32
+/** Where the words begin (of the picture's height: WeatFell.tsx); the largest of the shots needs so much over them (of its shorter side). */
+const WORDS_TOP = 0.37
+const WORDS_ROOM = 0.6
+/** How much of the colour stays gone while the fall is seen again. */
+const SEEN_AGAIN_DRAIN = 0.55
+/** One who stands less than this beside the line to the camera is before what it shows (m). */
+const OTHER_SIDE = 0.75
 /** Seen again in a room, it is from no lower than this (rad). */
 const ROOM_RAISED_MIN = Math.PI / 6
 /** Whether a camera sees them is looked at from so far before them, step by step, and so far to either side of them (m). */
@@ -3678,6 +3685,11 @@ export class Play {
     const { w, h } = this.page
     return isLandscapePhone() ? this.stage.overGround(w * FALLEN_LEFT * k, 0) : this.stage.overGround(0, h * FALLEN_UP * k)
   }
+  /** So much smaller one is shown who has only the room over the words, where that is little. */
+  private besideWordsK() {
+    const { w, h } = this.page
+    return isLandscapePhone() ? 1 : Math.min(1, (h * WORDS_TOP) / (Math.min(w, h) * WORDS_ROOM))
+  }
   /** All that moves and stands about by itself. */
   private *moving() {
     if (this.me?.model) yield this.me.model
@@ -3690,14 +3702,15 @@ export class Play {
     const model = this.me!.model!
     const { shot, isNew, round, pace, me, look, held } = film.play(dt)
     if (isNew) {
-      if (!this.shotTurns.has(shot)) this.shotTurns.set(shot, this.room ? this.before.turn + shot.turn : turnFor(this.before.turn + shot.turn, (turn) => this.sightFrom(look, turn, shot.raised)))
+      if (!this.shotTurns.has(shot)) this.shotTurns.set(shot, this.room ? this.before.turn + shot.turn : turnFor(this.before.turn + shot.turn, (turn) => this.sightFrom(look, turn, shot.raised, film.others(model))))
       // (The walls of a room are open to a camera that looks down into it.)
-      stage.cut(stage.zoomFor(PLAYER_H, shot.share), this.shotTurns.get(shot)!, this.room ? Math.max(ROOM_RAISED_MIN, shot.raised) : shot.raised)
+      stage.cut(stage.zoomFor(PLAYER_H, shot.share * this.besideWordsK()), this.shotTurns.get(shot)!, this.room ? Math.max(ROOM_RAISED_MIN, shot.raised) : shot.raised)
       this.shotRound = 0
     }
     stage.turning.by(round - this.shotRound)
     this.shotRound = round
-    stage.drain = f.drain
+    // (The colours come back a little: it is there to be seen.)
+    stage.drain = f.drain * SEEN_AGAIN_DRAIN
     stage.pace = pace
     stage.hold(model, held)
     stage.show({ model, ...me, isGrounded: true })
@@ -3706,16 +3719,24 @@ export class Play {
     stage.draw(look.x + by.x, look.y, look.z + by.z, day, this.sun(), dt)
     back()
   }
-  /** How far there is nothing between a point and a camera turned and raised so (m); Infinity: nothing at all. */
-  private sightFrom(at: { x: number; y: number; z: number }, turn: number, raised: number) {
+  /** How far there is nothing between a point and a camera turned and raised so (m), neither of the land nor of the `others` who stood about; Infinity: nothing at all. */
+  private sightFrom(at: { x: number; y: number; z: number }, turn: number, raised: number, others: { x: number; y: number; z: number }[]) {
     const way = FIRST_WAY + turn
     const [dx, dy, dz] = [Math.sin(way) * Math.cos(raised), Math.sin(raised), Math.cos(way) * Math.cos(raised)]
+    let near = Infinity
+    for (const o of others) {
+      const [x, z] = [o.x - at.x, o.z - at.z]
+      const [on, aside] = [x * Math.sin(way) + z * Math.cos(way), Math.abs(x * Math.cos(way) - z * Math.sin(way))]
+      // (Whoever stands before them, unless the camera looks down over their head.)
+      if (on > 0 && aside < OTHER_SIDE && at.y + Math.tan(raised) * on < o.y + PLAYER_H) near = Math.min(near, on)
+    }
+    if (near < SIGHT_FROM) return near
     for (let far = SIGHT_FROM; at.y + dy * far < HEIGHT; far += SIGHT_STEP)
       for (const side of [0, SIGHT_SIDE, -SIGHT_SIDE]) {
         const [x, y, z] = [at.x + dx * far + Math.cos(way) * side, at.y + dy * far, at.z + dz * far - Math.sin(way) * side]
-        if (this.grid.isKnown(x, z) && this.grid.isBlocked(x - 0.1, y, z - 0.1, x + 0.1, y + 0.2, z + 0.1)) return far
+        if (this.grid.isKnown(x, z) && this.grid.isBlocked(x - 0.1, y, z - 0.1, x + 0.1, y + 0.2, z + 0.1)) return Math.min(near, far)
       }
-    return Infinity
+    return near
   }
   /** Where the player is, the way they face, and how far the camera is turned; null before the world is there. */
   where() {
