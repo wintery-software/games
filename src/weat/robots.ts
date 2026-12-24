@@ -85,8 +85,12 @@ export const ROBOTS = {
   sprayer: { ...own('sprayer'), h: 1.6, gives: [{ effect: 'poison', chance: SPRAYER.poison, s: 0 }, NERVE_DAMAGE], sprayR: SPRAYER.sprayR },
   patrol: { ...own('patrol'), h: 1.6, gives: [CUT], callR: PATROL.callR },
   riot: { ...own('riot'), h: 1.75, guard: presetOf('robot-riot').guard, gives: [CUT, NERVE_DAMAGE] },
+  sentry: { ...own('sentry'), h: 1.25 },
   demolisher: { ...own('demolisher'), h: 2.1, gives: [{ effect: 'fracture', chance: DEMOLISHER.fracture, s: 0 }, TRAUMA, GASH] },
 } satisfies Record<string, RobotInfo>
+
+/** How high over what it stands on the muzzles of a sentry's gun are, and how far out (m). */
+export const SENTRY_MUZZLE = { h: 0.8, out: 0.85 } as const
 
 export type RobotKind = keyof typeof ROBOTS
 export const ROBOT_KINDS = Object.keys(ROBOTS) as RobotKind[]
@@ -96,7 +100,7 @@ for (const kind of ROBOT_KINDS) {
     health: [is, 'health', 1, 5000, 'whole'],
     damage: [is, 'damage', 0, 500, 'whole'],
     everyS: [is, 'everyS', 0.3, 20],
-    reach: [is, 'reach', 0.3, 5],
+    reach: [is, 'reach', 0, 5],
     v: [is, 'v', 0.1, 8],
     strollV: [is, 'strollV', 0, 8],
     mass: [is, 'mass', 0.1, 20],

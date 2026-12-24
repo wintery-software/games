@@ -3,6 +3,7 @@
 // (fenceModel.ts draws them so). The land's own are as they are mapped (fences.json, scripts/weat-fences.mjs); in its
 // cells they are only told a cell at a time, each facing one of two ways, and so stood apart wherever they went at a slant.
 
+import { isByCordon } from './cordon'
 import { stretchOf, type FenceKind, type Stretch } from './fenceModel'
 import FENCES from './fences.json'
 import { slopeAt } from './fine'
@@ -114,9 +115,12 @@ for (const [, line] of LINES)
     }
   }
 const besideAt = (x: number, z: number) => (isLand(x, z) ? (beside.get(chunkOf(x, z))?.[(x & (CHUNK - 1)) * CHUNK + (z & (CHUNK - 1))] ?? 0) : 0)
+/** Nothing lies nearer to the wall round the land (cordonLand.ts) than this, nor is a car's middle nearer (m). */
+const CORDON_FREE = 1.1
+const CORDON_CAR_BY = 3.2
 /** Whether one goes through the column of (x, z); and whether a car with its middle there would touch one. */
-export const isFenced = (x: number, z: number) => besideAt(x, z) > 1
-export const isByFence = (x: number, z: number) => besideAt(x, z) > 0
+export const isFenced = (x: number, z: number) => besideAt(x, z) > 1 || isByCordon(x + 0.5, z + 0.5, CORDON_FREE)
+export const isByFence = (x: number, z: number) => besideAt(x, z) > 0 || isByCordon(x + 0.5, z + 0.5, CORDON_CAR_BY)
 
 /** The land with its own fences and walls along their lines, in place of what its cells had for them. */
 export function withFences(land: Land): Land {

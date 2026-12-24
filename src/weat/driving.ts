@@ -3,7 +3,7 @@
 
 import { CAR_STANDS, driveHealth, healthOf, type CarHarm } from './carHarm'
 import { AXLE, deepIn, sizeOf, type CarInfo } from './cars'
-import { HEIGHT, isInside, type Grid } from './grid'
+import { HEIGHT, type Grid } from './grid'
 import { numbers } from './numbers'
 
 /** `v`: how fast it goes, backwards under 0 (m/s); `steer`: how far its front wheels are turned, to its left (rad). */
@@ -78,7 +78,7 @@ function blockedAt(c: Driven, [front, back]: Floors, look: number, grid: Grid) {
     const y = (front + back) / 2 + ((front - back) / (AXLE * 2)) * along + KERB + (i % 6 ? 0 : NOSE_UP)
     for (const across of i % 6 ? [-halfW, halfW] : [-halfW, 0, halfW]) {
       const [x, z] = [c.x + sin * along + cos * across, c.z + cos * along - sin * across]
-      if (!isInside(Math.floor(x), 0, Math.floor(z)) || grid.isBlocked(x - TRY_R, y, z - TRY_R, x + TRY_R, y + BODY_H - KERB - (i % 6 ? 0 : NOSE_UP), z + TRY_R)) n++
+      if (!grid.isOpen(x, z) || grid.isBlocked(x - TRY_R, y, z - TRY_R, x + TRY_R, y + BODY_H - KERB - (i % 6 ? 0 : NOSE_UP), z + TRY_R)) n++
     }
   }
   return n

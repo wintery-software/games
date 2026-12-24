@@ -36,6 +36,7 @@ export default {
   world: {
     came: '{name} joined the world',
     rested: 'Stamina fully restored',
+    cordon: 'The Creator’s cordon ahead. Its guns fire on anyone who comes near',
     levelUp: 'Level {n}',
     coins: 'Coins{times}',
     landFailed: 'Could not load the map. Check your connection',

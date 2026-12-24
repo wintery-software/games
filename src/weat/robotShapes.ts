@@ -6,7 +6,7 @@ import type * as T from 'three'
 
 import { jointed, type Joint } from './figure'
 import { Builder } from './model'
-import type { RobotKind } from './robots'
+import { SENTRY_MUZZLE, type RobotKind } from './robots'
 import { MUD, paintOf, RUST, Shell, SOOT, TAKEN, type Style } from './robotShell'
 
 export type OwnShape = Exclude<RobotKind, 'humanoid' | 'riot'>
@@ -39,6 +39,7 @@ const BONES: Record<OwnShape, Record<string, Joint>> = {
   charger: { base, axleF: on('base', 0, WHEEL_R, 0.2), axleB: on('base', 0, WHEEL_R, -0.2), body: on('base', 0, 0.2, 0), cells: on('body', 0, 0.75, 0.14), sides: on('body', 0, 0.75, -0.02), cable: on('body', 0.28, 1.2, 0), plug: on('cable', 0.36, 0.72, 0.04), arm: on('body', -0.26, 1.15, 0) },
   sprayer: { base, body: on('base', 0, HOVER_H, 0), boom: on('body', 0, HOVER_H - 0.18, 0.04), ...Object.fromEntries(ROTORS.map((i) => [`rotor${i}`, on('body', ...rotorAt(i))])) },
   patrol: { base, body: on('base', 0, 0.1, 0), head: on('body', 0, 1.14, 0), lamp: on('head', 0, 1.56, 0), horns: on('body', 0, 1.12, 0.04) },
+  sentry: { base, turret: on('base', 0, 0.42, 0), guns: on('turret', 0, SENTRY_MUZZLE.h, 0), barrels: on('guns', 0, SENTRY_MUZZLE.h, 0.16), lamp: on('turret', 0, 1.16, -0.16) },
   demolisher: { base, trackR: on('base', 0, 0, 0), trackL: on('base', 0, 0, 0), turret: on('base', 0, 0.5, -0.03), boom: on('turret', 0, 0.86, 0.1), stick: on('boom', 0, 1.72, -0.12), breaker: on('stick', 0, 2.02, 0.5), claw: on('turret', 0.26, 0.86, 0.1), grab: on('claw', 0.62, 1.4, 0.2) },
 }
 function rotorAt(i: number): [number, number, number] {
@@ -240,6 +241,39 @@ function patrol(on: On) {
   for (const s of [-1, 1]) d.light(s * 0.13, 0.4, 0.33, 0.015, 0.2, 0.02, 1.5)
 }
 
+/** A gun on a mount that is bolted down: it turns, and goes nowhere. */
+function sentry(on: On) {
+  const [d, turret, guns, barrels, lamp] = [on('base'), on('turret'), on('guns'), on('barrels'), on('lamp')]
+  const { p, b, isWorn, isRemade } = d
+  const { h, out } = SENTRY_MUZZLE
+  // Its foot, with bolts round it, and the ring it turns on.
+  b.part('tube', p.joint, 0, 0.05, 0, 0.5, 0.1, 0.5, 0, 0, 0, 0, 0)
+  for (let i = 0; i < 6; i++) d.box(0.07, 0.05, 0.07, p.metal, Math.sin((i / 6) * Math.PI * 2) * 0.42, 0.1, Math.cos((i / 6) * Math.PI * 2) * 0.42, i)
+  b.part('tube', p.shade, 0, 0.22, 0, 0.28, 0.24, 0.28, 0, 0, 0, 0, 0)
+  b.part('tube', p.metal, 0, 0.37, 0, 0.34, 0.07, 0.34, 0, 0, 0, 0, 0)
+  // Two cheeks that hold the gun, a shield before it, the rounds behind.
+  turret.box(0.62, 0.1, 0.56, p.joint, 0, 0.41, -0.03)
+  for (const s of [-1, 1]) turret.plate(0.12, 0.52, 0.46, s * 0.31, 0.46, -0.02), turret.box(0.13, 0.05, 0.47, p.mark, s * 0.31, 0.56, -0.02), turret.b.part('tube', p.metal, s * 0.38, h, 0, 0.09, 0.05, 0.09, 0, 0, Math.PI / 2, 0, 0)
+  turret.plate(0.44, 0.3, 0.22, 0, 0.5, -0.32, p.shade)
+  turret.box(0.46, 0.05, 0.06, p.joint, 0, 1, -0.16)
+  // Its eye over the gun; two barrels, one beside the other.
+  guns.plate(0.42, 0.26, 0.5, 0, h - 0.13, -0.04, p.shell)
+  guns.box(0.3, 0.13, 0.08, p.face, 0, h + 0.13, 0.14)
+  if (!isWorn) guns.light(-0.08, h + 0.195, 0.185, 0.06, 0.05, 0.012)
+  guns.light(0.05, h + 0.195, 0.185, 0.12, 0.05, 0.012, 2)
+  for (const s of [-1, 1]) {
+    barrels.b.beam([s * 0.1, h, 0.16], [s * 0.1, h, out], 0.075, p.metal)
+    barrels.box(0.12, 0.12, 0.14, p.joint, s * 0.1, h - 0.06, out - 0.06)
+    barrels.box(0.1, 0.1, 0.2, p.shade, s * 0.1, h - 0.05, 0.3)
+  }
+  lamp.light(0, 1.16, -0.16, 0.13, 0.09, 0.07, 2)
+  d.box(0.06, 0.14, 0.06, p.joint, 0, 1.02, -0.16)
+  if (isWorn) d.wires(0.2, 0.5, 0.26, 3, 0.24), turret.box(0.13, 0.12, 0.47, RUST, 0.312, 0.7, -0.02)
+  if (!isRemade) return
+  // Plates of others over its front, and a lit line down each side.
+  for (const s of [-1, 1]) turret.slab(0.24, 0.42, 0.04, TAKEN, s * 0.3, 0.66, 0.26, -0.18, s * 0.35, 0), turret.light(s * 0.374, 0.5, -0.17, 0.008, 0.36, 0.03, 1.6)
+}
+
 function demolisher(on: On) {
   const [d, turret, boom, stick, breaker] = [on('base'), on('turret'), on('boom'), on('stick'), on('breaker')]
   const { p, isWorn, isRemade } = d
@@ -283,7 +317,7 @@ function demolisher(on: On) {
   boom.light(0.103, 1.3, -0.01, 0.01, 0.6, 0.03, 1.4)
 }
 
-const BUILDS: Record<OwnShape, (on: On) => void> = { courier, hound, charger, sprayer, patrol, demolisher }
+const BUILDS: Record<OwnShape, (on: On) => void> = { courier, hound, charger, sprayer, patrol, sentry, demolisher }
 export function shapeOf(kind: OwnShape, style: Style, look: number): T.BufferGeometry {
   const p = paintOf(kind, style, look)
   const names = bonesOf(kind)

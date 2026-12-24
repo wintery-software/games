@@ -9,7 +9,7 @@ import { isSpill, lookOfStand } from './ruinModel'
 
 /** From its foot `y` to its `top`, about its middle: `w` and `d`, half of it along its turn (cos, sin) and across; gone with the cell `under` it. `isWire`: one walks into it, and stands on nothing there. `bars`: from so high it is bars alone, that a look and a shot go between. */
 export type Solid = { x: number; z: number; y: number; top: number; cos: number; sin: number; w: number; d: number; under: readonly [x: number, y: number, z: number]; isWire?: true; bars?: number }
-export type Solids = { /** All that reaches over the cell of (x, z). */ at: (x: number, z: number) => readonly Solid[]; /** The walls of a square as they are drawn, seen from above. */ walls: (c: number) => readonly Wall[] }
+export type Solids = { /** All that reaches over the cell of (x, z). */ at: (x: number, z: number) => readonly Solid[]; /** The walls of a square as they are drawn, seen from above. */ walls: (c: number) => readonly Wall[]; /** The land's own (land.ts). */ isOpen?: (x: number, z: number) => boolean }
 /** A piece of a wall as it is drawn (fine.ts), its cells on both sides of it: from one end to the other, and from its foot to its top. */
 export type Wall = { ax: number; az: number; bx: number; bz: number; y: number; top: number }
 /** A line from a place, going (dx, dz) and up by `rise` for each metre. */
@@ -114,6 +114,7 @@ export function solidsOf(land: Land): Solids {
   }
   const walls = new Map<number, Wall[]>()
   const solids: Solids = {
+    isOpen: land.isOpen,
     walls: (c) => {
       let all = walls.get(c)
       if (all) return all
