@@ -6,7 +6,8 @@ import { cn } from 'cn'
 import { Icon } from '@/components/Icon'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { Disc } from '@/components/Disc'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialog, GlassDialogContent } from '@/components/kit'
 import { PAD_BUTTONS } from '@/components/Pad'
 import { useMap } from '@/components/useWeatMap'
 import { CHANNEL_COLOURS } from '@/components/WeatChat'
@@ -44,8 +45,19 @@ const SMALL_MAP_SCALE = 1.1
 const OPEN_MAP_SCALE = 0.7
 const IN_FRIDGE: GearKind[] = ['apple', 'water', 'sandwich', 'soda']
 
+export function LessonsDialog({ open, onOpenChange, ...rest }: { open: boolean; onOpenChange: (is: boolean) => void } & Parameters<typeof Lessons>[0]) {
+  return (
+    <GlassDialog data-window="lessons" open={open} onOpenChange={onOpenChange}>
+      <GlassDialogContent className="flex h-[min(84dvh,640px)] max-h-none w-[min(92vw,600px)] max-w-none flex-col gap-4 overflow-y-auto sm:max-w-none landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
+        <DialogHead title={t('weat.menu.keys')} />
+        <Lessons {...rest} />
+      </GlassDialogContent>
+    </GlassDialog>
+  )
+}
+
 /** As large as there is room for it. */
-export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boolean; pictureOf: PictureOf }) {
+function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boolean; pictureOf: PictureOf }) {
   const [at, setAt] = useState(LESSONS[0])
   const [{ useBy }] = useSettings()
   const isHeld = useBy === 'hold'
@@ -54,10 +66,10 @@ export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boo
   const text = lessonText(at, { isTouch, isSideways, isHeld })
   return (
     <div className="flex flex-1 flex-col gap-4 landscape-phone:grid landscape-phone:grid-cols-[1.2fr_1fr] landscape-phone:[&:not(:lang(zh))]:grid-cols-[1fr_1.4fr]">
-      <div className="relative min-h-56 w-full flex-1 overflow-hidden bg-secondary landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
+      <div className="relative min-h-56 w-full flex-1 overflow-hidden bg-secondary max-sm:min-h-42 landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
-        <p className={cn(BODY, 'min-h-36 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? text : <Keyed text={text} />}</p>
+        <p className={cn(BODY, 'min-h-42 whitespace-pre-line max-sm:min-h-21 landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? text : <Keyed text={text} />}</p>
         <div role="group" aria-label={t('weat.lesson.how')} className="grid grid-cols-6 gap-2 max-sm:[&:not(:lang(zh))]:grid-cols-4 landscape-phone:mt-auto landscape-phone:grid-cols-4 landscape-phone:[&:not(:lang(zh))]:grid-cols-3">
           {LESSONS.map((l) => (
             <GlassButton key={l.key} aria-pressed={l === at} className={cn('min-w-0 !px-1', l === at && CHOSEN)} onClick={() => setAt(l)}>
