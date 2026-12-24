@@ -222,9 +222,9 @@ export const LOOPS: Record<Looping, Loop & { kind: SoundKind }> = {
     shower: { file: 'buildings/shower-loop', gain: 0.2, turnS: 0.25 },
     lift: { file: 'buildings/elevator-ride-loop', gain: 0.3, turnS: 0.12 },
     fire: { file: 'ambience/fire-loop', gain: 0.24, turnS: 0.5 },
-    servers: { file: 'opening/server-hall-loop', gain: 0.3, turnS: 0.6 },
-    march: { file: 'opening/machine-march-loop', gain: 0.3, turnS: 0.6 },
-    computers: { file: 'opening/cellar-loop', gain: 0.22, turnS: 0.6 },
+    servers: { file: 'opening/server-hall-loop', gain: 0.11, turnS: 0.6 },
+    march: { file: 'opening/machine-march-loop', gain: 0.16, turnS: 0.6 },
+    computers: { file: 'opening/cellar-loop', gain: 0.1, turnS: 0.6 },
   }),
   ...looping('machines', {
     wheels: { file: 'machines/wheels-loop', gain: 0.4, turnS: 0.2 },
