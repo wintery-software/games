@@ -19,7 +19,7 @@ import { partsGive } from '@/weat/forge'
 import { type Gear, gearIn, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, stackKg, swingCost, takesOf, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf, type Told } from '@/weat/gains'
 import type { StatId } from '@/weat/weaponAffixes'
-import type { Gun } from '@/weat/guns'
+import { type Gun, mostOf } from '@/weat/guns'
 import { freshness } from '@/weat/home'
 import type { Own, Sheet } from '@/weat/net'
 import type { Play, Using } from '@/weat/play'
@@ -684,6 +684,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
     return [
       [t('weat.fact.damage'), and(bare.pellets > 1 ? `${bare.damage} × ${bare.pellets}` : `${bare.damage}`, 'damage')],
       [t('weat.fact.range'), and(`${bare.range} m`, 'range')],
+      [t('weat.fact.rangeMost'), `${mostOf(gear)} m`],
       [t('weat.fact.fireRate'), and(rateText(bare.everyS), 'rate')],
       [t('weat.fact.ammo'), gearName(gear.ammo)],
       [t('weat.fact.holds'), leftText(stack.loaded, gear.holds)],

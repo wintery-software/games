@@ -95,7 +95,7 @@ import { hush, say } from '@/weat/voice'
 
 const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8, runPx: 48 }, buttons: RULES.isBuildable ? ['jump'] : ['attack', 'jump'], buttonLayout: 'row', leastHoldMs: LEAST_HOLD_MS }
 /** With a gun in hand. */
-const GUN_PAD: PadLayout = { ...PAD, buttons: ['fire', 'jump', 'reload'] }
+const GUN_PAD: PadLayout = { ...PAD, buttons: ['fire', 'jump', 'reload', 'aim'] }
 /** At the wheel of a car. */
 const DRIVING_PAD: PadLayout = { ...PAD, buttons: ['brake', 'getOut'] }
 /** Where a thumb calls the stick up: shares of the screen, from its lower left. */
@@ -503,6 +503,7 @@ function Game() {
     (action, isDown) => {
       if (action === 'jump') return isDown ? play?.jump() : undefined
       if (action === 'attack' || action === 'fire') return play?.setAttack(isDown)
+      if (action === 'aim') return isDown ? play?.setFar() : undefined
       if (action === 'reload') return isDown ? play?.reload() : undefined
       if (action === 'brake') return play?.setBrake(isDown)
       if (action === 'getOut') return isDown ? play?.getOut() : undefined

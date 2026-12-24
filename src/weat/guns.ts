@@ -5,13 +5,15 @@
 
 /**
  * `kg`: with its magazine in it, empty, as its maker weighs it: the rounds in it weigh besides (`kgOf`, gear.ts).
- * `damage`: of each of its `pellets`; past half of `range` (m) it falls off, to half. `spreadDeg`: how far a shot may
- * stray, standing still. `through`: how many one shot goes through. `holds`: rounds, and `reloadS` to fill it.
+ * `damage`: of each of its `pellets`. `range`: how far it is of use (m), as the real one is with its own sights;
+ * `rangeMost`: with the best scope on it, or for a gun that takes none, the same: past half of that `damage` falls off,
+ * to half. No shot goes farther than RANGE_CAP, whatever the real one's does. `spreadDeg`: how far a shot may stray,
+ * standing still: at the farthest about half of them strike whoever stands there. `through`: how many one shot goes through. `holds`: rounds, and `reloadS` to fill it.
  * `hits`: how many shots it lasts. `heard`: how far off a shot is (m).
  * `feed`: how it is filled: by magazines that come off it, unless told. `isManual`: worked by hand for each round.
  * `critical`, `rending` and `moreXp`: as a weapon's (gear.ts).
  */
-export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal'; isManual?: boolean; critical?: number; rending?: number; moreXp?: number }
+export type Gun = { is: 'gun'; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal'; isManual?: boolean; critical?: number; rending?: number; moreXp?: number }
 export type Ammo = { is: 'ammo'; kg: number; stack: number }
 
 const ammo = (kg: number, stack: number): Ammo => ({ is: 'ammo', kg, stack })
@@ -33,42 +35,52 @@ export type AmmoKind = keyof typeof AMMO
 
 const gun = (ammo: AmmoKind, o: Omit<Gun, 'is' | 'ammo' | 'pellets' | 'through' | 'isLong' | 'feed'> & Partial<Pick<Gun, 'pellets' | 'through' | 'isLong' | 'feed'>>): Gun => ({ is: 'gun', ammo, pellets: 1, through: 1, isLong: true, feed: 'magazine', ...o })
 export const GUNS = {
-  rimfireRifle: gun('rimfireRounds', { kg: 2.22, damage: 45, range: 26, spreadDeg: 1.5, everyS: 0.32, holds: 10, reloadS: 2.2, push: 0.2, hits: 900, heard: 18 }),
-  pistol: gun('pistolRounds', { kg: 0.67, damage: 80, range: 20, spreadDeg: 3, everyS: 0.3, holds: 15, reloadS: 1.7, push: 0.4, hits: 700, heard: 32, isLong: false }),
-  revolver: gun('magnumRounds', { kg: 1.13, damage: 130, range: 22, spreadDeg: 2.5, everyS: 0.6, holds: 6, reloadS: 3, push: 0.8, hits: 800, heard: 38, isLong: false, feed: 'cylinder' }),
-  shotgun: gun('shells', { kg: 3.4, damage: 32, pellets: 8, range: 14, spreadDeg: 9, everyS: 0.95, holds: 5, reloadS: 3.2, push: 1.6, hits: 500, heard: 42, feed: 'tube', isManual: true }),
-  huntingRifle: gun('rifleRounds', { kg: 3.06, damage: 280, range: 40, spreadDeg: 0.6, everyS: 1.4, holds: 5, reloadS: 3, through: 3, push: 1.2, hits: 500, heard: 50, feed: 'internal', isManual: true }),
+  rimfireRifle: gun('rimfireRounds', { kg: 2.22, damage: 45, range: 70, rangeMost: 135, spreadDeg: 0.45, everyS: 0.32, holds: 10, reloadS: 2.2, push: 0.2, hits: 900, heard: 18 }),
+  pistol: gun('pistolRounds', { kg: 0.67, damage: 80, range: 50, rangeMost: 50, spreadDeg: 1.5, everyS: 0.3, holds: 15, reloadS: 1.7, push: 0.4, hits: 700, heard: 32, isLong: false }),
+  revolver: gun('magnumRounds', { kg: 1.13, damage: 130, range: 50, rangeMost: 50, spreadDeg: 1.3, everyS: 0.6, holds: 6, reloadS: 3, push: 0.8, hits: 800, heard: 38, isLong: false, feed: 'cylinder' }),
+  shotgun: gun('shells', { kg: 3.4, damage: 32, pellets: 8, range: 35, rangeMost: 35, spreadDeg: 4, everyS: 0.95, holds: 5, reloadS: 3.2, push: 1.6, hits: 500, heard: 42, feed: 'tube', isManual: true }),
+  huntingRifle: gun('rifleRounds', { kg: 3.06, damage: 280, range: 180, rangeMost: 365, spreadDeg: 0.2, everyS: 1.4, holds: 5, reloadS: 3, through: 3, push: 1.2, hits: 500, heard: 50, feed: 'internal', isManual: true }),
   // (Its bolt is quick and its magazine is changed whole, but holds only three.)
-  t3x: gun('rifleRounds', { kg: 3, damage: 270, range: 44, spreadDeg: 0.4, everyS: 1, holds: 3, reloadS: 1.9, through: 3, push: 1.2, hits: 600, heard: 50, isManual: true }),
+  t3x: gun('rifleRounds', { kg: 3, damage: 270, range: 180, rangeMost: 365, spreadDeg: 0.15, everyS: 1, holds: 3, reloadS: 1.9, through: 3, push: 1.2, hits: 600, heard: 50, isManual: true }),
   // (A round for each pull of the trigger, as fast as it is pulled: a civilian's.)
-  ar15: gun('carbineRounds', { kg: 3.27, damage: 135, range: 34, spreadDeg: 1.4, everyS: 0.25, holds: 30, reloadS: 2, push: 0.5, hits: 900, heard: 44 }),
-  ak47: gun('shortRifleRounds', { kg: 3.93, damage: 165, range: 30, spreadDeg: 2.4, everyS: 0.3, holds: 30, reloadS: 2.4, through: 2, push: 0.9, hits: 1400, heard: 46 }),
-  ddm4: gun('carbineRounds', { kg: 2.94, damage: 145, range: 40, spreadDeg: 0.8, everyS: 0.2, holds: 30, reloadS: 1.7, push: 0.5, hits: 1200, heard: 44 }),
+  ar15: gun('carbineRounds', { kg: 3.27, damage: 135, range: 300, rangeMost: 500, spreadDeg: 0.2, everyS: 0.25, holds: 30, reloadS: 2, push: 0.5, hits: 900, heard: 44 }),
+  ak47: gun('shortRifleRounds', { kg: 3.93, damage: 165, range: 300, rangeMost: 350, spreadDeg: 0.32, everyS: 0.3, holds: 30, reloadS: 2.4, through: 2, push: 0.9, hits: 1400, heard: 46 }),
+  ddm4: gun('carbineRounds', { kg: 2.94, damage: 145, range: 300, rangeMost: 500, spreadDeg: 0.15, everyS: 0.2, holds: 30, reloadS: 1.7, push: 0.5, hits: 1200, heard: 44 }),
   // (Its round is heavy and slow: hard near by, less far off, and heard about half as far.)
-  mcx: gun('blackoutRounds', { kg: 3.43, damage: 175, range: 28, spreadDeg: 1.1, everyS: 0.22, holds: 30, reloadS: 1.8, push: 0.8, hits: 1200, heard: 24 }),
-  mp5: gun('pistolRounds', { kg: 3.1, damage: 85, range: 28, spreadDeg: 2, everyS: 0.075, holds: 30, reloadS: 1.6, push: 0.3, hits: 1200, heard: 30 }),
+  mcx: gun('blackoutRounds', { kg: 3.43, damage: 175, range: 90, rangeMost: 180, spreadDeg: 0.35, everyS: 0.22, holds: 30, reloadS: 1.8, push: 0.8, hits: 1200, heard: 24 }),
+  mp5: gun('pistolRounds', { kg: 3.1, damage: 85, range: 100, rangeMost: 200, spreadDeg: 0.9, everyS: 0.075, holds: 30, reloadS: 1.6, push: 0.3, hits: 1200, heard: 30 }),
   // (Cheap for all it holds.)
-  p320: gun('pistolRounds', { kg: 0.8, damage: 88, range: 21, spreadDeg: 2.8, everyS: 0.27, holds: 17, reloadS: 1.7, push: 0.45, hits: 700, heard: 32, isLong: false }),
-  pdp: gun('pistolRounds', { kg: 0.72, damage: 84, range: 22, spreadDeg: 2, everyS: 0.26, holds: 18, reloadS: 1.6, push: 0.4, hits: 800, heard: 32, isLong: false }),
+  p320: gun('pistolRounds', { kg: 0.8, damage: 88, range: 50, rangeMost: 50, spreadDeg: 1.4, everyS: 0.27, holds: 17, reloadS: 1.7, push: 0.45, hits: 700, heard: 32, isLong: false }),
+  pdp: gun('pistolRounds', { kg: 0.72, damage: 84, range: 50, rangeMost: 50, spreadDeg: 1.1, everyS: 0.26, holds: 18, reloadS: 1.6, push: 0.4, hits: 800, heard: 32, isLong: false }),
   // (Fires for as long as it is held, as the submachine guns do, all at the real one's rate; and is empty in a moment.)
-  glock18: gun('pistolRounds', { kg: 0.67, damage: 80, range: 17, spreadDeg: 6, everyS: 0.05, holds: 19, reloadS: 1.6, push: 0.25, hits: 1000, heard: 34, isLong: false }),
-  staccato: gun('pistolRounds', { kg: 0.94, damage: 98, range: 25, spreadDeg: 1.3, everyS: 0.2, holds: 17, reloadS: 1.45, push: 0.5, hits: 1300, heard: 32, isLong: false }),
+  glock18: gun('pistolRounds', { kg: 0.67, damage: 80, range: 50, rangeMost: 50, spreadDeg: 3.5, everyS: 0.05, holds: 19, reloadS: 1.6, push: 0.25, hits: 1000, heard: 34, isLong: false }),
+  staccato: gun('pistolRounds', { kg: 0.94, damage: 98, range: 50, rangeMost: 50, spreadDeg: 0.8, everyS: 0.2, holds: 17, reloadS: 1.45, push: 0.5, hits: 1300, heard: 32, isLong: false }),
   // (Its bolt goes down and not back: it hardly climbs, as fast as it is. Its round is slow.)
-  vector: gun('heavyPistolRounds', { kg: 3.47, damage: 92, range: 25, spreadDeg: 2.4, everyS: 0.05, holds: 30, reloadS: 1.7, push: 0.45, hits: 1100, heard: 32 }),
+  vector: gun('heavyPistolRounds', { kg: 3.47, damage: 92, range: 50, rangeMost: 100, spreadDeg: 1.1, everyS: 0.05, holds: 30, reloadS: 1.7, push: 0.45, hits: 1100, heard: 32 }),
   // (A marksman's: a rifle's round, one after another, through more than one.)
-  sr25: gun('rifleRounds', { kg: 4.8, damage: 235, range: 48, spreadDeg: 0.5, everyS: 0.36, holds: 20, reloadS: 2, through: 2, push: 1, hits: 1100, heard: 50 }),
+  sr25: gun('rifleRounds', { kg: 4.8, damage: 235, range: 460, rangeMost: 800, spreadDeg: 0.1, everyS: 0.36, holds: 20, reloadS: 2, through: 2, push: 1, hits: 1100, heard: 50 }),
   // (The old soldiers' rifle in a chassis of aluminium: heavy, but it strays half as far as in its old stock of wood.)
-  m14: gun('rifleRounds', { kg: 5.1, damage: 225, range: 42, spreadDeg: 0.5, everyS: 0.32, holds: 20, reloadS: 2.4, through: 2, push: 1.1, hits: 1300, heard: 52 }),
-  svd: gun('longRifleRounds', { kg: 4.3, damage: 260, range: 46, spreadDeg: 0.8, everyS: 0.42, holds: 10, reloadS: 2.2, through: 3, push: 1.2, hits: 1500, heard: 52 }),
+  m14: gun('rifleRounds', { kg: 5.1, damage: 225, range: 460, rangeMost: 700, spreadDeg: 0.1, everyS: 0.32, holds: 20, reloadS: 2.4, through: 2, push: 1.1, hits: 1300, heard: 52 }),
+  svd: gun('longRifleRounds', { kg: 4.3, damage: 260, range: 460, rangeMost: 800, spreadDeg: 0.13, everyS: 0.42, holds: 10, reloadS: 2.2, through: 3, push: 1.2, hits: 1500, heard: 52 }),
   // (A sniper's. The one is all but never wide, its bolt worked by hand; the other goes through nearly anything, as heavy as it is loud.)
-  axmc: gun('sniperRounds', { kg: 7.4, damage: 520, range: 60, spreadDeg: 0.15, everyS: 1.2, holds: 10, reloadS: 2.6, through: 5, push: 2, hits: 900, heard: 60, isManual: true }),
-  m82: gun('heavyRounds', { kg: 14.8, damage: 850, range: 65, spreadDeg: 0.5, everyS: 0.9, holds: 10, reloadS: 3.4, through: 8, push: 3, hits: 800, heard: 80 }),
+  axmc: gun('sniperRounds', { kg: 7.4, damage: 520, range: 500, rangeMost: 1500, spreadDeg: 0.07, everyS: 1.2, holds: 10, reloadS: 2.6, through: 5, push: 2, hits: 900, heard: 60, isManual: true }),
+  m82: gun('heavyRounds', { kg: 14.8, damage: 850, range: 500, rangeMost: 1800, spreadDeg: 0.11, everyS: 0.9, holds: 10, reloadS: 3.4, through: 8, push: 3, hits: 800, heard: 80 }),
 } satisfies Record<string, Gun>
 export type GunKind = keyof typeof GUNS
 
 /** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. */
 export const ON_PLAYERS = 0.4
 export const ON_CARS = 0.4
+
+/** No shot goes farther (m): of the places on the land's roads, nine in ten see no farther than about so along any of them (measured, 2026-12-23), and each square metre looked at has to be here. */
+export const RANGE_CAP = 800
+/** How far a gun could be of use with the best scope. */
+export const mostOf = (g: Pick<Gun, 'range' | 'rangeMost'>) => Math.min(RANGE_CAP, Math.max(g.range, g.rangeMost))
+/** What is left of a shot's harm so far off: past half of the farthest it is of use it falls off, to half. */
+export const leftAt = (g: Pick<Gun, 'range' | 'rangeMost'>, far: number) => 1 - Math.max(0, Math.min(1, far / Math.max(g.range, g.rangeMost)) - 0.5)
+/** Another player is struck so far off in full (m): farther, in proportion less, for they see no one so far. */
+const PLAYERS_FAR = 60
+export const leftOnPlayers = (far: number) => Math.min(1, PLAYERS_FAR / Math.max(1, far))
 
 /** So many times as far a shot strays from someone walking, and running. */
 export const STRAY_WALK = 1.8

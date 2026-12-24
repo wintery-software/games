@@ -20,8 +20,6 @@ export const MUZZLE_OUT = { long: 1.15, short: 0.8 }
 const BODY_R = 0.24
 const AIM_HELP = 0.14
 const SHOT_RISE = 5
-/** The wall a shot ends at is looked for so finely (m). */
-const LOOK_EVERY = 0.1
 
 function isSolid(grid: Sight, x: number, y: number, z: number) {
   const h = heightOf(grid.get(Math.floor(x), Math.floor(y), Math.floor(z)))
@@ -32,6 +30,21 @@ export function isOpen(grid: Sight, a: Point, b: Point) {
   const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 0.4)
   for (let i = 1; i < n; i++) if (isSolid(grid, a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false
   return true
+}
+
+/** How far a shot from there, going (x, z) and up by `rise` for each metre, comes to the first thing solid, cell by cell; none: as far as `most`. */
+function wallIn(grid: Sight, from: Point, x: number, z: number, rise: number, most: number) {
+  let [cx, cz] = [Math.floor(from.x), Math.floor(from.z)]
+  const [sx, sz] = [Math.sign(x), Math.sign(z)]
+  const [dx, dz] = [Math.abs(1 / x), Math.abs(1 / z)]
+  let toX = x ? ((x > 0 ? cx + 1 - from.x : from.x - cx) * dx) : Infinity
+  let toZ = z ? ((z > 0 ? cz + 1 - from.z : from.z - cz) * dz) : Infinity
+  for (let far = 0; far < most; ) {
+    if (toX < toZ) (far = toX), (toX += dx), (cx += sx)
+    else (far = toZ), (toZ += dz), (cz += sz)
+    if (far < most && isSolid(grid, cx + 0.5, from.y + rise * far, cz + 0.5)) return far
+  }
+  return most
 }
 
 /** The first of these cars a shot from there comes to, going (x, z) and up by `rise` for each metre, and where on it. */
@@ -62,7 +75,7 @@ export function wayOfShot<T extends Target, C extends { far: number }>(grid: Sig
   const car = carIn(from, fx, fz, rise, g.range)
   const inWay = targets
     .map((target) => ({ target, far: (target.at.x - p.x) * fx + (target.at.z - p.z) * fz, off: Math.abs((target.at.x - p.x) * fz - (target.at.z - p.z) * fx) }))
-    .filter(({ target, far, off }) => far > -BODY_R && far < Math.min(g.range, car?.far ?? Infinity) && off < BODY_R + AIM_HELP && Math.abs(target.at.y - p.y) < SHOT_RISE)
+    .filter(({ target, far, off }) => far > -BODY_R && far < Math.min(g.range, car?.far ?? Infinity) && off < BODY_R + AIM_HELP && Math.abs(target.at.y - p.y - rise * Math.max(0, far)) < SHOT_RISE)
     .sort((a, b) => a.far - b.far)
   const struck: { target: T; far: number }[] = []
   for (const { target, far } of inWay) {
@@ -75,7 +88,5 @@ export function wayOfShot<T extends Target, C extends { far: number }>(grid: Sig
   if (car && isOpen(grid, from, at(car.far))) return { struck, car, end: at(car.far) }
   // (Fired downward, it comes to the ground.)
   const most = rise < 0 ? Math.min(g.range, MUZZLE_H / -rise) : g.range
-  let far = LOOK_EVERY
-  while (far < most && !isSolid(grid, p.x + fx * far, from.y, p.z + fz * far)) far += LOOK_EVERY
-  return { struck, car: null, end: at(Math.min(far, most)) }
+  return { struck, car: null, end: at(wallIn(grid, from, fx, fz, rise, most)) }
 }

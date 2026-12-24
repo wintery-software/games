@@ -239,7 +239,9 @@ export type ToWorld =
   /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use, which takes its time, and that broken off; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
   /** The gun in hand fired that way; or filled from the pack. */
-  | { t: 'shoot'; facing: number; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim; /** On a range: up by so much for each metre. */ rise?: number }
+  | { t: 'shoot'; facing: number; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim; /** On a range, or looking far off along it: up by so much for each metre. */ rise?: number }
+  /** Where they look along the gun in hand, far off: what is there is to be here; null: no longer. */
+  | { t: 'eye'; at: { x: number; z: number } | null }
   | { t: 'reload' }
   /** The gun in hand held on whoever drives a car, from now on; or on no one (null). */
   | { t: 'aim'; car: number | null }
