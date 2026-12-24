@@ -39,12 +39,14 @@ const LOOK_EVERY_S = 0.08
 const SINK_H = 12
 /** How high a storey is at most: over it all is seen through, for a player with a roof over them. */
 const STOREY_H = 3.5
+/** How thick a floor is at most (units). */
+const FLOOR_T = 1
 /** Where on the player it is asked whether something hides them: how high, and how far to the right. */
 const POINTS = [[PLAYER_H - 0.15, 0], [CHEST_H, 0], [0.6, 0], [CHEST_H, PLAYER_R], [CHEST_H, -PLAYER_R]] as const
 
 /** Where a building is seen through from, over its foot, over the floor the player is on, and over the ceiling. */
 const CUT = { foot: 0.05, floor: 0.15, ceiling: 0.02, out: 0.6 }
-/** Nothing seen through comes or goes at once. A column goes as it comes before the player, from so far before them and over so much more (units). A floor or a ceiling that is another height is that by and by, in place of those before it, so many of them at a time; one so little higher or lower is the same, moved (units). */
+/** Nothing seen through comes or goes at once. A column goes as it comes before the player, from so far before them and over so much more (units). A floor or a ceiling that is another height is that by and by, in place of those before it (`veilTurn`), so many of them at a time; one so little higher or lower is the same, moved (units). */
 const BEFORE = { from: 0.3, over: 0.6 }
 const LEVELS = 4
 const SAME_LEVEL = 0.3
@@ -186,7 +188,9 @@ class Levels {
     return Math.min(...this.all.map((l) => l.at))
   }
   tell(at: T.Vector4, k: T.Vector4) {
-    for (let i = 0; i < LEVELS; i++) at.setComponent(i, this.all[i]?.at ?? 0), k.setComponent(i, this.all[i]?.k ?? 0)
+    // (The last first: it is the one nearest to them, `veilTurn`.)
+    const all = this.all.toReversed()
+    for (let i = 0; i < LEVELS; i++) at.setComponent(i, all[i]?.at ?? 0), k.setComponent(i, all[i]?.k ?? 0)
   }
 }
 
@@ -378,8 +382,8 @@ export class Veil {
             for (let h = Math.floor(y); isOpen && h < top; h++) isOpen = !isSolid(x, Math.max(h, y), z)
             if (isOpen) continue
           }
-          // (A floor is not a wall: there is room under it.)
-          if (isSolid(x, y, z) && isSolid(x, y - 0.5, z)) face([x, y, z, x, y, z + 1, x + 1, y, z, x + 1, y, z + 1], 0, 1, 0, which)
+          // (A floor is not a wall, wherever in it the cut goes, as it does from the stairs: there is room under it.)
+          if (isSolid(x, y, z) && isSolid(x, y - FLOOR_T, z)) face([x, y, z, x, y, z + 1, x + 1, y, z, x + 1, y, z + 1], 0, 1, 0, which)
           for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
             if (this.at[slotOf(x + dx, z + dz)] !== i) side(x, z, dx, dz, y, topAt(x + dx, z + dz), which)
             else if (which === CAP.before) side(x, z, dx, dz, y, over > 0 ? ceiling : HEIGHT, CAP.between)
@@ -610,10 +614,19 @@ const OUT = 1.45
 
 /** How much of what is over a player's ceiling is left, of what is left of the rest: they are in the middle of it. */
 const OVERHEAD_K = 0.45
-/** How far what is so high is over a floor or a ceiling (0 to 1). */
-const goneOver = (y: string, of: string) => `dot(vec4(greaterThan(vec4(${y}), ${of})), ${of}K)`
+/**
+ * A floor or a ceiling that is another height is so from the player outward, a column at a time, and never all of it by
+ * halves: over the one in sight there is another, seen through, and one picture keeps only the nearest of the two, so
+ * that a floor but a little gone would be gone. `veilTurn`: when it is a column's turn (0 to 1), so far off by half the
+ * way (units), and as much of the land in each moment as in the last.
+ */
+const TURN_HALF = 12
+const LEVEL_PARS = /* glsl */ `
+float veilTurn(vec2 place) { vec2 to = floor(place) + .5 - veilMe.xz; float far = dot(to, to); return far / (far + ${(TURN_HALF ** 2).toFixed(1)}); }
+float veilLevel(vec4 at, vec4 k, float turn) { return turn < k.x ? at.x : turn < k.x + k.y ? at.y : turn < k.x + k.y + k.z ? at.z : k.w > 0. ? at.w : k.z > 0. ? at.z : k.y > 0. ? at.y : at.x; }`
 /** How far what is at a place (`y`: how high) of a building `b` is seen through, that is `gone` so far: all of it over its foot; or, for a player in it, what is before them from their floor up, and all over their ceiling. */
-const cutAt = (place: string, y: string, floor: number, ceiling: number) => `float about = max(${goneOver(`${y} - ${floor.toFixed(2)}`, 'veilFloor')} * ${beforeBy(place)}, ${goneOver(`${y} - ${ceiling.toFixed(2)}`, 'veilCeiling')} * veilRoof);
+const cutAt = (place: string, y: string, floor: number, ceiling: number) => `float turn = veilTurn(${place});
+    float about = max(${y} > veilLevel(veilFloor, veilFloorK, turn) + ${floor.toFixed(2)} ? ${beforeBy(place)} : 0., turn < veilRoof && ${y} > veilLevel(veilCeiling, veilCeilingK, turn) + ${ceiling.toFixed(2)} ? 1. : 0.);
     veiled = gone * mix(${y} > b.y + ${CUT.foot} ? 1. : 0., about, b.z) * (1. - veilLeft * mix(1., ${OVERHEAD_K}, b.z));`
 
 /**
@@ -623,6 +636,7 @@ const cutAt = (place: string, y: string, floor: number, ceiling: number) => `flo
 export const VEIL_PARS = /* glsl */ `
 uniform sampler2D veilAt, veilOpen; uniform vec4 veilBuilt[${BUILDINGS_MAX + 1}]; uniform vec4 veilFloor, veilFloorK, veilCeiling, veilCeilingK; uniform float veilRoof; uniform vec3 veilMe, veilWay; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, isVeilOn, veilLeft;
 uniform vec3 veilOpened[${SHELTERS_MAX}]; uniform float veilOpenedK[${SHELTERS_MAX}];
+${LEVEL_PARS}
 float veiled = 0.;`
 /** For the shadow of the land: what stands on a roof sinks into the building as that is seen through, and its shadow with it. (Straight down, so that a corner of it past the roof's edge draws nothing out over the ground.) */
 export const ROOF_SINKS_PARS = `attribute vec3 soil; uniform sampler2D veilAt; uniform vec4 veilBuilt[${BUILDINGS_MAX + 1}];`
@@ -676,6 +690,7 @@ if (isVeilOn > .5) {
 export const VEIL_LEAVES = {
   pars: /* glsl */ `
 uniform sampler2D veilAt; uniform vec4 veilBuilt[${BUILDINGS_MAX + 1}]; uniform vec4 veilFloor, veilFloorK, veilCeiling, veilCeilingK; uniform float veilRoof; uniform vec3 veilMe, veilWay; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, veilLeft;
+${LEVEL_PARS}
 varying float vVeiled;`,
   main: /* glsl */ `
 {

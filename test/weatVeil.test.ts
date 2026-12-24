@@ -224,6 +224,15 @@ describe('what hides the player', () => {
     expect(built()).toHaveLength(1)
     expect(built()[0].z).toBe(1)
   })
+  it('closes walls alone, and no floor cut through its middle from the stairs', () => {
+    for (let x = 112; x < 118; x++) for (const z of [114, 115]) for (let y = 16; y < 20; y++) grid.set(x, y, z, 0)
+    stand(114.5, 16.5, 114.5)
+    const at = veil.caps.geometry.getAttribute('position')
+    const n = veil.caps.geometry.getAttribute('normal')
+    const inner = Array.from({ length: at.count / 6 }, (_, i) => i * 6).filter((i) => n.getY(i) === 1 && at.getX(i) >= 111 && at.getX(i) < 119 && at.getZ(i) >= 111 && at.getZ(i) < 119)
+    expect(built()[0].z).toBe(1)
+    expect(inner).toEqual([])
+  })
   it('takes a storey away, or gives it back, by and by', () => {
     stand(114.5, GROUND_Y, 114.5)
     const { veilCeiling, veilCeilingK } = veil.uniforms
