@@ -4,11 +4,11 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { type Kept, World } from '@/weat/game'
 import { countOf, GEAR, load, newPack, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
-import { type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
+import { BURST, type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
 import { CHANGES, fillingOf, slideIn } from '@/weat/hear'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
-import { boxOf, goodsOf, priceAt } from '@/weat/shops'
+import { boxOf, goodsOf, LACKS, priceAt } from '@/weat/shops'
 import { WAYS } from '@/weat/sound'
 import { VILLAGE } from './weatVillage'
 
@@ -74,7 +74,7 @@ describe('a gun', () => {
       }
       return shots()
     }
-    for (const kind of ['mp5', 'ddm4', 'ar15'] as const) {
+    for (const kind of ['mp5', 'ddm4', 'ar15', 'vector', 'glock18'] as const) {
       const everyMs = GUNS[kind].everyS * 1000 + 7
       expect(fired(kind, everyMs, everyMs * 9), kind).toBeGreaterThanOrEqual(9)
     }
@@ -133,6 +133,49 @@ describe('a gun', () => {
   })
 })
 
+describe('a gun that bursts now and then', () => {
+  /** Fired till it bursts. */
+  const burst = (o: { health?: number; isFull?: boolean } = {}) => {
+    const { w, p, run, news, no, zombie } = make('p320', 17, 30)
+    if (o.isFull) for (let i = 1; i < p.pack.length; i++) p.pack[i] = newStack('katana', NOON)
+    const near = zombie(X + 1, Z)
+    near.health = 1000
+    const isBurst = () => news.some((n) => n.t === 'shoots' && n.isBurst)
+    for (let i = 0; i < 3000 && !isBurst(); i++) {
+      Object.assign(p.pack[0]!, { loaded: 17, left: GUNS.p320.hits })
+      if (!o.isFull) p.pack[5] = newStack('pistolRounds', NOON, 30)
+      Object.assign(near, { x: X + 1, z: Z, health: 1000 })
+      Object.assign(p, { x: X, z: Z, health: o.health ?? 50, sparedUntil: 0 })
+      w.hear('a', { t: 'shoot', facing: Math.PI })
+      run(0.1)
+    }
+    expect(isBurst()).toBe(true)
+    return { p, no, near }
+  }
+  test('is only the one, about one shot in a hundred', () => {
+    expect(Object.entries(GUNS).flatMap(([k, g]: [string, Gun]) => (g.bursts ? [[k, g.bursts]] : []))).toEqual([['p320', 0.01]])
+  })
+  test('hurts a little, wears the gun, gives back the rounds, and hurts what is close by', () => {
+    const { p, no, near } = burst()
+    expect(p.health).toBeGreaterThan(50 - BURST.harm - 1)
+    expect(p.health).toBeLessThan(50 - BURST.harm + 1)
+    expect(p.pack[0]).toMatchObject({ kind: 'p320', loaded: 0, left: GUNS.p320.hits - Math.ceil(GUNS.p320.hits * BURST.wears) })
+    expect(countOf(p.pack, 'pistolRounds')).toBe(46)
+    expect(near.health).toBeLessThan(1000)
+    expect(no).toEqual([`${GUNS.p320.name}炸膛`])
+  })
+  test('never kills who fires it, and loses no round', () => {
+    const { p } = burst({ health: 3, isFull: true })
+    expect([p.isDown, p.pack[0]!.loaded]).toEqual([false, 16])
+    expect(p.health).toBeGreaterThan(0)
+  })
+})
+
+test('the pistol that fires by itself is the rarest thing in the shop', () => {
+  expect(LACKS.glock18).toBeGreaterThan(0.98)
+  expect(priceAt('guns', 'glock18')).toBe(Math.max(...goodsOf('guns').map((k) => priceAt('guns', k))))
+})
+
 describe('filling it', () => {
   test('takes its time and the rounds in the pack, no more than it holds', () => {
     const { w, p, run } = make('pistol', 3, 20)
@@ -160,6 +203,19 @@ describe('filling it', () => {
     w.hear('a', { t: 'hand', slot: 1 })
     run(4)
     expect([p.pack[0]!.loaded, p.pack[5]!.n]).toEqual([0, 10])
+  })
+  test('is given up too for the same one in hand again, or for another gun put in its place', () => {
+    const { w, p, run } = make('shotgun', 0, 10)
+    w.hear('a', { t: 'reload' })
+    w.hear('a', { t: 'hand', slot: 1 })
+    w.hear('a', { t: 'hand', slot: 0 })
+    run(4)
+    expect(p.pack[0]!.loaded).toBe(0)
+    p.pack[1] = { ...p.pack[0]! }
+    w.hear('a', { t: 'reload' })
+    w.hear('a', { t: 'move', from: 1, to: 0 })
+    run(4)
+    expect([p.pack[0]!.loaded, p.pack[1]!.loaded]).toEqual([0, 0])
   })
   test('put away, there is nothing in hand, and nothing is fired', () => {
     const { w, p, run } = make('revolver', 4, 9)
