@@ -36,6 +36,7 @@ import { Navigator } from '@/components/WeatNavigation'
 import { Fell } from '@/components/WeatFell'
 import { Key } from '@/components/WeatKey'
 import { RefusedDialog } from '@/components/WeatRefused'
+import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
 import { Details, FreePoints, StaminaText } from '@/components/WeatDetails'
@@ -65,7 +66,7 @@ import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
-import { type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
+import { type Fallen, NOT_PLAYED, NOTHING, type Opened, PAPER_PIN, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
@@ -160,7 +161,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, leads: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
+  const [shown, setShown] = useState<Shown>({ isNew: false, paper: null, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, leads: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
   const [slots, setSlots] = useState(() => readHotbar(localStorage.getItem(HOTBAR_KEY)))
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -690,6 +691,11 @@ function Game() {
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
         <AtThing key={near!.id} play={play} thing={near!.id}>
           <panel.View {...panelProps} />
+        </AtThing>
+      )}
+      {play && shown.paper && !isAway && (
+        <AtThing play={play} thing={PAPER_PIN}>
+          <PaperCard paper={shown.paper} />
         </AtThing>
       )}
       {pad.sidewaysStick && sideways && (

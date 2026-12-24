@@ -3,8 +3,10 @@
 import { CLOTHES, type WearPlace, type Worn } from './clothes'
 import { ANKLE_H, Body, FOREARM_L, THIGH_L, UPPER_ARM_L } from './figure'
 import { idHash, tonesOf } from './model'
+import { isStaff, staffGeometry } from './staffModel'
 
 export function personGeometry(id: string, worn: Worn = {}) {
+  if (isStaff(id)) return staffGeometry(id)
   const h = idHash(id)
   const [hair, ownCloth, ownTrousers] = tonesOf(id)
   const on = (place: WearPlace) => (worn[place] ? CLOTHES[worn[place]] : null)

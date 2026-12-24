@@ -59,6 +59,8 @@ import { weatTuning } from './tuning'
 import { PLAYER_H } from './walk'
 import { ROOF_SINKS, ROOF_SINKS_PARS, Veil, veilIn, VEIL_PARS } from './veil'
 import type { SwingDoor } from './swing'
+import { PaperModel } from './paperModel'
+import type { Paper } from './range'
 import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
 import { buildOf, isShared, LOOKS, zombieGeometry } from './zombieModel'
@@ -307,7 +309,7 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; /** Those within it that swing. */ swings: SwingModel[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; /** Those within it that swing. */ swings: SwingModel[]; /** The papers of its range. */ papers: PaperModel | null; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
   /** What there is something to do with now, by its id: of the room; or on the land the doors near, and the wreck at hand. */
   private things = new Map<string, Thing>()
   private wreckId: string | null = null
@@ -533,6 +535,12 @@ export class Stage {
       else this.cover(c)
     }
   }
+  /** A lane's paper in the room's range (range.ts), as it is now; `isAtOnce`: it is there already, and does not run there. */
+  setPaper(lane: number, paper: Paper, isAtOnce = false) {
+    this.room?.papers?.set(lane, paper, isAtOnce)
+  }
+  /** Where the middle of it is now. */
+  paperOf = (lane: number) => this.room?.papers?.at(lane)
   /** How far the room's swinging doors are open now (swing.ts). */
   openSwings(doors: readonly SwingDoor[]) {
     this.room?.swings.forEach((m, i) => m.open(doors[i]?.at ?? 0))
@@ -674,9 +682,10 @@ export class Stage {
     const baths = places.map((p) => new BathModel(p, (g) => this.mesh(g)))
     const door = new Gate(frame, { frame: DOOR, boards: DOOR }, (g) => this.mesh(g))
     const swings = (room.plan.swings ?? []).map((s) => new SwingModel(s, room.slot, (g) => this.mesh(g)))
-    group.add(this.mesh(all), door.group, ...swings.map((m) => m.group), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
+    const papers = room.plan.zones?.some((z) => z.id === 'range') ? new PaperModel(room.slot, (g) => this.mesh(g)) : null
+    group.add(this.mesh(all), door.group, ...swings.map((m) => m.group), ...(papers ? [papers.group] : []), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, swings, lamps, mirrors, baths, panes, open }
+    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, swings, papers, lamps, mirrors, baths, panes, open }
   }
   /** The wreck out on the land whose trunk is at hand (trunks.ts): the whole of it is outlined, its name is over the trunk; null: none. */
   setWreck(at: { trunk: Fixture; car: ParkedCar } | null) {
@@ -1202,6 +1211,7 @@ export class Stage {
     const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
     this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
+    this.room?.papers?.move(dt)
     for (const m of this.room?.baths ?? []) m.turn(dt, m.place.id === this.bath?.id ? this.bath.bathing : null, this.effects)
     if (this.room) {
       this.outside.turn(dt, day, sun, this.sky.now)

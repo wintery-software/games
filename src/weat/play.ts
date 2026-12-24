@@ -50,6 +50,7 @@ import { homeFloorOf, Ride } from './ride'
 import { ringIn } from './ring'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
+import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
 import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, originOf, roomChunk, slotAt, wayToThing, zoneAt, type Fixture, type RoomPlan, type ZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
@@ -58,6 +59,7 @@ import { unpackScar, withPits, type Scar } from './scar'
 import { wayDowntown } from './downtown'
 import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
+import { sightIn } from './sight'
 import { SwingDoors } from './swing'
 import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
@@ -81,7 +83,7 @@ export type Opened = Extract<FromWorld, { t: 'code' }>
 /** A room, who in it is the player, and its zombies, for its map. */
 export type RoomNow = { plan: RoomPlan; slot: number; me: { x: number; z: number; facing: number }; zombies: { x: number; z: number }[] }
 /** What the controls show. */
-export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
+export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; /** The paper of the lane they stand at (range.ts). */ paper: Paper | null; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** How they are led to the place marked, at the wheel; null: they are not. */ leads: Leading | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
 /** One in the list of who is in the world. */
 export type Listed = { id: string; name: string } & Partial<Profile>
 /** What the keys pressed in are its own, not the game's: but for a panel played beside (`data-beside`). */
@@ -199,6 +201,11 @@ const FADE_S = 0.33
 type Row = Pick<Told, 'w' | 'h' | 'up'>
 type Raised = { row: Row; x: number; y: number; word: HTMLElement }
 const ROW_UP_K = 14
+/** What those who work in a shop say (staff.ts). */
+const STAFF_WORDS = { putAway: '请立即收起枪械', thanks: '谢谢配合', getOut: '请立即离开' } as const
+/** The pointer so far off a paper is still meant for it (m); and what is kept beside the paper of one's own lane is pinned to (`pin`). */
+const PAPER_SLACK = 0.12
+export const PAPER_PIN = 'paper'
 /** How long one faces the way it went, at the least and the most (ms); and how near the pointer a zombie is meant (px). */
 const FACE_MS = 320
 const FACE_MAX_MS = 900
@@ -1086,6 +1093,9 @@ export class Play {
       if (p) (p.proofS = 0), this.swept(p, p.model, p.model.userData.held, n.facing)
     } else if (n.t === 'shoots') this.shotDue(n)
     else if (n.t === 'reloads') this.reloading(n)
+    else if (n.t === 'aims') this.players.get(n.id)?.model.userData.motion.shoot(n.s, 0)
+    else if (n.t === 'says') this.speak(n.id, STAFF_WORDS[n.what])
+    else if (n.t === 'papers') n.slot === this.room?.slot && this.setPapers(n.papers)
     else if (n.t === 'holds') {
       const p = this.players.get(n.id)
       if (p) (p.holds = n.kind), this.stage.hold(p.model, this.usedBy(n.id) ?? n.kind)
@@ -1293,6 +1303,8 @@ export class Play {
   /** The doors within the room that swing (swing.ts); and how large those of its zones are that echo. */
   private swings: SwingDoors | null = null
   private echoes: ReadonlyMap<ZoneId, Size> = new Map()
+  /** The papers of its range that are not as they were at first, by their lanes. */
+  private papers = new Map<number, Paper>()
   /** In a room, or out on the land again (null). */
   private goIn(inside: Inside['room']) {
     this.leaveSpot()
@@ -1308,6 +1320,8 @@ export class Play {
     this.grid.free((c) => c >= SQUARES)
     this.endBath()
     this.stage.setRoom(this.room)
+    this.papers.clear()
+    this.setPapers(inside?.papers ?? [], true)
     for (const g of this.throughs) if (g.door === 'room') this.throughs.delete(g)
     this.doorsNear = []
     this.aboutAt = -Infinity
@@ -1319,6 +1333,44 @@ export class Play {
     if (this.wayOut) this.wayOut.style.visibility = 'hidden'
     this.leaveThings()
     this.hears.shown({ claims: null, shows: this.shows })
+  }
+  private setPapers(papers: readonly PaperInfo[], isAtOnce = false) {
+    for (const [lane, far, holes] of papers) this.papers.set(lane, { far, holes }), this.stage.setPaper(lane, { far, holes }, isAtOnce)
+    this.tellPaper()
+  }
+  private paperOf = (lane: number) => this.papers.get(lane) ?? newPaper(lane)
+  /** The lane they stand at; null: at none. */
+  private lane: number | null = null
+  private laneNow = () => (this.near?.does === 'lane' && this.room && this.me ? laneAt(this.room.slot, this.me) : null)
+  private tellPaper() {
+    this.lane = this.laneNow()
+    this.hears.shown({ paper: this.lane === null ? null : this.paperOf(this.lane) })
+  }
+  private get isAtRange() {
+    return !!this.room && !!this.me && zoneAt(this.room.plan, this.room.slot, this.me) === 'range'
+  }
+  /** They may strike here: in a safe room only with a gun, where there are those who work there armed (staff.ts), or a range. */
+  private get canStrike() {
+    return !this.room?.plan.isSafe || (!!this.room.plan.staff && !!gunAt(this.own.pack, this.own.hand))
+  }
+  /** What stops a look or a shot where they are (sight.ts). */
+  private get sight() {
+    return this.room && this.swings ? sightIn(this.grid, this.room.plan, this.room.slot, this.swings.open) : this.grid
+  }
+  /** On the range, the place of a paper the pointer is on, or very near; with no pointer, the middle of their lane's. */
+  private aimAtPaper(point: { x: number; y: number } | null): Point | null {
+    if (!this.isAtRange) return null
+    const { slot } = this.room!
+    const lane = laneAt(slot, this.me!)
+    if (!point) return paperAt(slot, lane, this.paperOf(lane))
+    const { o, d } = this.stage.ray(point.x, point.y)
+    for (const i of [lane, ...Array.from({ length: LANES }, (_, i) => i)]) {
+      const at = paperAt(slot, i, this.paperOf(i))
+      const t = (at.z - o.z) / d.z
+      const on = { x: o.x + d.x * t, y: o.y + d.y * t, z: at.z }
+      if (t > 0 && Math.abs(on.x - at.x) < PAPER.w / 2 + PAPER_SLACK && Math.abs(on.y - at.y) < PAPER.h / 2 + PAPER_SLACK) return on
+    }
+    return null
   }
   private fitRoom() {
     const { plan } = this.room!
@@ -1339,6 +1391,7 @@ export class Play {
     if (this.near === near) return
     this.near = near
     this.hears.shown({ near })
+    this.tellPaper()
   }
   private leaveThings() {
     this.setNear(null)
@@ -1380,11 +1433,11 @@ export class Play {
     else if (hover && this.me && !this.fallen && !this.lift && !RULES.isBuildable) {
       const { pack, hand } = this.own
       // (At the wheel they have no hand free for a weapon.)
-      const canStrike = !this.room?.plan.isSafe && !this.wheel
+      const canStrike = this.canStrike && !this.wheel
       const strike = gunAt(pack, hand) ? 'sight' : 'attack'
       const foe = !canStrike ? null : this.meant(hover, weaponAt(pack, hand).reach)
-      const isZombie = !!foe && 'kind' in foe
-      if (isZombie) pointer = strike
+      const isFirst = !!foe && ('kind' in foe || !!this.room?.plan.isSafe)
+      if (isFirst || (canStrike && this.aimAtPaper(hover))) pointer = strike
       else if (pointed) pointer = 'use'
       else if (canStrike && (foe || strike === 'sight')) pointer = strike
     }
@@ -1428,6 +1481,8 @@ export class Play {
   }
   /** Where a thing is on the page (px), and the top of it: one in the room, or a part of a car. */
   private thingOnPage(id: string) {
+    const sheet = id === PAPER_PIN && this.lane !== null && this.stage.paperOf(this.lane)
+    if (sheet) return { ...this.stage.toPage(sheet.x, sheet.y, sheet.z), top: this.stage.toPage(sheet.x, sheet.y + PAPER.h / 2, sheet.z).y }
     const [, part, car] = CAR_PART.exec(id) ?? []
     const c = part && this.cars.get(+car)
     if (!c) return this.stage.thingOnPage(id, this.me ?? undefined)
@@ -1670,6 +1725,8 @@ export class Play {
     if (this.room) {
       const { plan, slot } = this.room
       this.setNear(this.thingAtHand(this.room))
+      // (Two lanes are one thing.)
+      if (this.lane !== this.laneNow()) this.tellPaper()
       const { x, z, facing } = entryOf(plan, slot)
       if (this.wayOut) this.setWord(this.wayOut, x - Math.sin(facing) * 1.2, FLOOR_Y + 0.5, z - Math.cos(facing) * 1.2)
       return
@@ -2457,7 +2514,9 @@ export class Play {
       return
     }
     // On a thing in the room, or a door, a finger presses that, unless one of them stands there; so does the mouse where none ever does. Beside an open menu a press only shuts it.
-    const thing = (isTouch ? !(this.me && this.meant({ x, y }, 0)) : !!this.room?.plan.isSafe) && this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
+    // (With a gun in hand where it may be fired, whoever stands there, or a paper, comes before the things.)
+    const isAim = !!this.me && (!!this.meant({ x, y }, 0) || (this.canStrike && !!this.aimAtPaper({ x, y })))
+    const thing = (isTouch ? !isAim : !!this.room?.plan.isSafe && !(this.canStrike && isAim)) && this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
     // (With food in hand, the mouse on the seat they are on, or the table at it, is for the food.)
     const isThing = !!thing && !(!isTouch && this.isDining && thing.id === this.resting?.thing.id)
     const isCar = isTouch && !this.wheel && this.isOnCar(x, y)
@@ -2648,28 +2707,30 @@ export class Play {
     const { pack, hand } = this.own
     if (!pack[hand]!.loaded) return this.reload()
     this.swungAt = now
-    const { facing, aim } = this.aimWithGun(point, g)
+    const { facing, rise, aim } = this.aimWithGun(point, g)
     me.facing = facing
     this.swungTo = null
     this.facedUntil = now + FACE_MS * 2
     this.sendMe()
-    this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(aim && { aim }) })
+    this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(aim ? { aim } : rise && { rise: +rise.toFixed(4) }) })
     me.model?.userData.motion.shoot(SHOT_S, kickOf(g))
   }
   /** Where a shot goes that is fired at a point of the page (null: at the nearest). */
   private aimWithGun(point: { x: number; y: number } | null, g: Gun): { facing: number; rise: number; aim: CarAim | null } {
     const me = this.me!
+    const paper = this.aimAtPaper(point)
+    if (paper) return { aim: null, ...wayToPaper({ x: me.x, y: me.y + MUZZLE_H, z: me.z }, paper) }
     const aim = this.carAt(point)
     return aim ? { aim, ...wayToCar(me, this.cars.get(aim.car)!, aim) } : { aim, facing: this.wayTo(point, g.range * AIM_FAR) ?? me.facing, rise: 0 }
   }
   /** What the gun in hand is aimed at now: a point of the page, or, as the attack button would have it, the nearest (null); undefined: at nothing, for a press would not fire it. */
   private gunPoint(g: Gun): { x: number; y: number } | null | undefined {
-    if (this.fallen || this.isFloored || this.isAway || this.wheel || this.lift || this.resting || this.bath || this.passing || this.under || this.own.heldBy || this.isCovered || this.drag || this.room?.plan.isSafe) return undefined
+    if (this.fallen || this.isFloored || this.isAway || this.wheel || this.lift || this.resting || this.bath || this.passing || this.under || this.own.heldBy || this.isCovered || this.drag || !this.canStrike) return undefined
     if (this.isAttacking) return null
     if (this.press) return this.press
     if (this.hover) return this.pointer === 'sight' ? this.hover : undefined
     // (With no mouse: whom the button would strike, if there is anyone.)
-    return !this.isMouse && this.meant(null, g.range * AIM_FAR) ? null : undefined
+    return !this.isMouse && (this.isAtRange || this.meant(null, g.range * AIM_FAR)) ? null : undefined
   }
   /** How far a shot strays now to either side (rad), as it is shown. */
   private strays = 0
@@ -2681,6 +2742,8 @@ export class Play {
     const point = g ? this.gunPoint(g) : undefined
     if (!g || point === undefined) return (this.strays = 0), this.stage.aimLine.show(null)
     const { facing, rise } = this.aimWithGun(point, g)
+    const { sight, isAtRange } = this
+    const reach = isAtRange ? Math.max(RANGE_M, g.range) : g.range
     if (point && !this.wasMoving && now >= this.facedUntil) me.facing = turnTo(me.facing, facing, 1 - Math.exp(-dt * AIM_TURN_K))
     const strays = g.spreadDeg * strayNow(this.own, { isMoving: this.wasMoving, isRunning: this.wasRunning }) * (Math.PI / 180)
     this.strays = this.strays ? toward(this.strays, strays, 1 - Math.exp(-dt * STRAY_K)) : strays
@@ -2694,26 +2757,41 @@ export class Play {
       return { x: me.x + Math.sin(way) * by, y: me.y - this.rise + MUZZLE_H, z: me.z + Math.cos(way) * by }
     }
     // (To either side it goes past whoever is there: they are marked, not what ends it.)
-    const ways = Array.from({ length: STRAY_WAYS }, (_, i) => facing + this.strays * ((2 * i) / (STRAY_WAYS - 1) - 1)).map((way) => ({ way, ...wayOfShot(this.grid, me, way, rise, { ...g, through: Infinity }, targets, carIn) }))
-    const shot = g.pellets === 1 ? wayOfShot(this.grid, me, facing, rise, g, targets, carIn) : null
+    const ways = Array.from({ length: STRAY_WAYS }, (_, i) => facing + this.strays * ((2 * i) / (STRAY_WAYS - 1) - 1)).map((way) => ({ way, ...wayOfShot(sight, me, way, rise, { range: reach, through: Infinity }, targets, carIn) }))
+    const shot = g.pellets === 1 ? wayOfShot(sight, me, facing, rise, { ...g, range: reach }, targets, carIn) : null
     const struck = new Set(shot ? shot.struck.map((s) => s.target) : ways.flatMap((w) => w.struck.slice(0, g.through).map((s) => s.target)))
     const marks = [...struck].map(({ at, h }) => ({ at: { x: at.x, y: at.y + h * 0.65, z: at.z }, isFoe: true }))
-    if (shot && shot.struck.length < g.through) marks.push({ at: shot.end, isFoe: false })
+    // (A sheet it goes through is where it is seen to end.)
+    const paper = shot && isAtRange ? this.paperInWay({ x: me.x, y: me.y + MUZZLE_H, z: me.z }, shot.end) : null
+    if (shot && paper) shot.end = paper
+    if (shot && shot.struck.length < g.through) marks.push({ at: shot.end, isFoe: !!paper })
     // (Down, or up, to whoever stands lower or higher; and no farther than whoever stops it.)
     const first = shot?.struck[0]?.target ?? ways[STRAY_WAYS >> 1].struck[0]?.target
     const slope = first ? (first.at.y + first.h * 0.65 - me.y - MUZZLE_H) / Math.max(out, Math.hypot(first.at.x - me.x, first.at.z - me.z)) : rise
-    const most = shot && shot.struck.length === g.through ? Math.hypot(shot.end.x - me.x, shot.end.z - me.z) : Infinity
+    const most = shot && (paper || shot.struck.length === g.through) ? Math.hypot(shot.end.x - me.x, shot.end.z - me.z) : Infinity
     const fan = ways.map(({ way, end }): [Point, Point] => {
       const far = Math.min(most, Math.hypot(end.x - me.x, end.z - me.z))
       return [muzzle(way, end), { x: me.x + Math.sin(way) * far, y: me.y + MUZZLE_H + slope * far, z: me.z + Math.cos(way) * far }]
     })
     this.stage.aimLine.show({ line: shot && [muzzle(facing, shot.end), shot.end], fan, marks, isReady: now >= this.loadedAt && !!stack?.loaded })
   }
+  /** Where a shot from one point to another goes through the first paper in its way. */
+  private paperInWay(from: Point, to: Point): Point | null {
+    let best: Point | null = null
+    for (let lane = 0; lane < LANES; lane++) {
+      const at = paperAt(this.room!.slot, lane, this.paperOf(lane))
+      const hole = holeOf(at, from, to)
+      if (hole && at.z > (best?.z ?? -Infinity)) best = { x: at.x + hole[0], y: at.y + hole[1], z: at.z }
+    }
+    return best
+  }
+  /** In a safe room only those who work there armed are ever struck, never another player. */
+  private isFair = (p: Person) => !this.room?.plan.isSafe || !!p.isFolk
   /** Whom a shot of theirs may strike, as the server has it (game.ts): not one's own team, nor who is just up again or on their way through a door. */
   private targets(): Target[] {
     const zombies = [...this.zombies.values()].map((z) => ({ at: z, h: zombieOf(z.kind).h }))
     const mates = new Set(this.team.members.map((m) => m.id))
-    const people = [...this.players.values()].filter((p) => !p.isDown && !p.proofS && !p.passing && !mates.has(p.id) && !this.carOf(p.id)).map((p) => ({ at: p, h: PLAYER_H }))
+    const people = [...this.players.values()].filter((p) => this.isFair(p) && !p.isDown && !p.proofS && !p.passing && !mates.has(p.id) && !this.carOf(p.id)).map((p) => ({ at: p, h: PLAYER_H }))
     return [...zombies, ...people]
   }
   /** The car whose driver they have their gun on, and when that was last shown (ms). */
@@ -2870,7 +2948,7 @@ export class Play {
       if (off < near) (near = off), (best = z)
     }
     for (const z of this.zombies.values()) look(z, zombieOf(z.kind).h)
-    if ((point || !best) && !this.room?.plan.isSafe) for (const p of this.players.values()) if (!p.isDown && !p.proofS) look(p, PLAYER_H)
+    if ((point || !best) && this.canStrike) for (const p of this.players.values()) if (this.isFair(p) && !p.isDown && !p.proofS) look(p, PLAYER_H)
     return best as { x: number; z: number } | null
   }
   /** The place of a car the pointer is on, if it is on one, and no one is meant who stands by it. */
