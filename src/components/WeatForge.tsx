@@ -8,7 +8,7 @@ import { notify } from '@/components/status'
 import { useNews } from '@/components/useNews'
 import { AffixRule } from '@/components/WeatDetails'
 import { GearName } from '@/components/WeatGearName'
-import { AffixLine, FactGrid, factsOf, Picture } from '@/components/WeatPack'
+import { AffixDoes, AffixTitle, FactGrid, factsOf, Picture } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
 import { t } from '@/i18n'
 import { affixesMost } from '@/weat/affixes'
@@ -67,13 +67,13 @@ export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps)
             </div>
             <FactGrid facts={factsOf(stack)} className="gap-x-2 whitespace-nowrap" />
             <AffixRule />
-            <ol aria-label={t('weat.pack.affixes')} className="flex flex-col gap-1">
+            <ol aria-label={t('weat.pack.affixes')} className="flex flex-col gap-3 landscape-phone:gap-2">
               {AFFIX_COST.slice(0, affixesMost(is, stack.q)).map((cost, i) => {
                 const affix = affixes[i]
                 const isNext = i === affixes.length
                 return (
-                  <li key={affix ? `${i} ${affix.id} ${affix.by}` : i} className={cn(BODY, 'flex min-h-10 items-center gap-3 max-sm:gap-2', i === came.nth && affix?.id === came.affix?.id && 'animate-in duration-300 fade-in-0 zoom-in-95')}>
-                    <span className="mr-auto min-w-0 leading-5 text-balance">{affix ? <AffixLine {...affix} is={is} stack={stack} /> : <span className={cn(!isNext && 'text-muted-foreground')}>{t('weat.forge.random')}</span>}</span>
+                  <li key={affix ? `${i} ${affix.id} ${affix.by}` : i} className={cn(BODY, 'flex flex-wrap items-center gap-x-3 max-sm:gap-x-2', i === came.nth && affix?.id === came.affix?.id && 'animate-in duration-300 fade-in-0 zoom-in-95')}>
+                    <span className="mr-auto min-w-0 leading-5">{affix ? <AffixTitle {...affix} /> : <span className={cn(!isNext && 'text-muted-foreground')}>{t('weat.forge.random')}</span>}</span>
                     <span aria-label={t('weat.forge.partsHave', { n: parts, cost })} className={cn('flex shrink-0 items-center gap-1.5 tabular-nums max-sm:gap-1', parts < cost && 'text-destructive')}>
                       <Picture src={pictureOf('parts')} className="size-6" />
                       {parts}/{cost}
@@ -81,6 +81,7 @@ export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps)
                     <GlassButton size="md" material={isNext ? 'tinted' : undefined} className={cn('shrink-0', isNext && ACCENT)} disabled={parts < cost || i > affixes.length} onClick={() => asks(affix ? { do: 'reset', nth: i } : { do: 'add' })}>
                       {t(affix ? 'weat.forge.reset' : 'weat.forge.add')}
                     </GlassButton>
+                    {affix && <AffixDoes {...affix} stack={stack} className="basis-full flex-wrap gap-x-3 leading-5" />}
                   </li>
                 )
               })}

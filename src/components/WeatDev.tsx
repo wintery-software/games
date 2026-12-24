@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, RotateCcw, X } from 'lucide-react'
+import { Check, Copy, ExternalLink, RotateCcw, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -63,6 +63,11 @@ export default function WeatDev({ play, onRefused }: { play: Play; onRefused: ()
           <Fact name="已绘制区块">{state.squares}</Fact>
         </dl>
       </section>
+      {/* (In a tab of its own: the game goes on.) */}
+      <Button variant="secondary" size="sm" className="self-start" onClick={() => window.open('/weat/admin/', '_blank')}>
+        打开 Weat 后台
+        <ExternalLink />
+      </Button>
       <Separator />
       <section className="flex flex-col gap-3">
         <h2 className="font-medium">

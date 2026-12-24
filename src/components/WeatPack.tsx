@@ -10,21 +10,22 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent
 import { useSettings } from '@/components/useSettings'
 import { AffixRule, clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
-import { listOf, t } from '@/i18n'
-import { affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
+import { listOf, richOf, t } from '@/i18n'
+import { affixCategory, affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
 import type { EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { GearName } from '@/components/WeatGearName'
 import { QUALITY_CELL, QUALITY_TEXT } from '@/components/weatQuality'
-import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, takesOf, type Weapon } from '@/weat/gear'
-import { gainOf } from '@/weat/gains'
+import { type Gear, gearIn, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, swingCost, takesOf, type Weapon } from '@/weat/gear'
+import { gainOf, toldOf, type Told } from '@/weat/gains'
+import type { StatId } from '@/weat/weaponAffixes'
 import type { Gun } from '@/weat/guns'
 import { freshness } from '@/weat/home'
 import type { Own, Sheet } from '@/weat/net'
 import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
-import { affixName, affixText, effectName, gearName, wearName } from '@/weat/say'
+import { affixName, categoryName, effectName, gearName, wearName } from '@/weat/say'
 import { loadMost, loadOf, overload } from '@/weat/stats'
 import { BAR, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
 
@@ -548,49 +549,69 @@ export const FactGrid = ({ facts, className }: { facts: readonly FactRow[]; clas
 )
 
 /** What a thing is good for, in numbers. */
-export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape-phone:grid-cols-7' }: { stack: Stack; isInFridge?: boolean; className?: string }) {
+export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape-phone:grid-cols-6' }: { stack: Stack; isInFridge?: boolean; className?: string }) {
   const now = useFoodClock(stack)
   return (
     <div className="flex flex-col gap-3 landscape-phone:gap-2">
       <FactGrid facts={factsOf(stack, now, isInFridge)} className={className} />
-      <AffixList affixes={stack.affixes} is={gearOf(stack.kind).is} stack={stack} />
+      <AffixList affixes={stack.affixes} stack={stack} />
     </div>
   )
 }
 
+/** What is no good of all an affix does. */
+const WORSE = 'text-destructive'
 /** How much affixes add, or take off, after what they do it to. */
-const Gain = ({ children }: { children: string }) => children && <> <span className="whitespace-nowrap">({children})</span></>
+const Gain = ({ gain, isWorse }: Pick<Told, 'gain' | 'isWorse'>) => gain && <> <span className={cn('whitespace-nowrap', isWorse && WORSE)}>({gain})</span></>
+const VALUE = (inside: ReactNode) => <span className="whitespace-nowrap text-foreground">{inside}</span>
+const WORSE_VALUE = (inside: ReactNode) => <span className={cn('whitespace-nowrap', WORSE)}>{inside}</span>
 
+type OfAffix = { id: AffixId; by?: number; stack?: Stack }
 /** An affix's name, in the colour of how good it is (`by`: none told, in none). */
-export const AffixName = ({ id, by }: { id: AffixId; by?: number }) => <span className={cn('font-medium whitespace-nowrap', by !== undefined && QUALITY_TEXT[affixQuality({ id, by })])}>{affixName(id)}</span>
-/** What one does, the numbers alone in full colour (the user's choice, 2026-12-23); and, of a thing that has it (`stack`), how much that comes to. */
-const AffixDoes = ({ id, by, is, stack }: { id: AffixId; by?: number; is: Gear['is']; stack?: Stack }) => (
-  <span className="break-keep tabular-nums">
-    <span className="text-muted-foreground [&_span]:whitespace-nowrap">{affixText(id, is, by)}</span>
-    {stack && by !== undefined && <Gain>{gainOf(stack, id, [{ id, by }])}</Gain>}
+export const AffixName = ({ id, by }: Omit<OfAffix, 'stack'>) => <span className={cn('font-medium whitespace-nowrap', by !== undefined && QUALITY_TEXT[affixQuality({ id, by })])}>{affixName(id)}</span>
+/** All one does, one thing after another, the numbers alone in full colour (the user's choice, 2026-12-23), or in red where it is for the worse; and, of a thing that has it (`stack`), how much each comes to. */
+export const AffixDoes = ({ id, by, stack, className = 'flex-wrap gap-x-3' }: OfAffix & { className?: string }) => (
+  <span className={cn('flex tabular-nums', className)}>
+    {toldOf(id, by, stack).map(({ does, gain, isWorse }, i) => (
+      <span key={i} className="break-keep">
+        <span className="text-muted-foreground">{richOf(does, isWorse ? WORSE_VALUE : VALUE)}</span>
+        <Gain gain={gain} isWorse={isWorse} />
+      </span>
+    ))}
   </span>
 )
-/** One of a thing's affixes in words: its name, and what it does. */
-export const AffixLine = (of: { id: AffixId; by?: number; is: Gear['is']; stack?: Stack }) => (
-  <>
-    <AffixName id={of.id} by={of.by} /> <AffixDoes {...of} />
-  </>
+/** Its name, and what of a weapon it makes better. */
+export function AffixTitle({ id, by }: Omit<OfAffix, 'stack'>) {
+  const category = affixCategory(id)
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-2">
+      <AffixName id={id} by={by} />
+      {category && <span className={cn(NOTE, 'whitespace-nowrap')}>{categoryName(category)}</span>}
+    </span>
+  )
+}
+/** One of a thing's affixes in words: what it is, and what it does. */
+const AffixLine = (of: OfAffix) => (
+  <span className={cn('flex', affixCategory(of.id) ? 'flex-col' : 'flex-wrap gap-x-1.5')}>
+    <AffixTitle {...of} />
+    <AffixDoes {...of} />
+  </span>
 )
 /** All of them, a line between them and the thing's own numbers over them (`by`: none told, between which bounds it may be). */
-export const AffixList = ({ affixes, is, stack, className }: { affixes?: readonly { id: AffixId; by?: number }[]; is: Gear['is']; stack?: Stack; className?: string }) =>
+export const AffixList = ({ affixes, stack, className }: { affixes?: readonly { id: AffixId; by?: number }[]; stack?: Stack; className?: string }) =>
   !!affixes?.length && (
     <>
       <AffixRule />
-      <ul aria-label={t('weat.pack.affixes')} className={cn('grid gap-x-6 gap-y-1 text-[15px] leading-5 sm:grid-cols-2 landscape-phone:grid-cols-2', className)}>
+      <ul aria-label={t('weat.pack.affixes')} className={cn('grid gap-x-6 gap-y-2 text-[15px] leading-5 sm:grid-cols-2 landscape-phone:grid-cols-2', className)}>
         {affixes.map((a) => (
           <li key={a.id}>
-            <AffixLine {...a} is={is} stack={stack} />
+            <AffixLine {...a} stack={stack} />
           </li>
         ))}
       </ul>
     </>
   )
-const affixFacts = (stack: Stack): FactRow[] => (stack.affixes ?? []).map((a) => [affixName(a.id), <AffixDoes {...a} is={gearOf(stack.kind).is} stack={stack} />, undefined, <AffixName {...a} />])
+const affixFacts = (stack: Stack): FactRow[] => (stack.affixes ?? []).map((a) => [affixName(a.id), <AffixDoes {...a} stack={stack} className="flex-col" />, undefined, <AffixName {...a} />])
 
 /** What is carried, of what goes with ease: the first alone in a colour, the more of a warning the more it is too much. */
 export function Load({ own }: { own: Sheet }) {
@@ -617,22 +638,23 @@ const leftText = (left: number | undefined, most: number) => (most === Infinity 
 export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
   const gear: Gear = gearIn(stack)
   const plain = { kind: stack.kind, q: stack.q }
-  const and = (value: string, id: AffixId) => (
+  const and = (value: string, stat: StatId) => (
     <>
       <span className="whitespace-nowrap">{value}</span>
-      <Gain>{gainOf(stack, id)}</Gain>
+      <Gain {...gainOf(stack, stat)} />
     </>
   )
   const weight: [string, string] = [t('weat.fact.weight'), `${+(gear.kg * stack.n).toFixed(3)} kg`]
   if (gear.is === 'weapon') {
     const bare = gearIn(plain) as Weapon
     return [
-      [t('weat.fact.damage'), and(`${bare.damage}`, 'sharp')],
-      [t('weat.fact.reach'), and(`${bare.reach} m`, 'long')],
-      [t('weat.fact.attackSpeed'), and(rateText(bare.everyS), 'quick')],
+      [t('weat.fact.damage'), and(`${bare.damage}`, 'damage')],
+      [t('weat.fact.reach'), and(`${bare.reach} m`, 'reach')],
+      [t('weat.fact.attackSpeed'), and(rateText(bare.everyS), 'rate')],
       [t('weat.fact.durability'), leftText(stack.left, gear.hits)],
-      weight,
-      [t('weat.fact.push'), `${gear.push} m`],
+      [t('weat.fact.weight'), and(`${bare.kg} kg`, 'kg')],
+      [t('weat.fact.push'), and(`${bare.push} m`, 'push')],
+      [t('weat.fact.staminaCost'), and(`${+swingCost(bare).toFixed(2)}`, 'effort')],
       [t('weat.fact.most'), t('weat.unit.targets', { n: gear.most })],
     ]
   }
@@ -641,15 +663,18 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
   if (gear.is === 'gun') {
     const bare = gearIn(plain) as Gun
     return [
-      [t('weat.fact.damage'), and(bare.pellets > 1 ? `${bare.damage} × ${bare.pellets}` : `${bare.damage}`, 'sharp')],
-      [t('weat.fact.range'), `${gear.range} m`],
-      [t('weat.fact.fireRate'), and(rateText(bare.everyS), 'quick')],
+      [t('weat.fact.damage'), and(bare.pellets > 1 ? `${bare.damage} × ${bare.pellets}` : `${bare.damage}`, 'damage')],
+      [t('weat.fact.range'), and(`${bare.range} m`, 'range')],
+      [t('weat.fact.fireRate'), and(rateText(bare.everyS), 'rate')],
       [t('weat.fact.ammo'), gearName(gear.ammo)],
       [t('weat.fact.holds'), leftText(stack.loaded, gear.holds)],
-      [t('weat.fact.reload'), and(t('weat.unit.seconds', { n: bare.reloadS }), 'deft')],
-      [t('weat.fact.heard'), and(`${bare.heard} m`, 'silent')],
+      [t('weat.fact.reloadTime'), and(t('weat.unit.seconds', { n: bare.reloadS }), 'reload')],
+      [t('weat.fact.spread'), and(`${bare.spreadDeg}°`, 'spread')],
+      [t('weat.fact.heard'), and(`${bare.heard} m`, 'heard')],
       [t('weat.fact.durability'), leftText(stack.left, gear.hits)],
-      weight,
+      [t('weat.fact.weight'), and(`${bare.kg} kg`, 'kg')],
+      [t('weat.fact.push'), and(`${bare.push} m`, 'push')],
+      [t('weat.fact.through'), and(t('weat.unit.targets', { n: bare.through }), 'through')],
     ]
   }
   const fresh = freshness(stack, now, isInFridge)

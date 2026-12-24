@@ -52,6 +52,12 @@ export default {
     burstRange: '自爆范围',
     screamRange: '尖叫范围',
     inflicts: '造成状态',
+    // What the parts put on a weapon change besides.
+    criticalChance: '暴击几率',
+    bleedChance: '流血几率',
+    stunChance: '停顿几率',
+    killXp: '击杀经验',
+    through: '穿透',
     coins: '金币',
   },
   unit: {
@@ -68,26 +74,14 @@ export default {
     neverBreaks: '永不损坏',
     spoiled: '已变质',
   },
-  /** What a thing has besides (affixes.ts): its name, and what it does. A number is in <v></v>. */
-  affix: {
-    sharp: { name: '锋利', does: '伤害 <v>+{n}</v>' },
-    quick: { name: '轻巧', does: '攻击速度 <v>+{n}</v>', doesOfGun: '射击速度 <v>+{n}</v>' },
-    sturdy: { name: '耐用', does: '耐久度 <v>+{n}</v>' },
-    critical: { name: '暴击', does: '<v>{n}</v> 几率造成双倍伤害' },
-    bounty: { name: '赏金', does: '击杀金币 <v>+{n}</v>' },
-    rending: { name: '放血', does: '<v>{n}</v> 几率使丧尸流血' },
-    stunning: { name: '震慑', does: '<v>{n}</v> 几率使丧尸停顿 <v>{seconds} 秒</v>' },
-    long: { name: '加长', does: '攻击距离 <v>+{n}</v>' },
-    easy: { name: '省力', does: '体力消耗 <v>−{n}</v>' },
-    steady: { name: '精准', does: '散布 <v>−{n}</v>' },
-    deft: { name: '快装', does: '装填时间 <v>−{n}</v>' },
-    roomy: { name: '扩容', does: '装弹量 <v>+{n}</v>' },
-    silent: { name: '消音', does: '声响范围 <v>−{n}</v>' },
-    strong: { name: '强壮', does: '伤害 <v>+{n}</v>，<v>{minutes} 分钟</v>' },
-    tough: { name: '硬朗', does: '伤害减免 <v>+{n}</v>，<v>{minutes} 分钟</v>' },
-    tireless: { name: '耐力', does: '体力消耗 <v>−{n}</v>，<v>{minutes} 分钟</v>' },
-    filling: { name: '饱腹', does: '饱足时间 <v>+{n}</v>' },
-    refreshing: { name: '清爽', does: '免疫中毒，<v>{minutes} 分钟</v>' },
-    hearty: { name: '浓郁', does: '负重上限 <v>+{n} kg</v>，<v>{minutes} 分钟</v>' },
+  /** What an affix (affixes.ts) does: a weapon's to one of its numbers; and each of a dish's. */
+  affixDoes: {
+    changes: '{stat} <v>{by}</v>',
+    strong: '伤害 <v>+{n}</v>，<v>{minutes} 分钟</v>',
+    tough: '伤害减免 <v>+{n}</v>，<v>{minutes} 分钟</v>',
+    tireless: '体力消耗 <v>−{n}</v>，<v>{minutes} 分钟</v>',
+    filling: '饱足时间 <v>+{n}</v>',
+    refreshing: '免疫中毒，<v>{minutes} 分钟</v>',
+    hearty: '负重上限 <v>+{n} kg</v>，<v>{minutes} 分钟</v>',
   },
 } as const

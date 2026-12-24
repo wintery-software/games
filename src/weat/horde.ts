@@ -41,7 +41,7 @@ export type Zombie = Point & {
   stuckS: number
   isMoved: boolean
   /** Bleeding, for so long yet (s), felt next in so long, from whose weapon, and what more that brings in. */
-  bleeds?: { s: number; nextS: number; by: string; bounty?: number }
+  bleeds?: { s: number; nextS: number; by: string; moreXp?: number }
 }
 /** What a blow or a shot may strike: a zombie, or a player (`id`); and how tall it is. */
 type Body = { at: Point; h: number } & ({ zombie: Zombie } | { zombie: null; id: string })
@@ -59,7 +59,7 @@ type Host = {
   give: (id: string, effect: EffectKind, s: number) => void
   tell: (news: News) => void
   /** One is dead: by whom (null: no one's doing); it brings in so much more (a share). */
-  slain: (z: Zombie, by: string | null, bounty: number) => void
+  slain: (z: Zombie, by: string | null, moreXp: number) => void
   /** One burst there, so far round. */
   burst: (x: number, y: number, z: number, r: number) => void
 }
@@ -277,8 +277,8 @@ export class Horde {
       const isStunned = this.happens(w.stunning)
       if (isStunned) z.stunS = Math.max(z.stunS, STUN_S)
       if ((info.mass < 1.7 || isStunned) && z.blow?.what !== 'burst') z.blow = null
-      if (this.happens(w.rending)) z.bleeds = { s: BLEED_S, nextS: BLEED_EVERY_S, by: p.id, bounty: w.bounty }
-      this.strike(z, damage, p.id, { bounty: w.bounty, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }) })
+      if (this.happens(w.rending)) z.bleeds = { s: BLEED_S, nextS: BLEED_EVERY_S, by: p.id, moreXp: w.moreXp }
+      this.strike(z, damage, p.id, { moreXp: w.moreXp, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }) })
     }
     this.noise(p, HEAR_BLOW_R)
     return struck.length
@@ -317,7 +317,8 @@ export class Horde {
       const push = (thrown * PUSH_FADE) / mass
       Object.assign(z.push, { x: fx * push, z: fz * push })
       z.stunS = Math.max(z.stunS, (0.12 + g.push * 0.2) / mass)
-      this.strike(z, harm, p.id, { bounty: g.bounty, ...(isCritical && { is: 'critical' }) })
+      if (this.happens(g.rending)) z.bleeds = { s: BLEED_S, nextS: BLEED_EVERY_S, by: p.id, moreXp: g.moreXp }
+      this.strike(z, harm, p.id, { moreXp: g.moreXp, ...(isCritical && { is: 'critical' }) })
     }
     this.noise(p, g.heard)
     return ends
@@ -373,19 +374,19 @@ export class Horde {
     if (b.s <= 0) z.bleeds = undefined
     if (b.nextS > 0) return
     b.nextS += BLEED_EVERY_S
-    this.strike(z, BLEED_HARM * BLEED_EVERY_S, b.by, { bounty: b.bounty, is: 'bleeding' })
+    this.strike(z, BLEED_HARM * BLEED_EVERY_S, b.by, { moreXp: b.moreXp, is: 'bleeding' })
   }
-  /** `bounty`: so much more it brings in, killed by this. */
-  private strike(z: Zombie, damage: number, by: string | null, { bounty, ...how }: Pick<Extract<News, { t: 'zombieHurt' }>, 'is' | 'isStunned'> & { bounty?: number } = {}) {
+  /** `moreXp`: so much more it brings in, killed by this. */
+  private strike(z: Zombie, damage: number, by: string | null, { moreXp, ...how }: Pick<Extract<News, { t: 'zombieHurt' }>, 'is' | 'isStunned'> & { moreXp?: number } = {}) {
     z.health -= damage
     if (by && how.is !== 'bleeding') this.know(z, by)
     this.host.tell({ t: 'zombieHurt', id: z.id, damage: Math.max(1, Math.round(damage)), health: Math.max(0, Math.ceil(z.health)), by, ...how })
-    if (z.health <= 0) this.die(z, by, bounty)
+    if (z.health <= 0) this.die(z, by, moreXp)
   }
-  private die(z: Zombie, by: string | null, bounty = 0) {
+  private die(z: Zombie, by: string | null, moreXp = 0) {
     if (!this.all.delete(z.id)) return
     this.host.tell({ t: 'zombieDied', id: z.id, by })
-    this.host.slain(z, by, bounty)
+    this.host.slain(z, by, moreXp)
     this.burst(z, by)
   }
   private burst(z: Zombie, by: string | null) {

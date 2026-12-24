@@ -92,5 +92,9 @@ export const t = Object.assign((key: string, values?: object) => translators[loc
 /** Several things named one after another. */
 export const listOf = (words: readonly string[]) => words.join(t('shared.list.comma'))
 
+/** Its values, those that are messages themselves put into words. */
+const inWords = (values: NonNullable<Said[1]> = {}) => Object.fromEntries(Object.entries(values).map(([name, v]) => [name, typeof v === 'object' ? textOf(v) : v]))
 /** What the server said, in words. */
-export const textOf = ([key, values = {}]: Said): string => (t as (key: Key, values: object) => string)(key, Object.fromEntries(Object.entries(values).map(([name, v]) => [name, typeof v === 'object' ? textOf(v) : v])))
+export const textOf = ([key, values]: Said): string => (t as (key: Key, values: object) => string)(key, inWords(values))
+/** The same on the page, as `t.rich` says it (`v`: how a value is drawn, where not in the default text colour). */
+export const richOf = ([key, values]: Said, v: (inside: ReactNode) => ReactNode = VALUE): ReactNode => (t.rich as (key: Key, values: object) => ReactNode)(key, { ...inWords(values), v })

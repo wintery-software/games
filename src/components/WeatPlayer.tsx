@@ -226,7 +226,7 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
           <Row name={t('weat.fact.fireRate')} value={rateText(gun.everyS)} />
           <Row name={t('weat.fact.range')} value={`${gun.range} m`} />
           <Row name={t('weat.fact.spread')} value={`${+spread.toFixed(1)}°`} facts={[[t('weat.fact.walking'), `${+(spread * STRAY_WALK).toFixed(1)}°`], [t('weat.fact.sprinting'), `${+(spread * STRAY_RUN).toFixed(1)}°`], ...shares(wide.parts)]} />
-          <Row name={t('weat.fact.reload')} value={t('weat.unit.seconds', { n: +(gun.reloadS * slow.value).toFixed(1) })} facts={shares(slow.parts)} />
+          <Row name={t('weat.fact.reloadTime')} value={t('weat.unit.seconds', { n: +(gun.reloadS * slow.value).toFixed(1) })} facts={shares(slow.parts)} />
         </Rows>
       ) : (
         <Rows>
@@ -236,7 +236,7 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
           <Row name={t('weat.fact.staminaCost')} value={`${+(swingCost(weapon) * eased.value).toFixed(2)}`} tone={toneOf(2 - eased.value)} facts={shares(eased.parts)} />
         </Rows>
       )}
-      {isArmed && <AffixList affixes={pack[hand]!.affixes} is={gun ? 'gun' : 'weapon'} stack={pack[hand]!} className="grid-cols-1!" />}
+      {isArmed && <AffixList affixes={pack[hand]!.affixes} stack={pack[hand]!} className="grid-cols-1!" />}
     </div>
   )
 }
