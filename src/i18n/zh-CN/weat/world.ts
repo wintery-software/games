@@ -69,6 +69,7 @@ export default {
     attack: '攻击',
     jump: '跳',
     map: '地图',
+    kills: '击杀提示',
     loading: '加载',
     weather: '天气：{kind} {temperature}°C',
     /** Before a line of the survival guide (tips.ts); a space after it where the language has one. */
@@ -82,7 +83,7 @@ export default {
   camera: { north: '面向正北', forward: '面向前方', free: '自由视角' },
   /** The kinds of sound, each with a volume of its own. */
   soundKind: { guns: '枪械', people: '人物', machines: '机器', cars: '车辆', surroundings: '环境', talk: '对话', page: '界面' },
-  map: { controls: '地图控制', turnLeft: '向左旋转', turnRight: '向右旋转', north: '转回正北', me: '我的位置', larger: '放大', smaller: '缩小', move: '移动窗口' },
+  map: { controls: '地图控制', turnLeft: '向左旋转', turnRight: '向右旋转', north: '转回正北', me: '我的位置', larger: '放大', smaller: '缩小', move: '移动窗口', zoom: '小地图缩放' },
   /** For one who does not let the page know where they are. */
   /** The account plays on another device or page now: what this one says. */
   replaced: { title: '账号已在别处登录', enter: '重新进入' },
