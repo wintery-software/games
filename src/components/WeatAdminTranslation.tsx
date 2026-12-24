@@ -45,7 +45,7 @@ export type Translating = ReturnType<typeof useTranslation>
 
 const two = (n: number) => `${n}`.padStart(2, '0')
 /** How long it is until `at` (the server's time), each second. */
-function Countdown({ at, behind }: { at: number; behind: Translating['behind'] }) {
+export function Countdown({ at, behind }: { at: number; behind: Translating['behind'] }) {
   const [left, setLeft] = useState<number | null>(null)
   useEffect(() => {
     const look = () => setLeft(Math.max(0, Math.ceil((at - Date.now() - behind.current) / 1000)))
@@ -62,7 +62,7 @@ const atText = (at: number) => new Date(at).toLocaleString('zh-CN', { month: 'nu
 const wentText = ({ done, failed }: Run) => (done || failed ? [done && `完成 ${done} 条`, failed && `失败 ${failed} 条`].filter(Boolean).join('，') : '无待翻译文本')
 
 /** One of the two numbers it begins with. */
-const Big = ({ name, children }: { name: string; children: ReactNode }) => (
+export const Big = ({ name, children }: { name: string; children: ReactNode }) => (
   <div className="min-w-0">
     <dt className="text-sm text-muted-foreground">{name}</dt>
     <dd className="text-2xl leading-8 font-semibold tabular-nums">{children}</dd>

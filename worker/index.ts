@@ -14,15 +14,17 @@
 // all costs there at /api/weat/economy (worker/weatEconomy.ts), how that follows real prices at /api/weat/market
 // (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), its players at /api/weat/users (worker/weatUsers.ts),
 // what is to be made anew by hand at /api/weat/assets (worker/weatAssets.ts), the goals they share at /api/weat/alliance (worker/weatAlliance.ts), the luck there is in its world at /api/weat/luck (worker/weatLuck.ts),
-// and how the server does as it runs it at /api/weat/performance (worker/weatPerformance.ts).
+// how the server does as it runs it at /api/weat/performance (worker/weatPerformance.ts), and what went wrong and is repaired
+// at night at /api/weat/repairs (worker/weatRepairs.ts).
 //
 // The player is the one signed in (the cookie).
 //
-// And the reports of a problem met in a game (worker/reports.ts), and the admin screen's own requests
+// And the reports of a problem met in a game (worker/reports.ts), the errors no one caught (worker/errors.ts), and the admin screen's own requests
 // (worker/admin.ts).
 
 import { PROTOCOL } from '../src/config/protocol'
 import { isCode, newCode } from '../src/shared/codes'
+import { placeOf } from '../src/shared/errors'
 import { FIRST_AREA } from '../src/weat/grid'
 import { handleAdmin } from './admin'
 import { handleAuth, userOf } from './auth'
@@ -31,6 +33,7 @@ import { BlackjackTable } from './blackjack'
 import { DoudizhuTable } from './doudizhu'
 import { GandengyanTable } from './gandengyan'
 import { changeChips, chipsChange, devChips, gandengyanClassicTable } from './seats'
+import { handleErrors, keepProblem } from './errors'
 import { handleReports } from './reports'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
@@ -44,6 +47,7 @@ import { handleWeatFunctions } from './weatFunctions'
 import { handleWeatGuns } from './weatGuns'
 import { handleWeatLuck, type LuckArea } from './weatLuck'
 import { followMarket, handleWeatMarket } from './weatMarket'
+import { handleWeatRepairs, isRepairer, REPAIRER, type RepairsEnv } from './weatRepairs'
 import { handleWeatShops } from './weatShops'
 import { handleWeatTips } from './weatTips'
 import { handleWeatUsers } from './weatUsers'
@@ -53,7 +57,7 @@ import { isSystem, SYSTEM_ID, type SystemEnv } from './system'
 
 export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable, WeatArea, WeatTranslator }
 
-interface Env extends TranslatorEnv, SystemEnv, PerformanceEnv {
+interface Env extends TranslatorEnv, SystemEnv, PerformanceEnv, RepairsEnv {
   ASSETS: Fetcher
   EIGHT_BALL_ROOMS: DurableObjectNamespace<EightBallRoom>
   BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>
@@ -75,7 +79,7 @@ function roomOf(env: Env, game: Game, code: string) {
   return game === 'doudizhu' ? env.DOUDIZHU_TABLES.getByName(code) : env.GANDENGYAN_TABLES.getByName(code)
 }
 
-export default {
+const site = {
   async fetch(request, env) {
     const url = new URL(request.url)
     const auth = await handleAuth(request, env)
@@ -95,6 +99,9 @@ export default {
     // What all costs in Weat, changed by a script that acts as `system` (weatEconomy.ts, weatMarket.ts); and what the maker of assets asks (weatAssets.ts).
     const automatic = (await isSystem(request, env)) && ((await handleWeatEconomy(request, env, SYSTEM_ID)) ?? (await handleWeatMarket(request, env, SYSTEM_ID)) ?? (await handleWeatAssets(request, env, SYSTEM_ID)))
     if (automatic) return automatic
+    // What the script that repairs the site asks and tells, by a key of its own (weatRepairs.ts).
+    const repairs = (await isRepairer(request, env)) && (await handleWeatRepairs(request, env, REPAIRER))
+    if (repairs) return repairs
     // Everything here is for players signed in.
     const user = await userOf(request, env)
     if (!user) return new Response('Signed out', { status: 401 })
@@ -105,6 +112,9 @@ export default {
       r.headers.set('X-User-Name', encodeURIComponent(user.name))
       return r
     }
+    // The errors a page met (errors.ts).
+    const errors = await handleErrors(request, env)
+    if (errors) return errors
     // The reports of a problem (reports.ts) and the admin screen (admin.ts).
     const reports = await handleReports(request, env, user)
     if (reports) return reports
@@ -159,6 +169,9 @@ export default {
     // The luck there is in its world (weatLuck.ts).
     const luck = await handleWeatLuck(request, env, user, (name) => env.WEAT_AREAS.getByName(name) as unknown as LuckArea)
     if (luck) return luck
+    // What went wrong, and its repair at night (weatRepairs.ts).
+    const repair = await handleWeatRepairs(request, env, user)
+    if (repair) return repair
     // How its server does (weatPerformance.ts).
     const performance = await handleWeatPerformance(request, env, user)
     if (performance) return performance
@@ -194,5 +207,18 @@ export default {
   /** Once a month (wrangler.toml). */
   async scheduled(_, env) {
     console.log('market:', await followMarket(env))
+  },
+} satisfies ExportedHandler<Env>
+
+export default {
+  ...site,
+  async fetch(request, env) {
+    try {
+      return await site.fetch(request, env)
+    } catch (e) {
+      // (Nothing in it caught this: kept for its repair, errors.ts.)
+      await keepProblem(env, 'server', placeOf(new URL(request.url).pathname), e)
+      throw e
+    }
   },
 } satisfies ExportedHandler<Env>

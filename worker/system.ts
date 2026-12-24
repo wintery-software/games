@@ -14,9 +14,11 @@ export interface SystemEnv extends AuthEnv {
 }
 
 /** Whether a request comes from a script that acts as `system`. */
-export async function isSystem(request: Request, env: SystemEnv) {
-  if (!env.DEV_ORIGINS || !env.SYSTEM_KEY) return false
+export const isSystem = (request: Request, env: SystemEnv) => hasKey(request, env, env.SYSTEM_KEY)
+/** Whether it comes with this key, on a local server. */
+export async function hasKey(request: Request, env: AuthEnv, is: string | undefined) {
+  if (!env.DEV_ORIGINS || !is) return false
   const key = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1]
   // (By their hashes: how long it takes tells nothing of the key.)
-  return !!key && (await sha256(key)) === (await sha256(env.SYSTEM_KEY))
+  return !!key && (await sha256(key)) === (await sha256(is))
 }

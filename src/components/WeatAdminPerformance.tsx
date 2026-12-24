@@ -8,6 +8,7 @@ import { LandNow, usePart } from '@/components/WeatAdminLand'
 import { Figure, Figures, Leveled, Part, Tells, Unknown, useNow } from '@/components/WeatAdminParts'
 import { bytesText, countText, LineOf, msText, percentText } from '@/components/WeatAdminPerformanceChart'
 import { Events } from '@/components/WeatAdminPerformanceEvents'
+import { WeatAdminRepairs } from '@/components/WeatAdminRepairs'
 import { type Cloud, WeatAdminUsage } from '@/components/WeatAdminUsage'
 import { NotAdmin, NotLoaded } from '@/components/WeatAdminSection'
 import { DAY_MS, timeText } from '@/shared/timeRange'
@@ -68,6 +69,7 @@ export function WeatAdminPerformance({ isOpen }: { isOpen: boolean }) {
         <TimeRangePicker offer={TIME} />
       </PageActions>
       <Shown now={got.value} cloud={cloud} isLost={trouble === 'failed'} />
+      {got.value.platform === 'local' && <WeatAdminRepairs isOpen={isOpen} />}
       <WeatAdminUsage cloud={cloud} />
     </>
   )
