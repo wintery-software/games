@@ -36,6 +36,8 @@ export const partsFor = (pack: Pack, n: number): Quality => QUALITIES.find((q) =
 /** What the next level of the bench costs; null: there is none. */
 export const benchCost = (bench: number): number | null => BENCH_COST[bench - 1] ?? null
 
+/** How much oftener an affix succeeds with parts of that quality. */
+export const partsGive = (q: Quality) => PARTS_MORE[q]
 /** How much oftener an affix succeeds at a bench of that level. */
 export const benchGives = (bench: number) => BENCH_MORE * (bench - 1)
 
@@ -46,7 +48,7 @@ export const oddsParts = ({ points, bench, parts, luck }: Odds) =>
   [
     ['技巧', gainOf(points, 'craft')],
     ['工作台', benchGives(bench)],
-    ['零件', PARTS_MORE[parts]],
+    ['零件', partsGive(parts)],
     ['运气', luck],
   ] as const
 /** How often a weapon's `nth` affix succeeds, in whole hundredths. */

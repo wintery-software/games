@@ -15,6 +15,7 @@ import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { GearName, QualityMark } from '@/components/WeatGearName'
 import { QUALITY_TEXT } from '@/components/weatQuality'
+import { partsGive } from '@/weat/forge'
 import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, swingCost, takesOf, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf, type Told } from '@/weat/gains'
 import type { StatId } from '@/weat/weaponAffixes'
@@ -651,7 +652,8 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
     ]
   }
   if (gear.is === 'clothing') return [...clothingFacts(gear), weight]
-  if (gear.is === 'ammo' || gear.is === 'material') return [weight]
+  if (gear.is === 'material') return [['强化成功率', `+${percentText(partsGive(stack.q ?? 0))}`], weight]
+  if (gear.is === 'ammo') return [weight]
   if (gear.is === 'gun') {
     const bare = gearIn(plain) as Gun
     return [
