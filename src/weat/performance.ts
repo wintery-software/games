@@ -5,10 +5,10 @@
 import { DAY_MS, type Stretch } from '../shared/timeRange'
 import type { Rises } from './zones'
 
-/** What a tick's time went to: the world, writing it down, and telling the players. (ms) */
-export type Took = { world: number; save: number; send: number }
-/** `stall`: `ms` between the beginnings of two ticks, and what the one before took, where that can be known. `start`: the world was loaded. */
-export type PerformanceEvent = { at: number; /** The parts of the land (by their place among LAND_PARTS) with players on them then; none told: there were none, or it was not known. */ parts?: number[] } & ({ kind: 'stall'; ms: number; took: Took | null } | { kind: 'error'; where: string; text: string } | { kind: 'start' })
+/** What a tick's time went to: the world, writing it down, and telling the players; and, until the next one, hearing them, and reading parts of the land. (ms) (Those two were not measured before 2026-12-24.) */
+export type Took = { world: number; save: number; send: number; hear?: number; land?: number }
+/** `stall`: `ms` between the beginnings of two ticks, and what it went to, where that can be known. `error`: with where in the code. `start`: the world was loaded, by the code of which commit. */
+export type PerformanceEvent = { at: number; /** The parts of the land (by their place among LAND_PARTS) with players on them then; none told: there were none, or it was not known. */ parts?: number[] } & ({ kind: 'stall'; ms: number; took: Took | null } | { kind: 'error'; where: string; text: string; stack?: string } | { kind: 'start'; commit?: string })
 
 /** What there is, the most of it at once. */
 export type Counts = { players: number; robots: number; cars: number; lying: number; squares: number }

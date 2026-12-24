@@ -136,6 +136,8 @@ export class Parts {
     this.tones = JSON.stringify(first.meta.tones)
   }
   private tones: string
+  /** Told how long it took to read one (ms): nothing else goes on meanwhile. */
+  tookMs: (ms: number) => void = () => {}
 
   /** A square's own part, if it is here, and its number there. */
   of(c: number): [part: Squares | null, own: number] {
@@ -169,7 +171,9 @@ export class Parts {
     if (is) return is
     this.triedAt.set(i, performance.now())
     const comes = this.ask(LAND_URLS[i]).then(unzipped).then((bytes) => {
+      const began = performance.now()
       const part = readPart(bytes)
+      this.tookMs(performance.now() - began)
       if (JSON.stringify(part.meta.tones) !== this.tones) throw new Error(`the tones of ${FILES[i]} are not the land's`)
       this.here[i] = part
     }).finally(() => this.coming.delete(i))

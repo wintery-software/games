@@ -42,6 +42,31 @@
    layout for it (and for a phone held upright). The same query in script: LANDSCAPE_PHONE_QUERY (components/layout.ts). */
 @custom-variant landscape-phone (@media (orientation: landscape) and (max-height: 540px));
 
+/* What a press does something to, by what it is; what is no control to the page (a row, a picture, a place on a canvas) says so by `data-pressable`. Not where it cannot be used. (cmdk writes `data-disabled="false"` on what can.) It weighs nothing, so that whatever says more of a thing wins. */
+@custom-variant pressable {
+  &:where(
+      a[href],
+      button,
+      summary,
+      select,
+      input:is([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'], [type='reset'], [type='file'], [type='color']),
+      :where(label:has(:is([role='switch'], [role='checkbox']):not([data-disabled]))),
+      .cursor-pointer,
+      [data-pressable],
+      [data-slot='slider'],
+      [role='button'],
+      [role^='menuitem'],
+      [role='option'],
+      [role='tab'],
+      [role='switch'],
+      [role='checkbox'],
+      [role='radio'],
+      [role='slider']
+    ):not(:where(:disabled, [data-disabled]:not([data-disabled='false']), [aria-disabled='true'])) {
+    @slot;
+  }
+}
+
 /* Dark with the system, or always on a page that says so (class="dark" on <html>: the billiards room is dim). */
 @custom-variant dark {
   @media (prefers-color-scheme: dark) {
@@ -699,6 +724,20 @@ html {
   kbd {
     font-family: inherit;
   }
+  /* Tailwind 4 leaves the arrow over what is pressed; the hand is put back, as shadcn's docs say. A control's own `cursor-*` holds over it. */
+  * {
+    @variant pressable {
+      cursor: pointer;
+    }
+  }
+  /* What is dragged: the open hand, and the closed one while it is held. */
+  :is([draggable='true'], [data-slot='slider-thumb']):not(:where(:disabled, [data-disabled])) {
+    cursor: grab;
+  }
+  :is([draggable='true'], [data-slot='slider-thumb']):not(:where(:disabled, [data-disabled])):active,
+  [data-slot='slider']:has([data-dragging]) * {
+    cursor: grabbing;
+  }
   .shadcn {
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
@@ -728,6 +767,19 @@ html {
   }
 }
 
+/* shadcn's items of a menu and of a list ask for the arrow by a class of their own: in no layer, so that the hand wins. */
+:where([data-slot]).cursor-default {
+  @variant pressable {
+    cursor: pointer;
+  }
+}
+
+/* A thing dragged across the page (dragWithMouse.ts): the closed hand over all it passes, a game's picture too. */
+:root[data-dragging],
+:root[data-dragging] * {
+  cursor: grabbing !important;
+}
+
 /* Weat's own pointers (src/weat/pointers.ts), over all the controls' own: in no layer, so they win. Over the world, play.ts says which. Only inside `.weat`: the game's page, or, on another, a picture of the game; the page round that keeps the system's. */
 .weat {
   cursor: var(--pointer-plain);
@@ -735,12 +787,11 @@ html {
 .weat * {
   cursor: inherit;
 }
-/* The hand over whatever a press does something to, by what it is; what is no control to the page (a picture, a place on a canvas) says so by `data-pressable`. None where it cannot be used. */
-.weat
-  :is(a, button, select, input, :where(label:has(:is([role='switch'], [role='checkbox']):not([data-disabled]))), .cursor-pointer, [data-pressable], [data-slot='slider'], [role='button'], [role^='menuitem'], [role='option'], [role='tab'], [role='switch'], [role='checkbox'], [role='slider']):not(
-    :where(:disabled, [data-disabled], [aria-disabled='true'])
-  ) {
-  cursor: var(--pointer-use);
+/* The hand over whatever is pressed, in the game's own picture. */
+.weat * {
+  @variant pressable {
+    cursor: var(--pointer-use);
+  }
 }
 .weat :is(textarea, [contenteditable], input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], :not([type]))) {
   cursor: var(--pointer-text);
