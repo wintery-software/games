@@ -2045,7 +2045,8 @@ export class Play {
     // (A drag of the camera may pass over the controls.)
     if (pointer === 'shut' || this.pointer === 'shut') holdPointer(pointer === 'shut' ? pointer : null)
     this.pointer = pointer
-    this.stage.canvas.style.cursor = cursorOf(pointer)
+    // (On what the picture lies in, not on the picture: that has hold of the mouse while a button is down, and the browser then shows the pointer of nothing else.)
+    this.stage.canvas.parentElement!.style.cursor = cursorOf(pointer)
   }
   /** The thing at a point of the page, or the door: not one seen from behind, through its wall, unless it is at hand. */
   private pick(x: number, y: number, slackPx = 0): Fixture | null {
