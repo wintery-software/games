@@ -433,8 +433,8 @@ describe('what players do', () => {
   })
 
   test('who will not tell where they are comes in downtown, by any of its roads where one can begin, once the world has it', () => {
-    expect(wayDowntown([[10, 10], [4607, 0], [5632, 0], [5000, 768]])).toBe(null)
-    const roads = [[10, 10], [4608, -256], [4650, 700], [5631, 767]] as const
+    expect(wayDowntown([[10, 10], [4607, 0], [5632, 0], [5000, 768], [4680, 300]])).toBe(null)
+    const roads = [[10, 10], [4720, -140], [4730, 650], [5500, 640]] as const
     expect([0, 0.49, 0.5, 0.99].map((v) => wayDowntown(roads, () => v))).toEqual([1, 1, 2, 2])
     for (const [x, y] of [...PLAN.places, ...PLAN.names.map(([, x, y]) => [x, y])]) expect(Math.min(x, y, 1 - x, 1 - y)).toBeGreaterThan(0)
   })

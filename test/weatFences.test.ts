@@ -6,6 +6,7 @@ import { beforeAll, expect, test } from 'vitest'
 
 import { drive, DRIVE, type Driven } from '@/weat/driving'
 import { FENCE_LINES } from '@/weat/allianceBase'
+import { isByCordon } from '@/weat/cordon'
 import { isOldFence, stretchesAlong } from '@/weat/fences'
 import FENCES from '@/weat/fences.json'
 import { World } from '@/weat/game'
@@ -44,8 +45,8 @@ test('each stretch begins where the last one ends, but for the ends of the line'
   const key = (x: number, z: number) => `${Math.round(x)},${Math.round(z)}`
   const by = Map.groupBy(ends, (e) => key(e.x, e.z))
   const loose = ends.filter((e) => {
-    // (One that goes on into a part that is not kept with the code ends with the land.)
-    if (e.isEnd || !isHere(e.x, e.z, 3)) return false
+    // (One that goes on into a part that is not kept with the code ends with the land, and one that meets the wall round the land with that.)
+    if (e.isEnd || !isHere(e.x, e.z, 3) || isByCordon(e.x, e.z, 12)) return false
     const near = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((k) => by.get(key(e.x + i, e.z + k)) ?? []))
     return !near.some((o) => o !== e && Math.hypot(o.x - e.x, o.z - e.z) < 0.02)
   })
