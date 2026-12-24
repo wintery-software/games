@@ -162,7 +162,7 @@ const DIALOG = 'shadcn max-h-[calc(100%-1rem)] overflow-y-auto max-sm:top-[max(1
 
 /** What was asked for, and what came of it. */
 function Told({ task: { wish, cause, notes, told, state } }: { task: AssetTask }) {
-  const rows: [name: string, text: string][] = [...(cause ? [['来源', cause] as [string, string]] : []), ['要求', wish], ...notes.map((n): [string, string] => ['退回意见', n]), ...(told ? [[state === 'failed' ? '原因' : '说明', told] as [string, string]] : [])]
+  const rows: [name: string, text: string][] = [...(cause && cause !== wish ? [['来源', cause] as [string, string]] : []), ['要求', wish], ...notes.map((n): [string, string] => ['退回意见', n]), ...(told ? [[state === 'failed' ? '原因' : '说明', told] as [string, string]] : [])]
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
       {rows.map(([name, text], i) => (
@@ -192,7 +192,7 @@ function OneTask({ task }: { task: AssetTask }) {
   const { act, isBusy, hasFailed } = useAct(task.id)
   return (
     <Item variant="outline" size="sm" role="listitem" className="items-start">
-      <ItemContent className="min-w-0 gap-2">
+      <ItemContent className="min-w-0 gap-2 max-sm:basis-full">
         <ItemTitle className="flex-wrap">
           {assetName(task.asset)}
           <Kind asset={task.asset} />
@@ -203,7 +203,7 @@ function OneTask({ task }: { task: AssetTask }) {
         {task.state === 'replaced' && task.pictures && <Compared task={task} />}
         {hasFailed && <FieldError>操作失败</FieldError>}
       </ItemContent>
-      <ItemActions className="flex-wrap">
+      <ItemActions className="flex-wrap max-sm:basis-full max-sm:justify-end">
         {(['again', 'settle', 'cancel'] as const)
           .filter((a) => mayAct(a, task.state))
           .map((a) => (
@@ -310,7 +310,7 @@ function SoundList({ tasks }: { tasks: readonly AssetTask[] }) {
     const parts = tasks.map((t) => {
       const id = subjectOf(t.asset)
       const s = all[id]
-      const facts = [s && `- 何时播放：${s.when}`, s && `- 现有描述：${s.sound}`, s && `- 目前时长：${s.seconds} 秒；变体数：${s.variants ?? 1}`, s?.verdict === 'confirmed' && '- 现有声音已确认：新文件须经同意后方可替换', t.cause && `- 来源：${t.cause}`, `- 要求：${t.wish}`]
+      const facts = [s && `- 何时播放：${s.when}`, s && `- 现有描述：${s.sound}`, s && `- 目前时长：${s.seconds} 秒；变体数：${s.variants ?? 1}`, s?.verdict === 'confirmed' && '- 现有声音已确认：新文件须经同意后方可替换', t.cause && t.cause !== t.wish && `- 来源：${t.cause}`, `- 要求：${t.wish}`]
       return `## \`${id}\`\n\n${facts.filter(Boolean).join('\n')}\n`
     })
     const url = URL.createObjectURL(new Blob([`# Weat 音效任务\n\n通用要求见 \`public/assets/sounds/README.md\`。\n\n${parts.join('\n')}`], { type: 'text/markdown' }))
@@ -393,7 +393,8 @@ function TaskForm({ taken, onDone }: { taken: readonly string[]; onDone: () => v
             <ChevronsUpDown className="text-muted-foreground" />
           </PopoverTrigger>
           <PopoverContent align="start" className="shadcn w-(--anchor-width) p-1">
-            <Command>
+            {/* (What holds the words as typed: not every one that has their letters somewhere.) */}
+            <Command filter={(value, words) => +value.toLowerCase().includes(words.trim().toLowerCase())}>
               <CommandInput placeholder="搜索" />
               <CommandList>
                 <CommandEmpty>无符合条件的素材</CommandEmpty>
