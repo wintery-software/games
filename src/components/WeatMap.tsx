@@ -5,6 +5,7 @@ import { useDock, useIsInUse, useWindowKeys } from '@/components/FloatingWindow'
 import { Icon } from '@/components/Icon'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle, Tip } from '@/components/kit'
 import { Compass, type TurnCompass } from '@/components/WeatCompass'
+import { hudBoxes } from '@/components/hudBoxes'
 import { PIN_PX, useMap, useMapSheet } from '@/components/useWeatMap'
 import { keepNoFocus } from '@/components/weatPlace'
 import { Scale } from '@/components/WeatScale'
@@ -170,24 +171,33 @@ export function WholeMap({ play }: { play: Play }) {
   )
 }
 
-/** The way to the place marked on the map, over the world: a pin on it, or, out of sight, towards it, and how far it is. */
+/** The way to the place marked on the map, over the world: a pin on it, or, out of sight, at the page's edge towards it, clear of all that lies there; and how far it is. */
 export function Guide({ play, isHidden = false }: { play: Play; isHidden?: boolean }) {
+  const page = useRef<HTMLDivElement>(null)
   const at = useRef<HTMLDivElement>(null)
   const far = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(
-    () =>
-      play.followMark((way) => {
+  useLayoutEffect(() => {
+    const tellFar = (n: number) => write(far.current, t('weat.unit.metres', { n: Math.round(n) }))
+    return play.followMark(
+      (way) => {
         const { style } = at.current!
         style.visibility = way ? '' : 'hidden'
         if (!way) return
         style.transform = `translate(${way.x.toFixed(1)}px, ${way.y.toFixed(1)}px) translate(-50%, -100%)`
-        write(far.current, t('weat.unit.metres', { n: Math.round(way.far) }))
-      }),
-    [play],
-  )
+        tellFar(way.far)
+      },
+      (n) => {
+        tellFar(n)
+        const { left, top, right, bottom } = page.current!.getBoundingClientRect()
+        return { page: { left, top, right, bottom }, boxes: hudBoxes(), w: at.current!.offsetWidth, h: at.current!.offsetHeight }
+      },
+    )
+  }, [play])
   return (
-    <div inert={isHidden} className="pointer-events-none fixed inset-0 overflow-hidden transition-opacity duration-500 ease-out inert:opacity-0">
-      <div ref={at} style={{ visibility: 'hidden' }} className="absolute top-0 left-0 flex flex-col items-center gap-1 will-change-transform">
+    <div data-guide="" inert={isHidden} className="pointer-events-none fixed inset-0 overflow-hidden transition-opacity duration-500 ease-out inert:opacity-0">
+      {/* How far out it goes. */}
+      <div ref={page} className="invisible absolute top-[max(12px,env(safe-area-inset-top))] right-[max(12px,env(safe-area-inset-right))] bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))]" />
+      <div ref={at} style={{ visibility: 'hidden' }} className="absolute top-0 left-0 flex w-max flex-col items-center gap-1 will-change-transform">
         <span ref={far} className={LABEL} />
         <Pin />
       </div>
