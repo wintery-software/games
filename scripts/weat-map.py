@@ -28,6 +28,7 @@ import gzip, hashlib, io, json, math, os, pickle, struct, sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
+import weat_sure  # (before any shape is cut)
 from weat_corrections import corrected, raised
 from weat_part import IS_FIRST, PAD, PART, PART_SIZE, risen, sea_at, SIZE
 from weat_fine import ease, ramp
