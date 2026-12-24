@@ -2,6 +2,7 @@
 // sent on their ways, the camera led, the town's lights put out and lit again. The world goes on under it, not drawn.
 
 import { chunkOf } from './grid'
+import { TAXI } from './cars'
 import type { Worn } from './clothes'
 import { groundOf } from './fine'
 import type { Footing } from './footing'
@@ -36,7 +37,7 @@ type Spot = readonly [x: number, z: number]
 /** Someone, or one of them: where they go one place after another, from when on (s into the scene) and how fast (m/s); and the way they face once there (rad). */
 type Role = { path: readonly Spot[]; v?: number; from?: number; faces?: number; /** On a seat so high (m). */ seatH?: number }
 type PersonRole = Role & { worn: Worn; gender?: Gender; holds?: HeldKind; /** At work with their hands, over and over. */ isAtWork?: boolean }
-type RobotRole = Role & { kind: RobotKind; /** Its arms are out for someone. */ isAfter?: boolean }
+type RobotRole = Role & { kind: RobotKind; /** The higher, the worse it looks. */ level?: number; /** Its arms are out for someone. */ isAfter?: boolean }
 
 const EAST = Math.PI / 2
 const WEST = -Math.PI / 2
@@ -105,12 +106,13 @@ const ROBOTS: Record<SceneKey, readonly RobotRole[]> = {
     kind: file === 0 && row === 2 ? 'demolisher' : (['humanoid', 'humanoid', 'riot', 'hound', 'humanoid', 'patrol', 'humanoid', 'courier'] as const)[(n * 5 + file) % 8],
     path: [[579 + file * 2.4 + (row % 2) * 0.7, 511.6 + row * 1.6], [540, 511.6 + row * 1.6]],
     v: 1,
+    level: 3 + ((n * 7) % 16),
     from: 7.4 + file * 0.16,
     faces: WEST,
   })),
 }
-/** The car with no one at its wheel, on its way through the first street (m, m/s; from when, s). */
-const CAR = { look: 6, from: 2.4, x: 518, z: 515.2, v: 9 }
+/** The taxi with no one at its wheel, on its way through the first street (m, m/s; from when, s). */
+const CAR = { look: TAXI, from: 2.4, x: 518, z: 515.2, v: 9 }
 
 /** One on their way. */
 class Actor {
@@ -124,13 +126,15 @@ class Actor {
     readonly model: PersonModel | RobotModel,
     private role: Role & { isAfter?: boolean; isAtWork?: boolean },
     private off: { x: number; z: number },
+    /** Of a person: their body's own motions. */
+    private body: PersonModel['userData']['motion'] | null = null,
   ) {
     const [x, z] = role.path[0]
     this.place = { x, z }
     this.at = 0
     const to = role.path[1]
     this.facing = role.faces ?? (to ? Math.atan2(to[0] - x, to[1] - z) : 0)
-    if (role.seatH !== undefined) model.userData.motion.rest = { seatH: role.seatH, k: 1 }
+    if (body && role.seatH !== undefined) body.rest = { seatH: role.seatH, k: 1 }
   }
   /** `s` into the scene; `floor`: how high the ground is at a place. */
   turn(stage: Stage, s: number, dt: number, floor: (x: number, z: number) => number) {
@@ -151,7 +155,7 @@ class Actor {
     }
     const [vx, vz] = dt ? [(this.place.x - was.x) / dt, (this.place.z - was.z) / dt] : [0, 0]
     stepOn(this.went as { stride: number; step: number }, Math.hypot(vx, vz) * dt, dt)
-    if (isAtWork && this.workS <= 0) this.model.userData.motion.reload(WORK_S), (this.workS = WORK_S + 0.7)
+    if (isAtWork && this.workS <= 0) this.body?.reload(WORK_S), (this.workS = WORK_S + 0.7)
     this.workS -= dt
     const [x, z] = [this.off.x + this.place.x, this.off.z + this.place.z]
     this.model.position.set(x, floor(x, z), z)
@@ -244,10 +248,10 @@ export class OpeningScene {
     if (person) {
       const p = stage.person(`opening-${key}-${i}`, person.worn, person.gender)
       if (person.holds) stage.hold(p, person.holds)
-      return new Actor(p, person, off)
+      return new Actor(p, person, off, p.userData.motion)
     }
     const robot = ROBOTS[key][i - PEOPLE[key].length]
-    return robot ? new Actor(stage.robot(robot.kind, i), robot, off) : null
+    return robot ? new Actor(stage.robot(robot.kind, i, robot.level), robot, off) : null
   }
   private castNext() {
     const a = this.n + 1 < SCENES.length && this.cast(this.n + 1, this.coming.length)
