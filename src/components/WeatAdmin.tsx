@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { cn } from 'cn'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { go, screenOf } from '@/components/nav'
@@ -40,7 +41,7 @@ export default function WeatAdmin() {
 
   return (
     <div className="shadcn dark absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-background text-foreground">
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 px-[max(3vw,16px)] pt-3 pb-[max(24px,env(safe-area-inset-bottom))] landscape-phone:pl-[max(3vw,16px,env(safe-area-inset-left))]">
+      <div className={cn('mx-auto flex flex-col gap-4 px-[max(3vw,16px)] pt-3 pb-[max(24px,env(safe-area-inset-bottom))] landscape-phone:pl-[max(3vw,16px,env(safe-area-inset-left))]', tab === 'guns' ? 'max-w-[88rem]' : 'max-w-3xl')}>
         {user === null && (
           <div className="flex flex-col items-start gap-3">
             <p className="text-muted-foreground">请先登录</p>
