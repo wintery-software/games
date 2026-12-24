@@ -258,18 +258,4 @@ export default {
   },
   place: { aid: '군 임시 구호소', 'aid-downtown': 'Saint James Park 군 임시 구호소' },
   do: { view: '보기', haul: '들기', stow: '내려놓기', putBack: '되돌려 놓기', enter: '들어가기', leave: '나가기', open: '열기', putFood: '음식 모두 넣기', putClothes: '의류 모두 넣기', cook: '요리', forge: '강화', sleep: '자기', sit: '앉기', bathe: '샤워하기', shop: '쇼핑', search: '수색', treat: '치료', surgery: '성별 확정 수술', stopSurgery: '수술 중단', newPaper: '표적지 교체', drive: '운전', change: '갈아입기', getUp: '일어나기', standUp: '일어서기' },
-  city: {
-    Campbell: '캠벨',
-    Cupertino: '쿠퍼티노',
-    Fremont: '프리몬트',
-    'Los Altos': '로스앨터스',
-    'Los Gatos': '로스가토스',
-    Milpitas: '밀피타스',
-    'Monte Sereno': '몬테세레노',
-    'Mountain View': '마운틴뷰',
-    'San Jose': '새너제이',
-    'Santa Clara': '샌타클래라',
-    Saratoga: '새러토가',
-    Sunnyvale: '서니베일',
-  },
 }

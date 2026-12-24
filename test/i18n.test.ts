@@ -104,7 +104,7 @@ test('a language is fetched as it is chosen, and what it lacks, or cannot say, i
   expect([t('shared.do.close'), document.documentElement.lang]).toEqual([ko.shared.do.close, 'ko'])
   expect(await lacks('ja', '{of}')).toEqual([en.shared.do.back, en.shared.settings.title])
   expect(await lacks('zh-TW', '{of}')).toEqual([zhCN.shared.do.back, zhCN.shared.settings.title])
-  expect(t.has('weat.city.San Jose')).toBe(true)
+  expect(t.has('weat.gear.knife')).toBe(true)
   await comesUp('en')
 })
 

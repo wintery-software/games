@@ -258,18 +258,4 @@ export default {
   },
   place: { aid: '軍方臨時救護站', 'aid-downtown': 'Saint James Park 軍方臨時救護站' },
   do: { view: '查看', haul: '搬起', stow: '放置', putBack: '放回', enter: '進入', leave: '離開', open: '開啟', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹飪', forge: '強化', sleep: '睡覺', sit: '坐下', bathe: '洗澡', shop: '購物', search: '搜尋', treat: '治療', surgery: '性別重置手術', stopSurgery: '中止手術', newPaper: '更換靶紙', drive: '駕駛', change: '更衣', getUp: '起床', standUp: '起身' },
-  city: {
-    Campbell: '坎貝爾',
-    Cupertino: '庫比提諾',
-    Fremont: '佛利蒙',
-    'Los Altos': '洛斯阿圖斯',
-    'Los Gatos': '洛斯加圖斯',
-    Milpitas: '苗必達',
-    'Monte Sereno': '蒙特塞雷諾',
-    'Mountain View': '山景城',
-    'San Jose': '聖荷西',
-    'Santa Clara': '聖塔克拉拉',
-    Saratoga: '薩拉托加',
-    Sunnyvale: '桑尼維爾',
-  },
 }

@@ -28,7 +28,6 @@ export const wearName = (place: WearPlace) => t(`weat.wear.${place}`)
 export const kindName = (kind: Shelf | CodexSection['key']) => t(`weat.kind.${kind}`)
 export const affixName = (id: AffixId) => t(`weat.affix.${id}`)
 export const categoryName = (category: Category) => t(`weat.category.${category}`)
-export const cityName = (city: string) => (t.has(`weat.city.${city}`) ? t(`weat.city.${city}` as 'weat.city.San Jose') : city)
 /** A place's: its own, as on its sign, or what it is called here. */
 export function placeName(id: string): string {
   const key = `weat.place.${id}`

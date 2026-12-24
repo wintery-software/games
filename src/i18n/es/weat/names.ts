@@ -258,18 +258,4 @@ export default {
   },
   place: { aid: 'Puesto médico militar', 'aid-downtown': 'Puesto médico militar de Saint James Park' },
   do: { view: 'Ver', haul: 'Levantar', stow: 'Dejar', putBack: 'Devolver', enter: 'Entrar', leave: 'Salir', open: 'Abrir', putFood: 'Guardar toda la comida', putClothes: 'Guardar toda la ropa', cook: 'Cocinar', forge: 'Mejorar', sleep: 'Dormir', sit: 'Sentarse', bathe: 'Ducharse', shop: 'Comprar', search: 'Registrar', treat: 'Recibir tratamiento', surgery: 'Afirmación de género', stopSurgery: 'Detener la operación', newPaper: 'Diana nueva', drive: 'Conducir', change: 'Cambiarse', getUp: 'Levantarse', standUp: 'Ponerse de pie' },
-  city: {
-    Campbell: 'Campbell',
-    Cupertino: 'Cupertino',
-    Fremont: 'Fremont',
-    'Los Altos': 'Los Altos',
-    'Los Gatos': 'Los Gatos',
-    Milpitas: 'Milpitas',
-    'Monte Sereno': 'Monte Sereno',
-    'Mountain View': 'Mountain View',
-    'San Jose': 'San José',
-    'Santa Clara': 'Santa Clara',
-    Saratoga: 'Saratoga',
-    Sunnyvale: 'Sunnyvale',
-  },
 }
