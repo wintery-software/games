@@ -123,7 +123,8 @@ describe('the traffic', () => {
           expect(Math.hypot(c.x - last.x, c.z - last.z)).toBeLessThan(3)
         } else expect(Math.hypot(c.x - p.x, c.z - p.z)).toBeGreaterThan(70)
         was.set(c, { x: c.x, z: c.z })
-        expect(Math.abs(c.y - w.grid.floorUnder(c.x, c.z, c.y + 1))).toBeLessThan(0.75)
+        // (Not where a road goes on into a part of the land that is not kept with the code.)
+        if (isHere(c.x, c.z, 8)) expect(Math.abs(c.y - w.grid.floorUnder(c.x, c.z, c.y + 1))).toBeLessThan(0.75)
         for (const o of all) if (o.id > c.id && outOfCar({ x: o.x, y: o.y, z: o.z }, CAR_W * 0.4, 1, c, 0.9)) met++
       }
     })
