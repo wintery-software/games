@@ -10,6 +10,7 @@
 import { outOfCar, type CarInfo } from './cars'
 import { HEIGHT, isInside, isJoined, type Grid } from './grid'
 import { LANDMARKS } from './landmarks'
+import { linesOf, type Lines } from './lines'
 import ROADS from './roads.json'
 import { streetAt } from './street'
 
@@ -111,19 +112,6 @@ function curve(a: Stretch['dots'][number], b: Stretch['dots'][number]) {
   })
 }
 
-function stretchesOf(roads: readonly Road[]): Stretch[] {
-  const all = roads.map((r): Stretch => ({ ...dotsAlong(pointsOf(r)), name: r.name ?? null, v: r.v, w: r.w, to: [] }))
-  all.forEach((s, i) => {
-    const end = s.dots[s.dots.length - 1]
-    s.to = roads[i].to.map((to) => {
-      const begin = all[to].dots[0]
-      const turn = turnOf(end.ux, end.uz, begin.ux, begin.uz)
-      return { to, line: curve(end, begin), turn, isBack: Math.abs(turn) > BACK }
-    })
-  })
-  return all
-}
-
 /** The least of what is put in comes out first. */
 class Heap<T> {
   private all: { k: number; it: T }[] = []
@@ -157,25 +145,61 @@ class Heap<T> {
 /** Where a way off the streets comes to one: on which stretch, how far along it, what it cost (s), and by where. */
 type Entry = { on: number; at: number; s: number; path: Point[] }
 
-const cellOf = (x: number, z: number) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`
+/** Of so many streets their places are kept, and of so many squares, so large (m), those in them: a whole city has more of both than there is room for. */
+const STRETCHES_KEPT = 2000
+const SQUARES_KEPT = 4000
+const SQUARE = 16
+const SQUARES_ROW = 65536
+/** What is made once and asked for often, so many of them kept: those not asked for since go first. */
+function kept<V>(most: number, make: (k: number) => V) {
+  let [now, was] = [new Map<number, V>(), new Map<number, V>()]
+  return (k: number): V => {
+    const known = now.get(k)
+    if (known !== undefined) return known
+    const v = was.get(k) ?? make(k)
+    if (now.size >= most / 2) [now, was] = [new Map(), now]
+    now.set(k, v)
+    return v
+  }
+}
+
+type Near = Point & { on: number; at: number }
 
 export class Roads {
-  readonly stretches: Stretch[]
-  private near = new Map<string, { on: number; at: number; x: number; z: number; ux: number; uz: number }[]>()
+  private lines: Lines
   private fastest: number
+  private widest: number
   /** What it takes to each place of a stretch from its beginning (s), as what lies on it was last seen. */
   private times = new Map<number, number[]>()
 
-  constructor(roads: readonly Road[] = ROADS) {
-    this.stretches = stretchesOf(roads)
-    this.fastest = Math.max(...this.stretches.map((s) => s.v))
-    this.stretches.forEach(({ dots, length }, on) =>
-      dots.forEach((d, k) => {
-        const key = cellOf(d.x, d.z)
-        this.near.set(key, [...(this.near.get(key) ?? []), { on, at: (length * k) / (dots.length - 1), ...d }])
-      }),
-    )
+  constructor(private roads: readonly Road[] = ROADS) {
+    this.lines = linesOf(roads)
+    this.fastest = roads.reduce((most, r) => Math.max(most, r.v), 0)
+    this.widest = roads.reduce((most, r) => Math.max(most, r.w), 0)
   }
+
+  /** A stretch, its places and the turns out of it made as it is first come to. */
+  private stretch = kept(STRETCHES_KEPT, (n): Stretch => {
+    const { name = null, v, w, to } = this.roads[n]
+    const [, end] = this.endsOf(n)
+    const ways = to.map((to): Way => {
+      const [begin] = this.endsOf(to)
+      const turn = turnOf(end.ux, end.uz, begin.ux, begin.uz)
+      return { to, line: curve(end, begin), turn, isBack: Math.abs(turn) > BACK }
+    })
+    return { ...dotsAlong(pointsOf(this.roads[n])), name, v, w, to: ways }
+  })
+  /** Where it begins and where it ends. */
+  private endsOf = (n: number) => dotsAlong(pointsOf(this.roads[n]), Infinity).dots
+  /** The places of all streets in one square. */
+  private placesIn = kept(SQUARES_KEPT, (square): Near[] => {
+    const [i, k] = [Math.floor(square / SQUARES_ROW), square % SQUARES_ROW].map((v) => v - SQUARES_ROW / 2)
+    const isIn = (p: Point) => Math.floor(p.x / SQUARE) === i && Math.floor(p.z / SQUARE) === k
+    return this.lines.near((i + 0.5) * SQUARE, (k + 0.5) * SQUARE, SQUARE).flatMap((on) => {
+      const { dots, length } = this.stretch(on)
+      return dots.flatMap((d, j) => (isIn(d) ? [{ on, at: (length * j) / (dots.length - 1), x: d.x, z: d.z }] : []))
+    })
+  })
 
   /** What lies on the streets has changed. */
   forget() {
@@ -200,12 +224,12 @@ export class Roads {
     let best = null as Found | null
     const [came, done] = [new Map<number, { s: number; from: number | null; out: Entry }>(), new Set<number>()]
     const open = new Heap<number>()
-    const least = (n: number) => far(this.stretches[n].dots[0], to) / this.fastest
+    const least = (n: number) => Math.hypot(this.roads[n].at[0] - to.x, this.roads[n].at[1] - to.z) / this.fastest
     /** Where it is nearest on foot, of all come to: with no other way there. */
     let near = null as Found | null
     const walk = (n: number, times: number[], s: number, o: Entry, by: number[], from = 0) =>
-      this.stretches[n].dots.forEach((d, k) => {
-        const at = (this.stretches[n].length * k) / (this.stretches[n].dots.length - 1)
+      this.stretch(n).dots.forEach((d, k, dots) => {
+        const at = (this.stretch(n).length * k) / (dots.length - 1)
         const all = s + times[k] + onFoot(d, to) / WALK_V
         if (at >= from && all < (near?.s ?? Infinity)) near = { s: all, out: o, in: { on: n, at, s: 0, path: [] }, by }
       })
@@ -215,7 +239,7 @@ export class Roads {
       open.put(s + least(n), n)
     }
     const goOn = (n: number, s: number, from: number | null, out: Entry) => {
-      for (const w of this.stretches[n].to) go(w.to, s + this.turnS(w), from, out)
+      for (const w of this.stretch(n).to) go(w.to, s + this.turnS(w), from, out)
     }
     const end = (s: number, out: Entry, last: Entry, by: number[]) => {
       if (s < (best?.s ?? Infinity)) best = { s, out, in: last, by }
@@ -255,10 +279,10 @@ export class Roads {
   }
 
   private dotAt = ({ on, at }: Entry) => {
-    const { dots, length } = this.stretches[on]
+    const { dots, length } = this.stretch(on)
     return dots[Math.min(dots.length - 1, Math.round((at / (length || 1)) * (dots.length - 1)))]
   }
-  private timeAt = (times: number[], { on, at }: Entry) => times[Math.min(times.length - 1, Math.round((at / (this.stretches[on].length || 1)) * (times.length - 1)))]
+  private timeAt = (times: number[], { on, at }: Entry) => times[Math.min(times.length - 1, Math.round((at / (this.stretch(on).length || 1)) * (times.length - 1)))]
   private turnS({ turn, line, isBack }: Way) {
     if (isBack) return TURN_S.back
     return lengthOf(line) / 7 + (turn > STRAIGHT ? TURN_S.right : turn < -STRAIGHT ? TURN_S.left : 0)
@@ -279,13 +303,13 @@ export class Roads {
 
   /** How high the street is there, with a bridge over it too. */
   private streetAt(grid: Grid, n: number, i: number) {
-    const { dots, to } = this.stretches[n]
-    return streetAt(grid, [...dots.slice(i), ...(to[0] ? this.stretches[to[0].to].dots : [])], dots.slice(0, i + 1).reverse())
+    const { dots, to } = this.stretch(n)
+    return streetAt(grid, [...dots.slice(i), ...(to[0] ? this.stretch(to[0].to).dots : [])], dots.slice(0, i + 1).reverse())
   }
 
   /** What it takes along a stretch, to each of its places (s). */
   private *timesOf(n: number, grid: Grid, shunned: readonly Point[], wrecks: readonly CarInfo[], isAsMade: (x: number, z: number) => boolean): Generator<void, number[]> {
-    const { dots, v, length } = this.stretches[n]
+    const { dots, v, length } = this.stretch(n)
     let times = this.times.get(n)
     if (!times) {
       times = [0]
@@ -327,7 +351,8 @@ export class Roads {
   /** Where no car gets by on any of the streets, on the ground as it is. */
   shutOn(grid: Grid): Point[] {
     this.forget()
-    return this.stretches.flatMap(({ dots, length, v }, n) => {
+    return this.roads.flatMap((_, n) => {
+      const { dots, length, v } = this.stretch(n)
       const work = this.timesOf(n, grid, [], [], () => false)
       let is = work.next()
       while (!is.done) is = work.next()
@@ -378,19 +403,31 @@ export class Roads {
   }
   /** The streets one is on there, both ways of each. */
   private lanesBy(p: Point) {
-    const near = []
-    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (const d of this.near.get(cellOf(p.x + dx * 4, p.z + dz * 4)) ?? []) if (far(d, p) < this.stretches[d.on].w + 0.5) near.push(d)
-    return near.sort((a, b) => far(a, p) - far(b, p))
+    const near: (Near & { far: number })[] = []
+    const r = this.widest + 0.5
+    const [i0, i1, k0, k1] = [p.x - r, p.x + r, p.z - r, p.z + r].map((v) => Math.floor(v / SQUARE))
+    for (let i = i0; i <= i1; i++)
+      for (let k = k0; k <= k1; k++)
+        for (const d of this.placesIn((i + SQUARES_ROW / 2) * SQUARES_ROW + k + SQUARES_ROW / 2)) {
+          const by = far(d, p)
+          if (by < this.roads[d.on].w + 0.5) near.push({ ...d, far: by })
+        }
+    return near.sort((a, b) => a.far - b.far)
   }
   /** No way over the ground found: the nearest streets, as the crow flies, and those no farther off than so much more. */
   private straightTo(p: Point, more: number): Entry[] {
-    const all = this.stretches.map((s, on): Entry & { r: number } => {
-      const k = s.dots.reduce((best, d, i) => (far(d, p) < far(s.dots[best], p) ? i : best), 0)
-      const r = far(s.dots[k], p)
-      return { on, at: (s.length * k) / (s.dots.length - 1), s: r / WALK_V, r, path: [] }
+    const nearest = kept(this.roads.length * 2, (on) => {
+      const { dots } = this.stretch(on)
+      const k = dots.reduce((best, d, i) => (far(d, p) < far(dots[best], p) ? i : best), 0)
+      return { k, r: far(dots[k], p) }
     })
-    const least = Math.min(...all.map((e) => e.r))
-    return all.filter((e) => e.r < least + more)
+    const least = this.lines.least(p.x, p.z, (on) => nearest(on).r)
+    if (least === Infinity) return []
+    return this.lines.near(p.x, p.z, least + more).flatMap((on): Entry[] => {
+      const { k, r } = nearest(on)
+      const { dots, length } = this.stretch(on)
+      return r < least + more ? [{ on, at: (length * k) / (dots.length - 1), s: r / WALK_V, path: [] }] : []
+    })
   }
   /** From the streets to a place: the last of it on foot. */
   private *waysIn(grid: Grid, to: Point, wrecks: readonly CarInfo[]) {
@@ -424,7 +461,7 @@ export class Roads {
     const off = [from, ...best.out.path]
     if (lengthOf(off) > JOIN_R) legs.push({ line: off, name: null, way: null, isOff: true })
     by.forEach((n, i) => {
-      const { dots: line, length, name, to: ways } = this.stretches[n]
+      const { dots: line, length, name, to: ways } = this.stretch(n)
       const way = i + 1 < by.length ? ways.find((w) => w.to === by[i + 1])! : null
       const cut = (at: number) => Math.round((at / (length || 1)) * (line.length - 1))
       const begin = i ? 0 : Math.min(cut(best.out.at) + 1, line.length - 1)
@@ -438,7 +475,7 @@ export class Roads {
   /** Straight on, but there is another way straight on beside it: which of them it is. */
   private forkOf(n: number, way: Way): Turn | undefined {
     if (way.isBack || Math.abs(way.turn) >= STRAIGHT) return undefined
-    const other = this.stretches[n].to.find((w) => w !== way && !w.isBack && Math.abs(w.turn) < STRAIGHT)
+    const other = this.stretch(n).to.find((w) => w !== way && !w.isBack && Math.abs(w.turn) < STRAIGHT)
     return other && (way.turn < other.turn ? 'keepLeft' : 'keepRight')
   }
   private told(legs: Leg[], s: number, last: Turn): Route {

@@ -16,6 +16,7 @@ import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, isLand, squaresIn,
 import { CAR_R, GROWTHS, heightOf, kindOf, lookOf, middleOf, toneOf } from './kinds'
 import { hash, noise, type Land } from './land'
 import LANES from './lanes.json'
+import { linesOf } from './lines'
 import PLACES from './places.json'
 import { BURNT, COLUMNS, LEAST, LEFT_ALONE, LINES, PUT, SHELLS, STREET_K, STREET_R, STRUCK, WALLS_ALONE, WALLS_TOLD, WIDE_STREETS } from './ruinPlaces'
 import { isSpill, lookOfStand, type SpillKind, type StandKind } from './ruinModel'
@@ -241,22 +242,35 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   // ── The streets ──
 
-  const ways = new Map<number, Way[]>()
-  for (const { at, isTurn } of LANES as { at: number[]; isTurn?: number }[])
-    for (let i = 2; i < at.length; i += 2) {
-      const way: Way = { ax: at[i - 2], az: at[i - 1], bx: at[i], bz: at[i + 1], isTurn: !!isTurn }
-      const n = Math.ceil(Math.hypot(way.bx - way.ax, way.bz - way.az) / 6)
-      const squares = new Set(Array.from({ length: n + 1 }, (_, k) => [way.ax + ((way.bx - way.ax) * k) / n, way.az + ((way.bz - way.az) * k) / n] as const).filter((p) => isLand(...p)).map((p) => chunkOf(...p)))
-      for (const c of squares) ways.set(c, [...(ways.get(c) ?? []), way])
-    }
+  const waysOf = kept((l: number): Way[] => {
+    const { at, isTurn } = (LANES as { at: number[]; isTurn?: number }[])[l]
+    return Array.from({ length: at.length / 2 - 1 }, (_, i) => ({ ax: at[i * 2], az: at[i * 2 + 1], bx: at[i * 2 + 2], bz: at[i * 2 + 3], isTurn: !!isTurn }))
+  }, KEPT * 8)
+  /** The lanes that may come through a square, by the boxes they are in. */
+  const lanesBy = (c: number) => {
+    const [x0, z0] = cornerOf(c)
+    return linesOf(LANES).near(x0 + CHUNK / 2, z0 + CHUNK / 2, CHUNK)
+  }
+  /** What of the streets comes through a square. (Made as it is asked for: of a whole city's there are too many to keep.) */
+  const waysIn = kept((c: number): Way[] => {
+    const all = lanesBy(c).flatMap(waysOf)
+    return all.filter(({ ax, az, bx, bz }) => {
+      const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 6)
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]
+        if (isLand(x, z) && chunkOf(x, z) === c) return true
+      }
+      return false
+    })
+  }, KEPT * 8)
   const signalsIn = new Set(SIGNALS.map((s) => chunkOf(s.x, s.z)))
   const waysNear = (x: number, z: number, r: number) => {
     const near = new Set<Way>()
-    for (const c of squaresIn(x - r, z - r, x + r, z + r)) for (const w of ways.get(c) ?? []) if (farFromLine(x, z, w) < r) near.add(w)
+    for (const c of squaresIn(x - r, z - r, x + r, z + r)) for (const w of waysIn(c)) if (farFromLine(x, z, w) < r) near.add(w)
     return [...near]
   }
   const farOfLane = (x: number, z: number) => waysNear(x, z, 6).reduce((far, w) => Math.min(far, farFromLine(x, z, w)), 6)
-  /** A lane, a place each metre with the way it goes there; and which come through each square. (Of a whole city's they would be too many to keep.) */
+  /** A lane, a place each metre with the way it goes there; and which come through each square. */
   type LaneDot = { x: number; z: number; wx: number; wz: number }
   function* dotsOf(l: number): Generator<LaneDot> {
     const { at } = (LANES as { at: number[] }[])[l]
@@ -267,22 +281,11 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     }
   }
   const lane = kept((l: number) => [...dotsOf(l)], KEPT * 4)
-  const lanesIn = new Map<number, Set<number>>()
-  LANES.forEach((_, l) => {
-    let last = -1
-    for (const { x, z } of dotsOf(l)) {
-      if (!isInside(Math.floor(x), 0, Math.floor(z))) continue
-      const c = chunkOf(x, z)
-      if (c === last) continue
-      last = c
-      if (!lanesIn.has(c)) lanesIn.set(c, new Set())
-      lanesIn.get(c)!.add(l)
-    }
-  })
+  const lanesIn = kept((c: number) => lanesBy(c).filter((l) => lane(l).some(({ x, z }) => isInside(Math.floor(x), 0, Math.floor(z)) && chunkOf(x, z) === c)), KEPT * 4)
   /** Whether cars still get by, with these in the street: along each lane near them, past all of them on one and the same side. */
   const leavesWay = (all: readonly Rect[], x: number, z: number, by = PASS_BY) => {
     const near = new Set<number>()
-    for (const c of squaresIn(x - by, z - by, x + by, z + by)) for (const l of lanesIn.get(c) ?? []) near.add(l)
+    for (const c of squaresIn(x - by, z - by, x + by, z + by)) for (const l of lanesIn(c)) near.add(l)
     // (Those parked beside it as well.)
     const rects = [...all, ...parkedNear(x, z)].filter((r) => Math.hypot(r.x - x, r.z - z) < by + 10)
     const taken: { dots: LaneDot[]; side: number }[] = []
@@ -372,8 +375,8 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   /** Those left in the streets of one square, by its lanes: cars given up in a row, or slewed round, or two that met. */
   const wrecksOf = kept((c: number): Wreck[] => {
-    const all = ways.get(c)?.filter((w) => !w.isTurn)
-    if (!all?.length) return []
+    const all = waysIn(c).filter((w) => !w.isTurn)
+    if (!all.length) return []
     const [i, k] = placeOfSquare(c)
     const [x0, z0] = cornerOf(c)
     const rnd = rndOf(hash(i + 900, k + 77) + 0.001)
@@ -664,7 +667,7 @@ const hole = harm.glass === 'burnt' && chance < 0.03 + k * 0.045 ? windowOf(p) :
     // Carts were left about the shops, and lamps stand along the streets with no light in them, a few brought down beside them.
     const isByShop = Math.hypot(x0 - 175, z0 - 630) < 70
     for (let n = isByShop ? some(1.5) : 0; n > 0; n--) put(rnd() < 0.6 ? 'cart' : 'cartDown', ...anywhere())
-    if (ways.has(c) && ((i + j) & 1) === 0)
+    if (((i + j) & 1) === 0 && waysIn(c).length)
       for (let tries = 0; tries < 14; tries++) {
         const [x, z] = anywhere()
         const near = waysNear(x, z, 7)
@@ -746,7 +749,7 @@ const hole = harm.glass === 'burnt' && chance < 0.03 + k * 0.045 ? windowOf(p) :
     id: `${land.id}+${RUIN}`,
     chunk: (c) => withCars(c, land.chunk(c)),
     // (A lamp or a traffic light may stand by any street.)
-    topOf: (c) => Math.max(land.topOf(c), ways.has(c) || signalsIn.has(c) ? Math.min(land.topOf(c) + LAMP_H, LAMPS_TOP) : 0),
+    topOf: (c) => Math.max(land.topOf(c), signalsIn.has(c) || waysIn(c).length ? Math.min(land.topOf(c) + LAMP_H, LAMPS_TOP) : 0),
     fineOf: (c) => {
       const fine = land.fineOf(c)
       if (!fine) return fine
