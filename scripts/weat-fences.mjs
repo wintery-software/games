@@ -37,6 +37,9 @@ const columnAt = (x, z) => {
 
 /** So often a line is looked at (m). */
 const EVERY = 0.25
+/** A gap no longer than this is a post in its way, and is closed; two ends as near as the second are one corner (m). */
+const CLOSED_MOST = 2.5
+const JOINED_MOST = 1.6
 /** What is left of a line shorter than this is dropped (m). */
 const LEAST = 1.2
 /** Nearer than this to the middle of a lane, a car would brush it: it goes along beside that instead; nearer than the second, the lane goes through it (m). */
@@ -60,6 +63,13 @@ function partsOf(line, has) {
     for (let k = i > 1 ? 1 : 0; k <= n; k++) dots.push({ x: ax + ((bx - ax) * k) / n, z: az + ((bz - az) * k) / n, isCorner: k === 0 || k === n })
   }
   for (const d of dots) d.is = has(d.x, d.z)
+  for (let i = 0; i < dots.length; i++) {
+    if (dots[i].is) continue
+    let to = i
+    while (to < dots.length && !dots[to].is) to++
+    if (i && to < dots.length && to - i <= CLOSED_MOST / EVERY && !dots.slice(i, to).some((d) => isRoof(d.x, d.z))) for (let k = i; k < to; k++) dots[k].is = true
+    i = to
+  }
   for (let i = 0; i < dots.length; i++) {
     const beside = []
     for (; i < dots.length; i++) {
@@ -134,6 +144,10 @@ function isOutside(x, z) {
   return !!column && !!toneOf(isOldWall(column[y]) ? column[y - 1] : column[y])
 }
 const has = (x, z) => isOutside(x, z) && !isRoof(x, z)
+for (const all of [lines.fence, lines.wall])
+  for (const [i, a] of all.entries())
+    for (const b of all.slice(i + 1))
+      for (const [p, q] of [[a[0], b[0]], [a[0], b.at(-1)], [a.at(-1), b[0]], [a.at(-1), b.at(-1)]]) if (Math.hypot(p[0] - q[0], p[1] - q[1]) < JOINED_MOST) p.splice(0, 2, ...q)
 const made = { fences: lines.fence.flatMap((l) => partsOf(l, has)), walls: lines.wall.flatMap((l) => partsOf(l, has)) }
 const rows = (all) => all.map((l) => `    ${JSON.stringify(l)}`).join(',\n')
 writeFileSync(`${ROOT}src/weat/fences.json`, `{\n  "fences": [\n${rows(made.fences)}\n  ],\n  "walls": [\n${rows(made.walls)}\n  ]\n}\n`)
