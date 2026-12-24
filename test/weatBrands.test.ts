@@ -13,7 +13,7 @@ const plain = (name: string) => name.toLowerCase().replaceAll('’', "'")
 /** Those that go by another name; one no trade mark was found for keeps its own. */
 const real = Object.entries(BRANDS).flatMap(([name, shown]) => (plain(name) === plain(shown) ? [] : [plain(name)]))
 /** Models, and a word for a coating, that are trade marks too. */
-const MARKS = ['10/22', 'AR-15', 'DDM4', 'MCX', 'MP5', 'P320', 'PDP', '2011', 'T3x', 'Vector', 'M82', 'Teflon', '特氟龙']
+const MARKS = ['10/22', 'AR-15', 'DDM4', 'MCX', 'MP5', 'P320', 'PDP', '2011', 'T3x', 'Vector', 'M82', 'Teflon', 'teflón', '特氟龙', '鐵氟龍', 'テフロン', '테플론']
 /** These go by their own names: what belongs to everyone, and what is the game's own. */
 const PUBLIC = ['Santa Clara Police Department', 'Santa Clara Caltrain Station', 'Saint James Park Post Office', 'San José City Hall', 'Cathedral Basilica of Saint Joseph', 'Plaza de San José', '']
 
@@ -34,6 +34,8 @@ test('no place, thing or sign goes by a trade mark', () => {
   for (const text of shown) for (const r of real) expect(` ${plain(text)} `, text).not.toContain(` ${r} `)
 })
 
-test('no gun or part goes by a model that is a trade mark', () => {
-  for (const { gear, affix } of [zh, en]) for (const text of [...Object.values(gear), ...Object.values(affix)]) for (const mark of MARKS) expect(text).not.toContain(mark)
+test('no gun or part goes by a model that is a trade mark, in any language', () => {
+  const all = import.meta.glob<typeof en>('../src/i18n/*/weat/names.ts', { eager: true, import: 'default' })
+  expect(Object.keys(all).length).toBeGreaterThan(1)
+  for (const [file, { gear, affix }] of Object.entries(all)) for (const text of [...Object.values(gear), ...Object.values(affix)]) for (const mark of MARKS) expect(text, file).not.toContain(mark)
 })
