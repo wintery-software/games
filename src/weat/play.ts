@@ -69,6 +69,7 @@ import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { DRAG_RAD } from './turning'
+import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
 import { Link } from '@/shared/online'
@@ -2652,7 +2653,7 @@ export class Play {
   }
   /** How far a shot strays now to either side (rad), as it is shown. */
   private strays = 0
-  /** Shows where a shot of the gun in hand would go; one who stands turns that way. */
+  /** One who stands turns to where they aim the gun in hand; with a sight on it, where a shot of it would go is shown. */
   private showAim(now: number, dt: number) {
     const me = this.me!
     const stack = this.own.pack[this.own.hand]
@@ -2661,6 +2662,7 @@ export class Play {
     if (!g || point === undefined) return (this.strays = 0), this.stage.aimLine.show(null)
     const { facing, rise } = this.aimWithGun(point, g)
     if (point && !this.wasMoving && now >= this.facedUntil) me.facing = turnTo(me.facing, facing, 1 - Math.exp(-dt * AIM_TURN_K))
+    if (!hasSight(stack!.affixes)) return (this.strays = 0), this.stage.aimLine.show(null)
     const strays = g.spreadDeg * strayNow(this.own, { isMoving: this.wasMoving, isRunning: this.wasRunning }) * (Math.PI / 180)
     this.strays = this.strays ? toward(this.strays, strays, 1 - Math.exp(-dt * STRAY_K)) : strays
 
