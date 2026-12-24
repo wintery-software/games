@@ -71,10 +71,10 @@ export const SIGNS: Readonly<Record<string, Sign>> = {
   },
 }
 /** Where a shut store's goods are now. */
-const closedLines = (at: string): Line[] => [
+const closedLines = (at: string, high = 0.2, y = 0.17): Line[] => [
   { text: 'CLOSED', high: 0.56, y: 0.92, thick: 0.22 },
   { text: 'SUPPLIES AT', high: 0.27, y: 0.52, thick: 0.2 },
-  { text: at.toUpperCase(), high: 0.2, y: 0.17, thick: 0.2 },
+  { text: at.toUpperCase(), high, y, thick: 0.2 },
 ]
 /**
  * Those of the stores that are shut (`isShut`, rooms/shops.ts), with no light in them; each was left in its own way.
@@ -94,7 +94,8 @@ export const SHUT_SIGNS: Readonly<Record<string, readonly Sign[]>> = {
       isDark: true,
       lines: closedLines('ARMY AID STATION'),
       of: 'aid',
-      named: closedLines,
+      // (Larger than the army's own: it may be in a script that small letters cannot be read in.)
+      named: (name) => closedLines(name, 0.3, 0.13),
     },
   ],
 }
