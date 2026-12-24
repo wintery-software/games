@@ -3,7 +3,7 @@
 
 import { BLEED_HARM, BLEED_S, CRITICAL_TIMES, STUN_S } from './affixes'
 import { ofCar, sizeOf } from './cars'
-import type { EffectKind } from './effectKinds'
+import { biteOf, effectOf, isBiteDue, type EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
 import type { Gun } from './guns'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
@@ -64,7 +64,8 @@ type Host = {
   strike: (id: string, by: string, damage: number, push: { x: number; z: number }) => void
   /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
   car: (from: Point, x: number, z: number, rise: number, range: number) => { far: number; hit: (damage: number, by: string) => void } | null
-  hurt: (id: string, damage: number, cause: Cause) => void
+  /** Struck from there; whether it got to them (the windows of a car keep it off). */
+  hurt: (id: string, damage: number, cause: Cause, from: { x: number; z: number }) => boolean
   give: (id: string, effect: EffectKind, s: number) => void
   tell: (news: News) => void
   /** One is dead: by whom (null: no one's doing); it brings in so much more (a share). */
@@ -121,6 +122,8 @@ const BLAST_V = 11
 /** A wound is felt so often (s). */
 const BLEED_EVERY_S = 1
 const APART = 0.55
+/** Razor wire stops none of them: it does to them what it does to a man. */
+const WIRE = effectOf('wire')
 /** Farther than this from all, out of sight, it comes on so fast (m/s), so that no one waits a minute for the first. */
 const UNSEEN_R = 27
 const UNSEEN_V = 2
@@ -162,7 +165,7 @@ class Field {
           if (!isSomewhere(x, z)) continue
           // They come from there to here: down to it at most so far, or up a step.
           const y = grid.floorUnder(x + 0.5, z + 0.5, this.floor[i] + DROP - 1)
-          if (this.floor[i] - y > CLIMB || grid.isBlocked(x + 0.5 - R, y, z + 0.5 - R, x + 0.5 + R, y + 1.6, z + 0.5 + R)) continue
+          if (this.floor[i] - y > CLIMB || grid.isBlocked(x + 0.5 - R, y, z + 0.5 - R, x + 0.5 + R, y + 1.6, z + 0.5 + R, true)) continue
           this.far[j] = far
           this.floor[j] = y
           next.push(j)
@@ -200,7 +203,7 @@ const round = (v: number) => Math.round(v * 100) / 100
 
 export class Horde {
   all = new Map<number, Zombie>()
-  private spits: { at: number; x: number; y: number; z: number; damage: number; kind: ZombieKind }[] = []
+  private spits: { at: number; x: number; y: number; z: number; damage: number; kind: ZombieKind; from: { x: number; z: number } }[] = []
   private fields = new Map<string, Field>()
   private time = 0
   private comeAt = 0
@@ -405,8 +408,7 @@ export class Horde {
     const hard = (p: Point) => Math.max(0, 1 - Math.hypot(p.x - z.x, p.y - z.y, p.z - z.z) / (burst.r + 0.6)) ** 0.7
     for (const p of this.host.prey()) {
       if (!hard(p)) continue
-      this.host.hurt(p.id, burst.damage * hard(p), { what: 'zombie', kind: z.kind, by: null })
-      this.host.give(p.id, 'poison', 12)
+      if (this.host.hurt(p.id, burst.damage * hard(p), { what: 'zombie', kind: z.kind, by: null }, z)) this.host.give(p.id, 'poison', 12)
     }
     for (const o of [...this.all.values()]) if (o !== z && hard(o)) this.strike(o, burst.damage * 1.5 * hard(o), by)
   }
@@ -418,12 +420,14 @@ export class Horde {
     if (!isPlaced) this.come(prey.filter((p) => !p.isFolk), night)
     for (const id of this.fields.keys()) if (!prey.some((p) => p.id === id)) this.fields.delete(id)
     for (const z of [...this.all.values()]) if (z.bleeds) this.bleed(z, dt)
+    // (Told as a wound's: it breaks off no blow of theirs.)
+    if (isBiteDue(WIRE, this.time, dt)) for (const z of [...this.all.values()]) if (this.all.has(z.id) && z.under === null && this.isInWire(z)) this.strike(z, biteOf(WIRE), null, { is: 'bleeding' })
     for (const z of [...this.all.values()]) if (this.all.has(z.id)) this.turn(z, prey, night, dt)
     this.part(prey)
     for (const s of [...this.spits]) {
       if (this.time < s.at) continue
       this.spits.splice(this.spits.indexOf(s), 1)
-      for (const p of prey) if (Math.hypot(p.x - s.x, p.z - s.z) < SPIT_R && Math.abs(p.y + 0.8 - s.y) < 1.6) this.bite(s.kind, p, s.damage)
+      for (const p of prey) if (Math.hypot(p.x - s.x, p.z - s.z) < SPIT_R && Math.abs(p.y + 0.8 - s.y) < 1.6) this.bite(s.kind, p, s.damage, s.from)
     }
   }
 
@@ -457,9 +461,10 @@ export class Horde {
       }
     }
   }
-  private isRoom(x: number, y: number, z: number, h: number) {
-    return !this.host.grid().isBlocked(x - R, y, z - R, x + R, y + h, z + R)
+  private isRoom(x: number, y: number, z: number, h: number, isOnFoot = false) {
+    return !this.host.grid().isBlocked(x - R, y, z - R, x + R, y + h, z + R, isOnFoot)
   }
+  private isInWire = ({ x, y, z, kind, level }: Zombie) => this.host.grid().hasWire(x - R, y, z - R, x + R, y + zombieOf(kind, level).h, z + R)
 
   // ── One of them ──
 
@@ -552,6 +557,7 @@ export class Horde {
   private go(z: Zombie, dx: number, dz: number, v: number, dt: number) {
     const far = Math.hypot(dx, dz)
     if (far < 1e-3) return false
+    if (this.isInWire(z)) v *= WIRE.pace!
     const k = Math.min(1, (v * dt) / far)
     this.face(z, dx, dz)
     const { x, z: was } = z
@@ -569,9 +575,9 @@ export class Horde {
       const [x, k] = [z.x + mx, z.z + mz]
       if (!isSomewhere(Math.floor(x), Math.floor(k))) continue
       let { y } = z
-      if (grid.isBlocked(x - R, y, k - R, x + R, y + h, k + R)) {
+      if (grid.isBlocked(x - R, y, k - R, x + R, y + h, k + R, true)) {
         y = floorAt(grid, [], x, k, z.y + climb, R).y
-        if (y <= z.y || !this.isRoom(x, y, k, h)) continue
+        if (y <= z.y || !this.isRoom(x, y, k, h, true)) continue
         if (y - z.y > CRAWL_CLIMB) z.stunS = CLIMB_S
       } else if (z.y - floorAt(grid, [], x, k, z.y + 0.05, R).y > DROP) continue
       Object.assign(z, { x, y, z: k, isMoved: true })
@@ -626,14 +632,14 @@ export class Horde {
     }
     if (!p) return
     const far = what === 'strike' ? farTo(z, p) : Math.hypot(p.x - z.x, p.z - z.z)
-    if (what === 'strike') return far < info.reach + LATE_REACH && Math.abs(p.y - z.y) < 1.6 ? this.bite(z.kind, p, info.damage) : undefined
+    if (what === 'strike') return far < info.reach + LATE_REACH && Math.abs(p.y - z.y) < 1.6 ? this.bite(z.kind, p, info.damage, z) : undefined
     // It spits at where they are now: who moves on is missed.
     const s = Math.max(0.35, far / SPIT_V)
-    this.spits.push({ at: this.time + s, x: p.x, y: p.y + 0.8, z: p.z, damage: info.damage, kind: z.kind })
+    this.spits.push({ at: this.time + s, x: p.x, y: p.y + 0.8, z: p.z, damage: info.damage, kind: z.kind, from: { x: z.x, z: z.z } })
     this.host.tell({ t: 'spit', from: [round(z.x), round(z.y + 1.5), round(z.z)], to: [round(p.x), round(p.y + 0.3), round(p.z)], s: round(s) })
   }
-  private bite(kind: ZombieKind, p: Prey, damage: number) {
-    this.host.hurt(p.id, damage * (0.85 + this.host.rnd() * 0.3), { what: 'zombie', kind, by: null })
+  private bite(kind: ZombieKind, p: Prey, damage: number, from: { x: number; z: number }) {
+    if (!this.host.hurt(p.id, damage * (0.85 + this.host.rnd() * 0.3), { what: 'zombie', kind, by: null }, from)) return
     for (const g of zombieOf(kind).gives ?? []) if (this.host.rnd() < g.chance) this.host.give(p.id, g.effect, g.s)
   }
 }
