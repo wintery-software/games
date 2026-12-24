@@ -107,7 +107,7 @@ export const WAYS: Record<Sound, SoundWay> = {
     drink: { file: 'player/drink', gain: 0.26, heard: 8 },
     treat: { file: 'player/use-medicine', gain: 0.2, heard: 8 },
     // (Over the sound of the blow or the round that lands so.)
-    critical: { file: 'player/critical-hit', gain: 0.5, heard: 18, rank: MUST },
+    critical: { file: 'player/critical-hit', gain: 0.36, heard: 18, rank: MUST },
     'strike-heavy': { file: 'melee/heavy-hit', gain: 0.6, heard: 22, rank: MUST },
     'strike-heavy-metal': { file: 'melee/heavy-hit-metal', gain: 0.6, heard: 24, rank: MUST },
     wire: { file: 'player/razor-wire', gain: 0.24, heard: 12, apartMs: WIRE_APART_MS },
