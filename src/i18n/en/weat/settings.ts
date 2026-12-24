@@ -12,6 +12,10 @@ export default {
   fps: 'Frame rate',
   latency: 'Latency',
   control: 'Controls',
+  walkingCamera: 'Walking camera',
+  drivingCamera: 'Driving camera',
+  free: 'Free',
+  forward: 'Face forward',
   autoClimb: 'Auto climb',
   use: 'Use items',
   press: 'Press',
@@ -20,4 +24,6 @@ export default {
   admin: 'Admin',
   map: 'Map Data',
   landFile: 'Map file {n} (ODbL)',
+  sounds: 'Sound Credits',
+  soundFile: '{title}, {author} ({licence}, edited)',
 }

@@ -4,7 +4,7 @@
 // to another screen is a button that calls `go`.
 
 import { GAMES as FLASH_GAMES, hrefOf, parentOf, SERIES as FLASH_SERIES, seriesHrefOf } from '@/flash/games'
-import type { Locale } from '@/i18n/locales'
+import { ALL_LOCALES, type Locale } from '@/i18n/locales'
 import { refreshByItself } from '@/shared/newVersion'
 
 /** The site's own icon. */
@@ -14,7 +14,8 @@ export const SITE_ICON = '/favicon.svg'
  * The screens, by path: each one's page title; its name in the top bar (Bar.tsx), if it shows one;
  * the screen its back button goes up to; whether it is a game (no menu glow), and one played signed out too
  * (`canPlaySignedOut`: the Flash games, which keep nothing on the site's side: their sign-in may be skipped); whether it is a menu deeper than the
- * rooms (`isMenu`: a Flash series', with the settings as a room has them); whether it has no back button, its
+ * rooms (`isMenu`: a Flash series', with the settings as a room has them); whether it has the whole screen, with a head of its own in place
+ * of the bar (`isBare`: AdminShell.tsx); whether it has no back button, its
  * settings menu quitting it instead (`isBackInMenu`); its own icon in the browser's tab (`icon`: the site's, if not said); the languages it is written in, with the shared parts on it (`locales`, i18n/: Chinese alone, if not said); and the page's colour.
  *
  * The colour is the page's own and the browser's round it: on an iPhone, an app on the home screen
@@ -22,7 +23,7 @@ export const SITE_ICON = '/favicon.svg'
  * colour the screen's picture has at its top edge, and the two meet without a line: a menu's own top
  * (ConsoleMenu.tsx), the top of a game's scene as it is drawn.
  */
-export const SCREENS: Record<string, { title: string; name?: string; parent?: string; game?: boolean; canPlaySignedOut?: boolean; isMenu?: boolean; isBackInMenu?: boolean; icon?: string; locales?: readonly Locale[]; color: string }> = {
+export const SCREENS: Record<string, { title: string; name?: string; parent?: string; game?: boolean; canPlaySignedOut?: boolean; isMenu?: boolean; isBackInMenu?: boolean; isBare?: boolean; icon?: string; locales?: readonly Locale[]; color: string }> = {
   '/': { title: 'Games', color: '#040303' },
   '/billiards/': { title: '台球 · Games', name: '台球', parent: '/', color: '#040303' },
   '/cards/': { title: '棋牌 · Games', name: '棋牌', parent: '/', color: '#040303' },
@@ -42,9 +43,9 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   // On the dev server only (CardRoomMenu.tsx).
   '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
   // The world everyone shares (weat/). (Its bar holds the player's state in the middle instead.)
-  '/weat/': { title: 'Weat · Games', parent: '/', game: true, isBackInMenu: true, icon: '/icons/weat/icon.png', locales: ['zh-CN', 'en'], color: '#0f1720' },
+  '/weat/': { title: 'Weat · Games', parent: '/', game: true, isBackInMenu: true, icon: '/icons/weat/icon.png', locales: ALL_LOCALES, color: '#0f1720' },
   // What Weat tells, edited: on a test server only (WeatAdmin.tsx).
-  '/weat/admin/': { title: 'Weat 管理员后台 · Games', name: 'Weat 管理员后台', parent: '/admin/', color: '#040303' },
+  '/weat/admin/': { title: 'Weat 管理员后台 · Games', name: 'Weat 管理员后台', parent: '/admin/', isBare: true, color: '#040303' },
   // The Flash games (flash/games.json), and the series' menus they are in.
   ...Object.fromEntries(FLASH_SERIES.map((s) => [seriesHrefOf(s), { title: `${s.name} · Games`, name: s.name, parent: '/flash/', isMenu: true, color: '#040303' }])),
   ...Object.fromEntries(FLASH_GAMES.map((g) => [hrefOf(g), { title: `${g.name} · Games`, name: g.name, parent: parentOf(g), game: true, canPlaySignedOut: true, color: '#000000' }])),

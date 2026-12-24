@@ -21,13 +21,13 @@ export default {
     coins: 'Coins{times}',
     landFailed: 'Could not load the map. Check your connection',
     outdated: 'The world has been updated. Refresh the page',
-    elsewhere: 'Opened on another page',
     noBombs: 'Out of bombs. More will come soon',
     byCode: 'Machines are built by their code',
   },
   hud: {
     menu: 'Menu',
     meters: { car: 'Condition', fuel: 'Fuel', now: 'Current' },
+    windows: { name: 'Windows', sides: { front: 'Front', back: 'Rear', left: 'Left', right: 'Right' }, states: { whole: 'Intact', cracked: 'Cracked', broken: 'Broken' } },
     reloading: 'Reloading',
     level: 'Level ',
     attack: 'Attack',
@@ -40,6 +40,7 @@ export default {
     heldTouch: 'Tap the jump button to break free',
   },
   map: { controls: 'Map controls', turnLeft: 'Turn left', turnRight: 'Turn right', north: 'Face north', me: 'My location', larger: 'Enlarge', smaller: 'Shrink', move: 'Move window' },
+  replaced: { title: 'Signed in Elsewhere', enter: 'Play Here' },
   refused: {
     title: 'Location Not Allowed',
     text: 'You will appear somewhere in Downtown San José',

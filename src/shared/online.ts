@@ -76,7 +76,7 @@ export class Link<In extends { t: string }, Out> {
     private on: (m: In) => void,
     private onLink: (up: boolean) => void,
     /** Said to the room as it is joined (`?bring=…`). */
-    private query = '',
+    private query: string | (() => string) = '',
   ) {
     this.open()
     addEventListener('online', this.now)
@@ -95,6 +95,15 @@ export class Link<In extends { t: string }, Out> {
     this.ws?.close()
   }
 
+  /** The player would be let in after all, having been refused. */
+  again() {
+    if (!this.refused || this.closed) return
+    this.refused = false
+    this.wasUp = false
+    clearTimeout(this.timer)
+    this.open()
+  }
+
   /** Back on the network or back on the page: try again straight away. */
   private now = () => {
     if (document.visibilityState === 'visible' && !this.ws && !this.closed && !this.refused) {
@@ -104,7 +113,8 @@ export class Link<In extends { t: string }, Out> {
   }
 
   private open() {
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.api}/${this.code}/ws${this.query}${this.query ? '&' : '?'}protocol=${PROTOCOL}`
+    const query = typeof this.query === 'string' ? this.query : this.query()
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.api}/${this.code}/ws${query}${query ? '&' : '?'}protocol=${PROTOCOL}`
     const ws = new WebSocket(url)
     this.ws = ws
     let isUp = false
