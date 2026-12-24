@@ -1115,6 +1115,8 @@ export class Play {
     this.stage.isCovered = false
     this.link.send({ t: 'here' })
     this.hears.loading(1, null)
+    // (Each time they come it is at north, unless they left it otherwise on this page.)
+    if (!this.wheel && this.camera === 'north') this.keepCamera('north')
     this.hears.entered()
   }
   /** They are somewhere else: dark, until that is there to be seen. */
@@ -2935,7 +2937,7 @@ export class Play {
   setCameras(cameras: Cameras) {
     const was = this.cameras
     this.cameras = cameras
-    if (this.me && !this.room && cameras[this.mode] !== was[this.mode]) this.keepTo(cameras[this.mode])
+    if (this.me && cameras[this.mode] !== was[this.mode]) this.keepTo(cameras[this.mode])
   }
   private get mode() {
     return this.wheel ? 'driving' : 'walking'
@@ -2945,9 +2947,9 @@ export class Play {
     if (camera === 'north') this.faceNorth()
     else if (camera === 'forward') this.faceForward()
   }
-  /** What is straight up now. (A room is not turned after them: only north is told there.) */
+  /** What is straight up now. */
   get camera(): Camera {
-    if (!this.room && this.cameras[this.mode] === 'forward') return 'forward'
+    if (this.cameras[this.mode] === 'forward') return 'forward'
     const off = this.stage.turning.goal - NORTH_TURN
     return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < AT_NORTH ? 'north' : 'free'
   }
@@ -2955,11 +2957,11 @@ export class Play {
   get nextCamera() {
     return this.camera === 'north' ? 'forward' : 'north'
   }
-  /** The compass is pressed: turned to that, and kept so; in a room, turned once. What it is now. */
+  /** The compass is pressed: turned to that, and kept so. What it is now. */
   turnCompass() {
     const camera = this.nextCamera
     this.keepTo(camera)
-    if (!this.room) this.keepCamera(camera)
+    this.keepCamera(camera)
     return camera
   }
   private keepCamera(camera: Camera) {
@@ -2970,7 +2972,7 @@ export class Play {
   /** They have turned the camera so far by hand: from then on it is as they turn it. */
   private turnedByHand(rad: number) {
     this.byHand += Math.abs(rad)
-    if (this.byHand > BY_HAND && !this.room && !this.fallen) this.keepCamera('free')
+    if (this.byHand > BY_HAND && !this.fallen) this.keepCamera('free')
   }
   /** Turns the camera at once until the way they face is straight up, unless they are on their way on foot: then it comes after them. */
   private faceForward() {

@@ -4,11 +4,11 @@ import { cn } from 'cn'
 
 import { fpsNow } from '@/components/reportFacts'
 import type { SettingsSection } from '@/components/SettingsPanel'
-import { SettingsChoice, SettingsGroup, SettingsSwitch } from '@/components/SettingsRows'
+import { SettingsChoice, SettingsGroup, SettingsSelect, SettingsSwitch } from '@/components/SettingsRows'
 import { useSettings } from '@/components/useSettings'
 import { MapSources, SoundSources } from '@/components/WeatSources'
 import { t } from '@/i18n'
-import { type Shadows, SHADOWS, type Sharpness, SHARPNESSES, USE_BY, type UseBy } from '@/shared/settings'
+import { CAMERAS, type Shadows, SHADOWS, type Sharpness, SHARPNESSES, USE_BY, type UseBy } from '@/shared/settings'
 import type { Play } from '@/weat/play'
 import type { PictureQuality } from '@/weat/autoPicture'
 import { CORNER, LABEL } from '@/weat/style'
@@ -66,6 +66,9 @@ function Playing() {
   const [settings, change] = useSettings()
   return (
     <>
+      {(['walkingCamera', 'drivingCamera'] as const).map((key) => (
+        <SettingsSelect key={key} name={t(`weat.settings.${key}`)} options={CAMERAS.map((camera) => ({ key: camera, name: t(`weat.camera.${camera}`) }))} value={settings[key]} onChange={(camera) => change({ [key]: camera })} />
+      ))}
       <SettingsSwitch name={t('weat.settings.autoClimb')} isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
       <SettingsChoice name={t('weat.settings.use')} options={named(USE_BY)} value={settings.useBy} onChange={(useBy) => change({ useBy })} />
     </>

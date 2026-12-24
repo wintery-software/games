@@ -12,6 +12,8 @@ export default {
   fps: 'Frame rate',
   latency: 'Latency',
   control: 'Controls',
+  walkingCamera: 'Walking camera',
+  drivingCamera: 'Driving camera',
   autoClimb: 'Auto climb',
   use: 'Use items',
   press: 'Press',

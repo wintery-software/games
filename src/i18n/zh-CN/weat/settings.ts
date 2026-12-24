@@ -12,6 +12,8 @@ export default {
   fps: '帧率',
   latency: '延迟',
   control: '控制',
+  walkingCamera: '步行镜头',
+  drivingCamera: '驾车镜头',
   autoClimb: '自动攀爬',
   use: '使用道具',
   press: '单击',

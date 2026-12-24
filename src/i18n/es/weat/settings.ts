@@ -12,6 +12,8 @@ export default {
   fps: 'Fotogramas',
   latency: 'Latencia',
   control: 'Controles',
+  walkingCamera: 'Cámara a pie',
+  drivingCamera: 'Cámara al conducir',
   autoClimb: 'Trepar automáticamente',
   use: 'Usar objetos',
   press: 'Pulsar',

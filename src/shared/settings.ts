@@ -20,7 +20,7 @@ export const USE_BY = ['press', 'hold'] as const
 export type UseBy = (typeof USE_BY)[number]
 
 /** Weat's camera: free, it stays as the player turned it; else north is straight up, or it turns until the way they go is. */
-export const CAMERAS = ['free', 'north', 'forward'] as const
+export const CAMERAS = ['north', 'forward', 'free'] as const
 export type Camera = (typeof CAMERAS)[number]
 
 export type Settings = {

@@ -12,6 +12,8 @@ export default {
   fps: 'フレームレート',
   latency: '遅延',
   control: '操作設定',
+  walkingCamera: '徒歩の視点',
+  drivingCamera: '運転の視点',
   autoClimb: '自動でよじ登る',
   use: 'アイテムの使用',
   press: 'クリック',

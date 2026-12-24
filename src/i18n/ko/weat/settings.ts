@@ -12,6 +12,8 @@ export default {
   fps: '프레임 속도',
   latency: '지연 시간',
   control: '조작',
+  walkingCamera: '도보 시점',
+  drivingCamera: '운전 시점',
   autoClimb: '자동 오르기',
   use: '아이템 사용',
   press: '누르기',
