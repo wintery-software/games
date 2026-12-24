@@ -6,7 +6,7 @@ import { POINTS_MAX } from '../attributes'
 import { HEALTH_MAX } from '../day'
 import { EFFECTS, type EffectKind, effectOf } from '../effectKinds'
 import { GEAR_KINDS, gearOf, SPOILED, type Weapon, WEAPON_KINDS } from '../gear'
-import { AMMO, type AmmoKind, asideOf, type Gun, GUNS, type GunKind, leftAt, leftOnPlayers, mostOf, PIERCE, pierced, SHOT } from '../guns'
+import { AMMO, type AmmoKind, asideOf, type Gun, GUNS, leftAt, leftOnPlayers, mostOf, PIERCE, pierced, SHOT } from '../guns'
 import { BLAST, blastAt, gravesOf, varied } from '../harm'
 import { BLOWS, sweepAt } from '../horde'
 import { climbOf, shakeOf, thrownAfter } from '../recoil'
@@ -14,9 +14,8 @@ import { ROBOT_KINDS, ROBOT_LEVEL_MAX, robotOf, woundsBy } from '../robots'
 import { STRUCK_R } from '../shot'
 import { healthRate, melee, strayNow, swinging } from '../stats'
 import { type Fact, type GameFunction, HEALTH, over, share, until } from './kinds'
-import { effectWord, gearWord, pickOf, ROBOT_INPUT, robotWord, WEAPON_INPUT } from './words'
+import { effectWord, gearWord, GUN_KINDS, gunInput, pickGear, pickNamed, pickOf, ROBOT_INPUT, robotWord, WEAPON_INPUT } from './words'
 
-const GUN_KINDS = Object.keys(GUNS) as GunKind[]
 const AMMO_KINDS = Object.keys(AMMO) as AmmoKind[]
 /** (As far as an ordinary bomb of the workshop's goes.) */
 const BOMB_R = 2.7
@@ -114,7 +113,7 @@ export const COMBAT: readonly GameFunction[] = [
     ],
     trial: {
       inputs: [
-        pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('ar15')),
+        gunInput('ar15'),
         { key: 'far', name: '距离', unit: '米', first: 100, from: 0, to: 800, step: 5 },
         pickOf('gait', '姿态', ['站立', '步行', '奔跑']),
         { key: 'marksmanship', name: '射术', unit: '点', first: 0, from: 0, to: POINTS_MAX, step: 1 },
@@ -142,7 +141,7 @@ export const COMBAT: readonly GameFunction[] = [
     pages: [{ id: 'functions/carShot', name: '枪击车辆伤害' }],
     bars: [{ name: '各弹种穿透力', y: share, of: () => AMMO_KINDS.map((k) => ({ name: gearWord(k), value: PIERCE[k] })) }],
     trial: {
-      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('m82')), LEVEL_INPUT],
+      inputs: [gunInput('m82'), LEVEL_INPUT],
       facts: ({ gun, level }) => {
         const g: Gun = GUNS[GUN_KINDS[gun]]
         const { health, guard = 1 } = robotOf('riot', level)
@@ -175,7 +174,7 @@ export const COMBAT: readonly GameFunction[] = [
     ],
     pages: [{ id: 'guns', name: '武器' }],
     trial: {
-      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('ar15')), { key: 'far', name: '距离', unit: '米', first: 20, from: 1, to: 200, step: 1 }, pickOf('air', '位置', ['地面', '空中'], 1)],
+      inputs: [gunInput('ar15'), { key: 'far', name: '距离', unit: '米', first: 20, from: 1, to: 200, step: 1 }, pickOf('air', '位置', ['地面', '空中'], 1)],
       facts: ({ gun, far }) => [
         { name: '空中未命中率', ...share, value: GUNS[GUN_KINDS[gun]].airMiss },
         { name: '命中允许的偏离角度', unit: '度', value: degrees(Math.atan(STRUCK_R / far)) },
@@ -202,7 +201,7 @@ export const COMBAT: readonly GameFunction[] = [
     ],
     bars: [{ name: '各枪械的画面震动幅度', y: share, of: () => GUN_KINDS.map((k) => ({ name: gearWord(k), value: shakeOf(GUNS[k]) })).sort((a, b) => b.value - a.value) }],
     trial: {
-      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('m82'))],
+      inputs: [gunInput('m82')],
       facts: ({ gun }) => {
         const g: Gun = GUNS[GUN_KINDS[gun]]
         return [{ name: '后坐力', unit: '焦耳', value: g.recoil }, { name: '画面震动幅度', ...share, value: shakeOf(g) }, { name: '枪口上扬力度', unit: '倍', value: climbOf(g) }]
@@ -304,7 +303,7 @@ export const COMBAT: readonly GameFunction[] = [
       },
     ],
     trial: {
-      inputs: [pickOf('by', '来源', GRAVE_CAUSES.map((by) => GRAVE_WORDS[by])), { key: 'damage', name: '伤害', first: 40, from: 0, to: 200, step: 1 }, { key: 'cover', name: '衣物防护', ...share, first: 0, from: 0, to: 0.9, step: 0.01 }],
+      inputs: [pickNamed('by', '来源', GRAVE_CAUSES.map((by) => GRAVE_WORDS[by])), { key: 'damage', name: '伤害', first: 40, from: 0, to: 200, step: 1 }, { key: 'cover', name: '衣物防护', ...share, first: 0, from: 0, to: 0.9, step: 0.01 }],
       facts: ({ by, damage, cover }) => {
         const all = gravesOf(GRAVE_CAUSES[by], damage)
         return all.length ? all.map(([k, chance]) => ({ name: `${effectWord(k)}概率`, ...share, value: chance * (k === 'trauma' ? 1 : 1 - cover) })) : [{ name: '伤势', value: null }]
@@ -351,7 +350,7 @@ export const COMBAT: readonly GameFunction[] = [
       },
     ],
     trial: {
-      inputs: [pickOf('effect', '状态', LOSING.map(effectWord)), { key: 'health', name: HEALTH, first: HEALTH_MAX, from: 1, to: 200, step: 1 }, { key: 's', name: '时间', unit: '秒', first: 60, from: 1, to: 1800, step: 1 }],
+      inputs: [pickNamed('effect', '状态', LOSING.map(effectWord)), { key: 'health', name: HEALTH, first: HEALTH_MAX, from: 1, to: 200, step: 1 }, { key: 's', name: '时间', unit: '秒', first: 60, from: 1, to: 1800, step: 1 }],
       facts: ({ effect, health, s }) => {
         const k = LOSING[effect]
         let left = health
@@ -373,7 +372,7 @@ export const COMBAT: readonly GameFunction[] = [
     params: { gives: { name: '恢复量比例', ...share }, chance: { name: '中毒概率', ...share } },
     bars: [{ name: `变质食物恢复的${HEALTH}`, y: {}, of: () => FOODS.map((k) => ({ name: gearWord(k), value: (gearOf(k) as { health: number }).health * SPOILED.gives })).filter((f) => f.value > 0).sort((a, b) => b.value - a.value).slice(0, 12) }],
     trial: {
-      inputs: [pickOf('food', '食物', FOODS.map(gearWord), FOODS.indexOf('sandwich')), { key: 'n', name: '食用次数', unit: '次', first: 1, from: 1, to: 20, step: 1 }],
+      inputs: [pickGear('food', '食物', FOODS, 'sandwich'), { key: 'n', name: '食用次数', unit: '次', first: 1, from: 1, to: 20, step: 1 }],
       facts: ({ food, n }) => {
         const { health, stamina } = gearOf(FOODS[food]) as { health: number; stamina: number }
         return [
