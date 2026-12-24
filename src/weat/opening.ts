@@ -25,17 +25,28 @@ export const CAPTIONS = [
 ] as const
 export type CaptionKey = (typeof CAPTIONS)[number]['key']
 
-/** Where the camera is: what it looks at (m), how much of the world the picture is wide, how it is turned and how high over the ground it stands (rad). */
+/** Where a scene is on the land: the place all in it is told from (m), and how that is turned (rad): its x goes along a street there, its z across it. */
+export type Site = { x: number; z: number; turn: number }
+/** A place in a scene, on the land. */
+export const onLand = ({ x, z, turn }: Site, at: { x: number; z: number }) => ({ x: x + at.x * Math.cos(turn) + at.z * Math.sin(turn), z: z - at.x * Math.sin(turn) + at.z * Math.cos(turn) })
+/** Where the camera is, told from its scene's own place: what it looks at (m), how much of the world the picture is wide, how it is turned and how high over the ground it stands (rad). */
 export type Eye = { x: number; z: number; wide: number; turn: number; raised: number }
 /** The sun (degrees). */
 type Sun = { height: number; azimuth: number }
 export type SceneKey = 'hall' | 'street' | 'fire' | 'cellar' | 'dawn'
-/** From when to when (s), and where the camera glides from and to meanwhile. `set`: it is not on the land. `sun`, how much of the day's light there is (0 to 1) at its beginning and its end, and the weather: how cloudy and foggy it is, and the wind (m/s). */
-export type Scene = { key: SceneKey; from: number; to: number; eyes: readonly [Eye, Eye] } & ({ set: 'hall' | 'cellar' } | { set?: undefined; sun: Sun; day: readonly [number, number]; cloud: number; fog: number; wind: readonly [number, number] })
+/** From when to when (s), `at` which place, and where the camera glides from and to meanwhile. `set`: it is not on the land. `sun`, how much of the day's light there is (0 to 1) at its beginning and its end, and the weather: how cloudy and foggy it is, and the wind (m/s). */
+export type Scene = { key: SceneKey; from: number; to: number; eyes: readonly [Eye, Eye] } & ({ set: 'hall' | 'cellar' } | { set?: undefined; at: Site; sun: Sun; day: readonly [number, number]; cloud: number; fog: number; wind: readonly [number, number] })
 
 const NIGHT: Sun = { height: -5, azimuth: 300 }
-/** Along the street before the first door most people come to, which lies right across the picture. */
+/** Along a street that goes up across the picture, with its houses behind it. */
 const ACROSS = { turn: -Math.PI / 4, raised: Math.PI / 6 }
+/** The same, and the street comes down it. */
+const DOWN = { turn: Math.PI / 4, raised: Math.PI / 6 }
+/** Straight ahead, from low down. */
+const AHEAD = { turn: -Math.PI / 2, raised: 0.38 }
+const DEG = Math.PI / 180
+/** Downtown San José: East Santa Clara Street where Fifth Street meets it, with City Hall's open square on its near side; South Market Street at the great hotel, before the Plaza de César Chávez; and from that first crossing over the square to City Hall's own round hall. */
+const SITES = { street: { x: 5166, z: -128, turn: 63.3 * DEG }, fire: { x: 5283, z: 555, turn: -26.2 * DEG }, dawn: { x: 5166, z: -128, turn: -26.9 * DEG } }
 /** One after another, with no gap: from the dark into the dark. */
 export const SCENES: readonly Scene[] = [
   {
@@ -48,8 +59,8 @@ export const SCENES: readonly Scene[] = [
       { x: 0, z: -4.6, wide: 23, turn: -0.46, raised: 0.52 },
     ],
   },
-  { key: 'street', sun: NIGHT, day: [0.42, 0.04], cloud: 0.35, fog: 0, wind: [2, 1], from: 15.4, to: 32, eyes: [{ x: 553, z: 512, wide: 29, ...ACROSS }, { x: 580, z: 513, wide: 29, ...ACROSS }] },
-  { key: 'fire', sun: NIGHT, day: [0.06, 0.06], cloud: 0.5, fog: 0, wind: [1.5, 0.6], from: 32, to: 44.8, eyes: [{ x: 561.4, z: 512, wide: 23, ...ACROSS }, { x: 558.5, z: 509.6, wide: 23, ...ACROSS }] },
+  { key: 'street', at: SITES.street, sun: NIGHT, day: [0.42, 0.04], cloud: 0.35, fog: 0, wind: [2, 1], from: 15.4, to: 32, eyes: [{ x: -42, z: -6.5, wide: 36, ...ACROSS }, { x: -13, z: -6.5, wide: 36, ...ACROSS }] },
+  { key: 'fire', at: SITES.fire, sun: NIGHT, day: [0.06, 0.06], cloud: 0.5, fog: 0, wind: [1.5, 0.6], from: 32, to: 44.8, eyes: [{ x: -5, z: -4.4, wide: 27, ...DOWN }, { x: -9.5, z: -6, wide: 25, ...DOWN }] },
   {
     key: 'cellar',
     set: 'cellar',
@@ -60,7 +71,7 @@ export const SCENES: readonly Scene[] = [
       { x: 0.7, z: -0.2, wide: 14, turn: -0.3, raised: 0.56 },
     ],
   },
-  { key: 'dawn', sun: { height: 16, azimuth: 210 }, day: [0.62, 1], cloud: 0.1, fog: 0.08, wind: [1.2, 0.4], from: 57.5, to: 70, eyes: [{ x: 560.5, z: 513.2, wide: 23, ...ACROSS }, { x: 581.5, z: 513.2, wide: 23, ...ACROSS }] },
+  { key: 'dawn', at: SITES.dawn, sun: { height: 16, azimuth: 125 }, day: [0.62, 1], cloud: 0.1, fog: 0.08, wind: [1.2, 0.4], from: 57.5, to: 70, eyes: [{ x: 18, z: 1.5, wide: 26, ...AHEAD }, { x: 40, z: 1.5, wide: 34, ...AHEAD }] },
 ]
 export const OPENING_S = SCENES.at(-1)!.to
 
@@ -78,9 +89,9 @@ export const ESCAPE_S = 11.15
 export const ESCAPE_V = 13
 /** The street loses its lights from then on (s into the scene), and gets them back in the scene after it; so fast (m/s): each lamp in the picture as its breaker is heard to fall, and to close. */
 export const BLACKOUT_S = 7
-export const BLACKOUT_V = 27.7
+export const BLACKOUT_V = 21
 export const RELIT_S = 7
-export const RELIT_V = 14
+export const RELIT_V = 13.2
 /** The ranks at the end of the street come on (s); they stand still a moment more, and set out as one: their first three steps are heard as they fall (s after). */
 export const RANKS_S = 65
 export const RANKS_OFF_S = 1.27
@@ -88,8 +99,8 @@ export const RANKS_V = 1.024
 
 /** What is heard, one sound at a time: when (s), and how far off (m). */
 export const CUES: readonly { at: number; name: Sound; far: number; k?: number; /** Which of its recordings. */ cut?: number }[] = [
+  // (Those who cry out and run are in it.)
   { at: 11, name: 'opening-escape', far: 0 },
-  ...running(ESCAPE_S + 1, 3, 'run-stone', 3),
   ...running(15.8, 3.4, 'run-asphalt', 3),
   { at: 16.6, name: 'robot-siren', far: 24 },
   { at: 18.2, name: 'robot-run', far: 6 },
