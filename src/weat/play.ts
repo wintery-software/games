@@ -98,7 +98,7 @@ import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { GROUND, KEY, LABEL, NO_OFFER, OFFER, REACH } from './style'
 import { rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
-import { eyesOf, isGone, lossOf } from './taxiEyes'
+import { eyesOf, isGone, lossOf, meantHigh } from './taxiEyes'
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, healing, pace, type Part, rest, runStops, type Stat, stepEffort, strayNow, swinging } from './stats'
 import { Through } from './through'
@@ -2905,7 +2905,7 @@ export class Play {
     if ((c.barS -= dt) > 0) {
       c.bar ??= new Overhead(this.word(''))
       c.bar.tell({ health: 1 - lost })
-      this.setWord(c.bar.at, c.x, c.y + sizeOf(c.look).h + 0.3, c.z)
+      this.setWord(c.bar.at, c.x, c.y + Math.max(sizeOf(c.look).h, ...eyesOf(c.look).map((e) => e.high + e.h)) + 0.3, c.z)
     } else if (c.bar) c.bar.remove(), (c.bar = null)
   }
   /** A taxi of the machines is about something else: heard once; and as long as it goes for someone (turnRows). */
@@ -3872,7 +3872,7 @@ export class Play {
     this.strays = this.strays ? toward(this.strays, strays, 1 - Math.exp(-dt * STRAY_K)) : strays
 
     const cars = [...this.cars.values()]
-    const carIn: Parameters<typeof wayOfShot>[6] = (from, x, z, up, range) => carInWay(cars, from, x, z, up, range)?.at ?? null
+    const carIn = (from: Point, x: number, z: number, up: number, range: number) => carInWay(cars, from, x, z, up, range)?.at ?? null
     const targets = this.targets()
     const out = muzzleOf(stack!.kind as GunKind, g.isLong)
     const muzzle = (way: number, end: { x: number; z: number }) => {
@@ -4151,8 +4151,8 @@ export class Play {
     if (!near) return null
     const foe = this.meant(null, reach)
     if (foe && farOf(foe) < farOf(near)) return null
-    const [{ along, across, high }] = eyesOf(near.look)
-    return lossOf(near.look, near.harm.eyes) ? { car: near.id, along: 0, across: 0, high: 0.75 } : { car: near.id, along, across, high }
+    const [e] = eyesOf(near.look)
+    return lossOf(near.look, near.harm.eyes) ? { car: near.id, along: 0, across: 0, high: 0.75 } : { car: near.id, along: e.along, across: e.across, high: meantHigh(e) }
   }
   /** The way to strike: at what the pointer is on or by (`meant`), or over the ground it is on; or, with no point, at the nearest in reach. */
   private wayTo(point: { x: number; y: number } | null, reach: number) {

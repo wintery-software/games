@@ -14,7 +14,7 @@ import LANES from '@/weat/lanes.json'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { carInWay, MUZZLE_H, wayToCar } from '@/weat/shot'
-import { type Eye, eyeHealth, eyesOf, lossOf, seesTo, TAXIS_HAVE } from '@/weat/taxiEyes'
+import { type Eye, eyeHealth, eyesOf, lossOf, meantHigh, seesTo, TAXIS_HAVE } from '@/weat/taxiEyes'
 import type { Lane } from '@/weat/traffic'
 import { isInFirstPart, wholeLand } from './weatWholeLand'
 
@@ -50,12 +50,12 @@ describe.each(TAXIS)('the taxi %i', (look) => {
   const eyes = eyesOf(look)
   const car = { x: 0, y: 0, z: 0, facing: 0.7, look, harm: { eyes: 0 } }
   test('what it finds its way by is struck from all round it, near by and far off', () => {
-    const { along, across, high } = eyes[0]
+    const e = eyes[0]
     for (let i = 0; i < 24; i++)
       for (const far of [4.5, 8, 20, 45]) {
         const a = (i / 24) * Math.PI * 2
         const p = { x: Math.sin(a) * far, y: 0, z: Math.cos(a) * far }
-        const { facing, rise } = wayToCar(p, car, { along, across, high })
+        const { facing, rise } = wayToCar(p, car, { ...e, high: meantHigh(e) })
         expect(carInWay([car], { ...p, y: MUZZLE_H }, Math.sin(facing), Math.cos(facing), rise, 60)?.at, `${i} ${far}`).toMatchObject({ part: 'eye', at: 0 })
       }
   })
@@ -64,7 +64,7 @@ describe.each(TAXIS)('the taxi %i', (look) => {
       const k = 9 / off(e)
       const p = { ...inCar(car, e.along * k, e.across * k), y: 0 }
       if (!i) continue
-      const { facing, rise } = wayToCar(p, car, e)
+      const { facing, rise } = wayToCar(p, car, { ...e, high: meantHigh(e) })
       expect(carInWay([car], { ...p, y: MUZZLE_H }, Math.sin(facing), Math.cos(facing), rise, 60)?.at, `${i}`).toMatchObject({ part: 'eye', at: i })
     }
   })
@@ -81,9 +81,9 @@ describe.each(TAXIS)('the taxi %i', (look) => {
           expect(e.along * way.along + e.across * way.across, `${i} ${k}`).toBeGreaterThan(-0.9)
           continue
         }
-        expect(spot, `${i} ${k}`).toMatchObject({ along: e.along, across: e.across, high: e.high })
+        expect(spot, `${i} ${k}`).toMatchObject({ along: e.along, across: e.across, high: meantHigh(e) })
         const behind = spotOf(look, from, way, 1 << i)
-        expect(behind?.high).not.toBe(e.high)
+        expect(behind?.high).not.toBe(meantHigh(e))
       }
   })
   test('they stand on the car, not in it', () => {
@@ -112,7 +112,7 @@ describe.each(TAXIS)('the taxi %i', (look) => {
   test('without what it finds its way by it is after no one, tells of it once, and in the end stands for good', () => {
     for (const seed of [3, 4, 5]) {
       const { w, c, p } = meeting(look, 20, 3, seed)
-      run(w, 2.5)
+      run(w, 1)
       expect(c.hunt.who).toBe(p.id)
       const health = c.harm.health
       w.traffic['shot'](c, { far: 1, part: 'eye', at: 0 }, eyeHealth(eyes[0]) - 1, c, p.id)
@@ -169,7 +169,7 @@ test('the tall one goes astray: off its lane, round, and by fits; the golden one
       for (const seed of [3, 4, 5, 6]) {
         const { w, c, p } = meeting(look, 20, 3, seed)
         p.isSafe = true
-        w.traffic['shot'](c, { far: 1, part: 'eye', at: 0 }, 5000, c, null as never)
+        w.traffic['shot'](c, { far: 1, part: 'eye', at: 0 }, eyeHealth(eyesOf(look)[0]), c, null as never)
         let was = c.facing
         run(w, 10, () => {
           turn += Math.abs(Math.atan2(Math.sin(c.facing - was), Math.cos(c.facing - was)))

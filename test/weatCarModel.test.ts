@@ -50,11 +50,11 @@ describe.each(FINE)('the finely made car %i', (look) => {
     expect(trianglesOf(body)).toBeLessThan(200 + more)
     expect(trianglesOf(wheels.geometry)).toBeLessThan(120)
     expect(trianglesOf(lamps) + trianglesOf(brakes)).toBeLessThan(48)
-    const driven = harmedParts(look, 1, { ...unharmed(), driver: isTaxi(look) ? 'machine' : 'player', who: 'a' })
+    const driven = harmedParts(look, 1, { ...unharmed(look), driver: isTaxi(look) ? 'machine' : 'player', who: 'a' })
     expect(trianglesOf(driven.body)).toBeLessThan(816)
     expect(driven.glass).not.toBeNull()
     // (Left by who drove it, it is one of the many again.)
-    const left = harmedParts(look, 1, { ...unharmed(), driver: 'out' })
+    const left = harmedParts(look, 1, { ...unharmed(look), driver: 'out' })
     expect(left.glass).toBeNull()
     expect(trianglesOf(left.body)).toBeLessThan(260 + more)
     let sum = 0

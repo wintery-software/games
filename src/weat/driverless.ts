@@ -106,6 +106,9 @@ const WHIMS: Record<Loss, readonly { share: number; v: number; steer: readonly [
   ],
 }
 
+/** No faster than this (m/s) for so long (s), it stands against something. */
+const ASTRAY = { stuckV: 0.5, stuckS: 0.4 }
+
 type Taxi = CarInfo & { hunt: Hunt }
 export const lossOfTaxi = (c: CarInfo) => lossOf(c.look, c.harm.eyes)
 export const isSeenBy = (c: CarInfo, p: { x: number; z: number }) => {
@@ -221,8 +224,12 @@ export function goAstray(c: Taxi, loss: Loss, power: number, dt: number, time: n
   const hit = drive(d, c.look, wheel, (most / (v < 0 ? DRIVE.backV : DRIVE.v)) * power, dt, grid, others)
   Object.assign(c, { x: d.x, y: d.y, z: d.z, facing: turned(d.facing), tilt: d.tilt, v: d.v })
   Object.assign(hunt, { steer: d.steer, floors: d.floors })
-  // (What it ran into it is off again from, some other way.)
-  if (hit.v && hunt.whim) hunt.whim.until = Math.min(hunt.whim.until, time + 0.4)
+  // (Off again from what it ran into, or stands against, the other way.)
+  hunt.stuckS = v && Math.abs(c.v) < ASTRAY.stuckV ? hunt.stuckS + dt : 0
+  if (loss === 'strays' && v && !isDone && hunt.stuckS > ASTRAY.stuckS) {
+    hunt.stuckS = 0
+    hunt.whim = { v: v > 0 ? -4 : 6.5, steer: (0.3 + 0.7 * rnd()) * (rnd() < 0.5 ? -1 : 1), until: time + 0.7 + 0.8 * rnd() }
+  }
   return hit
 }
 /** At whoever it is after, or where it saw them last. */

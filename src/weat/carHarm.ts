@@ -4,7 +4,7 @@
 
 import { AXLE, sizeOf, taxiOf, TWO_SEATER } from './cars'
 import type { As } from './look'
-import { eyeIn, eyesOf, TAXIS_HAVE } from './taxiEyes'
+import { eyeIn, eyesOf, meantHigh, TAXIS_HAVE } from './taxiEyes'
 
 /** Much more than anyone has: it takes a gun or an explosive. */
 export const CAR_HEALTH = 800
@@ -117,8 +117,8 @@ export function spotOf(look: number, from: Spot, way: Spot, gone = 0, eyeMeant =
   const eye = eyeIn(look, gone, from, way, eyeMeant)
   const hull = hullSpot(look, from, way)
   if (!eye || eye.far > (hull?.far ?? Infinity)) return hull
-  const { along, across, high } = eyesOf(look)[eye.at]
-  return { along, across, high, far: eye.far }
+  const e = eyesOf(look)[eye.at]
+  return { along: e.along, across: e.across, high: meantHigh(e), far: eye.far }
 }
 function hullSpot(look: number, from: Spot, way: Spot): (Spot & { far: number }) | null {
   const { w, l, h, hood, from: back, to: front } = sizeOf(look)

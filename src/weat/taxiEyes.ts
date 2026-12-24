@@ -31,6 +31,8 @@ export const eyesOf = (look: number) => {
   return kind ? EYES[kind] : NONE
 }
 export const eyeHealth = ({ is }: Eye) => TAXIS_HAVE[is]
+/** One who means it aims so high on it: above its middle, over the edge of the roof before it. */
+export const meantHigh = ({ high, h }: Eye) => Math.min(2, high + h / 2)
 export const isGone = (gone: number, i: number) => !!(gone & (1 << i))
 
 /** What it does without what it finds its way by. */

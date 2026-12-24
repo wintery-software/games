@@ -1036,7 +1036,7 @@ export class Traffic {
     if (!harm.health && !harm.burnS) (harm.burnS = BURN_S), (c.litBy = by ?? c.hunt.lostBy)
     if (by) this.frighten(c, by, true)
     // (Who strikes one has it after them, wherever they are, but on a side it does not see to.)
-    const who = isTaxi && by && c.hunt.who === null && !harm.burnS ? this.host.people().find((p) => p.id === by && !p.isSpared && !p.isFolk && isSeenBy(c, p)) : undefined
+    const who = isTaxi && by && !lossOfTaxi(c) && c.hunt.who === null && !harm.burnS ? this.host.people().find((p) => p.id === by && !p.isSpared && !p.isFolk && isSeenBy(c, p)) : undefined
     if (who) goFor(c, who, this.time)
     this.harmed.set(c, { x: at.x, y: at.y, z: at.z })
   }
