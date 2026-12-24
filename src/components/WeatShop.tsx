@@ -47,7 +47,7 @@ export const ShopPanel = (props: PanelProps) => (
 )
 
 /** What is in the window. (The admin page shows it too, as the players see it: WeatAdminPreview.tsx.) */
-export function ShopView({ fixture, own, play, shows, ask, pictureOf }: Omit<PanelProps, 'play'> & { play: Pick<PanelProps['play'], 'heardCoins'> }) {
+export function ShopView({ fixture, own, play, shows, ask, pictureOf }: Omit<PanelProps, 'play'> & { play: Pick<PanelProps['play'], 'heardTrade'> }) {
   const { shop: id, stock, bought, isSale } = (shows ?? {}) as Partial<ShopShows>
   const shop = shopOf(id)
   const [now, setNow] = useState(Date.now)
@@ -66,7 +66,7 @@ export function ShopView({ fixture, own, play, shows, ask, pictureOf }: Omit<Pan
     return () => clearInterval(timer)
   }, [])
   useNews(shows, () => {
-    if (bought || isSale) play.heardCoins()
+    if (bought || isSale) play.heardTrade()
   })
 
   // (Another truck has come, or is about to by the server's clock: what it brought is asked for until it is told.)

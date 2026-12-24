@@ -374,6 +374,7 @@ function PadButton({ action, onHold }: { action: ButtonAction; onHold: PadHold }
       className={`w-12 touch-none !px-0 ${isPressed ? PRESSED : ''}`}
       aria-label={t(`shared.pad.act.${action}`)}
       aria-pressed={isPressed}
+      data-held
       onPointerDown={(e) => {
         // (Not taking the focus from the game.)
         e.preventDefault()

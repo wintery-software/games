@@ -27,7 +27,7 @@ type Screen = keyof typeof SCREENS
 const TILL: Fixture = { id: 'till-preview', kind: 'till', x: 0, z: 0, w: 1, d: 1, faces: 'south', does: 'shop' }
 const CUSTOMER_COINS = 1000
 const CUSTOMER = { coins: CUSTOMER_COINS, pack: newPack(0) } as Own
-const SILENT = { heardCoins: () => {} }
+const SILENT = { heardTrade: () => {} }
 const STEP_MIN = 10
 const DAY_MIN = 24 * 60
 const clock = (min: number) => `${`${Math.floor(min / 60)}`.padStart(2, '0')}:${`${Math.floor(min % 60)}`.padStart(2, '0')}`

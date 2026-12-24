@@ -239,6 +239,8 @@ export class Stage {
   private burning = new Map<number, Fire[]>()
   /** Cars that burn, or did. */
   private alight = new Map<CarModel, Fire>()
+  /** How near a fire is to a place, 0 (none in earshot) to 1 (beside it), and how large. */
+  fireNear = (p: { x: number; y: number; z: number }) => this.fires.nearTo(p)
   private choseS = 0
   /** (The world is first seen with north up.) */
   readonly turning = new Turning(NORTH_TURN)

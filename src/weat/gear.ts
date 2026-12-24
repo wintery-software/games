@@ -14,7 +14,7 @@ import { graded, QUALITIES, type Quality } from './quality'
 export type Weapon = { is: 'weapon'; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; critical?: number; moreXp?: number; rending?: number; stunning?: number; easy?: number }
 /** `gives`: an effect, for so long (s), and `powers`, how strong, of one that may be more or less so. `cures`: those it ends. `takesS`: how long it takes to eat, drink or put on (s); without it, by its weight (`takesOf`). */
 type Remedy = { kg: number; health: number; stamina: number; takesS?: number; gives?: Partial<Record<EffectKind, number>>; powers?: Powers; cures?: readonly EffectKind[]; stack: number }
-export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number }
+export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number; /** Drunk, not chewed. */ isDrink?: true }
 /** `isSwallowed`: taken by mouth, not put on. */
 export type Medicine = Remedy & { is: 'medicine'; isSwallowed?: boolean }
 /** What weapons are made better with: taken out of others at the workbench, as good as those were. */
@@ -41,9 +41,9 @@ export const GEAR = {
   sledgehammer: weapon(64, 1.75, 120, 1.55, 180, 5, 2, 5),
   ram: weapon(78, 1.5, 70, 2.1, 260, 16, 3, 3),
 
-  water: food(0.5, 0, 22, 730, 730, { takesS: 3, cures: ['poison'] }),
-  soda: food(0.36, 0, 18, 270, 270, { takesS: 3.5, gives: { energized: 45 } }),
-  sportsDrink: food(0.6, 0, 35, 270, 270, { takesS: 4, gives: { energized: 120 }, cures: ['poison'] }),
+  water: food(0.5, 0, 22, 730, 730, { takesS: 3, isDrink: true, cures: ['poison'] }),
+  soda: food(0.36, 0, 18, 270, 270, { takesS: 3.5, isDrink: true, gives: { energized: 45 } }),
+  sportsDrink: food(0.6, 0, 35, 270, 270, { takesS: 4, isDrink: true, gives: { energized: 120 }, cures: ['poison'] }),
   energyBar: food(0.06, 4, 22, 180, 180, { takesS: 2.5, stack: 10 }),
   chips: food(0.1, 3, 10, 60, 60, { takesS: 5 }),
   jerky: food(0.1, 9, 16, 365, 365, { takesS: 6, stack: 10 }),

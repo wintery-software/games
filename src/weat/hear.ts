@@ -8,6 +8,7 @@ import { HEIGHT, type Grid } from './grid'
 import { DRY_GRASS, isGrass, kindOf, plainOf, type Kind } from './kinds'
 import type { Piece } from './machine'
 import { isWetAt } from './walk'
+import type { ZombieSound } from './zombieVoices'
 
 /** What a thing sounds made of; and what a foot can fall on besides. */
 export type Stuff = 'plant' | 'earth' | 'sand' | 'stone' | 'wood' | 'metal' | 'glass'
@@ -16,10 +17,10 @@ export type Ground = Stuff | 'dry' | 'gravel' | 'asphalt' | 'wet' | 'snow' | 'wa
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | `reload-pistol${'' | '-drop'}` | `reload-${'rifle' | 'bolt' | 'marksman' | 'heavy' | 'cylinder'}${'' | '-out'}` | `reload-${'cylinder' | 'shell' | 'round'}-round` | 'reload-hunting-out' | 'reload-shell' | 'reload-round' | `reload-${'garand' | 'mosin' | 'kar98k' | 'sks' | 'm1911'}${'' | '-out'}` | `reload-${'mosin' | 'kar98k' | 'sks'}-clip` | 'clip-ping' | `horn-${Make}` | `horn-${Make}-long` | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | `engine-start-${Make}` | 'engine-stop' | 'tyre-burst' | `car-${'glass-crack' | 'glass-break' | 'hit' | 'crash-light' | 'crash-heavy' | 'door-open' | 'door-shut' | 'no-fuel'}` | 'ram' | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
+export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | ZombieSound | 'pick' | 'coins' | 'trade' | 'level' | 'press' | 'search' | 'eat' | 'drink' | 'treat' | 'gun-empty' | `reload-pistol${'' | '-drop'}` | `reload-${'rifle' | 'bolt' | 'marksman' | 'heavy' | 'cylinder'}${'' | '-out'}` | `reload-${'cylinder' | 'shell' | 'round'}-round` | 'reload-hunting-out' | 'reload-shell' | 'reload-round' | `reload-${'garand' | 'mosin' | 'kar98k' | 'sks' | 'm1911'}${'' | '-out'}` | `reload-${'mosin' | 'kar98k' | 'sks'}-clip` | 'clip-ping' | `horn-${Make}` | `horn-${Make}-long` | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | `engine-start-${Make}` | 'engine-stop' | 'tyre-burst' | `car-${'glass-crack' | 'glass-break' | 'hit' | 'crash-light' | 'crash-heavy' | 'door-open' | 'door-shut' | 'no-fuel'}` | 'ram' | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
 /** What goes on all the time, each from 0 (not heard) to 1. */
-export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number; /** The lift one rides. */ lift: number }
-export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0, shower: 0, lift: 0 }
+export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number; /** The lift one rides. */ lift: number; /** The fire nearest. */ fire: number }
+export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0, shower: 0, lift: 0, fire: 0 }
 
 /**
  * How a gun is heard to be filled. `out`: at once, what was in it going, or its bolt opened; `each`: then its rounds put
@@ -87,7 +88,7 @@ export function fillingOf(c: Change, s: number, longOf: LongOf): { sound: Sound;
 type Place = { x: number; y: number; z: number }
 type Walking = Place & { stride: number }
 type MachineNear = Place & { far: number; goingS: number; pieces: readonly Piece[] }
-type Air = { day: number; rain: number; snow: number; storm: number; white: number; windV: number; /** A shower's water, 0 to 1. */ shower?: number }
+type Air = { day: number; rain: number; snow: number; storm: number; white: number; windV: number; /** A shower's water, 0 to 1. */ shower?: number; /** The fire nearest, 0 (none in earshot) to 1 (beside it). */ fire?: number }
 
 /** Of the ground, so much is white before a foot falls on snow. */
 const SNOW_WHITE = 0.5
@@ -233,6 +234,7 @@ export class Ears {
       propeller: near('propeller'),
       shower: air.shower ?? 0,
       lift: 0,
+      fire: air.fire ?? 0,
     })
   }
 

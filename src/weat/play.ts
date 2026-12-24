@@ -93,6 +93,7 @@ import { SHOPS } from './shops'
 import { hasSight } from './weaponAffixes'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
+import { ZombieVoices } from './zombieVoices'
 import { isHard, type Rises } from './zones'
 import { newCode } from '@/shared/codes'
 import { Link } from '@/shared/online'
@@ -561,6 +562,7 @@ export class Play {
   private askedAt = new Map<number, number>()
   private wanted = new Set<number>()
   private ears: Ears
+  private voices: ZombieVoices
   private link: ReturnType<Host['link']>
   private me: (Walker & Stood & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
   private own: Own = NOTHING
@@ -785,6 +787,7 @@ export class Play {
     this.landing = this.askForLand()
     this.navigation = new Navigation({ shown: (leads) => hears.shown({ leads }), say: hears.say })
     this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
+    this.voices = new ZombieVoices((name, x, y, z) => this.sound(name, x, y, z))
     const onLink = (isUp: boolean) => {
       this.latencyMs = this.pingAt = null
       hears.shown({ isUp })
@@ -1188,7 +1191,7 @@ export class Play {
     } else if (m.t === 'own') {
       const { t: _t, ...own } = m
       const { level } = levelOf(own.xp)
-      if (this.me && level > levelOf(this.own.xp).level) this.gain(this.word(LEVEL, t('weat.world.levelUp', { n: level })), this.me.x, this.me.y + 2.6, this.me.z)
+      if (this.me && level > levelOf(this.own.xp).level) this.gain(this.word(LEVEL, t('weat.world.levelUp', { n: level })), this.me.x, this.me.y + 2.6, this.me.z), this.sound('level', this.me.x, this.me.y, this.me.z)
       this.own = own
       // (What the fallen wore lies on the ground by now, but they are seen in it until they are up.)
       if (own.health > 0) this.dressMe(own)
@@ -1369,12 +1372,13 @@ export class Play {
       else if (z) this.zombieGone(z)
     } else if (n.t === 'zombieBlow') {
       const z = this.zombies.get(n.id)
-      if (z) (z.blowS = n.s), z.model.userData.motion.blow(n.what, n.s)
+      if (z) (z.blowS = n.s), z.model.userData.motion.blow(n.what, n.s), this.voices.blow(n.what, z)
     } else if (n.t === 'zombieHurt') this.zombieHurt(n)
     else if (n.t === 'zombieDied') {
       const z = this.zombies.get(n.id)
       if (!z) return
       this.zombies.delete(n.id)
+      this.voices.gone(n.id)
       z.bar?.remove()
       z.bar = null
       z.deadS = 0
@@ -1918,6 +1922,7 @@ export class Play {
     this.setNear(thing)
     if (thing.does === 'bathe') return this.bathe(thing)
     this.askThing(thing.id, ask)
+    if (thing.does === 'search') this.sound('search', me.x, me.y, me.z)
     // (Talked to, a person has a window of their own.)
     const used = thing.giver && ask?.talks ? { ...thing, does: 'talk', name: thing.giver } : thing
     this.opened = this.room ? used : null
@@ -2192,8 +2197,8 @@ export class Play {
   }
 
   /** Coins change hands, heard where the player is. */
-  heardCoins() {
-    if (this.me) this.sound('coins', this.me.x, this.me.y, this.me.z)
+  heardTrade() {
+    if (this.me) this.sound('trade', this.me.x, this.me.y, this.me.z)
   }
 
   /** Up again: the controls are the player's once more, and the world is as it is by now. */
@@ -2293,6 +2298,7 @@ export class Play {
       this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`), lastsS: LOSS_S })
       if (!isWound && this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500), (this.joltedFor = this.swungAt)
     }
+    if (!isWound && n.health > 0) this.voices.hurt(z)
     if (!isWound) this.landed(n.by, { x: z.x, y: z.y, z: z.z, damage: n.damage })
   }
   /** The sound of a blow that lands, by what whoever struck has in hand. */
@@ -2311,6 +2317,7 @@ export class Play {
     this.stage.remove(z.model)
     z.bar?.remove()
     this.zombies.delete(z.id)
+    this.voices.gone(z.id)
   }
   private dropWord = (d: Pick<Drop, 'kind' | 'q' | 'n'>) => (d.kind === 'coins' ? this.word(LABEL, t('weat.world.coins', { times: timesText(d.n) })) : this.gearWord(LABEL, { kind: d.kind, q: d.q, n: d.n }))
   /** The words that stay over things, in another language now. */
@@ -2750,7 +2757,7 @@ export class Play {
     this.uses.set(id, { kind, slot, ring, end: ringIn(ring, this.stage.gearPicture(kind), s, goneS), overS: 0 })
     this.stage.hold(p.model, kind)
     p.model.userData.motion.use(s - goneS, isSwallowed(gear))
-    this.sound(gear.is === 'food' ? 'eat' : 'treat', p.x, p.y, p.z)
+    this.sound(gear.is !== 'food' ? 'treat' : gear.isDrink ? 'drink' : 'eat', p.x, p.y, p.z)
     if (!isMe) return
     // (No gun is filled meanwhile.)
     this.stopFilling()
@@ -3164,7 +3171,7 @@ export class Play {
     // (At the wheel they have no hand free for a weapon.)
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
     const gear = pack[hand] && gearIn(pack[hand])
-    if (gear?.is === 'gun') return this.shoot(now, point, gear)
+    if (gear?.is === 'gun') return this.shoot(now, point, gear, isFirst)
     if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') {
       // (Pressed again while something is eaten, it neither breaks that off nor begins another.)
       return isFirst && (this.isHeldToUse || !this.usedBy(me.id)) ? this.consumeHeld(hand, now) : undefined
@@ -3182,11 +3189,12 @@ export class Play {
     if (!this.being.isTireless) strain(this.stamina, swingCost(w) * effort(this.own).value), this.hears.stamina(this.stamina)
     this.swept(me, me.model, this.inHand, facing)
   }
-  private shoot(now: number, point: { x: number; y: number } | null, g: Gun) {
+  private shoot(now: number, point: { x: number; y: number } | null, g: Gun, isFirst: boolean) {
     const me = this.me!
     if (now < this.loadedAt || now - this.swungAt < g.everyS * 1000) return
     const { pack, hand } = this.own
-    if (!pack[hand]!.loaded && !this.being.hasEndlessRounds) return this.reload()
+    // (Pressed on nothing, it is heard to be empty.)
+    if (!pack[hand]!.loaded && !this.being.hasEndlessRounds) return isFirst && this.sound('gun-empty', me.x, me.y, me.z), this.reload()
     // (A picture late is made up for by the next: a fast gun keeps its rate whatever the screen's.)
     const due = this.swungAt + g.everyS * 1000
     this.swungAt = now - due < SHOT_DUE_MS ? due : now
@@ -3886,7 +3894,7 @@ export class Play {
     this.stage.frame(isStill || !RULES.isBuildable ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })
     const day = dayAt(this.now)
     const machines = [...this.tablets.values()].flatMap((t) => t.machine ?? [])
-    if (this.isIn) this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { ...air, shower: this.bath?.bathing.water }, this.lift?.ride.hum)
+    if (this.isIn) this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { ...air, shower: this.bath?.bathing.water, fire: this.room ? 0 : this.stage.fireNear(me) }, this.lift?.ride.hum)
     this.turnLift(clockDt)
 
     // The camera follows them, evenly.
@@ -4292,6 +4300,7 @@ export class Play {
     const near = 1 - Math.exp(-dt * 11)
     const people = [...(this.fallen ? [] : [this.me!]), ...[...this.players.values()].filter((p) => !p.isDown)]
     const levels: { word: HTMLElement; x: number; y: number; far: number }[] = []
+    this.voices.pass(dt)
     for (const z of this.zombies.values()) {
       const [fromX, fromY, fromZ] = [z.x, z.y, z.z]
       if (z.isGone) this.gather(z, dt)
@@ -4305,6 +4314,7 @@ export class Play {
       z.isAfter = toward(z.isAfter, isAfter ? 1 : 0, 1 - Math.exp(-dt * 6))
       if (isAfter && this.me && Math.hypot(this.me.x - z.x, this.me.z - z.z) < AFTER_R) this.beset = performance.now()
       z.blowS -= dt
+      this.voices.turn({ id: z.id, kind: z.kind, x: z.x, y: z.y, z: z.z, v: dt ? Math.hypot(z.x - fromX, z.z - fromZ) / dt : 0, stride: z.stride, isAfter }, dt)
       this.poseZombie(z, speedOf(z, fromX, fromY, fromZ, dt), dt)
       this.comeDown(z.model)
       this.stage.outline(z.model, Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < OUTLINE_R ? (isDark ? 'foeInDark' : 'foe') : null)

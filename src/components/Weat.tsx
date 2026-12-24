@@ -161,6 +161,8 @@ export default function Weat() {
     </FloatingWindows>
   )
 }
+/** What sounds as a button does when it is pressed. */
+const PRESSED_KINDS = 'button, a[href], [role="button"], [role="tab"], [role="radio"], [role="switch"], [role="option"], [role^="menuitem"]'
 /** Where each window is until it is moved: at the sides, the player in sight between them. */
 const WINDOW_PLACES = {
   thing: { x: 0, y: 0.5 },
@@ -373,6 +375,16 @@ function Game() {
       silence()
       made.end()
     }
+  }, [])
+
+  // (What is pressed on the page is just heard; not the pad's, held to act in the game.)
+  useEffect(() => {
+    const pressed = ({ target }: MouseEvent) => {
+      const on = target instanceof Element && target.closest(PRESSED_KINDS)
+      if (on && !on.closest('[data-held], [aria-disabled="true"], [data-disabled]') && settingsNow().effects) playSound('press', 0)
+    }
+    document.addEventListener('click', pressed, true)
+    return () => document.removeEventListener('click', pressed, true)
   }, [])
 
   const isInCar = !!shown.drives

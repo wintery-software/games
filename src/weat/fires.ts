@@ -16,6 +16,8 @@ const COLUMN_PUFFS = 26
 /** How far one is seen (m): a fire, and a column, that leans in over the picture from outside it. */
 const FIRE_R = 60
 const COLUMN_R = 95
+/** And how far off its flames are heard (m). */
+const HEARD_R = 11
 /** How high a column goes (m), and how long its smoke takes (s). */
 const COLUMN_H = 26
 const COLUMN_S = 17
@@ -115,6 +117,11 @@ export class Fires {
   /** Where their light comes from. */
   *lights() {
     for (const f of [...this.near, ...this.high]) if (f.flame > 0.2 && f.left > 0.01) yield { at: new T.Vector3(f.x, f.y + 0.5 + f.size * 0.6, f.z), k: f.left * f.size * (0.8 + 0.2 * Math.sin(this.time * 11 + f.phase * 40) * Math.sin(this.time * 7.3 + f.phase * 9)) }
+  }
+
+  /** How well the loudest of them is heard at a place, 0 (none in earshot) to 1. (A great one is no louder than one can be.) */
+  nearTo(p: { x: number; y: number; z: number }) {
+    return Math.max(0, ...this.near.map((f) => Math.min(1, f.flame * f.size) * (1 - Math.hypot(f.x - p.x, f.y - p.y, f.z - p.z) / HEARD_R)))
   }
 
   /** `day`: from 0, night, to 1; `leftAt`: how much of what is at a place is seen (veil.ts). */

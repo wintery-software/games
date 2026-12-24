@@ -4,7 +4,7 @@
 
 import type { Food } from './gear'
 
-type More = Partial<Pick<Food, 'gives' | 'cures' | 'stack' | 'takesS'>>
+type More = Partial<Pick<Food, 'gives' | 'cures' | 'stack' | 'takesS' | 'isDrink'>>
 export const food = (kg: number, health: number, stamina: number, roomDays: number, fridgeDays: number, more: More = {}): Food => ({ is: 'food', kg, health, stamina, roomDays, fridgeDays, stack: 5, ...more })
 
 /** Two hours: what must be kept cold lasts no longer in a room. */
@@ -15,9 +15,9 @@ const HALF_RAW: More = { gives: { poison: 15 } }
 
 /** To be eaten as it is. */
 const READY = {
-  milk: food(1, 10, 22, COLD, 7, { takesS: 5 }),
-  orangeJuice: food(1, 8, 26, COLD, 14, { takesS: 5, gives: { energized: 60 } }),
-  coldBrew: food(0.33, 0, 20, 270, 270, { takesS: 3.5, gives: { energized: 240 } }),
+  milk: food(1, 10, 22, COLD, 7, { takesS: 5, isDrink: true }),
+  orangeJuice: food(1, 8, 26, COLD, 14, { takesS: 5, isDrink: true, gives: { energized: 60 } }),
+  coldBrew: food(0.33, 0, 20, 270, 270, { takesS: 3.5, isDrink: true, gives: { energized: 240 } }),
   banana: food(0.15, 6, 14, 4, 6, { takesS: 3 }),
   orange: food(0.2, 8, 12, 10, 21, { takesS: 6, cures: ['poison'] }),
   lettuce: food(0.4, 4, 4, 1, 10, { takesS: 5 }),

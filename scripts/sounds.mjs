@@ -4,8 +4,8 @@
 // It says which files are missing, which the list has not got, and which are not as the list's rules have them; and
 // writes README.md beside the list from it, for whoever makes them. With --from, the sounds in that folder (laid out as
 // the list is; mp3, wav, ogg, flac, m4a, aac or opus) are first put in the place of those of the same name. More or fewer takes
-// than there were (-1, -2 and on), and the first file of one that was wanted, are written into the list. (A wanted one is
-// heard only once the code plays it: sound.ts.) ffmpeg does the reading.
+// than there were (-1, -2 and on), and the first file of one that was wanted, are written into the list. (A wanted one the
+// code plays already: it is heard as soon as its file is there.) ffmpeg does the reading.
 
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -173,7 +173,7 @@ ${Object.entries(list.folders).map(([folder, title]) => `## ${title}（\`${folde
 
 # 尚缺的声音
 
-以下声音游戏中尚未使用。文件名已定，制作后同样放入对应目录；文件到位后还须在代码中接入。
+以下声音已在游戏中接入，尚无文件，因此暂不播放。文件放入对应目录后即可听到；标有变体数的，文件名以 \`-1\`、\`-2\` 连续编号。
 
 | 文件 | 何时播放 | 应是怎样的声音 |
 |---|---|---|
