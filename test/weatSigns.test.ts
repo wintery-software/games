@@ -2,14 +2,16 @@
 
 
 import { Color } from 'three'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test } from 'vitest'
 
 import { doorsOf } from '@/weat/doors'
 import { chunkOf, cornerOf, squaresIn } from '@/weat/grid'
 import { Builder } from '@/weat/model'
 import { PLACES } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
-import { drawSign, GLYPHS, SHUT_SIGNS, SIGNS, unlettered, WALL_SIGNS, widthOf } from '@/weat/signs'
+import { setShopNames } from '@/weat/shopNames'
+import { shopOf } from '@/weat/shops'
+import { drawSign, GLYPHS, linesOf, SHUT_SIGNS, SIGNS, squaresOf, unlettered, WALL_SIGNS, widthOf } from '@/weat/signs'
 import { wholeLand } from './weatWholeLand'
 
 const made = await wholeLand()
@@ -92,4 +94,30 @@ test('nothing of the real letters is left on the store, the pumps\' roof and the
   const left = (of: typeof made) => [[20, 580, 210, 700], [500, 390, 590, 510]].flatMap(([ax, az, bx, bz]) => [...squaresIn(ax, az, bx, bz)]).reduce((sum, c) => sum + (of.fineOf(c)?.slopes.filter((s) => tones.has(s.tone)).length ?? 0), 0)
   expect(left(made)).toBeGreaterThan(300)
   expect(left(bare)).toBe(0)
+})
+
+afterEach(() => setShopNames({}))
+test('a shop given another name has it on every sign of its own, no longer than there is room for', () => {
+  const signs = [...Object.values(SIGNS), ...Object.values(SHUT_SIGNS).flat(), ...WALL_SIGNS].filter((s) => s.of)
+  expect(new Set(signs.map((s) => s.of))).toEqual(new Set(['reeds', 'aid', 'costco-gas']))
+  const before = signs.map(linesOf)
+  const name = 'The Longest Name That There Could Ever Be'.slice(0, 40)
+  setShopNames(Object.fromEntries(signs.map((s) => [s.of!, { zh: name, other: null }])))
+  for (const [i, sign] of signs.entries()) {
+    expect(shopOf(sign.of)).toBeTruthy()
+    const text = linesOf(sign).map((l) => l.text).join(' ').toLowerCase()
+    expect(text.replace('⌖ ', '')).toContain(name.toLowerCase())
+    const model = new Builder(1)
+    drawSign(model, { ...sign, wall: [[0, 0], [100, 0]], along: 50 }, 0)
+    const at = model.geometry().getAttribute('position')
+    for (let k = 0; k < at.count; k++) expect(Math.abs(at.getX(k) - 50)).toBeLessThan(sign.w / 2 + 0.2)
+    setShopNames({})
+    expect(linesOf(sign)).toEqual(before[i])
+    setShopNames(Object.fromEntries(signs.map((s) => [s.of!, { zh: name, other: null }])))
+  }
+})
+test('a letter in squares is as few boxes, and all of them', () => {
+  const rows = ['.##.', '.##.', '####', '#..#'].map((r) => [...r].map((c) => c === '#'))
+  const boxes = squaresOf(rows)
+  expect(boxes).toEqual([[1, 0, 2, 2], [0, 2, 4, 1], [0, 3, 1, 1], [3, 3, 1, 1]])
 })

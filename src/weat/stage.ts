@@ -67,6 +67,8 @@ import { PLAYER_H } from './walk'
 import { ROOF_SINKS, ROOF_SINKS_PARS, Veil, veilIn, VEIL_PARS } from './veil'
 import type { SwingDoor } from './swing'
 import { PaperModel } from './paperModel'
+import { pageInk } from './print'
+import { printWith } from './signs'
 import type { Paper } from './range'
 import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
@@ -370,6 +372,7 @@ export class Stage {
     readonly canvas: HTMLCanvasElement,
     private grid: Grid,
   ) {
+    printWith(pageInk)
     this.orient()
     this.gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
     this.gl.setPixelRatio(1)

@@ -6,7 +6,8 @@ import { FieldError } from '@/components/ui/field'
 import { NotAdmin, NotLoaded, type Trouble, useAskBeforeLeaving } from '@/components/WeatAdminSection'
 import { type EconomyChange, economyFrom, type EconomyItem, type EconomyKept, setEconomy } from '@/weat/economy'
 import { fieldOf } from '@/weat/economyFields'
-import { type ShopName, type ShopNames, setShopNames } from '@/weat/shopNames'
+import { placeName } from '@/weat/say'
+import { type ShopName as Given, type ShopNames, setShopNames } from '@/weat/shopNames'
 import type { ShopNow } from '@/weat/shopBooks'
 import type { Rises } from '@/weat/zones'
 
@@ -36,7 +37,7 @@ export type Draft = {
   trouble: Trouble
   isBusy: boolean
 }
-export type AdminShop = ShopNow & ShopName
+export type AdminShop = ShopNow & Given
 /** `at`: when it was asked (ms). */
 export type Live = { shops: readonly AdminShop[]; online: number; rises: Rises; at: number; reload: () => Promise<void> }
 
@@ -127,6 +128,12 @@ export function WeatAdminData({ children }: { children: ReactNode }) {
     </LiveContext.Provider>
   )
 }
+/** A shop's name, as it is now. */
+export function ShopName({ id }: { id: string }) {
+  useContext(LiveContext)
+  return placeName(id)
+}
+
 const State = createContext<'here' | 'failed' | 'stranger' | null>(null)
 const Again = createContext(() => {})
 
