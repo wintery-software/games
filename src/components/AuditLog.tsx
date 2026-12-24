@@ -128,7 +128,7 @@ function Change({ all }: { all: readonly AuditEntry[] }) {
           {reason}
         </span>
       </div>
-      <ul className="flex flex-col gap-x-4 gap-y-1.5 rounded-xl bg-muted/50 px-3 py-2.5 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_minmax(0,1fr)_auto]">
+      <ul className="flex flex-col gap-x-4 gap-y-1.5 rounded-xl bg-muted/50 px-3 py-2.5 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_minmax(0,1fr)_auto]">
         {(isAll ? all : all.slice(0, ROWS_SHOWN)).map((e) => (
           <OneChange key={e.id} entry={e} />
         ))}

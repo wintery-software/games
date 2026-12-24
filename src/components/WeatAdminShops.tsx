@@ -3,7 +3,7 @@ import { useForm } from '@tanstack/react-form'
 import { ChevronRight, Pencil } from 'lucide-react'
 import * as z from 'zod'
 
-import { sendAdmin } from '@/components/AuditReason'
+import { sendAdmin, unlessAsked } from '@/components/AuditReason'
 import { openPage, PageActions } from '@/components/AdminShell'
 import { TimeRangePicker } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
@@ -239,7 +239,7 @@ function NameButton({ shop }: { shop: AdminPlace }) {
   const [isOpen, setIsOpen] = useState(false)
   const isEdited = shop.zh !== null || shop.other !== null
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover open={isOpen} onOpenChange={unlessAsked(setIsOpen)}>
       <PopoverTrigger render={<Button variant="ghost" size={isEdited ? 'sm' : 'icon-sm'} aria-label={`${placeName(shop.id)}：修改名称`} />}>
         <Changed edit={isEdited ? 'edited' : null} />
         <Pencil />

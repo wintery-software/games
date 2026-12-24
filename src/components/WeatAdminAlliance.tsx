@@ -4,7 +4,7 @@ import { Pencil } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import * as z from 'zod'
 
-import { sendAdmin } from '@/components/AuditReason'
+import { sendAdmin, unlessAsked } from '@/components/AuditReason'
 import { PageActions } from '@/components/AdminShell'
 import { AskedPages, useAskedPages } from '@/components/Pages'
 import { type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
@@ -213,7 +213,7 @@ const MODEL_SCHEMA = z.object({ model: z.string().trim().min(1, '请输入名称
 function ModelButton({ model, onSaved }: { model: string; onSaved: () => Promise<void> }) {
   const [isOpen, setIsOpen] = useState(false)
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover open={isOpen} onOpenChange={unlessAsked(setIsOpen)}>
       <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label="修改模型名称" />}>
         <Pencil />
       </PopoverTrigger>

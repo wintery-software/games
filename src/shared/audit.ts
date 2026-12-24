@@ -38,7 +38,7 @@ export type AuditChoice = { value: string; type: string; name: string | null }
 export type AuditChoices = Record<AuditFilter, AuditChoice[]>
 
 /** So many rows at a time, newest first. */
-export const AUDIT_PAGE = 50
+export const AUDIT_PAGE = 20
 /** Why something is changed: said by whoever does, with every change, in this header (percent-encoded). */
 export const REASON_HEADER = 'X-Reason'
 export const AUDIT_REASON_MOST = 200
