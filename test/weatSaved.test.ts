@@ -45,6 +45,14 @@ describe('a world that was kept', () => {
     expect(drop.stack.affixes!.map((a) => a.id)).toEqual(['honedEdge', 'longGrip'])
   })
 
+  test('who was in a room that is no more comes back before its door, on no errand to such a place', async () => {
+    const before = { x: 81.5, y: 14, z: 453.5 }
+    const { left } = await runOn({}, [{ id: 'a', name: 'a', ...before, facing: 0, health: 100, inRoom: { place: 'att', x: 3, y: 0, z: 3 }, errand: { is: 'scout', spot: 'att', n: 1, done: 0, id: '1/aid/1', giver: 'aid', pay: 5 } } as unknown as Player])
+    const p = left[0]!
+    expect([p.inRoom, p.errand]).toEqual([undefined, null])
+    expect(Math.hypot(p.x - before.x, p.z - before.z)).toBeLessThan(8)
+  })
+
   const saved = process.env.WEAT_SAVED
   test.runIf(saved)('on this server is made again', async () => {
     const { DatabaseSync } = await import('node:sqlite')

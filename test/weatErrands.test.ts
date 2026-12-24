@@ -101,6 +101,9 @@ describe('with who gives them out', () => {
     const { giver, ...e } = errand('scout')
     expect(renewErrand({ ...e, board: giver } as never)).toEqual({ ...e, giver })
   })
+  test('one kept that sends where there is nowhere to go any more is gone', () => {
+    expect(renewErrand({ ...errand('scout'), spot: 'lexus' } as never)).toBeNull()
+  })
   test('what is gathered is handed in where it was asked for, the plainest of it, and paid once', () => {
     const e = errand('gather') as Extract<Errand, { is: 'gather' }>
     const { p, ask } = at()
