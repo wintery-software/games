@@ -2299,15 +2299,15 @@ export class Play {
   }
   /** Some of a thing, named: its quality's word alone in the quality's colour. */
   private gearWord(className: string, some: Pick<Stack, 'kind' | 'q' | 'n'>) {
-    const [quality, rest] = namePartsOf(some)
-    const e = this.word(className)
+    const [before, quality, after] = namePartsOf(some)
+    const e = this.word(className, before)
     if (quality) {
       const word = document.createElement('span')
       if (some.q) word.style.color = `var(--quality-${some.q})`
       word.textContent = quality
       e.append(word)
     }
-    e.append(`${rest}${timesText(some.n)}`)
+    e.append(`${after}${timesText(some.n)}`)
     return e
   }
   get myId() {

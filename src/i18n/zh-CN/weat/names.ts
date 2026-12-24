@@ -281,19 +281,4 @@ export default {
   place: { aid: '军方临时救护站', 'aid-downtown': 'Saint James Park 军方临时救护站' },
   /** What there is to do with a thing (doings.ts). */
   do: { talk: '交谈', haul: '搬起', stow: '放置', putBack: '放回', enter: '进入', leave: '离开', open: '打开', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹饪', forge: '强化', sleep: '睡觉', sit: '坐下', bathe: '洗澡', shop: '购物', search: '搜索', treat: '治疗', surgery: '性别重置手术', stopSurgery: '中止手术', newPaper: '更换靶纸', drive: '驾驶', change: '更衣', getUp: '起床', standUp: '起身' },
-  /** The cities round, by their own names (cities.json). */
-  city: {
-    Campbell: '坎贝尔',
-    Cupertino: '库比蒂诺',
-    Fremont: '弗里蒙特',
-    'Los Altos': '洛斯阿尔托斯',
-    'Los Gatos': '洛斯加托斯',
-    Milpitas: '米尔皮塔斯',
-    'Monte Sereno': '蒙特塞雷诺',
-    'Mountain View': '山景城',
-    'San Jose': '圣何塞',
-    'Santa Clara': '圣克拉拉',
-    Saratoga: '萨拉托加',
-    Sunnyvale: '森尼韦尔',
-  },
 } as const

@@ -97,14 +97,15 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 
 ## Languages
 
-What Weat and the shared parts on its screen say is in `src/i18n`, in every language there is (`locales.ts`): one folder a language, the same files and keys in each. How it works is at the top of `src/i18n/index.ts`.
+What Weat and the shared parts on its screen say is in `src/i18n`: one folder a language (`locales.ts`), the same files and keys in each. How it works is at the top of `src/i18n/index.ts`.
 
-- No text a player reads is written in the code. Write it in `src/i18n/zh-CN/…` and in the same place in every other language's folder, and say it with `t('weat.pack.title')`; with values, `t('weat.shop.restock', { minutes: 5 })`, never by joining pieces of text.
+- No text a player reads is written in the code. Write it in `src/i18n/zh-CN/…` and in the same place in `src/i18n/en/…`, and say it with `t('weat.pack.title')`; with values, `t('weat.shop.restock', { minutes: 5 })`, never by joining pieces of text.
 - Messages are ICU: a word that changes with a number is `{n, plural, one {# round} other {# rounds}}` where the language has it. On the page `t.rich` draws what is between `<v>` and `</v>` as a value, in the default text colour.
 - Call `t` while drawing, never at the top of a module: a table there keeps ids, and its names are messages keyed by them.
 - The server sends keys and values, never text.
 - English is short, natural and written, in sentence case; titles and buttons in title case. Real names (shops, makers of guns) stay as they are.
-- `test/i18n.test.ts` fails on a message a language lacks, and on text in the code.
+- The other languages follow later, all at once, and never hold a change up: until then the page says a message they lack in English (in 繁體中文: 简体中文). `npm run translations` lists what each lacks and what was changed since, `npm run translations -- --done` marks it written.
+- `test/i18n.test.ts` fails on a message Chinese or English lacks, and on text in the code.
 
 ## Versions
 
