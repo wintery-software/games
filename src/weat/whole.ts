@@ -11,7 +11,7 @@ import { BENCH_MOST } from './forge'
 import { addTo, gearIn, isAlike, newStack, type Pack, type Stack, stackOf } from './gear'
 import { chilled, newStore } from './home'
 import { rested } from './stamina'
-import { healthMost } from './stats'
+import { healthMost, staminaMost } from './stats'
 import type { Player } from './game'
 
 export type Whole = Pick<Player, 'pack' | 'worn' | 'wornLeft' | 'store' | 'coins' | 'effects' | 'powers' | 'health' | 'stamina' | 'xp' | 'points' | 'bench' | 'codex'>
@@ -40,7 +40,10 @@ export function makeAllFull(p: Whole, now: number, coins: number): boolean {
   const codex = [...(p.codex ?? [])]
   meet(codex, CODEX_ENTRIES)
   const points: Points = Object.fromEntries(ATTRIBUTE_KINDS.map((k) => [k, POINTS_MAX]))
-  Object.assign(p, { pack, store: { cupboard, fridge, dress }, worn, wornLeft: {}, coins: Math.max(p.coins, coins), effects: {}, powers: {}, stamina: rested(), xp: Math.max(p.xp ?? 0, xpMost()), points, bench: BENCH_MOST, codex })
-  p.health = healthMost(p).value
+  const xp = Math.max(p.xp ?? 0, xpMost())
+  Object.assign(p, { pack, store: { cupboard, fridge, dress }, worn, wornLeft: {}, coins: Math.max(p.coins, coins), effects: {}, powers: {}, xp, points, bench: BENCH_MOST, codex })
+  // (By the level and the points they have now.)
+  p.health = healthMost({ xp, points, effects: {} }).value
+  p.stamina = rested(staminaMost({ xp }).value)
   return true
 }

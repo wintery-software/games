@@ -16,8 +16,8 @@ import { FISTS, gunAt, LOAD, swingCost, weaponAt } from '@/weat/gear'
 import { mostOf, SHOT } from '@/weat/guns'
 import type { Mate, Own, Sheet } from '@/weat/net'
 import type { Play } from '@/weat/play'
-import { STAMINA, type Stamina } from '@/weat/stamina'
-import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, runStops, stepEffort, straying, swinging } from '@/weat/stats'
+import { STAMINA, STAMINA_MAX, type Stamina } from '@/weat/stamina'
+import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, runStops, staminaMost, stepEffort, straying, swinging } from '@/weat/stats'
 import { attributeName } from '@/weat/say'
 import { BAR, BETTER, BODY, NAME, NOTE, PANEL, VALUE, WHOLE, WORDS, WORSE } from '@/weat/style'
 import { WALK } from '@/weat/walk'
@@ -85,6 +85,7 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
   const step = stepEffort(of)
   const resting = own && rest(own, play.restsHere)
   const health = healthMost(of)
+  const grown = staminaMost(of)
   const [kept, covered] = [guard(of), cover(of)]
   return (
     <div className="grid gap-x-8 gap-y-4 max-sm:gap-y-3 sm:grid-cols-[12rem_1fr] landscape-phone:grid-cols-[12rem_1fr]">
@@ -106,8 +107,8 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
           })}
         </div>
         <Rows>
-          <Row name={t('weat.fact.health')} value={<HealthText of={of} />} facts={[...(health.parts.length ? [[t('weat.fact.base'), `${HEALTH_MAX}`] as const] : []), ...causesOf(health.parts, (by) => signed(by, `${Math.abs(by)}`)), ...(own ? [] : healthFacts(of.effects))]} />
-          {stamina && <Row name={t('weat.fact.stamina')} value={<StaminaText left={stamina.left} most={stamina.most} />} facts={[[t('weat.fact.walking'), perSecond(-STAMINA.walk * step.value)], [t('weat.fact.sprinting'), perSecond(-STAMINA.run * step.value)], ...causesOf(step.parts, (by) => `${t('weat.fact.staminaCost')} ${signed(by, shareText(by))}`, true)]} />}
+          <Row name={t('weat.fact.health')} value={<HealthText of={of} />} facts={[...(health.parts.length ? [[t('weat.fact.base'), `${HEALTH_MAX}`] as const] : []), ...causesOf(health.parts, (by) => signed(by, `${Math.abs(by)}`)), ...(own ? [] : healthFacts(of))]} />
+          {stamina && <Row name={t('weat.fact.stamina')} value={<StaminaText left={stamina.left} most={stamina.most} full={stamina.full} />} facts={[...(grown.parts.length ? [[t('weat.fact.base'), `${STAMINA_MAX}`] as const] : []), ...causesOf(grown.parts, (by) => signed(by, `${Math.abs(by)}`)), [t('weat.fact.walking'), perSecond(-STAMINA.walk * step.value)], [t('weat.fact.sprinting'), perSecond(-STAMINA.run * step.value)], ...causesOf(step.parts, (by) => `${t('weat.fact.staminaCost')} ${signed(by, shareText(by))}`, true)]} />}
           <Row name={t('weat.fact.load')} value={<Load own={of} />} facts={[[t('weat.fact.base'), `${LOAD.lightKg} kg`], ...causesOf(load.parts, (kg) => `+${kg} kg`)]} />
           <Row name={t('weat.fact.guard')} value={percentText(kept.value)} facts={shares(kept.parts)} />
           <Row name={t('weat.fact.cover')} value={percentText(covered.value)} facts={shares(covered.parts)} />
