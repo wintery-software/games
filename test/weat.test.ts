@@ -998,7 +998,7 @@ describe('stamina', () => {
     expect(s.most).toBeLessThan(STAMINA_MAX)
   })
   test('run out, one runs again only once some is back', () => {
-    const s = after(rested(), 'run', 360)
+    const s = after(rested(), 'run', 386)
     expect(canRun(after(s, 'stand', 13))).toBe(false)
     expect(canRun(after(s, 'stand', 1))).toBe(true)
   })
