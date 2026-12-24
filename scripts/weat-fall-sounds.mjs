@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// What is heard as a player falls in Weat, put together from free recordings (all CC0) into public/sounds/weat:
+// What is heard as a player falls in Weat, put together from free recordings (all CC0) into public/assets/sounds:
 // death.mp3, the low blow the world slows on, and body-fall.mp3, a body meeting the ground.
 //
 //   node scripts/weat-fall-sounds.mjs <folder> [<folder for all the choices>]
@@ -15,10 +15,10 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { outOf } from './weat-sound-out.mjs'
 
 const [from, all] = process.argv.slice(2)
 if (!from) throw new Error('node scripts/weat-fall-sounds.mjs <folder of recordings> [<folder for all the choices>]')
-const OUT = new URL('../public/sounds/weat/', import.meta.url).pathname
 const RATE = 44100
 /** The loudest 50 ms (root mean square). */
 const LOUD = 0.24
@@ -96,7 +96,7 @@ for (const [name, choices] of Object.entries(CHOICES))
   choices.forEach((parts, i) => {
     if (i !== CHOSEN[name] && !all) return
     const a = mixed(parts)
-    if (i === CHOSEN[name]) write(a, join(OUT, `${name}.mp3`))
+    if (i === CHOSEN[name]) write(a, outOf(name))
     if (all) write(a, join(all, `${name}-${i + 1}.mp3`))
     console.log(name, i + 1, `${(a.length / RATE).toFixed(2)} s`)
   })

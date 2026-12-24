@@ -14,7 +14,8 @@ import { GUNS, type Gun } from '@/weat/guns'
 import type { CookShows } from '@/weat/home'
 import type { FromWorld, News } from '@/weat/net'
 import { renewAffixes } from '@/weat/oldAffixes'
-import { isLuckSet, luckAt } from '@/weat/luck'
+import { FIRST_POLICY, luckBy, type LuckPolicy } from '@/weat/luck'
+import { FAIR } from '@/weat/weather'
 import { QUALITIES, type Quality } from '@/weat/quality'
 import { INGREDIENTS, RECIPES } from '@/weat/recipes'
 import { FLOOR_Y, originOf } from '@/weat/rooms'
@@ -267,7 +268,7 @@ function atHome(rnd = seeded()) {
 
 describe('the workbench', () => {
   const at = (p: Player, slot = 0) => ({ slot, look: lookOf(p.pack[slot]!) })
-  const seen = { bench: 1, luck: luckAt(NOW) }
+  const seen = { bench: 1, luck: luckBy(FIRST_POLICY, { at: NOW, weather: FAIR, online: 1, killsToday: 0 }).luck }
   /** One more affix, or its `nth` made another, with parts of that quality, at the chance there is. */
   const add = (p: Player, parts: Quality = 0) => ({ ...at(p), do: 'add', parts, chance: chanceOf(p.pack[0]!.affixes?.length ?? 0, { points: p.points, bench: p.bench ?? 1, parts, luck: seen.luck }) })
   const reset = (p: Player, nth: number) => ({ ...add(p), do: 'reset', nth, chance: chanceOf(nth, { points: p.points, bench: p.bench ?? 1, parts: 0, luck: seen.luck }) })
@@ -408,20 +409,31 @@ describe('the workbench', () => {
   })
 })
 
-describe('luck', () => {
-  test('goes by itself, a little either way, another every few hours; or stays as it is set', () => {
-    const all = Array.from({ length: 1000 }, (_, i) => luckAt(NOW + i * 6 * 3600_000))
-    expect(Math.min(...all)).toBe(-0.1)
-    expect(Math.max(...all)).toBe(0.1)
-    expect(Math.abs(all.reduce((a, b) => a + b, 0) / all.length)).toBeLessThan(0.01)
-    for (const v of all) expect(isLuckSet(v)).toBe(true)
-    expect(luckAt(NOW, 0.25)).toBe(0.25)
-    expect(luckAt(NOW, 0)).toBe(0)
-    for (const v of [0.51, -0.6, 0.123, '0.1', undefined, NaN]) expect(isLuckSet(v), `${v}`).toBe(false)
+describe('the luck of a world', () => {
+  const policy = (text: string): LuckPolicy => ({ rules: [{ id: 'f', name: '', isOn: true, join: 'add', kind: 'formula', text }], low: -50, high: 50 })
+  let now = NOW
+  const made = (kept?: Record<string, unknown>) => new World(sandbox, VILLAGE, kept, seeded(), () => now, undefined, { isBuildable: false, hasZombies: false })
+  test('is as it was set, or by its rules, as kept', () => {
+    now = NOW
+    const first = made().luck
+    expect(first).toBe(luckBy(FIRST_POLICY, { at: NOW, weather: FAIR, online: 0, killsToday: 0 }).luck)
+    expect([made({ luck: 0.2 }).luck, made({ luck: 7 }).luck, made({ luckPolicy: policy('7') }).luck, made({ luck: 0.2, luckPolicy: policy('7') }).luck, made({ luckPolicy: policy('x') }).luck]).toEqual([0.2, first, 0.07, 0.2, first])
   })
-  test('is kept by the world as it was set', () => {
-    const made = (kept?: Record<string, unknown>) => new World(sandbox, VILLAGE, kept, seeded(), () => NOW, undefined, { isBuildable: false, hasZombies: false })
-    expect([made().luck, made({ luck: 0.2 }).luck, made({ luck: 7 }).luck]).toEqual([luckAt(NOW), 0.2, luckAt(NOW)])
+  test('is reckoned every ten minutes, and stays at what a formula last came to', () => {
+    now = Math.ceil(NOW / 600_000) * 600_000
+    const w = made({ luckPolicy: policy('12 / online') })
+    w.join('p1', '甲')
+    expect([w.luck, w.save().luckLast]).toEqual([0.12, { f: 12 }])
+    w.join('p2', '乙')
+    now += 599_000
+    expect(w.luck).toBe(0.12)
+    now += 1000
+    expect(w.luck).toBe(0.06)
+    w.leave('p1')
+    w.leave('p2')
+    now += 600_000
+    expect(w.luck).toBe(0.06)
+    expect(made({ luckPolicy: policy('12 / online'), luckLast: { f: 6 } }).luck).toBe(0.06)
   })
 })
 

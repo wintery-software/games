@@ -18,11 +18,13 @@ import type { GunEdits } from './gunEdits'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
+import type { Mood } from './mutter'
 import type { Way } from './passage'
 import type { Quality } from './quality'
 import type { PaperInfo } from './range'
 import type { RoomAt } from './rooms'
 import type { Rest } from './spots'
+import type { TalkKey } from './talk'
 import type { TeamNow } from './teams'
 import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
@@ -120,6 +122,8 @@ export type News =
   /** One who works in a room holds their gun on someone, for so long (s); or says something to them (staff.ts). */
   | { t: 'aims'; id: string; s: number }
   | { t: 'says'; id: string; what: 'putAway' | 'thanks' | 'getOut' }
+  /** One who may be talked to in that room (rooms.ts `giver`) says something to a player, in that tone; `said`: what, if it is there to be read (mutter.ts). */
+  | { t: 'talks'; slot: number; fixture: string; to: string; mood: Mood; said?: TalkKey }
   /** The zones (zones.ts) that are up now, all of them. */
   | { t: 'rises'; rises: Rises }
   | { t: 'spit'; from: [number, number, number]; to: [number, number, number]; s: number }
