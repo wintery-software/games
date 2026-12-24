@@ -179,7 +179,7 @@ function Shown({ now, cloud, isLost }: { now: Performance; cloud: Cloud; isLost:
 /** Where the server runs, whether the world goes on, for how long it has been loaded, and what version it is. */
 function State({ now, isLost }: { now: Performance; isLost: boolean }) {
   const at = useNow(LIVE_MS)
-  const [version, setVersion] = useState<{ version: string; protocol: number } | null>(null)
+  const [version, setVersion] = useState<{ protocol: number; weat: { number: string; commit: string } | null } | null>(null)
   useEffect(() => {
     void fetch('/version.json', { cache: 'no-store' })
       .then(async (res) => res.ok && setVersion(await res.json()))
@@ -188,7 +188,8 @@ function State({ now, isLost }: { now: Performance; isLost: boolean }) {
   const [name, dot] = isLost ? ['连接中断', 'bg-danger'] : now.isRunning ? ['运行中', 'bg-good'] : ['无人在线', 'bg-muted-foreground']
   const told: [string, ReactNode][] = [
     ['已运行', lastedText(Math.max(0, at - now.startedAt))],
-    ['版本', version ? <code className="font-mono">{version.version}</code> : '—'],
+    ['版本', version?.weat?.number ?? '—'],
+    ['提交', version?.weat ? <code className="font-mono">{version.weat.commit.slice(0, 8)}</code> : '—'],
     ['协议', version?.protocol ?? '—'],
     ...(now.deployedAt ? [['部署于', dateText.format(new Date(now.deployedAt))] as [string, ReactNode]] : []),
   ]
