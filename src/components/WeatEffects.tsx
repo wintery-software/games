@@ -20,8 +20,8 @@ import { MARK } from '@/weat/style'
 const TURN_EVERY_MS = 100
 const SECOND_MS = 1000
 /** The shade over what is left, and the hand's edge, so wide (turns). */
-const SHADE = 'rgb(2 6 23 / 0.62)'
-const EDGE = 'rgb(255 255 255 / 0.55)'
+const SHADE = 'color-mix(in oklab, var(--shade) 62%, transparent)'
+const EDGE = 'color-mix(in oklab, var(--foreground) 55%, transparent)'
 const EDGE_TURNS = 0.012
 
 const sweep = (left: number) => {
@@ -75,7 +75,7 @@ export function EffectMarks({ of: { effects, spans }, className }: { of: { effec
 function EffectPicture({ kind, left, span, className, children }: { kind: EffectKind; left: number | null; span?: number; className?: string; children?: ReactNode }) {
   const share = shareLeft(left, span)
   return (
-    <span className={cn('relative block', effectOf(kind).isGood ? 'ring-emerald-400' : 'ring-red-400', className)}>
+    <span className={cn('relative block', effectOf(kind).isGood ? 'ring-good' : 'ring-destructive', className)}>
       <img src={effectIcon(kind)} alt={effectName(kind)} draggable={false} className="pointer-events-none size-full rounded-[inherit]" />
       {share !== null && <span className="absolute inset-0 rounded-[inherit]" style={{ background: sweep(share) }} />}
       {children}
@@ -92,7 +92,7 @@ function EffectIcon({ kind, left, span, power, side }: { kind: EffectKind; left:
         <EffectPicture kind={kind} left={left} span={span} className="size-9 rounded-lg ring-[1.5px]">
           {/* It does not go by itself: it must be treated. */}
           {left === null && (
-            <span className={cn(MARK, 'absolute -right-1 -bottom-1 grid size-4 place-items-center bg-red-600 text-white')}>
+            <span className={cn(MARK, 'absolute -right-1 -bottom-1 grid size-4 place-items-center bg-untreated text-foreground')}>
               <HugeiconsIcon icon={Add01Icon} strokeWidth={4} className="size-3" />
             </span>
           )}

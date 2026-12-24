@@ -23,7 +23,7 @@ const KEPT_LINES = 100
 const RECENT_MS = 60_000
 const SHOWN_MS = 10_000
 const CHANNEL_KEY = 'games:weat-chat-channel'
-export const CHANNEL_COLOURS: Record<Channel, string> = { team: 'text-sky-300', near: 'text-emerald-300', city: 'text-amber-300' }
+export const CHANNEL_COLOURS: Record<Channel, string> = { team: 'text-channel-team', near: 'text-channel-near', city: 'text-channel-city' }
 const PANE = `${CONTROL} ${GROUND} text-[13px] leading-5`
 
 let keys = 0

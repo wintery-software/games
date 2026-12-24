@@ -9,8 +9,8 @@ export default {
     empty: '空',
     /** A place on the body and what is worn there, read out. */
     wornThere: '{place}：{thing}',
-    load: '负重 <v>{load}</v>',
-    picked: '已选取 {n} 项',
+    load: '<w>负重 </w><v>{load}</v>',
+    picked: '已选取 <v>{n} 项</v>',
     use: '使用',
     stop: '取消',
     putOn: '穿上',
@@ -38,7 +38,6 @@ export default {
   shop: {
     restock: '<v>{n} 分钟</v>后补货',
     shelves: '货架',
-    stock: '库存 <v>{n}</v>',
     left: '剩余 <v>{n}</v>',
     soldOut: '售罄',
     amount: '数量',
@@ -52,6 +51,6 @@ export default {
     nothingToSell: '背包内无可出售的物品',
     coins: '商店金币 <v>{n}</v>',
   },
-  site: { searching: '搜索', broken: '搜索中断', empty: '空', treatment: '治疗', treat: '治疗', treatFor: '治疗{what}', wounds: '外伤', noTreatment: '无需治疗' },
+  site: { searching: '搜索', broken: '搜索中断', empty: '未找到物品', treatment: '治疗', treat: '治疗', treatFor: '治疗{what}', wounds: '外伤', noTreatment: '无需治疗' },
   claim: { title: '认领公寓', text: '认领后即为你唯一的家<br></br>可从任意公寓的入口或车库进入', claim: '认领' },
 } as const

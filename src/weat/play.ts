@@ -31,7 +31,6 @@ import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './fal
 import { besideOf, sideOf, turnRound, type Side } from './filling'
 import { muzzleOf } from './gunModel'
 import type { Gun, GunKind } from './guns'
-import { QUALITY_COLORS } from './quality'
 import { changeOf, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
 import { Fingers } from './fingers'
@@ -1981,7 +1980,7 @@ export class Play {
     }
     if ((c.barS -= dt) > 0) {
       c.bar ??= this.word(BAR)
-      if (!c.bar.firstChild) c.bar.append(Object.assign(document.createElement('div'), { className: 'h-full rounded-full bg-red-500' }))
+      if (!c.bar.firstChild) c.bar.append(Object.assign(document.createElement('div'), { className: 'h-full rounded-full bg-danger' }))
       ;(c.bar.firstChild as HTMLElement).style.width = `${(1 - lost) * 100}%`
       this.setWord(c.bar, c.x, c.y + sizeOf(c.look).h + 0.3, c.z)
     } else if (c.bar) c.bar.remove(), (c.bar = null)
@@ -2099,7 +2098,7 @@ export class Play {
     const all = this.word('flex flex-col items-center gap-1')
     const [word, bar] = [ZOMBIE_LEVEL, BAR].map((className) => Object.assign(document.createElement('div'), { className }))
     word.append(Object.assign(document.createElement('span'), { className: 'text-muted-foreground', textContent: t('weat.hud.level') }), `${level}`)
-    bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-red-500' }))
+    bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-danger' }))
     all.append(word, bar)
     return all
   }
@@ -2116,7 +2115,7 @@ export class Play {
     const e = this.word(className)
     if (quality) {
       const word = document.createElement('span')
-      word.style.color = QUALITY_COLORS[some.q ?? 0] ?? ''
+      if (some.q) word.style.color = `var(--quality-${some.q})`
       word.textContent = quality
       e.append(word)
     }
@@ -3735,7 +3734,7 @@ export function deathText(name: string, cause: Cause, id: string, me?: string) {
 const NAME_OVER_PX = 6
 /** And how far apart two names are at the least (px). */
 const NAMES_APART_PX = 4
-const MATE = '!text-sky-300'
+const MATE = '!text-channel-team'
 /** Zombies and people so near are outlined where a building seen through covers them; and cars on their way, that come faster (m). With less daylight than so much (sun.ts `dayAt`), the zombies are wherever they stand. */
 const OUTLINE_R = 10
 /** So near, a zombie's level is told over it (m). */
@@ -3748,20 +3747,20 @@ const CAR_OUTLINE_R = 20
 const DARK_DAY = 0.3
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
-const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#450a0a]'
+const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--harm-edge)]'
 /** What a player says: over them, with a point to it, and no longer than four lines (all of it is in the chat). */
 const SPEECH = `z-10 w-max max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 after:absolute after:top-full after:left-1/2 after:size-2.5 after:-translate-1/2 after:rotate-45 after:border-r after:border-b after:border-foreground/10 after:bg-popover`
 const SPEECH_TEXT = 'line-clamp-4 wrap-anywhere'
 const BUBBLE = `max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 shadow-lg w-max`
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
-const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-white [paint-order:stroke_fill] [-webkit-text-stroke:3px_#0f172a]'
+const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--word-edge)]'
 const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
 /** And one that did twice the harm; and what a wound goes on doing. */
-const CRITICAL = 'text-[26px] font-bold leading-none tabular-nums text-amber-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#7c2d12]'
-const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-red-300 [paint-order:stroke_fill] [-webkit-text-stroke:3px_#450a0a]'
-const COINS = 'text-[20px] font-bold leading-none tabular-nums text-amber-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#451a03]'
-const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-sky-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#0f172a]'
-const GOT = 'text-[15px] font-semibold leading-none text-white [paint-order:stroke_fill] [-webkit-text-stroke:4px_#0f172a]'
+const CRITICAL = 'text-[26px] font-bold leading-none tabular-nums text-critical [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--critical-edge)]'
+const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--harm-edge)]'
+const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--coins-edge)]'
+const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
+const GOT = 'text-[15px] font-semibold leading-none text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
 /** A zombie's level; `data-hard`: far over the player's own. */
 const ZOMBIE_LEVEL = 'text-[12px] font-semibold leading-none tabular-nums text-foreground data-hard:text-destructive [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--popover)]'
 const BAR = `h-1.5 w-11 overflow-hidden ${MARK} ${GROUND} p-px`

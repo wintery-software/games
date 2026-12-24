@@ -98,17 +98,17 @@ export function AccountSettings() {
   return (
     <div>
       <SettingsRow name={t('shared.account.username')}>
-        <span className="text-muted-foreground min-w-0 truncate">@{user.username}</span>
+        <span className="min-w-0 truncate">@{user.username}</span>
       </SettingsRow>
       <SettingsRow name={t('shared.account.name')}>
         <span className="flex min-w-0 items-center gap-3">
-          <span className="text-muted-foreground min-w-0 truncate">{user.name}</span>
+          <span className="min-w-0 truncate">{user.name}</span>
           <GlassButton className="shrink-0" onClick={() => setIsRenaming(true)}>
             {t('shared.account.rename')}
           </GlassButton>
         </span>
       </SettingsRow>
-      <GlassButton className="mt-3 text-red-600 dark:text-red-400" onClick={() => void signOut()}>
+      <GlassButton className="mt-3 text-destructive" onClick={() => void signOut()}>
         {t('shared.account.signOut')}
       </GlassButton>
       {/* (In the dialog it is opened from, or a press on it would be one outside of that one, and close it.) */}

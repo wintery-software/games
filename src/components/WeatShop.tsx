@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
@@ -13,7 +13,7 @@ import { Facts, Picture } from '@/components/WeatPack'
 import { SellView } from '@/components/WeatSell'
 import type { PanelProps } from '@/components/WeatRoom'
 import { keepNoFocus, placeLook } from '@/components/weatPlace'
-import { t } from '@/i18n'
+import { richOf, t } from '@/i18n'
 import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { shelfIn } from '@/weat/rooms/shops'
 import { kindName, placeName, thingName } from '@/weat/say'
@@ -28,6 +28,9 @@ const LOOK_AGAIN_MS = 1000
 
 /** (What comes by the box: with how many in it.) */
 const boxText = (kind: GearKind) => (boxOf(kind) > 1 ? ` ×${boxOf(kind)}` : '')
+
+/** How many are left, on the accent's ground. */
+const ON_CHOSEN = (inside: ReactNode) => <span className="text-chosen-foreground">{inside}</span>
 
 export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelProps) {
   const { shop: id, sold: told, bought, isSale } = (shows ?? {}) as Partial<ShopShows>
@@ -70,7 +73,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
   const lack = !left ? t('weat.shop.soldOut') : own.coins < price ? t('weat.no.coins') : !most ? t('weat.no.packFull') : null
 
   return (
-    <GlassDialogContent className={cn(PANEL, 'flex h-[min(82dvh,620px)] w-[min(94vw,820px)] flex-col landscape-phone:h-[calc(100dvh-1rem)]')}>
+    <GlassDialogContent className={cn(PANEL, 'flex h-[min(88dvh,760px)] w-[min(94vw,920px)] flex-col sm:h-[min(82dvh,620px)] landscape-phone:h-[calc(100dvh-1rem)]')}>
       <DialogHead title={placeName(shop.id)} note={<p className={NOTE}>{t.rich('weat.shop.restock', { n: Math.ceil((truckAt - now) / MINUTE_MS) })}</p>}>
         <Coins n={own.coins} className="text-[15px] font-semibold" />
       </DialogHead>
@@ -94,33 +97,31 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
         </GlassButtonGroup>
       )}
       {!isSelling && <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row landscape-phone:flex-row">
-        <div role="group" aria-label={kindName(at)} className="grid min-h-0 flex-1 auto-rows-min grid-cols-3 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-4 landscape-phone:grid-cols-4">
+        <div role="group" aria-label={kindName(at)} className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-3 landscape-phone:grid-cols-3">
           {here.map((k) => {
             const isLeft = leftAt(shop, k, sold)
             const q = qualityOf(shop, k, sold.truck)
             return (
-              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col justify-start gap-0.5 !px-1 py-2', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
+              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col justify-start gap-1 !px-2 py-2.5', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
                 <Picture src={pictureOf(k)} className={cn('size-10', !isLeft && 'grayscale')} />
                 <span className={cn(WHOLE, 'max-w-full text-center text-[13px] leading-4')}>
                   <GearName stack={{ kind: k, q }} isPlain={k === kind} />
                   {boxText(k)}
                 </span>
-                <span className="mt-auto flex max-w-full items-center gap-1.5 text-[13px] leading-4 font-normal tabular-nums">
+                <span className="mt-auto flex max-w-full flex-wrap items-center justify-center gap-x-3 text-[13px] leading-4 font-normal tabular-nums">
                   <Coins n={priceAt(shop.kind, k, q)} />
-                  <span className={k === kind ? 'opacity-70 [&_span]:text-current' : 'text-muted-foreground'}>{isLeft ? t.rich('weat.shop.left', { n: isLeft }) : t('weat.shop.soldOut')}</span>
+                  {/* (In the colour of what it is on: the one chosen is light.) */}
+                  {isLeft ? <span className="text-current/70">{richOf(['weat.shop.left', { n: isLeft }], k === kind ? ON_CHOSEN : undefined)}</span> : <span className={k === kind ? 'text-chosen-destructive' : 'text-destructive'}>{t('weat.shop.soldOut')}</span>}
                 </span>
               </GlassButton>
             )
           })}
         </div>
         <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-72 landscape-phone:gap-2">
-          <div className="flex items-baseline gap-3">
-            <span className={cn(NAME, 'mr-auto')}>
-              <GearName stack={{ kind, q: quality }} />
-              {boxText(kind)}
-            </span>
-            <span className={NOTE}>{t.rich('weat.shop.stock', { n: left })}</span>
-          </div>
+          <span className={NAME}>
+            <GearName stack={{ kind, q: quality }} />
+            {boxText(kind)}
+          </span>
           <div className="min-h-0 sm:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
             <Facts stack={newStack(kind, now, 1, quality)} className="sm:grid-cols-2 landscape-phone:grid-cols-3" />
           </div>

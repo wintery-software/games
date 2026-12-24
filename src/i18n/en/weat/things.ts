@@ -6,8 +6,8 @@ export default {
     worn: 'Worn',
     empty: 'Empty',
     wornThere: '{place}: {thing}',
-    load: 'Load <v>{load}</v>',
-    picked: '{n, plural, one {# item} other {# items}} selected',
+    load: '<w>Load </w><v>{load}</v>',
+    picked: '<v>{n, plural, one {# item} other {# items}}</v> selected',
     use: 'Use',
     stop: 'Cancel',
     putOn: 'Put On',
@@ -34,7 +34,6 @@ export default {
   shop: {
     restock: 'Restocks in <v>{n} min</v>',
     shelves: 'Shelves',
-    stock: '<v>{n}</v> in stock',
     left: '<v>{n}</v> left',
     soldOut: 'Sold out',
     amount: 'Quantity',
@@ -48,6 +47,6 @@ export default {
     nothingToSell: 'Nothing in your backpack can be sold here',
     coins: 'Shop coins <v>{n}</v>',
   },
-  site: { searching: 'Searching', broken: 'Search interrupted', empty: 'Empty', treatment: 'Treatment', treat: 'Treat', treatFor: 'Treat {what}', wounds: 'Wounds', noTreatment: 'No treatment needed' },
+  site: { searching: 'Searching', broken: 'Search interrupted', empty: 'Nothing found', treatment: 'Treatment', treat: 'Treat', treatFor: 'Treat {what}', wounds: 'Wounds', noTreatment: 'No treatment needed' },
   claim: { title: 'Claim an Apartment', text: 'It becomes your only home.<br></br>Enter through any apartment entrance or garage.', claim: 'Claim' },
 }

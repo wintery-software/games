@@ -297,7 +297,7 @@ function RoomCode({ room }: { room: Room }) {
     <GlassButton size="lg" material="clear" className={alone ? 'w-12 !px-0' : ''} icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={t('shared.room.share', { code: room.code })} onClick={() => share(room.link)}>
       {!alone && (
         <>
-          <span className="font-normal text-slate-500 max-sm:hidden dark:text-slate-400">{t('shared.room.name')}</span>
+          <span className="font-normal text-muted-foreground max-sm:hidden">{t('shared.room.name')}</span>
           <span className="font-mono text-[17px] tracking-[0.12em]">{room.code}</span>
         </>
       )}

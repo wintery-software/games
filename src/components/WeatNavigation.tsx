@@ -7,7 +7,7 @@ import { t } from '@/i18n'
 import type { Leading } from '@/weat/navigation'
 import type { Play } from '@/weat/play'
 import type { Turn } from '@/weat/roads'
-import { CONTROL, FIGURE, GROUND, NAME, NOTE, WHOLE } from '@/weat/style'
+import { CONTROL, FIGURE, GROUND, NAME, NOTE, VALUE, WHOLE } from '@/weat/style'
 
 // How a driver in Weat is led to the place they have marked (weat/navigation.ts): what to do next, in how far and into
 // which street; or that the way is being worked out, or ends there.
@@ -56,7 +56,7 @@ export function Navigator({ play, leads, className }: { play: Play; leads: Leadi
     const isPlanning = leads.is === 'planning'
     return (
       <div role="status" className={cn(plate, NAME)}>
-        <HugeiconsIcon icon={isPlanning ? Loading03Icon : leads.is === 'walk' ? WalkingIcon : Location01Icon} className={cn('size-7 shrink-0 text-sky-300', isPlanning && 'animate-spin')} />
+        <HugeiconsIcon icon={isPlanning ? Loading03Icon : leads.is === 'walk' ? WalkingIcon : Location01Icon} className={cn('size-7 shrink-0 text-highlight', isPlanning && 'animate-spin')} />
         {t(`weat.way.${isPlanning ? 'planning' : leads.is === 'none' ? 'none' : leads.is === 'walk' ? 'walk' : 'there'}`)}
       </div>
     )
@@ -64,14 +64,14 @@ export function Navigator({ play, leads, className }: { play: Play; leads: Leadi
   const { turn, name, then } = leads
   return (
     <div role="status" aria-label={t('weat.way.title')} className={plate}>
-      <Sign turn={turn} className="size-9 text-sky-300" />
+      <Sign turn={turn} className="size-9 text-highlight" />
       <div className="flex min-w-0 flex-col">
         <span ref={far} className={FIGURE} />
         <span className={cn(NAME, WHOLE, 'leading-5')}>{name ?? turnName(turn)}</span>
         {then && (
           <span className={cn(NOTE, 'mt-1 flex items-center gap-1')}>
             {t('weat.way.then')}
-            <Sign turn={then} className="size-4" />
+            <Sign turn={then} className={cn(VALUE, 'size-4')} />
           </span>
         )}
       </div>

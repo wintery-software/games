@@ -20,7 +20,7 @@ export default {
     heard: '声响范围',
     spread: '散布',
     place: '部位',
-    takes: '用时',
+    takes: '使用时间',
     cures: '解除',
     shelfLife: '保质期',
     // How a player is, and what makes them so.
@@ -71,7 +71,7 @@ export default {
     targets: '{n} 个',
     hoursAndMinutes: '{hours} 小时 {minutes} 分',
     minutesAndSeconds: '{minutes} 分 {seconds} 秒',
-    left: '剩余 {time}',
+    left: '剩余 <v>{time}</v>',
     coins: '{n} 金币',
     neverBreaks: '永不损坏',
     spoiled: '已变质',

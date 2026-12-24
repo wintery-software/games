@@ -115,7 +115,7 @@ export function PanesDialog({ open, onOpenChange, title, note, sections, deeds =
       {!!deeds.length && (
         <GlassButtonGroup orientation="vertical" size={isOnePane ? 'lg' : 'md'} className="mt-auto w-full !bg-transparent">
           {deeds.map((d) => (
-            <GlassButtonGroupItem key={d.key} className={cn(item, d.isDestructive && 'text-red-600 dark:text-red-400')} onClick={() => (onOpenChange(false), d.onSelect())}>
+            <GlassButtonGroupItem key={d.key} className={cn(item, d.isDestructive && 'text-destructive')} onClick={() => (onOpenChange(false), d.onSelect())}>
               <HugeiconsIcon icon={d.icon} className="!size-5" />
               {d.name}
             </GlassButtonGroupItem>
@@ -139,7 +139,7 @@ export function PanesDialog({ open, onOpenChange, title, note, sections, deeds =
         className={cn(
           'flex h-[min(84dvh,640px)] max-h-none w-[min(92vw,840px)] max-w-none flex-col !gap-0 overflow-hidden !p-0 sm:max-w-none landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:w-[min(840px,calc(100vw-2*max(12px,env(safe-area-inset-left),env(safe-area-inset-right))))]',
           // (A dialog opened from it dims it, as the page behind it is: both are the same black.)
-          'after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:bg-black/60 after:opacity-0 after:transition-opacity after:duration-200 data-nested-dialog-open:after:opacity-100',
+          'after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:bg-scrim/60 after:opacity-0 after:transition-opacity after:duration-200 data-nested-dialog-open:after:opacity-100',
         )}
       >
         {isOnePane ? (

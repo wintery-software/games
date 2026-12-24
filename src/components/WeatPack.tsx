@@ -27,7 +27,7 @@ import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
 import { affixName, categoryName, effectName, gearName, wearName } from '@/weat/say'
 import { loadMost, loadOf, overload } from '@/weat/stats'
-import { BAR, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
+import { BAR, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL, WORDS } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -37,17 +37,17 @@ type Drag = { from: Place | null; under: Place | null; /** What goes with it. */
 const dragOver = (place: Place, drag?: Drag) => (!drag || drag.from === null ? null : drag.under === place ? 'here' : 'elsewhere')
 /** A count lies over its thing's picture: edged, to be read on any. */
 const COUNT = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--secondary)]'
-const COUNT_CHOSEN = '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-webkit-text-stroke-color:var(--color-sky-300)]'
+const COUNT_CHOSEN = '[-webkit-text-stroke-color:var(--chosen)]'
 /** What is dark is seen on a dark place by the light edge round its picture. */
-const EDGE = 'drop-shadow-[0_0_1px_rgb(255_255_255/0.7),0_0_1px_rgb(255_255_255/0.5)]'
+const EDGE = 'drop-shadow-[0_0_1px_color-mix(in_oklab,var(--foreground)_70%,transparent),0_0_1px_color-mix(in_oklab,var(--foreground)_50%,transparent)]'
 /** Under so much of what it lasts a weapon's bar, or a food's, is red; a food's under so much, amber. */
 const WORN = 0.25
 const STALE = 0.5
 /** A food with more than this of its time left has no bar yet. */
 const FRESH = 0.99
 /** The time a food has left, while the fridge makes it longer. */
-const COLD_TEXT = 'text-sky-700 dark:text-sky-300'
-const COLD_BAR = 'bg-sky-400'
+const COLD_TEXT = 'text-highlight'
+const COLD_BAR = 'bg-cold'
 /** The time food has left is read again so often. */
 const LOOK_AGAIN_MS = 30_000
 const MINUTE_MS = 60_000
@@ -71,8 +71,8 @@ export function UseRing({ using: { s, from }, className }: { using: Pick<Using, 
   const circle = { cx: 20, cy: 20, r: RING.r, strokeWidth: RING.width, fill: 'none', pathLength: 1 }
   return (
     <svg viewBox={RING.viewBox} aria-hidden className={cn('pointer-events-none absolute top-1/2 left-1/2 !size-10 max-w-full -translate-1/2 -rotate-90', className)}>
-      <circle {...circle} className="stroke-slate-950/25" />
-      <circle ref={arc} {...circle} className="stroke-sky-500 [stroke-dasharray:1]" />
+      <circle {...circle} className="stroke-shade/25" />
+      <circle ref={arc} {...circle} className="stroke-using [stroke-dasharray:1]" />
     </svg>
   )
 }
@@ -94,13 +94,13 @@ function barOf(stack: Stack, now: number, isInFridge: boolean): { share: number;
   const gear = gearIn(stack)
   if (gear.is === 'weapon' || gear.is === 'gun') {
     const share = stack.left === undefined ? 1 : stack.left / gear.hits
-    return share < 1 ? { share, colour: share < WORN ? 'bg-red-500' : 'bg-emerald-500' } : null
+    return share < 1 ? { share, colour: share < WORN ? 'bg-danger' : 'bg-unworn' } : null
   }
   const fresh = freshness(stack, now, isInFridge)
   if (!fresh) return null
   const { share, isCold } = fresh
   if (isCold) return { share, colour: COLD_BAR }
-  return share < FRESH ? { share, colour: share < WORN ? 'bg-red-500' : share < STALE ? 'bg-amber-400' : 'bg-emerald-500' } : null
+  return share < FRESH ? { share, colour: share < WORN ? 'bg-danger' : share < STALE ? 'bg-warning' : 'bg-unworn' } : null
 }
 
 /** One place of the pack: its thing, how many, how worn or how fresh, and how far through using it one is. `drag`: what is dragged from it, or over it. All else of it is in its tip. */
@@ -118,8 +118,8 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
         {using?.slot === i && <UseRing using={using} />}
         {bar && (
-          <span className={cn(BAR, 'absolute inset-x-1.5 bottom-1 h-[3px]', isOn && 'bg-slate-950/40')}>
-            <span className={cn('block h-full', bar.colour, isOn && bar.colour === COLD_BAR && 'bg-sky-700')} style={{ width: `${bar.share * 100}%` }} />
+          <span className={cn(BAR, 'absolute inset-x-1.5 bottom-1 h-[3px]', isOn && 'bg-shade/40')}>
+            <span className={cn('block h-full', bar.colour, isOn && bar.colour === COLD_BAR && 'bg-cold-chosen')} style={{ width: `${bar.share * 100}%` }} />
           </span>
         )}
       </GlassButtonGroupItem>
@@ -446,8 +446,9 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer, onCodex }: Pa
   return (
     <>
       <DialogHead title={t('weat.pack.title')}>
-        <span className={NOTE}>
-          {t.rich('weat.pack.load', { load: <Load own={own} /> })}
+        {/* (On a phone held upright there is no room for the English word.) */}
+        <span className={cn(NOTE, 'whitespace-nowrap')}>
+          {t.rich('weat.pack.load', { load: <Load own={own} />, w: (inside: ReactNode) => <span className="max-sm:[&:lang(en)]:sr-only">{inside}</span> })}
         </span>
         {onCodex && (
           <GlassButton size="md" onClick={onCodex}>
@@ -471,7 +472,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer, onCodex }: Pa
         {(gear || many.length > 1) && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className={NAME}>{stack ? <GearName stack={stack} /> : t('weat.pack.picked', { n: many.length })}</span>
+              <span className={cn(NAME, !stack && WORDS)}>{stack ? <GearName stack={stack} /> : t.rich('weat.pack.picked', { n: many.length })}</span>
               <div className="ml-auto flex gap-2">
                 {on ? (
                   <GlassButton size="md" aria-keyshortcuts="F" onClick={useIt}>
@@ -618,7 +619,7 @@ export function Load({ own }: { own: Sheet }) {
   const over = overload(own)
   return (
     <>
-      <span className={!over ? '' : over < 0.5 ? 'text-amber-600 dark:text-amber-400' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'}>{loadOf(own).toFixed(1)}</span> / {loadMost(own).value} kg
+      <span className={!over ? '' : over < 0.5 ? 'text-warning' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'}>{loadOf(own).toFixed(1)}</span> / {loadMost(own).value} kg
     </>
   )
 }
@@ -692,12 +693,12 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
     ...(gear.stamina ? [[t('weat.fact.stamina'), `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [[t('weat.fact.cures'), listOf(gear.cures.map(effectName))] as [string, string]] : []),
     ...gives.map(([k, s]) => [effectName(k), clockText(s)] as [string, string]),
-    ...(fresh ? [[t('weat.fact.shelfLife'), lifeText(fresh.leftMs), fresh.isCold ? COLD_TEXT : undefined] as const] : gear.is === 'food' ? [[t('weat.fact.shelfLife'), longText(gear.roomDays * DAY_MS)] as const] : []),
+    ...(fresh ? [[t('weat.fact.shelfLife'), lifeText(fresh.leftMs, fresh.isCold), fresh.isCold ? COLD_TEXT : undefined] as const] : gear.is === 'food' ? [[t('weat.fact.shelfLife'), longText(gear.roomDays * DAY_MS)] as const] : []),
     weight,
   ]
 }
 /** How long food has left. */
-const lifeText = (ms: number) => (ms <= 0 ? t('weat.unit.spoiled') : t('weat.unit.left', { time: longText(ms) }))
+const lifeText = (ms: number, isCold: boolean) => (ms <= 0 ? t('weat.unit.spoiled') : <span className={WORDS}>{richOf(['weat.unit.left', { time: longText(ms) }], (inside) => <span className={isCold ? COLD_TEXT : 'text-foreground'}>{inside}</span>)}</span>)
 /** So long, in the largest unit there is one of. */
 function longText(ms: number) {
   if (ms >= DAY_MS) return t('weat.unit.days', { n: Math.round(ms / DAY_MS) })

@@ -3,7 +3,6 @@
 export default {
   player: {
     title: '人物',
-    level: '等级 {n}',
     /** On the bar, by itself. */
     levelNow: '等级 <v>{n}</v>',
     levelMost: '满级',

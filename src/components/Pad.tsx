@@ -25,6 +25,7 @@ import {
   Tick02Icon,
 } from '@hugeicons/core-free-icons'
 
+import { CHOSEN } from '@/components/accent'
 import type { Forms } from '@/components/GameBase'
 import { GlassButton, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
 import { SettingsChoice } from '@/components/SettingsRows'
@@ -107,7 +108,7 @@ export function useKeyboardPlaying() {
 
 const ARROW_ICONS: Record<Way, IconSvgElement> = { up: ArrowUp01Icon, right: ArrowRight01Icon, down: ArrowDown01Icon, left: ArrowLeft01Icon }
 /** A pad button or arrow while a finger holds it: the accent's fill (the stick's knob takes it too, while it holds a way). */
-const PRESSED = 'bg-sky-200 text-sky-950 hover:bg-sky-200 dark:bg-sky-300 dark:hover:bg-sky-300'
+const PRESSED = CHOSEN
 
 /**
  * The pad for a game, where GameBase places it: shown only on a screen touched with a finger, and put away while a
@@ -286,8 +287,8 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
         )}
       {style === 'stick' ? (
         <div ref={ring} className="pointer-events-none absolute inset-0 grid place-items-center">
-          <GlassCard className={`absolute inset-0 rounded-full ${isRunShown ? 'ring-2 ring-sky-300 dark:ring-sky-300' : ''}`} />
-          <div ref={knob} className={`relative size-14 rounded-full ${shown.length ? 'bg-sky-200 dark:bg-sky-300' : 'bg-white/75'}`} />
+          <GlassCard className={`absolute inset-0 rounded-full ${isRunShown ? 'ring-2 ring-highlight' : ''}`} />
+          <div ref={knob} className={`relative size-14 rounded-full ${shown.length ? 'bg-chosen' : 'bg-foreground/75'}`} />
         </div>
       ) : (
         WAYS.map((w) => (

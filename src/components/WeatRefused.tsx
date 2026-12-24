@@ -61,14 +61,14 @@ function Plan() {
         <span
           key={name}
           style={put(x, y)}
-          className="absolute w-17 text-balance -translate-x-1/2 -translate-y-1/2 text-center text-[11px] leading-[13px] font-semibold text-white [-webkit-text-stroke:3px_#171717] [paint-order:stroke_fill]"
+          className="absolute w-17 text-balance -translate-x-1/2 -translate-y-1/2 text-center text-[11px] leading-[13px] font-semibold text-foreground [-webkit-text-stroke:3px_var(--popover)] [paint-order:stroke_fill]"
         >
           {name}
         </span>
       ))}
       {(isStill ? places.slice(0, PLACES_STILL) : [places[at]]).map(([x, y]) => (
         <span key={`${x} ${y}`} style={put(x, y)} className="absolute -translate-x-1/2 -translate-y-full">
-          <HugeiconsIcon icon={Location01Icon} className="size-9 animate-in fade-in slide-in-from-top-4 text-popover duration-300 ease-out motion-reduce:animate-none [&_path:first-child]:fill-sky-300 [&_path:last-child]:fill-current" />
+          <HugeiconsIcon icon={Location01Icon} className="size-9 animate-in fade-in slide-in-from-top-4 text-popover duration-300 ease-out motion-reduce:animate-none [&_path:first-child]:fill-highlight [&_path:last-child]:fill-current" />
         </span>
       ))}
       <span className="absolute right-1 bottom-1 rounded-lg bg-popover px-1.5 py-0.5 text-[10px] leading-3 text-popover-foreground">© OpenStreetMap contributors</span>
