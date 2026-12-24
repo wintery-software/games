@@ -80,7 +80,7 @@ export function LuckRuleDialog({ kind, rule, policy, news, onDone, onClose }: { 
   }
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-xl">
+      <DialogContent className="shadcn flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{KIND_NAMES[kind]}</DialogTitle>
         </DialogHeader>
@@ -206,7 +206,7 @@ export function LuckRuleDialog({ kind, rule, policy, news, onDone, onClose }: { 
                       <SelectTrigger id="luck-join" className="w-full">
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="shadcn">
                         {JOINS.map((j) => (
                           <SelectItem key={j} value={j}>
                             {JOIN_NAMES[j]}
@@ -289,7 +289,7 @@ function Days({ days, onDays }: { days: number[]; onDays: (all: number[]) => voi
             <SelectTrigger aria-label={unit} className="w-24">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="shadcn">
               {numbers(most).map((n) => (
                 <SelectItem key={n} value={n}>
                   {n} {unit}

@@ -9,7 +9,7 @@ import { said, type Key, type SaidArgs } from '../i18n/keys'
 import { lacking, machineOf, NO_ROOM, NOBODY_NAME, SHEEP_NAME, STOPPED, tooLong, tooMany } from './stoneWords'
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { biteOf, EFFECT_KINDS, effectOf, give, isBiteDue, isLame, isProof, type EffectKind, type Effects, type Powers, type Spans } from './effectKinds'
-import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type Pack, type Stack } from './gear'
+import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, weaponAt, type GearKind, type Pack, type Stack } from './gear'
 import { isGender, otherGender, type Gender } from './gender'
 import { freePoints, isAttribute, levelOf, POINTS_MAX, resetCost, XP_MAX, xpAt, type Points } from './attributes'
 import { groundOf } from './fine'
@@ -20,6 +20,9 @@ import { Chat } from './chat'
 import { cityOf } from './cities'
 import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { type Economy, setEconomy, feeOf } from './economy'
+import type { Books, ShopNow } from './shopBooks'
+import type { ShopNames } from './shopNames'
+import { leftAt, type Shop, SHOPS, type Stock, stockNow } from './shops'
 import { setGunEdits, type GunEdits } from './gunEdits'
 import { ON_PLAYERS, type GunKind } from './guns'
 import { powerBounds } from './affixes'
@@ -259,6 +262,7 @@ export class World {
   private guns: GunEdits = {}
   /** What all costs, as told to the pages. */
   private economy: Economy = {}
+  private shopNames: ShopNames = {}
   grid: Grid
   players = new Map<string, Here>()
   /** Who is eating or putting something to use. */
@@ -846,6 +850,7 @@ export class World {
       uses: [...this.uses].map(([id, u]) => this.usesOf(id, u)),
       guns: this.guns,
       economy: this.economy,
+      shopNames: this.shopNames,
     }
   }
 
@@ -976,6 +981,30 @@ export class World {
     this.economy = economy
     setEconomy(economy)
     this.news.push({ t: 'economy', economy })
+  }
+
+  /** The shops as they are now, for the admin page (worker/weatShops.ts). */
+  shopsNow = (): ShopNow[] =>
+    SHOPS.map((shop) => {
+      const { stock, books = {} } = (this.indoors.states.get(shop.id) ?? {}) as { stock?: Stock; books?: Books }
+      return { id: shop.id, stock: stockNow(shop, stock, this.now()), books, within: [...this.players.values()].filter((p) => p.inside?.place === shop.id).length }
+    })
+  /** A shop has so many of a thing from now on, until the next truck; how many there were. */
+  setStock(shop: Shop, kind: GearKind, n: number): number {
+    const state = this.indoors.states.get(shop.id) ?? {}
+    this.indoors.states.set(shop.id, state)
+    const stock = stockNow(shop, state.stock as Stock | undefined, this.now())
+    const was = leftAt(stock, kind)
+    state.stock = { ...stock, goods: { ...stock.goods, [kind]: { n, q: stock.goods[kind]?.q ?? 0 } } }
+    this.dirty.add(`room:${shop.id}`)
+    return was
+  }
+
+  /** The shops go by these names from now on (shopNames.ts). */
+  setShopNames(names: ShopNames) {
+    if (JSON.stringify(names) === JSON.stringify(this.shopNames)) return
+    this.shopNames = names
+    this.news.push({ t: 'shopNames', names })
   }
 
   /** Gives one who is here things (worker/weat.ts, give). */
@@ -1738,7 +1767,7 @@ export class World {
     const by = cause.by && cause.by.id !== p.id && this.players.get(cause.by.id)
     this.staff.fell(p.id)
     if (by && !p.isFolk) by.life.felled++, this.dirty.add(`player:${by.id}`)
-    this.say(p.id, { t: 'fell', cause, life: { ...p.life, s: Math.floor(p.life.s) } })
+    const life = { ...p.life, s: Math.floor(p.life.s) }
     this.alight(p, 'stands')
     this.setDown(p)
     this.spill(p)
@@ -1750,6 +1779,8 @@ export class World {
     // (Kept as they will be, and where they will be up again; fallen in a room, near its door.)
     const place = riseNear(this.grid, this.land.roads, [...this.horde.all.values()], from, this.rnd) ?? this.homeOf(p)
     Object.assign(p, place, { health: healthMost(p).value, isMoving: false, isRunning: false, isDown: true, under: null, flooredUntil: 0, life: newLife(), effects: {}, stamina: rested() })
+    // (They stay down, and out of all harm, until their page has the place and asks: `rise`.)
+    this.say(p.id, { t: 'fell', cause, life, at: { x: round(p.x), y: round(p.y), z: round(p.z) } })
   }
   private isFloored = (p: Here) => p.under !== null || this.time < p.flooredUntil
   /** A car runs into them: thrown, they are farther on at once than they could walk; and off their feet for `downS`. */

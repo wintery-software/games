@@ -39,7 +39,7 @@ function Pick<T extends number>({ label, all, value, name, onValue }: { label: s
         <SelectTrigger aria-label={label} className="w-full">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className="shadcn">
           {all.map((v) => (
             <SelectItem key={v} value={v}>
               {name(v)}

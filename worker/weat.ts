@@ -16,8 +16,10 @@ import { placesOf, World, type Kept, type Player } from '../src/weat/game'
 import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
 import { isLand } from '../src/weat/grid'
+import type { GearKind } from '../src/weat/gear'
 import { type Gift, giveTo } from '../src/weat/gifts'
 import type { ToWorld } from '../src/weat/net'
+import type { Shop } from '../src/weat/shops'
 import { renewAffixes } from '../src/weat/oldAffixes'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
@@ -28,6 +30,7 @@ import { send } from './table'
 import { economyKept } from './weatEconomy'
 import { gunEditsKept } from './weatGuns'
 import { changeTold, type LuckAsk, type LuckNow } from './weatLuck'
+import { shopNamesKept } from './weatShops'
 
 const TICK_MS = 100
 const SAVE_EVERY_MS = 5000
@@ -90,10 +93,12 @@ export class WeatArea extends DurableObject<Env> {
     }
   }
 
-  /** What all costs is as it now is in the database (weatEconomy.ts); as it was, should that not be known. */
+  /** What all costs, and what the shops are called, is as it now is in the database (weatEconomy.ts, weatShops.ts); as it was, should that not be known. */
   async economyChanged() {
     try {
-      this.world.setEconomy(await economyKept(this.env.DB))
+      const [economy, names] = await Promise.all([economyKept(this.env.DB), shopNamesKept(this.env.DB)])
+      this.world.setEconomy(economy)
+      this.world.setShopNames(names)
     } catch (e) {
       console.warn('economy:', e)
     }
@@ -141,6 +146,17 @@ export class WeatArea extends DurableObject<Env> {
     send(server, this.world.hello(player))
     this.begin()
     return new Response(null, { status: 101, webSocket: client })
+  }
+
+  /** The shops as they are now, how many play, and how far each zone has risen (weatShops.ts). */
+  async shops() {
+    return { shops: this.world.shopsNow(), online: this.world.players.size, rises: this.world.zones.now }
+  }
+  /** A shop has so many of a thing, as an admin sets it, until the next truck; how many there were. */
+  async setStock(shop: Shop, kind: GearKind, n: number) {
+    const was = this.world.setStock(shop, kind, n)
+    await this.save()
+    return was
   }
 
   /** The luck there is, and what it is by (weatLuck.ts). */

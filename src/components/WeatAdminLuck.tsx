@@ -3,16 +3,19 @@ import { useForm } from '@tanstack/react-form'
 import { ArrowDown, ArrowUp, CalendarClock, CloudSun, Clock, Dices, Ellipsis, type LucideIcon, PartyPopper, Pencil, Pin, Plus, SquareFunction, Trash2 } from 'lucide-react'
 import { cn } from 'cn'
 
+import { PageActions } from '@/components/AdminShell'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Field, FieldError, FieldLabel } from '@/components/ui/field'
+import { FieldError } from '@/components/ui/field'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { LuckChart, type LuckNews } from '@/components/WeatAdminLuckChart'
 import { LuckRuleDialog } from '@/components/WeatAdminLuckRule'
 import { LuckTry } from '@/components/WeatAdminLuckTry'
+import { Row } from '@/components/WeatAdminParts'
 import { PercentRange, PercentSlider } from '@/components/WeatAdminPercent'
 import { NotAdmin, NotLoaded, type Trouble, useAskBeforeLeaving } from '@/components/WeatAdminSection'
 import { luckBy, type LuckPolicy, type LuckRule, type LuckSet, type LuckStep, PERCENT_MOST, type RuleKind } from '@/weat/luck'
@@ -32,7 +35,7 @@ const KINDS = Object.keys(KIND_NAMES) as RuleKind[]
 
 const askLuck = async (init?: RequestInit) => fetch('/api/weat/luck', { cache: 'no-store', ...init }).catch(() => null)
 
-export function WeatAdminLuck() {
+export function WeatAdminLuck({ isOpen }: { isOpen: boolean }) {
   const [kept, setKept] = useState<Kept | 'failed' | null>(null)
   // (Loaded again, the form is made anew.)
   const [loads, setLoads] = useState(0)
@@ -44,22 +47,23 @@ export function WeatAdminLuck() {
   useEffect(() => void load(), [load])
   if (!kept) return null
   if (kept === 'failed') return <NotLoaded onAgain={() => void load()} />
-  return kept.canEdit ? <LuckForm key={loads} kept={kept} onStale={() => void load()} /> : <NotAdmin />
+  return kept.canEdit ? <LuckForm key={loads} {...{ kept, isOpen }} onStale={() => void load()} /> : <NotAdmin />
 }
 
-function LuckForm({ kept, onStale }: { kept: Kept; onStale: () => void }) {
+function LuckForm({ kept, isOpen, onStale }: { kept: Kept; isOpen: boolean; onStale: () => void }) {
   const [trouble, setTrouble] = useState<Trouble>(null)
   const [version, setVersion] = useState(kept.version)
   /** What the world is like now, heard of again and again while the page is looked at. */
   const [heard, setHeard] = useState<LuckNews & { now: number }>(kept)
   useEffect(() => {
+    if (!isOpen) return
     const timer = setInterval(async () => {
       if (document.hidden) return
       const res = await askLuck()
       if (res?.ok) setHeard((await res.json()) as Kept)
     }, HEARD_EVERY_MS)
     return () => clearInterval(timer)
-  }, [])
+  }, [isOpen])
   const form = useForm({
     defaultValues: valuesOf(kept),
     onSubmit: async ({ value, formApi }) => {
@@ -75,58 +79,67 @@ function LuckForm({ kept, onStale }: { kept: Kept; onStale: () => void }) {
   })
   useAskBeforeLeaving(form)
   return (
-      <form.Subscribe selector={(s) => ({ values: s.values, isBusy: s.isSubmitting, isKept: s.isDefaultValue })}>
-        {({ values: { isManual, manual, policy }, isBusy, isKept }) => {
-          const made = luckBy(policy, heard.facts, heard.last)
-          const luck = isManual ? manual / 100 : made.luck
-          return (
-            <div className="flex flex-col gap-4">
-              <div className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 bg-background px-1 py-3">
-                <div className="flex items-center gap-2">
-                  <h2 className="mr-auto font-medium">运气</h2>
-                  <Button type="button" disabled={isBusy || isKept} onClick={() => void form.handleSubmit()}>
+    <form.Subscribe selector={(s) => ({ values: s.values, isBusy: s.isSubmitting, isKept: s.isDefaultValue })}>
+      {({ values: { isManual, manual, policy }, isBusy, isKept }) => {
+        const made = luckBy(policy, heard.facts, heard.last)
+        const luck = isManual ? manual / 100 : made.luck
+        return (
+          <>
+            <PageActions>
+              {!isKept && (
+                <>
+                  <Button variant="ghost" size="sm" disabled={isBusy} onClick={() => (setTrouble(null), form.reset())}>
+                    撤销
+                  </Button>
+                  <Button size="sm" disabled={isBusy} onClick={() => void form.handleSubmit()}>
                     保存
                   </Button>
-                </div>
-                {trouble === 'failed' && <FieldError>保存失败</FieldError>}
+                </>
+              )}
+            </PageActions>
+            {trouble && (
+              <FieldError className="flex items-center gap-3">
+                {trouble === 'stale' ? '内容已在其他页面修改' : '保存失败'}
                 {trouble === 'stale' && (
-                  <FieldError className="flex items-center gap-2">
-                    内容已在其他页面修改
-                    <Button type="button" variant="outline" size="sm" onClick={onStale}>
-                      重新加载
-                    </Button>
-                  </FieldError>
+                  <Button variant="outline" size="sm" onClick={onStale}>
+                    重新加载
+                  </Button>
                 )}
+              </FieldError>
+            )}
+            <div className="grid items-start gap-4 lg:gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <div className="flex min-w-0 flex-col gap-4 lg:gap-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-sm font-normal text-muted-foreground">{isKept ? '当前运气' : '保存后的运气'}</CardTitle>
+                    <div className="flex items-baseline gap-3">
+                      <span className="text-4xl font-semibold tabular-nums">{percentText(luck * 100)}</span>
+                      {!isKept && (
+                        <span className="text-muted-foreground">
+                          当前 <span className="text-foreground tabular-nums">{percentText(heard.now * 100)}</span>
+                        </span>
+                      )}
+                    </div>
+                    <CardAction>
+                      <ToggleGroup aria-label="运气来源" variant="outline" spacing={0} value={[isManual ? 'manual' : 'auto']} onValueChange={([to]) => to && form.setFieldValue('isManual', to === 'manual')}>
+                        <ToggleGroupItem value="auto">按策略</ToggleGroupItem>
+                        <ToggleGroupItem value="manual">手动</ToggleGroupItem>
+                      </ToggleGroup>
+                    </CardAction>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-4">
+                    {isManual && <PercentSlider label="运气" value={manual} most={PERCENT_MOST} onValue={(v) => form.setFieldValue('manual', v)} />}
+                    <LuckChart policy={policy} news={heard} manual={isManual ? manual : null} />
+                  </CardContent>
+                </Card>
+                <Rules policy={policy} news={heard} steps={made.steps} sum={made.sum} isIdle={isManual} onPolicy={(to) => form.setFieldValue('policy', to)} />
               </div>
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm font-normal text-muted-foreground">{isKept ? '当前运气' : '保存后的运气'}</CardTitle>
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-4xl font-semibold tabular-nums">{percentText(luck * 100)}</span>
-                    {!isKept && (
-                      <span className="text-muted-foreground">
-                        当前 <span className="text-foreground tabular-nums">{percentText(heard.now * 100)}</span>
-                      </span>
-                    )}
-                  </div>
-                  <CardAction>
-                    <ToggleGroup aria-label="运气来源" variant="outline" spacing={0} value={[isManual ? 'manual' : 'auto']} onValueChange={([to]) => to && form.setFieldValue('isManual', to === 'manual')}>
-                      <ToggleGroupItem value="auto">按策略</ToggleGroupItem>
-                      <ToggleGroupItem value="manual">手动</ToggleGroupItem>
-                    </ToggleGroup>
-                  </CardAction>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-4">
-                  {isManual && <PercentSlider label="运气" value={manual} most={PERCENT_MOST} onValue={(v) => form.setFieldValue('manual', v)} />}
-                  <LuckChart policy={policy} news={heard} manual={isManual ? manual : null} />
-                </CardContent>
-              </Card>
-              <Rules policy={policy} news={heard} steps={made.steps} sum={made.sum} isIdle={isManual} onPolicy={(to) => form.setFieldValue('policy', to)} />
               <LuckTry luck={luck} />
             </div>
-          )
-        }}
-      </form.Subscribe>
+          </>
+        )
+      }}
+    </form.Subscribe>
   )
 }
 
@@ -151,7 +164,7 @@ function Rules({ policy, news, steps, sum, isIdle, onPolicy }: { policy: LuckPol
               <Plus data-icon="inline-start" />
               添加
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuContent align="end" className="shadcn w-40">
               {KINDS.map((kind) => {
                 const Icon = ICONS[kind]
                 return (
@@ -190,7 +203,7 @@ function Rules({ policy, news, steps, sum, isIdle, onPolicy }: { policy: LuckPol
                       <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label={`${name}：更多操作`} />}>
                         <Ellipsis />
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-32">
+                      <DropdownMenuContent align="end" className="shadcn w-32">
                         <DropdownMenuItem onClick={() => setEdited({ kind: rule.kind, rule })}>
                           <Pencil />
                           编辑
@@ -215,21 +228,31 @@ function Rules({ policy, news, steps, sum, isIdle, onPolicy }: { policy: LuckPol
             })}
           </ItemGroup>
         )}
-        <div className="flex justify-between gap-3 font-medium">
-          <span>合计</span>
-          <span className="tabular-nums">
-            {percentText(sum)}
-            {(sum < low || sum > high) && <span className="font-normal text-muted-foreground"> 限制为 </span>}
-            {(sum < low || sum > high) && percentText(sum < low ? low : high)}
-          </span>
+        <div className="flex flex-col">
+          <Row name="上下限">
+            <Popover>
+              <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums" aria-label="运气上下限：修改" />}>
+                {percentText(low)} 至 {percentText(high)}
+              </PopoverTrigger>
+              <PopoverContent align="end" className="shadcn w-80">
+                <PopoverTitle>运气上下限</PopoverTitle>
+                <PercentRange label="运气上下限" {...{ low, high }} most={PERCENT_MOST} onValue={(a, b) => onPolicy({ ...policy, low: a, high: b })} />
+              </PopoverContent>
+            </Popover>
+          </Row>
+          <Row name="合计">
+            <span className="font-medium tabular-nums">
+              {percentText(sum)}
+              {(sum < low || sum > high) && (
+                <>
+                  <span className="font-normal text-muted-foreground"> 限制为 </span>
+                  {percentText(sum < low ? low : high)}
+                </>
+              )}
+            </span>
+          </Row>
         </div>
       </CardContent>
-      <CardFooter className="border-t">
-        <Field>
-          <FieldLabel>运气上下限</FieldLabel>
-          <PercentRange label="运气上下限" {...{ low, high }} most={PERCENT_MOST} onValue={(a, b) => onPolicy({ ...policy, low: a, high: b })} />
-        </Field>
-      </CardFooter>
       {edited && (
         <LuckRuleDialog
           {...edited}
