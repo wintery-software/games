@@ -2,7 +2,7 @@
 
 import { drawHelmet, drawPlates } from './armourModel'
 import { CLOTHES, type WearPlace, type Worn } from './clothes'
-import { ANKLE_H, Body, FOREARM_L, THIGH_L, UPPER_ARM_L } from './figure'
+import { ANKLE_H, Body, drawEyes, FOREARM_L, THIGH_L, UPPER_ARM_L } from './figure'
 import { isStaff, staffGeometry } from './staffModel'
 import type { Gender } from './gender'
 import { genderOf, idHash, tonesOf, type Builder } from './model'
@@ -73,7 +73,7 @@ export function personGeometry(id: string, worn: Worn = {}, gender: Gender = gen
     if (worn.head === 'cap') head.box(0.17, 0.02, 0.12, hat.trim, 0, 1.64, 0.16)
     else head.box(isWoman ? 0.23 : 0.215, 0.03, 0.235, hat.trim, 0, 1.635, 0)
   }
-  if (!isHidden) for (const s of [-1, 1]) head.box(0.026, 0.035, 0.01, '#241d22', s * 0.036, 1.575, 0.102, 0, 0)
+  if (!isHidden) drawEyes(head)
   if (back) {
     const isLarge = worn.back === 'hikingPack'
     loose.box(0.3, isLarge ? 0.56 : 0.42, isLarge ? 0.22 : 0.16, back.tone, 0, isLarge ? 0.92 : 0.96, isLarge ? -0.23 : -0.19)

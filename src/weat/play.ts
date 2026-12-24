@@ -13,6 +13,7 @@ import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { CAR_HEALTH, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
+import type { Server } from './bust'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
 import { isIdle, LOADED_PACE, nextOf } from './work'
@@ -45,7 +46,7 @@ import { isOpenAt } from './hours'
 import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
-import { Ears, groundAt, stuffOf, type Around, type Sound } from './hear'
+import { ASIDES, Ears, groundAt, stuffOf, type Around, type Sound } from './hear'
 import type { Ear, Place } from './mixer'
 import { actLong, type CarHeard, type How, type Muttered, type RowHeard } from './sound'
 import { ROLL_V, STILL as QUIET, TYRES_FAR, tyresOf } from './tyres'
@@ -68,7 +69,7 @@ import { ringIn } from './ring'
 import { LOOKS } from './roomModel'
 import type { Clear } from './roomView'
 import { holeOf, laneAt, LANES, newPaper, PAPER, paperAt, RANGE_M, wayToPaper, type Paper, type PaperInfo } from './range'
-import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
+import { entryOf, exitOf, facingTo, farFromThing, fixtureNear, FLOOR_Y, isInReach, isInUse, originOf, roomChunk, slotAt, wayToThing, roomZoneAt, isServed, type Fixture, type RoomPlan, type RoomZoneId } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { raised, readS, type Told } from './rows'
@@ -490,6 +491,9 @@ const PUT_MOST_MS = 3000
 
 type Speed = { vx: number; vy: number; vz: number }
 const STILL: Speed = { vx: 0, vy: 0, vz: 0 }
+/** So many of their mutterings are followed by a sigh or the like, so long after they begin (s). */
+const ASIDE_SHARE = 0.4
+const ASIDE_IN_S = 2.4
 const speedOf = (at: { x: number; y: number; z: number }, x: number, y: number, z: number, dt: number): Speed => (dt ? { vx: (at.x - x) / dt, vy: (at.y - y) / dt, vz: (at.z - z) / dt } : STILL)
 /** From one word of the server to the next takes so long, and a little (s): whoever it tells of goes evenly from place to place meanwhile, not in jerks. */
 const GLIDE_S = 0.12
@@ -1735,17 +1739,52 @@ export class Play {
     const { room } = this
     const thing = room?.slot === slot && room.plan.fixtures.find((f) => f.id === fixture)
     if (!thing) return
-    const { x, z } = originOf(slot)
-    const at: Place = { x: x + thing.x + thing.w / 2, y: FLOOR_Y, z: z + thing.z + thing.d / 2 }
+    const at = this.midThing(slot, thing)
     const isToMe = to === this.me?.id
     const them = (isToMe ? this.me : this.players.get(to)) ?? at
-    const [near] = room.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => Math.hypot(a.x - them.x, a.z - them.z) - Math.hypot(b.x - them.x, b.z - them.z)) : []
+    const near = this.staffBy(them)
     const who = near?.id ?? thing.engineer ?? room.place
     // (No one is left to say it.)
     if (room.plan.staff && !near) return
     if (isToMe) this.talking = who
     this.mutter(who, near ?? at, mood, said && t(said), isToMe)
   }
+  private midThing(slot: number, thing: Fixture): Place {
+    const { x, z } = originOf(slot)
+    return { x: x + thing.x + thing.w / 2, y: FLOOR_Y, z: z + thing.z + thing.d / 2 }
+  }
+  /** Whoever of a room's staff is nearest. */
+  private staffBy({ x, z }: { x: number; z: number }) {
+    const farOf = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z)
+    return this.room?.plan.staff ? [...this.players.values()].filter((p) => isStaff(p.id) && !p.isDown).sort((a, b) => farOf(a) - farOf(b))[0] : undefined
+  }
+  /** Whoever serves them at a thing in the room; null: no one does. */
+  servedBy({ kind, does, engineer }: Fixture): Server | null {
+    const { room, me } = this
+    if (!room || !me || !isServed(does)) return null
+    if (room.plan.staff) {
+      const near = this.staffBy(me)
+      return near ? { role: 'guns', id: near.id } : null
+    }
+    if (engineer) return { role: engineer, id: engineer }
+    if (kind === 'issue') return { role: 'soldier', id: `${room.place}-issue` }
+    const giver = room.plan.fixtures.find((f) => f.giver)
+    return giver ? { role: giver.kind === 'doctor' ? 'doctor' : 'clerk', id: room.place } : null
+  }
+  /** They mutter something to themselves at that thing, heard by no one else. */
+  grumble({ id }: Server, thing: Fixture, text: string) {
+    if (!this.room) return
+    this.talking = id
+    const at = this.players.get(id) ?? this.midThing(this.room.slot, thing)
+    this.mutter(id, at, 'grumbles', text, true)
+    if (Math.random() < ASIDE_SHARE) this.sound(`npc-${ASIDES[Math.floor(Math.random() * ASIDES.length)]}`, at.x, at.y, at.z, undefined, id, undefined, ASIDE_IN_S)
+  }
+  /** Their pictures at a window (bust.ts). */
+  bustOf(server: Server) {
+    if (this.bust?.id !== server.id) this.bust = { id: server.id, images: this.stage.bust(server) }
+    return this.bust.images
+  }
+  private bust: { id: string; images: ImageData[] } | null = null
   private mutter(who: string, { x, y, z }: Place, mood: Mood, text: string | undefined, isToMe: boolean) {
     const { me, room } = this
     if (!me || !room || !this.isIn || this.isCatchingUp) return

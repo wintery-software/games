@@ -6,7 +6,7 @@ import { cn } from 'cn'
 import { Icon, SquareIcons } from '@/components/Icon'
 import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
-import { FloatingWindows, useDock, useOfWindows, useWindows } from '@/components/FloatingWindow'
+import { FloatingWindows, useDock, useOfWindows, useWindows, WindowAside } from '@/components/FloatingWindow'
 import { besideWindows, type Box } from '@/components/windowPlace'
 import GameBase from '@/components/GameBase'
 import {
@@ -44,6 +44,7 @@ import { RefusedDialog } from '@/components/WeatRefused'
 import { WeatPutOut } from '@/components/WeatPutOut'
 import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
+import { WeatBust } from '@/components/WeatBust'
 import { Coins } from '@/components/WeatCoins'
 import { Menu, type MenuEntry } from '@/components/WeatMenu'
 import { Details, StaminaText } from '@/components/WeatDetails'
@@ -85,7 +86,7 @@ import { type Fallen, isPlayed, NOTHING, type Opened, PAPER_PIN, Play, type Show
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setRows, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setRows, setVolume, slowSounds, type Muttered } from '@/weat/sound'
 import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
@@ -244,6 +245,9 @@ function Game() {
   const panelOf = (thing: Fixture | null) => (thing?.does ? PANELS[thing.does] : undefined)
   const [beside, usedPanel] = [panelOf(near), panelOf(used)]
   const isUsing = usedPanel?.is === 'dialog'
+  /** Whoever serves them there, from its opening to its close; and who is told what they say. */
+  const server = useMemo(() => (isUsing && used ? (play?.servedBy(used) ?? null) : null), [play, used, isUsing])
+  const heard = useRef<((who: string, how: Muttered) => void) | null>(null)
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
@@ -290,6 +294,7 @@ function Game() {
           if (settingsNow().effects) playSound(...heard)
         },
         mutter: (who, how) => {
+          heard.current?.(who, how)
           if (settingsNow().effects) mutter(who, how)
         },
         hush: hushMutter,
@@ -992,7 +997,11 @@ function Game() {
       </GlassDialog>
 
       <GlassDialog data-window="thing" open={isUsing} onOpenChange={(on) => !on && setUsed(null)}>
-        {isUsing && play && <usedPanel.View key={used!.id} {...propsOf(used!)} />}
+        {isUsing && play && (
+          <WindowAside value={server && <WeatBust key={server.id} {...{ play, server, hears: heard }} thing={used!} />}>
+            <usedPanel.View key={used!.id} {...propsOf(used!)} />
+          </WindowAside>
+        )}
       </GlassDialog>
       <ClaimDialog
         place={shown.claims}

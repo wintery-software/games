@@ -64,6 +64,10 @@ export class Body {
     return jointed([...this.on].map(([bone, b]) => ({ bone: BONES.indexOf(bone), g: b.geometry() })))
   }
 }
+/** Their eyes, as high as that; shut, a line. */
+export const drawEyes = (head: Builder, isShut = false, y = 1.575) => {
+  for (const s of [-1, 1]) head.box(0.026, isShut ? 0.009 : 0.035, 0.01, '#241d22', s * 0.036, y, 0.102, 0, 0)
+}
 /** One shape of many, each whole on the bone of that number. */
 export function jointed(parts: { bone: number; g: T.BufferGeometry }[]) {
   const n = parts.reduce((sum, { g }) => sum + g.attributes.position.count, 0)

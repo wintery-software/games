@@ -151,6 +151,8 @@ export class Windows {
 type Floats = { windows: Windows; places: Readonly<Record<Name, Point>> }
 const FloatsContext = createContext<Floats | null>(null)
 const WindowContext = createContext<FloatingWindow | null>(null)
+/** What stands beside the window opened in it, and goes with it (WeatBust.tsx); on a phone it is placed about the window by itself. */
+export const WindowAside = createContext<ReactNode>(null)
 
 /** Every dialog in it floats. `places`: where the windows of these names are at first (shares: windowPlace.ts), else in the middle. */
 export function FloatingWindows({ places = {}, children }: { places?: Floats['places']; children: ReactNode }) {
@@ -260,11 +262,11 @@ export function WindowRoot({ name, open = false, onOpenChange, children, ...rest
  * move of a drag and trails far behind the pointer.
  */
 const LOOK =
-  'group/window fixed top-0 left-0 isolate grid w-full max-w-[calc(100%-2rem)] gap-6 rounded-[min(var(--radius-4xl),24px)] bg-popover p-6 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/5 transition-none outline-none sm:max-w-md dark:ring-foreground/10'
+  'group/window isolate grid w-full max-w-[calc(100%-2rem)] gap-6 rounded-[min(var(--radius-4xl),24px)] bg-popover p-6 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/5 transition-none outline-none sm:max-w-md dark:ring-foreground/10'
 /** Upright, over the stick and the player, who is seen under it; sideways, at the right, beside the stick. */
 const DOCKED = {
-  top: '!top-[max(8px,env(safe-area-inset-top))] !left-2 !w-[calc(100vw-1rem)] !max-w-none !max-h-[56dvh]',
-  right: '!top-2 !left-auto !right-[max(8px,calc(env(safe-area-inset-right)-24px))] !max-h-[calc(100dvh-1rem)] !max-w-[calc(100vw-var(--side)-140px-max(8px,env(safe-area-inset-right)-24px))]',
+  top: { at: '!top-[max(8px,env(safe-area-inset-top))] !left-2', size: '!w-[calc(100vw-1rem)] !max-w-none !max-h-[56dvh]' },
+  right: { at: '!top-2 !left-auto !right-[max(8px,calc(env(safe-area-inset-right)-24px))]', size: '!max-h-[calc(100dvh-1rem)] !max-w-[calc(100vw-var(--side)-140px-max(8px,env(safe-area-inset-right)-24px))]' },
 }
 
 /** `data-full-screen`: it takes all of the screen, and stays there. */
@@ -275,6 +277,9 @@ export function WindowContent({ children, className, initialFocus, ...rest }: Om
   const isFull = rest['data-full-screen'] !== undefined
   const dock = isFull ? null : phone
   const [el, setEl] = useState<HTMLDivElement | null>(null)
+  const aside = useContext(WindowAside)
+  /** The panel itself, where something stands beside it. */
+  const panel = useRef<HTMLDivElement>(null)
   const z = useOfWindows((all) => all.zOf(w))
   /** Where it was put, though there may be no room for it there now (px). */
   const wanted = useRef<Point | null>(null)
@@ -345,7 +350,7 @@ export function WindowContent({ children, className, initialFocus, ...rest }: Om
     const isGrip = !!target.closest('[data-window-grip]')
     const isHead = !!target.closest('[data-window-head]') && !target.closest(CONTROLS)
     // (Its rim; but not the scrollbar in it.)
-    const isRim = target === el && e.nativeEvent.offsetX < el.clientWidth
+    const isRim = target === (panel.current ?? el) && e.nativeEvent.offsetX < target.clientWidth
     if (!isGrip && !isHead && !isRim) return
     const from = w.at!
     drag.current = { id: e.pointerId, x: e.clientX - from.x, y: e.clientY - from.y, from }
@@ -373,6 +378,8 @@ export function WindowContent({ children, className, initialFocus, ...rest }: Om
   }
   // (As it opens the focus stays where it is, for the game's keys; but in a field, if it has one.)
   const firstFocus = () => (el?.querySelector(FIELDS) ? true : false)
+  const place = cn('fixed top-0 left-0', dock && DOCKED[dock].at)
+  const look = cn(LOOK, className, dock && DOCKED[dock].size, 'data-nested-dialog-open:after:!opacity-0')
   return (
     <Dialog.Portal>
       <Dialog.Popup
@@ -386,14 +393,23 @@ export function WindowContent({ children, className, initialFocus, ...rest }: Om
         // (Its keys but those of a field, or of a control come to with Tab, are the game's: `isPlayed` in weat/play.ts.)
         data-beside=""
         style={{ zIndex: z ?? LOWEST_Z }}
-        className={cn(LOOK, className, dock && DOCKED[dock], 'data-nested-dialog-open:after:!opacity-0')}
+        className={aside ? cn(place, 'isolate flex max-w-[calc(100vw-1rem)] gap-2 outline-none') : cn(look, place)}
         onPointerDownCapture={() => windows.raise(w)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
       >
-        {children}
+        {aside ? (
+          <>
+            <div ref={panel} className={cn(look, 'relative min-w-0 shrink')}>
+              <WindowAside value={null}>{children}</WindowAside>
+            </div>
+            {aside}
+          </>
+        ) : (
+          children
+        )}
       </Dialog.Popup>
     </Dialog.Portal>
   )
