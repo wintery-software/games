@@ -1,13 +1,14 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
-import { cn } from 'cn'
 
 import { PageActions } from '@/components/AdminShell'
+import { StateBadge } from '@/components/StateBadge'
 import { type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { LandNow, usePart } from '@/components/WeatAdminLand'
 import { Figure, Figures, Leveled, Part, Tells, Unknown, useNow } from '@/components/WeatAdminParts'
 import { bytesText, countText, LineOf, msText, percentText } from '@/components/WeatAdminPerformanceChart'
 import { Events } from '@/components/WeatAdminPerformanceEvents'
+import { WeatAdminRepairs } from '@/components/WeatAdminRepairs'
 import { type Cloud, WeatAdminUsage } from '@/components/WeatAdminUsage'
 import { NotAdmin, NotLoaded } from '@/components/WeatAdminSection'
 import { DAY_MS, timeText } from '@/shared/timeRange'
@@ -68,6 +69,7 @@ export function WeatAdminPerformance({ isOpen }: { isOpen: boolean }) {
         <TimeRangePicker offer={TIME} />
       </PageActions>
       <Shown now={got.value} cloud={cloud} isLost={trouble === 'failed'} />
+      {got.value.platform === 'local' && <WeatAdminRepairs isOpen={isOpen} />}
       <WeatAdminUsage cloud={cloud} />
     </>
   )
@@ -178,7 +180,6 @@ function State({ now, isLost }: { now: Performance; isLost: boolean }) {
       .then(async (res) => res.ok && setVersion(await res.json()))
       .catch(() => {})
   }, [now.startedAt])
-  const [name, dot] = isLost ? ['连接中断', 'bg-danger'] : now.isRunning ? ['运行中', 'bg-good'] : ['无人在线', 'bg-muted-foreground']
   const told: [string, ReactNode][] = [
     ['已运行', lastedText(Math.max(0, at - now.startedAt))],
     ['版本', version?.weat?.number ?? '—'],
@@ -189,11 +190,8 @@ function State({ now, isLost }: { now: Performance; isLost: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
       <span className="flex gap-2">
-        <Badge variant="secondary">{now.platform === 'cloudflare' ? 'Cloudflare' : '本机'}</Badge>
-        <Badge variant="outline">
-          <span aria-hidden className={cn('size-1.5 rounded-full', dot)} />
-          {name}
-        </Badge>
+        <Badge variant="outline">{now.platform === 'cloudflare' ? 'Cloudflare' : '本机'}</Badge>
+        {isLost ? <StateBadge is="failed">连接中断</StateBadge> : now.isRunning ? <StateBadge is="done">运行中</StateBadge> : <StateBadge is="none">无人在线</StateBadge>}
       </span>
       {told.map(([what, value]) => (
         <span key={what} className="whitespace-nowrap tabular-nums">

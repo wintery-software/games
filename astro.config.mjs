@@ -5,13 +5,14 @@ import tailwindcss from '@tailwindcss/vite';
 import { flashShell } from './scripts/flash-shell.mjs';
 import { ruffle } from './scripts/ruffle.mjs';
 import { settings } from './scripts/settings.mjs';
+import { sourceMaps } from './scripts/source-maps.mjs';
 import { version } from './scripts/version.mjs';
 
 export default defineConfig({
   site: 'https://games.wintery.io',
   // Ruffle, the Flash games' player, served from the site (scripts/ruffle.mjs), and the shell each game is
-  // played in (scripts/flash-shell.mjs). Last, the version of it all (scripts/version.mjs).
-  integrations: [react(), ruffle(), flashShell(), version()],
+  // played in (scripts/flash-shell.mjs). The source maps taken out of it (scripts/source-maps.mjs). Last, the version of it all (scripts/version.mjs).
+  integrations: [react(), ruffle(), flashShell(), sourceMaps(), version()],
   devToolbar: { enabled: false },
   // Phones on the home network open the dev server by the machine's name: http://pi:4399 or http://winter-pc:4399.
   server: { port: 4399, allowedHosts: ['pi', 'winter-pc'] },
