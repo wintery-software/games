@@ -5,6 +5,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { cn } from '@/lib/utils'
+import { leavingPage } from '@/shared/keepPage'
 import { PLAN } from '@/weat/downtown'
 import { onAllowed, stepsToAllow } from '@/weat/spot'
 import { CONTROL, NOTE, PANEL_SMALL } from '@/weat/style'
@@ -28,7 +29,7 @@ export function RefusedDialog({ open, onAllowed: onLet, onEnter }: { open: boole
           </div>
           <GlassDialogFooter className="mt-auto">
             {/* (Refreshed, the page may ask once more, or has heard of what was changed in the settings.) */}
-            <GlassButton size="md" onClick={() => location.reload()}>
+            <GlassButton size="md" onClick={() => (leavingPage(), location.reload())}>
               重新授权
             </GlassButton>
             <GlassButton size="md" material="tinted" className={ACCENT} onClick={onEnter}>
