@@ -498,8 +498,7 @@ describe('what is carried', () => {
     const [d] = w.drops.values()
     run(w, 4)
     expect(p.pack[0]).toBeNull()
-    p.x += 3
-    run(w, 1)
+    // (A step to it is enough.)
     Object.assign(p, { x: d.x, z: d.z })
     run(w, 1)
     expect(p.pack[0]?.kind).toBe('knife')

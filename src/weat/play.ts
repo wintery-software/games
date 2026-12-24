@@ -32,7 +32,7 @@ import { swingingOf, SWING_SIDE } from './motion'
 import { lengthOf, voiceOf, type Mood } from './mutter'
 import { isStaff, isTied } from './staffModel'
 import { Navigation, type Leading, type Word } from './navigation'
-import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
+import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, placeFor, stackOf, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { BULLET_ICON } from './bulletIcon'
@@ -55,7 +55,7 @@ import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIG
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
 import { counted, LAND_URL, landFrom, PICTURES, type Land } from './land'
-import { isLyingSeen } from './lying'
+import { isLyingSeen, PICK_R } from './lying'
 import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
 import { upClear } from './names'
@@ -199,7 +199,7 @@ type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone:
 /** The player's gun being filled, in that place of the pack; `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
 type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; side: Side | null; round: number }
 type ZombieHere = Mover & { id: number; kind: ZombieKind; level: number; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level, and while it is being hurt how much health it has. */ bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
-type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number; /** Who has it now, when it sets out for them (ms), and, once it has, from where. */ taken?: { by: string; at: number; from?: T.Vector3 } }
+type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number; /** Who has it now, when it sets out for them (ms), and, once it has, from where. */ taken?: { by: string; at: number; from?: T.Vector3 }; /** They stand by it with no room for it, and have been shown. */ isRefused?: boolean }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
 type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
 type SheepHere = Mover & { model: T.Mesh }
@@ -2518,6 +2518,16 @@ export class Play {
     d.label.remove()
     this.drops.delete(id)
   }
+  /** By them, but their pack is full: it leaps, and falls back; of all that lie there, one says why. */
+  private refuse(d: DropHere, isBy: boolean) {
+    const { kind } = d
+    const isRefused = isBy && kind !== 'coins' && placeFor(this.own.pack, kind) < 0 && !this.own.pack.some((s) => s!.kind === kind && s!.n < stackOf(kind))
+    if (isRefused && !d.isRefused) {
+      if (![...this.drops.values()].some((o) => o.isRefused)) this.gain(this.word(FULL, t('weat.no.packFull')), d.x, d.y + 1.3, d.z)
+      d.hop = { x: d.x, y: d.y + 0.05, z: d.z, s: 0 }
+    }
+    d.isRefused = isRefused
+  }
   /** Picked up: to who has it, faster and faster, once it is its turn. */
   private takenOn(d: DropHere, taken: NonNullable<DropHere['taken']>) {
     const isMine = taken.by === this.me?.id
@@ -3969,6 +3979,7 @@ export class Play {
       d.label.style.visibility = 'hidden'
       const r = Math.hypot(d.x - me.x, d.z - me.z)
       if (!d.hop && r < namedR) (named = d), (namedR = r)
+      this.refuse(d, r < PICK_R && Math.abs(d.y - me.y) < 1.5)
     }
     // (Of a heap, one name alone: more would lie over each other.)
     if (named) this.nameDrop(named)
@@ -4652,6 +4663,7 @@ const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound [paint
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--coins-edge)]'
 const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
 const GOT = 'text-[15px] font-semibold leading-none text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
+const FULL = 'text-[15px] font-semibold leading-none text-danger [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
 /** A zombie's level; `data-hard`: far over the player's own. */
 const ZOMBIE_LEVEL = 'text-[12px] font-semibold leading-none tabular-nums text-foreground data-hard:text-destructive [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--popover)]'
 const HEALTH = `${BAR} h-1 w-10`
