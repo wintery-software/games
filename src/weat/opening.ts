@@ -87,7 +87,7 @@ export const RANKS_OFF_S = 1.27
 export const RANKS_V = 1.024
 
 /** What is heard, one sound at a time: when (s), and how far off (m). */
-export const CUES: readonly { at: number; name: Sound; far: number; k?: number }[] = [
+export const CUES: readonly { at: number; name: Sound; far: number; k?: number; /** Which of its recordings. */ cut?: number }[] = [
   { at: 11, name: 'opening-escape', far: 0 },
   ...running(ESCAPE_S + 1, 3, 'run-stone', 3),
   ...running(15.8, 3.4, 'run-asphalt', 3),
@@ -96,10 +96,14 @@ export const CUES: readonly { at: number; name: Sound; far: number; k?: number }
   { at: 22, name: 'opening-blackout', far: 0 },
   { at: 33, name: 'opening-repair', far: 6 },
   { at: 39, name: 'opening-power', far: 0 },
-  { at: 47, name: 'opening-typing', far: 6 },
-  { at: 52, name: 'opening-typing', far: 6 },
+  { at: 47, name: 'opening-typing', far: 6, cut: 0 },
+  { at: 52, name: 'opening-typing', far: 6, cut: 1 },
   { at: RANKS_S, name: 'opening-ranks', far: 0 },
 ]
+/** The sounds that are its alone: broken off with it. */
+export const OPENING_SOUNDS = /^opening-/
+/** Broken off, it is dark so soon (s). */
+export const LEAVE_S = 0.35
 /** Some who run: their steps, from when on (s) and for how long. */
 function running(from: number, s: number, name: Sound, far: number) {
   return Array.from({ length: Math.round(s * 5) }, (_, i) => ({ at: from + i / 5 + (i % 3) * 0.03, name, far: far + (i / 5) * 2 }))

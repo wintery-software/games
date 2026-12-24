@@ -11,7 +11,7 @@ import type { Gender } from './gender'
 import type { Grid } from './grid'
 import type { Land } from './land'
 import type { HeldKind } from './net'
-import { BLACKOUT_S, BLACKOUT_V, darkAt, DIP_S, ESCAPE_S, eyeAt, type Eye, mix, OPENING_S, RANKS_OFF_S, RANKS_S, RANKS_V, RELIT_S, RELIT_V, type Scene, sceneAt, type SceneKey, SCENES, SCREEN_ASPECT, UPRIGHT_K, WIDE_K_MAX } from './opening'
+import { BLACKOUT_S, BLACKOUT_V, darkAt, DIP_S, ESCAPE_S, eyeAt, type Eye, LEAVE_S, mix, OPENING_S, RANKS_OFF_S, RANKS_S, RANKS_V, RELIT_S, RELIT_V, type Scene, sceneAt, type SceneKey, SCENES, SCREEN_ASPECT, UPRIGHT_K, WIDE_K_MAX } from './opening'
 import { buildCamp, buildCellar, buildHall, BULB, CORE, goneAt, type Hall, SEAT_H, SEATS } from './openingSets'
 import type { RobotKind } from './robots'
 import type { CarModel, PersonModel, Power, RobotModel, SetLight, Stage } from './stage'
@@ -26,8 +26,6 @@ const LAMP = { x: 563.2, z: 510.5 }
 const OUT_FROM = { x: 616, z: 505 }
 /** No one waits longer than this for the street to be there (s). */
 const WAIT_MOST_S = 8
-/** Broken off, it is dark so soon (s). */
-const LEAVE_S = 0.35
 const FRAME_S_MAX = 0.05
 /** How soon one is as fast as they go, and how near their end they slow down (1/s). */
 const START_K = 5
