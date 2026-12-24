@@ -7,6 +7,7 @@
 
 import * as T from 'three'
 
+import { type Grain, grained } from './grain'
 import type { Veil } from './veil'
 import { VEIL_LEAVES } from './veil'
 
@@ -242,10 +243,11 @@ export class LeafMaterials {
   readonly depth: T.MeshDepthMaterial
 
   /** (Its alpha tells the finished picture that a leaf is there: stage.ts draws fewer lines among them.) `shared`: the weather's snow (sky.ts), and what the player is hidden by (veil.ts); `isVeil`: whether that is what is drawn now. */
-  constructor(shared: Record<string, T.IUniform>, veil: Veil, isVeil: T.IUniform<number>, snow: { pars: string; lies: string }) {
+  constructor(shared: Record<string, T.IUniform>, veil: Veil, isVeil: T.IUniform<number>, snow: { pars: string; lies: string }, grain: Grain) {
     const uniforms = { ...this.wind.uniforms, sprays: { value: this.sprays }, leafThrough: this.through, leafToSun: this.toSun }
     this.material = new T.MeshLambertMaterial({ side: T.DoubleSide })
     this.material.onBeforeCompile = (s) => {
+      grained(s, grain)
       Object.assign(s.uniforms, uniforms, shared, veil.uniforms, { isVeil })
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>\n${SPRAY_PARS}\n${VEIL_LEAVES.pars}\nuniform vec3 leafToSun; varying vec3 vPlace, vAcross, vUp, vTint;`)
