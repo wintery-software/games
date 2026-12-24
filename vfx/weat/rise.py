@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TO = os.path.join(HERE, '../../src/weat')
 FPS, FRAMES, ACROSS = 24, 64, 16
 TILE_W, TILE_H = 64, 256
-W, H = 3.2, 12.8
+W, H = 3.2, 17.0
 STRIKES_S, STANDS_S = 0.21, 1.25
 R = 0.92
 THREADS, MOTES = 260, 60
@@ -73,14 +73,14 @@ def pillar():
             v += (0.16 * np.exp(-((x / (0.75 * R * open_)) ** 2)))[None, :] * light * (1 - smooth(STANDS_S - 0.1, STANDS_S + 0.8, t))
             v += 0.9 * np.exp(-since / 0.2) * np.exp(-((x[None, :] / (1.15 * open_ + 0.05)) ** 2) - (y[:, None] / 0.7) ** 2)
         # Paler the higher it is, and gone before the film ends.
-        v *= (1 - 0.45 * smooth(1, H * 0.6, y) - 0.55 * smooth(H * 0.55, H, y))[:, None]
+        v *= ((1 - 0.35 * smooth(1, H * 0.4, y)) * (1 - smooth(H * 0.3, H * 0.97, y)) ** 1.2)[:, None]
         for i in range(MOTES):
             age = (t - m['from_s'][i]) / m['life'][i]
             if not 0 < age < 1:
                 continue
             a = m['turn'][i] + 1.5 * age
             px, py = m['r'][i] * np.sin(a) * (1 - 0.25 * age), 0.1 + 0.8 * (m['k'][i] * 7 % 1) + m['v'][i] * m['life'][i] * age * (0.6 + 0.4 * age)
-            v += m['k'][i] * np.sin(np.pi * age) ** 0.6 * np.exp(-(((x[None, :] - px) / 0.045) ** 2) - ((y[:, None] - py) / 0.055) ** 2)
+            v += m['k'][i] * np.sin(np.pi * age) ** 0.6 * np.exp(-(((x[None, :] - px) / 0.045) ** 2) - ((y[:, None] - py) / 0.075) ** 2)
         # (Nothing at its sides, nor at its end.)
         v *= smooth(W / 2, W / 2 - 0.25, np.abs(x))[None, :] * smooth(FRAMES - 1, FRAMES - 8, f)
         v = v.reshape(h, TILE_W, 2).mean(2)

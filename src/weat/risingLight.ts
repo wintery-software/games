@@ -85,11 +85,11 @@ void main() {
   }
   if (v < .012) discard;
   // From a deep gold where there is little of it to nearly white.
-  vec3 c = mix(vec3(1., .52, .13), vec3(1., .8, .42), smoothstep(.05, .45, v));
-  c = mix(c, vec3(1., .96, .84), smoothstep(.4, 1., v));
+  vec3 c = mix(vec3(1., .62, .24), vec3(1., .85, .54), smoothstep(.04, .34, v));
+  c = mix(c, vec3(1., .97, .88), smoothstep(.3, .85, v));
   // (By day it takes something from what is behind it, or it would not be seen before what is pale.)
-  float a = min(1., v) * mix(.35, .72, day);
-  gl_FragColor = vec4(c * v * mix(.8, 1.25, day), a);
+  float a = min(1., v) * mix(.15, .7, day);
+  gl_FragColor = vec4(c * v * mix(.95, 1.35, day), a);
 }`
 
 /** How brightly one shines who has just got up again: at once as the light meets them, then softly, as if breathing, for as long as nothing hurts them. `s`: since they got up; `left`: how much of it is left, once something does. */
