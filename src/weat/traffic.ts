@@ -8,7 +8,7 @@
 import { CAR_HEALTH, DRIVER_HEALTH, CRACKED_AT, isDriven, PANE_HEALTH, paneOf, paneTo, THROUGH_GLASS, TYRES, PANES, unharmed, type Struck } from './carHarm'
 import { calm, chase, giveUp, goFor, goHome, type Hunt, isHunting, newsOf, QUIET_S, TAXI_APART, TAXI_HARM, TAXI_SHARE, watch } from './driverless'
 import { crashCost, crashHarm, drive, DRIVE, isShattering } from './driving'
-import { AXLE, BODIES, CAR_L, CAR_W, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, TAXIS, type CarInfo } from './cars'
+import { AXLE, BODIES, CAR_L, CAR_W, deepIn, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, TAXIS, type CarInfo } from './cars'
 import { BLAST, blastAt, varied } from './harm'
 import { SHOT } from './guns'
 import { isInside, type Grid } from './grid'
@@ -70,6 +70,8 @@ export type Car = CarInfo & {
   trunk: Record<string, unknown>
   budget: number
   toldAt: number
+  /** It backs off until then. */
+  backUntil: number
   struckAt: number
   /** Of a taxi that drives itself: whom it is after (driverless.ts). */
   hunt: Hunt
@@ -147,6 +149,8 @@ const THROUGH_K = 0.6
 const SIDES = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.2, -3.2]
 const ROOM = 0.45
 const GAP = 1.3
+/** So much is between two cars side by side (m). */
+const BESIDE = 0.3
 const BODY_R = 0.3
 /** Up a kerb, no higher (m). */
 const KERB = 0.55
@@ -154,6 +158,11 @@ const KERB = 0.55
 const PUSH_V = 2.2
 /** Stood behind another for so long, it is let through, if no one is near; or gone. */
 const JAM_S = 7
+/** Who goes first where two ways meet is told anew after so long (s). Nose to nose for so long, one backs off, for so long (s) and so fast (m/s). */
+const KEPT_S = 2
+const BACK_AFTER_S = 2.5
+const BACK_S = [1, 2.2] as const
+const BACK_V = 1.6
 const GONE_S = 25
 /**
  * The tempers of drivers, `share` of them each. Someone in the way so near (`r`, m) is honked at, so often (`chance`), so
@@ -317,6 +326,35 @@ export function laneAt(grid: Grid, lanes: readonly Lane[], dotsOn: (lane: number
   return streetAt(grid, ahead, dotsOn(lane).slice(0, i + 1).reverse())
 }
 
+/** The ways of two cars are looked along so far for where they meet (m); nearer than this, one cannot pass the other (m). */
+const MEET_AHEAD = 40
+const MEET_R = CAR_W + 0.35
+/** How far each has yet to go to where the ways of the two meet; null: they do not, or run against each other there. */
+function meetingOf(a: Car, b: Car): [a: number, b: number] | null {
+  const aheadOf = (c: Car) => c.way.flatMap((d, i) => {
+    if (i % 2 || d.at < c.s - 1 || d.at > c.s + MEET_AHEAD) return []
+    const [p, q] = [c.way[Math.max(0, i - 1)], c.way[Math.min(c.way.length - 1, i + 1)]]
+    const l = Math.hypot(q.x - p.x, q.z - p.z) || 1
+    const [x, z] = [(q.x - p.x) / l, (q.z - p.z) / l]
+    return [{ x: d.x - z * c.side, z: d.z + x * c.side, wx: x, wz: z, far: d.at - c.s }]
+  })
+  const [as, bs] = [aheadOf(a), aheadOf(b)]
+  let met: [number, number] | null = null
+  for (const p of as)
+    for (const q of bs) {
+      if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 > MEET_R ** 2 || p.wx * q.wx + p.wz * q.wz < -0.75) continue
+      met = met ? [Math.min(met[0], p.far), Math.min(met[1], q.far)] : [p.far, q.far]
+    }
+  return met
+}
+/** Whether the first of two whose ways meet goes first: the one in the place already, or there sooner. */
+function goesFirst(a: Car, b: Car, [farA, farB]: readonly [number, number]) {
+  // (One that can no longer stop before it is as good as there.)
+  const inS = (c: Car, far: number) => c.v ** 2 / (BRAKE * 1.4) > far - CAR_L / 2 ? 0 : Math.max(0, far - CAR_L / 2 - GAP / 2) / Math.max(2.5, c.v)
+  const sooner = inS(b, farB) - inS(a, farA)
+  return Math.abs(sooner) > 0.4 ? sooner > 0 : a.id < b.id
+}
+
 export class Traffic {
   all = new Map<number, Car>()
   private time = 0
@@ -444,7 +482,7 @@ export class Traffic {
     const isTaxi = taxi !== undefined
     const way = this.dots(lane).slice(i).map((d, k) => ({ ...d, at: k * DOT }))
     const { x, z, v } = way[0]
-    const c: Car = { id: this.ids++, look: taxi ?? Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: laneAt(this.host.grid(), this.lanes, this.dots, lane, i), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: isTaxi ? 'calm' : this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: isTaxi ? { ...unharmed(), driver: 'machine' } : unharmed(), panes: PANES.map(() => PANE_HEALTH), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd(), trunk: {}, budget: 0, toldAt: 0, struckAt: -Infinity, hunt: calm() }
+    const c: Car = { id: this.ids++, look: taxi ?? Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: laneAt(this.host.grid(), this.lanes, this.dots, lane, i), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: isTaxi ? 'calm' : this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: isTaxi ? { ...unharmed(), driver: 'machine' } : unharmed(), panes: PANES.map(() => PANE_HEALTH), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd(), trunk: {}, budget: 0, toldAt: 0, backUntil: -Infinity, struckAt: -Infinity, hunt: calm() }
     this.measure(c.way, 0)
     this.goOn(c)
     this.place(c)
@@ -503,11 +541,11 @@ export class Traffic {
       const [dx, dz] = [p.x - dots[best].x, p.z - dots[best].z]
       return { ahead: dots[best].at - c.s + dx * w.x + dz * w.z, off: dz * w.x - dx * w.z, way: w }
     }
-    const found = <X extends { x: number; y: number; z: number }>(all: Iterable<X>) => {
+    const found = <X extends { x: number; y: number; z: number }>(all: Iterable<X>, behind = CAR_L / 2) => {
       const near: { it: X; ahead: number; off: number; way: { x: number; z: number } }[] = []
       for (const it of all) {
         const p = placed(it)
-        if (p && p.ahead > -CAR_L / 2 && p.ahead < sight + 2 && Math.abs(p.off) < 6) near.push({ it, ...p })
+        if (p && p.ahead > -behind && p.ahead < sight + 2 && Math.abs(p.off) < 6) near.push({ it, ...p })
       }
       return near
     }
@@ -524,14 +562,17 @@ export class Traffic {
     const [mob, walking] = [noticed(allMob), noticed(allWalking)]
     c.seen = before
     const isLetThrough = c.stuckS > JAM_S
-    const cars = found([...this.all.values()].filter((o) => o !== c)).flatMap(({ it, ahead, off, way }) => {
-      if (ahead < 0.5) return []
+    /** Those beside it, and how near their middles come to its own as it moves over to them. */
+    const beside: { off: number; wide: number }[] = []
+    const cars = found(this.others(c), CAR_L * 1.2).flatMap(({ it, ahead, off, way }) => {
       const along = Math.sin(it.facing) * way.x + Math.cos(it.facing) * way.z
-      // (Of two whose ways cross, the one that came first goes first; and the one long stood is let go.)
-      if (Math.abs(along) < 0.75 && (isLetThrough || (it.id > c.id && it.v > 1))) return []
-      if (isLetThrough && along < -0.5) return []
       const wide = CAR_W / 2 + Math.abs(along) * (CAR_W / 2) + (1 - Math.abs(along)) * (CAR_L / 2)
       const long = CAR_L / 2 + (1 - Math.abs(along)) * (CAR_W / 2) + Math.abs(along) * (CAR_L / 2)
+      // (Its nose is before its middle, and its back is not past them until all of it is.)
+      if (Math.abs(ahead) < long + BESIDE) beside.push({ off, wide })
+      if (ahead < 0.5) return []
+      // (Whoever crosses its way goes on: which of the two waits is told below.)
+      if (Math.abs(along) < 0.75 && it.way.length && it.v > 1) return []
       return [{ off, wide, free: ahead - long, v: along > 0.5 ? it.v * along : 0, isOncoming: along < -0.5 }]
     })
     /** How far it may go `side` of its lane: before it meets a robot, or another car (going so fast), or whoever walks there. */
@@ -582,6 +623,17 @@ export class Traffic {
     const does = c.fright?.does
     const isFast = does === 'ram' || does === 'bolt'
     let v = Math.min(isFast ? Math.max(FAST_V, dots[0].v * FAST_K) : Math.max(through, stop(free.robot)), free.car.v + stop(free.car.free), now.car.v + stop(now.car.free))
+    // (Where its way meets another's, the one there later waits before the place; long stood, it goes once it is free.)
+    if (!isLetThrough)
+      for (const o of this.all.values()) {
+        if (o === c || !o.way.length || !isDriven(o.harm) || Math.abs(o.y - c.y) > 3.5 || Math.hypot(o.x - c.x, o.z - c.z) > MEET_AHEAD * 1.5) continue
+        const met = o.id < c.id ? meetingOf(o, c) : meetingOf(c, o)
+        if (!met) continue
+        const [own, theirs] = o.id < c.id ? [met[1], met[0]] : met
+        // (One behind the other, the one in front is only followed.)
+        const isInLine = Math.min(own, theirs) < CAR_L && Math.cos(o.facing - c.facing) > 0.75
+        if (!isInLine && this.firstOf(c, o, own, theirs) !== c) v = Math.min(v, stop(own - CAR_L / 2))
+      }
     // (What stands before it where it is now, a wreck: it slows until it is past the side of it.)
     const aside = Math.abs(best.side - c.side)
     if (aside > 0.2) v = Math.min(v, Math.sqrt(SLOW_V ** 2 + 2 * BRAKE * 0.6 * Math.max(0, roomOf(c.side, sight) - GAP - aside / (OVER_SLOW_K * 0.8))))
@@ -590,13 +642,37 @@ export class Traffic {
     // (At them, as far over as they are.)
     const mark = does === 'ram' && allWalking.find((w) => w.it.id === c.fright!.by && w.ahead > 0)
     if (mark) c.sideTo = clamp(mark.off, -RAM_SIDE, RAM_SIDE)
+    // (No farther over than whoever is beside it leaves room for.)
+    for (const o of beside) {
+      const [way, room] = [Math.sign(o.off - c.side), Math.max(0, Math.abs(o.off - c.side) - o.wide - BESIDE)]
+      if ((c.sideTo - c.side) * way > room) c.sideTo = c.side + way * room
+    }
     for (const d of dots) v = Math.min(v, Math.sqrt((d.v * (isFast && d.v > 6 ? FAST_K : 1)) ** 2 + 2 * BEND_BRAKE * Math.max(0, d.at - c.s)))
-    c.vTo = this.time < c.haltUntil || (does && !isFast) ? 0 : v * (c.under ? DRAG_PACE : 1)
+    c.vTo = this.time < c.haltUntil || (does && !isFast) ? 0 : this.backsOff(c) ? -BACK_V : v * (c.under ? DRAG_PACE : 1)
     // (An angry one sounds the horn as soon as anyone can be seen at all.)
     const inWay = (all: { ahead: number; off: number }[]) => Math.min(...all.filter((p) => p.ahead > 0 && Math.abs(p.off - c.side) < CAR_W / 2 + BODY_R + ROOM).map((p) => p.ahead - CAR_L / 2))
     const { isWild } = TEMPERS[c.temper]
     const { car } = freeOf(c.side)
     this.honk(c, Math.min(inWay(allWalking), isWild ? inWay(allMob) : Infinity, isWild && car.v < CRAWL_V && car.free < CRAWL_R ? car.free : Infinity))
+  }
+  /** Which of two whose ways meet goes first, so far from there: told once, and kept to for as long as they do. */
+  private firsts = new Map<string, { first: Car; at: number }>()
+  private firstOf(c: Car, o: Car, own: number, theirs: number) {
+    const key = c.id < o.id ? `${c.id}/${o.id}` : `${o.id}/${c.id}`
+    const known = this.firsts.get(key)
+    const first = known && this.time - known.at < KEPT_S ? known.first : goesFirst(c, o, [own, theirs]) ? c : o
+    this.firsts.set(key, { first, at: this.time })
+    if (this.firsts.size > CARS_MAX * 8) for (const [k, { at }] of this.firsts) if (this.time - at > KEPT_S) this.firsts.delete(k)
+    return first
+  }
+  /** Nose to another that is not going its way, or not going at all, and long stood: it backs off a little, for room to go round. */
+  private backsOff(c: Car) {
+    if (this.time < c.backUntil) return true
+    if (c.stuckS < BACK_AFTER_S || this.time < c.backUntil + BACK_AFTER_S) return false
+    const [sin, cos] = [Math.sin(c.facing), Math.cos(c.facing)]
+    const isShut = this.others(c).some((o) => (o.x - c.x) * sin + (o.z - c.z) * cos > 0 && (Math.cos(o.facing - c.facing) < 0.75 || !o.way.length || c.stuckS > JAM_S) && deepIn({ ...c, x: c.x + sin * GAP * 1.5, z: c.z + cos * GAP * 1.5 }, o).deep)
+    if (isShut) c.backUntil = this.time + BACK_S[0] + (BACK_S[1] - BACK_S[0]) * this.host.rnd()
+    return isShut
   }
   // ── Frightened ──
 
@@ -701,6 +777,27 @@ export class Traffic {
     const lean = clamp(c.sideV / Math.max(3, c.v), -0.35, 0.35)
     c.facing = Math.atan2(wx - wz * lean, wz + wx * lean)
   }
+  /** Cars are solid: it goes no deeper into another than it was; along its side it goes on, into it it does not. */
+  private keepOut(c: Car, was: Pick<Car, 's' | 'side' | 'x' | 'z' | 'facing'>) {
+    const others = this.others(c).filter((o) => Math.abs(o.x - c.x) < CAR_L * 1.5 && Math.abs(o.z - c.z) < CAR_L * 1.5)
+    const met = () => {
+      for (const o of others) {
+        const at = deepIn(c, o)
+        if (at.deep && at.deep > deepIn({ ...c, ...was }, o).deep + 1e-6) return { o, at }
+      }
+    }
+    if (!met()) return
+    Object.assign(c, { side: was.side, sideV: 0 })
+    this.place(c)
+    const hit = met()
+    if (!hit) return
+    // (How fast the two of them came together.)
+    const { o, at } = hit
+    const v = (Math.sin(c.facing) * c.v - Math.sin(o.facing) * o.v) * at.x + (Math.cos(c.facing) * c.v - Math.cos(o.facing) * o.v) * at.z
+    Object.assign(c, was)
+    this.crash(c, Math.max(0, v), o.id, null)
+    c.v = 0
+  }
   private move(c: Car, dt: number) {
     if (!c.way.length) return this.roll(c, dt)
     // (Its driver brakes; what no longer goes only rolls to a stop.)
@@ -709,15 +806,19 @@ export class Traffic {
     const most = (isFast ? Math.max(FAST_V, c.way[0].v * FAST_K) : c.way[0].v) * power
     c.v = c.vTo > most && c.v > most ? Math.max(most, c.v - COAST * dt) : c.v + clamp(Math.min(c.vTo, most) - c.v, -BRAKE * dt, PULL * dt)
     // (It moves over only as it goes, and slows into its new place.)
-    const over = Math.min(OVER_V, c.v * (OVER_K + (OVER_SLOW_K - OVER_K) * clamp(2 - c.v / SLOW_V, 0, 1)))
+    const over = Math.min(OVER_V, Math.max(0, c.v) * (OVER_K + (OVER_SLOW_K - OVER_K) * clamp(2 - c.v / SLOW_V, 0, 1)))
     c.sideV += clamp(clamp((c.sideTo - c.side) * 1.6, -over, over) - c.sideV, -OVER_PULL * dt, OVER_PULL * dt)
+    const was = { s: c.s, side: c.side, x: c.x, z: c.z, facing: c.facing }
     c.side += c.sideV * dt
+    // (Backing off, no farther than its way is known.)
+    if (c.v < 0 && c.s + c.v * dt < c.way[0].at + AXLE) c.v = 0
     c.s += c.v * dt
-    c.stuckS = c.v < 0.6 ? c.stuckS + dt : 0
     this.goOn(c)
     if (c.s >= c.way.at(-1)!.at) return false
-    while (c.way.length > 3 && c.way[1].at < c.s - BEHIND) c.way.shift()
     this.place(c)
+    this.keepOut(c, was)
+    c.stuckS = Math.abs(c.v) < 0.6 ? c.stuckS + dt : 0
+    while (c.way.length > 3 && c.way[1].at < c.s - BEHIND) c.way.shift()
     const grid = this.host.grid()
     const [sin, cos] = [Math.sin(c.facing) * AXLE, Math.cos(c.facing) * AXLE]
     const [front, back] = [grid.floorUnder(c.x + sin, c.z + cos, c.y + 1.1), grid.floorUnder(c.x - sin, c.z - cos, c.y + 1.1)]

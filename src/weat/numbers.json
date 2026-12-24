@@ -47,6 +47,7 @@
   "offer": { "oldFood": 0.5 },
   "drive": { "v": 17, "backV": 5, "pull": 4.6, "fades": 0.7, "brake": 11, "roll": 1.4 },
   "steer": { "most": 0.6, "halfV": 8, "soon": 7 },
+  "brakeLamps": { "on": 3, "off": 2 },
   "carWeak": { "badly": 0.2, "badlyV": 0.5, "hurt": 0.45, "hurtV": 0.75, "flat": 0.4 },
   "fuel": { "m": 9000, "s": 2400, "fillS": 9 },
   "crash": { "from": 3.5, "off": 2.5, "each": 1.1, "shatterV": 10, "harmOff": 7, "harm": 4 },
