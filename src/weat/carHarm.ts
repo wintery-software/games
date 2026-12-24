@@ -14,7 +14,7 @@ export const TYRES = 4
 /** At the wheel; dead at it; gone from it; or a player is at it. */
 export type Driver = 'in' | 'dead' | 'out' | 'player'
 /** `flat` and `glass`: which tyres are, and which windows are broken, a bit each (as TYRES and PANES go); `burnS`: alight, it blows up in so long (s; 0: it is not); `isWreck`: it has. */
-export type CarHarm = { health: number; flat: number; glass: number; driver: Driver; burnS: number; isWreck: boolean; /** The player at its wheel, and how they look. */ who?: string; gender?: Gender }
+export type CarHarm = { health: number; flat: number; glass: number; driver: Driver; burnS: number; isWreck: boolean; /** Windows that are cracked, not broken, as `glass`. */ cracked?: number; /** The player at its wheel, and how they look. */ who?: string; gender?: Gender }
 export const unharmed = (): CarHarm => ({ health: CAR_HEALTH, flat: 0, glass: 0, driver: 'in', burnS: 0, isWreck: false })
 
 /** Where the driver sits, from a car's middle: to its front, and to its left (m). */

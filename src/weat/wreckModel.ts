@@ -4,6 +4,8 @@
 
 import * as T from 'three'
 
+import { carBody } from './carBody'
+import { designOf } from './carDesigns'
 import { BODIES, isTallCar, sizeOf } from './cars'
 import { type Builder, CAR_COLOURS } from './model'
 
@@ -24,6 +26,8 @@ export type Harm = {
   doors?: readonly [number, number, number, number]
   hood?: number
   trunk?: number
+  /** How long it has stood, by the dust on it; not told, it is any. */
+  dust?: number
   /** What was in its trunk is still there. */
   isPacked?: boolean
 }
@@ -47,15 +51,17 @@ const CUSHION = 0.28
 const [from, to] = [new T.Color(), new T.Color()]
 const mix = (a: string, b: string, k: number) => `#${from.set(a).lerp(to.set(b), Math.max(0, Math.min(1, k))).getHexString()}`
 
-/** `look`: which body it is (0 to 15). */
-export function wreck(b: Builder, look: number, harm: Harm = {}) {
+/** `look`: which body it is (0 to 15); `isFull`, `glassTo`: as a player's own is (carBody.ts), of those that are finely made. */
+export function wreck(b: Builder, look: number, harm: Harm = {}, isFull = false, glassTo: Builder | null = null) {
   const { burnt = 0, front = 0, back = 0, left = 0, right = 0, hood = 0, trunk = 0, tyres = [0, 0, 0, 0], doors = [0, 0, 0, 0] } = harm
   const isBurnt = burnt > 0.5
   const glass = { front: 0, back: 0, left: 0, right: 0, ...harm.glass }
   const { w, l, h, from: rear } = sizeOf(look)
   const isTall = isTallCar(look)
   // (It has stood there since: dust, and what came down on it.)
-  const paint = mix(CAR_COLOURS[(look % BODIES) % CAR_COLOURS.length], DUST, b.span(0.4, 0.78))
+  const paint = mix(CAR_COLOURS[(look % BODIES) % CAR_COLOURS.length], DUST, harm.dust ?? b.span(0.4, 0.78))
+  const design = designOf(look)
+  if (design) return carBody(b, design, burnt > 0.5 ? paint : mix(paint, CHAR, burnt), harm, isFull, glassTo)
   // (A burnt one is no one colour: bare steel gone to rust, char and ash.)
   const c = () => (isBurnt ? mix(b.pick(RUST), b.pick([CHAR, CHAR, ASH]), b.span(0.15, 0.75)) : mix(paint, CHAR, burnt))
   const [half, end] = [w / 2, l / 2]

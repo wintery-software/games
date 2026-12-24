@@ -11,6 +11,8 @@ import { GENDERS, type Gender } from './gender'
 import { hash } from './land'
 import { buildPlane } from './planeModel'
 import { harmAt } from './ruin'
+import { carBody } from './carBody'
+import { designOf } from './carDesigns'
 import { wreck } from './wreckModel'
 
 const TAU = Math.PI * 2
@@ -533,6 +535,8 @@ export const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058
 /** A car, its front to +z, as large as cars.ts says, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
 export const car = (b: Builder, look: number) => {
   const c = CAR_COLOURS[look % 8]
+  const design = designOf(look)
+  if (design) return carBody(b, design, c)
   const { w, l, h, from } = sizeOf(look)
   const glass = '#2b3840'
   b.box(w, 0.42, l, c, 0, 0.3, 0, 0, 0)
