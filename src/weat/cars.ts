@@ -22,6 +22,8 @@ export const MAKES = ['japanese', 'american', 'german', 'korean'] as const
 export type Make = (typeof MAKES)[number]
 const MAKE_OF: Make[] = ['japanese', 'american', 'japanese', 'german', 'korean', 'japanese', 'american', 'german', 'japanese', 'korean', 'japanese', 'german', 'american', 'japanese', 'american', 'japanese']
 export const makeOf = (look: number) => MAKE_OF[look % BODIES]
+/** Those that go by electricity: no engine is heard of them. */
+export const isElectric = (look: number) => look % BODIES === 6
 
 /** Someone under a car lies so far behind its middle, once dragged there, and that soon (1/s). */
 export const DRAG_AT = -1.85

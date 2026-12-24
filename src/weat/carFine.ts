@@ -153,6 +153,10 @@ export function fineCar(b: Builder, d: CarDesign, paint: string, state: SkinStat
       for (const [, z1] of doorsAt) {
         // Its handles.
         const u = l.at(z1 + 0.17)
+        if (d.handle === 'flush') {
+          patch(m, l, TRIM, { u: [u - 0.1, u + 0.1], low: [d.handleY, d.handleY + 0.004], high: [d.handleY + 0.022, d.handleY + 0.026] }, 0.004, [s])
+          continue
+        }
         patch(m, l, d.handle === 'paint' ? paint : TRIM, { u: [u - 0.09, u + 0.09], low: [d.handleY, d.handleY + 0.008], high: [d.handleY + 0.035, d.handleY + 0.043] }, 0.022, [s])
         patch(m, l, trim, { u: [u - 0.08, u + 0.08], low: [d.handleY - 0.03, d.handleY - 0.022], high: [d.handleY, d.handleY + 0.008] }, 0.004, [s])
       }
@@ -222,7 +226,7 @@ export function fineCar(b: Builder, d: CarDesign, paint: string, state: SkinStat
     }
   if (!d.isHatch || !isOpen) slant(cabin[3], cabin[2], false)
   // Its roof, a little round.
-  m.sheet(c, d.roof.map(([z, y], i) => [-1, -0.8, -0.4, 0, 0.4, 0.8, 1].map((q): Corner => [q * wide(y), y + (i && i < d.roof.length - 1 ? (1 - q ** 4) * d.roofUp : 0), z])), [0, 0, 0])
+  m.sheet(d.isGlassRoof && !isBurnt ? GLASS : c, d.roof.map(([z, y], i) => [-1, -0.8, -0.4, 0, 0.4, 0.8, 1].map((q): Corner => [q * wide(y), y + (i && i < d.roof.length - 1 ? (1 - q ** 4) * d.roofUp : 0), z])), [0, 0, 0])
   if (d.hasRails && !isBurnt) {
     const [a, z] = [d.roof[0][0] - 0.12, d.roof.at(-1)![0] + 0.1]
     for (const s of [1, -1]) m.box(d.rail, s * (d.cabinW[1] - 0.05), high + 0.075, (a + z) / 2, 0.05, 0.035, a - z)
