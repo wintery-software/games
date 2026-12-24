@@ -1,6 +1,7 @@
 // What players made of a land, carried over to another make of the same place: what they put stands as high over the new
 // ground as it did over the old, and what they dug out of the ground, or of what is there still, is dug again.
 
+import { isInBase } from './allianceBase'
 import type { Kept, Tablet } from './game'
 import { CHUNK, CHUNK_CELLS, chunkOf, columnAt, columnOf, cornerOf, Grid, HEIGHT, isLand, packChunk, unpackChunk } from './grid'
 import { isMaterial, kindOf } from './kinds'
@@ -42,6 +43,8 @@ export function carry(kept: Kept, was: Cells, is: Cells, id: string, nobody: str
     for (let i = 0; i < CHUNK_CELLS; i++) {
       if (before[i] === after[i]) continue
       const [x, y, z] = [x0 + Math.floor(i / HEIGHT / CHUNK), i % HEIGHT, z0 + (Math.floor(i / HEIGHT) % CHUNK)]
+      // (The combat centre was built on what was there.)
+      if (isInBase(x + 0.5, z + 0.5, 1)) continue
       if (after[i]) {
         const column = columnOf(x, z)
         puts.set(column, [...(puts.get(column) ?? []), [y, after[i]]])

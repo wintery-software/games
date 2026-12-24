@@ -79,11 +79,13 @@ export default {
     beanie: '毛线帽',
     bikeHelmet: '自行车头盔',
     motorHelmet: '摩托车头盔',
+    ballisticHelmet: '防弹头盔',
     tee: 'T 恤',
     hoodie: '连帽衫',
     denimJacket: '牛仔外套',
     leatherJacket: '皮夹克',
     stabVest: '防刺背心',
+    plateCarrier: 'IV 级防弹衣',
     jeans: '牛仔裤',
     joggers: '运动裤',
     workPants: '工装裤',
@@ -103,7 +105,6 @@ export default {
     heavyPistolRounds: '.45 子弹',
     longRifleRounds: '7.62 × 54R 子弹',
     springfieldRounds: '.30-06 子弹',
-    mauserRounds: '7.92 × 57 子弹',
     sniperRounds: '.338 子弹',
     heavyRounds: '.50 子弹',
     rimfireRifle: `${nameOf('Ruger')} .22 步枪`,
@@ -128,11 +129,11 @@ export default {
     axmc: `${nameOf('Accuracy International')} AXMC 狙击枪`,
     m82: `${nameOf('Barrett')} 86 狙击枪`,
     garand: `${nameOf('Springfield Armory')} M1 Garand 步枪`,
-    mosin: `${nameOf('Mosin')} M91/30 步枪`,
-    kar98k: `${nameOf('Mauser')} 98k 步枪`,
-    sks: `${nameOf('Simonov')} SKS 步枪`,
-    m1911: `${nameOf('Colt')} M1911 手枪`,
     parts: '零件',
+    cable: '电缆',
+    battery: '蓄电池',
+    circuitBoard: '电路板',
+    gpu: '显卡',
   },
   /** What stands before a thing's name for how good it is (quality.ts); a food has words of its own. */
   quality: { '0': '普通', '1': '稀有', '2': '罕见', '3': '传说', '4': '不朽' },
@@ -229,12 +230,14 @@ export default {
   /** effectKinds.ts */
   effect: {
     bleeding: '流血',
+    hemorrhage: '大出血',
     poison: '中毒',
     fracture: '骨折',
-    infection: '感染',
+    infection: '伤口感染',
     trauma: '内伤',
-    virus: '尸毒',
+    nerveDamage: '神经损伤',
     wire: '铁丝网割伤',
+    weakened: '虚弱',
     energized: '精力充沛',
     numb: '镇痛',
     proof: '无敌',
@@ -245,16 +248,16 @@ export default {
     refreshed: '清爽',
     hearty: '浓郁',
   },
-  /** zombies.ts */
-  zombie: {
-    walker: '感染者',
-    crawler: '爬行者',
-    runner: '疾行者',
-    bloater: '爆尸',
-    spitter: '喷吐者',
-    screamer: '尖叫者',
-    riot: '防暴感染者',
-    brute: '壮汉',
+  /** robots.ts */
+  robot: {
+    humanoid: '人形机',
+    courier: '配送车',
+    hound: '机器犬',
+    charger: '充电车',
+    sprayer: '喷洒机',
+    patrol: '巡逻机',
+    riot: '防暴机',
+    demolisher: '拆除机',
   },
   /** attributes.ts */
   attribute: {
@@ -268,16 +271,16 @@ export default {
   /** The parts of the body things are worn on. */
   wear: { head: '头部', body: '上身', vest: '护甲', legs: '下身', feet: '足部', back: '背部' },
   /** What a thing is: the shelves of a shop, and the sections of the codex. */
-  kind: { fresh: '生鲜', food: '食品', drink: '饮料', medicine: '药品', gun: '枪械', ammo: '弹药', weapon: '武器', clothing: '服装', material: '材料', zombie: '丧尸', effect: '状态' },
+  kind: { fresh: '生鲜', food: '食品', drink: '饮料', medicine: '药品', gun: '枪械', ammo: '弹药', weapon: '武器', clothing: '服装', material: '材料', robot: '智械', effect: '状态' },
   /** What stands in the rooms and in the streets. */
   thing: {
     clerk: '店员', crates: '货箱', pallet: '托盘',
     till: '收银台', shelf: '货架', coldRoom: '冷柜', kitchen: '厨台', crate: '货箱', tools: '工具柜', desk: '办公桌', medicine: '药柜', locker: '储物柜', evidence: '证物柜', equipment: '警用装备柜', trunk: '后备箱', carTrunk: '后备箱',
     cupboard: '橱柜', fridge: '冰箱', stove: '灶台', diningChair: '餐椅', workbench: '工作台', sofa: '沙发', wardrobe: '衣柜', bed: '床', chair: '椅子', bathtub: '浴缸',
-    doctor: '军医', surgery: '手术台', lane: '靶位', counter: '柜台', coolers: '冷柜', supplies: '物资供应处', fittingRoom: '更衣处', exit: '出口', car: '汽车', coins: '金币',
+    doctor: '医生', engineerPower: '电力工程师', engineerComms: '通信工程师', engineerNetwork: '网络工程师', engineerTraining: '模型训练工程师', surgery: '手术台', lane: '靶位', counter: '柜台', coolers: '冷柜', supplies: '物资供应处', fittingRoom: '更衣处', exit: '出口', car: '汽车', coins: '金币',
   },
   /** Places with no name of their own on a sign, by their id (rooms/*.ts). */
-  place: { aid: '军方临时救护站', 'aid-downtown': 'Saint James Park 军方临时救护站' },
+  place: { alliance: '联盟作战中心', aid: '联盟救护站', 'aid-downtown': 'Saint James Park 联盟救护站' },
   /** What there is to do with a thing (doings.ts). */
   do: { talk: '交谈', haul: '搬起', stow: '放置', putBack: '放回', enter: '进入', leave: '离开', open: '打开', putFood: '存入全部食物', putClothes: '存入全部衣物', cook: '烹饪', forge: '强化', sleep: '睡觉', sit: '坐下', bathe: '洗澡', shop: '购物', search: '搜索', treat: '治疗', surgery: '性别重置手术', stopSurgery: '中止手术', newPaper: '更换靶纸', drive: '驾驶', change: '更衣', getUp: '起床', standUp: '起身' },
 } as const

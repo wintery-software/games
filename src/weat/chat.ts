@@ -6,11 +6,9 @@ import type { FromWorld } from './net'
 
 export const CHANNELS = ['team', 'near', 'city'] as const
 export type Channel = (typeof CHANNELS)[number]
-/** `team`: one's team, wherever they are; `near`: whoever is within NEAR_R; `city`: everyone in the area. */
+/** `team`: one's team, wherever they are; `near`: whoever is within `nearR` (alliance.ts); `city`: everyone in the area. */
 export const isChannel = (v: unknown): v is Channel => CHANNELS.includes(v as Channel)
 
-/** How far off one is still near (m, over the ground). */
-export const NEAR_R = 500
 /** The longest message (characters). */
 export const CHAT_MAX = 100
 /** So many messages at once, and then one more every so often (s). */
@@ -54,8 +52,12 @@ type Host<P extends Speaker> = {
   players: ReadonlyMap<string, P>
   /** Whether both are in one team. */
   isMate: (a: string, b: string) => boolean
+  /** Whether an admin has silenced them for now. */
+  isMuted: (id: string) => boolean
   time: () => number
   say: (to: string, msg: FromWorld) => void
+  /** How far off one is still near (m, over the ground). */
+  nearR: () => number
 }
 
 /** The server's part. */
@@ -67,6 +69,7 @@ export class Chat<P extends Speaker> {
     // (Only the beginning of a text far too long is looked at.)
     const line = isChannel(channel) && typeof text === 'string' && cleanText(text.slice(0, CHAT_MAX * 8))
     if (!line) return
+    if (this.host.isMuted(p.id)) return this.host.say(p.id, { t: 'no', said: said('weat.no.muted') })
     if (channel === 'team' && !this.host.isMate(p.id, p.id)) return this.host.say(p.id, { t: 'no', said: said('weat.no.noTeam') })
     if (!this.paces.has(p.id)) this.paces.set(p.id, new Pace(CHAT_BURST + SLACK, CHAT_EVERY_S))
     if (!this.paces.get(p.id)!.take(this.host.time())) return this.host.say(p.id, { t: 'no', said: said('weat.no.chatTooOften') })
@@ -76,7 +79,7 @@ export class Chat<P extends Speaker> {
     if (channel === 'city' || p === q) return true
     if (channel === 'team') return this.host.isMate(p.id, q.id)
     const [a, b] = [p.inside?.out ?? p, q.inside?.out ?? q]
-    return Math.hypot(a.x - b.x, a.z - b.z) <= NEAR_R
+    return Math.hypot(a.x - b.x, a.z - b.z) <= this.host.nearR()
   }
   /** Those who are gone and have been silent long enough are forgotten: coming back at once gives no one more to say. */
   gone() {

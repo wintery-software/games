@@ -8,11 +8,12 @@ import { loadMost, loadOf } from './stats'
 /** So many of a thing, and how good. */
 export type Gift = { kind: GearKind; n: number; q?: Quality }
 const GIFTS_MOST = 40
-const N_MOST = 1000
+/** So many of one thing at once. */
+export const GIFT_MOST = 1000
 
 const giftOf = (v: unknown): Gift | null => {
   const { kind, n, q = 0 } = (v ?? {}) as Record<string, unknown>
-  if (!isGear(kind) || !Number.isInteger(n) || (n as number) < 1 || (n as number) > N_MOST || !isQuality(q) || (q && !isGraded(kind))) return null
+  if (!isGear(kind) || !Number.isInteger(n) || (n as number) < 1 || (n as number) > GIFT_MOST || !isQuality(q) || (q && !isGraded(kind))) return null
   return { kind, n: n as number, ...(q && { q }) }
 }
 /** What is asked for, or null if it is no list of gifts. */

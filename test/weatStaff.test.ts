@@ -1,8 +1,9 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { HEALTH_MAX } from '@/weat/day'
 import { outOf, type Door } from '@/weat/doors'
-import { World } from '@/weat/game'
-import { type GearKind, newStack, NO_SLOT } from '@/weat/gear'
+import { type Player, World } from '@/weat/game'
+import { type GearKind, gearOf, lastsOf, newStack, NO_SLOT, type Stack } from '@/weat/gear'
 import { type GunKind, GUNS } from '@/weat/guns'
 import { HEIGHT } from '@/weat/grid'
 import type { FromWorld, News } from '@/weat/net'
@@ -28,7 +29,7 @@ const DT = 0.1
 /** A world whose one door is Reed's, with someone at the counter, a pistol in the first place of their pack, their hands empty. */
 function make(seed = 3) {
   let now = 0
-  const w = new World(sandbox, VILLAGE, undefined, seeded(seed), () => now, undefined, { isBuildable: false, hasZombies: true })
+  const w = new World(sandbox, VILLAGE, undefined, seeded(seed), () => now, undefined, { isBuildable: false, hasRobots: true })
   const door: Door = { place: 'reeds', x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull' }
   w.indoors.doors = [door]
   const news: News[] = []
@@ -218,6 +219,8 @@ describe('a gun in hand in the shop', () => {
 })
 
 describe('one of them harmed', () => {
+  /** No shot takes anything of them, or, `is` false, the next does. */
+  const undying = (p: Player, is = true) => Object.defineProperty(p, 'health', is ? { get: () => HEALTH_MAX, set() {}, enumerable: true, configurable: true } : { value: 1, writable: true, enumerable: true, configurable: true })
   /** Fires at the nearest of them until they are down, or for so long. */
   const fireAt = ({ w, p, staff, run }: ReturnType<typeof make>, s = 20) => {
     const [near] = staff().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))
@@ -229,7 +232,7 @@ describe('one of them harmed', () => {
     const { w, p, enter, at, run, shots, said, each } = t
     enter()
     at(9, 32.5), run(0.5)
-    p.health = 1e6
+    undying(p)
     p.hand = 0
     expect(fireAt(t).isDown).toBe(true)
     p.hand = NO_SLOT
@@ -257,20 +260,39 @@ describe('one of them harmed', () => {
     run(5)
     expect(shots()).toBeGreaterThan(m)
   })
-  test('leaves no gun behind, and another comes in their place', () => {
+  test('takes more than a pistol holds, about ten of a carbine’s rounds, and two of the heaviest', () => {
+    const hitsOf = (kind: GunKind) => {
+      const { w, p, enter, staff } = make()
+      enter()
+      const [s] = staff()
+      const { damage } = GUNS[kind]
+      let n = 0
+      while (!s.isDown && n < 99) w['struck'](s, p, damage, { x: 0, z: 0 }), n++
+      return n
+    }
+    expect(hitsOf('pistol')).toBeGreaterThan(GUNS.pistol.holds)
+    expect(hitsOf('ar15')).toBeGreaterThanOrEqual(10)
+    expect(hitsOf('ar15')).toBeLessThanOrEqual(14)
+    expect(hitsOf('m82')).toBe(2)
+  })
+  test('leaves their armour and gun, all worn, and a few rounds; and another comes in their place', () => {
     const t = make()
     const { w, p, enter, at, run, staff, pass } = t
     enter()
     const many = staff().length
     at(9, 32.5), run(0.5)
-    p.health = 1e6
+    undying(p)
     p.hand = 0
     const { id } = fireAt(t)
     const lies = [...w.drops.values()]
-    expect(lies.length).toBeGreaterThan(0)
-    expect(lies.some((d) => d.kind in GUNS)).toBe(false)
+    expect(lies.map((d) => d.kind).sort()).toEqual(['ballisticHelmet', 'pistol', 'pistolRounds', 'plateCarrier'])
+    for (const { kind, stack } of lies) {
+      const lasts = lastsOf(gearOf(kind as GearKind))
+      const { left } = stack as Stack
+      if (lasts) expect(left! / lasts, kind).toBeGreaterThan(0), expect(left! / lasts, kind).toBeLessThan(0.46)
+    }
     // (Whoever did it falls: they are even.)
-    p.health = 1
+    undying(p, false)
     run(20)
     expect(p.isDown).toBe(true)
     w.hear('a', { t: 'rise' })

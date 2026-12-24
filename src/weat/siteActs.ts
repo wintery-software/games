@@ -6,7 +6,7 @@ import type { Player } from './game'
 import { addTo, type GearKind, type Stack } from './gear'
 import type { Quality } from './quality'
 import { boxOf, BOXES, lootOf, REFILL_MS, type BoxKind } from './loot'
-import { treat } from './medical'
+import { treat, type Treatment } from './medical'
 import type { Act } from './roomActs'
 import { healthMost } from './stats'
 
@@ -58,7 +58,8 @@ const search: Act = (p, ask, host) => {
 const treatAct: Act = (p, ask, host) => {
   // (Asked for nothing: come to see what there is.)
   if (ask.what === undefined) return
-  if (treat(p, ask.what)) host.ownNew()
+  const had = p.coins
+  if (treat(p, ask.what)) host.spent(had - p.coins, { why: 'treatment', what: ask.what as Treatment }), host.ownNew()
   else if (p.health < healthMost(p).value || Object.keys(p.effects).length) host.no('weat.no.coins')
 }
 

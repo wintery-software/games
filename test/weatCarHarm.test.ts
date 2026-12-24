@@ -31,10 +31,10 @@ const long = lanes
 
 /** A car on its way along a straight lane, and no other, with someone `across` to its left (its middle), armed; `isStill`: it stands; `isNumb`: its driver minds nothing. */
 function scene({ seed = 3, across = 6, along = 0, isStill = true, isNumb = true, kind = 'huntingRifle' as GearKind, look = 0 } = {}) {
-  const w = new World(sandbox, land, undefined, seeded(seed), () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasZombies: true, hasCars: true })
+  const w = new World(sandbox, land, undefined, seeded(seed), () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasRobots: true, hasCars: true })
   Object.assign(w.traffic, { come: () => {} })
   Object.assign(w.horde, { come: () => {} })
-  if (isNumb) Object.assign(w.traffic, { mind: () => {} })
+  if (isNumb) Object.assign(w.traffic, { mind: () => {}, frighten: () => {} })
   const c = w.traffic.add(long.i, Math.floor(long.far / 2))
   c.look = look
   if (isStill) Object.assign(c, { v: 0, vTo: 0, thinkAt: Infinity })
@@ -135,7 +135,7 @@ describe('a car that is shot at', () => {
     expect(n).toBeGreaterThan(5)
     expect(c.harm.burnS).toBeGreaterThan(0)
     const near = inCar(c, 0, -2)
-    const z = w.horde.add('walker', near.x, c.y, near.z)
+    const z = w.horde.add('humanoid', near.x, c.y, near.z)
     // (It stays there.)
     z.stunS = 20
     const news = run(w, 6)
@@ -164,7 +164,7 @@ describe('a car that is shot at', () => {
   test('what is behind it is not struck', () => {
     const { w, c } = scene()
     const at = inCar(c, 0, -3)
-    const z = w.horde.add('walker', at.x, c.y, at.z)
+    const z = w.horde.add('humanoid', at.x, c.y, at.z)
     const { health } = z
     w.hear('a', { t: 'shoot', facing: 0, aim: { car: c.id, along: 0, across: 0, high: 0.6 } })
     run(w, 0.1)
@@ -330,9 +330,9 @@ describe('one out of a car', () => {
     run(w, 47)
     expect(w.folk.all.size).toBe(0)
   })
-  test('is hunted by the zombies too', () => {
+  test('is hunted by the robots too', () => {
     const { w, one } = out('flees')
-    const z = w.horde.add('runner', one.p.x + 1.5, one.p.y, one.p.z)
+    const z = w.horde.add('hound', one.p.x + 1.5, one.p.y, one.p.z)
     z.prey = one.p.id
     z.knownAt = 1e9
     // (Off their feet, they do not get away.)

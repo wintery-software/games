@@ -5,7 +5,7 @@ export default {
     scout: 'Explorar {place}',
     carry: 'Entregar en {place}',
     back: 'Volver a {place}',
-    zombies: 'Zombis ×{n}',
+    robots: 'Robots ×{n}',
     take: 'Aceptar',
     handIn: 'Entregar',
     quit: 'Abandonar',

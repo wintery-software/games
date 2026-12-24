@@ -10,15 +10,15 @@ import { food, GROCERIES, TO_COOK } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
 import { graded, QUALITIES, type Quality } from './quality'
 
-/** `damage`: to health, of 100. `reach` (m, from the middle of whoever swings it to the skin of whom it strikes) and `arcDeg`: what a swing covers. `hands`: how many hold it as it is swung. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. `leap`: so much more it does struck with coming down from a jump (a share), a long or heavy one the most. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a zombie bleeding, or standing; `moreXp`, so much more experience a kill with it brings; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
+/** `damage`: to health, of 100. `reach` (m, from the middle of whoever swings it to the skin of whom it strikes) and `arcDeg`: what a swing covers. `hands`: how many hold it as it is swung. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. `leap`: so much more it does struck with coming down from a jump (a share), a long or heavy one the most. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a robot bleeding, or standing; `moreXp`, so much more experience a kill with it brings; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
 export type Weapon = { is: 'weapon'; damage: number; reach: number; hands: 1 | 2; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; leap: number; critical?: number; moreXp?: number; rending?: number; stunning?: number; easy?: number }
 /** `gives`: an effect, for so long (s), and `powers`, how strong, of one that may be more or less so. `cures`: those it ends. `takesS`: how long it takes to eat, drink or put on (s); without it, by its weight (`takesOf`). */
 type Remedy = { kg: number; health: number; stamina: number; takesS?: number; gives?: Partial<Record<EffectKind, number>>; powers?: Powers; cures?: readonly EffectKind[]; stack: number }
 export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number; /** Drunk, not chewed. */ isDrink?: true }
 /** `isSwallowed`: taken by mouth, not put on. */
 export type Medicine = Remedy & { is: 'medicine'; isSwallowed?: boolean }
-/** What weapons are made better with: taken out of others at the workbench, as good as those were. */
-export type Material = { is: 'material'; kg: number; stack: number }
+/** What weapons are made better with: taken out of others at the workbench, as good as those were. Or (`isSupply`) what the alliance's engineers ask for (alliance.ts): one is as good as another, and no shop has or takes any. */
+export type Material = { is: 'material'; kg: number; stack: number; isSupply?: true }
 export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing | Material
 
 /**
@@ -63,7 +63,7 @@ export const GEAR = {
   sandwich: food(0.25, 18, 22, 0.17, 3, { takesS: 5.5, gives: { fed: 120 } }),
 
   bandage: medicine(0.05, 10, { takesS: 4, cures: ['bleeding'], stack: 10 }),
-  firstAidKit: medicine(0.6, 55, { takesS: 9, cures: ['bleeding', 'poison'], stack: 3 }),
+  firstAidKit: medicine(0.6, 55, { takesS: 9, cures: ['bleeding', 'hemorrhage', 'poison'], stack: 3 }),
   painkiller: medicine(0.03, 0, { takesS: 1.5, isSwallowed: true, gives: { numb: 240 }, stack: 10 }),
   splint: medicine(0.3, 0, { takesS: 7, cures: ['fracture'] }),
   antibiotics: medicine(0.03, 0, { takesS: 1.5, isSwallowed: true, cures: ['infection'], stack: 10 }),
@@ -75,6 +75,10 @@ export const GEAR = {
   ...AMMO,
 
   parts: { is: 'material', kg: 0.02, stack: 100 },
+  cable: { is: 'material', kg: 0.8, stack: 10, isSupply: true },
+  battery: { is: 'material', kg: 1.5, stack: 5, isSupply: true },
+  circuitBoard: { is: 'material', kg: 0.3, stack: 10, isSupply: true },
+  gpu: { is: 'material', kg: 1.2, stack: 5, isSupply: true },
 } satisfies Record<string, Gear>
 
 export type GearKind = keyof typeof GEAR
@@ -82,7 +86,8 @@ export const gearOf = (kind: GearKind): Gear => GEAR[kind]
 export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
 /** Weapons, guns, food and parts are of one quality or another (quality.ts); water is water. */
-export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food', 'material'].includes(gearOf(kind).is) && kind !== 'water'
+export const isSupply = (gear: Gear) => gear.is === 'material' && !!gear.isSupply
+export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food', 'material'].includes(gearOf(kind).is) && kind !== 'water' && !isSupply(gearOf(kind))
 const gradedAll = new Map<string, Gear>()
 let affixedAll = new WeakMap<readonly Affix[], Gear>()
 /** What a thing is of itself has been edited (gunEdits.ts): what it comes to is made anew. */
@@ -107,6 +112,8 @@ export const takesOf = (gear: Food | Medicine) => gear.takesS ?? Math.min(TAKES_
 const TAKES_S_MAX = 9
 /** Meanwhile one does not run, and walks only so fast. */
 export const USING_PACE = 0.5
+/** How much a thing stands before it is broken: strikes, shots, or harm; none: it never is. */
+export const lastsOf = (gear: Gear) => (gear.is === 'weapon' || gear.is === 'gun' ? (gear.hits < Infinity ? gear.hits : undefined) : gear.is === 'clothing' ? gear.lasts : undefined)
 export const isRemedy = (gear: Gear): gear is Food | Medicine => gear.is === 'food' || gear.is === 'medicine'
 /** It goes to the mouth. */
 export const isSwallowed = (gear: Food | Medicine) => gear.is === 'food' || !!gear.isSwallowed
@@ -125,7 +132,7 @@ export const stackOf = (kind: GearKind) => {
   return 'stack' in gear ? gear.stack : 1
 }
 
-/** Some of one thing: a weapon with how many hits it has left (none told: it is never worn), a gun with how many shots and how many rounds in it; food with when it goes bad (ms, as Date.now). `q`: its quality; none: the plainest. `affixes`: what it has besides (affixes.ts), never changed in place. */
+/** Some of one thing: a weapon with how many hits it has left (none told: it is never worn), a gun with how many shots and how many rounds in it; armour with how much harm it still stands; food with when it goes bad (ms, as Date.now). `q`: its quality; none: the plainest. `affixes`: what it has besides (affixes.ts), never changed in place. */
 export type Stack = { kind: GearKind; n: number; q?: Quality; affixes?: readonly Affix[]; left?: number; loaded?: number; until?: number }
 export type Pack = (Stack | null)[]
 /** The first nine are at hand, on the keys 1 to 9. */
@@ -139,6 +146,7 @@ export const newStack = (kind: GearKind, now: number, n = 1, quality: Quality = 
   const what = { kind, ...(quality && isGraded(kind) && { q: quality }), ...(affixes.length && { affixes }) }
   const gear = gearIn(what)
   if (gear.is === 'weapon' || gear.is === 'gun') return { ...what, n: 1, ...(gear.hits < Infinity && { left: gear.hits }), ...(gear.is === 'gun' && { loaded: 0 }) }
+  if (gear.is === 'clothing') return { ...what, n, ...(gear.lasts && { left: gear.lasts }) }
   return gear.is === 'food' ? { ...what, n, until: now + gear.roomDays * DAY_MS } : { ...what, n }
 }
 /** A weapon with these affixes in place of its own, and as worn as it was: the same share left of what it lasts. */

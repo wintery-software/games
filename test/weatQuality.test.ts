@@ -11,7 +11,7 @@ import { PRICE_TIMES, QUALITIES, rollQuality, type Quality } from '@/weat/qualit
 import { Sandbox } from '@/weat/sandbox'
 import { broughtTo, goodsOf, priceAt, qualityOf, SHOPS, truckOf } from '@/weat/shops'
 import './weatEconomy'
-import { dropOf } from '@/weat/zombies'
+import { dropsOf } from '@/weat/robots'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -93,19 +93,19 @@ describe('in the pack', () => {
 describe('in the world', () => {
   const [X, Z] = [47.5, 47.5]
   function make() {
-    const w = new World(sandbox, VILLAGE, undefined, seeded(), () => NOW, undefined, { isBuildable: false, hasZombies: false })
+    const w = new World(sandbox, VILLAGE, undefined, seeded(), () => NOW, undefined, { isBuildable: false, hasRobots: false })
     const p = w.join('a', '甲')
     Object.assign(p, { x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT), sparedUntil: 0, hand: 0 })
     p.pack.fill(null)
     w.drain()
-    return { w, p, zombie: () => w.horde.add('brute', X, p.y, Z + 1) }
+    return { w, p, robot: () => w.horde.add('demolisher', X, p.y, Z + 1) }
   }
   test('a better weapon strikes harder; the best is never worn', () => {
     const lost = QUALITIES.map((q) => {
-      const { w, p, zombie } = make()
+      const { w, p, robot } = make()
       p.pack[0] = newStack('bat', NOW, 1, q)
       const was = p.pack[0].left
-      const z = zombie()
+      const z = robot()
       const { health } = z
       w.hear('a', { t: 'swing', facing: 0 })
       expect(p.pack[0]?.left).toBe(q === 4 ? undefined : was! - 1)
@@ -142,7 +142,7 @@ describe('in the world', () => {
 describe('what is come by', () => {
   test('is now and then better than plain, and never worn from the start past its own', () => {
     const rnd = seeded(5)
-    const all = Array.from({ length: 1500 }, () => [dropOf('brute', NOW, rnd), ...lootOf('equipment', NOW, rnd), ...lootOf('shelf', NOW, rnd)]).flat().filter((s) => s !== null)
+    const all = Array.from({ length: 1500 }, () => [...dropsOf('demolisher', NOW, rnd), ...lootOf('equipment', NOW, rnd), ...lootOf('shelf', NOW, rnd)]).flat()
     expect(new Set(all.map((s) => s.q ?? 0))).toEqual(new Set(QUALITIES))
     for (const s of all) {
       const gear = gearIn(s)

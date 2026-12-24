@@ -37,7 +37,7 @@ export default {
   },
   fell: { title: '사망했습니다', cause: '사망 원인', lived: '생존 시간', dug: '채굴', put: '설치', felled: '처치', slain: '처치', coins: '획득한 코인', rise: '부활' },
   cause: {
-    zombie: '좀비',
+    robot: '로봇',
     car: '자동차',
     wounds: '부상',
     self: '자신',

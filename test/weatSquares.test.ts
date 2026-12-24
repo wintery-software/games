@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { CAMERAS } from '@/shared/settings'
 import { COMPASS, compassSquares, rimSquares } from '@/weat/compass'
-import { arrowSquares, HOME, PIN, SIGNS, SKULL, ZOMBIE } from '@/weat/mapSigns'
+import { arrowSquares, HOME, PIN, SIGNS, SKULL, ROBOT } from '@/weat/mapSigns'
 import { inkOf } from '@/weat/pixels'
 import { DAY_ICONS, NIGHT_ICONS } from '@/weat/weatherIcons'
 import { WEATHER_KEYS } from '@/weat/weather'
@@ -20,7 +20,7 @@ describe('what is drawn in squares on and round the small map', () => {
     expect(new Set(all).size).toBe(2 * WEATHER_KEYS.length)
   })
   it('has whole pictures', () => {
-    for (const rows of [HOME, SKULL, PIN, ZOMBIE, rimSquares(80), rimSquares(48), ...TURNS.map(arrowSquares)]) expectPicture(rows)
+    for (const rows of [HOME, SKULL, PIN, ROBOT, rimSquares(80), rimSquares(48), ...TURNS.map(arrowSquares)]) expectPicture(rows)
     for (const [kind, rows] of Object.entries(SIGNS)) {
       expectPicture(rows)
       expect([rows.length, rows[0].length], kind).toEqual([7, 7])

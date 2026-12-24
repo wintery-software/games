@@ -21,7 +21,7 @@ beforeAll(async () => {
 })
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 const NOON = Date.UTC(2026, 11, 21, 20)
-const LEFT: Rules = { isBuildable: false, hasZombies: false }
+const LEFT: Rules = { isBuildable: false, hasRobots: false }
 const make = (land: Land, kept?: Kept, rules = LEFT, was?: Land['chunk']) => new World(sandbox, land, kept, seeded(), () => NOON, was, rules)
 const topAt = (w: World, x: number, z: number) => w.grid.floorUnder(x, z, HEIGHT)
 /** What a server that is started again finds. */
@@ -71,10 +71,10 @@ describe('what an explosion leaves is there for good', () => {
     expect(news.some((n) => n.t === 'scars' && n.scars.some(([c]) => c === chunkOf(X, Z)))).toBe(true)
     expect(w.drain().all.news.some((n) => n.t === 'scars')).toBe(false)
   })
-  test('a swollen zombie that bursts leaves one too', () => {
+  test('a swollen robot that bursts leaves one too', () => {
     const w = make(VILLAGE)
     const y = topAt(w, X, Z)
-    const z = w.horde.add('bloater', X, y, Z)
+    const z = w.horde.add('charger', X, y, Z)
     const p = w.join('a', '甲')
     Object.assign(p, { x: X, z: Z - 1, y, facing: 0, isSafe: true, isTireless: true })
     for (let i = 0; i < 400 && w.horde.all.has(z.id); i++) w.tick(0.1), w.hear('a', { t: 'swing', facing: Math.atan2(z.x - p.x, z.z - p.z) })
@@ -120,7 +120,7 @@ describe('what an explosion leaves is there for good', () => {
 
 describe('players still change nothing', () => {
   test('what they built and broke is gone once; what happens after stays', () => {
-    const built = make(VILLAGE, undefined, { isBuildable: true, hasZombies: false })
+    const built = make(VILLAGE, undefined, { isBuildable: true, hasRobots: false })
     const y = topAt(built, 30.5, 48.5)
     built.setCell(30, y, 48, cellOf('brick'))
     const w = make(VILLAGE, again(built.save()))

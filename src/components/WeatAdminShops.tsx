@@ -12,11 +12,13 @@ import { ItemGroup } from '@/components/ui/item'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { type AdminShop, DraftActions, useDraft, useLive, WithDraft } from '@/components/WeatAdminDraft'
+import { askAssets } from '@/components/WeatAdminAssets'
+import { type AdminPlace, type AdminShop, DraftActions, useDraft, useLive, WithDraft } from '@/components/WeatAdminDraft'
 import { ShopGoods } from '@/components/WeatAdminGoods'
 import { WeekHours } from '@/components/WeatAdminHours'
 import { Changed, DayBar, Figure, Figures, Money, Part, type Range, Row, ShopState, Tells, tradeOn, TradeChart, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { ShopPreview } from '@/components/WeatAdminPreview'
+import { touchedByName } from '@/weat/assets'
 import { HOURS, type Term } from '@/weat/economy'
 import { fieldOf } from '@/weat/economyFields'
 import { type GearKind, newStack } from '@/weat/gear'
@@ -34,7 +36,7 @@ const clock = (ms: number) => `${`${Math.floor(minutesAt(ms) / 60)}`.padStart(2,
 export const WeatAdminShops = ({ at }: { at: string | null }) => <WithDraft>{() => (shopOf(at) ? <OneShop key={at} id={at!} /> : <AllShops />)}</WithDraft>
 
 function AllShops() {
-  const { shops } = useLive()
+  const { shops, places } = useLive()
   const now = useNow()
   const today = tradeOn(shops, dateAt(now))
   return (
@@ -55,6 +57,15 @@ function AllShops() {
       <ShopCards shops={shops} now={now} />
       <Part name="近 14 日交易">
         <TradeChart shops={shops} now={now} />
+      </Part>
+      <Part name="其他地点">
+        <ItemGroup className="gap-0">
+          {places.map((p) => (
+            <Row key={p.id} name={placeName(p.id)}>
+              <NameButton shop={p} />
+            </Row>
+          ))}
+        </ItemGroup>
       </Part>
     </>
   )
@@ -210,21 +221,21 @@ function BestSold({ live }: { live: AdminShop }) {
 
 const nameField = z.string().trim().max(NAME_MOST, `不超过 ${NAME_MOST} 个字符`)
 const NAME_SCHEMA = z.object({ zh: nameField, other: nameField })
-function NameButton({ shop }: { shop: AdminShop }) {
+function NameButton({ shop }: { shop: AdminPlace }) {
   const [isOpen, setIsOpen] = useState(false)
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label="修改名称" />}>
+      <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`${placeName(shop.id)}：修改名称`} />}>
         <Pencil />
       </PopoverTrigger>
       <PopoverContent align="start" className="shadcn">
-        <PopoverTitle>商家名称</PopoverTitle>
+        <PopoverTitle>名称</PopoverTitle>
         <NameForm shop={shop} onDone={() => setIsOpen(false)} />
       </PopoverContent>
     </Popover>
   )
 }
-function NameForm({ shop, onDone }: { shop: AdminShop; onDone: () => void }) {
+function NameForm({ shop, onDone }: { shop: AdminPlace; onDone: () => void }) {
   const { reload } = useLive()
   const [trouble, setTrouble] = useState('')
   const was = { zh: shop.zh, other: shop.other }
@@ -236,8 +247,12 @@ function NameForm({ shop, onDone }: { shop: AdminShop; onDone: () => void }) {
       const name = { zh: value.zh.trim() || null, other: value.other.trim() || null }
       const res = await fetch(`/api/weat/shops/${shop.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, was }) }).catch(() => null)
       if (!res?.ok) return setTrouble(res?.status === 409 ? '名称已在其他页面修改' : '保存失败')
+      const before = placeName(shop.id)
       await reload()
       onDone()
+      // (What it is called by itself is known only once the page has been drawn anew.)
+      const now = name.zh === was.zh ? name.other : name.zh
+      askAssets(touchedByName(shop.id), now ? `名称由「${before}」改为「${now}」` : `名称「${before}」恢复为默认名称`)
     },
   })
   return (

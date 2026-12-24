@@ -1,7 +1,8 @@
-// The armed staff of a gun shop (staff.ts), drawn: a T-shirt and jeans, a holster at the belt, and what each likes best
-// over it: a plate carrier, a rig across the chest or nothing; muffs or plugs for the ears, glasses, a cap, a beard. No
-// two of one crew are dressed the same.
+// The armed staff of a gun shop (staff.ts), drawn: a T-shirt and jeans, a holster at the belt, and over it what makes
+// them hard to bring down, a plate carrier and a ballistic helmet, each with what its owner likes best on it; muffs or
+// plugs for the ears, glasses, a beard. No two of one crew are dressed the same.
 
+import { drawHelmet, drawPlates } from './armourModel'
 import { ANKLE_H, ARM_X, Body, FOREARM_L, SHOULDER_H, THIGH_L, UPPER_ARM_L } from './figure'
 import { idHash } from './model'
 
@@ -18,9 +19,9 @@ const BOOTS = ['#8a6a43', '#26282b', '#5d4a35'] as const
 const MUFFS = ['#4f5640', '#1d1f22', '#8c7a55', '#b5342c'] as const
 const PLUGS = ['#e2672b', '#e5d23c', '#4fae5f'] as const
 const LENSES = ['#e3a93a', '#22262a', '#a9c9c0'] as const
-const OVER = ['plates', 'rig', 'belt', 'plates', 'rig'] as const
+const ON_PLATES = ['mags', 'pads', 'pouch', 'mags', 'pads'] as const
 const EARS = ['muffs', 'plugs', 'neck', 'muffs', 'plugs'] as const
-const HEADS = ['short', 'cap', 'tied', 'shaved', 'capBack'] as const
+const HEADS = ['short', 'goggles', 'tied', 'shaved', 'lamp'] as const
 const [BLACK, METAL, CLOTH_MARK] = ['#17191b', '#7b868f', '#e6e2d6']
 
 /** (Two ids that differ by their last letter differ only in the least of their hash: spread over all of it.) */
@@ -43,7 +44,7 @@ export function staffGeometry(id: string) {
   const next = nextOf(id)
   /** One of them of their own. */
   const own = <X>(a: readonly X[], from: number) => a[(h >>> from) % a.length]
-  const [tee, over, ears, on] = [next(TEES, 0), next(OVER, 3), next(EARS, 6), next(HEADS, 9)]
+  const [tee, load, ears, on] = [next(TEES, 0), next(ON_PLATES, 3), next(EARS, 6), next(HEADS, 9)]
   const [skin, hair, jeans, webbing, boots, lens] = [own(SKINS, 0), own(HAIRS, 3), own(JEANS, 6), own(WEBBING, 9), own(BOOTS, 12), own(LENSES, 15)]
   const [hasBeard, hasGlasses, hasMark] = [((h >>> 17) & 3) > 1 && on !== 'tied', !!((h >>> 19) & 1), !!((h >>> 20) & 1)]
   const whole = new Body(h)
@@ -51,7 +52,6 @@ export function staffGeometry(id: string) {
 
   hips.box(0.31, 0.13, 0.195, tee, 0, 0.9, 0, 0, 0)
   chest.box(0.32, 0.42, 0.2, tee, 0, 0.99, 0, 0, 0)
-  if (hasMark) chest.box(0.17, 0.12, 0.012, CLOTH_MARK, 0, 1.2, -0.1, 0, 0)
   // The belt: two pouches at the left, and the pistol at the right hip.
   hips.box(0.335, 0.055, 0.215, webbing, 0, 0.855, 0, 0, 0)
   hips.box(0.05, 0.04, 0.012, METAL, 0, 0.862, 0.11, 0, 0)
@@ -59,31 +59,21 @@ export function staffGeometry(id: string) {
   hips.box(0.05, 0.2, 0.085, BLACK, -0.19, 0.72, 0.01, 0, 0)
   hips.box(0.034, 0.08, 0.045, METAL, -0.19, 0.91, -0.02, 0, 0)
 
-  if (over === 'plates') {
-    chest.box(0.3, 0.32, 0.27, webbing, 0, 1.03, 0, 0, 0)
-    chest.box(0.345, 0.1, 0.22, webbing, 0, 1.05, 0, 0, 0)
-    for (const s of [-1, 1]) chest.box(0.06, 0.06, 0.2, webbing, s * 0.1, 1.36, 0, 0, 0)
-    for (const x of [-0.09, 0, 0.09]) chest.box(0.075, 0.13, 0.035, BLACK, x, 1.05, 0.145, 0, 0)
-    chest.box(0.13, 0.045, 0.015, CLOTH_MARK, -0.05, 1.27, 0.138, 0, 0)
-  } else if (over === 'rig') {
-    chest.box(0.33, 0.13, 0.25, webbing, 0, 1.07, 0, 0, 0)
-    for (const x of [-0.1, -0.035, 0.035, 0.1]) chest.box(0.055, 0.14, 0.03, BLACK, x, 1.075, 0.135, 0, 0)
-    for (const s of [-1, 1]) chest.box(0.04, 0.24, 0.215, webbing, s * 0.11, 1.18, 0, 0, 0)
-  }
-  // (A radio, on what there is to hang it on.)
-  if (over !== 'belt') chest.box(0.05, 0.11, 0.04, BLACK, 0.12, 1.2, 0.14, 0, 0), chest.box(0.012, 0.13, 0.012, BLACK, 0.135, 1.3, 0.14, 0, 0)
+  drawPlates(chest, webbing, load === 'pouch')
+  if (load === 'pads') whole.both('arm', (b) => b.box(0.125, 0.12, 0.15, webbing, 0, -0.1, 0, 0, 0))
+  chest.box(0.13, 0.045, 0.015, CLOTH_MARK, -0.05, 1.27, 0.143, 0, 0)
+  chest.box(0.17, 0.05, 0.015, CLOTH_MARK, 0, 1.27, -0.143, 0, 0)
+  // (A radio.)
+  chest.box(0.05, 0.11, 0.04, BLACK, 0.12, 1.2, 0.145, 0, 0)
+  chest.box(0.012, 0.13, 0.012, BLACK, 0.135, 1.3, 0.145, 0, 0)
 
   head.box(0.11, 0.09, 0.11, skin, 0, 1.39, 0, 0, 0)
   head.box(0.16, 0.2, 0.18, skin, 0, 1.48, 0.01, 0, 0)
   if (on !== 'shaved') head.box(0.18, 0.15, 0.07, hair, 0, 1.5, -0.07, 0, 0)
-  if (on === 'short' || on === 'tied') head.box(0.18, 0.06, 0.21, hair, 0, 1.64, 0, 0, 0)
-  else if (on === 'shaved') head.box(0.163, 0.02, 0.183, hair, 0, 1.675, 0.01, 0, 0)
-  else {
-    const way = on === 'cap' ? 1 : -1
-    head.box(0.2, 0.08, 0.22, webbing, 0, 1.64, 0, 0, 0)
-    head.box(0.16, 0.02, 0.11, webbing, 0, 1.64, way * 0.155, 0, 0)
-    if (on === 'cap') head.box(0.08, 0.04, 0.01, CLOTH_MARK, 0, 1.665, 0.112, 0, 0)
-  }
+  drawHelmet(head, webbing)
+  if (on === 'goggles') head.box(0.15, 0.05, 0.03, BLACK, 0, 1.67, 0.122, 0, 0), head.box(0.125, 0.032, 0.012, lens, 0, 1.679, 0.14, 0, 0)
+  if (on === 'lamp') head.box(0.028, 0.028, 0.09, METAL, 0.115, 1.665, 0.03, 0, 0)
+  if (hasMark) head.box(0.08, 0.035, 0.01, CLOTH_MARK, 0, 1.66, -0.115, 0, 0)
   if (on === 'tied') head.box(0.075, 0.2, 0.06, hair, 0, 1.45, -0.125, 0, 0)
   if (hasBeard) head.box(0.165, 0.07, 0.19, hair, 0, 1.475, 0.012, 0, 0)
   if (hasGlasses) head.box(0.168, 0.04, 0.19, lens, 0, 1.568, 0.014, 0, 0)
@@ -100,9 +90,8 @@ export function staffGeometry(id: string) {
     const x = isOn ? 0.105 : 0.095
     for (const s of [-1, 1]) b.box(0.05, isOn ? 0.1 : 0.075, 0.08, cup, s * x, y, isOn ? 0 : 0.05, 0, 0)
     if (isOn) {
-      const top = on === 'cap' || on === 'capBack' ? 1.72 : 1.7
-      for (const s of [-1, 1]) head.box(0.016, top - 1.6, 0.03, BLACK, s * 0.107, 1.6, 0, 0, 0)
-      head.box(0.23, 0.018, 0.03, BLACK, 0, top, 0, 0, 0)
+      // (Hung from the helmet's rails.)
+      for (const s of [-1, 1]) head.box(0.016, 0.06, 0.03, BLACK, s * 0.112, 1.6, 0, 0, 0)
     } else chest.box(0.17, 0.03, 0.03, BLACK, 0, 1.4, -0.09, 0, 0)
   }
 
