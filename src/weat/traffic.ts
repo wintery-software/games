@@ -6,7 +6,7 @@
 // pages; none are kept.
 
 import { CAR_HEALTH, DRIVER_HEALTH, CRACKED_AT, isDriven, PANE_HEALTH, paneOf, paneTo, THROUGH_GLASS, TYRES, PANES, unharmed, type Struck } from './carHarm'
-import { calm, chase, giveUp, goFor, goHome, type Hunt, isHunting, QUIET_S, TAXI_APART, TAXI_HARM, TAXI_SHARE, watch } from './driverless'
+import { calm, chase, giveUp, goFor, goHome, type Hunt, isHunting, newsOf, QUIET_S, TAXI_APART, TAXI_HARM, TAXI_SHARE, watch } from './driverless'
 import { crashCost, crashHarm, drive, SHATTER_V } from './driving'
 import { AXLE, BODIES, CAR_L, CAR_W, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, isTaxi as isTaxiLook, sizeOf, TAXIS, type CarInfo } from './cars'
 import { ON_CARS, ON_PLAYERS } from './guns'
@@ -347,6 +347,8 @@ export class Traffic {
       if (isTaxi && !c.way.length) this.prowl(c, all, dt), this.meet(c, people, robots)
       else if (!isPlayers && !this.move(c, dt)) this.drop(c)
       else this.drag(c, dt), this.meet(c, people, robots)
+      const does = isTaxi && newsOf(c, this.time)
+      if (does) this.host.tell({ t: 'taxi', id: c.id, does })
     }
     this.tellHarm()
   }

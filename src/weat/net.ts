@@ -1,11 +1,13 @@
 // What the page and the world on the server say to each other (worker/weat.ts), as JSON.
 
+import type { TaxiDoes } from './driverless'
 import type { Said } from '../i18n/keys'
+import type { Gave, Goals } from './alliance'
 import type { AttributeKind, Points } from './attributes'
 import type { CarHarm } from './carHarm'
 import type { CarInfo } from './cars'
 import type { Channel } from './chat'
-import type { WearPlace, Worn } from './clothes'
+import type { WearPlace, Worn, WornLeft } from './clothes'
 import type { CodexEntry } from './codex'
 import type { EffectKind, Effects, Powers, Spans } from './effectKinds'
 import type { Errand, ErrandsTaken } from './errands'
@@ -103,6 +105,8 @@ export type News =
   | { t: 'guns'; guns: GunEdits }
   /** A price has changed, or a shop's terms (economy.ts): all of them, as they are now. */
   | { t: 'economy'; economy: Economy }
+  /** How far the alliance's goals have come (alliance.ts), and what the model is called. */
+  | { t: 'goals'; goals: Goals }
   /** A shop was given another name (shopNames.ts): those of all that have one. */
   | { t: 'shopNames'; names: ShopNames }
   | { t: 'wears'; id: string; worn: Worn }
@@ -134,6 +138,8 @@ export type News =
   | { t: 'car'; car: CarInfo }
   | { t: 'carGone'; id: number }
   | { t: 'honk'; id: number; isLong: boolean }
+  /** What a taxi of the machines does now about whoever it is after (driverless.ts). */
+  | { t: 'taxi'; id: number; does: TaxiDoes }
   | { t: 'ram'; car: number; x: number; y: number; z: number; v: number }
   /** A car is struck here, and is now so. */
   | { t: 'carHarm'; id: number; harm: CarHarm; x: number; y: number; z: number }
@@ -154,10 +160,10 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; effects: Effects; spans: Spans; powers: Powers; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
+export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; /** What they have added to the alliance's goals. */ gave?: Gave; effects: Effects; spans: Spans; powers: Powers; worn: Worn; wornLeft?: WornLeft; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
 
 /** What a player's own screen tells of how they are (components/WeatPlayer.tsx). */
-export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'xp' | 'points'> & { kg?: number }
+export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'wornLeft' | 'xp' | 'points'> & { kg?: number }
 /** The same of a mate: of their pack only what is in their hand, and what all of it weighs. */
 export type Mate = Sheet & { id: string }
 
@@ -165,7 +171,7 @@ export type Mate = Sheet & { id: string }
 export type Inside = { room: (RoomAt & { out: { x: number; z: number }; /** Of its range, the papers that are not as they were at first. */ papers?: PaperInfo[] }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; robots: RobotInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits; /** What all costs (economy.ts). */ economy: Economy; /** What the shops are called that were given a name (shopNames.ts). */ shopNames: ShopNames }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; robots: RobotInfoNow[]; rises: Rises; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits; /** What all costs (economy.ts). */ economy: Economy; /** How far the alliance's goals have come. */ goals: Goals; /** What the shops are called that were given a name (shopNames.ts). */ shopNames: ShopNames }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
@@ -178,7 +184,7 @@ export type FromWorld =
   | { t: 'met'; entries: CodexEntry[] }
   | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
-  | { t: 'got'; coins?: number; kind?: GearKind; q?: Quality; n?: number; x: number; y: number; z: number }
+  | { t: 'got'; coins?: number; /** For one of the alliance's goals. */ points?: number; kind?: GearKind; q?: Quality; n?: number; x: number; y: number; z: number }
   /** The player has fallen: how, and the life it ended; and where they will be up again, which is when they ask (`rise`), once their page has that place. */
   | { t: 'fell'; cause: Cause; life: Life; at: { x: number; y: number; z: number } }
   /** The player is put back where the world has them. */

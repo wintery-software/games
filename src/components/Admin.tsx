@@ -121,13 +121,15 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
   )
 }
 
-/** On a dev server, the screens made for working on the site. */
+/** The screens made for working on the site; of the cards, on a dev server only. */
 function Tools() {
   return (
     <div className="flex flex-wrap gap-2">
-      <Button variant="outline" onClick={() => go('/cards/gandengyan/manager/')}>
-        卡牌管理器
-      </Button>
+      {DEV_PANEL_ENABLED && (
+        <Button variant="outline" onClick={() => go('/cards/gandengyan/manager/')}>
+          卡牌管理器
+        </Button>
+      )}
       <Button variant="outline" onClick={() => go('/weat/admin/')}>
         Weat 管理员后台
       </Button>
@@ -182,7 +184,7 @@ export default function AdminScreen() {
                 <TabsTrigger value="reports">问题反馈</TabsTrigger>
                 <TabsTrigger value="admins">管理员</TabsTrigger>
                 <TabsTrigger value="log">操作记录</TabsTrigger>
-                {DEV_PANEL_ENABLED && <TabsTrigger value="tools">工具</TabsTrigger>}
+                <TabsTrigger value="tools">工具</TabsTrigger>
               </TabsList>
             </Tabs>
             {part === 'reports' && <Reports />}

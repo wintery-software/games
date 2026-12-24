@@ -93,6 +93,15 @@ test('the horn is told of', () => {
   const { w, c } = meeting(33)
   expect(run(w, 3).filter((n) => n.t === 'honk')).toEqual([{ t: 'honk', id: c.id, isLong: true }])
 })
+test('what it does is told as it changes: it finds someone, goes for them, and is done with them', () => {
+  const { w, c } = meeting(33)
+  const does = run(w, 14).flatMap((n) => (n.t === 'taxi' && n.id === c.id ? [n.does] : []))
+  expect(does.slice(0, 2)).toEqual(['locks', 'charges'])
+  expect(does).toContain('rests')
+  expect(does.every((d, i) => d !== does[i - 1])).toBe(true)
+  // (It backs only to go for them again.)
+  for (const [i, d] of does.entries()) if (d === 'backs') expect(['charges', 'rests', undefined]).toContain(does[i + 1])
+})
 test('one who steps aside late is missed, and it comes round for another go', () => {
   const { w, c, p } = meeting(33, 4)
   let least = Infinity

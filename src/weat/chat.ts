@@ -6,11 +6,9 @@ import type { FromWorld } from './net'
 
 export const CHANNELS = ['team', 'near', 'city'] as const
 export type Channel = (typeof CHANNELS)[number]
-/** `team`: one's team, wherever they are; `near`: whoever is within NEAR_R; `city`: everyone in the area. */
+/** `team`: one's team, wherever they are; `near`: whoever is within `nearR` (alliance.ts); `city`: everyone in the area. */
 export const isChannel = (v: unknown): v is Channel => CHANNELS.includes(v as Channel)
 
-/** How far off one is still near (m, over the ground). */
-export const NEAR_R = 500
 /** The longest message (characters). */
 export const CHAT_MAX = 100
 /** So many messages at once, and then one more every so often (s). */
@@ -58,6 +56,8 @@ type Host<P extends Speaker> = {
   isMuted: (id: string) => boolean
   time: () => number
   say: (to: string, msg: FromWorld) => void
+  /** How far off one is still near (m, over the ground). */
+  nearR: () => number
 }
 
 /** The server's part. */
@@ -79,7 +79,7 @@ export class Chat<P extends Speaker> {
     if (channel === 'city' || p === q) return true
     if (channel === 'team') return this.host.isMate(p.id, q.id)
     const [a, b] = [p.inside?.out ?? p, q.inside?.out ?? q]
-    return Math.hypot(a.x - b.x, a.z - b.z) <= NEAR_R
+    return Math.hypot(a.x - b.x, a.z - b.z) <= this.host.nearR()
   }
   /** Those who are gone and have been silent long enough are forgotten: coming back at once gives no one more to say. */
   gone() {

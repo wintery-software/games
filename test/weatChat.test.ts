@@ -1,6 +1,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, NEAR_R, Pace } from '@/weat/chat'
+import { CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, Pace } from '@/weat/chat'
+import { NEAR_R } from '@/weat/alliance'
 import { type Here, type Kept, World } from '@/weat/game'
 import { newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
