@@ -1,5 +1,6 @@
 // The shops still open (shops.ts), inside: each boarded up and barred, with its shelves to buy from.
 
+import { nameOf } from '../brands'
 import type { Fixture, Place, RoomPlan, Side } from '../rooms'
 import { SHELVES, type Shelf } from '../shops'
 
@@ -98,9 +99,9 @@ export const SHOP_ROOMS: Record<string, RoomPlan> = { station: STATION, guns: GU
 // (Each is where it really is: Reed’s Indoor Range at 1100 Duane Avenue. The large stores no longer trade: signs.ts
 // SHUT_SIGNS.)
 export const SHOP_PLACES: Place[] = [
-  { id: 'costco', room: null, name: 'Costco', area: 'Costco', isKnown: true, isShut: true, doors: [{ x: 154.4, z: 594.5, faces: [Math.SQRT1_2, -Math.SQRT1_2], w: 5.2 }] },
-  { id: 'costco-gas', room: 'station', name: 'Costco Gasoline', doors: [{ x: 192, z: 697.5, faces: 'east', w: 2 }] },
-  { id: 'reeds', room: 'guns', name: 'Reed’s Indoor Range', doors: [{ x: -2197.7, z: -734, faces: [-0.535, -0.845], w: 3.3 }] },
+  { id: 'costco', room: null, name: nameOf('Costco'), area: 'Costco', isKnown: true, isShut: true, doors: [{ x: 154.4, z: 594.5, faces: [Math.SQRT1_2, -Math.SQRT1_2], w: 5.2 }] },
+  { id: 'costco-gas', room: 'station', name: nameOf('Costco Gasoline'), doors: [{ x: 192, z: 697.5, faces: 'east', w: 2 }] },
+  { id: 'reeds', room: 'guns', name: nameOf('Reeds Indoor Shooting Range'), doors: [{ x: -2197.7, z: -734, faces: [-0.535, -0.845], w: 3.3 }] },
   // (Nothing: a place in this list that was given up, kept so that those after it keep theirs, and what lies in their rooms.)
   { id: 'none', room: null, name: '', isShut: true },
 ]

@@ -1,7 +1,7 @@
 // The guns a survivor may buy, and what is loaded in them: each holds what the real one leaves its maker with (no law
 // of California's on how many is kept any more). The page and the server go by the same; how a shot goes is horde.ts's (`shoot`).
 // Each is made after a real one that sells well, neither the cheapest of its sort nor the dearest: its number is the real
-// one's, the maker's name before it is not, so that it is known and no one's trade mark is used.
+// one's, the maker's name before it is not (brands.ts).
 
 /**
  * `damage`: of each of its `pellets`; past half of `range` (m) it falls off, to half. `spreadDeg`: how far a shot may
