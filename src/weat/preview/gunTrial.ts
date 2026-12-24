@@ -2,7 +2,7 @@
 // off; and what its shots have done.
 
 import { gunAt, newStack } from '../gear'
-import type { GunEdits } from '../gunEdits'
+import { type GunEdits, setGunEdits } from '../gunEdits'
 import type { GunKind } from '../guns'
 import type { Robot } from '../horde'
 import { cellOf } from '../kinds'
@@ -76,6 +76,8 @@ export class GunTrial {
   }
   /** The guns' numbers from now on. */
   setGuns(edits: GunEdits) {
+    // (The page may go by others, though this world was never told of any.)
+    setGunEdits(edits)
     this.local.world.setGuns(edits)
     // (What it holds may be less now.)
     const { me } = this.local
