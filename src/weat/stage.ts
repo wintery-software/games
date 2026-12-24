@@ -1300,7 +1300,7 @@ export class Stage {
     }
     this.entrances.light(this.room ? null : day, this.look)
     const slow = dt * this.pace
-    this.effects.move(slow)
+    this.effects.move(slow, this.toCamera, this.unit, day)
     const half = { w: this.camera.right, h: this.camera.top }
     if (!this.room) {
       this.choseS -= dt
