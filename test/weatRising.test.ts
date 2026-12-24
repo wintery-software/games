@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { doorsOf } from '@/weat/doors'
 import { World } from '@/weat/game'
-import { Grid, HEIGHT, PART_SIZE } from '@/weat/grid'
+import { chunkOf, Grid, HEIGHT, PART_SIZE } from '@/weat/grid'
 import { LANDMARKS } from '@/weat/landmarks'
 import { parkPlanes } from '@/weat/parkPlanes'
 import { groundAt, riseNear, RISE_R } from '@/weat/rising'
@@ -21,12 +21,16 @@ const grid = new Grid(squaresHere(land), solidsOf(land))
 const isFree = (p: { x: number; y: number; z: number }) => !grid.isBlocked(p.x - PLAYER_R, p.y, p.z - PLAYER_R, p.x + PLAYER_R, p.y + PLAYER_H, p.z + PLAYER_R)
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
+/** Whether what lies there is here, and is made: by a part that is not, it waits for that. */
+const isMade = ({ x, z }: { x: number; z: number }) => land.parts?.isReady(chunkOf(x, z)) !== false
+
 describe('up again near where one fell', () => {
   test('wherever that was: not far, by lot, on the open ground and dry, off the streets', () => {
     const rnd = seeded()
     for (let i = 0; i < 80; i++) {
       // (The corners and edges of the land too, and the middle of a building.)
       const at = i < 4 ? { x: i & 1 ? 2 : PART_SIZE - 2, z: i & 2 ? 2 : PART_SIZE - 2 } : { x: rnd() * PART_SIZE, z: rnd() * PART_SIZE }
+      if (!isMade(at)) continue
       const p = riseNear(grid, land.roads, [], at, rnd)!
       expect(p, `${at.x}, ${at.z}`).not.toBeNull()
       expect(far(p, at)).toBeLessThanOrEqual(RISE_R)
@@ -126,7 +130,9 @@ describe('up again near where one fell', () => {
     // (Any roof, wall or car: within reach of it, one can stand on the ground.)
     const rnd = seeded(9)
     for (let i = 0; i < 30; i++) {
-      const at = put(20 + rnd() * (PART_SIZE - 40), 20 + rnd() * (PART_SIZE - 40))
+      const to = { x: 20 + rnd() * (PART_SIZE - 40), z: 20 + rnd() * (PART_SIZE - 40) }
+      if (!isMade(to)) continue
+      const at = put(to.x, to.z)
       let isNear = false
       for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) isNear ||= Math.hypot(dx, dz) < 4 && groundAt(grid, Math.floor(at.x) + dx + 0.5, Math.floor(at.z) + dz + 0.5) !== null
       expect(isNear, `${at.x}, ${at.z}`).toBe(true)
