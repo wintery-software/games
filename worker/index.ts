@@ -8,9 +8,10 @@
 //   GET  /api/<game>/:code       answers { back }: whether this player should go back in
 //
 // The shared world (worker/weat.ts) has areas instead of rooms, at /api/weat/<area>/ws; the lines told in it while one
-// waits are at /api/weat/tips (worker/weatTips.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), what
+// waits are at /api/weat/tips (worker/weatTips.ts), their translations at
+// /api/weat/translation (worker/weatTranslator.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), what
 // all costs there at /api/weat/economy (worker/weatEconomy.ts), how that follows real prices at /api/weat/market
-// (worker/weatMarket.ts), and the luck there is in its world at /api/weat/luck (worker/weatLuck.ts).
+// (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), and the luck there is in its world at /api/weat/luck (worker/weatLuck.ts).
 //
 // The player is the one signed in (the cookie).
 //
@@ -20,7 +21,7 @@
 import { PROTOCOL } from '../src/config/protocol'
 import { isCode, newCode } from '../src/shared/codes'
 import { FIRST_AREA } from '../src/weat/grid'
-import { handleAdmin, type AdminEnv } from './admin'
+import { handleAdmin } from './admin'
 import { handleAuth, userOf } from './auth'
 import { EightBallRoom } from './billiards'
 import { BlackjackTable } from './blackjack'
@@ -35,13 +36,15 @@ import { handleWeatEconomy } from './weatEconomy'
 import { handleWeatGuns } from './weatGuns'
 import { handleWeatLuck } from './weatLuck'
 import { followMarket, handleWeatMarket } from './weatMarket'
+import { handleWeatShops } from './weatShops'
 import { handleWeatTips } from './weatTips'
+import { handleWeatTranslation, type TranslatorEnv, WeatTranslator } from './weatTranslator'
 import { handleWeatGifts } from './weatGifts'
 import { isSystem, SYSTEM_ID, type SystemEnv } from './system'
 
-export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable, WeatArea }
+export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable, WeatArea, WeatTranslator }
 
-interface Env extends AdminEnv, SystemEnv {
+interface Env extends TranslatorEnv, SystemEnv {
   ASSETS: Fetcher
   EIGHT_BALL_ROOMS: DurableObjectNamespace<EightBallRoom>
   BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>
@@ -126,12 +129,15 @@ export default {
       await env.DB.prepare('UPDATE users SET claims = 0 WHERE id = ?').bind(user.id).run()
       return Response.json({ user: { ...user, claims: 0 } })
     }
-    // What is edited of Weat: the survival guide's lines (weatTips.ts), and the guns' numbers (weatGuns.ts).
-    const edited = (await handleWeatTips(request, env, user)) ?? (await handleWeatGuns(request, env, user))
+    // What is edited of Weat: the survival guide's lines (weatTips.ts) and their translations (weatTranslator.ts), and the guns' numbers (weatGuns.ts).
+    const edited = (await handleWeatTips(request, env, user)) ?? (await handleWeatTranslation(request, env, user)) ?? (await handleWeatGuns(request, env, user))
     if (edited) return edited
     // What all costs there, as its admins and shops' owners change it (weatEconomy.ts), and as it follows real prices (weatMarket.ts).
     const economy = (await handleWeatEconomy(request, env, user)) ?? (await handleWeatMarket(request, env, user))
     if (economy) return economy
+    // Its shops: what they are called, have and have traded (weatShops.ts).
+    const shops = await handleWeatShops(request, env, user)
+    if (shops) return shops
     // The luck there is in its world (weatLuck.ts).
     const luck = await handleWeatLuck(request, env, user, (name) => env.WEAT_AREAS.getByName(name))
     if (luck) return luck

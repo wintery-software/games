@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Makes Weat's land: a square kilometre of a real town, a cell to a metre (src/weat/grid.ts), out of open data.
 
-  uv venv && uv pip install numpy scipy pillow shapely pyproj requests laspy lazrs rasterio contourpy
+  uv venv && uv pip install numpy scipy pillow shapely pyproj requests laspy lazrs rasterio contourpy duckdb
   python scripts/weat-map.py fetch <folder>   what is there, into a folder (some 750 MB)
   python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin and src/weat/land.json
   python scripts/weat-map.py block <folder>   the same, only what is drawn finely (weat_town.py, weat_block.py) made anew
+  python scripts/weat-map.py calibrate <folder> what the map has wrong there: scripts/weat-calibrated.json (weat_calibrate.py)
   python scripts/weat-map.py places <folder…> what each place is called, for the maps: src/weat/places.json
 
 The land is several such squares side by side: WEAT_PART says which (weat_part.py), each with a folder of its own.
@@ -14,6 +15,9 @@ What it is made from:
   USGS 3DEP lidar, 2020 (public domain): how high the ground, the roofs and the trees are.
   USDA NAIP aerial photographs (public domain), by USGS and by Microsoft's Planetary Computer: what covers the ground and
   the roofs where the map does not say.
+  Overture Maps (ODbL and CC BY), by its release on AWS: buildings that cities, counties and Microsoft know and the map does not.
+  What these tell together of buildings that the map lacks or has otherwise (weat_calibrate.py), and what was told by hand
+  after looking (weat_corrections.py).
 
 Where it lies is told by CENTRE and TURN_DEG, the same as in src/weat/geo.ts: metres of UTM zone 10 north, turned so
 that the town's streets go along x and z.
@@ -22,6 +26,7 @@ import gzip, hashlib, io, json, math, os, pickle, struct, sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
+from weat_corrections import corrected, raised
 from weat_part import IS_FIRST, PAD, PART, PART_SIZE, risen, SEA_Y, SIZE
 from weat_fine import ease, ramp
 
@@ -91,12 +96,34 @@ def fetch(folder):
         np.save(f'{folder}/lidar.npy', np.concatenate(list(pool.map(points, nodes)), 1))
 
     fetch_air(folder, s, [lon0, lat0, lon1, lat1])
+    fetch_air(folder, s, [lon0, lat0, lon1, lat1], LIDAR_YEAR, 'air-then')
+    fetch_others(folder, s, [lon0, lat0, lon1, lat1])
 
 # How many of the fine photograph's points lie in a metre, and of the roofs' heights.
 AIR = 2
 
-def fetch_air(folder, s, around):
-    """The newest photograph there is of each place, red, green, blue and near infrared, laid along x and z: air.npy."""
+# When the lidar was flown.
+LIDAR_YEAR = '2020'
+
+def fetch_others(folder, s, around):
+    """The buildings of Overture's newest release: overture.json, each its shape, where it is from, and its height."""
+    import re
+    import duckdb
+    base = 'overturemaps-us-west-2'
+    r = s.get(f'https://{base}.s3.amazonaws.com/', params={'list-type': 2, 'prefix': 'release/', 'delimiter': '/'})
+    r.raise_for_status()
+    newest = max(re.findall(r'release/(\d[^/<]*)/', r.text))
+    db = duckdb.connect()
+    db.execute("install httpfs; load httpfs; install spatial; load spatial; set s3_region='us-west-2'")
+    lon0, lat0, lon1, lat1 = around
+    found = db.execute(f"""select id, ST_AsGeoJSON(geometry), sources, height from read_parquet('s3://{base}/release/{newest}/theme=buildings/type=building/*')
+        where bbox.xmin < ? and bbox.xmax > ? and bbox.ymin < ? and bbox.ymax > ? and not coalesce(is_underground, false)""", [lon1, lon0, lat1, lat0]).fetchall()
+    with open(f'{folder}/overture.json', 'w') as f:
+        json.dump([dict(id=i, geometry=json.loads(g), sources=[dict(d=q['dataset'], p=q['property'], r=q['record_id']) for q in o], height=h) for i, g, o, h in found], f)
+    print('overture', newest, len(found))
+
+def fetch_air(folder, s, around, year=None, name='air'):
+    """The newest photograph there is of each place, or that of a year, red, green, blue and near infrared, laid along x and z: air.npy."""
     import rasterio
     from rasterio.warp import reproject, Resampling
     from rasterio.transform import Affine
@@ -107,6 +134,7 @@ def fetch_air(folder, s, around):
     west, north = to_utm(0, 0)
     grid = Affine(COS / AIR, -SIN / AIR, west, -SIN / AIR, -COS / AIR, north)
     for item in sorted(r.json()['features'], key=lambda i: i['properties']['datetime'], reverse=True):
+        if year and item['properties']['datetime'][:4] != year: continue
         bare = ~out.any(0)
         if not bare.any(): break
         signed = s.get('https://planetarycomputer.microsoft.com/api/sas/v1/sign', params={'href': item['assets']['image']['href']})
@@ -116,7 +144,7 @@ def fetch_air(folder, s, around):
             reproject(rasterio.band(d, (1, 2, 3, 4)), part, dst_transform=grid, dst_crs='EPSG:32610', dst_nodata=0, resampling=Resampling.bilinear)
         out[:, bare] = part[:, bare]
         print(item['id'], f'{bare.mean():.1%} bare before, {(~out.any(0)).mean():.1%} after')
-    np.save(f'{folder}/air.npy', out.transpose(2, 1, 0))
+    np.save(f'{folder}/{name}.npy', out.transpose(2, 1, 0))
 
 def roofs(folder):
     """How high the roofs are (y), at each point of a fine grid that the lidar has a roof's point in."""
@@ -173,8 +201,8 @@ def whole_land():
     corners = [(0, 0), *((p['x'], p['z']) for p in json.load(open(os.path.join(ROOT, 'src/weat/land.json')))['parts'])]
     return unary_union([box(x, z, x + PART_SIZE, z + PART_SIZE) for x, z in corners])
 
-def read_map(*folders):
-    """What OpenStreetMap has, in cells: its lines, its areas (each with its tags and its number), and its places."""
+def read_map(*folders, as_mapped=False):
+    """What OpenStreetMap has, in cells: its lines, its areas (each with its tags and its number), and its places; put right, unless it is wanted as it is."""
     from pyproj import Transformer
     from shapely.geometry import LineString, Polygon
     from shapely.ops import polygonize, unary_union
@@ -201,7 +229,38 @@ def read_map(*folders):
                 outer = unary_union(list(polygonize(unary_union(parts['outer']))))
                 inner = unary_union(list(polygonize(unary_union(parts['inner'])))) if parts['inner'] else Polygon()
                 areas.append((t, outer.difference(inner), e['id']))
-    return ways, areas, nodes
+    return (ways, areas, nodes) if as_mapped else (ways, *corrected(areas, nodes))
+
+# ── Calibrating ──
+
+def calibrate(folder):
+    import re
+    import shapely
+    from pyproj import Transformer
+    from shapely.geometry import Point, shape
+    import weat_block, weat_calibrate, weat_near
+    ways, areas, _ = read_map(folder, as_mapped=True)
+    project = Transformer.from_crs(4326, 32610, always_xy=True)
+    others = []
+    with open(f'{folder}/overture.json') as f:
+        for o in json.load(f):
+            g = shapely.transform(shape(o['geometry']), lambda a: np.stack(to_cells(*project.transform(a[:, 0], a[:, 1])), 1)).buffer(0)
+            if not g.is_empty: others.append((g, o))
+    # Never moved: what is drawn by hand, and what has a door told by its place.
+    doors = []
+    for name in ('shops', 'sites'):
+        with open(f'{ROOT}/src/weat/rooms/{name}.ts') as f:
+            doors += [Point(float(x) - PART[0] + PAD, float(z) - PART[1] + PAD) for x, z in re.findall(r'\{ x: (-?[\d.]+), z: (-?[\d.]+), faces', f.read())]
+    near = weat_block.region() if IS_FIRST else None
+    kept = {i for t, g, i in areas if weat_calibrate.is_built(t) and (i in weat_near.NEAR['models'] or near and g.intersects(near) or any(g.distance(d) < 4 for d in doors))}
+    found = weat_calibrate.calibrate(folder, areas, ways, others, kept)
+    path = os.path.join(os.path.dirname(__file__), 'weat-calibrated.json')
+    told = json.load(open(path)) if os.path.exists(path) else {}
+    told[','.join(map(str, PART))] = found
+    row = lambda v: json.dumps(v, separators=(',', ':'))
+    with open(path, 'w') as f:
+        f.write('{\n' + ',\n'.join(f' {row(p)}: {{\n' + ',\n'.join(f'  {row(k)}: ' + (row(v) if isinstance(v, dict) else '[\n' + ',\n'.join('   ' + row(q) for q in v) + '\n  ]') for k, v in d.items()) + '\n }' for p, d in sorted(told.items())) + '\n}\n')
+    print('calibrated', PART, 'kept', len(kept), {k: len(v) for k, v in found.items()})
 
 # ── Making ──
 
@@ -370,7 +429,7 @@ def make(folder):
         if b == 'roof': return 'canopy'
         if b in ('parking', 'garage') or t.get('parking') == 'multi-storey': return 'parking'
         if b in ('apartments', 'dormitory', 'hotel') or t.get('tourism') == 'hotel': return 'flats'
-        if b in ('hangar', 'warehouse', 'industrial', 'retail', 'shed', 'storage_tank') or 'car_repair' in t.get('shop', '') + t.get('trade', ''): return 'shed'
+        if b in ('hangar', 'warehouse', 'industrial', 'retail', 'shed', 'storage_tank', 'deck', 'machines') or 'car_repair' in t.get('shop', '') + t.get('trade', ''): return 'shed'
         if b in ('university', 'school', 'train_station') or t.get('operator') == 'Santa Clara University' or t.get('tourism') == 'museum': return 'college'
         if b == 'control_tower': return 'tower'
         if b == 'grandstand': return 'stand'
@@ -868,7 +927,7 @@ def block(folder):
     tools = dict(nd=nd, cell=cell, tree=tree_cell, stairs=stairs, stone=STONE, floor=PALE, lamp=cell('lamp'), tube=cell('lamp', 0, 'slab'))
     fine = Fine(weat_block.tones_of(cell))
     ways, areas, nodes = read_map(folder)
-    town = weat_town.make(fine, cells, lines, meta, level, tools, dict(ways=ways, areas=areas, nodes=nodes, width_of=width_of, WIDE=WIDE), np.load(f'{folder}/air.npy'), roofs(folder), weat_block.region() if IS_FIRST else box(0, 0, 0.1, 0.1))
+    town = weat_town.make(fine, cells, lines, meta, level, tools, dict(ways=ways, areas=areas, nodes=nodes, width_of=width_of, WIDE=WIDE), np.load(f'{folder}/air.npy'), raised(roofs(folder), areas, level), weat_block.region() if IS_FIRST else box(0, 0, 0.1, 0.1))
     corners = {}
     if IS_FIRST:
         weat_block.make(fine, cells, lines, meta, level, tools, town)
@@ -1212,6 +1271,10 @@ def write(cells, lines, meta, fine):
 
 # ── What its places are called (src/weat/places.ts) ──
 
+# Businesses there are none of in the game (the user, 2026-12-24): their buildings have no name.
+GONE = {'AT&T', 'AT&T Building', 'Lexus of Stevens Creek', 'SI-BONE'}
+
+
 def places(*folders):
     """The streets' own lines, and round each named building, park and the like: x and z by turns, whole cells."""
     from pyproj import Transformer
@@ -1225,7 +1288,7 @@ def places(*folders):
     for e in elements(folders):
         t = e.get('tags') or {}
         name = t.get('name')
-        if not name: continue
+        if not name or name in GONE: continue
         if e['type'] == 'way' and t.get('highway') not in (None, 'proposed', 'construction'):
             streets.setdefault(name, []).append(LineString(cells(e['geometry'])))
         elif any(k in t for k in ('building', 'leisure', 'amenity', 'shop', 'office', 'landuse')) and 'boundary' not in t:
@@ -1250,6 +1313,6 @@ def places(*folders):
 
 
 if __name__ == '__main__':
-    DO = {'fetch': fetch, 'make': make, 'block': block, 'places': places}
+    DO = {'fetch': fetch, 'calibrate': calibrate, 'make': make, 'block': block, 'places': places}
     if len(sys.argv) < 3 or sys.argv[1] not in DO: sys.exit(__doc__)
     DO[sys.argv[1]](*sys.argv[2:])

@@ -3,7 +3,11 @@
 import { expect, test } from 'vitest'
 
 import en from '@/i18n/en/weat/names'
+import es from '@/i18n/es/weat/names'
+import ja from '@/i18n/ja/weat/names'
+import ko from '@/i18n/ko/weat/names'
 import zh from '@/i18n/zh-CN/weat/names'
+import zhTW from '@/i18n/zh-TW/weat/names'
 import BRANDS from '@/weat/brands.json'
 import { SPOTS } from '@/weat/errands'
 import { PLACES } from '@/weat/rooms/all'
@@ -30,7 +34,7 @@ test('no place, thing or sign goes by a trade mark', () => {
   const names: string[] = Object.values(BRANDS)
   for (const { id, name = '' } of PLACES) expect(PUBLIC.includes(name) || names.includes(name), id).toBe(true)
   for (const { name } of Object.values(SPOTS)) expect(PUBLIC.includes(name) || names.includes(name), name).toBe(true)
-  const shown = [...PLACES.map((p) => p.name ?? ''), ...[zh, en].flatMap((names) => Object.values(names.gear)), ...[...Object.values(SIGNS), ...Object.values(SHUT_SIGNS).flat(), ...WALL_SIGNS].map((s) => s.lines.map((l) => l.text).join(' '))]
+  const shown = [...PLACES.map((p) => p.name ?? ''), ...[zh, en, zhTW, ja, ko, es].flatMap((names) => Object.values(names.gear)), ...[...Object.values(SIGNS), ...Object.values(SHUT_SIGNS).flat(), ...WALL_SIGNS].map((s) => s.lines.map((l) => l.text).join(' '))]
   for (const text of shown) for (const r of real) expect(` ${plain(text)} `, text).not.toContain(` ${r} `)
 })
 

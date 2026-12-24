@@ -21,6 +21,7 @@ import {
   GlassTextarea,
   Tip,
   TipGroup,
+  toast,
 } from '@/components/kit'
 import { useLandscapePhone, useMedia, useNarrow } from '@/components/layout'
 import { useForcedLook } from '@/components/look'
@@ -29,7 +30,7 @@ import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
 import { useIsAdmin } from '@/components/useIsAdmin'
-import { settingsNow, useSettings } from '@/components/useSettings'
+import { changeSettings, settingsNow, useSettings } from '@/components/useSettings'
 import { Chat, ChatButton, useChat } from '@/components/WeatChat'
 import { Lessons } from '@/components/WeatLessons'
 import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
@@ -80,7 +81,9 @@ import { type Fallen, isPlayed, NOTHING, type Opened, PAPER_PIN, Play, type Show
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { fetchSounds, loadSounds, playEngines, playSound, setAcoustics, setAround, setVolume, slowSounds } from '@/weat/sound'
+import { STILL } from '@/weat/tyres'
+import { fetchSounds, hearFromCar, hushMutter, loadSounds, mutter, playEngines, playSound, setAcoustics, setAround, setTyres, setVolume, slowSounds } from '@/weat/sound'
+import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, CONTROL, FIGURE, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import type { Fixture } from '@/weat/rooms'
@@ -235,12 +238,17 @@ function Game() {
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
+  /** It is there for one who is to be up again after a fall. */
+  const [isAgain, setIsAgain] = useState(false)
   /** In a lift: nothing but it is there (play.ts, `riding`). */
   const leaving = useRef<() => unknown>(() => {})
   const [ride, setRide] = useState<'on' | 'out' | null>(null)
   const [trouble, setTrouble] = useState<Trouble | null>(null)
   const loaded = useRef<HTMLDivElement>(null)
   /** Told that they come in downtown, for they will not tell where they are. */
+  useEffect(() => {
+    if (!isUsing) play?.hushTalk()
+  }, [play, isUsing])
   const [isRefused, setIsRefused] = useState(false)
   /** Before they are in the world for the first time; and, new here, before they are asked where they are. */
   const isChoosing = shown.isReady && !shown.own.gender
@@ -267,12 +275,17 @@ function Game() {
         sound: (name, far, k, zone) => {
           if (settingsNow().effects) playSound(name, far, k, zone)
         },
+        mutter: (who, how) => {
+          if (settingsNow().effects) mutter(who, how)
+        },
+        hush: hushMutter,
         acoustics: setAcoustics,
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
         say: (words) => {
           if (settingsNow().effects) say(words)
         },
         engines: (running) => playEngines(settingsNow().effects ? running : []),
+        tyres: (now) => setTyres(settingsNow().effects ? now : STILL),
         using: setUsed,
         moved: (isDark, { inMs = 0, isBack = false } = {}) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
@@ -287,6 +300,10 @@ function Game() {
           setTrouble(trouble)
         },
         entered: () => (setIsLoading(false), fetchSounds()),
+        rising: (is) => {
+          setIsLoading(is)
+          if (is) setIsLoadingGone(false), setIsAgain(true)
+        },
         outdated: () => refreshByItself({ isNeeded: true }),
         riding: (ride) => {
           setRide(ride)
@@ -336,12 +353,16 @@ function Game() {
       release()
       setAround(SILENT)
       playEngines([])
+      setTyres(STILL)
       setAcoustics(null)
       hush()
       slowSounds(false)
       made.end()
     }
   }, [])
+
+  const isInCar = !!shown.drives
+  useEffect(() => (hearFromCar(isInCar), () => hearFromCar(false)), [isInCar])
 
   useEffect(() => {
     if (!play) return
@@ -364,6 +385,7 @@ function Game() {
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold' }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump, settings.useBy])
+  useEffect(() => play?.setForward({ walking: settings.walkingCamera === 'forward', driving: settings.drivingCamera === 'forward' }), [play, settings.walkingCamera, settings.drivingCamera])
   useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {
@@ -374,6 +396,7 @@ function Game() {
     if (!play) return
     play.isKeyTaken = windows.takes
     windows.onEscape = () => play.closeMenu()
+    windows.onDrag = (is) => void (play.isDrawnAfterPage = is)
   }, [play, windows])
   // On a phone the player is seen beside the window.
   const dock = useDock()
@@ -428,6 +451,7 @@ function Game() {
   // In the world, the page is not left by a key pressed by accident.
   useEffect(() => (isLoading ? undefined : keepPage()), [isLoading])
 
+  const toldCamera = useRef<ReturnType<typeof notify> | null>(null)
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -448,6 +472,14 @@ function Game() {
       else if (e.code === 'KeyF') windows.takes('KeyF') || (isUsing && near?.id === used!.id ? setUsed(null) : play?.useNear())
       else if (e.code === 'Escape') play?.closeMenu()
       else if (e.code === 'KeyR') play?.reload()
+      else if (e.code === 'KeyV' && play) {
+        const key = play.isDriving ? 'drivingCamera' : 'walkingCamera'
+        const camera = settingsNow()[key] === 'free' ? 'forward' : 'free'
+        changeSettings({ [key]: camera })
+        // (Pressed again, only the last is told.)
+        if (toldCamera.current !== null) toast.dismiss(toldCamera.current)
+        toldCamera.current = notify(t(`weat.settings.${camera}`), 1500)
+      }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
@@ -584,7 +616,7 @@ function Game() {
   }, [at])
 
   const inHand = shown.own.pack[at]
-  const [handWord, handName] = RULES.isBuildable ? ['', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', t('weat.player.emptyHanded')]
+  const [beforeWord, handWord, afterWord] = RULES.isBuildable ? ['', '', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '', t('weat.player.emptyHanded')]
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
   const menu = shown.isReady && !RULES.isBuildable && <Menu own={shown.own} isKeyed={!pad.isShown} onOpen={(entry) => OPENS[entry]((was) => !was)} />
@@ -620,6 +652,7 @@ function Game() {
         <Meter label={t('weat.hud.meters.fuel')} title={t('weat.hud.meters.fuel')} share={shown.drives.fuel} details={<Details name={t('weat.hud.meters.fuel')} facts={[[t('weat.hud.meters.now'), percentOf(shown.drives.fuel)]]} />}>
           <div className={cn(FILL, 'bg-fuel transition-[width] duration-500 ease-out')} />
         </Meter>
+        <CarWindows panes={shown.drives.panes} />
       </div>
     )
   /** The nine at hand, and, but for a phone held sideways (`isColumn`: its column holds only them, three by three), the meters over them. */
@@ -628,8 +661,9 @@ function Game() {
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-36')}>
         {!isColumn && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : `bottom-full mb-2 ${OVER_BAR}`)}>
+          {beforeWord}
           {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
-          {handName}
+          {afterWord}
         </span>
         {!isColumn && (
           <>
@@ -797,7 +831,7 @@ function Game() {
       {/* The player's own, held sideways: at the foot, between the stick and the menu; one tip for all of a panel no higher than the menu. */}
       {sideways && shown.isReady && (
         <div inert={isAway} className={cn(HIDING, 'pointer-events-none fixed z-10 mx-auto flex max-w-80 flex-col gap-1.5 *:pointer-events-auto', BETWEEN)}>
-          {carMeters('flex-wrap *:min-w-24')}
+          {carMeters('flex-wrap [&>*:not(:last-child)]:min-w-20')}
           <div className="flex self-start">{coins()}</div>
           <Tip
             side="top"
@@ -820,7 +854,7 @@ function Game() {
         </div>
       )}
 
-      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
+      {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isAgain={isAgain} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
 
       {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (
@@ -993,6 +1027,27 @@ function Meter({ label, title, icon, iconRef, barRef, barClassName, className, s
     </div>
   )
   return isBare ? meter : <Tip side="top" content={details}>{meter}</Tip>
+}
+
+/** The edge of the car, from above, that each window is (as PANES go). */
+const PANE_EDGES: readonly Record<PaneState, string>[] = [
+  { whole: 'border-t-vehicle', cracked: 'border-t-warning', broken: 'border-t-danger' },
+  { whole: 'border-b-vehicle', cracked: 'border-b-warning', broken: 'border-b-danger' },
+  { whole: 'border-l-vehicle', cracked: 'border-l-warning', broken: 'border-l-danger' },
+  { whole: 'border-r-vehicle', cracked: 'border-r-warning', broken: 'border-r-danger' },
+]
+const PANE_TEXT: Record<PaneState, string> = { whole: '', cracked: 'text-warning', broken: 'text-danger' }
+/** The windows of the car one drives, seen from above, its front up: through a broken one, who is in it is struck. */
+function CarWindows({ panes }: { panes: readonly PaneState[] }) {
+  const facts = panes.map((state, i) => [t(`weat.hud.windows.sides.${PANES[i]}`), t(`weat.hud.windows.states.${state}`), PANE_TEXT[state]] as const)
+  return (
+    <Tip side="top" content={<Details name={t('weat.hud.windows.name')} facts={facts} />}>
+      <div className={cn('relative flex items-center justify-center gap-1.5 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND)}>
+        <span className="text-[13px] leading-[14px] font-medium whitespace-nowrap">{t('weat.hud.windows.name')}</span>
+        <div role="img" aria-label={facts.map(([side, state]) => `${side} ${state}`).join(', ')} className={cn('h-3.5 w-3 rounded-[3px] border-[3px]', panes.map((state, i) => PANE_EDGES[i][state]))} />
+      </div>
+    </Tip>
+  )
 }
 
 /** The player's level: the number alone, before their health (the user's choice, 2026-12-23: as in Dota, with no word). */

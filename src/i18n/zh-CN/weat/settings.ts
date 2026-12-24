@@ -12,6 +12,10 @@ export default {
   fps: '帧率',
   latency: '延迟',
   control: '控制',
+  walkingCamera: '步行镜头',
+  drivingCamera: '驾车镜头',
+  free: '自由视角',
+  forward: '始终朝前',
   autoClimb: '自动攀爬',
   use: '使用道具',
   press: '单击',
@@ -20,4 +24,6 @@ export default {
   admin: '管理员后台',
   map: '地图数据',
   landFile: '本地图文件 {n}（ODbL）',
+  sounds: '声音来源',
+  soundFile: '{title}，{author}（{licence}，经剪辑）',
 } as const

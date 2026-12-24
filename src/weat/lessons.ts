@@ -209,7 +209,7 @@ const driving: Script = function* (t) {
 }
 
 const camera: Script = function* (t) {
-  t.place([0, 0], [0, -1])
+  t.place([0, 0], t.isTouch ? [0, -1] : [1, 1])
   yield 0.6
   const { x, y, w } = t.size
   const drag = w * DRAG
@@ -241,6 +241,12 @@ const camera: Script = function* (t) {
     yield* t.during(0.8, (k) => (t.point([{ x: x - drag * (1 - k), y }], true), t.lookAside(-drag * (1 - k))))
     t.show({ held: [] })
     t.point([{ x, y }])
+    yield 0.35
+    t.show({ held: ['V'] })
+    yield 0.2
+    t.show({ held: [] })
+    // (Until the way the player faces is straight up.)
+    yield* t.during(0.8, (k) => t.turnTo(NORTH_TURN - (Math.PI / 4) * k * k * (3 - 2 * k)))
     return yield AGAIN_S
   }
   /** Two fingers, so far from their middle, on a line turned so far (rad), their middle so far aside (px). */
@@ -305,7 +311,7 @@ export const LESSONS: Lesson[] = [
   { key: 'pack', caps: [['B', 'left', 'Ctrl', 'Shift', '3', 'F', 'G']], has: ['bag'], script: pack },
   { key: 'indoors', caps: [['F']], has: [], script: indoors },
   { key: 'drive', caps: [['W', ''], ['F', 'space', 'A', 'S', 'D']], has: ['stick', 'car'], script: driving },
-  { key: 'camera', caps: [['wheel', 'Q', 'E', 'right', 'middle']], has: [], script: camera },
+  { key: 'camera', caps: [['wheel', 'Q', 'E', 'V', 'right', 'middle']], has: [], script: camera },
   { key: 'map', caps: [['M', 'left']], has: ['map'], script: map },
   { key: 'chat', caps: [['enter', 'Tab']], has: ['chat'], script: chat },
 ]

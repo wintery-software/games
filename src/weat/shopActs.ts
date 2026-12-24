@@ -1,9 +1,13 @@
 // Buying and selling, on the server: at any shelf or counter of a shop (rooms/shops.ts).
 
 import type { Player } from './game'
-import { addTo, gearOf, gunAt, isGear, newStack, NO_SLOT, roomFor } from './gear'
+import { addTo, gearOf, gunAt, isGear, type GearKind, newStack, NO_SLOT, roomFor } from './gear'
 import type { Act, ActHost } from './roomActs'
+import { booked, type Books } from './shopBooks'
 import { boxOf, BUY_MAX, leftAt, offerFor, priceAt, type SaleAsk, type Shop, shopOf, type ShopShows, type Stock, stockNow } from './shops'
+
+/** (`coins`: over 0 they paid the shop.) */
+const book = (host: ActHost, kind: GearKind, n: number, coins: number) => void (host.state.books = booked(host.state.books as Books | undefined, host.now, kind, n, coins))
 
 /** Some of a stack of theirs for the shop's coins; whether it was. */
 function sell(p: Player, shop: Shop, stock: Stock, { sells, kind, n }: SaleAsk, host: ActHost): boolean {
@@ -13,6 +17,7 @@ function sell(p: Player, shop: Shop, stock: Stock, { sells, kind, n }: SaleAsk, 
   if (!coins) return false
   if (coins > stock.cash) return host.no('weat.no.shopCoins'), false
   stock.cash -= coins
+  book(host, kind, n, -coins)
   p.pack[sells] = n < s.n ? { ...s, n: s.n - n } : null
   // (The rounds in a gun are theirs yet: where it was there is room for them.)
   const gear = gearOf(kind)
@@ -51,6 +56,7 @@ export const shopAct: Act = (p, { kind, n, q = 0, price, sells }, host) => {
   else {
     p.coins -= cost
     stock.goods[kind]!.n -= many
+    book(host, kind, many * boxOf(kind), cost)
     const wasArmed = !!gunAt(p.pack, p.hand)
     for (let i = 0; i < many; i++) addTo(p.pack, newStack(kind, host.now, boxOf(kind), quality))
     // (A gun bought goes into the pack, not into an empty hand.)

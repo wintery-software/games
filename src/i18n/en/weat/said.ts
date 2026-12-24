@@ -21,6 +21,7 @@ export default {
     tableTaken: 'The operating table is in use',
     staffRefuses: 'The clerk refuses to serve you',
     noStaff: 'No one is here to serve you',
+    closed: 'Closed',
     ammo: 'Not enough {ammo}',
     noNeed: 'No need for {thing}',
     noHome: 'You have no home yet',
