@@ -3,6 +3,7 @@ import { useForm } from '@tanstack/react-form'
 import { ArrowDown, ArrowUp, CalendarClock, CloudSun, Clock, Dices, Ellipsis, type LucideIcon, PartyPopper, Pencil, Pin, Plus, SquareFunction, Trash2 } from 'lucide-react'
 import { cn } from 'cn'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { PageActions } from '@/components/AdminShell'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -33,7 +34,7 @@ const HEARD_EVERY_MS = 60_000
 const ICONS: Record<RuleKind, LucideIcon> = { fixed: Pin, festival: PartyPopper, weather: CloudSun, hours: Clock, random: Dices, formula: SquareFunction, event: CalendarClock }
 const KINDS = Object.keys(KIND_NAMES) as RuleKind[]
 
-const askLuck = async (init?: RequestInit) => fetch('/api/weat/luck', { cache: 'no-store', ...init }).catch(() => null)
+const askLuck = async () => fetch('/api/weat/luck', { cache: 'no-store' }).catch(() => null)
 
 export function WeatAdminLuck({ isOpen }: { isOpen: boolean }) {
   const [kept, setKept] = useState<Kept | 'failed' | null>(null)
@@ -71,7 +72,8 @@ function LuckForm({ kept, isOpen, onStale }: { kept: Kept; isOpen: boolean; onSt
     onSubmit: async ({ value, formApi }) => {
       setTrouble(null)
       const set: LuckSet = value.isManual ? value.manual / 100 : null
-      const res = await askLuck({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set, policy: value.policy, version }) })
+      const res = await sendAdmin('/api/weat/luck', { set, policy: value.policy, version }, { method: 'PUT' })
+      if (res === undefined) return
       if (!res?.ok) return setTrouble(res?.status === 409 ? 'stale' : 'failed')
       const now = (await res.json()) as Kept
       setVersion(now.version)

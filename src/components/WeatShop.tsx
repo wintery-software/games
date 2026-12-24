@@ -103,7 +103,7 @@ export function ShopView({ fixture, own, play, shows, ask, pictureOf }: Omit<Pan
       {!isSelling && shelves.length > 1 && (
         <GlassButtonGroup size="md" aria-label={t('weat.shop.shelves')} className="flex w-full shrink-0">
           {shelves.map((s) => (
-            <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('min-w-0 flex-1 !px-0', placeLook(s === at))} onMouseDown={keepNoFocus} onClick={() => (LAST_SHELF.set(shop.id, s), setShelf(s), setPicked(null))}>
+            <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('max-sm:pixel-narrow min-w-0 flex-1 !px-0 leading-4 whitespace-normal', placeLook(s === at))} onMouseDown={keepNoFocus} onClick={() => (LAST_SHELF.set(shop.id, s), setShelf(s), setPicked(null))}>
               {kindName(s)}
             </GlassButtonGroupItem>
           ))}

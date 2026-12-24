@@ -1,21 +1,25 @@
-import { type ReactNode, useCallback, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 import { PageActions } from '@/components/AdminShell'
+import { AskedPages, useAskedPages } from '@/components/Pages'
+import { ALL_TIME, type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useGearPictures } from '@/components/WeatAdminGoods'
-import { askLog, LogTable, Pages, STACKED, usePages } from '@/components/WeatAdminLog'
+import { AuditLog } from '@/components/AuditLog'
+import { GearPicture } from '@/components/WeatAdminGoods'
+import { STACKED } from '@/components/WeatAdminLog'
 import { Figure, Figures, Money, Part, Tells } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { type Act, SANCTIONED, UserAct } from '@/components/WeatAdminUserActs'
 import { minuteOf, Standings, useAsked, whereabouts } from '@/components/WeatAdminUserParts'
 import { GearName } from '@/components/WeatGearName'
 import { textOf } from '@/i18n'
-import { LOG_PAGE, type LogEntry } from '@/shared/adminLog'
+import type { Paged } from '@/shared/paging'
+import { timeText } from '@/shared/timeRange'
 import { ATTRIBUTE_KINDS, freePoints, levelOf, POINTS_MAX } from '@/weat/attributes'
 import type { Where } from '@/weat/changes'
 import { WEAR_PLACES, type WearPlace } from '@/weat/clothes'
@@ -28,34 +32,38 @@ import type { Life } from '@/weat/net'
 import type { CoinsBy } from '@/weat/notes'
 import { affixName, attributeName, causeText, effectName, gearName, placeName, wearName } from '@/weat/say'
 import { healthMost, loadMost, loadOf } from '@/weat/stats'
-import { HISTORY_PAGE, type HistoryKind, type Kept, type Sanctions, SANCTIONS, type UserNow, type Visit } from '@/weat/users'
+import { HISTORY_KEPT_DAYS, HISTORY_PAGE, type HistoryKind, type Kept, type Sanctions, SANCTIONS, type UserNow, type Visit } from '@/weat/users'
 
 // One of Weat's players on its admin page (WeatAdminUsers.tsx): how they are now, what they have, where their coins came from and
 // went, how their lives ended, and what admins did to them. What may be done to them is in WeatAdminUserActs.tsx.
 
 const ASKED_EVERY_MS = 5000
+const NOTED_TIME: TimeOffer = { ...ALL_TIME, keptDays: HISTORY_KEPT_DAYS }
+/** What of them is told by when it was. */
+const TIMES: Partial<Record<string, TimeOffer>> = { coins: NOTED_TIME, lives: NOTED_TIME, log: ALL_TIME }
 
 export function OneUser({ id, isOpen }: { id: string; isOpen: boolean }) {
-  const { got, reload } = useAsked<UserNow>(`/api/weat/users/${id}`, isOpen, ASKED_EVERY_MS)
+  const time = useTimeRange(NOTED_TIME)
+  const { got, reload } = useAsked<UserNow>(`/api/weat/users/${id}${time ? `?time=${timeText(time)}` : ''}`, isOpen, ASKED_EVERY_MS)
   const [act, setAct] = useState<Act | null>(null)
   /** So many things done here: what is told of the past is then asked for anew. */
   const [done, setDone] = useState(0)
   const [tab, setTab] = useState('now')
-  const pictures = useGearPictures()
   if (got === 'failed') return <NotLoaded onAgain={() => void reload()} />
   if (!got) return null
   const { user, player, isSelf, isOnline } = got
   const none = <p className="py-6 text-center text-sm text-muted-foreground">该用户尚未进入游戏</p>
   const tabs: [id: string, name: string, shown: ReactNode][] = [
     ['now', '概况', <Now key="now" of={got} onAct={setAct} />],
-    ['things', '物品', player ? <Things key="things" {...{ player, pictures }} onAct={setAct} /> : none],
-    ['coins', '金币', player ? <Coins key={done} {...{ id, player, isOpen }} month={got.month} onAct={setAct} /> : none],
+    ['things', '物品', player ? <Things key="things" player={player} onAct={setAct} /> : none],
+    ['coins', '金币', player ? <Coins key={done} {...{ id, player, isOpen }} flow={got.coins} onAct={setAct} /> : none],
     ['lives', '战斗', player ? <Lives key="lives" {...{ id, player, isOpen }} /> : none],
-    ['log', '操作记录', <Log key={done} {...{ id, isOpen }} />],
+    ['log', '审计日志', <Log key={done} {...{ id, isOpen }} />],
   ]
   return (
     <>
       <PageActions>
+        {TIMES[tab] && <TimeRangePicker offer={TIMES[tab]} />}
         <Acts of={got} onAct={setAct} />
       </PageActions>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -78,7 +86,7 @@ export function OneUser({ id, isOpen }: { id: string; isOpen: boolean }) {
           </TabsContent>
         ))}
       </Tabs>
-      {act && <UserAct act={act} user={user} coins={player?.coins ?? 0} pictures={pictures} onDone={() => (setDone((n) => n + 1), void reload())} onClose={() => setAct(null)} />}
+      {act && <UserAct act={act} user={user} coins={player?.coins ?? 0} onDone={() => (setDone((n) => n + 1), void reload())} onClose={() => setAct(null)} />}
     </>
   )
 }
@@ -260,7 +268,7 @@ const Visits = ({ visits, isOnline }: { visits: readonly Visit[]; isOnline: bool
 const PLACES: Record<Where, string> = { pack: '背包', worn: '穿戴', cupboard: '橱柜', fridge: '冰箱', dress: '衣柜' }
 type Held = { slot: number | WearPlace; stack: Stack }
 const heldIn = (pack: Pack): Held[] => pack.flatMap((stack, slot) => (stack ? [{ slot, stack }] : []))
-function Things({ player: p, pictures, onAct }: { player: Player; pictures: Record<string, string> | null; onAct: (act: Act) => void }) {
+function Things({ player: p, onAct }: { player: Player; onAct: (act: Act) => void }) {
   const worn = WEAR_PLACES.flatMap((slot): Held[] => (p.worn?.[slot] ? [{ slot, stack: { kind: p.worn[slot]!, n: 1 } }] : []))
   const all: [Where, Held[], number][] = [['pack', heldIn(p.pack), p.pack.length], ['worn', worn, WEAR_PLACES.length], ...(Object.keys(STORES) as (keyof typeof STORES)[]).map((w): [Where, Held[], number] => [w, heldIn(p.store?.[w] ?? []), STORES[w]])]
   return (
@@ -289,7 +297,7 @@ function Things({ player: p, pictures, onAct }: { player: Player; pictures: Reco
             <ul className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">
               {held.map(({ slot, stack }) => (
                 <li key={slot} className="flex min-h-12 items-center gap-2.5 text-sm">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">{pictures && <img src={pictures[stack.kind]} alt="" draggable={false} className="size-8" />}</span>
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted"><GearPicture kind={stack.kind} className="size-8" /></span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="leading-5">
                       <GearName stack={stack} />
@@ -320,18 +328,10 @@ function aboutOf(s: Stack) {
 
 // ── What is written down of them ──
 
-const useNotes = (id: string, of: HistoryKind, isOpen: boolean) =>
-  usePages<Kept>(
-    useCallback(
-      async (before) => {
-        const res = await fetch(`/api/weat/users/${id}/notes?of=${of}${before ? `&before=${before.no}` : ''}`, { cache: 'no-store' }).catch(() => null)
-        return res?.ok ? ((await res.json()) as { notes: Kept[] }).notes : null
-      },
-      [id, of],
-    ),
-    HISTORY_PAGE,
-    isOpen,
-  )
+function useNotes(id: string, of: HistoryKind, isOpen: boolean) {
+  const time = useTimeRange(NOTED_TIME)
+  return useAskedPages<Paged<Kept>>(of, `/api/weat/users/${id}/notes?of=${of}${time ? `&time=${timeText(time)}` : ''}`, HISTORY_PAGE, isOpen)
+}
 
 const WHY: Record<CoinsBy['why'], string> = { errand: '任务报酬', work: '搬运报酬', found: '拾取', lost: '倒下掉落', surgery: '手术', points: '重置属性', admin: '管理员调整', sale: '出售', purchase: '购买', treatment: '治疗' }
 const aboutCoins = (by: CoinsBy) => {
@@ -339,7 +339,7 @@ const aboutCoins = (by: CoinsBy) => {
   if (by.why === 'treatment') return by.what === 'wounds' ? '外伤' : effectName(by.what)
   return ''
 }
-function Coins({ id, player, month, isOpen, onAct }: { id: string; player: Player; month: UserNow['month']; isOpen: boolean; onAct: (act: Act) => void }) {
+function Coins({ id, player, flow, isOpen, onAct }: { id: string; player: Player; flow: UserNow['coins']; isOpen: boolean; onAct: (act: Act) => void }) {
   const notes = useNotes(id, 'coins', isOpen)
   return (
     <>
@@ -347,11 +347,11 @@ function Coins({ id, player, month, isOpen, onAct }: { id: string; player: Playe
         <Figure name="余额">
           <Money n={player.coins ?? 0} />
         </Figure>
-        <Figure name="近 30 日收入">
-          <Money n={month.earned} />
+        <Figure name="收入">
+          <Money n={flow.earned} />
         </Figure>
-        <Figure name="近 30 日支出">
-          <Money n={month.spent} />
+        <Figure name="支出">
+          <Money n={flow.spent} />
         </Figure>
       </div>
       <Part
@@ -362,7 +362,7 @@ function Coins({ id, player, month, isOpen, onAct }: { id: string; player: Playe
           </Button>
         }
       >
-        <Pages of={notes}>
+        <AskedPages of={notes}>
           {(all) => (
             <Table>
               <TableHeader className="max-md:hidden">
@@ -393,7 +393,7 @@ function Coins({ id, player, month, isOpen, onAct }: { id: string; player: Playe
               </TableBody>
             </Table>
           )}
-        </Pages>
+        </AskedPages>
       </Part>
     </>
   )
@@ -413,7 +413,7 @@ function Lives({ id, player: { life }, isOpen }: { id: string; player: Player; i
         </Figure>
       </Figures>
       <Part name="战斗记录">
-        <Pages of={notes}>
+        <AskedPages of={notes}>
           {(all) => (
             <ul className="-my-2 flex flex-col divide-y">
               {all.map(
@@ -434,17 +434,16 @@ function Lives({ id, player: { life }, isOpen }: { id: string; player: Player; i
               )}
             </ul>
           )}
-        </Pages>
+        </AskedPages>
       </Part>
     </>
   )
 }
 
 function Log({ id, isOpen }: { id: string; isOpen: boolean }) {
-  const log = usePages(useCallback((before?: LogEntry) => askLog('all', before?.id, id), [id]), LOG_PAGE, isOpen)
   return (
-    <Part name="操作记录">
-      <Pages of={log}>{(entries) => <LogTable entries={entries} />}</Pages>
+    <Part name="审计日志">
+      <AuditLog isOpen={isOpen} only={{ type: 'user', object: id }} />
     </Part>
   )
 }

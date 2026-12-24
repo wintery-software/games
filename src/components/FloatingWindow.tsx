@@ -3,6 +3,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { cn } from 'cn'
 
 import { useLandscapePhone, useNarrow } from '@/components/layout'
+import { wholePixel } from '@/shared/pixelText'
 import { atShare, type Box, clearOf, keptOnPage, type Point, shareOf } from '@/components/windowPlace'
 import { holdPointer } from '@/weat/pointers'
 
@@ -300,8 +301,8 @@ export function WindowContent({ children, className, initialFocus, ...rest }: Om
     if (!isFull) w.at = at
     if (drag.current) drag.current.from = at
     e.style.translate = ''
-    e.style.left = `${at.x}px`
-    e.style.top = `${at.y}px`
+    e.style.left = `${wholePixel(at.x)}px`
+    e.style.top = `${wholePixel(at.y)}px`
     if (!isFull && !drag.current) windows.covers(w, { ...at, ...sizeOf(e) })
   }
   /** Dragged no longer: put down, or shut meanwhile. */
@@ -372,7 +373,7 @@ export function WindowContent({ children, className, initialFocus, ...rest }: Om
     if (!d || d.id !== e.pointerId || !el) return
     const at = keptOnPage({ x: e.clientX - d.x, y: e.clientY - d.y }, sizeOf(el), page())
     wanted.current = w.at = at
-    el.style.translate = `${at.x - d.from.x}px ${at.y - d.from.y}px`
+    el.style.translate = `${wholePixel(at.x) - wholePixel(d.from.x)}px ${wholePixel(at.y) - wholePixel(d.from.y)}px`
   }
   const onPointerEnd = (e: Press<HTMLDivElement>) => {
     if (drag.current?.id !== e.pointerId) return

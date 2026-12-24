@@ -4,7 +4,7 @@ import { textOf } from '@/i18n'
 import { type Kept, World } from '@/weat/game'
 import { countOf, GEAR, kgOf, load, newPack, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
-import { AMMO, type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
+import { AMMO, type Gun, GUNS, type GunKind, SHOT } from '@/weat/guns'
 import { ACTS, fillingOf, firedOf, GUN_SOUNDS, type GunAct, passOf, struckOf } from '@/weat/gunSounds'
 import type { Sound } from '@/weat/hear'
 import { cellOf } from '@/weat/kinds'
@@ -58,7 +58,7 @@ test('a gun does far more than any blow; to a player no more than they can take 
     expect(g.damage * g.pellets, kind).toBeGreaterThan(kind === 'rimfireRifle' ? blade : hardest)
     expect((g.damage * g.pellets) / g.everyS, kind).toBeGreaterThan(Math.max(...blows.map((b) => b.damage / b.everyS)) * (g.isManual ? 1.5 : 1.8))
   }
-  expect(GUNS.pistol.damage * ON_PLAYERS * 3).toBeLessThan(100)
+  expect(GUNS.pistol.damage * SHOT.onPlayers * 3).toBeLessThan(100)
 })
 
 test('each gun is sold, and what it fires, and has a sound of its own; what is heard as it is filled, is there', () => {

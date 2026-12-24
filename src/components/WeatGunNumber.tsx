@@ -72,7 +72,7 @@ export function GunNumber({ kind, f, name, text, errors, onBlur, onChange }: { k
         <PopoverContent align="end" className="shadcn">
           <div className="flex min-h-6 items-center gap-2">
             <PopoverTitle>{label}</PopoverTitle>
-            {more !== 0 && <span className="text-sm text-muted-foreground tabular-nums">{`${more > 0 ? '+' : '−'}${Math.abs(more)}%`}</span>}
+            {more !== 0 && <span className="text-sm text-muted-foreground tabular-nums">{`${more > 0 ? '+' : '-'}${Math.abs(more)}%`}</span>}
             {v !== was && (
               <Button type="button" variant="ghost" size="sm" className="-my-1 -mr-2 ml-auto text-muted-foreground" aria-label={`恢复默认值 ${gunTextOf(f, was)}`} onClick={() => onChange(gunTextOf(f, was))}>
                 <RotateCcw />
