@@ -205,7 +205,7 @@ describe('what hides the player', () => {
     let [was, over] = [seen(), 0]
     let [most, turned] = [0, 0]
     for (let i = 0; i < 900; i++) {
-      const z = 100.5 + Math.abs(((i * WALK_V) / 60) % 70 - 35)
+      const z = 100.5 + Math.abs(((i * WALK.v) / 60) % 70 - 35)
       if (i > 300 && i < 500) way.applyAxisAngle(new T.Vector3(0, 1, 0), 0.01), turned++
       veil.move(1 / 60, 10, { x: 102.5, y: GROUND_Y - 4, z, isGrounded: true }, right, grid, topAt, () => [], () => [], GROUND_Y)
       const now = seen()
