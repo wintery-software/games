@@ -488,9 +488,8 @@ const CAME_R = 0.25
 const THERE_R = 0.1
 /** How soon the camera, moved aside, is back at the player once they go on (1/s): a spring that does not swing. */
 const BACK_K = 9
-/** So long after a blow or a shot, or after the mouse has moved with a gun in hand, they still aim (ms): the camera that follows them keeps still. */
-const AIMS_MS = 600
-const AIMS_MOVED_MS = 250
+/** So long after a blow or a shot at a point of the picture they still aim there (ms): from one click to the next, the camera that follows them keeps still. */
+const AIMS_MS = 350
 /** Turned so far by hand (rad), the camera is theirs; and so near north it is at north. */
 const BY_HAND = (2 * Math.PI) / 180
 const AT_NORTH = Math.PI / 180
@@ -665,6 +664,8 @@ export class Play {
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
   private isAttacking = false
   private swungAt = -Infinity
+  /** When a weapon was last used at a point of the picture (ms). */
+  private aimedAt = -Infinity
   /** A blow on the way down from a jump struck nothing: until when they stagger (ms). */
   private staggersUntil = -Infinity
   /** The trigger pulled, and not fired yet: when (ms), and at what point of the page (null: at the nearest). */
@@ -742,8 +743,6 @@ export class Play {
   private isPointerOut = false
   /** Whether the mouse was moved since they last walked by the keys or went through a door: one left lying points at nothing. */
   private isPointing = false
-  /** When the mouse last moved over the world (ms). */
-  private pointedAt = -Infinity
   private zoom = 1
   /** The zoom out on the land, kept while in a room. */
   private zoomOut = 1
@@ -1822,7 +1821,7 @@ export class Play {
     this.isPointing = false
   }
   private point(x: number, y: number) {
-    if (x !== this.hover?.x || y !== this.hover.y) (this.isPointing = true), (this.pointedAt = performance.now())
+    if (x !== this.hover?.x || y !== this.hover.y) this.isPointing = true
     this.hover = { x, y }
     this.isPointerOut = false
   }
@@ -3520,6 +3519,7 @@ export class Play {
     if (!this.isDining && this.rouse()) return
     const { me } = this
     if (!me || this.fallen || this.isFloored || this.isAway || now < this.staggersUntil) return
+    if (point) this.aimedAt = now
     const { pack, hand } = this.own
     // (At the wheel they have no hand free for a weapon.)
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
@@ -4387,7 +4387,7 @@ export class Play {
     this.stage.turnSignals(this.earthNow)
     const spin = isFallen ? 0 : key('KeyQ') - key('KeyE')
     if (spin) this.turnedByHand(BY_HAND * 2)
-    this.stage.turning.lead = this.leadCamera(clockDt, now, went >= WALK_V * dt * 0.1 && !isStill && !isPassing ? pushWay : null)
+    this.stage.turning.lead = this.leadCamera(clockDt, now, isMoving && !isStill && !isPassing ? pushWay : null)
     const wasSeenAgain = this.isSeenAgain
     if (!fallen || !wasSeenAgain || !this.seeAgain(fallen, clockDt, day)) {
       // (Over just now: the camera is where it would have been.)
@@ -4415,11 +4415,9 @@ export class Play {
     const up = FIRST_WAY + stage.turning.at + Math.PI
     return following.lead(dt, isHeld, push, wheel && { off: wheel.facing - up, v: wheel.v })
   }
-  /** Whether they strike, or aim at something: what they aim at is to stay where it is on the screen. */
+  /** Whether they strike at a point of the picture: what is there is to stay under the mouse, or the finger. (The attack button finds whom it strikes by itself, however the picture turns; and a mouse that only moves strikes no one.) */
   private aims(now: number) {
-    if (this.wheel) return false
-    const isMoved = this.isMouse && now - this.pointedAt < AIMS_MOVED_MS && !!gunAt(this.own.pack, this.own.hand)
-    return !!this.press || this.isAttacking || isMoved || now < this.facedUntil || now - this.swungAt < AIMS_MS || this.aimsAt.car !== null
+    return !this.wheel && (!!this.press || now - this.aimedAt < AIMS_MS)
   }
   /** Along the gun in hand, if they look there, the camera goes on; whether they do. */
   private lookFar(now: number, dt: number) {

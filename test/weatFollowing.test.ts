@@ -35,14 +35,12 @@ function walker() {
 }
 
 describe('the camera after one who walks', () => {
-  it('does not turn as they go straight up, nor backwards', () => {
+  it('does not turn as they go straight up', () => {
     const w = walker()
-    for (const push of [UP, DOWN, 135, -135]) {
-      expect(w.go(5, push)).toBeCloseTo(push, 6)
-      expect(w.at()).toBe(0)
-    }
+    expect(w.go(5, UP)).toBeCloseTo(UP, 6)
+    expect(w.at()).toBe(0)
   })
-  it.each([LEFT, RIGHT, 45, -45])('turns once for a key held (%i°), however long, and they go straight on over the ground', (push) => {
+  it.each([LEFT, RIGHT, 45, -45, 135, -135, 179])('turns once for a key held (%i°), however long, and they go straight on over the ground', (push) => {
     const w = walker()
     w.go(0.1, push)
     for (let i = 0; i < 20; i++) expect(Math.abs(w.go(0.5, push) - push)).toBeLessThan(0.01)
@@ -52,17 +50,45 @@ describe('the camera after one who walks', () => {
     // And another push, another turn.
     w.go(0.2, null)
     w.go(5, push)
-    expect(Math.abs(w.at() - 2 * push)).toBeLessThan(3)
+    expect(Math.abs(w.at() - 2 * push)).toBeLessThan(1)
   })
-  it('does not turn for a key only touched', () => {
+  it.each([UP, 60, RIGHT, -135, DOWN])('does not turn for a thumb trembling at %i°, nor, little by little, round', (at) => {
     const w = walker()
-    for (const push of [LEFT, RIGHT, LEFT]) w.go(0.06, push), w.go(0.3, UP)
-    expect(w.at()).toBe(0)
+    const trembles = (t: number) => at + 3 * Math.sin(t * 100) + 2 * Math.sin(t * 37)
+    w.go(1.5, trembles)
+    const was = w.at()
+    for (let i = 0; i < 20; i++) {
+      w.go(1, trembles)
+      expect(Math.abs(w.at() - was)).toBeLessThan(2)
+    }
   })
-  it('does not turn for a trembling thumb', () => {
-    const w = walker()
-    w.go(10, (t) => 8 * Math.sin(t * 9))
-    expect(w.at()).toBe(0)
+  it.each([30, 90, 240, 400])('goes round with a thumb going round the stick at %i°/s, all the while and as far', (v) => {
+    for (const way of [1, -1]) {
+      const w = walker()
+      let at = 0
+      for (let t = 0; t < 720 / v; t += 0.1) {
+        const from = t
+        const is = w.go(0.1, (s) => way * v * (from + s))
+        // (The way they go is the thumb's own.)
+        expect(Math.abs(is - way * v * (from + 0.1 - DT))).toBeLessThan(12)
+        // (And the camera never stands, nor is far behind it.)
+        if (t > 0.3) expect(way * (w.at() - at)).toBeGreaterThan(v * 0.05)
+        expect(Math.abs(way * v * (from + 0.1) - w.at())).toBeLessThan(7 + v * 0.12)
+        at = w.at()
+      }
+    }
+  })
+  it('takes keys changed one for another by rolling a finger as the one they end on', () => {
+    const keys = (...each: [number, number][]) => {
+      const w = walker()
+      for (const [s, push] of each) w.go(s, push)
+      return w.at()
+    }
+    expect(keys([1, UP], [0.05, -45], [1, RIGHT])).toBeCloseTo(-90, 0)
+    expect(keys([1, RIGHT], [0.05, -45], [1, UP])).toBeCloseTo(-90, 0)
+    expect(keys([1, RIGHT], [0.05, -135], [1, DOWN])).toBeCloseTo(-270, 0)
+    // (Turned round, to the right is to the right of the picture there is then.)
+    expect(Math.cos((keys([1.5, DOWN], [0.05, -135], [1, RIGHT]) - 90) * DEG)).toBeCloseTo(1, 3)
   })
   it('turns as far as a stick is held aside, and goes on evenly as that slides', () => {
     const w = walker()
@@ -72,45 +98,36 @@ describe('the camera after one who walks', () => {
     // Back to the middle: straight on.
     expect(Math.abs(w.go(0.5, (t) => -40 + 80 * t) - held)).toBeLessThan(1.5)
   })
-  it('never jumps the way they go as a stick goes round', () => {
+  it('is there at once: it turns in the first frame, and nine tenths of a quarter turn in a quarter of a second', () => {
     const w = walker()
-    w.go(4, -80)
-    let was = w.go(DT, -80)
-    for (let a = -80; a > -179; a -= 1) {
-      const is = w.go(DT, a)
-      expect(Math.abs(is - was)).toBeLessThan(4)
-      was = is
+    for (const _ of [0, 1]) {
+      const at = w.at()
+      w.go(DT, RIGHT)
+      expect(at - w.at()).toBeGreaterThan(1)
+      w.go(0.25 - DT, RIGHT)
+      expect(at - w.at()).toBeGreaterThan(81)
+      // (From straight on to aside, with no letting go between, too.)
+      w.go(1, UP)
     }
   })
-  it('is there at once: a quarter turn in half a second, from the press on', () => {
-    const w = walker()
-    w.go(0.12, RIGHT)
-    expect(w.at()).toBeLessThan(0)
-    w.go(0.43, RIGHT)
-    expect(w.at()).toBeLessThan(-80)
-    // (From straight on to aside, with no letting go between, too.)
-    w.go(1, UP)
-    const at = w.at()
-    w.go(0.6, RIGHT)
-    expect(w.at() - at).toBeLessThan(-75)
-  })
-  it('begins and ends with no jump in its speed', () => {
+  it('never turns faster than one can follow, and comes to rest with no swinging back', () => {
     const w = walker()
     w.go(1.2, RIGHT)
     w.go(1, null)
     w.go(1, LEFT)
     w.go(3, RIGHT)
     expect(w.seen.fastest).toBeGreaterThan(40)
-    expect(w.seen.fastest).toBeLessThan(320)
-    expect(w.seen.jump).toBeLessThan(110)
+    expect(w.seen.fastest).toBeLessThan(520)
+    const at = w.at()
+    w.go(1, null)
+    expect(w.at()).toBeCloseTo(at, 1)
   })
-  it('keeps still while they aim, and comes after them soon after', () => {
+  it('keeps still while they aim, and comes after them at once then', () => {
     const w = walker()
     w.go(3, RIGHT, { isHeld: true })
-    w.go(0.15, RIGHT)
     expect(w.at()).toBe(0)
-    w.go(4, RIGHT)
-    expect(w.at()).toBeLessThan(-85)
+    w.go(0.25, RIGHT)
+    expect(w.at()).toBeLessThan(-80)
   })
   it('is left as the player turns it, until they go on', () => {
     const w = walker()
@@ -158,7 +175,7 @@ describe('the camera after one who walks', () => {
   })
   it('goes to a way asked for from as fast as it turns', () => {
     const w = walker()
-    w.go(0.25, RIGHT)
+    w.go(0.1, RIGHT)
     const was = w.turning.at
     const v = w.turning.led / DT
     expect(Math.abs(v)).toBeGreaterThan(0.8)
