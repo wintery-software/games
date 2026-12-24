@@ -23,6 +23,7 @@ export default {
     tableTaken: '手术台使用中',
     staffRefuses: '店员拒绝交易',
     noStaff: '店内无人',
+    closed: '暂未营业',
     ammo: '{ammo}不足',
     noNeed: '无需使用{thing}',
     noHome: '尚未认领住所',

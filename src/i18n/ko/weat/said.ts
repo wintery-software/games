@@ -1,5 +1,6 @@
 export default {
   no: {
+    closed: '지금은 영업하지 않습니다',
     coins: '코인이 부족합니다',
     parts: '부품이 부족합니다',
     chanceNew: '성공 확률이 바뀌었습니다',

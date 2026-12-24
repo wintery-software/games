@@ -1,5 +1,6 @@
 export default {
   no: {
+    closed: '暫未營業',
     coins: '金幣不足',
     parts: '零件不足',
     chanceNew: '成功機率已變化',
