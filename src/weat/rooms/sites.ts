@@ -16,12 +16,11 @@ export type Site = Place & { haunt?: Haunt }
 const USUAL: Haunt['kinds'] = { walker: 60, crawler: 22, runner: 10, screamer: 3 }
 const few: Haunt = { n: [0, 3], kinds: USUAL }
 const some: Haunt = { n: [2, 4], kinds: USUAL }
-const many: Haunt = { n: [4, 6], kinds: { ...USUAL, bloater: 10, brute: 4 } }
 /** Its own people, still in what they wore. */
 const officers: Haunt = { n: [7, 9], kinds: { walker: 45, riot: 32, runner: 14, crawler: 10 } }
 
 export const AID_ID = 'aid'
-/** One there was, and is no more (the user, 2026-12-24: no one went to it): a building like any other, without a name or a way in. It keeps its number in the list of places, by which the rooms after it are known. */
+/** One there was, and is no more (the user, 2026-12-24: only the places they name are in the game): a building like any other, without a name or a way in. It keeps its number in the list of places, by which the rooms after it are known. */
 const gone = (id: string): Site => ({ id, room: null, isShut: true })
 export const SITES: readonly Site[] = [
   { id: AID_ID, room: 'aid', doors: [{ ...aidDoorOf('aid'), faces: 'south', w: 2 }] },
@@ -29,17 +28,17 @@ export const SITES: readonly Site[] = [
   { id: 'mcdonalds', room: 'mcdonalds', name: nameOf("McDonald's"), area: "McDonald's", isKnown: true, haunt: some },
   { id: 'fiorillos', room: 'restaurant', name: nameOf('Fiorillo’s'), area: 'Fiorillo’s', haunt: some },
   { id: 'cramers', room: 'restaurant', name: nameOf("Cramer's Bagels"), doors: [{ x: 579, z: 946, faces: 'east', w: 4 }], haunt: few },
-  { id: 'german-auto', room: 'garage', name: nameOf('German Auto Body'), area: 'German Auto Body', by: ['door', 'garage', 'gate'], haunt: some },
-  { id: 'collision', room: 'garage', name: nameOf('101 Collision Center'), area: '101 Collision Center', by: ['door', 'garage', 'gate'], haunt: some },
+  gone('german-auto'),
+  gone('collision'),
   gone('lexus'),
-  { id: 'masco', room: 'garage', name: nameOf('Masco Sweepers'), area: 'Masco Sweepers', by: ['door', 'garage', 'gate'], haunt: few },
-  { id: 'joseph-george', room: 'warehouse', name: nameOf('Joseph George Distributor'), area: 'Joseph George Distributor', by: ['door', 'garage', 'dock', 'gate'], haunt: many },
+  gone('masco'),
+  gone('joseph-george'),
   gone('att'),
-  { id: 'city-lights', room: 'office', name: nameOf('City Lights Limousines'), area: 'City Lights Limousines', haunt: few },
+  gone('city-lights'),
   { id: 'bank', room: 'bank', name: nameOf('Bank of America'), doors: [{ x: 598.5, z: 989, faces: 'north', w: 4 }], isKnown: true, haunt: some },
-  { id: 'dental', room: 'clinic', name: nameOf('Coleman Family Dental'), doors: [{ x: 391.5, z: 509.6, faces: 'north', w: 3.6 }], haunt: few },
+  gone('dental'),
   gone('si-bone'),
-  { id: 'airfield', room: 'store', name: nameOf('Airfield Supply Company'), area: 'Airfield Supply Company', haunt: some },
+  gone('airfield'),
   { id: 'aid-downtown', room: 'aid', doors: [{ ...aidDoorOf('aid-downtown'), faces: 'south', w: 2 }] },
 ]
 
@@ -54,6 +53,7 @@ const flat = (kind: string, x: number, z: number, w: number, d: number): Fixture
 const wall = (x: number, z: number, w: number, d: number) => ({ x, z, w, d })
 const ruin = (plan: Pick<RoomPlan, 'w' | 'd' | 'door' | 'walls' | 'fixtures' | 'look'> & Partial<RoomPlan>): RoomPlan => ({ h: 3, isSafe: false, isPrivate: false, light: 'dim', ...plan })
 
+/** (The garage, the warehouse, the office, the clinic and the store are nowhere now: kept for a place the user names.) */
 export const SITE_ROOMS: Record<string, RoomPlan> = {
   aid: {
     look: 'aid', w: 25, d: 8, h: 2.8, isSafe: true, isPrivate: false, light: 'bright',

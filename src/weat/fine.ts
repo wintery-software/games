@@ -239,6 +239,23 @@ export function openingOf(p: Piece): { from: number; to: number; foot: number; t
   return null
 }
 
+/** Where the glass of a piece is, from its left foot (m), as `drawPiece` puts it: from and to, from how high and how high, and how far it stands back; null: it has none. */
+export function windowOf(p: Piece): { from: number; to: number; foot: number; top: number; back: number } | null {
+  const W = Math.hypot(p.bx - p.ax, p.bz - p.az)
+  const sill = p.h > 3 ? 1 : 0.75
+  const middle = (w: number) => ({ from: (W - w) / 2, to: (W + w) / 2 })
+  if (p.kind === 'window') return { ...middle(Math.min(2.2, W * 0.62)), foot: sill, top: p.h - 0.45, back: BACK }
+  if (p.kind === 'narrow') return { ...middle(Math.min(0.95, W * 0.6)), foot: sill, top: p.h - 0.45, back: BACK }
+  if (p.kind === 'sash') return { ...middle(Math.min(1.15, W * 0.6)), foot: 0.8, top: Math.min(p.h - 0.4, 2.9), back: 0.1 }
+  if (p.kind === 'glass') return { from: 0, to: W, foot: 0.3, top: p.h - 0.35, back: 0.1 }
+  if (p.kind === 'ribbon') return { from: 0, to: W, foot: sill, top: p.h - 0.5, back: 0.12 }
+  if (p.kind === 'fins') return { from: 0, to: W, foot: 0.5, top: p.h - 0.1, back: 0.06 }
+  if (p.kind === 'blades') return { from: 0, to: W, foot: 0.35, top: p.h, back: 0.06 }
+  if (p.kind === 'balcony') return { from: Math.min(0.35, W * 0.12), to: Math.max(W - 0.35, W * 0.88), foot: 0, top: p.h - 0.5, back: 0.35 }
+  if (p.kind === 'shop') return { from: Math.min(0.45, W * 0.14), to: Math.max(W - 0.45, W * 0.86), foot: p.flags & HAS.ground ? 0.12 : 0.35, top: p.h - 0.55, back: 0.22 }
+  return null
+}
+
 /** Draws one piece of a wall, `x0` and `z0` being its square's corner. */
 export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: Trims, x0: number, z0: number) {
   const { harm } = p

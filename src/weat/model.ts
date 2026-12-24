@@ -184,13 +184,18 @@ export class Builder {
 
   geometry() {
     const g = new T.BufferGeometry()
+    // (One by one, not by `from`, that takes ten times as long: a square of the land has hundreds of thousands, and is made between two pictures.)
+    const [normal, color] = [new Int8Array(this.normal.length), new Uint8ClampedArray(this.color.length)]
+    for (let i = 0; i < normal.length; i++) normal[i] = Math.round(this.normal[i] * 127)
+    for (let i = 0; i < color.length; i++) color[i] = Math.round(this.color[i] * 255)
     g.setAttribute('position', new T.BufferAttribute(new Float32Array(this.at), 3))
-    g.setAttribute('normal', new T.BufferAttribute(Int8Array.from(this.normal, (n) => Math.round(n * 127)), 3, true))
-    g.setAttribute('color', new T.BufferAttribute(Uint8Array.from(this.color, (c) => Math.max(0, Math.min(255, Math.round(c * 255)))), 4, true))
-    g.setAttribute('stem', new T.BufferAttribute(Int16Array.from(this.stem), 2))
+    g.setAttribute('normal', new T.BufferAttribute(normal, 3, true))
+    g.setAttribute('color', new T.BufferAttribute(new Uint8Array(color.buffer), 4, true))
+    g.setAttribute('stem', new T.BufferAttribute(new Int16Array(this.stem), 2))
     if (this.skin.length) {
-      while (this.skin.length < this.count * 2) this.skin.push(0)
-      g.setAttribute('aSkin', new T.BufferAttribute(Uint16Array.from(this.skin, (v) => Math.round(v * 65535)), 2, true))
+      const skin = new Uint16Array(this.count * 2)
+      for (let i = 0; i < this.skin.length; i++) skin[i] = Math.round(this.skin[i] * 65535)
+      g.setAttribute('aSkin', new T.BufferAttribute(skin, 2, true))
     }
     return g
   }

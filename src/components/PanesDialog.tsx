@@ -166,7 +166,7 @@ export function PanesDialog({ name, open, onOpenChange, title, note, sections, d
             </div>
           </div>
         ) : (
-          <div className="grid min-h-0 flex-1 grid-cols-[208px_1fr] landscape-phone:grid-cols-[192px_1fr]">
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(208px,max-content)_1fr] landscape-phone:grid-cols-[minmax(192px,max-content)_1fr]">
             <div className="flex min-h-0 flex-col border-r border-current/10 pt-5 landscape-phone:pt-3">
               <div data-window-head="" className="flex items-baseline justify-between px-6 pb-3 landscape-phone:pb-2">
                 <GlassDialogTitle>{title}</GlassDialogTitle>
