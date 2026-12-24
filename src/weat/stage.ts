@@ -41,6 +41,7 @@ import { holdOf, Motion, type Going } from './motion'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
+import { FROM_ABOVE, pictureScene } from './pictureScene'
 import { Outside } from './outside'
 import { HOME_FLOORS, Ride } from './ride'
 import { Gate } from './gateModel'
@@ -104,7 +105,6 @@ const RISES = 1 / Math.tan(RAISED)
 /** Where light comes from that is not the sun's: the moon's, and an item's own picture's. */
 /** Where a person is looked at from, for their picture: before them, a little to a side and over them. */
 const PERSON_VIEW = new T.Vector3(0.42, 0.24, 1).normalize()
-const FROM_ABOVE = new T.Vector3(-17, 42, 25).normalize()
 /** The sun is drawn no lower than this (degrees), and shadows are followed no farther (units): as far as they would be are they no more told apart. */
 const SUN_LOW_DEG = 3
 const SHADOW_L_MAX = 120
@@ -213,13 +213,6 @@ export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** What a picture of a thing by itself is drawn on, and the thing in the light it is drawn in. */
 const pictureTarget = (w: number, h: number) => new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
-function pictureScene(...o: T.Object3D[]) {
-  const scene = new T.Scene()
-  const sun = new T.DirectionalLight('#ffe9c4', 3.2)
-  sun.position.copy(FROM_ABOVE)
-  scene.add(...o, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
-  return scene
-}
 /** A mesh, or points, or lines: what has a shape and a material. */
 const isDrawable = (o: T.Object3D): o is T.Mesh => 'geometry' in o && 'material' in o
 /** A door, by the middle of its foot, so wide and so high, facing `turn` (rad). */

@@ -70,7 +70,7 @@ export default function WeatAdmin() {
               <Section<string[]> what="tips">{(kept, onStale) => <WeatAdminTips {...{ kept, onStale }} />}</Section>
             </TabsContent>
             <TabsContent value="guns" keepMounted>
-              <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale }} />}</Section>
+              <Section<GunEdits> what="guns">{(kept, onStale) => <WeatAdminGuns {...{ kept, onStale }} isOpen={tab === 'guns'} />}</Section>
             </TabsContent>
           </Tabs>
         )}
