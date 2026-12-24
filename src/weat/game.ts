@@ -30,6 +30,7 @@ import { type Gift, giveTo } from './gifts'
 import { FIRST_POLICY, isLuckSet, LUCK_EVERY_MS, luckBy, type LuckFacts, type LuckLast, type LuckMade, type LuckPolicy, type LuckSet, stampOf } from './luck'
 import { policyFrom } from './luckPolicy'
 import { renewKept } from './oldKept'
+import type { Counts } from './performance'
 import { Folk, packOf, type One } from './folk'
 import { laneAt, Papers, RANGE_M, RISE_MOST } from './range'
 import { sightIn, type Sight } from './sight'
@@ -878,6 +879,10 @@ export class World {
   /** Where on the land the players are; one in a room, where its door is: the parts of the land about them are to be here (land.ts Parts). */
   whereabouts(): { x: number; z: number }[] {
     return [...this.players.values()].flatMap((p) => [p.inside?.out ?? p, this.eyeOf(p) ?? []].flat())
+  }
+  /** How much there is of what takes the server's time and memory (worker/weatMeter.ts). */
+  counts(): Counts {
+    return { players: this.players.size, robots: this.horde.all.size, cars: this.traffic.all.size, lying: this.drops.size, squares: this.grid.held }
   }
   /** Where a player looks along the gun in hand, if they do, and it reaches there. */
   private eyeOf(p: Here): { x: number; z: number } | null {

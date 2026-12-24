@@ -11,7 +11,8 @@
 // waits are at /api/weat/tips (worker/weatTips.ts), their translations at
 // /api/weat/translation (worker/weatTranslator.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), what
 // all costs there at /api/weat/economy (worker/weatEconomy.ts), how that follows real prices at /api/weat/market
-// (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), and the luck there is in its world at /api/weat/luck (worker/weatLuck.ts).
+// (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), the luck there is in its world at /api/weat/luck (worker/weatLuck.ts),
+// and how the server does as it runs it at /api/weat/performance (worker/weatPerformance.ts).
 //
 // The player is the one signed in (the cookie).
 //
@@ -32,6 +33,7 @@ import { handleReports } from './reports'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
 import { WeatArea } from './weat'
+import { handleWeatPerformance, type PerformanceEnv } from './weatPerformance'
 import { handleWeatEconomy } from './weatEconomy'
 import { handleWeatGuns } from './weatGuns'
 import { handleWeatLuck, type LuckArea } from './weatLuck'
@@ -44,7 +46,7 @@ import { isSystem, SYSTEM_ID, type SystemEnv } from './system'
 
 export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable, WeatArea, WeatTranslator }
 
-interface Env extends TranslatorEnv, SystemEnv {
+interface Env extends TranslatorEnv, SystemEnv, PerformanceEnv {
   ASSETS: Fetcher
   EIGHT_BALL_ROOMS: DurableObjectNamespace<EightBallRoom>
   BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>
@@ -141,6 +143,9 @@ export default {
     // The luck there is in its world (weatLuck.ts).
     const luck = await handleWeatLuck(request, env, user, (name) => env.WEAT_AREAS.getByName(name) as unknown as LuckArea)
     if (luck) return luck
+    // How its server does (weatPerformance.ts).
+    const performance = await handleWeatPerformance(request, env, user)
+    if (performance) return performance
     // The shared world's areas (weat.ts): one for now. (On a local server, others too, to try things in.)
     const area = url.pathname.match(/^\/api\/weat\/([a-z0-9-]{1,24})\/ws$/)
     if (area) {
