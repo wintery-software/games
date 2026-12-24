@@ -14,9 +14,9 @@ import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { richOf, t } from '@/i18n'
 import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { shelfIn } from '@/weat/rooms/shops'
-import { kindName, placeName, thingName } from '@/weat/say'
+import { kindName, placeName } from '@/weat/say'
 import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, SHELVES, shelfOf, shopOf, truckOf, type SaleAsk, type Shelf, type Shop, type ShopAsk, type ShopShows, type Stock } from '@/weat/shops'
-import { NAME, NOTE, PANEL, PANEL_SMALL, PICK, PICKED, PICKED_FROM, PICKED_TOLD, PICKING, VALUE, WHOLE } from '@/weat/style'
+import { NAME, NOTE, PANEL, PICK, PICKED, PICKED_FROM, PICKED_TOLD, PICKING, VALUE, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
@@ -33,13 +33,11 @@ const boxText = (kind: GearKind) => (boxOf(kind) > 1 ? ` ×${boxOf(kind)}` : '')
 /** How many are left, on the accent's ground. */
 const ON_CHOSEN = (inside: ReactNode) => <span className="text-chosen-foreground">{inside}</span>
 
-/** (Until what is there is known, no more than its name.) */
-export const isShopKnown = (shows: unknown) => !!shopOf((shows as Partial<ShopShows> | null)?.shop) && !!(shows as ShopShows).stock
 /** How large the window is. (What is in it is laid out by its width.) */
 export const SHOP_WINDOW = cn(PANEL, '@container flex h-[min(88dvh,760px)] w-[min(94vw,920px)] flex-col sm:h-[min(82dvh,620px)] landscape-phone:h-[calc(100dvh-1rem)] max-sm:gap-3 max-sm:py-4 max-sm:[--window-least:min(31rem,100dvh_-_12rem)]')
 
 export const ShopPanel = (props: PanelProps) => (
-  <GlassDialogContent className={isShopKnown(props.shows) ? SHOP_WINDOW : PANEL_SMALL}>
+  <GlassDialogContent className={SHOP_WINDOW}>
     <ShopView {...props} />
   </GlassDialogContent>
 )
@@ -73,7 +71,8 @@ export function ShopView({ fixture, own, play, shows, ask, pictureOf }: Omit<Pan
     if (isOld) ask({})
   }, [isOld, now])
 
-  if (!shop || !stock) return <DialogHead title={thingName(fixture)} />
+  // (It opens once its goods are told: `awaited` in play.ts.)
+  if (!shop || !stock) return null
 
   const goods = goodsOf(shop)
   const shelves = SHELVES.filter((s) => goods.some((k) => shelfOf(k) === s))

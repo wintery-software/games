@@ -38,8 +38,12 @@ function nextGrumble(role: Role, lines: readonly string[]) {
 /** (Under a shop's window, `--window-least`, a lower phone has no room for them over the hotbar.) */
 const NO_ROOM = '[@media(max-height:780px)]:hidden'
 
-/** `hears`: told whatever anyone says. */
-export function WeatBust({ play, server, thing, hears }: { play: Play; server: Server; thing: Fixture; hears: RefObject<((who: string, how: Muttered) => void) | null> }) {
+/** Whoever is told what anyone says (`on`), and what was said last, and when (ms): a greeting comes a moment before the window it is said at. */
+export type Heard = { on: ((who: string, how: Muttered) => void) | null; last: { who: string; how: Muttered; at: number } | null }
+const JUST_SAID_MS = 500
+
+/** `hears`: what anyone says. */
+export function WeatBust({ play, server, thing, hears }: { play: Play; server: Server; thing: Fixture; hears: RefObject<Heard> }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [said, setSaid] = useState<string | null>(null)
   const locale = useLocale()
@@ -69,14 +73,16 @@ export function WeatBust({ play, server, thing, hears }: { play: Play; server: S
     }
     look()
     const timer = setInterval(look, LOOK_MS)
-    hears.current = (who, { n, mood }) => {
+    const heard = hears.current
+    heard.on = (who, { n, mood }) => {
       if (who !== server.id) return
       life.speak(nowS(), n, mood === 'refuses')
       grumbleAt = Math.max(grumbleAt, nowS() + AFTER_SAID_S)
     }
+    if (heard.last && performance.now() - heard.last.at < JUST_SAID_MS) heard.on(heard.last.who, heard.last.how)
     return () => {
       clearInterval(timer)
-      hears.current = null
+      heard.on = null
     }
   }, [play, server, thing, hears, locale])
   return (
