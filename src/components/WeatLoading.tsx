@@ -62,7 +62,8 @@ export default function Loading({ of, fill, trouble, isAgain, isOver, onGone }: 
       <div className="relative">
         <div ref={fill} role="progressbar" aria-label={t('weat.hud.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={0}>
           <img ref={logo} {...LOGO} className={cn(LOGO_SIZE, 'boot-logo')} />
-          <img {...LOGO} className={cn(LOGO_SIZE, 'absolute inset-0 transition-[clip-path] duration-200 ease-out [clip-path:inset(0_calc(100%-var(--loaded,0%))_0_0)]')} />
+          {/* (Empty while the page's own is still over it: it is seen to fill from its left edge.) */}
+          <img {...LOGO} className={cn(LOGO_SIZE, 'absolute inset-0 transition-[clip-path] duration-300 ease-out [clip-path:inset(0_calc(100%-var(--loaded,0%))_0_0)] in-[:root:has(#boot)]:[clip-path:inset(0_100%_0_0)]')} />
         </div>
         {/* (Out of the way: the logo stays where the page's own is.) */}
         <div className="absolute top-full left-1/2 mt-6 w-[min(88vw,30rem)] -translate-x-1/2 text-center landscape-phone:mt-4">
