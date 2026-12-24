@@ -8,12 +8,13 @@ import { Coins } from '@/components/WeatCoins'
 import type { PanelProps } from '@/components/WeatRoom'
 import { t, textOf } from '@/i18n'
 import type { Key, Said } from '@/i18n/keys'
-import { backSaid, doneOf, endOf, errandSaid, giverAt, goalSaid, isDue, nextRoundAt, openOffers, roundOf, wayOf } from '@/weat/errands'
+import { backSaid, doneOf, endOf, errandSaid, giverAt, goalSaid, isDue, nextRoundAt, wayOf } from '@/weat/errands'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { placeName, thingName } from '@/weat/say'
 import { BODY, CORNER, LABEL, NAME, NOTE, PANEL_SMALL, VALUE, WHOLE, WORDS } from '@/weat/style'
-import { cratePay, CRATES_MOST, hasWork, isWorkLeft, movedNow } from '@/weat/work'
+import { askedAt, talkSaid } from '@/weat/talk'
+import { cratePay, CRATES_MOST, movedNow } from '@/weat/work'
 
 // The player's tasks, the errand (weat/errands.ts) and the work (weat/work.ts) they are on, on the screen: in the corner
 // at the top left, under the team; in the journal, all there is to know of each; and with whoever gives them out, those
@@ -79,19 +80,17 @@ const Now = ({ name, pay, children }: { name: string; pay: ReactNode; children: 
 /** With whoever gives them out: what they are on, handed in there if it is due, and else what there is to take. */
 export function TalkView({ fixture, own, play, ask }: PanelProps) {
   const now = useNow(play)
-  const { errand, errandsTaken, job, pack, work } = own
+  const { errand, job, pack, work } = own
   const place = play.place
   if (!place) return null
-  const offers = errand ? [] : openOffers(place, play.myId, errandsTaken, roundOf(now))
-  const isWork = !job && hasWork(place) && isWorkLeft(work, now)
-  const isAsked = isWork || offers.length > 0
+  const { offers, isWork } = askedAt(place, play.myId, own, now)
   const talk = (what: Record<string, unknown>) => ask({ talks: true, ...what })
   return (
     <GlassDialogContent className={cn(PANEL_SMALL, 'max-h-[82dvh] overflow-y-auto landscape-phone:max-h-[calc(100dvh-1rem)]')}>
       <DialogHead title={thingName(fixture)}>
         <Coins n={own.coins} />
       </DialogHead>
-      <p className={BODY}>{t(isAsked ? 'weat.talk.asks' : errand || job ? 'weat.talk.waits' : 'weat.talk.none')}</p>
+      <p className={BODY}>{t(talkSaid(place, play.myId, own, now))}</p>
       <ul className="flex flex-col gap-3">
         {job && (
           <Task name={t('weat.work.name')} note={<Progress done={movedNow(work, now)} n={CRATES_MOST} />} pay={<WorkPay />}>

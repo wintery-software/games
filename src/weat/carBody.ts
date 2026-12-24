@@ -98,8 +98,8 @@ const sorted = (us: number[]) => us.sort((p, q) => p - q).filter((u, i, a) => !i
 /** Of how many corners its sides are: how far round it, and how high (0: its sill, to 1). */
 type Hull = { us: number[]; heights: readonly number[] }
 const hullOf = (l: Lines, isStruck: boolean, isFull: boolean): Hull => ({
-  us: sorted([...l.corners(isFull ? 0.02 : 0.05), ...(isStruck ? [1.75, 1.2, 0.4, -0.15, -0.7, -1.3, -1.8].map(l.at) : [])]),
-  heights: isFull ? [0, 0.14, 0.45, 0.76, 0.9, 1] : isStruck ? [0, 0.45, 0.8, 1] : [0, 0.55, 1],
+  us: sorted([...l.corners(isFull ? 0.02 : 0.06), ...(isStruck ? [1.75, 1.2, 0.4, -0.15, -0.7, -1.3, -1.8].map(l.at) : [])]),
+  heights: isFull ? [0, 0.14, 0.45, 0.76, 0.9, 1] : isStruck ? [0, 0.45, 0.8, 1] : [0, l.d.bendsAt ?? 0.55, 1],
 })
 const made = new Map<CarDesign, Lines>()
 export const linesOf = (d: CarDesign) => made.get(d) ?? (made.set(d, new Lines(d)), made.get(d)!)
@@ -261,8 +261,11 @@ export function carBody(b: Builder, d: CarDesign, paint: string, harm: Harm = {}
     // ── The cabin ──
     const [low, high] = [cabin[0][1], cabin[1][1]]
     const wide = (y: number) => mixed(d.cabinW[0], d.cabinW[1], (y - low) / (high - low))
-    const roof = isFull ? d.roof : [d.roof[0], d.roof[1], d.roof.at(-1)!]
-    const outline: Flat[] = [[cabin[0][0], low - 0.06], ...roof, [cabin[3][0], cabin[3][1] - 0.06]]
+    // (One arch of many points keeps one more of them.)
+    const roof = isFull ? d.roof : [d.roof[0], d.roof[1], ...(d.roof.length > 5 ? [d.roof[3]] : []), d.roof.at(-1)!]
+    // (Its feet are in line with the windows at its front and its back, a little under them, and it goes down behind its sides: nothing is seen between.)
+    const under = (foot: Flat, head: Flat): Flat => [mixed(foot[0], head[0], -0.08), mixed(foot[1], head[1], -0.08)]
+    const outline: Flat[] = [under(cabin[0], cabin[1]), ...roof, under(cabin[3], cabin[2]), [-0.4, low - 0.1]]
     for (const s of [1, -1]) {
       const on = (p: Flat, off = 0): Corner => [s * (wide(p[1]) + off), p[1], p[0]]
       const [out, inward]: Corner[] = [[s, 0.25, 0], [-s, 0, 0]]
