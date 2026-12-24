@@ -25,13 +25,17 @@ describe('what is drawn in squares on and round the small map', () => {
       expect([rows.length, rows[0].length], kind).toEqual([7, 7])
     }
   })
-  it('shows the whole letter of the compass however it is turned', () => {
+  it('keeps the letter of the compass where it is, and turns the needle: its red end to the north', () => {
+    const middle = (COMPASS - 1) / 2
     for (const turn of TURNS) {
       const rows = compassSquares(turn)
       expectPicture(rows)
       expect([rows.length, rows[0].length]).toEqual([COMPASS, COMPASS])
-      expect(rows.filter((r) => r.includes('rwwrrwr')).length, `${turn}`).toBe(1)
-      expect(rows.filter((r) => r.includes('rwrrwwr')).length, `${turn}`).toBe(1)
+      expect(rows.slice(0, 8).map((r) => r.slice(middle - 3, middle + 4)), `${turn}`).toEqual(compassSquares(0).slice(0, 8).map((r) => r.slice(middle - 3, middle + 4)))
+      expect(rows.findIndex((r) => r.includes('rwwrrwr'))).toBe(3)
+      const at = (far: number) => rows[Math.round(middle - Math.cos(turn) * far)][Math.round(middle + Math.sin(turn) * far)]
+      expect('rR', `${turn}`).toContain(at(4))
+      expect('wW', `${turn}`).toContain(at(-4))
     }
   })
 })
