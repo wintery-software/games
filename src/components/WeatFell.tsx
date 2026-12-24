@@ -9,7 +9,8 @@ import { RULES } from '@/weat/day'
 import { DEATH_WORD } from '@/weat/deathWord'
 import { GHOST_ICON } from '@/weat/ghostIcon'
 import { pictureOfSquares } from '@/weat/pixels'
-import { causeText, type Fallen } from '@/weat/play'
+import type { Fallen } from '@/weat/play'
+import { causeText } from '@/weat/say'
 import { EDGED, FIGURE } from '@/weat/style'
 
 // What a player sees once they have fallen: the word, a ghost over it, and what their life came to.

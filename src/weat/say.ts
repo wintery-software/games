@@ -11,6 +11,7 @@ import type { Doing } from './doings'
 import { effectOf, type EffectKind } from './effectKinds'
 import { gearOf, isGraded, type Gear, type GearKind, type Stack } from './gear'
 import { type Landmark, landmarksOf } from './landmarks'
+import type { Cause } from './net'
 import type { Fixture } from './rooms'
 import { placeOfId } from './rooms/all'
 import { hoursText, isAllDay, isSuspended, nextOpenAt, openHoursAt } from './hours'
@@ -88,4 +89,12 @@ export function powerFact(kind: EffectKind, by: number | readonly [number, numbe
   if (!power) return null
   const many = (v: number) => (power.unit === '%' ? Math.round(v * 100) : v)
   return [textOf([power.of]), `${power.sign}${typeof by === 'number' ? many(by) : by.map(many).join('~')}${power.unit}`]
+}
+/** What `id` fell to, by its name alone; `me`: the player at this page. */
+export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {
+  if (what === 'robot') return kind ? robotName(kind) : t('weat.cause.robot')
+  if (what === 'car' || what === 'carBlast') return t('weat.cause.car')
+  if (what === 'effect') return effect ? effectName(effect) : t('weat.cause.wounds')
+  if (by) return by.id === id ? t('weat.cause.self') : by.id === me ? t('weat.cause.you') : (folkName(by.id) ?? by.name)
+  return t(`weat.cause.${what === 'cannon' ? 'machine' : what === 'fall' || what === 'powder' ? what : 'bomb'}`)
 }

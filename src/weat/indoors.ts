@@ -10,6 +10,7 @@ import { isOpenAt } from './hours'
 import type { Land } from './land'
 import type { Mood } from './mutter'
 import type { FromWorld, Inside, News } from './net'
+import type { CoinsBy } from './notes'
 import { comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { isInArea } from './places'
 import { ROOM_ACTS } from './roomActs'
@@ -67,7 +68,8 @@ type Host = {
   say: (p: Here, msg: FromWorld) => void
   packNew: (p: Here) => void
   ownNew: (p: Here) => void
-  earn: (p: Here, coins: number) => void
+  earn: (p: Here, coins: number, by: CoinsBy) => void
+  spent: (p: Here, coins: number, by: CoinsBy) => void
   mark: (p: Here, at: { x: number; z: number } | null) => void
   tellStamina: (p: Here) => void
   strain: (p: Here, n: number) => void
@@ -314,7 +316,8 @@ export class Indoors {
       fixture,
       packNew: () => (settled(), host.packNew(p)),
       ownNew: () => (settled(), host.ownNew(p)),
-      earn: (coins) => host.earn(p, coins),
+      earn: (coins, by) => host.earn(p, coins, by),
+      spent: (coins, by) => host.spent(p, coins, by),
       mark: (at) => host.mark(p, at),
       tellStamina: () => host.tellStamina(p),
       strain: (n) => host.strain(p, n),

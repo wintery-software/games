@@ -41,7 +41,7 @@ import { Fell } from '@/components/WeatFell'
 import { Keyed } from '@/components/WeatKey'
 import { GenderDialog } from '@/components/WeatGender'
 import { RefusedDialog } from '@/components/WeatRefused'
-import { Replaced } from '@/components/WeatReplaced'
+import { WeatPutOut } from '@/components/WeatPutOut'
 import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
@@ -79,7 +79,7 @@ import { levelOf } from '@/weat/attributes'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
-import type { Own } from '@/weat/net'
+import type { Own, PutOut } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
 import { type Fallen, isPlayed, NOTHING, type Opened, PAPER_PIN, Play, type Shown, type Trouble } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
@@ -263,8 +263,8 @@ function Game() {
   /** Before they are in the world for the first time; and, new here, before they are asked where they are. */
   const isChoosing = shown.isReady && !shown.own.gender
   /** On another device or page now: this one stands still. */
-  const [isReplaced, setIsReplaced] = useState(false)
-  const isAway = isFalling || !!ride || isReplaced
+  const [outBy, setOutBy] = useState<PutOut | null>(null)
+  const isAway = isFalling || !!ride || !!outBy
   // (Windows cover nothing: the game goes on beside them.)
   const windows = useWindows()!
   const isBlocked = !!useOfWindows((all) => all.isBlocked)
@@ -319,9 +319,9 @@ function Game() {
           if (is) setIsLoadingGone(false), setIsAgain(true)
         },
         outdated: () => refreshByItself({ isNeeded: true }),
-        replaced: (is) => {
-          setIsReplaced(is)
-          if (!is) return
+        putOut: (why) => {
+          setOutBy(why)
+          if (!why) return
           closeAll()
           setIsSettingsOpen(false)
           silence()
@@ -476,9 +476,9 @@ function Game() {
   }, [play, ask, shown.isReady, shown.isNew, isChoosing])
 
   // In the world, the page is not left by a key pressed by accident.
-  useEffect(() => (isLoading || isReplaced ? undefined : keepPage()), [isLoading, isReplaced])
+  useEffect(() => (isLoading || outBy ? undefined : keepPage()), [isLoading, outBy])
   // (Refreshed by itself, it would take them from where they play now.)
-  useEffect(() => (isReplaced ? keepPageWhile(() => true) : undefined), [isReplaced])
+  useEffect(() => (outBy ? keepPageWhile(() => true) : undefined), [outBy])
 
   const toldCamera = useRef<ReturnType<typeof notify> | null>(null)
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
@@ -729,7 +729,7 @@ function Game() {
       dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
       refresh={{
-        isBusy: () => !play || isLoading || isReplaced || play.isBusy,
+        isBusy: () => !play || isLoading || !!outBy || play.isBusy,
         isEndless: true,
         leave,
         // (Held upright, in the middle of what the small map leaves.)
@@ -1004,7 +1004,7 @@ function Game() {
 
       {play && (
         <GenderDialog
-          open={isChoosing && !isReplaced}
+          open={isChoosing && !outBy}
           play={play}
           onChoose={(gender) => {
             // (Held at once: with the word of it back from the server they would be in the world.)
@@ -1014,7 +1014,7 @@ function Game() {
         />
       )}
       <RefusedDialog
-        open={isRefused && !isReplaced}
+        open={isRefused && !outBy}
         onAllowed={ask}
         onEnter={() => {
           setAsking(false)
@@ -1023,8 +1023,8 @@ function Game() {
         }}
       />
 
-      {fallen && !isReplaced && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
-      {isReplaced && <Replaced isLoading={isLoading} onEnter={() => (newerNow() ? void refresh({ leave: () => play!.leave() }) : play!.takeOver())} />}
+      {fallen && !outBy && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
+      {outBy && <WeatPutOut why={outBy} isLoading={isLoading} onEnter={() => (newerNow() ? void refresh({ leave: () => play!.leave() }) : play!.takeOver())} />}
 
       <GlassDialog open={!!code} onOpenChange={(on) => !on && setCode(null)}>
         {code && play && <CodeStone key={code.id} code={code} play={play} onClose={() => setCode(null)} />}

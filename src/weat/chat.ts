@@ -54,6 +54,8 @@ type Host<P extends Speaker> = {
   players: ReadonlyMap<string, P>
   /** Whether both are in one team. */
   isMate: (a: string, b: string) => boolean
+  /** Whether an admin has silenced them for now. */
+  isMuted: (id: string) => boolean
   time: () => number
   say: (to: string, msg: FromWorld) => void
 }
@@ -67,6 +69,7 @@ export class Chat<P extends Speaker> {
     // (Only the beginning of a text far too long is looked at.)
     const line = isChannel(channel) && typeof text === 'string' && cleanText(text.slice(0, CHAT_MAX * 8))
     if (!line) return
+    if (this.host.isMuted(p.id)) return this.host.say(p.id, { t: 'no', said: said('weat.no.muted') })
     if (channel === 'team' && !this.host.isMate(p.id, p.id)) return this.host.say(p.id, { t: 'no', said: said('weat.no.noTeam') })
     if (!this.paces.has(p.id)) this.paces.set(p.id, new Pace(CHAT_BURST + SLACK, CHAT_EVERY_S))
     if (!this.paces.get(p.id)!.take(this.host.time())) return this.host.say(p.id, { t: 'no', said: said('weat.no.chatTooOften') })
