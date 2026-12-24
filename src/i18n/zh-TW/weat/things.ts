@@ -37,7 +37,7 @@ export default {
   },
   hours: { allDay: '24 小時營業', closed: '已打烊', suspended: '暫停營業', opensAt: '{time} 開門', opensOn: '{day} {time} 開門', tomorrow: '明日', day: { sun: '週日', mon: '週一', tue: '週二', wed: '週三', thu: '週四', fri: '週五', sat: '週六' } },
   shop: {
-    restock: '<v>{n} 分鐘</v>後補貨',
+    restock: '下次補貨時間：<v>{n} 分鐘後</v>',
     shelves: '貨架',
     left: '剩餘 <v>{n}</v>',
     empty: '暫無商品',
