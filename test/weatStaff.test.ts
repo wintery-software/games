@@ -107,6 +107,24 @@ describe('who works in a room', () => {
 })
 
 describe('a gun in hand in the shop', () => {
+  test('is why no goods are shown, by which the window opens, until it is put away', () => {
+    const { w, p, enter, at, run, each } = make()
+    enter()
+    at(9, 32.5), run(1)
+    const answers = () => {
+      each.length = 0
+      w.hear('a', { t: 'act', fixture: 'counter' })
+      run(0.1)
+      return each.flatMap((m) => (m.t === 'shows' ? ['goods'] : m.t === 'no' ? [m.said[0]] : []))
+    }
+    expect(answers()).toEqual(['goods'])
+    p.hand = 0
+    run(0.3)
+    expect(answers()).toEqual(['weat.no.staffRefuses'])
+    p.hand = NO_SLOT
+    run(6)
+    expect(answers()).toEqual(['goods'])
+  })
   test('is asked to be put away first, and nothing comes of it if it is', () => {
     const { p, enter, at, run, said, shots, staff } = make()
     enter()

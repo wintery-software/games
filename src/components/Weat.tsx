@@ -46,7 +46,7 @@ import { Opening } from '@/components/WeatOpening'
 import { WeatPutOut } from '@/components/WeatPutOut'
 import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
-import { WeatBust } from '@/components/WeatBust'
+import { type Heard, WeatBust } from '@/components/WeatBust'
 import { Coins } from '@/components/WeatCoins'
 import { Menu, type MenuEntry } from '@/components/WeatMenu'
 import { Details, HealthText, StaminaText } from '@/components/WeatDetails'
@@ -91,7 +91,7 @@ import { OPENING_KEY } from '@/weat/opening'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { breakOff, fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setLevels, setRows, setVolume, slowSounds, type Muttered } from '@/weat/sound'
+import { breakOff, fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setLevels, setRows, setVolume, slowSounds } from '@/weat/sound'
 import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
@@ -282,7 +282,7 @@ function Game() {
   const isUsing = usedPanel?.is === 'dialog'
   /** Whoever serves them there, from its opening to its close; and who is told what they say. */
   const server = useMemo(() => (isUsing && used ? (play?.servedBy(used) ?? null) : null), [play, used, isUsing])
-  const heard = useRef<((who: string, how: Muttered) => void) | null>(null)
+  const heard = useRef<Heard>({ on: null, last: null })
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
@@ -334,7 +334,8 @@ function Game() {
         sound: playSound,
         breakOff,
         mutter: (who, how) => {
-          heard.current?.(who, how)
+          heard.current.last = { who, how, at: performance.now() }
+          heard.current.on?.(who, how)
           mutter(who, how)
         },
         hush: hushMutter,

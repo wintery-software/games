@@ -773,6 +773,8 @@ export class Play {
   private besideK = 0
   /** The thing whose window was opened last, and is used for as long as they stay by it (`isInUse`). */
   private opened: Fixture | null = null
+  /** The thing whose window opens once the server tells what is in it. */
+  private awaited: Fixture | null = null
   /** Who of those who are no players last said something to them (`voiceOf`), until they are gone from them. */
   private talking: string | null = null
   /** The door they are asked at whether to live there. */
@@ -1445,6 +1447,7 @@ export class Play {
     } else if (m.t === 'shows') {
       this.shows = { ...this.shows, [m.fixture]: m.what }
       this.hears.shown({ shows: this.shows })
+      if (this.awaited?.id === m.fixture) this.openWindow(this.awaited)
       this.turnSearch(m.fixture, m.what as SearchShown | undefined)
       const done = shownSound(this.room?.plan.fixtures.find((f) => f.id === m.fixture)?.does, m.what ?? {})
       if (done) this.soundHere(done)
@@ -1912,6 +1915,7 @@ export class Play {
     return !!this.menu
   }
   private leaveOpened() {
+    this.awaited = null
     if (!this.opened) return
     this.opened = null
     this.hears.using(null)
@@ -2229,10 +2233,16 @@ export class Play {
     if (this.room) this.used = { thing, pointed: this.pointed }
     this.setNear(thing)
     if (thing.does === 'bathe') return this.bathe(thing)
-    this.askThing(thing.id, ask)
-    if (thing.does === 'search') this.sound('search', me.x, me.y, me.z)
     // (Talked to, a person has a window of their own.)
     const used = thing.giver && ask?.talks ? { ...thing, does: 'talk', name: thing.giver } : thing
+    // (A shop's window is opened by its goods, told anew: whoever is refused has none.)
+    this.awaited = this.room && used.does === 'shop' ? used : null
+    if (!this.awaited) this.openWindow(used)
+    this.askThing(thing.id, ask)
+    if (thing.does === 'search') this.sound('search', me.x, me.y, me.z)
+  }
+  private openWindow(used: Fixture) {
+    this.awaited = null
     this.opened = this.room ? used : null
     this.hears.using(used)
   }
@@ -2395,7 +2405,8 @@ export class Play {
     if (this.room) {
       const { plan, slot } = this.room
       this.setNear(this.thingAtHand(this.room))
-      if (this.opened && !isInUse(plan, slot, me, this.opened)) this.leaveOpened()
+      const used = this.awaited ?? this.opened
+      if (used && !isInUse(plan, slot, me, used)) this.leaveOpened()
       // (Two lanes are one thing.)
       if (this.lane !== this.laneNow()) this.tellPaper()
       const { x, z, facing } = entryOf(plan, slot)
