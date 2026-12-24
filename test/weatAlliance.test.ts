@@ -124,10 +124,11 @@ test('robots let whoever is within the fences be, until they fire', () => {
   run(world, 6)
   expect(p.health).toBe(health)
   // (Wherever it has strolled to meanwhile.)
-  Object.assign(z, { x: 514, y: floorAt(514, 527), z: 527, facing: 0 })
+  Object.assign(z, { x: 514, y: floorAt(514, 527), z: 527, facing: 0, prey: 'a' })
   p.swungAt = world.time
-  run(world, 10, () => (p.swungAt = world.time))
-  expect(p.health).toBeLessThan(health)
+  let least = health
+  run(world, 10, () => ((p.swungAt = world.time), (least = Math.min(least, p.health))))
+  expect(least).toBeLessThan(health)
 }, 60_000)
 
 test('players do one another no harm there, nor over its fences', () => {

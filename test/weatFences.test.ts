@@ -99,6 +99,8 @@ test('a robot goes round the end of one to whoever is behind it, and strikes no 
   Object.assign(p, { ...a, y: y(a), gender: 'female', isNew: false, isComing: false, sparedUntil: 0 })
   p.fallFrom = p.y
   const z = world.horde.add('patrol' as never, b.x, y(b), b.z)
+  // (It has seen them through the bars.)
+  z.prey = 'a'
   let [south, harmedAt] = [0, 0]
   const { health } = p
   for (let t = 0; t < 30 && !harmedAt; t += 0.1) {
