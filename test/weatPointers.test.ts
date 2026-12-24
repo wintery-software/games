@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { POINTER_KEYS, POINTERS, squaresOf } from '@/weat/pointers'
@@ -19,5 +21,24 @@ describe("Weat's pointers", () => {
     const { rows } = POINTERS[key]
     expect(rows[y][x]).toBe('w')
     expect(rows.slice(0, y).join('') + rows[y].slice(0, x)).toMatch(/^\.*$/)
+  })
+})
+
+// What is pressed is a control, or says that it is pressed (`data-pressable`): by that alone global.css gives it the hand.
+describe('the hand', () => {
+  const COMPONENTS = 'src/components'
+  const files = readdirSync(COMPONENTS).filter((f) => /^(Weat(?!Admin).*|DialogHead|FloatingWindow|GameBase|PanesDialog|Settings.*)\.tsx$/.test(f))
+  /** The page's own elements that are no control, each as it is opened, to the `>` that is in no braces. */
+  const openedIn = (code: string) =>
+    [...code.matchAll(/<(?:div|span|p|li|ul|ol|img|canvas|section|svg)\b/g)].map(({ index }) => {
+      let depth = 0
+      let end = index
+      for (; end < code.length && (depth || code[end] !== '>'); end++) depth += code[end] === '{' ? 1 : code[end] === '}' ? -1 : 0
+      return code.slice(index, end)
+    })
+
+  it.each(files)('%s: what is clicked and no control says so', (file) => {
+    const clicked = openedIn(readFileSync(join(COMPONENTS, file), 'utf8')).filter((tag) => /\sonClick=/.test(tag))
+    expect(clicked.filter((tag) => !/\sdata-pressable=/.test(tag))).toEqual([])
   })
 })
