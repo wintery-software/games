@@ -60,7 +60,7 @@ export default function WeatArmTrial({ kind, edits, kept, fit, drops, className 
   const [isModel, setIsModel] = useState(false)
   const [isLoud, setIsLoud] = useState(false)
   const [isGoing, setIsGoing] = useState(false)
-  const [isAtTarget, setIsAtTarget] = useState(false)
+  const [isAtTarget, setIsAtTarget] = useState(true)
   const [againstAsked, setAgainst] = useState<'default' | 'kept' | 'bare' | GearKind>('default')
   const [isOther, setIsOther] = useState(false)
   /** Those the game's functions go by, as they are in the game now. */
