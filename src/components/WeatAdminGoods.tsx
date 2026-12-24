@@ -157,7 +157,7 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
                       note={
                         <span className="text-xs text-muted-foreground">
                           {kindName(shelfOf(k))}
-                          <span className="tabular-nums md:hidden"> · 今日售出 {sold[k] ?? 0}</span>
+                          <span className="block tabular-nums md:hidden">今日售出 {sold[k] ?? 0}</span>
                         </span>
                       }
                     />
