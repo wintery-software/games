@@ -241,6 +241,7 @@ function Game() {
   const [isFalling, setIsFalling] = useState(false)
   /** On their way up: into the dark first. */
   const [isRising, setIsRising] = useState(false)
+  const [isReplaying, setIsReplaying] = useState(false)
   /** The thing in a room whose window is open: for as long as one stays by it (Play.opened). */
   const [used, setUsed] = useState<Fixture | null>(null)
   const { near } = shown
@@ -353,6 +354,7 @@ function Game() {
           // (Behind the words the world goes on, and is heard, as it is.)
           if (f) slowSounds(false)
         },
+        replaying: setIsReplaying,
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
@@ -1030,7 +1032,7 @@ function Game() {
         }}
       />
 
-      {fallen && !isReplaced && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
+      {fallen && !isReplaced && <Fell fallen={fallen} isRising={isRising} isReplaying={isReplaying} onReplay={() => play?.replay()} onRise={rise} />}
       {isReplaced && <Replaced isLoading={isLoading} onEnter={() => (newerNow() ? void refresh({ leave: () => play!.leave() }) : play!.takeOver())} />}
 
       <GlassDialog open={!!code} onOpenChange={(on) => !on && setCode(null)}>

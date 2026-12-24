@@ -43,7 +43,7 @@ export default {
     refuse: '拒绝',
     accept: '接受',
   },
-  fell: { title: '你死了', cause: '死因', lived: '存活', dug: '挖掘', put: '放置', felled: '击倒', slain: '击杀', coins: '获得金币', rise: '重生' },
+  fell: { title: '你死了', cause: '死因', lived: '存活', dug: '挖掘', put: '放置', felled: '击倒', slain: '击杀', coins: '获得金币', rise: '重生', replay: '回放' },
   /** What felled someone: by itself; and in a line about them. `by` is a name. */
   cause: {
     zombie: '丧尸',
