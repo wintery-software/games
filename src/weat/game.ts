@@ -19,6 +19,7 @@ import { carry } from './carry'
 import { Chat } from './chat'
 import { cityOf } from './cities'
 import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
+import { type Economy, setEconomy, feeOf } from './economy'
 import { setGunEdits, type GunEdits } from './gunEdits'
 import { ON_PLAYERS, type GunKind } from './guns'
 import { powerBounds } from './affixes'
@@ -39,7 +40,7 @@ import { SEAT } from './carHarm'
 import { burnt, DRIVE_V, FILL_S, FILL_V, isAtPumps } from './driving'
 import { Horde, isZombieKind, type Prey, type Zombie } from './horde'
 import { GUARDS_MOST, Indoors, type InRoom, type KeptIn, type Passing } from './indoors'
-import { SURGERY_COINS, SURGERY_S } from './medical'
+import { SURGERY_S } from './medical'
 import { SITE_ACTS } from './siteActs'
 import { Traffic, type Car } from './traffic'
 import type { Land } from './land'
@@ -254,6 +255,8 @@ export class World {
   weather: Weather = FAIR
   /** The guns' numbers, as edited. */
   private guns: GunEdits = {}
+  /** What all costs, as told to the pages. */
+  private economy: Economy = {}
   grid: Grid
   players = new Map<string, Here>()
   /** Who is eating or putting something to use. */
@@ -807,6 +810,7 @@ export class World {
       cars: [...this.traffic.all.values()].map(this.traffic.infoOf),
       uses: [...this.uses].map(([id, u]) => this.usesOf(id, u)),
       guns: this.guns,
+      economy: this.economy,
     }
   }
 
@@ -928,6 +932,14 @@ export class World {
     this.news.push({ t: 'guns', guns })
     // (What they carry may weigh more or less.)
     for (const p of this.players.values()) this.ownNew(p)
+  }
+
+  /** What all costs, and the shops' terms, are so from now on (economy.ts), here and on every page. */
+  setEconomy(economy: Economy) {
+    if (JSON.stringify(economy) === JSON.stringify(this.economy)) return
+    this.economy = economy
+    setEconomy(economy)
+    this.news.push({ t: 'economy', economy })
   }
 
   /** Gives one who is here things (worker/weat.ts, give). */
@@ -1340,8 +1352,9 @@ export class World {
   }
   /** The surgery over: paid for only now, and at once with it. */
   private operate(p: Here) {
-    if (p.gender && p.coins >= SURGERY_COINS) {
-      p.coins -= SURGERY_COINS
+    const fee = feeOf('fee/surgery')
+    if (p.gender && p.coins >= fee) {
+      p.coins -= fee
       this.becomes(p, otherGender(p.gender))
     }
     this.arise(p)

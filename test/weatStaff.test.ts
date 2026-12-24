@@ -2,15 +2,18 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { outOf, type Door } from '@/weat/doors'
 import { World } from '@/weat/game'
-import { newStack, NO_SLOT } from '@/weat/gear'
-import { GUNS } from '@/weat/guns'
+import { type GearKind, newStack, NO_SLOT } from '@/weat/gear'
+import { type GunKind, GUNS } from '@/weat/guns'
 import { HEIGHT } from '@/weat/grid'
 import type { FromWorld, News } from '@/weat/net'
+import type { Quality } from '@/weat/quality'
 import { FARS_M, laneAt, PAPER, paperAt, RANGE_D } from '@/weat/range'
 import { isFreeIn, originOf, wayToPoint, roomZoneAt } from '@/weat/rooms'
 import { planOf, ROOMS } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
+import { priceAt, shopOf } from '@/weat/shops'
 import { MUZZLE_H } from '@/weat/shot'
+import './weatEconomy'
 import { through, VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -175,9 +178,9 @@ describe('a gun in hand in the shop', () => {
     p.coins = 1e6
     enter()
     at(9, 31.5)
-    w.hear('a', { t: 'act', fixture: 'counter', ask: { kind: 'pistolRounds', n: 1 } })
-    for (const kind of Object.keys(GUNS)) w.hear('a', { t: 'act', fixture: 'counter', ask: { kind, n: 1, q: 0 } })
-    for (const kind of Object.keys(GUNS)) for (const q of [1, 2, 3, 4]) if (!p.pack.some((s) => s && s.kind in GUNS)) w.hear('a', { t: 'act', fixture: 'counter', ask: { kind, n: 1, q } })
+    const buy = (kind: GearKind, q: Quality) => w.hear('a', { t: 'act', fixture: 'counter', ask: { kind, n: 1, q, price: priceAt(shopOf('reeds')!, kind, q) } })
+    buy('pistolRounds', 0)
+    for (const q of [0, 1, 2, 3, 4] as const) for (const kind of Object.keys(GUNS) as GunKind[]) if (!p.pack.some((s) => s && s.kind in GUNS)) buy(kind, q)
     run(1)
     if (p.pack[0] && p.pack[0].kind in GUNS) expect(p.hand).toBe(NO_SLOT)
     expect(p.pack.some((s) => s && s.kind in GUNS)).toBe(true)

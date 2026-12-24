@@ -1,11 +1,12 @@
 // What is done in the places left behind (rooms/sites.ts), on the server: a box is searched, for as long as it takes
 // (loot.ts), and at the aid station one is treated (medical.ts).
 
+import { feeOf } from './economy'
 import type { Player } from './game'
 import { addTo, type GearKind, type Stack } from './gear'
 import type { Quality } from './quality'
 import { boxOf, BOXES, lootOf, REFILL_MS, type BoxKind } from './loot'
-import { SURGERY_COINS, treat } from './medical'
+import { treat } from './medical'
 import type { Act } from './roomActs'
 import { healthMost } from './stats'
 
@@ -62,6 +63,6 @@ const treatAct: Act = (p, ask, host) => {
 }
 
 /** They lie down for it; it is done, and paid for, once it is over (game.ts). */
-const surgery: Act = (p, _ask, host) => (p.coins < SURGERY_COINS ? host.no('weat.no.coins') : host.rest('surgery'))
+const surgery: Act = (p, _ask, host) => (p.coins < feeOf('fee/surgery') ? host.no('weat.no.coins') : host.rest('surgery'))
 
 export const SITE_ACTS: Record<string, Act> = { search, treat: treatAct, surgery }

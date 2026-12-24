@@ -2,7 +2,7 @@
 
 import { roundOf } from './errands'
 import type { Act } from './roomActs'
-import { CRATE_COST, isWorkLeft, movedNow, PAY_CRATE } from './work'
+import { CRATE_COST, cratePay, isWorkLeft, movedNow } from './work'
 
 /** At the pile. */
 export const haulAct: Act = (p, _ask, host) => {
@@ -19,5 +19,5 @@ export const stowAct: Act = (p, _ask, host) => {
   // (Taken up in the half hour before, it counts in this one.)
   if (!isWorkLeft(p.work, host.now)) return
   p.work = { round: roundOf(host.now), n: movedNow(p.work, host.now) + 1 }
-  host.earn(PAY_CRATE)
+  host.earn(cratePay())
 }
