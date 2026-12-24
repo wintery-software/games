@@ -390,6 +390,7 @@ export class World {
     })
     this.traffic = new Traffic({
       grid: () => this.grid,
+      hasTaxis: () => this.rules.hasRobots === true,
       rnd,
       // (Cars are on the roads by the time one whose page is loading is here.)
       people: () => [...this.everyone(), ...[...this.players.values()].filter((p) => this.isAway(p) && !p.isDown)].map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, isFolk: p.isFolk, isSpared: this.isAway(p) || !!p.passing || this.time < p.sparedUntil, isLying: this.time < p.flooredUntil, isUnder: p.under !== null, isDriving: p.drives !== null })),
@@ -1072,7 +1073,8 @@ export class World {
     } else if (m.do === 'level' && Number.isInteger(m.level)) {
       Object.assign(p, { xp: xpAt(m.level), points: {}, health: Math.min(p.health, HEALTH_MAX), isMoved: true })
       this.ownNew(p)
-    } else if (m.do === 'robot' && isRobotKind(m.kind)) {
+    } else if (m.do === 'taxi') this.traffic.callTaxi(p)
+    else if (m.do === 'robot' && isRobotKind(m.kind)) {
       const [x, z] = [p.x + Math.sin(p.facing) * 7, p.z + Math.cos(p.facing) * 7]
       if (isInside(Math.floor(x), 0, Math.floor(z))) {
         // (Its zone does not count it.)

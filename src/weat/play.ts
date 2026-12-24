@@ -10,7 +10,7 @@ import { groundOf } from './fine'
 import { BACK_FROM, goneFar, pushOf, within } from './farLook'
 import { levelOf, type AttributeKind } from './attributes'
 import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
-import { CAR_HEALTH, paneOf, PANES, spotOf, type PaneState } from './carHarm'
+import { CAR_HEALTH, isDriven, paneOf, PANES, spotOf, type PaneState } from './carHarm'
 import { drive, DRIVE_ZOOM, powerOf, STICK_STEER_HELD, stickWheel, type Driven, type Wheel } from './driving'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, isElectric, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import type { Gender } from './gender'
@@ -1183,7 +1183,7 @@ export class Play {
     }
     for (const [id, x, y, z, f, tilt, v] of m.cars) {
       const c = this.cars.get(id)
-      if (c) Object.assign(c, { tx: x, ty: y, tz: z, tf: f, tt: tilt, v, brakeS: (c.harm.driver === 'in' || c.harm.driver === 'player') && (v < c.v - BRAKE_V || v < 0.3) ? BRAKE_S : c.brakeS })
+      if (c) Object.assign(c, { tx: x, ty: y, tz: z, tf: f, tt: tilt, v, brakeS: (isDriven(c.harm) || c.harm.driver === 'player') && (v < c.v - BRAKE_V || v < 0.3) ? BRAKE_S : c.brakeS })
     }
   }
   private told(m: Exclude<FromWorld, { t: 'tick' }>) {
@@ -4350,7 +4350,7 @@ export class Play {
     }))))
   }
   /** Whether its engine runs: with someone in it, until it burns; the player's own, as long as it has fuel. */
-  private isRunning = ({ id, harm }: CarHere) => (harm.driver === 'in' || harm.driver === 'player') && !harm.isWreck && !harm.burnS && (id !== this.wheel?.id || this.fuel > 0)
+  private isRunning = ({ id, harm }: CarHere) => (isDriven(harm) || harm.driver === 'player') && !harm.isWreck && !harm.burnS && (id !== this.wheel?.id || this.fuel > 0)
   private turnRobots(dt: number) {
     const isDark = !this.room && dayAt(this.now) < DARK_DAY
     const near = 1 - Math.exp(-dt * 11)
