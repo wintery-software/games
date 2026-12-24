@@ -5,7 +5,7 @@ import { STRIKES } from './affixes'
 import { ofCar, sizeOf } from './cars'
 import { biteOf, effectOf, isBiteDue, type EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
-import { asideOf, type Gun, leftAt, leftOnPlayers } from './guns'
+import { asideOf, type Gun, leftAt, leftOnPlayers, PIERCE, pierced } from './guns'
 import { BLAST, blastAt, varied } from './harm'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
 import type { Cause, News, RobotInfoNow } from './net'
@@ -45,6 +45,8 @@ export type Robot = Point & {
   blow: { at: number; what: 'strike' | 'spray' | 'burst' | 'call'; to: string } | null
   readyAt: number
   callAt: number
+  /** Its siren is on: from its first call on, until it is after no one. */
+  isCalling: boolean
   stuckS: number
   isMoved: boolean
   /** Bleeding, for so long yet (s), felt next in so long, from whose weapon, and what more that brings in. */
@@ -69,7 +71,7 @@ type Host = {
   foes: (by: string) => (Point & { id: string })[]
   strike: (id: string, by: string, damage: number, push: { x: number; z: number }, is?: 'critical') => void
   /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
-  car: (from: Point, x: number, z: number, rise: number, range: number) => { far: number; hit: (damage: number, by: string) => void } | null
+  car: (from: Point, x: number, z: number, rise: number, range: number) => { far: number; hit: (damage: number, by: string, pierce: number) => void } | null
   /** Struck from there; whether it got to them (the windows of a car keep it off). */
   hurt: (id: string, damage: number, cause: Cause, from: { x: number; z: number }) => boolean
   give: (id: string, effect: EffectKind, s: number) => void
@@ -261,10 +263,10 @@ export class Horde {
 
   constructor(private host: Host) {}
 
-  infoOf = (z: Robot): RobotInfoNow => ({ id: z.id, kind: z.kind, level: z.level, x: round(z.x), y: round(z.y), z: round(z.z), facing: round(z.facing), health: Math.ceil(z.health) })
+  infoOf = (z: Robot): RobotInfoNow => ({ id: z.id, kind: z.kind, level: z.level, x: round(z.x), y: round(z.y), z: round(z.z), facing: round(z.facing), health: Math.ceil(z.health), ...(z.isCalling && { isCalling: true }) })
 
   add(kind: RobotKind, x: number, y: number, z: number, { level, zone }: From = { level: 1, zone: null }): Robot {
-    const one: Robot = { id: this.ids++, kind, level, zone, x, y, z, facing: this.host.rnd() * 6, health: robotOf(kind, level).health, prey: null, knownAt: 0, lookAt: this.time + this.host.rnd() * LOOK_EVERY_S, goal: null, restS: this.host.rnd() * 2, push: { x: 0, z: 0 }, stunS: 0, fade: PUSH_FADE, downS: 0, under: null, blow: null, readyAt: 0, callAt: 0, stuckS: 0, isMoved: false }
+    const one: Robot = { id: this.ids++, kind, level, zone, x, y, z, facing: this.host.rnd() * 6, health: robotOf(kind, level).health, prey: null, knownAt: 0, lookAt: this.time + this.host.rnd() * LOOK_EVERY_S, goal: null, restS: this.host.rnd() * 2, push: { x: 0, z: 0 }, stunS: 0, fade: PUSH_FADE, downS: 0, under: null, blow: null, readyAt: 0, callAt: 0, isCalling: false, stuckS: 0, isMoved: false }
     this.all.set(one.id, one)
     this.host.tell({ t: 'robot', robot: this.infoOf(one) })
     return one
@@ -356,12 +358,12 @@ export class Horde {
       const shot = wayOfShot(sight, p, way, up, g, bodies, this.host.car)
       for (const { target: body, far } of shot.struck) {
         const z = body.robot
-        const guard = z && Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3 ? (robotOf(z.kind, z.level).guard ?? 1) : 1
+        const guard = z && Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3 ? pierced(robotOf(z.kind, z.level).guard ?? 1, PIERCE[g.ammo]) : 1
         const damage = g.damage * varied(this.host.rnd) * leftAt(g, far) * (z ? guard : leftOnPlayers(far))
         const was = struck.get(body)
         struck.set(body, { damage: (was?.damage ?? 0) + damage, fx, fz })
       }
-      shot.car?.hit(g.damage * varied(this.host.rnd) * leftAt(g, shot.car.far), p.id)
+      shot.car?.hit(g.damage * varied(this.host.rnd) * leftAt(g, shot.car.far), p.id, PIERCE[g.ammo])
       return shot.end
     })
     for (const [body, { damage, fx, fz }] of struck) {
@@ -561,6 +563,7 @@ export class Horde {
     const p = z.prey ? all.find((q) => q.id === z.prey && !q.isSpared) : undefined
     if (!p) {
       z.prey = null
+      this.callOn(z, false)
       return this.stroll(z, all, dt)
     }
     const [dx, dz] = [p.x - z.x, p.z - z.z]
@@ -693,6 +696,13 @@ export class Horde {
     this.face(z, p.x - z.x, p.z - z.z)
     z.blow = { at: this.time + WINDUP_S[what], what, to: p.id }
     this.host.tell({ t: 'robotBlow', id: z.id, what, s: WINDUP_S[what] })
+    if (what === 'call') this.callOn(z, true)
+  }
+  /** Its siren, on or off. */
+  private callOn(z: Robot, is: boolean) {
+    if (is === z.isCalling) return
+    z.isCalling = is
+    this.host.tell({ t: 'robotCalls', id: z.id, is })
   }
   private blow(z: Robot, all: Prey[]) {
     const { at, what, to } = z.blow!
