@@ -4,17 +4,19 @@
 import { doorAt, doorsOf, outOf, type Door } from './doors'
 import type { Here } from './game'
 import { CHUNK, cornerOf, isAmongRooms, SQUARES, type Grid } from './grid'
-import type { Horde } from './horde'
+import type { From, Horde } from './horde'
 import type { Land } from './land'
 import type { FromWorld, Inside, News } from './net'
 import { comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { isInArea } from './places'
 import { ROOM_ACTS } from './roomActs'
+import type { Paper, PaperInfo } from './range'
 import { cellsFarIn, entryOf, FLOOR_Y, isInReach, isLeaving, originOf, roomChunk, slotAt, type Fixture, type Place, type RoomAt, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import type { Rest } from './spots'
 import { trunkNear, trunksPlace } from './trunks'
 import { pick, type ZombieKind } from './zombies'
+import { zoneAt, type ZoneId } from './zones'
 
 export type InRoom = RoomAt & { /** Where they stand once out of it again. */ out: { x: number; y: number; z: number; facing: number }; /** The door they came in by (one of `doors`): they go out by it again. */ door?: number }
 /** On their way through a door (passage.ts), or between the two sides of it (`away`: page and lift show them the way): until when at the latest; and whether nothing harms them the while. */
@@ -44,12 +46,14 @@ const HAUNT_FAR = 5
 type Host = {
   grid: () => Grid
   horde: () => Horde
+  levelIn: (zone: ZoneId) => number
   players: Map<string, Here>
   /** What lies on the ground, each since when. */
   drops: Map<number, { x: number; z: number; laidAt: number }>
   time: () => number
   now: () => number
   rnd: () => number
+  luck: () => number
   /** Put somewhere at once, and told of it. */
   tell: (news: News) => void
   place: (p: Here, at: { x: number; y: number; z: number; facing: number }, inside: InRoom | null) => void
@@ -57,10 +61,20 @@ type Host = {
   say: (p: Here, msg: FromWorld) => void
   packNew: (p: Here) => void
   ownNew: (p: Here) => void
+  earn: (p: Here, coins: number) => void
+  mark: (p: Here, at: { x: number; z: number } | null) => void
   tellStamina: (p: Here) => void
+  strain: (p: Here, n: number) => void
   rest: (p: Here, fixture: string, how: Rest) => void
   /** What is kept of a room has changed. */
   keep: (place: string) => void
+  /** Why nothing is sold to them now, if nothing is (staff.ts). */
+  refuses: (p: Here) => string | null
+  /** The papers of a room's range, and the one before them there made otherwise (range.ts). */
+  papersIn: (slot: number) => PaperInfo[]
+  paper: (p: Here, to: Partial<Paper>) => void
+  /** No one is in a room any more. */
+  left: (slot: number) => void
 }
 
 export class Indoors {
@@ -69,7 +83,7 @@ export class Indoors {
   /** The places of the rooms that are one player's. */
   private slots = new Map<number, { place: string; id: string }>()
   /** The zombies of the rooms no one is in, as they were left; and when each room last had all of its own. */
-  private asleep = new Map<string, { kind: ZombieKind; x: number; z: number }[]>()
+  private asleep = new Map<string, ({ kind: ZombieKind; x: number; z: number } & From)[]>()
   private hauntedAt = new Map<string, number>()
 
   constructor(
@@ -91,7 +105,11 @@ export class Indoors {
 
   planFor = (p: Here): RoomPlan | null => (p.inside && !p.isDown ? planOf(p.inside.place) : null)
   /** For the page. */
-  infoOf = ({ inside: r }: Here): Inside['room'] => r && { place: r.place, slot: r.slot, out: { x: r.out.x, z: r.out.z } }
+  infoOf = ({ inside: r }: Here): Inside['room'] => {
+    if (!r) return null
+    const papers = this.host.papersIn(r.slot)
+    return { place: r.place, slot: r.slot, out: { x: r.out.x, z: r.out.z }, ...(papers.length && { papers }) }
+  }
   keptOf(p: Here): KeptIn | undefined {
     if (!p.inside || p.isDown) return undefined
     const { x, z } = originOf(p.inside.slot)
@@ -188,7 +206,7 @@ export class Indoors {
     const { x, z } = originOf(slot)
     const entry = entryOf(plan, slot)
     const isKeptGood = at && !this.host.grid().isBlocked(x + at.x - 0.2, FLOOR_Y, z + at.z - 0.2, x + at.x + 0.2, FLOOR_Y + 1.7, z + at.z + 0.2)
-    if (!this.othersIn(slot, p)) this.wake(placeOfId(place)!, plan, slot)
+    if (!this.othersIn(slot, p)) this.wake(placeOfId(place)!, plan, slot, zoneAt(out.x, out.z))
     this.host.place(p, isKeptGood ? { x: x + at.x, y: FLOOR_Y, z: z + at.z, facing: p.facing } : entry, { place, slot, out, door })
     if (!at) p.sparedUntil = this.host.time() + COME_SPARED_S
   }
@@ -219,15 +237,16 @@ export class Indoors {
   /** They are in it no more, however they went. */
   gone(p: Here, { place, slot }: RoomAt) {
     if (this.othersIn(slot, p)) return
+    this.host.left(slot)
     this.slots.delete(slot)
     const { x, z } = originOf(slot)
     const zombies = this.host.horde().clearIf((q) => isAmongRooms(q.x, q.z) && slotAt(q.x, q.z) === slot)
-    this.asleep.set(place, zombies.map((q) => ({ kind: q.kind, x: q.x - x, z: q.z - z })))
+    this.asleep.set(place, zombies.map((q) => ({ kind: q.kind, level: q.level, zone: q.zone, x: q.x - x, z: q.z - z })))
     // (What was laid down in a room of one's own is not for the next to have it.)
     if (planOf(place).isPrivate) for (const d of this.host.drops.values()) if (isAmongRooms(d.x, d.z) && slotAt(d.x, d.z) === slot) d.laidAt = 0
     this.host.grid().free((c) => c >= SQUARES && slotAt(cornerOf(c)[0], cornerOf(c)[1]) === slot)
   }
-  private wake({ id, haunt }: Place, plan: RoomPlan, slot: number) {
+  private wake({ id, haunt }: Place, plan: RoomPlan, slot: number, zone: ZoneId | null) {
     if (!haunt) return
     const { rnd, time } = this.host
     const { x, z } = originOf(slot)
@@ -238,10 +257,10 @@ export class Indoors {
       const n = haunt.n[0] + Math.floor(rnd() * (haunt.n[1] - haunt.n[0] + 1))
       all = Array.from({ length: Math.min(n, cells.length) }, () => {
         const [[cx, cz]] = cells.splice(Math.floor(rnd() * cells.length), 1)
-        return { kind: pick(haunt.kinds, rnd), x: cx + 0.5, z: cz + 0.5 }
+        return { kind: pick(haunt.kinds, rnd), level: zone ? this.host.levelIn(zone) : 1, zone, x: cx + 0.5, z: cz + 0.5 }
       })
     }
-    for (const one of all) this.host.horde().add(one.kind, x + one.x, FLOOR_Y, z + one.z)
+    for (const one of all) this.host.horde().add(one.kind, x + one.x, FLOOR_Y, z + one.z, one)
     this.asleep.delete(id)
   }
 
@@ -262,20 +281,27 @@ export class Indoors {
     if (!at) return
     const { fixture, place } = at
     const { host } = this
+    const refused = fixture.does === 'shop' && host.refuses(p)
+    if (refused) return host.no(p, refused)
     const state = this.states.get(place.id) ?? {}
     this.states.set(place.id, state)
     if (fixture.does) ROOM_ACTS[fixture.does]?.(p, ask && typeof ask === 'object' ? (ask as Record<string, unknown>) : {}, {
       time: host.time(),
       now: host.now(),
       rnd: host.rnd,
+      luck: host.luck(),
       place,
       fixture,
       packNew: () => host.packNew(p),
       ownNew: () => host.ownNew(p),
+      earn: (coins) => host.earn(p, coins),
+      mark: (at) => host.mark(p, at),
       tellStamina: () => host.tellStamina(p),
+      strain: (n) => host.strain(p, n),
       rest: (how) => host.rest(p, fixture.id, how),
       no: (text) => host.no(p, text),
       show: (what) => host.say(p, { t: 'shows', fixture: fixture.id, what }),
+      paper: (to) => host.paper(p, to),
       state,
       stateNew: () => host.keep(place.id),
     })

@@ -22,7 +22,7 @@ const TOLD_MS = 800
 /** The button is not there until so long after the word (ms): a key or a tap of the fight's is not taken for it. */
 const FELL_DEAD_MS = 1300
 /** Words with no ground of their own, over a picture that may be light under them. */
-const EDGED = '[text-shadow:0_0_2px_rgb(0_0_0/0.8),0_1px_10px_rgb(0_0_0/0.8)]'
+const EDGED = '[--edge:color-mix(in_oklab,var(--scrim)_80%,transparent)] [text-shadow:0_0_2px_var(--edge),0_1px_10px_var(--edge)]'
 
 /** The ghost floats only after a while, one square up and down (ms). */
 const FLOAT_AFTER_MS = 1000
@@ -65,7 +65,7 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
   const rows = [...lived, ...(RULES.isBuildable ? [['挖掘', life.dug], ['放置', life.put], ['击倒', life.felled]] : [['击杀', life.slain], ['获得金币', life.coins]])]
   return (
     <section aria-labelledby="weat-fell" className={cn('pointer-events-none fixed inset-0 z-10 transition-opacity duration-300', isRising && 'opacity-0')}>
-      <div className="absolute inset-0 bg-linear-to-b from-black/25 via-black/55 via-45% to-black/75 landscape-phone:bg-linear-to-r" />
+      <div className="absolute inset-0 bg-linear-to-b from-scrim/25 via-scrim/55 via-45% to-scrim/75 landscape-phone:bg-linear-to-r" />
       <div className={cn(EDGED, 'absolute inset-x-4 top-[37%] flex flex-col items-center gap-5 text-center text-foreground landscape-phone:inset-y-0 landscape-phone:right-[max(16px,env(safe-area-inset-right))] landscape-phone:left-[36%] landscape-phone:justify-center landscape-phone:gap-4')}>
         <div>
           <h2 id="weat-fell" role="alert" className="sr-only">
@@ -83,7 +83,7 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
           ))}
         </dl>
         <div className={cn('mt-2 [text-shadow:none] landscape-phone:mt-0', !isReady && 'invisible')}>
-          <GlassButton size="lg" material="tinted" className={cn('w-44', ACCENT, isReady && !isRising && 'pointer-events-auto')} disabled={!isReady || isRising} onClick={onRise}>
+          <GlassButton size="lg" material="tinted" className={cn('w-44', ACCENT, isReady && !isRising && 'pointer-events-auto')} disabled={isRising} onClick={onRise}>
             重生
           </GlassButton>
         </div>

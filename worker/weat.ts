@@ -16,11 +16,13 @@ import { placesOf, World, type Kept, type Player } from '../src/weat/game'
 import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
 import { isLand } from '../src/weat/grid'
+import type { LuckSet } from '../src/weat/luck'
 import type { ToWorld } from '../src/weat/net'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
 import { send } from './table'
+import { gunEditsKept } from './weatGuns'
 
 const TICK_MS = 100
 const SAVE_EVERY_MS = 5000
@@ -33,7 +35,7 @@ const WEATHER_WAIT_MS = 8000
 /** The most keys one write to the storage takes. */
 const PUT_MAX = 128
 
-type Env = { ASSETS: Fetcher; /** Set on a dev machine alone (auth.ts). */ DEV_ORIGINS?: string }
+type Env = { ASSETS: Fetcher; DB: D1Database; /** Set on a dev machine alone (auth.ts). */ DEV_ORIGINS?: string }
 
 export class WeatArea extends DurableObject<Env> {
   private world!: World
@@ -51,7 +53,7 @@ export class WeatArea extends DurableObject<Env> {
       const sandbox = await Sandbox.make(newVariant(base, { wasmModule: wasm }))
       const kept = Object.fromEntries(await ctx.storage.list({ start: 'chunk:', end: 'player:' })) as Kept
       const meta = await ctx.storage.get('meta')
-      Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'scar:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'room:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'team:' })), { meta, sheep: await ctx.storage.get('sheep') })
+      Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'scar:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'room:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'team:' })), { meta, sheep: await ctx.storage.get('sheep'), zones: await ctx.storage.get('zones') })
       const ask = (url: string) => env.ASSETS.fetch(`https://assets${url}`)
       const land = (this.land = await landFrom(await ask(LAND_URL), ask))
       const last = (meta as { land?: string } | undefined)?.land
@@ -60,6 +62,7 @@ export class WeatArea extends DurableObject<Env> {
       // (What is carried over from the land it was, and what lies about, is put down on the parts it is on.)
       await land.parts?.round(placesOf(kept, !!was))
       this.world = new World(sandbox, land, kept, undefined, undefined, was)
+      await this.gunsEdited()
       const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
       // (Of another place: asked for anew.)
       if (known?.place === PLACE.name) (this.world.weather = known.weather), (this.weatherAt = known.at + WEATHER_EVERY_MS)
@@ -68,10 +71,21 @@ export class WeatArea extends DurableObject<Env> {
     })
   }
 
+  /** The guns are as last edited on the admin page, from now on (weatGuns.ts); as they were, should that not be known. */
+  async gunsEdited() {
+    try {
+      this.world.setGuns(await gunEditsKept(this.env.DB))
+    } catch (e) {
+      console.warn('guns:', e)
+    }
+  }
+
   async fetch(request: Request) {
     const id = request.headers.get('X-User-Id') ?? ''
     const name = decodeURIComponent(request.headers.get('X-User-Name') ?? '')
     if (!isUserId(id)) return new Response('Bad request', { status: 400 })
+    // (Before anything of theirs is looked at: nobody comes or goes between that and their coming in.)
+    await this.gunsEdited()
     const [client, server] = Object.values(new WebSocketPair())
     for (const old of this.ctx.getWebSockets(id)) {
       send(old, { t: 'error', code: 'replaced' })
@@ -84,6 +98,17 @@ export class WeatArea extends DurableObject<Env> {
     send(server, this.world.hello(player))
     this.begin()
     return new Response(null, { status: 101, webSocket: client })
+  }
+
+  /** The luck there is, and as an admin sets it (weatLuck.ts); null: it goes by itself. */
+  async luck() {
+    return { set: this.world.luckSet, now: this.world.luck }
+  }
+  async setLuck(set: LuckSet) {
+    if (set === null) await this.ctx.storage.delete('luck')
+    else await this.ctx.storage.put('luck', set)
+    this.world.luckSet = set
+    return this.luck()
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {

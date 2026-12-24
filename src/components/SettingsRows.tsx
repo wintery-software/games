@@ -90,17 +90,17 @@ export function AccountSettings() {
   return (
     <div>
       <SettingsRow name="用户名">
-        <span className="text-muted-foreground min-w-0 truncate">@{user.username}</span>
+        <span className="min-w-0 truncate">@{user.username}</span>
       </SettingsRow>
       <SettingsRow name="昵称">
         <span className="flex min-w-0 items-center gap-3">
-          <span className="text-muted-foreground min-w-0 truncate">{user.name}</span>
+          <span className="min-w-0 truncate">{user.name}</span>
           <GlassButton className="shrink-0" onClick={() => setIsRenaming(true)}>
             修改昵称
           </GlassButton>
         </span>
       </SettingsRow>
-      <GlassButton className="mt-3 text-red-600 dark:text-red-400" onClick={() => void signOut()}>
+      <GlassButton className="mt-3 text-destructive" onClick={() => void signOut()}>
         退出登录
       </GlassButton>
       {/* (In the dialog it is opened from, or a press on it would be one outside of that one, and close it.) */}

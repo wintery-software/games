@@ -37,7 +37,7 @@ export const STATS = {
 } satisfies Record<string, Stat>
 export type StatId = keyof typeof STATS
 export const statOf = (id: StatId): Stat => STATS[id]
-export const statName = (id: StatId, is: Armed['is']) => (id === 'rate' && is === 'gun' ? '射击速度' : STATS[id].name)
+export const statName = (id: StatId, is: Armed['is']) => (id === 'rate' && is === 'gun' ? '射速' : STATS[id].name)
 
 /** The places of a weapon a part goes on. */
 export const CATEGORIES = {
@@ -172,6 +172,9 @@ export type WeaponAffixId = keyof typeof PARTS
 export const WEAPON_AFFIX_IDS = Object.keys(PARTS) as WeaponAffixId[]
 export const partOf = (id: WeaponAffixId): Part => PARTS[id]
 export const isWeaponAffix = (id: string): id is WeaponAffixId => Object.hasOwn(PARTS, id)
+
+/** Whether where a gun with these on it would shoot is shown (aimLine.ts): only with something to aim by (the user's rule, 2026-12-23). */
+export const hasSight = (affixes: readonly { id: string }[] = []) => affixes.some(({ id }) => isWeaponAffix(id) && partOf(id).category === 'sight')
 
 /** Those a weapon may still be given, besides the ones it is to keep: none for a place that has one. */
 export const openTo = (kind: GearKind, g: Armed, q: Quality, kept: readonly { id: string }[]) => {

@@ -3,7 +3,7 @@
 
 import { foodAffixText, isFoodAffix, type AffixId } from './affixes'
 import { gearIn, type Food, type Stack } from './gear'
-import { changeOf, effectsOn, statName, statOf, type Armed, type StatId } from './weaponAffixes'
+import { changeOf, effectsOn, hasSight, statName, statOf, type Armed, type StatId } from './weaponAffixes'
 
 type Like = Pick<Stack, 'kind' | 'q' | 'affixes'>
 /** One thing an affix does. `gain`: how much that is, `+12`; '' for a chance, or where it lies with whoever eats. `isWorse`: it is no good. */
@@ -26,11 +26,12 @@ export function toldOf(id: AffixId, by?: number, stack?: Like): Told[] {
   }
   if (!stack || by === undefined) return []
   const bare = gearIn({ kind: stack.kind, q: stack.q }) as Armed
-  return effectsOn(bare, id, by).map(({ stat, by }) => {
+  const numbers = effectsOn(bare, id, by).map(({ stat, by }) => {
     const { is } = statOf(stat)
     const text = `${statName(stat, bare.is)} ${is === 'count' ? signed(by) : signed(Math.round(by * 100), '%')}`
     return { text, gain: is === 'share' ? gainText(bare, stat, changeOf(bare, stat, by)) : '', isWorse: isWorse(stat, by) }
   })
+  return hasSight([{ id }]) ? [{ text: '显示弹道', gain: '', isWorse: false }, ...numbers] : numbers
 }
 /** How much all of a weapon's affixes together do to one of its numbers. */
 export function gainOf(stack: Like, stat: StatId): { gain: string; isWorse: boolean } {

@@ -5,12 +5,13 @@
 import * as T from 'three'
 
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, type Grid } from './grid'
-import { drawBox, drawPiece, drawSlope, isWhole, slopeAt, topKey, type Face, type FineSquare, type Tone, type Trims } from './fine'
+import { drawBox, drawPiece, drawSlope, isWhole, slopeAt, topKey, type Face, type FineSquare, type Patch, type Tone, type Trims } from './fine'
 import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, sinkOf, toneOf, treeOf } from './kinds'
 import { fbm, hash, noise, type Line } from './land'
 import { buildCell, Builder, hasModel } from './model'
 import type { Grime, Stand } from './ruin'
 import { isSpill, lookOfStand, signalLit, SPILLS } from './ruinModel'
+import { apart } from './laid'
 import { deepAt, dustAt, groundReader, markOn, type Made, type Scar } from './scar'
 import { armOf, SIGNALS, type SignalLight } from './signals'
 import { fineTile, tileAt, tileOf, TILE_VARIANTS } from './tiles'
@@ -63,6 +64,20 @@ const CROWN_AT = 0.6
 export type Tones = { all: readonly Tone[]; trims: Trims }
 /** Ground goes on from one cell to the next where the next is no more than so much higher or lower (m): more is a wall. */
 const GOES_ON = 1.75
+/** Two tops no farther from one another than this (m) are of one ground. */
+const SAME_TOP = 0.25
+/** What is painted on the ground is drawn so far over it (m). */
+const PAINT_T = 0.012
+/** All of a cell's top, by its corners (x and z by turns). */
+const WHOLE = [0, 1, 1, 1, 1, 0, 0, 0]
+/** A cell, and those round it. */
+const ROUND = [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const
+/** Which cell a piece of a top lies in, counted from the one it is told for. (It never lies in more than one.) */
+function cellUnder(at: readonly number[]) {
+  const sum = [0, 0]
+  at.forEach((v, i) => (sum[i % 2] += v))
+  return sum.map((v) => Math.floor(v / (at.length / 2))) as [number, number]
+}
 
 type Asked = [grid: Grid, c: number, lines?: readonly Line[], fine?: FineSquare | null, tones?: Tones | null, made?: Omit<Made, 'get'> | null, stands?: readonly Stand[], grime?: Grime | null]
 
@@ -170,6 +185,59 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
     }
     return best
   }
+  /** The pieces told for the top of any cell, another square's too. */
+  const beside = new Map<number, FineSquare | null>([[c, fine]])
+  const toldFor = (x: number, z: number, y: number) => {
+    const square = chunkOf(x, z)
+    if (!beside.has(square)) beside.set(square, made?.fineOf(square) ?? null)
+    return beside.get(square)?.tops.get(topKey(x, z, y))
+  }
+  /** Where there is a top to be seen at a cell, if it is of the same ground as one at `y`: how high. */
+  const topAlike = (x: number, z: number, y: number) =>
+    [y, y - 0.5, y + 0.5].find((top) => {
+      const up = Math.ceil(top) - 1
+      const [cell, above] = [get(x, up, z), get(x, up + 1, z)]
+      const isSlab = isTiledSlab(cell)
+      if (!toneOf(cell) || !(isCube(cell) || isSlab) || up + (isSlab ? 0.5 : 1) !== top || isCube(above) || (!isSlab && isTiledSlab(above))) return false
+      return Math.abs(slope(x + 0.5, z + 0.5, y) - slope(x + 0.5, z + 0.5, top)) < SAME_TOP
+    })
+  /** What of each piece that lies in a cell is drawn, by the piece: its own first, then those of the cells round it. */
+  const laid = new Map<string, Map<Patch, readonly (readonly number[])[]>>()
+  const laidIn = (x: number, z: number, y: number) => {
+    const key = `${x},${z},${y}`
+    const known = laid.get(key)
+    if (known) return known
+    const all: { patch: Patch | null; at: readonly number[] }[] = []
+    for (const [dx, dz] of ROUND) {
+      const top = topAlike(x + dx, z + dz, y)
+      if (top === undefined) continue
+      const told = toldFor(x + dx, z + dz, top)
+      if (!dx && !dz && !told?.some((p) => !p.isPaint)) all.push({ patch: null, at: WHOLE })
+      for (const patch of told ?? []) {
+        const under = cellUnder(patch.at)
+        if (under[0] === -dx && under[1] === -dz) all.push({ patch, at: patch.at.map((v, i) => v + (i % 2 ? dz : dx)) })
+      }
+    }
+    const drawn = new Map<Patch, readonly (readonly number[])[]>()
+    for (const isPaint of [false, true]) {
+      const some = all.filter((p) => !!p.patch?.isPaint === isPaint)
+      const left = apart(some.map((p) => p.at))
+      some.forEach(({ patch }, i) => patch && drawn.set(patch, left[i]))
+    }
+    laid.set(key, drawn)
+    return drawn
+  }
+  /** The pieces the top of a cell of this square is drawn by, what is painted on it last; `tone`: of what is not told by them, all of it. */
+  const piecesOf = (x: number, y: number, z: number, tone: Tone) => {
+    const told = fine?.tops.get(topKey(x, z, y)) ?? []
+    const pieces: { at: readonly number[]; tone: Tone; isPaint: boolean }[] = told.some((p) => !p.isPaint) ? [] : [{ at: WHOLE, tone, isPaint: false }]
+    for (const p of told) {
+      const [dx, dz] = cellUnder(p.at)
+      const left = (laidIn(x + dx, z + dz, y).get(p) ?? []).map((at) => at.map((v, i) => v + (i % 2 ? dz : dx)))
+      for (const at of left) pieces.push({ at, tone: tones!.all[p.tone], isPaint: p.isPaint })
+    }
+    return pieces
+  }
   for (let x = x0; x < x0 + CHUNK; x++)
     for (let z = z0; z < z0 + CHUNK; z++) {
       const column = inChunk(x, 0, z)
@@ -206,10 +274,7 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
           if (s || high === 1 ? isCube(beside) || ((!s || high < 1) && isTiledSlab(beside)) : false) continue
           const isTop = s === 0
           if (scar && isMarked && isTop) {
-            const patches = fine?.tops.get(topKey(x, z, y + high))
-            const all = (patches ?? []).map((p) => ({ at: p.at, tone: tones!.all[p.tone], isPaint: p.isPaint }))
-            if (!all.some((p) => !p.isPaint)) all.unshift({ at: [0, 1, 1, 1, 1, 0, 0, 0], tone: toneOf(cell) ? tone! : BARE, isPaint: false })
-            drawScarred(face, scar, x - x0, z - z0, x0, z0, all, (px, pz) => slope(px, pz, y + high), onIt)
+            drawScarred(face, scar, x - x0, z - z0, x0, z0, piecesOf(x, y + high, z, toneOf(cell) ? tone! : BARE), (px, pz) => slope(px, pz, y + high), onIt)
             continue
           }
           if (tone && toneOf(cell)) {
@@ -233,22 +298,19 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
               face(side.at.flatMap((p, i) => [x + p[0], heights[i], z + p[2]]), side.n, tone, UV.flat(), variant, k)
               continue
             }
-            const patches = fine?.tops.get(topKey(x, z, y + high))
-            const whole = [0, 1, 1, 1, 1, 0, 0, 0]
             // (The way it faces, as it slopes.)
             const [h00, h10, h01, h11] = [slope(x, z, y + high, x, z), slope(x + 1, z, y + high, x, z), slope(x, z + 1, y + high, x, z), slope(x + 1, z + 1, y + high, x, z)]
             const [gx, gz] = [(h10 + h11 - h00 - h01) / 2, (h01 + h11 - h00 - h10) / 2]
             const l = Math.hypot(gx, 1, gz)
             const lies = [-gx / l, 1 / l, -gz / l] as const
-            const top = (at: number[], t: Tone, over: number) => {
+            for (const { at, tone: t, isPaint } of piecesOf(x, y + high, z, tone)) {
+              const over = isPaint ? PAINT_T : 0
               const m = at.length / 2
               for (let i = 1; i < m - 1; i += 2) {
                 const corners = [0, i, i + 1, Math.min(i + 2, m - 1)]
                 face(corners.flatMap((j) => [x + at[j * 2], slope(x + at[j * 2], z + at[j * 2 + 1], y + high, x, z) + over, z + at[j * 2 + 1]]), lies, t, corners.flatMap((j) => [Math.max(0, Math.min(1, at[j * 2])), Math.max(0, Math.min(1, 1 - at[j * 2 + 1]))]), variant, k)
               }
             }
-            if (!patches?.some((p) => !p.isPaint)) top(whole, tone, 0)
-            for (const p of patches ?? []) top(p.at, tones!.all[p.tone], p.isPaint ? 0.012 : 0)
             continue
           }
           // (Grass under a cube is bare on its sides.)

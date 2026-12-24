@@ -6,6 +6,7 @@
 import { ANKLE_H, LEG_H, SHIN_L, THIGH_L, type Bones } from './figure'
 import { footAt, runOf, type Foot } from './gait'
 import { gearOf, type GearKind } from './gear'
+import type { HeldKind } from './net'
 import type { ZombieKind } from './zombies'
 
 const { abs, acos, atan2, cos, exp, hypot, max, min, PI, sin } = Math
@@ -39,8 +40,8 @@ const toppled = (k: number) => 0.12 * k + 0.88 * k ** 2.5
 const GRIP_REST = 1.25
 const GRIP_OUT = 2.6
 
-/** What someone has in their hand, for how they hold it: nothing, a small thing, a long or heavy one, a pistol, or a long gun. */
-export type Hold = 'none' | 'light' | 'heavy' | 'pistol' | 'long'
+/** What someone has in their hand, for how they hold it: nothing, a small thing, a long or heavy one, a pistol, or a long gun; or a crate, in both hands before them. */
+export type Hold = 'none' | 'light' | 'heavy' | 'pistol' | 'long' | 'crate'
 /** How each is carried; `swayR` and `swayL`: how much of an arm's swing is left to it. */
 type Carried = { armR: number; outR: number; elbowR: number; grip: number; armL: number; outL: number; elbowL: number; swayR: number; swayL: number }
 const HANGS = { armR: 0.04, outR: 0.09, elbowR: 0.2, grip: GRIP_REST, armL: 0.04, outL: 0.09, elbowL: 0.2, swayR: 1, swayL: 1 }
@@ -50,10 +51,12 @@ const CARRIED: Record<Hold, Carried> = {
   heavy: { ...HANGS, armR: 0.3, outR: 0.14, elbowR: 0.95, grip: 1.1, swayR: 0.35 },
   pistol: { ...HANGS, armR: 0.28, elbowR: 0.55, grip: 2.9, swayR: 0.35 },
   long: { armR: 0.12, outR: 0.12, elbowR: 1.15, grip: 3.3, armL: 0.75, outL: -0.42, elbowL: 0.6, swayR: 0.15, swayL: 0.15 },
+  crate: { armR: 0.35, outR: 0.06, elbowR: 1.05, grip: GRIP_REST, armL: 0.35, outL: 0.06, elbowL: 1.05, swayR: 0.03, swayL: 0.03 },
 }
 const CARRIED_KEYS = Object.keys(HANGS) as (keyof Carried)[]
 
-export const holdOf = (kind: GearKind | null): Hold => {
+export const holdOf = (kind: HeldKind | null): Hold => {
+  if (kind === 'crate') return kind
   const gear = kind && gearOf(kind)
   if (!gear) return 'none'
   if (gear.is === 'gun') return gear.isLong ? 'long' : 'pistol'

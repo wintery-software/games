@@ -34,7 +34,7 @@ const WHEELS_BY = 0.85
 const CAR_K = 30
 
 export class Footing {
-  private kept = new Map<number, FineSquare | null>()
+  private kept = new Map<number, FineSquare>()
   constructor(
     private grid: Grid,
     private land: Pick<Land, 'fineOf'>,
@@ -45,8 +45,10 @@ export class Footing {
     const was = this.kept.get(c)
     if (was !== undefined) return was
     const fine = this.land.fineOf(c)
+    // (Its part of the land may not be here yet.)
+    if (!fine) return null
     // (Of all that is in a square only how it slopes.)
-    const slopes = fine && { high: fine.high, over: fine.over, tops: new Map(), pieces: [], boxes: [], slopes: [] }
+    const slopes = { high: fine.high, over: fine.over, tops: new Map(), pieces: [], boxes: [], slopes: [] }
     if (this.kept.size >= KEPT) this.kept.delete(this.kept.keys().next().value!)
     this.kept.set(c, slopes)
     return slopes

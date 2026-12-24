@@ -21,7 +21,7 @@ export type Tone = { color: readonly [r: number, g: number, b: number]; tile: Fi
 export const tonesFrom = (list: readonly [string, number][]): Tone[] => list.map(([c, tile]) => ({ color: new Color(c).toArray() as [number, number, number], tile: FINE_TILES[tile] }))
 
 /** A piece of a cell's top, by its corners (x and z by turns, from the cell's own corner); or of what is painted on it. */
-type Patch = { tone: number; isPaint: boolean; at: number[] }
+export type Patch = { tone: number; isPaint: boolean; at: number[] }
 const PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate', 'panel', 'open', 'ribbon', 'fins', 'dock', 'sash', 'hangar', 'blades'] as const
 /** A storey's height of one bay of a wall: from its left foot to its right one, as it is seen from outside. */
 type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[]; /** A way in that is shut (shut.ts). */ isShut?: boolean; /** A garage or a dock that leads somewhere (shut.ts): its shutter goes up (gateModel.ts), and is not drawn here. */ isWayIn?: boolean; /** What a war has done to it (ruin.ts). */ harm?: WallHarm }

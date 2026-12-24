@@ -7,9 +7,12 @@
 
 import { audio, onAudio } from '@/components/audio'
 import { bytes } from '@/layouts/files'
+import type { Acoustics } from './acoustics'
 import { MAKES, type Make } from './cars'
+import { echoOf, type Size } from './echo'
 import { ENGINE_LOOPS, engineAt } from './engine'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
+import type { RoomZoneId } from './rooms'
 import sheet from './sounds.json'
 
 /** The file with the short sounds, and the one with the birds'; and where each lies in its own: [from, how long] (s). */
@@ -222,6 +225,58 @@ function chainOf(c: AudioContext) {
   playing.clear()
   return (chain = { c, out: dull, clear: soft, loud, dull, far, loops: new Map() })
 }
+/** What of a sound rings on in a room that echoes, and how much louder it is there: a shot; all else, hardly. (As it was recorded, but for that.) */
+const RINGS = { shot: { k: 1.7, rings: 1.1 }, other: { k: 1, rings: 0.12 } }
+const ringsOf = (name: Sound) => (name.startsWith('gun-') ? RINGS.shot : RINGS.other)
+/** How loud what rings on is, beside the sound itself. */
+const ECHO_GAIN = 1
+/** A zone's sounds are heard anew as its doors open and shut so soon (s); and are gone so soon for one who has left the room. */
+const ZONE_TURNS_S = 0.05
+const ZONE_GONE_S = 0.35
+/** Where the sounds of each zone of the room they are in go (acoustics.ts), and what of them rings on; as they are let through now. */
+type ZoneWay = { c: AudioContext; into: GainNode; rings: AudioNode | null; hz: BiquadFilterNode; gain: GainNode; now: { gain: number; hz: number } }
+const zones = new Map<RoomZoneId, ZoneWay>()
+
+/** The room the player is in now: how each of its zones is heard, and which echo, each by how large it is; null: none with any. Told every frame. */
+export function setAcoustics(now: { heard: Acoustics; echoes: ReadonlyMap<RoomZoneId, Size> } | null) {
+  const c = audio()
+  if (!c || c.state !== 'running') return
+  for (const [id, way] of zones) {
+    const heard = now?.heard.get(id)
+    if (way.c === c && heard) continue
+    zones.delete(id)
+    if (way.c.state !== 'closed') way.gain.gain.setTargetAtTime(0, way.c.currentTime, ZONE_GONE_S)
+  }
+  for (const [id, heard] of now?.heard ?? []) {
+    let way = zones.get(id)
+    if (!way) {
+      const [into, hz, gain] = [c.createGain(), c.createBiquadFilter(), c.createGain()]
+      hz.type = 'lowpass'
+      hz.frequency.value = heard.hz
+      gain.gain.value = heard.gain
+      into.connect(hz).connect(gain).connect(chainOf(c).out)
+      const size = now!.echoes.get(id)
+      let rings: AudioNode | null = null
+      if (size) {
+        const ears = echoOf(size, c.sampleRate, Math.random)
+        const buffer = c.createBuffer(2, ears[0].length, c.sampleRate)
+        ears.forEach((a, i) => buffer.copyToChannel(a as Float32Array<ArrayBuffer>, i))
+        const echo = c.createConvolver()
+        echo.buffer = buffer
+        const loud = c.createGain()
+        loud.gain.value = ECHO_GAIN
+        echo.connect(loud).connect(hz)
+        rings = echo
+      }
+      zones.set(id, (way = { c, into, rings, hz, gain, now: heard }))
+    }
+    if (Math.abs(heard.gain / way.now.gain - 1) < 0.01 && Math.abs(heard.hz / way.now.hz - 1) < 0.01) continue
+    way.now = heard
+    way.gain.gain.setTargetAtTime(heard.gain, c.currentTime, ZONE_TURNS_S)
+    way.hz.frequency.setTargetAtTime(heard.hz, c.currentTime, ZONE_TURNS_S)
+  }
+}
+
 /** Where goes what is no sound of the world's, and is neither softened nor slowed with them: as loud as the player has it. */
 export const aside = (c: AudioContext): AudioNode => chainOf(c).loud
 /** One of the world's begins, so fast; slower while the world is slow. */
@@ -257,8 +312,8 @@ export const loadSounds = () =>
     for (const file of new Set(Object.values(WAYS).map(fileOf))) void fetched(c, file)
   })
 
-/** Plays one, `far` units away, `k` (0 to 1) as hard as it can be. */
-export function playSound(name: Sound, far: number, k = 1) {
+/** Plays one, `far` units away, `k` (0 to 1) as hard as it can be; `zone`: of the room they are in, where it is. */
+export function playSound(name: Sound, far: number, k = 1, zone: RoomZoneId | null = null) {
   const c = audio()
   const way = WAYS[name]
   if (!c || c.state !== 'running' || far > way.heard) return
@@ -280,7 +335,16 @@ export function playSound(name: Sound, far: number, k = 1) {
   else begin(source, rate)
   const gain = c.createGain()
   gain.gain.value = way.gain * k * many * (1 - far / way.heard) ** 1.6
-  source.connect(gain).connect(way.isClear ? chain!.clear : out)
+  const by = way.isClear || !zone ? undefined : zones.get(zone)
+  source.connect(gain).connect(way.isClear ? chain!.clear : by?.c === c ? by.into : out)
+  if (by?.c === c && by.rings) {
+    const { k: louder, rings } = ringsOf(name)
+    gain.gain.value *= louder
+    // (Wherever in it one stands, the walls give back as much.)
+    const sent = c.createGain()
+    sent.gain.value = way.gain * k * many * rings
+    source.connect(sent).connect(by.rings)
+  }
   const at = c.currentTime + lateMs / 1000
   if (cuts) source.start(at, cuts[cut][0], cuts[cut][1] + 0.05)
   else source.start(at)

@@ -21,6 +21,14 @@ const SECOND_MS = 1000
 /** What came of a search is told for so long (ms). */
 const TOLD_MS = 4000
 
+/** What is done at a thing for so long (`s`), since then (`from`, ms): a ring that goes round, on the thing itself. */
+export const TakesTime = ({ name, icon, s, from }: { name: string; icon: typeof Search01Icon; s: number; from: number }) => (
+  <div role="progressbar" aria-label={name} className={cn(GROUND, 'absolute grid size-12 -translate-1/2 place-items-center rounded-full')}>
+    <HugeiconsIcon icon={icon} className="size-5" />
+    <UseRing using={{ s, from }} className="!size-12 [&>:first-child]:stroke-foreground/15 [&>:last-child]:stroke-highlight" />
+  </div>
+)
+
 /** How far a search is: a ring that goes round, on the thing itself; over, it asks for what is in the box. */
 function Searching({ s, onDone }: { s: number; onDone: () => void }) {
   const [from] = useState(() => performance.now())
@@ -30,12 +38,7 @@ function Searching({ s, onDone }: { s: number; onDone: () => void }) {
     const timer = setTimeout(() => done.current(), s * SECOND_MS)
     return () => clearTimeout(timer)
   }, [s])
-  return (
-    <div role="progressbar" aria-label="搜索" className={cn(GROUND, 'absolute grid size-12 -translate-1/2 place-items-center rounded-full')}>
-      <HugeiconsIcon icon={Search01Icon} className="size-5" />
-      <UseRing using={{ s, from }} className="!size-12 [&>:first-child]:stroke-foreground/15 [&>:last-child]:stroke-sky-300" />
-    </div>
-  )
+  return <TakesTime name="搜索" icon={Search01Icon} s={s} from={from} />
 }
 
 /** The box one is at, once it is searched: what came of it. (Its name is over it.) */
@@ -60,7 +63,7 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
       aria-live="polite"
     >
       {now.is === 'stopped' && <span className="text-destructive">搜索中断</span>}
-      {(now.is === 'empty' || (now.is === 'found' && !now.got.length && !now.coins && !now.isLeft)) && <span className="text-muted-foreground">空</span>}
+      {(now.is === 'empty' || (now.is === 'found' && !now.got.length && !now.isLeft)) && <span className="text-muted-foreground">未找到物品</span>}
       {now.is === 'found' && (
         <>
           {now.got.map(({ kind, n, q }, i) => (
@@ -72,7 +75,6 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
               <span className="tabular-nums">×{n}</span>
             </span>
           ))}
-          {!!now.coins && <Coins n={now.coins} />}
           {now.isLeft && <span className="text-destructive">背包已满</span>}
         </>
       )}
