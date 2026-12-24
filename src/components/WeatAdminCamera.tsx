@@ -20,7 +20,7 @@ const SCREENS = { computer: { name: '电脑', w: 1920, h: 1080 }, sideways: { na
 type Screen = keyof typeof SCREENS
 /** (As much is seen on every screen that is wider than high.) */
 const SHAPES = [{ name: '电脑、手机横屏', of: 'computer' }, { name: '手机竖屏', of: 'upright' }] as const
-/** The picture is no taller than this (px). */
+/** The picture is no taller than this (px), nor than the most of a phone held sideways. */
 const PICTURE_H = 560
 const metres = (v: number) => `${+v.toFixed(1)} 米`
 
@@ -107,7 +107,7 @@ function Camera() {
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          <div className="mx-auto w-full" style={{ aspectRatio: `${w} / ${h}`, maxWidth: (PICTURE_H * w) / h }}>
+          <div className="mx-auto w-full" style={{ aspectRatio: `${w} / ${h}`, maxWidth: `calc(min(${PICTURE_H}px, 80dvh) * ${w / h})` }}>
             <Suspense fallback={null}>
               <WeatCameraPreview wide={wide} high={metres(high)} />
             </Suspense>
