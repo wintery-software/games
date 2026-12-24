@@ -1,8 +1,8 @@
 import type { Driver } from './carHarm'
+import { numbers } from './numbers'
 
-/** What slows a car lights its brake lamps from so much on (m/s²), and they stay lit until it is less than the second. Let roll, a car slows less than the first (`ROLL` in driving.ts, `COAST` in traffic.ts); let go of, the player's less than the second. */
-export const BRAKE_LAMPS_ON = 3
-export const BRAKE_LAMPS_OFF = 2
+/** What slows a car lights its brake lamps from so much on (m/s²), and they stay lit until it is less than the second. Let roll, a car slows less than the first (`DRIVE.roll` in driving.ts, `COAST` in traffic.ts); let go of, the player's less than the second. */
+export const BRAKE_LAMPS = numbers('brakeLamps', { on: 3, off: 2 }, { on: [0.5, 30], off: [0, 30] })
 /** How soon what is felt of its slowing follows it (1/s): the server tells of a car's speed only in steps, ten a second. */
 const FEEL_K = 12
 /** So slow (m/s) it stands. */
@@ -24,9 +24,9 @@ export class BrakeLamps {
     this.half += (((this.was ?? now) - now) / dt - this.half) * k
     this.slowing += (this.half - this.slowing) * k
     this.was = now
-    if (this.slowing > BRAKE_LAMPS_ON) this.isLit = true
+    if (this.slowing > BRAKE_LAMPS.on) this.isLit = true
     // (Standing, it is held by what stopped it; the city's own drivers always keep a foot on it.)
     else if (now < STAND_V) this.isLit ||= !!driver && driver !== 'player'
-    else if (this.slowing < BRAKE_LAMPS_OFF) this.isLit = false
+    else if (this.slowing < Math.min(BRAKE_LAMPS.on, BRAKE_LAMPS.off)) this.isLit = false
   }
 }

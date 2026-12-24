@@ -1,6 +1,7 @@
 // Driving, and what comes of it, on the admin page.
 
 import { CAR_HEALTH, unharmed } from '../carHarm'
+import { BrakeLamps } from '../brakeLamps'
 import { AXLE } from '../cars'
 import { HEALTH_MAX } from '../day'
 import { burnt, crashCost, crashHarm, DRIVE, filled, isShattering, leapHarm, LEAP, paceOn, powerOf, steerMost, weakness } from '../driving'
@@ -65,6 +66,27 @@ export const CARS: readonly GameFunction[] = [
           { name: '最高车速', unit: '公里/小时', value: top * KMH },
           { name: '制动用时', unit: '秒', value: down.s },
           { name: '制动距离', unit: '米', value: down.m },
+        ]
+      },
+    },
+  },
+  {
+    id: 'brakeLamps',
+    name: '刹车灯',
+    group: 'cars',
+    formula: ['[减速度] > {on} 时点亮，< {off} 时熄灭', '制动至静止后保持点亮，直至重新起步'],
+    params: { on: { name: '点亮所需减速度', unit: '米/秒²' }, off: { name: '熄灭减速度', unit: '米/秒²' } },
+    trial: {
+      inputs: [speedInput(50), { key: 'slowing', name: '减速度', unit: '米/秒²', first: 11, from: 0, to: 30, step: 0.1 }],
+      facts: ({ kmh, slowing }) => {
+        const lamps = new BrakeLamps()
+        let v = kmh / KMH
+        for (let i = 0; i < 30; i++) lamps.turn(v, 'player', DT)
+        const s = slowing > 0 ? until(DT, v / slowing, () => ((v -= slowing * DT), lamps.turn(v, 'player', DT), lamps.isLit)) : null
+        return [
+          { name: '自开始减速至点亮', unit: '秒', value: s, none: '不点亮' },
+          { name: '滑行减速度', unit: '米/秒²', value: DRIVE.roll },
+          { name: '全力制动减速度', unit: '米/秒²', value: DRIVE.brake },
         ]
       },
     },
