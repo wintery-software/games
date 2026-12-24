@@ -89,11 +89,11 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
         {own ? <Reset own={own} play={play} /> : <Level of={of} />}
       </div>
       <div className="flex min-w-0 flex-col gap-3 max-sm:gap-2 landscape-phone:gap-2">
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-5 gap-2 max-sm:gap-1.5">
           {ATTRIBUTE_KINDS.map((kind) => {
             const isOn = kind === chosen
             return (
-              <GlassButton key={kind} size="lg" aria-pressed={isOn} className={cn('w-full min-w-0 gap-1.5 !px-0 tabular-nums', isOn && CHOSEN)} onClick={() => setChosen(isOn ? null : kind)}>
+              <GlassButton key={kind} size="lg" aria-pressed={isOn} className={cn('w-full min-w-0 gap-1.5 !px-0 tabular-nums max-sm:gap-1', isOn && CHOSEN)} onClick={() => setChosen(isOn ? null : kind)}>
                 <span className={cn(NOTE, isOn && 'text-current')}>{ATTRIBUTES[kind].name}</span>
                 <span className={cn(!isOn && own && canImprove(own, kind) && 'text-sky-300')}>{of.points[kind] ?? 0}</span>
               </GlassButton>
@@ -159,6 +159,7 @@ const GAINS: Record<keyof Gains, readonly [name: string, text: (v: number) => st
   rest: ['体力恢复', shareText],
   stray: ['远程散布', shareText],
   reload: ['装填时间', shareText],
+  craft: ['强化成功率', shareText],
 }
 const canImprove = ({ xp, points }: Own, kind: AttributeKind) => freePoints(xp, points) > 0 && (points[kind] ?? 0) < POINTS_MAX
 /** The attribute chosen, in the figure's place, so the numbers it changes stay in sight: what its points do, what one more would, and that one put on it. */

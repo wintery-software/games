@@ -14,6 +14,8 @@ export type ActHost = {
   time: number
   now: number
   rnd: () => number
+  /** How lucky all are now (luck.ts). */
+  luck: number
   place: Pick<Place, 'id'>
   fixture: Fixture
   /** Their pack or what is in hand is another; their health, coins, effects or what they own is. */

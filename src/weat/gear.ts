@@ -17,7 +17,7 @@ type Remedy = { name: string; kg: number; health: number; stamina: number; takes
 export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number }
 /** `isSwallowed`: taken by mouth, not put on. */
 export type Medicine = Remedy & { is: 'medicine'; isSwallowed?: boolean }
-/** What weapons are made better with: taken out of others at the workbench. */
+/** What weapons are made better with: taken out of others at the workbench, as good as those were. */
 export type Material = { is: 'material'; name: string; kg: number; stack: number }
 export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing | Material
 
@@ -71,8 +71,8 @@ export type GearKind = keyof typeof GEAR
 export const gearOf = (kind: GearKind): Gear => GEAR[kind]
 export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
-/** Weapons, guns and food are of one quality or another (quality.ts); water is water. */
-export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food'].includes(gearOf(kind).is) && kind !== 'water'
+/** Weapons, guns, food and parts are of one quality or another (quality.ts); water is water. */
+export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food', 'material'].includes(gearOf(kind).is) && kind !== 'water'
 const gradedAll = new Map<string, Gear>()
 const affixedAll = new WeakMap<readonly Affix[], Gear>()
 /** Some of a thing as it is, by its quality and its affixes: its name, and all it does. */

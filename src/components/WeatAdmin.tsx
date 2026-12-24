@@ -7,14 +7,16 @@ import * as z from 'zod'
 import { askToSignIn, useAccount } from '@/components/account'
 import { go } from '@/components/nav'
 import { Button } from '@/components/ui/button'
-import { Field, FieldError, FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field'
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
+import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
+import { Switch } from '@/components/ui/switch'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
+import { LUCK_SET_MOST, type LuckSet } from '@/weat/luck'
 import { TIP_MAX, TIPS, TIPS_MAX } from '@/weat/tips'
 
 // Weat's own admin page (/weat/admin/), on a test server only, for its admins (worker/admin.ts): what the game tells and
 // holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. So far the
-// survival guide's lines (worker/weatTips.ts); more to edit is another section under it.
+// luck there is (worker/weatLuck.ts) and the survival guide's lines (worker/weatTips.ts); more to edit is another section.
 
 /** The list as the server has it; `tips` null while it was never edited. */
 type Kept = { tips: string[] | null; version: number; canEdit: boolean }
@@ -147,6 +149,109 @@ function Tips({ kept, onStale }: { kept: Kept; onStale: () => void }) {
   )
 }
 
+type LuckNow = { set: LuckSet; now: number }
+const LUCK_MOST = LUCK_SET_MOST * 100
+const LUCK_SCHEMA = z.object({
+  isAuto: z.boolean(),
+  percent: z.string().trim().regex(/^[+-]?\d+$/, '请输入整数').refine((v) => Math.abs(Number(v)) <= LUCK_MOST, `范围为 −${LUCK_MOST} 至 ${LUCK_MOST}`),
+})
+const luckValues = ({ set, now }: LuckNow) => ({ isAuto: set === null, percent: `${Math.round(now * 100)}` })
+const askLuck = async (init?: RequestInit) => {
+  const res = await fetch('/api/weat/luck', { cache: 'no-store', ...init }).catch(() => null)
+  return res?.ok ? ((await res.json()) as LuckNow) : null
+}
+
+/** The luck there is at every workbench (weat/luck.ts): by itself, or as it is set here. */
+function Luck() {
+  const [luck, setLuck] = useState<LuckNow | 'failed' | null>(null)
+  const load = useCallback(async () => setLuck((await askLuck()) ?? 'failed'), [])
+  useEffect(() => void load(), [load])
+  if (!luck) return null
+  if (luck === 'failed')
+    return (
+      <div className="flex items-center gap-3">
+        <FieldError>运气加载失败</FieldError>
+        <Button variant="outline" onClick={() => void load()}>
+          重试
+        </Button>
+      </div>
+    )
+  return <LuckForm luck={luck} />
+}
+
+function LuckForm({ luck }: { luck: LuckNow }) {
+  const [hasFailed, setHasFailed] = useState(false)
+  const form = useForm({
+    defaultValues: luckValues(luck),
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: LUCK_SCHEMA },
+    onSubmit: async ({ value, formApi }) => {
+      setHasFailed(false)
+      const set: LuckSet = value.isAuto ? null : Number(value.percent) / 100
+      const now = await askLuck({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set }) })
+      if (!now) return setHasFailed(true)
+      formApi.reset(luckValues(now))
+    },
+  })
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault()
+        void form.handleSubmit()
+      }}
+    >
+      <FieldSet className="gap-4">
+        <FieldLegend className="sr-only">运气</FieldLegend>
+        <div className="flex items-center gap-2">
+          <h2 aria-hidden="true" className="mr-auto font-medium">
+            运气
+          </h2>
+          <form.Subscribe selector={(s) => [s.isSubmitting, s.isDefaultValue] as const}>
+            {([isBusy, isKept]) => (
+              <Button type="submit" disabled={isBusy || isKept}>
+                保存
+              </Button>
+            )}
+          </form.Subscribe>
+        </div>
+        <FieldGroup className="gap-4">
+          <form.Field name="isAuto">
+            {(field) => (
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="luck-auto">自动变化</FieldLabel>
+                <Switch id="luck-auto" checked={field.state.value} onCheckedChange={field.handleChange} />
+              </Field>
+            )}
+          </form.Field>
+          <form.Subscribe selector={(s) => s.values.isAuto}>
+            {(isAuto) => (
+              <form.Field name="percent">
+                {(field) => {
+                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                  return (
+                    <Field data-invalid={isInvalid} data-disabled={isAuto}>
+                      <FieldLabel htmlFor="luck-percent">强化成功率加成</FieldLabel>
+                      <InputGroup>
+                        <InputGroupInput id="luck-percent" name={field.name} inputMode="text" autoComplete="off" disabled={isAuto} aria-invalid={isInvalid} value={field.state.value} onBlur={field.handleBlur} onChange={(e) => field.handleChange(e.target.value)} />
+                        <InputGroupAddon align="inline-end">
+                          <InputGroupText>%</InputGroupText>
+                        </InputGroupAddon>
+                      </InputGroup>
+                      {isInvalid && <FieldError errors={field.state.meta.errors} />}
+                    </Field>
+                  )
+                }}
+              </form.Field>
+            )}
+          </form.Subscribe>
+          {hasFailed && <FieldError>保存失败</FieldError>}
+        </FieldGroup>
+      </FieldSet>
+    </form>
+  )
+}
+
 export default function WeatAdmin() {
   const { user } = useAccount()
   const [kept, setKept] = useState<Kept | 'failed' | null>(null)
@@ -183,7 +288,7 @@ export default function WeatAdmin() {
             </Button>
           </div>
         )}
-        {user && kept && kept !== 'failed' && (kept.canEdit ? <Tips key={loads} kept={kept} onStale={() => void load()} /> : <p className="text-muted-foreground">此账号不是管理员</p>)}
+        {user && kept && kept !== 'failed' && (kept.canEdit ? <><Luck /><Tips key={loads} kept={kept} onStale={() => void load()} /></> : <p className="text-muted-foreground">此账号不是管理员</p>)}
       </div>
     </div>
   )

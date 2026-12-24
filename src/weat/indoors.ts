@@ -50,6 +50,7 @@ type Host = {
   time: () => number
   now: () => number
   rnd: () => number
+  luck: () => number
   /** Put somewhere at once, and told of it. */
   tell: (news: News) => void
   place: (p: Here, at: { x: number; y: number; z: number; facing: number }, inside: InRoom | null) => void
@@ -268,6 +269,7 @@ export class Indoors {
       time: host.time(),
       now: host.now(),
       rnd: host.rnd,
+      luck: host.luck(),
       place,
       fixture,
       packNew: () => host.packNew(p),
