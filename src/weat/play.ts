@@ -870,7 +870,7 @@ export class Play {
   private weather: Weather | null = null
   private tried: WeatherKind | null = null
   /** The dev panel's, on this page alone: somewhere else to look at, and a time kept to (minutes into the day there). */
-  look: { x: number; z: number } | null = null
+  look: { x: number; z: number; y?: number } | null = null
   clock: number | null = null
   /** How long the server's last answer to a `ping` took, there and back (ms); null: none yet on this link. */
   latencyMs: number | null = null
@@ -2071,7 +2071,8 @@ export class Play {
     // (A drag of the camera may pass over the controls.)
     if (pointer === 'shut' || this.pointer === 'shut') holdPointer(pointer === 'shut' ? pointer : null)
     this.pointer = pointer
-    this.stage.canvas.style.cursor = cursorOf(pointer)
+    // (On what the picture lies in, not on the picture: that has hold of the mouse while a button is down, and the browser then shows the pointer of nothing else.)
+    this.stage.canvas.parentElement!.style.cursor = cursorOf(pointer)
   }
   /** The thing at a point of the page, or the door: not one seen from behind, through its wall, unless it is at hand. */
   private pick(x: number, y: number, slackPx = 0): Fixture | null {
@@ -3495,8 +3496,8 @@ export class Play {
     this.zoom = Math.max(this.leastZoom, Math.min(this.stage.zoomSeeing(seenFrom('view/nearest')), zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
   }
-  /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, or, null, at the player. */
-  setView({ wide, turn, look }: { wide: number; turn: number; look: { x: number; z: number } | null }) {
+  /** The camera at once so near that the picture is so wide (m), and turned so; `look`: at that place, on whatever is there unless its `y` is told, or, null, at the player. */
+  setView({ wide, turn, look }: { wide: number; turn: number; look: { x: number; z: number; y?: number } | null }) {
     const { w, h } = this.page
     this.zoom = this.stage.zoomFor(wide, w / Math.min(w, h))
     this.look = look
@@ -4731,7 +4732,7 @@ export class Play {
     if (!isFallen && Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 12) Object.assign(this.seen, { x: me.x, y: me.y, z: me.z }), (this.aside = { x: 0, z: 0 })
     const low = this.body ? poseOf(this.body).down * (CHEST_H - 0.3) : 0
     this.seen = { x: toward(this.seen.x, me.x + middle.x, eye), y: toward(this.seen.y, me.y - (this.wheel ? 0 : this.rise) - low, 1 - Math.exp(-clockDt * 5)), z: toward(this.seen.z, me.z + middle.z, eye) }
-    if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
+    if (this.look) this.seen = { ...this.look, y: this.look.y ?? this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
     let by = fallen && !this.isSeenAgain ? this.closeUp(fallen) : { x: 0, z: 0 }
     this.lookedAt = this.middleAt(clockDt, fallen?.near ?? 0)
     this.askForMap(now)

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 
 import { settingsNow } from '@/components/useSettings'
+import { useWeatPointers } from '@/components/useWeatPointers'
 import { type Hearing, type Host, Play } from '@/weat/play'
 import { fetchSounds, hearFrom, loadSounds, playSound, setVolume } from '@/weat/sound'
 import { shadowsOf } from '@/weat/stage'
@@ -37,6 +38,7 @@ export function WeatPreview({
   children?: ReactNode
   className?: string
 }) {
+  useWeatPointers()
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const words = useRef<HTMLDivElement>(null)
