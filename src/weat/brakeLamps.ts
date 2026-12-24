@@ -2,7 +2,7 @@ import type { Driver } from './carHarm'
 import { numbers } from './numbers'
 
 /** What slows a car lights its brake lamps from so much on (m/s²), and they stay lit until it is less than the second. Let roll, a car slows less than the first (`DRIVE.roll` in driving.ts, `COAST` in traffic.ts); let go of, the player's less than the second. */
-export const BRAKE_LAMPS = numbers('brakeLamps', { on: 3, off: 2 }, { on: [0.5, 30], off: [0, 30] })
+export const BRAKE_LAMPS = numbers('brakeLamps', { on: [0.5, 30], off: [0, 30] })
 /** How soon what is felt of its slowing follows it (1/s): the server tells of a car's speed only in steps, ten a second. */
 const FEEL_K = 12
 /** So slow (m/s) it stands. */
