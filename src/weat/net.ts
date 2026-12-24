@@ -32,8 +32,8 @@ import type { Rises } from './zones'
 
 /** What in a room someone lies or sits on. */
 export type RestsOn = { fixture: string; how: Rest }
-/** What the list of who is in the world tells of a player. `city`: where they are (cities.ts); null: in none. */
-export type Profile = { level: number; city: string | null }
+/** What everyone is told of a player: in the list of who is in the world, and over their head. `healthMost`: how much health they can have; `city`: where they are (cities.ts); null: in none. */
+export type Profile = { level: number; healthMost: number; city: string | null }
 export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: HeldKind | null; worn: Worn; /** None: one who chose none (model.ts genderOf). */ gender?: Gender; /** One of those out of a car (folk.ts), no player. */ isFolk?: true; /** None: they are on their feet. */ on?: RestsOn; /** (Of a player only.) */ profile?: Profile }
 /** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; another player, with what in hand (none: bare hands); a car, or one that blew up; or what they were under (effectKinds.ts). */
 export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; gear?: GearKind; effect?: EffectKind }
@@ -77,7 +77,7 @@ export type News =
   | { t: 'passes'; id: string; way: Way; door?: number; slot?: number; from: [x: number, z: number] }
   | { t: 'came'; player: PlayerInfo }
   | { t: 'went'; id: string }
-  /** A player, oneself too, is of another level now, or in another city. */
+  /** A player, oneself too, is of another level now, can have more or less health, or is in another city. */
   | { t: 'profile'; id: string; profile: Profile }
   /** A player lost so much health, here (`by`: struck by that player); and, with none left, fell here. */
   | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number; by?: string }

@@ -61,6 +61,7 @@ import { LandMap, NORTH_TURN } from './map'
 import { upClear } from './names'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
+import { clearOf, NAME_UP_PX, Overhead, OVERHEAD_R } from './overhead'
 import { homeFloorOf, Ride } from './ride'
 import { Film, turnFor, type Shot } from './replay'
 import { noneIn, ringIn } from './ring'
@@ -80,7 +81,7 @@ import { SwingDoors } from './swing'
 import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
-import { BAR, GROUND, KEY, LABEL } from './style'
+import { GROUND, KEY, LABEL } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { carInWay, MUZZLE_H, type Target, wayOfShot, wayToCar } from './shot'
 import { effort, pace, rest, stepEffort, strayNow, swinging } from './stats'
@@ -193,15 +194,15 @@ type Mover = Stood & { x: number; y: number; z: number; tx: number; ty: number; 
 type Under = { car: number; along: number; across: number }
 /** Where someone sits or lies: `isBack`, on their back; how far they are in it, 0 to 1, and whether they stay. */
 type Settled = Spot & { isBack: boolean; k: number; isIn: boolean }
-type Person = Mover & { id: string; worn: Worn; gender?: Gender; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
+type Person = Mover & { id: string; worn: Worn; gender?: Gender; /** What they rest on, and where on it. */ on?: RestsOn; spot?: Settled | null; holds: HeldKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; /** Their name; and under it, near, their level and their health. */ label: HTMLElement; bar: Overhead | null; isMate: boolean; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
 /** The player's gun being filled, or with nothing left to fill it (`isNone`), in that place of the pack, `until` then (ms); `round`: how far round them its ring is (filling.ts); `end`, `overS`: as of what is used. */
 type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; until: number; isNone: boolean; side: Side | null; round: number }
-type ZombieHere = Mover & { id: number; kind: ZombieKind; level: number; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level, and while it is being hurt how much health it has. */ bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
+type ZombieHere = Mover & { id: number; kind: ZombieKind; level: number; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level and its health; `barS`: hurt just now, and told from farther off. */ bar: Overhead | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
-type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
+type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; bar: Overhead | null; barS: number; fumeS: number }
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
@@ -1011,7 +1012,7 @@ export class Play {
     for (const id of [...this.uses.keys()]) this.over(id, false)
     this.uses.clear()
     this.stopFilling()
-    for (const p of this.players.values()) this.stage.remove(p.model), p.label.remove(), p.speech?.word.remove()
+    for (const p of this.players.values()) this.stage.remove(p.model), p.label.remove(), p.bar?.remove(), p.speech?.word.remove()
     for (const s of this.sheep.values()) this.stage.remove(s.model)
     for (const id of [...this.tablets.keys()]) this.dropTablet(id)
     for (const z of [...this.zombies.values(), ...this.dead]) this.stage.remove(z.model), z.bar?.remove()
@@ -1344,7 +1345,7 @@ export class Play {
     } else if (n.t === 'went') {
       const p = this.players.get(n.id)
       this.over(n.id, false)
-      if (p) this.stage.remove(p.model), p.label.remove(), p.speech?.word.remove(), this.players.delete(n.id)
+      if (p) this.stage.remove(p.model), p.label.remove(), p.bar?.remove(), p.speech?.word.remove(), this.players.delete(n.id)
       this.hears.shown({ count: this.countPlayers(), people: this.people() })
     } else if (n.t === 'profile') {
       const p = this.players.get(n.id)
@@ -2479,10 +2480,9 @@ export class Play {
       this.effects.fume(at.x, c.y + 0.95, at.z, k)
     }
     if ((c.barS -= dt) > 0) {
-      c.bar ??= this.word(HEALTH)
-      if (!c.bar.firstChild) c.bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-danger' }))
-      ;(c.bar.firstChild as HTMLElement).style.width = `${(1 - lost) * 100}%`
-      this.setWord(c.bar, c.x, c.y + sizeOf(c.look).h + 0.3, c.z)
+      c.bar ??= new Overhead(this.word(''))
+      c.bar.tell({ health: 1 - lost })
+      this.setWord(c.bar.at, c.x, c.y + sizeOf(c.look).h + 0.3, c.z)
     } else if (c.bar) c.bar.remove(), (c.bar = null)
   }
   /** A driver sounds the horn: heard, unless the street has been loud enough for now. */
@@ -2593,15 +2593,6 @@ export class Play {
     if (this.me && this.isIn && !this.lift && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k, this.room && roomZoneAt(this.room.plan, this.room.slot, { x, z }), who)
   }
 
-  /** What is over a zombie: its level, and a bar under that. */
-  private zombieBar(level: number) {
-    const all = this.word('flex flex-col items-center gap-1')
-    const [word, bar] = [ZOMBIE_LEVEL, HEALTH].map((className) => Object.assign(document.createElement('div'), { className }))
-    word.append(Object.assign(document.createElement('span'), { className: 'text-muted-foreground', textContent: t('weat.hud.level') }), `${level}`)
-    bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-danger' }))
-    all.append(word, bar)
-    return all
-  }
   private word(className: string, text = '') {
     const e = document.createElement('div')
     e.className = `absolute top-0 left-0 whitespace-nowrap will-change-transform ${className}`
@@ -2629,7 +2620,9 @@ export class Play {
   private people = (): Listed[] => [...(this.me ? [{ id: this.me.id, name: this.me.name, ...this.myProfile }] : []), ...[...this.players].filter(([, p]) => !p.isFolk).map(([id, { name, profile }]) => ({ id, name, ...profile }))]
   /** A mate's name is in the team's colour. */
   private nameMate(id: string) {
-    this.players.get(id)!.label.classList.toggle(MATE, this.team.members.some((m) => m.id === id))
+    const p = this.players.get(id)!
+    p.isMate = this.team.members.some((m) => m.id === id)
+    p.label.classList.toggle(MATE, p.isMate)
   }
   /** What a player says, over their head for a while: over their name, in it; in place of what they said before. */
   private speak(id: string, text: string) {
@@ -2670,7 +2663,7 @@ export class Play {
     this.link.send({ t: 'quitTeam' })
   }
   private addPlayer(p: PlayerInfo) {
-    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id, p.worn, p.gender, !p.isFolk), label: this.word(`${LABEL} empty:hidden`, p.isFolk ? '' : p.name) })
+    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id, p.worn, p.gender, !p.isFolk), label: this.word(`${LABEL} empty:hidden`, p.isFolk ? '' : p.name), bar: null, isMate: false })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     this.nameMate(p.id)
   }
@@ -3933,9 +3926,19 @@ export class Play {
       if (car) p.model.visible = false
       this.stage.outline(p.model, !p.isDown && Math.hypot(p.x - me.x, p.z - me.z) < OUTLINE_R ? 'other' : null)
       const over = p.isDown || p.passing?.isHidden ? null : car ? { x: car.x, y: car.y + sizeOf(car.look).h + 0.45, z: car.z } : { x: p.x, y: (p.drawnY ?? p.y) + PLAYER_H + 0.25, z: p.z }
-      if (over) this.setWord(p.label, over.x, over.y, over.z)
-      else p.label.style.visibility = 'hidden'
-      p.speech = this.speakOn(p.speech, over, SPEECH_OVER_NAME_PX, dt, said)
+      // (Not over what is told of the car they are in.)
+      const isTold = !!over && !!p.profile && Math.hypot(p.x - me.x, p.z - me.z) < OVERHEAD_R && !(car && car.barS > 0)
+      if (isTold) {
+        p.bar ??= new Overhead(this.word(''))
+        p.bar.tell({ level: p.profile!.level, health: p.health / p.profile!.healthMost, isHard: !p.isMate && isHard(p.profile!.level, this.level) })
+        this.setWord(p.bar.at, over.x, over.y, over.z)
+      } else if (p.bar) p.bar.remove(), (p.bar = null)
+      const nameUp = isTold ? NAME_UP_PX : 0
+      if (over) {
+        const { x, y } = this.stage.toPage(over.x, over.y, over.z)
+        this.putWord(p.label, x, y - nameUp)
+      } else p.label.style.visibility = 'hidden'
+      p.speech = this.speakOn(p.speech, over, SPEECH_OVER_NAME_PX + nameUp, dt, said)
     }
     const mine = this.carOf(me.id)
     this.speech = this.speakOn(this.speech, mine ? { x: mine.x, y: mine.y + sizeOf(mine.look).h + 0.1, z: mine.z } : { x: me.x, y: me.y - this.rise + PLAYER_H + 0.1, z: me.z }, SPEECH_OVER_HEAD_PX, dt, said)
@@ -4426,7 +4429,7 @@ export class Play {
     const isDark = !this.room && dayAt(this.now) < DARK_DAY
     const near = 1 - Math.exp(-dt * 11)
     const people = [...(this.fallen ? [] : [this.me!]), ...[...this.players.values()].filter((p) => !p.isDown)]
-    const levels: { word: HTMLElement; x: number; y: number; far: number }[] = []
+    const told: { bar: Overhead; x: number; y: number; far: number; isHurt: boolean }[] = []
     this.voices.pass(dt, this.me!)
     for (const z of this.zombies.values()) {
       const [fromX, fromY, fromZ] = [z.x, z.y, z.z]
@@ -4447,24 +4450,17 @@ export class Play {
       this.stage.outline(z.model, Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < OUTLINE_R ? (isDark ? 'foeInDark' : 'foe') : null)
       z.barS -= dt
       const far = Math.hypot(z.x - this.me!.x, z.z - this.me!.z)
-      if (z.barS > 0 || far < LEVEL_R) {
-        z.bar ??= this.zombieBar(z.level)
-        const [word, bar] = z.bar.children as unknown as HTMLElement[]
-        word.toggleAttribute('data-hard', isHard(z.level, this.level))
-        bar.hidden = z.barS <= 0
-        ;(bar.firstChild as HTMLElement).style.width = `${(z.health / zombieOf(z.kind, z.level).health) * 100}%`
-        const { x, y } = this.stage.toPage(z.x, (z.drawnY ?? z.y) + zombieOf(z.kind, z.level).h + 0.2, z.z)
-        this.putWord(z.bar, x, y)
-        levels.push({ word, x, y: bar.hidden ? y : y - LEVEL_UP_PX, far: bar.hidden ? far : far - LEVEL_R })
+      if (z.barS > 0 || far < OVERHEAD_R) {
+        z.bar ??= new Overhead(this.word(''))
+        const { h, health } = zombieOf(z.kind, z.level)
+        z.bar.tell({ level: z.level, health: z.health / health, isHard: isHard(z.level, this.level) })
+        const { x, y } = this.stage.toPage(z.x, (z.drawnY ?? z.y) + h + 0.2, z.z)
+        this.putWord(z.bar.at, x, y)
+        told.push({ bar: z.bar, x, y, far, isHurt: z.barS > 0 })
       } else if (z.bar) z.bar.remove(), (z.bar = null)
     }
-    // (In a crowd, those being hurt and then the nearest are told: no level lies over another.)
-    const told: typeof levels = []
-    for (const one of levels.sort((a, b) => a.far - b.far)) {
-      const isClear = told.every((o) => Math.abs(o.x - one.x) >= LEVEL_W_PX || Math.abs(o.y - one.y) >= LEVEL_H_PX)
-      one.word.classList.toggle('invisible', !isClear)
-      if (isClear) told.push(one)
-    }
+    const clear = clearOf(told)
+    for (const one of told) one.bar.show(clear.has(one), one.isHurt)
     for (const z of [...this.dead]) {
       z.deadS! += dt
       this.stage.outline(z.model, null)
@@ -4614,12 +4610,6 @@ const NAMES_APART_PX = 4
 const MATE = '!text-channel-team'
 /** Zombies and people so near are outlined where a building seen through covers them; and cars on their way, that come faster (m). With less daylight than so much (sun.ts `dayAt`), the zombies are wherever they stand. */
 const OUTLINE_R = 10
-/** So near, a zombie's level is told over it (m). */
-const LEVEL_R = 12
-/** The room its words take, and how far they are up over a bar (px). */
-const LEVEL_W_PX = 50
-const LEVEL_H_PX = 14
-const LEVEL_UP_PX = 10
 const CAR_OUTLINE_R = 20
 const DARK_DAY = 0.3
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
@@ -4638,6 +4628,3 @@ const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-wound [paint
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-coins [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--coins-edge)]'
 const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-highlight [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
 const GOT = 'text-[15px] font-semibold leading-none text-foreground [paint-order:stroke_fill] [-webkit-text-stroke:4px_var(--word-edge)]'
-/** A zombie's level; `data-hard`: far over the player's own. */
-const ZOMBIE_LEVEL = 'text-[12px] font-semibold leading-none tabular-nums text-foreground data-hard:text-destructive [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--popover)]'
-const HEALTH = `${BAR} h-1 w-10`
