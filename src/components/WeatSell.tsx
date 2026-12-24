@@ -12,7 +12,7 @@ import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { t } from '@/i18n'
 import type { Pack } from '@/weat/gear'
 import { offerFor, type SaleAsk, type Shop } from '@/weat/shops'
-import { BODY, NAME, NOTE, PICKED, PICKED_FROM, PICKED_TOLD, PICKING, WHOLE } from '@/weat/style'
+import { BODY, NAME, NOTE, PICK, PICKED, PICKED_FROM, PICKED_TOLD, PICKING, WHOLE } from '@/weat/style'
 
 // What a shop takes (weat/shops.ts `offerFor`), on the screen: all in the pack that it gives anything for; of one picked,
 // so many at once.
@@ -35,8 +35,8 @@ export function SellView({ shop, cash, pack, now, isAsked, onSell, pictureOf }: 
     <div className={PICKING}>
       <div role="group" aria-label={t('weat.pack.title')} className={PICKED_FROM}>
         {here.map(({ s: k, at: i }) => (
-          <GlassButton key={i} size="lg" aria-pressed={i === at} className={cn('!h-auto min-w-0 flex-col justify-start gap-1 !px-2 py-2.5', placeLook(i === at))} onMouseDown={keepNoFocus} onClick={() => (setPicked(i), setMany(k.n))}>
-            <Picture src={pictureOf(k.kind)} className="size-10" />
+          <GlassButton key={i} size="lg" aria-pressed={i === at} className={cn(PICK, placeLook(i === at))} onMouseDown={keepNoFocus} onClick={() => (setPicked(i), setMany(k.n))}>
+            <Picture src={pictureOf(k.kind)} className="size-10 max-sm:size-8" />
             <span className={cn(WHOLE, 'max-w-full text-center text-[13px] leading-4')}>
               <GearName stack={k} isPlain={i === at} />
               {k.n > 1 && ` ×${k.n}`}

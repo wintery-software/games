@@ -80,9 +80,11 @@ export const SMALL = 'text-[11px] leading-none font-semibold tabular-nums'
 /** A panel's width and room: one that asks or tells one thing, and one that holds things. On a phone it is nearly all of the screen. */
 export const PANEL_SMALL = 'w-[min(92vw,400px)]'
 export const PANEL = 'max-h-[82dvh] w-[min(94vw,680px)] overflow-y-auto max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3'
-/** What there is to pick from (`PICKED_FROM`) and the one picked (`PICKED`), in a window: side by side, or, in a narrow one, one row of it over the one picked. Each scrolls by itself. (Not less high than one row and what is done with the one picked: in a window with less room the whole of it scrolls.) */
-export const PICKING = 'flex min-h-60 flex-1 flex-col gap-3 @xl:min-h-0 @xl:flex-row landscape-phone:min-h-0 landscape-phone:flex-row'
+/** What there is to pick from (`PICKED_FROM`) and the one picked (`PICKED`), in a window: side by side, or, in a narrow one, one row of it over the one picked. Each scrolls by itself. (In a window too low for one row, a line of what is told and what is done with it, the whole of it scrolls.) */
+export const PICKING = 'flex flex-1 flex-col gap-3 @xl:min-h-0 @xl:flex-row landscape-phone:min-h-0 landscape-phone:flex-row'
 export const PICKED_FROM = 'grid shrink-0 auto-cols-[7.5rem] grid-flow-col auto-rows-min gap-2 overflow-x-auto overflow-y-hidden overscroll-contain @xl:min-h-0 @xl:flex-1 @xl:auto-cols-auto @xl:grid-flow-row @xl:grid-cols-3 @xl:overflow-x-hidden @xl:overflow-y-auto landscape-phone:min-h-0 landscape-phone:flex-1 landscape-phone:auto-cols-auto landscape-phone:grid-flow-row landscape-phone:grid-cols-3 landscape-phone:overflow-x-hidden landscape-phone:overflow-y-auto'
 /** The one picked: its name, what is told of it (`PICKED_TOLD`: as much as there is room for, the rest scrolled), and, always in sight under that, what is done with it. */
-export const PICKED = 'flex min-h-0 flex-1 flex-col gap-3 @xl:w-72 @xl:flex-none landscape-phone:w-76 landscape-phone:flex-none landscape-phone:gap-2'
-export const PICKED_TOLD = 'min-h-0 flex-1 overflow-y-auto overscroll-contain'
+export const PICKED = 'flex flex-1 flex-col gap-3 @xl:w-72 @xl:flex-none landscape-phone:w-76 landscape-phone:flex-none landscape-phone:gap-2'
+export const PICKED_TOLD = 'h-0 min-h-10 grow overflow-y-auto overscroll-contain'
+/** One of what there is to pick from. */
+export const PICK = '!h-auto min-w-0 flex-col justify-start gap-1 !px-2 py-2.5 max-sm:py-1.5'

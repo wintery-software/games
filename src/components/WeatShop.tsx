@@ -18,7 +18,7 @@ import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { shelfIn } from '@/weat/rooms/shops'
 import { kindName, placeName, thingName } from '@/weat/say'
 import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, SHELVES, shelfOf, shopOf, truckOf, type SaleAsk, type Shelf, type Shop, type ShopAsk, type ShopShows, type Stock } from '@/weat/shops'
-import { NAME, NOTE, PANEL, PANEL_SMALL, PICKED, PICKED_FROM, PICKED_TOLD, PICKING, VALUE, WHOLE } from '@/weat/style'
+import { NAME, NOTE, PANEL, PANEL_SMALL, PICK, PICKED, PICKED_FROM, PICKED_TOLD, PICKING, VALUE, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
@@ -38,7 +38,7 @@ const ON_CHOSEN = (inside: ReactNode) => <span className="text-chosen-foreground
 /** (Until what is there is known, no more than its name.) */
 export const isShopKnown = (shows: unknown) => !!shopOf((shows as Partial<ShopShows> | null)?.shop) && !!(shows as ShopShows).stock
 /** How large the window is. (What is in it is laid out by its width.) */
-export const SHOP_WINDOW = cn(PANEL, '@container flex h-[min(88dvh,760px)] w-[min(94vw,920px)] flex-col sm:h-[min(82dvh,620px)] landscape-phone:h-[calc(100dvh-1rem)] max-sm:gap-3 max-sm:[--window-least:min(31rem,100dvh_-_12rem)]')
+export const SHOP_WINDOW = cn(PANEL, '@container flex h-[min(88dvh,760px)] w-[min(94vw,920px)] flex-col sm:h-[min(82dvh,620px)] landscape-phone:h-[calc(100dvh-1rem)] max-sm:gap-3 max-sm:py-4 max-sm:[--window-least:min(31rem,100dvh_-_12rem)]')
 
 export const ShopPanel = (props: PanelProps) => (
   <GlassDialogContent className={isShopKnown(props.shows) ? SHOP_WINDOW : PANEL_SMALL}>
@@ -116,8 +116,8 @@ export function ShopView({ fixture, own, play, shows, ask, pictureOf }: Omit<Pan
             const left = leftAt(stock, k)
             const q = qualityOf(k)
             return (
-              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col justify-start gap-1 !px-2 py-2.5', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => setPicked(k)}>
-                <Picture src={pictureOf(k)} className={cn('size-10', !left && 'grayscale')} />
+              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn(PICK, placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => setPicked(k)}>
+                <Picture src={pictureOf(k)} className={cn('size-10 max-sm:size-8', !left && 'grayscale')} />
                 <span className={cn(WHOLE, 'max-w-full text-center text-[13px] leading-4')}>
                   <GearName stack={{ kind: k, q }} isPlain={k === kind} />
                   {boxText(k)}
