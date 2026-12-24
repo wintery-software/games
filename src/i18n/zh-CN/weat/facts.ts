@@ -22,6 +22,7 @@ export default {
     reloadTime: '装填时间',
     heard: '声响范围',
     spread: '散布',
+    recoil: '后坐力',
     place: '部位',
     takes: '使用时间',
     cures: '解除',
@@ -63,6 +64,7 @@ export default {
     burstRange: '自爆范围',
     callRange: '警报范围',
     inflicts: '造成状态',
+    weakPoint: '弱点',
     // What the parts put on a weapon change besides.
     criticalChance: '暴击几率',
     bleedChance: '流血几率',

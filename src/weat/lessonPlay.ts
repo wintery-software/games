@@ -17,6 +17,7 @@ import { MUZZLE_H } from './shot'
 import { doingsOf, type Doing } from './doings'
 import type { Land } from './land'
 import { NORTH_TURN } from './map'
+import { ZOOM_FIRST } from './mapZoom'
 import { swingingOf } from './motion'
 import type { Using } from './play'
 import type { Timed } from './ring'
@@ -69,6 +70,8 @@ export type LessonShown = {
   pack: Pack
   hand: number
   panel: 'pack' | 'store' | 'map' | null
+  /** How near the small map is (mapZoom.ts). */
+  mapZoom: number
   /** The places picked in the open pack. */
   picked: readonly number[]
   /** The place of the pack whose thing is dragged. */
@@ -84,7 +87,7 @@ export type LessonShown = {
   /** At the wheel: the screen has a car's buttons. */
   isDriving: boolean
 }
-export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, picked: [], dragged: null, thing: null, fill: null, using: null, chat: null, isDriving: false }
+export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, mapZoom: ZOOM_FIRST, picked: [], dragged: null, thing: null, fill: null, using: null, chat: null, isDriving: false }
 
 /** What a lesson does, step by step: each step gives how long until the next (s); 0, the next frame. */
 export type Script = (t: LessonPlay) => Generator<number, void>

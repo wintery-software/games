@@ -1,11 +1,12 @@
 // Blows, shots, blasts and what they leave one with, on the admin page.
 
 import { STRIKES } from '../affixes'
+import { shotShare } from '../carHarm'
 import { POINTS_MAX } from '../attributes'
 import { BOMB_BLAST_R, HEALTH_MAX } from '../day'
 import { EFFECTS, type EffectKind, effectOf } from '../effectKinds'
 import { FISTS, GEAR_KINDS, gearOf, SPOILED, type Weapon, WEAPON_KINDS } from '../gear'
-import { asideOf, type Gun, GUNS, type GunKind, leftAt, leftOnPlayers, mostOf, SHOT } from '../guns'
+import { AMMO, type AmmoKind, asideOf, type Gun, GUNS, type GunKind, leftAt, leftOnPlayers, mostOf, PIERCE, pierced, SHOT } from '../guns'
 import { BLAST, blastAt, gravesOf, varied } from '../harm'
 import { BLOWS, sweepAt } from '../horde'
 import { climbOf, shakeOf, thrownAfter } from '../recoil'
@@ -16,6 +17,7 @@ import { type Fact, type GameFunction, HEALTH, over, share, until } from './kind
 import { effectWord, gearWord, pickOf, ROBOT_INPUT, robotWord, WEAPON_INPUT } from './words'
 
 const GUN_KINDS = Object.keys(GUNS) as GunKind[]
+const AMMO_KINDS = Object.keys(AMMO) as AmmoKind[]
 /** Where the numbers that only take health away, second by second, begin with a name. */
 const LOSING: readonly EffectKind[] = ['bleeding', 'hemorrhage', 'poison', 'infection']
 /** So much health is left a second later. */
@@ -94,12 +96,11 @@ export const COMBAT: readonly GameFunction[] = [
     formula: [
       '[伤害] = [单发伤害] × [伤害浮动] × [距离系数]',
       '[距离系数] = 1 − max(0, [距离] ÷ [最大射程] − {fallsFrom})',
-      '对玩家：× {onPlayers} × min(1, {playersFar} ÷ [距离])，对车辆：× {onCars}',
+      '对玩家：× {onPlayers} × min(1, {playersFar} ÷ [距离])',
       '散布：步行时 × {strayWalk}，奔跑时 × {strayRun}',
     ],
     params: {
       onPlayers: { name: '对玩家的伤害比例', ...share },
-      onCars: { name: '对车辆的伤害比例', ...share },
       strayWalk: { name: '步行散布倍数', unit: '倍' },
       strayRun: { name: '奔跑散布倍数', unit: '倍' },
       fallsFrom: { name: '伤害开始衰减的射程比例', ...share },
@@ -123,9 +124,31 @@ export const COMBAT: readonly GameFunction[] = [
         return [
           { name: '对智械的单发伤害', value: one },
           { name: '对玩家的单发伤害', value: one * leftOnPlayers(far) * SHOT.onPlayers },
-          { name: '对车辆的单发伤害', value: one * SHOT.onCars },
+          { name: '对车身的单发伤害', value: one * shotShare('body', PIERCE[g.ammo]) },
           { name: '散布角度', unit: '度', value: spread },
           { name: '最大偏离', unit: '米', value: far * Math.tan((spread * Math.PI) / 180) },
+        ]
+      },
+    },
+  },
+  {
+    id: 'pierce',
+    name: '子弹穿透力',
+    group: 'combat',
+    formula: ['[穿透后的伤害比例] = [未穿透时的比例] + (1 − [未穿透时的比例]) × [穿透力]', '穿透力为 0 时完全不能穿透，为 100% 时伤害全部保留'],
+    params: Object.fromEntries(AMMO_KINDS.map((k) => [k, { name: gearWord(k), ...share }])),
+    pages: [{ id: 'functions/carShot', name: '枪击车辆伤害' }],
+    bars: [{ name: '各弹种穿透力', y: share, of: () => AMMO_KINDS.map((k) => ({ name: gearWord(k), value: PIERCE[k] })) }],
+    trial: {
+      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('m82')), LEVEL_INPUT],
+      facts: ({ gun, level }) => {
+        const g: Gun = GUNS[GUN_KINDS[gun]]
+        const { health, guard = 1 } = robotOf('riot', level)
+        const front = g.damage * g.pellets * pierced(guard, PIERCE[g.ammo])
+        return [
+          { name: '穿透力', ...share, value: PIERCE[g.ammo] },
+          { name: `正面射击${robotWord('riot')}的单发伤害`, value: front },
+          { name: `正面击毁${robotWord('riot')}所需发数`, unit: '发', value: front > 0 ? Math.ceil(health / front) : null, none: '无法击毁' },
         ]
       },
     },

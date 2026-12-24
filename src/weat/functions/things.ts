@@ -4,7 +4,7 @@
 import { affixAt, isFoodAffix } from '../affixes'
 import { CLOTHES, type Clothing, type ClothingKind } from '../clothes'
 import type { EffectKind } from '../effectKinds'
-import { type Food, GEAR_KINDS, gearIn, gearOf, type GearKind, isGraded, type Medicine } from '../gear'
+import { type Food, GEAR_KINDS, gearIn, gearOf, type GearKind, isGraded, type Medicine, stackOf } from '../gear'
 import { numberKeys } from '../numbers'
 import type { Quality } from '../quality'
 import { RECIPES } from '../recipes'
@@ -17,7 +17,7 @@ import { affixWord, effectWord, gearWord, pickOf, QUALITY_WORDS, robotWord, stat
 const KG = { unit: '千克' }
 const SECONDS = { unit: '秒' }
 const DAYS = { unit: '天' }
-const WEIGHT: Record<string, Param> = { kg: { name: '重量', ...KG }, stack: { name: '每格数量', unit: '件' } }
+const WEIGHT: Record<string, Param> = { kg: { name: '重量', ...KG } }
 const QUALITY_INPUT = pickOf('q', '品质', QUALITY_WORDS)
 const kindsOf = (is: string) => GEAR_KINDS.filter((k) => gearOf(k).is === is)
 /** (Those with numbers under that name, of what it has besides: an effect each, for so long.) */
@@ -80,16 +80,16 @@ const ammo = (kind: GearKind): GameFunction => ({
   name: gearWord(kind),
   group: 'ammo',
   formula: ['[每盒重量] = {box} × {kg}'],
-  params: { kg: { name: '单发重量', ...KG }, stack: { name: '每格数量', unit: '发' }, box: { name: '每盒数量', unit: '发' } },
+  params: { kg: { name: '单发重量', ...KG }, box: { name: '每盒数量', unit: '发' } },
   trial: {
     inputs: [{ key: 'n', name: '弹药数', unit: '发', first: 100, from: 1, to: 500, step: 1 }],
     facts: ({ n }) => {
-      const { kg, stack } = gearOf(kind) as { kg: number; stack: number }
-      return [{ name: '总重量', ...KG, value: n * kg }, { name: '占用格数', unit: '格', value: Math.ceil(n / stack) }]
+      const { kg } = gearOf(kind)
+      return [{ name: '总重量', ...KG, value: n * kg }, { name: '占用格数', unit: '格', value: Math.ceil(n / stackOf(kind)) }]
     },
   },
 })
-const material = (kind: GearKind): GameFunction => ({ id: `material-${kind}`, name: gearWord(kind), group: 'materials', formula: ['[每格重量] = {stack} × {kg}'], params: WEIGHT })
+const material = (kind: GearKind): GameFunction => ({ id: `material-${kind}`, name: gearWord(kind), group: 'materials', formula: ['[总重量] = [数量] × {kg}'], params: WEIGHT })
 
 const RECIPES_SHOWN: readonly GameFunction[] = RECIPES.map((r) => ({
   id: `recipe-${r.id}`,

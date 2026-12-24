@@ -6,7 +6,7 @@ import { GOALS, nearR } from '../alliance'
 import { HEALTH_MAX } from '../day'
 import { valueOf } from '../economy'
 import { ERRANDS, errandsEveryMs } from '../errands'
-import { CONSUMING, GEAR_KINDS, type GearKind } from '../gear'
+import { CONSUMING, GEAR_KINDS, type GearKind, STACKS } from '../gear'
 import { SENSES, WINDUP } from '../horde'
 import '../lying'
 import { numberKeys } from '../numbers'
@@ -41,6 +41,14 @@ export const HABITS: readonly GameFunction[] = [
     group: 'body',
     formula: ['首次进入世界或复活后 [无敌时间] {proofS}，主动攻击时立即结束', '复活位置 {clearR} 内的智械被移除'],
     params: { proofS: { name: '无敌时间', ...SECONDS }, clearR: { name: '移除智械的范围', ...METRES } },
+  },
+  {
+    id: 'stacks',
+    name: '每格数量',
+    group: 'body',
+    formula: ['食物、药品、弹药与材料的 [每格数量] = {n}；武器与服装每格一件'],
+    params: { n: { name: '每格数量', unit: '件' } },
+    trial: { inputs: [{ key: 'n', name: '数量', unit: '件', first: 250, from: 1, to: 1000, step: 1 }], facts: ({ n }) => [{ name: '占用格数', unit: '格', value: Math.ceil(n / STACKS.n) }] },
   },
 ]
 

@@ -32,6 +32,7 @@ export const STATS = {
   effort: { name: 'weat.fact.staminaCost', is: 'share', isLess: true, digits: 2, of: (g) => swingCost(weapon(g)), put: (g, v) => ({ easy: 1 - v / swingCost(weapon(g)) }) },
   range: { name: 'weat.fact.range', is: 'share', digits: 1, of: (g) => gun(g).range, put: (_, range) => ({ range: Math.min(RANGE_CAP, range) }) },
   spread: { name: 'weat.fact.spread', is: 'share', isLess: true, digits: 3, unit: '°', of: (g) => gun(g).spreadDeg, put: (_, spreadDeg) => ({ spreadDeg }) },
+  recoil: { name: 'weat.fact.recoil', is: 'share', isLess: true, digits: 2, of: (g) => gun(g).recoil, put: (_, recoil) => ({ recoil }) },
   reload: { name: 'weat.fact.reloadTime', is: 'share', isLess: true, digits: 2, of: (g) => gun(g).reloadS, put: (_, reloadS) => ({ reloadS }) },
   holds: { name: 'weat.fact.holds', is: 'share', digits: 0, of: (g) => gun(g).holds, put: (_, holds) => ({ holds }) },
   heard: { name: 'weat.fact.heard', is: 'share', isLess: true, digits: 0, of: (g) => gun(g).heard, put: (_, heard) => ({ heard }) },
@@ -107,7 +108,7 @@ const SORTS = {
   shortBarrel: { category: 'barrel', fits: isLong, does: ['rate', 'kg', 'range', 'heard'] },
   // (One is of no use on a revolver: it is loud at its cylinder too.)
   suppressor: { category: 'barrel', fits: (kind, g) => isGun(kind, g) && gun(g).feed !== 'cylinder', does: ['heard', 'kg', 'range'] },
-  brake: { category: 'barrel', fits: isGun, does: ['spread', 'heard'] },
+  brake: { category: 'barrel', fits: isGun, does: ['spread', 'recoil', 'heard'] },
   choke: { category: 'barrel', fits: isShotgun, does: ['spread'] },
 
   redDot: { category: 'sight', fits: isGun, does: ['spread', 'rate'] },
@@ -116,7 +117,7 @@ const SORTS = {
 
   foregrip: { category: 'ergonomics', fits: (kind, g) => isCarbine(kind, g) || isShotgun(kind, g), does: ['spread', 'kg'] },
   texturedGrip: { category: 'ergonomics', fits: isGun, does: ['reload', 'rate'] },
-  recoilStock: { category: 'ergonomics', fits: isLong, does: ['spread', 'kg'] },
+  recoilStock: { category: 'ergonomics', fits: isLong, does: ['spread', 'recoil', 'kg'] },
   skeletonStock: { category: 'ergonomics', fits: isLong, does: ['kg', 'reload', 'spread'] },
   largeGrip: { category: 'ergonomics', fits: isHandgun, does: ['spread', 'kg'] },
 

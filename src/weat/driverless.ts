@@ -3,11 +3,15 @@
 // turns round for another go, and gives up once it has struck them, lost them or tried for long enough; then it finds
 // its way back to a lane. It turns no quicker than a car a player drives (driving.ts), so that one gets out of its
 // way by stepping aside late, or by going where no car can. The traffic (traffic.ts) moves it, and strikes with it.
+// What it sees with may be shot off (taxiEyes.ts): it has no one on a side it no longer sees to; and without what it
+// finds its way by it is after no one, and goes wherever its wheels take it until it stands.
 
-import { CAR_W, outOfCar, type CarInfo } from './cars'
+import { CAR_W, ofCar, outOfCar, type CarInfo } from './cars'
 import { drive, DRIVE, type Driven } from './driving'
 import { isInside, type Grid } from './grid'
+import { numbers } from './numbers'
 import { isOpen } from './shot'
+import { type Loss, lossOf, seesTo, TAXIS_HAVE } from './taxiEyes'
 
 type Point = { x: number; y: number; z: number }
 /** One it may be after. `isDriving`: at the wheel of a car. */
@@ -35,31 +39,28 @@ export type Hunt = {
   floors?: Driven['floors']
   /** What was told last of what it does. */
   told: TaxiDoes | null
+  /** What each of the things it sees with has taken (as taxiEyes.ts has them); who shot off what it found its way by, and when; and what it does since, for how long. */
+  taken: number[]
+  lostBy: string | null
+  lostAt: number
+  whim: { v: number; steer: number; until: number } | null
 }
-/** It has found someone; goes for them; stops and backs, to come round; or is done with them. */
-export type TaxiDoes = 'locks' | 'charges' | 'backs' | 'rests'
-export const calm = (): Hunt => ({ who: null, since: 0, goAt: 0, seenAt: 0, last: { x: 0, y: 0, z: 0 }, restUntil: 0, backS: 0, stuckS: 0, bumps: 0, aside: 0, lookAt: 0, steer: 0, told: null })
+/** It has found someone; goes for them; stops and backs, to come round; is done with them; or finds its way no more. */
+export type TaxiDoes = 'locks' | 'charges' | 'backs' | 'rests' | 'lost'
+export const calm = (): Hunt => ({ who: null, since: 0, goAt: 0, seenAt: 0, last: { x: 0, y: 0, z: 0 }, restUntil: 0, backS: 0, stuckS: 0, bumps: 0, aside: 0, lookAt: 0, steer: 0, told: null, taken: [], lostBy: null, lostAt: 0, whim: null })
 
-/** Of the cars that come, so many are one (0 to 1); none within so far of another (m), or of where one was lately: gone, or destroyed (s). */
-export const TAXI_SHARE = 0.05
+/**
+ * Of the cars that come, so many are one (`share`), and none where one was lately: gone (`goneS`), or destroyed
+ * (`destroyedS`). It sees so far, by day and by night (`sees`, m); one it is after, a little farther (`keeps`). From its
+ * horn it is `warnS` until it goes for them, as fast as `v` (m/s). It gives up on one it has been after for `mostS`, and
+ * rests: `restS`, or `restStruckS` once it has struck them. Whoever destroys one has `xp` for it.
+ */
+export const TAXI_HUNT = numbers('taxiHunt', { share: [0, 1], sees: [1, 100], keeps: [1, 150], warnS: [0, 10], v: [2, 30], mostS: [1, 300], restS: [0, 300], restStruckS: [0, 300], goneS: [0, 3600], destroyedS: [0, 3600], xp: [0, 10_000, 'whole'] })
+/** None comes within so far of another (m). */
 export const TAXI_APART = 280
-export const QUIET_S = { gone: 90, destroyed: 240 } as const
-/** What a player does to one counts so many times: it has no one in it to be frightened. */
-export const TAXI_HARM = 1.5
-/** Whoever destroys one has so much experience for it. */
-export const TAXI_XP = 60
-/** It sees so far, by day and by night (m); one it is after, a little farther. */
-const SEE_R = 35
-const KEEP_R = 55
-/** From its horn until it goes for them (s). */
-export const WARN_S = 1.1
-/** It gives up on one it has not seen for so long, or has been after for so long; then it rests: after that, and after it has struck them (s). */
+/** It gives up on one it has not seen for so long (s). */
 const LOST_S = 4
-const HUNT_MOST_S = 25
-const REST_S = 12
-const REST_STRUCK_S = 9
-/** As fast as it goes at them, and back to its lane (m/s); so far off its way it slows, to so much, to come round (rad, m/s). */
-export const HUNT_V = 12
+/** As fast as it goes back to its lane (m/s); so far off its way it slows, to so much, to come round (rad, m/s). */
 const HOME_V = 6
 const TURN_AT = 0.6
 const TURN_V = 5.5
@@ -81,8 +82,35 @@ const BODY_H = 1.1
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
+/**
+ * What it does with nothing to find its way by, one after another by chance (`share`): as fast as it means to go (m/s;
+ * backwards under 0), its wheel held so far to one side (0 to 1), for so long (s). The tall one, which does not know where
+ * it is, swerves, goes round and round, and stands on its brakes. The golden one, blind to what is before it, takes all
+ * for something in its way: it brakes, creeps on a little, and brakes again. The first of each is what it does at once.
+ */
+const WHIMS: Record<Loss, readonly { share: number; v: number; steer: readonly [number, number]; s: readonly [number, number] }[]> = {
+  strays: [
+    { share: 4, v: 10, steer: [0.45, 1], s: [0.6, 1.5] },
+    { share: 3, v: 6.5, steer: [1, 1], s: [1.8, 3.4] },
+    { share: 2, v: 0, steer: [0, 0.6], s: [0.5, 1.3] },
+    { share: 1.5, v: -4, steer: [0.4, 1], s: [0.7, 1.4] },
+  ],
+  falters: [
+    { share: 1, v: 0, steer: [0, 0.1], s: [0.7, 1.5] },
+    { share: 1, v: 3, steer: [0, 0.2], s: [0.5, 1.1] },
+  ],
+}
+
+/** No faster than this (m/s) for so long (s), it stands against something. */
+const ASTRAY = { stuckV: 0.5, stuckS: 0.4 }
+
 type Taxi = CarInfo & { hunt: Hunt }
-export const canSee = (c: Point, p: Point, grid: Grid, r = SEE_R) => Math.hypot(p.x - c.x, p.z - c.z) < r && Math.abs(p.y - c.y) < 4 && isOpen(grid, { x: c.x, y: c.y + EYE_H, z: c.z }, { x: p.x, y: p.y + BODY_H, z: p.z })
+export const lossOfTaxi = (c: CarInfo) => lossOf(c.look, c.harm.eyes)
+export const isSeenBy = (c: CarInfo, p: { x: number; z: number }) => {
+  const { along, across } = ofCar(c, p)
+  return seesTo(c.look, c.harm.eyes ?? 0, along, across)
+}
+const canSee = (c: CarInfo, p: Point, grid: Grid, r = TAXI_HUNT.sees) => Math.hypot(p.x - c.x, p.z - c.z) < r && Math.abs(p.y - c.y) < 4 && isSeenBy(c, p) && isOpen(grid, { x: c.x, y: c.y + EYE_H, z: c.z }, { x: p.x, y: p.y + BODY_H, z: p.z })
 const mayHunt = (p: Quarry) => !p.isFolk && !p.isSpared
 
 /** Whom it is after now, for all it sees: whether it has just found someone. */
@@ -92,8 +120,8 @@ export function watch(c: Taxi, people: readonly Quarry[], time: number, grid: Gr
   hunt.lookAt = time + LOOK_EVERY_S
   if (hunt.who !== null) {
     const p = people.find((q) => q.id === hunt.who)
-    if (p && mayHunt(p) && canSee(c, p, grid, KEEP_R)) (hunt.seenAt = time), (hunt.last = { x: p.x, y: p.y, z: p.z })
-    if (!p || !mayHunt(p) || time - hunt.seenAt > LOST_S || time - hunt.since > HUNT_MOST_S) giveUp(c, time, REST_S)
+    if (p && mayHunt(p) && canSee(c, p, grid, TAXI_HUNT.keeps)) (hunt.seenAt = time), (hunt.last = { x: p.x, y: p.y, z: p.z })
+    if (!p || !mayHunt(p) || time - hunt.seenAt > LOST_S || time - hunt.since > TAXI_HUNT.mostS) giveUp(c, time, TAXI_HUNT.restS)
     return false
   }
   if (time < hunt.restUntil) return false
@@ -107,14 +135,15 @@ export function watch(c: Taxi, people: readonly Quarry[], time: number, grid: Gr
 }
 /** It has found them, or been struck by them. */
 export function goFor({ hunt }: Taxi, p: Point & { id: string }, time: number) {
-  Object.assign(hunt, { who: p.id, since: time, goAt: time + WARN_S, seenAt: time, last: { x: p.x, y: p.y, z: p.z }, backS: 0, stuckS: 0 })
+  Object.assign(hunt, { who: p.id, since: time, goAt: time + TAXI_HUNT.warnS, seenAt: time, last: { x: p.x, y: p.y, z: p.z }, backS: 0, stuckS: 0 })
 }
-export function giveUp({ hunt }: Taxi, time: number, restS: number = REST_STRUCK_S) {
+export function giveUp({ hunt }: Taxi, time: number, restS: number = TAXI_HUNT.restStruckS) {
   Object.assign(hunt, { who: null, restUntil: time + restS, backS: 0, stuckS: 0 })
 }
 /** What it does now, if that is another thing than was told last; it is told by that. */
-export function newsOf({ hunt }: Taxi, time: number): TaxiDoes | null {
-  const does = hunt.who === null ? (hunt.told && 'rests') : time < hunt.goAt ? 'locks' : hunt.backS > 0 ? 'backs' : 'charges'
+export function newsOf(c: Taxi, time: number): TaxiDoes | null {
+  const { hunt } = c
+  const does = lossOfTaxi(c) ? 'lost' : hunt.who === null ? (hunt.told && 'rests') : time < hunt.goAt ? 'locks' : hunt.backS > 0 ? 'backs' : 'charges'
   if (does === hunt.told) return null
   return (hunt.told = does)
 }
@@ -168,12 +197,42 @@ function steerTo(c: Taxi, to: { x: number; z: number }, v: number, power: number
   if (c.v > FREE_V) hunt.bumps = 0
   return hit
 }
+/** It finds its way no more, by whose doing. */
+export function lose({ hunt }: Taxi, by: string | null, time: number) {
+  Object.assign(hunt, { who: null, lostBy: by, lostAt: time, whim: null, backS: 0, stuckS: 0 })
+}
+/** On, with nothing to find its way by; after long enough it stands, for good. */
+export function goAstray(c: Taxi, loss: Loss, power: number, dt: number, time: number, grid: Grid, others: readonly CarInfo[], rnd: () => number) {
+  const { hunt } = c
+  const isDone = time - hunt.lostAt > (loss === 'strays' ? TAXIS_HAVE.straysS : TAXIS_HAVE.faltersS)
+  if (!isDone && (!hunt.whim || time >= hunt.whim.until)) {
+    const all = WHIMS[loss]
+    let at = rnd() * all.reduce((sum, w) => sum + w.share, 0)
+    const { v, steer, s } = hunt.whim ? (all.find((w) => (at -= w.share) < 0) ?? all[0]) : all[0]
+    const between = ([a, b]: readonly [number, number]) => a + (b - a) * rnd()
+    hunt.whim = { v, steer: between(steer) * (rnd() < 0.5 ? -1 : 1), until: time + between(s) }
+  }
+  const { v, steer } = isDone ? { v: 0, steer: 0 } : hunt.whim!
+  const most = Math.abs(v)
+  const wheel = { gas: Math.sign(v), steer, isBraking: !v || (c.v * v > 0 && Math.abs(c.v) > most + 1.5) }
+  const d: Driven = { x: c.x, y: c.y, z: c.z, facing: c.facing, tilt: c.tilt, v: c.v, steer: hunt.steer, floors: hunt.floors }
+  const hit = drive(d, c.look, wheel, (most / (v < 0 ? DRIVE.backV : DRIVE.v)) * power, dt, grid, others)
+  Object.assign(c, { x: d.x, y: d.y, z: d.z, facing: turned(d.facing), tilt: d.tilt, v: d.v })
+  Object.assign(hunt, { steer: d.steer, floors: d.floors })
+  // (Off again from what it ran into, or stands against, the other way.)
+  hunt.stuckS = v && Math.abs(c.v) < ASTRAY.stuckV ? hunt.stuckS + dt : 0
+  if (loss === 'strays' && v && !isDone && hunt.stuckS > ASTRAY.stuckS) {
+    hunt.stuckS = 0
+    hunt.whim = { v: v > 0 ? -4 : 6.5, steer: (0.3 + 0.7 * rnd()) * (rnd() < 0.5 ? -1 : 1), until: time + 0.7 + 0.8 * rnd() }
+  }
+  return hit
+}
 /** At whoever it is after, or where it saw them last. */
 export function chase(c: Taxi, people: readonly Quarry[], power: number, dt: number, time: number, grid: Grid, others: readonly CarInfo[]) {
   const p = people.find((q) => q.id === c.hunt.who)
   const isSeen = p && time - c.hunt.seenAt < LOOK_EVERY_S * 2
   const theirs = p?.isDriving ? others.find((o) => o.harm.who === p.id) : undefined
-  return steerTo(c, isSeen ? p : c.hunt.last, HUNT_V, power, dt, time, grid, others, theirs?.id ?? null)
+  return steerTo(c, isSeen ? p : c.hunt.last, TAXI_HUNT.v, power, dt, time, grid, others, theirs?.id ?? null)
 }
 /** Back to a place on a lane. */
 export const goHome = (c: Taxi, to: { x: number; z: number }, power: number, dt: number, time: number, grid: Grid, others: readonly CarInfo[]) => steerTo(c, to, HOME_V, power, dt, time, grid, others, null)

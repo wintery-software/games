@@ -96,7 +96,7 @@ const contentOf = (untranslated: number, ready: number): readonly AdminPage[] =>
     ),
     View: Functions,
   },
-  { id: 'tips', name: '提示与牢骚', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
+  { id: 'tips', name: '文本', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },
   { id: 'camera', name: '镜头', icon: Video, isWide: true, View: WeatAdminCamera },
   { id: 'map', name: '地图建筑', icon: MapPinned, isWide: true, View: WeatAdminMap },

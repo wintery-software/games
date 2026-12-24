@@ -4,7 +4,7 @@ import { lookOf } from '@/weat/look'
 import { HEALTH_MAX, type Rules } from '@/weat/day'
 import { type Effects, give, isLame, restOf } from '@/weat/effectKinds'
 import { type Kept, World } from '@/weat/game'
-import { addTo, FISTS, GEAR, gearOf, isSpoiled, move, newPack, newStack, type Pack, PACK_SLOTS, swingCost, weaponAt } from '@/weat/gear'
+import { addTo, FISTS, GEAR, gearOf, isSpoiled, move, newPack, newStack, type Pack, PACK_SLOTS, STACKS, swingCost, weaponAt } from '@/weat/gear'
 import { chunkOf, HEIGHT } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
 import { isLyingSeen, liesMs } from '@/weat/lying'
@@ -419,8 +419,8 @@ describe('what is carried', () => {
   })
   test('goes on others of its kind, then in the first empty place, and what does not fit is left', () => {
     const pack = newPack(NOON)
-    expect(addTo(pack, newStack('water', NOON, 7))).toBe(0)
-    expect(pack.slice(1, 3).map((s) => s?.n)).toEqual([5, 2])
+    expect(addTo(pack, newStack('water', NOON, STACKS.n + 2))).toBe(0)
+    expect(pack.slice(1, 3).map((s) => s?.n)).toEqual([STACKS.n, 2])
     const full: Pack = Array.from({ length: PACK_SLOTS }, () => newStack('knife', NOON))
     expect(addTo(full, newStack('water', NOON, 3))).toBe(3)
   })

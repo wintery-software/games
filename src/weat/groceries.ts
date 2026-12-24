@@ -8,8 +8,8 @@ import { type KindOf, presetFor } from './numbers'
 
 /** All that is told in numbers of what is eaten or put on, as things.json has it. What is there besides these is an effect, for so long (s). */
 export function remedyOf(numbers: Readonly<Record<string, number>>) {
-  const { health, stamina, takesS, kg, stack, roomDays, fridgeDays, ...gives } = numbers
-  return { health, stamina, takesS, kg, stack, roomDays, fridgeDays, ...(Object.keys(gives).length && { gives: gives as Partial<Record<EffectKind, number>> }) }
+  const { health, stamina, takesS, kg, roomDays, fridgeDays, ...gives } = numbers
+  return { health, stamina, takesS, kg, roomDays, fridgeDays, ...(Object.keys(gives).length && { gives: gives as Partial<Record<EffectKind, number>> }) }
 }
 export const food = (kind: KindOf<'food'>, more: Partial<Pick<Food, 'gives' | 'cures' | 'isDrink'>> = {}): Food => ({ is: 'food', ...remedyOf(presetFor('food', kind)), ...more })
 

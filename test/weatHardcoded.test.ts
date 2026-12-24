@@ -78,7 +78,7 @@ const LEFT: Record<string, Record<string, string>> = {
     allianceGuards: 'COME_R GO_R UNDER_TOWERS_Y NEAR_FENCE_R LOOK_EVERY_S ERROR_RAD AIMS_S LOOKS_S RESTS_S LOOKS_ASIDE_RAD NEAR_R STROLL_K THERE_R STUCK_S TURN_K SHELTER_LOST_S',
   },
 }
-const RULES = ['gear', 'groceries', 'dishes', 'clothes', 'guns', 'recipes', 'shops', 'errands', 'work', 'zones', 'robots', 'loot', 'affixes', 'weaponAffixes', 'quality', 'harm', 'stats', 'stamina', 'attributes', 'alliance', 'economy', 'economyFields', 'priceRates', 'market', 'effectKinds', 'medical', 'day', 'lying', 'forge', 'luck', 'luckPolicy', 'home', 'horde', 'staff', 'allianceGuards', 'recoil']
+const RULES = ['gear', 'groceries', 'dishes', 'clothes', 'guns', 'recipes', 'shops', 'errands', 'work', 'zones', 'robots', 'loot', 'affixes', 'weaponAffixes', 'quality', 'harm', 'stats', 'stamina', 'attributes', 'alliance', 'economy', 'economyFields', 'priceRates', 'market', 'effectKinds', 'carHarm', 'driverless', 'medical', 'day', 'lying', 'forge', 'luck', 'luckPolicy', 'home', 'horde', 'staff', 'allianceGuards', 'recoil']
 /** The constants of a module with a number written in them. */
 function writtenIn(module: string) {
   const code = readFileSync(new URL(`../src/weat/${module}.ts`, import.meta.url), 'utf8')

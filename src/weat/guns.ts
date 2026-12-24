@@ -21,9 +21,9 @@ import { type KindOf, numbers, numbersAt, presetFor, presetOf } from './numbers'
  */
 export type Gun = { is: 'gun'; /** How fast the real one's bullet leaves its muzzle (m/s), with the round it is most sold with: how fast it is seen to go. */ muzzleV: number; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; rangeMost: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; recoil: number; hits: number; heard: number; airMiss: number; isLong: boolean; feed: 'magazine' | 'cylinder' | 'tube' | 'internal' | 'clip'; isManual?: boolean; isAutomatic?: boolean; isOld?: boolean; critical?: number; rending?: number; moreXp?: number }
 /** `box`: how many are sold in one, at its one price. */
-export type Ammo = { is: 'ammo'; kg: number; stack: number; box: number }
+export type Ammo = { is: 'ammo'; kg: number; box: number }
 
-const ammo = (kind: KindOf<'ammo'>): Ammo => ({ is: 'ammo', kg: 0, stack: 1, box: 1, ...presetFor('ammo', kind) })
+const ammo = (kind: KindOf<'ammo'>): Ammo => ({ is: 'ammo', kg: 0, box: 1, ...presetFor('ammo', kind) })
 export const AMMO = {
   rimfireRounds: ammo('rimfireRounds'),
   pistolRounds: ammo('pistolRounds'),
@@ -95,8 +95,13 @@ export const GUNS = Object.fromEntries(
 ) as Record<GunKind, Gun>
 /** One of those that is not its own, of every gun that has it. */
 export const gunDefaults = (of: 'lack' | GunBox) => Object.fromEntries(Object.entries(DEFAULTS).flatMap(([k, n]) => (n[of] === undefined ? [] : [[k, n[of]]]))) as Partial<Record<GunKind, number>>
-/** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. `strayWalk` and `strayRun`: so many times as far a shot strays from someone walking, and running. `fallsFrom`: past so much of the farthest it is of use, what it does falls off. `playersFar`: another player is struck so far off in full (m); farther, in proportion less, for they see no one so far. */
-export const SHOT = numbers('shot', { onPlayers: [0, 3], onCars: [0, 3], strayWalk: [0, 20], strayRun: [0, 20], fallsFrom: [0, 1], playersFar: [1, 800] })
+/** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, takes so much of it (a car: carHarm.ts). `strayWalk` and `strayRun`: so many times as far a shot strays from someone walking, and running. `fallsFrom`: past so much of the farthest it is of use, what it does falls off. `playersFar`: another player is struck so far off in full (m); farther, in proportion less, for they see no one so far. */
+export const SHOT = numbers('shot', { onPlayers: [0, 3], strayWalk: [0, 20], strayRun: [0, 20], fallsFrom: [0, 1], playersFar: [1, 800] })
+
+/** How well each round goes through what is in its way, from 0, a pistol's, which steel stops, to 1, which goes through a car. */
+export const PIERCE = numbers('pierce', Object.fromEntries(Object.keys(AMMO).map((k) => [k, [0, 1]])) as unknown as Record<AmmoKind, readonly [number, number]>)
+/** Of what lets only `share` of the harm through: so much gets through it with a round that goes through things so well. */
+export const pierced = (share: number, pierce: number) => share + (1 - share) * pierce
 
 /** No shot goes farther (m): of the places on the land's roads, nine in ten see no farther than about so along any of them (measured, 2026-12-23), and each square metre looked at has to be here. */
 export const RANGE_CAP = 800

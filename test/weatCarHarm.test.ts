@@ -4,12 +4,12 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { CAR_HEALTH, PANES, SEAT, spotOf, strikeOf, unharmed, type CarHarm } from '@/weat/carHarm'
+import { CAR_STANDS, driveHealth, PANES, SEAT, spotOf, strikeOf, unharmed, type CarHarm } from '@/weat/carHarm'
 import { harmedParts, seenHarm } from '@/weat/carModel'
-import { AXLE, inCar, sizeOf } from '@/weat/cars'
+import { AXLE, inCar, sizeOf, taxiLook } from '@/weat/cars'
 import { World } from '@/weat/game'
 import type { GearKind } from '@/weat/gear'
-import { GUNS, type GunKind } from '@/weat/guns'
+import { GUNS, type GunKind, PIERCE } from '@/weat/guns'
 import { HEIGHT } from '@/weat/grid'
 import LANES from '@/weat/lanes.json'
 import type { News } from '@/weat/net'
@@ -94,7 +94,7 @@ describe('a car that is shot at', () => {
       const n = shootAt(w, c, kind, HEAD, 20, () => c.harm.driver === 'dead')
       expect(c.harm.driver).toBe('dead')
       expect(c.harm.glass & (1 << PANES.indexOf('left'))).toBeTruthy()
-      expect(c.harm.health).toBeGreaterThan(CAR_HEALTH * 0.7)
+      expect(c.harm.health).toBeGreaterThan(CAR_STANDS.health * 0.7)
       return n
     }
     const [rifle, pistol] = [shots('huntingRifle'), shots('pistol')]
@@ -159,7 +159,7 @@ describe('a car that is shot at', () => {
     w.hear('a', { t: 'shoot', facing: 0, aim: { car: c.id, along: 0, across: 0, high: 0.6 } })
     const news = run(w, 0.1)
     expect(news.filter((m) => m.t === 'carHarm').length).toBe(1)
-    expect(c.harm.health).toBeLessThan(CAR_HEALTH)
+    expect(c.harm.health).toBeLessThan(CAR_STANDS.health)
   })
   test('what is behind it is not struck', () => {
     const { w, c } = scene()
@@ -172,12 +172,107 @@ describe('a car that is shot at', () => {
   })
 })
 
+describe('what a round does to a car goes by how well it pierces', () => {
+  /** How many shots at a place of it destroy it. */
+  const shots = (kind: GunKind, aim: { along: number; across: number; high: number }, look = 0) => {
+    const { w, c } = scene({ kind, look })
+    if (look) c.harm.driver = 'machine'
+    return { n: shootAt(w, c, kind, aim, 40, () => c.harm.health === 0), c }
+  }
+  const DOOR = { along: SEAT.along, across: 0, high: 0.65 }
+  test('the heaviest destroys one in two, by its door or its window, and kills who sits there', () => {
+    for (const aim of [DOOR, HEAD]) {
+      const { n, c } = shots('m82', aim)
+      expect(n).toBe(2)
+      expect(c.harm.driver).toBe('dead')
+    }
+  })
+  test('a pistol hardly harms it, and no one behind its door', () => {
+    const { n, c } = shots('pistol', DOOR)
+    expect(n).toBeGreaterThan(20)
+    expect(c.harm.driver).toBe('in')
+  })
+  test('the better it pierces, the fewer it takes', () => {
+    const all = (['ar15', 'huntingRifle', 'axmc', 'm82'] as const).map((k) => shots(k, HEAD).n)
+    expect(all).toEqual(all.toSorted((a, b) => b - a))
+    expect(new Set(all).size).toBe(4)
+  })
+  test('a taxi of the machines falls to one or two of the heaviest', () => {
+    for (const kind of ['driverless', 'twoSeater'] as const) expect(shots('m82', DOOR, taxiLook(kind)).n).toBeLessThanOrEqual(2)
+  })
+})
+
+describe('each side of a car is another', () => {
+  const [FRONT, BACK, LEFT] = ['front', 'back', 'left'].map((k) => PANES.indexOf(k as (typeof PANES)[number]))
+  const hit = (look: number, side: number, pierce = 0) => {
+    const { w, c } = scene({ look })
+    const fuel = (c.fuel = 0.8)
+    w.traffic['shot'](c, { far: 1, part: 'body', side, isAtDriver: true }, 400, { x: 0, y: 0, z: 0 }, 'a', pierce)
+    return { lost: CAR_STANDS.health - c.harm.health, drive: driveHealth(look, c.harm) / c.harm.health, leaked: fuel - c.fuel, isDead: c.harm.driver === 'dead', dents: c.harm.dents! }
+  }
+  test('with an engine: that is before it, its tank at the back', () => {
+    const [front, back, left] = [hit(0, FRONT), hit(0, BACK), hit(0, LEFT)]
+    expect(front.lost).toBeGreaterThan(back.lost)
+    expect(back.lost).toBeGreaterThan(left.lost)
+    expect(front.drive).toBeLessThan(1)
+    expect([back.drive, left.drive]).toEqual([1, 1])
+    expect(back.leaked).toBeGreaterThan(0)
+    expect([front.leaked, left.leaked]).toEqual([0, 0])
+  })
+  test('without one: its motor is at the back, its battery to either side', () => {
+    const [front, back, left] = [hit(6, FRONT), hit(6, BACK), hit(6, LEFT)]
+    expect(left.lost).toBeGreaterThan(front.lost)
+    expect([front.drive, left.drive]).toEqual([1, 1])
+    expect(back.drive).toBeLessThan(1)
+    expect(left.leaked).toBeGreaterThan(0)
+    expect(back.leaked).toBe(0)
+  })
+  test('the heaviest goes through a door to whoever drives, and not through an engine', () => {
+    expect([hit(0, LEFT, PIERCE.heavyRounds).isDead, hit(0, FRONT, PIERCE.heavyRounds).isDead, hit(6, FRONT, PIERCE.heavyRounds).isDead, hit(0, LEFT, PIERCE.rifleRounds).isDead]).toEqual([true, false, true, false])
+  })
+  test('it is dented where it was struck, and drawn so', () => {
+    const at = (side: number) => ({ ...unharmed(), health: 400, dents: PANES.map((_, i) => (i === side ? 0.5 : 0)) })
+    for (const side of [FRONT, BACK, LEFT]) expect(hit(0, side).dents.map((d) => d > 0)).toEqual(PANES.map((_, i) => i === side))
+    expect(new Set([FRONT, BACK, LEFT].map((side) => seenHarm(at(side)))).size).toBe(3)
+    const box = (side: number) => {
+      const { body } = harmedParts(0, 7, at(side))
+      body.computeBoundingBox()
+      return body.boundingBox!
+    }
+    expect(box(FRONT).max.z).toBeLessThan(box(BACK).max.z)
+    expect(box(BACK).min.z).toBeGreaterThan(box(FRONT).min.z)
+  })
+  test('run into from the side, it is that side that is dented, and the other one\'s front', () => {
+    const { w, c } = scene()
+    const at = inCar(c, 0, 3.4)
+    const o = w.traffic.add(long.i, Math.floor(long.far / 2) + 14)
+    Object.assign(o, { x: at.x, z: at.z, facing: Math.atan2(c.x - at.x, c.z - at.z), v: 0, look: 0 })
+    w.traffic.crash(o, 12, c.id, null)
+    expect(c.harm.dents!.map((d) => d > 0)).toEqual([false, false, true, false])
+    expect(c.harm.glass).toBe(1 << LEFT)
+    expect(o.harm.dents!.map((d) => d > 0)).toEqual([true, false, false, false])
+  })
+})
+
+test('a guard before it stops a pistol, and not the heaviest', () => {
+  const lost = (kind: GunKind, turn: number) => {
+    const { w, c, p } = scene({ kind })
+    w.traffic.all.delete(c.id)
+    const z = w.horde.add('riot', p.x, p.y, p.z + 5)
+    Object.assign(z, { health: 9999, facing: turn, stunS: 9 })
+    w.horde.shoot(p, 0, { ...GUNS[kind], spreadDeg: 0 }, 0)
+    return (9999 - z.health) / GUNS[kind].damage
+  }
+  expect(lost('pistol', Math.PI)).toBeLessThan(lost('pistol', 0) * 0.7)
+  expect(lost('m82', Math.PI)).toBeGreaterThan(0.8)
+})
+
 test('a bat dents it, as much as it would hurt anyone', () => {
   const { w, c, p } = scene({ across: 1.7, kind: 'bat' })
   w.hear('a', { t: 'swing', facing: Math.atan2(c.x - p.x, c.z - p.z) })
   const news = run(w, 0.1)
-  expect(c.harm.health).toBeLessThan(CAR_HEALTH - 5)
-  expect(c.harm.health).toBeGreaterThan(CAR_HEALTH - 80)
+  expect(c.harm.health).toBeLessThan(CAR_STANDS.health - 5)
+  expect(c.harm.health).toBeGreaterThan(CAR_STANDS.health - 80)
   expect(news.some((m) => m.t === 'carHarm')).toBe(true)
 })
 
@@ -210,7 +305,7 @@ describe('what is pointed at on a car', () => {
 test('one that has been harmed is drawn so: only what is seen builds it anew', () => {
   const whole = unharmed()
   expect(seenHarm(whole)).toBe('')
-  expect(seenHarm({ ...whole, health: CAR_HEALTH - 10 })).toBe('')
+  expect(seenHarm({ ...whole, health: CAR_STANDS.health - 10 })).toBe('')
   const states: CarHarm[] = [{ ...whole, flat: 5 }, { ...whole, glass: 4 }, { ...whole, health: 100 }, { ...whole, driver: 'dead' }, { ...whole, driver: 'out' }, { health: 0, flat: 15, glass: 15, driver: 'dead', burnS: 0, isWreck: true }]
   expect(new Set(states.map(seenHarm)).size).toBe(states.length)
   for (const look of [0, 12, 40])
